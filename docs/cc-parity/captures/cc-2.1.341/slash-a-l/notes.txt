@@ -217,3 +217,28 @@ table is readable; the logic is read from 2.1.337, whose strings match):
   subfolder, loaded only the skills of an outside folder (no commands, no
   agents), did not refresh the "/" menu, sent the whole skill listing
   and environment again, and wrote `(Tools: *)` for a file's agent.
+- hub-footer-menu.txt (2026-12-11): the agents view's footer, ? grid,
+  "/" menu and Ctrl+X on the attached session, Claude Code 2.1.341 (fp,
+  fx, fy, fr, fs) then sxh after the change (fq). The footer starts with
+  the window's permission mode in its colour without "on" or the cycle
+  hint (`⏵⏵ auto mode`, none in the default mode), where sxh showed the
+  model; a typed task reads `esc twice to clear`; the first Esc's `esc
+  again to clear` lasts about 800 ms; `ctrl+x to remove` shows on the
+  session the view came from too. The ? grid has no reorder (Shift+Down
+  still reorders) and no F1 hint, `ctrl+j to add a line`, and `esc to
+  quit` even when Esc returns. The "/" menu lists 80 entries (every
+  session command, `<kind> · <description>`; /model is `model ·`), sits
+  above the input in place of the footer, 33-cell name column (a longer
+  name keeps its end), height/2-1 rows then `↓ N more`. Enter: /model,
+  /effort, /fast open their "for new sessions from this window" pickers,
+  /resume its picker, /exit leaves silently; skills, workflows, /diff and
+  /output-style are completed and the next Enter starts a session running
+  them; every other command answers `/<name> isn't available in agent
+  view. Open a session and run it there` and stays typed; an unknown name
+  is a task. /login opens the login dialog (cancelled, never logged in)
+  and /logout leaves: owner-decision rows, sxh refuses both. Ctrl+X twice
+  on the attached session removes its row; Esc then prints `Your session
+  moved to the background. Resume it with: claude --resume <job id>` (an
+  id that does not resume; the transcript is kept and resumes by its own
+  id). Ctrl+C twice or /exit from the view print nothing. The rules are
+  dim (SGR 2) and group headers bold in the default colour.

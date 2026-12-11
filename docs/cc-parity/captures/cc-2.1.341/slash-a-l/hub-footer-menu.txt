@@ -1,0 +1,200 @@
+Claude Code 2.1.341 agents view: footer, ? grid, "/" menu, Ctrl+X on the attached session (2026-12-11)
+Sessions fp, fx, fy, fr, fs (Claude Code, 100x30) and fq (sxh after the change). Plain text unless noted.
+
+== footer per state (Claude Code, auto mode; raw colours: mode \x1b[38;5;220m, rest 246)
+selected attached row : ⏵⏵ auto mode · enter to return · space to reply · ctrl+x to remove · ? for shortcuts
+selected other row    : ⏵⏵ auto mode · enter to open · space to reply · ctrl+x to remove · ? for shortcuts
+typed task            : ⏵⏵ auto mode · enter to create · esc twice to clear · ctrl+f to find
+first Esc (≈800 ms)   : esc again to clear
+group header          : ⏵⏵ auto mode · enter to collapse · ctrl+x to remove all · ? for shortcuts
+find                  : ⏵⏵ auto mode · enter to open · esc to clear
+shell mode            : ⏵⏵ auto mode · ! for shell mode
+armed                 : ctrl+x to confirm
+empty list            : ⏵⏵ auto mode · ? for shortcuts
+shift+tab in the view changes nothing; shift+down still reorders (not in the grid).
+
+== ? grid (a session row, 2 rows listed)
+  ctrl+r to rename          ctrl+s to switch views    ctrl+t to pin to top    esc to quit
+  ctrl+f to find            ctrl+j to add a line      alt+1-2 to open         ? to close
+  alt+↑/↓ to jump groups    @ to mention              ctrl+x to remove
+(a working row: ctrl+x to stop; the view opened from a session still says esc to quit)
+
+== "/" menu, every entry (selected row 153, others 246; ↓ N more after height/2-1 rows)
+/add-dir                         command · Add a working directory
+/auto-mode-setup                 command · Teach auto mode about your environment
+/autocompact                     command · Set how full the context gets before auto-summariz…
+/background                      command · Send this session to the background and free the t…
+/batch                           skill · Plan a large change; background agents each open a PR
+/branch                          command · Create a branch of the current conversation at thi…
+/btw                             command · Ask a side question without interrupting Claude
+/bug                             command · Report a bug or share your session
+/cd                              command · Move this session to a new working directory
+/claude-api                      skill · Build and debug apps that use the Claude API
+/clear                           command · Start a new session with empty context; loops carr…
+/code-review                     skill · Review the current diff or a PR for bugs
+/color                           command · Set the prompt bar color for this session
+/compact                         command · Free up context by summarizing the conversation so…
+/config                          command · Open settings
+/context                         command · Show what fills the context
+/copy                            command · Copy the last response to clipboard (/copy 2 for t…
+/dataviz                         skill · Chart and dashboard design guidance
+/debug                           skill · Turn on debug logging and investigate problems
+/deep-research                   workflow · Deep research harness — fan-out web searches, fet…
+/diff                            command · Toggle the diff panel showing uncommitted changes
+/doctor                          skill · Health-check your setup and fix issues: installation…
+/effort                          command · Set effort for new sessions from this window (not …
+/exit                            command · Exit the CLI
+/export                          command · Export this session to a file or clipboard
+/fast                            command · Turn fast mode on or off for new sessions from thi…
+/feedback                        command · Send feedback to Anthropic or report a bug
+/fewer-permission-prompts        skill · Pre-approve safe read-only commands based on your us…
+/focus                           command · Toggle focus view: just your prompt, summary, and …
+/fork                            command · Copy this conversation into a new background sessi…
+/goal                            command · Set a goal Claude checks before stopping
+/help                            command · Show help and available commands
+/hooks                           command · View hook configurations for tool events
+/ide                             command · Manage IDE integrations and show status
+/init                            skill · Initialize a new CLAUDE.md file with codebase docume…
+/insights                        skill · Generate a report analyzing your Claude Code sessions
+/keybindings                     command · Open your keyboard shortcuts file
+/list-agents                     command · List subagents, teammates, and other Claude sessio…
+/login                           command · Switch Anthropic accounts
+/logout                          command · Sign out from your Anthropic account
+/loop                            skill · Repeat a prompt or command on an interval (e.g. /loo…
+/mcp                             command · Manage MCP servers
+/memory                          command · Edit CLAUDE.md files and memory settings
+/mobile                          command · Show QR code to download the Claude mobile app
+/model                           model · Set model for new sessions from this window (not sav…
+/output-style                    command · List output styles or switch to one
+/permissions                     command · Manage allow and deny tool permission rules
+/plan                            command · Turn on plan mode or view the plan
+/plugin                          command · Manage Claude Code plugins
+/plugin-authoring                skill · Write a mod: a live pane, view or behaviour change i…
+/powerup                         command · Learn Claude Code features in short lessons
+/radio                           command · Listen to Claude FM lo-fi radio
+/recap                           command · Generate a one-line session recap now
+/release-notes                   command · View release notes
+/reload-plugins                  command · Activate pending plugin changes in the current ses…
+/reload-skills                   command · Pick up skills added or changed on disk during thi…
+/rename                          command · Rename the current conversation
+/resume                          command · Resume a past session
+/rewind                          command · Restore earlier code, conversation, or both
+/run                             skill · Launch this project’s app to see your change working
+/run-skill-generator             skill · Create a skill that knows how to run this project’s …
+/sandbox                         command · ◯ sandbox disabled (⏎ to configure)
+/scroll-speed                    command · Adjust mouse wheel scroll speed
+/security-review                 skill · Complete a security review of the pending changes on…
+/simplify                        skill · Clean up the changed code without changing behavior
+/skills                          command · List available skills
+/status                          command · Show version, account, model, MCP servers, and set…
+/statusline                      skill · Set up the status line
+/stickers                        command · Check Claude Code sticker availability
+/subtask                         command · Send a subagent off with your full context; its re…
+/tasks                           command · View and manage this session's background work
+/team-onboarding                 skill · Help teammates ramp on Claude Code with a guide from…
+/terminal-setup                  command · Set up Shift+Enter for newlines
+/theme                           command · Change the theme
+/tui                             command · Set the terminal UI renderer (classic | fullscreen)
+/update-config                   skill · Change settings: hooks, permissions, environment var…
+/usage                           command · Show session cost, plan usage, and activity stats
+/verify                          skill · Try your change and report if it works
+/workflow-authoring              skill · Load the reference for writing Workflow tool scripts
+/workflows                       command · Browse running and completed workflows
+
+== long name (fy, project skill a-very-long-skill-name-for-width-test)
+  ❯ …long-skill-name-for-width-test  skill · Width test skill.
+    /add-dir                         command · Add a working directory
+
+== Enter on each entry (sweep; last row after Enter)
+/add-dir                     /add-dir isn't available in agent view. Open a session and run it there
+/auto-mode-setup             /auto-mode-setup isn't available in agent view. Open a session and run it there
+/autocompact                 /autocompact isn't available in agent view. Open a session and run it there
+/background                  /background isn't available in agent view. Open a session and run it there
+/batch                       completed, menu closed (Enter again starts a session running it)
+/branch                      /branch isn't available in agent view. Open a session and run it there
+/btw                         /btw isn't available in agent view. Open a session and run it there
+/cd                          /cd isn't available in agent view. Open a session and run it there
+/claude-api                  completed, menu closed (Enter again starts a session running it)
+/clear                       /clear isn't available in agent view. Open a session and run it there
+/code-review                 completed, menu closed (Enter again starts a session running it)
+/color                       /color isn't available in agent view. Open a session and run it there
+/compact                     /compact isn't available in agent view. Open a session and run it there
+/context                     /context isn't available in agent view. Open a session and run it there
+/copy                        /copy isn't available in agent view. Open a session and run it there
+/dataviz                     completed, menu closed (Enter again starts a session running it)
+/debug                       completed, menu closed (Enter again starts a session running it)
+/deep-research               completed, menu closed (Enter again starts a session running it)
+/diff                        completed, menu closed (Enter again starts a session running it)
+/doctor                      completed, menu closed (Enter again starts a session running it)
+/export                      /export isn't available in agent view. Open a session and run it there
+/fewer-permission-prompts    completed, menu closed (Enter again starts a session running it)
+/focus                       /focus isn't available in agent view. Open a session and run it there
+/fork                        /fork isn't available in agent view. Open a session and run it there
+/goal                        /goal isn't available in agent view. Open a session and run it there
+/help                        /help isn't available in agent view. Open a session and run it there
+/hooks                       /hooks isn't available in agent view. Open a session and run it there
+/ide                         /ide isn't available in agent view. Open a session and run it there
+/init                        completed, menu closed (Enter again starts a session running it)
+/insights                    completed, menu closed (Enter again starts a session running it)
+/keybindings                 /keybindings isn't available in agent view. Open a session and run it there
+/list-agents                 /list-agents isn't available in agent view. Open a session and run it there
+/loop                        completed, menu closed (Enter again starts a session running it)
+/mcp                         /mcp isn't available in agent view. Open a session and run it there
+/memory                      /memory isn't available in agent view. Open a session and run it there
+/output-style                completed, menu closed (Enter again starts a session running it)
+/permissions                 /permissions isn't available in agent view. Open a session and run it there
+/plan                        /plan isn't available in agent view. Open a session and run it there
+/plugin                      /plugin isn't available in agent view. Open a session and run it there
+/plugin-authoring            completed, menu closed (Enter again starts a session running it)
+/powerup                     /powerup isn't available in agent view. Open a session and run it there
+/radio                       /radio isn't available in agent view. Open a session and run it there
+/recap                       /recap isn't available in agent view. Open a session and run it there
+/release-notes               /release-notes isn't available in agent view. Open a session and run it there
+/reload-plugins              /reload-plugins isn't available in agent view. Open a session and run it there
+/reload-skills               /reload-skills isn't available in agent view. Open a session and run it there
+/rename                      /rename isn't available in agent view. Open a session and run it there
+/resume                      dialog: Resume a past session
+/rewind                      /rewind isn't available in agent view. Open a session and run it there
+/run                         completed, menu closed (Enter again starts a session running it)
+/run-skill-generator         completed, menu closed (Enter again starts a session running it)
+/sandbox                     /sandbox isn't available in agent view. Open a session and run it there
+/scroll-speed                /scroll-speed isn't available in agent view. Open a session and run it there
+/security-review             completed, menu closed (Enter again starts a session running it)
+/simplify                    completed, menu closed (Enter again starts a session running it)
+/skills                      /skills isn't available in agent view. Open a session and run it there
+/status                      /status isn't available in agent view. Open a session and run it there
+/statusline                  completed, menu closed (Enter again starts a session running it)
+/stickers                    /stickers isn't available in agent view. Open a session and run it there
+/subtask                     /subtask isn't available in agent view. Open a session and run it there
+/tasks                       /tasks isn't available in agent view. Open a session and run it there
+/team-onboarding             completed, menu closed (Enter again starts a session running it)
+/terminal-setup              /terminal-setup isn't available in agent view. Open a session and run it there
+/theme                       /theme isn't available in agent view. Open a session and run it there
+/tui                         /tui isn't available in agent view. Open a session and run it there
+/update-config               completed, menu closed (Enter again starts a session running it)
+/usage                       /usage isn't available in agent view. Open a session and run it there
+/verify                      completed, menu closed (Enter again starts a session running it)
+/workflow-authoring          completed, menu closed (Enter again starts a session running it)
+/workflows                   /workflows isn't available in agent view. Open a session and run it there
+/model                       dialog: Model / for new sessions from this window · not saved
+/effort                      dialog: Effort / for new sessions from this window · not saved
+/fast                        dialog: Fast mode / for new sessions from this window · not saved
+/config                      /config isn't available in agent view. Open a session and run it there
+/mobile /bug /feedback       isn't available in agent view (same line)
+/login                       opens the login dialog in the view (cancelled; never logged in)
+/logout                      leaves Claude Code
+/exit                        leaves Claude Code, prints nothing
+/diff then Enter again      new session "/diff" under Working
+/add-dirg (unknown)          new session with the text as its task
+
+== Ctrl+X on the attached session (fp)
+first : ∙ first prompt  stopped · ctrl+x again to remove      footer: ctrl+x to confirm
+second: the row leaves; header 'nothing running'; footer ⏵⏵ auto mode · ? for shortcuts
+Esc   : leaves; raw output after the alternate screen: \r\nYour session moved to the background. Resume it with: claude --resume <job id>\r\n
+        (that id is the background job's; claude --resume <it> says 'No conversation found with session ID: …',
+         the conversation's own id resumes the transcript, which is kept)
+Ctrl+C twice after the removal, or from the view at any time: nothing printed.
+
+== sxh after the change (fq)
+Esc after removal: \r\nYour session moved to the background. Resume it with: sxh --resume ses_28ee66f1c22a5451cb344096\r\n
+sxh --resume ses_28ee66f1c22a5451cb344096: the conversation (❯ first prompt / ● OK.) and the row listed again.
