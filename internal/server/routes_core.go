@@ -446,7 +446,9 @@ func coreRoutes(s *Server) []RouteSpec {
 				}
 				meta["workflow_keyword_ignored"] = "true"
 			}
-			if p.Delivery == application.DeliveryTurnEnd {
+			if p.Delivery == application.DeliveryTurnEnd || p.Delivery == application.DeliveryMidTurn && p.Command != nil {
+				// turn_end keeps a prompt for the turn's end; mid_turn on a
+				// command turn sends it now (feature send_now_held).
 				if meta == nil {
 					meta = map[string]string{}
 				}

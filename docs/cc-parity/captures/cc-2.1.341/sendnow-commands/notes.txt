@@ -1,0 +1,50 @@
+Claude Code 2.1.341, Ctrl+X Ctrl+S with slash commands and `!` input
+(live 2026-12-11; tmux 120x40; isolated HOME and CLAUDE_CONFIG_DIR, dummy
+key, parity stub as ANTHROPIC_BASE_URL, HTTPS_PROXY on a closed port,
+CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1; never logged in).
+
+The running turn: a Bash call sleeping 60 s ("SLEEPTOOL"), or a model call
+held 40 s ("WAITMODEL"). Each file: the screen before the key, 1.5 s after,
+and about 6 s after. What the session file and the stub's request log show:
+
+a1b-context-shell   typed /context, key: queue-operation "/context"; the shell
+                    moves to the background (tool_result "Command was moved to
+                    the background ... it was not interrupted"); no further
+                    model request; /context runs at once (local_command rows).
+                    Two of three runs; the first run, with the completion menu
+                    open, asked the model once more first.
+a6-compact-shell    typed /compact: the same; compaction runs at once.
+b1-queued-context   /context queued with Enter, then the key on an empty
+                    composer: the same as typed.
+a2-context-waitmodel typed /context while the model answers: the request is
+                    cut (no assistant record, no Interrupted row), /context
+                    runs at once.
+a3-color-shell      typed /color blue: runs at once (notification "Session
+                    color set to: blue"); nothing queued, the turn untouched.
+e1-color-with-queued-prompt  /color red typed with a prompt queued: /color
+                    runs, and the queued prompt is sent now (shell moved,
+                    prompt delivered in the turn).
+a4-custom-shell     typed /hello world (custom command): delivered into the
+                    running turn. The request after the moved shell's result:
+                    text "<command-message>hello</command-message>\n
+                    <command-name>/hello</command-name>\n<command-args>world
+                    </command-args>\n", then text "Say hello to world in one
+                    word.\n" (no "The user sent a new message while you were
+                    working" frame). Screen: "❯ /hello world" in the turn.
+a5-skill-shell      typed /myskill now (skill): the same ("Base directory for
+                    this skill: ..." as the second block).
+b2-queued-custom    /hello world queued with Enter, then the key: the same.
+c1-bang-typed       typed `!echo hi`: queued (`! echo hi`, Queued row) and
+                    nothing is sent now; the shell keeps running.
+c2-bang-queued      `!echo hi` queued, then the key: the turn is interrupted
+                    (the shell call "No result recorded for 1 call /
+                    ⎿ Interrupted", no question), the `!` command runs, the
+                    model answers it.
+e2-bang-and-prompt  `!echo hi` then a prompt queued, then the key: the same
+                    interrupt (the prompt is behind the `!` input); the `!`
+                    runs first, the prompt waits.
+d1-mix-prompt-context  prompt, /context, prompt queued, then the key: both
+                    prompts are delivered in the turn, the model answers, the
+                    turn ends, then /context runs.
+e3-context-then-prompt /context then a prompt queued: the same (the prompt is
+                    delivered, /context runs after the turn).

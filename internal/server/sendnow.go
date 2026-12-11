@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 
+	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/domain/attachment"
 	"github.com/sxh-io/sxh/internal/protocol/jsonrpc"
 	"github.com/sxh-io/sxh/internal/protocol/methods"
@@ -16,9 +17,16 @@ import (
 // docs/protocol/turns.md "Send now".
 const FeatureTurnSendNow = "turn_send_now"
 
+// FeatureSendNowHeld advertises turn.send_now {held: true} (the client
+// holds slash commands queued behind the turn: send now pushes the turn
+// to its end so that they run) and the mid-turn delivery of command
+// turns submitted with delivery "mid_turn" (a custom command or skill
+// sent now). Claude Code 2.1.341's Ctrl+X Ctrl+S with slash commands.
+const FeatureSendNowHeld = "send_now_held"
+
 func init() {
 	RegisterRoutes("send_now", sendNowRoutes)
-	RegisterFeatures(FeatureTurnSendNow)
+	RegisterFeatures(FeatureTurnSendNow, FeatureSendNowHeld)
 }
 
 func sendNowRoutes(s *Server) []RouteSpec {
@@ -27,6 +35,7 @@ func sendNowRoutes(s *Server) []RouteSpec {
 			var p struct {
 				SessionID string `json:"session_id"`
 				Interrupt bool   `json:"interrupt"`
+				Held      bool   `json:"held"`
 			}
 			if e := DecodeParams(params, &p); e != nil {
 				return nil, e
@@ -34,7 +43,7 @@ func sendNowRoutes(s *Server) []RouteSpec {
 			if p.SessionID == "" {
 				return nil, jsonrpc.InvalidParams("session_id is required")
 			}
-			res, err := s.App().TurnSendNow(ctx, p.SessionID, p.Interrupt)
+			res, err := s.App().TurnSendNowWith(ctx, p.SessionID, application.SendNowOptions{Interrupt: p.Interrupt, Held: p.Held})
 			if err != nil {
 				return nil, appErr(err)
 			}

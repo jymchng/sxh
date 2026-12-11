@@ -72,11 +72,39 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 - `/goal X` mid-turn sets the goal at once (footer `◎ /goal active`). It queues `❯ Goal set: X`, delivered at the next tool round ahead of a queued /context. The goal is evaluated at turn end: `✔ Goal achieved (11s · 1 turn · 307 tokens)`<br>bundle: `SetGoalTool`<br>source: [midturn-queue.md Q3c](../midturn-queue.md)<br>sxh: matching (goal_mid_turn)
 - Send now (Ctrl+X Ctrl+S) during a shell tool moves the shell to the background (`Ran 1 shell command`, footer `1 shell`). The prompt is delivered with no notice<br>bundle: `interruptForSubmit`<br>source: [midturn-queue.md Q4a](../midturn-queue.md)<br>sxh: matching
 - Send now while streaming cuts the response with no Interrupted row (`_sendNowCutSignal`, `_stampSendNowCut` → `interruptedBySendNow`). Interrupt renderer: `Fn({isBySendNow:d}) → {tone:"dim", text:"Interrupted", detail: d?undefined:"What should Claude do instead?"}`<br>bundle: `Fn`<br>source: [midturn-queue.md Q4b-c, #3](../midturn-queue.md)<br>sxh: matching (send_now_cut)
-- Send now does not drain queued slash commands or `!` input<br>bundle: `mae`<br>source: [midturn-queue.md Q4d](../midturn-queue.md)<br>sxh: matching
+- (superseded by "Send now with slash commands" below, live 2.1.341: send now does raise queued slash commands; `!` input is never raised) Send now does not drain queued slash commands or `!` input<br>bundle: `mae`<br>source: [midturn-queue.md Q4d](../midturn-queue.md)<br>sxh: superseded
 - Esc while a turn runs with prompts queued stops the turn; the queued prompts then run as one turn. The `cfo` table says edit-queued (`popQueuedIntoDraft`) applies only when idle<br>bundle: `cfo`<br>source: [midturn-queue.md Q6](../midturn-queue.md)<br>sxh: matching (Esc stops the turn and the queued prompts run next as one batch: plan D9, internal/tui/app/keys.go escape, midturn_queue_test.go; the idle Esc-pop has no case since no prompt stays queued while idle, docs/cc-parity/midturn-queue.md §4 item 5)
 - `chat:queueSubmit` is bound to `ctrl+x enter`<br>bundle: `chat:queueSubmit`<br>source: [midturn-queue.md#4 item 6](../midturn-queue.md)<br>sxh: matching (composer:queueSubmit)
 - `/clear` keeps the permission mode<br>source: [midturn-queue.md#2](../midturn-queue.md)<br>sxh: matching
 - Esc-key decision context fields: isEscapeTaken, isTurnRunning, hasDraft, isViewingAgent, isRepeat, hasHeldMessage, hasQueuedPrompt, hasDetachedToolCall, hasBackgroundWork, hasLoopWakeup, ctrlCKeepsLoopWakeup, limitWait; result "stop-turn"<br>bundle: `JH`<br>source: bundle @~34628500 (checked for this report)<br>sxh: unknown (structure fact: sxh's Esc stack (internal/tui/app/keys.go escape) covers composer/menus, panels, the detailed view, a running turn (stop), a running `!` command, a draft (double press), a pending loop wake-up and idle double Esc; the `JH` context table was not compared field by field (held message, detached tool call, limit wait))
+
+#### Send now with slash commands (2.1.341, live 2026-12-11)
+
+Claude Code 2.1.341 in tmux against the parity stub (isolated HOME and
+config, dummy key, Anthropic's hosts unreachable), Ctrl+X Ctrl+S pressed
+while a turn ran a 60 s shell call or waited 40 s on the model. Captures
+and the session-file and request facts:
+[captures/cc-2.1.341/sendnow-commands/](../captures/cc-2.1.341/sendnow-commands/)
+(`notes.txt`). The 2.1.337 code agrees: the `chat:sendNow` handler submits
+a non-empty draft as Enter does, then calls `sendQueuedNow` when the same
+turn still runs and the draft was not `!` input; `L3t` raises the queue
+without cancelling and falls back to interrupting when nothing could be
+raised (`B3t`); the raise (`#A`) takes only `mode:"prompt"` entries, slash
+commands included, never `!` input, and stops behind an earlier `!` entry
+(`behind_earlier`).
+
+| Case | Claude Code 2.1.341 | sxh |
+|---|---|---|
+| Local command typed (/context, /compact, unknown name), key instead of Enter | queued; the running shell moves to the background (`Ran 1 shell command`, footer `1 shell`), the turn ends at that tool round without another model request (the moved result is recorded), no Interrupted row, then the command runs at once | matching (turn.send_now `{held}`, feature send_now_held) |
+| Same while the model answers | the request is cut (no row), the command runs at once | matching |
+| Local command queued with Enter, then the key on an empty composer | as typed | matching |
+| Immediate command typed (/color blue) | runs at once (its notification); nothing else happens | matching |
+| Immediate command typed with a prompt queued | runs, and the queued prompt is sent now | matching |
+| Custom command or skill typed or queued (/hello world, /myskill now) | delivered into the running turn: `❯ /hello world` in the turn; the model gets the command tags and the prompt after the tool result, without the "sent while you were working" frame; the turn goes on | matching (a command turn submitted with delivery `mid_turn`) |
+| Prompts and local commands queued together, in any order | the prompts are delivered, the turn goes on, the commands run at its end | matching |
+| `!` input typed, key instead of Enter | queued (`! echo hi`, Queued row); nothing is sent now | matching (was: the draft stayed in the composer) |
+| Only `!` input queued, then the key | the turn is interrupted (`⎿ Interrupted` without the question), the `!` command runs, the model answers it | matching |
+| `!` input queued before a prompt or command, then the key | interrupted as above; the queue runs in order, the `!` input first | matching (the draft waits behind the `!` input in the client's queue) |
 
 #### Slash commands typed mid-turn (2.1.341, live 2026-12-10)
 

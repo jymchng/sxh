@@ -20,6 +20,7 @@ Capability strings (`runtime.capabilities.features`):
 | `turn_send_now` | `turn.send_now`: the queued prompts go to the running turn at once (running shells and subagents move to the background, else the turn is interrupted); ephemeral `turn.send_now` |
 | `queue_batch_start` | queued user prompts still waiting when a turn starts join it as one turn (`delivered: "turn_start"`), as Claude Code's queue processor runs them |
 | `goal_mid_turn` | a goal set while a turn runs: its first prompt (`source: system`, `trigger: goal_start`) is taken by the running turn at its next tool round, unwrapped, and the goal is checked when that turn stops |
+| `send_now_held` | `turn.send_now {held: true}`: the client holds slash commands queued behind the turn, and send now pushes the turn to its end so that they run; a command turn submitted with `delivery: "mid_turn"` (a custom command or skill sent now) is delivered into the running turn and raised by send now |
 | `send_now_cut` | a turn that `turn.send_now` interrupted ends with `metadata.interrupted_by = "send_now"` and `interrupted_by` in `turn.cancelled` |
 | `tool_result_media` | `tool_result` items may carry `parts` (text, image and document blocks the model received), `read` (a `Read` summary) and `notebook` (a `NotebookEdit` summary) (§2, "Media and read summaries") |
 | `mention_attachments` | the files, folders, MCP resources and agents a prompt names with `@` are read into the turn; `user_message` items carry `attachments`, `mention_images`, `mention_notes` and `mentions` (§8.2) |
@@ -104,7 +105,9 @@ to end: the running turn takes it at its next tool-round boundary.
 - **What is taken.** Every `QUEUED` turn of the session, oldest first,
   that is a plain agent turn (no `kind`), whose `source` is `user`, that
   is not a command turn (`turn.submit {command}`,
-  [extensions](extensions.md#running-a-command-command-turns)), and
+  [extensions](extensions.md#running-a-command-command-turns)) unless
+  it was submitted with `delivery: "mid_turn"` (a command sent now,
+  feature `send_now_held`, "Send now" below), and
   that was not submitted with `delivery: "turn_end"`, **and** every
   queued task notification (feature `notice_mid_turn`: a process exit, a
   monitor event or end, a subagent completion notice; see
@@ -190,12 +193,12 @@ Feature `turn_send_now` (Claude Code parity: COMP-30,
 Ctrl+X Ctrl+S, `sendQueuedNow`). Clients call it for their send-now key
 after queueing the draft with `turn.submit {queue: true}`.
 
-Params: `{session_id, interrupt?}`. Role: **controller** (`session_id`).
+Params: `{session_id, interrupt?, held?}`. Role: **controller** (`session_id`).
 Result: `{session_id, turn_id?, outcome, queued_turn_ids?}`:
 
 | `outcome` | Meaning |
 |---|---|
-| `nothing_to_send` | No running agent turn, or no queued prompt it can take (the mid-turn rules above: user prompts, not `delivery: "turn_end"`). Nothing changes. |
+| `nothing_to_send` | No running agent turn, or no queued prompt it can take (the mid-turn rules above: user prompts, not `delivery: "turn_end"`; command turns submitted with `delivery: "mid_turn"`) and no `held`. Nothing changes. |
 | `delivering` | The prompts in `queued_turn_ids` are raised; the daemon works until they are delivered or the turn ends (below). |
 | `interrupted` | `interrupt: true`: the turn was cancelled at once (`turn.cancel`); the queue runs next. Claude Code's empty-Enter path. |
 
@@ -227,11 +230,36 @@ draws it without its "What should Claude do instead?" question (a tool
 call shows `⎿ Interrupted` alone, a cut response no row at all). When the turn ends by
 itself first, the queue runs next as usual.
 
+**Held slash commands** (feature `send_now_held`; Claude Code 2.1.341,
+live, `docs/cc-parity/captures/cc-2.1.341/sendnow-commands/`). A client
+that holds slash commands queued behind the turn (they run on the client
+when the turn ends) passes `held: true`. With no prompt raised, the same
+checks run (a running `Bash` or `Agent` call moves to the background, an
+unmovable one or a model call in flight interrupts the turn), and at the
+next tool-round boundary the turn ends without another model call:
+cancelled, `interrupted_by: "send_now"`, event outcome
+`stopped_for_commands`. A queued prompt or command due for delivery at
+that boundary keeps the turn going instead. With prompts raised too, the
+prompts are delivered and the turn goes on; the held commands wait for
+its end, as in Claude Code. `{interrupt: true, held: true}` cancels at
+once with nothing queued (Claude Code with only `!` input queued).
+
+**Commands sent now.** A command turn (`turn.submit {command}`) submitted
+with `delivery: "mid_turn"` is taken by the running turn at a tool-round
+boundary like a prompt: its `user_message` `{text: "/name args",
+slash_command, delivered: "mid_turn", queued_turn_id}`, its prompt (and
+stacked commands) as context items, and one user message of the command
+tags and the prompt, without the "sent while you were working" frame; its
+`allowed_tools` rules join the running turn's. It never joins a turn
+started from another queued prompt; without `mid_turn` a command turn
+still waits for the turn's end.
+
 Progress is the ephemeral event `turn.send_now`
 `{session_id, turn_id, outcome, queued_turn_ids?, moved?, call_ids?,
 tool?, reason?, via?}` with `outcome`: `raised`, `moved` (`moved` calls,
 `call_ids`), `fell_back_to_cancel` (`reason`: `sampling` or `unmovable`;
-`via: "interrupt"` for `{interrupt: true}`), `delivered_early`,
+`via: "interrupt"` for `{interrupt: true}`), `stopped_for_commands`
+(`iteration`), `delivered_early`,
 `turn_ended` or `withdrawn` (the prompts left the queue another way). The
 TUI shows nothing on `moved`: Claude Code 2.1.336 moves the call without a
 notice (the moved shell shows as a background task in the footer).
