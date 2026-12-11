@@ -141,3 +141,24 @@ table is readable; the logic is read from 2.1.337, whose strings match):
   evidence (2.1.337 WFs and the input loop's soloKeypress; what 2.1.341
   dropped). Sessions l1 and l2; the stub ran a script that delays the
   answer to "answer slowly" by 20 s.
+- clear-side-by-side.txt (2026-12-11, /clear follow-up, sessions k1..k8
+  and x1, x2, x5): /clear after a turn with a Bash tool call, side by
+  side. Same in both: the screen (header kept, conversation gone, `❯
+  /clear` row, rule keeps a /rename title, colour dropped), a new
+  session id, /status (title kept), /resume (only the old session),
+  --continue (the new one), the window title. Different in sxh before
+  the change: the agents view listed the old session as a second row
+  (`Completed  demo-one  There is a.txt.`, `1 awaiting input · 1
+  completed`) and the new one by its name, where Claude Code shows one
+  row `current session  ws` and `1 awaiting input`; the background shell
+  stayed with the old session (footer lost `1 shell · ↓ to manage`);
+  the effort notice `◐ medium · /effort` came back and the slider went
+  to medium (CC: no notice, high kept); the added directory was dropped
+  (CC keeps it: `Additional working directories` in the next request).
+  k3 shows Claude Code's quirk when the agents view was opened before
+  /clear (the background job's row keeps the old summary); sxh follows
+  the common case (k1, k6).
+- sxh-after-clear.txt: sxh after the change (CMD-110), session x9: the
+  screen after /clear keeps `1 shell · ↓ to manage` and shows no effort
+  notice; the agents view has one row `current session  ws` with `1
+  awaiting input` and `… and end it`; the /effort slider stays at high.

@@ -2,7 +2,11 @@
 
 ## Unreleased
 
+<<<<<<< HEAD
 - **The workspace trust prompt as Claude Code 2.1.341** (live, CMD-110). The pre-approved tool permissions and added directories are listed with their rules and directories and the dim "These will apply without asking. Only proceed if you trust this configuration."; the hooks warning has no count and a status line command counts as a hook; `.mcp.json` and helper commands get no warning of their own; the warnings are bold and wrap to the margin; "Trusting this folder loads …" names the settings files with "(runs commands)" or "(sets environment variables)" and ".mcp.json here or above (MCP servers)", joined as Claude Code joins lists, and nothing for the home folder's own settings. "No, exit" and Esc now say "sxh didn't start because this folder isn't trusted. Run sxh again and choose Yes, or run it in another folder." The project MCP server approval that follows has Claude Code's look: bold warning-coloured title and rule, "Learn more in the MCP documentation." with its link, no command line and no numbers (a digit no longer chooses). `workspace.trust.get` reports `disclosures.env_sources`.
+=======
+- **`/clear` looks like Claude Code's** (CMD-110, checked live side by side with 2.1.341): the agents view keeps one row for the session (the replaced one is no longer listed beside it, the counts leave it out, and the new one reads `current session` until it runs something); the session's running background shells and monitors stay (`1 shell · ↓ to manage`), and so do its effort, model, permission rules, added directories and launch flags; no effort notice comes back after `/clear`, and a saved effort counts as the default for the rule's label. The `/add-dir` menu's hint is `enter to confirm · esc to cancel`. Daemon: `session.create {cleared_from}` keeps the old session's configuration and moves its processes and monitors (`process.moved`, `monitor.moved`), `session.overview` reports `cleared` and `cleared_from` (feature `overview_cleared`).
+>>>>>>> origin/dev
 
 ## v0.1.83 — 2026-12-11 — Slash commands a–z as Claude Code 2.1.341; Ctrl+X Ctrl+S with slash commands; one ← opens the agents view; API keys (`sxh auth`, restart carries keys); silence nudge; `-p` stdin wait
 

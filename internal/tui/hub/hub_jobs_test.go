@@ -921,3 +921,34 @@ func TestMovedSessionIdleAwaits(t *testing.T) {
 		}
 	}
 }
+
+// CMD-110: after /clear Claude Code 2.1.341's agents view keeps one row
+// (live, cc-clear-hub): the old session is not listed, the new one reads
+// `current session` (its title stays on the prompt rule) until it runs
+// something, then its name; the counts are `1 awaiting input`.
+func TestHubClearKeepsOneRow(t *testing.T) {
+	e := env(term.Unicode)
+	old := Entry{SessionID: "old", Name: "demo-one", NameSource: "user", Intent: "list the files", Status: StatusIdle, TurnID: "t", TurnStatus: "COMPLETED", Activity: "There is a.txt.", Cleared: true, CreatedAt: t0.Add(-time.Minute)}
+	mine := Entry{SessionID: "me", Name: "demo-one", NameSource: "user", ClearedFrom: "old", Status: StatusIdle, WorkspacePath: "/home/dev/ws", AttachedClients: 1, CreatedAt: t0.Add(-9 * time.Second)}
+	h := New(Options{Intent: true, CanSubmit: true, CameFrom: "me", Moved: true})
+	h.SetOverview([]Entry{old, mine}, "", t0, false)
+	out := plain(h.View(e, 120, 30))
+	if strings.Contains(out, "There is a.txt.") || strings.Contains(out, "completed") || !strings.Contains(out, "1 awaiting input") {
+		t.Errorf("old session listed:\n%s", out)
+	}
+	if r := rowOf(t, out, "current session"); !strings.HasPrefix(r, "❯ ✻ current session") || !strings.Contains(r, "  ws ") {
+		t.Errorf("row: %q\n%s", r, out)
+	}
+	// Once it ran a turn the row takes the name.
+	mine.TurnID, mine.TurnStatus, mine.Intent, mine.Activity = "t2", "COMPLETED", "say hello", "OK."
+	h.SetOverview([]Entry{old, mine}, "", t0, false)
+	if out := plain(h.View(e, 120, 30)); !strings.Contains(out, "✻ demo-one") || strings.Contains(out, "There is a.txt.") {
+		t.Errorf("after a prompt:\n%s", out)
+	}
+	// Someone who resumed the old conversation sees it again.
+	old.AttachedClients = 1
+	h.SetOverview([]Entry{old, mine}, "", t0, false)
+	if out := plain(h.View(e, 120, 30)); !strings.Contains(out, "There is a.txt.") {
+		t.Errorf("attached old session hidden:\n%s", out)
+	}
+}

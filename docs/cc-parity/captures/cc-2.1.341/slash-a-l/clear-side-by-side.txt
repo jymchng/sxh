@@ -1,0 +1,148 @@
+# /clear side by side: Claude Code 2.1.341 (k*) and sxh before the change (x*), 2026-12-11.
+# Steps: a turn with a Bash tool call ("please list the files"), /rename demo-one, /color blue, /clear.
+
+== k1-after.txt (screen right after /clear)
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /home/sxh-user1/.cache/slashal/runs/k1/ws
+▎ Auto mode is now Claude Code's default permission mode.
+▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and
+▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ /clear
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── demo-one ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+
+== x1-after.txt (screen right after /clear)
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.83 · sxh-daemon v0.1.83
+ ▀▀▄   █   █▀▀▄  Opus 5.5 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  /home/sxh-user1/.cache/slashal/runs/x1/ws
+▎ Auto mode is now sxh's default permission mode.
+▎ Auto mode lets sxh handle permission prompts automatically. sxh checks each tool call for risky actions and prompt
+▎ injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ /clear
+                                                                                                    ◐ medium · /effort
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── demo-one ─
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+
+== colours of the ❯ /clear row (ANSI): CC ❯ 246 on 237, text 231; sxh 252 on 235 (pre-existing user-row styling, not /clear-specific)
+^[[38;5;246m^[[48;5;237mM-bM-^]M-/^[[39m ^[[38;5;231m/clear^[[39m
+^[[38;5;252m^[[48;5;235mM-bM-^]M-/ /clear^[[39m
+
+== k1-hub.txt (← right after /clear)
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  New sessions: Opus 5.5 · medium effort · /home/sxh-user1/.cache/slashal/runs/k1/ws
+ ▝▝   ▝▝   1 awaiting input
+  Your session moved to the background · enter to open · esc to return · ctrl+c twice to exit and end it
+  Needs input
+  Sessions that have a question or need your decision land here
+❯ ✻ current session  ws                                                                                               1s
+  Working
+  Sessions at work, even after you exit. New ones default to a git worktree
+  Completed
+  Finished sessions wait here for you to review
+  A different way to work with Claude: hand off a bigger task than you would chat through, and Claude organizes it in
+  the sections above so you know when it needs you.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ describe a task for a new session
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+== x1-hub.txt (← right after /clear)
+sxh agents · sxh v0.1.83 · sxh-daemon v0.1.83
+new: default model · default effort · auto · /…/sxh-user1/.cache/slashal/runs/x1/ws · new worktree
+1 awaiting input · 1 completed · live
+  Your session moved to the background · enter to open · esc to return · ctrl+c twice to exit and end it
+  Needs input
+❯ ✻ demo-one      ws                                                                                                 32s
+  Completed
+  ✻ demo-one      There is a.txt.                                                                          220 tok   27s
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ describe a task for a new session
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  enter to return · space to reply · ? for shortcuts
+
+== k1-status.txt (/status after /clear)
+  Session name:               demo-one
+  Session ID:                 9c83d538-bb48-46ab-b234-201b14af4618
+  Session kind:               background job · attached
+  Peer address:               uds:/tmp/cc-socks-1001/4132813.sock
+  cwd:                        /home/sxh-user1/.cache/slashal/runs/k1/ws
+  Auth token:                 none
+  API key:                    ANTHROPIC_API_KEY
+  Anthropic base URL:         http://127.0.0.1:47123
+  Proxy:                      http://127.0.0.1:9
+  Model:                      Default (claude-opus-5-5)
+
+== x1-status.txt (/status after /clear)
+  Session name:        demo-one
+  Session ID:          ses_2016d287fb938ebae6140d90
+  Session kind:        interactive
+  cwd:                 /home/sxh-user1/.cache/slashal/runs/x1/ws
+  Auth token:          none
+  API key:             ANTHROPIC_API_KEY
+  Anthropic base URL:  http://127.0.0.1:47123
+  Proxy:               http://127.0.0.1:9
+  Model:               Opus 5.5
+
+== CC session files after /clear (k1): the new file starts with custom-title demo-one and agent-name demo-one, then mode, the local-command caveat, <command-name>/clear</command-name> and an empty <local-command-stdout>; no agent-color entry (the colour is not kept).
+
+== k2/x2: /resume after /clear (no agents view visit) lists only the old session in both
+-- k2-resume
+  Resume session
+  ⌕ type to search
+    ws
+  ❯ demo-two
+    10 seconds ago · master · 162.5KB
+  space to preview · enter to resume · ctrl+a to show all projects · ctrl+b to only show current branch · ctrl+r to
+  rename · esc to close
+-- x2-resume
+  Resume session
+  ⌕ type to search
+    ws
+  ❯ demo-two
+    14 seconds ago · HEAD
+  ctrl+a to show all projects · esc to close
+
+== k3 (CC): the agents view opened BEFORE /clear makes the session a background job; after /clear its row stays 'demo-three · There is a.txt.' (stale), and after a prompt 'demo-three · say hello'.
+❯ ✻ demo-three    There is a.txt.                                                                                     1s
+❯ ✻ demo-three    There is a.txt.                                                                                    30s
+
+== k6 (CC): prompt, /rename demo-six, /clear, 'say hello', ←: one row named again once it ran
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  New sessions: Opus 5.5 · medium effort · /home/sxh-user1/.cache/slashal/runs/k6/ws
+ ▝▝   ▝▝   1 awaiting input
+  Your session moved to the background · enter to open · esc to return · ctrl+c twice to exit and keep it running
+  Needs input
+  Sessions that have a question or need your decision land here
+❯ ✻ demo-six      OK.                                                                                                 1s
+  Working
+
+== k5/x5: a background Bash (run_in_background sleep 900), /color blue, /effort high (saved), /add-dir ../extra (Yes, for this session), /clear
+-- k5-after
+▎ https://code.claude.com/docs/en/permission-modes
+❯ /clear
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on · 1 shell · ↓ to manage
+-- x5-after
+❯ /clear
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+-- the next request after /clear: CC sends output_config.effort high and 'Additional working directories: …/extra'; sxh sent effort high (saved default) but no additional directory.
+-- /effort slider after /clear: CC at high, sxh at medium.
+
+== cc-clear-adddir-menu (k5/x5, seen on the way): /add-dir ../extra after the trust question, "Add directory to workspace":
+-- CC:  ❯ 1. Yes, for this session / 2. Yes, and remember this directory / 3. No / "enter to confirm · esc to cancel"
+-- sxh: same rows, "enter to select · esc to cancel" (fixed: enter to confirm)
+
+== --continue after /exit (k2/x2): both reopen the new (cleared) session: header, "❯ /clear", "❯ /resume", "⎿ Resume cancelled", rule "demo-two", footer "· ← for agents".
+== Window title: CC "✳ demo-one" before and after /clear; sxh "sxh · demo-one" before and after (unchanged by /clear in both).

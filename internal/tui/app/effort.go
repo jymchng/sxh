@@ -14,6 +14,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/modelpick"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
+	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
@@ -79,13 +80,17 @@ func (m *Model) effortInfo() (levels []string, def string, supports, known bool)
 }
 
 // appliedEffort is the level the session's calls use: the session's
-// effort, else the model's default, else high (Claude Code's Eue).
+// effort, else the saved one (modelSettings.<model>.effortLevel, then
+// effortLevel), else the model's default, else high (Claude Code's Eue).
 func (m *Model) appliedEffort() (string, bool) {
 	levels, def, supports, known := m.effortInfo()
 	if !known || !supports {
 		return "", false
 	}
 	if e := state.Effort(m.s); e != "" {
+		return e, true
+	}
+	if e := m.savedEffort(); e != "" && slices.Contains(levels, e) {
 		return e, true
 	}
 	if def != "" && slices.Contains(levels, def) {
@@ -124,7 +129,10 @@ const effortWaitHint = "may wait for your next message"
 // effortNoticeFrame shows the effort notice when the applied level
 // changed (and at start), once the notifications row is free.
 func (m *Model) effortNoticeFrame() tea.Cmd {
-	if m.s == nil || !m.s.Loaded() {
+	if m.s == nil || !m.s.Loaded() || (state.ModelCatalog(m.s) == nil && effortState(m).shown != "") {
+		// Not before the model list is known again (a /clear's new
+		// session): the level it shows did not change, and Claude Code
+		// 2.1.341 shows no notice after /clear.
 		return nil
 	}
 	st := effortState(m)
@@ -145,15 +153,40 @@ func (m *Model) effortNoticeFrame() tea.Cmd {
 	return nil
 }
 
+// savedEffort is the effort saved for new sessions of the session's
+// model: modelSettings.<model>.effortLevel, else effortLevel ("" = none,
+// or auto).
+func (m *Model) savedEffort() string {
+	if m.prefs == nil {
+		return ""
+	}
+	level := ""
+	if info, ok := m.currentModelInfo(); ok {
+		level = m.prefs.String(prefs.ModelEffort(info.Model))
+	}
+	if level == "" {
+		level = m.prefs.String(prefs.U("effortLevel"))
+	}
+	if level == "auto" || level == "unset" {
+		return ""
+	}
+	return level
+}
+
 // effortRuleText is the composer rule's effort label: shown while the
-// session's level differs from the model's default and the notice is not
-// on the notifications row.
+// session's level differs from its default (the saved level, else the
+// model's) and the notice is not on the notifications row. Claude Code
+// 2.1.341 shows none after "/effort high (saved as your default for new
+// sessions)".
 func (m *Model) effortRuleText() string {
 	e := state.Effort(m.s)
 	if e == "" {
 		return ""
 	}
 	_, def, supports, known := m.effortInfo()
+	if saved := m.savedEffort(); saved != "" {
+		def = saved
+	}
 	if !known || !supports || e == def || (def == "" && e == "high") {
 		return ""
 	}

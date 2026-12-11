@@ -1783,6 +1783,52 @@ and was checked live.
 - sxh before: dropped the title, no `/clear` row, aliases without hint.
   Now: as Claude Code (CMD-86). Test:
   `TestClearNamesTheNewSessionSilently`.
+- Side by side after a turn with a Bash tool call (2026-12-11, owner:
+  "sxh /clear clears the transcript and makes a new session, whereas
+  Claude Code /clear only clears the conversation"; captures
+  `clear-side-by-side.txt`, `sxh-after-clear.txt`). Claude Code also
+  starts a new session id and transcript file (the new `.jsonl` starts
+  with `custom-title` and `agent-name`, then the `/clear` command, and
+  has no `agent-color`): the difference was never the id but what sxh
+  showed and dropped around it.
+  - Same in both: the screen right after (header kept, conversation
+    gone, `❯ /clear`, nothing else), the rule keeps a /rename title, the
+    colour is dropped, the permission mode kept, `/status` shows the new
+    id and the title, `/resume` lists only the old session (the new one
+    is empty), `--continue` after `/exit` opens the new one, the window
+    title is unchanged, loops carry over (CMD-86).
+  - Agents view (←): Claude Code keeps one row, `✻ current session  ws`,
+    `1 awaiting input`, notice `… and end it`. sxh listed the old session
+    as a second row under Completed (`demo-one  There is a.txt.`,
+    `1 awaiting input · 1 completed`) and the new one by its title. Now:
+    the old session is `cleared` (overview) and not listed while it runs
+    nothing newer and no client is attached; the counts and `sxh agents`
+    leave it out; the new row reads `current session` until it runs
+    something, then its title (Claude Code, k6: `demo-six  OK.`). Claude
+    Code quirk not followed: when the agents view was opened before
+    `/clear` (the session is then a background job), its row keeps the
+    old summary (`demo-three  There is a.txt.`, k3).
+  - Background shell: Claude Code keeps it (`1 shell · ↓ to manage`
+    stays; `/tasks` lists it); sxh left it with the old session (footer
+    lost it, its exit would have notified the old session). Now the
+    daemon moves the running processes and monitors to the new session.
+  - Effort: sxh showed `◐ medium · /effort` again and its slider went to
+    medium after `/effort high`; Claude Code shows no notice and keeps
+    high. Now the session's configuration carries over (effort, model,
+    permission rules, added directories, launch flags; not the API key
+    fingerprint, not the shell's working directory), no notice is shown
+    before the new session's model list is known, and the saved effort
+    (`modelSettings.<model>.effortLevel`) counts as the default: the rule
+    shows no label after `/effort high (saved as your default …)`, as in
+    Claude Code.
+  - Added directories: Claude Code keeps them (the next request lists
+    `Additional working directories`); sxh dropped them. Now kept.
+  - What the daemon keeps for the old session: it stays idle and
+    resumable; its mods end (`session.end` `clear`, MOD-130), its loops,
+    background processes and monitors move; nothing else runs for it.
+  - Requirement CMD-110. Tests: `TestClearCarriesProcessesConfigAndOneRow`
+    (internal/server), `TestHubClearKeepsOneRow` (internal/tui/hub),
+    `TestClearShowsNoEffortNotice` (internal/tui/app).
 
 ### /color
 - Hint `[red|blue|green|yellow|purple|orange|pink|cyan|default]`.
