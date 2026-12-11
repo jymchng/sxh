@@ -146,6 +146,19 @@ func (s *Session) Turns() []*Turn {
 	return append([]*Turn(nil), s.turnOrder...)
 }
 
+// LastTurn returns the newest turn that ran or may still run: a queued
+// turn that ended without running (taken into the running turn as a
+// prompt or a command sent now, or removed from the queue) is skipped,
+// its input belongs to the turn before it.
+func (s *Session) LastTurn() *Turn {
+	for i := len(s.turnOrder) - 1; i >= 0; i-- {
+		if t := s.turnOrder[i]; t.StartedAt != nil || t.Status != TurnCancelled {
+			return t
+		}
+	}
+	return nil
+}
+
 // ActiveTurn returns the running (or approval-blocked) turn, if any.
 func (s *Session) ActiveTurn() *Turn {
 	if id := s.info.CurrentTurnID; id != "" {

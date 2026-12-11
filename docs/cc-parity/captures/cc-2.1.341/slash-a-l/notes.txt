@@ -66,6 +66,6 @@ Bundle evidence (.cc-bundles/bundle-2.1.341.js, not committed)
   session to the background service.
 
 What each capture shows is recorded per command in
-docs/cc-parity/commands-audit.md section 11 and in
+docs/cc-parity/commands-audit.md section 12 and in
 docs/cc-parity/knowledge/14-tui.md ("TUI: slash commands and dialogs
 observed").

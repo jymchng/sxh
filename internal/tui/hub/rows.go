@@ -942,8 +942,8 @@ func summaryExtra(t *state.Turn, c transcript.RenderCtx) []string {
 }
 
 func isLastTurn(s *state.Session, t *state.Turn) bool {
-	ts := s.Turns()
-	return len(ts) > 0 && ts[len(ts)-1].ID == t.ID
+	last := s.LastTurn()
+	return last != nil && last.ID == t.ID
 }
 
 // ---- held notices ----

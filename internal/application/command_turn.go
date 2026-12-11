@@ -25,9 +25,13 @@ import (
 // blocks, the command tags and the prompt (agent.CommandText,
 // agent.HistoryToMessagesWith).
 //
-// A queued command turn waits for the running turn to end: it is never
-// delivered mid-turn, and when it starts no queued prompt joins it
-// (Claude Code runs a queued slash command alone).
+// A queued command turn waits for the running turn to end, and when it
+// starts no queued prompt joins it (Claude Code runs a queued slash
+// command alone). One submitted with delivery "mid_turn" is the
+// exception: a custom command or skill sent now (Ctrl+X Ctrl+S; feature
+// send_now_held). Claude Code 2.1.341 delivers such a command into the
+// running turn at its next tool round, as the command line and its
+// prompt (midturn.go, foldedCommand).
 
 // Limits of a command turn.
 const (
@@ -153,12 +157,22 @@ func isCommandTurn(t *turn.Turn) bool {
 // command's prompt. The prompt leaves the turn's metadata: from here on
 // the context item holds it.
 func commandItemsFor(tr *turn.Turn) (user, prompt *conversation.Item, more []*conversation.Item, err error) {
+	return commandItemsIn(tr, tr.ID, nil)
+}
+
+// commandItemsIn builds the items of command turn tr as items of turn
+// turnID (tr's own, or the running turn that takes it mid-turn), with
+// extra fields in the user_message content.
+func commandItemsIn(tr *turn.Turn, turnID string, extra map[string]any) (user, prompt *conversation.Item, more []*conversation.Item, err error) {
 	name, args, _ := tr.Command()
 	text := tr.Input
 	if strings.TrimSpace(text) == "" {
 		text = agent.CommandLine(name, args)
 	}
 	content := map[string]any{"text": text, "slash_command": agent.CommandRef{Name: name, Args: args}}
+	for k, v := range extra {
+		content[k] = v
+	}
 	if by := tr.Metadata[MetaSubmittedBy]; by != "" {
 		content["client"] = by
 	}
@@ -169,11 +183,11 @@ func commandItemsFor(tr *turn.Turn) (user, prompt *conversation.Item, more []*co
 		content["images"] = images
 	}
 	raw, _ := json.Marshal(content)
-	if user, err = conversation.New(tr.SessionID, tr.ID, conversation.UserMessage, raw); err != nil {
+	if user, err = conversation.New(tr.SessionID, turnID, conversation.UserMessage, raw); err != nil {
 		return nil, nil, nil, err
 	}
 	if body := tr.Metadata[turn.MetaCommandPrompt]; body != "" {
-		if prompt, err = conversation.NewContext(tr.SessionID, tr.ID, body, agent.ContextSourceCommand); err != nil {
+		if prompt, err = conversation.NewContext(tr.SessionID, turnID, body, agent.ContextSourceCommand); err != nil {
 			return nil, nil, nil, err
 		}
 	}
@@ -184,11 +198,11 @@ func commandItemsFor(tr *turn.Turn) (user, prompt *conversation.Item, more []*co
 		_ = json.Unmarshal([]byte(s), &stacked)
 	}
 	for _, sc := range stacked {
-		tags, err := conversation.NewContext(tr.SessionID, tr.ID, agent.CommandText(sc.Name, args), agent.ContextSourceCommandStacked)
+		tags, err := conversation.NewContext(tr.SessionID, turnID, agent.CommandText(sc.Name, args), agent.ContextSourceCommandStacked)
 		if err != nil {
 			return nil, nil, nil, err
 		}
-		body, err := conversation.NewContext(tr.SessionID, tr.ID, sc.Prompt, agent.ContextSourceCommand)
+		body, err := conversation.NewContext(tr.SessionID, turnID, sc.Prompt, agent.ContextSourceCommand)
 		if err != nil {
 			return nil, nil, nil, err
 		}

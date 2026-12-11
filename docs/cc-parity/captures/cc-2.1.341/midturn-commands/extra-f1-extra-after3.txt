@@ -1,0 +1,40 @@
+
+● Sleep turn finished.
+
+✻ Cogitated for 1m 11s · done 4:36 AM
+
+❯ /reload-plugins
+  ⎿  Reloaded: 0 plugins · 0 skills · 6 agents · 0 hooks · 0 plugin MCP servers · 0 plugin LSP servers
+
+❯ /reload-skills
+  ⎿  Reloaded skills: 15 skills available (none added or removed).
+
+❯ /scroll-speed
+  ⎿  Scroll speed unchanged
+
+❯ /powerup
+  ⎿  Power-ups closed
+
+❯ /recap
+  ⎿  Sleep turn later step.
+
+❯ /heapdump
+
+❯ /team-onboarding
+
+❯ /insights
+
+❯ /debug
+
+❯ /remember
+
+❯ /list-agents
+  ⎿  Queued · ctrl+x ctrl+s to send now
+
+✽ Perambulating…
+  ⎿  Tip: ctrl+v to paste images from your clipboard
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Press up to edit queued messages
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · esc to interrupt

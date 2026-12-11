@@ -69,7 +69,10 @@ type Process struct {
 	Detail       string `json:"detail,omitempty"`
 	NotifyOnExit bool   `json:"notify_on_exit,omitempty"`
 	Promoted     bool   `json:"promoted,omitempty"`
-	OutputBytes  int64  `json:"output_bytes,omitempty"`
+	// Via is why a foreground run was promoted (process.started "via":
+	// "user", "send_now", "agent_message", ...); live events only.
+	Via         string `json:"via,omitempty"`
+	OutputBytes int64  `json:"output_bytes,omitempty"`
 	// LogTruncated: older output was dropped from the daemon log
 	// (processes.log_cap_bytes; BG-08).
 	LogTruncated bool       `json:"log_truncated,omitempty"`

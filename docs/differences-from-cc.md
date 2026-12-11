@@ -622,7 +622,7 @@ Defaults kept after the audit (each owner question answered "keep"):
   prompt.
 
 Commands a–l against Claude Code 2.1.341, checked live side by side
-(2026-12-11, commands-audit.md §11). What still differs, and why:
+(2026-12-11, commands-audit.md §12). What still differs, and why:
 
 - **`/fast`** shows sxh's panel where Claude Code, with no account to
   ask, says `✘ Fast mode is currently unavailable` (owner decision:

@@ -34,6 +34,12 @@ type midTurnState struct {
 	// localSteps counts the daemon calls still in flight for a queued
 	// command the drain ran (trackLocal); the next entry waits for them.
 	localSteps int
+	// now holds the lines of the custom commands send now is rendering
+	// ("/name args"): their prompts are delivered into the running turn.
+	now map[string]bool
+	// nowHeld: other slash commands stay queued behind the commands
+	// being sent now (turn.send_now {held} with their delivery).
+	nowHeld bool
 }
 
 func midTurnUI(m *Model) *midTurnState { return feature[midTurnState](m, "midturn") }
@@ -50,6 +56,13 @@ func init() {
 // sendPrompt, but a queued one waits for the end of the running turn.
 func (m *Model) sendCommandPrompt(text string) tea.Cmd {
 	st := midTurnUI(m)
+	if st.now[text] {
+		// Sent now (Ctrl+X Ctrl+S): delivered into the running turn.
+		delete(st.now, text)
+		if m.s.ActiveTurn() != nil && m.o.Role.CanSubmit() {
+			return m.submitNow([]string{text}, text, st.nowHeld && len(st.now) == 0, false)
+		}
+	}
 	st.fromCommand = true
 	defer func() { st.fromCommand = false }()
 	return m.sendPrompt(text, false)
@@ -78,6 +91,9 @@ const (
 type localInput struct {
 	text string
 	kind inputKind
+	// prior: the daemon's queued prompts when `!` input was queued; a
+	// prompt not among them was queued after it (send now).
+	prior map[string]bool
 }
 
 func promptInput(text string) localInput { return localInput{text: text} }
@@ -159,6 +175,12 @@ func runsMidTurn(c *commands.Command, args string) bool {
 func (m *Model) queueWhileBusy(q localInput) bool {
 	if (!m.busy() && !m.shellHolding()) || !m.o.Role.CanSubmit() {
 		return false
+	}
+	if q.kind == inputShell {
+		q.prior = map[string]bool{}
+		for _, t := range m.s.QueuedUserTurns() {
+			q.prior[t.ID] = true
+		}
 	}
 	m.queue = append(m.queue, q)
 	return true
