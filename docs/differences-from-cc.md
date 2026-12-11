@@ -659,6 +659,9 @@ Commands a–l against Claude Code 2.1.341, checked live side by side
   session moved to the background. Resume it with: sxh --resume <id>`
   with the session's own id, which resumes it (Claude Code prints its
   background job's id, which `--resume` does not find).
+- **Below 12 rows or 40 columns** sxh shows "Terminal too small" in
+  the agents view as everywhere else (TERM-11); Claude Code 2.1.341
+  still draws the view, the paragraph and the input at 100x8.
 - **`/add-dir`** loads the skills, commands and agents of the folder it
   adds as Claude Code 2.1.341 does (CMD-114 to CMD-117); the `.sxh`
   folders (`.sxh/skills`, `.sxh/commands`, `.sxh/agents`) load beside
