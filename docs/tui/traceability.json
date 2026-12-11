@@ -6847,5 +6847,17 @@
     "notes": "Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-a-l/prompt-glyph.txt)",
     "status": "done",
     "tests": "internal/tui/composer: TestPromptGlyphColour"
+  },
+  "CMD-120": {
+    "impl": "internal/tui/app/cmd_cd.go (dirTrustMenu: warning rule, blank lines, full path, Security guide link, /add-dir without settings, dirGrantWarnings, NoDigits); internal/tui/dialogs/select.go (NoDigits); internal/tui/dialogs/trust.go (SecurityGuide)",
+    "notes": "Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-mz/cc-cd-*, cc-add-dir-*, sx-cd-*, sx-add-dir-*)",
+    "status": "done",
+    "tests": "internal/tui/app: TestCdMovesSession, TestCdPromptDisclosesAndTellsTheModel, TestAddDirAsksForTrust"
+  },
+  "CMD-121": {
+    "impl": "internal/settings/store.go, merge.go (Request.Inherited, FileInfo.RulesOff, withoutRules); internal/trust/module.go (TrustedHow); internal/application/settings.go, profiles.go, automode.go (trustOf, inherited); internal/server/routes_trust.go (feature inherited_trust_rules); internal/tui/dialogs/trust.go (Inherited, InheritedRules, Continues); internal/tui/app/trust.go (TrustNeeded); internal/tui/app/cmd_cd.go (cdMoveThen, Now in a new directory); cmd/sxh/trust.go",
+    "notes": "Claude Code 2.1.341 live (cc-start-subperms, cc-cd-subperms, cc-cd-yes-subperms, cc-cd-subhooks); docs/protocol/permissions.md",
+    "status": "done",
+    "tests": "internal/settings: TestInheritedTrustDropsProjectRules; internal/tui/dialogs: TestTrustDialogInheritedRules; internal/tui/app: TestCdInheritedTrustAsksAfterTheMove"
   }
 }

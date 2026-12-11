@@ -182,7 +182,7 @@ func (s *Services) startSettings(ctx context.Context, sess *session.Session) *se
 		return nil
 	}
 	snap := sm.store.SnapshotFor(settings.Request{
-		Workspace: sess.WorkspacePath, Trusted: sm.trusted(ctx, sess.WorkspacePath),
+		Workspace: sess.WorkspacePath, Trusted: sm.trusted(ctx, sess.WorkspacePath), Inherited: sm.inherited(ctx, sess.WorkspacePath),
 		Profile: sess.Config[ConfigProfile], Inline: sess.Config[ConfigSettings], Sources: sess.Config[ConfigSettingSources],
 		Managed: sess.Config[ConfigManagedSettings],
 	})

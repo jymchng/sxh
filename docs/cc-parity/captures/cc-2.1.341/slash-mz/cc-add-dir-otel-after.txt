@@ -1,0 +1,50 @@
+▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and
+▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/cc-plain
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/trustws/cc-plain as a working directory.
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/cc-git
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/trustws/cc-git as a working directory.
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/cc-gitsub/sub
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/trustws/cc-gitsub/sub as a working directory.
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/cchome
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/cchome as a working directory.
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/cc-mcp
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/trustws/cc-mcp as a working directory.
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/cc-mcpall
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/trustws/cc-mcpall as a working directory.
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/cc-hooks
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/trustws/cc-hooks as a working directory.
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/cc-local
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/trustws/cc-local as a working directory.
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/cc-status
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/trustws/cc-status as a working directory.
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/cc-perms
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/trustws/cc-perms as a working directory.
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/cc-perms2
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/trustws/cc-perms2 as a working directory.
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/cc-localperm
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/trustws/cc-localperm as a working directory.
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/cc-helper
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/trustws/cc-helper as a working directory.
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/cc-otel
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/trustws/cc-otel as a working directory.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

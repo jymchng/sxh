@@ -22,8 +22,15 @@ const FeatureSessionCreateUntrusted = "session_create_untrusted"
 
 func init() {
 	RegisterRoutes("trust", trustRoutes)
-	RegisterFeatures(FeatureWorkspaceTrust, FeatureSessionCreateUntrusted, FeatureTrustDisclosures, FeatureRepositoryTrust)
+	RegisterFeatures(FeatureWorkspaceTrust, FeatureSessionCreateUntrusted, FeatureTrustDisclosures, FeatureRepositoryTrust, FeatureInheritedTrustRules)
 }
+
+// FeatureInheritedTrustRules: in a folder trusted only through the
+// decision of a folder above it (workspace.trust.get inherited: true),
+// the project and local settings load without permissions.allow and
+// permissions.additionalDirectories until the folder itself is trusted
+// (Claude Code 2.1.341); clients ask about them (disclosures).
+const FeatureInheritedTrustRules = "inherited_trust_rules"
 
 // FeatureTrustDisclosures: workspace.trust.get reports repo_root and
 // disclosures (Claude Code's directory trust prompt of /cd and /add-dir).

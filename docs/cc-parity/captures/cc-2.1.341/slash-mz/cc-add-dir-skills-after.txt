@@ -1,0 +1,50 @@
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/cc-hooks
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/trustws/cc-hooks as a working directory.
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/cc-local
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/trustws/cc-local as a working directory.
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/cc-status
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/trustws/cc-status as a working directory.
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/cc-perms
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/trustws/cc-perms as a working directory.
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/cc-perms2
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/trustws/cc-perms2 as a working directory.
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/cc-localperm
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/trustws/cc-localperm as a working directory.
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/cc-helper
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/trustws/cc-helper as a working directory.
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/cc-otel
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/trustws/cc-otel as a working directory.
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/cc-envset
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/trustws/cc-envset as a working directory.
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/cc-hookenv
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/trustws/cc-hookenv as a working directory.
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/cc-twofiles
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/trustws/cc-twofiles as a working directory.
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/cc-automem
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/trustws/cc-automem as a working directory.
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/cc-plainset
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/trustws/cc-plainset as a working directory.
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/cc-instr
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/trustws/cc-instr as a working directory.
+
+❯ /add-dir /home/sxh-user1/.cache/slashmz/trustws/cc-skills
+  ⎿  Did not add /home/sxh-user1/.cache/slashmz/trustws/cc-skills as a working directory.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

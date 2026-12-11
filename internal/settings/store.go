@@ -52,6 +52,7 @@ type snapKey struct {
 	workspace string
 	trusted   bool
 	untrusted bool
+	inherited bool
 	profile   string
 	inline    string
 	sources   string
@@ -80,6 +81,14 @@ type Request struct {
 	// Managed is the session's inline managed settings (JSON text,
 	// --managed-settings): Claude Code's SDK parent tier (parent.go).
 	Managed string
+	// Inherited: the workspace is trusted only through the decision of
+	// a folder above it. Its project and local files load without their
+	// permissions.allow and permissions.additionalDirectories entries:
+	// in Claude Code 2.1.341 those apply only once the folder itself is
+	// trusted ("They apply only if you trust this directory explicitly
+	// (it is trusted through a parent directory so far)."). Only
+	// counts when Trusted.
+	Inherited bool
 }
 
 // SourcesNone is the Sources value that loads none of the user, project
@@ -283,7 +292,8 @@ func (st *Store) SnapshotFor(req Request) *Snapshot {
 		st.used[workspace] = time.Now()
 	}
 	untrusted := req.AllowUntrusted && !trusted
-	key := snapKey{workspace, trusted, untrusted, req.Profile, req.Inline, req.Sources, req.Managed}
+	inherited := req.Inherited && trusted
+	key := snapKey{workspace, trusted, untrusted, inherited, req.Profile, req.Inline, req.Sources, req.Managed}
 	if s, ok := st.snaps[key]; ok {
 		return s
 	}
@@ -335,6 +345,9 @@ func (st *Store) SnapshotFor(req Request) *Snapshot {
 			ws = workspace
 		}
 		fi := FileInfo{File: st.fileLocked(scope, path, ws), Loaded: true}
+		if ws != "" && inherited {
+			fi.RulesOff = true
+		}
 		if ws != "" && !trusted {
 			if untrusted {
 				fi.Untrusted = true

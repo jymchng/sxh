@@ -704,3 +704,42 @@ func TestUntrustedEnvAllowlist(t *testing.T) {
 		t.Fatalf("trusted: %v", env)
 	}
 }
+
+// Claude Code 2.1.341 (live, docs/cc-parity/captures/cc-2.1.341/slash-mz/
+// cc-cd-subperms, cc-start-subperms): a folder trusted only through a
+// folder above it loads its project and local files without their allow
+// rules and additional directories; the rest (deny, ask, env, hooks)
+// applies; the user's own rules are untouched.
+func TestInheritedTrustDropsProjectRules(t *testing.T) {
+	f := newFixture(t)
+	write(t, f.user, `{"permissions": {"allow": ["Read"], "additionalDirectories": ["~/notes"]}}`)
+	write(t, ProjectPath(f.ws), `{"permissions": {"allow": ["Bash(rm:*)"], "deny": ["WebFetch"], "additionalDirectories": ["../other"]}, "env": {"A": "1"}}`)
+	write(t, LocalPath(f.ws), `{"permissions": {"allow": ["Bash(make:*)"]}}`)
+	snap := f.store.SnapshotFor(Request{Workspace: f.ws, Trusted: true, Inherited: true})
+	if got, want := snap.Strings(KeyAllow), []string{"Read"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("allow = %v, want %v", got, want)
+	}
+	if got, want := snap.Strings(KeyAdditionalDir), []string{"~/notes"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("dirs = %v, want %v", got, want)
+	}
+	if got := snap.Strings(KeyDeny); !reflect.DeepEqual(got, []string{"WebFetch"}) {
+		t.Fatalf("deny = %v", got)
+	}
+	if got := snap.Map(KeyEnv); got["A"] != "1" {
+		t.Fatalf("env = %v", got)
+	}
+	notes := 0
+	for _, d := range snap.Diagnostics {
+		if strings.Contains(d.Message, "trusted only through a parent directory") {
+			notes++
+		}
+	}
+	if notes != 3 { // project allow, project dirs, local allow
+		t.Fatalf("notes = %d: %v", notes, snap.Diagnostics)
+	}
+	// Trusted explicitly: everything applies.
+	snap = f.store.SnapshotFor(Request{Workspace: f.ws, Trusted: true})
+	if got := snap.Strings(KeyAllow); len(got) != 3 {
+		t.Fatalf("explicit: allow = %v", got)
+	}
+}

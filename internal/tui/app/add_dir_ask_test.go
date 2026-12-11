@@ -134,13 +134,19 @@ func TestAddDirAsksForTrust(t *testing.T) {
 	if f.topID() != addDirTrustID {
 		t.Fatalf("top %q", f.topID())
 	}
+	// Claude Code 2.1.341 (live, captures/cc-2.1.341/slash-mz/cc-add-dir-*):
+	// the folder's settings are not named (they do not apply to an added
+	// directory), and the guide follows the paragraph after a blank line.
 	f.mustContain("Adding a new directory:", "/opt/lib", "This directory is part of the repository at /opt.",
-		"Your answer holds for this session.", "This directory pre-approves 2 tool permissions in .sxh/settings.json: Bash(make *) and Read",
-		"This directory configures hooks that run commands, declared in .sxh/settings.json",
-		"These will apply to this session as soon as you move.", "Trusting it loads .sxh/settings.json.", "Security guide",
-		"No, leave it out", "Yes, add it")
-	if strings.Contains(f.screen(), "1. No") {
-		t.Fatalf("the trust options are numbered:\n%s", f.screen())
+		"Your answer holds for this session.", "everything below it.\n\n   Security guide\n\n   ❯ No, leave it out", "Yes, add it")
+	for _, no := range []string{"1. No", "pre-approves", "configures hooks", "These will apply", "Trusting it loads"} {
+		if strings.Contains(f.screen(), no) {
+			t.Fatalf("%q in:\n%s", no, f.screen())
+		}
+	}
+	f.key("2") // no numbers: a digit decides nothing
+	if f.topID() != addDirTrustID {
+		t.Fatalf("a digit answered: top %q", f.topID())
 	}
 	f.key("enter") // "No, leave it out" has the focus
 	wantRecord(t, f, "add-dir", "/opt/lib", "Did not add /opt/lib as a working directory.", "", false)

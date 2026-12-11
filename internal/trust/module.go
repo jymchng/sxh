@@ -72,6 +72,18 @@ func (m *Module) Trusted(ctx context.Context, path string) (bool, error) {
 	return m.svc.Trusted(ctx, path)
 }
 
+// TrustedHow reports whether path is trusted and whether only through
+// the decision of a folder above it (Status.Inherited): then its own
+// permission rules and additional directories wait for an explicit
+// decision (Claude Code 2.1.341).
+func (m *Module) TrustedHow(ctx context.Context, path string) (trusted, inherited bool, err error) {
+	st, err := m.svc.Get(ctx, path)
+	if err != nil {
+		return false, false, err
+	}
+	return st.Trusted, st.Trusted && st.Inherited(), nil
+}
+
 // TrustFolder records path as trusted (by names who decided), and the
 // settings follow at once, as workspace.trust.set does.
 func (m *Module) TrustFolder(ctx context.Context, path, by string) error {

@@ -42,7 +42,24 @@ type TrustInfo struct {
 	RepoTrusted   bool     `json:"repo_trusted"`
 	RepoHoldsHome bool     `json:"repo_holds_home"`
 	RepoHigherUp  []string `json:"repo_higher_up"`
+	// Inherited: the folder is trusted through the decision of a folder
+	// above it.
+	Inherited bool `json:"inherited"`
 }
+
+// InheritedRules reports Claude Code 2.1.341's question for a folder
+// trusted only through a folder above it whose own settings pre-approve
+// tools or add directories: those apply only once the folder itself is
+// trusted ("No, continue without these permissions" at start, "Now in a
+// new directory:" after /cd).
+func (i TrustInfo) InheritedRules() bool {
+	d := i.Disclosures
+	return i.Trusted && i.Inherited && d != nil && (d.AllowRules.Count > 0 || d.AdditionalDirectories.Count > 0)
+}
+
+// Continues reports that the dialog's No goes on with the folder (the
+// repository or the folder's own rules stay untrusted).
+func (i TrustInfo) Continues() bool { return i.OffersContinue() || i.InheritedRules() }
 
 // AsksRepository reports that the dialog is about the folder's
 // repository (Claude Code 2.1.341): the folder is part of a repository
@@ -60,6 +77,9 @@ func (i TrustInfo) OffersContinue() bool {
 // TrustPath is the folder a Yes records: the repository's root when the
 // dialog asks about the repository, else the folder.
 func (i TrustInfo) TrustPath() string {
+	if i.InheritedRules() {
+		return i.Path
+	}
 	if i.AsksRepository() {
 		return i.RepoRoot
 	}
@@ -116,6 +136,10 @@ func NewTrust(info TrustInfo, home string) *Trust {
 	if info.OffersContinue() {
 		no = Option{Label: trustContinue, Value: "continue"}
 	}
+	if info.InheritedRules() {
+		// Claude Code 2.1.341 (live, cc-start-subperms).
+		no, yes = Option{Label: "No, continue without these permissions", Value: "continue"}, Option{Label: "Yes, I trust this folder", Value: "yes"}
+	}
 	t.sel = NewSelect([]Option{no, yes})
 	t.sel.HideIndexes = true
 	return t
@@ -147,7 +171,7 @@ func (t *Trust) HandleAction(env Env, a keymap.Action, key string) (bool, tea.Cm
 		return true, nil
 	case SelectCancel:
 		t.sent = true
-		return true, intent(TrustDecisionMsg{Path: t.info.TrustPath(), Continue: t.info.OffersContinue()})
+		return true, intent(TrustDecisionMsg{Path: t.info.TrustPath(), Continue: t.info.Continues()})
 	case SelectChosen:
 		o, _ := t.sel.Current()
 		t.sent = true
@@ -283,6 +307,17 @@ func trustBlock(info TrustInfo, home string) (block []trustLine, loads string) {
 	if len(parts) > 0 {
 		loads = "Trusting this folder loads " + joinList(parts) + "."
 	}
+	if info.InheritedRules() {
+		// Trusted through a folder above: only the folder's own grants
+		// wait for the answer; no loads line (cc-start-subperms).
+		var grants []trustLine
+		for _, l := range block {
+			if !strings.HasPrefix(l.text, "This folder configures hooks") {
+				grants = append(grants, l)
+			}
+		}
+		return grants, ""
+	}
 	return block, loads
 }
 
@@ -372,6 +407,9 @@ func TrustText(info TrustInfo, home string) []string {
 
 // Link renders text as an OSC 8 hyperlink to url in tok's colour, or as
 // the plain text when the terminal draws no links.
+// SecurityGuide is the dim "Security guide" link of the trust prompts.
+func SecurityGuide(env Env) string { return Link(env, theme.Subtle, trustGuide, trustGuideURL) }
+
 func Link(env Env, tok theme.Token, text, url string) string {
 	t := env.Theme.Render(tok, text)
 	if !env.Hyperlinks {

@@ -246,3 +246,50 @@ Bundle (strings of 2.1.341, offsets in the extracted text)
             credential and header helpers; the startup prompt showed none of
             those as warnings, only the "(runs commands)" and "(sets
             environment variables)" suffixes)
+
+/cd and /add-dir trust prompts (2026-12-11, commands-audit.md section 13.3, CMD-120, CMD-121)
+=============================================================================================
+
+Same isolation. One session per program and command, started in its
+trusted workspace (Claude Code: ccws, trusted in .claude.json; sxh: sxws,
+whose startup trust prompt was answered Yes, or given as trusted in
+.sxh.json for the sx-start-* runs). For each folder kind of the trust
+prompt section above (plus subperms, subhooks: a folder inside the
+trusted workspace with an allow rule, with a Stop hook), the script typed
+"/cd <folder> " or "/add-dir <folder> " (the trailing space closes the
+path completion), pressed Enter, captured the prompt, pressed a key, and
+captured the result 3 s later.
+
+Files
+  cc-cd-<kind>, cc-add-dir-<kind>      Claude Code's prompt; -after: after Esc
+  cc-cd-yes-*, cc-add-dir-yes-*        Down, Enter (Yes); /add-dir then shows
+                                       "Add directory to workspace" (numbered)
+  cc-cd-enter-plain, cc-add-dir-enter-plain   Enter on the focused No
+  cc-cd-digit-plain                    "2": nothing happens
+  cc-cd-subperms, cc-cd-yes-subperms   "Now in a new directory:" after the move
+  cc-cd-subhooks                       hooks only: moved, no question
+  cc-start-subperms(-esc)              Claude Code started in ccws/subperms:
+                                       "No, continue without these permissions"
+  sx-cd-<kind>, sx-add-dir-<kind>      sxh at 818b5cde, before CMD-120/121
+  sx-cd-new-*, sx-add-dir-new-*        sxh after (the new-yes ones: Down, Enter)
+  sx-start-subperms(-Escape, -Down)    sxh started in sxws/subperms, then Esc / Yes
+  .txt plain, .raw with colours; home path, host name and key replaced with
+  same-length placeholders.
+
+Kinds of the earlier sx-cd-*/sx-add-dir-* without -new: the first sxh run
+(the sxws startup prompt was not answered, so Esc closed sxh and the
+commands went to the shell) was discarded; these files are the second run.
+
+Bundle (2.1.341 strings)
+  72466318  "No, stay putNo, leave it outThis session hasn't worked here
+            before.Moving to a new directory:Now in a new directory: Its
+            skills, commands, and agents load and can run commands, …"
+  72466882  "This directory grants access to These apply to this session only
+            if you trust it. Only proceed if you trust this configuration.This
+            directory runs commands on the sessions behalf (auth / header
+            helpers), declared in These will apply to this session as soon as
+            you move. …This directory configures hooks that run commands,
+            declared inThis directory pre-approves "
+  "…They apply only if you trust this directory explicitly (it is trusted
+  through a parent directory so far)." and "No, keep them off", "Yes, trust
+  it and apply them" in the same region.
