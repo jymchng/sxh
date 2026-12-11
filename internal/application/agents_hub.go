@@ -150,6 +150,13 @@ func (m *AgentsModule) factsOf(ctx context.Context, s *session.Session, d *hubDa
 		b, ok := d.latest[s.ID]
 		f.Cleared = err != nil || !ok || !b.CreatedAt.After(at)
 	}
+	if v := s.Metadata[session.MetaHubRemovedAt]; v != "" {
+		// Removed from an agents view while attached: listed again once
+		// it runs a turn after it (sxh --resume, then a prompt).
+		at, err := time.Parse(time.RFC3339Nano, v)
+		b, ok := d.latest[s.ID]
+		f.Removed = err != nil || !ok || !b.CreatedAt.After(at)
+	}
 	f.Intent = d.intents[s.ID]
 	if f.ActiveTurn && d.results {
 		f.Prompt = m.turnPrompt(ctx, f.TurnID)

@@ -115,7 +115,7 @@ func listed(ctx context.Context, c *client.Client, archived bool) ([]client.Over
 	}
 	var out []client.OverviewEntry
 	for _, e := range ov.Sessions {
-		if e.Kind == "subagent" || e.HubHolder || (e.Cleared && !archived) {
+		if e.Kind == "subagent" || e.HubHolder || ((e.Cleared || e.Removed) && !archived) {
 			continue
 		}
 		out = append(out, e)

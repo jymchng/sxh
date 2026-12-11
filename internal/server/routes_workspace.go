@@ -57,6 +57,11 @@ func init() {
 	// overview_result: the activity of a session whose latest turn
 	// completed is that turn's final assistant text.
 	RegisterFeatures(FeatureShellAsync, FeatureOverviewShell, FeatureOverviewStopped, FeatureHubHolder, FeatureOverviewResult, FeatureOverviewCleared)
+	// overview_removed: session.update {merge_metadata: {hub_removed_at:
+	// "1"}} records (with the daemon's clock) that the user removed the
+	// session they were attached to from an agents view; session.overview
+	// flags it removed until it runs a newer turn.
+	RegisterFeatures(FeatureOverviewRemoved)
 	// shell_terminal: a shell job (session.shell {async}) runs on a
 	// pseudo terminal; session.shell_output reads its raw output and
 	// session.shell_input writes to it (Claude Code's output view of a
@@ -86,6 +91,7 @@ const (
 	// {cleared_from} keeps the old session's configuration, background
 	// processes and monitors (process.moved / monitor.moved).
 	FeatureOverviewCleared = "overview_cleared"
+	FeatureOverviewRemoved = "overview_removed"
 	FeatureOverviewResult  = "overview_result"
 	FeatureShellTerminal   = "shell_terminal"
 	FeatureOverviewIntent  = "overview_intent"

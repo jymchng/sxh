@@ -230,6 +230,12 @@ type ExitInfo struct {
 	// launcher prints Claude Code's "backgrounded · <short>" block in
 	// place of the resume line.
 	Backgrounded bool
+	// Removed: the user removed the session from the agents view (Ctrl+X
+	// twice on it) and left with Esc: the launcher prints Claude Code's
+	// `Your session moved to the background. Resume it with: …`.
+	// NoResume: sxh was left from the agents view, where Claude Code
+	// prints no resume line.
+	Removed, NoResume bool
 }
 
 // doublePress is the window for Ctrl+C / Ctrl+D / Esc double presses.

@@ -148,6 +148,10 @@ type (
 		Attach    bool
 		// Name is the session's title when the form gave one.
 		Name string
+		// Command is the skill, custom command or workflow the new
+		// session runs with Args (a "/name args" task chosen from the "/"
+		// menu, as Claude Code 2.1.341's agents view starts one).
+		Command, Args string
 	}
 	// ReplyIntent sends peek reply text: Mode is "steer" (running),
 	// "queue" (busy, no steering), "submit" (idle) or "shell" (a `!`
@@ -186,6 +190,13 @@ type (
 	LeaveIntent struct {
 		Quit bool
 		End  string
+		// Silent: no resume line on the way out (Claude Code 2.1.341
+		// prints none when sxh is left from the agents view, the
+		// session it came from keeps running there).
+		Silent bool
+		// Removed names the session the view came from when the user
+		// removed it: the way out prints how to resume it.
+		Removed string
 	}
 	// AttachChildIntent opens a subagent session in its root's child
 	// view (a Tab-expanded child row).
@@ -227,11 +238,10 @@ func (h *Hub) Confirm(text string, yes, no tea.Msg) {
 
 // Options configure the hub.
 type Options struct {
-	// SessionCommand reports a slash command of a conversation (nil:
-	// none is known) and DefaultToAgents the defaultToAgentsView
-	// setting: they pick the hint for a command the agents view does
-	// not run (unavailableCommand).
-	SessionCommand  func(name string) bool
+	// Commands lists the conversation's commands for the "/" menu (nil:
+	// only those the agents view runs itself); DefaultToAgents is the
+	// defaultToAgentsView setting, which picks /config's hint.
+	Commands        func() []MenuCommand
 	DefaultToAgents bool
 	Workspace       string // dispatch workspace (defaults line)
 	Model           string // default model of new sessions, when known
@@ -478,6 +488,9 @@ type Hub struct {
 	// Code 2.1.341: the footer reads `esc again to clear` for 800 ms, a
 	// second Esc within them clears it, any other key forgets the first).
 	escAt time.Time
+	// gone is the session the view was opened from once the user
+	// removed it (RemovedOwn).
+	gone string
 	// findPrev is the selection before Ctrl+F: Esc brings it back.
 	findPrev string
 	ctrlC    time.Time
@@ -517,8 +530,11 @@ func New(o Options) *Hub {
 	h.in = composer.New(composer.Options{
 		DrawCaret:          true, // the caret is a reverse cell, as Claude Code 2.1.341 draws it (plan A3)
 		MentionSelectFirst: true,
-		Commands:           hubCommands,
-		IsCommand:          func(name string) bool { return hubCommandNames[name] },
+		Commands:           func() []composer.MenuItem { return h.menuItems() },
+		IsCommand: func(name string) bool {
+			_, ok := h.menuCommand(name)
+			return ok || hubCommandNames[name]
+		},
 		ShellUnavailable: func() string {
 			if h.o.CanShell {
 				return ""
@@ -529,21 +545,10 @@ func New(o Options) *Hub {
 	return h
 }
 
-// hubCommands are the dispatch input's slash commands (HUB-10): they
-// change the hub's defaults for new sessions only.
-func hubCommands() []composer.MenuItem {
-	return []composer.MenuItem{
-		{Name: "model", ArgHint: "<model> | default", Description: "Model of the sessions the hub starts"},
-		{Name: "effort", ArgHint: "low | medium | high | xhigh | max | default", Description: "Effort of the sessions the hub starts"},
-		{Name: "fast", ArgHint: "[on|off]", Description: "Fast mode of the sessions the hub starts"},
-		{Name: "mode", ArgHint: "default | acceptEdits | plan | bypassPermissions | dontAsk", Description: "Permission mode of the sessions the hub starts"},
-		{Name: "isolate", ArgHint: "worktree | shared | ask", Description: "Start sessions in a new git worktree, in the shared workspace, or ask each time"},
-		{Name: "new", Description: "Set every default of the next session in one form"},
-		{Name: "resume", Description: "Open a past session (the sessions browser, archived ones included)"},
-	}
-}
-
-var hubCommandNames = map[string]bool{"model": true, "effort": true, "fast": true, "mode": true, "isolate": true, "new": true, "resume": true}
+// hubCommandNames are sxh's own defaults commands of the dispatch input
+// (HUB-10): typed, they change what new sessions start with; the "/"
+// menu lists Claude Code's commands only.
+var hubCommandNames = map[string]bool{"mode": true, "isolate": true, "new": true}
 
 // SetAgents gives the "@" completion its agents (agent.definitions.list).
 func (h *Hub) SetAgents(list []composer.Mention) { h.agents, h.agentsSet = list, true }
@@ -720,6 +725,12 @@ func (h *Hub) SetOverview(entries []Entry, err string, at time.Time, fallback bo
 		if e.HubHolder || (h.o.Holder != "" && e.SessionID == h.o.Holder) {
 			// The session behind a root hub is not a job (HUB-27):
 			// Claude Code's agents view has no session of its own.
+			continue
+		}
+		if e.SessionID == h.gone || (e.Removed && e.AttachedClients == 0 && !h.mine(e.SessionID)) {
+			// Removed from an agents view while attached (Ctrl+X twice
+			// on it): Claude Code 2.1.341 lists it no more, and the
+			// conversation stays resumable.
 			continue
 		}
 		if e.Cleared && e.AttachedClients == 0 && !h.mine(e.SessionID) {
@@ -1477,7 +1488,7 @@ func (h *Hub) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, 
 		// Any key closes the help.
 		h.helpOpen = false
 		if a == ActQuit {
-			return true, emit(LeaveIntent{Quit: true, End: h.endOnExit()})
+			return true, emit(LeaveIntent{Quit: true, End: h.endOnExit(), Silent: true})
 		}
 		return true, nil
 	}
@@ -1670,7 +1681,7 @@ func (h *Hub) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, 
 		h.helpOpen = true
 		return true, nil
 	case ActQuit:
-		return true, emit(LeaveIntent{Quit: true, End: h.endOnExit()})
+		return true, emit(LeaveIntent{Quit: true, End: h.endOnExit(), Silent: true})
 	case ActRefresh:
 		return true, emit(RefreshIntent{})
 	case ActBack, keymap.AppEscape:
@@ -1696,6 +1707,10 @@ func (h *Hub) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, 
 			h.in.Clear()
 			h.unsay()
 			h.sayFor(noteCleared, clearedText, clearedFor)
+		case h.gone != "":
+			// The session the view came from was removed: Esc leaves
+			// sxh (Claude Code 2.1.341 prints how to resume it).
+			return true, emit(LeaveIntent{Quit: true, Removed: h.gone})
 		default:
 			return true, emit(LeaveIntent{Quit: h.o.Root})
 		}
@@ -1779,7 +1794,7 @@ func (h *Hub) Interrupt(env dialogs.Env) (bool, tea.Cmd) {
 		return true, nil
 	}
 	if !h.ctrlC.IsZero() && env.Now.Sub(h.ctrlC) < exitArm {
-		return true, emit(LeaveIntent{Quit: true, End: h.endOnExit()})
+		return true, emit(LeaveIntent{Quit: true, End: h.endOnExit(), Silent: true})
 	}
 	// Claude Code 2.1.337: the first Ctrl+C always arms the exit. It
 	// also closes the peek (the typed reply stays the row's) or clears
@@ -1942,12 +1957,17 @@ func (h *Hub) dispatch(attach bool) tea.Cmd {
 	shell := h.in.ShellMode()
 	text := strings.TrimSpace(h.in.Expanded())
 	if !shell && strings.HasPrefix(text, "/") {
-		r := h.in.Do(composer.ActionSubmit)
-		h.note(r)
-		if r.Submit != nil && r.Submit.Command != "" {
-			return h.hubCommand(r.Submit.Command, r.Submit.Args, r.Submit.Text)
+		if done, run := h.slashEnter(text); done {
+			if run == nil {
+				return nil
+			}
+			typed := "/" + run.name
+			if a := strings.TrimSpace(run.args); a != "" {
+				typed += " " + a
+			}
+			h.in.Clear()
+			return h.hubCommand(run.name, run.args, typed)
 		}
-		return nil
 	}
 	if len([]rune(text)) < minTask && !(shell && text != "") {
 		// Claude Code: a hint, and the text stays.
@@ -1962,6 +1982,12 @@ func (h *Hub) dispatch(attach bool) tea.Cmd {
 		text = strings.TrimSpace(t)
 	}
 	in := DispatchIntent{Text: text, Attach: attach || h.def.Foreground, Shell: shell, Model: h.def.Model, Effort: h.def.Effort, Mode: h.def.Mode, Fast: h.def.Fast, Name: h.def.Title}
+	if !shell && strings.HasPrefix(text, "/") {
+		name, args, _ := strings.Cut(strings.TrimPrefix(text, "/"), " ")
+		if c, ok := h.menuCommand(name); ok && c.Dispatch {
+			in.Command, in.Args = c.Name, strings.TrimSpace(args)
+		}
+	}
 	h.def.Title = "" // the title is the next session's only
 	in.Workspace, in.Text = h.dispatchWorkspace(in.Text)
 	if in.Workspace == "" {
@@ -2120,6 +2146,10 @@ func (h *Hub) hubCommand(name, args, typed string) tea.Cmd {
 		// Claude Code: /resume in the dispatch input opens a picker of
 		// past sessions (removed rows included).
 		return emit(SessionsIntent{})
+	case "exit":
+		// Claude Code 2.1.341: /exit in the agents view leaves at once
+		// and prints nothing; the sessions keep running.
+		return emit(LeaveIntent{Quit: true, End: h.endOnExit(), Silent: true})
 	default:
 		h.restore(typed)
 		h.say(h.unavailableCommand(name))
@@ -2890,17 +2920,6 @@ func (h *Hub) stop(now time.Time) tea.Cmd {
 		// A running shell job is stopped as Claude Code stops a `!` job.
 		running, stopIt = true, StopIntent{SessionID: e.SessionID, ShellID: e.Shell.ShellID}
 	}
-	if h.mine(e.SessionID) {
-		// The session the user left stays attached, so it cannot be
-		// removed from here: never promise a second press that is refused.
-		h.disarm()
-		if running {
-			h.unsay()
-			return emit(stopIt)
-		}
-		h.say("cannot remove the session you are attached to")
-		return nil
-	}
 	h.disarm()
 	h.stopID, h.stopAt, h.stopGrp = e.SessionID, now, h.groupOf(e)
 	h.unsay()
@@ -3080,10 +3099,10 @@ func (h *Hub) View(env dialogs.Env, w, hgt int) []string {
 		bottom = append(bottom, th.Render(theme.Rule, layout.Rule(w, g.Rule)))
 	}
 	h.syncMentions()
-	menu := []string(nil)
+	menu, slash := []string(nil), []string(nil)
 	if h.pick != nil {
 		bottom, cy = h.pickerView(env, w), -1
-	} else if h.menuOpen() {
+	} else if slash = h.slashMenuView(env, w, hgt); slash == nil && h.menuOpen() {
 		menu = h.in.MenuView(w, min(8, max(hgt/3, 3)))
 	}
 	switch {
@@ -3100,7 +3119,7 @@ func (h *Hub) View(env dialogs.Env, w, hgt int) []string {
 		}
 		bottom = append(bottom, "  "+th.Render(tok, term.Truncate(arrows(g, term.Sanitize(h.Notice(now), term.Inline)), w-2)))
 	}
-	if len(menu) == 0 && h.pick == nil {
+	if len(menu) == 0 && h.pick == nil && slash == nil {
 		switch {
 		case h.shortcuts && h.confirm == nil && !h.helpOpen:
 			bottom = append(bottom, h.shortcutsView(env, w)...)
@@ -3161,6 +3180,11 @@ func (h *Hub) View(env dialogs.Env, w, hgt int) []string {
 		out = append(out, "")
 	}
 	out = append(out[:avail-len(peek)], peek...)
+	if n := min(len(slash), avail); n > 0 {
+		// Claude Code 2.1.341: the "/" menu covers the last rows above
+		// the input, and the footer goes while it is open.
+		copy(out[avail-n:avail], slash[len(slash)-n:])
+	}
 	out = append(out, bottom...)
 	return layout.Fit(out, w, hgt)
 }
@@ -3907,8 +3931,20 @@ func (h *Hub) rowView(env dialogs.Env, r listRow, w int, now time.Time, animate 
 // mine reports the session this client is attached to (the one it came
 // from, or the one behind a root hub).
 func (h *Hub) mine(id string) bool {
-	return id != "" && (id == h.o.CameFrom || id == h.o.Attached)
+	return id != "" && id != h.gone && (id == h.o.CameFrom || id == h.o.Attached)
 }
+
+// RemovedOwn records that the session the view was opened from is gone
+// (Ctrl+X twice on it, as Claude Code 2.1.341 removes it): its row
+// leaves, nothing is attached any more, and Esc leaves sxh with
+// `Your session moved to the background. Resume it with: …`.
+func (h *Hub) RemovedOwn(id string) {
+	h.gone = id
+	h.Removed(id)
+}
+
+// Gone is the session RemovedOwn removed ("" when none).
+func (h *Hub) Gone() string { return h.gone }
 
 // others counts the other clients attached to a session: the daemon counts
 // this client too while it is attached to the session it came from.
@@ -4181,8 +4217,9 @@ func (h *Hub) findLine(env dialogs.Env, w int) ([]string, int, int) {
 }
 
 // footer is the key hint row for the current selection (HUB-11), in
-// Claude Code's words and order (agents view 2.1.337, bundle `Ru`): the
-// model of new sessions first, then the keys for the selected row, `? for
+// Claude Code's words and order (agents view 2.1.341, live): the
+// window's permission mode first, in its colour (`⏵⏵ auto mode`; none in
+// the default mode), then the keys for the selected row, `? for
 // shortcuts` last. As there, `space to reply` needs 55 columns and the
 // Ctrl+X hint 80; a header reached because its neighbour left offers no
 // `ctrl+x to remove all` (see selLoose).
@@ -4192,10 +4229,10 @@ func (h *Hub) footer(env dialogs.Env, w int) string {
 	var parts []string
 	shell := ""
 	r := h.selRow()
-	model := nonEmpty(h.def.Model, h.o.Model)
+	mode, modeTok := h.modeIndicator(env)
 	withModel := func(p ...string) []string {
-		if model != "" {
-			p = append([]string{model}, p...)
+		if mode != "" {
+			p = append([]string{mode}, p...)
 		}
 		return p
 	}
@@ -4234,11 +4271,7 @@ func (h *Hub) footer(env dialogs.Env, w int) string {
 		}
 		shell = "! for shell mode"
 	case !h.in.Empty():
-		times := "×"
-		if g.ASCII {
-			times = " x"
-		}
-		parts = withModel("enter to create", "esc"+times+"2 to clear", keyName(env, ActFind)+" to find")
+		parts = withModel("enter to create", "esc twice to clear", keyName(env, ActFind)+" to find")
 	case r != nil && r.kind == rowHeader:
 		action := "enter to collapse"
 		if h.collapsed(r.sec) {
@@ -4267,8 +4300,8 @@ func (h *Hub) footer(env dialogs.Env, w int) string {
 				parts = append(parts, "space to reply")
 			}
 		}
-		if w >= 80 && r.e.Status != StatusStarting && !h.mine(r.e.SessionID) {
-			parts = append(parts, remove) // never promised on the attached session
+		if w >= 80 && r.e.Status != StatusStarting {
+			parts = append(parts, remove) // the attached session too (Claude Code 2.1.341)
 		}
 		if r.e.Children > 0 {
 			parts = append(parts, "tab for subagents")
@@ -4279,13 +4312,53 @@ func (h *Hub) footer(env dialogs.Env, w int) string {
 	}
 	sep := " " + g.Sep + " "
 	text := arrows(g, strings.Join(parts, sep))
-	if shell == "" {
-		return "  " + th.Render(theme.Subtle, term.TruncateWith(text, w-2, g.Ellipsis))
+	if shell != "" {
+		if text != "" {
+			text += sep
+		}
+		text += shell
 	}
-	if text != "" {
-		text += sep
+	text = term.TruncateWith(text, w-2, g.Ellipsis)
+	// The mode in its colour, the shell hint in the shell colour, the
+	// rest subtle.
+	var b strings.Builder
+	rest := text
+	if mode != "" && strings.HasPrefix(rest, mode) {
+		b.WriteString(th.Render(modeTok, mode))
+		rest = rest[len(mode):]
 	}
-	return "  " + term.Truncate(th.Render(theme.Subtle, text)+th.Render(theme.ShellBorder, shell), w-2)
+	if shell != "" && strings.HasSuffix(rest, shell) {
+		b.WriteString(th.Render(theme.Subtle, strings.TrimSuffix(rest, shell)))
+		b.WriteString(th.Render(theme.ShellBorder, shell))
+	} else {
+		b.WriteString(th.Render(theme.Subtle, rest))
+	}
+	return "  " + b.String()
+}
+
+// modeIndicator is the window's permission mode as Claude Code 2.1.341's
+// agents view shows it first in the footer: the mode's glyph and short
+// name in its colour, without `on` and the cycle hint; nothing in the
+// default mode.
+func (h *Hub) modeIndicator(env dialogs.Env) (string, theme.Token) {
+	g := env.Glyphs
+	var glyph, text string
+	var tok theme.Token
+	switch nonEmpty(h.def.Mode, h.o.Mode) {
+	case "auto":
+		glyph, text, tok = g.AcceptEdits, "auto mode", theme.ModeAuto
+	case "acceptEdits":
+		glyph, text, tok = g.AcceptEdits, "accept edits", theme.ModeAcceptEdits
+	case "plan":
+		glyph, text, tok = g.Pause, "plan mode", theme.ModePlan
+	case "bypassPermissions":
+		glyph, text, tok = g.AcceptEdits, "bypass permissions", theme.Error
+	case "dontAsk":
+		glyph, text, tok = g.AcceptEdits, "don't ask", theme.Error
+	default:
+		return "", tok
+	}
+	return glyph + " " + text, tok
 }
 
 // removable are the sessions of a section that Ctrl+X on its header
@@ -4327,10 +4400,9 @@ func (h *Hub) shortcutsView(env dialogs.Env, w int) []string {
 	case n > 1:
 		open = "alt+1-" + itoa(min(n, 9))
 	}
-	leave := "esc to return"
-	if h.o.Root {
-		leave = "esc to quit"
-	}
+	// Claude Code 2.1.341 says `esc to quit` also when Esc returns to
+	// the session the view was opened from.
+	leave := "esc to quit"
 	var e *Entry
 	if r := h.selRow(); r != nil && r.kind == rowSession && r.e.Status != StatusStarting {
 		e = r.e
@@ -4341,12 +4413,11 @@ func (h *Hub) shortcutsView(env dialogs.Env, w int) []string {
 			items = append(items, item)
 		}
 	}
-	add(e != nil, "shift+↑/↓ to reorder")
 	add(e != nil, keyName(env, ActRename)+" to rename")
 	add(true, keyName(env, ActFind)+" to find")
 	add(true, "alt+↑/↓ to jump groups")
 	add(true, keyName(env, ActGroupBy)+" to switch views")
-	add(true, "ctrl+j for newline")
+	add(true, "ctrl+j to add a line")
 	add(true, "@ to mention")
 	if e != nil {
 		pin := " to pin to top"
@@ -4356,7 +4427,7 @@ func (h *Hub) shortcutsView(env dialogs.Env, w int) []string {
 		add(true, keyName(env, ActPin)+pin)
 	}
 	add(open != "", open+" to open")
-	if e != nil && !h.mine(e.SessionID) {
+	if e != nil {
 		verb := " to remove"
 		if grp := h.groupOf(e); grp == GroupRunning || grp == GroupNeedsYou {
 			verb = " to stop"
@@ -4365,7 +4436,6 @@ func (h *Hub) shortcutsView(env dialogs.Env, w int) []string {
 	}
 	add(true, leave)
 	add(true, "? to close")
-	add(true, "f1 for all keys") // sxh: the full key list (Claude Code has none)
 	for i := range items {
 		items[i] = arrows(g, items[i])
 	}

@@ -36,6 +36,9 @@ type customCmds struct {
 	loading bool
 	items   []composer.MenuItem
 	kinds   map[string]string // lowercased name → kind
+	// hubKinds and hubDescs are each command's label and description in
+	// the agents view's "/" menu (skill, command or workflow).
+	hubKinds, hubDescs map[string]string
 	// aliases maps a lowercased alias to its command's name (/review
 	// is /code-review).
 	aliases map[string]string
@@ -244,6 +247,7 @@ func (m *Model) customCmdsLoaded(r customCmdsMsg) {
 		return
 	}
 	st.kinds, st.aliases, st.modelOnly = map[string]string{}, map[string]string{}, map[string]string{}
+	st.hubKinds, st.hubDescs = map[string]string{}, map[string]string{}
 	st.commandRunHooked = r.hooked
 	for _, c := range r.items {
 		name := strings.TrimPrefix(strings.TrimSpace(c.Name), "/")
@@ -255,6 +259,7 @@ func (m *Model) customCmdsLoaded(r customCmdsMsg) {
 			continue
 		}
 		st.kinds[key] = c.Kind
+		st.hubKinds[key], st.hubDescs[key] = hubMenuKind(c), firstLine(nonEmpty(c.MenuDescription, c.Description))
 		var aliases []string
 		for _, a := range c.Aliases {
 			if k := strings.ToLower(strings.TrimSpace(a)); k != "" && st.kinds[k] == "" && st.aliases[k] == "" {
@@ -291,6 +296,18 @@ const workflowMenuPrefix = "[dynamic workflow] "
 // Claude Code 2.1.337 writes it: "desc (user)", "desc (project)",
 // "desc (project, gitignored)", "desc (managed)", "(plugin) desc" for a
 // plugin's, the description alone for MCP prompts and bundled skills.
+// hubMenuKind is a command's label in the agents view's "/" menu
+// (Claude Code 2.1.341: `skill · …`, `workflow · …`, `command · …`).
+func hubMenuKind(c customCmd) string {
+	switch {
+	case c.Source == "workflow" && c.Kind != "mcp_prompt":
+		return "workflow"
+	case c.Kind == "skill":
+		return "skill"
+	}
+	return "command"
+}
+
 func customLabel(c customCmd) string {
 	d := firstLine(c.Description)
 	if c.MenuDescription != "" {

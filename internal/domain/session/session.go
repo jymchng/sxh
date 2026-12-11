@@ -112,6 +112,12 @@ const (
 	MetaClearedTo   = "cleared_to"
 	MetaClearedAt   = "cleared_at"
 	MetaClearedFrom = "cleared_from"
+	// MetaHubRemovedAt is when (RFC 3339, the daemon's clock) the user
+	// removed the session they were attached to from an agents view
+	// (Ctrl+X twice, as Claude Code 2.1.341 removes its job): hubs do not
+	// list it while it has no newer turn, and it stays resumable
+	// (session.overview removed).
+	MetaHubRemovedAt = "hub_removed_at"
 	// NameSourceAuto: the daemon generated the name with the model
 	// (feature session_auto_name), as Claude Code titles a session.
 	NameSourceAuto = "auto"

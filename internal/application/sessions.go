@@ -287,12 +287,18 @@ func (s *Services) SessionList(ctx context.Context, statuses []string, limit int
 // SessionUpdate renames / updates metadata via the session actor.
 // clientMetadataKeys are the metadata keys a client may set one at a
 // time (session.update merge_metadata).
-var clientMetadataKeys = map[string]bool{MetaTmuxSession: true}
+var clientMetadataKeys = map[string]bool{MetaTmuxSession: true, session.MetaHubRemovedAt: true}
 
 // SessionMergeMetadata sets single metadata keys of a session and keeps
 // the others. Only keys a client owns are accepted.
 func (s *Services) SessionMergeMetadata(ctx context.Context, id string, merge map[string]string) (*session.Session, error) {
 	for k, v := range merge {
+		if k == session.MetaHubRemovedAt && v != "" {
+			// The daemon's clock: the overview compares it with the
+			// session's turns (feature overview_removed).
+			merge[k] = time.Now().UTC().Format(time.RFC3339Nano)
+			continue
+		}
 		if !clientMetadataKeys[k] {
 			return nil, fmt.Errorf("%w: metadata key %q cannot be set with merge_metadata", ErrInvalidConfig, k)
 		}

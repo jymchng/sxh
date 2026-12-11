@@ -160,6 +160,10 @@ type Facts struct {
 	// session is the one a /clear started (metadata cleared_from).
 	Cleared     bool
 	ClearedFrom string
+	// Removed: the user removed the session from an agents view while
+	// attached to it (metadata hub_removed_at) and it ran nothing since;
+	// hubs do not list it.
+	Removed bool
 	// Intent is the session's first prompt on one line ("" before it):
 	// Claude Code's job intent, which labels an unnamed row.
 	Intent string
@@ -249,6 +253,10 @@ type OverviewEntry struct {
 	// started, names the old one.
 	Cleared     bool   `json:"cleared,omitempty"`
 	ClearedFrom string `json:"cleared_from,omitempty"`
+	// Removed marks a session the user removed from an agents view while
+	// attached to it, that ran nothing since (feature overview_removed):
+	// hubs do not list it; it stays resumable.
+	Removed bool `json:"removed,omitempty"`
 }
 
 // NeedsInput reports a pending approval or interaction.
@@ -461,7 +469,7 @@ func BuildOverview(facts []Facts) []OverviewEntry {
 			Usage: f.Usage, SubtreeUsage: a.usage,
 			LastActivityAt: f.lastActivity(), CreatedAt: f.CreatedAt, UpdatedAt: f.UpdatedAt,
 			Shell: f.Shell, HubHolder: f.HubHolder, ShellJob: f.ShellJob, Intent: f.Intent,
-			Cleared: f.Cleared, ClearedFrom: f.ClearedFrom,
+			Cleared: f.Cleared, ClearedFrom: f.ClearedFrom, Removed: f.Removed,
 		}
 		if a.total == 0 {
 			e.SubtreeUsage = f.Usage

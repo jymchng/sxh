@@ -142,6 +142,10 @@ type OverviewEntry struct {
 	// Cleared: a /clear replaced the session and it ran nothing since
 	// (feature overview_cleared); hubs and `sxh agents` do not list it.
 	Cleared bool `json:"cleared,omitempty"`
+	// Removed: the user removed the session from an agents view while
+	// attached to it and it ran nothing since (feature
+	// overview_removed); hubs and `sxh agents` do not list it.
+	Removed bool `json:"removed,omitempty"`
 	// ShellJob: the session was created for one shell job
 	// (SessionShell with Job; feature shell_terminal).
 	ShellJob bool `json:"shell_job,omitempty"`
