@@ -4,6 +4,14 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-11 — v0.1.85 (small terminals)
+
+- **v0.1.84** released (tag at 14693fd8; ci passed on the first attempt; 10 assets).
+- **v0.1.85 landed** (worktree-agent-slashal at 1abb4877), owner decision "follow Claude Code": no minimum terminal size (TERM-11). Main view, header, footer, permission prompt, startup trust dialog, /model, /export, /config, /resume and the agents view drawn as Claude Code 2.1.341 at heights 14..1 and widths down to about 13. New tests/tui TestSmallTerminal; capture docs/cc-parity/captures/cc-2.1.341/small.
+- **Remaining difference** (in differences-from-cc.md): at 2 rows or fewer, and in the agents view, Claude Code's rows depend on the order of earlier resizes; sxh draws the first-shrink rows.
+- **Tests:** format, vet, linux and darwin builds, internal/tui and cmd packages, and the related tests/tui scenarios pass.
+- **In flight:** nothing; both slash-command agents are finished.
+
 ## 2026-12-11 — v0.1.84
 
 - **Landed** (branches worktree-agent-slashal and worktree-agent-slashmz, plus the bypassrace fix):

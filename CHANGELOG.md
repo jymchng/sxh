@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.1.85 — 2026-12-11 — No minimum terminal size: small terminals drawn row for row as Claude Code 2.1.341
+
 - **No minimum terminal size: small terminals are drawn as Claude Code 2.1.341 draws them** (TERM-11, owner decision 2026-12-11; checked live side by side at heights 14 to 1 and widths down to 13, captures cc-2.1.341/small). The "Terminal too small" screen is gone, and keys work at every size.
   - **Main view.** Under 12 rows the composer block (rule, input, rule, footer) gets at most half the rows less one, cut from its end: the footer goes first, then the lower rule, the input and the upper rule. The conversation draws above it. A message cut by the top edge down to its last line leaves that row empty.
   - **Header.** It starts with an empty row. Under 43 columns each part takes its own lines beside the centred logo, wrapped at words and cut inside a word too long ("Code v2" / ".1.341"). Under 14 columns there is no header. The path is shortened 4 cells before the edge.
