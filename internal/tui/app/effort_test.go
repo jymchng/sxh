@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -132,9 +133,24 @@ func TestClearShowsNoEffortNotice(t *testing.T) {
 	snap := f.link.Snap
 	snap.Session.ID = "ses-2"
 	f.link.Snap = snap
+	// The new session's model list comes after a few frames, as it does
+	// against sxh-daemon: the frames before it must not forget the level
+	// shown, or the list's arrival reads as a change.
+	f.link.Handle("model.list", func(any) (any, error) { return nil, errors.New("not yet") })
 	f.command("/clear")
 	if f.m.s.ID() != "ses-2" {
 		t.Fatalf("attached %q", f.m.s.ID())
+	}
+	for i := 0; i < 3; i++ {
+		f.advance(100 * time.Millisecond)
+	}
+	if state.ModelCatalog(f.m.s) != nil {
+		t.Fatal("the model list arrived early")
+	}
+	scriptModels(f.link)
+	f.run(f.m.loadModels(nil), 0)
+	if state.ModelCatalog(f.m.s) == nil {
+		t.Fatal("no model list")
 	}
 	for i := 0; i < 3; i++ {
 		f.advance(100 * time.Millisecond)
