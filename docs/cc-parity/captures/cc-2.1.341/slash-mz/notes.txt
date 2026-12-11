@@ -270,8 +270,7 @@ Files
   cc-cd-subhooks                       hooks only: moved, no question
   cc-start-subperms(-esc)              Claude Code started in ccws/subperms:
                                        "No, continue without these permissions"
-  sx-cd-<kind>, sx-add-dir-<kind>      sxh before CMD-120/121 (branch at e6949b36's
-                                       parent build 818b5cde)
+  sx-cd-<kind>, sx-add-dir-<kind>      sxh at 818b5cde, before CMD-120/121
   sx-cd-new-*, sx-add-dir-new-*        sxh after (the new-yes ones: Down, Enter)
   sx-start-subperms(-Escape, -Down)    sxh started in sxws/subperms, then Esc / Yes
   .txt plain, .raw with colours; home path, host name and key replaced with
