@@ -312,9 +312,12 @@ func TypesNotice(defs []Definition) string {
 // typeLine is an agent's line of the listing.
 func typeLine(d Definition) string {
 	desc := strings.Join(strings.Fields(d.Description), " ")
-	tools := "*"
-	if d.Source == SourceRegistered {
-		tools = "All tools" // Claude Code 2.1.341's line for a plugin's registered type
+	// Claude Code 2.1.341 (live): a definition that names no tools reads
+	// "All tools" (a file's, a plugin's registered type), a built-in one
+	// "*" (its tools: ["*"]).
+	tools := "All tools"
+	if d.Source == SourceBuiltin {
+		tools = "*"
 	}
 	switch {
 	case len(d.Tools) > 0:

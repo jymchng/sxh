@@ -145,6 +145,12 @@ type WorkspaceRoots struct {
 	Roots   []string `json:"roots"`
 	Added   string   `json:"added,omitempty"`
 	Removed string   `json:"removed,omitempty"`
+	// Inside, Loads and Included answer session.add_dir of a folder
+	// inside the working directory: the folder, what loads from it
+	// ("skills", "agents") and whether it was already loaded.
+	Inside   string   `json:"inside,omitempty"`
+	Loads    []string `json:"loads,omitempty"`
+	Included bool     `json:"included,omitempty"`
 }
 
 // WorkspaceRoots returns the session's roots.

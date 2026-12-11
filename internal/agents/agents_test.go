@@ -166,14 +166,17 @@ func TestDiscoverRefusesSymlinkOutOfWorkspace(t *testing.T) {
 
 func TestTypesNotice(t *testing.T) {
 	defs := []Definition{
-		{Name: "general-purpose", Description: "does\n things"},
+		{Name: "general-purpose", Description: "does\n things", Source: SourceBuiltin},
 		{Name: "reviewer", Description: "reviews", Tools: []string{"Read"}},
 		{Name: "explorer", Description: "explores", DisallowedTools: []string{"Edit", "Write"}},
+		{Name: "helper", Description: "helps", Source: SourceProject},
 	}
 	want := "Available agent types for the Agent tool:\n" +
 		"- general-purpose: does things (Tools: *)\n" +
 		"- reviewer: reviews (Tools: Read)\n" +
 		"- explorer: explores (Tools: All tools except Edit, Write)\n" +
+		// Claude Code 2.1.341: a file's agent without tools.
+		"- helper: helps (Tools: All tools)\n" +
 		"\nWhen you launch multiple agents for independent work, send them in a single message with multiple tool uses so they run concurrently."
 	if got := TypesNotice(defs); got != want {
 		t.Errorf("notice:\n%s\nwant:\n%s", got, want)
