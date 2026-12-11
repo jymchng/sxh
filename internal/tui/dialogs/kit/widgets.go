@@ -267,6 +267,9 @@ type Menu struct {
 	Choose func(o dialogs.Option) tea.Cmd
 	Cancel func() tea.Cmd
 	Keys   func(msg tea.KeyPressMsg) (bool, tea.Cmd)
+	// Scroll windows the options to the pane's height, with "↑ N more" /
+	// "↓ N more" rows (Claude Code's long pickers, /release-notes).
+	Scroll bool
 	// BoundKeys, when set, sees the keys the keymap binds (up, down, …)
 	// before the options do; it returns true when it took the key.
 	BoundKeys func(key string) (bool, tea.Cmd)
@@ -361,6 +364,16 @@ func (d *Menu) View(env dialogs.Env, w, h int) []string {
 	rule := theme.Rule
 	if d.RuleTok != 0 {
 		rule = d.RuleTok
+	}
+	if d.Scroll && d.Sel != nil {
+		// Room: the pane's height less every row but the options, and
+		// one row for each "more" line.
+		d.Sel.Room = 0
+		all := len(d.indented(env, w))
+		fixed := dialogs.Frame{Hint: d.hint()}.Height(all) - len(d.Sel.Options)
+		if room := h - fixed - 2; room > 0 && len(d.Sel.Options) > h-fixed {
+			d.Sel.Room = room
+		}
 	}
 	return dialogs.Frame{RuleTok: rule, Margin: 2 + max(d.Indent, 0), Hint: d.hint()}.Render(env, d.indented(env, w), w, h)
 }

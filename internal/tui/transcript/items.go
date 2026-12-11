@@ -1038,7 +1038,31 @@ func noticeRows(c RenderCtx, glyphItalic bool, text string) []sline {
 // NoticeRow renders `∷ <text>` (dim italics, upright glyph) for rows
 // other packages add, such as a wake-up's.
 func NoticeRow(text string, c RenderCtx) []string {
-	return fitLines(noticeRows(c, false, term.Sanitize(text, term.Inline)), c.W)
+	if !strings.Contains(text, "\n") {
+		return fitLines(noticeRows(c, false, term.Sanitize(text, term.Inline)), c.W)
+	}
+	// Several lines (Claude Code's /release-notes notice): the glyph on
+	// the first, the others under its text, blank lines kept.
+	g := c.O.Glyphs.Notice
+	hang := strings.Repeat(" ", term.Width(g)+1)
+	var out []sline
+	for i, l := range strings.Split(strings.TrimRight(text, "\n"), "\n") {
+		l = term.Sanitize(l, term.Inline)
+		if i == 0 {
+			out = append(out, noticeRows(c, false, l)...)
+			continue
+		}
+		if strings.TrimSpace(l) == "" {
+			out = append(out, sline{})
+			continue
+		}
+		it := c.O.Theme.Spec(theme.Subtle).Merge(theme.Spec{Italic: true})
+		room := max(c.W-len(hang), 1)
+		for _, r := range wrapSpans([]span{{text: l, sp: it}}, room, room) {
+			out = append(out, r.prefixed(plainSpan(hang)))
+		}
+	}
+	return fitLines(out, c.W)
 }
 
 // errorRows renders "  ⎿  Error: <first line>" and up to three more lines

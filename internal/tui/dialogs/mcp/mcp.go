@@ -45,6 +45,12 @@ type Arg struct {
 	Required    bool   `json:"required"`
 }
 
+// LeftOut is a tool left out, with its schema error.
+type LeftOut struct {
+	Name   string `json:"name"`
+	Reason string `json:"reason"`
+}
+
 // Prompt is one prompt of a connected server (a slash command).
 type Prompt struct {
 	Name        string `json:"name"`
@@ -82,6 +88,12 @@ type Server struct {
 	Resources     []Resource `json:"resources"`
 	Restarts      int        `json:"restarts"`
 	NextRetryAt   string     `json:"next_retry_at"`
+	// ToolsError: connected, but its tools/list was invalid (Claude
+	// Code 2.1.341: "⚠ demo   couldn't load tools · connected").
+	ToolsError string `json:"tools_error"`
+	// ToolsLeftOut: tools not given to the model because their input
+	// schema fails the check (Claude Code: "4 tools · 1 tool left out").
+	ToolsLeftOut []LeftOut `json:"tools_left_out"`
 	// LogPath is the server's JSONL log (feature mcp_log), shown as
 	// the Log line beside an Issue.
 	LogPath string `json:"log_path"`
@@ -189,6 +201,9 @@ func glyph(env dialogs.Env, s Server) (string, theme.Token) {
 	g := env.Glyphs
 	switch s.Status {
 	case "connected":
+		if s.ToolsError != "" {
+			return g.Warning, theme.Warning
+		}
 		return g.Check, theme.Success
 	case "failed":
 		return g.Cross, theme.Error
@@ -204,6 +219,12 @@ func glyph(env dialogs.Env, s Server) (string, theme.Token) {
 func meta(s Server) string {
 	switch s.Status {
 	case "connected":
+		if s.ToolsError != "" {
+			return "couldn't load tools · connected"
+		}
+		if n := len(s.ToolsLeftOut); n > 0 {
+			return kit.Plural(len(s.Tools), "tool") + " · " + kit.Plural(n, "tool") + " left out"
+		}
 		if len(s.Tools) > 0 {
 			return kit.Plural(len(s.Tools), "tool")
 		}
@@ -224,6 +245,33 @@ func meta(s Server) string {
 	return ""
 }
 
+// leftOutLines are Claude Code 2.1.341's lines under Capabilities when
+// tools were left out (live, cc-bad-string_property-detail): a bold
+// "Issue:", two spaces and the dim sentence wrapped under itself, then
+// one dim line per tool, “name”: “reason”.
+func leftOutLines(env dialogs.Env, left []LeftOut, w int) []string {
+	n := len(left)
+	what := "its input schema"
+	if n > 1 {
+		what = "their input schemas"
+	}
+	text := "The model wasn't given " + kit.Plural(n, "tool") + " because the API would reject " + what + ". Once the server is fixed, choose Reconnect."
+	const label = "Issue:"
+	indent := 2 + len(label) + 2
+	var out []string
+	for i, l := range term.Wrap(text, max(w-2-indent, 10)) {
+		if i == 0 {
+			out = append(out, "  "+theme.Spec{Bold: true}.Render(label)+"  "+kit.Dim(env, l))
+		} else {
+			out = append(out, strings.Repeat(" ", indent)+kit.Dim(env, l))
+		}
+	}
+	for _, l := range left {
+		out = append(out, "  "+kit.Dim(env, term.Truncate("“"+kit.Clean(l.Name)+"”: “"+kit.Clean(l.Reason)+"”", max(w-2, 10))))
+	}
+	return out
+}
+
 // statusValue is the detail's Status row.
 func statusValue(env dialogs.Env, s Server) string {
 	g, tok := glyph(env, s)
@@ -231,6 +279,10 @@ func statusValue(env dialogs.Env, s Server) string {
 	switch s.Status {
 	case "needs_auth":
 		word = "needs sign-in"
+	case "connected":
+		if s.ToolsError != "" {
+			word += " · couldn't load tools"
+		}
 	}
 	return env.Theme.Render(tok, g) + " " + word
 }
@@ -411,6 +463,11 @@ func (d *Dialog) detail(env dialogs.Env, w int, key string) (kit.Doc, bool) {
 		return kit.Doc{}, false
 	}
 	rows := [][2]string{{"Status", statusValue(env, s)}}
+	if s.Status == "connected" && s.ToolsError != "" {
+		// Claude Code 2.1.341 (live): the whole message, wrapped under
+		// its value column; no Log line.
+		rows = append(rows, [2]string{"Issue", kit.Clean(s.ToolsError)})
+	}
 	if (s.Status == "failed" || s.Status == "needs_auth") && s.Error != "" {
 		rows = append(rows, [2]string{"Issue", kit.FirstLine(s.Error)})
 		if s.LogPath != "" {
@@ -457,7 +514,10 @@ func (d *Dialog) detail(env dialogs.Env, w int, key string) (kit.Doc, bool) {
 		}
 		rows = append(rows, [2]string{"Capabilities", strings.Join(caps, kit.Dim(env, " · "))})
 	}
-	head := kit.BoldColumns(env, rows, w, 2)
+	head := kit.BoldColumns(env, rows, w-2, 2) // Claude Code keeps two columns free on the right
+	if n := len(s.ToolsLeftOut); n > 0 && s.Status == "connected" {
+		head = append(head, leftOutLines(env, s.ToolsLeftOut, w)...)
+	}
 	if s.AuthError != "" {
 		head = append(head, "", "  "+env.Theme.Render(theme.Error, env.Glyphs.Cross+" "+kit.Clean(kit.FirstLine(s.AuthError))))
 	}
@@ -557,7 +617,7 @@ func (d *Dialog) toolDoc(env dialogs.Env, w int, key string) (kit.Doc, bool) {
 	if len(behavior) > 0 {
 		rows = append(rows, [2]string{"Behavior", strings.Join(behavior, " · ")})
 	}
-	head := kit.BoldColumns(env, rows, w, 2)
+	head := kit.BoldColumns(env, rows, w-2, 2) // Claude Code keeps two columns free on the right
 	if desc := strings.TrimSpace(t.Description); desc != "" {
 		head = append(head, "", "  "+theme.Spec{Bold: true}.Render("Description"))
 		head = append(head, kit.Para(env, desc, w, 2, theme.Text)...)

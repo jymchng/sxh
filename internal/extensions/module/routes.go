@@ -64,6 +64,10 @@ var Features = []string{
 	// mcp.list carries each server's log_path: its JSONL log of
 	// connection events and stderr lines (Claude Code's mcp-logs).
 	"mcp_log",
+	// mcp.list carries tools_error: a connected server whose tools/list
+	// does not match the MCP schema gives no tools (Claude Code's
+	// "couldn't load tools").
+	"mcp_tools_error",
 	// URL-mode MCP elicitation (interaction payload mode "url") and the
 	// mcp.elicitation_complete event.
 	"mcp_elicitation_url",

@@ -1,0 +1,45 @@
+  [38;5;246mwith the next prompt. The Recently blocked tab shows `esc to approve N blocked calls` (or `retry`, or `tell sxh about[39m
+  [38;5;246m… at your next prompt`) under the list once a row is marked, and its key hint then drops `↑/↓ to navigate`. The parity
+[39m  [38;5;246mstub can script Claude Code's server-side auto mode verdicts (`safeguard_results`). PERM-40.[39m
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mRelease notes[0m
+
+  [38;5;153m❯[39m [38;5;153mAll versions[38;5;246m · 53 versions[39m
+    Version 0.1.82[38;5;246m · 7 items[39m
+    Version 0.1.81[38;5;246m · 5 items[39m
+    Version 0.1.80[38;5;246m · 22 items[39m
+    Version 0.1.79[38;5;246m · 20 items[39m
+    Version 0.1.78[38;5;246m · 10 items[39m
+    Version 0.1.77[38;5;246m · 2 items[39m
+    Version 0.1.76[38;5;246m · 11 items[39m
+    Version 0.1.75[38;5;246m · 5 items[39m
+    Version 0.1.74[38;5;246m · 10 items[39m
+    Version 0.1.73[38;5;246m · 25 items[39m
+    Version 0.1.72[38;5;246m · 32 items[39m
+    Version 0.1.71[38;5;246m · 12 items[39m
+    Version 0.1.70[38;5;246m · 29 items[39m
+    Version 0.1.69[38;5;246m · 17 items[39m
+    Version 0.1.68[38;5;246m · 11 items[39m
+    Version 0.1.67[38;5;246m · 2 items[39m
+    Version 0.1.66[38;5;246m · 8 items[39m
+    Version 0.1.65[38;5;246m · 1 item[39m
+    Version 0.1.64[38;5;246m · 29 items[39m
+    Version 0.1.63[38;5;246m · 1 item[39m
+    Version 0.1.62[38;5;246m · 14 items[39m
+    Version 0.1.61[38;5;246m · 5 items[39m
+    Version 0.1.60[38;5;246m · 1 item[39m
+    Version 0.1.59[38;5;246m · 17 items[39m
+    Version 0.1.58[38;5;246m · 14 items[39m
+    Version 0.1.57[38;5;246m · 14 items[39m
+    Version 0.1.56[38;5;246m · 2 items[39m
+    Version 0.1.55[38;5;246m · 18 items[39m
+    Version 0.1.54[38;5;246m · 10 items[39m
+    Version 0.1.53[38;5;246m · 8 items[39m
+    Version 0.1.52[38;5;246m · 11 items[39m
+    Version 0.1.51[38;5;246m · 14 items[39m
+    Version 0.1.50[38;5;246m · 3 items[39m
+    Version 0.1.49[38;5;246m · 12 items[39m
+
+  [38;5;246menter to view · esc to close[39m
+                   [38;5;246mModel "gpt-6-luna" isn't recognized · context assumed to be 1m tokens · update sxh, or see the docs[39m

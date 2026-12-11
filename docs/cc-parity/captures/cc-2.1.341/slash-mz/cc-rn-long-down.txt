@@ -1,0 +1,45 @@
+▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Release notes
+
+    All versions     53 versions
+    Version 0.1.82   3 items
+    Version 0.1.81   2 items
+    Version 0.1.80   1 item
+    Version 0.1.79   5 items
+    Version 0.1.78   4 items
+    Version 0.1.77   3 items
+    Version 0.1.76   2 items
+    Version 0.1.75   1 item
+    Version 0.1.74   5 items
+    Version 0.1.73   4 items
+    Version 0.1.72   3 items
+  ❯ Version 0.1.71   2 items
+    Version 0.1.70   1 item
+    Version 0.1.69   5 items
+    Version 0.1.68   4 items
+    Version 0.1.67   3 items
+    Version 0.1.66   2 items
+    Version 0.1.65   1 item
+    Version 0.1.64   5 items
+    Version 0.1.63   4 items
+    Version 0.1.62   3 items
+    Version 0.1.61   2 items
+    Version 0.1.60   1 item
+    Version 0.1.59   5 items
+    Version 0.1.58   4 items
+    Version 0.1.57   3 items
+    Version 0.1.56   2 items
+    Version 0.1.55   1 item
+    Version 0.1.54   5 items
+    Version 0.1.53   4 items
+    Version 0.1.52   3 items
+    Version 0.1.51   2 items
+    Version 0.1.50   1 item
+    Version 0.1.49   5 items
+    Version 0.1.48   4 items
+    Version 0.1.47   3 items
+    ↓ 17 more
+
+  ↑/↓ to navigate · enter to view · esc to close

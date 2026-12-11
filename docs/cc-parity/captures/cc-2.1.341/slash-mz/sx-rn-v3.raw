@@ -1,0 +1,45 @@
+  [38;5;246mturn runs, and start again on the next use. A client whose connection drops (a crash, a killed terminal) and does not[39m
+  [38;5;246mcome back within 2 s counts as detaching from every session it was attached to (feature `detach_on_disconnect`).[39m
+  [38;5;246m· A hook that fires in a subagent reads the main session's `session_id` and `transcript_path`, as in Claude Code; the[39m
+  [38;5;246msubagent is `agent_id`.[39m
+  [38;5;246m· Protocol: `session.child_env` returns the variables a session gives its child processes at a place (`bash`, `hook`,[39m
+  [38;5;246m`mcp`, `statusline`; feature `session_child_env`; SDK `Client.SessionChildEnv`); the terminal UI uses it for the[39m
+  [38;5;246mstatusLine command.[39m
+  [38;5;246m· Mods load when the session opens, before the first prompt, and hear `session.end` with `prompt_input_exit`[39m
+  [38;5;246m(interactive exit) or `other` (headless) when the last client leaves; `/clear` keeps them loaded (`session.end`[39m
+  [38;5;246m`clear`, `$.state` reset), as in Claude Code 2.1.341.[39m
+  [38;5;246m· `prompt.mention`, `prompt.attachment` and `agent.offer` are raised; `prompt.compose` sections carry Claude Code's[39m
+  [38;5;246msection ids.[39m
+  [38;5;246m· plugin-authoring's secret scan (`mcp__plugin-authoring__scan_secrets`) as Claude Code ships it.[39m
+  [38;5;246m· `sxh plugin list` ends with the `Built-in plugins:` section, as `claude plugin list` does.[39m
+  [38;5;246m· Fixed: repeating `--plugin-dir` kept only the last folder.[39m
+  [38;5;246m· `$.session.append`, `$.session.load`, `$.agent.call`, `$.agent.register` and `$.prompt.read`/`fill`/`paint` work as[39m
+  [38;5;246min Claude Code 2.1.341.[39m
+  [38;5;246m· `$.session.load` binds rows: a branch (new session) or a rewind through the rows with handles, rows with no handle[39m
+  [38;5;246msent as the plugin's notes; `session.fork` takes `at_item_id` (feature `fork_at_item`).[39m
+  [38;5;246m· A plugin's user row appended during a turn reaches the turn's next request; the prompt box is shown only to a plugin
+[39m  [38;5;246mthat read it; `$.session.authorize` refuses in Claude Code's words.[39m
+  [38;5;246m· TUI: with motion off, a Bash command that started just before a quiet wait now shows its background hint at 3 s[39m
+  [38;5;246mevery time; the frame for it was asked for only once the command had been drawn.[39m
+  [38;5;246m· **Slash commands typed while a turn runs, as Claude Code 2.1.341** (checked live command by command, CMD-79,[39m
+  [38;5;246mCMD-80). `/diff` and unknown names now wait in the queue and run after the turn (`∷ Unknown command: /x` is printed[39m
+  [38;5;246mthen); a dialog dismissed mid-turn shows Claude Code's text on the notifications row (`Settings dialog dismissed`,[39m
+  [38;5;246m`Stats dialog dismissed`, `Config dialog dismissed`, `Help dialog dismissed`, `Permissions dialog dismissed`, `Hooks[39m
+  [38;5;246mdialog dismissed`, `Theme picker dismissed`); the `/model` notice shows the model name without backticks; `/effort`[39m
+  [38;5;246mmid-turn shows only `<glyph> <level> · may wait for your next message`; a notice too long for its row is cut to one[39m
+  [38;5;246mrow with `…` instead of wrapping. As in Claude Code, an immediate command's row and output never enter the transcript[39m
+  [38;5;246mmid-turn.[39m
+  [38;5;246m· **The retry notice of `/permissions`, as Claude Code 2.1.341 (live).** When blocked calls are approved (or marked[39m
+  [38;5;246mfor a retry) while a turn runs, `∷ At your next prompt, sxh will be told it may retry …` now lands at once where the[39m
+  [38;5;246mdialog closed, and the turn's later rows come under it, instead of riding under the running turn until it ended. The[39m
+  [38;5;246mrow stays in the transcript, as in Claude Code: nothing clears it. On an idle session the `❯ /permissions` record[39m
+  [38;5;246mfollows the notice, and the model reads that record and then the grant. Mid-turn, the grant alone reaches the model[39m
+  [38;5;246mwith the next prompt. The Recently blocked tab shows `esc to approve N blocked calls` (or `retry`, or `tell sxh about[39m
+  [38;5;246m… at your next prompt`) under the list once a row is marked, and its key hint then drops `↑/↓ to navigate`. The parity
+[39m  [38;5;246mstub can script Claude Code's server-side auto mode verdicts (`safeguard_results`). PERM-40.[39m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;246m❯[39m [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;220m⏵⏵ auto mode on[39m [38;5;246m(shift+tab to cycle)[39m
+                   [38;5;246mModel "gpt-6-luna" isn't recognized · context assumed to be 1m tokens · update sxh, or see the docs[39m

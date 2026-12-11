@@ -692,6 +692,10 @@ func (m *Module) serverInfo(ws string, e serverEntry) dto.MCPServerInfo {
 	}
 	info.Status = string(st.Status)
 	info.Error = st.Error
+	info.ToolsError = st.ToolsError
+	for _, l := range st.LeftOut {
+		info.ToolsLeftOut = append(info.ToolsLeftOut, dto.MCPLeftOutTool{Name: l.Name, Reason: l.Reason})
+	}
 	info.ServerName, info.ServerVersion, info.Instructions = st.Server.Name, st.Server.Version, st.Server.Instructions
 	info.Restarts = st.Restarts
 	info.LogPath = st.LogPath

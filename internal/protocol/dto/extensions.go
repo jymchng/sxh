@@ -343,6 +343,16 @@ type MCPServerInfo struct {
 	Prompts       []MCPPromptInfo   `json:"prompts"`
 	Resources     []MCPResourceInfo `json:"resources"`
 	Restarts      int               `json:"restarts"`
+	// ToolsError is set when a connected server's tools/list does not
+	// match the MCP schema, as Claude Code's SDK checks it ("Invalid
+	// result for tools/list: tools.2.inputSchema.required: Invalid
+	// input: expected array, received null"): the server gives no tools
+	// (Claude Code: "connected · couldn't load tools").
+	ToolsError string `json:"tools_error,omitempty"`
+	// ToolsLeftOut are the tools not given to the model because their
+	// input schema fails Claude Code's JSON Schema check (Claude Code:
+	// "4 tools · 1 tool left out"); tools lists the others.
+	ToolsLeftOut []MCPLeftOutTool `json:"tools_left_out,omitempty"`
 	// NextRetryAt is when a failed server is retried automatically
 	// (RFC 3339; absent when no retry is scheduled).
 	NextRetryAt string `json:"next_retry_at,omitempty"`
@@ -359,6 +369,13 @@ type MCPServerInfo struct {
 	Auth      string `json:"auth,omitempty"`
 	AuthURL   string `json:"auth_url,omitempty"`
 	AuthError string `json:"auth_error,omitempty"`
+}
+
+// MCPLeftOutTool is a tool left out, with its schema error
+// ("schema/properties/x must be object,boolean").
+type MCPLeftOutTool struct {
+	Name   string `json:"name"`
+	Reason string `json:"reason"`
 }
 
 // MCPAuthResult is the result of mcp.authenticate: the page the user

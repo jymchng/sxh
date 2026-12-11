@@ -61,6 +61,7 @@ Methods, events, tools and capability strings of the extensions area
 | `model_only_skills` | `commands.list` `model_only`: the skills only the model may invoke; typed as `/name` the client answers Claude Code's "This skill can only be invoked by …" |
 | `plugin_usage` | `plugin.list` `usage_count`, `last_used_at`, `last_used_num_startups` per plugin and `num_startups` (see [plugin usage](#plugin-usage)) |
 | `mcp_log` | `mcp.list` `log_path` per server: its JSONL log of connection events and stderr lines (see [`mcp.list`](#mcplist-session_id)) |
+| `mcp_tools_error` | `mcp.list` `tools_error` (a connected server whose `tools/list` does not match the MCP schema: no tools) and `tools_left_out` (tools left out for an input schema the API would reject); see [`mcp.list`](#mcplist-session_id) |
 | `mcp_elicitation_url` | URL-mode MCP elicitation (payload `mode: "url"`) and the `mcp.elicitation_complete` event ([interactions.md](interactions.md#elicitation)) |
 | `builtin_prompts` | `commands.builtin_prompt`: the prompts of the built-in prompt commands `/team-onboarding` and `/insights` (`/security-review` is a bundled skill, rendered by `commands.render`) |
 
@@ -880,6 +881,29 @@ Result: `{workspace, trusted, off, servers: [MCPServerInfo], problems}`.
   `open_world_hint` annotations and its `input_schema` (the JSON Schema
   of the arguments) when the server gives them: the `/mcp` tool view
   shows them as Claude Code does (Behavior, Parameters).
+- `tools_error` (feature `mcp_tools_error`): set when the server is
+  `connected` but its `tools/list` does not match the MCP schema as
+  Claude Code 2.1.341's SDK checks it. The whole list is refused and
+  the server gives no tools (its prompts and resources still load):
+  `tools` is an array of objects; `name` a string; `title` and
+  `description` strings when present; `inputSchema` an object with
+  `type` `"object"`, `properties` (when present) an object and
+  `required` (when present) an array of strings, `null` counting as a
+  wrong value. The text is Claude Code's: `Invalid result for
+  tools/list: tools.2.inputSchema.required: Invalid input: expected
+  array, received null`, issues joined with `, `. sxh asks again after
+  250 ms, 500 ms and 1 s (the log's `tools/list failed (...); retrying
+  in 250ms` lines), then logs the error `Failed to fetch tools: ...`.
+  `/mcp` shows `⚠ name   couldn't load tools · connected` and the
+  text as the server's Issue.
+- `tools_left_out` (feature `mcp_tools_error`): `[{name, reason}]`, the
+  tools of a valid list whose `inputSchema` fails the JSON Schema draft
+  2020-12 meta-schema, as Claude Code 2.1.341 checks it before giving a
+  tool to the model (ajv's first error: `schema/properties/x must be
+  object,boolean`). They are not in `tools` and the model does not get
+  them; it is told once, in a `# Unavailable MCP Tools` notice, and the
+  server log has `Skipping tool "x": its input schema would be rejected
+  by the API (...). Other tools from this server remain available.`
 - `log_path` (feature `mcp_log`): the server's JSONL log, as Claude Code
   keeps `~/.cache/claude-cli-nodejs/<cwd slug>/mcp-logs-<server>/`. sxh
   writes `~/.sxh/cache/<workspace slug>/mcp-logs-<server>/<start>.jsonl`

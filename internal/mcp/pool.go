@@ -46,6 +46,15 @@ type State struct {
 	Tools     []Tool
 	Prompts   []Prompt
 	Resources []Resource
+	// ToolsError is set when the server is connected but its tools/list
+	// does not match the MCP schema (Claude Code 2.1.341: "connected ·
+	// couldn't load tools" with this Issue; the server gives no tools,
+	// its prompts and resources still load).
+	ToolsError string
+	// LeftOut are the tools not given to the model because their input
+	// schema fails Claude Code's check (APISchemaIssue); the server's
+	// other tools stay (Claude Code: "4 tools · 1 tool left out").
+	LeftOut []LeftOutTool
 	// Skills are the skills the server serves (revision 2026-07-28 and
 	// the skills extension); SkillsDeclined counts the entries not
 	// loaded, by reason (SkillDeclines).
@@ -631,8 +640,11 @@ func (p *Pool) connect(ctx context.Context, workspace, name string, force bool) 
 	var prompts []Prompt
 	var resources []Resource
 	var skills SkillListing
+	var toolsErr string
+	var toolsLog [][2]string
+	var leftOut []LeftOutTool
 	if err == nil {
-		tools, prompts, resources, err = listEverything(startCtx, client)
+		tools, leftOut, prompts, resources, toolsErr, toolsLog, err = listEverything(startCtx, client)
 		if err != nil {
 			_ = client.Close()
 		} else if info := client.Info(); info.Modern && info.HasSkills {
@@ -677,6 +689,9 @@ func (p *Pool) connect(ctx context.Context, workspace, name string, force bool) 
 		}{info.Name, info.Version}, Negotiated: info.ProtocolVersion})
 		log.debug("Connection established with capabilities: " + string(caps))
 	}
+	for _, l := range toolsLog {
+		log.write(l[0], l[1])
+	}
 	e.client = client
 	e.failures = 0
 	e.state.Status = StatusConnected
@@ -684,6 +699,7 @@ func (p *Pool) connect(ctx context.Context, workspace, name string, force bool) 
 	e.state.Challenge = nil
 	e.state.Server = client.Info()
 	e.state.Tools, e.state.Prompts, e.state.Resources = tools, prompts, resources
+	e.state.ToolsError, e.state.LeftOut = toolsErr, leftOut
 	e.state.Skills, e.state.SkillsDeclined = skills.Skills, skills.Declined
 	e.mu.Unlock()
 	p.changed(e)
@@ -769,7 +785,61 @@ func (p *Pool) watch(e *entry, gen int, c *Client) {
 	p.changed(e)
 }
 
-func listEverything(ctx context.Context, c *Client) (tools []Tool, prompts []Prompt, resources []Resource, err error) {
+// LeftOutTool is a tool not given to the model, with the schema error.
+type LeftOutTool struct {
+	Name   string
+	Reason string
+}
+
+// keepTools drops the tools whose input schema fails APISchemaIssue, as
+// Claude Code 2.1.341 does, with its log line for each.
+func keepTools(tools []Tool) (kept []Tool, left []LeftOutTool, logLines [][2]string) {
+	for _, t := range tools {
+		if why := APISchemaIssue(t.InputSchema); why != "" {
+			left = append(left, LeftOutTool{Name: t.Name, Reason: why})
+			logLines = append(logLines, [2]string{"error", fmt.Sprintf("Skipping tool %q: its input schema would be rejected by the API (%s). Other tools from this server remain available.", t.Name, why)})
+			continue
+		}
+		kept = append(kept, t)
+	}
+	return kept, left, logLines
+}
+
+// toolsRetryDelays are the waits before Claude Code 2.1.341 asks again
+// for a tools/list it found invalid (live: "retrying in 250ms", 500ms,
+// 1000ms, then "Failed to fetch tools: ...").
+var toolsRetryDelays = []time.Duration{250 * time.Millisecond, 500 * time.Millisecond, time.Second}
+
+// listTools is tools/list with Claude Code's retries of an invalid
+// result, then keepTools. An invalid list after the retries is not an
+// error: it comes back as toolsErr (the server stays connected, with no
+// tools), and logLines are the server-log lines to write (level,
+// message).
+func listTools(ctx context.Context, c *Client) (tools []Tool, left []LeftOutTool, toolsErr string, logLines [][2]string, err error) {
+	for attempt := 0; ; attempt++ {
+		tools, err = c.ListTools(ctx)
+		var invalid *InvalidResultError
+		if !errors.As(err, &invalid) {
+			if err != nil {
+				return nil, nil, "", logLines, err
+			}
+			tools, left, more := keepTools(tools)
+			return tools, left, "", append(logLines, more...), nil
+		}
+		if attempt == len(toolsRetryDelays) {
+			return nil, nil, invalid.Error(), append(logLines, [2]string{"error", "Failed to fetch tools: " + invalid.Error()}), nil
+		}
+		d := toolsRetryDelays[attempt]
+		logLines = append(logLines, [2]string{"debug", fmt.Sprintf("tools/list failed (%s); retrying in %dms", invalid.Error(), d.Milliseconds())})
+		select {
+		case <-ctx.Done():
+			return nil, nil, "", logLines, ctx.Err()
+		case <-time.After(d):
+		}
+	}
+}
+
+func listEverything(ctx context.Context, c *Client) (tools []Tool, left []LeftOutTool, prompts []Prompt, resources []Resource, toolsErr string, toolsLog [][2]string, err error) {
 	info := c.Info()
 	optional := func(err error) error {
 		var rpcErr *RPCError
@@ -779,21 +849,21 @@ func listEverything(ctx context.Context, c *Client) (tools []Tool, prompts []Pro
 		return err
 	}
 	if info.HasTools {
-		if tools, err = c.ListTools(ctx); optional(err) != nil {
-			return nil, nil, nil, fmt.Errorf("tools/list: %w", err)
+		if tools, left, toolsErr, toolsLog, err = listTools(ctx, c); optional(err) != nil {
+			return nil, nil, nil, nil, "", nil, fmt.Errorf("tools/list: %w", err)
 		}
 	}
 	if info.HasPrompts {
 		if prompts, err = c.ListPrompts(ctx); optional(err) != nil {
-			return nil, nil, nil, fmt.Errorf("prompts/list: %w", err)
+			return nil, nil, nil, nil, "", nil, fmt.Errorf("prompts/list: %w", err)
 		}
 	}
 	if info.HasResources {
 		if resources, err = c.ListResources(ctx); optional(err) != nil {
-			return nil, nil, nil, fmt.Errorf("resources/list: %w", err)
+			return nil, nil, nil, nil, "", nil, fmt.Errorf("resources/list: %w", err)
 		}
 	}
-	return tools, prompts, resources, nil
+	return tools, left, prompts, resources, toolsErr, toolsLog, nil
 }
 
 // onNotification refreshes the cached lists on list_changed.
@@ -816,10 +886,17 @@ func (p *Pool) onNotification(e *entry, gen int, method string) {
 		var tools []Tool
 		var prompts []Prompt
 		var resources []Resource
+		var toolsErr string
+		var leftOut []LeftOutTool
 		var err error
 		switch method {
 		case "notifications/tools/list_changed":
-			tools, err = c.ListTools(ctx)
+			var invalid *InvalidResultError
+			if tools, err = c.ListTools(ctx); errors.As(err, &invalid) {
+				tools, toolsErr, err = nil, invalid.Error(), nil
+			} else if err == nil {
+				tools, leftOut, _ = keepTools(tools)
+			}
 		case "notifications/prompts/list_changed":
 			prompts, err = c.ListPrompts(ctx)
 		default:
@@ -835,7 +912,7 @@ func (p *Pool) onNotification(e *entry, gen int, method string) {
 		}
 		switch method {
 		case "notifications/tools/list_changed":
-			e.state.Tools = tools
+			e.state.Tools, e.state.ToolsError, e.state.LeftOut = tools, toolsErr, leftOut
 		case "notifications/prompts/list_changed":
 			e.state.Prompts = prompts
 		default:

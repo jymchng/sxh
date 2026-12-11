@@ -144,3 +144,45 @@ func TestListAndDetailAsClaudeCode(t *testing.T) {
 		}
 	}
 }
+
+// Claude Code 2.1.341 (live, cc-bad-null_required-*): a connected server
+// whose tools/list was refused.
+func TestToolsErrorAsClaudeCode(t *testing.T) {
+	e := env(term.Unicode)
+	const msg = "Invalid result for tools/list: tools.2.inputSchema.required: Invalid input: expected array, received null"
+	d := New(List{Servers: []Server{{Name: "demo", Scope: "user", Status: "connected", Enabled: true, ToolsError: msg, Summary: "/bin/mcpsrv", Source: "/home/u/.sxh.json",
+		Prompts: []Prompt{{Name: "p"}}, Resources: []Resource{{Name: "r"}}}}})
+	s := screen(d, e)
+	if !strings.Contains(s, "❯ ⚠ demo   couldn't load tools · connected") {
+		t.Fatalf("list:\n%s", s)
+	}
+	d.HandleAction(e, keymap.SelectAccept, "enter")
+	s = screen(d, e)
+	for _, want := range []string{"Status:           ⚠ connected · couldn't load tools", "Issue:            Invalid result for tools/list: tools.2.inputSchema.required:", "Capabilities:     1 resource · 1 prompt", "❯ Reconnect"} {
+		if !strings.Contains(s, want) {
+			t.Fatalf("detail lacks %q:\n%s", want, s)
+		}
+	}
+	if strings.Contains(s, "View tools") || strings.Contains(s, "Log:") {
+		t.Fatalf("detail:\n%s", s)
+	}
+}
+
+// Claude Code 2.1.341 (live, cc-bad-string_property-*): a tool left out.
+func TestLeftOutToolAsClaudeCode(t *testing.T) {
+	e := env(term.Unicode)
+	d := New(List{Servers: []Server{{Name: "demo", Scope: "user", Status: "connected", Enabled: true,
+		Tools:        []Tool{{Name: "echo"}, {Name: "add"}, {Name: "crash"}, {Name: "add_tool"}},
+		ToolsLeftOut: []LeftOut{{Name: "fail", Reason: "schema/properties/x must be object,boolean"}}}}})
+	s := screen(d, e)
+	if !strings.Contains(s, "❯ ✔ demo   4 tools · 1 tool left out") {
+		t.Fatalf("list:\n%s", s)
+	}
+	d.HandleAction(e, keymap.SelectAccept, "enter")
+	s = screen(d, e)
+	for _, want := range []string{"Capabilities:  4 tools", "  Issue:  The model wasn't given 1 tool because the API would reject its input schema.", "  “fail”: “schema/properties/x must be object,boolean”", "❯ View tools"} {
+		if !strings.Contains(s, want) {
+			t.Fatalf("detail lacks %q:\n%s", want, s)
+		}
+	}
+}

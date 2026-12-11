@@ -1,0 +1,7 @@
+{"cwd":"/home/sxh-user1/.cache/slashmz/sxws","debug":"Starting connection with timeout of 30000ms","timestamp":"2026-12-11T09:09:52.821Z"}
+{"cwd":"/home/sxh-user1/.cache/slashmz/sxws","debug":"Successfully connected (transport: stdio) in 1970ms","timestamp":"2026-12-11T09:09:54.791Z"}
+{"cwd":"/home/sxh-user1/.cache/slashmz/sxws","debug":"Connection established with capabilities: {\"hasTools\":true,\"hasPrompts\":true,\"hasResources\":true,\"serverVersion\":{\"name\":\"sxh-mcptest\",\"version\":\"1.0.0\"},\"negotiatedProtocolVersion\":\"2025-11-25\"}","timestamp":"2026-12-11T09:09:54.791Z"}
+{"cwd":"/home/sxh-user1/.cache/slashmz/sxws","debug":"tools/list failed (Invalid result for tools/list: tools.2.inputSchema.required: Invalid input: expected array, received null); retrying in 250ms","timestamp":"2026-12-11T09:09:54.791Z"}
+{"cwd":"/home/sxh-user1/.cache/slashmz/sxws","debug":"tools/list failed (Invalid result for tools/list: tools.2.inputSchema.required: Invalid input: expected array, received null); retrying in 500ms","timestamp":"2026-12-11T09:09:54.791Z"}
+{"cwd":"/home/sxh-user1/.cache/slashmz/sxws","debug":"tools/list failed (Invalid result for tools/list: tools.2.inputSchema.required: Invalid input: expected array, received null); retrying in 1000ms","timestamp":"2026-12-11T09:09:54.791Z"}
+{"cwd":"/home/sxh-user1/.cache/slashmz/sxws","error":"Failed to fetch tools: Invalid result for tools/list: tools.2.inputSchema.required: Invalid input: expected array, received null","timestamp":"2026-12-11T09:09:54.791Z"}

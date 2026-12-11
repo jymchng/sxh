@@ -336,6 +336,7 @@ func (m *Module) Init(s *application.Services) error {
 		Notices: []agent.Notice{
 			{Kind: deferredSectionKind, Order: agent.NoticeOrderDeferred, Build: m.deferredNotice},
 			{Kind: noticeMCPInstructions, Order: agent.NoticeOrderMCPInstructions, Build: m.mcpInstructionsNotice},
+			{Kind: noticeUnavailableMCPTools, Order: agent.NoticeOrderUnavailableMCPTools, Build: m.unavailableMCPToolsNotice},
 			{Kind: "invoked_skills", Order: agent.NoticeOrderInvokedSkills, Build: m.invokedSkillsNotice},
 			{Kind: "unloaded_tools", Order: agent.NoticeOrderUnloadedTools, Build: m.unloadedToolsNotice},
 		},

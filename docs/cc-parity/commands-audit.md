@@ -2085,6 +2085,9 @@ CMD-93 to CMD-105.
 | `/skills` close | `No changes` record when closed unchanged | No record (`Skills dialog dismissed` only while a turn runs) (CMD-100) |
 | `/model` default row | `(currently claude-opus-5-5)` | `(currently Opus 5.5)` (CMD-97) |
 | `/mcp` with servers | Details in a column (`demo           5 tools`), `retrying` after a failed server, plain group headings and labels, values one cell after the longest label, `tools · prompts · resources`, plain `Learn more:` | CC's layout: detail three cells after each name, nothing after a failed server, bold headings and labels, values two cells after the longest, `tools · resources · prompts` with dim dots, dim `Learn more:` (CMD-106) |
+| MCP invalid `tools/list` | Took any list | Claude Code's MCP SDK check: one invalid tool (`"required": null`, a missing `name`, `type` not `"object"`, `properties` not an object, …) refuses the whole list; retried after 250, 500 and 1000 ms, then `Failed to fetch tools: Invalid result for tools/list: tools.2.inputSchema.required: Invalid input: expected array, received null` in the log; connected with no tools: `⚠ demo   couldn't load tools · connected`, Status `⚠ connected · couldn't load tools`, the text as Issue (CMD-107) |
+| MCP tool left out | Took any schema | Claude Code's JSON Schema check (draft 2020-12 meta-schema, ajv's first error): the tool is left out, the others stay: `✔ demo   4 tools · 1 tool left out`, `Issue:  The model wasn't given 1 tool because the API would reject its input schema. Once the server is fixed, choose Reconnect.` and `“fail”: “schema/properties/x must be object,boolean”`, a `Skipping tool` log line, the `# Unavailable MCP Tools` notice to the model (CMD-108) |
+| `/release-notes` | `All versions · 53 versions` rows, every version at once, `enter to view · esc to close`, a plain dim notice | Counts in a dim column three cells after the longest label, the list windowed with `↓ N more`, `↑/↓ to navigate · enter to view · esc to close`, the `∷ Version X:` notice row with its `· item` lines in dim italics (CMD-109) |
 
 Compared and found matching: the `/` menu descriptions and argument
 hints of every other m–z command; `/mcp` (empty and with arguments);
@@ -2092,11 +2095,23 @@ hints of every other m–z command; `/mcp` (empty and with arguments);
 `/reload-skills`; `/sandbox exclude` and unknown subcommands;
 `/tasks` (`/bashes`); `/terminal-setup`; `/tui` (classic keeps the owner
 decision's text); `/subtask`; `/recap`; `/skill-doctor`; `/plugin help`
-(sxh lists only the subcommands it supports); `/release-notes` (the
-version picker; Claude Code without network shows its changelog link).
+(sxh lists only the subcommands it supports).
 
-Kept by decision or by design:
+Kept by decision or by design (each recorded with its reason in
+docs/differences-from-cc.md §9, owner decision 2026-12-11):
 
+- `/model`: the provider's models with `r to refresh` (provider-neutral;
+  Claude Code lists Anthropic's aliases).
+- `/status`: no `Features` (names the variable that turns off Anthropic
+  traffic, which sxh never sends), `Peer address` (Claude Code's own
+  socket), `Managed settings (remote)`, `Organization policy` (account).
+- `ctrl+z to suspend` stays in `?` and `/help` after `/background`
+  (Claude Code's background service then holds the session; sxh's client
+  can always be suspended).
+- `/tui classic`: "sxh only has the fullscreen renderer."
+- `/release-notes`: sxh's embedded CHANGELOG.md, never fetched; a
+  wrapped item's lines joined (Claude Code keeps the first line of each
+  item, its changelog having one line per item).
 - Account, subscription and claude.ai commands (`/mobile`,
   `/privacy-settings`, `/upgrade`, `/voice`, `/passes`, `/radio`,
   `/stickers`, `/remote-control`, `/teleport`, `/schedule`,
@@ -2137,7 +2152,10 @@ Menu lines and hints: `menu.txt`, `cc-hints*.txt`.
 **/mcp**
 - CC: menu `Manage MCP servers`; hint `[reconnect|enable|disable (<server>|all)]`; no alias. With no server, no dialog: the record `No MCP servers loaded. If you just added one, restart Claude Code. If you declined a project's server, run claude mcp reset-project-choices first. claude doctor finds config problems. To add one, run claude mcp --help or see https://code.claude.com/docs/en/mcp`, the commands as code spans (`cc-arg1`, `cc-mcp`).
 - CC with servers (`cc-mcp-srv2`, `cc-mcp-two`; the repo's test server at user scope): bold `MCP servers`, dim `1 server`, the group heading `    User MCPs` bold with its path dim, rows `❯ ✔ demo   5 tools` (glyph in its status colour, the focused name in the suggestion colour, the dim detail three cells after the name: no column), `✘ broken-server` with no detail, `◯ demo` when turned off; `Learn more: https://code.claude.com/docs/en/mcp` dim; hint `enter to view · esc to close` (`↑/↓ to navigate · ` first with two servers or more). Enter: bold `demo`, dim `MCP server`, bold labels two cells after the longest (`Status:           ✔ connected`, `Command:`, `Config location:`, `Capabilities:     5 tools · 1 resource · 1 prompt` with dim dots; a failed server has `Issue:` and `Log:` after Status), actions `View tools`, `Reconnect`, `Disable in this project`, `Back`, hint `↑/↓ to navigate · enter to select · esc to go back`. View tools: bold `Tools for demo`, dim `5 tools`, the names, `↑/↓ to navigate · enter to view · esc to go back`. A tool: bold `echo`, dim `demo`, `Full name:  mcp__demo__echo`, bold `Description` and `Parameters`, `● text (required): string`, `esc to go back`. Closing leaves nothing. Arguments record `Reconnected to demo`, `Turned off MCP server "demo"`, `Turned on MCP server "demo"`, `MCP server "nope" not found`, `All MCP servers are already on`, `Turned off 1 MCP server`; `/mcp foo` opens the dialog.
-- Quirk: Claude Code validates `tools/list` and drops a server's whole tool list over one bad schema (`"required": null` from the repo's test server gave `⚠ demo   couldn't load tools · connected`); sxh takes the tools. Not changed (a tolerant client loses nothing); the test server now sends `[]`.
+- Quirk, now copied (owner decision 2026-12-11: as Claude Code). Two checks, probed live with the test server's `MCPTEST_BAD_SCHEMA` modes (`cc-bad-<mode>-list`, `-detail`, `-log.jsonl`):
+  - The MCP SDK's schema refuses the whole `tools/list` over one tool: `inputSchema` absent, `null` or not an object (`expected object, received undefined|null|string`), `type` not `"object"` (`expected "object"`), `properties` not an object (`expected record, received null|array`), `required` not an array of strings (`expected array, received null|string`, `required.0: … expected string, received number`), `name` not a string. `null` is not "absent". Issues come in schema order, joined with `, ` (`two_errors`, `two_tools`). Not checked: `outputSchema`, a top-level `anyOf`. The log has `tools/list failed (Invalid result for tools/list: tools.2.inputSchema.required: Invalid input: expected array, received null); retrying in 250ms` (then 500ms, 1000ms) and the error `Failed to fetch tools: …`; the server stays connected with its prompts and resources: list `⚠ demo   couldn't load tools · connected` (⚠ in the warning colour), detail `Status:  ⚠ connected · couldn't load tools`, `Issue:` the whole text (wrapped under the value, two columns short of the edge), no `Log:`, no `View tools`.
+  - A tool that passes is then checked against the JSON Schema meta-schema, ajv's first error: `schema/properties/x must be object,boolean`, `schema/properties/x/type must be equal to one of the allowed values`, `schema/properties/x/required must be array`, `schema/properties/x/items must be object,boolean`. That tool is left out, the others stay: list `✔ demo   4 tools · 1 tool left out`; detail, under Capabilities, bold `Issue:`, two spaces, dim `Claude wasn't given 1 tool because the Anthropic API would reject its input schema. Once the server is fixed, choose Reconnect.` and a dim `“fail”: “schema/properties/x must be object,boolean”` line; log error `Skipping tool "fail": its input schema would be rejected by the Anthropic API (…). Other tools from this server remain available.`; the model gets `# Unavailable MCP Tools` (the tool, its server and the reason, then the ambient-context sentence) after the agents list and before the skills.
+  - sxh before: took any list and any schema. Now (CMD-107, CMD-108) the same, "the model" and "the API" for "Claude" and "the Anthropic API"; `mcp.list` carries `tools_error` and `tools_left_out` (feature `mcp_tools_error`). Tests: `internal/mcp` `TestToolsIssuesAsClaudeCode`, `TestAPISchemaIssueAsClaudeCode`, `TestPoolInvalidToolsListAsClaudeCode`, `TestPoolLeavesOutBadSchemaToolAsClaudeCode`; `internal/tui/dialogs/mcp` `TestToolsErrorAsClaudeCode`, `TestLeftOutToolAsClaudeCode`; `internal/ccprompt` `TestUnavailableMCPTools`.
 - sxh before: the empty-list text with raw backticks; with servers, details in a column, `retrying` after a failed server, plain headings and labels, values one cell after the longest label, `tools · prompts · resources`, plain `Learn more:`. Now: the Markdown record (CMD-93) and CC's layout (CMD-106); the argument texts already matched. Tests: `TestRecordOutputInlineMarkdown`; `internal/tui/dialogs/mcp` `TestListAndDetailAsClaudeCode`; app `TestMCPListGroupsServersByScope`, `TestMCPDetailShowsToolsAndRestarts`, goldens `mcp-list`, `mcp-detail`, `mcp-approval`.
 
 **/memory**
@@ -2181,8 +2199,9 @@ Menu lines and hints: `menu.txt`, `cc-hints*.txt`.
 **/recap** (menu `Generate a one-line session recap now`)
 - CC: before any message records `Nothing to recap yet — send a message first.` Matching (`cc-b_reload_skills_` shows the reply).
 
-**/release-notes** (menu `View release notes`)
-- CC without network: `∷ See the full changelog at: https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md`. sxh ships its notes: the version picker (kept).
+**/release-notes** (menu `View release notes`, no argument hint, no alias)
+- CC: the changelog is fetched from GitHub into `~/.claude/cache/changelog.md` and read at start; offline with no cache, the only answer is the notice `∷ See the full changelog at: https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md` (`cc-rn-offline`). With a cache (`cc-rn-cached`): bold `Release notes`, rows `❯ All versions      3 versions`, `Version 2.1.341   2 items` (no indexes, the counts in a dim column three cells after the longest label), hint `↑/↓ to navigate · enter to view · esc to close`; a long list fills the pane and ends with `↓ 17 more` (`cc-rn-long`, 37 rows at 45 lines, 22 at 30). Enter on a version adds the notice row `∷ Version 2.1.337:` with `  · Gamma item` under it, dim italics; `All versions` adds every version oldest first, a blank line between; Esc adds nothing; an argument is ignored (the picker opens). Items are the `- ` lines, first line only (a continuation line and `* ` bullets are dropped); Markdown stays raw. `lastReleaseNotesSeen` is kept in `.claude.json`.
+- sxh before: `All versions · 53 versions` rows, every version at once, hint `enter to view · esc to close`, a plain dim notice. Now (CMD-109): the column, `↓ N more`, the hint and the `∷` notice row, from sxh's CHANGELOG.md embedded at build time (nothing fetched); a wrapped item's lines are joined (kept). Tests: `TestReleaseNotes`, `TestReleaseNotesLongListScrolls`, `TestReleaseNotesParseTheRepositoryChangelog`, golden `release-notes`.
 
 **/reload-plugins** (hint `[--force]`), **/reload-skills**
 - CC: `/reload-skills` records `Reloaded skills: 13 skills available (none added or removed).` sxh: the same sentence with its count. Matching.
