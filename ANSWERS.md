@@ -3,6 +3,14 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-11 (owner decisions: MCP quirk, ← key, v0.1.83, by-design differences)
+
+**Owner:** "ask me questions". The answers:
+- **MCP `"required": null`:** copy Claude Code, which rejects all of that server's tools and shows "couldn't load tools".
+- **The ← key:** match Claude Code. One ← opens the agents view; a second press is asked for only right after attaching.
+- **v0.1.83:** release now, once the integration checks pass. The ← key and the MCP quirk follow in v0.1.84.
+- **By-design differences:** /release-notes is changed to match Claude Code, using sxh's own changelog and fetching nothing from Anthropic. "Record these differences": the /model provider list, the left-out /status Features row, ctrl+z kept after /background and the other by-design rows stay, each recorded with its reason in docs/differences-from-cc.md and the command audit.
+
 ## 2026-12-11 07:40 CET (status; agents must record everything)
 
 **Owner:** "where are we now?", then "Remember to tell the subagents, especially the one handling slash commands to record down its findings, record everything."
