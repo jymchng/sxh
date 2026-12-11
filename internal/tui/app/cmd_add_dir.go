@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -32,6 +33,12 @@ type workspaceRoots struct {
 	Roots   []string `json:"roots"`
 	Added   string   `json:"added"`
 	Removed string   `json:"removed"`
+	// Inside, Loads and Included answer /add-dir of a folder inside the
+	// working directory: the folder, what loads from it ("skills",
+	// "agents") and whether it was already loaded.
+	Inside   string   `json:"inside"`
+	Loads    []string `json:"loads"`
+	Included bool     `json:"included"`
 }
 
 // /add-dir outcomes are user records, as in Claude Code 2.1.336 ("Added
@@ -75,8 +82,8 @@ func init() {
 				return m.addDirAsk(args, path)
 			}
 			return call(m, "session.add_dir", map[string]any{"session_id": m.sid(), "path": path}, func(m *Model, r workspaceRoots, err error) tea.Cmd {
-				text := m.addDirOutcome(path, r, err)
-				if t, ok := m.insideCwdText(path, r); ok && err == nil && r.Added == "" {
+				text := m.addDirOutcome(path, args, r, err)
+				if t, ok := m.insideCwdText(path, args, r); ok && err == nil && r.Added == "" {
 					text = t
 				}
 				fallback := noticeFallback(text)
@@ -174,17 +181,17 @@ func (m *Model) openAddDir() tea.Cmd {
 		add := func(m *Model) tea.Cmd {
 			return call(m, "session.add_dir", map[string]any{"session_id": m.sid(), "path": path}, func(m *Model, r workspaceRoots, err error) tea.Cmd {
 				if err != nil {
-					d.Err = m.addDirOutcome(path, r, err)
+					d.Err = m.addDirOutcome(path, v, r, err)
 					return nil
 				}
 				if r.Added == "" {
-					if text, ok := m.insideCwdText(path, r); ok {
+					if text, ok := m.insideCwdText(path, v, r); ok {
 						return tea.Batch(dialogs.Close(addDirID, ""), m.record("add-dir", "", text, recUser, noticeFallback(text)))
 					}
-					d.Err = m.addDirOutcome(path, r, nil)
+					d.Err = m.addDirOutcome(path, v, r, nil)
 					return nil
 				}
-				text := m.addDirOutcome(path, r, nil)
+				text := m.addDirOutcome(path, v, r, nil)
 				return tea.Batch(dialogs.Close(addDirID, ""), m.record("add-dir", "", text, recUser, noticeFallback(text)))
 			})
 		}
@@ -248,26 +255,65 @@ func (m *Model) addDirTrusted(msg addDirTrustMsg) tea.Cmd {
 	}))
 }
 
-// insideCwdText is Claude Code's text for a directory inside the
-// original working directory (its e2o). sxh loads skills, commands and
-// agents only from the session's primary directory, so nothing is
-// loaded from a subdirectory: Claude Code's text for that case.
-func (m *Model) insideCwdText(path string, r workspaceRoots) (string, bool) {
+// insideCwdText is Claude Code 2.1.341's text for a folder inside the
+// original working directory (its e2o), named as typed: "loading its
+// skills, commands, and agents for this session", "its … are already
+// included for this session", or, when the session disables them (safe
+// mode, the project setting source off, managed
+// strictPluginOnlyCustomization), "… are disabled in this session, so
+// nothing was loaded". What loads is r.Loads: skills (with their
+// commands) and agents.
+func (m *Model) insideCwdText(path, shown string, r workspaceRoots) (string, bool) {
+	if !m.insideCwd(path, r) {
+		return "", false
+	}
+	head := addDirShown(path, shown, m) + " is inside the current working directory " + m.showPath(r.Primary)
+	kinds := ""
+	switch {
+	case slices.Contains(r.Loads, "skills") && slices.Contains(r.Loads, "agents"):
+		kinds = "skills, commands, and agents"
+	case slices.Contains(r.Loads, "skills"):
+		kinds = "skills and commands"
+	case slices.Contains(r.Loads, "agents"):
+		kinds = "agents"
+	}
+	switch {
+	case r.Inside == "" || kinds == "":
+		return head + "; skills, commands, and agents from additional directories are disabled in this session, so nothing was loaded.", true
+	case r.Included:
+		return head + "; its " + kinds + " are already included for this session.", true
+	}
+	return head + "; loading its " + kinds + " for this session.", true
+}
+
+// insideCwd reports a folder inside the original working directory that
+// is neither it nor covered by an additional one.
+func (m *Model) insideCwd(path string, r workspaceRoots) bool {
 	p := filepath.Clean(path)
 	if m.exactRoot(path, r) || !within(r.Primary, p) {
-		return "", false
+		return false
 	}
 	for _, root := range r.Roots {
 		if within(root, p) {
-			return "", false
+			return false
 		}
 	}
-	return m.showPath(path) + " is inside the current working directory " + m.showPath(r.Primary) +
-		"; skills, commands, and agents from additional directories are disabled in this session, so nothing was loaded.", true
+	return true
 }
 
-// addDirOutcome is Claude Code's text for an /add-dir result.
-func (m *Model) addDirOutcome(path string, r workspaceRoots, err error) string {
+// addDirShown is the directory as /add-dir names it: as typed, as Claude
+// Code 2.1.341 names it ("./sub/ is inside …", ". is already the current
+// working directory."), else the path.
+func addDirShown(path, shown string, m *Model) string {
+	if t := strings.TrimSpace(shown); t != "" {
+		return t
+	}
+	return m.showPath(path)
+}
+
+// addDirOutcome is Claude Code's text for an /add-dir result; shown is
+// the directory as typed ("" for path).
+func (m *Model) addDirOutcome(path, shown string, r workspaceRoots, err error) string {
 	if err != nil {
 		return errText(err)
 	}
@@ -275,18 +321,19 @@ func (m *Model) addDirOutcome(path string, r workspaceRoots, err error) string {
 		return "Added " + m.showPath(r.Added) + " as a working directory for this session" + addDirManage
 	}
 	p := filepath.Clean(path)
+	name := addDirShown(path, shown, m)
 	switch {
 	case p == filepath.Clean(r.Primary):
-		return m.showPath(path) + " is already the current working directory."
+		return name + " is already the current working directory."
 	case m.exactRoot(path, r):
-		return m.showPath(path) + " is already added as a working directory."
+		return name + " is already added as a working directory."
 	}
 	for _, root := range r.Roots {
 		if within(root, p) {
-			return m.showPath(path) + " is already accessible within the additional working directory " + m.showPath(root) + "."
+			return name + " is already accessible within the additional working directory " + m.showPath(root) + "."
 		}
 	}
-	return m.showPath(path) + " is already accessible within the current working directory " + m.showPath(r.Primary) + "."
+	return name + " is already accessible within the current working directory " + m.showPath(r.Primary) + "."
 }
 
 // exactRoot reports whether path is the primary root or an additional one.
@@ -316,13 +363,23 @@ func within(root, path string) bool {
 // or "No".
 func (m *Model) addDirAsk(args, path string) tea.Cmd {
 	return call(m, "session.add_dir", map[string]any{"session_id": m.sid(), "path": path, "check": true}, func(m *Model, r workspaceRoots, err error) tea.Cmd {
-		if err != nil || r.Added == "" {
-			text := m.addDirOutcome(path, r, err)
-			if err == nil {
-				if t, ok := m.insideCwdText(path, r); ok {
+		if err == nil && r.Added == "" && m.insideCwd(path, r) {
+			// A folder inside the working directory: no question; its
+			// skills, commands and agents load.
+			return call(m, "session.add_dir", map[string]any{"session_id": m.sid(), "path": path}, func(m *Model, r workspaceRoots, err error) tea.Cmd {
+				text := m.addDirOutcome(path, args, r, err)
+				fallback := noticeFallback(text)
+				if err != nil {
+					fallback = func(m *Model) tea.Cmd { return m.failed("session.add_dir", err) }
+				} else if t, ok := m.insideCwdText(path, args, r); ok && r.Added == "" {
 					text = t
+					fallback = noticeFallback(text)
 				}
-			}
+				return m.record("add-dir", args, text, recUser, fallback)
+			})
+		}
+		if err != nil || r.Added == "" {
+			text := m.addDirOutcome(path, args, r, err)
 			fallback := noticeFallback(text)
 			if err != nil {
 				fallback = func(m *Model) tea.Cmd { return m.failed("session.add_dir", err) }
@@ -378,7 +435,7 @@ func (m *Model) addDirAskMenu(args, abs string, declined func() tea.Cmd) tea.Cmd
 func (m *Model) addDirConfirmed(args, abs string, remember bool) tea.Cmd {
 	return call(m, "session.add_dir", map[string]any{"session_id": m.sid(), "path": abs}, func(m *Model, r workspaceRoots, err error) tea.Cmd {
 		if err != nil || !remember {
-			text := m.addDirOutcome(abs, r, err)
+			text := m.addDirOutcome(abs, "", r, err)
 			fallback := noticeFallback(text)
 			if err != nil {
 				fallback = func(m *Model) tea.Cmd { return m.failed("session.add_dir", err) }

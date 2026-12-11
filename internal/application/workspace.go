@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -46,6 +47,12 @@ const (
 	// canonical paths. It is written by session.add_dir/remove_dir only
 	// (no validator is registered, so session.configure rejects it).
 	ConfigWorkspaceRoots = "workspace_roots"
+	// ConfigExtensionDirs holds, as a JSON array of absolute paths, the
+	// folders inside the working directory whose skills, commands and
+	// agents /add-dir loaded for the session (Claude Code 2.1.341's
+	// additionalDirectoriesForClaudeMd entries that are not working
+	// directories). Written by session.add_dir only.
+	ConfigExtensionDirs = "extension_dirs"
 )
 
 // Limits.
@@ -197,6 +204,26 @@ func ExtraRoots(sess *session.Session) []string {
 	return roots
 }
 
+// ExtensionDirs returns the folders inside the working directory whose
+// skills, commands and agents /add-dir loaded for a session.
+func ExtensionDirs(sess *session.Session) []string {
+	if sess == nil || sess.Config[ConfigExtensionDirs] == "" {
+		return nil
+	}
+	var dirs []string
+	if json.Unmarshal([]byte(sess.Config[ConfigExtensionDirs]), &dirs) != nil {
+		return nil
+	}
+	return dirs
+}
+
+// SessionExtensionDirs lists the folders whose skills, commands and
+// agents join a session's own: its additional working directories, then
+// the folders inside its working directory that /add-dir loaded.
+func SessionExtensionDirs(sess *session.Session) []string {
+	return append(ExtraRoots(sess), ExtensionDirs(sess)...)
+}
+
 // sessionWorkspace opens the session's workspace with its extra roots.
 func (s *Services) sessionWorkspace(ctx context.Context, sessionID string) (*session.Session, *workspace.Workspace, error) {
 	sess, err := s.SessionGet(ctx, sessionID)
@@ -217,7 +244,15 @@ type RootsResult struct {
 	Roots   []string // additional roots
 	Added   string
 	Removed string
-	check   bool // a SessionAddDirCheck result: nothing changes
+	// Inside is the folder inside the working directory /add-dir was
+	// given (its absolute path, not resolved through links); Loads
+	// names what loads from it ("skills", "agents"; none when the
+	// session disables both), and Included reports that it was already
+	// loaded.
+	Inside   string
+	Loads    []string
+	Included bool
+	check    bool // a SessionAddDirCheck result: nothing changes
 }
 
 // WorkspaceRoots lists the roots of a session.
@@ -267,7 +302,23 @@ func (s *Services) sessionAddDir(ctx context.Context, sessionID, path, by string
 			primary = p
 		}
 		if workspace.Within(primary, real) {
-			return nil, RootsResult{}, nil // already covered
+			if real == primary || check {
+				return nil, RootsResult{}, nil // already covered
+			}
+			// A folder inside the working directory: Claude Code 2.1.341
+			// loads its skills, commands and agents for the session.
+			res := RootsResult{Inside: filepath.Clean(path), Loads: s.extensionKinds(ctx, sess)}
+			if len(res.Loads) == 0 {
+				return nil, res, nil
+			}
+			dirs := ExtensionDirs(sess)
+			if slices.Contains(dirs, res.Inside) {
+				res.Included = true
+				return nil, res, nil
+			}
+			raw, _ := json.Marshal(append(dirs, res.Inside))
+			sess.Config[ConfigExtensionDirs] = string(raw)
+			return nil, res, nil
 		}
 		for _, r := range roots {
 			if workspace.Within(r, real) {
@@ -289,6 +340,28 @@ func (s *Services) sessionAddDir(ctx context.Context, sessionID, path, by string
 		}
 		return append(kept, real), RootsResult{Added: real}, nil
 	})
+}
+
+// extensionKinds lists what /add-dir of a folder inside the working
+// directory loads in a session, as Claude Code 2.1.341 decides it: the
+// project setting source must be on; skills (with their commands) stay
+// off in safe mode, agents in safe and bare mode, and either when the
+// managed strictPluginOnlyCustomization names it.
+func (s *Services) extensionKinds(ctx context.Context, sess *session.Session) []string {
+	if !SourceEnabled(s.inheritedConfig(ctx, sess, ConfigSettingSources), "project") {
+		return nil
+	}
+	reduced := s.inheritedConfig(ctx, sess, ConfigReducedMode)
+	snap, _ := s.Settings(ctx, sess.WorkspacePath)
+	strict := func(kind string) bool { return snap != nil && snap.StrictPluginOnly(kind) }
+	var out []string
+	if reduced != ReducedSafe && !strict(settings.StrictSkills) {
+		out = append(out, "skills")
+	}
+	if reduced == "" && !strict(settings.StrictAgents) {
+		out = append(out, "agents")
+	}
+	return out
 }
 
 // SessionRemoveDir removes an additional workspace root.
@@ -336,6 +409,18 @@ func (s *Services) changeRoots(ctx context.Context, sessionID, by string,
 			return nil, err
 		}
 		res.Primary = sess.WorkspacePath
+		if res.Inside != "" && len(res.Loads) > 0 && !res.Included {
+			// The session's extension folders changed; its roots did not.
+			sess.Touch()
+			payload := map[string]any{"session_id": sess.ID, "roots": nonNil(cur), "loaded": res.Inside, "by": by}
+			if _, err := s.events.Commit(ctx, sess.ID, func(tx *sqlTx) error {
+				return s.repos.Sessions.UpdateTx(ctx, tx, sess)
+			}, evm(event.WorkspaceRootsChanged, payload)); err != nil {
+				return nil, err
+			}
+			res.Roots = nonNil(cur)
+			return res, nil
+		}
 		if res.check || (next == nil && res.Added == "" && res.Removed == "") {
 			res.check = false
 			res.Roots = append([]string{}, cur...)

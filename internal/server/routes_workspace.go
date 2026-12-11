@@ -141,7 +141,8 @@ func workspaceRoutes(s *Server) []RouteSpec {
 		if roots == nil {
 			roots = []string{}
 		}
-		return &dto.WorkspaceRoots{Primary: r.Primary, Roots: roots, Added: r.Added, Removed: r.Removed}
+		return &dto.WorkspaceRoots{Primary: r.Primary, Roots: roots, Added: r.Added, Removed: r.Removed,
+			Inside: r.Inside, Loads: r.Loads, Included: r.Included}
 	}
 	dirHandler := func(add bool) func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 		return func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {

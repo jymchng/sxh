@@ -119,6 +119,18 @@ func ProjectCommandRoots(workspace string) []Root {
 	return out
 }
 
+// DirCommandRoots lists the command directories of one folder (an
+// additional directory, a folder /add-dir loaded).
+func DirCommandRoots(dir string) []Root {
+	if dir == "" {
+		return nil
+	}
+	return []Root{
+		{Dir: filepath.Join(dir, ".sxh", "commands"), Scope: ScopeProject, Source: SourceSxh},
+		{Dir: filepath.Join(dir, ".claude", "commands"), Scope: ScopeProject, Source: SourceClaude},
+	}
+}
+
 // ProjectDirsUp lists the folders whose project skills and commands a
 // session started in workspace reads, as Claude Code does: the
 // workspace, then each folder above it up to the root of its git

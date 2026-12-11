@@ -88,7 +88,7 @@ func (m *Module) turnSkillOf(ctx context.Context, sessionID, turnID string) turn
 	}
 	sk, found := snap.skill(name)
 	if !found {
-		for _, c := range pluginCommandSkills(snap) {
+		for _, c := range commandSkills(snap) {
 			if c.Name == name {
 				sk, found = c, true
 			}

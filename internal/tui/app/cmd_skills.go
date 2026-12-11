@@ -51,17 +51,19 @@ const gateReloadPluginCounts = "reload_plugin_counts"
 func init() {
 	// The model was sent a changed skill listing: Claude Code's line
 	// under the user row.
+	// Agent types joined the listing: Claude Code 2.1.341's "⎿  1 agent
+	// type available", above the skills' line.
 	RegisterEventHook(func(m *Model, ev state.Event) tea.Cmd {
-		if ev.Type != "skills.announced" {
+		noun := map[string]string{"skills.announced": "skill", "agents.announced": "agent type"}[ev.Type]
+		if noun == "" {
 			return nil
 		}
 		var p struct {
 			Count int `json:"count"`
 		}
 		if ev.Decode(&p) == nil && p.Count > 0 {
-			noun := "skills"
-			if p.Count == 1 {
-				noun = "skill"
+			if p.Count != 1 {
+				noun += "s"
 			}
 			m.addNotice(fmt.Sprintf("⎿  %d %s available", p.Count, noun))
 		}

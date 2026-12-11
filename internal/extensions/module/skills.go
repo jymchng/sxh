@@ -50,7 +50,9 @@ var pathTools = map[string]bool{"Read": true, "Write": true, "Edit": true, "Note
 
 // offeredSkills is the skill list a session's model is offered: skills
 // without paths, and skills with paths that a file of the session
-// activated.
+// activated. The user's and the project's commands are listed with the
+// skills, as Claude Code 2.1.341 lists them: after the skill folders'
+// skills, before the bundled ones; plugin commands come last.
 func (m *Module) offeredSkills(_ context.Context, sessionID string, snap *snapshot) []extensions.Skill {
 	m.mu.Lock()
 	active := m.skillActive[sessionID]
@@ -66,18 +68,35 @@ func (m *Module) offeredSkills(_ context.Context, sessionID string, snap *snapsh
 		}
 	}
 	m.mu.Unlock()
-	return append(out, pluginCommandSkills(snap)...)
+	var own, plugin []extensions.Skill
+	for _, c := range commandSkills(snap) {
+		if pluginOf(c.Source) == "" {
+			own = append(own, c)
+		} else {
+			plugin = append(plugin, c)
+		}
+	}
+	at := slices.IndexFunc(out, shipped)
+	if at < 0 {
+		at = len(out)
+	}
+	out = slices.Insert(out, at, own...)
+	return append(out, plugin...)
 }
 
-// pluginCommandSkills lists the commands of enabled plugins as skills:
-// plugin commands run through the skill path (EXT-13), so the model can
-// load "<plugin>:<command>" with the skill tool like a plugin skill. A
-// command with disable-model-invocation, or with the name of a skill,
-// is left out.
-func pluginCommandSkills(snap *snapshot) []extensions.Skill {
+// commandSkills lists the commands the model may load with the skill
+// tool, as skills: plugin commands run through the skill path (EXT-13),
+// and Claude Code lists the user's and the project's commands with the
+// skills. A command with disable-model-invocation, or with the name of a
+// skill, is left out, and so are the user's and the project's in bare
+// mode.
+func commandSkills(snap *snapshot) []extensions.Skill {
 	var out []extensions.Skill
 	for _, c := range snap.commands {
-		if pluginOf(c.Source) == "" || c.DisableModelInvocation {
+		if c.DisableModelInvocation {
+			continue
+		}
+		if pluginOf(c.Source) == "" && snap.reduced == "bare" {
 			continue
 		}
 		if _, dup := snap.skill(c.Name); dup {
@@ -97,7 +116,7 @@ func (m *Module) loadable(sessionID string, snap *snapshot, name string) (sk ext
 	if sk, ok := snap.skill(name); ok {
 		return sk, false, !sk.DisableModelInvocation && m.skillOffered(sessionID, sk)
 	}
-	for _, c := range pluginCommandSkills(snap) {
+	for _, c := range commandSkills(snap) {
 		if c.Name == name {
 			return c, true, true
 		}

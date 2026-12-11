@@ -126,6 +126,14 @@ type WorkspaceRoots struct {
 	Roots   []string `json:"roots"`
 	Added   string   `json:"added,omitempty"`
 	Removed string   `json:"removed,omitempty"`
+	// Inside, Loads and Included answer session.add_dir of a folder
+	// inside the working directory: the folder (absolute, not resolved
+	// through links), what loads from it ("skills", "agents"; empty
+	// when the session disables both) and whether it was already
+	// loaded.
+	Inside   string   `json:"inside,omitempty"`
+	Loads    []string `json:"loads,omitempty"`
+	Included bool     `json:"included,omitempty"`
 }
 
 // Worktree describes the git worktree of a worktree session.

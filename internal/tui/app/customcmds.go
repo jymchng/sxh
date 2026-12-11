@@ -118,6 +118,14 @@ func init() {
 		m.comp.AddMenuSource(func() []composer.MenuItem { return feature[customCmds](m, "custom").items })
 		return m.fetchCustomCmds()
 	})
+	// /add-dir changed the folders the session's commands and skills
+	// come from: the "/" menu lists theirs at once, as Claude Code does.
+	RegisterEventHook(func(m *Model, ev state.Event) tea.Cmd {
+		if ev.Type != "workspace.roots_changed" || ev.SessionID != m.s.ID() {
+			return nil
+		}
+		return m.fetchCustomCmds()
+	})
 	RegisterUpdateHook(func(m *Model, _ tea.Msg) tea.Cmd {
 		if st := feature[customCmds](m, "custom"); st.sid != m.s.ID() && !st.loading {
 			return m.fetchCustomCmds() // session swapped (/clear)
