@@ -26,8 +26,10 @@ func TestClearKeepsShellAndOneAgentsRow(t *testing.T) {
 	time.Sleep(11 * time.Second)
 
 	submit(term, "/clear")
-	s = term.WaitGone(backgroundDoneMark)
-	if !s.Contains("/clear") || !s.Contains("1 shell") {
+	term.WaitGone(backgroundDoneMark)
+	// The shell moves to the new session (process.moved), then counts.
+	s = term.WaitFor("1 shell · " + footerTasksUnfocus)
+	if !s.Contains("/clear") {
 		t.Fatalf("after /clear:\n%s", s.Framed())
 	}
 	time.Sleep(2 * time.Second)
