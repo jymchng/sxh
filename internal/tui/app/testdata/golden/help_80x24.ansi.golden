@@ -2,23 +2,23 @@
 [38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;246m~/src/calc[m
 [38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m
 
+
+
+
+
+
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   [1mHelp[m [1;38;5;16;48;5;153m General [m  Commands   Custom commands  
 
   sxh understands your codebase, makes edits with your permission, and runs
   commands — right from your terminal.
   [38;5;231mShortcuts[m
-  [38;5;246m! for shell mode · needs user_shell[m
-  / for commands
-  [38;5;246m@ for file paths · needs workspace_files[m
-  [38;5;246m/btw for side question · needs side_query[m
-  esc twice to clear input
-  shift+tab to cycle modes
-  ctrl+o to see full transcript
-  [38;5;246mctrl+t to toggle tasks · needs todos[m
-  backslash (\) then enter to add a line
-  ctrl+shift+_ to undo
-  ctrl+z to suspend
-  [38;5;246mctrl+v to paste images · needs image_input[m
+  / for commands  esc twice to clear input           ctrl+shift+_ to undo
+                  shift+tab to cycle modes           ctrl+z to suspend
+                  ctrl+o to see full transcript      ctrl+s to stash prompt
+                  backslash (\) then enter to add a  ctrl+g to edit in $EDITOR
+                  line                               /keybindings to customize
+
+  For more help: https://github.com/jymchng/sxh/tree/main/docs
 
   [38;5;246m←/→ to switch · esc to close[m

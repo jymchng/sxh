@@ -262,8 +262,9 @@ func (m *Model) customCmdsLoaded(r customCmdsMsg) {
 			Scope: c.Scope, Prompt: true,
 		})
 	}
-	// The skills only the model may invoke are listed too, as in Claude
-	// Code 2.1.339; choosing one answers that only the model may run it.
+	// The skills only the model may invoke are not listed (Claude Code
+	// 2.1.341, live 2026-12-11: no /keybindings-help row under
+	// "/keybindings"); typed, one answers that only the model may run it.
 	for _, c := range r.modelOnly {
 		name := strings.TrimPrefix(strings.TrimSpace(c.Name), "/")
 		key := strings.ToLower(name)
@@ -271,9 +272,12 @@ func (m *Model) customCmdsLoaded(r customCmdsMsg) {
 			continue
 		}
 		st.modelOnly[key] = name
-		st.items = append(st.items, composer.MenuItem{Name: name, Description: customLabel(c), Scope: c.Scope, Prompt: true})
 	}
 }
+
+// workflowMenuPrefix starts a named workflow's "/" menu description;
+// /help lists the description without it.
+const workflowMenuPrefix = "[dynamic workflow] "
 
 // customLabel is the menu description of a custom command or skill as
 // Claude Code 2.1.337 writes it: "desc (user)", "desc (project)",
@@ -283,6 +287,11 @@ func customLabel(c customCmd) string {
 	d := firstLine(c.Description)
 	if c.MenuDescription != "" {
 		d = c.MenuDescription // a bundled skill's shorter menu line
+	}
+	if c.Source == "workflow" && c.Kind != "mcp_prompt" {
+		// A named workflow's row (Claude Code 2.1.341, live 2026-12-11:
+		// "/deep-research  [dynamic workflow] Deep research harness — …").
+		d = workflowMenuPrefix + d
 	}
 	with := func(l string) string {
 		if d == "" {

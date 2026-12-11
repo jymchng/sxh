@@ -123,14 +123,24 @@ func ListAgentsText(r *PeersResult, now time.Time) string {
 			}
 			seen[p.SessionID] = true
 			status := p.Status
-			if status == "" {
+			switch status {
+			case "":
 				status = "unknown"
+			case "completed", "failed", "cancelled", "interrupted":
+				// A session between turns is idle (Claude Code 2.1.341
+				// words its other sessions so; a subagent keeps its
+				// outcome).
+				status = "idle"
 			}
 			cwd := p.Workspace
 			if cwd == "" {
 				cwd = "(unknown directory)"
 			}
-			row := "  [" + status + "]" + sep + p.token() + sep + cwd
+			tok := p.token()
+			if p.Kind == "fork" {
+				tok += " \u2442" // ⑂: a /fork copy (Claude Code: "mybranch ⑂")
+			}
+			row := "  [" + status + "]" + sep + tok + sep + cwd
 			if a := startedAgo(now, p.CreatedAt); a != "" {
 				row += sep + a
 			}

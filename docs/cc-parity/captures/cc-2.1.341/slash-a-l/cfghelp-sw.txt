@@ -1,0 +1,42 @@
+❯ /config help
+  ⎿  Run /config to open settings, or /config key=value to set one directly.
+       agentPushNotifEnabled=true|false
+       autoCompact=true|false
+       autoConnectIde=true|false
+       autoScroll=true|false
+       checkpoints=true|false
+       copyFullResponse=true|false
+       copyOnSelect=true|false
+       defaultToAgentsView=true|false
+       editor=normal|vim
+       externalEditorContext=true|false
+       footerStatus=true|false
+       gitignore=true|false
+       idleCompaction=true|false
+       inputNeededNotifEnabled=true|false
+       leftArrowOpensAgents=true|false
+       motion=full|reduced|off
+       mouse=true|false
+       notifChannel=auto|iterm2|terminal_bell|iterm2_with_bell|kitty|ghostty|notifications_disabled
+       outputStyle=default|Proactive|Concise|Explanatory|Learning
+       permissionMode=default|plan|acceptEdits|auto|dontAsk
+       prStatus=true|false
+       progressBar=true|false
+       promptSuggestionEnabled=true|false
+       recap=true|false
+       reduceMotion=true|false
+       spinnerVerbs=whimsical|plain
+       theme=auto|dark|light|light-daltonized|dark-daltonized|light-ansi|dark-ansi
+       thinking=true|false
+       timeFormat=auto|12-hour|24-hour|24-hour-utc
+       tips=true|false
+       title=true|false
+       turnDuration=true|false
+       useAutoModeDuringPlan=true|false
+       verbose=true|false
+       workflowKeywordTriggerEnabled=true|false
+       workflowSizeGuideline=unrestricted|small|medium|large
+       workflows=true|false
+       worktreeBaseRef=fresh|head
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────

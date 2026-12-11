@@ -16,8 +16,9 @@ import (
 // conversation is forked into a background process; every sxh session
 // already lives in sxh-daemon, so the session is marked as a background
 // one (`sxh --bg`'s metadata and session config, listed by `sxh
-// agents`), the prompt, when given, is submitted, and sxh exits with
-// Claude Code's block:
+// agents`), the prompt, when given, is submitted, and the agents view
+// opens (Claude Code 2.1.341). With the agents view turned off sxh exits
+// with Claude Code 2.1.337's block:
 //
 //	backgrounded · <short>
 //	  sxh agents          list sessions
@@ -67,8 +68,7 @@ func (m *Model) runBackground(prompt string) tea.Cmd {
 	}
 	if m.s.Info().Metadata["background"] == "1" && prompt == "" {
 		// Already a background session: leave it running.
-		m.exit.Backgrounded = true
-		return quit
+		return m.backgrounded(prompt)
 	}
 	m.toast("Moving to the background…", 30*time.Second)
 	link, ctx := m.o.Link, m.ctx
@@ -97,8 +97,23 @@ func (m *Model) runBackground(prompt string) tea.Cmd {
 			}
 		}
 		return callMsg{then: func(m *Model) tea.Cmd {
-			m.exit.Backgrounded = true
-			return quit
+			m.toasts.Clear()
+			return m.backgrounded(prompt)
 		}}
 	}
+}
+
+// backgrounded ends /background as Claude Code 2.1.341 does: the command
+// is recorded without output and the agents view opens with "Your
+// session moved to the background" (Enter opens the session again, Esc
+// returns to it). With the agents view turned off, sxh exits with the
+// backgrounded block, as Claude Code 2.1.337 did.
+func (m *Model) backgrounded(prompt string) tea.Cmd {
+	if m.agentViewOff() != "" {
+		m.exit.Backgrounded = true
+		return quit
+	}
+	rec := m.record("background", prompt, "", recUser, nil)
+	m.openHub(false)
+	return rec
 }

@@ -471,7 +471,7 @@ func TestKeybindingsWarningReloadAndCommand(t *testing.T) {
 	}
 	f.advance(3 * time.Second)
 	f.key("a")
-	if scr := f.screen(); strings.Contains(scr, "problem") || !strings.Contains(scr, "keybindings reloaded") {
+	if scr := f.screen(); strings.Contains(scr, "problem") || strings.Contains(scr, "keybindings reloaded") {
 		t.Fatalf("after fix:\n%s", scr)
 	}
 }

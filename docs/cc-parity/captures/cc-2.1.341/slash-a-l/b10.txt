@@ -1,0 +1,114 @@
+=================== cw: /autocompact 1m
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ System tools: 7.5k (2%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ Skills: 2.1k (0.5%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ Messages: 1.5k (0.4%)
+     ⛶ ⛶ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝   ⛶ Free space: 343.9k (86%)
+                           ⛝ Autocompact buffer: 33k (8%)
+     Auto-compact window:  auto (400k tokens)
+     13 skills
+     /context all to expand
+❯ /heapdump
+  ⎿  /home/sxh-user1/.cache/slashal/runs/cw/home/2c7464c8-ce0e-4ca3-9135-2913cf1d7585.heapsnapshot
+     /home/sxh-user1/.cache/slashal/runs/cw/home/2c7464c8-ce0e-4ca3-9135-2913cf1d7585-diagnostics.json
+     RSS 0.10 GB (peak 0.18 GB) — most memory is native (NOT in the .heapsnapshot)
+       JS heap           0.02 GB  in snapshot
+       strings, buffers  0.00 GB  part of the JS heap, in snapshot
+       outside the heap  0.09 GB  not in snapshot (code/JIT/stacks/allocator)
+       ⚠ Native memory > heap - leak may be in native addons (node-pty, etc.)
+       ⚠ High memory growth rate: 232.4 MB/hour
+     Open the .heapsnapshot in Chrome DevTools → Memory → Load to inspect retainers.
+❯ /autocompact
+  ⎿  Auto-compact window for Opus 5.5 unchanged: auto (400k tokens)
+❯ /autocompact auto
+  ⎿  Auto-compact window for Opus 5.5 set to auto (400k tokens)
+❯ /autocompact 1m
+  ⎿  Auto-compact window for Opus 5.5 set to 1m tokens
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+❯ /autocompact auto
+  ⎿  Auto-compact window for Opus 5.5 set to auto (400k tokens)
+❯ /autocompact 1m
+  ⎿  Auto-compact window for Opus 5.5 set to 1m tokens
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /context
+       ⚠ High memory growth rate: 232.4 MB/hour
+     Open the .heapsnapshot in Chrome DevTools → Memory → Load to inspect retainers.
+❯ /autocompact
+  ⎿  Auto-compact window for Opus 5.5 unchanged: auto (400k tokens)
+❯ /autocompact auto
+  ⎿  Auto-compact window for Opus 5.5 set to auto (400k tokens)
+❯ /autocompact 1m
+  ⎿  Auto-compact window for Opus 5.5 set to 1m tokens
+❯ /context
+  ⎿  Context usage
+     ⛁ ⛁ ⛁ ⛀ ⛀ ⛀ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   Opus 5.5
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   claude-opus-5-5
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   24.2k/1m tokens (2%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   Estimated tokens by category
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ System prompt: 12k (1%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ System tools: 7.5k (0.8%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ Skills: 2.1k (0.2%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ Messages: 2.6k (0.3%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝   ⛶ Free space: 942.8k (94%)
+                                               ⛝ Autocompact buffer: 33k (3%)
+     Auto-compact window:  1m tokens
+     13 skills
+     /context all to expand
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+                                               ⛝ Autocompact buffer: 33k (3%)
+     Auto-compact window:  1m tokens
+     13 skills
+     /context all to expand
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /autocompact auto
+❯ /autocompact
+  ⎿  Auto-compact window for Opus 5.5 unchanged: auto (400k tokens)
+❯ /autocompact auto
+  ⎿  Auto-compact window for Opus 5.5 set to auto (400k tokens)
+❯ /autocompact 1m
+  ⎿  Auto-compact window for Opus 5.5 set to 1m tokens
+❯ /context
+  ⎿  Context usage
+     ⛁ ⛁ ⛁ ⛀ ⛀ ⛀ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   Opus 5.5
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   claude-opus-5-5
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   24.2k/1m tokens (2%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   Estimated tokens by category
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ System prompt: 12k (1%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ System tools: 7.5k (0.8%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ Skills: 2.1k (0.2%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ Messages: 2.6k (0.3%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝   ⛶ Free space: 942.8k (94%)
+                                               ⛝ Autocompact buffer: 33k (3%)
+     Auto-compact window:  1m tokens
+     13 skills
+     /context all to expand
+❯ /autocompact auto
+  ⎿  Auto-compact window for Opus 5.5 set to auto (400k tokens)
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+     13 skills
+     /context all to expand
+❯ /autocompact auto
+  ⎿  Auto-compact window for Opus 5.5 set to auto (400k tokens)
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

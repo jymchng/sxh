@@ -46,7 +46,11 @@ func TestHelpCommandsTabSearch(t *testing.T) {
 		t.Fatalf("the /powerup line shows below 44 rows:\n%s", f.screen())
 	}
 	f.key("right")
-	f.mustContain("⌕ Search…")
+	// Claude Code 2.1.341: the tabs keep the focus until ↓ moves it to
+	// the search line.
+	f.mustContain("⌕ type to search", "↓ to navigate · ←/→ to switch · esc to close")
+	f.key("down")
+	f.mustContain("esc to go back")
 	f.typeText("exi")
 	s := f.screen()
 	if !strings.Contains(s, "/exit") || strings.Contains(s, "/model ") {

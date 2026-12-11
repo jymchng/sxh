@@ -348,8 +348,8 @@ type statsTab struct {
 	flash string
 }
 
-// HeaderBlurred: the focus is on the sub-tabs.
-func (t *statsTab) HeaderBlurred() bool { return t.inner }
+// ContentFocused: the focus is on the sub-tabs (the header is drawn blurred).
+func (t *statsTab) ContentFocused() bool { return t.inner }
 
 func (t *statsTab) Activate() tea.Cmd {
 	if t.asked {

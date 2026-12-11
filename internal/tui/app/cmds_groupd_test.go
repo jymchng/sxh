@@ -21,7 +21,7 @@ import (
 func TestAgentsRemovedText(t *testing.T) {
 	f := cfgFixture(t, nil, withRecords(nil), recFeatures...)
 	f.command("/agents")
-	want := "The /agents wizard has been removed.\n\nAsk the model to create or update subagents for you (e.g. \"create a code-reviewer subagent that ...\"),\nor edit the files directly:\n  • .sxh/agents/          (this project)\n  • ~/.sxh/agents/        (all projects)"
+	want := "The /agents wizard has been removed.\n\nAsk the model to create or update subagents for you (e.g. \"create a code-reviewer subagent that ...\"),\nor edit the files directly:\n  • .sxh/agents/          (this project)\n  • ~/.sxh/agents/        (all projects)\n\nDocs: https://code.claude.com/docs/en/sub-agents"
 	wantRecord(t, f, "agents", "", want, "", false)
 	if c, ok := commands.Lookup("agents"); !ok || !c.Hidden {
 		t.Fatal("/agents is not hidden")

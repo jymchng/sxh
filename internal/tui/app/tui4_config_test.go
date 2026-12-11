@@ -127,16 +127,15 @@ func TestConfigRowsAndKeysAsClaudeCode(t *testing.T) {
 		got = append(got, r.Label+"="+r.Shown())
 	}
 	want := []string{"Auto-compact=on", "Auto-compact window=auto", "Idle compaction=on", "Show tips=on", "Reduce motion=off",
-		"Thinking mode=on", "Prompt suggestions=off", "Session recap=on", "Rewind code (checkpoints)=on", "Dynamic workflows=on",
+		"Thinking mode=on", "Session recap=on", "Rewind code (checkpoints)=on", "Dynamic workflows=on",
 		"Ultracode keyword trigger=on", "Dynamic workflow size=medium (default)", "Artifacts=on", "Verbose output=off", "Terminal progress bar=on",
 		"Show turn duration=on", "Time format=auto", "Default permission mode=Auto (default)", "Worktree base ref=fresh",
 		"Use auto mode during plan=on", "Respect .gitignore in file picker=on", "Skip the /copy picker=off", "Copy on select=on",
 		"Auto-scroll=on", "Open agents view by default=off", "← opens agents=on", "Auto-update channel=latest", "Theme=Dark mode", "Local notifications=Disabled",
-		"Push when actions required=off", "Push when Claude decides=off",
 		"Output style=default", "Language=Default (English)", "Editor mode=normal", "Question auto-continue timeout=never",
 		"Show last response in external editor=off", "Show PR status footer=on", "Model=gpt-6-luna",
 		"Auto-connect to IDE (external terminal)=off", "Dialog expiry=default", "Messages from your other sessions=default",
-		"Delivery notices to and from cloud and Remote Control sessions=on",
+		"Project instructions · cc-plugin-agents-md=claude-md-or-agents-md",
 		"Motion=full", "Spinner verbs=whimsical", "Mouse=off", "Terminal title=off", "Footer status=on"}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("rows:\n%s", strings.Join(got, "\n"))
@@ -163,7 +162,19 @@ func TestConfigRowsAndKeysAsClaudeCode(t *testing.T) {
 // Esc goes back, a search shows them in place; the writes go to the
 // user settings (the default value removes the key).
 func TestConfigMessagingGroup(t *testing.T) {
+	// Claude Code 2.1.341 lists the delivery notices row with cloud or
+	// Remote Control sessions only: alone, the messages row shows by
+	// itself; with the notices written, the two make a group.
 	f := plainCfg(t)
+	f.command("/config")
+	f.typeText("messages from")
+	f.mustContain("Messages from your other sessions")
+	if strings.Contains(f.screen(), "Delivery notices") {
+		t.Fatal("delivery notices row shown without cloud sessions")
+	}
+	f.key("esc")
+	f.key("esc")
+	f = cfgFixture(t, map[string]string{"settings.json": `{"remoteMessageReceipts":"on"}`}, nil)
 	f.command("/config")
 	if strings.Contains(f.screen(), "Messages from your other sessions") {
 		t.Fatal("the group rows show in the list")

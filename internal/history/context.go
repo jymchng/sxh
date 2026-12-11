@@ -93,6 +93,12 @@ type ContextReport struct {
 	// from ("env" or "settings").
 	AutoCompactWindow       int64  `json:"auto_compact_window,omitempty"`
 	AutoCompactWindowSource string `json:"auto_compact_window_source,omitempty"`
+	// AutoCompactAutoWindow is the window "auto" stands for when it is
+	// below the model's window (Claude Code: "auto (400k tokens)"), and
+	// ContextWindowModelDefault a model window Claude Code words as
+	// "default for this model" (feature context_auto_window).
+	AutoCompactAutoWindow     int64 `json:"auto_compact_auto_window,omitempty"`
+	ContextWindowModelDefault bool  `json:"context_window_model_default,omitempty"`
 	// EffectiveWindow is the window compaction is computed against: the
 	// context window (or the smaller auto-compact window) minus the
 	// room kept for the answer.
@@ -187,6 +193,7 @@ func (m *Module) Context(ctx context.Context, sessionID string) (*ContextReport,
 		EstimatedTokens: b.Total(), Estimated: true,
 		Threshold: pol.Threshold, AutoCompact: pol.Enabled, AutoCompactRatio: pol.Ratio,
 		AutoCompactWindow: pol.Configured, AutoCompactWindowSource: pol.ConfiguredSource,
+		AutoCompactAutoWindow: pol.AutoWindow, ContextWindowModelDefault: pol.ModelDefault,
 		EffectiveWindow: pol.Effective,
 		Breakdown:       b, Items: len(p.Items),
 		WarnAt: pol.WarnAt, BlockingLimit: pol.Blocking,

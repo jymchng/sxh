@@ -308,7 +308,8 @@ func (m *AgentsModule) SendMessage(ctx context.Context, o SendOptions) (*SendRes
 				return refuse(messaging.Refuse(messaging.ReasonNotAccepting,
 					"session %s does not accept messages from other sessions (crossSessionInbound: refuse)", toID))
 			case "hold":
-				held = true
+				// "Always deliver in this session" lets them through.
+				held = to.Config[ConfigAlwaysDeliver] == ""
 			}
 		}
 	}

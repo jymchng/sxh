@@ -241,12 +241,20 @@ func (m *Model) newSessionReq(o newSessionOpts) tea.Cmd {
 	if mode == "" {
 		mode = m.s.PermissionMode()
 	}
+	name := o.name
+	if info := m.s.Info(); o.clear && name == "" && info.Metadata["name_source"] == "user" {
+		// Claude Code's /clear keeps the session's title (a /rename, a
+		// --name): the rule still shows it (2.1.341, live).
+		name = info.Name
+	}
 	return func() tea.Msg {
 		cctx := ctx
 		if o.clear {
 			cctx = daemonlink.ClearedFrom(ctx, old) // the mods move to the new session
+			// /clear <name> titles the new session as /rename does.
+			cctx = daemonlink.UserNamed(cctx, name != "")
 		}
-		info, err := link.CreateSession(cctx, o.name, ws, newIdemKey())
+		info, err := link.CreateSession(cctx, name, ws, newIdemKey())
 		if err != nil {
 			return newSessionMsg{err: err, opts: o}
 		}
@@ -288,6 +296,11 @@ func init() {
 				return nil
 			}
 			cmd := m.swapSession(r.snap)
+			if r.opts.clear {
+				// Claude Code records /clear in the new session: "❯ /clear"
+				// heads it, and the model reads the command (2.1.341).
+				cmd = tea.Batch(cmd, m.record("clear", strings.TrimSpace(r.opts.clearArgs), "", recUser, nil))
+			}
 			if r.prompt != "" {
 				cmd = tea.Batch(cmd, m.sendPrompt(r.prompt, false))
 			}

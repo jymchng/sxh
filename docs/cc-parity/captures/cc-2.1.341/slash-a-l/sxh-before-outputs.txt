@@ -1,0 +1,298 @@
+#### /add-dir
+$ /add-dir  [b2.txt]
+  ⎿  Did not add a working directory.
+$ /add-dir /nonexistent/x  [b2.txt]
+  ⎿  Path /nonexistent/x was not found.
+$ /add-dir /home/sxh-user1/.cache/slashal/extra  [b2.txt]
+  ⎿  Did not add /home/sxh-user1/.cache/slashal/extra as a working directory.
+#### /artifacts
+$ /artifacts  [b1.txt]
+  ⎿  No artifacts yet. Ask Claude to publish a page.
+#### /autocompact
+$ /autocompact  [b2.txt]
+  ⎿  Auto-compact window for claude-opus-5-5 unchanged: 1m tokens (default for an unrecognized model)
+$ /autocompact auto  [b2.txt]
+  ⎿  Auto-compact window for claude-opus-5-5 set to auto
+$ /autocompact 50000  [b2.txt]
+  ⎿  Couldn't parse '50000'. Expected 'auto' or at least 100k tokens (e.g. 500k, 200000, or 200 as shorthand)
+$ /autocompact foo  [b2.txt]
+  ⎿  Couldn't parse 'foo'. Expected 'auto' or at least 100k tokens (e.g. 500k, 200000, or 200 as shorthand)
+#### /branch
+$ /branch  [b2.txt]
+  ⎿  Branched session. You're now in the new one (ses_87ea9cb6585f47ba618aa2a7). Back to the original: /resume
+     ses_d030e91d523c63196fd7d8a0 ("ws-1211-0241"), or `sxh -r ses_d030e91d523c63196fd7d8a0` in a new terminal.
+                                                                                                    ◐ medium · /effort
+$ /branch  [b3.txt]
+  ⎿  Branched session. You're now in the new one (ses_87ea9cb6585f47ba618aa2a7). Back to the original: /resume
+     ses_d030e91d523c63196fd7d8a0 ("ws-1211-0241"), or `sxh -r ses_d030e91d523c63196fd7d8a0` in a new terminal.
+$ /branch mybranch  [b3.txt]
+  ⎿  Branched session "mybranch". You're now in the new one (ses_4e07a5bd8fc0065aed3805eb). Back to the original:
+     /resume ses_87ea9cb6585f47ba618aa2a7 ("hello there (Branch)"), or `sxh -r ses_87ea9cb6585f47ba618aa2a7` in a new
+     terminal.
+                                                                                                    ◐ medium · /effort
+$ /branch mybranch  [b3.txt]
+  ⎿  Branched session "mybranch". You're now in the new one (ses_4e07a5bd8fc0065aed3805eb). Back to the original:
+     /resume ses_87ea9cb6585f47ba618aa2a7 ("hello there (Branch)"), or `sxh -r ses_87ea9cb6585f47ba618aa2a7` in a new
+     terminal.
+#### /btw
+$ /btw  [b2.txt]
+  ⎿  Usage: /btw <your question>
+#### /bug
+$ /bug  [b3.txt]
+  ⎿  Feedback cancelled
+#### /cd
+$ /cd  [b3.txt]
+  ⎿  Usage: /cd <path>
+$ /cd /nonexistent  [b3.txt]
+  ⎿  Couldn't find a directory at /nonexistent.
+$ /cd /home/sxh-user1/.cache/slashal/extra  [b3.txt]
+  ⎿  Staying in /home/sxh-user1/.cache/slashal/runs/sw/ws
+#### /claude-api
+$ /claude-api  [b11.txt]
+  (no output)
+#### /color
+$ /color  [b4.txt]
+  ⎿  Session color set to: green
+$ /color red  [b4.txt]
+  ⎿  Session color set to: red
+$ /color foo  [b4.txt]
+  ⎿  "foo" isn't an available color. Options: red, blue, green, yellow, purple, orange, pink, cyan, default
+$ /color default  [b4.txt]
+  ⎿  Session color reset to default
+#### /compact
+$ /compact  [b4.txt]
+  ⎿  Compacted (ctrl+o to see full summary)
+                                                                       Conversation compacted (ctrl+o for the summary)
+$ /compact  [b4.txt]
+  ⎿  Compacted (ctrl+o to see full summary)
+#### /config
+$ /config foo=bar  [b4.txt]
+  ⎿  foo isn't a /config setting. Run /config to see what's available.
+$ /config theme=light  [b4.txt]
+  ⎿  Set Theme to light
+#### /context
+$ /context  [b8.txt]
+  ⎿  Context usage
+     ⛀ ⛁ ⛁ ⛀ ⛀ ⛁ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶  claude-opus-5-5
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶  18k/1m tokens (2%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶  Estimated tokens by category
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶  ⛁ System prompt: 1.5k (0.1%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶  ⛁ System tools: 9.5k (1%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶  ⛁ System tools (deferred): 7.6k (0.8%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶  ⛁ Memory files: 534 (0.1%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶  ⛁ Skills: 1.6k (0.2%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝  ⛁ Messages: 4.9k (0.5%)
+                                              ⛶ Free space: 949k (95%)
+                                              ⛝ Autocompact buffer: 33k (3%)
+     Auto-compact window: 1m tokens (default for an unrecognized model)
+     13 skills
+     /context all to expand
+$ /context  [b9.txt]
+  ⎿  Context usage
+     ⛀ ⛁ ⛁ ⛀ ⛀ ⛁ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶  claude-opus-5-5
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶  18.3k/1m tokens (2%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶  Estimated tokens by category
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶  ⛁ System prompt: 1.5k (0.1%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶  ⛁ System tools: 9.5k (1%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶  ⛁ System tools (deferred): 7.6k (0.8%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶  ⛁ Memory files: 534 (0.1%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶  ⛁ Skills: 1.6k (0.2%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝  ⛁ Messages: 5.2k (0.5%)
+                                              ⛶ Free space: 948.7k (95%)
+                                              ⛝ Autocompact buffer: 33k (3%)
+     Auto-compact window: 1m tokens (default for an unrecognized model)
+     13 skills
+     /context all to expand
+#### /copy
+$ /copy  [b5.txt]
+  ⎿  Sent to your terminal's clipboard (3 characters, 1 line)
+     If paste fails, use /tmp/sxh-1001/response.md
+$ /copy 2  [b5.txt]
+  ⎿  Only 1 assistant message available to copy
+$ /copy 9  [b5.txt]
+  ⎿  Only 1 assistant message available to copy
+$ /copy foo  [b5.txt]
+  ⎿  Usage: /copy [N] where N is 1 (latest), 2, 3, … Got: foo
+$ /copy  [b5.txt]
+  ⎿  Sent to your terminal's clipboard (3 characters, 1 line)
+     If paste fails, use /tmp/sxh-1001/response.md
+
+$ /copy 2  [b5.txt]
+  ⎿  Only 1 assistant message available to copy
+
+$ /copy 9  [b5.txt]
+  ⎿  Only 1 assistant message available to copy
+
+$ /copy foo  [b5.txt]
+  ⎿  Usage: /copy [N] where N is 1 (latest), 2, 3, … Got: foo
+
+#### /dataviz
+$ /dataviz  [b11.txt]
+  (no output)
+#### /debug
+$ /debug something broke  [b11.txt]
+  (no output)
+#### /diff
+$ /diff  [b5.txt]
+  ⎿  Diff panel shown
+
+$ /diff  [b6.txt]
+  ⎿  Diff panel shown
+$ /diff  [b6.txt]
+  ⎿  Diff panel hidden
+#### /effort
+$ /effort  [b5.txt]
+  ⎿  Cancelled
+
+$ /effort low  [b5.txt]
+  ⎿  Set effort level to low (saved as your default for new sessions):
+     Quick, straightforward implementation with minimal overhead
+                                                     ○ low · /effort
+$ /effort low  [b5.txt]
+  ⎿  Set effort level to low (saved as your default for new sessions):
+     Quick, straightforward implementation with minimal overhead
+
+$ /effort foo  [b5.txt]
+  ⎿  Unknown option: foo. Options: low, medium, high, xhigh, max,
+     auto, ultracode [on|off]
+
+$ /effort auto  [b5.txt]
+  ⎿  Effort level set to auto
+                                                  ◐ medium · /effort
+$ /effort auto  [b5.txt]
+  ⎿  Effort level set to auto
+
+$ /effort  [b6.txt]
+  ⎿  Cancelled
+$ /effort low  [b6.txt]
+  ⎿  Set effort level to low (saved as your default for new sessions): Quick, straightforward implementation with
+     minimal overhead
+$ /effort foo  [b6.txt]
+  ⎿  Unknown option: foo. Options: low, medium, high, xhigh, max, auto, ultracode [on|off]
+$ /effort auto  [b6.txt]
+  ⎿  Effort level set to auto
+#### /export
+$ /export  [b5.txt]
+  ⎿  Export cancelled
+
+$ /export out.txt  [b5.txt]
+  ⎿  Conversation exported to /home/ai-
+     slave2/.cache/slashal/runs/sw/ws/out.txt
+
+$ /export  [b6.txt]
+  ⎿  Export cancelled
+$ /export out.txt  [b6.txt]
+  ⎿  Conversation exported to /home/sxh-user1/.cache/slashal/runs/sw/ws/out.txt
+#### /fast
+$ /fast  [b6.txt]
+  ⎿  Kept Fast mode OFF
+$ /fast on  [b6.txt]
+  ⎿  ↯ Fast mode ON · 2x claude-opus-5-5 standard price
+$ /fast off  [b6.txt]
+  ⎿  Fast mode OFF
+$ /fast foo  [b6.txt]
+  ⎿  Unknown argument "foo". Use: /fast [on|off]
+#### /feedback
+$ /feedback  [b6.txt]
+  ⎿  Feedback cancelled
+#### /focus
+$ /focus  [b6.txt]
+  ⎿  Focus view enabled
+$ /focus  [b6.txt]
+  ⎿  Focus view disabled
+#### /fork
+$ /fork  [b6.txt]
+  ⎿  session waiting for a prompt · ws-1211-0251 · 9a13917b · edits this checkout
+#### /goal
+$ /goal foo bar  [b6.txt]
+  ⎿  Goal set: foo bar
+$ /goal clear  [b6.txt]
+  ⎿  Goal cleared: foo bar
+#### /heapdump
+$ /heapdump  [b1.txt]
+  ⎿  /home/sxh-user1/.cache/slashal/runs/sw/home/ses_d030e91d523c63196fd7d8a0.heap.pprof
+     /home/sxh-user1/.cache/slashal/runs/sw/home/ses_d030e91d523c63196fd7d8a0-diagnostics.json
+     RSS 0.04 GB (peak 0.04 GB) — most memory is outside the Go heap (NOT in the .pprof)
+       Go heap            0.01 GB  in profile
+       goroutine stacks   0.00 GB  not in profile
+       outside the heap   0.03 GB  not in profile (code/runtime/allocator)
+       ⚠ Memory outside the Go heap > heap - leak may be in stacks, mapped files or the allocator
+       ⚠ High memory growth rate: 762.2 MB/hour
+     sxh-daemon:
+     /home/sxh-user1/.cache/slashal/runs/sw/home/ses_d030e91d523c63196fd7d8a0-sxh-daemon.heap.pprof
+     /home/sxh-user1/.cache/slashal/runs/sw/home/ses_d030e91d523c63196fd7d8a0-sxh-daemon-diagnostics.json
+     RSS 0.06 GB (peak 0.06 GB) — most memory is outside the Go heap (NOT in the .pprof)
+       Go heap            0.01 GB  in profile
+       goroutine stacks   0.00 GB  not in profile
+       outside the heap   0.04 GB  not in profile (code/runtime/allocator)
+       ⚠ Memory outside the Go heap > heap - leak may be in stacks, mapped files or the allocator
+       ⚠ High memory growth rate: 1022.4 MB/hour
+     Open a .pprof file with `go tool pprof` to inspect what holds the memory.
+$ /heapdump  [b8.txt]
+  ⎿  /home/sxh-user1/.cache/slashal/runs/sw/home/ses_da90070a5b93d6df8208d43a.heap.pprof
+     /home/sxh-user1/.cache/slashal/runs/sw/home/ses_da90070a5b93d6df8208d43a-diagnostics.json
+     RSS 0.03 GB (peak 0.05 GB) — most memory is outside the Go heap (NOT in the .pprof)
+       Go heap            0.01 GB  in profile
+       goroutine stacks   0.00 GB  not in profile
+       outside the heap   0.02 GB  not in profile (code/runtime/allocator)
+       ⚠ Memory outside the Go heap > heap - leak may be in stacks, mapped files or the allocator
+     sxh-daemon:
+     /home/sxh-user1/.cache/slashal/runs/sw/home/ses_da90070a5b93d6df8208d43a-sxh-daemon.heap.pprof
+     /home/sxh-user1/.cache/slashal/runs/sw/home/ses_da90070a5b93d6df8208d43a-sxh-daemon-diagnostics.json
+     RSS 0.04 GB (peak 0.07 GB) — most memory is outside the Go heap (NOT in the .pprof)
+       Go heap            0.02 GB  in profile
+       goroutine stacks   0.00 GB  not in profile
+       outside the heap   0.02 GB  not in profile (code/runtime/allocator)
+       ⚠ Memory outside the Go heap > heap - leak may be in stacks, mapped files or the allocator
+     Open a .pprof file with `go tool pprof` to inspect what holds the memory.
+$ /heapdump  [b9.txt]
+  ⎿  /home/sxh-user1/.cache/slashal/runs/sw/home/ses_da90070a5b93d6df8208d43a.heap.pprof
+     /home/sxh-user1/.cache/slashal/runs/sw/home/ses_da90070a5b93d6df8208d43a-diagnostics.json
+     RSS 0.03 GB (peak 0.05 GB) — most memory is outside the Go heap (NOT in the .pprof)
+       Go heap            0.01 GB  in profile
+       goroutine stacks   0.00 GB  not in profile
+       outside the heap   0.02 GB  not in profile (code/runtime/allocator)
+       ⚠ Memory outside the Go heap > heap - leak may be in stacks, mapped files or the allocator
+     sxh-daemon:
+     /home/sxh-user1/.cache/slashal/runs/sw/home/ses_da90070a5b93d6df8208d43a-sxh-daemon.heap.pprof
+     /home/sxh-user1/.cache/slashal/runs/sw/home/ses_da90070a5b93d6df8208d43a-sxh-daemon-diagnostics.json
+     RSS 0.05 GB (peak 0.07 GB) — most memory is outside the Go heap (NOT in the .pprof)
+       Go heap            0.02 GB  in profile
+       goroutine stacks   0.00 GB  not in profile
+       outside the heap   0.04 GB  not in profile (code/runtime/allocator)
+       ⚠ Memory outside the Go heap > heap - leak may be in stacks, mapped files or the allocator
+     Open a .pprof file with `go tool pprof` to inspect what holds the memory.
+#### /help
+$ /help clear  [b7.txt]
+  ⎿  /clear [name]
+     Start a new session with empty context; loops carry over, and the old one stays in /resume
+     Also: /reset, /new
+     Docs: https://github.com/jymchng/sxh/blob/main/docs/tui/README.md
+#### /ide
+$ /ide  [b7.txt]
+  ⎿  Kept IDE selection
+$ /ide open  [b7.txt]
+  ⎿  No IDEs with the sxh extension found.
+#### /init
+$ /init  [b11.txt]
+  (no output)
+#### /keybindings
+$ /keybindings  [b8.txt]
+  ⎿  Created /home/sxh-user1/.cache/slashal/runs/sw/home/.sxh/keybindings.json with template. Opened in your editor.
+#### /keybindings-help
+$ /keybindings-help  [b1.txt]
+  ⎿  This skill can only be invoked by the model, not directly by users. Ask the model to use the "keybindings-help"
+     skill for you.
+#### /list-agents
+$ /list-agents  [b8.txt]
+  ⎿  This session: ws-1211-0251 [08d43a] (the name other sessions use to message it)
+     Other sxh sessions (4):
+       [completed]  ·  ws-1211-0251 [a91528]  ·  /home/sxh-user1/.cache/slashal/runs/sw/ws  ·  started 14m ago
+       [completed]  ·  mybranch  ·  /home/sxh-user1/.cache/slashal/runs/sw/ws  ·  started 22m ago
+       [completed]  ·  hello-there-branch  ·  /home/sxh-user1/.cache/slashal/runs/sw/ws  ·  started 23m ago
+       [completed]  ·  ws-1211-0241  ·  /home/sxh-user1/.cache/slashal/runs/sw/ws  ·  started 31m ago
+#### /loop
+$ /loop  [b11.txt]
+  (no output)

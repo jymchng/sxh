@@ -1,0 +1,1061 @@
+=================== cw: /advisor
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /home/sxh-user1/.cache/slashal/runs/cw/ws
+▎ Auto mode is now Claude Code's default permission mode.
+▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and
+▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ /keybindings-help
+  ⎿  This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "keybindings-help" skill for
+     you.
+∷ /advisor isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== sw: /advisor
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.82 · sxh-daemon v0.1.82
+ ▀▀▄   █   █▀▀▄  Opus 5.5 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  /home/sxh-user1/.cache/slashal/runs/sw/ws
+▎ Auto mode is now sxh's default permission mode.
+▎ Auto mode lets sxh handle permission prompts automatically. sxh checks each tool call for risky actions and prompt
+▎ injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ /keybindings-help
+  ⎿  This skill can only be invoked by the model, not directly by users. Ask the model to use the "keybindings-help"
+     skill for you.
+∷ /advisor isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+❯ /keybindings-help
+  ⎿  This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "keybindings-help" skill for
+     you.
+∷ /advisor isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+❯ /keybindings-help
+  ⎿  This skill can only be invoked by the model, not directly by users. Ask the model to use the "keybindings-help"
+     skill for you.
+∷ /advisor isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /artifacts
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /home/sxh-user1/.cache/slashal/runs/cw/ws
+▎ Auto mode is now Claude Code's default permission mode.
+▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and
+▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ /keybindings-help
+  ⎿  This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "keybindings-help" skill for
+     you.
+∷ /advisor isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.
+∷ /artifacts needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== sw: /artifacts
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.82 · sxh-daemon v0.1.82
+ ▀▀▄   █   █▀▀▄  Opus 5.5 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  /home/sxh-user1/.cache/slashal/runs/sw/ws
+▎ Auto mode is now sxh's default permission mode.
+▎ Auto mode lets sxh handle permission prompts automatically. sxh checks each tool call for risky actions and prompt
+▎ injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ /keybindings-help
+  ⎿  This skill can only be invoked by the model, not directly by users. Ask the model to use the "keybindings-help"
+     skill for you.
+∷ /advisor isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+❯ /artifacts
+  ⎿  No artifacts yet. Ask Claude to publish a page.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+  ⎿  This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "keybindings-help" skill for
+     you.
+∷ /advisor isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.
+∷ /artifacts needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+     skill for you.
+∷ /advisor isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+❯ /artifacts
+  ⎿  No artifacts yet. Ask Claude to publish a page.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /chrome
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /home/sxh-user1/.cache/slashal/runs/cw/ws
+▎ Auto mode is now Claude Code's default permission mode.
+▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and
+▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ /keybindings-help
+  ⎿  This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "keybindings-help" skill for
+     you.
+∷ /advisor isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.
+∷ /artifacts needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ /chrome needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== sw: /chrome
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.82 · sxh-daemon v0.1.82
+ ▀▀▄   █   █▀▀▄  Opus 5.5 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  /home/sxh-user1/.cache/slashal/runs/sw/ws
+▎ Auto mode is now sxh's default permission mode.
+▎ Auto mode lets sxh handle permission prompts automatically. sxh checks each tool call for risky actions and prompt
+▎ injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ /keybindings-help
+  ⎿  This skill can only be invoked by the model, not directly by users. Ask the model to use the "keybindings-help"
+     skill for you.
+∷ /advisor isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+❯ /artifacts
+  ⎿  No artifacts yet. Ask Claude to publish a page.
+∷ /chrome isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+     you.
+∷ /advisor isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.
+∷ /artifacts needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ /chrome needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+∷ /advisor isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+❯ /artifacts
+  ⎿  No artifacts yet. Ask Claude to publish a page.
+∷ /chrome isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /desktop
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /home/sxh-user1/.cache/slashal/runs/cw/ws
+▎ Auto mode is now Claude Code's default permission mode.
+▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and
+▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ /keybindings-help
+  ⎿  This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "keybindings-help" skill for
+     you.
+∷ /advisor isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.
+∷ /artifacts needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ /chrome needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ /desktop needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== sw: /desktop
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.82 · sxh-daemon v0.1.82
+ ▀▀▄   █   █▀▀▄  Opus 5.5 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  /home/sxh-user1/.cache/slashal/runs/sw/ws
+▎ Auto mode is now sxh's default permission mode.
+▎ Auto mode lets sxh handle permission prompts automatically. sxh checks each tool call for risky actions and prompt
+▎ injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ /keybindings-help
+  ⎿  This skill can only be invoked by the model, not directly by users. Ask the model to use the "keybindings-help"
+     skill for you.
+∷ /advisor isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+❯ /artifacts
+  ⎿  No artifacts yet. Ask Claude to publish a page.
+∷ /chrome isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /desktop isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+∷ /advisor isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.
+∷ /artifacts needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ /chrome needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ /desktop needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+❯ /artifacts
+  ⎿  No artifacts yet. Ask Claude to publish a page.
+∷ /chrome isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /desktop isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /import
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /home/sxh-user1/.cache/slashal/runs/cw/ws
+▎ Auto mode is now Claude Code's default permission mode.
+▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and
+▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ /keybindings-help
+  ⎿  This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "keybindings-help" skill for
+     you.
+∷ /advisor isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.
+∷ /artifacts needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ /chrome needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ /desktop needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ /import isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== sw: /import
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.82 · sxh-daemon v0.1.82
+ ▀▀▄   █   █▀▀▄  Opus 5.5 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  /home/sxh-user1/.cache/slashal/runs/sw/ws
+▎ Auto mode is now sxh's default permission mode.
+▎ Auto mode lets sxh handle permission prompts automatically. sxh checks each tool call for risky actions and prompt
+▎ injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ /keybindings-help
+  ⎿  This skill can only be invoked by the model, not directly by users. Ask the model to use the "keybindings-help"
+     skill for you.
+∷ /advisor isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+❯ /artifacts
+  ⎿  No artifacts yet. Ask Claude to publish a page.
+∷ /chrome isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /desktop isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /import isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+∷ /artifacts needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ /chrome needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ /desktop needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ /import isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+  ⎿  No artifacts yet. Ask Claude to publish a page.
+∷ /chrome isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /desktop isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /import isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /install-github-app
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /home/sxh-user1/.cache/slashal/runs/cw/ws
+▎ Auto mode is now Claude Code's default permission mode.
+▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and
+▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ /keybindings-help
+  ⎿  This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "keybindings-help" skill for
+     you.
+∷ /advisor isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.
+∷ /artifacts needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ /chrome needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ /desktop needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ /import isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.
+∷ /install-github-app isn't available while ANTHROPIC_BASE_URL is set.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== sw: /install-github-app
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.82 · sxh-daemon v0.1.82
+ ▀▀▄   █   █▀▀▄  Opus 5.5 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  /home/sxh-user1/.cache/slashal/runs/sw/ws
+▎ Auto mode is now sxh's default permission mode.
+▎ Auto mode lets sxh handle permission prompts automatically. sxh checks each tool call for risky actions and prompt
+▎ injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ /keybindings-help
+  ⎿  This skill can only be invoked by the model, not directly by users. Ask the model to use the "keybindings-help"
+     skill for you.
+∷ /advisor isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+❯ /artifacts
+  ⎿  No artifacts yet. Ask Claude to publish a page.
+∷ /chrome isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /desktop isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /import isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /install-github-app isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+∷ /chrome needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ /desktop needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ /import isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.
+∷ /install-github-app isn't available while ANTHROPIC_BASE_URL is set.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+∷ /chrome isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /desktop isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /import isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /install-github-app isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /install-slack-app
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /home/sxh-user1/.cache/slashal/runs/cw/ws
+▎ Auto mode is now Claude Code's default permission mode.
+▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and
+▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ /keybindings-help
+  ⎿  This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "keybindings-help" skill for
+     you.
+∷ /advisor isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.
+∷ /artifacts needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ /chrome needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ /desktop needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ /import isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.
+∷ /install-github-app isn't available while ANTHROPIC_BASE_URL is set.
+∷ /install-slack-app needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== sw: /install-slack-app
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.82 · sxh-daemon v0.1.82
+ ▀▀▄   █   █▀▀▄  Opus 5.5 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  /home/sxh-user1/.cache/slashal/runs/sw/ws
+▎ Auto mode is now sxh's default permission mode.
+▎ Auto mode lets sxh handle permission prompts automatically. sxh checks each tool call for risky actions and prompt
+▎ injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ /keybindings-help
+  ⎿  This skill can only be invoked by the model, not directly by users. Ask the model to use the "keybindings-help"
+     skill for you.
+∷ /advisor isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+❯ /artifacts
+  ⎿  No artifacts yet. Ask Claude to publish a page.
+∷ /chrome isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /desktop isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /import isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /install-github-app isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /install-slack-app isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+∷ /desktop needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ /import isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.
+∷ /install-github-app isn't available while ANTHROPIC_BASE_URL is set.
+∷ /install-slack-app needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+∷ /desktop isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /import isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /install-github-app isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /install-slack-app isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /install
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /home/sxh-user1/.cache/slashal/runs/cw/ws
+▎ Auto mode is now Claude Code's default permission mode.
+▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and
+▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ /keybindings-help
+  ⎿  This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "keybindings-help" skill for
+     you.
+∷ /advisor isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.
+∷ /artifacts needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ /chrome needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ /desktop needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ /import isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.
+∷ /install-github-app isn't available while ANTHROPIC_BASE_URL is set.
+∷ /install-slack-app needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ Unknown command: /install
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== sw: /install
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.82 · sxh-daemon v0.1.82
+ ▀▀▄   █   █▀▀▄  Opus 5.5 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  /home/sxh-user1/.cache/slashal/runs/sw/ws
+▎ Auto mode is now sxh's default permission mode.
+▎ Auto mode lets sxh handle permission prompts automatically. sxh checks each tool call for risky actions and prompt
+▎ injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ /keybindings-help
+  ⎿  This skill can only be invoked by the model, not directly by users. Ask the model to use the "keybindings-help"
+     skill for you.
+∷ /advisor isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+❯ /artifacts
+  ⎿  No artifacts yet. Ask Claude to publish a page.
+∷ /chrome isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /desktop isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /import isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /install-github-app isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /install-slack-app isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ Unknown command: /install
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+∷ /import isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.
+∷ /install-github-app isn't available while ANTHROPIC_BASE_URL is set.
+∷ /install-slack-app needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ Unknown command: /install
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+∷ /import isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /install-github-app isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /install-slack-app isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ Unknown command: /install
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /limit-reset
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /home/sxh-user1/.cache/slashal/runs/cw/ws
+▎ Auto mode is now Claude Code's default permission mode.
+▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and
+▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ /keybindings-help
+  ⎿  This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "keybindings-help" skill for
+     you.
+∷ /advisor isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.
+∷ /artifacts needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ /chrome needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ /desktop needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ /import isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.
+∷ /install-github-app isn't available while ANTHROPIC_BASE_URL is set.
+∷ /install-slack-app needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ Unknown command: /install
+∷ Unknown command: /limit-reset
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== sw: /limit-reset
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.82 · sxh-daemon v0.1.82
+ ▀▀▄   █   █▀▀▄  Opus 5.5 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  /home/sxh-user1/.cache/slashal/runs/sw/ws
+▎ Auto mode is now sxh's default permission mode.
+▎ Auto mode lets sxh handle permission prompts automatically. sxh checks each tool call for risky actions and prompt
+▎ injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ /keybindings-help
+  ⎿  This skill can only be invoked by the model, not directly by users. Ask the model to use the "keybindings-help"
+     skill for you.
+∷ /advisor isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+❯ /artifacts
+  ⎿  No artifacts yet. Ask Claude to publish a page.
+∷ /chrome isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /desktop isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /import isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /install-github-app isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /install-slack-app isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ Unknown command: /install
+∷ Unknown command: /limit-reset
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+∷ /install-github-app isn't available while ANTHROPIC_BASE_URL is set.
+∷ /install-slack-app needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ Unknown command: /install
+∷ Unknown command: /limit-reset
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+∷ /install-github-app isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /install-slack-app isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ Unknown command: /install
+∷ Unknown command: /limit-reset
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /cloud-plugins
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /home/sxh-user1/.cache/slashal/runs/cw/ws
+▎ Auto mode is now Claude Code's default permission mode.
+▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and
+▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ /keybindings-help
+  ⎿  This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "keybindings-help" skill for
+     you.
+∷ /advisor isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.
+∷ /artifacts needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ /chrome needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ /desktop needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ /import isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.
+∷ /install-github-app isn't available while ANTHROPIC_BASE_URL is set.
+∷ /install-slack-app needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ Unknown command: /install
+∷ Unknown command: /limit-reset
+∷ Unknown command: /cloud-plugins
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== sw: /cloud-plugins
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.82 · sxh-daemon v0.1.82
+ ▀▀▄   █   █▀▀▄  Opus 5.5 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  /home/sxh-user1/.cache/slashal/runs/sw/ws
+▎ Auto mode is now sxh's default permission mode.
+▎ Auto mode lets sxh handle permission prompts automatically. sxh checks each tool call for risky actions and prompt
+▎ injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ /keybindings-help
+  ⎿  This skill can only be invoked by the model, not directly by users. Ask the model to use the "keybindings-help"
+     skill for you.
+∷ /advisor isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+❯ /artifacts
+  ⎿  No artifacts yet. Ask Claude to publish a page.
+∷ /chrome isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /desktop isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /import isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /install-github-app isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /install-slack-app isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ Unknown command: /install
+∷ Unknown command: /limit-reset
+∷ Unknown command: /cloud-plugins
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+∷ /install-slack-app needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ Unknown command: /install
+∷ Unknown command: /limit-reset
+∷ Unknown command: /cloud-plugins
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+∷ /install-slack-app isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ Unknown command: /install
+∷ Unknown command: /limit-reset
+∷ Unknown command: /cloud-plugins
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /brief
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /home/sxh-user1/.cache/slashal/runs/cw/ws
+▎ Auto mode is now Claude Code's default permission mode.
+▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and
+▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ /keybindings-help
+  ⎿  This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "keybindings-help" skill for
+     you.
+∷ /advisor isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.
+∷ /artifacts needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ /chrome needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ /desktop needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ /import isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.
+∷ /install-github-app isn't available while ANTHROPIC_BASE_URL is set.
+∷ /install-slack-app needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ Unknown command: /install
+∷ Unknown command: /limit-reset
+∷ Unknown command: /cloud-plugins
+∷ Unknown command: /brief
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== sw: /brief
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.82 · sxh-daemon v0.1.82
+ ▀▀▄   █   █▀▀▄  Opus 5.5 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  /home/sxh-user1/.cache/slashal/runs/sw/ws
+▎ Auto mode is now sxh's default permission mode.
+▎ Auto mode lets sxh handle permission prompts automatically. sxh checks each tool call for risky actions and prompt
+▎ injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ /keybindings-help
+  ⎿  This skill can only be invoked by the model, not directly by users. Ask the model to use the "keybindings-help"
+     skill for you.
+∷ /advisor isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+❯ /artifacts
+  ⎿  No artifacts yet. Ask Claude to publish a page.
+∷ /chrome isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /desktop isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /import isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /install-github-app isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /install-slack-app isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ Unknown command: /install
+∷ Unknown command: /limit-reset
+∷ Unknown command: /cloud-plugins
+∷ Unknown command: /brief
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+∷ Unknown command: /install
+∷ Unknown command: /limit-reset
+∷ Unknown command: /cloud-plugins
+∷ Unknown command: /brief
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+∷ Unknown command: /install
+∷ Unknown command: /limit-reset
+∷ Unknown command: /cloud-plugins
+∷ Unknown command: /brief
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /design-login
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /home/sxh-user1/.cache/slashal/runs/cw/ws
+▎ Auto mode is now Claude Code's default permission mode.
+▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and
+▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ /keybindings-help
+  ⎿  This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "keybindings-help" skill for
+     you.
+∷ /advisor isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.
+∷ /artifacts needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ /chrome needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ /desktop needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ /import isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.
+∷ /install-github-app isn't available while ANTHROPIC_BASE_URL is set.
+∷ /install-slack-app needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ Unknown command: /install
+∷ Unknown command: /limit-reset
+∷ Unknown command: /cloud-plugins
+∷ Unknown command: /brief
+∷ /design-login isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== sw: /design-login
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.82 · sxh-daemon v0.1.82
+ ▀▀▄   █   █▀▀▄  Opus 5.5 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  /home/sxh-user1/.cache/slashal/runs/sw/ws
+▎ Auto mode is now sxh's default permission mode.
+▎ Auto mode lets sxh handle permission prompts automatically. sxh checks each tool call for risky actions and prompt
+▎ injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ /keybindings-help
+  ⎿  This skill can only be invoked by the model, not directly by users. Ask the model to use the "keybindings-help"
+     skill for you.
+∷ /advisor isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+❯ /artifacts
+  ⎿  No artifacts yet. Ask Claude to publish a page.
+∷ /chrome isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /desktop isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /import isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /install-github-app isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /install-slack-app isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ Unknown command: /install
+∷ Unknown command: /limit-reset
+∷ Unknown command: /cloud-plugins
+∷ Unknown command: /brief
+∷ /design-login isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+∷ Unknown command: /limit-reset
+∷ Unknown command: /cloud-plugins
+∷ Unknown command: /brief
+∷ /design-login isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+∷ Unknown command: /limit-reset
+∷ Unknown command: /cloud-plugins
+∷ Unknown command: /brief
+∷ /design-login isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /extra-usage
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /home/sxh-user1/.cache/slashal/runs/cw/ws
+▎ Auto mode is now Claude Code's default permission mode.
+▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and
+▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ /keybindings-help
+  ⎿  This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "keybindings-help" skill for
+     you.
+∷ /advisor isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.
+∷ /artifacts needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ /chrome needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ /desktop needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ /import isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.
+∷ /install-github-app isn't available while ANTHROPIC_BASE_URL is set.
+∷ /install-slack-app needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ Unknown command: /install
+∷ Unknown command: /limit-reset
+∷ Unknown command: /cloud-plugins
+∷ Unknown command: /brief
+∷ /design-login isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.
+∷ Unknown command: /extra-usage
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== sw: /extra-usage
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.82 · sxh-daemon v0.1.82
+ ▀▀▄   █   █▀▀▄  Opus 5.5 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  /home/sxh-user1/.cache/slashal/runs/sw/ws
+▎ Auto mode is now sxh's default permission mode.
+▎ Auto mode lets sxh handle permission prompts automatically. sxh checks each tool call for risky actions and prompt
+▎ injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ /keybindings-help
+  ⎿  This skill can only be invoked by the model, not directly by users. Ask the model to use the "keybindings-help"
+     skill for you.
+∷ /advisor isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+❯ /artifacts
+  ⎿  No artifacts yet. Ask Claude to publish a page.
+∷ /chrome isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /desktop isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /import isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /install-github-app isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /install-slack-app isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ Unknown command: /install
+∷ Unknown command: /limit-reset
+∷ Unknown command: /cloud-plugins
+∷ Unknown command: /brief
+∷ /design-login isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ Unknown command: /extra-usage
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+∷ Unknown command: /cloud-plugins
+∷ Unknown command: /brief
+∷ /design-login isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.
+∷ Unknown command: /extra-usage
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+∷ Unknown command: /cloud-plugins
+∷ Unknown command: /brief
+∷ /design-login isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ Unknown command: /extra-usage
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /daemon
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /home/sxh-user1/.cache/slashal/runs/cw/ws
+▎ Auto mode is now Claude Code's default permission mode.
+▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and
+▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ /keybindings-help
+  ⎿  This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "keybindings-help" skill for
+     you.
+∷ /advisor isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.
+∷ /artifacts needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ /chrome needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ /desktop needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ /import isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.
+∷ /install-github-app isn't available while ANTHROPIC_BASE_URL is set.
+∷ /install-slack-app needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ Unknown command: /install
+∷ Unknown command: /limit-reset
+∷ Unknown command: /cloud-plugins
+∷ Unknown command: /brief
+∷ /design-login isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.
+∷ Unknown command: /extra-usage
+∷ Unknown command: /daemon
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== sw: /daemon
+ ▀▀▄   █   █▀▀▄  Opus 5.5 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  /home/sxh-user1/.cache/slashal/runs/sw/ws
+▎ Auto mode is now sxh's default permission mode.
+▎ Auto mode lets sxh handle permission prompts automatically. sxh checks each tool call for risky actions and prompt
+▎ injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ /keybindings-help
+  ⎿  This skill can only be invoked by the model, not directly by users. Ask the model to use the "keybindings-help"
+     skill for you.
+∷ /advisor isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+❯ /artifacts
+  ⎿  No artifacts yet. Ask Claude to publish a page.
+∷ /chrome isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /desktop isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /import isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /install-github-app isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /install-slack-app isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ Unknown command: /install
+∷ Unknown command: /limit-reset
+∷ Unknown command: /cloud-plugins
+∷ Unknown command: /brief
+∷ /design-login isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ Unknown command: /extra-usage
+∷ Unknown command: /daemon
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+∷ Unknown command: /brief
+∷ /design-login isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.
+∷ Unknown command: /extra-usage
+∷ Unknown command: /daemon
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+∷ Unknown command: /brief
+∷ /design-login isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ Unknown command: /extra-usage
+∷ Unknown command: /daemon
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /login
+❯ /keybindings-help
+  ⎿  This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "keybindings-help" skill for
+     you.
+∷ /advisor isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.
+∷ /artifacts needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ /chrome needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ /desktop needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ /import isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.
+∷ /install-github-app isn't available while ANTHROPIC_BASE_URL is set.
+∷ /install-slack-app needs a Claude subscription. This session uses ANTHROPIC_API_KEY instead.
+∷ Unknown command: /install
+∷ Unknown command: /limit-reset
+∷ Unknown command: /cloud-plugins
+∷ Unknown command: /brief
+∷ /design-login isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.
+∷ Unknown command: /extra-usage
+∷ Unknown command: /daemon
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Login
+  Claude Code can be used with your Claude subscription or billed based on API usage through your Console account.
+  Select login method:
+  ❯ 1. Claude account with subscription · Individual, Team, or Enterprise
+    2. Anthropic Console account · API usage billing
+    3. 3rd-party platform · Bedrock, Microsoft Foundry, Google Vertex AI
+  esc to cancel
+=================== sw: /login
+▎ Auto mode is now sxh's default permission mode.
+▎ Auto mode lets sxh handle permission prompts automatically. sxh checks each tool call for risky actions and prompt
+▎ injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ /keybindings-help
+  ⎿  This skill can only be invoked by the model, not directly by users. Ask the model to use the "keybindings-help"
+     skill for you.
+∷ /advisor isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+❯ /artifacts
+  ⎿  No artifacts yet. Ask Claude to publish a page.
+∷ /chrome isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /desktop isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /import isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /install-github-app isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /install-slack-app isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ Unknown command: /install
+∷ Unknown command: /limit-reset
+∷ Unknown command: /cloud-plugins
+∷ Unknown command: /brief
+∷ /design-login isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ Unknown command: /extra-usage
+∷ Unknown command: /daemon
+∷ /login isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+∷ Unknown command: /extra-usage
+∷ Unknown command: /daemon
+❯ /login
+  ⎿  Login interrupted
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+∷ /design-login isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ Unknown command: /extra-usage
+∷ Unknown command: /daemon
+∷ /login isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /logout
+Successfully logged out from your Anthropic account.
+Resume this session with:
+claude --resume 0a905e29-d92b-4c46-8c6b-ae8ed669b5e6
+Pane is dead (status 0, Fri Dec 11 03:44:32 2026)
+=================== sw: /logout
+▎ Auto mode lets sxh handle permission prompts automatically. sxh checks each tool call for risky actions and prompt
+▎ injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ /keybindings-help
+  ⎿  This skill can only be invoked by the model, not directly by users. Ask the model to use the "keybindings-help"
+     skill for you.
+∷ /advisor isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+❯ /artifacts
+  ⎿  No artifacts yet. Ask Claude to publish a page.
+∷ /chrome isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /desktop isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /import isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /install-github-app isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /install-slack-app isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ Unknown command: /install
+∷ Unknown command: /limit-reset
+∷ Unknown command: /cloud-plugins
+∷ Unknown command: /brief
+∷ /design-login isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ Unknown command: /extra-usage
+∷ Unknown command: /daemon
+∷ /login isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /logout isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+Successfully logged out from your Anthropic account.
+Resume this session with:
+claude --resume 0a905e29-d92b-4c46-8c6b-ae8ed669b5e6
+Pane is dead (status 0, Fri Dec 11 03:44:32 2026)
+----- sw after Esc
+∷ Unknown command: /extra-usage
+∷ Unknown command: /daemon
+∷ /login isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /logout isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /heapdump
+Successfully logged out from your Anthropic account.
+Resume this session with:
+claude --resume 0a905e29-d92b-4c46-8c6b-ae8ed669b5e6
+Pane is dead (status 0, Fri Dec 11 03:44:32 2026)
+=================== sw: /heapdump
+∷ /design-login isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ Unknown command: /extra-usage
+∷ Unknown command: /daemon
+∷ /login isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+∷ /logout isn't available with anthropic. See https://code.claude.com/docs/en/feature-availability
+❯ /heapdump
+  ⎿  /home/sxh-user1/.cache/slashal/runs/sw/home/ses_d030e91d523c63196fd7d8a0.heap.pprof
+     /home/sxh-user1/.cache/slashal/runs/sw/home/ses_d030e91d523c63196fd7d8a0-diagnostics.json
+     RSS 0.04 GB (peak 0.04 GB) — most memory is outside the Go heap (NOT in the .pprof)
+       Go heap            0.01 GB  in profile
+       goroutine stacks   0.00 GB  not in profile
+       outside the heap   0.03 GB  not in profile (code/runtime/allocator)
+       ⚠ Memory outside the Go heap > heap - leak may be in stacks, mapped files or the allocator
+       ⚠ High memory growth rate: 762.2 MB/hour
+     sxh-daemon:
+     /home/sxh-user1/.cache/slashal/runs/sw/home/ses_d030e91d523c63196fd7d8a0-sxh-daemon.heap.pprof
+     /home/sxh-user1/.cache/slashal/runs/sw/home/ses_d030e91d523c63196fd7d8a0-sxh-daemon-diagnostics.json
+     RSS 0.06 GB (peak 0.06 GB) — most memory is outside the Go heap (NOT in the .pprof)
+       Go heap            0.01 GB  in profile
+       goroutine stacks   0.00 GB  not in profile
+       outside the heap   0.04 GB  not in profile (code/runtime/allocator)
+       ⚠ Memory outside the Go heap > heap - leak may be in stacks, mapped files or the allocator
+       ⚠ High memory growth rate: 1022.4 MB/hour
+     Open a .pprof file with `go tool pprof` to inspect what holds the memory.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+Successfully logged out from your Anthropic account.
+Resume this session with:
+claude --resume 0a905e29-d92b-4c46-8c6b-ae8ed669b5e6
+Pane is dead (status 0, Fri Dec 11 03:44:32 2026)
+----- sw after Esc
+       outside the heap   0.04 GB  not in profile (code/runtime/allocator)
+       ⚠ Memory outside the Go heap > heap - leak may be in stacks, mapped files or the allocator
+       ⚠ High memory growth rate: 1022.4 MB/hour
+     Open a .pprof file with `go tool pprof` to inspect what holds the memory.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

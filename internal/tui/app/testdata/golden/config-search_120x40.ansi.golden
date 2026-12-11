@@ -22,19 +22,19 @@
 
 
 
+
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
-  [1mSettings[m  Status  [1;38;5;16;48;5;153m Config [m  Usage  
+  [1mSettings[m  Status  [1;7m Config [m  Usage  
 
   [38;5;153m⌕[m mo[7m [m
 
-  [38;5;246m❯[m Reduce motion                                               off
-    Thinking mode                                               on
-    Default permission mode                                     Auto (default)
-    Use auto mode during plan                                   on
-    Editor mode                                                 normal
-    Model                                                       gpt-6-luna[38;5;246m ›[m
-    Delivery notices to and from cloud and Remote Control sessi…on[38;5;246m ›[m
-    Motion                                                      full
-    Mouse                                                       off
+  [38;5;246m❯[m Reduce motion              off
+    Thinking mode              on
+    Default permission mode    Auto (default)
+    Use auto mode during plan  on
+    Editor mode                normal
+    Model                      gpt-6-luna[38;5;246m ›[m
+    Motion                     full
+    Mouse                      off
 
   [38;5;246m↓ to navigate · ↑ to switch tabs · esc to clear[m

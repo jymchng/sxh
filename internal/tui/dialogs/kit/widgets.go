@@ -260,9 +260,13 @@ type Menu struct {
 	// HeadingTok and RuleTok colour the title and the top rule (zero:
 	// Accent and Rule); Claude Code's warning dialogs use Warning.
 	HeadingTok, RuleTok theme.Token
-	Choose              func(o dialogs.Option) tea.Cmd
-	Cancel              func() tea.Cmd
-	Keys                func(msg tea.KeyPressMsg) (bool, tea.Cmd)
+	// Indent shifts the whole pane right by that many columns (Claude
+	// Code's trust prompts sit three columns in, one more than other
+	// dialogs).
+	Indent int
+	Choose func(o dialogs.Option) tea.Cmd
+	Cancel func() tea.Cmd
+	Keys   func(msg tea.KeyPressMsg) (bool, tea.Cmd)
 	// BoundKeys, when set, sees the keys the keymap binds (up, down, …)
 	// before the options do; it returns true when it took the key.
 	BoundKeys func(key string) (bool, tea.Cmd)
@@ -310,7 +314,7 @@ func (d *Menu) Sync(env dialogs.Env, ch state.Change) tea.Cmd { return nil }
 func (d *Menu) body(env dialogs.Env, w int) []string {
 	out := []string{Title(env, d.Heading)}
 	if d.HeadingTok != 0 {
-		out[0] = "  " + env.Theme.Render(d.HeadingTok, d.Heading)
+		out[0] = "  " + dialogs.RenderTitle(env.Theme, d.HeadingTok, d.Heading)
 	}
 	out = append(out, d.Subtitle...)
 	if d.Wrapped != nil {
@@ -335,7 +339,22 @@ func (d *Menu) hint() string {
 }
 
 func (d *Menu) Height(env dialogs.Env, w int) int {
-	return dialogs.Frame{Hint: d.hint()}.Height(len(d.body(env, w)))
+	return dialogs.Frame{Hint: d.hint()}.Height(len(d.indented(env, w)))
+}
+
+// indented is the body shifted right by Indent columns.
+func (d *Menu) indented(env dialogs.Env, w int) []string {
+	if d.Indent <= 0 {
+		return d.body(env, w)
+	}
+	pad := Margin(d.Indent)
+	out := d.body(env, max(w-d.Indent, 10))
+	for i, l := range out {
+		if l != "" {
+			out[i] = pad + l
+		}
+	}
+	return out
 }
 
 func (d *Menu) View(env dialogs.Env, w, h int) []string {
@@ -343,7 +362,7 @@ func (d *Menu) View(env dialogs.Env, w, h int) []string {
 	if d.RuleTok != 0 {
 		rule = d.RuleTok
 	}
-	return dialogs.Frame{RuleTok: rule, Margin: 2, Hint: d.hint()}.Render(env, d.body(env, w), w, h)
+	return dialogs.Frame{RuleTok: rule, Margin: 2 + max(d.Indent, 0), Hint: d.hint()}.Render(env, d.indented(env, w), w, h)
 }
 
 // Notice is a non-modal result panel above the composer: `  ⎿  <text>`

@@ -232,11 +232,11 @@ func (d *Dialog) View(env dialogs.Env, w, h int) []string {
 	if d.full() {
 		return f.Render(env, d.view().Lines(env, w, max(h-f.Height(0), 0)), w, h)
 	}
-	// A tab whose focus moved below the header (the Stats tab's
-	// sub-tabs) draws the header blurred, as Claude Code 2.1.341.
+	// Claude Code 2.1.341 draws the selected tab bold reverse while the
+	// tab's content (the search line or the list) has the focus.
 	d.hdr.Blurred = false
-	if b, ok := d.view().(interface{ HeaderBlurred() bool }); ok {
-		d.hdr.Blurred = b.HeaderBlurred()
+	if cf, ok := d.view().(contentFocus); ok {
+		d.hdr.Blurred = cf.ContentFocused()
 	}
 	body := []string{d.hdr.View(env.Theme, w)}
 	room := h - f.Height(1)
@@ -303,6 +303,11 @@ type Setting struct {
 	Placeholder, Footnote string
 	// Locked says why the row cannot be changed here ("" = it can).
 	Locked string
+	// Note is a dim line under the row that says why its value is fixed
+	// (Claude Code 2.1.341: "Thinking can't be turned off for Opus 5.5"
+	// under Thinking mode, whose value is then dim); the row cannot be
+	// changed and the note cannot be selected.
+	Note string
 	// Group gathers rows under one list row, as Claude Code's
 	// "Messaging  2 settings ›": with two or more rows in a group the
 	// list shows the group row, which opens them (a search shows them
@@ -355,6 +360,13 @@ const (
 	inList
 	inTabs
 )
+
+// contentFocus is a tab whose content can hold the focus instead of the
+// tab header.
+type contentFocus interface{ ContentFocused() bool }
+
+// ContentFocused reports the search line or the list holding the focus.
+func (s *Settings) ContentFocused() bool { return s.focus != inTabs }
 
 // Settings is the Config tab: a search line over the settings list. It
 // opens with the search line focused, as Claude Code's.
@@ -514,9 +526,12 @@ func (s *Settings) change(key, value string) tea.Cmd {
 	return change(key, value)
 }
 
+// fixed reports a row that cannot be changed here.
+func (r Setting) fixed() bool { return r.Locked != "" || r.Note != "" }
+
 // step moves an Enum or Bool row to its next (dir > 0) or previous value.
 func (s *Settings) step(r Setting, dir int) tea.Cmd {
-	if r.Locked != "" {
+	if r.fixed() {
 		return nil
 	}
 	switch r.Kind {
@@ -543,7 +558,7 @@ func (s *Settings) step(r Setting, dir int) tea.Cmd {
 
 // open starts the submenu of r (Enter).
 func (s *Settings) open(r Setting) tea.Cmd {
-	if r.Locked != "" {
+	if r.fixed() {
 		return nil
 	}
 	switch r.Kind {
@@ -760,7 +775,7 @@ func (s *Settings) Hint(multi, narrow bool) string {
 		esc = "esc to go back"
 	}
 	switch {
-	case r.Locked != "":
+	case r.fixed():
 		return nav + " · / to search · " + esc
 	case r.Kind == Bool:
 		return nav + " · space to toggle · / to search · " + esc
@@ -826,6 +841,10 @@ func (s *Settings) row(env dialogs.Env, r Setting, cursor, focused bool, labelW,
 		return th.Render(tok, t)
 	}
 	out := "  " + marker + paint(label)
+	if r.Note != "" {
+		// A fixed value is dim; the label keeps its colour.
+		return term.Truncate(out+th.Render(theme.Subtle, value), w)
+	}
 	switch {
 	case r.Kind == Enum && cursor && focused && r.Locked == "":
 		out += th.Render(theme.Subtle, "‹ ") + paint(value) + th.Render(theme.Subtle, " ›")
@@ -951,6 +970,9 @@ func (s *Settings) Lines(env dialogs.Env, w, h int) []string {
 	}
 	for i := start; i < end; i++ {
 		out = append(out, s.row(env, fl[i], i == s.cur, s.focus == inList, labelW, w))
+		if n := fl[i].Note; n != "" {
+			out = append(out, "    "+kit.Dim(env, term.Truncate(kit.Clean(n), max(w-4, 1))))
+		}
 	}
 	if rest := n - end; rest > 0 && room >= 2 {
 		out = append(out, kit.More(env, false, rest, 4))

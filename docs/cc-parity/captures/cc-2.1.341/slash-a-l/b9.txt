@@ -1,0 +1,152 @@
+=================== cw: /context
+     Auto-compact window:  auto (400k tokens)
+     13 skills
+     /context all to expand
+❯ /ide
+  ⎿  Couldn't install the Claude Code extension in Cursor:
+     Command failed with ENOENT: cursor --force --install-extension anthropic.claude-code
+     Executable not found in $PATH: "cursor"
+     To install it yourself, see https://code.claude.com/docs/en/vs-code#install-the-extension
+❯ /context
+  ⎿  Context usage
+     ⛁ ⛁ ⛁ ⛁ ⛁ ⛀ ⛀ ⛶ ⛶ ⛶   Opus 5.5
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   claude-opus-5-5
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   23.1k/400k tokens (6%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   Estimated tokens by category
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ System prompt: 12k (3%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ System tools: 7.5k (2%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ Skills: 2.1k (0.5%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ Messages: 1.5k (0.4%)
+     ⛶ ⛶ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝   ⛶ Free space: 343.9k (86%)
+                           ⛝ Autocompact buffer: 33k (8%)
+     Auto-compact window:  auto (400k tokens)
+     13 skills
+     /context all to expand
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== sw: /context
+                                              ⛶ Free space: 949k (95%)
+                                              ⛝ Autocompact buffer: 33k (3%)
+     Auto-compact window: 1m tokens (default for an unrecognized model)
+     13 skills
+     /context all to expand
+❯ /ide
+  ⎿  Kept IDE selection
+❯ /context
+  ⎿  Context usage
+     ⛀ ⛁ ⛁ ⛀ ⛀ ⛁ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶  claude-opus-5-5
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶  18.3k/1m tokens (2%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶  Estimated tokens by category
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶  ⛁ System prompt: 1.5k (0.1%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶  ⛁ System tools: 9.5k (1%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶  ⛁ System tools (deferred): 7.6k (0.8%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶  ⛁ Memory files: 534 (0.1%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶  ⛁ Skills: 1.6k (0.2%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝  ⛁ Messages: 5.2k (0.5%)
+                                              ⛶ Free space: 948.7k (95%)
+                                              ⛝ Autocompact buffer: 33k (3%)
+     Auto-compact window: 1m tokens (default for an unrecognized model)
+     13 skills
+     /context all to expand
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+                           ⛝ Autocompact buffer: 33k (8%)
+     Auto-compact window:  auto (400k tokens)
+     13 skills
+     /context all to expand
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+                                              ⛝ Autocompact buffer: 33k (3%)
+     Auto-compact window: 1m tokens (default for an unrecognized model)
+     13 skills
+     /context all to expand
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /heapdump
+     /context all to expand
+❯ /ide
+  ⎿  Couldn't install the Claude Code extension in Cursor:
+     Command failed with ENOENT: cursor --force --install-extension anthropic.claude-code
+     Executable not found in $PATH: "cursor"
+     To install it yourself, see https://code.claude.com/docs/en/vs-code#install-the-extension
+❯ /context
+  ⎿  Context usage
+     ⛁ ⛁ ⛁ ⛁ ⛁ ⛀ ⛀ ⛶ ⛶ ⛶   Opus 5.5
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   claude-opus-5-5
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   23.1k/400k tokens (6%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   Estimated tokens by category
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ System prompt: 12k (3%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ System tools: 7.5k (2%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ Skills: 2.1k (0.5%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ Messages: 1.5k (0.4%)
+     ⛶ ⛶ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝   ⛶ Free space: 343.9k (86%)
+                           ⛝ Autocompact buffer: 33k (8%)
+     Auto-compact window:  auto (400k tokens)
+     13 skills
+     /context all to expand
+❯ /heapdump
+✽ Wandering…
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt
+=================== sw: /heapdump
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶  ⛁ Skills: 1.6k (0.2%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝  ⛁ Messages: 5.2k (0.5%)
+                                              ⛶ Free space: 948.7k (95%)
+                                              ⛝ Autocompact buffer: 33k (3%)
+     Auto-compact window: 1m tokens (default for an unrecognized model)
+     13 skills
+     /context all to expand
+❯ /heapdump
+  ⎿  /home/sxh-user1/.cache/slashal/runs/sw/home/ses_da90070a5b93d6df8208d43a.heap.pprof
+     /home/sxh-user1/.cache/slashal/runs/sw/home/ses_da90070a5b93d6df8208d43a-diagnostics.json
+     RSS 0.03 GB (peak 0.05 GB) — most memory is outside the Go heap (NOT in the .pprof)
+       Go heap            0.01 GB  in profile
+       goroutine stacks   0.00 GB  not in profile
+       outside the heap   0.02 GB  not in profile (code/runtime/allocator)
+       ⚠ Memory outside the Go heap > heap - leak may be in stacks, mapped files or the allocator
+     sxh-daemon:
+     /home/sxh-user1/.cache/slashal/runs/sw/home/ses_da90070a5b93d6df8208d43a-sxh-daemon.heap.pprof
+     /home/sxh-user1/.cache/slashal/runs/sw/home/ses_da90070a5b93d6df8208d43a-sxh-daemon-diagnostics.json
+     RSS 0.05 GB (peak 0.07 GB) — most memory is outside the Go heap (NOT in the .pprof)
+       Go heap            0.02 GB  in profile
+       goroutine stacks   0.00 GB  not in profile
+       outside the heap   0.04 GB  not in profile (code/runtime/allocator)
+       ⚠ Memory outside the Go heap > heap - leak may be in stacks, mapped files or the allocator
+     Open a .pprof file with `go tool pprof` to inspect what holds the memory.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+     13 skills
+     /context all to expand
+❯ /heapdump
+✽ Wandering…
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt
+----- sw after Esc
+       goroutine stacks   0.00 GB  not in profile
+       outside the heap   0.04 GB  not in profile (code/runtime/allocator)
+       ⚠ Memory outside the Go heap > heap - leak may be in stacks, mapped files or the allocator
+     Open a .pprof file with `go tool pprof` to inspect what holds the memory.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

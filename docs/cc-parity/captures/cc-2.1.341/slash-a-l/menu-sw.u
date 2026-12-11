@@ -1,0 +1,89 @@
+    /approvals                  Show pending approvals and questions across sessions
+    /artifacts                  List the artifacts Claude published, open one or copy its link
+    /auto-mode-setup            Teach auto mode about your environment
+    /autocompact                Set how full the context gets before auto-summarizing
+    /add-dir                    Add a working directory
+    /autofix-pr                 Monitor and autofix any issues with the current PR
+    /background                 Send this session to the background and free the terminal
+    /branch                     Create a branch of the current conversation at this point
+    /btw                        Ask a side question without interrupting the model
+    /bug                        Report a bug or share your session
+    /cd                         Move this session to a new working directory
+    /clear                      Start a new session with empty context; loops carry over, and the old one stays in /resume
+    /color                      Set the prompt bar color for this session
+    /compact                    Free up context by summarizing the conversation so far
+    /config                     Open settings
+    /context                    Show what fills the context
+    /copy                       Copy the last response to clipboard (/copy 2 for the one before)
+    /diff                       Toggle the diff panel showing uncommitted changes
+    /effort                     Set the model's effort level
+    /exit                       Exit the CLI
+    /export                     Export this session to a file or clipboard
+    /fast                       Toggle fast mode (claude-opus-5-5)
+    /feedback                   Submit feedback about sxh
+    /focus                      Toggle focus view: just your prompt, summary, and response
+    /fork                       Copy this conversation into a new background session and keep working here
+    /goal                       Set a goal the model checks before stopping
+    /help                       Show help and available commands
+    /hooks                      View hook configurations for tool events
+    /hub                        Open the agent hub (all sessions)
+    /ide                        Manage IDE integrations and show status
+    /interrupt                  Interrupt the running turn
+    /keybindings                Open your keyboard shortcuts file
+    /list-agents                List subagents, teammates, and other sxh sessions you can message
+    /mcp                        Manage MCP servers
+    /memory                     Edit AGENTS.md files and memory settings
+    /model                      Switch model (currently claude-opus-5-5)
+    /msg                        Send a message to another session
+    /output-style               List output styles or switch to one
+    /permissions                Manage allow and deny tool permission rules
+    /plan                       Turn on plan mode or view the plan
+    /plugin                     Manage sxh plugins
+    /powerup                    Learn sxh features in short lessons
+    /profile                    List, switch or show settings profiles
+    /recap                      Generate a one-line session recap now
+    /release-notes              View release notes
+    /reload-plugins             Activate pending plugin changes in the current session
+    /reload-skills              Pick up skills added or changed on disk during this session
+    /remember                   Save a note to memory (project scope, or --user for every project)
+    /remove-dir                 Remove an additional working directory from this session
+    /rename                     Rename the current conversation
+    /resume                     Resume a previous session
+    /rewind                     Restore earlier code, conversation, or both
+    /sandbox                    ◯ sandbox disabled (⏎ to configure)
+    /scroll-speed               Adjust mouse wheel scroll speed
+    /skills                     List available skills
+    /status                     Show version, account, model, MCP servers, and setup warnings
+    /steer                      Send a message to the running turn now
+    /stop-agents                Stop all running subagents
+    /subtask                    Send a subagent off with your full context; its result comes back here
+    /tasks                      View and manage this session's background work
+    /terminal-setup             Set up Shift+Enter for newlines
+    /theme                      Change the theme
+    /todos                      Show the todo list
+    /tui                        Set the terminal UI renderer (classic | fullscreen)
+    /unqueue                    Remove the newest queued prompt
+    /usage                      Show session cost, plan usage, and activity stats
+    /workflows                  Browse running and completed workflows
+    /deep-research              Deep research harness — fan-out web searches, fetch sources, adversarially verify claims, synthesize a cited report. (user)
+    /workflow-authoring         Reference for writing a Workflow tool script (script API and gotchas, resume, quality patterns, worked examples). Load before authoring a script for a workflow the user already opted into; it does not itself
+    /batch                      Plan a large change; background agents each open a PR
+    /claude-api                 Build and debug apps that use the Claude API
+    /code-review                Review the current diff or a PR for bugs
+    /dataviz                    Chart and dashboard design guidance
+    /debug                      Turn on debug logging and investigate problems
+    /doctor                     Health-check your setup and fix issues: installation, unused extensions, duplicated or bloated memory files, slow hooks, updates, permissions
+    /fewer-permission-prompts   Pre-approve safe read-only commands based on your usage
+    /init                       Initialize a new AGENTS.md file with codebase documentation
+    /insights                   Generate a report analyzing your sxh sessions
+    /keybindings-help           Use when the user wants to customize keyboard shortcuts, rebind keys, add chord bindings, or modify ~/.sxh/keybindings.json. Examples: "rebind ctrl+s", "add a chord shortcut", "change the submit key", "customize
+    /loop                       Repeat a prompt or command on an interval (e.g. /loop 5m /foo)
+    /plugin-authoring           Write a mod: a live pane, view or behaviour change in sxh
+    /run                        Launch this project’s app to see your change working
+    /run-skill-generator        Create a skill that knows how to run this project’s app
+    /security-review            Complete a security review of the pending changes on the current branch
+    /simplify                   Clean up the changed code without changing behavior
+    /statusline                 Set up the status line
+    /team-onboarding            Help teammates ramp on sxh with a guide from your usage
+    /update-config              Change settings: hooks, permissions, environment variables
+    /verify                     Try your change and report if it works

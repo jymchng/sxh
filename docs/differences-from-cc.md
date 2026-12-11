@@ -432,6 +432,8 @@ mirror).
   unset, sxh delivers every message (owner decision D13); Claude Code
   compares the permission modes of the two sessions first. A held
   message is queued without waking the model; there is no review dialog.
+  /config's "Always deliver in this session" (session key
+  `always_deliver`) lets held messages through for the session.
 - **`modelPricing`** (managed settings): an `overrides` row replaces the
   provider's price of that model; `multiplier` scales the models without
   a row; a `longPrompt` row prices the calls whose prompt is above its
@@ -619,6 +621,27 @@ Defaults kept after the audit (each owner question answered "keep"):
 - **`/cd`** leaves out Claude Code's "Now in a new directory:" backstop
   prompt.
 
+Commands a–l against Claude Code 2.1.341, checked live side by side
+(2026-12-11, commands-audit.md §12). What still differs, and why:
+
+- **`/fast`** shows sxh's panel where Claude Code, with no account to
+  ask, says `✘ Fast mode is currently unavailable` (owner decision:
+  account checks stay unwired).
+- **`/ide`** in a terminal without an IDE: Claude Code tries to install
+  its VS Code extension (`code --install-extension anthropic.claude-code`)
+  and reports the failure; sxh has no extension of its own to install
+  and lists the IDEs it found (`No available IDEs detected`).
+- **`/keybindings`** opens sxh's own template: its action names are
+  sxh's (Claude Code's file is `~/.claude/keybindings.json`).
+- **`/config`** leaves out the account rows `Continue automatically at
+  usage limit` and `Switch models when a message is flagged` (and the
+  `switchModelsOnFlag` key) and `Claude in Chrome enabled by default`
+  (owner decisions: account; no Chrome). Local notifications default to
+  Disabled (D14).
+- **`/list-agents`** lists every session of the daemon (D13).
+- **`/heapdump`** writes a Go heap profile (`.pprof`) with Go's memory
+  lines where Claude Code writes a V8 `.heapsnapshot`.
+
 ## 10. Built from a best guess (owner decision, 2026-12-09)
 
 These Claude Code features cannot be checked offline: the bundle holds
@@ -755,7 +778,7 @@ The prompts are Claude Code 2.1.339's word for word, with these exceptions (harn
 
 sxh ships these four of Claude Code 2.1.339's bundled skills, in its listing order. The differences:
 
-- **keybindings-help** keeps Claude Code's text and layout, but its tables are sxh's: the contexts (sxh's names, such as `composer` for Claude Code's `Chat`, with each context's parent), the actions with their default keys and a description column, sxh's six reserved keys, sxh's diagnostics (shown in the warning row, as a toast and under `/status`; Claude Code writes them to the debug log), the 1.5-second chord timeout (Claude Code: 3 seconds) and the file `~/.sxh/keybindings.json`. The terminal and macOS shortcuts Claude Code reports are listed for the model to warn about; sxh does not check them. The `$schema` and `$docs` links stay Claude Code's: the file has its shape. As in Claude Code it is the model's skill: `/keybindings-help` is listed in the `/` menu, and running it answers, as a local command record, `This skill can only be invoked by the model, not directly by users. Ask the model to use the "keybindings-help" skill for you.` (Claude Code: "…invoked by Claude…"; commands.list `model_only`).
+- **keybindings-help** keeps Claude Code's text and layout, but its tables are sxh's: the contexts (sxh's names, such as `composer` for Claude Code's `Chat`, with each context's parent), the actions with their default keys and a description column, sxh's six reserved keys, sxh's diagnostics (shown in the warning row, as a toast and under `/status`; Claude Code writes them to the debug log), the 1.5-second chord timeout (Claude Code: 3 seconds) and the file `~/.sxh/keybindings.json`. The terminal and macOS shortcuts Claude Code reports are listed for the model to warn about; sxh does not check them. The `$schema` and `$docs` links stay Claude Code's: the file has its shape. As in Claude Code it is the model's skill: `/keybindings-help` is not listed in the `/` menu (Claude Code 2.1.341), and typing it answers, as a local command record, `This skill can only be invoked by the model, not directly by users. Ask the model to use the "keybindings-help" skill for you.` (Claude Code: "…invoked by Claude…"; commands.list `model_only`).
 - **claude-api** is Claude Code's text with its reference files (the Claude API and SDK documentation, about 3 MB) unchanged; only "at the Claude Code prompt" reads "at the sxh prompt", and the onboarding section says "sxh parsed the request". The detected language and the subcommand sections follow Claude Code's. A web page named to `managed-agents-onboard` is always taken as third-party: Claude Code's first-party tiers (Anthropic's own pages) are not ported, so such a page gets the stricter tier. `CLAUDE_CODE_DISABLE_CLAUDE_API_SKILL` turns it off, as in Claude Code. `/doctor prompt-audit` hands off to it.
 - **plugin-authoring** is Claude Code's text and files (about 1.5 MB), with `sxh plugin validate`, `sxh --debug` and `sxh -p`, and the mods folder `~/.sxh/dev-mods/<session>/`. sxh has no mod engine (no hooks modules, `$.ui`, hot reloading or `claude plugin test`): the prompt describes Claude Code's, as written. Claude Code words one paragraph by the session's surface; sxh always uses its print-mode wording.
 - **init** is listed as "Initialize a new AGENTS.md file with codebase documentation" and its prompt writes AGENTS.md (owner decision). With `CLAUDE_CODE_NEW_INIT` (`SXH_NEW_INIT`) it is Claude Code's interactive variant, "Initialize new AGENTS.md file(s) and optional skills/hooks with codebase documentation", whose prompt (captured from 2.1.339) names AGENTS.md, CLAUDE.local.md and `.sxh/`. The TUI has no /init of its own: the skill is the command.

@@ -1,0 +1,45 @@
+                                                
+❯ /effort                                                                                                               
+  ⎿  Cancelled                                           
+                                                       
+❯ /effort                                                                                                               
+  ⎿  Cancelled                                         
+                                                         
+❯ /export                                                                                                               
+  ⎿  Export cancelled                                    
+
+❯ /export                                                                                                               
+  ⎿  Export cancelled                                    
+
+❯ /export                                                                                                               
+  ⎿  Export cancelled
+
+❯ /export                                                                                                               
+  ⎿  Export cancelled
+
+❯ /export                                                                                                               
+  ⎿  Conversation exported to /home/sxh-user1/.cache/slashal/runs/cw/ws/same.txt
+
+❯ /export                                                                                                               
+  ⎿  Export cancelled
+
+❯ /copy                                                                                                                 
+  ⎿  Sent to your terminal's clipboard (3 characters, 1 line)
+     If paste fails, use /tmp/claude-1001/response.md                                                                   
+
+❯ /heapdump                                                                                                             
+  ⎿  /home/sxh-user1/.cache/slashal/runs/cw/home/64edd1b4-23e8-4ce9-bbe5-9340216013f7.heapsnapshot                      
+     /home/sxh-user1/.cache/slashal/runs/cw/home/64edd1b4-23e8-4ce9-bbe5-9340216013f7-diagnostics.json                  
+
+     RSS 0.10 GB (peak 0.14 GB) — most memory is native (NOT in the .heapsnapshot)                                      
+       JS heap           0.01 GB  in snapshot                                                                           
+       strings, buffers  0.00 GB  part of the JS heap, in snapshot                                                      
+       outside the heap  0.08 GB  not in snapshot (code/JIT/stacks/allocator)
+       ⚠ Native memory > heap - leak may be in native addons (node-pty, etc.)                                           
+
+     Open the .heapsnapshot in Chrome DevTools → Memory → Load to inspect retainers.            
+                                                                                                                      
+─────────────────────────────────────────────────────────────────────────────────────────────────────────────── keepme ─
+❯                                                                              
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)                                                                                  

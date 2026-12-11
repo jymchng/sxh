@@ -2147,7 +2147,7 @@
   },
   "PLAN-02": {
     "impl": "internal/tui (TUI-3): footer plan-mode indicator; internal/tui/app/interactions.go draws no Planning row (Claude Code 2.1.341)",
-    "notes": "The Planning header of earlier Claude Code versions is gone in 2.1.341 (CMD-102).",
+    "notes": "The Planning header of earlier Claude Code versions is gone in 2.1.341 (CMD-103).",
     "status": "done",
     "tests": "internal/tui/app: TestPlanCommand; golden plan-mode-idle"
   },
@@ -6374,79 +6374,121 @@
     "status": "n.a.",
     "tests": "internal/tui/app: TestBuddyIsUnknown; tests/tui: TestUnknownCommandNoticeRow"
   },
+  "CMD-84": {
+    "impl": "internal/claudemodel/windows.go (ClaudeContextWindows); internal/history/compact.go, policy.go, context.go (model windows, tuned auto window, auto_compact_auto_window, context_window_model_default); internal/server/routes_history.go (feature context_auto_window); internal/tui/app/cmd_autocompact.go (display name, autoLabel); internal/tui/dialogs/usageview/ (Window(), windowRow, legend gap); internal/tui/app/cmd_config.go (autoCompactWindow row); internal/usage/fastmode.go (display name)",
+    "notes": "checked live side by side against claude 2.1.341 on 2026-12-11; captures docs/cc-parity/captures/cc-2.1.341/slash-a-l/",
+    "status": "done",
+    "tests": "internal/claudemodel: TestClaudeContextWindows; internal/tui/app: TestAutocompactClaudeAutoWindow, TestAutocompactArgs, TestAutocompactDialog, TestGoldenScreens (context-grid)"
+  },
+  "CMD-85": {
+    "impl": "internal/tui/app/cmd_branch.go (user-given title only, inlineCode style, forkEditsIn chip, forkOwnWorktreeBriefing); internal/history/rewind.go (ForkOptions.Briefing, name_source user); internal/server/routes_history.go (session.fork briefing, feature session_fork_briefing); docs/protocol/history.md",
+    "notes": "checked live side by side against claude 2.1.341 on 2026-12-11; captures docs/cc-parity/captures/cc-2.1.341/slash-a-l/",
+    "status": "done",
+    "tests": "internal/tui/app: TestForkEditsIn, TestBranchSwitchesToFork, TestGoldenBranchResult, TestForkTellsTheModelHowToReachTheCopy, TestForkAndBranchRecords"
+  },
+  "CMD-86": {
+    "impl": "internal/tui/app/host.go (keep the user title, UserNamed, record /clear after the swap)",
+    "notes": "checked live side by side against claude 2.1.341 on 2026-12-11; captures docs/cc-parity/captures/cc-2.1.341/slash-a-l/",
+    "status": "done",
+    "tests": "internal/tui/app: TestClearNamesTheNewSessionSilently"
+  },
+  "CMD-87": {
+    "impl": "internal/tui/dialogs/help.go (focus states, hints, search line, rows, shortcutColumns)",
+    "notes": "checked live side by side against claude 2.1.341 on 2026-12-11; captures docs/cc-parity/captures/cc-2.1.341/slash-a-l/",
+    "status": "done",
+    "tests": "internal/tui/dialogs: TestHelpAndShortcuts; internal/tui/app: TestHelpCommandsTabSearch, TestHelpTallLines, TestGoldenScreens (help)"
+  },
+  "CMD-88": {
+    "impl": "internal/tui/app/cmd_config.go (alwaysDeliverRow, agentsMDRow, hidden rows, modelKeyValues, autoUpdatesRow env text); internal/tui/dialogs/config/config.go (Setting.Note); internal/tui/app/thinking.go (thinkingFixed); internal/application/configure.go, messaging.go (always_deliver); internal/server/routes_messaging.go (feature session_always_deliver); docs/protocol/messaging.md",
+    "notes": "checked live side by side against claude 2.1.341 on 2026-12-11; captures docs/cc-parity/captures/cc-2.1.341/slash-a-l/",
+    "status": "done",
+    "tests": "internal/tui/app: TestConfigRowsAndKeysAsClaudeCode, TestConfigMessagingGroup, TestGoldenConfig, TestGoldenConfigSearch"
+  },
+  "CMD-89": {
+    "impl": "internal/tui/app/cmd_export.go (exportFileInput caption and prompt field, EmptyErr, exportOverwrite); internal/tui/dialogs/modelpick/modelpick.go (bold marker, Ultracode, chosen level)",
+    "notes": "checked live side by side against claude 2.1.341 on 2026-12-11; captures docs/cc-parity/captures/cc-2.1.341/slash-a-l/",
+    "status": "done",
+    "tests": "internal/tui/app: TestExportMenuClipboardAndFile, TestEffortSliderBold, TestGoldenExportMenu"
+  },
   "CMD-90": {
+    "impl": "internal/tui/app/cmd_background.go (backgrounded: record, openHub); internal/tui/hub/hub.go (movedNotice 2.1.341 wording); internal/tui/app/cmd_compact.go (no notice); internal/tui/dialogs/btw/btw.go (bold prefix); internal/tui/dialogs/config/config.go (ContentFocused, blurred tabs); internal/tui/app/keybindings.go (silent reload); internal/tui/dialogs/hooks/hooks.go; internal/tui/dialogs/goal.go; internal/bundledskills/debug.go; internal/tui/dialogs/peers.go; internal/tui/term/width.go (WrapWords), internal/tui/app/local_command.go; internal/tui/app/customcmds.go; internal/tui/composer/view.go; internal/tui/app/cmd_agents.go; internal/tui/dialogs/kit/, internal/tui/dialogs/pane.go",
+    "notes": "checked live side by side against claude 2.1.341 on 2026-12-11; captures docs/cc-parity/captures/cc-2.1.341/slash-a-l/",
+    "status": "done",
+    "tests": "internal/tui/app: TestBackgroundCommand, TestCompactRecords, TestGoldenConfig; internal/tui/hub: TestHubCurrentSession; internal/tui/term: TestWrapWordsKeepsHyphenatedWords; internal/tui/app: TestModelOnlySkillAnswer, TestKeybindingsWarningReloadAndCommand"
+  },
+  "CMD-91": {
     "impl": "internal/tui/transcript/markdown.go (CommandOutputLines); internal/tui/app/local_command.go (localCommandBlock)",
     "notes": "Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-mz/)",
     "status": "done",
     "tests": "internal/tui/app: TestRecordOutputInlineMarkdown"
   },
-  "CMD-91": {
+  "CMD-92": {
     "impl": "internal/tui/composer/view.go (argHint matches aliases)",
     "notes": "Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-mz/)",
     "status": "done",
     "tests": "internal/tui/composer: TestArgHintOnAlias"
   },
-  "CMD-92": {
+  "CMD-93": {
     "impl": "internal/tui/dialogs/kit/kit.go (Title); internal/tui/dialogs/pane.go (Tabs.Blurred); internal/tui/dialogs/config/config.go (HeaderBlurred)",
     "notes": "Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-mz/)",
     "status": "done",
     "tests": "internal/tui/dialogs: TestPermissionsFocusAsClaudeCode; internal/tui/app: goldens (*.ansi)"
   },
-  "CMD-93": {
+  "CMD-94": {
     "impl": "internal/tui/dialogs/memory/memory.go; internal/tui/dialogs/ccdlg/list.go; internal/tui/app/cmd_memory.go",
     "notes": "Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-mz/)",
     "status": "done",
     "tests": "internal/tui/dialogs/memory: TestLayoutAsClaudeCode, TestIntents; internal/tui/app: TestMemoryInstructionsTab, TestMemoryEditOpensEditorAndRereads, TestMemoryAutoMemoryToggle, TestDaemonRememberThenMemory, TestDaemonMemoryDisabled"
   },
-  "CMD-94": {
+  "CMD-95": {
     "impl": "internal/tui/dialogs/modelpick/modelpick.go; internal/tui/app/cmd_model.go (pickerOptions, resetModel, modelEnvNote)",
     "notes": "Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-mz/)",
     "status": "done",
     "tests": "internal/tui/app: TestModelPickerSwitchesModelAndEffort, TestModelCommandWords, TestModelEnvNote, TestGoldenModelPicker, internal/tui/dialogs/modelpick (default row)"
   },
-  "CMD-95": {
+  "CMD-96": {
     "impl": "internal/tui/dialogs/permissions_rules.go (header focus, searchBox, ruleTab)",
     "notes": "Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-mz/)",
     "status": "done",
     "tests": "internal/tui/dialogs: TestPermissionsDialog, TestPermissionsFocusAsClaudeCode; internal/tui/app: TestPermissionsChangesAreOneRecord, TestPermissionsAllowIntroWithAutoMode, TestPermissionsCommand"
   },
-  "CMD-96": {
+  "CMD-97": {
     "impl": "internal/tui/dialogs/resume/resume.go; internal/tui/dialogs/kit/widgets.go (SearchBox.ViewLine) (branchOf, no all-workspaces fallback)",
     "notes": "Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-mz/)",
     "status": "done",
     "tests": "internal/tui/app: TestResumePickerListsWorkspaceAndAttaches, TestResumeAsClaudeCode, TestGoldenResumePicker, TestResumeEmptyProjectAsClaudeCode, TestStandalonePickerChooses"
   },
-  "CMD-97": {
+  "CMD-98": {
     "impl": "internal/tui/dialogs/skills/skills.go (listed); internal/extensions/module/ops.go, workflows.go; internal/workflow/texts.go; internal/outputstyles/outputstyles.go; internal/tui/app/cmd_skills.go (saveSkills), local_command.go (midTurnDismissals)",
     "notes": "Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-mz/)",
     "status": "done",
     "tests": "internal/tui/dialogs/skills: TestBundledSkillsAreNotListed; internal/extensions/module: TestBundledSkills; internal/outputstyles: TestBuiltins, internal/tui/app: TestSkillsAndMemoryRecords"
   },
-  "CMD-98": {
+  "CMD-99": {
     "impl": "internal/tui/dialogs/themepick/themepick.go (previewRows, hint)",
     "notes": "Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-mz/)",
     "status": "done",
     "tests": "internal/tui/dialogs/themepick: TestViewShowsThePreviewInTheHighlightedTheme; internal/tui/app: TestGoldenTheme"
   },
-  "CMD-99": {
+  "CMD-100": {
     "impl": "internal/tui/app/cmd_status_tabs.go (statusColumns, linesTab.Hint); internal/tui/app/cmd_usage.go (attachedFor); internal/tui/dialogs/usageview/usageview.go (Styled); internal/tui/app/cmd_status.go (keyRows), host.go (statusProxy); internal/tui/daemonlink/client.go (IsDefaultSessionName)",
     "notes": "Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-mz/)",
     "status": "done",
     "tests": "internal/tui/app: TestUsageTabsAndAliases, TestUsageOmitsAbsentLines, TestStatusUsageTab, TestStatusExpanded, TestStatusProxyRow, TestStatusKeyRows; internal/tui/daemonlink: TestIsDefaultSessionName"
   },
-  "CMD-100": {
+  "CMD-101": {
     "impl": "internal/tui/app/cmd_usage.go (statsTab sub-tabs, Hint); internal/tui/dialogs/usageview/stats.go (StatsLines, ModelsLines, ModelName, Heatmap) (empty)",
     "notes": "Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-mz/)",
     "status": "done",
     "tests": "internal/tui/app: TestStatsTab"
   },
-  "CMD-101": {
+  "CMD-102": {
     "impl": "internal/tui/dialogs/powerup/powerup.go, lessons.go; internal/tui/dialogs/scrollspeed/scrollspeed.go; internal/tui/dialogs/workflows.go; internal/tui/app/local_command.go (midTurnDismissals)",
     "notes": "Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-mz/)",
     "status": "done",
     "tests": "internal/tui/app: TestPowerup, TestScrollSpeedDialog; tests/tui: TestWorkflowsDialog"
   },
-  "CMD-102": {
+  "CMD-103": {
     "impl": "internal/tui/app: cmd_vim.go removed, cmd_config.go; internal/builtincmds/builtincmds.go; internal/tui/commands/order.go; internal/tui/app/interactions.go",
     "notes": "Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-mz/)",
     "status": "done",

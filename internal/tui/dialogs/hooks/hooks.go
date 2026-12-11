@@ -254,7 +254,22 @@ func (d *Dialog) summary(env dialogs.Env, w int) []string {
 		para("Hooks in your own settings files (user, project and local) are blocked and aren't listed. Managed hooks aren't shown here either.", theme.Subtle)
 	}
 	out = append(out, "")
-	para("This menu is read-only. To add or change a hook, edit settings.json or ask the model. Learn more: "+Docs, theme.Subtle)
+	// "Learn more" is a link on the same line (Claude Code 2.1.341); the
+	// address shows only where the terminal draws no links.
+	text := "This menu is read-only. To add or change a hook, edit settings.json or ask the model. Learn more"
+	if !env.Hyperlinks {
+		text += ": " + Docs
+	}
+	ls := term.Wrap(text, max(w-4, 10))
+	for i, l := range ls {
+		if i == len(ls)-1 && env.Hyperlinks {
+			if pre, ok := strings.CutSuffix(l, "Learn more"); ok {
+				out = append(out, "  "+env.Theme.Render(theme.Subtle, pre)+dialogs.Link(env, theme.Subtle, "Learn more", Docs))
+				continue
+			}
+		}
+		out = append(out, "  "+env.Theme.Render(theme.Subtle, l))
+	}
 	return out
 }
 
@@ -283,7 +298,9 @@ func (d *Dialog) hint(w int, detail bool) string {
 	case !detail && d.off():
 		return "esc to close"
 	case !detail:
-		return nav(2, "enter to view", "esc to close")
+		// The hooks and "All events" (Claude Code: "enter to view · esc
+		// to close" with no hooks).
+		return nav(len(d.list.Hooks)+1, "enter to view", "esc to close")
 	case key == eventsKey:
 		return nav(len(d.eventTable()), "enter to view", "esc to go back")
 	case strings.HasPrefix(key, eventPrefix):

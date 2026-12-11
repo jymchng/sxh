@@ -300,7 +300,8 @@ func TestCompactRecords(t *testing.T) {
 	}
 	f.emit(f.ev("turn.completed", map[string]any{"turn_id": "turn-c1"}))
 	wantRecord(t, f, "compact", "keep the tests", compactedText, "", false)
-	if f.toastText() != "Conversation compacted (ctrl+o for the summary)" {
+	// Claude Code 2.1.341 (live): no notice beside the record.
+	if f.toastText() != "" {
 		t.Fatalf("toast %q", f.toastText())
 	}
 	// Another turn's end is not the compaction's.
@@ -539,7 +540,7 @@ func TestAltScreenFullRepaint(t *testing.T) {
 // Claude Code 2.1.341 draws a command's output with inline Markdown
 // (live: "/output-style `fo*o*` **b**" shows fo*o* as code and b bold,
 // "/plugin help" keeps its one-space indentation and "- " rows); a
-// failure stays plain in the error colour (CMD-90).
+// failure stays plain in the error colour (CMD-91).
 func TestRecordOutputInlineMarkdown(t *testing.T) {
 	f := newFixture(t, daemonlink.RoleApprover)
 	o := f.m.trOptions()

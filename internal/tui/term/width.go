@@ -77,6 +77,21 @@ func Wrap(s string, w int) []string {
 	return lines
 }
 
+// WrapWords is Wrap breaking at spaces only, as Claude Code's wrap-ansi
+// does: a hyphenated word ("/home/sxh-user1", a session id) moves to the
+// next line whole instead of breaking after a hyphen.
+func WrapWords(s string, w int) []string {
+	const keep = "\u2011" // non-breaking hyphen, one cell like "-"
+	if !strings.Contains(s, "-") || strings.Contains(s, keep) {
+		return Wrap(s, w)
+	}
+	lines := Wrap(strings.ReplaceAll(s, "-", keep), w)
+	for i, l := range lines {
+		lines[i] = strings.ReplaceAll(l, keep, "-")
+	}
+	return lines
+}
+
 // leadingMarks returns the byte length of the zero-width combining marks
 // and variation selectors at the start of s.
 func leadingMarks(s string) int {

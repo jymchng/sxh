@@ -3091,24 +3091,27 @@ func (h *Hub) header(env dialogs.Env, w, hgt int) []string {
 }
 
 // movedNotice is Claude Code's line over the list of a hub opened from
-// the session the client started in (agents view 2.1.337): `Your session
-// moved to the background · enter opens it · esc returns to it · ctrl+c
-// twice exits`, ending ` and ends it` for a session that never got a
-// prompt (leaving deletes it), ` and it keeps running` while it works,
+// the session the client started in (agents view 2.1.341): `Your session
+// moved to the background · enter to open · esc to return · ctrl+c twice
+// to exit`, ending ` and end it` for a session that never got a prompt
+// (leaving deletes it), ` and keep it running` while it works,
 // and with nothing once it finished. "" for a root hub and for a hub
 // opened from a session the user reached through a hub.
 func (h *Hub) movedNotice(sep string) string {
 	if !h.o.Moved || h.o.Root || h.o.CameFrom == "" {
 		return ""
 	}
-	b := "Your session moved to the background" + sep + "enter opens it" + sep + "esc returns to it" + sep + "ctrl+c twice exits"
+	// Claude Code 2.1.341's wording (live, after /background): "enter to
+	// open · esc to return · ctrl+c twice to exit and keep it running";
+	// " and end it" is a best guess on the same pattern.
+	b := "Your session moved to the background" + sep + "enter to open" + sep + "esc to return" + sep + "ctrl+c twice to exit"
 	e := h.entries[h.o.CameFrom]
 	switch {
 	case e == nil:
 	case h.endOnExit() != "":
-		b += " and ends it"
+		b += " and end it"
 	case groupOf(e) == GroupRunning || (groupOf(e) == GroupNeedsYou && !e.fresh && e.Status != StatusFailed && e.Status != StatusInterrupted):
-		b += " and it keeps running"
+		b += " and keep it running"
 	}
 	return b
 }

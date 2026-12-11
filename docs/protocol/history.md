@@ -15,6 +15,8 @@ Capability strings (`runtime.capabilities.features`):
 | `context_categories` | `session.context` splits its breakdown into Claude Code's `/context` categories and lists MCP tools, custom agents and skills |
 | `session_fork` | `session.fork` (also `--fork-session`) |
 | `fork_at_item` | `session.fork {at_item_id}` |
+| `session_fork_briefing` | `session.fork {briefing}`: a note the fork's model reads after the copy |
+| `context_auto_window` | `session.context` reports `auto_compact_auto_window` and `context_window_model_default` |
 | `session_rewind` | `session.rewind`, `session.unrewind`, `session.checkpoints`, `conversation.list {include_rewound}` |
 | `file_snapshots` | pre-image snapshots of write tools; `mode: code\|both` rewinds |
 | `session_changes` | `session.changes` (per-turn change sources for `/diff`) |
@@ -298,11 +300,12 @@ Params: `{session_id}` — role observer (read).
 
 ```json
 {"session_id": "ses_…", "provider": "fake", "model": "fake-1",
- "context_window": 200000, "context_window_source": "provider|catalog|config|default",
+ "context_window": 200000, "context_window_source": "provider|catalog|config|model|default",
  "estimated_tokens": 12345, "estimated": true,
  "last_input_tokens": 11800, "last_input_turn_id": "trn_…",
  "threshold": 167000, "auto_compact": true, "auto_compact_ratio": 0,
  "auto_compact_window": 200000, "auto_compact_window_source": "settings",
+ "auto_compact_auto_window": 400000, "context_window_model_default": false,
  "effective_window": 180000,
  "level": "ok|warn|compact|blocked", "percent_left": 42,
  "warn_at": 147000, "blocking_limit": 177000, "context_tokens": 96000,
@@ -331,6 +334,15 @@ compacts or the provider's refusal does (see Automatic compaction);
 Code's warning from them: `N% until auto-compact` (`auto-compact next`
 at 0), `N% context used` when not enforced, `Context low (N% remaining)
 · /compact to free up space` when automatic compaction is off.
+
+`context_window_source` `model` is Claude Code 2.1.341's own window of a
+Claude model (1M for the 4.7+ and 5.x families, 200K for the older ones;
+`[1m]` gives 1M). Feature `context_auto_window`: `auto_compact_auto_window`
+is the window `auto` stands for when Claude Code tunes one below the
+model's (400K for its 1M models: compaction and the TUI's `/context`
+and `/autocompact` measure against it while no window is configured);
+`context_window_model_default` is set for a model whose window Claude
+Code words as "default for this model" (Sonnet 4.6, Opus 4.6).
 
 `estimated_tokens` and every `breakdown` figure are estimates of the next
 request (4 bytes per token) and are labelled so (`estimated: true`).
@@ -393,7 +405,7 @@ invalid value is ignored.
 
 ### `session.fork`
 
-Params: `{session_id, at_turn_id? | at_item_id?, position?: "after"|"before", name?}`
+Params: `{session_id, at_turn_id? | at_item_id?, position?: "after"|"before", name?, briefing?}`
 Role: **controller** on the source (and a controller-level connection).
 Result: the new `Session` (`kind: "fork"`, `parent_session_id`,
 `forked_from_turn_id`).
@@ -409,7 +421,15 @@ plugin's `$.session.load` branches as a turn ends). Items and their turns get ne
 numbers are kept, so compaction ranges stay valid. Configuration and
 workspace are copied. File snapshots are not: a code rewind in the fork
 covers the fork's own changes. Durable `session.forked` is appended to
-**both** sessions in the same transaction as the copy.
+**both** sessions in the same transaction as the copy. The fork's
+metadata gets `name_source: "user"`: its name (given, or Claude Code's
+`<first prompt> (Branch)`) is its own title, shown on the prompt rule and
+never replaced by a generated one. `briefing` (feature
+`session_fork_briefing`, at most 16 KiB) is appended after the copy as
+an `api_system` item (`kind: "fork_briefing"`): model context only, as
+Claude Code's note to a `/fork` of a session in the main checkout ("This
+conversation was forked from a session that is still working in this
+checkout (…)").
 
 `session.forked {session_id, parent_session_id, fork_session_id, at_turn_id, position, through_seq, items_copied, turns_copied, name}`.
 

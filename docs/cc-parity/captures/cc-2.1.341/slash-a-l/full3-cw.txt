@@ -1,0 +1,45 @@
+
+❯ /export                                                                                                               
+  ⎿  Export cancelled
+
+❯ /export                                                                                                               
+  ⎿  Export cancelled
+
+❯ /export                                                                                                               
+  ⎿  Export cancelled
+
+❯ /export                                                                                                               
+  ⎿  Conversation exported to /home/sxh-user1/.cache/slashal/runs/cw/ws/same.txt
+
+❯ /export                                                                                                               
+  ⎿  Export cancelled
+
+❯ /copy                                                                                                                 
+  ⎿  Sent to your terminal's clipboard (3 characters, 1 line)                                 
+     If paste fails, use /tmp/claude-1001/response.md
+
+❯ /diff                                                                                         
+  ⎿  Diff panel hidden                                                                                                  
+
+❯ /ide                                                                                                                  
+  ⎿  Couldn't install the Claude Code extension in VS Code:                                                             
+     Command failed with ENOENT: code --force --install-extension anthropic.claude-code       
+     Executable not found in $PATH: "code"                                                                              
+     To install it yourself, see https://code.claude.com/docs/en/vs-code#install-the-extension
+
+❯ /keybindings                                                                                                          
+  ⎿  Opened /home/sxh-user1/.cache/slashal/runs/cw/home/.claude/keybindings.json in your editor.                   
+
+※ recap: OK. (turn off recaps in /config)
+
+❯ /background                                                                                                           
+
+※ recap: OK. (turn off recaps in /config)                                          
+
+❯ /compact                                                                                                              
+  ⎿  Compacted (ctrl+o to see full summary)                                                                             
+                                                                                               
+─────────────────────────────────────────────────────────────────────────────────────────────────────────────── keepme ─
+❯                                                                                  
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)                                                

@@ -134,7 +134,7 @@ func TestHubCurrentSessionAndGeneratedTitle(t *testing.T) {
 	term.WaitFor(hubPlaceholder)
 	s := term.WaitFor("❯ ✻ current session")
 	for _, want := range []string{
-		"Your session moved to the background · enter opens it · esc returns to it · ctrl+c twice exits and ends it",
+		"Your session moved to the background · enter to open · esc to return · ctrl+c twice to exit and end it",
 		"1 awaiting input", "  Needs input", "enter to return · space to reply",
 	} {
 		if !s.Contains(want) {

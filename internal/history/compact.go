@@ -563,6 +563,10 @@ func (m *Module) contextWindowBase(ctx context.Context, provider, model string) 
 			}
 		}
 	}
+	// A Claude model's window as Claude Code knows it.
+	if cw, ok := providers.ClaudeContextWindows(model); ok {
+		return cw.Window, "model"
+	}
 	return m.cfg.EffectiveContextWindow(), "default"
 }
 

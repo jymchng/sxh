@@ -163,6 +163,7 @@ func (m *Model) openAddDir() tea.Cmd {
 		Help:        []string{"  " + kit.Dim(m.env(), addDirHelp)},
 		Caption:     "Directory path",
 		Placeholder: "../other-project",
+		Prompt:      true,
 		Hint:        "enter to add · esc to cancel",
 		Stay:        true,
 		EmptyErr:    "Give a directory path.",

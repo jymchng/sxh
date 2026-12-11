@@ -209,6 +209,9 @@ func TestRenameUpdatesMirror(t *testing.T) {
 func TestBranchSwitchesToFork(t *testing.T) {
 	f := resumeFixture(t)
 	conversation(f, 1)
+	// A title the user gave is named in "Back to the original" (Claude
+	// Code 2.1.341); a generated one is not (TestGoldenBranchResult).
+	f.emit(f.ev("session.updated", map[string]any{"session_id": "ses-1", "name": "calc-mod", "metadata": map[string]any{"name_source": "user"}}))
 	f.link.Respond("session.fork", map[string]any{"id": "ses-fork", "name": "trybranch", "workspace_path": "/home/dev/src/calc", "status": "ACTIVE"})
 	f.link.Snap = state.Snapshot{Session: state.SessionInfo{ID: "ses-fork", Name: "trybranch", WorkspacePath: "/home/dev/src/calc", Status: "ACTIVE"}}
 	f.command("/branch trybranch")
@@ -255,7 +258,10 @@ func TestForkInBackgroundWithPrompt(t *testing.T) {
 	if len(subs) != 1 || subs[0].Args[0] != "ses_fork1234567890" || subs[0].Args[1] != "summarise the chunks" {
 		t.Fatalf("submit %+v", subs)
 	}
-	f.mustContain("session running · calc-mod · fork1234 · edits this checkout")
+	// Outside a git checkout there is no "edits this checkout" chip
+	// (Claude Code 2.1.341 shows it for a fork sharing the checkout).
+	f.mustContain("session running · calc-mod · fork1234")
+	f.mustNotContain("edits this checkout")
 	// Without a prompt: no turn.
 	g := resumeFixture(t)
 	conversation(g, 1)
@@ -264,7 +270,7 @@ func TestForkInBackgroundWithPrompt(t *testing.T) {
 	if len(g.link.CallsTo("turn.submit")) != 0 {
 		t.Fatal("/fork without a prompt must not start a turn")
 	}
-	g.mustContain("session waiting for a prompt · copy · ses-f2 · edits this checkout")
+	g.mustContain("session waiting for a prompt · copy · ses-f2")
 	// Nothing to copy yet.
 	h := resumeFixture(t)
 	h.command("/fork")
@@ -287,12 +293,12 @@ func TestForkAndBranchRecords(t *testing.T) {
 	wantRecord(t, f, "branch", "", "Couldn't branch the session: disk full", "", false)
 	f.link.Respond("session.fork", map[string]any{"id": "ses_abcdef0123", "name": "calc-mod"})
 	f.command("/fork")
-	wantRecord(t, f, "fork", "", "session waiting for a prompt · calc-mod · abcdef01 · edits this checkout", "system", false)
+	wantRecord(t, f, "fork", "", "session waiting for a prompt · calc-mod · abcdef01", "system", false)
 	// /branch without a name: the name is not quoted.
 	f.link.Respond("session.fork", map[string]any{"id": "ses-fork", "name": "question 1 (Branch)"})
 	f.link.Snap = state.Snapshot{Session: state.SessionInfo{ID: "ses-fork", Name: "question 1 (Branch)", WorkspacePath: "/home/dev/src/calc", Status: "ACTIVE"}}
 	f.command("/branch")
-	wantRecord(t, f, "branch", "", "Branched session. You're now in the new one (ses-fork). Back to the original: /resume ses-1 (\"calc-mod\"), or `sxh -r ses-1` in a new terminal.", "system", false)
+	wantRecord(t, f, "branch", "", "Branched session. You're now in the new one (ses-fork). Back to the original: /resume ses-1, or `sxh -r ses-1` in a new terminal.", "system", false)
 }
 
 func TestBranchGateClosed(t *testing.T) {

@@ -1,0 +1,110 @@
+cw add-dir       |❯ //add-dir
+sw add-dir       |❯ //add-dir
+cw auto-mode-setup|❯ /auto-mode-setup
+sw auto-mode-setup|❯ /auto-mode-setup
+cw autocompact   |❯ /autocompact  [auto|<tokens>]
+sw autocompact   |❯ /autocompact  [auto|<tokens>]
+cw background    |❯ /background  [prompt]
+sw background    |❯ /background  [prompt]
+cw bg            |❯ /bg  [prompt]
+sw bg            |❯ /bg
+cw branch        |❯ /branch  [name]
+sw branch        |❯ /branch  [name]
+cw btw           |❯ /btw  [question]
+sw btw           |❯ /btw  [question]
+cw bug           |❯ /bug  [report]
+sw bug           |❯ /bug  [report]
+cw cd            |❯ /cd  <path>
+sw cd            |❯ /cd  <path>
+cw clear         |❯ /clear  [name]
+sw clear         |❯ /clear  [name]
+cw reset         |❯ /reset  [name]
+sw reset         |❯ /reset
+cw new           |❯ /new  [name]
+sw new           |❯ /new
+cw color         |❯ /color  [red|blue|green|yellow|purple|orange|pink|cyan|default]
+sw color         |❯ /color  [red|blue|green|yellow|purple|orange|pink|cyan|default]
+cw compact       |❯ /compact  <optional custom summarization instructions>
+sw compact       |❯ /compact  <optional custom summarization instructions>
+cw config        |❯ /config  [key=value]
+sw config        |❯ /config  [key=value]
+cw settings      |❯ /settings  [key=value]
+sw settings      |❯ /settings
+cw context       |❯ /context  [all]
+sw context       |❯ /context  [all]
+cw copy          |❯ /copy
+sw copy          |❯ /copy
+cw diff          |❯ /diff
+sw diff          |❯ /diff
+cw effort        |❯ /effort  [low|medium|high|xhigh|max|auto|ultracode [on|off]]
+sw effort        |❯ /effort  [low|medium|high|xhigh|max|auto|ultracode [on|off]]
+cw exit          |❯ /exit
+sw exit          |❯ /exit
+cw quit          |❯ /quit
+sw quit          |❯ /quit
+cw export        |❯ /export  [filename]
+sw export        |❯ /export  [filename]
+cw fast          |❯ /fast  [on|off]
+sw fast          |❯ /fast  [on|off]
+cw feedback      |❯ /feedback  [report]
+sw feedback      |❯ /feedback  [report]
+cw focus         |❯ /focus
+sw focus         |❯ /focus
+cw fork          |❯ /fork  [prompt]
+sw fork          |❯ /fork  [prompt]
+cw goal          |❯ /goal  [<condition> | clear]
+sw goal          |❯ /goal  [<condition> | clear]
+cw help          |❯ /help  [command]
+sw help          |❯ /help  [command]
+cw hooks         |❯ /hooks
+sw hooks         |❯ /hooks
+cw ide           |❯ /ide  [open]
+sw ide           |❯ /ide  [open]
+cw keybindings   |❯ /keybindings
+sw keybindings   |❯ /keybindings
+cw list-agents   |❯ /list-agents
+sw list-agents   |❯ /list-agents
+cw peers         |❯ /peers
+sw peers         |❯ /peers
+cw login         |❯ /login
+sw login         |❯ /login
+cw logout        |❯ /logout
+sw logout        |❯ /logout
+cw batch         |❯ /batch  <instruction>
+sw batch         |❯ /batch  <instruction>
+cw claude-api    |❯ /claude-api
+sw claude-api    |❯ /claude-api
+cw code-review   |❯ /code-review  [low|medium|high|xhigh|max] [--fix] [--comment] [<pr#>|<branch>|<path>] [--max-findings <n>|all]
+sw code-review   |❯ /code-review  [low|medium|high|xhigh|max] [--fix] [--comment] [<pr#>|<branch>|<path>] [--max-findings <n>|all]
+cw dataviz       |❯ /dataviz
+sw dataviz       |❯ /dataviz
+cw debug         |❯ /debug  [issue description]
+sw debug         |❯ /debug  [issue description]
+cw deep-research |❯ /deep-research
+sw deep-research |❯ /deep-research
+cw doctor        |❯ /doctor  [prompt-audit [<path>]]
+sw doctor        |❯ /doctor  [prompt-audit [<path>]]
+cw fewer-permission-prompts|❯ /fewer-permission-prompts
+sw fewer-permission-prompts|❯ /fewer-permission-prompts
+cw init          |❯ /init
+sw init          |❯ /init
+cw insights      |❯ /insights
+sw insights      |❯ /insights
+cw loop          |❯ /loop  [interval] [prompt]
+sw loop          |❯ /loop  [interval] [prompt]
+cw agents        |❯ /agents
+sw agents        |❯ /agents
+cw advisor       |❯ /advisor
+sw advisor       |❯ /advisor
+cw artifacts     |❯ /artifacts
+sw artifacts     |❯ /artifacts  [open|copy] [n]
+cw autofix-pr    |❯ /autofix-pr
+sw autofix-pr    |❯ /autofix-pr
+cw heapdump      |❯ /heapdump
+sw heapdump      |❯ /heapdump
+cw approvals     |❯ /approvals
+sw approvals     |❯ /approvals
+cw hub           |❯ /hub
+sw hub           |❯ /hub
+cw interrupt     |❯ /interrupt
+sw interrupt     |❯ /interrupt

@@ -336,11 +336,12 @@ func TestBackgroundCommand(t *testing.T) {
 	if f.m.Exit().Backgrounded {
 		t.Fatal("backgrounded with nothing to carry on")
 	}
+	// Claude Code 2.1.341: the command is recorded without output and
+	// the agents view opens with "Your session moved to the background".
 	f.command("/background run the tests")
-	if !f.m.Exit().Backgrounded {
-		var p recParams
-		lastParams(t, f.link, "session.record_local_command", &p)
-		t.Fatalf("not backgrounded: %q", p.out())
+	wantRecord(t, f, "background", "run the tests", "", "", false)
+	if f.m.Exit().Backgrounded || f.m.hub() == nil {
+		t.Fatalf("agents view not open (exit %+v)", f.m.Exit())
 	}
 	var upd struct {
 		Metadata map[string]string `json:"metadata"`
@@ -351,6 +352,15 @@ func TestBackgroundCommand(t *testing.T) {
 	}
 	if calls := f.link.CallsTo("turn.submit"); len(calls) != 1 || calls[0].Args[1] != "run the tests" {
 		t.Fatalf("turn.submit %+v", calls)
+	}
+	// With the agents view turned off, sxh exits as Claude Code 2.1.337.
+	t.Setenv("CLAUDE_CODE_DISABLE_AGENT_VIEW", "1")
+	g := cfgFixture(t, nil, withRecords(func(l *daemonlink.FakeLink) {
+		l.Respond("session.update", map[string]any{})
+	}), recFeatures...)
+	g.command("/background run the tests")
+	if !g.m.Exit().Backgrounded {
+		t.Fatal("not backgrounded with the agents view off")
 	}
 }
 

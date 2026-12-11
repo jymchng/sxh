@@ -88,5 +88,5 @@ func (m *Model) customHelpRows() (bundled, custom []dialogs.HelpCommand) {
 }
 
 func helpRow(it composer.MenuItem) dialogs.HelpCommand {
-	return dialogs.HelpCommand{Name: it.Name, ArgHint: it.ArgHint, Description: it.Description}
+	return dialogs.HelpCommand{Name: it.Name, ArgHint: it.ArgHint, Description: strings.TrimPrefix(it.Description, workflowMenuPrefix)}
 }

@@ -35,8 +35,13 @@ type Context struct {
 	CompactDisabled         bool   `json:"compact_disabled,omitempty"`
 	AutoCompactWindow       int64  `json:"auto_compact_window,omitempty"`
 	AutoCompactWindowSource string `json:"auto_compact_window_source,omitempty"`
-	Items                   int    `json:"items"`
-	Compactions             int    `json:"compactions"`
+	// AutoCompactAutoWindow is the window "auto" stands for when it is
+	// below the model's (Claude Code: "auto (400k tokens)");
+	// ContextWindowModelDefault words the window as the model's default.
+	AutoCompactAutoWindow     int64 `json:"auto_compact_auto_window,omitempty"`
+	ContextWindowModelDefault bool  `json:"context_window_model_default,omitempty"`
+	Items                     int   `json:"items"`
+	Compactions               int   `json:"compactions"`
 	// The details of feature context_categories: MCP tools (loaded and
 	// deferred), custom agent types, listed skills; ToolSearch: tool
 	// definitions load on demand.
@@ -408,4 +413,21 @@ func Styled(lines []string) []string {
 		out = append(out, theme.Spec{Bold: true}.Render(m[1])+strings.Repeat(" ", col-len([]rune(m[1])))+m[3])
 	}
 	return out
+}
+
+// Window is the auto-compact window in force, which Claude Code's
+// /context measures the context against ("23.1k/400k tokens" for Opus
+// 5.5 on auto): a configured window below the model's, else the tuned
+// auto window, else the model's.
+func (c Context) Window() int64 {
+	w := c.ContextWindow
+	switch {
+	case c.AutoCompactWindowSource != "" && c.AutoCompactWindowSource != "auto":
+		if c.AutoCompactWindow > 0 && c.AutoCompactWindow < w {
+			w = c.AutoCompactWindow
+		}
+	case c.AutoCompactAutoWindow > 0 && c.AutoCompactAutoWindow < w:
+		w = c.AutoCompactAutoWindow
+	}
+	return w
 }

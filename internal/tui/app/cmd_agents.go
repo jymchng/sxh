@@ -133,14 +133,15 @@ func init() {
 	})
 }
 
-// agentsRemovedText is Claude Code 2.1.337's /agents output with sxh's
-// paths ("Claude" -> "the model"; the docs line, a Claude Code page, is
-// dropped).
+// agentsRemovedText is Claude Code 2.1.341's /agents output with sxh's
+// paths ("Claude" -> "the model"). The docs line stays Claude Code's
+// page: sxh reads the same agent files (live 2026-12-11).
 const agentsRemovedText = "The /agents wizard has been removed.\n\n" +
 	"Ask the model to create or update subagents for you (e.g. \"create a code-reviewer subagent that ...\"),\n" +
 	"or edit the files directly:\n" +
 	"  • .sxh/agents/          (this project)\n" +
-	"  • ~/.sxh/agents/        (all projects)"
+	"  • ~/.sxh/agents/        (all projects)\n\n" +
+	"Docs: https://code.claude.com/docs/en/sub-agents"
 
 // viewChild shows a child's transcript (AGENT-07); Esc returns.
 func (m *Model) viewChild(childID string) tea.Cmd { return m.openChild(childID, false) }

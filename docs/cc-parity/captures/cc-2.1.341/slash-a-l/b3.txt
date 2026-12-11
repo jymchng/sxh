@@ -1,0 +1,500 @@
+=================== cw: /branch mybranch
+  ⎿  Path /nonexistent/x was not found.
+❯ /add-dir /home/sxh-user1/.cache/slashal/extra
+  ⎿  Did not add /home/sxh-user1/.cache/slashal/extra as a working directory.
+❯ /autocompact
+  ⎿  Auto-compact window for Opus 5.5 unchanged: auto (400k tokens)
+❯ /autocompact auto
+  ⎿  Auto-compact window for Opus 5.5 set to auto (400k tokens)
+❯ /autocompact 50000
+  ⎿  Couldn't parse '50000'. Expected 'auto' or at least 100k tokens (e.g. 500k, 200000, or 200 as shorthand)
+❯ /autocompact foo
+  ⎿  Couldn't parse 'foo'. Expected 'auto' or at least 100k tokens (e.g. 500k, 200000, or 200 as shorthand)
+❯ /btw
+  ⎿  Usage: /btw <your question>
+❯ /branch
+  ⎿  Branched session. You're now in the new one (7bc353ff-bafb-48bb-a6f3-71af920c9a96). Back to the original: /resume
+     176d2168-2907-42a9-9932-0775f18802cd, or claude -r 176d2168-2907-42a9-9932-0775f18802cd in a new terminal.
+❯ /add-dir
+  ⎿  Did not add a working directory.
+❯ /add-dir
+  ⎿  Did not add a working directory.
+❯ /branch mybranch
+  ⎿  Branched session "mybranch". You're now in the new one (92f9f96d-4930-41f8-b8fd-fe00b38d8170). Back to the
+     original: /resume 7bc353ff-bafb-48bb-a6f3-71af920c9a96 ("hello there (Branch)"), or claude -r
+     7bc353ff-bafb-48bb-a6f3-71af920c9a96 in a new terminal.
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== sw: /branch mybranch
+❯ /add-dir /home/sxh-user1/.cache/slashal/extra
+  ⎿  Did not add /home/sxh-user1/.cache/slashal/extra as a working directory.
+❯ /autocompact
+  ⎿  Auto-compact window for claude-opus-5-5 unchanged: 1m tokens (default for an unrecognized model)
+❯ /autocompact auto
+  ⎿  Auto-compact window for claude-opus-5-5 set to auto
+❯ /autocompact 50000
+  ⎿  Couldn't parse '50000'. Expected 'auto' or at least 100k tokens (e.g. 500k, 200000, or 200 as shorthand)
+❯ /autocompact foo
+  ⎿  Couldn't parse 'foo'. Expected 'auto' or at least 100k tokens (e.g. 500k, 200000, or 200 as shorthand)
+❯ /btw
+  ⎿  Usage: /btw <your question>
+❯ /branch
+  ⎿  Branched session. You're now in the new one (ses_87ea9cb6585f47ba618aa2a7). Back to the original: /resume
+     ses_d030e91d523c63196fd7d8a0 ("ws-1211-0241"), or `sxh -r ses_d030e91d523c63196fd7d8a0` in a new terminal.
+❯ /add-dir
+  ⎿  Did not add a working directory.
+❯ /add-dir
+  ⎿  Did not add a working directory.
+❯ /branch mybranch
+  ⎿  Branched session "mybranch". You're now in the new one (ses_4e07a5bd8fc0065aed3805eb). Back to the original:
+     /resume ses_87ea9cb6585f47ba618aa2a7 ("hello there (Branch)"), or `sxh -r ses_87ea9cb6585f47ba618aa2a7` in a new
+     terminal.
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+❯ /branch mybranch
+  ⎿  Branched session "mybranch". You're now in the new one (92f9f96d-4930-41f8-b8fd-fe00b38d8170). Back to the
+     original: /resume 7bc353ff-bafb-48bb-a6f3-71af920c9a96 ("hello there (Branch)"), or claude -r
+     7bc353ff-bafb-48bb-a6f3-71af920c9a96 in a new terminal.
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+  ⎿  Branched session "mybranch". You're now in the new one (ses_4e07a5bd8fc0065aed3805eb). Back to the original:
+     /resume ses_87ea9cb6585f47ba618aa2a7 ("hello there (Branch)"), or `sxh -r ses_87ea9cb6585f47ba618aa2a7` in a new
+     terminal.
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /btw what is 2+2
+  ⎿  Path /nonexistent/x was not found.
+❯ /add-dir /home/sxh-user1/.cache/slashal/extra
+  ⎿  Did not add /home/sxh-user1/.cache/slashal/extra as a working directory.
+❯ /autocompact
+  ⎿  Auto-compact window for Opus 5.5 unchanged: auto (400k tokens)
+❯ /autocompact auto
+  ⎿  Auto-compact window for Opus 5.5 set to auto (400k tokens)
+❯ /autocompact 50000
+  ⎿  Couldn't parse '50000'. Expected 'auto' or at least 100k tokens (e.g. 500k, 200000, or 200 as shorthand)
+❯ /autocompact foo
+  ⎿  Couldn't parse 'foo'. Expected 'auto' or at least 100k tokens (e.g. 500k, 200000, or 200 as shorthand)
+❯ /btw
+  ⎿  Usage: /btw <your question>
+❯ /branch
+  ⎿  Branched session. You're now in the new one (7bc353ff-bafb-48bb-a6f3-71af920c9a96). Back to the original: /resume
+     176d2168-2907-42a9-9932-0775f18802cd, or claude -r 176d2168-2907-42a9-9932-0775f18802cd in a new terminal.
+❯ /add-dir
+  ⎿  Did not add a working directory.
+❯ /add-dir
+  ⎿  Did not add a working directory.
+❯ /branch mybranch
+  ⎿  Branched session "mybranch". You're now in the new one (92f9f96d-4930-41f8-b8fd-fe00b38d8170). Back to the
+     original: /resume 7bc353ff-bafb-48bb-a6f3-71af920c9a96 ("hello there (Branch)"), or claude -r
+     7bc353ff-bafb-48bb-a6f3-71af920c9a96 in a new terminal.
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  /btw what is 2+2
+    OK.
+  c to copy · f to fork · esc to close
+=================== sw: /btw what is 2+2
+  ⎿  Path /nonexistent/x was not found.
+❯ /add-dir /home/sxh-user1/.cache/slashal/extra
+  ⎿  Did not add /home/sxh-user1/.cache/slashal/extra as a working directory.
+❯ /autocompact
+  ⎿  Auto-compact window for claude-opus-5-5 unchanged: 1m tokens (default for an unrecognized model)
+❯ /autocompact auto
+  ⎿  Auto-compact window for claude-opus-5-5 set to auto
+❯ /autocompact 50000
+  ⎿  Couldn't parse '50000'. Expected 'auto' or at least 100k tokens (e.g. 500k, 200000, or 200 as shorthand)
+❯ /autocompact foo
+  ⎿  Couldn't parse 'foo'. Expected 'auto' or at least 100k tokens (e.g. 500k, 200000, or 200 as shorthand)
+❯ /btw
+  ⎿  Usage: /btw <your question>
+❯ /branch
+  ⎿  Branched session. You're now in the new one (ses_87ea9cb6585f47ba618aa2a7). Back to the original: /resume
+     ses_d030e91d523c63196fd7d8a0 ("ws-1211-0241"), or `sxh -r ses_d030e91d523c63196fd7d8a0` in a new terminal.
+❯ /add-dir
+  ⎿  Did not add a working directory.
+❯ /add-dir
+  ⎿  Did not add a working directory.
+❯ /branch mybranch
+  ⎿  Branched session "mybranch". You're now in the new one (ses_4e07a5bd8fc0065aed3805eb). Back to the original:
+     /resume ses_87ea9cb6585f47ba618aa2a7 ("hello there (Branch)"), or `sxh -r ses_87ea9cb6585f47ba618aa2a7` in a new
+     terminal.
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  /btw what is 2+2
+    OK.
+  c to copy · f to fork · esc to close
+----- cw after Esc
+❯ /branch mybranch
+  ⎿  Branched session "mybranch". You're now in the new one (92f9f96d-4930-41f8-b8fd-fe00b38d8170). Back to the
+     original: /resume 7bc353ff-bafb-48bb-a6f3-71af920c9a96 ("hello there (Branch)"), or claude -r
+     7bc353ff-bafb-48bb-a6f3-71af920c9a96 in a new terminal.
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+❯ /branch mybranch
+  ⎿  Branched session "mybranch". You're now in the new one (ses_4e07a5bd8fc0065aed3805eb). Back to the original:
+     /resume ses_87ea9cb6585f47ba618aa2a7 ("hello there (Branch)"), or `sxh -r ses_87ea9cb6585f47ba618aa2a7` in a new
+     terminal.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /bug
+  ⎿  Did not add /home/sxh-user1/.cache/slashal/extra as a working directory.
+❯ /autocompact
+  ⎿  Auto-compact window for Opus 5.5 unchanged: auto (400k tokens)
+❯ /autocompact auto
+  ⎿  Auto-compact window for Opus 5.5 set to auto (400k tokens)
+❯ /autocompact 50000
+  ⎿  Couldn't parse '50000'. Expected 'auto' or at least 100k tokens (e.g. 500k, 200000, or 200 as shorthand)
+❯ /autocompact foo
+  ⎿  Couldn't parse 'foo'. Expected 'auto' or at least 100k tokens (e.g. 500k, 200000, or 200 as shorthand)
+❯ /btw
+  ⎿  Usage: /btw <your question>
+❯ /branch
+  ⎿  Branched session. You're now in the new one (7bc353ff-bafb-48bb-a6f3-71af920c9a96). Back to the original: /resume
+     176d2168-2907-42a9-9932-0775f18802cd, or claude -r 176d2168-2907-42a9-9932-0775f18802cd in a new terminal.
+❯ /add-dir
+  ⎿  Did not add a working directory.
+❯ /add-dir
+  ⎿  Did not add a working directory.
+❯ /branch mybranch
+  ⎿  Branched session "mybranch". You're now in the new one (92f9f96d-4930-41f8-b8fd-fe00b38d8170). Back to the
+     original: /resume 7bc353ff-bafb-48bb-a6f3-71af920c9a96 ("hello there (Branch)"), or claude -r
+     7bc353ff-bafb-48bb-a6f3-71af920c9a96 in a new terminal.
+❯ /bug
+  ⎿  /bug has been disabled via the CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC environment variable
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== sw: /bug
+❯ /add-dir /home/sxh-user1/.cache/slashal/extra
+  ⎿  Did not add /home/sxh-user1/.cache/slashal/extra as a working directory.
+❯ /autocompact
+  ⎿  Auto-compact window for claude-opus-5-5 unchanged: 1m tokens (default for an unrecognized model)
+❯ /autocompact auto
+  ⎿  Auto-compact window for claude-opus-5-5 set to auto
+❯ /autocompact 50000
+  ⎿  Couldn't parse '50000'. Expected 'auto' or at least 100k tokens (e.g. 500k, 200000, or 200 as shorthand)
+❯ /autocompact foo
+  ⎿  Couldn't parse 'foo'. Expected 'auto' or at least 100k tokens (e.g. 500k, 200000, or 200 as shorthand)
+❯ /btw
+  ⎿  Usage: /btw <your question>
+❯ /branch
+  ⎿  Branched session. You're now in the new one (ses_87ea9cb6585f47ba618aa2a7). Back to the original: /resume
+     ses_d030e91d523c63196fd7d8a0 ("ws-1211-0241"), or `sxh -r ses_d030e91d523c63196fd7d8a0` in a new terminal.
+❯ /add-dir
+  ⎿  Did not add a working directory.
+❯ /add-dir
+  ⎿  Did not add a working directory.
+❯ /branch mybranch
+  ⎿  Branched session "mybranch". You're now in the new one (ses_4e07a5bd8fc0065aed3805eb). Back to the original:
+     /resume ses_87ea9cb6585f47ba618aa2a7 ("hello there (Branch)"), or `sxh -r ses_87ea9cb6585f47ba618aa2a7` in a new
+     terminal.
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Submit feedback / bug report
+  Describe the issue
+  │ ▏
+  enter to continue · esc to cancel
+----- cw after Esc
+     original: /resume 7bc353ff-bafb-48bb-a6f3-71af920c9a96 ("hello there (Branch)"), or claude -r
+     7bc353ff-bafb-48bb-a6f3-71af920c9a96 in a new terminal.
+❯ /bug
+  ⎿  /bug has been disabled via the CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC environment variable
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+     /resume ses_87ea9cb6585f47ba618aa2a7 ("hello there (Branch)"), or `sxh -r ses_87ea9cb6585f47ba618aa2a7` in a new
+     terminal.
+❯ /bug
+  ⎿  Feedback cancelled
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /cd
+  ⎿  Auto-compact window for Opus 5.5 unchanged: auto (400k tokens)
+❯ /autocompact auto
+  ⎿  Auto-compact window for Opus 5.5 set to auto (400k tokens)
+❯ /autocompact 50000
+  ⎿  Couldn't parse '50000'. Expected 'auto' or at least 100k tokens (e.g. 500k, 200000, or 200 as shorthand)
+❯ /autocompact foo
+  ⎿  Couldn't parse 'foo'. Expected 'auto' or at least 100k tokens (e.g. 500k, 200000, or 200 as shorthand)
+❯ /btw
+  ⎿  Usage: /btw <your question>
+❯ /branch
+  ⎿  Branched session. You're now in the new one (7bc353ff-bafb-48bb-a6f3-71af920c9a96). Back to the original: /resume
+     176d2168-2907-42a9-9932-0775f18802cd, or claude -r 176d2168-2907-42a9-9932-0775f18802cd in a new terminal.
+❯ /add-dir
+  ⎿  Did not add a working directory.
+❯ /add-dir
+  ⎿  Did not add a working directory.
+❯ /branch mybranch
+  ⎿  Branched session "mybranch". You're now in the new one (92f9f96d-4930-41f8-b8fd-fe00b38d8170). Back to the
+     original: /resume 7bc353ff-bafb-48bb-a6f3-71af920c9a96 ("hello there (Branch)"), or claude -r
+     7bc353ff-bafb-48bb-a6f3-71af920c9a96 in a new terminal.
+❯ /bug
+  ⎿  /bug has been disabled via the CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC environment variable
+❯ /cd
+  ⎿  Usage: /cd <path>
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== sw: /cd
+  ⎿  Auto-compact window for claude-opus-5-5 unchanged: 1m tokens (default for an unrecognized model)
+❯ /autocompact auto
+  ⎿  Auto-compact window for claude-opus-5-5 set to auto
+❯ /autocompact 50000
+  ⎿  Couldn't parse '50000'. Expected 'auto' or at least 100k tokens (e.g. 500k, 200000, or 200 as shorthand)
+❯ /autocompact foo
+  ⎿  Couldn't parse 'foo'. Expected 'auto' or at least 100k tokens (e.g. 500k, 200000, or 200 as shorthand)
+❯ /btw
+  ⎿  Usage: /btw <your question>
+❯ /branch
+  ⎿  Branched session. You're now in the new one (ses_87ea9cb6585f47ba618aa2a7). Back to the original: /resume
+     ses_d030e91d523c63196fd7d8a0 ("ws-1211-0241"), or `sxh -r ses_d030e91d523c63196fd7d8a0` in a new terminal.
+❯ /add-dir
+  ⎿  Did not add a working directory.
+❯ /add-dir
+  ⎿  Did not add a working directory.
+❯ /branch mybranch
+  ⎿  Branched session "mybranch". You're now in the new one (ses_4e07a5bd8fc0065aed3805eb). Back to the original:
+     /resume ses_87ea9cb6585f47ba618aa2a7 ("hello there (Branch)"), or `sxh -r ses_87ea9cb6585f47ba618aa2a7` in a new
+     terminal.
+❯ /bug
+  ⎿  Feedback cancelled
+❯ /cd
+  ⎿  Usage: /cd <path>
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+❯ /bug
+  ⎿  /bug has been disabled via the CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC environment variable
+❯ /cd
+  ⎿  Usage: /cd <path>
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+❯ /bug
+  ⎿  Feedback cancelled
+❯ /cd
+  ⎿  Usage: /cd <path>
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /cd /nonexistent
+  ⎿  Auto-compact window for Opus 5.5 set to auto (400k tokens)
+❯ /autocompact 50000
+  ⎿  Couldn't parse '50000'. Expected 'auto' or at least 100k tokens (e.g. 500k, 200000, or 200 as shorthand)
+❯ /autocompact foo
+  ⎿  Couldn't parse 'foo'. Expected 'auto' or at least 100k tokens (e.g. 500k, 200000, or 200 as shorthand)
+❯ /btw
+  ⎿  Usage: /btw <your question>
+❯ /branch
+  ⎿  Branched session. You're now in the new one (7bc353ff-bafb-48bb-a6f3-71af920c9a96). Back to the original: /resume
+     176d2168-2907-42a9-9932-0775f18802cd, or claude -r 176d2168-2907-42a9-9932-0775f18802cd in a new terminal.
+❯ /add-dir
+  ⎿  Did not add a working directory.
+❯ /add-dir
+  ⎿  Did not add a working directory.
+❯ /branch mybranch
+  ⎿  Branched session "mybranch". You're now in the new one (92f9f96d-4930-41f8-b8fd-fe00b38d8170). Back to the
+     original: /resume 7bc353ff-bafb-48bb-a6f3-71af920c9a96 ("hello there (Branch)"), or claude -r
+     7bc353ff-bafb-48bb-a6f3-71af920c9a96 in a new terminal.
+❯ /bug
+  ⎿  /bug has been disabled via the CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC environment variable
+❯ /cd
+  ⎿  Usage: /cd <path>
+❯ /cd /nonexistent
+  ⎿  Couldn't find a directory at /nonexistent.
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== sw: /cd /nonexistent
+  ⎿  Auto-compact window for claude-opus-5-5 set to auto
+❯ /autocompact 50000
+  ⎿  Couldn't parse '50000'. Expected 'auto' or at least 100k tokens (e.g. 500k, 200000, or 200 as shorthand)
+❯ /autocompact foo
+  ⎿  Couldn't parse 'foo'. Expected 'auto' or at least 100k tokens (e.g. 500k, 200000, or 200 as shorthand)
+❯ /btw
+  ⎿  Usage: /btw <your question>
+❯ /branch
+  ⎿  Branched session. You're now in the new one (ses_87ea9cb6585f47ba618aa2a7). Back to the original: /resume
+     ses_d030e91d523c63196fd7d8a0 ("ws-1211-0241"), or `sxh -r ses_d030e91d523c63196fd7d8a0` in a new terminal.
+❯ /add-dir
+  ⎿  Did not add a working directory.
+❯ /add-dir
+  ⎿  Did not add a working directory.
+❯ /branch mybranch
+  ⎿  Branched session "mybranch". You're now in the new one (ses_4e07a5bd8fc0065aed3805eb). Back to the original:
+     /resume ses_87ea9cb6585f47ba618aa2a7 ("hello there (Branch)"), or `sxh -r ses_87ea9cb6585f47ba618aa2a7` in a new
+     terminal.
+❯ /bug
+  ⎿  Feedback cancelled
+❯ /cd
+  ⎿  Usage: /cd <path>
+❯ /cd /nonexistent
+  ⎿  Couldn't find a directory at /nonexistent.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+❯ /cd
+  ⎿  Usage: /cd <path>
+❯ /cd /nonexistent
+  ⎿  Couldn't find a directory at /nonexistent.
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+❯ /cd
+  ⎿  Usage: /cd <path>
+❯ /cd /nonexistent
+  ⎿  Couldn't find a directory at /nonexistent.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /cd /home/sxh-user1/.cache/slashal/extra
+❯ /btw
+  ⎿  Usage: /btw <your question>
+❯ /branch
+  ⎿  Branched session. You're now in the new one (7bc353ff-bafb-48bb-a6f3-71af920c9a96). Back to the original: /resume
+     176d2168-2907-42a9-9932-0775f18802cd, or claude -r 176d2168-2907-42a9-9932-0775f18802cd in a new terminal.
+❯ /add-dir
+  ⎿  Did not add a working directory.
+❯ /add-dir
+  ⎿  Did not add a working directory.
+❯ /branch mybranch
+  ⎿  Branched session "mybranch". You're now in the new one (92f9f96d-4930-41f8-b8fd-fe00b38d8170). Back to the
+     original: /resume 7bc353ff-bafb-48bb-a6f3-71af920c9a96 ("hello there (Branch)"), or claude -r
+     7bc353ff-bafb-48bb-a6f3-71af920c9a96 in a new terminal.
+❯ /bug
+  ⎿  /bug has been disabled via the CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC environment variable
+❯ /cd
+  ⎿  Usage: /cd <path>
+❯ /cd /nonexistent
+  ⎿  Couldn't find a directory at /nonexistent.
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+   Moving to a new directory:
+   /home/sxh-user1/.cache/slashal/extra
+   This session hasn't worked here before. Is this a directory you created or one you trust?
+   Claude Code'll be able to read, edit, and execute files here.
+   Security guide
+   ❯ No, stay put
+     Yes, move here
+   enter to confirm · esc to cancel
+=================== sw: /cd /home/sxh-user1/.cache/slashal/extra
+❯ /btw
+  ⎿  Usage: /btw <your question>
+❯ /branch
+  ⎿  Branched session. You're now in the new one (ses_87ea9cb6585f47ba618aa2a7). Back to the original: /resume
+     ses_d030e91d523c63196fd7d8a0 ("ws-1211-0241"), or `sxh -r ses_d030e91d523c63196fd7d8a0` in a new terminal.
+❯ /add-dir
+  ⎿  Did not add a working directory.
+❯ /add-dir
+  ⎿  Did not add a working directory.
+❯ /branch mybranch
+  ⎿  Branched session "mybranch". You're now in the new one (ses_4e07a5bd8fc0065aed3805eb). Back to the original:
+     /resume ses_87ea9cb6585f47ba618aa2a7 ("hello there (Branch)"), or `sxh -r ses_87ea9cb6585f47ba618aa2a7` in a new
+     terminal.
+❯ /bug
+  ⎿  Feedback cancelled
+❯ /cd
+  ⎿  Usage: /cd <path>
+❯ /cd /nonexistent
+  ⎿  Couldn't find a directory at /nonexistent.
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Moving to a new directory:
+  /home/sxh-user1/.cache/slashal/extra
+  This session hasn't worked here before. Is this a directory you created or one you trust?
+  sxh'll be able to read, edit, and execute files here.
+  Security guide
+  ❯ No, stay put
+    Yes, move here
+  enter to confirm · esc to cancel
+----- cw after Esc
+❯ /cd /nonexistent
+  ⎿  Couldn't find a directory at /nonexistent.
+❯ /cd /home/sxh-user1/.cache/slashal/extra
+  ⎿  Staying in /home/sxh-user1/.cache/slashal/runs/cw/ws
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+❯ /cd /nonexistent
+  ⎿  Couldn't find a directory at /nonexistent.
+❯ /cd /home/sxh-user1/.cache/slashal/extra
+  ⎿  Staying in /home/sxh-user1/.cache/slashal/runs/sw/ws
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /clear
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /home/sxh-user1/.cache/slashal/runs/cw/ws
+▎ Auto mode is now Claude Code's default permission mode.
+▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and
+▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ /clear
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== sw: /clear
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.82 · sxh-daemon v0.1.82
+ ▀▀▄   █   █▀▀▄  Opus 5.5 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  /home/sxh-user1/.cache/slashal/runs/sw/ws
+▎ Auto mode is now sxh's default permission mode.
+▎ Auto mode lets sxh handle permission prompts automatically. sxh checks each tool call for risky actions and prompt
+▎ injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and
+▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ /clear
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+▎ Auto mode lets sxh handle permission prompts automatically. sxh checks each tool call for risky actions and prompt
+▎ injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

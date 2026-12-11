@@ -65,9 +65,11 @@ const (
 )
 
 // Help is the /help pane: tabs General, Commands and Custom commands
-// (Claude Code 2.1.337). The list tabs open in search mode: typing
-// filters by name, ↓ moves into the list, ↑ on its first row returns to
-// the search field.
+// (Claude Code 2.1.341). A list tab opens with the focus on the tabs
+// (typing does nothing, ↓ enters the search field); in the search field
+// typing filters by name, ↑ returns to the tabs, ↓ moves into the list,
+// Esc clears the query or goes back to the tabs; in the list ↑ on its
+// first row returns to the search field.
 type Help struct {
 	tabs     Tabs
 	commands []HelpCommand
@@ -76,7 +78,7 @@ type Help struct {
 	// 0 uses the pane height.
 	Rows   func() int
 	query  [3]string
-	inList [3]bool // focus in the list rather than the search field
+	focus  [3]int // helpTabs, helpSearch or helpList
 	cursor [3]int
 	offset int
 }
@@ -117,10 +119,23 @@ func (d *Help) list() []HelpCommand {
 	return out
 }
 
+// The focus of a list tab.
+const (
+	helpTabs = iota
+	helpSearch
+	helpList
+)
+
 // searching reports whether the search field has the focus.
 func (d *Help) searching() bool {
 	i := d.tabs.Index
-	return i > 0 && len(d.all()) > 0 && !d.inList[i]
+	return i > 0 && len(d.all()) > 0 && d.focus[i] == helpSearch
+}
+
+// inList reports whether the list has the focus.
+func (d *Help) inList() bool {
+	i := d.tabs.Index
+	return i > 0 && len(d.all()) > 0 && d.focus[i] == helpList
 }
 
 // SearchOwnsEsc: Esc clears a non-empty query instead of closing.
@@ -146,6 +161,7 @@ func (d *Help) HandleAction(env Env, a keymap.Action, key string) (bool, tea.Cmd
 	}
 	if d.tabs.Action(a) {
 		d.offset = 0
+		d.focus[d.tabs.Index] = helpTabs
 		return true, nil
 	}
 	switch a {
@@ -154,17 +170,24 @@ func (d *Help) HandleAction(env Env, a keymap.Action, key string) (bool, tea.Cmd
 			d.query[i], d.cursor[i] = "", 0
 			return true, nil
 		}
+		if d.searching() {
+			d.focus[i] = helpTabs // "esc to go back"
+			return true, nil
+		}
 		return true, Close(d.ID(), "") // "Help dialog dismissed": dropped in fullscreen
 	case keymap.SelectPrev:
 		if i == 0 {
 			return true, nil
 		}
-		if d.inList[i] {
+		switch d.focus[i] {
+		case helpList:
 			if d.cursor[i] == 0 {
-				d.inList[i] = false
+				d.focus[i] = helpSearch
 			} else {
 				d.cursor[i]--
 			}
+		case helpSearch:
+			d.focus[i] = helpTabs
 		}
 		return true, nil
 	case keymap.SelectNext:
@@ -172,12 +195,19 @@ func (d *Help) HandleAction(env Env, a keymap.Action, key string) (bool, tea.Cmd
 			return true, nil
 		}
 		n := len(d.list())
-		if !d.inList[i] {
-			if n > 0 {
-				d.inList[i], d.cursor[i] = true, 0
+		switch d.focus[i] {
+		case helpTabs:
+			if len(d.all()) > 0 {
+				d.focus[i] = helpSearch
 			}
-		} else if d.cursor[i] < n-1 {
-			d.cursor[i]++
+		case helpSearch:
+			if n > 0 {
+				d.focus[i], d.cursor[i] = helpList, 0
+			}
+		default:
+			if d.cursor[i] < n-1 {
+				d.cursor[i]++
+			}
 		}
 		return true, nil
 	}
@@ -201,15 +231,17 @@ func (d *Help) HandleKey(env Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
 		return true, nil
 	case i == 0 || len(d.all()) == 0:
 		return true, nil
+	case d.focus[i] == helpTabs:
+		return true, nil // the tabs take no text
 	case msg.Code == tea.KeyBackspace:
 		if r := []rune(d.query[i]); len(r) > 0 {
 			d.query[i] = string(r[:len(r)-1])
 			d.cursor[i] = 0
 		}
-		d.inList[i] = false
+		d.focus[i] = helpSearch
 		return true, nil
 	case msg.Text != "" && msg.Mod&(tea.ModCtrl|tea.ModAlt) == 0:
-		d.inList[i] = false
+		d.focus[i] = helpSearch
 		d.typeText(msg.Text)
 		return true, nil
 	}
@@ -218,10 +250,10 @@ func (d *Help) HandleKey(env Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
 
 // Paste types pasted text into the search field.
 func (d *Help) Paste(text string) bool {
-	if d.tabs.Index == 0 || len(d.all()) == 0 {
+	if d.tabs.Index == 0 || len(d.all()) == 0 || d.focus[d.tabs.Index] == helpTabs {
 		return false
 	}
-	d.inList[d.tabs.Index] = false
+	d.focus[d.tabs.Index] = helpSearch
 	d.typeText(strings.ReplaceAll(text, "\n", " "))
 	return true
 }
@@ -242,27 +274,43 @@ func (d *Help) View(env Env, w, h int) []string {
 	th := env.Theme
 	rows := d.rows(h)
 	tall := rows >= helpTallRows
+	// The tabs are drawn blurred while the search field or the list has
+	// the focus.
+	d.tabs.Blurred = d.searching() || d.inList()
 	body := []string{d.tabs.View(th, w), ""}
 	footer := []string{"", "  For more help: " + HelpDocs}
 	if tall {
 		footer = append(footer, "", "  "+th.Render(theme.Subtle, "Something else? Use /feedback to report bugs or request features."))
 	}
-	hint := "←/→ to switch · esc to close"
-	if d.searchOwnsEsc() {
-		hint = "esc to clear"
-	}
 	i := d.tabs.Index
+	hint := "←/→ to switch · esc to close"
+	switch {
+	case i == 0 || len(d.all()) == 0:
+	case d.searchOwnsEsc():
+		hint = "esc to clear"
+	case d.searching():
+		hint = "↓ to navigate · ←/→ to switch · esc to go back"
+	case d.inList():
+		hint = "↑/↓ to navigate · ←/→ to switch · esc to close"
+	default:
+		hint = "↓ to navigate · ←/→ to switch · esc to close"
+	}
 	switch {
 	case i == 0:
 		body = append(body, Indent(HelpIntro, w-2, 2)...)
 		if tall {
-			body = append(body, "  "+th.Render(theme.Subtle, "New here? Run ")+th.Render(theme.Suggestion, "/powerup")+th.Render(theme.Subtle, " to learn the features most people miss."))
+			body = append(body, "", "  "+th.Render(theme.Subtle, "New here? Run ")+th.Render(theme.Suggestion, "/powerup")+th.Render(theme.Subtle, " to learn the features most people miss."))
 		}
 		if tall || (rows >= helpGapRows && w >= 80) {
 			body = append(body, "")
 		}
 		body = append(body, "  "+th.Render(theme.TextStrong, "Shortcuts"))
-		body = append(body, Columns(ShortcutEntries(env), w, 2)...)
+		// Claude Code's three columns, as the ? panel.
+		if cols := shortcutColumns(env, w); cols != nil {
+			body = append(body, cols...)
+		} else {
+			body = append(body, Columns(ShortcutEntries(env), w, 2)...)
+		}
 	case len(d.all()) == 0:
 		body = append(body, "  No custom commands yet")
 		body = append(body, "  "+th.Render(theme.Subtle, "Add a command as a SKILL.md file in .sxh/skills/<name>/"))
@@ -278,8 +326,12 @@ func (d *Help) View(env Env, w, h int) []string {
 		for _, c := range list {
 			nameW = max(nameW, term.Width("/"+c.Name))
 		}
-		nameW = min(nameW+2, max(w/2, 12))
+		// The longest name and three cells (Claude Code 2.1.341).
+		nameW = min(nameW+3, max(w/2, 12))
 		room := max(h-1-len(body)-len(footer)-2, 1)
+		if len(list) > room && room > 1 {
+			room-- // the "↓ N more" row
+		}
 		cur := d.cursor[i]
 		if cur < d.offset {
 			d.offset = cur
@@ -292,18 +344,25 @@ func (d *Help) View(env Env, w, h int) []string {
 		}
 		end := min(d.offset+room, len(list))
 		for k, c := range list[d.offset:end] {
-			sel := d.inList[i] && d.offset+k == cur
+			// The list's row is marked: dim while the focus is above it,
+			// in the suggestion colour (with the name) once in the list.
+			at := d.offset+k == cur
 			mark := "  "
-			if sel {
-				mark = env.Glyphs.Prompt + " "
-			}
 			name := term.PadRight("/"+c.Name, nameW)
-			desc := term.Truncate(kitClean(c.Description), max(w-4-nameW, 1))
-			if sel {
-				body = append(body, "  "+th.Render(theme.Suggestion, mark+name+desc))
-			} else {
-				body = append(body, "  "+mark+name+th.Render(theme.Subtle, desc))
+			pad := strings.Repeat(" ", nameW-term.Width("/"+c.Name))
+			label := "/" + c.Name
+			switch {
+			case at && d.inList():
+				mark = th.Render(theme.Suggestion, env.Glyphs.Prompt) + " "
+				name = th.Render(theme.Suggestion, label) + pad
+			case at:
+				mark = th.Render(theme.Subtle, env.Glyphs.Prompt) + " "
 			}
+			desc := term.Truncate(kitClean(c.Description), max(w-8-nameW, 1))
+			body = append(body, "  "+mark+name+th.Render(theme.Subtle, desc))
+		}
+		if rest := len(list) - end; rest > 0 {
+			body = append(body, "  "+th.Render(theme.Subtle, env.Glyphs.Down+" "+itoa(rest)+" more"))
 		}
 	}
 	body = append(body, footer...)
@@ -312,15 +371,21 @@ func (d *Help) View(env Env, w, h int) []string {
 
 // searchView is the search field of the list tabs.
 func (d *Help) searchView(env Env, w int) []string {
+	// Claude Code 2.1.341: "⌕ type to search", dim; focused, the glyph
+	// in the suggestion colour and a reverse-video caret.
+	th := env.Theme
 	q := d.query[d.tabs.Index]
-	text := env.Glyphs.Search + " "
-	if q == "" {
-		text += env.Theme.Render(theme.Subtle, "Search"+env.Glyphs.Ellipsis)
-	} else {
-		text += q
-	}
-	if d.searching() {
-		text += "▏"
+	const placeholder = "type to search"
+	var text string
+	switch {
+	case !d.searching() && q == "":
+		text = th.Render(theme.Subtle, env.Glyphs.Search+" "+placeholder)
+	case !d.searching():
+		text = th.Render(theme.Subtle, env.Glyphs.Search) + " " + q
+	case q == "":
+		text = th.Render(theme.Suggestion, env.Glyphs.Search) + " " + theme.Spec{Reverse: true}.Render(placeholder[:1]) + th.Render(theme.Subtle, placeholder[1:])
+	default:
+		text = th.Render(theme.Suggestion, env.Glyphs.Search) + " " + q + theme.Spec{Reverse: true}.Render(" ")
 	}
 	return []string{"  " + term.Truncate(text, w-2)}
 }

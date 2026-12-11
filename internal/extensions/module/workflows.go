@@ -44,7 +44,7 @@ func (m *Module) withWorkflows(ctx context.Context, sessionID string, snap *snap
 		cp.skills = append(append([]extensions.Skill(nil), snap.skills...), extensions.Skill{
 			Name: workflow.AuthoringSkill, Description: workflow.AuthoringSkillDescription,
 			MenuDescription: workflow.AuthoringSkillMenuDescription,
-			UserInvocable:   true, Source: SourceBundled, Scope: extensions.ScopeUser,
+			UserInvocable:   true, Source: SourceBundled, Scope: extensions.ScopeBundled,
 			Body: workflow.AuthoringReference(),
 		})
 		sort.SliceStable(cp.skills, func(i, j int) bool { return cp.skills[i].Name < cp.skills[j].Name })
@@ -57,9 +57,16 @@ func (m *Module) withWorkflows(ctx context.Context, sessionID string, snap *snap
 			continue
 		}
 		n := n
+		// A workflow that ships with sxh is listed with the bundled
+		// skills (Claude Code 2.1.341 shows /deep-research among them,
+		// in /help's Commands tab); a saved one is the user's.
+		scope := extensions.ScopeUser
+		if n.Source == "built-in" {
+			scope = extensions.ScopeBundled
+		}
 		cmds = append(cmds, extensions.Command{
 			Name: n.Name, Description: n.Description, Kind: extensions.KindCommand, Source: SourceWorkflow,
-			Scope: extensions.ScopeUser, Path: n.FilePath, Body: n.Script, DisableModelInvocation: n.DisableModelInvocation,
+			Scope: scope, Path: n.FilePath, Body: n.Script, DisableModelInvocation: n.DisableModelInvocation,
 			Prompt: func(arguments string) string {
 				return workflow.CommandPrompt(n.Name, n.Description, n.WhenToUse, n.Phases, arguments, true)
 			},
