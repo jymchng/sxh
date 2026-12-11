@@ -297,7 +297,7 @@ func (m *Model) pollHub() tea.Cmd {
 				status := make(map[string]string, len(entries))
 				for i := range entries {
 					e := &entries[i]
-					if e.SessionID == m.s.ID() || e.Kind == "subagent" || e.Status == hub.StatusArchived || e.HubHolder || e.SessionID == m.o.HubHolder {
+					if e.SessionID == m.s.ID() || e.Kind == "subagent" || e.Status == hub.StatusArchived || e.HubHolder || e.SessionID == m.o.HubHolder || (e.Cleared && e.AttachedClients == 0) {
 						continue
 					}
 					others++

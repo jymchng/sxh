@@ -14,7 +14,7 @@ Capability strings (`runtime.capabilities.features`): `subagents`,
 `approval_tool`, `approval_since`, `ended_at`), `agent_tool_counts`
 (`usage.tool_calls`, §3.1), `agent_background` and `agent_foreground`
 (§3.2a), `overview_shell`, `overview_stopped`, `overview_result`,
-`hub_holder`, `overview_intent`, `overview_shell_waiting` (§3.5),
+`hub_holder`, `overview_intent`, `overview_shell_waiting`, `overview_cleared` (§3.5),
 `session_auto_name` (§3.8), `subagent_shells` (`subagent.shells`, §4),
 `agent_model_aliases` (§2, the model enum), `agent_fork_directive` (§3.2b, `agent.fork`), `remote_agents` (§2.5, the
 Agent tool's `isolation: "remote"`) and `remote_agent_host` (§2.5,
@@ -935,6 +935,14 @@ workspace; archived sessions are left out unless `include_archived`.
   turn, a shell command, a queued turn, a child), in which case it clears
   the mark. `session.update` keeps the key unless the update's `metadata`
   names it (an empty value removes it).
+- `cleared` (feature `overview_cleared`, CMD-110) is true for a session a
+  `/clear` replaced (metadata `cleared_to`, `cleared_at`) that ran no turn
+  after it; `cleared_from`, on the session the `/clear` started, names the
+  old one. Hubs, their counts and `sxh agents` do not list a `cleared`
+  session unless a client is attached to it (a `/resume` of the old
+  conversation), as Claude Code 2.1.341's agents view keeps one row
+  across `/clear`; the new session's row reads `current session` until
+  it runs something, then its title.
 - `usage` / `subtree_usage` follow the same absent-when-unknown rule as the
   tree.
 - `last_activity_at` is the time of the session's newest durable event.

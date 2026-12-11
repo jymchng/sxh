@@ -182,9 +182,19 @@ area: [workspace](protocol/workspace.md), [memory](protocol/memory.md),
 - `session.create {name, workspace_path, idempotency_key?, env?, profile?, settings?, untrusted?, interactive?, name_source?, cleared_from?}` → `Session`
   (area create checks may reject with a coded error). `cleared_from`
   (feature `session_create_cleared_from`) is the session `/clear`
-  replaces: the new session keeps its `plugin_dirs` and its loaded mods,
-  which hear `session.end` with reason `clear` first
-  ([protocol/mods.md](protocol/mods.md)). `name_source: "user"`
+  replaces: the new session keeps its loaded mods, which hear
+  `session.end` with reason `clear` first
+  ([protocol/mods.md](protocol/mods.md)). With feature `overview_cleared`
+  it also keeps what Claude Code 2.1.341 keeps across `/clear` as process
+  state: every configuration key of the old session but `api_key_fp` and
+  `shell.cwd` (the request's own keys win), and the old session's running
+  background processes and monitors, which move to the new session
+  (`process.moved` / `monitor.moved` on the old one, `process.started` /
+  `monitor.started` with `moved_from_session_id` on the new one; their
+  output, exit and notification then belong to the new session). The old
+  session gets the metadata `cleared_to` and `cleared_at`, the new one
+  `cleared_from`; `session.overview` reports them as `cleared` and
+  `cleared_from` ([protocol/agents.md](protocol/agents.md)). `name_source: "user"`
   (feature `session_create_name_source`) records the name as the user's
   own (metadata `name_source: "user"`, as a rename does): `sxh --name`
   sends it, so the prompt box's rule shows the name as Claude Code's does;

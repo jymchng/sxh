@@ -681,6 +681,12 @@ func (h *Hub) SetOverview(entries []Entry, err string, at time.Time, fallback bo
 			// Claude Code's agents view has no session of its own.
 			continue
 		}
+		if e.Cleared && e.AttachedClients == 0 && !h.mine(e.SessionID) {
+			// A /clear replaced it: Claude Code 2.1.341's agents view
+			// keeps one row for the session (live, cc-clear-hub), the
+			// old conversation stays in /resume.
+			continue
+		}
 		delete(h.starting, e.SessionID)
 		e.fresh = h.o.Intent && !fallback && neverPrompted(&e)
 		e.awaiting = h.o.Moved && !h.o.Root && e.SessionID == h.o.CameFrom && !e.fresh && e.Status == StatusIdle && e.TurnID != ""

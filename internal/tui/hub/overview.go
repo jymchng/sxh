@@ -127,6 +127,12 @@ type Entry struct {
 	// (session.overview shell_job, feature shell_terminal): Enter opens
 	// the job's output and a reply is the job's input.
 	ShellJob bool `json:"shell_job,omitempty"`
+	// Cleared: a /clear replaced the session and it ran nothing since
+	// (session.overview cleared): the hub does not list it, as Claude
+	// Code 2.1.341's /clear keeps one row. ClearedFrom: the session a
+	// /clear started (it names the old one).
+	Cleared     bool   `json:"cleared,omitempty"`
+	ClearedFrom string `json:"cleared_from,omitempty"`
 	// fresh marks a session that never got a prompt (set by SetOverview
 	// on a daemon with overview_intent): Claude Code lists it under
 	// Needs input as `send a prompt to start`.

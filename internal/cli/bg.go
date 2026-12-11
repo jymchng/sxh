@@ -106,7 +106,8 @@ func entryName(e client.OverviewEntry) string {
 }
 
 // listed are the overview entries the background commands work on:
-// primary sessions and forks, without the holders of agent hubs.
+// primary sessions and forks, without the holders of agent hubs and
+// the sessions a /clear replaced (Claude Code keeps one job).
 func listed(ctx context.Context, c *client.Client, archived bool) ([]client.OverviewEntry, error) {
 	ov, err := c.SessionOverview(ctx, client.OverviewOptions{IncludeArchived: archived})
 	if err != nil {
@@ -114,7 +115,7 @@ func listed(ctx context.Context, c *client.Client, archived bool) ([]client.Over
 	}
 	var out []client.OverviewEntry
 	for _, e := range ov.Sessions {
-		if e.Kind == "subagent" || e.HubHolder {
+		if e.Kind == "subagent" || e.HubHolder || (e.Cleared && !archived) {
 			continue
 		}
 		out = append(out, e)

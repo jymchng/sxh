@@ -142,6 +142,14 @@ func (m *AgentsModule) factsOf(ctx context.Context, s *session.Session, d *hubDa
 	}
 	f.HubHolder = s.Metadata[session.MetaHubHolder] != ""
 	f.ShellJob = s.Metadata[session.MetaShellJob] != ""
+	f.ClearedFrom = s.Metadata[session.MetaClearedFrom]
+	if s.Metadata[session.MetaClearedTo] != "" {
+		// Replaced by a /clear: listed again once it runs a turn after it
+		// (a /resume of the old conversation).
+		at, err := time.Parse(time.RFC3339Nano, s.Metadata[session.MetaClearedAt])
+		b, ok := d.latest[s.ID]
+		f.Cleared = err != nil || !ok || !b.CreatedAt.After(at)
+	}
 	f.Intent = d.intents[s.ID]
 	if f.ActiveTurn && d.results {
 		f.Prompt = m.turnPrompt(ctx, f.TurnID)

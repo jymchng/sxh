@@ -284,3 +284,28 @@ func (NoticeRepo) CountHeldTx(ctx context.Context, r Runner, sessionID string) (
 	}
 	return n, nil
 }
+
+// MoveTx gives a process another session (/clear keeps background
+// processes: procs.Manager.MoveSession).
+func (ProcessRepo) MoveTx(ctx context.Context, r Runner, id, sessionID string) error {
+	res, err := r.ExecContext(ctx, `UPDATE processes SET session_id=? WHERE id=?`, sessionID, id)
+	if err != nil {
+		return fmt.Errorf("sqlite: move process %s: %w", id, err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// MoveTx gives a monitor another session (procs.Manager.MoveSession).
+func (MonitorRepo) MoveTx(ctx context.Context, r Runner, id, sessionID string) error {
+	res, err := r.ExecContext(ctx, `UPDATE monitors SET session_id=? WHERE id=?`, sessionID, id)
+	if err != nil {
+		return fmt.Errorf("sqlite: move monitor %s: %w", id, err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}

@@ -146,6 +146,8 @@ command already finished), -32004 denied (role).
 | `process.output` | ephemeral | `{process_id, stream: "stdout" \| "stderr", offset, chunk}` (≤ 8 KiB per event; `offset` is the log offset of `chunk`) |
 | `monitor.started` | durable | `{monitor_id, session_id, process_id, description, command?, pattern?, deadline_at?, turn_id?}` |
 | `monitor.event` | durable | `{monitor_id, session_id, process_id, lines: [string], truncated: N, fired_count}` (`truncated` = lines beyond the per-event cap, shown as `+N lines`) |
+| `process.moved` | durable | `{process_id, session_id, to_session_id}`: on the session a `/clear` replaced, the running process now belongs to `to_session_id` (feature `overview_cleared`); the new session gets `process.started` with `moved_from_session_id` |
+| `monitor.moved` | durable | `{monitor_id, session_id, to_session_id}`: as `process.moved`, for an active monitor (the new session gets `monitor.started` with `moved_from_session_id`) |
 | `monitor.ended` | durable | `{monitor_id, session_id, process_id, reason, state, fired_count, line_count, detail?, exit_code?}` |
 
 `process.output` is droppable; a client that missed chunks re-reads the

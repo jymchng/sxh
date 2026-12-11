@@ -104,6 +104,14 @@ const (
 	// hub_holder and hubs do not list it, as Claude Code's agents view
 	// has no session of its own.
 	MetaHubHolder = "hub_holder"
+	// MetaClearedTo names the session a /clear replaced this one with
+	// (session.create {cleared_from}), MetaClearedAt when (RFC 3339):
+	// hubs do not list the old session while it has no newer turn, as
+	// Claude Code's /clear keeps one row (session.overview cleared).
+	// MetaClearedFrom, on the new session, names the old one.
+	MetaClearedTo   = "cleared_to"
+	MetaClearedAt   = "cleared_at"
+	MetaClearedFrom = "cleared_from"
 	// NameSourceAuto: the daemon generated the name with the model
 	// (feature session_auto_name), as Claude Code titles a session.
 	NameSourceAuto = "auto"

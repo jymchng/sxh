@@ -139,6 +139,9 @@ type OverviewEntry struct {
 	// HubHolder: the session only holds an agent hub (feature
 	// hub_holder); hubs do not list it.
 	HubHolder bool `json:"hub_holder,omitempty"`
+	// Cleared: a /clear replaced the session and it ran nothing since
+	// (feature overview_cleared); hubs and `sxh agents` do not list it.
+	Cleared bool `json:"cleared,omitempty"`
 	// ShellJob: the session was created for one shell job
 	// (SessionShell with Job; feature shell_terminal).
 	ShellJob bool `json:"shell_job,omitempty"`
