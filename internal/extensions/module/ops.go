@@ -126,10 +126,17 @@ func (m *Module) invocables(snap *snapshot) ([]invocable, []extensions.Problem) 
 			continue
 		}
 		// MenuDescription is the "/" menu's shorter text (a bundled
-		// skill's).
+		// skill's). A skill sxh ships under another scope (the
+		// workflow-authoring skill, scope user for the model's listing)
+		// is listed in the "/" menu as a bundled one, as Claude Code
+		// 2.1.341 lists it: with the bundled skills, no "(user)" label.
+		scope := string(s.Scope)
+		if s.Source == extensions.SourceBundled {
+			scope = string(extensions.ScopeBundled)
+		}
 		add(invocable{skill: s, info: dto.CommandInfo{
 			Name: s.Name, Kind: string(extensions.KindSkill), Description: s.Description,
-			ArgumentHint: s.ArgumentHint, Scope: string(s.Scope), Source: s.Source, Path: s.Path,
+			ArgumentHint: s.ArgumentHint, Scope: scope, Source: s.Source, Path: s.Path,
 			Plugin: pluginOf(s.Source), AllowedTools: s.AllowedTools, Model: s.Model, Aliases: s.Aliases,
 			MenuDescription: s.MenuDescription,
 		}}, s.Path)

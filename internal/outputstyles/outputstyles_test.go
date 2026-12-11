@@ -34,8 +34,10 @@ func TestBuiltins(t *testing.T) {
 		t.Fatalf("problems: %v", problems)
 	}
 	for _, s := range styles {
-		if s.Description == "" {
-			t.Errorf("%s has no description", s.Name)
+		// Claude Code 2.1.341: default has no description, the others
+		// say what the model does.
+		if (s.Description == "") != (s.Name == Default) || s.Name != Default && !strings.HasPrefix(s.Description, "The model ") {
+			t.Errorf("%s description %q", s.Name, s.Description)
 		}
 		if !s.KeepCodingInstructions {
 			t.Errorf("%s: every built-in keeps the coding instructions", s.Name)

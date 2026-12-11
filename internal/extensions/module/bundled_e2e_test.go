@@ -46,6 +46,12 @@ func TestBundledSkills(t *testing.T) {
 		c.ArgumentHint != "[interval] [prompt]" || strings.Join(c.Aliases, ",") != "proactive" {
 		t.Errorf("loop = %+v", c)
 	}
+	// The workflow-authoring skill is listed as Claude Code 2.1.341's
+	// "/" menu shows it: a bundled skill with its short menu line.
+	if c := cmds["workflow-authoring"]; c.Scope != "bundled" || c.Source != "bundled" ||
+		c.MenuDescription != "Load the reference for writing Workflow tool scripts" {
+		t.Errorf("workflow-authoring = %+v", c)
+	}
 	if c := cmds["doctor"]; strings.Join(c.Aliases, ",") != "checkup" || c.ArgumentHint != "[prompt-audit [<path>]]" {
 		t.Errorf("doctor = %+v", c)
 	}

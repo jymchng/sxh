@@ -540,6 +540,11 @@ func localCommandBlock(lc localCommand, c transcript.RenderCtx) []string {
 	avail := max(c.W-transcript.ResultIndent, 1)
 	dim := !failed && dimRecords[lc.Command] != nil && dimRecords[lc.Command](text)
 	style := styleRecords[lc.Command]
+	if !failed && !dim && style == nil && lc.Display != "displayOnly" {
+		// Claude Code renders the output with its Markdown component:
+		// inline code, bold and italics styled, the lines as written.
+		return append(out, transcript.ResultRows(c, transcript.CommandOutputLines(text, avail, c.O))...)
+	}
 	var rows []string
 	for _, ln := range strings.Split(text, "\n") {
 		if style != nil && !failed && !dim {

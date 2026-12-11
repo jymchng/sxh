@@ -43,7 +43,8 @@ func (m *Module) withWorkflows(ctx context.Context, sessionID string, snap *snap
 	if bundled && !taken[workflow.AuthoringSkill] {
 		cp.skills = append(append([]extensions.Skill(nil), snap.skills...), extensions.Skill{
 			Name: workflow.AuthoringSkill, Description: workflow.AuthoringSkillDescription,
-			UserInvocable: true, Source: SourceBundled, Scope: extensions.ScopeUser,
+			MenuDescription: workflow.AuthoringSkillMenuDescription,
+			UserInvocable:   true, Source: SourceBundled, Scope: extensions.ScopeUser,
 			Body: workflow.AuthoringReference(),
 		})
 		sort.SliceStable(cp.skills, func(i, j int) bool { return cp.skills[i].Name < cp.skills[j].Name })

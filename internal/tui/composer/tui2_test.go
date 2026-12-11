@@ -544,6 +544,18 @@ func TestSlashMidPromptGhostAndArgHint(t *testing.T) {
 	}
 }
 
+// An alias followed by a space shows its command's argument hint, as
+// Claude Code 2.1.341 ("/name " → "[name]").
+func TestArgHintOnAlias(t *testing.T) {
+	m := newTest(t)
+	m.opts.Commands = func() []MenuItem { return []MenuItem{{Name: "rename", Aliases: []string{"name"}, ArgHint: "[name]"}} }
+	m.SetValue("/name ")
+	lines, _, _ := m.View(60, 3)
+	if got := ansi.Strip(lines[0]); !strings.Contains(got, "/name [name]") {
+		t.Fatalf("alias hint: %q", got)
+	}
+}
+
 // Did-you-mean on an unknown command (COMP-14) also sees added sources.
 func TestSuggestSeesMenuSources(t *testing.T) {
 	m := menuModel(t)

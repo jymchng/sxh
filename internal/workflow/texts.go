@@ -14,6 +14,10 @@ import (
 // reference (Claude Code's W7).
 const AuthoringSkill = "workflow-authoring"
 
+// AuthoringSkillMenuDescription is the skill's line in the "/" menu
+// (Claude Code 2.1.341, live).
+const AuthoringSkillMenuDescription = "Load the reference for writing Workflow tool scripts"
+
 // AuthoringSkillDescription is the skill's description.
 const AuthoringSkillDescription = "Reference for writing a Workflow tool script (script API and gotchas, resume, quality patterns, worked examples). Load before authoring a script for a workflow the user already opted into; it does not itself authorize running one."
 

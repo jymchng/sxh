@@ -7,9 +7,12 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/theme"
+	"github.com/sxh-io/sxh/internal/tui/transcript"
 )
 
 // Slash command outcomes kept in the conversation as Claude Code 2.1.336
@@ -526,5 +529,49 @@ func TestAltScreenFullRepaint(t *testing.T) {
 	t.Setenv("SXH_ALT_SCREEN_FULL_REPAINT", "1")
 	if !repaints() {
 		t.Fatal("no full repaint under CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT")
+	}
+}
+
+// Claude Code 2.1.341 draws a command's output with inline Markdown
+// (live: "/output-style `fo*o*` **b**" shows fo*o* as code and b bold,
+// "/plugin help" keeps its one-space indentation and "- " rows); a
+// failure stays plain in the error colour (CMD-130).
+func TestRecordOutputInlineMarkdown(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	o := f.m.trOptions()
+	o.Hyperlinks = false
+	ctx := transcript.RenderCtx{S: f.m.s, W: 100, O: o}
+	out := "Unknown output style \"`fo*o*` **b**\". Available: *x*\n\nAvailable styles:\n- default (current)\n /plugin list - List installed plugins"
+	rows := localCommandBlock(localCommand{Command: "output-style", Stdout: &out}, ctx)
+	joined := strings.Join(rows, "\n")
+	th := f.m.th
+	for _, want := range []string{
+		th.Render(theme.Suggestion, "fo*o*"),
+		theme.Spec{Bold: true}.Style().Styled("b"),
+		theme.Spec{Italic: true}.Style().Styled("x"),
+	} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("missing %q in %q", want, joined)
+		}
+	}
+	plain := ansi.Strip(joined)
+	for _, want := range []string{`Unknown output style "fo*o* b". Available: x`, "     - default (current)", "      /plugin list - List installed plugins"} {
+		if !strings.Contains(plain, want) {
+			t.Errorf("missing %q in\n%s", want, plain)
+		}
+	}
+	if strings.Count(plain, "\n") != 5 {
+		t.Errorf("blank line lost:\n%s", plain)
+	}
+	// /memory's editor hint is a quote: the dim bar, italic text.
+	opened := "Opened ~/.sxh/AGENTS.md\n\n> To use a different editor, set the $EDITOR or $VISUAL environment variable."
+	rows = localCommandBlock(localCommand{Command: "memory", Stdout: &opened}, ctx)
+	if got := ansi.Strip(strings.Join(rows, "\n")); !strings.Contains(got, o.Glyphs.Quote+" To use a different editor") || strings.Contains(got, "> To use") {
+		t.Errorf("quote: %q", got)
+	}
+	bad := "`x` **y**"
+	rows = localCommandBlock(localCommand{Command: "output-style", Stderr: &bad}, ctx)
+	if !strings.Contains(ansi.Strip(strings.Join(rows, "\n")), "`x` **y**") {
+		t.Errorf("stderr is not Markdown: %q", rows)
 	}
 }

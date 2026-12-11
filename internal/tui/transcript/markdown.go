@@ -522,3 +522,76 @@ func (r *mdRenderer) tableFallback(rows [][][]span, w int) []sline {
 	}
 	return out
 }
+
+// ---- local command output ----
+
+// outputLinePrefix is the part of an output line kept as typed: its
+// indentation and a list, heading or quote marker.
+var outputLinePrefix = regexp.MustCompile(`^[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+|#{1,6}[ \t]+|>[ \t]?)?`)
+
+// CommandOutputLines renders the output of a local command as Claude
+// Code 2.1.341 draws it under "⎿": each line as written (indentation,
+// "- " rows and blank lines kept), its inline Markdown styled (`code` in
+// the suggestion colour, **bold**, *italic*, ~~strike~~, links), "> "
+// lines as quotes and "# " lines as headings, wrapped at w cells. Claude Code renders <local-command-stdout> with its
+// Markdown component, which keeps the source's line breaks (live
+// capture 2026-12-11: "/output-style `x` **b**" draws x as code and b
+// bold; "/plugin help" keeps its one-space indentation).
+func CommandOutputLines(src string, w int, o Options) []string {
+	w = max(w, 1)
+	r := &mdRenderer{th: o.Theme, g: o.Glyphs, o: mdOpts{links: o.Hyperlinks}, top: w}
+	var out []string
+	for _, line := range strings.Split(src, "\n") {
+		pre := outputLinePrefix.FindString(line)
+		rest := line[len(pre):]
+		var spans []span
+		switch marker := strings.TrimSpace(pre); {
+		case marker == ">":
+			// A quote: the dim bar, the text in the quote style ("> To
+			// use a different editor, …" under /memory's "Opened …").
+			spans = []span{plainSpan(clean(pre[:strings.Index(pre, ">")])), tokSpan(r.th, theme.Subtle, r.g.Quote), plainSpan(" ")}
+			qs := r.th.Spec(theme.Quote)
+			for _, sp := range r.inlineLine(rest) {
+				sp.sp = qs.Merge(sp.sp)
+				spans = append(spans, sp)
+			}
+		case strings.HasPrefix(marker, "#"):
+			tok := theme.Heading
+			if marker == "#" {
+				tok = theme.Heading1
+			}
+			hs := r.th.Spec(tok)
+			for _, sp := range r.inlineLine(rest) {
+				sp.sp = hs.Merge(sp.sp)
+				spans = append(spans, sp)
+			}
+		default:
+			spans = append([]span{plainSpan(clean(pre))}, r.inlineLine(rest)...)
+		}
+		for _, l := range wrapSpans(spans, w, w) {
+			out = append(out, l.render(theme.Spec{}))
+		}
+	}
+	return out
+}
+
+// inlineLine styles the inline Markdown of one line; a line that does
+// not parse as one paragraph (a table row, a fence) stays plain.
+func (r *mdRenderer) inlineLine(s string) []span {
+	if strings.TrimSpace(s) == "" {
+		return []span{plainSpan(clean(s))}
+	}
+	b := []byte(s)
+	doc := mdParser.Parse(text.NewReader(b))
+	p := doc.FirstChild()
+	if p == nil || p.NextSibling() != nil || p.Kind() != ast.KindParagraph {
+		return []span{plainSpan(clean(s))}
+	}
+	r.src = b
+	spans := r.inlines(p, theme.Spec{})
+	// The paragraph drops trailing blanks; keep them as written.
+	if t := strings.TrimRight(s, " \t"); len(t) < len(s) {
+		spans = append(spans, plainSpan(s[len(t):]))
+	}
+	return spans
+}
