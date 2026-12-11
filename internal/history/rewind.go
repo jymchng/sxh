@@ -449,6 +449,11 @@ type ForkOptions struct {
 	AtItemID string
 	Position string // after (default) or before
 	Name     string
+	// Briefing is a note the fork's model reads after the copy (Claude
+	// Code's fork note: "This conversation was forked from a session
+	// that is still working in this checkout …"; feature
+	// session_fork_briefing). It is model context only.
+	Briefing string
 }
 
 // ForkResult describes a fork.
@@ -515,10 +520,15 @@ func (m *Module) Fork(ctx context.Context, opts ForkOptions) (*ForkResult, error
 	if name == "" {
 		name = m.branchName(ctx, items)
 	}
+	// The branch's name is its own title (Claude Code saves it as the
+	// custom title, so the prompt rule shows it), never replaced by a
+	// generated one.
+	meta := copyMap(src.Metadata)
+	meta["name_source"] = "user"
 	fork, err := m.svc.SessionCreateWith(ctx, application.CreateOptions{
 		Name: name, WorkspacePath: src.WorkspacePath,
 		Lineage: session.Lineage{Kind: session.KindFork, ParentSessionID: src.ID, ForkedFromTurnID: opts.AtTurnID},
-		Config:  copyMap(src.Config), Metadata: copyMap(src.Metadata),
+		Config:  copyMap(src.Config), Metadata: meta,
 	})
 	if err != nil {
 		return nil, err
@@ -563,6 +573,14 @@ func (m *Module) Fork(ctx context.Context, opts ForkOptions) (*ForkResult, error
 				return err
 			}
 			last = it.Seq
+		}
+		if b := strings.TrimSpace(opts.Briefing); b != "" {
+			content, _ := json.Marshal(map[string]any{"kind": "fork_briefing", "text": b})
+			last++
+			it := conversation.Item{ID: domain.NewItemID(), SessionID: fork.ID, Type: conversation.APISystem, Content: content, Seq: last, CreatedAt: time.Now().UTC()}
+			if err := m.hist.InsertCopyTx(ctx, tx, &it); err != nil {
+				return err
+			}
 		}
 		if err := m.hist.SetItemSequenceTx(ctx, tx, fork.ID, last); err != nil {
 			return err

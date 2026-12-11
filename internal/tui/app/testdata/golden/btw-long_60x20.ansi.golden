@@ -8,7 +8,7 @@
 
 
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
-  [38;5;231m/btw [m[38;5;246mexplain Add[m
+  [1m/btw [m[38;5;246mexplain Add[m
 
     Add is defined in calc.go. Here is what each part
     does:

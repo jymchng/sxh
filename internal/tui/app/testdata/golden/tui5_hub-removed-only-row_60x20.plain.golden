@@ -1,7 +1,7 @@
 2 working · 2 completed · refreshing every 2s
 
-  Your session moved to the background · enter opens it ·
-  esc returns to it · ctrl+c twice exits
+  Your session moved to the background · enter to open · esc
+  to return · ctrl+c twice to exit
 
   Working
 ❯ · lint pass        Running golangci-lint                9m

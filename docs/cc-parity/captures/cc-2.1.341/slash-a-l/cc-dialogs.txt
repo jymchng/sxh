@@ -1,0 +1,112 @@
+#### /login  [b1.txt]
+  Login
+  Claude Code can be used with your Claude subscription or billed based on API usage through your Console account.
+  Select login method:
+  ❯ 1. Claude account with subscription · Individual, Team, or Enterprise
+    2. Anthropic Console account · API usage billing
+    3. 3rd-party platform · Bedrock, Microsoft Foundry, Google Vertex AI
+  esc to cancel
+
+#### /add-dir  [b2.txt]
+  Add directory to workspace
+  Claude Code will be able to read files in this directory and make edits when auto-accept edits is on.
+  Directory path
+  > ../other-project
+  enter to add · esc to cancel
+
+#### /add-dir /home/sxh-user1/.cache/slashal/extra  [b2.txt]
+   Adding a new directory:
+   /home/sxh-user1/.cache/slashal/extra
+   This session hasn't worked here before. Is this a directory you created or one you trust?
+   Claude Code'll be able to read, edit, and execute files here. Its skills, commands, and agents load and can run
+   commands, and so can the git settings of its repository. Your answer holds for this session. Starting Claude Code
+   in this directory and trusting it there lasts, and covers its whole repository or everything below it.
+   Security guide
+   ❯ No, leave it out
+     Yes, add it
+   enter to confirm · esc to cancel
+
+#### /autocompact  [b2.txt]
+  Auto-compact window
+  Current setting for Opus 5.5: auto (400k tokens)
+  Auto-compact runs as the context nears this size, or your model's maximum context window if that is smaller.
+  The auto setting picks a window tuned for your model and is strongly recommended for the best cost and performance.
+  You can override it below.
+  Window: auto (400k tokens)
+  ─▲─────────────────────────────────────────────────────────────
+  auto  100k  200k  300k  400k  500k  600k  700k  800k  900k   1m
+  ←/→ to adjust · enter to apply · esc to cancel
+
+#### /auto-mode-setup  [b2.txt]
+  Teach auto mode about your environment?
+  Claude Code reads this project, your recent Claude sessions, and optionally your shell history and other
+  repositories. Claude analyzes this data and customizes auto mode to make better decisions.
+    How you use Claude here     Mixed
+  ❯ Also scan shell history     on
+    Also scan your other repos  off
+    Continue
+  ↑/↓ to navigate · space to toggle · esc to cancel
+
+#### /btw what is 2+2  [b3.txt]
+  /btw what is 2+2
+    OK.
+  c to copy · f to fork · esc to close
+
+#### /cd /home/sxh-user1/.cache/slashal/extra  [b3.txt]
+   Moving to a new directory:
+   /home/sxh-user1/.cache/slashal/extra
+   This session hasn't worked here before. Is this a directory you created or one you trust?
+   Claude Code'll be able to read, edit, and execute files here.
+   Security guide
+   ❯ No, stay put
+     Yes, move here
+   enter to confirm · esc to cancel
+
+#### /effort  [b5.txt]
+  Effort
+                             Faster                             Smarter
+                             ──────────▲───────────────────────────────      Ultracode  off
+                             low     medium     high     xhigh      max      tab to toggle
+  ←/→ to adjust · s to use this session only · enter to save · esc to cancel
+
+#### /export  [b5.txt]
+  Export conversation
+  ❯ Copy to clipboard  Copy the conversation to your system clipboard
+    Save to file       Save the conversation to a file in the current directory
+  ↑/↓ to navigate · enter to select · esc to cancel
+
+#### /fast  [b6.txt]
+  ↯ Fast mode
+  High-speed mode for Opus 5.5. Draws from usage credits at a higher rate. Separate rate limits apply.
+  ✘ Fast mode is currently unavailable
+  Learn more: https://code.claude.com/docs/en/fast-mode
+  esc to cancel
+
+#### /goal  [b6.txt]
+  Goal
+  No goal set
+  /goal <condition> to set one
+  esc to close
+
+#### /help  [b7.txt]
+  Help  General   Commands   Custom commands
+  Claude understands your codebase, makes edits with your permission, and runs commands — right from your terminal.
+  New here? Run /powerup to learn the features most people miss.
+  Shortcuts
+  ! for shell mode        esc twice to clear input           ctrl+shift+_ to undo
+  / for commands          shift+tab to cycle modes           ctrl+z to suspend
+  @ for file paths        ctrl+o to see full transcript      ctrl+v to paste images
+  /btw for side question  ctrl+t to toggle tasks             alt+p to switch model
+                          backslash (\) then enter to add a  ctrl+s to stash prompt
+                          line                               ctrl+g to edit in $EDITOR
+                                                             /keybindings to customize
+  For more help: https://code.claude.com/docs/en/overview
+  ←/→ to switch · esc to close
+
+#### /hooks  [b7.txt]
+  Hooks
+  no hooks yet
+  This menu is read-only. To add or change a hook, edit settings.json or ask Claude. Learn more
+  ❯ All events
+  enter to view · esc to close
+

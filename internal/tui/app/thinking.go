@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"github.com/sxh-io/sxh/internal/claudemodel"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -99,8 +100,8 @@ func (m *Model) toggleThinking() tea.Cmd {
 	if !m.gate(string(daemonlink.GateThinkingToggle)) {
 		return m.unavailable("thinking toggles", string(daemonlink.GateThinkingToggle))
 	}
-	if info, ok := m.currentModelInfo(); ok && info.RejectsDisabledThinking {
-		m.toasts.Show("Thinking can't be turned off for "+displayName(info), m.now, 3*time.Second)
+	if note := m.thinkingFixed(); note != "" {
+		m.toasts.Show(note, m.now, 3*time.Second)
 		return nil
 	}
 	current := m.thinkingOn()
@@ -211,3 +212,16 @@ func thinkingTabKeys(m *Model, msg tea.KeyPressMsg, _ keymap.Action) (tea.Cmd, b
 }
 
 func init() { RegisterKeyHook(thinkingTabKeys) }
+
+// thinkingFixed is "Thinking can't be turned off for <model>" when the
+// session's model cannot turn thinking off (its catalogue entry, or
+// Claude Code's capability of a Claude model), else "".
+func (m *Model) thinkingFixed() string {
+	if info, ok := m.currentModelInfo(); ok && info.RejectsDisabledThinking {
+		return "Thinking can't be turned off for " + displayName(info)
+	}
+	if _, name := state.EffectiveModel(m.s); name != "" && claudemodel.RejectsDisabledThinking(name) {
+		return "Thinking can't be turned off for " + m.currentModelLabel()
+	}
+	return ""
+}

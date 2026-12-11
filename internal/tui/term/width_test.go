@@ -261,3 +261,14 @@ func TestLinesAndStripANSI(t *testing.T) {
 		t.Errorf("StripANSI = %q", got)
 	}
 }
+
+func TestWrapWordsKeepsHyphenatedWords(t *testing.T) {
+	got := WrapWords("cd /home/sxh-user1/work now", 16)
+	want := []string{"cd", "/home/sxh-user1/", "work now"}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("WrapWords = %q, want %q", got, want)
+	}
+	if got := WrapWords("a 2c7464c8-ce0e-4ca3", 12); got[0] != "a" || got[1] != "2c7464c8-ce0" {
+		t.Fatalf("long word = %q", got)
+	}
+}

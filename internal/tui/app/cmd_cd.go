@@ -174,8 +174,8 @@ func (m *Model) dirTrustMenu(t dirTrust) *kit.Menu {
 	sel.HideIndexes = true
 	info := t.info
 	return &kit.Menu{
-		PaneID: t.id, Heading: th.Render(theme.Warning, heading),
-		Subtitle: []string{"  " + th.Render(theme.TextStrong, m.showPath(t.dir))},
+		PaneID: t.id, Heading: heading, HeadingTok: theme.Warning, Indent: 1,
+		Subtitle: []string{"  " + dialogs.TitleSpec.Render(m.showPath(t.dir))},
 		Wrapped: func(env dialogs.Env, w int) []string {
 			tw := max(w-4, 20)
 			var out []string

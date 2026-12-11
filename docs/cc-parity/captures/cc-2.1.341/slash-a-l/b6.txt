@@ -1,0 +1,816 @@
+=================== cw: /fast
+  ⎿  Only 1 assistant message available to copy
+❯ /copy 9
+  ⎿  Only 1 assistant message available to copy
+❯ /copy foo
+  ⎿  Usage: /copy [N] where N is 1 (latest), 2, 3, … Got: foo
+❯ /diff
+  ⎿  Diff panel shown
+❯ /effort
+  ⎿  Cancelled
+❯ /effort low
+  ⎿  Set effort level to low (saved as your default for new sessions): Quick, straightforward implementation with
+     minimal overhead
+❯ /effort foo
+  ⎿  Unknown option: foo. Options: low, medium, high, xhigh, max, auto, ultracode [on|off]
+❯ /effort auto
+  ⎿  Effort level set to auto
+❯ /export
+  ⎿  Export cancelled
+❯ /export out.txt
+  ⎿  Conversation exported to /home/sxh-user1/.cache/slashal/runs/cw/ws/out.txt
+❯ /diff
+  ⎿  Diff panel hidden
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  ↯ Fast mode
+  High-speed mode for Opus 5.5. Draws from usage credits at a higher rate. Separate rate limits apply.
+  ✘ Fast mode is currently unavailable
+  Learn more: https://code.claude.com/docs/en/fast-mode
+  esc to cancel
+=================== sw: /fast
+  ⎿  Only 1 assistant message available to copy
+❯ /copy 9
+  ⎿  Only 1 assistant message available to copy
+❯ /copy foo
+  ⎿  Usage: /copy [N] where N is 1 (latest), 2, 3, … Got: foo
+❯ /diff
+  ⎿  Diff panel shown
+❯ /effort
+  ⎿  Cancelled
+❯ /effort low
+  ⎿  Set effort level to low (saved as your default for new sessions): Quick, straightforward implementation with
+     minimal overhead
+❯ /effort foo
+  ⎿  Unknown option: foo. Options: low, medium, high, xhigh, max, auto, ultracode [on|off]
+❯ /effort auto
+  ⎿  Effort level set to auto
+❯ /export
+  ⎿  Export cancelled
+❯ /export out.txt
+  ⎿  Conversation exported to /home/sxh-user1/.cache/slashal/runs/sw/ws/out.txt
+❯ /diff
+  ⎿  Diff panel hidden
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  ↯ Fast mode
+  High-speed mode for claude-opus-5-5. Billed at a higher rate. Separate rate limits apply.
+  ❯ Fast mode  OFF  2x claude-opus-5-5 standard price
+  https://code.claude.com/docs/en/fast-mode
+  enter to select · esc to cancel
+----- cw after Esc
+❯ /diff
+  ⎿  Diff panel hidden
+❯ /fast
+  ⎿  Fast mode OFF
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+❯ /diff
+  ⎿  Diff panel hidden
+❯ /fast
+  ⎿  Kept Fast mode OFF
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /fast on
+  ⎿  Only 1 assistant message available to copy
+❯ /copy foo
+  ⎿  Usage: /copy [N] where N is 1 (latest), 2, 3, … Got: foo
+❯ /diff
+  ⎿  Diff panel shown
+❯ /effort
+  ⎿  Cancelled
+❯ /effort low
+  ⎿  Set effort level to low (saved as your default for new sessions): Quick, straightforward implementation with
+     minimal overhead
+❯ /effort foo
+  ⎿  Unknown option: foo. Options: low, medium, high, xhigh, max, auto, ultracode [on|off]
+❯ /effort auto
+  ⎿  Effort level set to auto
+❯ /export
+  ⎿  Export cancelled
+❯ /export out.txt
+  ⎿  Conversation exported to /home/sxh-user1/.cache/slashal/runs/cw/ws/out.txt
+❯ /diff
+  ⎿  Diff panel hidden
+❯ /fast
+  ⎿  Fast mode OFF
+❯ /fast on
+  ⎿  Fast mode unavailable: Fast mode is currently unavailable
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== sw: /fast on
+  ⎿  Only 1 assistant message available to copy
+❯ /copy foo
+  ⎿  Usage: /copy [N] where N is 1 (latest), 2, 3, … Got: foo
+❯ /diff
+  ⎿  Diff panel shown
+❯ /effort
+  ⎿  Cancelled
+❯ /effort low
+  ⎿  Set effort level to low (saved as your default for new sessions): Quick, straightforward implementation with
+     minimal overhead
+❯ /effort foo
+  ⎿  Unknown option: foo. Options: low, medium, high, xhigh, max, auto, ultracode [on|off]
+❯ /effort auto
+  ⎿  Effort level set to auto
+❯ /export
+  ⎿  Export cancelled
+❯ /export out.txt
+  ⎿  Conversation exported to /home/sxh-user1/.cache/slashal/runs/sw/ws/out.txt
+❯ /diff
+  ⎿  Diff panel hidden
+❯ /fast
+  ⎿  Kept Fast mode OFF
+❯ /fast on
+  ⎿  ↯ Fast mode ON · 2x claude-opus-5-5 standard price
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+❯ /fast
+  ⎿  Fast mode OFF
+❯ /fast on
+  ⎿  Fast mode unavailable: Fast mode is currently unavailable
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+❯ /fast
+  ⎿  Kept Fast mode OFF
+❯ /fast on
+  ⎿  ↯ Fast mode ON · 2x claude-opus-5-5 standard price
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /fast off
+  ⎿  Usage: /copy [N] where N is 1 (latest), 2, 3, … Got: foo
+❯ /diff
+  ⎿  Diff panel shown
+❯ /effort
+  ⎿  Cancelled
+❯ /effort low
+  ⎿  Set effort level to low (saved as your default for new sessions): Quick, straightforward implementation with
+     minimal overhead
+❯ /effort foo
+  ⎿  Unknown option: foo. Options: low, medium, high, xhigh, max, auto, ultracode [on|off]
+❯ /effort auto
+  ⎿  Effort level set to auto
+❯ /export
+  ⎿  Export cancelled
+❯ /export out.txt
+  ⎿  Conversation exported to /home/sxh-user1/.cache/slashal/runs/cw/ws/out.txt
+❯ /diff
+  ⎿  Diff panel hidden
+❯ /fast
+  ⎿  Fast mode OFF
+❯ /fast on
+  ⎿  Fast mode unavailable: Fast mode is currently unavailable
+❯ /fast off
+  ⎿  Fast mode OFF
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== sw: /fast off
+  ⎿  Usage: /copy [N] where N is 1 (latest), 2, 3, … Got: foo
+❯ /diff
+  ⎿  Diff panel shown
+❯ /effort
+  ⎿  Cancelled
+❯ /effort low
+  ⎿  Set effort level to low (saved as your default for new sessions): Quick, straightforward implementation with
+     minimal overhead
+❯ /effort foo
+  ⎿  Unknown option: foo. Options: low, medium, high, xhigh, max, auto, ultracode [on|off]
+❯ /effort auto
+  ⎿  Effort level set to auto
+❯ /export
+  ⎿  Export cancelled
+❯ /export out.txt
+  ⎿  Conversation exported to /home/sxh-user1/.cache/slashal/runs/sw/ws/out.txt
+❯ /diff
+  ⎿  Diff panel hidden
+❯ /fast
+  ⎿  Kept Fast mode OFF
+❯ /fast on
+  ⎿  ↯ Fast mode ON · 2x claude-opus-5-5 standard price
+❯ /fast off
+  ⎿  Fast mode OFF
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+❯ /fast on
+  ⎿  Fast mode unavailable: Fast mode is currently unavailable
+❯ /fast off
+  ⎿  Fast mode OFF
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+❯ /fast on
+  ⎿  ↯ Fast mode ON · 2x claude-opus-5-5 standard price
+❯ /fast off
+  ⎿  Fast mode OFF
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /fast foo
+  ⎿  Diff panel shown
+❯ /effort
+  ⎿  Cancelled
+❯ /effort low
+  ⎿  Set effort level to low (saved as your default for new sessions): Quick, straightforward implementation with
+     minimal overhead
+❯ /effort foo
+  ⎿  Unknown option: foo. Options: low, medium, high, xhigh, max, auto, ultracode [on|off]
+❯ /effort auto
+  ⎿  Effort level set to auto
+❯ /export
+  ⎿  Export cancelled
+❯ /export out.txt
+  ⎿  Conversation exported to /home/sxh-user1/.cache/slashal/runs/cw/ws/out.txt
+❯ /diff
+  ⎿  Diff panel hidden
+❯ /fast
+  ⎿  Fast mode OFF
+❯ /fast on
+  ⎿  Fast mode unavailable: Fast mode is currently unavailable
+❯ /fast off
+  ⎿  Fast mode OFF
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  ↯ Fast mode
+  High-speed mode for Opus 5.5. Draws from usage credits at a higher rate. Separate rate limits apply.
+  ✘ Fast mode is currently unavailable
+  Learn more: https://code.claude.com/docs/en/fast-mode
+  esc to cancel
+=================== sw: /fast foo
+  ⎿  Diff panel shown
+❯ /effort
+  ⎿  Cancelled
+❯ /effort low
+  ⎿  Set effort level to low (saved as your default for new sessions): Quick, straightforward implementation with
+     minimal overhead
+❯ /effort foo
+  ⎿  Unknown option: foo. Options: low, medium, high, xhigh, max, auto, ultracode [on|off]
+❯ /effort auto
+  ⎿  Effort level set to auto
+❯ /export
+  ⎿  Export cancelled
+❯ /export out.txt
+  ⎿  Conversation exported to /home/sxh-user1/.cache/slashal/runs/sw/ws/out.txt
+❯ /diff
+  ⎿  Diff panel hidden
+❯ /fast
+  ⎿  Kept Fast mode OFF
+❯ /fast on
+  ⎿  ↯ Fast mode ON · 2x claude-opus-5-5 standard price
+❯ /fast off
+  ⎿  Fast mode OFF
+❯ /fast foo
+  ⎿  Unknown argument "foo". Use: /fast [on|off]
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+❯ /fast off
+  ⎿  Fast mode OFF
+❯ /fast foo
+  ⎿  Fast mode OFF
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+❯ /fast off
+  ⎿  Fast mode OFF
+❯ /fast foo
+  ⎿  Unknown argument "foo". Use: /fast [on|off]
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /feedback
+  ⎿  Cancelled
+❯ /effort low
+  ⎿  Set effort level to low (saved as your default for new sessions): Quick, straightforward implementation with
+     minimal overhead
+❯ /effort foo
+  ⎿  Unknown option: foo. Options: low, medium, high, xhigh, max, auto, ultracode [on|off]
+❯ /effort auto
+  ⎿  Effort level set to auto
+❯ /export
+  ⎿  Export cancelled
+❯ /export out.txt
+  ⎿  Conversation exported to /home/sxh-user1/.cache/slashal/runs/cw/ws/out.txt
+❯ /diff
+  ⎿  Diff panel hidden
+❯ /fast
+  ⎿  Fast mode OFF
+❯ /fast on
+  ⎿  Fast mode unavailable: Fast mode is currently unavailable
+❯ /fast off
+  ⎿  Fast mode OFF
+❯ /fast foo
+  ⎿  Fast mode OFF
+❯ /feedback
+  ⎿  /feedback has been disabled via the CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC environment variable
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== sw: /feedback
+❯ /effort
+  ⎿  Cancelled
+❯ /effort low
+  ⎿  Set effort level to low (saved as your default for new sessions): Quick, straightforward implementation with
+     minimal overhead
+❯ /effort foo
+  ⎿  Unknown option: foo. Options: low, medium, high, xhigh, max, auto, ultracode [on|off]
+❯ /effort auto
+  ⎿  Effort level set to auto
+❯ /export
+  ⎿  Export cancelled
+❯ /export out.txt
+  ⎿  Conversation exported to /home/sxh-user1/.cache/slashal/runs/sw/ws/out.txt
+❯ /diff
+  ⎿  Diff panel hidden
+❯ /fast
+  ⎿  Kept Fast mode OFF
+❯ /fast on
+  ⎿  ↯ Fast mode ON · 2x claude-opus-5-5 standard price
+❯ /fast off
+  ⎿  Fast mode OFF
+❯ /fast foo
+  ⎿  Unknown argument "foo". Use: /fast [on|off]
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Submit feedback / bug report
+  Describe the issue
+  │ ▏
+  enter to continue · esc to cancel
+----- cw after Esc
+❯ /fast foo
+  ⎿  Fast mode OFF
+❯ /feedback
+  ⎿  /feedback has been disabled via the CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC environment variable
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+❯ /fast foo
+  ⎿  Unknown argument "foo". Use: /fast [on|off]
+❯ /feedback
+  ⎿  Feedback cancelled
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /focus
+  ⎿  Set effort level to low (saved as your default for new sessions): Quick, straightforward implementation with
+     minimal overhead
+❯ /effort foo
+  ⎿  Unknown option: foo. Options: low, medium, high, xhigh, max, auto, ultracode [on|off]
+❯ /effort auto
+  ⎿  Effort level set to auto
+❯ /export
+  ⎿  Export cancelled
+❯ /export out.txt
+  ⎿  Conversation exported to /home/sxh-user1/.cache/slashal/runs/cw/ws/out.txt
+❯ /diff
+  ⎿  Diff panel hidden
+❯ /fast
+  ⎿  Fast mode OFF
+❯ /fast on
+  ⎿  Fast mode unavailable: Fast mode is currently unavailable
+❯ /fast off
+  ⎿  Fast mode OFF
+❯ /fast foo
+  ⎿  Fast mode OFF
+❯ /feedback
+  ⎿  /feedback has been disabled via the CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC environment variable
+❯ /focus
+  ⎿  Focus view enabled
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== sw: /focus
+❯ hello again
+● OK.
+✻ Piped for 1s · done 2:52 AM
+✻ Rummaged for 1s · done 2:53 AM
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+❯ /feedback
+  ⎿  /feedback has been disabled via the CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC environment variable
+❯ /focus
+  ⎿  Focus view enabled
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+❯ hello again
+● OK.
+✻ Piped for 1s · done 2:52 AM
+✻ Rummaged for 1s · done 2:53 AM
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /focus
+❯ /effort foo
+  ⎿  Unknown option: foo. Options: low, medium, high, xhigh, max, auto, ultracode [on|off]
+❯ /effort auto
+  ⎿  Effort level set to auto
+❯ /export
+  ⎿  Export cancelled
+❯ /export out.txt
+  ⎿  Conversation exported to /home/sxh-user1/.cache/slashal/runs/cw/ws/out.txt
+❯ /diff
+  ⎿  Diff panel hidden
+❯ /fast
+  ⎿  Fast mode OFF
+❯ /fast on
+  ⎿  Fast mode unavailable: Fast mode is currently unavailable
+❯ /fast off
+  ⎿  Fast mode OFF
+❯ /fast foo
+  ⎿  Fast mode OFF
+❯ /feedback
+  ⎿  /feedback has been disabled via the CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC environment variable
+❯ /focus
+  ⎿  Focus view enabled
+❯ /focus
+  ⎿  Focus view disabled
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== sw: /focus
+❯ /effort foo
+  ⎿  Unknown option: foo. Options: low, medium, high, xhigh, max, auto, ultracode [on|off]
+❯ /effort auto
+  ⎿  Effort level set to auto
+❯ /export
+  ⎿  Export cancelled
+❯ /export out.txt
+  ⎿  Conversation exported to /home/sxh-user1/.cache/slashal/runs/sw/ws/out.txt
+❯ /diff
+  ⎿  Diff panel hidden
+❯ /fast
+  ⎿  Kept Fast mode OFF
+❯ /fast on
+  ⎿  ↯ Fast mode ON · 2x claude-opus-5-5 standard price
+❯ /fast off
+  ⎿  Fast mode OFF
+❯ /fast foo
+  ⎿  Unknown argument "foo". Use: /fast [on|off]
+❯ /feedback
+  ⎿  Feedback cancelled
+❯ /focus
+  ⎿  Focus view enabled
+❯ /focus
+  ⎿  Focus view disabled
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+❯ /focus
+  ⎿  Focus view enabled
+❯ /focus
+  ⎿  Focus view disabled
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+❯ /focus
+  ⎿  Focus view enabled
+❯ /focus
+  ⎿  Focus view disabled
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /fork
+❯ /effort auto
+  ⎿  Effort level set to auto
+❯ /export
+  ⎿  Export cancelled
+❯ /export out.txt
+  ⎿  Conversation exported to /home/sxh-user1/.cache/slashal/runs/cw/ws/out.txt
+❯ /diff
+  ⎿  Diff panel hidden
+❯ /fast
+  ⎿  Fast mode OFF
+❯ /fast on
+  ⎿  Fast mode unavailable: Fast mode is currently unavailable
+❯ /fast off
+  ⎿  Fast mode OFF
+❯ /fast foo
+  ⎿  Fast mode OFF
+❯ /feedback
+  ⎿  /feedback has been disabled via the CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC environment variable
+❯ /focus
+  ⎿  Focus view enabled
+❯ /focus
+  ⎿  Focus view disabled
+❯ /fork
+  ⎿  session waiting for a prompt · mybranch · 7d10591e
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== sw: /fork
+❯ /effort auto
+  ⎿  Effort level set to auto
+❯ /export
+  ⎿  Export cancelled
+❯ /export out.txt
+  ⎿  Conversation exported to /home/sxh-user1/.cache/slashal/runs/sw/ws/out.txt
+❯ /diff
+  ⎿  Diff panel hidden
+❯ /fast
+  ⎿  Kept Fast mode OFF
+❯ /fast on
+  ⎿  ↯ Fast mode ON · 2x claude-opus-5-5 standard price
+❯ /fast off
+  ⎿  Fast mode OFF
+❯ /fast foo
+  ⎿  Unknown argument "foo". Use: /fast [on|off]
+❯ /feedback
+  ⎿  Feedback cancelled
+❯ /focus
+  ⎿  Focus view enabled
+❯ /focus
+  ⎿  Focus view disabled
+❯ /fork
+  ⎿  session waiting for a prompt · ws-1211-0251 · 9a13917b · edits this checkout
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+❯ /focus
+  ⎿  Focus view disabled
+❯ /fork
+  ⎿  session waiting for a prompt · mybranch · 7d10591e
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+❯ /focus
+  ⎿  Focus view disabled
+❯ /fork
+  ⎿  session waiting for a prompt · ws-1211-0251 · 9a13917b · edits this checkout
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /goal
+  ⎿  Effort level set to auto
+❯ /export
+  ⎿  Export cancelled
+❯ /export out.txt
+  ⎿  Conversation exported to /home/sxh-user1/.cache/slashal/runs/cw/ws/out.txt
+❯ /diff
+  ⎿  Diff panel hidden
+❯ /fast
+  ⎿  Fast mode OFF
+❯ /fast on
+  ⎿  Fast mode unavailable: Fast mode is currently unavailable
+❯ /fast off
+  ⎿  Fast mode OFF
+❯ /fast foo
+  ⎿  Fast mode OFF
+❯ /feedback
+  ⎿  /feedback has been disabled via the CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC environment variable
+❯ /focus
+  ⎿  Focus view enabled
+❯ /focus
+  ⎿  Focus view disabled
+❯ /fork
+  ⎿  session waiting for a prompt · mybranch · 7d10591e
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Goal
+  No goal set
+  /goal <condition> to set one
+  esc to close
+=================== sw: /goal
+  ⎿  Effort level set to auto
+❯ /export
+  ⎿  Export cancelled
+❯ /export out.txt
+  ⎿  Conversation exported to /home/sxh-user1/.cache/slashal/runs/sw/ws/out.txt
+❯ /diff
+  ⎿  Diff panel hidden
+❯ /fast
+  ⎿  Kept Fast mode OFF
+❯ /fast on
+  ⎿  ↯ Fast mode ON · 2x claude-opus-5-5 standard price
+❯ /fast off
+  ⎿  Fast mode OFF
+❯ /fast foo
+  ⎿  Unknown argument "foo". Use: /fast [on|off]
+❯ /feedback
+  ⎿  Feedback cancelled
+❯ /focus
+  ⎿  Focus view enabled
+❯ /focus
+  ⎿  Focus view disabled
+❯ /fork
+  ⎿  session waiting for a prompt · ws-1211-0251 · 9a13917b · edits this checkout
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Goal
+  No goal set
+  /goal <condition> to set one
+  esc to close
+----- cw after Esc
+❯ /focus
+  ⎿  Focus view disabled
+❯ /fork
+  ⎿  session waiting for a prompt · mybranch · 7d10591e
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+❯ /focus
+  ⎿  Focus view disabled
+❯ /fork
+  ⎿  session waiting for a prompt · ws-1211-0251 · 9a13917b · edits this checkout
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /goal foo bar
+  ⎿  Conversation exported to /home/sxh-user1/.cache/slashal/runs/cw/ws/out.txt
+❯ /diff
+  ⎿  Diff panel hidden
+❯ /fast
+  ⎿  Fast mode OFF
+❯ /fast on
+  ⎿  Fast mode unavailable: Fast mode is currently unavailable
+❯ /fast off
+  ⎿  Fast mode OFF
+❯ /fast foo
+  ⎿  Fast mode OFF
+❯ /feedback
+  ⎿  /feedback has been disabled via the CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC environment variable
+❯ /focus
+  ⎿  Focus view enabled
+❯ /focus
+  ⎿  Focus view disabled
+❯ /fork
+  ⎿  session waiting for a prompt · mybranch · 7d10591e
+❯ /goal foo bar
+  ⎿  Goal set: foo bar
+● OK.
+✽ Caramelizing… (running Stop hook · 4s · ↓ 7 tokens)
+                                                                                                   ◎ /goal active (3s)
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt
+=================== sw: /goal foo bar
+  ⎿  Conversation exported to /home/sxh-user1/.cache/slashal/runs/sw/ws/out.txt
+❯ /diff
+  ⎿  Diff panel hidden
+❯ /fast
+  ⎿  Kept Fast mode OFF
+❯ /fast on
+  ⎿  ↯ Fast mode ON · 2x claude-opus-5-5 standard price
+❯ /fast off
+  ⎿  Fast mode OFF
+❯ /fast foo
+  ⎿  Unknown argument "foo". Use: /fast [on|off]
+❯ /feedback
+  ⎿  Feedback cancelled
+❯ /focus
+  ⎿  Focus view enabled
+❯ /focus
+  ⎿  Focus view disabled
+❯ /fork
+  ⎿  session waiting for a prompt · ws-1211-0251 · 9a13917b · edits this checkout
+❯ /goal foo bar
+  ⎿  Goal set: foo bar
+* Foraging…
+  ⎿  Tip: Use /resume to pick up an earlier session
+                                                                                                   ◎ /goal active (3s)
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt
+----- cw after Esc
+     JSON validation failed
+∷ Goal still active · the goal check could not complete · retrying in 1 min (1/3) · send a message to retry now
+✻ Sautéed for 4s · done 2:58 AM
+                                                               stop hook problem · ctrl+o to see · ◎ /goal active (8s)
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+● OK.
+✻ Foraged for 4s · done 2:58 AM
+Goal still active · the goal check could not complete · retrying in 1 min (1/3) · send a message to retry now
+                                                                                                   ◎ /goal active (8s)
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== cw: /goal clear
+❯ /fast on
+  ⎿  Fast mode unavailable: Fast mode is currently unavailable
+❯ /fast off
+  ⎿  Fast mode OFF
+❯ /fast foo
+  ⎿  Fast mode OFF
+❯ /feedback
+  ⎿  /feedback has been disabled via the CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC environment variable
+❯ /focus
+  ⎿  Focus view enabled
+❯ /focus
+  ⎿  Focus view disabled
+❯ /fork
+  ⎿  session waiting for a prompt · mybranch · 7d10591e
+❯ /goal foo bar
+  ⎿  Goal set: foo bar
+● OK.
+∷ Ran 1 stop hook
+  ⎿  Stop hook failed
+     JSON validation failed
+∷ Goal still active · the goal check could not complete · retrying in 1 min (1/3) · send a message to retry now
+✻ Sautéed for 4s · done 2:58 AM
+❯ /goal clear
+  ⎿  Goal cleared: foo bar
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=================== sw: /goal clear
+  ⎿  Diff panel hidden
+❯ /fast
+  ⎿  Kept Fast mode OFF
+❯ /fast on
+  ⎿  ↯ Fast mode ON · 2x claude-opus-5-5 standard price
+❯ /fast off
+  ⎿  Fast mode OFF
+❯ /fast foo
+  ⎿  Unknown argument "foo". Use: /fast [on|off]
+❯ /feedback
+  ⎿  Feedback cancelled
+❯ /focus
+  ⎿  Focus view enabled
+❯ /focus
+  ⎿  Focus view disabled
+❯ /fork
+  ⎿  session waiting for a prompt · ws-1211-0251 · 9a13917b · edits this checkout
+❯ /goal foo bar
+  ⎿  Goal set: foo bar
+● OK.
+✻ Foraged for 4s · done 2:58 AM
+Goal still active · the goal check could not complete · retrying in 1 min (1/3) · send a message to retry now
+❯ /goal clear
+  ⎿  Goal cleared: foo bar
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- cw after Esc
+∷ Goal still active · the goal check could not complete · retrying in 1 min (1/3) · send a message to retry now
+✻ Sautéed for 4s · done 2:58 AM
+❯ /goal clear
+  ⎿  Goal cleared: foo bar
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── mybranch ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+----- sw after Esc
+✻ Foraged for 4s · done 2:58 AM
+Goal still active · the goal check could not complete · retrying in 1 min (1/3) · send a message to retry now
+❯ /goal clear
+  ⎿  Goal cleared: foo bar
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

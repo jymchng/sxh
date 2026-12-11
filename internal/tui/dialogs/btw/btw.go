@@ -493,14 +493,15 @@ func (p *Panel) head(env dialogs.Env, w int) []string {
 	if first > 0 {
 		out = append(out, "  "+env.Theme.Render(theme.Subtle, "(+"+strconv.Itoa(first)+" earlier /btw)"))
 	}
+	// Claude Code 2.1.341: bold in the terminal's own colour.
 	for i, e := range shown {
-		tok := theme.Subtle
+		line := env.Theme.Render(theme.Subtle, "/btw "+q(e.Question))
 		if first+i == p.browse {
-			tok = theme.TextStrong
+			line = dialogs.TitleSpec.Render("/btw " + q(e.Question))
 		}
-		out = append(out, "  "+env.Theme.Render(tok, "/btw "+q(e.Question)))
+		out = append(out, "  "+line)
 	}
-	prefix := env.Theme.Render(theme.TextStrong, "/btw ")
+	prefix := dialogs.TitleSpec.Render("/btw ")
 	if p.browse >= 0 {
 		prefix = env.Theme.Render(theme.Subtle, "/btw ")
 	}

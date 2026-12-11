@@ -4,7 +4,7 @@
 
 
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
-  [38;5;231m/btw [m[38;5;246mwhat does Add do?[m
+  [1m/btw [m[38;5;246mwhat does Add do?[m
 
     Add returns a+b; it lives in
     calc.go.

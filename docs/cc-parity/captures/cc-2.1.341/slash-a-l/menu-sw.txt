@@ -1,0 +1,514 @@
+    /approvals                  Show pending approvals and questions across sessions
+    /artifacts                  List the artifacts Claude published, open one or copy its link
+    /auto-mode-setup            Teach auto mode about your environment
+    /autocompact                Set how full the context gets before auto-summarizing
+    /add-dir                    Add a working directory
+    /artifacts                  List the artifacts Claude published, open one or copy its link
+    /auto-mode-setup            Teach auto mode about your environment
+    /autocompact                Set how full the context gets before auto-summarizing
+    /add-dir                    Add a working directory
+    /approvals                  Show pending approvals and questions across sessions
+    /auto-mode-setup            Teach auto mode about your environment
+    /autocompact                Set how full the context gets before auto-summarizing
+    /approvals                  Show pending approvals and questions across sessions
+    /artifacts                  List the artifacts Claude published, open one or copy its link
+    /autocompact                Set how full the context gets before auto-summarizing
+    /autofix-pr                 Monitor and autofix any issues with the current PR
+    /artifacts                  List the artifacts Claude published, open one or copy its link
+    /auto-mode-setup            Teach auto mode about your environment
+    /autofix-pr                 Monitor and autofix any issues with the current PR
+    /background                 Send this session to the background and free the terminal
+    /auto-mode-setup            Teach auto mode about your environment
+    /autocompact                Set how full the context gets before auto-summarizing
+    /background                 Send this session to the background and free the terminal
+    /branch                     Create a branch of the current conversation at this point
+    /autocompact                Set how full the context gets before auto-summarizing
+    /autofix-pr                 Monitor and autofix any issues with the current PR
+    /branch                     Create a branch of the current conversation at this point
+    /btw                        Ask a side question without interrupting the model
+    /autofix-pr                 Monitor and autofix any issues with the current PR
+    /background                 Send this session to the background and free the terminal
+    /btw                        Ask a side question without interrupting the model
+    /bug                        Report a bug or share your session
+    /background                 Send this session to the background and free the terminal
+    /branch                     Create a branch of the current conversation at this point
+    /bug                        Report a bug or share your session
+    /cd                         Move this session to a new working directory
+    /background                 Send this session to the background and free the terminal
+    /branch                     Create a branch of the current conversation at this point
+    /bug                        Report a bug or share your session
+    /cd                         Move this session to a new working directory
+    /btw                        Ask a side question without interrupting the model
+    /bug                        Report a bug or share your session
+    /clear                      Start a new session with empty context; loops carry over, and the old one stays in /resume
+    /color                      Set the prompt bar color for this session
+    /bug                        Report a bug or share your session
+    /cd                         Move this session to a new working directory
+    /color                      Set the prompt bar color for this session
+    /compact                    Free up context by summarizing the conversation so far
+    /cd                         Move this session to a new working directory
+    /clear                      Start a new session with empty context; loops carry over, and the old one stays in /resume
+    /compact                    Free up context by summarizing the conversation so far
+    /config                     Open settings
+    /clear                      Start a new session with empty context; loops carry over, and the old one stays in /resume
+    /color                      Set the prompt bar color for this session
+    /config                     Open settings
+    /context                    Show what fills the context
+    /color                      Set the prompt bar color for this session
+    /compact                    Free up context by summarizing the conversation so far
+    /context                    Show what fills the context
+    /copy                       Copy the last response to clipboard (/copy 2 for the one before)
+    /compact                    Free up context by summarizing the conversation so far
+    /config                     Open settings
+    /copy                       Copy the last response to clipboard (/copy 2 for the one before)
+    /diff                       Toggle the diff panel showing uncommitted changes
+    /config                     Open settings
+    /context                    Show what fills the context
+    /diff                       Toggle the diff panel showing uncommitted changes
+    /effort                     Set the model's effort level
+    /context                    Show what fills the context
+    /copy                       Copy the last response to clipboard (/copy 2 for the one before)
+    /effort                     Set the model's effort level
+    /exit                       Exit the CLI
+    /copy                       Copy the last response to clipboard (/copy 2 for the one before)
+    /diff                       Toggle the diff panel showing uncommitted changes
+    /exit                       Exit the CLI
+    /export                     Export this session to a file or clipboard
+    /diff                       Toggle the diff panel showing uncommitted changes
+    /effort                     Set the model's effort level
+    /export                     Export this session to a file or clipboard
+    /fast                       Toggle fast mode (claude-opus-5-5)
+    /effort                     Set the model's effort level
+    /exit                       Exit the CLI
+    /fast                       Toggle fast mode (claude-opus-5-5)
+    /feedback                   Submit feedback about sxh
+    /exit                       Exit the CLI
+    /export                     Export this session to a file or clipboard
+    /feedback                   Submit feedback about sxh
+    /focus                      Toggle focus view: just your prompt, summary, and response
+    /export                     Export this session to a file or clipboard
+    /fast                       Toggle fast mode (claude-opus-5-5)
+    /focus                      Toggle focus view: just your prompt, summary, and response
+    /fork                       Copy this conversation into a new background session and keep working here
+    /fast                       Toggle fast mode (claude-opus-5-5)
+    /feedback                   Submit feedback about sxh
+    /fork                       Copy this conversation into a new background session and keep working here
+    /goal                       Set a goal the model checks before stopping
+    /feedback                   Submit feedback about sxh
+    /focus                      Toggle focus view: just your prompt, summary, and response
+    /goal                       Set a goal the model checks before stopping
+    /help                       Show help and available commands
+    /focus                      Toggle focus view: just your prompt, summary, and response
+    /fork                       Copy this conversation into a new background session and keep working here
+    /help                       Show help and available commands
+    /hooks                      View hook configurations for tool events
+    /fork                       Copy this conversation into a new background session and keep working here
+    /goal                       Set a goal the model checks before stopping
+    /hooks                      View hook configurations for tool events
+    /hub                        Open the agent hub (all sessions)
+    /goal                       Set a goal the model checks before stopping
+    /help                       Show help and available commands
+    /hub                        Open the agent hub (all sessions)
+    /ide                        Manage IDE integrations and show status
+    /help                       Show help and available commands
+    /hooks                      View hook configurations for tool events
+    /ide                        Manage IDE integrations and show status
+    /interrupt                  Interrupt the running turn
+    /hooks                      View hook configurations for tool events
+    /hub                        Open the agent hub (all sessions)
+    /interrupt                  Interrupt the running turn
+    /keybindings                Open your keyboard shortcuts file
+    /hub                        Open the agent hub (all sessions)
+    /ide                        Manage IDE integrations and show status
+    /keybindings                Open your keyboard shortcuts file
+    /list-agents                List subagents, teammates, and other sxh sessions you can message
+    /ide                        Manage IDE integrations and show status
+    /interrupt                  Interrupt the running turn
+    /list-agents                List subagents, teammates, and other sxh sessions you can message
+    /mcp                        Manage MCP servers
+    /interrupt                  Interrupt the running turn
+    /keybindings                Open your keyboard shortcuts file
+    /mcp                        Manage MCP servers
+    /memory                     Edit AGENTS.md files and memory settings
+    /keybindings                Open your keyboard shortcuts file
+    /list-agents                List subagents, teammates, and other sxh sessions you can message
+    /memory                     Edit AGENTS.md files and memory settings
+    /model                      Switch model (currently claude-opus-5-5)
+    /list-agents                List subagents, teammates, and other sxh sessions you can message
+    /mcp                        Manage MCP servers
+    /model                      Switch model (currently claude-opus-5-5)
+    /msg                        Send a message to another session
+    /mcp                        Manage MCP servers
+    /memory                     Edit AGENTS.md files and memory settings
+    /msg                        Send a message to another session
+    /output-style               List output styles or switch to one
+    /memory                     Edit AGENTS.md files and memory settings
+    /model                      Switch model (currently claude-opus-5-5)
+    /output-style               List output styles or switch to one
+    /permissions                Manage allow and deny tool permission rules
+    /model                      Switch model (currently claude-opus-5-5)
+    /msg                        Send a message to another session
+    /permissions                Manage allow and deny tool permission rules
+    /plan                       Turn on plan mode or view the plan
+    /msg                        Send a message to another session
+    /output-style               List output styles or switch to one
+    /plan                       Turn on plan mode or view the plan
+    /plugin                     Manage sxh plugins
+    /output-style               List output styles or switch to one
+    /permissions                Manage allow and deny tool permission rules
+    /plugin                     Manage sxh plugins
+    /powerup                    Learn sxh features in short lessons
+    /permissions                Manage allow and deny tool permission rules
+    /plan                       Turn on plan mode or view the plan
+    /powerup                    Learn sxh features in short lessons
+    /profile                    List, switch or show settings profiles
+    /plan                       Turn on plan mode or view the plan
+    /plugin                     Manage sxh plugins
+    /profile                    List, switch or show settings profiles
+    /recap                      Generate a one-line session recap now
+    /plugin                     Manage sxh plugins
+    /powerup                    Learn sxh features in short lessons
+    /recap                      Generate a one-line session recap now
+    /release-notes              View release notes
+    /powerup                    Learn sxh features in short lessons
+    /profile                    List, switch or show settings profiles
+    /release-notes              View release notes
+    /reload-plugins             Activate pending plugin changes in the current session
+    /profile                    List, switch or show settings profiles
+    /recap                      Generate a one-line session recap now
+    /reload-plugins             Activate pending plugin changes in the current session
+    /reload-skills              Pick up skills added or changed on disk during this session
+    /recap                      Generate a one-line session recap now
+    /release-notes              View release notes
+    /reload-skills              Pick up skills added or changed on disk during this session
+    /remember                   Save a note to memory (project scope, or --user for every project)
+    /release-notes              View release notes
+    /reload-plugins             Activate pending plugin changes in the current session
+    /remember                   Save a note to memory (project scope, or --user for every project)
+    /remove-dir                 Remove an additional working directory from this session
+    /reload-plugins             Activate pending plugin changes in the current session
+    /reload-skills              Pick up skills added or changed on disk during this session
+    /remove-dir                 Remove an additional working directory from this session
+    /rename                     Rename the current conversation
+    /reload-skills              Pick up skills added or changed on disk during this session
+    /remember                   Save a note to memory (project scope, or --user for every project)
+    /rename                     Rename the current conversation
+    /resume                     Resume a previous session
+    /remember                   Save a note to memory (project scope, or --user for every project)
+    /remove-dir                 Remove an additional working directory from this session
+    /resume                     Resume a previous session
+    /rewind                     Restore earlier code, conversation, or both
+    /remove-dir                 Remove an additional working directory from this session
+    /rename                     Rename the current conversation
+    /rewind                     Restore earlier code, conversation, or both
+    /sandbox                    ◯ sandbox disabled (⏎ to configure)
+    /rename                     Rename the current conversation
+    /resume                     Resume a previous session
+    /sandbox                    ◯ sandbox disabled (⏎ to configure)
+    /scroll-speed               Adjust mouse wheel scroll speed
+    /resume                     Resume a previous session
+    /rewind                     Restore earlier code, conversation, or both
+    /scroll-speed               Adjust mouse wheel scroll speed
+    /skills                     List available skills
+    /rewind                     Restore earlier code, conversation, or both
+    /sandbox                    ◯ sandbox disabled (⏎ to configure)
+    /skills                     List available skills
+    /status                     Show version, account, model, MCP servers, and setup warnings
+    /sandbox                    ◯ sandbox disabled (⏎ to configure)
+    /scroll-speed               Adjust mouse wheel scroll speed
+    /status                     Show version, account, model, MCP servers, and setup warnings
+    /steer                      Send a message to the running turn now
+    /scroll-speed               Adjust mouse wheel scroll speed
+    /skills                     List available skills
+    /steer                      Send a message to the running turn now
+    /stop-agents                Stop all running subagents
+    /skills                     List available skills
+    /status                     Show version, account, model, MCP servers, and setup warnings
+    /stop-agents                Stop all running subagents
+    /subtask                    Send a subagent off with your full context; its result comes back here
+    /status                     Show version, account, model, MCP servers, and setup warnings
+    /steer                      Send a message to the running turn now
+    /subtask                    Send a subagent off with your full context; its result comes back here
+    /tasks                      View and manage this session's background work
+    /steer                      Send a message to the running turn now
+    /stop-agents                Stop all running subagents
+    /tasks                      View and manage this session's background work
+    /terminal-setup             Set up Shift+Enter for newlines
+    /stop-agents                Stop all running subagents
+    /subtask                    Send a subagent off with your full context; its result comes back here
+    /terminal-setup             Set up Shift+Enter for newlines
+    /theme                      Change the theme
+    /subtask                    Send a subagent off with your full context; its result comes back here
+    /tasks                      View and manage this session's background work
+    /theme                      Change the theme
+    /todos                      Show the todo list
+    /tasks                      View and manage this session's background work
+    /terminal-setup             Set up Shift+Enter for newlines
+    /todos                      Show the todo list
+    /tui                        Set the terminal UI renderer (classic | fullscreen)
+    /terminal-setup             Set up Shift+Enter for newlines
+    /theme                      Change the theme
+    /tui                        Set the terminal UI renderer (classic | fullscreen)
+    /unqueue                    Remove the newest queued prompt
+    /theme                      Change the theme
+    /todos                      Show the todo list
+    /unqueue                    Remove the newest queued prompt
+    /usage                      Show session cost, plan usage, and activity stats
+    /todos                      Show the todo list
+    /tui                        Set the terminal UI renderer (classic | fullscreen)
+    /usage                      Show session cost, plan usage, and activity stats
+    /workflows                  Browse running and completed workflows
+    /tui                        Set the terminal UI renderer (classic | fullscreen)
+    /unqueue                    Remove the newest queued prompt
+    /workflows                  Browse running and completed workflows
+    /deep-research              Deep research harness — fan-out web searches, fetch sources, adversarially verify claims, synthesize a cited report. (user)
+    /tui                        Set the terminal UI renderer (classic | fullscreen)
+    /unqueue                    Remove the newest queued prompt
+    /usage                      Show session cost, plan usage, and activity stats
+    /deep-research              Deep research harness — fan-out web searches, fetch sources, adversarially verify claims, synthesize a cited report. (user)
+    /usage                      Show session cost, plan usage, and activity stats
+    /workflows                  Browse running and completed workflows
+    /workflow-authoring         Reference for writing a Workflow tool script (script API and gotchas, resume, quality patterns, worked examples). Load before authoring a script for a workflow the user already opted into; it does not itself
+    /workflows                  Browse running and completed workflows
+    /deep-research              Deep research harness — fan-out web searches, fetch sources, adversarially verify claims, synthesize a cited report. (user)
+    /batch                      Plan a large change; background agents each open a PR
+    /workflow-authoring         Reference for writing a Workflow tool script (script API and gotchas, resume, quality patterns, worked examples). Load before authoring a script for a workflow the user already opted into; it does not itself
+    /claude-api                 Build and debug apps that use the Claude API
+    /code-review                Review the current diff or a PR for bugs
+    /batch                      Plan a large change; background agents each open a PR
+    /code-review                Review the current diff or a PR for bugs
+    /dataviz                    Chart and dashboard design guidance
+    /debug                      Turn on debug logging and investigate problems
+    /batch                      Plan a large change; background agents each open a PR
+    /claude-api                 Build and debug apps that use the Claude API
+    /dataviz                    Chart and dashboard design guidance
+    /debug                      Turn on debug logging and investigate problems
+    /claude-api                 Build and debug apps that use the Claude API
+    /code-review                Review the current diff or a PR for bugs
+    /debug                      Turn on debug logging and investigate problems
+    /doctor                     Health-check your setup and fix issues: installation, unused extensions, duplicated or bloated memory files, slow hooks, updates, permissions
+    /code-review                Review the current diff or a PR for bugs
+    /dataviz                    Chart and dashboard design guidance
+    /doctor                     Health-check your setup and fix issues: installation, unused extensions, duplicated or bloated memory files, slow hooks, updates, permissions
+    /fewer-permission-prompts   Pre-approve safe read-only commands based on your usage
+    /dataviz                    Chart and dashboard design guidance
+    /debug                      Turn on debug logging and investigate problems
+    /fewer-permission-prompts   Pre-approve safe read-only commands based on your usage
+    /init                       Initialize a new AGENTS.md file with codebase documentation
+    /debug                      Turn on debug logging and investigate problems
+    /doctor                     Health-check your setup and fix issues: installation, unused extensions, duplicated or bloated memory files, slow hooks, updates, permissions
+    /init                       Initialize a new AGENTS.md file with codebase documentation
+    /insights                   Generate a report analyzing your sxh sessions
+    /debug                      Turn on debug logging and investigate problems
+    /doctor                     Health-check your setup and fix issues: installation, unused extensions, duplicated or bloated memory files, slow hooks, updates, permissions
+    /fewer-permission-prompts   Pre-approve safe read-only commands based on your usage
+    /insights                   Generate a report analyzing your sxh sessions
+    /fewer-permission-prompts   Pre-approve safe read-only commands based on your usage
+    /init                       Initialize a new AGENTS.md file with codebase documentation
+    /keybindings-help           Use when the user wants to customize keyboard shortcuts, rebind keys, add chord bindings, or modify ~/.sxh/keybindings.json. Examples: "rebind ctrl+s", "add a chord shortcut", "change the submit key", "customize
+    /init                       Initialize a new AGENTS.md file with codebase documentation
+    /insights                   Generate a report analyzing your sxh sessions
+    /loop                       Repeat a prompt or command on an interval (e.g. /loop 5m /foo)
+    /keybindings-help           Use when the user wants to customize keyboard shortcuts, rebind keys, add chord bindings, or modify ~/.sxh/keybindings.json. Examples: "rebind ctrl+s", "add a chord shortcut", "change the submit key", "customize
+    /plugin-authoring           Write a mod: a live pane, view or behaviour change in sxh
+    /run                        Launch this project’s app to see your change working
+    /loop                       Repeat a prompt or command on an interval (e.g. /loop 5m /foo)
+    /run                        Launch this project’s app to see your change working
+    /run-skill-generator        Create a skill that knows how to run this project’s app
+    /security-review            Complete a security review of the pending changes on the current branch
+    /loop                       Repeat a prompt or command on an interval (e.g. /loop 5m /foo)
+    /plugin-authoring           Write a mod: a live pane, view or behaviour change in sxh
+    /run-skill-generator        Create a skill that knows how to run this project’s app
+    /security-review            Complete a security review of the pending changes on the current branch
+    /plugin-authoring           Write a mod: a live pane, view or behaviour change in sxh
+    /run                        Launch this project’s app to see your change working
+    /security-review            Complete a security review of the pending changes on the current branch
+    /simplify                   Clean up the changed code without changing behavior
+    /run                        Launch this project’s app to see your change working
+    /run-skill-generator        Create a skill that knows how to run this project’s app
+    /simplify                   Clean up the changed code without changing behavior
+    /statusline                 Set up the status line
+    /run-skill-generator        Create a skill that knows how to run this project’s app
+    /security-review            Complete a security review of the pending changes on the current branch
+    /statusline                 Set up the status line
+    /team-onboarding            Help teammates ramp on sxh with a guide from your usage
+    /security-review            Complete a security review of the pending changes on the current branch
+    /simplify                   Clean up the changed code without changing behavior
+    /team-onboarding            Help teammates ramp on sxh with a guide from your usage
+    /update-config              Change settings: hooks, permissions, environment variables
+    /simplify                   Clean up the changed code without changing behavior
+    /statusline                 Set up the status line
+    /update-config              Change settings: hooks, permissions, environment variables
+    /verify                     Try your change and report if it works
+    /simplify                   Clean up the changed code without changing behavior
+    /statusline                 Set up the status line
+    /team-onboarding            Help teammates ramp on sxh with a guide from your usage
+    /verify                     Try your change and report if it works
+    /simplify                   Clean up the changed code without changing behavior
+    /statusline                 Set up the status line
+    /team-onboarding            Help teammates ramp on sxh with a guide from your usage
+    /update-config              Change settings: hooks, permissions, environment variables
+    /approvals                  Show pending approvals and questions across sessions
+    /artifacts                  List the artifacts Claude published, open one or copy its link
+    /auto-mode-setup            Teach auto mode about your environment
+    /autocompact                Set how full the context gets before auto-summarizing
+    /add-dir                    Add a working directory
+    /artifacts                  List the artifacts Claude published, open one or copy its link
+    /auto-mode-setup            Teach auto mode about your environment
+    /autocompact                Set how full the context gets before auto-summarizing
+    /add-dir                    Add a working directory
+    /approvals                  Show pending approvals and questions across sessions
+    /auto-mode-setup            Teach auto mode about your environment
+    /autocompact                Set how full the context gets before auto-summarizing
+    /approvals                  Show pending approvals and questions across sessions
+    /artifacts                  List the artifacts Claude published, open one or copy its link
+    /autocompact                Set how full the context gets before auto-summarizing
+    /autofix-pr                 Monitor and autofix any issues with the current PR
+    /artifacts                  List the artifacts Claude published, open one or copy its link
+    /auto-mode-setup            Teach auto mode about your environment
+    /autofix-pr                 Monitor and autofix any issues with the current PR
+    /background                 Send this session to the background and free the terminal
+    /auto-mode-setup            Teach auto mode about your environment
+    /autocompact                Set how full the context gets before auto-summarizing
+    /background                 Send this session to the background and free the terminal
+    /branch                     Create a branch of the current conversation at this point
+    /autocompact                Set how full the context gets before auto-summarizing
+    /autofix-pr                 Monitor and autofix any issues with the current PR
+    /branch                     Create a branch of the current conversation at this point
+    /btw                        Ask a side question without interrupting the model
+    /autofix-pr                 Monitor and autofix any issues with the current PR
+    /background                 Send this session to the background and free the terminal
+    /btw                        Ask a side question without interrupting the model
+    /bug                        Report a bug or share your session
+    /background                 Send this session to the background and free the terminal
+    /branch                     Create a branch of the current conversation at this point
+    /bug                        Report a bug or share your session
+    /cd                         Move this session to a new working directory
+    /branch                     Create a branch of the current conversation at this point
+    /btw                        Ask a side question without interrupting the model
+    /cd                         Move this session to a new working directory
+    /clear                      Start a new session with empty context; loops carry over, and the old one stays in /resume
+    /btw                        Ask a side question without interrupting the model
+    /bug                        Report a bug or share your session
+    /clear                      Start a new session with empty context; loops carry over, and the old one stays in /resume
+    /color                      Set the prompt bar color for this session
+    /bug                        Report a bug or share your session
+    /cd                         Move this session to a new working directory
+    /color                      Set the prompt bar color for this session
+    /compact                    Free up context by summarizing the conversation so far
+    /cd                         Move this session to a new working directory
+    /clear                      Start a new session with empty context; loops carry over, and the old one stays in /resume
+    /compact                    Free up context by summarizing the conversation so far
+    /config                     Open settings
+    /clear                      Start a new session with empty context; loops carry over, and the old one stays in /resume
+    /color                      Set the prompt bar color for this session
+    /config                     Open settings
+    /context                    Show what fills the context
+    /color                      Set the prompt bar color for this session
+    /compact                    Free up context by summarizing the conversation so far
+    /context                    Show what fills the context
+    /copy                       Copy the last response to clipboard (/copy 2 for the one before)
+    /compact                    Free up context by summarizing the conversation so far
+    /config                     Open settings
+    /copy                       Copy the last response to clipboard (/copy 2 for the one before)
+    /diff                       Toggle the diff panel showing uncommitted changes
+    /config                     Open settings
+    /context                    Show what fills the context
+    /diff                       Toggle the diff panel showing uncommitted changes
+    /effort                     Set the model's effort level
+    /context                    Show what fills the context
+    /copy                       Copy the last response to clipboard (/copy 2 for the one before)
+    /effort                     Set the model's effort level
+    /exit                       Exit the CLI
+    /copy                       Copy the last response to clipboard (/copy 2 for the one before)
+    /diff                       Toggle the diff panel showing uncommitted changes
+    /exit                       Exit the CLI
+    /export                     Export this session to a file or clipboard
+    /diff                       Toggle the diff panel showing uncommitted changes
+    /effort                     Set the model's effort level
+    /export                     Export this session to a file or clipboard
+    /fast                       Toggle fast mode (claude-opus-5-5)
+    /effort                     Set the model's effort level
+    /exit                       Exit the CLI
+    /fast                       Toggle fast mode (claude-opus-5-5)
+    /feedback                   Submit feedback about sxh
+    /exit                       Exit the CLI
+    /export                     Export this session to a file or clipboard
+    /feedback                   Submit feedback about sxh
+    /focus                      Toggle focus view: just your prompt, summary, and response
+    /export                     Export this session to a file or clipboard
+    /fast                       Toggle fast mode (claude-opus-5-5)
+    /focus                      Toggle focus view: just your prompt, summary, and response
+    /fork                       Copy this conversation into a new background session and keep working here
+    /fast                       Toggle fast mode (claude-opus-5-5)
+    /feedback                   Submit feedback about sxh
+    /fork                       Copy this conversation into a new background session and keep working here
+    /goal                       Set a goal the model checks before stopping
+    /feedback                   Submit feedback about sxh
+    /focus                      Toggle focus view: just your prompt, summary, and response
+    /goal                       Set a goal the model checks before stopping
+    /help                       Show help and available commands
+    /focus                      Toggle focus view: just your prompt, summary, and response
+    /fork                       Copy this conversation into a new background session and keep working here
+    /help                       Show help and available commands
+    /hooks                      View hook configurations for tool events
+    /fork                       Copy this conversation into a new background session and keep working here
+    /goal                       Set a goal the model checks before stopping
+    /hooks                      View hook configurations for tool events
+    /hub                        Open the agent hub (all sessions)
+    /goal                       Set a goal the model checks before stopping
+    /help                       Show help and available commands
+    /hub                        Open the agent hub (all sessions)
+    /ide                        Manage IDE integrations and show status
+    /help                       Show help and available commands
+    /hooks                      View hook configurations for tool events
+    /ide                        Manage IDE integrations and show status
+    /interrupt                  Interrupt the running turn
+    /hooks                      View hook configurations for tool events
+    /hub                        Open the agent hub (all sessions)
+    /interrupt                  Interrupt the running turn
+    /keybindings                Open your keyboard shortcuts file
+    /hub                        Open the agent hub (all sessions)
+    /ide                        Manage IDE integrations and show status
+    /keybindings                Open your keyboard shortcuts file
+    /list-agents                List subagents, teammates, and other sxh sessions you can message
+    /ide                        Manage IDE integrations and show status
+    /interrupt                  Interrupt the running turn
+    /list-agents                List subagents, teammates, and other sxh sessions you can message
+    /mcp                        Manage MCP servers
+    /interrupt                  Interrupt the running turn
+    /keybindings                Open your keyboard shortcuts file
+    /mcp                        Manage MCP servers
+    /memory                     Edit AGENTS.md files and memory settings
+    /keybindings                Open your keyboard shortcuts file
+    /list-agents                List subagents, teammates, and other sxh sessions you can message
+    /memory                     Edit AGENTS.md files and memory settings
+    /model                      Switch model (currently claude-opus-5-5)
+    /list-agents                List subagents, teammates, and other sxh sessions you can message
+    /mcp                        Manage MCP servers
+    /model                      Switch model (currently claude-opus-5-5)
+    /msg                        Send a message to another session
+    /mcp                        Manage MCP servers
+    /memory                     Edit AGENTS.md files and memory settings
+    /msg                        Send a message to another session
+    /output-style               List output styles or switch to one
+    /memory                     Edit AGENTS.md files and memory settings
+    /model                      Switch model (currently claude-opus-5-5)
+    /output-style               List output styles or switch to one
+    /permissions                Manage allow and deny tool permission rules
+    /model                      Switch model (currently claude-opus-5-5)
+    /msg                        Send a message to another session
+    /permissions                Manage allow and deny tool permission rules
+    /plan                       Turn on plan mode or view the plan
+    /msg                        Send a message to another session
+    /output-style               List output styles or switch to one
+    /plan                       Turn on plan mode or view the plan
+    /plugin                     Manage sxh plugins
+    /output-style               List output styles or switch to one
+    /permissions                Manage allow and deny tool permission rules
+    /plugin                     Manage sxh plugins
+    /powerup                    Learn sxh features in short lessons
+    /permissions                Manage allow and deny tool permission rules
+    /plan                       Turn on plan mode or view the plan
+    /powerup                    Learn sxh features in short lessons
+    /profile                    List, switch or show settings profiles

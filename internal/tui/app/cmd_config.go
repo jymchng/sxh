@@ -2,6 +2,8 @@ package app
 
 import (
 	"encoding/json"
+	"github.com/sxh-io/sxh/internal/claudemodel"
+	"github.com/sxh-io/sxh/internal/instructions"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
@@ -126,6 +128,60 @@ func boolRow(id, label string, p prefs.Pref, def bool) configRow {
 	return configRow{id: id, label: label, kind: cfgdlg.Bool, pref: p, def: cfgdlg.OnOff(def)}
 }
 
+func withHidden(r configRow, hidden func(m *Model) bool) configRow {
+	r.hidden = hidden
+	return r
+}
+
+// noPushChannel: no pushNotifications channel is configured.
+func noPushChannel(m *Model) bool { return !m.prefs.IsSet(prefs.U("pushNotifications")) }
+
+// acWindowPref is the auto-compact window of the session's model
+// (modelSettings.<id>.autoCompactWindow), which /autocompact writes.
+func acWindowPref(m *Model) prefs.Pref {
+	return prefs.U("modelSettings", acModelKey(m.s, ""), "autoCompactWindow")
+}
+
+// alwaysDeliverRow is Claude Code 2.1.341's "Always deliver in this
+// session": the session's always_deliver (feature
+// session_always_deliver), off, from the user's sessions or from anyone.
+func alwaysDeliverRow() configRow {
+	return configRow{id: "alwaysDeliver", label: "Always deliver in this session", kind: cfgdlg.Menu, def: "off", panelOnly: true,
+		title: "Always deliver in this session",
+		desc: "When on, messages that this session would hold reach the model without your review, and some modes edit files or run commands without asking. " +
+			"\"Your sessions\" includes any program running as you on this computer. \"Anyone\" is any sender that reaches this session.",
+		opts: opts("off", "off", "local", "from your sessions on this computer", "anyone", "from anyone"),
+		value: func(m *Model) string {
+			if v := m.s.Info().Config["always_deliver"]; v != "" {
+				return v
+			}
+			return "off"
+		},
+		write: func(*Model, string) []prefs.Change { return nil }, // a session switch, never saved
+		apply: func(m *Model, v string) tea.Cmd {
+			if v == "off" {
+				v = ""
+			}
+			return m.configure(map[string]any{"always_deliver": v}, nil)
+		},
+		hidden: func(m *Model) bool { return !m.gate("session_always_deliver") }}
+}
+
+// agentsMDRow is the AGENTS.md plugin's option row, as Claude Code
+// 2.1.341 lists a plugin option: "Project instructions ·
+// cc-plugin-agents-md", key cc-plugin-agents-md.instructionFiles,
+// stored in pluginConfigs (shown while the plugin is on).
+func agentsMDRow() configRow {
+	return configRow{id: "cc-plugin-agents-md.instructionFiles", label: "Project instructions", kind: cfgdlg.Menu,
+		labelOf: func(*Model) string { return "Project instructions · cc-plugin-agents-md" },
+		pref:    prefs.U("pluginConfigs", instructions.AgentsPluginID, "options", "instructionFiles"),
+		def:     instructions.AgentsFallback,
+		opts:    sameOpts(instructions.AgentsClaudeOnly, instructions.AgentsFallback, instructions.AgentsBoth, instructions.AgentsManagedOnly),
+		hidden: func(m *Model) bool {
+			return !m.prefs.Bool(prefs.U("enabledPlugins", instructions.AgentsPluginID), true)
+		}}
+}
+
 func opts(pairs ...string) []cfgdlg.Option {
 	var out []cfgdlg.Option
 	for i := 0; i+1 < len(pairs); i += 2 {
@@ -159,17 +215,37 @@ func configRows() []configRow {
 		{id: "autoCompactWindow", label: "Auto-compact window", kind: cfgdlg.Menu, pref: prefs.AutoCompactWin, def: "auto",
 			options: compactWindowOptions, desc: "", panelOnly: true,
 			value: func(m *Model) string {
-				if n, ok := m.prefs.Int(prefs.AutoCompactWin); ok {
+				if n, ok := m.prefs.Int(acWindowPref(m)); ok {
 					return strconv.FormatInt(n, 10)
 				}
 				return "auto"
 			},
+			// The model's setting, as /autocompact writes it: "auto",
+			// "500k tokens", or while unset "auto (400k tokens)" for a
+			// model whose auto window Claude Code tunes (2.1.341, live
+			// 2026-12-11).
+			display: func(m *Model) string {
+				p := acWindowPref(m)
+				if n, ok := m.prefs.Int(p); ok {
+					return ccTokens(n) + " tokens"
+				}
+				if m.prefs.IsSet(p) {
+					return "auto"
+				}
+				if _, name := state.EffectiveModel(m.s); name != "" {
+					if cw, ok := claudemodel.ClaudeContextWindows(name); ok && cw.Auto > 0 {
+						return "auto (" + ccTokens(cw.Auto) + " tokens)"
+					}
+				}
+				return "auto"
+			},
 			write: func(m *Model, v string) []prefs.Change {
+				p := acWindowPref(m)
 				if v == "auto" {
-					return []prefs.Change{{Pref: prefs.AutoCompactWin}}
+					return []prefs.Change{{Pref: p, Value: "auto"}}
 				}
 				n, _ := strconv.ParseInt(v, 10, 64)
-				return []prefs.Change{{Pref: prefs.AutoCompactWin, Value: n}}
+				return []prefs.Change{{Pref: p, Value: n}}
 			}},
 		boolRow("idleCompaction", "Idle compaction", prefs.IdleCompaction, true),
 		boolRow("tips", "Show tips", prefs.SpinnerTips, true),
@@ -184,7 +260,14 @@ func configRows() []configRow {
 				return nil
 			}},
 		{id: "thinking", label: "Thinking mode", kind: cfgdlg.Bool, pref: prefs.AlwaysThinking, def: cfgdlg.On, remove: cfgdlg.On},
-		{id: "promptSuggestionEnabled", label: "Prompt suggestions", kind: cfgdlg.Bool, pref: prefs.PromptSuggest, def: promptSuggestDefault(), remove: promptSuggestDefault()},
+		// Claude Code 2.1.341 lists prompt suggestions only where they
+		// are turned on (CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION, or the
+		// setting written).
+		{id: "promptSuggestionEnabled", label: "Prompt suggestions", kind: cfgdlg.Bool, pref: prefs.PromptSuggest, def: promptSuggestDefault(), remove: promptSuggestDefault(),
+			hidden: func(m *Model) bool {
+				_, env := envPromptSuggestion()
+				return !env && !m.prefs.IsSet(prefs.PromptSuggest)
+			}},
 		{id: "recap", label: "Session recap", kind: cfgdlg.Bool, pref: prefs.AwaySummary, def: cfgdlg.On, remove: cfgdlg.On},
 		boolRow("checkpoints", "Rewind code (checkpoints)", prefs.Checkpointing, true),
 		{id: "workflows", label: "Dynamic workflows", kind: cfgdlg.Bool, pref: prefs.EnableWorkflows, def: cfgdlg.On,
@@ -247,8 +330,10 @@ func configRows() []configRow {
 			// channel is Disabled (Claude Code: Auto).
 			def: "notifications_disabled", opts: notifChannelLabels,
 			apply: func(m *Model, v string) tea.Cmd { m.o.TurnNotify = NotifyChannelOf(v); return nil }},
-		boolRow("inputNeededNotifEnabled", "Push when actions required", prefs.InputNeededPush, false),
-		boolRow("agentPushNotifEnabled", "Push when Claude decides", prefs.AgentPush, false),
+		// The push rows show where pushes can go (Claude Code: with a
+		// connected phone; sxh: pushNotifications channels).
+		withHidden(boolRow("inputNeededNotifEnabled", "Push when actions required", prefs.InputNeededPush, false), noPushChannel),
+		withHidden(boolRow("agentPushNotifEnabled", "Push when Claude decides", prefs.AgentPush, false), noPushChannel),
 		{id: "outputStyle", label: "Output style", kind: cfgdlg.Menu, pref: prefs.OutputStyle, def: "default",
 			title: "Output style", desc: "This changes how sxh communicates with you",
 			options: styleOptions,
@@ -292,19 +377,25 @@ func configRows() []configRow {
 		{id: "model", label: "Model", kind: cfgdlg.Open, pref: prefs.Model,
 			value: func(m *Model) string { return m.modelRowValue() }},
 		boolRow("autoConnectIde", "Auto-connect to IDE (external terminal)", prefs.AutoConnectIDE, false),
+		alwaysDeliverRow(),
 		{id: "dialogExpiry", label: "Dialog expiry", kind: cfgdlg.Enum, pref: prefs.DialogExpiry, def: "default",
 			opts: sameOpts("default", "60s", "5m", "10m", "never"), remove: "default", panelOnly: true},
 		{id: "crossSessionInbound", label: "Messages from your other sessions", kind: cfgdlg.Menu, pref: prefs.CrossSession, def: "default",
 			desc: "With accept, messages from any sender reach the model without your review, also in sessions that run commands without asking.",
 			opts: sameOpts("default", "accept", "hold", "refuse"), remove: "default", panelOnly: true, group: "messaging"},
+		// Claude Code lists it with cloud or Remote Control sessions,
+		// which sxh does not have: only a value already written shows it.
 		{id: "remoteMessageReceipts", label: "Delivery notices to and from cloud and Remote Control sessions", kind: cfgdlg.Menu,
-			pref: prefs.RemoteReceipts, def: "on", opts: sameOpts("on", "always", "off"), remove: "on", panelOnly: true, group: "messaging",
+			hidden: func(m *Model) bool { return !m.prefs.IsSet(prefs.RemoteReceipts) },
+			pref:   prefs.RemoteReceipts, def: "on", opts: sameOpts("on", "always", "off"), remove: "on", panelOnly: true, group: "messaging",
 			desc: "With always, there is no limit on how often delivery notices, local ones too, wake the model: two sessions can keep waking each other."},
 		// Experimental: shown while the session has agent teams
 		// (teammate_panes.go).
 		{id: "teammateMode", label: "Teammate mode", kind: cfgdlg.Enum, pref: prefs.TeammateMode, def: "in-process",
 			labelOf: teammateModeLabel,
 			opts:    sameOpts(teammateModes...), hidden: func(m *Model) bool { return !agentTeamsOn(m) }},
+
+		agentsMDRow(),
 
 		// sxh's own preferences (the sxhTui object of the user settings).
 		{id: "motion", label: "Motion", kind: cfgdlg.Enum, pref: prefs.Motion, def: "full",
@@ -445,8 +536,13 @@ func (m *Model) setting(r configRow) cfgdlg.Setting {
 	if r.id == "autoCompactWindow" {
 		_, name := state.EffectiveModel(m.s)
 		if name != "" {
-			s.Desc = "Applies to " + kit.Clean(name) + ". Larger sizes use more tokens, especially when resuming long sessions."
+			s.Desc = "Applies to " + modelLabel(m.s, name) + ". Larger sizes use more tokens, especially when resuming long sessions."
 		}
+	}
+	if r.id == "thinking" {
+		// Claude Code 2.1.341: a dim note under the row, the value
+		// fixed.
+		s.Note = m.thinkingFixed()
 	}
 	if src := m.prefs.Source(r.pref); r.pref.Place != prefs.Global && src != "" && src != "user" && src != "local" && r.pref.Place == prefs.User {
 		s.Locked = "set in " + src + " settings"
@@ -747,6 +843,10 @@ func (m *Model) configKeys() []configKey {
 			}
 		case r.id == "theme":
 			vs = themeSettingNames
+		case r.id == "model":
+			vs = m.modelKeyValues()
+		case kind == cfgdlg.Text:
+			vs = []string{"<value>"} // Claude Code: language=<value>
 		}
 		if len(vs) > 0 {
 			keys = append(keys, configKey{r.id, vs})
@@ -754,6 +854,29 @@ func (m *Model) configKeys() []configKey {
 	}
 	sort.Slice(keys, func(i, j int) bool { return keys[i].id < keys[j].id })
 	return keys
+}
+
+// ccModelAliases are the values Claude Code 2.1.341's /config help lists
+// for model.
+var ccModelAliases = []string{"default", "sonnet", "opus", "haiku", "fable", "best", "sonnet[1m]", "opus[1m]", "fable[1m]", "opusplan"}
+
+// modelKeyValues are the model values /config help lists: Claude Code's
+// aliases for a Claude model, else default and the catalogue's models.
+func (m *Model) modelKeyValues() []string {
+	p, name := state.EffectiveModel(m.s)
+	if strings.HasPrefix(claudemodel.Canonical(name), "claude-") {
+		return ccModelAliases
+	}
+	vs := []string{"default"}
+	for _, info := range state.ModelCatalog(m.s) {
+		if info.Provider == p && info.Model != "" {
+			vs = append(vs, info.Model)
+		}
+	}
+	if len(vs) == 1 {
+		vs = append(vs, "<value>")
+	}
+	return vs
 }
 
 // configHelp is Claude Code's /config help: the usage line and the keys
@@ -1006,7 +1129,16 @@ func autoUpdatesRow() configRow {
 			return opts("downgrade", "Use the stable version, even if older",
 				"stay", "Stay on "+m.o.Version+" until stable catches up")
 		},
-		display: func(m *Model) string { return m.rowValueOf("autoUpdatesChannel") },
+		display: func(m *Model) string {
+			// Claude Code 2.1.341: "disabled (set by env: …)" while an
+			// environment variable turns updates off.
+			for _, k := range []string{"DISABLE_UPDATES", "DISABLE_AUTOUPDATER", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"} {
+				if m.ccEnvTrue(k) {
+					return "disabled (set by env: " + k + ")"
+				}
+			}
+			return m.rowValueOf("autoUpdatesChannel")
+		},
 		write: func(m *Model, v string) []prefs.Change {
 			switch v {
 			case "downgrade":

@@ -51,8 +51,11 @@ type Input struct {
 	// Code's /add-dir directory suggestions): shown under the field,
 	// Up/Down move, Tab puts the selected one in the field.
 	Suggest func(value string) []Suggestion
-	sugg    []Suggestion
-	sel     int
+	// Prompt draws Claude Code's bare text field ("> " and the text,
+	// the caret in reverse video) instead of a box (/add-dir).
+	Prompt bool
+	sugg   []Suggestion
+	sel    int
 }
 
 // Suggestion is one completion of an Input: Value replaces the field on
@@ -144,12 +147,22 @@ func (d *Input) body(env dialogs.Env, w int) []string {
 	if d.Caption != "" {
 		out = append(out, "  "+d.Caption)
 	}
-	field := d.Label + d.Field + "▏"
-	if d.Field == "" && d.Placeholder != "" {
-		field = d.Label + "▏" + Dim(env, d.Placeholder)
-	}
-	for _, l := range Box(env, []string{field}, max(w-2, 6), false) {
-		out = append(out, "  "+l)
+	if d.Prompt {
+		caret := theme.Spec{Reverse: true}
+		field := d.Field + caret.Render(" ")
+		if d.Field == "" && d.Placeholder != "" {
+			r := []rune(d.Placeholder)
+			field = caret.Render(string(r[0])) + Dim(env, string(r[1:]))
+		}
+		out = append(out, "  "+Dim(env, ">")+" "+d.Label+field)
+	} else {
+		field := d.Label + d.Field + "▏"
+		if d.Field == "" && d.Placeholder != "" {
+			field = d.Label + "▏" + Dim(env, d.Placeholder)
+		}
+		for _, l := range Box(env, []string{field}, max(w-2, 6), false) {
+			out = append(out, "  "+l)
+		}
 	}
 	if d.Err != "" {
 		for _, l := range term.Wrap(d.Err, max(w-4, 10)) {

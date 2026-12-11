@@ -88,6 +88,8 @@ func key(s string) tea.KeyPressMsg {
 		return tea.KeyPressMsg{Code: tea.KeyTab}
 	case "down":
 		return tea.KeyPressMsg{Code: tea.KeyDown}
+	case "up":
+		return tea.KeyPressMsg{Code: tea.KeyUp}
 	}
 	r := []rune(s)[0]
 	return tea.KeyPressMsg{Code: r, Text: s}
@@ -324,10 +326,26 @@ func TestHelpAndShortcuts(t *testing.T) {
 	}
 	act(t, e, h, tea.KeyPressMsg{Code: tea.KeyRight})
 	got = plain(h.View(e, 80, 30))
-	// Rows are "/name  description", searchable (Claude Code 2.1.337); the
-	// app leaves unavailable commands out.
-	if !strings.Contains(got, "/model  Switch") || !strings.Contains(got, "⌕ Search…") {
+	// Rows are "/name   description", searchable (Claude Code 2.1.341):
+	// the tabs have the focus first (the first row marked, dim), ↓
+	// enters the search field, ↓ again the list, ↑ goes back.
+	if !strings.Contains(got, "/model   Switch") || !strings.Contains(got, "⌕ type to search") ||
+		!strings.Contains(got, "❯ /help") || !strings.Contains(got, "↓ to navigate · ←/→ to switch · esc to close") {
 		t.Fatalf("commands tab:\n%s", got)
+	}
+	act(t, e, h, tea.KeyPressMsg{Text: "x", Code: 'x'}) // the tabs take no text
+	act(t, e, h, key("down"))
+	if got = plain(h.View(e, 80, 30)); !strings.Contains(got, "⌕ type to search") || !strings.Contains(got, "↓ to navigate · ←/→ to switch · esc to go back") {
+		t.Fatalf("search focus:\n%s", got)
+	}
+	act(t, e, h, key("down"))
+	if got = plain(h.View(e, 80, 30)); !strings.Contains(got, "↑/↓ to navigate · ←/→ to switch · esc to close") {
+		t.Fatalf("list focus:\n%s", got)
+	}
+	act(t, e, h, key("up"))
+	act(t, e, h, key("esc")) // back to the tabs
+	if got = plain(h.View(e, 80, 30)); !strings.Contains(got, "↓ to navigate · ←/→ to switch · esc to close") {
+		t.Fatalf("esc from search:\n%s", got)
 	}
 	if m, ok := act(t, e, h, key("esc")).(CloseMsg); !ok || m.ID != "help" || m.Toast != "" {
 		t.Fatalf("esc: %+v", m)

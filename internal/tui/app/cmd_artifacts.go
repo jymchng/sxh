@@ -82,7 +82,7 @@ func init() {
 	})
 	commands.Register(&commands.Command{
 		Name: "artifacts", ArgHint: "[open|copy] [n]",
-		Description: "List the artifacts Claude published, open one or copy its link",
+		Description: "List the artifacts the model published, open one or copy its link",
 		Gate:        string(daemonlink.GateArtifactPages),
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := modelOf(h)
@@ -110,7 +110,7 @@ func (m *Model) artifactsRun(args string, pages []artifactPage) tea.Cmd {
 	switch verb {
 	case "":
 		if len(pages) == 0 {
-			text := "No artifacts yet. Ask Claude to publish a page."
+			text := "No artifacts yet. Ask the model to make one."
 			return m.record("artifacts", args, text, recUser, noticeLines(theme.Subtle, text))
 		}
 		var b strings.Builder

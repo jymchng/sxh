@@ -16,7 +16,7 @@ import (
 
 func init() {
 	RegisterRoutes("messaging", messagingRoutes)
-	RegisterFeatures("messaging", "message_any_session", "message_handles", "message_replies", "message_cancel", "message_expiry", "message_idle_notice", "peers_started")
+	RegisterFeatures("messaging", "message_any_session", "message_handles", "message_replies", "message_cancel", "message_expiry", "message_idle_notice", "peers_started", "session_always_deliver")
 }
 
 // SessionFromSender resolves the session a session.send_message call is

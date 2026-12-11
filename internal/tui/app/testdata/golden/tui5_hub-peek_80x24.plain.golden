@@ -1,8 +1,8 @@
 1 awaiting input · 1 working · 2 completed · refreshing every 2s
 new: default model · default effort · /home/dev/src/calc · new worktree
 
-  Your session moved to the background · enter opens it · esc returns to it ·
-  ctrl+c twice exits
+  Your session moved to the background · enter to open · esc to return · ctrl+c
+  twice to exit
 
   Needs input
 ❯ ✻ refactor parser  approve Bash: go test ./parser/...        approval ×1   20m

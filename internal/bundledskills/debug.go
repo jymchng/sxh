@@ -2,6 +2,8 @@ package bundledskills
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 )
@@ -22,7 +24,25 @@ func debug() Skill {
 		ArgumentHint:           "[issue description]",
 		DisableModelInvocation: true,
 		Prompt:                 debugPrompt,
+		// Claude Code's onUserTypedArgs: "∷ Logging to ~/.claude/debug/<id>.txt"
+		// under the typed command (2.1.341, live).
+		TypedArgsHint: debugNotice,
 	}
+}
+
+// debugNotice names the session's debug log, the home directory as "~".
+func debugNotice(e Env) string {
+	sf, ok := e.Facts.(SessionFacts)
+	if !ok || e.Facts == nil || sf.SessionID() == "" {
+		return ""
+	}
+	p := filepath.Join(e.Facts.UserDir(), "debug", sf.SessionID()+".txt")
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		if rel, err := filepath.Rel(home, p); err == nil && rel != ".." && !strings.HasPrefix(rel, "../") {
+			p = "~/" + rel
+		}
+	}
+	return "Logging to " + p
 }
 
 func debugPrompt(e Env) string {

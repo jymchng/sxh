@@ -58,9 +58,12 @@ func TestClearNamesTheNewSessionSilently(t *testing.T) {
 	if len(create) != 1 || create[0].Args[0] != "my next task" {
 		t.Fatalf("session.create %+v", create)
 	}
-	if f.toastText() != "" || recordCount(f) != 0 {
+	// Claude Code 2.1.341 records the /clear in the new session, with
+	// no output.
+	if f.toastText() != "" || recordCount(f) != 1 {
 		t.Fatalf("toast %q records %d", f.toastText(), recordCount(f))
 	}
+	wantRecord(t, f, "clear", "my next task", "", "", false)
 }
 
 func TestClearCarriesLoopsOver(t *testing.T) {
@@ -196,7 +199,10 @@ func TestForkTellsTheModelHowToReachTheCopy(t *testing.T) {
 	}), append([]string{"session_fork", "messaging", "local_command_meta"}, recFeatures...)...)
 	conversation(f, 1)
 	f.command("/fork")
-	wantRecord(t, f, "fork", "", "session waiting for a prompt · calc-mod · f2 · edits this checkout", "system", false)
+	// Outside a git repository there is no checkout to share: no chip
+	// (Claude Code 2.1.341 shows "edits this checkout" only for a fork
+	// working in the source's checkout).
+	wantRecord(t, f, "fork", "", "session waiting for a prompt · calc-mod · f2", "system", false)
 	var p map[string]any
 	lastParams(t, f.link, "session.record_local_command", &p)
 	meta, _ := p["meta"].([]any)

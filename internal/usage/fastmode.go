@@ -3,6 +3,7 @@ package usage
 import (
 	"context"
 	"encoding/json"
+	"github.com/sxh-io/sxh/internal/ccprompt"
 	"regexp"
 
 	"github.com/sxh-io/sxh/internal/application"
@@ -160,6 +161,8 @@ func (m *Module) fastTarget(ctx context.Context, provider, model string) (displa
 	display = "Opus"
 	if info, _, _ := m.catalog.Resolve(ctx, provider, target); info.Display != "" {
 		display = info.Display
+	} else if cm, ok := ccprompt.LookupClaudeModel(target); ok {
+		display = cm.Name // Claude Code: "Toggle fast mode (Opus 5.5)"
 	} else if target == model && model != "" {
 		display = model
 	}

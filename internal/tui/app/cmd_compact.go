@@ -60,8 +60,8 @@ func init() {
 		}
 		delete(st.byTurn, p.TurnID)
 		if ev.Type == "turn.completed" {
-			// Claude Code's 8 s notice after the compaction.
-			m.toast("Conversation compacted (ctrl+o for the summary)", 8*time.Second)
+			// Claude Code 2.1.341 shows only the record (live: no notice
+			// on the notifications row).
 			return m.record("compact", args, compactedText, recUser, nil)
 		}
 		var text string

@@ -68,6 +68,12 @@ const (
 	// persisted; "" follows the setting. Turning it on is refused while
 	// dynamic workflows are off. Feature "ultracode_toggle".
 	ConfigUltracode = "ultracode"
+	// ConfigAlwaysDeliver is Claude Code's "Always deliver in this
+	// session": messages crossSessionInbound "hold" would park reach the
+	// model at once, from the user's other sessions ("local") or from
+	// any sender ("anyone"); "" holds them. Feature
+	// "session_always_deliver".
+	ConfigAlwaysDeliver = "always_deliver"
 )
 
 // Values of ConfigEntrypoint and ConfigAgentPrompt.
@@ -328,6 +334,13 @@ func (s *Services) registerCoreValidators() {
 			return nil
 		}
 		return fmt.Errorf(`ultracode must be "true" or "false"`)
+	})
+	s.RegisterConfigValidator(ConfigAlwaysDeliver, func(_ context.Context, c ConfigCheck) error {
+		switch c.Value {
+		case "", "local", "anyone":
+			return nil
+		}
+		return fmt.Errorf(`always_deliver must be "local" or "anyone"`)
 	})
 	s.RegisterConfigValidator(ConfigBackground, func(_ context.Context, c ConfigCheck) error {
 		switch c.Value {

@@ -2,6 +2,7 @@ package history
 
 import (
 	"context"
+	"github.com/sxh-io/sxh/internal/providers"
 	"math"
 	"strconv"
 	"strings"
@@ -66,6 +67,12 @@ type compactPolicy struct {
 	// ConfiguredSource "env" or "settings".
 	Configured       int64
 	ConfiguredSource string
+	// AutoWindow is the window "auto" stands for when Claude Code tunes
+	// one below the model's window (400k for its 1M models; 0: the
+	// whole window), and ModelDefault reports a window Claude Code
+	// words as the model's default (Sonnet 4.6, Opus 4.6).
+	AutoWindow   int64
+	ModelDefault bool
 	// Effective is the window compaction is computed against, the
 	// answer's room deducted.
 	Effective int64
@@ -187,8 +194,16 @@ func (m *Module) policyFor(ctx context.Context, sess *session.Session, provider,
 		}
 	}
 	window := p.Window
+	if cw, ok := providers.ClaudeContextWindows(model); ok && p.WindowSource == "model" {
+		p.ModelDefault = cw.ModelDefault
+		if cw.Auto > 0 && cw.Auto < p.Window {
+			p.AutoWindow = cw.Auto
+		}
+	}
 	if p.Configured > 0 && p.Configured < window {
 		window = p.Configured
+	} else if p.ConfiguredSource == "" && p.AutoWindow > 0 {
+		window = p.AutoWindow
 	}
 	// A subagent's definition may lower the window it inherits (Claude
 	// Code's autoCompactWindow frontmatter key).
