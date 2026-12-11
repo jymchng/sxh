@@ -176,10 +176,74 @@ func isGoalStart(t *turn.Turn) bool {
 const goalStartTrigger = "goal_start"
 
 // midTurnFoldable reports whether a queued turn is taken by the running
-// turn at a tool-round boundary: a user's prompt, a task notification or
-// a goal's first turn.
+// turn at a tool-round boundary: a user's prompt, a command sent now, a
+// task notification or a goal's first turn.
 func midTurnFoldable(t *turn.Turn) bool {
-	return midTurnEligible(t) || t.Status == turn.Queued && (isTaskNotice(t) || isGoalStart(t))
+	return midTurnEligible(t) || sendNowCommand(t) || t.Status == turn.Queued && (isTaskNotice(t) || isGoalStart(t))
+}
+
+// sendNowCommand reports a queued command turn (a custom command or a
+// skill) submitted with delivery "mid_turn": the user sent it now
+// (Ctrl+X Ctrl+S), and Claude Code 2.1.341 delivers it into the running
+// turn at its next tool round (live, 2026-12-11). It never joins a turn
+// that starts from another queued prompt.
+func sendNowCommand(t *turn.Turn) bool {
+	if t.Status != turn.Queued || t.Kind() != turn.KindAgent || !isCommandTurn(t) {
+		return false
+	}
+	if src := t.Metadata[turn.MetaSource]; src != SourceUser && src != "" {
+		return false
+	}
+	return t.Metadata[MetaDelivery] == DeliveryMidTurn
+}
+
+// sendNowRaisable reports a queued turn send now raises: a user's prompt
+// or a command sent now.
+func sendNowRaisable(t *turn.Turn) bool { return midTurnEligible(t) || sendNowCommand(t) }
+
+// foldedCommand builds the items and the model message of a command turn
+// taken mid-turn into turnID: the command line (user_message {text,
+// slash_command, delivered: "mid_turn", queued_turn_id}), its prompt and
+// any stacked commands (context items), and one user message of the
+// command tags and the prompts, as at the start of a command turn and as
+// Claude Code sends it (no "sent while you were working" frame).
+func foldedCommand(sessionID, turnID string, q *turn.Turn) ([]*conversation.Item, providers.Message, error) {
+	c := *q
+	c.Metadata = copyMeta(q.Metadata)
+	extra := map[string]any{"delivered": DeliveryMidTurn, "queued_turn_id": q.ID}
+	user, prompt, more, err := commandItemsIn(&c, turnID, extra)
+	if err != nil {
+		return nil, providers.Message{}, err
+	}
+	name, args, _ := q.Command()
+	items := []*conversation.Item{user}
+	blocks := []providers.ContentBlock{providers.TextBlock{Text: agent.CommandText(name, args)}}
+	add := func(it *conversation.Item) {
+		var v struct {
+			Text   string `json:"text"`
+			Source string `json:"source"`
+		}
+		if it == nil || it.Decode(&v) != nil || v.Text == "" {
+			return
+		}
+		items = append(items, it)
+		if v.Source == agent.ContextSourceCommand {
+			// The tags and the prompt are joined with a newline, as in
+			// agent.History.
+			if n := len(blocks) - 1; n >= 0 {
+				if tb, ok := blocks[n].(providers.TextBlock); ok && !strings.HasSuffix(tb.Text, "\n") {
+					tb.Text += "\n"
+					blocks[n] = tb
+				}
+			}
+		}
+		blocks = append(blocks, providers.TextBlock{Text: v.Text})
+	}
+	add(prompt)
+	for _, it := range more {
+		add(it)
+	}
+	return items, providers.Message{Role: providers.RoleUser, Blocks: blocks}, nil
 }
 
 // foldedItem builds the user_message item and the model message of a
@@ -325,11 +389,12 @@ func (c cmdMidTurn) run(ctx context.Context, a *sessionActor) (any, error) {
 		return nil, err
 	}
 	var (
-		msgs   []providers.Message
-		items  []*conversation.Item
-		ended  []*turn.Turn
-		evs    []Event
-		reject []msgFinishTurn
+		msgs        []providers.Message
+		items       []*conversation.Item
+		ended       []*turn.Turn
+		evs         []Event
+		reject      []msgFinishTurn
+		runningMeta bool // the running turn took a command's allowedTools rules
 	)
 	for _, q := range queued {
 		if !midTurnFoldable(q) {
@@ -351,15 +416,42 @@ func (c cmdMidTurn) run(ctx context.Context, a *sessionActor) (any, error) {
 			reject = append(reject, msgFinishTurn{TurnID: q.ID, Status: turn.Cancelled, Err: "blocked: " + reason})
 			continue
 		}
+		command := sendNowCommand(q)
 		if err := q.Transition(turn.Cancelled); err != nil {
 			continue
 		}
-		item, msg, err := foldedItem(a.sessID, tr.ID, q, DeliveryMidTurn, s.mentionAttachments(ctx, sess, q))
-		if err != nil {
-			return nil, err
+		var (
+			item *conversation.Item
+			msg  providers.Message
+		)
+		if command {
+			// A command sent now: its line, prompt and allowedTools
+			// rules join the running turn.
+			cmdItems, m, err := foldedCommand(a.sessID, tr.ID, q)
+			if err != nil {
+				return nil, err
+			}
+			item, msg = cmdItems[0], m
+			for _, it := range cmdItems {
+				items = append(items, it)
+				evs = append(evs, evm(event.MessageCreated, map[string]any{"item_id": it.ID, "turn_id": tr.ID, "type": string(it.Type)}))
+			}
+			if rules := q.CommandAllowedTools(); len(rules) > 0 {
+				if tr.Metadata == nil {
+					tr.Metadata = map[string]string{}
+				}
+				tr.Metadata[turn.MetaCommandAllowedTools] = strings.Join(append(tr.CommandAllowedTools(), rules...), "\n")
+				runningMeta = true
+			}
+		} else {
+			var err error
+			item, msg, err = foldedItem(a.sessID, tr.ID, q, DeliveryMidTurn, s.mentionAttachments(ctx, sess, q))
+			if err != nil {
+				return nil, err
+			}
+			items = append(items, item)
+			evs = append(evs, evm(event.MessageCreated, map[string]any{"item_id": item.ID, "turn_id": tr.ID, "type": string(item.Type)}))
 		}
-		items = append(items, item)
-		evs = append(evs, evm(event.MessageCreated, map[string]any{"item_id": item.ID, "turn_id": tr.ID, "type": string(item.Type)}))
 		if dec.AdditionalContext != "" {
 			ci, err := contextItemFor(a.sessID, tr.ID, dec.AdditionalContext)
 			if err != nil {
@@ -377,6 +469,11 @@ func (c cmdMidTurn) run(ctx context.Context, a *sessionActor) (any, error) {
 		if _, err := s.events.Commit(ctx, a.sessID, func(tx *sqlTx) error {
 			for _, q := range ended {
 				if err := s.repos.Turns.UpdateTx(ctx, tx, q); err != nil {
+					return err
+				}
+			}
+			if runningMeta {
+				if err := s.repos.Turns.UpdateTx(ctx, tx, tr); err != nil {
 					return err
 				}
 			}

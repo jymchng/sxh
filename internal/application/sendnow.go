@@ -10,6 +10,7 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/turn"
 	"github.com/sxh-io/sxh/internal/procs"
+	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
 	"github.com/sxh-io/sxh/internal/tools"
@@ -86,7 +87,15 @@ type sendNowWatch struct {
 	turnID string
 	raised map[string]bool
 	moved  map[string]bool // call ids moved to the background
+	// held: the client holds slash commands that wait for the turn's
+	// end (SendNowOptions.Held). With no prompt raised, the turn ends at
+	// its next tool-round boundary so that they run.
+	held bool
 }
+
+// heldOnly reports a watch that only pushes the turn to its end: the
+// client's slash commands are raised, no prompt of the daemon's queue.
+func (w *sendNowWatch) heldOnly() bool { return w.held && len(w.raised) == 0 }
 
 func (s *Services) sendNowState() *sendNowState {
 	st := &s.ext.sendNow
@@ -126,6 +135,7 @@ func (s *Services) phase(sessionID, turnID string) livePhase {
 // them (compaction is not "the model is answering").
 func (s *Services) sendNowHooks() (head, tail *agent.Hooks) {
 	head = &agent.Hooks{
+		AtToolRoundBoundary: []agent.RoundBoundaryHook{s.sendNowStopBoundary},
 		AfterModelCall: []func(context.Context, *agent.CallState, *agent.ModelResult){
 			func(_ context.Context, cs *agent.CallState, _ *agent.ModelResult) {
 				s.setPhase(cs.TurnInfo, func(p *livePhase) { p.sampling = false })
@@ -168,10 +178,33 @@ func (s *Services) sendNowHooks() (head, tail *agent.Hooks) {
 	return head, tail
 }
 
+// SendNowOptions are the turn.send_now options.
+type SendNowOptions struct {
+	// Interrupt is Claude Code's empty-Enter path (`dGt`), and its key
+	// path when nothing it holds can be raised: cancel the turn at once
+	// and run the queue next.
+	Interrupt bool
+	// Held: the client holds slash commands queued behind the turn
+	// (feature send_now_held). Claude Code raises them with the prompts
+	// (2.1.341, live): a running shell or subagent moves to the
+	// background as for a prompt, and when no prompt is delivered at
+	// the next tool-round boundary the turn ends there, without another
+	// model call, so that the commands run at once; a model call in
+	// flight is interrupted. Delivered prompts keep the turn going: the
+	// commands then wait for its end.
+	Held bool
+}
+
 // TurnSendNow sends the session's queued prompts to its running turn now
 // (turn.send_now). interrupt=true is Claude Code's empty-Enter path
 // (`dGt`): cancel the turn at once and run the queue next.
 func (s *Services) TurnSendNow(ctx context.Context, sessionID string, interrupt bool) (*SendNowResult, error) {
+	return s.TurnSendNowWith(ctx, sessionID, SendNowOptions{Interrupt: interrupt})
+}
+
+// TurnSendNowWith is TurnSendNow with every option.
+func (s *Services) TurnSendNowWith(ctx context.Context, sessionID string, o SendNowOptions) (*SendNowResult, error) {
+	interrupt := o.Interrupt
 	sess, err := s.SessionGet(ctx, sessionID)
 	if err != nil {
 		return nil, err
@@ -189,16 +222,16 @@ func (s *Services) TurnSendNow(ctx context.Context, sessionID string, interrupt 
 		return nil, err
 	}
 	for _, q := range queued {
-		if midTurnEligible(q) {
+		if sendNowRaisable(q) {
 			out.Queued = append(out.Queued, q.ID)
 		}
 	}
-	if len(out.Queued) == 0 {
+	if len(out.Queued) == 0 && !o.Held {
 		return out, nil
 	}
 	out.TurnID = cur.ID
 	if interrupt {
-		s.sendNowEvent(ctx, sessionID, cur.ID, SendNowFellBack, map[string]any{"queued_turn_ids": out.Queued, "via": "interrupt"})
+		s.sendNowEvent(ctx, sessionID, cur.ID, SendNowFellBack, map[string]any{"queued_turn_ids": out.Queued, "via": "interrupt", "held": o.Held})
 		if _, err := s.sendNowCancel(ctx, sessionID, cur.ID); err != nil {
 			return nil, err
 		}
@@ -217,8 +250,9 @@ func (s *Services) TurnSendNow(ctx context.Context, sessionID string, interrupt 
 	for _, id := range out.Queued {
 		w.raised[id] = true
 	}
+	w.held = w.held || o.Held
 	st.mu.Unlock()
-	s.sendNowEvent(ctx, sessionID, cur.ID, SendNowRaised, map[string]any{"queued_turn_ids": out.Queued})
+	s.sendNowEvent(ctx, sessionID, cur.ID, SendNowRaised, map[string]any{"queued_turn_ids": out.Queued, "held": o.Held})
 	if start {
 		go s.watchSendNow(sessionID, w)
 	}
@@ -288,19 +322,20 @@ func (s *Services) sendNowStep(ctx context.Context, sessionID string, c *sendNow
 	for id := range w.raised {
 		ids = append(ids, id)
 	}
+	heldOnly := w.heldOnly()
 	st.mu.Unlock()
 	pending, delivered := 0, 0
 	for _, id := range ids {
 		q, err := s.repos.Turns.GetTx(ctx, s.db.SQL(), id)
 		switch {
 		case err != nil:
-		case midTurnEligible(q):
+		case sendNowRaisable(q):
 			pending++
 		case q.Error == ErrDeliveredMidTurn:
 			delivered++
 		}
 	}
-	if pending == 0 {
+	if pending == 0 && !heldOnly {
 		outcome := SendNowWithdrawn
 		if delivered > 0 {
 			outcome = SendNowDeliveredEarly
@@ -346,7 +381,50 @@ func (s *Services) sendNowStep(ctx context.Context, sessionID string, c *sendNow
 	if ph.sampling {
 		return s.sendNowInterrupt(ctx, sessionID, w.turnID, "sampling")
 	}
-	return false // between steps: the next check sees what runs
+	return false // between steps: the next check sees what runs (held only: sendNowStopBoundary ends the turn)
+}
+
+// SendNowStopped is the turn.send_now outcome of a turn ended at a
+// tool-round boundary for the client's held commands.
+const SendNowStopped = "stopped_for_commands"
+
+// sendNowStopBoundary is the first AtToolRoundBoundary hook: a turn send
+// now pushes for the client's held slash commands alone (no prompt
+// raised) ends at its next boundary, before another model call, as
+// Claude Code's (2.1.341, live: the moved shell's result is recorded,
+// the model is not asked again, the command runs). A prompt queued for
+// delivery at this boundary keeps the turn going instead (the commands
+// then wait for the turn's end, as in Claude Code when prompts were
+// raised with them).
+func (s *Services) sendNowStopBoundary(ctx context.Context, cs *agent.CallState) ([]providers.Message, error) {
+	st := s.sendNowState()
+	st.mu.Lock()
+	w := st.watch[cs.SessionID]
+	stop := w != nil && w.turnID == cs.TurnID && w.heldOnly()
+	st.mu.Unlock()
+	if !stop || ctx.Err() != nil {
+		return nil, nil
+	}
+	if cs.Iteration > 1 {
+		if queued, err := s.repos.Turns.QueuedBySessionTx(ctx, s.db.SQL(), cs.SessionID); err == nil {
+			for _, q := range queued {
+				if midTurnFoldable(q) {
+					return nil, nil // delivered here: the turn goes on
+				}
+			}
+		}
+	}
+	s.sendNowEvent(ctx, cs.SessionID, cs.TurnID, SendNowStopped, map[string]any{"iteration": cs.Iteration})
+	if _, err := s.sendNowCancel(context.WithoutCancel(ctx), cs.SessionID, cs.TurnID); err != nil {
+		s.log.Warn("send now: stop for commands", "session", cs.SessionID, "turn", cs.TurnID, "err", err)
+		return nil, nil
+	}
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err() // the turn ends CANCELLED, interrupted_by send_now
+	case <-time.After(2 * time.Second):
+		return nil, nil // not cancelled after all: the turn goes on
+	}
 }
 
 func (s *Services) sendNowInterrupt(ctx context.Context, sessionID, turnID, why string) bool {

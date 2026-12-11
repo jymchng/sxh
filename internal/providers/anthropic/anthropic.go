@@ -421,9 +421,23 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 				am.Content = append(am.Content, rb)
 			}
 		}
-		if len(am.Content) > 0 {
-			body.Messages = append(body.Messages, am)
+		if len(am.Content) == 0 {
+			continue
 		}
+		if n := len(body.Messages); am.Role == "user" && n > 0 && holdsToolResult(body.Messages[n-1]) {
+			// Input taken at a tool round (a prompt or a command sent
+			// mid-turn, a hook's context) joins the user message of
+			// the tool results, as Claude Code sends it.
+			prev := &body.Messages[n-1]
+			for i := range marked {
+				if marked[i][0] == n {
+					marked[i] = [2]int{n - 1, marked[i][1] + len(prev.Content)}
+				}
+			}
+			prev.Content = append(prev.Content, am.Content...)
+			continue
+		}
+		body.Messages = append(body.Messages, am)
 	}
 	for _, t := range req.Tools {
 		schema := t.InputSchema
@@ -1309,4 +1323,17 @@ func refusesContextManagement(status int, body []byte) bool {
 	t := string(body)
 	return strings.Contains(t, "context_management") && strings.Contains(t, "Extra inputs are not permitted") ||
 		strings.Contains(t, betaContextManagement)
+}
+
+// holdsToolResult reports a user message carrying tool results.
+func holdsToolResult(m anthropicMessage) bool {
+	if m.Role != "user" {
+		return false
+	}
+	for _, b := range m.Content {
+		if b.Type == "tool_result" {
+			return true
+		}
+	}
+	return false
 }

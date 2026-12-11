@@ -1,0 +1,123 @@
+===== 0-before (Claude Code 2.1.341, 120x40)
+
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /home/sxh-user1/.cache/slashmid/proj
+
+
+❯ SLEEPTOOL please
+
+● Running sleep.
+
+● Waiting 60 seconds · 5s
+  ⎿  $ python3 -c 'import time; time.sleep(60)'; echo slept (4s)
+     (ctrl+b to run in background)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+· Unfurling… (6s · ↓ 10 tokens)
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+! echo hi
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ! for shell mode
+===== 1-at (Claude Code 2.1.341, 120x40)
+
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /home/sxh-user1/.cache/slashmid/proj
+
+
+❯ SLEEPTOOL please
+
+● Running sleep.
+
+● Waiting 60 seconds · 7s
+  ⎿  $ python3 -c 'import time; time.sleep(60)'; echo slept (7s)
+     (ctrl+b to run in background)
+
+! echo hi
+  ⎿  Queued · ctrl+x ctrl+s to send now
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+✶ Unfurling… (8s · ↓ 10 tokens)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Press up to edit queued messages
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · esc to interrupt
+===== 2-after (Claude Code 2.1.341, 120x40)
+
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /home/sxh-user1/.cache/slashmid/proj
+
+
+❯ SLEEPTOOL please
+
+● Running sleep.
+
+● Waiting 60 seconds · 13s
+  ⎿  $ python3 -c 'import time; time.sleep(60)'; echo slept (13s)
+     (ctrl+b to run in background)
+
+! echo hi
+  ⎿  Queued · ctrl+x ctrl+s to send now
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+✻ Unfurling… (14s · ↓ 10 tokens)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Press up to edit queued messages
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · esc to interrupt

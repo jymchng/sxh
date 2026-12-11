@@ -1,0 +1,40 @@
+
+  Ran 1 shell command
+
+● Sleep turn finished.
+
+✻ Cogitated for 1m 11s · done 4:36 AM
+
+❯ /reload-plugins
+  ⎿  Reloaded: 0 plugins · 0 skills · 6 agents · 0 hooks · 0 plugin MCP servers · 0 plugin LSP servers
+
+❯ /reload-skills
+  ⎿  Reloaded skills: 15 skills available (none added or removed).
+
+❯ /powerup
+
+❯ /recap
+
+❯ /heapdump
+
+❯ /team-onboarding
+
+❯ /insights
+
+❯ /debug
+
+❯ /remember
+
+❯ /list-agents
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Scroll speed
+
+  Speed: 1 line per notch (auto)
+  ───────────────────▲───────────────────────────────────────────────────────
+  0.25  0.5   0.75   1     2     3     4     5     6     7     8     9     10
+
+  Terminal:  terminal · Linux
+
+  Scroll to feel it
+
+  ←/→ to adjust · r to reset to auto · enter to save · esc to cancel
