@@ -34,9 +34,16 @@ func TestSmallTerminal(t *testing.T) {
 		rows  int
 		check func(s harness.Screen) bool
 	}{
-		// 5 rows for the block: all four rows.
+		// 5 rows for the block: all four rows. Under tmux the footer has a
+		// second row (the focus-events notice), so the block starts at
+		// row 7 there and at row 8 elsewhere; it never takes more than 5.
 		{12, func(s harness.Screen) bool {
-			return isRule(row(s, 8)) && strings.HasPrefix(row(s, 9), "❯") && isRule(row(s, 10)) && row(s, 11) != ""
+			for i := 7; i <= 8; i++ {
+				if isRule(row(s, i)) && strings.HasPrefix(row(s, i+1), "❯") && isRule(row(s, i+2)) && row(s, i+3) != "" {
+					return true
+				}
+			}
+			return false
 		}},
 		// 3 rows: the footer goes.
 		{8, func(s harness.Screen) bool {
@@ -65,9 +72,19 @@ func TestSmallTerminal(t *testing.T) {
 	// option (9-8), the count of rows cut above, the key row last.
 	askShell(t, term)
 	term.Resize(40, 9)
+	// Under tmux the focus-events notice takes the last row, so the
+	// prompt sits one row higher there.
 	s := term.WaitFor(func(s harness.Screen) bool {
-		return s.Rows == 9 && len(s.Lines) == 9 && strings.Contains(row(s, 5), permissionQuestion) &&
-			strings.Contains(row(s, 6), "❯ 1. Yes") && strings.Contains(row(s, 7), "more line") && strings.Contains(row(s, 8), "esc to")
+		if s.Rows != 9 || len(s.Lines) != 9 {
+			return false
+		}
+		for q := 4; q <= 5; q++ {
+			if strings.Contains(row(s, q), permissionQuestion) && strings.Contains(row(s, q+1), "❯ 1. Yes") &&
+				strings.Contains(row(s, q+2), "more line") && strings.Contains(row(s, q+3), "esc to") {
+				return true
+			}
+		}
+		return false
 	})
 	term.Checkpoint("permission-40x9")
 	if optionNo.MatchString(s.String()) {
