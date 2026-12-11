@@ -28,6 +28,10 @@ type TrustOptions struct {
 	Keys  *keymap.Keymap
 }
 
+// featureInheritedTrustRules: the daemon keeps the rules of a folder
+// trusted through a folder above it off until it is trusted itself.
+const featureInheritedTrustRules = "inherited_trust_rules"
+
 // TrustNeeded reads the daemon's trust record and reports whether the
 // prompt must run before a session is created in path.
 func TrustNeeded(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabilities, path string) (dialogs.TrustInfo, bool, error) {
@@ -40,6 +44,11 @@ func TrustNeeded(ctx context.Context, link daemonlink.Link, caps daemonlink.Capa
 	}
 	if info.Path == "" {
 		info.Path = path
+	}
+	if !caps.Gate(daemonlink.Gate(featureInheritedTrustRules)) {
+		// An older daemon applies a folder's rules under inherited
+		// trust: nothing to ask about.
+		info.Inherited = false
 	}
 	// Claude Code 2.1.341 also asks in a trusted folder of a repository
 	// that is not trusted, with skills or commands higher up.

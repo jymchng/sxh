@@ -173,7 +173,7 @@ func TestCdInheritedTrustAsksAfterTheMove(t *testing.T) {
 			trusted = append(trusted, p.(map[string]any)["path"].(string))
 			return map[string]any{}, nil
 		})
-	}), append([]string{"session_move", "workspace_trust", "trust_disclosures"}, recFeatures...)...)
+	}), append([]string{"session_move", "workspace_trust", "trust_disclosures", "inherited_trust_rules"}, recFeatures...)...)
 	f.send(tea.WindowSizeMsg{Width: 140, Height: 40})
 	f.command("/cd /home/dev/src/calc/sub")
 	if f.topID() != cdAskID || len(moved) != 1 {
