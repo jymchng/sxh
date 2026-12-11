@@ -508,3 +508,23 @@ func TestContextCategoriesAsClaudeCode(t *testing.T) {
 		}
 	}
 }
+
+// The Status tab reads no proxy from the machine running the tests.
+func init() { statusGetenv = func(string) string { return "" } }
+
+// Claude Code 2.1.341 (live): a proxy variable adds "Proxy:" after the
+// base URL.
+func TestStatusProxyRow(t *testing.T) {
+	old := statusGetenv
+	defer func() { statusGetenv = old }()
+	statusGetenv = func(k string) string {
+		if k == "HTTPS_PROXY" {
+			return "http://127.0.0.1:9"
+		}
+		return ""
+	}
+	f := statusFixture(t)
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 50})
+	f.command("/status")
+	f.mustContain("Proxy:", "http://127.0.0.1:9")
+}

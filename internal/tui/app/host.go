@@ -1,6 +1,7 @@
 package app
 
 import (
+	"os"
 	"strings"
 	"time"
 
@@ -85,7 +86,9 @@ func (m *Model) statusLines() [][2]string {
 func (m *Model) statusRows(x *statusExtra) [][2]string {
 	info := m.s.Info()
 	name := kit.Clean(info.Name)
-	if name == "" {
+	if name == "" || daemonlink.IsDefaultSessionName(info.Name, info.WorkspacePath) {
+		// Claude Code 2.1.341 (live) until the session is named; sxh's
+		// "<folder>-MMDD-HHMM" is a placeholder nobody chose.
 		name = "/rename to add a name"
 	}
 	rows := [][2]string{
@@ -100,6 +103,11 @@ func (m *Model) statusRows(x *statusExtra) [][2]string {
 	}
 	if x.baseURL != "" {
 		rows = append(rows, [2]string{x.baseLabel, kit.Clean(x.baseURL)})
+	}
+	if p := statusProxy(); p != "" {
+		// Claude Code 2.1.341 (live): "Proxy:  http://127.0.0.1:9" after
+		// the base URL when a proxy variable is set.
+		rows = append(rows, [2]string{"Proxy", kit.Clean(p)})
 	}
 	rows = append(rows, [2]string{"", ""})
 	if name := m.currentModelLabel(); name != "" {
@@ -317,4 +325,18 @@ func (m *Model) launchEnviron() []string {
 		return nil
 	}
 	return m.o.LaunchEnviron
+}
+
+// statusGetenv reads the proxy variables of the Status tab (tests stub it).
+var statusGetenv = os.Getenv
+
+// statusProxy is the proxy requests go through, from the variables
+// Claude Code reads: HTTPS_PROXY, then HTTP_PROXY (either case).
+func statusProxy() string {
+	for _, k := range []string{"HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"} {
+		if v := strings.TrimSpace(statusGetenv(k)); v != "" {
+			return v
+		}
+	}
+	return ""
 }
