@@ -191,3 +191,29 @@ table is readable; the logic is read from 2.1.337, whose strings match):
   command; the picker (same rows, colours and positions in both). sxh's
   /model picker lists its catalogue (claude-opus-5-5 only here), Claude
   Code its aliases (owner decision, differences §9).
+- add-dir-skills.txt (2026-12-11): /add-dir and the skills, commands
+  and agents of added folders, Claude Code 2.1.341 (session ad1, the
+  workspace has sub/.claude/{skills,commands,agents} and a folder
+  "other" beside it with the same) then sxh after the change (ad2).
+  Claude Code: `/add-dir sub` -> `sub is inside the current working
+  directory <cwd>; loading its skills, commands, and agents for this
+  session.` (the folder as typed; no trust prompt, no DirectoryAdded
+  hook); again or `./sub/` -> `…; its skills, commands, and agents are
+  already included for this session.`; a link inside the cwd to sub2
+  loads again (paths compared as typed, not resolved); a link to a folder
+  outside asks the trust prompt as an outside folder. `/sub` then lists
+  `/sub-cmd` and `/sub-skill` `(project)`. The model's next request has
+  `- sub-agent: The sub folder agent (Tools: All tools)` and
+  `- sub-skill …`, `- sub-cmd …` (commands with the skills, before the
+  bundled ones). An outside folder (trust: yes) loads its skills,
+  commands and agents too: the next turn shows `⎿  1 agent type
+  available` and `⎿  2 skills available` under the prompt, and the model
+  gets `# Environment update\n - Additional working directories
+  added:\n  - <dir>`, then the new agent types and the new skills only.
+  --bare: `loading its skills and commands`; --safe-mode and
+  --setting-sources user: `skills, commands, and agents from additional
+  directories are disabled in this session, so nothing was loaded.`
+  Before the change sxh said the latter always, loaded nothing from a
+  subfolder, loaded only the skills of an outside folder (no commands, no
+  agents), did not refresh the "/" menu, sent the whole skill listing
+  and environment again, and wrote `(Tools: *)` for a file's agent.

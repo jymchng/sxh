@@ -6848,6 +6848,30 @@
     "status": "done",
     "tests": "internal/tui/composer: TestPromptGlyphColour"
   },
+  "CMD-114": {
+    "impl": "internal/application/workspace.go (sessionAddDir, extensionKinds, ExtensionDirs, ConfigExtensionDirs); internal/server/routes_workspace.go (inside, loads, included; feature add_dir_extensions); internal/tui/app/cmd_add_dir.go (insideCwdText, insideCwd, addDirShown, addDirAsk)",
+    "notes": "Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-a-l/add-dir-skills.txt)",
+    "status": "done",
+    "tests": "internal/extensions/module: TestAddDirInsideLoadsSkillsCommandsAgents; internal/tui/app: TestAddDirInsideTexts, TestAddDirDialogRecords, TestAddDirShowsTheOutcome"
+  },
+  "CMD-115": {
+    "impl": "internal/extensions/module/skills_session.go (sessionDirs, withSessionSkills: commands too); internal/extensions/commands.go (DirCommandRoots); internal/agents/discover.go (WithDirs); internal/application/agents.go (SessionDefinitions); internal/tui/app/customcmds.go (workspace.roots_changed refetch)",
+    "notes": "Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-a-l/add-dir-skills.txt)",
+    "status": "done",
+    "tests": "internal/extensions/module: TestAddDirInsideLoadsSkillsCommandsAgents; internal/tui/app: TestRootsChangedRefreshesTheMenu"
+  },
+  "CMD-116": {
+    "impl": "internal/extensions/module/hooks.go (skillNotice: new skills only); internal/application/agents.go (typesNotice: agents.announced); internal/application/notices.go (rootsDelta); internal/tui/app/cmd_skills.go (agent type row)",
+    "notes": "Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-a-l/add-dir-skills.txt)",
+    "status": "done",
+    "tests": "internal/extensions/module: TestAddDirInsideLoadsSkillsCommandsAgents; internal/application: TestEnvironmentRootsDelta; internal/tui/app: TestAgentTypesAvailableRow"
+  },
+  "CMD-117": {
+    "impl": "internal/extensions/module/skills.go (offeredSkills, commandSkills); internal/agents/discover.go (typeLine: All tools)",
+    "notes": "Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-a-l/add-dir-skills.txt)",
+    "status": "done",
+    "tests": "internal/extensions/module: TestAddDirInsideLoadsSkillsCommandsAgents; internal/agents: TestTypesNotice"
+  },
   "CMD-120": {
     "impl": "internal/tui/app/cmd_cd.go (dirTrustMenu: warning rule, blank lines, full path, Security guide link, /add-dir without settings, dirGrantWarnings, NoDigits); internal/tui/dialogs/select.go (NoDigits); internal/tui/dialogs/trust.go (SecurityGuide)",
     "notes": "Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-mz/cc-cd-*, cc-add-dir-*, sx-cd-*, sx-add-dir-*)",

@@ -1642,6 +1642,44 @@ and was checked live.
   indented 2. Now: as Claude Code (kit.Input Prompt, bold titles).
   Tests: `TestAddDirAsksFirst`, `TestAddDirAsksForTrust`,
   `TestAddDirDialogRecords`.
+- Skills, commands and agents of added folders (2026-12-11, capture
+  `add-dir-skills.txt`; bundle 2.1.337 `e2o`, `NGr`, `er`, `Hd`):
+  - A folder inside the original working directory gets no trust prompt
+    and no `DirectoryAdded` hook; Claude Code names it as typed: `sub is
+    inside the current working directory <cwd>; loading its skills,
+    commands, and agents for this session.`, then `…; its skills,
+    commands, and agents are already included for this session.` (paths
+    compared absolute, not through links). What loads: skills with
+    their commands unless safe mode; agents unless safe or bare mode;
+    neither without the `project` setting source or what the managed
+    `strictPluginOnlyCustomization` names (bare: `loading its skills and
+    commands`; nothing: `…; skills, commands, and agents from additional
+    directories are disabled in this session, so nothing was loaded.`).
+    The connector-downloads text needs claude.ai connectors (owner
+    decision); the "leads outside the working directory" texts are not
+    reachable from a typed path (a link outside is an outside folder).
+  - An outside folder (after the trust prompt) loads its skills,
+    commands and agents too.
+  - The "/" menu lists them at once (`/sub-cmd`, `/sub-skill`,
+    `(project)`); the model's next request lists only what joined:
+    `# Environment update\n - Additional working directories added:\n
+    - <dir>` (not the whole environment), `New agent types are now
+    available for the Agent tool:` with `(Tools: All tools)` for a
+    file's agent without tools, and `The following skills are available
+    for use with the Skill tool:` with the new skills and commands
+    alone (commands are listed with skills from the start, before the
+    bundled ones). Under the prompt: `⎿  1 agent type available`,
+    `⎿  2 skills available`.
+  - sxh before: always the "disabled" text and nothing loaded from a
+    subfolder, the full path instead of the typed one, an outside
+    folder's skills only, the "/" menu not refreshed, the whole listing
+    and environment sent again, `(Tools: *)` for a file's agent, no
+    commands in the model's listing, no agent-types line. Now: as Claude
+    Code, daemon included (session config `extension_dirs`, feature
+    `add_dir_extensions`). CMD-114 to CMD-117. Tests:
+    `TestAddDirInsideLoadsSkillsCommandsAgents`, `TestAddDirInsideTexts`,
+    `TestAgentTypesAvailableRow`, `TestRootsChangedRefreshesTheMenu`,
+    `TestEnvironmentRootsDelta`, `TestTypesNotice`.
 
 ### /agents
 - Menu (hidden in the `/` menu of a session without agents support;

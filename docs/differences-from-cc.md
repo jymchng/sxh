@@ -650,6 +650,11 @@ Commands a–l against Claude Code 2.1.341, checked live side by side
   `sxh-daemon unreachable: …` on the counts line while the daemon's
   feed is down (Claude Code has no daemon). `/mode` and `/isolate` in the
   view are sxh's (their choice shows in the notice, not the header).
+- **`/add-dir`** loads the skills, commands and agents of the folder it
+  adds as Claude Code 2.1.341 does (CMD-114 to CMD-117); the `.sxh`
+  folders (`.sxh/skills`, `.sxh/commands`, `.sxh/agents`) load beside
+  the `.claude` ones. Claude Code's "connector-downloads folder" text is
+  not shown: sxh downloads nothing from claude.ai connectors (§6).
 
 Commands m–z against Claude Code 2.1.341, checked live side by side
 (2026-12-11, commands-audit.md §13). What still differs, and why (owner
