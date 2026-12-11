@@ -342,6 +342,12 @@ func (d *Menu) hint() string {
 }
 
 func (d *Menu) Height(env dialogs.Env, w int) int {
+	if d.Sel != nil && !d.Scroll && d.Sel.ArrowMarks {
+		// The natural height: every option (View shrinks them again).
+		room := d.Sel.Room
+		d.Sel.Room = 0
+		defer func() { d.Sel.Room = room }()
+	}
 	return dialogs.Frame{Hint: d.hint()}.Height(len(d.indented(env, w)))
 }
 
@@ -373,6 +379,16 @@ func (d *Menu) View(env dialogs.Env, w, h int) []string {
 		fixed := dialogs.Frame{Hint: d.hint()}.Height(all) - len(d.Sel.Options)
 		if room := h - fixed - 2; room > 0 && len(d.Sel.Options) > h-fixed {
 			d.Sel.Room = room
+		}
+	} else if d.Sel != nil && h > 0 {
+		// Claude Code 2.1.341 (live, /export at 8 rows; captures
+		// cc-2.1.341/small): on a short screen the options shrink to
+		// the rows left, one at least, "↑"/"↓" marking options beyond
+		// them; what still does not fit is cut at the bottom.
+		d.Sel.Room, d.Sel.ArrowMarks = 0, false
+		f := dialogs.Frame{Hint: d.hint()}
+		if over := f.Height(len(d.indented(env, w))) - h; over > 0 {
+			d.Sel.Room, d.Sel.ArrowMarks = max(len(d.Sel.Options)-over, 1), true
 		}
 	}
 	return dialogs.Frame{RuleTok: rule, Margin: 2 + max(d.Indent, 0), Hint: d.hint()}.Render(env, d.indented(env, w), w, h)

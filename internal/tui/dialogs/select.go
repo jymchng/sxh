@@ -185,6 +185,10 @@ func (s *Select) View(th *theme.Theme, g *term.GlyphSet, w int) []string {
 		for _, o := range s.Options {
 			labelCol = max(labelCol, term.Width(term.Sanitize(o.Label, term.Inline)))
 		}
+		// Claude Code 2.1.341 (live, /export at 30 columns): the label
+		// column takes at most half the row past the margins, longer
+		// labels cut ("Copy to clip…").
+		labelCol = min(labelCol, max((w-2)/2, 1))
 	}
 	lo, hi := 0, len(s.Options)
 	if s.Room > 0 && len(s.Options) > s.Room {
@@ -222,6 +226,9 @@ func (s *Select) View(th *theme.Theme, g *term.GlyphSet, w int) []string {
 			marker = th.Render(theme.Subtle, g.Down) + " "
 		}
 		label := term.Sanitize(o.Label, term.Inline)
+		if s.DetailColumn && i != s.Editing && term.Width(label) > labelCol {
+			label = term.Truncate(label, labelCol)
+		}
 		placeholder := false
 		if i == s.Editing {
 			label = s.FieldLabel + s.Field
@@ -298,11 +305,21 @@ func (s *Select) View(th *theme.Theme, g *term.GlyphSet, w int) []string {
 					if s.DetailGap > 0 {
 						gap = s.DetailGap
 					}
-					d := strings.Repeat(" ", labelCol-term.Width(l)+gap) + o.Detail
-					if room := w - term.Width(row); room > 1 && term.Width(d) > room {
-						d = term.Truncate(d, room)
+					pad := strings.Repeat(" ", labelCol-term.Width(l)+gap)
+					col := term.Width(row) + len(pad)
+					// Claude Code 2.1.341 (live, /export at 52, 40 and
+					// 30 columns): a detail too long for its column
+					// wraps hard in it, two cells short of the edge.
+					if dw := w - col - 2; dw >= 1 && term.Width(o.Detail) > dw {
+						dl := term.WrapHard(term.Sanitize(o.Detail, term.Inline), dw)
+						row += pad + th.Render(theme.Subtle, dl[0])
+						out = append(out, row)
+						for _, x := range dl[1:] {
+							out = append(out, strings.Repeat(" ", col)+th.Render(theme.Subtle, x))
+						}
+						continue
 					}
-					if term.Width(row)+term.Width(d) <= w {
+					if d := pad + o.Detail; term.Width(row)+term.Width(d) <= w {
 						row += th.Render(theme.Subtle, d)
 					}
 				} else if o.Detail != "" && len(lines) == 1 && labelEnd < 0 {

@@ -1,4 +1,3 @@
-[38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;246mgpt-6-luna[m
 [38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m  [38;5;246mAPI Usage Billing[m
                  [38;5;246m~/src/calc[m
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
@@ -9,4 +8,5 @@
   [38;5;246mlow[m     [38;5;246mmedium[m     [1;38;5;153mhigh[m     [38;5;246mxhigh[m     [38;5;246m[m
 
 
-  [38;5;246m←/→ to adjust · s to use this session [m
+  [38;5;246m←/→ to adjust · s to use this session[m
+  [38;5;246monly · enter to save · esc to cancel[m

@@ -1,12 +1,12 @@
-────────────────────────────────────────────────────────────
- Edit file
- calc.py
 ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
  1  def div(a, b):
  2      return a / b
  3 +
  4 +
- … +4 lines
+ 5 +def mod(a, b):
+ 6 +    if b == 0:
+ 7 +        raise ZeroDivisionError("mod by zero")
+ 8 +    return a % b
 ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
 
  Do you want to make this edit to calc.py?
@@ -16,5 +16,5 @@
       (shift+tab)
    3. Yes, allow all edits during this session
    4. No
-
+ ↑ 3 more lines
  tab to amend · esc to cancel

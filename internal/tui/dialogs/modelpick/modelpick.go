@@ -726,9 +726,9 @@ func (p *Picker) Height(env dialogs.Env, w int) int {
 func (p *Picker) View(env dialogs.Env, w, h int) []string {
 	body := p.body(env, w, false)
 	f := dialogs.Frame{RuleTok: theme.Rule, Margin: 2, Hint: p.hint()}
-	if f.Height(len(body)) > h {
-		body = p.body(env, w, true)
-	}
+	// Claude Code 2.1.341 (live, captures cc-2.1.341/small) keeps the
+	// description on a short screen: the list shrinks to one row, and
+	// what still does not fit is cut at the bottom.
 	if over := f.Height(len(body)) - h; over > 0 {
 		// Scroll the list so the highlighted row stays visible: keep
 		// the title and the effort row, cut list rows around the cursor.

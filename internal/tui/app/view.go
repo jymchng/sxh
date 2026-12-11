@@ -115,12 +115,22 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 		if warning != "" {
 			maxH--
 		}
+		_, fills := pane.(interface{ FillsShortScreen() })
 		if ph > maxH {
 			ph = max(maxH, 1)
-			if !keep && pane.Height(env, w) > h/2 && h < 24 {
+			switch {
+			case !keep && fills && pane.Height(env, w) > h/2 && h < 24:
 				ph = h // full screen below ~24 rows
 				if warning != "" {
 					ph--
+				}
+			case !keep && pane.Height(env, w) > h/2 && h < 24:
+				// Claude Code 2.1.341 (live, /model, /export, /config;
+				// captures cc-2.1.341/small): a picker leaves the
+				// conversation two rows; what does not fit below is cut.
+				ph = max(h-2, 0)
+				if warning != "" {
+					ph = max(ph-1, 0)
 				}
 			}
 		}

@@ -297,6 +297,10 @@ func (p *Permission) approvalID() string { return strings.TrimPrefix(p.id, "perm
 func (p *Permission) ID() string           { return p.id }
 func (p *Permission) Placement() Placement { return Pane }
 func (p *Permission) Modal() bool          { return true }
+
+// FillsShortScreen: on a short screen Claude Code 2.1.341's permission
+// prompt takes every row (the pickers leave the conversation two).
+func (p *Permission) FillsShortScreen() {}
 func (p *Permission) Contexts() []keymap.Context {
 	return []keymap.Context{keymap.Confirm, keymap.Select}
 }
