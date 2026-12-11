@@ -198,7 +198,6 @@ func TestSettingsErrorsNameFileAndKey(t *testing.T) {
 		`{"daemon": {"providers": {}}}`:                               `daemon.providers: "providers" is a top-level key`,
 		`{"providers": {"p": {"model": "m"}}}`:                        `providers.p: type is required`,
 		`{"providers": {"a/b": {"type": "fake"}}}`:                    `providers.a/b: a provider name`,
-		`{"providers": {"p": {"type": "openai", "model": "m"}}}`:      `requires apiKeyEnv, apiKeyHelper or an authorization header`,
 		`{"providers": {"p": {"type": "fake", "baseURL": "x"}}}`:      `providers.p.baseURL: unknown key (did you mean "baseUrl"?)`,
 		`{"sandbox": {"enabled": "yes"}}`:                             `sandbox`,
 		`{"model": 3}`:                                                `model: must be a string`,

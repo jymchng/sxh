@@ -3,6 +3,7 @@ package usage
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"github.com/sxh-io/sxh/internal/netx"
 	"net/url"
 	"strings"
@@ -213,9 +214,12 @@ func (m *Module) modelList(ctx context.Context, sessionID string, refresh bool, 
 		if mp.Auth == "env" {
 			mp.AuthEnv = pc.APIKeyEnv
 		}
+		var dst *providers.DiscoveryStatus
 		if st, ok := m.catalog.Discovery(ctx, name); ok {
 			mp.Discovery = discoveryDTO(st)
+			dst = &st
 		}
+		m.keyProblem(ctx, &mp, pc, lookupOf(ctx), dst)
 		if fp, fi, ok := m.catalog.Fallback(ctx, name); ok {
 			mp.FallbackModel = &dto.ModelRef{Provider: fp, Model: fi.ID}
 		}
@@ -258,6 +262,39 @@ func (m *Module) modelList(ctx context.Context, sessionID string, refresh bool, 
 		}
 	}
 	return out, nil
+}
+
+// lookupOf is the environment of ctx's requests (nil: the daemon's).
+func lookupOf(ctx context.Context) func(string) (string, bool) {
+	if e := netx.EnvFrom(ctx); e != nil && e.Lookup() != nil {
+		return e.Lookup()
+	}
+	return nil
+}
+
+// keyProblem fills the provider's key source when it is the stored key,
+// and why its models cannot be listed for lack of a key or because the
+// endpoint refused it (/model shows KeyHint under the provider).
+func (m *Module) keyProblem(ctx context.Context, mp *dto.ModelProvider, pc config.ProviderConfig, lookup func(string) (string, bool), st *providers.DiscoveryStatus) {
+	if pc.Type != "openai" && pc.Type != "anthropic" {
+		return
+	}
+	fix := "run `sxh auth set " + mp.Name + "`"
+	if pc.APIKeyEnv != "" {
+		fix = "export " + pc.APIKeyEnv + " and run `sxh daemon restart`, or " + fix
+	}
+	if m.app.ProviderKeyMissing(ctx, mp.Name, lookup) {
+		mp.KeyProblem = "missing"
+		mp.KeyHint = "no API key · " + fix
+		return
+	}
+	if pc.APIKeyHelper == "" && pc.CustomHeadersHelper == "" && pc.APIKeyFrom(lookup) == "" && !pc.HasAuthHeader() {
+		mp.Auth = "stored"
+	}
+	if st != nil && !st.OK && (st.HTTPStatus == 401 || st.HTTPStatus == 403) {
+		mp.KeyProblem = "rejected"
+		mp.KeyHint = fmt.Sprintf("the API key was refused (%d) · %s", st.HTTPStatus, fix)
+	}
 }
 
 // authSource names where a provider's credentials come from.

@@ -30,3 +30,18 @@ func FirstRunNotice(configPath string) string {
 		`from the variable named by "apiKeyEnv" and is never written to disk.`,
 	}, "\n")
 }
+
+// NoKeyNotice is the message shown under the welcome header when the
+// default provider has no API key: none in sxh-daemon's environment
+// (env, its apiKeyEnv), no apiKeyHelper and none stored (AUTH-05).
+func NoKeyNotice(provider, env string) string {
+	lines := []string{"sxh-daemon has no API key for " + provider + ", the default provider.", ""}
+	if env != "" {
+		lines = append(lines,
+			"Store one (no restart needed):  sxh auth set "+provider,
+			"or export "+env+"=... in a terminal, then:  sxh daemon restart")
+	} else {
+		lines = append(lines, "Store one (no restart needed):  sxh auth set "+provider)
+	}
+	return strings.Join(append(lines, "Check with sxh auth status."), "\n")
+}

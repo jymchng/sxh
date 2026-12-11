@@ -11,6 +11,10 @@ import (
 type Providers struct {
 	Default  string                    `json:"default"`
 	Registry map[string]ProviderConfig `json:"registry"`
+	// Detected is true when no settings file configures a provider:
+	// the registry was detected from ANTHROPIC_API_KEY, OPENAI_API_KEY,
+	// a stored key or apiKeyHelper, or is the unconfigured placeholder.
+	Detected bool `json:"-"`
 }
 
 // ProviderConfig describes one provider adapter instance. Owned by the
@@ -131,9 +135,10 @@ func validateProviders(c *Config) error {
 		if p.Model == "" && !p.DiscoverModels {
 			return fmt.Errorf("config: provider %q requires a model (model, models or discoverModels)", name)
 		}
-		if (p.Type == "openai" || p.Type == "anthropic") && p.APIKeyEnv == "" && p.APIKeyHelper == "" && !p.hasAuthHeader() {
-			return fmt.Errorf("config: provider %q of type %s requires apiKeyEnv, apiKeyHelper or an authorization header (headerEnv, customHeadersEnv)", name, p.Type)
-		}
+		// A provider with no apiKeyEnv, apiKeyHelper or authorization
+		// header relies on the key `sxh auth set <provider>` stores; a
+		// request without one fails with an explanation
+		// (providers.NoKeyError), not the configuration.
 		if p.APIKeyHelper != "" && p.Type == "fake" {
 			return fmt.Errorf("config: provider %q: apiKeyHelper needs an openai or anthropic provider", name)
 		}

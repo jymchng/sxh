@@ -217,9 +217,13 @@ daemon the same way): descriptor handover in the manner of tableflip.
    the listening sockets as inherited descriptors and
    `SXH_HANDOVER_FD=3`: fd 3 carries the manifest
    `{v, from_pid, status_fd, sockets: [{fd, kind: control|session, path,
-   session_id?, token?, started_at?}]}`, fd 4 is a status pipe, fd 5..
-   are the sockets. The successor drops the variable and makes the
-   descriptors close-on-exec: nothing reaches the commands it runs.
+   session_id?, token?, started_at?}], carried_env?}`, fd 4 is a status
+   pipe, fd 5.. are the sockets. The successor drops the variable and
+   makes the descriptors close-on-exec: nothing reaches the commands it
+   runs. The successor's environment is the daemon's, with the
+   credential variables of `runtime.restart {env}` set (feature
+   `restart_env`; `carried_env` names them, never their values:
+   [keys](keys.md)); SIGHUP keeps the environment unchanged.
 3. The successor loads its configuration and reports `armed`. A
    successor that exits or stays silent for 30 s aborts the restart: the
    daemon keeps serving and logs why.

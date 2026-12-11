@@ -30,11 +30,20 @@ permissions and path lengths as described in the runtime directory reference.
 ## A key works in my shell but sxh says it is missing
 
 The daemon reads API keys from its own environment, fixed when it
-started, not from the terminal you are typing in. `sxh daemon restart`
-keeps that environment: a key exported later, or given on the restart
-command line, is not seen. Run `sxh daemon stop`, then
-`sxh daemon start` from a shell that has the key. To stop depending on
-this, use an `apiKeyHelper`. See
+started, not from the terminal you are typing in. Check with
+`sxh auth status` (where each provider's key comes from, and whether
+your shell's value is the daemon's) or `sxh doctor`, then either:
+
+- run `sxh daemon restart` in the shell that has the key: it carries
+  the provider key variables of that shell (and only those) to the new
+  daemon; sessions stay open. When `sxh` starts in such a shell it
+  offers the same restart;
+- or store the key once with `sxh auth set <provider>` (Keychain,
+  secret service or `~/.sxh/credentials.json`): the daemon reads it at
+  the next request, no restart needed. A variable set in the daemon's
+  environment still wins over the stored key.
+
+`sxh daemon env` lists the key variables the daemon has, by name. See
 [API keys and the daemon](configuration.md#api-keys-and-the-daemon).
 
 ## The agent cannot answer a prompt
@@ -42,17 +51,18 @@ this, use an `apiKeyHelper`. See
 If no provider is configured, sxh starts but cannot answer. Describe a provider in
 `~/.sxh/settings.json` ([guide](configuration.md#providers)) or export `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`
 in the shell that starts the daemon. A configured provider takes precedence
-over those automatic choices. Run `sxh doctor` to check the settings
-files, then `sxh daemon restart` after changing
-the providers or the daemon's environment. Sessions are kept.
+over those automatic choices. Or store a key with `sxh auth set anthropic` (or `openai`). Run
+`sxh doctor` to check the settings files and keys, then
+`sxh daemon restart` after changing the providers. Sessions are kept.
 
 The key is read from the **daemon's** environment, not the client's:
-`CMD_API_KEY=... sxh daemon start` works, but `CMD_API_KEY=... sxh` against a
-daemon already running does not, because the client forwards only an
-allow-list of toolchain variables (`PATH`, `VIRTUAL_ENV`, ...) to its session
-and never credentials. Claude Code behaves differently only because it is a
-single process that reads its own environment; sxh's daemon outlives the
-client. Run `sxh daemon stop`, then start the daemon with the variable set.
+`CMD_API_KEY=... sxh` against a daemon already running does not change
+the daemon, because a session gets only an allow-list of toolchain
+variables (`PATH`, `VIRTUAL_ENV`, ...) from the client and never
+credentials. Claude Code behaves differently only because it is a
+single process that reads its own environment; sxh's daemon outlives
+the client. `CMD_API_KEY=... sxh daemon restart` (or accepting the
+offer `sxh` makes in that terminal) gives the daemon the key.
 See
 [Getting started](getting-started.md#configure-a-compatible-endpoint) and
 [Providers](providers.md) for endpoint and model settings.

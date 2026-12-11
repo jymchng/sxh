@@ -107,7 +107,15 @@ type ModelProvider struct {
 	Auth string `json:"auth,omitempty"`
 	// AuthEnv names the environment variable of an "env" provider
 	// (apiKeyEnv, e.g. ANTHROPIC_API_KEY): Claude Code's apiKeySource.
+	// Auth is "stored" when the key comes from `sxh auth set` (the
+	// variable, if any, being unset).
 	AuthEnv string `json:"auth_env,omitempty"`
+	// KeyProblem says why the provider's models may not be listed or
+	// used: "missing" (no key in the session's env, the daemon's
+	// environment, a helper or the store) or "rejected" (the endpoint
+	// refused the key: 401 or 403). KeyHint says what to do.
+	KeyProblem string `json:"key_problem,omitempty"`
+	KeyHint    string `json:"key_hint,omitempty"`
 }
 
 // ModelDiscovery is the state of a provider's endpoint listing
