@@ -59,11 +59,15 @@ func (a *Adapter) CountTokens(ctx context.Context, model, text string) (int, err
 		}
 		apiKey, header = envCfg.APIKey, envCfg.Header
 	}
-	payload, err := json.Marshal(countTokensRequest{Model: model,
-		Messages: []countTokensMessage{{Role: "user", Content: text}}, Tools: []json.RawMessage{}})
-	if err != nil {
+	// JSON.stringify's bytes: no HTML escaping, no final newline.
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(countTokensRequest{Model: model,
+		Messages: []countTokensMessage{{Role: "user", Content: text}}, Tools: []json.RawMessage{}}); err != nil {
 		return 0, err
 	}
+	payload := bytes.TrimSuffix(buf.Bytes(), []byte("\n"))
 	lookup := netx.LookupFor(ctx)
 	experimental := !providers.EnvTruthy(lookup, envDisableExperimentalBetas)
 	// Claude Code 2.1.341's betas on the call: the model's (claude-code,
