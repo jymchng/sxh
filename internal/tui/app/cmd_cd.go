@@ -178,7 +178,7 @@ func (m *Model) dirTrustMenu(t dirTrust) *kit.Menu {
 		heading, yes, no = "Now in a new directory:", "Yes, trust it and apply them", "No, keep them off"
 	}
 	sel := dialogs.NewSelect([]dialogs.Option{{Label: no, Value: "no"}, {Label: yes, Value: "yes"}})
-	sel.HideIndexes = true
+	sel.HideIndexes, sel.NoDigits = true, true // live: "2" does nothing
 	info := t.info
 	return &kit.Menu{
 		// Claude Code 2.1.341 (live, captures/cc-2.1.341/slash-mz/cc-cd-*,
