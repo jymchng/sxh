@@ -146,14 +146,45 @@ func backgroundShell(s *state.Session, callID string, args json.RawMessage) bool
 	// its group, as in Claude Code 2.1.341 (`Running 1 shell command…`,
 	// then `Ran 1 shell command` once the turn ends; captures
 	// cc-2.1.341/sendnow-commands): its run goes on in the background.
-	if r.Data.ForMessage || r.Output.Data.ForMessage {
+	if r.Data.ForMessage || r.Output.Data.ForMessage || movedForMessageText(s.ToolResult(callID)) {
 		return false
 	}
-	if s.Background().ProcessForCall(callID) != nil {
-		return true
+	if p := s.Background().ProcessForCall(callID); p != nil {
+		return !movedForMessage(p.Via)
 	}
 	return r.Data.Backgrounded || r.Output.Data.Backgrounded
 }
+
+// movedForMessageNote is the start of the Bash result of a call moved so
+// that a message reaches the model (tools/builtin backgroundedText); the
+// stored result carries no data block, and a loaded session's processes
+// no promotion reason.
+const movedForMessageNote = "so that a message that arrived while it was running can reach you"
+
+func movedForMessageText(res *state.Item) bool {
+	if res == nil {
+		return false
+	}
+	var c struct {
+		Output json.RawMessage `json:"output"`
+	}
+	if json.Unmarshal(res.Content, &c) != nil || len(c.Output) == 0 {
+		return false
+	}
+	var text string
+	if json.Unmarshal(c.Output, &text) != nil {
+		var nested struct {
+			Output string `json:"output"`
+		}
+		_ = json.Unmarshal(c.Output, &nested)
+		text = nested.Output
+	}
+	return strings.HasPrefix(text, "Command was moved to the background (") && strings.Contains(text, movedForMessageNote)
+}
+
+// movedForMessage reports a promotion made so that a message reaches the
+// model (procs.ForMessage: send now, a message from another agent).
+func movedForMessage(via string) bool { return via == "send_now" || via == "agent_message" }
 
 // toolGroupKind is a tool call's group kind (gkNone: not groupable).
 func toolGroupKind(name string, args json.RawMessage) groupKind {

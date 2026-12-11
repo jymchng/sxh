@@ -15,6 +15,12 @@ import (
 // `· 1 shell still running`: the queued turn folded into it is no later
 // turn.
 func TestSendNowMovedShellGroupsAndStillRuns(t *testing.T) {
+	for _, via := range []string{"send_now", ""} {
+		t.Run("via="+via, func(t *testing.T) { movedShellGroups(t, via) })
+	}
+}
+
+func movedShellGroups(t *testing.T, via string) {
 	m := New()
 	f := newFx(t).withModel(m)
 	f.at = t0.Add(-time.Minute)
@@ -24,9 +30,11 @@ func TestSendNowMovedShellGroupsAndStillRuns(t *testing.T) {
 	f.toolStarted("T1", "c1", "Bash")
 	f.tick(2 * time.Second)
 	f.durable("turn.queued", map[string]any{"turn_id": "Q1", "input": "/hello world", "position": 1})
-	f.durable("process.started", map[string]any{"process_id": "p1", "call_id": "c1", "command": "sleep", "promoted": true, "via": "send_now"})
+	f.durable("process.started", map[string]any{"process_id": "p1", "call_id": "c1", "command": "sleep", "promoted": true, "via": via})
+	// Drawn before the result arrives, as the live view does.
+	_ = screenText(m, f.s, 100, 20, opts())
 	f.resultWith("T1", "c1", "Command was moved to the background (ID: p1) so that a message that arrived while it was running can reach you; it was not interrupted.", false,
-		map[string]any{"data": map[string]any{"process_id": "p1", "backgrounded": true, "for_message": true}})
+		map[string]any{"output_file": "/tmp/p1.log"}) // as stored: no data block
 	f.toolEnded("T1", "c1", "Bash", false)
 	f.finish("Q1", state.TurnCancelled, "")
 	f.user("T1", "/hello world")
