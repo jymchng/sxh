@@ -20,7 +20,6 @@ var designPanel = []string{
 	"ctrl+t to toggle tasks",
 	`backslash (\) then enter to add a line`,
 	"ctrl+shift+_ to undo",
-	"ctrl+z to suspend",
 	"alt+p to switch model",
 	"ctrl+s to stash prompt",
 	"ctrl+g to edit in $EDITOR",
@@ -51,7 +50,7 @@ func TestHintsDesignOrder(t *testing.T) {
 	for i, h := range all {
 		idx[h] = i
 	}
-	if i := idx["ctrl+v to paste images"]; i != idx["ctrl+z to suspend"]+1 {
+	if i := idx["ctrl+v to paste images"]; i != idx["ctrl+shift+_ to undo"]+1 {
 		t.Errorf("paste images hint at %d: %q", i, all)
 	}
 }
@@ -104,7 +103,7 @@ func TestHintsFollowRebinding(t *testing.T) {
 		delete(want, h)
 		switch {
 		case strings.HasSuffix(h, "to suspend"):
-			t.Errorf("unbound action still hinted: %q", h)
+			t.Errorf("suspend hinted: %q", h)
 		case strings.HasSuffix(h, "in $EDITOR") && h != "ctrl+x ctrl+e to edit in $EDITOR":
 			// ctrl+g went to /diff; the chord still opens the editor.
 			t.Errorf("rebound key still hinted for the old action: %q", h)

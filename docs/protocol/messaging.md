@@ -490,7 +490,11 @@ backs `/peers` and `@` completion.
 
 Session config keys (through `session.configure`): `handle`, the session's
 messaging handle (§3.2); `message_peers` (deprecated, no effect: every live
-session is addressable).
+session is addressable); `always_deliver` (feature
+`session_always_deliver`), Claude Code 2.1.341's "Always deliver in this
+session": `local` or `anyone` delivers at once the messages that
+`crossSessionInbound: hold` would park, `""` (default) holds them. sxh's
+senders are all local, so `local` and `anyone` act alike.
 
 The requirement's `[messaging] max_bytes, queue_cap, burst, hop_limit` keys
 live in the `agents` area as `message_*` (one area for subagents and

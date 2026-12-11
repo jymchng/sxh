@@ -463,7 +463,8 @@ func ContextLines(env dialogs.Env, c Context, o ContextOptions, w int) []string 
 	for _, r := range gridRows {
 		gridW = max(gridW, term.Width(r))
 	}
-	if w >= gridW+2+23 {
+	// Three cells between the grid and the legend (Claude Code 2.1.341).
+	if w >= gridW+3+23 {
 		for i := 0; i < max(len(gridRows), len(legend)); i++ {
 			l := strings.Repeat(" ", gridW)
 			if i < len(gridRows) {
@@ -471,9 +472,9 @@ func ContextLines(env dialogs.Env, c Context, o ContextOptions, w int) []string 
 			}
 			r := ""
 			if i < len(legend) {
-				r = term.Truncate(legend[i], w-gridW-2)
+				r = term.Truncate(legend[i], w-gridW-3)
 			}
-			out = append(out, strings.TrimRight(l+"  "+r, " "))
+			out = append(out, strings.TrimRight(l+"   "+r, " "))
 		}
 	} else {
 		out = append(out, gridRows...)

@@ -411,6 +411,8 @@ mirror).
   unset, sxh delivers every message (owner decision D13); Claude Code
   compares the permission modes of the two sessions first. A held
   message is queued without waking the model; there is no review dialog.
+  /config's "Always deliver in this session" (session key
+  `always_deliver`) lets held messages through for the session.
 - **`modelPricing`** (managed settings): an `overrides` row replaces the
   provider's price of that model; `multiplier` scales the models without
   a row; a `longPrompt` row prices the calls whose prompt is above its
