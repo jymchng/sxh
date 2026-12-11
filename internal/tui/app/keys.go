@@ -43,6 +43,7 @@ func (m *Model) stack() []keymap.Context {
 func (m *Model) tooSmall() bool { return (layout.Size{W: m.w, H: m.h}).TooSmall() }
 
 func (m *Model) handleKey(msg tea.KeyPressMsg) tea.Cmd {
+	m.noteKey()
 	m.toasts.KeyPressed()
 	msg = mergedEsc(msg)
 	// A modal screen that is a terminal of its own (the output view of a

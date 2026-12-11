@@ -24,21 +24,27 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/transcript"
 )
 
-// Agent hub glue (HUB-*): opening the hub (double ←, /agents-hub, `sxh
+// Agent hub glue (HUB-*): opening the hub (←, /agents-hub, `sxh
 // agents`), polling session.overview (or session.list + permission.list),
 // running the hub's intents, and switching the conversation view between
 // sessions while keeping each one's draft and scroll position.
 
 // hubState is per-model hub state.
 type hubState struct {
-	leftAt     time.Time
-	pollAt     time.Time // next poll (zero: due now)
-	inflight   bool
-	again      bool      // a feed event arrived during the read in flight
-	bgPollAt   time.Time // background poll for the footer (needs you)
-	parked     map[string]*parkedSession
-	errBackoff time.Duration
-	prefs      hub.Prefs // the hub choices when no state directory is set (tests)
+	// keySeq numbers key presses; keyAt and prevKeyAt are when the last
+	// two came (wall clock). leftPend is the keySeq of a ← waiting for
+	// its solo test (0: none); leftBtw: it came from the /btw pane.
+	keySeq            int
+	keyAt, prevKeyAt  time.Time
+	leftPend          int
+	leftBtw, leftWait bool
+	pollAt            time.Time // next poll (zero: due now)
+	inflight          bool
+	again             bool      // a feed event arrived during the read in flight
+	bgPollAt          time.Time // background poll for the footer (needs you)
+	parked            map[string]*parkedSession
+	errBackoff        time.Duration
+	prefs             hub.Prefs // the hub choices when no state directory is set (tests)
 	// viaHub are the sessions this client reached through a hub: a hub
 	// opened from one of them shows no `Your session moved to the
 	// background` notice (Claude Code shows it for the session the

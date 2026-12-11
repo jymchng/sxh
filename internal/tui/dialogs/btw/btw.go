@@ -161,12 +161,9 @@ type Panel struct {
 	// `← 2 agents`, `← 1 done`), set by the app: Claude Code shows it
 	// while its background service holds the session (2.1.337 btw pane:
 	// `Re && " · "`, then ZGi, the footer hint that never expires).
-	// LeftAgents: ← leads to the agents view. Note replaces the key
-	// hints and the agents hint (Claude Code's footer notice, the ←
-	// gesture's `press again` text).
+	// LeftAgents: ← leads to the agents view.
 	Agents     []Seg
 	LeftAgents bool
-	Note       string
 
 	browse   int // -1: the current exchange; else an index into Earlier
 	scroll   int
@@ -477,9 +474,6 @@ type hintPart struct {
 func (p *Panel) hintParts(env dialogs.Env) []hintPart {
 	if p.forking {
 		return []hintPart{{text: "Forking" + env.Glyphs.Ellipsis, tok: theme.Subtle}}
-	}
-	if p.Note != "" {
-		return []hintPart{{text: p.Note, tok: theme.Subtle}}
 	}
 	var parts []hintPart
 	sub := func(s string) { parts = append(parts, hintPart{text: s, tok: theme.Subtle}) }

@@ -121,19 +121,14 @@ func init() {
 // with restingHintExpired false; 2.1.341 live: `c to copy · f to fork ·
 // esc to close · ← for agents` once the agents view had opened, none in
 // a session that never left the terminal). sxh's equivalent: the agents
-// view opened in this client (hubState.held). The first ← shows sxh's
-// gesture text in the pane's footer for leftWindow.
+// view opened in this client (hubState.held).
 func (m *Model) btwAgents(p *btw.Panel) {
 	st := hubUI(m)
-	p.Agents, p.LeftAgents, p.Note = nil, false, ""
+	p.Agents, p.LeftAgents = nil, false
 	if !st.held || !m.leftOpensAgents() {
 		return
 	}
 	p.LeftAgents = true
-	if !st.leftAt.IsZero() && m.now.Sub(st.leftAt) < leftWindow {
-		p.Note = leftAgainText
-		return
-	}
 	fs := foot(m)
 	need, done := fs.needYou, 0
 	if v := statusValues[hub.ValDone](m); v != "" {
@@ -277,25 +272,13 @@ func handleBtwMsg(m *Model, msg tea.Msg) tea.Cmd {
 		m.setBtwHistory(append([]btw.Exchange(nil), hist[n:]...))
 		return nil
 	case btw.Agents:
-		// ← in the pane: the composer's ← gesture (sxh: twice within
-		// 3 s), then the pane closes and the agents view opens (Claude
-		// Code 2.1.337 btw pane: "fire" runs the close, then the agents
-		// view).
-		p, _ := m.dlg.Get(btw.ID).(*btw.Panel)
-		st := hubUI(m)
-		if p == nil || !m.leftOpensAgents() {
+		// ← in the pane: the ← gesture (a solo ←), then the pane closes
+		// and the agents view opens (Claude Code 2.1.337 btw pane: "fire"
+		// runs the close, then the agents view; 2.1.341 live).
+		if m.dlg.Get(btw.ID) == nil || !m.leftOpensAgents() {
 			return nil
 		}
-		if !st.leftAt.IsZero() && m.now.Sub(st.leftAt) < leftWindow {
-			st.leftAt = time.Time{}
-			cmd := p.Close()
-			m.dlg.Remove(btw.ID)
-			m.openHub(false)
-			return cmd
-		}
-		st.leftAt = m.now
-		m.btwAgents(p)
-		return nil
+		return m.leftGesture(true)
 	case btw.Closed:
 		// The update hook cancels the query once the panel is gone. A
 		// fork under way is aborted: its agent is stopped when

@@ -1744,16 +1744,15 @@ and was checked live.
   footer ends ` · ← for agents`, or `← N agents` / `← N done` (the
   footer's gW with `restingHintExpired:!1`: it never expires; idle 15,
   25 and 60 s live). A session that never left the terminal shows none.
-  ← in that pane closes it and opens the agents view (the ← gesture:
-  `fire` runs the close, then the agents view; `attach-arm` shows
-  `Ambiguous ←, press again to detach` in the footer). Forking… or a
-  footer notice replace the hint.
+  One solo ← in that pane closes it and opens the agents view (the ←
+  gesture: `fire` runs the close, then the agents view); before the
+  agents view ever opened, ← there does nothing (left-gesture.txt).
+  Forking… or a footer notice replace the hint.
 - sxh before: no agents hint in the pane, ← did nothing. Now: the hint
-  after the key hints once the agents view opened in this client, ←
-  runs sxh's ← gesture there (first ← shows `press ← again for the
-  agent list` in the pane's footer, the second closes the pane and opens
-  the agents view) (CMD-92). Tests: internal/tui/dialogs/btw
-  `TestAgentsHint`, internal/tui/app `TestBtwAgentsHint`.
+  after the key hints once the agents view opened in this client, and
+  one solo ← there closes the pane and opens the agents view (CMD-92,
+  HUB-01). Tests: internal/tui/dialogs/btw `TestAgentsHint`,
+  internal/tui/app `TestBtwAgentsHint`.
 - sxh before: `/btw ` in colour 231. Now bold. Pane behaviour: CMD-81.
   Tests: internal/tui/app `TestBtwHistoryBrowseClearAndReopen`,
   `TestBtwForkAndGates`.
@@ -2010,13 +2009,30 @@ and was checked live.
   it on every return from the agents view (Esc, Enter on the session,
   one of its subagents, another session) (CMD-91). Tests: internal/tui/app
   `TestAgentsHintBackFromHub`, `TestFooterForAgentsInAFreshSession`.
-- The ← gesture itself (bundle WFs, constants BFs=150, er=1000, os=150,
-  $Fs=3000): Claude Code opens the agents view on one solo ← (repeats
-  within 150 ms of the last press or 1 s of the last fire are absorbed;
-  right after attaching, the first ← arms `Ambiguous ←, press again to
-  detach` and a second one 150 ms–3 s later fires). sxh keeps its
-  double ← with `press ← again for the agent list` (HUB-01, recorded as
-  adapted); not changed here, reported to the integration owner.
+- The ← gesture (HUB-01; live 2.1.341, left-gesture.txt): one ← on an
+  empty prompt opens the agents view at once: during a turn, with
+  queued messages, in shell mode with `!` alone. It must be a solo
+  keypress (2.1.337 input loop: `soloKeypress = F(O,Ca)===1`, the only
+  key of its terminal read): `send-keys Left Left` in one write opens
+  nothing. Text in the prompt: the cursor moves, no message (cursor at
+  the end or the start). Shift, Ctrl, Alt and Super+← are editing keys.
+  2.1.341 has neither 2.1.337's absorb (a ← within 150 ms of the last
+  press or 1 s of the last fire, BFs=150, er=1000) nor its attach arm
+  (`Ambiguous ←, press again to detach`, os=150, $Fs=3000; compiled out
+  in 2.1.337 already, `$$o` returns false): those strings are gone from
+  its bundle, and live ←, Esc, ← within 0.7 s opens the view again.
+  2.1.341's `Cannot open agents — you have unsent text…` and `… a task
+  is running in the foreground.` did not show for ← in any case tried.
+- sxh before: two ← within 3 s, the first showing `press ← again for the
+  agent list` (HUB-01 "adapted"). Now: one solo ← (cmd_footer.go
+  leftGesture: a ← waits soloGap, 8 ms, for another key of the same
+  read, and one within 8 ms after another key is not solo; noteKey
+  numbers the keys), the composer's empty test counts `!` alone as
+  empty, and the /btw pane uses the same gesture. Tests: internal/tui/app
+  `TestLeftSoloGesture`, `TestTUI5HubOpenLeftAndLeave`,
+  `TestBtwAgentsHint`, `TestLeftArrowOpensAgentsOff`,
+  `TestL2TUI5TasksAndHub`; tests/tui `TestLeftArrowOpensAgentsSetting`
+  (default, burst, off).
 
 ### `?` panel
 - `ctrl+z to suspend` is listed while the session runs in the terminal;

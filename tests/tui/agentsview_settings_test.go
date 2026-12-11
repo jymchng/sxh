@@ -9,18 +9,28 @@ import (
 )
 
 // leftArrowOpensAgents (Claude Code's global setting, `/config`: "←
-// opens agents"): by default ← on an empty composer leads to the agents
-// view; with the setting false the key does nothing there, no hint
-// shows, and /hub still opens the view.
+// opens agents"): by default one ← on an empty composer opens the agents
+// view (Claude Code 2.1.341, HUB-01); two ← sent in one burst open
+// nothing (a ← counts only when it is the only key of its read); with
+// the setting false the key does nothing there, no hint shows, and /hub
+// still opens the view.
 func TestLeftArrowOpensAgentsSetting(t *testing.T) {
-	const hint = "press ← again for the agent list"
+	const hint = "press ← again for the agent list" // sxh before 2.1.341 parity
 	t.Run("default", func(t *testing.T) {
 		f := newFixture(t)
 		term := f.start(classic)
 		term.Send(harness.KeyLeft)
-		term.WaitFor(hint)
-		term.Send(harness.KeyLeft)
 		term.WaitFor(hubPlaceholder)
+	})
+	t.Run("burst", func(t *testing.T) {
+		f := newFixture(t)
+		term := f.start(classic)
+		term.Send(harness.KeyLeft, harness.KeyLeft)
+		term.Type("probe")
+		scr := term.WaitFor("probe")
+		if scr.Contains(hubPlaceholder) {
+			t.Fatalf("a burst of ← opened the agents view:\n%s", scr)
+		}
 	})
 	t.Run("off", func(t *testing.T) {
 		f := newFixture(t)

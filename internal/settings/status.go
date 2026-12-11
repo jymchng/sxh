@@ -141,7 +141,7 @@ var statusTable = map[string]keyStatus{
 	"worktree":                        applied("baseRef picks the branch point, sparsePaths runs a cone-mode sparse checkout (Claude Code's error and cleanup on failure), symlinkDirectories links folders from the main checkout: for -w, EnterWorktree and agent isolation; bgIsolation blocks writes to the shared checkout in background sessions."),
 	"worktree.location":               stored("Read only by Claude Code Desktop for SSH-session worktrees; the CLI, like sxh, does not read it."),
 	"disableReplyCheck":               stored("sxh has no reply check."),
-	"disableAgentView":                applied("The TUI keeps the hub closed (/hub, double ←) and `sxh agents` and --bg exit with the reason; SXH_DISABLE_AGENT_VIEW does the same."),
+	"disableAgentView":                applied("The TUI keeps the hub closed (/hub, ←) and `sxh agents` and --bg exit with the reason; SXH_DISABLE_AGENT_VIEW does the same."),
 	"disableRemoteControl":            stored(whyRemote),
 	"disableWorkflows":                applied("true removes the Workflow tool, /workflows commands and the authoring skill (managed scope: \"disabled by managed settings\")."),
 	"enableWorkflows":                 applied("false removes the Workflow tool, /workflows commands and the authoring skill (default true)."),

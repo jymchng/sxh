@@ -17,6 +17,7 @@ func TestMain(m *testing.M) {
 	time.Local = time.UTC // goldens print wall-clock times
 	autoNoticeOn = false  // fixtures start in auto mode; one test turns it on
 	agentsHintFor = 0     // the first ten seconds' `← for agents`; one test turns it on
+	soloGap = 0           // a ← opens the hub at once; TestLeftSoloGesture turns the wait on
 	os.Exit(m.Run())
 }
 

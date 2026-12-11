@@ -1240,10 +1240,10 @@
     "tests": "internal/usage: TestUsageObservedOverSocket"
   },
   "HUB-01": {
-    "impl": "session.overview {workspace_path} filter; TUI (TUI-5): `sxh agents` opens the hub first (cmd/sxh), ← twice within 3 s on an empty composer (`press ← again for the agent list`), /hub; wave 3F: defaultToAgentsView, leftArrowOpensAgents, agents view command hints",
-    "notes": "TUI (TUI-5): --workspace scoping not offered (the hub lists every workspace).",
+    "impl": "session.overview {workspace_path} filter; TUI (TUI-5): `sxh agents` opens the hub first (cmd/sxh), one solo ← on an empty composer, as Claude Code 2.1.341 (cmd_footer.go leftGesture: soloGap, noteKey; the /btw pane too), /hub; wave 3F: defaultToAgentsView, leftArrowOpensAgents, agents view command hints",
+    "notes": "TUI (TUI-5): --workspace scoping not offered (the hub lists every workspace). ← gesture checked live against claude 2.1.341 on 2026-12-11 (captures cc-2.1.341/slash-a-l/left-gesture.txt): one solo ← opens, a burst does nothing, no absorb, no attach arm.",
     "status": "done",
-    "tests": "internal/agents/hub_l3_test.go:TestOverviewContents; internal/tui/app: TestTUI5HubOpenDoubleLeftAndLeave, TestTUI5HubRootCtrlC, TestL2TUI5TasksAndHub, TestDefaultToAgentsView, TestLeftArrowOpensAgentsOff, TestLeftArrowOpensAgentsSetting, TestUnavailableCommandHint"
+    "tests": "internal/agents/hub_l3_test.go:TestOverviewContents; internal/tui/app: TestTUI5HubOpenLeftAndLeave, TestLeftSoloGesture, TestBtwAgentsHint, TestTUI5HubRootCtrlC, TestL2TUI5TasksAndHub, TestDefaultToAgentsView, TestLeftArrowOpensAgentsOff, TestLeftArrowOpensAgentsSetting, TestUnavailableCommandHint; tests/tui: TestLeftArrowOpensAgentsSetting (default, burst, off)"
   },
   "HUB-02": {
     "impl": "TUI (TUI-5): leaving for the hub keeps the session attached and running; the row left is selected and marked, with the `left <title> · enter returns · esc returns` banner",
