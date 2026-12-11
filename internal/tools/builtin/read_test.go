@@ -2,6 +2,7 @@ package builtin
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -108,9 +109,10 @@ func TestReadFileLimits(t *testing.T) {
 	// A whole read over the token cap shows its first page.
 	putFile(t, root, "mid.txt", []byte(strings.Repeat("line of some text\n", 7000)))
 	res = run(t, reg, "Read", `{"path":"mid.txt"}`)
-	if res.IsError || !strings.Contains(res.Output, "\n\n[Truncated: PARTIAL view \u2014 mid.txt: showing lines 1-") ||
-		!strings.Contains(res.Output, "of 7001 total (31500 tokens, cap 25000). Call Read with offset=") {
-		t.Fatalf("partial: %q", res.Output[len(res.Output)-600:])
+	if res.IsError || strings.Contains(res.Output, "PARTIAL") ||
+		!strings.HasPrefix(res.SystemNote, "[Truncated: PARTIAL view \u2014 "+filepath.Join(root, "mid.txt")+": showing lines 1-") ||
+		!strings.Contains(res.SystemNote, "of 7001 total (31500 tokens, cap 25000). Call Read with offset=") {
+		t.Fatalf("partial: %q\nnote: %q", res.Output[len(res.Output)-200:], res.SystemNote)
 	}
 	// A range over the token cap is refused.
 	res = run(t, reg, "Read", `{"path":"mid.txt","offset":2,"limit":7000}`)
@@ -337,5 +339,104 @@ func TestSearchFilesLikeGlob(t *testing.T) {
 	lines := strings.Split(res.Output, "\n")
 	if len(lines) != 101 || lines[100] != "(Showing 100 of 105 matching files; 5 more are not listed. Narrow the pattern or path to see the rest.)" {
 		t.Fatalf("truncated: %d %q", len(lines), lines[len(lines)-1])
+	}
+}
+
+// TOOL-20 (Claude Code 2.1.341, live 2026-12-11, parity capture
+// read-state/partial-view): Read sizes a text over a quarter of the cap
+// by its estimate with the provider's count (count_tokens), falls back
+// to the estimate when the count fails, cuts its first page at
+// lines × cap / tokens × 0.85, and sends the banner, with the absolute
+// path, as a system note after the result.
+func TestReadCountsTokens(t *testing.T) {
+	ws, reg := testWorkspace(t)
+	root := ws.Root()
+	var body strings.Builder
+	for i := 1; i <= 7000; i++ {
+		fmt.Fprintf(&body, "line %d of some text\n", i)
+	}
+	p := putFile(t, root, "h7000.txt", []byte(body.String()))
+	var counted []int
+	counter := func(n int, ok bool) tools.TokenCounter {
+		return func(_ context.Context, text string) (int, bool) {
+			counted = append(counted, len(text))
+			return n, ok
+		}
+	}
+	read := func(count tools.TokenCounter, input string) tools.Result {
+		t.Helper()
+		res, err := regGet(reg, "Read").Execute(tools.WithTokenCounter(context.Background(), count), json.RawMessage(input))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	// The count decides: 42743 tokens cut at line 3480, as Claude Code.
+	res := read(counter(42743, true), `{"path":"h7000.txt"}`)
+	want := "[Truncated: PARTIAL view \u2014 " + p + ": showing lines 1-3480 of 7001 total (42743 tokens, cap 25000). Call Read with offset=3481 limit=3480 for the next page, or Grep to find a specific section. To read it anyway, up to what still fits in your context, call Read again with allow_large: true \u2014 only if you genuinely need all of it or the user asked for the whole file. Do NOT answer from this page alone if the answer may be further in the file.]"
+	if res.IsError || res.SystemNote != want || !strings.HasSuffix(res.Output, "\n3480\tline 3480 of some text") {
+		t.Fatalf("counted:\n got %q\nwant %q\n%q", res.SystemNote, want, res.Output[len(res.Output)-60:])
+	}
+	if len(counted) != 1 || counted[0] != body.Len() {
+		t.Fatalf("count calls: %v", counted)
+	}
+	// A failed count falls back to the estimate (Math.round of 159893/4).
+	res = read(counter(0, false), `{"path":"h7000.txt"}`)
+	if !strings.Contains(res.SystemNote, ": showing lines 1-3721 of 7001 total (39973 tokens, cap 25000). Call Read with offset=3722 limit=3721") {
+		t.Fatalf("fallback: %q", res.SystemNote)
+	}
+	// A count under the cap reads the whole file.
+	res = read(counter(24000, true), `{"path":"h7000.txt"}`)
+	if res.IsError || res.SystemNote != "" || !strings.HasSuffix(res.Output, "\n7001\t") {
+		t.Fatalf("under the cap: %q %q", res.SystemNote, res.Output[len(res.Output)-40:])
+	}
+	// A range is counted too: over the cap it is refused with the count.
+	res = read(counter(42737, true), `{"path":"h7000.txt","offset":2,"limit":6999}`)
+	if !res.IsError || !strings.HasPrefix(res.Output, "File content (42737 tokens) exceeds maximum allowed tokens (25000).") {
+		t.Fatalf("range: %q", res.Output)
+	}
+	if last := counted[len(counted)-1]; last != body.Len()-21 {
+		t.Fatalf("range counted %d bytes", last)
+	}
+	// An estimate up to a quarter of the cap is not counted (Claude Code:
+	// 24800 bytes are not, 25200 are).
+	counted = nil
+	putFile(t, root, "q1.txt", []byte(strings.Repeat("x", 24999)+"\n"))
+	putFile(t, root, "q2.txt", []byte(strings.Repeat("x", 25003)+"\n"))
+	read(counter(100, true), `{"path":"q1.txt"}`)
+	if len(counted) != 0 {
+		t.Fatalf("a quarter of the cap was counted: %v", counted)
+	}
+	read(counter(100, true), `{"path":"q2.txt"}`)
+	if len(counted) != 1 {
+		t.Fatalf("over a quarter of the cap was not counted: %v", counted)
+	}
+	// One long line is cut by characters (UTF-16 code units).
+	putFile(t, root, "long.txt", []byte(strings.Repeat("word ", 24000)))
+	res = read(counter(31020, true), `{"path":"long.txt"}`)
+	if !strings.HasPrefix(res.SystemNote, "[Truncated: PARTIAL view \u2014 "+filepath.Join(root, "long.txt")+": showing the first 82205 of 120000 characters (31020 tokens, cap 25000); this file has very long lines") ||
+		len(res.Output) != len("1\t")+82205 {
+		t.Fatalf("long line: %q (%d)", res.SystemNote, len(res.Output))
+	}
+}
+
+// TOOL-20: Claude Code's estimate is the UTF-16 length over four (two
+// for JSON), rounded half up.
+func TestEstimateTokens(t *testing.T) {
+	for _, c := range []struct {
+		s, ext string
+		want   int
+	}{
+		{strings.Repeat("a", 159893), ".txt", 39973},
+		{strings.Repeat("a", 100002), ".txt", 25001},
+		{strings.Repeat("a", 100001), ".txt", 25000},
+		{strings.Repeat("a", 82890), ".json", 41445},
+		{strings.Repeat("a", 3), ".json", 2},
+		{strings.Repeat("\u00e9", 4), ".txt", 1},
+		{strings.Repeat("\U0001F600", 2), ".txt", 1},
+	} {
+		if got := estimateTokens(c.s, c.ext); got != c.want {
+			t.Errorf("estimateTokens(%d bytes %s) = %d, want %d", len(c.s), c.ext, got, c.want)
+		}
 	}
 }

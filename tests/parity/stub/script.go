@@ -23,6 +23,10 @@ import (
 type Script struct {
 	Rules   []Rule `json:"rules"`
 	Default *Reply `json:"default,omitempty"`
+	// CountTokensStatus, when 400 or more, fails POST
+	// /v1/messages/count_tokens with that status (an endpoint without
+	// token counting); otherwise it answers 1000 + body bytes / 4.
+	CountTokensStatus int `json:"count_tokens_status,omitempty"`
 }
 
 // Rule is one scripted answer.

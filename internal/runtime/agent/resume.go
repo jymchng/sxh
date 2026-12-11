@@ -109,12 +109,13 @@ func (l *Loop) resumeTurn(ctx context.Context, hooks *Hooks, tr TurnRequest, set
 	if err != nil {
 		return "", false, err
 	}
+	var notes []string
 	for i, use := range prog.Pending {
 		if err := ctx.Err(); err != nil {
 			l.abandonCalls(ctx, tr, prog.Pending[i:], "turn cancelled before the tool ran")
 			return "", false, err
 		}
-		out, err := l.runTool(ctx, hooks, info, use, asm.allowed)
+		out, err := l.runTool(tools.WithTokenCounter(ctx, tokenCounter(settings.Provider, settings.Model)), hooks, info, use, asm.allowed)
 		if err != nil {
 			l.abandonCalls(ctx, tr, prog.Pending[i:], "turn aborted: "+err.Error())
 			return "", false, fmt.Errorf("agent: before tool call: %w", err)
@@ -133,6 +134,15 @@ func (l *Loop) resumeTurn(ctx context.Context, hooks *Hooks, tr TurnRequest, set
 				l.abandonCalls(ctx, tr, prog.Pending[i+1:], "turn aborted: could not record an earlier result")
 				return "", false, fmt.Errorf("agent: persist tool result: %w", err)
 			}
+		}
+		if out.SystemNote != "" {
+			notes = append(notes, out.SystemNote)
+		}
+	}
+	// The results' system notes follow them (as in the loop).
+	for _, n := range notes {
+		if err := l.commitSystemNote(context.WithoutCancel(ctx), tr, n); err != nil {
+			return "", false, err
 		}
 	}
 	return "", false, nil

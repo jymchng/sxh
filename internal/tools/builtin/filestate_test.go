@@ -119,8 +119,8 @@ func TestReadKinds(t *testing.T) {
 	if err := os.WriteFile(p, []byte(strings.Repeat("line of some text\n", 7000)+"last\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if res := call("Read", map[string]any{"path": "big.txt"}); res.IsError || !strings.Contains(res.Output, "[Truncated: PARTIAL view") {
-		t.Fatal(res.Output)
+	if res := call("Read", map[string]any{"path": "big.txt"}); res.IsError || !strings.Contains(res.SystemNote, "[Truncated: PARTIAL view") {
+		t.Fatal(res.SystemNote)
 	}
 	if res := call("Write", map[string]any{"path": "big.txt", "content": "x"}); res.Output != errNotRead {
 		t.Fatalf("write after a cut read: %+v", res)

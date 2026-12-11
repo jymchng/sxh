@@ -51,6 +51,11 @@ type Result struct {
 	// response, in the same message (Claude Code's meta user message
 	// after a tool result, such as a skill's instructions).
 	Followup string `json:"followup,omitempty"`
+	// SystemNote is model-facing text sent after the results of the
+	// response as a mid-conversation system message (Claude Code's
+	// api_system attachment after a tool result, such as Read's
+	// "[Truncated: PARTIAL view — …]" banner).
+	SystemNote string `json:"system_note,omitempty"`
 	// NotRun: the tool never ran (unknown tool, invalid input, a
 	// permission denial). Claude Code fires no PostToolUse or
 	// PostToolUseFailure hook for such a call.

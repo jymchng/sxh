@@ -72,7 +72,7 @@ func (r *reader) notebook() (tools.Result, error) {
 	if int64(len(js)) > maxBytes {
 		return r.fail(fmt.Sprintf("Notebook content (%s) exceeds maximum allowed size (%s). %s", humanBytes(int64(len(js))), humanBytes(maxBytes), notebookJQHint))
 	}
-	if tokens := estimateTokens(string(js), ".ipynb"); tokens > maxTokens {
+	if tokens := r.tokensOf(string(js), ".ipynb", maxTokens); tokens > maxTokens {
 		return r.fail(fmt.Sprintf("File content (%d tokens) exceeds maximum allowed tokens (%d). Use offset and limit parameters to read specific portions of the file, or search for specific content instead of reading the whole file.%s",
 			tokens, maxTokens, r.largeHint(0, tokens)))
 	}

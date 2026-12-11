@@ -187,6 +187,13 @@ func (s *Server) answer(w http.ResponseWriter, r *http.Request, body []byte, rec
 	case r.Method == http.MethodGet && (p == "/v1/models" || strings.HasPrefix(p, "/v1/models/")):
 		return s.models(w, p)
 	case r.Method == http.MethodPost && p == "/v1/messages/count_tokens":
+		s.mu.Lock()
+		status := s.script.CountTokensStatus
+		s.mu.Unlock()
+		if status >= 400 {
+			writeError(w, status, "not_found_error", "stub: no token counting here", nil)
+			return status
+		}
 		writeJSON(w, 200, map[string]any{"input_tokens": 1000 + len(body)/4})
 		return 200
 	case r.Method == http.MethodPost && p == "/v1/messages":
