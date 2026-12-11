@@ -146,7 +146,7 @@ func (d *Goal) View(env Env, w, h int) []string {
 		body = append(body, "", "  "+th.Render(theme.Subtle, "/goal <condition> to set another goal"))
 	default:
 		title("Goal", nil)
-		body = append(body, "  No goal set", "  "+th.Render(theme.Subtle, "/goal <condition> to set one"))
+		body = append(body, "  "+th.Render(theme.Subtle, "No goal set"), "  "+th.Render(theme.Subtle, "/goal <condition> to set one"))
 	}
 	f := Frame{RuleTok: theme.RuleDashed, Margin: 2, Hint: "esc to close"}
 	return f.Render(env, body, w, h)

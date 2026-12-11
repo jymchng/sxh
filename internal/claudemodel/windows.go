@@ -55,3 +55,19 @@ func ClaudeContextWindows(model string) (ClaudeWindows, bool) {
 	}
 	return ClaudeWindows{Window: 200000, ModelDefault: claudeModelDefault[m]}, true
 }
+
+// claudeNoThinkingOff are the models of Claude Code 2.1.337's catalog
+// with the rejects_disabled_thinking capability.
+var claudeNoThinkingOff = []string{"claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5"}
+
+// RejectsDisabledThinking reports a Claude model that cannot turn
+// thinking off ("Thinking can't be turned off for Opus 5.5").
+func RejectsDisabledThinking(model string) bool {
+	m := Canonical(model)
+	for _, p := range claudeNoThinkingOff {
+		if m == p || strings.HasPrefix(m, p+"-") {
+			return true
+		}
+	}
+	return false
+}

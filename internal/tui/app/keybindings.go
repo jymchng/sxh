@@ -128,7 +128,7 @@ func (m *Model) reloadKeys(announce bool) {
 		m.toasts.Show(fmt.Sprintf("keybindings.json: %d %s · /keybindings to see them", len(diags), plural(len(diags), "problem")), m.now, 6*time.Second)
 		return
 	}
-	m.toasts.Show("keybindings reloaded", m.now, 3*time.Second)
+	// A clean reload is silent, as in Claude Code 2.1.341.
 }
 
 // keybindingsCommand is /keybindings as Claude Code 2.1.337's: create
