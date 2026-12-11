@@ -6530,6 +6530,12 @@
     "status": "done",
     "tests": "internal/tui/app: TestReleaseNotes, TestReleaseNotesLongListScrolls, TestReleaseNotesParseTheRepositoryChangelog, golden release-notes"
   },
+  "CMD-110": {
+    "impl": "internal/server/routes_core.go (session.create cleared_from: ClearedMove); internal/application/mods_clear.go (ClearedConfig keeps every key but api_key_fp and shell.cwd; ClearedMove marks cleared_to/cleared_at/cleared_from); internal/procs/move.go (Manager.MoveSession, process.moved, monitor.moved); internal/application/agents_hub.go (overview cleared, cleared_from); internal/tui/hub/hub.go, retype.go (one row, current session label); internal/tui/app/cmd_hub.go (footer counts); internal/cli/bg.go (sxh agents); internal/tui/app/effort.go (no notice before the model list, saved effort)",
+    "notes": "Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-a-l/clear-side-by-side.txt)",
+    "status": "done",
+    "tests": "internal/server: TestClearCarriesProcessesConfigAndOneRow; internal/tui/hub: TestHubClearKeepsOneRow; internal/tui/app: TestClearShowsNoEffortNotice"
+  },
   "COMPACT-25": {
     "impl": "internal/history summarize.go, summarize_partial.go, testdata/compact-prompt.txt",
     "notes": "",
@@ -6824,10 +6830,10 @@
     "status": "done",
     "tests": "internal/runtime/agent: TestSilenceNudge, TestSilenceNudgeScope; tests/parity: TestRequestShapes (quiet.stream-json)"
   },
-  "CMD-110": {
-    "impl": "internal/server/routes_core.go (session.create cleared_from: ClearedMove); internal/application/mods_clear.go (ClearedConfig keeps every key but api_key_fp and shell.cwd; ClearedMove marks cleared_to/cleared_at/cleared_from); internal/procs/move.go (Manager.MoveSession, process.moved, monitor.moved); internal/application/agents_hub.go (overview cleared, cleared_from); internal/tui/hub/hub.go, retype.go (one row, current session label); internal/tui/app/cmd_hub.go (footer counts); internal/cli/bg.go (sxh agents); internal/tui/app/effort.go (no notice before the model list, saved effort)",
-    "notes": "Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-a-l/clear-side-by-side.txt)",
+  "CMD-111": {
+    "impl": "internal/tui/dialogs/trust.go (trustBlock, joinList; View and TrustText); internal/trust/disclosures.go (env_sources, status line as a hook, home folder skipped); docs/protocol/permissions.md (env_sources); internal/trust/listing.go (home folder skipped); cmd/sxh/trust.go (trustRefused); internal/tui/dialogs/trust.go MCPApproval (title, docs sentence, no numbers)",
+    "notes": "Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-mz/cc-trust-*, sx-trust-*, sx-after-trust-*)",
     "status": "done",
-    "tests": "internal/server: TestClearCarriesProcessesConfigAndOneRow; internal/tui/hub: TestHubClearKeepsOneRow; internal/tui/app: TestClearShowsNoEffortNotice"
+    "tests": "internal/tui/dialogs: TestTrustDialog, TestTrustDialogPlainAsClaudeCode, TestTrustDialogRepository, TestMCPApprovalDialog; internal/tui/app: TestTrustGoldens, TestLiveWorkspaceTrust, TestMCPApprovalFlow; internal/trust: TestDiscloseStatusLineAndHomeAsClaudeCode; cmd/sxh: TestLinearTrustQuestion"
   }
 }

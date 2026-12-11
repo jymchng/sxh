@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 107 | 3 | 0 | 0 | 0 | 110 |
-| P1 | 691 | 5 | 1 | 0 | 3 | 700 |
+| P1 | 692 | 5 | 1 | 0 | 3 | 701 |
 | P2 | 261 | 5 | 1 | 0 | 4 | 271 |
 | P3 | 66 | 3 | 2 | 0 | 21 | 92 |
-| all | 1125 | 16 | 4 | 0 | 28 | 1173 |
+| all | 1126 | 16 | 4 | 0 | 28 | 1174 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -274,6 +274,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | CMD-108 | P2 | TUI | A tool whose `inputSchema` fails the JSON Schema draft 2020-12 meta-schema (Claude Code 2.1.341's check, ajv'… | done | internal/mcp/schemacheck.go (APISchemaIssue); internal/mcp/pool.go (keepTools, State.LeftOut); tools_left_out in mcp.list; internal/tui/dialogs/mcp/mcp.go (leftOutLines, meta); internal/ccprompt/notices.go (UnavailableMCPTools); internal/extensions/module/mcp_instructions.go (unavailableMCPToolsNotice); internal/runtime/agent/hooks.go (NoticeOrderUnavailableMCPTools) | internal/mcp: TestAPISchemaIssueAsClaudeCode, TestPoolLeavesOutBadSchemaToolAsClaudeCode; internal/tui/dialogs/mcp: TestLeftOutToolAsClaudeCode; internal/ccprompt: TestUnavailableMCPTools | Claude Code 2.1.341 live (cc-bad-string_property, bad_type_name, nested_required, string_items; the notice from the parity stub's request log) |
 | CMD-109 | P2 | TUI | `/release-notes` as Claude Code 2.1.341, from sxh's CHANGELOG.md embedded at build time (nothing fetched): `A… | done | internal/tui/app/cmd_release_notes.go (picker, glyph notices); internal/tui/dialogs/select.go (DetailGap, Room/Offset, more rows); internal/tui/dialogs/kit/widgets.go (Menu.Scroll); internal/tui/transcript/items.go (multi-line NoticeRow) | internal/tui/app: TestReleaseNotes, TestReleaseNotesLongListScrolls, TestReleaseNotesParseTheRepositoryChangelog, golden release-notes | Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-mz/cc-rn-*) |
 | CMD-110 | P1 | both | `/clear` looks like the same session with an empty conversation, as in Claude Code 2.1.341: the agents view k… | done | internal/server/routes_core.go (session.create cleared_from: ClearedMove); internal/application/mods_clear.go (ClearedConfig keeps every key but api_key_fp and shell.cwd; ClearedMove marks cleared_to/cleared_at/cleared_from); internal/procs/move.go (Manager.MoveSession, process.moved, monitor.moved); internal/application/agents_hub.go (overview cleared, cleared_from); internal/tui/hub/hub.go, retype.go (one row, current session label); internal/tui/app/cmd_hub.go (footer counts); internal/cli/bg.go (sxh agents); internal/tui/app/effort.go (no notice before the model list, saved effort) | internal/server: TestClearCarriesProcessesConfigAndOneRow; internal/tui/hub: TestHubClearKeepsOneRow; internal/tui/app: TestClearShowsNoEffortNotice | Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-a-l/clear-side-by-side.txt) |
+| CMD-111 | P1 | TUI | The workspace trust prompt as Claude Code 2.1.341: `❯ No, exit` first and focused, then `Yes, I trust this fo… | done | internal/tui/dialogs/trust.go (trustBlock, joinList; View and TrustText); internal/trust/disclosures.go (env_sources, status line as a hook, home folder skipped); docs/protocol/permissions.md (env_sources); internal/trust/listing.go (home folder skipped); cmd/sxh/trust.go (trustRefused); internal/tui/dialogs/trust.go MCPApproval (title, docs sentence, no numbers) | internal/tui/dialogs: TestTrustDialog, TestTrustDialogPlainAsClaudeCode, TestTrustDialogRepository, TestMCPApprovalDialog; internal/tui/app: TestTrustGoldens, TestLiveWorkspaceTrust, TestMCPApprovalFlow; internal/trust: TestDiscloseStatusLineAndHomeAsClaudeCode; cmd/sxh: TestLinearTrustQuestion | Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-mz/cc-trust-*, sx-trust-*, sx-after-trust-*) |
 
 ## 1.7 KEY — keybindings
 

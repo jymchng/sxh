@@ -2324,3 +2324,44 @@ See …/feature-availability`, owner decision). `/ultraplan` and
 `/use-case` are unknown commands in both (`∷ Unknown command:
 /ultraplan`; `cc-cloudcmds.txt`). `/quit` belongs to the a–l list as an
 alias of `/exit`.
+
+### 13.2 Workspace trust prompt (Claude Code 2.1.341, live 2026-12-11)
+
+Each program was started in a fresh, untrusted folder of each kind below
+(`cc-trust-<kind>`, `sx-before-trust-<kind>`, `sx-after-trust-<kind>`
+under [captures/cc-2.1.341/slash-mz/](captures/cc-2.1.341/slash-mz/); how
+they were made is in its `notes.txt`). Kinds: `plain`, `git`, `gitsub` (a
+folder inside a repository), `home`, `mcp` (`.mcp.json`), `mcpall`
+(with `enableAllProjectMcpServers`), `hooks`, `local` (hooks in
+`settings.local.json`), `status` (`statusLine` command), `perms`,
+`perms2` (two rules and an added directory), `localperm`, `helper`
+(`apiKeyHelper`), `otel` (`otelHeadersHelper`), `envset` (`env`),
+`hookenv`, `twofiles`, `automem`, `plainset` (a settings file with
+neither), `instr` (`CLAUDE.md`), `skills`, `commands`, `all`.
+
+| What | Claude Code 2.1.341 | sxh before | sxh now (CMD-111) |
+|---|---|---|---|
+| Options, default, keys | `❯ No, exit` / `Yes, I trust this folder`, No focused, no numbers (`2` does nothing), `enter to confirm · esc to cancel` | same | same |
+| Esc, or Enter on No | exits 0 after writing `` `\n`Claude Code didn't start because this folder isn't trusted.`\n`Run claude again and choose Yes, or run it in another folder. `` to stderr (`cc-trustkey-esc`, `-enter`) | exited 0 silently | the same two lines with sxh's name (also after the linear interface's No) |
+| First run, plain folder | heading, path, check paragraph, `… execute files here.`, blank, `Security guide`, blank, options | same | same |
+| Repository folders, home folder | the repository paragraph and `Yes, I trust this folder and its repository`; the home sentence | same | same |
+| Tool permissions | `⚠ This folder pre-approves N tool permission(s) in <files>:`, then `   <rules joined with "and">`; then `These will apply without asking. Only proceed if you trust this configuration.` (dim) | `⚠ This folder pre-approves tool permissions in <file> (N allow rule)`, no rules, no sentence, after the hooks | as Claude Code, permissions first |
+| Added directories | `⚠ This folder adds N director(y/ies) to the workspace in <files>:` + `   <dirs>`, before the sentence | not shown | as Claude Code |
+| Hooks | `⚠ This folder configures hooks that can run commands without asking, declared in <files>`; a `statusLine` command counts | the same with `(N hook event)`; status line not counted | as Claude Code |
+| `.mcp.json` | no warning | `⚠ This folder declares MCP servers in .mcp.json (N server); each needs its own approval` | no warning |
+| Warning style | `⚠ ` + text bold in the warning colour, wrapped to the one-cell margin (`cc-trust-hooks-60`) | `⚠ ` + text, colour on the first line, hanging indent | as Claude Code |
+| Loads line | `Trusting this folder loads <file> (runs commands \| sets environment variables \| runs commands and sets environment variables), … and .mcp.json here or above (MCP servers).` (`a and b`, `a, b, and c`); settings files only (no CLAUDE.md, skills, commands); none in the home folder; the guide right under it, after one blank line from the warnings | every loaded file joined with `, `, no suffixes, home settings listed, a blank line before the guide | as Claude Code |
+| Helper commands, env, autoMemoryDirectory | no warning; `(runs commands)` / `(sets environment variables)` / nothing | a hooks-style warning for helpers | as Claude Code (`env_sources` added to `disclosures`) |
+| After Yes in an `.mcp.json` folder | `New MCP server found in this project: <name>` (rule and title bold in the warning colour), blank, `MCP servers may execute code or access system resources. All tool calls require approval. Learn more in the MCP documentation.` (`MCP documentation` a link to /docs/en/mcp), blank, `Use this MCP server` / `Use this and all future MCP servers in this project` / `❯ Continue without using this MCP server`, no numbers (`1` does nothing, `cc-trust-mcp-yes-digit`), `enter to confirm · esc to reject` (`cc-trust-mcp-yes`) | the server's command on its own line, no docs sentence, numbered `1.`–`3.` (digits chose), title and rule not in the warning colour | as Claude Code (`sx-after-trust-mcp-yes`) |
+
+Every kind was compared line by line after the change: all match
+except the folder name, and lines that wrap at a different place
+because Claude Code's own name and `.claude/` are longer than `sxh` and
+`.sxh/`.
+
+Tests: `internal/tui/dialogs` `TestTrustDialog`,
+`TestTrustDialogPlainAsClaudeCode`, `TestTrustDialogRepository`,
+`TestMCPApprovalDialog`; `internal/tui/app` `TestTrustGoldens` (golden
+`trust_*`), `TestLiveWorkspaceTrust`, `TestMCPApprovalFlow`;
+`internal/trust` `TestDiscloseStatusLineAndHomeAsClaudeCode`; `cmd/sxh`
+`TestLinearTrustQuestion`.

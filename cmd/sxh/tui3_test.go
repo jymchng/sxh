@@ -181,14 +181,15 @@ func TestLinearTrustQuestion(t *testing.T) {
 	}
 	for _, want := range []string{"Accessing workspace:", "/w/calc", "Quick safety check: Is this a project you created or one you trust?",
 		"sxh'll be able to read, edit, and execute files here.", "configures hooks that can run commands without asking",
-		"Trusting this folder loads .sxh/hooks.json.", "Type yes to trust it, or press Enter to exit: "} {
+		"Trusting this folder loads .sxh/hooks.json (runs commands).", "Type yes to trust it, or press Enter to exit: "} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("question lacks %q:\n%s", want, out)
 		}
 	}
 	for _, no := range []string{"\n", "no\n", "", "yes please\n"} {
-		if f, ok, code, _ := ask(no, false); ok || code != exitOK || len(f.CallsTo("workspace.trust.set")) != 0 {
-			t.Fatalf("answer %q: ok=%v code=%d calls=%v", no, ok, code, f.Calls())
+		if f, ok, code, out := ask(no, false); ok || code != exitOK || len(f.CallsTo("workspace.trust.set")) != 0 ||
+			!strings.HasSuffix(out, "\nsxh didn't start because this folder isn't trusted.\nRun sxh again and choose Yes, or run it in another folder.\n") {
+			t.Fatalf("answer %q: ok=%v code=%d calls=%v\n%s", no, ok, code, f.Calls(), out)
 		}
 	}
 	f, ok, _, out = ask("y\n", true)

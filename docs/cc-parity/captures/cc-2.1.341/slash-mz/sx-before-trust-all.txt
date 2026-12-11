@@ -1,0 +1,45 @@
+Starting sxh-daemon…
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Accessing workspace:
+
+ /home/sxh-user1/.cache/slashmz/trustws/sx-all
+
+ Quick safety check: Is this a project you created or one you trust? (Like your own code, a well-known open source
+ project, or work from your team). If not, take a moment to review what's in this folder first.
+
+ sxh'll be able to read, edit, and execute files here.
+
+ ⚠ This folder configures hooks that can run commands without asking, declared in .sxh/settings.json (1 hook event)
+ ⚠ This folder declares MCP servers in .mcp.json (1 server); each needs its own approval
+ ⚠ This folder pre-approves tool permissions in .sxh/settings.json (1 allow rule)
+
+ Trusting this folder loads .sxh/settings.json, .mcp.json.
+
+ Security guide
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
