@@ -11,6 +11,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
@@ -207,6 +208,8 @@ var midTurnDismissals = map[string]string{
 	"help":        "Help dialog dismissed",
 	"hooks":       "Hooks dialog dismissed",
 	"permissions": "Permissions dialog dismissed",
+	// /workflows (live 2.1.341: nothing when no turn runs).
+	dialogs.WorkflowsID: "Dynamic workflows dialog dismissed",
 }
 
 // settingsDismissed is the Settings dialog's dismissal text by the

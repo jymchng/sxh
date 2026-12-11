@@ -8,16 +8,16 @@
 
 
 
+
+
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
-  [38;5;179mPermissions[m  Recently blocked  [38;5;231;48;5;24m Allow [m  Ask   Deny   Workspace  
+  [1mPermissions[m  Recently blocked  [1;38;5;16;48;5;153m Allow [m  Ask   Deny   Workspace  
 
   sxh won't ask before using allowed tools.
-  [38;5;246mMode: default[m
 
-  ╭────────────────────────────────────────────────────────────────────────────╮
-  │ ⌕ [38;5;246mSearch…[m                                                                  │
-  ╰────────────────────────────────────────────────────────────────────────────╯
-  [38;5;153m❯[m Add a new rule…
+  [38;5;246m⌕ type to search[m
+
+  [38;5;246m❯[m Add a new rule…
     Read[38;5;246m · config[m
     Bash(npm test *)[38;5;246m · workspace[m
 

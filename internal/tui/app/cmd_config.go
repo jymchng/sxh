@@ -862,11 +862,6 @@ func (m *Model) checkTheme(v string) string {
 // dismissed" is dropped in Claude Code's fullscreen presentation).
 func init() {
 	recordOnClose(cfgdlg.ID, func(m *Model, o *dialogOpener, _ string) (string, recOpts, bool) {
-		if o.command == "vim" {
-			// Claude Code's /vim stub records its redirect line on close
-			// (onClose: () => n(a)), whatever changed.
-			return vimMoved, recUser, true
-		}
 		if len(o.changes) == 0 {
 			// Dismissed: nothing kept; while a turn runs Claude Code
 			// 2.1.341 shows "<Settings|Stats|Config> dialog dismissed".

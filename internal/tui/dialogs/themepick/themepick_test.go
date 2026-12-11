@@ -151,8 +151,8 @@ func TestViewShowsThePreviewInTheHighlightedTheme(t *testing.T) {
 	full := strings.Join(p.View(e, 100, 40), "\n")
 	plain := ansi.Strip(full)
 	for _, want := range []string{"Theme", "Choose the text style that looks best with your terminal", "❯ ✔ Dark mode", "Auto (match terminal)",
-		`solar (custom) · unknown token "nope"`, "New custom theme…", ` 2 -   console.log("Hello, World!");`, ` 2 +   console.log("Hello, sxh!");`,
-		"accent", "✔ success", "✘ error", "enter to select and save · esc to cancel"} {
+		`solar (custom) · unknown token "nope"`, "New custom theme…", ` 2 -  console.log("Hello, World!");`, ` 2 +  console.log("Hello, sxh!");`, " 1  function greet() {",
+		"   Syntax theme: Monokai Extended (ctrl+t to disable)", "↑/↓ to navigate · enter to select · esc to cancel"} {
 		if !strings.Contains(plain, want) {
 			t.Errorf("view lacks %q:\n%s", want, plain)
 		}

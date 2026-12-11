@@ -38,14 +38,12 @@ func resumeFixture(t *testing.T) *fixture {
 func TestGoldenResumePicker(t *testing.T) {
 	goldens(t, "resume-picker", resumeFixture, func(f *fixture) {
 		f.command("/resume")
-		f.key("down")
 	})
 }
 
 func TestGoldenResumePickerPreview(t *testing.T) {
 	goldens(t, "resume-preview", resumeFixture, func(f *fixture) {
 		f.command("/resume")
-		f.key("down")
 		f.key("space")
 	})
 }
@@ -56,10 +54,13 @@ func TestResumePickerListsWorkspaceAndAttaches(t *testing.T) {
 	if f.topID() != resume.ID {
 		t.Fatalf("top %q", f.topID())
 	}
-	f.mustContain("Resume session", "⌕ Search…", "~/src/calc", "calc-mod", "15 seconds ago", "current",
-		"fix flaky test", "2 hours ago · main · 23.1KB · running", "explore parser", "yesterday · paused · fork")
+	// Claude Code 2.1.341 (live): the one-row search field, the
+	// project's folder name, and no row for the current session.
+	f.mustContain("Resume session", "⌕ type to search", "    calc",
+		"fix flaky test", "2 hours ago · main · 23.1KB · running", "explore parser", "yesterday · paused · fork",
+		"space to preview · enter to resume · ctrl+a to show all projects")
 	s := f.screen()
-	if strings.Contains(s, "other project") || strings.Contains(s, "old") {
+	if strings.Contains(s, "other project") || strings.Contains(s, "old") || strings.Contains(s, "calc-mod") || strings.Contains(s, "ctrl+w") {
 		t.Fatalf("other workspace or archived listed:\n%s", s)
 	}
 	f.key("ctrl+a")
@@ -100,7 +101,6 @@ func TestResumePickerEscAndEmptyState(t *testing.T) {
 func TestResumePickerRenameAndPreview(t *testing.T) {
 	f := resumeFixture(t)
 	f.command("/resume")
-	f.key("down")
 	f.key("space")
 	f.mustContain("Preview · fix flaky test", "❯ fix the flaky test in parser_test.go", "● The test races on the shared map.")
 	f.key("ctrl+r")

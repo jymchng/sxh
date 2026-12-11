@@ -1,6 +1,6 @@
 [38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m  [38;5;246m~/src/calc[m
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
-  [38;5;179mRewind conflict[m
+  [1mRewind conflict[m
   These files changed after the agent ed
   restoring the code would overwrite tho
   ● parse.go[38;5;246m · modified since[m

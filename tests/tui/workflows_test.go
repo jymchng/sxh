@@ -52,6 +52,8 @@ func TestWorkflowsDialog(t *testing.T) {
 		term.Send(harness.KeyEsc)
 		term.WaitFor("esc close")
 		term.Send(harness.KeyEsc)
-		term.WaitFor("Dynamic workflows dialog dismissed")
+		// Claude Code 2.1.341 (live) shows no "Dynamic workflows dialog
+		// dismissed" when no turn runs.
+		term.WaitFor(harness.Not("esc close"))
 	})
 }

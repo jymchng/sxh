@@ -6,12 +6,12 @@
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   Memory
 
-    Auto-memory              on
+  ❯ Auto-memory  on
 
-  ❯ User instructions        Saved in ~/.sxh/AGENTS.md
-    Project instructions     Checked in at ./AGENTS.md
-    L ./docs/style.md        @-imported
-      L ./docs/naming.md     @-imported
+    User instructions      Saved in ~/.sxh/AGENTS.md
+  ❯ Project instructions   Checked in at ./AGENTS.md
+    L ./docs/style.md      @-imported
+    · L ./docs/naming.md   @-imported
     ./CLAUDE.local.md
     Open auto-memory folder
 

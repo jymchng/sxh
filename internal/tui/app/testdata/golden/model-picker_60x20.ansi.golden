@@ -1,20 +1,20 @@
 [38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m  [38;5;246m~/src/calc[m
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
-  [38;5;179mSelect model[m
+  [1mSelect model[m
 
-    1. Default (recommended)    [38;5;246mUse the default model[m
+    [38;5;246m1. [mDefault (recommended)    [38;5;246mUse the default model[m
                                 [38;5;246m(currently gpt-6-luna)[m
 
   [38;5;231mgateway[m[38;5;246m · default provider[m
-    2. gpt-6-luna ✔             [38;5;246m1m context[m
+    [38;5;246m2. [m[38;5;114mgpt-6-luna[m [38;5;114m✔[m             [38;5;246m1m context[m
 
   [38;5;231manthropic[m
-  [38;5;153m❯[m [38;5;153m3. claude-opus-5-5          [m[38;5;246mOpus 5.5 · 200k context ·[m
+  [38;5;153m❯[m [38;5;246m3. [m[38;5;153mclaude-opus-5-5[m          [38;5;246mOpus 5.5 · 200k context ·[m
                                 [38;5;246m$4/$20 per Mtok[m
 
   [38;5;231mfake[m
-    4. fake                     
+    [38;5;246m4. [mfake                     
 
-  [38;5;179m● High effort[m [38;5;246m←/→ to adjust[m
+  [38;5;179m●[m[38;5;246m High effort ←/→ to adjust[m
 
-  [38;5;246ms to use this session only · enter to save · esc to cancel[m
+  [38;5;246m↑/↓ to navigate · s to use this session only · enter to sa[m

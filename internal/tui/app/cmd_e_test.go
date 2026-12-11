@@ -304,7 +304,9 @@ func TestInsightsProgressAndCancel(t *testing.T) {
 func TestPowerup(t *testing.T) {
 	f := cfgFixture(t, nil, withRecords(nil), recFeatures...)
 	f.command("/powerup")
-	f.mustContain("Power-ups", "0/10 done", "Each power-up teaches one thing sxh can do", "Talk to your codebase", "@ files, line refs", "Dial the model")
+	f.mustContain("Power-ups", "0/10 done", "Each power-up teaches one thing sxh can do", "Talk to your codebase", "@ files, line refs", "Dial the model",
+		// Claude Code 2.1.341 (live): the aligned tagline column and the hint.
+		"❯ ◯ Talk to your codebase        @ files, line refs", "◯ Undo anything                /rewind, esc twice", "↑/↓ to navigate · enter to view · esc to close")
 	f.key("enter")
 	f.mustContain("Talk to your codebase", "The model reads it", "◐ demo", "what does", "enter to mark done · esc to go back")
 	f.advance(powerup.FrameEvery)

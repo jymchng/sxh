@@ -8,7 +8,7 @@
 
 
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
-  [38;5;179mRewind conflict[m
+  [1mRewind conflict[m
   These files changed after the agent edited them;
   restoring the code would overwrite those changes:
   ● parse.go[38;5;246m · modified since[m

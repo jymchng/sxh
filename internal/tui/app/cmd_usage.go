@@ -237,9 +237,11 @@ func (t *usageTab) attributionLines(env dialogs.Env, w int) []string {
 }
 
 func (t *usageTab) block() []string {
+	now := t.m.clock.Now()
 	if t.u != nil {
 		u := *t.u
-		u.Now = t.m.clock.Now()
+		u.Now = now
+		u.WallMS = max(u.WallMS, t.m.attachedFor(now))
 		return usageview.SessionBlock(u)
 	}
 	// Without session.usage: the totals usage.recorded carries.
@@ -248,8 +250,41 @@ func (t *usageTab) block() []string {
 		u.Totals, u.APIMS = *tot, tot.APIMS
 	}
 	u.PromptCache = state.SessionPromptCache(t.m.s)
-	u.Now = t.m.clock.Now()
+	u.Now = now
+	u.WallMS = t.m.attachedFor(now)
 	return usageview.SessionBlock(u)
+}
+
+// attachState is when this client first saw each session: Claude Code's
+// "Total duration (wall)" counts from the session's start in this
+// process (live 2.1.341: the time since launch with no turn yet), so
+// sxh counts from the attach when that is longer than the session's
+// turns.
+type attachState struct{ at map[string]time.Time }
+
+func init() {
+	RegisterUpdateHook(func(m *Model, _ tea.Msg) tea.Cmd {
+		st := feature[attachState](m, "usage.attach")
+		if sid := m.sid(); sid != "" {
+			if st.at == nil {
+				st.at = map[string]time.Time{}
+			}
+			if _, ok := st.at[sid]; !ok {
+				st.at[sid] = m.clock.Now()
+			}
+		}
+		return nil
+	})
+}
+
+// attachedFor is the time since this client attached to the session, in
+// milliseconds (0 when unknown).
+func (m *Model) attachedFor(now time.Time) int64 {
+	at, ok := feature[attachState](m, "usage.attach").at[m.sid()]
+	if !ok || now.Before(at) {
+		return 0
+	}
+	return now.Sub(at).Milliseconds()
 }
 
 func (t *usageTab) render(env dialogs.Env, w int) []string {
@@ -258,8 +293,8 @@ func (t *usageTab) render(env dialogs.Env, w int) []string {
 	case t.asked && t.u == nil && t.err == nil:
 		out = append(out, "  "+kit.Dim(env, "Loading usage…"))
 	default:
-		for _, l := range t.block() {
-			out = append(out, kit.Para(env, l, w, 2, theme.Subtle)...)
+		for _, l := range usageview.Styled(t.block()) {
+			out = append(out, kit.Para(env, l, w, 2, theme.Text)...)
 		}
 		if t.err != nil {
 			out = append(out, kit.Para(env, "Couldn't load usage data: "+t.err.Error(), w, 2, theme.Error)...)
