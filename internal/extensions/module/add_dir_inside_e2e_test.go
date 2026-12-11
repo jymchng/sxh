@@ -129,6 +129,10 @@ func TestAddDirInsideLoadsSkillsCommandsAgents(t *testing.T) {
 		t.Fatalf("turn = %+v", tr)
 	}
 	third := reqText(e.d.Fake().RequestsFor("third")[0])
+	// Only the added directory: the environment is not sent again.
+	if env := jsonText("# Environment update\n - Additional working directories added:\n  - "+other) + `"`; !strings.Contains(third, env) {
+		t.Fatalf("the third request lacks the environment update %s", env)
+	}
 	for _, want := range []string{
 		"New agent types are now available for the Agent tool:\n- otheragent: Other agent. (Tools: All tools)",
 		"The following skills are available for use with the Skill tool:\n\n- othercmd: Other command.",

@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -85,15 +86,59 @@ func (m *workspaceModule) environmentNotice(ctx context.Context, info agent.Turn
 		roots = r.Roots
 	}
 	sh := shellenv.Detect(m.s.cfg.Tools.Shell, os.Getenv("SHELL"))
-	body := EnvironmentText(info.WorkspacePath, roots, sh.EnvironmentName(os.Getenv("SHELL")))
+	shell := sh.EnvironmentName(os.Getenv("SHELL"))
+	body := EnvironmentText(info.WorkspacePath, roots, shell)
 	if body == announced {
 		return "", announced, nil
+	}
+	if delta, ok := rootsDelta(info.WorkspacePath, shell, announced, roots); ok {
+		return delta, body, nil
 	}
 	head := "# Environment"
 	if announced != "" {
 		head = "# Environment update"
 	}
 	return head + "\nYou have been invoked in the following environment: \n" + body, body, nil
+}
+
+// rootsDelta is Claude Code 2.1.341's "# Environment update" when only
+// the additional working directories changed since the announced
+// environment: the directories added and removed, not the whole
+// environment again.
+func rootsDelta(workspace, shell, announced string, roots []string) (string, bool) {
+	if announced == "" {
+		return "", false
+	}
+	var old []string
+	in := false
+	for _, l := range strings.Split(announced, "\n") {
+		switch {
+		case l == " - Additional working directories:":
+			in = true
+		case in && strings.HasPrefix(l, "  - "):
+			old = append(old, strings.TrimPrefix(l, "  - "))
+		default:
+			in = false
+		}
+	}
+	if EnvironmentText(workspace, old, shell) != announced {
+		return "", false
+	}
+	lines := []string{"# Environment update"}
+	list := func(head string, from, minus []string) {
+		var out []string
+		for _, r := range from {
+			if !slices.Contains(minus, r) {
+				out = append(out, "  - "+r)
+			}
+		}
+		if len(out) > 0 {
+			lines = append(append(lines, " - "+head), out...)
+		}
+	}
+	list("Additional working directories added:", roots, old)
+	list("Additional working directories removed:", old, roots)
+	return strings.Join(lines, "\n"), len(lines) > 1
 }
 
 // EnvironmentText lists the environment as Claude Code does; shell is
