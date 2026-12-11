@@ -871,7 +871,7 @@ sxh: matching (branch `worktree-agent-slashmz`; CMD-93 to CMD-109). Captures: [c
 
   [live; cc-perm*.txt]
 - Pickers (/model, /export, /config):
-  - They leave two conversation rows. Their lists shrink, then the rest
+  - They leave two conversation rows (/resume three). Their lists shrink, then the rest
     is cut at the bottom.
   - Key rows drop "↑/↓ to navigate · " when they do not fit within
     margins on both sides (kept at 53, gone at 52 for /export). They

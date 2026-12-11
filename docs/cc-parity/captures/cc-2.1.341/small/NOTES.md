@@ -86,7 +86,8 @@ columns.
 
 **Pickers (/model, /export, /config).**
 
-- They leave the conversation two rows.
+- They leave the conversation two rows. /resume leaves three, like
+  the Ctrl+R picker.
 - Their options shrink, with "↓ N more" for /model and /config, or
   arrow marks for /export.
 - What still does not fit is cut at the bottom, the key row first.
