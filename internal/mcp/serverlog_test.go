@@ -163,3 +163,25 @@ func TestPoolInvalidToolsListAsClaudeCode(t *testing.T) {
 		}
 	}
 }
+
+// Claude Code 2.1.341 (live, cc-bad-string_property): a tool whose schema
+// fails the JSON Schema check is left out; the others stay.
+func TestPoolLeavesOutBadSchemaToolAsClaudeCode(t *testing.T) {
+	root := t.TempDir()
+	p := NewPool(PoolOptions{LogDir: root, BackoffBase: time.Hour, BackoffMax: time.Hour})
+	defer p.Close()
+	ws := t.TempDir()
+	cmd, env := mcptest.Command()
+	env[mcptest.BadSchemaEnv] = "string_property"
+	p.Register(ws, ServerConfig{Name: "demo", Scope: ScopeUser, MCPServer: config.MCPServer{Command: cmd, Env: env}})
+	st, err := p.Ensure(ctxT(t), ws, "demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.ToolsError != "" || len(st.Tools) != 4 || len(st.LeftOut) != 1 || st.LeftOut[0] != (LeftOutTool{Name: "fail", Reason: "schema/properties/x must be object,boolean"}) {
+		t.Fatalf("tools %d left out %v error %q", len(st.Tools), st.LeftOut, st.ToolsError)
+	}
+	if !logHas(readLog(t, st.LogPath), "error", `Skipping tool "fail": its input schema would be rejected by the API (schema/properties/x must be object,boolean). Other tools from this server remain available.`) {
+		t.Fatalf("log: %v", readLog(t, st.LogPath))
+	}
+}

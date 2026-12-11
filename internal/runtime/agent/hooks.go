@@ -253,12 +253,15 @@ const (
 	NoticeOrderAgents          = 40
 	NoticeOrderMCPInstructions = 42
 	NoticeOrderNestedMemory    = 45
-	NoticeOrderSkills          = 50
-	NoticeOrderPlanMode        = 65
-	NoticeOrderStyleReminder   = 80
-	NoticeOrderHookPrompt      = 85
-	NoticeOrderTotalTokens     = 88
-	NoticeOrderDate            = 90
+	// NoticeOrderUnavailableMCPTools: Claude Code 2.1.341 sends its
+	// "# Unavailable MCP Tools" after the agents and before the skills.
+	NoticeOrderUnavailableMCPTools = 47
+	NoticeOrderSkills              = 50
+	NoticeOrderPlanMode            = 65
+	NoticeOrderStyleReminder       = 80
+	NoticeOrderHookPrompt          = 85
+	NoticeOrderTotalTokens         = 88
+	NoticeOrderDate                = 90
 )
 
 // ItemMapper converts a stored conversation item into provider messages

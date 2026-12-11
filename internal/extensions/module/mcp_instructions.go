@@ -1,9 +1,11 @@
 package extmodule
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"slices"
+	"strings"
 
 	"github.com/sxh-io/sxh/internal/ccprompt"
 	"github.com/sxh-io/sxh/internal/mcp"
@@ -83,4 +85,48 @@ func hasServer(snap *snapshot, name string) bool {
 		}
 	}
 	return false
+}
+
+// noticeUnavailableMCPTools is the kind of the notice of the MCP tools
+// left out (Claude Code 2.1.341's "# Unavailable MCP Tools").
+const noticeUnavailableMCPTools = "mcp_unavailable_tools"
+
+// unavailableMCPToolsNotice names the session's MCP tools left out
+// because their input schema fails the check (mcp.APISchemaIssue), when
+// that list changes and is not empty. The state is the lines announced.
+func (m *Module) unavailableMCPToolsNotice(ctx context.Context, info agent.TurnInfo, announced string) (string, string, error) {
+	if info.SessionID == "" || m.app == nil || m.pool == nil {
+		return "", announced, nil
+	}
+	snap, err := m.view(ctx, info.SessionID, false)
+	if err != nil || snap == nil {
+		return "", announced, nil
+	}
+	var lines []string
+	for _, e := range snap.servers {
+		if e.gate != "" || !e.enabled {
+			continue
+		}
+		st, ok := m.pool.State(snap.key, e.cfg.Name)
+		if !ok || st.Status != mcp.StatusConnected {
+			continue
+		}
+		for _, l := range st.LeftOut {
+			lines = append(lines, "- "+jsString(l.Name)+" (MCP server "+jsString(e.cfg.Name)+"): "+jsString(l.Reason))
+		}
+	}
+	state := strings.Join(lines, "\n")
+	if len(lines) == 0 || state == announced {
+		return "", announced, nil
+	}
+	return ccprompt.UnavailableMCPTools(lines), state, nil
+}
+
+// jsString quotes as JSON.stringify does (no HTML escaping).
+func jsString(s string) string {
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(s)
+	return strings.TrimSuffix(b.String(), "\n")
 }

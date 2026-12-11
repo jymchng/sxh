@@ -294,6 +294,8 @@ type MCPServer struct {
 	// ToolsError: the connected server's tools/list was invalid (no
 	// tools; Claude Code's "couldn't load tools").
 	ToolsError string `json:"tools_error,omitempty"`
+	// ToolsLeftOut: tools not given to the model (schema error).
+	ToolsLeftOut []MCPLeftOutTool `json:"tools_left_out,omitempty"`
 	// Auth (remote servers): none, needs_auth, signing_in (AuthURL is
 	// the page to open) or authenticated; AuthError is the last failed
 	// sign-in.
@@ -685,4 +687,11 @@ func (c *Client) PluginValidate(ctx context.Context, path string) (*PluginReport
 		return nil, err
 	}
 	return &out, nil
+}
+
+// MCPLeftOutTool is a tool left out of the model's list, with the
+// reason ("schema/properties/x must be object,boolean").
+type MCPLeftOutTool struct {
+	Name   string `json:"name"`
+	Reason string `json:"reason"`
 }

@@ -167,3 +167,22 @@ func TestToolsErrorAsClaudeCode(t *testing.T) {
 		t.Fatalf("detail:\n%s", s)
 	}
 }
+
+// Claude Code 2.1.341 (live, cc-bad-string_property-*): a tool left out.
+func TestLeftOutToolAsClaudeCode(t *testing.T) {
+	e := env(term.Unicode)
+	d := New(List{Servers: []Server{{Name: "demo", Scope: "user", Status: "connected", Enabled: true,
+		Tools:        []Tool{{Name: "echo"}, {Name: "add"}, {Name: "crash"}, {Name: "add_tool"}},
+		ToolsLeftOut: []LeftOut{{Name: "fail", Reason: "schema/properties/x must be object,boolean"}}}}})
+	s := screen(d, e)
+	if !strings.Contains(s, "❯ ✔ demo   4 tools · 1 tool left out") {
+		t.Fatalf("list:\n%s", s)
+	}
+	d.HandleAction(e, keymap.SelectAccept, "enter")
+	s = screen(d, e)
+	for _, want := range []string{"Capabilities:  4 tools", "  Issue:  The model wasn't given 1 tool because the API would reject its input schema.", "  “fail”: “schema/properties/x must be object,boolean”", "❯ View tools"} {
+		if !strings.Contains(s, want) {
+			t.Fatalf("detail lacks %q:\n%s", want, s)
+		}
+	}
+}
