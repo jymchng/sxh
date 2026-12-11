@@ -109,3 +109,56 @@ func TestHubModelEffortCommands(t *testing.T) {
 		t.Fatalf("ultracode:\n%s", out)
 	}
 }
+
+// HUB-10: /model, /effort and /fast without an argument open Claude Code
+// 2.1.341's picker over the input and footer: `Effort`, `for new
+// sessions from this window · not saved`, the cursor on the current
+// value, `default · Reset to configured default` last; Enter applies
+// the row as the typed command would, Esc closes it.
+func TestHubPickers(t *testing.T) {
+	o := headerOptions()
+	o.Models = []PickModel{{Name: "opus", Detail: "Opus 5.5 · Best for everyday, complex tasks · $4/$20 per Mtok"}, {Name: "sonnet", Detail: "Sonnet 5.5 · Efficient for routine tasks · $2/$10 per Mtok"}}
+	o.CanFast, o.Fast = true, "off"
+	h, e := newHub(o)
+	h.SetOverview(nil, "", t0, false)
+	typeIn(h, e, "/effort")
+	kx(h, e, "enter")
+	out := plain(h.View(e, 100, 30))
+	for _, want := range []string{"│ Effort ", "│ for new sessions from this window · not saved ", "│   low ", "│ ❯ medium ", "│   default · Reset to configured default ", "│ ↑/↓ to navigate · enter to select · esc to close ", "╰────"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("effort picker lacks %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "describe a task") {
+		t.Fatalf("the input stays under the picker:\n%s", out)
+	}
+	kx(h, e, "down")
+	kx(h, e, "enter")
+	if h.pick != nil || h.Defaults().Effort != "high" || h.Notice(h.now) != "Effort set to high for new sessions from this window (not saved)" {
+		t.Fatalf("pick high: %+v %q", h.Defaults(), h.Notice(h.now))
+	}
+	typeIn(h, e, "/model")
+	kx(h, e, "enter")
+	out = plain(h.View(e, 100, 30))
+	if !strings.Contains(out, "│ ❯ opus · Opus 5.5 · Best for everyday, complex tasks · $4/$20 per Mtok") || !strings.Contains(out, "│   sonnet · Sonnet 5.5") {
+		t.Fatalf("model picker:\n%s", out)
+	}
+	kx(h, e, "esc")
+	if h.pick != nil || h.Defaults().Model != "" {
+		t.Fatalf("esc: %+v", h.Defaults())
+	}
+	typeIn(h, e, "/fast")
+	kx(h, e, "enter")
+	if out := plain(h.View(e, 100, 30)); !strings.Contains(out, "│ Fast mode ") || !strings.Contains(out, "│ ❯ off ") {
+		t.Fatalf("fast picker:\n%s", out)
+	}
+	kx(h, e, "up")
+	kx(h, e, "enter")
+	if h.Defaults().Fast != "on" || h.Notice(h.now) != "Fast mode on for new sessions from this window (not saved)" {
+		t.Fatalf("fast on: %+v %q", h.Defaults(), h.Notice(h.now))
+	}
+	typeIn(h, e, "run the build")
+	if m, ok := kx(h, e, "enter").(DispatchIntent); !ok || m.Fast != "on" || m.Effort != "high" {
+		t.Fatalf("dispatch %#v", m)
+	}
+}
