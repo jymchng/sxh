@@ -883,8 +883,8 @@ func isLastTurn(s *state.Session, t *state.Turn) bool {
 	if s == nil {
 		return false
 	}
-	ts := s.Turns()
-	return len(ts) > 0 && ts[len(ts)-1].ID == t.ID
+	last := s.LastTurn()
+	return last != nil && last.ID == t.ID
 }
 
 // stillRunning is "1 shell still running" ("2 shells, 1 monitor still

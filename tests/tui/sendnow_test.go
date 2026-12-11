@@ -45,10 +45,12 @@ func TestSendNowMovesRunningShell(t *testing.T) {
 	if s.Contains(" Queued ·") || s.ContainsFlat("Sendnow-not-delivered-marker") || s.ContainsFlat("(fake) sendnow-queued-msg") {
 		t.Fatalf("the queued message was not sent into the running turn:\n%s", s.Framed())
 	}
-	if !s.ContainsFlat("Moved to the background") {
-		t.Fatalf("the shell did not move to the background:\n%s", s.Framed())
+	// COMP-41: the moved shell stays in its group, as in Claude Code
+	// 2.1.341 (`Ran 1 shell command`), and keeps running.
+	if !s.ContainsFlat("1 shell command") || s.ContainsFlat("Moved to the background") || !s.ContainsFlat("1 shell") {
+		t.Fatalf("the moved shell is not in its group:\n%s", s.Framed())
 	}
-	tool, msg, ack := s.Row("sleep 90"), s.LastRow(promptGlyph+" sendnow-queued-msg"), s.Row("Sendnow-ack-marker")
+	tool, msg, ack := s.Row("1 shell command"), s.LastRow(promptGlyph+" sendnow-queued-msg"), s.Row("Sendnow-ack-marker")
 	if tool < 0 || msg < tool || ack < msg {
 		t.Fatalf("rows: tool %d, queued prompt %d, ack %d:\n%s", tool, msg, ack, s.Framed())
 	}
@@ -114,7 +116,7 @@ func TestSendNowCustomCommandDelivered(t *testing.T) {
 	if s.ContainsFlat("Cmdnow-model-asked-again-marker") || s.ContainsFlat("while you were working") {
 		t.Fatalf("not delivered as a command:\n%s", s.Framed())
 	}
-	tool, line, ack := s.Row("sleep 90"), s.LastRow(promptGlyph+" /sayhi there"), s.Row("Sayhi-ack-marker")
+	tool, line, ack := s.Row("1 shell command"), s.LastRow(promptGlyph+" /sayhi there"), s.Row("Sayhi-ack-marker")
 	if tool < 0 || line < tool || ack < line {
 		t.Fatalf("rows: tool %d, command %d, ack %d:\n%s", tool, line, ack, s.Framed())
 	}

@@ -109,6 +109,8 @@ commands included, never `!` input, and stops behind an earlier `!` entry
 
 Request shape: the command's blocks (and a prompt's `queued_command` reminder) are text blocks appended to the user message that holds the tool results (capture a4-custom-shell, stub request log). sxh: matching since COMP-41 (the Anthropic adapter joins a user message to a preceding tool-result user message, `holdsToolResult` in internal/providers/anthropic/anthropic.go).
 
+The shell moved for the input stays in its activity group: `Running 1 shell command…` with its `⎿  $ cmd` row while the turn goes on, `Ran 1 shell command` once it ends, and the turn's summary row ends with `· 1 shell still running` (a4-custom-shell, d1-mix-prompt-context). sxh: matching since COMP-41 (was: its own `● Bash(…)` row with `⎿  Moved to the background (↓ to manage)`, and no suffix because the queued turn folded into the running one counted as a later turn; transcript/group.go backgroundShell, state.Session.LastTurn). A shell moved with Ctrl+B or run with run_in_background keeps its own row.
+
 The cut tool call reads `⎿  Interrupted` with no question as soon as the cancel starts (c2-bang-queued, 1-at). sxh: matching (the TUI marks the turn interrupted_by send_now on the `turn.send_now` event `fell_back_to_cancel` / `stopped_for_commands`, internal/tui/state/reduce_sendnow.go).
 
 #### Slash commands typed mid-turn (2.1.341, live 2026-12-10)

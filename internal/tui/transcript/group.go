@@ -129,20 +129,29 @@ func backgroundShell(s *state.Session, callID string, args json.RawMessage) bool
 	if s == nil {
 		return false
 	}
+	type data struct {
+		Backgrounded bool `json:"backgrounded"`
+		ForMessage   bool `json:"for_message"`
+	}
+	var r struct {
+		Data   data `json:"data"`
+		Output struct {
+			Data data `json:"data"`
+		} `json:"output"`
+	}
+	if res := s.ToolResult(callID); res != nil {
+		_ = json.Unmarshal(res.Content, &r)
+	}
+	// A call moved so that a message sent now reaches the model stays in
+	// its group, as in Claude Code 2.1.341 (`Running 1 shell command…`,
+	// then `Ran 1 shell command` once the turn ends; captures
+	// cc-2.1.341/sendnow-commands): its run goes on in the background.
+	if r.Data.ForMessage || r.Output.Data.ForMessage {
+		return false
+	}
 	if s.Background().ProcessForCall(callID) != nil {
 		return true
 	}
-	res := s.ToolResult(callID)
-	if res == nil {
-		return false
-	}
-	var r struct {
-		Data   struct{ Backgrounded bool } `json:"data"`
-		Output struct {
-			Data struct{ Backgrounded bool } `json:"data"`
-		} `json:"output"`
-	}
-	_ = json.Unmarshal(res.Content, &r)
 	return r.Data.Backgrounded || r.Output.Data.Backgrounded
 }
 
