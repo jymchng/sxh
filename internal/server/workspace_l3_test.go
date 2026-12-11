@@ -338,7 +338,7 @@ func TestWorkspaceCapabilitiesAdvertised(t *testing.T) {
 	if err := c.Do(context.Background(), "runtime.capabilities", nil, &caps); err != nil {
 		t.Fatal(err)
 	}
-	for _, f := range []string{"workspace_files", "workspace_files_ignored", "workspace_git", "workspace_roots", "worktree_sessions", "add_dir_check",
+	for _, f := range []string{"workspace_files", "workspace_files_ignored", "workspace_git", "workspace_roots", "worktree_sessions", "add_dir_check", "add_dir_extensions",
 		"user_shell", "todos", "instructions", "memory", "output_styles"} {
 		if !contains(caps.Features, f) {
 			t.Errorf("feature %s not advertised", f)
