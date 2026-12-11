@@ -226,3 +226,37 @@ cc 20  |  ▐▛███▛█   Claud | ▝▜██████▀  New s |  
 sxh: the same rows. Before the change sxh drew the header from the screen's first row, kept the
 counts line and dropped the notice under 16 rows, cut the sections below the header (the session's
 own row went at 17 rows), and showed `Working` with no description and no explanations for one session.
+
+== "/" menu filtering and layout (fx Claude Code, 100x30 and 100x18)
+/x    : ❯ /context · /exit · /export · /sandbox            (names holding the query; none starts with it)
+/view : ❯ /code-review · /security-review                   (descriptions are not searched)
+/in   : ❯ /init · /insights · /keybindings · /login · /plugin · /plugin-authoring · /reload-plugins · /rewind · /statusline · …
+/co   : ❯ /code-review · /color · /compact · /config · /context · /copy · /autocompact · /update-config   (those it starts first)
+when every match fits, a long description wraps under itself at spaces:
+  ❯ /fewer-permission-prompts        skill · Pre-approve safe read-only commands based on your
+                                     usage
+    /autocompact                     command · Set how full the context gets before
+                                     auto-summarizing
+with more matches than rows: cut with "…" and "↓ N more".
+bottom rows (30 rows): menu, empty row, rule, input, rule, empty footer row; at 18 rows the list gives way:
+  1                                    (empty first row)
+  2 1 awaiting input · 1 working
+  3
+  4   Your session moved to the background · enter to open · esc to …
+  5   keep it running
+  6
+  7   Needs input
+  8   ✻ second prompt  OK.
+  9
+ 10   ❯ /context                         command · Show what fills …
+ 11     /exit                            command · Exit the CLI
+ 12     /export                          command · Export this sess…
+ 13     /sandbox                         command · ◯ sandbox disabl…
+ 14
+ 15 ─────────
+ 16 ❯ /x
+ 17 ─────────
+ 18
+Typing in the input hides the list's ❯ (sxh did already).
+sxh before: matched descriptions too (fuzzy: /fe listed /deep-research and /powerup), cut every
+description, drew the menu over the list's last rows with no empty row under it and no footer row.

@@ -241,4 +241,8 @@ table is readable; the logic is read from 2.1.337, whose strings match):
   moved to the background. Resume it with: claude --resume <job id>` (an
   id that does not resume; the transcript is kept and resumes by its own
   id). Ctrl+C twice or /exit from the view print nothing. The rules are
-  dim (SGR 2) and group headers bold in the default colour.
+  dim (SGR 2) and group headers bold in the default colour. The file
+  ends with the rows by height (first row empty, the header block cut
+  from the top while a short list fits, one session inside the explained
+  sections) and the "/" menu's filter (names holding the query, those it
+  starts first), wrapping and bottom rows, Claude Code then sxh.

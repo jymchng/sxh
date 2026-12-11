@@ -2228,6 +2228,9 @@ and was checked live.
   inside the explained sections (the session's row no longer goes at
   17 rows). Tests: internal/tui/hub `TestHubLayoutByHeight`,
   `TestHubLoneRowKeepsSections`, `TestFooterModeAndEsc`,
+  `TestHubSlashMenuWrapsAtSpaces`, composer `SlashByName` (names
+  holding the query, those it starts first; descriptions wrap when
+  every match fits; an empty row under the menu, the footer row empty),
   `TestHubSlashMenu`, `TestStopOnCameFromSessionRemovesIt`,
   `TestLeaveFromViewIsSilent`; internal/tui/app
   `TestHubRemoveAttachedSession`; cmd/sxh `TestPrintExitLine`;

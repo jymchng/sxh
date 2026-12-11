@@ -806,6 +806,7 @@ sxh: matching (branch `worktree-agent-slashal`; HUB-10, HUB-11, HUB-12). Capture
 - Enter: view commands run (/model /effort /fast /resume /exit), prompt-type entries (skills, workflows, /diff, /output-style) complete then dispatch, others `/<name> isn't available in agent view. Open a session and run it there`, unknown names dispatch as a task [live sweep of all 80]
 - Ctrl+X twice on the session the view came from removes it; Esc prints `Your session moved to the background. Resume it with: claude --resume <job id>` (job id, not resumable; the transcript is kept); Ctrl+C twice and /exit print nothing [live]
 - Rules dim (SGR 2), group names bold default colour [live]
+- "/" menu filter: names containing the query (prefix matches first, then the rest, each in menu order; descriptions not searched; first row selected); all matches fit → descriptions wrap at spaces under themselves; menu + empty row above the input, footer row empty, the list shrinks [live]
 - Layout by height: first screen row always empty; a short list keeps its rows and the header block (blank, logo/counts, blank, notice, blank) is clipped from the top (a partly cut notice or a 1-row logo remnant shows blank); one session shows inside the three explained sections + paragraph; short of >2 rows the lines above the session go first [live, 100x8–26]
 
 #### Slash commands m–z (2.1.341, live 2026-12-11)
