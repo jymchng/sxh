@@ -198,8 +198,11 @@ func (m *Model) openHub(root bool) {
 	if title == "" {
 		title = m.s.ID()
 	}
+	// The model model.list reported counts before any turn names one (a
+	// new or cleared session; Claude Code 2.1.341 shows its model then).
+	_, model := state.EffectiveModel(m.s)
 	o := hub.Options{
-		Workspace: m.s.Info().WorkspacePath, Model: m.s.Model(), Version: m.o.Version,
+		Workspace: m.s.Info().WorkspacePath, Model: model, Version: m.o.Version,
 		DaemonVersion: m.o.Caps.Version, CanSubmit: m.o.Role.CanSubmit(), CanApprove: m.o.Role.CanApprove(),
 		Root: root, Live: m.feedLive(), Motion: m.o.Motion, Prefs: m.loadHubPrefs(),
 		Effort: m.s.Info().Config["effort"], Mode: m.s.PermissionMode(),

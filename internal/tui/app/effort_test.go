@@ -1,6 +1,7 @@
 package app
 
 import (
+	tea "charm.land/bubbletea/v2"
 	"errors"
 	"strings"
 	"testing"
@@ -185,4 +186,26 @@ func localCommandEvent(f *fixture, id, command, args, stdout, display string) st
 	ev.Item = item(id, "", ItemLocalCommand, 20, c)
 	ev.Item.CreatedAt = f.clock.Now()
 	return ev
+}
+
+// The agents view names the model model.list reported before any turn
+// names one (a new or cleared session): Claude Code 2.1.341 shows
+// "New sessions: Opus 5.5" then (k3-hub-after.txt), not a placeholder.
+func TestHubNamesListedModelBeforeATurn(t *testing.T) {
+	f := modelFixture(t)
+	f.link.Respond("session.overview", map[string]any{"sessions": []any{}})
+	// A /clear's new session whose config names no model yet.
+	snap := f.link.Snap
+	snap.Session.ID = "ses-2"
+	snap.Session.Config = map[string]string{}
+	f.link.Snap = snap
+	f.command("/clear")
+	if f.m.s.ID() != "ses-2" || f.m.s.Model() != "" {
+		t.Fatalf("attached %q on %q", f.m.s.ID(), f.m.s.Model())
+	}
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	f.m.openHub(false)
+	f.advance(0)
+	f.has("new: gpt-6-luna · ")
+	f.lacks("default model")
 }
