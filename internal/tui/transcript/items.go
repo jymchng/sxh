@@ -648,34 +648,67 @@ func renderHeader(h Header, c RenderCtx) []string {
 	if h.DaemonVersion != "" {
 		dver = "sxh-daemon v" + strings.TrimPrefix(term.Sanitize(h.DaemonVersion, term.Inline), "v")
 	}
-	if l := join(ver, dver); l != "" {
-		texts = append(texts, sline{tokSpan(th, theme.TextStrong, l)})
-	}
 	model := term.Sanitize(h.Model, term.Inline)
 	if e := term.Sanitize(h.Effort, term.Inline); model != "" && e != "" {
 		model += " with " + e + " effort"
-	}
-	if l := join(model, term.Sanitize(h.Provider, term.Inline)); l != "" {
-		texts = append(texts, sline{tokSpan(th, theme.Subtle, l)})
 	}
 	logoW := 0
 	for _, l := range g.Logo {
 		logoW = max(logoW, term.Width(l))
 	}
 	const gap = 2
+	// Claude Code 2.1.341 (live, captures cc-2.1.341/small): under 43
+	// columns each part of the header takes its own lines, wrapped at
+	// words and cut inside a word too long, beside the logo centred on
+	// them; under 14 columns there is no header.
+	narrow := c.W < headerNarrowW
 	useLogo := logoW > 0 && c.W-logoW-gap >= 16
+	if narrow {
+		useLogo = logoW > 0 && c.W-logoW-gap >= 4
+	}
 	tw := c.W
 	if useLogo {
 		tw = c.W - logoW - gap
 	}
-	if h.Cwd != "" {
-		texts = append(texts, sline{tokSpan(th, theme.Subtle, term.ElidePath(term.Sanitize(h.Cwd, term.Inline), tw))})
+	add := func(tok theme.Token, l string) {
+		if l == "" {
+			return
+		}
+		if !narrow {
+			texts = append(texts, sline{tokSpan(th, tok, l)})
+			return
+		}
+		for _, w := range wrapHard(l, tw) {
+			texts = append(texts, sline{tokSpan(th, tok, w)})
+		}
+	}
+	if narrow {
+		add(theme.TextStrong, ver)
+		add(theme.TextStrong, dver)
+		add(theme.Subtle, model)
+		add(theme.Subtle, term.Sanitize(h.Provider, term.Inline))
+		if h.Cwd != "" {
+			add(theme.Subtle, elideNarrow(term.Sanitize(h.Cwd, term.Inline), tw-8))
+		}
+	} else {
+		add(theme.TextStrong, join(ver, dver))
+		add(theme.Subtle, join(model, term.Sanitize(h.Provider, term.Inline)))
+		if h.Cwd != "" {
+			add(theme.Subtle, term.ElidePath(term.Sanitize(h.Cwd, term.Inline), tw))
+		}
+	}
+	if c.W < headerMinW {
+		texts, useLogo = nil, false
 	}
 	n := len(texts)
 	if useLogo {
 		n = max(n, len(g.Logo))
 	}
-	if n == 0 && h.Notice == "" && h.Announcement == "" && h.SafeMode == "" {
+	logoAt := 0 // the logo's first row
+	if useLogo && narrow && n > len(g.Logo) {
+		logoAt = (n - len(g.Logo) + 1) / 2
+	}
+	if n == 0 && h.Notice == "" && h.Announcement == "" && h.SafeMode == "" && !h.AutoModeNotice {
 		return nil
 	}
 	out := make([]sline, n)
@@ -683,8 +716,8 @@ func renderHeader(h Header, c RenderCtx) []string {
 		var l sline
 		if useLogo {
 			logo := ""
-			if i < len(g.Logo) {
-				logo = g.Logo[i]
+			if k := i - logoAt; k >= 0 && k < len(g.Logo) {
+				logo = g.Logo[k]
 			}
 			l = sline{tokSpan(th, theme.Accent, logo), plainSpan(strings.Repeat(" ", logoW-term.Width(logo)+gap))}
 		}
@@ -694,6 +727,10 @@ func renderHeader(h Header, c RenderCtx) []string {
 		out[i] = trimRightSpaces(l)
 	}
 	lines := fitLines(out, c.W)
+	if len(lines) > 0 {
+		// Claude Code 2.1.341 leaves an empty row above its logo.
+		lines = append([]string{""}, lines...)
+	}
 	if h.SafeMode != "" {
 		// Claude Code's safe-mode notice: the warning sign and the
 		// sentence in the warning colour, the way out dimmed under it.
@@ -727,6 +764,77 @@ func renderHeader(h Header, c RenderCtx) []string {
 		}
 	}
 	return lines
+}
+
+// headerNarrowW and headerMinW are Claude Code 2.1.341's header widths
+// (live): the narrow header under 43 columns, none under 14.
+const (
+	headerNarrowW = 43
+	headerMinW    = 14
+)
+
+// wrapHard wraps text at spaces to w cells; a word that does not fit on
+// a line of its own fills the rest of the current line and goes on
+// below, as Claude Code's wrap (wrap-ansi, hard) does ("Code v2" /
+// ".1.341").
+func wrapHard(text string, w int) []string {
+	if w < 1 {
+		return []string{text}
+	}
+	var out []string
+	line := ""
+	for _, word := range strings.Fields(text) {
+		sep := ""
+		if line != "" {
+			sep = " "
+		}
+		switch {
+		case term.Width(line)+len(sep)+term.Width(word) <= w:
+			line += sep + word
+		case term.Width(word) <= w:
+			out = append(out, line)
+			line = word
+		default:
+			rest := []rune(word)
+			if room := w - term.Width(line) - len(sep); line != "" && room > 0 {
+				line += sep + string(rest[:room])
+				rest = rest[room:]
+			}
+			if line != "" {
+				out = append(out, line)
+			}
+			for len(rest) > w {
+				out = append(out, string(rest[:w]))
+				rest = rest[w:]
+			}
+			line = string(rest)
+		}
+	}
+	if line != "" {
+		out = append(out, line)
+	}
+	return out
+}
+
+// elideNarrow shortens a path as Claude Code's narrow header does: the
+// leading folders go until it fits in w, keeping at least the last
+// three (`/…/runs/m3/ws`).
+func elideNarrow(p string, w int) string {
+	if term.Width(p) <= w {
+		return p
+	}
+	parts := strings.Split(p, "/")
+	head := ""
+	if strings.HasPrefix(p, "/") {
+		head, parts = "/", parts[1:]
+	}
+	for k := 1; k < len(parts); k++ {
+		cand := head + "…/" + strings.Join(parts[k:], "/")
+		if term.Width(cand) <= w || len(parts)-k <= 3 {
+			return cand
+		}
+	}
+	return p
 }
 
 // autoModeNoticeRows renders the auto-mode notice (Header.AutoModeNotice).

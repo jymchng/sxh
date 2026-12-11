@@ -271,7 +271,36 @@ func tokens(c Ctx, ps []part, details bool) []string {
 // w-1 cells, then "…"); without one the row is clipped at the edge and
 // never ends on a separator. Each token keeps its own styling whole.
 // whole reports that nothing was cut.
+// wordFit is the width of the longest run of whole words of s that fits
+// in w cells (w itself when the first word does not fit).
+func wordFit(s string, w int) int {
+	best, cur := 0, 0
+	for i, r := range s {
+		if r == ' ' && cur <= w {
+			best = term.Width(s[:i])
+		}
+		cur = term.Width(s[:i]) + term.Width(string(r))
+		if cur > w {
+			break
+		}
+	}
+	if cur <= w {
+		return w
+	}
+	if best == 0 {
+		return w
+	}
+	return best
+}
+
 func cut(toks []string, w int, tail string) (line string, whole bool) {
+	return cutAt(toks, w, tail, false)
+}
+
+// cutWords clips the state segments alone at a word.
+func cutWords(toks []string, w int) (string, bool) { return cutAt(toks, w, "", true) }
+
+func cutAt(toks []string, w int, tail string, words bool) (line string, whole bool) {
 	total := 0
 	for _, t := range toks {
 		total += term.Width(t)
@@ -292,6 +321,11 @@ func cut(toks []string, w int, tail string) (line string, whole bool) {
 			continue
 		}
 		if budget > 0 {
+			if words && i == 0 {
+				// Claude Code 2.1.341 (live, 12 columns: `⏵⏵ auto`): the
+				// clipped state wraps at words, its first line shown.
+				budget = wordFit(ansi.Strip(t), budget)
+			}
 			b.WriteString(ansi.Truncate(t, budget, ""))
 		}
 		break
@@ -338,14 +372,14 @@ func layoutLeft(c Ctx, left []part, avail int) (line string, whole bool) {
 	}
 	lead := tokens(c, states, details)
 	if len(hints) == 0 {
-		return cut(lead, avail, "")
+		return cutWords(lead, avail)
 	}
 	room := avail
 	if len(lead) > 0 {
 		room -= term.Width(strings.Join(lead, "")) + term.Width(sep)
 	}
 	if room < 1 {
-		l, _ := cut(lead, avail, "")
+		l, _ := cutWords(lead, avail)
 		return l, false
 	}
 	h, whole := cut(tokens(c, hints, true), room, c.Theme.Render(theme.Subtle, c.Glyphs.Ellipsis))
