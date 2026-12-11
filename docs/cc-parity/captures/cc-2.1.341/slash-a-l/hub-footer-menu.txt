@@ -198,3 +198,31 @@ Ctrl+C twice after the removal, or from the view at any time: nothing printed.
 == sxh after the change (fq)
 Esc after removal: \r\nYour session moved to the background. Resume it with: sxh --resume ses_28ee66f1c22a5451cb344096\r\n
 sxh --resume ses_28ee66f1c22a5451cb344096: the conversation (❯ first prompt / ● OK.) and the row listed again.
+
+== rows by height, 100 columns, first 16 cells of each row (fx Claude Code, fz sxh after the change; " | " joins rows)
+one session (under Needs input), notice of 2 rows:
+cc 8   |   A different wa |   Claude organiz |  | ──── | ❯ describe a tas | ──── |   ⏵⏵ auto mode ·
+cc 10  | ❯ ✻ second promp |  |   A different wa |   Claude organiz |  | ────
+cc 12  | ❯ ✻ second promp |  |   Working |  |   A different wa
+cc 14  | ❯ ✻ second promp |  |   Working |   Sessions at wo |  |  |   A different wa
+cc 16  | ❯ ✻ second promp |  |   Working |   Sessions at wo |  |   Completed |   Finished sessi |  |   A different wa
+cc 17  |   Needs input |   Sessions that | ❯ ✻ second promp |  |   Working |   Sessions at wo |  |   Completed |  |   A different wa
+cc 18  |   Needs input |   Sessions that | ❯ ✻ second promp |  |   Working | … |   Completed |   Finished sessi |  |   A different wa
+cc 19  |  |   Needs input | …
+cc 20   Your session m |   keep it runnin |  |   Needs input | …
+cc 21  |   Your session m |   keep it runnin |  | …
+cc 22  |  |   Your session m |   keep it runnin |  | …
+cc 23 ▝▜██████▀  New session |  ▝▝   ▝▝   1 awaiting  |  |   Your session moved t | …
+cc 24  ▐▛███▛█   Claude Code | ▝▜██████▀  New session |  ▝▝   ▝▝   1 awaiting  |  | …
+cc 25  |  ▐▛███▛█   Claude Code | … (everything, one empty row on top)
+cc 26  (as 25, one more empty row above the paragraph)
+sxh: the same rows from 12 to 26 (sxh says "Terminal too small" under 12 rows, its own minimum).
+two sessions (Needs input, Working):
+cc 12  |  |   Needs input |   ✻ second promp |  |   Working | ❯ ✻ ok. |  | ────
+cc 14  |   Your session m |   keep it runnin |  |   Needs input | …
+cc 16  | 1 awaiting input |  |   Your session m |   keep it runnin |  |   Needs input | …
+cc 18  | 1 awaiting input |  |   Your session m | … (two empty rows above the input)
+cc 20  |  ▐▛███▛█   Claud | ▝▜██████▀  New s |  ▝▝   ▝▝   1 awa |  |   Your session m | …
+sxh: the same rows. Before the change sxh drew the header from the screen's first row, kept the
+counts line and dropped the notice under 16 rows, cut the sections below the header (the session's
+own row went at 17 rows), and showed `Working` with no description and no explanations for one session.

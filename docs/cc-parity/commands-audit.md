@@ -2223,7 +2223,11 @@ and was checked live.
   way out. Now as Claude Code (HUB-10, HUB-11, HUB-12): the removed
   attached session is kept and hidden (`session.update merge_metadata
   {hub_removed_at}`, feature `overview_removed`), the exit line names an
-  id that resumes. Tests: internal/tui/hub `TestFooterModeAndEsc`,
+  id that resumes. Rows by height (HUB-16): the first row empty, the
+  header block cut from the top while a short list fits, one session
+  inside the explained sections (the session's row no longer goes at
+  17 rows). Tests: internal/tui/hub `TestHubLayoutByHeight`,
+  `TestHubLoneRowKeepsSections`, `TestFooterModeAndEsc`,
   `TestHubSlashMenu`, `TestStopOnCameFromSessionRemovesIt`,
   `TestLeaveFromViewIsSilent`; internal/tui/app
   `TestHubRemoveAttachedSession`; cmd/sxh `TestPrintExitLine`;
