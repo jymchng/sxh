@@ -6512,6 +6512,24 @@
     "status": "done",
     "tests": "internal/tui/dialogs/mcp: TestListAndDetailAsClaudeCode; internal/tui/app: TestMCPListGroupsServersByScope, TestMCPDetailShowsToolsAndRestarts, goldens mcp-list, mcp-detail, mcp-approval"
   },
+  "CMD-107": {
+    "impl": "internal/mcp/client.go (toolsIssues, InvalidResultError, listChecked); internal/mcp/pool.go (listTools retries, State.ToolsError); internal/protocol/dto, pkg/client, internal/extensions/module/ops.go (tools_error, feature mcp_tools_error); internal/tui/dialogs/mcp/mcp.go (glyph, meta, statusValue, Issue row); internal/mcp/mcptest/server.go (MCPTEST_BAD_SCHEMA)",
+    "notes": "Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-mz/cc-bad-*)",
+    "status": "done",
+    "tests": "internal/mcp: TestToolsIssuesAsClaudeCode, TestPoolInvalidToolsListAsClaudeCode; internal/tui/dialogs/mcp: TestToolsErrorAsClaudeCode"
+  },
+  "CMD-108": {
+    "impl": "internal/mcp/schemacheck.go (APISchemaIssue); internal/mcp/pool.go (keepTools, State.LeftOut); tools_left_out in mcp.list; internal/tui/dialogs/mcp/mcp.go (leftOutLines, meta); internal/ccprompt/notices.go (UnavailableMCPTools); internal/extensions/module/mcp_instructions.go (unavailableMCPToolsNotice); internal/runtime/agent/hooks.go (NoticeOrderUnavailableMCPTools)",
+    "notes": "Claude Code 2.1.341 live (cc-bad-string_property, bad_type_name, nested_required, string_items; the notice from the parity stub's request log)",
+    "status": "done",
+    "tests": "internal/mcp: TestAPISchemaIssueAsClaudeCode, TestPoolLeavesOutBadSchemaToolAsClaudeCode; internal/tui/dialogs/mcp: TestLeftOutToolAsClaudeCode; internal/ccprompt: TestUnavailableMCPTools"
+  },
+  "CMD-109": {
+    "impl": "internal/tui/app/cmd_release_notes.go (picker, glyph notices); internal/tui/dialogs/select.go (DetailGap, Room/Offset, more rows); internal/tui/dialogs/kit/widgets.go (Menu.Scroll); internal/tui/transcript/items.go (multi-line NoticeRow)",
+    "notes": "Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-mz/cc-rn-*)",
+    "status": "done",
+    "tests": "internal/tui/app: TestReleaseNotes, TestReleaseNotesLongListScrolls, TestReleaseNotesParseTheRepositoryChangelog, golden release-notes"
+  },
   "COMPACT-25": {
     "impl": "internal/history summarize.go, summarize_partial.go, testdata/compact-prompt.txt",
     "notes": "",

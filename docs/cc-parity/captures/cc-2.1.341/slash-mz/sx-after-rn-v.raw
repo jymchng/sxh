@@ -1,0 +1,45 @@
+  [3m[38;5;246mroot-owned system directories; a key too long for `security -i` goes to the file, and a key is read first from the[0m
+  [3m[38;5;246mstore that took it.[0m
+  [3m[38;5;246m· Protocol: `runtime.keys` (feature `restart_env`, [docs/protocol/keys.md](docs/protocol/keys.md)); SDK `Client.Keys`,
+[0m  [3m[38;5;246m`Client.Restart`, `KeysParams`, `CallerKeyEnv`, `KeyEnvDiffers`.[0m
+  [3m[38;5;246m· **Slash commands m–z as Claude Code 2.1.341** (checked live side by side, CMD-93 to CMD-106;[0m
+  [3m[38;5;246mdocs/cc-parity/commands-audit.md §13).[0m
+  [3m[38;5;246m· Command output is drawn with Claude Code's Markdown: `code` in the suggestion colour, bold, italic and `▎` quotes,[0m
+  [3m[38;5;246mthe line layout kept; failures stay plain.[0m
+  [3m[38;5;246m· Dialog titles are bold; a tab header's selected tab is bold black on the suggestion colour, bold reverse once the[0m
+  [3m[38;5;246mfocus moves below it.[0m
+  [3m[38;5;246m· `/memory`: Claude Code's list (`Auto-memory  on`, the files with their notes beside or under them, `· L` imports),[0m
+  [3m[38;5;246mthe focus on the last file opened, ↑ to the toggle, the folder opened with the system opener.[0m
+  [3m[38;5;246m· `/model`: the picker's colours and `↑/↓ to navigate` hint, a ✔ for the session model ANTHROPIC_MODEL sets, `/model[0m
+  [3m[38;5;246mdefault` names the model (`Opus 5.5 (default)`) and adds `ANTHROPIC_MODEL is set to …` when the variable overrides the
+[0m  [3m[38;5;246msaved default.[0m
+  [3m[38;5;246m· `/permissions`: the header has the focus first, ↓/↑ move between it and the list, `⌕ type to search` (type to[0m
+  [3m[38;5;246msearch, `esc to clear`, `No rules match "x"`); no `Mode:` line.[0m
+  [3m[38;5;246m· `/resume`: the one-row search, the project's folder name, the current session no longer listed, Claude Code's hints[0m
+  [3m[38;5;246m(ctrl+w only with worktree sessions).[0m
+  [3m[38;5;246m· `/stats`: Overview and Models sub-tabs (↓ to reach them, ←/→ to switch, r for the dates, ctrl+s copies the stats as[0m
+  [3m[38;5;246mtext), month names over the week each month starts in, model names as Claude Code writes them.[0m
+  [3m[38;5;246m· `/status`, `/usage`, `/cost`: bold labels in Claude Code's column, `0 lines added, 0 lines removed` before any edit,
+[0m  [3m[38;5;246mthe wall time counted from when this client attached, `↑/↓ to scroll` only when the tab overflows.[0m
+  [3m[38;5;246m· `/theme`: Claude Code's preview diff (highlighted added line, no colour-sample row) and hint; `/powerup`: aligned[0m
+  [3m[38;5;246mtaglines, `/rewind, esc twice`; `/scroll-speed`: `Terminal:`; `/skills` no longer lists the bundled skills;[0m
+  [3m[38;5;246m`/workflow-authoring`'s menu line; the output styles' descriptions; the argument hint after an alias.[0m
+  [3m[38;5;246m· `/vim` is gone (Claude Code 2.1.341: unknown command; the editor mode is in `/config`), and plan mode no longer[0m
+  [3m[38;5;246mdraws a `Planning: <file>` row above the prompt.[0m
+  [3m[38;5;246m· `/workflows` says "Ask the model to run a workflow…" and shows `Dynamic workflows dialog dismissed` only when closed
+[0m  [3m[38;5;246mwhile a turn runs.[0m
+  [3m[38;5;246m· `/resume` stays on the project when it has nothing to resume (`No sessions in this project yet`), offers ctrl+b[0m
+  [3m[38;5;246moutside git, where the branch reads `HEAD`.[0m
+  [3m[38;5;246m· `/status` shows `Auth token` and `API key` (where the provider key comes from, by name), `Proxy`, and `/rename to[0m
+  [3m[38;5;246madd a name` until the session is named.[0m
+  [3m[38;5;246m· `/mcp` with servers draws Claude Code's list and views: each server's detail right after its name, nothing after a[0m
+  [3m[38;5;246mfailed server, bold headings and labels, `tools · resources · prompts`.[0m
+  [3m[38;5;246m· `/permissions`' Allow tab says `Rules off in auto mode aren't listed.` whenever auto mode is available; `/skills`[0m
+  [3m[38;5;246mclosed unchanged leaves no record; the empty Stats tab offers no `r`/`ctrl+s`; `/model`'s default row names the model[0m
+  [3m[38;5;246m(`Opus 5.5`).[0m
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[38;5;246m❯[39m [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;220m⏵⏵ auto mode on[39m [38;5;246m(shift+tab to cycle)[39m
+                   [38;5;246mModel "gpt-6-luna" isn't recognized · context assumed to be 1m tokens · update sxh, or see the docs[39m

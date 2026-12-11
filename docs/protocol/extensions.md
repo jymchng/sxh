@@ -895,6 +895,14 @@ Result: `{workspace, trusted, off, servers: [MCPServerInfo], problems}`.
   in 250ms` lines), then logs the error `Failed to fetch tools: ...`.
   `/mcp` shows `⚠ name   couldn't load tools · connected` and the
   text as the server's Issue.
+- `tools_left_out` (feature `mcp_tools_error`): `[{name, reason}]`, the
+  tools of a valid list whose `inputSchema` fails the JSON Schema draft
+  2020-12 meta-schema, as Claude Code 2.1.341 checks it before giving a
+  tool to the model (ajv's first error: `schema/properties/x must be
+  object,boolean`). They are not in `tools` and the model does not get
+  them; it is told once, in a `# Unavailable MCP Tools` notice, and the
+  server log has `Skipping tool "x": its input schema would be rejected
+  by the API (...). Other tools from this server remain available.`
 - `log_path` (feature `mcp_log`): the server's JSONL log, as Claude Code
   keeps `~/.cache/claude-cli-nodejs/<cwd slug>/mcp-logs-<server>/`. sxh
   writes `~/.sxh/cache/<workspace slug>/mcp-logs-<server>/<start>.jsonl`

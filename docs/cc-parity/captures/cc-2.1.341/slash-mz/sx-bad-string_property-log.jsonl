@@ -1,0 +1,4 @@
+{"cwd":"/home/sxh-user1/.cache/slashmz/sxws","debug":"Starting connection with timeout of 30000ms","timestamp":"2026-12-11T09:12:23.403Z"}
+{"cwd":"/home/sxh-user1/.cache/slashmz/sxws","debug":"Successfully connected (transport: stdio) in 122ms","timestamp":"2026-12-11T09:12:23.525Z"}
+{"cwd":"/home/sxh-user1/.cache/slashmz/sxws","debug":"Connection established with capabilities: {\"hasTools\":true,\"hasPrompts\":true,\"hasResources\":true,\"serverVersion\":{\"name\":\"sxh-mcptest\",\"version\":\"1.0.0\"},\"negotiatedProtocolVersion\":\"2025-11-25\"}","timestamp":"2026-12-11T09:12:23.525Z"}
+{"cwd":"/home/sxh-user1/.cache/slashmz/sxws","error":"Skipping tool \"fail\": its input schema would be rejected by the API (schema/properties/x must be object,boolean). Other tools from this server remain available.","timestamp":"2026-12-11T09:12:23.525Z"}

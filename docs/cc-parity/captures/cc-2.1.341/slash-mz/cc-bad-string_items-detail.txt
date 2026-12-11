@@ -1,0 +1,45 @@
+
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  gpt-6-luna · API Usage Billing
+ ▝▝   ▝▝   /home/sxh-user1/.cache/slashmz/ccws
+
+⚠ Model "gpt-6-luna" isn't recognized · context assumed to be 1m tokens · update Claude Code, or see
+  https://code.claude.com/docs/en/model-config
+
+▎ Auto mode is now Claude Code's default permission mode.
+▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and
+▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  demo
+  MCP server
+
+  Status:           ✔ connected
+  Command:          /home/sxh-user1/.cache/slashmz/bin/mcpsrv
+  Config location:  /home/sxh-user1/.cache/slashmz/cchome/.claude/.claude.json
+  Capabilities:     4 tools · 1 resource · 1 prompt
+  Issue:  Claude wasn't given 1 tool because the Anthropic API would reject its input schema. Once the server is
+          fixed, choose Reconnect.
+  “fail”: “schema/properties/x/items must be object,boolean”
+
+  ❯ View tools
+    Reconnect
+    Disable in this project
+    Back
+
+  ↑/↓ to navigate · enter to select · esc to go back

@@ -13,9 +13,9 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 |---|---|---|---|---|---|---|
 | P0 | 107 | 3 | 0 | 0 | 0 | 110 |
 | P1 | 690 | 5 | 1 | 0 | 3 | 699 |
-| P2 | 258 | 5 | 1 | 0 | 4 | 268 |
+| P2 | 261 | 5 | 1 | 0 | 4 | 271 |
 | P3 | 66 | 3 | 2 | 0 | 21 | 92 |
-| all | 1121 | 16 | 4 | 0 | 28 | 1169 |
+| all | 1124 | 16 | 4 | 0 | 28 | 1172 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -270,6 +270,9 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | CMD-104 | P3 | TUI | `/powerup`'s list is `❯ ◯ Title` with the taglines in a dim column three cells after the longest title (`/rew… | done | internal/tui/dialogs/powerup/powerup.go, lessons.go; internal/tui/dialogs/scrollspeed/scrollspeed.go; internal/tui/dialogs/workflows.go; internal/tui/app/local_command.go (midTurnDismissals) | internal/tui/app: TestPowerup, TestScrollSpeedDialog; tests/tui: TestWorkflowsDialog | Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-mz/) |
 | CMD-105 | P2 | TUI | `/vim` is not a command (Claude Code 2.1.341: `∷ Unknown command: /vim`; the editor mode is the Config tab's … | done | internal/tui/app: cmd_vim.go removed, cmd_config.go; internal/builtincmds/builtincmds.go; internal/tui/commands/order.go; internal/tui/app/interactions.go | internal/tui/app: TestVimIsUnknown, TestPlanCommand; internal/builtincmds: TestBuiltinNamesMatchTheTable | Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-mz/) |
 | CMD-106 | P2 | TUI | `/mcp` with servers, as Claude Code 2.1.341: in the list each server's detail sits three cells after its own … | done | internal/tui/dialogs/mcp/mcp.go (meta, Browser Unaligned/DetailGap/GroupBold, BoldColumns, capability order); internal/tui/dialogs/kit/browser.go (Unaligned), kit.go (BoldColumns); internal/mcp/mcptest/server.go (required []) | internal/tui/dialogs/mcp: TestListAndDetailAsClaudeCode; internal/tui/app: TestMCPListGroupsServersByScope, TestMCPDetailShowsToolsAndRestarts, goldens mcp-list, mcp-detail, mcp-approval | Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-mz/cc-mcp-*) |
+| CMD-107 | P2 | TUI | An MCP server's `tools/list` that Claude Code 2.1.341's MCP SDK schema refuses is refused whole: `inputSchema… | done | internal/mcp/client.go (toolsIssues, InvalidResultError, listChecked); internal/mcp/pool.go (listTools retries, State.ToolsError); internal/protocol/dto, pkg/client, internal/extensions/module/ops.go (tools_error, feature mcp_tools_error); internal/tui/dialogs/mcp/mcp.go (glyph, meta, statusValue, Issue row); internal/mcp/mcptest/server.go (MCPTEST_BAD_SCHEMA) | internal/mcp: TestToolsIssuesAsClaudeCode, TestPoolInvalidToolsListAsClaudeCode; internal/tui/dialogs/mcp: TestToolsErrorAsClaudeCode | Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-mz/cc-bad-*) |
+| CMD-108 | P2 | TUI | A tool whose `inputSchema` fails the JSON Schema draft 2020-12 meta-schema (Claude Code 2.1.341's check, ajv'… | done | internal/mcp/schemacheck.go (APISchemaIssue); internal/mcp/pool.go (keepTools, State.LeftOut); tools_left_out in mcp.list; internal/tui/dialogs/mcp/mcp.go (leftOutLines, meta); internal/ccprompt/notices.go (UnavailableMCPTools); internal/extensions/module/mcp_instructions.go (unavailableMCPToolsNotice); internal/runtime/agent/hooks.go (NoticeOrderUnavailableMCPTools) | internal/mcp: TestAPISchemaIssueAsClaudeCode, TestPoolLeavesOutBadSchemaToolAsClaudeCode; internal/tui/dialogs/mcp: TestLeftOutToolAsClaudeCode; internal/ccprompt: TestUnavailableMCPTools | Claude Code 2.1.341 live (cc-bad-string_property, bad_type_name, nested_required, string_items; the notice from the parity stub's request log) |
+| CMD-109 | P2 | TUI | `/release-notes` as Claude Code 2.1.341, from sxh's CHANGELOG.md embedded at build time (nothing fetched): `A… | done | internal/tui/app/cmd_release_notes.go (picker, glyph notices); internal/tui/dialogs/select.go (DetailGap, Room/Offset, more rows); internal/tui/dialogs/kit/widgets.go (Menu.Scroll); internal/tui/transcript/items.go (multi-line NoticeRow) | internal/tui/app: TestReleaseNotes, TestReleaseNotesLongListScrolls, TestReleaseNotesParseTheRepositoryChangelog, golden release-notes | Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-mz/cc-rn-*) |
 
 ## 1.7 KEY — keybindings
 

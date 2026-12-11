@@ -646,6 +646,51 @@ Commands a–l against Claude Code 2.1.341, checked live side by side
   hands it one key at a time, so a ← waits 8 ms for another key of the
   same terminal read (Claude Code sees the read itself).
 
+Commands m–z against Claude Code 2.1.341, checked live side by side
+(2026-12-11, commands-audit.md §13). What still differs, and why (owner
+decision 2026-12-11: these stay, recorded with their reasons):
+
+- **`/model`** lists the provider's models (from its endpoint or your
+  list) with `r to refresh`, where Claude Code lists Anthropic's
+  aliases: sxh is provider-neutral (§1).
+- **`/status`** leaves out `Features` (it names the variable that turns
+  off Anthropic traffic, which sxh never sends), `Peer address` (Claude
+  Code's own socket), and the account rows `Managed settings (remote)`
+  and `Organization policy` (an Anthropic account; account checks stay
+  unwired).
+- **`ctrl+z to suspend` stays** in the `?` panel and `/help` after
+  `/background`: Claude Code drops it because its background service
+  then holds the session, while sxh's client can always be suspended
+  (the session runs in sxh-daemon either way).
+- **`/sandbox` opens on Mode**: Claude Code opens on Dependencies because
+  its Linux sandbox needs socat; sxh's sandbox does not use socat.
+- **`/rewind`'s restore points are the prompts**: Claude Code lists
+  every slash command typed, because its local commands are messages of
+  the conversation; sxh's local commands are not, so a session with only
+  commands says `Nothing to rewind to yet.`
+- **`/stats` ctrl+s copies the text**: Claude Code copies a picture; a
+  terminal clipboard carries text.
+- **`/stats` `Longest session`** is measured by sxh-daemon from a
+  session's first to its last model request; Claude Code measures from
+  its first to its last transcript message.
+- **`/plugin`** uses sxh's marketplace (owner decision): Claude Code
+  without network shows `Couldn't load marketplace
+  'anthropic-plugin-directory'`.
+- **`/stop` is an alias of `/interrupt`** (HUB-14); Claude Code 2.1.341
+  answers `Unknown command: /stop. Did you mean /loop?`.
+- **`/tui classic`** records "sxh only has the fullscreen renderer."
+  (Claude Code switches renderer).
+- **`/release-notes`** shows sxh's CHANGELOG.md, embedded at build time;
+  nothing is fetched (Claude Code fetches its changelog from GitHub into
+  `~/.claude/cache/changelog.md`). Claude Code keeps only the first line
+  of each `- ` item, its changelog having one line per item; sxh's items
+  wrap over several lines, so a wrapped item's lines are joined. The
+  picker gets the pane sxh gives every dialog, a few rows shorter than
+  Claude Code's on the same screen.
+- **MCP tools left out** for an invalid input schema: the texts say "the
+  model" and "the API" where Claude Code says "Claude" and "the
+  Anthropic API".
+
 ## 10. Built from a best guess (owner decision, 2026-12-09)
 
 These Claude Code features cannot be checked offline: the bundle holds

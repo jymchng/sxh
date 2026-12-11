@@ -141,3 +141,43 @@ Bundle evidence (.cc-bundles/bundle-2.1.341.js, byte offset, count)
   tools, config issue; the extract garbles the separators); 72613400
   "User MCPs" among the group headings (Local, Enterprise, Project,
   Plugin, Other, Agent MCPs).
+
+Invalid tool schemas (cc-bad-<mode>-*, sx-bad-<mode>-*; 2026-12-11)
+  The test server's MCPTEST_BAD_SCHEMA=<mode> gives the "fail" tool
+  (index 2 of tools/list) an invalid inputSchema (internal/mcp/mcptest,
+  badSchemas): null_required, string_required, number_required,
+  no_type, array_type, null_properties, array_properties,
+  string_property, null_schema, string_schema, no_schema, top_anyof,
+  bad_type_name, nested_required, string_items, two_errors; no_name
+  drops the tool's name, array_output adds outputSchema {"type":
+  "array"}, two_tools breaks tools 2 and 3. Each run (probe.sh): start
+  with MCP=1 BAD=<mode>, /mcp (-list), Enter on demo (-detail), the
+  newest mcp-logs-demo/*.jsonl copied (-log.jsonl).
+  Whole list refused (the MCP SDK's zod schema; "couldn't load tools ·
+  connected", Issue, three retries then "Failed to fetch tools: ..."):
+  every inputSchema / name / required / properties / type mode, issues
+  joined with ", ". Kept as they are: top_anyof, array_output.
+  One tool left out (the JSON Schema meta-schema, ajv's first error;
+  "4 tools · 1 tool left out", Issue, “fail”: “reason”, "Skipping tool"
+  log): string_property, bad_type_name, nested_required, string_items.
+  The "# Unavailable MCP Tools" notice was read from the parity stub's
+  request log after sending "hi" with string_property (CC and sxh).
+  Bundle: 68002362 "mcp_list_tools_failed", "tool_listing_invalid_left_
+  out", "Failed to fetch tools: "; 72595634 the notice text, "Claude
+  wasn't given ", " because the Anthropic API would reject ", ". Once
+  the server is fixed, choose Reconnect.", "connected · couldn't load
+  tools".
+
+/release-notes (cc-rn-*, sx-rn-*, sx-after-rn-*; 2026-12-11)
+  cc-rn-offline: no cache, no network: only the notice "See the full
+  changelog at: https://github.com/anthropics/claude-code/blob/main/
+  CHANGELOG.md". Claude Code reads $CLAUDE_CONFIG_DIR/cache/changelog.md
+  at start (cc.sh RNCACHE=<file> copies one in before the start; a file
+  written while it runs is not read); cc-rn-sample-changelog.md is the
+  sample: cc-rn-cached (the picker), cc-rn-v337 (Down x3, Enter),
+  cc-rn-all (Enter on All versions), cc-rn-esc, cc-rn-arg
+  (/release-notes 2.1.339 opens the picker). cc-rn-long, -long-down,
+  -long-h30: 53 generated versions at 45 and 30 rows. sx-rn-*: sxh
+  before; sx-after-rn-*: after. Bundle: 66726500 the raw.githubusercontent
+  CHANGELOG.md URL, 67224060 the github.com link, 72636766 "See the full
+  changelog at: ", "Release notes", "All versions", "show-all".
