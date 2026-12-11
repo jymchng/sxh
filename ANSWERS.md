@@ -3,6 +3,22 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-11 (/clear: sxh vs Claude Code)
+
+**Owner:** "sxh /clear clears the transcript and makes a new session, whereas Claude Code /clear only clears the conversation, can we align?"
+
+**Answer:**
+- Claude Code 2.1.341 also starts a new session underneath. Its own menu text reads "Start a new session with empty context; loops carry over, and the old one stays in /resume".
+- So the difference is in how it looks and what carries over, and those parts will be aligned.
+- The a–l agent is studying /clear live in both programs, after a short conversation with a tool call. It compares:
+  - the screen and banner;
+  - the session id and file;
+  - title, colour, model, effort, permission and plan mode, goal, todos, background shells, monitors, loops, added dirs and worktree;
+  - the agents view (whether the old session shows as a second entry);
+  - /resume and --continue;
+  - /status, the footer and the window title.
+- It aligns every difference, so that sxh looks and behaves as Claude Code does, and records it all.
+
 ## 2026-12-11 (owner decisions: MCP quirk, ← key, v0.1.83, by-design differences)
 
 **Owner:** "ask me questions". The answers:
