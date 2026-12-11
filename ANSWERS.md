@@ -3,6 +3,14 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-11 02:00 CET (owner decisions: release timing, stored-key floor, wording, restart confirmation)
+
+**Owner:** "do you have any questions for me?" Four questions, each answered with the recommended option:
+- **Release:** ship v0.1.82 now with the tool alignments on dev (editing unread files, truncated reads with the token count, tool-result order and `<tool_use_error>`, the Shell line, line breaks, the "sxh" interrupt wording). The API-key work follows in v0.1.83 once its second security review is clean.
+- **Stored-key floor:** keep it. Bash commands that read sxh's credentials files, or ask the keychain or secret service for sxh's keys, always ask, even in bypass mode. Only an exact allow rule lifts that. This is documented as an sxh difference from Claude Code.
+- **Wording:** keep the documented rule: "sxh" where Claude Code names the product, "the model" where it names the AI.
+- **Restart with keys:** no extra confirmation step. The in-session guard, which is accident prevention only, plus the sandbox are enough.
+
 ## 2026-12-10 23:45 CET (API keys and the daemon: docs, proposals, decisions; /buddy)
 
 **Owner:** the docs should explain how API secret keys are managed: they don't survive `sxh daemon restart` and must be in the environment when running `sxh daemon start`. "Suggest and propose and ask me questions on how you would improve this UX."
