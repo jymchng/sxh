@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"github.com/sxh-io/sxh/internal/claudemodel"
 	"os"
 	"path/filepath"
 	"slices"
@@ -15,7 +16,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/sxh-io/sxh/internal/ccprompt"
-	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/composer"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
@@ -1517,7 +1517,7 @@ func (m *Model) hubModelResolve(name string) (state.ModelInfo, bool) {
 	// A Claude model the catalogue does not list (the daemon resolves
 	// its family aliases): it takes effort, at its Claude Code default.
 	if cm, ok := ccprompt.LookupClaudeModel(id); ok {
-		return state.ModelInfo{Model: cm.ID, Display: cm.Name, SupportsEffort: true, DefaultEffort: providers.DefaultEffortFor(cm.ID)}, true
+		return state.ModelInfo{Model: cm.ID, Display: cm.Name, SupportsEffort: true, DefaultEffort: claudemodel.DefaultEffort(cm.ID)}, true
 	}
 	return state.ModelInfo{}, false
 }
