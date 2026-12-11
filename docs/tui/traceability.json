@@ -2903,7 +2903,7 @@
   "TOOL-20": {
     "status": "done",
     "impl": "internal/tools/builtin/read.go (args, limits, numbering, banners, reminders, EISDIR, did-you-mean, tokensOf: estimate then count_tokens), read_notebook.go (cellsJSON counted), aliases.go (Read maps pages/allow_large), filestate.go (reads recorded); internal/providers/tokencount.go, anthropic/counttokens.go (count_tokens); internal/tools/context.go (WithTokenCounter), tool.go (Result.SystemNote); internal/runtime/agent/loop.go, resume.go (counter installed, system note stored as api_system after the results)",
-    "tests": "internal/tools/builtin: TestReadFileTextLikeClaudeCode, TestReadFileLimits, TestReadCountsTokens, TestEstimateTokens, TestNotebookCellsJSON; internal/runtime/agent: TestOversizedOutputCarriesArtifact, TestToolSystemNoteAndTokenCount; internal/history: TestL3ToolOutputArtifact",
+    "tests": "internal/tools/builtin: TestReadFileTextLikeClaudeCode, TestReadFileLimits, TestReadCountsTokens, TestEstimateTokens, TestNotebookCellsJSON; internal/runtime/agent: TestOversizedOutputCarriesArtifact, TestToolSystemNoteAndTokenCount; internal/providers/anthropic: TestCountTokensRequest; internal/history: TestL3ToolOutputArtifact",
     "notes": "allow_large lifts to a fixed 100000 tokens (Claude Code: the context room left). An OpenAI-compatible provider has no count_tokens: the estimate (Claude Code's fallback when the count fails; docs/differences-from-cc.md). docs/cc-parity/read-glob-notebook.md, captures/cc-2.1.341/read-state/partial-view.txt (live 2026-12-11)."
   },
   "TOOL-21": {
