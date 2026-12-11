@@ -6823,5 +6823,11 @@
     "notes": "Live: docs/cc-parity/captures/cc-2.1.341/silence-nudge.txt; parity scenario quiet.",
     "status": "done",
     "tests": "internal/runtime/agent: TestSilenceNudge, TestSilenceNudgeScope; tests/parity: TestRequestShapes (quiet.stream-json)"
+  },
+  "CMD-110": {
+    "impl": "internal/server/routes_core.go (session.create cleared_from: ClearedMove); internal/application/mods_clear.go (ClearedConfig keeps every key but api_key_fp and shell.cwd; ClearedMove marks cleared_to/cleared_at/cleared_from); internal/procs/move.go (Manager.MoveSession, process.moved, monitor.moved); internal/application/agents_hub.go (overview cleared, cleared_from); internal/tui/hub/hub.go, retype.go (one row, current session label); internal/tui/app/cmd_hub.go (footer counts); internal/cli/bg.go (sxh agents); internal/tui/app/effort.go (no notice before the model list, saved effort)",
+    "notes": "Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-a-l/clear-side-by-side.txt)",
+    "status": "done",
+    "tests": "internal/server: TestClearCarriesProcessesConfigAndOneRow; internal/tui/hub: TestHubClearKeepsOneRow; internal/tui/app: TestClearShowsNoEffortNotice"
   }
 }

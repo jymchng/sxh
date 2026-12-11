@@ -119,7 +119,7 @@ func TestEffortCacheMissConfirm(t *testing.T) {
 	k.mustContain("Change effort level?")
 }
 
-// CMD-93: /clear shows no effort notice when the level did not change
+// CMD-110: /clear shows no effort notice when the level did not change
 // (Claude Code 2.1.341, live: cc-clear-screen), even though the new
 // session's model list arrives after the swap.
 func TestClearShowsNoEffortNotice(t *testing.T) {

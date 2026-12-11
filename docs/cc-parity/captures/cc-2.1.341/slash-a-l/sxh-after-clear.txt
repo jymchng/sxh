@@ -1,0 +1,23 @@
+# sxh after the /clear change (x9, 2026-12-11): a background Bash (sleep 900), /rename demo-nine, /effort high, /clear.
+== screen right after /clear (no effort notice; 1 shell · ↓ to manage kept)
+▎ injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ /clear
+──────────────────────────────────────────────────────────────────────────────────────────────────────────── demo-nine ─
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on · 1 shell · ↓ to manage
+
+== ← right after /clear (one row, current session, 1 awaiting input, and end it)
+sxh agents · sxh v0.1.83 · sxh-daemon v0.1.83
+new: default model · effort high · auto · /…/sxh-user1/.cache/slashal/runs/x9/ws · new worktree
+1 awaiting input · live
+  Your session moved to the background · enter to open · esc to return · ctrl+c twice to exit and end it
+  Needs input
+❯ ✻ current session  ws                                                                                              15s
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ describe a task for a new session
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  enter to return · space to reply · ? for shortcuts
+
+== /effort after /clear: the slider stays at high

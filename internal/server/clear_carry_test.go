@@ -9,7 +9,7 @@ import (
 	"github.com/sxh-io/sxh/pkg/client"
 )
 
-// CMD-93: /clear (session.create {cleared_from}) keeps what Claude Code
+// CMD-110: /clear (session.create {cleared_from}) keeps what Claude Code
 // 2.1.341 keeps as process state: the old session's configuration (effort,
 // the directories /add-dir added), its running background processes
 // ("1 shell · ↓ to manage" stays), and one hub row (the old session is

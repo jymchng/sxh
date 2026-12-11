@@ -922,7 +922,7 @@ func TestMovedSessionIdleAwaits(t *testing.T) {
 	}
 }
 
-// CMD-93: after /clear Claude Code 2.1.341's agents view keeps one row
+// CMD-110: after /clear Claude Code 2.1.341's agents view keeps one row
 // (live, cc-clear-hub): the old session is not listed, the new one reads
 // `current session` (its title stays on the prompt rule) until it runs
 // something, then its name; the counts are `1 awaiting input`.
