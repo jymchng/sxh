@@ -26,3 +26,27 @@ func (c *Client) TurnSendNow(ctx context.Context, sessionID string, interrupt bo
 	}
 	return &out, nil
 }
+
+// SendNowOptions are the options of TurnSendNowWith.
+type SendNowOptions struct {
+	Interrupt bool
+	// Held: the caller holds slash commands queued behind the turn
+	// (feature send_now_held); the turn is pushed to its end so they run.
+	Held bool
+}
+
+// TurnSendNowWith is TurnSendNow with every option.
+func (c *Client) TurnSendNowWith(ctx context.Context, sessionID string, o SendNowOptions) (*SendNowResult, error) {
+	var out SendNowResult
+	p := map[string]any{"session_id": sessionID}
+	if o.Interrupt {
+		p["interrupt"] = true
+	}
+	if o.Held {
+		p["held"] = true
+	}
+	if err := c.Do(ctx, "turn.send_now", p, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}

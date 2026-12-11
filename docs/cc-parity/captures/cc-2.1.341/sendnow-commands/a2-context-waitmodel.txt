@@ -1,0 +1,123 @@
+===== 0-before (Claude Code 2.1.341, 120x40)
+
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /home/sxh-user1/.cache/slashmid/proj
+
+
+❯ WAITMODEL please
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ❯ /context                    Show what fills the context
+    /doctor                     Health-check your setup and fix issues: installation, unused extensions, duplicated or
+                                bloated memory files, slow hooks, updates, permissions
+    /autocompact                Set how full the context gets before auto-summarizing
+    /subtask                    Send a subagent off with your full context; its result comes back here
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ /context
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on
+===== 1-at (Claude Code 2.1.341, 120x40)
+
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /home/sxh-user1/.cache/slashmid/proj
+
+
+❯ WAITMODEL please
+
+❯ /context
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+✶ Coalescing…
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · esc to interrupt
+===== 2-after (Claude Code 2.1.341, 120x40)
+
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /home/sxh-user1/.cache/slashmid/proj
+
+
+❯ WAITMODEL please
+
+❯ /context
+  ⎿  Context usage
+     ⛁ ⛁ ⛁ ⛁ ⛁ ⛀ ⛁ ⛶ ⛶ ⛶   Opus 5.5
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   claude-opus-5-5
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   25.5k/400k tokens (6%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   Estimated tokens by category
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ System prompt: 12k (3%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ System tools: 7.4k (2%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ Skills: 2.1k (0.5%)
+     ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ Messages: 3.9k (1%)
+     ⛶ ⛶ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝   ⛶ Free space: 341.5k (85%)
+                           ⛝ Autocompact buffer: 33k (8%)
+
+     Auto-compact window:  auto (400k tokens)
+
+     15 skills
+     /context all to expand
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts

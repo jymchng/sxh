@@ -7,3 +7,10 @@ package daemonlink
 const GateSendNow Gate = "turn_send_now"
 
 func init() { RegisterGate(GateSendNow, []string{"turn.send_now"}) }
+
+// GateSendNowHeld is turn.send_now {held: true} and the mid-turn delivery
+// of command turns submitted with delivery "mid_turn" (feature
+// send_now_held): Ctrl+X Ctrl+S with slash commands, as Claude Code
+// 2.1.341 (the turn is pushed to its end for a queued command; a custom
+// command or skill is delivered into the running turn).
+const GateSendNowHeld Gate = "send_now_held"

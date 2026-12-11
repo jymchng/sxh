@@ -3,6 +3,23 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-11 07:40 CET (status; agents must record everything)
+
+**Owner:** "where are we now?", then "Remember to tell the subagents, especially the one handling slash commands to record down its findings, record everything."
+
+**Answer:**
+- **Released:** v0.1.82, which contains:
+  - /artifacts and /skill-doctor run mid-turn;
+  - the tool alignments: unread edits, truncated reads with count_tokens, tool-result order and `<tool_use_error>`, the Shell line;
+  - soft line breaks and the "sxh" interrupt wording.
+- **On dev for v0.1.83:**
+  - API-key management (`sxh auth`, restart passing keys, warnings), after four security reviews;
+  - the silence nudge;
+  - `-p` with an open stdin.
+- **Merged into integration, checks running:** Ctrl+X Ctrl+S with slash commands as Claude Code 2.1.341 (14 live cases), the mid-turn class of every command, and the full "/" menu walk.
+- **Running:** each command's own text and dialogs, split into commands a–l and m–z.
+- **Done:** all three slash-command agents were told to record every finding in the repository: commands-audit.md rows, the knowledge base, and captures with notes.txt and bundle evidence. That covers what Claude Code does, what sxh did, what changed and the test, even where they already matched. This is now part of every brief.
+
 ## 2026-12-11 03:00 CET (/artifacts in Claude Code vs sxh; slash-command discrepancies; send now)
 
 **Owner:** "what is the behaviour of /artifacts in claude code vs in sxh?", then "in sxh it is queued but in claude code it is executed immediately. CAN WE PLEASE … FIX ALL THE DISCREPANCIES BETWEEN CLAUDE CODE AND SXH SLASH COMMANDS?" and "ctrl x ctrl s to send now doesn't work in sxh slashed command".
