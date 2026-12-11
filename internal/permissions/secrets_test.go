@@ -83,6 +83,8 @@ func TestStoredKeysClosedToTools(t *testing.T) {
 		"cd " + dir + "; head -c 200 *",
 		"cat $(echo ~/.sx)h/credentials.json",
 		"d=.sxh; cat ~/$d/cred*",
+		"cat ~/.sxh/$F",
+		`cat "$HOME/.sxh/"$(printf cred)entials.json`,
 		"f=~/.sxh/cred; cat ${f}entials.json",
 		"ln -s ~/.sxh /tmp/x && cat /tmp/x/credentials.json",
 		"cat /tmp/x/credentials-meta.json",
@@ -108,7 +110,8 @@ func TestStoredKeysClosedToTools(t *testing.T) {
 	}
 	// Unrelated work is untouched.
 	for _, cmd := range []string{"ls ~/.sxh", "cat ~/.sxh/settings.json", "grep -r TODO " + work, "cd " + work + " && cat main.go",
-		"security find-generic-password -s other-service -w", "secret-tool lookup service other", "echo $HOME", "cd ~"} {
+		"security find-generic-password -s other-service -w", "secret-tool lookup service other", "echo $HOME", "cd ~",
+		"mkdir -p .sxh/hooks; echo $TMPDIR", "test -e " + filepath.Join(dir, "sxh.db") + " && echo $TMPDIR"} {
 		if v := Evaluate(mk(ModeBypass, "Bash", shellFx, cmd), rs); v.Effect != Allow {
 			t.Errorf("%q: %+v", cmd, v)
 		}

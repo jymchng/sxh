@@ -2,6 +2,7 @@ package permissions
 
 import (
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
@@ -193,11 +194,14 @@ func secretShell(q Query) string {
 		return why
 	}
 	p := parseShell(cmd)
-	// A command that builds words at run time and names the folder.
-	if p.Opaque && !p.AssignOnly || strings.ContainsAny(cmd, "$`") {
+	// The folder completed at run time (~/.sxh/$f, "$HOME/.sxh/"$(…)), or
+	// kept in a variable (f=~/.sxh/cred; cat ${f}entials.json).
+	if strings.ContainsAny(cmd, "$`") {
 		for d := range dirs {
-			if strings.Contains(cmd, d) || strings.Contains(cmd, "/"+filepath.Base(d)) || strings.Contains(cmd, filepath.Base(d)+"/") {
-				return why
+			for _, sp := range dirSpellings(d, q.Home) {
+				if runtimeUse(cmd, sp) {
+					return why
+				}
 			}
 		}
 	}
@@ -357,4 +361,41 @@ func anyShortFlag(args []string, letters string) bool {
 		}
 	}
 	return false
+}
+
+// dirSpellings are the ways a command names folder d: its path, and
+// through ~, $HOME or ${HOME} when it is in home.
+func dirSpellings(d, home string) []string {
+	out := []string{d}
+	if home != "" && strings.HasPrefix(d, home+sep) {
+		rel := d[len(home)+1:]
+		out = append(out, "~/"+rel, "$HOME/"+rel, "${HOME}/"+rel)
+	}
+	return out
+}
+
+// assignRe finds a variable assignment's start before a value.
+var assignRe = regexp.MustCompile(`(^|[\s;&|(])[A-Za-z_][A-Za-z0-9_]*=["']?$`)
+
+// runtimeUse reports whether cmd names folder spelling sp with what
+// follows built at run time, or assigns it to a variable.
+func runtimeUse(cmd, sp string) bool {
+	for i := 0; ; {
+		j := strings.Index(cmd[i:], sp)
+		if j < 0 {
+			return false
+		}
+		at := i + j
+		rest := strings.TrimLeft(cmd[at+len(sp):], `"'`)
+		if strings.HasPrefix(rest, "/") {
+			rest = strings.TrimLeft(rest[1:], `"'`)
+		}
+		if strings.HasPrefix(rest, "$") || strings.HasPrefix(rest, "`") {
+			return true
+		}
+		if assignRe.MatchString(cmd[:at]) {
+			return true
+		}
+		i = at + len(sp)
+	}
 }
