@@ -206,3 +206,13 @@ func TestMaxProseWidth(t *testing.T) {
 		t.Fatalf("the code block was wrapped:\n%s", strings.Join(got, "\n"))
 	}
 }
+
+// REND-29: a single line break in an answer stays a line break, as Claude
+// Code 2.1.341 draws it (live 2026-12-11); a code span still joins.
+func TestSoftLineBreak(t *testing.T) {
+	got := mdPlain("Line 01 of the answer.\nLine 02 of the answer.\n- item one\n  continued\n\n`a\nb`", 80)
+	want := "Line 01 of the answer.\nLine 02 of the answer.\n\n- item one\n  continued\n\na b"
+	if got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}

@@ -2,7 +2,7 @@
 
   No result recorded for 1 call
   ⎿  $ sleep 20 && echo finished
-  ⎿  Interrupted · What should the agent do instead?
+  ⎿  Interrupted · What should sxh do instead?
 
 ❯ try again                                                                     
 
@@ -16,7 +16,7 @@
 
   Session resumed after a daemon restart.
 
-∷ Interrupted · What should the agent do instead?
+∷ Interrupted · What should sxh do instead?
 
 
 

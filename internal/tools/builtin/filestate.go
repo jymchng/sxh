@@ -3,18 +3,22 @@ package builtin
 import (
 	"container/list"
 	"crypto/sha256"
+	"fmt"
 	"os"
+	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 )
 
-// The read state of the file tools, per session, as Claude Code 2.1.336
-// keeps it (its readFileState): Edit and Write change an
-// existing file only when the session has read it with Read (or
-// written it with Edit or Write) and the file has not changed
-// on disk since. See docs/cc-parity/edit-grep.md.
+// The read state of the file tools, per session, as Claude Code keeps it
+// (its readFileState). Claude Code 2.1.341 (live 2026-12-11): Edit and
+// Write change a file the session never read (after the permission
+// prompt); a file the session read, whole or in part, must not have
+// changed on disk since, unless the Edit still applies (then a note
+// says so). See docs/cc-parity/edit-grep.md.
 //
 // Claude Code keeps an LRU cache of at most 5000 files per conversation
 // (BD=5000; 25 MiB of content, but it keeps the text of a file only up
@@ -49,13 +53,27 @@ type fileRead struct {
 	// partial: the read did not show the whole of what it asked for
 	// (Read cut it at max_bytes). Claude Code's isPartialView.
 	partial bool
+	// unseen: an Edit changed the file while the session had not seen
+	// all of it (never read, or read in part). Claude Code 2.1.341
+	// (live): the next Edit's result has no "file state is current"
+	// note, unless the file changed on disk meanwhile.
+	unseen bool
+	// shell: the session saw the file through Bash (`cat <file>`).
+	// Claude Code 2.1.341 (live): the next Edit's result has the "file
+	// state is current" note, whatever changed on disk since, and no
+	// staleness check applies.
+	shell bool
+	// noted is the modification time a Bash note last reported the file
+	// changed at (changedReadsNote): it is not named again until it
+	// changes again.
+	noted int64
 }
 
 // full reports whether the read showed the whole file (Claude Code KG:
 // no offset past the first line, not partial, and no limit or fewer
 // lines than the limit).
 func (r *fileRead) full() bool {
-	return r.offset <= 1 && !r.partial && r.limit == 0
+	return r.offset <= 1 && !r.partial && r.limit == 0 && !r.unseen
 }
 
 // sameText reports whether data is the text the session read.
@@ -156,6 +174,59 @@ func recordRead(sessionID, path string, data []byte, offset, limit int, partial 
 	withSessionFiles(sessionID, func(s *sessionFiles) { s.set(path, r) })
 }
 
+// catFile is the file a Bash command shows whole: `cat <file>`, one file
+// and nothing else (what Claude Code 2.1.341 was seen to count as a
+// read, live 2026-12-11; `head`, `grep` and `sed -n` are not).
+func catFile(command, dir string) string {
+	f := strings.Fields(command)
+	if len(f) != 2 || f[0] != "cat" || strings.HasPrefix(f[1], "-") || strings.ContainsAny(f[1], "|&;<>()$`'\"\\*?[]{}~") {
+		return ""
+	}
+	p := f[1]
+	if !filepath.IsAbs(p) {
+		p = filepath.Join(dir, p)
+	}
+	if r, err := filepath.EvalSymlinks(p); err == nil {
+		p = r
+	}
+	return p
+}
+
+// noteShellRead records that the session saw the whole file a Bash
+// command showed (catFile).
+func noteShellRead(sessionID, command, dir string) {
+	p := catFile(command, dir)
+	if sessionID == "" || p == "" {
+		return
+	}
+	data, err := os.ReadFile(p)
+	if err != nil {
+		return
+	}
+	st, err := os.Stat(p)
+	if err != nil || !st.Mode().IsRegular() {
+		return
+	}
+	t := normText(data)
+	r := fileRead{hash: sha256.Sum256([]byte(t)), size: len(t), mtime: mtimeMillis(st.ModTime()), shell: true}
+	withSessionFiles(sessionID, func(s *sessionFiles) { s.set(p, r) })
+}
+
+// recordUnseen remembers that an Edit wrote data to the file at path
+// while the session had not seen all of the file.
+func recordUnseen(sessionID, path string, data []byte) {
+	if sessionID == "" || path == "" {
+		return
+	}
+	st, err := os.Stat(path)
+	if err != nil || !st.Mode().IsRegular() {
+		return
+	}
+	t := normText(data)
+	r := fileRead{hash: sha256.Sum256([]byte(t)), size: len(t), mtime: mtimeMillis(st.ModTime()), unseen: true}
+	withSessionFiles(sessionID, func(s *sessionFiles) { s.set(path, r) })
+}
+
 // FileWasRead reports whether the session holds a read of the file at
 // path (symlink-free, absolute).
 func FileWasRead(sessionID, path string) bool {
@@ -194,7 +265,9 @@ func ForgetFileReads(sessionID string) {
 }
 
 // Claude Code's texts for a write the read state refuses (2.1.336,
-// word for word; "Read" is its read tool, Read here).
+// word for word; "Read" is its read tool, Read here). errNotRead is left
+// to NotebookEdit: Claude Code 2.1.341's Edit and Write change a file
+// the session never read (live 2026-12-11).
 const (
 	errNotRead           = "File has not been read yet. Read it first before writing to it."
 	errModifiedSinceRead = "File has been modified since read, either by the user or by a linter. Read it again before attempting to write it."
@@ -251,3 +324,53 @@ func FileReadWhole(sessionID, path string) bool {
 
 // FormatFileSize is Claude Code's file size text ("73 bytes", "394.5KB").
 func FormatFileSize(n int64) string { return humanBytes(n) }
+
+// writeCommandMarkers is Claude Code 2.1.341's WRITE_COMMAND_MARKERS: a
+// Bash command that looks like it rewrites files (an in-place edit, a
+// formatter or a fixer). After one, the result names the files the
+// session read that changed on disk since.
+var writeCommandMarkers = regexp.MustCompile(`--write|--fix|--in-place|--auto-correct|\bg?sed\b.*\s-[a-zA-Z]*i|\brun\s+format\b|\brun\s+fix\b|\b(yarn|pnpm)\s+format\b|\blint:file\b|\blint:fix\b|\bblack\b|\bisort\b|\bruff\s+format\b|\bcargo\s+(fmt|fix)\b|\brustfmt\b|\bgo\s+fmt\b|\bterraform\s+fmt\b|\bdprint\s+fmt\b|\bswiftformat\b|\bphpcbf\b`)
+
+// changedReadsNote is the note Claude Code 2.1.341 adds to the result of
+// a Bash command matching writeCommandMarkers when files the session read
+// changed on disk since (live 2026-12-11):
+//
+//	[This command modified 2 files you've previously read: sub/q.txt, s1.txt. Call Read before editing.]
+//
+// The files are listed in the order they were read, relative to dir when
+// inside it; a file is named once per change (live: a second rewriting
+// command names only the files it changed again). "" when the command does not match or no such file changed.
+func changedReadsNote(sessionID, command, dir string) string {
+	if sessionID == "" || !writeCommandMarkers.MatchString(command) {
+		return ""
+	}
+	var names []string
+	withSessionFiles(sessionID, func(s *sessionFiles) {
+		for el := s.order.Back(); el != nil; el = el.Prev() {
+			p := el.Value.(string)
+			st, err := os.Stat(p)
+			if err != nil {
+				continue
+			}
+			r, m := s.reads[p], mtimeMillis(st.ModTime())
+			if m <= max(r.mtime, r.noted) {
+				continue
+			}
+			r.noted = m
+			s.reads[p] = r
+			name := p
+			if rel, err := filepath.Rel(dir, p); err == nil && dir != "" && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+				name = rel
+			}
+			names = append(names, name)
+		}
+	})
+	if len(names) == 0 {
+		return ""
+	}
+	files := "files"
+	if len(names) == 1 {
+		files = "file"
+	}
+	return fmt.Sprintf("[This command modified %d %s you've previously read: %s. Call Read before editing.]", len(names), files, strings.Join(names, ", "))
+}
