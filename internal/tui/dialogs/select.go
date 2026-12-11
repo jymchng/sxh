@@ -45,6 +45,13 @@ type Select struct {
 	// to the widest label and two spaces apart (Claude Code's option
 	// descriptions), instead of after " · ".
 	DetailColumn bool
+	// DetailGap is the space between the labels and the detail column
+	// (0 = 2; Claude Code's /release-notes picker uses 3).
+	DetailGap int
+	// Room, when set, shows at most that many options, the window
+	// following the cursor, with "↑ N more" / "↓ N more" rows for the
+	// rest (Claude Code's long pickers). Offset is the window's start.
+	Room, Offset int
 }
 
 // NewSelect returns a Select focused on the first enabled option.
@@ -171,7 +178,27 @@ func (s *Select) View(th *theme.Theme, g *term.GlyphSet, w int) []string {
 			labelCol = max(labelCol, term.Width(term.Sanitize(o.Label, term.Inline)))
 		}
 	}
+	lo, hi := 0, len(s.Options)
+	if s.Room > 0 && len(s.Options) > s.Room {
+		if s.Cursor < s.Offset {
+			s.Offset = s.Cursor
+		}
+		if s.Cursor >= s.Offset+s.Room {
+			s.Offset = s.Cursor - s.Room + 1
+		}
+		s.Offset = min(max(s.Offset, 0), len(s.Options)-s.Room)
+		lo, hi = s.Offset, s.Offset+s.Room
+	}
+	more := func(glyph string, n int) string {
+		return "   " + th.Render(theme.Subtle, fmt.Sprintf("%s %d more", glyph, n))
+	}
+	if lo > 0 {
+		out = append(out, more(g.Up, lo))
+	}
 	for i, o := range s.Options {
+		if i < lo || i >= hi {
+			continue
+		}
 		num := fmt.Sprintf("%d. ", i+1)
 		if s.HideIndexes {
 			num = ""
@@ -227,7 +254,11 @@ func (s *Select) View(th *theme.Theme, g *term.GlyphSet, w int) []string {
 			if li == 0 {
 				row := " " + marker + th.Render(theme.Subtle, num) + styled
 				if o.Detail != "" && len(lines) == 1 && s.DetailColumn {
-					d := strings.Repeat(" ", labelCol-term.Width(l)+2) + o.Detail
+					gap := 2
+					if s.DetailGap > 0 {
+						gap = s.DetailGap
+					}
+					d := strings.Repeat(" ", labelCol-term.Width(l)+gap) + o.Detail
 					if room := w - term.Width(row); room > 1 && term.Width(d) > room {
 						d = term.Truncate(d, room)
 					}
@@ -248,6 +279,9 @@ func (s *Select) View(th *theme.Theme, g *term.GlyphSet, w int) []string {
 		if desc := term.Sanitize(o.Description, term.Inline); desc != "" {
 			out = append(out, indent+th.Render(theme.Subtle, term.Truncate(desc, avail)))
 		}
+	}
+	if hi < len(s.Options) {
+		out = append(out, more(g.Down, len(s.Options)-hi))
 	}
 	return out
 }

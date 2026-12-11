@@ -57,7 +57,7 @@ func init() {
 			}
 			notes := parseReleaseNotes(releaseNotes)
 			if len(notes) == 0 {
-				m.addNotice("See the full changelog at: " + releaseNotesURL)
+				m.addGlyphNotice("See the full changelog at: " + releaseNotesURL)
 				return nil
 			}
 			return m.Push(releaseNotesPicker(m, notes))
@@ -167,8 +167,13 @@ func releaseNotesPicker(m *Model, notes []releaseVersion) dialogs.Dialog {
 	}
 	sel := dialogs.NewSelect(opts)
 	sel.HideIndexes = true
+	// Claude Code 2.1.341 (live, captures/cc-2.1.341/slash-mz/cc-rn-*):
+	// the counts in a dim column three cells after the longest label,
+	// the list windowed to the pane with "↓ N more".
+	sel.DetailColumn, sel.DetailGap = true, 3
 	return &kit.Menu{
-		PaneID: releaseNotesID, Heading: "Release notes", Sel: sel, Hint: "enter to view · esc to close",
+		PaneID: releaseNotesID, Heading: "Release notes", Sel: sel, Scroll: true,
+		Hint: "↑/↓ to navigate · enter to view · esc to close",
 		Choose: func(o dialogs.Option) tea.Cmd {
 			var text string
 			if o.Value == "all" {
@@ -181,7 +186,9 @@ func releaseNotesPicker(m *Model, notes []releaseVersion) dialogs.Dialog {
 				text = releaseVersionText(notes[i])
 			}
 			if text != "" {
-				m.addNotice(text)
+				// "∷ Version X:" and the "· item" lines under it, dim
+				// italics (Claude Code's notice row).
+				m.addGlyphNotice(text)
 			}
 			return dialogs.Close(releaseNotesID, "")
 		},

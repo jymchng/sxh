@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -906,7 +907,9 @@ func TestGoldenReleaseNotes(t *testing.T) {
 	goldens(t, "release-notes", plainCfg, func(f *fixture) { f.command("/release-notes") })
 }
 
-// TestReleaseNotes: Claude Code 2.1.337's picker and notices.
+// TestReleaseNotes: Claude Code 2.1.341's picker and notices (live,
+// captures/cc-2.1.341/slash-mz/cc-rn-*): counts in a column three cells
+// after the longest label, "∷" notice rows.
 func TestReleaseNotes(t *testing.T) {
 	old := releaseNotes
 	releaseNotes = sampleChangelog
@@ -915,7 +918,7 @@ func TestReleaseNotes(t *testing.T) {
 	f.send(tea.WindowSizeMsg{Width: 80, Height: 40})
 	f.command("/release-notes")
 	// "Unreleased" and "0.1.0" (no "- " items) are not versions with notes.
-	f.mustContain("Release notes", "All versions", "2 versions", "Version 0.0.2", "1 item", "Version 0.0.1", "enter to view · esc to close")
+	f.mustContain("Release notes", "All versions    2 versions", "Version 0.0.2   1 item", "Version 0.0.1   1 item", "↑/↓ to navigate · enter to view · esc to close")
 	f.lacks("Unreleased")
 	f.lacks("Version 0.1.0")
 	f.key("down") // Version 0.0.2
@@ -923,7 +926,7 @@ func TestReleaseNotes(t *testing.T) {
 	if f.topID() != "" {
 		t.Fatal("the picker stayed open")
 	}
-	f.mustContain("Version 0.0.2:", "· Second.")
+	f.mustContain("∷ Version 0.0.2:\n  · Second.")
 	f.command("/release-notes")
 	f.key("enter") // All versions, oldest first
 	scr := f.screen()
@@ -940,7 +943,30 @@ func TestReleaseNotes(t *testing.T) {
 	// No notes: the changelog link.
 	releaseNotes = "# Changelog\n"
 	f.command("/release-notes")
-	f.mustContain("See the full changelog at:", "https://github.com/jymchng/sxh/blob/main/CHANGELOG.md")
+	f.mustContain("∷ See the full changelog at:", "https://github.com/jymchng/sxh/blob/main/CHANGELOG.md")
+}
+
+// Claude Code 2.1.341 (live, cc-rn-long): a long list is windowed to the
+// pane, "↓ N more" under it, and follows the cursor.
+func TestReleaseNotesLongListScrolls(t *testing.T) {
+	old := releaseNotes
+	var b strings.Builder
+	for i := 60; i > 0; i-- {
+		fmt.Fprintf(&b, "## 0.1.%d\n\n- item of 0.1.%d\n\n", i, i)
+	}
+	releaseNotes = b.String()
+	t.Cleanup(func() { releaseNotes = old })
+	f := plainCfg(t)
+	f.send(tea.WindowSizeMsg{Width: 80, Height: 30})
+	f.command("/release-notes")
+	f.mustContain("All versions     60 versions", "more", "↑/↓ to navigate · enter to view · esc to close")
+	if strings.Contains(f.screen(), "Version 0.1.1 ") {
+		t.Fatalf("the whole list is shown:\n%s", f.screen())
+	}
+	for i := 0; i < 60; i++ {
+		f.key("down")
+	}
+	f.mustContain("❯ Version 0.1.1 ", "↑ ")
 }
 
 func TestReleaseNotesParseTheRepositoryChangelog(t *testing.T) {
