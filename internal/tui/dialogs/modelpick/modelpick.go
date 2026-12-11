@@ -1042,3 +1042,6 @@ func (e *Effort) Height(env dialogs.Env, w int) int {
 func (e *Effort) View(env dialogs.Env, w, h int) []string {
 	return dialogs.Frame{RuleTok: theme.Rule, Margin: 2, Hint: e.hint()}.Render(env, e.body(env, w), w, h)
 }
+
+// PriceText is priceText for other views (the agents view's /model).
+func PriceText(m state.ModelInfo) string { return priceText(m) }

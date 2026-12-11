@@ -20,6 +20,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/composer"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
+	"github.com/sxh-io/sxh/internal/tui/dialogs/modelpick"
 	"github.com/sxh-io/sxh/internal/tui/hub"
 	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/state"
@@ -211,6 +212,7 @@ func (m *Model) openHub(root bool) {
 		Root: root, Live: m.feedLive(), Motion: m.o.Motion, Prefs: m.loadHubPrefs(),
 		Effort: m.newSessionEffort(model), Mode: m.s.PermissionMode(),
 		ModelName: m.hubModelName, EffortFor: m.newSessionEffort,
+		Models: m.hubPickModels(), CanFast: m.gate(gateFastMode), Fast: m.newSessionFast(),
 		CanShell: m.gate(string(daemonlink.GateShell)), CanWorktree: m.gate(string(daemonlink.GateWorktreeSessions)) || m.bgIsolates(),
 		NameSource: m.gate(string(daemonlink.GateNameSource)),
 		Intent:     m.gate(string(daemonlink.GateOverview)) && m.gate(string(daemonlink.GateOverviewIntent)),
@@ -650,6 +652,13 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 				err = asAttached(ctx, link, own, info.ID, daemonlink.RoleController, func() error {
 					if len(changes) > 0 {
 						if _, err := link.Configure(ctx, info.ID, changes); err != nil {
+							return err
+						}
+					}
+					if r.Fast != "" {
+						// /fast in the agents view: new sessions from
+						// it start with fast mode on or off.
+						if err := link.Call(ctx, "session.fast_mode", map[string]any{"session_id": info.ID, "mode": r.Fast}, nil); err != nil {
 							return err
 						}
 					}
@@ -1561,4 +1570,39 @@ func (m *Model) newSessionEffort(model string) string {
 		return info.DefaultEffort
 	}
 	return "high"
+}
+
+// hubPickModels are the agents view's /model rows, Claude Code 2.1.341's
+// `opus · Opus 5.5 · Best for everyday, complex tasks · $4/$20 per
+// Mtok`: each catalogue model by its first alias (else its id), its
+// name, description and price.
+func (m *Model) hubPickModels() []hub.PickModel {
+	var out []hub.PickModel
+	for _, info := range state.ModelCatalog(m.s) {
+		name := info.Model
+		if len(info.Aliases) > 0 {
+			name = info.Aliases[0]
+		}
+		var detail []string
+		if d := headerModelName(state.ModelCatalog(m.s), info.Provider, info.Model); d != name {
+			detail = append(detail, d)
+		}
+		if info.Description != "" {
+			detail = append(detail, info.Description)
+		}
+		if p := modelpick.PriceText(info); info.Priced && p != "" {
+			detail = append(detail, p)
+		}
+		out = append(out, hub.PickModel{Name: name, Detail: strings.Join(detail, " · ")})
+	}
+	return out
+}
+
+// newSessionFast is whether new sessions start in fast mode: the saved
+// /fast choice ("on" or "off").
+func (m *Model) newSessionFast() string {
+	if m.prefs != nil && m.prefs.Bool(prefs.FastMode, false) {
+		return "on"
+	}
+	return "off"
 }

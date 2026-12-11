@@ -138,11 +138,14 @@ type (
 	// Text as a shell job (session.shell) instead of a turn.
 	DispatchIntent struct {
 		Model, Effort, Mode string
-		Worktree            bool
-		Workspace           string // "" = the hub's workspace
-		Shell               bool
-		Text                string
-		Attach              bool
+		// Fast is "on" or "off" when /fast set it for new sessions
+		// from this view ("" = the configured default).
+		Fast      string
+		Worktree  bool
+		Workspace string // "" = the hub's workspace
+		Shell     bool
+		Text      string
+		Attach    bool
 		// Name is the session's title when the form gave one.
 		Name string
 	}
@@ -240,7 +243,13 @@ type Options struct {
 	// a model that takes none (nil: Effort).
 	EffortFor func(model string) string
 	// Ultracode: new sessions start in ultracode.
-	Ultracode     bool
+	Ultracode bool
+	// Models are the /model picker's rows; Fast is whether new sessions
+	// start in fast mode ("on" or "off", "" when unknown); CanFast
+	// offers /fast.
+	Models        []PickModel
+	Fast          string
+	CanFast       bool
 	Version       string
 	DaemonVersion string
 	CanSubmit     bool
@@ -305,6 +314,7 @@ type Options struct {
 // for the session the user came from.
 type Defaults struct {
 	Model, Effort, Mode string
+	Fast                string // "on", "off" or "" (the configured default)
 	Isolate             string // "worktree" (default, as Claude Code), "shared" or "ask"
 	Workspace           string // "" = the hub's workspace
 	// Title names the next session (one dispatch; "" = named after its
@@ -408,6 +418,7 @@ type Hub struct {
 	renamed map[string]pendingName
 	// confirm is a pending confirmation (archive a whole group).
 	confirm *confirmation
+	pick    *picker // the /model, /effort or /fast chooser
 	// helpOpen shows every hub key in place of the list (F1); shortcuts
 	// shows Claude Code's shortcut grid in place of the footer (?).
 	helpOpen  bool
@@ -523,7 +534,8 @@ func New(o Options) *Hub {
 func hubCommands() []composer.MenuItem {
 	return []composer.MenuItem{
 		{Name: "model", ArgHint: "<model> | default", Description: "Model of the sessions the hub starts"},
-		{Name: "effort", ArgHint: "low | medium | high | xhigh | max | auto", Description: "Effort of the sessions the hub starts"},
+		{Name: "effort", ArgHint: "low | medium | high | xhigh | max | default", Description: "Effort of the sessions the hub starts"},
+		{Name: "fast", ArgHint: "[on|off]", Description: "Fast mode of the sessions the hub starts"},
 		{Name: "mode", ArgHint: "default | acceptEdits | plan | bypassPermissions | dontAsk", Description: "Permission mode of the sessions the hub starts"},
 		{Name: "isolate", ArgHint: "worktree | shared | ask", Description: "Start sessions in a new git worktree, in the shared workspace, or ask each time"},
 		{Name: "new", Description: "Set every default of the next session in one form"},
@@ -531,7 +543,7 @@ func hubCommands() []composer.MenuItem {
 	}
 }
 
-var hubCommandNames = map[string]bool{"model": true, "effort": true, "mode": true, "isolate": true, "new": true, "resume": true}
+var hubCommandNames = map[string]bool{"model": true, "effort": true, "fast": true, "mode": true, "isolate": true, "new": true, "resume": true}
 
 // SetAgents gives the "@" completion its agents (agent.definitions.list).
 func (h *Hub) SetAgents(list []composer.Mention) { h.agents, h.agentsSet = list, true }
@@ -1438,6 +1450,10 @@ func (h *Hub) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, 
 	}
 	escClear := h.escClear
 	h.escClear = false
+	if h.pick != nil {
+		h.pickerKey(key)
+		return true, nil
+	}
 	if h.confirm != nil {
 		return true, h.answerConfirm(a == ActOpen || a == ActDispOpen)
 	}
@@ -1799,6 +1815,10 @@ func (h *Hub) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
 	}
 	h.escClear = false
 	k := msg.Keystroke()
+	if h.pick != nil {
+		h.pickerKey(k)
+		return true, nil
+	}
 	if h.confirm != nil {
 		if c := h.confirm; (k == "n" || k == "N") && c.no != nil {
 			h.confirm = nil
@@ -1925,7 +1945,7 @@ func (h *Hub) dispatch(attach bool) tea.Cmd {
 	if t, ok := take(h.in); ok {
 		text = strings.TrimSpace(t)
 	}
-	in := DispatchIntent{Text: text, Attach: attach || h.def.Foreground, Shell: shell, Model: h.def.Model, Effort: h.def.Effort, Mode: h.def.Mode, Name: h.def.Title}
+	in := DispatchIntent{Text: text, Attach: attach || h.def.Foreground, Shell: shell, Model: h.def.Model, Effort: h.def.Effort, Mode: h.def.Mode, Fast: h.def.Fast, Name: h.def.Title}
 	h.def.Title = "" // the title is the next session's only
 	in.Workspace, in.Text = h.dispatchWorkspace(in.Text)
 	if in.Workspace == "" {
@@ -1994,7 +2014,11 @@ func (h *Hub) hubCommand(name, args, typed string) tea.Cmd {
 	case "model":
 		switch strings.ToLower(arg) {
 		case "":
-			h.say("new sessions use " + h.newSessionModel() + " · /model <name> changes it")
+			if len(h.o.Models) == 0 {
+				h.say("new sessions use " + h.newSessionModel() + " · /model <name> changes it")
+				return nil
+			}
+			h.openPicker("model")
 			return nil
 		case "default":
 			h.def.Model = ""
@@ -2014,6 +2038,8 @@ func (h *Hub) hubCommand(name, args, typed string) tea.Cmd {
 		return nil
 	case "effort":
 		switch l := strings.ToLower(arg); l {
+		case "":
+			h.openPicker("effort")
 		case "low", "medium", "high", "xhigh", "max":
 			h.def.Effort = l
 			h.say("Effort set to " + l + " for new sessions from this window (not saved)")
@@ -2023,6 +2049,26 @@ func (h *Hub) hubCommand(name, args, typed string) tea.Cmd {
 		default:
 			h.restore(typed)
 			h.say("Unknown effort '" + arg + "'. Use low, medium, high, xhigh, max, or default")
+		}
+		return nil
+	case "fast":
+		if !h.o.CanFast {
+			h.restore(typed)
+			h.say(h.unavailableCommand(name))
+			return nil
+		}
+		switch l := strings.ToLower(arg); l {
+		case "":
+			h.openPicker("fast")
+		case "on", "off":
+			h.def.Fast = l
+			h.say("Fast mode " + l + " for new sessions from this window (not saved)")
+		case "default":
+			h.def.Fast = ""
+			h.say("Fast mode for new sessions reset to " + nonEmpty(h.o.Fast, "off"))
+		default:
+			h.restore(typed)
+			h.say("Unknown /fast option '" + arg + "'. Use on, off, or default")
 		}
 		return nil
 	case "mode":
@@ -3019,10 +3065,14 @@ func (h *Hub) View(env dialogs.Env, w, hgt int) []string {
 	}
 	h.syncMentions()
 	menu := []string(nil)
-	if h.menuOpen() {
+	if h.pick != nil {
+		bottom, cy = h.pickerView(env, w), -1
+	} else if h.menuOpen() {
 		menu = h.in.MenuView(w, min(8, max(hgt/3, 3)))
 	}
 	switch {
+	case h.pick != nil:
+		// The picker takes the input, hint and footer rows.
 	case len(menu) > 0:
 		bottom = append(bottom, menu...) // the "/" or "@" completions take the hint and footer rows
 	case h.confirm != nil:
@@ -3034,7 +3084,7 @@ func (h *Hub) View(env dialogs.Env, w, hgt int) []string {
 		}
 		bottom = append(bottom, "  "+th.Render(tok, term.Truncate(arrows(g, term.Sanitize(h.Notice(now), term.Inline)), w-2)))
 	}
-	if len(menu) == 0 {
+	if len(menu) == 0 && h.pick == nil {
 		switch {
 		case h.shortcuts && h.confirm == nil && !h.helpOpen:
 			bottom = append(bottom, h.shortcutsView(env, w)...)
