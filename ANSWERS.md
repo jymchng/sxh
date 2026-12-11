@@ -3,6 +3,14 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-11 (small terminals: follow Claude Code?)
+
+**Question to the owner:** below 12 rows sxh replaces every screen with "Terminal too small" (TERM-11), while Claude Code still draws the agents view at 8 rows. Should the minimum height change so sxh keeps drawing below 12 rows as Claude Code does?
+
+**Owner:** "Yes, follow claude code."
+
+**Answer:** The a–l agent will study live what Claude Code 2.1.341 draws in the main view and the agents view at small heights and widths, remove sxh's cutoff wherever Claude Code keeps drawing, match it row for row, and update TERM-11.
+
 ## 2026-12-11 (are the agents pushing regularly?)
 
 **Owner:** "are they pushing and committing regularly", "have they been pushing for the last 2 hrs?", "i just want to know if they had been pushing 2 hours ago?"
