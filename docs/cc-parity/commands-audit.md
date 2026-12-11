@@ -1536,3 +1536,67 @@ sxh's own commands, which Claude Code does not have: `/approvals`,
 `/profile`, `/remember`, `/remove-dir`, `/steer`, `/stop-agents`,
 `/todos`, `/unqueue`, and the hidden test commands `/midturn-async` and
 `/midturn-probe`.
+
+## 11. Claude Code 2.1.341 against sxh (2026-12-11, worktree-agent-slashmid)
+
+Owner request (2026-12-11): every slash command Claude Code 2.1.341 has
+that sxh lacks, other than account, login and telemetry, listed and not
+built.
+
+Sources:
+
+- **Live `/` menu** of 2.1.341: tmux 160×60, isolated HOME and config,
+  parity stub, dummy key, Anthropic's hosts unreachable. Walked row by
+  row with Down, 82 rows in all. Of these, 2 are the test project's own
+  (`/hello` command, `/myskill` skill), 62 are built-in commands and 18
+  are bundled skills or workflows. Capture:
+  [captures/cc-2.1.341/slash-menu.txt](captures/cc-2.1.341/slash-menu.txt).
+- **Registry**: §10 (2.1.339) plus
+  [diff-2.1.339-2.1.341.md](diff-2.1.339-2.1.341.md). The `-p` command
+  list (`system/init.slash_commands`) is identical between the two
+  versions. The only new command is `/buddy`.
+- **sxh**: `commands.All()` (80 entries with aliases) and the bundled
+  skills in internal/bundledskills, internal/codereview and
+  internal/workflow.
+
+### The visible menu
+
+Every row of the 2.1.341 menu exists in sxh, except three that sxh
+answers with Claude Code's `∷ /<name> isn't available with <provider>.`
+line (`ccServiceCommands`, CMD-49/CMD-76):
+
+- `/login` and `/logout`: the Anthropic account;
+- `/mobile` (aliases `ios`, `android`): the QR code for the Claude
+  mobile app.
+
+The bundled skills and workflows in the menu are all present in sxh:
+
+- /batch, /claude-api, /dataviz, /doctor, /fewer-permission-prompts,
+  /init, /loop, /plugin-authoring, /run, /run-skill-generator,
+  /update-config and /verify (internal/bundledskills);
+- /code-review, /simplify and /security-review (internal/codereview);
+- /debug (bundledskills/debug.go);
+- /workflow-authoring and /deep-research (internal/workflow).
+
+### Hidden or gated commands sxh does not build
+
+| Command | Why it is missing or unavailable | sxh |
+|---|---|---|
+| /buddy | New in 2.1.341: a pet beside the prompt (built-in mod). Gated: it is not in the `-p` list and did not appear in the isolated session. | Unknown command. Owner question Q3. |
+| /advisor | Uses an Anthropic advisor model. | isn't available |
+| /chrome, /claude-in-chrome | Need the Claude in Chrome extension. | isn't available |
+| /desktop | Needs the Claude desktop app. | isn't available |
+| /install-github-app, /install-slack-app | Install Anthropic's apps. | isn't available |
+| /import | Imports into an Anthropic account. | isn't available |
+| /remote-env, /remote-control, /teleport, /web-setup | Need Anthropic's cloud sessions. | isn't available |
+| /ultrareview | Runs in Anthropic's cloud. | isn't available |
+| /voice | Uses Anthropic's voice service. | isn't available |
+| /setup-bedrock, /setup-vertex | Set up Anthropic's models on Bedrock or Vertex. | isn't available |
+| /ultraplan, /restart, /daemon, /session (alias remote), /project, /access, /use-case, /brief, /install, /version, /cloud-plugins, /wellbeing, /pause-memory, /design-consent, /design-revoke | Gated, `isEnabled` false, or claude.ai only. Claude Code itself answers `Unknown command` in a session like sxh's (live, §10). | Unknown command, as Claude Code |
+| /stickers, /radio | Built-in novelties. | Hidden stubs (owner decision) |
+| /upgrade, /usage-credits, /passes, /pro-trial-expired, /rate-limit-options, /extra-usage, /limit-reset, /design-login, /privacy-settings | Account, plan or privacy settings of an Anthropic account. | Out of scope (account); isn't available or unknown, as in §10 |
+
+Every command typed mid-turn is placed in a mid-turn class in
+[knowledge/14-tui.md](knowledge/14-tui.md), "Slash commands typed
+mid-turn". This includes the 11 extra commands checked live on
+2026-12-11, all queued (b).

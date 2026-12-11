@@ -48,3 +48,23 @@ d1-mix-prompt-context  prompt, /context, prompt queued, then the key: both
                     turn ends, then /context runs.
 e3-context-then-prompt /context then a prompt queued: the same (the prompt is
                     delivered, /context runs after the turn).
+
+Request shape (stub request log): the command blocks of a4/b2 are appended
+as text blocks to the user message holding the moved shell's tool_result
+(not a user message of their own). Screen after the turn (a4, d1):
+"Ran 1 shell command" for the moved shell, and the summary row ends
+"· 1 shell still running".
+
+sxh after COMP-41 (live 2026-12-11, same stub and project):
+- s-a1 typed /context: shell moved, turn ended, /context ran; the same.
+- s2-c2 queued `!echo hi`: "No result recorded for 1 call /
+  ⎿ Interrupted" with no question at once, `! echo hi ⎿ hi`, the answer;
+  the same as c2.
+- s3-a4 typed /hello world: "Ran 1 shell command", "❯ /hello world", the
+  answer, "✻ … · 1 shell still running"; the request carries the tool
+  result, the command tags and the prompt in one user message; the same
+  as a4.
+- s2-prompt (plain prompt sent now): the same grouping and suffix (both
+  were wrong before COMP-41 for prompts too).
+At 1.5 s after the key sxh's screen sometimes still shows the Queued row
+(the machine was under load average ~100); the end state matches.

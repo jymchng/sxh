@@ -113,6 +113,14 @@ The shell moved for the input stays in its activity group: `Running 1 shell comm
 
 The cut tool call reads `⎿  Interrupted` with no question as soon as the cancel starts (c2-bang-queued, 1-at). sxh: matching (the TUI marks the turn interrupted_by send_now on the `turn.send_now` event `fell_back_to_cancel` / `stopped_for_commands`, internal/tui/state/reduce_sendnow.go).
 
+Test notes (2026-12-11, worktree-agent-slashmid; the machine had a load average of about 100):
+
+- `TestLiveQueueTakeBack` (internal/tui/app/integration_tui2_test.go) failed twice in grouped runs: once with "draft after take-back = """, once with "timeout waiting for the queued turn". The screen showed the turn already past its `sleep 4` tool. It passed alone, and again in the final run of the filtered set. It is load timing: the 4 s tool can end before the second prompt is queued. It does not touch the send-now code.
+- The full `internal/server` package hit the default 10-minute `go test` timeout once. `-run 'SendNow|Submit|Turn|Capabilit|Feature'` passed in 110 s.
+- Same load: Claude Code shows the moved shell and the command row within 1.5 s of the key; sxh sometimes still shows the Queued row then. The end state is the same.
+
+The full 2.1.341 "/" menu (82 rows) and the hidden or gated commands sxh does not build are in [commands-audit.md §11](../commands-audit.md).
+
 #### Slash commands typed mid-turn (2.1.341, live 2026-12-10)
 
 Claude Code 2.1.341 driven in tmux against the parity stub (isolated
