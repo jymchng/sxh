@@ -1,0 +1,449 @@
+ok  	github.com/sxh-io/sxh/internal/tui/anim	0.306s
+--- FAIL: TestQueueSelectedRowColour (0.00s)
+    compq_test.go:256: queue view lacks "\x1b[38;5;153m❯ fix b\x1b[m":
+        
+        [38;5;246;48;5;237m  fix a                                                                         [m
+        [38;5;153;48;5;237m❯[m[38;5;153;48;5;237m fix b                                                                         [m
+        [38;5;246m  ⎿  Queued[m
+        
+        [38;5;179m· [m[38;5;222mT[m[38;5;179mrawling…[m [38;5;246m(0s)[m
+--- FAIL: TestGoldenScreens (1.50s)
+    --- FAIL: TestGoldenScreens/queued-notice/120x40 (0.00s)
+        golden_test.go:100: golden testdata/golden/queued-notice_120x40.plain.golden mismatch
+            --- want
+            ▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxhd v0.1.0
+             ▀▀▄   █   █▀▀▄  ~/src/calc
+            ▀▀▀  ▄▀ ▀▄ ▀  ▀
+            
+            
+            ❯ add a mod() function to calc.py next to div(), then run the tests
+            
+            ● Read(calc.py)
+              ⎿  def add(a, b):
+                     return a + b
+            
+                 … +2 lines (ctrl+o to expand)
+            
+            ● I'll add mod() directly under div() with the same zero check.
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            ❯ also add a docstring
+              ⎿  Queued
+            
+            · Tailing… (12s)
+            
+            ───────────────────────────────────────────────────────────────────────────────────────────────────────────── calc-mod ─
+            ❯ Press up to edit queued messages
+            ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+              esc to interrupt
+            
+            --- got
+            ▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxhd v0.1.0
+             ▀▀▄   █   █▀▀▄  ~/src/calc
+            ▀▀▀  ▄▀ ▀▄ ▀  ▀
+            
+            
+            ❯ add a mod() function to calc.py next to div(), then run the tests
+            
+              Read 1 file (ctrl+o to expand)
+            
+            ● I'll add mod() directly under div() with the same zero check.
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            ❯ also add a docstring
+              ⎿  Queued
+            
+            · Tailing… (12s · no response for 12s)
+            
+            ───────────────────────────────────────────────────────────────────────────────────────────────────────────── calc-mod ─
+            ❯ Press up to edit queued messages
+            ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+              esc to interrupt
+        golden_test.go:101: golden testdata/golden/queued-notice_120x40.ansi.golden mismatch
+            --- want
+            [38;5;179m▄▀▀▀ ▀▄ ▄▀ █   [m  [38;5;231msxh v0.1.0 · sxhd v0.1.0[m
+            [38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;246m~/src/calc[m
+            [38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m
+            
+            
+            [48;5;237m❯ add a mod() function to calc.py next to div(), then run the tests                                                     [m
+            
+            [38;5;114m●[m [1mRead[m(calc.py)
+              [38;5;246m⎿[m  def add(a, b):
+                     return a + b
+                 
+                 [38;5;246m… +2 lines (ctrl+o to expand)[m
+            
+            [38;5;231m●[m I'll add [38;5;153mmod()[m directly under [38;5;153mdiv()[m with the same zero check.
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            [38;5;246m❯ also add a docstring[m
+            [38;5;246m  ⎿  Queued[m
+            
+            [38;5;179m· Tailing…[m [38;5;246m(12s)[m
+            
+            [38;5;244m───────────────────────────────────────────────────────────────────────────────────────────────────────────── calc-mod ─[m
+            [38;5;246m❯[m [38;5;246mPress up to edit queued messages[m
+            [38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m
+              [38;5;246mesc to interrupt[m
+            
+            --- got
+            [38;5;179m▄▀▀▀ ▀▄ ▄▀ █   [m  [38;5;231msxh v0.1.0 · sxhd v0.1.0[m
+            [38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;246m~/src/calc[m
+            [38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m
+            
+            
+            [38;5;255;48;5;237m❯ add a mod() function to calc.py next to div(), then run the tests                                                     [m
+            
+              [38;5;246mRead 1 file (ctrl+o to expand)[m
+            
+            [38;5;231m●[m I'll add [38;5;153mmod()[m directly under [38;5;153mdiv()[m with the same zero check.
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            
+            [38;5;246;48;5;237m❯ also add a docstring                                                                                                  [m
+            [38;5;246m  ⎿  Queued[m
+            
+            [38;5;210m· [m[38;5;210mTailing…[m [38;5;246m(12s · no response for 12s)[m
+            
+            [38;5;244m───────────────────────────────────────────────────────────────────────────────────────────────────────────── calc-mod ─[m
+            [38;5;246m❯[m [38;5;246mPress up to edit queued messages[m
+            [38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m
+              [38;5;246mesc to interrupt[m
+    --- FAIL: TestGoldenScreens/queued-notice/80x24 (0.08s)
+        golden_test.go:100: golden testdata/golden/queued-notice_80x24.plain.golden mismatch
+            --- want
+            ▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxhd v0.1.0
+             ▀▀▄   █   █▀▀▄  ~/src/calc
+            ▀▀▀  ▄▀ ▀▄ ▀  ▀
+            
+            
+            ❯ add a mod() function to calc.py next to div(), then run the tests
+            
+            ● Read(calc.py)
+              ⎿  def add(a, b):
+                     return a + b
+            
+                 … +2 lines (ctrl+o to expand)
+            
+            ● I'll add mod() directly under div() with the same zero check.
+            
+            ❯ also add a docstring
+              ⎿  Queued
+            
+            · Tailing… (12s)
+            
+            ───────────────────────────────────────────────────────────────────── calc-mod ─
+            ❯ Press up to edit queued messages
+            ────────────────────────────────────────────────────────────────────────────────
+              esc to interrupt
+            
+            --- got
+            ▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxhd v0.1.0
+             ▀▀▄   █   █▀▀▄  ~/src/calc
+            ▀▀▀  ▄▀ ▀▄ ▀  ▀
+            
+            
+            ❯ add a mod() function to calc.py next to div(), then run the tests
+            
+              Read 1 file (ctrl+o to expand)
+            
+            ● I'll add mod() directly under div() with the same zero check.
+            
+            
+            
+            
+            
+            ❯ also add a docstring
+              ⎿  Queued
+            
+            · Tailing… (12s · no response for 12s)
+            
+            ───────────────────────────────────────────────────────────────────── calc-mod ─
+            ❯ Press up to edit queued messages
+            ────────────────────────────────────────────────────────────────────────────────
+              esc to interrupt
+        golden_test.go:101: golden testdata/golden/queued-notice_80x24.ansi.golden mismatch
+            --- want
+            [38;5;179m▄▀▀▀ ▀▄ ▄▀ █   [m  [38;5;231msxh v0.1.0 · sxhd v0.1.0[m
+            [38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;246m~/src/calc[m
+            [38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m
+            
+            
+            [48;5;237m❯ add a mod() function to calc.py next to div(), then run the tests             [m
+            
+            [38;5;114m●[m [1mRead[m(calc.py)
+              [38;5;246m⎿[m  def add(a, b):
+                     return a + b
+                 
+                 [38;5;246m… +2 lines (ctrl+o to expand)[m
+            
+            [38;5;231m●[m I'll add [38;5;153mmod()[m directly under [38;5;153mdiv()[m with the same zero check.
+            
+            [38;5;246m❯ also add a docstring[m
+            [38;5;246m  ⎿  Queued[m
+            
+            [38;5;179m· Tailing…[m [38;5;246m(12s)[m
+            
+            [38;5;244m───────────────────────────────────────────────────────────────────── calc-mod ─[m
+            [38;5;246m❯[m [38;5;246mPress up to edit queued messages[m
+            [38;5;244m────────────────────────────────────────────────────────────────────────────────[m
+              [38;5;246mesc to interrupt[m
+            
+            --- got
+            [38;5;179m▄▀▀▀ ▀▄ ▄▀ █   [m  [38;5;231msxh v0.1.0 · sxhd v0.1.0[m
+            [38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;246m~/src/calc[m
+            [38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m
+            
+            
+            [38;5;255;48;5;237m❯ add a mod() function to calc.py next to div(), then run the tests             [m
+            
+              [38;5;246mRead 1 file (ctrl+o to expand)[m
+            
+            [38;5;231m●[m I'll add [38;5;153mmod()[m directly under [38;5;153mdiv()[m with the same zero check.
+            
+            
+            
+            
+            
+            [38;5;246;48;5;237m❯ also add a docstring                                                          [m
+            [38;5;246m  ⎿  Queued[m
+            
+            [38;5;210m· [m[38;5;210mTailing…[m [38;5;246m(12s · no response for 12s)[m
+            
+            [38;5;244m───────────────────────────────────────────────────────────────────── calc-mod ─[m
+            [38;5;246m❯[m [38;5;246mPress up to edit queued messages[m
+            [38;5;244m────────────────────────────────────────────────────────────────────────────────[m
+              [38;5;246mesc to interrupt[m
+    --- FAIL: TestGoldenScreens/queued-notice/60x20 (0.00s)
+        golden_test.go:100: golden testdata/golden/queued-notice_60x20.plain.golden mismatch
+            --- want
+              the tests
+            
+            ● Read(calc.py)
+              ⎿  def add(a, b):
+                     return a + b
+            
+                 … +2 lines (ctrl+o to expand)
+            
+            ● I'll add mod() directly under div() with the same zero
+              check.
+            
+            ❯ also add a docstring
+              ⎿  Queued
+            
+            · Tailing… (12s)
+            
+            ───────────────────────────────────────────────── calc-mod ─
+            ❯ Press up to edit queued messages
+            ────────────────────────────────────────────────────────────
+              esc to interrupt
+            
+            --- got
+            ▀▀▀  ▄▀ ▀▄ ▀  ▀
+            
+            
+            ❯ add a mod() function to calc.py next to div(), then run
+              the tests
+            
+              Read 1 file (ctrl+o to expand)
+            
+            ● I'll add mod() directly under div() with the same zero
+              check.
+            
+            ❯ also add a docstring
+              ⎿  Queued
+            
+            · Tailing… (12s · no response for 12s)
+            
+            ───────────────────────────────────────────────── calc-mod ─
+            ❯ Press up to edit queued messages
+            ────────────────────────────────────────────────────────────
+              esc to interrupt
+        golden_test.go:101: golden testdata/golden/queued-notice_60x20.ansi.golden mismatch
+            --- want
+            [48;5;237m  the tests                                                 [m
+            
+            [38;5;114m●[m [1mRead[m(calc.py)
+              [38;5;246m⎿[m  def add(a, b):
+                     return a + b
+                 
+                 [38;5;246m… +2 lines (ctrl+o to expand)[m
+            
+            [38;5;231m●[m I'll add [38;5;153mmod()[m directly under [38;5;153mdiv()[m with the same zero
+              check.
+            
+            [38;5;246m❯ also add a docstring[m
+            [38;5;246m  ⎿  Queued[m
+            
+            [38;5;179m· Tailing…[m [38;5;246m(12s)[m
+            
+            [38;5;244m───────────────────────────────────────────────── calc-mod ─[m
+            [38;5;246m❯[m [38;5;246mPress up to edit queued messages[m
+            [38;5;244m────────────────────────────────────────────────────────────[m
+              [38;5;246mesc to interrupt[m
+            
+            --- got
+            [38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m
+            
+            
+            [38;5;255;48;5;237m❯ add a mod() function to calc.py next to div(), then run   [m
+            [38;5;255;48;5;237m  the tests                                                 [m
+            
+              [38;5;246mRead 1 file (ctrl+o to expand)[m
+            
+            [38;5;231m●[m I'll add [38;5;153mmod()[m directly under [38;5;153mdiv()[m with the same zero
+              check.
+            
+            [38;5;246;48;5;237m❯ also add a docstring                                      [m
+            [38;5;246m  ⎿  Queued[m
+            
+            [38;5;210m· [m[38;5;210mTailing…[m [38;5;246m(12s · no response for 12s)[m
+            
+            [38;5;244m───────────────────────────────────────────────── calc-mod ─[m
+            [38;5;246m❯[m [38;5;246mPress up to edit queued messages[m
+            [38;5;244m────────────────────────────────────────────────────────────[m
+              [38;5;246mesc to interrupt[m
+    --- FAIL: TestGoldenScreens/queued-notice/40x12 (0.00s)
+        golden_test.go:100: golden testdata/golden/queued-notice_40x12.plain.golden mismatch
+            --- want
+            
+            ● I'll add mod() directly under div()
+              with the same zero check.
+            
+            ❯ also add a docstring
+              ⎿  Queued
+            
+            · Tailing… (12s)
+            ───────────────────────────── calc-mod ─
+            ❯ Press up to edit queued messages
+            ────────────────────────────────────────
+              esc to interrupt
+            
+            --- got
+            
+            ● I'll add mod() directly under div()
+              with the same zero check.
+            
+            ❯ also add a docstring
+              ⎿  Queued
+            
+            · Tailing… (12s · no response for 12s)
+            ───────────────────────────── calc-mod ─
+            ❯ Press up to edit queued messages
+            ────────────────────────────────────────
+              esc to interrupt
+        golden_test.go:101: golden testdata/golden/queued-notice_40x12.ansi.golden mismatch
+            --- want
+            
+            [38;5;231m●[m I'll add [38;5;153mmod()[m directly under [38;5;153mdiv()[m
+              with the same zero check.
+            
+            [38;5;246m❯ also add a docstring[m
+            [38;5;246m  ⎿  Queued[m
+            
+            [38;5;179m· Tailing…[m [38;5;246m(12s)[m
+            [38;5;244m───────────────────────────── calc-mod ─[m
+            [38;5;246m❯[m [38;5;246mPress up to edit queued messages[m
+            [38;5;244m────────────────────────────────────────[m
+              [38;5;246mesc to interrupt[m
+            
+            --- got
+            
+            [38;5;231m●[m I'll add [38;5;153mmod()[m directly under [38;5;153mdiv()[m
+              with the same zero check.
+            
+            [38;5;246;48;5;237m❯ also add a docstring                  [m
+            [38;5;246m  ⎿  Queued[m
+            
+            [38;5;210m· [m[38;5;210mTailing…[m [38;5;246m(12s · no response for 12s)[m
+            [38;5;244m───────────────────────────── calc-mod ─[m
+            [38;5;246m❯[m [38;5;246mPress up to edit queued messages[m
+            [38;5;244m────────────────────────────────────────[m
+              [38;5;246mesc to interrupt[m
+FAIL
+FAIL	github.com/sxh-io/sxh/internal/tui/app	59.509s
+ok  	github.com/sxh-io/sxh/internal/tui/commands	0.219s
+ok  	github.com/sxh-io/sxh/internal/tui/composer	4.225s
+ok  	github.com/sxh-io/sxh/internal/tui/daemonlink	4.379s
+ok  	github.com/sxh-io/sxh/internal/tui/dialogs	0.514s
+ok  	github.com/sxh-io/sxh/internal/tui/hub	0.496s
+ok  	github.com/sxh-io/sxh/internal/tui/keymap	0.910s
+ok  	github.com/sxh-io/sxh/internal/tui/layout	0.380s
+ok  	github.com/sxh-io/sxh/internal/tui/linear	0.401s
+ok  	github.com/sxh-io/sxh/internal/tui/state	0.397s
+ok  	github.com/sxh-io/sxh/internal/tui/statusline	0.084s
+ok  	github.com/sxh-io/sxh/internal/tui/term	0.276s
+ok  	github.com/sxh-io/sxh/internal/tui/theme	0.289s
+ok  	github.com/sxh-io/sxh/internal/tui/transcript	99.510s
+?   	github.com/sxh-io/sxh/cmd/sxh	[no test files]
+ok  	github.com/sxh-io/sxh/cmd/sxh-tui	1.197s
+?   	github.com/sxh-io/sxh/cmd/sxhd	[no test files]
+FAIL

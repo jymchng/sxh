@@ -1,0 +1,98 @@
+?   	github.com/sxh-io/sxh/cmd/sxh	[no test files]
+ok  	github.com/sxh-io/sxh/cmd/sxh-tui	2.917s
+?   	github.com/sxh-io/sxh/cmd/sxhd	[no test files]
+ok  	github.com/sxh-io/sxh/internal/actor/lifecycle	0.405s
+ok  	github.com/sxh-io/sxh/internal/actor/mailbox	0.509s
+ok  	github.com/sxh-io/sxh/internal/actor/message	0.122s
+ok  	github.com/sxh-io/sxh/internal/actor/registry	0.102s
+ok  	github.com/sxh-io/sxh/internal/actor/runtime	1.591s
+ok  	github.com/sxh-io/sxh/internal/actor/supervisor	0.385s
+ok  	github.com/sxh-io/sxh/internal/agents	95.981s
+?   	github.com/sxh-io/sxh/internal/agents/module	[no test files]
+ok  	github.com/sxh-io/sxh/internal/agents/module/fallbacktest	0.991s
+ok  	github.com/sxh-io/sxh/internal/application	20.110s
+ok  	github.com/sxh-io/sxh/internal/artifacts	1.510s
+ok  	github.com/sxh-io/sxh/internal/config	0.996s
+ok  	github.com/sxh-io/sxh/internal/domain	0.688s
+?   	github.com/sxh-io/sxh/internal/domain/agent	[no test files]
+ok  	github.com/sxh-io/sxh/internal/domain/attachment	0.488s
+ok  	github.com/sxh-io/sxh/internal/domain/conversation	0.293s
+ok  	github.com/sxh-io/sxh/internal/domain/event	0.626s
+ok  	github.com/sxh-io/sxh/internal/domain/permission	0.191s
+ok  	github.com/sxh-io/sxh/internal/domain/session	0.226s
+ok  	github.com/sxh-io/sxh/internal/domain/turn	0.195s
+ok  	github.com/sxh-io/sxh/internal/domain/worker	0.086s
+?   	github.com/sxh-io/sxh/internal/events	[no test files]
+ok  	github.com/sxh-io/sxh/internal/events/dispatcher	0.186s
+?   	github.com/sxh-io/sxh/internal/events/outbox	[no test files]
+ok  	github.com/sxh-io/sxh/internal/events/replay	0.682s
+?   	github.com/sxh-io/sxh/internal/events/store	[no test files]
+ok  	github.com/sxh-io/sxh/internal/events/subscription	0.722s
+ok  	github.com/sxh-io/sxh/internal/execution	3.313s
+ok  	github.com/sxh-io/sxh/internal/extensions	0.305s
+ok  	github.com/sxh-io/sxh/internal/extensions/module	12.204s
+ok  	github.com/sxh-io/sxh/internal/extensions/store	0.795s
+ok  	github.com/sxh-io/sxh/internal/fsperm	0.389s
+ok  	github.com/sxh-io/sxh/internal/goals	0.386s
+ok  	github.com/sxh-io/sxh/internal/history	92.913s
+ok  	github.com/sxh-io/sxh/internal/hooks	5.501s
+ok  	github.com/sxh-io/sxh/internal/instructions	0.821s
+ok  	github.com/sxh-io/sxh/internal/interactions	33.585s
+ok  	github.com/sxh-io/sxh/internal/lockfile	0.385s
+ok  	github.com/sxh-io/sxh/internal/mcp	7.482s
+?   	github.com/sxh-io/sxh/internal/mcp/mcptest	[no test files]
+ok  	github.com/sxh-io/sxh/internal/memory	3.273s
+ok  	github.com/sxh-io/sxh/internal/messaging	0.203s
+?   	github.com/sxh-io/sxh/internal/modules/all	[no test files]
+ok  	github.com/sxh-io/sxh/internal/observability	0.196s
+ok  	github.com/sxh-io/sxh/internal/outputstyles	0.499s
+ok  	github.com/sxh-io/sxh/internal/permissions	38.811s
+ok  	github.com/sxh-io/sxh/internal/plugins	0.900s
+--- FAIL: TestPromoteForegroundToBackground (0.48s)
+    manager_test.go:744: foreground result after promotion: {ExitCode:0 Signal: Stdout:[] Stderr:[] Duration:199.67456ms TimedOut:false Backgrounded:0x204890ea9200 Auto:false} <nil>
+2026/12/03 07:50:30 WARN procs: deliver input session=ses_1 kind=monitor_event err="session is archived"
+FAIL
+FAIL	github.com/sxh-io/sxh/internal/procs	22.288s
+?   	github.com/sxh-io/sxh/internal/protocol/dto	[no test files]
+?   	github.com/sxh-io/sxh/internal/protocol/jsonrpc	[no test files]
+?   	github.com/sxh-io/sxh/internal/protocol/methods	[no test files]
+ok  	github.com/sxh-io/sxh/internal/providers	0.489s
+ok  	github.com/sxh-io/sxh/internal/providers/anthropic	0.402s
+ok  	github.com/sxh-io/sxh/internal/providers/fake	1.107s
+ok  	github.com/sxh-io/sxh/internal/providers/openai	7.893s
+ok  	github.com/sxh-io/sxh/internal/runtime/agent	0.501s
+ok  	github.com/sxh-io/sxh/internal/scheduler	1.400s
+ok  	github.com/sxh-io/sxh/internal/server	173.993s
+ok  	github.com/sxh-io/sxh/internal/settings	18.383s
+ok  	github.com/sxh-io/sxh/internal/shellenv	10.310s
+ok  	github.com/sxh-io/sxh/internal/storage/sqlite	12.487s
+ok  	github.com/sxh-io/sxh/internal/testutil/daemontest	3.231s
+ok  	github.com/sxh-io/sxh/internal/tools	0.686s
+ok  	github.com/sxh-io/sxh/internal/tools/builtin	9.407s
+ok  	github.com/sxh-io/sxh/internal/trust	5.311s
+ok  	github.com/sxh-io/sxh/internal/tui/anim	0.202s
+ok  	github.com/sxh-io/sxh/internal/tui/app	82.705s
+ok  	github.com/sxh-io/sxh/internal/tui/commands	0.307s
+ok  	github.com/sxh-io/sxh/internal/tui/composer	17.495s
+ok  	github.com/sxh-io/sxh/internal/tui/daemonlink	6.173s
+ok  	github.com/sxh-io/sxh/internal/tui/dialogs	1.013s
+ok  	github.com/sxh-io/sxh/internal/tui/hub	4.486s
+ok  	github.com/sxh-io/sxh/internal/tui/keymap	0.121s
+ok  	github.com/sxh-io/sxh/internal/tui/layout	0.892s
+ok  	github.com/sxh-io/sxh/internal/tui/linear	0.285s
+ok  	github.com/sxh-io/sxh/internal/tui/state	1.103s
+ok  	github.com/sxh-io/sxh/internal/tui/statusline	0.714s
+ok  	github.com/sxh-io/sxh/internal/tui/term	0.198s
+ok  	github.com/sxh-io/sxh/internal/tui/theme	0.206s
+ok  	github.com/sxh-io/sxh/internal/tui/transcript	118.414s
+ok  	github.com/sxh-io/sxh/internal/usage	29.120s
+?   	github.com/sxh-io/sxh/internal/version	[no test files]
+ok  	github.com/sxh-io/sxh/internal/workers	4.807s
+ok  	github.com/sxh-io/sxh/internal/workspace	27.885s
+ok  	github.com/sxh-io/sxh/pkg/client	15.299s
+ok  	github.com/sxh-io/sxh/tests/e2e	4.678s
+ok  	github.com/sxh-io/sxh/tests/resilience	2.899s
+ok  	github.com/sxh-io/sxh/tests/tui	300.701s
+ok  	github.com/sxh-io/sxh/tests/tui/harness	133.901s
+?   	github.com/sxh-io/sxh/tests/tui/harness/demotui	[no test files]
+FAIL

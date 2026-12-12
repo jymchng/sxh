@@ -1,0 +1,83 @@
+SXH_E2E_TMUX=0 SXH_E2E_REQUIRE_TMUX=0 go test -count=1 -timeout 900s ./tests/tui/...
+--- FAIL: TestSignalExitRestoresTerminal (0.00s)
+    --- FAIL: TestSignalExitRestoresTerminal/SIGHUP (15.19s)
+        lifecycle_test.go:362: exit code after SIGHUP: 129
+        lifecycle_test.go:363: timeout waiting for terminal modes: terminal restored after exit; modes: alt=true cursor=true paste=true mouse=true sgr=true kitty=true modkeys=true cooked=false
+            screen (pty backend):
+            ┌─ 80x24 ────────────────────
+            │▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxhd v0.1.0
+            │ ▀▀▄   █   █▀▀▄  /tmp/TestSignalExitRestoresTerminalSIGHUP3816404660/001
+            │▀▀▀  ▄▀ ▀▄ ▀  ▀
+            │
+            │
+            │❯ e2e hello
+            │
+            │● Hello from the scripted fake provider.
+            │
+            │✻ Fiddled for 0s · done 8:01 AM
+            │
+            │
+            │
+            │
+            │
+            │
+            │
+            │
+            │
+            │
+            │──────────────────────────────────────────────────────────────── 001-1203-0800 ─
+            │❯
+            │────────────────────────────────────────────────────────────────────────────────
+            │  ? for shortcuts                                                   sxh-fake-1
+            └──────────────────────────────
+        term.go:343: failure artifacts (pty backend): /root/golang_projects/sxh/.claude/worktrees/agent-a6874176a7a5e6ff6/tests/tui/artifacts/pty/TestSignalExitRestoresTerminal__SIGHUP
+              screen: /root/golang_projects/sxh/.claude/worktrees/agent-a6874176a7a5e6ff6/tests/tui/artifacts/pty/TestSignalExitRestoresTerminal__SIGHUP/FAILED.txt
+              modes: alt=true cursor=true paste=true mouse=true sgr=true kitty=true modkeys=true cooked=false  cursor: {X:2 Y:21 Visible:true}
+              last 1024 of 1674 output bytes: "────────────────────────────────────────────────────────────────────────────\x1b[m\r\n  \x1b[38;5;246m? for shortcuts\x1b[m\x1b[22;3H\x1b[?25h\x1b[?25l\n\n\x1b[38;5;147m⏵⏵ accept edits on\x1b[m \x1b[38;5;246m(shift+tab to cycle) · ? for shortcuts\x1b[m\x1b[22;3H\x1b[?25h\x1b[?25l\n\n\x1b[38;5;246m? for shortcuts\x1b[m\x1b[K\x1b[22;3H\x1b[?25h\x1b[?25l\r\n\n\x1b[J\x1b[22;3He2e hello\x1b[?25h\x1b[?25l\x1b]2;sxh · 001-1203-0800 · working\a\r\x1b[5A\x1b[38;5;255;48;5;237m❯ e2e hello\x1b[K\x1b[m\r\n\n\x1b[38;5;179m✻ Working…\x1b[m \x1b[38;5;246m(0s)\x1b[m\x1b[22;3H\x1b[K\n\n\x1b[38;5;246mesc to interrupt\x1b[m\x1b[22;3H\x1b[?25h\x1b[?25l\r\x1b[6d\x1b[38;5;255;48;5;237m❯ e2e hello\x1b[K\x1b[m\r\x1b[17d\x1b[K\n\n\x1b[3G\x1b[38;5;179mFiddling…\x1b[m \x1b[38;5;246m(0s)\x1b[m\x1b[22;3H\x1b[?25h\x1b[?25l\x1b]2;sxh · 001-1203-0800\a\r\x1b[8d\x1b[38;5;231m●\x1b[m Hello from the scripted fake provider.\r\n\n\x1b[38;5;246m✻ Fiddled for 0s · done 8:01 AM\x1b[m\r\x1b[9B\x1b[K\x1b[5B  \x1b[38;5;246m? for shortcuts\x1b[m\x1b[51X\x1b[24;69H\x1b[38;5;246msxh-fake-1\x1b[m\x1b[22;3H\x1b[?25h"
+            screen at failure:
+            ┌─ 80x24 ────────────────────
+            │▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxhd v0.1.0
+            │ ▀▀▄   █   █▀▀▄  /tmp/TestSignalExitRestoresTerminalSIGHUP3816404660/001
+            │▀▀▀  ▄▀ ▀▄ ▀  ▀
+            │
+            │
+            │❯ e2e hello
+            │
+            │● Hello from the scripted fake provider.
+            │
+            │✻ Fiddled for 0s · done 8:01 AM
+            │
+            │
+            │
+            │
+            │
+            │
+            │
+            │
+            │
+            │
+            │──────────────────────────────────────────────────────────────── 001-1203-0800 ─
+            │❯
+            │────────────────────────────────────────────────────────────────────────────────
+            │  ? for shortcuts                                                   sxh-fake-1
+            └──────────────────────────────
+        daemon.go:379: sxhd log: /root/golang_projects/sxh/.claude/worktrees/agent-a6874176a7a5e6ff6/tests/tui/artifacts/daemon/TestSignalExitRestoresTerminal__SIGHUP/sxhd.log; last lines:
+            time=2026-12-03T08:00:58.799+01:00 level=DEBUG msg="actor spawned" id=system kind=system
+            time=2026-12-03T08:00:58.801+01:00 level=INFO msg="recovery complete"
+            time=2026-12-03T08:00:58.802+01:00 level=INFO msg="sxh daemon listening" socket=/tmp/sxhd-1860314985/s.sock
+            time=2026-12-03T08:00:58.802+01:00 level=INFO msg="sxh daemon started" version=0.1.0 pid=587355
+            time=2026-12-03T08:00:59.202+01:00 level=INFO msg="shell: shell snapshot captured (interactive, 1 functions, 0 aliases, 0 exports, 384ms)"
+            time=2026-12-03T08:00:59.211+01:00 level=DEBUG msg="actor spawned" id=session:ses_06dd5aab8c6b7cf2e74e2d04 kind=session
+            time=2026-12-03T08:01:12.810+01:00 level=INFO msg="shutting down" reason=signal
+            time=2026-12-03T08:01:12.810+01:00 level=INFO msg="actor engine shut down" actors=2
+            time=2026-12-03T08:01:12.812+01:00 level=INFO msg="sxh daemon stopped"
+FAIL
+FAIL	github.com/sxh-io/sxh/tests/tui	276.718s
+--- FAIL: TestHardTimeoutKillsTheProgram (0.12s)
+    --- FAIL: TestHardTimeoutKillsTheProgram/tmux (22.71s)
+        backend_test.go:390: the program was not killed at the hard timeout: program did not exit within 20s
+FAIL
+FAIL	github.com/sxh-io/sxh/tests/tui/harness	111.587s
+?   	github.com/sxh-io/sxh/tests/tui/harness/demotui	[no test files]
+FAIL
+make: *** [Makefile:56: tui-e2e] Error 1
