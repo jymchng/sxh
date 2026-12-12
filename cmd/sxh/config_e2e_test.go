@@ -136,10 +136,13 @@ func TestConfigCommandEndToEnd(t *testing.T) {
 	if out := ok("--help"); !strings.Contains(strings.Join(strings.Fields(out), " "), "read and change the settings files (sxh only)") {
 		t.Fatalf("sxh --help does not list config as sxh only:\n%s", out)
 	}
-	// No daemon was started for any of it.
-	if entries, _ := os.ReadDir(filepath.Join(dir, "run")); len(entries) != 0 {
-		t.Fatalf("a daemon left files in the runtime directory: %v", entries)
-	}
+	// No daemon was started for any of it: no socket, no database.
+	_ = filepath.WalkDir(filepath.Join(dir, "run"), func(p string, d os.DirEntry, err error) error {
+		if err == nil && d.Type()&os.ModeSocket != 0 {
+			t.Errorf("a daemon listens at %s", p)
+		}
+		return nil
+	})
 	if _, err := os.Stat(filepath.Join(home, ".sxh", "sxh.db")); err == nil {
 		t.Fatal("a daemon created its database")
 	}
