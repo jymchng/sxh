@@ -346,7 +346,7 @@ func (r *run) tree() *cmdline.Command {
 			},
 			{
 				Name: "init", StrictArgs: true, Summary: "Write a starter settings.json and the annotated settings.example.jsonc",
-				Desc: "Write a working starter settings file: $schema, the model provider your environment shows (ANTHROPIC_API_KEY, or OPENAI_API_KEY with OPENAI_BASE_URL) or the one the options describe, " +
+				Desc: "Write a working starter settings file: $schema, the model provider your environment shows (ANTHROPIC_API_KEY, else OPENAI_API_KEY, with OPENAI_BASE_URL when it is set) or the one the options describe, " +
 					"deny rules that keep secrets from being read, and empty permissions, env and hooks blocks to fill in. The API key is never written: the file names its environment variable (apiKeyEnv). " +
 					"No default is pinned, so later defaults still apply.\n\n" +
 					"With the user scope it also writes settings.example.jsonc beside it: every key with a comment. sxh never reads that file; init rewrites it at each run.\n\n" +

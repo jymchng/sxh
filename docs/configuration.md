@@ -37,8 +37,8 @@ sxh config validate                                # exit status 1 when a file h
 
 - **`~/.sxh/settings.json`**: strict JSON that works as it stands. It
   holds `$schema` (editor completion), the model provider your
-  environment shows (`ANTHROPIC_API_KEY`, or `OPENAI_API_KEY` with
-  `OPENAI_BASE_URL`), three `permissions.deny` rules that keep secrets
+  environment shows (`ANTHROPIC_API_KEY`, else `OPENAI_API_KEY`, with
+  `OPENAI_BASE_URL` when it is set), three `permissions.deny` rules that keep secrets
   from being read (`Read(./.env)`, `Read(./.env.*)`, `Read(~/.ssh/**)`),
   and empty `permissions`, `env` and `hooks` blocks to fill in. The API
   key is never written: the provider names its variable (`apiKeyEnv`).
@@ -63,7 +63,8 @@ and `--local` a personal one (`.sxh/settings.local.json`).
 
 ### Scopes
 
-Every `sxh config` command takes `--scope user|project|local` (or
+Every `sxh config` command that reads or writes a file takes
+`--scope user|project|local` (or
 `--user`, `--project`, `--local`; `-g`/`--global` is `--user`):
 
 | Scope | File | A change goes there when |
