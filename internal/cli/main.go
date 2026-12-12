@@ -685,6 +685,7 @@ const Usage = `Commands:
   sxh plugin install|uninstall|enable|disable|update|list|details|marketplace|init|tag   plugins and marketplaces (sxh plugin help)
   sxh mcp add|add-json|get|list|remove|...   MCP servers (sxh mcp help)
   sxh profile list|show|create|edit|delete   settings profiles (sxh profile help)
+  sxh config path|init|get|set|unset|add|remove|list|keys|describe|edit|validate   the settings files (sxh config --help)
   sxh auto-mode defaults|config|critique|reset   the auto mode rules (sxh auto-mode help)
   sxh version
 `

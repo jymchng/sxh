@@ -20,9 +20,12 @@ var sxhAdditions = map[string]bool{
 	"sxh respawn --all": true,
 }
 
-// sxhCommands are sxh's own commands (with their subcommands).
+// sxhCommands are sxh's own commands (with their subcommands). "config"
+// is one by owner decision (2026-12-12, plan.md D22): Claude Code
+// 2.1.337 removed `claude config` and reads the word as a prompt, so
+// the command is a marked difference (docs/differences-from-cc.md).
 var sxhCommands = map[string]bool{
-	"daemon": true, "events": true, "instructions": true, "memory": true, "message": true, "peers": true,
+	"config": true, "daemon": true, "events": true, "instructions": true, "memory": true, "message": true, "peers": true,
 	"permission": true, "profile": true, "session": true, "turn": true, "version": true, "worker": true,
 }
 

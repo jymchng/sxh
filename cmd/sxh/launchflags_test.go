@@ -102,10 +102,18 @@ func TestLaunchValidationErrors(t *testing.T) {
 	}
 }
 
-// CONF-50: `sxh config` and Claude Code's other removed words, used as a
-// prompt whose output is no terminal, answer with Claude Code's notice.
+// CONF-50: Claude Code's removed words, used as a prompt whose output
+// is no terminal, answer with Claude Code's notice. `config` is not one
+// of them in sxh: it is a command (CFG-23, a marked difference from
+// Claude Code, whose list has it), so it never is a prompt.
 func TestRemovedWords(t *testing.T) {
-	for word, code := range map[string]int{"config": 0, "migrate-installer": 0, "login": 1, "help": 1, "code": 1} {
+	if _, removed := removedWords["config"]; removed {
+		t.Error("config is a removed word: `sxh config` is a command (D22)")
+	}
+	if got, err := route([]string{"config", "list"}); err != nil || got != "sxh config" {
+		t.Errorf("config list routes to %q (%v), want the config command", got, err)
+	}
+	for word, code := range map[string]int{"migrate-installer": 0, "login": 1, "help": 1, "code": 1} {
 		o, err := parseFlags([]string{word, "list"}, io.Discard)
 		if err != nil {
 			t.Fatal(err)
@@ -118,9 +126,9 @@ func TestRemovedWords(t *testing.T) {
 			t.Errorf("%s at a terminal: not a prompt", word)
 		}
 	}
-	o, _ := parseFlags([]string{"-p", "config"}, io.Discard)
+	o, _ := parseFlags([]string{"-p", "login"}, io.Discard)
 	if _, done := removedWord(o, false); done {
-		t.Error("-p config is a prompt")
+		t.Error("-p login is a prompt")
 	}
 }
 
