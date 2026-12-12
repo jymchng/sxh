@@ -3,6 +3,20 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-12 (how far from complete Claude Code parity?)
+
+**Owner:** "How far are we on complete claude code parity?"
+
+**Answer:** Against the 2.1.341 target, on dev (32b328f6):
+- **Requirements:** 1,163 of 1,183 are done or not applicable (98.3 %); 16 partial, 4 gap. Some of the 20 are stale: `/background` (CMD-18) and `/scroll-speed` (CMD-42) exist on dev but are still marked gap. The real figure is somewhat higher.
+- **Knowledge-base facts** (2,238 Claude Code behaviours, each with an sxh status): 1,564 match (70 %); 277 differ on purpose, by owner decision or adaptation (12 %); 88 do not apply (4 %); 306 are still open, as 201 partial, 83 gap, 16 unknown and 6 differs (14 %). Counting deliberate differences and n.a. as settled, that is about 86 %. Like the requirements, some open statuses are out of date.
+- **Biggest open areas** (facts): TUI 62 partial and 24 gap; skills and plugins 15 partial and 14 gap; hooks 25 partial; environment variables 21 partial and 7 gap; MCP 11 partial and 6 gap; prompt caching 9 gap.
+- **Known missing features:** LSP (EXT-23); unsandboxed extension code (EXT-20, deferred by design); parts of `/sandbox`, `/doctor`, `/status` and `/cd`; syntax highlighting done during the render (REND-04).
+- **The target has moved:** Claude Code 2.1.346 is installed here (2.1.345 too), and the 2.1.346 bundle is extracted, but no 2.1.341 → 2.1.346 diff exists yet. Parity with the current Claude Code is therefore unmeasured for five releases.
+- **In flight:** `sxh config`, the mid-input `/` menu and ten ported items from the old worktrees.
+
+**Proposed next step:** a re-measure wave: refresh every partial, gap and unknown status against today's dev; diff 2.1.341 → 2.1.346 and decide whether to move the target; then close what remains, area by area.
+
 ## 2026-12-12 (mid-input "/" menu, recording rules, stale worktrees)
 
 **Owner:** (1) In Claude Code, `/goal … /usage` still opens the picker for `/usage`; sxh does not: verify and align. (2) Add to CLAUDE.md and AGENTS.md: always write down Claude Code findings in the repository. (3) "Have you noted down your research on claude code?" (4) "Are all the dead subagents in the worktrees saved their findings or research on claude code in the repository?" (5) Record every instruction in REQUIREMENTS.md and track it. (6) A standing rule to always clean stale worktrees.
