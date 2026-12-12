@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.1.86 — 2026-12-12 — `sxh config` (sxh only) with `config init`; the mid-input "/" menu, plan rows, tables and the Bash file-change view as Claude Code 2.1.341; cancel before output rewinds the prompt; hook wake-up limits
 
 - **`sxh config`: manage the settings files from the shell (sxh only; owner decision 2026-12-12, D22, CFG-18..23).** A difference from Claude Code, which has no config command and reads the word `config` as a prompt: in sxh `sxh config list` now runs the command, and the "isn't an sxh command" notice no longer applies to `config`.
   - **`sxh config init`** writes a working `~/.sxh/settings.json` (the provider your environment shows, named by its key variable and never the key; deny rules for `.env` files and `~/.ssh`; empty `permissions`, `env` and `hooks` blocks; no pinned defaults) and `~/.sxh/settings.example.jsonc`, the commented reference of every key, which sxh never reads. An existing file is kept unless `--force`, which leaves a `.bak` copy. `--project` and `--local` write a team and a personal file.
