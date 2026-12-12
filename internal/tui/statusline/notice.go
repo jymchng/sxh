@@ -102,6 +102,11 @@ func toned(c Ctx, row string) string {
 	if lead := c.ToastLead; lead != "" && strings.HasPrefix(row, lead) {
 		return c.Theme.Render(c.ToastTone, lead) + c.Theme.Render(theme.Subtle, row[len(lead):])
 	}
+	if lead := c.ToastLead; lead != "" && strings.HasSuffix(row, "…") && strings.HasPrefix(lead, strings.TrimSuffix(row, "…")) {
+		// A coloured notice cut inside its coloured words (the hook
+		// wake-limit notice is one long warning).
+		return c.Theme.Render(c.ToastTone, row)
+	}
 	return c.Theme.Render(theme.Subtle, row)
 }
 

@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"strings"
 	"testing"
 	"time"
 
@@ -12,7 +11,7 @@ import (
 // command, and the keys typed right after it are the field's text (not
 // type-ahead for the composer); Enter approves the amended command,
 // which the daemon re-checks and runs. The approval keeps the original
-// input and records the amended one; the tool row shows what ran.
+// input and records the amended one.
 func TestToolApprovalAmend(t *testing.T) {
 	f := newFixture(t)
 	if !f.hasFeature("permission_amend") {
@@ -44,10 +43,11 @@ func TestToolApprovalAmend(t *testing.T) {
 		t.Fatalf("original input = %+v", as[0]["input"])
 	}
 
-	term.Send(harness.Ctrl('o'))
-	term.WaitFor(func(s harness.Screen) bool { return s.Count("sxh-e2e-shell-ok-amended") >= 2 })
+	// The command that ran is the amended one: its output says so. The
+	// call row keeps what the model asked for, as Claude Code's does for
+	// an input changed at the prompt.
 	s = term.WaitStable(300 * time.Millisecond)
-	if !strings.Contains(s.Flat(), "sxh-e2e-shell-ok-amended") {
-		t.Fatalf("amended command not shown:\n%s", s.Framed())
+	if !s.ContainsFlat("⎿  sxh-e2e-shell-ok-amended") {
+		t.Fatalf("amended command's output not shown:\n%s", s.Framed())
 	}
 }
