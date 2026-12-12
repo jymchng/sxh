@@ -295,6 +295,12 @@ func reduceInteraction(s *Session, e Event) Change {
 		s.Touch(it)
 		ch.Items = []string{it.ID}
 	}
+	if call := s.ToolCallItem(in.CallID); call != nil {
+		// The call's rows show the interaction's state (a plan's
+		// `Approved sxh's plan`): they change with it.
+		s.Touch(call)
+		ch.Items = append(ch.Items, call.ID)
+	}
 	return ch
 }
 
