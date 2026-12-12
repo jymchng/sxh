@@ -43,6 +43,8 @@ var Features = []string{
 	// asyncRewake, onFailure, if (EXT-02). hook_usage: usage fields in
 	// SessionStart and Stop hook inputs (EXT-24).
 	"hook_types", "hook_usage",
+	// skill_stacking: commands.render {stack: true} (EXT-06).
+	"skill_stacking",
 }
 
 func init() {
@@ -115,7 +117,13 @@ func routes(s *server.Server) []server.RouteSpec {
 			// execute_shell calls of the session, under its permission
 			// rules) instead of leaving them as text.
 			RunShell bool `json:"run_shell"`
+			// Stack applies the skills named at the start of the
+			// arguments together with this one (EXT-06).
+			Stack bool `json:"stack"`
 		}) (any, error) {
+			if p.Stack {
+				return m.CommandsRenderStack(ctx, p.SessionID, p.Name, p.Arguments, p.RunShell)
+			}
 			return m.CommandsRender(ctx, p.SessionID, p.Name, p.Arguments, p.RunShell)
 		})},
 		{Method: methods.SkillsRun, Role: ctl, Session: server.SessionParam, Concurrent: true, Handler: handler(s, func(ctx context.Context, m *Module, p struct {

@@ -78,6 +78,19 @@ type RenderedCommand struct {
 	// rendered with RunShell; ShellRan then lists the commands that ran.
 	ShellExpansion bool             `json:"shell_expansion,omitempty"`
 	ShellRan       []ShellExpansion `json:"shell_ran,omitempty"`
+	// Stacked lists the commands applied together with this one
+	// (RenderOptions.Stack); Arguments is the trailing text they all
+	// received; Warnings are the notices to show.
+	Stacked   []StackedCommand `json:"stacked,omitempty"`
+	Arguments string           `json:"arguments,omitempty"`
+	Warnings  []string         `json:"warnings,omitempty"`
+}
+
+// StackedCommand is one command applied with another.
+type StackedCommand struct {
+	Name   string `json:"name"`
+	Kind   string `json:"kind"`
+	Prompt string `json:"prompt"`
 }
 
 // ShellExpansion is one shell command a command or skill ran while it
@@ -94,6 +107,9 @@ type RenderOptions struct {
 	// for an approval when one is needed and fails when a command is
 	// denied or fails.
 	RunShell bool
+	// Stack applies the skills named at the start of the arguments
+	// together with this one ("/a /b text"; feature skill_stacking).
+	Stack bool
 }
 
 // SkillRun is the result of SkillsRun.
@@ -413,6 +429,9 @@ func (c *Client) CommandsRenderWith(ctx context.Context, sessionID, name, argume
 	params := map[string]any{"session_id": sessionID, "name": name, "arguments": arguments}
 	if o.RunShell {
 		params["run_shell"] = true
+	}
+	if o.Stack {
+		params["stack"] = true
 	}
 	if err := c.Do(ctx, "commands.render", params, &out); err != nil {
 		return nil, err

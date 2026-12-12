@@ -151,13 +151,7 @@ func TestMCPToolAndAsyncHooks(t *testing.T) {
 		return n >= 2
 	})
 	// Wait for the woken turn to end before the next prompt.
-	waitFor(t, "idle session", func() bool {
-		var s struct {
-			ActiveTurnID string `json:"active_turn_id"`
-		}
-		_ = e.c.Do(context.Background(), "session.get", map[string]any{"session_id": sid}, &s)
-		return s.ActiveTurnID == ""
-	})
+	e.waitIdle(sid)
 	if tr := e.run(e.c, sid, "second prompt"); tr.Status != "COMPLETED" {
 		t.Fatalf("turn = %+v", tr)
 	}

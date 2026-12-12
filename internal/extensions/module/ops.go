@@ -225,6 +225,12 @@ func (m *Module) CommandsRender(ctx context.Context, sessionID, name, arguments 
 	if e == nil {
 		return dto.CommandRender{}, notFound("command %q", name)
 	}
+	return m.renderOne(ctx, sessionID, snap, e, arguments, runShell)
+}
+
+// renderOne renders one command, skill or MCP prompt.
+func (m *Module) renderOne(ctx context.Context, sessionID string, snap *snapshot, e *invocable, arguments string, runShell bool) (dto.CommandRender, error) {
+	var err error
 	out := dto.CommandRender{Name: e.info.Name, Kind: e.info.Kind, AllowedTools: e.info.AllowedTools, Model: e.info.Model}
 	switch {
 	case e.command != nil:

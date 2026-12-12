@@ -53,7 +53,11 @@ type renderedMsg struct {
 	shellRan   int    // commands the daemon ran
 	effort     string // the skill's effort
 	fork       bool   // context: fork skill: run it with skills.run
-	err        error
+	// stacked names the skills applied with this one ("/a /b text",
+	// EXT-06); warnings are the daemon's notices about the stack.
+	stacked  []string
+	warnings []string
+	err      error
 }
 
 // skillRunMsg is the result of skills.run (a forked skill).
@@ -177,6 +181,8 @@ func (m *Model) customCmdsLoaded(r customCmdsMsg) {
 const (
 	gateSkillShell = "skill_shell" // commands.render run_shell
 	gateSkillFork  = "skill_fork"  // skills.run
+	// gateSkillStacking: commands.render {stack: true} (EXT-06).
+	gateSkillStacking = "skill_stacking"
 )
 
 // renderCustom expands a custom command (commands.render) and sends it.
@@ -186,6 +192,7 @@ const (
 func (m *Model) renderCustom(name, args string) tea.Cmd {
 	link, ctx, sid := m.o.Link, m.ctx, m.s.ID()
 	runShell := m.gate(gateSkillShell)
+	stack := m.gate(gateSkillStacking)
 	return func() tea.Msg {
 		var res struct {
 			Prompt         string            `json:"prompt"`
@@ -193,14 +200,26 @@ func (m *Model) renderCustom(name, args string) tea.Cmd {
 			ShellRan       []json.RawMessage `json:"shell_ran"`
 			Effort         string            `json:"effort"`
 			Fork           bool              `json:"fork"`
+			Stacked        []struct {
+				Name string `json:"name"`
+			} `json:"stacked"`
+			Warnings []string `json:"warnings"`
 		}
 		params := map[string]any{"session_id": sid, "name": name, "arguments": args}
 		if runShell {
 			params["run_shell"] = true
 		}
+		if stack {
+			params["stack"] = true
+		}
 		err := link.Call(ctx, "commands.render", params, &res)
+		var stacked []string
+		for _, s := range res.Stacked {
+			stacked = append(stacked, s.Name)
+		}
 		return renderedMsg{name: name, args: args, prompt: res.Prompt, shellExp: res.ShellExpansion,
-			ranShell: runShell, shellRan: len(res.ShellRan), effort: res.Effort, fork: res.Fork, err: err}
+			ranShell: runShell, shellRan: len(res.ShellRan), effort: res.Effort, fork: res.Fork,
+			stacked: stacked, warnings: res.Warnings, err: err}
 	}
 }
 
@@ -245,6 +264,12 @@ func (m *Model) rendered(r renderedMsg) tea.Cmd {
 	if strings.TrimSpace(r.prompt) == "" {
 		m.toasts.Show("/"+r.name+" rendered an empty prompt", m.now, 4*time.Second)
 		return nil
+	}
+	for _, w := range r.warnings {
+		// Claude Code's stacking notices ("Stacked skill /x failed to
+		// load: …", "Reached the limit of 5 commands in one message ·
+		// the rest was passed as arguments").
+		m.toasts.Show(w, m.now, 6*time.Second)
 	}
 	switch {
 	case r.shellExp && !r.ranShell:

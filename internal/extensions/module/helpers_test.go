@@ -211,6 +211,35 @@ func waitFor(t *testing.T, what string, cond func() bool) {
 	t.Fatalf("timed out waiting for %s", what)
 }
 
+// waitIdle waits until the session runs no turn and has none queued
+// (session.get current_turn_id, turn.queue.list), twice in a row: an
+// automatic turn (a notice, a hook's feedback) may start right after
+// another ends.
+func (e *env) waitIdle(sid string) {
+	e.t.Helper()
+	ctx := context.Background()
+	idle := func() bool {
+		var s struct {
+			CurrentTurnID string `json:"current_turn_id"`
+		}
+		var q struct {
+			Turns []json.RawMessage `json:"turns"`
+		}
+		if e.c.Do(ctx, "session.get", map[string]any{"session_id": sid}, &s) != nil ||
+			e.c.Do(ctx, "turn.queue.list", map[string]any{"session_id": sid}, &q) != nil {
+			return false
+		}
+		return s.CurrentTurnID == "" && len(q.Turns) == 0
+	}
+	waitFor(e.t, "idle session", func() bool {
+		if !idle() {
+			return false
+		}
+		time.Sleep(50 * time.Millisecond)
+		return idle()
+	})
+}
+
 // rpcCode returns the JSON-RPC error code of err (0 when none).
 func rpcCode(err error) int {
 	var re *client.RPCError

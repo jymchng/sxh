@@ -296,13 +296,9 @@ func TestMCPTaskStop(t *testing.T) {
 	if _, stopped, _ := e.c.MCPTaskStop(ctx, sid, tasks[0].ID); stopped {
 		t.Fatal("a stopped task stopped again")
 	}
-	waitFor(t, "idle session", func() bool {
-		var s struct {
-			ActiveTurnID string `json:"active_turn_id"`
-		}
-		_ = e.c.Do(ctx, "session.get", map[string]any{"session_id": sid}, &s)
-		return s.ActiveTurnID == ""
-	})
+	// The stop notice's turn must end before the next prompt (the
+	// session accepts one turn at a time).
+	e.waitIdle(sid)
 
 	// The model stops the second task.
 	e.d.Fake().SetSteps(

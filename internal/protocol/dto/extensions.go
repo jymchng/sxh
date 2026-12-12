@@ -76,6 +76,22 @@ type CommandRender struct {
 	// written.
 	ShellExpansion bool             `json:"shell_expansion,omitempty"`
 	ShellRan       []ShellExpansion `json:"shell_ran,omitempty"`
+	// Stacked lists the skills and commands applied together with this
+	// one (commands.render {stack: true}, EXT-06), in order; Prompt then
+	// holds every rendered prompt, and Arguments the trailing text they
+	// all received. Warnings are Claude Code's notices ("Stacked skill
+	// /x failed to load: …", "Reached the limit of 5 commands in one
+	// message · the rest was passed as arguments").
+	Stacked   []StackedCommand `json:"stacked,omitempty"`
+	Arguments string           `json:"arguments,omitempty"`
+	Warnings  []string         `json:"warnings,omitempty"`
+}
+
+// StackedCommand is one command applied with another (EXT-06).
+type StackedCommand struct {
+	Name   string `json:"name"`
+	Kind   string `json:"kind"`
+	Prompt string `json:"prompt"`
 }
 
 // ShellExpansion is one shell command a command or skill ran while it
