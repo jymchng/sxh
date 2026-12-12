@@ -4,6 +4,11 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-12 — sxh config (in flight)
+
+- **Landed on dev:** 3F-c comment/docs commit (cherry-picked from worktree-agent-bg3f-c, 723c52e4); study `docs/tui/research/config-management.md` and plan.md D22 (CFG-18..23): an sxh-only `sxh config` command (path/init/get/set/unset/add/remove/list/keys/describe/edit/validate) over internal/settings, `init` writing a working ~/.sxh/settings.json and the annotated example from the binary. Marked deviation from Claude Code, which has no `claude config` (owner, 2026-12-12).
+- **In flight:** worktree-agent-configcli (Fable) implements it, docs and parity records included.
+
 ## 2026-12-11 — v0.1.85 (small terminals)
 
 - **v0.1.84** released (tag at 14693fd8; ci passed on the first attempt; 10 assets).
