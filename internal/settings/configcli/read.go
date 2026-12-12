@@ -466,7 +466,7 @@ func (r *run) cmdDescribe(p *cmdline.Parsed) error {
 	}
 	field := func(name, text string) {
 		if text != "" {
-			fmt.Fprintf(w, "  %-9s %s\n", name+":", text)
+			fmt.Fprintf(w, "  %-10s %s\n", name+":", text)
 		}
 	}
 	field("Type", k.TypeText())

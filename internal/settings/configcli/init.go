@@ -7,8 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/cli/cmdline"
@@ -23,6 +25,9 @@ const schemaURL = "https://json.schemastore.org/claude-code-settings.json"
 // secretDenyRules keep a session from reading the usual secrets. They
 // only deny: nothing is allowed that was not allowed before.
 var secretDenyRules = []string{"Read(./.env)", "Read(./.env.*)", "Read(~/.ssh/**)"}
+
+// envNamePattern is the name of an environment variable.
+var envNamePattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 // member is one member of a JSON object; members keeps their order.
 type member struct {
@@ -114,6 +119,14 @@ func (r *run) starterProvider(p *cmdline.Parsed) (*provider, error) {
 	}
 	if pr.name == "" {
 		pr.name = pr.typ
+	}
+	if pr.url != "" {
+		if u, err := url.Parse(pr.url); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return nil, failf("the provider's base URL %q is not an http(s) URL (for example http://localhost:4000/v1)", pr.url)
+		}
+	}
+	if !envNamePattern.MatchString(pr.keyEnv) {
+		return nil, failf("--api-key-env takes the name of an environment variable (for example %s), not the key itself", config.EnvOpenAIKey)
 	}
 	// A provider entry names a model, or takes its models from the
 	// endpoint: the loader refuses one with neither.

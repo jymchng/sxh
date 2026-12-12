@@ -380,7 +380,7 @@ func TestKeysAndDescribe(t *testing.T) {
 	has(t, out, "permissions.defaultMode\n", "Type:", "`acceptEdits`", "Status:", "applied", "Set in:", "Reference: docs/config.md",
 		`Value now: "plan"`, "user: ~/.sxh/settings.json", "sxh config set permissions.defaultMode <value>")
 	out = f.ok("describe", "providers.main.baseUrl")
-	has(t, out, "providers\n", "(providers.main.baseUrl is a place in it)", "user, flag, managed only", "sxh daemon restart", "docs/daemon-settings.md", "Origin:    sxh", "Value now: not set")
+	has(t, out, "providers\n", "(providers.main.baseUrl is a place in it)", "user, flag, managed only", "sxh daemon restart", "docs/daemon-settings.md", "Origin:    sxh (Claude Code has no such key)", "Value now: not set")
 	has(t, f.ok("describe", "modelSettings.<model>.effortLevel"), "modelSettings.<model>.effortLevel")
 	has(t, f.fails("describe", "nope"), "unknown key")
 }
@@ -391,7 +391,7 @@ func TestValidate(t *testing.T) {
 	has(t, f.ok("validate"), "user", "~/.sxh/settings.json", "not found")
 	f.write(f.user, `{"model": "m", "permissions": {"allow": ["Bash(ls)"]}}`)
 	out := f.ok("validate")
-	has(t, out, "~/.sxh/settings.json  valid")
+	has(t, out, "user     ~/.sxh/settings.json", "valid")
 	if strings.Contains(out, "Invalid settings") {
 		t.Fatalf("validate:\n%s", out)
 	}
@@ -425,8 +425,8 @@ func TestValidate(t *testing.T) {
 	cand := filepath.Join(f.ws, "candidate.json")
 	f.write(cand, `{"model": "x"}`)
 	has(t, f.ok("validate", "candidate.json"), "user", "valid")
-	f.write(cand, `{"effortLevel": "bogus"}`)
-	if code, out, _ := f.run("validate", cand); code != 1 || !strings.Contains(out, "› effortLevel: ") {
+	f.write(cand, `{"cleanupPeriodDays": "soon"}`)
+	if code, out, _ := f.run("validate", cand); code != 1 || !strings.Contains(out, "› cleanupPeriodDays: ") {
 		t.Fatalf("validate <file>: %d\n%s", code, out)
 	}
 	has(t, f.fails("validate", "missing.json"), "missing.json: no such file")
@@ -703,7 +703,8 @@ func TestInitProvider(t *testing.T) {
 	}
 	has(t, newFixture(t).fails("init", "--provider", "x"), "--provider-type")
 	g := newFixture(t)
-	has(t, g.fails("init", "--provider-type", "openai", "--provider-url", "not a url"), "would not be valid", "nothing was written")
+	has(t, g.fails("init", "--provider-type", "openai", "--provider-url", "not a url"), "is not an http(s) URL")
+	has(t, g.fails("init", "--provider-type", "openai", "--api-key-env", "sk-the-key-itself"), "not the key itself")
 	if _, err := os.Stat(g.user); err == nil {
 		t.Fatal("a refused init wrote the file")
 	}

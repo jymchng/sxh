@@ -56,19 +56,26 @@ func (r *run) update(t target, addr string, cands []json.RawMessage) (*settings.
 		}
 		errs = append(errs, err)
 	}
-	// The argument read as a string was refused because the key takes no
-	// string: the JSON reading's error is the one about the value.
+	// When the argument read as a string was refused because the key
+	// takes no string, the JSON reading's error is the one about the
+	// value.
 	err := errs[len(errs)-1]
-	if len(errs) > 1 && strings.Contains(err.Error(), "received string") {
+	if first := strings.TrimSpace(string(cands[0])); len(errs) > 1 &&
+		(strings.Contains(err.Error(), "received string") || strings.HasPrefix(first, "{") || strings.HasPrefix(first, "[")) {
+		// So is the error of an object or a list, which nobody types
+		// as a string.
 		err = errs[0]
 	}
 	return nil, nil, err
 }
 
 // typeHint is the line that follows a refused value: what the key takes.
-func typeHint(addr string) string {
+func typeHint(addr string, err error) string {
 	text := settings.TypeTextAt(addr)
 	switch {
+	case strings.Contains(err.Error(), "daemon-level"):
+		// The key is not this file's to set; its type is not the point.
+		return ""
 	case text == "" || text == "any":
 		if strings.HasPrefix(addr, settings.KeyProviders+".") {
 			return "\nA new provider needs its type and a model at once: sxh config set providers.<name> '{\"type\":\"openai\",\"baseUrl\":\"…\",\"apiKeyEnv\":\"…\",\"model\":\"…\"}' (docs/daemon-settings.md)"
@@ -241,7 +248,7 @@ func (r *run) cmdSet(p *cmdline.Parsed) error {
 	res, value, err := r.update(t, addr, cands)
 	if err != nil {
 		if errors.Is(err, settings.ErrInvalid) {
-			return failf("%s%s", r.errorText(err), typeHint(addr))
+			return failf("%s%s", r.errorText(err), typeHint(addr, err))
 		}
 		return err
 	}
@@ -326,7 +333,7 @@ func (r *run) listOp(p *cmdline.Parsed, op settings.Op) error {
 	res, err := r.store().Update(t.workspace, t.scope, addr, op, raw)
 	if err != nil {
 		if errors.Is(err, settings.ErrInvalid) && !strings.Contains(err.Error(), "not supported") {
-			return failf("%s%s", r.errorText(err), typeHint(addr))
+			return failf("%s%s", r.errorText(err), typeHint(addr, err))
 		}
 		return err
 	}
