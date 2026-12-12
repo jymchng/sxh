@@ -281,14 +281,18 @@ func (m *Model) commandArgs(draft string) composer.ArgList {
 	switch {
 	case dirCommands[c.Name]:
 		if rest == "" || strings.TrimRight(rest, " \t") != rest {
-			return composer.ArgList{}
+			return composer.ArgList{Own: true}
 		}
-		return m.dirArgs(head, rest)
+		l := m.dirArgs(head, rest)
+		l.Own = true
+		return l
 	case c.Name == "resume":
 		if q := strings.TrimSpace(rest); q != "" {
-			return m.titleArgs(q)
+			l := m.titleArgs(q)
+			l.Own = true
+			return l
 		}
-		return composer.ArgList{}
+		return composer.ArgList{Own: true}
 	case c.Complete == nil:
 		return composer.ArgList{}
 	}

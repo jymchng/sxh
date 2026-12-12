@@ -928,10 +928,10 @@
     "tests": "TestDidYouMean"
   },
   "COMP-15": {
-    "impl": "internal/tui (TUI-2)",
-    "notes": "slash suggestions mid-prompt with ghost text",
+    "impl": "internal/tui/composer/menu.go (midAt, noteMid, midToken, midAtCaret), argmenu.go (ArgList.Own), internal/tui/app/cmd_arg_complete.go",
+    "notes": "mid-input / command menu as Claude Code 2.1.341's fullscreen renderer (captures cc-2.1.341/midinput-slash): the word of the last edit, also after a leading command, no row selected, Enter sends, Tab completes, no ghost text",
     "status": "done",
-    "tests": "TestSuggestSeesMenuSources, TestSlashMidPromptGhostAndArgHint"
+    "tests": "TestMidSlashTriggerAndMatches, TestMidSlashCaret, TestMidSlashNoRowSelected, TestMidSlashKeys, TestMidSlashBareAfterDelete, TestMidSlashAndArguments, TestMidSlashNoGhost, TestSlashMidPromptGhostAndArgHint, TestSlashCommandArgumentAndMidInputMenu, TestMidInputSlashMenu (e2e)"
   },
   "COMP-16": {
     "impl": "internal/tui (TUI-2)",

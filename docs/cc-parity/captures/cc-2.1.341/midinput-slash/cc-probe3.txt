@@ -1,0 +1,201 @@
+=== cc: 'x  more', caret before ' more', type /us
+    /usage                      Show session cost, plan usage, and activity stats
+❯ x /us more
+cursor: 7
+=== cc: the same, then Tab
+❯ x /usage more
+cursor: 11
+=== cc: 'x /us', Home, type y
+❯ yx /us
+cursor: 3
+=== cc: 'x /us', Home, Tab
+❯ x /us
+cursor: 2
+=== cc: 'x /us', Home, Down
+  ❯ /usage                      Show session cost, plan usage, and activity stats
+❯ x /us
+cursor: 2
+=== cc: 'x /us', Left (caret inside the word), Tab
+❯ x /usage
+cursor: 11
+=== cc: 'x /us', Left x3 (caret before the slash)
+    /usage                      Show session cost, plan usage, and activity stats
+❯ x /us
+cursor: 4
+=== cc: 'x /us', Left x3, Tab
+❯ x /us
+cursor: 4
+=== cc: 'x /usg', Left, type a
+    /usage                      Show session cost, plan usage, and activity stats
+❯ x /usag
+cursor: 8
+=== cc: 'x /us', Left x2, type c
+❯ x /cus
+cursor: 6
+=== cc: 'x /usge', Left x2, type a (exact name)
+❯ x /usage
+cursor: 8
+=== cc: ' more', Home, type /us (first token)
+❯ /us more
+cursor: 5
+=== cc: (space)/us
+    /usage                      Show session cost, plan usage, and activity stats
+❯  /us
+cursor: 6
+=== cc: x /status (a full name with a longer one)
+    /status                     Show version, account, model, MCP servers, and setup warnings
+    /statusline                 Set up the status line
+❯ x /status
+cursor: 11
+=== cc: x /skill
+    /skills                     List available skills
+❯ x /skill
+cursor: 10
+=== cc: x /tmp/us
+❯ x /tmp/us
+cursor: 11
+=== cc: x /us.x
+❯ x /us.x
+cursor: 9
+=== cc: 'x /u', Backspace (bare slash, menu was open)
+    /add-dir                    Add a working directory
+    /autocompact                Set how full the context gets before auto-summarizing
+    /background                 Send this session to the background and free the terminal
+    /branch                     Create a branch of the current conversation at this point
+    /btw                        Ask a side question without interrupting Claude
+❯ x /
+cursor: 5
+=== cc: 'x /u', Backspace, Down
+  ❯ /add-dir                    Add a working directory
+    /autocompact                Set how full the context gets before auto-summarizing
+    /background                 Send this session to the background and free the terminal
+    /branch                     Create a branch of the current conversation at this point
+    /btw                        Ask a side question without interrupting Claude
+❯ x /
+cursor: 5
+=== cc: 'x /u', Backspace, Down, Tab
+❯ x /add-dir
+cursor: 13
+=== cc: 'x /zz', Backspace x2 (bare slash, menu was closed)
+❯ x /
+cursor: 5
+=== cc: '/goal /u', Backspace
+    /add-dir                    Add a working directory
+    /autocompact                Set how full the context gets before auto-summarizing
+    /background                 Send this session to the background and free the terminal
+    /branch                     Create a branch of the current conversation at this point
+    /btw                        Ask a side question without interrupting Claude
+❯ /goal /
+cursor: 9
+=== cc: 'x /us', Esc, Backspace
+    /usage                      Show session cost, plan usage, and activity stats
+    /update-config              Change settings: hooks, permissions, environment variables
+❯ x /u
+cursor: 6
+=== cc: /effort lo
+    low   Quick, straightforward implementation with minimal overhead
+❯ /effort lo
+cursor: 12
+=== cc: /effort /us
+    /usage                      Show session cost, plan usage, and activity stats
+❯ /effort /us
+cursor: 13
+=== cc: /effort lo /us
+    /usage                      Show session cost, plan usage, and activity stats
+❯ /effort lo /us
+cursor: 16
+=== cc: /effort lo /us, Up
+  ❯ /usage                      Show session cost, plan usage, and activity stats
+❯ /effort lo /us
+cursor: 16
+=== cc: /effort /us, Tab
+❯ /effort /usage
+cursor: 17
+=== cc: /effort /lo
+    /loop                       Repeat a prompt or command on an interval (e.g. /loop 5m /foo)
+    /login                      Switch Anthropic accounts
+    /logout                     Sign out from your Anthropic account
+❯ /effort /lo
+cursor: 13
+=== cc: /effort /
+❯ /effort /
+cursor: 11
+=== cc: /color /re
+    /resume                     Resume a previous session
+    /rewind                     Restore earlier code, conversation, or both
+    /release-notes              View release notes
+❯ /color /re
+cursor: 12
+=== cc: /model /us
+    /usage                      Show session cost, plan usage, and activity stats
+❯ /model /us
+cursor: 12
+=== cc: /mcp /us
+    /usage                      Show session cost, plan usage, and activity stats
+❯ /mcp /us
+cursor: 10
+=== cc: /us /us
+    /usage                      Show session cost, plan usage, and activity stats
+❯ /us /us
+cursor: 9
+=== cc: /add-dir /us
+  ❯ usr/   directory
+❯ /add-dir /us
+cursor: 14
+=== cc: /add-dir /hel
+❯ /add-dir /hel
+cursor: 15
+=== cc: /add-dir x /us
+❯ /add-dir x /us
+cursor: 16
+=== cc: /cd /us
+  ❯ usr/   directory
+❯ /cd /us
+cursor: 9
+=== cc: /cd x /us
+❯ /cd x /us
+cursor: 11
+=== cc: /resume /us
+❯ /resume /us
+cursor: 13
+=== cc: /resume x /us
+❯ /resume x /us
+cursor: 15
+=== cc: /goal @RE /us
+    /usage                      Show session cost, plan usage, and activity stats
+❯ /goal @RE /us
+cursor: 15
+=== cc: x /us @RE
+    + README.md
+    * Explore (agent)   Fast read-only search agent for locating code. Use it to fi…
+❯ x /us @RE
+cursor: 11
+=== cc: 'x @RE /us', Left x4 (caret after @RE)
+    /usage                      Show session cost, plan usage, and activity stats
+❯ x @RE /us
+cursor: 7
+=== cc: 'x  /us', caret after 'x ', type @RE
+    + README.md
+    * Explore (agent)   Fast read-only search agent for locating code. Use it to fi…
+❯ x @RE /us
+cursor: 7
+=== cc classic renderer: please check /us (capture-pane -e, ESC shown as ~)
+~[39m❯ please check /us~[7ma~[0;2mge~[0m
+menu rows: 0
+cursor: 18
+=== cc classic renderer: x /status (capture-pane -e, ESC shown as ~)
+~[39m❯ x ~[38;5;153m/status~[7m~[39ml~[0;2mine +1~[0m
+menu rows: 0
+cursor: 11
+=== cc classic renderer: /effort /us (capture-pane -e, ESC shown as ~)
+~[39m❯ ~[38;5;153m/effort~[39m /us~[7ma~[0;2mge~[0m
+menu rows: 0
+cursor: 13
+=== cc classic renderer: x /c (capture-pane -e, ESC shown as ~)
+~[39m❯ x /c~[7md~[0;2m +8~[0m
+menu rows: 0
+cursor: 6
+=== cc classic renderer: x /usage (capture-pane -e, ESC shown as ~)
+~[39m❯ x ~[38;5;153m/usage~[7m~[39m ~[0m
+menu rows: 0
+cursor: 10

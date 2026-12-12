@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **The "/" command menu later in the input is Claude Code 2.1.341's** (COMP-15, owner report; live side by side, captures cc-2.1.341/midinput-slash). A `/word` typed after other text now opens the command menu also when the input starts with a slash command (`/goal finish the task /us` lists `/usage`) and on a later line. No row is selected when it opens, so Enter sends the prompt as typed (it completed the word and sent nothing); Tab completes the first row, Down or Up selects one, and Enter then completes it. The dim ghost text after the caret is gone. The menu is worked out when the text changes and stays while the caret moves; Tab and Enter complete only with the caret in the word. Only names the word starts are listed (no alias); deleting the word down to `/` keeps the open menu with every command. The menu comes before a command's argument values (`/effort lo /us`), except in the arguments of `/add-dir`, `/cd` and `/resume`, which keep their own completions.
+
 ## v0.1.85 — 2026-12-11 — No minimum terminal size: small terminals drawn row for row as Claude Code 2.1.341
 
 - **No minimum terminal size: small terminals are drawn as Claude Code 2.1.341 draws them** (TERM-11, owner decision 2026-12-11; checked live side by side at heights 14 to 1 and widths down to 13, captures cc-2.1.341/small). The "Terminal too small" screen is gone, and keys work at every size.

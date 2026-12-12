@@ -1,0 +1,306 @@
+=== sx: /goal finish the task /us
+    /usage                      Show session cost, plan usage, and activity stats
+❯ /goal finish the task /us
+cursor: 27
+=== sx: please check /us
+    /usage                      Show session cost, plan usage, and activity stats
+❯ please check /us
+cursor: 18
+=== sx: fix it /co
+    /copy                       Copy the last response to clipboard (/copy 2 for the one before)
+    /color                      Set the prompt bar color for this session
+    /config                     Open settings
+    /compact                    Free up context by summarizing the conversation so far
+    /context                    Show what fills the context
+❯ fix it /co
+cursor: 12
+=== sx: fix it /co, Down
+  ❯ /copy                       Copy the last response to clipboard (/copy 2 for the one before)
+    /color                      Set the prompt bar color for this session
+    /config                     Open settings
+    /compact                    Free up context by summarizing the conversation so far
+    /context                    Show what fills the context
+❯ fix it /co
+cursor: 12
+=== sx: x /c
+    /cd                         Move this session to a new working directory
+    /copy                       Copy the last response to clipboard (/copy 2 for the one before)
+    /clear                      Start a new session with empty context; loops carry over, and the old one stays in
+                                /resume
+    /color                      Set the prompt bar color for this session
+❯ x /c
+cursor: 6
+=== sx: x / (bare)
+✻ Fiddled for 1s · done 7:27 PM
+❯ x /
+cursor: 5
+=== sx: x /us more, caret after /us
+✻ Fiddled for 1s · done 7:27 PM
+❯ x /us more
+cursor: 7
+=== sx: x /us, caret home
+    /usage                      Show session cost, plan usage, and activity stats
+❯ x /us
+cursor: 2
+=== sx: a/us (no space before)
+                                                                                          ctrl+y to paste deleted text
+❯ a/us
+cursor: 6
+=== sx: x /us + space
+                                                                                          ctrl+y to paste deleted text
+❯ x /us
+cursor: 8
+=== sx: second line /us
+    /usage                      Show session cost, plan usage, and activity stats
+❯ line one
+  /us
+cursor: 5
+=== sx: x /sim
+    /simplify                   Clean up the changed code without changing behavior
+❯ x /sim
+cursor: 8
+=== sx: fix /u, Esc, s
+    /usage                      Show session cost, plan usage, and activity stats
+❯ fix /us
+cursor: 9
+=== sx: fix /us Tab
+✻ Fiddled for 1s · done 7:27 PM
+❯ fix /usage
+cursor: 13
+=== sx: fix it /us Down Enter
+✻ Fiddled for 1s · done 7:27 PM
+❯ fix it /usage
+cursor: 16
+=== sx: x /usage (exact name)
+✻ Fiddled for 1s · done 7:27 PM
+❯ x /usage
+cursor: 10
+=== sx: x /USa (case)
+    /usage                      Show session cost, plan usage, and activity stats
+❯ x /USa
+cursor: 8
+=== sx: x /qui (alias of exit)
+                                                                                          ctrl+y to paste deleted text
+❯ x /qui
+cursor: 8
+=== sx: /goal x /us Tab
+✻ Fiddled for 1s · done 7:27 PM
+❯ /goal x /usage
+cursor: 17
+=== sx: /goal x /us Up
+  ❯ /usage                      Show session cost, plan usage, and activity stats
+❯ /goal x /us
+cursor: 13
+=== sx: x /ag
+                                                                                          ctrl+y to paste deleted text
+❯ x /ag
+cursor: 7
+=== sx: 'x  more', caret before ' more', type /us
+    /usage                      Show session cost, plan usage, and activity stats
+❯ x /us more
+cursor: 7
+=== sx: the same, then Tab
+✻ Fiddled for 1s · done 7:27 PM
+❯ x /usage more
+cursor: 11
+=== sx: 'x /us', Home, type y
+✻ Fiddled for 1s · done 7:27 PM
+❯ yx /us
+cursor: 3
+=== sx: 'x /us', Home, Tab
+✻ Fiddled for 1s · done 7:27 PM
+❯ x /us
+cursor: 2
+=== sx: 'x /us', Home, Down
+  ❯ /usage                      Show session cost, plan usage, and activity stats
+❯ x /us
+cursor: 2
+=== sx: 'x /us', Left (caret inside the word), Tab
+✻ Fiddled for 1s · done 7:27 PM
+❯ x /usage
+cursor: 11
+=== sx: 'x /us', Left x3 (caret before the slash)
+    /usage                      Show session cost, plan usage, and activity stats
+❯ x /us
+cursor: 4
+=== sx: 'x /us', Left x3, Tab
+✻ Fiddled for 1s · done 7:27 PM
+❯ x /us
+cursor: 4
+=== sx: 'x /usg', Left, type a
+    /usage                      Show session cost, plan usage, and activity stats
+❯ x /usag
+cursor: 8
+=== sx: 'x /us', Left x2, type c
+✻ Fiddled for 1s · done 7:27 PM
+❯ x /cus
+cursor: 6
+=== sx: 'x /usge', Left x2, type a (exact name)
+✻ Fiddled for 1s · done 7:27 PM
+❯ x /usage
+cursor: 8
+=== sx: ' more', Home, type /us (first token)
+✻ Fiddled for 1s · done 7:27 PM
+❯ /us more
+cursor: 5
+=== sx: (space)/us
+    /usage                      Show session cost, plan usage, and activity stats
+❯  /us
+cursor: 6
+=== sx: x /status (a full name with a longer one)
+    /status                     Show version, account, model, MCP servers, and setup warnings
+    /statusline                 Set up the status line
+❯ x /status
+cursor: 11
+=== sx: x /skill
+    /skills                     List available skills
+❯ x /skill
+cursor: 10
+=== sx: x /tmp/us
+                                                                                          ctrl+y to paste deleted text
+❯ x /tmp/us
+cursor: 11
+=== sx: x /us.x
+✻ Fiddled for 1s · done 7:27 PM
+❯ x /us.x
+cursor: 9
+=== sx: 'x /u', Backspace (bare slash, menu was open)
+    /add-dir                    Add a working directory
+    /approvals                  Show pending approvals and questions across sessions
+    /artifacts                  List the artifacts the model published, open one or copy its link
+    /auto-mode-setup            Teach auto mode about your environment
+    /autocompact                Set how full the context gets before auto-summarizing
+❯ x /
+cursor: 5
+=== sx: 'x /u', Backspace, Down
+  ❯ /add-dir                    Add a working directory
+    /approvals                  Show pending approvals and questions across sessions
+    /artifacts                  List the artifacts the model published, open one or copy its link
+    /auto-mode-setup            Teach auto mode about your environment
+    /autocompact                Set how full the context gets before auto-summarizing
+❯ x /
+cursor: 5
+=== sx: 'x /u', Backspace, Down, Tab
+✻ Fiddled for 1s · done 7:27 PM
+❯ x /add-dir
+cursor: 13
+=== sx: 'x /zz', Backspace x2 (bare slash, menu was closed)
+                                                                                          ctrl+y to paste deleted text
+❯ x /
+cursor: 5
+=== sx: '/goal /u', Backspace
+    /add-dir                    Add a working directory
+    /approvals                  Show pending approvals and questions across sessions
+    /artifacts                  List the artifacts the model published, open one or copy its link
+    /auto-mode-setup            Teach auto mode about your environment
+    /autocompact                Set how full the context gets before auto-summarizing
+❯ /goal /
+cursor: 9
+=== sx: 'x /us', Esc, Backspace
+    /unqueue                    Remove the newest queued prompt
+    /update-config              Change settings: hooks, permissions, environment variables
+❯ x /u
+cursor: 6
+=== sx: /effort lo
+    low   Quick, straightforward implementation with minimal overhead
+❯ /effort lo
+cursor: 12
+=== sx: /effort /us
+    /usage                      Show session cost, plan usage, and activity stats
+❯ /effort /us
+cursor: 13
+=== sx: /effort lo /us
+    /usage                      Show session cost, plan usage, and activity stats
+❯ /effort lo /us
+cursor: 16
+=== sx: /effort lo /us, Up
+  ❯ /usage                      Show session cost, plan usage, and activity stats
+❯ /effort lo /us
+cursor: 16
+=== sx: /effort /us, Tab
+✻ Fiddled for 1s · done 7:27 PM
+❯ /effort /usage
+cursor: 17
+=== sx: /effort /lo
+● OK.
+✻ Fiddled for 1s · done 7:27 PM
+    /loop                       Repeat a prompt or command on an interval (e.g. /loop 5m /foo)
+❯ /effort /lo
+cursor: 13
+=== sx: /effort /
+✻ Fiddled for 1s · done 7:27 PM
+❯ /effort /
+cursor: 11
+=== sx: /color /re
+    /resume                     Resume a previous session
+    /rewind                     Restore earlier code, conversation, or both
+    /remember                   Save a note to memory (project scope, or --user for every project)
+❯ /color /re
+cursor: 12
+=== sx: /model /us
+    /usage                      Show session cost, plan usage, and activity stats
+❯ /model /us
+cursor: 12
+=== sx: /mcp /us
+    /usage                      Show session cost, plan usage, and activity stats
+❯ /mcp /us
+cursor: 10
+=== sx: /us /us
+    /usage                      Show session cost, plan usage, and activity stats
+❯ /us /us
+cursor: 9
+=== sx: /add-dir /us
+  ❯ usr/   directory
+❯ /add-dir /us
+cursor: 14
+=== sx: /add-dir /hel
+✻ Fiddled for 1s · done 7:27 PM
+❯ /add-dir /hel
+cursor: 15
+=== sx: /add-dir x /us
+                                                                                          ctrl+y to paste deleted text
+❯ /add-dir x /us
+cursor: 16
+=== sx: /cd /us
+  ❯ usr/   directory
+❯ /cd /us
+cursor: 9
+=== sx: /cd x /us
+✻ Fiddled for 1s · done 7:27 PM
+❯ /cd x /us
+cursor: 11
+=== sx: /resume /us
+                                                                                          ctrl+y to paste deleted text
+❯ /resume /us
+cursor: 13
+=== sx: /resume x /us
+                                                                                          ctrl+y to paste deleted text
+❯ /resume x /us
+cursor: 15
+=== sx: /goal @RE /us
+    /usage                      Show session cost, plan usage, and activity stats
+❯ /goal @RE /us
+cursor: 15
+=== sx: x /us @RE
+    + README.md
+    * Explore (agent)   Read-only search agent for broad fan-out searches — when an…
+❯ x /us @RE
+cursor: 11
+=== sx: 'x @RE /us', Left x4 (caret after @RE)
+    /usage                      Show session cost, plan usage, and activity stats
+❯ x @RE /us
+cursor: 7
+=== sx: 'x  /us', caret after 'x ', type @RE
+    + README.md
+    * Explore (agent)   Read-only search agent for broad fan-out searches — when an…
+❯ x @RE /us
+cursor: 7
+=== sx: fix it /us Enter
+✻ Fiddled for 1s · done 7:27 PM
+❯ fix it /us
+● OK.
+✻ Calibrated for 1s · done 7:37 PM
+❯
+cursor: 2
+=== sx: colours of 'please check /us' (capture-pane -e, ESC shown as ~)
+~[39m❯ please check /us~[7m ~[0m
