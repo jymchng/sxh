@@ -3,6 +3,21 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-12 (worktree rule: only merged work)
+
+**Owner:** "Add to the rule that ONLY worktree changes that have been pushed and merged into remote dev branch then the worktree can be deleted."
+
+**Answer:** Done (97bbafb5; OWN-R15 and OWN-021). A worktree may be deleted only when all of these hold:
+- it is clean and has no unpushed commit;
+- its branch is an ancestor of `origin/dev` (`git merge-base --is-ancestor`). An equivalent change, or a recorded drop, no longer counts;
+- its findings are recorded.
+
+Unmerged work keeps its worktree until it is merged or the owner decides otherwise.
+
+Checked against today's removals: 16 meet the rule. Nine did not, although their commits were all safe on remote branches:
+- `bg3f-c`: merged properly; its content was already on dev, so the merge changes no file;
+- the other eight: their worktrees were recreated from their remote branches. Four have a `-kept` suffix, because their old folders belong to another account and must be removed with `sudo`.
+
 ## 2026-12-12 (decisions asked of the owner)
 
 **Questions to the owner and answers:**
