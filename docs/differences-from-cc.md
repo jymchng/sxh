@@ -1,6 +1,6 @@
 # Differences from Claude Code
 
-sxh follows Claude Code 2.1.339 (2.1.337 where a part was not revisited) in its command line, its configuration
+sxh follows Claude Code 2.1.346, the parity target since 2026-12-12 (most parts were checked on 2.1.341, some on 2.1.339 or 2.1.337), in its command line, its configuration
 files and its interface. This page lists the places where sxh departs
 from it **on purpose**. Anything not listed here that behaves
 differently is a defect: report it.
@@ -914,3 +914,13 @@ and the first page of a large file is cut where Claude Code would cut it
 with a failed count (live: 7001 lines, estimate 39973 tokens, lines 1-3721;
 with a count of 42743 tokens, lines 1-3480). TOOL-20,
 [read-glob-notebook.md](cc-parity/read-glob-notebook.md#text).
+
+## LSP code intelligence (owner decision, 2026-12-12)
+
+Claude Code has an `LSP` tool backed by language servers that plugins
+declare (`lspServers` in a plugin manifest; `ENABLE_LSP_TOOL`), and
+`--bare` skips starting them. sxh has no LSP client and no `LSP` tool,
+and will not build them (EXT-23 is not applicable). A plugin's
+`lspServers` is accepted and ignored with a warning from
+`plugin.validate`, and `/reload-plugins` always reports 0 plugin LSP
+servers.

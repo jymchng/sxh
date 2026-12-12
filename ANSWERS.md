@@ -3,6 +3,14 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-12 (decisions asked of the owner)
+
+**Questions to the owner and answers:**
+1. **Parity target:** Claude Code 2.1.346 is installed and not yet diffed; should the target move? **Owner:** "Move to 2.1.346 now." Done in KNOWLEDGE.md and differences-from-cc.md (OWN-015). The 2.1.341 → 2.1.346 diff and its fixes follow the work in flight.
+2. **Re-measure and close the remaining partial and gap items** with a wave of agents? **Owner:** "Not now." Recorded as OWN-017, deferred: the work in flight and the release come first.
+3. **LSP** (EXT-23)? **Owner:** "Mark not applicable." EXT-23 is n.a., and differences-from-cc.md has an "LSP code intelligence" entry (OWN-018).
+4. **Plan result row wording?** **Owner:** "sxh's plan". This is the wording the port uses (OWN-019).
+
 ## 2026-12-12 (how far from complete Claude Code parity?)
 
 **Owner:** "How far are we on complete claude code parity?"

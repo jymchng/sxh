@@ -2,9 +2,9 @@
 
 Everything learned about **Claude Code** while building sxh, in one
 place, so that no future change has to rediscover it. The facts were
-gathered on 2.1.337 and 2.1.339; the parity target is **2.1.341** since
-2026-12-10 (owner decision), and the facts whose text changed in 2.1.340
-or 2.1.341 say so. This page
+gathered on 2.1.337 and 2.1.339; the parity target is **2.1.346** since
+2026-12-12 (owner decision; it was 2.1.341 from 2026-12-10). The facts whose text changed in 2.1.340
+or 2.1.341 say so. The 2.1.341 → 2.1.346 diff is still to be made (REQUIREMENTS.md OWN-015); until it exists, the facts describe 2.1.341. This page
 is the entry point: it says where each area's facts are, summarises the
 facts that matter most, settles the places where the studies disagree,
 and explains how to research Claude Code again.
@@ -30,7 +30,7 @@ and explains how to research Claude Code again.
   every requirement gap and partial, every knowledge fact still partial or
   gap, the owner questions, and the proposed implementation waves, with
   the parity figures (refreshed 2026-12-08 against main cf0bba63).
-- **Claude Code 2.1.341 (the parity target)**:
+- **Claude Code 2.1.341 (the parity target until 2026-12-12; now 2.1.346)**:
   [diff-2.1.339-2.1.341.md](diff-2.1.339-2.1.341.md) lists what changed
   since 2.1.339, with live captures of both versions side by side and a
   retarget list per area. On the wire: the compaction prompt lost its

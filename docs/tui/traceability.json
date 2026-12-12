@@ -5148,8 +5148,8 @@
   },
   "EXT-23": {
     "impl": "",
-    "notes": "Refreshed 2026-12-08: was MISSING. sxh has no LSP client and no LSP tool: nothing under internal/ speaks the Language Server Protocol. Claude Code 2.1.337 has an `LSP` tool (bundle tool-name table: ...\"ListMcpResourcesTool\",\"LSP\",\"Monitor\"...) fed by plugin `lspServers`; sxh's plugin.validate warns that lspServers is ignored (EXT-13) and /reload-plugins can only report 0 plugin LSP servers (EXT-17). Remaining: an LSP client in the daemon (start servers from plugin lspServers, per-workspace pool), the LSP tool with Claude Code's definition (internal/tools/ccdefs), permissions and tests.",
-    "status": "gap",
+    "notes": "Owner decision 2026-12-12: not applicable. sxh has no LSP client and no LSP tool, and will not build them (differences-from-cc.md \"LSP\"). Before: Refreshed 2026-12-08: was MISSING. sxh has no LSP client and no LSP tool: nothing under internal/ speaks the Language Server Protocol. Claude Code 2.1.337 has an `LSP` tool (bundle tool-name table: ...\"ListMcpResourcesTool\",\"LSP\",\"Monitor\"...) fed by plugin `lspServers`; sxh's plugin.validate warns that lspServers is ignored (EXT-13) and /reload-plugins can only report 0 plugin LSP servers (EXT-17). Remaining: an LSP client in the daemon (start servers from plugin lspServers, per-workspace pool), the LSP tool with Claude Code's definition (internal/tools/ccdefs), permissions and tests.",
+    "status": "n.a.",
     "tests": ""
   },
   "REND-23": {
