@@ -1,0 +1,54 @@
+# Owner instructions and their status
+
+Every instruction the project owner gives is recorded here and tracked
+until it is done (owner instruction, 2026-12-12; rule in `CLAUDE.md` and
+`AGENTS.md`, "Owner instructions"). This file says what was asked and
+where it stands. `ANSWERS.md` keeps the conversation, `PROGRESS.md` the
+work log, `docs/tui/plan.md` the decisions, and
+`docs/tui/traceability.md` the product requirements (AREA-NN IDs).
+
+**Status values:** `standing` (a rule that always applies), `open`, `in
+progress`, `done` (with the commit, release or file that shows it),
+`superseded` (by the entry named).
+
+**Adding an entry:** the newest first in its table, with the next free
+`OWN-NNN` number. Quote the owner's words, or restate them briefly. Update
+the status in the same commit as the work that changes it.
+
+## Instructions (one-off work)
+
+| ID | Date | Instruction | Status | Where |
+|---|---|---|---|---|
+| OWN-012 | 2026-12-12 | "Whatever instructions I give, they must all be recorded in REQUIREMENTS.md and tracked." | done | this file; rule OWN-R14 |
+| OWN-011 | 2026-12-12 | "Are all the dead subagents in the worktrees saved their findings or research on claude code in the repository?" Check the old agent worktrees and recover findings that were never recorded. | in progress | audit of `.claude/worktrees/agent-*` (PROGRESS.md 2026-12-12) |
+| OWN-010 | 2026-12-12 | "Have you noted down your research on claude code?" Record this session's Claude Code probe (mid-input `/` menu) in the repository. | in progress | `docs/cc-parity/captures/cc-2.1.341/midinput-slash/`, `docs/cc-parity/knowledge/14-tui.md` |
+| OWN-009 | 2026-12-12 | Add to CLAUDE.md and AGENTS.md: always write down findings and research about Claude Code in the repository. | done | a8bd5013; rule OWN-R13 |
+| OWN-008 | 2026-12-12 | In Claude Code, a `/` command later in the input (`/goal … /usage`) still opens the command picker; sxh does not. Verify, then align sxh with Claude Code. | in progress | verified live on 2.1.341 (captures `midinput-slash/`); fix COMP-15 |
+| OWN-007 | 2026-12-12 | Record `sxh config` as a marked deviation from Claude Code, which has no `claude config`. | in progress | plan.md D22, ANSWERS.md; `differences-from-cc.md`, `cc-parity/cli-flags.md` and parity tests on worktree-agent-configcli |
+| OWN-006 | 2026-12-12 | Study how sxh can make configuration easier to manage: `sxh config set …`, good guides in `docs/`, `sxh config init` writing a detailed `~/.sxh/settings.json`. | in progress | study `docs/tui/research/config-management.md`, plan.md D22 (CFG-18..23); implementation on worktree-agent-configcli |
+| OWN-005 | 2026-12-12 | Pick up and finish the work where `released-0.1.85.txt` left off. | done | v0.1.85 had been released and nothing was in flight; the leftover 3F-c commit was pushed to dev (723c52e4) |
+| OWN-004 | 2026-12-11 | Small terminals: "follow Claude Code" (no minimum terminal size, TERM-11). | done | v0.1.85 |
+| OWN-003 | 2026-12-10 | Parity target is Claude Code 2.1.341. | done | `docs/cc-parity/diff-2.1.339-2.1.341.md` |
+| OWN-002 | before 2026-12-12 | Earlier one-off instructions, answered in `ANSWERS.md` (164 entries from 2026-12-03 on), not yet copied here one by one. | open | backfill: one row each, with its status |
+
+## Standing rules
+
+Each is written out in `CLAUDE.md`/`AGENTS.md` (or the file named);
+this table tracks that they exist and are followed.
+
+| ID | Date | Rule | Where it is written |
+|---|---|---|---|
+| OWN-R14 | 2026-12-12 | Record every owner instruction in REQUIREMENTS.md and track it until done. | CLAUDE.md/AGENTS.md "Owner instructions" |
+| OWN-R13 | 2026-12-12 | Always write down Claude Code findings and research in the repository; every brief repeats it; no merge until a branch's findings are recorded. | CLAUDE.md/AGENTS.md "Claude Code findings and research" |
+| OWN-R12 | 2026-12-11 | Agents record everything they find (knowledge base, commands audit, captures with notes). | agent briefs; now part of OWN-R13 |
+| OWN-R11 | 2026-12-10 | Scrub captures (home path, host name, keys, e-mail; same-length placeholders) before merging. | CLAUDE.md/AGENTS.md "Claude Code findings and research" |
+| OWN-R10 | 2026-12-09 | Release order: push main, wait for its `ci` to pass, then tag; keep main quiet meanwhile; a failed release deletes the tag and retags the same version. | CLAUDE.md/AGENTS.md "Git and worktrees" |
+| OWN-R9 | 2026-12-09 | `dev` is the integration owner's backup branch: push every integration commit there at once. | CLAUDE.md/AGENTS.md |
+| OWN-R8 | 2026-12-09 | The full suite runs once, in `ci` on main; no local re-runs, no `ci` on agent branches. A passing CI means sxh is production ready. | CLAUDE.md/AGENTS.md "Acceptance checks" |
+| OWN-R7 | 2026-12-07 | Implementers test only what they changed, and finish the job (no "left different" list except owner decisions). | CLAUDE.md/AGENTS.md "Acceptance checks" |
+| OWN-R6 | 2026-12-06 | Every agent commits and pushes often (every logical step, at least every ~15 minutes); never force-push. | CLAUDE.md/AGENTS.md "Git and worktrees" |
+| OWN-R5 | 2026-12-03 | Every answer to the owner also goes in ANSWERS.md. | CLAUDE.md/AGENTS.md "Answers to the owner" |
+| OWN-R4 | 2026-12-02 | Implementation agents run on Fable; on a Fable rate limit, relaunch on Opus 5.5 in the same worktree. | CLAUDE.md/AGENTS.md "Implementation agents" |
+| OWN-R3 | — | Parallel work in git worktrees, one branch per implementer; only the integration owner merges into main, bumps the version, tags and checks the release. | CLAUDE.md/AGENTS.md "Git and worktrees" |
+| OWN-R2 | — | PROGRESS.md is the running progress log, updated at every merge or milestone. | CLAUDE.md/AGENTS.md "Progress log" |
+| OWN-R1 | — | Follow Claude Code; deliberate differences are owner decisions listed in `docs/differences-from-cc.md`. | `docs/cc-parity/KNOWLEDGE.md`, `docs/differences-from-cc.md` |

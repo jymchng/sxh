@@ -84,6 +84,20 @@ These rules apply to every human or AI contributor, including subagents.
 - This applies to the integration owner, who talks to the owner.
   Subagents report to the integration owner, not to `ANSWERS.md`.
 
+### Owner instructions
+
+- Every instruction the owner gives is recorded in `REQUIREMENTS.md` at
+  the repository root and tracked until it is done (owner instruction,
+  2026-12-12). One-off work and standing rules alike get a row: its
+  `OWN-NNN` (rules `OWN-Rn`) ID, the date, the instruction (quoted or
+  briefly restated), its status (`standing`, `open`, `in progress`,
+  `done`, `superseded`) and where it shows (commit, release, file).
+- Add the row when the instruction arrives, before starting the work.
+  Update its status in the same commit as the work that changes it.
+  Commit and push it with the next push of `dev`.
+- The integration owner keeps the file. Subagents report to the
+  integration owner, and their briefs name the `OWN-` IDs they serve.
+
 ### Implementation agents
 
 - Implementation subagents run on the **Fable** model; when Fable is
