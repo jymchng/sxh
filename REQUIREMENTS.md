@@ -19,6 +19,7 @@ the status in the same commit as the work that changes it.
 
 | ID | Date | Instruction | Status | Where |
 |---|---|---|---|---|
+| OWN-021 | 2026-12-12 | "Add to the rule that ONLY worktree changes that have been pushed and merged into remote dev branch then the worktree can be deleted." | done | OWN-R15 reworded in CLAUDE.md/AGENTS.md |
 | OWN-020 | 2026-12-12 | "One way to look at the diffs fast between different claude code is to look at its official changelogs." | done | method in KNOWLEDGE.md "Start with the official changelog"; verbatim excerpt `docs/cc-parity/changelog/`; used for `diff-2.1.341-2.1.346.md` |
 | OWN-019 | 2026-12-12 | Plan result rows say "sxh's plan" (Approved sxh's plan / Rejected sxh's plan: / Interrupted · no decision saved on sxh's plan:). | in progress | P1 on worktree-agent-salvport-tui |
 | OWN-018 | 2026-12-12 | LSP: mark not applicable (no LSP client or tool in sxh). | done | EXT-23 n.a.; differences-from-cc.md "LSP code intelligence" |
@@ -46,7 +47,7 @@ this table tracks that they exist and are followed.
 
 | ID | Date | Rule | Where it is written |
 |---|---|---|---|
-| OWN-R15 | 2026-12-12 | Always clean stale worktrees (merged into dev, clean, findings recorded); salvage the rest before removing anything. | CLAUDE.md/AGENTS.md "Git and worktrees" |
+| OWN-R15 | 2026-12-12 | Always clean stale worktrees. A worktree may be deleted ONLY when all its changes are pushed and merged into remote `dev` (`git merge-base --is-ancestor <branch> origin/dev`), it is clean and its findings are recorded; dropped or unmerged work keeps its worktree. | CLAUDE.md/AGENTS.md "Git and worktrees" |
 | OWN-R14 | 2026-12-12 | Record every owner instruction in REQUIREMENTS.md and track it until done. | CLAUDE.md/AGENTS.md "Owner instructions" |
 | OWN-R13 | 2026-12-12 | Always write down Claude Code findings and research in the repository; every brief repeats it; no merge until a branch's findings are recorded. | CLAUDE.md/AGENTS.md "Claude Code findings and research" |
 | OWN-R12 | 2026-12-11 | Agents record everything they find (knowledge base, commands audit, captures with notes). | agent briefs; now part of OWN-R13 |

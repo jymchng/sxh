@@ -21,17 +21,31 @@ These rules apply to every human or AI contributor, including subagents.
   force-push. Agents always commit and push their worktree branch
   regularly to the remote (owner instruction, 2026-12-09), so no work
   is lost if this machine goes down.
-- **Clean stale worktrees, always** (owner instruction, 2026-12-12). A
-  worktree is stale when no agent is working in it, its branch has no
-  commit that `dev` lacks (`git cherry origin/dev <branch>` lists no
-  `+`), it has no uncommitted changes, and its Claude Code findings are
-  recorded. The integration owner removes stale worktrees at every merge
-  and every release: `git worktree remove <path>`, then
-  `git branch -d <branch>` (the remote branch stays as history). Clean
-  up their tmux sessions, daemons and scratch directories too. A
-  worktree that is not stale is never discarded: first commit and push
-  its changes to its branch, record its findings, and merge what is
-  wanted or record why it is dropped (`REQUIREMENTS.md`, `PROGRESS.md`).
+- **Clean stale worktrees, always** (owner instructions, 2026-12-12).
+  **A worktree may be deleted ONLY when all of its changes have been
+  pushed and merged into the remote `dev` branch.** Check after
+  `git fetch origin`. All of these must hold:
+  - no agent is working in it;
+  - it has no uncommitted or untracked changes (`git status --porcelain`
+    prints nothing);
+  - its branch has no unpushed commit (`git rev-list @{u}..HEAD` is
+    empty);
+  - every commit of its branch is in `origin/dev`
+    (`git merge-base --is-ancestor <branch> origin/dev` succeeds;
+    `git cherry origin/dev <branch>` listing no `+` is not enough);
+  - its Claude Code findings are recorded.
+
+  Then the integration owner removes it, at every merge and every
+  release: `git worktree remove <path>`, then `git branch -d <branch>`
+  (the remote branch stays as history). Also clean up its tmux sessions,
+  daemons and scratch directories.
+
+  A worktree whose work is not merged into remote `dev` is never
+  deleted, even when its work is recorded as dropped or redone
+  elsewhere. First commit and push its changes to its branch and record
+  its findings. Then merge what is wanted; for the rest, record why it
+  is dropped and keep the worktree until it is merged or the owner says
+  otherwise (`REQUIREMENTS.md`, `PROGRESS.md`).
 - Implementers never push to or merge into `main` or `dev`. The
   integration owner reviews each branch, merges it, runs the checks, and
   **commits and pushes to the remote regularly**.
