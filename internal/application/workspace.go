@@ -63,7 +63,16 @@ const workspaceModuleName = "workspace"
 
 func init() {
 	RegisterModule(workspaceModuleName, func() Module { return &workspaceModule{} })
+	conversation.RegisterItemType(ItemInstructionsLoaded)
 }
+
+// ItemInstructionsLoaded is the history item of on-demand instruction
+// files that a file tool activated (MEM-04, Claude Code's nested_memory
+// attachment, shown as "⎿ Loaded <path>"). Content: {text, call_id,
+// touched, files: [{path, display_path, scope, bytes}]}. The agent loop
+// does not send it to the model: the files themselves join the system
+// prompt.
+const ItemInstructionsLoaded conversation.ItemType = "instructions_loaded"
 
 // workspaceModule wires the area into the daemon.
 type workspaceModule struct {
@@ -930,6 +939,26 @@ func fileRefs(files []instructions.File) []map[string]any {
 	return out
 }
 
+// displayPath is how the transcript names an instruction file: relative
+// to the workspace root inside it (".claude/rules/python.md", as Claude
+// Code shows it), "~/…" under the home directory, else absolute.
+func displayPath(root, path string) string {
+	inside := func(rel string, err error) bool {
+		return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+	}
+	if root != "" {
+		if rel, err := filepath.Rel(root, path); inside(rel, err) {
+			return rel
+		}
+	}
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		if rel, err := filepath.Rel(home, path); inside(rel, err) {
+			return filepath.Join("~", rel)
+		}
+	}
+	return path
+}
+
 // instructionsSection is the ContextBuilder for instruction files. They
 // are read from disk for every model call and never enter the history.
 func (m *workspaceModule) instructionsSection(ctx context.Context, info agent.TurnInfo) (string, error) {
@@ -990,6 +1019,29 @@ func (m *workspaceModule) activateOnTouch(ctx context.Context, call *agent.ToolC
 		}
 	}
 	now := time.Now().UnixNano()
+	refs := fileRefs(loaded)
+	var lines []string
+	for _, r := range refs {
+		r["display_path"] = displayPath(sess.WorkspacePath, r["path"].(string))
+		lines = append(lines, "Loaded "+r["display_path"].(string))
+	}
+	loadedEv := map[string]any{
+		"turn_id": call.TurnID, "trigger": "path", "touched": path, "files": refs, "call_id": call.CallID,
+	}
+	var item *conversation.Item
+	if len(refs) > 0 {
+		raw, _ := json.Marshal(map[string]any{
+			"text": strings.Join(lines, "\n"), "call_id": call.CallID, "touched": path, "files": refs,
+		})
+		if item, err = conversation.New(sess.ID, call.TurnID, ItemInstructionsLoaded, raw); err != nil {
+			return
+		}
+		loadedEv["item_id"] = item.ID
+	}
+	evs := []Event{evm(event.InstructionsLoaded, loadedEv)}
+	if item != nil {
+		evs = append(evs, evm(event.MessageCreated, map[string]any{"item_id": item.ID, "turn_id": call.TurnID, "type": string(item.Type)}))
+	}
 	_, err = s.events.Commit(ctx, sess.ID, func(tx *sqlTx) error {
 		for i, p := range fresh {
 			if _, err := tx.ExecContext(ctx,
@@ -998,10 +1050,11 @@ func (m *workspaceModule) activateOnTouch(ctx context.Context, call *agent.ToolC
 				return err
 			}
 		}
-		return nil
-	}, evm(event.InstructionsLoaded, map[string]any{
-		"turn_id": call.TurnID, "trigger": "path", "touched": path, "files": fileRefs(loaded),
-	}))
+		if item == nil {
+			return nil
+		}
+		return s.repos.Items.AppendTx(ctx, tx, item)
+	}, evs...)
 	if err != nil && ctx.Err() == nil {
 		s.log.Warn("workspace: activate instructions", "session", sess.ID, "error", err.Error())
 	}

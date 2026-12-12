@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/pkg/client"
 )
 
@@ -262,13 +263,48 @@ func TestInstructionsChainImportsRulesAndInitPrompt(t *testing.T) {
 		t.Fatalf("the path rule did not load after the touch:\n%s", sys)
 	}
 	pathEvents := 0
+	var loadedItemID string
 	for _, ev := range replay(t, c, sid, "instructions.loaded") {
 		if ev.Payload["trigger"] == "path" && ev.Payload["touched"] == "cmd/main.go" {
 			pathEvents++
+			loadedItemID, _ = ev.Payload["item_id"].(string)
+			if ev.Payload["call_id"] != "r1" {
+				t.Fatalf("instructions.loaded call_id: %+v", ev.Payload)
+			}
 		}
 	}
-	if pathEvents != 1 {
-		t.Fatalf("instructions.loaded trigger=path events: %d", pathEvents)
+	if pathEvents != 1 || loadedItemID == "" {
+		t.Fatalf("instructions.loaded trigger=path events: %d (item %q)", pathEvents, loadedItemID)
+	}
+	// MEM-04: the activation is a history item the transcript shows as
+	// "⎿ Loaded .sxh/rules/go.md" (Claude Code's nested_memory
+	// attachment); it is not sent to the model.
+	found := false
+	for _, it := range listItems(t, c, sid) {
+		if it.ID == loadedItemID {
+			found = true
+			var ct struct {
+				Text  string `json:"text"`
+				Files []struct {
+					DisplayPath string `json:"display_path"`
+				} `json:"files"`
+			}
+			_ = json.Unmarshal(it.Content, &ct)
+			if it.Type != "instructions_loaded" || ct.Text != "Loaded .sxh/rules/go.md" ||
+				len(ct.Files) != 1 || ct.Files[0].DisplayPath != ".sxh/rules/go.md" {
+				t.Fatalf("instructions_loaded item: %+v %s", it, it.Content)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("no instructions_loaded item in the history")
+	}
+	for _, m := range lastRequest(t, d).Messages {
+		for _, b := range m.Blocks {
+			if tb, ok := b.(providers.TextBlock); ok && strings.Contains(tb.Text, "Loaded .sxh/rules/go.md") {
+				t.Fatalf("the loaded item reached the model: %+v", m)
+			}
+		}
 	}
 
 	// The activation is durable.

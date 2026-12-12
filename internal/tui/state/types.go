@@ -41,6 +41,10 @@ const (
 	ItemToolResult = "tool_result"
 	ItemSystem     = "system"
 	ItemReasoning  = "reasoning"
+	// ItemInstructionsLoaded: on-demand instruction files a file tool
+	// activated (MEM-04): {text, call_id, touched, files: [{path,
+	// display_path, scope, bytes}]}.
+	ItemInstructionsLoaded = "instructions_loaded"
 )
 
 // Approval states.
