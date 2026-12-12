@@ -137,8 +137,10 @@ Captured on 2026-12-12 from the fix branch (`worktree-agent-midslash`),
 the same way as `sx-before.txt` (a fresh HOME, a private
 `XDG_RUNTIME_DIR`, the parity stub, tmux on a private socket, 120x30),
 with the cases of `cc-probe.txt`, `cc-probe2.txt` and `cc-probe3.txt`.
-Every case shows Claude Code's rows, marker, input text and cursor
-column. Code: `midAt`, `noteMid`, `midToken` and `midAtCaret` in
+Every case shows Claude Code's menu or none, marker, input text and
+cursor column; the rows differ only where sxh has commands of its own
+(`/approvals`, `/unqueue`, `/remember`) or lacks Claude Code's
+(`/login`, `/logout`). No path appears in the file. Code: `midAt`, `noteMid`, `midToken` and `midAtCaret` in
 `internal/tui/composer/menu.go`; `ArgList.Own` for `/add-dir`, `/cd`
 and `/resume` (`internal/tui/app/cmd_arg_complete.go`). Tests:
 `internal/tui/composer/midslash_test.go`, `TestMidInputSlashMenu` in
