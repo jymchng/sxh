@@ -112,6 +112,14 @@ func (m *AgentsModule) checkStalls(ctx context.Context, now time.Time) {
 		m.mu.Unlock()
 		switch {
 		case since != nil && (!marked || mark.turnID != tr.ID || since.After(mark.since)):
+			if marked && mark.turnID == tr.ID {
+				// It progressed and stalled again between two checks (a
+				// starved check loop): record the progress first, so
+				// stalled and unstalled always alternate.
+				_ = m.s.events.Durable(ctx, s.ID, event.SessionUnstalled, map[string]any{
+					"session_id": s.ID, "turn_id": tr.ID, "stalled_ms": since.Sub(mark.since).Milliseconds(),
+				})
+			}
 			m.mu.Lock()
 			m.stalled[s.ID] = stallMark{turnID: tr.ID, since: *since}
 			m.mu.Unlock()
