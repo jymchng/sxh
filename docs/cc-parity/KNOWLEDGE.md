@@ -20,6 +20,9 @@ and explains how to research Claude Code again.
 - **Method**: [How to research Claude Code](#how-to-research-claude-code);
   each study group's own notes are in
   [knowledge/research-notes.md](knowledge/research-notes.md).
+- **Salvaged worktrees** (2026-12-12): what the stopped agents' worktrees
+  held, how it was preserved, what of it is on `dev`, and the Claude Code
+  facts recovered from them: [knowledge/salvaged-worktrees.md](knowledge/salvaged-worktrees.md).
 - **Deliberate differences** of sxh are decided by the owner and listed in
   [../differences-from-cc.md](../differences-from-cc.md); anything else
   that differs is a defect.
@@ -761,6 +764,10 @@ The 2026-12-02 isolated hub (lessons-learned §4.2) also set
 
 The studies consolidated here, newest first within each group. Versions
 are those the study was made on.
+
+**Salvaged worktrees (2026-12-12)**
+
+- [knowledge/salvaged-worktrees.md](knowledge/salvaged-worktrees.md): the commits, uncommitted work, scratch scripts, audits and the session transcript of thirteen stopped agents' worktrees (work of 2026-12-03 to 2026-12-09), classified against `dev`, with the facts they held.
 
 **Mods, 2.1.339 (2026-12-10)**
 
