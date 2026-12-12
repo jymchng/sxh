@@ -20,6 +20,11 @@ type toastMsg struct {
 	d    time.Duration
 }
 
+// highlightReadyMsg: a code block highlighted off the render path is
+// ready (REND-04); the update repaints and the transcript renders the
+// blocks that showed it plain again.
+type highlightReadyMsg struct{}
+
 func toast(text string, d time.Duration) tea.Cmd {
 	return func() tea.Msg { return toastMsg{text, d} }
 }

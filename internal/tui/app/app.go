@@ -292,6 +292,10 @@ func Run(ctx context.Context, o Options, popts ...tea.ProgramOption) (ExitInfo, 
 		base = append(base, tea.WithFilter(dropSyncOutputReport))
 	}
 	p := tea.NewProgram(m, append(base, popts...)...)
+	// Large code blocks are highlighted off the render path (REND-04);
+	// a finished one asks for a repaint.
+	transcript.SetHighlightNotify(func() { p.Send(highlightReadyMsg{}) })
+	defer transcript.SetHighlightNotify(nil)
 	var stop context.CancelFunc
 	m.restream = func(sid string, cursor int64) {
 		if stop != nil {

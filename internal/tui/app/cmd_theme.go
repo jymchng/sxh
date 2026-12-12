@@ -77,12 +77,16 @@ func (m *Model) openThemePicker() tea.Cmd {
 	m.cfg.picker = m.th
 	p := themepick.New(entries, m.themeName(), m.themesDir() != "")
 	p.SetSyntax(!m.o.NoSyntax)
+	p.SetSyntaxEnv(m.o.SyntaxEnv)
 	return m.Push(p)
 }
 
 // toggleSyntax turns code highlighting on or off from the theme picker
 // (Ctrl+T, REND-04) and saves tui.json syntaxHighlighting.
 func (m *Model) toggleSyntax() tea.Cmd {
+	if m.o.SyntaxEnv != "" && m.o.NoSyntax {
+		return nil // Claude Code: the environment decides; Ctrl+T does nothing
+	}
 	m.o.NoSyntax = !m.o.NoSyntax
 	if p, ok := m.dlg.Top().(*themepick.Picker); ok {
 		p.SetSyntax(!m.o.NoSyntax)

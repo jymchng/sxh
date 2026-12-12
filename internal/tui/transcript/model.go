@@ -68,7 +68,11 @@ type cacheKey struct {
 }
 
 type cacheEntry struct {
-	k     cacheKey
+	k cacheKey
+	// hl is set when the render showed a code block plain while its
+	// highlighting ran off the render path (REND-04): the entry is
+	// rendered again once that lands.
+	hl    *hlMark
 	lines []string
 }
 
@@ -328,11 +332,16 @@ func (m *Model) View(s *state.Session, w, h int, o Options) []string {
 func (m *Model) lines(i int) []string {
 	b := &m.blocks[i]
 	k := m.key(b)
-	if e := m.cache[b.key]; e != nil && e.k == k {
+	if e := m.cache[b.key]; e != nil && e.k == k && (e.hl == nil || !e.hl.stale()) {
 		return e.lines
 	}
+	mark := hlNow()
 	ls := m.render(b)
-	m.cache[b.key] = &cacheEntry{k: k, lines: ls}
+	e := &cacheEntry{k: k, lines: ls}
+	if mark.waited() {
+		e.hl = &mark
+	}
+	m.cache[b.key] = e
 	return ls
 }
 

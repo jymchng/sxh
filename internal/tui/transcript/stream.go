@@ -28,6 +28,7 @@ import (
 type streamCache struct {
 	turnID string
 	key    streamKey
+	hl     *hlMark // the closed region shows a block plain while it is lexed
 
 	seen    string   // raw[:scanned]: the text scanned (and cached) so far
 	closed  int      // where the open region starts
@@ -62,14 +63,20 @@ func (m *Model) renderStream(st *state.Stream, c RenderCtx) []string {
 	}
 	sc := m.stream
 	raw := st.Text
-	if sc == nil || sc.turnID != st.TurnID || sc.key != streamKeyOf(c) || !strings.HasPrefix(raw, sc.seen) {
+	if sc == nil || sc.turnID != st.TurnID || sc.key != streamKeyOf(c) || !strings.HasPrefix(raw, sc.seen) ||
+		(sc.hl != nil && sc.hl.stale()) {
 		sc = &streamCache{turnID: st.TurnID, key: streamKeyOf(c)}
 		m.stream = sc
 	}
 	sc.scan(raw)
 	if sc.split > sc.closed {
 		region := raw[sc.closed:sc.split]
-		if md := bulletMD(region, c); len(md) > 0 {
+		mark := hlNow()
+		md := bulletMD(region, c)
+		if mark.waited() && sc.hl == nil {
+			sc.hl = &mark // a closed code block shows plain until it is lexed (REND-04)
+		}
+		if len(md) > 0 {
 			if len(sc.lines) > 0 {
 				md = append([]sline{{}}, md...)
 			}

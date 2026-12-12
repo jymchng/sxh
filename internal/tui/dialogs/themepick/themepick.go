@@ -81,6 +81,7 @@ type Picker struct {
 	current   string // name in use when the picker opened
 	canCreate bool   // show `New custom theme…`
 	syntaxOff bool   // code highlighting is off (the preview's code is plain)
+	syntaxEnv string // SXH_TUI_SYNTAX=<value> when the environment decides (Ctrl+T does nothing)
 	offset    int
 }
 
@@ -98,6 +99,10 @@ func New(entries []Entry, current string, canCreate bool) *Picker {
 
 // SetSyntax tells the picker whether code highlighting is on.
 func (p *Picker) SetSyntax(on bool) { p.syntaxOff = !on }
+
+// SetSyntaxEnv names the environment setting that turned highlighting
+// off ("SXH_TUI_SYNTAX=0"); Ctrl+T cannot change it then.
+func (p *Picker) SetSyntaxEnv(setting string) { p.syntaxEnv = setting }
 
 func (p *Picker) rows() int {
 	if p.canCreate {
@@ -181,6 +186,14 @@ func (p *Picker) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd)
 func (p *Picker) Sync(env dialogs.Env, ch state.Change) tea.Cmd { return nil }
 
 // shown is the theme the preview is drawn in.
+// shownName names the theme the preview shows.
+func (p *Picker) shownName(env dialogs.Env) string {
+	if e, ok := p.Highlighted(); ok && e.Theme != nil {
+		return e.Name
+	}
+	return env.Theme.Name
+}
+
 func (p *Picker) shown(env dialogs.Env) *theme.Theme {
 	if e, ok := p.Highlighted(); ok && e.Theme != nil {
 		return e.Theme
@@ -313,11 +326,18 @@ func (p *Picker) body(env dialogs.Env, w, level int) (head, list, tail []string)
 		if level < 2 {
 			tail = append(tail, sampleRow(env, t, w, !p.syntaxOff))
 		}
-		// Claude Code: "Syntax theme: <name> (ctrl+t to disable)"; sxh's
-		// code colours belong to the theme, so the row names the state.
-		syn := "Syntax highlighting on (ctrl+t to disable)"
-		if p.syntaxOff {
+		// Claude Code's wording (ThemePicker): the environment, then
+		// off, then "Syntax theme: <name> (ctrl+t to disable)". sxh's
+		// code colours belong to the theme, so the syntax theme is the
+		// highlighted theme.
+		var syn string
+		switch {
+		case p.syntaxEnv != "" && p.syntaxOff:
+			syn = "Syntax highlighting disabled (via " + p.syntaxEnv + ")"
+		case p.syntaxOff:
 			syn = "Syntax highlighting disabled (ctrl+t to enable)"
+		default:
+			syn = "Syntax theme: " + p.shownName(env) + " (ctrl+t to disable)"
 		}
 		tail = append(tail, "  "+t.Render(theme.Subtle, term.Truncate(syn, max(w-2, 1))))
 	}
