@@ -185,6 +185,10 @@ func TestChordPendingAndComplete(t *testing.T) {
 }
 
 func TestChordTimeout(t *testing.T) {
+	// Claude Code 2.1.341: "3-second timeout between keystrokes".
+	if ChordTimeout != 3*time.Second {
+		t.Fatalf("ChordTimeout = %v, want 3s", ChordTimeout)
+	}
 	k := Default()
 	k.Resolve(stack(Composer), key(t, "ctrl+x"), t0)
 	late := t0.Add(ChordTimeout + time.Millisecond)

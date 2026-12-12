@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Key chords wait 3 seconds for their second key, as Claude Code 2.1.341 does** (OWN-014 P3; it was 1.5 seconds). The keybindings-help skill text says so too.
+
 ## v0.1.85 — 2026-12-11 — No minimum terminal size: small terminals drawn row for row as Claude Code 2.1.341
 
 - **No minimum terminal size: small terminals are drawn as Claude Code 2.1.341 draws them** (TERM-11, owner decision 2026-12-11; checked live side by side at heights 14 to 1 and widths down to 13, captures cc-2.1.341/small). The "Terminal too small" screen is gone, and keys work at every size.
