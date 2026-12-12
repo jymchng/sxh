@@ -5,11 +5,12 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -34,8 +35,10 @@ type WorktreeSpec struct {
 	// BaseDir is the daemon-managed parent of default worktree paths.
 	BaseDir string
 	// Base is the start point of a new branch ("" = HEAD); see
-	// ResolveBaseRef.
-	Base string
+	// ResolveBaseRef. BaseErr is why the start point could not be
+	// resolved: a new branch is then not created and the error returned.
+	Base    string
+	BaseErr error
 	// SparsePaths, when not empty, checks out only these directories
 	// (git sparse-checkout, cone mode): Claude Code's
 	// worktree.sparsePaths.
@@ -143,6 +146,9 @@ func CreateSessionWorktree(ctx context.Context, spec WorktreeSpec) (WorktreeResu
 	if _, err := g.run(ctx, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch); err == nil {
 		args = append(args, path, branch)
 	} else {
+		if spec.BaseErr != nil {
+			return WorktreeResult{}, spec.BaseErr
+		}
 		args = append(args, "-b", branch, path)
 		if spec.Base != "" {
 			args = append(args, spec.Base)
@@ -393,38 +399,130 @@ const (
 )
 
 const (
+	// freshMaxAge is how old the repository's last fetch (FETCH_HEAD)
+	// may be before origin's default branch is fetched again; the
+	// refresh gets freshFetchTimout (Claude Code 2.1.337: 86400000 and
+	// 5000 ms).
 	freshMaxAge      = 24 * time.Hour
 	freshFetchTimout = 5 * time.Second
 )
 
-// ResolveBaseRef returns the start point of a new worktree branch. "head"
-// (and any unknown mode) returns "": branch from the local HEAD. "fresh"
-// (Claude Code's default) returns origin/<default branch> when that ref
-// exists and is at most a day old, else fetches it first (5 s limit); it
-// falls back to "" (HEAD) when there is no origin or the fetch fails.
-func ResolveBaseRef(ctx context.Context, repo, mode string) string {
-	if mode == BaseRefHead {
-		return ""
+// defaultBranches are tried, in order, when origin/HEAD names no branch
+// (Claude Code's list).
+var defaultBranches = []string{"main", "master"}
+
+// originDefaultBranch is the branch a fresh worktree starts from: the
+// branch origin/HEAD points to when that remote branch is known here,
+// else the first of main and master that is, else "main".
+func originDefaultBranch(ctx context.Context, g *Git) string {
+	hasRef := func(branch string) bool {
+		_, err := g.run(ctx, "show-ref", "--verify", "--quiet", "refs/remotes/origin/"+branch)
+		return err == nil
 	}
-	g := NewGit(repo)
-	sym, err := g.run(ctx, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
-	if err != nil || !strings.HasPrefix(sym, "origin/") {
-		return ""
-	}
-	ref := sym
-	branch := strings.TrimPrefix(sym, "origin/")
-	if ts, err := g.run(ctx, "log", "-1", "--format=%ct", "refs/remotes/"+ref); err == nil {
-		if sec, err := strconv.ParseInt(strings.TrimSpace(ts), 10, 64); err == nil && time.Since(time.Unix(sec, 0)) <= freshMaxAge {
-			return ref
+	if sym, err := g.run(ctx, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"); err == nil {
+		if b := strings.TrimPrefix(sym, "origin/"); b != sym && b != "" && hasRef(b) {
+			return b
 		}
 	}
-	fctx, cancel := context.WithTimeout(ctx, freshFetchTimout)
-	defer cancel()
-	if _, err := g.run(fctx, "fetch", "--quiet", "origin", branch); err != nil {
-		return ""
+	for _, b := range defaultBranches {
+		if hasRef(b) {
+			return b
+		}
 	}
-	if _, err := g.run(ctx, "rev-parse", "--verify", "--quiet", "refs/remotes/"+ref); err != nil {
-		return ""
+	return "main"
+}
+
+// ResolveBaseRef returns the start point of a new worktree branch, as
+// Claude Code 2.1.337 chooses it. "head" (and any unknown mode) returns
+// "": branch from the local HEAD. "fresh" (Claude Code's default)
+// returns origin/<default branch>:
+//
+//   - when that remote branch is known here it is used; if the
+//     repository's last fetch is more than a day old, it is fetched
+//     first (5 s limit), and a failed fetch leaves the known ref in use;
+//   - when it is not known, it is fetched: a failed fetch (no origin, no
+//     network) falls back to "" (HEAD); after a fetch that succeeded the
+//     ref must resolve, else an error says so. Claude Code does not fall
+//     back to HEAD there: a single-branch clone of another branch, or a
+//     bare clone without a fetch refspec, would silently start from the
+//     wrong commit.
+func ResolveBaseRef(ctx context.Context, repo, mode string) (string, error) {
+	if mode == BaseRefHead {
+		return "", nil
 	}
-	return ref
+	g := NewGit(repo)
+	branch := originDefaultBranch(ctx, g)
+	ref := "origin/" + branch
+	full := "refs/remotes/" + ref
+	fetch := func() error {
+		fctx, cancel := context.WithTimeout(ctx, freshFetchTimout)
+		defer cancel()
+		_, err := g.run(fctx, "fetch", "--quiet", "origin", branch)
+		return err
+	}
+	if _, err := g.run(ctx, "show-ref", "--verify", "--quiet", full); err == nil {
+		if fetchHeadAge(ctx, g) > freshMaxAge {
+			_ = fetch()
+		}
+		return ref, nil
+	}
+	if err := fetch(); err != nil {
+		return "", nil // Claude Code: "fetch of origin/<branch> failed — basing worktree on local HEAD"
+	}
+	out, err := g.run(ctx, "show-ref", "--verify", "--hash", full)
+	if err == nil && out != "" {
+		return ref, nil
+	}
+	return "", fmt.Errorf("Failed to resolve base branch %q: %s", ref, baseRefFailure(ctx, full, out, err))
+}
+
+// fetchHeadAge is the time since the repository's last fetch (very long
+// when it never fetched).
+func fetchHeadAge(ctx context.Context, g *Git) time.Duration {
+	dir, err := g.run(ctx, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	if err != nil {
+		return 1 << 62
+	}
+	st, err := os.Stat(filepath.Join(dir, "FETCH_HEAD"))
+	if err != nil {
+		return 1 << 62
+	}
+	return time.Since(st.ModTime())
+}
+
+// baseRefFailure words why origin's default branch did not resolve
+// after a fetch that succeeded, in Claude Code's texts (its settings are
+// sxh's here).
+func baseRefFailure(ctx context.Context, full, out string, err error) string {
+	const (
+		theGit  = "the git that sxh runs (which may not be the one in your shell)"
+		also    = "It may also be that " + theGit + " is not working. Running git status in this repository may show more."
+		orThat  = "or that " + theGit + " is not working. Running git status in this repository may show which."
+		useHead = `To start worktrees from your current HEAD instead, set worktree.baseRef to "head" in sxh settings.`
+	)
+	var exit *exec.ExitError
+	switch {
+	case err == nil:
+		return "git show-ref succeeded but printed no commit id."
+	case ctx.Err() != nil || strings.Contains(err.Error(), ": timed out"):
+		return "git show-ref timed out."
+	case !errors.As(err, &exit):
+		return "git failed to start, or was stopped before it finished."
+	}
+	said := strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(err.Error(), "git show-ref --verify --hash "+full+": "), ": "+exit.Error()))
+	missing := exit.ExitCode() == 1 && said == "" || exit.ExitCode() == 128 && said == "fatal: '"+full+"' - not a valid ref"
+	switch {
+	case missing:
+		return "the fetch from origin succeeded, but git show-ref found no such ref afterwards (for example in a single-branch clone of another branch, or a bare clone without a fetch refspec). " + useHead + " " + also
+	case exit.ExitCode() == 1:
+		return "git show-ref failed, and its output is not shown. The fetch from origin succeeded, so it may be that this repository has no such ref afterwards (for example a single-branch clone of another branch, or a bare clone without a fetch refspec), " + orThat + " " + useHead
+	}
+	line := said
+	if i := strings.IndexByte(line, '\n'); i >= 0 {
+		line = line[:i]
+	}
+	if line == "" {
+		line = "nothing"
+	}
+	return "git show-ref failed (git said " + line + ")."
 }

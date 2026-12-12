@@ -483,7 +483,10 @@ Result:
  "forced": false, "dry_run": false}
 ```
 
-Durable `session.rewound` (same fields, plus `by`).
+Durable `session.rewound` (same fields, plus `by`). The daemon also
+records it, with `reason: "cancelled_before_output"`, when `turn.cancel
+{restore_prompt: true}` takes a user's turn that produced nothing out of
+the conversation ([turns](turns.md#9-cancel-before-output)).
 
 ### `session.unrewind`
 

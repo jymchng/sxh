@@ -22,6 +22,7 @@ Capability strings (`runtime.capabilities.features`):
 | `goal_mid_turn` | a goal set while a turn runs: its first prompt (`source: system`, `trigger: goal_start`) is taken by the running turn at its next tool round, unwrapped, and the goal is checked when that turn stops |
 | `send_now_held` | `turn.send_now {held: true}`: the client holds slash commands queued behind the turn, and send now pushes the turn to its end so that they run; a command turn submitted with `delivery: "mid_turn"` (a custom command or skill sent now) is delivered into the running turn and raised by send now |
 | `send_now_cut` | a turn that `turn.send_now` interrupted ends with `metadata.interrupted_by = "send_now"` and `interrupted_by` in `turn.cancelled` |
+| `cancel_drops_prompt` | `turn.cancel {restore_prompt: true}`: a user's turn cancelled before any output leaves the conversation; `session.rewound {reason: "cancelled_before_output"}` follows `turn.cancelled` (§9) |
 | `tool_result_media` | `tool_result` items may carry `parts` (text, image and document blocks the model received), `read` (a `Read` summary) and `notebook` (a `NotebookEdit` summary) (§2, "Media and read summaries") |
 | `mention_attachments` | the files, folders, MCP resources and agents a prompt names with `@` are read into the turn; `user_message` items carry `attachments`, `mention_images`, `mention_notes` and `mentions` (§8.2) |
 | `image_input` | `turn.submit {input}` takes `{type: "image"}` blocks, inline or sent before with `input.image.upload`; the model gets them as image blocks of the user message (§8.1) |
@@ -692,6 +693,10 @@ name: `@path`, `@"path with spaces"`, `@path#L10-20` (lines 10 to 20),
 `@server:uri` (an MCP resource), `@agent-<name>` and `@"<name> (agent)"`
 (an agent). Paths are relative to the session's working directory; `~/`
 is the home directory. At most 50 mentions are read, each once.
+Nothing is read, and the mention stays the text the user typed, when
+the session's environment has `CLAUDE_CODE_DISABLE_ATTACHMENTS` (any
+value; alias `SXH_DISABLE_ATTACHMENTS`) or bare mode
+(`CLAUDE_CODE_SIMPLE`, `--bare`), as in Claude Code.
 
 The model gets, before the prompt's text, in Claude Code's words and
 message layout: the first block as a user message of its own, then a
@@ -761,3 +766,47 @@ typed. A queued prompt that joins a turn (at its start or at a tool
 round) is read the same way when it is delivered; its blocks and notes
 then all go in its one user message (the notes as reminders). Command
 turns carry no attachments.
+
+## 9. Cancel before output
+
+Feature `cancel_drops_prompt`. Claude Code rewinds the conversation when
+the user interrupts a turn whose prompt got no answer yet, and puts the
+prompt back into its input (`auto_restore_cancel`). It does so only when
+its input is empty, which the daemon cannot see, so the client says it:
+
+```
+turn.cancel {session_id, turn_id, restore_prompt: true}
+```
+
+`restore_prompt` is the client's statement that it puts the turn's
+prompt back into its input. When the turn then ends `CANCELLED` and
+
+- it is an agent turn the user started (source `user`; not a notice, a
+  wake-up or a message),
+- its visible conversation items are only its `user_message` and what
+  came with it (`context`, `system`, `api_system`, `reasoning` items):
+  no assistant text, no tool call, no plan, no question,
+- no item of the session is newer, and no steering input waits behind
+  the turn,
+
+the daemon hides those items in the transaction of the CANCELLED
+transition and commits, right after `turn.cancelled`:
+
+```
+session.rewound {session_id, rewind_id, to_turn_id, position: "before",
+  mode: "conversation", boundary_seq, items_hidden, files: [],
+  not_restorable: [], forced: false, by: "<client id>",
+  reason: "cancelled_before_output"}
+```
+
+The next model request does not carry the prompt, and
+`conversation.list` leaves it out, as any rewound item. `session.unrewind
+{rewind_id}` brings it back while nothing newer was added (else
+`history_diverged`). The turn record stays (status `CANCELLED`). Clients
+remove the items with `seq > boundary_seq` from their view on any
+`session.rewound` whose `mode` is not `code`.
+
+Without `restore_prompt`, or when one of the conditions fails, the
+cancelled turn keeps its items, as before. A client that does not put
+the prompt back (its input is not empty, or it has none: `-p`, the SDK)
+must not send the parameter: the prompt would be lost to the user.

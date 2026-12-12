@@ -293,17 +293,56 @@ func TestInterruptBeforeOutputRestoresPrompt(t *testing.T) {
 	f := newFixture(t, daemonlink.RoleApprover)
 	start(f)
 	f.key("esc")
-	if len(f.link.CallsTo("turn.cancel")) != 1 {
-		t.Fatal("Esc did not cancel the turn")
+	// The cancel says that the prompt comes back (restore_prompt): the
+	// daemon takes the turn out of the conversation.
+	if c := f.link.CallsTo("turn.cancel"); len(c) != 1 || len(c[0].Args) != 3 || c[0].Args[2] != "restore_prompt" {
+		t.Fatalf("Esc's turn.cancel = %+v", c)
 	}
 	f.emit(f.ev("turn.cancelled", map[string]any{"turn_id": "turn-1"}))
 	if got := f.m.comp.Value(); got != "explain calc.py" {
 		t.Fatalf("draft after the cancel = %q", got)
 	}
+	// session.rewound drops the prompt from the transcript.
+	f.emit(f.ev("session.rewound", map[string]any{"to_turn_id": "turn-1", "mode": "conversation", "boundary_seq": 0, "reason": "cancelled_before_output"}))
+	for _, it := range f.m.s.Items() {
+		if it.TurnID == "turn-1" {
+			t.Fatalf("the rewound prompt is still in the transcript: %+v", it)
+		}
+	}
+
+	// The daemon decides: when it took the turn out although an item
+	// arrived after Esc, session.rewound brings the prompt into the
+	// composer.
+	f = newFixture(t, daemonlink.RoleApprover)
+	start(f)
+	f.key("esc")
+	late := f.ev("message.created", map[string]any{"item_id": "it-2", "turn_id": "turn-1", "type": state.ItemToolCall})
+	late.Item = item("it-2", "turn-1", state.ItemToolCall, 2, map[string]any{"call_id": "c1", "name": "Read"})
+	f.emit(late, f.ev("turn.cancelled", map[string]any{"turn_id": "turn-1"}))
+	if !f.m.comp.Empty() {
+		t.Fatalf("a turn with a tool call restored its prompt: %q", f.m.comp.Value())
+	}
+	f.emit(f.ev("session.rewound", map[string]any{"to_turn_id": "turn-1", "mode": "conversation", "boundary_seq": 0, "reason": "cancelled_before_output"}))
+	if got := f.m.comp.Value(); got != "explain calc.py" {
+		t.Fatalf("draft after session.rewound = %q", got)
+	}
+
+	// With text in the composer the prompt does not come back, and the
+	// cancel does not ask the daemon to drop it.
+	f = newFixture(t, daemonlink.RoleApprover)
+	start(f)
+	f.m.comp.SetValue("draft")
+	f.run(f.m.interrupt(), 0)
+	if c := f.link.CallsTo("turn.cancel"); len(c) != 1 || len(c[0].Args) != 2 {
+		t.Fatalf("turn.cancel with a draft = %+v", c)
+	}
 
 	f = newFixture(t, daemonlink.RoleApprover)
 	runningTurn(f) // has a tool call and a result
 	f.key("esc")
+	if c := f.link.CallsTo("turn.cancel"); len(c) != 1 || len(c[0].Args) != 2 {
+		t.Fatalf("turn.cancel of a turn with output = %+v", c)
+	}
 	f.emit(f.ev("turn.cancelled", map[string]any{"turn_id": "turn-1"}))
 	if !f.m.comp.Empty() {
 		t.Fatalf("a turn with output restored its prompt: %q", f.m.comp.Value())

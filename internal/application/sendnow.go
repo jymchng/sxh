@@ -569,10 +569,11 @@ func (s *Services) runningCall(ctx context.Context, sessionID string) (turnID st
 // for it is read at once. ran is false when the rule does not apply
 // (Claude Code then adds nothing to SendMessage's answer): the
 // recipient is not a running background subagent or started in the
-// foreground (moved to the background later), background tasks are
-// off, the session is in bare mode (CLAUDE_CODE_SIMPLE, --bare), nobody
-// watches the session, or the sender is a foreground descendant of the
-// recipient (the recipient waits for it).
+// foreground (moved to the background later; a resumed subagent starts
+// in the background), background tasks are off, attachments are off
+// (CLAUDE_CODE_DISABLE_ATTACHMENTS, or bare mode: CLAUDE_CODE_SIMPLE,
+// --bare), nobody watches the session, or the sender is a foreground
+// descendant of the recipient (the recipient waits for it).
 func (s *Services) forwardAgentMessage(ctx context.Context, fromID, toID string) (moved int, ran bool) {
 	am := s.Agents()
 	if am == nil {
@@ -582,7 +583,7 @@ func (s *Services) forwardAgentMessage(ctx context.Context, fromID, toID string)
 	if err != nil || run.Status != sqlite.RunRunning || !run.Background || am.startedInForeground(toID) {
 		return 0, false
 	}
-	if s.backgroundTasksDisabled(toID) || s.Unattended(ctx, toID) || s.simpleMode(ctx, toID) {
+	if s.backgroundTasksDisabled(toID) || s.Unattended(ctx, toID) || s.attachmentsDisabled(ctx, toID) {
 		return 0, false
 	}
 	for w, n := fromID, 0; w != "" && n < 64; n++ {
@@ -623,6 +624,25 @@ func (s *Services) forwardAgentMessage(ctx context.Context, fromID, toID string)
 // CLAUDE_CODE_SIMPLE in its environment, or bare mode (--bare sets it).
 func (s *Services) simpleMode(ctx context.Context, sessionID string) bool {
 	return EnvTruthy(s.SessionEnvLookup(ctx, sessionID), envSimple) || s.ReducedMode(ctx, sessionID) == ReducedBare
+}
+
+// envDisableAttachments is Claude Code's CLAUDE_CODE_DISABLE_ATTACHMENTS
+// (envx alias SXH_DISABLE_ATTACHMENTS).
+const envDisableAttachments = "CLAUDE_CODE_DISABLE_ATTACHMENTS"
+
+// attachmentsDisabled is Claude Code's qFn (2.1.337:
+// Boolean(CLAUDE_CODE_DISABLE_ATTACHMENTS || CLAUDE_CODE_SIMPLE)): any
+// non-empty CLAUDE_CODE_DISABLE_ATTACHMENTS in the session's
+// environment, or simple mode. With it a SendMessage moves nothing the
+// recipient is running (the bundle's aVo) and the "@" mentions of a
+// prompt stay the text the user typed (mentions.go).
+func (s *Services) attachmentsDisabled(ctx context.Context, sessionID string) bool {
+	if lookup := s.SessionEnvLookup(ctx, sessionID); lookup != nil {
+		if v, _ := lookup(envDisableAttachments); v != "" {
+			return true
+		}
+	}
+	return s.simpleMode(ctx, sessionID)
 }
 
 // ForwardText is what Claude Code's SendMessage adds to its answer

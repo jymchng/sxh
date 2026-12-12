@@ -37,6 +37,7 @@ Methods, events, tools and capability strings of the extensions area
 | `skill_effort` | skill frontmatter `effort` |
 | `bundled_skills` | the skills that ship with sxh (scope `bundled`): `CommandInfo.aliases`, `SkillInfo.menu_description` and `aliases`, `commands.render` `notice`; see [Bundled skills](#bundled-skills) |
 | `stop_hook_continue` | a blocking `Stop` hook continues the session; `hook.stop_overridden` |
+| `hook_rewake` | an `asyncRewake` hook's wake-up as Claude Code builds it: the hook keys `rewakeMessage` and `rewakeSummary`, the wake limit (`hook.rewake_held`) and the broken-installation report (see [asyncRewake wake-ups](#asyncrewake-wake-ups)) |
 | `permission_request_hook` | `PermissionRequest` hooks answer permission prompts (`resolved_by` `hook:PermissionRequest`) |
 | `hooks_state` | `hooks.list` `disabled`, `managed_only`, `configured`; `HookInfo` `type`, `status_message` |
 | `hook_handler_types` | hooks of type `http`, `prompt`, `agent` and `mcp_tool` besides `command`; `async`, `asyncRewake`, `onFailure`, `if`, `once`, `args`, `shell` (see [Handler types](#handler-types)); `HookInfo.type` names the type and `command` what it runs |
@@ -1325,7 +1326,7 @@ is dropped with a problem and the rest of the file loads):
 
 | `type` | Fields | What runs |
 |---|---|---|
-| `command` (default) | `command`, `args` (exec form: no shell), `shell` (`bash`), `async`, `asyncRewake` | the command, with the JSON input on stdin. `async: true` runs it in the background: it cannot block, and its `systemMessage` / additional context reach the model at its next request. `asyncRewake: true` also wakes the idle session when the hook exits with code 2: its stderr arrives as a `<task-notification>` (summary `Stop hook feedback`, text `Stop hook blocking error from command "<hook>": <stderr>`), a turn of source `system` |
+| `command` (default) | `command`, `args` (exec form: no shell), `shell` (`bash`), `async`, `asyncRewake` | the command, with the JSON input on stdin. `async: true` runs it in the background: it cannot block, and its `systemMessage` / additional context reach the model at its next request. `asyncRewake: true` also wakes the idle session when the hook exits with code 2: its stderr (else its stdout) arrives as a `<task-notification>` (summary `Stop hook feedback`, text `Stop hook blocking error from command "<hook>": <stderr>`), a turn of source `system` with metadata `trigger: "async_hook_rewake"`. See [asyncRewake wake-ups](#asyncrewake-wake-ups) for the keys `rewakeMessage` and `rewakeSummary`, the wake limit and the broken-installation report |
 | `http` | `url`, `headers`, `allowedEnvVars` | `POST` of the JSON input; the response body is read like stdout, a status other than 2xx is a non-blocking error. Headers expand `$VAR` / `${VAR}` only for names in `allowedEnvVars`. The managed-style settings `allowedHttpHookUrls` (URL patterns, `*` wildcard) and `httpHookAllowedEnvVars` gate the URL and the variables, as in Claude Code: project hooks run after the workspace is trusted, with no further prompt |
 | `prompt` | `prompt` (`$ARGUMENTS` is the input JSON, appended when absent), `model`, `continueOnBlock` | one request to the small model, which answers `{"ok": bool, "reason": str}`; `ok: false` blocks with the reason. Default timeout 30 s |
 | `agent` | `prompt`, `model` | a subagent with the read-only tools, at most 50 turns, same verdict. Default timeout 60 s |
@@ -1347,6 +1348,49 @@ Hooks in the frontmatter of a skill (`hooks:`) apply to the session once
 the skill was loaded, those of an agent definition to that agent's
 session (`Stop` there means `SubagentStop`); `hooks.list` shows them with
 scope `session`.
+
+### asyncRewake wake-ups
+
+Feature `hook_rewake`. A command hook with `asyncRewake: true` that
+exits with code 2 wakes the model, as in Claude Code 2.1.337 (the keys
+and texts are unchanged in 2.1.341):
+
+- The model gets a `<task-notification>` whose text is `<prefix>
+  <output>`. The prefix is the hook's `rewakeMessage`, else `Stop hook
+  blocking error from command "<hook name>":`; the output is the hook's
+  stderr, else its stdout. The summary is the hook's `rewakeSummary`,
+  else `Stop hook feedback`. A hook of a plugin from one of Claude
+  Code's own marketplaces (`claude-plugins-official`, …) may also set
+  the summary in its output: the first JSON line of its stdout with a
+  `rewakeSummary` string (one line, at most 300 characters) wins over
+  the hook's key. `rewakeMessage` and `rewakeSummary` are internal keys
+  of Claude Code's hook schema; sxh reads them in every hook source.
+- **Broken installation.** When every line of the output is an
+  interpreter's "can't open" line (`python3: can't open file '<path>':
+  …`, `sh: 0: cannot open <path>: …`) about a script the hook's command
+  names, and that script cannot be read, the wake-up says so instead:
+  summary `<Event> hook could not open <file name>`, text `<hook name>
+  hook could not run: <path> cannot be opened, so its command exited
+  with code 2 without doing any work. This is a broken hook
+  installation, not feedback on your work; it is reported this once and
+  identical repeats are dropped. Interpreter output: <output>`. For a
+  command that passes a path with a space through an unquoted variable
+  (`python3 $CLAUDE_PLUGIN_ROOT/x.py`), the summary is `<Event> hook
+  needs quotes around a path with a space (<file name>)` and the text
+  names the full path. The same report from the same hook is not sent
+  twice in a row.
+- **Wake limit.** The hooks of `UserPromptSubmit`, `SessionStart`,
+  `InstructionsLoaded`, `PreCompact`, `PostCompact`, `SubagentStop`,
+  `MessageDisplay`, `Stop` and `StopFailure` count their wakes per main
+  session: a hook that ran for under 2 s adds one, a slower one resets
+  its own count. When the counts add up to more than
+  `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP` (default 8; 0 or less: no limit),
+  the wake-up starts no turn, unless its hook ran for a minute or more:
+  the summary gets ` (started no turn: hook wake limit reached)`, the
+  text waits for the model's next request, and the first held wake-up
+  records the durable `hook.rewake_held {hook_event, command, limit,
+  message}`. A turn that no hook started (a prompt, a message, a
+  schedule) resets the counts.
 
 ### Hook rows
 
@@ -1427,6 +1471,7 @@ when there is none; a `SessionStart` hook of a resumed session has
 | Event | Durability | Payload |
 |---|---|---|
 | `hook.stop_overridden` | durable | `{turn_id, blocks, message}` — `Stop` hooks blocked the end of a turn more times in a row than `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP` allows; the block was overridden. `message` is Claude Code's warning. |
+| `hook.rewake_held` | durable | `{hook_event, command, limit, message}` — `asyncRewake` hooks woke the session more than `limit` times in a row (`CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`, default 8); this wake-up and the next ones start no turn, and their text waits for the model's next request. Recorded once per hold. `message` is Claude Code's notification text. See [asyncRewake wake-ups](#asyncrewake-wake-ups) |
 | `hook.message_display` | durable | `{item_id, turn_id, display_content}` — a `MessageDisplay` hook's text for an assistant message, shown instead of it (display only) |
 | `hook.executed` | durable | `{event, matcher, command, scope, source, exit_code, blocked, timed_out, duration_ms, message?, turn_id?, tool?, call_id?}` — one per hook run. `exit_code` is -1 when the command could not run or timed out. `blocked` is true only when the action really was blocked (`PreToolUse`, `PostToolUse`, `UserPromptSubmit`, `PreCompact`, `Stop`, `PermissionRequest`). `message` is the reason / stderr (≤ 8 KiB). `command` is clipped to 512 bytes. | `stdout` and `stderr` carry the command's output, each cut at 8 KiB (print mode's `hook_response` message prints them).
 | `skill.loaded` | durable | `{name, path, turn_id?, call_id?, context?, child_session_id?}` (`context: "fork"` with the subagent's session for a forked skill) |

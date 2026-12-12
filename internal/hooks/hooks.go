@@ -205,6 +205,10 @@ type Hook struct {
 	// model when it exits 2.
 	Async       bool
 	AsyncRewake bool
+	// RewakeMessage and RewakeSummary replace the prefix of the model's
+	// text and the summary of an asyncRewake hook's wake-up (rewake.go).
+	RewakeMessage string
+	RewakeSummary string
 	// OnFailure is "continue" (default) or "block".
 	OnFailure string
 	// http.
@@ -224,9 +228,14 @@ type Hook struct {
 	// (SkillRoot its directory); Agent the subagent type.
 	Plugin     string
 	PluginRoot string
-	Skill      string
-	SkillRoot  string
-	Agent      string
+	// PluginMarketplace is the marketplace the plugin was installed
+	// from; RawCommand the plugin hook's command as written, before the
+	// plugin root replaced its placeholders ("" when nothing changed).
+	PluginMarketplace string
+	RawCommand        string
+	Skill             string
+	SkillRoot         string
+	Agent             string
 	// ID identifies a session hook (frontmatter) for its removal.
 	ID string
 }
@@ -271,6 +280,7 @@ func FromSpec(ev string, h config.HookSpec, scope, source string) Hook {
 		Event: ev, Matcher: h.Matcher, Type: h.Type, Command: h.Command, Args: h.Args, Shell: h.Shell,
 		Timeout: h.Timeout.D(), Scope: scope, Source: source, StatusMessage: h.StatusMessage,
 		If: h.If, Once: h.Once, Async: h.Async || h.AsyncRewake, AsyncRewake: h.AsyncRewake, OnFailure: h.OnFailure,
+		RewakeMessage: h.RewakeMessage, RewakeSummary: h.RewakeSummary,
 		URL: h.URL, Headers: h.Headers, AllowedEnvVars: h.AllowedEnvVars,
 		Prompt: h.Prompt, Model: h.Model, ContinueOnBlock: h.ContinueOnBlock,
 		Server: h.Server, Tool: h.Tool, Input: h.Input,
