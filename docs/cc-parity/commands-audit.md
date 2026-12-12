@@ -2031,6 +2031,12 @@ and was checked live.
 - sxh before: a boxed `File name:` field, numbered options, `enter to
   select`. Now as Claude Code (CMD-89). Tests:
   `TestExportMenuClipboardAndFile`, `TestGoldenExportMenu`.
+- Default file name (2.1.337 `kxr`): `YYYY-MM-DD-HHMMSS-<slug>.txt`, the
+  slug made from the first user message (cut to 49 characters plus `…`
+  when longer than 50, lower case, only `a-z0-9`, space and `-` kept,
+  spaces to `-`); with no usable message `conversation-YYYY-MM-DD-HHMMSS.txt`.
+  sxh matches (`internal/tui/app/cmd_export.go` `defaultExportName`).
+  Source: [knowledge/salvaged-worktrees.md](knowledge/salvaged-worktrees.md#agent-ccgaps).
 
 ### /fast
 - Menu `Toggle fast mode (Opus 5.5)`, hint `[on|off]`. Without a
