@@ -461,3 +461,33 @@ Recommendation: **remove after recording the drop in REQUIREMENTS.md/PROGRESS.md
 - **Claude Code facts**: none.
 - **Recommendation**: remove after recording the drop in PROGRESS.md
   together with `docs/private-release-download` (one line covers both).
+
+## Decisions (integration owner, 2026-12-12)
+
+Recorded in `REQUIREMENTS.md` (OWN-011, OWN-014). The rule followed is "follow Claude Code 2.1.341" (OWN-R1). Nothing here needed a new owner decision.
+
+**Port** (re-implemented on today's dev, not merged from the old branches):
+
+| # | Item | Source | Notes |
+|---|---|---|---|
+| P1 | Plan call rows: `Approved sxh's plan` (plan colour) with dim `Plan saved to: <path> · /plan to edit` and the plan; dim `Rejected sxh's plan:` and `Interrupted · no decision saved on sxh's plan:` above the plan box | a4d96 `e5b618fe`; 14-tui.md ExitPlanMode fact | "Claude" reads "sxh" as in sxh's plan dialog (`Here is sxh's plan:`, plan A1). The branch's "the plan" cited an owner decision that is not recorded: not followed |
+| P2 | A user turn cancelled before any output rewinds it (Claude Code `auto_restore_cancel`) | a4d96 `530e63cc` | rewrite on the current session actor |
+| P3 | Chord timeout 3 s | a4d96 `ecfef941`; Claude Code's keybindings help "3-second timeout between keystrokes" | dev had 1500 ms |
+| P4 | HEAD-01 text: `modelUsage` (camelCase), as dev emits | a4d96 `8dcb0510` | docs only |
+| P5 | `checkStalls`: one `session.stalled` per stall | a7ddb `328979cc` | with a test |
+| P6 | `maxProseWidth` also for expanded reasoning and the recap row; `CLAUDE_CODE_SYNTAX_HIGHLIGHT` and the theme picker's syntax row | aad22 `c56d7e94`, `d0f0b4c5` | |
+| P7 | Type-ahead guard for the permission dialog's ctrl+e edit field | abe17 `8d08f07a` | with the two e2e tests where they still apply |
+| P8 | `docs/protocol/messaging.md` and MSG-03 text (`startedInForeground`, a resumed subagent starts in the background); `CLAUDE_CODE_DISABLE_ATTACHMENTS` (and `SXH_DISABLE_ATTACHMENTS`) as Claude Code | bg3f-b `8a0c7ecf` | |
+| P9 | Hook rewake messages (`rewakeMessage`/`rewakeSummary`) | a8f43 `8b62cdd8` | |
+| P10 | `bashEditDiff` drawn; markdown table cells wrap inside the grid and the narrow fallback as Claude Code; `ResolveBaseRef` refuses where Claude Code refuses | 2.1.336 session transcript (class c) | |
+
+**Drop** (recorded here; the worktree is removed, and the remote branch stays as history):
+- **bg3f-b `started_foreground` persistence (migration 0054):** dropped. Claude Code has no daemon restart, and the flag is kept in memory.
+- **a4d96 footer `f` and the `/model` cache warning (class d):** dropped. Claude Code's `Footer` keybinding context has no `f`, and no capture shows one. The picker warning is sxh's own text, absent from the 2.1.337 and 2.1.341 strings (see the a4d96 table).
+- **a7f64 `de1b7843`:** superseded by the cmd/sxh launch flags. It must never be merged, because it commits a 21 MB binary.
+- **a8f43, apart from P9:** on dev in another form.
+- **partd:** superseded by `61295c54`.
+- **/tmp/sxh-gh-docs and /tmp/sxh-private-installer:** obsolete, because the repository is public.
+- **a6874 `.ccq/`, ac64e `.audit/` and ccgaps:** the findings are recorded and the transcript is now a capture.
+
+The remaining open contradictions (hook `onFailure`) stay in `contradictions.md` until a live check settles them.

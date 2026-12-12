@@ -19,9 +19,10 @@ the status in the same commit as the work that changes it.
 
 | ID | Date | Instruction | Status | Where |
 |---|---|---|---|---|
+| OWN-014 | 2026-12-12 | (from OWN-011) Port the wanted, still-missing work found in the old worktrees: P1–P10 in `docs/cc-parity/knowledge/salvaged-worktrees.md` "Decisions". | in progress | worktree-agent-salvport-tui (P1, P3, P6, P7, P10 TUI parts), worktree-agent-salvport-daemon (P2, P4, P5, P8, P9, P10 ResolveBaseRef) |
 | OWN-013 | 2026-12-12 | "Add a standing rule to always clean stale worktrees." | in progress | rule OWN-R15 written; first cleanup of `.claude/worktrees/agent-*` with OWN-011 |
 | OWN-012 | 2026-12-12 | "Whatever instructions I give, they must all be recorded in REQUIREMENTS.md and tracked." | done | this file; rule OWN-R14 |
-| OWN-011 | 2026-12-12 | "Are all the dead subagents in the worktrees saved their findings or research on claude code in the repository?" Check the old agent worktrees and recover findings that were never recorded. | in progress | audit of `.claude/worktrees/agent-*` (PROGRESS.md 2026-12-12) |
+| OWN-011 | 2026-12-12 | "Are all the dead subagents in the worktrees saved their findings or research on claude code in the repository?" Check the old agent worktrees and recover findings that were never recorded. | done | merged 11bd8ad8: all 13 preserved on their branches, 34 Claude Code facts added; decisions in `salvaged-worktrees.md`; ports are OWN-014 |
 | OWN-010 | 2026-12-12 | "Have you noted down your research on claude code?" Record this session's Claude Code probe (mid-input `/` menu) in the repository. | done | `docs/cc-parity/captures/cc-2.1.341/midinput-slash/`, `docs/cc-parity/knowledge/14-tui.md` |
 | OWN-009 | 2026-12-12 | Add to CLAUDE.md and AGENTS.md: always write down findings and research about Claude Code in the repository. | done | a8bd5013; rule OWN-R13 |
 | OWN-008 | 2026-12-12 | In Claude Code, a `/` command later in the input (`/goal … /usage`) still opens the command picker; sxh does not. Verify, then align sxh with Claude Code. | in progress | verified live on 2.1.341 (captures `midinput-slash/`); fix COMP-15 |
