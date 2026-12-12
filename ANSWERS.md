@@ -3,6 +3,24 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-12 (mid-input "/" menu, recording rules, stale worktrees)
+
+**Owner:** (1) In Claude Code, `/goal … /usage` still opens the picker for `/usage`; sxh does not: verify and align. (2) Add to CLAUDE.md and AGENTS.md: always write down Claude Code findings in the repository. (3) "Have you noted down your research on claude code?" (4) "Are all the dead subagents in the worktrees saved their findings or research on claude code in the repository?" (5) Record every instruction in REQUIREMENTS.md and track it. (6) A standing rule to always clean stale worktrees.
+
+**Answer:**
+1. **Verified live** on Claude Code 2.1.341 against sxh v0.1.85 (`docs/cc-parity/captures/cc-2.1.341/midinput-slash/`). Claude Code opens the menu whenever the whole input ends with a `/word` that starts a line or follows a space, also after a leading command. sxh had four differences:
+   - no menu when the input starts with `/`;
+   - a preselected first row, so Enter completed instead of sending;
+   - dim ghost text that Claude Code does not show;
+   - a trigger tied to the caret rather than to the end of the input.
+
+   The facts are in `knowledge/14-tui.md`, and COMP-15 is restated. A Fable agent is fixing it on `worktree-agent-midslash`.
+2. **Done** (a8bd5013): the "Claude Code findings and research" section in both files.
+3. **Not at first; now done** (3678658f): the captures, notes and knowledge facts.
+4. **Not all.** 13 worktrees were merged and clean; they are removed. 11 old worktrees (2026-12-03 to 12-09) hold uncommitted work, an untracked transcript and audit data, or commits that never reached dev. A salvage agent (`worktree-agent-salvage`) is preserving them on their branches, classifying each change, and adding the missing Claude Code facts to the knowledge base. Stale tmux test servers left by deleted worktrees were stopped.
+5. **Done** (b47fa357): `REQUIREMENTS.md`, plus the "Owner instructions" rule.
+6. **Done** (f30d86ea): rule OWN-R15 under "Git and worktrees".
+
 ## 2026-12-12 (configuration management: `sxh config`)
 
 **Owner:** "Study also how sxh can make configuration management easier, e.g. with `sxh config set ...`, with good guides in docs/ or `sxh config init` that adds a detailed example of a settings.json at ~/.sxh/settings.json." Then: "Note this down if it is also a marked deviation from claude code since claude code doesn't have claude config."

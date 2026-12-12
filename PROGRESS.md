@@ -7,7 +7,10 @@ Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 ## 2026-12-12 — sxh config (in flight)
 
 - **Landed on dev:** 3F-c comment/docs commit (cherry-picked from worktree-agent-bg3f-c, 723c52e4); study `docs/tui/research/config-management.md` and plan.md D22 (CFG-18..23): an sxh-only `sxh config` command (path/init/get/set/unset/add/remove/list/keys/describe/edit/validate) over internal/settings, `init` writing a working ~/.sxh/settings.json and the annotated example from the binary. Marked deviation from Claude Code, which has no `claude config` (owner, 2026-12-12).
-- **In flight:** worktree-agent-configcli (Fable) implements it, docs and parity records included.
+- **Rules added** (owner, 2026-12-12): record Claude Code findings in the repository (a8bd5013); REQUIREMENTS.md tracks every owner instruction (b47fa357); always clean stale worktrees (f30d86ea).
+- **Mid-input "/" menu** verified against Claude Code 2.1.341 (captures midinput-slash, 3678658f): sxh v0.1.85 differs in 4 ways (COMP-15).
+- **Worktrees:** 13 stale ones removed (audit12, buddy, bypassrace, diff346, keys, midturncmd, mods3, mods5, slashal, slashmid, slashmz, tasktools-rf, bg3f-c); 4 leftover tmux test servers of deleted worktrees stopped. 11 old worktrees are being salvaged.
+- **In flight:** worktree-agent-configcli (Fable, sxh config), worktree-agent-midslash (Fable, COMP-15), worktree-agent-salvage (Opus, old worktrees and their Claude Code findings).
 
 ## 2026-12-11 — v0.1.85 (small terminals)
 
