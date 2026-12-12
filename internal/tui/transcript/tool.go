@@ -605,7 +605,11 @@ func toolRows(v toolView, c RenderCtx) []sline {
 			txt := strings.TrimRight(term.Sanitize(term.AlignTabColumns(out), term.ToolOutput), "\n ")
 			body = resultBlock(append([]sline{warn}, previewRows(strings.Split(txt, "\n"), 3, theme.Spec{}, c)...), c)
 		}
-		return append(append(append(body, note...), timeoutRows(v, c)...), notes...)
+		diff := bashEditDiffRows(v, c)
+		if diff != nil && strings.TrimSpace(out) == "" && v.exitNote() == "" {
+			body = nil // Claude Code: no `(No output)` above the files
+		}
+		return append(append(append(append(body, note...), timeoutRows(v, c)...), notes...), diff...)
 	case phaseError:
 		out, note := v.fullOutput(c)
 		out, notes := v.shellNotes(out, c)

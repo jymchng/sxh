@@ -308,6 +308,12 @@ func (m *Model) memberKind(b *block) groupKind {
 			if k == gkNone || cid == "" {
 				return gkNone
 			}
+			// A Bash call with a file-change view keeps its own row
+			// (Claude Code 2.1.341, live: the same command folds into
+			// "Ran 1 shell command" without the view and not with it).
+			if hasBashEditDiff(m.s, cid) {
+				return gkNone
+			}
 			// A call to an MCP tool that does not exist pops out of the
 			// group (Claude Code's popsOutOnError; captured from 2.1.339:
 			// "Called probe" / "⎿  Error: No such tool available: …" /
@@ -895,7 +901,7 @@ func (m *Model) renderMember(b *block, c RenderCtx) []string {
 // renderThought renders an observed reasoning segment: collapsed
 // "  Thought for 7s" (dim, the time in bold) or a live "● Thinking for
 // 7s…" (Claude Code 2.1.339 adds no "(ctrl+o to expand)"), detailed
-// "∴ Thinking…" / "∴ Thought for 7s" and the text in dim italics.
+// "∴" and the thinking text as dim Markdown.
 func renderThought(t *thought, c RenderCtx) []string {
 	th, g := c.O.Theme, c.O.Glyphs
 	sub := th.Spec(theme.Subtle)
@@ -911,22 +917,12 @@ func renderThought(t *thought, c RenderCtx) []string {
 		}
 		return thoughtForRow(d, c)
 	}
-	head := g.Reasoning + " Thinking" + g.Ellipsis
-	if !t.active() {
-		head = g.Reasoning + " Thought for " + d
+	// The detailed view shows the thinking text itself (thinkingRows);
+	// a live block that has no text yet says so.
+	if rows := thinkingRows(t.text, c); rows != nil || !t.active() {
+		return rows
 	}
-	out := []sline{{span{text: head, sp: sub}}}
-	txt := strings.TrimSpace(term.Sanitize(t.text, term.Prose))
-	if txt != "" {
-		dim := sub.Merge(theme.Spec{Italic: true})
-		for _, l := range wrapSpans([]span{{text: txt, sp: dim}}, c.W-2, c.W-2) {
-			if len(l) > 0 {
-				l = l.prefixed(plainSpan("  "))
-			}
-			out = append(out, l)
-		}
-	}
-	return fitLines(out, c.W)
+	return fitLines([]sline{{span{text: g.Reasoning + " Thinking" + g.Ellipsis, sp: sub}}}, c.W)
 }
 
 // thoughtForRow is the collapsed "  Thought for 7s": dim, the duration

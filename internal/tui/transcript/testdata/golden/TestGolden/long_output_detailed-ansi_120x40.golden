@@ -1,7 +1,6 @@
 \e[38;5;252;48;5;235m❯ print the numbers                                                                                                     \e[m
 
-\e[38;5;246m∴ Thinking\e[m
-  \e[3;38;5;246mUse seq to print them; the output is long.\e[m
+\e[38;5;246m∴\e[m \e[2mUse seq to print them; the output is long.\e[m
 
 \e[38;5;114m●\e[m \e[1mBash\e[m(seq 1 12)
   \e[38;5;246m⎿\e[m  1
@@ -18,6 +17,7 @@
      12
 
 \e[38;5;246m✻ Rigged for 2s · done 11:59 AM\e[m
+
 
 
 

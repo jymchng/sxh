@@ -83,7 +83,7 @@ func TestThoughtSegments(t *testing.T) {
 		t.Fatalf("live thinking row:\n%s", scr)
 	}
 	o.Detailed = true
-	if scr = screenText(m, f.s, 80, 12, o); !strings.Contains(scr, "∴ Thinking…") || !strings.Contains(scr, "Look at the zero check. Then the docs.") {
+	if scr = screenText(m, f.s, 80, 12, o); !strings.Contains(scr, "∴ Look at the zero check. Then the docs.") || strings.Contains(scr, "∴ Thinking") {
 		t.Fatalf("detailed live thinking:\n%s", scr)
 	}
 	f.tick(2 * time.Second)
@@ -107,7 +107,7 @@ func TestThoughtSegments(t *testing.T) {
 		t.Fatalf("one group with both reasoning segments expected:\n%s", scr)
 	}
 	o.Detailed = true
-	if scr = screenText(m, f.s, 80, 30, o); strings.Count(scr, "∴ Thought for") != 2 || !strings.Contains(scr, "∴ Thought for 3s") {
+	if scr = screenText(m, f.s, 80, 30, o); strings.Count(scr, "∴ ") != 2 || !strings.Contains(scr, "∴ Now verify.") || strings.Contains(scr, "Thought for") {
 		t.Fatalf("two reasoning segments in the detailed view:\n%s", scr)
 	}
 }

@@ -471,7 +471,7 @@ func bulletLines(md []sline, first bool, c RenderCtx) []string {
 }
 
 // renderReasoning renders a reasoning item: one collapsed dim row, or in
-// Detailed mode "∴ Thinking…" and the text in dim italics.
+// Detailed mode the thinking text (thinkingRows).
 func renderReasoning(it *state.Item, c RenderCtx) []string {
 	th, g := c.O.Theme, c.O.Glyphs
 	sub := th.Spec(theme.Subtle)
@@ -481,24 +481,34 @@ func renderReasoning(it *state.Item, c RenderCtx) []string {
 		}
 		return fitLines([]sline{{plainSpan("  "), span{text: g.Reasoning + " Thinking", sp: sub}}}, c.W)
 	}
-	// A persisted reasoning item is complete: "∴ Thought for 5s" when its
-	// duration is known (the live "∴ Thinking…" is a thought block).
-	head := g.Reasoning + " Thinking"
-	if d, ok := reasoningTime(c.S, it); ok && d >= time.Second {
-		head = g.Reasoning + " Thought for " + anim.FormatElapsed(d.Truncate(time.Second))
+	return thinkingRows(it.ReasoningText(), c)
+}
+
+// thinkingRows is a thinking block in the detailed view, as Claude Code
+// 2.1.341 draws it (capture cc-2.1.341/prose-cap/expanded.txt): the dim
+// `∴` and the text as dim Markdown beside it, capped at maxProseWidth as
+// an answer is; there is no `Thought for` row above it, and a block
+// without text draws nothing.
+func thinkingRows(text string, c RenderCtx) []string {
+	th, g := c.O.Theme, c.O.Glyphs
+	txt := strings.TrimSpace(term.Sanitize(text, term.Prose))
+	if txt == "" {
+		return nil
 	}
-	out := []sline{{span{text: head, sp: sub}}}
-	txt := strings.TrimSpace(term.Sanitize(it.ReasoningText(), term.Prose))
-	if txt != "" {
-		dim := sub.Merge(theme.Spec{Italic: true})
-		for _, l := range wrapSpans([]span{{text: txt, sp: dim}}, c.W-2, c.W-2) {
-			if len(l) > 0 {
-				l = l.prefixed(plainSpan("  "))
-			}
-			out = append(out, l)
+	gw := term.Width(g.Reasoning) + 1
+	md := renderMarkdown(txt, c.W-gw, th, g, mdOpts{links: c.O.Hyperlinks, noSyntax: c.O.NoSyntax, prose: c.O.MaxProseWidth, cols: c.W})
+	out := make([]string, len(md))
+	lead := th.Render(theme.Subtle, g.Reasoning) + " "
+	for i, l := range md {
+		if l.width() > c.W-gw {
+			l = truncSpans(l, c.W-gw, "")
 		}
+		if len(l) > 0 || i == 0 {
+			out[i] = lead + l.render(theme.Spec{Faint: true})
+		}
+		lead = strings.Repeat(" ", gw)
 	}
-	return fitLines(out, c.W)
+	return out
 }
 
 // reasoningDuration reads an optional duration from the item content
@@ -562,7 +572,13 @@ func recapLine(txt string, c RenderCtx) []string {
 	}
 	// Column 0, not indented: wrapped lines continue under column 2
 	// (Claude Code 2.1.339, captured live).
-	ls := wrapSpans([]span{{text: mark, sp: sub}, {text: "recap: ", sp: label}, {text: txt, sp: body}}, c.W, c.W-2)
+	// The text beside the mark is at most maxProseWidth wide (Claude
+	// Code: the recap's box has maxWidth maxProseWidth).
+	tw := c.W - 2
+	if p := c.O.MaxProseWidth; p > 0 {
+		tw = max(min(tw, p), 1)
+	}
+	ls := wrapSpans([]span{{text: mark, sp: sub}, {text: "recap: ", sp: label}, {text: txt, sp: body}}, tw+2, tw)
 	for i, l := range ls {
 		if i > 0 && len(l) > 0 {
 			ls[i] = l.prefixed(plainSpan("  "))
