@@ -498,6 +498,9 @@ func (a *sessionActor) finish(ctx context.Context, m msgFinishTurn) error {
 		return err
 	}
 	evs := []Event{turnFinishedEvent(tr)}
+	// A user's turn cancelled before any output, by a client that puts
+	// its prompt back, leaves the conversation (cancel_restore.go).
+	drop := a.planCancelRestore(ctx, tr, m.Status)
 	sessChanged := false
 	if sess.CurrentTurnID == tr.ID {
 		sess.CurrentTurnID = ""
@@ -509,9 +512,17 @@ func (a *sessionActor) finish(ctx context.Context, m msgFinishTurn) error {
 		}
 		evs = append(evs, sessionStatusEvent(sess, sessionEventForStatus(sess.Status)))
 	}
+	if drop != nil {
+		evs = append(evs, drop.event(sess.ID, tr.ID))
+	}
 	if _, err = a.svc.events.Commit(ctx, sess.ID, func(tx *sqlTx) error {
 		if err := a.svc.repos.Turns.UpdateTx(ctx, tx, tr); err != nil {
 			return err
+		}
+		if drop != nil {
+			if err := drop.applyTx(ctx, tx, sess.ID); err != nil {
+				return err
+			}
 		}
 		if sessChanged {
 			return a.svc.repos.Sessions.UpdateTx(ctx, tx, sess)

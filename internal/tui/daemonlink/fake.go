@@ -254,6 +254,18 @@ func (f *FakeLink) Submit(ctx context.Context, sessionID, input string, o Submit
 	return state.Turn{ID: fmt.Sprintf("turn-%d", n), SessionID: sessionID, Status: state.TurnPending, Input: input}, nil
 }
 
+// CancelRestoring records a turn.cancel with the extra argument
+// "restore_prompt".
+func (f *FakeLink) CancelRestoring(ctx context.Context, sessionID, turnID string) error {
+	if err := f.record("turn.cancel", sessionID, turnID, "restore_prompt"); err != nil {
+		return err
+	}
+	if f.CancelFn != nil {
+		return f.CancelFn(sessionID, turnID)
+	}
+	return nil
+}
+
 func (f *FakeLink) Cancel(ctx context.Context, sessionID, turnID string) error {
 	if err := f.record("turn.cancel", sessionID, turnID); err != nil {
 		return err

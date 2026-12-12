@@ -476,6 +476,9 @@ func coreRoutes(s *Server) []RouteSpec {
 			var p struct {
 				SessionID string `json:"session_id"`
 				TurnID    string `json:"turn_id"`
+				// RestorePrompt: the client puts the prompt back into
+				// its input (feature cancel_drops_prompt).
+				RestorePrompt bool `json:"restore_prompt"`
 			}
 			if err := json.Unmarshal(params, &p); err != nil {
 				return nil, jsonrpc.InvalidParams(err.Error())
@@ -489,7 +492,7 @@ func coreRoutes(s *Server) []RouteSpec {
 			}
 			// A client's cancel is the user's interrupt: the session's
 			// pending wake-ups are cancelled with the turn.
-			tr, err := app.TurnInterrupt(ctx, p.SessionID, p.TurnID)
+			tr, err := app.TurnInterruptWith(ctx, p.SessionID, p.TurnID, application.CancelOptions{RestorePrompt: p.RestorePrompt, By: ClientIDFrom(ctx)})
 			if err != nil {
 				return nil, appErr(err)
 			}
@@ -843,3 +846,8 @@ func conversationItems(ctx context.Context, app *application.Services, sessionID
 	}
 	return map[string]any{"items": out}, nil
 }
+
+// cancel_drops_prompt: turn.cancel {restore_prompt} takes a user's turn
+// that produced nothing out of the conversation (session.rewound with
+// reason "cancelled_before_output").
+func init() { RegisterFeatures(application.FeatureCancelDropsPrompt) }
