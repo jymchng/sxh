@@ -6883,5 +6883,41 @@
     "notes": "Claude Code 2.1.341 live (cc-start-subperms, cc-cd-subperms, cc-cd-yes-subperms, cc-cd-subhooks); docs/protocol/permissions.md",
     "status": "done",
     "tests": "internal/settings: TestInheritedTrustDropsProjectRules; internal/tui/dialogs: TestTrustDialogInheritedRules; internal/tui/app: TestCdInheritedTrustAsksAfterTheMove"
+  },
+  "CFG-18": {
+    "impl": "internal/settings/configcli/read.go (cmdPath, cmdGet, cmdList, origins, flatten), internal/settings/configcli/configcli.go (target, snapshot: settings.Store.SnapshotFor), internal/cli/config.go (the client execs `sxh-daemon config`), cmd/sxh-daemon/main.go",
+    "notes": "sxh only (D22). Runs in the sxh-daemon binary, not in sxh: internal/settings is a daemon package (ARCH-01). Project and local files are read without a trust decision, as sxh doctor reads them.",
+    "status": "done",
+    "tests": "internal/settings/configcli: TestPathGetList, TestBrokenFileAndManaged; internal/settings: TestUpdateBelowPassthroughObjects (KeyPath); internal/cli: TestConfigCommandForwardsToTheDaemonBinary; cmd/sxh: TestConfigCommandEndToEnd"
+  },
+  "CFG-19": {
+    "impl": "internal/settings/configcli/write.go (candidates, update, cmdSet, cmdUnset, listOp, after, restartNote, secretNames), internal/settings/update.go (Store.Update, freeValue: addresses below providers/daemon/sandbox/hooks; ReadAtDaemonStart, KeyPath, TypeTextAt)",
+    "notes": "The restart note covers providers, daemon, apiKeyHelper, customHeadersHelper and proxyAuthHelper; model and sandbox are session keys and apply while sxh runs (study §9).",
+    "status": "done",
+    "tests": "internal/settings/configcli: TestCandidates, TestSetReadsValuesByType, TestUnsetAddRemove, TestBrokenFileAndManaged, TestProjectScopeRestrictions, TestShadowingAndGitIgnore, TestDaemonRestartNote; internal/settings: TestUpdateBelowPassthroughObjects, TestUpdateFreeLists, TestUpdateFreeKeepsSourceRestrictions, TestReadAtDaemonStart; cmd/sxh: TestConfigCommandEndToEnd"
+  },
+  "CFG-20": {
+    "impl": "internal/settings/configcli/init.go (cmdInit, starter, starterProvider, backup, checkContent), internal/settings/example (go:embed of docs/settings.example.jsonc), internal/settings/update.go (WriteFile, EnsureGitIgnored); no-provider messages: internal/tui/app/firstrun.go, internal/cli/auth.go, internal/config/discovery.go",
+    "notes": "The example is written beside the user file only: a project directory is checked in.",
+    "status": "done",
+    "tests": "internal/settings/configcli: TestInit, TestInitProvider, TestInitProjectAndLocal; internal/settings/example: TestEmbeddedCopyIsTheCanonicalFile; internal/settings: TestWriteFile; internal/config: TestSettingsExample; cmd/sxh: TestConfigCommandEndToEnd"
+  },
+  "CFG-21": {
+    "impl": "internal/settings/configcli/read.go (cmdKeys, cmdDescribe, viewOf, matchKey, docPage)",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/settings/configcli: TestKeysAndDescribe"
+  },
+  "CFG-22": {
+    "impl": "internal/settings/configcli/init.go (cmdEdit, checkContent), internal/settings/configcli/read.go (cmdValidate, guessScope, fileTable; settings.DoctorLines)",
+    "notes": "validate exits with status 1 for a dropped permission rule too. Without a terminal on standard input, edit reports and exits with status 1 instead of asking.",
+    "status": "done",
+    "tests": "internal/settings/configcli: TestEdit, TestValidate; cmd/sxh: TestConfigCommandEndToEnd"
+  },
+  "CFG-23": {
+    "impl": "cmd/sxh/root.go (removedWords without config), internal/cli/tree.go and internal/cli/config.go (configCommand, summary marked \"(sxh only)\"), internal/settings/configcli/configcli.go (tree: help pages with examples); docs/configuration.md (Quick start, Recipes), docs/cli.md, docs/getting-started.md, docs/differences-from-cc.md §4d, docs/cc-parity/cli-flags.md, docs/cc-parity/configuration.md",
+    "notes": "A marked difference from Claude Code 2.1.339, which has no config command and reads the word as a prompt (owner decision 2026-12-12).",
+    "status": "done",
+    "tests": "cmd/sxh: TestRoute, TestRemovedWords, TestOptionsMatchClaudeCode (config among sxhCommands), TestConfigCommandEndToEnd; internal/settings/configcli: TestHelp; internal/cli: TestConfigCommandForwardsToTheDaemonBinary"
   }
 }

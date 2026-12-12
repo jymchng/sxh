@@ -53,6 +53,8 @@ func TestDispatchRouting(t *testing.T) {
 		{[]string{"config", "list"}, "sxh config"},
 		{[]string{"config"}, "sxh config"},
 		{[]string{"--model", "m", "config", "set", "model", "x"}, "sxh config"},
+		// The word inside one quoted argument is still a prompt.
+		{[]string{"config list"}, "sxh"},
 	} {
 		got, err := route(c.args)
 		if err != nil || got != c.want {

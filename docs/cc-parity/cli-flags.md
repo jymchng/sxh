@@ -103,6 +103,7 @@ the epilog "If the terminal is left in a bad state", not a command.
 | `claude auto-mode critique` | `sxh auto-mode critique` | same |  |
 | `claude auto-mode defaults` | `sxh auto-mode defaults` | same |  |
 | `claude auto-mode reset` | `sxh auto-mode reset` | same |  |
+| — (`claude config` was removed; the word `config` is a prompt, and without a terminal the "isn't a Claude Code command" notice, status 0) | `sxh config` (`path`, `init`, `get`, `set`, `unset\|rm`, `add`, `remove`, `list\|ls`, `keys`, `describe`, `edit`, `validate`) | sxh addition (owner decision 2026-12-12) | **differs from Claude Code**: `config` is a command in sxh, so `sxh config list` runs it instead of starting a session with that prompt, and the removed-word notice no longer applies to `config`; plan.md D22, CFG-18..23, [differences-from-cc.md](../differences-from-cc.md#4d-sxh-config-owner-decision-2026-12-12) |
 | `claude doctor` | `sxh doctor` | same |  |
 | `claude gateway` | `sxh gateway` | owner decision | no enterprise gateway; fixed: commander's "required option '--config <path>' not specified" comes first |
 | `claude import` | `sxh import` | fixed | Claude Code 2.1.339's own text: `sxh import` is not yet available in this build |

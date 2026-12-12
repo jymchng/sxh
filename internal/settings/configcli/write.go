@@ -143,16 +143,20 @@ func scopeNoun(s settings.Scope) string {
 	return string(s) + " settings"
 }
 
-// after prints what follows a write: the file that was created, the git
-// exclude entry of a new local file, the value a higher file still
-// sets, and the restart a daemon key needs.
-func (r *run) after(p *cmdline.Parsed, t target, res *settings.UpdateResult, addr string, kpath []string, wrote bool) error {
+// created says that a write made the file, and that git now ignores a
+// new local file.
+func (r *run) created(t target, res *settings.UpdateResult) {
 	if res.Created {
 		fmt.Fprintf(r.Stdout, "Created %s\n", r.show(res.Path, t.workspace))
 	}
 	if res.GitIgnore == settings.GitIgnoreAdded {
 		fmt.Fprintf(r.Stdout, "git now ignores %s (added to .git/info/exclude)\n", r.show(res.Path, t.workspace))
 	}
+}
+
+// after prints what follows a write: the value a higher file still
+// sets, and the restart a daemon key needs.
+func (r *run) after(p *cmdline.Parsed, t target, res *settings.UpdateResult, addr string, kpath []string, wrote bool) error {
 	if wrote {
 		// A higher file that sets the same single value wins.
 		snap := r.snapshot(t.workspace)
@@ -252,6 +256,7 @@ func (r *run) cmdSet(p *cmdline.Parsed) error {
 		}
 		return err
 	}
+	r.created(t, res)
 	if res.Changed {
 		fmt.Fprintf(r.Stdout, "Set %s = %s in %s\n", addr, compactRaw(value), r.where(t))
 	} else {
@@ -337,6 +342,7 @@ func (r *run) listOp(p *cmdline.Parsed, op settings.Op) error {
 		}
 		return err
 	}
+	r.created(t, res)
 	quoted := func(list []string) string {
 		q := make([]string, len(list))
 		for i, s := range list {

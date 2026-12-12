@@ -16,6 +16,26 @@ invocation starts it again with the new environment. `sxh daemon
 restart` is not enough for a key: it keeps the running daemon's
 environment (see [API keys and the daemon](configuration.md#api-keys-and-the-daemon)).
 
+## Write your settings
+
+```sh
+sxh config init
+```
+
+writes a starter `~/.sxh/settings.json` (with the provider that your
+environment shows, by the name of its key variable, never the key) and
+`~/.sxh/settings.example.jsonc`, a commented reference of every key.
+This step is optional: sxh runs without a settings file. Change a key
+later with `sxh config set <key> <value>`, open the file with
+`sxh config edit`, and check it with `sxh config validate`
+([Configuration, Quick start](configuration.md#quick-start)). For an
+OpenAI-compatible endpoint:
+
+```sh
+sxh config init --provider-type openai --provider-url http://localhost:4000/v1 \
+    --api-key-env LLM_KEY --model gpt-6-luna
+```
+
 ## Start a session
 
 Open a terminal in the project you want to work on:

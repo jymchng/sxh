@@ -60,8 +60,8 @@ Set an API key, then restart the daemon:
   export ANTHROPIC_API_KEY=...    (or OPENAI_API_KEY=...)
   sxh daemon stop && sxh
 
-Or describe a provider in ~/.sxh/settings.json, for example an
-OpenAI-compatible endpoint:
+Or run `sxh config init`, or describe a provider in ~/.sxh/settings.json,
+for example an OpenAI-compatible endpoint:
   {"model": "main/your-model",
    "providers": {"main": {
      "type": "openai",

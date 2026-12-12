@@ -15,6 +15,180 @@ This page is the practical guide. The references are:
 | [cli.md](cli.md) | command-line flags and commands |
 | [differences-from-cc.md](differences-from-cc.md) | where sxh departs from Claude Code, and why |
 
+## Quick start
+
+`sxh config` reads and changes the settings files from the shell, with
+the checks sxh applies when it loads them. It is sxh's own command
+(Claude Code has none, see
+[differences-from-cc.md](differences-from-cc.md#4d-sxh-config-owner-decision-2026-12-12)),
+and it needs no running daemon.
+
+```sh
+sxh config init                                    # a starter ~/.sxh/settings.json
+sxh config set model gpt-6-luna                    # one key, in your user file
+sxh config add permissions.allow 'Bash(git status)' 'Bash(git diff:*)'
+sxh config get model --show-origin                 # which file sets it
+sxh config list                                    # the settings in effect here
+sxh config edit                                    # the file in $EDITOR, checked afterwards
+sxh config validate                                # exit status 1 when a file has errors
+```
+
+`sxh config init` writes two files:
+
+- **`~/.sxh/settings.json`**: strict JSON that works as it stands. It
+  holds `$schema` (editor completion), the model provider your
+  environment shows (`ANTHROPIC_API_KEY`, or `OPENAI_API_KEY` with
+  `OPENAI_BASE_URL`), three `permissions.deny` rules that keep secrets
+  from being read (`Read(./.env)`, `Read(./.env.*)`, `Read(~/.ssh/**)`),
+  and empty `permissions`, `env` and `hooks` blocks to fill in. The API
+  key is never written: the provider names its variable (`apiKeyEnv`).
+  No default is pinned, so later defaults still apply. `--minimal`
+  writes `$schema` and the provider only.
+- **`~/.sxh/settings.example.jsonc`**: every key with a comment. sxh
+  never reads this file; it is a reference to copy from, and init
+  rewrites it at each run so that it matches the installed version.
+
+An existing `settings.json` is left alone. `sxh config init --force`
+replaces it and keeps the old file as `settings.json.bak` (then
+`.bak.1`, `.bak.2`, …). To name the provider yourself:
+
+```sh
+sxh config init --provider-type openai --provider-url http://localhost:4000/v1 \
+    --api-key-env LLM_KEY --model gpt-6-luna
+```
+
+`sxh config init --project` writes a team file (`.sxh/settings.json`:
+rules, `env`, `hooks`; no providers, which belong to your user file),
+and `--local` a personal one (`.sxh/settings.local.json`).
+
+### Scopes
+
+Every `sxh config` command takes `--scope user|project|local` (or
+`--user`, `--project`, `--local`; `-g`/`--global` is `--user`):
+
+| Scope | File | A change goes there when |
+|---|---|---|
+| `user` | `~/.sxh/settings.json` | no scope is given: a command never touches a checked-in file unless asked |
+| `project` | `<project>/.sxh/settings.json` | `--project`: for the team, checked in |
+| `local` | `<project>/.sxh/settings.local.json` | `--local`: yours in this project; git ignores it |
+| `managed` | `/etc/sxh/managed-settings.json` | never: it is the administrator's, and read-only here |
+
+The project is the current directory (`--cwd <dir>` names another).
+Without a scope, `get` and `list` show the merged settings of that
+directory, as a session there reads them once you have trusted the
+folder; with one, the content of that file.
+
+### Values
+
+`sxh config set <key> <value>` reads the value as the key's type
+expects, so plain words work:
+
+```sh
+sxh config set model gpt-6-luna                    # a string
+sxh config set cleanupPeriodDays 90                # a number
+sxh config set alwaysThinkingEnabled true          # a boolean
+sxh config set permissions.defaultMode acceptEdits # one of the key's choices
+sxh config set statusLine '{"type":"command","command":"~/.sxh/statusline.sh"}'
+sxh config set env.GOFLAGS -- -mod=mod             # a value that starts with a dash
+```
+
+The argument is JSON when it parses as JSON and that value is valid for
+the key; otherwise it is a string. `--json` and `--string` force one
+reading. A value the key refuses is not written, and the message names
+the key's type and choices (`sxh config describe <key>` shows them
+beforehand, `sxh config keys [pattern]` lists the keys). The other keys
+of the file, their order, and keys sxh does not know are kept.
+
+After a change the command says what it wrote and where, and adds what
+you need to know:
+
+- `sxh-daemon reads providers when it starts: run sxh daemon restart`,
+  when a daemon is running and the key is one it reads at its start
+  ([What the daemon reads](#what-the-daemon-reads)); `--restart` does it;
+- `the local settings (.sxh/settings.local.json) set model too … and
+  win`, when a higher file sets the same single value;
+- a warning when an `env` name looks like a secret (`*_API_KEY`,
+  `*_TOKEN`, `*SECRET*`, `*PASSWORD*`): settings files are plain text.
+  In the project file, which is checked in, such a value is refused.
+
+## Recipes
+
+**Pick a model.** For everything, for one project, or for you in one
+project:
+
+```sh
+sxh config set model work/gpt-6-luna
+sxh config set model sonnet --project
+sxh config set model opus --local
+sxh config get model --show-origin      # every file that sets it, highest first
+```
+
+**Add an OpenAI-compatible endpoint.** A provider needs its type and a
+model (or `"discoverModels": true`) from the start, so create it in one
+step; afterwards change one member at a time:
+
+```sh
+sxh config set providers.work '{"type":"openai","baseUrl":"https://llm.example.com/v1","apiKeyEnv":"WORK_LLM_KEY","model":"gpt-6-luna"}'
+sxh config set providers.work.baseUrl https://llm2.example.com/v1
+sxh config set model work/gpt-6-luna
+sxh daemon restart                      # providers are read when sxh-daemon starts
+```
+
+Store the key with `sxh auth set work`, or export `WORK_LLM_KEY` before
+the daemon starts ([API keys and the daemon](#api-keys-and-the-daemon)).
+
+**Allow a command without asking.**
+
+```sh
+sxh config add permissions.allow 'Bash(npm test:*)'
+sxh config add permissions.allow 'Bash(make:*)' --project     # for the team
+sxh config remove permissions.allow 'Bash(npm test:*)'
+```
+
+**Deny a path.**
+
+```sh
+sxh config add permissions.deny 'Read(./secrets/**)' 'Edit(./vendor/**)' --project
+```
+
+**Set an environment variable** for the commands a session runs:
+
+```sh
+sxh config set env.GOFLAGS -- -mod=mod
+sxh config unset env.GOFLAGS
+```
+
+**Share project settings with the team.**
+
+```sh
+cd /path/to/project
+sxh config init --project
+sxh config add permissions.allow 'Bash(npm test:*)' --project
+sxh config validate --project && git add .sxh/settings.json
+```
+
+A project file cannot set `providers`, `daemon` or `autoMode`, and
+`sxh config` refuses a secret-looking `env` value there. In CI,
+`sxh config validate .sxh/settings.json` checks the file without a
+daemon and exits with status 1 when it has errors.
+
+**Keep personal overrides out of the repository.** `--local` writes
+`.sxh/settings.local.json` and, in a git repository, adds it to
+`.git/info/exclude`:
+
+```sh
+sxh config set model opus --local
+sxh config add permissions.allow 'Bash(docker compose:*)' --local
+```
+
+**See what is in effect, and why.**
+
+```sh
+sxh config list --show-origin
+sxh config path --all                   # every file: found or not, valid or not
+sxh config describe permissions.defaultMode
+```
+
 ## The files
 
 | File | Scope | Who writes it | Read by |
@@ -72,8 +246,8 @@ a session loads (an empty value loads none); the managed settings and
 ### What the daemon reads
 
 One daemon (`sxh-daemon`) serves all your projects. The keys that
-configure it (`providers`, the default `model`, `sandbox`, the
-`daemon` section) are read at its start from:
+configure it (`providers`, the `daemon` section, `apiKeyHelper`,
+`customHeadersHelper`, `proxyAuthHelper`) are read at its start from:
 
 **managed > daemon flag settings > user**
 
@@ -82,18 +256,33 @@ daemon at another endpoint. The daemon flag settings are
 `sxh-daemon --settings <file-or-json>`, `sxh daemon start --settings`,
 `sxh --daemon-settings` or `$SXH_DAEMON_SETTINGS`; most people only use
 `~/.sxh/settings.json`. After changing these keys run
-`sxh daemon restart`. Everything else is picked up while sxh runs.
+`sxh daemon restart` (`sxh config set` reminds you when a daemon is
+running, and `--restart` does it). Everything else is picked up while
+sxh runs.
+
+`model` and `sandbox` are session keys: a session reads them from its
+merged settings (project and local files included), so a change applies
+without a restart. The daemon also takes them from these three sources
+at its start, as what applies when no file of a session sets them: the
+default provider that a `model` such as `work/fast` selects, and the
+sandbox configuration that a session's settings are laid over.
 
 ## Checking a file
 
 ```sh
-sxh doctor
+sxh config validate
 ```
 
-lists every settings file that was read and every problem, with the
-file, the key and what is wrong, as Claude Code's `Invalid settings`
-lines (`- <file> › <key>: <message>`, then a suggested fix where there
-is one). `sxh doctor` shows the same list.
+lists every settings file sxh reads in this directory and every
+problem, with the file, the key and what is wrong, as Claude Code's
+`Invalid settings` lines (`- <file> › <key>: <message>`, then a
+suggested fix where there is one). Its exit status is 1 when a file has
+an error, and it needs no daemon, so it fits a CI job or a git hook;
+`sxh config validate --project` checks one scope and
+`sxh config validate <file>…` the files named. `sxh doctor` shows the
+same list with the rest of the installation (binaries, daemon,
+providers, API keys). `sxh config edit` opens a file in `$VISUAL` or
+`$EDITOR` and checks it when the editor exits.
 
 The rules are Claude Code's:
 
@@ -113,7 +302,8 @@ Warning** (only rules were dropped). `sxh -p` says nothing and runs.
 
 ## A first user file
 
-`~/.sxh/settings.json`:
+`sxh config init` writes one ([Quick start](#quick-start)). Written by
+hand, `~/.sxh/settings.json` looks like this:
 
 ```json
 {
@@ -163,9 +353,11 @@ The keys are Claude Code's. The ones you will use most:
 | `daemon` | object | see the reference | `{"http": {"enabled": true}}` |
 
 Every key, with its type and whether sxh acts on it, is in
-[config.md](config.md). A complete user file with a comment on every
-key is [settings.example.jsonc](settings.example.jsonc); its plain JSON
-copy, ready to edit, is [examples/settings.json](../examples/settings.json). `providers`, `sandbox` and `daemon` are in
+[config.md](config.md), and `sxh config keys [pattern]` and
+`sxh config describe <key>` print it. A complete user file with a
+comment on every key is [settings.example.jsonc](settings.example.jsonc)
+(`sxh config init` writes it as `~/.sxh/settings.example.jsonc`); its
+plain JSON copy is [examples/settings.json](../examples/settings.json). `providers`, `sandbox` and `daemon` are in
 [daemon-settings.md](daemon-settings.md).
 
 ### The `daemon` section

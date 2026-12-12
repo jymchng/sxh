@@ -60,7 +60,9 @@ kept there (`theme`, `editorMode`, `verbose`, `preferredNotifChannel`,
 `/config` writes to the **user `settings.json`** (live, §9).
 
 `claude config` no longer exists as a command (§1.3): the word is read
-as a prompt and a removal notice is printed.
+as a prompt and a removal notice is printed. sxh departs from this on
+purpose: `sxh config` is a command (an sxh addition by owner decision,
+2026-12-12; [../differences-from-cc.md](../differences-from-cc.md#4d-sxh-config-owner-decision-2026-12-12)).
 
 ### 1.3 The `env` block (§7)
 
@@ -126,7 +128,7 @@ are `enterprise` (`managed-mcp.json`), `managed` (`managedMcpServers`),
 | a file with a schema error is skipped whole; unknown keys tolerated | the same for sessions; under `daemon`, `providers`, `sandbox` an unknown key is an error at daemon start | [../differences-from-cc.md](../differences-from-cc.md) §2 |
 | `env` block overrides the process environment | the same | `internal/settings`, `internal/application` |
 | `~/.claude.json` | `~/.sxh.json` | `internal/sxhhome/global.go` |
-| `claude config` (removed) | `sxh config` removed; `sxh doctor` validates | [../cli.md](../cli.md) |
+| `claude config` (removed; the word is a prompt) | **differs (sxh addition, owner decision 2026-12-12)**: `sxh config path\|init\|get\|set\|unset\|add\|remove\|list\|keys\|describe\|edit\|validate` reads and writes the settings files with the loader's validation; `sxh doctor` validates too | [../cli.md](../cli.md#sxh-config-sxh-only), `internal/settings/configcli` |
 | `model` setting, `--model`, `/model`, `ANTHROPIC_MODEL`, precedence | the same, and every one takes `provider/model` | `internal/usage`, `internal/application/execution.go` |
 | one endpoint from environment variables | `providers.<name>` (extension): any number, models from `/models` and/or a whitelist, `allowedModels`, aliases | [../daemon-settings.md](../daemon-settings.md#providers) |
 | `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` in the environment, no file | one provider detected from the environment, as before | `internal/config/discovery.go` |

@@ -68,6 +68,7 @@ func TestFirstRunNoticeContent(t *testing.T) {
 		`"baseUrl": "http://localhost:4000/v1"`,
 		`"apiKeyEnv"`,
 		"sxh daemon stop",
+		"sxh config init",
 	} {
 		if !strings.Contains(notice, want) {
 			t.Errorf("notice lacks %q:\n%s", want, notice)

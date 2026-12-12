@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **`sxh config`: manage the settings files from the shell (sxh only; owner decision 2026-12-12, D22, CFG-18..23).** A difference from Claude Code, which has no config command and reads the word `config` as a prompt: in sxh `sxh config list` now runs the command, and the "isn't an sxh command" notice no longer applies to `config`.
+  - **`sxh config init`** writes a working `~/.sxh/settings.json` (the provider your environment shows, named by its key variable and never the key; deny rules for `.env` files and `~/.ssh`; empty `permissions`, `env` and `hooks` blocks; no pinned defaults) and `~/.sxh/settings.example.jsonc`, the commented reference of every key, which sxh never reads. An existing file is kept unless `--force`, which leaves a `.bak` copy. `--project` and `--local` write a team and a personal file.
+  - **`set`, `unset`, `add`, `remove`** change one key in the user file (or `--project`, `--local`), validated as sxh validates the file when it loads it; key order and unknown keys are kept, and a broken file is not overwritten. Plain words work as values (`sxh config set model gpt-6-luna`, `set cleanupPeriodDays 90`). The command says what changed and where, reminds you of `sxh daemon restart` for the keys sxh-daemon reads at its start (`--restart` does it), says when a higher file sets the same value and wins, and warns about secret-looking `env` names (refused in the checked-in project file).
+  - **`get`, `list`, `path`** show the settings in effect or one file's; `--show-origin` names the files that set a value.
+  - **`keys`, `describe`** print each key's type, choices, whether sxh acts on it and which files may set it.
+  - **`edit`** opens the file in `$EDITOR` and checks it afterwards; **`validate`** checks the files without a daemon and exits with status 1 on errors (for CI and hooks).
+  - Key addresses reach below `providers`, `daemon`, `sandbox` and `hooks` (`providers.work.baseUrl`), in `sxh config` and in the protocol's `settings.update`.
+  - Guides: `docs/configuration.md` starts with a quick start and recipes; `docs/cli.md`, `docs/getting-started.md`.
+
 ## v0.1.85 — 2026-12-11 — No minimum terminal size: small terminals drawn row for row as Claude Code 2.1.341
 
 - **No minimum terminal size: small terminals are drawn as Claude Code 2.1.341 draws them** (TERM-11, owner decision 2026-12-11; checked live side by side at heights 14 to 1 and widths down to 13, captures cc-2.1.341/small). The "Terminal too small" screen is gone, and keys work at every size.
