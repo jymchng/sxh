@@ -3757,7 +3757,8 @@
     "tests": "cmd/sxh: TestLaunchValidationErrors"
   },
   "CONF-50": {
-    "impl": "cmd/sxh/root.go (removedWords, removedWord); internal/cli/main.go (config removed)",
+    "impl": "cmd/sxh/root.go (removedWords, removedWord)",
+    "notes": "`config` left the removed words on 2026-12-12: `sxh config` is a command (D22, CFG-23), a marked difference from Claude Code.",
     "status": "done",
     "tests": "cmd/sxh: TestRemovedWords; internal/cli: TestTreeHasClaudeCodeCommands; tests/tui: TestContinueAfterExit"
   },
