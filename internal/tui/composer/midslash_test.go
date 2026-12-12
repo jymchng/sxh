@@ -325,6 +325,17 @@ func TestMidSlashBareAfterDelete(t *testing.T) {
 	if m.Value() != "x /" || m.MenuOpen() {
 		t.Fatalf("x /zz, Backspace twice: %q open %v", m.Value(), m.MenuOpen())
 	}
+	// A menu left open by a sent prompt does not count.
+	m = midModel(t)
+	typeText(m, "fix it /us")
+	if r := m.Do(ActionSubmit); r.Submit == nil {
+		t.Fatal("not sent")
+	}
+	m.SetValue("")
+	typeText(m, "x /")
+	if m.MenuOpen() {
+		t.Fatal("x / after a sent prompt: menu open")
+	}
 	m = midModel(t)
 	typeText(m, "/goal /u")
 	press(m, "backspace")

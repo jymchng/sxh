@@ -192,6 +192,7 @@ func (m *Model) midAt() (start, end int, ok bool) {
 // noteMid records the mid-input token after an edit (changed). wasOpen
 // says the mid-input menu was showing before the edit.
 func (m *Model) noteMid(wasOpen bool) {
+	old := m.mid
 	m.mid = midSlash{}
 	if m.disabled != "" || m.shell || (m.vim != nil && m.vim.mode != vimInsert) {
 		return
@@ -201,7 +202,8 @@ func (m *Model) noteMid(wasOpen bool) {
 		return
 	}
 	m.mid = midSlash{ok: true, start: start, end: end, word: string(m.buf[start:end])}
-	m.mid.bare = end == start+1 && wasOpen
+	// The same word, deleted down to its "/".
+	m.mid.bare = end == start+1 && wasOpen && old.ok && old.start == start
 }
 
 // midToken returns the recorded mid-input token while the text is still
