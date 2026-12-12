@@ -3,6 +3,18 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-12 (configuration management: `sxh config`)
+
+**Owner:** "Study also how sxh can make configuration management easier, e.g. with `sxh config set ...`, with good guides in docs/ or `sxh config init` that adds a detailed example of a settings.json at ~/.sxh/settings.json." Then: "Note this down if it is also a marked deviation from claude code since claude code doesn't have claude config."
+
+**Answer:** The study is `docs/tui/research/config-management.md`; the decision is plan.md D22 (requirements CFG-18..23). Today a new user gets no settings file and no example: the installer ships only the binaries, and `examples/settings.json` configures placeholder providers, so a copy of it does not work as it stands. Changing one key means editing strict JSON by hand or using `/config`, which covers only interface keys. The engine already exists (`settings.update`: validated, atomic writes that keep the key order), but there is no command-line front end. The plan is an sxh-only `sxh config` command that works without the daemon:
+- `path`, `get`, `list` (`--show-origin` says which file set a value) and `keys`/`describe`;
+- `set`, `unset`, `add`, `remove`, `edit` and `validate`;
+- `init`, which writes a working `~/.sxh/settings.json` (the provider found in the environment, named by `apiKeyEnv`, permission and env skeletons, no pinned defaults) and the annotated `settings.example.jsonc` from the binary. It never overwrites without `--force`, and keeps a backup when it does;
+- guides in configuration.md, cli.md and getting-started.
+
+Yes, it is a marked deviation. Claude Code removed `claude config` and reads the word as a prompt. It will be recorded in `differences-from-cc.md`, `cc-parity/cli-flags.md`, `cc-parity/configuration.md`, cli.md and the parity tests, and marked "(sxh only)" in the help. An implementation agent (Fable) is building it on `worktree-agent-configcli`.
+
 ## 2026-12-11 (small terminals: follow Claude Code?)
 
 **Question to the owner:** below 12 rows sxh replaces every screen with "Terminal too small" (TERM-11), while Claude Code still draws the agents view at 8 rows. Should the minimum height change so sxh keeps drawing below 12 rows as Claude Code does?
