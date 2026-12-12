@@ -10,7 +10,8 @@ Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 - **Rules added** (owner, 2026-12-12): record Claude Code findings in the repository (a8bd5013); REQUIREMENTS.md tracks every owner instruction (b47fa357); always clean stale worktrees (f30d86ea).
 - **Mid-input "/" menu** verified against Claude Code 2.1.341 (captures midinput-slash, 3678658f): sxh v0.1.85 differs in 4 ways (COMP-15).
 - **Worktrees:** 13 stale ones removed (audit12, buddy, bypassrace, diff346, keys, midturncmd, mods3, mods5, slashal, slashmid, slashmz, tasktools-rf, bg3f-c); 4 leftover tmux test servers of deleted worktrees stopped. 11 old worktrees are being salvaged.
-- **In flight:** worktree-agent-configcli (Fable, sxh config), worktree-agent-midslash (Fable, COMP-15), worktree-agent-salvage (Opus, old worktrees and their Claude Code findings).
+- **Salvage merged** (11bd8ad8): the 13 old worktrees preserved on their branches, 34 Claude Code facts recovered, report `docs/cc-parity/knowledge/salvaged-worktrees.md`; decisions c9a3c61e (P1–P10 to port, drops recorded). Removed: a8f43, partd, salvage; a6874, ac64e, ccgaps, a7f64 and the two /tmp worktrees are unregistered and their local branches deleted, but their folders belong to other accounts (ai-slave3, root) and need `sudo rm -rf` by the owner. Kept until the ports land: a4d96, a7ddb, aad22, abe17, bg3f-b.
+- **In flight:** worktree-agent-configcli (Fable, sxh config), worktree-agent-midslash (Fable, COMP-15), worktree-agent-salvport-tui (Fable, P1 P3 P6 P7 P10), worktree-agent-salvport-daemon (Fable, P2 P4 P5 P8 P9 P10).
 
 ## 2026-12-11 — v0.1.85 (small terminals)
 
