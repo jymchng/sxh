@@ -3,6 +3,28 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-12 (v0.1.86: config management and the salvage ports)
+
+**Owner:** the goal: "continue where you left off at released-0.1.85.txt; study how sxh can make configuration management easier (`sxh config set …`, guides in docs/, `sxh config init` writing a detailed example `~/.sxh/settings.json`)."
+
+**Answer:** Done and released in v0.1.86.
+
+**Configuration:**
+- The study is `docs/tui/research/config-management.md`, plan D22 and CFG-18..23.
+- `sxh config` is implemented, marked "(sxh only)" as a deviation from Claude Code, which has no config command (`docs/differences-from-cc.md` §4d). Its verbs: `path`, `init`, `get`, `set`, `unset`, `add`, `remove`, `list`, `keys`, `describe`, `edit`, `validate`.
+- `sxh config init` writes a working `~/.sxh/settings.json`:
+  - the provider found in the environment, named by its key variable and never the key;
+  - secret deny rules;
+  - empty `permissions`, `env` and `hooks` blocks.
+- It also writes `~/.sxh/settings.example.jsonc`, a reference that documents every key.
+- Writes are checked as sxh checks the files when it loads them. sxh says when a higher file shadows a write, when a change needs a daemon restart, and when a value looks like a secret; it refuses a secret in project scope.
+- Guides: `docs/getting-started.md`, `docs/configuration.md`, `docs/config.md`, `docs/cli.md` and the README.
+
+**Also in this release:**
+- The mid-input "/" menu, as Claude Code 2.1.341.
+- All salvage ports P1–P10: plan rows say "sxh's plan"; chord timeout of 3 s; tables wrap in the grid; the Bash file-change view; a cancel before any output rewinds the prompt; hook wake-up limits; `ResolveBaseRef` as Claude Code.
+- Worktrees are deleted only once their branch is merged into remote dev.
+
 ## 2026-12-12 (worktree rule: only merged work)
 
 **Owner:** "Add to the rule that ONLY worktree changes that have been pushed and merged into remote dev branch then the worktree can be deleted."
