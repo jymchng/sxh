@@ -1,0 +1,45 @@
+
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /tmp/salvtui/c/plan-esc/ws
+
+  Updated: 8 features, 44 fixes, 23 other changes
+  code.claude.com/docs/en/changelog for details
+
+
+❯ cap-plan go
+
+● Updated plan
+  ⎿  /plan to preview
+  ⎿  Rejected Claude's plan:
+     ╭─────────────────────────────────────────╮
+     │ Plan: add a greeting                    │
+     │                                         │
+     │ 1. Create hello.txt with one line.      │
+     │ 2. Add a test that reads it.            │
+     │ 3. Run the tests.                       │
+     │ 4. Update the README with a usage note. │
+     │ 5. Commit the change.                   │
+     │ 6. Push the branch.                     │
+     │                                         │
+     │ The change is small and has no risk.    │
+     ╰─────────────────────────────────────────╯
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ plan mode on (shift+tab to cycle)

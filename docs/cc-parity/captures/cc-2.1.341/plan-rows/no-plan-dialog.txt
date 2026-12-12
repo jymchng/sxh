@@ -1,0 +1,40 @@
+
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /tmp/salvtui/c/plan-none/ws
+
+  Updated: 8 features, 44 fixes, 23 other changes
+  code.claude.com/docs/en/changelog for details
+
+
+❯ cap-noplan go
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+   Exit plan mode?
+
+   Claude wants to exit plan mode
+
+   ❯ 1. Yes, and switch to default (ask each time) for this session
+     2. No
+
+   enter to confirm · esc to cancel

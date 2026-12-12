@@ -1,0 +1,45 @@
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;246mv2.1.341[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;246mOpus 5.5 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;246m/tmp/salvtui/c/plan-approve/ws[39m
+
+  [1mUpdated: 8 features, 44 fixes, 23 other changes[0m
+  [38;5;246m]8;id=1rmwg0m;https://code.claude.com/docs/en/changelog\code.claude.com/docs/en/changelog]8;;\ for details[39m
+
+
+[38;5;246m[48;5;237m❯ [38;5;231mcap-plan go[39m
+[49m
+[38;5;114m●[39m [1mUpdated plan[0m
+[38;5;246m  ⎿  /plan to preview[39m
+
+[38;5;73m●[39m Approved Claude's plan
+[38;5;246m  ⎿  Plan saved to: ~/.claude/plans/cap-plan-go-sunny-sutton.md · /plan to edit[39m
+     [1;3;4mPlan: add a greeting[0m
+
+     1. Create [38;5;153mhello.txt[39m with one line.
+     2. Add a test that reads it.
+     3. Run the tests.
+     4. Update the README with a usage note.
+     5. Commit the change.
+     6. Push the branch.
+
+     The change is small and has no risk.
+
+[38;5;231m●[39m Plan handled.
+
+[38;5;246m✻[39m [38;5;246mSautéed for 5s · done 6:21 PM[39m
+
+
+
+
+
+
+
+
+
+
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────── capture ─
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;246m⏸ manual mode on · ? for shortcuts[39m

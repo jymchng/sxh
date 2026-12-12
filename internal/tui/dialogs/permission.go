@@ -506,6 +506,10 @@ func (p *Permission) editAction(env Env, ap *state.Approval, a keymap.Action) (b
 
 func intent(m tea.Msg) tea.Cmd { return func() tea.Msg { return m } }
 
+// InTextField reports whether the edit (ctrl+e) or comment (Tab) field
+// is open: keys are its text, never type-ahead for the composer.
+func (p *Permission) InTextField() bool { return p.editing || p.sel.Editing >= 0 }
+
 // HandleKey implements Dialog: text input for the comment and edit fields.
 func (p *Permission) HandleKey(env Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
 	if p.editing {

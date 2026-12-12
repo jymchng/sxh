@@ -76,6 +76,8 @@ type shellData struct {
 	// ExitNote says what an exit code that is no failure means ("No
 	// matches found" for exit code 1 of grep).
 	ExitNote string `json:"return_code_interpretation"`
+	// EditDiff is the files the command changed (bashEditDiffEnabled).
+	EditDiff *bashEditDiff `json:"bashEditDiff"`
 }
 
 // present reports whether the result carried shell data at all (older

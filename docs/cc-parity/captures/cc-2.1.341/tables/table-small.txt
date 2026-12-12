@@ -1,0 +1,60 @@
+
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /tmp/salvtui/c/table80/ws
+
+  Updated: 8 features, 44 fixes, 23 other changes
+  code.claude.com/docs/en/changelog for details
+
+
+❯ cap-table1 go
+
+● Here is the table.
+
+  ┌───────────────────────────┬─────────┬────────────────────────────────────┐
+  │          Branch           │ Commits │            Latest work             │
+  ├───────────────────────────┼─────────┼────────────────────────────────────┤
+  │                           │         │ enter_worktree and exit_worktree   │
+  │ worktree-agent-worktree   │ 2       │ tools, with the session moving     │
+  │                           │         │ into the worktree and back         │
+  ├───────────────────────────┼─────────┼────────────────────────────────────┤
+  │                           │         │ built-in tools deferred behind     │
+  │ worktree-agent-toolsearch │ 6       │ ToolSearch, selected by name or by │
+  │                           │         │  keyword search                    │
+  ├───────────────────────────┼─────────┼────────────────────────────────────┤
+  │ b                         │ 1       │ x                                  │
+  └───────────────────────────┴─────────┴────────────────────────────────────┘
+
+  After the table.
+
+✻ Baked for 22s · done 6:30 PM
+
+❯ cap-table2 go
+
+● Small table.
+
+  ┌────────┬───────┬────────┐
+  │  Name  │ Right │ Centre │
+  ├────────┼───────┼────────┤
+  │ a      │     1 │   x    │
+  ├────────┼───────┼────────┤
+  │ bbbbbb │    22 │   yy   │
+  └────────┴───────┴────────┘
+
+  Done.
+
+✻ Brewed for 5s · done 6:30 PM
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

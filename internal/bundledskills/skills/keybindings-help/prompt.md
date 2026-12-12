@@ -40,7 +40,7 @@ Always include the `$schema` and `$docs` fields. (sxh's file has Claude Code's s
 
 **Special keys**: `escape`/`esc`, `enter`/`return`, `tab`, `space`, `backspace`, `delete`, `insert`, `up`, `down`, `left`, `right`, `home`, `end`, `pageup`/`pgup`, `pagedown`/`pgdown`, `f1`–`f63`
 
-**Chords**: Space-separated keystrokes, e.g. `ctrl+k ctrl+s` (1.5-second timeout between keystrokes). A chord must start with a non-printing key (one with `ctrl` or `alt`, or a special key), and a key cannot be bound both alone and as a chord's first key in the same context.
+**Chords**: Space-separated keystrokes, e.g. `ctrl+k ctrl+s` (3-second timeout between keystrokes). A chord must start with a non-printing key (one with `ctrl` or `alt`, or a special key), and a key cannot be bound both alone and as a chord's first key in the same context.
 
 **Examples**: `ctrl+shift+p`, `alt+enter`, `ctrl+k ctrl+n`
 

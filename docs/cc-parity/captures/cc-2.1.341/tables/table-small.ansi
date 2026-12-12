@@ -1,0 +1,60 @@
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;246mv2.1.341[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;246mOpus 5.5 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;246m/tmp/salvtui/c/table80/ws[39m
+
+  [1mUpdated: 8 features, 44 fixes, 23 other changes[0m
+  [38;5;246m]8;id=1rmwg0m;https://code.claude.com/docs/en/changelog\code.claude.com/docs/en/changelog]8;;\ for details[39m
+
+
+[38;5;246m[48;5;237m❯ [38;5;231mcap-table1 go[39m
+
+[38;5;231m[49m●[39m Here is the table.
+
+  ┌───────────────────────────┬─────────┬────────────────────────────────────┐
+  │          Branch           │ Commits │            Latest work             │
+  ├───────────────────────────┼─────────┼────────────────────────────────────┤
+  │                           │         │ enter_worktree and exit_worktree   │
+  │ worktree-agent-worktree   │ 2       │ tools, with the session moving     │
+  │                           │         │ into the worktree and back         │
+  ├───────────────────────────┼─────────┼────────────────────────────────────┤
+  │                           │         │ built-in tools deferred behind     │
+  │ worktree-agent-toolsearch │ 6       │ ToolSearch, selected by name or by │
+  │                           │         │  keyword search                    │
+  ├───────────────────────────┼─────────┼────────────────────────────────────┤
+  │ b                         │ 1       │ x                                  │
+  └───────────────────────────┴─────────┴────────────────────────────────────┘
+
+  After the table.
+
+[38;5;246m✻[39m [38;5;246mBaked for 22s · done 6:30 PM[39m
+
+[38;5;246m[48;5;237m❯ [38;5;231mcap-table2 go[39m
+
+[38;5;231m[49m●[39m Small table.
+
+  ┌────────┬───────┬────────┐
+  │  Name  │ Right │ Centre │
+  ├────────┼───────┼────────┤
+  │ a      │     1 │   x    │
+  ├────────┼───────┼────────┤
+  │ bbbbbb │    22 │   yy   │
+  └────────┴───────┴────────┘
+
+  Done.
+
+[38;5;246m✻[39m [38;5;246mBrewed for 5s · done 6:30 PM[39m
+
+
+
+
+
+
+
+
+
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;220m⏵⏵ auto mode on[38;5;246m (shift+tab to cycle)[39m

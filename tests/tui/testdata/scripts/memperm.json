@@ -1,0 +1,18 @@
+{
+  "rules": [
+    {
+      "name": "rule",
+      "match": "^e2e rule",
+      "steps": [
+        {
+          "text": ["Reading calc."],
+          "tool_calls": [{"id": "call_rule_read", "name": "Read", "args": {"path": "calc.py"}}]
+        },
+        {
+          "text": ["Rule-read-done."]
+        }
+      ]
+    }
+  ],
+  "on_exhausted": "echo"
+}

@@ -1,0 +1,70 @@
+
+           Claude Code v2.1.341
+ ▐▛███▛█   Opus 5.5
+▝▜██████▀  API Usage Billing
+ ▝▝   ▝▝   /tmp/salvtui/c/table40/ws
+
+  Updated: 8 features, 44 fixes, 23
+  other changes
+  code.claude.com/docs/en/changelog for
+  details
+
+
+❯ cap-table1 go
+
+● Here is the table.
+
+  Branch: worktree-agent-worktree
+  Commits: 2
+  Latest work: enter_worktree and
+    exit_worktree tools, with the
+    session moving into the worktree
+    and back
+  ────────────────────────────────────
+  Branch: worktree-agent-toolsearch
+  Commits: 6
+  Latest work: built-in tools deferred
+    behind ToolSearch, selected by
+    name or by keyword search
+  ────────────────────────────────────
+  Branch: b
+  Commits: 1
+  Latest work: x
+
+  After the table.
+
+✻ Baked for 19s · done 6:32 PM
+
+❯ cap-table2 go
+
+● Small table.
+
+  ┌────────┬───────┬────────┐
+  │  Name  │ Right │ Centre │
+  ├────────┼───────┼────────┤
+  │ a      │     1 │   x    │
+  ├────────┼───────┼────────┤
+  │ bbbbbb │    22 │   yy   │
+  └────────┴───────┴────────┘
+
+  Done.
+
+✻ Churned for 3s · done 6:32 PM
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────
+❯ 
+────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

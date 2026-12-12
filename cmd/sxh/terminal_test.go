@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/charmbracelet/colorprofile"
@@ -59,6 +60,24 @@ func TestTerminalOptions(t *testing.T) {
 	s = terminalOptions(tuiConfig{}, term.Caps{}, envMap(map[string]string{"SXH_TUI_TURN_NOTIFY": "osc9", "SXH_TUI_HIGH_CONTRAST": "1", "SXH_TUI_SYNTAX": "off"}))
 	if s.notify != term.NotifyOSC9 || !s.highContrast || !s.noSyntax || s.progress {
 		t.Fatalf("env settings %+v", s)
+	}
+	// OWN-014 P6: Claude Code's CLAUDE_CODE_SYNTAX_HIGHLIGHT (and its
+	// SXH_ twin, which wins): a falsy value turns highlighting off and is
+	// what the theme picker names; any other value leaves the settings.
+	for env, want := range map[string]string{
+		"CLAUDE_CODE_SYNTAX_HIGHLIGHT=0":     "CLAUDE_CODE_SYNTAX_HIGHLIGHT=0",
+		"CLAUDE_CODE_SYNTAX_HIGHLIGHT=false": "CLAUDE_CODE_SYNTAX_HIGHLIGHT=false",
+		"SXH_SYNTAX_HIGHLIGHT=off":           "SXH_SYNTAX_HIGHLIGHT=off",
+		"CLAUDE_CODE_SYNTAX_HIGHLIGHT=1":     "",
+	} {
+		k, v, _ := strings.Cut(env, "=")
+		got := terminalOptions(tuiConfig{}, term.Caps{}, envMap(map[string]string{k: v}))
+		if got.syntaxEnv != want || got.noSyntax != (want != "") {
+			t.Errorf("%s: noSyntax %v, syntaxEnv %q", env, got.noSyntax, got.syntaxEnv)
+		}
+	}
+	if got := terminalOptions(tuiConfig{}, term.Caps{}, envMap(map[string]string{"SXH_SYNTAX_HIGHLIGHT": "1", "CLAUDE_CODE_SYNTAX_HIGHLIGHT": "0"})); got.noSyntax {
+		t.Error("the SXH_ name does not win")
 	}
 	if d := terminalOptions(tuiConfig{}, term.Caps{}, envMap(nil)); d.notify != term.NotifyNone {
 		t.Fatal("notifications are off by default (D14)")

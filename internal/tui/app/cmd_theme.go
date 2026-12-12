@@ -107,6 +107,7 @@ func (m *Model) openThemePicker() tea.Cmd {
 	m.cfg.picker = m.th
 	p := themepick.New(entries, m.themeName(), m.themesDir() != "")
 	p.SetSyntax(!m.o.NoSyntax)
+	p.SetSyntaxEnv(m.o.SyntaxEnv)
 	p.SetSyntaxTheme(themepick.SyntaxThemeName(m.th))
 	if m.safeMode() {
 		p.SetSafeMode(m.safeModeExit())
@@ -116,7 +117,13 @@ func (m *Model) openThemePicker() tea.Cmd {
 
 // toggleSyntax turns code highlighting on or off from the theme picker
 // (Ctrl+T, REND-04) and saves syntaxHighlightingDisabled (user settings).
+// When the environment turned highlighting off
+// (CLAUDE_CODE_SYNTAX_HIGHLIGHT=0) the key does nothing and nothing is
+// saved, as in Claude Code 2.1.341.
 func (m *Model) toggleSyntax() tea.Cmd {
+	if m.o.SyntaxEnv != "" && m.o.NoSyntax {
+		return nil
+	}
 	m.o.NoSyntax = !m.o.NoSyntax
 	if p, ok := m.dlg.Top().(*themepick.Picker); ok {
 		p.SetSyntax(!m.o.NoSyntax)

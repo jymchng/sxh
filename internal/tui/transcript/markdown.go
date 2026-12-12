@@ -41,6 +41,9 @@ type mdOpts struct {
 	// headings, also inside lists and blockquotes; tables and code
 	// blocks keep the full width.
 	prose int
+	// cols is the terminal's width, which sizes tables (0 = the
+	// rendering's width plus the bullet column of a message).
+	cols int
 }
 
 // proseWidth is the wrap width of prose at w.
@@ -400,6 +403,27 @@ func linkTarget(u string) string {
 
 // ---- tables ----
 
+// Tables are laid out as Claude Code 2.1.341 lays them out (its table
+// renderer, read in the 2.1.337 bundle; live captures
+// cc-2.1.341/tables at 120, 80 and 40 columns).
+const (
+	tableMargin   = 4   // columns kept free beside the grid
+	tableMinCol   = 3   // narrowest column
+	tableMaxLines = 4   // a cell taller than this turns the table into records
+	tableMaxRows  = 200 // body rows drawn
+	tableRuleMax  = 40  // widest rule between records
+)
+
+// tableCols is the terminal width a table at w cells is sized against:
+// Claude Code sizes a table by the terminal's columns wherever it stands.
+func (r *mdRenderer) tableCols(w int) int {
+	cols := r.o.cols
+	if cols <= 0 {
+		cols = r.top + 2 // the message's bullet column
+	}
+	return max(min(cols, w+tableMargin), 1)
+}
+
 func (r *mdRenderer) table(t *east.Table, w int) []sline {
 	var rows [][][]span
 	for row := t.FirstChild(); row != nil; row = row.NextSibling() {
@@ -409,36 +433,93 @@ func (r *mdRenderer) table(t *east.Table, w int) []sline {
 			for i := range spans {
 				spans[i].text = strings.ReplaceAll(spans[i].text, "\n", " ")
 			}
-			cells = append(cells, spans)
+			cells = append(cells, trimCell(spans))
 		}
 		rows = append(rows, cells)
 	}
 	if len(rows) == 0 {
 		return nil
 	}
-	// The header is bold.
-	for i := range rows[0] {
-		for j := range rows[0][i] {
-			rows[0][i][j].sp = rows[0][i][j].sp.Merge(theme.Spec{Bold: true})
+	ncol := len(rows[0])
+	if ncol == 0 {
+		return nil
+	}
+	more := max(len(rows)-1-tableMaxRows, 0)
+	rows = rows[:len(rows)-more]
+	cell := func(row [][]span, i int) sline {
+		if i < len(row) {
+			return row[i]
+		}
+		return nil
+	}
+	// Natural widths, and the widths of the longest words.
+	natural := make([]int, ncol)
+	words := make([]int, ncol)
+	sum := 0
+	for i := range natural {
+		natural[i], words[i] = tableMinCol, tableMinCol
+		for _, row := range rows {
+			p := cell(row, i).plain()
+			natural[i] = max(natural[i], term.Width(p))
+			for _, f := range strings.Fields(p) {
+				words[i] = max(words[i], term.Width(f))
+			}
+		}
+		sum += natural[i]
+	}
+	cols := r.tableCols(w)
+	avail := max(cols-(1+3*ncol)-tableMargin, ncol*tableMinCol)
+	widths := natural
+	hard := false
+	if sum > avail {
+		wsum := 0
+		for _, x := range words {
+			wsum += x
+		}
+		widths = make([]int, ncol)
+		if wsum <= avail {
+			// Every column keeps its longest word; the spare width is
+			// shared in proportion to what each column still lacks.
+			spare, lack := avail-wsum, sum-wsum
+			for i := range widths {
+				widths[i] = words[i]
+				if lack > 0 {
+					widths[i] += (natural[i] - words[i]) * spare / lack
+				}
+			}
+		} else {
+			// Not even the longest words fit: cells break inside words,
+			// under one cap for every column.
+			hard = true
+			limit := avail - (ncol-1)*tableMinCol
+			for {
+				total := 0
+				for _, x := range words {
+					total += min(x, limit)
+				}
+				if total <= avail || limit <= 1 {
+					break
+				}
+				limit--
+			}
+			for i := range widths {
+				widths[i] = min(words[i], limit)
+			}
 		}
 	}
-	ncol := 0
-	for _, row := range rows {
-		ncol = max(ncol, len(row))
-	}
-	widths := make([]int, ncol)
-	for _, row := range rows {
-		for i, c := range row {
-			widths[i] = max(widths[i], sline(c).width())
+	// Cells wrap inside their column.
+	wrapped := make([][][]sline, len(rows))
+	tall := false
+	for ri, row := range rows {
+		wrapped[ri] = make([][]sline, ncol)
+		for i := range widths {
+			ls := tableCellLines(cell(row, i), widths[i], hard)
+			wrapped[ri][i] = ls
+			tall = tall || len(ls) > tableMaxLines
 		}
 	}
-	total := 1
-	for i := range widths {
-		widths[i] = max(widths[i], 1)
-		total += widths[i] + 3
-	}
-	if total > w {
-		return r.tableFallback(rows, w)
+	if tall {
+		return r.tableRecords(rows, cols, w, more)
 	}
 	g := r.g
 	rule := func(left, mid, right string) sline {
@@ -460,67 +541,277 @@ func (r *mdRenderer) table(t *east.Table, w int) []sline {
 		return east.AlignNone
 	}
 	out := []sline{rule(g.BoxTL, g.BoxT, g.BoxTR)}
-	for ri, row := range rows {
-		if ri > 0 {
+	widest := out[0].width()
+	for ri, cells := range wrapped {
+		// A row is as tall as its tallest cell; shorter cells sit in
+		// the middle of it.
+		height := 1
+		for _, ls := range cells {
+			height = max(height, len(ls))
+		}
+		for y := 0; y < height; y++ {
+			l := sline{plainSpan(g.BoxV)}
+			for i, cw := range widths {
+				var text sline
+				if k := y - (height-len(cells[i]))/2; k >= 0 && k < len(cells[i]) {
+					text = cells[i][k]
+				}
+				a := align(i)
+				if ri == 0 {
+					a = east.AlignCenter
+				}
+				gap := max(cw-text.width(), 0)
+				lpad := 0
+				switch a {
+				case east.AlignRight:
+					lpad = gap
+				case east.AlignCenter:
+					lpad = gap / 2
+				}
+				l = append(l, plainSpan(" "+strings.Repeat(" ", lpad)))
+				l = append(l, text...)
+				l = append(l, plainSpan(strings.Repeat(" ", gap-lpad)+" "+g.BoxV))
+			}
+			widest = max(widest, l.width())
+			out = append(out, l)
+		}
+		if ri == 0 || ri < len(wrapped)-1 {
 			out = append(out, rule(g.BoxL, g.BoxX, g.BoxR))
 		}
-		l := sline{plainSpan(g.BoxV)}
-		for i, cw := range widths {
-			var cell sline
-			if i < len(row) {
-				cell = row[i]
-			}
-			a := align(i)
-			if ri == 0 {
-				a = east.AlignCenter
-			}
-			gap := cw - cell.width()
-			lpad := 0
-			switch a {
-			case east.AlignRight:
-				lpad = gap
-			case east.AlignCenter:
-				lpad = gap / 2
-			}
-			l = append(l, plainSpan(" "+strings.Repeat(" ", lpad)))
-			l = append(l, cell...)
-			l = append(l, plainSpan(strings.Repeat(" ", gap-lpad)+" "+g.BoxV))
-		}
-		out = append(out, l)
 	}
-	return append(out, rule(g.BoxBL, g.BoxB, g.BoxBR))
-}
-
-// tableFallback renders a table too wide for the width as "Header: value"
-// lines per row, one blank line between rows.
-func (r *mdRenderer) tableFallback(rows [][][]span, w int) []sline {
-	header := rows[0]
-	if len(rows) == 1 {
-		var spans []span
-		for i, c := range header {
-			if i > 0 {
-				spans = append(spans, plainSpan(" · "))
-			}
-			spans = append(spans, c...)
-		}
-		return wrapSpans(spans, w, w)
+	out = append(out, rule(g.BoxBL, g.BoxB, g.BoxBR))
+	if widest > cols-tableMargin || widest > w {
+		return r.tableRecords(rows, cols, w, more)
 	}
-	var out []sline
-	for ri, row := range rows[1:] {
-		if ri > 0 {
-			out = append(out, sline{})
-		}
-		for i, c := range row {
-			var spans []span
-			if i < len(header) && sline(header[i]).width() > 0 {
-				spans = append(spans, header[i]...)
-				spans = append(spans, span{text: ": ", sp: theme.Spec{Bold: true}})
-			}
-			spans = append(spans, c...)
-			out = append(out, wrapSpans(spans, w, w)...)
-		}
+	if more > 0 {
+		out = append(out, sline{plainSpan(tableMoreRows(more, g))})
 	}
 	return out
+}
+
+// tableMoreRows is the row under a table cut at tableMaxRows.
+func tableMoreRows(n int, g *term.GlyphSet) string {
+	noun := "rows"
+	if n == 1 {
+		noun = "row"
+	}
+	return g.Ellipsis + " " + commas(n) + " more " + noun + " not shown"
+}
+
+// commas writes n with thousands separators (toLocaleString).
+func commas(n int) string {
+	s := strconv.Itoa(n)
+	for i := len(s) - 3; i > 0; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+	return s
+}
+
+// trimCell drops the spaces around a cell's text.
+func trimCell(spans []span) []span {
+	for len(spans) > 0 {
+		if t := strings.TrimLeft(spans[0].text, " "); t != "" {
+			spans[0].text = t
+			break
+		}
+		spans = spans[1:]
+	}
+	for len(spans) > 0 {
+		n := len(spans) - 1
+		if t := strings.TrimRight(spans[n].text, " "); t != "" {
+			spans[n].text = t
+			break
+		}
+		spans = spans[:n]
+	}
+	return spans
+}
+
+// tableCellLines wraps a cell at w cells as Claude Code's does (wrap-ansi
+// with trim off): a line that does not fit a word ends before it and
+// keeps its space; after a line that is exactly full the next one starts
+// with the space (` keyword search` in the capture). hard also breaks
+// inside a word wider than the column.
+func tableCellLines(cell sline, w int, hard bool) []sline {
+	if cell.width() <= w {
+		return []sline{cell}
+	}
+	ls := cutSpans(cell, func(p string, _ bool) [][2]int { return cellWrapRanges(p, max(w, 1), hard) })
+	if len(ls) == 0 {
+		return []sline{{}}
+	}
+	return ls
+}
+
+// cellWrapRanges is wrap-ansi's line breaking of p with trim off, as byte
+// ranges; empty lines are left out.
+func cellWrapRanges(p string, cols int, hard bool) [][2]int {
+	var out [][2]int
+	start, rowW, pos := 0, 0, 0
+	newRow := func() {
+		if pos > start {
+			out = append(out, [2]int{start, pos})
+		}
+		start, rowW = pos, 0
+	}
+	// wrapWord fills rows with the characters of a word too wide for one.
+	wrapWord := func(word string) {
+		rest := word
+		for rest != "" {
+			n := firstCluster(rest)
+			cw := term.Width(rest[:n])
+			if rowW+cw > cols && rowW > 0 {
+				newRow()
+			}
+			pos += n
+			rowW += cw
+			rest = rest[n:]
+			if rowW >= cols && rest != "" {
+				newRow()
+			}
+		}
+	}
+	for i, word := range strings.Split(p, " ") {
+		wl := term.Width(word)
+		if i > 0 {
+			if rowW >= cols {
+				newRow()
+			}
+			pos++ // the space before the word
+			rowW++
+		}
+		if hard && wl > cols {
+			remaining := cols - rowW
+			if (wl-1)/cols < 1+floorDiv(wl-remaining-1, cols) {
+				newRow()
+			}
+			wrapWord(word)
+			continue
+		}
+		if rowW+wl > cols && rowW > 0 && wl > 0 {
+			newRow()
+		}
+		pos += len(word)
+		rowW += wl
+	}
+	newRow()
+	return out
+}
+
+func floorDiv(a, b int) int {
+	q := a / b
+	if (a%b != 0) && ((a < 0) != (b < 0)) {
+		q--
+	}
+	return q
+}
+
+// tableRecords draws a table that does not fit as records, one per body
+// row: `Header: value` for each cell that has text (the header bold),
+// continuation lines indented by two, and a rule of at most 40 cells
+// between records.
+func (r *mdRenderer) tableRecords(rows [][][]span, cols, w, more int) []sline {
+	width := max(min(cols-tableMargin, w), 1)
+	bold := theme.Spec{Bold: true}
+	var headers []string
+	body := rows[1:]
+	if len(body) == 0 {
+		// A table of a header alone: its cells are the record.
+		body = rows[:1]
+	} else {
+		for _, h := range rows[0] {
+			headers = append(headers, strings.TrimSpace(sline(h).plain()))
+		}
+	}
+	rule := sline{plainSpan(strings.Repeat(r.g.BoxH, min(width, tableRuleMax)))}
+	var out []sline
+	for _, row := range body {
+		var rec []sline
+		for i, c := range row {
+			head := ""
+			if i < len(headers) {
+				head = headers[i]
+			}
+			value := squeezeSpans(c)
+			if head == "" && len(value) == 0 {
+				continue
+			}
+			first := width
+			var lead []span
+			if head != "" {
+				lead = []span{{text: head + ":", sp: bold}, plainSpan(" ")}
+				first = width - term.Width(head+": ")
+			}
+			ls := wrapSpans(value, max(first, 10), max(width-2, 1))
+			if len(ls) == 0 {
+				ls = []sline{{}}
+			}
+			rec = append(rec, append(sline(lead), ls[0]...))
+			for _, l := range ls[1:] {
+				if strings.TrimSpace(l.plain()) != "" {
+					rec = append(rec, l.prefixed(plainSpan("  ")))
+				}
+			}
+		}
+		if len(rec) == 0 {
+			continue
+		}
+		if len(out) > 0 {
+			out = append(out, rule)
+		}
+		out = append(out, rec...)
+	}
+	if more > 0 {
+		if len(out) > 0 {
+			out = append(out, rule)
+		}
+		out = append(out, sline{plainSpan(tableMoreRows(more, r.g))})
+	}
+	// A terminal narrower than a header and ten cells: the rows are cut
+	// at the width (Claude Code's own rows are wrapped by its layout).
+	var fit []sline
+	for _, l := range out {
+		if l.width() > w {
+			fit = append(fit, hardWrapSpans(l, w)...)
+			continue
+		}
+		fit = append(fit, l)
+	}
+	return fit
+}
+
+// squeezeSpans collapses runs of whitespace in a cell to one space and
+// drops the whitespace around it.
+func squeezeSpans(spans []span) []span {
+	var out []span
+	space := true // drop leading whitespace
+	for _, s := range spans {
+		var b strings.Builder
+		for _, f := range s.text {
+			if f == ' ' || f == '\t' || f == '\n' {
+				if !space {
+					b.WriteByte(' ')
+				}
+				space = true
+				continue
+			}
+			space = false
+			b.WriteRune(f)
+		}
+		if b.Len() > 0 {
+			s.text = b.String()
+			out = append(out, s)
+		}
+	}
+	return trimCell(out)
+}
+
+// MarkdownLines renders Markdown as an assistant message's text is
+// rendered, at w cells of a terminal cols wide (a plan under its
+// `Approved sxh's plan` row).
+func MarkdownLines(src string, w, cols int, o Options) []string {
+	md := renderMarkdown(term.Sanitize(strings.TrimRight(src, "\n "), term.Prose), w, o.Theme, o.Glyphs, mdOpts{links: o.Hyperlinks, noSyntax: o.NoSyntax, prose: o.MaxProseWidth, cols: cols})
+	return renderLines(md, theme.Spec{})
 }
 
 // ---- local command output ----

@@ -203,6 +203,11 @@ func editDenied(call, result *state.Item, c RenderCtx) []string {
 // diffGroupRows renders the groups as numbered rows, the first
 // editPreviewRows of them when collapsed, with "..." between groups.
 func diffGroupRows(groups []diffGroup, lang string, c RenderCtx) []string {
+	return diffGroupRowsLimit(groups, lang, editPreviewRows, c)
+}
+
+// diffGroupRowsLimit is diffGroupRows with its own collapsed row count.
+func diffGroupRowsLimit(groups []diffGroup, lang string, preview int, c RenderCtx) []string {
 	maxN, total := 1, 0
 	for _, g := range groups {
 		total += len(g.ops)
@@ -212,8 +217,8 @@ func diffGroupRows(groups []diffGroup, lang string, c RenderCtx) []string {
 	}
 	digits := len(itoa(maxN))
 	limit := total
-	if !c.O.Detailed && total > editPreviewRows {
-		limit = editPreviewRows
+	if !c.O.Detailed && total > preview {
+		limit = preview
 	}
 	var out []string
 	shown := 0

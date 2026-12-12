@@ -142,13 +142,17 @@ type Options struct {
 	Notify NotifyOptions
 
 	// Terminal integration (terminal.go, TUI-6).
-	TurnNotify   term.NotifyChannel           // TERM-16: turn finished while unfocused, off by default (D14)
-	Progress     bool                         // OSC 9;4 while a turn runs (TERM-15)
-	CopyOnSelect bool                         // copy a mouse selection on release (TERM-07)
-	NoSyntax     bool                         // code highlighting off
-	FocusView    bool                         // start in the /focus view (TERM-10)
-	ReloadTheme  func() (*theme.Theme, error) // re-read on focus (nil: no hot reload)
-	Warnings     []string                     // start-up hints (tmux), shown as toasts
+	TurnNotify   term.NotifyChannel // TERM-16: turn finished while unfocused, off by default (D14)
+	Progress     bool               // OSC 9;4 while a turn runs (TERM-15)
+	CopyOnSelect bool               // copy a mouse selection on release (TERM-07)
+	NoSyntax     bool               // code highlighting off
+	// SyntaxEnv is the environment setting that turned code highlighting
+	// off ("CLAUDE_CODE_SYNTAX_HIGHLIGHT=0", "" = none): the theme
+	// picker names it and Ctrl+T does nothing, as in Claude Code.
+	SyntaxEnv   string
+	FocusView   bool                         // start in the /focus view (TERM-10)
+	ReloadTheme func() (*theme.Theme, error) // re-read on focus (nil: no hot reload)
+	Warnings    []string                     // start-up hints (tmux), shown as toasts
 	// FormerFiles are notes about files of older sxh versions that are
 	// still in place and not read (tui.json, config.json); /doctor
 	// lists them.

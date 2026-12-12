@@ -93,20 +93,165 @@ func TestMarkdownCodeBlocks(t *testing.T) {
 	}
 }
 
+// mdCols renders src for a terminal cols wide, as an assistant message's
+// text (two cells narrower).
+func mdCols(src string, cols int) string { return mdPlain(src, cols-2) }
+
+const tableBranches = "| Branch | Commits | Latest work |\n|---|---|---|\n" +
+	"| worktree-agent-worktree | 2 | enter_worktree and exit_worktree tools, with the session moving into the worktree and back |\n" +
+	"| worktree-agent-toolsearch | 6 | built-in tools deferred behind ToolSearch, selected by name or by keyword search |\n" +
+	"| b | 1 | x |"
+
+// OWN-014 P10: a table wider than the terminal keeps its grid and wraps
+// its cells, exactly as Claude Code 2.1.341 does (capture
+// cc-2.1.341/tables/table-80.txt): each column keeps its longest word,
+// the spare width goes to the column that lacks it, shorter cells sit in
+// the middle of the row, the header is centred and not bold, and a line
+// after an exactly full one starts with its space.
+func TestMarkdownTableWrapsCellsInGrid(t *testing.T) {
+	want := `┌───────────────────────────┬─────────┬────────────────────────────────────┐
+│          Branch           │ Commits │            Latest work             │
+├───────────────────────────┼─────────┼────────────────────────────────────┤
+│                           │         │ enter_worktree and exit_worktree   │
+│ worktree-agent-worktree   │ 2       │ tools, with the session moving     │
+│                           │         │ into the worktree and back         │
+├───────────────────────────┼─────────┼────────────────────────────────────┤
+│                           │         │ built-in tools deferred behind     │
+│ worktree-agent-toolsearch │ 6       │ ToolSearch, selected by name or by │
+│                           │         │  keyword search                    │
+├───────────────────────────┼─────────┼────────────────────────────────────┤
+│ b                         │ 1       │ x                                  │
+└───────────────────────────┴─────────┴────────────────────────────────────┘`
+	if got := mdCols(tableBranches, 80); got != want {
+		t.Errorf("80 columns:\n%s\nwant:\n%s", got, want)
+	}
+	// 120 columns (capture table-120.txt): two-line cells start on the
+	// row's first line.
+	want = `┌───────────────────────────┬─────────┬────────────────────────────────────────────────────────────────────────────┐
+│          Branch           │ Commits │                                Latest work                                 │
+├───────────────────────────┼─────────┼────────────────────────────────────────────────────────────────────────────┤
+│ worktree-agent-worktree   │ 2       │ enter_worktree and exit_worktree tools, with the session moving into the   │
+│                           │         │ worktree and back                                                          │
+├───────────────────────────┼─────────┼────────────────────────────────────────────────────────────────────────────┤
+│ worktree-agent-toolsearch │ 6       │ built-in tools deferred behind ToolSearch, selected by name or by keyword  │
+│                           │         │ search                                                                     │
+├───────────────────────────┼─────────┼────────────────────────────────────────────────────────────────────────────┤
+│ b                         │ 1       │ x                                                                          │
+└───────────────────────────┴─────────┴────────────────────────────────────────────────────────────────────────────┘`
+	if got := mdCols(tableBranches, 120); got != want {
+		t.Errorf("120 columns:\n%s\nwant:\n%s", got, want)
+	}
+	// The header is not bold in the grid.
+	for _, l := range md(tableBranches, 78) {
+		if strings.Contains(l, "Branch") && strings.Contains(l, "\x1b[1m") {
+			t.Errorf("bold header: %q", l)
+		}
+	}
+}
+
+// A small table keeps its natural widths (at least 3 cells a column),
+// with a rule after every row and the column alignment (capture
+// tables/table-small.txt).
+func TestMarkdownTableAlignment(t *testing.T) {
+	want := `┌────────┬───────┬────────┐
+│  Name  │ Right │ Centre │
+├────────┼───────┼────────┤
+│ a      │     1 │   x    │
+├────────┼───────┼────────┤
+│ bbbbbb │    22 │   yy   │
+└────────┴───────┴────────┘`
+	src := "| Name | Right | Centre |\n|:--|--:|:-:|\n| a | 1 | x |\n| bbbbbb | 22 | yy |"
+	for _, cols := range []int{80, 40} {
+		if got := mdCols(src, cols); got != want {
+			t.Errorf("%d columns:\n%s\nwant:\n%s", cols, got, want)
+		}
+	}
+	if got := mdCols("| a | b |\n|---|---|\n| 1 | 2 |", 80); !strings.HasPrefix(got, "┌─────┬─────┐\n│  a  │  b  │\n") {
+		t.Errorf("columns are at least 3 cells wide:\n%s", got)
+	}
+}
+
+// The narrow form (captures tables/table-40.txt, table-tall-120.txt): a
+// table whose grid would be wider than the terminal less 4, or with a
+// cell taller than 4 lines, is drawn as records: `Header: value` with
+// the header bold, continuation lines indented by 2 and wrapped 2 short
+// of the width, and a rule of at most 40 cells between records.
 func TestMarkdownTableFallback(t *testing.T) {
-	src := "| Name | Description |\n|---|---|\n| Cedar | A tall evergreen tree of the mountains |\n| Salmon | Fish |"
-	box := strip(md(src, 80))
-	if !strings.HasPrefix(box[0], "┌") || !strings.HasPrefix(box[len(box)-1], "└") || len(box) != 7 {
-		t.Fatalf("wide enough: box table, got %q", box)
+	want := `Branch: worktree-agent-worktree
+Commits: 2
+Latest work: enter_worktree and
+  exit_worktree tools, with the
+  session moving into the worktree
+  and back
+────────────────────────────────────
+Branch: worktree-agent-toolsearch
+Commits: 6
+Latest work: built-in tools deferred
+  behind ToolSearch, selected by
+  name or by keyword search
+────────────────────────────────────
+Branch: b
+Commits: 1
+Latest work: x`
+	if got := mdCols(tableBranches, 40); got != want {
+		t.Errorf("40 columns:\n%s\nwant:\n%s", got, want)
 	}
-	narrow := mdPlain(src, 30)
-	want := "Name: Cedar\nDescription: A tall evergreen\ntree of the mountains\n\nName: Salmon\nDescription: Fish"
-	if narrow != want {
-		t.Errorf("too narrow: Header: value lines, got:\n%s\nwant:\n%s", narrow, want)
+	out := md(tableBranches, 38)
+	if !strings.HasPrefix(out[0], "\x1b[1mBranch:\x1b[m worktree") {
+		t.Errorf("record header not bold: %q", out[0])
 	}
-	aligned := strip(md("| a | b |\n|--:|:-:|\n| 1 | 2 |\n| 333 | 4 |", 40))
-	if aligned[3] != "│   1 │ 2 │" || aligned[5] != "│ 333 │ 4 │" {
-		t.Errorf("column alignment: %q", aligned)
+	// A cell of more than 4 lines: records, the rule 40 cells wide.
+	long := "the session actor that moves a session into a worktree and back again when asked to, including the checks for running tasks and other sessions that are needed before removing it, and a few more words to make this cell really long so that it needs more than four lines even at one hundred and twenty columns wide, yes it does need them, more and more words follow here to be sure about it, and still more words, and more, and more, and more, and more words again"
+	src := "| Path | Note |\n|---|---|\n| .claude/worktrees/agent-worktree/internal/application/worktree_session.go | " + long + " |\n| b | short |"
+	want = `Path: .claude/worktrees/agent-worktree/internal/application/worktree_session.go
+Note: the session actor that moves a session into a worktree and back again when asked to, including the checks for
+  running tasks and other sessions that are needed before removing it, and a few more words to make this cell really
+  long so that it needs more than four lines even at one hundred and twenty columns wide, yes it does need them,
+  more and more words follow here to be sure about it, and still more words, and more, and more, and more, and more
+  words again
+────────────────────────────────────────
+Path: b
+Note: short`
+	if got := mdCols(src, 120); got != want {
+		t.Errorf("tall cell:\n%s\nwant:\n%s", got, want)
+	}
+	// Longest words that do not fit together break inside words, under
+	// one cap (Claude Code 2.1.336: ".claude/worktrees/agent-wo" /
+	// "rktree").
+	hard := mdCols("| A | B |\n|---|---|\n| aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa | bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb |", 40)
+	want = `┌────────────────┬────────────────┐
+│       A        │       B        │
+├────────────────┼────────────────┤
+│ aaaaaaaaaaaaaa │ bbbbbbbbbbbbbb │
+│ aaaaaaaaaaaaaa │ bbbbbbbbbbbbbb │
+│ aa             │ bb             │
+└────────────────┴────────────────┘`
+	if hard != want {
+		t.Errorf("hard-wrapped cells:\n%s\nwant:\n%s", hard, want)
+	}
+	// No line is wider than the width, however narrow.
+	for _, w := range []int{1, 5, 12, 20, 33} {
+		for _, l := range strip(md(tableBranches, w)) {
+			if term.Width(l) > w {
+				t.Errorf("width %d: %q is %d cells", w, l, term.Width(l))
+			}
+		}
+	}
+}
+
+// At most 200 body rows are drawn; a row says how many are left out.
+func TestMarkdownTableRowCap(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("| n |\n|---|\n")
+	for i := 0; i < 1500; i++ {
+		b.WriteString("| x |\n")
+	}
+	out := strip(md(b.String(), 78))
+	if got := out[len(out)-1]; got != "… 1,300 more rows not shown" {
+		t.Errorf("last row = %q", got)
+	}
+	if n := strings.Count(strings.Join(out, "\n"), "│ x   │"); n != 200 {
+		t.Errorf("%d rows drawn", n)
 	}
 }
 

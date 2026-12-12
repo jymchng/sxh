@@ -1,0 +1,60 @@
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;246mv2.1.341[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;246mOpus 5.5 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;246m/tmp/salvtui/c/bashgit/ws[39m
+
+  [1mUpdated: 8 features, 44 fixes, 23 other changes[0m
+  [38;5;246m]8;id=1rmwg0m;https://code.claude.com/docs/en/changelog\code.claude.com/docs/en/changelog]8;;\ for details[39m
+
+
+[38;5;246m[48;5;237m❯ [38;5;231mcap-bashgit go[39m
+
+[38;5;114m[49m●[39m [1mBash[0m(echo more >> tracked.txt && git checkout -q -b other && echo ok)
+[38;5;246m  ⎿  [39mok
+[38;5;246m  ⎿  [39mUpdated [1mtracked.txt[0m [38;5;72m+1[39m
+[38;5;246m  ⎿  (a git step in this command can move the working tree, so these may be its changes, not [39m
+     [38;5;246medits) [39m
+[38;5;246m  ⎿  (files that changed while this command ran, by the command or by another process; a [39m
+     [38;5;246mconvenience view, not a review or audit of the command)[39m
+
+[38;5;231m●[39m Switched.
+
+[38;5;246m✻[39m [38;5;246mCogitated for 13s · done 6:53 PM[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;246m⏸ manual mode on · ? for shortcuts[39m

@@ -216,7 +216,7 @@ func TestPlanInteractionFlow(t *testing.T) {
 		"answer": content["answer"], "answered_by": f.link.ClientID()}))
 	f.configChanged("acceptEdits")
 	s = f.screen()
-	if strings.Contains(s, "Ready to code?") || !strings.Contains(s, "Plan approved · accept edits on") || !strings.Contains(s, "╭") {
+	if strings.Contains(s, "Ready to code?") || !strings.Contains(s, "● Approved sxh's plan\n  ⎿  Plan saved to: ") || !strings.Contains(s, "\n     Plan: Add mod()\n") {
 		t.Fatalf("after approval:\n%s", s)
 	}
 }

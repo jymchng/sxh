@@ -330,6 +330,11 @@ const headerHang = 6
 // renderToolCall renders a tool call header and its result rows.
 func renderToolCall(it *state.Item, c RenderCtx) []string {
 	v := inspectTool(c.S, it)
+	if r, ok := toolRenderer(v.name); ok && r.Whole != nil && r.WholeAlways {
+		if rows := r.Whole(it, v.result, c); rows != nil {
+			return fitStrings(rows, c.W)
+		}
+	}
 	if r, ok := toolRenderer(v.name); ok && r.HiddenUntilDone && !c.O.Detailed && (v.phase == phasePending || v.phase == phaseRunning || v.phase == phaseApproval) {
 		return nil
 	}
@@ -342,7 +347,7 @@ func renderToolCall(it *state.Item, c RenderCtx) []string {
 		return fitLines(errorRows(strings.TrimPrefix(noSuchToolOutput(v), "Error: "), c), c.W)
 	}
 	if v.phase == phaseOK {
-		if r, ok := toolRenderer(v.name); ok && r.Whole != nil {
+		if r, ok := toolRenderer(v.name); ok && r.Whole != nil && !r.WholeAlways {
 			if rows := r.Whole(it, v.result, c); rows != nil {
 				return fitStrings(rows, c.W)
 			}
@@ -600,7 +605,11 @@ func toolRows(v toolView, c RenderCtx) []sline {
 			txt := strings.TrimRight(term.Sanitize(term.AlignTabColumns(out), term.ToolOutput), "\n ")
 			body = resultBlock(append([]sline{warn}, previewRows(strings.Split(txt, "\n"), 3, theme.Spec{}, c)...), c)
 		}
-		return append(append(append(body, note...), timeoutRows(v, c)...), notes...)
+		diff := bashEditDiffRows(v, c)
+		if diff != nil && strings.TrimSpace(out) == "" && v.exitNote() == "" {
+			body = nil // Claude Code: no `(No output)` above the files
+		}
+		return append(append(append(append(body, note...), timeoutRows(v, c)...), notes...), diff...)
 	case phaseError:
 		out, note := v.fullOutput(c)
 		out, notes := v.shellNotes(out, c)

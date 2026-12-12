@@ -1,0 +1,60 @@
+
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /tmp/salvtui/c/bashgit/ws
+
+  Updated: 8 features, 44 fixes, 23 other changes
+  code.claude.com/docs/en/changelog for details
+
+
+❯ cap-bashgit go
+
+● Bash(echo more >> tracked.txt && git checkout -q -b other && echo ok)
+  ⎿  ok
+  ⎿  Updated tracked.txt +1
+  ⎿  (a git step in this command can move the working tree, so these may be its changes, not
+     edits)
+  ⎿  (files that changed while this command ran, by the command or by another process; a
+     convenience view, not a review or audit of the command)
+
+● Switched.
+
+✻ Cogitated for 13s · done 6:53 PM
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts

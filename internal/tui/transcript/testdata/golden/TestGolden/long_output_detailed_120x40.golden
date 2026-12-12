@@ -1,7 +1,6 @@
 ❯ print the numbers                                                                                                     
 
-∴ Thinking
-  Use seq to print them; the output is long.
+∴ Use seq to print them; the output is long.
 
 ● Bash(seq 1 12)
   ⎿  1
@@ -18,6 +17,7 @@
      12
 
 ✻ Rigged for 2s · done 11:59 AM
+
 
 
 

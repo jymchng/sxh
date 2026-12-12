@@ -1,0 +1,45 @@
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;246mv2.1.341[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;246mOpus 5.5 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;246m/tmp/salvtui/c/plan-esc/ws[39m
+
+  [1mUpdated: 8 features, 44 fixes, 23 other changes[0m
+  [38;5;246m]8;id=1rmwg0m;https://code.claude.com/docs/en/changelog\code.claude.com/docs/en/changelog]8;;\ for details[39m
+
+
+[38;5;246m[48;5;237m❯ [38;5;231mcap-plan go[39m
+[49m
+[38;5;114m●[39m [1mUpdated plan[0m
+[38;5;246m  ⎿  /plan to preview[39m
+[38;5;246m  ⎿  Rejected Claude's plan:[39m
+     [38;5;73m╭─────────────────────────────────────────╮[39m
+     [38;5;73m│[39m [1;3;4mPlan: add a greeting[0m                    [38;5;73m│[39m
+     [38;5;73m│[39m                                         [38;5;73m│[39m
+     [38;5;73m│[39m 1. Create [38;5;153mhello.txt[39m with one line.      [38;5;73m│[39m
+     [38;5;73m│[39m 2. Add a test that reads it.            [38;5;73m│[39m
+     [38;5;73m│[39m 3. Run the tests.                       [38;5;73m│[39m
+     [38;5;73m│[39m 4. Update the README with a usage note. [38;5;73m│[39m
+     [38;5;73m│[39m 5. Commit the change.                   [38;5;73m│[39m
+     [38;5;73m│[39m 6. Push the branch.                     [38;5;73m│[39m
+     [38;5;73m│[39m                                         [38;5;73m│[39m
+     [38;5;73m│[39m The change is small and has no risk.    [38;5;73m│[39m
+     [38;5;73m╰─────────────────────────────────────────╯[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;73m⏸ plan mode on[38;5;246m (shift+tab to cycle)[39m

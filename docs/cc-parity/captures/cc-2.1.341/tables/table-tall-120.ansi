@@ -1,0 +1,60 @@
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;246mv2.1.341[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;246mOpus 5.5 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;246m/tmp/salvtui/c/table120/ws[39m
+
+  [1mUpdated: 8 features, 44 fixes, 23 other changes[0m
+  [38;5;246m]8;id=1rmwg0m;https://code.claude.com/docs/en/changelog\code.claude.com/docs/en/changelog]8;;\ for details[39m
+
+
+[38;5;246m[48;5;237m❯ [38;5;231mcap-table3 go[39m
+
+[38;5;231m[49m●[39m Wide table.
+
+  [1mPath:[0m .claude/worktrees/agent-worktree/internal/application/worktree_session.go
+  [1mNote:[0m the session actor that moves a session into a worktree and back again when asked to, including the checks for
+    running tasks and other sessions that are needed before removing it, and a few more words to make this cell really
+    long so that it needs more than four lines even at one hundred and twenty columns wide, yes it does need them,
+    more and more words follow here to be sure about it, and still more words, and more, and more, and more, and more
+    words again
+  ────────────────────────────────────────
+  [1mPath:[0m b
+  [1mNote:[0m short
+
+  End.
+
+[38;5;246m✻[39m [38;5;246mBrewed for 24s · done 6:35 PM[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;220m⏵⏵ auto mode on[38;5;246m (shift+tab to cycle)[39m

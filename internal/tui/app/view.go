@@ -65,6 +65,7 @@ func (m *Model) trOptions() transcript.Options {
 		FromLabel: from,
 		ClientID:  m.o.Link.ClientID(),
 		Auto:      m.autoRows,
+		Home:      m.o.Term.Home,
 		Theme:     m.th, Glyphs: m.g, Now: m.now, Motion: m.motion(), Detailed: m.verbose,
 		Header: m.o.Header, Clock: m.o.TimeFormat, Timestamps: m.prefs.Bool(prefs.Timestamps, false), MaxProseWidth: m.maxProseWidth(), PlainVerbs: m.plainVerbs(),
 		Hyperlinks: m.o.Term.Hyperlinks, NoSyntax: m.o.NoSyntax, Focus: m.ti.focusView && !m.verbose, Chat: m.briefMode(),
