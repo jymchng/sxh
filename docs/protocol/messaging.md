@@ -213,9 +213,13 @@ is the same object as the method result:
   background just now, so the message waits for that round unless
   something moves sooner.`, and the data has `moved_to_background: N`.
   Nothing is moved (and `<moved>` is empty, data `queuedForAgent:
-  true`) when the recipient runs in the foreground, the sender is a
-  foreground subagent below the recipient, background tasks are off, or
-  nobody watches the session (`-p`, the SDK). The moved `Bash` call
+  true`) when the recipient runs in the foreground or started in the
+  foreground and was moved to the background later (Claude Code's
+  `startedInForeground`; a resumed subagent starts in the background),
+  the sender is a foreground subagent below the recipient, background
+  tasks are off, nobody watches the session (`-p`, the SDK), or
+  `CLAUDE_CODE_DISABLE_ATTACHMENTS` or bare mode (`CLAUDE_CODE_SIMPLE`,
+  `--bare`) is set. The moved `Bash` call
   returns `Command was moved to the background (ID: <id>) so that a
   message that arrived while it was running can reach you; it was not
   interrupted. …` with data `for_message: true` and Claude Code's

@@ -461,6 +461,11 @@ func movableTool(name string) bool { return name == "Bash" || name == "Agent" }
 // backgroundedToDeliverMessage and, for the last two,
 // backgroundedForAgentReport.
 
+// envDisableAttachments is Claude Code's CLAUDE_CODE_DISABLE_ATTACHMENTS;
+// sxh reads it only as the bundle's qFn does here: with it (or bare
+// mode) a SendMessage moves nothing the recipient is running.
+const envDisableAttachments = "CLAUDE_CODE_DISABLE_ATTACHMENTS"
+
 // agentReportAge is how long a command must have run before a
 // subagent's message or report moves it (Claude Code's Hxr).
 const agentReportAge = 60 * time.Second
@@ -492,17 +497,29 @@ func (s *Services) runningCall(ctx context.Context, sessionID string) (turnID st
 // (Claude Code then adds nothing to SendMessage's answer): the
 // recipient is not a running background subagent, background tasks are
 // off, nobody watches the session, or the sender is a foreground
-// descendant of the recipient (the recipient waits for it).
+// descendant of the recipient (the recipient waits for it), the
+// recipient started in the foreground and was moved to the background
+// later, or CLAUDE_CODE_DISABLE_ATTACHMENTS or bare mode is set.
 func (s *Services) forwardAgentMessage(ctx context.Context, fromID, toID string) (moved int, ran bool) {
 	am := s.Agents()
 	if am == nil {
 		return 0, false
 	}
 	run, err := am.runs.GetRunTx(ctx, s.db.SQL(), toID)
-	if err != nil || run.Status != sqlite.RunRunning || !run.Background {
+	// Claude Code's Fs: the recipient's task must not have started in
+	// the foreground (startedInForeground stays set when such a task is
+	// moved to the background later).
+	if err != nil || run.Status != sqlite.RunRunning || !run.Background || run.StartedForeground {
 		return 0, false
 	}
+	// Claude Code's aVo: off with background tasks off, in a session
+	// nobody watches, and under CLAUDE_CODE_DISABLE_ATTACHMENTS or
+	// CLAUDE_CODE_SIMPLE (bare mode; the bundle's qFn).
 	if s.backgroundTasksDisabled(toID) || s.Unattended(ctx, toID) {
+		return 0, false
+	}
+	if lookup := s.SessionEnvLookup(ctx, toID); EnvTruthy(lookup, envDisableAttachments) || EnvTruthy(lookup, envSimple) ||
+		s.ReducedMode(ctx, toID) == ReducedBare {
 		return 0, false
 	}
 	for w, n := fromID, 0; w != "" && n < 64; n++ {

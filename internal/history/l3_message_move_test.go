@@ -237,3 +237,105 @@ func TestL3BackgroundTasksDisabled(t *testing.T) {
 		t.Fatalf("the command did not run in the foreground:\n%s", text)
 	}
 }
+
+// agentMoveScript: "spawn" starts the subagent alpha (in the background
+// or not), which runs a long command; "tell" sends it a message.
+func agentMoveScript(f *fake.Fake, background bool) {
+	task, _ := json.Marshal(map[string]any{"description": "alpha", "prompt": "KID", "run_in_background": background})
+	send, _ := json.Marshal(map[string]any{"to": "alpha", "text": "change of plan", "wake": false})
+	f.SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "parent", Match: "^spawn$", Steps: []fake.ScriptStep{
+			{ToolCalls: []fake.ToolCall{{ID: "c1", Name: "Agent", Args: task}}}, {Text: []string{"ok"}},
+		}},
+		{Name: "kid", Match: "^KID$", Steps: []fake.ScriptStep{
+			{ToolCalls: []fake.ToolCall{{ID: "k1", Name: "Bash", Args: json.RawMessage(`{"command":": ; sleep 60; echo kid-done","timeout":120000}`)}}},
+			{Text: []string{"kid read it"}},
+		}},
+		{Name: "tell", Match: "^tell$", Steps: []fake.ScriptStep{
+			{ToolCalls: []fake.ToolCall{{ID: "s1", Name: "SendMessage", Args: send}}}, {Text: []string{"told"}},
+		}},
+		{Name: "notice", Match: "<task-notification>", Steps: []fake.ScriptStep{{Text: []string{"noted"}}}},
+	}})
+}
+
+func onlyChild(t *testing.T, e *env) string {
+	t.Helper()
+	deadline := time.Now().Add(20 * time.Second)
+	for {
+		kids, err := e.d.App.SessionListFiltered(context.Background(), application.SessionFilter{ParentSessionID: e.sid, Kind: "subagent"})
+		if err == nil && len(kids) == 1 {
+			return kids[0].ID
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("children = %+v, %v", kids, err)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// tellNotMoved sends the message and checks Claude Code's answer for a
+// recipient whose command is left alone: no sentence about a move, and
+// the command still runs in the foreground of the subagent. The move is
+// made (or not) inside the SendMessage call, so the state is final when
+// the sender's turn has ended.
+func tellNotMoved(t *testing.T, e *env, kid string) {
+	t.Helper()
+	e.wait(t, e.submit(t, "tell"), "COMPLETED")
+	var got string
+	for _, r := range e.d.Fake().Requests() {
+		if s := requestText(r); strings.Contains(s, "Message queued for delivery to ") {
+			got = s
+		}
+	}
+	want := " at its next tool round. If it finishes first, it is resumed with the message and notifies again, so wait for that notification before resending."
+	if !strings.Contains(got, want) || strings.Contains(got, "running tool call") || strings.Contains(got, "Sending this moved nothing") {
+		t.Fatalf("SendMessage result:\n%s", got)
+	}
+	pm := application.ProcsOf(e.d.App)
+	if n := len(pm.ForegroundCalls(kid)); n != 1 {
+		t.Fatalf("the subagent's foreground commands = %d, want 1 (not moved)", n)
+	}
+	list, err := e.c.ProcessList(ctx(t), client.ProcessListOptions{SessionID: kid})
+	if err != nil || len(list) != 0 {
+		t.Fatalf("the subagent's background processes = %+v, %v", list, err)
+	}
+	if _, err := e.d.App.TurnCancel(context.Background(), kid, ""); err != nil {
+		t.Logf("cancel of the subagent's turn: %v", err)
+	}
+}
+
+// MSG-03 (Claude Code's startedInForeground): a subagent that started
+// in the foreground and was moved to the background later keeps its
+// running command when a message is sent to it.
+func TestL3SendMessageLeavesAgentStartedInForeground(t *testing.T) {
+	e := setup(t, daemontest.Options{Configure: func(c *config.Config) {
+		c.Agents.UserDir = t.TempDir()
+		c.Agents.DisableFork = true // an interactive session may run a subagent in the foreground
+		c.Permissions.Rules = []config.RuleConfig{{Tools: []string{"Bash"}, Effect: "allow"}}
+	}})
+	agentMoveScript(e.d.Fake(), false)
+	spawn := e.submit(t, "spawn")
+	kid := onlyChild(t, e)
+	waitForeground(t, e, kid)
+	res, err := e.c.AgentBackground(ctx(t), kid)
+	if err != nil || !res.Moved || !res.Background {
+		t.Fatalf("agent.background = %+v, %v", res, err)
+	}
+	e.wait(t, spawn, "COMPLETED")
+	tellNotMoved(t, e, kid)
+}
+
+// MSG-03 (Claude Code's qFn): with CLAUDE_CODE_DISABLE_ATTACHMENTS a
+// message moves nothing a running background subagent is running.
+func TestL3SendMessageMovesNothingWithAttachmentsDisabled(t *testing.T) {
+	t.Setenv("CLAUDE_CODE_DISABLE_ATTACHMENTS", "1")
+	e := setup(t, daemontest.Options{Configure: func(c *config.Config) {
+		c.Agents.UserDir = t.TempDir()
+		c.Permissions.Rules = []config.RuleConfig{{Tools: []string{"Bash"}, Effect: "allow"}}
+	}})
+	agentMoveScript(e.d.Fake(), true)
+	e.wait(t, e.submit(t, "spawn"), "COMPLETED")
+	kid := onlyChild(t, e)
+	waitForeground(t, e, kid)
+	tellNotMoved(t, e, kid)
+}

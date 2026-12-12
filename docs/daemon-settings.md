@@ -594,6 +594,7 @@ the source uses a Claude Code name that has no entry.
 | `SXH_MAX_TOOL_USE_CONCURRENCY` | `CLAUDE_CODE_MAX_TOOL_USE_CONCURRENCY` | reads | how many tool calls of one turn run at the same time (1 to 10, default 10) |
 | `SXH_MCP_AUTO_BACKGROUND_MS` | `CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS` | reads | milliseconds after which a running MCP tool call moves to the background (0 = never; wins over mcp.auto_background) |
 | `SXH_AUTO_BACKGROUND_TASKS` | `CLAUDE_AUTO_BACKGROUND_TASKS` | reads | lets MCP tool calls move to the background in a session nobody watches (-p, the SDK), where they otherwise never do |
+| `SXH_DISABLE_ATTACHMENTS` | `CLAUDE_CODE_DISABLE_ATTACHMENTS` | reads | the SendMessage tool moves nothing a running background subagent is running (as under bare mode); sxh reads it for nothing else |
 | `SXH_DISABLE_CRON` | `CLAUDE_CODE_DISABLE_CRON` | reads | scheduled tasks are off: CronCreate is not offered, no schedule or wake-up of the session fires, CronList says so and CronDelete can still remove jobs |
 | `SXH_DISABLE_EXPLORE_PLAN_AGENTS` | `CLAUDE_CODE_DISABLE_EXPLORE_PLAN_AGENTS` | reads | leave out the built-in Explore and Plan agents (agents.disable_explore_plan) |
 | `SXH_AGENT_SDK_DISABLE_BUILTIN_AGENTS` | `CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS` | reads | leave out every built-in agent in a non-interactive session (agents.disable_builtin) |

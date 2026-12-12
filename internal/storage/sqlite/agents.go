@@ -21,13 +21,18 @@ type SubagentRun struct {
 	SubagentType    string
 	Model           string
 	Background      bool
-	Status          string // running | completed | failed | cancelled | interrupted
-	ResultPreview   string
-	Error           string
-	StoppedBy       string
-	Runs            int
-	StartedAt       time.Time
-	CompletedAt     *time.Time
+	// StartedForeground: the run began in the foreground (a tool call
+	// waited for it). It stays true after a move to the background
+	// (Claude Code's startedInForeground) and is false for a resumed
+	// run. InsertRunTx sets it from Background.
+	StartedForeground bool
+	Status            string // running | completed | failed | cancelled | interrupted
+	ResultPreview     string
+	Error             string
+	StoppedBy         string
+	Runs              int
+	StartedAt         time.Time
+	CompletedAt       *time.Time
 }
 
 // Subagent run statuses.
@@ -47,7 +52,7 @@ type AgentRepo struct{}
 
 const runColumns = `child_session_id, parent_session_id, parent_turn_id, parent_call_id, child_turn_id,
 	description, subagent_type, model, background, status, result_preview, error, stopped_by, runs,
-	started_at, completed_at`
+	started_at, completed_at, started_foreground`
 
 // InsertRunTx stores a new run.
 func (AgentRepo) InsertRunTx(ctx context.Context, r Runner, run *SubagentRun) error {
@@ -60,10 +65,11 @@ func (AgentRepo) InsertRunTx(ctx context.Context, r Runner, run *SubagentRun) er
 	if run.StartedAt.IsZero() {
 		run.StartedAt = time.Now().UTC()
 	}
-	_, err := r.ExecContext(ctx, `INSERT INTO subagent_runs (`+runColumns+`) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+	run.StartedForeground = !run.Background
+	_, err := r.ExecContext(ctx, `INSERT INTO subagent_runs (`+runColumns+`) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		run.ChildSessionID, run.ParentSessionID, run.ParentTurnID, run.ParentCallID, run.ChildTurnID,
 		run.Description, run.SubagentType, run.Model, boolInt(run.Background), run.Status, run.ResultPreview,
-		run.Error, run.StoppedBy, run.Runs, nano(run.StartedAt), nullNano(run.CompletedAt))
+		run.Error, run.StoppedBy, run.Runs, nano(run.StartedAt), nullNano(run.CompletedAt), boolInt(run.StartedForeground))
 	if err != nil {
 		return fmt.Errorf("sqlite: insert subagent run %s: %w", run.ChildSessionID, err)
 	}
@@ -112,7 +118,7 @@ func (AgentRepo) FinishRunTx(ctx context.Context, r Runner, childSessionID, chil
 func (AgentRepo) RestartRunTx(ctx context.Context, r Runner, childSessionID, childTurnID string, at time.Time) (bool, error) {
 	res, err := r.ExecContext(ctx, `UPDATE subagent_runs
 		SET status='running', child_turn_id=?, result_preview='', error='', stopped_by='', runs=runs+1,
-		    background=1, started_at=?, completed_at=NULL
+		    background=1, started_foreground=0, started_at=?, completed_at=NULL
 		WHERE child_session_id=? AND status<>'running'`, childTurnID, nano(at), childSessionID)
 	if err != nil {
 		return false, fmt.Errorf("sqlite: restart subagent run %s: %w", childSessionID, err)
@@ -445,12 +451,12 @@ func queryRuns(ctx context.Context, r Runner, q string, args ...any) ([]*Subagen
 
 func scanRun(row interface{ Scan(...any) error }) (*SubagentRun, error) {
 	var run SubagentRun
-	var bg int
+	var bg, fg int
 	var started int64
 	var completed sql.NullInt64
 	err := row.Scan(&run.ChildSessionID, &run.ParentSessionID, &run.ParentTurnID, &run.ParentCallID, &run.ChildTurnID,
 		&run.Description, &run.SubagentType, &run.Model, &bg, &run.Status, &run.ResultPreview, &run.Error,
-		&run.StoppedBy, &run.Runs, &started, &completed)
+		&run.StoppedBy, &run.Runs, &started, &completed, &fg)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -458,6 +464,7 @@ func scanRun(row interface{ Scan(...any) error }) (*SubagentRun, error) {
 		return nil, fmt.Errorf("sqlite: scan subagent run: %w", err)
 	}
 	run.Background = bg != 0
+	run.StartedForeground = fg != 0
 	run.StartedAt = fromNano(started)
 	if completed.Valid {
 		t := fromNano(completed.Int64)
