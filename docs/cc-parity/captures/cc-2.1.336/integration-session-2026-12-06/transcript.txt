@@ -1,0 +1,1765 @@
+ ▐▛███▛█   Claude Code v2.1.336
+▝▜██████▀  Opus 5.5 · Claude Pro
+ ▝▝   ▝▝   /root/golang_projects/sxh/.claude/worktrees/agent-ccgaps
+
+
+❯ /clear                                                                        
+
+❯ /goal @06-12-2026-2313.txt Read this and finish where you left offm           
+  ⎿  Goal set: @06-12-2026-2313.txt Read this and finish where you left offm
+
+● I'll read the session log to see where things left off.
+
+  Searched for 1 pattern, read 1 file, ran 1 shell command (ctrl+o to expand)
+
+● The four gap worktrees (askweb, cmdnoarg, toolsearch, worktree) exist at
+  main's HEAD. /tmp is no longer full (4%). Checking whether they hold any
+  partial work and whether the briefs were saved.
+
+  Ran 5 shell commands (ctrl+o to expand)
+
+● No partial work survived, so I'll relaunch the four implementers with fresh
+  briefs in their existing worktrees. The project rules say Fable first, with
+  Opus 5.5 as the fallback.
+
+  Read 1 file, ran 1 shell command (ctrl+o to expand)
+
+● I'll launch the first one on Fable to check whether Fable is available before
+  starting all four.
+
+● Agent(Worktree tools + Agent isolation) Fable 5.2
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+
+  Searched for 1 pattern, ran 1 shell command · 1 failed (ctrl+o to expand)
+
+● Fable started without an error, so I'm launching the other three on Fable too.
+
+● 3 background agents launched (↓ to manage)
+   ├ ToolSearch deferred built-ins
+   ├ AskUserQuestion previews + web check
+   └ /output-style /add-dir /rewind parity
+
+● While they work, I'll run the full suite on main now that /tmp has space. A
+  clean run was the other open item.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I relaunched the four implementers on Fable in their worktrees, and the full
+  acceptance run on main is going in the background. I'll merge and release each
+  branch when its agent finishes.
+
+● I picked up from the last session. Its four implementers had all stopped on
+  the usage limit before doing any work. I relaunched them on Fable, as the
+  project rules say, each in its own worktree and branch:
+
+  - worktree-agent-worktree: enter_worktree / exit_worktree, which move the
+    session into a worktree and back. It also adds isolation: "worktree" to the
+    task tool, so a subagent can run in its own worktree.
+  - worktree-agent-toolsearch: keeps rarely used built-in tools out of the first
+    request, as Claude Code does. The model loads them with ToolSearch when it
+    needs them.
+  - worktree-agent-askweb: previews and user notes on ask_user_question options,
+    plus Claude Code's domain safety check before web_fetch fetches a page.
+  - worktree-agent-cmdnoarg: makes /output-style and /add-dir with no argument
+    behave as in Claude Code, and removes the leftover notice after /rewind.
+
+  /tmp now has space (4% used), so a full check run on main (gofmt, vet, build,
+  go test ./...) is going in the background. The last session never got a clean
+  run of the whole suite.
+
+  As each branch finishes, I'll review it and merge it into main. Each merge
+  gets a version bump from v0.1.13, a tag and a check that the release
+  publishes. PROGRESS.md and ANSWERS.md get updated with each merge.
+
+✻ Worked for 3m 28s · done 4:17 PM
+
+❯ Send a message to all subagents to always commit and push often. Add it to    
+  the rules in CLAUDE.md and AGENTS.md.                                         
+  ⎿  Message queued for delivery to aad63cde0be5bc160 at its next tool 
+     round. Moved 1 running tool call to the background without stopping 
+     it, so that round no longer waits for it. If it finishes first, it is 
+     resumed with the message and notifies again, so wait for that 
+     notification before resending.
+  ⎿  Message queued for delivery to a76ab74e0a94cbcd0 at its next tool 
+     round. Moved 1 running tool call to the background without stopping 
+     it, so that round no longer waits for it. If it finishes first, it is 
+     resumed with the message and notifies again, so wait for that 
+     notification before resending.
+  ⎿  Message queued for delivery to afdc7a3bb233e45e7 at its next tool 
+     round. Moved 1 running tool call to the background without stopping 
+     it, so that round no longer waits for it. If it finishes first, it is 
+     resumed with the message and notifies again, so wait for that 
+     notification before resending.
+  ⎿  Message queued for delivery to a1e21d9d03647482e at its next tool 
+     round. Moved 1 running tool call to the background without stopping 
+     it, so that round no longer waits for it. If it finishes first, it is 
+     resumed with the message and notifies again, so wait for that 
+     notification before resending.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Bash(python3 - <<'EOF'
+      old="""- Implementers **push their worktree branch to the remote
+      often**:…)
+  ⎿  acb7e14 CLAUDE.md, AGENTS.md: always commit and push often (owner rule
+     )
+  ⎿  (another command ran in this repository at the same time; a change 
+     made by either may show under either result)
+
+● I sent the rule to all four running implementers and added it to CLAUDE.md and
+  AGENTS.md.
+
+  The message tells each agent to commit every step, work in progress included,
+  and to push right after each commit. Each agent gets it when it next runs a
+  tool.
+
+  The rule in both files, under "Git and worktrees", now says that every agent
+  and subagent always commits and pushes often:
+  - Commit every logical step, work in progress included.
+  - Push right after each commit, at least every ~15 minutes of work. The old
+    rule said ~30 minutes; I tightened it to match "always" and "often". Say if
+    you'd rather keep 30.
+  - Never leave work uncommitted or unpushed while carrying on.
+
+  I also put the rule in the shared brief text, so any agent launched again gets
+  it. The answer is recorded at the top of ANSWERS.md. All three files are
+  committed and pushed to main as acb7e14.
+✻ Crunched for 1m 7s · done 4:28 PM
+
+● Goal check-in: background work still running
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Three agents are committing and pushing. The cmdnoarg agent has 37 changed
+  files but no commits, so I'll remind it. Then I'll look at the main test
+  failure.
+  ⎿  Message queued for delivery to a1e21d9d03647482e at its next tool 
+     round. Sending this moved nothing it is running to the background just
+     now, so the message waits for that round unless something moves 
+     sooner. If it finishes first, it is resumed with the message and 
+     notifies again, so wait for that notification before resending.
+
+  Searched for 1 pattern, ran 1 shell command (ctrl+o to expand)
+
+● Status:
+
+  - Worktree tools, ToolSearch deferral, AskUserQuestion previews and web check:
+    all three agents are progressing. Each has committed and pushed its first
+    steps and is still working.
+  - Command parity (/output-style, /add-dir, /rewind): that agent had 37 changed
+    files and no commits. I've told it to commit and push now, and after every
+    step from then on.
+  - Full check run on main: gofmt, vet and build are clean. go test ./... had
+    one failure, TestLiveTUI5CtrlBPromotes: it timed out waiting for "Moved on
+    while it runs" after 16 seconds. The run happened while all four agents were
+    building and testing on the same machine. Run on its own just now, it
+    passed 3 times out of 3, so it looks like a test that is sensitive to
+    machine load rather than a bug. I'll run the full suite again once the
+    agents finish.
+
+  I'll merge each branch when its agent reports back.
+
+✻ Baked for 1m 52s · done 4:49 PM
+
+✻ Claude resuming /loop wakeup (Dec 6 4:49pm)
+
+● Background command "Run full acceptance checks on main" completed (exit code
+  0)
+
+  Searched for 1 pattern (ctrl+o to expand)
+
+● The full check run on main has now finished. Every package passed except
+  internal/tui/app, where the only failure was TestLiveTUI5CtrlBPromotes. That
+  test timed out during the run but passed 3 times out of 3 when I ran it alone.
+  I'll run the whole suite again once the four agents are done and the machine
+  isn't busy. Until then, all four agents are still working.
+
+✻ Sautéed for 39s · done 4:50 PM
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● None of the four branches is ready to merge yet. All four agents are still
+  working and committing.
+
+  Branch: worktree-agent-worktree
+  Commits: 2
+  Latest work: enter_worktree/exit_worktree now move the session into a
+    worktree and back
+  Not committed yet: Nothing, but the latest commit isn't pushed yet
+  ────────────────────────────────────────
+  Branch: worktree-agent-toolsearch
+  Commits: 3
+  Latest work: Tests and docs for keeping rarely used built-ins behind
+    ToolSearch
+  Not committed yet: 5 files
+  ────────────────────────────────────────
+  Branch: worktree-agent-askweb
+  Commits: 2
+  Latest work: Domain safety check before web_fetch; option previews and notes
+    for ask_user_question in the daemon
+  Not committed yet: 3 files
+  ────────────────────────────────────────
+  Branch: worktree-agent-cmdnoarg
+  Commits: 1
+  Latest work: /output-style lists the styles, /add-dir opens a dialog,
+    /rewind shows no notice (work in progress)
+  Not committed yet: Nothing
+
+  After my reminder, the cmdnoarg agent committed and pushed its work. When each
+  agent finishes, I'll review its branch, merge it into main, bump the version
+  from v0.1.13, tag it and check that the release publishes. I'll look again in
+  30 minutes if no agent has finished by then.
+
+✻ Sautéed for 1m 51s · done 4:51 PM
+
+● Agent "AskUserQuestion previews + web check" is waiting on its own background
+  work · 51m 47s
+
+● The askweb agent has paused on background work it started itself, probably a
+  test run, and hasn't reported yet. It will pick up again when that work
+  finishes. The other three are still working. I'll merge each branch once its
+  agent reports.
+
+✻ Cooked for 7s · done 5:09 PM
+
+● Agent "ToolSearch deferred built-ins" is waiting on its own background work · 
+  52m 20s
+
+● The ToolSearch agent is now waiting on its own background work too, so it
+  hasn't reported yet. It will pick up again when that work finishes. The other
+  two agents are still working.
+
+✻ Worked for 5s · done 5:09 PM
+
+● Agent "/output-style /add-dir /rewind parity" is waiting on its own background
+  work · 53m 4s
+
+● The command-parity agent is now also waiting on its own background work before
+  it reports. Three agents have reached that point: askweb, toolsearch and
+  cmdnoarg. The worktree agent is still running. Nothing is ready to merge yet.
+
+✻ Cooked for 5s · done 5:10 PM
+
+● Agent "ToolSearch deferred built-ins" is waiting on its own background work · 
+  53m 9s
+
+✻ Claude resuming /loop wakeup (Dec 6 5:22pm)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● All four branches are now committed and pushed, with nothing left uncommitted:
+
+  ┌───────────────────────────┬─────────┬────────────────────────────────────┐
+  │          Branch           │ Commits │            Latest work             │
+  ├───────────────────────────┼─────────┼────────────────────────────────────┤
+  │ worktree-agent-worktree   │ 7       │ An opt-in live test of             │
+  │                           │         │ enter_worktree/exit_worktree       │
+  ├───────────────────────────┼─────────┼────────────────────────────────────┤
+  │                           │         │ Deferral of rarely used built-ins  │
+  │ worktree-agent-toolsearch │ 6       │ is off by default for scripted     │
+  │                           │         │ test models; the deferral tests    │
+  │                           │         │ turn it on                         │
+  ├───────────────────────────┼─────────┼────────────────────────────────────┤
+  │ worktree-agent-askweb     │ 6       │ Documentation for web_fetch's      │
+  │                           │         │ domain safety check                │
+  ├───────────────────────────┼─────────┼────────────────────────────────────┤
+  │ worktree-agent-cmdnoarg   │ 4       │ Daemon tests for the /output-style │
+  │                           │         │  list and the /add-dir dialog      │
+  └───────────────────────────┴─────────┴────────────────────────────────────┘
+
+  The agents are running their final test suites now: 13 go test processes are
+  active. None has reported yet. I'll review and merge each branch when its
+  agent hands back its report.
+
+✻ Churned for 26s · done 5:22 PM
+
+❯ Tell me where are the worktrees located.                                      
+
+● Bash(cd /root/golang_projects/sxh && python3 - <<'EOF'
+      p="ANSWERS.md"; s=open(p).read()…)
+  ⎿  8d7d309 ANSWERS.md: where the worktrees are
+  ⎿  Updated /root/golang_projects/sxh/ANSWERS.md +15
+       3  Every answer given to the project owner in the chat is also rec
+          orded here,
+       4  newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to 
+          the owner").
+       5  
+       6 +## 2026-12-06 17:15 CET (where the worktrees are)              
+       7 +                                                               
+       8 +**Owner:** Tell me where are the worktrees located.            
+       9 +                                                               
+      10 +Under `/root/golang_projects/sxh/.claude/worktrees/`, one folde
+         +r per branch:                                                  
+      11 +                                                               
+      12 +| Work | Path | Branch |                                       
+      13 +|---|---|---|                                                  
+      14 +| Worktree tools, Agent isolation | `.claude/worktrees/agent-wo
+         +rktree` | `worktree-agent-worktree` |                          
+      15 +| ToolSearch deferral | `.claude/worktrees/agent-toolsearch` | 
+         +`worktree-agent-toolsearch` |                                  
+      16 +| AskUserQuestion previews, web check | `.claude/worktrees/agen
+         +t-askweb` | `worktree-agent-askweb` |                          
+      17 +| /output-style, /add-dir, /rewind | `.claude/worktrees/agent-c
+         +mdnoarg` | `worktree-agent-cmdnoarg` |                         
+      18 +                                                               
+      19 +Every branch is also pushed to `origin`. The same folder holds 
+         +about 70 older worktrees from earlier work (`git worktree list`
+         +). `/tmp/sxh-docs-feature` is listed as prunable: its directory
+         + no longer exists.                                             
+      20 +                                                               
+      21  ## 2026-12-06 16:25 CET (rule: commit and push often)
+      22  
+      23  **Owner:** Send a message to all subagents to always commit and
+           push often. Add it to the rules in CLAUDE.md and AGENTS.md.
+  ⎿  (another command ran in this repository at the same time; a change 
+     made by either may show under either result)
+
+● The four current worktrees are all under
+  /root/golang_projects/sxh/.claude/worktrees/, one folder per branch:
+
+  ┌─────────────────┬────────────────────────────┬───────────────────────────┐
+  │      Work       │            Path            │          Branch           │
+  ├─────────────────┼────────────────────────────┼───────────────────────────┤
+  │ Worktree tools, │ .claude/worktrees/agent-wo │                           │
+  │  Agent          │ rktree                     │ worktree-agent-worktree   │
+  │ isolation       │                            │                           │
+  ├─────────────────┼────────────────────────────┼───────────────────────────┤
+  │ ToolSearch      │ .claude/worktrees/agent-to │ worktree-agent-toolsearch │
+  │ deferral        │ olsearch                   │                           │
+  ├─────────────────┼────────────────────────────┼───────────────────────────┤
+  │ AskUserQuestion │ .claude/worktrees/agent-as │                           │
+  │  previews, web  │ kweb                       │ worktree-agent-askweb     │
+  │ check           │                            │                           │
+  ├─────────────────┼────────────────────────────┼───────────────────────────┤
+  │ /output-style,  │ .claude/worktrees/agent-cm │                           │
+  │ /add-dir,       │ dnoarg                     │ worktree-agent-cmdnoarg   │
+  │ /rewind         │                            │                           │
+  └─────────────────┴────────────────────────────┴───────────────────────────┘
+
+  Each branch is also pushed to origin. The same folder holds about 70 older
+  worktrees from earlier work; git worktree list shows them all. One entry,
+  /tmp/sxh-docs-feature, is listed as prunable because its directory no longer
+  exists.
+
+  This answer is at the top of ANSWERS.md, pushed to main as 8d7d309.
+
+✻ Worked for 59s · done 5:25 PM
+
+● Agent "ToolSearch deferred built-ins" is waiting on its own background work · 
+  1h 8m 20s
+
+● Agent "Worktree tools + Agent isolation" is waiting on its own background work
+  · 1h 10m 4s
+● All four agents are now waiting on their own background work, most likely
+  their final test runs. None has handed back its report yet. When each one
+  reports, I'll review its branch and merge it.
+
+✻ Cooked for 1h 13m 8s · done 5:27 PM
+
+› Message from general-purpose
+  ## Report: built-in deferral behind ToolSearch (agent-toolsearch, TOOL-55..59)
+
+  The rarely used built-in tools are now deferred behind `ToolSearch`, as Claude
+  Code does with its deferred tools. A live model loaded and called a deferred
+  tool on both providers. All work is committed and pushed. The branch is clean
+  and in sync with `origin/worktree-agent-toolsearch`.
+
+  **Commits** (on top of main 5b09799):
+  - a40ec5f agent: final tool filters and per-call unavailable texts
+  - 235daff extensions: defer rarely used built-ins behind ToolSearch,
+  `tools.defer_builtins`
+  - cf593fb ToolSearch: built-in deferral tests, `builtin_tool_search`
+  capability, docs
+  - 3312fd6 docs: TOOL-55..59 requirements, traceability, tool audit
+  - 2256393 traceability: TOOL-59 live checks on both providers
+  - 3b02775 daemontest: built-in deferral off by default for scripted models;
+  the deferral tests turn it on
+
+  **What it does**
+  - **Deferred set:** `cron_create`, `cron_delete`, `cron_list`,
+  `create_worktree`, `remove_worktree`, `enter_worktree`, `exit_worktree`,
+  `enter_plan_mode`, `exit_plan_mode`, `monitor`, `monitor_stop`,
+  `process_stop`, `notebook_edit`, `send_message`, `todo_write`, `web_fetch`,
+  `web_search`. A name that is not registered is skipped, so agent-worktree's
+  `enter_worktree`/`exit_worktree` will be deferred once that branch is merged.
+  - **First request:** these tools are left out of the model request, and their
+  names are announced with Claude Code's deferred-tools text (the same
+  system-prompt section as for MCP tools). `ToolSearch` is now offered whenever
+  anything is deferred, not only when MCP tools are.
+  - **Loading:** `select:a,b` and keyword queries return the full schemas. From
+  the next model call the loaded tools are sent and can be called. After a
+  daemon restart the loaded set is rebuilt from the session history.
+  - **Calling a tool before it is loaded:** the call is refused. The result
+  starts with `InputValidationError: <name> was called before its schema was
+  loaded.`; that first line is sxh's own wording. Claude Code's hint follows
+  word for word ("This tool's schema was not sent to the API … Load the tool
+  first: call ToolSearch with query "select:<name>", then retry this call. For
+  reference, this tool's input schema is: …").
+  - **Filter order:** deferral now runs after every other tool filter
+  (permissions, plan mode, subagent tool lists), so only tools the model may use
+  are announced. For this I added two fields to `agent.Hooks` in
+  `internal/runtime/agent/hooks.go`, used in `loop.go`: `FinalToolFilters` and
+  `UnavailableFuncs` (the error text of a refused call, chosen per call).
+  - **Setting:** `tools.defer_builtins` (env `SXH_DEFER_BUILTINS`, default true)
+  turns built-in deferral off. MCP deferral still follows `mcp.tool_search`.
+  - **Protocol:** feature `builtin_tool_search` is advertised in
+  `runtime.capabilities`. `tools.list` is unchanged and still lists every tool.
+  - **Providers:** the daemon expands loaded tools itself, so nothing is
+  provider-specific.
+
+  **Test harness decision:** many existing tests have scripted fake models call
+  `todo_write`, `send_message`, `cron_*`, `monitor` and the plan-mode tools
+  directly. Rather than edit all of them, `internal/testutil/daemontest` now
+  turns built-in deferral off by default. `TestBuiltinDeferral` and
+  `TestMCPToolSearch` turn it on explicitly.
+
+  **Docs**
+  - `docs/protocol/extensions.md`: new "Deferred built-in tools" section, the
+  not-loaded error text, and the capability row.
+  - `docs/configuration.md`: the new `tools.defer_builtins` key.
+  - `docs/cc-parity/tool-audit.md`: the Deferral row and §2.12 are now marked
+  aligned, with the remaining differences listed.
+  - `docs/cc-parity/research/mcp-advanced.md`: updated for built-in deferral.
+  - Requirements TOOL-55..59 added to `docs/tui/research/requirements.md` and
+  `docs/tui/traceability.json`; `traceability.md` regenerated (511
+  requirements).
+
+  **Tests**
+  - New tests in `internal/extensions/module/toolsearch_builtins_test.go`:
+    - `TestBuiltinDeferral`: tool not in the first request, names announced,
+  `exit_plan_mode` not announced outside plan mode, not-loaded text, `select`
+  loading, call through the `TaskStop` alias, keyword search, setting off.
+    - `TestNotLoadedText`.
+  - `TestMCPToolSearch` updated: auto mode with deferral on, and a new case with
+  deferral off.
+  - `gofmt -l .` prints nothing; `go vet ./...` and `go build ./...` pass.
+  - Full `go test ./...` after the harness fix: 98 packages ok.
+  `internal/server` hit the default 10-minute package timeout under heavy
+  machine load. `TestBGNoticeHeldWhileThePausedSessionCannotTakeIt` failed in
+  that run and passes alone. A rerun of `go test ./internal/server/ -count=1
+  -timeout 30m` gave `ok … 389.205s`.
+
+  **Live checks** (gateway `gpt-6-luna`, `sxh -p`, results read from the session
+  database):
+  - OpenAI-compatible provider: the model called `ToolSearch`
+  `select:todo_write`, then `todo_write`, which succeeded, then answered DONE.
+  - Anthropic provider (`type: anthropic`, same gateway at
+  `http://127.0.0.1:4000`): the model called `ToolSearch` `select:cron_list`,
+  then `cron_list` ("No scheduled jobs."), then answered DONE.
+
+  **Left undone, recorded in tool-audit.md as differences**
+  - Claude Code announces deferred names in a system-reminder message; sxh uses
+  a system-prompt section, as it already does for MCP tools.
+  - Claude Code still runs a not-loaded call whose input passes validation. sxh
+  has no schema validation, so it always refuses the call with the hint and the
+  schema.
+  - `ToolSearch` `select:` does not accept Claude Code names such as
+  `TodoWrite`; it needs the sxh names that the announcement lists. Calls through
+  a Claude Code name such as `TaskStop` do work.
+  - Monitor and EnterWorktree are deferred because the brief and the audit list
+  them, although this Claude Code session loads EnterWorktree directly.
+
+  **For the merge:** commits end with the "Claude Opus 5.5" co-author line, as
+  the brief specifies. `hooks.go`, `requirements.md` and `traceability.json` are
+  shared files; my edits there are additive, so conflicts with the other
+  branches should be easy to resolve.
+
+● ToolSearch branch is done. Reviewing and merging it as v0.1.13.
+
+● Bash(git fetch -q origin && git diff --stat
+      main...origin/worktree-agent-toolsearch | tail -3 && git merge --no-ff -q
+      origin/worktree-agent-toolsearch -m "Merge work…)
+  ⎿   internal/runtime/agent/loop.go                     |   6 +-
+      internal/testutil/daemontest/daemontest.go         |   4 +
+      17 files changed, 407 insertions(+), 51 deletions(-)
+     … +3 lines (ctrl+o to expand)
+  ⎿  (another command ran in this repository at the same time; a change 
+     made by either may show under either result)
+
+● Agent "ToolSearch deferred built-ins" is waiting on its own background work · 
+  1h 15m 49s
+
+● Clean merge. Bumping to 0.1.13 and running the acceptance checks.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I've merged the ToolSearch branch into main with no conflicts. The rarely used
+  built-in tools now stay out of the model's first request, and the model loads
+  them with ToolSearch when it needs them, as in Claude Code.
+
+  The agent reports a live check on both providers. On each one, the model
+  loaded a deferred tool with ToolSearch, called it, and the call succeeded.
+
+  The version is now 0.1.13, and the full checks are running in the background:
+  gofmt, vet, build and go test ./.... If they pass, I'll commit the version
+  bump, push main, tag v0.1.13 and check that the release publishes. The other
+  three agents are still finishing.
+
+✻ Worked for 37s · done 5:33 PM
+
+● Agent "/output-style /add-dir /rewind parity" is waiting on its own background
+  work · 1h 19m 26s
+
+› Message from general-purpose
+  All three gaps in docs/cc-parity/local-command-records.md are closed:
+  /output-style without an argument, /add-dir without a path, and the /rewind
+  summary notice. The /add-dir and /cd wording now matches Claude Code too
+  (TOOL-65..69). Five commits are pushed to `worktree-agent-cmdnoarg`; nothing
+  was merged into main.
+
+  **Test results**
+  - Last full run: `gofmt -l .` printed nothing, and `go vet ./...` and `go
+  build ./...` passed.
+  - In that run, `go test ./...` had four failures:
+    - `TestAddDirDialogRecords` was my own test's bug (it typed the wrong path).
+  Fixed in adf2655.
+    - `TestDispatcherFairness`, `TestDispatcherIsolation`
+  (internal/events/dispatcher) and `TestFirstRunWithoutProvider` (tests/tui)
+  were timing failures. The load average was around 60, from other processes on
+  the machine.
+  - After the fix I reran only the affected packages, not the whole tree:
+    - `go test ./internal/tui/... ./internal/server/ ./internal/application/`
+  all pass.
+    - `go test -count=1 ./internal/events/dispatcher/` passes.
+    - `go test -count=1 ./tests/tui/ -run TestFirstRunWithoutProvider` passes.
+    - Every other package already passed in the full run.
+  - No live LLM or tmux run.
+
+  **Commits**
+  - 69d6389 tui: /output-style lists, /add-dir dialog, /rewind silent, /cd texts
+  as Claude Code (WIP)
+  - 6eb285c docs: TOOL-65..69 requirements and traceability; add-dir goldens
+  - f41ec08 docs/cc-parity: local command records updated for TOOL-65..69
+  - 6bb6abd tui: daemon tests for the /output-style list and /add-dir dialog;
+  refusal detail in records
+  - adf2655 tui: /add-dir dialog test types the primary root
+
+  **What changed**
+  - **TOOL-65, `/output-style`:** with no argument it records Claude Code's text
+  as a user record:
+    ```
+    Output style: X
+
+    Available styles:
+    - name (current): description
+
+    Usage: /output-style <style>
+    ```
+    - sxh adds two things Claude Code doesn't have: skipped style files, and a
+  note when the configured style's file is missing.
+    - There is no picker any more, so there is no Esc case. That matches Claude
+  Code. I removed the picker dialog from `internal/tui/dialogs/outputstyle`
+  along with its tests and goldens; the package now only holds the list types
+  and `Listing()`.
+    - An unknown style records `Unknown output style "x". Available styles: …`.
+  The current style records `Output style is already X`. Neither one changes the
+  session.
+  - **TOOL-66, `/add-dir` with no path:** opens Claude Code's "Add directory to
+  workspace" dialog.
+    - It has a `Directory path:` field with the placeholder `../other-project`.
+    - Enter adds the directory and keeps the outcome as a user record.
+    - A refusal, or a path that is already a working directory, is shown under
+  the field and the dialog stays open.
+    - Esc records `Did not add a working directory.`.
+    - To support this, `kit.Input` gained `Placeholder`, `Stay` and `Err`
+  fields.
+  - **TOOL-67, `/rewind`:** a clean restore shows and keeps nothing, as in
+  Claude Code. A warning notice appears only when files were skipped or failed
+  (`Restored the code, but skipped N files:`) or side effects can't be undone.
+  - **TOOL-68, `/add-dir` texts:**
+    - Added: `Added x as a working directory for this session · /remove-dir to
+  remove it`.
+    - Already covered: `…is already the current working directory.`, `…already
+  added as a working directory.`, or `…already accessible within the
+  current/additional working directory y.`.
+    - In `internal/application/workspace.go`, sxh-daemon now refuses with `Path
+  x was not found.` and `x is not a directory. Did you mean to add the parent
+  directory y?`. The server test checks this.
+    - `errText` in `local_command.go` now uses the RPC error's text detail when
+  the message is the generic "invalid params". Before this, those refusals were
+  recorded as just "invalid params". This applies to every command's records,
+  not only /add-dir.
+  - **TOOL-69, `/cd`:** records `Usage: /cd <path>`, `Already in x.` (user
+  record) and `Moved to x` (system record), replacing `Working directory: x`.
+
+  **Tests added or updated**
+  - In `local_command_cmds_test.go`: `TestOutputStyleRecords`,
+  `TestAddDirDialogRecords`, and the /cd cases in `TestFeedbackAndCdRecords`.
+  - `TestRewindReportsOnlyWhatItCouldNotDo`, plus updates to the existing rewind
+  tests.
+  - `TestDaemonOutputStyle` and `TestDaemonAddDir`, which run against a real
+  daemon, now cover the list, the dialog and the refusal texts.
+  - `TestListingIsClaudeCodesText` in the outputstyle package, plus updated
+  /add-dir and /cd tests and regenerated `add-dir-added` goldens.
+  - No e2e scenario covered these commands, so none was changed.
+
+  **Docs**
+  - `docs/tui/research/requirements.md`: TOOL-65..69 rows added after TOOL-41.
+  - `docs/tui/traceability.json`: new entries appended at the end of the file.
+  The CMD-34, CMD-41 and EXT-12 entries now list the new test names.
+    - I edited the file as text, not by re-serialising it, because the existing
+  JSON has duplicate keys (BG-29, HUB-22) that a JSON round-trip would silently
+  drop.
+  - `docs/tui/traceability.md` regenerated.
+  - `docs/cc-parity/local-command-records.md`: table rows and the "Remaining
+  differences" section updated.
+  - No new protocol methods, so `runtime.capabilities` is unchanged.
+
+  **Still different from Claude Code (now listed in the study)**
+  - The /add-dir dialog has no Tab completion, because the directory may be on
+  the daemon's host rather than the client's.
+  - `/add-dir <path>` adds at once. Claude Code first asks "Yes, for this
+  session / Yes, and remember / No".
+  - The /add-dir record ends with `/remove-dir to remove it` instead of Claude
+  Code's `/permissions to manage`, because sxh's /permissions doesn't manage
+  directories.
+  - /rewind also warns about side effects it can't undo, which Claude Code
+  doesn't.
+  - sxh's /cd only moves the shell's working directory inside the session's
+  roots. Claude Code moves the whole session, with its trust and MCP dialogs.
+  - Usage hints that used to say "/add-dir lists the directories" now point to
+  /status. /cd's usage line is just `Usage: /cd <path>`.
+  - Unchanged and outside this task: /init, model ids instead of display names,
+  /profile, /remember.
+
+  Two new git rules were sent while I worked: commit often and push each commit.
+  Every commit was pushed as soon as it was made.
+
+● The command-parity branch is also done. I'll merge it as v0.1.14 once the
+  v0.1.13 checks finish.
+
+✻ Cooked for 13s · done 5:37 PM
+
+● Agent "/output-style /add-dir /rewind parity" is waiting on its own background
+  work · 1h 20m 20s
+
+● Agent "/output-style /add-dir /rewind parity" is waiting on its own background
+  work · 1h 20m 32s
+
+● The command-parity agent's report arrived earlier. These new notices are only
+  status updates from it. Still waiting on the v0.1.13 checks before merging its
+  branch as v0.1.14.
+
+✻ Brewed for 10s · done 5:37 PM
+
+● Agent "AskUserQuestion previews + web check" is waiting on its own background
+  work · 1h 20m 31s
+
+› Message from general-purpose
+  ## Report: agent-worktree (TOOL-50..TOOL-54)
+
+  Everything in the brief is built and all checks pass. Branch
+  `worktree-agent-worktree` is pushed and clean. I did not merge it into main.
+
+  **Commits** (on top of 5b09799):
+  - 35b6581: workspace root can now change while a turn runs;
+  `enter_worktree`/`exit_worktree` definitions; call aliases
+  - bf6223e: application code that moves the session into a worktree and back
+  (TOOL-50..52)
+  - 47dd389: `task` takes `isolation: "worktree"` and `name` (TOOL-53)
+  - 5c09947: TUI rows and the `workspace.moved` reducer (TOOL-54)
+  - 49de806: unit and daemon tests, protocol docs, capability `worktree_tools`
+  - cc5d5f1: fix for a race in isolated-agent cleanup; requirements,
+  traceability, tool-audit study
+  - 22e8817: opt-in live test against the gateway
+
+  **Test results:**
+  - `gofmt -l .` prints nothing.
+  - `go vet ./...`, `go build ./...` and `go test ./...` pass (exit 0, no
+  failing package).
+  - New daemon tests in `internal/agents/worktree_l3_test.go` pass, run 4 times
+  in a row: `TestEnterExitWorktreeMovesSession`,
+  `TestEnterExistingWorktreeByPath`, `TestTaskIsolationWorktree`.
+  - The live test passes against `http://localhost:4000/v1` with `gpt-6-luna`
+  (24.9s): `SXH_LIVE_OPENAI=1 go test ./internal/agents -run TestLiveWorktree`.
+  The model entered `live-wt`, wrote `hello.txt` there, `pwd` showed the
+  worktree, then it exited and removed the worktree.
+
+  **What was built**
+  1. **`enter_worktree` and `exit_worktree`** follow Claude Code's
+  EnterWorktree/ExitWorktree. I read the schemas, the name rules (segments
+  `[A-Za-z0-9._-]`, at most 64 characters) and the refusal and result texts from
+  the 2.1.336 bundle.
+     - **Enter:** creates `<repo>/.sxh-worktrees/<name>` on branch
+  `worktree-<name>` from HEAD, or enters a worktree listed by `git worktree
+  list` when given `path`. It moves the session's workspace root, shell working
+  directory and file-read state. Tool calls later in the same turn already act
+  in the new place. A worktree with an existing name is resumed.
+  `/.sxh-worktrees/` is added to the repo's `.git/info/exclude` so these folders
+  don't show as untracked.
+     - **Exit:** returns the session to its original root and working directory.
+  `remove` deletes the worktree and its branch, and refuses while there are
+  uncommitted files or new commits unless `discard_changes` is set. It also
+  refuses for a worktree entered by `path`. Called outside a worktree session it
+  is a no-op.
+     - Where the state lives: session config key `worktree.session` (which
+  `session.configure` rejects). Each move records a `workspace.moved` event,
+  then `shell.cwd_changed`.
+     - **Aliases:** the call aliases `EnterWorktree`/`ExitWorktree` and the
+  permission names now point to the new tools. `create_worktree` and
+  `remove_worktree` are kept, and the `create_worktree` description now points
+  to `enter_worktree`.
+  2. **`task` isolation:** with `isolation: "worktree"` the child session runs
+  in `.sxh-worktrees/agent-<id>` on branch `worktree-agent-<id>`.
+     - If the child changed nothing, the worktree and branch are removed when
+  its run ends.
+     - Otherwise the result or task notification ends with Claude Code's
+  `worktreePath:` and `worktreeBranch:` lines.
+     - If a removed worktree's child is sent more work, the worktree is made
+  again.
+     - `isolation: "remote"` is refused with a clear text. `name` becomes the
+  child's title, so `send_message` can reach it by name.
+  3. **TUI:** rows `● EnterWorktree(<name or path>)` and `●
+  ExitWorktree(<action>)`, and `workspace.moved` updates the session's
+  workspace.
+  4. **Protocol and docs:** capability `worktree_tools` is advertised, and the
+  event and config key are documented in `docs/protocol/workspace.md`. Also
+  updated: `docs/protocol/agents.md` (task fields), `docs/tools.md`,
+  `docs/cc-parity/tool-audit.md` (new sections §2.13a and §2.13b; the task row,
+  §3 and §4 updated), requirements TOOL-50..54, and the traceability JSON and
+  markdown.
+
+  **Merge notes**
+  - `Workspace.root` is now read through `Root()`, and the built-in git tools
+  follow the workspace through the new `NewGitFor`. Code elsewhere that held on
+  to `ws.Root()` from when the turn started still sees the old path until the
+  next turn.
+  - `finishRun` in `internal/application/agents.go` now removes an unchanged
+  isolated worktree before the run is recorded as ended. This fixed a race where
+  the result was built before the worktree was gone.
+  - Additions to the shared files (`aliases.go`, `rulesyntax.go`,
+  `requirements.md`, `traceability.json`) are small and only add lines;
+  `rulesyntax.go` and its test change two existing alias lines.
+
+  **Left undone (recorded as future in tool-audit §2.13a/b)**
+  - `exit_worktree remove` does not check for running background tasks or other
+  sessions in the worktree, and there is no tmux handling.
+  - `isolation` in agent-definition frontmatter is still reported as
+  unsupported, and `cwd` is not supported.
+  - New worktrees always start from HEAD; there is no equivalent of Claude
+  Code's `worktree.baseRef`.
+  - If an isolated child's worktree is made again after removal, its recorded
+  base commit stays the old one. Commits added to the main branch since then
+  count as the child's work, so that worktree is kept rather than removed.
+
+● The worktree branch is finished too, so it queues behind the command-parity
+  branch for v0.1.15. Only the askweb agent is still working. I'm waiting on the
+  v0.1.13 checks.
+
+✻ Worked for 6s · done 5:38 PM
+
+● Agent "Worktree tools + Agent isolation" finished · 1h 21m 49s
+
+› Message from general-purpose
+  Branch `worktree-agent-askweb` is finished and pushed (worktree
+  `/root/golang_projects/sxh/.claude/worktrees/agent-askweb`). All 6 commits are
+  on origin, nothing is uncommitted, and I did not touch main. The full `go
+  test ./...` run had failures in 4 packages. They went away when I reran them
+  on their own (details under Tests).
+
+  **Decision for you:** the domain check is on by default, as in Claude Code. So
+  every `web_fetch` with a new host now first calls `api.anthropic.com`. On an
+  offline or restricted network every fetch is refused until
+  `web.fetch.skip_preflight` or `SXH_SKIP_WEBFETCH_PREFLIGHT=1` is set. The
+  endpoint is reachable from this machine: `curl` gave
+  `{"domain":"example.com","can_fetch":true}`. If you would rather have it off
+  by default, that is a one-line change in `internal/application/web.go`.
+
+  **Commits**
+  - `590242a` web_fetch: Claude Code's domain safety check (TOOL-63, TOOL-64)
+  - `86ee969` ask_user_question: option previews and answer annotations in the
+  daemon (TOOL-60, TOOL-61)
+  - `9c43014` tui: previews side by side (stacked when narrow), notes,
+  annotations (TOOL-61, TOOL-62)
+  - `f8de867` tui: preview box fits the pane height; goldens and answer test
+  (TOOL-62)
+  - `85af1dd` docs: requirements TOOL-60..64, traceability, cc-parity studies
+  - `abc4a9a` docs/tools.md: web_fetch's domain safety check
+
+  **1. `ask_user_question` previews and annotations** (exact texts and behaviour
+  taken from the Claude Code 2.1.336 bundle)
+  - **Input:** options take an optional `preview`, at most 16 KiB. The schema
+  text is Claude Code's, and the tool description now ends with Claude Code's
+  "Preview feature" text (the Markdown version).
+  - **Answer:** `interaction.answer` accepts `annotations`, keyed by question
+  text, each `{preview, notes}`.
+    - `notes` is at most 8192 bytes.
+    - `preview` must be one of that question's option previews.
+    - An unknown question or field is refused, and empty annotations are
+  dropped.
+  - **Result text** matches Claude Code's:
+    - after the answer: `"Q"="A" selected preview:\n<preview>` and ` notes:
+  <notes>`;
+    - notes switch the result to the `The user answered: …` form;
+    - a notes-only answer gives `(no option selected)`.
+  - **Capability:** new feature `question_previews`, documented in
+  `docs/protocol/interactions.md`.
+  - **TUI** (`internal/tui/dialogs/question.go`):
+    - For a single-select question with previews, the options sit in a 30-column
+  list and the focused option's preview is in a rounded box beside them (`No
+  preview available` when it has none).
+    - Below about 70 columns the box goes under the list.
+    - The box is shortened with `… N more lines` to fit the pane height.
+    - `n` opens the notes field (placeholder `Add notes on this design…`); Enter
+  or Esc leave it and keep the text. The hint gains `n to add notes`.
+    - The chosen preview and the notes are sent as annotations. Notes also
+  appear on the review tab.
+    - Multi-select questions ignore previews.
+
+  **2. `web_fetch` domain safety check** (`internal/web/preflight.go`)
+  - Runs after the cache lookup and before the fetch. It calls
+  `https://api.anthropic.com/api/web/domain_info?domain=<host>` with a 10 s
+  request timeout and 30 s overall, as Claude Code does.
+  - `can_fetch: true` allows the fetch. Allowed hosts are remembered for 5
+  minutes, up to 128.
+  - Any other 200 answer refuses with `sxh is unable to fetch from <host>`.
+  Model-facing texts name sxh rather than Claude Code, per the existing owner
+  decision.
+  - No verdict (network error, timeout, other status) gives Claude Code's
+  `Unable to verify if domain <host> is safe to fetch. …`. HTTP 429 gives Claude
+  Code's rate-limit text, with `web_fetch` as the tool name.
+  - New settings:
+    - `web.fetch.skip_preflight` (Claude Code's `skipWebFetchPreflight`) or
+  `SXH_SKIP_WEBFETCH_PREFLIGHT` turns the check off;
+    - `web.fetch.preflight_url` points it at another service.
+  - Documented in `docs/configuration.md` and `docs/tools.md`.
+
+  **Docs:** requirement rows TOOL-60..64 added to
+  `docs/tui/research/requirements.md`; `docs/tui/traceability.json` gained only
+  appended entries; `docs/tui/traceability.md` regenerated. In the cc-parity
+  studies, `tool-audit.md` §2.6 now marks preview/annotations aligned and keeps
+  kind text/number as future, and in `web-tools.md` §3 item 1 now says the
+  domain check is aligned.
+
+  **Tests**
+  - New tests pass:
+    - `internal/web`: TestDomainPreflight and TestDomainCheckCacheBounds,
+  against an httptest stand-in, never the real endpoint;
+    - `internal/interactions`: TestQuestionPreviewsAndAnnotations;
+    - `internal/tui/dialogs`: TestQuestionPreviewSideBySide,
+  TestQuestionPreviewStacked, TestQuestionPreviewNotesAndAnnotations,
+  TestQuestionPreviewMultiSelectIgnored;
+    - `internal/tui/app`: TestGoldenQuestionPreview (new goldens at 120x40,
+  80x24, 60x20, 40x12) and TestQuestionPreviewAnswer, which checks the exact
+  `interaction.answer` JSON.
+  - `gofmt -l .` printed nothing; `go vet ./...` and `go build ./...` passed.
+  - The full `go test ./...` run, with other worktrees building at the same
+  time, failed in 4 packages:
+    - `internal/agents` TestStalledRunningTurn;
+    - `internal/server` hit the 10-minute package timeout;
+    - `internal/tui/app` TestL2DoubleCtrlCRestoresTerminal and
+  TestGoldenStatuslineFooter/60x20;
+    - `tests/tui` TestFirstRunWithoutProvider (`sxh-daemon did not become
+  healthy within 5s`) and TestCtrlCTwiceExitsAndRestoresTerminal (exit code -1).
+  - Rerun on their own with `-count=1`, every one passed:
+    - `internal/agents` ok 6.8s;
+    - `internal/tui/app` ok 1.6s;
+    - each of the two `tests/tui` tests ok;
+    - the whole `internal/server` package ok in 353s with `-timeout 25m`.
+  - None of these tests touches the code I changed.
+
+  **Not done**
+  - Claude Code's text and number questions, `title` and `unanswered`
+  annotations, and HTML preview format are not ported (left as "future" in the
+  audit).
+  - Previews are shown as monospace text, not re-rendered as Markdown.
+  - At 40x12 the notes line does not fit on screen.
+  - No live tmux run against the gateway was done for these features.
+
+● All four branches are done. I'll merge them in this order: toolsearch
+  (v0.1.13), cmdnoarg (v0.1.14), worktree (v0.1.15), askweb (v0.1.16). The
+  v0.1.13 checks are still running.
+
+  The domain check is on by default. That matches Claude Code, so I'm keeping it
+  on and will raise it with you in the final report.
+
+✻ Churned for 6s · done 5:41 PM
+
+● Agent "AskUserQuestion previews + web check" is waiting on its own background
+  work · 1h 23m 47s
+
+● That notice repeats the askweb agent's earlier report, so nothing has changed.
+  I'm still waiting for the v0.1.13 checks to finish.
+
+✻ Worked for 6s · done 5:41 PM
+
+● Agent "AskUserQuestion previews + web check" is waiting on its own background
+  work · 1h 23m 55s
+
+● Background command "Bump version and run acceptance checks" completed (exit
+  code 0)
+
+  Read 1 file (ctrl+o to expand)
+
+● All checks passed for v0.1.13. Committing, pushing and tagging it, then
+  merging cmdnoarg.
+
+● Bash(git add VERSION internal/version/version.go && git commit -qm "v0.1.13:
+      rarely used built-ins deferred behind ToolSearch…)
+  ⎿  tagged
+     Auto-merging docs/tui/research/requirements.md
+     CONFLICT (content): Merge conflict in docs/tui/research/requirements.m
+     … +56 lines (ctrl+o to expand)
+  ⎿  Deleted /root/golang_projects/sxh/internal/tui/app/testdata/golden/add
+     -dir-list_120x40.ansi.golden -40
+  ⎿  Deleted /root/golang_projects/sxh/internal/tui/app/testdata/golden/add
+     -dir-list_120x40.plain.golden -40
+  ⎿  Deleted /root/golang_projects/sxh/internal/tui/app/testdata/golden/add
+     -dir-list_40x12.ansi.golden -12
+  ⎿  Deleted /root/golang_projects/sxh/internal/tui/app/testdata/golden/add
+     -dir-list_40x12.plain.golden -12
+  ⎿  Deleted /root/golang_projects/sxh/internal/tui/app/testdata/golden/add
+     -dir-list_60x20.ansi.golden -20
+  ⎿  … +46 files changed
+     /root/golang_projects/sxh/internal/tui/app/testdata/golden/add-dir-lis
+     t_60x20.plain.golden (deleted)
+     /root/golang_projects/sxh/internal/tui/app/testdata/golden/add-dir-lis
+     t_80x24.ansi.golden (deleted)
+     /root/golang_projects/sxh/internal/tui/app/testdata/golden/add-dir-lis
+     t_80x24.plain.golden (deleted)
+     +43 more
+  ⎿  (a git step in this command can move the working tree, so these may be
+     its changes, not edits) (ctrl+o to expand)
+
+● Conflicts are only in the shared requirement docs. I'll resolve them by
+  keeping both sides.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Bash(mkdir -p $CLAUDE_JOB_DIR/tmp/bin && cat >
+      $CLAUDE_JOB_DIR/tmp/bin/keepboth.py <<'EOF'
+      # keepboth.py FILE [SEP]: resolve every conflict hunk as ours + SEP +
+      thei…)
+  ⎿  docs/tui/research/requirements.md hunks: 1
+     docs/tui/traceability.json hunks: 1
+     Updated 1 path from the index
+     … +23 lines (ctrl+o to expand)
+  ⎿  Updated /root/golang_projects/sxh/docs/tui/research/requirements.md -3
+  ⎿  Updated /root/golang_projects/sxh/docs/tui/traceability.json +1 -3
+  ⎿  Updated /root/golang_projects/sxh/docs/tui/traceability.md +2 -5
+  ⎿  (a git step in this command can move the working tree, so these may be
+     its changes, not edits) (ctrl+o to expand)
+● Both conflicts are resolved. Bumping to 0.1.14 and running the full checks.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Meanwhile, I'm checking that the v0.1.13 release workflow ran:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● v0.1.13 is tagged and pushed, and its release build is running on GitHub.
+
+  The command-parity branch is merged as v0.1.14. Its only conflicts were in the
+  shared requirement and traceability files, where I kept both sides. The full
+  checks for v0.1.14 are running now. After that I'll merge the worktree branch
+  as v0.1.15 and the askweb branch as v0.1.16.
+
+✻ Cooked for 11m 37s · done 5:44 PM
+
+● Goal check-in: background work still running
+
+● Five of those background shells are left over from the agents, which have all
+  finished, so I'll stop them. The v0.1.14 checks (ba0ipfydm) are still running.
+
+● Stop Task
+  ⎿  cd ~/.local/share/claude/versions/; f=2.1.336; ls -la $f; grep -a -o
+     '.\{600\}domain_info.\{1500\}' $f | head -c 6000 · stopped
+
+● Stop Task
+  ⎿  f=/root/.local/share/claude/versions/2.1.336; grep -a -o ".\{300\}Load
+     the tool first.\{300\}" $f | head -2; echo ----; grep -a -o
+     ".\{100\}was not sent to the… · stopped
+
+● Stop Task
+  ⎿  until ! pgrep -f "go test ./internal/tui/..." >/dev/null; do sleep 5;
+     done; cat /tmp/claude-1002/-root-golang-projects-sxh/cf3656b6-836b-4ad
+     5-926d-c99969a9e695/… · stopped
+
+● Stop Task
+  ⎿  until [ -s /tmp/claude-1002/-root-golang-projects-sxh/cf3656b6-836b-4a
+     d5-926d-c99969a9e695/tasks/blylp5do6.output ] && ! pgrep -f "run
+     TestDaemonOutputStyle" >/… · stopped
+
+● Stop Task
+  ⎿  until ! pgrep -f "run TestDaemonOutputStyle|TestDaemonAddDir"
+     >/dev/null && [ -s /tmp/claude-1002/-root-golang-projects-sxh/cf3656b6
+     -836b-4ad5-926d-c99969a9e695… · stopped
+
+● I stopped the five leftover background shells the agents had left behind. Each
+  one was a search or a wait on a test run that's no longer needed. The only
+  job still running is the v0.1.14 check run.
+
+✻ Baked for 21s · done 5:47 PM
+
+● Agent "/output-style /add-dir /rewind parity" finished · 1h 30m 39s
+
+● Agent "AskUserQuestion previews + web check" finished · 1h 30m 39s
+
+● Agent "ToolSearch deferred built-ins" finished · 1h 30m 41s
+
+● All four agents have now finished. Their reports came in earlier, so these
+  notices add nothing new. I'm still waiting for the v0.1.14 checks.
+
+✻ Sautéed for 25s · done 5:47 PM
+
+● Background command "Bump to 0.1.14 and run acceptance checks" completed (exit
+  code 0)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Checks pass. Committing v0.1.14, tagging it and merging the worktree branch.
+
+● Bash(git add -A docs internal VERSION && git commit -qm "v0.1.14:
+      /output-style, /add-dir, /rewind and /cd as Claude Code does them…)
+  ⎿  tagged
+     Auto-merging docs/cc-parity/tool-audit.md
+     Auto-merging docs/tui/research/requirements.md
+     … +11 lines (ctrl+o to expand)
+  ⎿  Updated /root/golang_projects/sxh/docs/cc-parity/tool-audit.md +45 -11
+  ⎿  Updated /root/golang_projects/sxh/docs/protocol/agents.md +12 -1
+  ⎿  Updated /root/golang_projects/sxh/docs/protocol/workspace.md +52
+  ⎿  Updated /root/golang_projects/sxh/docs/tools.md +1
+  ⎿  Updated /root/golang_projects/sxh/docs/tui/research/requirements.md +8
+  ⎿  … +27 files changed
+     /root/golang_projects/sxh/docs/tui/traceability.json
+     /root/golang_projects/sxh/docs/tui/traceability.md
+     /root/golang_projects/sxh/internal/agents/worktree_l3_test.go
+     +24 more
+  ⎿  (a git step in this command can move the working tree, so these may be
+     its changes, not edits) (ctrl+o to expand)
+
+  Searched for 1 pattern (ctrl+o to expand)
+
+● Bash(python3 -I $CLAUDE_JOB_DIR/tmp/bin/keepboth.py
+      docs/tui/research/requirements.md && python3 -I
+      $CLAUDE_JOB_DIR/tmp/bin/keepboth.py docs/tui/traceability.json '…)
+  ⎿  docs/tui/research/requirements.md hunks: 1
+     docs/tui/traceability.json hunks: 1
+     Updated 1 path from the index
+     … +5 lines (ctrl+o to expand)
+  ⎿  Updated /root/golang_projects/sxh/docs/tui/research/requirements.md -3
+  ⎿  Updated /root/golang_projects/sxh/docs/tui/traceability.json +1 -3
+  ⎿  Updated /root/golang_projects/sxh/docs/tui/traceability.md +2 -12
+  ⎿  Updated /root/golang_projects/sxh/VERSION +1 -1
+  ⎿  Updated /root/golang_projects/sxh/internal/version/version.go +1 -1
+  ⎿  (a git step in this command can move the working tree, so these may be
+     its changes, not edits) (ctrl+o to expand)
+
+● The conflicts are resolved and the version is bumped to 0.1.15. The ToolSearch
+  deferred list already names enter_worktree/exit_worktree. Running the checks:
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● v0.1.14 is tagged and pushed. The v0.1.13 release published, and v0.1.14's
+  release build is running.
+
+  I merged the worktree branch as v0.1.15. As before, the only conflicts were in
+  the requirement and traceability files, and I kept both sides. Its full
+  checks are running now. The askweb branch will follow as v0.1.16.
+
+✻ Brewed for 31s · done 5:51 PM
+
+● Background command "Run acceptance checks for v0.1.15" completed (exit code 0)
+
+  Searched for 1 pattern, read 1 file (ctrl+o to expand)
+● One latency test failed. I'm rerunning it on its own to see whether it's
+  machine load:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● It passed 3 times out of 3 when run alone. The failure happened under load,
+  and this branch doesn't touch the event-lane code. Committing and tagging
+  v0.1.15, then merging askweb.
+
+● Bash(git commit -qm "v0.1.15: enter_worktree/exit_worktree move the session;
+      task isolation: worktree…)
+  ⎿  tagged
+     Auto-merging docs/cc-parity/tool-audit.md
+     Auto-merging docs/configuration.md
+     … +18 lines (ctrl+o to expand)
+  ⎿  Updated /root/golang_projects/sxh/docs/cc-parity/tool-audit.md +2 -1
+  ⎿  Updated /root/golang_projects/sxh/docs/cc-parity/web-tools.md +15 -6
+  ⎿  Updated /root/golang_projects/sxh/docs/configuration.md +15 -1
+  ⎿  Updated /root/golang_projects/sxh/docs/protocol/interactions.md +25 -3
+  ⎿  Updated /root/golang_projects/sxh/docs/tools.md +1 -1
+  ⎿  … +25 files changed
+     /root/golang_projects/sxh/docs/tui/research/requirements.md
+     /root/golang_projects/sxh/docs/tui/traceability.json
+     /root/golang_projects/sxh/docs/tui/traceability.md
+     +22 more
+  ⎿  (a git step in this command can move the working tree, so these may be
+     its changes, not edits) (ctrl+o to expand)
+
+● Bash(python3 -I $CLAUDE_JOB_DIR/tmp/bin/keepboth.py
+      docs/tui/research/requirements.md && python3 -I
+      $CLAUDE_JOB_DIR/tmp/bin/keepboth.py docs/tui/traceability.json '…)
+  ⎿  docs/tui/research/requirements.md hunks: 1
+     docs/tui/traceability.json hunks: 1
+     Updated 1 path from the index
+     … +4 lines (ctrl+o to expand)
+  ⎿  Updated /root/golang_projects/sxh/docs/tui/research/requirements.md -3
+  ⎿  Updated /root/golang_projects/sxh/docs/tui/traceability.json +1 -3
+  ⎿  Updated /root/golang_projects/sxh/docs/tui/traceability.md +2 -12
+  ⎿  Updated /root/golang_projects/sxh/VERSION +1 -1
+  ⎿  Updated /root/golang_projects/sxh/internal/version/version.go +1 -1
+  ⎿  (a git step in this command can move the working tree, so these may be
+     its changes, not edits) (ctrl+o to expand)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● v0.1.15 is tagged and pushed. The askweb branch is merged as v0.1.16 after the
+  same keep-both-sides fix in the requirement and traceability files. Its full
+  checks are running now.
+
+✻ Churned for 44s · done 5:58 PM
+
+● Background command "Run acceptance checks for v0.1.16" completed (exit code 0)
+
+  Searched for 1 pattern, ran 1 shell command (ctrl+o to expand)
+
+● It passes 10 times out of 10 alone. But the worktree merge changed finishRun
+  in agents.go, so I'll stress this test before calling it noise:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● It passed 180 runs across 1, 2 and 8 CPUs, and 20 more with the race detector.
+  So the failure was load timing, not a regression. Committing and tagging
+  v0.1.16:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● v0.1.13 through v0.1.15 are published, and while v0.1.16 builds I'm running a
+  live check of the merged features on the gateway. web_fetch is now deferred
+  behind a domain check, so the model must load it via ToolSearch first. 
+  · summary
+
+  Searched for 3 patterns, ran 3 shell commands (ctrl+o to expand)
+
+● Running a live gateway check of the merged features; fixing the provider
+  config for the throwaway daemon.
+
+  Ran 3 shell commands (ctrl+o to expand)
+
+● The live run answered "Example Domain". I'll confirm from the session database
+  that it went through ToolSearch and then web_fetch:
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● The run went through ToolSearch select:web_fetch and then web_fetch, with the
+  domain check on, and returned the right title. Stopping the throwaway daemon
+  and checking the v0.1.16 release:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now writing the PROGRESS.md and ANSWERS.md entries while v0.1.16 builds:
+
+● Bash(python3 - <<'EOF'
+      p="PROGRESS.md"; s=open(p).read()…)
+  ⎿  0d3a4a8 v0.1.16: AskUserQuestion previews and annotations; web_fetch d
+     omain safety check
+  ⎿  Updated /root/golang_projects/sxh/PROGRESS.md +8
+       4  Newest entry first. Plan and ownership: `docs/tui/plan.md`. Req
+          uirement status:
+       5  `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUD
+          E.md`.
+       6  
+       7 +## 2026-12-06 18:15 CET: remaining tool gaps merged (v0.1.13 to
+         + v0.1.16)                                                      
+       8 +                                                               
+       9 +**Landed on `main`:** `worktree-agent-toolsearch` (v0.1.13: rar
+         +ely used built-ins deferred behind ToolSearch, `tools.defer_bui
+         +ltins`; TOOL-55..59), `worktree-agent-cmdnoarg` (v0.1.14: /outp
+         +ut-style list, /add-dir dialog, silent /rewind, /add-dir and /c
+         +d texts; TOOL-65..69), `worktree-agent-worktree` (v0.1.15: `ent
+         +er_worktree`/`exit_worktree` move the session, `task` `isolatio
+         +n: "worktree"`; TOOL-50..54), `worktree-agent-askweb` (v0.1.16:
+         + `ask_user_question` previews and annotations, `web_fetch` doma
+         +in safety check; TOOL-60..64). Implementers ran on Fable. Confl
+         +icts only in requirements.md and traceability.json/md, resolved
+         + by keeping both sides.                                        
+      10 +                                                               
+      11 +**Tests:** gofmt, vet and build clean for each version. `go tes
+         +t ./...`: v0.1.13 and v0.1.14 fully green; v0.1.15 failed only 
+         +`TestEventLanesLag` (latency threshold, under load; 3/3 alone),
+         + v0.1.16 only `TestParentPollingIsRefusedAndNoticeIsSingle` (lo
+         +ad timing; 180 runs at -cpu 1,2,8 and 20 with -race pass). Live
+         + on the gateway (gpt-6-luna): the model loaded `web_fetch` with
+         + ToolSearch `select:web_fetch`, the domain check passed, and it
+         + returned "Example Domain".                                    
+      12 +                                                               
+      13 +**Decisions:** `web_fetch`'s domain check is on by default, as 
+         +in Claude Code (`web.fetch.skip_preflight` turns it off). New r
+         +ule: always commit and push often.                             
+      14 +                                                               
+      15  ## 2026-12-06 12:52 CET: tool alignment merged (v0.1.9 to v0.1.
+          12)
+      16  
+      17  **Landed on `main`:** `worktree-agent-readnb` (v0.1.9: read_fil
+          e/Read, search_files/Glob, notebook_edit; TOOL-20..27), `worktr
+          ee-agent-web` (v0.1.10: web_fetch, web_search; TOOL-10..17), `w
+          orktree-agent-toolaudit` (v0.1.11: remaining tools, enter_plan_
+          mode, Claude Code call aliases; TOOL-30..41), `worktree-agent-l
+          ocalrec` (v0.1.12: twenty slash commands keep their outcomes as
+           Claude Code does; feature local_command_display). Merge confli
+          cts in requirements.md, traceability.json, tools.md, loop.go an
+          d aliases.go were resolved by keeping both sides.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● All four releases are published. Recording the answer in ANSWERS.md and
+  pushing:
+
+● Bash(python3 - <<'EOF'
+      p="ANSWERS.md"; s=open(p).read()…)
+  ⎿  a1378d1 PROGRESS.md, ANSWERS.md: remaining tool gaps merged (v0.1.13 t
+     o v0.1.16)
+  ⎿  Updated /root/golang_projects/sxh/ANSWERS.md +17
+       3  Every answer given to the project owner in the chat is also rec
+          orded here,
+       4  newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to 
+          the owner").
+       5  
+       6 +## 2026-12-06 18:25 CET (finished: the remaining tool gaps)    
+       7 +                                                               
+       8 +**Owner:** Read 06-12-2026-2313.txt and finish where you left o
+         +ff.                                                            
+       9 +                                                               
+      10 +The four gaps left after v0.1.12 are closed and released as v0.
+         +1.13 to v0.1.16 (Linux and macOS, amd64 and arm64). The impleme
+         +nters ran on Fable this time.                                  
+      11 +                                                               
+      12 +- **v0.1.13, ToolSearch deferral:** rarely used built-ins (todo
+         +, cron, plan mode, monitor, process_stop, notebook_edit, web_fe
+         +tch, web_search, send_message, worktree tools) are left out of 
+         +the first request and announced by name; the model loads them w
+         +ith ToolSearch, as in Claude Code. `tools.defer_builtins: false
+         +` turns it off.                                                
+      13 +- **v0.1.14, commands:** `/output-style` with no argument print
+         +s Claude Code's list; `/add-dir` with no path opens the "Add di
+         +rectory to workspace" dialog; a clean `/rewind` shows nothing; 
+         +`/add-dir` and `/cd` use Claude Code's texts.                  
+      14 +- **v0.1.15, worktrees:** new `enter_worktree`/`exit_worktree` 
+         +(EnterWorktree/ExitWorktree) move the session (root, shell cwd,
+         + file state) into `.sxh-worktrees/<name>` and back; `exit_workt
+         +ree remove` refuses with changes unless `discard_changes`. `tas
+         +k` accepts `isolation: "worktree"` (an unchanged worktree is re
+         +moved) and `name`.                                             
+      15 +- **v0.1.16, questions and fetch:** `ask_user_question` options
+         + take a `preview`, shown side by side in the TUI (stacked when 
+         +narrow), and the answer carries notes and the chosen preview as
+         + annotations. `web_fetch` runs Claude Code's domain safety chec
+         +k first.                                                       
+      16 +                                                               
+      17 +**Checks:** gofmt, vet and build clean. `go test ./...` was gre
+         +en for v0.1.13 and v0.1.14. For v0.1.15 and v0.1.16 one timing 
+         +test failed in each full run under load (`TestEventLanesLag`, `
+         +TestParentPollingIsRefusedAndNoticeIsSingle`); both pass alone,
+         + the second over 180 runs and 20 race runs. Live on the gateway
+         +: the model loaded `web_fetch` with ToolSearch, the domain chec
+         +k passed, and the fetch answered "Example Domain".             
+      18 +                                                               
+      19 +**Decision for you:** the domain check is on by default, as in 
+         +Claude Code, so each new host first calls `api.anthropic.com`; 
+         +offline it refuses fetches until `web.fetch.skip_preflight` (or
+         + `SXH_SKIP_WEBFETCH_PREFLIGHT=1`) is set. Say if you want it of
+         +f by default.                                                  
+      20 +                                                               
+      21 +**Still different** (listed in `docs/cc-parity/`): deferred nam
+         +es go in the system prompt, not a system-reminder; `select:` ne
+         +eds sxh names; no Tab completion in the /add-dir dialog and no 
+         +"remember" prompt for `/add-dir <path>`; `/cd` moves only the s
+         +hell; new worktrees start from HEAD (no `worktree.baseRef`), an
+         +d `exit_worktree` does not check for running background tasks; 
+         +text/number questions and HTML previews are not ported.        
+      22 +                                                               
+      23  ## 2026-12-06 17:15 CET (where the worktrees are)
+      24  
+      25  **Owner:** Tell me where are the worktrees located.
+
+● I finished the work from 06-12-2026-2313.txt. The four tool gaps left after
+  v0.1.12 are closed and released as v0.1.13 to v0.1.16, each published for
+  Linux and macOS on amd64 and arm64. Fable worked this time, so all four
+  implementers ran on it.
+
+  - v0.1.13, ToolSearch: rarely used built-in tools now stay out of the model's
+    first request, and the model loads them with ToolSearch when it needs them,
+    as in Claude Code. These include the todo, cron, plan-mode, monitor and
+    notebook tools, web fetch and search, and the worktree tools. Setting
+    tools.defer_builtins: false turns this off.
+  - v0.1.14, commands:
+    - /output-style with no argument prints the list of styles.
+    - /add-dir with no path opens a dialog asking for a directory.
+    - A clean /rewind shows nothing.
+    - /add-dir and /cd use Claude Code's texts.
+  - v0.1.15, worktrees:
+    - New enter_worktree and exit_worktree move the whole session into a
+      worktree and back: its root folder, the shell's working directory and what
+      it has read.
+    - Removing a worktree with uncommitted changes is refused unless
+      discard_changes is set.
+    - Subagents accept isolation: "worktree", and a worktree the subagent didn't
+      change is removed afterwards.
+  - v0.1.16, questions and web fetch: ask_user_question options can carry
+    previews, shown side by side in the TUI, and you can add notes to an answer.
+    web_fetch now runs Claude Code's domain safety check before fetching.
+
+  Checks:
+  - gofmt, vet and build are clean for every version.
+  - go test ./... passed fully for v0.1.13 and v0.1.14.
+  - For v0.1.15 and v0.1.16, one timing test failed in each full run while the
+    machine was busy: TestEventLanesLag and
+    TestParentPollingIsRefusedAndNoticeIsSingle. Both pass when run alone. The
+    second also passed 180 times across 1, 2 and 8 CPUs, plus 20 runs with the
+    race detector.
+  - I ran a live check of the released code against the local gateway. The model
+    loaded web_fetch through ToolSearch, the domain check passed, and the fetch
+    returned the right page title, "Example Domain".
+
+  Decision for you: the domain check is on by default, as in Claude Code. Each
+  new host is first checked with api.anthropic.com, so on an offline network
+  every fetch is refused until you set web.fetch.skip_preflight. Tell me if you
+  want it off by default; it's a one-line change.
+
+  Still different from Claude Code (each is listed in docs/cc-parity/):
+  - ToolSearch select: takes sxh's tool names, not Claude Code's.
+  - The /add-dir dialog has no Tab completion.
+  - /add-dir <path> doesn't ask whether to remember the directory.
+  - /cd moves only the shell, not the whole session.
+  - New worktrees always start from the current commit, and exit_worktree
+    doesn't check for running background tasks.
+  - Questions that take typed text or numbers, and HTML previews, are not
+    ported.
+
+  Also done this session:
+  - The rule to always commit and push often is now in CLAUDE.md and AGENTS.md,
+    and every running agent was sent it.
+  - /tmp has space again, so test runs work normally.
+
+  PROGRESS.md and ANSWERS.md are updated and pushed to main (commit a1378d1).
+
+✔ Goal achieved (2h · 1 turn · 317.3k tokens) (ctrl+o to expand)
+
+✻ Cogitated for 9m 41s · done 6:14 PM
+
+❯ /goal Don't spawn subagents, align these with claude code behaviour: Still    
+different from Claude Code (each is listed in                                   
+  docs/cc-parity/):                                                             
+  - ToolSearch select: takes sxh's tool names, not Claude Code's.               
+  - The /add-dir dialog has no Tab completion.                                  
+  - /add-dir <path> doesn't ask whether to remember the                         
+    directory.                                                                  
+  - /cd moves only the shell, not the whole session.                            
+  - New worktrees always start from the current commit, and                     
+    exit_worktree doesn't check for running background tasks.                   
+  - Questions that take typed text or numbers, and HTML previews,               
+    are not ported.                                                             
+  ⎿  Goal set: Don't spawn subagents, align these with claude code behaviour:
+     Still different from Claude Code (each is listed in
+       docs/cc-parity/):
+     - ToolSearch select: takes sxh's tool names, not Claude Code's.
+     - The /add-dir dialog has no Tab completion.
+     - /add-dir <path> doesn't ask whether to remember the
+       directory.
+     - /cd moves only the shell, not the whole session.
+     - New worktrees always start from the current commit, and
+       exit_worktree doesn't check for running background tasks.
+     - Questions that take typed text or numbers, and HTML previews,
+       are not ported.
+
+● Goal noted: I'll close those six Claude Code differences myself, without
+  subagents. I'm working on a branch in a new worktree and will merge and
+  release it per the rules. Setting up:
+
+  Ran 1 shell command (ctrl+o to expand)
+● Starting with gap 1: ToolSearch select: with Claude Code names.
+
+  Searched for 1 pattern, ran 4 shell commands (ctrl+o to expand)
+
+● module already depends on builtin indirectly, so it can import it without
+  creating a cycle. I'll add a lookup from Claude Code name to sxh tool and use
+  it in select: and in keyword ranking:
+
+● Bash(cat >> internal/tools/builtin/aliases.go <<'EOF'…)
+  ⎿                  for _, cc := range builtin.ClaudeCodeNames(d.Name) {
+                             name += " " + strings.ToLower(cc)
+                     }
+     … +22 lines (ctrl+o to expand)
+  ⎿  Updated internal/tools/builtin/aliases.go +38
+      120          raw, _ := json.Marshal(out)
+      121          return raw
+      122  }
+      123 +                                                              
+      124 +// ClaudeCodeTarget returns the sxh tool that Claude Code's to
+          +ol name                                                       
+      125 +// stands for ("TodoWrite" -> "todo_write"), so that ToolSearc
+          +h                                                             
+      126 +// "select:TodoWrite" loads todo_write (TOOL-70). Claude Code'
+          +s Edit,                                                       
+      127 +// Write and Grep are sxh's edit_file, write_file and search_t
+          +ext.                                                          
+      128 +func ClaudeCodeTarget(name string) (string, bool) {           
+      129 +        if a, ok := claudeCodeAliases[name]; ok {             
+      130 +                return a.Target, true                         
+      131 +        }                                                     
+      132 +        if t, ok := claudeCodeFileNames[name]; ok {           
+      133 +                return t, true                                
+      134 +        }                                                     
+      135 +        return "", false                                      
+      136 +}                                                             
+      137 +                                                              
+      138 +// ClaudeCodeNames returns Claude Code's names of an sxh tool.
+      139 +func ClaudeCodeNames(target string) []string {                
+      140 +        var out []string                                      
+      141 +        for n, a := range claudeCodeAliases {                 
+      142 +                if a.Target == target {                       
+      143 +                        out = append(out, n)                  
+      144 +                }                                             
+      145 +        }                                                     
+      146 +        for n, t := range claudeCodeFileNames {               
+      147 +                if t == target {                              
+      148 +                        out = append(out, n)                  
+      149 +                }                                             
+      150 +        }                                                     
+      151 +        return out                                            
+      152 +}                                                             
+      153 +                                                              
+      154 +// claudeCodeFileNames are Claude Code tool names whose sxh to
+          +ol takes                                                      
+      155 +// the same role under another name but is not a call alias.  
+      156 +var claudeCodeFileNames = map[string]string{                  
+      157 +        "Edit":  "edit_file",                                 
+      158 +        "Write": "write_file",                                
+      159 +        "Grep":  "search_text",                               
+     … +1 line (ctrl+o to expand)
+  ⎿  Updated internal/extensions/module/mcp_toolsearch.go +15 -2
+      13          "github.com/sxh-io/sxh/internal/domain/conversation"
+      14          "github.com/sxh-io/sxh/internal/runtime/agent"
+      15          "github.com/sxh-io/sxh/internal/tools"
+      16 +        "github.com/sxh-io/sxh/internal/tools/builtin"         
+      17  )
+      18  
+      19  // Deferred MCP tool definitions (EXT-10, Claude Code's tool se
+          arch).
+     ...
+      461                                  continue
+      462                          }
+      463                          seen[n] = true
+      463 -                        if d, ok := byName[n]; ok {           
+      464 +                        d, ok := byName[n]                    
+      465 +                        if !ok {                              
+      466 +                                // Claude Code's name of an sx
+          +h tool (TOOL-70).                                             
+      467 +                                if t, isCC := builtin.ClaudeCo
+          +deTarget(n); isCC {                                           
+      468 +                                        d, ok = byName[t]     
+      469 +                                }                             
+      470 +                        }                                     
+      471 +                        if ok && !seen["\x00"+d.Name] {       
+      472 +                                seen["\x00"+d.Name] = true    
+      473                                  matched = append(matched, d)
+      465 -                        } else {                              
+      474 +                        } else if !ok {                       
+      475                                  missing = append(missing, n)
+      476                          }
+      477                  }
+     ...
+      492          var list []scored
+      493          for _, d := range defs {
+      494                  name, desc := strings.ToLower(d.Name), strings
+           .ToLower(d.Description)
+      495 +                // Claude Code's names count as names (TOOL-70
+          +).                                                            
+      496 +                for _, cc := range builtin.ClaudeCodeNames(d.N
+          +ame) {                                                        
+      497 +                        name += " " + strings.ToLower(cc)     
+      498 +                }                                             
+      499                  ok := true
+      500                  for _, r := range required {
+      501                          if !strings.Contains(name, r) {
+
+● Adding a test:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Bash(cat >> internal/extensions/module/mcp_toolsearch_test.go <<'EOF'…)
+  ⎿  ok      github.com/sxh-io/sxh/internal/extensions/module        9.766s
+     ok      github.com/sxh-io/sxh/internal/tools/builtin    4.809s
+  ⎿  Updated internal/extensions/module/mcp_toolsearch_test.go +18
+       95                  t.Fatalf("channel text = %q, want %q", got, wa
+           nt)
+       96          }
+       97  }
+       98 +                                                              
+       99 +// TOOL-70: select and keyword queries take Claude Code's tool
+          + names.                                                       
+      100 +func TestSearchToolsClaudeCodeNames(t *testing.T) {           
+      101 +        defs := defsFor("todo_write", "cron_list", "web_fetch"
+          +, "notebook_edit", "process_stop")                            
+      102 +        m, missing := searchTools(defs, "select:TodoWrite,Cron
+          +List,WebFetch,todo_write,Nope", 10)                           
+      103 +        if got := names(m); !reflect.DeepEqual(got, []string{"
+          +todo_write", "cron_list", "web_fetch"}) || !reflect.DeepEqual(
+          +missing, []string{"Nope"}) {                                  
+      104 +                t.Fatalf("select by Claude Code names = %v mis
+          +sing %v", got, missing)                                       
+      105 +        }                                                     
+      106 +        if m, _ = searchTools(defs, "select:TaskStop,NotebookE
+          +dit", 10); !reflect.DeepEqual(names(m), []string{"process_stop
+          +", "notebook_edit"}) {                                        
+      107 +                t.Fatalf("select TaskStop,NotebookEdit = %v", 
+          +names(m))                                                     
+      108 +        }                                                     
+      109 +        if m, _ = searchTools(defs, "+taskstop", 5); !reflect.
+          +DeepEqual(names(m), []string{"process_stop"}) {               
+      110 +                t.Fatalf("+taskstop = %v", names(m))          
+      111 +        }                                                     
+      112 +        if m, _ = searchTools(defs, "webfetch", 5); len(m) == 
+          +0 || m[0].Name != "web_fetch" {                               
+      113 +                t.Fatalf("webfetch = %v", names(m))           
+      114 +        }                                                     
+      115 +}                                                             
+
+  Searched for 1 pattern, ran 1 shell command (ctrl+o to expand)
+
+● Bash(python3 - <<'EOF'
+      p="docs/protocol/extensions.md"; s=open(p).read()…)
+  ⎿  docs/cc-parity/agents-hub-parity.md:80:| Unnamed session label | First
+      three words of the prompt and `…` | The prompt (dispatch sets the nam
+     e) | Difference kept (sxh names the session at dispatch) |
+     … +10 lines (ctrl+o to expand)
+  ⎿  Updated docs/protocol/extensions.md +3 -1
+      485    …".
+      486  - The `ToolSearch` tool `{query, max_results?}` finds tools: `
+           select:a,b`
+      487    picks exact names, keywords rank names and descriptions (`+t
+           erm` requires
+      488 -  the term in the name; default 5 results). The result is a `<
+          -functions>`                                                   
+      488 +  the term in the name; default 5 results). Claude Code's tool
+          + names work in                                                
+      489 +  both (`select:TodoWrite` loads `todo_write`, `+taskstop` fin
+          +ds                                                            
+      490 +  `process_stop`). The result is a `<functions>`              
+      491    block with one `<function>{"description": …, "name": …, "par
+           ameters":
+      492    …}</function>` line per tool.
+      493  - A tool returned by `ToolSearch` is loaded for the rest of th
+           e session: its
+
+  Searched for 1 pattern (ctrl+o to expand)
+
+● Gap 1 (ToolSearch accepting Claude Code names) is coded and tested. Now
+  updating the audit doc where the difference was recorded.
+
+  Searched for 1 pattern, ran 1 shell command (ctrl+o to expand)
+
+● Bash(python3 - <<'EOF'
+      p="docs/cc-parity/tool-audit.md"; s=open(p).read()…)
+  ⎿  remote:
+     2c36c52 ToolSearch: select and keyword queries take Claude Code's tool
+      names (TOOL-70)
+  ⎿  Updated docs/cc-parity/tool-audit.md +2
+      229    the worktree tools. They are left out of the model request a
+           nd announced
+      230    with Claude Code's deferred-tools text; `ToolSearch` loads t
+           hem; a call
+      231    before loading gets Claude Code's "Load the tool first" hint
+           .
+      232 +  `select:` and keyword queries also take Claude Code's names 
+      233 +  (`select:TodoWrite`, `+taskstop`; TOOL-70).                 
+      234    `tools.defer_builtins: false` turns it off; `tools.list` sti
+           ll lists every
+      235    tool. Remaining differences: Claude Code announces the names
+            in a system
+      236    reminder message, sxh in a system-prompt section (as for MCP
+            tools); and
+
+● Gap 2: worktree base ref and the background-task check in exit_worktree. First
+  I'll read Claude Code's actual behaviour from its bundle:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Claude's EnterWorktree description says worktree.baseRef defaults to fresh,
+  branching from origin/<default-branch>, while head branches from the current
+  local HEAD. I'm searching the bundle for the fallback text next. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Stop Task
+  ⎿  f=/root/.local/share/claude/versions/2.1.336; grep -a -o '.\{1200\}To
+     start worktrees from your current HEAD instead.\{200\}' $f | head -1 |
+     tr -c '[:print:]\n'… · stopped
+
+  Ran 3 shell commands (ctrl+o to expand)
+
+● Part of the bundle is readable JavaScript. Reading the create flow around
+  origin_default:
+
+  Ran 5 shell commands (ctrl+o to expand)
+
+● The fresh logic uses origin/<default> when it's present and recent enough,
+  fetches it otherwise, and falls back to local HEAD if the fetch fails. I'm
+  checking the staleness threshold next. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Plausibly a 1-day staleness window and a 5-second fetch timeout. Next,
+  ExitWorktree's background-task check:
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● The ExitWorktree texts are stored as UTF-16. Decoding that region:
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Found Claude Code's text for a running task: Nothing was removed: task … is 
+  still running and may be working in this worktree…. Looking for the JS
+  template that builds it:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The rule: remove without discard_changes refuses while a task is still running
+  in the worktree, using that text plus a suffix qn. Finding qn:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I have Claude Code's exact texts. Now reading sxh's worktree code:
+
+  Searched for 1 pattern, ran 1 shell command (ctrl+o to expand)
+
+● Now I need the running background processes and subagents for a session.
+  Finding the APIs:
+
+  Searched for 4 patterns, ran 2 shell commands (ctrl+o to expand)
+● Working on gap 2: making exit_worktree remove refuse while a background task
+  runs in the worktree, using Claude Code's text.
+
+  Searched for 2 patterns (ctrl+o to expand)
+
+● Bash(python3 - <<'EOF'
+      p="internal/application/worktree_session.go"; s=open(p).read()…)
+  ⎿  internal/workspace/roots.go:114:func Within(root, path string) bool {
+     return within(root, path) }
+  ⎿  Updated internal/application/worktree_session.go +41
+      13  
+      14          "github.com/sxh-io/sxh/internal/domain/event"
+      15          "github.com/sxh-io/sxh/internal/domain/session"
+      16 +        "github.com/sxh-io/sxh/internal/procs"                 
+      17 +        "github.com/sxh-io/sxh/internal/storage/sqlite"        
+      18          "github.com/sxh-io/sxh/internal/tools"
+      19          "github.com/sxh-io/sxh/internal/tools/builtin"
+      20          "github.com/sxh-io/sxh/internal/workspace"
+     ...
+      70          wtLeaveHint = "Use exit_worktree to leave mid-session."
+      71          wtNoop      = "No-op: there is no active enter_worktree
+           session to exit. This tool only operates on worktrees created 
+          by enter_worktree in the current session — it will not touch wo
+          rktrees created manually or in a previous session. No filesyste
+          m changes were made."
+      72          wtConfirm   = `Confirm with the user, then re-invoke wi
+          th discard_changes: true — or use action: "keep" to preserve th
+          e worktree.`
+      73 +        // wtTaskWait follows Claude Code's refusal for a task 
+         +still running                                                  
+      74 +        // in the worktree (TOOL-72).                          
+      75 +        wtTaskWait = `Wait for the task to finish, or ask the u
+         +ser before stopping it, then call this tool again — or use acti
+         +on: "keep" to preserve the worktree.`                          
+      76          wtRefuse    = `Refusing to remove without explicit conf
+          irmation. Confirm with the user, then re-invoke with discard_ch
+          anges: true to proceed — or use action: "keep" to preserve the 
+          worktree.`
+      77          wtResumed   = " A worktree with this name already exist
+          ed and was resumed as-is — it may carry an earlier session’s co
+          mmits. Pass a different name if you wanted a fresh worktree."
+      78  )
+     ...
+      201          if remove && st.EnteredExisting {
+      202                  return wtError(`This session is not the owner 
+           of the worktree at %s — it entered a pre-existing worktree via
+            enter_worktree({path}) — so this tool will not remove it. Use
+            action: "keep" to return to %s. If no other session is using 
+           it, remove it yourself with `+"`git worktree remove`"+`.`, st.
+           WorktreePath, st.OriginalPath)
+      203          }
+      204 +        if remove && !req.DiscardChanges {                    
+      205 +                if id := m.runningTaskIn(ctx, sess.ID, st.Work
+          +treePath); id != "" {                                         
+      206 +                        return wtError("Nothing was removed: t
+          +ask %s is still running and may be working in this worktree, a
+          +nd removing the worktree now could lose that work or land it i
+          +n the main checkout. %s", id, wtTaskWait)                     
+      207 +                }                                             
+      208 +        }                                                     
+      209          files, commits, changesErr := 0, 0, error(nil)
+      210          if remove {
+      211                  files, commits, changesErr = workspace.Worktre
+           eChanges(ctx, st.WorktreePath, st.BaseCommit)
+     ...
+      404          }
+      405          _, _ = f.WriteString(line + "\n")
+      406  }
+      407 +                                                              
+      408 +// runningTaskIn returns the id of a task of the session that 
+          +is still                                                      
+      409 +// running in the worktree at dir: a background process whose 
+          +directory                                                     
+      410 +// lies in it (monitors stop with the session and do not count
+          +) or a                                                        
+      411 +// subagent whose workspace lies in it. As in Claude Code, exi
+          +t_worktree                                                    
+      412 +// remove refuses while one runs, unless discard_changes (TOOL
+          +-72).                                                         
+      413 +func (m *workspaceModule) runningTaskIn(ctx context.Context, s
+          +essionID, dir string) string {                                
+      414 +        s := m.s                                              
+      415 +        if mgr := ProcsOf(s); mgr != nil {                    
+     … +22 lines (ctrl+o to expand)
+
+● Bash(sed -n 105,114p internal/workspace/roots.go; gofmt -w
+      internal/application/worktree_session.go && go build ./... && go vet
+      ./internal/application/)
+  ⎿          if err != nil {
+                     return false
+             }
+     … +8 lines (ctrl+o to expand)
+  ⎿  Updated internal/application/worktree_session.go +2 -2
+      73          // wtTaskWait follows Claude Code's refusal for a task 
+          still running
+      74          // in the worktree (TOOL-72).
+      75          wtTaskWait = `Wait for the task to finish, or ask the u
+          ser before stopping it, then call this tool again — or use acti
+          on: "keep" to preserve the worktree.`
+      76 -        wtRefuse    = `Refusing to remove without explicit conf
+         -irmation. Confirm with the user, then re-invoke with discard_ch
+         -anges: true to proceed — or use action: "keep" to preserve the 
+         -worktree.`                                                     
+      77 -        wtResumed   = " A worktree with this name already exist
+         -ed and was resumed as-is — it may carry an earlier session’s co
+         -mmits. Pass a different name if you wanted a fresh worktree."  
+      76 +        wtRefuse   = `Refusing to remove without explicit confi
+         +rmation. Confirm with the user, then re-invoke with discard_cha
+         +nges: true to proceed — or use action: "keep" to preserve the w
+         +orktree.`                                                      
+      77 +        wtResumed  = " A worktree with this name already existe
+         +d and was resumed as-is — it may carry an earlier session’s com
+         +mits. Pass a different name if you wanted a fresh worktree."   
+      78  )
+      79  
+      80  // worktreeProvider contributes enter_worktree and exit_worktre
+          e.
+
+● Builds. Now the base ref: reading CreateSessionWorktree:
+
+  Searched for 1 pattern, ran 1 shell command (ctrl+o to expand)
+
+● I'll add a Base field to the spec, plus a resolver that follows Claude Code's
+  fresh logic. First, how settings like web.fetch.skip_preflight are read:
+
+  Searched for 2 patterns (ctrl+o to expand)
+  ⎿  You've hit your 5-hour limit · resets 9:10pm (Europe/Berlin) · out of usage
+     credits
+     /upgrade or /usage-credits to finish what you’re working on.
+
+● Goal paused · usage limit reached · send a message after it resets to 
+  continue
