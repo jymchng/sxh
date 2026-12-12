@@ -161,3 +161,22 @@ func TestThemePickerTogglesSyntax(t *testing.T) {
 		t.Fatal("picker still open")
 	}
 }
+
+// OWN-014 P6: with CLAUDE_CODE_SYNTAX_HIGHLIGHT=0 the environment
+// decides: the picker's row names the variable and Ctrl+T changes
+// nothing, as in Claude Code 2.1.341 (capture cc-2.1.341/syntax-env).
+func TestThemePickerSyntaxDecidedByEnvironment(t *testing.T) {
+	f := cfgFixture(t, nil, nil)
+	f.m.o.NoSyntax, f.m.o.SyntaxEnv = true, "CLAUDE_CODE_SYNTAX_HIGHLIGHT=0"
+	f.send(tea.WindowSizeMsg{Width: 100, Height: 40})
+	f.command("/theme")
+	f.mustContain("Syntax highlighting disabled (via CLAUDE_CODE_SYNTAX_HIGHLIGHT=0)")
+	f.key("ctrl+t")
+	if !f.m.o.NoSyntax || !f.m.trOptions().NoSyntax {
+		t.Fatal("ctrl+t turned highlighting on against the environment")
+	}
+	f.mustContain("Syntax highlighting disabled (via CLAUDE_CODE_SYNTAX_HIGHLIGHT=0)")
+	if got := settingsJSON(t, f); got["syntaxHighlightingDisabled"] != nil {
+		t.Fatalf("ctrl+t wrote the setting: %v", got)
+	}
+}
