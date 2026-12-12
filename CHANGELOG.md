@@ -3,6 +3,13 @@
 ## Unreleased
 
 - **Key chords wait 3 seconds for their second key, as Claude Code 2.1.341 does** (OWN-014 P3; it was 1.5 seconds). The keybindings-help skill text says so too.
+- **Plan rows as Claude Code 2.1.341 draws them** (OWN-014 P1). While the approval dialog is open the transcript has no row for the call. Approved: `● Approved sxh's plan`, a dim `Plan saved to: <path> · /plan to edit` and the plan. Rejected or cancelled with Esc: a dim `Rejected sxh's plan:` above the whole plan in a round box in the plan colour (`No plan found` without one); a call interrupted before a decision reads `Interrupted · no decision saved on sxh's plan:`. An empty plan reads `● Exited plan mode`.
+- **Markdown tables wrap their cells inside the grid** (OWN-014 P10). A table wider than the terminal keeps its box: each column keeps at least its longest word, cells wrap and sit centred in their row, the header is centred and no longer bold. Only when the grid cannot fit, or a cell would need more than 4 lines, is the table drawn as records (`Header: value`, with a `─` rule between records). More than 200 rows are cut with a count.
+- **The files a Bash command changed are shown under its output** (OWN-014 P10; needs `bashEditDiffEnabled` or auto mode): `Created`, `Deleted` or `Updated <path> +N -M` with the diff (40 lines a file before ctrl+o), `… +N files changed` for the rest, and Claude Code's notes (a git step that can move the working tree hides the hunks until ctrl+o). Such a call keeps its own row instead of folding into `Ran N shell commands`.
+- **`maxProseWidth` also caps expanded thinking and the recap row** (OWN-014 P6). Expanded thinking (ctrl+o) is drawn as in Claude Code: `∴` and the dim text, with no `Thought for` line above it.
+- **`CLAUDE_CODE_SYNTAX_HIGHLIGHT` (or `SXH_SYNTAX_HIGHLIGHT`) set to `0`, `false`, `no` or `off` turns code highlighting off** (OWN-014 P6). The theme picker then reads `Syntax highlighting disabled (via NAME=value)` and Ctrl+T does nothing, because the environment decides.
+- **Keys typed into a permission prompt's edit field (Ctrl+E) or comment field (Tab) always go to that field** (OWN-014 P7). Fast typing right after the prompt appeared could go to the composer instead.
+- **A hook that keeps waking the model shows Claude Code's notice** (OWN-014 P9): when the daemon holds a background hook's output at the wake limit, a warning says `A background hook woke sxh N consecutive times—holding its output for the next turn. …`.
 
 ## v0.1.85 — 2026-12-11 — No minimum terminal size: small terminals drawn row for row as Claude Code 2.1.341
 

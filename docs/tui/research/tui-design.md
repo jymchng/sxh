@@ -490,7 +490,7 @@ Indentation rules are in §3.3. "dim" means the `subtle` token.
 | User prompt | `❯ <text>`. Background band `userMessageBg` across the full width; continuation indent 2. | [O] tui/06, ux §8.4 |
 | Assistant text | `● <markdown>`. Bullet in `textStrong`; continuation indent 2; one blank row between blocks; full width by default. | [O] tui/06, tui/07 |
 | Reasoning (collapsed) | Running: `● Thinking for 7s… (ctrl+o to expand)`. Done (dim, no bullet): `  Thought for 25s (ctrl+o to expand)`. Combined with reads: `● Thinking for 7s, reading 2 files… (ctrl+o to expand)` then `  ⎿  README.md`; done: `  Thought for 25s, read 2 files (ctrl+o to expand)`. | [O] tui/08 |
-| Reasoning (transcript mode) | `∴ <reasoning title>` followed by the text in italics. | [O] tui/12, cc/24 |
+| Reasoning (transcript mode) | `∴ ` and the text as dim Markdown (faint, not italic), continuation lines at column 2, at most `maxProseWidth` wide; no `Thought for` header (live Claude Code 2.1.341, captures cc-2.1.341/prose-cap). | [O] tui/12, cc/24 |
 | Tool call header | `● <Tool>(<summary>)`. Wraps with a 6-column hanging indent; after 2 lines the rest is cut to `…)`. | [O] tui/10 |
 | Tool pending | `  ⎿  Waiting…` | [O] tui/10 |
 | Tool waiting for approval | Header bullet steady (no blink) and dim; the permission pane is open. | [O] anim §4.5 |
@@ -1088,7 +1088,7 @@ chroma theme.
 | Lists | `-` kept literally; nesting indent 2 per level; numbers `1.` kept | [O] |
 | Horizontal rule | `---` printed literally | [O tui/07] |
 | Links | `link` colour, OSC 8 with an `id=` parameter; URL hidden behind the text | [O tui/07.ansi] |
-| Tables | Box drawing `┌─┬─┐`, a `├─┼─┤` separator between every row, padding 1. Wider than the measure: fall back to `Header: value` lines per row [I; D for screen-reader mode]. | [O tui/07] |
+| Tables | Box drawing `┌─┬─┐`, a `├─┼─┤` separator between every row, padding 1. Cells wrap inside the grid, which is at most the width less 4; when the grid cannot fit, or a cell needs more than 4 lines, each row is a record of `Header: value` lines with a `─` rule between records (Claude Code 2.1.341, captures cc-2.1.341/tables) [I; D for screen-reader mode]. | [O tui/07] |
 | Code blocks | No fence characters, no background. Indent = body indent (2). ANSI-16 syntax colours. Long lines hard-wrap, with no horizontal scroll in the transcript. | [O tui/07] |
 | Raw HTML | Rendered as literal text (goldmark `html.WithUnsafe` off) | [I] |
 | Images | `[image: alt]` dim | [I] |
