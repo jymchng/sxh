@@ -1,0 +1,43 @@
+=== RUN   TestResumeAfterExit
+=== RUN   TestResumeAfterExit/120x40
+=== PAUSE TestResumeAfterExit/120x40
+=== RUN   TestResumeAfterExit/60x20
+=== PAUSE TestResumeAfterExit/60x20
+=== CONT  TestResumeAfterExit/120x40
+=== CONT  TestResumeAfterExit/60x20
+--- PASS: TestResumeAfterExit (0.00s)
+    --- PASS: TestResumeAfterExit/60x20 (9.40s)
+    --- PASS: TestResumeAfterExit/120x40 (10.80s)
+=== RUN   TestContinueAfterExit
+=== RUN   TestContinueAfterExit/120x40
+=== PAUSE TestContinueAfterExit/120x40
+=== RUN   TestContinueAfterExit/40x12
+=== PAUSE TestContinueAfterExit/40x12
+=== CONT  TestContinueAfterExit/120x40
+=== CONT  TestContinueAfterExit/40x12
+--- PASS: TestContinueAfterExit (0.00s)
+    --- PASS: TestContinueAfterExit/120x40 (13.29s)
+    --- PASS: TestContinueAfterExit/40x12 (14.09s)
+=== RUN   TestCtrlCTwiceExitsAndRestoresTerminal
+=== RUN   TestCtrlCTwiceExitsAndRestoresTerminal/120x40
+=== PAUSE TestCtrlCTwiceExitsAndRestoresTerminal/120x40
+=== RUN   TestCtrlCTwiceExitsAndRestoresTerminal/80x24
+=== PAUSE TestCtrlCTwiceExitsAndRestoresTerminal/80x24
+=== RUN   TestCtrlCTwiceExitsAndRestoresTerminal/60x20
+=== PAUSE TestCtrlCTwiceExitsAndRestoresTerminal/60x20
+=== RUN   TestCtrlCTwiceExitsAndRestoresTerminal/40x12
+=== PAUSE TestCtrlCTwiceExitsAndRestoresTerminal/40x12
+=== CONT  TestCtrlCTwiceExitsAndRestoresTerminal/120x40
+=== CONT  TestCtrlCTwiceExitsAndRestoresTerminal/60x20
+=== CONT  TestCtrlCTwiceExitsAndRestoresTerminal/80x24
+=== CONT  TestCtrlCTwiceExitsAndRestoresTerminal/40x12
+--- PASS: TestCtrlCTwiceExitsAndRestoresTerminal (0.00s)
+    --- PASS: TestCtrlCTwiceExitsAndRestoresTerminal/80x24 (6.51s)
+    --- PASS: TestCtrlCTwiceExitsAndRestoresTerminal/120x40 (8.31s)
+    --- PASS: TestCtrlCTwiceExitsAndRestoresTerminal/40x12 (8.20s)
+    --- PASS: TestCtrlCTwiceExitsAndRestoresTerminal/60x20 (9.52s)
+=== RUN   TestObserverCannotSubmit
+    observer_test.go:15: TODO(TUI --role flag): sxh-tui always attaches as approver (cmd/sxh-tui/main.go); the observer UI (disabled composer, read-only warning row, inert permission pane) exists in internal/tui but cannot be selected from the command line. Needs `--role observer`.
+--- SKIP: TestObserverCannotSubmit (0.68s)
+PASS
+ok  	github.com/sxh-io/sxh/tests/tui	120.973s

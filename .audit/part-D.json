@@ -1,0 +1,44 @@
+{
+  "SESS-02": {
+    "status": "partial",
+    "impl": "Daemon: attachments with editor/controller, observer and approver roles (internal/domain/attachment); every attached client receives the same durable event stream; turn.submit is queued FIFO by the daemon; approvals are authorised by role | TUI: every client renders the shared stream; a decision made elsewhere closes the open prompt and reads `Approved by <client>` (internal/tui/daemonlink/link.go, internal/tui/dialogs/permission.go)",
+    "tests": "internal/domain/attachment: TestRolePermissionMatrix; internal/permissions: TestL3ApprovalAuthorizationByRole; internal/application: TestTurnQueueFIFOAndRejectedSubmitLeavesNoTrace; internal/tui/daemonlink: TestAlreadyDecidedMessage; E2E tests/tui: TestTwoClientsApprovalDecidedByOther",
+    "notes": "Two TUIs on one session converge and an approval decided by one closes on the other with the decider named. Gap: a user message submitted by another client is not marked with that client in the transcript. Gap: sxh-tui always attaches as approver (no `--role` flag), so the observer UI cannot be chosen from the command line; E2E TestObserverCannotSubmit skips as a todo until it can."
+  },
+  "SESS-03": {
+    "status": "partial",
+    "impl": "cmd/sxh-tui/session.go: selectSession/workspaceSessions/pick: `-r` without a value prints a numbered list of the workspace's non-archived sessions (name, id, status, last update) from session.list, newest first, before the TUI starts, and reads the choice from stdin",
+    "tests": "cmd/sxh-tui: TestSelectSession (picker default, second row, invalid choice, archived excluded)",
+    "notes": "Only a plain numbered prompt exists. Gap: no `Resume session` dialog in the TUI (`/resume` is registered as planned, coming soon); no `⌕ Search…` field, no age · git branch · size metadata, no Space preview, Ctrl+R rename, Ctrl+A all workspaces, Ctrl+B branch, Ctrl+W worktrees, no `No sessions in this project yet` empty state (an empty list exits with `no sessions for <workspace>`), no live state or attached clients per row, no archived filter."
+  },
+  "SESS-16": {
+    "status": "partial",
+    "impl": "Daemon: session.create_worktree provisions a linked git worktree and its session together (internal/workspace/worktree.go, internal/application/workspace.go; docs/protocol/workspace.md); worktree path and branch are stored in the session metadata; the daemon never removes a worktree",
+    "tests": "internal/workspace: TestCreateSessionWorktree; internal/server: TestSessionCreateWorktree; internal/agents: TestDefinitionDisallowedToolsAndWarnings (isolation reported unsupported)",
+    "notes": "Daemon provisioning done (same backing as LAUNCH-11). Gap: no TUI entry point (`-w`, new-session form, hub dispatch); the branch is not shown in the title area, hub row or agent detail; child agents cannot get a worktree (agent `isolation` frontmatter is reported as unsupported, internal/agents/definition.go); archiving does not ask whether to remove the worktree (nothing is removed, so nothing is lost silently)."
+  },
+  "SESS-21": {
+    "status": "partial",
+    "impl": "internal/tui/app/cmd_hub.go: showSession parks the outgoing session's mirror, transcript model (scroll, expansions) and draft, and restores them when the user comes back within the process; internal/tui/composer/stash.go: per-session drafts and stash in $XDG_STATE_HOME/sxh/tui/drafts.json (plan D10, client-local), so drafts also survive a TUI restart",
+    "tests": "internal/tui/app: TestTUI5HubAttachKeepsDraft; internal/tui/composer: TestStashToggleSwapAndPersist",
+    "notes": "Integration decision taken (D10): drafts are client-local and survive a restart on the same machine, not another client. Gap: a parked draft is restored with SetValue (text only, caret at the end), so the cursor is not kept on a hub round trip; restored scroll position and expansions are not tested; /help does not state the draft behaviour."
+  },
+  "SESS-24": {
+    "status": "partial",
+    "impl": "Daemon: runtime.usage {since?} aggregates usage_records across sessions: totals (input, output, cache read, cache write, cost, requests), by_model and the number of sessions (internal/usage; docs/protocol/models.md)",
+    "tests": "internal/usage: TestRuntimeReport",
+    "notes": "Only the daemon aggregate exists, and only part of it. Gap: no Stats tab or `/stats` in the TUI; the aggregate has no per-day buckets (heatmap, tokens per day per model), no favourite model, longest session, streaks, active days, most active day or peak hour; it covers every session on the daemon, not the sessions the principal can see."
+  },
+  "MEM-04": {
+    "status": "partial",
+    "impl": "Daemon: instructions.loaded {trigger: \"path\", touched, files} when an on-demand rule or nested instruction file activates (internal/application/workspace.go; event.InstructionsLoaded)",
+    "tests": "internal/server: TestInstructionsChainImportsRulesAndInitPrompt (trigger=path event for the touched file)",
+    "notes": "Daemon side done (MEM-03). Gap: the TUI does not render instructions.loaded, so no `⎿ Loaded <path>` line appears in the transcript."
+  },
+  "MEM-13": {
+    "status": "partial",
+    "impl": "Daemon: memory.updated {scope, path, op, by, turn_id?} on every memory write, from the memory tool and the memory.* methods (internal/application/memory.go)",
+    "tests": "internal/server: TestMemoryMethodsEventsTraversalAndAuthorization, TestMemoryToolConfinedAndRecorded",
+    "notes": "Gap: the TUI does not render memory.updated, so no `Saved memory: <name> (<scope>)` line. Gap: the daemon reports no memory recall (no event when the model reads memory), so `Recalled N memories` and the grouped `recalled …, wrote …` form have no data."
+  }
+}

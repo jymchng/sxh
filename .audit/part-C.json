@@ -1,0 +1,68 @@
+{
+  "KEY-01": {
+    "status": "done",
+    "impl": "internal/tui/keymap/defaults.go (defaultBindings, defaultHints): enter submit; ctrl+j/alt+enter/shift+enter newline; fixed composer editing keys; ctrl+p/ctrl+n and up/down history; esc and ctrl+c interrupt; ctrl+c/ctrl+d twice quit; shift+tab app:cycleMode; ctrl+o app:toggleTranscript; ctrl+t app:toggleTodos; ctrl+s composer:stash; ctrl+r history:search; ? app:shortcuts; ! shell mode hint; esc esc clear hint | internal/tui/app/keys.go (handleKey, tryAction, ctrlC, ctrlD, escape: Esc stack and Esc Esc clear); internal/tui/app/cmd_footer.go (footerIntercept: Down on an empty composer focuses the footer pill)",
+    "tests": "internal/tui/keymap: TestDefaultTables, TestResolvePerContext, TestHintsDesignOrder; internal/tui/dialogs: TestHelpAndShortcuts; internal/tui/composer: TestSubmit, TestNewlineAndBackslashEnter, TestHistoryBrowseNeverLosesDraft, TestSearchScopesHighlightAndCancel, TestStashToggleSwapAndPersist, TestShellMode; internal/tui/app: TestCtrlCClearsAndUpRecovers, TestL2EscInterrupts, TestL2DoubleCtrlCRestoresTerminal, TestModeCycleWaitsForDaemon, TestTranscriptModeOpensAndLeaves, TestTUI5FooterPillsAndFocus",
+    "notes": "Every UX §7 default listed in the row is bound; the behaviour of each key is tracked in its own COMP/PERM/SESS/KEY row. The footer focus action (footer:focus) has no default key of its own: Down reaches it through the composer interceptor, as in CC."
+  },
+  "KEY-03": {
+    "status": "done",
+    "impl": "internal/tui/app/tmode.go (transcriptMode, toggleTranscriptMode, footer `Showing detailed transcript · ctrl+o to toggle · ctrl+e to show all`, TranscriptExit on q/ctrl+o/esc, TranscriptToggleShowAll on ctrl+e); internal/tui/app/keys.go (isGlobal: ctrl+o honoured under modal panes; under a permission pane it expands in place)",
+    "tests": "internal/tui/app: TestTranscriptModeOpensAndLeaves, TestTranscriptModeNavigationAndSearch, TestTranscriptModeUnderPermissionPane",
+    "notes": "Under an open permission prompt Ctrl+O expands the transcript in place instead of switching screens, so the prompt is never hidden. The E2E scenario tests/tui TestTODOTranscriptDetailAndSearch is still a pending placeholder."
+  },
+  "KEY-05": {
+    "status": "gap",
+    "impl": "internal/tui/keymap/defaults.go: alt+t app:toggleThinking and alt+p app:modelPicker are bound; internal/tui/app/keys.go (tryAction) answers both with an unavailable toast (`thinking toggles needs sxhd support (thinking)`, `switching models needs sxhd support (model_switch)`)",
+    "tests": "internal/tui/keymap: TestResolvePerContext (alt+p resolves to app:modelPicker), TestDefaultTables",
+    "notes": "Gap: neither key does its job yet. Reason: the daemon has no session setting to toggle extended thinking (only effort), and the TUI model picker (CMD-06 TUI side) is not built (/model is a planned command). Impact: the keys only report the missing support (ARCH-05). Remaining: a daemon thinking session key, then the toggle; the /model picker, then Alt+P opens it."
+  },
+  "KEY-07": {
+    "status": "partial",
+    "impl": "internal/tui/app/cmd_tasks.go: keymap.AgentsStopAll handler (first press toasts `Press ctrl+x ctrl+k again to stop the turn and all agents`, a second press within 2 s interrupts the active turn and calls stopAllAgents, which sends agent.cancel for every live child); /stop-agents command",
+    "tests": "internal/tui/app: TestTUI5StopAllAgents; internal/tui/keymap: TestChordPendingAndComplete",
+    "notes": "Gap: the confirmation window is 2 s, not the 3 s the row states. The second press also interrupts the running turn (the action is `Stop the turn and all workers`), not only the background child agents."
+  },
+  "KEY-09": {
+    "status": "partial",
+    "impl": "internal/tui/keymap/keymap.go (Context, Action `namespace:action` ids), defaults.go (contexts global, composer, autocomplete, historySearch, transcript, select, confirm, plan, tabs, tasks, agents, diff, question, hub, vimInsert/vimNormal/vimVisual with parents), resolve.go (innermost context first, then parents, then Global); config.go contextAliases (CC names Chat, Scroll, Confirmation, ModelPicker, EffortSlider, MessageSelector, Settings, Help, Task, Footer, Pane, DiffDialog, DiffPanel, AbovePromptSelect); feature contexts registered by dialogs/permissions_rules.go, hub/hub.go, app/cmd_footer.go",
+    "tests": "internal/tui/keymap: TestDefaultTables, TestResolvePerContext, TestResolveInnermostWins, TestHintsComposerShadowsGlobal, TestApplyJSONClaudeCodeContextNames, TestRegistrationSeam",
+    "notes": "Gap: several CC contexts are folded into coarser sxh ones (ModelPicker, EffortSlider -> select; Settings, Help -> tabs; Footer -> tasks; Scroll -> transcript), so a binding cannot target them separately, and ThemePicker and Attachments have no context or alias (those screens do not exist yet)."
+  },
+  "KEY-13": {
+    "status": "partial",
+    "impl": "internal/tui/keymap/defaults.go: select context up/down, ctrl+p/ctrl+n, k/j, digits 1-9 (select:choose), enter, esc; tabs context left/right; internal/tui/dialogs/question.go (tab/shift+tab between questions, space toggles a multi-select option); dialogs/tasks.go (pgup/pgdown); hub/hub.go (home/end, pgup/pgdown); key hint rows in the dialog frames (`←/→ to switch · Esc to close` in help.go, `↑/↓ to navigate · … · Esc to close` in agents.go, schedules.go)",
+    "tests": "internal/tui/keymap: TestResolvePerContext, TestResolveSelectChooseDigit; internal/tui/dialogs: TestHelpAndShortcuts, TestQuestionPaneTabsMultiSelectReview, TestTasksPaneSizesAndKeys, TestSchedulesPane, TestAgentsPane",
+    "notes": "Gap: Tab/Shift+Tab switch tabs only in the question dialog (the tabs context binds Left/Right only); PgUp/PgDn and Home/End are bound only in the tasks pane and the hub, not in the shared select context; Space toggles only where a dialog handles it (question multi-select, schedules pause)."
+  },
+  "CFG-09": {
+    "status": "partial",
+    "impl": "internal/tui/statusline/statusline.go (Footer, FooterRows, WarningRow, StatePriority: hints dropped before state segments), segments.go (mode from session config, interrupt/shortcuts hints, model and ctx% only from daemon data, connection warning); internal/tui/app/approvals.go (`N requests waiting · /approvals` segment); internal/tui/hub/footer.go (agents and background tasks segments); internal/tui/app/keybindings.go (warning row)",
+    "tests": "internal/tui/statusline: TestFooterIdleAndBusy, TestFooterModeOnlyFromDaemon, TestRightStatusRealDataOnly, TestWarningRow, TestToastOutranksHintsWhenNarrow, TestFooterRowsWrapLongToast; internal/tui/app: TestChildApprovalFromAttention, TestTUI5FooterPillsAndFocus",
+    "notes": "Connection state is on the second (warning) row, never on the footer row. Gap: at the narrowest widths Footer keeps only the single highest-priority state segment (the mode), so the pending-approvals segment can be dropped beside it; no test covers the cut order of mode plus approvals."
+  },
+  "CFG-10": {
+    "status": "partial",
+    "impl": "internal/usage/module.go (session effort from session.configure {effort}, per-turn override turn.submit {effort} as turn metadata, effortFor: cleared for models without effort, provider effort_map); model.list {session_id} reports the session's effort and effort_applies (internal/usage/routes.go; docs/protocol/models.md)",
+    "tests": "internal/usage: TestConfigureValidation, TestEffortAndAliasReachTheProvider",
+    "notes": "Daemon resolves the session pick and reports the effective session effort. Gap: no saved default (effortLevel, modelSettings.<model>.effortLevel), no maxEffortLevel cap (top-level or per model), no environment override, no source of the effective level in the report; the precedence chain cap > env > session > saved per-model > saved global > model default is not implemented."
+  },
+  "REND-06": {
+    "status": "partial",
+    "impl": "internal/tui/transcript/tool.go (toolPhase pending/approval/running/ok/error/denied/expired/interrupted; toolRows: `Waiting…`, `Waiting for approval…`, `Running… (Ns · timeout T)`, `Not run · rejected`, exitRows `Error: Exit code N` in the error colour), items.go (interruptedRows `Interrupted · What should the agent do instead?`, errorRows), tool_edit.go (`Update(<path>)`, `Added N lines, removed M lines`, numbered word diff), tool_write.go (`Wrote N lines to <path>` + numbered content), header bullet and two-line cut; internal/tui/hub/rows.go (`Running in the background (↓ to manage)`)",
+    "tests": "internal/tui/transcript: TestGolden (tools, edit_write, turn_endings), TestToolHeaderWrapsAndCuts, TestToolBulletBlinks, TestExitCodeAndReadLines, TestRunningTailAndTimeout, TestEditDiffLayoutAndStartSeam, TestWriteBodyTruncates, TestEditErrorShowsError; internal/tui/app: TestTUI5GoldenBackgroundShell",
+    "notes": "Gap: a rejected edit renders `Not run · rejected` instead of `Rejected update to <file>` with the diff kept; the edit diff compares old_string with new_string only, without 3 lines of file context and with hunk-relative line numbers (the daemon does not report the start line; EditLineStart seam)."
+  },
+  "STANCE-06": {
+    "status": "partial",
+    "impl": "internal/tui/keymap/config.go (ApplyJSON diagnostics: reserved keys ctrl+c/ctrl+d/ctrl+m/ctrl+[/ctrl+i/ctrl+h, fixed actions, malformed keys, unknown contexts/actions, conflicts, chord prefixes); internal/tui/app/keybindings.go (warning row `keybindings.json: N problems · /keybindings to fix`, /keybindings lists the problems first, hot reload)",
+    "tests": "internal/tui/keymap: TestApplyJSONDiagnostics, TestDiagnosticString; internal/tui/app: TestKeybindingsWarningReloadAndCommand",
+    "notes": "Gap: the problems are reported on the footer warning row and in the /keybindings pane, not in the help overlay (/help, ?); there is no status log."
+  },
+  "STANCE-14": {
+    "status": "done",
+    "impl": "internal/tui/composer/vim.go (RuleLabel: `-- INSERT --`, `-- NORMAL --`, `-- VISUAL --`, `-- VISUAL LINE --` on the composer rule); internal/tui/app/cmd_vim.go (/vim)",
+    "tests": "internal/tui/composer: TestVimVisualHighlightAndLabel; internal/tui/app: TestVimCommandPersistsAndLabels, TestGoldenTUI2Screens (vim-normal)",
+    "notes": ""
+  }
+}

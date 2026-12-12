@@ -1,0 +1,258 @@
+## ARCH-01 P0 both [1.1 ARCH — cross-cutting rules]
+sxh-tui talks to sxhd only through `pkg/client` over the public JSON-RPC protocol (Unix socket or WebSocket). It never reads daemon storage or session files directly. Every feature it shows is backed by a daemon method or event.
+
+## ARCH-02 P0 both [1.1 ARCH — cross-cutting rules]
+Sessions, turns, items, approvals, permission modes, plan state, questions, processes, monitors, agents, messages, memory, trust records and grants are daemon-owned and survive any client. The TUI keeps only view state (draft, cursor, scroll, expansions, selection, stash) and caches.
+
+## ARCH-03 P0 daemon [1.1 ARCH — cross-cutting rules]
+The daemon authorises every protected operation: approve/deny, mode change, plan accept, question answer, process stop, agent cancel, memory write, trust grant, message send. The TUI may hide or dim actions the attachment role cannot perform, but correctness never depends on that.
+
+## ARCH-05 P0 both [1.1 ARCH — cross-cutting rules]
+Unimplemented means unavailable. When a daemon capability is missing (per `runtime.capabilities` methods/features), the command, key or dialog is listed but dimmed, and the missing capability is named. No UI-only simulation stands in for backend behaviour.
+
+## ARCH-09 P0 both [1.1 ARCH — cross-cutting rules]
+If sxhd cannot be reached, the launcher either starts it (configurable) or prints an actionable error (socket path, how to start `sxhd`) and exits non-zero with the terminal restored. Connection state is always visible in the status line (`daemon unreachable`, `reconnecting`).
+
+## LAUNCH-02 P0 both [1.2 LAUNCH — launch, onboarding, trust, exit]
+`-c/--continue` opens the most recent session of the cwd workspace. `-r/--resume [value]` with no value opens the session picker (SESS-03). With an id it opens that session. With a name it opens the unique session with that title; several matches open the picker filtered by the name. An unknown id/name exits non-zero with a clear not-found message before the TUI takes the terminal.
+
+## LAUNCH-03 P1 both [1.2 LAUNCH — launch, onboarding, trust, exit]
+`-n/--name <name>` sets the session title at creation. The title appears in the prompt rule (COMP-34), the picker and the terminal title.
+
+## LAUNCH-04 P1 both [1.2 LAUNCH — launch, onboarding, trust, exit]
+`--fork-session` combined with `-c`/`-r` opens a fork (new session id, copied history) instead of reusing the session.
+
+## LAUNCH-07 P1 CLI [1.2 LAUNCH — launch, onboarding, trust, exit]
+Non-interactive runs (`-p`, non-TTY stdout) show no trust dialog. A workspace's trust-gated project config (pre-approvals, hooks, MCP servers, external imports) is not applied in a headless run unless the workspace is already trusted, or an explicit flag trusts it for this run.
+
+## LAUNCH-12 P2 CLI [1.2 LAUNCH — launch, onboarding, trust, exit]
+`--bg "<prompt>"` creates a background session, submits the prompt, prints the session id and exits without opening the TUI.
+
+## LAUNCH-13 P2 TUI [1.2 LAUNCH — launch, onboarding, trust, exit]
+Exit. `/exit`, `/quit`, Ctrl+D twice and Ctrl+C twice detach from the session, never stopping it, restore the terminal and print one line naming the reattach command. CC's line is `Resume this session with: claude --model <m> --resume <id>`; sxh's is e.g. `Resume this session with: sxh-tui --resume <id>`, plus `(still running)` when a turn is active.
+
+## LAUNCH-14 P3 TUI [1.2 LAUNCH — launch, onboarding, trust, exit]
+Exiting while processes, monitors or agents run never stops them and shows no "stop tasks" guard. The exit line counts what keeps running (e.g. `2 processes and 1 agent keep running in sxhd`).
+
+## LAUNCH-16 P2 TUI [1.2 LAUNCH — launch, onboarding, trust, exit]
+First-run onboarding. With no TUI config yet, show a theme chooser (`Choose the text style that looks best with your terminal`) offering Auto (match terminal), Dark, Light, Dark/Light colourblind-friendly and Dark/Light ANSI-only, with a live diff preview and the line `To change this later, run /theme`. The choice persists in the user TUI config.
+
+## LAUNCH-19 P2 CLI [1.2 LAUNCH — launch, onboarding, trust, exit]
+Other launch flags that map to sxh: `--model`, `--effort`, `--add-dir`, `--agent <name>` (session runs as that agent profile), `--append-system-prompt`/`--system-prompt`, `--allowedTools`/`--disallowedTools`/`--tools`, `--settings <file>`, `--debug`/`--debug-file`, `--verbose`, `--session-id`.
+
+## COMP-04 P0 TUI [1.5 COMP — composer]
+Layout: the `❯ ` prompt sits between two full-width rules; an empty idle composer is 3 rows including the rules. Text soft-wraps at word boundaries with a 2-column continuation indent. The composer grows one row per line up to max(3, rows/3), then scrolls internally, and is never pushed off screen. It keeps its content while other screens and overlays are used. CC has no height limit: a 45-line draft pushed the composer top off screen with the hint `scroll wheel is sending arrow keys · PgUp/PgDn to scroll`.
+
+## COMP-12 P0 TUI [1.5 COMP — composer]
+`/` completion: a two-column popup under the composer, with the command name in a fixed-width column and its description beside it. The selected row has `❯` and may wrap to two lines; other rows are cut with `…`; `↓ N more` shows the rest, and the row count adapts to height (CC showed 19 rows at 40 lines and 9 at 20). Prefix matches come first, then looser matches, aliases included. A row is highlighted only on a name or alias match, and hidden commands need the full name. Tab inserts the command plus a space; Esc closes and keeps the text. Descriptions may show live state (`Switch model (currently <model>)`).
+
+## COMP-13 P0 both [1.5 COMP — composer]
+Unavailable commands appear in the `/` list dimmed, each with the missing capability as its reason (ARCH-05).
+
+## COMP-32 P0 both [1.5 COMP — composer]
+Esc during a running turn cancels it through the daemon. A running tool row becomes `⎿ Interrupted · What should <assistant> do instead?`. If nothing has been produced yet, the prompt goes back into the composer. Esc in a dialog or prompt cancels that dialog.
+
+## COMP-33 P0 TUI [1.5 COMP — composer]
+Ctrl+C on an empty composer shows `Press Ctrl-C again to exit` (0.8 s window) and a second press exits (detaches). Ctrl+D on an empty composer shows `Press Ctrl-D again to exit`; with text it deletes the character under the cursor.
+
+## CMD-01 P0 TUI [1.6 CMD — slash commands and the command mechanism]
+`/help` (also F1) opens a dialog in place of the composer with tabs `General · Commands · Custom commands`. `General` has a one-line description, the shortcut columns and a docs link. `Commands` lists two-line entries (name, description) that scroll with `↓ N more`. Keys: `←/→ to switch · Esc to close`, `↓ to navigate`. Content comes from the registries (KEY-14).
+
+## CMD-02 P0 both [1.6 CMD — slash commands and the command mechanism]
+`/clear [name]` (aliases `/new`, `/reset`) starts a new session in the same workspace with empty context, clears the screen and reprints the header. The old session stays resumable.
+
+## CMD-03 P0 TUI [1.6 CMD — slash commands and the command mechanism]
+`/exit` (`/quit`) detaches as in LAUNCH-13.
+
+## CMD-04 P0 both [1.6 CMD — slash commands and the command mechanism]
+`/resume [id\|name]` opens a session directly or, without an argument, the picker (SESS-03).
+
+## CMD-12 P2 both [1.6 CMD — slash commands and the command mechanism]
+`/autocompact [auto\|<tokens>]` sets the session's auto-compaction threshold (SESS-10).
+
+## CMD-18 P1 both [1.6 CMD — slash commands and the command mechanism]
+`/background [prompt]` (`/bg`) sets the session's execution mode to background, optionally submits the prompt, and leaves to the hub. The session keeps running.
+
+## CMD-21 P1 TUI [1.6 CMD — slash commands and the command mechanism]
+`/copy [N]` copies the markdown source of the last (or Nth-latest) response to the clipboard (TERM-07). When the response holds several code blocks, a block picker appears, which a setting can skip.
+
+## CMD-29 P3 both [1.6 CMD — slash commands and the command mechanism]
+`/recap` prints a one-line summary of the session (SESS-19).
+
+## CMD-30 P1 both [1.6 CMD — slash commands and the command mechanism]
+`/config [key=value …]` opens CFG-02, or sets keys directly.
+
+## CMD-31 P1 TUI [1.6 CMD — slash commands and the command mechanism]
+`/theme` opens CFG-04.
+
+## CMD-32 P1 TUI [1.6 CMD — slash commands and the command mechanism]
+`/keybindings` opens CFG-06.
+
+## CMD-33 P2 TUI [1.6 CMD — slash commands and the command mechanism]
+`/statusline` sets up CFG-07 (CC drives this through the agent).
+
+## CMD-42 P2 TUI [1.6 CMD — slash commands and the command mechanism]
+`/scroll-speed` opens a dialog for the wheel scroll multiplier and wheel acceleration. (`/color` is COMP-34, `/focus` TERM-10, `/terminal-setup` TERM-19, `/tui` TERM-03.)
+
+## CMD-43 P2 both [1.6 CMD — slash commands and the command mechanism]
+Diagnostics commands. `/doctor` checks the daemon connection, versions, terminal capabilities and config validity, and proposes fixes. `/debug` shows and toggles the debug log. `/release-notes` shows the changelog. `/feedback` and `/bug` collect a diagnostics bundle with consent. `/heapdump` writes a TUI heap profile.
+
+## CMD-44 P3 daemon [1.6 CMD — slash commands and the command mechanism]
+Bundled skills and workflows (`/code-review`, `/review`, `/security-review`, `/simplify`, `/batch`, `/run`, `/verify`, `/deep-research`, `/insights`, `/team-onboarding`, `/update-config`, `/fewer-permission-prompts`, `/workflows`, `/dataviz`, `/debug`-style).
+
+## CMD-47 P3 both [1.6 CMD — slash commands and the command mechanism]
+MCP prompts as commands are covered by EXT-11.
+
+## CMD-48 P3 both [1.6 CMD — slash commands and the command mechanism]
+Skill stacking (`/a /b text`, up to six skills at the start of one message) is covered by EXT-06.
+
+## CMD-49 P0 TUI [1.6 CMD — slash commands and the command mechanism]
+Submitting an unknown command prints `● Unknown command: /x` locally, without contacting the model or the daemon turn path.
+
+## CMD-50 P1 TUI [1.6 CMD — slash commands and the command mechanism]
+A command palette lists every command and action with its key binding, availability and reason, filtered fuzzily. It is opened by a key that does not collide with Ctrl+G (external editor).
+
+## CMD-51 P1 TUI [1.6 CMD — slash commands and the command mechanism]
+`/status`, `/tasks`, `/usage` (with `/cost` and `/stats`), `/model`, `/effort` and `/autocompact` open while a turn runs, without waiting for it. Other commands wait for the turn end (COMP-31); in CC this includes `/context`.
+
+## CMD-53 P0 TUI [1.6 CMD — slash commands and the command mechanism]
+Command registry. Each command declares name, aliases, description, argument hint, completion provider, handler, and an availability predicate over capability and state. Hidden commands need the full name. Commands from other sources are namespaced `/<source>:<name>` and labelled in the menu (`(project)`, `(user)`, `(MCP)`, plugin). The same registry feeds `/`, `/help`, the palette and key bindings. `--disable-slash-commands` turns off all custom and skill commands.
+
+## CMD-55 P1 TUI [1.6 CMD — slash commands and the command mechanism]
+Effort slider (`/effort` without an argument): the supported levels on one bar (CC: `low medium high xhigh max`) with the current level marked and the model default labelled `(the default)`; the line `Higher effort means more thorough responses, but takes longer and uses your limits faster.`; levels above a cap are not offered and the slider says `Higher effort levels are capped by your settings or organization.` Left/Right adjust, `s` applies to this session only, Enter saves the level as the default for new sessions (CFG-10), Esc closes with `Kept effort level as <level>`.
+
+## KEY-01 P0 TUI [1.7 KEY — keybindings]
+The default keymap includes every observed CC default from UX §7 (submit, newline, editing, history, interrupt, quit, Shift+Tab, Ctrl+O, Ctrl+T, Ctrl+S, Ctrl+R, `?`, `!`, Down to the footer, Esc Esc), with the behaviour given in the COMP/PERM/SESS rows.
+
+## KEY-03 P0 TUI [1.7 KEY — keybindings]
+Ctrl+O toggles the detailed transcript from any context, and Esc also leaves it. In the detailed view the footer reads `Showing detailed transcript · ctrl+o to toggle · ctrl+e to show all`, and Ctrl+E shows all items.
+
+## KEY-05 P2 both [1.7 KEY — keybindings]
+Alt+T toggles extended thinking (a daemon session setting; no effect on models that always think). Alt+P opens the model picker (CMD-06). Alt+O (fast mode) is n.a.
+
+## KEY-07 P2 both [1.7 KEY — keybindings]
+Ctrl+X Ctrl+K pressed twice within 3 s stops every running background child agent of the session. The first press shows the hint.
+
+## KEY-09 P1 TUI [1.7 KEY — keybindings]
+Every binding belongs to a named context (Global, Chat/composer, Autocomplete, Confirmation, Tabs, Help, Transcript, HistorySearch, Task, ThemePicker, Attachments, Footer, DiffDialog, ModelPicker, EffortSlider, Select, Settings, Agents/hub, Scroll, …), and actions have stable `namespace:action` ids. A context binding overrides Global and Chat on the same key.
+
+## KEY-13 P1 TUI [1.7 KEY — keybindings]
+Dialog keys: Tab/Right and Shift+Tab/Left switch tabs; Up/Down, `j`/`k`, Ctrl+N/Ctrl+P, PgUp/PgDn and Home/End move; digits pick an option; Enter confirms; Esc cancels; Space toggles. Each dialog states its keys in its last row (e.g. `←/→ to switch · Esc to close`).
+
+## KEY-15 P2 TUI [1.7 KEY — keybindings]
+Effort keys. Composer (Chat context): Shift+Up, `Ctrl+X =` and `Ctrl+X Ctrl+=` raise the session effort one supported level; Shift+Down, `Ctrl+X -`, `Ctrl+X Ctrl+-` and `Ctrl+X Ctrl+_` lower it (actions `chat:increaseEffort`, `chat:decreaseEffort`), and the new level is shown. ModelPicker: Left/Right adjust effort, `s` this session only. EffortSlider: Left/Right, Tab (Ultracode, CMD-56), `s`. All are rebindable (CFG-05) and must not shadow existing composer bindings.
+
+## REND-06 P0 TUI [1.8 REND — conversation, tools, diffs, streaming, animation]
+Tool row grammar: a header `● Name(argument)` with the name in bold and a status-coloured bullet, and result lines hanging from `⎿`. Long headers are cut to two lines with `…` (the prompt shows the full command). States pending, waiting, running, completed, failed and cancelled are distinct; duration is shown when known. Strings: waiting `⎿  Waiting…`; running `⎿  Running…`; shell failure `⎿  Error: Exit code N` with output in the error colour; user-rejected `⎿  Not run · rejected`; interrupted (COMP-32); edit `● Update(<file>)` + `⎿  Added N lines` + numbered diff with 3 context lines; rejected edit `⎿  Rejected update to <file>` with the diff kept; write `● Write(<file>)` + `⎿  Wrote N lines to <file>` + numbered content; background shell `⎿  Running in the background (↓ to manage)`.
+
+## REND-23 P2 TUI [1.8 REND — conversation, tools, diffs, streaming, animation]
+Effort on screen, always the applied level: the spinner statistics add `thinking with <level> effort` while the model thinks (`(27s · ↓ 172 tokens · thinking with xhigh effort)`); the welcome header reads `<model> with <level> effort` (LAUNCH-17); at narrow widths the footer's second row shows `◉ <level> · /effort`; the model picker bar reads `◉ <Level> effort ←/→ to adjust` (CMD-06).
+
+## SESS-02 P0 both [1.11 SESS — sessions, context, compaction, rewind, usage]
+Several clients can be attached to one session (editor, observer and approver roles). Each sees every user message, item, mode change and decision, and they converge with no lost messages. Concurrent submits are ordered by the daemon, and input from another client is marked with its client.
+
+## SESS-03 P0 both [1.11 SESS — sessions, context, compaction, rewind, usage]
+Session picker (`/resume`, `-r` without a value): title `Resume session`, a search field `⌕ Search…` with focus, and rows of title plus `15 seconds ago · main · 23.1KB`-style metadata (age, git branch, size). The empty state is `No sessions in this project yet`. Keys: Space preview, Ctrl+R rename, Ctrl+A all workspaces, Ctrl+B current branch only, Ctrl+W worktrees, Enter open, Esc close; footer `Ctrl+A to show all projects · Ctrl+B to only show current branch · Esc to close`. Live sessions are listed with their state (running, needs you) and attached clients; archived sessions are behind a filter. Data comes from `session.list`.
+
+## SESS-04 P1 both [1.11 SESS — sessions, context, compaction, rewind, usage]
+New-session form (`/new` in the hub, or the sessions overlay): workspace, title, model, effort, permission mode, execution mode (foreground or background) and isolation (shared or worktree), with defaults from config.
+
+## SESS-16 P2 both [1.11 SESS — sessions, context, compaction, rewind, usage]
+Worktree isolation: a session (launch `-w`, the new-session form, hub dispatch, a child agent) can get its own git worktree workspace, provisioned atomically with the session. The branch is shown in the title area, hub row and agent detail. Archiving asks whether to remove the worktree and refuses to drop unpushed commits unless confirmed; nothing is removed silently.
+
+## SESS-19 P3 both [1.11 SESS — sessions, context, compaction, rewind, usage]
+Session recap: `/recap` prints a one-line summary. Reattaching shows no automatic recap by default, since replay is exact (CC posts `※ recap:` on attach); a setting may enable it.
+
+## SESS-20 P3 both [1.11 SESS — sessions, context, compaction, rewind, usage]
+Prompt-cache line in the `/usage` session block, main conversation only: `Prompt cache (main):   N requests · X% of input tokens from cache · <misses> · <rebuilds> · <state>`. Misses: `no misses` or `N misses (last <dur> ago — likely cause: <cause>, <N> tokens re-cached)`, where a miss is a request that re-processed more than 5% and at least 2,000 tokens it could have read from cache, not explained by compaction; causes the daemon can detect (system prompt changed `(+N chars)`, tool definitions changed `(+a/-r)`, model changed, effort changed, earlier messages changed, TTL expired). `N expected rebuilds (compaction or tool-result clearing)` only when >0. State: `warm (<ttl> TTL, last activity <dur> ago)`, `cold — idle <dur>, next turn re-caches ~N tokens`, or `no prompt caching reported by the provider`; warm/cold only when the cache TTL is known (provider default or configured), otherwise the state part is omitted. Computed by the daemon from provider cache-token fields. The same data is the status line `prompt_cache` object (CFG-08) and may feed a footer segment.
+
+## SESS-21 P1 TUI [1.11 SESS — sessions, context, compaction, rewind, usage]
+Draft, cursor, scroll position, expansions and collapsed pastes are kept per session when the user switches sessions or goes to the hub and back within one TUI process. Whether drafts also survive a TUI restart or move to another client (a daemon-side per-principal draft record) is an integration decision, and the help states the actual behaviour.
+
+## SESS-22 P3 both [1.11 SESS — sessions, context, compaction, rewind, usage]
+Changing effort or model while the prompt cache is warm asks first: `Change effort level?` / `Switch model?` with `This conversation is cached for the current <…>. Switching to <…> means the full history gets re-read.` and `Your next response will be slower and use more tokens`. A hook can also require the confirmation (CC `PreModelSwitch`).
+
+## SESS-24 P2 both [1.11 SESS — sessions, context, compaction, rewind, usage]
+Stats tab (`/stats`, or ←/→ in the settings dialog): activity across all sessions the principal can see on this daemon. `Overview`: a day heatmap, `Favorite model`, `Total tokens`, `Sessions`, `Longest session`, `Current streak`, `Longest streak`, `Active days N/M`, `Most active day`, `Peak hour`, an `Input · Output · Cache read · Cache write` total line and `Stats from the last N days`. `Models`: tokens per day per model (a small chart with legend) and per model `In · Out` and `Cache read · write` with its share. Ranges `All time`, `Last 7 days`, `Last 30 days` cycle with `r`; `ctrl+s` copies the view as text; Esc closes. Empty state `No stats yet` / `Stats appear after your first conversation`. Data comes from a daemon aggregate, never from reading transcripts (ARCH-01).
+
+## AGENT-19 P2 daemon [1.13 AGENT — subagents (child agents are child sessions)]
+Subagent effort: an agent definition's `effort` frontmatter and the task tool's `effort` parameter (a named level or an integer) set the child's effort; a configurable default applies otherwise (CC `CLAUDE_CODE_SUBAGENT_EFFORT`); a fork runs at the parent's effort; caps apply (CFG-10). A skill's `effort` frontmatter applies while it runs (EXT-04). The applied level is exposed to hook commands and shell commands as an environment variable (CC `CLAUDE_EFFORT`).
+
+## MEM-04 P3 TUI [1.16 MEM — instruction files and memory]
+The transcript shows `⎿ Loaded <path>` when an on-demand file activates (CC: `⎿ Loaded .claude/rules/python.md`).
+
+## MEM-13 P2 TUI [1.16 MEM — instruction files and memory]
+Transcript lines: `Saved memory: <name> (<scope>)`, `Recalled N memories`, and grouped forms such as `recalled 2 memories, wrote 1 memory` (REND-09).
+
+## EXT-19 P3 CLI [1.17 EXT — hooks, skills, custom commands, MCP, output styles, plugins, IDE]
+`--plugin-dir <dir>` loads a plugin for one session without installing it.
+
+## EXT-20 P3 TUI [1.17 EXT — hooks, skills, custom commands, MCP, output styles, plugins, IDE]
+UI mods (bands above the prompt, panes, toasts from plugin code).
+
+## EXT-21 P3 both [1.17 EXT — hooks, skills, custom commands, MCP, output styles, plugins, IDE]
+IDE integration (selection context, diagnostics, diff in the IDE).
+
+## EXT-23 P3 daemon [1.17 EXT — hooks, skills, custom commands, MCP, output styles, plugins, IDE]
+LSP code-intelligence tool.
+
+## CFG-04 P1 TUI [1.18 CFG — configuration, themes, keybinding file, status line]
+`/theme` picker: rows Auto, Dark, Light, Dark/Light colourblind-friendly, Dark/Light ANSI colours only and `New custom theme…`, with a live diff preview and the line `Syntax theme: <name> (ctrl+t to disable)`. Esc cancels without writing.
+
+## CFG-09 P1 TUI [1.18 CFG — configuration, themes, keybinding file, status line]
+The built-in footer shows only what the daemon has: permission mode, hints, background counter, agents/attention hint, pending approvals and connection state, with a second row for warnings. When narrow, hints are cut first; mode, approvals and connection are never cut.
+
+## CFG-10 P1 both [1.18 CFG — configuration, themes, keybinding file, status line]
+Effort persistence, caps and precedence, resolved by the daemon. Saved default: settings `effortLevel`, and per model `modelSettings.<model>.effortLevel` (written by Enter in the slider or `/model` picker and by `/effort <level>`). Cap: `maxEffortLevel`, top-level and per model (within one file the per-model value replaces the top-level one and `max` exempts; across files the lowest applicable value wins), clamps every source: `/effort`, `/model`, `--effort`, the environment override and the model default. Session-only sources: `--effort` and `s`. An environment variable overrides the level for the session. Precedence: cap, then environment, then session pick, then saved per-model, then saved global, then model default. The daemon reports the effective level and its source.
+
+## HEAD-01 P0 CLI [1.19 HEAD — headless, CLI, SDK, models, providers]
+`-p "<prompt>"` (or the prompt on stdin) runs non-interactively through the daemon and exits. Output formats: `text` (the answer only); `json` (one object with `result`, `session_id`, `is_error`, `num_turns`, `duration_ms`, `duration_api_ms`, `total_cost_usd` (omitted when unpriced), `usage` (main-loop input, output, cache-read and cache-write tokens) and `model_usage` per model (the same counts, cost, context window and cost basis), including child sessions in `total_cost_usd` and `model_usage`); `stream-json` (NDJSON events). There is no trust dialog (LAUNCH-07).
+
+## HEAD-02 P1 CLI [1.19 HEAD — headless, CLI, SDK, models, providers]
+Headless runs can continue or resume a session (`-p -c`, `-p -r <id>`).
+
+## HEAD-03 P2 both [1.19 HEAD — headless, CLI, SDK, models, providers]
+Headless flags: `--json-schema` (structured output), a budget cap (`--max-budget-usd`), `--max-turns`, and tool allow/deny lists (`--allowedTools`, `--disallowedTools`, `--tools`).
+
+## HEAD-04 P1 CLI [1.19 HEAD — headless, CLI, SDK, models, providers]
+`stream-json` events: init (session id, model, tools, permission mode), status, hook started/response, API retry, partial deltas (`--include-partial-messages`), assistant/user messages, and a final result including permission denials. `--input-format stream-json` accepts streamed input. Event names are versioned and documented.
+
+## HEAD-05 P2 both [1.19 HEAD — headless, CLI, SDK, models, providers]
+Unattended permissions: in a headless run, a call needing approval is denied and reported (`permission_denials`) unless rules or flags allow it. A permission-prompt hook (`--permission-prompt-tool`) can name an approver; in sxh this is a delegated approver client or an approval wait with a timeout.
+
+## HEAD-06 P2 CLI [1.19 HEAD — headless, CLI, SDK, models, providers]
+At exit, print mode waits for its background shells, children, monitors and loop wake-ups, with a notice after 5 s. In sxh an option lets these keep running in the daemon instead, and the exit output names them.
+
+## HEAD-08 P2 CLI [1.19 HEAD — headless, CLI, SDK, models, providers]
+`sxh doctor` checks the daemon, versions, config and terminal (CMD-43).
+
+## HEAD-09 P3 CLI [1.19 HEAD — headless, CLI, SDK, models, providers]
+Update, install, auth and purge subcommands.
+
+## HEAD-10 P3 CLI [1.19 HEAD — headless, CLI, SDK, models, providers]
+Shell completions for the CLI.
+
+## HEAD-11 P3 CLI [1.19 HEAD — headless, CLI, SDK, models, providers]
+`--debug [filter]` and `--debug-file <path>` write a debug log, never to the TUI's terminal.
+
+## HEAD-19 P3 both [1.19 HEAD — headless, CLI, SDK, models, providers]
+Telemetry: nothing is sent by default, and the docs state what leaves the machine (model requests to the configured provider only).
+
+## HEAD-20 P1 CLI [1.19 HEAD — headless, CLI, SDK, models, providers]
+Headless exit codes: 0 on success and non-zero on failure. Distinct codes for permission-denied, cancelled and daemon-unreachable are an integration decision (the Rust research proposed specific values, not applicable here).
+
+## HEAD-21 P2 both [1.19 HEAD — headless, CLI, SDK, models, providers]
+When a reply is cut because thinking used up the output limit, the error suggests lowering the effort (`Lower the effort level to leave room for a reply.`), naming `/effort` or the key.
+
+## STANCE-02 P2 TUI [STANCE]
+Leaving a session (exit, Ctrl+C twice, hub) only detaches: there is no "stop tasks?" exit dialog.
+
+## STANCE-06 P2 TUI [STANCE]
+Reserved or invalid key bindings are reported in the help overlay and the status log.
+
+## STANCE-07 P0 both [STANCE]
+Unavailable commands are listed dimmed with the missing capability, not hidden and not failing on use.
+
+## STANCE-14 P2 TUI [STANCE]
+Vim mode labels every mode, `NORMAL` included.
+
