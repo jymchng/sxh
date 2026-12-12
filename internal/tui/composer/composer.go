@@ -193,6 +193,8 @@ type Model struct {
 	menuMoved     bool // an arrow key moved in the menu since the query changed
 	menuQueryLast string
 	menuDismissed bool
+	mid           midSlash // the mid-input "/" token of the last edit (menu.go)
+	midOpen       bool     // the mid-input menu had rows after the last edit
 
 	vim *vimState
 
@@ -502,8 +504,12 @@ func (m *Model) Do(action string) Result {
 			}
 			return m.submit(false)
 		} else if ok && t.kind != menuSlash {
-			m.acceptMenu(false) // Enter picks an "@", ":" or mid-prompt "/" completion
-			return Result{Handled: true}
+			// Enter picks the selected "@", ":" or mid-input "/" row. A
+			// mid-input row whose word the caret has left is not taken:
+			// the prompt is sent as typed.
+			if m.acceptMenu(false) || t.kind != menuSlashMid {
+				return Result{Handled: true}
+			}
 		}
 		return m.submit(false)
 	case ActionQueueSubmit:
@@ -1164,8 +1170,11 @@ func (m *Model) currentText() string {
 // the menu selection when the query changes.
 func (m *Model) changed() {
 	m.truncateLong()
+	wasOpen := m.midOpen && !m.menuDismissed
 	m.menuDismissed = false
+	m.noteMid(wasOpen)
 	t := m.activeToken()
+	m.midOpen = t.kind == menuSlashMid
 	q := fmt.Sprint(t.kind, ":", t.query)
 	if q != m.menuQueryLast {
 		if t.kind == menuMention && m.menuMoved && strings.HasPrefix(m.menuQueryLast, fmt.Sprint(menuMention, ":")) {

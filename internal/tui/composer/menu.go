@@ -38,7 +38,7 @@ type menuKind uint8
 const (
 	menuNone     menuKind = iota
 	menuSlash             // "/cmd" as the first token of the draft (runs on Enter)
-	menuSlashMid          // "/cmd" in the middle of a prompt (COMP-15)
+	menuSlashMid          // "/cmd" later in the input (COMP-15, midToken)
 	menuMention           // "@path", "@agent-x", "@server:uri" (COMP-17/18)
 	menuEmoji             // ":smi" shortcodes (COMP-21)
 	menuArg               // the arguments of a slash command (argmenu.go)
@@ -109,6 +109,13 @@ func (m *Model) activeToken() token {
 	if q, ok := m.menuQuery(); ok {
 		return token{kind: menuSlash, start: 0, end: m.firstTokenEnd(), query: q}
 	}
+	// A "/word" later in the input, as of the last edit (midToken). It
+	// comes before the "@" list and the argument values, as in Claude
+	// Code 2.1.341 ("/effort lo /us" and "/goal @file /us" list /usage);
+	// with nothing to list, the others keep their turn.
+	if t, ok := m.midToken(); ok && len(m.slashMatches(t)) > 0 {
+		return t
+	}
 	// An "@" token at the caret opens the mention list also inside a slash
 	// command's arguments ("/goal @fi"), as Claude Code does: it wins over
 	// the argument list.
@@ -118,7 +125,7 @@ func (m *Model) activeToken() token {
 	if in, ok := m.argDraft(); ok {
 		return token{kind: menuArg, start: 0, end: len(m.buf), query: in}
 	}
-	// The word ending at the caret (the caret must end it).
+	// The ":shortcode" ending at the caret (the caret must end it).
 	if m.cur < len(m.buf) && !unicode.IsSpace(m.buf[m.cur]) {
 		return token{}
 	}
@@ -131,22 +138,93 @@ func (m *Model) activeToken() token {
 	}
 	word := m.buf[start:m.cur]
 	q := string(word[1:])
-	switch word[0] {
-	case '/':
-		if start == 0 || strings.ContainsAny(q, "/.") {
-			return token{} // a path, not a command
-		}
-		if m.buf[0] == '/' {
-			return token{} // an argument of a slash command ("/add-dir /tmp")
-		}
-		return token{kind: menuSlashMid, start: start, end: m.cur, query: strings.ToLower(q)}
-	case ':':
-		if m.noEmoji || len([]rune(q)) < 2 || !isShortcodeQuery(q) {
-			return token{}
-		}
-		return token{kind: menuEmoji, start: start, end: m.cur, query: strings.ToLower(q)}
+	if word[0] != ':' || m.noEmoji || len([]rune(q)) < 2 || !isShortcodeQuery(q) {
+		return token{}
 	}
-	return token{}
+	return token{kind: menuEmoji, start: start, end: m.cur, query: strings.ToLower(q)}
+}
+
+// The mid-input "/" command menu, as Claude Code 2.1.341's fullscreen
+// renderer shows it (COMP-15; live captures and notes in
+// docs/cc-parity/captures/cc-2.1.341/midinput-slash/).
+//
+// Claude Code works the menu out when the text changes, from the word at
+// the caret: the text before the caret ends with "/<word>" whose "/"
+// starts a line or follows whitespace (its pattern `(?:^|\s)\/(\S*)$`),
+// and the word runs on to the next whitespace after the caret. Moving
+// the caret changes nothing: the menu of the last edit stays ("x /us"
+// then Home still lists /usage; "x /us more" typed to its end lists
+// nothing, also with the caret back after "/us"). The first token of
+// the input is the leading menu's (menuSlash), never this one.
+//
+// A word with "/" or "." after its first character is a path. A command
+// whose argument has its own completions (ArgList.Own: the directories
+// of /add-dir and /cd, the session titles of /resume) keeps them: the
+// command menu never opens in its arguments. A bare "/" lists nothing,
+// unless the menu was open when the word was deleted down to it: then
+// it lists every command, in the leading menu's order.
+type midSlash struct {
+	ok         bool
+	start, end int
+	word       string // buf[start:end] at the edit
+	bare       bool   // a bare "/" that keeps the menu open
+}
+
+// midAt finds the "/word" at the caret.
+func (m *Model) midAt() (start, end int, ok bool) {
+	start = m.cur
+	for start > 0 && !unicode.IsSpace(m.buf[start-1]) {
+		start--
+	}
+	if start == 0 || start == m.cur || m.buf[start] != '/' {
+		return 0, 0, false
+	}
+	end = m.cur
+	for end < len(m.buf) && !unicode.IsSpace(m.buf[end]) {
+		end++
+	}
+	if strings.ContainsAny(string(m.buf[start+1:end]), "/.") {
+		return 0, 0, false // a path, not a command
+	}
+	return start, end, true
+}
+
+// noteMid records the mid-input token after an edit (changed). wasOpen
+// says the mid-input menu was showing before the edit.
+func (m *Model) noteMid(wasOpen bool) {
+	m.mid = midSlash{}
+	if m.disabled != "" || m.shell || (m.vim != nil && m.vim.mode != vimInsert) {
+		return
+	}
+	start, end, ok := m.midAt()
+	if !ok {
+		return
+	}
+	m.mid = midSlash{ok: true, start: start, end: end, word: string(m.buf[start:end])}
+	m.mid.bare = end == start+1 && wasOpen
+}
+
+// midToken returns the recorded mid-input token while the text is still
+// the one it was found in.
+func (m *Model) midToken() (token, bool) {
+	s := m.mid
+	if !s.ok || s.end > len(m.buf) || s.start >= s.end || string(m.buf[s.start:s.end]) != s.word ||
+		!unicode.IsSpace(m.buf[s.start-1]) || (s.end < len(m.buf) && !unicode.IsSpace(m.buf[s.end])) {
+		return token{}, false
+	}
+	if m.buf[0] == '/' && m.opts.CommandArgs != nil && m.opts.CommandArgs(string(m.buf)).Own {
+		return token{}, false
+	}
+	return token{kind: menuSlashMid, start: s.start, end: s.end, query: strings.ToLower(s.word[1:])}, true
+}
+
+// midAtCaret reports whether the caret is still in the mid-input token
+// t (after its "/"): Tab and Enter complete it only there. With the
+// caret elsewhere Claude Code's Tab closes the menu and Enter sends the
+// prompt as typed.
+func (m *Model) midAtCaret(t token) bool {
+	start, end, ok := m.midAt()
+	return ok && start == t.start && end == t.end
 }
 
 func isShortcodeQuery(q string) bool {
@@ -233,6 +311,9 @@ func (m *Model) rowsFor(t token) []menuRow {
 		out := make([]menuRow, len(matches))
 		for i := range matches {
 			it, alias := matches[i].item, matches[i].alias
+			if t.kind == menuSlashMid {
+				alias = "" // mid-input, only names match
+			}
 			label, insert := "/"+it.Name, "/"+it.Name+" "
 			if alias != "" {
 				// Claude Code shows the alias the query matched and
@@ -264,7 +345,7 @@ func (m *Model) slashMatches(t token) []slashMatch {
 		}
 	}
 	if t.query == "" {
-		if t.kind == menuSlashMid {
+		if t.kind == menuSlashMid && !m.mid.bare {
 			return nil
 		}
 		ordered := unfilteredOrder(items)
@@ -275,8 +356,10 @@ func (m *Model) slashMatches(t token) []slashMatch {
 		return out
 	}
 	if t.kind == menuSlashMid {
-		// Mid-prompt, only names the word starts are offered, and only
-		// when one of them is longer than the word.
+		// Mid-input, only the names the word starts are offered (no
+		// alias, no fuzzy match), and only when one of them is longer
+		// than the word: "x /usage" lists nothing, "x /status" lists
+		// /status and /statusline.
 		var pre []MenuItem
 		longer := false
 		for _, it := range items {
@@ -330,6 +413,11 @@ func (m *Model) selectedRow() (menuRow, token, bool) {
 func (m *Model) noSelection(t token, rows []menuRow) bool {
 	if m.menuMoved || len(rows) == 0 {
 		return false
+	}
+	if t.kind == menuSlashMid {
+		// The mid-input menu opens with no row selected: Enter sends the
+		// prompt as typed, Down selects the first row and Up the last.
+		return true
 	}
 	if t.kind == menuArg {
 		// Argument values open unselected; directory rows open with the
@@ -393,8 +481,21 @@ func (m *Model) moveMenu(delta int) {
 // Code), the emoji for a shortcode. With tab, a mention token is first
 // extended to the listed paths' common prefix when that is longer
 // (mentionPrefix): "@docs/cc" → "@docs/cc-parity/", menu still open.
+// It returns false when nothing was taken (Enter then sends the prompt).
 func (m *Model) acceptMenu(tab bool) bool {
 	r, t, ok := m.selectedRow()
+	if t.kind == menuSlashMid && !m.menuDismissed {
+		if !m.midAtCaret(t) {
+			// The caret left the word: the menu closes, the text stays.
+			m.CloseMenu()
+			return tab
+		}
+		if !ok && tab {
+			if rows := m.rowsFor(t); len(rows) > 0 {
+				r, ok = rows[0], true // Tab with no row selected takes the first
+			}
+		}
+	}
 	if t.kind == menuArg {
 		if !ok && tab && !m.menuDismissed {
 			if rows := m.rowsFor(t); len(rows) > 0 {
@@ -462,27 +563,6 @@ func (m *Model) firstTokenEnd() int {
 		end++
 	}
 	return end
-}
-
-// ghost returns the dim completion shown after the caret for a mid-prompt
-// "/cmd" token: the rest of the best prefix match (COMP-15).
-func (m *Model) ghost() string {
-	if m.menuDismissed {
-		return ""
-	}
-	t := m.activeToken()
-	if t.kind != menuSlashMid || t.query == "" {
-		return ""
-	}
-	rows := m.rowsFor(t)
-	if len(rows) == 0 || rows[0].slash == nil {
-		return ""
-	}
-	name := strings.ToLower(rows[0].slash.Name)
-	if !strings.HasPrefix(name, t.query) || name == t.query {
-		return ""
-	}
-	return rows[0].slash.Name[len(t.query):]
 }
 
 // MenuView renders the open menu for the panel below the footer: two

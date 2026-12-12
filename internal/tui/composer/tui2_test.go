@@ -513,17 +513,18 @@ func TestEmojiShortcodes(t *testing.T) {
 	}
 }
 
-// ---- "/" mid-prompt, ghost text, argument hint (COMP-15/16) ----
+// ---- "/" mid-input, argument hint (COMP-15/16; midslash_test.go) ----
 
 func TestSlashMidPromptGhostAndArgHint(t *testing.T) {
 	m := menuModel(t)
 	typeText(m, "please /hel")
-	if !m.MenuOpen() || m.ghost() != "p" {
-		t.Fatalf("open %v ghost %q", m.MenuOpen(), m.ghost())
+	if !m.MenuOpen() {
+		t.Fatal("the mid-input menu is closed")
 	}
+	// No ghost text mid-input (Claude Code 2.1.341's fullscreen renderer).
 	lines, _, _ := m.View(60, 3)
-	if !strings.Contains(ansi.Strip(lines[0]), "please /help") {
-		t.Fatalf("ghost not drawn: %q", ansi.Strip(lines[0]))
+	if got := ansi.Strip(lines[0]); strings.Contains(got, "/help") || !strings.Contains(got, "please /hel") {
+		t.Fatalf("ghost text drawn: %q", got)
 	}
 	m.Do(ActionMenuAccept)
 	if m.Value() != "please /help " {
