@@ -112,11 +112,43 @@ Code option or command:
   (trusts the workspace for the run), `--screen-reader` (former name of
   `--linear`) and `--config` (answers with the new settings place).
   Claude Code 2.1.339 refuses those four as unknown options;
-- commands: `daemon`, `events`, `instructions`, `memory`, `message`,
-  `peers`, `permission`, `profile`, `session`, `turn`, `version`,
-  `worker`;
+- commands: `config` ([4d](#4d-sxh-config-owner-decision-2026-12-12):
+  the one that takes a word Claude Code reads as a prompt), `daemon`,
+  `events`, `instructions`, `memory`, `message`, `peers`, `permission`,
+  `profile`, `session`, `turn`, `version`, `worker`;
 - `sxh plugin eval --mock-server` (hidden): `plugin eval` runs the sxh
   binary as a suite's mock MCP server.
+
+## 4d. `sxh config` (owner decision, 2026-12-12)
+
+Claude Code has no config command. It removed `claude config
+get|set|add|remove|list` (2.1.337 and later), and reads the word
+`config` as a prompt: `claude config list` at a terminal starts a
+session with that prompt, and when the output is not a terminal it
+prints its "isn't a Claude Code command" notice and exits with
+status 0.
+
+sxh has `sxh config`: `path`, `init`, `get`, `set`, `unset`, `add`,
+`remove`, `list`, `keys`, `describe`, `edit` and `validate`
+([cli.md](cli.md#sxh-config-sxh-only),
+[configuration.md, Quick start](configuration.md#quick-start)). It is
+an sxh addition by owner request (2026-12-12, plan.md D22; study
+[tui/research/config-management.md](tui/research/config-management.md)),
+marked "(sxh only)" in `sxh --help` and `sxh config --help`.
+
+What this changes for a user:
+
+| | Claude Code 2.1.339 | sxh |
+|---|---|---|
+| `config list` at a terminal | starts a session with the prompt "config list" | runs the command: prints the settings in effect |
+| `config list > out` (no terminal, no `-p`) | the notice `"config" isn't a Claude Code command, so this would have started a session. …`, exit status 0 | runs the command; the "isn't an sxh command" notice no longer applies to `config` (it still does to `login`, `logout`, `status`, `help`, `migrate-installer` and `code`) |
+| the word as a prompt | `claude config …` | `sxh -p "config …"`, or one quoted argument after `--`: `sxh -- "config …"` |
+| changing a setting from the shell | edit the JSON file, or `/config` in a session | `sxh config set <key> <value>`, validated as the loader validates the file |
+
+Nothing else of Claude Code's command line changes. The parity test of
+the command line (`cmd/sxh`, `TestOptionsMatchClaudeCode`) lists
+`config` among sxh's own commands, and `TestRemovedWords` checks that
+the word is no longer one of the removed words.
 
 ## 5. No migration before 1.0 (owner decision)
 

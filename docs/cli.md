@@ -53,15 +53,21 @@ Claude Code's:
 
 ### Words Claude Code removed
 
-`sxh config`, `login`, `logout`, `status`, `help`, `migrate-installer`
-and `code` are not commands (Claude Code 2.1.337 removed `claude
-config`). At a terminal they are a prompt like any other word. When the
-output is not a terminal and `-p` is not given, sxh prints Claude
+`login`, `logout`, `status`, `help`, `migrate-installer` and `code` are
+not commands. At a terminal they are a prompt like any other word. When
+the output is not a terminal and `-p` is not given, sxh prints Claude
 Code's two-line notice instead of starting a session nobody would see
-(exit status 0 for `config` and `migrate-installer`, 1 for the others).
-Settings are changed with `/config` in a session or by editing the
-settings files; `sxh doctor` lists invalid settings (it replaces sxh's
-former `sxh config validate`).
+(exit status 0 for `migrate-installer`, 1 for the others).
+
+**Difference from Claude Code: `config`.** Claude Code 2.1.337 removed
+`claude config`, and `config` is one of these words there: `claude
+config list` at a terminal starts a session with that prompt, and
+without a terminal it prints the notice (exit status 0). In sxh
+`config` is a command, [`sxh config`](#sxh-config-sxh-only), an sxh
+addition by owner decision (2026-12-12, plan.md D22): `sxh config list`
+runs the command at a terminal or not, and the notice never applies to
+the word. To send the word as a prompt, write `sxh -- "config list"` as
+one argument or `sxh -p "config list"`.
 
 ### Exit status
 
@@ -197,9 +203,72 @@ migration: owner decision).
 | `gateway`, `setup-token`, `ultrareview` | not available (no enterprise gateway, no Anthropic sign-in, no cloud review); Claude Code's options parse, status 1; `gateway` without `--config` first fails with commander's `error: required option '--config <path>' not specified` |
 | `import [source]` | Claude Code 2.1.339's own answer: ``` `sxh import` is not yet available in this build. Run `sxh` and use /mcp or edit ~/.sxh/settings.json directly. ``` (status 1) |
 
-sxh only: `daemon`, `session`, `turn`, `events`, `worker`,
+sxh only: `config`, `daemon`, `session`, `turn`, `events`, `worker`,
 `permission`, `message`, `peers`, `memory`, `instructions`, `profile`,
 `version`.
+
+### `sxh config` (sxh only)
+
+Reads and changes the settings files from the shell. **Claude Code has
+no such command** (it removed `claude config` and reads the word as a
+prompt): this is an sxh addition by owner decision, 2026-12-12
+([differences-from-cc.md](differences-from-cc.md#4d-sxh-config-owner-decision-2026-12-12)).
+The guide with recipes is
+[configuration.md, Quick start](configuration.md#quick-start).
+
+The files are read and written directly, with the validation sxh
+applies when it loads them. sxh-daemon does not have to run (the
+command also works when a broken setting keeps it from starting), and a
+running daemon picks a change up as it does any edit of a file. Like
+`sxh plugin` and `sxh mcp`, the command runs in the `sxh-daemon` binary
+next to `sxh`.
+
+| Command | Does |
+|---|---|
+| `sxh config path [--all]` | the path of a scope's file (user by default); `--all` lists every settings file with its scope and state (`not found`, `valid`, `invalid: skipped whole (N errors)`) |
+| `sxh config init [--force] [--minimal] [--provider <name>] [--provider-type anthropic\|openai] [--provider-url <url>] [--api-key-env <NAME>] [--model <model>]` | writes a working starter `settings.json` and, in the user scope, the annotated `settings.example.jsonc` beside it (which sxh never reads); an existing file is left alone unless `--force`, which keeps it as `settings.json.bak` (`.bak.N`) |
+| `sxh config get <key> [--json] [--show-origin]` | the effective value, or one file's with a scope; a string as it is, a list of strings one per line, the rest as JSON; `--show-origin` prints `scope<TAB>file<TAB>value` for each file that sets the key, highest first; **exit status 1 when the key is not set** |
+| `sxh config set <key> <value> [--json\|--string]` | sets one key; the value is JSON when that is valid for the key, else a string |
+| `sxh config unset\|rm <key>` | removes one key |
+| `sxh config add <key> <values...>` | adds entries to a list of strings (`permissions.allow`, …), each once |
+| `sxh config remove <key> <values...>` | removes entries from such a list |
+| `sxh config list\|ls [--json] [--show-origin]` | the effective settings (or one file's) as `key = value` lines sorted by key, values as JSON; `--json` prints one object |
+| `sxh config keys [pattern] [--json]` | the known keys matching a prefix, a part of the name or a glob: type and choices, `applied` or `stored`, the files that may set it, the first sentence of its description |
+| `sxh config describe <key>` | everything sxh knows about one key, the reference page that covers it, and its value now |
+| `sxh config edit` | opens the file in `$VISUAL`, `$EDITOR` or `vi` (a new file starts from init's content) and checks it when the editor exits; with errors it prints them and, at a terminal, asks `Fix it now? [Y/n]`; otherwise exit status 1 |
+| `sxh config validate [<file>...]` | the files sxh reads here (or one scope's, or the files named) and their problems as `sxh doctor` prints them (`- <file> › <key>: <message>`); **exit status 1 when a file has an error** |
+
+Scope options, on every command that reads or writes a file:
+`--scope user|project|local|managed`, or `--user`, `-g`/`--global`
+(user, as in Claude Code's former `claude config -g`), `--project`,
+`--local`; `--cwd <dir>` names the project. A change goes to the
+**user** file unless a scope is given. The managed scope is read-only.
+`set`, `unset`, `add`, `remove`, `edit` and `init` take `--restart`:
+run `sxh daemon restart` when the change is to a key the daemon reads
+at its start.
+
+Key addresses: a key name (`model`, `permissions.allow`), one entry of
+a map (`env.NAME`, `modelSettings.<model id>.effortLevel`), or a member
+below `providers`, `daemon`, `sandbox` or `hooks`
+(`providers.work.baseUrl`, `daemon.http.enabled`), which is checked as
+part of that object. A name that itself holds a dot cannot be addressed
+below those four: set the object (`sxh config set providers '{…}'`).
+
+After a write the command prints one line that says what changed and
+where (`Set model = "gpt-6-luna" in ~/.sxh/settings.json (user)`;
+`model is already …` when nothing changed and nothing was written),
+then, when they apply: the restart note for a key sxh-daemon reads at
+its start (only when a daemon is running), a note when a higher file
+sets the same single value and wins, and a warning for an `env` name
+that looks like a secret. A secret-looking `env` value is refused in
+the project file. The loader's restrictions hold: `providers`, `daemon`
+and `autoMode` are refused in project and local files, the managed-only
+keys outside the managed files, and a file that cannot be parsed is not
+overwritten.
+
+Exit status: 0; 1 for a refused value, an unknown key, a wrong command
+line, a key that is not set (`get`) and a file with errors (`validate`,
+`edit`).
 
 `sxh daemon start|stop|status|restart|env`:
 

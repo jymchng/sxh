@@ -41,10 +41,11 @@ func TestTreeHasClaudeCodeCommands(t *testing.T) {
 			t.Errorf("no command %q", n)
 		}
 	}
-	if names["config"] != nil {
-		t.Error("`sxh config` exists; Claude Code 2.1.337 removed `claude config`")
-	}
-	for _, own := range []string{"daemon", "session", "turn", "events", "worker", "permission", "message", "peers", "memory", "instructions", "profile", "version"} {
+	// Claude Code 2.1.337 removed `claude config`. sxh has `sxh config`
+	// as a command of its own (owner decision 2026-12-12, D22; a marked
+	// difference, docs/differences-from-cc.md §4d): it is listed with
+	// sxh's commands below, and must say so in its summary.
+	for _, own := range []string{"config", "daemon", "session", "turn", "events", "worker", "permission", "message", "peers", "memory", "instructions", "profile", "version"} {
 		if c := names[own]; c == nil || !strings.HasSuffix(c.Summary, "(sxh only)") {
 			t.Errorf("own command %q is not marked (sxh only)", own)
 		}

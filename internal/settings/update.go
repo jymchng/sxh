@@ -85,6 +85,46 @@ func SplitKey(addr string) (k *Key, entry string, err error) {
 	return k, entry, nil
 }
 
+// KeyPath is the path of object members a key address names in a
+// settings file ("env.MY_VAR" is ["env", "MY_VAR"]; an entry name keeps
+// its dots: "modelSettings.gpt-5.5.effortLevel" is ["modelSettings",
+// "gpt-5.5", "effortLevel"]), with the registered key it belongs to.
+func KeyPath(addr string) (*Key, []string, error) {
+	k, path, _, err := resolveAddr(addr)
+	if err != nil {
+		return nil, nil, err
+	}
+	return k, append([]string(nil), path...), nil
+}
+
+// TypeTextAt describes the value a key address accepts, as
+// Key.TypeText does for a registered key ("" for an unknown address).
+// An address below an object the schema does not detail ("providers",
+// "daemon") is "any": a write there is checked as part of that object.
+func TypeTextAt(addr string) string {
+	_, _, n, err := resolveAddr(addr)
+	if err != nil || n == nil {
+		return ""
+	}
+	return n.describe()
+}
+
+// ReadAtDaemonStart reports whether sxh-daemon reads a key only when it
+// starts, so that a change needs `sxh daemon restart`: the daemon-level
+// keys ("providers", "daemon", "apiKeyHelper", "customHeadersHelper")
+// and "proxyAuthHelper". Every other key is a session's: the daemon
+// watches the settings files and applies it while it runs ("model" and
+// "sandbox" too: sessions read them from their merged settings).
+func ReadAtDaemonStart(name string) bool {
+	head, _, _ := strings.Cut(name, ".")
+	return daemonLevel(head) || head == "proxyAuthHelper"
+}
+
+// DaemonLevel reports whether a key belongs to the daemon rather than
+// to a session: it is honoured in the user, flag and managed settings
+// only (docs/daemon-settings.md).
+func DaemonLevel(name string) bool { return daemonLevel(name) }
+
 // resolveAddr finds the place a key address names: the registered key it
 // belongs to (the address itself, the family of a map entry, or the
 // nearest listed ancestor), the path of object members to it in a file,
@@ -116,6 +156,22 @@ func resolveAddr(addr string) (*Key, []string, *node, error) {
 		case kindObject:
 			pn, ok := cur.props[segs[i]]
 			if !ok {
+				if cur.passthrough && len(cur.props) == 0 && cur != root && len(path) > 0 && !emptySeg(segs[i:]) {
+					// A member of an object the schema keeps whole
+					// without naming its members ("providers",
+					// "daemon", "sandbox", "hooks"): the rest of the
+					// address is a path of object members, and a write
+					// there is validated as a part of that object. (An
+					// object with named members, as "permissions",
+					// takes those only.)
+					free := &node{kind: kindAny, anchor: cur, anchorDepth: len(path)}
+					path, pattern = append(path, segs[i:]...), append(pattern, segs[i:]...)
+					k := listedKey(pattern[:free.anchorDepth])
+					if k == nil {
+						return unknown()
+					}
+					return k, path, free, nil
+				}
 				// Members the schema does not name are kept in a file
 				// but never written.
 				return unknown()
@@ -141,8 +197,16 @@ func resolveAddr(addr string) (*Key, []string, *node, error) {
 			return unknown()
 		}
 	}
-	// The registered key: the family the pattern names, else the nearest
-	// listed ancestor.
+	if k := listedKey(pattern); k != nil {
+		return k, path, cur, nil
+	}
+	return unknown()
+}
+
+// listedKey is the registered key of an address pattern (entry names
+// replaced by "<>"): the family the pattern names, else the nearest
+// listed ancestor.
+func listedKey(pattern []string) *Key {
 	for n := len(pattern); n > 0; n-- {
 		for _, k := range keys {
 			ks := k.path()
@@ -155,11 +219,20 @@ func resolveAddr(addr string) (*Key, []string, *node, error) {
 				match = match && ((pattern[j] == "<>" && wild) || (pattern[j] != "<>" && pattern[j] == ks[j]))
 			}
 			if match {
-				return k, path, cur, nil
+				return k
 			}
 		}
 	}
-	return unknown()
+	return nil
+}
+
+func emptySeg(segs []string) bool {
+	for _, s := range segs {
+		if s == "" {
+			return true
+		}
+	}
+	return false
 }
 
 // walks reports whether a chain of member names leads somewhere below an
@@ -507,6 +580,96 @@ func nextValue(scope Scope, k *Key, addr string, path []string, n *node, op Op, 
 	return nil, invalidf("unknown operation %q (accepted: set, unset, add, remove)", op)
 }
 
+// freeValue is nextValue for an address below an object whose members
+// the schema does not name (resolveAddr's free path): the new value is
+// any JSON, and what is validated is the listed object it belongs to
+// (the anchor: "providers" for "providers.main.baseUrl") as the file
+// would hold it after the write. data is the file's content.
+func freeValue(scope Scope, k *Key, addr string, path []string, n *node, op Op, cur json.RawMessage, has bool, value, data []byte) (json.RawMessage, error) {
+	var next json.RawMessage
+	switch op {
+	case OpUnset:
+	case OpSet:
+		if len(bytes.TrimSpace(value)) == 0 {
+			return nil, invalidf("%s needs a value", op)
+		}
+		var buf bytes.Buffer
+		if _, err := decodeJSON(value); err != nil || json.Compact(&buf, value) != nil {
+			return nil, invalidf("%s: the value is not valid JSON", addr)
+		}
+		next = buf.Bytes()
+	case OpAdd, OpRemove:
+		operands, err := stringsOf(value)
+		if err != nil {
+			return nil, err
+		}
+		var items []json.RawMessage
+		if has && json.Unmarshal(cur, &items) != nil {
+			return nil, invalidf("%s is not supported on %s (not a list; use set or unset)", op, addr)
+		}
+		text := func(raw json.RawMessage) (string, bool) {
+			var s string
+			return s, json.Unmarshal(raw, &s) == nil
+		}
+		in := map[string]bool{}
+		for _, s := range operands {
+			in[s] = true
+		}
+		if op == OpAdd {
+			for _, it := range items {
+				if s, ok := text(it); ok {
+					delete(in, s)
+				}
+			}
+			for _, s := range operands {
+				if in[s] {
+					delete(in, s)
+					raw, _ := json.Marshal(s)
+					items = append(items, raw)
+				}
+			}
+		} else {
+			kept := items[:0:0]
+			for _, it := range items {
+				if s, ok := text(it); ok && in[s] {
+					continue
+				}
+				kept = append(kept, it)
+			}
+			items = kept
+		}
+		if len(items) > 0 {
+			next, _ = json.Marshal(items)
+		}
+	default:
+		return nil, invalidf("unknown operation %q (accepted: set, unset, add, remove)", op)
+	}
+	// The anchor as the file would hold it.
+	doc, err := parseODoc(data)
+	if err != nil {
+		return nil, invalidf("%s: %v", addr, err)
+	}
+	if err := doc.setPath(path, next); err != nil {
+		return nil, invalidf("%s: %v", addr, err)
+	}
+	anchorPath := path[:n.anchorDepth]
+	raw, ok, err := doc.getPath(anchorPath)
+	if err != nil {
+		return nil, invalidf("%s: %v", addr, err)
+	}
+	if !ok {
+		return next, nil // the object emptied out with the last member
+	}
+	v, err := decodeJSON(raw)
+	if err != nil {
+		return nil, invalidf("%s: the value is not valid JSON", addr)
+	}
+	if _, err := checkWrite(scope, k, strings.Join(anchorPath, "."), anchorPath, n.anchor, v); err != nil {
+		return nil, err
+	}
+	return next, nil
+}
+
 // Update applies one operation to the file of a scope and reloads it.
 // The write is atomic and keeps every key of the file this package does
 // not know. workspace is required for the project and local scopes.
@@ -539,9 +702,17 @@ func (st *Store) Update(workspace string, scope Scope, key string, op Op, value 
 	}
 	cur, has, err := doc.getPath(kpath)
 	if err != nil {
+		if kn.anchor != nil {
+			return nil, invalidf("%s: %v in %s", key, err, path)
+		}
 		return nil, fmt.Errorf("%w: %s: %v", ErrBrokenFile, path, err)
 	}
-	next, err := nextValue(scope, k, key, kpath, kn, op, cur, has, value)
+	var next json.RawMessage
+	if kn.anchor != nil {
+		next, err = freeValue(scope, k, key, kpath, kn, op, cur, has, value, data)
+	} else {
+		next, err = nextValue(scope, k, key, kpath, kn, op, cur, has, value)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -561,7 +732,7 @@ func (st *Store) Update(workspace string, scope Scope, key string, op Op, value 
 		}
 		res.Changed, res.Created = true, !exists
 		if res.Created && scope == ScopeLocal {
-			res.GitIgnore = ensureGitIgnored(workspace, path)
+			res.GitIgnore = EnsureGitIgnored(workspace, path)
 		}
 	}
 	// Reload: the cache and every snapshot reflect the write at once.
@@ -661,12 +832,12 @@ func gitRun(dir string, args ...string) (string, int) {
 	return strings.TrimRight(string(out), "\r\n"), 0
 }
 
-// ensureGitIgnored makes git ignore the local settings file of a
+// EnsureGitIgnored makes git ignore the local settings file of a
 // workspace, as Claude Code does for settings.local.json. It appends the
 // file to the repository's exclude file ($GIT_DIR/info/exclude), which is
 // local to the clone, so no tracked file changes. Nothing happens outside
 // a git repository or when the file is already ignored.
-func ensureGitIgnored(workspace, path string) string {
+func EnsureGitIgnored(workspace, path string) string {
 	if out, code := gitRun(workspace, "rev-parse", "--is-inside-work-tree"); code != 0 || out != "true" {
 		if code == -1 {
 			return GitIgnoreFailed // git is not installed
@@ -751,4 +922,18 @@ func RemoveMember(path, name string) (removed bool, err error) {
 	}
 	out.WriteByte('\n')
 	return true, writeAtomic(path, "", out.Bytes(), ScopeUser)
+}
+
+// WriteFile replaces a scope's settings file with data, atomically and
+// with the checks of Update: for a project or local file the directory
+// must resolve inside the workspace. The caller validates data (Parse).
+func WriteFile(path, workspace string, data []byte, scope Scope) error {
+	if scope == ScopeManaged {
+		return ErrReadOnly
+	}
+	ws := ""
+	if scope == ScopeProject || scope == ScopeLocal {
+		ws = workspace
+	}
+	return writeAtomic(path, ws, data, scope)
 }

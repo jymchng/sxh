@@ -247,6 +247,7 @@ pushes fixes.
 |---|---|
 | `sxh daemon start\|stop\|status\|restart` | manage the local daemon |
 | `sxh doctor` | check the installation, the settings files and the daemon |
+| `sxh config …` | read and change the settings files: `init`, `set`, `add`, `get`, `list`, `edit`, `validate` (sxh only) |
 | `sxh update` | install the latest release (`sxh install <version>` for another) |
 | `sxh agents`, `attach`, `logs`, `stop`, `rm`, `respawn` | background sessions |
 | `sxh mcp …` | configure MCP servers |
@@ -282,9 +283,15 @@ merge. The daemon-level keys (`providers`, `daemon`, `apiKeyHelper`)
 are read from the user, command-line and managed files only, and
 `SXH_*` environment variables override them.
 
+`sxh config init` writes a working `~/.sxh/settings.json`, and
+`sxh config set <key> <value>`, `add`, `get`, `list`, `edit` and
+`validate` manage it from the shell
+([Quick start](docs/configuration.md#quick-start)).
+
 📄 **[A complete, commented settings file](docs/settings.example.jsonc)** covers
-every key you can set, with safe example values; copy the plain
-version, [`examples/settings.json`](examples/settings.json), and edit it.
+every key you can set, with safe example values; `sxh config init` also
+writes it as `~/.sxh/settings.example.jsonc`, and the plain version is
+[`examples/settings.json`](examples/settings.json).
 Settings files are strict JSON: comments are not allowed in them.
 
 ```json

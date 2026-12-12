@@ -69,6 +69,11 @@ type node struct {
 	// check is an extra test of a value that passed the shape test; it
 	// returns a message, or "".
 	check func(v any) string
+	// anchor marks the node resolveAddr makes for an address below an
+	// object whose members the schema does not name: the object's node,
+	// and the number of leading path segments that lead to it.
+	anchor      *node
+	anchorDepth int
 }
 
 func str() *node                  { return &node{kind: kindString} }

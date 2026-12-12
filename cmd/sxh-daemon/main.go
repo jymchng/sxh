@@ -29,6 +29,7 @@ import (
 	"github.com/sxh-io/sxh/internal/runtimedir"
 	"github.com/sxh-io/sxh/internal/server"
 	"github.com/sxh-io/sxh/internal/settings"
+	"github.com/sxh-io/sxh/internal/settings/configcli"
 	"github.com/sxh-io/sxh/internal/version"
 )
 
@@ -51,6 +52,11 @@ func main() {
 	// daemon's extension loaders (see internal/plugins/plugincli).
 	if len(os.Args) > 1 && os.Args[1] == "plugin" {
 		os.Exit(plugincli.Run(os.Args[2:], os.Stdout, os.Stderr))
+	}
+	// `sxh config …` runs here: it reads and writes the settings files
+	// with the settings package (internal/settings/configcli).
+	if len(os.Args) > 1 && os.Args[1] == "config" {
+		os.Exit(configcli.Run(os.Args[2:], configcli.DefaultEnv()))
 	}
 	// `sxh doctor` validates the settings files here (doctor.go).
 	if len(os.Args) > 1 && os.Args[1] == doctorSettingsCommand {

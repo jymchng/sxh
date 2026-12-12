@@ -47,8 +47,14 @@ func TestDispatchRouting(t *testing.T) {
 		{[]string{"session list"}, "sxh"}, // one quoted argument is a prompt
 		{[]string{"Session"}, "sxh"},
 		{[]string{"sessions"}, "sxh"},
-		// `sxh config` is gone: the word is a prompt (Claude Code 2.1.337).
-		{[]string{"config", "list"}, "sxh"},
+		// `sxh config` is a command (sxh only, D22). In Claude Code
+		// 2.1.339 the word is a prompt: a marked difference
+		// (docs/differences-from-cc.md).
+		{[]string{"config", "list"}, "sxh config"},
+		{[]string{"config"}, "sxh config"},
+		{[]string{"--model", "m", "config", "set", "model", "x"}, "sxh config"},
+		// The word inside one quoted argument is still a prompt.
+		{[]string{"config list"}, "sxh"},
 	} {
 		got, err := route(c.args)
 		if err != nil || got != c.want {
