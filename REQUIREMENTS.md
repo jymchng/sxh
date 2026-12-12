@@ -19,6 +19,7 @@ the status in the same commit as the work that changes it.
 
 | ID | Date | Instruction | Status | Where |
 |---|---|---|---|---|
+| OWN-013 | 2026-12-12 | "Add a standing rule to always clean stale worktrees." | in progress | rule OWN-R15 written; first cleanup of `.claude/worktrees/agent-*` with OWN-011 |
 | OWN-012 | 2026-12-12 | "Whatever instructions I give, they must all be recorded in REQUIREMENTS.md and tracked." | done | this file; rule OWN-R14 |
 | OWN-011 | 2026-12-12 | "Are all the dead subagents in the worktrees saved their findings or research on claude code in the repository?" Check the old agent worktrees and recover findings that were never recorded. | in progress | audit of `.claude/worktrees/agent-*` (PROGRESS.md 2026-12-12) |
 | OWN-010 | 2026-12-12 | "Have you noted down your research on claude code?" Record this session's Claude Code probe (mid-input `/` menu) in the repository. | in progress | `docs/cc-parity/captures/cc-2.1.341/midinput-slash/`, `docs/cc-parity/knowledge/14-tui.md` |
@@ -38,6 +39,7 @@ this table tracks that they exist and are followed.
 
 | ID | Date | Rule | Where it is written |
 |---|---|---|---|
+| OWN-R15 | 2026-12-12 | Always clean stale worktrees (merged into dev, clean, findings recorded); salvage the rest before removing anything. | CLAUDE.md/AGENTS.md "Git and worktrees" |
 | OWN-R14 | 2026-12-12 | Record every owner instruction in REQUIREMENTS.md and track it until done. | CLAUDE.md/AGENTS.md "Owner instructions" |
 | OWN-R13 | 2026-12-12 | Always write down Claude Code findings and research in the repository; every brief repeats it; no merge until a branch's findings are recorded. | CLAUDE.md/AGENTS.md "Claude Code findings and research" |
 | OWN-R12 | 2026-12-11 | Agents record everything they find (knowledge base, commands audit, captures with notes). | agent briefs; now part of OWN-R13 |

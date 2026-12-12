@@ -21,6 +21,17 @@ These rules apply to every human or AI contributor, including subagents.
   force-push. Agents always commit and push their worktree branch
   regularly to the remote (owner instruction, 2026-12-09), so no work
   is lost if this machine goes down.
+- **Clean stale worktrees, always** (owner instruction, 2026-12-12). A
+  worktree is stale when no agent is working in it, its branch has no
+  commit that `dev` lacks (`git cherry origin/dev <branch>` lists no
+  `+`), it has no uncommitted changes, and its Claude Code findings are
+  recorded. The integration owner removes stale worktrees at every merge
+  and every release: `git worktree remove <path>`, then
+  `git branch -d <branch>` (the remote branch stays as history). Clean
+  up their tmux sessions, daemons and scratch directories too. A
+  worktree that is not stale is never discarded: first commit and push
+  its changes to its branch, record its findings, and merge what is
+  wanted or record why it is dropped (`REQUIREMENTS.md`, `PROGRESS.md`).
 - Implementers never push to or merge into `main` or `dev`. The
   integration owner reviews each branch, merges it, runs the checks, and
   **commits and pushes to the remote regularly**.
