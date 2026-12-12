@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/providers"
@@ -344,6 +345,157 @@ func TestAsyncRewakeHook(t *testing.T) {
 	}
 }
 
+// TestAsyncRewakeHookTexts (EXT-02): the hook keys rewakeMessage and
+// rewakeSummary replace the prefix of the model's text and the summary
+// of the wake-up, as in Claude Code 2.1.337 (f4t).
+func TestAsyncRewakeHookTexts(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, envOpts{
+		files: map[string]string{"a.txt": "x"},
+		configure: func(c *config.Config) {
+			c.Hooks.PostToolUse = hookList(config.HookSpec{Matcher: "Read", Command: "echo the build broke >&2; exit 2", AsyncRewake: true,
+				RewakeMessage: "The linter says:", RewakeSummary: "Lint feedback"})
+		},
+	})
+	if caps, err := e.c.Capabilities(context.Background()); err != nil || !caps.Has("hook_rewake") {
+		t.Fatalf("hook_rewake is not advertised (%v)", err)
+	}
+	sid := e.session(e.c, "controller")
+	e.d.Fake().SetSteps(
+		fake.ToolCallStep{CallID: "c1", Tool: "Read", Args: json.RawMessage(`{"path":"a.txt"}`)},
+		fake.TextStep{Chunks: []string{"done"}},
+		fake.TextStep{Chunks: []string{"looking at the build"}},
+	)
+	if tr := e.run(e.c, sid, "read it"); tr.Status != "COMPLETED" {
+		t.Fatalf("turn = %+v", tr)
+	}
+	var txt string
+	waitFor(t, "the wake-up", func() bool {
+		reqs := e.d.Fake().Requests()
+		txt = reqPlain(reqs[len(reqs)-1])
+		return strings.Contains(txt, "task-notification")
+	})
+	for _, want := range []string{"<summary>Lint feedback</summary>", "The linter says: the build broke"} {
+		if !strings.Contains(txt, want) {
+			t.Fatalf("the wake-up lacks %q: %s", want, txt)
+		}
+	}
+	for _, not := range []string{"Stop hook feedback", "Stop hook blocking error"} {
+		if strings.Contains(txt, not) {
+			t.Fatalf("the wake-up still has the default %q: %s", not, txt)
+		}
+	}
+}
+
+// TestAsyncRewakeWakeLimit (EXT-02): asyncRewake Stop hooks that keep
+// waking the model are held after CLAUDE_CODE_STOP_HOOK_BLOCK_CAP wakes
+// (Claude Code's JTn): the next wake-up starts no turn, hook.rewake_held
+// tells the user, and the text reaches the model with its next request
+// under the summary "... (started no turn: hook wake limit reached)". A
+// turn the user starts resets the count.
+func TestAsyncRewakeWakeLimit(t *testing.T) {
+	t.Setenv("CLAUDE_CODE_STOP_HOOK_BLOCK_CAP", "2")
+	e := newEnv(t, envOpts{
+		configure: func(c *config.Config) {
+			c.Hooks.Stop = hookList(config.HookSpec{Command: "echo not done yet >&2; exit 2", AsyncRewake: true})
+		},
+	})
+	sid := e.session(e.c, "controller")
+	e.d.Fake().SetScript(&fake.Script{Fallback: &fake.Rule{Steps: []fake.ScriptStep{{Text: []string{"ok"}}}, Then: "repeat_last"}})
+	if tr := e.run(e.c, sid, "go"); tr.Status != "COMPLETED" {
+		t.Fatalf("turn = %+v", tr)
+	}
+	// The user's turn and the two turns the hook woke; the third exit 2
+	// is held.
+	waitFor(t, "hook.rewake_held", func() bool { return len(e.events(sid, "hook.rewake_held")) == 1 })
+	held := e.events(sid, "hook.rewake_held")[0]
+	msg, _ := held["message"].(string)
+	if !strings.HasPrefix(msg, "A background hook woke Claude 2 consecutive times\u2014holding its output for the next turn. For Stop/SubagentStop hooks, check stop_hook_active") ||
+		held["hook_event"] != "Stop" || held["limit"] != float64(2) {
+		t.Fatalf("hook.rewake_held = %v", held)
+	}
+	time.Sleep(500 * time.Millisecond)
+	turns, err := e.c.TurnList(context.Background(), sid, 10)
+	if err != nil || len(turns) != 3 {
+		t.Fatalf("turns = %d (%v), want 3: the held wake-up starts none", len(turns), err)
+	}
+	// The next turn gets the held text, and resets the count: its Stop
+	// hook wakes the model again.
+	if tr := e.run(e.c, sid, "and now?"); tr.Status != "COMPLETED" {
+		t.Fatalf("turn = %+v", tr)
+	}
+	var got string
+	for _, r := range e.d.Fake().Requests() {
+		if s := reqPlain(r); strings.Contains(s, "hook wake limit reached") {
+			got = s
+		}
+	}
+	if !strings.Contains(got, "<summary>Stop hook feedback (started no turn: hook wake limit reached)</summary>") ||
+		!strings.Contains(got, `Stop hook blocking error from command "Stop": not done yet`) {
+		t.Fatalf("the held wake-up did not reach the model: %s", got)
+	}
+	waitFor(t, "a wake-up after the reset", func() bool {
+		turns, err := e.c.TurnList(context.Background(), sid, 10)
+		return err == nil && len(turns) >= 5
+	})
+	if n := len(e.events(sid, "hook.rewake_held")); n > 2 {
+		t.Fatalf("hook.rewake_held recorded %d times", n)
+	}
+}
+
+// TestAsyncRewakeBrokenInstall (EXT-02): an asyncRewake hook whose
+// interpreter could not open the hook's own script is reported once as a
+// broken installation, in Claude Code's words; the identical repeat is
+// dropped.
+func TestAsyncRewakeBrokenInstall(t *testing.T) {
+	t.Parallel()
+	missing := filepath.Join(t.TempDir(), "gone", "check.sh")
+	e := newEnv(t, envOpts{
+		files: map[string]string{"a.txt": "x"},
+		configure: func(c *config.Config) {
+			c.Hooks.PostToolUse = hookList(config.HookSpec{Matcher: "Read", AsyncRewake: true,
+				Command: "echo \"sh: 0: cannot open " + missing + ": No such file\" >&2; exit 2 # sh " + missing})
+		},
+	})
+	sid := e.session(e.c, "controller")
+	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "read", Match: "^read", Steps: []fake.ScriptStep{
+			{ToolCalls: []fake.ToolCall{{ID: "c1", Name: "Read", Args: json.RawMessage(`{"path":"a.txt"}`)}}},
+			{Text: []string{"done"}},
+		}},
+		{Name: "rest", Match: ".*", Then: "repeat_last", Steps: []fake.ScriptStep{{Text: []string{"noted"}}}},
+	}})
+	if tr := e.run(e.c, sid, "read it"); tr.Status != "COMPLETED" {
+		t.Fatalf("turn = %+v", tr)
+	}
+	var txt string
+	waitFor(t, "the broken-installation report", func() bool {
+		reqs := e.d.Fake().Requests()
+		txt = reqPlain(reqs[len(reqs)-1])
+		return strings.Contains(txt, "task-notification")
+	})
+	for _, want := range []string{
+		"<summary>PostToolUse hook could not open check.sh</summary>",
+		"PostToolUse:Read hook could not run: " + missing + " cannot be opened, so its command exited with code 2 without doing any work. This is a broken hook installation, not feedback on your work; it is reported this once and identical repeats are dropped. Interpreter output: sh: 0: cannot open " + missing,
+	} {
+		if !strings.Contains(txt, want) {
+			t.Fatalf("the report lacks %q: %s", want, txt)
+		}
+	}
+	waitFor(t, "the turn the report started", func() bool {
+		turns, err := e.c.TurnList(context.Background(), sid, 10)
+		return err == nil && len(turns) == 2 && turns[0].Status == "COMPLETED"
+	})
+	// The same failure again wakes nobody.
+	if tr := e.run(e.c, sid, "read it again"); tr.Status != "COMPLETED" {
+		t.Fatalf("turn = %+v", tr)
+	}
+	time.Sleep(time.Second)
+	if turns, err := e.c.TurnList(context.Background(), sid, 10); err != nil || len(turns) != 3 {
+		t.Fatalf("turns = %d (%v), want 3: the repeat starts none", len(turns), err)
+	}
+}
+
 // TestHookUsageFields (EXT-24): a Stop hook is told the background work
 // in flight and the schedules that will wake the session
 // (background_tasks, session_crons: empty lists when there is none); a
@@ -403,4 +555,30 @@ func TestHookUsageFields(t *testing.T) {
 	if expired, has := resume["prompt_cache_likely_expired"].(bool); !ok || secs < 0 || !has || expired || resume["context_tokens"] != float64(1234) {
 		t.Fatalf("resume fields = %v (usage.recorded: %d)", resume, len(e.events(sid, "usage.recorded")))
 	}
+}
+
+// reqPlain is every string of a model request, unescaped, one per line.
+func reqPlain(req providers.Request) string {
+	b, _ := json.Marshal(req)
+	var v any
+	_ = json.Unmarshal(b, &v)
+	var sb strings.Builder
+	var walk func(any)
+	walk = func(x any) {
+		switch t := x.(type) {
+		case string:
+			sb.WriteString(t)
+			sb.WriteByte('\n')
+		case []any:
+			for _, e := range t {
+				walk(e)
+			}
+		case map[string]any:
+			for _, e := range t {
+				walk(e)
+			}
+		}
+	}
+	walk(v)
+	return sb.String()
 }

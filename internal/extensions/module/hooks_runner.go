@@ -222,24 +222,16 @@ func (m *Module) httpAllowed(sessionID string, h hooks.Hook) (string, []string) 
 
 // asyncHookDone delivers what a background hook said. An asyncRewake
 // hook that exited with code 2 wakes the model with a
-// <task-notification>; any other answer (systemMessage, additional
-// context) reaches the model at its next turn, as Claude Code's
-// async_hook_response.
+// <task-notification> (rewakeNotice); any other answer (systemMessage,
+// additional context) reaches the model at its next turn, as Claude
+// Code's async_hook_response.
 func (m *Module) asyncHookDone(event string, p hooks.Payload, o hooks.Outcome) {
 	name := hooks.HookName(event, hookSubject(event, p))
 	m.record(p.SessionID, p.TurnID, p.ToolName, p.ToolUseID, o)
-	if o.Hook.AsyncRewake && o.ExitCode == 2 {
-		summary := "Stop hook feedback"
-		out := strings.TrimSpace(o.Stderr)
-		if out == "" {
-			out = strings.TrimSpace(o.Stdout)
+	if o.Hook.AsyncRewake {
+		if m.rewakeNotice(event, name, p, o) {
+			return
 		}
-		text := "<task-notification>\n<summary>" + xmlEscape(summary) + "</summary>\n" +
-			xmlEscape("Stop hook blocking error from command \""+name+"\": "+out) + "\n</task-notification>"
-		if err := m.app.DeliverHookNotice(context.Background(), p.SessionID, text); err != nil {
-			m.app.Logger().Warn("extensions: async hook notice not delivered", "session", p.SessionID, "error", err.Error())
-		}
-		return
 	}
 	var texts []string
 	if o.SystemMessage != "" {
@@ -265,6 +257,164 @@ func (m *Module) asyncHookDone(event string, p hooks.Payload, o hooks.Outcome) {
 	}
 	m.asyncNotes[p.SessionID] = append(m.asyncNotes[p.SessionID], texts...)
 	m.mu.Unlock()
+}
+
+// EventHookRewakeHeld (durable): asyncRewake hooks woke the session more
+// times in a row than the cap allows; the wake-ups now start no turn and
+// their text waits for the next one. Payload: {hook_event, command,
+// limit, message}; message is Claude Code's notification text.
+const EventHookRewakeHeld = "hook.rewake_held"
+
+// rewakeNotice handles the end of an asyncRewake hook as Claude Code
+// 2.1.337 does (f4t; hooks/rewake.go) and reports whether the outcome
+// was dealt with. Exit code 2 wakes the model: its text is the hook's
+// rewakeMessage (default `Stop hook blocking error from command
+// "<name>":`) and the hook's stderr (else stdout); the summary is the
+// rewakeSummary an official plugin's hook printed, else the hook's
+// rewakeSummary, else "Stop hook feedback". A hook that only failed to
+// open its own script is reported once as a broken installation. Past
+// the wake limit the notice starts no turn: its text waits for the
+// model's next request.
+func (m *Module) rewakeNotice(event, name string, p hooks.Payload, o hooks.Outcome) bool {
+	ctx := context.Background()
+	h := o.Hook
+	var script hooks.ScriptPath
+	var broken bool
+	var brokenOut string
+	if o.ExitCode == 2 {
+		script, brokenOut, broken = hooks.BrokenScript(o.Stdout, o.Stderr, m.hookScripts(ctx, p, h), func(path string) bool {
+			f, err := os.Open(path)
+			if err != nil {
+				return false
+			}
+			_ = f.Close()
+			return true
+		})
+	}
+	if m.rewakeRepeats.Repeat(name+"\n"+h.Command, brokenOut, broken) {
+		m.app.Logger().Warn("extensions: asyncRewake hook exited 2 again because its script cannot be opened; already reported, not waking the model",
+			"hook", name, "command", h.Command, "script", script.Path)
+		return true
+	}
+	if o.ExitCode != 2 {
+		return false
+	}
+	prefix, summary := h.RewakeMessage, h.RewakeSummary
+	out := o.Stderr
+	if strings.TrimSpace(out) == "" {
+		out = o.Stdout
+	}
+	switch {
+	case broken:
+		prefix, summary = hooks.BrokenScriptTexts(event, name, script)
+		out = brokenOut
+	default:
+		if prefix == "" {
+			prefix = hooks.RewakePrefix(name)
+		}
+		if h.Plugin != "" && hooks.OfficialMarketplace(h.PluginMarketplace) {
+			if s := hooks.OutputRewakeSummary(o.Stdout); s != "" {
+				summary = s
+			}
+		}
+		if summary == "" {
+			summary = hooks.RewakeSummaryDefault
+		}
+	}
+	wake, announce := m.rewakeLimiter(ctx, p.SessionID).Allow(event, h.Command, o.Duration, stopHookCap())
+	if !wake {
+		summary += hooks.RewakeHeldSuffix
+	}
+	text := "<task-notification>\n<summary>" + xmlEscape(summary) + "</summary>\n" +
+		xmlEscape(prefix+" "+strings.TrimSpace(out)) + "\n</task-notification>"
+	if !wake {
+		if announce {
+			limit := stopHookCap()
+			msg := fmt.Sprintf("A background hook woke Claude %d consecutive times\u2014holding its output for the next turn. "+
+				"For Stop/SubagentStop hooks, check stop_hook_active in the input and return success while it's true. "+
+				"Set CLAUDE_CODE_STOP_HOOK_BLOCK_CAP to raise this limit.", limit)
+			_ = m.app.Events().Durable(ctx, p.SessionID, EventHookRewakeHeld, map[string]any{
+				"hook_event": event, "command": h.Command, "limit": limit, "message": msg,
+			})
+		}
+		m.mu.Lock()
+		if m.asyncNotes == nil {
+			m.asyncNotes = map[string][]string{}
+		}
+		m.asyncNotes[p.SessionID] = append(m.asyncNotes[p.SessionID], text)
+		m.mu.Unlock()
+		return true
+	}
+	if err := m.app.DeliverHookNotice(ctx, p.SessionID, text); err != nil {
+		m.app.Logger().Warn("extensions: async hook notice not delivered", "session", p.SessionID, "error", err.Error())
+	}
+	return true
+}
+
+// hookScripts lists the script files the command hook names
+// (hooks.ScriptPaths), with the placeholders of its plugin root, the
+// project directory and the home directory replaced.
+func (m *Module) hookScripts(ctx context.Context, p hooks.Payload, h hooks.Hook) []hooks.ScriptPath {
+	command := h.Command
+	if h.RawCommand != "" {
+		command = h.RawCommand
+	}
+	claude := strings.NewReplacer("SXH_PLUGIN_ROOT", "CLAUDE_PLUGIN_ROOT", "SXH_PROJECT_DIR", "CLAUDE_PROJECT_DIR")
+	command = claude.Replace(command)
+	args := h.Args
+	for i := range args {
+		if i == 0 {
+			args = append([]string(nil), args...)
+		}
+		args[i] = claude.Replace(args[i])
+	}
+	project := p.Cwd
+	if sess, err := m.app.SessionGet(ctx, p.SessionID); err == nil && sess.WorkspacePath != "" {
+		project = sess.WorkspacePath
+	}
+	root := h.PluginRoot
+	if root == "" {
+		root = h.SkillRoot
+	}
+	home, _ := os.UserHomeDir()
+	return hooks.ScriptPaths(command, args, root, project, home)
+}
+
+// rewakeLimiter is the wake limit of the session's main session (a
+// subagent's hooks count with its main session's, as in Claude Code).
+func (m *Module) rewakeLimiter(ctx context.Context, sessionID string) *hooks.WakeLimiter {
+	if root := m.app.SessionRoot(ctx, sessionID); root != "" {
+		sessionID = root
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.rewakeLimits == nil {
+		m.rewakeLimits = map[string]*hooks.WakeLimiter{}
+	}
+	w := m.rewakeLimits[sessionID]
+	if w == nil {
+		w = &hooks.WakeLimiter{}
+		m.rewakeLimits[sessionID] = w
+	}
+	return w
+}
+
+// rewakeTurnStart forgets the session's wakes when a turn starts that
+// no hook started (Claude Code's m6r: a main-thread query that is not
+// stop_hook_active).
+func (m *Module) rewakeTurnStart(ctx context.Context, t application.TurnStart) {
+	if t.Meta["trigger"] == application.TriggerAsyncHookRewake || t.Meta[MetaStopHook] != "" {
+		return
+	}
+	if root := m.app.SessionRoot(ctx, t.SessionID); root != "" && root != t.SessionID {
+		return // a subagent's turn
+	}
+	m.mu.Lock()
+	w := m.rewakeLimits[t.SessionID]
+	m.mu.Unlock()
+	if w != nil {
+		w.Reset()
+	}
 }
 
 // asyncNotice hands the model the answers of background hooks that

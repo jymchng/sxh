@@ -468,6 +468,7 @@ func (m *Module) onTurnEnd(ctx context.Context, end agent.TurnEnd) {
 // reaches the model.
 func (m *Module) onTurnStart(ctx context.Context, t application.TurnStart) (application.TurnStartDecision, error) {
 	var dec application.TurnStartDecision
+	m.rewakeTurnStart(ctx, t)
 	snap := m.sessionView(ctx, t.SessionID)
 	if snap == nil || snap.off {
 		return dec, nil
@@ -889,6 +890,7 @@ func (m *Module) onSessionArchived(ctx context.Context, env events.Envelope) {
 	m.mu.Lock()
 	delete(m.sessionHooks, env.SessionID)
 	delete(m.asyncNotes, env.SessionID)
+	delete(m.rewakeLimits, env.SessionID)
 	m.mu.Unlock()
 	if !m.firstSeen(env.ID) {
 		return

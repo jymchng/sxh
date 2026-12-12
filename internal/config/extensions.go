@@ -162,6 +162,14 @@ type HookSpec struct {
 	// the model when it exits 2.
 	Async       bool `json:"async,omitempty"`
 	AsyncRewake bool `json:"asyncRewake,omitempty"`
+	// RewakeMessage replaces the prefix of the text the model gets when
+	// an asyncRewake hook exits 2 (default `Stop hook blocking error
+	// from command "<hook>":`; the hook's output follows it);
+	// RewakeSummary the one-line summary shown to the user (default
+	// "Stop hook feedback"). Both are internal keys of Claude Code's
+	// schema.
+	RewakeMessage string `json:"rewakeMessage,omitempty"`
+	RewakeSummary string `json:"rewakeSummary,omitempty"`
 	// OnFailure is "continue" (default) or "block".
 	OnFailure string `json:"onFailure,omitempty"`
 	// http: URL, Headers ($VAR / ${VAR} for the names in AllowedEnvVars).

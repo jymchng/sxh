@@ -86,7 +86,12 @@ type Module struct {
 	// asyncNotes holds, per session, what background hooks said for the
 	// model's next request; onceDone the once hooks that already ran.
 	asyncNotes map[string][]string
-	onceDone   map[string]bool
+	// rewakeLimits holds, per main session, the wake limit of
+	// asyncRewake hooks; rewakeRepeats drops the repeats of a
+	// broken-installation report (hooks_runner.go rewakeNotice).
+	rewakeLimits  map[string]*hooks.WakeLimiter
+	rewakeRepeats hooks.RepeatGuard
+	onceDone      map[string]bool
 	// sessionHooks are the hooks of the skills a session invoked
 	// (frontmatter hooks, registered for the rest of the session).
 	sessionHooks map[string][]hooks.Hook
@@ -954,7 +959,10 @@ func (m *Module) load(ctx context.Context, workspace string, sel mcpSel) *snapsh
 	}
 	for _, p := range enabled {
 		if !bare {
-			snap.hooks = append(snap.hooks, p.Hooks...)
+			for _, h := range p.Hooks {
+				h.PluginMarketplace = p.Marketplace
+				snap.hooks = append(snap.hooks, h)
+			}
 		}
 	}
 
