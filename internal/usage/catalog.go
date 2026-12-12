@@ -3,8 +3,10 @@ package usage
 import (
 	"context"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/providers"
@@ -76,6 +78,9 @@ func pricing(p *config.ModelPricing) *providers.Pricing {
 	if p.CacheWritePerMTok != nil {
 		out.CacheWritePerMTok = *p.CacheWritePerMTok
 	}
+	if p.Multiplier != nil {
+		out.Multiplier = *p.Multiplier
+	}
 	return out
 }
 
@@ -136,4 +141,47 @@ func newPriceTable(cfg *config.Config) priceTable {
 
 func (t priceTable) lookup(_ context.Context, provider, model string) *providers.Pricing {
 	return t[provider+"\x00"+model]
+}
+
+// defaultAnthropicCacheTTL is the lifetime of an Anthropic prompt-cache
+// entry (the 5-minute tier, refreshed on every read).
+const defaultAnthropicCacheTTL = 5 * time.Minute
+
+// cacheTTL returns a provider's prompt-cache lifetime: the configured
+// prompt_cache_ttl, else 5m for type anthropic, else 0 (unknown).
+func cacheTTL(cfg *config.Config, provider string) time.Duration {
+	pc, ok := cfg.Providers.Registry[provider]
+	if !ok {
+		return 0
+	}
+	if d := pc.PromptCacheTTL.D(); d > 0 {
+		return d
+	}
+	if pc.Type == "anthropic" {
+		return defaultAnthropicCacheTTL
+	}
+	return 0
+}
+
+// publicBaseURL returns a provider's endpoint for display: the
+// configured base_url (or the default of its type) without credentials,
+// query or fragment.
+func publicBaseURL(pc config.ProviderConfig) string {
+	base := strings.TrimSuffix(pc.BaseURL, "/")
+	if base == "" {
+		switch pc.Type {
+		case "openai":
+			base = "https://api.openai.com/v1"
+		case "anthropic":
+			base = "https://api.anthropic.com"
+		default:
+			return ""
+		}
+	}
+	u, err := url.Parse(base)
+	if err != nil || u.Host == "" {
+		return ""
+	}
+	u.User, u.RawQuery, u.Fragment = nil, "", ""
+	return u.String()
 }

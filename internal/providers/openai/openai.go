@@ -26,6 +26,9 @@ type Options struct {
 	// level (e.g. {"xhigh": "high"} for endpoints that reject xhigh). A
 	// level mapped to "" sends no reasoning_effort.
 	EffortMap map[string]string
+	// Limits receives the rate-limit headers of every response (nil =
+	// ignored).
+	Limits *providers.LimitTracker
 }
 
 // Adapter is the OpenAI-compatible provider.
@@ -36,6 +39,7 @@ type Adapter struct {
 	model   string
 	client  *http.Client
 	effort  map[string]string
+	limits  *providers.LimitTracker
 }
 
 // New builds an adapter.
@@ -55,7 +59,7 @@ func New(opts Options) *Adapter {
 	if opts.Timeout > 0 {
 		client = &http.Client{Timeout: opts.Timeout}
 	}
-	return &Adapter{name: name, baseURL: base, apiKey: opts.APIKey, model: opts.Model, client: client, effort: opts.EffortMap}
+	return &Adapter{name: name, baseURL: base, apiKey: opts.APIKey, model: opts.Model, client: client, effort: opts.EffortMap, limits: opts.Limits}
 }
 
 // Name implements providers.Provider.
@@ -213,6 +217,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	if err != nil {
 		return nil, providers.Classify(a.name, 0, err)
 	}
+	a.limits.Observe(a.name, resp.Header)
 	if resp.StatusCode != http.StatusOK {
 		defer resp.Body.Close()
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 8192))

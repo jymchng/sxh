@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/providers"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -44,6 +45,7 @@ type Services struct {
 	dispatch DispatcherX
 	events   *EventService
 	provReg  ProvRegX
+	limits   *providers.LimitTracker
 	workers  *workers.Manager
 	perms    PermsX
 	arts     ArtsX
@@ -72,7 +74,11 @@ type Services struct {
 }
 
 // Accessors used by the server layer.
-func (s *Services) Providers() ProvRegX       { return s.provReg }
+func (s *Services) Providers() ProvRegX { return s.provReg }
+
+// RateLimits returns the tracker of provider-reported rate limits.
+func (s *Services) RateLimits() *providers.LimitTracker { return s.limits }
+
 func (s *Services) Logger() LoggerX           { return s.log }
 func (s *Services) Metrics() MetricsX         { return s.metrics }
 func (s *Services) Engine() EngineX           { return s.engine }

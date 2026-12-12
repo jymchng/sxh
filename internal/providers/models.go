@@ -48,6 +48,17 @@ type Pricing struct {
 	OutputPerMTok     float64
 	CacheReadPerMTok  float64
 	CacheWritePerMTok float64
+	// Multiplier scales the computed cost (0 or 1 = none).
+	Multiplier float64
+}
+
+// EffectiveMultiplier returns the multiplier applied to the cost (1
+// when none is configured).
+func (p Pricing) EffectiveMultiplier() float64 {
+	if p.Multiplier <= 0 {
+		return 1
+	}
+	return p.Multiplier
 }
 
 // Cost prices one usage report in micro-USD.
@@ -63,7 +74,7 @@ func (p Pricing) CostMicroUSD(input, output, cacheRead, cacheWrite int64) int64 
 		float64(output)*p.OutputPerMTok +
 		float64(cacheRead)*p.CacheReadPerMTok +
 		float64(cacheWrite)*p.CacheWritePerMTok
-	return int64(math.Round(c))
+	return int64(math.Round(c * p.EffectiveMultiplier()))
 }
 
 // Model sources (ModelInfo.Source).

@@ -36,6 +36,9 @@ type ModelPricing struct {
 	OutputPerMTok     float64  `json:"output_per_mtok"`
 	CacheReadPerMTok  *float64 `json:"cache_read_per_mtok,omitempty"`
 	CacheWritePerMTok *float64 `json:"cache_write_per_mtok,omitempty"`
+	// Multiplier scales the cost computed from the four rates (a
+	// contracted discount or surcharge, e.g. 0.8). Unset = 1.
+	Multiplier *float64 `json:"multiplier,omitempty"`
 }
 
 // ValidateModels checks one provider's model list and fallback model.
@@ -70,6 +73,9 @@ func ValidateModels(provider, defaultModel string, models []ModelConfig, fallbac
 				if v != nil && *v < 0 {
 					return fmt.Errorf("provider %q: model %q: pricing.%s must not be negative", provider, m.ID, label)
 				}
+			}
+			if p.Multiplier != nil && *p.Multiplier <= 0 {
+				return fmt.Errorf("provider %q: model %q: pricing.multiplier must be greater than 0", provider, m.ID)
 			}
 		}
 	}

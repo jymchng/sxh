@@ -106,7 +106,8 @@ func NewWithOptions(ctx context.Context, cfg *config.Config, logger *slog.Logger
 		}),
 	)
 
-	provReg, err := buildProviders(cfg)
+	limits := providers.NewLimitTracker()
+	provReg, err := buildProviders(cfg, limits)
 	if err != nil {
 		_ = engine.Shutdown(context.Background())
 		_ = db.Close()
@@ -152,6 +153,7 @@ func NewWithOptions(ctx context.Context, cfg *config.Config, logger *slog.Logger
 		dispatch:       disp,
 		events:         events,
 		provReg:        provReg,
+		limits:         limits,
 		workers:        workerMgr,
 		perms:          permSvc,
 		arts:           artStore,
@@ -222,7 +224,7 @@ func actorPolicy(cfg *config.Config) (mailbox.Policy, error) {
 	return mailbox.ParsePolicy(cfg.Actor.MailboxPolicy)
 }
 
-func buildProviders(cfg *config.Config) (*providers.Registry, error) {
+func buildProviders(cfg *config.Config, limits *providers.LimitTracker) (*providers.Registry, error) {
 	reg := providers.NewRegistry(cfg.Providers.Default)
 	for name, pc := range cfg.Providers.Registry {
 		switch pc.Type {
@@ -245,12 +247,12 @@ func buildProviders(cfg *config.Config) (*providers.Registry, error) {
 		case "openai":
 			reg.Register(openai.New(openai.Options{
 				Name: name, BaseURL: pc.BaseURL, APIKey: envOr(pc.APIKeyEnv), Model: pc.Model,
-				Timeout: pc.Timeout.D(),
+				Timeout: pc.Timeout.D(), Limits: limits,
 			}))
 		case "anthropic":
 			reg.Register(anthropic.New(anthropic.Options{
 				Name: name, BaseURL: pc.BaseURL, APIKey: envOr(pc.APIKeyEnv), Model: pc.Model,
-				Timeout: pc.Timeout.D(),
+				Timeout: pc.Timeout.D(), Limits: limits,
 			}))
 		default:
 			return nil, fmt.Errorf("providers: unknown type %q for %s", pc.Type, name)

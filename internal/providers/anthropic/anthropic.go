@@ -23,6 +23,9 @@ type Options struct {
 	Model   string
 	Timeout time.Duration
 	Client  *http.Client
+	// Limits receives the rate-limit headers of every response (nil =
+	// ignored).
+	Limits *providers.LimitTracker
 }
 
 // Adapter is the Anthropic provider.
@@ -34,6 +37,7 @@ type Adapter struct {
 	model   string
 	client  *http.Client
 	think   *thinkingCache
+	limits  *providers.LimitTracker
 }
 
 // New builds an adapter.
@@ -57,7 +61,7 @@ func New(opts Options) *Adapter {
 	if opts.Timeout > 0 {
 		client = &http.Client{Timeout: opts.Timeout}
 	}
-	return &Adapter{name: name, baseURL: base, apiKey: opts.APIKey, version: version, model: opts.Model, client: client, think: newThinkingCache(256)}
+	return &Adapter{name: name, baseURL: base, apiKey: opts.APIKey, version: version, model: opts.Model, client: client, think: newThinkingCache(256), limits: opts.Limits}
 }
 
 // Name implements providers.Provider.
@@ -204,6 +208,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	if err != nil {
 		return nil, providers.Classify(a.name, 0, err)
 	}
+	a.limits.Observe(a.name, resp.Header)
 	if resp.StatusCode != http.StatusOK {
 		defer resp.Body.Close()
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 8192))

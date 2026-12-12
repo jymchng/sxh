@@ -28,6 +28,24 @@ type Service struct {
 	repo   sqlite.UsageRepo
 	pricer Pricer
 	now    func() time.Time
+	// ttl returns a provider's prompt-cache lifetime (0 = unknown); nil
+	// means unknown for every provider.
+	ttl func(provider string) time.Duration
+	// limits holds the provider-reported rate limits (nil = none).
+	limits *providers.LimitTracker
+}
+
+// SetCacheTTL installs the prompt-cache lifetime lookup.
+func (s *Service) SetCacheTTL(f func(provider string) time.Duration) { s.ttl = f }
+
+// SetLimits installs the rate-limit tracker.
+func (s *Service) SetLimits(t *providers.LimitTracker) { s.limits = t }
+
+func (s *Service) cacheTTL(provider string) time.Duration {
+	if s.ttl == nil {
+		return 0
+	}
+	return s.ttl(provider)
 }
 
 // New builds a service reading through db (the connection pool). pricer
@@ -49,12 +67,32 @@ type Call struct {
 	CacheWriteTokens int64
 	DurationMS       int64
 	StopReason       string
+	// Purpose is "" for a conversation call, else PurposeCompaction,
+	// PurposeSideQuery or PurposeTitle.
+	Purpose string
+	// Effort is the effort sent with the call.
+	Effort string
+	// Hint is the request change the caller noticed since the session's
+	// previous conversation call (zero = none noticed). It names the
+	// cause of a prompt-cache miss, should this call be one.
+	Hint CacheHint
 }
+
+// Purposes of a model call other than the conversation loop.
+const (
+	PurposeCompaction = "compaction"
+	PurposeSideQuery  = "side_query"
+	PurposeTitle      = "title"
+)
 
 // Recorded is the outcome of recording a call.
 type Recorded struct {
 	Priced       bool
 	CostMicroUSD int64
+	// Miss is set when the call was a prompt-cache miss; Rebuild when it
+	// rebuilt the cache after a compaction.
+	Miss    *dto.CacheMiss
+	Rebuild bool
 	// SessionTotals are the session's totals including this call.
 	SessionTotals dto.UsageTotals
 }
@@ -72,8 +110,21 @@ func (s *Service) RecordTx(ctx context.Context, r sqlite.Runner, c Call) (Record
 		InputTokens: c.InputTokens, OutputTokens: c.OutputTokens,
 		CacheReadTokens: c.CacheReadTokens, CacheWriteTokens: c.CacheWriteTokens,
 		DurationMS: c.DurationMS, StopReason: c.StopReason,
+		Purpose: c.Purpose, Effort: c.Effort, CreatedAt: s.now(),
 	}
 	var out Recorded
+	if c.Purpose == "" {
+		cc, err := s.repo.CacheContextTx(ctx, r, c.SessionID)
+		if err != nil {
+			return Recorded{}, err
+		}
+		miss, rebuild := judgeCache(c, cc, rec.CreatedAt, s.cacheTTL(c.Provider))
+		if miss != nil {
+			rec.CacheMissTokens, rec.CacheMissCause, rec.CacheMissDetail = miss.Tokens, miss.Cause, miss.Detail
+			out.Miss = miss
+		}
+		rec.CacheRebuild, out.Rebuild = rebuild, rebuild
+	}
 	if s.pricer != nil {
 		if p := s.pricer(ctx, c.Provider, c.Model); p != nil {
 			rec.Priced = true
@@ -111,10 +162,25 @@ func (s *Service) EnrichEvent(ctx context.Context, r sqlite.Runner, sessionID st
 		CacheWriteTokens: num(payload["cache_write_tokens"]),
 		DurationMS:       num(payload["duration_ms"]),
 		StopReason:       str(payload["stop_reason"]),
+		Purpose:          str(payload["purpose"]),
+		Effort:           str(payload["effort"]),
 	}
+	if h, ok := payload[cacheHintKey].(CacheHint); ok {
+		c.Hint = h
+	}
+	delete(payload, cacheHintKey)
 	rec, err := s.RecordTx(ctx, r, c)
 	if err != nil {
 		return err
+	}
+	if rec.Miss != nil {
+		payload["cache_miss"] = rec.Miss
+	}
+	if rec.Rebuild {
+		payload["cache_rebuild"] = true
+	}
+	if l := s.Limits(c.Provider); len(l) > 0 {
+		payload["rate_limits"] = l
 	}
 	payload["priced"] = rec.Priced
 	if rec.Priced {
@@ -201,7 +267,7 @@ func (s *Service) Session(ctx context.Context, sessionID string, includeChildren
 	if err != nil {
 		return nil, err
 	}
-	out.ByModel = modelUsage(bm)
+	out.ByModel = s.modelUsage(ctx, bm)
 
 	bt, err := s.repo.ByTurnTx(ctx, s.db, ids, MaxByTurn)
 	if err != nil {
@@ -231,6 +297,18 @@ func (s *Service) Session(ctx context.Context, sessionID string, includeChildren
 		out.LinesAdded, out.LinesRemoved = &a, &r
 		out.LinesPartial = lines.Unknown > 0
 	}
+	pc, err := s.PromptCache(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	out.PromptCache = pc
+	seen := map[string]bool{}
+	for _, m := range out.ByModel {
+		if !seen[m.Provider] {
+			seen[m.Provider] = true
+			out.Limits = append(out.Limits, s.Limits(m.Provider)...)
+		}
+	}
 	return out, nil
 }
 
@@ -245,7 +323,10 @@ func (s *Service) Runtime(ctx context.Context, since time.Time) (*dto.RuntimeUsa
 	if err != nil {
 		return nil, err
 	}
-	out := &dto.RuntimeUsageResult{Totals: Totals(t), ByModel: modelUsage(bm), Sessions: sessions}
+	out := &dto.RuntimeUsageResult{Totals: Totals(t), ByModel: s.modelUsage(ctx, bm), Sessions: sessions}
+	for _, p := range s.limits.Providers() {
+		out.Limits = append(out.Limits, s.Limits(p)...)
+	}
 	if !since.IsZero() {
 		u := since.UTC()
 		out.Since = &u
@@ -253,10 +334,51 @@ func (s *Service) Runtime(ctx context.Context, since time.Time) (*dto.RuntimeUsa
 	return out, nil
 }
 
-func modelUsage(in []sqlite.UsageByModel) []dto.ModelUsage {
+// modelUsage converts per-model aggregates, stating each row's cost
+// basis and the multiplier configured for the model today.
+func (s *Service) modelUsage(ctx context.Context, in []sqlite.UsageByModel) []dto.ModelUsage {
 	out := make([]dto.ModelUsage, 0, len(in))
 	for _, m := range in {
-		out = append(out, dto.ModelUsage{Provider: m.Provider, Model: m.Model, UsageTotals: Totals(m.UsageTotals)})
+		row := dto.ModelUsage{Provider: m.Provider, Model: m.Model, UsageTotals: Totals(m.UsageTotals)}
+		switch {
+		case m.PricedRequests == 0:
+			row.CostBasis = dto.CostBasisUnpriced
+		case m.PricedRequests == m.Requests:
+			row.CostBasis = dto.CostBasisConfigured
+		default:
+			row.CostBasis = dto.CostBasisPartial
+		}
+		if s.pricer != nil && m.PricedRequests > 0 {
+			if p := s.pricer(ctx, m.Provider, m.Model); p != nil && p.EffectiveMultiplier() != 1 {
+				row.Multiplier = p.EffectiveMultiplier()
+			}
+		}
+		out = append(out, row)
+	}
+	return out
+}
+
+// Limits returns a provider's reported rate limits in wire shape.
+func (s *Service) Limits(provider string) []dto.ProviderLimit {
+	var out []dto.ProviderLimit
+	for _, l := range s.limits.Get(provider) {
+		d := dto.ProviderLimit{Provider: provider, Limit: l.Name, ObservedAt: l.ObservedAt.UTC()}
+		if l.HasLimit {
+			v := l.Limit
+			d.Max = &v
+		}
+		if l.HasRemaining {
+			v := l.Remaining
+			d.Remaining = &v
+		}
+		if pct, ok := l.UsedPercent(); ok {
+			d.UsedPercentage = &pct
+		}
+		if !l.ResetsAt.IsZero() {
+			t := l.ResetsAt.UTC()
+			d.ResetsAt = &t
+		}
+		out = append(out, d)
 	}
 	return out
 }

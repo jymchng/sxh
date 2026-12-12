@@ -42,6 +42,11 @@ type ProviderConfig struct {
 	// e.g. {"xhigh": "high"} for an endpoint that rejects xhigh. A level
 	// mapped to "" sends no effort.
 	EffortMap map[string]string `json:"effort_map,omitempty"`
+	// PromptCacheTTL is how long the provider keeps a prompt-cache
+	// entry after its last use. It feeds the warm/cold state of the
+	// prompt-cache report (session.usage). Unset: 5m for type anthropic,
+	// unknown (no warm/cold state) for the others.
+	PromptCacheTTL Duration `json:"prompt_cache_ttl,omitempty"`
 }
 
 func validateProviders(c *Config) error {
