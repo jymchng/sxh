@@ -46,8 +46,11 @@ func TestToolApprovalAmend(t *testing.T) {
 	// The command that ran is the amended one: its output says so. The
 	// call row keeps what the model asked for, as Claude Code's does for
 	// an input changed at the prompt.
+	// (the finished call folds into "Ran 1 shell command"; ctrl+o opens it).
+	term.Send(harness.Ctrl('o'))
+	term.WaitFlat("sxh-e2e-shell-ok-amended")
 	s = term.WaitStable(300 * time.Millisecond)
-	if !s.ContainsFlat("⎿  sxh-e2e-shell-ok-amended") {
+	if !s.ContainsFlat("sxh-e2e-shell-ok-amended") {
 		t.Fatalf("amended command's output not shown:\n%s", s.Framed())
 	}
 }
