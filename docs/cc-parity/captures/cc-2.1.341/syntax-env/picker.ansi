@@ -1,0 +1,50 @@
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;246mv2.1.341[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;246mOpus 5.5 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;246m/tmp/salvtui/c/theme/ws[39m
+
+  [1mUpdated: 8 features, 44 fixes, 23 other changes[0m
+  [38;5;246m]8;id=1rmwg0m;https://code.claude.com/docs/en/changelog\code.claude.com/docs/en/changelog]8;;\ for details[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mTheme[0m
+  [38;5;246mChoose the text style that looks best with your terminal[39m
+
+      Auto (match terminal)
+  [38;5;153m❯[39m [38;5;114m✔[39m [38;5;153mDark mode[39m
+      Light mode
+      Dark mode (colorblind-friendly)
+      Light mode (colorblind-friendly)
+      Dark mode (ANSI colors only)
+      Light mode (ANSI colors only)
+      New custom theme…
+
+  [38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[39m
+  [2m 1 [0m [38;5;81mfunction[39m [38;5;148mgreet[39m() {
+  [38;5;167m[48;5;52m 2 -[38;5;231m  console.log("Hello, World!");                                                             [39m[49m
+  [38;5;77m[48;5;22m 2 +[38;5;231m  console.[38;5;148mlog[38;5;231m([38;5;186m"Hello, [48;5;28mClaude[48;5;22m!"[38;5;231m);                                                            [39m[49m
+  [2m 3 [0m }
+  [38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[39m
+  [38;5;246m Syntax theme: Monokai Extended (ctrl+t to disable)[39m
+
+  [38;5;246m↑/↓ to navigate · enter to select · esc to cancel[39m

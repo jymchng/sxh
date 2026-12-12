@@ -153,3 +153,59 @@ func TestTypeAheadDeliberateKeyEndsGrace(t *testing.T) {
 		t.Fatalf("the note is not in the prompt:\n%s", f.screen())
 	}
 }
+
+// OWN-014 P7 (PERM-05): once the user opens a text field of the prompt
+// (ctrl+e edits the command, Tab adds a comment), the keys are that
+// field's text, even inside the input grace: nothing leaks to the
+// composer and Enter is not swallowed.
+func TestTypeAheadNeverTakesPromptTextFields(t *testing.T) {
+	// ctrl+e right after the prompt appeared, then fast typing.
+	f := newFixture(t, daemonlink.RoleApprover)
+	withCaps(f, append([]string{"permission_amend"}, tui3Features...)...)
+	runningTurn(f)
+	raisePrompt(f)
+	f.advance(50 * time.Millisecond)
+	f.key("ctrl+e")
+	for _, r := range " -la" {
+		f.advance(40 * time.Millisecond)
+		f.typeText(string(r))
+	}
+	if got := f.m.comp.Value(); got != "" {
+		t.Fatalf("the edit field's text leaked to the composer: %q", got)
+	}
+	if !strings.Contains(f.screen(), "ls -la") {
+		t.Fatalf("the edit field does not hold the typed text:\n%s", f.screen())
+	}
+	f.advance(40 * time.Millisecond)
+	f.key("enter")
+	if f.toastText() != "" && strings.Contains(f.toastText(), "kept in the composer") {
+		t.Fatalf("Enter in the edit field was swallowed as type-ahead: %q", f.toastText())
+	}
+	if n := len(f.link.CallsTo("permission.approve")); n != 1 {
+		t.Fatalf("Enter in the edit field decided %d times, want 1 (calls: %v)", n, f.link.Calls())
+	}
+	p := rpcParams(t, f, "permission.approve", 0)
+	in, _ := p["updated_input"].(map[string]any)
+	if in["command"] != "ls -la" {
+		t.Fatalf("decision = %+v", p)
+	}
+
+	// The same while the user was typing into the composer when the
+	// prompt opened: the burst ends where the field opens.
+	f = newFixture(t, daemonlink.RoleApprover)
+	withCaps(f, append([]string{"permission_amend"}, tui3Features...)...)
+	runningTurn(f)
+	f.typeText("abc")
+	f.advance(100 * time.Millisecond)
+	raisePrompt(f)
+	f.advance(60 * time.Millisecond)
+	f.key("ctrl+e")
+	f.advance(60 * time.Millisecond)
+	f.typeText("x")
+	if got := f.m.comp.Value(); got != "abc" {
+		t.Fatalf("the draft is %q, want the type-ahead only", got)
+	}
+	if !strings.Contains(f.screen(), "lsx") {
+		t.Fatalf("the edit field does not hold the typed text:\n%s", f.screen())
+	}
+}

@@ -1,0 +1,60 @@
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;246mv2.1.341[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;246mOpus 5.5 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;246m/tmp/salvtui/c/bashedit/ws[39m
+
+  [1mUpdated: 8 features, 44 fixes, 23 other changes[0m
+  [38;5;246m]8;id=1rmwg0m;https://code.claude.com/docs/en/changelog\code.claude.com/docs/en/changelog]8;;\ for details[39m
+
+
+[38;5;246m[48;5;237m❯ [38;5;231mcap-bashedit go[39m
+
+[38;5;114m[49m●[39m [1mBash[0m(printf 'line one\nline 2 changed\nline three\nline four\n' > tracked.txt && echo new >
+      created.txt && rm gone.txt && echo done)
+[38;5;246m  ⎿  [39mdone
+[38;5;246m  ⎿  [39mCreated [1m/tmp/salvtui/c/bashedit/ws/created.txt[0m [38;5;72m+1[39m
+     [38;5;77m[48;5;22m 1 +[38;5;231mnew                                                                                 [39m[49m
+[38;5;246m  ⎿  [39mDeleted [1m/tmp/salvtui/c/bashedit/ws/gone.txt[0m [38;5;174m-1[39m
+     [38;5;167m[48;5;52m 1 -[38;5;231mbye                                                                                 [39m[49m
+[38;5;246m  ⎿  [39mUpdated [1m/tmp/salvtui/c/bashedit/ws/tracked.txt[0m [38;5;72m+1[39m [38;5;174m-1[39m
+     [2m 1 [0m line one
+     [38;5;167m[48;5;52m 2 -[38;5;231mline two                                                                            [39m[49m
+     [38;5;77m[48;5;22m 2 +[38;5;231mline 2 changed                                                                      [39m[49m
+     [2m 3 [0m line three
+     [2m 4 [0m line four
+[38;5;246m  ⎿  (files that changed while this command ran, by the command or by another process; a [39m
+     [38;5;246mconvenience view, not a review or audit of the command)[39m
+
+                                                                           [38;5;246m06:36 PM[39m [38;5;246mclaude-opus-5-5[39m
+[38;5;231m●[39m Files changed.
+
+[38;5;246m✻[39m [38;5;246mCrunched for 11s · done 6:36 PM[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[2m────────────────────────────────────────────────────────────────────────────────────────────────────
+[0m  [38;5;246mShowing detailed transcript · ctrl+o to toggle · ? for shortcuts[39m                          [38;5;246mverbose

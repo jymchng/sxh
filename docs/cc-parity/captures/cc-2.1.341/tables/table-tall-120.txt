@@ -1,0 +1,60 @@
+
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /tmp/salvtui/c/table120/ws
+
+  Updated: 8 features, 44 fixes, 23 other changes
+  code.claude.com/docs/en/changelog for details
+
+
+❯ cap-table3 go
+
+● Wide table.
+
+  Path: .claude/worktrees/agent-worktree/internal/application/worktree_session.go
+  Note: the session actor that moves a session into a worktree and back again when asked to, including the checks for
+    running tasks and other sessions that are needed before removing it, and a few more words to make this cell really
+    long so that it needs more than four lines even at one hundred and twenty columns wide, yes it does need them,
+    more and more words follow here to be sure about it, and still more words, and more, and more, and more, and more
+    words again
+  ────────────────────────────────────────
+  Path: b
+  Note: short
+
+  End.
+
+✻ Brewed for 24s · done 6:35 PM
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

@@ -1,0 +1,50 @@
+
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /tmp/salvtui/c/think/ws
+
+  Updated: 8 features, 44 fixes, 23 other changes
+  code.claude.com/docs/en/changelog for details
+
+
+❯ cap-think go
+
+  Thought for 10s
+
+● Thought about it. This answer is also long enough to wrap
+  past sixty columns, so the cap shows. This answer is also
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+✽ Razzmatazzing… (15s · ↓ 105 tokens)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt

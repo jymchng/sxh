@@ -1,0 +1,60 @@
+
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /tmp/salvtui/c/bashedit/ws
+
+  Updated: 8 features, 44 fixes, 23 other changes
+  code.claude.com/docs/en/changelog for details
+
+
+❯ cap-bashedit go
+
+● Bash(printf 'line one\nline 2 changed\nline three\nline four\n' > tracked.txt && echo new >
+      created.txt && rm gone.txt && echo done)
+  ⎿  done
+  ⎿  Created /tmp/salvtui/c/bashedit/ws/created.txt +1
+      1 +new
+  ⎿  Deleted /tmp/salvtui/c/bashedit/ws/gone.txt -1
+      1 -bye
+  ⎿  Updated /tmp/salvtui/c/bashedit/ws/tracked.txt +1 -1
+      1  line one
+      2 -line two
+      2 +line 2 changed
+      3  line three
+      4  line four
+  ⎿  (files that changed while this command ran, by the command or by another process; a
+     convenience view, not a review or audit of the command)
+
+                                                                           06:36 PM claude-opus-5-5
+● Files changed.
+
+✻ Crunched for 11s · done 6:36 PM
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  Showing detailed transcript · ctrl+o to toggle · ? for shortcuts                          verbose

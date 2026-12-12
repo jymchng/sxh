@@ -150,7 +150,7 @@ func TestBashEditDiffMoreFilesAndGitStep(t *testing.T) {
 			t.Fatalf("detailed: missing %q in:\n%s", want, scr)
 		}
 	}
-	if strings.Contains(scr, "+2 more") || strings.Count(scr, "convenience view") != 4 {
+	if strings.Contains(scr, "+2 more") || strings.Count(scr, "convenience view") != 3 {
 		t.Fatalf("detailed view:\n%s", scr)
 	}
 }
