@@ -83,7 +83,8 @@ func (m *AgentsModule) stallLoop() {
 }
 
 // checkStalls records session.stalled for a running turn that crossed the
-// threshold and session.unstalled for one that progressed again; a mark
+// threshold and session.unstalled for one that progressed again, one
+// session.stalled per stall: the two events of a turn alternate. A mark
 // whose turn is no longer running is dropped silently (the turn's own
 // end event says what happened).
 func (m *AgentsModule) checkStalls(ctx context.Context, now time.Time) {
@@ -112,6 +113,16 @@ func (m *AgentsModule) checkStalls(ctx context.Context, now time.Time) {
 		m.mu.Unlock()
 		switch {
 		case since != nil && (!marked || mark.turnID != tr.ID || since.After(mark.since)):
+			if marked && mark.turnID == tr.ID {
+				// The turn progressed and stalled again between two
+				// checks (a starved check loop, or a threshold shorter
+				// than the check interval): record the progress first,
+				// so session.stalled and session.unstalled alternate.
+				_ = m.s.events.Durable(ctx, s.ID, event.SessionUnstalled, map[string]any{
+					"session_id": s.ID, "turn_id": tr.ID,
+					"stalled_ms": since.Sub(mark.since).Milliseconds(),
+				})
+			}
 			m.mu.Lock()
 			m.stalled[s.ID] = stallMark{turnID: tr.ID, since: *since}
 			m.mu.Unlock()

@@ -236,7 +236,7 @@ func (m *Model) View(w, maxH int) (lines []string, cursorX, cursorY int) {
 		line := m.renderRow(r, avail, marks, vts, caret)
 		if i == crow && m.cur >= r.end {
 			room := avail - term.Width(line)
-			g := m.ghost() + m.shellGhost()
+			g := m.shellGhost()
 			switch {
 			case g != "" && term.Width(g) <= room:
 				if m.caretOn() {

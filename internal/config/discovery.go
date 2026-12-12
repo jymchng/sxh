@@ -31,7 +31,7 @@ const (
 // UnconfiguredMessage is the one-line explanation clients get when a
 // model call is attempted without a configured provider.
 func UnconfiguredMessage() string {
-	return fmt.Sprintf("no model provider is configured: set %s or %s, or configure a provider in %s, then restart the daemon (sxh daemon stop)",
+	return fmt.Sprintf("no model provider is configured: set %s or %s, or configure a provider in %s (`sxh config init` writes a starter file), then restart the daemon (sxh daemon stop)",
 		EnvAnthropicKey, EnvOpenAIKey, DefaultPath())
 }
 

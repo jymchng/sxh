@@ -107,7 +107,7 @@ docs/protocol.md sections) are small and merged by the integration owner.
 | 2 | **TUI-5** background, agents, hub, messaging | footer pills + focus, `/tasks` with live output + stop, subagent rows + transcript view, agents panel, hub screen (peek/reply/approve), message lines, monitor/schedule rows | `dialogs/{tasks,agents}`, `internal/tui/hub` | TUI-1, BE-E |
 | 2 | **TUI-6** transcript & terminal | Ctrl+O detail view, transcript search, prompt jumps, mouse selection + copy, OSC 52/native/tmux clipboard, `[` print, `$EDITOR` view, sticky header, themes (light, daltonized, ANSI, custom), reduced motion, linear/screen-reader mode, title/progress/notifications | `internal/tui/{transcript,linear,theme,term}` | TUI-1 |
 | 3 | **E2E** | PTY harness (`creack/pty` + `x/vt`, tmux optional), scenarios at 120x40, 80x24, 60x20, 40x12, live smoke against the OpenAI-compatible gateway (`localhost:4000`, `gpt-6-luna`) | `tests/tui/**` | all |
-| 4 | **CONFIG-CLI** `sxh config` | D22, CFG-18..23 | `internal/cli/config*.go`, `internal/settings` (exported helpers only), `cmd/sxh/root.go` (removedWords), `docs/configuration.md`, `docs/cli.md`, `docs/getting-started.md`, example embedding | — |
+| 4 | **CONFIG-CLI** `sxh config` | D22, CFG-18..23 | `internal/cli/config*.go` (client side), `internal/settings/configcli` (the command, run by `sxh-daemon config`: ARCH-01), `internal/settings/example`, `internal/settings` (exported helpers only), `cmd/sxh/root.go` (removedWords), `docs/configuration.md`, `docs/cli.md`, `docs/getting-started.md`, example embedding | — |
 
 Acceptance for every workstream: code + tests merged, `gofmt`, `go vet`,
 `go build ./...`, `go test ./...` green, `docs/protocol.md` updated for new

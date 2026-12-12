@@ -390,8 +390,9 @@ func (m *Model) interrupt() tea.Cmd {
 		return nil
 	}
 	m.noteInterrupt(t) // COMP-32
-	link, ctx, sid, tid := m.o.Link, m.ctx, m.s.ID(), t.ID
-	return m.rpc("turn.cancel", tid, func() (any, error) { return nil, link.Cancel(ctx, sid, tid) })
+	ctx, sid, tid := m.ctx, m.s.ID(), t.ID
+	cancel := m.interruptCancel(tid) // with restore_prompt when the prompt comes back
+	return m.rpc("turn.cancel", tid, func() (any, error) { return nil, cancel(ctx, sid, tid) })
 }
 
 // submit sends a prompt or runs a slash command.

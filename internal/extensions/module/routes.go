@@ -108,6 +108,10 @@ var Features = []string{
 	// (hook.stop_overridden past the cap). permission_request_hook:
 	// PermissionRequest hooks answer permission prompts.
 	"stop_hook_continue", "permission_request_hook",
+	// hook_rewake: an asyncRewake hook's wake-up as Claude Code builds
+	// it: the hook keys rewakeMessage and rewakeSummary, the wake limit
+	// (hook.rewake_held) and the broken-installation report.
+	"hook_rewake",
 	// plugin_monitors: monitors/monitors.json (BG-20).
 	"plugin_monitors",
 	// EXT-10. mcp_elicitation: MCP servers ask the user for input

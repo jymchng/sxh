@@ -38,11 +38,15 @@ func (s *Services) HookEffort(ctx context.Context, sessionID string) string {
 	return "high"
 }
 
+// TriggerAsyncHookRewake marks (turn metadata "trigger") the turn an
+// asyncRewake hook's wake-up started.
+const TriggerAsyncHookRewake = "async_hook_rewake"
+
 // DeliverHookNotice hands a hook's <task-notification> (an asyncRewake
 // hook that exited with code 2) to its session: a turn starts when the
 // session is idle, else it waits for the next one.
 func (s *Services) DeliverHookNotice(ctx context.Context, sessionID, text string) error {
-	_, err := s.deliverNotice(ctx, sessionID, text, SourceSystem, map[string]string{"trigger": "async_hook_rewake"})
+	_, err := s.deliverNotice(ctx, sessionID, text, SourceSystem, map[string]string{"trigger": TriggerAsyncHookRewake})
 	return err
 }
 

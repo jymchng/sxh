@@ -108,6 +108,7 @@ var Aliases = []Alias{
 	{"SXH_MAX_TOOL_USE_CONCURRENCY", "CLAUDE_CODE_MAX_TOOL_USE_CONCURRENCY", Read, "how many tool calls of one turn run at the same time (1 to 10, default 10)"},
 	{"SXH_MCP_AUTO_BACKGROUND_MS", "CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS", Read, "milliseconds after which a running MCP tool call of the main conversation moves to the background (0 = never; default 120000; wins over mcp.auto_background)"},
 	{"SXH_AUTO_BACKGROUND_TASKS", "CLAUDE_AUTO_BACKGROUND_TASKS", Read, "lets MCP tool calls move to the background in a session nobody watches (-p, the SDK), where they otherwise never do"},
+	{"SXH_DISABLE_ATTACHMENTS", "CLAUDE_CODE_DISABLE_ATTACHMENTS", Read, "any value turns attachments off, as bare mode does: an @ mention in a prompt is sent as the text typed, not read, and the SendMessage tool moves nothing a running background subagent is running"},
 	{"SXH_DISABLE_CRON", "CLAUDE_CODE_DISABLE_CRON", Read, "scheduled tasks are off: CronCreate is not offered, no schedule or wake-up of the session fires, CronList says so and CronDelete can still remove jobs"},
 	{"SXH_NEW_INIT", "CLAUDE_CODE_NEW_INIT", Read, "1 makes /init Claude Code's interactive variant: it asks what to set up (AGENTS.md, CLAUDE.local.md, skills, hooks) and proposes before writing (read by sxh-daemon)"},
 	{"SXH_DISABLE_EXPLORE_PLAN_AGENTS", "CLAUDE_CODE_DISABLE_EXPLORE_PLAN_AGENTS", Read, "leave out the built-in Explore and Plan agents (agents.disable_explore_plan)"},

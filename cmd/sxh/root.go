@@ -147,22 +147,27 @@ func route(args []string) (string, error) {
 }
 
 // removedWords are words Claude Code answers with advice when they
-// would start a session nobody can see (study 1.3): `claude config` is
-// gone, `claude login` is `claude auth login`, ... The exit status is 0
-// for config and migrate-installer, 1 for the others.
+// would start a session nobody can see (study 1.3): `claude login` is
+// `claude auth login`, ... The exit status is 0 for migrate-installer,
+// 1 for the others.
+//
+// Claude Code's list has "config" too (`claude config` is gone there).
+// In sxh `config` is a command (plan.md D22, an sxh addition by owner
+// request, 2026-12-12; docs/differences-from-cc.md), so the word never
+// reaches this list: `sxh config list` runs the command, at a terminal
+// or not.
 var removedWords = map[string]string{
 	"help":              "For help, run sxh --help",
 	"login":             "To log in, run sxh auth login",
 	"logout":            "To log out, run sxh auth logout",
 	"status":            "To see whether you are logged in, run sxh auth status",
-	"config":            "To see or change settings, run sxh at a terminal and type /config, or open your settings files",
 	"migrate-installer": "To move to the native installer, run sxh install",
 	"code":              "To run a command, put it right after sxh, without \"code\", as in sxh mcp list",
 }
 
 // removedWord prints Claude Code's notice for a removed word used as
-// the prompt of a launch whose output is not a terminal (`sxh config
-// list > out`): such a launch would start a session nobody sees. At a
+// the prompt of a launch whose output is not a terminal (`sxh login >
+// out`): such a launch would start a session nobody sees. At a
 // terminal the word is a prompt like any other.
 func removedWord(o *options, stdoutTTY bool) (code int, done bool) {
 	if o.print || stdoutTTY || len(o.args) == 0 {
@@ -174,7 +179,7 @@ func removedWord(o *options, stdoutTTY bool) (code int, done bool) {
 	}
 	fmt.Fprintf(os.Stderr, "%q isn't an sxh command, so this would have started a session. sxh stopped because output isn't going to a terminal and this folder isn't trusted, so no prompt could ask you to trust it. Nothing from this folder ran.\n", o.args[0])
 	fmt.Fprintf(os.Stderr, "%s. To start a session, run this at a terminal. If you trust this folder, add -p and a prompt instead: -p runs the folder's hooks and settings.\n", advice)
-	if o.args[0] == "config" || o.args[0] == "migrate-installer" {
+	if o.args[0] == "migrate-installer" {
 		return exitOK, true
 	}
 	return exitError, true

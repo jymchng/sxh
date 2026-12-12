@@ -206,6 +206,12 @@ func (s *Services) mentionReads(ctx context.Context, sess *session.Session, tr *
 	if len(names) == 0 {
 		return nil
 	}
+	if s.attachmentsDisabled(ctx, sess.ID) {
+		// Claude Code builds no mention attachment under
+		// CLAUDE_CODE_DISABLE_ATTACHMENTS or bare mode (2.1.337 oVi with
+		// f3r): the mention is sent as the text the user typed.
+		return nil
+	}
 	reg, _, err := s.sessionExecutor(sess, tr.ID)
 	if err != nil {
 		return nil

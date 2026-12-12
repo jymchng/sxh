@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -10,8 +11,10 @@ import (
 
 // COMP-32: interrupting a user's turn that has produced nothing yet puts its
 // prompt back into the composer (Claude Code restores the message for
-// editing). The daemon keeps the turn and its user item; only the draft
-// comes back, and only into an empty composer.
+// editing), and only into an empty composer. The cancel then says so
+// (turn.cancel {restore_prompt}): the daemon takes the turn's prompt out
+// of the conversation, as Claude Code rewinds it (auto_restore_cancel),
+// and session.rewound drops it from the transcript (state/rewound.go).
 
 type interruptRestore struct {
 	turnID, input string
@@ -43,6 +46,26 @@ func init() {
 		m.comp.SetValue(input)
 		return nil
 	})
+	// The daemon took a cancelled turn out of the conversation
+	// (session.rewound, reason cancelled_before_output): its prompt is
+	// no longer in the transcript, so it must be in the composer, also
+	// when an item arrived between Esc and the end of the turn.
+	RegisterEventHook(func(m *Model, ev state.Event) tea.Cmd {
+		if ev.Type != "session.rewound" {
+			return nil
+		}
+		var p struct {
+			TurnID string `json:"to_turn_id"`
+			Reason string `json:"reason"`
+		}
+		if ev.Decode(&p) != nil || p.Reason != "cancelled_before_output" || !m.comp.Empty() {
+			return nil
+		}
+		if t := m.s.Turn(p.TurnID); t != nil && t.FromUser() && strings.TrimSpace(t.Input) != "" {
+			m.comp.SetValue(t.Input)
+		}
+		return nil
+	})
 }
 
 // noteInterrupt remembers a user interrupt of a turn that has produced
@@ -60,16 +83,39 @@ func (m *Model) noteInterrupt(t *state.Turn) {
 		// (composer-keys.md §8).
 		return
 	}
-	if sm := m.s.Stream(t.ID); sm != nil && (sm.Text != "" || sm.Thinking != "") {
+	// Thinking alone is not output (Claude Code: an assistant message
+	// without text or tool call does not keep the prompt).
+	if sm := m.s.Stream(t.ID); sm != nil && sm.Text != "" {
 		return
 	}
 	st.turnID, st.input = t.ID, t.Input
 }
 
-// turnProducedNothing: the turn has no item besides its user message.
+// interruptCancel returns the turn.cancel call of the interrupt of
+// turnID noted just now: with restore_prompt when its prompt will come
+// back (the composer is empty) and the link can say so.
+func (m *Model) interruptCancel(turnID string) func(ctx context.Context, sessionID, turnID string) error {
+	st := feature[interruptRestore](m, "interrupt.restore")
+	restores := st.turnID == turnID && m.comp.Empty() && strings.TrimSpace(st.input) != ""
+	if r, ok := m.o.Link.(interface {
+		CancelRestoring(ctx context.Context, sessionID, turnID string) error
+	}); ok && restores {
+		return r.CancelRestoring
+	}
+	return m.o.Link.Cancel
+}
+
+// turnProducedNothing: the turn has no item besides its user message,
+// what came with it (context and system rows) and thinking, as the
+// daemon decides it (application/cancel_restore.go).
 func turnProducedNothing(s *state.Session, turnID string) bool {
 	for _, it := range s.Items() {
-		if it.TurnID == turnID && it.Type != state.ItemUser {
+		if it.TurnID != turnID {
+			continue
+		}
+		switch it.Type {
+		case state.ItemUser, state.ItemSystem, state.ItemAPISystem, state.ItemReasoning, "context":
+		default:
 			return false
 		}
 	}

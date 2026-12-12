@@ -118,7 +118,7 @@ func TestLoadRuntimeUnconfigured(t *testing.T) {
 		}
 	}
 	msg := UnconfiguredMessage()
-	for _, want := range []string{EnvAnthropicKey, EnvOpenAIKey, DefaultPath()} {
+	for _, want := range []string{EnvAnthropicKey, EnvOpenAIKey, DefaultPath(), "sxh config init"} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("message lacks %q: %s", want, msg)
 		}

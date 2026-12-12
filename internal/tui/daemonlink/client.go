@@ -628,6 +628,14 @@ func (l *Client) Cancel(ctx context.Context, sessionID, turnID string) error {
 	return l.doFor(ctx, sessionID, "turn.cancel", map[string]any{"session_id": sessionID, "turn_id": turnID}, nil)
 }
 
+// CancelRestoring cancels a turn whose prompt the client puts back into
+// its composer: the daemon takes a user's turn that produced nothing out
+// of the conversation (turn.cancel {restore_prompt}, feature
+// cancel_drops_prompt; an older daemon ignores the parameter).
+func (l *Client) CancelRestoring(ctx context.Context, sessionID, turnID string) error {
+	return l.doFor(ctx, sessionID, "turn.cancel", map[string]any{"session_id": sessionID, "turn_id": turnID, "restore_prompt": true}, nil)
+}
+
 // Decide approves or denies. A duplicate decision (-32002) becomes an
 // AlreadyDecidedError carrying the approval as decided by the other client.
 func (l *Client) Decide(ctx context.Context, approvalID string, d Decision) (state.Approval, error) {

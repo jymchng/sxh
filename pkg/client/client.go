@@ -530,6 +530,17 @@ func (c *Client) TurnCancel(ctx context.Context, sessionID, turnID string) (map[
 	return out, err
 }
 
+// TurnCancelRestoring cancels a turn for a client that puts the turn's
+// prompt back into its input: a user's turn that produced nothing is
+// taken out of the conversation (feature cancel_drops_prompt; a durable
+// session.rewound with reason "cancelled_before_output" follows
+// turn.cancelled).
+func (c *Client) TurnCancelRestoring(ctx context.Context, sessionID, turnID string) (map[string]any, error) {
+	var out map[string]any
+	err := c.Do(ctx, "turn.cancel", map[string]any{"session_id": sessionID, "turn_id": turnID, "restore_prompt": true}, &out)
+	return out, err
+}
+
 // Approve resolves an approval.
 func (c *Client) Approve(ctx context.Context, approvalID, note string) (map[string]any, error) {
 	var out map[string]any

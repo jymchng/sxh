@@ -1,12 +1,18 @@
-// A complete example of sxh's user settings file, ~/.sxh/settings.json.
+// A complete example of sxh's user settings file, ~/.sxh/settings.json:
+// every key, with a comment on each.
 //
-// Copy it, delete what you do not need and change the rest:
+// sxh never reads this file. It is a reference to copy from: `sxh config
+// init` writes it as ~/.sxh/settings.example.jsonc next to a working
+// ~/.sxh/settings.json, and rewrites it at each run, so it matches the
+// installed version. Do not edit it; edit settings.json:
 //
-//   mkdir -p ~/.sxh && cp examples/settings.json ~/.sxh/settings.json
+//   sxh config set <key> <value>     one key (sxh config --help)
+//   sxh config edit                  the file, in your editor
+//   sxh config describe <key>        what a key does
 //
 // sxh reads settings files as strict JSON: comments are NOT accepted in
-// a real settings file. This annotated copy is for reading; the same
-// content without comments is examples/settings.json. A test
+// a real settings file. The same content without comments is
+// examples/settings.json in the source repository. A test
 // (internal/config/settings_example_test.go) parses both with sxh's own
 // loaders and fails on any key sxh does not know, so they stay current.
 //
@@ -23,7 +29,8 @@
 // Keys marked "user, flag or managed only" are ignored (with a warning)
 // in project and local files. The daemon-level keys (providers, daemon,
 // apiKeyHelper) are read by sxh-daemon when it starts: run
-// `sxh daemon restart` after changing them. `sxh doctor` checks the files.
+// `sxh daemon restart` after changing them. `sxh config validate` and
+// `sxh doctor` check the files.
 //
 // Secrets never go in this file: API keys are named by their environment
 // variable (apiKeyEnv) or printed by a helper command (apiKeyHelper).

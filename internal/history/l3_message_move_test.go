@@ -306,11 +306,20 @@ func moveExclusion(t *testing.T, background bool) {
 
 // MSG-03 exclusions, as Claude Code 2.1.339: a subagent that started in
 // the foreground (moved to the background later) is not a target, and
-// CLAUDE_CODE_SIMPLE turns the move off.
+// CLAUDE_CODE_SIMPLE or CLAUDE_CODE_DISABLE_ATTACHMENTS (any value;
+// alias SXH_DISABLE_ATTACHMENTS) turns the move off.
 func TestL3SendMessageMoveExclusions(t *testing.T) {
 	t.Run("started in the foreground", func(t *testing.T) { moveExclusion(t, false) })
 	t.Run("CLAUDE_CODE_SIMPLE", func(t *testing.T) {
 		t.Setenv("CLAUDE_CODE_SIMPLE", "1")
+		moveExclusion(t, true)
+	})
+	t.Run("CLAUDE_CODE_DISABLE_ATTACHMENTS", func(t *testing.T) {
+		t.Setenv("CLAUDE_CODE_DISABLE_ATTACHMENTS", "1")
+		moveExclusion(t, true)
+	})
+	t.Run("SXH_DISABLE_ATTACHMENTS", func(t *testing.T) {
+		t.Setenv("SXH_DISABLE_ATTACHMENTS", "0") // Boolean("0") is true in Claude Code
 		moveExclusion(t, true)
 	})
 }

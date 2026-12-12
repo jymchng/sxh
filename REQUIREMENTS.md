@@ -19,7 +19,14 @@ the status in the same commit as the work that changes it.
 
 | ID | Date | Instruction | Status | Where |
 |---|---|---|---|---|
-| OWN-014 | 2026-12-12 | (from OWN-011) Port the wanted, still-missing work found in the old worktrees: P1–P10 in `docs/cc-parity/knowledge/salvaged-worktrees.md` "Decisions". | in progress | worktree-agent-salvport-tui (P1, P3, P6, P7, P10 TUI parts), worktree-agent-salvport-daemon (P2, P4, P5, P8, P9, P10 ResolveBaseRef) |
+| OWN-021 | 2026-12-12 | "Add to the rule that ONLY worktree changes that have been pushed and merged into remote dev branch then the worktree can be deleted." | done | OWN-R15 reworded in CLAUDE.md/AGENTS.md |
+| OWN-020 | 2026-12-12 | "One way to look at the diffs fast between different claude code is to look at its official changelogs." | done | method in KNOWLEDGE.md "Start with the official changelog"; verbatim excerpt `docs/cc-parity/changelog/`; used for `diff-2.1.341-2.1.346.md` |
+| OWN-019 | 2026-12-12 | Plan result rows say "sxh's plan" (Approved sxh's plan / Rejected sxh's plan: / Interrupted · no decision saved on sxh's plan:). | in progress | P1 on worktree-agent-salvport-tui |
+| OWN-018 | 2026-12-12 | LSP: mark not applicable (no LSP client or tool in sxh). | done | EXT-23 n.a.; differences-from-cc.md "LSP code intelligence" |
+| OWN-017 | 2026-12-12 | Re-measure and close the remaining partial and gap items: "Not now". Finish the work in flight and release first. | open (deferred by the owner) | ANSWERS.md 2026-12-12 parity; ask again after the release |
+| OWN-016 | 2026-12-12 | "How far are we on complete claude code parity?" | done | ANSWERS.md 2026-12-12 (requirements 98.3 %, facts about 86 % settled; target five releases behind) |
+| OWN-015 | 2026-12-12 | Move the parity target from Claude Code 2.1.341 to 2.1.346 now; the diff and the fixes follow. | in progress | target moved in KNOWLEDGE.md; changelog triage done (`diff-2.1.341-2.1.346.md`, 77 items apply wholly or in part, 1 to check); bundle confirmation, bundle string diff and fixes to follow |
+| OWN-014 | 2026-12-12 | (from OWN-011) Port the wanted, still-missing work found in the old worktrees: P1–P10 in `docs/cc-parity/knowledge/salvaged-worktrees.md` "Decisions". | in progress | daemon half merged (f4b2d1fe: P2, P4, P5, P8, P9, P10 ResolveBaseRef); TUI half on worktree-agent-salvport-tui (P1, P3, P6, P7, P10 TUI, `hook.rewake_held` drawing); open: P8 other attachments, P2 e2e (salvaged-worktrees.md "Port status") |
 | OWN-013 | 2026-12-12 | "Add a standing rule to always clean stale worktrees." | in progress | rule OWN-R15 written; first cleanup of `.claude/worktrees/agent-*` with OWN-011 |
 | OWN-012 | 2026-12-12 | "Whatever instructions I give, they must all be recorded in REQUIREMENTS.md and tracked." | done | this file; rule OWN-R14 |
 | OWN-011 | 2026-12-12 | "Are all the dead subagents in the worktrees saved their findings or research on claude code in the repository?" Check the old agent worktrees and recover findings that were never recorded. | done | merged 11bd8ad8: all 13 preserved on their branches, 34 Claude Code facts added; decisions in `salvaged-worktrees.md`; ports are OWN-014 |
@@ -40,7 +47,7 @@ this table tracks that they exist and are followed.
 
 | ID | Date | Rule | Where it is written |
 |---|---|---|---|
-| OWN-R15 | 2026-12-12 | Always clean stale worktrees (merged into dev, clean, findings recorded); salvage the rest before removing anything. | CLAUDE.md/AGENTS.md "Git and worktrees" |
+| OWN-R15 | 2026-12-12 | Always clean stale worktrees. A worktree may be deleted ONLY when all its changes are pushed and merged into remote `dev` (`git merge-base --is-ancestor <branch> origin/dev`), it is clean and its findings are recorded; dropped or unmerged work keeps its worktree. | CLAUDE.md/AGENTS.md "Git and worktrees" |
 | OWN-R14 | 2026-12-12 | Record every owner instruction in REQUIREMENTS.md and track it until done. | CLAUDE.md/AGENTS.md "Owner instructions" |
 | OWN-R13 | 2026-12-12 | Always write down Claude Code findings and research in the repository; every brief repeats it; no merge until a branch's findings are recorded. | CLAUDE.md/AGENTS.md "Claude Code findings and research" |
 | OWN-R12 | 2026-12-11 | Agents record everything they find (knowledge base, commands audit, captures with notes). | agent briefs; now part of OWN-R13 |
@@ -54,4 +61,4 @@ this table tracks that they exist and are followed.
 | OWN-R4 | 2026-12-02 | Implementation agents run on Fable; on a Fable rate limit, relaunch on Opus 5.5 in the same worktree. | CLAUDE.md/AGENTS.md "Implementation agents" |
 | OWN-R3 | — | Parallel work in git worktrees, one branch per implementer; only the integration owner merges into main, bumps the version, tags and checks the release. | CLAUDE.md/AGENTS.md "Git and worktrees" |
 | OWN-R2 | — | PROGRESS.md is the running progress log, updated at every merge or milestone. | CLAUDE.md/AGENTS.md "Progress log" |
-| OWN-R1 | — | Follow Claude Code; deliberate differences are owner decisions listed in `docs/differences-from-cc.md`. | `docs/cc-parity/KNOWLEDGE.md`, `docs/differences-from-cc.md` |
+| OWN-R1 | — (target 2.1.346 since 2026-12-12) | Follow Claude Code; deliberate differences are owner decisions listed in `docs/differences-from-cc.md`. | `docs/cc-parity/KNOWLEDGE.md`, `docs/differences-from-cc.md` |

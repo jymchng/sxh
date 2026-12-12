@@ -3,6 +3,43 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-12 (worktree rule: only merged work)
+
+**Owner:** "Add to the rule that ONLY worktree changes that have been pushed and merged into remote dev branch then the worktree can be deleted."
+
+**Answer:** Done (97bbafb5; OWN-R15 and OWN-021). A worktree may be deleted only when all of these hold:
+- it is clean and has no unpushed commit;
+- its branch is an ancestor of `origin/dev` (`git merge-base --is-ancestor`). An equivalent change, or a recorded drop, no longer counts;
+- its findings are recorded.
+
+Unmerged work keeps its worktree until it is merged or the owner decides otherwise.
+
+Checked against today's removals: 16 meet the rule. Nine did not, although their commits were all safe on remote branches:
+- `bg3f-c`: merged properly; its content was already on dev, so the merge changes no file;
+- the other eight: their worktrees were recreated from their remote branches. Four have a `-kept` suffix, because their old folders belong to another account and must be removed with `sudo`.
+
+## 2026-12-12 (decisions asked of the owner)
+
+**Questions to the owner and answers:**
+1. **Parity target:** Claude Code 2.1.346 is installed and not yet diffed; should the target move? **Owner:** "Move to 2.1.346 now." Done in KNOWLEDGE.md and differences-from-cc.md (OWN-015). The 2.1.341 → 2.1.346 diff and its fixes follow the work in flight.
+2. **Re-measure and close the remaining partial and gap items** with a wave of agents? **Owner:** "Not now." Recorded as OWN-017, deferred: the work in flight and the release come first.
+3. **LSP** (EXT-23)? **Owner:** "Mark not applicable." EXT-23 is n.a., and differences-from-cc.md has an "LSP code intelligence" entry (OWN-018).
+4. **Plan result row wording?** **Owner:** "sxh's plan". This is the wording the port uses (OWN-019).
+
+## 2026-12-12 (how far from complete Claude Code parity?)
+
+**Owner:** "How far are we on complete claude code parity?"
+
+**Answer:** Against the 2.1.341 target, on dev (32b328f6):
+- **Requirements:** 1,163 of 1,183 are done or not applicable (98.3 %); 16 partial, 4 gap. Some of the 20 are stale: `/background` (CMD-18) and `/scroll-speed` (CMD-42) exist on dev but are still marked gap. The real figure is somewhat higher.
+- **Knowledge-base facts** (2,238 Claude Code behaviours, each with an sxh status): 1,564 match (70 %); 277 differ on purpose, by owner decision or adaptation (12 %); 88 do not apply (4 %); 306 are still open, as 201 partial, 83 gap, 16 unknown and 6 differs (14 %). Counting deliberate differences and n.a. as settled, that is about 86 %. Like the requirements, some open statuses are out of date.
+- **Biggest open areas** (facts): TUI 62 partial and 24 gap; skills and plugins 15 partial and 14 gap; hooks 25 partial; environment variables 21 partial and 7 gap; MCP 11 partial and 6 gap; prompt caching 9 gap.
+- **Known missing features:** LSP (EXT-23); unsandboxed extension code (EXT-20, deferred by design); parts of `/sandbox`, `/doctor`, `/status` and `/cd`; syntax highlighting done during the render (REND-04).
+- **The target has moved:** Claude Code 2.1.346 is installed here (2.1.345 too), and the 2.1.346 bundle is extracted, but no 2.1.341 → 2.1.346 diff exists yet. Parity with the current Claude Code is therefore unmeasured for five releases.
+- **In flight:** `sxh config`, the mid-input `/` menu and ten ported items from the old worktrees.
+
+**Proposed next step:** a re-measure wave: refresh every partial, gap and unknown status against today's dev; diff 2.1.341 → 2.1.346 and decide whether to move the target; then close what remains, area by area.
+
 ## 2026-12-12 (mid-input "/" menu, recording rules, stale worktrees)
 
 **Owner:** (1) In Claude Code, `/goal … /usage` still opens the picker for `/usage`; sxh does not: verify and align. (2) Add to CLAUDE.md and AGENTS.md: always write down Claude Code findings in the repository. (3) "Have you noted down your research on claude code?" (4) "Are all the dead subagents in the worktrees saved their findings or research on claude code in the repository?" (5) Record every instruction in REQUIREMENTS.md and track it. (6) A standing rule to always clean stale worktrees.

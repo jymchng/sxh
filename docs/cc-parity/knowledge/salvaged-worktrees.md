@@ -481,6 +481,14 @@ Recorded in `REQUIREMENTS.md` (OWN-011, OWN-014). The rule followed is "follow C
 | P9 | Hook rewake messages (`rewakeMessage`/`rewakeSummary`) | a8f43 `8b62cdd8` | |
 | P10 | `bashEditDiff` drawn; markdown table cells wrap inside the grid and the narrow fallback as Claude Code; `ResolveBaseRef` refuses where Claude Code refuses | 2.1.336 session transcript (class c) | |
 
+**Port status (integration owner):**
+- **Merged in f4b2d1fe** (worktree-agent-salvport-daemon): P2, P4, P5, P8, P9, and the `ResolveBaseRef` part of P10.
+- **Still open from those:**
+  - P8: under `CLAUDE_CODE_DISABLE_ATTACHMENTS`, Claude Code also leaves out most other per-turn notices (plan, todo and task reminders, changed files, nested memory, diagnostics, output style); sxh gates only the SendMessage move and `@` mentions. The status is partial in 16-env-vars.md.
+  - P2: no tests/tui scenario yet.
+  - P9: the TUI drawing of `hook.rewake_held`, given to worktree-agent-salvport-tui.
+- **In flight on worktree-agent-salvport-tui:** P1, P3, P6, P7, and the TUI parts of P10.
+
 **Drop** (recorded here; the worktree is removed, and the remote branch stays as history):
 - **bg3f-b `started_foreground` persistence (migration 0054):** dropped. Claude Code has no daemon restart, and the flag is kept in memory.
 - **a4d96 footer `f` and the `/model` cache warning (class d):** dropped. Claude Code's `Footer` keybinding context has no `f`, and no capture shows one. The picker warning is sxh's own text, absent from the 2.1.337 and 2.1.341 strings (see the a4d96 table).

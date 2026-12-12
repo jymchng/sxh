@@ -22,7 +22,7 @@ import (
 // adds the two commands that open the terminal UI (agents, attach).
 func Tree() []*cmdline.Command {
 	cmds := []*cmdline.Command{
-		acceptProgramCommand(), authCommand(), autoModeCommand(), doctorCommand(),
+		acceptProgramCommand(), authCommand(), autoModeCommand(), configCommand(), doctorCommand(),
 		gatewayCommand(), importCommand(), installCommand(), logsCommand(), pluginCommand(),
 		purgeCommand(), respawnCommand(), rmCommand(), setupTokenCommand(), stopCommand(),
 		ultrareviewCommand(), updateCommand(),

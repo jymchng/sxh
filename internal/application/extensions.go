@@ -46,6 +46,7 @@ type extensions struct {
 	mentionResource   MentionResourceReader // "@server:uri" (mentions.go)
 	midTurn           []TurnStartHook       // mid-turn prompt hooks (midturn.go)
 	sendNow           sendNowState          // turn.send_now (sendnow.go)
+	cancelRestore     sync.Map              // turn id -> client that restores its prompt (cancel_restore.go)
 	hooks             *agent.Hooks
 	attResolvers      []AttachmentResolver
 	shellRunner       builtin.ShellRunner

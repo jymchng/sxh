@@ -444,6 +444,9 @@ func Load(dir, scope string) (*Plugin, error) {
 			p.Hooks = hooks.FromConfig(byEvent, "plugin", source)
 			for i := range p.Hooks {
 				h := &p.Hooks[i]
+				if raw := h.Command; substRoot(raw, dir) != raw {
+					h.RawCommand = raw
+				}
 				h.Command = substRoot(h.Command, dir)
 				for j := range h.Args {
 					h.Args[j] = substRoot(h.Args[j], dir)

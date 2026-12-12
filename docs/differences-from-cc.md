@@ -1,6 +1,6 @@
 # Differences from Claude Code
 
-sxh follows Claude Code 2.1.339 (2.1.337 where a part was not revisited) in its command line, its configuration
+sxh follows Claude Code 2.1.346, the parity target since 2026-12-12 (most parts were checked on 2.1.341, some on 2.1.339 or 2.1.337), in its command line, its configuration
 files and its interface. This page lists the places where sxh departs
 from it **on purpose**. Anything not listed here that behaves
 differently is a defect: report it.
@@ -112,11 +112,43 @@ Code option or command:
   (trusts the workspace for the run), `--screen-reader` (former name of
   `--linear`) and `--config` (answers with the new settings place).
   Claude Code 2.1.339 refuses those four as unknown options;
-- commands: `daemon`, `events`, `instructions`, `memory`, `message`,
-  `peers`, `permission`, `profile`, `session`, `turn`, `version`,
-  `worker`;
+- commands: `config` ([4d](#4d-sxh-config-owner-decision-2026-12-12):
+  the one that takes a word Claude Code reads as a prompt), `daemon`,
+  `events`, `instructions`, `memory`, `message`, `peers`, `permission`,
+  `profile`, `session`, `turn`, `version`, `worker`;
 - `sxh plugin eval --mock-server` (hidden): `plugin eval` runs the sxh
   binary as a suite's mock MCP server.
+
+## 4d. `sxh config` (owner decision, 2026-12-12)
+
+Claude Code has no config command. It removed `claude config
+get|set|add|remove|list` (2.1.337 and later), and reads the word
+`config` as a prompt: `claude config list` at a terminal starts a
+session with that prompt, and when the output is not a terminal it
+prints its "isn't a Claude Code command" notice and exits with
+status 0.
+
+sxh has `sxh config`: `path`, `init`, `get`, `set`, `unset`, `add`,
+`remove`, `list`, `keys`, `describe`, `edit` and `validate`
+([cli.md](cli.md#sxh-config-sxh-only),
+[configuration.md, Quick start](configuration.md#quick-start)). It is
+an sxh addition by owner request (2026-12-12, plan.md D22; study
+[tui/research/config-management.md](tui/research/config-management.md)),
+marked "(sxh only)" in `sxh --help` and `sxh config --help`.
+
+What this changes for a user:
+
+| | Claude Code 2.1.339 | sxh |
+|---|---|---|
+| `config list` at a terminal | starts a session with the prompt "config list" | runs the command: prints the settings in effect |
+| `config list > out` (no terminal, no `-p`) | the notice `"config" isn't a Claude Code command, so this would have started a session. …`, exit status 0 | runs the command; the "isn't an sxh command" notice no longer applies to `config` (it still does to `login`, `logout`, `status`, `help`, `migrate-installer` and `code`) |
+| the word as a prompt | `claude config …` | `sxh -p "config …"`, or one quoted argument after `--`: `sxh -- "config …"` |
+| changing a setting from the shell | edit the JSON file, or `/config` in a session | `sxh config set <key> <value>`, validated as the loader validates the file |
+
+Nothing else of Claude Code's command line changes. The parity test of
+the command line (`cmd/sxh`, `TestOptionsMatchClaudeCode`) lists
+`config` among sxh's own commands, and `TestRemovedWords` checks that
+the word is no longer one of the removed words.
 
 ## 5. No migration before 1.0 (owner decision)
 
@@ -914,3 +946,13 @@ and the first page of a large file is cut where Claude Code would cut it
 with a failed count (live: 7001 lines, estimate 39973 tokens, lines 1-3721;
 with a count of 42743 tokens, lines 1-3480). TOOL-20,
 [read-glob-notebook.md](cc-parity/read-glob-notebook.md#text).
+
+## LSP code intelligence (owner decision, 2026-12-12)
+
+Claude Code has an `LSP` tool backed by language servers that plugins
+declare (`lspServers` in a plugin manifest; `ENABLE_LSP_TOOL`), and
+`--bare` skips starting them. sxh has no LSP client and no `LSP` tool,
+and will not build them (EXT-23 is not applicable). A plugin's
+`lspServers` is accepted and ignored with a warning from
+`plugin.validate`, and `/reload-plugins` always reports 0 plugin LSP
+servers.

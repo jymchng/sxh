@@ -41,6 +41,12 @@ type ArgList struct {
 	SelectFirst bool
 	// Query is the typed part of the argument, for the bold letters.
 	Query string
+	// Own marks a command whose argument has its own kind of completion
+	// (a directory, a session title): the mid-input command menu never
+	// opens in its arguments, also when no row matches (Claude Code
+	// 2.1.341: "/add-dir /us" lists usr/, "/cd x /us" and "/resume x
+	// /us" list nothing, "/effort lo /us" lists /usage).
+	Own bool
 }
 
 // argDraft returns the draft when it is a slash command with arguments

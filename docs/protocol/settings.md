@@ -172,7 +172,7 @@ Params:
 |---|---|
 | `session_id` | required; selects the workspace and carries the authorization |
 | `scope` | `user`, `project` or `local` (`managed` is refused) |
-| `key` | a key name (`permissions.allow`, `model`, …) or one entry of a map key (`env.NAME`) |
+| `key` | a key name (`permissions.allow`, `model`, …), one entry of a map key (`env.NAME`), or a member below an object whose members the schema does not name (`providers.<name>.baseUrl`, `daemon.http.enabled`, `sandbox.enabled`, `hooks.<event>`): the object is validated as the file would hold it after the write |
 | `op` | `set` (default), `unset`, `add`, `remove` |
 | `value` | `set`: the JSON value of the key (a string for `env.NAME`). `add` / `remove` (list keys only): a string or a list of strings. Ignored by `unset`. |
 

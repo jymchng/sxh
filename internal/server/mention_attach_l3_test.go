@@ -185,3 +185,36 @@ func TestMentionPermissionsAndRange(t *testing.T) {
 		t.Errorf("rows %q, want %q", rows, want)
 	}
 }
+
+// With CLAUDE_CODE_DISABLE_ATTACHMENTS (any value) or bare mode
+// (CLAUDE_CODE_SIMPLE) Claude Code builds no mention attachment
+// (2.1.337 oVi under f3r/qFn): the "@" mention is sent as the text the
+// user typed, and nothing is read.
+func TestMentionAttachmentsDisabled(t *testing.T) {
+	for _, name := range []string{"CLAUDE_CODE_DISABLE_ATTACHMENTS", "SXH_DISABLE_ATTACHMENTS", "CLAUDE_CODE_SIMPLE"} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv(name, "1")
+			e := startE1(t, nil)
+			ctx := context.Background()
+			if err := os.WriteFile(filepath.Join(e.ws, "a.txt"), []byte("alpha\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			e.d.Fake().SetScript(&fake.Script{Fallback: &fake.Rule{Steps: []fake.ScriptStep{{Text: []string{"ok"}}}, Then: "repeat_last"}})
+			var tr struct {
+				ID string `json:"id"`
+			}
+			if err := e.c.Do(ctx, "turn.submit", map[string]any{"session_id": e.sid, "input": "read @a.txt please"}, &tr); err != nil {
+				t.Fatal(err)
+			}
+			e.waitTurn(tr.ID, "COMPLETED")
+			reqs := e.d.Fake().Requests()
+			sent, _ := json.Marshal(reqs[len(reqs)-1].Messages)
+			if strings.Contains(string(sent), "Called the Read tool") || strings.Contains(string(sent), "alpha") {
+				t.Fatalf("the mention was read:\n%s", sent)
+			}
+			if !strings.Contains(string(sent), "read @a.txt please") {
+				t.Fatalf("the prompt is not sent as typed:\n%s", sent)
+			}
+		})
+	}
+}

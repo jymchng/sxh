@@ -59,10 +59,11 @@ func (s *Services) worktreeSettings(snap *settings.Snapshot) (baseRef string, sp
 
 // worktreeSpecFor fills the settings-driven fields of a worktree spec
 // for a repository whose settings snap gives (Base resolved from the
-// base ref mode).
+// base ref mode; BaseErr when Claude Code refuses to pick one, which
+// fails the creation of a new branch).
 func (s *Services) worktreeSpecFor(ctx context.Context, snap *settings.Snapshot, spec workspace.WorktreeSpec) workspace.WorktreeSpec {
 	mode, sparse, links := s.worktreeSettings(snap)
-	spec.Base = workspace.ResolveBaseRef(ctx, spec.Repo, mode)
+	spec.Base, spec.BaseErr = workspace.ResolveBaseRef(ctx, spec.Repo, mode)
 	spec.SparsePaths, spec.SymlinkDirs = sparse, links
 	return spec
 }

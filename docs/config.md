@@ -14,7 +14,11 @@ in [daemon-settings.md](daemon-settings.md).
 The daemon is the reader: it merges and validates the files, applies
 them, watches them for changes and serves them over the protocol
 ([protocol/settings.md](protocol/settings.md)). Clients change them with
-`settings.update`; you may also edit the files by hand.
+`settings.update`; you may also edit the files by hand, or from the
+shell with `sxh config` (`set`, `add`, `get --show-origin`, `list`,
+`keys`, `describe <key>`, `edit`, `validate`: [cli.md](cli.md#sxh-config-sxh-only),
+[configuration.md, Quick start](configuration.md#quick-start)), which
+needs no daemon.
 
 ## Files and precedence
 
@@ -759,8 +763,9 @@ tracked file changing. New user and local files are created with mode
 ## Example
 
 A complete user file, with a comment on every key, is
-[settings.example.jsonc](settings.example.jsonc); the same file as plain
-JSON, ready to copy, is [examples/settings.json](../examples/settings.json).
+[settings.example.jsonc](settings.example.jsonc) (`sxh config init`
+writes it as `~/.sxh/settings.example.jsonc`); the same file as plain
+JSON is [examples/settings.json](../examples/settings.json).
 A short one, `~/.sxh/settings.json`:
 
 ```json

@@ -389,7 +389,7 @@ func keyLine(r keyRow) string {
 
 func authStatusText(w io.Writer, rows []keyRow) {
 	if len(rows) == 0 {
-		fmt.Fprintln(w, "No provider is configured. Add one under \"providers\" in ~/.sxh/settings.json, or run `sxh auth set anthropic` (or openai).")
+		fmt.Fprintln(w, "No provider is configured. Run `sxh config init` to write a starter ~/.sxh/settings.json (or add one under \"providers\" there), or run `sxh auth set anthropic` (or openai).")
 	}
 	for _, r := range rows {
 		fmt.Fprintln(w, keyLine(r))
