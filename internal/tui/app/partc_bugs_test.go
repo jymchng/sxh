@@ -215,8 +215,16 @@ func TestPlanResultFixedWording(t *testing.T) {
 	if strings.Contains(s, "Plan mode is off") || strings.Contains(s, "You can start implementing") {
 		t.Fatalf("model-facing prose shown:\n%s", s)
 	}
-	if !strings.Contains(s, "⎿  User approved the plan") || !strings.Contains(s, "Plan approved · accept edits on") {
-		t.Fatalf("no fixed approval row:\n%s", s)
+	// Claude Code 2.1.341's rows (captures cc-2.1.341/plan-rows), "sxh"
+	// for "Claude": no call row, no status row, no box.
+	want := "● Approved sxh's plan\n  ⎿  Plan saved to: ~/.local/share/sxh/plans/ses-1.md · /plan to edit\n     Plan: Add mod()\n\n     Add mod(a, b) under div()"
+	if !strings.Contains(s, want) {
+		t.Fatalf("no approval rows:\n%s", s)
+	}
+	for _, not := range []string{"User approved the plan", "Plan approved", "● Plan", "╭"} {
+		if strings.Contains(s, not) {
+			t.Fatalf("%q shown:\n%s", not, s)
+		}
 	}
 }
 

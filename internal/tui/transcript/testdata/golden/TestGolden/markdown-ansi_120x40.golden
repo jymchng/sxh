@@ -20,7 +20,7 @@
   Visit \e]8;;https://example.com\e[4;94mExample\e[m\e]8;; or \e]8;;https://sxh.dev/docs\e[4;94mhttps://sxh.dev/docs\e[m\e]8;;.
 
   ┌────────┬──────┬───────────┐
-  │  \e[1mName\e[m  │ \e[1mType\e[m │  \e[1mStatus\e[m   │
+  │  Name  │ Type │  Status   │
   ├────────┼──────┼───────────┤
   │ Cedar  │ Tree │ Active    │
   ├────────┼──────┼───────────┤

@@ -228,7 +228,7 @@ func TestLivePlanApproval(t *testing.T) {
 	l.key("1")
 	l.waitText("Implementing now.")
 	s = l.waitText("⏵⏵ auto mode on")
-	if strings.Contains(s, "Ready to code?") || !strings.Contains(s, "Plan approved") {
+	if strings.Contains(s, "Ready to code?") || !strings.Contains(s, "● Approved sxh's plan") || !strings.Contains(s, "· /plan to edit") {
 		t.Fatalf("after approval:\n%s", s)
 	}
 }

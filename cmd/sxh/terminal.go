@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/tui/anim"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
@@ -46,6 +47,9 @@ type terminalSettings struct {
 	progress     bool
 	copyOnSelect bool
 	noSyntax     bool
+	// syntaxEnv is the environment setting that turned code highlighting
+	// off ("CLAUDE_CODE_SYNTAX_HIGHLIGHT=0"); "" when the settings decide.
+	syntaxEnv    string
 	focusView    bool
 	highContrast bool
 }
@@ -67,6 +71,22 @@ func terminalOptions(tc tuiConfig, tcaps term.Caps, getenv func(string) string) 
 	}
 	if on, set := envOn(getenv, "SXH_TUI_SYNTAX"); set {
 		s.noSyntax = !on
+		if !on {
+			s.syntaxEnv = "SXH_TUI_SYNTAX=" + strings.TrimSpace(getenv("SXH_TUI_SYNTAX"))
+		}
+	}
+	// Claude Code 2.1.341: a falsy CLAUDE_CODE_SYNTAX_HIGHLIGHT turns
+	// highlighting off whatever the settings say; any other value
+	// leaves them to decide. The SXH_ name wins when both are set.
+	for _, name := range envx.Names("CLAUDE_CODE_SYNTAX_HIGHLIGHT") {
+		v := strings.TrimSpace(getenv(name))
+		if v == "" {
+			continue
+		}
+		if on, set := envOn(getenv, name); set && !on {
+			s.noSyntax, s.syntaxEnv = true, name+"="+v
+		}
+		break
 	}
 	return s
 }

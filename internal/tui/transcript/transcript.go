@@ -93,6 +93,8 @@ type Options struct {
 	Timestamps bool
 	// MaxProseWidth is maxProseWidth (0 = the full width; at least 40).
 	MaxProseWidth int
+	// Home is the user's home directory: paths under it show with "~".
+	Home string
 	// FromLabel names who sent the first prompt of the viewed agent
 	// ("main"): its view opens with `› From main` above that prompt, as
 	// Claude Code's ("" = not an agent's view).
@@ -189,6 +191,11 @@ type ToolRenderer struct {
 	// Code's `● Answered Claude's questions:`); a nil return means the
 	// usual header and body.
 	Whole func(call, result *state.Item, c RenderCtx) []string
+	// WholeAlways asks Whole in every phase of the call, not only for a
+	// successful result (its nil return keeps the usual rows): Claude
+	// Code's ExitPlanMode draws `Rejected Claude's plan:` for an error
+	// result, with no call row.
+	WholeAlways bool
 	// Hidden draws nothing for the tool's calls, in the detailed view
 	// too (Claude Code's ScheduleWakeup: renderToolUseMessage is null).
 	Hidden bool

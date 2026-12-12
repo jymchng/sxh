@@ -330,6 +330,11 @@ const headerHang = 6
 // renderToolCall renders a tool call header and its result rows.
 func renderToolCall(it *state.Item, c RenderCtx) []string {
 	v := inspectTool(c.S, it)
+	if r, ok := toolRenderer(v.name); ok && r.Whole != nil && r.WholeAlways {
+		if rows := r.Whole(it, v.result, c); rows != nil {
+			return fitStrings(rows, c.W)
+		}
+	}
 	if r, ok := toolRenderer(v.name); ok && r.HiddenUntilDone && !c.O.Detailed && (v.phase == phasePending || v.phase == phaseRunning || v.phase == phaseApproval) {
 		return nil
 	}
@@ -342,7 +347,7 @@ func renderToolCall(it *state.Item, c RenderCtx) []string {
 		return fitLines(errorRows(strings.TrimPrefix(noSuchToolOutput(v), "Error: "), c), c.W)
 	}
 	if v.phase == phaseOK {
-		if r, ok := toolRenderer(v.name); ok && r.Whole != nil {
+		if r, ok := toolRenderer(v.name); ok && r.Whole != nil && !r.WholeAlways {
 			if rows := r.Whole(it, v.result, c); rows != nil {
 				return fitStrings(rows, c.W)
 			}

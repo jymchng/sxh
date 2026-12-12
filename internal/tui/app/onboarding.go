@@ -27,6 +27,8 @@ type ThemeChooserOptions struct {
 	Version string
 	// NoSyntax: code highlighting is off.
 	NoSyntax bool
+	// SyntaxEnv is the environment setting that turned it off ("" = none).
+	SyntaxEnv string
 }
 
 // themeChooser hosts the theme picker before the first session
@@ -82,6 +84,9 @@ func (t *themeChooser) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case themepick.Preview:
 		t.th = t.resolve(msg.Name)
 	case themepick.ToggleSyntax:
+		if t.o.SyntaxEnv != "" && t.o.NoSyntax {
+			break // the environment decides
+		}
 		t.o.NoSyntax = !t.o.NoSyntax
 		t.p.SetSyntax(!t.o.NoSyntax)
 	case themepick.Chosen:
@@ -134,6 +139,7 @@ func newThemeChooser(o ThemeChooserOptions) *themeChooser {
 	t.p = themepick.New(entries, o.Current, false)
 	t.p.SetOnboarding()
 	t.p.SetSyntax(!o.NoSyntax)
+	t.p.SetSyntaxEnv(o.SyntaxEnv)
 	return t
 }
 

@@ -82,6 +82,7 @@ type Picker struct {
 	current   string // name in use when the picker opened
 	canCreate bool   // show `New custom theme…`
 	syntaxOff bool   // code highlighting is off (the preview's code is plain)
+	syntaxEnv string // the environment setting that turned it off ("" = none)
 	offset    int
 	// syntaxName is Claude Code's syntax theme of the theme in use
 	// (SyntaxThemeName).
@@ -141,6 +142,13 @@ func New(entries []Entry, current string, canCreate bool) *Picker {
 
 // SetSyntax tells the picker whether code highlighting is on.
 func (p *Picker) SetSyntax(on bool) { p.syntaxOff = !on }
+
+// SetSyntaxEnv names the environment setting that turned highlighting
+// off ("CLAUDE_CODE_SYNTAX_HIGHLIGHT=0"): the syntax row then reads
+// `Syntax highlighting disabled (via CLAUDE_CODE_SYNTAX_HIGHLIGHT=0)`,
+// with no ctrl+t hint (Claude Code 2.1.341, capture
+// cc-2.1.341/syntax-env).
+func (p *Picker) SetSyntaxEnv(setting string) { p.syntaxEnv = setting }
 
 func (p *Picker) rows() int {
 	if p.canCreate {
@@ -383,6 +391,9 @@ func (p *Picker) body(env dialogs.Env, w, level int) (head, list, tail []string)
 		syn := "Syntax theme: " + name + " (ctrl+t to disable)"
 		if p.syntaxOff {
 			syn = "Syntax highlighting disabled (ctrl+t to enable)"
+			if p.syntaxEnv != "" {
+				syn = "Syntax highlighting disabled (via " + term.Sanitize(p.syntaxEnv, term.Inline) + ")"
+			}
 		}
 		tail = append(tail, "   "+t.Render(theme.Subtle, term.Truncate(syn, max(w-3, 1))))
 	}
