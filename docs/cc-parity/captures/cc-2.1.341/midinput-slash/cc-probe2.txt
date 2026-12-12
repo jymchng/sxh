@@ -1,0 +1,27 @@
+=== cc: x /usage (exact name)
+✻ Cogitated for 0s · done 6:24 PM
+❯ x /usage
+cursor: 10
+=== cc: x /USa (case)
+    /usage                      Show session cost, plan usage, and activity stats
+❯ x /USa
+cursor: 8
+=== cc: x /qui (alias of exit)
+                                                                                          ctrl+y to paste deleted text
+❯ x /qui
+cursor: 8
+=== cc: /goal x /us Tab
+                                                                                          ctrl+y to paste deleted text
+❯ /goal x /usage
+cursor: 17
+=== cc: /goal x /us Up
+  ❯ /usage                      Show session cost, plan usage, and activity stats
+❯ /goal x /us
+cursor: 13
+=== cc: x /ag
+❯ fix it /us
+● OK.
+✻ Cogitated for 0s · done 6:24 PM
+                                                                                          ctrl+y to paste deleted text
+❯ x /ag
+cursor: 7

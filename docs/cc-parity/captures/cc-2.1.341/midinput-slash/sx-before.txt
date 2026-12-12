@@ -1,0 +1,86 @@
+=== sx: /goal finish the task /us
+▀▀▀  ▄▀ ▀▄ ▀  ▀  /home/sxh-user1/xxxxxxxxxxxxxxxxxxxxxxxxxxxx/sws
+▎ Auto mode is now sxh's default permission mode.
+▎ Auto mode lets sxh handle permission prompts automatically. sxh checks each tool call for risky actions and prompt
+▎ injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ /goal finish the task /us
+cursor: 27
+=== sx: please check /us
+▎ Auto mode is now sxh's default permission mode.
+▎ Auto mode lets sxh handle permission prompts automatically. sxh checks each tool call for risky actions and prompt
+▎ injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+  ❯ /usage                      Show session cost, plan usage, and activity stats
+❯ please check /usage
+cursor: 18
+=== sx: fix it /co
+▎ https://code.claude.com/docs/en/permission-modes
+  ❯ /copy                       Copy the last response to clipboard (/copy 2 for the one before)
+    /color                      Set the prompt bar color for this session
+    /config                     Open settings
+    /compact                    Free up context by summarizing the conversation so far
+    /context                    Show what fills the context
+❯ fix it /copy
+cursor: 12
+=== sx: x /c
+▎ Auto mode lets sxh handle permission prompts automatically. sxh checks each tool call for risky actions and prompt
+▎ injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+  ❯ /cd                         Move this session to a new working directory
+    /copy                       Copy the last response to clipboard (/copy 2 for the one before)
+    /clear                      Start a new session with empty context; loops carry over, and the old one stays in
+                                /resume
+    /color                      Set the prompt bar color for this session
+❯ x /cd
+cursor: 6
+=== sx: x /us more, caret after /us
+▎ Auto mode is now sxh's default permission mode.
+▎ Auto mode lets sxh handle permission prompts automatically. sxh checks each tool call for risky actions and prompt
+▎ injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+  ❯ /usage                      Show session cost, plan usage, and activity stats
+❯ x /us more
+cursor: 7
+=== sx: x /us, caret home
+▎ Auto mode is now sxh's default permission mode.
+▎ Auto mode lets sxh handle permission prompts automatically. sxh checks each tool call for risky actions and prompt
+▎ injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+                                                                                          ctrl+y to paste deleted text
+❯ x /us
+cursor: 2
+=== sx: second line /us
+▎ Auto mode lets sxh handle permission prompts automatically. sxh checks each tool call for risky actions and prompt
+▎ injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+  ❯ /usage                      Show session cost, plan usage, and activity stats
+❯ line one
+  /usage
+cursor: 5
+=== sx: x /sim
+▎ Auto mode is now sxh's default permission mode.
+▎ Auto mode lets sxh handle permission prompts automatically. sxh checks each tool call for risky actions and prompt
+▎ injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+  ❯ /simplify                   Clean up the changed code without changing behavior
+❯ x /simplify
+cursor: 8
+=== sx: fix /us Tab
+▎ Auto mode is now sxh's default permission mode.
+▎ Auto mode lets sxh handle permission prompts automatically. sxh checks each tool call for risky actions and prompt
+▎ injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+                                                                                          ctrl+y to paste deleted text
+❯ fix /usage
+cursor: 13
+=== sx: fix it /us Enter
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.85 · sxh-daemon v0.1.85
+ ▀▀▄   █   █▀▀▄  Opus 5.5 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  /home/sxh-user1/xxxxxxxxxxxxxxxxxxxxxxxxxxxx/sws
+▎ Auto mode is now sxh's default permission mode.
+▎ Auto mode lets sxh handle permission prompts automatically. sxh checks each tool call for risky actions and prompt
+▎ injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+❯ fix it /usage
+cursor: 16
