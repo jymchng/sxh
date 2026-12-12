@@ -47,7 +47,7 @@ func TestConfigCommandForwardsToTheDaemonBinary(t *testing.T) {
 		t.Fatalf("ran %s %v", gotBin, gotArgs)
 	}
 	// The command's exit status is the client's.
-	configRun = func(string, []string) error { return exec.Command("sh", "-c", "exit 1").Run() }
+	configRun = func(string, []string) error { return exec.Command("/bin/sh", "-c", "exit 1").Run() }
 	if code := configCmd([]string{"get", "model"}); code != 1 {
 		t.Fatalf("status %d, want the command's 1", code)
 	}
