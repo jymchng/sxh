@@ -101,7 +101,14 @@ func TestSubagentStartOnEveryStart(t *testing.T) {
 		t.Fatalf("side query: %v %+v", err, side)
 	}
 	waitFor(t, "SubagentStop of the side question", func() bool { return len(lines(stopLog)) == 3 })
-	if last := lines(stopLog)[2]; !strings.Contains(last, `"agent_id":"q-side-1"`) || !strings.Contains(last, `"last_assistant_message":"a side answer"`) || strings.Contains(last, `"agent_type":"general-purpose"`) {
+	// The input's own agent_type is checked, not the text: its
+	// background_tasks may still list the resumed subagent, with its type.
+	last := lines(stopLog)[2]
+	var in map[string]any
+	if err := json.Unmarshal([]byte(last), &in); err != nil {
+		t.Fatalf("SubagentStop of the side question: %v: %s", err, last)
+	}
+	if _, typed := in["agent_type"]; in["agent_id"] != "q-side-1" || in["last_assistant_message"] != "a side answer" || typed {
 		t.Fatalf("SubagentStop of the side question: %s", last)
 	}
 }
