@@ -93,6 +93,26 @@ These rules apply to every human or AI contributor, including subagents.
 - Every implementation brief includes the git rules above and the
   acceptance checks below.
 
+### Claude Code findings and research
+
+- Always write down in the repository everything learned about Claude
+  Code (owner instruction, 2026-12-12). This covers what it does, how it
+  was found (bundle symbol or string, live capture, docs), what sxh did
+  before, what changed, and which test covers it, including where sxh
+  already matched. A finding that lives only in a chat, an agent report
+  or a scratch directory is lost.
+- Where: the fact, one per line, in the area file under
+  `docs/cc-parity/knowledge/` (entry point `docs/cc-parity/KNOWLEDGE.md`);
+  slash commands also in `docs/cc-parity/commands-audit.md`; live
+  captures under `docs/cc-parity/captures/cc-<version>/<topic>/` with a
+  `NOTES.md` or `notes.txt` saying how each was made (home path and host
+  name scrubbed to same-length placeholders, no keys or e-mail
+  addresses); studies in `docs/cc-parity/` or `docs/tui/research/`.
+  Deliberate differences go in `docs/differences-from-cc.md`.
+- This applies to the integration owner and to every agent, research,
+  review and implementation alike. Every brief repeats it, and a branch
+  is not merged until its findings are recorded.
+
 ### Acceptance checks
 
 - `gofmt -l .` prints nothing; `go vet ./...`, `go build ./...` and
