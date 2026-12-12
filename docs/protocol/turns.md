@@ -692,6 +692,10 @@ name: `@path`, `@"path with spaces"`, `@path#L10-20` (lines 10 to 20),
 `@server:uri` (an MCP resource), `@agent-<name>` and `@"<name> (agent)"`
 (an agent). Paths are relative to the session's working directory; `~/`
 is the home directory. At most 50 mentions are read, each once.
+Nothing is read, and the mention stays the text the user typed, when
+the session's environment has `CLAUDE_CODE_DISABLE_ATTACHMENTS` (any
+value; alias `SXH_DISABLE_ATTACHMENTS`) or bare mode
+(`CLAUDE_CODE_SIMPLE`, `--bare`), as in Claude Code.
 
 The model gets, before the prompt's text, in Claude Code's words and
 message layout: the first block as a user message of its own, then a
