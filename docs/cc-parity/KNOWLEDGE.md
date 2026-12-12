@@ -4,7 +4,7 @@ Everything learned about **Claude Code** while building sxh, in one
 place, so that no future change has to rediscover it. The facts were
 gathered on 2.1.337 and 2.1.339; the parity target is **2.1.346** since
 2026-12-12 (owner decision; it was 2.1.341 from 2026-12-10). The facts whose text changed in 2.1.340
-or 2.1.341 say so. What changed from 2.1.341 to 2.1.346 is triaged from the official changelog in [diff-2.1.341-2.1.346.md](diff-2.1.341-2.1.346.md) (80 items that apply wholly or in part, none confirmed in the bundle yet); until they are confirmed, the facts describe 2.1.341. This page
+or 2.1.341 say so. What changed from 2.1.341 to 2.1.346 is triaged from the official changelog in [diff-2.1.341-2.1.346.md](diff-2.1.341-2.1.346.md) (77 items apply wholly or in part and 1 is to check; none is confirmed in the bundle yet); until they are confirmed, the facts describe 2.1.341. This page
 is the entry point: it says where each area's facts are, summarises the
 facts that matter most, settles the places where the studies disagree,
 and explains how to research Claude Code again.
