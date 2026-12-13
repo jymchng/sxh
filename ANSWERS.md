@@ -3,6 +3,16 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-13 15:30 (four more decisions: McpEvents gate, --bg errors, compact raise, IDE reinstall)
+
+Asked after the gap-wave reports. The answers:
+- McpEvents stays offered with every provider and on by default. Recorded as a difference (OWN-049).
+- `sxh --bg` with an option Claude Code refuses will match Claude Code: `backgrounded · <id>`, then a session that failed before start (OWN-050, gap wave 2 W2-D).
+- `autoCompactRaisedForLoad` will be honoured from `--settings` and flag settings (OWN-051, W2-B).
+- The IDE extension is installed only when missing. Recorded as a difference (OWN-052).
+
+The earlier four (MCP skill versions, holdsTools early send, the plugin grant probe, linear-mode commands) are OWN-045..048, now being built in gap wave 2. The gap wave itself is merged into dev, and v0.1.88 is in main ci; it is tagged once ci passes.
+
 ## 2026-12-13 14:00 ("what is the effort of the subagents?")
 
 None of the subagents has an explicit effort level. The Agent tool's effort setting is used only when the owner, CLAUDE.md or a skill asks for a level. So each agent runs at the default effort of its type, general-purpose, which sets none of its own; the exact number is not visible from the integration session.
