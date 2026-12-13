@@ -13,7 +13,7 @@
     },
     {
       "name": "titler",
-      "match": "^<session>\\n",
+      "match": "^(<tools-used-before-summary>[^\\n]*</tools-used-before-summary>\\n)?<session>\\n",
       "steps": [
         {
           "text": ["{\"title\": \"Greeting check\"}"],
