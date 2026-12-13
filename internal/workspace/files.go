@@ -68,6 +68,10 @@ type ListOptions struct {
 	// Mode is "" (the listing above), ModeMention or ModePath (Claude
 	// Code's "@" listings, mention.go).
 	Mode string
+	// ConfigRoots are the configuration folders outside the workspace
+	// (the user's and the managed one) whose markdown files a ModeMention
+	// query also searches (mention.go configIndex).
+	ConfigRoots []string
 }
 
 // ListResult is one page of a listing.

@@ -23,6 +23,7 @@ import (
 	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/execution"
 	"github.com/sxh-io/sxh/internal/instructions"
+	"github.com/sxh-io/sxh/internal/mcp"
 	"github.com/sxh-io/sxh/internal/memory"
 	"github.com/sxh-io/sxh/internal/outputstyles"
 	"github.com/sxh-io/sxh/internal/procs"
@@ -462,6 +463,11 @@ func (s *Services) WorkspaceFiles(ctx context.Context, sessionID string, opts wo
 	_, ws, err := s.sessionWorkspace(ctx, sessionID)
 	if err != nil {
 		return workspace.ListResult{}, nil, err
+	}
+	if opts.Mode == workspace.ModeMention && opts.ConfigRoots == nil {
+		// Claude Code's "@" index also holds the markdown files of the
+		// user's and the managed configuration folders.
+		opts.ConfigRoots = []string{s.cfg.DataDir, mcp.ManagedDir()}
 	}
 	res, err := ws.ListFiles(ctx, opts)
 	if err != nil {
