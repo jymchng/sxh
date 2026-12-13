@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **A skill an MCP server serves is approved for one version** (OWN-045, Claude Code 2.1.337). Its version is `sha256:` and a hash of the server, the skill's address and its files' digests. Only `Skill(<name>@<version>)` in the user or managed settings or the session, or `Skill(mcp__<server>__*)` in the user or managed settings, allows it; a rule on the whole Skill tool does not, and plan mode or an ask rule always asks. The prompt reads `[Skill changed. ]Load skill "<name>". It can direct sxh to run code. …`; the TUI dialog offers "Allow once", "Allow this version of <name> (saved in your user settings)" (written to the user settings) and "Deny". With nobody to ask the model reads "… Do not try to approve it yourself."; a skill whose version changed between the prompt and the load is not loaded. The channel relay carries `mcp_skill.version`. Feature `mcp_skill_versions`.
+- **MCP events: arguments marked `x-mcp-header` go as `Mcp-Param-<Name>` HTTP headers** (SEP-2243, Claude Code 2.1.346), with the MCP SDK's declaration rules and encoding; event types with invalid declarations are left out, and a value no header can carry refuses the subscription with Claude Code's text. Feature `mcp_event_headers`.
+- **MCP events: resume positions survive a daemon restart** in `~/.sxh/mcp-event-cursors.json` (Claude Code 2.1.346's file), with its "over the cap" and "the file is full" messages. Feature `mcp_event_cursor_file`.
+
 ## v0.1.88 — 2026-12-13 — Gap wave against Claude Code 2.1.346: MCP events and the channel permission relay, holdsTools and the gated bundled skills, gateway metadata and auto-mode safeguards, iTerm2 panes, processWrapper, the /code-review rewrite, /plan for review, linear mode as screen-reader mode, fleet flags and IDE extension install
 
 - **A plugin's forked skill does not fall back to another agent** (S346-21, EXT-04). A `context: fork` skill of a plugin that names an agent of its own plugin is refused when that agent is not loaded (`Skill <x> did not run: it needs its plugin's agent '<a>', which is not loaded, and it won't fall back to another agent. …`, with Claude Code's bare-mode hint) or when the plugin's file for it is invalid (`…the definition of its agent '<a>' is invalid. Fix it and start a new session.`). Any other missing agent still runs on general-purpose with the note.

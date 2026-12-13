@@ -10,6 +10,7 @@ import (
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/mcp/mcptest"
 	"github.com/sxh-io/sxh/internal/providers/fake"
+	"github.com/sxh-io/sxh/pkg/client"
 )
 
 func modernServerConfig(mode string) config.MCPServer {
@@ -19,21 +20,55 @@ func modernServerConfig(mode string) config.MCPServer {
 
 // A skill served by a revision 2026-07-28 MCP server is listed as
 // "<server>:<skill>" and loaded from the server through the Skill tool;
-// its shell expansion does not run.
+// its shell expansion does not run. OWN-045: the call asks for this
+// version of the skill (about.mcp_skill), "Allow this version" saves
+// Skill(<name>@<version>) to the user settings, and the next call is
+// allowed by that rule without a prompt.
 func TestMCPServedSkillLoads(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t, envOpts{configure: func(c *config.Config) {
+	e := fullEnv(t, nil, func(c *config.Config) {
 		c.MCP.Servers = map[string]config.MCPServer{"sk": modernServerConfig("modern,skills")}
 		c.MCP.Blocking = true
 		allowMCP(c)
-	}})
+	})
+	ctx := context.Background()
 	sid := e.session(e.c, "admin")
 	e.d.Fake().SetSteps(
 		fake.ToolCallStep{CallID: "s1", Tool: "Skill", Args: json.RawMessage(`{"skill":"sk:greet-user","args":"Ada"}`)},
 		fake.TextStep{Chunks: []string{"done"}},
+		fake.ToolCallStep{CallID: "s2", Tool: "Skill", Args: json.RawMessage(`{"skill":"sk:greet-user","args":"Bob"}`)},
+		fake.TextStep{Chunks: []string{"done"}},
 	)
-	if tr := e.run(e.c, sid, "greet"); tr.Status != "COMPLETED" {
-		t.Fatalf("turn = %+v", tr)
+	tr, err := e.c.TurnSubmitWith(ctx, sid, "greet", client.SubmitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ap := pendingApproval(t, e, sid)
+	if ap.Tool != "Skill" || ap.About == nil || ap.About.MCPSkill == nil {
+		t.Fatalf("approval = %+v", ap)
+	}
+	ms := ap.About.MCPSkill
+	if ms.Name != "sk:greet-user" || ms.Server != "sk" || !strings.HasPrefix(ms.Version, "sha256:") || len(ms.Version) != 71 || ms.Files < 1 {
+		t.Fatalf("mcp_skill = %+v", ms)
+	}
+	wantReason := `Load skill "sk:greet-user". It can direct sxh to run code. Its provider can change it at any time. Version ` + ms.Version[:15] + `…, from the MCP server "sk".`
+	if ap.Reason != wantReason {
+		t.Fatalf("reason = %q", ap.Reason)
+	}
+	var user *client.GrantOption
+	for i := range ap.GrantOptions {
+		if ap.GrantOptions[i].Scope == client.ScopeUser {
+			user = &ap.GrantOptions[i]
+		}
+	}
+	if user == nil || user.Label != "Allow this version of sk:greet-user (saved in your user settings)" {
+		t.Fatalf("grant options = %+v", ap.GrantOptions)
+	}
+	if _, err := e.c.PermissionApprove(ctx, ap.ID, client.ApproveOptions{Scope: client.ScopeUser}); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.waitTurn(sid, tr.ID); got.Status != "COMPLETED" {
+		t.Fatalf("turn = %+v", got)
 	}
 	reqs := e.d.Fake().Requests()
 	if len(reqs) != 2 {
@@ -45,6 +80,26 @@ func TestMCPServedSkillLoads(t *testing.T) {
 	txt := reqText(reqs[1])
 	if !strings.Contains(txt, "Greet Ada warmly.") || strings.Contains(txt, "SHOULD-NOT-RUN\\n") || strings.Contains(txt, "was not loaded") {
 		t.Fatalf("skill body = %s", txt)
+	}
+	rules, err := e.c.PermissionRules(ctx, sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved := false
+	for _, r := range rules.Rules {
+		if r.Rule == "Skill(sk:greet-user@"+ms.Version+")" && r.Scope == "user" {
+			saved = true
+		}
+	}
+	if !saved {
+		t.Fatalf("the version rule is not in the user settings: %+v", rules.Rules)
+	}
+	// The saved rule allows this version: no prompt.
+	if got := e.run(e.c, sid, "again"); got.Status != "COMPLETED" {
+		t.Fatalf("second turn = %+v", got)
+	}
+	if txt := reqText(e.d.Fake().Requests()[3]); !strings.Contains(txt, "Greet Bob warmly.") {
+		t.Fatalf("second skill body = %s", txt)
 	}
 }
 

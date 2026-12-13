@@ -63,6 +63,9 @@ Methods, events, tools and capability strings of the extensions area
 | `mcp_tasks` | MCP calls running past `mcp.auto_background` move to the background: `mcp.tasks`, `mcp.task_stop`, `mcp.task_started`, `mcp.task_ended`, the `TaskStop` tool |
 | `mcp_channels` | channel messages of the servers listed in `mcp.channels` |
 | `mcp_events` | Claude Code 2.1.346's MCP events: the `McpEvents` tool (deferred) lists the event types of the servers that declare the events extension (`io.modelcontextprotocol/events`, SEP-3415) and subscribes to one after a person approves it; events start turns and `ReadNotifications` reads them; subscriptions are MCP tasks (`MCPTask.kind` `event_subscription`, `event`, `delivery`, `deadline_at`); the managed setting `disableMcpEvents` (see [MCP events](#mcp-events)) |
+| `mcp_skill_versions` | a skill an MCP server serves is approved per version: approvals carry `about.mcp_skill`, the grant scope `user` saves `Skill(<name>@<version>)` to the user settings, and the channel relay carries `mcp_skill.version` (see [MCP skill versions](#mcp-skill-versions)) |
+| `mcp_event_headers` | an MCP event subscription sends the arguments its event type's `inputSchema` marks with `x-mcp-header` as `Mcp-Param-<Name>` HTTP headers (see [MCP events](#mcp-events)) |
+| `mcp_event_cursor_file` | the resume positions of MCP event subscriptions are kept in `mcp-event-cursors.json` across daemon restarts (see [MCP events](#mcp-events)) |
 | `mcp_tool_schema_reduced` | an MCP tool definition too large for the model's context window is cut down, and `mcp.tool_schema_reduced` says so (see [Oversized MCP tool definitions](#oversized-mcp-tool-definitions)) |
 | `plugin_marketplaces` | `plugin.install`, `plugin.update`, `plugin.marketplace.list` / `.add` / `.remove` / `.update`; `plugin.list` `marketplaces`; plugin ids `name@marketplace` in `plugin.enable`, `plugin.disable`, `plugin.uninstall` (see [Marketplaces](#marketplaces)) |
 | `skill_usage` | `skills.list` `usage_count` and `last_used_at` |
@@ -926,7 +929,57 @@ hook's exit code 2 does.
   against the listing (size, `sha256` digest, `name` and `description`);
   a failure is reported with Claude Code's text ("The skill … from MCP
   server … was not loaded, …"). Shell expansions in an MCP skill never
-  run, and its `allowed-tools`, `model` and hooks are ignored.
+  run, and its `allowed-tools`, `model` and hooks are ignored. A Skill
+  call on it is approved per version ([MCP skill versions](#mcp-skill-versions)).
+
+#### MCP skill versions
+
+Feature `mcp_skill_versions` (owner decision OWN-045; Claude Code
+2.1.337 `tWe`, `Gfa`, `Zgc`). A skill an MCP server serves is approved
+for one version: `sha256:` and the hex SHA-256 of the length-prefixed
+(`<UTF-8 bytes>:<text>`) list of the server's name, the SKILL.md address,
+then each listed file's address and digest, sorted by the bytes of the
+address.
+
+- **The approval.** The approval of a `Skill` call on such a skill
+  carries `about: {name, mcp_skill: {name, server, uri, version, files,
+  description?, server_rule?, source, changed?}}` (`changed`: a saved
+  rule names another version of the skill) and `reason` `[Skill changed.
+  ]Load skill "<name>". It can direct sxh to run code. Its provider can
+  change it at any time. Version <15 characters>…, from the MCP server
+  "<server>".`. Its `grant_options` are `once` ("Allow once") and, unless
+  an ask rule asked or the server's name cannot be shown, scope `user`
+  with `settings_rules: ["Skill(<name>@<version>)"]` and the label
+  "Allow this version of <name> (saved in your user settings)":
+  `permission.approve {scope: "user"}` writes that rule to the user
+  settings file (a `PermissionRequest` hook sees the destination
+  `userSettings`).
+- **The rules.** Only `Skill(<name>@<version>)` from the user or managed
+  settings or a session grant, or `Skill(mcp__<server>__*)` from the user
+  or managed settings (for a server defined in the user, local,
+  enterprise or managed scope whose rule no other server shares;
+  `server_rule`), allows the call. A rule on the whole `Skill` tool, on
+  the skill without a version, or from the project or local settings
+  does not. Plan mode (reason `Cannot call <name> while in plan mode.`)
+  and an ask rule on the skill, the tool or the server (`mcp__<server>`)
+  always ask; `bypassPermissions` allows, `dontAsk` refuses, auto mode
+  has the classifier answer. A deny rule on the skill, on this version
+  or on the server refuses it.
+- **Nobody to ask.** The model is told `<the reason without "Skill
+  changed."> This skill needs approval before it loads. A person can
+  approve it in an interactive sxh session, where the permission dialog
+  names the skill and its MCP server. Do not try to approve it
+  yourself.`
+- **The load.** The version the server serves when the skill is loaded
+  must be the one the call's check saw, else the call fails with `The
+  skill "<name>" from an MCP server was not loaded, because sxh could not
+  confirm that the version that the server serves now was approved. Use
+  the Skill tool once more. If the skill is refused again, stop and tell
+  the user.` A line the user types that names the skill is refused when
+  a deny rule covers it: `The skill "/<name>" was not loaded, because a
+  deny rule for the Skill tool|its MCP server applies to it. For a skill
+  from an MCP server, a deny rule also stops a line that the owner of the
+  session types.`
 
 ### `mcp.list {session_id}`
 
@@ -1217,7 +1270,36 @@ delivery is not used.
   `mcp_server`. `ReadNotifications` returns every unread event at once,
   each line that starts with `{` being an event as the server sent it.
   Subscribing again to the same event with the same arguments resumes
-  from the last event read, up to an hour back.
+  from the last event read, up to an hour back. Feature
+  `mcp_event_cursor_file`: those positions are kept in
+  `<data dir>/mcp-event-cursors.json` (`~/.sxh`, Claude Code's file
+  name; a private file `{version: 1, cursors: [{key, cursor, at}]}`), so
+  a subscription in a conversation reopened after a daemon restart
+  resumes there too. A cursor over 4 KiB is not saved ("MCP event cursor
+  not saved: it is over the cap"); when the file would pass 256 KiB the
+  longest cursors are left out ("MCP event cursors: the file is full, and
+  the <n> longest are left out"); a file over the cap or of a later
+  version is not read (and a later version's is not written over).
+- **Arguments as headers.** Feature `mcp_event_headers` (SEP-2243 in
+  SEP-3415, as Claude Code 2.1.346): on an HTTP connection, an argument
+  whose property in the event type's `inputSchema` carries
+  `"x-mcp-header": "<Name>"` is also sent with `events/poll` and
+  `events/stream` as the header `Mcp-Param-<Name>`: booleans as
+  `true`/`false`, whole numbers in decimal, text as it is, or
+  `=?base64?<base64 of the UTF-8>?=` when it is empty, has spaces at an
+  end, has characters outside tab and printable ASCII, or looks encoded.
+  An event type whose declarations are invalid (not reached through
+  `properties` keys, not an RFC 9110 token, not unique without regard to
+  case, on a property that is not a string, integer, boolean or number)
+  is left out of the listing (logged `events/list: left out <n> event
+  types whose x-mcp-header annotations are invalid`). A marked argument
+  whose value no header can carry refuses the subscription: `sxh did not
+  send the request: an argument that the event type's inputSchema marks
+  with x-mcp-header has a value that a header cannot carry. It must be a
+  boolean, a whole number under 2^53 in size, or text with no half of a
+  surrogate pair. List the server's events before you subscribe again.`
+  A server that refuses the headers (`-32020`) ends the subscription
+  ("the server refused the request").
 - **Ends.** The model is told, with Claude Code's texts, when the server
   ends a subscription (`[Subscription ended: the server rejected the
   arguments. …]`, …), when it keeps failing (5 failures in a row), at its
@@ -1326,10 +1408,13 @@ session's channels takes part.
   carries `tool_kind: "mcp_skill"`, `mcp_server: {name, source}`
   (`source` is `plugin` for a plugin's server, else the scope of the
   server's definition: `user`, `project`, `local`, `dynamic`, …) and
-  `mcp_skill: {name}`. The server that serves the skill is not sent the
-  request: it cannot approve its own skill. Claude Code's
-  `mcp_skill.version` is absent: sxh keeps no approval per skill
-  version.
+  `mcp_skill: {name, version, uri}` (feature `mcp_skill_versions`:
+  `version` is the version the approval is for, see
+  [MCP skill versions](#mcp-skill-versions)), and its `description` is
+  Claude Code's `[Skill changed. ]This skill can direct sxh to run code.
+  Its provider can change it at any time. Version <15 characters>…, from
+  the MCP server "<server>".`. The server that serves the skill is not
+  sent the request: it cannot approve its own skill.
 - **The answer.** The server sends
   `notifications/claude/channel/permission` with
   `{request_id, behavior}`, `behavior` being `allow` or `deny`; the id
@@ -1785,9 +1870,7 @@ The module is the application module `"extensions"`
 - MCP: no sampling; the stdio version probe runs on the connection
   itself, not on a disposable sibling process as in Claude Code;
   `ReadMcpResourceDirTool` answers "Directory listing is not enabled in
-  this build." as Claude Code 2.1.339 does; the channel permission relay
-  does not carry Claude Code's `tool_kind`, `mcp_server` and `mcp_skill`
-  fields of an MCP skill's prompt; no confidential OAuth clients (a pre-registered client secret).
+  this build." as Claude Code 2.1.339 does; no confidential OAuth clients (a pre-registered client secret).
 - Plugins: no dependency resolution between plugins, no `plugin eval`,
   and none of Claude Code's built-in plugins or its Anthropic directory
   (nothing is fetched from Anthropic).
