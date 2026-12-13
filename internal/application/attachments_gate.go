@@ -85,6 +85,7 @@ var attachmentClass = map[string]int{
 	NoticeLanguage:    attachShortList,
 
 	NoticeNestedMemory:          attachPerTurn,
+	NoticeChangedFiles:          attachPerTurn,
 	noticeKindSkills:            attachPerTurn,
 	NoticePlanMode:              attachPerTurn,
 	NoticeTaskReminder:          attachPerTurn,

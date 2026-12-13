@@ -381,6 +381,13 @@ func (s *Services) attachFile(ctx context.Context, ex *tools.Executor, sessionID
 			return
 		}
 	}
+	if ref.offset > 0 || ref.limit > 0 {
+		// Some lines only: a file Claude wrote stays watched, so a change
+		// the user made is still told (D346-11).
+		if real, err := filepath.EvalSymlinks(abs); err == nil {
+			defer builtin.KeepWatchedRead(sessionID, real)()
+		}
+	}
 	res, err := ex.Execute(ctx, sessionID, turnID, "mention", "Read", raw)
 	if err != nil {
 		return

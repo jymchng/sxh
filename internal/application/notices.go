@@ -50,6 +50,7 @@ func (m *workspaceModule) notices() []agent.Notice {
 		{Kind: NoticeOutputStyle, Order: agent.NoticeOrderOutputStyle, Build: m.outputStyleNotice},
 		{Kind: NoticeLanguage, Order: agent.NoticeOrderLanguage, Build: m.languageNotice},
 		{Kind: NoticeStyleReminder, Order: agent.NoticeOrderStyleReminder, Build: m.styleReminderNotice},
+		{Kind: NoticeChangedFiles, Order: agent.NoticeOrderNestedMemory - 1, Build: m.changedFilesNotice},
 		{Kind: NoticeNestedMemory, Order: agent.NoticeOrderNestedMemory, Build: m.nestedNotice},
 		{Kind: NoticeDate, Order: agent.NoticeOrderDate, Build: dateNotice},
 		{Kind: NoticeAutoMemory, Order: agent.NoticeOrderDate + 2, Build: m.autoMemoryNotice},
