@@ -3,6 +3,7 @@ package application_test
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"regexp"
 	"testing"
@@ -17,6 +18,7 @@ import (
 func TestRequestMetadataAndClassifierContext(t *testing.T) {
 	t.Setenv("USER", "pa rity!")
 	t.Setenv("GITHUB_ACTOR", "")
+	os.Unsetenv("GITHUB_ACTOR")
 	app := newServicesWith(t, nil)
 	f := fakeOf(t, app)
 	f.SetSteps(fake.TextStep{Chunks: []string{"a"}}, fake.TextStep{Chunks: []string{"b"}})

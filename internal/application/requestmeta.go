@@ -268,7 +268,10 @@ func (m *requestMetaModule) classifierContext(ctx context.Context, sess *session
 	}
 	if rs, _, err := m.s.perms.RuleSetFor(ctx, m.s.db.SQL(), sess.ID, sess.WorkspacePath); err == nil {
 		for _, r := range rs.All() {
-			if r.NotInEffect {
+			// Rules that are not in effect, and the daemon's rules by
+			// effect class (sxh's defaults: they name no tool), are
+			// left out.
+			if r.NotInEffect || len(r.ToolEffects) > 0 || r.ToolPattern == "*" && r.Text == "" {
 				continue
 			}
 			item := contextRule{Rule: ruleText(r), Source: ruleSource(r)}

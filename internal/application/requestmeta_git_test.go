@@ -16,6 +16,7 @@ func TestClassifierContextGitState(t *testing.T) {
 	dir := t.TempDir()
 	for _, args := range [][]string{
 		{"init", "-q", "-b", "work"},
+		{"-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "first"},
 		{"remote", "add", "origin", "git@github.com:Acme/widgets.git"},
 		{"remote", "add", "mirror", "https://user:secret@git.example.com:8443/team/widgets"},
 		{"remote", "add", "disk", "/srv/git/widgets.git"},
