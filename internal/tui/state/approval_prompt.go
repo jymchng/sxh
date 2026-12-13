@@ -30,6 +30,21 @@ type ApprovalPrompt struct {
 type ToolAbout struct {
 	Name        string `json:"name"`
 	Description string `json:"description,omitempty"`
+	// MCPSkill: the call loads a skill an MCP server serves, approved
+	// per version (OWN-045).
+	MCPSkill *MCPSkillAbout `json:"mcp_skill,omitempty"`
+}
+
+// MCPSkillAbout is the skill an MCP skill's prompt is about: its name,
+// server, version ("sha256:…"), number of files and the server's text;
+// Changed when a saved rule names another version.
+type MCPSkillAbout struct {
+	Name        string `json:"name"`
+	Server      string `json:"server"`
+	Version     string `json:"version"`
+	Files       int    `json:"files"`
+	Description string `json:"description,omitempty"`
+	Changed     bool   `json:"changed,omitempty"`
 }
 
 // GrantOption is one way the daemon offers to answer an approval: a scope

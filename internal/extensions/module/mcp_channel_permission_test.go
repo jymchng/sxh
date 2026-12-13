@@ -28,7 +28,7 @@ func TestRelaySkillFields(t *testing.T) {
 	relaySkillFields(params, extensions.Skill{Name: "docs:greet-user", MCPServer: "docs"}, mcp.ServerConfig{Name: "docs", Scope: mcp.ScopeUser},
 		&tools.MCPSkill{Name: "docs:greet-user", Server: "docs", Version: ver, URI: "skill://docs/greet-user/SKILL.md", Changed: true})
 	got, _ = json.Marshal(params)
-	if want := `{"description":"Skill changed. This skill can direct sxh to run code. Its provider can change it at any time. Version sha256:abababa…, from the MCP server \"docs\".","mcp_server":{"name":"docs","source":"user"},"mcp_skill":{"name":"docs:greet-user","uri":"skill://docs/greet-user/SKILL.md","version":"` + ver + `"},"request_id":"abcde","tool_kind":"mcp_skill"}`; string(got) != want {
+	if want := `{"description":"Skill changed. This skill can direct sxh to run code. Its provider can change it at any time. Version sha256:abababab…, from the MCP server \"docs\".","mcp_server":{"name":"docs","source":"user"},"mcp_skill":{"name":"docs:greet-user","uri":"skill://docs/greet-user/SKILL.md","version":"` + ver + `"},"request_id":"abcde","tool_kind":"mcp_skill"}`; string(got) != want {
 		t.Errorf("params = %s", got)
 	}
 	for _, c := range []struct {
