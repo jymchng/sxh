@@ -2,9 +2,11 @@ package app
 
 import (
 	"fmt"
+	"runtime"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/rivo/uniseg"
 
 	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/tui/term"
@@ -16,7 +18,9 @@ import (
 // jumps to the bottom, on the sticky header jumps to its prompt, in the
 // composer places the cursor; a drag selects transcript text and copies
 // it on release; double and triple clicks select a word and a line;
-// ctrl+shift+c copies. SXH_TUI_DISABLE_MOUSE turns reporting off,
+// ctrl+shift+c copies. A Shift-click extends the selection to the clicked
+// cell, from the selection's start or from the last click (Claude Code
+// 2.1.345: "click start, Shift-click end"). SXH_TUI_DISABLE_MOUSE turns reporting off,
 // SXH_TUI_DISABLE_MOUSE_CLICKS keeps only the wheel.
 
 // multiClick is the double/triple click window.
@@ -32,7 +36,31 @@ type dragState struct {
 	lastX      int
 	lastY      int
 	clickCount int
+	// extending: the drag follows a Shift-click, so the cell under the
+	// pointer belongs to the selection.
+	extending bool
+	// anchor is the last plain click in the transcript: where a
+	// Shift-click starts its selection when there is none.
+	anchor    transcript.Point
+	hasAnchor bool
+	// auto-scroll while the pointer is held past an edge: direction
+	// (-1 up, 1 down, 0 none), ticks so far and the timer's generation.
+	autoDir   int
+	autoTicks int
+	autoSeq   int
 }
+
+// Dragging past the transcript's edge keeps scrolling while the pointer
+// stays there, as Claude Code 2.1.337 (nK: r3e=2 rows every s3e=50 ms,
+// at most Eso=200 steps, until the first or the last line).
+const (
+	dragScrollRows  = 2
+	dragScrollEvery = 50 * time.Millisecond
+	dragScrollMax   = 200
+)
+
+// dragScrollMsg is one step of the auto-scroll timer.
+type dragScrollMsg struct{ seq int }
 
 // copiedMsg reports a clipboard write.
 type copiedMsg struct {
@@ -44,7 +72,7 @@ type copiedMsg struct {
 func init() {
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
 		switch msg.(type) {
-		case tea.MouseClickMsg, tea.MouseMotionMsg, tea.MouseReleaseMsg, copiedMsg:
+		case tea.MouseClickMsg, tea.MouseMotionMsg, tea.MouseReleaseMsg, copiedMsg, dragScrollMsg:
 			return handleMouseMsg
 		}
 		return nil
@@ -61,6 +89,12 @@ func handleMouseMsg(m *Model, msg tea.Msg) tea.Cmd {
 	}
 	if !m.o.Term.MouseClicks || m.tooSmall() {
 		return nil
+	}
+	if t, ok := msg.(dragScrollMsg); ok {
+		if t.seq != m.ti.drag.autoSeq {
+			return nil // an older timer
+		}
+		return m.dragScrollStep()
 	}
 	switch msg := msg.(type) {
 	case tea.MouseClickMsg:
@@ -82,6 +116,9 @@ func handleMouseMsg(m *Model, msg tea.Msg) tea.Cmd {
 		if msg.Mod&tea.ModCtrl != 0 && m.inTranscriptRows(msg.Y) {
 			return m.ctrlClick(msg.X, msg.Y) // TERM-06 (opener.go)
 		}
+		if msg.Mod&tea.ModShift != 0 && m.inTranscriptRows(msg.Y) && m.shiftClick(msg.X, msg.Y) {
+			return nil
+		}
 		return m.mouseDown(msg.X, msg.Y)
 	case tea.MouseMotionMsg:
 		if d := m.dlg.Top(); msg.Button == tea.MouseNone && d != nil && d.Modal() && m.ti.lay.paneTop > 0 && msg.Y >= m.ti.lay.paneTop {
@@ -93,7 +130,7 @@ func handleMouseMsg(m *Model, msg tea.Msg) tea.Cmd {
 		if msg.Button != tea.MouseLeft || !m.ti.drag.active {
 			return nil
 		}
-		m.mouseDrag(msg.X, msg.Y)
+		return m.mouseDrag(msg.X, msg.Y)
 	case tea.MouseReleaseMsg:
 		return m.mouseUp(msg.X, msg.Y)
 	}
@@ -130,7 +167,8 @@ func (m *Model) mouseDown(x, y int) tea.Cmd {
 		}
 		return nil
 	}
-	*d = dragState{active: true, from: p, x: x, y: y, lastAt: d.lastAt, lastX: x, lastY: y, clickCount: d.clickCount}
+	*d = dragState{active: true, from: p, x: x, y: y, lastAt: d.lastAt, lastX: x, lastY: y, clickCount: d.clickCount,
+		anchor: p, hasAnchor: true}
 	switch d.clickCount {
 	case 2:
 		m.tr.SelectWord(p)
@@ -142,24 +180,99 @@ func (m *Model) mouseDown(x, y int) tea.Cmd {
 	return nil
 }
 
-func (m *Model) mouseDrag(x, y int) {
+// shiftClick extends the selection to the clicked cell (D345-02). The
+// start is the selection's own start, else the last plain click; with
+// neither, or on a row that holds no text, the click is a plain one
+// (false). The clicked cell is part of the selection, and a drag that
+// follows keeps extending from the same start.
+func (m *Model) shiftClick(x, y int) bool {
+	d := &m.ti.drag
+	p, ok := m.tr.PointAt(x, y)
+	if !ok {
+		return false
+	}
+	from, ok := m.tr.SelectionAnchor()
+	if !ok {
+		if !d.hasAnchor {
+			return false
+		}
+		from = d.anchor
+	}
+	m.tr.ExtendSelectionTo(from, p)
+	*d = dragState{active: true, from: from, x: x, y: y, moved: true, anchor: from, hasAnchor: true, extending: true}
+	return true
+}
+
+func (m *Model) mouseDrag(x, y int) tea.Cmd {
 	d := &m.ti.drag
 	if x == d.x && y == d.y {
-		return
+		return nil
 	}
 	d.x, d.y, d.moved = x, y, true
-	// Dragging past the edges scrolls.
+	// Past an edge: the view scrolls, and keeps scrolling while the
+	// pointer stays there (no more motion reports arrive from a pointer
+	// that rests outside).
+	dir := 0
 	switch {
 	case y < 0:
-		m.tr.ScrollBy(-1)
-		y = 0
+		dir = -1
 	case y >= m.ti.lay.transH:
-		m.tr.ScrollBy(1)
-		y = m.ti.lay.transH - 1
+		dir = 1
 	}
-	if p, ok := m.tr.PointAt(x, y); ok {
+	if dir != d.autoDir {
+		d.autoSeq++
+		d.autoDir, d.autoTicks = dir, 0
+		if dir != 0 {
+			return m.dragScrollStep()
+		}
+	}
+	if dir == 0 {
+		m.dragSelectTo(x, y)
+	}
+	return nil
+}
+
+// dragSelectTo moves the selection's end to the cell at (x, y), clamped
+// to the transcript's rows.
+func (m *Model) dragSelectTo(x, y int) {
+	d := &m.ti.drag
+	y = min(max(y, 0), m.ti.lay.transH-1)
+	if p, ok := m.tr.DragPointAt(x, y); ok {
+		if d.extending {
+			m.tr.ExtendSelectionTo(d.from, p)
+			return
+		}
 		m.tr.SetSelection(d.from, p)
 	}
+}
+
+// dragScrollStep scrolls one step toward the edge the pointer is past,
+// moves the selection's end to that edge and arms the next step. It
+// stops when the drag ends, at the first or the last line, and after
+// dragScrollMax steps.
+func (m *Model) dragScrollStep() tea.Cmd {
+	d := &m.ti.drag
+	stop := func() tea.Cmd {
+		d.autoDir = 0
+		d.autoSeq++
+		return nil
+	}
+	if !d.active || d.autoDir == 0 {
+		return stop()
+	}
+	if d.autoTicks++; d.autoTicks > dragScrollMax {
+		return stop()
+	}
+	if (d.autoDir < 0 && m.tr.AtTop()) || (d.autoDir > 0 && m.tr.Following()) {
+		m.tr.Relayout()
+		m.dragSelectTo(d.x, d.y)
+		return stop()
+	}
+	m.tr.ScrollBy(d.autoDir * dragScrollRows)
+	m.tr.Relayout() // the rows under the pointer are the scrolled ones
+	m.dragSelectTo(d.x, d.y)
+	seq := d.autoSeq
+	return tea.Tick(dragScrollEvery, func(time.Time) tea.Msg { return dragScrollMsg{seq} })
 }
 
 func (m *Model) mouseUp(x, y int) tea.Cmd {
@@ -168,6 +281,8 @@ func (m *Model) mouseUp(x, y int) tea.Cmd {
 		return nil
 	}
 	d.active = false
+	d.autoDir = 0
+	d.autoSeq++
 	if d.moved {
 		if m.tr.HasSelection() && m.o.CopyOnSelect {
 			return m.copySelection()
@@ -225,11 +340,76 @@ func (m *Model) copySelection() tea.Cmd {
 	}
 }
 
+// selectionModifier names the key that makes the terminal select text
+// itself while the program tracks the mouse (Claude Code 2.1.337 _Rt).
+func selectionModifier(env term.Env) string {
+	get := func(k string) string {
+		if env == nil {
+			return ""
+		}
+		v, _ := env(k)
+		return v
+	}
+	prog := get("TERM_PROGRAM")
+	switch prog {
+	case "Apple_Terminal":
+		return "Fn"
+	case "iTerm.app":
+		return "Option"
+	}
+	mac := runtime.GOOS == "darwin"
+	switch prog {
+	case "vscode", "cursor", "windsurf":
+		if mac {
+			return "Option"
+		}
+		return "Shift"
+	case "ghostty", "kitty", "WezTerm", "alacritty", "xterm", "gnome-terminal", "konsole", "mintty":
+		return "Shift"
+	}
+	if get("LC_TERMINAL") == "iTerm2" {
+		return "Option"
+	}
+	if mac || get("SSH_CONNECTION") != "" || get("TMUX") != "" || get("STY") != "" || get("ZELLIJ") != "" {
+		return "Shift (Option in iTerm2, Fn in Terminal.app)"
+	}
+	return "Shift"
+}
+
+// copiedNotice is Claude Code 2.1.337's `selection-copied` notice (hRr):
+// its words per copy path and how long it stays: 2 s after a native
+// clipboard tool, 4 s after a tmux buffer or OSC 52, 6 s with the VS
+// Code paste warning.
+func copiedNotice(env term.Env, c copiedMsg) (string, time.Duration) {
+	n := uniseg.GraphemeClusterCount(c.text)
+	unit := "chars"
+	if n == 1 {
+		unit = "char"
+	}
+	what := fmt.Sprintf("%d %s", n, unit)
+	var text string
+	d := 4 * time.Second
+	switch c.method {
+	case term.CopyNativeTool:
+		text, d = "copied "+what+" to clipboard", 2*time.Second
+	case term.CopyTmux:
+		text = "copied " + what + " to tmux buffer · paste with prefix + ]"
+	default:
+		if osc52Suppressed(env) {
+			return "couldn't copy " + what + " · select with " + selectionModifier(env) + " held, then use your terminal's Copy", d
+		}
+		text = "sent " + what + " via OSC 52 · if paste fails, hold " + selectionModifier(env) + " while selecting for native copy"
+	}
+	if warn := osc52Mojibake(env, c.text); warn != "" {
+		return "⚠ " + warn + " · " + text, 6 * time.Second
+	}
+	return text, d
+}
+
 func (m *Model) copied(c copiedMsg) tea.Cmd {
-	n := len([]rune(c.text))
-	via := map[term.CopyMethod]string{term.CopyNativeTool: "", term.CopyTmux: " (tmux buffer)", term.CopyOSC52: " (OSC 52)"}[c.method]
-	m.toasts.Show(fmt.Sprintf("Copied %d characters%s", n, via), m.now, 2*time.Second)
-	if c.method == term.CopyOSC52 {
+	text, d := copiedNotice(m.o.Term.Env, c)
+	m.toasts.Show(text, m.now, d)
+	if c.method == term.CopyOSC52 && !osc52Suppressed(m.o.Term.Env) {
 		return tea.SetClipboard(c.text)
 	}
 	return nil

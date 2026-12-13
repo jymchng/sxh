@@ -361,9 +361,17 @@ func (m *Model) groupBlocks(in []block) []block {
 			i++
 			continue
 		}
+		// The rows of hooks that ran without a word (hook_success: drawn
+		// only as the detailed view's "N PostToolUse hooks ran") do not
+		// end a group, as in Claude Code 2.1.346 (live: a turn with
+		// PreToolUse and PostToolUse hooks still reads "Committed …,
+		// read 1 file, listed 1 directory").
 		j := i + 1
-		for j < len(in) && in[j].turnID == in[i].turnID && m.memberKind(&in[j]) != gkNone {
+		for j < len(in) && in[j].turnID == in[i].turnID && (m.memberKind(&in[j]) != gkNone || silentHookRow(&in[j])) {
 			j++
+		}
+		for j > i+1 && silentHookRow(&in[j-1]) && !hookOfMember(in[i:j-1], &in[j-1]) {
+			j-- // a hook row of a later call stays with that call
 		}
 		if j == i+1 && in[i].kind == blockItem && in[i].item.Type == state.ItemReasoning {
 			out = append(out, in[i]) // a lone reasoning row already says it
@@ -378,6 +386,28 @@ func (m *Model) groupBlocks(in []block) []block {
 		i = j
 	}
 	return out
+}
+
+// silentHookRow reports the row of a hook that ran and said nothing.
+func silentHookRow(b *block) bool {
+	return b.kind == blockItem && !b.item.Missing && hookRanRow(b.item)
+}
+
+// hookOfMember reports whether the hook row b belongs to a tool call
+// among the members.
+func hookOfMember(members []block, b *block) bool {
+	var r hookRow
+	if json.Unmarshal(b.item.Content, &r) != nil || r.ToolUseID == "" {
+		return false
+	}
+	for i := range members {
+		if it := members[i].item; it != nil && it.Type == state.ItemToolCall {
+			if cid, _, _ := toolCall(it); cid == r.ToolUseID {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // groupState summarises a group for its label.
@@ -405,6 +435,15 @@ type groupState struct {
 	interrupted bool     // the turn stopped at a call of the group
 	sendNow     bool     // ... cut by send now (no question on the row)
 	unrunHint   []string // hint lines of the first call that did not run
+
+	// Git operations of the group's shell commands (group_git.go). A
+	// command that did one is named by it and leaves the shell count.
+	gitOps   int
+	commits  []gitCommit
+	pushes   []string // distinct branches pushed to
+	branches []gitBranch
+	prs      []gitPR
+	links    bool // OSC 8 links are on (a PR with a URL is a link)
 }
 
 // reads is the "read N files" count: distinct paths, or the number of
@@ -418,6 +457,7 @@ func (g groupState) reads() int {
 
 func (m *Model) inspectGroup(b *block, now time.Time) groupState {
 	var g groupState
+	g.links = m.o.Hyperlinks
 	hintRank := 0
 	for i := range b.members {
 		mb := &b.members[i]
@@ -437,6 +477,9 @@ func (m *Model) inspectGroup(b *block, now time.Time) groupState {
 					g.thought += d
 				}
 				continue
+			}
+			if it.Type != state.ItemToolCall {
+				continue // a silent hook row
 			}
 			v := inspectTool(m.s, it)
 			k := toolKind(m.s, v.callID, v.name, v.args)
@@ -467,6 +510,9 @@ func (m *Model) inspectGroup(b *block, now time.Time) groupState {
 				continue
 			}
 			g.counts[k]++
+			if k == gkShell && v.name == "Bash" && v.result != nil {
+				g.addGitOps(parseGitOps(argString(v.args, "command"), v.output))
+			}
 			if v.name == "Read" && k != gkMemRead {
 				if p := toolArg(it); p != "" && !slices.Contains(g.paths, p) {
 					g.paths = append(g.paths, p)
@@ -582,6 +628,26 @@ func toolHint(v toolView, it *state.Item, g *term.GlyphSet) []string {
 	return []string{a}
 }
 
+// addGitOps records what a shell command did with git.
+func (g *groupState) addGitOps(o gitOps) {
+	if !o.any() {
+		return
+	}
+	g.gitOps++
+	if o.commit != nil {
+		g.commits = append(g.commits, *o.commit)
+	}
+	if o.push != "" && !slices.Contains(g.pushes, o.push) {
+		g.pushes = append(g.pushes, o.push)
+	}
+	if o.branch != nil {
+		g.branches = append(g.branches, *o.branch)
+	}
+	if o.pr != nil {
+		g.prs = append(g.prs, *o.pr)
+	}
+}
+
 // groupPart is one comma-separated part of a group label: a verb, an
 // object, a bold count and a noun ("read 2 files", "called github 3
 // times"), or a verb alone ("thought for 3s").
@@ -590,6 +656,10 @@ type groupPart struct {
 	count int // < 0: no count
 	noun  string
 	obj   string // between the verb and the count
+	// bold follows the verb in bold (a commit, a branch, `PR #12`);
+	// link makes it a hyperlink.
+	bold string
+	link string
 }
 
 // parts lists the label parts in Claude Code's order: reasoning,
@@ -618,6 +688,33 @@ func (g groupState) parts() []groupPart {
 			ps = append(ps, groupPart{verb: "thought", count: -1})
 		}
 	}
+	// Git operations (Claude Code 2.1.337, the same live in 2.1.346):
+	// commits by kind, pushes, merges and rebases, pull requests. Their
+	// verbs do not change while the group runs.
+	for _, k := range []struct{ kind, verb string }{{"committed", "committed"}, {"amended", "amended commit"}, {"cherry-picked", "cherry-picked"}} {
+		var shas []string
+		for _, c := range g.commits {
+			if c.kind == k.kind {
+				shas = append(shas, c.sha)
+			}
+		}
+		if len(shas) > 0 {
+			ps = append(ps, groupPart{verb: k.verb, count: -1, bold: strings.Join(shas, ", ")})
+		}
+	}
+	if len(g.pushes) > 0 {
+		ps = append(ps, groupPart{verb: "pushed to", count: -1, bold: term.Sanitize(strings.Join(g.pushes, ", "), term.Inline)})
+	}
+	for _, br := range g.branches {
+		ps = append(ps, groupPart{verb: map[string]string{"merged": "merged", "rebased": "rebased onto"}[br.action], count: -1, bold: term.Sanitize(br.ref, term.Inline)})
+	}
+	for _, pr := range g.prs {
+		p := groupPart{verb: prVerbs[pr.action], count: -1, bold: pr.label()}
+		if g.links {
+			p.link = linkTarget(pr.url)
+		}
+		ps = append(ps, p)
+	}
 	if n := g.counts[gkSearch]; n > 0 {
 		ps = append(ps, groupPart{verb: verb("searching for", "searched for"), count: n, noun: noun(n, "pattern", "patterns")})
 	}
@@ -638,7 +735,7 @@ func (g groupState) parts() []groupPart {
 		}
 		ps = append(ps, p)
 	}
-	if n := g.counts[gkShell]; n > 0 {
+	if n := g.counts[gkShell] - g.gitOps; n > 0 {
 		ps = append(ps, groupPart{verb: verb("running", "ran"), count: n, noun: noun(n, "shell command", "shell commands")})
 	}
 	// Calls without a result, then calls that never ran; "other call"
@@ -684,6 +781,10 @@ func (g groupState) labelSpans(sp theme.Spec) []span {
 		}
 		if p.obj != "" {
 			v += " " + p.obj
+		}
+		if p.bold != "" {
+			out = append(out, span{text: v + " ", sp: sp}, span{text: p.bold, sp: bold, link: p.link})
+			continue
 		}
 		if p.count < 0 {
 			out = append(out, span{text: v, sp: sp})
@@ -762,7 +863,8 @@ func (m *Model) renderGroupRows(b *block, c RenderCtx) []string {
 			if len(ls) == 0 {
 				continue
 			}
-			if len(out) > 0 {
+			// "⎿  N PostToolUse hooks ran" hangs under its call.
+			if len(out) > 0 && !silentHookRow(&b.members[i]) {
 				out = append(out, "")
 			}
 			out = append(out, ls...)

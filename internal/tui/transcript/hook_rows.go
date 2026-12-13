@@ -106,7 +106,7 @@ func renderHookRow(it *state.Item, c RenderCtx) ([]string, bool) {
 		return fitLines(resultBlock(rows, c), c.W), true
 	case "hook_success":
 		// A hook that ran and succeeded: Claude Code draws nothing, but
-		// its detailed transcript counts the PreToolUse and PostToolUse
+		// its detailed transcript counts the PostToolUse
 		// hooks of a call under it: "⎿  1 PostToolUse hook ran".
 		return hookRanRows(it, r, c), true
 	case "async_hook_response":
@@ -288,7 +288,10 @@ var hookRanSubtypes = map[string]bool{"hook_success": true, "hook_non_blocking_e
 // name bold), dim, under a call in the detailed transcript: drawn by the
 // first row of the call's hooks of that event, counting them all.
 func hookRanRows(it *state.Item, r hookRow, c RenderCtx) []string {
-	if !c.O.Detailed || r.ToolUseID == "" || (r.HookEvent != "PreToolUse" && r.HookEvent != "PostToolUse") || c.S == nil {
+	// Only PostToolUse: Claude Code 2.1.346 (live, captures
+	// cc-2.1.346/tool-groups) draws no row for the PreToolUse hooks of a
+	// call, whatever their number.
+	if !c.O.Detailed || r.ToolUseID == "" || r.HookEvent != "PostToolUse" || c.S == nil {
 		return nil
 	}
 	n, first := 0, ""

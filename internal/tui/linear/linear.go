@@ -32,8 +32,10 @@ type Printer struct {
 	// choices (the daemon advertises permission_grants).
 	Grants bool
 
-	ask  *asking // the prompt being answered
-	mode string  // last announced permission mode
+	ask   *asking // the prompt being answered
+	diff  *Diff   // the open /diff list (diff.go)
+	mode  string  // last announced permission mode
+	typed string  // the line being answered (quoted when it is refused)
 
 	// Marks writes OSC 133 semantic prompt marks around each turn
 	// (A11Y-03): C when a turn starts its output, D;<status> when it

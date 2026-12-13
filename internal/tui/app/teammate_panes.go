@@ -5,7 +5,6 @@ import (
 	"os"
 	"slices"
 	"strings"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -392,6 +391,6 @@ func (m *Model) teammateFallbackNotice(text string) tea.Cmd {
 	case inITerm2():
 		hint = itermForceHint
 	}
-	m.toast(teammateFallback+hint, 10*time.Second)
+	m.toast(teammateFallback+hint, noticeDefaultFor) // teammate-auto-fallback: no timeoutMs
 	return nil
 }
