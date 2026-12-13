@@ -69,7 +69,9 @@ func TestLinearScreenReaderScenarios(t *testing.T) {
 	}
 
 	// Twice within two seconds exits.
+	// (One at a time: two interrupts that arrive together are one signal.)
 	term.Send(harness.Ctrl('c'))
+	term.WaitFor(func(s harness.Screen) bool { return s.Count("status: input cleared") >= 2 })
 	term.Send(harness.Ctrl('c'))
 	if code := term.WaitExit(); code != 0 {
 		t.Fatalf("exit code %d", code)

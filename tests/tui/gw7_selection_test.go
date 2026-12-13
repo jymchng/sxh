@@ -48,7 +48,9 @@ func TestSelectionPastEdgeCopiesEveryLine(t *testing.T) {
 	term.WaitFor("Long-complete-marker.")
 	// The wheel scrolls back during the drag; the next report below the
 	// edge scrolls down again.
-	term.Send(harness.MouseWheelUp(40, 5), harness.MouseWheelUp(40, 5))
+	for i := 0; i < 10; i++ {
+		term.Send(harness.MouseWheelUp(40, 5))
+	}
 	term.WaitGone("Long-complete-marker.")
 	term.Send(harness.MouseDrag(41, classic.rows-1))
 	term.WaitFor("Long-complete-marker.")
