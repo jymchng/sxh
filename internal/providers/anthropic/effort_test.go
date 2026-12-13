@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 
@@ -251,7 +252,14 @@ func TestAnthropicBudgetWithoutReplayableThinkingDisablesIt(t *testing.T) {
 	}
 }
 
-func TestAnthropicAdaptiveNeverReplaysThinking(t *testing.T) {
+// D346-21: in adaptive mode the thinking blocks of earlier responses go
+// back with their messages, as Claude Code replays them (capture
+// prompts/112); another model's blocks, a request without thinking and
+// an adapter that no longer has them send the history without.
+func TestAnthropicAdaptiveReplaysThinking(t *testing.T) {
+	assistant := func(body map[string]any) []any {
+		return body["messages"].([]any)[1].(map[string]any)["content"].([]any)
+	}
 	srv, bodies := twoCallServer(t)
 	a := New(Options{BaseURL: srv.URL, Model: "claude-new", Client: srv.Client()})
 	req := effortReq("max", providers.ThinkingAdaptive)
@@ -262,9 +270,65 @@ func TestAnthropicAdaptiveNeverReplaysThinking(t *testing.T) {
 	if th, _ := body["thinking"].(map[string]any); th["type"] != "adaptive" {
 		t.Fatalf("thinking = %v", body["thinking"])
 	}
-	content := body["messages"].([]any)[1].(map[string]any)["content"].([]any)
-	if len(content) != 1 {
-		t.Fatalf("adaptive mode must not replay thinking: %v", content)
+	content := assistant(body)
+	if len(content) != 2 {
+		t.Fatalf("assistant content = %v", content)
+	}
+	if th := content[0].(map[string]any); th["type"] != "thinking" || th["thinking"] != "let me think" || th["signature"] != "SIG==" {
+		t.Fatalf("replayed thinking block = %v", th)
+	}
+	if content[1].(map[string]any)["type"] != "tool_use" {
+		t.Fatalf("tool_use must follow thinking: %v", content)
+	}
+
+	// Another model never gets these blocks (its API would refuse the
+	// signature), and neither does a request with thinking turned off.
+	other := req
+	other.Model = "claude-other"
+	consume(t, a, other)
+	if c := assistant((*bodies)[2]); len(c) != 1 {
+		t.Fatalf("another model got the thinking blocks: %v", c)
+	}
+	off := req
+	off.Thinking = providers.ThinkingDisabled
+	consume(t, a, off)
+	if c := assistant((*bodies)[3]); len(c) != 1 {
+		t.Fatalf("a request without thinking got the blocks: %v", c)
+	}
+	// A fresh adapter (daemon restart) has nothing to replay.
+	fresh := New(Options{BaseURL: srv.URL, Model: "claude-new", Client: srv.Client()})
+	consume(t, fresh, req)
+	if c := assistant((*bodies)[4]); len(c) != 1 {
+		t.Fatalf("a fresh adapter replayed thinking: %v", c)
+	}
+}
+
+// A response without tool calls is keyed by its text; the cache drops
+// the least recently used response first.
+func TestThinkingCacheKeysAndEviction(t *testing.T) {
+	text := []providers.ContentBlock{providers.TextBlock{Text: "an answer"}}
+	if k := thinkKey(text); !strings.HasPrefix(k, "text:") || k != thinkKey(text) {
+		t.Fatalf("text key = %q", k)
+	}
+	if k := thinkKey([]providers.ContentBlock{providers.TextBlock{Text: "x"}, providers.ToolUseBlock{CallID: "toolu_9"}}); k != "toolu_9" {
+		t.Fatalf("tool key = %q", k)
+	}
+	if k := thinkKey(nil); k != "" {
+		t.Fatalf("empty key = %q", k)
+	}
+	c := newThinkingCache(2)
+	raw := []json.RawMessage{json.RawMessage(`{"type":"thinking"}`)}
+	c.put("a", "m", raw)
+	c.put("b", "m", raw)
+	if c.get("a", "m") == nil { // touches a: b is now the oldest
+		t.Fatal("a lost")
+	}
+	c.put("c", "m", raw)
+	if c.get("b", "m") != nil || c.get("a", "m") == nil || c.get("c", "m") == nil {
+		t.Fatal("the least recently used entry was not the one dropped")
+	}
+	if c.get("a", "other") != nil {
+		t.Fatal("another model's blocks were returned")
 	}
 }
 

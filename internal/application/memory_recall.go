@@ -284,6 +284,7 @@ func (m *workspaceModule) startRecall(ctx context.Context, sess *session.Session
 			MaxTokens:    memory.RecallSelectorMaxTokens,
 			OutputSchema: json.RawMessage(memory.RecallSelectorSchema),
 			Thinking:     providers.ThinkingDisabled,
+			Interactive:  !ms.Headless,
 		})
 		if err != nil {
 			s.log.Warn("memory recall: selector", "session", sess.ID, "error", err.Error())

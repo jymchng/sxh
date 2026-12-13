@@ -25,7 +25,7 @@ func (a *Adapter) WebSearch(ctx context.Context, req providers.WebSearchRequest)
 	}
 	msgs := []map[string]string{}
 	if req.System != "" {
-		msgs = append(msgs, map[string]string{"role": "system", "content": req.System})
+		msgs = append(msgs, map[string]string{"role": "system", "content": providers.WithoutDynamicBoundary(req.System)})
 	}
 	msgs = append(msgs, map[string]string{"role": "user", "content": req.Prompt})
 	body := map[string]any{

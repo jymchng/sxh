@@ -43,7 +43,7 @@ func (a *Adapter) WebSearch(ctx context.Context, req providers.WebSearchRequest)
 		maxTokens = 4096
 	}
 	body := webSearchBody{
-		Model: model, System: req.System, MaxTokens: maxTokens,
+		Model: model, System: providers.WithoutDynamicBoundary(req.System), MaxTokens: maxTokens,
 		Messages: []anthropicMessage{{Role: "user", Content: []block{{Type: "text", Text: req.Prompt}}}},
 		Tools: []webSearchTool{{
 			Type: "web_search_20250305", Name: "web_search",

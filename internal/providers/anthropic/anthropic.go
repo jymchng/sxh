@@ -2,7 +2,10 @@ package anthropic
 
 import (
 	"bytes"
+	"container/list"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -92,7 +95,7 @@ func New(opts Options) *Adapter {
 		version = "2023-06-01"
 	}
 	hc := providers.HTTPOptions{Client: opts.Client, HeaderTimeout: opts.Timeout, IdleTimeout: opts.IdleTimeout, FromEnv: opts.FromEnv, HeaderHelper: opts.HeaderHelper}
-	return &Adapter{name: name, baseURL: base, apiKey: opts.APIKey, key: opts.Key, version: version, model: opts.Model, http: hc, think: newThinkingCache(256), header: opts.Header.Clone()}
+	return &Adapter{name: name, baseURL: base, apiKey: opts.APIKey, key: opts.Key, version: version, model: opts.Model, http: hc, think: newThinkingCache(4096), header: opts.Header.Clone()}
 }
 
 // Name implements providers.Provider.
@@ -367,17 +370,20 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		msgs = providers.PlaceSystemMessages(msgs)
 	}
 	budgetMode := req.Thinking == providers.ThinkingBudget && (req.Effort != "" || req.ThinkingBudget > 0 || req.ThinkingAlways)
+	// Thinking is on for this request (adaptive or budgeted).
+	replayThinking := budgetMode || req.Thinking != providers.ThinkingDisabled && req.Thinking != providers.ThinkingBudget && (req.Effort != "" || req.ThinkingAlways)
 	var marked [][2]int // the caller's own cache breakpoints (cache.go)
 	toolNames := providers.ToolNames(msgs)
 	for _, m := range msgs {
 		am := anthropicMessage{Role: string(m.Role)}
-		if budgetMode && m.Role == providers.RoleAssistant {
-			// Budgeted thinking requires the thinking blocks of a
-			// tool-calling response to be sent back with it.
-			if uses := m.ToolUses(); len(uses) > 0 {
-				for _, raw := range a.think.get(uses[0].CallID) {
-					am.Content = append(am.Content, block{Type: "thinking", raw: raw})
-				}
+		if replayThinking && m.Role == providers.RoleAssistant {
+			// The thinking blocks of a response go back with it:
+			// budgeted thinking requires those of a tool-calling
+			// response, and Claude Code replays them in adaptive mode
+			// too (capture prompts/112; 2.1.346 keeps them when a
+			// session is resumed behind a gateway, D346-21).
+			for _, raw := range a.think.get(thinkKey(m.Blocks), model) {
+				am.Content = append(am.Content, block{Type: "thinking", raw: raw})
 			}
 		}
 		if am.Role == "system" {
@@ -595,7 +601,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	if resp.Request != nil && resp.Request.URL != nil {
 		st.host = resp.Request.URL.Host
 	}
-	st.think = a.think
+	st.think, st.model = a.think, model
 	return st, nil
 }
 
@@ -791,8 +797,10 @@ func capsEffortWhenDisabled(model string) bool {
 //
 // Adaptive mode (the default; every current model): thinking is
 // {type:"adaptive", display} and depth is steered with
-// output_config.effort. Thinking blocks are never replayed, which the
-// API accepts (a history without any thinking blocks is valid).
+// output_config.effort. The thinking blocks of earlier responses are
+// replayed with their messages when the adapter still has them
+// (thinkingCache), as Claude Code sends them; a history without them
+// is valid too.
 //
 // Budget mode (models that predate adaptive thinking): thinking is
 // {type:"enabled", budget_tokens, display} with thinkingBudget. Those
@@ -866,43 +874,82 @@ func continuationHasThinking(msgs []anthropicMessage) bool {
 	return prev.Content[0].raw != nil
 }
 
-// thinkingCache remembers the thinking blocks of tool-calling responses
-// (keyed by the response's first tool_use id) so they can be replayed in
-// budget mode. Bounded FIFO; safe for concurrent use.
+// thinkingCache remembers the thinking blocks of responses so they can
+// be sent back with the assistant message they came with, as Claude
+// Code replays them (they carry the signature the API checks, which the
+// session history does not store). A response is keyed by its first
+// tool_use id, or by its text when it called no tool (thinkKey), and
+// tagged with the model that wrote it: another model's blocks are never
+// replayed. Bounded, least recently used first out, so the blocks of a
+// conversation in use stay; safe for concurrent use.
 type thinkingCache struct {
 	mu    sync.Mutex
 	max   int
-	order []string
-	items map[string][]json.RawMessage
+	order *list.List // of string keys, least recently used first
+	items map[string]*thinkingEntry
+}
+
+type thinkingEntry struct {
+	model  string
+	blocks []json.RawMessage
+	at     *list.Element
 }
 
 func newThinkingCache(max int) *thinkingCache {
-	return &thinkingCache{max: max, items: map[string][]json.RawMessage{}}
+	return &thinkingCache{max: max, order: list.New(), items: map[string]*thinkingEntry{}}
 }
 
-func (c *thinkingCache) put(callID string, blocks []json.RawMessage) {
-	if c == nil || callID == "" || len(blocks) == 0 {
+func (c *thinkingCache) put(key, model string, blocks []json.RawMessage) {
+	if c == nil || key == "" || len(blocks) == 0 {
 		return
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if _, ok := c.items[callID]; !ok {
-		c.order = append(c.order, callID)
+	if e, ok := c.items[key]; ok {
+		e.model, e.blocks = model, blocks
+		c.order.MoveToBack(e.at)
+		return
 	}
-	c.items[callID] = blocks
-	for len(c.order) > c.max {
-		delete(c.items, c.order[0])
-		c.order = c.order[1:]
+	c.items[key] = &thinkingEntry{model: model, blocks: blocks, at: c.order.PushBack(key)}
+	for c.order.Len() > c.max {
+		old := c.order.Front()
+		delete(c.items, old.Value.(string))
+		c.order.Remove(old)
 	}
 }
 
-func (c *thinkingCache) get(callID string) []json.RawMessage {
-	if c == nil {
+// get returns the blocks stored under key when model wrote them.
+func (c *thinkingCache) get(key, model string) []json.RawMessage {
+	if c == nil || key == "" {
 		return nil
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.items[callID]
+	e, ok := c.items[key]
+	if !ok || e.model != model {
+		return nil
+	}
+	c.order.MoveToBack(e.at)
+	return e.blocks
+}
+
+// thinkKey is the cache key of an assistant message: its first tool_use
+// id, else a digest of its text.
+func thinkKey(blocks []providers.ContentBlock) string {
+	var text strings.Builder
+	for _, b := range blocks {
+		switch tb := b.(type) {
+		case providers.ToolUseBlock:
+			return tb.CallID
+		case providers.TextBlock:
+			text.WriteString(tb.Text)
+		}
+	}
+	if text.Len() == 0 {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(text.String()))
+	return "text:" + hex.EncodeToString(sum[:])
 }
 
 // thinkingBlock accumulates one streamed thinking/redacted_thinking
@@ -1042,6 +1089,7 @@ type responseStream struct {
 	closer io.Closer
 	st     streamState
 	think  *thinkingCache
+	model  string // the request's model (thinking replay)
 
 	pending []providers.StreamEvent
 	err     error
@@ -1157,7 +1205,7 @@ func (s *responseStream) Next(ctx context.Context) (providers.StreamEvent, error
 					s.pending = append(s.pending, providers.StreamEvent{Kind: providers.EventReasoningDelta, Delta: d.Delta.Thinking})
 				}
 			case "signature_delta":
-				// Kept for replay in budget mode (see applyEffort).
+				// Kept for replay (see applyEffort).
 				if d.Index != nil {
 					if tb := s.st.thinking[*d.Index]; tb != nil {
 						tb.signature.WriteString(d.Delta.Signature)
@@ -1204,7 +1252,7 @@ func (s *responseStream) finish() {
 		}
 		s.st.blocks = append(s.st.blocks, providers.ToolUseBlock{CallID: meta.id, Name: meta.name, Input: raw})
 	}
-	s.rememberThinking(maxIdx)
+	s.rememberThinking()
 	var usage *providers.Usage
 	if s.st.usageSeen {
 		u := s.st.usage
@@ -1224,18 +1272,11 @@ func (s *responseStream) finish() {
 // Close implements providers.Stream.
 func (s *responseStream) Close() error { return s.closer.Close() }
 
-// rememberThinking stores the response's thinking blocks under its first
-// tool_use id (only tool-calling responses are ever replayed).
-func (s *responseStream) rememberThinking(maxToolIdx int) {
-	if s.think == nil || len(s.st.thinking) == 0 || maxToolIdx < 0 {
+// rememberThinking stores the response's thinking blocks under the key
+// of its message (thinkKey).
+func (s *responseStream) rememberThinking() {
+	if s.think == nil || len(s.st.thinking) == 0 {
 		return
-	}
-	first := ""
-	for i := 0; i <= maxToolIdx; i++ {
-		if meta, ok := s.st.toolMeta[i]; ok {
-			first = meta.id
-			break
-		}
 	}
 	maxIdx := -1
 	for i := range s.st.thinking {
@@ -1245,11 +1286,17 @@ func (s *responseStream) rememberThinking(maxToolIdx int) {
 	}
 	var raws []json.RawMessage
 	for i := 0; i <= maxIdx; i++ {
-		if tb, ok := s.st.thinking[i]; ok {
-			raws = append(raws, tb.raw())
+		tb, ok := s.st.thinking[i]
+		if !ok {
+			continue
 		}
+		if tb.typ != "redacted_thinking" && tb.signature.Len() == 0 {
+			// Cut before its signature: the API would refuse it.
+			return
+		}
+		raws = append(raws, tb.raw())
 	}
-	s.think.put(first, raws)
+	s.think.put(thinkKey(s.st.blocks), s.model, raws)
 }
 
 // streamError classifies an SSE `error` event

@@ -254,6 +254,9 @@ func (m *WebModule) summarizer(sessionID string) web.Summarizer {
 		return completeText(ctx, prov, providers.Request{
 			Model:    model, // max_tokens: the model's default output limit (Claude Code: no override)
 			Messages: []providers.Message{{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: user}}}},
+			// The summary of a terminal session is an interactive
+			// helper request (redact-thinking beta, fact 01:14).
+			Interactive: m.s.sessionInteractive(ctx, sessionID),
 		})
 	}
 }
@@ -366,4 +369,11 @@ func (m *WebModule) skipPreflight(sessionID string) bool {
 	}
 	v, _ := snap.Bool(settings.KeySkipPreflight)
 	return v
+}
+
+// sessionInteractive reports whether a session is driven from the
+// terminal UI (not Claude Code's -p entrypoint).
+func (s *Services) sessionInteractive(ctx context.Context, sessionID string) bool {
+	sess, err := s.SessionGet(ctx, sessionID)
+	return err == nil && sess.Config[ConfigEntrypoint] != EntrypointHeadless
 }

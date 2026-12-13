@@ -130,6 +130,9 @@ func SystemBreakpoints(req Request, layout SystemLayout) []CachedSystemBlock {
 	if len(parts) == 0 || JoinSystem(parts) != req.System {
 		parts = []SystemBlock{{Text: req.System, Cache: true}}
 	}
+	if above, below, ok := SplitDynamicBoundary(req.System); ok {
+		parts = boundaryBlocks(above, below, layout)
+	}
 	static := false
 	for _, p := range parts {
 		static = static || p.Kind == SystemStatic
@@ -159,6 +162,60 @@ func SystemBreakpoints(req Request, layout SystemLayout) []CachedSystemBlock {
 		out = append(out, b)
 	}
 	return out
+}
+
+// DynamicBoundary is Claude Code's marker line of a custom system prompt
+// (--system-prompt, --system-prompt-file, the SDK's systemPrompt): the
+// text above it is the same in every request and gets a cache
+// breakpoint of its own; the text below it may change. The line itself
+// is never sent.
+const DynamicBoundary = "__SYSTEM_PROMPT_DYNAMIC_BOUNDARY__"
+
+// SplitDynamicBoundary cuts system at its first DynamicBoundary line.
+// The blank lines around the marker belong to neither part.
+func SplitDynamicBoundary(system string) (above, below string, ok bool) {
+	if !strings.Contains(system, DynamicBoundary) {
+		return system, "", false
+	}
+	off := 0
+	for _, line := range strings.SplitAfter(system, "\n") {
+		if strings.TrimRight(line, "\r\n") == DynamicBoundary {
+			return strings.TrimRight(system[:off], "\r\n"), strings.TrimLeft(system[off+len(line):], "\r\n"), true
+		}
+		off += len(line)
+	}
+	return system, "", false
+}
+
+// WithoutDynamicBoundary is system as an endpoint without cache
+// breakpoints gets it: the two parts joined by a blank line.
+func WithoutDynamicBoundary(system string) string {
+	above, below, ok := SplitDynamicBoundary(system)
+	switch {
+	case !ok:
+		return system
+	case above == "":
+		return below
+	case below == "":
+		return above
+	}
+	return above + "\n\n" + below
+}
+
+// boundaryBlocks is a custom system prompt cut at its marker line as
+// Claude Code cuts it (2.1.337 `BRa`; 2.1.346 on every provider): on a
+// gateway the text above and "\n\n" + the text below, each ending a
+// breakpoint; on the first-party API the text above as the shared
+// static part (global scope) and the text below as the session's part.
+// A prompt with nothing on one side of the marker is one block.
+func boundaryBlocks(above, below string, layout SystemLayout) []SystemBlock {
+	if strings.TrimSpace(above) == "" || strings.TrimSpace(below) == "" {
+		return []SystemBlock{{Text: above + below, Cache: true}}
+	}
+	if layout == LayoutPlain {
+		return []SystemBlock{{Text: above, Cache: true}, {Text: "\n\n" + below, Cache: true}}
+	}
+	return []SystemBlock{{Text: above, Cache: true, Kind: SystemStatic}, {Text: below, Cache: true}}
 }
 
 // Beyond Claude Code: prompt caching over OpenAI-compatible endpoints
