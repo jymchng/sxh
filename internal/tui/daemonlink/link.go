@@ -96,6 +96,20 @@ type SubmitOptions struct {
 	// only when the daemon advertises image_input. Each is sent first
 	// with input.image.upload, in chunks.
 	Images []SubmitImage
+	// IDESelection is the connected editor's selection shown with the
+	// prompt (turn.submit ide_selection); only when the daemon
+	// advertises ide_selection.
+	IDESelection *IDESelection
+}
+
+// IDESelection is an editor selection sent with a prompt: with text,
+// the selected lines; without, the file open in the editor.
+type IDESelection struct {
+	FilePath  string `json:"file_path"`
+	Text      string `json:"text,omitempty"`
+	LineStart int    `json:"line_start,omitempty"`
+	LineCount int    `json:"line_count,omitempty"`
+	IDEName   string `json:"ide_name,omitempty"`
 }
 
 // SubmitImage is one image of a prompt: its bytes as read.

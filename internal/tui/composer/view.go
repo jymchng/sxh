@@ -37,6 +37,15 @@ func (m *Model) gutter(w int) (pw, avail int) {
 	return pw, w - pw - m.margin
 }
 
+// pillWidth is the width the leading pill takes before the draft (0
+// without one, and in shell mode).
+func (m *Model) pillWidth() int {
+	if m.pill == "" || m.shell {
+		return 0
+	}
+	return term.Width(m.pill)
+}
+
 // promptRightMargin are the columns Claude Code leaves right of the
 // prompt's text.
 const promptRightMargin = 2
@@ -150,7 +159,7 @@ func (m *Model) Height(w, maxH int) int {
 	n := 1
 	if m.disabled == "" && len(m.buf) > 0 {
 		_, avail := m.gutter(w)
-		rows, _ := m.layout(avail)
+		rows, _ := m.layout(max(1, avail-m.pillWidth()))
 		n = len(rows)
 	}
 	return min(n, maxH)
@@ -182,6 +191,15 @@ func (m *Model) View(w, maxH int) (lines []string, cursorX, cursorY int) {
 			prompt = th.Render(tok, m.glyphs().Prompt) + " "
 		}
 		indent = strings.Repeat(" ", pw)
+	}
+	if pillW := m.pillWidth(); pillW > 0 && m.disabled == "" && avail > pillW {
+		// Claude Code's leading pill: the editor selection in the ide
+		// colour, then a plain space; the draft follows it.
+		pill := strings.TrimSuffix(m.pill, " ")
+		prompt += th.Render(theme.IDE, pill) + strings.Repeat(" ", pillW-term.Width(pill))
+		indent += strings.Repeat(" ", pillW)
+		pw += pillW
+		avail -= pillW
 	}
 
 	// A one-line text (the disabled reason, the placeholder) is cut at

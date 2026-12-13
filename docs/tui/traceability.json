@@ -1168,10 +1168,10 @@
     "tests": "internal/tui/app: TestModsBand, TestModsDockedPane, TestModsInlinePane, TestModsToastBoxTopRight, TestModsBarToast, TestModsSamplesToastStatusBand; internal/tui/mods: TestClientHost; internal/mods/render: TestMountInPluginTest"
   },
   "EXT-21": {
-    "impl": "gap wave P8 (OWN-037): internal/ide/install.go (RunningEditors, Install, SkipReason), internal/tui/app/cmd_ide.go ideSetUp/ideSetUpIn: /ide installs the editor extension; /config row autoInstallIdeExtension",
-    "notes": "An IDE is another protocol client (requirement applicability); no /ide in the TUI and no built-in `ide` MCP server (Claude Code's ws:// server with ~/.claude/ide/<port>.lock). Checked 2026-12-08.",
+    "impl": "gap wave P8 (OWN-037): internal/ide/install.go (RunningEditors, Install, SkipReason), internal/tui/app/cmd_ide.go ideSetUp/ideSetUpIn: /ide installs the editor extension; /config row autoInstallIdeExtension | gap wave 2 D (01:104): internal/application/ide.go (ide.selection_changed, ide.at_mentioned, turn.submit ide_selection → selected_lines_in_ide / opened_file_in_ide notes and the ide_selection row, Read deny rules), internal/extensions/module/mcp_calls.go (server `ide` notifications), internal/tui/app/ide_selection.go (composer pill, dismissal, at_mentioned insertion), internal/tui/composer (SetLeadingPill), internal/tui/transcript/items.go (row), internal/tui/theme IDE token",
+    "notes": "An IDE is another protocol client (requirement applicability); no /ide in the TUI and no built-in `ide` MCP server (Claude Code's ws:// server with ~/.claude/ide/<port>.lock). Checked 2026-12-08. Gap wave 2 D (2026-12-13, knowledge 01:104): the selection context of the editor connected with /ide is built as Claude Code 2.1.346 shows it (captures/cc-2.1.346/ide-selection, docs/protocol/ide.md); diagnostics and the diff in the editor stay out of this package.",
     "status": "n.a.",
-    "tests": "internal/ide: TestRunningEditors, TestInstallExtension; internal/tui/app: TestIDEInstallExtension"
+    "tests": "internal/ide: TestRunningEditors, TestInstallExtension; internal/tui/app: TestIDEInstallExtension; gap wave 2 D: internal/extensions/module TestIDESelection; internal/tui/composer TestLeadingPill; internal/tui/app TestIDEPill; internal/tui/transcript TestPromptIDESelectionRow"
   },
   "EXT-24": {
     "impl": "internal/extensions/module/hooks_session.go (sessionStartPayload), hooks.go (Stop payload); internal/application/hook_inputs.go (LastResponseUsage, StopHookWork); internal/hooks/hooks.go (Payload fields)",
@@ -5247,10 +5247,10 @@
     "tests": "internal/tui/app: TestEffortStepKeys, TestEffortNoticeAndRule"
   },
   "LAUNCH-12": {
-    "impl": "cmd/sxh/background.go (--bg/--background: background session, prompt submitted, Claude Code's `backgrounded · <short>` block, exit without the TUI); internal/cli/bg.go (agents --json, attach, logs, stop, rm, respawn) | gap wave P8 (OWN-038): cmd/sxh/fleetflags.go splitBgExec/backgroundExec: --bg --exec <command> starts a background shell job; selfHostedRunner checks the nested-model options",
-    "notes": "New entry 2026-12-08 (was MISSING). Same implementation as CONF-51.",
+    "impl": "cmd/sxh/background.go (--bg/--background: background session, prompt submitted, Claude Code's `backgrounded · <short>` block, exit without the TUI); internal/cli/bg.go (agents --json, attach, logs, stop, rm, respawn) | gap wave P8 (OWN-038): cmd/sxh/fleetflags.go splitBgExec/backgroundExec: --bg --exec <command> starts a background shell job; selfHostedRunner checks the nested-model options | gap wave 2 D (OWN-050): cmd/sxh/fleetflags.go bgStartFailure/backgroundStartFailed: `--bg` with an option Claude Code refuses prints `backgrounded · <short>`, exits 0 and leaves a background session failed before start (metadata start_error/start_prompt; internal/agents overview, internal/homestore state.json, internal/cli agents/logs/attach, internal/tui/app attachFromHub); `--bg` without a prompt prints `(idle — send a prompt to start)`",
+    "notes": "New entry 2026-12-08 (was MISSING). Same implementation as CONF-51. Gap wave 2 D (2026-12-13, OWN-050): Claude Code 2.1.346 live, captures/cc-2.1.346/bg-failed.",
     "status": "done",
-    "tests": "cmd/sxh: TestBackgroundedText, TestBackgroundConfigKey, TestLaunchValidationErrors (--bg with -p refused); internal/cli: TestBackgroundSessionCommands, TestRmParsesItsOptions, cmd/sxh: TestSplitBgExec, TestBackgroundExec, TestSelfHostedRunner"
+    "tests": "cmd/sxh: TestBackgroundedText, TestBackgroundConfigKey, TestLaunchValidationErrors (--bg with -p refused); internal/cli: TestBackgroundSessionCommands, TestRmParsesItsOptions, cmd/sxh: TestSplitBgExec, TestBackgroundExec, TestSelfHostedRunner; gap wave 2 D: cmd/sxh TestBgStartFailure, TestBackgroundStartFailed, TestSplitBgExec; internal/agents TestOverviewStartError; internal/homestore TestJobStateOfASessionThatFailedBeforeStart; internal/cli TestStartFailedSession"
   },
   "LAUNCH-16": {
     "impl": "internal/tui/dialogs/themepick (the picker with `Choose the text style that looks best with your terminal`, live preview) exists for /theme; cmd/sxh/tui.go falls back to theme dark; cmd/sxh/config.go recordStartup sets hasCompletedOnboarding | cmd/sxh/tui.go (first start without a theme: Claude Code's chooser, default row Auto), internal/tui/dialogs/themepick (onboarding layout)",

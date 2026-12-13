@@ -111,10 +111,14 @@ type Options struct {
 
 // Result is what a key, action or paste did.
 type Result struct {
-	Handled  bool
-	Submit   *Submission
-	Toast    string
-	ToastFor time.Duration
+	Handled bool
+	// PillDeleted: Backspace at the start of the draft removed the
+	// leading pill (the editor selection; Claude Code's
+	// dismissIdeSelection).
+	PillDeleted bool
+	Submit      *Submission
+	Toast       string
+	ToastFor    time.Duration
 }
 
 // Submission is a submitted draft.
@@ -206,7 +210,8 @@ type Model struct {
 	vim *vimState
 
 	placeholder  string
-	promptLit    bool // SetPromptLit
+	pill         string // leading pill (SetLeadingPill)
+	promptLit    bool   // SetPromptLit
 	disabled     string
 	scroll       int
 	lastAvail    int // text width of the last View (for visual Up/Down)
@@ -278,6 +283,15 @@ func (m *Model) SetCommandArgs(fn func(draft string) ArgList) { m.opts.CommandAr
 
 // SetPlaceholder sets the dim text shown when the draft is empty.
 func (m *Model) SetPlaceholder(s string) { m.placeholder = s }
+
+// SetLeadingPill sets the pill drawn before the draft (Claude Code's
+// leadingPill: the connected editor's selection, `[⧉ 2 lines selected] `,
+// in the ide colour); "" removes it. Backspace at the draft's start
+// deletes it (Result.PillDeleted).
+func (m *Model) SetLeadingPill(s string) { m.pill = s }
+
+// LeadingPill is the pill drawn before the draft.
+func (m *Model) LeadingPill() string { return m.pill }
 
 // SetPromptLit draws the "❯" in the terminal's default colour (the
 // conversation's composer while no turn runs); otherwise it is dim, as
@@ -624,6 +638,10 @@ func (m *Model) HandleKey(msg tea.KeyPressMsg) Result {
 		m.breakGroup()
 		m.cur = m.wordRight(bounds, m.cur)
 	case "backspace", "ctrl+h", "shift+backspace":
+		if m.cur == 0 && m.pill != "" && !m.shell {
+			m.pill = ""
+			return Result{Handled: true, PillDeleted: true}
+		}
 		if m.cur == 0 {
 			if m.shell && len(m.buf) == 0 {
 				m.shell = false // Backspace on an empty command leaves shell mode
