@@ -10,9 +10,13 @@ import (
 	"github.com/sxh-io/sxh/internal/instructions"
 )
 
-// testdata/cc holds the prompts Claude Code 2.1.337 sent for each bundled
-// skill (captured in print mode with no arguments, "_0", and with the
-// arguments "ARGSX", "_A"), with the parity substitutions applied and
+// testdata/cc holds the prompts Claude Code sent for each bundled skill
+// (captured in print mode with no arguments, "_0", and with the
+// arguments "ARGSX", "_A"; 2.1.337, re-captured from 2.1.346 on
+// 2026-12-13, when dataviz, update-config, claude-api and /doctor
+// prompt-audit changed and the others did not; see
+// docs/cc-parity/captures/cc-2.1.346/bundled-skills), with the parity
+// substitutions applied and
 // the paths written {{DIR}} (the skill's files), {{HOME}} (the user
 // configuration directory), {{WS}} (the workspace) and {{SID}} (the
 // session).
@@ -86,6 +90,7 @@ func TestPromptsAreClaudeCodes(t *testing.T) {
 		{"run-skill-generator", "run-skill-generator_A", "ARGSX"},
 		{"simplify", "simplify_0", ""}, {"simplify", "simplify_A", "ARGSX"},
 		{"update-config", "update-config_0", ""}, {"update-config", "update-config_A", "ARGSX"},
+		{"update-config", "update-config_hooks-only", "[hooks-only] ARGSX"},
 		{"verify", "verify_0", ""}, {"verify", "verify_A", "ARGSX"},
 		{"loop", "loop_EMPTY", ""}, {"loop", "loop_5m", "5m"},
 		{"loop", "loop_5m_foo", "5m /foo"}, {"loop", "loop_check_the_deploy", "check the deploy"},
