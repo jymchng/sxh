@@ -2,6 +2,7 @@ package plugins
 
 import (
 	"encoding/json"
+	"strings"
 
 	"github.com/sxh-io/sxh/internal/hooks"
 )
@@ -79,4 +80,54 @@ func (p *Plugin) HoldsToolsSet(event, matcher, command string) bool {
 		}
 	}
 	return false
+}
+
+// HeldPostToolUseOn is Claude Code's gate of the held PostToolUse path
+// (2.1.337 `v4i` ends with `Lpe() && bNe()`; OWN-046): the gates
+// tengu_dynamic_flurry and tengu_mellow_snowflake are on by default,
+// and `bNe()` also needs `!oH()`. `oH()` is `!xd() || !Rn()`: server
+// flags unavailable or a provider other than Anthropic's own API. sxh
+// has no flag service and takes the gates' defaults, so `oH()` maps
+// to what makes Claude Code's flags unavailable plus the provider:
+//   - flags off: CLAUDE_CODE_DISABLE_FEATURE_FLAGS or DISABLE_GROWTHBOOK
+//     true (`$q`);
+//   - no telemetry (`Vm`): CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC or
+//     DISABLE_TELEMETRY set, DO_NOT_TRACK true, CLAUDE_CODE_CUSTOM_OAUTH_URL
+//     set;
+//   - not first party (`Rn`, `Ee`): the session's provider is not of
+//     type "anthropic" (any base URL: Claude Code's custom
+//     ANTHROPIC_BASE_URL is still first party), or a
+//     CLAUDE_CODE_USE_<cloud> variable is true.
+//
+// When it is off, a PostToolUse hook that sets holdsTools runs as an
+// ordinary hook, its rewrite of the output included.
+func HeldPostToolUseOn(firstPartyProvider bool, lookup func(string) (string, bool)) bool {
+	if !firstPartyProvider || lookup == nil {
+		return false
+	}
+	set := func(name string) bool {
+		v, ok := lookup(name)
+		return ok && v != ""
+	}
+	truthy := func(name string) bool {
+		v, _ := lookup(name)
+		switch strings.ToLower(strings.TrimSpace(v)) {
+		case "1", "true", "yes", "on":
+			return true
+		}
+		return false
+	}
+	for _, name := range []string{"CLAUDE_CODE_DISABLE_FEATURE_FLAGS", "DISABLE_GROWTHBOOK", "DO_NOT_TRACK",
+		"CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_FOUNDRY", "CLAUDE_CODE_USE_ANTHROPIC_AWS",
+		"CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD", "CLAUDE_CODE_USE_MANTLE", "CLAUDE_CODE_USE_VERTEX"} {
+		if truthy(name) {
+			return false
+		}
+	}
+	for _, name := range []string{"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "DISABLE_TELEMETRY", "CLAUDE_CODE_CUSTOM_OAUTH_URL"} {
+		if set(name) {
+			return false
+		}
+	}
+	return true
 }

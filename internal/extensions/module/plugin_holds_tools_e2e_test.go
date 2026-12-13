@@ -125,7 +125,7 @@ func rewriteHook(more map[string]any) map[string]any {
 }
 
 // postRewrite runs one Read under the plugin's PostToolUse hook and
-// returns what the model got after it.
+// returns what the model got last.
 func postRewrite(t *testing.T, marketplace string, hook map[string]any) string {
 	t.Helper()
 	e := holdsToolsEnv(t, marketplace, hook)
@@ -134,15 +134,16 @@ func postRewrite(t *testing.T, marketplace string, hook map[string]any) string {
 	e.d.Fake().SetSteps(
 		fake.ToolCallStep{CallID: "c1", Tool: "Read", Args: json.RawMessage(`{"path":"note.txt"}`)},
 		fake.TextStep{Chunks: []string{"ok"}},
+		fake.TextStep{Chunks: []string{"ok"}},
 	)
 	if tr := e.run(e.c, sid, "go"); tr.Status != "COMPLETED" {
 		t.Fatalf("turn = %+v", tr)
 	}
 	reqs := e.d.Fake().Requests()
-	if len(reqs) != 2 {
+	if len(reqs) < 2 || len(reqs) > 3 {
 		t.Fatalf("%d requests", len(reqs))
 	}
-	return reqText(reqs[1])
+	return reqText(reqs[len(reqs)-1])
 }
 
 // OWN-032, the PostToolUse half (Claude Code 2.1.337 `v4i`, `QLr`): a
@@ -155,18 +156,27 @@ func TestHoldsToolsPostToolUseRewriteDropped(t *testing.T) {
 	}
 }
 
-// The key is ignored elsewhere, and on a hook that does not qualify
-// (no stated timeout, a timeout over 30 seconds): the rewrite stands.
+// The key is ignored elsewhere, on a hook that does not qualify (no
+// stated timeout, a timeout over 30 seconds), and where Claude Code's
+// gate `bNe()` is off (`oH()`: no telemetry, flags off, another
+// provider than Anthropic's API): the rewrite stands.
 func TestHoldsToolsPostToolUseIgnored(t *testing.T) {
 	for name, c := range map[string]struct {
 		marketplace string
 		hook        map[string]any
+		env         string
 	}{
-		"other marketplace": {"community-mkt", rewriteHook(nil)},
-		"long timeout":      {"claude-plugins-official", rewriteHook(map[string]any{"timeout": 31})},
-		"no timeout":        {"claude-plugins-official", rewriteHook(map[string]any{"timeout": nil})},
+		"other marketplace":  {"community-mkt", rewriteHook(nil), ""},
+		"long timeout":       {"claude-plugins-official", rewriteHook(map[string]any{"timeout": 31}), ""},
+		"no timeout":         {"claude-plugins-official", rewriteHook(map[string]any{"timeout": nil}), ""},
+		"telemetry off":      {"claude-plugins-official", rewriteHook(nil), "DISABLE_TELEMETRY"},
+		"feature flags off":  {"claude-plugins-official", rewriteHook(nil), "CLAUDE_CODE_DISABLE_FEATURE_FLAGS"},
+		"third-party switch": {"claude-plugins-official", rewriteHook(nil), "CLAUDE_CODE_USE_BEDROCK"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			if c.env != "" {
+				t.Setenv(c.env, "1")
+			}
 			if c.hook["timeout"] == nil {
 				delete(c.hook, "timeout")
 			}
@@ -197,5 +207,79 @@ func TestHeldHookWarning(t *testing.T) {
 	if !plugins.HoldsToolsPlugin("security-guidance", "claude-plugins-official") || plugins.HoldsToolsPlugin("security-guidance", "community-mkt") ||
 		plugins.HoldsToolsPlugin("other", "claude-plugins-official") {
 		t.Fatal("HoldsToolsPlugin")
+	}
+}
+
+// heldPostEnv runs a Read, then the given steps, under a held
+// PostToolUse hook that sleeps a second and then runs `then`.
+func heldPostEnv(t *testing.T, then string, steps ...fake.Step) (*env, []string) {
+	t.Helper()
+	e := holdsToolsEnv(t, "claude-plugins-official", map[string]any{
+		"type": "command", "holdsTools": true, "timeout": 20, "command": "sleep 1; " + then,
+	})
+	writeFile(t, filepath.Join(e.ws, "note.txt"), "ORIGINAL\n")
+	// The Write of the last test runs without a prompt.
+	writeFile(t, os.Getenv(settings.EnvUserFile), `{"enabledPlugins":{"security-guidance@claude-plugins-official":true},"permissions":{"allow":["Write"]}}`)
+	sid := e.session(e.c, "controller")
+	e.d.Fake().SetSteps(append([]fake.Step{fake.ToolCallStep{CallID: "c1", Tool: "Read", Args: json.RawMessage(`{"path":"note.txt"}`)}}, steps...)...)
+	if tr := e.run(e.c, sid, "go"); tr.Status != "COMPLETED" {
+		t.Fatalf("turn = %+v", tr)
+	}
+	var texts []string
+	for _, r := range e.d.Fake().Requests() {
+		texts = append(texts, reqText(r))
+	}
+	return e, texts
+}
+
+// OWN-046 (Claude Code 2.1.337 `bNe`, `dh`): the request after the
+// tool is sent while the held hook runs; the hook adds nothing, so the
+// reply is kept and the request is sent once.
+func TestHoldsToolsEarlySendKept(t *testing.T) {
+	_, reqs := heldPostEnv(t, "true", fake.TextStep{Chunks: []string{"KEPT"}}, fake.TextStep{Chunks: []string{"unused"}})
+	if len(reqs) != 2 {
+		t.Fatalf("%d requests, want 2", len(reqs))
+	}
+}
+
+// The hook adds context: the early reply is dropped and the request is
+// sent again with the context.
+func TestHoldsToolsEarlySendContextResends(t *testing.T) {
+	_, reqs := heldPostEnv(t, `echo '{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"HELD-CTX"}}'`,
+		fake.TextStep{Chunks: []string{"DROPPED"}}, fake.TextStep{Chunks: []string{"ok"}})
+	if len(reqs) != 3 {
+		t.Fatalf("%d requests, want 3", len(reqs))
+	}
+	if strings.Contains(reqs[1], "HELD-CTX") || !strings.Contains(reqs[2], "HELD-CTX") || strings.Contains(reqs[2], "DROPPED") {
+		t.Fatalf("early request = %s\nresent request = %s", reqs[1], reqs[2])
+	}
+}
+
+// The hook blocks (exit 2): the same, with its blocking error.
+func TestHoldsToolsEarlySendBlockResends(t *testing.T) {
+	_, reqs := heldPostEnv(t, "echo HELD-BLOCK >&2; exit 2",
+		fake.TextStep{Chunks: []string{"DROPPED"}}, fake.TextStep{Chunks: []string{"ok"}})
+	if len(reqs) != 3 {
+		t.Fatalf("%d requests, want 3", len(reqs))
+	}
+	if strings.Contains(reqs[1], "HELD-BLOCK") || !strings.Contains(reqs[2], "hook blocking error") || !strings.Contains(reqs[2], "HELD-BLOCK") {
+		t.Fatalf("resent request = %s", reqs[2])
+	}
+}
+
+// No tool of the early reply runs before the hook ends: the hook looks
+// for the file the next tool call writes.
+func TestHoldsToolsEarlySendNoToolBeforeHookEnds(t *testing.T) {
+	e, reqs := heldPostEnv(t, "test -e b.txt && echo RAN > early.txt; true",
+		fake.ToolCallStep{CallID: "c2", Tool: "Write", Args: json.RawMessage(`{"path":"b.txt","content":"b"}`)},
+		fake.TextStep{Chunks: []string{"ok"}}, fake.TextStep{Chunks: []string{"ok"}})
+	if len(reqs) != 3 {
+		t.Fatalf("%d requests, want 3", len(reqs))
+	}
+	if _, err := os.Stat(filepath.Join(e.ws, "early.txt")); err == nil {
+		t.Fatal("the Write ran before the held hook ended")
+	}
+	if b, err := os.ReadFile(filepath.Join(e.ws, "b.txt")); err != nil || string(b) != "b" {
+		t.Fatalf("the Write did not run: %v", err)
 	}
 }

@@ -8,6 +8,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/hooks"
 	"github.com/sxh-io/sxh/internal/plugins"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
@@ -53,21 +54,155 @@ func heldPostKey(h hooks.Hook) string {
 // hook that answers updatedToolOutput (`QLr`).
 const RewriteDroppedWarning = "A PostToolUse hook that sets holdsTools tried to rewrite the output of a tool; the rewrite was dropped"
 
-// dropsRewrite reports whether a PostToolUse hook's updatedToolOutput
-// is dropped: the hook holds the tools and the call is the main
-// session's (in a subagent Claude Code runs it as an ordinary hook).
-// Claude Code sends the next request while such a hook runs and sends
-// it again when the hook adds context or blocks; sxh waits for the hook
-// first, which gives the model the same conversation.
-func (m *Module) dropsRewrite(ctx context.Context, snap *snapshot, sessionID string, h hooks.Hook) bool {
-	if snap == nil || !snap.heldPost[heldPostKey(h)] {
+// heldPostGate is Claude Code's gate of the held PostToolUse path for a
+// call on the named provider (plugins.HeldPostToolUseOn).
+var heldPostGate = func(m *Module, providerName string) bool {
+	return plugins.HeldPostToolUseOn(m.app.ProviderType(providerName) == "anthropic", envx.Lookup)
+}
+
+// heldPostHooks splits the PostToolUse hooks of a call: those that hold
+// the tools (Claude Code 2.1.337 `v4i`: the snapshot's heldPost, the
+// main session, the gate on) and the others. With none held, rest is
+// snap.hooks.
+func (m *Module) heldPostHooks(ctx context.Context, snap *snapshot, call *agent.ToolCallInfo) (held, rest []hooks.Hook) {
+	if len(snap.heldPost) == 0 {
+		return nil, snap.hooks
+	}
+	for _, h := range hooks.Select(snap.hooks, hooks.PostToolUse, call.Name) {
+		if snap.heldPost[heldPostKey(h)] {
+			held = append(held, h)
+		}
+	}
+	if len(held) == 0 || !heldPostGate(m, call.ProviderName) {
+		return nil, snap.hooks
+	}
+	if _, _, sub := m.subagentOf(ctx, call.SessionID); sub {
+		return nil, snap.hooks
+	}
+	for _, h := range snap.hooks {
+		if !(h.Event == hooks.PostToolUse && snap.heldPost[heldPostKey(h)]) {
+			rest = append(rest, h)
+		}
+	}
+	return held, rest
+}
+
+// heldPostRun is one held PostToolUse run (Claude Code's `TNe` entry):
+// what its hooks said for the model once they ended.
+type heldPostRun struct {
+	turnID string
+	done   chan struct{}
+	// set when done is closed:
+	said []string
+	stop string
+}
+
+// startHeldPost runs the held PostToolUse hooks of a call without
+// waiting for them (OWN-046): the call's result goes on at once, the
+// session's tools and Stop hooks wait for them, and the loop sends its
+// next request early (heldState). Their rewrite of the output is
+// dropped with Claude Code's log line (`QLr`).
+func (m *Module) startHeldPost(ctx context.Context, snap *snapshot, held []hooks.Hook, call *agent.ToolCallInfo, payload hooks.Payload) {
+	run := &heldPostRun{turnID: call.TurnID, done: make(chan struct{})}
+	hold := make(chan struct{})
+	m.mu.Lock()
+	if m.toolHolds == nil {
+		m.toolHolds = map[string][]chan struct{}{}
+	}
+	if m.heldPost == nil {
+		m.heldPost = map[string][]*heldPostRun{}
+	}
+	m.toolHolds[call.SessionID] = append(m.toolHolds[call.SessionID], hold)
+	m.heldPost[call.SessionID] = append(m.heldPost[call.SessionID], run)
+	m.mu.Unlock()
+	cp := *snap
+	cp.hooks = held
+	bg := context.WithoutCancel(ctx)
+	go func() {
+		defer func() {
+			m.mu.Lock()
+			list := m.toolHolds[call.SessionID]
+			for i, c := range list {
+				if c == hold {
+					list = append(list[:i:i], list[i+1:]...)
+					break
+				}
+			}
+			if len(list) == 0 {
+				delete(m.toolHolds, call.SessionID)
+			} else {
+				m.toolHolds[call.SessionID] = list
+			}
+			m.mu.Unlock()
+			close(run.done)
+			close(hold)
+		}()
+		res := m.run(bg, &cp, hookRun{log: call.SessionID, turnID: call.TurnID, tool: call.Name, callID: call.CallID},
+			hooks.PostToolUse, call.Name, call.WorkspacePath, payload)
+		for _, o := range res.Outcomes {
+			if len(o.UpdatedToolOutput) > 0 {
+				m.app.Logger().Warn(RewriteDroppedWarning)
+			}
+			if o.Stopped && run.stop == "" {
+				run.stop = nonEmpty(o.StopReason, "Execution stopped by PostToolUse hook")
+			}
+		}
+		run.said = postToolUseFeedback(hooks.HookName(hooks.PostToolUse, call.Name), res)
+	}()
+}
+
+// heldState is the loop's HeldHooks hook (Claude Code's `qka`): the
+// ended runs give what they said (a stop only counts in its own turn)
+// and leave; the runs of this turn still running make the request go
+// early, and it is sent again when one of them said something
+// (`gud`: context, a block or a stop).
+func (m *Module) heldState(_ context.Context, info agent.TurnInfo) agent.Held {
+	m.mu.Lock()
+	runs := m.heldPost[info.SessionID]
+	var out agent.Held
+	var running []*heldPostRun
+	var keep []*heldPostRun
+	for _, r := range runs {
+		select {
+		case <-r.done:
+			out.Said = append(out.Said, r.said...)
+			if r.stop != "" && r.turnID == info.TurnID && out.Stop == "" {
+				out.Stop = r.stop
+			}
+			continue
+		default:
+		}
+		keep = append(keep, r)
+		if r.turnID == info.TurnID {
+			running = append(running, r)
+		}
+	}
+	if len(keep) == 0 {
+		delete(m.heldPost, info.SessionID)
+	} else {
+		m.heldPost[info.SessionID] = keep
+	}
+	m.mu.Unlock()
+	if len(running) == 0 {
+		return out
+	}
+	done := make(chan struct{})
+	go func() {
+		for _, r := range running {
+			<-r.done
+		}
+		close(done)
+	}()
+	out.Running = done
+	out.Resend = func() bool {
+		for _, r := range running {
+			if len(r.said) > 0 || r.stop != "" {
+				return true
+			}
+		}
 		return false
 	}
-	if _, _, sub := m.subagentOf(ctx, sessionID); sub {
-		return false
-	}
-	m.app.Logger().Warn(RewriteDroppedWarning)
-	return true
+	return out
 }
 
 // holdsToolsHooks are the loop hooks of the hold: a tool call and the
@@ -80,6 +215,7 @@ func (m *Module) holdsToolsHooks() *agent.Hooks {
 				return nil, nil
 			},
 		},
+		HeldHooks: []func(context.Context, agent.TurnInfo) agent.Held{m.heldState},
 		BeforeFinish: []func(context.Context, agent.TurnInfo) string{
 			func(ctx context.Context, info agent.TurnInfo) string {
 				m.waitToolHolds(ctx, info.SessionID)
