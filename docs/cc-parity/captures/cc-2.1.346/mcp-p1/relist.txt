@@ -1,0 +1,240 @@
+tools/list re-listing. srv = what the stdio server received (in) or sent (out), seconds since it started; api = MCP tools in each model request.
+Server: tool late_tool appears in tools/list 6 s after start; tool mutate adds added_N. Runs: nolc = capabilities.tools {} ; lc0 = {listChanged:false}; lc1 = {listChanged:true}; *_send = the server sends notifications/tools/list_changed after mutate although it did not declare listChanged; mt = three turns in one process (stream-json input), 25 s apart.
+
+===== rl346_nolc =====
+  srv t=  0.0 in  server/discover 
+  srv t=  0.1 in  initialize 
+  srv t=  0.2 in  notifications/initialized 
+  srv t=  0.2 in  tools/list 
+  srv t=  8.1 in  tools/call ping
+  srv t=  8.8 in  tools/call slow
+  srv t= 17.9 in  tools/call ping
+  srv t= 18.4 in  tools/call mutate
+  srv t= 19.6 in  tools/call ping
+  srv t= 21.3 in  tools/call ping
+  api +  0.0 step=mcp__probe__ping mcp=['big', 'mutate', 'ping', 'slow']
+  api +  2.4 step=mcp__probe__slow mcp=['big', 'mutate', 'ping', 'slow']
+  api + 11.6 step=mcp__probe__ping mcp=['big', 'mutate', 'ping', 'slow']
+  api + 11.8 step=mcp__probe__mutate mcp=['big', 'mutate', 'ping', 'slow']
+  api + 12.9 step=mcp__probe__ping mcp=['big', 'mutate', 'ping', 'slow']
+  api + 14.8 step=mcp__probe__ping mcp=['big', 'mutate', 'ping', 'slow']
+  api + 15.6 step=done mcp=['big', 'mutate', 'ping', 'slow']
+
+===== rl346_lc0 =====
+  srv t=  0.0 in  server/discover 
+  srv t=  0.4 in  initialize 
+  srv t=  1.6 in  notifications/initialized 
+  srv t=  1.6 in  tools/list 
+  srv t=  6.3 in  tools/call ping
+  srv t=  6.6 in  tools/call slow
+  srv t= 15.2 in  tools/call ping
+  srv t= 16.6 in  tools/call mutate
+  srv t= 17.4 in  tools/call ping
+  srv t= 18.5 in  tools/call ping
+  api +  0.0 step=mcp__probe__ping mcp=['big', 'mutate', 'ping', 'slow']
+  api +  1.4 step=mcp__probe__slow mcp=['big', 'mutate', 'ping', 'slow']
+  api + 10.0 step=mcp__probe__ping mcp=['big', 'mutate', 'ping', 'slow']
+  api + 10.8 step=mcp__probe__mutate mcp=['big', 'mutate', 'ping', 'slow']
+  api + 11.8 step=mcp__probe__ping mcp=['big', 'mutate', 'ping', 'slow']
+  api + 12.7 step=mcp__probe__ping mcp=['big', 'mutate', 'ping', 'slow']
+  api + 14.6 step=done mcp=['big', 'mutate', 'ping', 'slow']
+
+===== rl346_lc1 =====
+  srv t=  0.0 in  server/discover 
+  srv t=  0.1 in  initialize 
+  srv t=  0.2 in  notifications/initialized 
+  srv t=  0.2 in  tools/list 
+  srv t=  3.3 in  tools/call ping
+  srv t=  3.6 in  tools/call slow
+  srv t= 12.6 in  tools/call ping
+  srv t= 14.5 in  tools/call mutate
+  srv t= 14.5 out notifications/tools/list_changed
+  srv t= 15.6 in  tools/list 
+  srv t= 18.5 in  tools/call ping
+  srv t= 21.5 in  tools/call ping
+  api +  0.0 step=mcp__probe__ping mcp=['big', 'mutate', 'ping', 'slow']
+  api +  0.6 step=mcp__probe__slow mcp=['big', 'mutate', 'ping', 'slow']
+  api +  9.2 step=mcp__probe__ping mcp=['big', 'mutate', 'ping', 'slow']
+  api + 11.0 step=mcp__probe__mutate mcp=['big', 'mutate', 'ping', 'slow']
+  api + 13.6 step=mcp__probe__ping mcp=['big', 'mutate', 'ping', 'slow']
+  api + 17.3 step=mcp__probe__ping mcp=['added_1', 'big', 'late_tool', 'mutate', 'ping', 'slow']
+  api + 19.3 step=done mcp=['added_1', 'big', 'late_tool', 'mutate', 'ping', 'slow']
+  debug: [DEBUG] MCP server "probe": Received tools/list_changed notification, refreshing tools
+
+===== rl341_nolc =====
+  srv t=  0.3 in  server/discover 
+  srv t=  0.5 in  initialize 
+  srv t=  0.7 in  notifications/initialized 
+  srv t=  0.7 in  tools/list 
+  srv t=  5.3 in  tools/call ping
+  srv t=  7.3 in  tools/call slow
+  srv t= 16.8 in  tools/call ping
+  srv t= 19.8 in  tools/call mutate
+  srv t= 21.8 in  tools/call ping
+  srv t= 22.5 in  tools/call ping
+  api +  0.0 step=mcp__probe__ping mcp=['big', 'mutate', 'ping', 'slow']
+  api +  2.1 step=mcp__probe__slow mcp=['big', 'mutate', 'ping', 'slow']
+  api + 12.1 step=mcp__probe__ping mcp=['big', 'mutate', 'ping', 'slow']
+  api + 12.6 step=mcp__probe__mutate mcp=['big', 'mutate', 'ping', 'slow']
+  api + 15.6 step=mcp__probe__ping mcp=['big', 'mutate', 'ping', 'slow']
+  api + 17.7 step=mcp__probe__ping mcp=['big', 'mutate', 'ping', 'slow']
+  api + 19.7 step=done mcp=['big', 'mutate', 'ping', 'slow']
+
+===== rl341_lc0 =====
+  srv t=  0.3 in  server/discover 
+  srv t=  0.8 in  initialize 
+  srv t=  1.0 in  notifications/initialized 
+  srv t=  1.0 in  tools/list 
+  srv t=  6.3 in  tools/call ping
+  srv t=  8.7 in  tools/call slow
+  srv t= 18.1 in  tools/call ping
+  srv t= 18.8 in  tools/call mutate
+  srv t= 21.1 in  tools/call ping
+  srv t= 22.2 in  tools/call ping
+  api +  0.0 step=mcp__probe__ping mcp=['big', 'mutate', 'ping', 'slow']
+  api +  1.8 step=mcp__probe__slow mcp=['big', 'mutate', 'ping', 'slow']
+  api + 12.0 step=mcp__probe__ping mcp=['big', 'mutate', 'ping', 'slow']
+  api + 12.6 step=mcp__probe__mutate mcp=['big', 'mutate', 'ping', 'slow']
+  api + 14.9 step=mcp__probe__ping mcp=['big', 'mutate', 'ping', 'slow']
+  api + 16.2 step=mcp__probe__ping mcp=['big', 'mutate', 'ping', 'slow']
+  api + 17.0 step=done mcp=['big', 'mutate', 'ping', 'slow']
+
+===== rl341_lc1 =====
+  srv t=  0.0 in  server/discover 
+  srv t=  0.3 in  initialize 
+  srv t=  0.6 in  notifications/initialized 
+  srv t=  0.6 in  tools/list 
+  srv t=  7.3 in  tools/call ping
+  srv t=  7.9 in  tools/call slow
+  srv t= 19.7 in  tools/call ping
+  srv t= 21.6 in  tools/call mutate
+  srv t= 21.6 out notifications/tools/list_changed
+  srv t= 23.0 in  tools/list 
+  srv t= 25.8 in  tools/call ping
+  srv t= 26.2 in  tools/call ping
+  api +  0.0 step=mcp__probe__ping mcp=['big', 'mutate', 'ping', 'slow']
+  api +  1.2 step=mcp__probe__slow mcp=['big', 'mutate', 'ping', 'slow']
+  api + 11.3 step=mcp__probe__ping mcp=['big', 'mutate', 'ping', 'slow']
+  api + 14.6 step=mcp__probe__mutate mcp=['big', 'mutate', 'ping', 'slow']
+  api + 18.5 step=mcp__probe__ping mcp=['big', 'mutate', 'ping', 'slow']
+  api + 19.5 step=mcp__probe__ping mcp=['added_1', 'big', 'late_tool', 'mutate', 'ping', 'slow']
+  api + 20.4 step=done mcp=['added_1', 'big', 'late_tool', 'mutate', 'ping', 'slow']
+  debug: [DEBUG] MCP server "probe": Received tools/list_changed notification, refreshing tools
+
+===== rs346_nolc_send =====
+  srv t=  0.0 in  server/discover 
+  srv t=  0.2 in  initialize 
+  srv t=  0.2 in  notifications/initialized 
+  srv t=  0.2 in  tools/list 
+  srv t=  3.2 in  tools/call ping
+  srv t=  4.0 in  tools/call slow
+  srv t= 14.0 in  tools/call ping
+  srv t= 16.0 in  tools/call mutate
+  srv t= 16.0 out notifications/tools/list_changed
+  srv t= 16.2 in  tools/list 
+  srv t= 19.5 in  tools/call ping
+  srv t= 20.8 in  tools/call ping
+  api +  0.0 step=mcp__probe__ping mcp=['big', 'mutate', 'ping', 'slow']
+  api +  0.9 step=mcp__probe__slow mcp=['big', 'mutate', 'ping', 'slow']
+  api + 10.7 step=mcp__probe__ping mcp=['big', 'mutate', 'ping', 'slow']
+  api + 12.4 step=mcp__probe__mutate mcp=['big', 'mutate', 'ping', 'slow']
+  api + 15.5 step=mcp__probe__ping mcp=['added_1', 'big', 'late_tool', 'mutate', 'ping', 'slow']
+  api + 17.4 step=mcp__probe__ping mcp=['added_1', 'big', 'late_tool', 'mutate', 'ping', 'slow']
+  api + 18.7 step=done mcp=['added_1', 'big', 'late_tool', 'mutate', 'ping', 'slow']
+  debug: [DEBUG] MCP server "probe": Received tools/list_changed notification, refreshing tools
+
+===== rs346_lc0_send =====
+  srv t=  0.0 in  server/discover 
+  srv t=  0.2 in  initialize 
+  srv t=  0.7 in  notifications/initialized 
+  srv t=  0.7 in  tools/list 
+  srv t=  2.5 in  tools/call ping
+  srv t=  3.9 in  tools/call slow
+  srv t= 14.3 in  tools/call ping
+  srv t= 14.6 in  tools/call mutate
+  srv t= 14.6 out notifications/tools/list_changed
+  srv t= 14.7 in  tools/list 
+  srv t= 15.9 in  tools/call ping
+  srv t= 16.7 in  tools/call ping
+  api +  0.0 step=mcp__probe__ping mcp=['big', 'mutate', 'ping', 'slow']
+  api +  1.7 step=mcp__probe__slow mcp=['big', 'mutate', 'ping', 'slow']
+  api + 11.3 step=mcp__probe__ping mcp=['big', 'mutate', 'ping', 'slow']
+  api + 12.4 step=mcp__probe__mutate mcp=['big', 'mutate', 'ping', 'slow']
+  api + 13.6 step=mcp__probe__ping mcp=['added_1', 'big', 'late_tool', 'mutate', 'ping', 'slow']
+  api + 14.3 step=mcp__probe__ping mcp=['added_1', 'big', 'late_tool', 'mutate', 'ping', 'slow']
+  api + 15.0 step=done mcp=['added_1', 'big', 'late_tool', 'mutate', 'ping', 'slow']
+  debug: [DEBUG] MCP server "probe": Received tools/list_changed notification, refreshing tools
+
+===== rs341_nolc_send =====
+  srv t=  0.0 in  server/discover 
+  srv t=  0.0 in  initialize 
+  srv t=  0.0 in  notifications/initialized 
+  srv t=  0.0 in  tools/list 
+  srv t=  3.3 in  tools/call ping
+  srv t=  4.0 in  tools/call slow
+  srv t= 13.4 in  tools/call ping
+  srv t= 14.5 in  tools/call mutate
+  srv t= 14.5 out notifications/tools/list_changed
+  srv t= 16.4 in  tools/call ping
+  srv t= 17.5 in  tools/call ping
+  api +  0.0 step=mcp__probe__ping mcp=['big', 'mutate', 'ping', 'slow']
+  api +  0.8 step=mcp__probe__slow mcp=['big', 'mutate', 'ping', 'slow']
+  api +  9.8 step=mcp__probe__ping mcp=['big', 'mutate', 'ping', 'slow']
+  api + 10.9 step=mcp__probe__mutate mcp=['big', 'mutate', 'ping', 'slow']
+  api + 12.9 step=mcp__probe__ping mcp=['big', 'mutate', 'ping', 'slow']
+  api + 14.0 step=mcp__probe__ping mcp=['big', 'mutate', 'ping', 'slow']
+  api + 14.7 step=done mcp=['big', 'mutate', 'ping', 'slow']
+
+===== rs341_lc0_send =====
+  srv t=  0.0 in  server/discover 
+  srv t=  0.0 in  initialize 
+  srv t=  0.2 in  notifications/initialized 
+  srv t=  0.2 in  tools/list 
+  srv t=  2.7 in  tools/call ping
+  srv t=  4.3 in  tools/call slow
+  srv t= 14.1 in  tools/call ping
+  srv t= 14.8 in  tools/call mutate
+  srv t= 14.8 out notifications/tools/list_changed
+  srv t= 16.2 in  tools/call ping
+  srv t= 17.8 in  tools/call ping
+  api +  0.0 step=mcp__probe__ping mcp=['big', 'mutate', 'ping', 'slow']
+  api +  1.3 step=mcp__probe__slow mcp=['big', 'mutate', 'ping', 'slow']
+  api + 11.3 step=mcp__probe__ping mcp=['big', 'mutate', 'ping', 'slow']
+  api + 12.3 step=mcp__probe__mutate mcp=['big', 'mutate', 'ping', 'slow']
+  api + 13.3 step=mcp__probe__ping mcp=['big', 'mutate', 'ping', 'slow']
+  api + 15.2 step=mcp__probe__ping mcp=['big', 'mutate', 'ping', 'slow']
+  api + 16.9 step=done mcp=['big', 'mutate', 'ping', 'slow']
+
+===== mt346_nolc =====
+  srv t=  0.0 in  server/discover 
+  srv t=  0.0 in  initialize 
+  srv t=  0.6 in  notifications/initialized 
+  srv t=  0.6 in  tools/list 
+  srv t=  2.3 in  tools/call ping
+  srv t= 24.4 in  tools/call ping
+  srv t= 25.0 in  tools/call mutate
+  srv t= 47.8 in  tools/call ping
+  api +  0.0 step=mcp__probe__ping mcp=['big', 'mutate', 'ping', 'slow']
+  api +  1.2 step=t1 mcp=['big', 'mutate', 'ping', 'slow']
+  api + 21.7 step=mcp__probe__ping mcp=['big', 'mutate', 'ping', 'slow']
+  api + 22.9 step=mcp__probe__mutate mcp=['big', 'mutate', 'ping', 'slow']
+  api + 23.8 step=t2 mcp=['big', 'mutate', 'ping', 'slow']
+  api + 45.7 step=mcp__probe__ping mcp=['big', 'mutate', 'ping', 'slow']
+  api + 46.0 step=t3 mcp=['big', 'mutate', 'ping', 'slow']
+
+===== mt341_nolc =====
+  srv t=  0.0 in  server/discover 
+  srv t=  0.3 in  initialize 
+  srv t=  0.6 in  notifications/initialized 
+  srv t=  0.6 in  tools/list 
+  srv t=  5.6 in  tools/call ping
+  srv t= 21.0 in  tools/call ping
+  srv t= 22.0 in  tools/call mutate
+  srv t= 45.8 in  tools/call ping
+  api +  0.0 step=mcp__probe__ping mcp=['big', 'mutate', 'ping', 'slow']
+  api +  0.9 step=t1 mcp=['big', 'mutate', 'ping', 'slow']
+  api + 15.0 step=mcp__probe__ping mcp=['big', 'mutate', 'ping', 'slow']
+  api + 16.6 step=mcp__probe__mutate mcp=['big', 'mutate', 'ping', 'slow']
+  api + 16.8 step=t2 mcp=['big', 'mutate', 'ping', 'slow']
+  api + 40.1 step=mcp__probe__ping mcp=['big', 'mutate', 'ping', 'slow']
+  api + 41.2 step=t3 mcp=['big', 'mutate', 'ping', 'slow']

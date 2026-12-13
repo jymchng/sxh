@@ -510,7 +510,20 @@ Also read from the environment:
   `[OUTPUT TRUNCATED - exceeded N token limit]`. A tool may raise its
   own limit with `_meta["anthropic/maxResultSizeChars"]` (at most
   500,000 characters). An error result over 11,024 characters keeps its
-  first and last 5,000.
+  first and last 5,000. A result within the token limit but over 50,000
+  characters (or over the tool's own limit) is saved as
+  `tool-results/<tool use id>.txt` and the model reads Claude Code's
+  `<persisted-output>` block with its first 2 KB (Claude Code 2.1.346).
+  A result estimated over 10,000 tokens carries
+  `data.large_response_tokens` for the clients' "Large MCP response"
+  line. One message of a server is at most 16 MiB.
+- `MCP_SDK_GENERATION` (`v2`, the default, or `v1`; read by
+  sxh-daemon): as in Claude Code 2.1.346, `v1` keeps the older
+  handshake (`initialize` without the `server/discover` probe) and the
+  relaxed sign-in checks: an OAuth redirect whose `iss` names another
+  authorization server is only logged. With `v2` it ends the sign-in
+  (`Issuer mismatch in authorization response (expected <a>, received
+  <b>)`). Another value is ignored with a warning.
 - `CLAUDE_CODE_RESUME_TOKEN_THRESHOLD` (default 100000) and
   `CLAUDE_CODE_RESUME_THRESHOLD_MINUTES`: read by the TUI, the size and
   the idle time from which resuming a conversation asks
@@ -1022,6 +1035,7 @@ change.
 | — | `MCP_SERVER_CONNECTION_BATCH_SIZE` | `3` (stdio servers connecting at once) |
 | — | `MCP_REMOTE_SERVER_CONNECTION_BATCH_SIZE` | `20` (remote servers connecting at once) |
 | — | `MCP_PROTOCOL_NEGOTIATION` | `auto` (`legacy`: no `server/discover` probe, always `initialize`) |
+| — | `MCP_SDK_GENERATION` | `v2` (`v1`: the older handshake and relaxed sign-in checks) |
 | `daemon.mcp.toolSearch` | `ENABLE_TOOL_SEARCH` (wins); `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS` turns it off unless `force` | `true`, as Claude Code (`auto`, `auto:N`, `false`) |
 | `daemon.mcp.autoBackground` | `SXH_MCP_AUTO_BACKGROUND_MS`, `CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS` (win) | `2m` (`off` disables) |
 | `daemon.mcp.backgroundTimeout` | — | `30m` |

@@ -32,6 +32,17 @@ const (
 	MethodChannel     = "notifications/claude/channel"
 )
 
+// Claude Code's channel permission relay: a channel server that also
+// declares the experimental ChannelPermissionCapability is sent each
+// permission prompt (MethodChannelPermissionRequest {request_id,
+// tool_name, description, input_preview}) and may answer it with
+// MethodChannelPermission {request_id, behavior: "allow"|"deny"}.
+const (
+	ChannelPermissionCapability    = "claude/channel/permission"
+	MethodChannelPermission        = "notifications/claude/channel/permission"
+	MethodChannelPermissionRequest = "notifications/claude/channel/permission_request"
+)
+
 // ProtocolVersion is the MCP revision the client offers in initialize:
 // the one Claude Code 2.1.339 offers (captured). A server answers with
 // the revision it speaks, and the connection uses that one.
@@ -174,6 +185,10 @@ type ServerInfo struct {
 	// HasChannel: the server declared the experimental "claude/channel"
 	// capability (it may push notifications/claude/channel messages).
 	HasChannel bool
+	// HasChannelPermission: it also declared the experimental
+	// "claude/channel/permission" capability (it may answer permission
+	// prompts relayed to it).
+	HasChannelPermission bool
 	// Modern: the connection speaks revision 2026-07-28 (it answered
 	// server/discover). HasSkills: the server declared the skills
 	// extension (skills/list, skills/get), which sxh uses only on a
@@ -546,6 +561,9 @@ func (c *Client) notify(method string, params any) {
 	}
 }
 
+// Notify sends a notification to the server.
+func (c *Client) Notify(method string, params any) { c.notify(method, params) }
+
 // capabilities is the client's capabilities object. Claude Code
 // 2.1.339's (captured): {"roots":{"listChanged":true},
 // "elicitation":{"form":{},"url":{}}}. skills adds the skills extension
@@ -600,6 +618,8 @@ func (c *Client) initialize(ctx context.Context, self ClientInfo) error {
 		HasPrompts:      len(res.Capabilities.Prompts) > 0,
 		HasResources:    len(res.Capabilities.Resources) > 0,
 		HasChannel:      len(res.Capabilities.Experimental[ChannelCapability]) > 0,
+
+		HasChannelPermission: len(res.Capabilities.Experimental[ChannelPermissionCapability]) > 0,
 	}
 	if res.ProtocolVersion != "" {
 		c.t.setProtocolVersion(res.ProtocolVersion)

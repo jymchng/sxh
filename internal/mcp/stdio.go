@@ -15,8 +15,18 @@ import (
 	"time"
 )
 
-// maxMessageBytes bounds one JSON-RPC message from a server.
-const maxMessageBytes = 32 << 20
+// maxMessageBytes bounds one JSON-RPC message from a server: Claude
+// Code's 16 MiB (2.1.346 bundle). A stdio server that writes more
+// without a line end is disconnected (errStdoutOverflow); a remote
+// server's longer response or event fails its request.
+const maxMessageBytes = 16 << 20
+
+// Claude Code's texts for a message over maxMessageBytes.
+var (
+	errStdoutOverflow   = errors.New("wrote >16MB to stdout without a JSON-RPC message boundary. The server is likely writing logs or other non-protocol data to stdout instead of stderr. Disconnecting to prevent unbounded memory growth.")
+	errResponseTooLarge = errors.New("sent a response larger than 16MB (counted after decompression), so sxh stopped reading it.")
+	errEventTooLarge    = errors.New("sent more than 16MB in one event of an event stream (no blank line ended it), so sxh stopped reading it.")
+)
 
 // stderrTail is how much of a stdio server's stderr is kept for error
 // reports.
@@ -103,7 +113,7 @@ func (t *stdioTransport) start(handle func([]byte)) error {
 		r := bufio.NewReaderSize(t.stdout, 64<<10)
 		var readErr error
 		for {
-			line, err := readLine(r, maxMessageBytes)
+			line, err := readLine(r, maxMessageBytes, errStdoutOverflow)
 			if len(line) > 0 {
 				handle(line)
 			}
@@ -137,13 +147,13 @@ func (t *stdioTransport) start(handle func([]byte)) error {
 
 // readLine reads one line of at most max bytes (longer lines are an
 // error: the stream cannot be resynchronised safely).
-func readLine(r *bufio.Reader, max int) ([]byte, error) {
+func readLine(r *bufio.Reader, max int, over error) ([]byte, error) {
 	var out []byte
 	for {
 		chunk, err := r.ReadSlice('\n')
 		out = append(out, chunk...)
 		if len(out) > max {
-			return nil, fmt.Errorf("mcp: server message exceeds %d bytes", max)
+			return nil, over
 		}
 		if err == bufio.ErrBufferFull {
 			continue
@@ -220,7 +230,7 @@ func (t *pipeTransport) start(handle func([]byte)) error {
 	go func() {
 		r := bufio.NewReaderSize(t.r, 64<<10)
 		for {
-			line, err := readLine(r, maxMessageBytes)
+			line, err := readLine(r, maxMessageBytes, errStdoutOverflow)
 			if len(line) > 0 {
 				handle(line)
 			}

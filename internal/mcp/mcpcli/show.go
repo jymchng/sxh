@@ -265,7 +265,7 @@ func cmdGet(ctx context.Context, p parsed, e *Env) error {
 			lines = append(lines, "  Headers:")
 			hdrs, _ := mcp.ParseObject(mustGet(raw, "headers"))
 			for _, f := range hdrs {
-				lines = append(lines, fmt.Sprintf("    %s: %s", f.Key, shown.Headers[f.Key]))
+				lines = append(lines, fmt.Sprintf("    %s: %s", f.Key, mcp.RedactValue(f.Key, shown.Headers[f.Key])))
 			}
 		}
 		if s.Transport() != "ws" && s.OAuth != nil && (s.OAuth.ClientID != "" || s.OAuth.CallbackPort != 0) {
@@ -287,7 +287,7 @@ func cmdGet(ctx context.Context, p parsed, e *Env) error {
 			lines = append(lines, "  Environment:")
 			env, _ := mcp.ParseObject(mustGet(raw, "env"))
 			for _, f := range env {
-				lines = append(lines, fmt.Sprintf("    %s=%s", f.Key, shown.Env[f.Key]))
+				lines = append(lines, fmt.Sprintf("    %s=%s", f.Key, mcp.RedactValue(f.Key, shown.Env[f.Key])))
 			}
 		}
 	}
