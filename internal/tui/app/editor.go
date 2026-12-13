@@ -93,7 +93,7 @@ func (m *Model) editDraft() tea.Cmd {
 // each behind "# ", then the reply marker and a blank line. Everything
 // up to the marker is removed when the editor returns.
 const (
-	editorContextHead   = "# ─── Claude's last response (for reference; removed on save) ───"
+	editorContextHead   = "# ─── sxh's last response (for reference; removed on save) ───"
 	editorContextMarker = "# ─── Write your reply below this line ──────────────────────────"
 	editorContextLines  = 50
 	editorContextMax    = 8     // messages

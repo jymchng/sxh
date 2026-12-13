@@ -10,6 +10,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/transcript"
 )
 
 // Mid-turn queue parity with Claude Code 2.1.336
@@ -150,8 +151,10 @@ func TestSendNowLeavesQueuedCommands(t *testing.T) {
 }
 
 // COMP-28 (Claude Code 2.1.336): every queued prompt is drawn like a sent
-// one, with its own pointer, not dimmed, a blank row between them, and
-// the Queued row under the last.
+// one, with its own pointer, a blank row between them, and the Queued
+// row under the last. The glyph and the text are in the inactive grey
+// (the subtle colour, 246 in the dark theme), not faint (knowledge 14
+// "Queued view", capture footer-parity/claude-code/auto-turn-queued.ansi).
 func TestQueueViewDrawsEachPrompt(t *testing.T) {
 	f, _ := queueFixture(t)
 	rows := f.m.queueRows(80)
@@ -165,6 +168,11 @@ func TestQueueViewDrawsEachPrompt(t *testing.T) {
 	}
 	if strings.Contains(rows[0], "\x1b[2m") {
 		t.Fatalf("queued prompt dimmed: %q", rows[0])
+	}
+	sent := transcript.UserPrompt("fix a", 80, f.m.trOptions(), transcript.UserPromptStyle{Glyph: true})[0]
+	grey := transcript.UserPrompt("fix a", 80, f.m.trOptions(), transcript.UserPromptStyle{Glyph: true, Dim: true, MaxLines: 2})[0]
+	if rows[0] != grey || (!f.m.th.NoColor && rows[0] == sent) {
+		t.Fatalf("queued prompt not in the inactive colour: %q (sent %q)", rows[0], sent)
 	}
 }
 

@@ -404,8 +404,10 @@ func (m *Model) queuedHint() string {
 
 // queueRows renders the queued input under the running activity, as
 // Claude Code 2.1.336 draws it: each queued prompt the way the
-// transcript draws a sent one (`❯ text` on the user band, not dimmed), a
-// queued command as `❯ /name args`, queued `!` input as `! command`, a
+// transcript draws a sent one (`❯ text` on the user band) but with the
+// glyph and the text in the inactive grey (246 on the 237 band in the
+// dark theme, capture footer-parity/claude-code/auto-turn-queued.ansi;
+// a sent prompt's text is 231), a queued command as `❯ /name args`, queued `!` input as `! command`, a
 // blank row between them, and `⎿  Queued · ctrl+x ctrl+s to send now`
 // under the last. The first prompt of a goal set during the turn (`Goal set:
 // <condition>`, not editable) is listed after them.
@@ -428,10 +430,10 @@ func (m *Model) queueRows(w int) []string {
 			add(m.queuedShellRows(strings.TrimPrefix(r.text, "!"), w))
 			continue
 		}
-		add(transcript.UserPrompt(r.text, w, o, transcript.UserPromptStyle{Glyph: true, MaxLines: 2}))
+		add(transcript.UserPrompt(r.text, w, o, transcript.UserPromptStyle{Glyph: true, Dim: true, MaxLines: 2}))
 	}
 	for _, g := range goals {
-		add(transcript.UserPrompt(g, w, o, transcript.UserPromptStyle{Glyph: true, MaxLines: 2}))
+		add(transcript.UserPrompt(g, w, o, transcript.UserPromptStyle{Glyph: true, Dim: true, MaxLines: 2}))
 	}
 	return append(out, m.th.Render(theme.Subtle, "  "+m.g.Gutter+"  Queued"+m.queuedHint()))
 }

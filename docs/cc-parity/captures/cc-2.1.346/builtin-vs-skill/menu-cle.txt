@@ -1,0 +1,14 @@
+
+
+
+
+
+  ❯ /clear                      Probe skill named clear (user skill) (user)
+    /clear                      Start a new session with empty context; loops carry over, and the old one stays in
+                                /resume
+    /code-review                Review the current diff or a PR for bugs
+    /simplify                   Clean up the changed code without changing behavior
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ /cle
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

@@ -1,0 +1,14 @@
+
+
+
+
+
+
+  ❯ /cost                       Probe skill named cost (user skill) (user)
+    /usage (cost)               Show session cost, plan usage, and activity stats
+    /context                    Show what fills the context
+    /resume                     Resume a previous session
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ /cost
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

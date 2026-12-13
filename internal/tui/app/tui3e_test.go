@@ -30,7 +30,7 @@ func TestExternalEditorContext(t *testing.T) {
 		t.Fatal("no response, no context")
 	}
 	got := editorContext("First line\n\nSecond line")
-	want := "# ─── Claude's last response (for reference; removed on save) ───\n" +
+	want := "# ─── sxh's last response (for reference; removed on save) ───\n" +
 		"# First line\n#\n# Second line\n" +
 		"# ─── Write your reply below this line ──────────────────────────\n\n"
 	if got != want {

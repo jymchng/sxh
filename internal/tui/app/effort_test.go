@@ -231,3 +231,48 @@ func TestHubModelAliasHeader(t *testing.T) {
 	f.key("enter")
 	f.has("Unknown model 'nonesuch'. Type /model  to see options")
 }
+
+// TestTypedModelCacheMissConfirm (CMD-06): a typed `/model <name>` that
+// changes the model while the prompt cache is warm asks `Switch model?`
+// first, as Claude Code's typed route does (JIe kind "model"). "No, go
+// back" keeps the model with the system line "Kept model as `X`"; the
+// model in use and a cold cache ask nothing.
+func TestTypedModelCacheMissConfirm(t *testing.T) {
+	f := modelFixture(t)
+	f.assistantReply("a1", "t1", 2, 50)
+	f.command("/model claude-opus-5-5")
+	f.mustContain("Switch model?", "Your next response will be slower and use more tokens",
+		"This conversation is cached for the current model. Switching to", "1. Yes, switch to", "2. No, go back")
+	if n := len(f.link.CallsTo("session.configure")); n != 0 {
+		t.Fatalf("configured before the answer: %d", n)
+	}
+	f.key("down")
+	f.key("enter")
+	if n := len(f.link.CallsTo("session.configure")); n != 0 {
+		t.Fatalf("No switched the model: %d", n)
+	}
+	if f.toastText() != "Kept model as gpt-6-luna" {
+		t.Fatalf("No, go back: toast %q", f.toastText())
+	}
+	f.command("/model claude-opus-5-5")
+	f.key("enter")
+	if ch := configureChanges(t, f.link); ch["model"] != "claude-opus-5-5" {
+		t.Fatalf("yes: %v", ch)
+	}
+
+	// The model in use: nothing to lose, nothing asked.
+	g := modelFixture(t)
+	g.assistantReply("a1", "t1", 2, 50)
+	g.command("/model gpt-6-luna")
+	if g.topID() == cacheMissID {
+		t.Fatalf("the model in use asked:\n%s", g.screen())
+	}
+	// A cold cache does not ask.
+	h := modelFixture(t)
+	h.assistantReply("a1", "t1", 2, 50)
+	h.advance(6 * time.Minute)
+	h.command("/model claude-opus-5-5")
+	if ch := configureChanges(t, h.link); ch["model"] != "claude-opus-5-5" {
+		t.Fatalf("cold cache asked: %v", ch)
+	}
+}

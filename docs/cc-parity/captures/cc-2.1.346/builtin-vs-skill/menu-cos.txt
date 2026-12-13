@@ -1,0 +1,14 @@
+
+
+
+
+
+
+  ❯ /cost                       Probe skill named cost (user skill) (user)
+    /usage (cost)               Show session cost, plan usage, and activity stats
+    /doctor                     Health-check your setup and fix issues: installation, unused extensions, duplicated or
+                                bloated memory files, slow hooks, updates, permissions
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ /cos
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

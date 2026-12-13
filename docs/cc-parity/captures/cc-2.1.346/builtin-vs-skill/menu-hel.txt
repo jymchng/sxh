@@ -1,0 +1,14 @@
+
+
+
+
+
+
+  ❯ /help                       Probe skill named help (user skill) (user)
+    /help                       Show help and available commands
+    /debug                      Turn on debug logging and investigate problems
+    /team-onboarding            Help teammates ramp on Claude Code with a guide from your usage
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ /hel
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
