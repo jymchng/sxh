@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **`CLAUDE_CODE_DISABLE_ATTACHMENTS` and bare mode cut the per-turn notices as Claude Code 2.1.341 does** (OWN-022, MSG-03, LAUNCH-10; live captures cc-2.1.341/disable-attachments). With the variable (alias `SXH_DISABLE_ATTACHMENTS`, any value) a model call carries only the agent types, the environment, the model, the output style and the language, in that order, plus the date, hook context and a compaction's own notices; the deferred tools, the skill listing, MCP instructions, nested memory, plan mode, the task reminder and the token reminders are not sent. In bare mode (`--bare`, `CLAUDE_CODE_SIMPLE`) no notice is sent, the system prompt is Claude Code's bare one (the identity line, `CWD: <dir>`, `Date: <date>`, then any appended text) and the git status is left out. docs/protocol/turns.md.
+- **`bashEditDiff` says `skipped` and `shared` as Claude Code does** (OWN-022, TOOL-73 follow-up). A plain git command that moves the working tree (`git checkout main`, `git stash`, `git pull`, …) is not diffed and its result carries `skipped`; two foreground Bash calls that run in one repository at the same time both carry `shared`. A command moved to the background or interrupted carries no diff. The TUI already draws both notes. docs/protocol/shell.md.
+
 ## v0.1.86 — 2026-12-12 — `sxh config` (sxh only) with `config init`; the mid-input "/" menu, plan rows, tables and the Bash file-change view as Claude Code 2.1.341; cancel before output rewinds the prompt; hook wake-up limits
 
 - **`sxh config`: manage the settings files from the shell (sxh only; owner decision 2026-12-12, D22, CFG-18..23).** A difference from Claude Code, which has no config command and reads the word `config` as a prompt: in sxh `sxh config list` now runs the command, and the "isn't an sxh command" notice no longer applies to `config`.

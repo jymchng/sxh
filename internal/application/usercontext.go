@@ -42,6 +42,11 @@ func (m *workspaceModule) gitStatusContext(ctx context.Context, info agent.TurnI
 			}
 		}
 	}
+	// Simple mode (CLAUDE_CODE_SIMPLE, --bare) sends no git status
+	// (live, Claude Code 2.1.341).
+	if m.s != nil && m.s.repos != nil && m.s.simpleMode(ctx, info.SessionID) {
+		return "", nil
+	}
 	v, ok := gitStatusCache.Load(info.SessionID)
 	if !ok {
 		v, _ = gitStatusCache.LoadOrStore(info.SessionID, readGitStatus(ctx, info.WorkspacePath))

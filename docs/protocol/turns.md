@@ -698,6 +698,27 @@ the session's environment has `CLAUDE_CODE_DISABLE_ATTACHMENTS` (any
 value; alias `SXH_DISABLE_ATTACHMENTS`) or bare mode
 (`CLAUDE_CODE_SIMPLE`, `--bare`), as in Claude Code.
 
+### Notices under `CLAUDE_CODE_DISABLE_ATTACHMENTS` and in bare mode
+
+The same two switches cut the notices (the mid-conversation system
+messages, `api_system` items) of every model call, as Claude Code
+2.1.341 cuts its per-turn attachments (captures
+`docs/cc-parity/captures/cc-2.1.341/disable-attachments`):
+
+| | `CLAUDE_CODE_DISABLE_ATTACHMENTS` (any value) | bare mode (`CLAUDE_CODE_SIMPLE` true, `--bare`) |
+|---|---|---|
+| queued, steered and inter-session messages, task notifications | sent | sent |
+| agent types, environment, model, output style, language | sent, the agent types first | not sent |
+| date | sent | not sent (the system prompt has it) |
+| hook context, pasted-content note, a compaction's restored files, plan file, invoked skills and unloaded tools | sent | sent |
+| deferred tools, MCP instructions, unavailable MCP tools | only in the re-announcement after a compaction | only in the re-announcement after a compaction |
+| skill listing, nested memory, plan mode, task reminder, output style reminder, total tokens reminder, async hook responses, `@` mentions | not sent | not sent |
+| system prompt | unchanged | the identity line, `CWD: <dir>\nDate: <YYYY-MM-DD>`, then the appended text |
+| git status in the first user message | sent | not sent |
+
+A notice that is not sent is not built and not stored. `CLAUDE_CODE_SIMPLE`
+set to a false value (`0`, `false`, `no`, `off`) is not bare mode.
+
 The model gets, before the prompt's text, in Claude Code's words and
 message layout: the first block as a user message of its own, then a
 user message with the other blocks (each ending in a newline), the

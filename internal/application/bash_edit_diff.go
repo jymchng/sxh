@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -29,6 +30,22 @@ import (
 // command and records the difference in the tool result's data as
 // "bashEditDiff": for clients to render and for PostToolUse Bash hooks
 // (tool_response). It is not shown to the model.
+//
+// Three more answers, as Claude Code's Bash tool gives them (2.1.337
+// @88642526, with hostDrawsBashEditDiff off as in the terminal):
+//
+//   - skipped: the whole command is one plain git command that moves the
+//     working tree (editDiffPlainGit); no snapshot is taken and the
+//     result says {"files":[],"moreFiles":0,"skipped":true}. A command
+//     that failed says nothing.
+//   - shared: another diffed foreground command ran in the same
+//     repository while this one did (editDiffEnter); a change made by
+//     either may show under either, so both results carry
+//     "shared":true, also when this one saw no change.
+//   - unavailable: a snapshot or the diff failed.
+//
+// A command moved to the background, and one that was interrupted, get
+// no bashEditDiff.
 //
 // Enablement, as Claude Code's: the environment variable
 // CLAUDE_CODE_BASH_EDIT_DIFF wins; a false from a trusted source (user,
@@ -85,11 +102,78 @@ type EditDiff struct {
 	CreatedFiles []string         `json:"createdFiles,omitempty"`
 	DeletedFiles []string         `json:"deletedFiles,omitempty"`
 	Unavailable  bool             `json:"unavailable,omitempty"`
+	// Shared: another diffed command ran in the repository at the same
+	// time.
+	Shared bool `json:"shared,omitempty"`
+	// Skipped: the command is a plain git command that moves the
+	// working tree; no diff was taken.
+	Skipped bool `json:"skipped,omitempty"`
 }
 
 type editDiffSnap struct {
 	top, tree string
 	at        time.Time
+	// skipped: no snapshot was taken (editDiffPlainGit).
+	skipped bool
+	// run is the call's entry among the repository's running commands.
+	run *editDiffRun
+}
+
+// editDiffTreeMoving are the git subcommands that move the working tree
+// (Claude Code's Oyn).
+const editDiffTreeMoving = "checkout|switch|stash|pull|merge|rebase|reset|restore|clean|cherry-pick|revert"
+
+// editDiffPlainGit matches a command that is nothing but one such git
+// command with up to 16 plain arguments (Claude Code's sOr): its diff
+// is skipped.
+var editDiffPlainGit = regexp.MustCompile(`^[ \t]*(?:sudo[ \t]+)?git[ \t]+(?:` + editDiffTreeMoving + `)(?:[ \t]+[A-Za-z0-9._/@~^][A-Za-z0-9._/@~^-]*){0,16}\s*$`)
+
+// editDiffRun is one running diffed command; shared is set when another
+// ran in the same repository at the same time.
+type editDiffRun struct{ shared bool }
+
+// editDiffRuns are the running diffed commands by repository root
+// (Claude Code's nDe and Vyn).
+var editDiffRuns = struct {
+	sync.Mutex
+	byRepo map[string]map[*editDiffRun]struct{}
+}{byRepo: map[string]map[*editDiffRun]struct{}{}}
+
+// editDiffEnter records a command that starts in the repository at top.
+// When another is running there, all of them are marked shared.
+func editDiffEnter(top string) *editDiffRun {
+	editDiffRuns.Lock()
+	defer editDiffRuns.Unlock()
+	set := editDiffRuns.byRepo[top]
+	if set == nil {
+		set = map[*editDiffRun]struct{}{}
+		editDiffRuns.byRepo[top] = set
+	}
+	run := &editDiffRun{}
+	set[run] = struct{}{}
+	if len(set) > 1 {
+		for r := range set {
+			r.shared = true
+		}
+	}
+	return run
+}
+
+// editDiffLeave removes a command that ended and reports whether it
+// shared the repository.
+func editDiffLeave(top string, run *editDiffRun) bool {
+	if run == nil {
+		return false
+	}
+	editDiffRuns.Lock()
+	defer editDiffRuns.Unlock()
+	if set := editDiffRuns.byRepo[top]; set != nil {
+		delete(set, run)
+		if len(set) == 0 {
+			delete(editDiffRuns.byRepo, top)
+		}
+	}
+	return run.shared
 }
 
 // editDiffs holds the before-snapshots of running calls by call id.
@@ -126,77 +210,115 @@ func (s *Services) bashEditDiffEnabled(ctx context.Context, sessionID, workspace
 	return err == nil && (mode == permissions.ModeAuto || mode == permissions.ModeBypass)
 }
 
-func isShellForeground(c *agent.ToolCallInfo) bool {
+// shellForeground returns the command of a foreground Bash call.
+func shellForeground(c *agent.ToolCallInfo) (command string, ok bool) {
 	if c == nil || c.Name != "Bash" {
-		return false
+		return "", false
 	}
 	var in struct {
-		RunInBackground bool `json:"run_in_background"`
+		Command         string `json:"command"`
+		RunInBackground bool   `json:"run_in_background"`
 	}
 	_ = json.Unmarshal(c.Input, &in)
-	return !in.RunInBackground
+	return in.Command, !in.RunInBackground
 }
 
 // editDiffBefore is a BeforeToolCall hook: it snapshots the working tree.
 func (s *Services) editDiffBefore(ctx context.Context, c *agent.ToolCallInfo) (*tools.Result, error) {
-	if !isShellForeground(c) || c.WorkspacePath == "" || !s.bashEditDiffEnabled(ctx, c.SessionID, c.WorkspacePath) {
+	command, ok := shellForeground(c)
+	if !ok || c.WorkspacePath == "" || !s.bashEditDiffEnabled(ctx, c.SessionID, c.WorkspacePath) {
 		return nil, nil
 	}
-	now := time.Now()
-	editDiffs.Range(func(k, v any) bool { // calls that never finished
-		if now.Sub(v.(editDiffSnap).at) > time.Hour {
-			editDiffs.Delete(k)
-		}
-		return true
-	})
 	dir := c.WorkspacePath
 	if sess, err := s.SessionGet(ctx, c.SessionID); err == nil {
 		dir = SessionCwd(sess)
 	}
+	editDiffStart(ctx, c.CallID, dir, command)
+	return nil, nil
+}
+
+// editDiffStart records the state of the repository of dir before the
+// command of a call runs.
+func editDiffStart(ctx context.Context, callID, dir, command string) {
+	now := time.Now()
+	editDiffs.Range(func(k, v any) bool { // calls that never finished
+		if snap := v.(editDiffSnap); now.Sub(snap.at) > time.Hour {
+			editDiffs.Delete(k)
+			editDiffLeave(snap.top, snap.run)
+		}
+		return true
+	})
 	top, err := gitOut(ctx, dir, nil, "rev-parse", "--show-toplevel")
 	if err != nil {
-		return nil, nil // not a repository: nothing to diff
+		return // not a repository: nothing to diff
 	}
-	snap := editDiffSnap{top: top, at: now}
-	if !tooManyTracked(ctx, top) {
+	snap := editDiffSnap{top: top, at: now, skipped: editDiffPlainGit.MatchString(command)}
+	if !snap.skipped && !tooManyTracked(ctx, top) {
 		snap.tree, _ = worktreeTree(ctx, top)
 	}
-	editDiffs.Store(c.CallID, snap)
-	return nil, nil
+	snap.run = editDiffEnter(top)
+	editDiffs.Store(callID, snap)
 }
 
 // editDiffAfter is an AfterToolCall hook: it records the diff.
 func (s *Services) editDiffAfter(ctx context.Context, c *agent.ToolCallInfo, res *tools.Result) {
-	if c == nil || res == nil {
+	if c == nil {
 		return
 	}
-	v, ok := editDiffs.LoadAndDelete(c.CallID)
+	editDiffFinish(ctx, c.CallID, res)
+}
+
+// editDiffFinish puts the bashEditDiff of a finished call in its result.
+func editDiffFinish(ctx context.Context, callID string, res *tools.Result) {
+	v, ok := editDiffs.LoadAndDelete(callID)
 	if !ok {
 		return
 	}
 	snap := v.(editDiffSnap)
-	var d EditDiff
+	shared := editDiffLeave(snap.top, snap.run)
+	if res == nil || ctx.Err() != nil {
+		return // interrupted
+	}
+	if b, _ := res.Data["backgrounded"].(bool); b {
+		return // the command still runs
+	}
+	set := func(d EditDiff) {
+		if d.Files == nil {
+			d.Files = []EditDiffFile{}
+		}
+		if res.Data == nil {
+			res.Data = map[string]any{}
+		}
+		res.Data[BashEditDiffKey] = d
+	}
+	if snap.skipped {
+		if !res.IsError {
+			set(EditDiff{Skipped: true})
+		}
+		return
+	}
 	after := ""
 	if snap.tree != "" {
 		after, _ = worktreeTree(ctx, snap.top)
 	}
-	if snap.tree == "" || after == "" {
-		d = EditDiff{Files: []EditDiffFile{}, Unavailable: true}
-	} else if snap.tree == after {
-		return // nothing changed
-	} else {
+	if ctx.Err() != nil {
+		return
+	}
+	var d EditDiff
+	switch {
+	case snap.tree == "" || after == "":
+		d = EditDiff{Unavailable: true}
+	case snap.tree != after:
 		var err error
 		if d, err = treeDiff(ctx, snap.top, snap.tree, after); err != nil {
-			d = EditDiff{Files: []EditDiffFile{}, Unavailable: true}
-		}
-		if len(d.ChangedFiles) == 0 && !d.Unavailable {
-			return
+			d = EditDiff{Unavailable: true}
 		}
 	}
-	if res.Data == nil {
-		res.Data = map[string]any{}
+	if len(d.ChangedFiles) == 0 && !d.Unavailable && !shared {
+		return // nothing changed
 	}
-	res.Data[BashEditDiffKey] = d
+	d.Shared = shared
+	set(d)
 }
 
 func gitOut(ctx context.Context, dir string, env []string, args ...string) (string, error) {

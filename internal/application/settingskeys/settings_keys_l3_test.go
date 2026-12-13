@@ -443,6 +443,12 @@ func TestSettingsBashEditDiff(t *testing.T) {
 	if files, _ := d["files"].([]any); len(files) != 2 {
 		t.Fatalf("files: %v", d["files"])
 	}
+	// OWN-022: a plain git command that moves the working tree is not
+	// diffed; its result says so (Claude Code's skipped).
+	c = run(map[string]any{"permissions": allow, "bashEditDiffEnabled": true}, "git checkout .")
+	if d, _ := c["bashEditDiff"].(map[string]any); d["skipped"] != true || len(d) != 3 {
+		t.Fatalf("git checkout .: bashEditDiff %v", c["bashEditDiff"])
+	}
 	if err := os.MkdirAll(filepath.Join(h.ws, ".claude"), 0o755); err != nil {
 		t.Fatal(err)
 	}

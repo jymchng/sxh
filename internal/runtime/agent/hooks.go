@@ -65,6 +65,15 @@ type ModelSettings struct {
 	// OutputStyle: a non-default output style is active (the prompt's
 	// opening line follows).
 	OutputStyle bool
+	// Bare: a main conversation gets Claude Code's bare prompt (simple
+	// mode: CLAUDE_CODE_SIMPLE, --bare) in place of the default one: the
+	// identity line, then BarePlace ("CWD: <dir>\nDate: <date>"; left
+	// out with ExcludeDynamic, as Claude Code does). The static part,
+	// the session's sections and the context sections are not sent;
+	// System and SystemAppend still follow. It has no effect with
+	// SystemReplace or Subagent.
+	Bare      bool
+	BarePlace string
 	// MaxTokens is the output limit of the call (providers.OutputLimit:
 	// the model's default, or CLAUDE_CODE_MAX_OUTPUT_TOKENS capped at the
 	// model's upper limit); 0 = providers.ModelOutputLimit of Model. A
@@ -238,6 +247,15 @@ type Notice struct {
 	Build func(ctx context.Context, info TurnInfo, announced string) (text, state string, err error)
 }
 
+// NoticeGate chooses the notices of one model call. It is asked once
+// per call (afterCompaction: the view starts with a compaction and
+// nothing was announced since) and answers nil for "every notice, as
+// registered" or a function asked for each notice: send=false leaves
+// the notice out without building it (its state stays what it was),
+// and order replaces Notice.Order for this call. Claude Code's
+// CLAUDE_CODE_DISABLE_ATTACHMENTS and simple mode are gates.
+type NoticeGate func(ctx context.Context, info TurnInfo, afterCompaction bool) func(kind string, order int) (newOrder int, send bool)
+
 // Orders of the notices, as Claude Code folds its attachments.
 const (
 	NoticeOrderHookStart       = 5
@@ -289,6 +307,9 @@ type Hooks struct {
 	// to leave the notice out of the request (its state still counts as
 	// announced). They run in order, each on the text the last answered.
 	NoticeFilters []func(ctx context.Context, info TurnInfo, kind, text string) string
+	// NoticeGates choose the notices of a model call before any is built
+	// (see NoticeGate).
+	NoticeGates []NoticeGate
 	// ContextBuilders append system-prompt sections before every call.
 	ContextBuilders []ContextBuilder
 	// UserContext builders give the blocks Claude Code puts at the start
@@ -384,6 +405,7 @@ func (h *Hooks) Merge(o *Hooks) *Hooks {
 		out.Static = append(out.Static, x.Static...)
 		out.Notices = append(out.Notices, x.Notices...)
 		out.NoticeFilters = append(out.NoticeFilters, x.NoticeFilters...)
+		out.NoticeGates = append(out.NoticeGates, x.NoticeGates...)
 		out.Sections = append(out.Sections, x.Sections...)
 		out.AtToolRoundBoundary = append(out.AtToolRoundBoundary, x.AtToolRoundBoundary...)
 		out.BeforeModelCall = append(out.BeforeModelCall, x.BeforeModelCall...)
