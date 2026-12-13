@@ -57,5 +57,4 @@ item:" block.
 
 sxh: `internal/cli/purge.go`; tests `TestPurgeProject`,
 `TestPurgeLinkedAndUnreadableFolders`. sxh keeps no
-`state/deleted-transcripts` record: what a failed purge left is found
-again by the next run from the folders themselves.
+`state/deleted-transcripts` record and prints no such line.
