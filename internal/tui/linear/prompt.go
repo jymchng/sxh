@@ -81,6 +81,7 @@ type asking struct {
 	answers  map[string]any // question: collected answers
 	other    bool           // the next line is free text for the current question
 	feedback bool           // plan: the next line is rejection feedback
+	elicit   *elicitation   // an MCP input request (elicit.go)
 }
 
 // current returns the oldest pending prompt in s, or nil.
@@ -128,6 +129,13 @@ func (p *Printer) current(s *state.Session) *asking {
 		}
 		return &asking{key: key, in: in, answers: map[string]any{}}
 	}
+	if in := pendingElicitation(s); in != nil {
+		key := "interaction:" + in.ID
+		if p.ask != nil && p.ask.key == key {
+			return p.ask
+		}
+		return &asking{key: key, in: interaction{ID: in.ID, Kind: state.KindElicitation}, elicit: newElicitation(in)}
+	}
 	return nil
 }
 
@@ -151,6 +159,8 @@ func (p *Printer) Pending() bool { return p.ask != nil }
 func (p *Printer) printPrompt(s *state.Session) {
 	ask := p.ask
 	switch {
+	case ask.elicit != nil:
+		p.printElicitation()
 	case ask.approval != nil:
 		a := ask.approval
 		subject := a.Tool
@@ -278,6 +288,9 @@ func (p *Printer) Input(s *state.Session, line string) (r *Reply, handled bool) 
 	line = strings.TrimSpace(line)
 	if ask == nil || strings.HasPrefix(line, "/") {
 		return nil, false
+	}
+	if ask.elicit != nil {
+		return p.inputElicitation(line), true // an empty line keeps a default or skips a field
 	}
 	if line == "" {
 		return nil, true
