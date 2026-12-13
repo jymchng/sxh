@@ -94,6 +94,11 @@ func (a Agents) DedupeWindow() time.Duration {
 // (agents.auto_name, default true).
 func (a Agents) AutoNameOn() bool { return a.AutoName == nil || *a.AutoName }
 
+// JobStateDetailOn reports whether the model writes the detail of a
+// background session's state.json (agents.job_state_detail, default
+// true).
+func (a Agents) JobStateDetailOn() bool { return a.JobStateDetail == nil || *a.JobStateDetail }
+
 // DefaultAgentsStallAfter is the default of agents.stall_after_seconds.
 const DefaultAgentsStallAfter = 120 * time.Second
 

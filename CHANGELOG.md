@@ -25,7 +25,7 @@
 - **`/cd` loads the folder's CLAUDE.md and AGENTS.md** (CMD-41, D346-18). A shell command whose working directory was deleted is refused with Claude Code's text, and the session goes on.
 - **`Prompt is too long · compacted, but the request is still about Nk tokens, over the Mk context limit`** (SESS-10, D346-06) when a request is still too long after a compaction.
 - **`/btw`: `f` no longer asks the question twice** (CMD-26, D346-26): the fork gets the question, the answer, and a reminder to pick up from the answer.
-- **`jobs/<short>/state.json` as Claude Code writes it** (STORE-08, OWN-036): states `working`, `blocked`, `done`, `failed`, `stopped`, tempo, `needs`, and for a background session a `detail` written by the small, fast model with Claude Code's classifier request.
+- **`jobs/<short>/state.json` as Claude Code writes it** (STORE-08, OWN-036): states `working`, `blocked`, `done`, `failed`, `stopped`, tempo, `needs`, and for a background session a `detail` written by the small, fast model with Claude Code's classifier request (daemon key `agents.job_state_detail`, default on).
 - **`CLAUDE_CODE_PROJECT_DIR_NAME`** (OWN-039; alias `SXH_PROJECT_DIR_NAME`) names the project's storage folder, read from each session's environment.
 - **`CLAUDE_CODE_GOAL_CHECKIN_MINUTES`** (BG-30; alias `SXH_GOAL_CHECKIN_MINUTES`) sets the first Goal check-in. The model's `SetGoal`, `GetGoal` and `PauseGoal` tools are offered only with `daemon.goals.modelTools`, off by default as in Claude Code 2.1.346 (CONF-97).
 - **iTerm2 teammate panes** (CONF-179, OWN-035): `teammateMode` `auto` and `iterm2` open a teammate in an iTerm2 split with Claude Code's `it2` command sequence and fallback notices.

@@ -123,6 +123,11 @@ func (d *Daemon) start(t testing.TB) {
 	// unless a test turns it on.
 	noName := false
 	cfg.Agents.AutoName = &noName
+	// The model-written state.json detail of a background session
+	// (OWN-036) is a model call at each turn end, for the same reason
+	// off unless a test turns it on.
+	noDetail := false
+	cfg.Agents.JobStateDetail = &noDetail
 	// Scripted fake subagents end with their report as plain text:
 	// SubagentHandback (interactive sessions) is off unless a test turns
 	// it on.

@@ -388,9 +388,9 @@ func TestSettingsWorktreeBgIsolation(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(h.ws, "new.txt")); err == nil {
 		t.Fatal("file written")
 	}
-	write(map[string]any{"permissions": allow["permissions"], "worktree": map[string]any{"bgIsolation": "none"}})
+	r = write(map[string]any{"permissions": allow["permissions"], "worktree": map[string]any{"bgIsolation": "none"}})
 	if _, err := os.Stat(filepath.Join(h.ws, "new.txt")); err != nil {
-		t.Fatal("bgIsolation none: write refused")
+		t.Fatalf("bgIsolation none: write refused: %+v", r.Messages[len(r.Messages)-1])
 	}
 }
 

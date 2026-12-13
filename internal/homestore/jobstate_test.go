@@ -139,8 +139,10 @@ func TestJobStateWaitingForAPermission(t *testing.T) {
 // model is asked for the detail alone.
 func TestJobStateOfABackgroundSessionIsWrittenByTheModel(t *testing.T) {
 	defer homestore.SetJobTimings(30*time.Millisecond, 200*time.Millisecond, time.Hour)()
+	on := true
 	e := setup(t, func(c *config.Config) {
 		c.Permissions.Rules = []config.RuleConfig{{Tools: []string{"Bash"}, Effect: "allow"}}
+		c.Agents.JobStateDetail = &on // daemontest turns it off
 	})
 	if err := e.c.Do(ctx(t), "session.configure", map[string]any{"session_id": e.sid, "background": "true"}, nil); err != nil {
 		t.Fatal(err)
