@@ -126,6 +126,12 @@ type Expect struct {
 	Model             string   `json:"model,omitempty"`
 	MessagesMin       int      `json:"messages_min,omitempty"`
 	LastUserContains  string   `json:"last_user_contains,omitempty"`
+	// ConversationContains and ConversationNotContains look at the text
+	// of every user and assistant message of the request (not the
+	// system prompt or tool results): what the model is given of the
+	// conversation so far.
+	ConversationContains    string `json:"conversation_contains,omitempty"`
+	ConversationNotContains string `json:"conversation_not_contains,omitempty"`
 }
 
 var errorKinds = map[string]providers.ErrorKind{
@@ -428,6 +434,21 @@ func (e *Expect) check(req providers.Request, sel selection) string {
 	}
 	if e.LastUserContains != "" && !strings.Contains(sel.input, e.LastUserContains) {
 		return fmt.Sprintf("turn input %q does not contain %q", sel.input, e.LastUserContains)
+	}
+	if e.ConversationContains != "" || e.ConversationNotContains != "" {
+		var conv strings.Builder
+		for _, m := range req.Messages {
+			if m.Role == providers.RoleUser || m.Role == providers.RoleAssistant {
+				conv.WriteString(m.Text())
+				conv.WriteString("\n")
+			}
+		}
+		if e.ConversationContains != "" && !strings.Contains(conv.String(), e.ConversationContains) {
+			return fmt.Sprintf("the conversation does not contain %q", e.ConversationContains)
+		}
+		if e.ConversationNotContains != "" && strings.Contains(conv.String(), e.ConversationNotContains) {
+			return fmt.Sprintf("the conversation contains %q", e.ConversationNotContains)
+		}
 	}
 	return ""
 }

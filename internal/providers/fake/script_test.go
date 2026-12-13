@@ -381,6 +381,31 @@ func TestScriptExpectations(t *testing.T) {
 	}
 }
 
+// conversation_contains / conversation_not_contains read the user and
+// assistant messages of the request (tests/tui's cancel-rewind scenario:
+// a prompt cancelled before any output is not sent again).
+func TestScriptConversationExpectations(t *testing.T) {
+	f := New("m1")
+	f.SetScript(mustScript(t, `{"rules": [
+		{"match": "^has", "steps": [{"text": ["ok"], "expect": {"conversation_contains": "earlier prompt"}}]},
+		{"match": "^lacks", "steps": [{"text": ["ok"], "expect": {"conversation_not_contains": "earlier prompt"}}]}]}`))
+	with := providers.Request{Model: "m1", System: "earlier prompt in the system text does not count", Messages: []providers.Message{userMsg("earlier prompt"), userMsg("has it")}}
+	without := providers.Request{Model: "m1", System: "earlier prompt in the system text does not count", Messages: []providers.Message{userMsg("has it")}}
+	if r := call(t, f, with); r.err != nil || r.text != "ok" {
+		t.Fatalf("conversation_contains satisfied: %+v", r)
+	}
+	if r := call(t, f, without); r.err == nil || !strings.Contains(r.err.Error(), `fake: expectation failed: the conversation does not contain "earlier prompt"`) {
+		t.Fatalf("conversation_contains: %v", r.err)
+	}
+	with.Messages[1], without.Messages[0] = userMsg("lacks it"), userMsg("lacks it")
+	if r := call(t, f, without); r.err != nil || r.text != "ok" {
+		t.Fatalf("conversation_not_contains satisfied: %+v", r)
+	}
+	if r := call(t, f, with); r.err == nil || !strings.Contains(r.err.Error(), `fake: expectation failed: the conversation contains "earlier prompt"`) {
+		t.Fatalf("conversation_not_contains: %v", r.err)
+	}
+}
+
 func TestScriptJSONRoundTrip(t *testing.T) {
 	full := &Script{
 		Models: []string{"sxh-fake-1", "sxh-fake-large"},

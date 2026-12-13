@@ -161,6 +161,37 @@
       ]
     },
     {
+      "name": "stall",
+      "match": "^e2e stall",
+      "steps": [
+        {
+          "text": ["This turn is cancelled before any output: never-shown-stall-marker."],
+          "hold": "stall",
+          "hold_at": 0
+        }
+      ]
+    },
+    {
+      "name": "after-stall",
+      "match": "^e2e after-stall",
+      "steps": [
+        {
+          "text": ["After-stall-clean-marker."],
+          "expect": {"conversation_not_contains": "cancelled-prompt-marker"}
+        }
+      ]
+    },
+    {
+      "name": "after-interrupt",
+      "match": "^e2e after-interrupt",
+      "steps": [
+        {
+          "text": ["After-interrupt-kept-marker."],
+          "expect": {"conversation_contains": "kept-prompt-marker"}
+        }
+      ]
+    },
+    {
       "name": "resize",
       "match": "^e2e resize",
       "steps": [
