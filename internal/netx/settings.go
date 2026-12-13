@@ -1,6 +1,7 @@
 package netx
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -20,6 +21,13 @@ type Settings struct {
 	ProxySource string
 	// NoProxy is the raw bypass list (see Bypass).
 	NoProxy string
+	// ProxyRefused: the environment names a proxy that is not an http
+	// or https URL (a SOCKS proxy, or a host:port left unrepaired with
+	// CLAUDE_CODE_DISABLE_PROXY_SCHEME_REPAIR). As in Claude Code,
+	// nothing fails at start: every request that would go through the
+	// proxy is refused with ErrProxyNotHTTP, and requests NO_PROXY
+	// covers go direct.
+	ProxyRefused bool
 
 	// ExtraCACerts is a PEM file of certificates trusted besides the
 	// system store; ExtraCASource names its variable.
@@ -104,6 +112,12 @@ func FromEnv(lookup Lookup, cfg Config) (Settings, error) {
 	if raw == "" && strings.TrimSpace(cfg.Proxy) != "" {
 		raw, src = strings.TrimSpace(cfg.Proxy), "network.proxy"
 	}
+	if raw != "" && src != "network.proxy" && (isSOCKS(raw) || !strings.Contains(raw, "://") && envTruthy(lookup, EnvDisableProxySchemeRepair)) {
+		// Claude Code refuses such a proxy per request, not at start.
+		s.ProxyRefused, s.ProxySource = true, src
+		s.Warnings = append(s.Warnings, fmt.Sprintf("%s is not an http or https URL: requests that would go through the proxy are not sent", src))
+		raw = ""
+	}
 	if raw != "" {
 		u, repaired, err := ParseProxyURL(raw)
 		if err != nil {
@@ -187,6 +201,25 @@ func mergeNoProxy(lookup Lookup, cfg string) string {
 		return upper
 	}
 	return strings.TrimSpace(cfg)
+}
+
+// EnvDisableProxySchemeRepair is Claude Code's
+// CLAUDE_CODE_DISABLE_PROXY_SCHEME_REPAIR: a proxy variable written as
+// host:port is not read as http://host:port.
+const EnvDisableProxySchemeRepair = "CLAUDE_CODE_DISABLE_PROXY_SCHEME_REPAIR"
+
+// ErrProxyNotHTTP refuses a request that would go through a proxy that
+// is not an http or https URL, with Claude Code's text.
+var ErrProxyNotHTTP = errors.New("The proxy setting (HTTPS_PROXY or ALL_PROXY) is not an http or https URL, so this request was not sent.")
+
+func isSOCKS(raw string) bool {
+	i := strings.Index(raw, "://")
+	return i > 0 && strings.HasPrefix(strings.ToLower(raw[:i]), "socks")
+}
+
+func envTruthy(lookup Lookup, name string) bool {
+	v, ok := lookup(name)
+	return ok && truthy(v)
 }
 
 // ParseProxyURL checks a proxy setting. A value without a scheme gets

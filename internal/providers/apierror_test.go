@@ -77,8 +77,34 @@ func TestDescribeAPIError(t *testing.T) {
 		{
 			name:  "permission denied (403)",
 			err:   refusal(t, anthropicURL, 403, anthropicBody("permission_error", "Your API key does not have permission to use the specified resource."), reqID),
-			text:  "Fix external API key · API Error: 403 Your API key does not have permission to use the specified resource.",
+			text:  "API Error: 403 Your API key does not have permission to use the specified resource.",
+			class: "unknown", status: 403, requestID: "req_011CXYZ",
+		},
+		{
+			// D346-20: no key advice for a refusal that is not about
+			// the credentials (Claude Code 2.1.346, probe 2026-12-13).
+			name:  "blocked IP address (403)",
+			err:   refusal(t, anthropicURL, 403, anthropicBody("permission_error", "Request not allowed: your IP address is blocked by your organization's IP allowlist"), reqID),
+			text:  "API Error: 403 Request not allowed: your IP address is blocked by your organization's IP allowlist",
+			class: "unknown", status: 403, requestID: "req_011CXYZ",
+		},
+		{
+			name:  "authentication refused with 403",
+			err:   refusal(t, anthropicURL, 403, anthropicBody("authentication_error", "This credential is not allowed here"), reqID),
+			text:  "Fix external API key · API Error: 403 This credential is not allowed here",
 			class: "authentication_failed", status: 403, requestID: "req_011CXYZ",
+		},
+		{
+			name:  "another vendor's 403 about the key",
+			err:   refusal(t, "https://api.openai.com/v1/chat/completions", 403, `{"error":{"message":"This API key is not allowed to use the model.","code":"forbidden"}}`, nil),
+			text:  "Fix external API key · API Error: 403 This API key is not allowed to use the model.",
+			class: "authentication_failed", status: 403,
+		},
+		{
+			name:  "another vendor's 403 about the country",
+			err:   refusal(t, "https://api.openai.com/v1/chat/completions", 403, `{"error":{"message":"Country, region, or territory not supported","code":"unsupported_country_region_territory"}}`, nil),
+			text:  "API Error: 403 Country, region, or territory not supported",
+			class: "unknown", status: 403,
 		},
 		{
 			name: "region or network blocked at the edge (403)",

@@ -240,6 +240,7 @@ var Aliases = []Alias{
 	{"SXH_MCP_ALLOWLIST_ENV", "CLAUDE_CODE_MCP_ALLOWLIST_ENV", Read, "1: a stdio MCP server starts with a baseline environment (HOME, LOGNAME, PATH, SHELL, TERM, USER) and its own env, not the daemon's whole environment"},
 	{"SXH_MCP_TOOL_IDLE_TIMEOUT", "CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT", Read, "milliseconds an MCP tool call may stay without a response or a progress notification (0 disables; default 5 minutes for a remote server, 30 for a stdio one; a server's own timeout wins)"},
 	{"SXH_MAX_MCP_DESCRIPTION_LENGTH", "CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH", Read, "the longest MCP tool description sent to the model, in characters (default 4096 upfront and 16384 through tool search)"},
+	{"SXH_DISABLE_PROXY_SCHEME_REPAIR", "CLAUDE_CODE_DISABLE_PROXY_SCHEME_REPAIR", Read, "1: a proxy variable written as host:port is not read as http://host:port; requests that would go through it are refused, as for any proxy that is not an http or https URL"},
 	{"SXH_GLOB_TIMEOUT_SECONDS", "CLAUDE_CODE_GLOB_TIMEOUT_SECONDS", Read, "Grep's time limit in seconds (default 20, 60 under WSL; at most 600)"},
 	// Instruction files and auto memory.
 	{"SXH_DISABLE_CLAUDE_MDS", "CLAUDE_CODE_DISABLE_CLAUDE_MDS", Read, "load no instruction file (AGENTS.md, CLAUDE.md, rules) for the session"},

@@ -163,8 +163,8 @@ func TestEnvsLayersAndFiles(t *testing.T) {
 func TestEnvsBadProxyFails(t *testing.T) {
 	envs := NewEnvs(Config{}, noEnv, func() *Network { return New(Settings{}) })
 	e, w := envs.For([]EnvLayer{{Label: "project", Values: map[string]string{"HTTPS_PROXY": "socks5://127.0.0.1:1"}}})
-	if e.Err() == nil || len(w) == 0 {
-		t.Fatal("no error for a SOCKS proxy")
+	if e.Err() != nil || len(w) == 0 {
+		t.Fatalf("a SOCKS proxy: err %v, warnings %q (refused per request, fact 01:36)", e.Err(), w)
 	}
 	ctx := WithEnv(context.Background(), e)
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "http://127.0.0.1:1/", nil)

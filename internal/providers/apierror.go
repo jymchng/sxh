@@ -213,6 +213,14 @@ func describe(pe *Error, chain error, display ModelDisplayFunc) APIErrorMessage 
 		return APIErrorMessage{Text: TextInvalidAPIKey, Error: "authentication_failed"}
 	case status == 403 && pe.Edge && pe.Anthropic && firstPartyHost(pe.Host) && !hasErrorType(raw):
 		return APIErrorMessage{Text: TextNetworkEdgeBlocked, Error: "invalid_request", APIError: "network_edge_blocked"}
+	case status == http.StatusForbidden && !aboutCredentials(pe, lower):
+		// Claude Code 2.1.346: no sign-in advice when the API refuses
+		// a request for another reason than the credentials (a blocked
+		// IP address, a permission the key lacks): a 403
+		// permission_error reads as the plain API error, where 2.1.345
+		// said "Failed to authenticate. API Error: 403 …" (probe
+		// 2026-12-13, captures/cc-2.1.346/api-refusals).
+		return APIErrorMessage{Text: APIErrorPrefix + ": " + httpDetail(pe, status, raw), Error: "unknown"}
 	case status == http.StatusUnauthorized || status == http.StatusForbidden:
 		// Claude Code: "Please run /login · API Error: 401 …". sxh has
 		// no login: its key is external, so Claude Code's own remedy
@@ -272,6 +280,20 @@ var (
 	htmlTitleRe     = regexp.MustCompile(`(?is)<title>([^<]+)</title>`)
 	htmlRe          = regexp.MustCompile(`(?i)<!DOCTYPE html|<html\b`)
 )
+
+// credentialsRe matches a refusal that is about the credentials.
+var credentialsRe = regexp.MustCompile(`api[ _-]?key|auth|token|credential|log ?in|sign ?in|expired|revoked`)
+
+// aboutCredentials reports whether a 403 is about the key or the
+// sign-in, so fixing the key can help: an Anthropic-style body says so
+// with its error type (authentication_error; permission_error and the
+// others are not), any other body with its words.
+func aboutCredentials(pe *Error, lower string) bool {
+	if t := pe.bodyErrorType(); t != "" && strings.HasSuffix(t, "_error") {
+		return t == "authentication_error"
+	}
+	return lower == "" || credentialsRe.MatchString(lower)
+}
 
 func promptTooLong(pe *Error, status int, raw string) bool {
 	if status != 0 && status != 400 && status != 413 && status != 422 {

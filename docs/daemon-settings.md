@@ -478,7 +478,7 @@ Comparison with Claude Code, row by row:
 
 | Key | Environment (first set wins) | Default | Meaning |
 |---|---|---|---|
-| `proxy` | `https_proxy`, `HTTPS_PROXY`, `http_proxy`, `HTTP_PROXY` | none | One `http://` or `https://` proxy for every request, credentials allowed (`http://user:pass@host:port`). A value without a scheme is read as `http://`. SOCKS is refused at start-up (as in Claude Code). `ALL_PROXY` is not read. |
+| `proxy` | `https_proxy`, `HTTPS_PROXY`, `http_proxy`, `HTTP_PROXY` | none | One `http://` or `https://` proxy for every request, credentials allowed (`http://user:pass@host:port`). A value without a scheme is read as `http://` (not with `CLAUDE_CODE_DISABLE_PROXY_SCHEME_REPAIR=1`). A SOCKS proxy in the environment is refused request by request, as in Claude Code: "The proxy setting (HTTPS_PROXY or ALL_PROXY) is not an http or https URL, so this request was not sent."; hosts in `NO_PROXY` still go direct. A SOCKS `network.proxy` is refused at start-up. `ALL_PROXY` is not read. |
 | `noProxy` | `NO_PROXY`, `noProxy` (joined when both are set) | none | Hosts reached directly: `*`, `host`, `.domain` or `*.domain` (with subdomains), `host:port`, IP, CIDR; separated by commas or spaces. Loopback addresses are proxied unless listed here. |
 | `extraCaCerts` | `SXH_EXTRA_CA_CERTS`, `NODE_EXTRA_CA_CERTS` | none | PEM file of CAs trusted besides the system store (`SSL_CERT_FILE`, `SSL_CERT_DIR` change the system store). |
 | `certStore` | `SXH_CERT_STORE`, `CLAUDE_CODE_CERT_STORE` | system store | Accepted for compatibility; both sources mean the system store. |
@@ -597,8 +597,9 @@ configured `baseUrl`, `ANTHROPIC_BASE_URL`. Sessions whose network
 settings agree share one transport (and its connection pool); a changed
 settings file takes effect from the session's next turn (remote MCP
 servers: from their next connection). An unusable proxy in a project's
-settings (a SOCKS URL) makes that project's requests fail with the
-variable's name, and is logged; other workspaces are unaffected. The
+settings makes that project's requests fail (a SOCKS URL with Claude
+Code's "not an http or https URL" text, any other with the variable's
+name), and is logged; other workspaces are unaffected. The
 same `env` still reaches the project's shell commands (sxh's files;
 Claude Code's project files are read for the network variables only).
 
@@ -830,6 +831,7 @@ the source uses a Claude Code name that has no entry.
 | `SXH_MCP_ALLOWLIST_ENV` | `CLAUDE_CODE_MCP_ALLOWLIST_ENV` | reads | 1: a stdio MCP server starts with a baseline environment (HOME, LOGNAME, PATH, SHELL, TERM, USER) and its own env, not the daemon's whole environment |
 | `SXH_MCP_TOOL_IDLE_TIMEOUT` | `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT` | reads | milliseconds an MCP tool call may stay without a response or a progress notification (0 disables; default 5 minutes for a remote server, 30 for a stdio one; a server's own timeout wins) |
 | `SXH_MAX_MCP_DESCRIPTION_LENGTH` | `CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH` | reads | the longest MCP tool description sent to the model, in characters (default 4096 upfront and 16384 through tool search) |
+| `SXH_DISABLE_PROXY_SCHEME_REPAIR` | `CLAUDE_CODE_DISABLE_PROXY_SCHEME_REPAIR` | reads | 1: a proxy variable written as host:port is not read as http://host:port; requests that would go through it are refused, as for any proxy that is not an http or https URL |
 
 Reconciled names: `SXH_MAX_RETRIES`, `SXH_CERT_STORE`, `SXH_CLIENT_CERT`,
 `SXH_CLIENT_KEY`, `SXH_CLIENT_KEY_PASSPHRASE`,

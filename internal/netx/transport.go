@@ -33,7 +33,7 @@ func New(s Settings) *Network {
 	tlsCfg, _, tlsWarnings := buildTLS(s)
 	dialer := &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}
 	t := &http.Transport{
-		Proxy:                 func(r *http.Request) (*url.URL, error) { return s.ProxyFor(r.URL), nil },
+		Proxy:                 func(r *http.Request) (*url.URL, error) { return s.proxyFunc(r.URL) },
 		DialContext:           dialer.DialContext,
 		TLSClientConfig:       tlsCfg,
 		ForceAttemptHTTP2:     true,
