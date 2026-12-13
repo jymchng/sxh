@@ -712,6 +712,7 @@ the source uses a Claude Code name that has no entry.
 | `SXH_IDE_SKIP_VALID_CHECK` | `CLAUDE_CODE_IDE_SKIP_VALID_CHECK` | reads | every running editor counts as valid for /ide, whatever its workspace |
 | `SXH_IDE_SKIP_AUTO_INSTALL` | `CLAUDE_CODE_IDE_SKIP_AUTO_INSTALL` | reads | /ide never installs the editor extension (as autoInstallIdeExtension false) |
 | `SXH_DISABLE_UNCHECKED_ACTIONS_ERROR` | `CLAUDE_CODE_DISABLE_UNCHECKED_ACTIONS_ERROR` | reads | -p: calls auto mode could not check do not make the result an error (exit 0) |
+| `SXH_ANTHROPIC_UNIX_SOCKET` | `ANTHROPIC_UNIX_SOCKET` | read | sxh self-hosted-runner: refused together with --nested-model-access, as in Claude Code (sxh sends no model calls through it) |
 | `SXH_DISABLE_WORKFLOWS` | `CLAUDE_CODE_DISABLE_WORKFLOWS` | reads | remove the Workflow tool and /workflows (settings.disableWorkflows) |
 | `SXH_WORKFLOWS` | `CLAUDE_CODE_WORKFLOWS` | reads | 0 or false turns dynamic workflows off |
 | `SXH_WORKFLOW_MAX_CONCURRENT_AGENTS` | `CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS` | reads | agents a workflow runs at once (1 to 256; default min(16, max(2, CPUs-2))) |
