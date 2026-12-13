@@ -54,8 +54,9 @@ func ParseLevel(s string) string {
 }
 
 // Description is the skill's description (Claude Code Ai, without the
-// ultra parts: the cloud review is not available in sxh).
-const Description = "Review the current diff, or a PR number/branch/path target, for correctness bugs (plus broken CLAUDE.md rules and cleanups where the model's recipe covers them; see /simplify) at the effort level given first, before any target (low|medium|high|xhigh|max: from few high-confidence findings to many, some uncertain); with no level given, it reuses the level you typed last. Pass --comment to post findings as inline PR comments, or --fix to apply them to the working tree after the review. Pass --max-findings <n> to report up to n findings, or --max-findings all for every finding. The choice stays until you pass --max-findings default."
+// ultra parts: the cloud review is not available in sxh), in the words
+// of 2.1.346's skill list.
+const Description = "Review the current diff, or a PR number/branch/path target, for correctness bugs (plus, from medium up on most models, broken CLAUDE.md rules; for cleanups, see /simplify) at the effort level given first, before any target (low|medium|high|xhigh|max: from few high-confidence findings to many, some uncertain); with no level given, it reuses the level you typed last. Pass --comment to post findings as inline PR comments, or --fix to apply them to the working tree after the review. Pass --max-findings <n> to report up to n findings, or --max-findings all for every finding. The choice stays until you pass --max-findings default."
 
 // WhenToUse is the skill's when_to_use (Claude Code xi).
 const WhenToUse = "Use the max level only when the user, or instructions such as CLAUDE.md or a skill, explicitly ask for it, never on your own judgment: it is the costliest level and starts many reviewer subagents."
@@ -315,26 +316,17 @@ var cells = map[string]map[string]Cell{
 		"xhigh":  {ID: "bugs-conventions-xhigh-v1", MeasuredExternal: true},
 		"max":    {ID: "bugs-conventions-max-v1"},
 	},
-	FamilySonnet5: {
-		"low":    {ID: "low-sonnet5", ModelEffort: "medium"},
-		"medium": {ID: "medium"},
-		"high":   {ID: "high", FinderBudgetHint: true},
-		"xhigh":  {ID: "xhigh", FinderBudgetHint: true},
-		"max":    {ID: "max", FinderBudgetHint: true},
-	},
-	FamilyOpus48: {
-		"low":    {ID: "o48-low-v1", MeasuredExternal: true},
-		"medium": {ID: "o48-med-v1", MeasuredExternal: true},
-		"high":   {ID: "o48-high-v1", MeasuredExternal: true},
-		"xhigh":  {ID: "o48-xhigh-v1", MeasuredExternal: true},
-		"max":    {ID: "max"},
-	},
+	// Claude Code 2.1.346 (live, 2026-12-13): claude-sonnet-5 and
+	// claude-opus-4-8 run the default recipes (their own, with the "10
+	// independent finder angles" and "correctness bugs" texts, are gone
+	// from the binary), and claude-opus-5 keeps only its minimal prompt
+	// at medium and high.
 	FamilyOpus5: {
-		"low":    {ID: "low"},
+		"low":    {ID: "bugs-low-v1"},
 		"medium": {ID: "o5-bmin", MeasuredExternal: true},
 		"high":   {ID: "o5-bmin", MeasuredExternal: true},
-		"xhigh":  {ID: "o48-xhigh-v1", MeasuredExternal: true},
-		"max":    {ID: "max"},
+		"xhigh":  {ID: "bugs-conventions-xhigh-v1", MeasuredExternal: true},
+		"max":    {ID: "bugs-conventions-max-v1"},
 	},
 }
 
@@ -413,6 +405,10 @@ type Env struct {
 	// @{upstream}...HEAD), for the finder budget; ok false when git
 	// cannot tell.
 	DiffLines func(rangeSpec string) (n int, ok bool)
+	// ReadDenyPaths are the paths of the Read deny rules in effect, as
+	// the rules write them, for the note under a target that is read
+	// through git.
+	ReadDenyPaths []string
 	// ReviewMD is the REVIEW.md section of the review (reviewmd.go), ""
 	// when there is none; willRunAsFork tells how the review reports.
 	ReviewMD func(target string, willRunAsFork bool) string
@@ -781,6 +777,8 @@ func Prompt(arguments string, env Env) string {
 		vn = "Review target: `" + a.Target + "`\n\n"
 		if t, ok := targetOf(first, gitlab, env.RemoteHost); ok {
 			vn += t.section(a.Comment, a.Fix, fork)
+		} else if !a.Fix {
+			vn += targetInPlace + readDenyNote(env.ReadDenyPaths)
 		}
 	}
 	var b strings.Builder

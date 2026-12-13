@@ -25,6 +25,7 @@
 - **Effort**: `maxEffortLevel` also caps the model's default effort when `CLAUDE_CODE_EFFORT_LEVEL` is `auto`, unset or a number (D346-23); `CLAUDE_CODE_ALWAYS_ENABLE_EFFORT`; `CLAUDE_CODE_MAX_EFFORT_REMINDER`.
 - **Prompt cache**: `/usage` names three more causes of a miss: auto mode toggled, extra request fields changed, deferred tool loading changed.
 - **Session titles** use Claude Code 2.1.346's prompt ("Name the goal, not the step of the moment …") and its marker line.
+- **`/code-review` as Claude Code 2.1.346**: a branch, tag, commit or range that is not checked out is read in place through git (fetched once with the default branch, diffed against the remote's default branch, unshallowed when a shallow clone has no merge base, never copied), and the paths of Read deny rules are named so they are not read through git either; Sonnet 5 and Opus 4.8 run the default review recipes.
 - **More environment variables**: `CLAUDE_CODE_DISABLE_STRUCTURED_OUTPUTS` (no `output_config.format`, for gateways that refuse it), `CLAUDE_TMPDIR` (`SXH_SANDBOX_TMPDIR`: where sandboxed commands get their temporary folders), and `--args-from-env` with `CLAUDE_CODE_ARGS_FROM_ENV` (a program that starts sxh passes the arguments as a JSON list).
 
 ## v0.1.87 — 2026-12-13 — Teammate plan approval and team mail as Claude Code 2.1.341; CLAUDE_CODE_DISABLE_ATTACHMENTS, simple and bare mode trim the per-turn notices; bashEditDiff shared and skipped; cancel-rewind scenarios

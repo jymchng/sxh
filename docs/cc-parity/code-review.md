@@ -149,6 +149,25 @@ running Claude Code's own nxc and oxc over fixture repositories that
 The `/` menu labels a row found through an alias, as Claude Code does:
 `/rev` lists `/code-review (review)`, `/rese` lists `/clear (reset)`.
 
+## Claude Code 2.1.346 (gap wave P3, 2026-12-13)
+
+Live captures of 66 prompts
+([captures/cc-2.1.346/code-review](captures/cc-2.1.346/code-review/NOTES.md);
+fixture `testdata/captures-2.1.346.json`, `TestPromptsOfClaudeCode346`):
+
+- `claude-sonnet-5` and `claude-opus-4-8` run the default recipes; their
+  own are gone from the binary. `claude-opus-5` keeps the minimal prompt
+  at medium and high and runs the default ones at low, xhigh and max
+  (`cells`). The templates of the removed recipes stay in `templates.go`
+  unused by the table; the goldens of 2.1.337 and 2.1.339 are compared
+  for the recipes that did not change.
+- A target that is not a pull or merge request, in a review without
+  `--fix`, gets the read-in-place section (`targetInPlace`), followed by
+  the paths of the Read deny rules in effect (`readDenyNote`,
+  `Env.ReadDenyPaths`, `Services.readDenyPaths`).
+- The description of the skill says "(plus, from medium up on most
+  models, broken CLAUDE.md rules; for cleanups, see /simplify)".
+
 ## Not in scope
 
 `/security-review`, also bundled in Claude Code 2.1.337, is not part of

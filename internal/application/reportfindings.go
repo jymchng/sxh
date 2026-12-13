@@ -132,11 +132,39 @@ func (s *Services) CodeReviewEnv(ctx context.Context, sessionID string) coderevi
 	ws := sess.WorkspacePath
 	env.RemoteHost = originHost(ctx, ws)
 	env.DiffLines = func(spec string) (int, bool) { return diffLines(ctx, ws, spec) }
+	env.ReadDenyPaths = s.readDenyPaths(ctx, sess)
 	rmd := s.reviewMDEnv(ctx, sess)
 	env.ReviewMD = func(target string, fork bool) string {
 		return codereview.ReviewMDSection(ctx, rmd, target, fork, false)
 	}
 	return env
+}
+
+// readDenyPaths lists the paths of the Read deny rules in effect for a
+// session, as the rules write them (Claude Code 2.1.346's note in the
+// /code-review prompt: a target read through git must not show them).
+func (s *Services) readDenyPaths(ctx context.Context, sess *session.Session) []string {
+	sm := s.settingsMod()
+	if sm == nil {
+		return nil
+	}
+	ws := sess.WorkspacePath
+	snap := sm.sessionSnapshot(ctx, sess.ID, ws)
+	managedOnly, _ := snap.Bool(KeyManagedRulesOnlyPerm)
+	var out []string
+	for _, r := range sm.withCLIRules(ctx, sess.ID, ws, snap.Rules) {
+		if r.Effect != permissions.Deny || r.NotInEffect || r.ResourcePattern == "" {
+			continue
+		}
+		if managedOnly && r.Scope != string(settings.ScopeManaged) && r.Scope != permissions.CLIScope {
+			continue
+		}
+		if ok, err := path.Match(r.ToolPattern, toolnames.Read); err != nil || !ok {
+			continue
+		}
+		out = append(out, r.ResourcePattern)
+	}
+	return out
 }
 
 // reviewMDEnv is what the REVIEW.md lookup of a session depends on

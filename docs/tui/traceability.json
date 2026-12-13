@@ -4764,9 +4764,9 @@
   },
   "TOOL-102": {
     "status": "done",
-    "impl": "internal/codereview/codereview.go, templates.go, target.go",
-    "tests": "go test ./internal/codereview -run 'TestPrompt|TestCaptured'",
-    "notes": ""
+    "impl": "internal/codereview/codereview.go, templates.go, target.go | 2.1.346: internal/codereview/codereview.go cells (one recipe table but Opus 5), target.go targetInPlace, readDenyNote; internal/application/reportfindings.go readDenyPaths",
+    "tests": "go test ./internal/codereview -run 'TestPrompt|TestCaptured'; internal/codereview: TestPromptsOfClaudeCode346 (66 live captures of 2.1.346)",
+    "notes": "Gap wave P3 (2026-12-13): S346-24 and D346-25, captures/cc-2.1.346/code-review."
   },
   "TOOL-103": {
     "status": "done",
