@@ -620,6 +620,12 @@ type MCP struct {
 	// (notifications/claude/channel, Claude Code's --channels) are
 	// delivered to the sessions of their workspace.
 	Channels []string `json:"channels,omitempty"`
+	// ChannelPermissionRelay turns on the channel permission relay
+	// (owner decision OWN-042): permission prompts are also sent to the
+	// channel servers that declared "claude/channel/permission", and
+	// their answers are taken. Off by default, as Claude Code keeps the
+	// relay behind its tengu_harbor_permissions flag (default false).
+	ChannelPermissionRelay bool `json:"channel_permission_relay,omitempty"`
 }
 
 // DefaultMCPAutoBackground is the delay after which a running MCP tool

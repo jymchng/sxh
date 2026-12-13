@@ -98,6 +98,14 @@ type MCPTask struct {
 	StartedAt   time.Time  `json:"started_at"`
 	MovedAt     time.Time  `json:"moved_at"`
 	EndedAt     *time.Time `json:"ended_at,omitempty"`
+	// Kind is "event_subscription" for an McpEvents subscription
+	// (feature mcp_events), empty for a call moved to the background.
+	// Event and Delivery name the subscription's event type and how
+	// its events come (push or poll); DeadlineAt is its timeout_ms.
+	Kind       string     `json:"kind,omitempty"`
+	Event      string     `json:"event,omitempty"`
+	Delivery   string     `json:"delivery,omitempty"`
+	DeadlineAt *time.Time `json:"deadline_at,omitempty"`
 
 	cancel  context.CancelFunc
 	stopper string // who stopped it ("" = not stopped)
@@ -786,6 +794,10 @@ func (m *Module) channelEnabled(server string) bool {
 func (m *Module) onMCPNotification(workspace, server, method string, params json.RawMessage) {
 	if method == MethodElicitationComplete {
 		m.elicitationComplete(workspace, server, params)
+		return
+	}
+	if method == mcp.MethodEventsListChanged {
+		m.eventsListChanged(workspace, server)
 		return
 	}
 	if method == mcp.MethodChannelPermission {

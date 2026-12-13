@@ -79,7 +79,8 @@ func (c *Client) envelope(method string, params any) (map[string]any, error) {
 	}
 	meta[metaProtocolVersion] = ModernProtocolVersion
 	meta[metaClientInfo] = c.self
-	meta[metaClientCapabilities] = c.capabilities(method == "skills/list" || method == "skills/get")
+	events := strings.HasPrefix(method, "events/") || (method == "subscriptions/listen" && c.info.EventsListChanged)
+	meta[metaClientCapabilities] = c.capabilitiesFor(method == "skills/list" || method == "skills/get", events)
 	p["_meta"] = meta
 	return p, nil
 }
@@ -315,6 +316,8 @@ func (c *Client) adoptModern(res *discoverResult) {
 		HasChannelPermission: len(caps.Experimental[ChannelPermissionCapability]) > 0,
 		Modern:               true,
 		HasSkills:            len(caps.Extensions[SkillsExtension]) > 0,
+		HasEvents:            len(caps.Extensions[EventsExtension]) > 0,
+		EventsListChanged:    listChanged(caps.Extensions[EventsExtension]),
 	}
 	c.t.setProtocolVersion(ModernProtocolVersion)
 	subs := map[string]any{}
@@ -326,6 +329,9 @@ func (c *Client) adoptModern(res *discoverResult) {
 	}
 	if listChanged(caps.Resources) {
 		subs["resourcesListChanged"] = true
+	}
+	if c.info.EventsListChanged {
+		subs["eventsListChanged"] = true
 	}
 	if len(subs) > 0 {
 		go c.listen(subs)

@@ -1029,6 +1029,42 @@ servers.
 
 Recorded in `docs/cc-parity/knowledge/03-tools.md` (bashEditDiff facts) and REQUIREMENTS.md OWN-023.
 
+## A setting for the MCP channel permission relay (owner decision OWN-042, 2026-12-13)
+
+**Claude Code:** the relay of permission prompts to channel servers (`claude/channel/permission`) runs only when the server flag `tengu_harbor_permissions` is on. The flag is off by default. No setting and no environment variable is tied to it (2.1.337 `function SKl(){return S("tengu_harbor_permissions",!1)}`; the 2.1.346 string table has the same flag and no setting for it).
+
+**sxh:** has no server flags, so a daemon setting takes the flag's place: `daemon.mcp.channelPermissionRelay`, a boolean that is `false` by default. With `false` no server is sent a permission request and an answer from a server is dropped. With `true` the relay works as Claude Code's does with its flag on.
+
+**Why:** the owner wants the relay available but not on without a decision by whoever runs the daemon: a server that can answer permission prompts can approve tool calls.
+
+Recorded in `docs/cc-parity/knowledge/08-mcp.md` (channel permission relay), [daemon-settings.md](daemon-settings.md#mcp) and [protocol/extensions.md](protocol/extensions.md#channel-permission-relay).
+
+## MCP events (owner decision OWN-043, 2026-12-13)
+
+**Claude Code 2.1.346:** the deferred tool `McpEvents` subscribes to MCP server events (SEP-3415) and `ReadNotifications` reads them. It offers them only on Anthropic's own API and with some models ("Event subscriptions have been turned off in Claude Code, are not available with this model or off Anthropic's API, or the organization's policy does not allow them or could not be checked just now"), and on the Team and Enterprise plans only once an administrator sets the managed `disableMcpEvents` to `false`. Its bundle holds the texts but not the code that joins them.
+
+**sxh:** builds the tool, the approval, the notices, the read and `disableMcpEvents` with Claude Code's texts ("Claude" reads "sxh"). The differences:
+
+- Events are offered with every provider and model, and are on unless the managed settings set `disableMcpEvents` to `true` (sxh has no plans).
+- The clause "are not available with this model or off Anthropic's API" is left out of the refusal, and the "[Subscription stopped: the session has signed out, or in to another account.]" notice never fires: sxh has no account sign-in.
+- The bounds that are not in Claude Code's string table are sxh's: 100,000 bytes or 500 unread events per session, 20 running subscriptions per session, a 400-character approval line, a poll floor of 1 s and a default poll interval of 5 s, a 30 s heartbeat asked of push streams.
+- Where Claude Code's texts are joined (the description's paragraphs, the "[Subscription ended: …]" reasons, the notice that events wait), the joins are a best guess.
+- Not built: arguments sent as HTTP headers (`x-mcp-header` in an event type's `inputSchema`), and the file in which Claude Code keeps the cursors of subscriptions across restarts ("MCP event cursors: the file is full"). In sxh a subscription ends at a daemon restart, and its resume position is kept in memory for an hour.
+
+**Why:** the owner asked for the tool now (OWN-043); the provider and plan gates protect Anthropic's own service and accounts, which sxh does not have.
+
+Recorded in `docs/cc-parity/knowledge/08-mcp.md` and [protocol/extensions.md](protocol/extensions.md#mcp-events).
+
+## Oversized MCP tool definitions are cut before the request (S346-05, 2026-12-13)
+
+**Claude Code 2.1.346:** when the Anthropic API refuses a request because the MCP tool definitions are over the model's context limit, it sends the request again with the largest definition cut down (its retry `tool-schema-too-large`), and tells the person: `"<tool>": the MCP tool definitions in this request are over the context limit of N tokens, and this one is among the largest, at about M tokens. Claude can still call the tool …`.
+
+**sxh:** estimates the definitions before each model call (4 bytes a token) and cuts the largest ones down while they are over the context window, with the same result and text (event `mcp.tool_schema_reduced`). The description keeps the first 2,000 bytes of the schema (Claude Code's bound is not in its string table).
+
+**Why:** sxh serves providers that send no such refusal, so it cannot wait for one.
+
+Recorded in `docs/cc-parity/knowledge/08-mcp.md` and [protocol/extensions.md](protocol/extensions.md#oversized-mcp-tool-definitions).
+
 ## Screen-reader mode is linear mode (plan decision A5; owner decision OWN-034, 2026-12-13)
 
 Claude Code's screen-reader mode (`--ax-screen-reader`, `axScreenReader`)

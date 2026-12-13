@@ -234,6 +234,11 @@ func (m *Module) toolProvider(ws *workspace.Workspace, info builtin.SessionInfo)
 			break
 		}
 	}
+	// McpEvents and ReadNotifications (Claude Code 2.1.346), while a
+	// connected server offers events (feature mcp_events).
+	if len(m.eventServers(snap.key)) > 0 {
+		out = append(out, m.eventTools(snap.key)...)
+	}
 	// ToolSearch is offered per model call by filterDeferred (while a
 	// built-in or MCP tool is deferred); TaskStop stops MCP tasks
 	// (stopTask).

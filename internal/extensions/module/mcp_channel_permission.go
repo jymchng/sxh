@@ -42,6 +42,12 @@ import (
 // needs the user (AskUserQuestion, ExitPlanMode, an MCP tool marked
 // anthropic/requiresUserInteraction) is not relayed. Feature
 // "channel_permission_relay".
+//
+// The relay is off unless daemon.mcp.channelPermissionRelay is true
+// (owner decision OWN-042): Claude Code 2.1.337 and 2.1.346 hold it
+// behind the server flag tengu_harbor_permissions, default false
+// (bundle SKl), and have no setting or environment variable for it.
+// While it is off no server is sent a prompt and an answer is dropped.
 
 // relayIDAlphabet is Claude Code's: the lower-case letters without "l".
 const relayIDAlphabet = "abcdefghijkmnopqrstuvwxyz"
@@ -311,6 +317,9 @@ func (m *Module) relayServers(snap *snapshot, sessionID, except string) []string
 // relayPermission sends a permission prompt to the session's channel
 // servers that may answer it.
 func (m *Module) relayPermission(ctx context.Context, snap *snapshot, sessionID, approvalID, tool, summary string, input json.RawMessage) {
+	if !m.cfg.MCP.ChannelPermissionRelay {
+		return // OWN-042: off unless the setting turns it on
+	}
 	if approvalID == "" || m.pool == nil || m.relayNeedsUser(ctx, sessionID, tool) {
 		return
 	}
@@ -370,6 +379,10 @@ func (m *Module) relayPermission(ctx context.Context, snap *snapshot, sessionID,
 
 // channelPermission applies a server's answer to a relayed prompt.
 func (m *Module) channelPermission(workspace, server string, params json.RawMessage) {
+	if !m.cfg.MCP.ChannelPermissionRelay {
+		m.app.Logger().Debug("extensions: channel permission answer dropped (daemon.mcp.channelPermissionRelay is off)", "server", server)
+		return
+	}
 	st, ok := m.pool.State(workspace, server)
 	if !ok || !st.Server.HasChannel || !st.Server.HasChannelPermission {
 		m.app.Logger().Warn("extensions: channel permission answer from a server without the claude/channel/permission capability dropped", "server", server)

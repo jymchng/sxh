@@ -332,7 +332,9 @@ func (m *Module) Init(s *application.Services) error {
 	s.RegisterDeferredTools(m.search.deferredDefs)
 	s.RegisterSkillSources(m.skillSources)
 	s.SetTurnRules(m.turnRules)
-	s.SetUserInteraction(m.requiresUserInteraction)
+	s.SetUserInteraction(m.needsUser)
+	// A deleted session's MCP event subscriptions end without a notice.
+	s.RegisterSessionDeleteObserver(func(_ context.Context, sess *session.Session) { m.eventsDropSession(sess.ID) })
 	s.SetCommandDescriber(func(ctx context.Context, sessionID, name string) string {
 		if snap := m.sessionView(ctx, sessionID); snap != nil && !snap.off {
 			if sk, ok := snap.skill(name); ok {
@@ -344,7 +346,7 @@ func (m *Module) Init(s *application.Services) error {
 	s.AddHooks(&agent.Hooks{
 		// Deferral runs after every other filter: only the tools the
 		// model may use are deferred and announced.
-		FinalToolFilters: []agent.ToolFilter{m.filterDeferred},
+		FinalToolFilters: []agent.ToolFilter{m.filterDeferred, m.filterOversizedSchemas},
 		ToolFilters:      []agent.ToolFilter{m.filterNobodyAnswers},
 		UnavailableFuncs: []func(context.Context, agent.TurnInfo, string, json.RawMessage) string{m.notLoadedText},
 		LateTools:        []func(context.Context, agent.TurnInfo, string, json.RawMessage) (tools.Definition, bool){m.notLoadedRuns},
