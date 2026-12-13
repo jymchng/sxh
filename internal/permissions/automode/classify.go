@@ -141,7 +141,7 @@ func Classify(ctx context.Context, complete Complete, req Request) (Result, erro
 	system := SystemPrompt(req.Rules, req.Context)
 	text, model, err := call(ctx, complete, system, UserContent(req.History, req.Action, stage1Suffix, req.Extra), Stage1MaxTokens)
 	if err != nil {
-		return Result{Model: model}, fmt.Errorf("%w: %w: stage 1: %v", ErrUnavailable, ErrCall, err)
+		return Result{Model: model}, fmt.Errorf("%w: %w: stage 1: %w", ErrUnavailable, ErrCall, err)
 	}
 	if r, ok := parse(text); ok && !r.Block {
 		r.Stage, r.Model = 1, model
@@ -152,7 +152,7 @@ func Classify(ctx context.Context, complete Complete, req Request) (Result, erro
 		model = model2
 	}
 	if err != nil {
-		return Result{Model: model}, fmt.Errorf("%w: %w: stage 2: %v", ErrUnavailable, ErrCall, err)
+		return Result{Model: model}, fmt.Errorf("%w: %w: stage 2: %w", ErrUnavailable, ErrCall, err)
 	}
 	r, ok := parse(text)
 	if !ok {

@@ -496,17 +496,43 @@ func (m *AutoModeModule) classify(ctx context.Context, req permissions.ClassifyR
 		Extra:   extra,
 		Action:  actionEntry(req.Check.Tool, req.Check.Resource, req.Check.Input, req.Query.Effects),
 	}
+	if autoSettingsSize(creq) > autoSettingsMax {
+		// Claude Code 2.1.346: "shorten the deny and ask rules under
+		// permissions and the lists under autoMode in your settings to
+		// under about 1 MB in all".
+		slog.Warn("auto mode: rules too large for the classifier", "session_id", sess.ID, "bytes", autoSettingsSize(creq))
+		return permissions.ClassifyResult{}, permissions.ErrAutoSettingsTooLarge
+	}
 	start := time.Now()
 	res, err := automode.Classify(cctx, func(c context.Context, system, user string, max int) (string, string, error) {
 		return m.completeFor(c, sess, req.Check.TurnID, system, user, max)
 	}, creq)
 	if err != nil {
 		slog.Warn("auto mode: no verdict", "session_id", sess.ID, "tool", req.Check.Tool, "model", res.Model, "error", err)
+		if _, tooLong := providers.PromptTooLong(err); tooLong {
+			// The conversation no longer fits the classifier's model.
+			return permissions.ClassifyResult{Model: res.Model}, fmt.Errorf("%w: %v", permissions.ErrClassifierTooLong, err)
+		}
 		return permissions.ClassifyResult{Model: res.Model, CallFailed: errors.Is(err, automode.ErrCall)}, err
 	}
 	slog.Debug("auto mode: verdict", "session_id", sess.ID, "tool", req.Check.Tool, "block", res.Block,
 		"category", res.Category, "stage", res.Stage, "model", res.Model, "elapsed", time.Since(start))
 	return permissions.ClassifyResult{Block: res.Block, Reason: res.Reason, Category: res.Category, Stage: res.Stage, Model: res.Model}, nil
+}
+
+// autoSettingsMax bounds the rules a classifier request carries: the
+// deny rules and the autoMode lists, "about 1 MB in all".
+const autoSettingsMax = 1 << 20
+
+// autoSettingsSize is the size of those rules in a request.
+func autoSettingsSize(r automode.Request) int {
+	n := 0
+	for _, list := range [][]string{r.Rules.Allow, r.Rules.SoftDeny, r.Rules.HardDeny, r.Rules.Environment, r.Context.DenyRules} {
+		for _, e := range list {
+			n += len(e)
+		}
+	}
+	return n
 }
 
 // UsagePurposeAutoMode marks the usage.recorded event of a classifier

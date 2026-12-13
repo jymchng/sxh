@@ -73,6 +73,20 @@ type ClassifyFunc func(ctx context.Context, req ClassifyRequest) (ClassifyResult
 // ErrNoClassifier: no classifier runs for this session.
 var ErrNoClassifier = errors.New("No classifier runs for this session")
 
+// ErrClassifierTooLong: the classifier's request did not fit its
+// model's context window (Claude Code's classifier_transcript_too_long).
+// ErrAutoSettingsTooLarge: the deny and ask rules and the autoMode
+// lists are too large to send to the classifier.
+var (
+	ErrClassifierTooLong    = errors.New("auto mode: the conversation is too long for the classifier")
+	ErrAutoSettingsTooLarge = errors.New("auto mode: the permission rules and auto mode settings are too large for the classifier")
+)
+
+// AutoTooLongAsk is the reason of the prompt raised for a call the
+// classifier could not review because the conversation is too long
+// (Claude Code's words, 2.1.337 and 2.1.346).
+const AutoTooLongAsk = "The conversation is too long for auto mode's check, so this needs your approval. Run /compact to shorten the conversation."
+
 // ModsJudge raises tool.judge where the classifier runs (set by
 // internal/mods/events): classify is the classifier's own review.
 var ModsJudge func(ctx context.Context, req ClassifyRequest, classify ClassifyFunc) (ClassifyResult, error)
@@ -372,6 +386,26 @@ func (s *Service) autoCheck(ctx context.Context, req tools.CheckRequest, q Query
 		return blockedWith(s.denials.noVerdict(req.SessionID, req.MessageID, fingerprint), AutoUnavailableLatest,
 			tools.AutoNoCheckMessage(q.Tool), map[string]any{
 				"classifier": map[string]any{"unavailable": true, "model": "", "error": "no classifier is configured"},
+			})
+	}
+	if errors.Is(cerr, ErrAutoSettingsTooLarge) {
+		// Claude Code 2.1.346: the calls that need the check are refused.
+		return blockedWith(s.denials.noVerdict(req.SessionID, req.MessageID, fingerprint), tools.AutoSettingsTooLargeText,
+			tools.AutoSettingsTooLargeText, map[string]any{
+				"classifier": map[string]any{"unavailable": true, "model": res.Model, "error": "settings_too_large"},
+			})
+	}
+	if errors.Is(cerr, ErrClassifierTooLong) && ctx.Err() == nil {
+		// The conversation does not fit the classifier's model. Where a
+		// person can be asked, the call is put to them; elsewhere it
+		// does not run (Claude Code 2.1.346's words).
+		if !q.DenyInsteadOfPrompting && !q.PrintMode && !withoutPrompt(ctx) {
+			v.Reason, v.Source = AutoTooLongAsk, SourceClassifier
+			return false, false, "", nil
+		}
+		return blockedWith(s.denials.noVerdict(req.SessionID, req.MessageID, fingerprint), tools.AutoTooLongText,
+			tools.AutoTooLongText, map[string]any{
+				"classifier": map[string]any{"unavailable": true, "model": res.Model, "error": "classifier_transcript_too_long"},
 			})
 	}
 	if ctx.Err() != nil {

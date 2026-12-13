@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"sort"
 	"strings"
 	"testing"
@@ -184,5 +185,35 @@ func TestClassifierClaudeMdPerSession(t *testing.T) {
 	rememberClaudeMd("s-claudemd-1", "")
 	if got := classifierClaudeMd("s-claudemd-1"); got != "" {
 		t.Fatalf("not forgotten: %q", got)
+	}
+}
+
+// S346-19 (D346-33): a sandboxed command that failed to write in a
+// hidden credential folder gets Claude Code's hint; other failures and
+// other folders do not.
+func TestSandboxCredentialWriteHint(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("the hidden folders are read-only on Linux only")
+	}
+	if credentialWriteHint([]string{"/home/dev/secrets"}) != nil {
+		t.Fatal("no credential folder is hidden: no note")
+	}
+	note := credentialWriteHint([]string{"/home/dev/.ssh", "/home/dev/.aws", "/home/dev/secrets"})
+	if note == nil {
+		t.Fatal("no note function")
+	}
+	for out, want := range map[string]bool{
+		"bash: /home/dev/.ssh/config: Read-only file system":                         true,
+		"cp: cannot create regular file '~/.aws/credentials': Read-only file system": true,
+		"touch: cannot touch '.ssh/known_hosts2': Read-only file system":             true,
+		"bash: /home/dev/secrets/x: Read-only file system":                           false,
+		"bash: /home/dev/.ssh/config: Permission denied":                             false,
+	} {
+		if got := note(out, true) == SandboxCredentialWriteHint; got != want {
+			t.Errorf("%q: hint %v, want %v", out, got, want)
+		}
+	}
+	if note("bash: /home/dev/.ssh/config: Read-only file system", false) != "" {
+		t.Error("a command that succeeded gets no hint")
 	}
 }

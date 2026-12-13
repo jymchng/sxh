@@ -165,6 +165,10 @@ type ShellRun struct {
 	Blocked     func() []string
 	Violations  func() []string
 	Cleanup     func()
+	// OutputNote, when set, returns a line to add below the output of
+	// a sandboxed command ("" for none), such as Claude Code's hint
+	// about a write the sandbox refused in a hidden credential folder.
+	OutputNote func(output string, failed bool) string
 }
 
 // ShellRefused is a ShellEnv's refusal to run a command; Text is the
@@ -596,6 +600,11 @@ func (t *executeShell) Execute(ctx context.Context, input json.RawMessage) (tool
 			note = strings.TrimRight(out, "\n") + "\n" + note
 		}
 		out = note
+	}
+	if run.Sandboxed && run.OutputNote != nil {
+		if note := run.OutputNote(out, failed); note != "" {
+			out = strings.TrimRight(out, "\n") + "\n" + note
+		}
 	}
 	outcome := tools.CommandOutcome{Failed: failed, Code: code, TimedOut: res.TimedOut, TimeoutMs: timeout.Milliseconds(), Output: out}
 	if run.Sandboxed {

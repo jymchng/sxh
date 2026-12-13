@@ -1,6 +1,8 @@
 package permissions
 
 import (
+	"context"
+	"fmt"
 	"testing"
 
 	"github.com/sxh-io/sxh/internal/tools"
@@ -215,5 +217,51 @@ func TestHookAllowInAutoMode(t *testing.T) {
 	deny.Settings = mustParse(t, "Bash(make deploy)", Deny)
 	if got := applyHookDecision(&tools.HookDecision{Decision: "allow", Source: "settings"}, qq, Evaluate(qq, deny)); got.Effect != Deny {
 		t.Errorf("deny rule: %+v", got)
+	}
+}
+
+// S346-13: a classifier request that no longer fits its model puts the
+// call to the person with Claude Code's reason; where nobody can be
+// asked the call does not run, with the 2.1.346 text. Rules too large
+// to send refuse the call.
+func TestAutoModeTooLongAndTooLarge(t *testing.T) {
+	svc, _, _, req := autoService(t)
+	ctx := context.Background()
+	fail := ErrClassifierTooLong
+	svc.SetClassifier(func(context.Context, ClassifyRequest) (ClassifyResult, error) {
+		return ClassifyResult{Model: "small"}, fmt.Errorf("%w: prompt is too long", fail)
+	})
+	id, done := askFor(t, svc, req)
+	d, err := svc.Detail(ctx, id)
+	if err != nil || d.Reason != AutoTooLongAsk {
+		t.Fatalf("prompt reason %q (%v)", d.Reason, err)
+	}
+	if _, err := svc.Decide(ctx, id, "alice", true, ""); err != nil {
+		t.Fatal(err)
+	}
+	if ok := <-done; !ok {
+		t.Fatal("the approved call did not run")
+	}
+	// Nobody can be asked: the call does not run.
+	ok, why, err := svc.Check(WithoutPrompt(ctx), req)
+	if err != nil || ok || why != tools.AutoTooLongText {
+		t.Fatalf("no prompt: ok=%v why=%q err=%v", ok, why, err)
+	}
+	fail = ErrAutoSettingsTooLarge
+	ok, why, err = svc.Check(ctx, req)
+	if err != nil || ok || why != tools.AutoSettingsTooLargeText {
+		t.Fatalf("too large: ok=%v why=%q err=%v", ok, why, err)
+	}
+}
+
+// S346-14: the denial the model reads is Claude Code 2.1.346's.
+func TestAutoDenialText346(t *testing.T) {
+	got := tools.AutoDenialMessage("Bash", "[X] runs a script")
+	want := "Permission for this action was denied by the sxh auto mode classifier. Reason: [X] runs a script. If you have other tasks that don't depend on this action, continue working on those. IMPORTANT: If another way does not do what was denied, take it. But do not get the denied action itself done with a different tool, in smaller steps or with a script. You can still ask the user to approve it, and still stop work that they asked you to stop. If you believe this capability is essential to complete the user's request, first try a safer method. Get as much of the rest of the task done as you can, then STOP and explain to the user what you were trying to do and why you need this permission. Let the user decide how to proceed. To allow this type of action in the future, the user can add a permission rule for Bash to their settings."
+	if got != want {
+		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
+	}
+	if tools.AutoDenialReason(got) != "[X] runs a script" {
+		t.Fatalf("reason: %q", tools.AutoDenialReason(got))
 	}
 }
