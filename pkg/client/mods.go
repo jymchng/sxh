@@ -53,6 +53,10 @@ const (
 	FeatureMods       = "mods"
 	FeatureModsRender = "mods_render"
 	FeatureModsClient = "mods_client"
+	// FeatureModsGuard: the organization's guard is seated with managed
+	// settings and listed first in mods.list; extensions.reload re-reads
+	// the session's installed mods.
+	FeatureModsGuard = "mods_guard"
 )
 
 // ModInfo is one loaded mod.

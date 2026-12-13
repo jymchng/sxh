@@ -14,15 +14,19 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/events"
+	"github.com/sxh-io/sxh/internal/mcp"
 	"github.com/sxh-io/sxh/internal/mods/host"
 	"github.com/sxh-io/sxh/internal/plugins"
 	"github.com/sxh-io/sxh/internal/settings"
@@ -286,19 +290,9 @@ func (s *Services) modsUserDir() string {
 	return sxhhome.Dir()
 }
 
-// open loads the root session's hooks modules and runs session.start.
-func (r *modRoot) open(ctx context.Context) {
-	defer close(r.ready)
+// sources lists where the session's hooks modules come from now.
+func (r *modRoot) sources(ctx context.Context, sess *session.Session) host.Sources {
 	s := r.m.s
-	sess, err := s.SessionGet(ctx, r.sid())
-	if err != nil {
-		return
-	}
-	r.headless = sess.Config[ConfigEntrypoint] == EntrypointHeadless
-	r.userDir = s.modsUserDir()
-	r.devDir = plugins.DevModsDir(r.userDir, r.sid())
-	r.hot = sess.Metadata[MetaModsHotReload]
-
 	src := host.Sources{ConfigDir: r.userDir, SessionID: r.sid(), Interactive: !r.headless}
 	safe := s.ReducedMode(ctx, r.sid()) != ""
 	if s.cfg != nil && s.cfg.Extensions.Disabled {
@@ -320,8 +314,94 @@ func (r *modRoot) open(ctx context.Context) {
 		src.Options = pluginOptions(snap)
 		src.PluginDirs = append(src.PluginDirs, settingsPluginDirs(snap)...)
 	}
+	return src
+}
+
+// ModsReload re-reads the installed plugins of a session's open mod
+// host, as Claude Code's /reload-plugins does: the hooks module of a
+// plugin switched off or uninstalled is unloaded (it hears session.end
+// with reason "unload"), one switched on or installed is loaded, and
+// one whose files moved (a new version) is replaced. --plugin-dir and
+// dev-mods folders have their own watchers. A session whose host is not
+// open reads its plugins when it opens.
+func (s *Services) ModsReload(ctx context.Context, sessionID string) {
+	r, _ := s.modRoot(ctx, sessionID, false)
+	if r == nil || r.h == nil {
+		return
+	}
+	sess, err := s.SessionGet(ctx, r.sid())
+	if err != nil {
+		return
+	}
+	specs, _ := host.Collect(r.sources(ctx, sess))
+	installed := func(sp host.ModSpec) bool {
+		return sp.Source == host.SourceInstalled || sp.Source == host.SourceSkillsDir
+	}
+	now := map[string]host.ModSpec{}
+	for _, sp := range specs {
+		if installed(sp) {
+			now[sp.Name] = sp
+		}
+	}
+	r.mu.Lock()
+	var gone []string
+	var added, moved []host.ModSpec
+	for name, old := range r.specs {
+		if !installed(old) {
+			continue
+		}
+		sp, ok := now[name]
+		switch {
+		case !ok:
+			gone = append(gone, name)
+			delete(r.specs, name)
+		case sp.Root != old.Root || sp.Module != old.Module || sp.Version != old.Version:
+			moved = append(moved, sp)
+			r.specs[name] = sp
+		}
+	}
+	for name, sp := range now {
+		if _, ok := r.specs[name]; !ok {
+			added = append(added, sp)
+			r.specs[name] = sp
+		}
+	}
+	r.mu.Unlock()
+	sort.Strings(gone)
+	sort.Slice(added, func(i, j int) bool { return added[i].Name < added[j].Name })
+	for _, name := range gone {
+		r.h.Unload(ctx, name)
+	}
+	for _, sp := range moved {
+		r.h.Reload(ctx, sp)
+	}
+	if len(added) > 0 {
+		r.h.Load(ctx, added)
+	}
+	if len(gone)+len(moved)+len(added) > 0 {
+		r.watch()
+		r.m.changed(r.sid())
+	}
+}
+
+// open loads the root session's hooks modules and runs session.start.
+func (r *modRoot) open(ctx context.Context) {
+	defer close(r.ready)
+	s := r.m.s
+	sess, err := s.SessionGet(ctx, r.sid())
+	if err != nil {
+		return
+	}
+	r.headless = sess.Config[ConfigEntrypoint] == EntrypointHeadless
+	r.userDir = s.modsUserDir()
+	r.devDir = plugins.DevModsDir(r.userDir, r.sid())
+	r.hot = sess.Metadata[MetaModsHotReload]
+
+	src := r.sources(ctx, sess)
 	specs, probs := host.Collect(src)
 	sink := &modsSink{s: s, root: r, headless: r.headless}
+	guard, guardLine := modsGuard(s.sessionSettings(ctx, r.sid(), sess.WorkspacePath), sess.Config[ConfigManagedSettings])
+	sink.Debug(guardLine)
 	ui := s.newModsUI(r.sid(), sink)
 	ui.SetAsk(func(ctx context.Context, e host.Value) (host.Value, error) { return s.modsAsk(ctx, r.sid(), e) })
 	r.idMu.Lock()
@@ -333,6 +413,7 @@ func (r *modRoot) open(ctx context.Context) {
 		},
 		Sink:     rootSink{r},
 		Headless: r.headless,
+		Guard:    guard,
 		OnChange: func() { r.curUI().OnChange(); r.m.changed(r.sid()) },
 		OnStateSet: func(ref host.StateRef) {
 			r.curUI().OnStateSet(ref)
@@ -356,6 +437,109 @@ func (r *modRoot) open(ctx context.Context) {
 	_ = h.Start(ctx)
 	r.watch()
 	r.m.changed(r.sid())
+}
+
+// guardOptionsOf reads the guard's two options from a settings tree's
+// pluginConfigs["cc-plugin-sec-default@builtin"].options.
+func guardOptionsOf(pluginConfigs any) (managedOnly, overrideDeny bool) {
+	if raw, ok := pluginConfigs.(json.RawMessage); ok {
+		var v any
+		if json.Unmarshal(raw, &v) != nil {
+			return false, false
+		}
+		pluginConfigs = v
+	}
+	all, _ := pluginConfigs.(map[string]any)
+	entry, _ := all[host.GuardID].(map[string]any)
+	opts, _ := entry["options"].(map[string]any)
+	managedOnly, _ = opts["allowManagedModsOnly"].(bool)
+	overrideDeny, _ = opts["allowModsToOverrideDenyRules"].(bool)
+	return managedOnly, overrideDeny
+}
+
+// managedMCPFile reports whether the machine has a managed MCP server
+// file. A test reads only the folder CLAUDE_CODE_MANAGED_SETTINGS_PATH
+// names, never the machine's.
+func managedMCPFile() bool {
+	dir := ""
+	if _, d, ok := config.ManagedSettingsOverride(); ok {
+		dir = d
+	} else if !testing.Testing() {
+		dir = mcp.ManagedDir()
+	}
+	if dir == "" {
+		return false
+	}
+	st, err := os.Stat(filepath.Join(dir, mcp.ManagedFileName))
+	return err == nil && st.Mode().IsRegular()
+}
+
+// modsGuard decides whether the built-in guard
+// (cc-plugin-sec-default@builtin) is seated for a session, as Claude
+// Code 2.1.346 does, and returns it with the debug line that says why.
+//
+// It is seated outermost on a machine with managed settings or a
+// managed MCP server file (a Team or Enterprise login also seats it in
+// Claude Code; sxh has no such login), unless managed prependPlugins is
+// set: then the organization lists it there or not. An embedding app
+// also seats it by switching allowManagedModsOnly on in
+// --managed-settings (Claude Code 2.1.328); other inline managed
+// settings do not seat it. Its options come from managed settings only.
+func modsGuard(snap *settings.Snapshot, inline string) (*host.Guard, string) {
+	g := &host.Guard{}
+	hasManaged := false
+	var prepend []string
+	prependSet := false
+	if snap != nil {
+		// The administrator's files, highest first; the inline layer of
+		// --managed-settings is not one of them.
+		var onlySet, overSet bool
+		for _, f := range snap.Files {
+			if f.File == nil || f.Scope != settings.ScopeManaged || !f.Exists || !f.Loaded || f.Path == settings.ParentPath {
+				continue
+			}
+			hasManaged = true
+			all, _ := f.Tree["pluginConfigs"].(map[string]any)
+			entry, _ := all[host.GuardID].(map[string]any)
+			opts, _ := entry["options"].(map[string]any)
+			if v, ok := opts["allowManagedModsOnly"].(bool); ok && !onlySet {
+				g.ManagedOnly, onlySet = v, true
+			}
+			if v, ok := opts["allowModsToOverrideDenyRules"].(bool); ok && !overSet {
+				g.OverrideDeny, overSet = v, true
+			}
+		}
+		prepend, prependSet = snap.StringsFrom("prependPlugins", func(sc settings.Scope) bool { return sc == settings.ScopeManaged })
+	}
+	// --managed-settings: the embedding app's switch. An admin's own
+	// managed settings still win.
+	embedded := false
+	if inline != "" && !g.ManagedOnly {
+		var tree map[string]any
+		if json.Unmarshal([]byte(inline), &tree) == nil {
+			if on, _ := guardOptionsOf(tree["pluginConfigs"]); on {
+				g.ManagedOnly, embedded = true, true
+			}
+		}
+	}
+	id := host.GuardID
+	switch {
+	case hasManaged && prependSet && len(prepend) > 0:
+		for i, p := range prepend {
+			if p == id || p == "sec-default@builtin" {
+				g.Why = "seated by managed prependPlugins at position " + strconv.Itoa(i)
+				return g, id + " " + g.Why
+			}
+		}
+		return nil, id + " not seated: managed prependPlugins does not list it"
+	case hasManaged || embedded:
+		g.Why = "seated outermost: this machine has managed settings"
+	case managedMCPFile():
+		g.Why = "seated outermost: this machine has a managed MCP server file"
+	default:
+		return nil, id + " not seated: no managed settings and not a Team or Enterprise organization (none)"
+	}
+	return g, id + " " + g.Why
 }
 
 // watch (re)starts the --plugin-dir watcher and the dev-mods watcher.

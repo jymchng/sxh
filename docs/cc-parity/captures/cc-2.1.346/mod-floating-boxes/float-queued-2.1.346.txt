@@ -1,0 +1,18 @@
+ ▝▝   ▝▝   /tmp/xxxxxxxxxx/ws
+
+
+❯ cap-slow go
+
+  Say hi
+  ⎿  $ echo hi
+
+❯ queued message that is long enough to run under the box of the float at the right of this screen
+  x
+  ⎿  Queued · ctrl+x ctrl+s to send now                           │                                │
+                                                                  │                                │
+✢ Billowing… (6s · ↓ 50 tokens)                                   ╰────────────────────────────────╯
+
+───────────────────────────────────────────────────────────────────────────────────────────────
+❯ Press up to edit queued messages
+───────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt                                       [fp]

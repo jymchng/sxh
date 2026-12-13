@@ -256,7 +256,13 @@ func routes(s *server.Server) []server.RouteSpec {
 			return m.HooksList(ctx, p.SessionID)
 		})},
 		{Method: methods.ExtensionsReload, Role: ctl, Session: server.SessionParam, Handler: handler(s, func(ctx context.Context, m *Module, p sessionP) (any, error) {
-			return m.Reload(ctx, p.SessionID)
+			res, err := m.Reload(ctx, p.SessionID)
+			if err == nil {
+				// /reload-plugins also re-reads the session's mods: a
+				// plugin switched off stops, one switched on loads.
+				m.app.ModsReload(ctx, p.SessionID)
+			}
+			return res, err
 		})},
 		{Method: methods.ExtensionsPreview, Transport: ctl, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
 			SessionID     string `json:"session_id"`

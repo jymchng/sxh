@@ -62,8 +62,32 @@ func init() {
 
 // Claude Code keeps "❯ /plugin" with no output when its dialog closes
 // (a user record of "(no content)") (docs/cc-parity/local-command-records.md).
+//
+// A plugin or built-in switched on or off in the dialog applies when it
+// closes: Claude Code then runs /reload-plugins by itself, so the
+// transcript reads "❯ /plugin", "❯ /reload-plugins", "⎿ Reloaded: …"
+// (docs/mods/live-captures.md §1.5, capture 32-after-disable).
 func init() {
 	recordOnClose(plugdlg.ID, func(*Model, *dialogOpener, string) (string, recOpts, bool) { return "", recUser, true })
+	record := closeRecorders[plugdlg.ID]
+	closeRecorders[plugdlg.ID] = func(m *Model, toast string) tea.Cmd {
+		cmd := record(m, toast)
+		u := modsOf(m)
+		if !u.pluginSwitched {
+			return cmd
+		}
+		u.pluginSwitched = false
+		return tea.Sequence(cmd, m.reloadPlugins(""))
+	}
+}
+
+// pluginSwitchText is Claude Code's line in /plugin after a switch
+// (capture 31-plugin-probe-disabled).
+func pluginSwitchText(name string, on bool) string {
+	if on {
+		return "Turned on " + kit.Clean(name) + ". Applies when you close this menu."
+	}
+	return "Turned off " + kit.Clean(name) + ". Applies when you close this menu."
 }
 
 // pluginHelp is Claude Code's `/plugin help`, keeping the lines of the
@@ -111,6 +135,7 @@ func (m *Model) pluginOpen(args string, l plugdlg.List, then func(d *plugdlg.Dia
 	m.openedBy(plugdlg.ID, "plugin", args)
 	d := plugdlg.New(l)
 	d.SetMods(m.modsPluginState()) // mods: "N mods active", Built-in switches
+	d.SetGuard(m.modsOn() && modsOf(m).st.Guarded())
 	d.Baseline(m.s.Ext(kit.ExtRevKey))
 	cmd := tea.Batch(m.Push(d), m.pluginLoadInstalled())
 	if then != nil {
@@ -356,6 +381,7 @@ func (m *Model) pluginIntent(msg tea.Msg) tea.Cmd {
 				}
 				return m.pluginReload(method+" failed: "+err.Error(), theme.Error)
 			}
+			modsOf(m).pluginSwitched = true // /reload-plugins when the menu closes
 			return m.pluginReload(okText, theme.Success)
 		}
 	}
@@ -401,9 +427,9 @@ func (m *Model) pluginIntent(msg tea.Msg) tea.Cmd {
 	case plugdlg.Enable:
 		p := m.pluginParams(v.Name, v.Scope)
 		p["digest"] = v.Digest
-		return call(m, "plugin.enable", p, done("plugin.enable", "Enabled "+v.Name+" · its components take effect from the next model call"))
+		return call(m, "plugin.enable", p, done("plugin.enable", pluginSwitchText(v.Name, true)))
 	case plugdlg.Disable:
-		return call(m, "plugin.disable", m.pluginParams(v.Name, v.Scope), done("plugin.disable", "Disabled "+v.Name))
+		return call(m, "plugin.disable", m.pluginParams(v.Name, v.Scope), done("plugin.disable", pluginSwitchText(v.Name, false)))
 	case plugdlg.Uninstall:
 		return call(m, "plugin.uninstall", m.pluginParams(v.Name, v.Scope), func(m *Model, res map[string]any, err error) tea.Cmd {
 			if err != nil {

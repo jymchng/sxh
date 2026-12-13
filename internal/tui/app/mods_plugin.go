@@ -41,6 +41,7 @@ func (m *Model) modsPluginState() ([]string, map[string]bool) {
 func (m *Model) modsSyncPluginDialog() {
 	if d, ok := m.dlg.Get(plugdlg.ID).(*plugdlg.Dialog); ok {
 		d.SetMods(m.modsPluginState())
+		d.SetGuard(m.modsOn() && modsOf(m).st.Guarded())
 	}
 }
 
@@ -80,7 +81,10 @@ func (m *Model) modsToggleBuiltin(t plugdlg.ToggleBuiltin) tea.Cmd {
 			if d, ok := m.dlg.Get(plugdlg.ID).(*plugdlg.Dialog); ok {
 				d.Flash(err.Error(), theme.Error)
 			}
-		} else if m.prefs.Bool(prefs.U("enabledPlugins", t.ID), true) != t.On {
+		} else {
+			u.pluginSwitched = true // /reload-plugins when the menu closes
+		}
+		if err == nil && m.prefs.Bool(prefs.U("enabledPlugins", t.ID), true) != t.On {
 			// Until the settings reload says so, keep what was asked.
 			u.builtinSent[t.ID] = t.On
 		}

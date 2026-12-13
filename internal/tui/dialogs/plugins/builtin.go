@@ -57,6 +57,25 @@ var Builtins = []Builtin{
 	{ID: "cc-plugin-plugin-authoring@builtin", Group: "Skills and agents", Name: "Plugin authoring", Description: "How to write and debug plugins"},
 }
 
+// The built-in guard's row (Claude Code 2.1.346, live): listed under
+// "Security" while the guard is seated, always on, with no switch.
+const (
+	GuardID          = "cc-plugin-sec-default@builtin"
+	guardGroup       = "Security"
+	guardName        = "Security default"
+	guardDescription = "Guards your organization's policy"
+	guardRequired    = "🔒 required by your organization"
+	guardAbout       = "Security default: seated outermost on a machine with managed settings, for Team and Enterprise organizations and wherever the HIPAA mod is on unless managed prependPlugins is set, in which case the organization lists cc-plugin-sec-default@builtin there or not; keeps the organization's classic hooks, prompt content, settings and tool policy out of reach of the plugins a person installs, and keeps those plugins from running the model's call before it is allowed"
+)
+
+// SetGuard tells the dialog whether the built-in guard is seated.
+func (d *Dialog) SetGuard(seated bool) { d.guard = seated }
+
+// onGuard reports the cursor on the guard's row.
+func (d *Dialog) onGuard(env dialogs.Env) bool {
+	return d.Current(env) == builtinPrefix+GuardID
+}
+
 // ToggleBuiltin asks the app to switch a built-in feature on or off.
 type ToggleBuiltin struct {
 	ID string
@@ -102,6 +121,7 @@ func (d *Dialog) modsSummary(env dialogs.Env, w int) []string {
 }
 
 func (d *Dialog) builtinRows(env dialogs.Env) []kit.Row {
+	d.rowsEnv = &env
 	q := strings.ToLower(d.Query())
 	var out []kit.Row
 	group := ""
@@ -123,6 +143,11 @@ func (d *Dialog) builtinRows(env dialogs.Env) []kit.Row {
 		}
 		out = append(out, kit.Row{Key: builtinPrefix + b.ID, Glyph: g, Tok: tok, Text: text, Detail: b.Description})
 	}
+	if d.guard && (q == "" || strings.Contains(strings.ToLower(guardName+" "+guardDescription), q)) {
+		out = append(out, kit.Row{Text: guardGroup},
+			kit.Row{Key: builtinPrefix + GuardID, Glyph: env.Glyphs.Check, Tok: theme.Success, Text: guardName,
+				Detail: guardDescription + "  " + guardRequired})
+	}
 	return out
 }
 
@@ -132,6 +157,9 @@ func (d *Dialog) builtinNotes(env dialogs.Env, w int) []string {
 	}
 	return nil
 }
+
+// builtinGuardHint is the hint on the guard's row: it has no switch.
+const builtinGuardHint = "↑/↓ to navigate · ←/→ to switch · f to favorite · / to search · enter to select · esc to close"
 
 const builtinHint = "↑/↓ to navigate · ←/→ to switch · space to toggle · f to favorite · / to search · enter to select · esc to close"
 
@@ -147,6 +175,12 @@ func (d *Dialog) builtinDetail(env dialogs.Env, w int, k string) (kit.Doc, bool,
 	id, mine := strings.CutPrefix(k, builtinPrefix)
 	if !mine {
 		return kit.Doc{}, false, false
+	}
+	if id == GuardID {
+		head := kit.Para(env, "Status: on · "+guardRequired, w, 2, theme.Text)
+		head = append(head, kit.Para(env, guardAbout, w, 2, theme.Text)...)
+		return kit.Doc{Title: guardName, Subtitle: "Built-in plugin", Head: head,
+			Actions: []dialogs.Option{{Label: "Back", Value: kit.BackValue}}}, true, true
 	}
 	for _, b := range Builtins {
 		if b.ID != id {

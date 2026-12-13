@@ -21,7 +21,10 @@ end.
 - `mods_render`: `mods.render`, `mods.ui_event`, `mods.prompt_event`,
   `mods.invalidate`;
 - `mods_client`: `mods.client_call` / `mods.reply`, and
-  `mods.client_module` for `Client` surface modules.
+  `mods.client_module` for `Client` surface modules;
+- `mods_guard`: the organization's guard `cc-plugin-sec-default@builtin`
+  is seated with managed settings and listed first in `mods.list`, and
+  `extensions.reload` re-reads the session's installed mods.
 
 ## Drawings
 
@@ -92,6 +95,21 @@ Params `{session_id}`. Result:
 }
 ```
 
+- When the organization's guard is seated (managed settings, a managed
+  MCP server file, or `allowManagedModsOnly`), `mods` starts with
+  `{"name": "cc-plugin-sec-default", "tier": "prepend", "provenance":
+  "cc-plugin-sec-default@builtin", "state": "loaded", "events": []}`. It
+  is native: it has no root and cannot be reloaded or switched off. A
+  client lists it as locked and leaves it out of its count of active
+  mods. Its options are read from managed
+  `pluginConfigs["cc-plugin-sec-default@builtin"].options`:
+  `allowManagedModsOnly` (no mod of the user's loads) and
+  `allowModsToOverrideDenyRules` (a user mod's `allow` stands over a
+  deny or ask from rules and hooks).
+- `extensions.reload` also re-reads the session's installed plugins for
+  the open mod host: the mod of a plugin switched off or uninstalled is
+  unloaded, one switched on or installed is loaded, and `mods.changed`
+  follows.
 - `loaded` is false when the session has no mod host (mods are off, or
   the session was made before they were wired); every list is then
   empty.

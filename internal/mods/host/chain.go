@@ -118,6 +118,11 @@ func (h *Host) newDispatch(ev Event) *dispatch {
 		if origin.Tier.Organization() && hk.mod.info.Tier == TierUser && origin.Plugin != "engine" {
 			continue
 		}
+		// The guard: these events pass over the plugins a person
+		// installs (guard.go).
+		if h.cfg.Guard != nil && hk.mod.info.Tier == TierUser && GuardPassesOver(ev.Name, ev.Input) {
+			continue
+		}
 		d.links = append(d.links, hk)
 	}
 	return d
