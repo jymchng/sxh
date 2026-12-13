@@ -132,6 +132,10 @@ func TestEscRunsWaitingPromptsAsOneTurn(t *testing.T) {
 	term := f.start(classic)
 	queueTwo(f, term)
 	term.Send(harness.KeyEsc)
+	// The cancel lands before the stream is let go: released first, the
+	// stream could end on its own (tmux delivers keys more slowly) and
+	// the queue would follow a completed turn, not an interrupted one.
+	term.WaitFor(turnInterrupted)
 	f.d.Release("stream")
 	// The fake provider echoes the last user message of the request.
 	term.WaitFlat("(fake) queued-beta")
