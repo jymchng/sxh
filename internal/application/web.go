@@ -257,6 +257,7 @@ func (m *WebModule) summarizer(sessionID string) web.Summarizer {
 			// The summary of a terminal session is an interactive
 			// helper request (redact-thinking beta, fact 01:14).
 			Interactive: m.s.sessionInteractive(ctx, sessionID),
+			Metadata:    m.s.sessionMetadata(ctx, sessionID),
 		})
 	}
 }
@@ -369,6 +370,16 @@ func (m *WebModule) skipPreflight(sessionID string) bool {
 	}
 	v, _ := snap.Bool(settings.KeySkipPreflight)
 	return v
+}
+
+// sessionMetadata returns the metadata.user_id members of a session's
+// requests (requestmeta.go).
+func (s *Services) sessionMetadata(ctx context.Context, sessionID string) *providers.Metadata {
+	sess, err := s.SessionGet(ctx, sessionID)
+	if err != nil {
+		return nil
+	}
+	return s.RequestMetadata(sess)
 }
 
 // sessionInteractive reports whether a session is driven from the

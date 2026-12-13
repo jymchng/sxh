@@ -1,0 +1,91 @@
+package application_test
+
+import (
+	"context"
+	"encoding/json"
+	"path/filepath"
+	"regexp"
+	"testing"
+
+	"github.com/sxh-io/sxh/internal/application"
+	"github.com/sxh-io/sxh/internal/providers/fake"
+)
+
+// OWN-031 and OWN-030: every model call carries the members of
+// metadata.user_id, and an auto mode call the classifier context of the
+// safeguards field, in Claude Code 2.1.346's shape.
+func TestRequestMetadataAndClassifierContext(t *testing.T) {
+	t.Setenv("USER", "pa rity!")
+	t.Setenv("GITHUB_ACTOR", "")
+	app := newServicesWith(t, nil)
+	f := fakeOf(t, app)
+	f.SetSteps(fake.TextStep{Chunks: []string{"a"}}, fake.TextStep{Chunks: []string{"b"}})
+	ctx := context.Background()
+	ws := filepath.Join(t.TempDir(), "ws")
+	sess, err := app.SessionCreateWith(ctx, application.CreateOptions{Name: "auto", WorkspacePath: ws,
+		Config: map[string]string{"permission_mode": "auto"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr, err := app.TurnSubmit(ctx, sess.ID, "hi", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitTurn(t, app, sess.ID, tr.ID)
+	reqs := f.Requests()
+	if len(reqs) == 0 {
+		t.Fatal("no request")
+	}
+	req := reqs[len(reqs)-1]
+	md := req.Metadata
+	if md == nil || md.SessionID != sess.ID || md.Entrypoint != "cli" || !regexp.MustCompile(`^[0-9a-f]{64}$`).MatchString(md.DeviceID) {
+		t.Fatalf("metadata = %+v", md)
+	}
+	if again := app.RequestMetadata(sess); again == nil || again.DeviceID != md.DeviceID {
+		t.Fatalf("the device id changed: %+v", again)
+	}
+	if !req.AutoMode || req.Safeguards == nil {
+		t.Fatalf("auto mode %v, safeguards %s", req.AutoMode, req.Safeguards)
+	}
+	var c map[string]any
+	if err := json.Unmarshal(req.Safeguards, &c); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{"v", "permission_mode", "platform", "live_cwd", "rule_roots", "trusted_directories", "rules", "auto_mode",
+		"artifact_consent_holdback", "case_insensitive_paths", "restricted", "is_remote_mode", "classify_all_shell", "user_identity",
+		"git_state", "classifier_facts", "refused_calls", "text_provenance"} {
+		if _, ok := c[k]; !ok {
+			t.Errorf("classifier context has no %q", k)
+		}
+	}
+	if c["permission_mode"] != "auto" || c["live_cwd"] != ws || c["user_identity"] != "parity" || c["v"] != float64(1) {
+		t.Errorf("context = %s", req.Safeguards)
+	}
+	git, _ := c["git_state"].(map[string]any)
+	if git["error"] != "not_a_repo" || git["cwd"] != ws || git["status"] != nil {
+		t.Errorf("git_state = %v", git)
+	}
+	td, _ := c["trusted_directories"].(map[string]any)
+	if p, _ := td["primary"].(map[string]any); p["path"] != ws {
+		t.Errorf("trusted_directories = %v", td)
+	}
+	if roots, _ := c["rule_roots"].(map[string]any); len(roots) != 11 || roots["projectSettings"] != ws {
+		t.Errorf("rule_roots = %v", c["rule_roots"])
+	}
+
+	// Outside auto mode: metadata only.
+	plain, err := app.SessionCreateWith(ctx, application.CreateOptions{Name: "plain", WorkspacePath: ws, Config: map[string]string{"entrypoint": "sdk-cli"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr, err = app.TurnSubmit(ctx, plain.ID, "hi", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitTurn(t, app, plain.ID, tr.ID)
+	reqs = f.Requests()
+	req = reqs[len(reqs)-1]
+	if req.Safeguards != nil || req.Metadata == nil || req.Metadata.Entrypoint != "sdk-cli" || req.Metadata.SessionID != plain.ID || req.Metadata.DeviceID != md.DeviceID {
+		t.Fatalf("default mode: safeguards %s, metadata %+v", req.Safeguards, req.Metadata)
+	}
+}
