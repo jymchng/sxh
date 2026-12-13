@@ -44,6 +44,17 @@ func (s *Server) SSEHandler() http.Handler {
 				default:
 				}
 			}
+			s.notifyP = func(method string, p any) {
+				msg := map[string]any{"jsonrpc": "2.0", "method": method}
+				if p != nil {
+					msg["params"] = p
+				}
+				b, _ := json.Marshal(msg)
+				select {
+				case ch <- b:
+				default:
+				}
+			}
 			s.mu.Unlock()
 			w.Header().Set("Content-Type", "text/event-stream")
 			w.WriteHeader(http.StatusOK)

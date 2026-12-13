@@ -255,6 +255,9 @@ func (m *Model) compResult(r composer.Result) tea.Cmd {
 	if r.Toast != "" {
 		m.toasts.Show(r.Toast, m.now, r.ToastFor)
 	}
+	if r.PillDeleted {
+		m.ideDismiss() // ide_selection.go
+	}
 	if r.Submit != nil {
 		return m.submit(*r.Submit)
 	}

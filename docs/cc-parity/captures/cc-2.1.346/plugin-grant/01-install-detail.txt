@@ -1,0 +1,45 @@
+
+ ▐▛███▛█   Claude Code v2.1.346
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /tmp/sxh-cap/plugin-grantxxx/pg/work
+
+  Updated: 30 features, 152 fixes, 88 other changes
+  /changelog for details
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Plugins  Discover   Installed   Built-in   Marketplaces   Errors
+
+  grant
+
+  Marketplace:  local-mkt
+
+  grant notice probe
+
+  Will install:
+  Components will be discovered at installation
+
+  ⚠ Plugins can run code on your computer, with access to your files and shell. Make sure you trust a plugin before installing, updating, or using
+    it. Anthropic does not control what MCP servers, files, or other software are included in plugins and cannot verify that they will work as
+    intended or that they won't change. See each plugin's homepage for more information.
+
+  ❯ Install for you (user scope)
+    Install for all collaborators on this repository (project scope)
+    Install for you, in this repo only (local scope)
+    Not now
+
+  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to go back

@@ -27,7 +27,10 @@ import (
 //     program: `error: unknown option '<flag>'`, exit 1, as sxh's parser
 //     answers. Claude Code's --bg dispatcher lets them through and the
 //     job then fails with that same error ("exit 1 before init — error:
-//     unknown option '--hard-fail'"); sxh prints the error at once.
+//     unknown option '--hard-fail'"); sxh the same (OWN-050): with --bg
+//     it prints `backgrounded · <short>`, exits 0 and leaves a
+//     background session failed before start (bgStartFailure,
+//     backgroundStartFailed; an older daemon: the error at once).
 //   - `--nested-model-access`, `--nested-model-allow` and
 //     `--nested-model-call-budget` are options of `claude
 //     self-hosted-runner`, which serves an organization's claude.ai
@@ -283,3 +286,133 @@ func runnerEnvOn(v string) bool {
 	}
 	return false
 }
+
+// bgStartValueFlags are the options Claude Code's background dispatcher
+// reads with a value though the session program has no such option
+// (its scanner's table: -m and --routine; --nested-model-call-budget
+// takes its number as well, live 2.1.346): the value is not the prompt.
+var bgStartValueFlags = map[string]bool{"-m": true, "--routine": true, "--nested-model-call-budget": true}
+
+// unknownOptionRe reads the option out of the parser's unknown-option
+// error.
+var unknownOptionRe = regexp.MustCompile(`^error: unknown option '([^']*)'`)
+
+// bgStartFailure handles a `sxh --bg` command line the parser refused
+// with an unknown option (owner decision OWN-050). Claude Code's
+// background dispatcher starts the job anyway and the job fails before
+// init with the parser's error: the arguments without the refused
+// options come back with the job's detail (`exit 1 before init — error:
+// unknown option '--hard-fail'`), so that a session can be created and
+// failed. ok is false when the line has no --bg or another error.
+func bgStartFailure(root *cmdline.Command, args []string, perr error) (rest []string, detail string, ok bool) {
+	if perr == nil || unknownOptionRe.FindStringSubmatch(perr.Error()) == nil {
+		return nil, "", false
+	}
+	end := len(args)
+	for i, a := range args {
+		if a == "--" {
+			end = i
+			break
+		}
+	}
+	bg := false
+	for _, a := range args[:end] {
+		bg = bg || a == "--bg" || a == "--background"
+	}
+	if !bg {
+		return nil, "", false
+	}
+	detail = "exit 1 before init — " + strings.Join(strings.Fields(strings.ReplaceAll(perr.Error(), "\n", " ")), " ")
+	rest = append([]string(nil), args...)
+	err := perr
+	for range 32 {
+		m := unknownOptionRe.FindStringSubmatch(err.Error())
+		if m == nil {
+			return nil, "", false
+		}
+		at := -1
+		for i, a := range rest {
+			if a == "--" {
+				break
+			}
+			if a == m[1] {
+				at = i
+				break
+			}
+		}
+		if at < 0 {
+			return nil, "", false
+		}
+		n := 1
+		if bgStartValueFlags[m[1]] && at+1 < len(rest) && rest[at+1] != "--" && !strings.HasPrefix(rest[at+1], "-") {
+			n = 2
+		}
+		rest = append(rest[:at:at], rest[at+n:]...)
+		p, err2 := root.Parse(rest)
+		if err2 == nil {
+			if p.Command != root {
+				return nil, "", false
+			}
+			return rest, detail, true
+		}
+		err = err2
+	}
+	return nil, "", false
+}
+
+// backgroundStartFailed is `sxh --bg` with an option the session program
+// refuses (OWN-050), as Claude Code 2.1.346 has it: `backgrounded ·
+// <id>` and exit 0, and the background session failed before it started
+// with the parser's error as its detail. `sxh agents --all` lists it as
+// failed, the agents view shows the detail, `sxh attach` refuses it and
+// a resume from the agents view runs its prompt.
+func backgroundStartFailed(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabilities, o *options, workspace string, stdout, stderr io.Writer) int {
+	if !caps.Features["session_start_error"] {
+		// An older sxh-daemon has no such session: the error at once.
+		fmt.Fprintln(stderr, o.bgStartErrText)
+		return exitError
+	}
+	sel := selection{name: o.name, workspace: workspace, gate: caps.Gate, untrustedOK: o.ignoreTrust}
+	sid, code, err := selectSession(ctx, link, sel, nil, stderr)
+	if untrusted(err) {
+		fmt.Fprintf(stderr, "Workspace not trusted. Run `sxh` in %s once and accept the trust prompt, then retry.\n", workspace)
+		return exitError
+	}
+	if err != nil {
+		fmt.Fprintln(stderr, "sxh:", err)
+		return code
+	}
+	if caps.Features["session_background"] {
+		if _, err := link.Configure(ctx, sid, map[string]any{"background": "true"}); err != nil {
+			o.debug.logf("session", "--bg: configure: %v", err)
+		}
+	}
+	if _, err := link.Attach(ctx, sid, daemonlink.RoleController); err != nil {
+		fmt.Fprintln(stderr, "sxh: attach:", err)
+		return exitError
+	}
+	defer func() { _ = link.Detach(context.Background(), sid) }()
+	prompt := strings.TrimSpace(strings.Join(o.args, " "))
+	meta := map[string]string{cli.MetaBackground: cli.BackgroundRunning, metaStartError: o.bgStartError}
+	if prompt != "" {
+		meta[metaStartPrompt] = prompt
+	}
+	upd := map[string]any{"session_id": sid, "metadata": meta}
+	if o.name == "" && prompt != "" {
+		upd["name"] = firstLine(prompt)
+	}
+	if err := link.Call(ctx, "session.update", upd, nil); err != nil {
+		fmt.Fprintln(stderr, "sxh: --bg:", err)
+		return exitError
+	}
+	fmt.Fprint(stdout, backgroundedLines(runtimedir.SessionShort(sid), prompt == ""))
+	return exitOK
+}
+
+// The session metadata keys of a session that failed before it started
+// (session.MetaStartError and MetaStartPrompt, feature
+// session_start_error).
+const (
+	metaStartError  = "start_error"
+	metaStartPrompt = "start_prompt"
+)

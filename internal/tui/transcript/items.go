@@ -226,6 +226,12 @@ func mentionRows(it *state.Item, c RenderCtx) []string {
 			case "needs_permission":
 				l = append(l, text(" (Claude must ask first)"))
 			}
+		case "ide_selection":
+			// The editor selection the prompt was sent with (Claude Code
+			// 2.1.346: "⧉ Selected 2 lines from a.txt in Visual Studio
+			// Code", the count and path bold).
+			num, unit, _ := strings.Cut(m.Detail, " ")
+			l = sline{text("⧉ Selected "), strong(num), text(" " + unit + " from "), strong(m.Path), text(" in " + m.Name)}
 		default:
 			continue
 		}

@@ -400,6 +400,20 @@ func (s *Server) handle(req request) *response {
 	return out
 }
 
+// Notify sends a notification with params to the connected client (an
+// editor's selection_changed, for example). It reports false when no
+// client is connected yet.
+func (s *Server) Notify(method string, params any) bool {
+	s.mu.Lock()
+	n := s.notifyP
+	s.mu.Unlock()
+	if n == nil {
+		return false
+	}
+	n(method, params)
+	return true
+}
+
 // CallsSeen returns a copy of Calls (safe while the server runs).
 func (s *Server) CallsSeen() []string {
 	s.mu.Lock()

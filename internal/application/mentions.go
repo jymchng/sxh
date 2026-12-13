@@ -205,7 +205,7 @@ func (s *Services) mentionAttachments(ctx context.Context, sess *session.Session
 		return nil
 	}
 	// A plugin's waiting user rows ($.session.append) go first.
-	return withModNotes(sess.ID, s.mentionReads(ctx, sess, tr))
+	return withModNotes(sess.ID, s.ideAttachments(ctx, sess, tr, s.mentionReads(ctx, sess, tr)))
 }
 
 func (s *Services) mentionReads(ctx context.Context, sess *session.Session, tr *turn.Turn) *mentionRead {

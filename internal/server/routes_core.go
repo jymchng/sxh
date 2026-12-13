@@ -414,6 +414,10 @@ func coreRoutes(s *Server) []RouteSpec {
 				// "ultracode" keyword (alt+w); no workflow reminder is
 				// added (feature workflow_keyword_ignore).
 				WorkflowKeywordIgnored bool `json:"workflow_keyword_ignored"`
+				// IDESelection is the connected editor's selection the
+				// client shows with the prompt (feature ide_selection,
+				// docs/protocol/ide.md).
+				IDESelection *application.IDESelection `json:"ide_selection"`
 			}
 			if err := json.Unmarshal(params, &p); err != nil {
 				return nil, jsonrpc.InvalidParams(err.Error())
@@ -440,6 +444,13 @@ func coreRoutes(s *Server) []RouteSpec {
 			}
 			if !application.ValidDelivery(p.Delivery) {
 				return nil, jsonrpc.InvalidParams(fmt.Sprintf("unknown delivery %q (accepted: mid_turn|turn_end)", p.Delivery))
+			}
+			if p.IDESelection != nil && p.IDESelection.FilePath != "" {
+				if meta == nil {
+					meta = map[string]string{}
+				}
+				raw, _ := json.Marshal(p.IDESelection)
+				meta[application.MetaIDESelection] = string(raw)
 			}
 			if p.WorkflowKeywordIgnored {
 				if meta == nil {

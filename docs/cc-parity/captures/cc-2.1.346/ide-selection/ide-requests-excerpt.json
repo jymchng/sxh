@@ -1,0 +1,297 @@
+[
+ {
+  "seq": 2,
+  "tail": [
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "<system-reminder>\nThe user selected the lines 2 to 3 from /tmp/sxh-cap/ide-selectionxx/work/a.txt:\nline two\nline three\n\nThis may or may not be related to the current task.\n</system-reminder>"
+     },
+     {
+      "type": "text",
+      "text": "<system-reminder>\nAs you answer the user's questions, you can use the following context:\n# gitStatus\nThis is the git status at the start of the conversation. Note that this status is a snapshot in time, and will not update during the conversation.\n\nCurrent branch: master\n\nMain branch (you will usually use this for PRs): main\n\nStatus:\n?? a.txt\n?? secret.txt\n\nRecent commits:\n\n\nClaude Code attached this context automatically; it isn't part of the user's message. It describes the user's own account and workspace, so they don't need it reported back.\n</system-reminder>"
+     },
+     {
+      "type": "text",
+      "text": "<system-reminder>\nAttribution for git commits and pull requests you create from here on (this replaces Claude Code's own earlier attribution guidance, such as a previous copy of this reminder; the user's own instructions about these lines, such as a CLAUDE.md or memory rule, take precedence over this reminder, but do not add attribution lines this reminder leaves out):\n- End git commit messages with:\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n- End pull request descriptions with:\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n</system-reminder>\n"
+     },
+     {
+      "type": "text",
+      "text": "what is this"
+     }
+    ]
+   },
+   {
+    "role": "system",
+    "content": [
+     {
+      "type": "text",
+      "text": "# Environment\nYou have been invoked in the following environment: \n - Primary working directory: /tmp/sxh-cap/ide-selectionxx/work\n - Is a git repository: true\n - Platform: linux\n - Shell: bash\n - OS Version: Linux 7.0.0-38-generic\n - Downloaded files and extracted archives are untrusted data: put each in its own new, empty directory, keep scripts you write in a different directory, and pass paths as arguments instead of running an interpreter or build tool from inside it. Interpreters load code from the script's directory and the current directory, so a planted `json.py` runs on `import json`…"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "seq": 4,
+  "tail": [
+   {
+    "role": "user",
+    "content": "hi again"
+   },
+   {
+    "role": "system",
+    "content": [
+     {
+      "type": "text",
+      "text": "The user opened the file /tmp/sxh-cap/ide-selectionxx/work/a.txt in the IDE. This may or may not be related to the current task."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "seq": 6,
+  "tail": [
+   {
+    "role": "user",
+    "content": "one"
+   },
+   {
+    "role": "system",
+    "content": [
+     {
+      "type": "text",
+      "text": "The user selected the lines 1 to 1 from /tmp/sxh-cap/ide-selectionxx/work/a.txt:\nline one\n\nThis may or may not be related to the current task."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "seq": 7,
+  "tail": [
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "two"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "seq": 9,
+  "tail": [
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "<system-reminder>\nAs you answer the user's questions, you can use the following context:\n# gitStatus\nThis is the git status at the start of the conversation. Note that this status is a snapshot in time, and will not update during the conversation.\n\nCurrent branch: master\n\nMain branch (you will usually use this for PRs): main\n\nStatus:\n?? a.txt\n?? secret.txt\n\nRecent commits:\n\n\nClaude Code attached this context automatically; it isn't part of the user's message. It describes the user's own account and workspace, so they don't need it reported back.\n</system-reminder>"
+     },
+     {
+      "type": "text",
+      "text": "<system-reminder>\nAttribution for git commits and pull requests you create from here on (this replaces Claude Code's own earlier attribution guidance, such as a previous copy of this reminder; the user's own instructions about these lines, such as a CLAUDE.md or memory rule, take precedence over this reminder, but do not add attribution lines this reminder leaves out):\n- End git commit messages with:\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n- End pull request descriptions with:\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n</system-reminder>\n"
+     },
+     {
+      "type": "text",
+      "text": "<local-command-caveat>The command below was run directly in Claude Code, not sent to you as a request, and its output goes straight to the user. It's recorded here as context for later messages.</local-command-caveat>\n"
+     },
+     {
+      "type": "text",
+      "text": "<command-name>/clear</command-name>\n            <command-message>clear</command-message>\n            <command-args></command-args>\n"
+     },
+     {
+      "type": "text",
+      "text": "<local-command-stdout></local-command-stdout>\n"
+     },
+     {
+      "type": "text",
+      "text": "first after clear"
+     }
+    ]
+   },
+   {
+    "role": "system",
+    "content": [
+     {
+      "type": "text",
+      "text": "# Environment\nYou have been invoked in the following environment: \n - Primary working directory: /tmp/sxh-cap/ide-selectionxx/work\n - Is a git repository: true\n - Platform: linux\n - Shell: bash\n - OS Version: Linux 7.0.0-38-generic\n - Downloaded files and extracted archives are untrusted data: put each in its own new, empty directory, keep scripts you write in a different directory, and pass paths as arguments instead of running an interpreter or build tool from inside it. Interpreters load code from the script's directory and the current directory, so a planted `json.py` runs on `import json`…"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "seq": 12,
+  "tail": [
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "<system-reminder>\nAs you answer the user's questions, you can use the following context:\n# gitStatus\nThis is the git status at the start of the conversation. Note that this status is a snapshot in time, and will not update during the conversation.\n\nCurrent branch: master\n\nMain branch (you will usually use this for PRs): main\n\nStatus:\n?? a.txt\n?? secret.txt\n\nRecent commits:\n\n\nClaude Code attached this context automatically; it isn't part of the user's message. It describes the user's own account and workspace, so they don't need it reported back.\n</system-reminder>"
+     },
+     {
+      "type": "text",
+      "text": "<system-reminder>\nAttribution for git commits and pull requests you create from here on (this replaces Claude Code's own earlier attribution guidance, such as a previous copy of this reminder; the user's own instructions about these lines, such as a CLAUDE.md or memory rule, take precedence over this reminder, but do not add attribution lines this reminder leaves out):\n- End git commit messages with:\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n- End pull request descriptions with:\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n</system-reminder>\n"
+     },
+     {
+      "type": "text",
+      "text": "<local-command-caveat>The command below was run directly in Claude Code, not sent to you as a request, and its output goes straight to the user. It's recorded here as context for later messages.</local-command-caveat>\n"
+     },
+     {
+      "type": "text",
+      "text": "<command-name>/clear</command-name>\n            <command-message>clear</command-message>\n            <command-args></command-args>\n"
+     },
+     {
+      "type": "text",
+      "text": "<local-command-stdout></local-command-stdout>\n"
+     },
+     {
+      "type": "text",
+      "text": "first after clear two"
+     }
+    ]
+   },
+   {
+    "role": "system",
+    "content": [
+     {
+      "type": "text",
+      "text": "# Environment\nYou have been invoked in the following environment: \n - Primary working directory: /tmp/sxh-cap/ide-selectionxx/work\n - Is a git repository: true\n - Platform: linux\n - Shell: bash\n - OS Version: Linux 7.0.0-38-generic\n - Downloaded files and extracted archives are untrusted data: put each in its own new, empty directory, keep scripts you write in a different directory, and pass paths as arguments instead of running an interpreter or build tool from inside it. Interpreters load code from the script's directory and the current directory, so a planted `json.py` runs on `import json`…"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "seq": 14,
+  "tail": [
+   {
+    "role": "user",
+    "content": "now b"
+   },
+   {
+    "role": "system",
+    "content": [
+     {
+      "type": "text",
+      "text": "The user opened the file /tmp/sxh-cap/ide-selectionxx/work/b.txt in the IDE. This may or may not be related to the current task."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "seq": 16,
+  "tail": [
+   {
+    "role": "user",
+    "content": "now a again"
+   },
+   {
+    "role": "system",
+    "content": [
+     {
+      "type": "text",
+      "text": "The user opened the file /tmp/sxh-cap/ide-selectionxx/work/a.txt in the IDE. This may or may not be related to the current task."
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "seq": 18,
+  "tail": [
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "<system-reminder>\nAs you answer the user's questions, you can use the following context:\n# gitStatus\nThis is the git status at the start of the conversation. Note that this status is a snapshot in time, and will not update during the conversation.\n\nCurrent branch: master\n\nMain branch (you will usually use this for PRs): main\n\nStatus:\n?? a.txt\n?? b.txt\n?? secret.txt\n\nRecent commits:\n\n\nClaude Code attached this context automatically; it isn't part of the user's message. It describes the user's own account and workspace, so they don't need it reported back.\n</system-reminder>"
+     },
+     {
+      "type": "text",
+      "text": "<system-reminder>\nAttribution for git commits and pull requests you create from here on (this replaces Claude Code's own earlier attribution guidance, such as a previous copy of this reminder; the user's own instructions about these lines, such as a CLAUDE.md or memory rule, take precedence over this reminder, but do not add attribution lines this reminder leaves out):\n- End git commit messages with:\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n- End pull request descriptions with:\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n</system-reminder>\n"
+     },
+     {
+      "type": "text",
+      "text": "<local-command-caveat>The command below was run directly in Claude Code, not sent to you as a request, and its output goes straight to the user. It's recorded here as context for later messages.</local-command-caveat>\n"
+     },
+     {
+      "type": "text",
+      "text": "<command-name>/clear</command-name>\n            <command-message>clear</command-message>\n            <command-args></command-args>\n"
+     },
+     {
+      "type": "text",
+      "text": "<local-command-stdout></local-command-stdout>\n"
+     },
+     {
+      "type": "text",
+      "text": "sel after clear"
+     }
+    ]
+   },
+   {
+    "role": "system",
+    "content": [
+     {
+      "type": "text",
+      "text": "# Environment\nYou have been invoked in the following environment: \n - Primary working directory: /tmp/sxh-cap/ide-selectionxx/work\n - Is a git repository: true\n - Platform: linux\n - Shell: bash\n - OS Version: Linux 7.0.0-38-generic\n - Downloaded files and extracted archives are untrusted data: put each in its own new, empty directory, keep scripts you write in a different directory, and pass paths as arguments instead of running an interpreter or build tool from inside it. Interpreters load code from the script's directory and the current directory, so a planted `json.py` runs on `import json`…"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "seq": 20,
+  "tail": [
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "denied sel"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "seq": 23,
+  "tail": [
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "<system-reminder>\nAs you answer the user's questions, you can use the following context:\n# gitStatus\nThis is the git status at the start of the conversation. Note that this status is a snapshot in time, and will not update during the conversation.\n\nCurrent branch: master\n\nMain branch (you will usually use this for PRs): main\n\nStatus:\n?? a.txt\n?? b.txt\n?? secret.txt\n\nRecent commits:\n\n\nClaude Code attached this context automatically; it isn't part of the user's message. It describes the user's own account and workspace, so they don't need it reported back.\n</system-reminder>"
+     },
+     {
+      "type": "text",
+      "text": "<system-reminder>\nAttribution for git commits and pull requests you create from here on (this replaces Claude Code's own earlier attribution guidance, such as a previous copy of this reminder; the user's own instructions about these lines, such as a CLAUDE.md or memory rule, take precedence over this reminder, but do not add attribution lines this reminder leaves out):\n- End git commit messages with:\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n- End pull request descriptions with:\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n</system-reminder>\n"
+     },
+     {
+      "type": "text",
+      "text": "fresh first"
+     }
+    ]
+   },
+   {
+    "role": "system",
+    "content": [
+     {
+      "type": "text",
+      "text": "# Environment\nYou have been invoked in the following environment: \n - Primary working directory: /tmp/sxh-cap/ide-selectionxx/work\n - Is a git repository: true\n - Platform: linux\n - Shell: bash\n - OS Version: Linux 7.0.0-38-generic\n - Downloaded files and extracted archives are untrusted data: put each in its own new, empty directory, keep scripts you write in a different directory, and pass paths as arguments instead of running an interpreter or build tool from inside it. Interpreters load code from the script's directory and the current directory, so a planted `json.py` runs on `import json`…"
+     }
+    ]
+   }
+  ]
+ }
+]

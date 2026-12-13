@@ -1346,8 +1346,19 @@ func (m *Model) attachFromHub(id string) tea.Cmd {
 		st.viaHub = map[string]bool{}
 	}
 	st.viaHub[id] = true
+	// A background session that failed before it started (OWN-050):
+	// Claude Code's Enter respawns the job, which runs its prompt.
+	resume := ""
+	if h := m.hub(); h != nil {
+		if e := h.Entry(id); e != nil && e.StartError != "" {
+			resume = e.StartPrompt
+		}
+	}
 	return m.switchTo(id, func(m *Model) tea.Cmd {
 		m.backFromHub()
+		if resume != "" {
+			return m.submit(composer.Submission{Text: resume})
+		}
 		return nil
 	})
 }

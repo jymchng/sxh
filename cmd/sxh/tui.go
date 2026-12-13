@@ -94,6 +94,10 @@ type options struct {
 	// bgExec: `--bg --exec <command>`, a background shell job
 	// (fleetflags.go).
 	bgExec *bgExec
+	// bgStartError: `sxh --bg` with an option the session program
+	// refuses (OWN-050): the detail of the session that failed before it
+	// started, and bgStartErrText the parser's error (fleetflags.go).
+	bgStartError, bgStartErrText string
 	// printPrompt is the print-mode input read before the daemon is
 	// reached (printInputRead): the prompt argument and piped stdin.
 	printPrompt    string
@@ -158,6 +162,11 @@ func parseFlags(args []string, out io.Writer) (*options, error) {
 		return nil, err
 	}
 	p, err := root.Parse(args)
+	startErr, startText := "", ""
+	if rest, detail, ok := bgStartFailure(root, args, err); ok {
+		startErr, startText = detail, err.Error()
+		p, err = root.Parse(rest)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -165,6 +174,7 @@ func parseFlags(args []string, out io.Writer) (*options, error) {
 	if o != nil {
 		o.bare = len(args) == 0
 		o.bgExec = bgx
+		o.bgStartError, o.bgStartErrText = startErr, startText
 	}
 	return o, err
 }

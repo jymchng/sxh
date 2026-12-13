@@ -934,6 +934,21 @@ workspace; archived sessions are left out unless `include_archived`.
   prefills `state.name`, unset for a session labelled from its prompt).
   `"auto"` (feature `session_auto_name`, §3.8) marks a name the daemon
   generated; a rename starts from it too, as Claude Code's does.
+- `start_error` and `start_prompt` (feature `session_start_error`,
+  OWN-050): a background session that failed before it started, as
+  Claude Code 2.1.346 records `claude --bg` with an option it refuses
+  (`sxh --bg --hard-fail hello`): `sxh` prints `backgrounded · <id>`,
+  exits 0 and creates the session with metadata `background: "1"`,
+  `start_error` (`exit 1 before init — error: unknown option
+  '--hard-fail'`) and `start_prompt` (the prompt, also its `intent`).
+  Until a turn runs in it the entry's `status` is `failed`, `activity`
+  and `error` are `start_error`, and `jobs/<short>/state.json` says
+  `failed` with that detail. `sxh agents --json` lists it only with
+  `--all` (state `failed`, no `pid` nor `status`); `sxh logs` says the
+  session is not found, `sxh attach` prints `Session <short> can't start
+  — <start_error>` and exits 1; the agents view lists it as completed,
+  and Enter opens it and sends `start_prompt` (Claude Code relaunches the
+  job and runs its prompt).
 - `intent` (feature `overview_intent`, HUB-29) is what the session was
   started for, Claude Code's job intent: the input of its first turn
   that the user typed (source `user` or none), or the command of its

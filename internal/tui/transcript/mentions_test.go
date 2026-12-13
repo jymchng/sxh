@@ -48,3 +48,28 @@ func TestPromptMentionRows(t *testing.T) {
 		t.Errorf("the path is not bold: %q", out[1])
 	}
 }
+
+// 01:104: the editor selection a prompt was sent with shows Claude Code
+// 2.1.346's row under it: "⧉ Selected 2 lines from a.txt in Visual
+// Studio Code", the count and the path bold.
+func TestPromptIDESelectionRow(t *testing.T) {
+	raw, _ := json.Marshal(map[string]any{"text": "explain", "mentions": []map[string]string{
+		{"type": "ide_selection", "path": "a.txt", "detail": "2 lines", "name": "Visual Studio Code"},
+		{"type": "ide_selection", "path": "b.go", "detail": "1 line", "name": "IDE"},
+	}})
+	it := &state.Item{ID: "i1", Type: state.ItemUser, Content: raw}
+	c := RenderCtx{W: 80, O: Options{Theme: theme.Default(), Glyphs: term.Unicode}}
+	out := renderUser(it, c)
+	var got []string
+	for _, l := range out {
+		got = append(got, strings.TrimRight(term.StripANSI(l), " "))
+	}
+	want := []string{
+		"❯ explain",
+		"  ⎿  ⧉ Selected 2 lines from a.txt in Visual Studio Code",
+		"  ⎿  ⧉ Selected 1 line from b.go in IDE",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}

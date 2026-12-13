@@ -804,6 +804,13 @@ func (m *Module) onMCPNotification(workspace, server, method string, params json
 		m.channelPermission(workspace, server, params)
 		return
 	}
+	if server == application.IDEServerName && (method == "selection_changed" || method == "at_mentioned") {
+		// The connected editor's selection (feature ide_selection).
+		for _, sid := range m.sessionsOfKey(workspace) {
+			m.app.IDENotification(sid, method, params)
+		}
+		return
+	}
 	if method != mcp.MethodChannel {
 		return
 	}

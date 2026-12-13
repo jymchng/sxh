@@ -58,12 +58,20 @@ func TestSplitBgExec(t *testing.T) {
 		if x != nil || err != nil || !reflect.DeepEqual(rest, args) {
 			t.Errorf("%v: changed to %v %v %v", args, rest, x, err)
 		}
-		_, err = parseFlags(args, &bytes.Buffer{})
+		o, err := parseFlags(args, &bytes.Buffer{})
 		flag := args[len(args)-1]
 		for _, a := range args {
 			if a != "--bg" && strings.HasPrefix(a, "-") {
 				flag = a
 			}
+		}
+		if args[0] == "--bg" {
+			// With --bg the session is created and fails before it
+			// starts (OWN-050, TestBgStartFailure).
+			if err != nil || o == nil || !strings.HasPrefix(o.bgStartErrText, "error: unknown option '"+flag+"'") {
+				t.Errorf("%v: %+v %v", args, o, err)
+			}
+			continue
 		}
 		if err == nil || !strings.HasPrefix(err.Error(), "error: unknown option '"+flag+"'") {
 			t.Errorf("%v: %v", args, err)
@@ -145,5 +153,84 @@ func TestSelfHostedRunner(t *testing.T) {
 		if code != exitRunnerUsage || got != c.want {
 			t.Errorf("%q %v:\n got %d %q\nwant %q", c.args, c.env, code, got, c.want)
 		}
+	}
+}
+
+// OWN-050: `sxh --bg` with an option the session program refuses is,
+// as in Claude Code 2.1.346 (live), a background session that failed
+// before it started: the refused options come out of the command line
+// (with the value Claude Code's dispatcher reads for -m, --routine and
+// --nested-model-call-budget) and the parser's error is the detail.
+func TestBgStartFailure(t *testing.T) {
+	for _, c := range []struct {
+		args, rest, detail string
+		ok                 bool
+	}{
+		{"--bg --hard-fail hello", "--bg hello", "exit 1 before init — error: unknown option '--hard-fail'", true},
+		{"--bg -m x hello", "--bg hello", "exit 1 before init — error: unknown option '-m'", true},
+		{"--bg --nested-model-access hello", "--bg hello", "exit 1 before init — error: unknown option '--nested-model-access'", true},
+		{"--bg --nested-model-call-budget 5 hello", "--bg hello", "exit 1 before init — error: unknown option '--nested-model-call-budget'", true},
+		{"--bg --routine nosuch", "--bg", "exit 1 before init — error: unknown option '--routine' (Did you mean --continue?)", true},
+		{"--background --hard-fail --bogus x", "--background x", "exit 1 before init — error: unknown option '--hard-fail'", true},
+		{"--hard-fail hello", "", "", false},
+		{"--bg -- --hard-fail", "", "", false},
+	} {
+		args := strings.Fields(c.args)
+		root := rootCommand()
+		_, perr := root.Parse(args)
+		rest, detail, ok := bgStartFailure(root, args, perr)
+		if ok != c.ok || strings.Join(rest, " ") != c.rest || detail != c.detail {
+			t.Errorf("%q: got %v %q %q, want %v %q %q", c.args, ok, rest, detail, c.ok, c.rest, c.detail)
+		}
+	}
+}
+
+// OWN-050: the session is created, marked failed before it started with
+// the detail and the prompt, named after the prompt, and nothing is
+// submitted; stdout has Claude Code's `backgrounded · <id>` lines. A
+// daemon without feature session_start_error gets the error at once.
+func TestBackgroundStartFailed(t *testing.T) {
+	f := daemonlink.NewFake()
+	f.Snap = state.Snapshot{Session: state.SessionInfo{ID: "9c1d2e3f-0000-4000-8000-000000000000"}}
+	f.CallFn = func(string, any, any) error { return nil }
+	caps := daemonlink.Capabilities{Features: map[string]bool{"session_start_error": true, "session_background": true}}
+	o, err := parseFlags([]string{"--bg", "--hard-fail", "fix", "the", "bug"}, &bytes.Buffer{})
+	if err != nil || !o.background || o.bgStartError == "" {
+		t.Fatalf("parse: %+v %v", o, err)
+	}
+	var out, errw bytes.Buffer
+	if code := background(context.Background(), f, caps, o, t.TempDir(), &out, &errw); code != exitOK {
+		t.Fatalf("code %d: %s", code, errw.String())
+	}
+	if first := strings.SplitN(out.String(), "\n", 2)[0]; !strings.HasPrefix(first, "backgrounded · ") || strings.Contains(first, "idle") {
+		t.Errorf("stdout %q", out.String())
+	}
+	upd := f.CallsTo("session.update")
+	if len(upd) != 1 {
+		t.Fatalf("session.update calls: %v", upd)
+	}
+	raw, _ := json.Marshal(upd[0].Args)
+	for _, want := range []string{`"start_error":"exit 1 before init — error: unknown option '--hard-fail'"`, `"start_prompt":"fix the bug"`, `"background":"1"`, `"name":"fix the bug"`} {
+		if !strings.Contains(string(raw), want) {
+			t.Errorf("session.update %s lacks %s", raw, want)
+		}
+	}
+	if len(f.CallsTo("turn.submit")) != 0 {
+		t.Error("nothing runs in a session that failed before it started")
+	}
+	// Without a prompt: Claude Code's idle suffix.
+	o, _ = parseFlags([]string{"--bg", "--routine", "nosuch"}, &bytes.Buffer{})
+	out.Reset()
+	if code := background(context.Background(), f, caps, o, t.TempDir(), &out, &errw); code != exitOK {
+		t.Fatalf("code %d: %s", code, errw.String())
+	}
+	if first := strings.SplitN(out.String(), "\n", 2)[0]; !strings.HasSuffix(first, " (idle — send a prompt to start)") {
+		t.Errorf("idle stdout %q", out.String())
+	}
+	// An older daemon.
+	errw.Reset()
+	if code := background(context.Background(), f, daemonlink.Capabilities{}, o, t.TempDir(), &out, &errw); code != exitError ||
+		errw.String() != "error: unknown option '--routine'\n(Did you mean --continue?)\n" {
+		t.Errorf("old daemon: %d %q", code, errw.String())
 	}
 }

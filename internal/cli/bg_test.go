@@ -262,3 +262,70 @@ func TestRmKeepsAWorktreeAnotherSessionUses(t *testing.T) {
 		t.Fatalf("rm of the last session of a worktree with unpushed work: %q %v", out.String(), err)
 	}
 }
+
+// OWN-050: a background session that failed before it started is, as
+// Claude Code 2.1.346 has its failed job (live): left out of `sxh agents
+// --json`, listed with --all as state "failed" without pid and status;
+// `sxh logs` cannot read it; `sxh attach` refuses it with Claude Code's
+// text.
+func TestStartFailedSession(t *testing.T) {
+	d := daemontest.Start(t, daemontest.Options{})
+	ctx := context.Background()
+	c := d.Client(t)
+	s, err := c.SessionCreate(ctx, "hello", d.Dir, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := s["id"].(string)
+	if _, err := c.SessionAttach(ctx, id, "controller"); err != nil {
+		t.Fatal(err)
+	}
+	detail := "exit 1 before init — error: unknown option '--hard-fail'"
+	if err := c.Do(ctx, "session.update", map[string]any{"session_id": id, "name": "hello",
+		"metadata": map[string]string{MetaBackground: BackgroundRunning, "start_error": detail, "start_prompt": "hello"}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	_ = c.Close()
+	c = d.Client(t)
+	waitDetached(t, ctx, c, id)
+	list, err := agentSessions(ctx, c, false, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range list {
+		if a.SessionID == id {
+			t.Fatalf("listed without --all: %+v", a)
+		}
+	}
+	list, err = agentSessions(ctx, c, true, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got *AgentSession
+	for i := range list {
+		if list[i].SessionID == id {
+			got = &list[i]
+		}
+	}
+	if got == nil || got.State != "failed" || got.Name != "hello" {
+		t.Fatalf("--all: %+v", list)
+	}
+	b, _ := json.Marshal(got)
+	if strings.Contains(string(b), `"pid"`) || strings.Contains(string(b), `"status"`) {
+		t.Fatalf("a failed job has no pid and no status: %s", b)
+	}
+	short := runtimedir.SessionShort(id)
+	logs := &cmdline.Command{Name: "logs", Args: []cmdline.Arg{{Name: "<id|name>"}}, AnyArgs: true, Text: logsCommand().Text}
+	var out bytes.Buffer
+	if err := logsCmd(ctx, c, &out, bgParsed(t, logs, short)); err == nil ||
+		err.Error() != "Couldn't read logs for "+short+" — session not found — it may have already ended" {
+		t.Fatalf("logs: %v", err)
+	}
+	e, err := MatchSession(ctx, c, short, true)
+	if err != nil || e.StartError != detail {
+		t.Fatalf("match: %+v %v", e, err)
+	}
+	if got := StartFailedText(short, detail); got != "Session "+short+" can't start — exit 1 before init — error: unknown option '--hard-fail'" {
+		t.Fatalf("attach refusal: %q", got)
+	}
+}

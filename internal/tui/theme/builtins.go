@@ -55,6 +55,7 @@ func darkSpecs() [numTokens]Spec {
 	s[BriefLabelYou] = Spec{FG: c(110)}
 	s[Background] = Spec{FG: c(44)}
 	s[DiffPanelBg] = Spec{BG: c(235)}
+	s[IDE] = Spec{FG: c(74)}
 	s[BriefLabelClaude] = Spec{FG: c(173)}
 	s[SelectionBg] = Spec{BG: c(24)}
 	s[SearchCurrent] = Spec{FG: c(16), BG: c(220)}
@@ -121,6 +122,7 @@ func lightSpecs() [numTokens]Spec {
 	s[BriefLabelYou] = Spec{FG: c(27)}
 	s[Background] = Spec{FG: c(30)}
 	s[DiffPanelBg] = Spec{BG: c(254)}
+	s[IDE] = Spec{FG: c(74)}
 	s[BriefLabelClaude] = Spec{FG: c(173)}
 	s[SelectionBg] = Spec{BG: c(153)}
 	s[SearchCurrent] = Spec{BG: c(220)}
@@ -226,6 +228,7 @@ func ansi16Specs(dark bool) [numTokens]Spec {
 	s[BriefLabelYou] = Spec{FG: ansi.BrightWhite}
 	s[Background] = Spec{FG: ansi.BrightCyan}
 	s[DiffPanelBg] = Spec{BG: ansi.Black}
+	s[IDE] = Spec{FG: ansi.Blue}
 	s[BriefLabelClaude] = Spec{FG: ansi.BrightRed}
 	if !dark {
 		s[BriefLabelYou] = Spec{FG: ansi.Blue}

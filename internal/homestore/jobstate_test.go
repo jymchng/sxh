@@ -293,3 +293,17 @@ func TestProjectDirNameFromTheSessionEnvironment(t *testing.T) {
 		t.Fatal("the project's settings named the folder")
 	}
 }
+
+// OWN-050: a session `sxh --bg` failed before it started (metadata
+// start_error) is "failed" in state.json, with the detail as given and
+// the prompt as the intent, as Claude Code 2.1.346 writes its job (live).
+func TestJobStateOfASessionThatFailedBeforeStart(t *testing.T) {
+	e := setup(t, nil)
+	e.status(t)
+	detail := "exit 1 before init — error: unknown option '--hard-fail'"
+	if err := e.c.Do(ctx(t), "session.update", map[string]any{"session_id": e.sid,
+		"metadata": map[string]string{"background": "1", "start_error": detail, "start_prompt": "hello"}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	e.jobIs(t, "failed before start", map[string]string{"state": "failed", "tempo": "idle", "detail": detail, "intent": "hello"})
+}

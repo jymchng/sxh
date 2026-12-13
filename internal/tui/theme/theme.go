@@ -90,6 +90,10 @@ const (
 	// DiffPanelBg is the background of the side diff panel (Claude
 	// Code 2.1.339: 235 on the dark theme).
 	DiffPanelBg
+	// IDE is the connected editor's colour (Claude Code's `ide`:
+	// rgb(71,130,200) in every theme; 74 in a 256-colour terminal, live
+	// 2.1.346): the composer's selection pill.
+	IDE
 	numTokens
 )
 
@@ -118,7 +122,7 @@ var tokenNames = [numTokens]string{
 	Agent7: "pink_FOR_SUBAGENTS_ONLY", Agent8: "cyan_FOR_SUBAGENTS_ONLY",
 	RateFill: "rateFill", RateEmpty: "rateEmpty", BashMessageBg: "bashMessageBg",
 	BriefLabelYou: "briefLabelYou", BriefLabelClaude: "briefLabelClaude",
-	Background: "background", DiffPanelBg: "diffPanelBg",
+	Background: "background", DiffPanelBg: "diffPanelBg", IDE: "ide",
 }
 
 // ThinkRamp lists the thinking escalation steps in order (design §4.3).

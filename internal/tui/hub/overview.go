@@ -137,6 +137,13 @@ type Entry struct {
 	// attached to it and it ran nothing since (session.overview
 	// removed): the hub does not list it unless a client is attached.
 	Removed bool `json:"removed,omitempty"`
+	// StartError: the background session failed before it started
+	// (session.overview start_error, feature session_start_error; owner
+	// decision OWN-050): the row reads the detail, and Enter resumes it
+	// by running StartPrompt, as Claude Code's agents view respawns the
+	// job.
+	StartError  string `json:"start_error,omitempty"`
+	StartPrompt string `json:"start_prompt,omitempty"`
 	// fresh marks a session that never got a prompt (set by SetOverview
 	// on a daemon with overview_intent): Claude Code lists it under
 	// Needs input as `send a prompt to start`.
