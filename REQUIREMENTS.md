@@ -19,6 +19,7 @@ the status in the same commit as the work that changes it.
 
 | ID | Date | Instruction | Status | Where |
 |---|---|---|---|---|
+| OWN-022 | 2026-12-13 | "Complete the 4 follow ups from the ports." (salvaged-worktrees.md "Port status": the other per-turn attachments under CLAUDE_CODE_DISABLE_ATTACHMENTS; a tests/tui scenario for the P2 cancel rewind; teammate plan rows with the daemon's teammate plan submission; bashEditDiff `shared` and `skipped` set by the daemon) | in progress | worktree-agent-fu-daemon (1, 4), worktree-agent-fu-team (2, 3) |
 | OWN-021 | 2026-12-12 | "Add to the rule that ONLY worktree changes that have been pushed and merged into remote dev branch then the worktree can be deleted." | done | OWN-R15 reworded in CLAUDE.md/AGENTS.md |
 | OWN-020 | 2026-12-12 | "One way to look at the diffs fast between different claude code is to look at its official changelogs." | done | method in KNOWLEDGE.md "Start with the official changelog"; verbatim excerpt `docs/cc-parity/changelog/`; used for `diff-2.1.341-2.1.346.md` |
 | OWN-019 | 2026-12-12 | Plan result rows say "sxh's plan" (Approved sxh's plan / Rejected sxh's plan: / Interrupted · no decision saved on sxh's plan:). | done | P1 merged (58109ed2): `Approved sxh's plan`, `Rejected sxh's plan:`, `Interrupted · no decision saved on sxh's plan:` |
