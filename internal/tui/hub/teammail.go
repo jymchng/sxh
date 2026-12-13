@@ -26,7 +26,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/sxh-io/sxh/internal/messaging"
+	"github.com/sxh-io/sxh/internal/peerframe"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
 	"github.com/sxh-io/sxh/internal/tui/transcript"
@@ -61,7 +61,7 @@ const teamMsgClose = "</teammate-message>"
 
 // isTeamMail reports whether a delivered text is team mail.
 func isTeamMail(text string) bool {
-	return strings.Contains(text, "<teammate-message") && teamMsgOpen.MatchString(messaging.UnframePeer(text))
+	return strings.Contains(text, "<teammate-message") && teamMsgOpen.MatchString(peerframe.Unframe(text))
 }
 
 // parseTeamMail reads the blocks of a delivered text as Claude Code's
@@ -70,7 +70,7 @@ func isTeamMail(text string) bool {
 // inside a body does not end it), and what does not start with a block
 // is returned unparsed.
 func parseTeamMail(text string) (msgs []teamMsg, unparsed string) {
-	d := messaging.UnframePeer(text)
+	d := peerframe.Unframe(text)
 	for pos := 0; pos < len(d); {
 		m := teamMsgOpen.FindStringSubmatch(d[pos:])
 		if m == nil {

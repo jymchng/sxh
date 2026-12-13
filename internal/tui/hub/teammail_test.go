@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sxh-io/sxh/internal/messaging"
+	"github.com/sxh-io/sxh/internal/peerframe"
 	"github.com/sxh-io/sxh/internal/teams"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
@@ -53,7 +53,7 @@ func TestTeamMailAsClaudeCode(t *testing.T) {
 	bot := "╰" + strings.Repeat("─", 98) + "╯"
 	dash := "│ " + strings.Repeat("╌", 96) + " │"
 	row := func(s string) string { return "│ " + s + strings.Repeat(" ", 96-term.Width(s)) + " │" }
-	lead := messaging.PeerFrame
+	lead := peerframe.Frame
 	for _, tc := range []struct {
 		name, mail          string
 		collapsed, detailed []string
@@ -260,7 +260,7 @@ func TestTeammateOpeningTaskIsMail(t *testing.T) {
 }
 
 func TestParseTeamMail(t *testing.T) {
-	msgs, rest := parseTeamMail(messaging.PeerFrame(tmBlock("a", "red", "s", "one\n</teammate-message> inside") + "\n\n" + tmBlock("b", "", "", "two")))
+	msgs, rest := parseTeamMail(peerframe.Frame(tmBlock("a", "red", "s", "one\n</teammate-message> inside") + "\n\n" + tmBlock("b", "", "", "two")))
 	if len(msgs) != 2 || rest != "" || msgs[0] != (teamMsg{from: "a", color: "red", summary: "s", content: "one\n</teammate-message> inside"}) || msgs[1] != (teamMsg{from: "b", content: "two"}) {
 		t.Fatalf("blocks: %+v, rest %q", msgs, rest)
 	}
@@ -371,7 +371,7 @@ func TestTeamMailDaemonFrames(t *testing.T) {
 	}
 
 	msg := teams.TerminatedMessage("mate", false, []teams.TaskRef{{ID: "1", Subject: "Fix the parser"}})
-	stop := messaging.PeerFrame(tmBlock(teams.SystemName, "", "", teams.TeammateTerminated(msg)))
+	stop := peerframe.Frame(tmBlock(teams.SystemName, "", "", teams.TeammateTerminated(msg)))
 	got = strings.Join(mailRows(t, stop, 200, false), "\n")
 	for _, w := range []string{"Teammate stopped (from system)", `mate has shut down. 1 task(s) were unassigned: #1 "Fix the parser". Use TaskList to check availability and TaskUpdate with owner to reassign them to idle teammates.`} {
 		if !strings.Contains(got, w) {

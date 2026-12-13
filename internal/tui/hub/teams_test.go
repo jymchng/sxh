@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sxh-io/sxh/internal/messaging"
+	"github.com/sxh-io/sxh/internal/peerframe"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
@@ -73,7 +73,7 @@ func TestTeammateRowsAsClaudeCode(t *testing.T) {
 // and the lead's answer a panel in the teammate's.
 func TestTeamPlanPanels(t *testing.T) {
 	f := newFx(t)
-	mail := messaging.PeerFrame(`<teammate-message teammate_id="mate" color="blue">
+	mail := peerframe.Frame(`<teammate-message teammate_id="mate" color="blue">
 {"type":"plan_approval_request","from":"mate","timestamp":"2026-12-13T10:00:00.000Z","planFilePath":"/home/dev/.sxh/plans/fix-a.md","planContent":"# Fix the bug\n\n1. Read the code\n2. Write the fix","requestId":"plan_approval-1797122431290@mate@session-0868cf66"}
 </teammate-message>
 
