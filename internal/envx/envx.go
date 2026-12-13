@@ -202,6 +202,7 @@ var Aliases = []Alias{
 	{"SXH_TMPDIR", "CLAUDE_CODE_TMPDIR", Read, "temporary directory of sxh and of the processes it starts (becomes TMPDIR)"},
 	{"SXH_DEBUG_LOGS_DIR", "CLAUDE_CODE_DEBUG_LOGS_DIR", Read, "folder of the --debug logs (default <config dir>/debug)"},
 	{"SXH_PLUGIN_DIRS", "CLAUDE_CODE_PLUGIN_DIRS", Read, "more plugin folders for the session, as --plugin-dir (PATH-style list)"},
+	{"SXH_PROCESS_WRAPPER", "CLAUDE_CODE_PROCESS_WRAPPER", Read, "corporate launcher: an argv prefix (words, or a JSON array) for the processes sxh starts of itself (sxh-daemon, its restart, the pull-request watcher, teammate panes); wins over the processWrapper setting"},
 	{"SXH_PLUGIN_DIR_WATCH", "CLAUDE_CODE_PLUGIN_DIR_WATCH", Read, "1: a long-lived headless session watches its --plugin-dir folders and reloads their hooks modules"},
 	{"SXH_HOOKS_SAME_THREAD", "CLAUDE_CODE_HOOKS_SAME_THREAD", Read, "accepted for parity: hooks modules always run on their own goroutine (Claude Code's hooks worker)"},
 	{"SXH_DISABLE_FILE_CHECKPOINTING", "CLAUDE_CODE_DISABLE_FILE_CHECKPOINTING", Read, "no file pre-images, so rewind cannot restore files"},

@@ -793,6 +793,7 @@ the source uses a Claude Code name that has no entry.
 | `SXH_TMPDIR` | `CLAUDE_CODE_TMPDIR` | reads | temporary directory of sxh and of the processes it starts (becomes TMPDIR) |
 | `SXH_DEBUG_LOGS_DIR` | `CLAUDE_CODE_DEBUG_LOGS_DIR` | reads | folder of the --debug logs (default <config dir>/debug) |
 | `SXH_PLUGIN_DIRS` | `CLAUDE_CODE_PLUGIN_DIRS` | reads | more plugin folders for the session, as --plugin-dir (PATH-style list) |
+| `SXH_PROCESS_WRAPPER` | `CLAUDE_CODE_PROCESS_WRAPPER` | reads | corporate launcher: an argv prefix (words, or a JSON array) for the processes sxh starts of itself (sxh-daemon, its restart, the pull-request watcher, teammate panes); wins over the processWrapper setting |
 | `SXH_PLUGIN_DIR_WATCH` | `CLAUDE_CODE_PLUGIN_DIR_WATCH` | reads | 1: a long-lived headless session watches its --plugin-dir folders and reloads their hooks modules |
 | `SXH_HOOKS_SAME_THREAD` | `CLAUDE_CODE_HOOKS_SAME_THREAD` | reads | accepted for parity: hooks modules always run on their own goroutine (Claude Code's hooks worker) |
 | `SXH_DISABLE_FILE_CHECKPOINTING` | `CLAUDE_CODE_DISABLE_FILE_CHECKPOINTING` | reads | no file pre-images, so rewind cannot restore files |
@@ -1062,6 +1063,40 @@ More keys of [protocol/processes.md](protocol/processes.md#configuration):
 `maxDeadline` (`30m`), `batchWindow` (`200ms`), `maxLines` (`200`),
 `maxPerSession` (`16`); `daemon.schedules.tick` (`1s`), `minInterval`
 (`10s`), `defaultExpiry` (`720h`), `maxWakeup` (`24h`).
+
+## processWrapper (corporate launcher)
+
+`processWrapper` (a top-level key, Claude Code's) and the environment
+variable `CLAUDE_CODE_PROCESS_WRAPPER` / `SXH_PROCESS_WRAPPER` name an
+argv prefix under which sxh starts its own long-lived processes, as
+Claude Code 2.1.337 does (owner decision OWN-040; feature
+`process_wrapper`):
+
+- sxh-daemon, when the `sxh` client starts it;
+- sxh-daemon's successor, when it restarts on a new binary;
+- the pull-request watcher of `/autofix-pr`;
+- the `sxh attach` of a teammate's tmux or iTerm2 pane.
+
+Shell commands, hooks, MCP servers and helpers are not prefixed, and
+neither is the `sxh` you start yourself.
+
+- **Precedence**: the variable when set; else the setting from managed
+  settings, then `--settings`, then user settings (an empty value is
+  passed over). Project and local settings are ignored. The client and
+  sxh-daemon read it when they start and put it in their environment.
+- **Value**: an argv list, not a shell command. Either words separated
+  by white space (double quotes group; `\"` and `\\` inside them), or a
+  JSON array of strings. An unquoted `; | & $ ( ) \` < >` is an error.
+- **Launcher**: the first word, an absolute path to an executable
+  regular file that is not sxh itself. It must `exec` the command it is
+  given and keep the environment and the open file descriptors.
+- **A value that cannot be used never means "unwrapped"**: the process
+  is not started, and the error names the variable, for example
+  ``CLAUDE_CODE_PROCESS_WRAPPER: launcher `/opt/corp/launch` was deleted
+  or is not executable — restore it (or fix the setting); background
+  sessions are not started unwrapped``. sxh-daemon logs
+  `CLAUDE_CODE_PROCESS_WRAPPER is set but can't be used — …` at start.
+- On Windows the value is ignored.
 
 ## agents, history and the other areas
 

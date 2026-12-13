@@ -166,6 +166,7 @@ func startPlan(f startFlags) (opts daemonlink.AutostartOptions, err error) {
 	return daemonlink.AutostartOptions{
 		Socket: cfg.Socket.Path, DataDir: cfg.DataDir, ConfigPath: path,
 		ClientID: "cli", ExtraArgs: extra, Wait: 10 * time.Second,
+		ProcessWrapper: config.ProcessWrapperSetting(path),
 	}, nil
 }
 

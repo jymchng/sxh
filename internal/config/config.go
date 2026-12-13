@@ -113,6 +113,11 @@ type Config struct {
 	// (user, flag and managed settings): the header helper of the
 	// default provider when that provider names none (headershelper.go).
 	CustomHeadersHelper string `json:"-"`
+	// ProcessWrapper is the settings' processWrapper (managed, flag and
+	// user settings, in that order; processwrapper.go): the launcher
+	// sxh-daemon puts in its environment at start unless
+	// CLAUDE_CODE_PROCESS_WRAPPER is already set.
+	ProcessWrapper string `json:"-"`
 	// Sources lists the settings documents the configuration was built
 	// from, lowest precedence first (LoadRuntime).
 	Sources []SourceInfo `json:"-"`
