@@ -53,40 +53,42 @@ func TestRaiseForLoad(t *testing.T) {
 	want := min(2*load+autoCompactBuffer+reserve, 1000000)
 
 	p := base()
-	if got := m.raiseForLoad(&p, raiseSnap(t, user, flag), "s", model, window, threshold, reserve, false); got != want {
+	if got := m.raiseForLoad(&p, raiseSnap(t, user, flag), "s", model, window, threshold, reserve, raiseGate{headless: true}); got != want {
 		t.Fatalf("raised = %d, want %d", got, want)
 	}
 	for name, c := range map[string]struct {
-		user, flag string
-		remote     bool
-		pol        func(*compactPolicy)
+		user, flag  string
+		remote      bool
+		pol         func(*compactPolicy)
+		interactive bool
 	}{
-		"no flag":           {user, "", false, nil},
-		"flag false":        {user, `{"autoCompactRaisedForLoad": false}`, false, nil},
-		"user file key":     {`{"autoCompactRaisedForLoad": true, "modelSettings": {"claude-opus-5-5": {"autoCompactWindow": 400000}}}`, "", false, nil},
-		"remote":            {user, flag, true, nil},
-		"auto-compact off":  {user, flag, false, func(p *compactPolicy) { p.Enabled = false }},
-		"window from env":   {user, flag, false, func(p *compactPolicy) { p.ConfiguredSource = "env" }},
-		"no user window":    {`{}`, flag, false, nil},
-		"model window only": {user, flag, false, func(p *compactPolicy) { p.Window = 400000 }},
+		"no flag":           {user, "", false, nil, false},
+		"flag false":        {user, `{"autoCompactRaisedForLoad": false}`, false, nil, false},
+		"user file key":     {`{"autoCompactRaisedForLoad": true, "modelSettings": {"claude-opus-5-5": {"autoCompactWindow": 400000}}}`, "", false, nil, false},
+		"remote":            {user, flag, true, nil, false},
+		"interactive":       {user, flag, false, nil, true},
+		"auto-compact off":  {user, flag, false, func(p *compactPolicy) { p.Enabled = false }, false},
+		"window from env":   {user, flag, false, func(p *compactPolicy) { p.ConfiguredSource = "env" }, false},
+		"no user window":    {`{}`, flag, false, nil, false},
+		"model window only": {user, flag, false, func(p *compactPolicy) { p.Window = 400000 }, false},
 	} {
 		p := base()
 		if c.pol != nil {
 			c.pol(&p)
 		}
-		if got := m.raiseForLoad(&p, raiseSnap(t, c.user, c.flag), "s", model, window, threshold, reserve, c.remote); got != 0 {
+		if got := m.raiseForLoad(&p, raiseSnap(t, c.user, c.flag), "s", model, window, threshold, reserve, raiseGate{remote: c.remote, headless: !c.interactive}); got != 0 {
 			t.Errorf("%s: raised to %d", name, got)
 		}
 	}
 	// A smaller prompt since the compaction keeps the load under half.
 	m.trackLoad(cs, 150000)
 	p = base()
-	if got := m.raiseForLoad(&p, raiseSnap(t, user, flag), "s", model, window, threshold, reserve, false); got != 0 {
+	if got := m.raiseForLoad(&p, raiseSnap(t, user, flag), "s", model, window, threshold, reserve, raiseGate{headless: true}); got != 0 {
 		t.Fatalf("raised with a prompt under half the threshold: %d", got)
 	}
 	// A compaction forgets the load.
 	delete(m.loads, "s")
-	if got := m.raiseForLoad(&p, raiseSnap(t, user, flag), "s", model, window, threshold, reserve, false); got != 0 {
+	if got := m.raiseForLoad(&p, raiseSnap(t, user, flag), "s", model, window, threshold, reserve, raiseGate{headless: true}); got != 0 {
 		t.Fatal("raised without a measured load")
 	}
 }

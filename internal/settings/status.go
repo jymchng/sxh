@@ -246,7 +246,7 @@ var statusTable = map[string]keyStatus{
 	"autoCompactEnabled":          applied("false turns off automatic compaction (the session's auto_compact wins); /compact still works."),
 	"precomputeCompactionEnabled": applied("From 80% of the effective window the summary is written in the background and used at the threshold (auto-compact on, configured window of at least 200000)."),
 	"precomputeArmTokens":         stored(whyHostOnly),
-	"autoCompactRaisedForLoad":    applied("Read from the flag settings only (a session's --settings or profile, sxh-daemon --settings), true and nothing else (OWN-051): a window of at least 300000 tokens configured in the user settings is raised to twice what loads with every request plus the compaction buffer and the answer's room, when that load is over half of its threshold; /context shows the raise."),
+	"autoCompactRaisedForLoad":    applied("Read from the flag settings only (a session's --settings or profile, sxh-daemon --settings), true and nothing else, in print/SDK sessions only (OWN-051, OWN-056): a window of at least 300000 tokens configured in the user settings is raised to twice what loads with every request plus the compaction buffer and the answer's room, when that load is over half of its threshold; /context shows the raise."),
 	"autoCompactOfferAnswer":      stored(whyHostOnly),
 	"idleCompaction":              applied("An idle interactive session of at least 200000 tokens is compacted at 90% of a 1-hour prompt cache's lifetime; false turns it off. Claude Code's resume-from-summary path needs a claude.ai subscription and never fires with an API key."),
 	"switchModelsOnFlag":          stored(whyAccount),

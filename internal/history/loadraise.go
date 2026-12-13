@@ -1,9 +1,11 @@
 package history
 
 import (
+	"context"
 	"math"
 	"strings"
 
+	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/settings"
@@ -11,7 +13,9 @@ import (
 
 // The auto-compact window raised for load (OWN-051; Claude Code 2.1.337
 // `zXs`, `Nio`, `IAt`, `AUs`, `fgd`). With the flag setting
-// autoCompactRaisedForLoad true, a conversation whose window is a
+// autoCompactRaisedForLoad true, in a session nobody watches (print
+// mode, the SDK: OWN-056; an interactive session never raises), a
+// conversation whose window is a
 // configured size of the user settings, at least 300000 tokens and
 // under the model's window (at most 1000000), compacts at twice what
 // is still in each request after a summary (the "load": system prompt,
@@ -34,6 +38,21 @@ const (
 	// (`Rme`, the model's window being lower).
 	loadRaiseCap = 1000000
 )
+
+// raiseGate is what of the session decides whether its window may be
+// raised: a remote session (CLAUDE_CODE_REMOTE) never is, and only a
+// session nobody watches is (OWN-056: "sxh -p", the SDK, a session of
+// entrypoint sdk-cli or marked non-interactive, and their subagents;
+// Claude Code honours the flag only when not interactive, `pe()`).
+type raiseGate struct {
+	remote, headless bool
+}
+
+// headless reports whether a session's tree is driven by nobody
+// (application.Services.SessionEntrypoint "sdk-cli").
+func (m *Module) headless(ctx context.Context, sessionID string) bool {
+	return m.svc != nil && m.svc.SessionEntrypoint(ctx, sessionID) == application.EntrypointHeadless
+}
 
 // loadTrack is the smallest prompt of a session's model since its last
 // compaction and the load measured on it.
@@ -94,8 +113,8 @@ func conversationTokens(msgs []providers.Message, dynamic []string) int64 {
 // raiseForLoad returns the raised window of a policy (0: none). window
 // is the window in force, threshold its compaction threshold and
 // reserve the answer's room.
-func (m *Module) raiseForLoad(p *compactPolicy, snap *settings.Snapshot, sessionID, model string, window, threshold, reserve int64, remote bool) int64 {
-	if remote || !p.Enabled || !snap.AutoCompactRaisedForLoad() || p.ConfiguredSource != "settings" || p.Configured <= 0 {
+func (m *Module) raiseForLoad(p *compactPolicy, snap *settings.Snapshot, sessionID, model string, window, threshold, reserve int64, gate raiseGate) int64 {
+	if gate.remote || !gate.headless || !p.Enabled || !snap.AutoCompactRaisedForLoad() || p.ConfiguredSource != "settings" || p.Configured <= 0 {
 		return 0
 	}
 	ceiling := min(p.Window, int64(loadRaiseCap))

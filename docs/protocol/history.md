@@ -348,7 +348,9 @@ Code words as "default for this model" (Sonnet 4.6, Opus 4.6).
 Feature `context_load_raise` (OWN-051, Claude Code 2.1.337 `zXs`,
 `IAt`): with the flag setting `autoCompactRaisedForLoad: true` (a
 session's `--settings` or profile, or `sxh-daemon --settings`; true and
-nothing else), a window configured in the user settings
+nothing else), in a session nobody watches (OWN-056: print mode or the
+SDK, entrypoint `sdk-cli` or non-interactive, and their subagents; an
+interactive session never raises), a window configured in the user settings
 (`autoCompactWindow` or `modelSettings.<model>.autoCompactWindow`) of at
 least 300000 tokens and under the model's window (at most 1000000) is
 raised when what loads with every request (system prompt, tools,
