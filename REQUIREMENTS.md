@@ -19,6 +19,10 @@ the status in the same commit as the work that changes it.
 
 | ID | Date | Instruction | Status | Where |
 |---|---|---|---|---|
+| OWN-034 | 2026-12-13 | Linear mode is brought up to Claude Code's screen-reader mode: MCP forms, `/diff`, Ctrl+C clearing the line (gap wave §3 q7, D345-29). | in progress | worktree-agent-gw-p7 |
+| OWN-033 | 2026-12-13 | Port Claude Code's gated-off bundled skills (commit, pr, explain-usage, setup-claude, eval-builder), off by default with the same switch (gap wave §3 q6). | in progress | worktree-agent-gw-p2 |
+| OWN-032 | 2026-12-13 | `holdsTools` is honoured for Anthropic's official security-guidance plugin only, as Claude Code (gap wave §3 q5, 05:119). | in progress | worktree-agent-gw-p2 |
+| OWN-031 | 2026-12-13 | Through an LLM gateway, send `metadata.user_id` with `cc_entrypoint` as Claude Code, honouring `CLAUDE_CODE_ATTRIBUTION_HEADER=0`; the 2026-12-10 rule for api.anthropic.com is unchanged (gap wave §3 q1, D346-03). | in progress | worktree-agent-gw-p3 |
 | OWN-030 | 2026-12-13 | Auto mode sends the afk-mode beta header and the `safeguards` field, as Claude Code (gap wave §3 q15). | in progress | worktree-agent-gw-p3 |
 | OWN-029 | 2026-12-13 | MCP channel permission relay: follow Claude Code; a server that declares the capability may answer permission prompts (gap wave §3 q2, 08:13). | in progress | worktree-agent-gw-p1 |
 | OWN-028 | 2026-12-13 | Auto-mode classifier: follow Claude Code; a go-ahead saved in auto memory can authorize, after a live probe (gap wave §3 q4, D345-33). | in progress | worktree-agent-gw-p5 |
