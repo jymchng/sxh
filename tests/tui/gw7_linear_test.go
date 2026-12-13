@@ -126,7 +126,8 @@ func TestLinearScreenReaderScenarios(t *testing.T) {
 	// Twice within two seconds exits.
 	// (One at a time: two interrupts that arrive together are one signal.)
 	term.Send(harness.Ctrl('c'))
-	term.WaitFor(func(s harness.Screen) bool { return s.Count("status: input cleared") >= 2 })
+	// The earlier "input cleared" may have scrolled off: count in the output.
+	term.WaitFor(func(harness.Screen) bool { return strings.Count(string(term.Output()), "status: input cleared") >= 2 })
 	term.Send(harness.Ctrl('c'))
 	if term.Backend() == "tmux" {
 		// The harness's wrapper shell is in the terminal's foreground
