@@ -37,48 +37,48 @@ with the reason.
 
 ## 2.1.345
 
-| ID | Item | Area | Triage |
-|---|---|---|---|
-| D345-01 | `/workflows`: `p` resumes a failed or stopped workflow; agents that finished do not run again | WF | applies |
-| D345-02 | Shift-click selects text in fullscreen (click start, Shift-click end) | TERM | applies |
-| D345-03 | Managed `permissions.webFetchAllowRulesSkipAsk` | CONF, PERM | applies (settings key and its effect) |
-| D345-04 | Managed `sandbox.allowManagedExcludedCommandsOnly` | CONF, sandbox | applies |
-| D345-05 | Tool, permission and Stop hooks receive `model` and `context_window.context_window_size` | EXT (hooks) | applies |
-| D345-06 | Rewind no longer overwrites your own changes to a file after Claude's edit to it was refused | SESS (rewind) | applies |
-| D345-07 | Pictures and documents are no longer dropped silently when the API refuses one | SESS | applies |
-| D345-08 | Background hooks that fail are shown; Claude gets the message of an `async` hook that exits 2 | EXT (hooks) | applies |
-| D345-09 | `$CLAUDE_PROJECT_DIR` of project hooks is right after `/cd`; a CLAUDE.md that a `SessionStart` hook creates is read | EXT, MEM | applies |
-| D345-10 | Rules in `~/.claude/rules` are read when the folder has an unreadable link | MEM | applies (`~/.sxh/rules`) |
-| D345-11 | Worktree sessions and subagents no longer refuse ordinary Bash (loops, `source`) | PERM, AGENT | applies |
-| D345-12 | Bash of parallel subagents no longer waits on a slow `git status` | AGENT | applies |
-| D345-13 | Subagents of a scheduled task no longer get the whole task | BG, AGENT | applies |
-| D345-14 | Subagents' worktrees: not left locked after their background work ends, not deleted when a message arrives as they finish | AGENT | applies |
-| D345-15 | No waiting for finished background agents after rewind, retry or edit | AGENT, SESS | applies |
-| D345-16 | Stop and Esc end a command that "Send now" moved to the background | COMP-41 | applies |
-| D345-17 | `/stop` in `claude agents` says to open the session and run `/stop` there, instead of starting a session | HUB | applies |
-| D345-18 | Long background sessions no longer stall on the first turn after a restart | BG | applies |
-| D345-19 | `/code-review` no longer asks at every read when the branch or commit is not checked out | CMD | applies |
-| D345-20 | No "Unknown skill" for a skill just saved with Write or Edit in an existing skills folder | EXT (skills) | applies |
-| D345-21 | Auto mode no longer blocks ordinary work as a way around tools Claude Code turned off | PERM (auto) | applies |
-| D345-22 | Turning auto-memory off stops saving in an open conversation | MEM | applies |
-| D345-23 | `claude purge` with a symlinked projects folder: exit 1 and list what to delete | CMD (purge) | applies |
-| D345-24 | Small or narrow windows: the selected option of questions and `/model`, "don't ask again" for MCP tools, and long `/config` names stay visible | TERM-11 | applies (check against v0.1.85's small-terminal work) |
-| D345-25 | Copied text no longer repeated or out of order when scrolling while selecting in fullscreen | TERM | applies |
-| D345-26 | `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` on Linux no longer stops Bash loading `~/.profile` | ENV | applies |
-| D345-27 | `/voice on` accepted | CMD | n.a. if sxh has no voice (to check) |
-| D345-28 | An `opusplan` row from `modelPicker` shows in `/model` | CMD-06 | part (sxh's own model catalogue, owner decision) |
-| D345-29 | Screen reader: MCP questions, forms, tabs and `/diff` say what is selected; Ctrl+C clears a prompt's text field; Up and Down move through `/` and `@` suggestions; Enter runs a command only if you arrowed to it or typed its full name | A11Y, COMP-15 | applies |
-| D345-30 | Automatic session titles name the goal of the work | PROMPT | applies (title prompt text) |
-| D345-31 | Plan mode: Claude decides whether to use Explore and Plan agents, and suggests plan mode only when the approach is unclear | PROMPT, PLAN | applies (prompt and tool text) |
-| D345-32 | After Claude asks a question, other actions planned in the same reply do not run; Claude decides again with the answer | TOOL (AskUserQuestion) | applies |
-| D345-33 | Auto memory: Claude can again act on a go-ahead you asked it to remember | MEM | applies (prompt text) |
-| D345-34 | `/release-notes` is now `/changelog` (what's new since your last update, searchable); the old name still works | CMD | applies (sxh has `/release-notes`) |
-| D345-35 | `claude login` and `claude logout` point to `claude auth login`/`logout` instead of starting a session | CLI | applies (sxh prints this only when the output is not a terminal) |
-| D345-36 | Auto mode ignores approvals from hooks of skills, commands and agents | PERM (auto), EXT | applies |
-| D345-37 | Auto mode checks sandboxed Bash like any other: `sandbox.autoAllowBashIfSandboxed` no longer approves; an ask rule on all of `Bash` asks | PERM, sandbox | applies |
-| D345-38 | Managed `sandbox` settings with an invalid value are no longer ignored: they can restrict commands or stop startup; `claude doctor` lists them | CONF, sandbox | applies |
-| D345-39 | macOS managed profiles: `cleanupPeriodDays` under `Settings` ignored again | CONF | n.a. (macOS profiles) |
-| D345-40 | The sandbox looks for `@anthropic-ai/sandbox-runtime` on PATH | sandbox | part (sxh's own sandbox) |
+| ID | Item | Area | Triage | Claude Code evidence | sxh (dev ee53e32e) |
+|---|---|---|---|---|---|
+| D345-01 | `/workflows`: `p` resumes a failed or stopped workflow; agents that finished do not run again | WF | applies | New in 346: `Resume the failed workflow by calling:`, `Resume the stopped workflow by calling:`, `If an error in its script ended it, fix the script file first.`, `/workflows` hint ` to view dynamic workflow runs, or resume one that ended early`, `some finished work saved` (341 had only `Resume the paused workflow by calling:`) | missing: `p resume` is offered only for a paused run (internal/tui/dialogs/workflows.go `controls`: `resume = Status == "paused"`), the daemon refuses others (internal/application/workflows.go `Resume`: "is %s, not paused"), `ResumePrompt` has only the paused text, and the hint lacks ", or resume one that ended early" (internal/tui/app/workflows.go:251). Build: resume `failed` and `killed` runs that have a script path and run id, with the failed/stopped prompt texts and the "some finished work saved" row note |
+| D345-02 | Shift-click selects text in fullscreen (click start, Shift-click end) | TERM | applies | changelog only (no Shift-click string outside the changelog text) | missing: a Shift+left click is a plain click (internal/tui/app/mouse.go `handleMouseMsg` checks only `ModCtrl`; `mouseDown` clears the selection). Build: Shift+click in transcript rows extends the selection from the last click or the current selection's anchor to the clicked cell |
+| D345-03 | Managed `permissions.webFetchAllowRulesSkipAsk` | CONF, PERM | applies (settings key and its effect) | `webFetchAllowRulesSkipAsk` (new identifier in 346, absent in 341; no schema description in the strings) | missing: no such key (grep finds nothing). Build: managed-only `permissions.webFetchAllowRulesSkipAsk`; when true, a `WebFetch(domain:…)` allow rule wins over an ask rule (e.g. `ask: ["WebFetch"]`) for that domain; files internal/settings/schema_table.go, internal/settings/keys.go, internal/settings/status.go, internal/permissions/rules.go `Evaluate`, internal/permissions/managedonly.go |
+| D345-04 | Managed `sandbox.allowManagedExcludedCommandsOnly` | CONF, sandbox | applies | `sandbox.allowManagedExcludedCommandsOnly`, "…allowManagedExcludedCommandsOnly, so only excluded commands from managed settings are honored" (present in 341 already; first documented in 2.1.345) | done: internal/application/sandbox_scopes.go (`managedTrue("sandbox.allowManagedExcludedCommandsOnly")`, excluded commands from the managed scope only), internal/application/sandbox_update.go (refusal `Can't exclude "…". Your admin manages this list. Ask them to add it.`); tests internal/config/settingsfile_test.go, internal/server/routes_sandbox_keys_test.go |
+| D345-05 | Tool, permission and Stop hooks receive `model` and `context_window.context_window_size` | EXT (hooks) | applies | changelog only (the hook input builder is not in the string bundle; `context_window_size` exists only in the status-line input) | missing: `hooks.Payload` has no `model` and no `context_window` (internal/hooks/hooks.go). Build: add `model` and `context_window: {context_window_size}` to the tool, permission and Stop events (the `effortEvents` set, internal/hooks/run.go), filled in internal/extensions/module/hooks_runner.go `enrichPayload`; docs/protocol hooks page. Exact shape (string id or object) and event list need a live probe |
+| D345-06 | Rewind no longer overwrites your own changes to a file after Claude's edit to it was refused | SESS (rewind) | applies | changelog only | partial: rewind never overwrites silently (internal/history/snapshots.go `restoreOne`: a file changed since the agent's last edit is a conflict; TUI asks "Overwrite my changes and rewind", internal/tui/app/cmd_rewind.go). But a refused edit still leaves a snapshot row (internal/history/capture.go `beforeTool` runs before the permission check in the executor; `afterTool` ignores `res.NotRun`), so the file is listed as changed and raises a false conflict. Build: drop the call's pending snapshot rows in `afterTool` when the result is `NotRun` (internal/history/capture.go, a delete in internal/storage/sqlite/snapshots.go) |
+| D345-07 | Pictures and documents are no longer dropped silently when the API refuses one | SESS | applies | media-strip retry already in 341 (`retry:media-strip:`, `Removed unprocessable  (API 400 had no usable path); retrying.`, `onMediaStripped observer threw`, `[media-item-limit] …`); the new notice text is not identifiable in the strings | missing (larger gap): sxh has no media-strip retry at all: an API refusal of an image or PDF ends the turn with the API error (internal/providers/apierror.go `TextUnprocessable`), the block stays in the history. Build: on a 400 naming a media block, remove that block (or the newest/over-size ones), tell the user with a visible notice, retry; files internal/runtime/agent/loop.go (retry), internal/providers/apierror.go (classify), internal/runtime/agent/history.go (strip), a TUI notice row. Notice text needs a live probe |
+| D345-08 | Background hooks that fail are shown; Claude gets the message of an `async` hook that exits 2 | EXT (hooks) | applies | New in 346: ` hook ran in the background and exited with code 2, so it didn't block anything. Its stderr: ` and ` more background hook reports were…` | missing: for an `async` hook without `asyncRewake`, internal/extensions/module/hooks_runner.go `asyncHookDone` keeps only systemMessage, JSON additionalContext and exit-0 stdout: exit 2 and other failures are recorded (`m.record`) but neither shown nor sent to the model. Build: exit 2 → the model gets "<name> hook ran in the background and exited with code 2, so it didn't block anything. Its stderr: …"; a failure → a visible notice; cap with "N more background hook reports were…" (suffix needs a live probe) |
+| D345-09 | `$CLAUDE_PROJECT_DIR` of project hooks is right after `/cd`; a CLAUDE.md that a `SessionStart` hook creates is read | EXT, MEM | applies | changelog only | done: after `/cd` (session.move) the session's `WorkspacePath` is the new folder (internal/application/session_move.go `SessionMove`) and hooks get it as `CLAUDE_PROJECT_DIR` (internal/hooks/exec.go `ProjectDir: dir`, dir = `call.WorkspacePath`/`t.WorkspacePath` in internal/extensions/module/hooks.go); SessionStart hooks run before the first model call and instruction files are read from disk for every model call (internal/application/workspace.go `instructionsContext`), so a CLAUDE.md the hook writes is read. No dedicated test |
+| D345-10 | Rules in `~/.claude/rules` are read when the folder has an unreadable link | MEM | applies (`~/.sxh/rules`) | changelog only | done: internal/instructions/instructions.go `rulesUnder` skips an entry whose `os.Stat` fails and a folder whose `EvalSymlinks`/`Open` fails, and goes on with the others (used for `~/.sxh/rules`, `~/.claude/rules` and project rules). No dedicated test for an unreadable link |
+| D345-11 | Worktree sessions and subagents no longer refuse ordinary Bash (loops, `source`) | PERM, AGENT | applies | changelog only | done (the defect does not exist in sxh): sxh has no worktree-specific Bash check; Bash (`EffectShell`, internal/tools/builtin/shell.go) is not touched by the background-isolation guard (internal/application/bg_isolation.go `bgIsolationGuard`, write-effect path tools only) and goes through the same shell rules in worktree sessions and subagents |
+| D345-12 | Bash of parallel subagents no longer waits on a slow `git status` | AGENT | applies | changelog only | done (the defect does not exist in sxh): Bash never waits on git; the only per-session `git status` is the context snapshot, read once per session with `--no-optional-locks` and a 10 s timeout (internal/application/usercontext.go `readGitStatus`, cached in `gitStatusCache`) |
+| D345-13 | Subagents of a scheduled task no longer get the whole task | BG, AGENT | applies | changelog only (anthropics/claude-code#115578) | done (the defect does not exist in sxh): a fired schedule is enqueued as an input of the schedule's own session (internal/scheduler/scheduler.go `deps.Enqueue(ctx, sch.SessionID, …)`); subagents are separate sessions that get only the Agent tool's prompt |
+| D345-14 | Subagents' worktrees: not left locked after their background work ends, not deleted when a message arrives as they finish | AGENT | applies | to do | to do |
+| D345-15 | No waiting for finished background agents after rewind, retry or edit | AGENT, SESS | applies | to do | to do |
+| D345-16 | Stop and Esc end a command that "Send now" moved to the background | COMP-41 | applies | to do | to do |
+| D345-17 | `/stop` in `claude agents` says to open the session and run `/stop` there, instead of starting a session | HUB | applies | to do | to do |
+| D345-18 | Long background sessions no longer stall on the first turn after a restart | BG | applies | to do | to do |
+| D345-19 | `/code-review` no longer asks at every read when the branch or commit is not checked out | CMD | applies | to do | to do |
+| D345-20 | No "Unknown skill" for a skill just saved with Write or Edit in an existing skills folder | EXT (skills) | applies | to do | to do |
+| D345-21 | Auto mode no longer blocks ordinary work as a way around tools Claude Code turned off | PERM (auto) | applies | to do | to do |
+| D345-22 | Turning auto-memory off stops saving in an open conversation | MEM | applies | to do | to do |
+| D345-23 | `claude purge` with a symlinked projects folder: exit 1 and list what to delete | CMD (purge) | applies | to do | to do |
+| D345-24 | Small or narrow windows: the selected option of questions and `/model`, "don't ask again" for MCP tools, and long `/config` names stay visible | TERM-11 | applies (check against v0.1.85's small-terminal work) | to do | to do |
+| D345-25 | Copied text no longer repeated or out of order when scrolling while selecting in fullscreen | TERM | applies | to do | to do |
+| D345-26 | `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` on Linux no longer stops Bash loading `~/.profile` | ENV | applies | to do | to do |
+| D345-27 | `/voice on` accepted | CMD | n.a. if sxh has no voice (to check) | to do | to do |
+| D345-28 | An `opusplan` row from `modelPicker` shows in `/model` | CMD-06 | part (sxh's own model catalogue, owner decision) | to do | to do |
+| D345-29 | Screen reader: MCP questions, forms, tabs and `/diff` say what is selected; Ctrl+C clears a prompt's text field; Up and Down move through `/` and `@` suggestions; Enter runs a command only if you arrowed to it or typed its full name | A11Y, COMP-15 | applies | to do | to do |
+| D345-30 | Automatic session titles name the goal of the work | PROMPT | applies (title prompt text) | to do | to do |
+| D345-31 | Plan mode: Claude decides whether to use Explore and Plan agents, and suggests plan mode only when the approach is unclear | PROMPT, PLAN | applies (prompt and tool text) | to do | to do |
+| D345-32 | After Claude asks a question, other actions planned in the same reply do not run; Claude decides again with the answer | TOOL (AskUserQuestion) | applies | to do | to do |
+| D345-33 | Auto memory: Claude can again act on a go-ahead you asked it to remember | MEM | applies (prompt text) | to do | to do |
+| D345-34 | `/release-notes` is now `/changelog` (what's new since your last update, searchable); the old name still works | CMD | applies (sxh has `/release-notes`) | to do | to do |
+| D345-35 | `claude login` and `claude logout` point to `claude auth login`/`logout` instead of starting a session | CLI | applies (sxh prints this only when the output is not a terminal) | to do | to do |
+| D345-36 | Auto mode ignores approvals from hooks of skills, commands and agents | PERM (auto), EXT | applies | to do | to do |
+| D345-37 | Auto mode checks sandboxed Bash like any other: `sandbox.autoAllowBashIfSandboxed` no longer approves; an ask rule on all of `Bash` asks | PERM, sandbox | applies | to do | to do |
+| D345-38 | Managed `sandbox` settings with an invalid value are no longer ignored: they can restrict commands or stop startup; `claude doctor` lists them | CONF, sandbox | applies | to do | to do |
+| D345-39 | macOS managed profiles: `cleanupPeriodDays` under `Settings` ignored again | CONF | n.a. (macOS profiles) | to do | to do |
+| D345-40 | The sandbox looks for `@anthropic-ai/sandbox-runtime` on PATH | sandbox | part (sxh's own sandbox) | to do | to do |
 
 ## 2.1.346
 
