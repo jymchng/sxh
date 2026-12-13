@@ -43,7 +43,24 @@ type dragState struct {
 	// Shift-click starts its selection when there is none.
 	anchor    transcript.Point
 	hasAnchor bool
+	// auto-scroll while the pointer is held past an edge: direction
+	// (-1 up, 1 down, 0 none), ticks so far and the timer's generation.
+	autoDir   int
+	autoTicks int
+	autoSeq   int
 }
+
+// Dragging past the transcript's edge keeps scrolling while the pointer
+// stays there, as Claude Code 2.1.337 (nK: r3e=2 rows every s3e=50 ms,
+// at most Eso=200 steps, until the first or the last line).
+const (
+	dragScrollRows  = 2
+	dragScrollEvery = 50 * time.Millisecond
+	dragScrollMax   = 200
+)
+
+// dragScrollMsg is one step of the auto-scroll timer.
+type dragScrollMsg struct{ seq int }
 
 // copiedMsg reports a clipboard write.
 type copiedMsg struct {
@@ -55,7 +72,7 @@ type copiedMsg struct {
 func init() {
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
 		switch msg.(type) {
-		case tea.MouseClickMsg, tea.MouseMotionMsg, tea.MouseReleaseMsg, copiedMsg:
+		case tea.MouseClickMsg, tea.MouseMotionMsg, tea.MouseReleaseMsg, copiedMsg, dragScrollMsg:
 			return handleMouseMsg
 		}
 		return nil
@@ -72,6 +89,12 @@ func handleMouseMsg(m *Model, msg tea.Msg) tea.Cmd {
 	}
 	if !m.o.Term.MouseClicks || m.tooSmall() {
 		return nil
+	}
+	if t, ok := msg.(dragScrollMsg); ok {
+		if t.seq != m.ti.drag.autoSeq {
+			return nil // an older timer
+		}
+		return m.dragScrollStep()
 	}
 	switch msg := msg.(type) {
 	case tea.MouseClickMsg:
@@ -107,7 +130,7 @@ func handleMouseMsg(m *Model, msg tea.Msg) tea.Cmd {
 		if msg.Button != tea.MouseLeft || !m.ti.drag.active {
 			return nil
 		}
-		m.mouseDrag(msg.X, msg.Y)
+		return m.mouseDrag(msg.X, msg.Y)
 	case tea.MouseReleaseMsg:
 		return m.mouseUp(msg.X, msg.Y)
 	}
@@ -180,21 +203,40 @@ func (m *Model) shiftClick(x, y int) bool {
 	return true
 }
 
-func (m *Model) mouseDrag(x, y int) {
+func (m *Model) mouseDrag(x, y int) tea.Cmd {
 	d := &m.ti.drag
 	if x == d.x && y == d.y {
-		return
+		return nil
 	}
 	d.x, d.y, d.moved = x, y, true
-	// Dragging past the edges scrolls.
+	// Past an edge: the view scrolls, and keeps scrolling while the
+	// pointer stays there (no more motion reports arrive from a pointer
+	// that rests outside).
+	dir := 0
 	switch {
 	case y < 0:
-		m.tr.ScrollBy(-1)
-		y = 0
+		dir = -1
 	case y >= m.ti.lay.transH:
-		m.tr.ScrollBy(1)
-		y = m.ti.lay.transH - 1
+		dir = 1
 	}
+	if dir != d.autoDir {
+		d.autoSeq++
+		d.autoDir, d.autoTicks = dir, 0
+		if dir != 0 {
+			return m.dragScrollStep()
+		}
+	}
+	if dir == 0 {
+		m.dragSelectTo(x, y)
+	}
+	return nil
+}
+
+// dragSelectTo moves the selection's end to the cell at (x, y), clamped
+// to the transcript's rows.
+func (m *Model) dragSelectTo(x, y int) {
+	d := &m.ti.drag
+	y = min(max(y, 0), m.ti.lay.transH-1)
 	if p, ok := m.tr.PointAt(x, y); ok {
 		if d.extending {
 			m.tr.ExtendSelectionTo(d.from, p)
@@ -204,12 +246,41 @@ func (m *Model) mouseDrag(x, y int) {
 	}
 }
 
+// dragScrollStep scrolls one step toward the edge the pointer is past,
+// moves the selection's end to that edge and arms the next step. It
+// stops when the drag ends, at the first or the last line, and after
+// dragScrollMax steps.
+func (m *Model) dragScrollStep() tea.Cmd {
+	d := &m.ti.drag
+	stop := func() tea.Cmd {
+		d.autoDir = 0
+		d.autoSeq++
+		return nil
+	}
+	if !d.active || d.autoDir == 0 {
+		return stop()
+	}
+	if d.autoTicks++; d.autoTicks > dragScrollMax {
+		return stop()
+	}
+	if (d.autoDir < 0 && m.tr.AtTop()) || (d.autoDir > 0 && m.tr.Following()) {
+		m.dragSelectTo(d.x, d.y)
+		return stop()
+	}
+	m.tr.ScrollBy(d.autoDir * dragScrollRows)
+	m.dragSelectTo(d.x, d.y)
+	seq := d.autoSeq
+	return tea.Tick(dragScrollEvery, func(time.Time) tea.Msg { return dragScrollMsg{seq} })
+}
+
 func (m *Model) mouseUp(x, y int) tea.Cmd {
 	d := &m.ti.drag
 	if !d.active {
 		return nil
 	}
 	d.active = false
+	d.autoDir = 0
+	d.autoSeq++
 	if d.moved {
 		if m.tr.HasSelection() && m.o.CopyOnSelect {
 			return m.copySelection()
