@@ -307,3 +307,74 @@ func AlignTabColumns(s string) string {
 	}
 	return strings.Join(lines, "\n")
 }
+
+// ---- a hook's terminal sequence (hook.terminal_sequence) ----
+
+// hookSeqMax caps a hook's terminal sequence.
+const hookSeqMax = 4096
+
+// HookSequence checks an escape sequence a hook asked the client to
+// write (the hook output field terminalSequence, Claude Code's rule:
+// only the title and notification sequences OSC 0, 1, 2, 9, 99 and 777,
+// and BEL) and returns what to write to the terminal ("" when any part
+// is not allowed). The daemon checks it first; the terminal's owner
+// checks it again, because whatever it writes the terminal obeys. Each
+// sequence is ended with BEL; control characters in a payload go.
+// Inside tmux the notification sequences (9, 99, 777) are wrapped in
+// its passthrough; the title ones are tmux's own to handle.
+func HookSequence(s string, inTmux bool) string {
+	if s == "" || len(s) > hookSeqMax {
+		return ""
+	}
+	var out strings.Builder
+	for s != "" {
+		if s[0] == '\a' {
+			out.WriteByte('\a')
+			s = s[1:]
+			continue
+		}
+		if !strings.HasPrefix(s, "\x1b]") {
+			return ""
+		}
+		body := s[2:]
+		end, skip := -1, 0
+		for i := 0; i < len(body); i++ {
+			if body[i] == '\a' {
+				end, skip = i, 1
+				break
+			}
+			if body[i] == '\x1b' {
+				if i+1 < len(body) && body[i+1] == '\\' {
+					end, skip = i, 2
+				}
+				break
+			}
+		}
+		if end < 0 {
+			return ""
+		}
+		num, payload, has := strings.Cut(body[:end], ";")
+		switch num {
+		case "0", "1", "2", "9", "99", "777":
+		default:
+			return ""
+		}
+		payload = strings.Map(func(r rune) rune {
+			if r < 32 || r == 127 || (r >= 128 && r <= 159) {
+				return -1
+			}
+			return r
+		}, payload)
+		seq := "\x1b]" + num
+		if has {
+			seq += ";" + payload
+		}
+		seq += "\a"
+		if inTmux && num != "0" && num != "1" && num != "2" {
+			seq = TmuxPassthrough(seq)
+		}
+		out.WriteString(seq)
+		s = body[end+skip:]
+	}
+	return out.String()
+}

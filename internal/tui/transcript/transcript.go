@@ -160,6 +160,8 @@ type RenderCtx struct {
 	O Options
 	// flash: the tool call ended moments ago (REND-18 completion flash).
 	flash bool
+	// live: the text rendered is the open end of the streaming message.
+	live bool
 }
 
 // ItemRenderer renders one item as lines of at most c.W cells, without a

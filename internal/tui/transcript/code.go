@@ -2,6 +2,8 @@ package transcript
 
 import (
 	"strings"
+	"sync"
+	"sync/atomic"
 
 	"github.com/alecthomas/chroma/v2"
 	"github.com/alecthomas/chroma/v2/lexers"
@@ -22,10 +24,7 @@ func highlight(code, lang string, th *theme.Theme) [][]span {
 		}
 		return out
 	}
-	lang = strings.ToLower(strings.TrimSpace(lang))
-	if i := strings.IndexAny(lang, " \t{,"); i >= 0 { // "go {.numberLines}"
-		lang = lang[:i]
-	}
+	lang = codeLang(lang)
 	if lang == "" {
 		return plain()
 	}
@@ -62,6 +61,40 @@ func highlight(code, lang string, th *theme.Theme) [][]span {
 	}
 	return out
 }
+
+// codeLang is the language of a fence's info string: lower case, up to
+// the first blank, brace or comma ("go {.numberLines}").
+func codeLang(lang string) string {
+	lang = strings.ToLower(strings.TrimSpace(lang))
+	if i := strings.IndexAny(lang, " \t{,"); i >= 0 {
+		lang = lang[:i]
+	}
+	return lang
+}
+
+// codeLexerKnown reports whether a fence's language has a lexer (a
+// block without one is plain and needs no highlighting).
+func codeLexerKnown(lang string) bool {
+	lang = codeLang(lang)
+	if lang == "" {
+		return false
+	}
+	if v, ok := knownLexers.Load(lang); ok {
+		return v.(bool)
+	}
+	known := lexers.Get(lang) != nil // slow for an unknown name: cached
+	if knownLexerCount.Add(1) > 4096 {
+		knownLexers.Clear()
+		knownLexerCount.Store(0)
+	}
+	knownLexers.Store(lang, known)
+	return known
+}
+
+var (
+	knownLexers     sync.Map // language → bool
+	knownLexerCount atomic.Int64
+)
 
 // codeToken maps a chroma token type to a theme token.
 func codeToken(t chroma.TokenType) (theme.Token, bool) {

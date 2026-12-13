@@ -45,7 +45,11 @@ import (
 const (
 	effortNoticeFor   = 10 * time.Second
 	effortMaxBurstFor = 2 * time.Second
-	cacheMissID       = "cache-miss-confirm"
+	// noticeDefaultFor is Claude Code's default notice time (HRo, 8 s):
+	// what a call site without timeoutMs gets
+	// (docs/cc-parity/research/notice-timeouts.md).
+	noticeDefaultFor = 8 * time.Second
+	cacheMissID      = "cache-miss-confirm"
 	// promptCacheTTL is the cache lifetime the warm check assumes
 	// (Claude Code's main-thread TTL; 1h with
 	// CLAUDE_CODE_PROMPT_CACHE_TTL=1h).
@@ -298,7 +302,8 @@ func (m *Model) stepEffort(dir int) tea.Cmd {
 		if ks := m.keys.KeysFor(keymap.Composer, keymap.ComposerIncreaseEffort); len(ks) > 0 {
 			key = ks[0]
 		}
-		m.toasts.Show(key+" stops below max · /effort max to set it", m.now, 4*time.Second)
+		// No timeout of its own in Claude Code: the 8 s default.
+		m.toasts.Show(key+" stops below max · /effort max to set it", m.now, noticeDefaultFor)
 		return nil
 	}
 	apply := func(m *Model) tea.Cmd {
@@ -308,7 +313,7 @@ func (m *Model) stepEffort(dir int) tea.Cmd {
 			}
 			return nil
 		}, func(m *Model, err error) tea.Cmd {
-			m.toasts.Show("Couldn't set effort level: "+errText(err), m.now, 6*time.Second)
+			m.toasts.Show("Couldn't set effort level: "+errText(err), m.now, noticeDefaultFor)
 			return nil
 		})
 	}
