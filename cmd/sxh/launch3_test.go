@@ -113,6 +113,35 @@ func TestUnknownModelLine(t *testing.T) {
 	if got := unknownModelLine(ml); got != "" {
 		t.Errorf("dated id listed: %q", got)
 	}
+	// Claude Code 2.1.337 h(): at Anthropic's API a near miss is
+	// answered with the model it may mean.
+	ml.Models = []client.Model{{Provider: "anthropic", Model: "claude-opus-5-5", Aliases: []string{"opus"}}}
+	ml.Providers[0].Type = "anthropic"
+	for name, want := range map[string]string{
+		"claude-opus-5-6": `sxh doesn't recognize the model "claude-opus-5-6". Did you mean "claude-opus-5-5"?`,
+		"opus-5-5":        `sxh doesn't recognize the model "opus-5-5". Did you mean "claude-opus-5-5"?`,
+		"opsu":            `sxh doesn't recognize the model "opsu". Did you mean "opus"?`,
+	} {
+		ml.Session.Model = name
+		if got := unknownModelLine(ml); got != want {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+	for _, name := range []string{"opus5", "xpus", "gpt-9-nova"} {
+		ml.Session.Model = name
+		if got := unknownModelLine(ml); strings.Contains(got, "Did you mean") {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+	if got := unrecognizedModelSignal("gpt-9-nova"); got != `[sxh:unrecognized_model] {"model":"gpt-9-nova","query_source":"sdk"}` {
+		t.Errorf("signal %q", got)
+	}
+	// A gateway gets no suggestion.
+	ml.Providers[0].BaseURL = "http://localhost:4000"
+	ml.Session.Model = "claude-opus-5-6"
+	if got := unknownModelLine(ml); strings.Contains(got, "Did you mean") {
+		t.Errorf("gateway: %q", got)
+	}
 }
 
 // LAUNCH-19: the flags Claude Code reads from argv outside its option

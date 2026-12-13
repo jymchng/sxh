@@ -1371,7 +1371,20 @@ func (r headlessRun) warnUnknownModel(ctx context.Context) {
 	}
 	if msg := unknownModelLine(ml); msg != "" {
 		fmt.Fprintln(r.errw, msg)
+		fmt.Fprintln(r.errw, unrecognizedModelSignal(ml.Session.Model))
 	}
+}
+
+// unrecognizedModelSignal is the line Claude Code 2.1.337 (a4e) writes
+// to a print-mode stderr when it calls a model it does not recognize:
+// `[claude-code:unrecognized_model] {"model":"X","query_source":"sdk"}`
+// (live 2.1.337, source-notes/configuration-2.1.337.md).
+func unrecognizedModelSignal(model string) string {
+	b, _ := json.Marshal(struct {
+		Model       string `json:"model"`
+		QuerySource string `json:"query_source"`
+	}{model, "sdk"})
+	return "[sxh:unrecognized_model] " + string(b)
 }
 
 func unknownModelLine(ml client.ModelList) string {
@@ -1404,14 +1417,95 @@ func unknownModelLine(ml client.ModelList) string {
 	if !listed {
 		return ""
 	}
-	// Claude Code 2.1.337 (unknown-model notice): `Claude Code doesn't
-	// recognize the model "X", so it assumes a context window of 1m
-	// tokens. Update Claude Code, or see <docs> to set the window.`
+	// Claude Code 2.1.337 (unknown-model notice M, suggestion h): at
+	// Anthropic's own API a near miss of a known model is answered
+	// `Claude Code doesn't recognize the model "X". Did you mean "Y"?`;
+	// otherwise `Claude Code doesn't recognize the model "X", so it
+	// assumes a context window of 1m tokens. Update Claude Code, or see
+	// <docs> to set the window.`
+	if near := unknownModelSuggestion(ml, model); near != "" {
+		return `sxh doesn't recognize the model "` + model + `". Did you mean "` + near + `"?`
+	}
 	if w := ml.Session.AssumedContextWindow; w > 0 {
 		return `sxh doesn't recognize the model "` + model + `", so it assumes a context window of ` + ccTokenCount(w) + ` tokens. Update sxh, or see ` + modelWindowDocs + ` to set the window.`
 	}
 	// An older sxh-daemon does not say what it assumes.
 	return `sxh doesn't recognize the model "` + model + `", so its context window is unknown. /model in an interactive session lists the models.`
+}
+
+// unknownModelSuggestion is Claude Code 2.1.337's h(): only for a
+// session served by Anthropic's own API, `claude-<name>` when that is a
+// listed model, else the listed id or alias nearest to the name (at
+// most two edits, lengths at most two apart). An alias (a word without
+// digits, such as opus) is offered only for a name without digits that
+// starts with the same letter and is one edit away.
+func unknownModelSuggestion(ml client.ModelList, model string) string {
+	if !servedByAnthropic(ml) {
+		return ""
+	}
+	name := strings.ToLower(strings.TrimSpace(model))
+	if name == "" {
+		return ""
+	}
+	var ids []string
+	seen := map[string]bool{}
+	for _, m := range ml.Models {
+		if m.Provider != ml.Session.Provider {
+			continue
+		}
+		for _, id := range append([]string{m.Model}, m.Aliases...) {
+			if id = strings.ToLower(id); id != "" && !seen[id] {
+				seen[id] = true
+				ids = append(ids, id)
+			}
+		}
+	}
+	best, dist := "", 3
+	if seen["claude-"+name] {
+		best = "claude-" + name
+	} else {
+		for _, id := range ids {
+			if d := len(id) - len(name); d > 2 || d < -2 {
+				continue
+			}
+			if d := modelEditDistance(name, id); d < dist {
+				best, dist = id, d
+			}
+		}
+	}
+	if best == "" || best == name {
+		return ""
+	}
+	if !strings.ContainsAny(best, "0123456789") &&
+		(strings.ContainsAny(name, "0123456789") || name[0] != best[0] || modelEditDistance(name, best) > 1) {
+		return ""
+	}
+	return best
+}
+
+// modelEditDistance is the optimal string alignment distance.
+func modelEditDistance(a, b string) int {
+	d := make([][]int, len(a)+1)
+	for i := range d {
+		d[i] = make([]int, len(b)+1)
+		d[i][0] = i
+	}
+	for j := range d[0] {
+		d[0][j] = j
+	}
+	for i := 1; i <= len(a); i++ {
+		for j := 1; j <= len(b); j++ {
+			cost := 1
+			if a[i-1] == b[j-1] {
+				cost = 0
+			}
+			d[i][j] = min(d[i-1][j]+1, d[i][j-1]+1, d[i-1][j-1]+cost)
+			if i > 1 && j > 1 && a[i-1] == b[j-2] && a[i-2] == b[j-1] {
+				d[i][j] = min(d[i][j], d[i-2][j-2]+1)
+			}
+		}
+	}
+	return d[len(a)][len(b)]
 }
 
 // modelWindowDocs is where sxh's docs say how to give a model its
