@@ -69,20 +69,22 @@ func sourceRank(sc Scope) int {
 		return 0
 	case ScopeSystem:
 		return 1
-	case ScopeUser:
+	case ScopePlugin:
 		return 2
-	case ScopeProject:
+	case ScopeUser:
 		return 3
-	case ScopeLocal:
+	case ScopeProject:
 		return 4
-	case ScopeProfile:
+	case ScopeLocal:
 		return 5
-	case ScopeFlag:
+	case ScopeProfile:
 		return 6
-	case ScopeManaged:
+	case ScopeFlag:
 		return 7
+	case ScopeManaged:
+		return 8
 	}
-	return 8
+	return 9
 }
 
 // Report builds the validation report of a snapshot.

@@ -46,6 +46,9 @@ type Store struct {
 	// (config.ManagedPolicy) and its generation.
 	policyGen  uint64
 	policyFile *File
+	// pluginBase returns the settings of the enabled plugins: the
+	// lowest layer (pluginbase.go).
+	pluginBase PluginBaseFunc
 }
 
 type snapKey struct {
@@ -57,6 +60,7 @@ type snapKey struct {
 	inline    string
 	sources   string
 	managed   string
+	plugins   string
 }
 
 // Request selects the settings of one session: its workspace and trust,
@@ -293,7 +297,11 @@ func (st *Store) SnapshotFor(req Request) *Snapshot {
 	}
 	untrusted := req.AllowUntrusted && !trusted
 	inherited := req.Inherited && trusted
-	key := snapKey{workspace, trusted, untrusted, inherited, req.Profile, req.Inline, req.Sources, req.Managed}
+	var plugins []PluginSettings
+	if st.pluginBase != nil {
+		plugins = st.pluginBase(req)
+	}
+	key := snapKey{workspace, trusted, untrusted, inherited, req.Profile, req.Inline, req.Sources, req.Managed, pluginBaseKey(plugins)}
 	if s, ok := st.snaps[key]; ok {
 		return s
 	}
@@ -391,6 +399,8 @@ func (st *Store) SnapshotFor(req Request) *Snapshot {
 		}
 		files = append(files, fi)
 	}
+	// The plugin base: below the user file (pluginbase.go).
+	files = append(files, pluginFiles(plugins)...)
 	if st.paths.Global != "" {
 		files = append(files, FileInfo{File: st.globalLocked(st.paths.Global), Loaded: true})
 	}

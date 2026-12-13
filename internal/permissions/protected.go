@@ -113,13 +113,91 @@ func protectedShellTarget(cmd, root string) string {
 		if len(argv) < 2 || !(fileCommands[argv[0]] || oneOf(argv[0], "tee", "sed", "ln", "chmod", "chown", "truncate", "install")) {
 			continue
 		}
-		for _, a := range argv[1:] {
-			if !strings.HasPrefix(a, "-") && ProtectedPath(a) != "" {
+		for _, a := range writeOperands(argv) {
+			if ProtectedPath(a) != "" {
 				return a
 			}
 		}
 	}
 	return ""
+}
+
+// sedInPlace reports whether a sed call edits its files (-i, -Ei,
+// --in-place, --in-place=.bak).
+func sedInPlace(args []string) bool {
+	for _, a := range args {
+		if a == "--" {
+			return false
+		}
+		if a == "--in-place" || strings.HasPrefix(a, "--in-place=") ||
+			(strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.ContainsRune(a, 'i')) {
+			return true
+		}
+	}
+	return false
+}
+
+// cpOperands splits the operands of a cp call into what it reads and
+// what it writes: the last operand is the destination, unless -t (or
+// --target-directory) names it. A call it cannot split (one operand,
+// a target option without its value) has every operand as written.
+func cpOperands(args []string) (read, written []string) {
+	var ops []string
+	target, flags := "", true
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case flags && a == "--":
+			flags = false
+		case flags && (a == "-t" || a == "--target-directory"):
+			if i+1 >= len(args) {
+				return nil, positional(args)
+			}
+			i++
+			target = args[i]
+		case flags && strings.HasPrefix(a, "--target-directory="):
+			target = strings.TrimPrefix(a, "--target-directory=")
+		case flags && strings.HasPrefix(a, "-t") && !strings.HasPrefix(a, "--") && len(a) > 2:
+			target = a[2:]
+		case flags && strings.HasPrefix(a, "-") && a != "-":
+		default:
+			ops = append(ops, a)
+		}
+	}
+	if target != "" {
+		return ops, []string{target}
+	}
+	if len(ops) < 2 {
+		return nil, ops
+	}
+	return ops[:len(ops)-1], ops[len(ops)-1:]
+}
+
+// writeOperands lists the operands a file command creates, changes or
+// removes. cp only reads its sources and sed without -i only reads its
+// files (Claude Code 2.1.346: "Fixed cp and sed asking for permission
+// to edit files in skill, agent, command and --plugin-dir folders when
+// they only read them"), so those are not write targets.
+func writeOperands(argv []string) []string {
+	if len(argv) < 2 {
+		return nil
+	}
+	switch argv[0] {
+	case "cp":
+		_, written := cpOperands(argv[1:])
+		return written
+	case "sed":
+		if !sedInPlace(argv[1:]) {
+			return nil
+		}
+	}
+	var out []string
+	for _, a := range argv[1:] {
+		if !strings.HasPrefix(a, "-") {
+			out = append(out, a)
+		}
+	}
+	return out
 }
 
 // riskOf grades a request (see Risk).

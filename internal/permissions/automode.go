@@ -105,6 +105,9 @@ type AutoSettings struct {
 	// every mode.
 	BlockOutsideReads bool
 	BlockSource       string
+	// HookScripts are the files the session's PreToolUse and
+	// PermissionRequest hooks run, as absolute paths (hookscripts.go).
+	HookScripts []string
 }
 
 // AutoSettingsFunc returns the auto mode settings of a session. Like

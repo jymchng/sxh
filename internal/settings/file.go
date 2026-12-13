@@ -426,6 +426,8 @@ func sourceLabel(scope Scope) string {
 		return "daemon settings"
 	case ScopeGlobal:
 		return "global config"
+	case ScopePlugin:
+		return "plugin settings"
 	}
 	return string(scope) + " settings"
 }
