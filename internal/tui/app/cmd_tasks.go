@@ -18,6 +18,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
+	"github.com/sxh-io/sxh/internal/tui/transcript"
 )
 
 // Background tasks glue (TUI-5): seeding the background and subagent
@@ -388,8 +389,32 @@ const GateAgentCancelAll daemonlink.Gate = "agent_cancel_all"
 
 func init() { daemonlink.RegisterGate(GateAgentCancelAll, []string{"agent.cancel_all"}) }
 
+// AgentsStoppedText is Claude Code's `agents_killed` row.
+const AgentsStoppedText = "Background agents stopped"
+
 // stopAllAgents cancels every running subagent of the viewed session.
-func (m *Model) stopAllAgents() tea.Cmd {
+func (m *Model) stopAllAgents() tea.Cmd { return m.stopAgents(false) }
+
+// stopBackgroundAgents is Ctrl+C on the idle session (Claude Code's
+// stop-background-work): the running agents stop, the session's agent
+// hears of it at its next turn (passive) and the transcript gets the
+// `∷ Background agents stopped` row. Nil when none runs or this client
+// may not stop them.
+func (m *Model) stopBackgroundAgents() tea.Cmd {
+	if !m.gate(string(daemonlink.GateAgentCancel)) || !m.o.Role.CanSubmit() {
+		return nil
+	}
+	for _, c := range m.panelSession().Agents().All() {
+		if c.Live() {
+			return m.stopAgents(true)
+		}
+	}
+	return nil
+}
+
+// stopAgents stops the running subagents. byCtrlC is the Ctrl+C form:
+// a passive notice for the model, the transcript row and no toast.
+func (m *Model) stopAgents(byCtrlC bool) tea.Cmd {
 	if !m.gate(string(daemonlink.GateAgentCancel)) {
 		return m.unavailable("stopping agents", string(daemonlink.GateAgentCancel))
 	}
@@ -421,7 +446,7 @@ func (m *Model) stopAllAgents() tea.Cmd {
 			// and the session's agent is told once ("N background
 			// agents were stopped by the user: …").
 			if err := asAttached(ctx, link, own, scope, daemonlink.RoleController, func() error {
-				return callInto(link, ctx, "agent.cancel_all", map[string]any{"session_id": parent, "passive": false}, nil)
+				return callInto(link, ctx, "agent.cancel_all", map[string]any{"session_id": parent, "passive": byCtrlC}, nil)
 			}); err != nil {
 				failed, last = len(ids), err
 			}
@@ -440,8 +465,12 @@ func (m *Model) stopAllAgents() tea.Cmd {
 		return func(m *Model) tea.Cmd {
 			if failed > 0 {
 				m.toasts.Show("could not stop "+itoaApp(failed)+" agent(s): "+rpcErrText(last), m.now, 5*time.Second)
-			} else {
+			} else if !byCtrlC {
 				m.toasts.Show("Stopped "+itoaApp(len(ids))+" agent(s)", m.now, 3*time.Second)
+			}
+			if failed < len(ids) {
+				m.addNoticeLevel(AgentsStoppedText, transcript.LevelGlyphError)
+				m.tr.Bottom()
 			}
 			return refreshTree(m)
 		}

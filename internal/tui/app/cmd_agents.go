@@ -269,14 +269,18 @@ func (d *childMarker) View(env dialogs.Env, w, h int) []string       { return ni
 func (d *childMarker) Height(env dialogs.Env, w int) int             { return 0 }
 
 // Escape in a child's view is Claude Code's `esc to stop`: it interrupts
-// the running child (the conversation's own Esc) and otherwise does
-// nothing; it never leaves the view (the way back is the panel's `main`).
-// A non-empty composer keeps its own Esc.
+// the running child (the conversation's own Esc), and the view stays. On
+// a child that does not run, Esc returns to main (live 2.1.346,
+// captures cc-2.1.346/esc-ctrlc-table f1, f2). A non-empty composer
+// keeps its own Esc.
 func (d *childMarker) Escape() (bool, tea.Cmd) {
 	if !d.m.comp.Empty() || d.m.s.ActiveTurn() != nil {
 		return false, nil
 	}
-	return true, nil
+	if len(d.m.queuedRefs()) > 0 || d.m.shellHolding() {
+		return false, nil // queued prompts and a running "!" command go first
+	}
+	return true, d.m.returnToParent()
 }
 
 // sendMessage sends text to a session (session.send_message, MSG-*).

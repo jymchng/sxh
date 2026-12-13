@@ -61,7 +61,8 @@ func init() {
 }
 
 // guardedPrompt is the dialog's id when it is a daemon-raised prompt a
-// stray key could answer (permission, plan approval, question).
+// stray key could answer (permission, plan approval, question, MCP
+// elicitation form).
 func guardedPrompt(d dialogs.Dialog) string {
 	if d == nil || !d.Modal() {
 		return ""
@@ -72,7 +73,10 @@ func guardedPrompt(d dialogs.Dialog) string {
 		return ""
 	}
 	id := d.ID()
-	for _, p := range []string{"permission:", "plan:", "question:"} {
+	// An MCP server's form too (Claude Code 2.1.346: "Fixed the cursor
+	// jumping out of the prompt while you type when an MCP server's form
+	// is waiting").
+	for _, p := range []string{"permission:", "plan:", "question:", "elicitation:"} {
 		if strings.HasPrefix(id, p) {
 			return id
 		}
