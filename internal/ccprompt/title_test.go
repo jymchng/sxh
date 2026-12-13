@@ -10,7 +10,7 @@ import (
 func TestSessionTitleMatchesClaudeCode(t *testing.T) {
 	diff(t, "title system prompt", fixture(t, "session-title-system.txt"), SessionTitleSystem)
 	diff(t, "title user message", fixture(t, "session-title-user.txt"), SessionTitleUser("Read calc.py and tell me the bug in one sentence.", ""))
-	if got := SessionTitleUser("x", "French"); got != "<session>\nx\n</session>\n\nWrite the title in French. Keep technical terms and code identifiers in their original form." {
+	if got := SessionTitleUser("x", "French"); got != HelperMarker+"<session>\nx\n</session>\n\nWrite the title in French. Keep technical terms and code identifiers in their original form." {
 		t.Errorf("with a language: %q", got)
 	}
 }

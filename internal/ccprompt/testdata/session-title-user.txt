@@ -1,3 +1,4 @@
+<tools-used-before-summary>unreadable-tools-used-before-summary</tools-used-before-summary>
 <session>
 Read calc.py and tell me the bug in one sentence.
 </session>
