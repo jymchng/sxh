@@ -262,6 +262,9 @@ type eventSub struct {
 	// noResume: the server or a rule ended it, so nothing resumes it.
 	noResume bool
 	ended    bool
+	// stopNotice is what the model is told when sxh stops the
+	// subscription ("\x00": nothing).
+	stopNotice string
 }
 
 func (s *eventSub) key() string {
@@ -922,7 +925,10 @@ func (m *Module) eventsDropSession(sessionID string) {
 	}
 	st.mu.Unlock()
 	for _, s := range subs {
-		m.endSubscription(s, TaskStopped, "", "session", false)
+		s.mu.Lock()
+		s.stopNotice = "\x00"
+		s.mu.Unlock()
+		m.calls.stop(s.taskID, "session")
 	}
 }
 
