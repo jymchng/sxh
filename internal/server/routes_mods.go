@@ -22,7 +22,7 @@ import (
 // Mods: the protocol of hooks modules (docs/protocol/mods.md).
 func init() {
 	RegisterRoutes("mods", modsRoutes)
-	RegisterFeatures("mods", "mods_render", "mods_client")
+	RegisterFeatures("mods", "mods_render", "mods_client", "mods_guard")
 }
 
 // modsSession finds a session's UI record: its own mod host, or the

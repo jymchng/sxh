@@ -21,7 +21,10 @@ end.
 - `mods_render`: `mods.render`, `mods.ui_event`, `mods.prompt_event`,
   `mods.invalidate`;
 - `mods_client`: `mods.client_call` / `mods.reply`, and
-  `mods.client_module` for `Client` surface modules.
+  `mods.client_module` for `Client` surface modules;
+- `mods_guard`: the organization's guard `cc-plugin-sec-default@builtin`
+  is seated with managed settings and listed first in `mods.list`, and
+  `extensions.reload` re-reads the session's installed mods.
 
 ## Drawings
 
