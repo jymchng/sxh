@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
 	"os/user"
 	"strings"
 	"time"
@@ -133,6 +134,8 @@ func (m *AutoModeModule) settings(ctx context.Context, sess *session.Session) pe
 				}
 			}
 		}
+		home, _ := os.UserHomeDir()
+		as.HookScripts = settingsHookScripts(snap.Tree["hooks"], sess.WorkspacePath, home)
 		planSetting = planSetting && !snap.AnyBool(settings.KeyAutoDuringPlan, false)
 		if mode, scope := snap.String(settings.KeyDefaultMode); mode != "" && scope != settings.ScopeSystem {
 			defMode = mode
@@ -142,6 +145,7 @@ func (m *AutoModeModule) settings(ctx context.Context, sess *session.Session) pe
 	// session works by default: the default mode is auto or plan, or
 	// nothing is configured and an interactive client created the
 	// session (its built-in start mode is auto).
+	as.HookScripts = append(as.HookScripts, m.s.extraHookScripts(ctx, sess.ID)...)
 	autoByDefault := defMode == string(permissions.ModeAuto) || defMode == string(permissions.ModePlan) ||
 		(defMode == "" && sess.Metadata[MetaInteractive] == "true")
 	as.PlanAuto = planSetting && autoByDefault && !as.Disabled
@@ -467,9 +471,16 @@ func (m *AutoModeModule) classify(ctx context.Context, req permissions.ClassifyR
 	cctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	history, err := m.transcript(cctx, sess, req.Check.CallID)
+	history, toolsBefore, err := m.transcript(cctx, sess, req.Check.CallID)
 	if err != nil {
 		return permissions.ClassifyResult{}, fmt.Errorf("auto mode: transcript: %w", err)
+	}
+	extra := automode.Extra{ToolsBeforeSummary: toolsBefore, ClaudeMd: classifierClaudeMd(sess.ID)}
+	for _, fx := range req.Query.Effects {
+		if fx == permissions.EffectClassShell {
+			extra.Meta = repoVisibilityMeta(cctx, sess.WorkspacePath, req.Check.Resource)
+			break
+		}
 	}
 	creq := automode.Request{
 		Rules: m.s.AutoModeRules(cctx, sess),
@@ -478,6 +489,7 @@ func (m *AutoModeModule) classify(ctx context.Context, req permissions.ClassifyR
 			DenyRules: m.denyRules(cctx, sess), SubAgent: sess.ParentSessionID != "",
 		},
 		History: history,
+		Extra:   extra,
 		Action:  actionEntry(req.Check.Tool, req.Check.Resource, req.Check.Input, req.Query.Effects),
 	}
 	start := time.Now()
@@ -661,16 +673,34 @@ const autoTranscriptItems = 600
 // typed and the tool calls the agent made, oldest first, without the
 // call under review. The agent's prose and the tool results are left
 // out (they are not evidence of what the user wants).
-func (m *AutoModeModule) transcript(ctx context.Context, sess *session.Session, callID string) ([]automode.Entry, error) {
+//
+// toolsBefore names the tools of the part a compaction summarised, from
+// the latest compaction record among the items read (the message's
+// <tools-used-before-summary> block).
+func (m *AutoModeModule) transcript(ctx context.Context, sess *session.Session, callID string) (entries []automode.Entry, toolsBefore []string, err error) {
 	var maxSeq int64
 	if err := m.s.db.SQL().QueryRowContext(ctx,
 		`SELECT COALESCE(MAX(seq), 0) FROM conversation_items WHERE session_id=?`, sess.ID).Scan(&maxSeq); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	after := max(maxSeq-autoTranscriptItems, 0)
 	items, err := m.s.ConversationList(ctx, sess.ID, after, autoTranscriptItems)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	for i := len(items) - 1; i >= 0; i-- {
+		// The compaction record of internal/history (which imports
+		// this package): its tools_used list.
+		if items[i].Type != "compaction" {
+			continue
+		}
+		var c struct {
+			ToolsUsed []string `json:"tools_used"`
+		}
+		if json.Unmarshal(items[i].Content, &c) == nil {
+			toolsBefore = c.ToolsUsed
+			break
+		}
 	}
 	sources := map[string]string{} // turn id -> source
 	sourceOf := func(turnID string) string {
@@ -753,7 +783,7 @@ func (m *AutoModeModule) transcript(ctx context.Context, sess *session.Session, 
 			out = append(out, e)
 		}
 	}
-	return out, nil
+	return out, toolsBefore, nil
 }
 
 // AutoModeCritiqueResult is the answer of AutoModeCritique.

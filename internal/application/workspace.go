@@ -1491,7 +1491,9 @@ func (m *workspaceModule) instructionsContext(ctx context.Context, info agent.Tu
 			files = append(files, ccprompt.InstructionFile{Path: idx.Path, Kind: ccprompt.InstructionsAutoMem, Content: idx.Content})
 		}
 	}
-	text := s.modsPromptContext(ctx, info.SessionID, ccprompt.Instructions(files)) // mods: prompt.context
+	claudeMd := ccprompt.Instructions(files)
+	rememberClaudeMd(info.SessionID, claudeMd)                 // the auto mode classifier reads it (automode_claudemd.go)
+	text := s.modsPromptContext(ctx, info.SessionID, claudeMd) // mods: prompt.context
 	if text != "" {
 		return ccprompt.Reminder(text), nil
 	}

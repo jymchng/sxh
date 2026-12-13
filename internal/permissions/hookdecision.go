@@ -6,11 +6,17 @@ import "github.com/sxh-io/sxh/internal/tools"
 const HookAllowReason = "allowed by PreToolUse hook"
 
 // applyHookDecision applies a PreToolUse hook's decision to the policy's
-// verdict as Claude Code 2.1.337 does:
+// verdict as Claude Code does:
 //
 //   - "allow" skips the prompt, unless an ask rule the user wrote or a
-//     safety check asks, or the auto mode classifier decides; deny
-//     rules still deny;
+//     safety check asks; deny rules still deny. Where the auto mode
+//     classifier decides, the allow of a hook in the settings or of a
+//     plugin approves the call without the classifier; the allow of a
+//     hook that a skill, a command or an agent declares in its
+//     frontmatter is ignored and the classifier decides (Claude Code
+//     2.1.345, measured on 2.1.346:
+//     docs/cc-parity/captures/cc-2.1.346/auto-hook-allow/NOTES.md;
+//     2.1.337 sent every hook's allow to the classifier);
 //   - "ask" turns an allowed call into a prompt, with the hook's reason
 //     ("Hook PreToolUse:Bash requires confirmation for this command:
 //     <reason> [settings]"); a denied call stays denied.
@@ -22,10 +28,10 @@ func applyHookDecision(d *tools.HookDecision, q Query, v Verdict) Verdict {
 	}
 	switch d.Decision {
 	case "allow":
-		if v.Effect == Ask && !v.UserAsk && v.Floor == "" && !v.Classify ||
+		if v.Effect == Ask && !v.UserAsk && v.Floor == "" && (!v.Classify || !d.Frontmatter) ||
 			v.Effect == Deny && q.Mode == ModeDontAsk && v.Reason == dontAskReason {
 			// dontAsk refuses what would ask; a hook's allow answers it.
-			v.Effect, v.Reason, v.AutoBlock = Allow, HookAllowReason, ""
+			v.Effect, v.Reason, v.AutoBlock, v.Classify = Allow, HookAllowReason, "", false
 		}
 	case "ask":
 		if v.Effect == Deny {

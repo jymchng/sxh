@@ -32,7 +32,7 @@ func TestCacheBlocks(t *testing.T) {
 	if joined.String() != user {
 		t.Fatalf("blocks do not add up to the user content:\n%s", joined.String())
 	}
-	if len(blocks) != 1+5+1+1 {
+	if len(blocks) != 1+1+5+1+1 || blocks[0].(providers.TextBlock).Text != toolsBlock(nil) {
 		t.Fatalf("blocks = %d", len(blocks))
 	}
 	want := []string{`{"user":"push it"}`, `{"Bash":"git push --force"}`}
