@@ -11,6 +11,11 @@
 - **`sxh plugin uninstall` and `/plugin` say when a plugin's data folder could not be deleted** (D346-02): `Its data folder could not be deleted (<dir>); you can delete it yourself.` `plugin.uninstall` returns `dataLeft` and `warning`.
 - **A plugin's `agents/` folder is read recursively**; a subfolder is part of the agent's ID (`<plugin>:review:security`).
 - **Claude Code's switched-off bundled skills are ported** (OWN-033): `commit`, `pr`, `explain-usage`, `setup-claude` and `eval-builder` ship off, as there. `SXH_ENABLE_GIT_SKILLS=1` turns on commit and pr, `CLAUDE_CODE_ENTRYPOINT=remote_cowork` explain-usage and setup-claude, `SXH_ENABLE_EVAL_BUILDER=1` eval-builder.
+- **Mods: `$.prompt.media` and `$.prompt.suggest`** (MOD, knowledge 22:57). A mod reads an image of the prompt being submitted and proposes the prompt box's dim suggestion.
+- **Mods: `$.telemetry.log` and `$.telemetry.mark`** are accepted and can be hooked (`telemetry.log`, `telemetry.mark`); sxh sends the records nowhere.
+- **Mods: `$.wasm.compile` and the `WebAssembly` global** run WebAssembly modules in a hooks module, on wazero (function imports only).
+- **`sxh plugin test`: `test(name, { plugins })`** loads inline plugins beside the plugin under test (MOD-16).
+- **The plugin-authoring skill ships the type file of Claude Code 2.1.346** (knowledge 22:96).
 
 ## v0.1.87 — 2026-12-13 — Teammate plan approval and team mail as Claude Code 2.1.341; CLAUDE_CODE_DISABLE_ATTACHMENTS, simple and bare mode trim the per-turn notices; bashEditDiff shared and skipped; cancel-rewind scenarios
 
