@@ -7,6 +7,11 @@ annotated. The first sentence of each member's doc comment is quoted; the
 types and examples. The `d.ts` is the authority; implementers read the
 member's full doc there before coding it.
 
+The shipped `d.ts` is now 2.1.346's (2026-12-13): the `$` surface is the
+same, but its lines moved by up to about 50, so read the `d.ts` column as
+"near this line" and search the member's name. sxh registers all 117
+members.
+
 "Raised as": `op` means the call crosses to the host as an op event that
 every other mod can hook by name (`fs.read`, `ui.toast`), `engine` means it
 is the same dispatch as the engine event of that name (`$.prompt.submit`
@@ -65,9 +70,9 @@ Out of scope for sxh, with reasons:
 |---|---|---|---|---|
 | `$.plugin.name` | From plugin.json; debug-log and `$.ui.log` lines carry it. | - | T | 3178 |
 | `$.plugin.root` | The plugin's directory (the one holding `.claude-plugin/plugin.json`), absolute. | - | T | 3187 |
-| `$.telemetry.log` | Logs one record to the destination `entry.to` names, the event `telemetry.log`; `e.to` is pinned, and `anthropic` when left out. | engine | P (OTel collector only; no anthropic stream) | 4478 |
-| `$.telemetry.mark` | Marks one use of a feature as the CLI's own feature events do, the event `telemetry.mark`; it takes no `to` and always means `anthropic`. | engine | no-op (anthropic stream) | 4493 |
-| `$.wasm.compile` | Compiles a WebAssembly binary and resolves with its `WebAssembly.Module`, to instantiate with the standard API or hand to emscripten's or wasm-bindgen's glue. | op | P (needs a wasm runtime; phase 4) | 5427 |
+| `$.telemetry.log` | Logs one record to the destination `entry.to` names, the event `telemetry.log`; `e.to` is pinned, and `anthropic` when left out. | engine | done: checked and raised, sent nowhere (sxh has no anthropic stream and no collector) | 4478 |
+| `$.telemetry.mark` | Marks one use of a feature as the CLI's own feature events do, the event `telemetry.mark`; it takes no `to` and always means `anthropic`. | engine | done: raised, sent nowhere | 4493 |
+| `$.wasm.compile` | Compiles a WebAssembly binary and resolves with its `WebAssembly.Module`, to instantiate with the standard API or hand to emscripten's or wasm-bindgen's glue. | op | done (wazero; function imports only) | 5427 |
 
 ### B. UI surfaces: `$` methods (22)
 

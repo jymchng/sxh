@@ -132,8 +132,10 @@ overrun) maps onto goja's `Interrupt`. Fidelity costs: no JIT (use
 Claude Code's own no-JIT budgets: 40 s per hook, 15 s grace, which the
 `d.ts` defines for exactly this case and which `next.budget.ms` will
 report; 2.1.339 itself runs hooks without a JIT, so these are the
-parity values), no `WebAssembly` (`$.wasm.compile` rejects until a wasm runtime
-such as wazero is added, phase 4), error stacks through source maps.
+parity values), no `WebAssembly` of goja's own (`$.wasm.compile` and the
+reduced `WebAssembly` global run on wazero since 2026-12-13,
+`internal/mods/host/wasm.go`; a module imports functions only), error
+stacks through source maps.
 
 ### 2.4 Measured (phase 0, area 1, 2026-12-10)
 
@@ -284,7 +286,7 @@ area.
 7. Anthropic-only parts are refusals or no-ops. `tool.judge` and `agent.report`'s review fire where sxh's own auto-mode classifier runs, matching where Claude Code's runs.
 8. Desktop, mobile and VS Code surfaces are out of scope.
 9. One mod host per root session; child sessions' events carry `agentId` (Claude Code's model).
-10. `$.wasm`: wazero is added in phase 4.
+10. `$.wasm`: wazero is added in phase 4. **Done 2026-12-13** (wazero v1.12.0, `internal/mods/host/wasm.go`).
 
 ## 7. To confirm with the other tracks
 

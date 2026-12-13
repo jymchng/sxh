@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -93,11 +94,36 @@ func TestNouns() []Noun {
 }
 
 type testInfo struct {
-	Name       string
-	TimeoutMs  float64
-	Options    Value
-	HasPlugins bool
+	Name      string
+	TimeoutMs float64
+	Options   Value
+	// Plugins are the test's inline plugins (TestOptions.plugins).
+	Plugins []inlinePlugin
+	// BadPlugins: `plugins` is not a list of { name, tier?, register }.
+	BadPlugins bool
 }
+
+// inlinePlugin is a plugin written inline in a test: its name, tier
+// and the source of its register function.
+type inlinePlugin struct {
+	Name, Tier, Source string
+}
+
+// inlineCode is the script an inline plugin loads from: its register,
+// alone in an environment of its own. A method written
+// `register(on) { ... }` prints without `function`, so it is read back
+// as an object's method.
+func inlineCode(src string) string {
+	t := strings.TrimSpace(src)
+	if strings.HasPrefix(t, "function") || strings.HasPrefix(t, "async function") || !inlineMethod.MatchString(t) {
+		return "Promise.resolve({ register: (" + src + ") })"
+	}
+	return "Promise.resolve({ " + src + " })"
+}
+
+// inlineMethod matches a method shorthand: `register(…) {`, `async
+// register(…) {`.
+var inlineMethod = regexp.MustCompile(`^(async\s+)?register\s*\(`)
 
 // harness is the test file's runtime inside a host.
 type harness struct {
@@ -284,8 +310,17 @@ func (hs *harness) tests() ([]testInfo, string) {
 					ti.Options = o
 				}
 			}
-			if b, _ := jsrt.Field(it, "hasPlugins"); b == true {
-				ti.HasPlugins = true
+			if l, _ := jsrt.Field(it, "plugins"); l != nil {
+				if l == "bad" {
+					ti.BadPlugins = true
+				}
+				if ps, ok := l.([]any); ok {
+					for _, p := range ps {
+						ti.Plugins = append(ti.Plugins, inlinePlugin{
+							Name: jsrt.StringField(p, "name"), Tier: jsrt.StringField(p, "tier"), Source: jsrt.StringField(p, "source"),
+						})
+					}
+				}
 			}
 			out = append(out, ti)
 		}
@@ -410,8 +445,8 @@ func RunTestFile(ctx context.Context, spec ModSpec, file string, report func(Tes
 }
 
 func runOne(ctx context.Context, spec ModSpec, b *modjs.Bundle, i int, ti testInfo, newHost func(Sink) (*Host, func(), error)) string {
-	if ti.HasPlugins {
-		return "Error: test(): plugins (inline mods beside the one under test) are not in sxh yet"
+	if ti.BadPlugins {
+		return "TypeError: test(name, { plugins }): each is { name, tier?, register(on) { ... } }"
 	}
 	sink := &testSink{}
 	h, done, err := newHost(sink)
@@ -434,7 +469,25 @@ func runOne(ctx context.Context, spec ModSpec, b *modjs.Bundle, i int, ti testIn
 		spec.Options = merged
 	}
 	spec.HotReload = true // its rows go to "the engine reported:"
-	if fails := h.Load(ctx, []ModSpec{spec}); len(fails) > 0 {
+	// The inline plugins load beside the one under test, each in the
+	// tier it names ("user" when it names none), as a plugin folder is.
+	// They load after it: in one tier their hooks sit beneath the hooks
+	// of the plugin under test (Claude Code 2.1.346, live).
+	specs := []ModSpec{spec}
+	seen := map[string]bool{spec.Name: true}
+	for _, p := range ti.Plugins {
+		if seen[p.Name] {
+			return "HooksError: test(name, { plugins }): " + p.Name + " is loaded twice"
+		}
+		seen[p.Name] = true
+		tier, ok := ParseTier(p.Tier)
+		if !ok {
+			tier = TierUser
+		}
+		specs = append(specs, ModSpec{Name: p.Name, Root: spec.Root, Tier: tier, Source: spec.Source,
+			HotReload: true, InlineCode: inlineCode(p.Source)})
+	}
+	if fails := h.Load(ctx, specs); len(fails) > 0 {
 		return "Error: " + fails[0].Error()
 	}
 	hs, err := h.addHarness(spec.Root, b)

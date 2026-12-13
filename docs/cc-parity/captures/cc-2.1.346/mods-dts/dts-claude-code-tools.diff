@@ -1,0 +1,439 @@
+--- 2.1.339/.claude-plugin/types/claude-code-tools/index.d.ts
++++ 2.1.346/.claude-plugin/types/claude-code-tools/index.d.ts
+@@ -14,8 +14,6 @@
+       model?: "sonnet" | "opus" | "haiku" | "fable"
+       /** Reasoning effort for this agent. Set this ONLY when the user, or instructions such as CLAUDE.md or a skill, explicitly ask that this agent or delegated work run at a specific effort level, never on your own judgment; otherwise omit it and the agent runs at its usual effort. Ignored for subagent_type: "fork": a fork runs at your own effort. */
+       effort?: "low" | "medium" | "high" | "xhigh" | "max"
+-      /** Agents run in the background by default; you will be notified when one completes. Set to false only when your very next action depends on this agent's result and nothing else could usefully happen while it runs — otherwise leave it in the background so the user can hand you other work. */
+-      run_in_background?: boolean
+       /** Name for the spawned agent. Makes it addressable via SendMessage({to: name}) while running. */
+       name?: string
+       /** Deprecated; ignored. The session has a single implicit team. */
+@@ -92,7 +90,7 @@
+       page_token?: string
+       /** list only: 'mine' (default) lists artifacts the user owns; 'shared' lists artifacts other people shared with the user; 'all' lists both. Rows are labeled (mine)/(shared) whenever scope is not 'mine'. With `type` or `type_url` (the Artifacts made from a type) the default is 'all': the user's own, their organization's, and ones shared with them. */
+       scope?: "mine" | "shared" | "all"
+-      /** Title for the artifact — the name shown in the browser tab and gallery. A short, distinctive noun-phrase name — not a generic label, a summary, or a name with an appended explainer. Prefer a <title> tag at the top of the HTML itself; this parameter fills in only when the file lacks one in the first 8KB of the file, and never overrides the tag. HTML publishes only — Markdown pages keep their filename identity. Content always comes from file_path — there is no inline content parameter. On a `type_url` create there is no HTML file and none of that applies: `title` is simply the new Artifact's name — what the user called it, or a short descriptive name; left out, it is named after the type (e.g. just "Slides"). */
++      /** Title for the artifact — the name shown in the browser tab and gallery. A short, distinctive noun-phrase name, in sentence case unless the user gave it — not a generic label, a summary, or a name with an appended explainer. Prefer a <title> tag at the top of the HTML itself; this parameter fills in only when the file lacks one in the first 8KB of the file, and never overrides the tag. HTML publishes only — Markdown pages keep their filename identity. Content always comes from file_path — there is no inline content parameter. On a `type_url` create there is no HTML file and none of that applies: `title` is simply the new Artifact's name — what the user called it, or a short descriptive name in sentence case (formal titles like Certificate of Achievement keep their capitals); left out, it is named after the type (e.g. just "Slides"). */
+       title?: string
+       /** One-sentence subtitle shown on the gallery card. Say what the page is or does. */
+       description?: string
+@@ -205,8 +203,6 @@
+           label: string
+           /** Explanation of what this option means or what will happen if chosen. Useful for providing context about trade-offs or implications. */
+           description: string
+-          /** Optional preview content rendered when this option is focused. Use for mockups, code snippets, or visual comparisons that help users compare options. See the tool description for the expected content format. */
+-          preview?: string
+         }>
+         /** Set to true to allow the user to select multiple options instead of just one. Use when choices are not mutually exclusive. */
+         multiSelect: boolean
+@@ -228,7 +224,7 @@
+       timeout?: number
+       /** Clear, concise description of what this command does in active voice. Never use words like "complex" or "risk" in the description - just describe what it does. Say what the command does in plain words: do not echo the command's text, its flags, or file paths - the user reads this description, often without seeing the command. For simple commands (git, npm, standard CLI tools), keep it brief (5-10 words): - ls → "List files in current directory" - git status → "Show working tree status" - npm install → "Install package dependencies" For commands that are harder to parse at a glance (piped commands, obscure flags, etc.), add enough context to clarify what it does: - find . -name "*.tmp" -exec rm {} \; → "Find and delete all .tmp files recursively" - git reset --hard origin/main → "Discard all local changes and match remote main" - curl -s url | jq '.data[]' → "Fetch JSON from URL and extract data array elements" */
+       description?: string
+-      /** Set to true to run this command in the background. With it, `timeout` limits how long the command may run in the background before it is stopped (default 600000 ms, max 7200000 ms). */
++      /** Set to true to run this command in the background. */
+       run_in_background?: boolean
+       /** Set this to true to dangerously override sandbox mode and run commands without sandboxing. */
+       dangerouslyDisableSandbox?: boolean
+@@ -343,7 +339,7 @@
+       }>
+     }
+     ExitWorktree: {
+-      /** "keep" leaves the worktree and branch on disk; "remove" deletes the worktree and, unless a hook made it or git refuses, its branch. */
++      /** "keep" leaves the worktree and branch on disk; "remove" deletes the worktree and, unless a hook made it or git refuses, its branch; the result says if the branch could not be deleted. */
+       action: "keep" | "remove"
+       /** Required true when action is "remove" and the worktree has uncommitted files or unmerged commits. The tool will refuse and list them otherwise. It also removes the worktree under any task still running there, so set it only after the user has confirmed. */
+       discard_changes?: boolean
+@@ -400,6 +396,20 @@
+       /** Optional one-line summary of what this chapter covers. Shown on hover in the table of contents. */
+       summary?: string
+     }
++    McpEvents: {
++      /** MCP server name, exactly as a listing gives it. Required to subscribe; narrows a listing to one server. */
++      server?: string
++      /** Event type to subscribe to, as a listing names it. Omit to list. */
++      event?: string
++      /** Subscription arguments, matching the event type's inputSchema. */
++      arguments?: {}
++      /** Required to subscribe. One short line for the person, shown in the approval dialog and beside the subscription. Cut at 100 characters. */
++      description?: string
++      /** Omit it: events are pushed where the event type offers that, and polled for otherwise. Only for subscribing again after a notice that one of the two failed. */
++      delivery?: "push" | "poll"
++      /** End the subscription after this deadline. Pass it when what you wait for should come soon. Where the session sets a deadline of its own, a longer one is capped to that. */
++      timeout_ms?: number
++    }
+     McpTaskCheck: {
+       /** The id of the background task, the same as for TaskStop. */
+       task_id: string
+@@ -439,7 +449,7 @@
+     Monitor: {
+       /** Short human-readable description of what you are monitoring (shown in notifications). */
+       description: string
+-      /** Kill the monitor after this deadline. Default 300000ms. Deadlines above 600000ms are capped to 600000ms. You are notified at expiry and can re-arm. */
++      /** Kill the monitor after this deadline. Default 300000ms. Deadlines above 1800000ms are capped to 1800000ms. You are notified at expiry and can re-arm. */
+       timeout_ms: number
+       /** Shell command or script. Each stdout line is an event; exit ends the watch. */
+       command?: string
+@@ -593,13 +603,9 @@
+       /** Set to true to read a text file, or a line range of one, that is over the usual size limits, up to what still fits in your context. Only use this when you genuinely need all of it or the user asked for the whole file; otherwise read it in parts with offset and limit, or search it. */
+       allow_large?: boolean
+     }
+-    ReadCloudSession: {
+-      /** The cloud session's id alone (session_… or cse_…), or its name to look the id up */
+-      session_id: string
+-      /** The value a result gave for reading older messages */
+-      before?: string
+-      /** Show only messages that hold this text, in any letter case */
+-      find?: string
++    read_app_message: {
++      /** The id of the widget that sent the messages; omit it to read every unread message. */
++      widget_id?: string
+     }
+     ReadMcpResourceDirTool: {
+       /** The MCP server name */
+@@ -910,7 +916,7 @@
+       blocked?: boolean
+       /** One or two buttons that answer ask, your recommendation first; a second only when it is a realistic alternative. Needs ask. */
+       actions?: Array<{
+-        /** A reply: the button's text, which a click sends you as the user's message. 1-3 plain words, at most 24 characters ("Yes, fix 1", "Not now"). The first button is your pick, so no need to say so. Each word starts with a letter or digit. No quotes, code marks, arrows, emoji, @ or =. Write & only between blanks. */
++        /** A reply: the button's text, which a click sends you as the user's message. It must make sense without the question, so name what it acts on ("Deploy preview", not "Yes, deploy"). A no can stay short ("Not now"). 1-3 plain words, at most 24 characters. The first button is your pick, so no need to say so. Each word starts with a letter or digit. No quotes, code marks, arrows, emoji, @ or =. Write & only between blanks. */
+         label: string
+       } | {
+         /** One of the app's own buttons, which asks you to check this turn's changes (verify) or, on an open pull request, to fix its failing checks, address its requested changes or resolve its merge conflicts. The app shows it only while that applies, so prefer a reply. */
+@@ -1136,6 +1142,7 @@
+           audience?: string
+           outsiders_may_have_written?: true
+           default?: string
++          pinned?: true
+         }[]
+         more?: boolean
+         overflow?: boolean
+@@ -1331,6 +1338,7 @@
+           audience?: string
+           outsiders_may_have_written?: true
+           default?: string
++          pinned?: true
+         }[]
+         more?: boolean
+         overflow?: boolean
+@@ -1399,6 +1407,7 @@
+             audience?: string
+             outsiders_may_have_written?: true
+             default?: string
++            pinned?: true
+           }[]
+           more?: boolean
+           overflow?: boolean
+@@ -1806,11 +1815,17 @@
+         can_publish?: boolean
+         owned?: boolean
+         audience?: "owner" | "users" | "org" | "public" | "agent_scoped" | "unknown"
++        audience_group?: {
++          name: string
++          level: "view" | "commenter" | "interact" | "edit"
++          agents?: string
++        }
+         cowritten?: true
+         outside_writer?: true
+         public_read?: true
+         narrowed?: true
+         single_page?: true
++        assets_undeclared?: true
+         from_type?: true
+         type?: {
+           url: string
+@@ -2022,6 +2037,7 @@
+           audience?: string
+           outsiders_may_have_written?: true
+           default?: string
++          pinned?: true
+         }[]
+         more?: boolean
+         overflow?: boolean
+@@ -2217,6 +2233,7 @@
+           audience?: string
+           outsiders_may_have_written?: true
+           default?: string
++          pinned?: true
+         }[]
+         more?: boolean
+         overflow?: boolean
+@@ -2285,6 +2302,7 @@
+             audience?: string
+             outsiders_may_have_written?: true
+             default?: string
++            pinned?: true
+           }[]
+           more?: boolean
+           overflow?: boolean
+@@ -2692,11 +2710,17 @@
+         can_publish?: boolean
+         owned?: boolean
+         audience?: "owner" | "users" | "org" | "public" | "agent_scoped" | "unknown"
++        audience_group?: {
++          name: string
++          level: "view" | "commenter" | "interact" | "edit"
++          agents?: string
++        }
+         cowritten?: true
+         outside_writer?: true
+         public_read?: true
+         narrowed?: true
+         single_page?: true
++        assets_undeclared?: true
+         from_type?: true
+         type?: {
+           url: string
+@@ -2908,6 +2932,7 @@
+           audience?: string
+           outsiders_may_have_written?: true
+           default?: string
++          pinned?: true
+         }[]
+         more?: boolean
+         overflow?: boolean
+@@ -3103,6 +3128,7 @@
+           audience?: string
+           outsiders_may_have_written?: true
+           default?: string
++          pinned?: true
+         }[]
+         more?: boolean
+         overflow?: boolean
+@@ -3171,6 +3197,7 @@
+             audience?: string
+             outsiders_may_have_written?: true
+             default?: string
++            pinned?: true
+           }[]
+           more?: boolean
+           overflow?: boolean
+@@ -3578,11 +3605,17 @@
+         can_publish?: boolean
+         owned?: boolean
+         audience?: "owner" | "users" | "org" | "public" | "agent_scoped" | "unknown"
++        audience_group?: {
++          name: string
++          level: "view" | "commenter" | "interact" | "edit"
++          agents?: string
++        }
+         cowritten?: true
+         outside_writer?: true
+         public_read?: true
+         narrowed?: true
+         single_page?: true
++        assets_undeclared?: true
+         from_type?: true
+         type?: {
+           url: string
+@@ -3794,6 +3827,7 @@
+           audience?: string
+           outsiders_may_have_written?: true
+           default?: string
++          pinned?: true
+         }[]
+         more?: boolean
+         overflow?: boolean
+@@ -3989,6 +4023,7 @@
+           audience?: string
+           outsiders_may_have_written?: true
+           default?: string
++          pinned?: true
+         }[]
+         more?: boolean
+         overflow?: boolean
+@@ -4057,6 +4092,7 @@
+             audience?: string
+             outsiders_may_have_written?: true
+             default?: string
++            pinned?: true
+           }[]
+           more?: boolean
+           overflow?: boolean
+@@ -4464,11 +4500,17 @@
+         can_publish?: boolean
+         owned?: boolean
+         audience?: "owner" | "users" | "org" | "public" | "agent_scoped" | "unknown"
++        audience_group?: {
++          name: string
++          level: "view" | "commenter" | "interact" | "edit"
++          agents?: string
++        }
+         cowritten?: true
+         outside_writer?: true
+         public_read?: true
+         narrowed?: true
+         single_page?: true
++        assets_undeclared?: true
+         from_type?: true
+         type?: {
+           url: string
+@@ -4678,10 +4720,16 @@
+       backgroundedByPlugin?: true
+       /** @internal True if the command was moved to the background so a message queued for the model could reach it */
+       backgroundedToDeliverMessage?: boolean
+-      /** @internal True if nobody asked for that move: a subagent's message or report behind a minute-old command, or a person's behind a command that sleeps or, in a Project, is a minute old */
++      /** @internal True if nobody asked for that move */
+       backgroundedForAgentReport?: true
++      /** @internal True if the command only sleeps and reads, and was moved because the last background job ended */
++      backgroundedAfterJob?: true
+       /** Set when the command hit its timeout and was auto-backgrounded; the timeout value in ms */
+       timedOutAfterMs?: number
++      /** @internal The time limit in ms of a command started in the background, set only when it is shorter than the requested timeout */
++      backgroundTimeoutCutToMs?: number
++      /** @internal Set when the command was moved at the foreground maximum, before its requested timeout: its background time limit in ms, which applies only where the session has background time limits */
++      backgroundLimitMs?: number
+       /** @internal True if the async subagent foreground cap shortened the command's timeout */
+       subagentCapApplied?: true
+       /** Model-facing note that the session cwd was not changed by a backgrounded command containing a directory-change builtin (cd/pushd/popd/chdir) */
+@@ -5133,6 +5181,34 @@
+       fileCount?: number
+     }
+     MarkChapter: {}
++    McpEvents: {
++      /** The listing, when no event was named */
++      events?: Array<{
++        /** Server that offers this event type */
++        server: string
++        /** Event type name */
++        name: string
++        description?: string
++        /** JSON Schema of the subscription arguments */
++        inputSchema?: {}
++        /** JSON Schema of an event's data */
++        payloadSchema?: {}
++      }>
++      /** Servers whose events could not be listed this time */
++      unanswered?: string[]
++      /** Servers a listing of all leaves out: a permission rule names them */
++      notAsked?: string[]
++      subscription?: {
++        /** ID of the background subscription task. */
++        taskId: string
++        /** Deadline in milliseconds. None: it has no deadline. */
++        timeoutMs?: number
++        /** Whether it resumes an earlier subscription. */
++        resumed: boolean
++        /** How the events come. None in a result from before there was push: by poll. */
++        delivery?: "push" | "poll"
++      }
++    }
+     McpTaskCheck: {
+       /** What came of the call */
+       message: string
+@@ -5198,6 +5274,8 @@
+       persistent?: boolean
+       /** True when the command ran in the sandbox only because its permission check relied on the sandbox; the settings would otherwise have exempted it. */
+       keptInSandboxByCheck?: boolean
++      /** True when the monitor is stopped at its caller's final response (a synchronous subagent's), so no event can follow that. */
++      endsWithFinalResponse?: true
+     }
+     NotebookEdit: {
+       /** The new source code that was written to the cell */
+@@ -5269,12 +5347,14 @@
+     Projects: {
+       method: "project_info"
+       notice?: string
++      dates_notice?: string
+       name: string
+       description: string
+       instructions: string
+       docs: Array<{
+         path: string
+         created_at: string | null
++        updated_at?: string
+       }>
+       files?: Array<{
+         path: string
+@@ -5301,6 +5381,8 @@
+       /** @internal Size in UTF-8 bytes of the document's whole text. Set only when the text is in local_file and project_read had a token limit on inline text. */
+       size_bytes?: number
+       created_at: string | null
++      updated_at?: string
++      dates_notice?: string
+     } | {
+       method: "project_search"
+       notice?: string
+@@ -5309,6 +5391,7 @@
+         name?: string
+         doc_uuid?: string
+         text?: string
++        updated_at?: string
+         image_attached?: boolean
+         page?: number
+       }[]
+@@ -5387,6 +5470,8 @@
+         totalLines: number
+         /** True when a whole-file read was auto-paginated because it exceeded the token cap (the content is a partial first page). A programmatic signal for internal consumers; survives output reconstruction (unlike the render-time banner). */
+         truncatedByTokenCap?: boolean
++        /** Set when Edit and Write would refuse the file: it starts with the UTF-16 big-endian byte-order mark (utf16be) or the UTF-32 little-endian one (utf32le), is not valid UTF-8 (not_utf8), has NUL bytes in its first 8 KB (nul), or starts with the UTF-16LE byte-order mark with an odd number of bytes (utf16le_odd_length). Never set for files of 10 MB or more, which Read does not check. */
++        notText?: "utf16be" | "utf32le" | "not_utf8" | "nul" | "utf16le_odd_length"
+       }
+       /** Set when this Read completed a saved Artifact source file: the Artifact and the version of it that now counts as viewed. */
+       artifactRead?: {
+@@ -5421,6 +5506,11 @@
+         filePath: string
+         /** Array of notebook cells */
+         cells: unknown[]
++        /** Set where cells holds only some of the notebook. firstCell counts from 1. */
++        part?: {
++          firstCell: number
++          totalCells: number
++        }
+       }
+     } | {
+       type: "pdf"
+@@ -5456,15 +5546,16 @@
+         mediaType: "image/jpeg" | "image/png" | "image/gif" | "image/webp"
+         /** Why the page could not be processed as an image; set only when base64 is empty */
+         error?: string
+-        /** @internal The page's text layer. Set only when the call named no page range */
++        /** @internal The page's text layer. Set only when the call named no page range and the PDF was too large to read whole */
+         text?: string
+       }>
+-      /** @internal Each page's text layer, in page order, '' for a page with none. Set only when the call named no page range and the PDF was too long to read whole; there are then no page images */
+-      pageTexts?: string[]
+     }
+-    ReadCloudSession: {
+-      ok: boolean
+-      text: string
++    read_app_message: {
++      /** The messages, oldest first, as the session service wrote them. */
++      messages: {}[]
++      unread_left: number
++      /** Their ids in the queue, for a rewind. Claude is not shown them. */
++      notification_ids: string[]
+     }
+     ReadMcpResourceDirTool: {
+       /** Direct children of the directory resource. Subdirectories appear with mimeType "inode/directory". */
+@@ -5685,6 +5776,12 @@
+         opens_by_path?: boolean
+       }[]
+       rendered_locally?: boolean
++      hidden_parts?: {
++        comments?: number
++        tracked_changes?: number
++        hidden_sheets?: number
++        hidden_slides?: number
++      }[]
+     }
+     SendUserMessage: {
+       /** The message */
+@@ -5862,6 +5959,7 @@
+     }
+     ToolSearch: {
+       matches: string[]
++      being_defined?: string[]
+       query: string
+       total_deferred_tools: number
+       pending_mcp_servers?: string[]
+@@ -5902,6 +6000,8 @@
+       citable?: true
+       /** @internal The result holds the page's text. Only the tool_result sent to the model keeps it. */
+       pageText?: true
++      /** @internal Where `code` is 0: the 4xx status that the site answered, if it is known. The model does not see this field. */
++      siteStatus?: number
+       artifactRead?: {
+         slug: string
+         ver?: string
