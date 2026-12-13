@@ -72,7 +72,7 @@ func (m *Market) materialize(ctx context.Context, s Source) (man *Manifest, loca
 	case SourceGitHub, SourceGit:
 		tmp := filepath.Join(m.marketplacesDir(), fmt.Sprintf(".tmp-%d-%d", os.Getpid(), m.now().UnixNano()))
 		cleanup = func() { _ = os.RemoveAll(tmp) }
-		if _, err = m.fetcher().Clone(ctx, s.GitURL(), s.Ref, "", tmp, s.SparsePaths); err != nil {
+		if _, err = m.cloneSource(ctx, s, tmp); err != nil {
 			return nil, "", cleanup, err
 		}
 		man, err = ReadManifest(tmp)
@@ -248,7 +248,7 @@ func (m *Market) UpdateMarketplace(ctx context.Context, name string) error {
 	case SourceGitHub, SourceGit:
 		if _, err := os.Stat(filepath.Join(k.InstallLocation, ".git")); err != nil {
 			_ = os.RemoveAll(k.InstallLocation)
-			if _, err := m.fetcher().Clone(ctx, k.Source.GitURL(), k.Source.Ref, "", k.InstallLocation, k.Source.SparsePaths); err != nil {
+			if _, err := m.cloneSource(ctx, k.Source, k.InstallLocation); err != nil {
 				return err
 			}
 		} else if _, err := m.fetcher().Pull(ctx, k.InstallLocation, k.Source.Ref); err != nil {
