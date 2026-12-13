@@ -42,9 +42,9 @@ type Context struct {
 	ContextWindowModelDefault bool  `json:"context_window_model_default,omitempty"`
 	// LoadRaise is present while the auto-compact window is raised to
 	// fit what loads with every request (feature context_load_raise).
-	LoadRaise *LoadRaise `json:"load_raise,omitempty"`
-	Items                     int   `json:"items"`
-	Compactions               int   `json:"compactions"`
+	LoadRaise   *LoadRaise `json:"load_raise,omitempty"`
+	Items       int        `json:"items"`
+	Compactions int        `json:"compactions"`
 	// The details of feature context_categories: MCP tools (loaded and
 	// deferred), custom agent types, listed skills; ToolSearch: tool
 	// definitions load on demand.

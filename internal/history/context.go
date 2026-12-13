@@ -97,13 +97,13 @@ type ContextReport struct {
 	// below the model's window (Claude Code: "auto (400k tokens)"), and
 	// ContextWindowModelDefault a model window Claude Code words as
 	// "default for this model" (feature context_auto_window).
-	AutoCompactAutoWindow     int64 `json:"auto_compact_auto_window,omitempty"`
+	AutoCompactAutoWindow int64 `json:"auto_compact_auto_window,omitempty"`
 	// LoadRaise is present while the auto-compact window is raised to
 	// fit what loads with every request (autoCompactRaisedForLoad,
 	// Claude Code's loadRaise): from the window in force to the raised
 	// one (feature context_load_raise).
-	LoadRaise *LoadRaise `json:"load_raise,omitempty"`
-	ContextWindowModelDefault bool  `json:"context_window_model_default,omitempty"`
+	LoadRaise                 *LoadRaise `json:"load_raise,omitempty"`
+	ContextWindowModelDefault bool       `json:"context_window_model_default,omitempty"`
 	// EffectiveWindow is the window compaction is computed against: the
 	// context window (or the smaller auto-compact window) minus the
 	// room kept for the answer.
