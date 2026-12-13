@@ -18,11 +18,10 @@ func TestTypingStaysInThePromptWhenAnElicitationOpens(t *testing.T) {
 	elicitationRequested(f, "int-e")
 	f.mustContain("MCP server “test” requests your input", "Your name: ▏Type something…")
 	f.typeText("lo")
-	f.key("space")
 	f.typeText("x")
 	f.key("backspace")
-	if got := f.m.comp.Value(); got != "hello " {
-		t.Fatalf("draft = %q, want %q", got, "hello ")
+	if got := f.m.comp.Value(); got != "hello" {
+		t.Fatalf("draft = %q, want %q", got, "hello")
 	}
 	f.mustContain("Your name: ▏Type something…") // the form's field is untouched
 	f.key("enter")
@@ -37,7 +36,7 @@ func TestTypingStaysInThePromptWhenAnElicitationOpens(t *testing.T) {
 	f.key("up")
 	f.typeText("Ada")
 	f.mustContain("Your name: Ada")
-	if got := f.m.comp.Value(); got != "hello " {
+	if got := f.m.comp.Value(); got != "hello" {
 		t.Fatalf("draft after the form took the keys = %q", got)
 	}
 

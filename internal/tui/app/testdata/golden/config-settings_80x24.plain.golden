@@ -1,24 +1,24 @@
-▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxh-daemon v0.1.0
  ▀▀▄   █   █▀▀▄  gpt-6-luna · API Usage Billing
 ▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
-
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   Settings  Status   Config   Usage
 
   ⌕ Search settings…
 
-    Auto-compact                            on
-  ❯ Auto-compact window                     auto ›
-    Idle compaction                         on
-    Show tips                               on
-    Reduce motion                           off
-    Thinking mode                           on
-    Session recap                           on
-    Rewind code (checkpoints)               on
-    Dynamic workflows                       on
-    Ultracode keyword trigger               on
-    Dynamic workflow size                   medium (default)
-    Verbose output                          off
-    ↓ 31 more
+    Auto-compact                              on
+  ❯ Auto-compact window                       auto ›
+    Idle compaction                           on
+    Show tips                                 on
+    Reduce motion                             off
+    Thinking mode                             on
+    Session recap                             on
+    Rewind code (checkpoints)                 on
+    Dynamic workflows                         on
+    Ultracode keyword trigger                 on
+    Dynamic workflow size                     medium (default)
+    Verbose output                            off
+    Terminal progress bar                     on
+    Show turn duration                        on
+    ↓ 29 more
 
   ↑/↓ to navigate · / to search · enter to open · esc to close

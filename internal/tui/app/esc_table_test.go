@@ -130,6 +130,18 @@ func TestCtrlCStopsBackgroundAgents(t *testing.T) {
 		t.Fatalf("agent.cancel_all params = %+v", p)
 	}
 	g.has("∷ " + AgentsStoppedText)
+
+	// A daemon that stored the row itself: the client adds none.
+	h := tui5Fixture(t)
+	h.m.o.Caps = daemonlink.CapabilitiesFrom("0.1.0", append([]string{"agent.cancel_all"}, tui5Methods...), feats)
+	h.link.Caps = h.m.o.Caps
+	h.route(router{"agent.cancel_all": okv(map[string]any{"session_id": "ses-1", "row": true}), "session.tree": okv(map[string]any{"root": map[string]any{"session_id": "ses-1"}})})
+	subagents(h)
+	completeTurn(h, "turn-1")
+	h.key("ctrl+c")
+	if h.lastCall("agent.cancel_all") == nil || strings.Contains(h.screen(), AgentsStoppedText) {
+		t.Fatalf("a second row beside the daemon's:\n%s", h.screen())
+	}
 }
 
 // edit-queued-prompts: with no turn running and an empty draft, Esc or

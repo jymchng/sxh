@@ -48,7 +48,14 @@ type CancelAllResult struct {
 	SessionID string   `json:"session_id"`
 	Stopped   []string `json:"stopped"`
 	Notice    string   `json:"notice,omitempty"`
+	// Row: the session's conversation got the `Background agents
+	// stopped` row (a client then draws none of its own).
+	Row bool `json:"row,omitempty"`
 }
+
+// AgentsKilledText is the row Claude Code writes when the user stops the
+// background agents (system subtype agents_killed, error colour).
+const AgentsKilledText = "Background agents stopped"
 
 func (m *AgentsModule) markGroupStopped(childID string, on bool) {
 	m.mu.Lock()
@@ -110,6 +117,16 @@ func (m *AgentsModule) CancelAll(ctx context.Context, sessionID string, passive 
 		out.Stopped = append(out.Stopped, k.ID)
 		if run.Background {
 			descriptions = append(descriptions, run.Description)
+		}
+	}
+	if len(out.Stopped) > 0 {
+		// Claude Code's onAgentsKilled: one row, whatever was stopped.
+		if err := m.s.AppendHookRow(ctx, sessionID, "", map[string]any{
+			"text": AgentsKilledText, "level": "glyph_error", "subtype": "agents_killed",
+		}); err != nil {
+			m.s.log.Warn("agents: cancel_all row", "session", sessionID, "err", err)
+		} else {
+			out.Row = true
 		}
 	}
 	text := StoppedAgentsText(descriptions)

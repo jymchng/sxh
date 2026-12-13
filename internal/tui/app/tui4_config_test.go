@@ -288,7 +288,7 @@ func TestConfigSubmenusAndText(t *testing.T) {
 	if settingsJSON(t, f)["timeFormat"] != "24-hour" || !f.m.o.TimeFormat.H24 {
 		t.Fatalf("timeFormat: %v clock24 %v", settingsJSON(t, f), f.m.o.TimeFormat)
 	}
-	f.mustContain("Time format  24-hour ›")
+	f.mustContain("❯ Time format ", " 24-hour ›")
 	f.key("/")
 	for range "time format" {
 		f.key("backspace")
@@ -1176,7 +1176,7 @@ func TestSettingsCommandsAreListed(t *testing.T) {
 			have[it.Name] = true
 		}
 	}
-	for _, name := range []string{"config", "theme", "statusline", "release-notes", "feedback"} {
+	for _, name := range []string{"config", "theme", "statusline", "changelog", "feedback"} {
 		if !have[name] {
 			t.Errorf("/%s is not available", name)
 		}

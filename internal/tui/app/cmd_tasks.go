@@ -441,12 +441,15 @@ func (m *Model) stopAgents(byCtrlC bool) tea.Cmd {
 	return async(func() func(*Model) tea.Cmd {
 		failed := 0
 		var last error
+		var res struct {
+			Row bool `json:"row"`
+		}
 		if all {
 			// Claude Code's chat:killAgents: one request stops them all
 			// and the session's agent is told once ("N background
 			// agents were stopped by the user: …").
 			if err := asAttached(ctx, link, own, scope, daemonlink.RoleController, func() error {
-				return callInto(link, ctx, "agent.cancel_all", map[string]any{"session_id": parent, "passive": byCtrlC}, nil)
+				return callInto(link, ctx, "agent.cancel_all", map[string]any{"session_id": parent, "passive": byCtrlC}, &res)
 			}); err != nil {
 				failed, last = len(ids), err
 			}
@@ -468,7 +471,8 @@ func (m *Model) stopAgents(byCtrlC bool) tea.Cmd {
 			} else if !byCtrlC {
 				m.toasts.Show("Stopped "+itoaApp(len(ids))+" agent(s)", m.now, 3*time.Second)
 			}
-			if failed < len(ids) {
+			if failed < len(ids) && !res.Row {
+				// A daemon that does not store the row: this client's own.
 				m.addNoticeLevel(AgentsStoppedText, transcript.LevelGlyphError)
 				m.tr.Bottom()
 			}

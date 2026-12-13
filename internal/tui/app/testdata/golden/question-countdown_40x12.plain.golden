@@ -2,11 +2,11 @@
   Read 1 file
 ────────────────────────────────────────
   Ask  Colour   Size   Submit
+
+  Which colour do you prefer?
   ❯ 1. Red
        Choose red.
-    2. Blue
-       Choose blue.
-    3. Type something else
-
-  ←/→ to switch · ent…
+  +2 more options
+  ←/→ to switch · enter to select ·
+  esc to cancel
   auto-continue in 12s · any key to stay
