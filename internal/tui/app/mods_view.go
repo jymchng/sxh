@@ -144,6 +144,9 @@ func (m *Model) modsSites() []siteReq {
 	if s, ok := m.welcomeSite(p.cw); ok {
 		out = append(out, s)
 	}
+	if s, ok := m.besideSite(m.w, m.h); ok {
+		out = append(out, s)
+	}
 	out = append(out, m.placedSites(p.cw)...)
 	return out
 }

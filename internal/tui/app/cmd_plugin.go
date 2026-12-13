@@ -136,6 +136,7 @@ func (m *Model) pluginOpen(args string, l plugdlg.List, then func(d *plugdlg.Dia
 	d := plugdlg.New(l)
 	d.SetMods(m.modsPluginState()) // mods: "N mods active", Built-in switches
 	d.SetGuard(m.modsOn() && modsOf(m).st.Guarded())
+	d.SetModsOff(m.modsOffState())
 	d.Baseline(m.s.Ext(kit.ExtRevKey))
 	cmd := tea.Batch(m.Push(d), m.pluginLoadInstalled())
 	if then != nil {

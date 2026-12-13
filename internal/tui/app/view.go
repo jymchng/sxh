@@ -175,7 +175,9 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 	// Composer block.
 	compMax := max(3, h/3)
 	m.comp.SetDrawCaret(m.drawsPromptCaret()) // caret_cursor.go
-	compLines, cx, cy := m.comp.View(w, compMax)
+	beside := m.modsBeside(w, h)              // mods: the BesidePrompt cell
+	pw := w - beside.Columns                  // what the prompt and its footer keep
+	compLines, cx, cy := m.comp.View(pw, compMax)
 	// A below-footer panel (the ? panel, the slash menu) takes the footer
 	// row's place (Claude Code tui/04, tui/05); otherwise footer, then the
 	// warning row.
@@ -191,7 +193,7 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 			// `Press Ctrl-C again to exit` replaces the footer (Claude Code).
 			below = []string{term.Truncate("  "+m.th.Render(theme.Subtle, term.Sanitize(footToast, term.Inline)), w)}
 		} else {
-			below = []string{statusline.Footer(m.statusCtx(), "", w)}
+			below = []string{statusline.Footer(m.statusCtx(), "", pw)}
 		}
 		if warning != "" {
 			below = append(below, warning)
@@ -200,8 +202,11 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 			below = append(below, fn(m, w)...)
 		}
 	}
-	below = append(m.modsUnderPrompt(w), below...)   // mods: status lines
-	live := m.modsLive(m.liveArea(cw, false), cw, w) // mods: inline pane, band
+	under := m.modsUnderPrompt(w) // mods: status lines
+	below = append(under, below...)
+	plain := m.liveArea(cw, false)
+	live := m.modsLive(plain, cw, w) // mods: inline pane, band
+	stacked := max(len(live)-len(plain), 0)
 	// The notifications row (Claude Code 2.1.336): notices and the goal
 	// indicator, right-aligned, on the blank row right above the composer.
 	if notes := statusline.NoticeRows(m.statusCtx(), noteToast, cw); len(notes) > 0 {
@@ -248,11 +253,12 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 		below = below[:len(below)-1]
 	}
 
-	bottom = append(bottom, m.composerRule(w))
+	bottom = append(bottom, m.composerRule(pw))
 	cursorRow = len(bottom) + cy
 	bottom = append(bottom, compLines...)
-	bottom = append(bottom, m.renderRule(layout.Rule(w, m.g.Rule)))
+	bottom = append(bottom, m.renderRule(layout.Rule(pw, m.g.Rule)))
 	bottom = append(bottom, below...)
+	bottom = modsBesideCell(bottom, beside, 2+len(compLines)+len(under), w) // mods: the BesidePrompt cell
 
 	live = append(live, panel...)
 	if h < smallRows {
@@ -273,7 +279,8 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 	transH := h - len(bottom) - len(live)
 	top := m.tr.View(m.s, cw, max(transH, 0), m.trOptions())
 	m.ti.lay = screenLayout{transH: len(top), compTop: len(top) + len(live) + 1, compH: len(compLines), compMax: compMax, panelH: len(panel)}
-	upper := m.modsOverlay(append(top, live...), cw) // mods: toast box
+	upper := m.modsOverlay(append(top, live...), cw)                 // mods: toast box
+	upper = m.modsBesideFloat(upper, beside, cw, stacked+len(panel)) // mods: a BesidePrompt cell's floating Box
 	if side > 0 {
 		upper = m.joinDock(upper, cw, side)
 		m.ti.lay.dockX, m.ti.lay.dockW, m.ti.lay.dockH = cw, side, len(upper)

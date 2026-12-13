@@ -61,13 +61,19 @@ const (
 
 // ModInfo is one loaded mod.
 type ModInfo struct {
-	Name       string   `json:"name"`
-	Tier       string   `json:"tier"`
-	Provenance string   `json:"provenance"`
-	Version    string   `json:"version,omitempty"`
-	Root       string   `json:"root,omitempty"`
-	State      string   `json:"state"`
-	Events     []string `json:"events"`
+	Name       string `json:"name"`
+	Tier       string `json:"tier"`
+	Provenance string `json:"provenance"`
+	Version    string `json:"version,omitempty"`
+	Root       string `json:"root,omitempty"`
+	// State is "loaded", or "failed" for a plugin whose hooks module is
+	// not running: Errors then holds the reason.
+	State  string   `json:"state"`
+	Errors []string `json:"errors,omitempty"`
+	Events []string `json:"events"`
+	// Note names the events of a loaded mod's hooks that do not run
+	// under the organization's guard.
+	Note string `json:"note,omitempty"`
 }
 
 // ModSite is one hooked render site. Component "*" is any site;

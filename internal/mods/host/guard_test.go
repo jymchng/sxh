@@ -112,6 +112,11 @@ func TestGuardManagedModsOnly(t *testing.T) {
 	if h.Reload(context.Background(), user) {
 		t.Fatal("a reload loaded a mod the guard leaves out")
 	}
+	// /plugin's `mod off`: the mod is listed as not running, with the
+	// reason, until it is unloaded.
+	if idle := h.NotRunning(); len(idle) != 1 || idle[0] != (Idle{Name: "gp", Provenance: "gp@inline", Reason: "hooks module left out by cc-plugin-sec-default"}) {
+		t.Fatalf("NotRunning = %+v", idle)
+	}
 	// The transcript row of an interactive session, once (live 2.1.346).
 	if got := s.all(); got != "gp: hooks module left out by cc-plugin-sec-default" {
 		t.Errorf("rows = %q", got)

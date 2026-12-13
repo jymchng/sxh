@@ -106,6 +106,7 @@ type Host struct {
 	start   Value // the session.start input, for mods loaded later
 
 	skipped sync.Map // "<plugin>\x00<event>\x00<kind>" -> shown once until reload
+	idle    sync.Map // name -> Idle: the mods that did not load
 	stderr  sync.Map // load failures already printed on stderr
 
 	state *stateStore
@@ -418,16 +419,43 @@ func (h *Host) Load(ctx context.Context, specs []ModSpec) []*LoadError {
 			h.startOne(ctx, m)
 		}
 	}
+	for _, m := range ready {
+		h.idle.Delete(m.info.Name)
+	}
 	for _, f := range fails {
+		if h.Mod(f.Name) == nil {
+			h.idle.Store(f.Name, Idle{Name: f.Name, Provenance: specByName(specs, f.Name).Provenance, Reason: f.Reason})
+		}
 		if f.Guard {
 			continue // the guard's refusal is in the debug log only
 		}
 		h.loadFailed(specByName(specs, f.Name), f)
 	}
-	if len(ready) > 0 {
+	if len(ready) > 0 || len(fails) > 0 {
 		h.changed()
 	}
 	return fails
+}
+
+// Idle is a plugin whose hooks module is not running, with the reason
+// (/plugin's `mod off` mark and its Errors row).
+type Idle struct {
+	Name, Provenance, Reason string
+}
+
+// NotRunning lists the mods that did not load, by name.
+func (h *Host) NotRunning() []Idle {
+	var out []Idle
+	h.idle.Range(func(_, v any) bool {
+		x := v.(Idle)
+		if x.Provenance == "" {
+			x.Provenance = x.Name + "@inline"
+		}
+		out = append(out, x)
+		return true
+	})
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
 }
 
 func specByName(specs []ModSpec, name string) ModSpec {
@@ -600,6 +628,9 @@ func (h *Host) End(ctx context.Context, reason string) {
 func (h *Host) Unload(ctx context.Context, name string) bool {
 	m := h.Mod(name)
 	if m == nil {
+		if _, was := h.idle.LoadAndDelete(name); was {
+			h.changed()
+		}
 		return false
 	}
 	d := &dispatch{h: h, ev: Event{Name: "session.end"}, origin: EngineOrigin}
@@ -638,7 +669,10 @@ func (h *Host) forget(name string) {
 func (h *Host) Reload(ctx context.Context, spec ModSpec) bool {
 	old := h.Mod(spec.Name)
 	if h.guardRefuses(spec) {
-		h.guardLeaveOut(spec)
+		le := h.guardLeaveOut(spec)
+		if old == nil {
+			h.idle.Store(spec.Name, Idle{Name: spec.Name, Provenance: spec.Provenance, Reason: le.Reason})
+		}
 		return false
 	}
 	m, err := h.prepare(spec)
@@ -654,9 +688,13 @@ func (h *Host) Reload(ctx context.Context, spec ModSpec) bool {
 	}
 	if err != nil {
 		le := asLoadError(spec.Name, err)
+		if old == nil {
+			h.idle.Store(spec.Name, Idle{Name: spec.Name, Provenance: spec.Provenance, Reason: le.Reason})
+		}
 		h.reloadFailed(spec, old, le)
 		return false
 	}
+	h.idle.Delete(spec.Name)
 	h.mu.Lock()
 	replaced := false
 	for i, x := range h.mods {

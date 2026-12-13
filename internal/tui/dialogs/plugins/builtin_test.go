@@ -131,3 +131,31 @@ func TestBuiltinTabGuardRow(t *testing.T) {
 		t.Fatalf("Built-in tab with the guard:\n%s", got)
 	}
 }
+
+// Live 2.1.346 (captures cc-2.1.346/mod-guard, installed-tab and
+// errors-tab): a plugin whose hooks module is not running reads
+// `⚠ gp  Plugin  mod off · inline` in the Installed tab and has the
+// Errors row `⚠ gp @ inline` over `⚠ Its hooks module is not running:
+// <reason>`.
+func TestModOffRows(t *testing.T) {
+	env := dialogs.Env{Theme: theme.Default(), Glyphs: term.Unicode}
+	d := New(List{Plugins: []Plugin{{Name: "gp", Scope: "inline", Status: "enabled"}}})
+	d.SetModsOff([]ModOff{{Name: "gp", Provenance: "gp@inline", Reason: "hooks module left out by cc-plugin-sec-default"}}, nil)
+	view := func() string {
+		var b strings.Builder
+		for _, l := range d.View(env, 120, 40) {
+			b.WriteString(strings.TrimRight(term.StripANSI(l), " ") + "\n")
+		}
+		return b.String()
+	}
+	d.Tabs.Index = tabInstalled
+	if got := strings.Join(strings.Fields(view()), " "); !strings.Contains(got, "⚠ gp Plugin mod off · inline") {
+		t.Fatalf("Installed tab:\n%s", view())
+	}
+	d.ShowErrors()
+	got := view()
+	if !strings.Contains(got, "Errors (1)") || !strings.Contains(got, "⚠ gp @ inline\n") ||
+		!strings.Contains(got, "  ⚠ Its hooks module is not running: hooks module left out by cc-plugin-sec-default\n") {
+		t.Fatalf("Errors tab:\n%s", got)
+	}
+}

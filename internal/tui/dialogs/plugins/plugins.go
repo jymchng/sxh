@@ -306,6 +306,10 @@ type Dialog struct {
 	// switched off (builtin.go).
 	mods       []string
 	builtinOff map[string]bool
+	// modsOff are the plugins whose hooks module is not running, by
+	// name; modNotes the guard's note of each loaded mod.
+	modsOff  map[string]ModOff
+	modNotes map[string]string
 	// guard: the built-in guard is seated (its row in Built-in);
 	// rowsEnv is the env of the last rows drawn, for the hint.
 	guard   bool
@@ -483,6 +487,10 @@ func (d *Dialog) pluginRow(env dialogs.Env, p Plugin) kit.Row {
 	var meta []string
 	if p.Status != "enabled" || attention(p) {
 		meta = append(meta, word)
+	} else if _, off := d.modsOff[p.Name]; off {
+		// Claude Code: `⚠ gp  Plugin  mod off · inline`.
+		g, tok = env.Glyphs.Warning, theme.Warning
+		meta = append(meta, "mod off")
 	}
 	if p.Marketplace != "" {
 		meta = append(meta, kit.Clean(p.Marketplace))
@@ -508,6 +516,52 @@ func slicesContains(l []string, s string) bool {
 type pluginError struct {
 	key, label, scope, message, guidance string
 	advisory                             bool
+	// modOff: the row of a plugin whose hooks module is not running.
+	modOff bool
+}
+
+// ModOff is a plugin whose hooks module is not running (mods.list
+// state "failed"): its id and the reason.
+type ModOff struct {
+	Name, Provenance, Reason string
+}
+
+// SetModsOff gives the dialog the plugins whose hooks module is not
+// running and the guard's notes of the loaded mods.
+func (d *Dialog) SetModsOff(off []ModOff, notes map[string]string) {
+	d.modsOff = map[string]ModOff{}
+	for _, m := range off {
+		d.modsOff[m.Name] = m
+	}
+	d.modNotes = notes
+}
+
+// modOffErrors are the Errors rows of those plugins, as Claude Code's:
+// `⚠ gp @ inline` over `⚠ Its hooks module is not running: <reason>`.
+func (d *Dialog) modOffErrors() []pluginError {
+	var names []string
+	for n := range d.modsOff {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	var out []pluginError
+	for _, n := range names {
+		m := d.modsOff[n]
+		label := m.Name
+		if _, from, ok := strings.Cut(m.Provenance, "@"); ok && from != "" {
+			label += " @ " + from
+		}
+		k := ""
+		for _, p := range d.list.Plugins {
+			if p.Name == m.Name {
+				k = key(p)
+				break
+			}
+		}
+		out = append(out, pluginError{key: k, label: label, advisory: true, modOff: true,
+			message: "Its hooks module is not running: " + m.Reason})
+	}
+	return out
 }
 
 func (d *Dialog) errors() []pluginError {
@@ -531,7 +585,7 @@ func (d *Dialog) errors() []pluginError {
 	for _, pr := range d.list.Problems {
 		out = append(out, pluginError{key: kit.ProblemsKey, label: pr.Path, message: pr.Message})
 	}
-	return out
+	return append(out, d.modOffErrors()...)
 }
 
 func (d *Dialog) errorRows(env dialogs.Env) []kit.Row {
@@ -580,7 +634,11 @@ func (d *Dialog) notes(env dialogs.Env, w int) []string {
 		if e.advisory {
 			tok = theme.Warning
 		}
-		out := kit.Para(env, e.message, w, 2, tok)
+		msg := e.message
+		if e.modOff {
+			msg = env.Glyphs.Warning + " " + msg
+		}
+		out := kit.Para(env, msg, w, 2, tok)
 		if e.guidance != "" {
 			out = append(out, "")
 			out = append(out, kit.Para(env, e.guidance, w, 2, theme.Text)...)
@@ -797,6 +855,14 @@ func (d *Dialog) detail(env dialogs.Env, w int, k string) (kit.Doc, bool) {
 	if strings.TrimSpace(p.Description) != "" {
 		head = append(head, "")
 		head = append(head, kit.Para(env, p.Description, w, 2, theme.Text)...)
+	}
+	if m, off := d.modsOff[p.Name]; off && p.Status == "enabled" {
+		head = append(head, "")
+		head = append(head, kit.Para(env, env.Glyphs.Warning+" Its hooks module is not running: "+kit.Clean(m.Reason), w, 2, theme.Warning)...)
+	} else if note := d.modNotes[p.Name]; note != "" && p.Status == "enabled" {
+		// The organization's guard: the events that pass over this mod.
+		head = append(head, "")
+		head = append(head, kit.Para(env, kit.Clean(note), w, 2, theme.Subtle)...)
 	}
 	if p.Status == "changed" {
 		head = append(head, kit.Para(env, "The files changed since this plugin was enabled, so sxh-daemon does not load it. Review it and enable it again.", w, 2, theme.Warning)...)

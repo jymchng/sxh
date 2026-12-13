@@ -14,9 +14,14 @@ type ModInfo struct {
 	Provenance string `json:"provenance"`
 	Version    string `json:"version,omitempty"`
 	Root       string `json:"root,omitempty"`
-	// State is "loaded" (a mod that failed is reported by mods.notice and
-	// is not listed).
-	State string `json:"state"`
+	// State is "loaded", or "failed" for a plugin whose hooks module is
+	// not running (it did not load, or the organization's guard left it
+	// out): Errors then holds the reason.
+	State  string   `json:"state"`
+	Errors []string `json:"errors,omitempty"`
+	// Note is the guard's note of a loaded mod: the events of its hooks
+	// that do not run under the organization's guard.
+	Note string `json:"note,omitempty"`
 	// Events are the events its hooks select, as `on` named them.
 	Events []string `json:"events"`
 }
