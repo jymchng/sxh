@@ -177,7 +177,7 @@ func TestRegistration(t *testing.T) {
 	for _, s := range All() {
 		names = append(names, s.Name)
 	}
-	if got := strings.Join(names, ","); got != "dataviz,update-config,verify,debug,simplify,batch,fewer-permission-prompts,doctor,loop,run,run-skill-generator,keybindings-help,claude-api,plugin-authoring,init" {
+	if got := strings.Join(names, ","); got != "dataviz,update-config,verify,debug,simplify,batch,fewer-permission-prompts,doctor,loop,run,run-skill-generator,keybindings-help,claude-api,plugin-authoring,init,commit,pr,explain-usage,setup-claude,eval-builder" {
 		t.Fatalf("order %s", got)
 	}
 	want := map[string]struct {

@@ -32,6 +32,8 @@ func TestGatedSkills(t *testing.T) {
 			t.Errorf("Lookup(%s) = %v %v", s.Name, l.Name, ok)
 		}
 		p := s.Prompt(Env{})
+		// explain-usage names the configuration folder as a shell would.
+		p = strings.ReplaceAll(p, "${SXH_CONFIG_DIR:-$HOME/.sxh}", "")
 		for _, left := range []string{"${", "{{", "Claude Code", "\\u20", ".claude/"} {
 			if strings.Contains(p, left) {
 				t.Errorf("%s: prompt holds %q", s.Name, left)

@@ -1,4 +1,4 @@
-package module_test
+package extmodule_test
 
 import (
 	"context"
