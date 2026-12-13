@@ -25,11 +25,11 @@ func TestHeaderParamsRules(t *testing.T) {
 	}
 	for schema, want := range map[string]string{
 		`{"x-mcp-header":"Root"}`: "<root>: x-mcp-header is only permitted on properties statically reachable",
-		`{"properties":{"a":{"type":"array","items":{"type":"string","x-mcp-header":"A"}}}}`: "a.<items>: x-mcp-header is only permitted on properties statically reachable",
-		`{"properties":{"a":{"type":"string","x-mcp-header":""}}}`:                          "a: x-mcp-header MUST be a non-empty string",
-		`{"properties":{"a":{"type":"string","x-mcp-header":"A B"}}}`:                       "a: x-mcp-header 'A B' is not a valid RFC 9110 token",
-		`{"properties":{"a":{"type":"object","x-mcp-header":"A"}}}`:                         "a: x-mcp-header is only permitted on primitive-typed properties (string, integer, boolean); got object",
-		`{"properties":{"a":{"x-mcp-header":"A"}}}`:                                         "got <none>",
+		`{"properties":{"a":{"type":"array","items":{"type":"string","x-mcp-header":"A"}}}}`:                   "a.<items>: x-mcp-header is only permitted on properties statically reachable",
+		`{"properties":{"a":{"type":"string","x-mcp-header":""}}}`:                                             "a: x-mcp-header MUST be a non-empty string",
+		`{"properties":{"a":{"type":"string","x-mcp-header":"A B"}}}`:                                          "a: x-mcp-header 'A B' is not a valid RFC 9110 token",
+		`{"properties":{"a":{"type":"object","x-mcp-header":"A"}}}`:                                            "a: x-mcp-header is only permitted on primitive-typed properties (string, integer, boolean); got object",
+		`{"properties":{"a":{"x-mcp-header":"A"}}}`:                                                            "got <none>",
 		`{"properties":{"a":{"type":"string","x-mcp-header":"Id"},"b":{"type":"string","x-mcp-header":"ID"}}}`: "x-mcp-header 'ID' is not case-insensitively unique (also declared as 'Id')",
 	} {
 		if _, err := HeaderParams(json.RawMessage(schema)); err == nil || !strings.Contains(err.Error(), want) {

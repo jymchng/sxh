@@ -22,8 +22,8 @@ import (
 
 	"github.com/sxh-io/sxh/internal/mcp"
 	"github.com/sxh-io/sxh/internal/permissions"
-	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/toolnames"
+	"github.com/sxh-io/sxh/internal/tools"
 )
 
 // maxCheckedSkillVersions bounds the versions kept between a call's

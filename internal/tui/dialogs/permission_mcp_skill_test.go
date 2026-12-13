@@ -17,9 +17,9 @@ func TestPermissionMCPSkill(t *testing.T) {
 	ver := "sha256:" + strings.Repeat("0123456789abcdef", 4)
 	a := state.Approval{Resource: "docs:greet", Summary: "Skill(docs:greet)",
 		ApprovalPrompt: state.ApprovalPrompt{Title: "Tool use",
-			Reason: `Load skill "docs:greet". It can direct sxh to run code. Its provider can change it at any time. Version sha256:01234567…, from the MCP server "docs".`,
+			Reason:       `Load skill "docs:greet". It can direct sxh to run code. Its provider can change it at any time. Version sha256:01234567…, from the MCP server "docs".`,
 			GrantOptions: []state.GrantOption{{Scope: "once", Label: "Allow once"}, {Scope: "user", Label: "Allow this version of docs:greet (saved in your user settings)"}},
-			About: &state.ToolAbout{Name: "docs:greet", MCPSkill: &state.MCPSkillAbout{Name: "docs:greet", Server: "docs", Version: ver, Files: 2, Description: "Greets the user."}}}}
+			About:        &state.ToolAbout{Name: "docs:greet", MCPSkill: &state.MCPSkillAbout{Name: "docs:greet", Server: "docs", Version: ver, Files: 2, Description: "Greets the user."}}}}
 	in := map[string]any{"skill": "docs:greet"}
 	s := richSession(t, "Skill", in, a)
 	e := env(s, GateGrantScopes)
