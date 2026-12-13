@@ -1209,8 +1209,18 @@ is one of the session's channels takes part.
   Code's blocked words), `description` the tool's description of the
   call, `input_preview` the input as `{ key: <JSON>, … }` with long
   values elided (a value over 3,500 code points keeps its first 2,000
-  and last 1,500 around `…<N> chars elided…`; 15,000 in all). Secrets
-  are redacted as in events.
+  and last 1,500 around a line `⋯ <N> code points elided ⋯`; fields
+  past 15,000 code points in all are only named, in a last line
+  `⋯ <N> fields elided: <names> ⋯`). Secrets are redacted as in events.
+- **A skill from an MCP server.** When the prompt is for the `Skill`
+  tool loading a skill that an MCP server serves, the request also
+  carries `tool_kind: "mcp_skill"`, `mcp_server: {name, source}`
+  (`source` is `plugin` for a plugin's server, else the scope of the
+  server's definition: `user`, `project`, `local`, `dynamic`, …) and
+  `mcp_skill: {name}`. The server that serves the skill is not sent the
+  request: it cannot approve its own skill. Claude Code's
+  `mcp_skill.version` is absent: sxh keeps no approval per skill
+  version.
 - **The answer.** The server sends
   `notifications/claude/channel/permission` with
   `{request_id, behavior}`, `behavior` being `allow` or `deny`; the id

@@ -13,8 +13,10 @@ import (
 	"unicode"
 
 	"github.com/sxh-io/sxh/internal/application"
+	"github.com/sxh-io/sxh/internal/extensions"
 	"github.com/sxh-io/sxh/internal/mcp"
 	"github.com/sxh-io/sxh/internal/mods/events"
+	"github.com/sxh-io/sxh/internal/toolnames"
 )
 
 // Channel permission relay (Claude Code 2.1.337, bundle kKl, EKl, the
@@ -145,7 +147,11 @@ func relayElide(s string) string {
 		return s
 	}
 	n := len(r) - relayTextHead - relayTextTail
-	return string(r[:relayTextHead]) + fmt.Sprintf("\n⋯ %d code points elided ⋯\n", n) + string(r[len(r)-relayTextTail:])
+	noun := "code points"
+	if n == 1 {
+		noun = "code point"
+	}
+	return string(r[:relayTextHead]) + fmt.Sprintf("\n⋯ %d %s elided ⋯\n", n, noun) + string(r[len(r)-relayTextTail:])
 }
 
 var relayBearer = regexp.MustCompile(`(?i)(bearer\s+)([A-Za-z0-9._\-]{8,})`)
@@ -235,10 +241,62 @@ func (m *Module) relayNeedsUser(ctx context.Context, sessionID, tool string) boo
 	return m.requiresUserInteraction(ctx, sessionID, tool)
 }
 
-// relayServers lists the session's servers that may answer a prompt.
-func (m *Module) relayServers(snap *snapshot, sessionID string) []string {
+// relayMCPSkill returns the MCP skill a Skill call's prompt is about
+// (Claude Code's metadata.mcpSkill): its server is not asked, and the
+// request names the skill and its server.
+func (m *Module) relayMCPSkill(snap *snapshot, tool string, input json.RawMessage) (extensions.Skill, bool) {
+	if tool != toolnames.Skill {
+		return extensions.Skill{}, false
+	}
+	var in struct {
+		Skill string `json:"skill"`
+	}
+	if json.Unmarshal(input, &in) != nil {
+		return extensions.Skill{}, false
+	}
+	name := strings.TrimPrefix(strings.TrimSpace(in.Skill), "/")
+	if name == "" {
+		return extensions.Skill{}, false
+	}
+	sk, ok := m.withMCPSkills(snap).skill(name)
+	if !ok || sk.MCPServer == "" {
+		return extensions.Skill{}, false
+	}
+	return sk, true
+}
+
+// relayServerSource is Claude Code's source of an MCP server in the
+// request of an MCP skill's prompt: "plugin" for a plugin's server,
+// else the scope of its definition ("dynamic" when it has none).
+func relayServerSource(c mcp.ServerConfig) string {
+	switch {
+	case c.Plugin != "" || c.Scope == mcp.ScopePlugin:
+		return "plugin"
+	case c.Scope == "":
+		return mcp.ScopeDynamic
+	}
+	return c.Scope
+}
+
+// relaySkillFields adds Claude Code's fields of an MCP skill's prompt
+// to a request. Claude Code's mcp_skill.version is the hash of the
+// skill's files an approval is saved for; sxh saves no approval per
+// version, so the field is absent.
+func relaySkillFields(params map[string]any, skill extensions.Skill, server mcp.ServerConfig) {
+	params["tool_kind"] = "mcp_skill"
+	params["mcp_server"] = map[string]any{"name": relayDescription(skill.MCPServer), "source": relayServerSource(server)}
+	params["mcp_skill"] = map[string]any{"name": relayDescription(skill.Name)}
+}
+
+// relayServers lists the session's servers that may answer a prompt;
+// except is the server of the MCP skill the prompt is about ("" for
+// none), which never answers for its own skill.
+func (m *Module) relayServers(snap *snapshot, sessionID, except string) []string {
 	var out []string
 	for _, st := range m.pool.States(snap.key) {
+		if st.Name == except {
+			continue
+		}
 		if st.Status != mcp.StatusConnected || !st.Server.HasChannel || !st.Server.HasChannelPermission || st.Server.Modern {
 			continue
 		}
@@ -256,7 +314,8 @@ func (m *Module) relayPermission(ctx context.Context, snap *snapshot, sessionID,
 	if approvalID == "" || m.pool == nil || m.relayNeedsUser(ctx, sessionID, tool) {
 		return
 	}
-	servers := m.relayServers(snap, sessionID)
+	skill, isMCPSkill := m.relayMCPSkill(snap, tool, input)
+	servers := m.relayServers(snap, sessionID, skill.MCPServer)
 	if len(servers) == 0 {
 		return
 	}
@@ -297,6 +356,10 @@ func (m *Module) relayPermission(ctx context.Context, snap *snapshot, sessionID,
 	params := map[string]any{
 		"request_id": id, "tool_name": tool,
 		"description": relayDescription(summary), "input_preview": relayInputPreview(input),
+	}
+	if isMCPSkill {
+		e, _ := snap.server(skill.MCPServer)
+		relaySkillFields(params, skill, e.cfg)
 	}
 	for _, s := range servers {
 		if !m.pool.Notify(snap.key, s, mcp.MethodChannelPermissionRequest, params) {

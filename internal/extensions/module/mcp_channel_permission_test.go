@@ -4,7 +4,39 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/sxh-io/sxh/internal/extensions"
+	"github.com/sxh-io/sxh/internal/mcp"
 )
+
+// TestRelaySkillFields: the request of an MCP skill's prompt names the
+// skill and its server as Claude Code 2.1.337 does (tool_kind,
+// mcp_server {name, source}, mcp_skill {name}); the source is "plugin"
+// for a plugin's server, else the definition's scope.
+func TestRelaySkillFields(t *testing.T) {
+	params := map[string]any{"request_id": "abcde"}
+	relaySkillFields(params, extensions.Skill{Name: "docs:greet-user", MCPServer: "docs"}, mcp.ServerConfig{Name: "docs", Scope: mcp.ScopeUser})
+	got, _ := json.Marshal(params)
+	if want := `{"mcp_server":{"name":"docs","source":"user"},"mcp_skill":{"name":"docs:greet-user"},"request_id":"abcde","tool_kind":"mcp_skill"}`; string(got) != want {
+		t.Errorf("params = %s", got)
+	}
+	for _, c := range []struct {
+		cfg  mcp.ServerConfig
+		want string
+	}{
+		{mcp.ServerConfig{Scope: mcp.ScopePlugin, Plugin: "p"}, "plugin"},
+		{mcp.ServerConfig{Scope: mcp.ScopeProject}, "project"},
+		{mcp.ServerConfig{}, "dynamic"},
+	} {
+		if got := relayServerSource(c.cfg); got != c.want {
+			t.Errorf("source of %+v = %q, want %q", c.cfg, got, c.want)
+		}
+	}
+	// One code point elided reads in the singular.
+	if got := relayElide(strings.Repeat("a", relayTextMax+1)); !strings.Contains(got, "\n\u22EF 1 code point elided \u22EF\n") {
+		t.Errorf("singular elision missing")
+	}
+}
 
 // TestRelayRequestShapes: the request id is five letters of Claude
 // Code's alphabet (a-z without "l"), and the input preview is Claude
