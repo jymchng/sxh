@@ -1,0 +1,40 @@
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;246mv2.1.346[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;246mOpus 5.5 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;246m/tmp/p1hk/pi[39m
+
+  [1mUpdated: 30 features, 152 fixes, 88 other changes[0m
+  [4m[38;5;246m/changelog[0m [38;5;246mfor details[39m
+
+
+[38;5;246m[48;5;237m❯[39m [38;5;231m/clear[39m
+
+[38;5;220m[49m∷[39m [3m[38;5;246mUserPromptSubmit operation blocked by hook:[0m
+  [3m[38;5;246m[/tmp/p1hk/scripts/ups.sh]: EXIT2-STDERR-REASON[0m
+
+
+  [3m[38;5;246mOriginal prompt: hello BLOCK-EXIT2 world[0m
+
+[38;5;220m∷[39m [3m[38;5;246mUserPromptSubmit operation blocked by hook:[0m
+  [3m[38;5;246mJSON-BLOCK-REASON[0m
+
+  [3m[38;5;246mOriginal prompt: hello BLOCK-JSON world[0m
+
+[38;5;220m∷[39m [3m[38;5;246mUserPromptSubmit operation blocked by hook:[0m
+  [3m[38;5;246mJSON-BLOCK-REASON[0m
+
+
+
+
+
+
+
+
+
+
+
+
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ hello BLOCK-JSON-SUPPRESS world[7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;220m⏵⏵ auto mode on[38;5;246m (shift+tab to cycle)[39m

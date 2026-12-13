@@ -23,7 +23,16 @@ Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
   - SendMessage refuses protocol frames.
   - Checks: teams, tools/builtin, tui/hub, messaging, tasks, application, tests/parity, agents and server pass, plus tests/tui TestTeammatePlanApproval, TestTaskListPanel and TestTeam*.
 - **Owner decisions** (OWN-023..026): keep the bashEditDiff limit (deliberate); keep the 13 old worktrees; start the gap wave after v0.1.87; skip the backfill.
-- **Release v0.1.87** cut from dev.
+- **Released v0.1.87** (main 437284b2, tag v0.1.87; release 49072226266, 10 assets).
+  - Earlier ci attempts failed on a boundary violation (fixed with internal/peerframe) and on three test races (memory guard, cancel gate, midturn Esc on tmux), all fixed in the tests.
+  - One tag was deleted unpublished after the gate refused a re-run.
+- **Gap wave (OWN-025):**
+  - Re-measure merged (e6998206).
+  - Eight Fable package agents are in flight on worktree-agent-gw-p1..p8.
+  - The owner's 15 decisions (OWN-027..041) were handed to them.
+  - 09:30: all eight agents (and the P2/P4 sub-agents) stopped at the account's usage limit, with work pushed on every branch and uncommitted work in p2-guard, p2-plug, p3, p4, p4-b, p4-c, p6 and p7.
+  - 10:35: relaunched on Fable (the limit had reset), one takeover agent per package on the same worktrees, with an addendum: rescue the uncommitted work first, no sub-agents, one test process at a time. P2 and P4 fold their sub-branches into gw-p2 and gw-p4.
+  - §4 follow-ups done on dev (4f846847): stale differences-from-cc.md text, MEM-07, /model price labels recorded as an sxh addition; the print-mode unknown-model line went to P8. The 2.1.341→2.1.346 bundle string diff runs on worktree-agent-gw-strdiff (research agent).
 
 ## 2026-12-12 — sxh config (in flight)
 

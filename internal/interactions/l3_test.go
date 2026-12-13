@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"image"
 	"image/png"
 	"path/filepath"
@@ -18,9 +19,11 @@ import (
 
 	"github.com/sxh-io/sxh/internal/ccprompt"
 	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/interactions"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/internal/testutil/daemontest"
+	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/pkg/client"
 )
 
@@ -275,13 +278,14 @@ func TestL3QuestionDeclineAndTurnCancel(t *testing.T) {
 	ctx := context.Background()
 	d.Fake().SetSteps(
 		fake.ToolCallStep{CallID: "c1", Tool: "AskUserQuestion", Args: json.RawMessage(questionArgs)},
-		fake.TextStep{Chunks: []string{"ok"}},
 		fake.ToolCallStep{CallID: "c2", Tool: "AskUserQuestion", Args: json.RawMessage(questionArgs)},
 	)
 	c := d.Client(t)
 	sid := session(t, d, c, "controller")
 
-	// Decline (Esc): the tool tells the model and the turn continues.
+	// Decline (Esc), as Claude Code 2.1.346: the call is rejected with
+	// Claude Code's text and the turn ends there, with no further model
+	// request (05-hooks).
 	tr, err := c.TurnSubmitWith(ctx, sid, "q", client.SubmitOptions{})
 	if err != nil {
 		t.Fatal(err)
@@ -291,9 +295,9 @@ func TestL3QuestionDeclineAndTurnCancel(t *testing.T) {
 	if err != nil || got.State != client.InteractionCancelled || got.Note != "declined by user" {
 		t.Fatalf("cancel: %v %+v", err, got)
 	}
-	waitTurn(t, d, sid, tr.ID, "COMPLETED")
-	if res := toolResult(t, d.Fake(), "c1"); !res.IsError || !strings.Contains(res.Content, "declined") {
-		t.Fatalf("declined result = %+v", res)
+	waitTurn(t, d, sid, tr.ID, "CANCELLED")
+	if n := len(d.Fake().Requests()); n != 1 {
+		t.Fatalf("model requests after Esc on the question = %d, want 1 (the turn is interrupted)", n)
 	}
 
 	// turn.cancel while waiting cancels the interaction durably.
@@ -302,6 +306,12 @@ func TestL3QuestionDeclineAndTurnCancel(t *testing.T) {
 		t.Fatal(err)
 	}
 	in2 := pending(t, c, sid)
+	if res := toolResult(t, d.Fake(), "c1"); !res.IsError || res.Content != tools.UserRejected {
+		t.Fatalf("declined result = %+v", res)
+	}
+	if !strings.Contains(fmt.Sprint(d.Fake().Requests()[1].Messages), strings.TrimSpace(tools.InterruptedForToolUse)) {
+		t.Fatal("no interruption notice after the rejected question")
+	}
 	if _, err := c.TurnCancel(ctx, sid, tr2.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -310,6 +320,43 @@ func TestL3QuestionDeclineAndTurnCancel(t *testing.T) {
 		cur, err := c.InteractionGet(ctx, in2.ID)
 		return err == nil && cur.State == client.InteractionCancelled && cur.Note == "requesting execution cancelled"
 	})
+}
+
+// TestL3QuestionChatAboutThis (05-hooks; Claude Code 2.1.337's
+// "Chat about this" row): interaction.cancel with reason "chat about
+// this" rejects the call with the user's wish to clarify, and the turn
+// goes on.
+func TestL3QuestionChatAboutThis(t *testing.T) {
+	d := daemontest.Start(t, daemontest.Options{})
+	ctx := context.Background()
+	d.Fake().SetSteps(
+		fake.ToolCallStep{CallID: "c1", Tool: "AskUserQuestion", Args: json.RawMessage(questionArgs)},
+		fake.TextStep{Chunks: []string{"what would you like to clarify?"}},
+	)
+	c := d.Client(t)
+	sid := session(t, d, c, "controller")
+	tr, err := c.TurnSubmitWith(ctx, sid, "q", client.SubmitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := pending(t, c, sid)
+	if _, err := c.InteractionCancel(ctx, in.ID, interactions.ReasonChatAboutThis); err != nil {
+		t.Fatal(err)
+	}
+	waitTurn(t, d, sid, tr.ID, "COMPLETED")
+	res := toolResult(t, d.Fake(), "c1")
+	want := "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). To tell you how to proceed, the user said:\n" +
+		"The user wants to clarify these questions.\n" +
+		"    This means they may have additional information, context or questions for you.\n" +
+		"    Take their response into account and then reformulate the questions if appropriate.\n" +
+		"    Start by asking them what they would like to clarify.\n\n" +
+		"    Questions asked:\n- \""
+	if !res.IsError || !strings.HasPrefix(res.Content, want) || !strings.HasSuffix(res.Content, "\"\n  (No answer provided)") {
+		t.Fatalf("chat-about-this result:\n%s", res.Content)
+	}
+	if n := len(d.Fake().Requests()); n != 2 {
+		t.Fatalf("model requests = %d, want 2 (the turn goes on)", n)
+	}
 }
 
 func TestL3QuestionSurvivesRestartAsCancelled(t *testing.T) {

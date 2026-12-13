@@ -1,0 +1,40 @@
+
+
+∷ PostToolUse:Bash hook reported a problem
+  ASYNC2-STDERR
+
+● Done.
+
+✻ Sautéed for 49s · done 6:05 AM
+
+❯ next turn please
+
+∷ PostToolUse:Bash hook reported a problem
+  ASYNC2-STDERR
+
+● Okay.
+
+✻ Sautéed for 7s · done 6:10 AM
+
+∷ UserPromptSubmit operation blocked by hook:
+  [/tmp/p1hk/scripts/ups.sh]: EXIT2-STDERR-REASON
+
+
+  Original prompt: hello BLOCK-EXIT2 world
+
+∷ UserPromptSubmit operation blocked by hook:
+  [/tmp/p1hk/scripts/ups.sh]: EXIT2-STDERR-REASON
+
+
+  Original prompt: hello BLOCK-EXIT2 worldhello BLOCK-JSON world
+
+∷ UserPromptSubmit operation blocked by hook:
+  [/tmp/p1hk/scripts/ups.sh]: EXIT2-STDERR-REASON
+
+
+  Original prompt: hello BLOCK-EXIT2 worldhello BLOCK-JSON worldhello BLOCK-JSON-SUPPRESS world
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ hello BLOCK-EXIT2 worldhello BLOCK-JSON worldhello BLOCK-JSON-SUPPRESS world
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

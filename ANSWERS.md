@@ -3,6 +3,50 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-13 11:55 (gap wave restarted; three new decisions)
+
+**Context:** at 09:30 all eight gap-wave agents stopped at the account's usage limit. They were relaunched on Fable at 10:35 on the same worktrees, with every uncommitted change kept. P1 is merged (61215e36), and so is the 2.1.341→2.1.346 bundle string diff (35 rows: 24 gaps, 3 partial, 8 n.a.). Its rows went to P2–P7.
+
+**Answers:**
+
+| # | Question | Decision | Where |
+|---|---|---|---|
+| 1 | The channel permission relay has no gate in sxh; Claude Code's `tengu_harbor_permissions` is off by default | Add an off switch, off by default (OWN-042) | worktree-agent-gw-p1b |
+| 2 | McpEvents, a new and unannounced 2.1.346 tool (S346-06..08) | Build it now (OWN-043) | worktree-agent-gw-p1b |
+| 3 | The `/plan` sidebar without plan mode (S346-09) | Mimic it with a plan file and a Start prompt (OWN-044) | P6 |
+
+## 2026-12-13 (gap wave: the 15 owner decisions)
+
+**Context:** the re-measure against Claude Code 2.1.346 is merged (e6998206).
+- Open requirements went from 19 to 6, open knowledge facts from about 296 to 156; 93.3 % of facts are settled.
+- Eight package agents (P1–P8, `docs/cc-parity/gap-wave-2026-12-13.md`) are building the rest.
+- The owner answered the 15 questions in §3. Each decided item went to the package that owns it.
+
+**Answers:**
+
+| # | Question | Decision | Package |
+|---|---|---|---|
+| 1 | `metadata.user_id` + `cc_entrypoint` through gateways (D346-03) | Follow Claude Code; the api.anthropic.com rule is unchanged (OWN-031) | P3 |
+| 2 | MCP channel permission relay (08:13) | Follow Claude Code (OWN-029) | P1 |
+| 3 | Hook "allow" in auto mode (D345-36) | Follow Claude Code (OWN-027) | P5 |
+| 4 | Auto-memory go-ahead as classifier authorization (D345-33) | Follow Claude Code (OWN-028) | P5 |
+| 5 | `holdsTools` (05:119) | The official security-guidance plugin only (OWN-032) | P2 |
+| 6 | Gated-off bundled skills | Port them, off by default (OWN-033) | P2 |
+| 7 | Linear mode vs screen-reader mode (D345-29) | Bring it up to Claude Code (OWN-034) | P7 |
+| 8 | iTerm2 teammate panes (06:160) | Build them (OWN-035) | P4 |
+| 9 | state.json `detail` (06:220) | Follow Claude Code (OWN-036) | P4 |
+| 10 | autoInstallIdeExtension (01:103) | Install it (OWN-037) | P8 |
+| 11 | `CLAUDE_CODE_PROJECT_DIR_NAME` (02:47) | Read it per session (OWN-039) | P4 |
+| 12 | Fleet and runner flags (09:137) | Build them all (OWN-038) | P8 |
+| 13 | `processWrapper` (16:21) | Build it (OWN-040) | P4 |
+| 14 | `IS_DEMO`, `TERMUX_*` (16:34, 16:38) | Build both (OWN-041) | P3 |
+| 15 | afk-mode beta and `safeguards` | Send them, as Claude Code (OWN-030) | P3 |
+
+**Also:**
+- Main's ci failed twice on races in tests: the memory guard, the cancel test's gate, and the midturn Esc test on tmux.
+- All three are fixed in their tests. The product code was not at fault.
+- v0.1.87 is retagged only after a clean first-attempt ci, because the release gate refuses re-runs.
+
 ## 2026-12-13 (trade-offs of keeping the bashEditDiff limit)
 
 **Owner:** "For 1, what are the tradeoffs?" (keeping sxh's 300000-tracked-file limit on the Bash file-change view)

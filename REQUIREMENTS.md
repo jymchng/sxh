@@ -19,6 +19,24 @@ the status in the same commit as the work that changes it.
 
 | ID | Date | Instruction | Status | Where |
 |---|---|---|---|---|
+| OWN-044 | 2026-12-13 | `/plan` sidebar of Claude Code 2.1.346 (S346-09): mimic it, writing the plan to a plan file with a Start prompt, without plan mode. | in progress | worktree-agent-gw-p6 |
+| OWN-043 | 2026-12-13 | Build Claude Code 2.1.346's McpEvents tool now (S346-06..08): the tool, the approval card, the notices and `disableMcpEvents`. | in progress | worktree-agent-gw-p1b |
+| OWN-042 | 2026-12-13 | MCP channel permission relay: add an off switch, a setting off by default, as Claude Code's `tengu_harbor_permissions` gate (amends OWN-029). | in progress | worktree-agent-gw-p1b |
+| OWN-041 | 2026-12-13 | Build `IS_DEMO` (demo-mode folder trust) and `TERMUX_*` (Termux runtime folders) as Claude Code (gap wave §3 q14, 16:34, 16:38). | in progress | worktree-agent-gw-p3 |
+| OWN-040 | 2026-12-13 | Build `processWrapper` / `CLAUDE_CODE_PROCESS_WRAPPER`: prefix the daemon autostart and the processes it starts (gap wave §3 q13, 16:21). | in progress | worktree-agent-gw-p4 |
+| OWN-039 | 2026-12-13 | `CLAUDE_CODE_PROJECT_DIR_NAME` is read from each session's environment (gap wave §3 q11, 02:47). | in progress | worktree-agent-gw-p4 |
+| OWN-038 | 2026-12-13 | Build all of Claude Code's fleet and runner flags: `--hard-fail`, `--exec`/`-m`, `--routine`, `--nested-model-access`, `--nested-model-call-budget` (gap wave §3 q12, 09:137). | in progress | worktree-agent-gw-p8 |
+| OWN-037 | 2026-12-13 | autoInstallIdeExtension installs the IDE extension as Claude Code when on (gap wave §3 q10, 01:103). | in progress | worktree-agent-gw-p8 |
+| OWN-036 | 2026-12-13 | Generate the model-written `detail` of background sessions in state.json as Claude Code; no `spare` key is adapted (gap wave §3 q9, 06:220). | in progress | worktree-agent-gw-p4 |
+| OWN-035 | 2026-12-13 | Build iTerm2 teammate panes as Claude Code (macOS; unit tests plus a manual check) (gap wave §3 q8, 06:160). | in progress | worktree-agent-gw-p4 |
+| OWN-034 | 2026-12-13 | Linear mode is brought up to Claude Code's screen-reader mode: MCP forms, `/diff`, Ctrl+C clearing the line (gap wave §3 q7, D345-29). | in progress | worktree-agent-gw-p7 |
+| OWN-033 | 2026-12-13 | Port Claude Code's gated-off bundled skills (commit, pr, explain-usage, setup-claude, eval-builder), off by default with the same switch (gap wave §3 q6). | in progress | worktree-agent-gw-p2 |
+| OWN-032 | 2026-12-13 | `holdsTools` is honoured for Anthropic's official security-guidance plugin only, as Claude Code (gap wave §3 q5, 05:119). | in progress | worktree-agent-gw-p2 |
+| OWN-031 | 2026-12-13 | Through an LLM gateway, send `metadata.user_id` with `cc_entrypoint` as Claude Code, honouring `CLAUDE_CODE_ATTRIBUTION_HEADER=0`; the 2026-12-10 rule for api.anthropic.com is unchanged (gap wave §3 q1, D346-03). | in progress | worktree-agent-gw-p3 |
+| OWN-030 | 2026-12-13 | Auto mode sends the afk-mode beta header and the `safeguards` field, as Claude Code (gap wave §3 q15). | in progress | worktree-agent-gw-p3 |
+| OWN-029 | 2026-12-13 | MCP channel permission relay: follow Claude Code; a server that declares the capability may answer permission prompts (gap wave §3 q2, 08:13). | in progress | worktree-agent-gw-p1 |
+| OWN-028 | 2026-12-13 | Auto-mode classifier: follow Claude Code; a go-ahead saved in auto memory can authorize, after a live probe (gap wave §3 q4, D345-33). | in progress | worktree-agent-gw-p5 |
+| OWN-027 | 2026-12-13 | Hook approvals in auto mode: follow Claude Code 2.1.345; only skill, command and agent hooks lose "allow" (gap wave §3 q3, D345-36). | in progress | worktree-agent-gw-p5 |
 | OWN-026 | 2026-12-13 | Backfill the ~164 earlier ANSWERS.md instructions into REQUIREMENTS.md? "Skip": track only instructions from 2026-12-12 on. | done | OWN-002 closed by this decision |
 | OWN-025 | 2026-12-13 | Start the deferred gap-closing wave now, after v0.1.87: re-measure against 2.1.346, then parallel Fable agents by area, merging and releasing as each lands. | in progress | supersedes the deferral in OWN-017 |
 | OWN-024 | 2026-12-13 | Keep the 13 old worktrees whose branches are not merged into dev (do not delete them). | done | listed in PROGRESS.md; OWN-R15 unchanged |

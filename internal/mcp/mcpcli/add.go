@@ -107,7 +107,8 @@ func cmdAdd(_ context.Context, p parsed, e *Env) error {
 		}
 		fmt.Fprintln(e.Stdout, e.ok(fmt.Sprintf("Added %s MCP server %s with URL: %s to %s config", label, name, target, scope)))
 		if headers != nil {
-			fmt.Fprintf(e.Stdout, "Headers: %s\n", indentJSON(headers))
+			// Secret headers are not echoed (Claude Code).
+			fmt.Fprintf(e.Stdout, "Headers: %s\n", indentJSON(mcp.RedactObject(headers)))
 		}
 	} else {
 		if p.set["client-id"] || p.set["client-secret"] || p.set["callback-port"] {

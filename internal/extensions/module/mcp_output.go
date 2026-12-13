@@ -14,6 +14,7 @@ import (
 	"unicode/utf16"
 
 	"github.com/sxh-io/sxh/internal/envx"
+	"github.com/sxh-io/sxh/internal/hooks"
 	"github.com/sxh-io/sxh/internal/mcp"
 	"github.com/sxh-io/sxh/internal/tools"
 )
@@ -51,7 +52,60 @@ const (
 	// 25,000-token limit, in characters.
 	mcpReadChunkChars  = 80000
 	mcpTruncatedPrefix = "[OUTPUT TRUNCATED - exceeded "
+	// mcpPersistChars is the size over which an output within the token
+	// limit is saved to a file (Claude Code 2.1.346, probed: 50,000
+	// characters arrive whole, 50,001 as a <persisted-output> block).
+	mcpPersistChars = 50000
+	// mcpWarnTokens is the estimate over which clients show "Large MCP
+	// response (~Nk tokens)" (Claude Code: strictly over 10,000).
+	mcpWarnTokens = 10000
+	// A background MCP call's result (Claude Code 2.1.346, probed): over
+	// its limit (mcpPersistChars, or the tool's maxResultSizeChars) the
+	// notification keeps mcpTaskHeadChars characters with the
+	// truncation mark; within the limit it is at most mcpTaskMaxChars.
+	mcpTaskHeadChars = 2000
+	mcpTaskMaxChars  = 100000
+	mcpTaskTruncated = "\u2026 [truncated]"
 )
+
+// limitMCPTaskResult is what the model reads of a background MCP
+// call's result (Claude Code 2.1.346, D346-37): whole within the limit
+// (50,000 characters, or the tool's anthropic/maxResultSizeChars up to
+// 500,000) and 100,000 characters; otherwise the complete output is
+// saved under the session's tool-results folder and the notification
+// keeps its head, "… [truncated]" and where the file is. Without the
+// tool's own limit an output over the token limit gets the foreground's
+// "exceeds maximum allowed tokens" text.
+func limitMCPTaskResult(output string, t mcp.Tool, server, dir string) string {
+	size := utf16Units(output)
+	limit := mcpPersistChars
+	if keep := mcpMaxResultSize(t); keep > 0 {
+		limit = keep
+	} else if (size+mcpCharsPerToken/2)/mcpCharsPerToken > mcpOutputTokens() {
+		return limitMCPOutput(tools.Result{Output: output}, t, server, dir, "").Output
+	}
+	if size <= limit && size <= mcpTaskMaxChars {
+		return output
+	}
+	note := ""
+	if dir != "" && mcpLargeOutputFiles() {
+		var rnd [3]byte
+		_, _ = rand.Read(rnd[:])
+		path := filepath.Join(dir, fmt.Sprintf("mcp-task-result-%d-%s.txt", time.Now().UnixMilli(), hex.EncodeToString(rnd[:])))
+		if err := os.MkdirAll(dir, 0o700); err == nil {
+			if err := os.WriteFile(path, []byte(output), 0o600); err == nil {
+				note = fmt.Sprintf("\n\n[The complete %d-character output was saved to %s; read or search it for the portion truncated above.]", size, path)
+			}
+		}
+	}
+	total := mcpTaskHeadChars
+	if size <= limit {
+		// Within the tool's own limit: the whole notification body is
+		// mcpTaskMaxChars characters.
+		total = mcpTaskMaxChars - utf16Units(note)
+	}
+	return utf16Head(output, total-utf16Units(mcpTaskTruncated)) + mcpTaskTruncated + note
+}
 
 // mcpOutputTokens is Claude Code's Vro.
 func mcpOutputTokens() int {
@@ -202,7 +256,7 @@ func mcpSavedMessage(path, text string) string {
 
 // limitMCPOutput applies the limit to a call's result. dir is the
 // session's tool-results folder ("" = none: the output is cut).
-func limitMCPOutput(res tools.Result, t mcp.Tool, server, dir string) tools.Result {
+func limitMCPOutput(res tools.Result, t mcp.Tool, server, dir, callID string) tools.Result {
 	if res.IsError {
 		res.Output = mcpErrorText(res.Output)
 		return res
@@ -210,13 +264,22 @@ func limitMCPOutput(res tools.Result, t mcp.Tool, server, dir string) tools.Resu
 	limit := mcpOutputTokens()
 	size := utf16Units(res.Output)
 	cutAt := limit * mcpCharsPerToken
-	if keep := mcpMaxResultSize(t); keep > 0 {
-		// The tool sets its own size: nothing is saved below it.
+	keep := mcpMaxResultSize(t)
+	persist := false
+	switch {
+	case keep > 0:
+		// The tool sets its own size: nothing is saved below it, and
+		// the token limit does not apply (Claude Code 2.1.346, probed).
 		if size <= keep {
 			return res
 		}
-		cutAt = keep
-	} else if (size+mcpCharsPerToken/2)/mcpCharsPerToken <= limit {
+		cutAt, persist = keep, true
+	case (size+mcpCharsPerToken/2)/mcpCharsPerToken > limit:
+	case size > mcpPersistChars:
+		// Under the token limit but over 50,000 characters: the output
+		// goes to a file and the model gets its first 2 KB.
+		persist = true
+	default:
 		return res
 	}
 	data := map[string]any{}
@@ -225,6 +288,19 @@ func limitMCPOutput(res tools.Result, t mcp.Tool, server, dir string) tools.Resu
 	}
 	data["output_chars"] = size
 	res.Data = data
+	if persist && mcpLargeOutputFiles() && dir != "" && callID != "" {
+		path := filepath.Join(dir, mcpFileNameUnsafe.ReplaceAllString(callID, "_")+".txt")
+		if err := os.MkdirAll(dir, 0o700); err == nil {
+			if err := os.WriteFile(path, []byte(res.Output), 0o600); err == nil {
+				res.Output = hooks.PersistedOutput(res.Output, path)
+				data["output_file"] = path
+				return res
+			}
+		}
+	}
+	if persist && keep == 0 {
+		return res // within the token limit and nowhere to save it
+	}
 	cut := func() tools.Result {
 		res.Output = utf16Head(res.Output, cutAt) + mcpTruncationNote(limit)
 		data["output_truncated"] = true

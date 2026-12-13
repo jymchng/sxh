@@ -1,0 +1,40 @@
+
+
+❯ send-now message
+
+● Okay.
+
+∷ Ran 2 stop hooks
+  ⎿  Stop hook failed
+     JSON validation failed
+
+∷ Goal still active · the goal check could not complete · retrying in 1 min (1/3) · send a message to retry now
+
+✻ Baked for 14s · done 6:16 AM
+
+● Goal check-in: continuing after the last turn ended early
+
+● Okay.
+
+∷ Ran 2 stop hooks
+  ⎿  Stop hook failed
+     JSON validation failed
+
+∷ Goal still active · the goal check could not complete · retrying in 5 min (2/3) · send a message to retry now
+
+✻ Crunched for 15s · done 6:18 AM
+
+❯ /goal clear
+  ⎿  Goal cleared: reach mars
+
+❯ Ask me. [[tool AskUserQuestion {"questions":[{"question":"Which
+  color?","header":"Color","multiSelect":false,"options":[{"label":"Red","description":"red
+  one"},{"label":"Blue","description":"blue one"}]}]}]]
+
+● Declined to answer Claude's questions:
+  ⎿  · Which color? (Red / Blue)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────── Probe Title ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
