@@ -4,6 +4,20 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-13 — OWN-022 port follow-ups
+
+- **Merged** worktree-agent-fu-daemon (855a68aa):
+  - `CLAUDE_CODE_DISABLE_ATTACHMENTS` gates the per-turn notices as Claude Code; simple mode sends none.
+  - Bare mode uses Claude Code's bare system prompt.
+  - bashEditDiff `skipped` and `shared` are set by the daemon.
+  - Checks: runtime/agent, application, envx, server, settingskeys, tui/transcript, extensions/module, history and cmd/sxh pass.
+- **Merged** worktree-agent-fu-team:
+  - Teammate plan approval: `plan_approval_request`, the lead's review, the rows and panels, feature `team_plan_approval`.
+  - Cancel-rewind scenarios in tests/tui.
+  - Checks: permissions, teams, providers/fake, interactions, tui/hub, runtime/agent, application, agents, server and tui/app pass, plus the tests/tui scenarios TestScenarioScript*, TestTeammatePlanApproval, TestEsc*Prompt and TestPlan*.
+- **In flight:** worktree-agent-teammail (Fable). Plain team mail is drawn with the raw `<teammate-message>` tag; draw every mail kind as Claude Code.
+- **Decision asked of the owner:** keep or remove sxh's 300000-tracked-file limit on bashEditDiff (terminal Claude Code has none).
+
 ## 2026-12-12 — sxh config (in flight)
 
 - **Landed on dev:** 3F-c comment/docs commit (cherry-picked from worktree-agent-bg3f-c, 723c52e4); study `docs/tui/research/config-management.md` and plan.md D22 (CFG-18..23): an sxh-only `sxh config` command (path/init/get/set/unset/add/remove/list/keys/describe/edit/validate) over internal/settings, `init` writing a working ~/.sxh/settings.json and the annotated example from the binary. Marked deviation from Claude Code, which has no `claude config` (owner, 2026-12-12).
