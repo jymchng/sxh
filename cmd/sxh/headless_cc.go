@@ -36,6 +36,9 @@ import (
 // ccOut turns the session's events into Claude Code's messages. One
 // lives for a whole print run (every turn of --input-format stream-json).
 type ccOut struct {
+	// sess is the session mirror of the last event (the Agent results
+	// read its agents).
+	sess *state.Session
 	// cwdGone: the warning for a deleted working directory was written
 	// (once, until the folder is back).
 	cwdGone bool
@@ -683,6 +686,9 @@ func containsString(list []string, v string) bool {
 
 // ccEvent writes the Claude Code messages one daemon event stands for.
 func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
+	if r.cc != nil {
+		r.cc.sess = s
+	}
 	c := r.cc
 	if c == nil {
 		return
@@ -1122,7 +1128,10 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 			}
 			result = ccToolUseResult(call.name, call.input, out)
 			if res, ok := result.(map[string]any); ok && (call.name == "Agent" || call.name == "Task") {
-				a := s.Agents().ForCall(id)
+				var a *state.Subagent
+				if c.sess != nil {
+					a = c.sess.Agents().ForCall(id)
+				}
 				ccAgentResult(res, a)
 				if a != nil && res["status"] == "completed" {
 					if path := c.taskState().worktree[a.ChildID]; path != "" {
