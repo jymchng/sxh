@@ -33,6 +33,7 @@ type Printer struct {
 	Grants bool
 
 	ask  *asking // the prompt being answered
+	diff *Diff   // the open /diff list (diff.go)
 	mode string  // last announced permission mode
 
 	// Marks writes OSC 133 semantic prompt marks around each turn

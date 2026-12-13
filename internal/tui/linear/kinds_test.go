@@ -232,6 +232,7 @@ func TestLinearQuestionByNumbers(t *testing.T) {
 		t.Fatalf("first of two questions: %+v", r)
 	}
 	l.want(l.out.String(),
+		"Selected: Postgres", // what was chosen is said (D345-29)
 		"Question 2 of 2: Which features?",
 		"  1. auth",
 		"  2. export",
@@ -249,6 +250,7 @@ func TestLinearQuestionByNumbers(t *testing.T) {
 	l.update("q", itemQuestion, questionContent("ANSWERED", map[string]any{"answers": map[string]any{"Which database?": "Postgres", "Which features?": []string{"auth", "audit"}}}))
 	l.add("tr", state.ItemToolResult, map[string]any{"call_id": "q1", "output": "Which database? Postgres"})
 	l.want(l.flush(),
+		"Selected: auth, audit",
 		"answer: Database: Postgres",
 		"answer: Which features?: auth, audit",
 	)

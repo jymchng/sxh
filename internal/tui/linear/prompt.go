@@ -286,6 +286,9 @@ func (p *Printer) Input(s *state.Session, line string) (r *Reply, handled bool) 
 	p.syncPrompt(s)
 	ask := p.ask
 	line = strings.TrimSpace(line)
+	if ask == nil && p.diff != nil && !strings.HasPrefix(line, "/") {
+		return nil, p.inputDiff(line)
+	}
 	if ask == nil || strings.HasPrefix(line, "/") {
 		return nil, false
 	}
@@ -447,6 +450,15 @@ func (p *Printer) inputQuestion(line string) *Reply {
 		}
 	}
 	ask.answers[q.Question] = val
+	// Screen-reader mode says what is selected (D345-29).
+	switch v := val.(type) {
+	case string:
+		p.line("", "Selected: "+term.Sanitize(v, term.Inline))
+	case []string:
+		p.line("", "Selected: "+term.Sanitize(strings.Join(v, ", "), term.Inline))
+	case map[string]any:
+		p.line("", "Selected: your own answer: "+term.Sanitize(fmt.Sprint(v["other"]), term.Inline))
+	}
 	ask.q++
 	if ask.q < len(ask.in.Questions) {
 		p.printQuestion()
