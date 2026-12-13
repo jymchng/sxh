@@ -1363,7 +1363,8 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		input = ccprompt.ForkDirective(req.Prompt)
 	}
 	if teammate {
-		m.joinTeam(ctx, team, child, def, req.Name, teamColor, model)
+		planRequired := cfg[ConfigPermissionMode] == string(permissions.ModePlan) && m.planModeRequired(ctx, parent)
+		m.joinTeam(ctx, team, child, def, req.Name, teamColor, model, planRequired)
 		input = teams.Envelope(teams.LeadName, "", req.Description, req.Prompt)
 	}
 	tr, err := m.s.TurnSubmitWith(ctx, SubmitOptions{
@@ -1388,6 +1389,7 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	if teammate {
 		agentID := teams.AgentID(req.Name, team.Name)
 		data["status"], data["teammate"], data["name"], data["team_name"], data["agent_id"], data["color"] = agents.StatusRunning, true, req.Name, team.Name, agentID, teamColor
+		data["plan_mode_required"] = cfg[ConfigPermissionMode] == string(permissions.ModePlan)
 		return tools.Result{Output: fmt.Sprintf(teams.SpawnedText, child.ID, req.Name), Data: data}, nil
 	}
 	if req.Background {

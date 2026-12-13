@@ -100,6 +100,10 @@ const (
 	ModeSourceSettings = "settings"
 )
 
+// TeammateConfigKey is the session config key of an agent-team teammate
+// ("<team>/<name>", application.ConfigTeammate).
+const TeammateConfigKey = "teammate"
+
 // maxLineageDepth bounds the walk up a session's parents.
 const maxLineageDepth = 16
 
@@ -128,7 +132,11 @@ func (s *Service) modeOf(ctx context.Context, r sqlite.Runner, sess *session.Ses
 			own, source = m, ModeSourceSession
 		}
 	}
-	if own == ModePlan {
+	if own == ModePlan || sess.Config[TeammateConfigKey] != "" {
+		// A teammate of an agent team has its own mode (Claude Code: each
+		// teammate task carries its permissionMode): the lead's later
+		// plan mode does not reach it, and a plan the lead approved lets
+		// it work while the lead still plans.
 		return own, source
 	}
 	parentID := sess.ParentSessionID
@@ -145,6 +153,9 @@ func (s *Service) modeOf(ctx context.Context, r sqlite.Runner, sess *session.Ses
 		}
 		if pm == ModePlan {
 			return ModePlan, ModeSourceParent
+		}
+		if parent.Config[TeammateConfigKey] != "" {
+			break // a teammate's subagents follow the teammate, not the lead
 		}
 		parentID = parent.ParentSessionID
 	}
