@@ -601,6 +601,12 @@ func (d *Tasks) HandleAction(env Env, a keymap.Action, key string) (bool, tea.Cm
 		if r.kind == TaskScheduled || r.kind == TaskGoal {
 			return true, nil // no detail view (Claude Code: x to stop)
 		}
+		if r.kind == TaskAgent && !r.live {
+			// Claude Code 2.1.346 (live, captures
+			// cc-2.1.346/agent-detail): a finished agent has no
+			// detail view; Enter opens its own transcript.
+			return true, emitMsg(TaskViewAgentIntent{ChildID: r.id})
+		}
 		return true, d.open(env, &r)
 	case TaskForeground:
 		if r, ok := d.current(env); ok && r.kind == TaskAgent {
@@ -980,7 +986,9 @@ func (d *Tasks) detailView(env Env, w, h int) []string {
 		}
 		body = append(body, "  "+th.Render(theme.Subtle, term.TruncateWith(term.Sanitize(strings.Join(meta, " · "), term.Inline), w-2, g.Ellipsis)))
 		if len(c.Attention) > 0 {
-			// sxh: a request of the agent waits for the person.
+			// sxh addition (docs/differences-from-cc.md): a request of
+			// the agent waits for the person. Claude Code 2.1.346's
+			// detail view has no Status row for a running agent.
 			body = append(body, "")
 			kv("Status", "waiting for "+map[bool]string{true: "an answer", false: "approval"}[c.Attention[0].Kind == "interaction"])
 		}
@@ -993,15 +1001,6 @@ func (d *Tasks) detailView(env Env, w, h int) []string {
 				} else {
 					body = append(body, "    "+th.Render(theme.Subtle, row))
 				}
-			}
-		}
-		if c.ResultPrev != "" && !c.Live() {
-			body = append(body, "", "  "+th.Render(theme.TextStrong, "Result"))
-			for i, l := range term.Wrap(term.Sanitize(c.ResultPrev, term.Prose), w-4) {
-				if i == 4 {
-					break
-				}
-				body = append(body, "  "+l)
 			}
 		}
 		if c.Prompt != "" {

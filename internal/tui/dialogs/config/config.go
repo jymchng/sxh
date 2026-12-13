@@ -219,6 +219,15 @@ func (d *Dialog) Height(env dialogs.Env, w int) int {
 	return dialogs.Frame{Hint: d.hint(w)}.Height(n)
 }
 
+// KeepRows is the conversation rows the Settings dialog leaves above it
+// at any height: Claude Code 2.1.346 (live, captures
+// cc-2.1.346/settings-height) starts it on screen row 3 and lets it
+// reach the last row, so the Config list shows rows-10 settings (14 at
+// 24 rows, 30 at 40, 4 at 14); a shorter tab keeps its natural height.
+// (Its classic renderer's max(15, min(⌊rows×0.8⌋, 30)) does not apply:
+// sxh always draws on the alternate screen, Claude Code's fullscreen.)
+func (d *Dialog) KeepRows() int { return 2 }
+
 // fullPane is a tab that shows a submenu in place of the whole pane.
 type fullPane interface{ FullPane() bool }
 
@@ -789,9 +798,16 @@ func (s *Settings) Height(env dialogs.Env, w int) int {
 	if s.sub != nil {
 		return len(s.subLines(env, w))
 	}
-	h := 2 + max(len(s.filtered()), 1)
+	h := 2
 	if s.group != "" {
 		h++ // the group's heading
+	}
+	fl := s.filtered()
+	if len(fl) == 0 {
+		return h + 1
+	}
+	for i, r := range fl {
+		h += len(s.rowLines(env, r, i == s.cur, s.focus == inList, w))
 	}
 	return h
 }
@@ -816,7 +832,28 @@ func (s *Settings) searchLine(env dialogs.Env, w int) string {
 	return term.Truncate("  "+text, w)
 }
 
-func (s *Settings) row(env dialogs.Env, r Setting, cursor, focused bool, labelW, w int) string {
+// Claude Code 2.1.346 lays the Config list out by the width of its
+// modal, columns-4 (live, captures cc-2.1.346/config-narrow): from 50
+// cells (54 columns) two columns, the name field modal-34 cells between
+// 34 and 44; narrower, each setting's name and value on their own
+// lines.
+const (
+	nameMin, nameMax = 34, 44
+	stackBelow       = 50
+)
+
+// modalW is the width Claude Code's fullscreen modal gives the list.
+func modalW(w int) int { return max(w-4, 8) }
+
+// nameW is the name field of the two-column layout.
+func nameW(w int) int { return min(max(modalW(w)-nameMin, nameMin), nameMax) }
+
+// rowLines draws one setting: in two columns a name longer than its
+// field wraps inside it (the continuation indented 2 more) and the
+// value stays on the first line, cut with … at the modal's edge; in a
+// narrow window the name is on its own lines and the value under it,
+// indented 6, nothing cut. A fixed setting's note is its last line.
+func (s *Settings) rowLines(env dialogs.Env, r Setting, cursor, focused bool, w int) []string {
 	th, g := env.Theme, env.Glyphs
 	marker := "  "
 	switch {
@@ -825,8 +862,6 @@ func (s *Settings) row(env dialogs.Env, r Setting, cursor, focused bool, labelW,
 	case cursor:
 		marker = th.Render(theme.Subtle, g.Prompt) + " "
 	}
-	label := term.PadRight(term.Truncate(kit.Clean(r.Label), labelW), labelW)
-	value := kit.Clean(r.Shown())
 	tok := theme.Text
 	switch {
 	case r.Locked != "":
@@ -840,25 +875,61 @@ func (s *Settings) row(env dialogs.Env, r Setting, cursor, focused bool, labelW,
 		}
 		return th.Render(tok, t)
 	}
-	out := "  " + marker + paint(label)
-	if r.Note != "" {
-		// A fixed value is dim; the label keeps its colour.
-		return term.Truncate(out+th.Render(theme.Subtle, value), w)
+	mw := modalW(w)
+	// value draws the value in at most room cells.
+	value := func(room int) string {
+		v := kit.Clean(r.Shown())
+		if r.Note != "" {
+			// A fixed value is dim; the label keeps its colour.
+			return th.Render(theme.Subtle, term.Truncate(v, room))
+		}
+		switch {
+		case r.Kind == Enum && cursor && focused && r.Locked == "":
+			return th.Render(theme.Subtle, "‹ ") + paint(term.Truncate(v, max(room-4, 1))) + th.Render(theme.Subtle, " ›")
+		case r.Kind == Menu || r.Kind == Text || r.Kind == Open:
+			if term.Width(v)+2 > room {
+				return paint(term.Truncate(v, room))
+			}
+			return paint(v) + th.Render(theme.Subtle, " ›")
+		}
+		return paint(term.Truncate(v, room))
 	}
-	switch {
-	case r.Kind == Enum && cursor && focused && r.Locked == "":
-		out += th.Render(theme.Subtle, "‹ ") + paint(value) + th.Render(theme.Subtle, " ›")
-	case r.Kind == Menu || r.Kind == Text || r.Kind == Open:
-		out += paint(value) + th.Render(theme.Subtle, " ›")
-	default:
-		out += paint(value)
-	}
-	if r.Locked != "" {
-		if n := "  " + r.Locked; term.Width(out)+term.Width(n) <= w {
-			out += th.Render(theme.Subtle, n)
+	label := kit.Clean(r.Label)
+	var out []string
+	if mw < stackBelow {
+		for i, l := range term.WrapWords(label, max(mw-4, 4)) {
+			if i == 0 {
+				out = append(out, "  "+marker+paint(l))
+			} else {
+				out = append(out, "    "+paint(l))
+			}
+		}
+		out = append(out, "      "+value(max(w-6, 1)))
+		if r.Locked != "" {
+			out = append(out, "      "+th.Render(theme.Subtle, term.Truncate(r.Locked, max(w-6, 1))))
+		}
+	} else {
+		nw := nameW(w)
+		// The field keeps two cells between the name and the value.
+		names := term.WrapWords(label, nw-2)
+		if len(names) > 1 {
+			names = append(names[:1], term.WrapWords(strings.Join(names[1:], " "), nw-4)...)
+		}
+		first := "  " + marker + paint(term.PadRight(names[0], nw)) + value(max(mw-4-nw, 1))
+		if r.Locked != "" && r.Note == "" {
+			if n := "  " + r.Locked; term.Width(first)+term.Width(n) <= w {
+				first += th.Render(theme.Subtle, n)
+			}
+		}
+		out = append(out, first)
+		for _, l := range names[1:] {
+			out = append(out, "      "+paint(l))
 		}
 	}
-	return term.Truncate(out, w)
+	if r.Note != "" {
+		out = append(out, "    "+kit.Dim(env, term.Truncate(kit.Clean(r.Note), max(w-4, 1))))
+	}
+	return out
 }
 
 func (s *Settings) subLines(env dialogs.Env, w int) []string {
@@ -944,37 +1015,71 @@ func (s *Settings) Lines(env dialogs.Env, w, h int) []string {
 		}
 		return append(out, "    "+kit.Dim(env, term.Truncate(msg, max(w-4, 1))))
 	}
-	// The label column fits the longest label shown, plus two cells.
-	labelW := 0
-	for _, r := range fl {
-		labelW = max(labelW, term.Width(kit.Clean(r.Label)))
+	// The list is a window of whole settings around the focused one
+	// (a setting may take several lines); `↑ N more` and `↓ N more`
+	// take a line each, and the lines a setting too tall for the rest
+	// would have taken stay blank above `↓ N more`, as in Claude Code.
+	n := len(fl)
+	items := make([][]string, n)
+	total := 0
+	for i, r := range fl {
+		items[i] = s.rowLines(env, r, i == s.cur, s.focus == inList, w)
+		total += len(items[i])
 	}
-	labelW = min(labelW+2, max(w/2, 12))
-	n, rows := len(fl), room
-	top, bottom := false, false
-	if n > room {
-		rows = max(room-1, 1)
-		s.offset = kit.Window(n, s.cur, s.offset, rows)
-		top = s.offset > 0
-		bottom = s.offset+rows < n
-		if top && bottom {
-			rows = max(room-2, 1)
-			s.offset = kit.Window(n, s.cur, s.offset, rows)
+	cur := min(max(s.cur, 0), n-1)
+	fit := func(off int) (end, avail, used int) {
+		avail = room
+		if off > 0 && room >= 2 {
+			avail--
 		}
-	} else {
-		s.offset = 0
-	}
-	start, end := s.offset, min(s.offset+rows, n)
-	if start > 0 && room >= 2 {
-		out = append(out, kit.More(env, true, start, 4))
-	}
-	for i := start; i < end; i++ {
-		out = append(out, s.row(env, fl[i], i == s.cur, s.focus == inList, labelW, w))
-		if n := fl[i].Note; n != "" {
-			out = append(out, "    "+kit.Dim(env, term.Truncate(kit.Clean(n), max(w-4, 1))))
+		for pass := 0; pass < 2; pass++ {
+			end, used = off, 0
+			for end < n && used+len(items[end]) <= avail {
+				used += len(items[end])
+				end++
+			}
+			if end == n || pass == 1 || room < 2 {
+				break
+			}
+			avail-- // `↓ N more`
 		}
+		return end, avail, used
+	}
+	off := 0
+	if total > room {
+		off = min(max(s.offset, 0), cur)
+		for off < cur {
+			if end, _, _ := fit(off); end > cur {
+				break
+			}
+			off++
+		}
+		// No blank rows at the end while settings wait above.
+		for off > 0 {
+			if end, _, _ := fit(off - 1); end < n {
+				break
+			}
+			off--
+		}
+	}
+	s.offset = off
+	end, avail, used := fit(off)
+	if end <= cur {
+		// The focused setting alone is taller than the list: its top.
+		end = cur + 1
+		items[cur] = items[cur][:min(len(items[cur]), max(avail, 1))]
+		used = len(items[cur])
+	}
+	if off > 0 && room >= 2 {
+		out = append(out, kit.More(env, true, off, 4))
+	}
+	for i := off; i < end; i++ {
+		out = append(out, items[i]...)
 	}
 	if rest := n - end; rest > 0 && room >= 2 {
+		for ; used < avail; used++ {
+			out = append(out, "")
+		}
 		out = append(out, kit.More(env, false, rest, 4))
 	}
 	return out

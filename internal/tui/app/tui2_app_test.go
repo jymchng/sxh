@@ -339,18 +339,34 @@ func TestCustomCommands(t *testing.T) {
 		t.Fatalf("turn.submit = %+v", calls)
 	}
 	f.m.pending = nil // that turn is over: a command typed while it ran would wait (midturn.go)
-	// A user skill named like a built-in command replaces it, in the
-	// menu and when run (Claude Code 2.1.337).
+	// A user skill named like a built-in command is listed before it,
+	// and the typed name runs the skill; the built-in's own row runs
+	// the built-in (D346-16, Claude Code 2.1.346 live: captures
+	// cc-2.1.346/builtin-vs-skill).
 	f.typeText("/help")
-	if scr := f.screen(); !strings.Contains(scr, "My help (user)") || strings.Contains(scr, "Show help and available commands") {
+	scr := f.screen()
+	if i, j := strings.Index(scr, "My help (user)"), strings.Index(scr, "Show help and available commands"); i < 0 || j < i {
 		t.Fatalf("menu /help:\n%s", scr)
 	}
-	f.m.comp.CloseMenu()
-	f.key("enter")
+	f.key("enter") // the first row: the skill
 	if calls := f.link.CallsTo("turn.submit"); len(calls) != 2 || calls[1].Args[1] != "MY HELP" {
 		t.Fatalf("/help ran the built-in: %+v\n%s", calls, f.screen())
 	}
 	f.m.pending = nil
+	f.typeText("/help")
+	f.m.comp.CloseMenu()
+	f.key("enter") // typed, no menu: the skill
+	if calls := f.link.CallsTo("turn.submit"); len(calls) != 3 || calls[2].Args[1] != "MY HELP" {
+		t.Fatalf("typed /help ran the built-in: %+v\n%s", calls, f.screen())
+	}
+	f.m.pending = nil
+	f.typeText("/help")
+	f.key("down")
+	f.key("enter") // the second row: the built-in
+	if calls := f.link.CallsTo("turn.submit"); len(calls) != 3 || f.topID() == "" {
+		t.Fatalf("the built-in's row did not open /help: %+v\n%s", calls, f.screen())
+	}
+	f.key("esc")
 	// A render error keeps the command line.
 	link.on("commands.render", func(map[string]any) (any, error) { return nil, errors.New("no such env") })
 	f.typeText("/deploy prod")

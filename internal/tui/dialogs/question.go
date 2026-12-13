@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/sxh-io/sxh/internal/tui/keymap"
+	"github.com/sxh-io/sxh/internal/tui/layout"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
@@ -79,6 +80,8 @@ type QuestionOptions struct {
 // QuestionPane is the AskUserQuestion pane (design §2.4.3, captures
 // tui/95 and cc/27; PLAN-06, PLAN-07).
 type QuestionPane struct {
+	// smallOff is the first option of the small-window list (small).
+	smallOff int
 	caretState
 	id     string
 	iid    string
@@ -675,8 +678,139 @@ func (p *QuestionPane) Sync(env Env, ch state.Change) tea.Cmd {
 	return Close(p.id, interactionToast(in, p.o.ClientID, "Question"))
 }
 
-// Height implements Dialog.
-func (p *QuestionPane) Height(env Env, w int) int { return len(p.View(env, w, 1<<20)) }
+// smallKeep is the rows Claude Code 2.1.346 leaves above a question
+// that does not fit (live, captures cc-2.1.346/ask-small: the option
+// list of an 80x16 window has 16-9 rows under a one-line question).
+const smallKeep = 4
+
+// Height implements Dialog: the pane's own height plus the rows it
+// wants left above it. Given that much, View draws the whole dialog (and
+// returns only its own rows); given less (the whole screen, KeepRows),
+// it draws the small-window form.
+func (p *QuestionPane) Height(env Env, w int) int {
+	return len(p.View(env, w, 1<<20)) + smallKeep
+}
+
+// KeepRows: a question that does not fit may take every row of the
+// screen (Claude Code 2.1.346, live: 80x10 and 80x8).
+func (p *QuestionPane) KeepRows() int { return 0 }
+
+// small draws the options of a question that does not fit its rows, as
+// Claude Code 2.1.346 does (live, captures cc-2.1.346/ask-small): the
+// focused option stays on screen with its whole description, in a
+// window of whole options with `↑ N more` and `↓ N more`; when even
+// that has no room, the focused option alone and `+N more options`.
+// What is still too tall is cut at the top and counted (` ↑ N more
+// lines`); a question cut that way keeps its last lines behind a bar.
+func (p *QuestionPane) small(env Env, f Frame, top []string, nq int, blocks [][]string, cur, full, h int) []string {
+	th := env.Theme
+	pad := strings.Repeat(" ", questionMargin)
+	hint := f.hintRows(env, full)
+	n := len(blocks)
+	cur = min(max(cur, 0), n-1)
+	area := h - smallKeep - 1 - len(top) - len(hint)
+	var list []string
+	// 80x10 (one row left) has the single-option form, 40x12 (two)
+	// the window.
+	compact := area < 2
+	if compact {
+		list = append(list, blocks[cur]...)
+	} else {
+		area = max(area, len(blocks[cur])+2)
+		fit := func(off int) (end, used int) {
+			avail := area
+			if off > 0 {
+				avail--
+			}
+			for pass := 0; pass < 2; pass++ {
+				end, used = off, 0
+				for end < n && used+len(blocks[end]) <= avail {
+					used += len(blocks[end])
+					end++
+				}
+				if end == n || pass == 1 {
+					break
+				}
+				avail--
+			}
+			return end, used
+		}
+		off := min(max(p.smallOff, 0), cur)
+		for off < cur {
+			if end, _ := fit(off); end > cur {
+				break
+			}
+			off++
+		}
+		p.smallOff = off
+		end, _ := fit(off)
+		end = max(end, cur+1)
+		if off > 0 {
+			list = append(list, "  "+th.Render(theme.Subtle, fmt.Sprintf("%s %d more", env.Glyphs.Up, off)))
+		}
+		for i := off; i < end; i++ {
+			list = append(list, blocks[i]...)
+		}
+		if end < n {
+			list = append(list, "  "+th.Render(theme.Subtle, fmt.Sprintf("%s %d more", env.Glyphs.Down, n-end)))
+		}
+		for len(list) < area {
+			list = append(list, "")
+		}
+	}
+	more := ""
+	if compact && n > 1 {
+		more = fmt.Sprintf("+%d more options", n-1)
+	}
+	lines := make([]string, 0, len(top)+len(list)+3)
+	lines = append(lines, f.rule(env, full))
+	for _, l := range append(append([]string{}, top...), list...) {
+		if l != "" {
+			l = pad + l
+		}
+		lines = append(lines, l)
+	}
+	rows := len(lines) + len(hint)
+	if more != "" {
+		rows++
+	}
+	cutNote := func(k int) string {
+		if k == 1 {
+			return env.Glyphs.Up + " 1 more line"
+		}
+		return fmt.Sprintf("%s %d more lines", env.Glyphs.Up, k)
+	}
+	switch cut := rows - h; {
+	case cut <= 0:
+		if more != "" {
+			lines = append(lines, pad+th.Render(theme.Subtle, more))
+		}
+	default:
+		if more == "" {
+			cut++ // the count takes a row of its own
+		}
+		cut = min(cut, len(lines))
+		// The question's lines sit at the end of top; the ones a cut
+		// leaves are drawn behind a dim bar.
+		qStart := 1 + len(top) - nq
+		if cut > qStart && cut < 1+len(top) {
+			for i := cut; i < 1+len(top); i++ {
+				lines[i] = pad + th.Render(theme.Subtle, "│") + " " + strings.TrimPrefix(lines[i], pad)
+			}
+		}
+		lines = lines[cut:]
+		note := cutNote(cut)
+		if more != "" {
+			note += " " + env.Glyphs.Sep + " " + more
+		}
+		lines = append(lines, " "+th.Render(theme.Warning, note))
+	}
+	lines = append(lines, hint...)
+	if len(lines) > h {
+		lines = lines[len(lines)-h:]
+	}
+	return layout.Fit(lines, full, -1)
+}
 
 // header renders the dialog's first row as Claude Code 2.1.339 does:
 // `Ask · Header` for one question, and tabs when there are several,
@@ -733,6 +867,10 @@ func (p *QuestionPane) View(env Env, full, h int) []string {
 		out = append([]string{th.Render(theme.TextStrong, term.Truncate(t, w))}, out...)
 	}
 	var opts []string
+	// The rows of a plain question, for the small-window form: where
+	// each option's lines start in opts, and the question's line count.
+	var starts []int
+	nq, windowed := 0, false
 	if p.onReview() {
 		// `Header:  answer` rows, the labels padded to one column.
 		labels := make([]string, len(p.qs))
@@ -783,13 +921,20 @@ func (p *QuestionPane) View(env Env, full, h int) []string {
 		opts = p.previewView(env, w, budget)
 	} else {
 		q := p.qs[p.tab]
-		out = append(out, term.Wrap(term.Sanitize(q.Question, term.Prose), w)...)
+		before := len(out)
+		// Claude Code keeps two cells free on the right too (live, 40
+		// columns: `Which approach should we take for` / `the
+		// migration?`).
+		out = append(out, term.Wrap(term.Sanitize(q.Question, term.Prose), max1(w-2))...)
 		if d := strings.TrimSpace(term.Sanitize(q.Description, term.Inline)); d != "" {
 			for _, l := range term.Wrap(d, w) {
 				out = append(out, th.Render(theme.Subtle, l))
 			}
 		}
+		nq = len(out) - before
+		windowed = true
 		for j, o := range q.Options {
+			starts = append(starts, len(opts))
 			label := term.Sanitize(o.Label, term.Inline)
 			num, dpad := fmt.Sprintf("%d. ", j+1), "     "
 			focused := p.cursor[p.tab] == j
@@ -811,8 +956,10 @@ func (p *QuestionPane) View(env Env, full, h int) []string {
 				}
 			}
 		}
+		starts = append(starts, len(opts))
 		opts = append(opts, p.otherRowView(env, w)...)
 		if q.MultiSelect {
+			starts = append(starts, len(opts))
 			// The row that confirms the boxes: Next, or Submit when
 			// this is the only question.
 			label, lead := "Next", "       "
@@ -865,6 +1012,22 @@ func (p *QuestionPane) View(env Env, full, h int) []string {
 		hint = "Sending answer…"
 	}
 	f := Frame{RuleTok: theme.Rule, Margin: questionMargin, Hint: term.Truncate(hint, w), Prompt: true}
+	if windowed && p.notice == "" && h > 0 && h < f.Height(len(out)+len(opts))+smallKeep {
+		blocks := make([][]string, len(starts))
+		for i, st := range starts {
+			end := len(opts)
+			if i+1 < len(starts) {
+				end = starts[i+1]
+			}
+			blocks[i] = opts[st:end]
+		}
+		f.Hint = hint // the key row drops its navigate part before it is cut
+		lines := p.small(env, f, out, nq, blocks, p.cursor[p.tab], full, h)
+		if timed {
+			lines = append(lines, afk)
+		}
+		return lines
+	}
 	// Keep the options: the question text is cut first.
 	if h > 0 {
 		if room := h - f.Height(0) - len(opts); len(out) > room {
