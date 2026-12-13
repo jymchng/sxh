@@ -56,6 +56,10 @@ func (m *workspaceModule) storeFor(ctx context.Context, workspacePath string) *m
 // one applies.
 func (m *workspaceModule) storeForSession(ctx context.Context, sessionID, workspacePath string) *memory.Store {
 	st := m.agentStore(ctx, sessionID, workspacePath)
+	if dir := m.s.namedProjectMemoryDir(ctx, sessionID); dir != "" {
+		// CLAUDE_CODE_PROJECT_DIR_NAME names the project's folder.
+		st = st.WithProjectRoot(dir)
+	}
 	if sessionID != "" {
 		if dir := m.s.autoMemoryDirectory(ctx, sessionID, workspacePath); dir != "" {
 			st = st.WithProjectRoot(dir)

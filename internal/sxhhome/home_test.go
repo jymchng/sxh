@@ -306,3 +306,26 @@ func TestGlobalFileClaudeCodeKeys(t *testing.T) {
 		t.Fatalf("install keys = %s %s %s", g.Raw("installMethod"), g.Raw("autoUpdates"), g.Raw("autoUpdatesProtectedForNative"))
 	}
 }
+
+// Knowledge 02:47 (OWN-039): CLAUDE_CODE_PROJECT_DIR_NAME names the
+// project's folder; Claude Code 2.1.337 (ECl) takes 1 to 64 letters,
+// digits, "_" or "-" and no Windows device name.
+func TestProjectDirName(t *testing.T) {
+	for _, ok := range []string{"my-proj", "A_b-9", "x", strings.Repeat("a", 64), "console", "com", "lpt10"} {
+		if got := ProjectDirName(ok); got != ok {
+			t.Errorf("ProjectDirName(%q) = %q, want the value", ok, got)
+		}
+	}
+	for _, bad := range []string{"", strings.Repeat("a", 65), "a b", "a/b", "..", "a.b", "é", "con", "CON", "Prn", "aux", "nul", "com1", "COM9", "lpt0", "LPT7"} {
+		if got := ProjectDirName(bad); got != "" {
+			t.Errorf("ProjectDirName(%q) = %q, want it refused", bad, got)
+		}
+	}
+	l := For("/data")
+	if got := l.ProjectNamed("/home/me/app", "my-proj"); got != filepath.Join("/data", ProjectsDir, "my-proj") {
+		t.Fatalf("named: %s", got)
+	}
+	if got := l.ProjectNamed("/home/me/app", ""); got != l.Project("/home/me/app") {
+		t.Fatalf("not named: %s", got)
+	}
+}

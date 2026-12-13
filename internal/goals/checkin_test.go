@@ -282,3 +282,34 @@ func TestGoalCheckinsSurviveAnInterrupt(t *testing.T) {
 		t.Fatalf("check-in once the work is gone:\n%s", got)
 	}
 }
+
+// Knowledge 16:17/16:42: CLAUDE_CODE_GOAL_CHECKIN_MINUTES of the
+// session's environment is the first check-in threshold and wins over
+// goals.checkin_interval; 0 turns check-ins off (Claude Code 2.1.337:
+// (env ?? 30) * 60000).
+func TestGoalCheckinMinutesFromTheEnvironment(t *testing.T) {
+	d := newDeferHarness(t, Config{CheckinInterval: 10 * time.Minute})
+	minutes, set := 3, true
+	d.svc.deps.CheckinMinutes = func(string) (int, bool) { return minutes, set }
+	d.set("y", 0)
+	d.work = []Work{{ID: "p1", Kind: WorkShell, Text: "make test", StartedAt: d.now}}
+	d.end("trn_1")
+	d.advance(4 * time.Minute)
+	if out := d.end("trn_2"); out != OutcomeCheckin {
+		t.Fatalf("turn end past the 3 minutes of the environment: %s", out)
+	}
+	if got := d.armed(); got != 6*time.Minute {
+		t.Fatalf("next threshold %s, want 6m", got)
+	}
+	if got := d.svc.checkinInterval("s"); got != 3*time.Minute {
+		t.Fatalf("interval = %s", got)
+	}
+	minutes = 0
+	if got := d.svc.checkinInterval("s"); got != 0 {
+		t.Fatalf("0 minutes must turn check-ins off, got %s", got)
+	}
+	set = false
+	if got := d.svc.checkinInterval("s"); got != 10*time.Minute {
+		t.Fatalf("without the variable the configured interval applies, got %s", got)
+	}
+}
