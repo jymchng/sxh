@@ -203,7 +203,13 @@ func (s *Services) modelSettingsNoCache(sess *session.Session) (agent.ModelSetti
 	style, styled := s.activeOutputStyle(context.Background(), sess.ID)
 	styled = styled && strings.TrimSpace(style.Prompt) != "" // not the default
 	maxTokens, assumed := s.outputLimit(sess, provName, model)
+	// Simple mode (CLAUDE_CODE_SIMPLE, --bare): Claude Code's bare prompt.
+	bare, place := s.simpleMode(context.Background(), sess.ID), ""
+	if bare {
+		place = barePlace(sess)
+	}
 	return agent.ModelSettings{
+		Bare: bare, BarePlace: place,
 		MaxTokens: maxTokens, OutputLimitAssumed: assumed, ChildAgent: sess.Kind == session.KindSubagent,
 		Provider: prov, ProviderName: provName, Model: model,
 		System: system, SystemReplace: replace,

@@ -3,6 +3,20 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-13 (the four port follow-ups)
+
+**Owner:** "Complete the 4 follow ups from the ports."
+
+**Answer:** Started and tracked as OWN-022. Two Fable agents run in parallel, each in its own worktree:
+- **worktree-agent-fu-daemon:**
+  1. `CLAUDE_CODE_DISABLE_ATTACHMENTS` (and bare mode) skip the same per-turn attachments as Claude Code: plan, todo and task reminders, changed files, nested memory, diagnostics, output style and the rest, keeping only Claude Code's short list.
+  4. The daemon sets bashEditDiff `shared` and `skipped` as Claude Code does.
+- **worktree-agent-fu-team:**
+  3. A teammate that needs lead approval sends a `plan_approval_request` on ExitPlanMode, and the TUI draws `Plan submitted for team lead approval` / `Plan file:` / `Waiting for team lead approval…`.
+  2. A tests/tui scenario for the cancel-before-output rewind.
+
+Each will be reviewed, merged into dev, and released once main's ci passes.
+
 ## 2026-12-12 (v0.1.86: config management and the salvage ports)
 
 **Owner:** the goal: "continue where you left off at released-0.1.85.txt; study how sxh can make configuration management easier (`sxh config set …`, guides in docs/, `sxh config init` writing a detailed example `~/.sxh/settings.json`)."

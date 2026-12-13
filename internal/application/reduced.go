@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"strings"
+
+	"github.com/sxh-io/sxh/internal/runtime/agent"
 )
 
 // ConfigReducedMode is the session config key of Claude Code's reduced
@@ -38,6 +40,9 @@ func (*reducedModule) Recover(context.Context) error { return nil }
 func (*reducedModule) Close(context.Context) error   { return nil }
 
 func (*reducedModule) Init(s *Services) error {
+	// CLAUDE_CODE_DISABLE_ATTACHMENTS and simple mode choose the notices
+	// of a model call (attachments_gate.go).
+	s.AddHooks(&agent.Hooks{NoticeGates: []agent.NoticeGate{s.attachmentsGate}})
 	s.RegisterConfigValidator(ConfigReducedMode, func(_ context.Context, c ConfigCheck) error {
 		switch c.Value {
 		case "", ReducedBare, ReducedSafe:

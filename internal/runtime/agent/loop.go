@@ -947,8 +947,8 @@ func (l *Loop) announce(ctx context.Context, hooks *Hooks, tr TurnRequest, info 
 	if hooks == nil || len(hooks.Notices) == 0 {
 		return nil, nil
 	}
-	notices := append([]Notice(nil), hooks.Notices...)
 	post := announced[afterCompactionKey] != ""
+	notices := gateNotices(ctx, hooks, info, post)
 	sort.SliceStable(notices, func(i, j int) bool { return noticeRank(notices[i].Order, post) < noticeRank(notices[j].Order, post) })
 	var texts []string
 	for _, n := range notices {
@@ -987,6 +987,29 @@ func (l *Loop) announce(ctx context.Context, hooks *Hooks, tr TurnRequest, info 
 		delete(announced, afterCompactionKey)
 	}
 	return texts, nil
+}
+
+// gateNotices returns a copy of the notices the NoticeGates let through,
+// with the orders they gave.
+func gateNotices(ctx context.Context, hooks *Hooks, info TurnInfo, post bool) []Notice {
+	notices := append([]Notice(nil), hooks.Notices...)
+	for _, g := range hooks.NoticeGates {
+		choose := g(ctx, info, post)
+		if choose == nil {
+			continue
+		}
+		kept := notices[:0]
+		for _, n := range notices {
+			order, send := choose(n.Kind, n.Order)
+			if !send {
+				continue
+			}
+			n.Order = order
+			kept = append(kept, n)
+		}
+		notices = kept
+	}
+	return notices
 }
 
 // noticeRank places a notice in the system message. After a compaction
@@ -1159,7 +1182,9 @@ func (l *Loop) assemble(ctx context.Context, info TurnInfo, settings ModelSettin
 	replace := settings.SystemReplace && settings.System != ""
 	var dyn *dynamicCollector
 	sctx := ctx
-	if settings.ExcludeDynamic && !replace {
+	// A bare prompt has no section to move out.
+	bare := settings.Bare && !replace && !settings.Subagent
+	if settings.ExcludeDynamic && !replace && !bare {
 		sctx, dyn = withDynamicCollector(ctx)
 	}
 	sections, err := hooks.contextSections(sctx, info)
@@ -1174,9 +1199,12 @@ func (l *Loop) assemble(ctx context.Context, info TurnInfo, settings ModelSettin
 		// environment notice (a mid-conversation system message).
 		asm.dynamic = append(asm.dynamic, dyn.reminder(""))
 	}
+	if settings.Bare && settings.ExcludeDynamic {
+		settings.BarePlace = ""
+	}
 	spec := promptSpec{
 		identity: hooks.identity(ctx, info), user: settings.System, replace: replace,
-		subagent: settings.Subagent, static: hooks.static(), appendix: settings.SystemAppend,
+		subagent: settings.Subagent, bare: settings.Bare, place: settings.BarePlace, static: hooks.static(), appendix: settings.SystemAppend,
 		main: ccprompt.Main{
 			Interactive: !settings.Headless, OutputStyle: settings.OutputStyle,
 			SystemTurns: providers.DescribesSystemTurns(ctx, settings.Provider, settings.Model),
@@ -1511,6 +1539,8 @@ type promptSpec struct {
 	user     string // settings.System
 	replace  bool
 	subagent bool
+	bare     bool   // settings.Bare
+	place    string // settings.BarePlace
 	main     ccprompt.Main
 	static   []string // Hooks.Static paragraphs
 	appendix string   // settings.SystemAppend
@@ -1528,6 +1558,22 @@ type promptSpec struct {
 // prompt, identity and static part included (Claude Code's
 // --system-prompt): only the context sections follow it.
 func systemPrompt(spec promptSpec, sections []SystemPart) (string, []SystemPart, []providers.SystemBlock) {
+	if spec.bare && !spec.replace && !spec.subagent {
+		// Claude Code's bare prompt (2.1.337 tUs, kind "bare"): the
+		// identity line and the place, nothing of the default prompt.
+		system := spec.identity
+		for i, e := range []string{spec.place, spec.user, spec.appendix} {
+			if strings.TrimSpace(e) == "" {
+				continue
+			}
+			sep := "\n\n"
+			if i == 0 {
+				sep = "\n"
+			}
+			system += sep + strings.TrimRight(e, "\n")
+		}
+		return system, []SystemPart{{Kind: "system", Text: system}}, providers.IdentityBlocks(system)
+	}
 	if spec.appendix != "" {
 		sections = append(sections[:len(sections):len(sections)], SystemPart{Kind: "system", Text: spec.appendix})
 	}

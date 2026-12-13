@@ -233,6 +233,12 @@ func (m *tokenReminderModule) boundary(ctx context.Context, cs *agent.CallState)
 	if err != nil {
 		return nil, nil
 	}
+	if m.s.attachmentsDisabled(ctx, cs.SessionID) {
+		// Claude Code builds no total tokens reminder under
+		// CLAUDE_CODE_DISABLE_ATTACHMENTS or in simple mode
+		// (attachments_gate.go).
+		return nil, nil
+	}
 	r := m.reminderOf(ctx, sess, cs.Model)
 	if r.Mode == settings.ReminderOff {
 		return nil, nil
