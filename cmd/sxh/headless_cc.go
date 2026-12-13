@@ -393,6 +393,9 @@ func (r headlessRun) initMessage(ctx context.Context, s *state.Session) map[stri
 		}
 		msg["mcp_servers"] = servers
 	}
+	if len(r.mcpSkipped) > 0 {
+		msg["mcp_server_errors"] = r.mcpSkipped
+	}
 	var cmds struct {
 		Commands []struct {
 			Name     string `json:"name"`
@@ -1056,21 +1059,36 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 
 // ccLocal writes the synthetic assistant message of a local command
 // (Claude Code's model "<synthetic>" message with local_command_source).
-func (r headlessRun) ccLocal(name, args, text string) {
+func (r headlessRun) ccLocal(name, args, text string) { r.ccLocalMsg(name, args, text, false) }
+
+// ccLocalFailed is the synthetic message of a custom command or skill
+// that could not build its prompt (Claude Code 2.1.346, live): the
+// reason as <local-command-stderr>, and local_command_outcome {kind:
+// "failed", shell_line_end: "failed"}.
+func (r headlessRun) ccLocalFailed(name, args, text string) { r.ccLocalMsg(name, args, text, true) }
+
+func (r headlessRun) ccLocalMsg(name, args, text string, failed bool) {
+	tag, shown := "local-command-stdout", strings.TrimRight(text, "\n")
+	if failed {
+		tag, shown = "local-command-stderr", strings.TrimSpace(text)
+	}
 	id := ccUUID(r.sid, "local", name, args, ccTime(time.Now()))
 	// Claude Code 2.1.339's synthetic message (captured): the content is
 	// the output without its trailing newlines, the usage a zero one.
 	msg := map[string]any{"type": "assistant", "message": map[string]any{"id": id, "type": "message", "role": "assistant",
-		"model": "<synthetic>", "content": []any{map[string]any{"type": "text", "text": strings.TrimRight(text, "\n")}}, "stop_reason": "end_turn",
+		"model": "<synthetic>", "content": []any{map[string]any{"type": "text", "text": shown}}, "stop_reason": "end_turn",
 		"stop_sequence": nil, "diagnostics": nil, "container": nil, "stop_details": nil,
 		"usage": map[string]any{"input_tokens": 0, "output_tokens": 0, "cache_creation_input_tokens": 0,
 			"cache_read_input_tokens": 0, "output_tokens_details": nil, "server_tool_use": map[string]any{"web_search_requests": 0, "web_fetch_requests": 0},
 			"service_tier": nil, "cache_creation": map[string]any{"ephemeral_1h_input_tokens": 0, "ephemeral_5m_input_tokens": 0},
 			"inference_geo": nil, "iterations": nil, "speed": nil, "fallback_credit": nil}, "context_management": nil},
-		"parent_tool_use_id": nil, "local_command_source": "<local-command-stdout>" + text + "</local-command-stdout>",
+		"parent_tool_use_id": nil, "local_command_source": "<" + tag + ">" + text + "</" + tag + ">",
 		"session_id": r.sid, "uuid": ccUUID(id, "msg"), "timestamp": ccTime(time.Now())}
 	if name != "" {
 		msg["local_command_run"] = map[string]any{"command": name, "args": args}
+	}
+	if failed {
+		msg["local_command_outcome"] = map[string]any{"kind": "failed", "shell_line_end": "failed"}
 	}
 	if r.cc != nil && r.cc.contextUsage != nil && name == "context" {
 		msg["context_usage"] = r.cc.contextUsage

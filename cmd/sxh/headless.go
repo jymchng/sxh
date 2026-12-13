@@ -368,6 +368,9 @@ type headlessRun struct {
 	socket string
 	// cc builds Claude Code's messages (nil: none are written).
 	cc *ccOut
+	// mcpSkipped: the --mcp-config entries left out (init
+	// mcp_server_errors; the key is omitted when there are none).
+	mcpSkipped []mcpSkip
 }
 
 // startSource is the SessionStart source of this run's hooks.
