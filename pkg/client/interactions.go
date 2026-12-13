@@ -121,6 +121,13 @@ type MCPTask struct {
 	StartedAt   time.Time  `json:"started_at"`
 	MovedAt     time.Time  `json:"moved_at"`
 	EndedAt     *time.Time `json:"ended_at,omitempty"`
+	// Kind is "event_subscription" for an McpEvents subscription
+	// (feature mcp_events), with its Event, Delivery (push|poll) and
+	// DeadlineAt; empty for a call moved to the background.
+	Kind       string     `json:"kind,omitempty"`
+	Event      string     `json:"event,omitempty"`
+	Delivery   string     `json:"delivery,omitempty"`
+	DeadlineAt *time.Time `json:"deadline_at,omitempty"`
 }
 
 // MCPTasks lists a session's MCP tasks, oldest first.

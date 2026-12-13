@@ -59,6 +59,8 @@ Methods, events, tools and capability strings of the extensions area
 | `builtin_tool_search` | the rarely used built-in tools are deferred behind `ToolSearch` too (`tools.defer_builtins`; [Deferred built-in tools](#deferred-built-in-tools)) |
 | `mcp_tasks` | MCP calls running past `mcp.auto_background` move to the background: `mcp.tasks`, `mcp.task_stop`, `mcp.task_started`, `mcp.task_ended`, the `TaskStop` tool |
 | `mcp_channels` | channel messages of the servers listed in `mcp.channels` |
+| `mcp_events` | Claude Code 2.1.346's MCP events: the `McpEvents` tool (deferred) lists the event types of the servers that declare the events extension (`io.modelcontextprotocol/events`, SEP-3415) and subscribes to one after a person approves it; events start turns and `ReadNotifications` reads them; subscriptions are MCP tasks (`MCPTask.kind` `event_subscription`, `event`, `delivery`, `deadline_at`); the managed setting `disableMcpEvents` (see [MCP events](#mcp-events)) |
+| `mcp_tool_schema_reduced` | an MCP tool definition too large for the model's context window is cut down, and `mcp.tool_schema_reduced` says so (see [Oversized MCP tool definitions](#oversized-mcp-tool-definitions)) |
 | `plugin_marketplaces` | `plugin.install`, `plugin.update`, `plugin.marketplace.list` / `.add` / `.remove` / `.update`; `plugin.list` `marketplaces`; plugin ids `name@marketplace` in `plugin.enable`, `plugin.disable`, `plugin.uninstall` (see [Marketplaces](#marketplaces)) |
 | `skill_usage` | `skills.list` `usage_count` and `last_used_at` |
 | `model_only_skills` | `commands.list` `model_only`: the skills only the model may invoke; typed as `/name` the client answers Claude Code's "This skill can only be invoked by …" |
@@ -1150,6 +1152,82 @@ it for the portion truncated above.]` (Claude Code 2.1.346). The model can stop 
 offered only while the session has a running task. MCP tasks do not survive
 a daemon restart.
 
+### MCP events
+
+Feature `mcp_events` (owner decision OWN-043; Claude Code 2.1.346's
+`McpEvents`). The wire protocol is the MCP Events extension (SEP-3415,
+revision 2026-07-28): a server declares `extensions["io.modelcontextprotocol/events"]`
+in `server/discover`, and sxh asks it with `events/list`, `events/poll`
+(poll delivery) and `events/stream` (push delivery: the server confirms
+with `notifications/events/active` and sends `notifications/events/event`,
+`/heartbeat`, `/error` and `/terminated`, each with
+`_meta["io.modelcontextprotocol/subscriptionId"]`). sxh declares the
+extension in the `_meta` client capabilities of those requests. Webhook
+delivery is not used.
+
+- **Tools.** While a connected server declares the extension, the session
+  has `McpEvents` (deferred behind `ToolSearch`, as Claude Code) and
+  `ReadNotifications`. `McpEvents` with no `event` lists the event types
+  (`server` narrows it), and asks nobody. With `server`, `event`,
+  `description` and `arguments` it subscribes. Its input schema and
+  description are Claude Code's.
+- **Approval.** A subscription always asks a person, in every permission
+  mode, whatever rule would allow it (a deny rule naming `mcp__<server>`
+  still denies). The approval has `title` `MCP event subscription`,
+  `summary` `sxh wants to subscribe to <event> events from the MCP server
+  <server>, sending it the arguments <JSON>: <description>`, `reason`
+  Claude Code's card text, and only the `once` grant. A call that was
+  allowed in another way (a hook, a channel server, a rule) subscribes to
+  nothing. It is refused, before anyone is asked, in a subagent, in
+  `bypassPermissions` mode (and in plan mode of a session started with
+  it), in a session nobody can be asked in, and when the line the card
+  shows is over 400 characters.
+- **Running.** A subscription is an MCP task (`mcp.tasks`,
+  `mcp.task_stop`, `TaskStop`): `MCPTask.kind` is `event_subscription`,
+  with `event`, `delivery` (`push` where the event type offers it, else
+  `poll`) and `deadline_at` (from `timeout_ms`). Events wait in a space
+  of 100,000 bytes or 500 events per session. The first event after a
+  read starts a turn (or queues an input) with a notice: an automatic
+  input of source `system`, metadata `trigger: "mcp_event"` and
+  `mcp_server`. `ReadNotifications` returns every unread event at once,
+  each line that starts with `{` being an event as the server sent it.
+  Subscribing again to the same event with the same arguments resumes
+  from the last event read, up to an hour back.
+- **Ends.** The model is told, with Claude Code's texts, when the server
+  ends a subscription (`[Subscription ended: the server rejected the
+  arguments. …]`, …), when it keeps failing (5 failures in a row), at its
+  deadline, and when sxh stops it: `[Subscription stopped: …]` for the
+  managed `disableMcpEvents`, a deny rule, a switch to
+  `bypassPermissions`, a server disabled or blocked, or a space that
+  stays full. The model's own `TaskStop`, a deleted or cleared session
+  and daemon shutdown end it silently. `notifications/events/list_changed`
+  is noted to a subscription whose event type changed schema.
+- **Setting.** `disableMcpEvents` (Claude Code's key) set to `true` in the
+  managed settings refuses `McpEvents` and stops the running
+  subscriptions; in another settings file it has no effect. Claude Code
+  turns events off by default on its Team and Enterprise plans; sxh has
+  no plans, so they are on unless the managed settings say otherwise.
+  Claude Code also offers events only on Anthropic's own API; sxh offers
+  them with every provider ([differences-from-cc.md](../differences-from-cc.md)).
+
+### Oversized MCP tool definitions
+
+Feature `mcp_tool_schema_reduced` (Claude Code 2.1.346, S346-05). Before
+each model call, while the MCP tool definitions sent (deferred ones are
+not sent) are over the model's context window (estimated at 4 bytes a
+token), the largest is cut down: its input schema keeps only its
+parameters' names and types (and `required`), and its description gets
+`Parameters of this tool, as a JSON schema (the API does not check calls
+against it):` and the first 2,000 bytes of the schema. A tool cut once
+stays cut in the session. Each cut is recorded once as the durable event
+`mcp.tool_schema_reduced`, whose `message` is Claude Code's text:
+`"mcp__db__search": the MCP tool definitions in this request are over the
+context limit of 200000 tokens, and this one is among the largest, at
+about 250000 tokens. sxh can still call the tool in this conversation,
+but sees only its description, its parameters' names and types, and the
+start of its schema. Make the schema smaller on the MCP server, then start
+a new conversation.`
+
 #### `mcp.tasks {session_id}`
 
 Result: `{tasks: [MCPTask]}`, oldest first (the 50 most recent ended tasks
@@ -1603,8 +1681,9 @@ when there is none; a `SessionStart` hook of a resumed session has
 | `mcp.elicitation_complete` | ephemeral | `{server, elicitation_id}` — the server of a URL-mode elicitation reported that the user finished in the browser |
 | `skills.announced` | ephemeral | `{count, turn_id}` — skills joined the session's listing while it runs (a skill file was added, `/add-dir`); `count` is the number of new skills, the only ones the update sends the model; the TUI shows `N skills available` |
 | `agents.announced` | ephemeral | `{count, turn_id}` — agent types joined the listing the model reads (feature `add_dir_extensions`); the TUI shows `N agent types available` (`1 agent type available`) |
-| `mcp.task_started` | durable | `{task_id, server, tool, description, call_id, turn_id, started_at, after_ms}` — a call moved to the background (`started_at` in Unix nanoseconds) |
-| `mcp.task_ended` | durable | `{task_id, server, tool, description, status, error?, by?, duration_ms, output_bytes}` — `status` `completed`, `failed` or `stopped`; `by` is `user` or `agent` for a stop |
+| `mcp.task_started` | durable | `{task_id, server, tool, description, call_id, turn_id, started_at, after_ms}` — a call moved to the background (`started_at` in Unix nanoseconds); an MCP event subscription adds `kind: "event_subscription"`, `event`, `delivery` and `deadline_at?` (Unix nanoseconds) |
+| `mcp.task_ended` | durable | `{task_id, server, tool, description, status, error?, by?, duration_ms, output_bytes}` — `status` `completed`, `failed` or `stopped`; `by` is `user` or `agent` for a stop; an MCP event subscription adds `kind`, `event`, `delivery`, and `by` may also be `sxh` (a gate closed), `session` (the session was deleted or cleared) or `shutdown` |
+| `mcp.tool_schema_reduced` | durable | `{server, tool, tokens, context_window, message}` — an MCP tool definition was cut down for the rest of the session; `message` is Claude Code's text for the person (feature `mcp_tool_schema_reduced`) |
 | `extensions.reloaded` | ephemeral | `{reason, workspace, counts}`; `reason`: `reload`, `mcp_approval`, `mcp_server_state`, `plugin_enabled`, `plugin_disabled`, `plugin_uninstalled` |
 
 ## Session configuration

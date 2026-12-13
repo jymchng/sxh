@@ -125,6 +125,10 @@ var Features = []string{
 	// builtin_tool_search: the rarely used built-in tools are deferred
 	// behind ToolSearch too (tools.defer_builtins, TOOL-55..59).
 	"builtin_tool_search",
+	// mcp_events: Claude Code 2.1.346's McpEvents and ReadNotifications
+	// (SEP-3415 events; OWN-043). mcp_tool_schema_reduced: MCP tool
+	// definitions over the context window are cut down (S346-05).
+	FeatureMCPEvents, "mcp_tool_schema_reduced",
 }
 
 // MethodMCPResetChoices removes the stored approvals and rejections of
