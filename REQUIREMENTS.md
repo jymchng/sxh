@@ -19,6 +19,13 @@ the status in the same commit as the work that changes it.
 
 | ID | Date | Instruction | Status | Where |
 |---|---|---|---|---|
+| OWN-041 | 2026-12-13 | Build `IS_DEMO` (demo-mode folder trust) and `TERMUX_*` (Termux runtime folders) as Claude Code (gap wave §3 q14, 16:34, 16:38). | in progress | worktree-agent-gw-p3 |
+| OWN-040 | 2026-12-13 | Build `processWrapper` / `CLAUDE_CODE_PROCESS_WRAPPER`: prefix the daemon autostart and the processes it starts (gap wave §3 q13, 16:21). | in progress | worktree-agent-gw-p4 |
+| OWN-039 | 2026-12-13 | `CLAUDE_CODE_PROJECT_DIR_NAME` is read from each session's environment (gap wave §3 q11, 02:47). | in progress | worktree-agent-gw-p4 |
+| OWN-038 | 2026-12-13 | Build all of Claude Code's fleet and runner flags: `--hard-fail`, `--exec`/`-m`, `--routine`, `--nested-model-access`, `--nested-model-call-budget` (gap wave §3 q12, 09:137). | in progress | worktree-agent-gw-p8 |
+| OWN-037 | 2026-12-13 | autoInstallIdeExtension installs the IDE extension as Claude Code when on (gap wave §3 q10, 01:103). | in progress | worktree-agent-gw-p8 |
+| OWN-036 | 2026-12-13 | Generate the model-written `detail` of background sessions in state.json as Claude Code; no `spare` key is adapted (gap wave §3 q9, 06:220). | in progress | worktree-agent-gw-p4 |
+| OWN-035 | 2026-12-13 | Build iTerm2 teammate panes as Claude Code (macOS; unit tests plus a manual check) (gap wave §3 q8, 06:160). | in progress | worktree-agent-gw-p4 |
 | OWN-034 | 2026-12-13 | Linear mode is brought up to Claude Code's screen-reader mode: MCP forms, `/diff`, Ctrl+C clearing the line (gap wave §3 q7, D345-29). | in progress | worktree-agent-gw-p7 |
 | OWN-033 | 2026-12-13 | Port Claude Code's gated-off bundled skills (commit, pr, explain-usage, setup-claude, eval-builder), off by default with the same switch (gap wave §3 q6). | in progress | worktree-agent-gw-p2 |
 | OWN-032 | 2026-12-13 | `holdsTools` is honoured for Anthropic's official security-guidance plugin only, as Claude Code (gap wave §3 q5, 05:119). | in progress | worktree-agent-gw-p2 |
