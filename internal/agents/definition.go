@@ -420,6 +420,50 @@ func ParseDefinition(data []byte) (Definition, error) {
 	return def, nil
 }
 
+// ParsePluginDefinition parses a plugin's agent file as Claude Code
+// 2.1.337 loads it (plugin agent loader `fe`, live 2.1.346 probe
+// captures/cc-2.1.346/skill-fork): leniently, where ParseDefinition
+// refuses the file. A frontmatter that is missing or does not parse
+// counts as empty and the rest of the file is the prompt (the whole file
+// without frontmatter); a missing or invalid name is the file's name
+// without ".md" (`Qli`); a missing description is "Agent from <plugin>
+// plugin". Only a file over the size limit is refused. plugin.validate
+// still reports the problems (it parses with ParseDefinition).
+func ParsePluginDefinition(data []byte, fileName, plugin string) (Definition, error) {
+	def, err := ParseDefinition(data)
+	if err == nil {
+		return def, nil
+	}
+	if len(data) > MaxDefinitionBytes {
+		return def, err
+	}
+	fallback := strings.TrimSuffix(fileName, ".md")
+	switch {
+	case err.Error() == nameProblem(def.Name) || err.Error() == `Missing required "description" field in frontmatter`:
+		// The frontmatter parsed; only the name or the description is
+		// missing or invalid.
+	default:
+		body := strings.ReplaceAll(string(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))), "\r\n", "\n")
+		lines := strings.Split(body, "\n")
+		if len(lines) > 0 && strings.TrimRight(lines[0], " \t") == "---" {
+			for i := 1; i < len(lines); i++ {
+				if strings.TrimRight(lines[i], " \t") == "---" {
+					body = strings.Join(lines[i+1:], "\n")
+					break
+				}
+			}
+		}
+		def = Definition{SystemPrompt: strings.TrimSpace(body)}
+	}
+	if nameProblem(def.Name) != "" {
+		def.Name = fallback
+	}
+	if def.Description == "" {
+		def.Description = "Agent from " + plugin + " plugin"
+	}
+	return def, nil
+}
+
 type frontValue struct {
 	scalar string
 	items  []string

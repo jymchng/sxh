@@ -71,13 +71,20 @@ func (d *debugLog) open(configDir string) error {
 	path := d.path
 	if path == "" {
 		dir := filepath.Join(configDir, sxhhome.DebugDir)
-		path = filepath.Join(dir, fmt.Sprintf("%s-%d.txt", time.Now().Format("20060102-150405"), os.Getpid()))
+		name := fmt.Sprintf("%s-%d.txt", time.Now().Format("20060102-150405"), os.Getpid())
+		path = filepath.Join(dir, name)
 		// CLAUDE_CODE_DEBUG_LOGS_DIR (SXH_DEBUG_LOGS_DIR) is, despite
 		// its name, the path of the log file (Claude Code 2.1.337
 		// logPath(); live 2.1.346: the file is written there, with a
 		// `latest` link beside it).
 		if file := strings.TrimSpace(envx.Get("CLAUDE_CODE_DEBUG_LOGS_DIR")); file != "" {
 			path, dir = file, filepath.Dir(file)
+			// A folder that exists gets the log inside it (2.1.337
+			// resolveDirToFile: <dir>/<session id>.txt; sxh's client
+			// names the file as in its own debug folder).
+			if st, err := os.Stat(file); err == nil && st.IsDir() {
+				path, dir = filepath.Join(file, name), file
+			}
 		}
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return err

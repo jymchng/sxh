@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **A plugin's agent file loads as in Claude Code** (EXT-13, live 2.1.346). A plugin agent file with a frontmatter that does not parse or is missing, or without a name or description, still gives an agent, named `<plugin>:<file name>`, described "Agent from <plugin> plugin", with the rest of the file as its prompt; only a file over the frontmatter limit is refused. User agent files stay strict; `sxh plugin validate` still reports the faults.
+- **A failed background hook reads as in Claude Code** (D345-08). The transcript shows `∷ <name> hook failed` (or `hook reported a problem` for exit code 2) and the stderr for an `async` hook, where it said `hook error`.
+- **`CLAUDE_CODE_DEBUG_LOGS_DIR` naming a folder** (HEAD-11, Claude Code 2.1.337). A folder that exists gets the debug log inside it; any other value is still the log file's path.
+- **Knowledge rows re-measured** (gap wave 3 W3-C): the open rows of the knowledge base, the 2.1.341 → 2.1.346 string diff and changelog diff were measured again against v0.1.89 and settled; environment variables CLAUDE_BG_SILENT_PEER_TIMEOUT_MS, CLAUDE_CODE_JIT_POLICY_AFTER_STARTUP and EMBEDDED_SEARCH_TOOLS are recorded as not applicable.
 - /code-review of a branch, tag, commit, range or path that is not checked out: the read-in-place section of Claude Code 2.1.346 is now tested for every target kind (TestTargetReadInPlace); D345-19 and D346-25 settled.
 - Bundled skills measured against Claude Code 2.1.346 (CMD-44 done): dataviz's legend rule, references and new scripts/render.js; the /update-config settings schema (disableMcpEvents, permissions.webFetchAllowRulesSkipAsk, sandbox.allowNewRepositories, sandbox.allowManagedExcludedCommandsOnly); claude-api's text and files with async tools, and so /doctor prompt-audit; goldens re-captured, plus the [hooks-only] variant.
 - /team-onboarding: the usage data opens with sessionProvenance, and over 60 sessions are kept by title and pull requests, as Claude Code does.

@@ -51,6 +51,14 @@ func TestHookRows(t *testing.T) {
 		{"async, detailed", true, map[string]any{"subtype": "async_hook_response", "hook_event": "PostToolUse", "text": ""},
 			"  ⎿  Async hook PostToolUse completed"},
 		{"async", false, map[string]any{"subtype": "async_hook_response", "hook_event": "PostToolUse", "text": ""}, ""},
+		// D345-08: a failed background hook's row (async: true) has the
+		// longer headline in the ordinary transcript (live 2.1.346,
+		// captures/cc-2.1.346/hooks-p1/tui-async-notices.txt).
+		{"background hook failed", false, map[string]any{"subtype": "hook_non_blocking_error", "hook_name": "PostToolUse:Bash", "hook_event": "PostToolUse",
+			"stderr": "FAIL1-STDERR", "exit_code": 1, "async": true},
+			"∷ PostToolUse:Bash hook failed\n  FAIL1-STDERR"},
+		{"background hook exit 2", false, map[string]any{"subtype": "hook_blocking_error", "hook_name": "PostToolUse:Bash", "blocking_error": "ASYNC2-STDERR", "async": true},
+			"∷ PostToolUse:Bash hook reported a problem\n  ASYNC2-STDERR"},
 		{"quiet summary", false, map[string]any{"subtype": "stop_hook_summary", "hook_count": 3, "text": ""}, ""},
 	} {
 		if got := strings.TrimRight(render(tc.detailed, tc.content), "\n"); got != tc.want {
