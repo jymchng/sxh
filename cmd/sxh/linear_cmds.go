@@ -240,6 +240,7 @@ func (d *linearDriver) ran(name, args string, r *app.CommandRun, out app.PrintOu
 	}
 	if out.Compact != nil && out.Session == "" {
 		d.compacts[out.Compact.ID] = args
+		d.compactsEnded() // it may have ended while the command settled
 	}
 	switch {
 	case out.Turn != nil:
