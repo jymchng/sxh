@@ -356,8 +356,10 @@ func (m *tasksModule) provider(_ *workspace.Workspace, info builtin.SessionInfo)
 	switch m.sessionMode(ctx, sess, info.WorkspacePath) {
 	case todoToolsTasks:
 		m.track(m.taskListID(ctx, sess), sess.ID)
+		am := s.Agents()
 		return builtin.NewTaskTools(builtin.TaskEnv{
 			Store: m.store,
+			Teams: am != nil && am.TeamsOn(ctx, sess),
 			ListID: func(ctx context.Context) string {
 				cur := sess
 				if id := callSessionID(ctx); id != "" && id != sess.ID {

@@ -63,6 +63,22 @@ func TestAgentTeamsTaskAndTerminationMail(t *testing.T) {
 		r := h.req(rule, i)
 		return strings.TrimSpace(toolResultText(r.Messages[len(r.Messages)-1]))
 	}
+	// With teams on, TaskCreate and TaskList carry Claude Code's
+	// teammate parts, for the lead and for the teammate.
+	for _, r := range []string{"lead", "mate"} {
+		desc := map[string]string{}
+		for _, tl := range h.req(r, 0).Tools {
+			desc[tl.Name] = tl.Description
+		}
+		if !strings.Contains(desc["TaskCreate"], "multiple operations and potentially assigned to teammates\n") ||
+			!strings.Contains(desc["TaskCreate"], "if needed\n- Include enough detail in the description for another agent to understand and complete the task\n- New tasks are created with status 'pending' and no owner - use TaskUpdate with the `owner` parameter to assign them\n- Check TaskList first") {
+			t.Fatalf("%s: TaskCreate description without the team parts:\n%s", r, desc["TaskCreate"])
+		}
+		if !strings.Contains(desc["TaskList"], "resolved\n- Before assigning tasks to teammates, to see what's available\n- After completing a task") ||
+			!strings.HasSuffix(desc["TaskList"], "description and comments.\n\n## Teammate Workflow\n\nWhen working as a teammate:\n1. After completing your current task, call TaskList to find available work\n2. Look for tasks with status 'pending', no owner, and empty blockedBy\n3. **Prefer tasks in ID order** (lowest ID first) when multiple tasks are available, as earlier tasks often set up context for later ones\n4. Claim an available task using TaskUpdate (set `owner` to your name), or wait for leader assignment\n5. If blocked, focus on unblocking tasks or notify the team lead\n") {
+			t.Fatalf("%s: TaskList description without the team parts:\n%s", r, desc["TaskList"])
+		}
+	}
 	if got := last("lead", 3); got != "Updated task #1 owner" {
 		t.Fatalf("the lead's TaskUpdate: %q", got)
 	}

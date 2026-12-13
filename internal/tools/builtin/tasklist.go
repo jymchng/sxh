@@ -51,6 +51,47 @@ type TaskEnv struct {
 	// Assigned tells the team that a TaskUpdate gave a task an owner
 	// (the owner is sent a task_assignment). nil: no team.
 	Assigned func(ctx context.Context, owner string, t tasks.Task)
+	// Teams is whether the session has agent teams on: TaskCreate's and
+	// TaskList's descriptions then carry Claude Code's teammate parts.
+	Teams bool
+}
+
+// Claude Code's additions to the descriptions of TaskCreate and
+// TaskList with agent teams on (bundle 2.1.337, rs and fs).
+const (
+	taskCreateOps       = "- Non-trivial and complex tasks - Tasks that require careful planning or multiple operations"
+	taskCreateDeps      = "- After creating tasks, use TaskUpdate to set up dependencies (blocks/blockedBy) if needed\n"
+	taskCreateTeamsTips = "- Include enough detail in the description for another agent to understand and complete the task\n" +
+		"- New tasks are created with status 'pending' and no owner - use TaskUpdate with the `owner` parameter to assign them\n"
+	taskListDone        = "- After completing a task, to check for newly unblocked work or claim the next available task\n"
+	taskListTeamsBefore = "- Before assigning tasks to teammates, to see what's available\n"
+	taskListTeamsFlow   = `
+## Teammate Workflow
+
+When working as a teammate:
+1. After completing your current task, call TaskList to find available work
+2. Look for tasks with status 'pending', no owner, and empty blockedBy
+3. **Prefer tasks in ID order** (lowest ID first) when multiple tasks are available, as earlier tasks often set up context for later ones
+4. Claim an available task using TaskUpdate (set ` + "`owner`" + ` to your name), or wait for leader assignment
+5. If blocked, focus on unblocking tasks or notify the team lead
+`
+)
+
+// taskDescription is a task tool's description for the session.
+func (e TaskEnv) taskDescription(name string) string {
+	d := ClaudeCodeDescription(name)
+	if !e.Teams {
+		return d
+	}
+	switch name {
+	case TaskCreateName:
+		d = strings.Replace(d, taskCreateOps+"\n", taskCreateOps+" and potentially assigned to teammates\n", 1)
+		d = strings.Replace(d, taskCreateDeps, taskCreateDeps+taskCreateTeamsTips, 1)
+	case TaskListName:
+		d = strings.Replace(d, taskListDone, taskListTeamsBefore+taskListDone, 1)
+		d += taskListTeamsFlow
+	}
+	return d
 }
 
 // TaskCompletedNext ends TaskUpdate's result when a teammate completes
@@ -153,7 +194,7 @@ type taskCreate struct{ env TaskEnv }
 func (t *taskCreate) Definition() tools.Definition {
 	return tools.Definition{
 		Name:        TaskCreateName,
-		Description: ClaudeCodeDescription(TaskCreateName),
+		Description: t.env.taskDescription(TaskCreateName),
 		InputSchema: ClaudeCodeSchema(TaskCreateName),
 		// The tools change the daemon's task files only, never the
 		// workspace: offered and allowed in every permission mode.
@@ -285,7 +326,7 @@ type taskList struct{ env TaskEnv }
 func (t *taskList) Definition() tools.Definition {
 	return tools.Definition{
 		Name:        TaskListName,
-		Description: ClaudeCodeDescription(TaskListName),
+		Description: t.env.taskDescription(TaskListName),
 		InputSchema: ClaudeCodeSchema(TaskListName),
 		Effects:     []tools.Effect{tools.EffectRead},
 	}

@@ -694,11 +694,25 @@ func (m *AgentsModule) teamCaller(ctx context.Context, sess *session.Session) (n
 			sess = other
 		}
 	}
-	ref, member := m.memberOf(ctx, sess)
+	ref, member := m.taskMember(ctx, sess)
 	if !member {
 		return "", false, false
 	}
 	return ref.name, !ref.lead, true
+}
+
+// taskMember is the member a task tool call counts for: the session's
+// own, or, for a plain subagent of a member, the lead (Claude Code
+// names "team-lead" when the caller has no team name).
+func (m *AgentsModule) taskMember(ctx context.Context, sess *session.Session) (teamRef, bool) {
+	if ref, ok := m.memberOf(ctx, sess); ok {
+		return ref, true
+	}
+	root := m.s.rootSession(ctx, sess)
+	if root == nil || root.ID == sess.ID {
+		return teamRef{}, false
+	}
+	return m.memberOf(ctx, root)
 }
 
 // teamTaskAssigned sends a task's new owner its task_assignment
@@ -710,7 +724,7 @@ func (m *AgentsModule) teamTaskAssigned(ctx context.Context, sess *session.Sessi
 			sess = other
 		}
 	}
-	ref, member := m.memberOf(ctx, sess)
+	ref, member := m.taskMember(ctx, sess)
 	if !member {
 		return
 	}
