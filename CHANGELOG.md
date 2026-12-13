@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- /code-review of a branch, tag, commit, range or path that is not checked out: the read-in-place section of Claude Code 2.1.346 is now tested for every target kind (TestTargetReadInPlace); D345-19 and D346-25 settled.
+- Bundled skills measured against Claude Code 2.1.346 (CMD-44 done): dataviz's legend rule, references and new scripts/render.js; the /update-config settings schema (disableMcpEvents, permissions.webFetchAllowRulesSkipAsk, sandbox.allowNewRepositories, sandbox.allowManagedExcludedCommandsOnly); claude-api's text and files with async tools, and so /doctor prompt-audit; goldens re-captured, plus the [hooks-only] variant.
+- /team-onboarding: the usage data opens with sessionProvenance, and over 60 sessions are kept by title and pull requests, as Claude Code does.
+- /insights: each request opens with Claude Code's helper marker line.
+
 ## v0.1.89 — 2026-12-13 — Gap wave 2 against Claude Code 2.1.346: MCP skill versions, MCP event headers and saved cursors, the holdsTools early send, the auto-compact raise in print/SDK sessions, every slash command in linear mode with the editor, failed --bg launches, the IDE selection context
 
 - **Linear mode opens the editor** (OWN-053). `/keybindings` and a file opened from `/memory` run `$VISUAL`/`$EDITOR` on the terminal, as Claude Code's screen-reader mode does; linear mode stops reading while the editor runs and reads again when it exits. `/keybindings` is no longer refused there.

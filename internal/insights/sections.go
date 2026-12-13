@@ -8,6 +8,8 @@ import (
 	"sort"
 	"strings"
 	"sync"
+
+	"github.com/sxh-io/sxh/internal/ccprompt"
 )
 
 // sectionMaxTokens is every section prompt's output limit.
@@ -67,7 +69,9 @@ func (in *Insights) JSON() string {
 // section runs one section prompt (Claude Code's Ue): the parsed JSON
 // object of the answer, or nil.
 func section(ctx context.Context, model Model, prompt, data string) json.RawMessage {
-	text, err := model(ctx, prompt+"\n\nDATA:\n"+data, sectionMaxTokens)
+	// Claude Code 2.1.346 opens each /insights request with its helper
+	// marker line (live capture, captures/cc-2.1.346/bundled-skills).
+	text, err := model(ctx, ccprompt.HelperMarker+prompt+"\n\nDATA:\n"+data, sectionMaxTokens)
 	if err != nil || text == "" {
 		return nil
 	}

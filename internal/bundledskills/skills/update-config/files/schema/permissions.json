@@ -43,7 +43,7 @@
       ]
     },
     "blockReadsOutsideWorkingDirectories": {
-      "description": "Refuse file-tool reads (Read, Grep, Glob, LSP) outside the working directories in every permission mode; true in any settings source wins. No allow rule lifts it. Also binds shell commands: one that names a path outside them is asked about in every mode, and the sandbox, where it is on, denies such reads. Also set when the user picks \"block\" on the one-time auto-mode prompt for a read outside the working directories.",
+      "description": "Refuse file-tool reads (Read, Grep, Glob, LSP) outside the working directories in every permission mode; true in any settings source wins. No allow rule lifts it. Also binds shell commands: one that names a path outside them is asked about in every mode, and the sandbox, where it is on, denies such reads.",
       "type": "boolean"
     },
     "blockWritesOutsideWorkingDirectories": {
@@ -83,6 +83,10 @@
     },
     "denyInsteadOfPrompting": {
       "description": "Never wait for a person to answer a tool permission prompt: a call that would prompt is denied at once, the model is told, and the turn carries on. This is what --permission-prompts none does for -p, in every kind of session, subagents and agent teams included. Allow rules, the permission mode, auto mode's classifier and PermissionRequest hooks decide first, as they do without it; it only ever denies, and allows nothing. Claude's questions and plan mode's tools are not offered to the model, and an MCP server's request for input is cancelled unless an Elicitation hook answers it. An app or script that answers prompts through canUseTool or --permission-prompt-tool is not asked either: answer from a PermissionRequest hook instead. Read from user settings, --settings and managed settings; project and local settings are ignored, and true in any of those sources wins.",
+      "type": "boolean"
+    },
+    "webFetchAllowRulesSkipAsk": {
+      "description": "Managed settings only. With \"WebFetch\" in the managed permissions.ask rules, a site in the managed permissions.allow rules, such as \"WebFetch(domain:example.com)\", is fetched without asking. Every other site still asks.",
       "type": "boolean"
     },
     "additionalDirectories": {
