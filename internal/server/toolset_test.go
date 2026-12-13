@@ -38,9 +38,9 @@ func TestToolsListIsClaudeCodes(t *testing.T) {
 		"TaskList": "gated per session", "TaskUpdate": "gated per session",
 		"TodoWrite": "gated per session",
 	}
-	// Claude Code tools gated off in the captured default set (setting
-	// modelProposedGoals): sxh lists them
-	// (internal/tools/builtin/goal_tools.go).
+	// SetGoal, GetGoal and PauseGoal are behind goals.model_tools, off by
+	// default as Claude Code 2.1.346's gate (knowledge 01:20): tools.list
+	// must not have them.
 	gated := map[string]bool{"SetGoal": true, "GetGoal": true, "PauseGoal": true}
 	var got []string
 	type schema struct {
@@ -49,6 +49,7 @@ func TestToolsListIsClaudeCodes(t *testing.T) {
 	}
 	for _, tl := range res.Tools {
 		if gated[tl.Name] {
+			t.Errorf("%s is listed without goals.model_tools", tl.Name)
 			continue
 		}
 		got = append(got, tl.Name)

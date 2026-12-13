@@ -234,6 +234,7 @@ or is interrupted.
 | `daemon.goals.provider`, `daemon.goals.model` | the session's provider, with its small, fast model | the model that evaluates whether a goal is met |
 | `daemon.goals.evalTimeout` | `60s` | limit of one evaluation |
 | `daemon.goals.checkinInterval` | `30m` | first "Goal check-in" while the evaluation waits for background work; negative turns check-ins off |
+| `daemon.goals.modelTools` | `false` | offer the model the `SetGoal`, `GetGoal` and `PauseGoal` tools (setting `modelProposedGoals`); off as in Claude Code 2.1.346, which keeps them behind a server flag. `/goal` works either way |
 
 ## providers
 

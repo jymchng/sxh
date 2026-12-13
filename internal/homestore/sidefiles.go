@@ -230,6 +230,9 @@ type jobOutput struct {
 // event, handled next, writes the idle state. Without this the timeline
 // of a short turn had no "working" line.
 func (m *Module) writeJobState(ctx context.Context, sessionID string, turnStarted bool) {
+	var agentsN, cronsN int
+	_ = m.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM subagent_runs WHERE parent_session_id=? AND background=1 AND status='running'`, sessionID).Scan(&agentsN)
+	_ = m.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM schedules WHERE session_id=? AND end_reason=''`, sessionID).Scan(&cronsN)
 	sess, err := m.app.SessionGet(ctx, sessionID)
 	if err != nil || sess.Kind == session.KindSubagent || sess.Metadata[session.MetaHubHolder] == "1" {
 		return
@@ -347,9 +350,6 @@ func (m *Module) writeJobState(ctx context.Context, sessionID string, turnStarte
 		st.Template = "exec"
 	}
 	_ = m.db.QueryRowContext(ctx, `SELECT COALESCE(SUM(input_tokens+output_tokens),0) FROM usage_records WHERE session_id=?`, sessionID).Scan(&st.Tokens)
-	var agentsN, cronsN int
-	_ = m.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM subagent_runs WHERE parent_session_id=? AND background=1 AND status='running'`, sessionID).Scan(&agentsN)
-	_ = m.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM schedules WHERE session_id=? AND end_reason=''`, sessionID).Scan(&cronsN)
 	if agentsN+cronsN > 0 {
 		st.InFlight = &jobInFlight{Tasks: agentsN + cronsN, Kinds: []string{}}
 		if agentsN > 0 {

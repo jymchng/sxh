@@ -166,6 +166,9 @@ type AgentsModule struct {
 	// the stalls recorded by stallLoop (agents_stall.go).
 	progressAt map[string]time.Time
 	stalled    map[string]stallMark
+	// watchdogFired: the background agents the stall watchdog aborted
+	// (agents_watchdog.go).
+	watchdogFired map[string]watchdogMark
 	// turnTokens sums the usage of running turns (subagent.progress).
 	turnTokens map[string]int64
 	// turnOutput is the output of running turns: what usage.recorded
@@ -273,6 +276,7 @@ func (m *AgentsModule) Init(s *Services) error {
 	m.loopNoticed = map[string]bool{}
 	m.progressAt = map[string]time.Time{}
 	m.stalled = map[string]stallMark{}
+	m.watchdogFired = map[string]watchdogMark{}
 
 	s.RegisterToolProvider(m.toolProvider)
 	s.RegisterTaskStopper(m.stopFromTool)
@@ -1694,6 +1698,13 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 		return
 	}
 	status := runStatusOf(tr.Status)
+	// A run the stall watchdog ended failed, with the watchdog's text.
+	stallText := m.takeWatchdog(childID, turnID)
+	if stallText != "" && status != agents.StatusCompleted {
+		status = agents.StatusFailed
+	} else {
+		stallText = ""
+	}
 	if status == agents.StatusCompleted && !recovering && m.continuedFrom(childID, turnID) {
 		return // a blocking SubagentStop hook continues the run
 	}
@@ -1729,6 +1740,9 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 		errText = tr.Error
 		if errText == "" {
 			errText = status
+		}
+		if stallText != "" {
+			errText = stallText
 		}
 		text = errText
 	}
