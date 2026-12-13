@@ -31,6 +31,23 @@ func eventsEnv(t *testing.T, configure func(c *config.Config)) *env {
 	})
 }
 
+// eventsFullEnv is eventsEnv with every registered module (settings
+// files, every permission mode).
+func eventsFullEnv(t *testing.T, configure func(c *config.Config)) *env {
+	return fullEnv(t, nil, func(c *config.Config) {
+		srv := mcpExtendedConfig(false)
+		srv.Env[mcptest.EnvVar] += ",events"
+		c.MCP.Servers = map[string]config.MCPServer{"test": srv}
+		c.MCP.ToolSearch = "false"
+		off := false
+		c.Tools.DeferBuiltins = &off
+		allowMCP(c)
+		if configure != nil {
+			configure(c)
+		}
+	})
+}
+
 // toolResults are the tool results of a request, by call id.
 func toolResults(req providers.Request) map[string]string {
 	out := map[string]string{}
@@ -196,7 +213,8 @@ func TestMcpEventsPushAndServerEnd(t *testing.T) {
 // bypassPermissions.
 func TestMcpEventsRefusals(t *testing.T) {
 	t.Parallel()
-	e := eventsEnv(t, nil)
+	// The registered modules accept bypassPermissions (fullEnv).
+	e := eventsFullEnv(t, func(c *config.Config) { c.Permissions.AllowBypass = true })
 	ctx := context.Background()
 	sid := e.session(e.c, "admin")
 	e.d.Fake().SetSteps(
@@ -218,9 +236,16 @@ func TestMcpEventsRefusals(t *testing.T) {
 	}
 	mode := "bypassPermissions"
 	if _, err := e.c.SessionConfigure(ctx, sid, client.ConfigureOptions{PermissionMode: &mode}); err != nil {
-		t.Skipf("bypassPermissions cannot be set here: %v", err)
+		t.Fatalf("switch to bypassPermissions: %v", err)
 	}
 	waitRequestWith(t, e, "the stop notice", "[Subscription stopped: the session has switched to a mode that bypasses permissions, and it was approved under one that asks.]")
+	waitFor(t, "idle session", func() bool {
+		var st struct {
+			ActiveTurnID string `json:"current_turn_id"`
+		}
+		_ = e.c.Do(ctx, "session.get", map[string]any{"session_id": sid}, &st)
+		return st.ActiveTurnID == ""
+	})
 	tr3 := e.submit(sid, "watch tickets again")
 	e.waitTurn(sid, tr3.ID)
 	reqs = e.d.Fake().Requests()
@@ -241,15 +266,7 @@ func TestMcpEventsDisabledByManagedSettings(t *testing.T) {
 	t.Setenv(settings.EnvManagedFile, managed)
 	t.Setenv(settings.EnvUserFile, user)
 	// The registered modules read the settings files (fullEnv).
-	e := fullEnv(t, nil, func(c *config.Config) {
-		srv := mcpExtendedConfig(false)
-		srv.Env[mcptest.EnvVar] += ",events"
-		c.MCP.Servers = map[string]config.MCPServer{"test": srv}
-		c.MCP.ToolSearch = "false"
-		off := false
-		c.Tools.DeferBuiltins = &off
-		allowMCP(c)
-	})
+	e := eventsFullEnv(t, nil)
 	sid := e.session(e.c, "admin")
 	e.d.Fake().SetSteps(
 		fake.ToolCallStep{CallID: "l1", Tool: "McpEvents", Args: json.RawMessage(`{}`)},
