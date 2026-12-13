@@ -29,7 +29,7 @@ func TestWorkflowsDialog(t *testing.T) {
 		term.Checkpoint("workflow-row")
 
 		submit(term, "/workflows")
-		s = term.WaitFor("esc close")
+		s = term.WaitFor("esc to close")
 		for _, want := range []string{"demo", "Completed", "Ask", "greeter", "Demo run"} {
 			if !s.Contains(want) {
 				t.Fatalf("detail lacks %q:\n%s", want, s.Framed())
@@ -37,7 +37,7 @@ func TestWorkflowsDialog(t *testing.T) {
 		}
 		term.Checkpoint("workflows-detail")
 		term.Send(harness.KeyEnter)
-		term.WaitFor("f filter")
+		term.WaitFor("f to filter")
 		term.Send(harness.KeyEnter)
 		s = term.WaitFor(harness.All("Outcome", "switch agent"))
 		if !s.Contains("hello") || !s.Contains("TASK-A say hi") {
@@ -48,12 +48,12 @@ func TestWorkflowsDialog(t *testing.T) {
 		// keyboard protocol (tmux before 3.5) sends Esc as the byte ESC,
 		// and several of them read at once are one key press.
 		term.Send(harness.KeyEsc)
-		term.WaitFor(harness.All("f filter", harness.Not("switch agent")))
+		term.WaitFor(harness.All("f to filter", harness.Not("switch agent")))
 		term.Send(harness.KeyEsc)
-		term.WaitFor("esc close")
+		term.WaitFor("esc to close")
 		term.Send(harness.KeyEsc)
 		// Claude Code 2.1.341 (live) shows no "Dynamic workflows dialog
 		// dismissed" when no turn runs.
-		term.WaitFor(harness.Not("esc close"))
+		term.WaitFor(harness.Not("esc to close"))
 	})
 }

@@ -3,6 +3,14 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-13 16:10 (does sxh recognize skills stored in ~/.agents/skills?)
+
+No. sxh loads skills from the same folders as Claude Code: `~/.claude/skills` (the user folder, `sxhhome.Dir()`), and for a trusted project `.claude/skills` and `.sxh/skills` from the workspace up to the repository root. It also loads the managed skills folder, plugins, and folders added with `--add-dir`/`/add-dir` (`internal/extensions/skills.go`).
+
+Claude Code 2.1.346 does not load `~/.agents/skills` either. The path appears only in its Cursor importer (`claude import cursor`), which copies `~/.agents/skills` and `.agents/skills` into `~/.claude/skills` and `.claude/skills` once. That importer is Anthropic-only. On third-party providers, Claude Code and sxh both answer `/import` and `sxh import` with "not available".
+
+To use those skills today, copy or symlink them into `~/.claude/skills`. Making sxh read `~/.agents/skills` directly would be an sxh addition; it would need an owner decision.
+
 ## 2026-12-13 15:30 (four more decisions: McpEvents gate, --bg errors, compact raise, IDE reinstall)
 
 Asked after the gap-wave reports. The answers:
