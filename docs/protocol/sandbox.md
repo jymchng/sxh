@@ -409,7 +409,9 @@ skip the file (Claude Code 2.1.345): a switch takes its restrictive
 value (`enabled` true, `allowUnsandboxedCommands` false,
 `network.strictAllowlist` true, …), `failIfUnavailable` and invalid
 lists, numbers and paths are ignored, a bad entry of a list is dropped
-alone, and each repair is listed by `sxh doctor` and `/status` with
+alone, `network.allowedDomains` is withheld while `deniedDomains` cannot
+be read or lost an entry (`filesystem.allowWrite` and `allowRead`
+likewise beside `denyWrite` and `denyRead`), and each repair is listed by `sxh doctor` and `/status` with
 Claude Code's sentence. With `enabled` read as true and a valid
 `failIfUnavailable`, a machine without a working sandbox refuses shell
 commands.

@@ -112,7 +112,12 @@ is `-32602`.
   variable a project may not set, a lenient key treated as unset; the
   file still loads). `severity` `error` means the whole file is skipped
   (`scopes[].skipped: "invalid"`); `warning` means only a malformed rule
-  was dropped. `kept_last_valid: true`: the file became invalid while the
+  was dropped, or, in a managed source, that one invalid value was
+  repaired: a managed file, a drop-in and `--managed-settings` are read
+  value by value and never skipped for a schema error (a lock takes its
+  restrictive value, an allowlist becomes empty, grants are withheld
+  beside an unreadable deny list, another field is ignored alone;
+  docs/config.md). `kept_last_valid: true`: the file became invalid while the
   daemon ran and its last valid version stays in effect. Unknown keys
   are not reported (Claude Code tolerates them).
 - `validation_errors` (feature `settings.validation`) is Claude Code's
