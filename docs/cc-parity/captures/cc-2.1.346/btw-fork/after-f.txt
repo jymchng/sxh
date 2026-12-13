@@ -1,0 +1,16 @@
+ ▐▛███▛█   Claude Code v2.1.346
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /tmp/probe/proj
+❯ /clear
+❯ cap-quick go please
+● Quick answer.
+✻ Worked for 4s · done 6:12 AM
+❯ /btw btwq what is the answer
+  ⎿  ⑂ forked btwq-what-is (xxxx)
+● Agent "btwq what is the answer" finished · 2s
+● Quick answer.
+✻ Cooked for 0s · done 6:13 AM
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · /tasks to see subagents

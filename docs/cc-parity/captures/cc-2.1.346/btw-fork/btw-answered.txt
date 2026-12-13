@@ -1,0 +1,11 @@
+ ▐▛███▛█   Claude Code v2.1.346
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /tmp/probe/proj
+❯ /clear
+❯ cap-quick go please
+● Quick answer.
+✻ Worked for 4s · done 6:12 AM
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  /btw btwq what is the answer
+    Quick answer.
+  c to copy · f to fork · esc to close

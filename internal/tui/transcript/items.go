@@ -552,6 +552,9 @@ func renderSystem(it *state.Item, c RenderCtx) []string {
 	if lv.Level == LevelGlyphNotice {
 		return NoticeRow(it.Text(), c)
 	}
+	if lv.Level == LevelGlyphError {
+		return ErrorNoticeRow(it.Text(), c)
+	}
 	return dimIndented(it.Text(), c)
 }
 

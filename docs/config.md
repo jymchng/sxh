@@ -605,7 +605,7 @@ Every key follows. "Only from" lists the sources that may set the key
 | `pushNotifications` | object | Channels of PushNotification and of "Push when actions required": an ntfy server and topic, a webhook URL; the token and the header value come from the environment variables tokenEnv and headerEnv nam… | user, flag, managed |  | applied: PushNotification and input-needed pushes go to these channels. |
 | `artifacts` | object | Where the Artifact tool publishes pages: publishDir, a directory a static web server serves at baseUrl, instead of the daemon's HTTP server (docs/configuration.md, "Artifacts"). | user, flag, managed |  | applied: The Artifact tool's static publish directory and its URL. |
 | `designSync` | object | Turns on the DesignSync tool, on a local design store: dir, the folder of its design-system projects (default <data_dir>/design) (docs/configuration.md, "DesignSync"). | user, flag, managed |  | applied: Turns on DesignSync and names its local design store. |
-| `sxhTui` | object | Preferences of the sxh terminal client that Claude Code has no key for: approvalNotify, approvalTitleBadge, autostart, focusView, footerStatus, highContrast, hyperlinks, motion, mouse, screenReader, s… |  |  | stored: Read by the terminal client; the daemon stores and serves it. |
+| `sxhTui` | object | Preferences of the sxh terminal client that Claude Code has no key for: approvalNotify, approvalTitleBadge, autostart, focusView, footerStatus, highContrast, hyperlinks, motion, mouse, planSidebar, sc… |  |  | stored: Read by the terminal client; the daemon stores and serves it. |
 
 <!-- keys:end -->
 

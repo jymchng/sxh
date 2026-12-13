@@ -2153,6 +2153,9 @@ func (h *Hub) hubCommand(name, args, typed string) tea.Cmd {
 		return emit(LeaveIntent{Quit: true, End: h.endOnExit(), Silent: true})
 	default:
 		h.restore(typed)
+		// The hint row takes the menu's place (for /stop, which the
+		// menu does not list, it would read `No commands match`).
+		h.in.CloseMenu()
 		h.say(h.unavailableCommand(name))
 		return nil
 	}

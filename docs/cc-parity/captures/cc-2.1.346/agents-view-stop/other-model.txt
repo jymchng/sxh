@@ -1,0 +1,6 @@
+│   sonnet · Sonnet 5.5 · Most efficient for simpler tasks · $2/$10 per Mtok                                           │
+│   haiku · Haiku 5.5 · Fastest for quick answers · $0.10/$0.50 per Mtok ($0.50/$2.50 for prompts over 100k)           │
+│   default · Reset to configured default                                                                              │
+│                                                                                                                      │
+│ ↑/↓ to navigate · enter to select · esc to close                                                                     │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯

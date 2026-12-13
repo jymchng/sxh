@@ -1,0 +1,30 @@
+
+ ▐▛███▛█   Claude Code v2.1.346
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /tmp/gwp6a/ws
+
+
+❯ cap-ask2 go
+
+● Answered Claude's questions:
+  ⎿  · Which color do you prefer? → Red
+     · Which fruit do you prefer? → Banana
+
+● Thanks.
+
+✻ Baked for 3s · done 6:13 AM
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

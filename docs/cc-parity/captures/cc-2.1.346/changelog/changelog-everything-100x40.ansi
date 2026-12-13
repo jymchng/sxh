@@ -1,0 +1,40 @@
+  [4m[38;5;246m/changelog[0m [38;5;246mfor details[39m
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mChangelog[0m
+
+  [38;5;246mEverything new[39m
+
+    [1mFeatures[0m
+  [38;5;153m❯[39m ● Added [38;5;153msandbox.allowNewRepositories[39m for macOS: with it on, sandboxed commands can clone
+      or create git repositories inside your project
+    ● Added a warning to [38;5;153mclaude plugin uninstall[39m and [38;5;153m/plugin[39m when a plugin's saved options
+      or secrets may not have been deleted, with what to do next
+    ● Added [38;5;153mOTEL_LOG_SYSTEM_PROMPTS[39m, which puts custom and appended system prompts on
+      OpenTelemetry trace spans in terminal and SDK sessions; off by default
+    ● Added [38;5;153merror.type[39m, request settings and tool names to OpenTelemetry spans. Failed turns
+      now have the status error, so check dashboards and alerts that count it
+    ● Added [38;5;153mcc_entrypoint[39m, the name of the Claude Code app in use, to [38;5;153mmetadata.user_id[39m in
+      requests through an LLM gateway; [38;5;153mCLAUDE_CODE_ATTRIBUTION_HEADER=0[39m leaves it out
+    ● Added a way to resume workflows that failed or that you stopped: press [38;5;153mp[39m in
+      [38;5;153m/workflows[39m. Agents that had finished don't run again
+    ● Added Shift-click to select text in fullscreen mode without dragging. Click the start,
+      then Shift-click the end. Works in terminals that pass Shift-clicks to Claude Code
+    ● Added a notice for subscribers that fast mode draws from usage credits: at startup when
+      it's on, and in [38;5;153m/fast[39m
+    ● Added automatic model switching for messages that safeguards flag as cryptanalysis: Fable
+      5.2 switches to Fable 5.1, and Opus 5.5 to Opus 5
+    ● Added Workforce Identity (Vertex AI) and Microsoft Entra ID (Foundry) sign-in to [38;5;153m/login[39m,
+      for organizations managed in Anthropic's Enterprise Admin Console; it replaces gcloud or
+      az
+    ● Added [38;5;153mpermissions.webFetchAllowRulesSkipAsk[39m to managed settings: Claude then fetches the
+      sites that you allow without asking, even if a rule makes it ask about all others
+    ● Added the managed setting [38;5;153msandbox.allowManagedExcludedCommandsOnly[39m: with it, only admins
+      can exclude commands from the sandbox
+    ● Added [38;5;153mmodel[39m and [38;5;153mcontext_window.context_window_size[39m to what tool, permission and Stop
+      hooks receive
+
+
+    [38;5;246m↓ 340 more[39m
+
+  [38;5;246m↑/↓ to navigate · esc to go back[39m

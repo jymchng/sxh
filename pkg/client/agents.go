@@ -221,6 +221,8 @@ type AgentCancelAllResult struct {
 	// Notice is the one notice the session's agent gets ("" when no
 	// background agent was stopped).
 	Notice string `json:"notice,omitempty"`
+	// Row: the conversation got the `Background agents stopped` row.
+	Row bool `json:"row,omitempty"`
 }
 
 // AgentCancelAll stops every running subagent below a session and tells

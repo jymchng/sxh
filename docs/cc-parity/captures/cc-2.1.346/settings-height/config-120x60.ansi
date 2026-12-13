@@ -1,0 +1,60 @@
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;246m/tmp/gwp6a/ws[39m
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mSettings[0m  Status  [1;7m Config [0m  Usage   Stats
+
+  [38;5;153m⌕[39m [38;5;246mSearch settings…[39m
+
+  [38;5;246m❯[39m Auto-compact                                on
+    Auto-compact window                         auto (400k tokens)[38;5;246m ›[39m
+    Idle compaction                             on
+    Continue automatically at usage limit       on
+    Switch models when a message is flagged     Switch automatically[38;5;246m ›[39m
+    Show tips                                   on
+    Reduce motion                               off
+    Thinking mode                               [38;5;246mon[39m
+    [38;5;246mThinking can't be turned off for Opus 5.5[39m
+    Prompt suggestions                          on
+    Session recap                               on
+    Rewind code (checkpoints)                   on
+    Dynamic workflows                           on
+    Ultracode keyword trigger                   on
+    Dynamic workflow size                       medium (default)
+    Artifacts                                   on
+    Verbose output                              off
+    Terminal progress bar                       on
+    Show turn duration                          on
+    Time format                                 auto[38;5;246m ›[39m
+    Default permission mode                     Auto (default)
+    Worktree base ref                           fresh
+    Use auto mode during plan                   on
+    Respect .gitignore in file picker           on
+    Skip the /copy picker                       off
+    Copy on select                              on
+    Auto-scroll                                 on
+    Open agents view by default                 off
+    ← opens agents                              on
+    Auto-update channel                         latest[38;5;246m ›[39m
+    Theme                                       Dark mode[38;5;246m ›[39m
+    Local notifications                         Auto
+    Output style                                default[38;5;246m ›[39m
+    Language                                    Default (English)[38;5;246m ›[39m
+    Editor mode                                 normal
+    Question auto-continue timeout              never
+    Show last response in external editor       off
+    Show PR status footer                       on
+    Model                                       Default (recommended)[38;5;246m ›[39m
+    Auto-connect to IDE (external terminal)     off
+    Claude in Chrome enabled by default         off
+    Dialog expiry                               default
+    Messaging                                   2 settings[38;5;246m ›
+[39m    Use custom API key: 00000000000-AAAAAAAA    on
+    Project instructions · cc-plugin-agents-md  claude-md-or-agents-md[38;5;246m ›[39m
+
+  [38;5;246m↓ to navigate · ↑ to switch tabs · esc to go back[39m
+
+
+
+
+
+

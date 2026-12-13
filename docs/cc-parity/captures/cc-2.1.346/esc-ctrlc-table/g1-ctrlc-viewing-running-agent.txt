@@ -1,0 +1,23 @@
+✻ Worked for 3m 6s · done 6:37 AM
+❯ cap-bgagent go third
+● Agent(Slow helper)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+● Agent started.
+✻ Waiting for 1 background agent to finish
+● Agent "Slow helper" was stopped by user
+● Agent started.
+✻ Cooked for 23s · done 6:39 AM
+❯ cap-bgagent go fourth
+● Agent(Slow helper)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+● Agent started.
+✻ Waiting for 1 background agent to finish
+● Agent "Slow helper" was stopped by user
+● Agent started.
+✻ Cogitated for 37s · done 6:41 AM
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ accept edits on (shift+tab to cycle) · ↓ to resume subagent
+  ● main
+  ◯ general-purpose  Slow helper                                                          stopped · 35s · ↑ 296 tokens

@@ -30,6 +30,10 @@ type MenuItem struct {
 	// Prompt marks a registry command that is a prompt command in Claude
 	// Code (/init, /statusline): listed with the prompt commands.
 	Prompt bool
+	// Builtin marks a command of the client's own registry (MenuItems
+	// sets it). Picking its row runs the built-in even when a skill or
+	// custom command has its name (Claude Code 2.1.346).
+	Builtin bool
 }
 
 // menuKind is what the token at the caret completes.
@@ -66,15 +70,17 @@ type menuRow struct {
 }
 
 // AddMenuSource adds slash-menu items from another source (daemon custom
-// commands, skills, MCP prompts). A source item wins over a registry
-// command of the same name, as in Claude Code 2.1.337, where the user's
-// and the project's skills and commands come before the built-in ones.
+// commands, skills, MCP prompts). A source item comes before a registry
+// command of the same name, as in Claude Code, where the user's and the
+// project's skills and commands come before the built-in ones.
 func (m *Model) AddMenuSource(fn func() []MenuItem) { m.sources = append(m.sources, fn) }
 
 // MenuItems returns every slash-menu item in Claude Code's index order:
 // the added sources (custom commands, skills, MCP prompts) first, then
-// the registry; a source item replaces a registry command of the same
-// name (Claude Code: your own skill replaces a built-in command).
+// the registry. A skill and a built-in command of the same name are both
+// listed, the skill first (Claude Code 2.1.346, live: captures
+// cc-2.1.346/builtin-vs-skill): the typed name runs the skill, picking
+// the built-in's row runs the built-in (D346-16).
 func (m *Model) MenuItems() []MenuItem {
 	var out []MenuItem
 	seen := map[string]bool{}
@@ -89,12 +95,14 @@ func (m *Model) MenuItems() []MenuItem {
 		}
 	}
 	if m.opts.Commands != nil {
+		reg := map[string]bool{}
 		for _, it := range m.opts.Commands() {
 			n := strings.ToLower(it.Name)
-			if seen[n] {
+			if reg[n] {
 				continue
 			}
-			seen[n] = true
+			reg[n] = true
+			it.Builtin = true
 			out = append(out, it)
 		}
 	}
@@ -534,6 +542,12 @@ func (m *Model) acceptMenu(tab bool) bool {
 	}
 	m.pushUndo(false)
 	if t.kind == menuSlash {
+		// Tab on a built-in's row: the pick is remembered, so Enter runs
+		// the built-in and not a skill of its name.
+		m.pickedBuiltin = ""
+		if r.slash != nil && r.slash.Builtin {
+			m.pickedBuiltin = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(r.insert), "/"))
+		}
 		rest := m.buf[m.firstTokenEnd():]
 		nb := []rune(r.insert)
 		if len(rest) > 0 && rest[0] == ' ' {

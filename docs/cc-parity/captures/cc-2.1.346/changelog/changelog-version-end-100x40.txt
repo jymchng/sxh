@@ -1,0 +1,40 @@
+  /changelog for details
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Changelog
+
+  2.1.346
+
+    ↑ 68 more
+    ● Windows: Fixed MCP servers added in a terminal missing in VS Code for the same folder, and
+      the other way round
+    ● Self-hosted runner: Fixed most cases of a session resumed on a kept disk undoing a
+      teammate's work: if a file its branch added differs or uses a git filter, it starts from
+      its original branch again
+    ● Self-hosted runner: Fixed a setup or Stop hook running twice at once when user settings
+      list it in the background and project settings in the foreground
+    ● [VSCode] Fixed Claude's edit missing from an open file, or lost at your next save, when
+      you type in the file at the same time
+    ● [VSCode] Fixed unsent text in a Claude tab being lost when VS Code restarts its extensions
+    ● [VSCode] Fixed chats missing from the session list, and blank after a reload, when their
+      prompts begin with a tag such as <task> and no title was made
+    ● [VSCode] Fixed a double-click on a collapsed permission prompt's arrow pressing one of its
+      answers
+    ● [VSCode] Fixed typing /review or /new running a built-in command instead of your own
+      command of that name
+    ● [VSCode] Fixed Rewind code deleting or reverting files that only the original session
+      edited, in a session forked at a message sent while Claude was working
+    ● [VSCode] Fixed session groups disappearing when you change groups in two windows of the
+      same repository
+    ● [VSCode] Fixed the extension being blocked as modified in Cursor when signature
+      verification is on
+    ● [VSCode] Fixed selected lines staying attached to your next message in Claude Code's
+      terminal after you close their file (anthropics/claude-code#58886)
+    ● [VSCode] Fixed voice dictation being off while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC
+      is set, and its shortcut not working on Hindi, Bengali, Tamil and similar keyboards
+    ● [VSCode] Fixed session search not finding two-character Chinese, Japanese and Korean words
+      in messages
+  ❯ ● [VSCode] Fixed file links such as __init__.py in Claude's replies losing their
+      underscores
+
+  ↑/↓ to navigate · esc to go back

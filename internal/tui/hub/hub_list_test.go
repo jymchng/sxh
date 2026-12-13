@@ -866,6 +866,17 @@ func TestHubSlashMenu(t *testing.T) {
 	if out := plain(h.View(e, 100, 30)); !strings.Contains(out, "/help isn't available in agent view. Open a session and run it there") || h.in.Value() != "/help" {
 		t.Fatalf("refusal: %q\n%s", h.in.Value(), out)
 	}
+	// /stop (D345-17, Claude Code 2.1.345): not in the menu, and typed
+	// it starts no session: the draft stays and the hint says where to
+	// run it.
+	h.in.Clear()
+	typeIn(h, e, "/stop")
+	if m := kx(h, e, "enter"); m != nil {
+		t.Fatalf("/stop emitted %#v", m)
+	}
+	if out := plain(h.View(e, 100, 30)); !strings.Contains(out, "/stop isn't available in agent view. Open a session and run it there") || h.in.Value() != "/stop" {
+		t.Fatalf("/stop: %q\n%s", h.in.Value(), out)
+	}
 	// A skill: Enter completes it, Enter again dispatches it.
 	h.in.Clear()
 	typeIn(h, e, "/bat")

@@ -205,6 +205,12 @@ func (h *Hub) slashEnter(text string) (bool, *slashRun) {
 		// sxh's own defaults commands (/mode, /isolate, /new): typed,
 		// not listed (Claude Code's menu has none of them).
 		return true, &slashRun{name: strings.ToLower(name), args: args}
+	case !known && strings.EqualFold(name, "stop"):
+		// Claude Code 2.1.345 (live 2.1.346, captures
+		// cc-2.1.346/agents-view-stop): /stop is not in the menu, and
+		// typed it starts no session: the draft stays and the hint row
+		// says to run it in a session.
+		return true, &slashRun{name: "stop", args: args}
 	}
 	return false, nil
 }

@@ -118,3 +118,51 @@ func TestMentionPathCompletion(t *testing.T) {
 		t.Error("IsPathQuery does not follow Claude Code's test")
 	}
 }
+
+// Claude Code's "@" index also holds the markdown files of the
+// configuration folders (and the folders that hold them), with absolute
+// paths; another file outside the working directory is not offered
+// (captures cc-2.1.346/mention-outside-cwd q1, q2).
+func TestMentionConfigFilesOutsideCwd(t *testing.T) {
+	w := mentionWorkspace(t)
+	home := t.TempDir()
+	for _, f := range []string{"skills/zzprobe/SKILL.md", "skills/zzprobe/notes.txt", "commands/zzcmd.md", "other/zzoutside.md"} {
+		p := filepath.Join(home, f)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list := func(q string) []string {
+		res, err := w.ListFiles(context.Background(), ListOptions{Mode: ModeMention, Query: q, ConfigRoots: []string{home, "relative", ""}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, f := range res.Files {
+			p := f.Path
+			if f.Kind == KindDir {
+				p += "/"
+			}
+			out = append(out, p)
+		}
+		return out
+	}
+	h := filepath.ToSlash(home)
+	got := list("zzprobe")
+	want := []string{h + "/skills/zzprobe/", h + "/skills/zzprobe/SKILL.md"}
+	if len(got) != 2 || !((got[0] == want[0] && got[1] == want[1]) || (got[0] == want[1] && got[1] == want[0])) {
+		t.Fatalf("@zzprobe = %v, want %v", got, want)
+	}
+	if got := list("zzoutside"); len(got) != 0 {
+		t.Fatalf("@zzoutside = %v, want nothing", got)
+	}
+	if got := list("zzcmd"); len(got) != 1 || got[0] != h+"/commands/zzcmd.md" {
+		t.Fatalf("@zzcmd = %v", got)
+	}
+	if got := mentionPaths(t, w, ModeMention, "zzprobe"); len(got) != 0 {
+		t.Fatalf("without config roots: %v", got)
+	}
+}

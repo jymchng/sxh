@@ -139,10 +139,16 @@ func init() {
 		if sub.Command == "" || sub.Shell {
 			return nil, false
 		}
-		// A custom command or skill of a built-in command's name
-		// replaces it (Claude Code 2.1.337 lists the skill folders
-		// before the built-in commands); the built-in's aliases still
-		// reach it, as there.
+		// A typed name that a custom command or skill shares with a
+		// built-in command runs the skill (Claude Code lists the skill
+		// folders before the built-in commands); the built-in's aliases
+		// still reach it. The built-in's own row of the "/" menu, picked,
+		// runs the built-in (D346-16, Claude Code 2.1.346).
+		if sub.Builtin {
+			if _, ok := commands.Lookup(sub.Command); ok {
+				return nil, false
+			}
+		}
 		st := feature[customCmds](m, "custom")
 		if _, own := st.kinds[strings.ToLower(sub.Command)]; own {
 			sub.Command = strings.ToLower(sub.Command)

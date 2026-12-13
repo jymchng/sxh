@@ -18,8 +18,10 @@ import (
 	sxh "github.com/sxh-io/sxh"
 	"github.com/sxh-io/sxh/internal/settings/prefstest"
 	"github.com/sxh-io/sxh/internal/tui/anim"
+	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
+	"github.com/sxh-io/sxh/internal/tui/dialogs/changelog"
 	cfgdlg "github.com/sxh-io/sxh/internal/tui/dialogs/config"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/tui/prefs"
@@ -286,7 +288,7 @@ func TestConfigSubmenusAndText(t *testing.T) {
 	if settingsJSON(t, f)["timeFormat"] != "24-hour" || !f.m.o.TimeFormat.H24 {
 		t.Fatalf("timeFormat: %v clock24 %v", settingsJSON(t, f), f.m.o.TimeFormat)
 	}
-	f.mustContain("Time format  24-hour ›")
+	f.mustContain("❯ Time format ", " 24-hour ›")
 	f.key("/")
 	for range "time format" {
 		f.key("backspace")
@@ -873,7 +875,7 @@ func TestStatuslineInvalidConfigAndNoConfigDir(t *testing.T) {
 	}
 }
 
-// ---- /release-notes ----
+// ---- /changelog (alias /release-notes) ----
 
 const sampleChangelog = `# Changelog
 
@@ -891,82 +893,145 @@ const sampleChangelog = `# Changelog
 
 First release.
 
+## 0.0.3
+
+- Added the ` + "`zebra`" + ` setting
+- Windows: Fixed a crash at start
+- Fixed the zebra crossing
+- Improved start-up time
+
 ## 0.0.2
 
 - Second.
 
 ## 0.0.1
 
-- First.
+- Added first.
 `
 
-func TestGoldenReleaseNotes(t *testing.T) {
-	old := releaseNotes
-	releaseNotes = sampleChangelog
-	t.Cleanup(func() { releaseNotes = old })
-	goldens(t, "release-notes", plainCfg, func(f *fixture) { f.command("/release-notes") })
+// withChangelog replaces the notes and what ~/.sxh.json says about
+// them for one test.
+func withChangelog(t *testing.T, text, previous string, updated bool) {
+	t.Helper()
+	oldNotes, oldSeen, oldUpdated := releaseNotes, changelogSeen, changelogUpdated
+	releaseNotes, changelogUpdated = text, false
+	changelogSeen = func() (string, bool) { return previous, updated }
+	t.Cleanup(func() { releaseNotes, changelogSeen, changelogUpdated = oldNotes, oldSeen, oldUpdated })
 }
 
-// TestReleaseNotes: Claude Code 2.1.341's picker and notices (live,
-// captures/cc-2.1.341/slash-mz/cc-rn-*): counts in a column three cells
-// after the longest label, "∷" notice rows.
-func TestReleaseNotes(t *testing.T) {
-	old := releaseNotes
-	releaseNotes = sampleChangelog
-	t.Cleanup(func() { releaseNotes = old })
+func TestGoldenChangelog(t *testing.T) {
+	withChangelog(t, sampleChangelog, "0.0.2", true)
+	goldens(t, "changelog", plainCfg, func(f *fixture) { f.command("/changelog") })
+}
+
+// TestChangelog (D345-34): Claude Code 2.1.346's dialog (live,
+// captures/cc-2.1.346/changelog): the search field, a row per version
+// with its counts, the versions' items by kind, the search over every
+// version. /release-notes is the old name.
+func TestChangelog(t *testing.T) {
+	withChangelog(t, sampleChangelog, "", false)
 	f := plainCfg(t)
 	f.send(tea.WindowSizeMsg{Width: 80, Height: 40})
+	if c, ok := commands.Lookup("release-notes"); !ok || c.Name != "changelog" {
+		t.Fatal("/release-notes is not an alias of /changelog")
+	}
 	f.command("/release-notes")
 	// "Unreleased" and "0.1.0" (no "- " items) are not versions with notes.
-	f.mustContain("Release notes", "All versions    2 versions", "Version 0.0.2   1 item", "Version 0.0.1   1 item", "↑/↓ to navigate · enter to view · esc to close")
+	f.mustContain("Changelog", "⌕ type to search",
+		"❯ 0.0.3   1 feature · 2 fixes · 1 other change", "  0.0.2   1 change", "  0.0.1   1 feature",
+		"↑/↓ to navigate · enter to view · esc to close")
 	f.lacks("Unreleased")
-	f.lacks("Version 0.1.0")
-	f.key("down") // Version 0.0.2
-	f.key("enter")
-	if f.topID() != "" {
-		t.Fatal("the picker stayed open")
-	}
-	f.mustContain("∷ Version 0.0.2:\n  · Second.")
-	f.command("/release-notes")
-	f.key("enter") // All versions, oldest first
-	scr := f.screen()
-	if i, j := strings.LastIndex(scr, "Version 0.0.1:"), strings.LastIndex(scr, "Version 0.0.2:"); i < 0 || j < i {
-		t.Fatalf("All versions:\n%s", scr)
-	}
-	// Esc adds nothing.
+	f.lacks("  0.1.0 ")
+	f.lacks("You updated from")
+	f.lacks("Everything new")
+	// Enter: the version's items under Features, Other changes, Fixes.
 	n := len(f.m.s.Items())
-	f.command("/release-notes")
+	f.key("enter")
+	f.mustContain("  0.0.3\n\n    Features\n  ❯ ● Added the zebra setting\n\n    Other changes\n    ● Improved start-up time\n\n    Fixes\n    ● Windows: Fixed a crash at start\n    ● Fixed the zebra crossing",
+		"↑/↓ to navigate · esc to go back")
+	f.key("down")
+	f.mustContain("  ❯ ● Improved start-up time")
+	f.key("esc") // back to the list
+	f.mustContain("❯ 0.0.3   1 feature")
+	// One item: nothing to navigate.
+	f.key("down")
+	f.key("enter")
+	f.mustContain("  0.0.2\n\n    Other changes\n  ❯ ● Second.", "esc to go back")
+	f.lacks("to navigate")
+	f.key("esc")
+	// Typing searches the items of every version.
+	f.typeText("zebra")
+	f.mustContain("⌕ zebra", "    0.0.3\n  ❯ ● Added the zebra setting\n    ● Fixed the zebra crossing", "↓ to navigate · esc to clear")
+	f.lacks("Improved start-up")
+	f.key("down") // the focus moves to the matches
+	f.mustContain("↑/↓ to navigate · esc to clear")
+	f.typeText("x")
+	f.mustContain("No changes match", "esc to clear")
+	f.key("esc") // clears the search
+	f.mustContain("⌕ type to search", "  0.0.1   1 feature")
+	if f.topID() != changelog.ID {
+		t.Fatal("Esc on a search closed the dialog")
+	}
 	f.key("esc")
 	if f.topID() != "" || len(f.m.s.Items()) != n {
-		t.Fatal("Esc added a notice or left the picker open")
+		t.Fatal("Esc left the dialog open or added a notice")
 	}
 	// No notes: the changelog link.
 	releaseNotes = "# Changelog\n"
-	f.command("/release-notes")
+	f.command("/changelog")
 	f.mustContain("∷ See the full changelog at:", "https://github.com/jymchng/sxh/blob/main/CHANGELOG.md")
 }
 
-// Claude Code 2.1.341 (live, cc-rn-long): a long list is windowed to the
-// pane, "↓ N more" under it, and follows the cursor.
-func TestReleaseNotesLongListScrolls(t *testing.T) {
-	old := releaseNotes
+// After an update: `Everything new` first, and the separator above the
+// version the user updated from. A later start keeps the separator and
+// drops `Everything new`.
+func TestChangelogAfterUpdate(t *testing.T) {
+	withChangelog(t, sampleChangelog, "0.0.1", true)
+	f := plainCfg(t)
+	f.send(tea.WindowSizeMsg{Width: 80, Height: 40})
+	f.command("/changelog")
+	f.mustContain("❯ Everything new   1 feature · 2 fixes · 2 other changes", "  0.0.3            1 feature · 2 fixes · 1 other change",
+		"  0.0.2            1 change\n    ──── You updated from 0.0.1 ──", "  0.0.1            1 feature")
+	f.key("enter")
+	f.mustContain("  Everything new\n\n    Features\n  ❯ ● Added the zebra setting\n\n    Other changes\n    ● Improved start-up time\n    ● Second.\n\n    Fixes")
+	f.key("esc")
+	f.key("esc")
+	changelogSeen = func() (string, bool) { return "0.0.1", false }
+	changelogUpdated = false
+	f.command("/changelog")
+	f.mustContain("❯ 0.0.3   1 feature", "──── You updated from 0.0.1 ──")
+	f.lacks("Everything new")
+}
+
+// A long list is windowed to the pane, "↓ N more" under it, and follows
+// the cursor; so do a version's items ("↑ N more").
+func TestChangelogLongListScrolls(t *testing.T) {
 	var b strings.Builder
 	for i := 60; i > 0; i-- {
 		fmt.Fprintf(&b, "## 0.1.%d\n\n- item of 0.1.%d\n\n", i, i)
 	}
-	releaseNotes = b.String()
-	t.Cleanup(func() { releaseNotes = old })
+	b.WriteString("## 0.0.9\n\n")
+	for i := 0; i < 40; i++ {
+		fmt.Fprintf(&b, "- Fixed thing %d\n", i)
+	}
+	withChangelog(t, b.String(), "", false)
 	f := plainCfg(t)
 	f.send(tea.WindowSizeMsg{Width: 80, Height: 30})
-	f.command("/release-notes")
-	f.mustContain("All versions     60 versions", "more", "↑/↓ to navigate · enter to view · esc to close")
-	if strings.Contains(f.screen(), "Version 0.1.1 ") {
+	f.command("/changelog")
+	f.mustContain("❯ 0.1.60   1 change", " more", "↑/↓ to navigate · enter to view · esc to close")
+	if strings.Contains(f.screen(), "0.0.9 ") {
 		t.Fatalf("the whole list is shown:\n%s", f.screen())
 	}
 	for i := 0; i < 60; i++ {
 		f.key("down")
 	}
-	f.mustContain("❯ Version 0.1.1 ", "↑ ")
+	f.mustContain("❯ 0.0.9    40 fixes")
+	f.key("enter")
+	f.mustContain("  ❯ ● Fixed thing 0", "↓ ", " more")
+	for i := 0; i < 39; i++ {
+		f.key("down")
+	}
+	f.mustContain("  ❯ ● Fixed thing 39", "↑ ")
 }
 
 func TestReleaseNotesParseTheRepositoryChangelog(t *testing.T) {
@@ -977,9 +1042,6 @@ func TestReleaseNotesParseTheRepositoryChangelog(t *testing.T) {
 	got := parseReleaseNotes("## v1.2.0 — 2026-01-01 — x\n\n### Added\n- **A** first\n  wrapped.\n- B\n\n## v1.10.0 — y\n- C\n")
 	if len(got) != 2 || got[0].version != "1.10.0" || strings.Join(got[1].items, "|") != "**A** first wrapped.|B" {
 		t.Fatalf("parse: %+v", got)
-	}
-	if releaseVersionText(got[1]) != "Version 1.2.0:\n· **A** first wrapped.\n· B" {
-		t.Fatalf("text %q", releaseVersionText(got[1]))
 	}
 }
 
@@ -1114,7 +1176,7 @@ func TestSettingsCommandsAreListed(t *testing.T) {
 			have[it.Name] = true
 		}
 	}
-	for _, name := range []string{"config", "theme", "statusline", "release-notes", "feedback"} {
+	for _, name := range []string{"config", "theme", "statusline", "changelog", "feedback"} {
 		if !have[name] {
 			t.Errorf("/%s is not available", name)
 		}

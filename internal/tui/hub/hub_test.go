@@ -375,6 +375,15 @@ func TestRowsTaskToolAndInbound(t *testing.T) {
 			t.Errorf("missing %q:\n%s", want, out)
 		}
 	}
+	// Expanded (ctrl+o): Claude Code's form, `› Message from <name>`
+	// with no `@`, relation or hint, then the whole text two columns in
+	// (knowledge 06 "The expanded form of a subagent's message").
+	f.item("m2", "t1", state.ItemInbound, map[string]any{"message_id": "m2", "from_label": "general-purpose", "relation": "child", "text": "## Report\n\nAll done."})
+	out = f.render(80, true)
+	if !strings.Contains(out, "› Message from general-purpose\n  ## Report\n\n  All done.") || strings.Contains(out, "Message from @general-purpose") ||
+		strings.Contains(out, "general-purpose (subagent)") {
+		t.Errorf("expanded message:\n%s", out)
+	}
 }
 
 func TestRowsScheduleAndGoal(t *testing.T) {

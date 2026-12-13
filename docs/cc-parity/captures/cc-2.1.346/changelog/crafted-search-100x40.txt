@@ -1,0 +1,40 @@
+
+ ▐▛███▛█   Claude Code v2.1.346
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /tmp/gwp6-probe/proj
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔ scroll wheel is sending arrow keys · pageup/pagedown to scroll ▔
+  Changelog
+
+  ⌕ zeb
+
+    2.1.346
+  ❯ ● Added a01 plain zebra
+    ● Fixed a07 plain zebra code
+
+    2.1.344
+    ● Improved c01 only other zebra and a very long line that should wrap somewhere near the
+      right edge of the dialog because it has many many words in it, more than fit
+
+  Some versions may be missing. See
+  https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md
+
+  ↓ to navigate · esc to clear

@@ -296,9 +296,15 @@ const GateAgentFork daemonlink.Gate = "agent_fork_directive"
 
 func init() { daemonlink.RegisterGate(GateAgentFork, []string{"agent.fork"}) }
 
-// btwFork is the panel's f, as Claude Code 2.1.337 outside coordinator
-// mode: a forked subagent gets the conversation, the side question and
-// its answer, and the question as its directive. Its outcome is a system
+// btwFork is the panel's f, as Claude Code outside coordinator mode: a
+// forked subagent gets the conversation, the side answer and the side
+// question as its directive. The client sends the question and its
+// answer as extra_messages and the question as the directive; sxh-daemon
+// sees the question repeated and sends it once (D346-26: 2.1.337 asked
+// the fork twice). 2.1.346's fork request (captures
+// cc-2.1.346/gap-wave-p4/btw.requests.jsonl, strings S346-31) has the
+// directive, the answer, then "Pick up from the /btw answer above
+// rather than answering again. …", which the daemon builds. Its outcome is a system
 // line: `⑂ forked <name> (<id4>)`, `Nothing to fork yet. Send a message
 // first.`, or `Couldn't fork: <error>`.
 func (m *Model) btwFork(q, a string) tea.Cmd {

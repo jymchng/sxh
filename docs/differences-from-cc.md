@@ -571,6 +571,23 @@ mirror).
   the daemon, which stops the background agents; Claude Code does it in
   the print loop.
 - **The agents view's notification title** is "sxh".
+- **`/plan` writes a plan for review in the terminal** (owner decision
+  OWN-044). Claude Code 2.1.346 opens such plans in a sidebar of its
+  desktop and IDE hosts; its terminal `/plan` enters plan mode. sxh's
+  `/plan [description]` asks for the plan in the session's plan file and
+  shows a `Start the plan` prompt: `[ Start ]` starts it, `Comment on
+  the plan` sends a comment (`On the plan: …`, with Claude Code's
+  sidebar instructions) and shows the edited plan again, Esc closes. The
+  sidebar comments on one line of the plan; sxh's comment is on the
+  whole plan. The switch is `sxhTui.planSidebar` (default on; `false`
+  gives plan mode), the /config row `Plans for review`, with Claude
+  Code's description: Claude Code's own setting name is not known.
+- **`/tasks` agent detail: a `Status` row while the agent waits for the
+  person** (`Status: waiting for approval` or `waiting for an answer`).
+  Claude Code 2.1.346's detail view of a running agent has no `Status`
+  row (live, `docs/cc-parity/captures/cc-2.1.346/agent-detail`); an agent
+  waiting for a permission answer was not probed. sxh keeps the row for
+  that one state, because the daemon lets a background agent ask.
 - **A subagent gets no list of its siblings at start**: Claude Code
   2.1.337 has no such text outside agent teams, which sxh does not have.
 

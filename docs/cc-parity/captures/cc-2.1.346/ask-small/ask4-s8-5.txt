@@ -1,0 +1,8 @@
+
+────────────────────────────────────────────────────────────────────────────────
+  Ask · Approach
+
+  Which approach should we take for the migration?
+  ❯ 5. Type something else
+  +4 more options
+  ↑/↓ to navigate · enter to submit · ctrl+g to edit in Vim · esc to cancel

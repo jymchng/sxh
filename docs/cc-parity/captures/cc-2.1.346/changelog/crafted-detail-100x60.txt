@@ -1,0 +1,60 @@
+
+ ▐▛███▛█   Claude Code v2.1.346
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /tmp/gwp6-probe/proj
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Changelog
+
+  2.1.346
+
+    Features
+  ❯ ● Added a01 plain
+    ● Added for mods: a04 colon after
+    ● Add a12 something
+    ● Adds a17
+    ● New a19 thing
+    ● Added a20 **bold** and [link](https://example.com) and code
+    ● Added a27 Fixed both
+    ● [VSCode] Added a02 bracket prefix
+    ● Foo: Added a03 colon prefix
+    ● [VSCode] Added a05 suggested tasks in the new look: Claude can suggest
+    ● Self-hosted runner: Added a15
+
+    Other changes
+    ● Improved a08 the Added thing
+    ● Changed a10 something that was Fixed
+    ● Now Added a14 later
+    ● Removed a23
+    ● Deprecated a24
+    ● Security: a25
+    ● [VSCode] Fixed a06 dialogs: text typed
+    ● Windows: Improved a22
+
+    Fixes
+    ● Fixed a07 plain
+    ● fixed a11 lower
+    ● Fix a13 something
+    ● Fixes a18
+    ● Fixed a21 dialogs: a second sentence. Another.
+    ● Fixed a26 with a
+    ● Foo bar baz: Fixed a09
+    ● [VSCode] Foo: Fixed a16
+
+  ↑/↓ to navigate · esc to go back

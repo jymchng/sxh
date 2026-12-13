@@ -1104,14 +1104,19 @@ func TestTUI5ChildViewInputAndReturn(t *testing.T) {
 	if f.m.s.ID() != "ses-c1" {
 		t.Fatal("esc with text in the composer left the child's view")
 	}
+	// Esc on a child that does not run returns to main (Claude Code
+	// 2.1.337 RKe, live 2.1.346 esc-ctrlc-table f2), with its draft.
 	f.m.comp.SetValue("")
 	f.key("esc")
-	f.key("esc")
-	if f.m.s.ID() != "ses-c1" || childView(f.m) == nil {
-		t.Fatalf("esc on an idle child left its view: %s", f.m.s.ID())
+	if f.m.s.ID() != "ses-1" || childView(f.m) != nil {
+		t.Fatalf("esc on an idle child did not return to main: %s", f.m.s.ID())
 	}
-	if f.m.dlg.Len() != 1 {
-		t.Fatalf("esc on an idle child opened something:\n%s", f.screen())
+	if f.m.comp.Value() != "draft for main" {
+		t.Fatalf("parent draft lost on esc: %q", f.m.comp.Value())
+	}
+	f.run(f.m.viewChild("ses-c1"), 0)
+	if f.m.s.ID() != "ses-c1" || childView(f.m) == nil {
+		t.Fatalf("not viewing the child again: %s", f.m.s.ID())
 	}
 	// /back (not advertised) returns with the parent's draft.
 	f.typeText("/back")

@@ -277,6 +277,7 @@ func TestCompactBusyAndNothing(t *testing.T) {
 		"session_busy":       "Can't compact while a turn is running",
 		"nothing_to_compact": "messages to compact",
 		"boom":               "Error during compaction: boom",
+		"history: the model returned an empty summary": CompactNoSummaryText,
 	} {
 		f := contextFixture(t)
 		f.link.Handle("session.compact", func(any) (any, error) {
@@ -453,6 +454,10 @@ func TestCompactionItemAndAutoFooter(t *testing.T) {
 	}
 	f.emit(f.eph("session.compacting", map[string]any{"session_id": "ses-1", "automatic": true, "phase": "failed", "error": "model overloaded"}))
 	f.mustContain("Auto-compaction failed: model overloaded")
+	// S346-12: a requested compaction that got no summary text.
+	f.emit(f.eph("session.compacting", map[string]any{"session_id": "ses-1", "automatic": false, "phase": "failed", "error": "history: the model returned an empty summary"}))
+	f.mustContain("sxh didn't write a summary. Your conversation is unchanged. Try again.")
+	f.lacks("Auto-compaction failed")
 }
 
 // SESS-27: a model row priced with a configured multiplier says so.

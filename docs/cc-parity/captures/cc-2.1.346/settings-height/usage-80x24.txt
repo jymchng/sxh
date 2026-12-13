@@ -1,0 +1,24 @@
+
+✻ Sautéed for 2s · done 5:55 AM
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Settings  Status   Config   Usage   Stats
+
+  Session
+  Estimated cost:         $0.0014
+  Total duration (API):   3s
+  Total duration (wall):  16s
+  Total code changes:     0 lines added, 0 lines removed
+  Usage by model:
+  claude-haiku-5-5:       100 input, 50 output, 0 cache read, 0 cache write
+                          ($0.0000)
+  claude-opus-5-5:        100 input, 50 output, 0 cache read, 0 cache write
+                          ($0.0014)
+  Prompt cache (main):    1 request · 0% of input tokens from cache · no
+                          misses · no prompt caching reported by the API
+
+  ←/→ to switch · esc to close
+
+
+
+
+

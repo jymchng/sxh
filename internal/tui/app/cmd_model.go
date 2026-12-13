@@ -735,16 +735,57 @@ func modelNotAvailable(name string) string {
 	return "Model '" + name + "' is not available. Your organization restricts model selection."
 }
 
+// switchModel is the typed `/model <name> [effort]`. A switch to another
+// model while the prompt cache is warm asks first (Claude Code's typed
+// route draws JIe kind "model": `Switch model?`); "No, go back" records
+// "Kept model as `X`" as a system line.
 func (m *Model) switchModel(args string, l modelList) tea.Cmd {
+	f := strings.Fields(args)
+	name := f[0]
+	allow := m.availableModels()
+	if name != "default" && !allow.allowsName(name, l) {
+		text := modelNotAvailable(name)
+		return m.record("model", args, text, recSystem, toastFallback(text, 6*time.Second))
+	}
+	if target, changes := m.typedModelTarget(name, l); changes && m.cacheMissAsks() {
+		return m.confirmCacheMiss("model", target, false, func(m *Model) tea.Cmd {
+			return m.switchModelNow(args, l)
+		}, func(m *Model) tea.Cmd {
+			kept := m.currentModelLabel()
+			m.showMidTurn("Kept model as " + kept)
+			return m.record("model", args, "Kept model as "+codeSpan(kept), recSystem, toastFallback("Kept model as "+kept, 4*time.Second))
+		})
+	}
+	return m.switchModelNow(args, l)
+}
+
+// typedModelTarget names the model a typed `/model <name>` switches to
+// as the question shows it, and reports whether it differs from the
+// model in use. An unknown name is left to the daemon to judge: it
+// counts as a change.
+func (m *Model) typedModelTarget(name string, l modelList) (string, bool) {
+	curP, curM := state.EffectiveModel(m.s)
+	if l.Session != nil && l.Session.Model != "" {
+		curP, curM = l.Session.Provider, l.Session.Model
+	}
+	if name == "default" {
+		shown := headerModelName(l.Models, l.Default.Provider, l.Default.Model) + " (default)"
+		return shown, l.Default.Model != curM || (l.Default.Provider != "" && curP != "" && l.Default.Provider != curP)
+	}
+	info, ok := findModelRef(l, name)
+	if !ok {
+		return name, name != curM
+	}
+	return displayName(info), info.Model != curM || (info.Provider != "" && curP != "" && info.Provider != curP)
+}
+
+// switchModelNow applies a typed switch (after the cache-miss question,
+// when one was asked).
+func (m *Model) switchModelNow(args string, l modelList) tea.Cmd {
 	f := strings.Fields(args)
 	name := f[0]
 	if name == "default" {
 		return m.resetModel(args, l)
-	}
-	allow := m.availableModels()
-	if !allow.allowsName(name, l) {
-		text := modelNotAvailable(name)
-		return m.record("model", args, text, recSystem, toastFallback(text, 6*time.Second))
 	}
 	changes := map[string]any{"model": name}
 	if !m.gate(string(daemonlink.GateModelRef)) {

@@ -3,6 +3,7 @@ package workspace
 import (
 	"bytes"
 	"context"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -65,6 +66,7 @@ func (w *Workspace) mentionFiles(ctx context.Context, opts ListOptions) (ListRes
 	if err := ctx.Err(); err != nil {
 		return ListResult{}, err
 	}
+	paths = dedupe(append(paths, configIndex(opts.ConfigRoots)...))
 	var out []FileEntry
 	for _, p := range mentionSearch(paths, q, limit) {
 		e := FileEntry{Path: p, Kind: KindFile}
@@ -162,6 +164,58 @@ func mentionIndex(ctx context.Context, root string, ignored bool) ([]string, boo
 	}
 	files, cut, _ := walkFiles(ctx, root, DefaultMaxFiles, DefaultWalkBudget)
 	return dedupe(append(files, dirsOf(files)...)), cut
+}
+
+// configDirs are the folders of a configuration root whose markdown
+// files Claude Code adds to the "@" index (2.1.337 Qmd; live 2.1.346,
+// captures cc-2.1.346/mention-outside-cwd: `@zzprobe` lists
+// `<home>/.claude/skills/zzprobe/` and `.../zzprobe/SKILL.md`, while a
+// file elsewhere outside the working directory is not offered).
+var configDirs = []string{"commands", "agents", "output-styles", "skills", "workflows", "routines"}
+
+// configIndexMax bounds the configuration files indexed.
+const configIndexMax = 2000
+
+// configIndex lists, with absolute paths, the markdown files under the
+// configDirs of each root and the directories that hold them (up to the
+// configDirs folder itself), directories with a trailing slash.
+func configIndex(roots []string) []string {
+	var files, dirs []string
+	seen := map[string]bool{}
+	for _, root := range roots {
+		if root == "" || !filepath.IsAbs(root) {
+			continue
+		}
+		for _, name := range configDirs {
+			base := filepath.Join(root, name)
+			_ = filepath.WalkDir(base, func(path string, d fs.DirEntry, err error) error {
+				if err != nil {
+					if d != nil && d.IsDir() {
+						return fs.SkipDir
+					}
+					return nil
+				}
+				if len(files) >= configIndexMax {
+					return fs.SkipAll
+				}
+				if d.IsDir() || !strings.EqualFold(filepath.Ext(path), ".md") {
+					return nil
+				}
+				files = append(files, filepath.ToSlash(path))
+				for dir := filepath.Dir(path); len(dir) >= len(base); dir = filepath.Dir(dir) {
+					if k := filepath.ToSlash(dir) + "/"; !seen[k] {
+						seen[k] = true
+						dirs = append(dirs, k)
+					}
+					if dir == base {
+						break
+					}
+				}
+				return nil
+			})
+		}
+	}
+	return append(files, dirs...)
 }
 
 // dirsOf lists the directories of paths (Claude Code's v): for each path

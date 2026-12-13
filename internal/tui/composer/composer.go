@@ -130,6 +130,10 @@ type Submission struct {
 	// Images are the pasted images whose `[Image #N]` chips are in Text.
 	Images []Image
 	Shell  bool // a "!" shell command (Text is the command)
+	// Builtin: the command was picked from a built-in's row of the "/"
+	// menu (Enter on the row, or Tab then Enter): it runs the built-in
+	// even when a skill or custom command has its name.
+	Builtin bool
 }
 
 // Interceptor sees keys before the built-in editing keys. Returning true
@@ -193,6 +197,9 @@ type Model struct {
 	menuMoved     bool // an arrow key moved in the menu since the query changed
 	menuQueryLast string
 	menuDismissed bool
+	// pickedBuiltin is the built-in command whose menu row Tab completed
+	// ("" when none): Enter then runs the built-in.
+	pickedBuiltin string
 	mid           midSlash // the mid-input "/" token of the last edit (menu.go)
 	midOpen       bool     // the mid-input menu had rows after the last edit
 
@@ -952,8 +959,10 @@ func (m *Model) submit(queue bool) Result {
 		m.changed()
 		return Result{Handled: true}
 	}
+	builtin := false
 	if m.MenuOpen() && !m.typedHiddenCommand() {
 		if it, ok := m.selectedItem(); ok {
+			builtin = it.Builtin
 			if it.Unavailable != "" {
 				// The command cannot run, so its text has no further use:
 				// clear it like Ctrl+C (Up restores it). Left in place, the
@@ -993,7 +1002,9 @@ func (m *Model) submit(queue bool) Result {
 		}
 		sub.Command = strings.ToLower(name)
 		sub.Args = strings.TrimSpace(args)
+		sub.Builtin = builtin || (m.pickedBuiltin != "" && m.pickedBuiltin == sub.Command)
 	}
+	m.pickedBuiltin = ""
 	hist := text
 	// The history file keeps the prompt as typed: collapsed pastes stay
 	// placeholders, with their texts beside them.

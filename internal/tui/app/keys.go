@@ -282,17 +282,28 @@ func (m *Model) handlePaste(text string) tea.Cmd {
 	return m.compResult(m.comp.HandlePaste(text))
 }
 
-// ctrlC: interrupt a running turn; else clear a non-empty draft; else arm
-// exit (second press within 800 ms exits). Design §5.1.
+// ctrlC follows Claude Code's Esc and Ctrl+C table (2.1.337 avo/JH, live
+// 2.1.346: docs/cc-parity/captures/cc-2.1.346/esc-ctrlc-table), first
+// match wins: stop the viewed agent and return to main; stop the turn;
+// take the queued prompts back for editing; cancel a wake-up; clear the
+// draft; stop a running "!" command; stop the background agents (and arm
+// exit); else arm exit (a second press within 800 ms exits). Design §5.1.
 func (m *Model) ctrlC() tea.Cmd {
 	if !m.ctrlCAt.IsZero() && m.now.Sub(m.ctrlCAt) < doublePress {
 		return quit
 	}
+	var with tea.Cmd
 	if !m.tooSmall() {
+		if childView(m) != nil { // stop-viewed-agent
+			return m.stopViewedAgent()
+		}
 		if t := m.s.ActiveTurn(); t != nil && m.o.Role.CanSubmit() {
 			m.ctrlCAt = m.now
 			m.noteStopKey()
 			return m.interrupt()
+		}
+		if cmd, ok := m.editQueued(); ok {
+			return cmd
 		}
 		// A pending wake-up goes first, draft or not (wakeup_interrupt.go).
 		if cmd, ok := m.ctrlCWakeup(); ok {
@@ -303,10 +314,48 @@ func (m *Model) ctrlC() tea.Cmd {
 			m.noteStopKey()
 			return nil
 		}
+		if cmd, ok := m.cancelShell(); ok { // stop-tool-call
+			m.noteStopKey()
+			return cmd
+		}
+		// stop-background-work: the agents stop and the press still arms
+		// exit (live: `ctrl+c again to exit` under the stopped rows).
+		with = m.stopBackgroundAgents()
 	}
 	m.ctrlCAt = m.now
 	m.toasts.ShowFooter("Press Ctrl-C again to exit", m.now, doublePress)
-	return nil
+	return with
+}
+
+// stopViewedAgent is Ctrl+C in an agent's view: the agent stops when it
+// runs, and the view returns to main (Claude Code's stop-viewed-agent:
+// `dN(agent)` then `M9`, the exit from the view).
+func (m *Model) stopViewedAgent() tea.Cmd {
+	var stop tea.Cmd
+	if m.s.ActiveTurn() != nil && m.o.Role.CanSubmit() {
+		stop = m.interrupt()
+	}
+	m.noteStopKey()
+	back := m.returnToParent()
+	if stop == nil {
+		return back
+	}
+	return tea.Batch(stop, back)
+}
+
+// editQueued is Claude Code's edit-queued-prompts: with no turn running
+// and an empty draft, Esc or Ctrl+C takes the queued prompts back into
+// the composer.
+func (m *Model) editQueued() (tea.Cmd, bool) {
+	if m.s.ActiveTurn() != nil || !m.comp.Empty() || !m.o.Role.CanSubmit() || m.comp.Disabled() != "" {
+		return nil, false
+	}
+	refs := m.queuedRefs()
+	if len(refs) == 0 {
+		return nil, false
+	}
+	m.noteStopKey()
+	return m.takeBack(refs), true
 }
 
 func (m *Model) ctrlD() tea.Cmd {
@@ -319,7 +368,10 @@ func (m *Model) ctrlD() tea.Cmd {
 }
 
 // escape implements the Esc stack (design §5.5; modal panes handled their
-// own Esc before this).
+// own Esc before this). From the running turn on it follows Claude Code's
+// table (see ctrlC): stop the turn, take the queued prompts back, clear
+// the draft, stop a running "!" command, cancel a wake-up. An agent's
+// view owns its Esc (childMarker.Escape).
 func (m *Model) escape() tea.Cmd {
 	if m.comp.Escape() { // history search, a menu, an empty "!" command
 		return nil
@@ -347,8 +399,7 @@ func (m *Model) escape() tea.Cmd {
 		m.noteStopKey()
 		return m.interrupt()
 	}
-	if cmd, ok := m.cancelShell(); ok { // a running "!" command (shell.go)
-		m.noteStopKey()
+	if cmd, ok := m.editQueued(); ok {
 		return cmd
 	}
 	if !m.comp.Empty() {
@@ -362,6 +413,10 @@ func (m *Model) escape() tea.Cmd {
 		m.escAt = m.now
 		m.toasts.Show("esc again to clear", m.now, doublePress)
 		return nil
+	}
+	if cmd, ok := m.cancelShell(); ok { // a running "!" command (shell.go)
+		m.noteStopKey()
+		return cmd
 	}
 	// A pending wake-up is cancelled (wakeup_interrupt.go).
 	if cmd, ok := m.escWakeup(); ok {

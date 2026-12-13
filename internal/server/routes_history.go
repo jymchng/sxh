@@ -154,11 +154,15 @@ func historyRoutes(s *Server) []RouteSpec {
 				if bad == nil {
 					bad = []string{}
 				}
-				list = append(list, map[string]any{
+				row := map[string]any{
 					"turn_id": c.TurnID, "input": c.Input, "input_preview": c.InputPreview, "source": c.Source,
 					"status": c.Status, "has_prompt": c.HasPrompt, "first_seq": c.FirstSeq, "last_seq": c.LastSeq,
 					"files_changed": files, "unrestorable": bad, "created_at": c.CreatedAt,
-				})
+				}
+				if c.Restore != nil {
+					row["restore"] = c.Restore
+				}
+				list = append(list, row)
 			}
 			return map[string]any{"checkpoints": list}, nil
 		})},

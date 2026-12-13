@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -39,6 +40,56 @@ type Checkpoint struct {
 	FilesChanged []string          `json:"files_changed"`
 	Unrestorable []json.RawMessage `json:"unrestorable"`
 	CreatedAt    time.Time         `json:"created_at"`
+	// Restore is what restoring the code to this point would change now
+	// (nil from a daemon that does not measure it).
+	Restore *RestoreStats `json:"restore"`
+}
+
+// RestoreStats are session.checkpoints' restore counts: the files that
+// differ now from the checkpoint, the lines added and removed since, the
+// changed paths without a pre-image, and whether a read failed.
+type RestoreStats struct {
+	Files        []string `json:"files"`
+	Added        int      `json:"added"`
+	Removed      int      `json:"removed"`
+	Unrestorable int      `json:"unrestorable"`
+	Unknown      bool     `json:"unknown"`
+}
+
+// Counts is Claude Code's ` +A -R` after a file count or before `in
+// <file>` (a zero side is left out; "" when both are zero).
+func (r *RestoreStats) Counts() string {
+	out := ""
+	if r != nil && r.Added > 0 {
+		out += " +" + strconv.Itoa(r.Added)
+	}
+	if r != nil && r.Removed > 0 {
+		out += " -" + strconv.Itoa(r.Removed)
+	}
+	return out
+}
+
+// codeNote is the code part of a checkpoint's row, as Claude Code
+// writes it: `No code changes`, `<file> +A -R`, `N files changed +A -R`,
+// with `, can't restore N more` for changed paths that have no
+// pre-image, or `Code changes unknown` when the files could not be
+// compared.
+func (r *RestoreStats) codeNote() string {
+	note := ""
+	switch n := len(r.Files); {
+	case n == 0 && (r.Unknown || r.Unrestorable > 0):
+		return "Code changes unknown"
+	case n == 0:
+		return "No code changes"
+	case n == 1:
+		note = kit.Clean(filepath.Base(r.Files[0])) + r.Counts()
+	default:
+		note = fmt.Sprintf("%d files changed", n) + r.Counts()
+	}
+	if r.Unrestorable > 0 {
+		note += fmt.Sprintf(", can't restore %d more", r.Unrestorable)
+	}
+	return note
 }
 
 // Prompt is the checkpoint's prompt for display (one line).
@@ -152,10 +203,12 @@ func (p *Picker) Height(env dialogs.Env, w int) int {
 // detail is a checkpoint's second line.
 func detail(c Checkpoint) string {
 	var parts []string
-	switch n := len(c.FilesChanged); n {
-	case 0:
+	switch n := len(c.FilesChanged); {
+	case c.Restore != nil:
+		parts = append(parts, c.Restore.codeNote())
+	case n == 0:
 		parts = append(parts, "No code changes")
-	case 1:
+	case n == 1:
 		parts = append(parts, kit.Clean(filepath.Base(c.FilesChanged[0])))
 	default:
 		parts = append(parts, fmt.Sprintf("%d files changed", n))

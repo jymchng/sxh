@@ -1,0 +1,30 @@
+
+ ▐▛███▛█   Claude Code v2.1.346
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /tmp/gwp6a/ws
+
+
+❯ cap-ask2 go
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Color   Fruits   Submit
+
+  Which color do you prefer?
+  ❯ 1. Red
+       A warm color
+    2. Green
+       A calm color
+    3. Blue
+       A cool color
+    4. Type something else
+
+  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel

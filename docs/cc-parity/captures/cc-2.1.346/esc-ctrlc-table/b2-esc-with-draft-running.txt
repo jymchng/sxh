@@ -1,0 +1,26 @@
+ ▐▛███▛█   Claude Code v2.1.346
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /tmp/probe/proj
+❯ cap-slow go
+● word word word word word word word word word word word word word word word word word word word word word word word
+  word word word
+∷ Interrupted · What should Claude do instead?
+❯ queued prompt one
+● word word word word word word word word word word word word word word word word word word word word word word word
+  word word word word word word word word word word word word word word word word word word word word word word word
+  word word word word word word word word word word word word word word word word word word word word word word word
+  word word word word word word word word word word word word word word word word word word word word word word word
+  word word word word word word word word word word word word word word word word word word word word word word word
+  word word word word word word word word word word word word word word word word word word word word word word word
+  word word word word word word word word word word word word word word word word word word word word word word word
+  word word word word word word word word word word word word word word word word word word word word word word word
+  word
+∷ Interrupted · What should Claude do instead?
+❯ queued prompt two
+● word word word word word word word word word word word word word word word word word word word word word word word
+  word word word word word word
+∷ Interrupted · What should Claude do instead?
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ draft text
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

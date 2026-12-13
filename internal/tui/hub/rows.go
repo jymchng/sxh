@@ -837,12 +837,32 @@ func taskNotificationRows(text string, c transcript.RenderCtx) []string {
 
 // ---- messages ----
 
-// renderInbound renders a delivered agent message (messaging 29, 30):
-// `› Message from @<name> · <preview> (ctrl+o to expand)`.
+// renderInbound renders a delivered agent message (messaging 29, 30).
+// Collapsed it is one row, `› Message from @<name> · <preview> (ctrl+o
+// to expand)` (MSG-14: the first line is always shown). Expanded
+// (ctrl+o) it is Claude Code's form (2.1.337 `VR`, seen in a 2.1.336
+// transcript): a dim `› Message from <name>` with no `@`, no relation
+// and no hint, then the whole text wrapped two columns in. The name
+// falls back to `agent`.
 func renderInbound(it *state.Item, c transcript.RenderCtx) []string {
 	th, g := c.O.Theme, c.O.Glyphs
 	m := it.Inbound()
 	from := nonEmpty(m.FromLabel, m.FromSession)
+	text := strings.TrimSpace(term.Sanitize(m.Text, term.Prose))
+	lines := strings.Split(text, "\n")
+	if c.O.Detailed {
+		out := []string{th.Render(theme.Subtle, term.TruncateWith(g.Message+" Message from "+nonEmpty(clean(from), "agent"), c.W, g.Ellipsis))}
+		for _, l := range lines {
+			if strings.TrimSpace(l) == "" {
+				out = append(out, "")
+				continue
+			}
+			for _, w := range term.Wrap(l, max(c.W-2, 10)) {
+				out = append(out, "  "+w)
+			}
+		}
+		return out
+	}
 	rel := ""
 	switch m.Relation {
 	case "parent":
@@ -850,20 +870,9 @@ func renderInbound(it *state.Item, c transcript.RenderCtx) []string {
 	case "child":
 		rel = " (subagent)"
 	}
-	text := strings.TrimSpace(term.Sanitize(m.Text, term.Prose))
-	lines := strings.Split(text, "\n")
 	head := th.Render(theme.Accent, g.Message) + " " + th.RenderMerged("Message from @"+clean(from)+rel, theme.TextStrong)
-	if c.O.Detailed || (len(lines) == 1 && term.Width(head)+term.Width(lines[0])+3 <= c.W) {
-		if !c.O.Detailed {
-			return []string{head + " " + th.Render(theme.Subtle, g.Sep) + " " + lines[0]}
-		}
-		out := []string{head}
-		for _, l := range lines {
-			for _, w := range term.Wrap(l, max(c.W-transcript.ResultIndent, 10)) {
-				out = append(out, indent()+w)
-			}
-		}
-		return out
+	if len(lines) == 1 && term.Width(head)+term.Width(lines[0])+3 <= c.W {
+		return []string{head + " " + th.Render(theme.Subtle, g.Sep) + " " + lines[0]}
 	}
 	tail := " (ctrl+o to expand)"
 	avail := c.W - term.Width(head) - 3 - term.Width(tail)

@@ -137,7 +137,11 @@ func TestBtwForkAndGates(t *testing.T) {
 		Extra     []map[string]string `json:"extra_messages"`
 	}
 	lastParams(t, f.link, "agent.fork", &p)
-	if p.Directive != "what does Add do?" || len(p.Extra) != 2 || p.Extra[1]["role"] != "assistant" || p.Extra[1]["text"] != "Add returns a+b." {
+	// D346-26: the question and its answer, and the question as the
+	// directive, which tells sxh-daemon to send the question once and
+	// the pick-up reminder (S346-31).
+	if p.Directive != "what does Add do?" || len(p.Extra) != 2 || p.Extra[0]["role"] != "user" || p.Extra[0]["text"] != "what does Add do?" ||
+		p.Extra[1]["role"] != "assistant" || p.Extra[1]["text"] != "Add returns a+b." {
 		t.Fatalf("agent.fork %+v", p)
 	}
 	if f.m.dlg.Get(btw.ID) != nil {

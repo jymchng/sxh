@@ -1,0 +1,13 @@
+ ▐▛███▛█   Claude Code v2.1.346
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /tmp/probe/proj
+› From main
+❯ sub-slow go: write many words
+✽ Honking… (44s · ↓ 350 tokens)
+  ⎿  Tip: Say "fan out subagents" to run work in parallel
+────────────────────────────────────────────────────────────────────────────────────────────────────────── Slow helper ─
+❯ Message @general-purpose…
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ accept edits on (shift+tab to cycle) · esc to stop · ↓ to manage
+  ◯ main
+  ● general-purpose  Slow helper                                                                    46s · ↑ 368 tokens

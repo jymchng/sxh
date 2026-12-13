@@ -799,3 +799,49 @@ func TestMentionQuotedWhenPlainWouldNotNameIt(t *testing.T) {
 		t.Errorf("a quoted token stays quoted: %s", got)
 	}
 }
+
+// D346-16 (Claude Code 2.1.346, live: captures
+// cc-2.1.346/builtin-vs-skill): a skill and a built-in command of one
+// name are both listed, the skill first. The typed name, and Enter on
+// the skill's row, submit the name as typed; Enter on the built-in's
+// row, or Tab on it and then Enter, mark the submission Builtin.
+func TestBuiltinAndSkillOfOneNameAreBothListed(t *testing.T) {
+	mk := func() *Model {
+		m := newTest(t)
+		m.opts.Commands = func() []MenuItem { return []MenuItem{{Name: "help", Description: "Show help and available commands"}} }
+		m.AddMenuSource(func() []MenuItem { return []MenuItem{{Name: "help", Description: "Probe skill", Source: "user"}} })
+		return m
+	}
+	m := mk()
+	typeText(m, "/hel")
+	view := strings.Join(stripAll(m.MenuView(80, 6)), "\n")
+	i, j := strings.Index(view, "Probe skill"), strings.Index(view, "Show help and available commands")
+	if i < 0 || j < i || strings.Count(view, "/help") != 2 {
+		t.Fatalf("both rows, the skill first:\n%s", view)
+	}
+	if r := m.Do(ActionSubmit); r.Submit == nil || r.Submit.Command != "help" || r.Submit.Builtin {
+		t.Fatalf("Enter on the skill's row: %+v", r.Submit)
+	}
+	m = mk()
+	typeText(m, "/hel")
+	press(m, "down")
+	if r := m.Do(ActionSubmit); r.Submit == nil || r.Submit.Command != "help" || !r.Submit.Builtin {
+		t.Fatalf("Enter on the built-in's row: %+v", r.Submit)
+	}
+	m = mk()
+	typeText(m, "/hel")
+	press(m, "down")
+	m.Do(ActionMenuAccept)
+	if m.Value() != "/help " {
+		t.Fatalf("Tab on the built-in's row: %q", m.Value())
+	}
+	if r := m.Do(ActionSubmit); r.Submit == nil || !r.Submit.Builtin {
+		t.Fatalf("Tab then Enter: %+v", r.Submit)
+	}
+	// Typed by hand with the menu closed: the name alone, so the skill.
+	m = mk()
+	m.SetValue("/help ")
+	if r := m.Do(ActionSubmit); r.Submit == nil || r.Submit.Command != "help" || r.Submit.Builtin {
+		t.Fatalf("typed: %+v", r.Submit)
+	}
+}

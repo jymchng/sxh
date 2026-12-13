@@ -65,16 +65,33 @@ type hookProgress struct {
 }
 
 // hookPhase is the activity-line phrase while hooks run for the turn
-// ("" when none do): "<status>… n/m", as Claude Code shows it inside the
-// spinner parentheses.
+// ("" when none do), inside the spinner parentheses. The wording is
+// Claude Code's (2.1.337 jXt): one hook reads "running Stop hook", with
+// no ellipsis and no count; several read "running Stop hooks… <settled>/<n>";
+// a hook's statusMessage replaces the phrase and takes the same count,
+// or a bare "…" when the hook is alone. hook.progress is sent before
+// hook index starts, so index-1 hooks have settled.
 func (m *Model) hookPhase(turnID string) string {
 	p, ok := m.s.Ext(hookProgressKey).(hookProgress)
 	if !ok || (p.TurnID != "" && turnID != "" && p.TurnID != turnID) {
 		return ""
 	}
-	status := kit.Clean(p.Status)
-	if status == "" {
-		status = "running " + kit.Clean(p.Event) + " hooks"
+	count := ""
+	if p.Total > 1 {
+		count = m.g.Ellipsis + " " + strconv.Itoa(max(p.Index-1, 0)) + "/" + strconv.Itoa(p.Total)
 	}
-	return status + m.g.Ellipsis + " " + strconv.Itoa(p.Index) + "/" + strconv.Itoa(p.Total)
+	event := kit.Clean(p.Event)
+	// The daemon's default status is "running <Event> hooks"; anything
+	// else is the hook's own statusMessage.
+	if status := kit.Clean(p.Status); status != "" && status != "running "+event+" hooks" {
+		if count == "" {
+			count = m.g.Ellipsis
+		}
+		return status + count
+	}
+	noun := "hook"
+	if p.Total != 1 {
+		noun = "hooks"
+	}
+	return "running " + event + " " + noun + count
 }

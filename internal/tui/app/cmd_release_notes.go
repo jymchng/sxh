@@ -2,37 +2,46 @@ package app
 
 import (
 	"encoding/json"
-	"fmt"
-	"github.com/sxh-io/sxh/internal/tui/transcript"
+	"flag"
 	"strconv"
 	"strings"
-	"testing"
 
 	tea "charm.land/bubbletea/v2"
 
 	sxh "github.com/sxh-io/sxh"
 	"github.com/sxh-io/sxh/internal/sxhhome"
 	"github.com/sxh-io/sxh/internal/tui/commands"
-	"github.com/sxh-io/sxh/internal/tui/dialogs"
-	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
+	"github.com/sxh-io/sxh/internal/tui/dialogs/changelog"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/tui/transcript"
 	"github.com/sxh-io/sxh/internal/version"
 )
 
-// /release-notes as Claude Code 2.1.337's (module 63749272): a "Release
-// notes" picker whose first row is "All versions" (meta "N versions"),
-// then one "Version X" row per version, newest first (meta "N items").
-// Choosing adds a notice to the conversation, "Version X:" and one
-// "· item" line per note; "All versions" adds every version, oldest
-// first, separated by blank lines. Esc adds nothing. With no notes the
-// notice is "See the full changelog at: <url>".
+// testingRun reports a test binary (the go test flags are registered),
+// without importing the testing package into the client.
+func testingRun() bool { return flag.Lookup("test.v") != nil }
+
+// /changelog (alias /release-notes) as Claude Code 2.1.346's (D345-34,
+// live: docs/cc-parity/captures/cc-2.1.346/changelog): the "Changelog"
+// dialog of internal/tui/dialogs/changelog, with the search field, one
+// row per version with its counts, `Everything new` and the `You
+// updated from X` separator after an update, and a version's items
+// under Features, Other changes and Fixes. Nothing is added to the
+// conversation. With no notes the notice is "See the full changelog at:
+// <url>".
 //
 // The notes are the repository's CHANGELOG.md, embedded at build time by
 // the module root package (CMD-43). Claude Code's parser reads "## "
 // sections, the version before " - " (sxh's headings use " — " and a "v"
 // prefix, both handled), and the "- " lines as items; sxh's bullets wrap,
 // so a bullet's continuation lines are joined to it.
+//
+// ~/.sxh.json keeps Claude Code's two keys: lastReleaseNotesSeen (the
+// version whose notes were shown) and versionBeforeUpdate (the version
+// before the last update, which the separator names). Claude Code moves
+// them at start; sxh moves them when the dialog first opens after an
+// update, and that sxh process offers `Everything new`.
 
 // releaseNotes is the changelog text (tests replace it).
 var releaseNotes = sxh.Changelog
@@ -40,27 +49,46 @@ var releaseNotes = sxh.Changelog
 // releaseNotesURL is sxh's full changelog.
 const releaseNotesURL = "https://github.com/jymchng/sxh/blob/main/CHANGELOG.md"
 
-const releaseNotesID = "release-notes"
+// changelogSeen is what ~/.sxh.json says about the notes: the version
+// the user updated from, and whether this process saw the update.
+// Tests set it.
+var changelogSeen = func() (previous string, updated bool) {
+	if testingRun() && !sxhhome.Overridden() {
+		return "", false
+	}
+	l := sxhhome.Default()
+	if !l.Valid() {
+		return "", false
+	}
+	previous, updated, _ = l.RecordReleaseNotesSeen(version.String())
+	return previous, updated
+}
+
+// changelogUpdated remembers, for this process, that the dialog opened
+// right after an update: `Everything new` stays offered until exit.
+var changelogUpdated bool
 
 func init() {
 	commands.Register(&commands.Command{
-		Name:        "release-notes",
+		Name:        "changelog",
+		Aliases:     []string{"release-notes"},
 		Description: "View release notes",
 		Run: func(h commands.Host, _ string) tea.Cmd {
 			m := h.(host).m
-			// ~/.sxh.json remembers the version whose notes were shown
-			// (lastReleaseNotesSeen), as Claude Code does.
-			if !testing.Testing() || sxhhome.Overridden() {
-				if l := sxhhome.Default(); l.Valid() {
-					_ = l.RecordReleaseNotesSeen(version.String())
-				}
-			}
+			previous, updated := changelogSeen()
+			changelogUpdated = changelogUpdated || updated
 			notes := parseReleaseNotes(releaseNotes)
 			if len(notes) == 0 {
 				m.addGlyphNotice("See the full changelog at: " + releaseNotesURL)
 				return nil
 			}
-			return m.Push(releaseNotesPicker(m, notes))
+			vs := make([]changelog.Version, len(notes))
+			for i, n := range notes {
+				vs[i] = changelog.Version{Version: n.version, Items: n.items}
+			}
+			return m.Push(changelog.New(changelog.Options{
+				Versions: vs, Previous: previous, EverythingNew: changelogUpdated, Less: versionLess,
+			}))
 		},
 	})
 }
@@ -147,52 +175,6 @@ func versionLess(a, b string) bool {
 		}
 	}
 	return false
-}
-
-// releaseVersionText is Claude Code's "Version X:\n· item" block.
-func releaseVersionText(v releaseVersion) string {
-	lines := []string{"Version " + v.version + ":"}
-	for _, it := range v.items {
-		lines = append(lines, "· "+it)
-	}
-	return strings.Join(lines, "\n")
-}
-
-func countOf(n int, word string) string { return fmt.Sprintf("%d %s", n, plural(n, word)) }
-
-func releaseNotesPicker(m *Model, notes []releaseVersion) dialogs.Dialog {
-	opts := []dialogs.Option{{Label: "All versions", Detail: countOf(len(notes), "version"), Value: "all"}}
-	for i, v := range notes {
-		opts = append(opts, dialogs.Option{Label: "Version " + v.version, Detail: countOf(len(v.items), "item"), Value: strconv.Itoa(i)})
-	}
-	sel := dialogs.NewSelect(opts)
-	sel.HideIndexes = true
-	// Claude Code 2.1.341 (live, captures/cc-2.1.341/slash-mz/cc-rn-*):
-	// the counts in a dim column three cells after the longest label,
-	// the list windowed to the pane with "↓ N more".
-	sel.DetailColumn, sel.DetailGap = true, 3
-	return &kit.Menu{
-		PaneID: releaseNotesID, Heading: "Release notes", Sel: sel, Scroll: true,
-		Hint: "↑/↓ to navigate · enter to view · esc to close",
-		Choose: func(o dialogs.Option) tea.Cmd {
-			var text string
-			if o.Value == "all" {
-				var parts []string
-				for i := len(notes) - 1; i >= 0; i-- { // oldest first
-					parts = append(parts, releaseVersionText(notes[i]))
-				}
-				text = strings.Join(parts, "\n\n")
-			} else if i, err := strconv.Atoi(o.Value); err == nil && i < len(notes) {
-				text = releaseVersionText(notes[i])
-			}
-			if text != "" {
-				// "∷ Version X:" and the "· item" lines under it, dim
-				// italics (Claude Code's notice row).
-				m.addGlyphNotice(text)
-			}
-			return dialogs.Close(releaseNotesID, "")
-		},
-	}
 }
 
 // addNotice appends a notice to the conversation, as Claude Code's

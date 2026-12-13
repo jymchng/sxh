@@ -88,7 +88,7 @@ func TestCancelAllPassiveHoldsTheNotice(t *testing.T) {
 	before := h.lastTurn(sid)
 	res, err := h.c.AgentCancelAll(h.ctx, sid, true)
 	want := `Background agent "lone job" was stopped by the user.`
-	if err != nil || len(res.Stopped) != 1 || res.Notice != want {
+	if err != nil || len(res.Stopped) != 1 || res.Notice != want || !res.Row {
 		t.Fatalf("agent.cancel_all: %v %+v", err, res)
 	}
 	h.eventually("run cancelled", func() bool {

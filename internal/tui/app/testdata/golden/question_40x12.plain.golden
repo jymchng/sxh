@@ -3,10 +3,10 @@
 ────────────────────────────────────────
   Ask · Filename
 
+  Should I name the file gamma.txt or
+  delta.txt?
   ❯ 1. gamma.txt
        Use gamma.txt as the filename.
-    2. delta.txt
-       Use delta.txt as the filename.
-    3. Type something else
+    ↓ 2 more
 
-  enter to select · e…
+  enter to select · esc to cancel

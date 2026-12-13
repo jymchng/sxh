@@ -90,8 +90,8 @@ func TestSettingsFocusAndHintsAsClaudeCode(t *testing.T) {
 		t.Fatalf("query hint %q", s.Hint(true, false))
 	}
 	s.HandleAction(e, keymap.SelectNext, "")
-	// The label column fits the rows shown: "Auto-compact window" + 2.
-	if out := plain(s.Lines(e, 100, 20)); !strings.Contains(out, "❯ Auto-compact         on") {
+	// The name field is Claude Code's: 44 cells in a wide window.
+	if out := plain(s.Lines(e, 100, 20)); !strings.Contains(out, "❯ Auto-compact"+strings.Repeat(" ", 32)+"on") {
 		t.Fatalf("filtered:\n%s", out)
 	}
 	ok, _ := s.HandleAction(e, keymap.SelectCancel, "")
@@ -111,7 +111,7 @@ func TestSettingsChangeIntents(t *testing.T) {
 	}
 	s.HandleAction(e, keymap.SelectNext, "")
 	s.HandleAction(e, keymap.SelectNext, "")
-	if out := plain(s.Lines(e, 100, 20)); !strings.Contains(out, "❯ Dynamic workflow size  ‹ medium (default) ›") {
+	if out := plain(s.Lines(e, 100, 20)); !strings.Contains(out, "❯ Dynamic workflow size"+strings.Repeat(" ", 23)+"‹ medium (default) ›") {
 		t.Fatalf("enum row:\n%s", out)
 	}
 	if c, _ := msgOf(s.HandleActionCmd(e, keymap.TabsNext)).(Changed); c.Value != "large" {
@@ -276,5 +276,72 @@ func TestDefaultKeysOfTheDialog(t *testing.T) {
 		if b.Keys == "j" || b.Keys == "k" || b.Keys == "1" {
 			t.Errorf("%s is bound in the config context", b.Keys)
 		}
+	}
+}
+
+// D345-24 (Claude Code 2.1.346, live: captures
+// cc-2.1.346/config-narrow): from 54 columns the Config list has two
+// columns, a long name wrapping inside its field (the continuation
+// indented 2 more) and the value cut with …; narrower, each setting is
+// its name and, on the next line, its value, nothing cut.
+func TestSettingsNarrowWindows(t *testing.T) {
+	list := []Setting{
+		{Key: "a", Label: "Auto-compact", Kind: Bool, Value: On},
+		{Key: "w", Label: "Auto-compact window", Kind: Menu, Value: "auto (400k tokens)"},
+		{Key: "c", Label: "Continue automatically at usage limit", Kind: Bool, Value: On},
+		{Key: "s", Label: "Switch models when a message is flagged", Kind: Menu, Value: "Switch automatically"},
+		{Key: "t", Label: "Show tips", Kind: Bool, Value: On},
+	}
+	s, e := NewSettings(list), env()
+	s.HandleAction(e, keymap.SelectNext, "")
+	lines := func(w, h int) string {
+		var out []string
+		for _, l := range strings.Split(plain(s.Lines(e, w, h)), "\n") {
+			out = append(out, strings.TrimRight(l, " "))
+		}
+		return strings.Join(out[2:], "\n")
+	}
+	if got, want := lines(58, 20), `  ❯ Auto-compact                      on
+    Auto-compact window               auto (400k toke…
+    Continue automatically at usage   on
+      limit
+    Switch models when a message is   Switch automati…
+      flagged
+    Show tips                         on`; got != want {
+		t.Fatalf("58 columns:\n%s\nwant:\n%s", got, want)
+	}
+	// 80 columns: the name field is 42 cells.
+	if got := lines(80, 20); !strings.Contains(got, "    Switch models when a message is flagged   Switch automatically ›") ||
+		!strings.Contains(got, "  ❯ Auto-compact"+strings.Repeat(" ", 30)+"on") {
+		t.Fatalf("80 columns:\n%s", got)
+	}
+	for i := 0; i < 2; i++ {
+		s.HandleAction(e, keymap.SelectNext, "")
+	}
+	if got, want := lines(40, 30), `    Auto-compact
+      on
+    Auto-compact window
+      auto (400k tokens) ›
+  ❯ Continue automatically at usage
+    limit
+      on
+    Switch models when a message is
+    flagged
+      Switch automatically ›
+    Show tips
+      on`; got != want {
+		t.Fatalf("40 columns:\n%s\nwant:\n%s", got, want)
+	}
+	// The window is made of whole settings; the rows one too tall for
+	// the rest would have taken stay blank above `↓ N more`.
+	s2 := NewSettings(list)
+	s2.HandleAction(e, keymap.SelectNext, "")
+	got := strings.Split(plain(s2.Lines(e, 58, 2+5)), "\n")
+	if len(got) != 7 || !strings.Contains(got[4], "Continue automatically at usage") || !strings.Contains(got[5], "limit") || !strings.Contains(got[6], "↓ 2 more") {
+		t.Fatalf("window:\n%s", strings.Join(got, "\n"))
+	}
+	got = strings.Split(plain(s2.Lines(e, 58, 2+4)), "\n")
+	if len(got) != 6 || strings.TrimSpace(got[4]) != "" || !strings.Contains(got[5], "↓ 3 more") {
+		t.Fatalf("window with a blank row:\n%s", strings.Join(got, "\n"))
 	}
 }
