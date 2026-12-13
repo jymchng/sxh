@@ -196,6 +196,10 @@ func renderCompaction(it *state.Item, c transcript.RenderCtx) []string {
 	return out
 }
 
+// CompactNoSummaryText is Claude Code 2.1.346's "Claude didn't write a
+// summary. Your conversation is unchanged. Try again." (OWN-019 wording).
+const CompactNoSummaryText = "sxh didn't write a summary. Your conversation is unchanged. Try again."
+
 // compactionWarning shows a running automatic compaction, and a failed
 // one for ten seconds.
 func compactionWarning(c statusline.Ctx) string {
@@ -210,6 +214,10 @@ func compactionWarning(c statusline.Ctx) string {
 		return "Auto-compacting the conversation" + c.Glyphs.Ellipsis
 	case st.Active:
 		return "Compacting the conversation" + c.Glyphs.Ellipsis
+	case st.Error != "" && !st.Automatic && strings.Contains(st.Error, "empty summary") && (st.At.IsZero() || c.Now.Sub(st.At) < 10*time.Second):
+		// Claude Code 2.1.346 (strings S346-12): a requested compaction
+		// whose model call returned no summary text.
+		return CompactNoSummaryText
 	case st.Error != "" && (st.At.IsZero() || c.Now.Sub(st.At) < 10*time.Second):
 		return "Auto-compaction failed: " + kit.Clean(st.Error) + " · the turn continues uncompacted"
 	}

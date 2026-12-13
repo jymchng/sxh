@@ -12,6 +12,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/prefs"
 )
 
 // Group D commands as Claude Code 2.1.337 (docs/cc-parity/commands-audit.md).
@@ -64,11 +65,80 @@ func planFixture(t *testing.T, plan map[string]any) *fixture {
 	return f
 }
 
+// planModeOnly turns the plan for review off (sxhTui.planSidebar), so
+// /plan enters plan mode.
+func planModeOnly(f *fixture) { f.m.prefs = f.m.prefs.With(prefs.PlanSidebar, false) }
+
+// OWN-044, S346-09: /plan writes a plan for review without plan mode.
+// The model is asked to write the session's plan file, which it may
+// write without a prompt; when its turn ends the Start prompt shows the
+// plan, and Enter sends "The user has started the plan, so carry on.".
+func TestPlanForReview(t *testing.T) {
+	f := planFixture(t, map[string]any{"path": "/d/plans/p.md", "content": "", "exists": false})
+	withCaps(f, append(append([]string{gateCommandInvocation, gateCommandAllowedTools}, tui3Features...), recFeatures...)...)
+	f.command("/plan add mod()")
+	if got := configured(f); len(got) != 0 {
+		t.Fatalf("/plan changed the mode: %v", got)
+	}
+	subs := f.link.CallsTo("turn.submit")
+	if len(subs) != 1 || subs[0].Args[1] != "/plan add mod()" {
+		t.Fatalf("submit = %+v", subs)
+	}
+	o, _ := subs[0].Args[2].(daemonlink.SubmitOptions)
+	want := "add mod()\n\n" + PlanReviewPrompt("/d/plans/p.md")
+	if o.Command == nil || o.Command.Name != "plan" || o.Command.Prompt != want || o.Command.Notice != PlanReviewNotice ||
+		strings.Join(o.Command.AllowedTools, ",") != "Edit(//d/plans/p.md)" {
+		t.Fatalf("command %+v", o.Command)
+	}
+	if !strings.Contains(want, "use the Write tool to put the plan in /d/plans/p.md: a title and about 25 short lines of Markdown") ||
+		!strings.HasSuffix(want, "Reply in one sentence, and change nothing else until they tell you to start.") {
+		t.Fatalf("prompt %q", want)
+	}
+	// The turn wrote the plan: the Start prompt.
+	f.link.Respond("plan.get", map[string]any{"path": "/d/plans/p.md", "content": "# Add mod()\n\n- write mod\n- test it\n", "exists": true})
+	commandTurn(f, "turn-1", "/plan add mod()", "plan", "add mod()", want, "The plan is ready.", 1)
+	f.mustContain("Start the plan", "/d/plans/p.md", "# Add mod()", "- write mod", "❯ [ Start ]", "enter to start · esc to close")
+	f.key("enter")
+	if subs = f.link.CallsTo("turn.submit"); len(subs) != 2 || subs[1].Args[1] != PlanReviewStart {
+		t.Fatalf("start submit = %+v", subs)
+	}
+	f.lacks("Start the plan")
+
+	// Esc closes the prompt and starts nothing; no description asks for
+	// the plan alone; a turn that wrote no plan shows no prompt.
+	g := planFixture(t, map[string]any{"path": "/d/plans/p.md", "content": "old", "exists": true})
+	g.command("/plan")
+	subs = g.link.CallsTo("turn.submit")
+	if o, _ = subs[0].Args[2].(daemonlink.SubmitOptions); len(subs) != 1 || o.Command == nil || o.Command.Prompt != PlanReviewPrompt("/d/plans/p.md") {
+		t.Fatalf("submit = %+v", subs)
+	}
+	commandTurn(g, "turn-1", "/plan", "plan", "", o.Command.Prompt, "Nothing to plan.", 1)
+	g.lacks("Start the plan")
+	g.command("/plan again")
+	g.link.Respond("plan.get", map[string]any{"path": "/d/plans/p.md", "content": "new plan", "exists": true})
+	commandTurn(g, "turn-2", "/plan again", "plan", "again", "x", "Done.", 5)
+	g.mustContain("Start the plan", "new plan")
+	g.key("esc")
+	g.lacks("Start the plan")
+	if n := len(g.link.CallsTo("turn.submit")); n != 2 {
+		t.Fatalf("esc started the plan (%d submits)", n)
+	}
+
+	// The preference off: plan mode, as before.
+	h := planFixture(t, map[string]any{"path": "/d/plans/p.md", "content": "", "exists": false})
+	planModeOnly(h)
+	h.command("/plan add mod()")
+	if got := configured(h); strings.Join(got, ",") != "plan" {
+		t.Fatalf("configure = %v", got)
+	}
+}
+
 // TestPlanCommandAsClaudeCode: /plan's outcomes (Claude Code 2.1.337).
 func TestPlanCommandAsClaudeCode(t *testing.T) {
 	none := map[string]any{"path": "/d/plans/p.md", "content": "", "exists": false}
 	// Off -> on, no plan: "Turned on plan mode".
 	f := planFixture(t, none)
+	planModeOnly(f)
 	f.command("/plan")
 	if recordCount(f) != 0 {
 		t.Fatal("recorded before plan mode was on")
@@ -93,6 +163,7 @@ func TestPlanCommandAsClaudeCode(t *testing.T) {
 
 	// With a description: a command turn whose prompt is the output.
 	h := planFixture(t, none)
+	planModeOnly(h)
 	h.command("/plan add mod()")
 	h.configChanged("plan")
 	subs := h.link.CallsTo("turn.submit")

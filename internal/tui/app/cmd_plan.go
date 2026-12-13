@@ -9,6 +9,12 @@ import (
 
 	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/dialogs"
+	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
+	"github.com/sxh-io/sxh/internal/tui/prefs"
+	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
 // /plan [open|<description>] (PLAN-01, CMD-10), as Claude Code 2.1.337's
@@ -39,6 +45,9 @@ func init() {
 			if m.s.PermissionMode() == ModePlan {
 				return m.planFinish(text, false)
 			}
+			if m.planReviewOn() && text != "open" && text != "share" {
+				return m.planReview(text)
+			}
 			cmd := m.setMode(ModePlan)
 			if cmd != nil {
 				m.s.SetExt(extPlanSubmit, &planPending{args: text})
@@ -57,12 +66,14 @@ func init() {
 	})
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
 		switch msg.(type) {
-		case planViewMsg, planOpenedMsg:
+		case planViewMsg, planOpenedMsg, planReviewMsg:
 		default:
 			return nil
 		}
 		return func(m *Model, msg tea.Msg) tea.Cmd {
 			switch r := msg.(type) {
+			case planReviewMsg:
+				return m.planReviewGot(r)
 			case planViewMsg:
 				return m.planView(r)
 			case planOpenedMsg:
@@ -212,4 +223,144 @@ func (m *Model) planOpened(r planOpenedMsg) tea.Cmd {
 		text = r.saveErr.Error()
 	}
 	return m.record("plan", "open", text, recUser, noticeFallback(text))
+}
+
+// A plan for review (OWN-044; Claude Code 2.1.346's plan sidebar, strings
+// S346-09: "/plan has Claude write a plan that you can comment on before
+// it starts. Turn this off to use plan mode instead"). While the
+// preference sxhTui.planSidebar is on (the default), /plan [description]
+// outside plan mode does not enter plan mode: the model is asked to write
+// the plan to the session's plan file, and when its turn ends the Start
+// prompt shows the plan. Enter starts it ("The user has started the
+// plan, so carry on."); Esc closes the prompt, and whatever the user
+// types next is a comment on the plan. A terminal has no sidebar: the
+// plan file and the Start prompt stand in for it.
+//
+// Claude Code's texts are known from its 2.1.346 string table only (the
+// code is bytecode), so the request below joins the fragments found
+// there; its line comments from the sidebar ("On the plan: …") have no
+// counterpart here.
+const (
+	PlanReviewNotice = "Plans open in a sidebar here, without plan mode."
+	PlanReviewStart  = "The user has started the plan, so carry on."
+	planStartID      = "plan-start"
+	// planStartRows caps the plan rows the Start prompt shows.
+	planStartRows = 25
+)
+
+// PlanReviewPrompt is the request for a plan written to path.
+func PlanReviewPrompt(path string) string {
+	return "The user wants a new plan before any work. First read what you need, then use the Write tool to put the plan in " + path +
+		": a title and about 25 short lines of Markdown, or more if other instructions need it, with no tables. " +
+		"It opens in a sidebar for their comments, so don't repeat it. Reply in one sentence, and change nothing else until they tell you to start."
+}
+
+// planReviewState is a /plan whose plan is being written for review.
+type planReviewState struct {
+	path, before string
+	waiting      bool // the turn that writes the plan has not ended
+}
+
+func init() {
+	RegisterEventHook(func(m *Model, ev state.Event) tea.Cmd {
+		st := feature[planReviewState](m, "plan.review")
+		if !st.waiting {
+			return nil
+		}
+		switch ev.Type {
+		case "turn.completed":
+			st.waiting = false
+			link, ctx, sid := m.o.Link, m.ctx, m.s.ID()
+			return func() tea.Msg {
+				var d planDoc
+				err := link.Call(ctx, "plan.get", map[string]any{"session_id": sid}, &d)
+				return planReviewMsg{written: true, doc: d, err: err}
+			}
+		case "turn.cancelled", "turn.failed":
+			st.waiting = false
+		}
+		return nil
+	})
+}
+
+// planReviewOn reports whether /plan writes a plan for review.
+func (m *Model) planReviewOn() bool {
+	return m.prefs.Bool(prefs.PlanSidebar, true) && m.gate(string(daemonlink.GatePlanFiles)) && m.gate(gateCommandInvocation)
+}
+
+// planReviewMsg carries plan.get for a plan for review: before the
+// request (the file's path) and, written, after the turn.
+type planReviewMsg struct {
+	args    string
+	written bool
+	doc     planDoc
+	err     error
+}
+
+// planReview asks where the session's plan file is, then for the plan.
+func (m *Model) planReview(args string) tea.Cmd {
+	link, ctx, sid := m.o.Link, m.ctx, m.s.ID()
+	return func() tea.Msg {
+		var d planDoc
+		err := link.Call(ctx, "plan.get", map[string]any{"session_id": sid}, &d)
+		return planReviewMsg{args: args, doc: d, err: err}
+	}
+}
+
+func (m *Model) planReviewGot(r planReviewMsg) tea.Cmd {
+	st := feature[planReviewState](m, "plan.review")
+	if r.written {
+		if r.err != nil || !r.doc.Exists || strings.TrimSpace(r.doc.Content) == "" || r.doc.Content == st.before {
+			return nil // no new plan: nothing to start
+		}
+		return m.planStartPrompt(r.doc)
+	}
+	if r.err != nil || r.doc.Path == "" {
+		// No plan file to write to: plan mode, as with the preference off.
+		cmd := m.setMode(ModePlan)
+		if cmd != nil {
+			m.s.SetExt(extPlanSubmit, &planPending{args: r.args})
+		}
+		return cmd
+	}
+	st.path, st.before, st.waiting = r.doc.Path, "", true
+	if r.doc.Exists {
+		st.before = r.doc.Content
+	}
+	prompt := PlanReviewPrompt(r.doc.Path)
+	if r.args != "" {
+		prompt = r.args + "\n\n" + prompt
+	}
+	// The plan file may be written without a permission prompt, as in
+	// plan mode.
+	rule := "Edit(/" + r.doc.Path + ")"
+	return m.sendCommandTurnWith("plan", r.args, prompt, "", PlanReviewNotice, []string{rule})
+}
+
+// planStartPrompt shows the written plan with the Start button.
+func (m *Model) planStartPrompt(d planDoc) tea.Cmd {
+	m.dlg.Remove(planStartID)
+	sel := dialogs.NewSelect([]dialogs.Option{{Label: "[ Start ]", Value: "start"}})
+	sel.HideIndexes, sel.NoDigits = true, true
+	closeIt := func() tea.Cmd { return dialogs.Close(planStartID, "") }
+	return m.Push(&kit.Menu{
+		PaneID: planStartID, Heading: "Start the plan",
+		Wrapped: func(env dialogs.Env, w int) []string {
+			th := env.Theme
+			rows := []string{th.Render(theme.Subtle, term.Truncate(term.Sanitize(d.Path, term.Inline), max(w-2, 1))), ""}
+			var body []string
+			for _, l := range strings.Split(strings.TrimRight(d.Content, "\n"), "\n") {
+				body = append(body, term.Wrap(term.Sanitize(l, term.Prose), max(w-2, 1))...)
+			}
+			if n := len(body) - planStartRows; n > 0 {
+				body = append(body[:planStartRows], th.Render(theme.Subtle, "… "+itoaApp(n)+" more lines"))
+			}
+			return append(append(rows, body...), "")
+		},
+		Sel: sel, Hint: "enter to start · esc to close",
+		Choose: func(dialogs.Option) tea.Cmd {
+			return tea.Batch(closeIt(), m.sendCommandPrompt(PlanReviewStart))
+		},
+		Cancel: closeIt,
+	})
 }

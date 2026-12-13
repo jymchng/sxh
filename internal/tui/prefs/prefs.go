@@ -107,6 +107,11 @@ var (
 	// Client keys of Claude Code the TUI reads (CONF-160..179).
 	RespondToBash        = U("respondToBashCommands")
 	ShowClearContextPlan = U("showClearContextOnPlanAccept")
+	// PlanSidebar: /plan has the model write a plan for review instead of
+	// entering plan mode (Claude Code 2.1.346's plan sidebar, OWN-044).
+	// Claude Code's own key for it is not in its string tables; this
+	// name is sxh's.
+	PlanSidebar          = TUI("planSidebar")
 	TitleFromRename      = U("terminalTitleFromRename")
 	EmojiCompletion      = U("emojiCompletionEnabled")
 	Announcements        = U("companyAnnouncements")

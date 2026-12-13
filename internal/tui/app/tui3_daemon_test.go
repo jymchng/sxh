@@ -19,6 +19,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
+	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
@@ -218,6 +219,7 @@ func TestLivePlanApproval(t *testing.T) {
 		toolStep("p1", "ExitPlanMode", map[string]any{"plan": "# Plan: Add mod()\n\nAdd mod(a, b) under div().\n"}),
 		fake.TextStep{Chunks: []string{"Implementing now."}},
 	)
+	l.m.prefs = l.m.prefs.With(prefs.PlanSidebar, false) // plan mode, not a plan for review
 	l.typeText("/plan add mod() to calc.py")
 	l.key("enter")
 	l.waitText("⏸ plan mode on")
