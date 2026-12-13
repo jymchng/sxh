@@ -307,6 +307,32 @@ backgrounded · 93132ea8
 refused (run `sxh` there once and accept the trust prompt). `sxh stop`
 sets `background` to `stopped`; `sxh rm` archives the session.
 
+### Shell jobs: `--bg --exec`
+
+`sxh --bg --exec <command>` (or `--exec=<command>`) starts a background
+shell job, as Claude Code 2.1.346 does: a new session whose job is the
+command (`session.shell {async, job}`, features `shell_async` and
+`shell_terminal`). Everything after `--exec` is the command. It prints
+`backgrounded · <id> · <name or command>` and the four rows above;
+`sxh agents` lists the job, `sxh logs <id>` shows its output and
+`sxh stop <id>` stops it.
+
+| Command line | Result |
+|---|---|
+| `sxh --bg --exec` | `--exec requires a command.`, status 1 |
+| `sxh --bg hello --exec make` | `--exec can't follow "hello", so nothing was started. Remove it, also if an alias adds it: sxh --bg --exec <command>`, status 1 |
+| `sxh --bg --model x --exec make` | `warning: --exec ignores --model (only --name composes)`, then the job starts |
+| `sxh --bg --name build --exec make` | the job is named `build` |
+| `sxh --exec make` (no `--bg`) | `error: unknown option '--exec'`, as in Claude Code |
+
+### Claude Code's fleet and runner flags
+
+| Flag | Claude Code 2.1.346 | sxh |
+|---|---|---|
+| `--exec <command>` | only with `--bg`: a background shell job | the same (above) |
+| `--hard-fail`, `-m <value>`, `--routine <name>` | `error: unknown option`; with `--bg` the job is listed and fails at once with that error | `error: unknown option '<flag>'`, status 1, also with `--bg` |
+| `--nested-model-access`, `--nested-model-allow <models>`, `--nested-model-call-budget <n>` | options of `claude self-hosted-runner`, which runs an organization's claude.ai cloud sessions | `sxh self-hosted-runner` checks them with Claude Code's texts (the budget is a whole number from 0 to 999999999; `--nested-model-access` needs the allow list and excludes `--proxy-authorization-*` and `ANTHROPIC_UNIX_SOCKET`), asks for the environment secret, and then stops with status 2: sxh has no cloud sessions, so there is no service for a runner to register with |
+
 ## Session configuration from the command line
 
 The client sends the options as `session.configure` keys

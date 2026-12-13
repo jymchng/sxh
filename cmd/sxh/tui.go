@@ -732,6 +732,9 @@ func launch(o *options) int {
 		}
 	}()
 
+	// The prompt a deep link supplied is marked as such in the prompt
+	// hint (app.LaunchPromptHint).
+	app.LaunchPromptFromLink = o.launchFlags.deepLink != ""
 	info, err := app.Run(runCtx, app.Options{
 		Link: link, Caps: caps, Role: daemonlink.Role(o.role), Snapshot: snap, LaunchEnviron: launchEnviron(o),
 		Term: tcaps, Theme: th, Keys: keys, Motion: motion,

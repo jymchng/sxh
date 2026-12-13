@@ -256,7 +256,7 @@ func selfHostedRunner(p *cmdline.Parsed, getenv func(string) string, stderr io.W
 			return fail(fmt.Sprintf("%s must be a whole number from 0 to %d (got: %q)", name, runnerBudgetMax, v))
 		}
 	}
-	access := p.Has("nested-model-access") || truthy(getenv("SELF_HOSTED_RUNNER_NESTED_MODEL_ACCESS"))
+	access := p.Has("nested-model-access") || runnerEnvOn(getenv("SELF_HOSTED_RUNNER_NESTED_MODEL_ACCESS"))
 	if access {
 		if v, _ := value("nested-model-allow", "SELF_HOSTED_RUNNER_NESTED_MODEL_ALLOW"); strings.TrimSpace(v) == "" {
 			return fail(runnerNeedsAllow)
@@ -275,8 +275,8 @@ func selfHostedRunner(p *cmdline.Parsed, getenv func(string) string, stderr io.W
 	return fail(runnerNotAvailable)
 }
 
-// truthy is Claude Code's reading of a boolean variable.
-func truthy(v string) bool {
+// runnerEnvOn is Claude Code's reading of a boolean variable (unset is off).
+func runnerEnvOn(v string) bool {
 	switch strings.ToLower(strings.TrimSpace(v)) {
 	case "1", "true", "yes", "on":
 		return true

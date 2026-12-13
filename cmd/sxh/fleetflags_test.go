@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
@@ -94,12 +95,11 @@ func TestBackgroundExec(t *testing.T) {
 	if len(calls) != 1 {
 		t.Fatalf("session.shell calls: %v", calls)
 	}
-	var p struct {
-		Command    string `json:"command"`
-		Async, Job bool
-	}
-	if err := calls[0].Decode(&p); err != nil || p.Command != "echo hi" || !p.Async || !p.Job {
-		t.Errorf("session.shell %+v %v", p, err)
+	raw, _ := json.Marshal(calls[0].Args)
+	for _, want := range []string{`"command":"echo hi"`, `"async":true`, `"job":true`} {
+		if !strings.Contains(string(raw), want) {
+			t.Errorf("session.shell %s lacks %s", raw, want)
+		}
 	}
 	if len(f.CallsTo("turn.submit")) != 0 {
 		t.Error("no prompt is submitted for a shell job")
