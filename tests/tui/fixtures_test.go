@@ -35,7 +35,10 @@ func TestScenarioScriptIsValidJSON(t *testing.T) {
 	}
 	// Rules that answer the daemon's own requests (not a scenario's
 	// prompt) match the daemon's fixed text instead of "^e2e ".
-	daemonRules := map[string]bool{"namer": true, "titler": true, "automode_setup": true}
+	// So do the rules of the agent-team scenario: a teammate and its lead
+	// read each other's mail in <teammate-message> frames.
+	daemonRules := map[string]bool{"namer": true, "titler": true, "automode_setup": true,
+		"team-planner": true, "team-planner-verdict": true, "team-lead-mail": true}
 	seen := map[string]bool{}
 	for _, r := range script.Rules {
 		if r.Name == "" || seen[r.Name] || (!strings.HasPrefix(r.Match, "^e2e ") && !daemonRules[r.Name]) || len(r.Steps) == 0 {
@@ -288,4 +291,70 @@ func TestScenarioScriptPlanRuleOutsidePlanMode(t *testing.T) {
 	s := newSDKSession(t, d)
 	s.submit("e2e plan")
 	s.waitHistory("Plan-skipped-marker.")
+}
+
+// turnStatus waits for the turn to end and returns its status.
+func (s *sdkSession) turnStatus(turn string) string {
+	s.t.Helper()
+	var st string
+	eventually(s.t, "turn "+turn+" to end", func() bool {
+		out, err := s.d.Do("turn.get", map[string]any{"session_id": s.id, "turn_id": turn})
+		if err != nil {
+			s.t.Fatalf("turn.get: %v", err)
+		}
+		st = strings.ToUpper(findString(out, "status"))
+		return st == "COMPLETED" || st == "FAILED" || st == "CANCELLED" || st == "INTERRUPTED"
+	})
+	return st
+}
+
+// The rules of the cancel-rewind scenarios: `stall` holds before any
+// output, and `after-stall` / `after-interrupt` check what the next
+// request carries of the conversation. The checks are proven both ways,
+// so a scenario that passes says something.
+func TestScenarioScriptCancelRewindRules(t *testing.T) {
+	d := scriptDaemon(t)
+	ctx, cancel := context.WithTimeout(context.Background(), harness.DefaultTimeout())
+	defer cancel()
+
+	// Cancelled before output with restore_prompt: the prompt is gone
+	// from the next request.
+	s := newSDKSession(t, d)
+	turn := s.submit("e2e stall cancelled-prompt-marker")
+	d.WaitHeld("stall")
+	if _, err := s.c.TurnCancelRestoring(ctx, s.id, turn); err != nil {
+		t.Fatalf("turn.cancel: %v", err)
+	}
+	if st := s.turnStatus(turn); st != "CANCELLED" && st != "INTERRUPTED" {
+		t.Fatalf("stalled turn ended %s", st)
+	}
+	d.Release("stall")
+	if h := s.history(); strings.Contains(h, "cancelled-prompt-marker") || strings.Contains(h, "never-shown-stall-marker") {
+		t.Fatalf("the rewound turn is still in the conversation:\n%s", h)
+	}
+	if st := s.turnStatus(s.submit("e2e after-stall")); st != "COMPLETED" {
+		t.Fatalf("after-stall ended %s:\n%s", st, s.history())
+	}
+	s.waitHistory("After-stall-clean-marker.")
+
+	// With the prompt still in the conversation, after-stall's check
+	// fails the turn.
+	s = newSDKSession(t, d)
+	s.submit("e2e hello cancelled-prompt-marker")
+	s.waitHistory("Hello from the scripted fake provider.")
+	if st := s.turnStatus(s.submit("e2e after-stall")); st != "FAILED" {
+		t.Fatalf("after-stall with the prompt still in the conversation ended %s, want FAILED", st)
+	}
+
+	// after-interrupt wants the earlier prompt in the request.
+	s = newSDKSession(t, d)
+	if st := s.turnStatus(s.submit("e2e after-interrupt")); st != "FAILED" {
+		t.Fatalf("after-interrupt without the earlier prompt ended %s, want FAILED", st)
+	}
+	s = newSDKSession(t, d)
+	s.submit("e2e hello kept-prompt-marker")
+	s.waitHistory("Hello from the scripted fake provider.")
+	if st := s.turnStatus(s.submit("e2e after-interrupt")); st != "COMPLETED" {
+		t.Fatalf("after-interrupt ended %s:\n%s", st, s.history())
+	}
 }

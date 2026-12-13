@@ -28,6 +28,7 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/turn"
 	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/messaging"
+	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/sxhhome"
 	"github.com/sxh-io/sxh/internal/teams"
@@ -73,6 +74,15 @@ type teamState struct {
 	shutdown map[string]string
 	// exiting: teammate sessions that approved their shutdown.
 	exiting map[string]bool
+	// planWait: the plan approval request a teammate session waits on
+	// (agents_team_plans.go).
+	planWait map[string]planWait
+	// planHeld: teammate sessions a person put in plan mode; their plans
+	// are the lead's model's to review.
+	planHeld map[string]bool
+	// shownPlans: per lead session, the digest of each plan request it
+	// received, by request id.
+	shownPlans map[string]map[string]string
 }
 
 func (m *AgentsModule) teamStore() *teams.Store {
@@ -81,6 +91,9 @@ func (m *AgentsModule) teamStore() *teams.Store {
 		m.team.peerNote = map[string]string{}
 		m.team.shutdown = map[string]string{}
 		m.team.exiting = map[string]bool{}
+		m.team.planWait = map[string]planWait{}
+		m.team.planHeld = map[string]bool{}
+		m.team.shownPlans = map[string]map[string]string{}
 	})
 	return m.team.store
 }
@@ -96,6 +109,7 @@ func (m *AgentsModule) initTeams(s *Services) {
 	})
 	s.OnEvent(event.SessionArchived, m.onTeamLeadGone)
 	s.OnEvent(event.SessionTerminated, m.onTeamLeadGone)
+	m.initTeamPlans(s)
 }
 
 // TeamsOn reports whether a session's tree has agent teams: never under
@@ -249,6 +263,13 @@ func (m *AgentsModule) onTeamLeadGone(ctx context.Context, env events.Envelope) 
 	if err := store.Delete(team); err != nil {
 		m.s.log.Warn("teams: remove team", "team", team, "err", err)
 	}
+	m.team.mu.Lock()
+	delete(m.team.shownPlans, env.SessionID)
+	for _, mem := range cfg.Members {
+		delete(m.team.planWait, mem.SessionID)
+		delete(m.team.planHeld, mem.SessionID)
+	}
+	m.team.mu.Unlock()
 }
 
 // teamTaskList is the task list of a session in a team: the team's
@@ -326,19 +347,26 @@ func (m *AgentsModule) prepareTeammate(ctx context.Context, lead *session.Sessio
 	cfg[ConfigAppendSystemPrompt] = teammatePrompt(def)
 	cfg[ConfigTeammate] = team.Name + "/" + name
 	// A new teammate starts in the lead's mode; dontAsk becomes manual
-	// (Claude Code).
+	// (Claude Code). A lead in plan mode spawns a teammate that must
+	// plan first (planModeRequired: agents_team_plans.go).
 	if cfg[ConfigPermissionMode] == "dontAsk" {
 		cfg[ConfigPermissionMode] = PermissionModeDefault
+	}
+	if m.planModeRequired(ctx, lead) {
+		cfg[ConfigPermissionMode] = string(permissions.ModePlan)
 	}
 	return team, color, nil
 }
 
 // joinTeam records a spawned teammate in the team config.
-func (m *AgentsModule) joinTeam(ctx context.Context, team *teams.Config, child *session.Session, def agents.Definition, name, color, model string) {
-	no := false
+func (m *AgentsModule) joinTeam(ctx context.Context, team *teams.Config, child *session.Session, def agents.Definition, name, color, model string, planRequired bool) {
+	m.team.mu.Lock()
+	delete(m.team.planWait, child.ID)
+	delete(m.team.planHeld, child.ID)
+	m.team.mu.Unlock()
 	cfg, err := m.teamStore().AddMember(team.Name, teams.Member{
 		AgentID: teams.AgentID(name, team.Name), Name: name, AgentType: def.Name, Color: color,
-		JoinedAt: time.Now().UnixMilli(), TmuxPaneID: teams.PaneInProcess, Model: model, PlanModeRequired: &no,
+		JoinedAt: time.Now().UnixMilli(), TmuxPaneID: teams.PaneInProcess, Model: model, PlanModeRequired: &planRequired,
 		CWD: child.WorkspacePath, Subscriptions: []string{}, BackendType: teams.BackendInProces, SessionID: child.ID,
 	})
 	if err != nil {
@@ -447,12 +475,27 @@ func (m *AgentsModule) teamDrain(ctx context.Context, sessionID string) {
 	}
 	blocks := make([]string, 0, len(entries))
 	for _, e := range entries {
-		if p, ok := teams.ParseProtocol(e.Text); ok && p.Type == "shutdown_request" && !ref.lead {
-			m.team.mu.Lock()
-			m.team.shutdown[sessionID] = p.RequestID
-			m.team.mu.Unlock()
+		if p, ok := teams.ParseProtocol(e.Text); ok && !ref.lead {
+			switch p.Type {
+			case "shutdown_request":
+				m.team.mu.Lock()
+				m.team.shutdown[sessionID] = p.RequestID
+				m.team.mu.Unlock()
+			case "plan_approval_request", "plan_approval_response":
+				// The lead's answer to this teammate's plan becomes
+				// "[Plan Approved] …" or "[Plan Rejected] …"; any other
+				// such frame is dropped (agents_team_plans.go).
+				verdict, ok := m.teammatePlanMail(ctx, sessionID, e, p)
+				if !ok {
+					continue
+				}
+				e.Text = verdict
+			}
 		}
 		blocks = append(blocks, teams.EntryEnvelope(e))
+	}
+	if len(blocks) == 0 {
+		return
 	}
 	text := strings.Join(blocks, "\n\n")
 	if ref.lead {
@@ -594,27 +637,7 @@ func (m *AgentsModule) teamProtocol(ctx context.Context, ref teamRef, from *sess
 		return tools.Result{Output: teams.Result(true, fmt.Sprintf(teams.ShutdownApproved, ref.name), "request_id", p.RequestID),
 			Data: map[string]any{"team_name": ref.team, "shutdown": true}}
 	case "plan_approval_response":
-		approve := p.Approve != nil && *p.Approve
-		if !ref.lead {
-			if approve {
-				return tools.Result{Output: teams.Result(false, teams.PlanApproveLead)}
-			}
-			return tools.Result{Output: teams.Result(false, teams.PlanRejectLead)}
-		}
-		if !known || to == teams.LeadName {
-			return errResult(fmt.Sprintf(teams.PlanUnknownTarget, to, ref.team))
-		}
-		if approve {
-			if target.SessionID != "" {
-				if _, err := m.s.SessionConfigure(ctx, target.SessionID, map[string]string{ConfigPermissionMode: PermissionModeDefault}, teams.LeadName); err != nil {
-					m.s.log.Warn("teams: leave plan mode", "teammate", to, "err", err)
-				}
-			}
-			_ = m.teamDeliver(ctx, ref.cfg, ref.name, "", to, "", teams.PlanApprovedNote)
-			return tools.Result{Output: teams.Result(true, fmt.Sprintf(teams.PlanApproved, to), "request_id", p.RequestID)}
-		}
-		_ = m.teamDeliver(ctx, ref.cfg, ref.name, "", to, "", fmt.Sprintf(teams.PlanRejectedNote, p.Feedback))
-		return tools.Result{Output: teams.Result(true, fmt.Sprintf(teams.PlanRejected, to, p.Feedback), "request_id", p.RequestID)}
+		return m.teamPlanResponse(ctx, ref, from, to, known, p.RequestID, p.Approve != nil && *p.Approve, p.Feedback)
 	}
 	return errResult("message text must not be a teammate protocol frame (permission/mode/plan/shutdown JSON): send plain text")
 }
@@ -685,6 +708,9 @@ func (m *AgentsModule) teamToolDefs(ctx context.Context, info agent.TurnInfo, de
 			d.InputSchema = teamMessageSchema(d.InputSchema)
 			if !strings.Contains(d.Description, "Teammate by name") {
 				d.Description = strings.Replace(d.Description, "|---|---|\n", "|---|---|\n| `\"researcher\"` | Teammate by name |\n", 1)
+			}
+			if !strings.Contains(d.Description, "## Protocol responses (legacy)") {
+				d.Description = strings.TrimRight(d.Description, "\n ") + teams.SendProtocolSection
 			}
 		}
 		out[i] = d

@@ -322,6 +322,12 @@ calls"), when the tool reported them: `cwd`, `cwd_reset`, `timed_out`,
 `shell_description` / `edit_hunks` era of the item and need no feature of
 their own: a client reads them when present.
 
+With the feature `team_plan_approval`, the result of a teammate's
+`ExitPlanMode` whose plan went to its team lead carries
+`plan_submitted: {"request_id": "plan_approval-…", "plan_path": "…"}`
+([agents.md](agents.md), "Teammate plan approval"): clients show `Plan
+submitted for team lead approval` instead of the model-facing text.
+
 With the feature `auto_mode`, the result of a call the auto mode
 classifier decided carries `auto_mode`: `{"decision": "allowed"}`, or
 `{"decision": "blocked", "reason": "…"}` on the error result of a call

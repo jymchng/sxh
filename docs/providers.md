@@ -51,7 +51,12 @@ bodies are sanitised (truncated) so prompt content never leaks into logs.
 - **fake** (`internal/providers/fake`) — deterministic, scripted:
   `TextStep`, `ToolCallStep`, `ErrorStep`, `StreamInterruptStep`. Used by
   tests, the e2e suite and offline development. `SetSteps` reseeds the
-  script at runtime.
+  script at runtime. A JSON script's step may check the request it answers
+  (`expect`: `system_contains`, `system_not_contains`, `tools_include`,
+  `model`, `messages_min`, `last_user_contains`, and
+  `conversation_contains` / `conversation_not_contains` over the text of
+  the request's user and assistant messages); a mismatch fails the stream
+  with `fake: expectation failed: …`.
 - **openai** (`internal/providers/openai`) — `/chat/completions` with
   `stream:true` + `stream_options.include_usage`; accumulates tool-call
   argument deltas; terminates on `[DONE]` or EOF (usage may arrive after

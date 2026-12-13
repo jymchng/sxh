@@ -188,6 +188,8 @@ SGR-encoded (`MouseWheelUp(x, y)`, `MouseClick(x, y)`).
 | 4 | Shift+Tab mode cycle | `TestShiftTabModeCycle` | all four (TODO skip, below) |
 | 5 | plan mode | `TestPlanModeFlow` | TODO skip |
 | 6 | Esc interrupt | `TestEscInterrupt` | 120x40, 60x20, 40x12 |
+| 6b | Esc before any output: the prompt returns to the composer, leaves the transcript and the next request; Esc after output keeps it | `TestEscBeforeOutputRestoresPrompt`, `TestEscAfterOutputKeepsPrompt` | 120x40, 60x20 |
+| 6c | agent team: a teammate's plan goes to its lead (request panel, `Plan submitted for team lead approval`, the answer) | `TestTeammatePlanApproval` | 120x40 |
 | 7 | resume after exit (`--resume <id>`, `-c`) | `TestResumeAfterExit`, `TestContinueAfterExit` | 120x40, 60x20 / 40x12 |
 | 8 | daemon crash or stop, reconnect; pending approval across a crash | `TestDaemonRestartReconnect`, `TestPendingApprovalSurvivesDaemonRestart` | 120x40, 60x20, 40x12; 120x40 |
 | 9 | resize mid-stream, below the minimum and back | `TestResizeMidStream` | 120x40 → 60x20 → 40x12 → 80x24 → 120x40 |

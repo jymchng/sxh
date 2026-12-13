@@ -161,6 +161,85 @@
       ]
     },
     {
+      "name": "stall",
+      "match": "^e2e stall",
+      "steps": [
+        {
+          "text": ["This turn is cancelled before any output: never-shown-stall-marker."],
+          "hold": "stall",
+          "hold_at": 0
+        }
+      ]
+    },
+    {
+      "name": "after-stall",
+      "match": "^e2e after-stall",
+      "steps": [
+        {
+          "text": ["After-stall-clean-marker."],
+          "expect": {"conversation_not_contains": "cancelled-prompt-marker"}
+        }
+      ]
+    },
+    {
+      "name": "after-interrupt",
+      "match": "^e2e after-interrupt",
+      "steps": [
+        {
+          "text": ["After-interrupt-kept-marker."],
+          "expect": {"conversation_contains": "kept-prompt-marker"}
+        }
+      ]
+    },
+    {
+      "name": "team-plan",
+      "match": "^e2e team-plan",
+      "steps": [
+        {
+          "tool_calls": [
+            {"id": "call_team_plan", "name": "Agent", "args": {"name": "planner", "description": "plan-teammate task", "prompt": "e2e teammate-plan go"}}
+          ]
+        },
+        {
+          "text": ["Team-plan-spawned-marker."]
+        }
+      ]
+    },
+    {
+      "name": "team-planner",
+      "match": "^<teammate-message teammate_id=\"team-lead\" summary=\"plan-teammate task\">",
+      "steps": [
+        {
+          "tool_calls": [
+            {"id": "call_team_exit", "name": "ExitPlanMode", "args": {"plan": "# Team-plan-title-marker\n\n1. Team-plan-step-marker\n2. Report back\n"}}
+          ]
+        },
+        {
+          "text": ["Teammate-plan-submitted-marker."]
+        }
+      ]
+    },
+    {
+      "name": "team-planner-verdict",
+      "match": "^<teammate-message teammate_id=\"team-lead\">\\n\\[Plan (Approved|Rejected)\\]",
+      "steps": [
+        {
+          "text": ["Teammate-plan-verdict-read-marker."]
+        }
+      ],
+      "then": "repeat_last"
+    },
+    {
+      "name": "team-lead-mail",
+      "match": "^Another Claude session sent a message:\\n<teammate-message teammate_id=\"planner\"",
+      "steps": [
+        {
+          "text": ["Lead-read-team-mail-marker."]
+        }
+      ],
+      "then": "repeat_last"
+    },
+    {
       "name": "resize",
       "match": "^e2e resize",
       "steps": [

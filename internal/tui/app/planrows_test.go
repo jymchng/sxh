@@ -151,3 +151,41 @@ func TestPlanRowsExitedAndApprovedColour(t *testing.T) {
 		t.Fatalf("approved colours:\n%q", raw)
 	}
 }
+
+// AGENT-16, REND-24: a teammate's ExitPlanMode result is Claude Code's
+// `Plan submitted for team lead approval` (the bullet in the plan
+// colour) over the dim plan file (with `~`) and `Waiting for team lead
+// approval…` (2.1.337 `dw`, awaitingLeaderApproval). No plan dialog is
+// raised, and the model-facing text is not drawn.
+func TestPlanRowsSubmittedToLead(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	withCaps(f, tui3Features...)
+	f.configChanged("plan")
+	f.m.o.Term.Home = "/home/dev"
+	call := f.ev("message.created", map[string]any{"item_id": "it-p", "turn_id": "turn-1", "type": state.ItemToolCall})
+	call.Item = item("it-p", "turn-1", state.ItemToolCall, 10, map[string]any{"call_id": "cp", "name": "ExitPlanMode", "arguments": map[string]any{}})
+	f.emit(call)
+	if s := f.screen(); strings.Contains(s, "Plan submitted") || strings.Contains(s, "● Plan") {
+		t.Fatalf("the running call draws a row:\n%s", s)
+	}
+	res := f.ev("message.created", map[string]any{"item_id": "it-pr", "turn_id": "turn-1", "type": state.ItemToolResult})
+	res.Item = item("it-pr", "turn-1", state.ItemToolResult, 12, map[string]any{"call_id": "cp", "is_error": false,
+		"output":         "Your plan has been submitted to the team lead for approval.\n\nPlan file: /home/dev/.sxh/plans/fix-a.md\n\nRequest ID: plan_approval-1@mate@session-1",
+		"plan_submitted": map[string]any{"request_id": "plan_approval-1@mate@session-1", "plan_path": "/home/dev/.sxh/plans/fix-a.md"}})
+	f.emit(res)
+	s := f.screen()
+	want := "● Plan submitted for team lead approval\n  ⎿  Plan file: ~/.sxh/plans/fix-a.md\n     Waiting for team lead approval…\n"
+	if !strings.Contains(s, want) || strings.Contains(s, "Request ID") || strings.Contains(s, "has been submitted") {
+		t.Fatalf("submitted rows:\n%s", s)
+	}
+	if strings.Contains(s, "Here is sxh's plan") {
+		t.Fatalf("a plan dialog opened:\n%s", s)
+	}
+	lines, _ := f.m.Render(f.m.w, f.m.h)
+	raw := strings.Join(lines, "\n")
+	if !strings.Contains(raw, f.m.th.Render(theme.ModePlan, "●")+" Plan submitted for team lead approval") ||
+		!strings.Contains(raw, f.m.th.Render(theme.Subtle, "  ⎿  Plan file: ~/.sxh/plans/fix-a.md")) ||
+		!strings.Contains(raw, f.m.th.Render(theme.Subtle, "     Waiting for team lead approval…")) {
+		t.Fatalf("submitted colours:\n%q", raw)
+	}
+}

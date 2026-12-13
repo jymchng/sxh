@@ -1,6 +1,8 @@
 package teams
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"regexp"
@@ -34,14 +36,40 @@ const (
 	// envelope.
 	ShutdownInstruction = "This is a shutdown request. To approve it, call SendMessage with exactly this input, where \"message\" is a JSON object rather than a string: %s. Approving ends your process; a plain-text acknowledgment does not shut you down. To decline, for example because you're mid-task, send the same input with \"approve\": false and a \"reason\"."
 
-	// Plan approval texts.
+	// Plan approval texts (Claude Code 2.1.337 bundle; the strings are
+	// still in 2.1.346).
 	PlanApproved      = "Plan approved for %s. They will receive the approval and can proceed with implementation."
 	PlanRejected      = "Plan rejected for %s with feedback: \"%s\""
 	PlanApproveLead   = "Only the team lead can approve plans. Teammates cannot approve their own or other plans."
 	PlanRejectLead    = "Only the team lead can reject plans. Teammates cannot reject their own or other plans."
-	PlanApprovedNote  = "[Plan Approved] You can now proceed with implementation"
-	PlanRejectedNote  = "[Plan Rejected] %s\n\nPlease revise your plan based on the feedback and call ExitPlanMode again."
+	PlanApproveFailed = "Failed to write the plan approval to %s's inbox — nothing was sent. Try again."
+	PlanRejectFailed  = "Failed to write the plan rejection to %s's inbox — nothing was sent. Try again."
 	PlanUnknownTarget = "No teammate named '%s' is currently on team '%s'."
+	// PlanApprovedNote and PlanRejectedNote are what a teammate's model
+	// reads for the lead's answer (Claude Code's ymo); PlanVerdict builds
+	// them.
+	PlanApprovedNote = "[Plan Approved] You can now proceed with implementation"
+	PlanRejectedNote = "[Plan Rejected] Please revise your plan"
+	planApprovedHead = "[Plan Approved] "
+	planRejectedHead = "[Plan Rejected] "
+	// PlanRejectDefault is the feedback of a rejection that gives none.
+	PlanRejectDefault = "Plan needs revision"
+	// PlanMismatch is the feedback a teammate reads when the lead's
+	// answer names another request than the one it waits on.
+	PlanMismatch = "The team lead's answer did not match this plan request, so it was not used. Call ExitPlanMode again to resubmit your plan for approval."
+	// PlanSubmitted is ExitPlanMode's result for a teammate whose plan
+	// went to its lead (plan file path, request id).
+	PlanSubmitted = "Your plan has been submitted to the team lead for approval.\n\nPlan file: %s\n\n**What happens next:**\n1. Wait for the team lead to review your plan\n2. You will receive a message in your inbox with approval/rejection\n3. If approved, you can proceed with implementation\n4. If rejected, refine your plan based on the feedback\n\n**Important:** Do NOT proceed until you receive approval. Check your inbox for response.\n\nRequest ID: %s"
+	// PlanNoFile: a teammate called ExitPlanMode without a plan.
+	PlanNoFile = "No plan file found at %s. Please write your plan to this file before calling ExitPlanMode."
+	// PlanSubmitFailed: the request could not reach the lead's mailbox.
+	PlanSubmitFailed = "Failed to write the plan approval request to the lead's inbox — plan not submitted; try again"
+	// PlanMovedOut is what a teammate waiting for its lead reads when a
+	// person moves it out of plan mode.
+	PlanMovedOut = "The person moved you out of plan mode. Continue your work."
+	// PlanFeedbackMax bounds the feedback a teammate reads (Claude
+	// Code's _be).
+	PlanFeedbackMax = 4000
 
 	// SentToInbox is the message of a successful send to a member.
 	SentToInbox = "Message sent to %s's inbox. If %s is busy, it will not see this message until its current turn ends."
@@ -59,6 +87,10 @@ const (
 	AgentToolTeammateLine  = "- The agent's final message is returned to you as the tool result; it is not shown to the user — relay what matters."
 	AgentToolTeammateLimit = "- `run_in_background` and `name` are unavailable here — only synchronous subagents."
 )
+
+// SendProtocolSection ends SendMessage's text with agent teams on
+// (Claude Code 2.1.337; still in 2.1.346).
+const SendProtocolSection = "\n\n## Protocol responses (legacy)\n\nIf you receive a JSON message with `type: \"shutdown_request\"` or `type: \"plan_approval_request\"`, respond with the matching `_response` type — echo the `request_id`, set `approve` true/false:\n\n```json\n{\"to\": \"team-lead\", \"message\": {\"type\": \"shutdown_response\", \"request_id\": \"...\", \"approve\": true}}\n{\"to\": \"researcher\", \"message\": {\"type\": \"plan_approval_response\", \"request_id\": \"...\", \"approve\": false, \"feedback\": \"add error handling\"}}\n```\n\nApproving shutdown terminates your process. Rejecting plan sends the teammate back to revise. Don't originate `shutdown_request` unless asked. Don't send structured JSON status messages — report progress through your task tools if you have them, otherwise in plain prose."
 
 // Agent tool parameters that agent teams add (Claude Code 2.1.339's
 // schema with teams on).
@@ -118,6 +150,13 @@ type Protocol struct {
 	Feedback  string `json:"feedback,omitempty"`
 	Approve   *bool  `json:"approve,omitempty"`
 	Timestamp string `json:"timestamp,omitempty"`
+	// plan_approval_request
+	PlanFilePath string `json:"planFilePath,omitempty"`
+	PlanContent  string `json:"planContent,omitempty"`
+	// plan_approval_response
+	Approved       *bool  `json:"approved,omitempty"`
+	PermissionMode string `json:"permissionMode,omitempty"`
+	PlanDigest     string `json:"planDigest,omitempty"`
 }
 
 // ParseProtocol reads a protocol frame from a mailbox text.
@@ -202,6 +241,82 @@ func ShutdownAnswer(approved bool, requestID, from, reason string, now time.Time
 		Reason    string `json:"reason"`
 		Timestamp string `json:"timestamp"`
 	}{"shutdown_rejected", requestID, from, reason, Timestamp(now)})
+}
+
+// PlanRequestID is Claude Code's id of a plan approval request:
+// "plan_approval-<ms>@<name>@<team>".
+func PlanRequestID(name, team string, now time.Time) string {
+	return fmt.Sprintf("plan_approval-%d@%s", now.UnixMilli(), AgentID(name, team))
+}
+
+// PlanRequest is the frame a teammate's ExitPlanMode writes to the
+// lead's mailbox (Claude Code's field order).
+func PlanRequest(from, planFilePath, planContent, requestID string, now time.Time) string {
+	return marshal(struct {
+		Type         string `json:"type"`
+		From         string `json:"from"`
+		Timestamp    string `json:"timestamp"`
+		PlanFilePath string `json:"planFilePath"`
+		PlanContent  string `json:"planContent"`
+		RequestID    string `json:"requestId"`
+	}{"plan_approval_request", from, Timestamp(now), planFilePath, planContent, requestID})
+}
+
+// PlanResponse is the frame of the lead's answer in the teammate's
+// mailbox. permissionMode (the mode the teammate works in once
+// approved) and planDigest (PlanDigest of the plan the lead was shown)
+// go with an approval.
+func PlanResponse(requestID string, approved bool, feedback, permissionMode, planDigest string, now time.Time) string {
+	return marshal(struct {
+		Type           string `json:"type"`
+		RequestID      string `json:"requestId"`
+		Approved       bool   `json:"approved"`
+		Feedback       string `json:"feedback,omitempty"`
+		Timestamp      string `json:"timestamp"`
+		PermissionMode string `json:"permissionMode,omitempty"`
+		PlanDigest     string `json:"planDigest,omitempty"`
+	}{"plan_approval_response", requestID, approved, feedback, Timestamp(now), permissionMode, planDigest})
+}
+
+// PlanDigest is the digest of a plan's text (hex SHA-256).
+func PlanDigest(plan string) string {
+	sum := sha256.Sum256([]byte(plan))
+	return hex.EncodeToString(sum[:])
+}
+
+// PlanVerdict is the text a teammate's model reads for the lead's
+// answer: "[Plan Approved] …" or "[Plan Rejected] …", the feedback cut
+// at PlanFeedbackMax characters.
+func PlanVerdict(approved bool, feedback string) string {
+	if r := []rune(feedback); len(r) > PlanFeedbackMax {
+		feedback = strings.TrimRight(string(r[:PlanFeedbackMax]), " \t\n") + "\n[truncated]"
+	}
+	switch {
+	case approved && feedback != "":
+		return planApprovedHead + feedback
+	case approved:
+		return PlanApprovedNote
+	case feedback != "":
+		return planRejectedHead + feedback
+	}
+	return PlanRejectedNote
+}
+
+// ParsePlanVerdict reads a PlanVerdict text back (clients draw the
+// outcome from it).
+func ParsePlanVerdict(text string) (approved bool, feedback string, ok bool) {
+	t := strings.TrimSpace(text)
+	switch {
+	case t == PlanApprovedNote:
+		return true, "", true
+	case t == PlanRejectedNote:
+		return false, "", true
+	case strings.HasPrefix(t, planApprovedHead):
+		return true, strings.TrimPrefix(t, planApprovedHead), true
+	case strings.HasPrefix(t, planRejectedHead):
+		return false, strings.TrimPrefix(t, planRejectedHead), true
+	}
+	return false, "", false
 }
 
 // Routing is the routing object of a send result.

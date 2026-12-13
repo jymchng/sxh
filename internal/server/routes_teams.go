@@ -14,7 +14,7 @@ import (
 
 func init() {
 	RegisterRoutes("teams", teamRoutes)
-	RegisterFeatures("agent_teams")
+	RegisterFeatures("agent_teams", "team_plan_approval") // application.FeatureTeamPlanApproval
 }
 
 func teamRoutes(s *Server) []RouteSpec {

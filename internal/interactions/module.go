@@ -329,6 +329,9 @@ func (m *Module) exitPlanMode(ctx context.Context, input json.RawMessage) (tools
 	if mode != permissions.ModePlan {
 		return errResult("%s", notInPlanMode), nil
 	}
+	if ag := m.app.Agents(); ag != nil && ag.IsTeammate(ctx, call.SessionID) {
+		return m.teammatePlan(ctx, call, input)
+	}
 	if source == permissions.ModeSourceParent {
 		return errResult("Only the main conversation can ask for plan approval in this session. Give your plan in your final message."), nil
 	}
@@ -398,6 +401,33 @@ func (m *Module) exitPlanMode(ctx context.Context, input json.RawMessage) (tools
 		return tools.Result{Output: PlanRejected, Data: data, IsError: true}, nil
 	}
 	return tools.Result{Output: PlanRejected, Data: data, IsError: true}, nil
+}
+
+// teammatePlan is ExitPlanMode in a teammate of an agent team (Claude
+// Code 2.1.337): nobody is asked here. The plan file goes to the team
+// lead as a plan_approval_request and the teammate waits for the
+// lead's plan_approval_response (application.SubmitTeammatePlan).
+func (m *Module) teammatePlan(ctx context.Context, call tools.CallContext, input json.RawMessage) (tools.Result, error) {
+	plans := m.svc.Plans()
+	if plans == nil {
+		return errResult("plan files are not configured"), nil
+	}
+	var in struct {
+		Plan string `json:"plan"`
+	}
+	_ = json.Unmarshal(input, &in)
+	cur, err := plans.Read(call.SessionID)
+	if err != nil {
+		return errResult("could not read the plan file: %v", err), nil
+	}
+	if strings.TrimSpace(in.Plan) != "" && in.Plan != cur.Content {
+		// A plan passed in the call (older conversations) is saved first.
+		if cur, err = plans.Write(call.SessionID, in.Plan); err != nil {
+			return errResult("could not save the plan: %v", err), nil
+		}
+	}
+	res, _ := m.app.Agents().SubmitTeammatePlan(ctx, call.SessionID, cur.Path, cur.Content)
+	return res, nil
 }
 
 // ElicitRequest is an MCP server's elicitation/create, routed to the

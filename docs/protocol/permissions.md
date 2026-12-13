@@ -112,7 +112,9 @@ mode is turned off (`data.message`: `auto mode is disabled by <source>`).
 Nothing in the call is applied then.
 
 A session whose parent session (subagent lineage) is in plan mode is treated as
-being in plan mode, whatever its own setting.
+being in plan mode, whatever its own setting. A teammate of an agent team is
+the exception: it has its own mode, and its subagents follow the teammate
+(agents.md §7, "Teammate plan approval").
 
 While a session is in plan mode the daemon appends a plan-mode section to the
 system prompt of every model call. It tells the model to explore, to write

@@ -1379,7 +1379,8 @@ A tool call whose input is not valid for its tool gets Claude Code's
 Status: **implemented** (AGENT-16, MSG-22), as Claude Code 2.1.339's
 experimental agent teams (captured live; `docs/cc-parity/knowledge/06-agents-and-background.md`).
 Code: `internal/teams` (files and texts), `internal/application/agents_teams.go`,
-route `internal/server/routes_teams.go`. Feature `agent_teams`.
+route `internal/server/routes_teams.go`. Features `agent_teams`,
+`team_plan_approval`.
 
 **Gate.** A main session has teams when its client asks (`sxh
 --agent-teams`, or `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1` in the client's
@@ -1433,10 +1434,67 @@ exit code 2 keeps the teammate working with the hook's message.
 `shutdown_request` (lead → teammate; Claude Code's request id
 `shutdown-<ms>@<name>` and instruction), `shutdown_response` (teammate →
 lead; approving takes the teammate off the team and stops it; rejecting
-needs a reason), `plan_approval_response` (lead → teammate; approving
-moves it out of plan mode). Results are Claude Code's JSON texts. Without
-teams: `Structured team-protocol messages are only available with agent
-teams enabled.`
+needs a reason), `plan_approval_response` (lead → teammate, see below).
+Results are Claude Code's JSON texts. Without teams: `Structured
+team-protocol messages are only available with agent teams enabled.`
+
+**Teammate plan approval** (feature `team_plan_approval`; Claude Code
+2.1.337, `docs/cc-parity/knowledge/06-agents-and-background.md`). Code:
+`internal/application/agents_team_plans.go`, `internal/teams/texts.go`.
+
+- A teammate has its own permission mode: it does not inherit a lead's
+  plan mode through the session lineage (its own subagents follow the
+  teammate). A lead in plan mode spawns its teammates in plan mode, and
+  the team config marks them `planModeRequired: true`; the `Agent`
+  result's data carries `plan_mode_required`.
+- `ExitPlanMode` in a teammate that is in plan mode raises no
+  interaction (no `interaction.requested`, no plan dialog). The plan is
+  the teammate's plan file; without one the call fails with `No plan file
+  found at <path>. Please write your plan to this file before calling
+  ExitPlanMode.` Otherwise the lead's mailbox gets
+  `{"type":"plan_approval_request","from":"<name>","timestamp":…,"planFilePath":…,"planContent":…,"requestId":"plan_approval-<ms>@<name>@<team>"}`
+  and the tool result is Claude Code's `Your plan has been submitted to
+  the team lead for approval. … Request ID: <id>`, with data
+  `{awaiting_leader_approval: true, request_id, plan_path, plan,
+  team_name, auto_approved}`. The durable `tool_result` item carries
+  `plan_submitted: {request_id, plan_path}`, from which clients draw
+  `Plan submitted for team lead approval`.
+- The lead's model reads the request as any teammate message. The answer
+  is `{"type":"plan_approval_response","requestId":…,"approved":…,"feedback"?:…,"timestamp":…,"permissionMode"?:…,"planDigest"?:…}`
+  in the teammate's mailbox:
+  - written by the daemon at once, approved, when the teammate is
+    `planModeRequired` and no person put it in plan mode since
+    (`auto_approved: true`);
+  - else written by the lead's `SendMessage` with
+    `{"type":"plan_approval_response","request_id":…,"approve":…,"feedback"?:…}`
+    (results `Plan approved for <name>. They will receive the approval and
+    can proceed with implementation.` / `Plan rejected for <name> with
+    feedback: "<first 50 characters>"`; a rejection without feedback says
+    `Plan needs revision`; only the lead may send it).
+  `permissionMode` is the lead's mode when it answers, with `plan` and
+  `dontAsk` read as `default`; `planDigest` is the SHA-256 of the plan the
+  lead was shown for that request.
+- The teammate reads the answer when it is idle or its turn ends, as a
+  `<teammate-message teammate_id="team-lead">`: `[Plan Approved] <feedback>`
+  (`[Plan Approved] You can now proceed with implementation` without
+  feedback) after its session moved to `permissionMode`
+  (`session.config_changed` with `by: "team-lead"`; `default` when a
+  person had put it in plan mode or the mode is refused), or
+  `[Plan Rejected] <feedback>` (`Please revise your plan` without) while
+  it stays in plan mode. An answer whose `requestId` is not the pending
+  request ends the wait as a rejection (`The team lead's answer did not
+  match this plan request, so it was not used. Call ExitPlanMode again to
+  resubmit your plan for approval.`). An answer nobody waits for, or not
+  from the lead, is dropped without a turn. There is no timeout: the
+  teammate waits, idle, until an answer comes.
+- A person who changes a teammate's mode (`session.configure` by a
+  client): to `plan`, its next plan is the lead's model's to review;
+  out of `plan` while it waits, the wait ends and the teammate gets the
+  input `The person moved you out of plan mode. Continue your work.`
+  (turn metadata `trigger` `plan_moved_out`).
+- The waiting state is in memory, as in Claude Code: after a daemon
+  restart a late answer is dropped and the teammate, still in plan mode,
+  submits again.
 
 ### 7.1 `team.get`
 

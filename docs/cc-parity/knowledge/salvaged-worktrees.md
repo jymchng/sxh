@@ -485,10 +485,10 @@ Recorded in `REQUIREMENTS.md` (OWN-011, OWN-014). The rule followed is "follow C
 - **Merged in f4b2d1fe** (worktree-agent-salvport-daemon): P2, P4, P5, P8, P9, and the `ResolveBaseRef` part of P10.
 - **Still open from those:**
   - P8: closed 2026-12-13 (OWN-022, worktree-agent-fu-daemon). Under `CLAUDE_CODE_DISABLE_ATTACHMENTS` sxh sends Claude Code's short list of notices (agent types, environment, model, output style, language) and skips the rest; in simple mode (`CLAUDE_CODE_SIMPLE`, `--bare`) it sends none and uses the bare system prompt. The facts and the function map are in 16-env-vars.md; live captures in captures/cc-2.1.341/disable-attachments.
-  - P2: no tests/tui scenario yet.
+  - P2: closed 2026-12-13 (OWN-022). tests/tui/cancel_rewind_test.go runs it in a terminal on both backends: `TestEscBeforeOutputRestoresPrompt` and the counter-case `TestEscAfterOutputKeepsPrompt`.
 - **Merged in 58109ed2** (worktree-agent-salvport-tui): P1, P3, P6, P7, the TUI parts of P10, and the P9 notice for `hook.rewake_held`. All of P1–P10 are ported.
 - **Open after the TUI merge:**
-  - Teammate plan rows (`Plan submitted for team lead approval`): the daemon makes no teammate plan submission yet.
+  - Teammate plan rows (`Plan submitted for team lead approval`): closed 2026-12-13 (OWN-022). A teammate's ExitPlanMode submits its plan to the team lead (`plan_approval_request` / `plan_approval_response`, feature `team_plan_approval`), and the TUI draws the rows and the request and answer panels; facts in 06-agents-and-background.md "Agent teams" and 14-tui.md.
   - bashEditDiff `shared` and `skipped`: closed 2026-12-13 (OWN-022, worktree-agent-fu-daemon). The daemon sets both as Claude Code does (03-tools.md); it keeps its 300000-tracked-files limit, which terminal Claude Code does not have.
 
 **Drop** (recorded here; the worktree is removed, and the remote branch stays as history):
