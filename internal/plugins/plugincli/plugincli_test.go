@@ -145,6 +145,11 @@ func TestPluginManageCLI(t *testing.T) {
 	writeTestFile(t, filepath.Join(mkt, "plugins", "alpha", ".claude-plugin", "plugin.json"), `{"name":"alpha","version":"1.2.0","description":"Alpha plugin"}`, 0o644)
 	writeTestFile(t, filepath.Join(mkt, "plugins", "alpha", "skills", "hello", "SKILL.md"), "---\ndescription: say hello\n---\nHello.\n", 0o644)
 	writeTestFile(t, filepath.Join(mkt, "plugins", "alpha", "skills", "go", "SKILL.md"), "---\ndescription: go\n---\nGo.\n", 0o644)
+	writeTestFile(t, filepath.Join(mkt, "plugins", "alpha", "commands", "ship.md"), "---\ndescription: ship\n---\nShip.\n", 0o644)
+	writeTestFile(t, filepath.Join(mkt, "plugins", "alpha", "agents", "scout.md"), "---\nname: scout\ndescription: Scouts.\n---\nYou scout.\n", 0o644)
+	writeTestFile(t, filepath.Join(mkt, "plugins", "alpha", "hooks", "hooks.json"),
+		`{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"true"},{"type":"command","command":"false"}]}],"Stop":[{"hooks":[{"type":"command","command":"true"}]}]}}`, 0o644)
+	writeTestFile(t, filepath.Join(mkt, "plugins", "alpha", ".mcp.json"), `{"mcpServers":{"db":{"command":"true"}}}`, 0o644)
 
 	steps := []struct {
 		args []string
@@ -173,7 +178,7 @@ func TestPluginManageCLI(t *testing.T) {
 		{[]string{"disable", "-a"}, 0, "✔ Disabled 1 plugin\n"},
 		{[]string{"update", "alpha"}, 0, "Checking for updates for plugin \"alpha\" at user scope…\n✔ alpha is already at the latest version (1.2.0).\n"},
 		{[]string{"update", "nope"}, 1, "Checking for updates for plugin \"nope\" at user scope…\n✘ Failed to update plugin \"nope\": Plugin \"nope\" is not installed\n"},
-		{[]string{"details", "alpha"}, 0, "alpha 1.2.0\n  Description: Alpha plugin\n  Source: alpha@local-mkt\n\nComponent inventory\n  Skills (2)  go, hello\n  Agents (0)\n  Hooks (0)\n  MCP servers (0)\n  LSP servers (0)\n\nProjected token cost\n  Always-on:   ~9 tok   added to every session\n\nPer-component (rounded)\n  component  always-on  on-invoke\n  go              < 20       < 20\n  hello           < 20       < 20\n\n  On-invoke cost is paid each time a skill or agent fires.\n  Token counts are estimates and may differ from actual usage.\n"},
+		{[]string{"details", "alpha"}, 0, "alpha 1.2.0\n  Description: Alpha plugin\n  Source: alpha@local-mkt\n\nComponent inventory\n  Skills (3)  go, hello, ship\n  Agents (1)  scout\n  Hooks (2)  PreToolUse, Stop  (harness-only — no model context cost)\n  MCP servers (1)  db  (tool schemas resolved at runtime; not counted)\n  LSP servers (0)\n\nProjected token cost\n  Always-on:   ~18 tok   added to every session\n\nPer-component (rounded)\n  component  always-on  on-invoke\n  go              < 20       < 20\n  hello           < 20       < 20\n  scout           < 20       < 20\n  ship            < 20       < 20\n\n  On-invoke cost is paid each time a skill or agent fires.\n  Token counts are estimates and may differ from actual usage.\n"},
 		{[]string{"details", "nope"}, 1, "✘ Plugin \"nope\" not found. Run `sxh plugin list` to see installed plugins, or pass --plugin-dir <path> to load one from disk.\n"},
 		{[]string{"prune"}, 0, "Nothing to prune (no auto-installed plugins at user scope).\n"},
 		{[]string{"uninstall", "alpha", "-s", "project"}, 1, "✘ Failed to uninstall plugin \"alpha\": Plugin \"alpha\" is not installed in project scope. Use --scope to specify the correct scope.\n"},

@@ -766,25 +766,23 @@ func (m *Module) skillSources(ctx context.Context, sessionID string) map[string]
 	return out
 }
 
-// forkRefusal is why a "context: fork" skill does not run on any agent
-// ("" when it runs), with Claude Code's texts (2.1.337 `R4o`, `dXs`,
-// `lXs`; 2.1.346 strings):
+// forkRefusal is why a plugin's "context: fork" skill does not run on
+// any agent ("" when it runs). Claude Code (2.1.337 `R4o`, `dXs`, `lXs`;
+// 2.1.346 strings; live 2.1.346, captures/cc-2.1.346/skill-fork): a
+// plugin's skill that names an agent of its own plugin ("<plugin>:…")
+// does not fall back to another agent when that agent is not loaded
+// ("forked skill refused: its own agent type is not listed"). Any other
+// agent that is not loaded, an invalid user definition included, is
+// replaced by general-purpose with a note (Load).
 //
-//   - the definition of the agent it names is invalid ("forked skill
-//     refused: its agent definition is invalid");
-//   - a plugin's skill names an agent of its own plugin that is not
-//     loaded ("forked skill refused: its own agent type is not listed"):
-//     it does not fall back to another agent.
-//
-// Any other agent that is not loaded is replaced by general-purpose,
-// with a note (Load). Claude Code's third refusal, "its agent did not
-// load from its plugin" (`Agent type '<x>' could not be loaded from its
-// plugin, and <skill> runs on no other.`), is for a plugin agent whose
-// definition is read when it is first used; sxh reads every definition
-// when it lists them, so that state is the invalid definition above.
+// Claude Code's two other refusals, "its agent definition is invalid"
+// and "its agent did not load from its plugin", are for a plugin agent
+// whose definition is read when it is first used. sxh reads every
+// definition when it lists them, so the plugin's agent file that did
+// not parse gets the first text and no state gets the second.
 func (l *skillLoader) forkRefusal(ctx context.Context, sk extensions.Skill) string {
-	agent := sk.Agent
-	if agent == "" || agent == agents.GeneralPurpose || l.sessionID == "" {
+	agent, p := sk.Agent, pluginOf(sk.Source)
+	if p == "" || l.sessionID == "" || !strings.HasPrefix(strings.ToLower(agent), strings.ToLower(p)+":") {
 		return ""
 	}
 	set, err := l.m.app.Agents().DefinitionsFor(ctx, l.sessionID)
@@ -794,16 +792,20 @@ func (l *skillLoader) forkRefusal(ctx context.Context, sk extensions.Skill) stri
 	if _, ok := set.Get(agent); ok {
 		return ""
 	}
-	stem := agent[strings.LastIndex(agent, ":")+1:]
-	for _, d := range set.Diagnostics {
-		if strings.TrimSuffix(filepath.Base(d.Path), ".md") == stem {
-			return ForkAgentInvalid(sk.Name, agent)
+	if l.snap != nil {
+		// The plugin ships a file for the agent, and it did not parse.
+		for _, e := range l.snap.plugins {
+			if e.p == nil || e.p.Name != p {
+				continue
+			}
+			for _, c := range e.p.Agents {
+				if strings.EqualFold(c.Name, agent) {
+					return ForkAgentInvalid(sk.Name, agent)
+				}
+			}
 		}
 	}
-	if p := pluginOf(sk.Source); p != "" && strings.HasPrefix(strings.ToLower(agent), strings.ToLower(p)+":") {
-		return ForkAgentMissing(sk.Name, agent, l.snap != nil && l.snap.reduced == "bare")
-	}
-	return ""
+	return ForkAgentMissing(sk.Name, agent, l.snap != nil && l.snap.reduced == "bare")
 }
 
 // ForkAgentInvalid is Claude Code 2.1.346's refusal of a forked skill

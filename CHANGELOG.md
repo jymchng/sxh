@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **A plugin's forked skill does not fall back to another agent** (S346-21, EXT-04). A `context: fork` skill of a plugin that names an agent of its own plugin is refused when that agent is not loaded (`Skill <x> did not run: it needs its plugin's agent '<a>', which is not loaded, and it won't fall back to another agent. …`, with Claude Code's bare-mode hint) or when the plugin's file for it is invalid (`…the definition of its agent '<a>' is invalid. Fix it and start a new session.`). Any other missing agent still runs on general-purpose with the note.
+- **`sxh plugin details` lists hook events and the kinds' notes** (S346-20). The inventory shows `Hooks (n)  <events>  (harness-only — no model context cost)` and `MCP servers (n)  <names>  (tool schemas resolved at runtime; not counted)`, and the cost table lists skills, agents, then commands, as Claude Code 2.1.346.
 - **Forked skills answer as Claude Code 2.1.346** (D346-19, EXT-04). A `context: fork` skill's result is `Skill "<name>" completed (forked execution).`, `Result:` and the subagent's report. A skill that names an agent that is not loaded now runs on `general-purpose` and says so (`NOTE: the agent '<x>' that this skill names is not loaded. …`); it was an error.
 - **A skill saved a moment ago is never "unknown"** (D345-20). When the Skill tool does not find a skill, it re-reads the skill folders at once.
 - **An over-budget skill listing keeps the descriptions of the skills you use most** (Claude Code 2.1.337's usage rank); bundled skills are never shortened.

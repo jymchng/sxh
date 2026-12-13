@@ -1,0 +1,57 @@
+# plugin skill kit:forky, agent: kit:auditor (the plugin ships no such agent)
+is_error: True
+Skill kit:forky did not run: it needs its plugin's agent 'kit:auditor', which is not loaded, and it won't fall back to another agent. Run /reload-plugins. If the agent is still missing, update or reinstall the plugin. If that doesn't help, ask the plugin's author to check that the agent loads and that the skill's 'agent:' line names it, including case and subfolder.
+
+# plugin skill kit:brokey, agent: kit:broken (agents/broken.md has an unclosed YAML value; Claude Code lists kit:broken)
+is_error: False
+Skill "kit:brokey" completed (forked execution).
+
+Result:
+STUB-TEXT
+
+# user skill ubroke, agent: ubroken (~/.claude/agents/ubroken.md has an unclosed YAML value; not listed)
+is_error: False
+Skill "ubroke" completed (forked execution).
+
+Result:
+NOTE: the agent 'ubroken' that this skill names is not loaded. The skill uses 'general-purpose' instead, with that agent's tools and instructions.
+STUB-TEXT
+
+# user skill, agent file without description (not listed)
+is_error: False
+Skill "snodesc" completed (forked execution).
+
+Result:
+NOTE: the agent 'nodesc' that this skill names is not loaded. The skill uses 'general-purpose' instead, with that agent's tools and instructions.
+STUB-TEXT
+
+# user skill, agent file with hooks: 5 (not listed)
+is_error: False
+Skill "sbadhooks" completed (forked execution).
+
+Result:
+NOTE: the agent 'badhooks' that this skill names is not loaded. The skill uses 'general-purpose' instead, with that agent's tools and instructions.
+STUB-TEXT
+
+# user skill, agent file with model: nosuchmodel (listed)
+is_error: False
+Skill "sbadmodel" completed (forked execution).
+
+Result:
+STUB-TEXT
+
+# plugin skill kit:sbare, agent: scoutx (no plugin prefix, not loaded)
+is_error: False
+Skill "kit:sbare" completed (forked execution).
+
+Result:
+NOTE: the agent 'scoutx' that this skill names is not loaded. The skill uses 'general-purpose' instead, with that agent's tools and instructions.
+STUB-TEXT
+
+# plugin skill kit:sscout, agent: kit:scout; agents/scout.md deleted after startup, before the Skill call
+is_error: False
+Skill "kit:sscout" completed (forked execution).
+
+Result:
+STUB-TEXT
+

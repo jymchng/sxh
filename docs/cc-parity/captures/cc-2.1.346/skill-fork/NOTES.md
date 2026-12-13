@@ -25,3 +25,35 @@ sxh: the result format and the missing-agent note are in
 `internal/extensions/module/skills.go` (forkedSkillResult,
 agentNotLoaded); test `TestSkillForkResultAndMissingAgent`. The maxTurns
 note is the subagent's own report (package P4, the agent loop).
+
+## Refusals and fallbacks by agent state (probe 2026-12-13, second run)
+
+`refusals.txt` holds the Skill tool results of eight `-p` runs against a
+scripted stand-in for the Messages API (the model's report is
+`STUB-TEXT`), with a throw-away config folder and a plugin loaded with
+`--plugin-dir`.
+
+- A plugin's skill whose `agent:` names an agent of its own plugin
+  (`kit:auditor`) that is not loaded is refused (`is_error`): `Skill
+  kit:forky did not run: it needs its plugin's agent 'kit:auditor', which
+  is not loaded, and it won't fall back to another agent. Run
+  /reload-plugins. …`.
+- Every other agent that is not loaded is replaced by `general-purpose`
+  with the NOTE: a user's agent whose file does not parse or lacks a
+  description, and a plugin skill's agent named without the plugin
+  prefix.
+- Claude Code loads a plugin's agent files leniently: a file with an
+  unclosed YAML value, without frontmatter or without description is
+  listed and runs. A plugin agent file deleted or rewritten after startup
+  still runs (the definition was read at startup).
+- The refusals "the definition of its agent '<x>' is invalid. Fix it and
+  start a new session." and "its agent did not load from its plugin" were
+  not reached: they are for a plugin agent whose definition is read when
+  first used (bundle 2.1.337 `Kut`: `loadDefinition`), a state these
+  probes do not produce. `--agents` with an invalid definition stops the
+  start (`Error: Invalid --agents configuration:`).
+
+sxh: `forkRefusal` in `internal/extensions/module/skills.go`; test
+`TestSkillForkRefusals`. sxh parses plugin agent files strictly, so a
+plugin's own agent file that does not parse gets the "definition …  is
+invalid" text.

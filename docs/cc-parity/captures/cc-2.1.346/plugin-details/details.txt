@@ -1,0 +1,35 @@
+kit 1.0.0
+  Description: Kit plugin
+  Source: kit@local-mkt
+
+Component inventory
+  Skills (10)  audit, brokey, deploy, forky, sbare, spbadhooks, spbadhooks2, spnodesc, spplain, sscout
+  Agents (6)  scout, pplain, pbadhooks2, pbadhooks, pnodesc, broken
+  Hooks (2)  PreToolUse, UserPromptSubmit  (harness-only — no model context cost)
+  MCP servers (1)  db  (tool schemas resolved at runtime; not counted)
+  LSP servers (0)
+
+Projected token cost
+  Always-on:   ~99 tok   added to every session
+
+Per-component (rounded)
+  component    always-on  on-invoke
+  sscout            < 20       < 20
+  sbare             < 20       < 20
+  spplain           < 20       < 20
+  spbadhooks2       < 20       < 20
+  spbadhooks        < 20       < 20
+  spnodesc          < 20       < 20
+  brokey            < 20       < 20
+  forky             < 20       < 20
+  audit             < 20       < 20
+  scout             < 20       < 20
+  pplain            < 20       < 20
+  pbadhooks2        < 20       < 20
+  pbadhooks         < 20       < 20
+  pnodesc           < 20       < 20
+  broken            < 20       < 20
+  deploy            < 20       < 20
+
+  On-invoke cost is paid each time a skill or agent fires.
+  Token counts are estimates and may differ from actual usage.
