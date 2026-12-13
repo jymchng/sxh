@@ -111,12 +111,12 @@ func (m *Module) connectAll(ctx context.Context, snap *snapshot) {
 // connectForTurn starts the servers and waits for them as long as the
 // connection switches say: every one when connections block or the
 // session is a print-mode one, else up to MCP_CONNECT_TIMEOUT_MS.
-func (m *Module) connectForTurn(ctx context.Context, snap *snapshot, sessionID string) {
+func (m *Module) connectForTurn(ctx context.Context, snap *snapshot, printMode bool) {
 	if m.cfg != nil && m.cfg.MCP.Blocking {
 		m.connectAll(ctx, snap)
 		return
 	}
-	if headless, _, _ := m.headlessOf(ctx, sessionID); headless && sessionID != "" {
+	if printMode {
 		// Print mode holds the turn until each server has connected or
 		// failed, each within MCP_TIMEOUT (Claude Code 2.1.346, probed;
 		// docs: v2.1.221+).

@@ -185,7 +185,10 @@ func (m *Module) toolProvider(ws *workspace.Workspace, info builtin.SessionInfo)
 		return nil, nil
 	}
 	var out []tools.Tool
-	m.connectForTurn(ctx, snap, info.SessionID)
+	// The session's own config says whether it is a print-mode one: the
+	// provider runs while the turn is being set up, and must not ask
+	// the application for the session.
+	m.connectForTurn(ctx, snap, info.Config[ConfigMCPNonInteractive] == "true")
 	// The skills of the servers that just connected join the view.
 	snap = m.withMCPSkills(snap)
 	// The bundled skills make the tool always present, as in Claude

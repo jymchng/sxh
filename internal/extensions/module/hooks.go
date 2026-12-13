@@ -53,6 +53,7 @@ const (
 
 func init() {
 	event.RegisterEphemeral(EventHookProgress)
+	event.RegisterEphemeral(EventHookTerminalSequence)
 	event.RegisterEphemeral(EventSkillsAnnounced)
 	event.RegisterEphemeral(EventElicitationComplete)
 }

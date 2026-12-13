@@ -185,14 +185,15 @@ func TestUserPromptSubmitBlockTexts(t *testing.T) {
 	}})
 	sid := e.session(e.c, "admin")
 	for prompt, want := range map[string]string{
-		"please exit-two":      "UserPromptSubmit operation blocked by hook:\n[" + hook + "]: not allowed\n\nOriginal prompt: please exit-two",
+		"please exit-two":      "UserPromptSubmit operation blocked by hook:\n[" + hook + "]: not allowed\n\n\nOriginal prompt: please exit-two", // stderr keeps its line end, as in Claude Code
 		"please json-block":    "UserPromptSubmit operation blocked by hook:\npolicy says no\n\nOriginal prompt: please json-block",
 		"please default-block": "UserPromptSubmit operation blocked by hook:\nBlocked by hook\n\nOriginal prompt: please default-block",
 		"please quiet-block":   "UserPromptSubmit operation blocked by hook:\nhush",
 		"please stop-it":       "Operation stopped by hook: enough for today",
 	} {
 		tr := e.run(e.c, sid, prompt)
-		if tr.Status != "CANCELLED" || tr.Error != want {
+		// The application prefixes a blocked turn's error with "blocked: ".
+		if tr.Status != "CANCELLED" || tr.Error != "blocked: "+want {
 			t.Fatalf("%q: turn = %s, error:\n%q\nwant:\n%q", prompt, tr.Status, tr.Error, want)
 		}
 	}
@@ -268,7 +269,10 @@ func TestCommandTurnRunsOnceUnderSlowPromptHook(t *testing.T) {
 	e.d.Fake().SetScript(&fake.Script{Fallback: &fake.Rule{Steps: []fake.ScriptStep{{Text: []string{"ok"}}}, Then: "repeat_last"}})
 	first := e.invoke(sid, "x", "now", client.SubmitOptions{})
 	time.Sleep(200 * time.Millisecond) // the hook is running
-	second := e.submit(sid, "a message sent meanwhile")
+	second, err := e.c.TurnSubmitWith(context.Background(), sid, "a message sent meanwhile", client.SubmitOptions{Queue: true})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if tr := e.waitTurn(sid, first.ID); tr.Status != "COMPLETED" {
 		t.Fatalf("command turn = %s (%s)", tr.Status, tr.Error)
 	}
