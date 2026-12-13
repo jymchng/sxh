@@ -9,17 +9,24 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
 // Skill is a SKILL.md package: a name and description the model always
 // sees, and a body loaded on demand.
 type Skill struct {
-	Name         string
-	Description  string
-	WhenToUse    string
-	ArgumentHint string
-	AllowedTools []string
+	Name        string
+	Description string
+	WhenToUse   string
+	// Compatibility is the frontmatter's "compatibility": what the skill
+	// needs from its environment, in the author's words (at most
+	// MaxCompatibilityChars). Claude Code 2.1.346 reads the key but, in a
+	// session on the person's own computer, puts no line for it in the
+	// Skill result (live probe, captures/cc-2.1.346/skill-compatibility).
+	Compatibility string
+	ArgumentHint  string
+	AllowedTools  []string
 	// DisallowedTools are the frontmatter's "disallowed-tools": tools the
 	// model cannot call while the skill's turn runs.
 	DisallowedTools []string
@@ -270,6 +277,7 @@ func DiscoverSkills(roots []Root) ([]Skill, []Problem) {
 				Name:                   name,
 				Description:            fm.Get("description"),
 				WhenToUse:              fm.Get("when_to_use"),
+				Compatibility:          compatibilityOf(fm.Get("compatibility")),
 				ArgumentHint:           fm.Get("argument-hint"),
 				AllowedTools:           fm.List("allowed-tools"),
 				DisallowedTools:        fm.List("disallowed-tools"),
@@ -418,6 +426,20 @@ func (s *Skill) ApplyOverride(v string) {
 	s.Override = v
 }
 
+// MaxCompatibilityChars is the Agent Skills limit of a skill's
+// "compatibility" text.
+const MaxCompatibilityChars = 500
+
+// compatibilityOf is a frontmatter "compatibility" value on one line,
+// cut to MaxCompatibilityChars.
+func compatibilityOf(v string) string {
+	v = strings.Join(strings.Fields(v), " ")
+	if r := []rune(v); len(r) > MaxCompatibilityChars {
+		v = string(r[:MaxCompatibilityChars])
+	}
+	return v
+}
+
 // SkillListingBudget is the listing's budget in characters: the context
 // window (tokens; <= 0 means DefaultSkillListingWindow) times
 // SkillListingCharsPerToken times fraction (<= 0 means
@@ -441,13 +463,31 @@ type ListingOptions struct {
 	MaxDescChars int
 	// Budget is the listing's size in characters (<= 0: no budget).
 	Budget int
+	// Priority ranks a skill when the listing is over budget: the
+	// descriptions of the highest ranked skills are kept first (Claude
+	// Code's usage score, SkillUsageScore). Nil ranks every skill the
+	// same, which keeps descriptions in listing order.
+	Priority func(Skill) float64
+}
+
+// SkillUsageScore is Claude Code 2.1.337's rank of a skill by its use
+// (`y6r`): the number of runs times a weight that halves every seven
+// days since the last one, never under 0.1. A skill never run scores 0.
+func SkillUsageScore(usageCount int, lastUsed, now time.Time) float64 {
+	if usageCount <= 0 {
+		return 0
+	}
+	days := now.Sub(lastUsed).Hours() / 24
+	return float64(usageCount) * math.Max(math.Pow(0.5, days/7), 0.1)
 }
 
 // SkillListing renders the skill lines of the listing as Claude Code
-// 2.1.337 does: "- <name>: <description>" per skill the model may load
-// ("- <name>" for a name-only override), joined by newlines. When the
-// lines exceed the budget no skill is dropped: descriptions are kept
-// whole, in listing order, while they fit, and the remaining skills are
+// 2.1.337 does (`O_o`): "- <name>: <description>" per skill the model
+// may load ("- <name>" for a name-only override), joined by newlines.
+// When the lines exceed the budget no skill is dropped. Bundled skills
+// and name-only lines stay as they are; the other descriptions are kept
+// whole by rank (`W2e`: highest Priority first, listing order among
+// equals) while they fit in what is left, and the remaining skills are
 // listed by name only. over reports that the budget was exceeded.
 func SkillListing(skills []Skill, o ListingOptions) (listing string, over bool) {
 	maxDesc := o.MaxDescChars
@@ -457,6 +497,7 @@ func SkillListing(skills []Skill, o ListingOptions) (listing string, over bool) 
 	type entry struct {
 		nameOnly, full string
 		fixed          bool
+		priority       float64
 	}
 	var entries []entry
 	total := 0
@@ -468,6 +509,11 @@ func SkillListing(skills []Skill, o ListingOptions) (listing string, over bool) 
 		e := entry{nameOnly: head, full: head, fixed: s.ListNameOnly}
 		if !s.ListNameOnly {
 			e.full = head + ": " + listingDescription(s, maxDesc)
+			// Claude Code never shortens a bundled skill's line.
+			e.fixed = s.Scope == ScopeBundled || s.Source == SourceBundled
+			if o.Priority != nil && !e.fixed {
+				e.priority = o.Priority(s)
+			}
 		}
 		entries = append(entries, e)
 		total += utf8.RuneCountInString(e.full)
@@ -477,29 +523,29 @@ func SkillListing(skills []Skill, o ListingOptions) (listing string, over bool) 
 	}
 	total += len(entries) - 1
 	lines := make([]string, len(entries))
+	for i, e := range entries {
+		lines[i] = e.full
+	}
 	if o.Budget <= 0 || total <= o.Budget {
-		for i, e := range entries {
-			lines[i] = e.full
-		}
 		return strings.Join(lines, "\n"), false
 	}
-	// Over budget: every skill keeps its name; descriptions are added in
-	// order while they fit in what is left.
+	// Over budget: every skill keeps its name; the descriptions that
+	// may be dropped are added by rank while they fit in what is left.
 	used := len(entries) - 1
-	for _, e := range entries {
+	var open []int
+	for i, e := range entries {
 		if e.fixed {
 			used += utf8.RuneCountInString(e.full)
-		} else {
-			used += utf8.RuneCountInString(e.nameOnly)
-		}
-	}
-	left := o.Budget - used
-	for i, e := range entries {
-		lines[i] = e.nameOnly
-		if e.fixed {
-			lines[i] = e.full
 			continue
 		}
+		used += utf8.RuneCountInString(e.nameOnly)
+		lines[i] = e.nameOnly
+		open = append(open, i)
+	}
+	sort.SliceStable(open, func(a, b int) bool { return entries[open[a]].priority > entries[open[b]].priority })
+	left := o.Budget - used
+	for _, i := range open {
+		e := entries[i]
 		if cost := utf8.RuneCountInString(e.full) - utf8.RuneCountInString(e.nameOnly); cost <= left {
 			lines[i] = e.full
 			left -= cost

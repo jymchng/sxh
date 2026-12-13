@@ -146,12 +146,15 @@ type SkillRun struct {
 
 // SkillInfo is one skill.
 type SkillInfo struct {
-	Name         string   `json:"name"`
-	Description  string   `json:"description"`
-	WhenToUse    string   `json:"when_to_use,omitempty"`
-	ArgumentHint string   `json:"argument_hint,omitempty"`
-	AllowedTools []string `json:"allowed_tools,omitempty"`
-	Model        string   `json:"model,omitempty"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	WhenToUse   string `json:"when_to_use,omitempty"`
+	// Compatibility is the frontmatter's "compatibility" (what the skill
+	// needs from its environment; at most 500 characters).
+	Compatibility string   `json:"compatibility,omitempty"`
+	ArgumentHint  string   `json:"argument_hint,omitempty"`
+	AllowedTools  []string `json:"allowed_tools,omitempty"`
+	Model         string   `json:"model,omitempty"`
 	// Effort, Context ("fork"), Agent and Paths are the frontmatter
 	// fields of the same names. Active is false for a skill with paths
 	// that no file of the session matched yet (not offered to the model).

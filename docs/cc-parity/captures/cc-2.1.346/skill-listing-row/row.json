@@ -1,0 +1,59 @@
+{
+ "parentUuid": "00000000-0000-0000-0000-000000000000",
+ "isSidechain": false,
+ "attachment": {
+  "type": "skill_listing",
+  "content": "- plain: A plain skill.\n- vpn: Query the internal wiki.\n- dataviz: Use this skill whenever you are about to create ANY chart, graph, plot, dashboard, or data visualization, in ANY output medium — an HTML or React artifact, inline SVG, plotting code in any library (matplotlib, plotly, d3, Recharts, … …[cut for the capture]… hange or debug a mod or its hooks module.\n- init: Initialize a new CLAUDE.md file with codebase documentation\n- security-review: Complete a security review of the pending changes on the current branch",
+  "skillCount": 15,
+  "isInitial": true,
+  "names": [
+   "plain",
+   "vpn",
+   "dataviz",
+   "update-config",
+   "keybindings-help",
+   "code-review",
+   "simplify",
+   "fewer-permission-prompts",
+   "loop",
+   "claude-api",
+   "workflow-authoring",
+   "run",
+   "plugin-authoring",
+   "init",
+   "security-review"
+  ],
+  "digests": [
+   "67572e5102b16c2b",
+   "69155aa0fa8ce316",
+   "140faf7359fd9e4c",
+   "909bf5fe1d1fb81f",
+   "8bcbb8b001b829d1",
+   "389c4668456a6a1b",
+   "e6e9b542dec5def2",
+   "6b9c0ebd3ca594f8",
+   "0d4f2716799e058f",
+   "da1b0717552f80bd",
+   "49e061d3cd347fd2",
+   "c3733391c3cbaef1",
+   "b8762aae9d28fe4a",
+   "ff38bf755f0da166",
+   "08f19dfd18875bba"
+  ]
+ },
+ "type": "attachment",
+ "uuid": "00000000-0000-0000-0000-000000000000",
+ "timestamp": "2026-12-13T05:08:10.603Z",
+ "rendered": [
+  {
+   "content": "<system-reminder>\nThe following skills are available for use with the Skill tool:\n\n- plain: A plain skill.\n- vpn: Query the internal wiki.\n- dataviz: Use this skill whenever you are about to create ANY chart, graph, plot, dashboard, or data visualization, in ANY output medium — an HTML or React arti …[cut for the capture]… d or its hooks module.\n- init: Initialize a new CLAUDE.md file with codebase documentation\n- security-review: Complete a security review of the pending changes on the current branch\n</system-reminder>"
+  }
+ ],
+ "renderedRole": "system",
+ "userType": "external",
+ "entrypoint": "sdk-cli",
+ "cwd": "/tmp/gwp2/ws",
+ "sessionId": "00000000-0000-0000-0000-000000000000",
+ "version": "2.1.346",
+ "gitBranch": "HEAD"
+}

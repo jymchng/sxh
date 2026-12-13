@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/sxh-io/sxh/internal/agents"
@@ -508,12 +509,22 @@ func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin
 	out.Prompt = extensions.SkillPromptForSession(ctx, l.sessionID, sk, arguments, prompt) // mods: skill.prompt
 	effort := l.m.effortOf(sk)
 	if sk.Fork && inCall {
-		res, err := l.m.app.RunSubagent(ctx, builtin.TaskRequest{
+		req := builtin.TaskRequest{
 			Description: "skill " + sk.Name, Prompt: prompt, SubagentType: sk.Agent, Model: sk.Model, Effort: effort,
-		})
+		}
+		res, err := l.m.app.RunSubagent(ctx, req)
+		note := ""
+		if err == nil && agentNotLoaded(res, sk.Agent) {
+			// Claude Code 2.1.346: a skill whose agent is not loaded runs
+			// on general-purpose, and the result says so.
+			note = "NOTE: the agent '" + sk.Agent + "' that this skill names is not loaded. The skill uses '" + agents.GeneralPurpose + "' instead, with that agent's tools and instructions.\n"
+			req.SubagentType = agents.GeneralPurpose
+			res, err = l.m.app.RunSubagent(ctx, req)
+		}
 		if err != nil {
 			res = tools.Result{Output: fmt.Sprintf("skill %s: %v", sk.Name, err), IsError: true}
 		}
+		res = forkedSkillResult(sk.Name, note, res)
 		if res.Data == nil {
 			res.Data = map[string]any{}
 		}
@@ -749,4 +760,52 @@ func (m *Module) skillSources(ctx context.Context, sessionID string) map[string]
 		out[s.Name] = string(s.Scope)
 	}
 	return out
+}
+
+// agentNotLoaded reports whether a subagent run was refused because the
+// named agent type is not loaded (the Agent tool's "Agent type '…' not
+// found").
+func agentNotLoaded(res tools.Result, agent string) bool {
+	return res.IsError && agent != "" && agent != agents.GeneralPurpose &&
+		strings.HasPrefix(res.Output, "Agent type '"+agent+"' not found")
+}
+
+// forkedSkillResult is the Skill tool's result for a "context: fork"
+// skill as Claude Code 2.1.346 words it: `Skill "<name>" completed
+// (forked execution).`, a blank line, `Result:` and the subagent's
+// report. note goes first in the report (the agent that was not
+// loaded); a subagent stopped at its maxTurns opens its own report with
+// "NOTE: this agent stopped at its N-turn limit before finishing. …".
+// An error result is passed as it is.
+func forkedSkillResult(name, note string, res tools.Result) tools.Result {
+	if res.IsError {
+		return res
+	}
+	text := res.Output
+	if i := strings.LastIndex(text, "\n\n[subagent session "); i >= 0 {
+		text = text[:i] // sxh's footer of the Agent tool
+	}
+	if text == "(the subagent returned no text)" {
+		text = ""
+	}
+	res.Output = "Skill \"" + name + "\" completed (forked execution).\n\nResult:\n" + note + text
+	return res
+}
+
+// skillPriority ranks skills for a listing over its budget by their use
+// on this machine (skillUsage in the global state file), as Claude Code
+// 2.1.337 does: extensions.SkillUsageScore.
+func (m *Module) skillPriority() func(extensions.Skill) float64 {
+	var usage map[string]SkillUsage
+	now := time.Now()
+	return func(sk extensions.Skill) float64 {
+		if usage == nil {
+			usage = m.skillUsage() // read once, and only when over budget
+		}
+		u, ok := usage[sk.Name]
+		if !ok {
+			return 0
+		}
+		return extensions.SkillUsageScore(u.UsageCount, time.UnixMilli(u.LastUsedAt), now)
+	}
 }

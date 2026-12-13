@@ -536,3 +536,62 @@ func TestSkillSavedJustNowIsKnown(t *testing.T) {
 		t.Fatalf("a skill saved just now was not loaded: %+v", m.Blocks)
 	}
 }
+
+// D346-19 (Claude Code 2.1.346, live probe captures/cc-2.1.346/
+// skill-fork): a "context: fork" skill answers `Skill "<name>" completed
+// (forked execution).`, a blank line, `Result:` and the report; a skill
+// whose agent is not loaded runs on general-purpose and the report
+// opens with a NOTE saying so.
+func TestSkillForkResultAndMissingAgent(t *testing.T) {
+	t.Parallel()
+	e := fullEnv(t, map[string]string{
+		"~/skills/research/SKILL.md": "---\ndescription: Research a topic.\ncontext: fork\nagent: general-purpose\n---\nFORK-BODY about $ARGUMENTS\n",
+		"~/skills/lost/SKILL.md":     "---\ndescription: Names an agent nobody has.\ncontext: fork\nagent: nosuchagent\n---\nLOST-BODY\n",
+	}, nil)
+	sid := e.session(e.c, "admin")
+	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "pa", Match: "^look into tea$", Steps: []fake.ScriptStep{
+			{ToolCalls: []fake.ToolCall{skillCall("s1", "research", "tea")}},
+			{Text: []string{"parent done"}},
+		}},
+		{Name: "pb", Match: "^use lost$", Steps: []fake.ScriptStep{
+			{ToolCalls: []fake.ToolCall{skillCall("s2", "lost", "")}},
+			{Text: []string{"parent done"}},
+		}},
+		{Name: "ca", Match: "FORK-BODY about", Steps: []fake.ScriptStep{{Text: []string{"FORK-RESULT-42"}}}},
+		{Name: "cb", Match: "LOST-BODY", Steps: []fake.ScriptStep{{Text: []string{"LOST-RESULT-7"}}}},
+		{Name: "rest", Match: ".*", Then: "repeat_last", Steps: []fake.ScriptStep{{Text: []string{"noted"}}}},
+	}})
+	result := func(rule, prompt string) string {
+		t.Helper()
+		if tr := e.run(e.c, sid, prompt); tr.Status != "COMPLETED" {
+			t.Fatalf("turn = %+v", tr)
+		}
+		reqs := e.d.Fake().RequestsFor(rule)
+		msgs := reqs[len(reqs)-1].Messages
+		for _, b := range msgs[len(msgs)-1].Blocks {
+			if tr, ok := b.(providers.ToolResultBlock); ok {
+				if tr.IsError {
+					t.Fatalf("%s: error result %q", rule, tr.Content)
+				}
+				return tr.Content
+			}
+		}
+		t.Fatalf("%s: no tool result", rule)
+		return ""
+	}
+	if got, want := result("pa", "look into tea"), "Skill \"research\" completed (forked execution).\n\nResult:\nFORK-RESULT-42"; got != want {
+		t.Fatalf("forked result = %q, want %q", got, want)
+	}
+	want := "Skill \"lost\" completed (forked execution).\n\nResult:\nNOTE: the agent 'nosuchagent' that this skill names is not loaded. The skill uses 'general-purpose' instead, with that agent's tools and instructions.\nLOST-RESULT-7"
+	if got := result("pb", "use lost"); got != want {
+		t.Fatalf("missing-agent result = %q, want %q", got, want)
+	}
+	var types []any
+	for _, ev := range e.events(sid, "subagent.started") {
+		types = append(types, ev["subagent_type"])
+	}
+	if len(types) != 2 || types[1] != "general-purpose" {
+		t.Fatalf("subagent types = %v", types)
+	}
+}

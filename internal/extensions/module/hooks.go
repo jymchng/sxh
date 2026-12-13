@@ -287,6 +287,7 @@ func (m *Module) skillContext(ctx context.Context, info agent.TurnInfo) (string,
 	}
 	skills := m.offeredSkills(ctx, info.SessionID, snap)
 	o := listingOptions(m.sessionSettings(ctx, info.SessionID), m.contextWindow(ctx, info.ProviderName, info.Model))
+	o.Priority = m.skillPriority() // over budget: most used first (skills.go)
 	listing, over := extensions.SkillListing(skills, o)
 	if over {
 		m.app.Logger().Debug("extensions: skill listing over budget; descriptions shortened",

@@ -531,7 +531,7 @@ func (m *Module) SkillsList(ctx context.Context, sessionID string) (dto.SkillsLi
 			context = "fork"
 		}
 		res.Skills = append(res.Skills, dto.SkillInfo{
-			Name: s.Name, Description: s.Description, WhenToUse: s.WhenToUse,
+			Name: s.Name, Description: s.Description, WhenToUse: s.WhenToUse, Compatibility: s.Compatibility,
 			ArgumentHint: s.ArgumentHint, AllowedTools: s.AllowedTools, Model: s.Model,
 			Effort: s.Effort, Context: context, Agent: s.Agent, Paths: s.Paths, Active: m.skillOffered(sessionID, s),
 			Scope: string(s.Scope), Source: s.Source, Plugin: pluginOf(s.Source),

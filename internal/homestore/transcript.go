@@ -3,7 +3,9 @@ package homestore
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -41,6 +43,11 @@ type Row struct {
 	Level   string `json:"level,omitempty"`
 	// Attachment is the content of an attachment row: {type, ...}.
 	Attachment map[string]any `json:"attachment,omitempty"`
+	// Rendered and RenderedRole are how an attachment went to the model
+	// (Claude Code 2.1.346): the text of each part and the role of the
+	// message that carried it.
+	Rendered     []RenderedPart `json:"rendered,omitempty"`
+	RenderedRole string         `json:"renderedRole,omitempty"`
 	// ToolUseResult is the tool's own result of a tool_result row.
 	ToolUseResult json.RawMessage `json:"toolUseResult,omitempty"`
 	IsMeta        bool            `json:"isMeta,omitempty"`
@@ -305,6 +312,24 @@ func rowFor(it *conversation.Item, parent *string, rc rowContext) Row {
 		row.Type, row.RowSource = "user", rowSourceHarness
 		row.Message = &Message{Role: "user", Content: []map[string]any{{"type": "text", "text": strings.TrimSpace(str("text"))}}}
 		delete(c, "source")
+	case conversation.APISystem:
+		var kind string
+		_ = json.Unmarshal(c["kind"], &kind)
+		if kind == noticeKindSkills {
+			// The skill listing, as Claude Code writes it (2.1.346).
+			// The item's own fields stay under "sxh".
+			skillListingRow(&row, str("text"), str("state"))
+			break
+		}
+		row.Type = "attachment"
+		att := map[string]any{"type": string(it.Type)}
+		for k, v := range c {
+			if k != "type" {
+				att[k] = v
+			}
+		}
+		row.Attachment = att
+		c = nil
 	case conversation.System:
 		if hookSystemRow(&row, it, c) {
 			c = nil
@@ -970,4 +995,86 @@ func hookSystemRow(row *Row, it *conversation.Item, c map[string]json.RawMessage
 	}
 	row.Type, row.Attachment = "attachment", att
 	return true
+}
+
+// RenderedPart is one part of an attachment as the model read it.
+type RenderedPart struct {
+	Content string `json:"content"`
+}
+
+// noticeKindSkills is the kind of the skill-listing notice (the
+// extensions module's "skills" notice).
+const noticeKindSkills = "skills"
+
+// skillListingRow makes row the skill_listing attachment row of Claude
+// Code 2.1.346 (live capture docs/cc-parity/captures/cc-2.1.346/
+// skill-listing-row): attachment {type, content, skillCount, isInitial,
+// names, digests}, with the text the model read under "rendered" and
+// renderedRole "system". text is the announcement (the heading and the
+// listing lines); state is the whole listing it leaves announced, so the
+// first listing of a conversation has text == state (isInitial) and a
+// later one only the lines that were added.
+func skillListingRow(row *Row, text, state string) {
+	content := text
+	if _, after, ok := strings.Cut(text, ":\n\n"); ok && !strings.HasPrefix(text, "- ") {
+		content = after
+	}
+	content = strings.TrimRight(content, "\n")
+	names, digests := []string{}, []string{}
+	var name, desc string
+	flush := func() {
+		if name != "" {
+			names = append(names, name)
+			digests = append(digests, SkillListingDigest(name, desc))
+		}
+	}
+	for _, line := range strings.Split(content, "\n") {
+		if rest, ok := strings.CutPrefix(line, "- "); ok {
+			flush()
+			name, desc, _ = strings.Cut(rest, ": ")
+			continue
+		}
+		desc += "\n" + line // a description of several lines
+	}
+	flush()
+	row.Type = "attachment"
+	row.Attachment = map[string]any{
+		"type": "skill_listing", "content": content, "skillCount": len(names),
+		"isInitial": text == state, "names": names, "digests": digests,
+	}
+	row.Rendered = []RenderedPart{{Content: "<system-reminder>\n" + strings.TrimRight(text, "\n") + "\n</system-reminder>"}}
+	row.RenderedRole = "system"
+}
+
+// SkillListingDigest is Claude Code's digest of one listed skill
+// (2.1.337 `OFt`): the first 16 hex digits of the SHA-256 of the JSON
+// array [name, description], where a 13th digit after twelve digits in a
+// row becomes "g". The description is the one in the listing.
+func SkillListingDigest(name, description string) string {
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false) // as JSON.stringify
+	_ = enc.Encode([]string{name, description})
+	src := strings.TrimSuffix(b.String(), "\n")
+	src = strings.NewReplacer(`\u2028`, "\u2028", `\u2029`, "\u2029").Replace(src)
+	sum := sha256.Sum256([]byte(src))
+	return markDigits(hex.EncodeToString(sum[:])[:16])
+}
+
+// markDigits replaces the digit that follows twelve digits in a row by
+// "g" (Claude Code's `.replace(/(\d{12})\d/, "$1g")`).
+func markDigits(s string) string {
+	d := []byte(s)
+	run := 0
+	for i, ch := range d {
+		if ch < '0' || ch > '9' {
+			run = 0
+			continue
+		}
+		if run++; run == 13 {
+			d[i] = 'g'
+			break
+		}
+	}
+	return string(d)
 }

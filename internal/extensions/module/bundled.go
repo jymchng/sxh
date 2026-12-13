@@ -662,6 +662,7 @@ func (l *skillLoader) loadBundled(ctx context.Context, sk extensions.Skill, argu
 		if res.Data == nil {
 			res.Data = map[string]any{}
 		}
+		res = forkedSkillResult(sk.Name, "", res)
 		res.Data["name"], res.Data["context"] = sk.Name, "fork"
 		out.Result = &res
 		return out

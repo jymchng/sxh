@@ -139,6 +139,7 @@ type SkillInfo struct {
 	Name            string   `json:"name"`
 	Description     string   `json:"description"`
 	WhenToUse       string   `json:"when_to_use,omitempty"`
+	Compatibility   string   `json:"compatibility,omitempty"`
 	ArgumentHint    string   `json:"argument_hint,omitempty"`
 	AllowedTools    []string `json:"allowed_tools,omitempty"`
 	Model           string   `json:"model,omitempty"`
