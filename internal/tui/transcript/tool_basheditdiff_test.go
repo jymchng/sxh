@@ -194,7 +194,7 @@ func TestBashEditDiffDaemonSharedSkipped(t *testing.T) {
 	o := opts()
 	o.Now = f.at
 	scr := trimRows(screenText(m, f.s, 100, 60, o))
-	const note = "  ⎿  (another command ran in this repository at the same time; a change made by either may show\n     under either result)\n"
+	const note = "  ⎿  (another command ran in this repository at the same time; a change made by either may\n     show under either result)\n"
 	for _, want := range []string{
 		"● Bash(git checkout .)\n  ⎿  Updated 1 path from the index\n  ⎿  (file diff skipped for this git command)\n",
 		"● Bash(sleep 1)\n" + note,
