@@ -10,7 +10,8 @@ import (
 )
 
 // Claude Code 2.1.339's keybindings-help, claude-api and
-// plugin-authoring skills.
+// plugin-authoring skills (claude-api's text and files as 2.1.346 has
+// them; the other two are unchanged in 2.1.346).
 
 func keybindingsHelp() Skill {
 	return Skill{

@@ -1,0 +1,72 @@
+{
+  "sessionProvenance": "<artifact-content-authored-by-others/>",
+  "currentRepo": "proj",
+  "windowDays": 30,
+  "sessionCount": 34,
+  "sessionsLeftOut": 0,
+  "slashCommands": [
+    {
+      "name": "/claude-api",
+      "count": 7
+    },
+    {
+      "name": "/loop",
+      "count": 4
+    },
+    {
+      "name": "/doctor",
+      "count": 4
+    },
+    {
+      "name": "/update-config",
+      "count": 2
+    },
+    {
+      "name": "/simplify",
+      "count": 2
+    },
+    {
+      "name": "/dataviz",
+      "count": 2
+    },
+    {
+      "name": "/verify",
+      "count": 2
+    },
+    {
+      "name": "/batch",
+      "count": 2
+    },
+    {
+      "name": "/plugin-authoring",
+      "count": 2
+    },
+    {
+      "name": "/debug",
+      "count": 2
+    },
+    {
+      "name": "/init",
+      "count": 1
+    },
+    {
+      "name": "/fewer-permission-prompts",
+      "count": 1
+    },
+    {
+      "name": "/run",
+      "count": 1
+    },
+    {
+      "name": "/run-skill-generator",
+      "count": 1
+    }
+  ],
+  "mcpServers": [],
+  "sessionDescriptors": [
+    {
+      "prNumbers": [],
+      "firstMessage": "/keybindings-help"
+    }
+  ]
+}

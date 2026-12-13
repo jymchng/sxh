@@ -44,6 +44,11 @@ type hookRow struct {
 	Prevented     bool     `json:"prevented_continuation"`
 	StopReason    string   `json:"stop_reason"`
 	ToolUseID     string   `json:"tool_use_id"`
+	// Async marks the row of a background (`async: true`) hook that
+	// failed: Claude Code 2.1.346 shows it with the longer headline
+	// in the ordinary transcript too (captures/cc-2.1.346/hooks-p1,
+	// tui-async-notices.txt).
+	Async bool `json:"async"`
 }
 
 // Texts of Claude Code 2.1.337.
@@ -75,13 +80,13 @@ func renderHookRow(it *state.Item, c RenderCtx) ([]string, bool) {
 		if r.ExitCode == 127 && r.HookEvent == "PreToolUse" {
 			reason = strings.TrimSpace(reason + "\n" + hookExit127)
 		}
-		if c.O.Detailed {
+		if c.O.Detailed || r.Async {
 			return hookHeadline(r.HookName+" hook failed", hookRed, strings.TrimPrefix(strings.TrimSpace(reason), hookNonBlockingPrefix), c), true
 		}
 		return hookLine(hookRed, r.HookName+" hook error", hookSubLines(reason, hookRowMaxLines), c), true
 	case "hook_blocking_error":
 		reason := strings.TrimSpace(r.BlockingError)
-		if c.O.Detailed {
+		if c.O.Detailed || r.Async {
 			return hookHeadline(r.HookName+" hook reported a problem", hookRed, reason, c), true
 		}
 		return hookLine(hookRed, r.HookName+" hook returned blocking error", hookSubLines(reason, hookRowMaxLines), c), true

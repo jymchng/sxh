@@ -54,6 +54,8 @@ scripted stand-in for the Messages API (the model's report is
   start (`Error: Invalid --agents configuration:`).
 
 sxh: `forkRefusal` in `internal/extensions/module/skills.go`; test
-`TestSkillForkRefusals`. sxh parses plugin agent files strictly, so a
-plugin's own agent file that does not parse gets the "definition …  is
+`TestSkillForkRefusals`. Since gap wave 3 W3-C sxh loads plugin agent
+files leniently as Claude Code does (`internal/agents/definition.go`
+ParsePluginDefinition; `TestParsePluginDefinitionLenient`), so only a
+plugin agent file over the frontmatter limit gets the "definition … is
 invalid" text.
