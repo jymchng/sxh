@@ -152,6 +152,7 @@ func (s *Services) readDenyPaths(ctx context.Context, sess *session.Session) []s
 	snap := sm.sessionSnapshot(ctx, sess.ID, ws)
 	managedOnly, _ := snap.Bool(KeyManagedRulesOnlyPerm)
 	var out []string
+	seen := map[string]bool{}
 	for _, r := range sm.withCLIRules(ctx, sess.ID, ws, snap.Rules) {
 		if r.Effect != permissions.Deny || r.NotInEffect || r.ResourcePattern == "" {
 			continue
@@ -162,7 +163,16 @@ func (s *Services) readDenyPaths(ctx context.Context, sess *session.Session) []s
 		if ok, err := path.Match(r.ToolPattern, toolnames.Read); err != nil || !ok {
 			continue
 		}
-		out = append(out, r.ResourcePattern)
+		// The path as the rule writes it ("./secrets/**"), not the
+		// resolved pattern the engine matches.
+		p := r.ResourcePattern
+		if _, spec, err := permissions.SplitRule(r.Text); err == nil && spec != "" {
+			p = spec
+		}
+		if !seen[p] {
+			seen[p] = true
+			out = append(out, p)
+		}
 	}
 	return out
 }

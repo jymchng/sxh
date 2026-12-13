@@ -92,11 +92,25 @@ configuration. The candidates, in order:
 |---|---|---|
 | 1 | `$SXH_RUNTIME_DIR/<id>` | `SXH_RUNTIME_DIR` |
 | 2 | `$XDG_RUNTIME_DIR/sxh/<id>` | `XDG_RUNTIME_DIR` |
-| 3 | `<temp dir>/sxh-<uid>/<id>` (`$TMPDIR`, else `/tmp`) | `tmp` |
+| 3 | `<temp dir>/sxh-<uid>/<id>` (`$TMPDIR`, else `/tmp`; on Termux `$PREFIX/tmp`) | `tmp` |
 | 4 | `<data_dir>/run` | `daemon.dataDir` |
 
 `<id>` is 8 hex digits of the SHA-256 of the data directory's path: two
 daemons of one user on different data directories never share a socket.
+
+**Termux** (Android), as Claude Code 2.1.337 and later: when both
+`TERMUX_VERSION` and `PREFIX` are set (Termux sets them; they are read
+under their own names, with no `SXH_` alias, as Claude Code reads them),
+the temporary folder of candidate 3 is `$PREFIX/tmp` (Termux has no
+`/tmp`), and the ancestor check below stops at the app's own folder, two
+levels above `$PREFIX` (`/data/data/com.termux` for
+`/data/data/com.termux/files/usr`): the folders above it belong to
+Android and cannot be inspected by an app.
+
+| Variable | Use | Meaning |
+|---|---|---|
+| `TERMUX_VERSION` | reads | set by Termux; with `PREFIX`, turns on the Termux rules above |
+| `PREFIX` | reads | Termux's install prefix; `$PREFIX/tmp` is the temporary folder, and the ancestor check stops two levels above it |
 
 A candidate is used only when it passes these checks. Missing
 directories are created with mode `0700`.
