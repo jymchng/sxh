@@ -361,11 +361,24 @@ func (m *Module) postToolUse(ctx context.Context, call *agent.ToolCallInfo, resu
 	if d := durationOf(result); d > 0 {
 		dur = &d
 	}
+	response, input := toolResponse(call, result), call.Input
+	if call.Name == "AskUserQuestion" {
+		// Claude Code: tool_input carries what tool_response does
+		// (questions, answers, annotations, afkTimeoutMs), and
+		// duration_ms leaves out the wait for the answer.
+		if _, ok := response.(map[string]any); ok {
+			if raw, err := json.Marshal(response); err == nil {
+				input = raw
+			}
+		}
+		d := max(durationOf(result)-durationKey(result, "wait_ms"), 0)
+		dur = &d
+	}
 	res := m.run(ctx, snap, hookRun{log: call.SessionID, turnID: call.TurnID, tool: call.Name, callID: call.CallID},
 		hooks.PostToolUse, call.Name, call.WorkspacePath, hooks.Payload{
 			SessionID: call.SessionID, TurnID: call.TurnID,
-			ToolName: call.Name, ToolInput: call.Input, ToolUseID: call.CallID,
-			ToolResponse: toolResponse(call, result), DurationMS: dur,
+			ToolName: call.Name, ToolInput: input, ToolUseID: call.CallID,
+			ToolResponse: response, DurationMS: dur,
 		})
 	name := hooks.HookName(hooks.PostToolUse, call.Name)
 	var notes []string
