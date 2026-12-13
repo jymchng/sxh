@@ -16,7 +16,14 @@ Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
   - Cancel-rewind scenarios in tests/tui.
   - Checks: permissions, teams, providers/fake, interactions, tui/hub, runtime/agent, application, agents, server and tui/app pass, plus the tests/tui scenarios TestScenarioScript*, TestTeammatePlanApproval, TestEsc*Prompt and TestPlan*.
 - **In flight:** worktree-agent-teammail (Fable). Plain team mail is drawn with the raw `<teammate-message>` tag; draw every mail kind as Claude Code.
-- **Decision asked of the owner:** keep or remove sxh's 300000-tracked-file limit on bashEditDiff (terminal Claude Code has none).
+- **Merged** worktree-agent-teammail (9ea73d32 and the follow-up merge):
+  - team mail drawn as Claude Code, with invisible characters spelled and ansi colours;
+  - the daemon sends `task_assignment` and `teammate_terminated`;
+  - teammates get the task tools;
+  - SendMessage refuses protocol frames.
+  - Checks: teams, tools/builtin, tui/hub, messaging, tasks, application, tests/parity, agents and server pass, plus tests/tui TestTeammatePlanApproval, TestTaskListPanel and TestTeam*.
+- **Owner decisions** (OWN-023..026): keep the bashEditDiff limit (deliberate); keep the 13 old worktrees; start the gap wave after v0.1.87; skip the backfill.
+- **Release v0.1.87** cut from dev.
 
 ## 2026-12-12 — sxh config (in flight)
 
