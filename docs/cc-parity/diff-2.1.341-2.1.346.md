@@ -138,6 +138,20 @@ Re-measured 2026-12-13 (D346 sub-agent): every row checked in `bundle-2.1.346.js
 | D346-39 | `claude plugin validate`: files in a plugin's `bin/` are a note, not a warning (`--strict` passes) | EXT (plugins) | applies | live 2.1.346 note `Claude Code loads plugins with files in bin/, but claude.ai refuses them. …`; 2.1.345 warning text gone (341=1, 346=0) | **done** (2026-12-13): files in bin/ are a note (`sxh loads plugins with files in bin/, but claude.ai refuses them. …`) under `Validating plugin: <dir>/bin`, in `notes` of the JSON report, and --strict passes (internal/plugins/validate.go, internal/plugins/plugincli/plugincli.go; TestPluginValidateBinNote) |
 | D346-40 | Linux (breaking): the sandbox starts the system's `bwrap` and `socat` whatever `PATH` says; managed `sandbox.bwrapPath` and `sandbox.socatPath` choose others | sandbox, CONF | applies | `sandbox.bwrapPath is set to`, `set sandbox.bwrapPath in managed settings`, `/usr/bin/bwrap` (also 341) | **done** (gap wave P5, 2026-12-13): sandbox/linux.go findBwrap (system directories before PATH), managed-only bwrapPath; TestFindBwrapPrefersSystemDirs, TestManagedSandboxSources |
 
+## Bundled skill texts (live captures, gap wave 3 W3-A)
+
+Not in the changelog or the string diff (the skill files are not in
+the bundle's plain strings): found by capturing every bundled skill's
+prompt from 2.1.346 (captures/cc-2.1.346/bundled-skills, 2026-12-13).
+
+| ID | Item | Area | Triage | Claude Code evidence | sxh |
+|---|---|---|---|---|---|
+| B346-01 | `dataviz`: legend rule, reference-line mark, `scripts/render.js` | CMD-44 | applies | live prompt and extracted files | done: internal/bundledskills/skills/dataviz; TestPromptsAreClaudeCodes |
+| B346-02 | `/update-config` inline schema follows 2.1.346's settings | CMD-44 | applies | live prompt (`disableMcpEvents`, `webFetchAllowRulesSkipAsk`, `allowNewRepositories`, `allowManagedExcludedCommandsOnly`, six descriptions) | done: internal/bundledskills/skills/update-config; TestPromptsAreClaudeCodes |
+| B346-03 | `claude-api` text and files (async tools), so `/doctor prompt-audit` too | CMD-44 | applies | live prompts (eight arguments, go and python folders), extracted files | done: internal/bundledskills/skills/claude-api; TestPromptsAreClaudeCodes, TestClaudeAPILanguage |
+| B346-04 | `/insights` requests open with the helper marker line | CMD-44 | applies | live requests | done: internal/insights/sections.go, facets.go |
+| B346-05 | `/team-onboarding` usage data: `sessionProvenance` first (2.1.337 too) | CMD-44 | applies | live prompt, 2.1.337 code `_gs` | done: internal/extensions/module/builtin_prompts.go; TestTeamOnboardingPrompt |
+
 ## Next steps
 
 1. Done 2026-12-13: every row confirmed in `bundle-2.1.346.js` and
