@@ -240,6 +240,16 @@ A background run's `<task-notification>` carries the same note in its
 `<result>`, and its summary reads `Agent "<description>" stopped at its
 <N>-turn limit (partial result; SendMessage to task-id to continue)`.
 
+**Stall watchdog** (feature `agent_stall_watchdog`; Claude Code's
+`CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS`). A background child that makes no
+progress for the stall time is stopped, and its run fails with `Agent
+stalled: no progress for <N>s (stream watchdog did not recover)`. The
+stall time is the variable (alias `SXH_ASYNC_AGENT_STALL_TIMEOUT_MS`, 1
+to 2147483647 ms) from the session's environment, else the stream idle
+time (`CLAUDE_STREAM_IDLE_TIMEOUT_MS`, at least 300 s) plus 300 s. A
+tool call in flight starts the time again; foreground children are not
+watched.
+
 **Sibling roster** (Claude Code 2.1.346). A child started with the Agent
 tool's `name` records it as session metadata `agent_name`. A child that
 starts while named children of the same parent are running gets, as the

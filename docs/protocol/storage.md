@@ -51,6 +51,18 @@ character that is not a letter or a digit replaced by `-`; a slug over
 | `<dir>/.last-cleanup` | When the retention sweep last ran (RFC 3339) | By the sweep |
 | `~/.sxh.json` (`<dir>/.sxh.json` for a data directory of its own) | `projects.<workspace>`: `hasTrustDialogAccepted` and the last session's figures (`lastSessionId`, `lastCost`, `lastAPIDuration`, `lastDuration`, `lastStartTime`, `lastLinesAdded`, `lastLinesRemoved`, `lastTotalInputTokens`, `lastTotalOutputTokens`, `lastTotalCacheCreationInputTokens`, `lastTotalCacheReadInputTokens`, `lastModelUsage`, `lastGracefulShutdown`, `lastVersionBase`, `lastSessionFirstPrompt`) | When a turn or the session ends |
 
+**Project folder name** (feature `project_dir_name`, owner decision
+OWN-039). The folder of a session's project under `projects/`
+(transcripts, side files, tool results, memory) is named after the
+project's path. `CLAUDE_CODE_PROJECT_DIR_NAME` (alias
+`SXH_PROJECT_DIR_NAME`) in the session's environment replaces that name
+when `SXH_CONFIG_DIR` or `CLAUDE_CONFIG_DIR` is set there too, as in
+Claude Code: 1 to 64 letters, digits, `_` or `-`, and no Windows device
+name; any other value is ignored. The session's environment is the
+daemon's plus the `env` of its user, profile, flag and managed settings;
+project and local settings files cannot set the name. A subagent uses
+the name of the session it works for.
+
 The files are for reading. Editing one changes nothing in the daemon,
 and a file that is removed is written again from the database.
 Deleting a session (`session.delete`, or the retention sweep) removes

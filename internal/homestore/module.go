@@ -80,6 +80,9 @@ type Module struct {
 	// jobs is what the state.json writer remembers per session
 	// (jobstate.go).
 	jobs jobTracker
+	// jobWrite serialises writeJobState: the watcher of a running turn
+	// and the classifier's answer write the same file as the events do.
+	jobWrite sync.Mutex
 
 	// now is the clock (tests replace it).
 	now func() time.Time

@@ -8,9 +8,6 @@ import (
 // Knowledge 06:146: Claude Code's toolStats of a subagent's run.
 func TestAgentToolStats(t *testing.T) {
 	var s agentToolStats
-	if !s.zero() {
-		t.Fatal("empty stats are not zero")
-	}
 	for _, c := range []struct{ name, args string }{
 		{"Read", `{}`}, {"Read", `{}`}, {"Glob", `{}`}, {"Grep", `{}`}, {"Bash", `{}`},
 		{"Edit", `{"old_string":"a\nb\nc","new_string":"a\nB\nB2\nc"}`},

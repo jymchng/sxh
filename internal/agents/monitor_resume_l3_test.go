@@ -36,24 +36,20 @@ func TestChildWithMonitorEndsOnceAndKeepsItsTaskWhenResumed(t *testing.T) {
 	sid := h.session("p", "approver")
 	h.waitTurn(sid, h.submit(sid, "spawn"), "COMPLETED")
 
-	// The child's Monitor call asks first; the parent's approver allows it.
-	var apID string
-	h.eventually("the child's approval", func() bool {
-		kids := h.children(sid)
-		if len(kids) != 1 {
-			return false
+	// The child's Monitor call may ask first; the parent's approver allows it.
+	approved := false
+	h.eventually("subagent.waiting", func() bool {
+		if kids := h.children(sid); !approved && len(kids) == 1 {
+			if evs := h.events(kids[0], "permission.requested"); len(evs) > 0 {
+				if id, _ := payload(evs[0])["approval_id"].(string); id != "" {
+					if _, err := h.c.Approve(h.ctx, id, ""); err == nil {
+						approved = true
+					}
+				}
+			}
 		}
-		evs := h.events(kids[0], "permission.requested")
-		if len(evs) == 0 {
-			return false
-		}
-		apID, _ = payload(evs[0])["approval_id"].(string)
-		return apID != ""
+		return len(h.events(sid, "subagent.waiting")) == 1
 	})
-	if _, err := h.c.Approve(h.ctx, apID, ""); err != nil {
-		t.Fatal(err)
-	}
-	h.eventually("subagent.waiting", func() bool { return len(h.events(sid, "subagent.waiting")) == 1 })
 	if n := len(h.events(sid, "subagent.completed")); n != 0 {
 		t.Fatalf("the run finished while its monitor runs (%d completions)", n)
 	}

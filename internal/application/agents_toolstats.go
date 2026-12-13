@@ -34,8 +34,6 @@ type agentToolStats struct {
 	OtherToolCount int `json:"otherToolCount"`
 }
 
-func (s agentToolStats) zero() bool { return s == agentToolStats{} }
-
 // statsIgnoredTools are not counted (Claude Code leaves out the tools
 // that only manage the run itself).
 var statsIgnoredTools = map[string]bool{
@@ -170,7 +168,5 @@ func (m *AgentsModule) resultTotals(ctx context.Context, childID string, tr *tur
 	if len(used) > 0 {
 		data["tools_used"] = used
 	}
-	if !stats.zero() {
-		data["tool_stats"] = stats
-	}
+	data["tool_stats"] = stats // Claude Code writes it with zeros too
 }

@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+- **`/workflows`: `p` resumes a failed or a stopped run** (WF-14, D345-01; Claude Code 2.1.345), with Claude Code's prompt for each; agents that finished do not run again. A run the user stopped tells the model `Task "…" was stopped by the user`.
+- **Calls after a question do not run** (TOOL-78, D345-32; Claude Code 2.1.345). When a model response asks with AskUserQuestion, the calls after it in the same response get `[Tool call skipped: the turn paused before this call ran. …]` and the model decides again with the answer.
+- **A picture or document the API refuses is removed and the request sent again** (NET-29, D345-07; Claude Code's media-strip retry), with one notice: `API Error: an image in the conversation could not be processed and was removed. …`.
+- **Stop and Esc end a command that Send now moved to the background** (COMP-41, D345-16; Claude Code 2.1.345).
+- **A refused edit leaves no checkpoint** (SESS-08, D345-06), so `/rewind` neither lists the file nor reports a conflict for your own change to it.
+- **Plan mode texts of Claude Code 2.1.346** (PERM-23, D345-31): the plan-mode reminder without the phased workflow, and the EnterPlanMode and ExitPlanMode descriptions.
+- **Subagents** (AGENT-11; Claude Code 2.1.346). A child stopped at its `maxTurns` says so at the head of its result (`NOTE: this agent stopped at its N-turn limit before finishing. …`, D346-19); a child that starts while named agents run is told who they are (the sibling roster); the Agent result data carries the run's totals, tools and `tool_stats` for stream-json; a background agent without progress for `CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS` (default 600 s) is stopped with `Agent stalled: no progress for Ns (stream watchdog did not recover)`.
+- **`@` mentions** (COMP-17, D346-13; Claude Code 2.1.346). The `@` list inserts a name in quotes when the plain form would not name the same file (`@"café"`, `@"日本語"`, `@"notes."`); a mention may follow `。、？！`; an @-mentioned PDF of more than ten pages is referenced with Claude Code's note, and the model reads page ranges.
+- **Read and Grep** (TOOL-20, TOOL-02; Claude Code 2.1.346). Read takes `offset` and `limit` for a Jupyter notebook too large to read whole (cells, from 1); Grep's `$` matches at the end of CRLF lines.
+- **`/cd` loads the folder's CLAUDE.md and AGENTS.md** (CMD-41, D346-18). A shell command whose working directory was deleted is refused with Claude Code's text, and the session goes on.
+- **`Prompt is too long · compacted, but the request is still about Nk tokens, over the Mk context limit`** (SESS-10, D346-06) when a request is still too long after a compaction.
+- **`/btw`: `f` no longer asks the question twice** (CMD-26, D346-26): the fork gets the question, the answer, and a reminder to pick up from the answer.
+- **`jobs/<short>/state.json` as Claude Code writes it** (STORE-08, OWN-036): states `working`, `blocked`, `done`, `failed`, `stopped`, tempo, `needs`, and for a background session a `detail` written by the small, fast model with Claude Code's classifier request.
+- **`CLAUDE_CODE_PROJECT_DIR_NAME`** (OWN-039; alias `SXH_PROJECT_DIR_NAME`) names the project's storage folder, read from each session's environment.
+- **`CLAUDE_CODE_GOAL_CHECKIN_MINUTES`** (BG-30; alias `SXH_GOAL_CHECKIN_MINUTES`) sets the first Goal check-in. The model's `SetGoal`, `GetGoal` and `PauseGoal` tools are offered only with `daemon.goals.modelTools`, off by default as in Claude Code 2.1.346 (CONF-97).
+- **iTerm2 teammate panes** (CONF-179, OWN-035): `teammateMode` `auto` and `iterm2` open a teammate in an iTerm2 split with Claude Code's `it2` command sequence and fallback notices.
+- **`processWrapper` and `CLAUDE_CODE_PROCESS_WRAPPER`** (OWN-040; alias `SXH_PROCESS_WRAPPER`): the corporate launcher prefixes sxh-daemon, its successor on restart, the `/autofix-pr` watcher and a teammate pane's `sxh attach`; a launcher that cannot be used refuses the start with Claude Code's texts.
+- **Verified with new tests** (Claude Code 2.1.346 fixes that sxh already had): a subagent that starts a Monitor ends once and keeps its task when resumed (D346-09); Ultracode off holds after `/compact` (D346-24); the next message is answered after Esc on `/compact` or a `!` command and after a rewind to a command (D346-04); "Summarize from here" before an earlier summary keeps the conversation (D346-05).
+
 ## v0.1.87 — 2026-12-13 — Teammate plan approval and team mail as Claude Code 2.1.341; CLAUDE_CODE_DISABLE_ATTACHMENTS, simple and bare mode trim the per-turn notices; bashEditDiff shared and skipped; cancel-rewind scenarios
 
 - **Agent teams send Claude Code's own mail** (AGENT-16, MSG-22; Claude Code 2.1.337). `TaskUpdate` that gives a task an owner sends the owner a `task_assignment` (a teammate that starts an unowned task becomes its owner; teammates keep the task tools and are told to call TaskList after completing a task); an approved shutdown gives the teammate's open tasks back and sends the lead `teammate_terminated` from `system`, naming them; a plain-text `SendMessage` that is a protocol or lifecycle frame is refused with Claude Code's texts. In the TUI, invisible characters in team mail are spelled `\u{…}` with Claude Code's count line (ctrl+o), and a sender colour that is no agent colour is drawn as `ansi:<colour>`.

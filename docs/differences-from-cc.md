@@ -542,6 +542,20 @@ mirror).
   sxh (sessions run inside sxh-daemon). The value is read when the
   client or sxh-daemon starts, not on a later settings change
   (docs/daemon-settings.md "processWrapper").
+- **`jobs/<short>/state.json`** (owner decision OWN-036, 2026-12-13) has
+  Claude Code's states, tempo, needs and model-written `detail`, with
+  Claude Code's classifier request for a background session. It has no
+  `spare` key: sxh keeps no pre-warmed sessions. Every sxh session has
+  the file, where Claude Code writes it for background sessions only; a
+  session that is not a background session asks no model
+  (docs/protocol/storage.md).
+- **`CLAUDE_CODE_PROJECT_DIR_NAME`** (owner decision OWN-039,
+  2026-12-13) is read from each session's own environment, because one
+  sxh-daemon serves every project: the daemon's environment and the
+  `env` of the session's user, profile, flag and managed settings. A
+  project's own settings files cannot set it, as a settings file cannot
+  in Claude Code. As in Claude Code it counts only when `SXH_CONFIG_DIR`
+  or `CLAUDE_CONFIG_DIR` is set there (docs/daemon-settings.md).
 - **The budget limit of a headless tree** (`max_budget_usd`) is applied by
   the daemon, which stops the background agents; Claude Code does it in
   the print loop.

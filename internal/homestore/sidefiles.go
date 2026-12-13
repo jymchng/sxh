@@ -230,6 +230,10 @@ type jobOutput struct {
 // event, handled next, writes the idle state. Without this the timeline
 // of a short turn had no "working" line.
 func (m *Module) writeJobState(ctx context.Context, sessionID string, turnStarted bool) {
+	// One writer at a time: a write that read the session while its turn
+	// still ran must not land after the write of the turn's end.
+	m.jobWrite.Lock()
+	defer m.jobWrite.Unlock()
 	var agentsN, cronsN int
 	_ = m.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM subagent_runs WHERE parent_session_id=? AND background=1 AND status='running'`, sessionID).Scan(&agentsN)
 	_ = m.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM schedules WHERE session_id=? AND end_reason=''`, sessionID).Scan(&cronsN)
