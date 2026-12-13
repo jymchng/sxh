@@ -91,6 +91,18 @@ func TestDebugLogFileAndDaemonCategories(t *testing.T) {
 	if target, err := os.Readlink(filepath.Join(filepath.Dir(envFile), "latest")); err != nil || target != envFile {
 		t.Fatalf("latest -> %q (%v)", target, err)
 	}
+	// A folder that exists gets the log inside it (2.1.337
+	// resolveDirToFile).
+	envDir := t.TempDir()
+	t.Setenv("CLAUDE_CODE_DEBUG_LOGS_DIR", envDir)
+	d4 := &debugLog{}
+	if err := d4.open(conf); err != nil || filepath.Dir(d4.path) != envDir || !strings.HasSuffix(d4.path, ".txt") {
+		t.Fatalf("log in the variable's folder: %s %v", d4.path, err)
+	}
+	_ = d4.f.Close()
+	if target, err := os.Readlink(filepath.Join(envDir, "latest")); err != nil || target != d4.path {
+		t.Fatalf("latest -> %q (%v)", target, err)
+	}
 	file := filepath.Join(t.TempDir(), "my.log")
 	d3 := &debugLog{path: file}
 	if err := d3.open(conf); err != nil || d3.path != file {
