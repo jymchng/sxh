@@ -45,7 +45,7 @@ func credentialWriteHint(denied []string) func(output string, failed bool) strin
 		for _, d := range hidden {
 			home := filepath.Dir(d)
 			rel := strings.TrimPrefix(d, home)
-			if strings.Contains(output, d) || strings.Contains(output, "~"+rel) || strings.Contains(output, rel+string(filepath.Separator)) {
+			if strings.Contains(output, d) || strings.Contains(output, "~"+rel) || strings.Contains(output, strings.TrimPrefix(rel, string(filepath.Separator))+string(filepath.Separator)) {
 				return SandboxCredentialWriteHint
 			}
 		}
