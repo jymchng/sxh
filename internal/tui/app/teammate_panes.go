@@ -4,7 +4,6 @@ import (
 	"os"
 	"slices"
 	"strings"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -295,6 +294,6 @@ func (m *Model) teammateFallbackNotice() tea.Cmd {
 	if m.prefs.String(prefs.TeammateMode) == "tmux" {
 		hint = "Start sxh inside tmux to give each teammate a pane."
 	}
-	m.toast(teammateFallback+hint, 10*time.Second)
+	m.toast(teammateFallback+hint, noticeDefaultFor) // teammate-auto-fallback: no timeoutMs
 	return nil
 }

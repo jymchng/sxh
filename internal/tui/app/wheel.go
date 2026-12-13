@@ -17,6 +17,17 @@ import (
 // decaying multiplier of up to 15 base steps. A reversal waits for a
 // second event in the new direction (a stray flip scrolls nothing).
 // Off, every event scrolls the base step.
+//
+// Two more curves, by terminal (wheelProfile, cmd_scroll_speed.go):
+//   - a terminal that floods wheel events (Cursor, VS Code 1.92 to
+//     1.104, an xterm.js XTVERSION reply) gets no ramp: an event after a
+//     pause of more than 40 ms scrolls three base steps, the events of
+//     the flood one base step each;
+//   - an xterm.js terminal that does not flood, and Windows Terminal,
+//     get the decay curve: the multiplier decays with a 150 ms half-life
+//     and each event adds up to 7, capped at 36 (3 when the events are
+//     80 ms or more apart); the fraction carries over to the next
+//     event; events less than 5 ms apart scroll one line.
 
 const (
 	wheelWindow    = 40 * time.Millisecond
@@ -28,6 +39,14 @@ const (
 	wheelBurst     = 5 * time.Millisecond
 	wheelModeBoost = 15.0
 	wheelModeStep  = 3.0
+	// The flood curve.
+	wheelFloodBoost = 3.0
+	// The decay curve (Claude Code's Wso, jso, qso, $so, Vso).
+	wheelDecayKick    = 7.0
+	wheelDecaySlowGap = 80 * time.Millisecond
+	wheelDecaySlowCap = 3.0
+	wheelDecayCap     = 36.0
+	wheelDecayReset   = 500 * time.Millisecond
 )
 
 type wheelAccel struct {
@@ -37,6 +56,7 @@ type wheelAccel struct {
 	pendingFlip bool
 	wheelMode   bool
 	burst       int
+	frac        float64 // the decay curve's carried fraction
 }
 
 // wheelStep is the number of lines one wheel event scrolls (0 = none).
@@ -49,6 +69,40 @@ func (m *Model) wheelStep(dir int) int {
 		w.mult = wheelBase
 	}
 	floor := func() int { return max(1, int(math.Floor(w.mult))) }
+	prof := m.wheel()
+	if prof.decay {
+		gap, same := now.Sub(w.time), dir == w.dir
+		w.time, w.dir = now, dir
+		if same && gap < wheelBurst {
+			return 1
+		}
+		if !accel {
+			return max(1, int(math.Floor(wheelBase)))
+		}
+		if !same || gap > wheelDecayReset {
+			w.mult, w.frac = math.Max(2, wheelBase), 0
+		} else {
+			decay := math.Pow(0.5, float64(gap.Milliseconds())/wheelHalfLife)
+			limit := wheelDecayCap
+			if gap >= wheelDecaySlowGap {
+				limit = wheelDecaySlowCap
+			}
+			w.mult = math.Min(limit, 1+(w.mult-1)*decay+wheelDecayKick*decay)
+		}
+		total := w.mult + w.frac
+		n := math.Floor(total)
+		w.frac = total - n
+		return int(n)
+	}
+	if prof.flood {
+		gap := now.Sub(w.time)
+		w.time, w.dir = now, dir
+		w.mult = wheelBase
+		if gap > wheelWindow {
+			w.mult = wheelBase * wheelFloodBoost
+		}
+		return floor()
+	}
 	if now.Sub(w.time) > wheelIdle {
 		w.wheelMode, w.burst, w.mult, w.dir = false, 0, wheelBase, 0
 	}

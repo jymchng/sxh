@@ -97,7 +97,7 @@ func TestLinearPipe(t *testing.T) {
 		fake.Event("permission.requested", map[string]any{"approval_id": "a1", "turn_id": "t1", "call_id": "k1", "tool": "Bash", "state": "PENDING", "scopes": []string{"once", "session"}}))
 	see("Type 1-3 and Enter")
 	say("9")
-	see("warning: type a number from 1 to 3")
+	see(`warning: "9" isn't an option. Enter a number between 1 and 3.`)
 	say("2")
 	waitFor(t, "decision", func() bool { return len(fake.CallsTo("permission.decide")) == 1 })
 	if d := fake.CallsTo("permission.decide")[0].Args[1].(daemonlink.Decision); !d.Approve || d.Scope != "session" {

@@ -129,7 +129,7 @@ func TestDragSelectCopiesOnRelease(t *testing.T) {
 	if len(*copied) != 1 || (*copied)[0] != "wl-copy:Counted to ni" {
 		t.Fatalf("copy on release through the native tool: %q", *copied)
 	}
-	if !strings.Contains(f.screen(), "Copied 13 characters") {
+	if !strings.Contains(f.screen(), "copied 13 chars to clipboard") {
 		t.Fatalf("toast:\n%s", f.screen())
 	}
 	// ctrl+shift+c copies the selection again.
@@ -164,7 +164,7 @@ func TestCopyFallsBackToOSC52(t *testing.T) {
 	if next == nil || !strings.Contains(strings.ToLower(typeName(next())), "clipboard") {
 		t.Fatal("OSC 52 goes through tea.SetClipboard")
 	}
-	if !strings.Contains(f.screen(), "(OSC 52)") {
+	if !strings.Contains(f.screen(), "sent 7 chars via OSC 52 · if paste fails, hold Shift") {
 		t.Fatal("toast names the OSC 52 fallback")
 	}
 	f.m.tr.ClearSelection()
