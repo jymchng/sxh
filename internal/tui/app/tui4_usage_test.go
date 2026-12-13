@@ -277,6 +277,7 @@ func TestCompactBusyAndNothing(t *testing.T) {
 		"session_busy":       "Can't compact while a turn is running",
 		"nothing_to_compact": "messages to compact",
 		"boom":               "Error during compaction: boom",
+		"history: the model returned an empty summary": CompactNoSummaryText,
 	} {
 		f := contextFixture(t)
 		f.link.Handle("session.compact", func(any) (any, error) {

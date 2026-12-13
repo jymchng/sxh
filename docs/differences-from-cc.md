@@ -535,10 +535,13 @@ mirror).
   OWN-044). Claude Code 2.1.346 opens such plans in a sidebar of its
   desktop and IDE hosts; its terminal `/plan` enters plan mode. sxh's
   `/plan [description]` asks for the plan in the session's plan file and
-  shows a `Start the plan` prompt (Enter starts, Esc closes; what you
-  type next is your comment). The sidebar's per-line comments are not
-  there. The switch is `sxhTui.planSidebar` (default on; `false` gives
-  plan mode): Claude Code's own setting name is not known.
+  shows a `Start the plan` prompt: `[ Start ]` starts it, `Comment on
+  the plan` sends a comment (`On the plan: …`, with Claude Code's
+  sidebar instructions) and shows the edited plan again, Esc closes. The
+  sidebar comments on one line of the plan; sxh's comment is on the
+  whole plan. The switch is `sxhTui.planSidebar` (default on; `false`
+  gives plan mode), the /config row `Plans for review`, with Claude
+  Code's description: Claude Code's own setting name is not known.
 - **`/tasks` agent detail: a `Status` row while the agent waits for the
   person** (`Status: waiting for approval` or `waiting for an answer`).
   Claude Code 2.1.346's detail view of a running agent has no `Status`

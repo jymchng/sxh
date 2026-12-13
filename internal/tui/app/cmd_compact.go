@@ -69,11 +69,11 @@ func init() {
 		case ev.Type == "turn.cancelled" || ev.Type == "turn.interrupted":
 			text = "API Error: Request was aborted."
 		case p.Error != "":
-			text = "Error during compaction: " + p.Error
+			text = compactFailure(p.Error)
 		default:
 			text = "Error during compaction: unknown error"
 			if t := m.s.Turn(p.TurnID); t != nil && t.Error != "" {
-				text = "Error during compaction: " + t.Error
+				text = compactFailure(t.Error)
 			}
 		}
 		return m.record("compact", args, text, recStderr, nil)
@@ -167,8 +167,23 @@ func (m *Model) compactError(err error) string {
 			return "No messages to compact"
 		}
 	}
-	return "Error during compaction: " + errText(err)
+	return compactFailure(errText(err))
 }
+
+// compactFailure is the line of a failed requested compaction: Claude
+// Code 2.1.346's "Claude didn't write a summary. Your conversation is
+// unchanged. Try again." when the model returned no summary (strings
+// S346-12), else "Error during compaction: <error>".
+func compactFailure(msg string) string {
+	if noSummary(msg) {
+		return CompactNoSummaryText
+	}
+	return "Error during compaction: " + msg
+}
+
+// noSummary reports the daemon's empty-summary error
+// (history.ErrEmptySummary, "the model returned an empty summary").
+func noSummary(msg string) bool { return strings.Contains(msg, "empty summary") }
 
 // renderCompaction renders a compaction item as Claude Code's boundary:
 // italic dim "✻ Conversation compacted (ctrl+o for the summary)", and
@@ -214,7 +229,7 @@ func compactionWarning(c statusline.Ctx) string {
 		return "Auto-compacting the conversation" + c.Glyphs.Ellipsis
 	case st.Active:
 		return "Compacting the conversation" + c.Glyphs.Ellipsis
-	case st.Error != "" && !st.Automatic && strings.Contains(st.Error, "empty summary") && (st.At.IsZero() || c.Now.Sub(st.At) < 10*time.Second):
+	case st.Error != "" && !st.Automatic && noSummary(st.Error) && (st.At.IsZero() || c.Now.Sub(st.At) < 10*time.Second):
 		// Claude Code 2.1.346 (strings S346-12): a requested compaction
 		// whose model call returned no summary text.
 		return CompactNoSummaryText

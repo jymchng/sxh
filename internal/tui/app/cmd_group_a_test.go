@@ -148,6 +148,10 @@ func TestCompactFailureAndDimSuccess(t *testing.T) {
 	f.command("/compact")
 	f.emit(f.ev("turn.failed", map[string]any{"turn_id": "turn-c1", "error": "model overloaded"}))
 	wantRecord(t, f, "compact", "", "Error during compaction: model overloaded", "", true)
+	// S346-12: no summary text from the model.
+	f.command("/compact")
+	f.emit(f.ev("turn.failed", map[string]any{"turn_id": "turn-c1", "error": "history: the model returned an empty summary"}))
+	wantRecord(t, f, "compact", "", CompactNoSummaryText, "", true)
 	f.command("/compact")
 	f.emit(f.ev("turn.cancelled", map[string]any{"turn_id": "turn-c1"}))
 	wantRecord(t, f, "compact", "", "API Error: Request was aborted.", "", true)
