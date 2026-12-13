@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- /code-review of a branch, tag, commit, range or path that is not checked out: the read-in-place section of Claude Code 2.1.346 is now tested for every target kind (TestTargetReadInPlace); D345-19 and D346-25 settled.
+
 ## v0.1.89 — 2026-12-13 — Gap wave 2 against Claude Code 2.1.346: MCP skill versions, MCP event headers and saved cursors, the holdsTools early send, the auto-compact raise in print/SDK sessions, every slash command in linear mode with the editor, failed --bg launches, the IDE selection context
 
 - **Linear mode opens the editor** (OWN-053). `/keybindings` and a file opened from `/memory` run `$VISUAL`/`$EDITOR` on the terminal, as Claude Code's screen-reader mode does; linear mode stops reading while the editor runs and reads again when it exits. `/keybindings` is no longer refused there.
