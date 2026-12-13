@@ -530,11 +530,25 @@ func TestSkillSavedJustNowIsKnown(t *testing.T) {
 	}
 	reqs := e.d.Fake().RequestsFor("two")
 	msgs := reqs[len(reqs)-1].Messages
-	m := msgs[len(msgs)-1]
-	if len(m.Blocks) != 2 || m.Blocks[0].(providers.ToolResultBlock).Content != "Launching skill: fresh" ||
-		!strings.Contains(m.Blocks[1].(providers.TextBlock).Text, "FRESH-BODY") {
-		t.Fatalf("a skill saved just now was not loaded: %+v", m.Blocks)
+	// The message of the Skill result: a skill listing that names the
+	// new skill may follow it in the same request.
+	for i := len(msgs) - 1; i >= 0; i-- {
+		m := msgs[i]
+		if len(m.Blocks) == 0 {
+			continue
+		}
+		if tr, ok := m.Blocks[0].(providers.ToolResultBlock); ok {
+			var body providers.TextBlock
+			if len(m.Blocks) > 1 {
+				body, _ = m.Blocks[1].(providers.TextBlock)
+			}
+			if tr.Content != "Launching skill: fresh" || !strings.Contains(body.Text, "FRESH-BODY") {
+				t.Fatalf("a skill saved just now was not loaded: %+v", m.Blocks)
+			}
+			return
+		}
 	}
+	t.Fatalf("no Skill result in the request: %+v", msgs)
 }
 
 // D346-19 (Claude Code 2.1.346, live probe captures/cc-2.1.346/
