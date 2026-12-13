@@ -2,6 +2,7 @@ package application_test
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"os"
@@ -813,5 +814,33 @@ func TestModsAgentRegisterBareName(t *testing.T) {
 		if err != nil || got != c.want {
 			t.Errorf("%s registers %s: %q, %v; want %q", c.plugin, c.short, got, err, c.want)
 		}
+	}
+}
+
+// 22:57: a prompt.submit hook reads the submission's image with
+// $.prompt.media, by the id e.attachments lists it under.
+func TestModsPromptMedia(t *testing.T) {
+	app := newServicesWith(t, nil)
+	f := fakeOf(t, app)
+	f.SetSteps(fake.TextStep{Chunks: []string{"ok"}})
+	dir := modPlugin(t, "reader", `
+export const register = on => {
+  on('prompt.submit', async ($, e, next) => {
+    const a = e.attachments[0]
+    const m = await $.prompt.media({ id: a.id })
+    const gone = await $.prompt.media({ id: 'nope' })
+    return next({ ...e, text: e.text + ' [' + [a.type, m.mediaType, m.size, m.base64, m.next, gone.deny].join('|') + ']' })
+  })
+}`)
+	sess := modSession(t, app, dir)
+	tr, err := app.TurnSubmitWith(context.Background(), application.SubmitOptions{SessionID: sess.ID, Input: "see",
+		Images: []turn.InputImage{{MediaType: "image/png", Data: base64.StdEncoding.EncodeToString([]byte("PNGDATA"))}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	modsWaitTurn(t, app, sess.ID, tr.ID)
+	want := "see [image|image/png|7|" + base64.StdEncoding.EncodeToString([]byte("PNGDATA")) + "||no prompt.submit in flight carries an attachment under that id]"
+	if got := userMessages(t, app, sess.ID); len(got) != 1 || got[0] != want {
+		t.Fatalf("transcript = %q, want %q; rows %q", got, want, itemTexts(t, app, sess.ID, conversation.System))
 	}
 }
