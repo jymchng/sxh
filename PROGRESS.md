@@ -30,6 +30,9 @@ Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
   - Re-measure merged (e6998206).
   - Eight Fable package agents are in flight on worktree-agent-gw-p1..p8.
   - The owner's 15 decisions (OWN-027..041) were handed to them.
+  - 09:30: all eight agents (and the P2/P4 sub-agents) stopped at the account's usage limit, with work pushed on every branch and uncommitted work in p2-guard, p2-plug, p3, p4, p4-b, p4-c, p6 and p7.
+  - 10:35: relaunched on Fable (the limit had reset), one takeover agent per package on the same worktrees, with an addendum: rescue the uncommitted work first, no sub-agents, one test process at a time. P2 and P4 fold their sub-branches into gw-p2 and gw-p4.
+  - §4 follow-ups done on dev (4f846847): stale differences-from-cc.md text, MEM-07, /model price labels recorded as an sxh addition; the print-mode unknown-model line went to P8. The 2.1.341→2.1.346 bundle string diff runs on worktree-agent-gw-strdiff (research agent).
 
 ## 2026-12-12 — sxh config (in flight)
 
