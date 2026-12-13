@@ -47,6 +47,14 @@ type SkillLoader interface {
 	Loaded(ctx context.Context, skill LoadedSkill)
 }
 
+// MCPSkillAbouter is optionally implemented by a SkillLoader: it
+// describes, for the permission prompt, a skill an MCP server serves
+// (nil for any other skill), and remembers the version the call's
+// check saw so the load can confirm it.
+type MCPSkillAbouter interface {
+	MCPSkillAbout(ctx context.Context, name string) *tools.About
+}
+
 // NewSkillTool builds the skill tool over a loader. The extensions
 // module provides it per session (it needs the session's skill set), so
 // it is not part of RegisterAll.
@@ -62,6 +70,21 @@ func (t *skillTool) Definition() tools.Definition {
 		Effects:     []tools.Effect{tools.EffectRead},
 		ResourceKey: "skill|name",
 	}
+}
+
+// CallAbout implements tools.CallAbouter: the prompt of a Skill call on
+// a skill an MCP server serves names its version and server.
+func (t *skillTool) CallAbout(ctx context.Context, input json.RawMessage) *tools.About {
+	ma, ok := t.loader.(MCPSkillAbouter)
+	if !ok {
+		return nil
+	}
+	a, _ := skillArgs(input, false)
+	name := strings.TrimPrefix(strings.TrimSpace(a.Name), "/")
+	if name == "" {
+		return nil
+	}
+	return ma.MCPSkillAbout(ctx, name)
 }
 
 // Summary implements tools.Summarizer.

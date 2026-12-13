@@ -865,6 +865,9 @@ func permissionSuggestions(tool string, grantOptions json.RawMessage, thenModes 
 		switch {
 		case len(o.SettingsRules) > 0:
 			dest = "localSettings"
+			if o.Scope == permissions.ScopeUser {
+				dest = "userSettings" // an MCP skill's version rule
+			}
 			for _, text := range o.SettingsRules {
 				r := hooks.SuggestionRule{ToolName: text}
 				if name, rest, ok := strings.Cut(text, "("); ok && strings.HasSuffix(rest, ")") {

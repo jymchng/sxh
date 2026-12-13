@@ -205,6 +205,9 @@ func GrantOptionsWith(q Query, rs RuleSet) []GrantOption {
 		// allowManagedPermissionRulesOnly no answer adds a rule.
 		return out
 	}
+	if mcpSkillCall(q) {
+		return mcpSkillGrantOptions(q, rs)
+	}
 	if q.Tool == SandboxNetworkTool {
 		if o := sandboxHostOption(q.Resource); o != nil && !q.NoLocalRules {
 			out = append(out, *o)

@@ -551,9 +551,9 @@ func (s *Service) DecideWith(ctx context.Context, approvalID, resolvedBy string,
 		scope = ScopeOnce
 	}
 	switch scope {
-	case ScopeOnce, ScopeSession, ScopeWorkspace, ScopeLocal, ScopeOutsideReads:
+	case ScopeOnce, ScopeSession, ScopeWorkspace, ScopeLocal, ScopeUser, ScopeOutsideReads:
 	default:
-		return nil, fmt.Errorf("%w: scope must be once, session or local", ErrInvalidDecision)
+		return nil, fmt.Errorf("%w: scope must be once, session, local or user", ErrInvalidDecision)
 	}
 	if !o.Approved && (scope != ScopeOnce || o.Rule != nil || o.ThenMode != "") {
 		return nil, fmt.Errorf("%w: scope, rule and then_mode apply to approvals only", ErrInvalidDecision)
@@ -609,7 +609,7 @@ func (s *Service) DecideWith(ctx context.Context, approvalID, resolvedBy string,
 				opt = offeredOption(detail, scope)
 			}
 			switch {
-			case opt != nil && opt.Rule == nil && (scope == ScopeLocal || opt.AddDir != ""):
+			case opt != nil && opt.Rule == nil && (scope == ScopeLocal || scope == ScopeUser || opt.AddDir != ""):
 				// The caller (the application) writes the settings
 				// rules and adds the directory; the decision records
 				// what the answer was.

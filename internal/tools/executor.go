@@ -169,7 +169,7 @@ func (e *Executor) Allowed(ctx context.Context, c Call) bool {
 	ok, _, err := e.gate.Check(ctx, CheckRequest{
 		SessionID: c.SessionID, TurnID: c.TurnID, Tool: name, Operation: "execute",
 		Resource: ResourceOf(def, input), RequestedBy: c.RequestedBy, Input: input,
-		Summary: Summarize(tool, input), About: AboutOf(tool), Effects: effects, WorkingDirs: scope.WorkingDirs, Path: scope.Path,
+		Summary: Summarize(tool, input), About: AboutFor(WithCall(ctx, CallContext{SessionID: c.SessionID, TurnID: c.TurnID, Tool: name}), tool, input), Effects: effects, WorkingDirs: scope.WorkingDirs, Path: scope.Path,
 	})
 	return ok && err == nil
 }
@@ -258,7 +258,7 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 	req := CheckRequest{
 		SessionID: c.SessionID, TurnID: c.TurnID, Tool: name,
 		Operation: "execute", Resource: resource, RequestedBy: c.RequestedBy,
-		CallID: c.CallID, MessageID: c.MessageID, Input: c.Input, Summary: Summarize(tool, c.Input), About: AboutOf(tool), Effects: effects,
+		CallID: c.CallID, MessageID: c.MessageID, Input: c.Input, Summary: Summarize(tool, c.Input), About: AboutFor(WithCall(ctx, CallContext{SessionID: c.SessionID, TurnID: c.TurnID, CallID: c.CallID, Tool: name}), tool, c.Input), Effects: effects,
 		WorkingDirs: scope.WorkingDirs, Path: scope.Path,
 	}
 	ctx, modsAllowed, modsRefused := modsCheck(ctx, c, req) // mods: tool.check
@@ -326,7 +326,7 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 				ok, reason, err := ag.CheckAmended(ctx, CheckRequest{
 					SessionID: c.SessionID, TurnID: c.TurnID, Tool: name,
 					Operation: "execute", Resource: resource, RequestedBy: c.RequestedBy,
-					CallID: c.CallID, MessageID: c.MessageID, Input: c.Input, Summary: Summarize(tool, c.Input), About: AboutOf(tool), Effects: effects,
+					CallID: c.CallID, MessageID: c.MessageID, Input: c.Input, Summary: Summarize(tool, c.Input), About: AboutFor(WithCall(ctx, CallContext{SessionID: c.SessionID, TurnID: c.TurnID, CallID: c.CallID, Tool: name}), tool, c.Input), Effects: effects,
 					WorkingDirs: scope.WorkingDirs, Path: scope.Path,
 				})
 				if err != nil {

@@ -192,6 +192,9 @@ func effectRank(e Effect) int {
 type Query struct {
 	Tool     string
 	Resource string
+	// MCPSkill is set on a Skill call of a skill an MCP server serves
+	// (OWN-045, mcp_skill.go).
+	MCPSkill *tools.MCPSkill
 	// Effects are the tool's declared effect classes (EffectClass*).
 	Effects []string
 	Mode    Mode
@@ -708,6 +711,11 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 		return finish(Ask, SourceDefault, "", SandboxNetworkTitle)
 	}
 
+	// A skill an MCP server serves is approved per version (OWN-045).
+	if mcpSkillCall(q) {
+		return evaluateMCPSkill(q, rs, set, finish)
+	}
+
 	// 2. plan mode.
 	if q.Mode == ModePlan && mutates(q.Effects) {
 		readOnlyShell := isShellTool(q.Effects) && !hasClass(q.Effects, EffectClassWrite) && ReadOnlyShellCommand(q.Resource)
@@ -969,6 +977,9 @@ const (
 	ScopeSession   = "session"
 	ScopeWorkspace = "workspace"
 	ScopeLocal     = "local"
+	// ScopeUser: the rule is written to the user settings file (Claude
+	// Code's destination "userSettings"; an MCP skill's version rule).
+	ScopeUser = "user"
 )
 
 // TitleFor returns the human title of an approval prompt: "Bash command",
