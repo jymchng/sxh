@@ -243,6 +243,94 @@ func ShutdownAnswer(approved bool, requestID, from, reason string, now time.Time
 	}{"shutdown_rejected", requestID, from, reason, Timestamp(now)})
 }
 
+// SystemName is the sender of the harness's own team mail (Claude
+// Code's "system").
+const SystemName = "system"
+
+// Texts SendMessage refuses a plain-text message with, when the text
+// is a frame of the team protocol (Claude Code 2.1.337).
+const (
+	TextIsProtocolFrame  = `message text must not be a teammate protocol frame (permission/mode/plan/shutdown JSON) — to respond to a plan or shutdown request, use the structured object form ({"message": {"type": ...}}); otherwise send plain text`
+	TextIsLifecycleFrame = "message text must not be a teammate lifecycle/task frame (idle/terminated/task/shutdown JSON) — send plain text instead"
+)
+
+// FrameRefusal is the refusal of a plain-text message that is a
+// protocol frame ("" when it is none): only the harness writes those.
+func FrameRefusal(text string) string {
+	t := strings.TrimSpace(text)
+	if !strings.HasPrefix(t, "{") {
+		return ""
+	}
+	var f struct {
+		Type any `json:"type"`
+	}
+	if json.Unmarshal([]byte(t), &f) != nil {
+		return ""
+	}
+	typ, _ := f.Type.(string)
+	switch typ {
+	case "permission_request", "permission_response", "sandbox_permission_request", "sandbox_permission_response",
+		"shutdown_request", "shutdown_response", "shutdown_approved", "team_permission_update", "mode_set_request",
+		"plan_approval_request", "plan_approval_response":
+		return TextIsProtocolFrame
+	case "idle_notification", "teammate_terminated", "task_assignment", "task_completed", "shutdown_rejected":
+		return TextIsLifecycleFrame
+	}
+	return ""
+}
+
+// TaskAssignment is the frame the owner of a task is sent when
+// TaskUpdate gives it the task (Claude Code's field order).
+func TaskAssignment(taskID, subject, description, assignedBy string, now time.Time) string {
+	return marshal(struct {
+		Type        string `json:"type"`
+		TaskID      string `json:"taskId"`
+		Subject     string `json:"subject"`
+		Description string `json:"description"`
+		AssignedBy  string `json:"assignedBy"`
+		Timestamp   string `json:"timestamp"`
+	}{"task_assignment", taskID, subject, description, assignedBy, Timestamp(now)})
+}
+
+// TaskRef names a task in a notice.
+type TaskRef struct{ ID, Subject string }
+
+// TerminatedMessage is the notice of a teammate that left: "<name> has
+// shut down." (or "was terminated."), and the tasks that went back to
+// the list.
+func TerminatedMessage(name string, terminated bool, unassigned []TaskRef) string {
+	msg := name + " has shut down."
+	if terminated {
+		msg = name + " was terminated."
+	}
+	if len(unassigned) == 0 {
+		return msg
+	}
+	list := make([]string, len(unassigned))
+	for i, t := range unassigned {
+		list[i] = fmt.Sprintf("#%s %q", t.ID, t.Subject)
+	}
+	return msg + fmt.Sprintf(" %d task(s) were unassigned: %s. Use TaskList to check availability and TaskUpdate with owner to reassign them to idle teammates.", len(unassigned), strings.Join(list, ", "))
+}
+
+// TeammateTerminated is the frame the lead is sent, from SystemName,
+// when a teammate's approved shutdown is processed.
+func TeammateTerminated(message string) string {
+	return marshal(struct {
+		Type    string `json:"type"`
+		Message string `json:"message"`
+	}{"teammate_terminated", message})
+}
+
+// IsTeammateTerminated reports such a frame.
+func IsTeammateTerminated(text string) bool {
+	var f struct {
+		Type string `json:"type"`
+	}
+	t := strings.TrimSpace(text)
+	return strings.HasPrefix(t, "{") && json.Unmarshal([]byte(t), &f) == nil && f.Type == "teammate_terminated"
+}
+
 // PlanRequestID is Claude Code's id of a plan approval request:
 // "plan_approval-<ms>@<name>@<team>".
 func PlanRequestID(name, team string, now time.Time) string {

@@ -44,7 +44,18 @@ type TaskEnv struct {
 	// session and returns the messages of the hooks that blocked (nil:
 	// no hooks).
 	Hooks func(ctx context.Context, event string, t tasks.Task) []string
+	// Team reports the calling session's place in an agent team: its
+	// member name ("team-lead" for the lead) and whether it is a
+	// teammate. nil, or ok false: no team.
+	Team func(ctx context.Context) (name string, teammate, ok bool)
+	// Assigned tells the team that a TaskUpdate gave a task an owner
+	// (the owner is sent a task_assignment). nil: no team.
+	Assigned func(ctx context.Context, owner string, t tasks.Task)
 }
+
+// TaskCompletedNext ends TaskUpdate's result when a teammate completes
+// a task (Claude Code 2.1.337).
+const TaskCompletedNext = "Task completed. Call TaskList now to find your next available task or see if your work unblocked others."
 
 func (e TaskEnv) list(ctx context.Context) string { return e.ListID(ctx) }
 
@@ -409,6 +420,16 @@ func (t *taskUpdate) Execute(ctx context.Context, input json.RawMessage) (tools.
 		change.Owner, set["owner"] = *a.Owner, true
 		fields = append(fields, "owner")
 	}
+	// Agent teams (Claude Code): a teammate that starts a task nobody
+	// owns becomes its owner.
+	member, teammate, inTeam := "", false, false
+	if t.env.Team != nil {
+		member, teammate, inTeam = t.env.Team(ctx)
+	}
+	if inTeam && teammate && member != "" && a.Status != nil && *a.Status == tasks.InProgress && a.Owner == nil && cur.Owner == "" {
+		change.Owner, set["owner"] = member, true
+		fields = append(fields, "owner")
+	}
 	if a.Metadata != nil {
 		fields = append(fields, "metadata")
 	}
@@ -477,6 +498,18 @@ func (t *taskUpdate) Execute(ctx context.Context, input json.RawMessage) (tools.
 			return tools.Result{}, fmt.Errorf("update task: %w", err)
 		}
 	}
+	// Agent teams: the new owner is told (a task_assignment in its
+	// mailbox), also when the caller took the task itself.
+	if inTeam && set["owner"] && change.Owner != "" && t.env.Assigned != nil {
+		assigned := *cur
+		if set["subject"] {
+			assigned.Subject = change.Subject
+		}
+		if set["description"] {
+			assigned.Description = change.Description
+		}
+		t.env.Assigned(ctx, change.Owner, assigned)
+	}
 	missing := map[string]bool{}
 	var missingOrder []string
 	note := func(id string) {
@@ -517,6 +550,9 @@ func (t *taskUpdate) Execute(ctx context.Context, input json.RawMessage) (tools.
 		msg := "No dependency added between #" + a.TaskID + " and " + hashList(missingOrder) + ": one of the tasks is missing or could not be read"
 		data["error"] = msg
 		out += "\n\n" + msg
+	}
+	if inTeam && teammate && statusChange != nil && statusChange["to"] == tasks.Completed {
+		out += "\n\n" + TaskCompletedNext
 	}
 	return tools.Result{Output: out, Data: data}, nil
 }

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/sxh-io/sxh/internal/messaging"
+	"github.com/sxh-io/sxh/internal/teams"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
@@ -350,5 +351,34 @@ func TestTeamMailAnsiColour(t *testing.T) {
 	}
 	if got := render("nocolour"); !strings.Contains(got, "\n@ mate❯ Hi") {
 		t.Errorf("unknown colour: %q", got)
+	}
+}
+
+// The mail the daemon itself writes (Claude Code's TaskUpdate and
+// InboxPoller): a task_assignment in the owner's transcript, and the
+// "system" sender's teammate_terminated in the lead's.
+func TestTeamMailDaemonFrames(t *testing.T) {
+	assign := teams.TaskAssignment("1", "Fix the parser", "Look at parse.go", "team-lead", t0)
+	want := []string{"Task #1 assigned by team-lead", "Fix the parser", "Look at parse.go"}
+	got := strings.Join(mailRows(t, tmBlock("team-lead", "", "", assign), 60, false), "\n")
+	for _, w := range want {
+		if !strings.Contains(got, w) {
+			t.Fatalf("task_assignment rows lack %q:\n%s", w, got)
+		}
+	}
+	if strings.Contains(got, "task_assignment") || strings.Contains(got, "teammate-message") {
+		t.Fatalf("raw frame drawn:\n%s", got)
+	}
+
+	msg := teams.TerminatedMessage("mate", false, []teams.TaskRef{{ID: "1", Subject: "Fix the parser"}})
+	stop := messaging.PeerFrame(tmBlock(teams.SystemName, "", "", teams.TeammateTerminated(msg)))
+	got = strings.Join(mailRows(t, stop, 200, false), "\n")
+	for _, w := range []string{"Teammate stopped (from system)", `mate has shut down. 1 task(s) were unassigned: #1 "Fix the parser". Use TaskList to check availability and TaskUpdate with owner to reassign them to idle teammates.`} {
+		if !strings.Contains(got, w) {
+			t.Fatalf("teammate_terminated rows lack %q:\n%s", w, got)
+		}
+	}
+	if strings.Contains(got, "teammate_terminated") {
+		t.Fatalf("raw frame drawn:\n%s", got)
 	}
 }
