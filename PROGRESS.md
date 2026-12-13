@@ -23,7 +23,13 @@ Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
   - SendMessage refuses protocol frames.
   - Checks: teams, tools/builtin, tui/hub, messaging, tasks, application, tests/parity, agents and server pass, plus tests/tui TestTeammatePlanApproval, TestTaskListPanel and TestTeam*.
 - **Owner decisions** (OWN-023..026): keep the bashEditDiff limit (deliberate); keep the 13 old worktrees; start the gap wave after v0.1.87; skip the backfill.
-- **Release v0.1.87** cut from dev.
+- **Released v0.1.87** (main 437284b2, tag v0.1.87; release 49072226266, 10 assets).
+  - Earlier ci attempts failed on a boundary violation (fixed with internal/peerframe) and on three test races (memory guard, cancel gate, midturn Esc on tmux), all fixed in the tests.
+  - One tag was deleted unpublished after the gate refused a re-run.
+- **Gap wave (OWN-025):**
+  - Re-measure merged (e6998206).
+  - Eight Fable package agents are in flight on worktree-agent-gw-p1..p8.
+  - The owner's 15 decisions (OWN-027..041) were handed to them.
 
 ## 2026-12-12 — sxh config (in flight)
 
