@@ -507,7 +507,7 @@ lists say.
 |---|---|---|---|
 | `session.tree` | `{session_id}` | `{root: Node}` | observer |
 | `agent.cancel` | `{session_id}` (the child) | `{session_id, cancelled: bool, status}` | controller on the child **or** on an ancestor |
-| `agent.cancel_all` | `{session_id, passive?}` | `{session_id, stopped: [child ids], notice?}` | controller |
+| `agent.cancel_all` | `{session_id, passive?}` | `{session_id, stopped: [child ids], notice?, row?}` | controller |
 | `agent.background` | `{session_id}` (the child) | `{session_id, backgrounded: bool, status}` | controller on the child **or** on an ancestor |
 | `agent.worktree` | `{session_id}` (the child) | `{session_id, isolated, worktree_path?, worktree_branch?, exists, files, commits}` | any connection |
 | `agent.fork` | `{session_id, directive, extra_messages?: [{role: "user"\|"assistant", text}], origin?}`, or `{session_id, task}` (/subtask) | `{child_session_id, child_turn_id, name}`; with `task`: `{started, refused?, name?, description?, child_session_id?, child_turn_id?}` | controller (`session_id`) |
@@ -619,6 +619,12 @@ session now: it starts a turn, or is queued behind the running one.
 the children that were running; `notice` is the text, absent when no
 background agent was stopped. A foreground child returns its ordinary
 `cancelled` tool result.
+
+When at least one child was stopped, the session's conversation gets one
+system item `{text: "Background agents stopped", level: "glyph_error",
+subtype: "agents_killed"}` (Claude Code's `agents_killed` row: `∷` and the
+italic text in the error colour; the model never reads it) and the result
+carries `row: true`. A client that gets no `row` may draw the row itself.
 
 ### 3.2c `agent.worktree`
 
