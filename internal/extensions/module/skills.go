@@ -157,9 +157,12 @@ func pluginAgentDefs(p *plugins.Plugin) []agents.Definition {
 		if frontyaml.TooLarge(string(data)) {
 			continue // Claude Code 2.1.340: over the frontmatter limit
 		}
-		def, err := agents.ParseDefinition(data)
+		// Claude Code loads a plugin's agent file leniently (a broken or
+		// missing frontmatter, no name, no description); plugin.validate
+		// and the plugin's problems still report the faults.
+		def, err := agents.ParsePluginDefinition(data, filepath.Base(c.Path), p.Name)
 		if err != nil {
-			continue // reported by plugin.validate and the plugin's problems
+			continue
 		}
 		def.Name = p.Name + ":" + def.Name
 		// A subfolder of agents/ is part of the ID ("p:review:security"):
