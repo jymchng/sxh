@@ -76,6 +76,7 @@ func TestSplitBgExec(t *testing.T) {
 func TestBackgroundExec(t *testing.T) {
 	f := daemonlink.NewFake()
 	f.Snap = state.Snapshot{Session: state.SessionInfo{ID: "ses-9c1d2e3f"}}
+	f.CallFn = func(string, any, any) error { return nil } // session.update, session.shell
 	caps := daemonlink.Capabilities{Features: map[string]bool{"shell_async": true, "shell_terminal": true}}
 	o, err := parseFlags([]string{"--bg", "--model", "x", "--exec", "echo", "hi"}, &bytes.Buffer{})
 	if err != nil || o.bgExec == nil || !o.background {

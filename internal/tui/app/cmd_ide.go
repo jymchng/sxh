@@ -320,7 +320,7 @@ func (m *Model) ideSetUpIn(e ide.Running) tea.Cmd {
 			if waited {
 				return out
 			}
-			return tea.Sequence(dialogs.Close(idepick.ID, ""), out)
+			return tea.Batch(dialogs.Close(idepick.ID, ""), out)
 		}}
 	}
 }
