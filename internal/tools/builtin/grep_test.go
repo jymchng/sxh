@@ -161,3 +161,28 @@ func TestSplitGlobs(t *testing.T) {
 		t.Fatalf("splitGlobs = %s", got)
 	}
 }
+
+// D346-14 (Claude Code 2.1.346): Grep finds a match at the end of a
+// line in a file with CRLF line ends, in a line search and in a
+// multiline search, and never shows the carriage return.
+func TestGrepEndOfLineInCRLFFile(t *testing.T) {
+	root, call := grepFixture(t)
+	if err := os.WriteFile(filepath.Join(root, "crlf.txt"), []byte("first foo\r\nsecond bar\r\nlast foo\r\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, isErr := call(map[string]any{"pattern": "foo$", "path": "crlf.txt", "output_mode": "content"})
+	if isErr || out != "1:first foo\n3:last foo" {
+		t.Fatalf("line search:\n%q", out)
+	}
+	out, isErr = call(map[string]any{"pattern": "o$", "path": "crlf.txt", "output_mode": "content", "-o": true})
+	if isErr || out != "1:o\n3:o" {
+		t.Fatalf("only matching:\n%q", out)
+	}
+	out, isErr = call(map[string]any{"pattern": "foo$\\s+second", "path": "crlf.txt", "output_mode": "content", "multiline": true})
+	if isErr || out != "1:first foo\n2:second bar" {
+		t.Fatalf("multiline:\n%q", out)
+	}
+	if got := crlfEndOfLine("(?m)a$|b"); !strings.Contains(got, `\r?`) {
+		t.Fatalf("crlfEndOfLine = %q", got)
+	}
+}

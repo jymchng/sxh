@@ -1217,3 +1217,44 @@ func TestL3SideQueryRetries(t *testing.T) {
 		}
 	}
 }
+
+// D345-06 (Claude Code 2.1.345): an edit that was refused leaves no
+// snapshot row, so the file is not listed as changed by the agent and a
+// rewind neither reports a conflict for the user's own change to it nor
+// restores over it.
+func TestL3RefusedEditLeavesNoSnapshot(t *testing.T) {
+	e := setup(t, daemontest.Options{Configure: func(c *config.Config) {
+		c.Permissions.Rules = []config.RuleConfig{{Tools: []string{"Write"}, Effect: "deny"}}
+	}})
+	file := filepath.Join(e.ws, "mine.txt")
+	if err := os.WriteFile(file, []byte("before\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f := e.d.Fake()
+	f.SetSteps(
+		fake.ToolCallStep{CallID: "w1", Tool: "Write", Args: writeArgs("mine.txt", "agent\n")},
+		fake.TextStep{Chunks: []string{"refused"}},
+	)
+	t1 := e.run(t, "write it")
+	if got := readFile(t, file); got != "before\n" {
+		t.Fatalf("the refused write ran: %q", got)
+	}
+	var n int
+	if err := e.d.App.DB().SQL().QueryRow("SELECT COUNT(*) FROM file_snapshots WHERE session_id=?", e.sid).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("snapshot rows after a refused write = %d, %v", n, err)
+	}
+	cps, err := e.c.SessionCheckpoints(ctx(t), e.sid)
+	if err != nil || len(cps) != 1 || len(cps[0].FilesChanged) != 0 {
+		t.Fatalf("checkpoints = %+v, %v", cps, err)
+	}
+	// The user's own change survives a rewind of that turn.
+	if err := os.WriteFile(file, []byte("my own change\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.c.SessionRewind(ctx(t), e.sid, t1, client.RewindOptions{}); err != nil {
+		t.Fatalf("rewind = %v", err)
+	}
+	if got := readFile(t, file); got != "my own change\n" {
+		t.Fatalf("rewind overwrote the user's change: %q", got)
+	}
+}
