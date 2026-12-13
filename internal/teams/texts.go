@@ -88,6 +88,10 @@ const (
 	AgentToolTeammateLimit = "- `run_in_background` and `name` are unavailable here — only synchronous subagents."
 )
 
+// SendProtocolSection ends SendMessage's text with agent teams on
+// (Claude Code 2.1.337; still in 2.1.346).
+const SendProtocolSection = "\n\n## Protocol responses (legacy)\n\nIf you receive a JSON message with `type: \"shutdown_request\"` or `type: \"plan_approval_request\"`, respond with the matching `_response` type — echo the `request_id`, set `approve` true/false:\n\n```json\n{\"to\": \"team-lead\", \"message\": {\"type\": \"shutdown_response\", \"request_id\": \"...\", \"approve\": true}}\n{\"to\": \"researcher\", \"message\": {\"type\": \"plan_approval_response\", \"request_id\": \"...\", \"approve\": false, \"feedback\": \"add error handling\"}}\n```\n\nApproving shutdown terminates your process. Rejecting plan sends the teammate back to revise. Don't originate `shutdown_request` unless asked. Don't send structured JSON status messages — report progress through your task tools if you have them, otherwise in plain prose."
+
 // Agent tool parameters that agent teams add (Claude Code 2.1.339's
 // schema with teams on).
 const (

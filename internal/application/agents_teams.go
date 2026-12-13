@@ -709,6 +709,9 @@ func (m *AgentsModule) teamToolDefs(ctx context.Context, info agent.TurnInfo, de
 			if !strings.Contains(d.Description, "Teammate by name") {
 				d.Description = strings.Replace(d.Description, "|---|---|\n", "|---|---|\n| `\"researcher\"` | Teammate by name |\n", 1)
 			}
+			if !strings.Contains(d.Description, "## Protocol responses (legacy)") {
+				d.Description = strings.TrimRight(d.Description, "\n ") + teams.SendProtocolSection
+			}
 		}
 		out[i] = d
 	}

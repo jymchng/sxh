@@ -106,6 +106,11 @@ func TestAgentTeamsPlanAutoApproved(t *testing.T) {
 		!strings.HasSuffix(res, "Request ID: "+id) {
 		t.Fatalf("ExitPlanMode result %q", res)
 	}
+	for _, tl := range r.Tools {
+		if tl.Name == "SendMessage" && !strings.HasSuffix(tl.Description, teams.SendProtocolSection) {
+			t.Fatalf("SendMessage text lacks the protocol section:\n%s", tl.Description)
+		}
+	}
 	if n := len(h.events(mate, "interaction.requested")); n != 0 {
 		t.Fatalf("the teammate's plan opened %d interaction(s)", n)
 	}
