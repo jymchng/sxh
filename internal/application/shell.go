@@ -445,8 +445,19 @@ func (s *Services) SessionSetCwd(ctx context.Context, sessionID, path, by string
 	if err != nil {
 		return CwdResult{}, err
 	}
+	if changed && !s.cfg.Instructions.Disabled {
+		// Claude Code 2.1.346: the CLAUDE.md and AGENTS.md of the folder
+		// the session moved into (and of the folders between the
+		// workspace root and it) are loaded, as when a file inside it is
+		// touched. cwdProbe is a name no path rule is written for.
+		s.activateInstructions(ctx, sess, filepath.Join(real, cwdProbe), map[string]any{"by": by, "cwd": real})
+	}
 	return CwdResult{Cwd: real, Primary: sess.WorkspacePath, Changed: changed}, nil
 }
+
+// cwdProbe stands for "a file of this directory" when the instruction
+// files of a directory are activated by /cd.
+const cwdProbe = ".sxh-cwd"
 
 // setShellCwd persists the session's working directory with its durable
 // event, on the session actor. It reports whether anything changed.

@@ -599,6 +599,9 @@ func (a *sessionActor) cancelTurn(ctx context.Context, m msgCancelTurn) error {
 		// msgFinishTurn(CANCELLED); the terminal transition happens
 		// exactly once, through this serialization point. When no
 		// execution exists any more (inconsistent state), finish now.
+		// The commands "Send now" moved to the background during this
+		// turn end with it (Claude Code 2.1.345).
+		a.svc.stopSendNowMoved(ctx, tr.ID)
 		if !a.svc.workers.Cancel(tr.ID) {
 			return a.finishTurn(ctx, msgFinishTurn{TurnID: tr.ID, Status: turn.Cancelled, Err: "cancelled"})
 		}

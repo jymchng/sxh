@@ -550,11 +550,17 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 				}(uses[k])
 			}
 		}
+		paused := false // an AskUserQuestion of this response was answered
 		for i, use := range uses {
-			if rejected {
+			if rejected || paused {
 				// Claude Code's result for the calls after a refusal in
-				// the same response: not run.
+				// the same response: not run. The calls after an answered
+				// AskUserQuestion do not run either (2.1.345): the model
+				// decides again with the answer.
 				out := tools.Result{Output: RejectedSiblingText, IsError: true}
+				if !rejected {
+					out = tools.Result{Output: SkippedSiblingText, IsError: true, NotRun: true, Data: map[string]any{DataSkipped: true}}
+				}
 				resultItem, _ := toolResultItem(tr, use.CallID, out.Output, out, nil)
 				if resultItem != nil {
 					if err := l.store.CommitMessage(context.WithoutCancel(ctx), tr.SessionID, tr.TurnID, resultItem); err != nil {
@@ -637,6 +643,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			results = append(results, providers.ToolResultBlock{CallID: use.CallID, Content: output, IsError: out.IsError, Parts: resultParts(out.Parts)})
 			batch = append(batch, ToolBatchCall{Name: use.Name, CallID: use.CallID, Input: use.Input, Output: output, IsError: out.IsError})
 			rejected = rejected || out.Output == tools.UserRejected
+			paused = paused || (pausesTurn(use.Name) && !out.IsError)
 			if r, _ := out.Data[DataHookStopped].(string); r != "" && hookStop == "" {
 				hookStop = r
 			}
