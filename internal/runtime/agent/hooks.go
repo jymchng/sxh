@@ -129,6 +129,10 @@ type CallState struct {
 	// not compact because the conversation is a single exchange: the
 	// turn then fails with Claude Code's text for that case.
 	TooLongSingleExchange bool
+	// Dynamic are the user-context blocks put at the start of the first
+	// user message of the request (UserContext: instruction files, git
+	// status); they are part of what loads with every request.
+	Dynamic []string
 
 	// hold is the held hooks' state of the call (HeldHooks): set while
 	// some still run, so the call is sent early.

@@ -70,6 +70,9 @@ type Module struct {
 	closed bool
 	// reqAt is the time of each session's latest model request.
 	reqAt map[string]time.Time
+	// loads is what loads with every request of each session since its
+	// last compaction (loadraise.go).
+	loads map[string]loadTrack
 }
 
 type pendingSnap struct {

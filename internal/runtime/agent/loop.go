@@ -384,6 +384,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			}
 		}
 		req.Messages = withDynamic(req.Messages, asm.dynamic)
+		cs.Dynamic = asm.dynamic
 
 		_ = l.store.Checkpoint(ctx, tr.SessionID, tr.TurnID, string(agent.StageModel), map[string]any{
 			"iteration": iteration,
