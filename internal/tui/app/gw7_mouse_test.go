@@ -75,3 +75,36 @@ func TestShiftClickExtendsSelection(t *testing.T) {
 		t.Fatalf("Shift-click across rows: %q", got)
 	}
 }
+
+// 14:278: the selection-copied notice in Claude Code's words and times
+// (2 s native, 4 s tmux buffer and OSC 52, 6 s with the VS Code warning).
+func TestCopiedNoticeTextAndTime(t *testing.T) {
+	env := func(kv map[string]string) term.Env { return term.MapEnv(kv) }
+	for _, c := range []struct {
+		name   string
+		env    map[string]string
+		text   string
+		method term.CopyMethod
+		want   string
+		d      time.Duration
+	}{
+		{"native", nil, "hello", term.CopyNativeTool, "copied 5 chars to clipboard", 2 * time.Second},
+		{"one char", nil, "h", term.CopyNativeTool, "copied 1 char to clipboard", 2 * time.Second},
+		{"tmux", nil, "hello", term.CopyTmux, "copied 5 chars to tmux buffer · paste with prefix + ]", 4 * time.Second},
+		{"osc52 iterm", map[string]string{"TERM_PROGRAM": "iTerm.app"}, "hello", term.CopyOSC52,
+			"sent 5 chars via OSC 52 · if paste fails, hold Option while selecting for native copy", 4 * time.Second},
+		{"osc52 terminal.app", map[string]string{"TERM_PROGRAM": "Apple_Terminal"}, "hello", term.CopyOSC52,
+			"sent 5 chars via OSC 52 · if paste fails, hold Fn while selecting for native copy", 4 * time.Second},
+		{"osc52 over ssh", map[string]string{"SSH_CONNECTION": "1 2 3 4"}, "hello", term.CopyOSC52,
+			"sent 5 chars via OSC 52 · if paste fails, hold Shift (Option in iTerm2, Fn in Terminal.app) while selecting for native copy", 4 * time.Second},
+		{"old vte", map[string]string{"VTE_VERSION": "5202", "TERM_PROGRAM": "gnome-terminal"}, "hello", term.CopyOSC52,
+			"couldn't copy 5 chars · select with Shift held, then use your terminal's Copy", 4 * time.Second},
+		{"vscode warning", map[string]string{"TERM_PROGRAM": "vscode", "TERM_PROGRAM_VERSION": "1.123.0"}, "héllo", term.CopyOSC52,
+			"⚠ VS Code 1.123/1.124 will mojibake this paste — update to ≥1.125 · sent 5 chars via OSC 52", 6 * time.Second},
+	} {
+		got, d := copiedNotice(env(c.env), copiedMsg{text: c.text, method: c.method})
+		if !strings.HasPrefix(got, c.want) || d != c.d {
+			t.Errorf("%s: %q for %v, want %q for %v", c.name, got, d, c.want, c.d)
+		}
+	}
+}

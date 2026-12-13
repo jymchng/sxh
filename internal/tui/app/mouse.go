@@ -2,9 +2,11 @@ package app
 
 import (
 	"fmt"
+	"runtime"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/rivo/uniseg"
 
 	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/tui/term"
@@ -265,11 +267,76 @@ func (m *Model) copySelection() tea.Cmd {
 	}
 }
 
+// selectionModifier names the key that makes the terminal select text
+// itself while the program tracks the mouse (Claude Code 2.1.337 _Rt).
+func selectionModifier(env term.Env) string {
+	get := func(k string) string {
+		if env == nil {
+			return ""
+		}
+		v, _ := env(k)
+		return v
+	}
+	prog := get("TERM_PROGRAM")
+	switch prog {
+	case "Apple_Terminal":
+		return "Fn"
+	case "iTerm.app":
+		return "Option"
+	}
+	mac := runtime.GOOS == "darwin"
+	switch prog {
+	case "vscode", "cursor", "windsurf":
+		if mac {
+			return "Option"
+		}
+		return "Shift"
+	case "ghostty", "kitty", "WezTerm", "alacritty", "xterm", "gnome-terminal", "konsole", "mintty":
+		return "Shift"
+	}
+	if get("LC_TERMINAL") == "iTerm2" {
+		return "Option"
+	}
+	if mac || get("SSH_CONNECTION") != "" || get("TMUX") != "" || get("STY") != "" || get("ZELLIJ") != "" {
+		return "Shift (Option in iTerm2, Fn in Terminal.app)"
+	}
+	return "Shift"
+}
+
+// copiedNotice is Claude Code 2.1.337's `selection-copied` notice (hRr):
+// its words per copy path and how long it stays: 2 s after a native
+// clipboard tool, 4 s after a tmux buffer or OSC 52, 6 s with the VS
+// Code paste warning.
+func copiedNotice(env term.Env, c copiedMsg) (string, time.Duration) {
+	n := uniseg.GraphemeClusterCount(c.text)
+	unit := "chars"
+	if n == 1 {
+		unit = "char"
+	}
+	what := fmt.Sprintf("%d %s", n, unit)
+	var text string
+	d := 4 * time.Second
+	switch c.method {
+	case term.CopyNativeTool:
+		text, d = "copied "+what+" to clipboard", 2*time.Second
+	case term.CopyTmux:
+		text = "copied " + what + " to tmux buffer · paste with prefix + ]"
+	default:
+		if osc52Suppressed(env) {
+			return "couldn't copy " + what + " · select with " + selectionModifier(env) + " held, then use your terminal's Copy", d
+		}
+		text = "sent " + what + " via OSC 52 · if paste fails, hold " + selectionModifier(env) + " while selecting for native copy"
+	}
+	if warn := osc52Mojibake(env, c.text); warn != "" {
+		return "⚠ " + warn + " · " + text, 6 * time.Second
+	}
+	return text, d
+}
+
 func (m *Model) copied(c copiedMsg) tea.Cmd {
-	n := len([]rune(c.text))
-	via := map[term.CopyMethod]string{term.CopyNativeTool: "", term.CopyTmux: " (tmux buffer)", term.CopyOSC52: " (OSC 52)"}[c.method]
-	m.toasts.Show(fmt.Sprintf("Copied %d characters%s", n, via), m.now, 2*time.Second)
-	if c.method == term.CopyOSC52 {
+	text, d := copiedNotice(m.o.Term.Env, c)
+	m.toasts.Show(text, m.now, d)
+	if c.method == term.CopyOSC52 && !osc52Suppressed(m.o.Term.Env) {
 		return tea.SetClipboard(c.text)
 	}
 	return nil
