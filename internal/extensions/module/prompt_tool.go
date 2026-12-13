@@ -49,6 +49,12 @@ func (m *Module) answerByPromptTool(ctx context.Context, snap *snapshot, session
 	if name == "" {
 		return false
 	}
+	if m.requiresUserInteraction(ctx, sessionID, tool) {
+		// A tool marked anthropic/requiresUserInteraction needs a
+		// person: the permission prompt tool cannot answer for it
+		// (Claude Code), so the prompt stays for the session's clients.
+		return false
+	}
 	approved, note, updated := m.askPromptTool(ctx, snap, name, tool, callID, input)
 	_, _, err = m.app.ApprovalDecideWith(context.WithoutCancel(ctx), approvalID, "tool:"+name,
 		application.ApprovalDecision{Approved: approved, Note: note, UpdatedInput: updated})

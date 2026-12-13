@@ -401,9 +401,21 @@ interactions module is not running.
 ### `interaction.cancel`
 
 Params `{interaction_id, reason?}`. Same role as answering. Declines the
-interaction (Esc in the dialog): it becomes `CANCELLED`, the tool tells the
-model the user declined, and the turn continues. To stop the turn instead, use
-`turn.cancel`.
+interaction (Esc in the dialog): it becomes `CANCELLED`.
+
+- A **plan** or an **elicitation**: the tool tells the model the user
+  declined, and the turn continues. To stop the turn instead, use
+  `turn.cancel`.
+- A **question** (`AskUserQuestion`), as in Claude Code 2.1.346: the
+  call's result is Claude Code's rejection text and the turn ends
+  interrupted (`CANCELLED`), as when a permission prompt is refused with Esc; no
+  `PostToolUse`, `PostToolUseFailure` or `Stop` hook runs. With `reason:
+  "chat about this"` (the dialog's "Chat about this" row) the turn goes
+  on instead and the model reads `The user wants to clarify these
+  questions. …` with the questions asked. In a subagent the texts are
+  the ones Claude Code gives a subagent's refused call. A cancel made by
+  a hook or by a tool (`cancelled_by` `hook:…`, `tool:…`) keeps its own
+  text and the turn continues.
 
 ### `plan.get`
 

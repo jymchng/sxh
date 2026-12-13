@@ -40,6 +40,12 @@ const (
 	// turn more times in a row than the cap allows; the block was
 	// overridden. Payload: {turn_id, blocks, message}.
 	EventHookStopOverridden = "hook.stop_overridden"
+	// EventHookTerminalSequence (ephemeral): a hook's JSON output asked
+	// for a terminal escape sequence (terminalSequence: a window title,
+	// a desktop notification, a bell). Payload: {sequence, event,
+	// turn_id?}; sequence passed the daemon's check and is written to
+	// the terminal as it is. Feature "hook_terminal_sequence".
+	EventHookTerminalSequence = "hook.terminal_sequence"
 	// EventSkillLoaded (durable): the model loaded a skill. Payload:
 	// {name, path, turn_id, call_id}.
 	EventSkillLoaded = "skill.loaded"
@@ -47,6 +53,7 @@ const (
 
 func init() {
 	event.RegisterEphemeral(EventHookProgress)
+	event.RegisterEphemeral(EventHookTerminalSequence)
 	event.RegisterEphemeral(EventSkillsAnnounced)
 	event.RegisterEphemeral(EventElicitationComplete)
 }
@@ -105,6 +112,16 @@ func (m *Module) record(sessionID, turnID, tool, callID string, o hooks.Outcome)
 	if err := m.app.Events().Durable(context.Background(), sessionID, EventHookExecuted, payload); err != nil {
 		m.app.Logger().Warn("extensions: hook.executed not recorded", "err", err)
 	}
+	if o.TerminalSequence != "" {
+		// The hook's terminalSequence, already checked against Claude
+		// Code's list (OSC 0, 1, 2, 9, 99, 777 and BEL): each attached
+		// terminal client writes it as it is.
+		seq := map[string]any{"sequence": o.TerminalSequence, "event": o.Hook.Event}
+		if turnID != "" {
+			seq["turn_id"] = turnID
+		}
+		m.app.Events().Ephemeral(context.Background(), sessionID, EventHookTerminalSequence, seq)
+	}
 }
 
 // hookRun describes one dispatch for run.
@@ -149,7 +166,7 @@ func (m *Module) run(ctx context.Context, snap *snapshot, hr hookRun, ev, subjec
 	var used []string
 	// mods: classic.<Event> hooks stand in the same chain.
 	res := hooks.RunClassic(ctx, ev, payload, func(ctx context.Context, payload hooks.Payload) hooks.Result {
-		return m.runner.DispatchObserved(ctx, snap.hooks, ev, subject, dir, payload, hooks.Observer{
+		return m.runner.DispatchObserved(ctx, m.pluginHookOrder(ctx, payload.SessionID, snap.hooks), ev, subject, dir, payload, hooks.Observer{
 			Start: func(index, n int, h hooks.Hook) {
 				total = n
 				if h.Plugin != "" {
@@ -243,6 +260,7 @@ func (m *Module) skillNotice(ctx context.Context, info agent.TurnInfo, announced
 		return "", announced, err
 	}
 	if announced == "" || text == "" {
+		m.skillsListed(ctx, info, text, true)
 		return text, text, nil
 	}
 	had := map[string]bool{}
@@ -259,7 +277,35 @@ func (m *Module) skillNotice(ctx context.Context, info agent.TurnInfo, announced
 		return "", text, nil
 	}
 	m.app.Events().Ephemeral(ctx, info.SessionID, EventSkillsAnnounced, map[string]any{"count": len(added), "turn_id": info.TurnID})
-	return extensions.SkillIndexHead + strings.Join(added, "\n"), text, nil
+	sent := extensions.SkillIndexHead + strings.Join(added, "\n")
+	m.skillsListed(ctx, info, sent, false)
+	return sent, text, nil
+}
+
+// EventSkillsListed (durable) records a skill listing sent to the
+// model: {turn_id, skill_count, is_initial, names}. is_initial is true
+// for a session's first listing (and the first after a compaction),
+// false for one that names only the skills that joined since. It is
+// what Claude Code's skill_listing transcript attachment holds besides
+// the text (the listing itself is the turn's "skills" notice).
+const EventSkillsListed = "skills.listed"
+
+// skillsListed records one listing sent to the model.
+func (m *Module) skillsListed(ctx context.Context, info agent.TurnInfo, text string, initial bool) {
+	if text == "" {
+		return
+	}
+	names := []string{}
+	for _, l := range strings.Split(strings.TrimPrefix(text, extensions.SkillIndexHead), "\n") {
+		if n := skillLineName(l); n != "" {
+			names = append(names, n)
+		}
+	}
+	if err := m.app.Events().Durable(context.WithoutCancel(ctx), info.SessionID, EventSkillsListed, map[string]any{
+		"turn_id": info.TurnID, "skill_count": len(names), "is_initial": initial, "names": names,
+	}); err != nil {
+		m.app.Logger().Debug("extensions: skills.listed not recorded", "session", info.SessionID, "err", err)
+	}
 }
 
 // skillLineName is the skill name of a listing line ("- name: text").
@@ -362,11 +408,24 @@ func (m *Module) postToolUse(ctx context.Context, call *agent.ToolCallInfo, resu
 	if d := durationOf(result); d > 0 {
 		dur = &d
 	}
+	response, input := toolResponse(call, result), call.Input
+	if call.Name == "AskUserQuestion" {
+		// Claude Code: tool_input carries what tool_response does
+		// (questions, answers, annotations, afkTimeoutMs), and
+		// duration_ms leaves out the wait for the answer.
+		if _, ok := response.(map[string]any); ok {
+			if raw, err := json.Marshal(response); err == nil {
+				input = raw
+			}
+		}
+		d := max(durationOf(result)-durationKey(result, "wait_ms"), 0)
+		dur = &d
+	}
 	res := m.run(ctx, snap, hookRun{log: call.SessionID, turnID: call.TurnID, tool: call.Name, callID: call.CallID},
 		hooks.PostToolUse, call.Name, call.WorkspacePath, hooks.Payload{
 			SessionID: call.SessionID, TurnID: call.TurnID,
-			ToolName: call.Name, ToolInput: call.Input, ToolUseID: call.CallID,
-			ToolResponse: toolResponse(call, result), DurationMS: dur,
+			ToolName: call.Name, ToolInput: input, ToolUseID: call.CallID,
+			ToolResponse: response, DurationMS: dur,
 		})
 	name := hooks.HookName(hooks.PostToolUse, call.Name)
 	var notes []string
@@ -513,15 +572,7 @@ func (m *Module) onTurnStart(ctx context.Context, t application.TurnStart) (appl
 	case first && len(hooks.Select(snap.hooks, hooks.SessionStart, "")) > 0:
 		// The current turn may not be stored yet (a fresh submit is
 		// inserted after the hooks ran), so look for any other turn.
-		source := "startup"
-		if turns, err := m.app.TurnList(ctx, t.SessionID, 2); err == nil {
-			for _, tr := range turns {
-				if tr.ID != t.TurnID {
-					source = "resume" // earlier turns: the daemon restarted
-					break
-				}
-			}
-		}
+		source := m.sessionStartSource(ctx, t)
 		hr := hr
 		hr.cannotBlock = "SessionStart hooks cannot block"
 		res := m.run(ctx, snap, hr, hooks.SessionStart, source, t.WorkspacePath, m.sessionStartPayload(ctx, t, source))
@@ -653,7 +704,7 @@ func (m *Module) userPromptSubmit(ctx context.Context, snap *snapshot, t applica
 	}
 	m.applySessionHookFields(ctx, t, res)
 	if res.Blocked {
-		return application.TurnStartDecision{Block: true, Reason: res.Reason}
+		return application.TurnStartDecision{Block: true, Reason: promptBlockedText(res, t)}
 	}
 	return application.TurnStartDecision{AdditionalContext: strings.Join(hookTexts(hooks.UserPromptSubmit, "", res), "\n\n")}
 }
@@ -699,6 +750,9 @@ func (m *Module) onPermissionRequested(ctx context.Context, env events.Envelope)
 	if p.ID == "" {
 		return
 	}
+	// Nobody answered: the prompt waits for a client, and the session's
+	// channel servers that relay permissions may answer it too.
+	m.relayPermission(ctx, snap, env.SessionID, p.ID, p.Tool, p.Summary, p.Input)
 	m.notifyPermissionPrompt(ctx, snap, env.SessionID, p.ID, p.TurnID, p.Tool)
 }
 
@@ -875,7 +929,11 @@ func (m *Module) RunPostCompact(ctx context.Context, sessionID, turnID, trigger,
 	}
 	m.mu.Unlock()
 	snap := m.sessionView(ctx, sessionID)
-	if snap == nil || snap.off || len(hooks.Select(snap.hooks, hooks.PostCompact, trigger)) == 0 {
+	if snap == nil || snap.off {
+		return
+	}
+	m.sessionStartAfterCompact(ctx, snap, sessionID, turnID)
+	if len(hooks.Select(snap.hooks, hooks.PostCompact, trigger)) == 0 {
 		return
 	}
 	m.run(ctx, snap, hookRun{log: sessionID, turnID: turnID, cannotBlock: "PostCompact hooks cannot block"},

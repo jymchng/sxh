@@ -1,0 +1,40 @@
+
+ ▐▛███▛█   Claude Code v2.1.346
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /tmp/p1hk/pi
+
+  Updated: 30 features, 152 fixes, 88 other changes
+  /changelog for details
+
+
+❯ Go. [[tool Bash {"command":"echo one; sleep 4"}]] [[tool Bash {"command":"echo two; sleep 4"}]]
+
+  Ran 2 shell commands
+
+∷ PostToolUse:Bash hook failed
+  FAIL1-STDERR
+
+∷ PostToolUse:Bash hook reported a problem
+  ASYNC2-STDERR
+
+● Done.
+
+✻ Sautéed for 49s · done 6:05 AM
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

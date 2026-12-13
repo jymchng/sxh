@@ -1,0 +1,40 @@
+TUI, transcript view (ctrl+o, then g), after one MCP call. ENABLE_TOOL_SEARCH=false.
+
+===== i_warn45: result of 45,000 characters =====
+ ▐▛███▛█   Claude Code v2.1.346
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /tmp/probe/runs/i_warn45/ws
+  Updated: 30 features, 152 fixes, 88 other changes
+  /changelog for details
+▎ Debug mode enabled · logging to /tmp/probe/runs/i_warn45/debug.log
+❯ run tools
+● probe - big (MCP)(n: 45000)
+  ⎿  ⚠ Large MCP response (~11.3k tokens) · can fill context quickly
+  ⎿  line 000000 the quick brown fox jumps over the lazy dog
+     line 000001 the quick brown fox jumps over the lazy dog
+     line 000002 the quick brown fox jumps over the lazy dog
+     line 000003 the quick brown fox jumps over the lazy dog
+     line 000004 the quick brown fox jumps over the lazy dog
+     line 000005 the quick brown fox jumps over the lazy dog
+     line 000006 the quick brown fox jumps over the lazy dog
+     line 000007 the quick brown fox jumps over the lazy dog
+ANSI of the warning line: '\x1b[38;5;246m  ⎿ \xa0\x1b[38;5;220m⚠ Large MCP response (~11.3k tokens) · can fill context quickly\x1b[39m\n'
+
+===== i_warn30: result of 30,000 characters =====
+ ▐▛███▛█   Claude Code v2.1.346
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /tmp/probe/runs/i_warn30/ws
+  Updated: 30 features, 152 fixes, 88 other changes
+  /changelog for details
+▎ Debug mode enabled · logging to /tmp/probe/runs/i_warn30/debug.log
+❯ run tools
+● probe - big (MCP)(n: 30000)
+  ⎿  line 000000 the quick brown fox jumps over the lazy dog
+     line 000001 the quick brown fox jumps over the lazy dog
+     line 000002 the quick brown fox jumps over the lazy dog
+     line 000003 the quick brown fox jumps over the lazy dog
+     line 000004 the quick brown fox jumps over the lazy dog
+     line 000005 the quick brown fox jumps over the lazy dog
+     line 000006 the quick brown fox jumps over the lazy dog
+     line 000007 the quick brown fox jumps over the lazy dog
+     line 000008 the quick brown fox jumps over the lazy dog

@@ -375,20 +375,52 @@ func (r *Runner) runMCPTool(ctx context.Context, h Hook, p Payload, input []byte
 		if ctx.Err() != nil {
 			return raw{exitCode: -1}
 		}
-		return raw{exitCode: -1, failure: err.Error()}
+		return raw{exitCode: -1, failure: err.Error(), mcpFailure: mcpFailCall}
 	}
 	if isErr {
-		return raw{exitCode: 1, stderr: text}
+		return raw{exitCode: 1, stderr: text, mcpFailure: mcpFailTool}
 	}
 	if failBlocks(h) && h.Event != PreCompact && h.Event != WorktreeCreate {
 		// With onFailure "block" the tool must answer with a hook's JSON
 		// output, {} or nothing.
 		t := strings.TrimSpace(text)
 		if t != "" && !validHookJSON(t) {
-			return raw{exitCode: -1, failure: "mcp_tool hook answer is not a hook's JSON output"}
+			class := mcpFailNoVerdict
+			if strings.HasPrefix(t, "{") {
+				class = mcpFailInvalid
+			}
+			return raw{exitCode: -1, failure: "mcp_tool hook answer is not a hook's JSON output", mcpFailure: class}
 		}
 	}
 	return raw{exitCode: 0, stdout: text}
+}
+
+// Claude Code 2.1.337's classes of an mcp_tool hook that gave no usable
+// answer (bundle Fct). A block made by onFailure names the class and
+// leaves the details out, since the MCP server may have written them.
+const (
+	mcpFailCall      = "The call to the MCP server failed."
+	mcpFailTool      = "The MCP tool returned an error."
+	mcpFailInvalid   = "The MCP tool's answer looks like JSON, but is not a valid hook output."
+	mcpFailNoVerdict = "The MCP tool's answer is not a hook's JSON output, {} or empty."
+	mcpFailOther     = "The hook got no answer that sxh can use."
+
+	mcpFailBlocking = `blocking because onFailure is "block" and the hook got no usable answer from its MCP server. The user needs to fix the cause (in a session, /mcp shows the server's state) or ask whoever manages the hook; sxh should not change the hook or work around it.`
+	mcpFailDetails  = " Details are left out of this message, since the MCP server may have written them. To see them, start sxh with --debug and try again: they go to its debug log."
+)
+
+// mcpFailureDetail is what follows an mcp_tool hook's blocking text
+// (bundle Kbn): nothing without a detail, "MCP server '<name>' not
+// connected" as it is, otherwise the failure's class.
+func mcpFailureDetail(h Hook, class, detail string) string {
+	detail = strings.TrimSpace(detail)
+	if detail == "" || detail == "MCP server '"+h.Server+"' not connected" {
+		return detail
+	}
+	if class == "" {
+		class = mcpFailOther
+	}
+	return class + mcpFailDetails
 }
 
 // validHookJSON reports whether s is a hook JSON output: an object that

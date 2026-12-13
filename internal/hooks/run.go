@@ -362,11 +362,23 @@ func failBlocks(h Hook) bool {
 
 // failureBlockText is Claude Code's message of a failure that blocks
 // because of onFailure: "[<hook>]: failed|timed out; blocking because
-// onFailure is \"block\"", then the stderr.
-func failureBlockText(h Hook, timedOut bool, detail string) string {
+// onFailure is \"block\"", then the stderr. An mcp_tool hook's says
+// that its server gave no usable answer, and names the failure's class
+// in place of the server's words (class: raw.mcpFailure).
+func failureBlockText(h Hook, timedOut bool, detail, class string) string {
 	what := "failed"
 	if timedOut {
 		what = "timed out"
+	}
+	if h.TypeOf() == config.HookMCPTool {
+		msg := "[" + h.Label() + "]: " + what + "; " + mcpFailBlocking
+		if timedOut {
+			detail = ""
+		}
+		if d := mcpFailureDetail(h, class, detail); d != "" {
+			msg += "\n" + d
+		}
+		return msg
 	}
 	msg := "[" + h.Label() + "]: " + what + "; blocking because onFailure is \"block\""
 	if d := strings.TrimSpace(detail); d != "" {
@@ -384,7 +396,11 @@ func (r *Runner) outcome(h Hook, p Payload, rw raw) Outcome {
 		out.Message = rw.failure
 		if !rw.cancelled && failBlocks(h) {
 			out.Blocked = true
-			out.Message = failureBlockText(h, rw.timedOut, rw.stderr+"\n"+rw.failure)
+			detail := rw.stderr + "\n" + rw.failure
+			if h.TypeOf() == config.HookMCPTool {
+				detail = rw.failure
+			}
+			out.Message = failureBlockText(h, rw.timedOut, detail, rw.mcpFailure)
 		}
 		return out
 	}
@@ -423,7 +439,7 @@ func (r *Runner) outcome(h Hook, p Payload, rw raw) Outcome {
 			out.Invalid = true
 			if failBlocks(h) {
 				out.Blocked, out.Failed = true, true
-				out.Message = failureBlockText(h, false, out.Message)
+				out.Message = failureBlockText(h, false, out.Message, mcpFailInvalid)
 			}
 			return out
 		}
@@ -446,7 +462,7 @@ func (r *Runner) outcome(h Hook, p Payload, rw raw) Outcome {
 		}
 		if failBlocks(h) {
 			out.Blocked, out.Failed = true, true
-			out.Message = failureBlockText(h, false, out.Stderr)
+			out.Message = failureBlockText(h, false, out.Stderr, rw.mcpFailure)
 		}
 	}
 	return out

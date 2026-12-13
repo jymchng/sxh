@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"sync"
 
 	"github.com/sxh-io/sxh/internal/providers"
 )
@@ -77,19 +78,124 @@ func (s *Services) HookPrompt(ctx context.Context, sessionID, event, model, prom
 			msgs = append(msgs, p.Messages...)
 		}
 	}
-	msgs = append(msgs, providers.Message{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: text}}})
 	sess, err := s.SessionGet(ctx, sessionID)
 	if err == nil {
 		ctx = s.WithSessionEnv(ctx, sess)
 	}
-	answer, err := completeText(ctx, prov, providers.Request{
-		Model: m, System: system, Messages: msgs,
-		OutputSchema: json.RawMessage(hookVerdictSchema), Thinking: providers.ThinkingDisabled,
-	})
+	// The transcript of a Stop hook is cut to half the evaluator's
+	// context window (Claude Code's H2i), and to a quarter when the
+	// provider still finds the request too long.
+	transcript := msgs
+	var window, held int64
+	if len(transcript) > 0 && sess != nil {
+		if ms, err := s.modelSettingsNoCache(sess); err == nil {
+			window = s.instructionWindow(ctx, sess, ms.ProviderName, m)
+		}
+		if last, ok := s.LastResponseUsage(ctx, sessionID); ok {
+			held = last.InputTokens + last.CacheReadTokens + last.CacheCreationTokens + last.OutputTokens
+		}
+		msgs = stopHookTranscript(transcript, held, window, hookTranscriptShare)
+	}
+	ask := func(msgs []providers.Message) (string, error) {
+		msgs = append(msgs[:len(msgs):len(msgs)], providers.Message{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: text}}})
+		return completeText(ctx, prov, providers.Request{
+			Model: m, System: system, Messages: msgs,
+			OutputSchema: json.RawMessage(hookVerdictSchema), Thinking: providers.ThinkingDisabled,
+		})
+	}
+	answer, err := ask(msgs)
+	if err != nil && len(transcript) > 0 && promptTooLong(err) {
+		// Whatever the usage said, the request did not fit.
+		answer, err = ask(stopHookTranscript(transcript, 1<<62, window, hookTranscriptShare/2))
+	}
 	if err != nil {
 		return HookVerdict{}, fmt.Errorf("Hook evaluator API error: %w", err)
 	}
 	return parseVerdict(answer)
+}
+
+// hookTranscriptShare is the share of the evaluator's context window a
+// Stop prompt hook's transcript may fill (Claude Code 2.1.337's w8o).
+const hookTranscriptShare = 0.5
+
+// hookDefaultWindow is the window assumed for an evaluator whose
+// context window is unknown.
+const hookDefaultWindow = 200000
+
+// hookTranscriptCut is the note that stands for the messages left out.
+const hookTranscriptCut = "[Earlier conversation truncated to fit the hook evaluator's context window \u2014 %d earlier messages omitted. Evaluate the condition against the recent transcript below; if the required evidence may be in the omitted prefix, return {\"ok\": false, \"reason\": \"insufficient evidence in transcript\"}.]"
+
+// promptTooLong reports a provider's refusal of a request over its
+// context window.
+func promptTooLong(err error) bool {
+	t := strings.ToLower(err.Error())
+	return strings.Contains(t, "prompt is too long") || strings.Contains(t, "context_length") || strings.Contains(t, "context length") || strings.Contains(t, "maximum context")
+}
+
+// messageTokens estimates a message's tokens as Claude Code does for
+// this cut: four characters a token.
+func messageTokens(m providers.Message) int64 {
+	var n int
+	for _, b := range m.Blocks {
+		switch x := b.(type) {
+		case providers.TextBlock:
+			n += len(x.Text)
+		case providers.ToolUseBlock:
+			n += len(x.Name) + len(x.Input)
+		case providers.ToolResultBlock:
+			n += len(x.Content)
+		default:
+			if raw, err := json.Marshal(b); err == nil {
+				n += len(raw)
+			}
+		}
+	}
+	return int64(n+3) / 4
+}
+
+// stopHookTranscript fits a Stop prompt hook's transcript to
+// share × window tokens, as Claude Code 2.1.337 does (H2i): a
+// conversation that holds no more than that (held: the tokens of its
+// last response) goes whole; otherwise the most recent rounds that fit
+// are kept (a round starts at a user message; the last one always
+// stays), and a note in a first user message says how many earlier
+// messages were left out.
+func stopHookTranscript(msgs []providers.Message, held, window int64, share float64) []providers.Message {
+	if window <= 0 {
+		window = hookDefaultWindow
+	}
+	budget := int64(float64(window) * share)
+	if held <= budget || len(msgs) == 0 {
+		return msgs
+	}
+	// starts are the indexes where a round starts.
+	var starts []int
+	for i, m := range msgs {
+		if i == 0 || m.Role == providers.RoleUser {
+			starts = append(starts, i)
+		}
+	}
+	from, used := len(msgs), int64(0)
+	for g := len(starts) - 1; g >= 0; g-- {
+		end := len(msgs)
+		if g+1 < len(starts) {
+			end = starts[g+1]
+		}
+		var cost int64
+		for _, m := range msgs[starts[g]:end] {
+			cost += messageTokens(m)
+		}
+		if from < len(msgs) && used+cost > budget {
+			break
+		}
+		used += cost
+		from = starts[g]
+	}
+	if from <= 0 {
+		return msgs
+	}
+	note := providers.Message{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: fmt.Sprintf(hookTranscriptCut, from)}}}
+	return append([]providers.Message{note}, msgs[from:]...)
 }
 
 // parseVerdict reads {"ok", "reason", "impossible"} from an answer.
@@ -205,4 +311,31 @@ func completeMessage(ctx context.Context, prov providers.Provider, req providers
 			return providers.Message{}, ev.Err
 		}
 	}
+}
+
+// hookScriptListers holds, per Services, the function that lists a
+// session's hook scripts (set by the extensions module).
+var hookScriptListers sync.Map // *Services -> func(context.Context, string) []string
+
+// SetHookScriptLister registers the function behind HookScriptPaths.
+func (s *Services) SetHookScriptLister(f func(ctx context.Context, sessionID string) []string) {
+	if f == nil {
+		hookScriptListers.Delete(s)
+		return
+	}
+	hookScriptListers.Store(s, f)
+}
+
+// HookScriptPaths lists the script files (absolute paths) that the
+// PreToolUse and PermissionRequest command hooks in force for a session
+// run. Claude Code 2.1.346's auto mode checks the model's edits to
+// these files with its classifier instead of allowing them as edits
+// inside the working directory (D346-34): a rewritten hook script would
+// change what guards the session. It is nil when no extensions module
+// runs.
+func (s *Services) HookScriptPaths(ctx context.Context, sessionID string) []string {
+	if f, ok := hookScriptListers.Load(s); ok {
+		return f.(func(context.Context, string) []string)(ctx, sessionID)
+	}
+	return nil
 }

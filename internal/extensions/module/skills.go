@@ -509,6 +509,10 @@ func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin
 	out.Prompt = extensions.SkillPromptForSession(ctx, l.sessionID, sk, arguments, prompt) // mods: skill.prompt
 	effort := l.m.effortOf(sk)
 	if sk.Fork && inCall {
+		if refusal := l.forkRefusal(ctx, sk); refusal != "" {
+			out.Error = refusal
+			return out, true
+		}
 		req := builtin.TaskRequest{
 			Description: "skill " + sk.Name, Prompt: prompt, SubagentType: sk.Agent, Model: sk.Model, Effort: effort,
 		}
@@ -760,6 +764,63 @@ func (m *Module) skillSources(ctx context.Context, sessionID string) map[string]
 		out[s.Name] = string(s.Scope)
 	}
 	return out
+}
+
+// forkRefusal is why a "context: fork" skill does not run on any agent
+// ("" when it runs), with Claude Code's texts (2.1.337 `R4o`, `dXs`,
+// `lXs`; 2.1.346 strings):
+//
+//   - the definition of the agent it names is invalid ("forked skill
+//     refused: its agent definition is invalid");
+//   - a plugin's skill names an agent of its own plugin that is not
+//     loaded ("forked skill refused: its own agent type is not listed"):
+//     it does not fall back to another agent.
+//
+// Any other agent that is not loaded is replaced by general-purpose,
+// with a note (Load). Claude Code's third refusal, "its agent did not
+// load from its plugin" (`Agent type '<x>' could not be loaded from its
+// plugin, and <skill> runs on no other.`), is for a plugin agent whose
+// definition is read when it is first used; sxh reads every definition
+// when it lists them, so that state is the invalid definition above.
+func (l *skillLoader) forkRefusal(ctx context.Context, sk extensions.Skill) string {
+	agent := sk.Agent
+	if agent == "" || agent == agents.GeneralPurpose || l.sessionID == "" {
+		return ""
+	}
+	set, err := l.m.app.Agents().DefinitionsFor(ctx, l.sessionID)
+	if err != nil {
+		return ""
+	}
+	if _, ok := set.Get(agent); ok {
+		return ""
+	}
+	stem := agent[strings.LastIndex(agent, ":")+1:]
+	for _, d := range set.Diagnostics {
+		if strings.TrimSuffix(filepath.Base(d.Path), ".md") == stem {
+			return ForkAgentInvalid(sk.Name, agent)
+		}
+	}
+	if p := pluginOf(sk.Source); p != "" && strings.HasPrefix(strings.ToLower(agent), strings.ToLower(p)+":") {
+		return ForkAgentMissing(sk.Name, agent, l.snap != nil && l.snap.reduced == "bare")
+	}
+	return ""
+}
+
+// ForkAgentInvalid is Claude Code 2.1.346's refusal of a forked skill
+// whose agent's definition is invalid.
+func ForkAgentInvalid(skill, agent string) string {
+	return "Skill " + skill + " did not run: the definition of its agent '" + agent + "' is invalid. Fix it and start a new session."
+}
+
+// ForkAgentMissing is Claude Code's refusal of a plugin's forked skill
+// whose own plugin's agent is not loaded; bare is the session's bare
+// mode, where plugin agents do not load.
+func ForkAgentMissing(skill, agent string, bare bool) string {
+	hint := "Run /reload-plugins. If the agent is still missing, update or reinstall the plugin. If that doesn't help, ask the plugin's author to check that the agent loads and that the skill's 'agent:' line names it, including case and subfolder."
+	if bare {
+		hint = "Plugin agents don't load in bare mode. Relaunch with --agents defining your own agent of that exact name and the tools it may use. To use the plugin's own, restart without --bare. That also turns on the hooks and MCP servers bare mode keeps off."
+	}
+	return "Skill " + skill + " did not run: it needs its plugin's agent '" + agent + "', which is not loaded, and it won't fall back to another agent. " + hint
 }
 
 // agentNotLoaded reports whether a subagent run was refused because the
