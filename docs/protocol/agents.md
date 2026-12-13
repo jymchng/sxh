@@ -328,8 +328,9 @@ run: there is no repeating "still waiting" notice. No notice is sent for an
 ### 2.4 Waiting on its own background work
 
 A child whose turn **completes** while background work it started still
-runs (a managed shell it started, `started_by: agent`, still running, or a
-background subagent of its own) stays alive: its run is not finished, no
+runs (a managed shell it started, `started_by: agent`, still running, an
+active monitor of its own, or a background subagent of its own) stays
+alive: its run is not finished, no
 `subagent.completed` or completion notice is written, and the parent's log
 gets one durable `subagent.waiting` for that ended turn (never repeated).
 The work's own completion notice (the process-exit turn, a monitor event,
@@ -338,13 +339,25 @@ its subagent's `<task-notification>`) starts a turn in the child that
 that turn completes with nothing left running, the run finishes once, with
 one completion notice. A shell that ends without an exit turn (stopped, or
 started without exit notification) finishes the waiting run as soon as
-nothing else runs. A failed or cancelled turn finishes the run at once.
+nothing else runs, and so does a monitor that ends without a notice
+(stopped). A monitor counts among `shells`, with `monitor: <description>`
+among `descriptions`.
+
+A **synchronous** (foreground) child's shells and monitors end with its
+final response instead (feature `monitor_ends_with_caller`, Claude Code
+2.1.346): the `Monitor` result of such a child says so (`You will be
+notified on each event only while you are still working: it is stopped
+when you give your final response, so do not end your turn to wait for
+it. …`), its data carries `ends_with_final_response: true` (Claude
+Code's `endsWithFinalResponse`), and the monitor ends with `reason:
+"stopped"` when the child answers. A failed or cancelled turn finishes the run at once.
 Input typed by a user or a message starts a new run as before. After a
 daemon restart a waiting run is finished like any other open run (§2.3).
 
 The parent **model** is told as well, as Claude Code does
 (`enqueueAgentNotification` with `waiting`): when a background child
-stops with only shells of its own still running (no subagent of its own),
+stops with only shells or monitors of its own still running (no subagent
+of its own),
 the parent gets one `<task-notification>` with `<status>completed</status>`,
 the summary `Agent "<description>" is waiting on its own background work`,
 the child's interim text as `<result>`, its `<usage>` and the note `This

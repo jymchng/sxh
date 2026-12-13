@@ -118,7 +118,7 @@ func TestMonitorStartedText(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 	mon.ProcessID, mon.Pattern = "prc_3", "ERR"
-	if got := monitorStartedText(mon, true); !strings.HasSuffix(got, ` It watches the new output of process prc_3. Only lines matching "ERR" are delivered.`) {
+	if got := monitorStartedText(mon, true, false); !strings.HasSuffix(got, ` It watches the new output of process prc_3. Only lines matching "ERR" are delivered.`) {
 		t.Fatalf("got %q", got)
 	}
 }

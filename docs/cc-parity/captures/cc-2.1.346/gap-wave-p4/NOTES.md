@@ -55,3 +55,19 @@ first part of each file name here.
 | planmode | D345-31 | the 2.1.346 plan-mode reminder and EnterPlanMode description |
 | roster | 06:133, 01:21, 01:20 | the roster reminder as the last text block of a child's first message; the inline tool lists of Explore (`Bash, Read, Skill, ToolSearch`), general-purpose (`Agent, Bash, Edit, Read, Skill, ToolSearch, Write`) and the main session (no GetGoal, SetGoal or PauseGoal) |
 | workflows | D345-01 | the prompts `p` sends for a failed and a stopped run (requests 014 and 041) and the notice of a run the user stopped |
+| s346-grep | S346-02 | Grep (switched on with `--tools Grep,Bash,Read`) with `(a)\\1`, `(?<=a)b`, `a\\x00b`, `a\\0b`, a pattern holding a NUL character, `(a`, `a(?!c)` and `[^\\x00]b`: the refusals `Search failed — ripgrep rejected the pattern, glob, or file type without searching:` with ripgrep's error, then `PCRE2 cannot be turned on here: …` or `Grep takes no pattern that asks for a NUL byte.`; `Grep pattern cannot contain null bytes (\\0). Remove the null byte and try again.`; a NUL inside a class is searched |
+| s346-wakeup | S346-30 | `CLAUDE_CODE_DISABLE_CRON=1`: ScheduleWakeup stays offered and answers with the error `Scheduled tasks are turned off in this session, so no wakeup was scheduled. Reminders and timed check-ins aren't available here.`; CronCreate is not offered |
+| s346-monfg, s346-monitor.posttooluse | S346-04 | a Monitor started by a synchronous subagent: `tool_response` `{taskId, timeoutMs, persistent, endsWithFinalResponse: true}`, the result text `… You will be notified on each event only while you are still working: it is stopped when you give your final response, …`, and the monitor's task ends `stopped` when the subagent answers |
+| s346-monbg | D346-09 | a Monitor started by a background subagent: the normal result; when the subagent's turn ends the parent is told `Agent "watcher" is waiting on its own background work` with a `<note>` and the turn's text; the monitor's event starts the subagent again under the same task id, and the parent is told again |
+| s346-summarize-from-here | S346-11, D346-05 | the whole `/rewind` "Summarize from here" request text of 2.1.346, with the paragraph `The recent portion starts where the user first wrote "<text>" or, if you cannot find that, at the very beginning of the conversation. …`; `long-message` shows the quoted text cut at 100 characters and written as a JSON string. The request carries the whole conversation |
+| s346-bang-command | S346-29 | a `!` command reaches the model as `<bash-input>` and `<bash-stdout>` user text; no `UserCommand` call in the terminal |
+| s346-compact-esc | D346-04 | Esc on a running `/compact`: no row is kept, `/compact` is back in the composer (first screen); the next message is answered (second screen) |
+
+`CLAUDE_CODE_SKIP_PROFILE` (S346-22) could not be run live: with
+`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` Claude Code 2.1.346 created the
+sandbox's files in the home folder (`.bash_profile`, `.bashrc`,
+`.zshrc`, `.bash_aliases`, `.gitconfig`, `.netrc`, `.npmrc` and others,
+empty) and then refused Bash: `Sandbox is required but failed to
+initialize: Sandbox dependencies not available: socat not installed.`
+The variable is tested by the text Claude Code puts in that
+`.bash_profile` (read in the bundle).
