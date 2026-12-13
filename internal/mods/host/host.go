@@ -50,6 +50,11 @@ type ModSpec struct {
 	// HotReload: the session hot-reloads this mod's folder, so its
 	// failure rows are drawn in the transcript (else debug log only).
 	HotReload bool
+	// InlineCode, when set, is the script the mod loads from in place of
+	// a hooks module on disk: a plugin written inline in a test
+	// (`test(name, { plugins }, body)`). It evaluates to a Promise of
+	// { register }. Nothing is scanned: there is no file.
+	InlineCode string
 }
 
 // Config configures a Host.
@@ -328,16 +333,20 @@ func (h *Host) prepare(spec ModSpec) (*Mod, error) {
 	m.seq = h.seq
 	m.info.ID = fmt.Sprintf("%s#%d", spec.Provenance, h.seq)
 	h.mu.Unlock()
-	b, err := modjs.Build(modjs.Options{Root: spec.Root, Entry: spec.Module})
-	if err != nil {
-		return nil, &LoadError{Name: spec.Name, Reason: err.Error()}
+	if spec.InlineCode != "" {
+		m.bundle = &modjs.Bundle{Code: spec.InlineCode, Entry: "<inline plugin " + spec.Name + ">"}
+	} else {
+		b, err := modjs.Build(modjs.Options{Root: spec.Root, Entry: spec.Module})
+		if err != nil {
+			return nil, &LoadError{Name: spec.Name, Reason: err.Error()}
+		}
+		rep := modjs.ScanFiles(spec.Root, b.Entry, b.Files)
+		if len(rep.Issues) > 0 {
+			return nil, &LoadError{Name: spec.Name, Reason: rep.Issues[0].String()}
+		}
+		m.report = rep
+		m.bundle = b
 	}
-	rep := modjs.ScanFiles(spec.Root, b.Entry, b.Files)
-	if len(rep.Issues) > 0 {
-		return nil, &LoadError{Name: spec.Name, Reason: rep.Issues[0].String()}
-	}
-	m.report = rep
-	m.bundle = b
 	if err := m.start(); err != nil {
 		m.stop()
 		return nil, &LoadError{Name: spec.Name, Reason: err.Error()}

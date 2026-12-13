@@ -123,3 +123,85 @@ func TestPluginTestNoModule(t *testing.T) {
 		}
 	}
 }
+
+const chainMod = `
+export function register(on) {
+  on('tool.call', async ($, e, next) => {
+    const r = await next(e)
+    return { ...r, result: String(r.result) + '+tally' }
+  })
+}
+`
+
+const inlineTest = `
+import { expect, test } from 'claude-code/testing'
+
+test('inline plugins load beside the one under test', {
+  plugins: [
+    { name: 'beside', register(on) {
+      on('tool.call', async ($, e, next) => {
+        const r = await next(e)
+        return { ...r, result: String(r.result) + '+beside' }
+      })
+    } },
+    { name: 'org', tier: 'prepend', register: (on) => {
+      on('tool.call', async ($, e, next) => {
+        const r = await next(e)
+        return { ...r, result: String(r.result) + '+org' }
+      })
+    } },
+  ],
+}, async ($, on) => {
+  on('tool.call', () => ({ result: 'core' }))
+  const r = await $.tool.call({ tool: 'Bash', command: 'ls' })
+  expect(r.result).toBe('core+beside+tally+org')
+})
+
+test('without them the plugin is alone', async ($, on) => {
+  on('tool.call', () => ({ result: 'core' }))
+  const r = await $.tool.call({ tool: 'Bash', command: 'ls' })
+  expect(r.result).toBe('core+tally')
+})
+
+const outer = 'closed over'
+test('an inline register closes over nothing', {
+  plugins: [{ name: 'closer', register(on) { on('tool.call', async ($, e, next) => ({ result: outer })) } }],
+}, async ($, on) => {
+  on('tool.call', () => ({ result: 'core' }))
+  const r = await $.tool.call({ tool: 'Bash', command: 'ls' })
+  expect(r.result).toBe('core+tally')
+})
+
+test('a bad inline plugin', { plugins: [{ name: 'bad' }] }, async ($, on) => {})
+test('same name twice', { plugins: [{ name: 'tally', register(on) {} }] }, async ($, on) => {})
+`
+
+// MOD-16: test(name, { plugins }, body) loads inline plugins beside the
+// one under test, each from its register's own source and in its tier.
+// Order, the closure rule and both error texts are Claude Code 2.1.346's
+// (live: docs/cc-parity/captures/cc-2.1.346/plugin-test-inline).
+func TestPluginTestInlinePlugins(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "tally")
+	write(t, root, ".claude-plugin/plugin.json", `{"name":"tally","version":"0.1.0"}`)
+	write(t, root, "hooks/hooks.json", `{"modules":["./register.ts"]}`)
+	write(t, root, "hooks/register.ts", chainMod)
+	write(t, root, "tests/inline.test.ts", inlineTest)
+	var out, errb bytes.Buffer
+	code := Run(context.Background(), root, &out, &errb)
+	got := regexp.MustCompile(`\[[0-9.]+m?s\]`).ReplaceAllString(out.String(), "[T]")
+	for _, w := range []string{
+		"(pass) inline plugins load beside the one under test [T]\n",
+		"(pass) without them the plugin is alone [T]\n",
+		"(pass) an inline register closes over nothing [T]\n",
+		"(fail) a bad inline plugin [T]\n  TypeError: test(name, { plugins }): each is { name, tier?, register(on) { ... } }\n",
+		"(fail) same name twice [T]\n  HooksError: test(name, { plugins }): tally is loaded twice\n",
+		" 3 pass\n 2 fail\n",
+	} {
+		if !strings.Contains(got, w) {
+			t.Fatalf("missing %q in\n%s\nstderr %s", w, got, errb.String())
+		}
+	}
+	if code != 1 {
+		t.Fatal("exit", code)
+	}
+}
