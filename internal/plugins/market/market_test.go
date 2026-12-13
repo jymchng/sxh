@@ -3,6 +3,7 @@ package market
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -187,8 +188,16 @@ func TestMarketplaceAndInstallFiles(t *testing.T) {
 	wantErr(t, err, `Plugin "nope" not found in installed plugins`)
 	_, err = m.Uninstall("beta", "", false)
 	wantErr(t, err, `Plugin "beta" is not installed in user scope. Use --scope to specify the correct scope.`)
-	if id, err := m.Uninstall("beta", "project", false); err != nil || id != "beta@local-mkt" {
-		t.Fatalf("uninstall = %s, %v", id, err)
+	// A data folder that cannot be deleted is reported, and the
+	// uninstall still succeeds (Claude Code 2.1.346, D346-02).
+	removeAll = func(string) error { return errors.New("busy") }
+	id, left, err := m.UninstallReport("beta", "project", false)
+	removeAll = os.RemoveAll
+	if err != nil || id != "beta@local-mkt" || left != m.DataDir(id) {
+		t.Fatalf("uninstall = %s, %q, %v", id, left, err)
+	}
+	if got, want := DataLeftMessage(left), "Its data folder could not be deleted ("+left+"); you can delete it yourself."; got != want {
+		t.Fatalf("message = %q", got)
 	}
 	if _, err := os.Stat(filepath.Join(pres.ReadFrom, OrphanFile)); err != nil {
 		t.Fatal("no orphan mark after uninstall")

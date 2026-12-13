@@ -43,9 +43,18 @@ type Report struct {
 	UndeclaredHosts []string  `json:"undeclared_hosts"`
 	Errors          []string  `json:"errors"`
 	Warnings        []string  `json:"warnings"`
+	// Notes are remarks that are neither errors nor warnings, so
+	// --strict passes with them (Claude Code 2.1.346: files in bin/).
+	Notes []string `json:"notes"`
+	// Bin lists the files of the plugin's bin/ folder.
+	Bin []string `json:"bin,omitempty"`
 	// Module is the hooks module's scan (validate_modules.go).
 	Module *ModuleValidation `json:"module,omitempty"`
 }
+
+// BinNote is Claude Code 2.1.346's remark on a plugin with files in
+// bin/. Up to 2.1.345 it was a warning, which made --strict fail.
+const BinNote = "sxh loads plugins with files in bin/, but claude.ai refuses them. To publish there, move the files elsewhere and run them by path."
 
 var urlRE = regexp.MustCompile(`https?://[A-Za-z0-9._~%:@\[\]-]+`)
 
@@ -104,7 +113,7 @@ var knownManifestKeys = map[string]bool{
 // reports every component, executable and referenced network host.
 func Validate(dir string) Report {
 	r := Report{Path: dir, Components: []Component{}, Counts: map[string]int{}, Executables: []string{},
-		Hosts: []HostRef{}, UndeclaredHosts: []string{}, Errors: []string{}, Warnings: []string{}}
+		Hosts: []HostRef{}, UndeclaredHosts: []string{}, Errors: []string{}, Warnings: []string{}, Notes: []string{}}
 	for _, k := range Kinds {
 		r.Counts[k] = 0
 	}
@@ -174,11 +183,11 @@ func Validate(dir string) Report {
 			}
 		}
 	}
-	if len(r.Components) == 0 && !hasHooksModule(p) {
-		r.Warnings = append(r.Warnings, "plugin provides no components")
-	}
 
 	execs := map[string]bool{}
+	// warnExecs is false while the only executables are files in bin/:
+	// those are a note (BinNote), so --strict passes with them.
+	warnExecs := len(p.Hooks) > 0 || len(p.Monitors) > 0
 	for _, h := range p.Hooks {
 		execs["hook "+h.Event+": "+h.Command] = true
 	}
@@ -199,11 +208,19 @@ func Validate(dir string) Report {
 			addHost(s.URL, "mcp server "+s.Name)
 		} else {
 			execs["mcp server "+s.Name+": "+s.Summary()] = true
+			warnExecs = true
 		}
 	}
 	walkErr := walkFiles(p.Dir, func(rel, abs string, info fs.FileInfo) error {
+		inBin := strings.HasPrefix(filepath.ToSlash(rel), "bin/")
+		if inBin {
+			r.Bin = append(r.Bin, strings.TrimPrefix(filepath.ToSlash(rel), "bin/"))
+		}
 		if info.Mode().Perm()&0o111 != 0 {
 			execs["file "+rel] = true
+			if !inBin {
+				warnExecs = true
+			}
 		}
 		if docFiles[rel] || !scannedExt[strings.ToLower(filepath.Ext(rel))] || info.Size() > maxFileBytes {
 			return nil
@@ -245,7 +262,14 @@ func Validate(dir string) Report {
 		r.Warnings = append(r.Warnings, fmt.Sprintf("%d network host(s) are referenced but not declared in \"hosts\": %s",
 			len(r.UndeclaredHosts), strings.Join(r.UndeclaredHosts, ", ")))
 	}
-	if len(r.Executables) > 0 {
+	sort.Strings(r.Bin)
+	if len(r.Components) == 0 && !hasHooksModule(p) && len(r.Bin) == 0 {
+		r.Warnings = append(r.Warnings, "plugin provides no components")
+	}
+	if len(r.Bin) > 0 {
+		r.Notes = append(r.Notes, BinNote)
+	}
+	if len(r.Executables) > 0 && warnExecs {
 		r.Warnings = append(r.Warnings, "hooks, MCP servers and bundled executables run with your user's rights")
 	}
 	if r.Module = ValidateModule(p); r.Module != nil {

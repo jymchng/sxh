@@ -275,3 +275,35 @@ func TestPluginInitAndTagCLI(t *testing.T) {
 // MOD-137: builtinList is the end of `plugin list`: the built-ins Claude Code
 // 2.1.341 shows on the CLI (Privacy is left out of sxh).
 const builtinList = "Built-in plugins:\n\n  ❯ cc-plugin-agents-md@builtin\n    Status: ✔ enabled\n\n  ❯ cc-plugin-plugin-authoring@builtin\n    Status: ✔ enabled\n\n  ❯ cc-plugin-verbs@builtin\n    Status: ✔ enabled\n\n"
+
+// Claude Code 2.1.346 reports files in a plugin's bin/ as a note, not a
+// warning, so --strict passes (probe: docs/cc-parity/captures/
+// cc-2.1.346/plugin-validate-bin).
+func TestPluginValidateBinNote(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "binp")
+	writeTestFile(t, filepath.Join(dir, ".claude-plugin", "plugin.json"),
+		`{"name":"binp","version":"1.0.0","description":"d"}`, 0o644)
+	writeTestFile(t, filepath.Join(dir, "bin", "tool"), "#!/bin/sh\necho hi\n", 0o755)
+	var out, errb bytes.Buffer
+	if code := Run([]string{"validate", "--strict", dir}, &out, &errb); code != 0 {
+		t.Fatalf("--strict with only bin/ files: exit %d\n%s%s", code, out.String(), errb.String())
+	}
+	got := out.String()
+	for _, want := range []string{
+		"Validating plugin: " + filepath.Join(dir, "bin") + "\n\n  ❯ sxh loads plugins with files in bin/, but claude.ai refuses them. To publish there, move the files elsewhere and run them by path.\n",
+		"Provides:\n\n  ❯ bin: tool\n",
+		"✔ Validation passed\n",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("output lacks %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "warning") {
+		t.Errorf("a bin/ file must not count as a warning:\n%s", got)
+	}
+	out.Reset()
+	Run([]string{"validate", "--json", dir}, &out, &errb)
+	if !strings.Contains(out.String(), `"notes": [`) || !strings.Contains(out.String(), "files in bin/") {
+		t.Errorf("--json lacks the note:\n%s", out.String())
+	}
+}

@@ -405,11 +405,17 @@ func (m *Model) pluginIntent(msg tea.Msg) tea.Cmd {
 	case plugdlg.Disable:
 		return call(m, "plugin.disable", m.pluginParams(v.Name, v.Scope), done("plugin.disable", "Disabled "+v.Name))
 	case plugdlg.Uninstall:
-		return call(m, "plugin.uninstall", m.pluginParams(v.Name, v.Scope), func(m *Model, _ map[string]any, err error) tea.Cmd {
+		return call(m, "plugin.uninstall", m.pluginParams(v.Name, v.Scope), func(m *Model, res map[string]any, err error) tea.Cmd {
 			if err != nil {
 				return m.pluginReload("plugin.uninstall failed: "+err.Error(), theme.Error)
 			}
-			return m.pluginReload("Successfully uninstalled plugin: "+kit.Clean(v.Name)+" (scope: "+kit.Clean(v.Scope)+")", theme.Success)
+			text := "Successfully uninstalled plugin: " + kit.Clean(v.Name) + " (scope: " + kit.Clean(v.Scope) + ")"
+			// The data folder that could not be deleted (Claude Code
+			// 2.1.346: "Its data folder could not be deleted (…)").
+			if w, _ := res["warning"].(string); w != "" {
+				return m.pluginReload(text+". "+kit.Clean(w), theme.Warning)
+			}
+			return m.pluginReload(text, theme.Success)
 		})
 	}
 	return nil

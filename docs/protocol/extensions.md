@@ -1226,7 +1226,10 @@ Feature `plugin_uninstall`. Role: admin. Removes the plugin's directory
 (`<user dir>/plugins/<name>` for `user`, `<workspace>/.sxh/plugins/<name>`
 for `project`, which needs `session_id` and a trusted workspace) and its
 stored enablement, as Claude Code's `/plugin uninstall`. Result
-`{name, scope, dir}`; the session gets `plugin.state_changed` with
+`{name, scope, dir, dataLeft?, warning?}`: `dataLeft` is the plugin's data
+folder when it could not be deleted and `warning` the sentence for it
+(`Its data folder could not be deleted (<dir>); you can delete it
+yourself.`, as Claude Code 2.1.346); the session gets `plugin.state_changed` with
 `uninstalled: true` and the workspace `extensions.reloaded` (reason
 `plugin_uninstalled`). Errors: `-32602` invalid name or scope, `-32001`
 no such plugin in that scope.

@@ -444,6 +444,10 @@ type PluginUninstallResult struct {
 	Name  string `json:"name"`
 	Scope string `json:"scope"`
 	Dir   string `json:"dir"`
+	// DataLeft is the plugin's data folder when the uninstall could not
+	// delete it, and Warning the sentence to show for it.
+	DataLeft string `json:"dataLeft,omitempty"`
+	Warning  string `json:"warning,omitempty"`
 }
 
 // PluginInfo is one plugin with everything it provides.

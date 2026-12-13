@@ -308,10 +308,14 @@ func (c *cli) uninstall(args []string) int {
 		scope = market.ScopeUser
 	}
 	name, _ := market.SplitID(o.pos[0])
-	if _, err := c.mk.Uninstall(o.pos[0], scope, o.bools["keep"]); err != nil {
+	_, dataLeft, err := c.mk.UninstallReport(o.pos[0], scope, o.bools["keep"])
+	if err != nil {
 		return c.fail("Failed to uninstall plugin %q: %v", name, err)
 	}
 	c.ok("Successfully uninstalled plugin: %s (scope: %s)", name, scope)
+	if dataLeft != "" && !o.bools["json"] {
+		fmt.Fprintln(c.out, market.DataLeftMessage(dataLeft))
+	}
 	if o.bools["prune"] {
 		return c.pruneAt(scope, false, o.bools["yes"])
 	}
@@ -697,11 +701,15 @@ func (c *cli) pruneAt(scope string, dry, yes bool) int {
 	}
 	status := 0
 	for _, id := range ids {
-		if _, err := c.mk.Uninstall(id, scope, false); err != nil {
+		_, dataLeft, err := c.mk.UninstallReport(id, scope, false)
+		if err != nil {
 			status = c.fail("Failed to uninstall plugin %q: %v", id, err)
 			continue
 		}
 		c.ok("Successfully uninstalled plugin: %s (scope: %s)", id, scope)
+		if dataLeft != "" {
+			fmt.Fprintln(c.out, market.DataLeftMessage(dataLeft))
+		}
 	}
 	c.mk.Prune(orphanRetentionMs)
 	return status

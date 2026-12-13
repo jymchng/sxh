@@ -682,19 +682,36 @@ func resolveInstalled(installed map[string][]Install, spec string) (string, bool
 // Uninstall removes a plugin from a scope (user when ""). keepData
 // keeps its data directory.
 func (m *Market) Uninstall(spec, scope string, keepData bool) (id string, err error) {
+	id, _, err = m.UninstallReport(spec, scope, keepData)
+	return id, err
+}
+
+// DataLeftMessage is Claude Code's remark after an uninstall whose data
+// folder could not be deleted (2.1.346).
+func DataLeftMessage(dir string) string {
+	return "Its data folder could not be deleted (" + dir + "); you can delete it yourself."
+}
+
+// removeAll deletes a plugin's data folder; tests replace it.
+var removeAll = os.RemoveAll
+
+// UninstallReport is Uninstall that also reports the data folder it
+// could not delete: dataLeft is that folder, or "" when it is gone,
+// was never there, or was kept on request.
+func (m *Market) UninstallReport(spec, scope string, keepData bool) (id, dataLeft string, err error) {
 	if scope == "" {
 		scope = ScopeUser
 	}
 	if !ValidScope(scope) {
-		return "", fmt.Errorf("Unknown scope %q. Use one of: user, project, local", scope)
+		return "", "", fmt.Errorf("Unknown scope %q. Use one of: user, project, local", scope)
 	}
 	installed, err := m.Installed()
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	id, ok := resolveInstalled(installed, spec)
 	if !ok {
-		return "", fmt.Errorf("Plugin %q not found in installed plugins", spec)
+		return "", "", fmt.Errorf("Plugin %q not found in installed plugins", spec)
 	}
 	name, _ := SplitID(id)
 	var kept []Install
@@ -707,7 +724,7 @@ func (m *Market) Uninstall(spec, scope string, keepData bool) (id string, err er
 		kept = append(kept, in)
 	}
 	if gone == nil {
-		return id, fmt.Errorf("Plugin %q is not installed in %s scope. Use --scope to specify the correct scope.", name, scope)
+		return id, "", fmt.Errorf("Plugin %q is not installed in %s scope. Use --scope to specify the correct scope.", name, scope)
 	}
 	stillUsed := false
 	for _, in := range kept {
@@ -719,22 +736,24 @@ func (m *Market) Uninstall(spec, scope string, keepData bool) (id string, err er
 	if len(kept) == 0 {
 		delete(installed, id)
 		if !keepData {
-			_ = os.RemoveAll(m.DataDir(id))
+			if dir := m.DataDir(id); removeAll(dir) != nil {
+				dataLeft = dir
+			}
 		}
 	} else {
 		installed[id] = kept
 	}
 	if err := m.saveInstalled(installed); err != nil {
-		return id, err
+		return id, dataLeft, err
 	}
 	if m.Settings != nil {
 		if _, set := m.Settings.Record(scope, KeyEnabledPlugins)[id]; set {
 			if err := m.Settings.SetEntry(scope, KeyEnabledPlugins, id, nil); err != nil {
-				return id, err
+				return id, dataLeft, err
 			}
 		}
 	}
-	return id, nil
+	return id, dataLeft, nil
 }
 
 // SetEnabled turns an installed plugin on or off in a scope. With scope

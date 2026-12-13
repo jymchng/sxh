@@ -357,19 +357,34 @@ func Load(dir, scope string) (*Plugin, error) {
 				continue
 			}
 			var found []string
-			if st.IsDir() {
+			switch {
+			case st.IsDir() && kind == KindAgent:
+				// Agent folders are read recursively, and the
+				// subfolders become part of the ID, as Claude Code's
+				// `[plugin, ...namespace, name].join(":")`.
+				_ = filepath.WalkDir(root, func(f string, d fs.DirEntry, err error) error {
+					if err == nil && !d.IsDir() && strings.HasSuffix(d.Name(), ext) {
+						found = append(found, f)
+					}
+					return nil
+				})
+			case st.IsDir():
 				entries, _ := os.ReadDir(root)
 				for _, e := range entries {
 					if !e.IsDir() && strings.HasSuffix(e.Name(), ext) {
 						found = append(found, filepath.Join(root, e.Name()))
 					}
 				}
-			} else {
+			default:
 				found = []string{root}
 			}
 			sort.Strings(found)
 			for _, f := range found {
 				name := strings.TrimSuffix(filepath.Base(f), ext)
+				ns := ""
+				if rel, err := filepath.Rel(root, filepath.Dir(f)); err == nil && rel != "." && st.IsDir() {
+					ns = strings.ReplaceAll(filepath.ToSlash(rel), "/", ":") + ":"
+				}
 				detail := ""
 				if b, err := os.ReadFile(f); err == nil && len(b) <= maxFileBytes {
 					if ext == ".md" {
@@ -390,7 +405,7 @@ func Load(dir, scope string) (*Plugin, error) {
 						detail = doc.Description
 					}
 				}
-				out = append(out, Component{Kind: kind, Name: m.Name + ":" + name, Path: f, Detail: detail})
+				out = append(out, Component{Kind: kind, Name: m.Name + ":" + ns + name, Path: f, Detail: detail})
 			}
 		}
 		return out

@@ -277,12 +277,16 @@ func (m *Module) marketUninstall(ctx context.Context, sessionID, id, scope strin
 			}
 		}
 	}
-	pid, err := mk.Uninstall(id, scope, false)
+	pid, dataLeft, err := mk.UninstallReport(id, scope, false)
 	if err != nil {
 		return dto.PluginUninstallResult{}, marketErr(err)
 	}
 	m.marketChanged(ctx, workspace, scope, "plugin_uninstalled")
-	return dto.PluginUninstallResult{Name: pid, Scope: scope, Dir: dir}, nil
+	res := dto.PluginUninstallResult{Name: pid, Scope: scope, Dir: dir, DataLeft: dataLeft}
+	if dataLeft != "" {
+		res.Warning = market.DataLeftMessage(dataLeft)
+	}
+	return res, nil
 }
 
 // PluginMarketplaceList implements plugin.marketplace.list.

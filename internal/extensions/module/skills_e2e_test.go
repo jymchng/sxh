@@ -499,3 +499,40 @@ func TestInvokedSkillsAfterCompaction(t *testing.T) {
 		t.Fatalf("no invoked skills reminder:\n%s", got)
 	}
 }
+
+// D345-20 (Claude Code 2.1.345): a skill saved a moment ago in an
+// existing skills folder is never "unknown". The Skill tool re-reads the
+// folders on a miss instead of trusting the snapshot of the last
+// seconds.
+func TestSkillSavedJustNowIsKnown(t *testing.T) {
+	t.Parallel()
+	e := fullEnv(t, map[string]string{
+		"~/skills/greet/SKILL.md": "---\ndescription: Greets.\n---\nGREET-BODY\n",
+	}, nil)
+	sid := e.session(e.c, "admin")
+	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "one", Match: "^greet one$", Steps: []fake.ScriptStep{
+			{ToolCalls: []fake.ToolCall{skillCall("g1", "greet", "")}},
+			{Text: []string{"hi"}},
+		}},
+		{Name: "two", Match: "^fresh$", Steps: []fake.ScriptStep{
+			{ToolCalls: []fake.ToolCall{skillCall("g2", "fresh", "")}},
+			{Text: []string{"done"}},
+		}},
+	}})
+	if tr := e.run(e.c, sid, "greet one"); tr.Status != "COMPLETED" {
+		t.Fatalf("turn = %+v", tr)
+	}
+	// The snapshot is warm; the new skill lands inside its lifetime.
+	e.write("~/skills/fresh/SKILL.md", "---\ndescription: Fresh.\n---\nFRESH-BODY\n")
+	if tr := e.run(e.c, sid, "fresh"); tr.Status != "COMPLETED" {
+		t.Fatalf("turn = %+v", tr)
+	}
+	reqs := e.d.Fake().RequestsFor("two")
+	msgs := reqs[len(reqs)-1].Messages
+	m := msgs[len(msgs)-1]
+	if len(m.Blocks) != 2 || m.Blocks[0].(providers.ToolResultBlock).Content != "Launching skill: fresh" ||
+		!strings.Contains(m.Blocks[1].(providers.TextBlock).Text, "FRESH-BODY") {
+		t.Fatalf("a skill saved just now was not loaded: %+v", m.Blocks)
+	}
+}

@@ -161,6 +161,11 @@ func pluginAgentDefs(p *plugins.Plugin) []agents.Definition {
 			continue // reported by plugin.validate and the plugin's problems
 		}
 		def.Name = p.Name + ":" + def.Name
+		// A subfolder of agents/ is part of the ID ("p:review:security"):
+		// the component carries it (plugins.Load).
+		if strings.HasPrefix(c.Name, p.Name+":") && strings.HasSuffix(c.Name, ":"+strings.TrimPrefix(def.Name, p.Name+":")) {
+			def.Name = c.Name
+		}
 		def.Source, def.Path = "plugin", c.Path
 		// Claude Code ignores these keys in a plugin's agents.
 		for _, k := range []struct {
@@ -424,6 +429,17 @@ func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin
 		if cur := l.m.sessionView(ctx, l.sessionID); cur != nil && cur != l.snap {
 			if sk, isCommand, ok = l.m.loadable(l.sessionID, cur, name); ok {
 				l.snap = cur
+			}
+		}
+		// Still a miss: the skill may have been saved a moment ago (Write
+		// or Edit into a skills folder), inside the snapshot's lifetime.
+		// Re-read the folders now, so it is never "unknown" (Claude Code
+		// 2.1.345).
+		if !ok {
+			if cur, err := l.m.view(ctx, l.sessionID, true); err == nil && cur != nil {
+				if sk, isCommand, ok = l.m.loadable(l.sessionID, cur, name); ok {
+					l.snap = cur
+				}
 			}
 		}
 	}
