@@ -9,6 +9,12 @@ changelog between the two versions
 the changelog first, then the bundle (`.cc-bundles/bundle-2.1.346.js`),
 then live checks.
 
+**Re-measured on dev v0.1.89 (2026-12-13, gap wave 3 W3-C):** 78 of
+the 80 rows are settled (done, matching or verified, with the n.a. or
+owner-decision halves of D346-02, 03, 08 and 23 named in their cells);
+open: D345-19 (package W3-A) and D346-11 (package W3-B). The counts in
+the next paragraph are those of the first measurement.
+
 **Status of this page (2026-12-13):** every row is confirmed in the
 2.1.346 bundle (or marked "changelog only" when the bundle strings do not
 show it), with live probes of the 2.1.346, 2.1.345 and 2.1.340 binaries
