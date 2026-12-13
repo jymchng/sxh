@@ -57,7 +57,7 @@ func (r *restarter) handOver(ctx context.Context, drain time.Duration, env map[s
 	// The successor starts under the corporate launcher when one is
 	// configured; a launcher that cannot be used refuses the restart and
 	// this daemon keeps serving.
-	argv, err := procwrap.Wrap(append([]string{bin}, os.Args[1:]...), procwrap.ForRestart)
+	argv, err := successorArgv(bin, os.Args[1:])
 	if err != nil {
 		return err
 	}
@@ -150,4 +150,11 @@ func acquireWhenFree(ctx context.Context, path string, limit time.Duration) (*lo
 		case <-time.After(25 * time.Millisecond):
 		}
 	}
+}
+
+// successorArgv is the command line of the daemon that takes over: this
+// daemon's own, under the corporate launcher when one is configured
+// (processWrapper, CLAUDE_CODE_PROCESS_WRAPPER; owner decision OWN-040).
+func successorArgv(bin string, args []string) ([]string, error) {
+	return procwrap.Wrap(append([]string{bin}, args...), procwrap.ForRestart)
 }
