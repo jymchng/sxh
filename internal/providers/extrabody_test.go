@@ -2,6 +2,7 @@ package providers
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -34,9 +35,57 @@ func TestWithExtraBody(t *testing.T) {
 	}
 }
 
-// CLAUDE_CODE_EXTRA_METADATA (best guess): its object becomes the
-// request's "metadata", merged over one the body has; anything else is
-// ignored.
+// Fact 01:8: the merged body keeps Claude Code's key order (object
+// spread): members the body has stay in place, known members take their
+// slot, new members go before output_config, and output_config is
+// merged with the extra members first.
+func TestWithExtraBodyKeepsClaudeCodeOrder(t *testing.T) {
+	env := func(vals map[string]string) func(string) (string, bool) {
+		return func(name string) (string, bool) { v, ok := vals[name]; return v, ok }
+	}
+	body := []byte(`{"model":"m","messages":[],"system":[],"max_tokens":10,"thinking":{"type":"adaptive"},"context_management":{"edits":[]},"output_config":{"effort":"high","format":{"type":"json_schema"}},"speed":"fast","stream":true}`)
+	cases := []struct{ name, extra, meta, want string }{
+		{"new members go before output_config", `{"zeta":1,"alpha":{"b":2,"a":1}}`, "",
+			`{"model":"m","messages":[],"system":[],"max_tokens":10,"thinking":{"type":"adaptive"},"context_management":{"edits":[]},"zeta":1,"alpha":{"b":2,"a":1},"output_config":{"effort":"high","format":{"type":"json_schema"}},"speed":"fast","stream":true}`},
+		{"a member the body has keeps its place", `{"max_tokens":20,"model":"gw"}`, "",
+			`{"model":"gw","messages":[],"system":[],"max_tokens":20,"thinking":{"type":"adaptive"},"context_management":{"edits":[]},"output_config":{"effort":"high","format":{"type":"json_schema"}},"speed":"fast","stream":true}`},
+		{"known members take Claude Code's slot", `{"temperature":0.5,"tool_choice":{"type":"auto"},"tools":[]}`, "",
+			`{"model":"m","messages":[],"system":[],"tools":[],"tool_choice":{"type":"auto"},"max_tokens":10,"thinking":{"type":"adaptive"},"temperature":0.5,"context_management":{"edits":[]},"output_config":{"effort":"high","format":{"type":"json_schema"}},"speed":"fast","stream":true}`},
+		{"output_config merges, extra first and winning", `{"output_config":{"task_budget":{"type":"tokens"},"effort":"low"}}`, "",
+			`{"model":"m","messages":[],"system":[],"max_tokens":10,"thinking":{"type":"adaptive"},"context_management":{"edits":[]},"output_config":{"task_budget":{"type":"tokens"},"effort":"low","format":{"type":"json_schema"}},"speed":"fast","stream":true}`},
+		{"thread and afk-mode are dropped", `{"thread":{"id":"x"},"anthropic_beta":["afk-mode-2026-01-31","x-1"],"betas":"afk-mode-2026-01-31"}`, "",
+			`{"model":"m","messages":[],"system":[],"max_tokens":10,"thinking":{"type":"adaptive"},"context_management":{"edits":[]},"anthropic_beta":["x-1"],"output_config":{"effort":"high","format":{"type":"json_schema"}},"speed":"fast","stream":true}`},
+		{"a speed of the gateway's own is taken out", `{"speed":"turbo","top_k":3}`, "",
+			`{"model":"m","messages":[],"system":[],"max_tokens":10,"thinking":{"type":"adaptive"},"context_management":{"edits":[]},"top_k":3,"output_config":{"effort":"high","format":{"type":"json_schema"}},"speed":"fast","stream":true}`},
+		{"metadata sits before max_tokens", `{"top_k":3}`, `{"team":"x","n":2,"ok":true,"obj":{"a":1},"ti":"mine","cc_entrypoint":"cli"}`,
+			`{"model":"m","messages":[],"system":[],"metadata":{"user_id":"{\"team\":\"x\",\"n\":2,\"ok\":true}"},"max_tokens":10,"thinking":{"type":"adaptive"},"context_management":{"edits":[]},"top_k":3,"output_config":{"effort":"high","format":{"type":"json_schema"}},"speed":"fast","stream":true}`},
+	}
+	for _, c := range cases {
+		lookup := env(map[string]string{EnvExtraBody: c.extra, EnvExtraMetadata: c.meta})
+		got := string(WithExtraBody(WithExtraMetadata(body, lookup), lookup))
+		if got != c.want {
+			t.Errorf("%s:\n got %s\nwant %s", c.name, got, c.want)
+		}
+	}
+	if got := ExtraBodySpeed(env(map[string]string{EnvExtraBody: `{"speed":"turbo"}`})); got != "turbo" {
+		t.Errorf("ExtraBodySpeed = %q", got)
+	}
+	for _, v := range []string{`{"speed":"fast"}`, `{"speed":"standard"}`, `{"speed":""}`, `{"speed":3}`, `{}`} {
+		if got := ExtraBodySpeed(env(map[string]string{EnvExtraBody: v})); got != "" {
+			t.Errorf("ExtraBodySpeed(%s) = %q", v, got)
+		}
+	}
+	// No output_config in the body: the extra one goes before speed.
+	plain := []byte(`{"model":"m","max_tokens":1,"stream":true}`)
+	if got, want := string(WithExtraBody(plain, env(map[string]string{EnvExtraBody: `{"output_config":{"effort":"low"}}`}))), `{"model":"m","max_tokens":1,"output_config":{"effort":"low"},"stream":true}`; got != want {
+		t.Errorf("got %s want %s", got, want)
+	}
+}
+
+// CLAUDE_CODE_EXTRA_METADATA (Claude Code 2.1.337 `PGt`): its string,
+// number and boolean members become the JSON text of metadata.user_id;
+// reserved names are dropped, an over-long text is left out, and
+// anything but an object is ignored.
 func TestWithExtraMetadata(t *testing.T) {
 	env := func(v string) func(string) (string, bool) {
 		return func(name string) (string, bool) {
@@ -46,20 +95,12 @@ func TestWithExtraMetadata(t *testing.T) {
 			return "", false
 		}
 	}
-	body := []byte(`{"model":"m","metadata":{"a":1}}`)
-	var got map[string]any
-	if err := json.Unmarshal(WithExtraMetadata(body, env(`{"team":"x","a":2}`)), &got); err != nil {
-		t.Fatal(err)
+	plain := []byte(`{"model":"m","max_tokens":1}`)
+	if got, want := string(WithExtraMetadata(plain, env(`{"team":"x","a":2}`))), `{"model":"m","metadata":{"user_id":"{\"team\":\"x\",\"a\":2}"},"max_tokens":1}`; got != want {
+		t.Fatalf("got %s want %s", got, want)
 	}
-	meta, _ := got["metadata"].(map[string]any)
-	if got["model"] != "m" || meta["team"] != "x" || meta["a"] != float64(2) {
-		t.Fatalf("merged %v", got)
-	}
-	plain := []byte(`{"model":"m"}`)
-	if err := json.Unmarshal(WithExtraMetadata(plain, env(`{"team":"x"}`)), &got); err != nil || got["metadata"].(map[string]any)["team"] != "x" {
-		t.Fatalf("new metadata %v %v", got, err)
-	}
-	for _, bad := range []string{"", "[1]", "nope", "{"} {
+	long, _ := json.Marshal(map[string]string{"k": strings.Repeat("x", 600)})
+	for _, bad := range []string{"", "[1]", "nope", "{", `{"tk":"x"}`, `{"o":{}}`, string(long)} {
 		if out := WithExtraMetadata(plain, env(bad)); string(out) != string(plain) {
 			t.Errorf("%q changed the body: %s", bad, out)
 		}

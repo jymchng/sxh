@@ -322,8 +322,8 @@ type anthropicRequest struct {
 	System      []systemBlock      `json:"system,omitempty"`
 	Tools       []anthropicTool    `json:"tools,omitempty"`
 	MaxTokens   int                `json:"max_tokens"`
-	Temperature float64            `json:"temperature,omitempty"`
 	Thinking    *thinkingParam     `json:"thinking,omitempty"`
+	Temperature float64            `json:"temperature,omitempty"`
 	// ContextManagement is Claude Code's API context management.
 	ContextManagement *contextManagement `json:"context_management,omitempty"`
 	OutputConfig      *outputConfig      `json:"output_config,omitempty"`
@@ -472,6 +472,11 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		// Fast mode (Claude Code: speed after output_config, with the
 		// fast-mode beta).
 		body.Speed = req.Speed
+		if own := providers.ExtraBodySpeed(lookup); own != "" {
+			// A speed of the gateway's own in CLAUDE_CODE_EXTRA_BODY
+			// replaces "fast" (Claude Code 2.1.337 `vrt`).
+			body.Speed = own
+		}
 		req.Betas = append(append([]string(nil), req.Betas...), providers.BetaFastMode)
 	}
 	a.applyContextManagement(&body, model, lookup)
