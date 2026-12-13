@@ -741,6 +741,9 @@ the source uses a Claude Code name that has no entry.
 | `SXH_AUTO_CONNECT_IDE` | `CLAUDE_CODE_AUTO_CONNECT_IDE` | reads | connect to the editor at startup (true) or never (false), over the global autoConnectIde |
 | `SXH_SSE_PORT` | `CLAUDE_CODE_SSE_PORT` | reads | port of the editor's extension that launched sxh in its terminal: sxh connects to it at startup |
 | `SXH_IDE_SKIP_VALID_CHECK` | `CLAUDE_CODE_IDE_SKIP_VALID_CHECK` | reads | every running editor counts as valid for /ide, whatever its workspace |
+| `SXH_IDE_SKIP_AUTO_INSTALL` | `CLAUDE_CODE_IDE_SKIP_AUTO_INSTALL` | reads | /ide never installs the editor extension (as autoInstallIdeExtension false) |
+| `SXH_DISABLE_UNCHECKED_ACTIONS_ERROR` | `CLAUDE_CODE_DISABLE_UNCHECKED_ACTIONS_ERROR` | reads | -p: calls auto mode could not check do not make the result an error (exit 0) |
+| `SXH_ANTHROPIC_UNIX_SOCKET` | `ANTHROPIC_UNIX_SOCKET` | read | sxh self-hosted-runner: refused together with --nested-model-access, as in Claude Code (sxh sends no model calls through it) |
 | `SXH_DISABLE_WORKFLOWS` | `CLAUDE_CODE_DISABLE_WORKFLOWS` | reads | remove the Workflow tool and /workflows (settings.disableWorkflows) |
 | `SXH_WORKFLOWS` | `CLAUDE_CODE_WORKFLOWS` | reads | 0 or false turns dynamic workflows off |
 | `SXH_WORKFLOW_MAX_CONCURRENT_AGENTS` | `CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS` | reads | agents a workflow runs at once (1 to 256; default min(16, max(2, CPUs-2))) |
@@ -828,7 +831,7 @@ the source uses a Claude Code name that has no entry.
 | `SXH_DISABLE_STRUCTURED_OUTPUTS` | `CLAUDE_CODE_DISABLE_STRUCTURED_OUTPUTS` | reads | any value: no structured outputs: a request with an output schema (session title and name, memory recall, prompt hooks) goes out without output_config.format and its beta, for a gateway that refuses them; CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS does the same |
 | `SXH_ARGS_FROM_ENV` | `CLAUDE_CODE_ARGS_FROM_ENV` | reads | a JSON list of strings: the command-line arguments of sxh when its first argument is `--args-from-env` (for a program that starts sxh); the arguments after the flag follow the list |
 | `SXH_SANDBOX_TMPDIR` | `CLAUDE_TMPDIR` | reads | folder for the private temporary folders of sandboxed commands when CLAUDE_CODE_TMPDIR is not set (an absolute path); a sandboxed command gets CLAUDE_TMPDIR set to its own temporary folder |
-| `SXH_DEBUG_LOGS_DIR` | `CLAUDE_CODE_DEBUG_LOGS_DIR` | reads | folder of the --debug logs (default <config dir>/debug) |
+| `SXH_DEBUG_LOGS_DIR` | `CLAUDE_CODE_DEBUG_LOGS_DIR` | reads | path of the --debug log file, despite the name (default <config dir>/debug/<time>-<pid>.txt) |
 | `SXH_PLUGIN_PREFER_HTTPS` | `CLAUDE_CODE_PLUGIN_PREFER_HTTPS` | reads | clone GitHub marketplaces (owner/repo) over HTTPS without trying SSH first |
 | `SXH_PLUGIN_DIRS` | `CLAUDE_CODE_PLUGIN_DIRS` | reads | more plugin folders for the session, as --plugin-dir (PATH-style list) |
 | `SXH_PROCESS_WRAPPER` | `CLAUDE_CODE_PROCESS_WRAPPER` | reads | corporate launcher: an argv prefix (words, or a JSON array) for the processes sxh starts of itself (sxh-daemon, its restart, the pull-request watcher, teammate panes); wins over the processWrapper setting |

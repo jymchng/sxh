@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/tui/app"
@@ -47,6 +48,74 @@ type slashOutcome struct {
 	// compact: turn is /compact's compaction turn (compactDone ends
 	// the run).
 	compact bool
+	// failed: a custom command or skill could not build its prompt (its
+	// shell expansion failed or was not allowed); text is the reason.
+	// Claude Code 2.1.346 (live): text and json exit 1, stream-json 0.
+	failed bool
+}
+
+// renderLink notes why sxh-daemon refused to build the prompt of a
+// custom command or skill (commands.render, skills.run): Claude Code's
+// `Shell command failed for pattern "<p>": <output>` or `Shell command
+// permission check failed for pattern "<p>": <reason>`.
+type renderLink struct {
+	daemonlink.Link
+	mu     sync.Mutex
+	reason string
+}
+
+func (l *renderLink) Call(ctx context.Context, method string, params, out any) error {
+	err := l.Link.Call(ctx, method, params, out)
+	if err != nil && (method == "commands.render" || method == "skills.run") {
+		l.mu.Lock()
+		l.reason = renderFailure(err)
+		l.mu.Unlock()
+	}
+	return err
+}
+
+func (l *renderLink) failure() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.reason
+}
+
+// renderFailure is the daemon's reason for a refused render: the
+// error's message, or the text its data carries.
+func renderFailure(err error) string {
+	var re *daemonlink.RPCError
+	if !errors.As(err, &re) {
+		return err.Error()
+	}
+	shell := func(t string) (string, bool) {
+		if i := strings.Index(t, "Shell command "); i >= 0 {
+			return t[i:], true
+		}
+		return "", false
+	}
+	for _, v := range []any{re.Data, re.Message} {
+		switch d := v.(type) {
+		case string:
+			if t, ok := shell(d); ok {
+				return t
+			}
+		case map[string]any:
+			for _, k := range []string{"message", "detail", "error", "reason"} {
+				if s, _ := d[k].(string); s != "" {
+					if t, ok := shell(s); ok {
+						return t
+					}
+				}
+			}
+		}
+	}
+	if d, ok := re.Data.(string); ok && strings.TrimSpace(d) != "" {
+		return strings.TrimPrefix(d, re.Message+": ")
+	}
+	if re.Message != "" {
+		return re.Message
+	}
+	return err.Error()
 }
 
 // slashLine splits a prompt that is a slash command: "/name args". A
@@ -128,7 +197,8 @@ func (r headlessRun) slashCommand(ctx context.Context, snap state.Snapshot, name
 			return slashOutcome{handled: true, text: text}
 		}
 	}
-	o := app.Options{Link: r.link, Caps: r.caps, Role: daemonlink.RoleController, Snapshot: snap,
+	rl := &renderLink{Link: r.link}
+	o := app.Options{Link: rl, Caps: r.caps, Role: daemonlink.RoleController, Snapshot: snap,
 		Term: term.Caps{Glyphs: term.Unicode}, Workspace: r.workspace, Version: version.String()}
 	if lname == "config" && !custom {
 		// /config key=value saves the setting, as in Claude Code.
@@ -151,6 +221,8 @@ func (r headlessRun) slashCommand(ctx context.Context, snap state.Snapshot, name
 			text = strings.ReplaceAll(text, "Run /config to open settings.", "Run /config to see what's available.")
 		}
 		return slashOutcome{handled: true, text: text, forkChild: out.ForkChild}
+	case custom && rl.failure() != "":
+		return slashOutcome{handled: true, text: rl.failure(), failed: true}
 	case out.Notice != "" && !out.Dialog:
 		return slashOutcome{handled: true, text: out.Notice}
 	}
@@ -185,22 +257,30 @@ func (r headlessRun) customCommand(ctx context.Context, name string) bool {
 // localDone writes the answer of a local command: the text, or the
 // result message with num_turns 0 and local_command.
 func (r headlessRun) localDone(name, args string, out slashOutcome, start time.Time) int {
+	code := exitOK
+	if out.failed && r.format != formatStreamJSON {
+		code = exitError // D346-35; stream-json keeps 0 (live 2.1.346)
+	}
 	if !r.structured() {
 		if out.text != "" {
 			fmt.Fprintln(r.out, term.Sanitize(out.text, term.Prose))
 		} else {
 			fmt.Fprintln(r.out)
 		}
-		return exitOK
+		return code
 	}
 	lname := strings.ToLower(name)
-	if out.forkChild != "" {
+	switch {
+	case out.forkChild != "":
 		// A forked skill: its subagent's messages carry Claude Code's
 		// parent id "forked-command-<skill>", and the command is "custom".
 		r.forwardChild(context.Background(), out.forkChild, "forked-command-"+lname)
 		r.ccLocal("", "", out.text)
 		lname = "custom"
-	} else {
+	case out.failed:
+		r.ccLocalFailed(lname, args, out.text)
+		lname = "custom"
+	default:
 		r.ccLocal(lname, args, out.text)
 	}
 	text := out.text
@@ -211,7 +291,7 @@ func (r headlessRun) localDone(name, args string, out slashOutcome, start time.T
 		LocalCommand: lname, UUID: ccUUID(r.sid, "local-result", lname, args, start.String())}
 	r.ccResultExtras(&res, nil)
 	r.finishCC(res)
-	return exitOK
+	return code
 }
 
 func (r headlessRun) printNothing(context.Context, string) (string, bool) { return "", true }

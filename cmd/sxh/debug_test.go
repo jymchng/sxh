@@ -30,8 +30,8 @@ func TestDebugFilter(t *testing.T) {
 }
 
 // HEAD-11: the log goes to ~/.sxh/debug/<time>-<pid>.txt with a latest
-// link (or the folder CLAUDE_CODE_DEBUG_LOGS_DIR names, or the
-// --debug-file path), one `<time> [DEBUG] [category] text` line per
+// link (or the file CLAUDE_CODE_DEBUG_LOGS_DIR names, or the
+// --debug-file path, which wins), one `<time> [DEBUG] [category] text` line per
 // entry, and the session's daemon events arrive in their categories.
 func TestDebugLogFileAndDaemonCategories(t *testing.T) {
 	conf := t.TempDir()
@@ -76,14 +76,21 @@ func TestDebugLogFileAndDaemonCategories(t *testing.T) {
 		t.Errorf("filtered lines logged:\n%s", text)
 	}
 
-	// CLAUDE_CODE_DEBUG_LOGS_DIR names the folder; --debug-file a file.
-	dir := filepath.Join(t.TempDir(), "logs")
-	t.Setenv("CLAUDE_CODE_DEBUG_LOGS_DIR", dir)
+	// CLAUDE_CODE_DEBUG_LOGS_DIR names the log file, despite its name
+	// (knowledge 09:216); --debug-file wins over it.
+	envFile := filepath.Join(t.TempDir(), "logs", "run.log")
+	t.Setenv("CLAUDE_CODE_DEBUG_LOGS_DIR", envFile)
 	d2 := &debugLog{}
-	if err := d2.open(conf); err != nil || filepath.Dir(d2.path) != dir {
-		t.Fatalf("logs dir: %s %v", d2.path, err)
+	if err := d2.open(conf); err != nil || d2.path != envFile {
+		t.Fatalf("log file from the variable: %s %v", d2.path, err)
 	}
 	_ = d2.f.Close()
+	if st, err := os.Stat(envFile); err != nil || st.IsDir() {
+		t.Fatalf("the variable's path is not a file: %v", err)
+	}
+	if target, err := os.Readlink(filepath.Join(filepath.Dir(envFile), "latest")); err != nil || target != envFile {
+		t.Fatalf("latest -> %q (%v)", target, err)
+	}
 	file := filepath.Join(t.TempDir(), "my.log")
 	d3 := &debugLog{path: file}
 	if err := d3.open(conf); err != nil || d3.path != file {

@@ -17,7 +17,7 @@ import (
 // --debug-file <path>, --debug-to-stderr). As in Claude Code the log
 // goes to a file under the configuration directory
 // (~/.sxh/debug/<time>-<pid>.txt, with a `latest` link) unless
-// --debug-file names one, and the filter chooses categories:
+// --debug-file or CLAUDE_CODE_DEBUG_LOGS_DIR names one, and the filter chooses categories:
 // `--debug=cli,session` logs only those, `--debug='!events'` everything
 // but those. The launcher's categories are cli, daemon, session,
 // settings and events (print mode). A nil *debugLog logs nothing.
@@ -71,15 +71,17 @@ func (d *debugLog) open(configDir string) error {
 	path := d.path
 	if path == "" {
 		dir := filepath.Join(configDir, sxhhome.DebugDir)
-		// CLAUDE_CODE_DEBUG_LOGS_DIR (SXH_DEBUG_LOGS_DIR) names the
-		// folder of the debug logs.
-		if d := strings.TrimSpace(envx.Get("CLAUDE_CODE_DEBUG_LOGS_DIR")); d != "" {
-			dir = d
+		path = filepath.Join(dir, fmt.Sprintf("%s-%d.txt", time.Now().Format("20060102-150405"), os.Getpid()))
+		// CLAUDE_CODE_DEBUG_LOGS_DIR (SXH_DEBUG_LOGS_DIR) is, despite
+		// its name, the path of the log file (Claude Code 2.1.337
+		// logPath(); live 2.1.346: the file is written there, with a
+		// `latest` link beside it).
+		if file := strings.TrimSpace(envx.Get("CLAUDE_CODE_DEBUG_LOGS_DIR")); file != "" {
+			path, dir = file, filepath.Dir(file)
 		}
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return err
 		}
-		path = filepath.Join(dir, fmt.Sprintf("%s-%d.txt", time.Now().Format("20060102-150405"), os.Getpid()))
 		latest := filepath.Join(dir, "latest")
 		_ = os.Remove(latest)
 		_ = os.Symlink(path, latest)

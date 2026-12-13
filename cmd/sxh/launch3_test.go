@@ -14,15 +14,39 @@ import (
 // as Claude Code 2.1.339 refuses it (`claude updat`, captured); a word
 // further away, a phrase and anything under -p stay prompts.
 func TestMistypedSubcommand(t *testing.T) {
+	t.Setenv("TERM", "xterm-256color")
 	_, err := parseFlags([]string{"mcpp"}, io.Discard)
-	want := "× unknown command \"mcpp\"\n  └ Did you mean sxh mcp?\n\nRun sxh --help to list commands, or sxh -p \"mcpp\" to send as a prompt."
+	want := "✘ unknown command \"mcpp\"\n  └ Did you mean sxh mcp?\n\nRun sxh --help to list commands, or sxh -p \"mcpp\" to send as a prompt."
 	if err == nil || err.Error() != want {
 		t.Fatalf("mcpp: %v", err)
 	}
 	if _, err := parseFlags([]string{"Agent", "now"}, io.Discard); err == nil || !strings.Contains(err.Error(), "Did you mean sxh agents?") {
 		t.Fatalf("Agent now: %v", err)
 	}
-	for _, args := range [][]string{{"hello"}, {"mcpp servers please"}, {"-p", "mcpp"}, {"fix the mc"}} {
+	// D345-35: login and logout name auth login and auth logout, at a
+	// terminal (elsewhere removedWord answers them).
+	if _, err := parseFlags([]string{"login"}, io.Discard); err != nil {
+		t.Errorf("login, not at a terminal: %v", err)
+	}
+	oldTTY := stdoutIsTerminal
+	stdoutIsTerminal = func() bool { return true }
+	defer func() { stdoutIsTerminal = oldTTY }()
+	for _, w := range []string{"login", "logout"} {
+		want := "✘ unknown command \"" + w + "\"\n  └ Did you mean sxh auth " + w + "?\n\nRun sxh --help to list commands, or sxh -p \"" + w + "\" to send as a prompt."
+		for _, args := range [][]string{{w}, {w, "now"}} {
+			if _, err := parseFlags(args, io.Discard); err == nil || err.Error() != want {
+				t.Errorf("%q: %v", args, err)
+			}
+		}
+		if _, err := parseFlags([]string{"-p", w}, io.Discard); err != nil {
+			t.Errorf("-p %s: %v", w, err)
+		}
+	}
+	t.Setenv("TERM", "linux")
+	if _, err := parseFlags([]string{"login"}, io.Discard); err == nil || !strings.HasPrefix(err.Error(), "× unknown command") {
+		t.Errorf("TERM=linux: %v", err)
+	}
+	for _, args := range [][]string{{"status"}, {"hello"}, {"mcpp servers please"}, {"-p", "mcpp"}, {"fix the mc"}} {
 		if _, err := parseFlags(args, io.Discard); err != nil {
 			t.Errorf("%q: %v", args, err)
 		}
@@ -50,6 +74,15 @@ func TestUnknownModelLine(t *testing.T) {
 	}
 	if got := unknownModelLine(ml); got != `sxh doesn't recognize the model "gpt-9-nova", so its context window is unknown. /model in an interactive session lists the models.` {
 		t.Fatalf("line %q", got)
+	}
+	// The daemon says which window it assumes: Claude Code's line.
+	ml.Session.AssumedContextWindow = 1000000
+	if got := unknownModelLine(ml); got != `sxh doesn't recognize the model "gpt-9-nova", so it assumes a context window of 1m tokens. Update sxh, or see `+modelWindowDocs+` to set the window.` {
+		t.Fatalf("assumed window: %q", got)
+	}
+	ml.Session.AssumedContextWindow = 200000
+	if got := unknownModelLine(ml); !strings.Contains(got, "a context window of 200k tokens.") {
+		t.Fatalf("assumed window: %q", got)
 	}
 	for _, m := range []string{"gpt-6-luna", "luna", ""} {
 		ml.Session.Model = m
@@ -79,6 +112,35 @@ func TestUnknownModelLine(t *testing.T) {
 	ml.Models = append(ml.Models, client.Model{Provider: "anthropic", Model: "claude-haiku-4-5-20251001"})
 	if got := unknownModelLine(ml); got != "" {
 		t.Errorf("dated id listed: %q", got)
+	}
+	// Claude Code 2.1.337 h(): at Anthropic's API a near miss is
+	// answered with the model it may mean.
+	ml.Models = []client.Model{{Provider: "anthropic", Model: "claude-opus-5-5", Aliases: []string{"opus"}}}
+	ml.Providers[0].Type = "anthropic"
+	for name, want := range map[string]string{
+		"claude-opus-5-6": `sxh doesn't recognize the model "claude-opus-5-6". Did you mean "claude-opus-5-5"?`,
+		"opus-5-5":        `sxh doesn't recognize the model "opus-5-5". Did you mean "claude-opus-5-5"?`,
+		"opsu":            `sxh doesn't recognize the model "opsu". Did you mean "opus"?`,
+	} {
+		ml.Session.Model = name
+		if got := unknownModelLine(ml); got != want {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+	for _, name := range []string{"opus5", "xpus", "gpt-9-nova"} {
+		ml.Session.Model = name
+		if got := unknownModelLine(ml); strings.Contains(got, "Did you mean") {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+	if got := unrecognizedModelSignal("gpt-9-nova"); got != `[sxh:unrecognized_model] {"model":"gpt-9-nova","query_source":"sdk"}` {
+		t.Errorf("signal %q", got)
+	}
+	// A gateway gets no suggestion.
+	ml.Providers[0].BaseURL = "http://localhost:4000"
+	ml.Session.Model = "claude-opus-5-6"
+	if got := unknownModelLine(ml); strings.Contains(got, "Did you mean") {
+		t.Errorf("gateway: %q", got)
 	}
 }
 

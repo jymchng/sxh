@@ -368,6 +368,9 @@ type headlessRun struct {
 	socket string
 	// cc builds Claude Code's messages (nil: none are written).
 	cc *ccOut
+	// mcpSkipped: the --mcp-config entries left out (init
+	// mcp_server_errors; the key is omitted when there are none).
+	mcpSkipped []mcpSkip
 }
 
 // startSource is the SessionStart source of this run's hooks.
@@ -542,6 +545,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 		r.cc = newCCOut(r.sid)
 	}
 	if r.cc != nil {
+		r.warnCwdGone(s)
 		r.cc.newTurn(func() any { return r.initMessage(ctx, s) })
 	}
 	start := time.Now()
@@ -571,19 +575,30 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 			return exitError
 		}
 	}
+	// unchecked: the turn's calls auto mode could not check (Claude Code
+	// 2.1.337: the result is marked an error, stderr gets the reason
+	// unless the output is stream-json, and the run exits 1).
+	unchecked := ""
 	finish := func(subtype string, pending []headlessApproval, reason string) {
+		if subtype == "success" && r.cc != nil {
+			unchecked = uncheckedError(r.cc.denials)
+		}
 		if structured {
 			res := r.result(context.Background(), s, turn.ID, subtype, start, before)
 			res.PendingApprovals = pending
 			if reason != "" && res.Terminal != "api_error" {
 				res.Errors = []string{reason}
 			}
+			if unchecked != "" {
+				res.IsError = true
+				res.Errors = append(res.Errors, unchecked)
+			}
 			r.finishCC(res)
 			if subtype == "success" {
 				r.promptSuggestion(ctx)
 			}
 		}
-		if r.waitBackground && subtype == "success" {
+		if r.waitBackground && subtype == "success" && unchecked == "" {
 			return // the run waits for the background work (bgWait)
 		}
 		if note := backgroundNote(s, r.sid); note != "" {
@@ -760,11 +775,18 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 				}
 				finish("success", nil, "")
 				results++
+				if unchecked != "" {
+					if r.format != formatStreamJSON {
+						fmt.Fprintln(r.errw, "Error: "+unchecked)
+					}
+					return exitError
+				}
 				if !r.waitBackground {
 					return exitOK
 				}
 				done[turn.ID] = true
 				wait.errw = r.errw
+				wait.notice = waitNoticeOnStderr(r.format, isTerminal(r.errw), isTerminal(r.out))
 				wait.start()
 				if wait.over(s, done) {
 					return wait.end(r, s)
@@ -948,10 +970,14 @@ type bgWait struct {
 	// since is when the wait began, idle when the session last did
 	// something (an event): the wait ends after bgWaitCeiling idle.
 	since, idle time.Time
-	noticed     bool
-	errw        io.Writer
-	ticker      *time.Ticker
-	tick        <-chan time.Time
+	// notice: the wait is announced on stderr (waitNoticeOnStderr);
+	// announced holds the work already named, so the line is written
+	// again only when new work appears (Claude Code's announcedWork).
+	notice    bool
+	announced map[string]bool
+	errw      io.Writer
+	ticker    *time.Ticker
+	tick      <-chan time.Time
 }
 
 // bgWaitCeiling is Claude Code's idle ceiling on the wait
@@ -966,7 +992,114 @@ func bgWaitCeiling() time.Duration {
 }
 
 // bgWaitNoticeAfter is when Claude Code says it waits (on a terminal).
-const bgWaitNoticeAfter = 5 * time.Second
+var bgWaitNoticeAfter = 5 * time.Second
+
+// bgDeadlineGrace is how long past a background command's own time
+// limit the ceiling still leaves it alone (Claude Code 2.1.337 RD():
+// `deadlineAt + 5000 > now`), bgWakeupWindow how long past its due time
+// a scheduled wakeup is still waited for (Claude Code's 120000 ms).
+const (
+	bgDeadlineGrace = 5 * time.Second
+	bgWakeupWindow  = 2 * time.Minute
+)
+
+// waitNoticeOnStderr is Claude Code's condition for the wait line
+// (2.1.337 lm({outputFormat, stderrIsTerminal, stdoutIsTerminal})):
+// stderr is a terminal, and not json or stream-json output with stdout
+// a terminal too.
+func waitNoticeOnStderr(format string, stderrTTY, stdoutTTY bool) bool {
+	return stderrTTY && !((format == formatJSON || format == formatStreamJSON) && stdoutTTY)
+}
+
+// bgItem is one piece of background work the run waits for.
+type bgItem struct{ id, kind, desc string }
+
+// bgWork lists what the run waits for, in Claude Code's words for the
+// task kinds (2.1.337: local_bash "shell", a monitor "monitor",
+// local_agent "subagent"), and whether a loop's wakeup is pending
+// ("scheduled wakeup": one due no more than bgWakeupWindow ago).
+func (w *bgWait) bgWork(s *state.Session, now time.Time) (items []bgItem, wakeups []string) {
+	b := s.Background()
+	for _, p := range b.Processes() {
+		if p.Running() && b.MonitorOfProcess(p.ID) == nil {
+			items = append(items, bgItem{p.ID, "shell", firstOf(p.Name, p.Command)})
+		}
+	}
+	for _, m := range b.Monitors() {
+		if m.Active() {
+			items = append(items, bgItem{m.ID, "monitor", firstOf(m.Description, m.Command)})
+		}
+	}
+	for _, a := range s.Agents().All() {
+		if a.Live() {
+			items = append(items, bgItem{a.ChildID, "subagent", a.Description})
+		}
+	}
+	for _, sc := range b.Schedules() {
+		if !sc.Live() || !sc.Enabled || sc.Kind != "once" || sc.CreatedBy != "agent" {
+			continue
+		}
+		due := w.since
+		if sc.NextRunAt != nil && sc.NextRunAt.After(due) {
+			due = *sc.NextRunAt
+		}
+		if !now.After(due.Add(bgWakeupWindow)) {
+			wakeups = append(wakeups, "wakeup:"+sc.ID)
+		}
+	}
+	return items, wakeups
+}
+
+// bgWaitLine is Claude Code's wait line (2.1.337 announceLongWait):
+// `Waiting for background work to finish (shell "npm test", subagent
+// "Review"). Press Ctrl+C to exit now.`; each description is cut to 60.
+func bgWaitLine(items []bgItem, wakeup bool) string {
+	var parts []string
+	for _, it := range items {
+		d := term.Truncate(strings.Join(strings.Fields(term.Sanitize(it.desc, term.Inline)), " "), 60)
+		if d != "" {
+			parts = append(parts, it.kind+` "`+d+`"`)
+		} else {
+			parts = append(parts, it.kind)
+		}
+	}
+	if wakeup {
+		parts = append(parts, "scheduled wakeup")
+	}
+	line := "Waiting for background work to finish"
+	if len(parts) > 0 {
+		line += " (" + strings.Join(parts, ", ") + ")"
+	}
+	return line + ". Press Ctrl+C to exit now."
+}
+
+// announce writes the wait line once the wait lasted bgWaitNoticeAfter,
+// and again whenever work not yet named appears.
+func (w *bgWait) announce(items []bgItem, wakeups []string) {
+	if !w.notice || w.errw == nil || time.Since(w.since) < bgWaitNoticeAfter {
+		return
+	}
+	ids := append([]string(nil), wakeups...)
+	for _, it := range items {
+		ids = append(ids, it.id)
+	}
+	fresh := false
+	for _, id := range ids {
+		if !w.announced[id] {
+			fresh = true
+		}
+	}
+	if !fresh {
+		return
+	}
+	if w.announced == nil {
+		w.announced = map[string]bool{}
+	}
+	for _, id := range ids {
+		w.announced[id] = true
+	}
+	fmt.Fprintf(w.errw, "\n%s\n", bgWaitLine(items, len(wakeups) > 0))
+}
 
 // activity restarts the idle ceiling (the session did something).
 func (w *bgWait) activity() { w.idle = time.Now() }
@@ -980,35 +1113,51 @@ func (w *bgWait) start() {
 	}
 }
 
+// withinDeadline reports a background command still inside the time
+// limit its call asked for (the Bash call's `timeout`, which sxh-daemon
+// honours as the command's background limit): the ceiling does not end
+// the wait for it (Claude Code 2.1.346: a command with a `timeout` over
+// 10 minutes is no longer stopped early in -p).
+func withinDeadline(s *state.Session, now time.Time) bool {
+	for _, p := range s.Background().Processes() {
+		if !p.Running() || p.CallID == "" || p.StartedAt.IsZero() {
+			continue
+		}
+		call := s.ToolCallItem(p.CallID)
+		if call == nil {
+			continue
+		}
+		_, _, args := call.ToolCall()
+		var in struct {
+			Timeout float64 `json:"timeout"`
+		}
+		if json.Unmarshal(args, &in) != nil || in.Timeout <= 0 {
+			continue
+		}
+		limit := time.Duration(in.Timeout) * time.Millisecond
+		if p.StartedAt.Add(limit + bgDeadlineGrace).After(now) {
+			return true
+		}
+	}
+	return false
+}
+
 // over reports whether the wait is over: no background agent or command
-// of the session runs, no turn of it is queued or running, and that has
-// lasted bgWaitGrace.
+// of the session runs, no turn of it is queued or running, no wakeup of
+// a loop is due, and that has lasted bgWaitGrace.
 func (w *bgWait) over(s *state.Session, done map[string]bool) bool {
 	if !w.active {
 		return false
 	}
-	if c := bgWaitCeiling(); c > 0 && time.Since(w.idle) >= c {
+	now := time.Now()
+	if c := bgWaitCeiling(); c > 0 && now.Sub(w.idle) >= c && !withinDeadline(s, now) {
 		return true // idle too long: what runs keeps running in sxh-daemon
 	}
-	if !w.noticed && time.Since(w.since) >= bgWaitNoticeAfter && w.errw != nil && isTerminal(w.errw) {
-		w.noticed = true
-		fmt.Fprintln(w.errw, "Waiting for background work to finish…")
-	}
-	busy := false
-	b := s.Background()
-	for _, p := range b.Processes() {
+	items, wakeups := w.bgWork(s, now)
+	busy := len(items) > 0 || len(wakeups) > 0
+	for _, p := range s.Background().Processes() {
 		if p.Running() {
-			busy = true // a command, or the command a monitor watches
-		}
-	}
-	for _, m := range b.Monitors() {
-		if m.Active() {
-			busy = true
-		}
-	}
-	for _, a := range s.Agents().All() {
-		if a.Live() {
-			busy = true
+			busy = true // the command a monitor watches
 		}
 	}
 	for _, t := range s.Turns() {
@@ -1017,6 +1166,7 @@ func (w *bgWait) over(s *state.Session, done map[string]bool) bool {
 		}
 	}
 	if busy {
+		w.announce(items, wakeups)
 		w.quiet = time.Time{}
 		return false
 	}

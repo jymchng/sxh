@@ -377,6 +377,8 @@ func configRows() []configRow {
 		{id: "model", label: "Model", kind: cfgdlg.Open, pref: prefs.Model,
 			value: func(m *Model) string { return m.modelRowValue() }},
 		boolRow("autoConnectIde", "Auto-connect to IDE (external terminal)", prefs.AutoConnectIDE, false),
+		withHidden(boolRow("autoInstallIdeExtension", "Auto-install IDE extension", AutoInstallIDE, true),
+			func(*Model) bool { in, _ := ideInTerminal(); return !in }),
 		alwaysDeliverRow(),
 		{id: "dialogExpiry", label: "Dialog expiry", kind: cfgdlg.Enum, pref: prefs.DialogExpiry, def: "default",
 			opts: sameOpts("default", "60s", "5m", "10m", "never"), remove: "default", panelOnly: true},

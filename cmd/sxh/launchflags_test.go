@@ -422,3 +422,42 @@ func TestPluginDirRepeats(t *testing.T) {
 		t.Fatalf("plugin_dirs = %q, want %q", got, want)
 	}
 }
+
+// HEAD (knowledge 15:96): an invalid --mcp-config entry is left out and
+// reported with Claude Code 2.1.346's type and message (live); the
+// other servers load.
+func TestMCPConfigSkipsInvalidEntries(t *testing.T) {
+	cfg, skipped, err := mergeMCPConfigs([]string{`{"mcpServers":{
+		"good":{"command":"true","args":[]},
+		"badtype":{"type":"carrier-pigeon","url":"http://127.0.0.1:9/x"},
+		"urlonly":{"url":"http://127.0.0.1:9/mcp"},
+		"invalid":{"type":"stdio","command":42},
+		"empty":{},
+		"claude-in-chrome":{"command":"true"},
+		"web":{"type":"http","url":"http://127.0.0.1:9/mcp"},
+		"ide":{"command":"true"}}}`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		MCPServers map[string]json.RawMessage `json:"mcpServers"`
+	}
+	if json.Unmarshal([]byte(cfg), &doc) != nil || len(doc.MCPServers) != 3 || doc.MCPServers["good"] == nil || doc.MCPServers["ide"] == nil || doc.MCPServers["web"] == nil {
+		t.Fatalf("kept servers: %s", cfg)
+	}
+	want := map[string]mcpSkip{
+		"badtype":          {"badtype", "unknown_type", `Skipped — unknown MCP server type "carrier-pigeon" for server "badtype"`},
+		"urlonly":          {"urlonly", "url_missing_type", `Skipped — MCP server "urlonly" has a "url" but no "type"; add "type": "http" (or "sse" / "ws") to this entry`},
+		"invalid":          {"invalid", "invalid_config", `Skipped — invalid MCP server config for "invalid": command: expected string, received number`},
+		"empty":            {"empty", "invalid_config", `Skipped — invalid MCP server config for "empty": command: expected string, received undefined`},
+		"claude-in-chrome": {"claude-in-chrome", "reserved_name", `"claude-in-chrome" is a reserved MCP server name and was not loaded`},
+	}
+	if len(skipped) != len(want) {
+		t.Fatalf("skipped: %+v", skipped)
+	}
+	for _, s := range skipped {
+		if want[s.Name] != s {
+			t.Errorf("got  %+v\nwant %+v", s, want[s.Name])
+		}
+	}
+}

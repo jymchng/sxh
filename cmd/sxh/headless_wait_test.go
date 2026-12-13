@@ -111,3 +111,158 @@ func TestHeadlessBackgroundWaitCeiling(t *testing.T) {
 		t.Fatal("the wait did not end at the ceiling")
 	}
 }
+
+// HEAD-06 (knowledge 15:85): Claude Code's wait line names the work and
+// is written again only when new work appears; its condition is stderr a
+// terminal and not json/stream-json output with stdout a terminal.
+func TestBackgroundWaitLine(t *testing.T) {
+	for _, c := range []struct {
+		format         string
+		stderr, stdout bool
+		want           bool
+	}{
+		{"", true, true, true}, {"", true, false, true}, {"", false, false, false},
+		{formatJSON, true, true, false}, {formatJSON, true, false, true},
+		{formatStreamJSON, true, true, false}, {formatStreamJSON, true, false, true}, {formatStreamJSON, false, false, false},
+	} {
+		if got := waitNoticeOnStderr(c.format, c.stderr, c.stdout); got != c.want {
+			t.Errorf("waitNoticeOnStderr(%q, %v, %v) = %v", c.format, c.stderr, c.stdout, got)
+		}
+	}
+	long := strings.Repeat("x", 70)
+	got := bgWaitLine([]bgItem{{"p1", "shell", "npm  run\ndev"}, {"a1", "subagent", long}, {"m1", "monitor", ""}}, true)
+	want := `Waiting for background work to finish (shell "npm run dev", subagent "` + strings.Repeat("x", 59) + `…", monitor, scheduled wakeup). Press Ctrl+C to exit now.`
+	if got != want {
+		t.Errorf("got  %q\nwant %q", got, want)
+	}
+	if got := bgWaitLine(nil, false); got != "Waiting for background work to finish. Press Ctrl+C to exit now." {
+		t.Errorf("no work: %q", got)
+	}
+
+	old := bgWaitNoticeAfter
+	bgWaitNoticeAfter = 0
+	defer func() { bgWaitNoticeAfter = old }()
+	f := daemonlink.NewFake()
+	s := state.New()
+	s.Apply(f.Event("process.started", map[string]any{"process_id": "prc_1", "command": "sleep 900", "started_by": "agent"}))
+	var errw bytes.Buffer
+	w := bgWait{errw: &errw, notice: true}
+	w.start()
+	defer w.ticker.Stop()
+	if w.over(s, nil) || w.over(s, nil) {
+		t.Fatal("over while a command runs")
+	}
+	if got, want := errw.String(), "\nWaiting for background work to finish (shell \"sleep 900\"). Press Ctrl+C to exit now.\n"; got != want {
+		t.Fatalf("got %q want %q", got, want)
+	}
+	s.Apply(f.Event("subagent.started", map[string]any{"child_session_id": "ses-c", "call_id": "c1", "turn_id": "t1", "description": "Look", "background": true}))
+	w.over(s, nil)
+	if !strings.HasSuffix(errw.String(), "\nWaiting for background work to finish (shell \"sleep 900\", subagent \"Look\"). Press Ctrl+C to exit now.\n") || strings.Count(errw.String(), "Waiting") != 2 {
+		t.Fatalf("new work: %q", errw.String())
+	}
+	quiet := bgWait{errw: &errw}
+	quiet.start()
+	errw.Reset()
+	quiet.over(s, nil)
+	if errw.Len() != 0 {
+		t.Fatalf("no notice wanted: %q", errw.String())
+	}
+}
+
+// D346-10: the idle ceiling does not end the wait for a background
+// command that is still inside its own time limit (a `timeout` over the
+// 10-minute ceiling); once the limit passed, the ceiling applies again.
+func TestBackgroundWaitCeilingHonoursDeadline(t *testing.T) {
+	t.Setenv("CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS", "1")
+	f := daemonlink.NewFake()
+	run := func(timeoutMS int, started time.Time) bool {
+		s := state.New()
+		args := map[string]any{"command": "make soak", "run_in_background": true}
+		if timeoutMS > 0 {
+			args["timeout"] = timeoutMS
+		}
+		call := f.Event("message.created", map[string]any{"item_id": "it-c1", "turn_id": "turn-1", "type": state.ItemToolCall})
+		content, _ := json.Marshal(map[string]any{"call_id": "c1", "name": "Bash", "arguments": args})
+		call.Item = &state.Item{ID: "it-c1", SessionID: "ses-1", TurnID: "turn-1", Type: state.ItemToolCall, Content: content, Seq: call.Sequence}
+		s.Apply(call)
+		s.Apply(f.Event("process.started", map[string]any{"process_id": "prc_1", "command": "make soak", "started_by": "agent", "call_id": "c1", "started_at": started}))
+		if s.ToolCallItem("c1") == nil || s.Background().Process("prc_1") == nil || s.Background().Process("prc_1").CallID != "c1" {
+			t.Fatal("the state lacks the call or the process")
+		}
+		w := bgWait{}
+		w.start()
+		defer w.ticker.Stop()
+		time.Sleep(5 * time.Millisecond)
+		return w.over(s, nil)
+	}
+	if run(900000, time.Now()) {
+		t.Error("the ceiling cut a command inside its 15-minute limit")
+	}
+	if !run(0, time.Now()) {
+		t.Error("the ceiling did not end the wait for a command without a limit")
+	}
+	if !run(900000, time.Now().Add(-16*time.Minute)) {
+		t.Error("the ceiling did not end the wait for a command past its limit")
+	}
+}
+
+// HEAD (knowledge 15:125): a call auto mode refused without a verdict is
+// a permission_denials entry with auto_mode_unchecked; the result is
+// marked an error with Claude Code's reason, stderr repeats it (not in
+// stream-json) and the run exits 1.
+func TestHeadlessAutoModeUnchecked(t *testing.T) {
+	for _, c := range []struct{ format, model, kind, retry string }{
+		{formatJSON, "claude-x", "no_verdict", "try again or "},
+		{"", "", "no_check_in_session", ""},
+		{formatStreamJSON, "claude-x", "no_verdict", "try again or "},
+	} {
+		f := daemonlink.NewFake()
+		f.Snap = state.Snapshot{Session: state.SessionInfo{ID: "ses-1"}}
+		var out, errw bytes.Buffer
+		r := headlessRun{link: f, sid: "ses-1", out: &out, errw: &errw, format: c.format, cc: newCCOut("ses-1"), waitBackground: true}
+		done := make(chan int, 1)
+		go func() { done <- r.run(context.Background(), "do it", make(chan os.Signal)) }()
+		for len(f.CallsTo("turn.submit")) == 0 || !f.Streaming() {
+			time.Sleep(time.Millisecond)
+		}
+		started := f.Event("turn.started", map[string]any{"turn_id": "turn-1"})
+		started.Turn = &state.Turn{ID: "turn-1", SessionID: "ses-1", Status: state.TurnRunning}
+		call := f.Event("message.created", map[string]any{"item_id": "it-c1", "turn_id": "turn-1", "type": state.ItemToolCall})
+		call.Item = &state.Item{ID: "it-c1", SessionID: "ses-1", TurnID: "turn-1", Type: state.ItemToolCall, Seq: call.Sequence,
+			Content: []byte(`{"call_id":"c1","name":"Bash","arguments":{"command":"make deploy"}}`)}
+		completed := f.Event("turn.completed", map[string]any{"turn_id": "turn-1"})
+		completed.Turn = &state.Turn{ID: "turn-1", SessionID: "ses-1", Status: state.TurnCompleted}
+		f.Emit(started, call, f.Event("permission.blocked", map[string]any{"turn_id": "turn-1", "call_id": "c1", "tool": "Bash", "source": "classifier",
+			"reason": "no usable answer", "classifier": map[string]any{"unavailable": true, "model": c.model}}), completed)
+		var code int
+		select {
+		case code = <-done:
+		case <-time.After(10 * time.Second):
+			t.Fatalf("%q: the run did not end", c.format)
+		}
+		want := "Auto mode could not check some actions sxh tried, so they did not run: Bash. To run them, " + c.retry + "use another permission mode. [auto_mode_unchecked]"
+		if code != exitError {
+			t.Errorf("%q: code %d", c.format, code)
+		}
+		if got := strings.Contains(errw.String(), "Error: "+want); got != (c.format != formatStreamJSON) {
+			t.Errorf("%q: stderr %q", c.format, errw.String())
+		}
+		if c.format == "" {
+			continue
+		}
+		lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+		var res struct {
+			IsError bool       `json:"is_error"`
+			Subtype string     `json:"subtype"`
+			Errors  []string   `json:"errors"`
+			Denials []ccDenial `json:"permission_denials"`
+		}
+		if err := json.Unmarshal([]byte(lines[len(lines)-1]), &res); err != nil {
+			t.Fatalf("%q: %v: %s", c.format, err, out.String())
+		}
+		if !res.IsError || res.Subtype != "success" || len(res.Errors) != 1 || res.Errors[0] != want ||
+			len(res.Denials) != 1 || res.Denials[0].AutoModeUnchecked != c.kind || res.Denials[0].ToolName != "Bash" {
+			t.Errorf("%q: result %+v", c.format, res)
+		}
+	}
+}

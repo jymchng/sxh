@@ -30,7 +30,7 @@ func rootCommand() *cmdline.Command {
 		Options: rootOptions(),
 		After:   "If the terminal is left in a bad state:\n  " + term.RecoveryHint + "\n",
 	}
-	root.Commands = append(cli.Tree(), agentsCommand(), attachCommand())
+	root.Commands = append(cli.Tree(), agentsCommand(), attachCommand(), selfHostedRunnerCommand())
 	return root
 }
 
@@ -46,7 +46,17 @@ func dispatch(args []string) int {
 		fmt.Println(versionLine())
 		return exitOK
 	}
+	// A deep link handed over by the operating system is handled before
+	// anything else is read (Claude Code scans argv for --handle-uri).
+	if uri, ok := handleURIArg(args); ok {
+		return handleDeepLinkURI(uri, hostDeepLinkEnv(), os.Stderr)
+	}
 	root := rootCommand()
+	args, bgx, err := splitBgExec(args)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err.Error())
+		return exitError
+	}
 	p, err := root.Parse(args)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err.Error())
@@ -57,6 +67,7 @@ func dispatch(args []string) int {
 		if code, done := parseOutcome(err); done {
 			return code
 		}
+		o.bgExec = bgx
 		if code, done := removedWord(o, isatty.IsTerminal(os.Stdout.Fd())); done {
 			return code
 		}

@@ -91,6 +91,9 @@ type options struct {
 	theme        string
 	linear       bool
 	print        bool
+	// bgExec: `--bg --exec <command>`, a background shell job
+	// (fleetflags.go).
+	bgExec *bgExec
 	// printPrompt is the print-mode input read before the daemon is
 	// reached (printInputRead): the prompt argument and piped stdin.
 	printPrompt    string
@@ -124,12 +127,36 @@ func (e *usageError) Error() string { return e.msg }
 
 func usagef(format string, args ...any) error { return &usageError{msg: fmt.Sprintf(format, args...)} }
 
+// movedCommands are the words Claude Code 2.1.346 answers with the
+// command that took their place instead of starting a session (live:
+// `claude login`, `claude logout`, also with more words after them;
+// `status`, `help` and `code` still start a session at a terminal).
+var movedCommands = map[string]string{"login": "auth login", "logout": "auth logout"}
+
+// stdoutIsTerminal reports whether stdout is a terminal (a variable for
+// the tests).
+var stdoutIsTerminal = func() bool { return isatty.IsTerminal(os.Stdout.Fd()) }
+
+// crossGlyph is the cross of the unknown-command answer: Claude Code's
+// figures.cross, "✘", and "×" on the Linux console (TERM=linux), which
+// has no such glyph (live 2.1.346, both).
+func crossGlyph() string {
+	if os.Getenv("TERM") == "linux" {
+		return "×"
+	}
+	return "✘"
+}
+
 // parseFlags parses the arguments of `sxh [options] [prompt]` (no
 // subcommand). Help and the version go to out; a wrong command line is
 // returned as an error whose text is the message to print.
 func parseFlags(args []string, out io.Writer) (*options, error) {
 	root := rootCommand()
 	root.Commands = nil // every word is the prompt here
+	args, bgx, err := splitBgExec(args)
+	if err != nil {
+		return nil, err
+	}
 	p, err := root.Parse(args)
 	if err != nil {
 		return nil, err
@@ -137,6 +164,7 @@ func parseFlags(args []string, out io.Writer) (*options, error) {
 	o, err := optionsOf(p, out)
 	if o != nil {
 		o.bare = len(args) == 0
+		o.bgExec = bgx
 	}
 	return o, err
 }
@@ -178,7 +206,12 @@ func optionsOf(p *cmdline.Parsed, out io.Writer) (*options, error) {
 	// --messaging-socket-path are accepted: sxh has no agent teams and
 	// no task budget, and its sessions message through sxh-daemon.
 	if p.Has("handle-uri") {
-		return nil, usagef("Deep link error: sxh has no deep links (%q)", p.String("handle-uri"))
+		// dispatch handles --handle-uri <uri> before the options are parsed;
+		// what reaches here has no link.
+		if _, err := parseDeepLink(p.String("handle-uri")); err != nil {
+			return nil, usagef("Deep link error: %v", err)
+		}
+		return nil, usagef("Deep link error: --handle-uri is handled by `sxh --handle-uri <uri>` alone")
 	}
 	if p.Has("tree-ready-file") && p.String("project-config-root") == "" {
 		return nil, usagef("Error: --tree-ready-file requires a --project-config-root outside the working directory")
@@ -191,9 +224,19 @@ func optionsOf(p *cmdline.Parsed, out io.Writer) (*options, error) {
 	}
 	if !o.print && len(p.Args) > 0 {
 		// A first word one letter away from a subcommand is a typo, not
-		// a prompt (Claude Code 2.1.339, captured: `claude updat`).
-		if near := rootCommand().NearCommand(p.Args[0]); near != "" {
-			return nil, usagef("× unknown command %q\n  └ Did you mean sxh %s?\n\nRun sxh --help to list commands, or sxh -p %q to send as a prompt.", p.Args[0], near, p.Args[0])
+		// a prompt (Claude Code 2.1.339, captured: `claude updat`); so
+		// are `login` and `logout`, which name `auth login` and `auth
+		// logout` (Claude Code 2.1.345; live 2.1.346).
+		near := ""
+		if stdoutIsTerminal() {
+			// Not at a terminal the word gets removedWord's notice.
+			near = movedCommands[p.Args[0]]
+		}
+		if near == "" {
+			near = rootCommand().NearCommand(p.Args[0])
+		}
+		if near != "" {
+			return nil, usagef("%s unknown command %q\n  └ Did you mean sxh %s?\n\nRun sxh --help to list commands, or sxh -p %q to send as a prompt.", crossGlyph(), p.Args[0], near, p.Args[0])
 		}
 	}
 	o.role = "approver"
@@ -682,6 +725,12 @@ func launch(o *options) int {
 		safeExit = safeModeExit(o.safeFlag)
 		header.SafeMode = strings.ToUpper(safeExit[:1]) + safeExit[1:] + " to turn customizations back on"
 	}
+	// In the background: sxh-cli:// links are registered with the
+	// operating system and this folder is remembered for its GitHub
+	// repository (deeplink_register.go).
+	deepLinkHousekeeping(workspace, pv.String(prefs.U("disableDeepLinkRegistration")), func(format string, args ...any) {
+		o.debug.logf("deeplink", format, args...)
+	})
 	inbox := make(chan tea.Msg, 4)
 	sigs := make(chan os.Signal, 2)
 	signal.Notify(sigs, syscall.SIGHUP, syscall.SIGCONT)
@@ -704,6 +753,9 @@ func launch(o *options) int {
 		}
 	}()
 
+	// The prompt a deep link supplied is marked as such in the prompt
+	// hint (app.LaunchPromptHint).
+	app.LaunchPromptFromLink = o.launchFlags.deepLink != ""
 	info, err := app.Run(runCtx, app.Options{
 		Link: link, Caps: caps, Role: daemonlink.Role(o.role), Snapshot: snap, LaunchEnviron: launchEnviron(o),
 		Term: tcaps, Theme: th, Keys: keys, Motion: motion,

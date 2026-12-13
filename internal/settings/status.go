@@ -285,7 +285,7 @@ var statusTable = map[string]keyStatus{
 	"autoUploadSessions":                stored(whyAccount),
 	"inputNeededNotifEnabled":           applied("A waiting approval or question is pushed to the pushNotifications channels when the user is away from the terminal."),
 	"agentPushNotifEnabled":             applied("PushNotification sends to the pushNotifications channels (ntfy, a webhook); off, it answers that push is disabled in /config."),
-	"disableDeepLinkRegistration":       stored("sxh registers no URL protocol handler."),
+	"disableDeepLinkRegistration":       applied("`disable` stops sxh from registering its sxh-cli:// deep link handler with the operating system at an interactive start (cmd/sxh)."),
 
 	// sxh's own keys.
 	KeyDefaultProf: applied("Profile of new sessions whose client names none (user and managed settings)."),

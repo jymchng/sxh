@@ -81,7 +81,10 @@ type launchFlags struct {
 	// --strict-mcp-config. They go to the session as the config keys
 	// mcp_config and strict_mcp_config.
 	mcpConfig string
-	strictMCP bool
+	// mcpSkipped are the --mcp-config entries left out because they are
+	// not valid (print mode's init mcp_server_errors).
+	mcpSkipped []mcpSkip
+	strictMCP  bool
 	// nonInteractive: a -p run, which nobody watches. The session gets
 	// mcp_non_interactive, so the project's .mcp.json servers still
 	// waiting for approval are used without asking, as in Claude Code.
@@ -366,11 +369,11 @@ func (f *launchFlags) read(p *cmdline.Parsed) error {
 		}
 	}
 	if len(mcpValues) > 0 {
-		cfg, err := mergeMCPConfigs(mcpValues)
+		cfg, skipped, err := mergeMCPConfigs(mcpValues)
 		if err != nil {
 			return err
 		}
-		f.mcpConfig = cfg
+		f.mcpConfig, f.mcpSkipped = cfg, skipped
 	}
 
 	// Validation, with Claude Code's messages.
@@ -1042,8 +1045,10 @@ func keysOf(m map[string]any) []string {
 // does: a value that parses as JSON is the configuration itself,
 // anything else the path of a file holding it; each must be an object
 // with an "mcpServers" object. Later servers replace earlier ones of the
-// same name. The errors are Claude Code's.
-func mergeMCPConfigs(values []string) (string, error) {
+// same name. The errors are Claude Code's. A server entry that is not
+// valid is left out and reported (skipped), as Claude Code 2.1.346 does
+// (live): the other servers load.
+func mergeMCPConfigs(values []string) (string, []mcpSkip, error) {
 	servers := map[string]json.RawMessage{}
 	// As Claude Code, every value is checked and the errors of all of
 	// them are listed, one per line.
@@ -1086,10 +1091,104 @@ func mergeMCPConfigs(values []string) (string, error) {
 		}
 	}
 	if len(problems) > 0 {
-		return "", usagef("Error: Invalid MCP configuration:\n%s", strings.Join(problems, "\n"))
+		return "", nil, usagef("Error: Invalid MCP configuration:\n%s", strings.Join(problems, "\n"))
+	}
+	var skipped []mcpSkip
+	names := make([]string, 0, len(servers))
+	for name := range servers {
+		names = append(names, name)
+	}
+	sortStrings(names)
+	for _, name := range names {
+		if skip, bad := checkMCPEntry(name, servers[name]); bad {
+			skipped = append(skipped, skip)
+			delete(servers, name)
+		}
 	}
 	b, err := json.Marshal(map[string]any{"mcpServers": servers})
-	return string(b), err
+	return string(b), skipped, err
+}
+
+// mcpSkip is one --mcp-config entry that was left out: an entry of
+// Claude Code's init mcp_server_errors ({name, type, message}; type is
+// unknown_type, url_missing_type, invalid_config or reserved_name).
+type mcpSkip struct {
+	Name    string `json:"name"`
+	Type    string `json:"type"`
+	Message string `json:"message"`
+}
+
+// mcpReservedNames are the server names Claude Code keeps for itself
+// (live 2.1.346: claude-in-chrome; 2.1.337 sye(): the names of
+// Object.prototype's members).
+var mcpReservedNames = map[string]bool{
+	"claude-in-chrome": true, "constructor": true, "__proto__": true, "hasOwnProperty": true, "isPrototypeOf": true,
+	"propertyIsEnumerable": true, "toLocaleString": true, "toString": true, "valueOf": true,
+	"__defineGetter__": true, "__defineSetter__": true, "__lookupGetter__": true, "__lookupSetter__": true,
+}
+
+// checkMCPEntry is Claude Code 2.1.337's check of one mcpServers entry
+// (JWt), with its messages (live 2.1.346).
+func checkMCPEntry(name string, raw json.RawMessage) (mcpSkip, bool) {
+	skip := func(typ, msg string) (mcpSkip, bool) { return mcpSkip{Name: name, Type: typ, Message: msg}, true }
+	if mcpReservedNames[name] {
+		return skip("reserved_name", `"`+name+`" is a reserved MCP server name and was not loaded`)
+	}
+	var obj map[string]json.RawMessage
+	isObj := json.Unmarshal(raw, &obj) == nil && obj != nil
+	typ := "stdio"
+	if t, ok := obj["type"]; ok {
+		var v string
+		if json.Unmarshal(t, &v) == nil {
+			typ = v
+		}
+	}
+	kind := func(key string) string {
+		v, ok := obj[key]
+		if !ok {
+			return "undefined"
+		}
+		return jsonKind(v)
+	}
+	var issues []string
+	want := func(key, kindWanted string, optional bool) {
+		got := kind(key)
+		if got == "object" && kindWanted == "record" {
+			return
+		}
+		if got == kindWanted || (optional && got == "undefined") {
+			return
+		}
+		issues = append(issues, key+": expected "+kindWanted+", received "+got)
+	}
+	switch typ {
+	case "stdio":
+		want("command", "string", false)
+		want("args", "array", true)
+		want("env", "record", true)
+	case "sse", "http", "streamable-http", "ws":
+		want("url", "string", false)
+		want("headers", "record", true)
+	case "sdk":
+		return skip("invalid_config", `Skipped — MCP server "`+name+`" declares type "sdk", which only an SDK host application can register`)
+	case "claudeai-proxy":
+		return skip("invalid_config", `Skipped — MCP server "`+name+`" declares type "claudeai-proxy", which only claude.ai connectors use`)
+	default:
+		return skip("unknown_type", `Skipped — unknown MCP server type "`+typ+`" for server "`+name+`"`)
+	}
+	if !isObj {
+		issues = []string{"(root): expected object, received " + jsonKind(raw)}
+	}
+	if len(issues) == 0 {
+		return mcpSkip{}, false
+	}
+	_, hasType := obj["type"]
+	_, hasURL := obj["url"]
+	_, hasCommand := obj["command"]
+	if isObj && !hasType && hasURL && !hasCommand {
+		return skip("url_missing_type", `Skipped — MCP server "`+name+`" has a "url" but no "type"; add "type": "http" (or "sse" / "ws") to this entry`)
+	}
+	return skip("invalid_config", `Skipped — invalid MCP server config for "`+name+`": `+strings.Join(issues, "; "))
 }
 
 // jsonKind names a JSON value's type in Claude Code's (zod's) words.

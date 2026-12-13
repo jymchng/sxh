@@ -120,7 +120,8 @@ one argument or `sxh -p "config list"`.
 | `-w`, `--worktree [name]` | a git worktree for the session; `"#123"` or a pull request URL fetches that pull request from `origin` (with your git config and credential helper, so private repositories work) and starts the worktree `pr-123` at its head |
 | `--teammate-mode <mode>`, `--task-budget <tokens>`, `--messaging-socket-path <path>` | accepted with Claude Code's checks and without effect: sxh has no agent teams and no task budget, and sessions message through sxh-daemon |
 | `--agents-view-if-allowed` | starts in the agent view unless it is turned off (`disableAgentView`, `SXH_DISABLE_AGENT_VIEW`) |
-| `--handle-uri <uri>`, `--tree-ready-file <path>` | answered with an error: sxh has no deep links; `--tree-ready-file` needs `--project-config-root`, as in Claude Code |
+| `--handle-uri <uri>` | opens a deep link (below, "Deep links"): what the operating system runs for an `sxh-cli://` link |
+| `--tree-ready-file <path>` | answered with an error: it needs `--project-config-root`, as in Claude Code |
 | `--enable-auto-mode` | accepted; auto mode is always available |
 | `--agents <json-or-file>` | session config `agents`: Claude Code's JSON object of agent definitions (a file path only with `-p`), over the file agents (feature `session_agents`) |
 | `--append-subagent-system-prompt[-file]` | session config `subagent_append_system_prompt`: appended to the system prompt of every subagent of the session |
@@ -306,6 +307,66 @@ backgrounded · 93132ea8
 `--bg` with `-p` is Claude Code's error. An untrusted folder is
 refused (run `sxh` there once and accept the trust prompt). `sxh stop`
 sets `background` to `stopped`; `sxh rm` archives the session.
+
+### Shell jobs: `--bg --exec`
+
+`sxh --bg --exec <command>` (or `--exec=<command>`) starts a background
+shell job, as Claude Code 2.1.346 does: a new session whose job is the
+command (`session.shell {async, job}`, features `shell_async` and
+`shell_terminal`). Everything after `--exec` is the command. It prints
+`backgrounded · <id> · <name or command>` and the four rows above;
+`sxh agents` lists the job, `sxh logs <id>` shows its output and
+`sxh stop <id>` stops it.
+
+| Command line | Result |
+|---|---|
+| `sxh --bg --exec` | `--exec requires a command.`, status 1 |
+| `sxh --bg hello --exec make` | `--exec can't follow "hello", so nothing was started. Remove it, also if an alias adds it: sxh --bg --exec <command>`, status 1 |
+| `sxh --bg --model x --exec make` | `warning: --exec ignores --model (only --name composes)`, then the job starts |
+| `sxh --bg --name build --exec make` | the job is named `build` |
+| `sxh --exec make` (no `--bg`) | `error: unknown option '--exec'`, as in Claude Code |
+
+### Claude Code's fleet and runner flags
+
+| Flag | Claude Code 2.1.346 | sxh |
+|---|---|---|
+| `--exec <command>` | only with `--bg`: a background shell job | the same (above) |
+| `--hard-fail`, `-m <value>`, `--routine <name>` | `error: unknown option`; with `--bg` the job is listed and fails at once with that error | `error: unknown option '<flag>'`, status 1, also with `--bg` |
+| `--nested-model-access`, `--nested-model-allow <models>`, `--nested-model-call-budget <n>` | options of `claude self-hosted-runner`, which runs an organization's claude.ai cloud sessions | `sxh self-hosted-runner` checks them with Claude Code's texts (the budget is a whole number from 0 to 999999999; `--nested-model-access` needs the allow list and excludes `--proxy-authorization-*` and `ANTHROPIC_UNIX_SOCKET`), asks for the environment secret, and then stops with status 2: sxh has no cloud sessions, so there is no service for a runner to register with |
+
+## Deep links
+
+A link opens sxh in a terminal with a prompt waiting in the prompt box, as
+Claude Code's `claude-cli://` links do:
+
+```text
+sxh-cli://open?q=<prompt>&cwd=<absolute folder>&repo=<owner/repo>
+sxh-cli://install-plugin?plugin=<name>&marketplace=<source>
+```
+
+| Part | Meaning |
+|---|---|
+| `q` | the prompt, at most 5,000 characters, no control characters except newline and tab. It is put in the prompt box and never sent: the box is marked `Prompt from an external link · review before pressing Enter` |
+| `cwd` | the session's folder: an absolute path without `..`, network paths or invisible characters, at most 4,096 characters |
+| `repo` | a GitHub `owner/repo`: the newest local clone sxh has run in (`githubRepoPaths` in `~/.sxh.json`), with `Resolved <repo> from local clones · last fetched …` in the start-up notice. Without a clone, and without `cwd`, the home folder |
+| `install-plugin` | fills in `/plugin install <plugin> --marketplace <source>` (default source `anthropics/claude-plugins-official`); the source is a GitHub `owner/repo`, an `https://` URL or a git SSH address, with an optional ref after `%23` or `@` |
+
+`sxh --handle-uri <uri>` handles a link: it checks it (`Deep link error:
+<reason>`, status 1), finds a terminal and starts `sxh --deep-link-origin
+…` in it. Linux: `$TERMINAL`, `x-terminal-emulator`, then ghostty, kitty,
+alacritty, wezterm, gnome-terminal, konsole, xfce4-terminal,
+mate-terminal, tilix, xterm. macOS: `deepLinkTerminal` in `~/.sxh.json`,
+`TERM_PROGRAM`, then iTerm2, Ghostty, kitty, Alacritty, WezTerm,
+Terminal. Without one: `Couldn't open a terminal. Make sure a supported
+terminal app is installed.`
+
+An interactive start registers the handler in the background when it is
+not registered for this binary: on Linux the desktop entry
+`~/.local/share/applications/sxh-url-handler.desktop` and `xdg-mime
+default`, on macOS the app `~/Applications/sxh URL Handler.app`. The
+setting `disableDeepLinkRegistration: "disable"` turns that off. sxh
+registers `sxh-cli`, never Claude Code's `claude-cli`; `--handle-uri`
+reads both.
 
 ## Session configuration from the command line
 

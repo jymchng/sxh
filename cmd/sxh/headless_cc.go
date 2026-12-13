@@ -5,7 +5,9 @@ import (
 	"crypto/sha1"
 	"encoding/json"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/envx"
 	"net/url"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -34,6 +36,12 @@ import (
 // ccOut turns the session's events into Claude Code's messages. One
 // lives for a whole print run (every turn of --input-format stream-json).
 type ccOut struct {
+	// sess is the session mirror of the last event (the Agent results
+	// read its agents).
+	sess *state.Session
+	// cwdGone: the warning for a deleted working directory was written
+	// (once, until the folder is back).
+	cwdGone bool
 	// tasks tracks the task messages written (headless_tasks.go).
 	tasks    *ccTaskState
 	sid      string
@@ -248,6 +256,74 @@ type ccDenial struct {
 	ToolName  string          `json:"tool_name"`
 	ToolUseID string          `json:"tool_use_id"`
 	ToolInput json.RawMessage `json:"tool_input"`
+	// AutoModeUnchecked: auto mode refused the call without a safety
+	// check (it was not judged unsafe): "no_check_in_session" when the
+	// session has no classifier model, "no_verdict" when the check gave
+	// no usable answer.
+	AutoModeUnchecked string `json:"auto_mode_unchecked,omitempty"`
+}
+
+// warnCwdGone writes Claude Code 2.1.346's stream-json warning (live)
+// when a turn starts and the session's working directory no longer
+// exists: a system/informational message of level warning, before the
+// turn's init. The session goes on; shell commands fail there.
+func (r headlessRun) warnCwdGone(s *state.Session) {
+	if r.cc == nil || r.format != formatStreamJSON {
+		return
+	}
+	cwd := s.Cwd()
+	if cwd == "" {
+		cwd = s.Info().WorkspacePath
+	}
+	if cwd == "" {
+		return
+	}
+	if _, err := os.Stat(cwd); !os.IsNotExist(err) {
+		r.cc.cwdGone = false
+		return
+	}
+	if r.cc.cwdGone {
+		return
+	}
+	r.cc.cwdGone = true
+	r.emit(map[string]any{"type": "system", "subtype": "informational", "level": "warning",
+		"content": "The session's working directory " + cwd + " no longer exists; shell commands cannot start there and relative file paths that use it will fail until it is restored.",
+		"uuid":    ccUUID(r.sid, "cwd-gone", ccTime(time.Now())), "session_id": r.sid, "written_at": ccTime(time.Now())})
+}
+
+// uncheckedError is Claude Code 2.1.337's error for a result whose
+// permission_denials hold calls auto mode could not check (MO): "" when
+// there are none or CLAUDE_CODE_DISABLE_UNCHECKED_ACTIONS_ERROR is set.
+func uncheckedError(denials []ccDenial) string {
+	if v, _ := envx.Lookup("CLAUDE_CODE_DISABLE_UNCHECKED_ACTIONS_ERROR"); v != "" {
+		return ""
+	}
+	var order []string
+	count := map[string]int{}
+	noCheck := false
+	for _, d := range denials {
+		if d.AutoModeUnchecked == "" {
+			continue
+		}
+		if count[d.ToolName] == 0 {
+			order = append(order, d.ToolName)
+		}
+		count[d.ToolName]++
+		noCheck = noCheck || d.AutoModeUnchecked == "no_check_in_session"
+	}
+	if len(order) == 0 {
+		return ""
+	}
+	for i, name := range order {
+		if n := count[name]; n > 1 {
+			order[i] = fmt.Sprintf("%s (%d calls)", name, n)
+		}
+	}
+	retry := "try again or "
+	if noCheck {
+		retry = ""
+	}
+	return "Auto mode could not check some actions sxh tried, so they did not run: " + strings.Join(order, ", ") + ". To run them, " + retry + "use another permission mode. [auto_mode_unchecked]"
 }
 
 func newCCOut(sid string) *ccOut {
@@ -392,6 +468,9 @@ func (r headlessRun) initMessage(ctx context.Context, s *state.Session) map[stri
 			servers = append(servers, e)
 		}
 		msg["mcp_servers"] = servers
+	}
+	if len(r.mcpSkipped) > 0 {
+		msg["mcp_server_errors"] = r.mcpSkipped
 	}
 	var cmds struct {
 		Commands []struct {
@@ -607,6 +686,9 @@ func containsString(list []string, v string) bool {
 
 // ccEvent writes the Claude Code messages one daemon event stands for.
 func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
+	if r.cc != nil {
+		r.cc.sess = s
+	}
 	c := r.cc
 	if c == nil {
 		return
@@ -697,10 +779,14 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 		}
 	case "permission.blocked":
 		var p struct {
-			CallID  string `json:"call_id"`
-			Tool    string `json:"tool"`
-			Reason  string `json:"reason"`
-			Message string `json:"message"`
+			CallID     string `json:"call_id"`
+			Tool       string `json:"tool"`
+			Reason     string `json:"reason"`
+			Message    string `json:"message"`
+			Classifier *struct {
+				Unavailable bool   `json:"unavailable"`
+				Model       string `json:"model"`
+			} `json:"classifier"`
 		}
 		if e.Decode(&p) != nil {
 			return
@@ -709,6 +795,20 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 			p.Message = p.Reason
 		}
 		r.ccDenied(s, p.CallID, p.Tool, p.Message, e)
+		if c := p.Classifier; c != nil && c.Unavailable && r.cc != nil {
+			// Auto mode gave no verdict (docs/protocol/permissions.md:
+			// classifier {unavailable: true}); without a model the
+			// session has no check at all.
+			kind := "no_verdict"
+			if c.Model == "" {
+				kind = "no_check_in_session"
+			}
+			for i := range r.cc.denials {
+				if r.cc.denials[i].ToolUseID == p.CallID {
+					r.cc.denials[i].AutoModeUnchecked = kind
+				}
+			}
+		}
 	case "provider.retrying":
 		var p struct {
 			Attempt int    `json:"attempt"`
@@ -1027,6 +1127,19 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 				block["is_error"] = false // Claude Code marks a shell result
 			}
 			result = ccToolUseResult(call.name, call.input, out)
+			if res, ok := result.(map[string]any); ok && (call.name == "Agent" || call.name == "Task") {
+				var a *state.Subagent
+				if c.sess != nil {
+					a = c.sess.Agents().ForCall(id)
+				}
+				ccAgentResult(res, a)
+				ccAgentTotals(res, it.Content)
+				if a != nil && res["status"] == "completed" {
+					if path := c.taskState().worktree[a.ChildID]; path != "" {
+						res["worktreePath"] = path
+					}
+				}
+			}
 			reason := "rule"
 			if c.mode != "default" && c.mode != "" || readOnlyTool(call.name) {
 				reason = "mode"
@@ -1056,21 +1169,36 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 
 // ccLocal writes the synthetic assistant message of a local command
 // (Claude Code's model "<synthetic>" message with local_command_source).
-func (r headlessRun) ccLocal(name, args, text string) {
+func (r headlessRun) ccLocal(name, args, text string) { r.ccLocalMsg(name, args, text, false) }
+
+// ccLocalFailed is the synthetic message of a custom command or skill
+// that could not build its prompt (Claude Code 2.1.346, live): the
+// reason as <local-command-stderr>, and local_command_outcome {kind:
+// "failed", shell_line_end: "failed"}.
+func (r headlessRun) ccLocalFailed(name, args, text string) { r.ccLocalMsg(name, args, text, true) }
+
+func (r headlessRun) ccLocalMsg(name, args, text string, failed bool) {
+	tag, shown := "local-command-stdout", strings.TrimRight(text, "\n")
+	if failed {
+		tag, shown = "local-command-stderr", strings.TrimSpace(text)
+	}
 	id := ccUUID(r.sid, "local", name, args, ccTime(time.Now()))
 	// Claude Code 2.1.339's synthetic message (captured): the content is
 	// the output without its trailing newlines, the usage a zero one.
 	msg := map[string]any{"type": "assistant", "message": map[string]any{"id": id, "type": "message", "role": "assistant",
-		"model": "<synthetic>", "content": []any{map[string]any{"type": "text", "text": strings.TrimRight(text, "\n")}}, "stop_reason": "end_turn",
+		"model": "<synthetic>", "content": []any{map[string]any{"type": "text", "text": shown}}, "stop_reason": "end_turn",
 		"stop_sequence": nil, "diagnostics": nil, "container": nil, "stop_details": nil,
 		"usage": map[string]any{"input_tokens": 0, "output_tokens": 0, "cache_creation_input_tokens": 0,
 			"cache_read_input_tokens": 0, "output_tokens_details": nil, "server_tool_use": map[string]any{"web_search_requests": 0, "web_fetch_requests": 0},
 			"service_tier": nil, "cache_creation": map[string]any{"ephemeral_1h_input_tokens": 0, "ephemeral_5m_input_tokens": 0},
 			"inference_geo": nil, "iterations": nil, "speed": nil, "fallback_credit": nil}, "context_management": nil},
-		"parent_tool_use_id": nil, "local_command_source": "<local-command-stdout>" + text + "</local-command-stdout>",
+		"parent_tool_use_id": nil, "local_command_source": "<" + tag + ">" + text + "</" + tag + ">",
 		"session_id": r.sid, "uuid": ccUUID(id, "msg"), "timestamp": ccTime(time.Now())}
 	if name != "" {
 		msg["local_command_run"] = map[string]any{"command": name, "args": args}
+	}
+	if failed {
+		msg["local_command_outcome"] = map[string]any{"kind": "failed", "shell_line_end": "failed"}
 	}
 	if r.cc != nil && r.cc.contextUsage != nil && name == "context" {
 		msg["context_usage"] = r.cc.contextUsage
@@ -1234,8 +1362,8 @@ func sortedKeys[V any](m map[string]V) []string {
 // warnUnknownModel prints print mode's line for a session model its
 // provider's list does not name, as Claude Code 2.1.339 does on stderr
 // (`Claude Code doesn't recognize the model "X", so it assumes a context
-// window of 1m tokens. …`, captured). sxh assumes no window, so the
-// line says that. A list still being fetched says nothing.
+// window of 1m tokens. …`, captured), with the window sxh-daemon says it
+// assumes. A list still being fetched says nothing.
 func (r headlessRun) warnUnknownModel(ctx context.Context) {
 	var ml client.ModelList
 	if r.link.Call(ctx, "model.list", map[string]any{"session_id": r.sid}, &ml) != nil || ml.Session == nil {
@@ -1243,7 +1371,20 @@ func (r headlessRun) warnUnknownModel(ctx context.Context) {
 	}
 	if msg := unknownModelLine(ml); msg != "" {
 		fmt.Fprintln(r.errw, msg)
+		fmt.Fprintln(r.errw, unrecognizedModelSignal(ml.Session.Model))
 	}
+}
+
+// unrecognizedModelSignal is the line Claude Code 2.1.337 (a4e) writes
+// to a print-mode stderr when it calls a model it does not recognize:
+// `[claude-code:unrecognized_model] {"model":"X","query_source":"sdk"}`
+// (live 2.1.337, source-notes/configuration-2.1.337.md).
+func unrecognizedModelSignal(model string) string {
+	b, _ := json.Marshal(struct {
+		Model       string `json:"model"`
+		QuerySource string `json:"query_source"`
+	}{model, "sdk"})
+	return "[sxh:unrecognized_model] " + string(b)
 }
 
 func unknownModelLine(ml client.ModelList) string {
@@ -1276,7 +1417,117 @@ func unknownModelLine(ml client.ModelList) string {
 	if !listed {
 		return ""
 	}
+	// Claude Code 2.1.337 (unknown-model notice M, suggestion h): at
+	// Anthropic's own API a near miss of a known model is answered
+	// `Claude Code doesn't recognize the model "X". Did you mean "Y"?`;
+	// otherwise `Claude Code doesn't recognize the model "X", so it
+	// assumes a context window of 1m tokens. Update Claude Code, or see
+	// <docs> to set the window.`
+	if near := unknownModelSuggestion(ml, model); near != "" {
+		return `sxh doesn't recognize the model "` + model + `". Did you mean "` + near + `"?`
+	}
+	if w := ml.Session.AssumedContextWindow; w > 0 {
+		return `sxh doesn't recognize the model "` + model + `", so it assumes a context window of ` + ccTokenCount(w) + ` tokens. Update sxh, or see ` + modelWindowDocs + ` to set the window.`
+	}
+	// An older sxh-daemon does not say what it assumes.
 	return `sxh doesn't recognize the model "` + model + `", so its context window is unknown. /model in an interactive session lists the models.`
+}
+
+// unknownModelSuggestion is Claude Code 2.1.337's h(): only for a
+// session served by Anthropic's own API, `claude-<name>` when that is a
+// listed model, else the listed id or alias nearest to the name (at
+// most two edits, lengths at most two apart). An alias (a word without
+// digits, such as opus) is offered only for a name without digits that
+// starts with the same letter and is one edit away.
+func unknownModelSuggestion(ml client.ModelList, model string) string {
+	if !servedByAnthropic(ml) {
+		return ""
+	}
+	name := strings.ToLower(strings.TrimSpace(model))
+	if name == "" {
+		return ""
+	}
+	var ids []string
+	seen := map[string]bool{}
+	for _, m := range ml.Models {
+		if m.Provider != ml.Session.Provider {
+			continue
+		}
+		for _, id := range append([]string{m.Model}, m.Aliases...) {
+			if id = strings.ToLower(id); id != "" && !seen[id] {
+				seen[id] = true
+				ids = append(ids, id)
+			}
+		}
+	}
+	best, dist := "", 3
+	if seen["claude-"+name] {
+		best = "claude-" + name
+	} else {
+		for _, id := range ids {
+			if d := len(id) - len(name); d > 2 || d < -2 {
+				continue
+			}
+			if d := modelEditDistance(name, id); d < dist {
+				best, dist = id, d
+			}
+		}
+	}
+	if best == "" || best == name {
+		return ""
+	}
+	if !strings.ContainsAny(best, "0123456789") &&
+		(strings.ContainsAny(name, "0123456789") || name[0] != best[0] || modelEditDistance(name, best) > 1) {
+		return ""
+	}
+	return best
+}
+
+// modelEditDistance is the optimal string alignment distance.
+func modelEditDistance(a, b string) int {
+	d := make([][]int, len(a)+1)
+	for i := range d {
+		d[i] = make([]int, len(b)+1)
+		d[i][0] = i
+	}
+	for j := range d[0] {
+		d[0][j] = j
+	}
+	for i := 1; i <= len(a); i++ {
+		for j := 1; j <= len(b); j++ {
+			cost := 1
+			if a[i-1] == b[j-1] {
+				cost = 0
+			}
+			d[i][j] = min(d[i-1][j]+1, d[i][j-1]+1, d[i-1][j-1]+cost)
+			if i > 1 && j > 1 && a[i-1] == b[j-2] && a[i-2] == b[j-1] {
+				d[i][j] = min(d[i][j], d[i-2][j-2]+1)
+			}
+		}
+	}
+	return d[len(a)][len(b)]
+}
+
+// modelWindowDocs is where sxh's docs say how to give a model its
+// context window (Claude Code links its model-config page).
+const modelWindowDocs = "https://github.com/jymchng/sxh/blob/main/docs/configuration.md#a-whitelist-with-aliases"
+
+// ccTokenCount is Claude Code's compact number (1m, 200k, 1.5k), as the
+// TUI's ccTokens.
+func ccTokenCount(n int64) string {
+	if n < 1000 {
+		return strconv.FormatInt(n, 10)
+	}
+	r := int64(1000)
+	for _, unit := range "kmbt" {
+		i := (n*10 + r/2) / r
+		if i < 10000 {
+			s := strconv.FormatInt(i/10, 10) + "." + strconv.FormatInt(i%10, 10) + string(unit)
+			return strings.Replace(s, ".0", "", 1)
+		}
+		r *= 1000
+	}
+	return strconv.FormatInt(n, 10)
 }
 
 // promptSuggestion prints Claude Code's prompt_suggestion message after
@@ -1356,6 +1607,12 @@ func ccToolUseResult(name string, input json.RawMessage, out string) any {
 		if i := strings.IndexByte(agentID, ' '); i > 0 {
 			agentID = agentID[:i]
 		}
+		if strings.HasPrefix(out, "Remote agent launched") {
+			// Claude Code's cloud dispatch result (remote_launched): here
+			// an agent on a remote sxh daemon.
+			return map[string]any{"status": "remote_launched", "taskId": firstWord(lineValue(out, "taskId: ")), "sessionUrl": firstWord(lineValue(out, "session_url: ")),
+				"description": str("description"), "prompt": str("prompt"), "outputFile": firstWord(lineValue(out, "output_file: "))}
+		}
 		if strings.Contains(out, "Async agent launched") {
 			return map[string]any{"isAsync": true, "status": "async_launched", "agentId": agentID, "description": str("description"),
 				"prompt": str("prompt"), "outputFile": lineValue(out, "output_file: "), "canReadOutputFile": true, "canContinueAgent": true}
@@ -1367,6 +1624,102 @@ func ccToolUseResult(name string, input json.RawMessage, out string) any {
 		return res
 	}
 	return out
+}
+
+// ccAgentResult adds what the session knows of the Agent call's child
+// to its tool_use_result, with Claude Code 2.1.337's keys: agentType and
+// resolvedModel on both shapes; on a completed one totalDurationMs,
+// totalTokens, totalToolUseCount, usage and, for an agent isolated in a
+// worktree, worktreeBranch.
+func ccAgentResult(res map[string]any, a *state.Subagent) {
+	if a == nil {
+		return
+	}
+	if a.Type != "" {
+		res["agentType"] = a.Type
+	}
+	if a.Model != "" {
+		res["resolvedModel"] = a.Model
+	}
+	if res["status"] != "completed" {
+		return
+	}
+	res["totalDurationMs"] = a.DurationMs
+	res["totalToolUseCount"] = a.ToolUseCount
+	if u := a.Usage; u != nil {
+		res["totalTokens"] = u.Total()
+		res["totalToolUseCount"] = max(u.ToolCalls, a.ToolUseCount)
+		res["usage"] = map[string]any{"input_tokens": u.InputTokens, "output_tokens": u.OutputTokens,
+			"cache_read_input_tokens": u.CacheReadTokens, "cache_creation_input_tokens": u.CacheWriteTokens,
+			"server_tool_use": map[string]any{"web_search_requests": 0, "web_fetch_requests": 0}, "service_tier": "standard"}
+	} else if a.Tokens > 0 {
+		res["totalTokens"] = a.Tokens
+	}
+	if a.WorktreeBranch != "" {
+		res["worktreeBranch"] = a.WorktreeBranch
+	}
+}
+
+// ccAgentTotals adds the totals sxh-daemon wrote on the Agent call's
+// tool_result item (docs/protocol/turns.md) to a completed
+// tool_use_result, under Claude Code 2.1.337's keys: totalTokens,
+// totalToolUseCount, totalDurationMs, resolvedModel, toolsUsed (when
+// any), modelsUsed (when several) and toolStats {readCount, searchCount,
+// bashCount, editFileCount, linesAdded, linesRemoved, otherToolCount}.
+// They win over what the session's agent state gave: they are the
+// run's own figures. toolStats is all zeros for a run without tools,
+// as in Claude Code, once the daemon reports totals at all.
+func ccAgentTotals(res map[string]any, content json.RawMessage) {
+	if res["status"] != "completed" {
+		return
+	}
+	var c struct {
+		TotalTokens  *int64          `json:"total_tokens"`
+		ToolUseCount *int64          `json:"total_tool_use_count"`
+		DurationMs   *int64          `json:"total_duration_ms"`
+		Model        string          `json:"resolved_model"`
+		ToolsUsed    []string        `json:"tools_used"`
+		ModelsUsed   []string        `json:"models_used"`
+		ToolStats    json.RawMessage `json:"tool_stats"`
+	}
+	if json.Unmarshal(content, &c) != nil {
+		return
+	}
+	if c.TotalTokens != nil {
+		res["totalTokens"] = *c.TotalTokens
+	}
+	if c.ToolUseCount != nil {
+		res["totalToolUseCount"] = *c.ToolUseCount
+	}
+	if c.DurationMs != nil {
+		res["totalDurationMs"] = *c.DurationMs
+	}
+	if c.Model != "" {
+		res["resolvedModel"] = c.Model
+	}
+	if len(c.ToolsUsed) > 0 {
+		res["toolsUsed"] = c.ToolsUsed
+	}
+	if len(c.ModelsUsed) > 1 {
+		res["modelsUsed"] = c.ModelsUsed
+	}
+	stats := map[string]int64{}
+	_ = json.Unmarshal(c.ToolStats, &stats)
+	if len(c.ToolStats) > 0 || c.DurationMs != nil {
+		out := map[string]any{}
+		for _, k := range []string{"readCount", "searchCount", "bashCount", "editFileCount", "linesAdded", "linesRemoved", "otherToolCount"} {
+			out[k] = stats[k]
+		}
+		res["toolStats"] = out
+	}
+}
+
+// firstWord is s up to its first space.
+func firstWord(s string) string {
+	if i := strings.IndexByte(s, ' '); i > 0 {
+		return s[:i]
+	}
+	return s
 }
 
 // lineValue is the rest of the first line of text that starts with

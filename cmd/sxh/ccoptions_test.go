@@ -29,6 +29,13 @@ var sxhCommands = map[string]bool{
 	"permission": true, "profile": true, "session": true, "turn": true, "version": true, "worker": true,
 }
 
+// ccCommandsOutsideRecord are Claude Code commands the option record
+// cannot hold: `claude self-hosted-runner` is hidden and parses its own
+// argv (2.1.337 bundle; live 2.1.346, captures/cc-2.1.346/p8-headless-cli),
+// so no --help page lists it. sxh has it up to where Anthropic's service
+// begins (fleetflags.go, OWN-038).
+var ccCommandsOutsideRecord = map[string]bool{"self-hosted-runner": true}
+
 // sxhSubcommands are sxh's own subcommands of Claude Code's commands.
 var sxhSubcommands = map[string]bool{
 	// Store and remove a provider's API key (AUTH-01).
@@ -61,7 +68,7 @@ func TestOptionsMatchClaudeCode(t *testing.T) {
 	}
 	problems := cmdline.CompareOptions(cc, sx, "sxh", func(path, flag string) bool {
 		if flag == "" {
-			return sxhCommands[strings.Fields(path)[1]] || sxhSubcommands[path]
+			return sxhCommands[strings.Fields(path)[1]] || sxhSubcommands[path] || ccCommandsOutsideRecord[strings.Fields(path)[1]]
 		}
 		return sxhAdditions[path+" "+flag]
 	})
