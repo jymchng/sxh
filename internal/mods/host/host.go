@@ -75,6 +75,9 @@ type Config struct {
 	// Budget and Grace override the hook budget and the .catch grace
 	// (tests).
 	Budget, Grace time.Duration
+	// Guard is the seated built-in guard (guard.go), nil when the
+	// session has none.
+	Guard *Guard
 	// Nouns replaces the registered nouns of $ (sxh plugin test: every
 	// call is answered by the test's stubs).
 	Nouns []Noun
@@ -310,6 +313,8 @@ func (h *Host) changed() {
 type LoadError struct {
 	Name   string
 	Reason string
+	// Guard: the built-in guard left the module out (guard.go).
+	Guard bool
 }
 
 func (e *LoadError) Error() string { return e.Name + ": hooks module did not load: " + e.Reason }
@@ -377,6 +382,10 @@ func (h *Host) Load(ctx context.Context, specs []ModSpec) []*LoadError {
 			fails = append(fails, &LoadError{Name: s.Name, Reason: "another plugin of that name loads first"})
 			continue
 		}
+		if h.guardRefuses(s) {
+			fails = append(fails, h.guardLeaveOut(s))
+			continue
+		}
 		m, err := h.prepare(s)
 		if err != nil {
 			fails = append(fails, asLoadError(s.Name, err))
@@ -401,6 +410,9 @@ func (h *Host) Load(ctx context.Context, specs []ModSpec) []*LoadError {
 		}
 	}
 	for _, f := range fails {
+		if f.Guard {
+			continue // the guard's refusal is in the debug log only
+		}
 		h.loadFailed(specByName(specs, f.Name), f)
 	}
 	if len(ready) > 0 {
@@ -616,6 +628,10 @@ func (h *Host) forget(name string) {
 // new copy loaded.
 func (h *Host) Reload(ctx context.Context, spec ModSpec) bool {
 	old := h.Mod(spec.Name)
+	if h.guardRefuses(spec) {
+		h.guardLeaveOut(spec)
+		return false
+	}
 	m, err := h.prepare(spec)
 	if err == nil {
 		var refused []*LoadError

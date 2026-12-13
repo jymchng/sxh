@@ -109,3 +109,25 @@ func TestBuiltinTabSpaceToggles(t *testing.T) {
 		t.Fatalf("off row or summary:\n%s", s)
 	}
 }
+
+// 22:90 (Claude Code 2.1.346, live): while the built-in guard is seated
+// the Built-in tab lists it under Security, on, marked as required by
+// the organization, with no switch; without the guard the row is absent.
+func TestBuiltinTabGuardRow(t *testing.T) {
+	d, env := builtinFixture()
+	view := func() string {
+		var b strings.Builder
+		for _, l := range d.View(env, 120, 60) {
+			b.WriteString(strings.TrimRight(term.StripANSI(l), " ") + "\n")
+		}
+		return b.String()
+	}
+	if strings.Contains(view(), "Security default") {
+		t.Fatal("the guard's row shows without the guard")
+	}
+	d.SetGuard(true)
+	got := view()
+	if !strings.Contains(got, "    Security\n    ✔ Security default   Guards your organization's policy  🔒 required by your organization\n") {
+		t.Fatalf("Built-in tab with the guard:\n%s", got)
+	}
+}

@@ -12,16 +12,17 @@ import (
 // (capture 04-probe-toast): a round box with a dim border, the plugin's
 // name in grey on the first row, the text in the default colour on the
 // next, one space of padding each side; as wide as its longest line plus
-// four, at most maxW columns (longer text wraps).
+// four, at most maxW and ToastColumns+4 columns (longer text wraps, to
+// ToastLines lines).
 func ToastBox(th *theme.Theme, plugin, text string, maxW int) []string {
 	if maxW < 5 {
 		return nil
 	}
 	plugin = term.Sanitize(plugin, term.Inline)
-	room := maxW - 4
+	room := min(maxW-4, ToastColumns)
 	var body []line
 	body = append(body, layoutText([]span{{text: plugin, sp: th.Spec(theme.Subtle)}}, room, "truncate-end", 0)...)
-	body = append(body, layoutText([]span{{text: clean(text)}}, room, "wrap", 0)...)
+	body = append(body, toastText(clean(text), room)...)
 	inner := 0
 	for _, l := range body {
 		inner = max(inner, l.width())
@@ -34,6 +35,42 @@ func ToastBox(th *theme.Theme, plugin, text string, maxW int) []string {
 	}
 	out = append(out, dim.Render("╰"+strings.Repeat("─", inner+2)+"╯"))
 	return out
+}
+
+// A toast's text takes at most ToastColumns columns and ToastLines
+// lines; the last line takes what is left, cut with "…" (Claude Code
+// 2.1.341 and 2.1.346, live: a 44-column box of three text lines,
+// docs/cc-parity/captures/cc-2.1.346/mod-floating-boxes). The box so
+// covers at most six rows at the top of the transcript.
+const (
+	ToastColumns = 40
+	ToastLines   = 3
+)
+
+// toastText wraps a toast's text into at most ToastLines lines.
+func toastText(text string, room int) []line {
+	lines := layoutText([]span{{text: text}}, room, "wrap", 0)
+	if len(lines) <= ToastLines {
+		return lines
+	}
+	plain := func(l line) string {
+		var b strings.Builder
+		for _, s := range l {
+			b.WriteString(s.text)
+		}
+		return strings.TrimRight(b.String(), " ")
+	}
+	// The last line runs on into the rest, two blanks between, and is
+	// cut at the box's width.
+	rest := plain(lines[ToastLines-1])
+	for _, l := range lines[ToastLines:] {
+		rest += "  " + plain(l)
+		if term.Width(rest) > room {
+			break
+		}
+	}
+	out := append([]line(nil), lines[:ToastLines-1]...)
+	return append(out, layoutText([]span{{text: rest}}, room, "truncate-end", 0)...)
 }
 
 func renderLine(l line) string {

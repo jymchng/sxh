@@ -298,6 +298,10 @@ type Dialog struct {
 	// switched off (builtin.go).
 	mods       []string
 	builtinOff map[string]bool
+	// guard: the built-in guard is seated (its row in Built-in);
+	// rowsEnv is the env of the last rows drawn, for the hint.
+	guard   bool
+	rowsEnv *dialogs.Env
 }
 
 // New builds the dialog over a plugin.list result (Installed tab).
@@ -603,6 +607,9 @@ func (d *Dialog) hint(w int, detail bool) string {
 	}
 	switch d.Tabs.Index {
 	case tabBuiltin:
+		if d.rowsEnv != nil && d.onGuard(*d.rowsEnv) {
+			return builtinGuardHint
+		}
 		return builtinHint
 	case tabErrors:
 		if len(d.errors()) == 0 {
@@ -666,8 +673,8 @@ func (d *Dialog) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd)
 		}
 	}
 	if msg.String() == "space" && d.Opened() == "" && d.Tabs.Index == tabBuiltin {
-		if d.Current(env) == "" {
-			return true, nil
+		if d.Current(env) == "" || d.onGuard(env) {
+			return true, nil // the guard has no switch
 		}
 		t := d.builtinToggle(env)
 		return true, func() tea.Msg { return t }
