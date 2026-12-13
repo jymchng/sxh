@@ -252,7 +252,10 @@ func (m *Module) policyFor(ctx context.Context, sess *session.Session, provider,
 	p.Effective, p.Threshold = thresholdOf(window)
 	// autoCompactRaisedForLoad (OWN-051, loadraise.go): the window may
 	// be raised to fit what loads with every request.
-	if raised := m.raiseForLoad(&p, snap, sess.ID, model, window, p.Threshold, reserve, envTruthy(env("CLAUDE_CODE_REMOTE"))); raised > 0 {
+	// Only a session nobody watches (-p, the SDK: OWN-056, Claude
+	// Code's pe()) raises; an interactive one never does.
+	gate := raiseGate{remote: envTruthy(env("CLAUDE_CODE_REMOTE")), headless: m.headless(ctx, sess.ID)}
+	if raised := m.raiseForLoad(&p, snap, sess.ID, model, window, p.Threshold, reserve, gate); raised > 0 {
 		p.RaisedFrom, window = window, raised
 		p.Configured = raised
 		p.Effective, p.Threshold = thresholdOf(window)
