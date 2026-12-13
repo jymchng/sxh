@@ -1,0 +1,120 @@
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;246mv2.1.341[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;246mOpus 4.5 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;246m/tmp/tmp1/ws[39m
+
+
+[38;5;246m[48;5;237m❯ [38;5;231mprobe start[39m
+
+[49m                                                                           [38;5;246m10:01 AM[39m [38;5;246mclaude-opus-4-5[39m
+[38;5;231m●[39m A1 answer.
+
+
+[38;5;114m●[39m Teammate [1m[38;5;110m@mate[0m finished[38;5;246m (task #3)[39m
+  [38;5;246mLast DM: [to peer] hello peer[39m
+  Result line one.
+  Result line two.
+
+                                                                           [38;5;246m10:03 AM[39m [38;5;246mclaude-opus-4-5[39m
+[38;5;231m●[39m A9 after idle.
+
+
+[38;5;110m@ mate❯[39m Sum two
+  plain then idle
+
+[38;5;114m●[39m Teammate [1m[38;5;110m@mate[0m finished
+  pong
+
+                                                                           [38;5;246m10:05 AM[39m [38;5;246mclaude-opus-4-5[39m
+[38;5;231m●[39m A10 after plain+idle.
+
+
+[38;5;37m@ team-lead❯[39m Look around
+  Your opening task: look around.
+
+  - item one
+  - item two
+
+                                                                           [38;5;246m10:07 AM[39m [38;5;246mclaude-opus-4-5[39m
+[38;5;231m●[39m A11 teammate opening.
+
+
+[38;5;220m╭──────────────────────────────────────────────────────────────────────────────────────────────────╮
+│[39m [1m[38;5;220mShutdown request from team-lead[0m                                                                  [38;5;220m│
+│[39m                                                                                                  [38;5;220m│
+│[39m Reason: work is done                                                                             [38;5;220m│
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+[38;5;246mThis is a shutdown request. To approve it, call SendMessage with exactly this input, where "message"
+is a JSON object rather than a string: {"to":"team-lead","message":{"type":"shutdown_response","req[39m
+[38;5;246muest_id":"shutdown-1797122431290@mate","approve":true}}. Approving ends your process; a plain-text [39m
+[38;5;246macknowledgment does not shut you down. To decline, for example because you're mid-task, send the [39m
+[38;5;246msame input with "approve": false and a "reason".[39m
+
+  [38;5;246mRequest ID: "shutdown-1797122431290@mate"[39m
+
+                                                                           [38;5;246m10:09 AM[39m [38;5;246mclaude-opus-4-5[39m
+[38;5;231m●[39m A12 shutdown request.
+
+
+[38;5;220m╭──────────────────────────────────────────────────────────────────────────────────────────────────╮
+│[39m [1m[38;5;220mShutdown request from team-lead[0m                                                                  [38;5;220m│
+│[39m                                                                                                  [38;5;220m│
+│[39m Reason: bare request                                                                             [38;5;220m│
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+[39m  [38;5;246mRequest ID: "shutdown-1797122431290@mate"[39m
+
+                                                                           [38;5;246m10:11 AM[39m [38;5;246mclaude-opus-4-5[39m
+[38;5;231m●[39m A13 bare shutdown request.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[2m────────────────────────────────────────────────────────────────────────────────────────────────────
+[0m  [38;5;246mShowing detailed transcript · ctrl+o to toggle · ? for shortcuts[39m                          [38;5;246mverbose

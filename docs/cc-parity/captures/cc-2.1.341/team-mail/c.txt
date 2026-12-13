@@ -1,0 +1,53 @@
+
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Opus 4.5 · API Usage Billing
+ ▝▝   ▝▝   /tmp/tmp1/ws
+
+
+❯ probe start
+
+● A1 answer.
+
+
+╭──────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Plan Approval Request from mate                                                                  │
+│                                                                                                  │
+│ ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌ │
+│  Fix                                                                                             │
+│                                                                                                  │
+│  1. Read                                                                                         │
+│ ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌ │
+│                                                                                                  │
+│ Plan file: /tmp/plans/fix-a.md                                                                   │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+
+● Teammate @mate finished
+  submitted
+
+● A14 plan+idle.
+
+
+› Message from @peer (ctrl+o to expand)
+
+● A15 unparsed.
+
+
+› Message from @mate (ctrl+o to expand)
+
+● A16 unknown json.
+
+
+● Teammate @mate failed: API error 500
+
+● Teammate @mate was interrupted
+
+● A17 failed/interrupted idle.
+
+
+
+                                                                                  ● high · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents

@@ -1,0 +1,75 @@
+
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Opus 4.5 · API Usage Billing
+ ▝▝   ▝▝   /tmp/tmp1/ws
+
+
+❯ probe start
+
+● A1 answer.
+
+
+› Message from @mate (ctrl+o to expand)
+
+● A2 after plain+summary.
+
+
+› 2 messages from @mate (ctrl+o to expand)
+
+› Message from @peer (ctrl+o to expand)
+
+› Message from @mate (ctrl+o to expand)
+
+● A3 after coalesce.
+
+
+╭──────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Shutdown rejected by mate                                                                        │
+│                                                                                                  │
+│ ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌ │
+│  Reason: still busy with tests                                                                   │
+│ ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌ │
+│                                                                                                  │
+│ Teammate is still working. You can ask it to shut down again later.                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+
+● A4 after shutdown rejected.
+
+● A5 after shutdown approved.
+
+
+╭──────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Task #3 assigned by mate                                                                         │
+│                                                                                                  │
+│ Fix the parser                                                                                   │
+│                                                                                                  │
+│ Look at parse.go and fix it.                                                                     │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+
+● A6 after task assignment.
+
+
+@ mate❯
+  ⎿  ✔ Completed task #3 (Fix the parser)
+
+● A7 after task completed.
+
+
+╭──────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Teammate stopped (from mate)                                                                     │
+│                                                                                                  │
+│ mate has shut down.                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+
+● A8 after terminated.
+
+
+
+                                                                                  ● high · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents
