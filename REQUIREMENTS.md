@@ -19,12 +19,16 @@ the status in the same commit as the work that changes it.
 
 | ID | Date | Instruction | Status | Where |
 |---|---|---|---|---|
+| OWN-026 | 2026-12-13 | Backfill the ~164 earlier ANSWERS.md instructions into REQUIREMENTS.md? "Skip": track only instructions from 2026-12-12 on. | done | OWN-002 closed by this decision |
+| OWN-025 | 2026-12-13 | Start the deferred gap-closing wave now, after v0.1.87: re-measure against 2.1.346, then parallel Fable agents by area, merging and releasing as each lands. | in progress | supersedes the deferral in OWN-017 |
+| OWN-024 | 2026-12-13 | Keep the 13 old worktrees whose branches are not merged into dev (do not delete them). | done | listed in PROGRESS.md; OWN-R15 unchanged |
+| OWN-023 | 2026-12-13 | Keep sxh's 300000-tracked-file limit on bashEditDiff (terminal Claude Code has none); a deliberate difference. | done | docs/differences-from-cc.md "bashEditDiff on very large repositories"; 03-tools.md status deliberate |
 | OWN-022 | 2026-12-13 | "Complete the 4 follow ups from the ports." (salvaged-worktrees.md "Port status": the other per-turn attachments under CLAUDE_CODE_DISABLE_ATTACHMENTS; a tests/tui scenario for the P2 cancel rewind; teammate plan rows with the daemon's teammate plan submission; bashEditDiff `shared` and `skipped` set by the daemon) | done | all four merged: 1 and 4 in 855a68aa (fu-daemon), 2 and 3 in the fu-team merge. Found on the way: plain team mail drawn with the raw `<teammate-message>` tag, on worktree-agent-teammail. Open for the owner: the 300000-tracked-file limit of bashEditDiff (03-tools.md "partial") |
 | OWN-021 | 2026-12-12 | "Add to the rule that ONLY worktree changes that have been pushed and merged into remote dev branch then the worktree can be deleted." | done | OWN-R15 reworded in CLAUDE.md/AGENTS.md |
 | OWN-020 | 2026-12-12 | "One way to look at the diffs fast between different claude code is to look at its official changelogs." | done | method in KNOWLEDGE.md "Start with the official changelog"; verbatim excerpt `docs/cc-parity/changelog/`; used for `diff-2.1.341-2.1.346.md` |
 | OWN-019 | 2026-12-12 | Plan result rows say "sxh's plan" (Approved sxh's plan / Rejected sxh's plan: / Interrupted · no decision saved on sxh's plan:). | done | P1 merged (58109ed2): `Approved sxh's plan`, `Rejected sxh's plan:`, `Interrupted · no decision saved on sxh's plan:` |
 | OWN-018 | 2026-12-12 | LSP: mark not applicable (no LSP client or tool in sxh). | done | EXT-23 n.a.; differences-from-cc.md "LSP code intelligence" |
-| OWN-017 | 2026-12-12 | Re-measure and close the remaining partial and gap items: "Not now". Finish the work in flight and release first. | open (deferred by the owner) | ANSWERS.md 2026-12-12 parity; ask again after the release |
+| OWN-017 | 2026-12-12 | Re-measure and close the remaining partial and gap items: "Not now". Finish the work in flight and release first. | superseded | by OWN-025 (start the wave now) |
 | OWN-016 | 2026-12-12 | "How far are we on complete claude code parity?" | done | ANSWERS.md 2026-12-12 (requirements 98.3 %, facts about 86 % settled; target five releases behind) |
 | OWN-015 | 2026-12-12 | Move the parity target from Claude Code 2.1.341 to 2.1.346 now; the diff and the fixes follow. | in progress | target moved in KNOWLEDGE.md; changelog triage done (`diff-2.1.341-2.1.346.md`, 77 items apply wholly or in part, 1 to check); bundle confirmation, bundle string diff and fixes to follow |
 | OWN-014 | 2026-12-12 | (from OWN-011) Port the wanted, still-missing work found in the old worktrees: P1–P10 in `docs/cc-parity/knowledge/salvaged-worktrees.md` "Decisions". | done | all of P1–P10 merged: daemon half f4b2d1fe, TUI half 58109ed2. Open follow-ups, tracked in salvaged-worktrees.md "Port status": the other attachments under CLAUDE_CODE_DISABLE_ATTACHMENTS, a P2 e2e scenario, teammate plan rows, bashEditDiff shared/skipped from the daemon |
@@ -39,7 +43,7 @@ the status in the same commit as the work that changes it.
 | OWN-005 | 2026-12-12 | Pick up and finish the work where `released-0.1.85.txt` left off. | done | v0.1.85 had been released and nothing was in flight; the leftover 3F-c commit was pushed to dev (723c52e4) |
 | OWN-004 | 2026-12-11 | Small terminals: "follow Claude Code" (no minimum terminal size, TERM-11). | done | v0.1.85 |
 | OWN-003 | 2026-12-10 | Parity target is Claude Code 2.1.341. | done | `docs/cc-parity/diff-2.1.339-2.1.341.md` |
-| OWN-002 | before 2026-12-12 | Earlier one-off instructions, answered in `ANSWERS.md` (164 entries from 2026-12-03 on), not yet copied here one by one. | open | backfill: one row each, with its status |
+| OWN-002 | before 2026-12-12 | Earlier one-off instructions, answered in `ANSWERS.md` (164 entries from 2026-12-03 on), not yet copied here one by one. | done | closed by owner decision OWN-026 (skip the backfill) |
 
 ## Standing rules
 

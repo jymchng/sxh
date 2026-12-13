@@ -956,3 +956,13 @@ and will not build them (EXT-23 is not applicable). A plugin's
 `lspServers` is accepted and ignored with a warning from
 `plugin.validate`, and `/reload-plugins` always reports 0 plugin LSP
 servers.
+
+## bashEditDiff on very large repositories (owner decision, 2026-12-13)
+
+**Claude Code:** terminal Claude Code draws a Bash command's file changes in any repository. Only a desktop host (`hostDrawsBashEditDiff`) skips repositories that track more than 300000 files.
+
+**sxh:** skips them in the terminal too. No snapshot is taken, and the result says `unavailable`, so the TUI shows `(file diff unavailable for this command)`.
+
+**Why:** every diffed command takes two `git add -A` snapshots. On a tree that size that is slow, and one daemon serves many sessions.
+
+Recorded in `docs/cc-parity/knowledge/03-tools.md` (bashEditDiff facts) and REQUIREMENTS.md OWN-023.

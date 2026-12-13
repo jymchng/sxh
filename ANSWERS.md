@@ -3,6 +3,16 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-13 (questions for the owner)
+
+**Owner:** "Ask me questions now."
+
+**Asked, with the owner's answers:**
+1. Keep sxh's 300000-tracked-file limit on bashEditDiff? **Keep the limit.** Recorded as a deliberate difference (OWN-023).
+2. Delete the 13 old unmerged worktrees? **Keep them** (OWN-024).
+3. Start the deferred gap-closing wave? **Start now**, after v0.1.87 (OWN-025).
+4. Backfill the earlier ANSWERS.md instructions into REQUIREMENTS.md? **Skip** (OWN-026; OWN-002 closed).
+
 ## 2026-12-13 (the four port follow-ups)
 
 **Owner:** "Complete the 4 follow ups from the ports."
