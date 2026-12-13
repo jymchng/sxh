@@ -425,3 +425,34 @@ func TestPromptToolMissing(t *testing.T) {
 		t.Fatal("another denial ends the run")
 	}
 }
+
+// HEAD (knowledge 15:108): a turn that starts in a deleted working
+// directory gets Claude Code 2.1.346's stream-json warning, once.
+func TestStreamJSONWarnsDeletedCwd(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "gone")
+	s := state.New()
+	s.Load(state.Snapshot{Session: state.SessionInfo{ID: "ses-1", WorkspacePath: dir}})
+	var out bytes.Buffer
+	r := headlessRun{sid: "ses-1", out: &out, format: formatStreamJSON, cc: newCCOut("ses-1")}
+	r.warnCwdGone(s)
+	r.warnCwdGone(s)
+	var msg map[string]any
+	if strings.Count(out.String(), "\n") != 1 || json.Unmarshal(out.Bytes(), &msg) != nil {
+		t.Fatalf("want one line: %q", out.String())
+	}
+	want := "The session's working directory " + dir + " no longer exists; shell commands cannot start there and relative file paths that use it will fail until it is restored."
+	if msg["type"] != "system" || msg["subtype"] != "informational" || msg["level"] != "warning" || msg["content"] != want {
+		t.Errorf("message %v", msg)
+	}
+	out.Reset()
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	r.warnCwdGone(s)
+	text := headlessRun{sid: "ses-1", out: &out, cc: newCCOut("ses-1")}
+	_ = os.Remove(dir)
+	text.warnCwdGone(s)
+	if out.Len() != 0 {
+		t.Errorf("no warning wanted: %q", out.String())
+	}
+}

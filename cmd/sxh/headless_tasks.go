@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
@@ -37,11 +38,33 @@ type ccTaskState struct {
 	ended    map[string]bool   // task_notification was written
 	progress map[string]string // the last task_progress written, by task
 	live     string            // the last background_tasks_changed set
+	// remote: the subagents that run on a remote daemon (task_type
+	// remote_agent); worktree: the worktree path of an isolated one;
+	// mcp: the running MCP tasks (task_type mcp_task).
+	remote   map[string]bool
+	worktree map[string]string
+	mcp      map[string]ccMCPTask
+}
+
+// ccMCPTask is a running MCP task: Claude Code's description
+// ("<server>/<tool>"), the call that started it and when.
+type ccMCPTask struct {
+	desc, callID string
+	start        time.Time
+}
+
+// agentType is Claude Code's task_type of a subagent task.
+func (ts *ccTaskState) agentType(childID string) string {
+	if ts.remote[childID] {
+		return "remote_agent"
+	}
+	return "local_agent"
 }
 
 func (c *ccOut) taskState() *ccTaskState {
 	if c.tasks == nil {
-		c.tasks = &ccTaskState{started: map[string]bool{}, ended: map[string]bool{}, progress: map[string]string{}}
+		c.tasks = &ccTaskState{started: map[string]bool{}, ended: map[string]bool{}, progress: map[string]string{},
+			remote: map[string]bool{}, worktree: map[string]string{}, mcp: map[string]ccMCPTask{}}
 	}
 	return c.tasks
 }
@@ -127,6 +150,8 @@ func (r headlessRun) ccTask(s *state.Session, e state.Event) {
 		var p struct {
 			ChildID       string `json:"child_session_id"`
 			WorkflowRunID string `json:"workflow_run_id"`
+			Isolation     string `json:"isolation"`
+			WorktreePath  string `json:"worktree_path"`
 		}
 		if e.Decode(&p) != nil || p.ChildID == "" || p.WorkflowRunID != "" {
 			return
@@ -134,6 +159,12 @@ func (r headlessRun) ccTask(s *state.Session, e state.Event) {
 		a := s.Agents().Get(p.ChildID)
 		if a == nil {
 			return
+		}
+		if p.Isolation == "remote" {
+			ts.remote[a.ChildID] = true
+		}
+		if p.WorktreePath != "" {
+			ts.worktree[a.ChildID] = p.WorktreePath
 		}
 		delete(ts.ended, a.ChildID)
 		ts.started[a.ChildID] = true
@@ -148,9 +179,15 @@ func (r headlessRun) ccTask(s *state.Session, e state.Event) {
 			}
 		}
 		f := map[string]any{"tool_use_id": a.CallID, "description": a.Description, "subagent_type": a.Type,
-			"is_backgrounded": a.Background, "task_type": "local_agent", "prompt": prompt}
-		if a.Depth > 0 {
+			"is_backgrounded": a.Background, "task_type": ts.agentType(a.ChildID), "prompt": prompt}
+		if a.Depth > 0 && !ts.remote[a.ChildID] {
 			f["spawn_depth"] = a.Depth
+		}
+		if ts.remote[a.ChildID] {
+			// Claude Code's remote_agent task (a cloud session there, an
+			// agent on a remote sxh daemon here): no subagent fields.
+			delete(f, "subagent_type")
+			delete(f, "is_backgrounded")
 		}
 		// Claude Code 2.1.339 lists the live tasks first (captured).
 		r.ccLiveTasks(s, e)
@@ -230,6 +267,62 @@ func (r headlessRun) ccTask(s *state.Session, e state.Event) {
 		if u := a.Usage; u != nil {
 			msg["usage"] = map[string]any{"total_tokens": u.Total(), "tool_uses": a.ToolUseCount, "duration_ms": a.DurationMs}
 		}
+		r.emit(msg)
+		r.ccLiveTasks(s, e)
+	case "mcp.task_started":
+		// An MCP call moved to the background: Claude Code's mcp_task
+		// (2.1.337: description "<server>/<tool>", the call's id).
+		var p struct {
+			TaskID      string `json:"task_id"`
+			Server      string `json:"server"`
+			Tool        string `json:"tool"`
+			Description string `json:"description"`
+			CallID      string `json:"call_id"`
+			StartedAt   int64  `json:"started_at"`
+		}
+		if e.Decode(&p) != nil || p.TaskID == "" || ts.started[p.TaskID] {
+			return
+		}
+		start := e.At()
+		if p.StartedAt > 0 {
+			start = time.Unix(0, p.StartedAt)
+		}
+		ts.started[p.TaskID] = true
+		ts.mcp[p.TaskID] = ccMCPTask{desc: p.Server + "/" + p.Tool, callID: p.CallID, start: start}
+		r.ccLiveTasks(s, e)
+		r.emit(r.taskMsg("task_started", p.TaskID, e, map[string]any{"tool_use_id": p.CallID,
+			"description": p.Server + "/" + p.Tool, "task_type": "mcp_task"}))
+	case "mcp.task_ended":
+		var p struct {
+			TaskID string `json:"task_id"`
+			Status string `json:"status"`
+			Error  string `json:"error"`
+		}
+		if e.Decode(&p) != nil || !ts.started[p.TaskID] || ts.ended[p.TaskID] {
+			return
+		}
+		t := ts.mcp[p.TaskID]
+		ts.ended[p.TaskID] = true
+		delete(ts.mcp, p.TaskID)
+		task, notif := "completed", "completed"
+		summary := fmt.Sprintf("MCP task %q completed", t.desc)
+		patch := map[string]any{"end_time": e.At().UnixMilli()}
+		switch p.Status {
+		case "failed":
+			task, notif = "failed", "failed"
+			summary = fmt.Sprintf("MCP task %q failed: %s", t.desc, firstOf(p.Error, "Unknown error"))
+			if p.Error != "" {
+				patch["error"] = p.Error
+			}
+		case "stopped":
+			task, notif = "killed", "stopped"
+			summary = fmt.Sprintf("MCP task %q was stopped", t.desc)
+		}
+		patch["status"] = task
+		r.emit(r.taskMsg("task_updated", p.TaskID, e, map[string]any{"patch": patch}))
+		msg := r.taskMsg("task_notification", p.TaskID, e, map[string]any{"tool_use_id": t.callID, "status": notif, "summary": summary,
+			"mcp_task": map[string]any{"start_time": t.start.UnixMilli(), "end_time": e.At().UnixMilli()}})
+		msg["output_file"] = ""
 		r.emit(msg)
 		r.ccLiveTasks(s, e)
 	case "process.started":
@@ -346,8 +439,12 @@ func (r headlessRun) ccLiveTasks(s *state.Session, e state.Event) {
 		if !a.Live() || !a.Background || !ts.started[a.ChildID] {
 			continue
 		}
-		t := map[string]any{"task_id": a.ChildID, "run_id": a.ChildID, "task_type": "local_agent", "description": a.Description, "start_time": a.StartedAt.UnixMilli()}
-		if a.Type != "" {
+		t := map[string]any{"task_id": a.ChildID, "run_id": a.ChildID, "task_type": ts.agentType(a.ChildID), "description": a.Description, "start_time": a.StartedAt.UnixMilli()}
+		if ts.remote[a.ChildID] {
+			// The work goes on outside this process (Claude Code's
+			// off_host, with the call's id beside it).
+			t["off_host"], t["tool_use_id"] = true, a.CallID
+		} else if a.Type != "" {
 			t["subagent_type"] = a.Type
 		}
 		tasks = append(tasks, t)
@@ -358,6 +455,9 @@ func (r headlessRun) ccLiveTasks(s *state.Session, e state.Event) {
 			continue
 		}
 		tasks = append(tasks, map[string]any{"task_id": p.ID, "run_id": p.ID, "task_type": "local_bash", "description": firstOf(p.Name, p.Command), "start_time": p.StartedAt.UnixMilli()})
+	}
+	for id, t := range ts.mcp {
+		tasks = append(tasks, map[string]any{"task_id": id, "run_id": id, "task_type": "mcp_task", "description": t.desc, "start_time": t.start.UnixMilli()})
 	}
 	for _, w := range s.Workflows() {
 		if !w.Running() || !ts.started[w.TaskID] {

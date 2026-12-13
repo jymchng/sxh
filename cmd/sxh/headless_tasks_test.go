@@ -161,3 +161,73 @@ func TestStreamJSONHookAndRetryMessages(t *testing.T) {
 		}
 	}
 }
+
+// HEAD (knowledge 06:153, 06:146): an MCP call moved to the background
+// is a task of type mcp_task, an agent on a remote daemon one of type
+// remote_agent, and the Agent call's tool_use_result carries what the
+// session knows of its child.
+func TestStreamJSONMCPAndRemoteTasks(t *testing.T) {
+	link := daemonlink.NewFake()
+	s := state.New()
+	var out bytes.Buffer
+	r := headlessRun{sid: "ses-1", out: &out, errw: &bytes.Buffer{}, format: formatStreamJSON, cc: newCCOut("ses-1")}
+	apply := func(typ string, payload any) {
+		e := link.Event(typ, payload)
+		s.Apply(e)
+		r.ccEvent(s, e, "")
+	}
+	apply("mcp.task_started", map[string]any{"task_id": "mcpt_1", "server": "slow", "tool": "crunch", "description": "crunch numbers", "call_id": "call-7"})
+	apply("subagent.started", map[string]any{"child_session_id": "ses-r1", "call_id": "call-8", "description": "Port the parser",
+		"subagent_type": "general-purpose", "background": true, "depth": 1, "isolation": "remote", "remote": "box"})
+	apply("mcp.task_ended", map[string]any{"task_id": "mcpt_1", "status": "failed", "error": "boom"})
+	lines := ndjson(t, out.String())
+	want := "system/background_tasks_changed system/task_started system/background_tasks_changed system/task_started " +
+		"system/task_updated system/task_notification system/background_tasks_changed"
+	if got := kinds(lines); got != want {
+		t.Fatalf("messages:\n got %s\nwant %s\n%s", got, want, out.String())
+	}
+	if st := lines[1]; st["task_type"] != "mcp_task" || st["description"] != "slow/crunch" || st["tool_use_id"] != "call-7" || st["task_id"] != "mcpt_1" ||
+		st["is_backgrounded"] != nil || st["spawn_depth"] != nil {
+		t.Fatalf("mcp task_started: %v", st)
+	}
+	if tasks := lines[0]["tasks"].([]any); len(tasks) != 1 || tasks[0].(map[string]any)["task_type"] != "mcp_task" {
+		t.Fatalf("background_tasks_changed: %v", lines[0])
+	}
+	if st := lines[3]; st["task_type"] != "remote_agent" || st["description"] != "Port the parser" || st["subagent_type"] != nil || st["spawn_depth"] != nil {
+		t.Fatalf("remote task_started: %v", st)
+	}
+	remote := lines[2]["tasks"].([]any)[1].(map[string]any)
+	if remote["task_type"] != "remote_agent" || remote["off_host"] != true || remote["tool_use_id"] != "call-8" {
+		t.Fatalf("remote live task: %v", remote)
+	}
+	if p := lines[4]["patch"].(map[string]any); p["status"] != "failed" || p["error"] != "boom" {
+		t.Fatalf("mcp task_updated: %v", lines[4])
+	}
+	if n := lines[5]; n["status"] != "failed" || n["summary"] != `MCP task "slow/crunch" failed: boom` || n["mcp_task"].(map[string]any)["end_time"] == nil {
+		t.Fatalf("mcp task_notification: %v", n)
+	}
+	if tasks := lines[6]["tasks"].([]any); len(tasks) != 1 {
+		t.Fatalf("one live task left: %v", lines[6])
+	}
+}
+
+func TestAgentToolUseResult(t *testing.T) {
+	in := json.RawMessage(`{"description":"Review","prompt":"review it","subagent_type":"Explore"}`)
+	res := ccToolUseResult("Agent", in, "All good.\nagentId: ses-c1 (use SendMessage to continue)").(map[string]any)
+	ccAgentResult(res, &state.Subagent{ChildID: "ses-c1", Type: "Explore", Model: "claude-x", DurationMs: 4200, ToolUseCount: 3, WorktreeBranch: "worktree-agent-1",
+		Usage: &state.TokenUsage{InputTokens: 1000, OutputTokens: 200, ToolCalls: 3}})
+	if res["status"] != "completed" || res["agentId"] != "ses-c1" || res["agentType"] != "Explore" || res["resolvedModel"] != "claude-x" ||
+		res["totalDurationMs"] != int64(4200) || res["totalTokens"] != int64(1200) || res["totalToolUseCount"] != 3 || res["worktreeBranch"] != "worktree-agent-1" ||
+		res["usage"].(map[string]any)["output_tokens"] != int64(200) {
+		t.Errorf("completed: %v", res)
+	}
+	launched := ccToolUseResult("Agent", in, "Async agent launched successfully.\nagentId: ses-c2\noutput_file: /x/out").(map[string]any)
+	ccAgentResult(launched, &state.Subagent{ChildID: "ses-c2", Type: "Explore", Model: "claude-x", DurationMs: 9})
+	if launched["status"] != "async_launched" || launched["resolvedModel"] != "claude-x" || launched["totalDurationMs"] != nil {
+		t.Errorf("async_launched: %v", launched)
+	}
+	remote := ccToolUseResult("Agent", in, "Remote agent launched. (internal)\ntaskId: ses_9\nsession_url: ws://127.0.0.1:7601/ws#session=ses_9 (session ses_9 on the remote sxh daemon \"box\")\noutput_file: /x/r.output (final results land here)").(map[string]any)
+	if remote["status"] != "remote_launched" || remote["taskId"] != "ses_9" || remote["sessionUrl"] != "ws://127.0.0.1:7601/ws#session=ses_9" || remote["prompt"] != "review it" {
+		t.Errorf("remote_launched: %v", remote)
+	}
+}

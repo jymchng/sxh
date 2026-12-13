@@ -545,6 +545,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 		r.cc = newCCOut(r.sid)
 	}
 	if r.cc != nil {
+		r.warnCwdGone(s)
 		r.cc.newTurn(func() any { return r.initMessage(ctx, s) })
 	}
 	start := time.Now()

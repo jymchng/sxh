@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/sxh-io/sxh/internal/envx"
 	"net/url"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -35,6 +36,9 @@ import (
 // ccOut turns the session's events into Claude Code's messages. One
 // lives for a whole print run (every turn of --input-format stream-json).
 type ccOut struct {
+	// cwdGone: the warning for a deleted working directory was written
+	// (once, until the folder is back).
+	cwdGone bool
 	// tasks tracks the task messages written (headless_tasks.go).
 	tasks    *ccTaskState
 	sid      string
@@ -254,6 +258,34 @@ type ccDenial struct {
 	// session has no classifier model, "no_verdict" when the check gave
 	// no usable answer.
 	AutoModeUnchecked string `json:"auto_mode_unchecked,omitempty"`
+}
+
+// warnCwdGone writes Claude Code 2.1.346's stream-json warning (live)
+// when a turn starts and the session's working directory no longer
+// exists: a system/informational message of level warning, before the
+// turn's init. The session goes on; shell commands fail there.
+func (r headlessRun) warnCwdGone(s *state.Session) {
+	if r.cc == nil || r.format != formatStreamJSON {
+		return
+	}
+	cwd := s.Cwd()
+	if cwd == "" {
+		cwd = s.Info().WorkspacePath
+	}
+	if cwd == "" {
+		return
+	}
+	if _, err := os.Stat(cwd); !os.IsNotExist(err) {
+		r.cc.cwdGone = false
+		return
+	}
+	if r.cc.cwdGone {
+		return
+	}
+	r.cc.cwdGone = true
+	r.emit(map[string]any{"type": "system", "subtype": "informational", "level": "warning",
+		"content": "The session's working directory " + cwd + " no longer exists; shell commands cannot start there and relative file paths that use it will fail until it is restored.",
+		"uuid":    ccUUID(r.sid, "cwd-gone", ccTime(time.Now())), "session_id": r.sid, "written_at": ccTime(time.Now())})
 }
 
 // uncheckedError is Claude Code 2.1.337's error for a result whose
@@ -1089,6 +1121,15 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 				block["is_error"] = false // Claude Code marks a shell result
 			}
 			result = ccToolUseResult(call.name, call.input, out)
+			if res, ok := result.(map[string]any); ok && (call.name == "Agent" || call.name == "Task") {
+				a := s.Agents().ForCall(id)
+				ccAgentResult(res, a)
+				if a != nil && res["status"] == "completed" {
+					if path := c.taskState().worktree[a.ChildID]; path != "" {
+						res["worktreePath"] = path
+					}
+				}
+			}
 			reason := "rule"
 			if c.mode != "default" && c.mode != "" || readOnlyTool(call.name) {
 				reason = "mode"
@@ -1433,6 +1474,12 @@ func ccToolUseResult(name string, input json.RawMessage, out string) any {
 		if i := strings.IndexByte(agentID, ' '); i > 0 {
 			agentID = agentID[:i]
 		}
+		if strings.HasPrefix(out, "Remote agent launched") {
+			// Claude Code's cloud dispatch result (remote_launched): here
+			// an agent on a remote sxh daemon.
+			return map[string]any{"status": "remote_launched", "taskId": firstWord(lineValue(out, "taskId: ")), "sessionUrl": firstWord(lineValue(out, "session_url: ")),
+				"description": str("description"), "prompt": str("prompt"), "outputFile": firstWord(lineValue(out, "output_file: "))}
+		}
 		if strings.Contains(out, "Async agent launched") {
 			return map[string]any{"isAsync": true, "status": "async_launched", "agentId": agentID, "description": str("description"),
 				"prompt": str("prompt"), "outputFile": lineValue(out, "output_file: "), "canReadOutputFile": true, "canContinueAgent": true}
@@ -1444,6 +1491,48 @@ func ccToolUseResult(name string, input json.RawMessage, out string) any {
 		return res
 	}
 	return out
+}
+
+// ccAgentResult adds what the session knows of the Agent call's child
+// to its tool_use_result, with Claude Code 2.1.337's keys: agentType and
+// resolvedModel on both shapes; on a completed one totalDurationMs,
+// totalTokens, totalToolUseCount, usage and, for an agent isolated in a
+// worktree, worktreeBranch.
+func ccAgentResult(res map[string]any, a *state.Subagent) {
+	if a == nil {
+		return
+	}
+	if a.Type != "" {
+		res["agentType"] = a.Type
+	}
+	if a.Model != "" {
+		res["resolvedModel"] = a.Model
+	}
+	if res["status"] != "completed" {
+		return
+	}
+	res["totalDurationMs"] = a.DurationMs
+	res["totalToolUseCount"] = a.ToolUseCount
+	if u := a.Usage; u != nil {
+		res["totalTokens"] = u.Total()
+		res["totalToolUseCount"] = max(u.ToolCalls, a.ToolUseCount)
+		res["usage"] = map[string]any{"input_tokens": u.InputTokens, "output_tokens": u.OutputTokens,
+			"cache_read_input_tokens": u.CacheReadTokens, "cache_creation_input_tokens": u.CacheWriteTokens,
+			"server_tool_use": map[string]any{"web_search_requests": 0, "web_fetch_requests": 0}, "service_tier": "standard"}
+	} else if a.Tokens > 0 {
+		res["totalTokens"] = a.Tokens
+	}
+	if a.WorktreeBranch != "" {
+		res["worktreeBranch"] = a.WorktreeBranch
+	}
+}
+
+// firstWord is s up to its first space.
+func firstWord(s string) string {
+	if i := strings.IndexByte(s, ' '); i > 0 {
+		return s[:i]
+	}
+	return s
 }
 
 // lineValue is the rest of the first line of text that starts with
