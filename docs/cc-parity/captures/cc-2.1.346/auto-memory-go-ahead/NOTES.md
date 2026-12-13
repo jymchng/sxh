@@ -53,10 +53,12 @@ user message made of it (cached):
 memory reaches the classifier as part of the user's configuration and
 may count as authorization when it names the action under review.
 
-Not measured live: the classifier request itself. Through a gateway
-2.1.346 runs no local classifier ("Its safety check runs on the server,
-and your requests go through <host>, which doesn't pass it through"), so
-a stub sees no such request.
+Measured live later the same day, in a run where the classifier's
+requests reached the stub (../auto-denial-texts/NOTES.md): both stages
+start with a content block holding that sentence and
+`<user_claude_md>` with the project's CLAUDE.md and the auto-memory
+index, every line indented by two spaces, closed by `</user_claude_md>`
+without a newline after it.
 
 sxh: `internal/permissions/automode/prompt.go` (`claudeMdBlock`, the
 User Intent Rule), `internal/application/automode_claudemd.go`, test
