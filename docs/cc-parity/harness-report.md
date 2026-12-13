@@ -597,7 +597,7 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 
 - Id: `a-tui`
 - Location: cmd/sxh (daemon start line), internal/tui (logo), the daemon's default effort
-- What remains after tui7 (2026-12-10): sxh's own logo and version line ("sxh vX · sxh-daemon vX"); Claude Code's screens start one row lower (a blank first row; sxh draws on the alternate screen from row 1); "Starting sxh-daemon…" above the trust dialog (cmd/sxh, headless7); the default effort "● high" vs "◐ medium" (the daemon's default, wire7); the auto-mode notice says "sxh" where Claude Code says "Claude" (owner question); timing-dependent rows ("← for agents" for 10 s; the turn's seconds; Claude Code's notifications "◐ medium · /effort" and "1 teammate started" stay on screen past their 5–10 s timeouts in the slow runs, sxh's expire). teams.tui and agentbg.tui (tui7 2026-12-10) differ only in these. Fixed by tui7: Security guide, the auto-mode notice in the header, the model's display name and API Usage Billing, no session name on the divider, no Try placeholder, the error placeholder, the permission prompt's description and blank row, no expires-in or ctrl+e hint, the waiting tool row, no (ctrl+o to expand), the turn time without the permission wait; agent teams and background agents on the lead's screen (teammate call alone, Teammate @mate finished, idle panel row, no summary row, Backgrounded hint kept, finished row without tokens or report, Waiting for N background agents kept, /tasks hint).
+- What remains after tui7 (2026-12-10): sxh's own logo and version line ("sxh vX · sxh-daemon vX"); "Starting sxh-daemon…" above the trust dialog (cmd/sxh, headless7); the default effort "● high" vs "◐ medium" (the daemon's default, wire7); the auto-mode notice says "sxh" where Claude Code says "Claude" (owner question); timing-dependent rows ("← for agents" for 10 s; the turn's seconds; Claude Code's notifications "◐ medium · /effort" and "1 teammate started" stay on screen past their 5–10 s timeouts in the slow runs, sxh's expire). agentbg.tui (tui7 2026-12-10) differs only in these. teams.tui, rerun 2026-12-13 after team mail was drawn as Claude Code draws it: the blank first row and the two blank rows above the teammate's mail row ("● Teammate @mate finished") now match; its screens differ only in the logo and version line, the daemon start line, and which notification is on screen when the capture is taken ("◐ medium · /effort" or "1 teammate started"). Fixed by tui7: Security guide, the auto-mode notice in the header, the model's display name and API Usage Billing, no session name on the divider, no Try placeholder, the error placeholder, the permission prompt's description and blank row, no expires-in or ctrl+e hint, the waiting tool row, no (ctrl+o to expand), the turn time without the permission wait; agent teams and background agents on the lead's screen (teammate call alone, Teammate @mate finished, idle panel row, no summary row, Backgrounded hint kept, finished row without tokens or report, Waiting for N background agents kept, /tasks hint).
 - Runs (8): `agentbg.tui`, `bash/prompt.tui`, `errors/credit.tui`, `model/id-tui.tui`, `model/switch.tui`, `plain.tui`, `teams.tui`, `thinking/tui.tui`
 - Fields (9): `screen.answered`, `screen.done`, `screen.error`, `screen.finished`, `screen.idle`, `screen.permission`, `screen.start`, `screen.switched`, and 1 more
 
@@ -2666,11 +2666,11 @@ Claude Code:
 
 
 
-                                                                                                    1 teammate started
+                                                                                                    ◐ medium · /effort
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ❯ 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  ⏸ manual mode on · ? for shortcuts · ↓ to manage
+  ⏸ manual mode on · ? for shortcuts · ← for agents · ↓ to manage
 
   ● main
   ◯ mate  Look around                                                                                             idle
@@ -2679,6 +2679,7 @@ Claude Code:
 sxh:
 
 ```
+
 ▄▀▀▀ ▀▄ ▄▀ █     <product> <version> · <product>-daemon <version>
  ▀▀▄   █   █▀▀▄  Opus 5.5 · API Usage Billing
 ▀▀▀  ▄▀ ▀▄ ▀  ▀  <ws>
@@ -2689,6 +2690,7 @@ sxh:
 ● Agent(Look around)
 
 ● Teammate started.
+
 
 ● Teammate @mate finished
   Mate report: all quiet.
@@ -2709,13 +2711,11 @@ sxh:
 
 
 
-
-
-
+                                                                                                    1 teammate started
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ❯
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  ⏸ manual mode on · ? for shortcuts · ↓ to manage
+  ⏸ manual mode on · ? for shortcuts · ← for agents · ↓ to manage
 
   ● main
   ◯ mate  Look around                                                                                             idle
@@ -2773,10 +2773,10 @@ Claude Code:
 sxh:
 
 ```
+
 ▄▀▀▀ ▀▄ ▄▀ █     <product> <version> · <product>-daemon <version>
  ▀▀▄   █   █▀▀▄  Opus 5.5 · API Usage Billing
 ▀▀▀  ▄▀ ▀▄ ▀  ▀  <ws>
-
 
 
 
@@ -2860,7 +2860,7 @@ Starting <product>-daemon…
  ❯ No, exit
    Yes, I trust this folder
 
- Enter to confirm · <verb> to cancel
+ enter to confirm · esc to cancel
 ```
 
 </details>

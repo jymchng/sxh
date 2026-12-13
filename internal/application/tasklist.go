@@ -328,10 +328,12 @@ func TasksPayload(list []tasks.Task) []map[string]any {
 // agent that runs in the background
 // gets only Claude Code's async allowlist, which leaves the task tools
 // out (bundle Tu, UFn); a foreground one works on its main session's
-// list.
+// list. A teammate of an agent team keeps them (bundle Tu: with teams
+// on, a teammate is also given TaskCreate, TaskGet, TaskList and
+// TaskUpdate), on its team's list.
 func (m *tasksModule) sessionMode(ctx context.Context, sess *session.Session, wsPath string) string {
 	s := m.s
-	if sess.Kind == session.KindSubagent {
+	if sess.Kind == session.KindSubagent && sess.Config[ConfigTeammate] == "" {
 		if run, err := (sqlite.AgentRepo{}).GetRunTx(ctx, s.db.SQL(), sess.ID); err != nil || run == nil || run.Background {
 			return todoToolsOff
 		}
@@ -354,8 +356,10 @@ func (m *tasksModule) provider(_ *workspace.Workspace, info builtin.SessionInfo)
 	switch m.sessionMode(ctx, sess, info.WorkspacePath) {
 	case todoToolsTasks:
 		m.track(m.taskListID(ctx, sess), sess.ID)
+		am := s.Agents()
 		return builtin.NewTaskTools(builtin.TaskEnv{
 			Store: m.store,
+			Teams: am != nil && am.TeamsOn(ctx, sess),
 			ListID: func(ctx context.Context) string {
 				cur := sess
 				if id := callSessionID(ctx); id != "" && id != sess.ID {
@@ -366,6 +370,18 @@ func (m *tasksModule) provider(_ *workspace.Workspace, info builtin.SessionInfo)
 				list := m.taskListID(ctx, cur)
 				m.track(list, cur.ID)
 				return list
+			},
+			Team: func(ctx context.Context) (string, bool, bool) {
+				am := s.Agents()
+				if am == nil {
+					return "", false, false
+				}
+				return am.teamCaller(ctx, sess)
+			},
+			Assigned: func(ctx context.Context, owner string, t tasks.Task) {
+				if am := s.Agents(); am != nil {
+					am.teamTaskAssigned(ctx, sess, owner, t)
+				}
 			},
 			Hooks: func(ctx context.Context, ev string, t tasks.Task) []string {
 				run := s.taskHooks()

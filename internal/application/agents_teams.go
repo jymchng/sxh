@@ -31,6 +31,7 @@ import (
 	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/sxhhome"
+	"github.com/sxh-io/sxh/internal/tasks"
 	"github.com/sxh-io/sxh/internal/teams"
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/tools/builtin"
@@ -473,6 +474,20 @@ func (m *AgentsModule) teamDrain(ctx context.Context, sessionID string) {
 	if err != nil || len(entries) == 0 {
 		return
 	}
+	// A teammate_terminated notice is its own delivery when other mail
+	// came before it (Claude Code queues it behind the batch that holds
+	// the approval): the rest waits for the end of this turn.
+	if ref.lead {
+		for i, e := range entries {
+			if i > 0 && e.From == teams.SystemName && teams.IsTeammateTerminated(e.Text) {
+				for _, later := range entries[i:] {
+					_ = m.teamStore().Append(ref.team, ref.name, later)
+				}
+				entries = entries[:i]
+				break
+			}
+		}
+	}
 	blocks := make([]string, 0, len(entries))
 	for _, e := range entries {
 		if p, ok := teams.ParseProtocol(e.Text); ok && !ref.lead {
@@ -531,6 +546,14 @@ func (m *AgentsModule) onTeamTurnEnded(ctx context.Context, env events.Envelope)
 // reports false when the call is not a team message (the inter-session
 // messaging path takes it).
 func (m *AgentsModule) teamSendFromTool(ctx context.Context, from *session.Session, req builtin.SendRequest) (tools.Result, bool) {
+	// Only the harness writes protocol frames: a plain-text message that
+	// is one is refused, with or without a team (Claude Code's
+	// validateInput).
+	if len(req.Structured) == 0 {
+		if refusal := teams.FrameRefusal(req.Text); refusal != "" {
+			return tools.Result{Output: refusal, IsError: true}, true
+		}
+	}
 	ref, member := m.memberOf(ctx, from)
 	if !member {
 		if len(req.Structured) > 0 {
@@ -632,6 +655,7 @@ func (m *AgentsModule) teamProtocol(ctx context.Context, ref teamRef, from *sess
 		}
 		if cfg, err := m.teamStore().RemoveMember(ref.team, ref.name); err == nil {
 			m.teamUpdated(ctx, cfg)
+			m.teammateLeft(ctx, cfg, ref)
 		}
 		m.exitTeammate(ctx, from.ID)
 		return tools.Result{Output: teams.Result(true, fmt.Sprintf(teams.ShutdownApproved, ref.name), "request_id", p.RequestID),
@@ -640,6 +664,82 @@ func (m *AgentsModule) teamProtocol(ctx context.Context, ref teamRef, from *sess
 		return m.teamPlanResponse(ctx, ref, from, to, known, p.RequestID, p.Approve != nil && *p.Approve, p.Feedback)
 	}
 	return errResult("message text must not be a teammate protocol frame (permission/mode/plan/shutdown JSON): send plain text")
+}
+
+// teammateLeft is the lead's side of an approved shutdown (Claude
+// Code's InboxPoller, mBn): the teammate's open tasks go back to the
+// list (no owner, pending), and the lead is sent, from "system", a
+// teammate_terminated notice that names them. cfg is the team without
+// the teammate.
+func (m *AgentsModule) teammateLeft(ctx context.Context, cfg *teams.Config, ref teamRef) {
+	var back []teams.TaskRef
+	if lead, err := m.s.SessionGet(ctx, cfg.LeadSessionID); err == nil {
+		if tm := m.s.tasksMod(); tm != nil {
+			for _, t := range tm.store.Unassign(tm.taskListID(ctx, lead), teams.AgentID(ref.name, ref.team), ref.name) {
+				back = append(back, teams.TaskRef{ID: t.ID, Subject: t.Subject})
+			}
+		}
+	}
+	frame := teams.TeammateTerminated(teams.TerminatedMessage(ref.name, false, back))
+	if err := m.teamDeliver(ctx, cfg, teams.SystemName, "", teams.LeadName, "", frame); err != nil {
+		m.s.log.Warn("teams: teammate_terminated", "team", cfg.Name, "err", err)
+	}
+}
+
+// teamCaller is the team member a task tool call runs for: its name,
+// whether it is a teammate, and whether it is in a team at all.
+func (m *AgentsModule) teamCaller(ctx context.Context, sess *session.Session) (name string, teammate, ok bool) {
+	if id := callSessionID(ctx); id != "" && id != sess.ID {
+		if other, err := m.s.SessionGet(ctx, id); err == nil {
+			sess = other
+		}
+	}
+	ref, member := m.taskMember(ctx, sess)
+	if !member {
+		return "", false, false
+	}
+	return ref.name, !ref.lead, true
+}
+
+// taskMember is the member a task tool call counts for: the session's
+// own, or, for a plain subagent of a member, the lead (Claude Code
+// names "team-lead" when the caller has no team name).
+func (m *AgentsModule) taskMember(ctx context.Context, sess *session.Session) (teamRef, bool) {
+	if ref, ok := m.memberOf(ctx, sess); ok {
+		return ref, true
+	}
+	root := m.s.rootSession(ctx, sess)
+	if root == nil || root.ID == sess.ID {
+		return teamRef{}, false
+	}
+	return m.memberOf(ctx, root)
+}
+
+// teamTaskAssigned sends a task's new owner its task_assignment
+// (Claude Code's TaskUpdate: written to the owner's mailbox, from the
+// caller, in the caller's colour).
+func (m *AgentsModule) teamTaskAssigned(ctx context.Context, sess *session.Session, owner string, t tasks.Task) {
+	if id := callSessionID(ctx); id != "" && id != sess.ID {
+		if other, err := m.s.SessionGet(ctx, id); err == nil {
+			sess = other
+		}
+	}
+	ref, member := m.taskMember(ctx, sess)
+	if !member {
+		return
+	}
+	frame := teams.TaskAssignment(t.ID, t.Subject, t.Description, ref.name, time.Now())
+	if _, ok := ref.cfg.Member(owner); !ok {
+		// Claude Code writes the mailbox of any owner name; nobody reads
+		// it unless a teammate of that name joins.
+		if teams.NamePattern.MatchString(owner) {
+			_ = m.teamStore().Append(ref.team, owner, teams.NewEntry(ref.name, ref.color, "", frame, time.Now()))
+		}
+		return
+	}
+	if err := m.teamDeliver(ctx, ref.cfg, ref.name, ref.color, owner, "", frame); err != nil {
+		m.s.log.Warn("teams: task_assignment", "team", ref.team, "owner", owner, "err", err)
+	}
 }
 
 // exitTeammate ends a teammate that approved its shutdown: its turn

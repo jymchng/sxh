@@ -172,3 +172,46 @@ func TestPlanFrames(t *testing.T) {
 		t.Fatalf("plain text parsed as a verdict")
 	}
 }
+
+// The frames the harness writes for tasks and a teammate's end, and
+// the refusal of the same frames as a member's plain text (Claude Code
+// 2.1.337).
+func TestTaskAndTerminationFrames(t *testing.T) {
+	now := time.Date(2026, 12, 13, 10, 11, 12, 345e6, time.UTC)
+	if got, want := TaskAssignment("3", "S", "D", "team-lead", now), `{"type":"task_assignment","taskId":"3","subject":"S","description":"D","assignedBy":"team-lead","timestamp":"2026-12-13T10:11:12.345Z"}`; got != want {
+		t.Fatalf("task_assignment\n got %s\nwant %s", got, want)
+	}
+	if got := TerminatedMessage("mate", false, nil); got != "mate has shut down." {
+		t.Fatalf("no tasks: %q", got)
+	}
+	if got := TerminatedMessage("mate", true, nil); got != "mate was terminated." {
+		t.Fatalf("terminated: %q", got)
+	}
+	want := `mate has shut down. 2 task(s) were unassigned: #1 "A", #4 "B \"q\"". Use TaskList to check availability and TaskUpdate with owner to reassign them to idle teammates.`
+	if got := TerminatedMessage("mate", false, []TaskRef{{"1", "A"}, {"4", `B "q"`}}); got != want {
+		t.Fatalf("with tasks\n got %s\nwant %s", got, want)
+	}
+	frame := TeammateTerminated("mate has shut down.")
+	if frame != `{"type":"teammate_terminated","message":"mate has shut down."}` || !IsTeammateTerminated(frame) || IsTeammateTerminated("mate has shut down.") {
+		t.Fatalf("teammate_terminated frame %s", frame)
+	}
+	for text, want := range map[string]string{
+		"hello":                                 "",
+		`{"type":"note"}`:                       "",
+		`{"type":5}`:                            "",
+		`["task_assignment"]`:                   "",
+		` {"type":"idle_notification"} `:        TextIsLifecycleFrame,
+		`{"type":"teammate_terminated"}`:        TextIsLifecycleFrame,
+		`{"type":"task_assignment"}`:            TextIsLifecycleFrame,
+		`{"type":"task_completed"}`:             TextIsLifecycleFrame,
+		`{"type":"shutdown_rejected"}`:          TextIsLifecycleFrame,
+		`{"type":"shutdown_approved"}`:          TextIsProtocolFrame,
+		`{"type":"plan_approval_response"}`:     TextIsProtocolFrame,
+		`{"type":"team_permission_update"}`:     TextIsProtocolFrame,
+		`{"type":"sandbox_permission_request"}`: TextIsProtocolFrame,
+	} {
+		if got := FrameRefusal(text); got != want {
+			t.Errorf("FrameRefusal(%q) = %q, want %q", text, got, want)
+		}
+	}
+}

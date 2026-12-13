@@ -1430,10 +1430,55 @@ teammate's turn ends, the lead gets its `idle_notification` (`idleReason`
 …` after a message to another teammate). `TeammateIdle` hooks run then;
 exit code 2 keeps the teammate working with the hook's message.
 
+**Mail the daemon writes** (Claude Code 2.1.337; no new method or
+event: the frames travel as mailbox entries and are read as
+`<teammate-message>` blocks like any other mail).
+
+- `task_assignment`. Teammates keep `TaskCreate`, `TaskGet`, `TaskList`
+  and `TaskUpdate` (on the team's list); with teams on, the descriptions
+  of `TaskCreate` and `TaskList` carry Claude Code's teammate parts
+  (`## Teammate Workflow`). A `TaskUpdate` that sets a
+  task's owner writes to the owner's mailbox, from the caller (its name
+  and colour; the lead is `team-lead`):
+  `{"type":"task_assignment","taskId":…,"subject":…,"description":…,"assignedBy":<caller>,"timestamp":…}`.
+  A teammate that sets `status: "in_progress"` on a task nobody owns,
+  without `owner`, becomes its owner (`updatedFields` gains `owner`) and
+  is sent the frame too. Clearing the owner or deleting the task sends
+  nothing; `TaskCreate` sends nothing. A teammate's `TaskUpdate` that
+  completes a task ends its result with `Task completed. Call TaskList
+  now to find your next available task or see if your work unblocked
+  others.`
+- `teammate_terminated`. When a teammate's approving `shutdown_response`
+  is accepted, its open tasks go back to the list (owner cleared, status
+  `pending`; `tasks.updated` follows) and the lead's mailbox gets, from
+  `system` (no colour, no summary),
+  `{"type":"teammate_terminated","message":"<name> has shut down."}`; the
+  message goes on ` <N> task(s) were unassigned: #<id> "<subject>", ….
+  Use TaskList to check availability and TaskUpdate with owner to
+  reassign them to idle teammates.` when tasks went back. The lead reads
+  it in a delivery of its own, after the one with the `shutdown_approved`
+  frame.
+- `task_completed` is never sent (Claude Code has the type and draws it,
+  but nothing creates it).
+- A plain-text `SendMessage` whose text is such a frame is refused, with
+  or without a team: `message text must not be a teammate protocol frame
+  (permission/mode/plan/shutdown JSON) — to respond to a plan or shutdown
+  request, use the structured object form ({"message": {"type": ...}});
+  otherwise send plain text` (types `permission_request`,
+  `permission_response`, `sandbox_permission_request`,
+  `sandbox_permission_response`, `shutdown_request`, `shutdown_response`,
+  `shutdown_approved`, `team_permission_update`, `mode_set_request`,
+  `plan_approval_request`, `plan_approval_response`) or `message text must
+  not be a teammate lifecycle/task frame (idle/terminated/task/shutdown
+  JSON) — send plain text instead` (`idle_notification`,
+  `teammate_terminated`, `task_assignment`, `task_completed`,
+  `shutdown_rejected`).
+
 **Protocol messages.** `SendMessage`'s `message` may be an object:
 `shutdown_request` (lead → teammate; Claude Code's request id
 `shutdown-<ms>@<name>` and instruction), `shutdown_response` (teammate →
-lead; approving takes the teammate off the team and stops it; rejecting
+lead; approving takes the teammate off the team, gives its tasks back
+and stops it; rejecting
 needs a reason), `plan_approval_response` (lead → teammate, see below).
 Results are Claude Code's JSON texts. Without teams: `Structured
 team-protocol messages are only available with agent teams enabled.`

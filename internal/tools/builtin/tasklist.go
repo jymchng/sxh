@@ -44,7 +44,59 @@ type TaskEnv struct {
 	// session and returns the messages of the hooks that blocked (nil:
 	// no hooks).
 	Hooks func(ctx context.Context, event string, t tasks.Task) []string
+	// Team reports the calling session's place in an agent team: its
+	// member name ("team-lead" for the lead) and whether it is a
+	// teammate. nil, or ok false: no team.
+	Team func(ctx context.Context) (name string, teammate, ok bool)
+	// Assigned tells the team that a TaskUpdate gave a task an owner
+	// (the owner is sent a task_assignment). nil: no team.
+	Assigned func(ctx context.Context, owner string, t tasks.Task)
+	// Teams is whether the session has agent teams on: TaskCreate's and
+	// TaskList's descriptions then carry Claude Code's teammate parts.
+	Teams bool
 }
+
+// Claude Code's additions to the descriptions of TaskCreate and
+// TaskList with agent teams on (bundle 2.1.337, rs and fs).
+const (
+	taskCreateOps       = "- Non-trivial and complex tasks - Tasks that require careful planning or multiple operations"
+	taskCreateDeps      = "- After creating tasks, use TaskUpdate to set up dependencies (blocks/blockedBy) if needed\n"
+	taskCreateTeamsTips = "- Include enough detail in the description for another agent to understand and complete the task\n" +
+		"- New tasks are created with status 'pending' and no owner - use TaskUpdate with the `owner` parameter to assign them\n"
+	taskListDone        = "- After completing a task, to check for newly unblocked work or claim the next available task\n"
+	taskListTeamsBefore = "- Before assigning tasks to teammates, to see what's available\n"
+	taskListTeamsFlow   = `
+## Teammate Workflow
+
+When working as a teammate:
+1. After completing your current task, call TaskList to find available work
+2. Look for tasks with status 'pending', no owner, and empty blockedBy
+3. **Prefer tasks in ID order** (lowest ID first) when multiple tasks are available, as earlier tasks often set up context for later ones
+4. Claim an available task using TaskUpdate (set ` + "`owner`" + ` to your name), or wait for leader assignment
+5. If blocked, focus on unblocking tasks or notify the team lead
+`
+)
+
+// taskDescription is a task tool's description for the session.
+func (e TaskEnv) taskDescription(name string) string {
+	d := ClaudeCodeDescription(name)
+	if !e.Teams {
+		return d
+	}
+	switch name {
+	case TaskCreateName:
+		d = strings.Replace(d, taskCreateOps+"\n", taskCreateOps+" and potentially assigned to teammates\n", 1)
+		d = strings.Replace(d, taskCreateDeps, taskCreateDeps+taskCreateTeamsTips, 1)
+	case TaskListName:
+		d = strings.Replace(d, taskListDone, taskListTeamsBefore+taskListDone, 1)
+		d += taskListTeamsFlow
+	}
+	return d
+}
+
+// TaskCompletedNext ends TaskUpdate's result when a teammate completes
+// a task (Claude Code 2.1.337).
+const TaskCompletedNext = "Task completed. Call TaskList now to find your next available task or see if your work unblocked others."
 
 func (e TaskEnv) list(ctx context.Context) string { return e.ListID(ctx) }
 
@@ -142,7 +194,7 @@ type taskCreate struct{ env TaskEnv }
 func (t *taskCreate) Definition() tools.Definition {
 	return tools.Definition{
 		Name:        TaskCreateName,
-		Description: ClaudeCodeDescription(TaskCreateName),
+		Description: t.env.taskDescription(TaskCreateName),
 		InputSchema: ClaudeCodeSchema(TaskCreateName),
 		// The tools change the daemon's task files only, never the
 		// workspace: offered and allowed in every permission mode.
@@ -274,7 +326,7 @@ type taskList struct{ env TaskEnv }
 func (t *taskList) Definition() tools.Definition {
 	return tools.Definition{
 		Name:        TaskListName,
-		Description: ClaudeCodeDescription(TaskListName),
+		Description: t.env.taskDescription(TaskListName),
 		InputSchema: ClaudeCodeSchema(TaskListName),
 		Effects:     []tools.Effect{tools.EffectRead},
 	}
@@ -409,6 +461,16 @@ func (t *taskUpdate) Execute(ctx context.Context, input json.RawMessage) (tools.
 		change.Owner, set["owner"] = *a.Owner, true
 		fields = append(fields, "owner")
 	}
+	// Agent teams (Claude Code): a teammate that starts a task nobody
+	// owns becomes its owner.
+	member, teammate, inTeam := "", false, false
+	if t.env.Team != nil {
+		member, teammate, inTeam = t.env.Team(ctx)
+	}
+	if inTeam && teammate && member != "" && a.Status != nil && *a.Status == tasks.InProgress && a.Owner == nil && cur.Owner == "" {
+		change.Owner, set["owner"] = member, true
+		fields = append(fields, "owner")
+	}
 	if a.Metadata != nil {
 		fields = append(fields, "metadata")
 	}
@@ -477,6 +539,18 @@ func (t *taskUpdate) Execute(ctx context.Context, input json.RawMessage) (tools.
 			return tools.Result{}, fmt.Errorf("update task: %w", err)
 		}
 	}
+	// Agent teams: the new owner is told (a task_assignment in its
+	// mailbox), also when the caller took the task itself.
+	if inTeam && set["owner"] && change.Owner != "" && t.env.Assigned != nil {
+		assigned := *cur
+		if set["subject"] {
+			assigned.Subject = change.Subject
+		}
+		if set["description"] {
+			assigned.Description = change.Description
+		}
+		t.env.Assigned(ctx, change.Owner, assigned)
+	}
 	missing := map[string]bool{}
 	var missingOrder []string
 	note := func(id string) {
@@ -517,6 +591,9 @@ func (t *taskUpdate) Execute(ctx context.Context, input json.RawMessage) (tools.
 		msg := "No dependency added between #" + a.TaskID + " and " + hashList(missingOrder) + ": one of the tasks is missing or could not be read"
 		data["error"] = msg
 		out += "\n\n" + msg
+	}
+	if inTeam && teammate && statusChange != nil && statusChange["to"] == tasks.Completed {
+		out += "\n\n" + TaskCompletedNext
 	}
 	return tools.Result{Output: out, Data: data}, nil
 }
