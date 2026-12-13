@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
 // conversation adds n completed turns, each a prompt and a three-line
@@ -54,7 +56,7 @@ func TestTranscriptModeOpensAndLeaves(t *testing.T) {
 		t.Fatal("ctrl+o opens transcript mode")
 	}
 	scr := f.screen()
-	for _, want := range []string{"Showing detailed transcript · ctrl+o to toggle · ctrl+e to show all", "answer 3 third", "· gpt"} {
+	for _, want := range []string{"Showing detailed transcript · ctrl+o to toggle · ? for shortcuts", "verbose", "answer 3 third", "· gpt"} {
 		if want == "· gpt" {
 			continue // the fixture session has no model: stamps carry only the time
 		}
@@ -144,8 +146,10 @@ func TestTranscriptModeNavigationAndSearch(t *testing.T) {
 	if cur, total := f.m.tr.Matches(); total != 6 || cur == 0 {
 		t.Fatalf("matches %d/%d", cur, total)
 	}
-	if !strings.Contains(f.screen(), "/second") {
-		t.Fatal("the footer keeps the query and counter")
+	// Claude Code's footer while a search is on: `n/N to navigate` and
+	// the `<i> of <n>` badge on the right.
+	if scr := f.screen(); !strings.Contains(scr, "ctrl+o to toggle · n/N to navigate") || !strings.Contains(scr, " of 6") {
+		t.Fatalf("the footer shows the search badge:\n%s", scr)
 	}
 	cur, _ := f.m.tr.Matches()
 	f.key("n")
@@ -186,10 +190,14 @@ func TestTranscriptModeNavigationAndSearch(t *testing.T) {
 		t.Fatal("? closes the help")
 	}
 	f.clock.Advance(5 * time.Second) // the no-match toast expires
+	// ctrl+e still toggles show all; Claude Code's fullscreen footer
+	// does not name it, the `?` rows do.
 	f.key("ctrl+e")
+	f.key("?")
 	if !strings.Contains(f.screen(), "ctrl+e to collapse") {
 		t.Fatal("ctrl+e toggles show all")
 	}
+	f.key("?")
 	for _, size := range [][2]int{{120, 40}, {80, 24}, {60, 20}, {40, 12}} {
 		f.send(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
 		f.checkFrame()
@@ -523,5 +531,45 @@ func TestTranscriptEditorHintAsClaudeCode(t *testing.T) {
 		if got := f.m.editorHint(); got != c.hint {
 			t.Errorf("%v %v: hint %q, want %q", c.env, c.path, got, c.hint)
 		}
+	}
+}
+
+// 14:562, Claude Code 2.1.337 yK (virtualScroll): the detailed
+// transcript's footer by width and state.
+func TestDetailedTranscriptFooter(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	editorLookPath = func(string) (string, error) { return "/usr/bin/vi", nil }
+	t.Cleanup(func() { editorLookPath = exec.LookPath })
+	conversation(f, 3)
+	f.key("ctrl+o")
+	last := func() string {
+		rows := strings.Split(strings.TrimRight(f.screen(), "\n"), "\n")
+		return strings.TrimRight(rows[len(rows)-1], " ")
+	}
+	// 80 columns: the long tail does not fit, so only `? for shortcuts`.
+	if got := last(); !strings.HasPrefix(got, "  Showing detailed transcript · ctrl+o to toggle · ? for shortcuts") || !strings.HasSuffix(got, "verbose") {
+		t.Fatalf("80 columns: %q", got)
+	}
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 30})
+	got := last()
+	if !strings.HasPrefix(got, "  Showing detailed transcript · ctrl+o to toggle · ↑/↓ to scroll · v to open in ") ||
+		!strings.Contains(got, " · ? for shortcuts") || !strings.HasSuffix(got, "verbose") || strings.Contains(got, "ctrl+e") {
+		t.Fatalf("120 columns: %q", got)
+	}
+	// A search with matches: `n/N to navigate` and the `<i> of <n>` badge.
+	f.key("/")
+	f.typeText("second")
+	f.key("enter")
+	if got := last(); !strings.HasPrefix(got, "  Showing detailed transcript · ctrl+o to toggle · n/N to navigate") || !strings.Contains(got, " of ") {
+		t.Fatalf("searching: %q", got)
+	}
+	f.key("esc")
+	// A running turn: the `working` prefix, and no `verbose` badge.
+	f.turnStarted("turn-9", "more")
+	if got := last(); !strings.HasPrefix(got, "  working · Showing detailed transcript · ctrl+o to toggle") || strings.Contains(got, "verbose") {
+		t.Fatalf("working: %q", got)
+	}
+	if raw := f.m.dlg.Get(tmodeID).(*transcriptMode).footer(120); !strings.Contains(raw, f.m.th.Render(theme.Accent, "working")) {
+		t.Fatalf("`working` is in the accent colour: %q", raw)
 	}
 }

@@ -16,7 +16,9 @@ import (
 // jumps to the bottom, on the sticky header jumps to its prompt, in the
 // composer places the cursor; a drag selects transcript text and copies
 // it on release; double and triple clicks select a word and a line;
-// ctrl+shift+c copies. SXH_TUI_DISABLE_MOUSE turns reporting off,
+// ctrl+shift+c copies. A Shift-click extends the selection to the clicked
+// cell, from the selection's start or from the last click (Claude Code
+// 2.1.345: "click start, Shift-click end"). SXH_TUI_DISABLE_MOUSE turns reporting off,
 // SXH_TUI_DISABLE_MOUSE_CLICKS keeps only the wheel.
 
 // multiClick is the double/triple click window.
@@ -32,6 +34,13 @@ type dragState struct {
 	lastX      int
 	lastY      int
 	clickCount int
+	// extending: the drag follows a Shift-click, so the cell under the
+	// pointer belongs to the selection.
+	extending bool
+	// anchor is the last plain click in the transcript: where a
+	// Shift-click starts its selection when there is none.
+	anchor    transcript.Point
+	hasAnchor bool
 }
 
 // copiedMsg reports a clipboard write.
@@ -82,6 +91,9 @@ func handleMouseMsg(m *Model, msg tea.Msg) tea.Cmd {
 		if msg.Mod&tea.ModCtrl != 0 && m.inTranscriptRows(msg.Y) {
 			return m.ctrlClick(msg.X, msg.Y) // TERM-06 (opener.go)
 		}
+		if msg.Mod&tea.ModShift != 0 && m.inTranscriptRows(msg.Y) && m.shiftClick(msg.X, msg.Y) {
+			return nil
+		}
 		return m.mouseDown(msg.X, msg.Y)
 	case tea.MouseMotionMsg:
 		if d := m.dlg.Top(); msg.Button == tea.MouseNone && d != nil && d.Modal() && m.ti.lay.paneTop > 0 && msg.Y >= m.ti.lay.paneTop {
@@ -130,7 +142,8 @@ func (m *Model) mouseDown(x, y int) tea.Cmd {
 		}
 		return nil
 	}
-	*d = dragState{active: true, from: p, x: x, y: y, lastAt: d.lastAt, lastX: x, lastY: y, clickCount: d.clickCount}
+	*d = dragState{active: true, from: p, x: x, y: y, lastAt: d.lastAt, lastX: x, lastY: y, clickCount: d.clickCount,
+		anchor: p, hasAnchor: true}
 	switch d.clickCount {
 	case 2:
 		m.tr.SelectWord(p)
@@ -140,6 +153,29 @@ func (m *Model) mouseDown(x, y int) tea.Cmd {
 		d.moved = true
 	}
 	return nil
+}
+
+// shiftClick extends the selection to the clicked cell (D345-02). The
+// start is the selection's own start, else the last plain click; with
+// neither, or on a row that holds no text, the click is a plain one
+// (false). The clicked cell is part of the selection, and a drag that
+// follows keeps extending from the same start.
+func (m *Model) shiftClick(x, y int) bool {
+	d := &m.ti.drag
+	p, ok := m.tr.PointAt(x, y)
+	if !ok {
+		return false
+	}
+	from, ok := m.tr.SelectionAnchor()
+	if !ok {
+		if !d.hasAnchor {
+			return false
+		}
+		from = d.anchor
+	}
+	m.tr.ExtendSelectionTo(from, p)
+	*d = dragState{active: true, from: from, x: x, y: y, moved: true, anchor: from, hasAnchor: true, extending: true}
+	return true
 }
 
 func (m *Model) mouseDrag(x, y int) {
@@ -158,6 +194,10 @@ func (m *Model) mouseDrag(x, y int) {
 		y = m.ti.lay.transH - 1
 	}
 	if p, ok := m.tr.PointAt(x, y); ok {
+		if d.extending {
+			m.tr.ExtendSelectionTo(d.from, p)
+			return
+		}
 		m.tr.SetSelection(d.from, p)
 	}
 }

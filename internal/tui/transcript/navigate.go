@@ -243,6 +243,34 @@ func (m *Model) SetSelection(a, b Point) {
 	m.sel = selection{active: true, from: a, to: b}
 }
 
+// SelectionAnchor is the point the selection started from (false with
+// no selection, or when its block is gone).
+func (m *Model) SelectionAnchor() (Point, bool) {
+	if !m.HasSelection() {
+		return Point{}, false
+	}
+	if _, ok := m.index[m.sel.from.Key]; !ok {
+		return Point{}, false
+	}
+	return m.sel.from, true
+}
+
+// ExtendSelectionTo selects from the anchor a to the cell at b, that cell
+// included (a Shift-click; SetSelection leaves the end cell out). When b
+// is before a, the selection runs from b's cell to a.
+func (m *Model) ExtendSelectionTo(a, b Point) {
+	ia, oka := m.index[a.Key]
+	ib, okb := m.index[b.Key]
+	if !oka || !okb {
+		return
+	}
+	pa, pb := pos{ia, a.Line}, pos{ib, b.Line}
+	if !(pb.before(pa) || (pa == pb && b.Col < a.Col)) {
+		b.Col++
+	}
+	m.SetSelection(a, b)
+}
+
 // ClearSelection drops the selection.
 func (m *Model) ClearSelection() { m.sel = selection{} }
 
