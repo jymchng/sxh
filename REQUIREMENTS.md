@@ -19,17 +19,23 @@ the status in the same commit as the work that changes it.
 
 | ID | Date | Instruction | Status | Where |
 |---|---|---|---|---|
+| OWN-058 | 2026-12-13 | MCP event cursor file: keep sxh's choices (`<data dir>/mcp-event-cursors.json`, 4 KiB per cursor, 256 KiB per file); recorded as sxh's own in differences-from-cc.md. | done | W2-A |
+| OWN-057 | 2026-12-13 | The auto-compact raise keeps its load measure in memory; after a daemon restart it is known again at the next model call. | done | W2-B |
+| OWN-056 | 2026-12-13 | `autoCompactRaisedForLoad` is honoured only in print/SDK (non-interactive) sessions, closer to Claude Code's gate; supersedes the every-session reading of OWN-051. | open | W2-B follow-up |
+| OWN-055 | 2026-12-13 | Plugin grant notice (OWN-047): leave it out. A second live probe of 2.1.346 never showed it (captures cc-2.1.346/plugin-grant); build it once Claude Code is seen showing it. | done | W2-D |
+| OWN-054 | 2026-12-13 | Linear mode's flat dialogs keep digits 1-9 plus typed arrow keys for longer lists, as the full TUI and Claude Code. | done | docs/tui/linear-commands.md |
+| OWN-053 | 2026-12-13 | Linear mode opens the editor as Claude Code's screen-reader mode does (`/keybindings`, editing from `/memory`): pause linear mode's input reader, run `$EDITOR`, resume after it exits. | done | gap wave 2 W2-C |
 | OWN-052 | 2026-12-13 | IDE extension auto-install: install only when missing; recorded as a difference (Claude Code reinstalls an extension older than itself). | done | differences-from-cc.md |
-| OWN-051 | 2026-12-13 | Honour `autoCompactRaisedForLoad` from `--settings` and flag settings, so the auto-compact raise and the `/context` "raised from N to M tokens" row can happen. | open | gap wave 2 |
-| OWN-050 | 2026-12-13 | `sxh --bg` with an option Claude Code refuses: match Claude Code (`backgrounded · <id>`, exit 0, then a background session failed before start with the error). | open | gap wave 2 |
+| OWN-051 | 2026-12-13 | Honour `autoCompactRaisedForLoad` from `--settings` and flag settings, so the auto-compact raise and the `/context` "raised from N to M tokens" row can happen. | done | gap wave 2 |
+| OWN-050 | 2026-12-13 | `sxh --bg` with an option Claude Code refuses: match Claude Code (`backgrounded · <id>`, exit 0, then a background session failed before start with the error). | done | gap wave 2 |
 | OWN-049 | 2026-12-13 | McpEvents stays offered with every provider and on by default; recorded as a difference (Claude Code: Anthropic API only, off on Team/Enterprise). | done | differences-from-cc.md "MCP events" |
-| OWN-048 | 2026-12-13 | Linear mode: bring the client slash commands over to linear mode one by one, as Claude Code's screen-reader mode has them all (P7 report). | open | gap wave 2 |
-| OWN-047 | 2026-12-13 | Plugin grant notice (S346-20): one more interactive probe of 2.1.346, then build it as Claude Code shows it. | open | gap wave 2 |
-| OWN-046 | 2026-12-13 | holdsTools (OWN-032): build Claude Code's early send while the held PostToolUse hook runs, dropping the reply when the hook adds context or blocks. | open | gap wave 2 |
-| OWN-045 | 2026-12-13 | MCP skill version approval: build it as Claude Code (version hash, `Skill(name@sha256:…)` rules, the prompt and refusal texts, the load check). | open | gap wave 2 |
-| OWN-044 | 2026-12-13 | `/plan` sidebar of Claude Code 2.1.346 (S346-09): mimic it, writing the plan to a plan file with a Start prompt, without plan mode. | in progress | worktree-agent-gw-p6 |
-| OWN-043 | 2026-12-13 | Build Claude Code 2.1.346's McpEvents tool now (S346-06..08): the tool, the approval card, the notices and `disableMcpEvents`. | in progress | worktree-agent-gw-p1b |
-| OWN-042 | 2026-12-13 | MCP channel permission relay: add an off switch, a setting off by default, as Claude Code's `tengu_harbor_permissions` gate (amends OWN-029). | in progress | worktree-agent-gw-p1b |
+| OWN-048 | 2026-12-13 | Linear mode: bring the client slash commands over to linear mode one by one, as Claude Code's screen-reader mode has them all (P7 report). | done | gap wave 2 |
+| OWN-047 | 2026-12-13 | Plugin grant notice (S346-20): one more interactive probe of 2.1.346, then build it as Claude Code shows it. | done | gap wave 2 |
+| OWN-046 | 2026-12-13 | holdsTools (OWN-032): build Claude Code's early send while the held PostToolUse hook runs, dropping the reply when the hook adds context or blocks. | done | gap wave 2 |
+| OWN-045 | 2026-12-13 | MCP skill version approval: build it as Claude Code (version hash, `Skill(name@sha256:…)` rules, the prompt and refusal texts, the load check). | done | gap wave 2 |
+| OWN-044 | 2026-12-13 | `/plan` sidebar of Claude Code 2.1.346 (S346-09): mimic it, writing the plan to a plan file with a Start prompt, without plan mode. | done | worktree-agent-gw-p6 |
+| OWN-043 | 2026-12-13 | Build Claude Code 2.1.346's McpEvents tool now (S346-06..08): the tool, the approval card, the notices and `disableMcpEvents`. | done | worktree-agent-gw-p1b |
+| OWN-042 | 2026-12-13 | MCP channel permission relay: add an off switch, a setting off by default, as Claude Code's `tengu_harbor_permissions` gate (amends OWN-029). | done | worktree-agent-gw-p1b |
 | OWN-041 | 2026-12-13 | Build `IS_DEMO` (demo-mode folder trust) and `TERMUX_*` (Termux runtime folders) as Claude Code (gap wave §3 q14, 16:34, 16:38). | in progress | worktree-agent-gw-p3 |
 | OWN-040 | 2026-12-13 | Build `processWrapper` / `CLAUDE_CODE_PROCESS_WRAPPER`: prefix the daemon autostart and the processes it starts (gap wave §3 q13, 16:21). | in progress | worktree-agent-gw-p4 |
 | OWN-039 | 2026-12-13 | `CLAUDE_CODE_PROJECT_DIR_NAME` is read from each session's environment (gap wave §3 q11, 02:47). | in progress | worktree-agent-gw-p4 |
@@ -38,7 +44,7 @@ the status in the same commit as the work that changes it.
 | OWN-036 | 2026-12-13 | Generate the model-written `detail` of background sessions in state.json as Claude Code; no `spare` key is adapted (gap wave §3 q9, 06:220). | in progress | worktree-agent-gw-p4 |
 | OWN-035 | 2026-12-13 | Build iTerm2 teammate panes as Claude Code (macOS; unit tests plus a manual check) (gap wave §3 q8, 06:160). | in progress | worktree-agent-gw-p4 |
 | OWN-034 | 2026-12-13 | Linear mode is brought up to Claude Code's screen-reader mode: MCP forms, `/diff`, Ctrl+C clearing the line (gap wave §3 q7, D345-29). | in progress | worktree-agent-gw-p7 |
-| OWN-033 | 2026-12-13 | Port Claude Code's gated-off bundled skills (commit, pr, explain-usage, setup-claude, eval-builder), off by default with the same switch (gap wave §3 q6). | in progress | worktree-agent-gw-p2 |
+| OWN-033 | 2026-12-13 | Port Claude Code's gated-off bundled skills (commit, pr, explain-usage, setup-claude, eval-builder), off by default with the same switch (gap wave §3 q6). | done | worktree-agent-gw-p2 |
 | OWN-032 | 2026-12-13 | `holdsTools` is honoured for Anthropic's official security-guidance plugin only, as Claude Code (gap wave §3 q5, 05:119). | in progress | worktree-agent-gw-p2 |
 | OWN-031 | 2026-12-13 | Through an LLM gateway, send `metadata.user_id` with `cc_entrypoint` as Claude Code, honouring `CLAUDE_CODE_ATTRIBUTION_HEADER=0`; the 2026-12-10 rule for api.anthropic.com is unchanged (gap wave §3 q1, D346-03). | in progress | worktree-agent-gw-p3 |
 | OWN-030 | 2026-12-13 | Auto mode sends the afk-mode beta header and the `safeguards` field, as Claude Code (gap wave §3 q15). | in progress | worktree-agent-gw-p3 |

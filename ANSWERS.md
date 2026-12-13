@@ -3,6 +3,42 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-13 20:25 (has every new thing the agents found out about Claude Code been recorded?)
+
+Yes for the agents' findings, after one fix on my side. I checked each fact the four gap-wave-2 agents reported against the repository, and each one is in the knowledge base or the capture notes:
+- W2-A: the version hash `tWe`, the `Skill changed.` and "Do not try to approve it yourself" texts, `Mcp-Param-` headers, -32020, the cursor file (07, 08).
+- W2-B: the gates `tengu_dynamic_flurry`, `tengu_mellow_snowflake`, `oH()`, `tengu_binary_music`, `tengu_nested_kite`, and the raise formula (05, 09, 14).
+- W2-C: the screen-reader answers for `/tui`, `/focus` and `/scroll-speed` (14, linear-commands.md).
+- W2-D: `exit 1 before init`, the logs and attach refusals, the IDE selection notes and truncation, and the one-time `<system-reminder>` delivery (01, 09, captures/cc-2.1.346/ide-selection). The grant probe's side facts are also recorded: plugin settings.json permissions are not applied, the hook-prompt text, and hook scripts running from the marketplace folder (07, captures/cc-2.1.346/plugin-grant).
+
+What was missing was my own finding: Claude Code reads `~/.agents/skills` only in its Cursor importer. It was in ANSWERS.md only, and is now a fact in knowledge 07.
+
+One caveat: recorded is not the same as current. About a dozen knowledge rows still say "gap" for things the gap wave has since built, for example the 2.1.346 title prompt, sxh's own effort-cap hole and the `/login` advice. The facts are there, but those rows' sxh status needs the re-measure pass recommended in the previous answer.
+
+## 2026-12-13 20:10 (how far are we from complete parity?)
+
+Measured on the integration tree with gap wave 2 merged (not yet released), against Claude Code 2.1.346.
+
+- **Knowledge base:** 2,441 behaviour rows in docs/cc-parity/knowledge.
+  - 2,015 matching;
+  - 285 deliberate differences, nearly all owner decisions: Anthropic-account features, claude.ai services, telemetry, "sxh" for "Claude";
+  - 110 not applicable;
+  - 17 gap or partial, plus about 10 marked unknown or with unclassified status.
+  - Of the 2,331 rows that apply: about 86% match, 12% differ on purpose, and under 1% are open.
+- **Traceability:** 1,162 requirements done, 29 n.a., 2 partial (CMD-44, MOD-16).
+- **2.1.341 → 2.1.346 delta (78 rows):** one still unknown: D346-11, which needs a live probe with an `@file#L` mention. The rest are settled.
+- **What is really left** (several of the 17 rows are stale, already done by the gap wave but not re-measured):
+  1. /code-review of a branch, tag or commit that is not checked out (D345-19 / 07): not built.
+  2. Session re-titling when Claude Code renames an existing session (02): needs a probe.
+  3. A few environment variables and bounds (16), and part of the auto-memory classifier rule (02).
+  4. Mods' toasts covering warnings on short screens (14:D346-32): unknown.
+  5. The traceability rows CMD-44 (some bundled skills as commands) and MOD-16 (`sxh plugin test` inline mods): partial.
+  6. Unknowns needing live probes: D346-11, and the hook-allow funnel strings (04).
+- **What will never close:** the 285 deliberate differences, unless you change those decisions; docs/differences-from-cc.md lists them in 26 sections.
+- **Moving target:** parity is measured against 2.1.346; each new Claude Code release adds a delta to diff and close.
+
+**Recommended next step:** one re-measure pass over the 17+10 open and unknown rows to drop the stale ones. Then a small gap wave 3 for what is really left (items 1–6). That is roughly two to four agents for a few hours.
+
 ## 2026-12-13 17:40 (v0.1.88 released)
 
 v0.1.88 is out: https://github.com/jymchng/sxh/releases/tag/v0.1.88, with 10 assets. It holds the whole gap wave against Claude Code 2.1.346.
