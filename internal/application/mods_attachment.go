@@ -26,6 +26,7 @@ var attachmentTypes = map[string]string{
 	"output_style":        "output_style",
 	"date":                "date_change",
 	"nested_memory":       "nested_memory",
+	NoticeChangedFiles:    "edited_text_file",
 	"task_reminder":       "todo_reminder",
 	"hook_session_start":  "hook_additional_context",
 	"hook_subagent_start": "hook_additional_context",
