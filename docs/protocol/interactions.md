@@ -246,7 +246,8 @@ result too: `Only the main conversation can ask for plan approval in this
 session. Give your plan in your final message.` In a teammate of an agent
 team no interaction is raised: the plan goes to the team lead
 (`plan_approval_request`; agents.md §7, "Teammate plan approval"), and the
-result data has `awaiting_leader_approval: true`. Otherwise the daemon reads the plan
+result data has `awaiting_leader_approval: true` and the `tool_result` item
+`plan_submitted`. Otherwise the daemon reads the plan
 file and raises a `plan` interaction (payload `{plan, plan_path?,
 auto_mode?}`; `auto_mode: true` says the session may leave plan mode for the
 [auto mode](permissions.md#auto-mode), and clients then offer `Yes, and use

@@ -255,7 +255,8 @@ func planCallRows(call, result *state.Item, c transcript.RenderCtx) []string {
 
 // planSubmittedRows is the ExitPlanMode result of a teammate whose plan
 // went to its team lead (Claude Code 2.1.337 `dw`,
-// awaitingLeaderApproval; the strings are still in 2.1.346):
+// awaitingLeaderApproval; the strings are still in 2.1.346), drawn from
+// the tool_result item's `plan_submitted`:
 //
 //	● Plan submitted for team lead approval    (the bullet in the plan colour)
 //	  ⎿  Plan file: ~/…/plan.md                                        (dim)
@@ -268,21 +269,19 @@ func planSubmittedRows(result *state.Item, c transcript.RenderCtx) []string {
 		return nil
 	}
 	var r struct {
-		Output struct {
-			Data struct {
-				Awaiting bool   `json:"awaiting_leader_approval"`
-				PlanPath string `json:"plan_path"`
-			} `json:"data"`
-		} `json:"output"`
+		Submitted *struct {
+			PlanPath string `json:"plan_path"`
+		} `json:"plan_submitted"`
 	}
-	if json.Unmarshal(result.Content, &r) != nil || !r.Output.Data.Awaiting {
+	if json.Unmarshal(result.Content, &r) != nil || r.Submitted == nil {
 		return nil
 	}
+	data := r.Submitted
 	th, g := c.O.Theme, c.O.Glyphs
 	out := []string{th.Render(theme.ModePlan, g.Bullet) + " Plan submitted for team lead approval"}
 	lead := "  " + g.Gutter + "  "
 	var rows []string
-	if path := r.Output.Data.PlanPath; path != "" {
+	if path := data.PlanPath; path != "" {
 		rows = term.Wrap("Plan file: "+term.Sanitize(term.HomeRel(path, c.O.Home), term.Inline), max(c.W-5, 1))
 	}
 	rows = append(rows, "Waiting for team lead approval"+g.Ellipsis)

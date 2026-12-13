@@ -1456,8 +1456,9 @@ team-protocol messages are only available with agent teams enabled.`
   and the tool result is Claude Code's `Your plan has been submitted to
   the team lead for approval. … Request ID: <id>`, with data
   `{awaiting_leader_approval: true, request_id, plan_path, plan,
-  team_name, auto_approved}`. Clients draw `Plan submitted for team lead
-  approval` from `awaiting_leader_approval`.
+  team_name, auto_approved}`. The durable `tool_result` item carries
+  `plan_submitted: {request_id, plan_path}`, from which clients draw
+  `Plan submitted for team lead approval`.
 - The lead's model reads the request as any teammate message. The answer
   is `{"type":"plan_approval_response","requestId":…,"approved":…,"feedback"?:…,"timestamp":…,"permissionMode"?:…,"planDigest"?:…}`
   in the teammate's mailbox:

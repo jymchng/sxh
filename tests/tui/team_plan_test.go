@@ -19,8 +19,11 @@ func TestTeammatePlanApproval(t *testing.T) {
 	f := newFixture(t)
 	term := f.start(normal, "--agent-teams")
 	id := f.sessionID()
-	f.do("session.configure", map[string]any{"session_id": id, "permission_mode": "plan"})
+	term.Send(harness.KeyShiftTab)
+	term.WaitFor(modeAcceptEdits)
+	term.Send(harness.KeyShiftTab)
 	term.WaitFor(modePlan)
+	f.expectDaemonMode(id, "plan")
 
 	submit(term, "e2e team-plan")
 	term.WaitFor("Plan Approval Request from planner")

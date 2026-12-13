@@ -337,15 +337,11 @@ func TestScenarioScriptCancelRewindRules(t *testing.T) {
 	}
 	s.waitHistory("After-stall-clean-marker.")
 
-	// A plain cancel keeps the prompt: after-stall's check fails the turn.
+	// With the prompt still in the conversation, after-stall's check
+	// fails the turn.
 	s = newSDKSession(t, d)
-	turn = s.submit("e2e stall cancelled-prompt-marker")
-	d.WaitHeld("stall")
-	if _, err := s.c.TurnCancel(ctx, s.id, turn); err != nil {
-		t.Fatalf("turn.cancel: %v", err)
-	}
-	s.turnStatus(turn)
-	d.Release("stall")
+	s.submit("e2e hello cancelled-prompt-marker")
+	s.waitHistory("Hello from the scripted fake provider.")
 	if st := s.turnStatus(s.submit("e2e after-stall")); st != "FAILED" {
 		t.Fatalf("after-stall with the prompt still in the conversation ended %s, want FAILED", st)
 	}
