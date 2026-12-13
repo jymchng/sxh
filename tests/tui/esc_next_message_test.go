@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"testing"
 
 	"github.com/sxh-io/sxh/tests/tui/harness"
@@ -74,7 +75,17 @@ func TestNextMessageAnsweredAfterEsc(t *testing.T) {
 		t.Fatalf("the ! command made no turn: %d turns before, %d after", before, len(turns))
 	}
 	to, _ := turns[before]["id"].(string)
-	f.do("session.rewind", map[string]any{"session_id": id, "to_turn_id": to, "mode": "conversation"})
+	// session.rewind needs a client attached as controller.
+	c := f.d.Dial("e2e-escnext-rewind")
+	defer c.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), harness.DefaultTimeout())
+	defer cancel()
+	if _, err := c.SessionAttach(ctx, id, "controller"); err != nil {
+		t.Fatalf("session.attach: %v", err)
+	}
+	if err := c.Do(ctx, "session.rewind", map[string]any{"session_id": id, "to_turn_id": to, "mode": "conversation"}, nil); err != nil {
+		t.Fatalf("session.rewind: %v", err)
+	}
 	term.WaitFor(func(s harness.Screen) bool { return !s.ContainsFlat("Escnext-shell-read.") })
 	submit(term, "e2e escnext after rewind")
 	s = term.WaitFlat("Escnext-answered-after-rewind.")
