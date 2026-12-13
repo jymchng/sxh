@@ -1,6 +1,9 @@
 package permissions
 
-import "context"
+import (
+	"context"
+	"encoding/json"
+)
 
 // Skill permissions (Claude Code 2.1.339, captured):
 //
@@ -61,7 +64,13 @@ func (s *Service) skillRules(ctx context.Context, sessionID, turnID string, rc R
 // _meta["anthropic/requiresUserInteraction"]. Such a call asks in every
 // permission mode, whatever rule would allow it (a deny rule still
 // denies), as in Claude Code.
-type UserInteractionFunc func(ctx context.Context, sessionID, tool string) bool
+//
+// input is the call's input: a tool may need the user for some calls
+// only (McpEvents: a subscription, never a listing). reason, when not
+// empty, is what the prompt says in place of "MCPTool requires
+// permission." (McpEvents: Claude Code's "MCP event subscription: the
+// server can start turns, …").
+type UserInteractionFunc func(ctx context.Context, sessionID, tool string, input json.RawMessage) (needs bool, reason string)
 
 // SetUserInteraction installs the source of that mark.
 func (s *Service) SetUserInteraction(f UserInteractionFunc) { s.userInteraction = f }
@@ -70,13 +79,20 @@ func (s *Service) SetUserInteraction(f UserInteractionFunc) { s.userInteraction 
 const FloorUserInteraction = "user_interaction"
 
 // interactionFloor turns a verdict into the prompt such a tool needs.
-func (s *Service) interactionFloor(ctx context.Context, sessionID, tool string, v Verdict) Verdict {
-	if s.userInteraction == nil || v.Effect == Deny || sessionID == "" || !s.userInteraction(ctx, sessionID, tool) {
+func (s *Service) interactionFloor(ctx context.Context, sessionID, tool string, input json.RawMessage, v Verdict) Verdict {
+	if s.userInteraction == nil || v.Effect == Deny || sessionID == "" {
+		return v
+	}
+	needs, reason := s.userInteraction(ctx, sessionID, tool, input)
+	if !needs {
 		return v
 	}
 	v.Effect, v.Floor, v.Classify = Ask, FloorUserInteraction, false
 	// What the model reads when nobody can answer (Claude Code -p,
 	// captured: the tool is not called).
 	v.Reason = "MCPTool requires permission."
+	if reason != "" {
+		v.Reason = reason
+	}
 	return v
 }

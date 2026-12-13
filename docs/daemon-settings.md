@@ -1037,6 +1037,7 @@ change.
 | `daemon.mcp.autoBackground` | `SXH_MCP_AUTO_BACKGROUND_MS`, `CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS` (win) | `2m` (`off` disables) |
 | `daemon.mcp.backgroundTimeout` | — | `30m` |
 | `daemon.mcp.channels` | — | `[]` (servers whose channel messages are delivered) |
+| `daemon.mcp.channelPermissionRelay` | — | `false` (`true`: permission prompts are also sent to the channel servers that declare `claude/channel/permission`, which may allow or deny them; an sxh setting in place of Claude Code's server flag, see [protocol/extensions.md](protocol/extensions.md#channel-permission-relay)) |
 
 The OAuth redirect listener of remote servers binds `127.0.0.1` on a
 random port, or on `SXH_MCP_OAUTH_CALLBACK_PORT` / `MCP_OAUTH_CALLBACK_PORT`

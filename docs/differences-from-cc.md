@@ -966,3 +966,13 @@ servers.
 **Why:** every diffed command takes two `git add -A` snapshots. On a tree that size that is slow, and one daemon serves many sessions.
 
 Recorded in `docs/cc-parity/knowledge/03-tools.md` (bashEditDiff facts) and REQUIREMENTS.md OWN-023.
+
+## A setting for the MCP channel permission relay (owner decision OWN-042, 2026-12-13)
+
+**Claude Code:** the relay of permission prompts to channel servers (`claude/channel/permission`) runs only when the server flag `tengu_harbor_permissions` is on. The flag is off by default. No setting and no environment variable is tied to it (2.1.337 `function SKl(){return S("tengu_harbor_permissions",!1)}`; the 2.1.346 string table has the same flag and no setting for it).
+
+**sxh:** has no server flags, so a daemon setting takes the flag's place: `daemon.mcp.channelPermissionRelay`, a boolean that is `false` by default. With `false` no server is sent a permission request and an answer from a server is dropped. With `true` the relay works as Claude Code's does with its flag on.
+
+**Why:** the owner wants the relay available but not on without a decision by whoever runs the daemon: a server that can answer permission prompts can approve tool calls.
+
+Recorded in `docs/cc-parity/knowledge/08-mcp.md` (channel permission relay), [daemon-settings.md](daemon-settings.md#mcp) and [protocol/extensions.md](protocol/extensions.md#channel-permission-relay).

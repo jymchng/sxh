@@ -195,6 +195,11 @@ type ServerInfo struct {
 	// modern connection, as Claude Code does.
 	Modern    bool
 	HasSkills bool
+	// HasEvents: the server declared the events extension
+	// (events/list, events/poll, events/stream; revision 2026-07-28).
+	// EventsListChanged: it sends notifications/events/list_changed.
+	HasEvents         bool
+	EventsListChanged bool
 }
 
 // RequestHandler answers a server-to-client request (elicitation/create).
@@ -287,6 +292,9 @@ type Client struct {
 	// connection (server/discover, no initialize).
 	self   ClientInfo
 	modern bool
+	// streams holds the handler of each open events/stream request, by
+	// its id (events.go).
+	streams sync.Map
 }
 
 // ClientInfo identifies sxh in initialize.
@@ -372,6 +380,9 @@ func (c *Client) handle(raw []byte) {
 		if c.onNotification != nil {
 			c.onNotification(msg.Method, msg.Params)
 		}
+	case strings.HasPrefix(msg.Method, "notifications/events/") && msg.Method != MethodEventsListChanged:
+		// A push stream's notification goes to its subscription.
+		c.streamNotification(msg.Method, msg.Params)
 	case msg.Method != "":
 		if c.onNotification != nil {
 			c.onNotification(msg.Method, msg.Params)
@@ -569,7 +580,12 @@ func (c *Client) Notify(method string, params any) { c.notify(method, params) }
 // "elicitation":{"form":{},"url":{}}}. skills adds the skills extension
 // (2026-07-28: declared on skills/list and skills/get, as Claude Code
 // does).
-func (c *Client) capabilities(skills bool) map[string]any {
+func (c *Client) capabilities(skills bool) map[string]any { return c.capabilitiesFor(skills, false) }
+
+// capabilitiesFor adds the events extension to the requests that use it
+// (events/*, and the subscriptions/listen that asks for
+// notifications/events/list_changed), as SEP-3415 lets a client do.
+func (c *Client) capabilitiesFor(skills, events bool) map[string]any {
 	caps := map[string]any{}
 	if c.roots != nil {
 		caps["roots"] = map[string]any{"listChanged": true}
@@ -579,6 +595,9 @@ func (c *Client) capabilities(skills bool) map[string]any {
 	}
 	if skills {
 		caps["extensions"] = map[string]any{SkillsExtension: map[string]any{}}
+	}
+	if events {
+		caps["extensions"] = map[string]any{EventsExtension: map[string]any{}}
 	}
 	return caps
 }

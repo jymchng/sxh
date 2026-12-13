@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **The MCP channel permission relay is off by default** (owner decision OWN-042). Set `daemon.mcp.channelPermissionRelay` to `true` to turn it on; until then no channel server is sent a permission prompt, and an answer from one is dropped. Claude Code holds the relay behind a server flag that is off by default; this setting takes the flag's place.
 - **Hook inputs as Claude Code 2.1.346** (gap wave P1; live probes cc-2.1.346/hooks-p1). The tool, permission and Stop hooks receive `model` and `context_window.context_window_size`; `SessionStart` carries `session_title` and runs with the sources `fork`, `clear` and `compact` too; a `PostToolUse` hook gets Claude Code's result objects for `Skill` and `ScheduleWakeup`, and for `AskUserQuestion` the answered input, `afkTimeoutMs` and a `duration_ms` without the time the dialog waited.
 - **A blocked prompt reads as in Claude Code**: `UserPromptSubmit operation blocked by hook:`, the reason and `Original prompt: …` (left out with `suppressOriginalPrompt`), or `Operation stopped by hook: …`.
 - **Background (`async`) hooks report**: one that exits with code 2 tells the model `<name> hook ran in the background and exited with code 2, so it didn't block anything. Its stderr: …` with its next request (many reports end in `N more background hook reports were left out.`), and a failed one writes a hook row. The stdout of an async hook that exits 0 is no longer sent to the model.

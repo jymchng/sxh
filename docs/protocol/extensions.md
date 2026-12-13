@@ -37,7 +37,7 @@ Methods, events, tools and capability strings of the extensions area
 | `skill_effort` | skill frontmatter `effort` |
 | `bundled_skills` | the skills that ship with sxh (scope `bundled`): `CommandInfo.aliases`, `SkillInfo.menu_description` and `aliases`, `commands.render` `notice`; see [Bundled skills](#bundled-skills) |
 | `stop_hook_continue` | a blocking `Stop` hook continues the session; `hook.stop_overridden` |
-| `channel_permission_relay` | a channel server that declares `claude/channel/permission` is sent the session's permission prompts and may answer them (see [Channel permission relay](#channel-permission-relay)) |
+| `channel_permission_relay` | the daemon has the channel permission relay: with `daemon.mcp.channelPermissionRelay` set to `true` (off by default, owner decision OWN-042), a channel server that declares `claude/channel/permission` is sent the session's permission prompts and may answer them (see [Channel permission relay](#channel-permission-relay)) |
 | `hook_terminal_sequence` | a hook's `terminalSequence` is passed on in the ephemeral `hook.terminal_sequence` event |
 | `hook_rewake` | an `asyncRewake` hook's wake-up as Claude Code builds it: the hook keys `rewakeMessage` and `rewakeSummary`, the wake limit (`hook.rewake_held`) and the broken-installation report (see [asyncRewake wake-ups](#asyncrewake-wake-ups)) |
 | `permission_request_hook` | `PermissionRequest` hooks answer permission prompts (`resolved_by` `hook:PermissionRequest`) |
@@ -1189,9 +1189,15 @@ opt-in.
 Feature `channel_permission_relay` (owner decision OWN-029: as Claude
 Code). A channel server that also declares the experimental capability
 `claude/channel/permission` may answer the session's permission prompts,
-for example from a chat. Claude Code holds this behind a feature gate
-that is off by default; in sxh a server that declares the capability and
-is one of the session's channels takes part.
+for example from a chat. Claude Code holds this behind a server flag
+(`tengu_harbor_permissions`) that is off by default and that no setting
+or environment variable turns on. sxh has a setting in its place (owner
+decision OWN-042): the relay runs only when `daemon.mcp.channelPermissionRelay`
+is `true` ([daemon-settings.md](../daemon-settings.md#mcp-servers)). It is
+off by default. While it is off no server is sent a permission request,
+and a `notifications/claude/channel/permission` answer is dropped. While
+it is on, a server that declares the capability and is one of the
+session's channels takes part.
 
 - **Which servers.** Connected, declaring both `claude/channel` and
   `claude/channel/permission`, not of the 2026-07-28 revision (it has no

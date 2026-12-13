@@ -252,3 +252,13 @@ func (m *Module) requiresUserInteraction(ctx context.Context, sessionID, tool st
 	}
 	return false
 }
+
+// needsUser is the permission gate's source of the calls that always
+// ask a person (permissions.UserInteractionFunc): an MCP tool marked
+// requiresUserInteraction, and an McpEvents subscription.
+func (m *Module) needsUser(ctx context.Context, sessionID, tool string, input json.RawMessage) (bool, string) {
+	if tool == McpEventsName {
+		return m.eventsNeedsUser(input)
+	}
+	return m.requiresUserInteraction(ctx, sessionID, tool), ""
+}
