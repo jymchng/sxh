@@ -1,0 +1,63 @@
+WaitForMcpServers when the model calls it while it is not offered (interactive TUI, server still connecting: initialize answered after 45 s, MCP_TIMEOUT=90000).
+
+===== i2_off: ENABLE_TOOL_SEARCH=false =====
+  request 1 tools: 24; MCP/WaitForMcpServers/ToolSearch among them: []
+  request 2 tools: 24; MCP/WaitForMcpServers/ToolSearch among them: []
+  request 3 tools: 24; MCP/WaitForMcpServers/ToolSearch among them: []
+  tool_result is_error=True: <tool_use_error>Error: No such tool available: WaitForMcpServers. WaitForMcpServers is not among the tools available here. Continue with the tools you have.</tool_use_error>
+  debug: 2026-12-13T05:28:23.398Z [DEBUG] [ToolSearch:optimistic] mode=standard, ENABLE_TOOL_SEARCH=false, result=false
+  debug: 2026-12-13T05:28:29.691Z [DEBUG] MCP server "probe": Starting connection with timeout of 90000ms
+  debug: 2026-12-13T05:28:40.905Z [DEBUG] [API REQUEST] /v1/messages source=repl_main_thread
+  debug: 2026-12-13T05:28:50.003Z [DEBUG] [API REQUEST] /v1/messages source=repl_main_thread
+  debug: 2026-12-13T05:28:50.801Z [DEBUG] Unknown tool WaitForMcpServers: toolu_stub0002
+  debug: 2026-12-13T05:28:51.791Z [DEBUG] [API REQUEST] /v1/messages source=repl_main_thread
+  screen:
+     ▐▛███▛█   Claude Code v2.1.346
+    ▝▜██████▀  Opus 5.5 · API Usage Billing
+     ▝▝   ▝▝   /tmp/probe/runs/i2_off/ws
+      Updated: 30 features, 152 fixes, 88 other changes
+      /changelog for details
+    ▎ Debug mode enabled · logging to /tmp/probe/runs/i2_off/debug.log
+    ❯ hello
+    ● t1 done
+    ✻ Cogitated for 7s · done 6:28 AM
+    ❯ again
+      ⎿  Error: No such tool available: WaitForMcpServers. WaitForMcpServers is not among the tools available here. Continue
+         with the tools you have.
+    ● t2 done
+    ✻ Sautéed for 3s · done 6:28 AM
+    ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+    ❯ 
+    ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+      ⏵⏵ auto mode on (shift+tab to cycle)
+
+===== i2_on: tool search on (default) =====
+  request 1 tools: 13; MCP/WaitForMcpServers/ToolSearch among them: ['ToolSearch']
+  request 2 tools: 13; MCP/WaitForMcpServers/ToolSearch among them: ['ToolSearch']
+  request 3 tools: 13; MCP/WaitForMcpServers/ToolSearch among them: ['ToolSearch']
+  tool_result is_error=True: <tool_use_error>Error: No such tool available: WaitForMcpServers. WaitForMcpServers is disabled for this session, in subagents as well as here.</tool_use_error>
+  debug: 2026-12-13T05:28:27.197Z [DEBUG] [ToolSearch:optimistic] mode=tst, ENABLE_TOOL_SEARCH=undefined, result=true
+  debug: 2026-12-13T05:28:34.802Z [DEBUG] MCP server "probe": Starting connection with timeout of 90000ms
+  debug: 2026-12-13T05:28:42.709Z [DEBUG] [API REQUEST] /v1/messages source=repl_main_thread
+  debug: 2026-12-13T05:28:53.807Z [DEBUG] [API REQUEST] /v1/messages source=repl_main_thread
+  debug: 2026-12-13T05:28:53.993Z [DEBUG] Unknown tool WaitForMcpServers: toolu_stub0002
+  debug: 2026-12-13T05:28:54.606Z [DEBUG] [API REQUEST] /v1/messages source=repl_main_thread
+  screen:
+     ▐▛███▛█   Claude Code v2.1.346
+    ▝▜██████▀  Opus 5.5 · API Usage Billing
+     ▝▝   ▝▝   /tmp/probe/runs/i2_on/ws
+      Updated: 30 features, 152 fixes, 88 other changes
+      /changelog for details
+    ▎ Debug mode enabled · logging to /tmp/probe/runs/i2_on/debug.log
+    ❯ hello
+    ● t1 done
+    ✻ Cooked for 5s · done 6:28 AM
+    ❯ again
+      ⎿  Error: No such tool available: WaitForMcpServers. WaitForMcpServers is disabled for this session, in subagents as
+         well as here.
+    ● t2 done
+    ✻ Cooked for 2s · done 6:28 AM
+    ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+    ❯ 
+    ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+      ⏵⏵ auto mode on (shift+tab to cycle)

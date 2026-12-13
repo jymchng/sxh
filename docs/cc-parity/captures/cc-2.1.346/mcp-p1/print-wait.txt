@@ -1,0 +1,67 @@
+-p start-up wait for pending --mcp-config servers. Lines from --debug-file plus the first model request.
+
+===== d_plain: server answers at once =====
+  2026-12-13T04:41:56.090Z [DEBUG] [MCP] --mcp-config servers running fully async (nonblocking)
+  2026-12-13T04:41:56.090Z [DEBUG] [MCP] claude.ai connectors running fully async (nonblocking)
+  2026-12-13T04:41:56.789Z [DEBUG] mcp runtime arm: v2 (source: default)
+  2026-12-13T04:41:57.013Z [DEBUG] MCP server "probe": Starting connection with timeout of 30000ms
+  2026-12-13T04:41:57.710Z [DEBUG] MCP server "probe": Successfully connected (transport: stdio) in 808ms
+  2026-12-13T04:41:59.293Z [DEBUG] [engine] turn 1 start
+  2026-12-13T04:42:00.316Z [DEBUG] [API REQUEST] /v1/messages source=sdk
+  first request tools: 25; MCP/WaitForMcpServers/ToolSearch among them: ['mcp__probe__big', 'mcp__probe__mutate', 'mcp__probe__ping', 'mcp__probe__slow']
+  system/init "mcp_servers":[{"name":"probe","status":"connected","source":"dynamic"}]
+
+===== d_slow8: initialize answered after 8 s =====
+  2026-12-13T04:41:55.998Z [DEBUG] [MCP] --mcp-config servers running fully async (nonblocking)
+  2026-12-13T04:41:55.998Z [DEBUG] [MCP] claude.ai connectors running fully async (nonblocking)
+  2026-12-13T04:41:56.792Z [DEBUG] mcp runtime arm: v2 (source: default)
+  2026-12-13T04:41:57.196Z [DEBUG] MCP server "probe": Starting connection with timeout of 30000ms
+  2026-12-13T04:42:05.997Z [DEBUG] MCP server "probe": Successfully connected (transport: stdio) in 8898ms
+  2026-12-13T04:42:07.692Z [DEBUG] [engine] turn 1 start
+  2026-12-13T04:42:08.696Z [DEBUG] [API REQUEST] /v1/messages source=sdk
+  first request tools: 25; MCP/WaitForMcpServers/ToolSearch among them: ['mcp__probe__big', 'mcp__probe__mutate', 'mcp__probe__ping', 'mcp__probe__slow']
+  system/init "mcp_servers":[{"name":"probe","status":"connected","source":"dynamic"}]
+
+===== d_slow45: initialize after 45 s, MCP_TIMEOUT default (30 s) =====
+  2026-12-13T04:41:56.503Z [DEBUG] [MCP] --mcp-config servers running fully async (nonblocking)
+  2026-12-13T04:41:56.503Z [DEBUG] [MCP] claude.ai connectors running fully async (nonblocking)
+  2026-12-13T04:41:56.804Z [DEBUG] mcp runtime arm: v2 (source: default)
+  2026-12-13T04:41:56.897Z [DEBUG] MCP server "probe": Starting connection with timeout of 30000ms
+  2026-12-13T04:42:30.208Z [ERROR] MCP server "probe" Connection failed (CONNECT_TIMEOUT): Request timed out
+  2026-12-13T04:42:32.808Z [DEBUG] [engine] turn 1 start
+  2026-12-13T04:42:38.497Z [DEBUG] [API REQUEST] /v1/messages source=sdk
+  first request tools: 21; MCP/WaitForMcpServers/ToolSearch among them: []
+  system/init "mcp_servers":[{"name":"probe","status":"failed","source":"dynamic"}]
+
+===== p60: initialize after 45 s, MCP_TIMEOUT=60000 =====
+  2026-12-13T04:47:05.094Z [DEBUG] [MCP] --mcp-config servers running fully async (nonblocking)
+  2026-12-13T04:47:05.094Z [DEBUG] [MCP] claude.ai connectors running fully async (nonblocking)
+  2026-12-13T04:47:05.112Z [DEBUG] mcp runtime arm: v2 (source: default)
+  2026-12-13T04:47:06.205Z [DEBUG] MCP server "probe": Starting connection with timeout of 60000ms
+  2026-12-13T04:47:52.789Z [DEBUG] MCP server "probe": Successfully connected (transport: stdio) in 46791ms
+  2026-12-13T04:47:58.488Z [DEBUG] [engine] turn 1 start
+  2026-12-13T04:47:59.814Z [DEBUG] [API REQUEST] /v1/messages source=sdk
+  first request tools: 25; MCP/WaitForMcpServers/ToolSearch among them: ['mcp__probe__big', 'mcp__probe__mutate', 'mcp__probe__ping', 'mcp__probe__slow']
+  system/init "mcp_servers":[{"name":"probe","status":"connected","source":"dynamic"}]
+
+===== d_slow20_to5: initialize after 20 s, MCP_TIMEOUT=5000, ENABLE_TOOL_SEARCH=false =====
+  2026-12-13T04:41:56.086Z [DEBUG] [MCP] --mcp-config servers running fully async (nonblocking)
+  2026-12-13T04:41:56.086Z [DEBUG] [MCP] claude.ai connectors running fully async (nonblocking)
+  2026-12-13T04:41:56.795Z [DEBUG] mcp runtime arm: v2 (source: default)
+  2026-12-13T04:41:57.512Z [DEBUG] MCP server "probe": Starting connection with timeout of 5000ms
+  2026-12-13T04:42:01.802Z [DEBUG] [engine] turn 1 start
+  2026-12-13T04:42:03.191Z [ERROR] MCP server "probe" Connection failed (CONNECT_TIMEOUT): Request timed out
+  2026-12-13T04:42:03.401Z [DEBUG] [API REQUEST] /v1/messages source=sdk
+  first request tools: 22; MCP/WaitForMcpServers/ToolSearch among them: ['WaitForMcpServers']
+  system/init "mcp_servers":[{"name":"probe","status":"pending","source":"dynamic"}]
+
+===== w_on_to5: initialize after 20 s, MCP_TIMEOUT=5000, tool search on (default) =====
+  2026-12-13T04:47:01.592Z [DEBUG] [MCP] --mcp-config servers running fully async (nonblocking)
+  2026-12-13T04:47:01.592Z [DEBUG] [MCP] claude.ai connectors running fully async (nonblocking)
+  2026-12-13T04:47:01.611Z [DEBUG] mcp runtime arm: v2 (source: default)
+  2026-12-13T04:47:03.098Z [DEBUG] MCP server "probe": Starting connection with timeout of 5000ms
+  2026-12-13T04:47:07.116Z [ERROR] MCP server "probe" Connection failed (CONNECT_TIMEOUT): Request timed out
+  2026-12-13T04:47:07.991Z [DEBUG] [engine] turn 1 start
+  2026-12-13T04:47:08.287Z [DEBUG] [API REQUEST] /v1/messages source=sdk
+  first request tools: 12; MCP/WaitForMcpServers/ToolSearch among them: ['ToolSearch']
+  system/init "mcp_servers":[{"name":"probe","status":"failed","source":"dynamic"}]

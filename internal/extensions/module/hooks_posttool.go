@@ -101,9 +101,45 @@ func toolResponse(call *agent.ToolCallInfo, result *tools.Result) any {
 				answers[q], _ = a["other"].(string)
 			}
 		}
-		r := map[string]any{"questions": in["questions"], "answers": answers}
-		if len(given.Annotations) > 0 {
-			r["annotations"] = given.Annotations
+		if given.Annotations == nil {
+			given.Annotations = map[string]any{}
+		}
+		r := map[string]any{"questions": in["questions"], "answers": answers, "annotations": given.Annotations}
+		if afk := durationKey(result, "afk_timeout_ms"); afk > 0 {
+			// The dialog went on by itself (Claude Code's afkTimeoutMs).
+			r["afkTimeoutMs"] = afk
+		}
+		return r
+	case "Skill":
+		// Claude Code 2.1.337's Skill output: {success, commandName} for
+		// a skill loaded into the conversation, with status "forked",
+		// agentId and result for one that ran in a subagent.
+		name, _ := result.Data["name"].(string)
+		if name == "" {
+			name = strings.TrimPrefix(strings.TrimSpace(str("skill")), "/")
+		}
+		r := map[string]any{"success": true, "commandName": name}
+		if result.Data["context"] == "fork" {
+			r["status"] = "forked"
+			if id, _ := result.Data["child_session_id"].(string); id != "" {
+				r["agentId"] = id
+			}
+			if bg, _ := result.Data["background"].(bool); bg {
+				r["background"] = true
+			}
+			r["result"] = out
+		}
+		return r
+	case "ScheduleWakeup":
+		// Claude Code's {scheduledFor, clampedDelaySeconds, wasClamped},
+		// with stopped and cancelledWakeups when the call ended the loop.
+		if _, ok := result.Data["scheduledFor"]; !ok {
+			break
+		}
+		r := map[string]any{"scheduledFor": result.Data["scheduledFor"],
+			"clampedDelaySeconds": result.Data["clampedDelaySeconds"], "wasClamped": result.Data["wasClamped"]}
+		if stopped, _ := result.Data["stopped"].(bool); stopped {
+			r["stopped"], r["cancelledWakeups"] = true, result.Data["cancelledWakeups"]
 		}
 		return r
 	case "WebFetch":
@@ -125,8 +161,11 @@ func nonEmptyLines(s string) []string {
 	return out
 }
 
-func durationOf(r *tools.Result) int64 {
-	switch v := r.Data["duration_ms"].(type) {
+func durationOf(r *tools.Result) int64 { return durationKey(r, "duration_ms") }
+
+// durationKey reads a number of milliseconds from a result's data.
+func durationKey(r *tools.Result, key string) int64 {
+	switch v := r.Data[key].(type) {
 	case int64:
 		return v
 	case int:
