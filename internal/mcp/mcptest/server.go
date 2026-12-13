@@ -36,6 +36,7 @@ func MaybeServeStdio() {
 	mode := os.Getenv(EnvVar)
 	s.Extended = strings.Contains(mode, "extended")
 	s.Channel = strings.Contains(mode, "channel")
+	s.ChannelPermission = strings.Contains(mode, "channelperm")
 	s.Modern = strings.Contains(mode, "modern")
 	if strings.Contains(mode, "skills") {
 		s.Skills = DefaultSkills()
@@ -142,6 +143,14 @@ type Server struct {
 	// Channel makes the server declare the experimental claude/channel
 	// capability; the channel tool pushes a channel message.
 	Channel bool
+	// ChannelPermission makes it declare claude/channel/permission too
+	// and answer each notifications/claude/channel/permission_request:
+	// "deny" when the request's tool_name or input_preview holds
+	// "deny", no answer when one holds "silent", "allow" otherwise. A
+	// preview holding "upper" is answered with the id in upper case.
+	ChannelPermission bool
+	// PermissionRequests are the permission_request params received.
+	PermissionRequests []json.RawMessage
 	// ClientCaps is the capabilities object of the client's initialize.
 	ClientCaps json.RawMessage
 
@@ -420,12 +429,43 @@ func sortedKeys(m map[string]string) []string {
 	return out
 }
 
+// answerPermissionRequest answers a relayed permission prompt (see
+// ChannelPermission).
+func (s *Server) answerPermissionRequest(params json.RawMessage) {
+	var p struct {
+		RequestID    string `json:"request_id"`
+		ToolName     string `json:"tool_name"`
+		InputPreview string `json:"input_preview"`
+	}
+	_ = json.Unmarshal(params, &p)
+	s.mu.Lock()
+	s.PermissionRequests = append(s.PermissionRequests, params)
+	n := s.notifyP
+	s.mu.Unlock()
+	all := p.ToolName + " " + p.InputPreview
+	if n == nil || strings.Contains(all, "silent") {
+		return
+	}
+	behavior := "allow"
+	if strings.Contains(all, "deny") {
+		behavior = "deny"
+	}
+	id := p.RequestID
+	if strings.Contains(all, "upper") {
+		id = strings.ToUpper(id)
+	}
+	n("notifications/claude/channel/permission", map[string]any{"request_id": id, "behavior": behavior})
+}
+
 // handleLegacy processes one request of the revisions before 2026-07-28.
 func (s *Server) handleLegacy(req request) *response {
 	s.mu.Lock()
 	s.Calls = append(s.Calls, req.Method)
 	s.mu.Unlock()
 	if len(req.ID) == 0 {
+		if req.Method == "notifications/claude/channel/permission_request" && s.ChannelPermission {
+			s.answerPermissionRequest(req.Params)
+		}
 		return nil
 	}
 	resp := &response{JSONRPC: "2.0", ID: req.ID}
@@ -445,6 +485,9 @@ func (s *Server) handleLegacy(req request) *response {
 		}
 		if s.Channel {
 			caps["experimental"] = map[string]any{"claude/channel": map[string]any{}}
+		}
+		if s.ChannelPermission {
+			caps["experimental"] = map[string]any{"claude/channel": map[string]any{}, "claude/channel/permission": map[string]any{}}
 		}
 		resp.Result = map[string]any{
 			"protocolVersion": "2025-11-25",

@@ -1,0 +1,147 @@
+Foreground MCP tool results as sent to the model (tool_result content), Claude Code 2.1.346, -p stream-json, ENABLE_TOOL_SEARCH=false.
+Server text: lines of 54 characters. Long bodies are cut in this capture (marked); lengths are the real ones.
+
+===== run sizes (server tool bigmeta has _meta anthropic/maxResultSizeChars=200000) =====
+
+--- call mcp__probe__big {"n": 45000} -> tool_result is_error=None, 45000 characters ---
+line 000000 the quick brown fox jumps over the lazy dog
+line 000001 the quick brown fox jumps over the lazy dog
+line 000002 the quick brown fox jumps over the lazy dog
+line 000003 the quick brown fox jumps over the lazy dog
+line 000004 the quick brown fox jump
+[... 44540 characters left out of this capture ...]
+line 000800 the quick brown fox jumps over the lazy dog
+line 000801 the quick brown fox jumps over the lazy dog
+line 000802 the quick brown fox jumps over the lazy dog
+line 000803 the quick brown fox 
+
+--- call mcp__probe__big {"n": 60000} -> tool_result is_error=None, 2217 characters ---
+<persisted-output>
+Output too large (58.6KB). Full output saved to: /tmp/probe/runs/sizes/home/.claude/projects/-tmp-probe-runs-sizes-ws/00000000-0000-0000-0000-000000000000/tool-results/toolu_stub0002.txt
+
+Preview (first 2KB):
+line 000000 the quick brow
+[... 1757 characters left out of this capture ...]
+lazy dog
+line 000032 the quick brown fox jumps over the lazy dog
+line 000033 the quick brown fox jumps over the lazy dog
+line 000034 the quick brown fox jumps over the lazy dog
+...
+</persisted-output>
+
+--- call mcp__probe__big {"n": 120000} -> tool_result is_error=None, 1346 characters ---
+Error: result (120,000 characters across 2,143 lines) exceeds maximum allowed tokens. Output has been saved to /tmp/probe/runs/sizes/home/.claude/projects/-tmp-probe-runs-sizes-ws/00000000-0000-0000-0000-000000000000/tool-results/mcp-probe-big-1797137235090-yze390.txt.
+Format: Plain text
+Use offset and limit parameters to read specific portions of the file, search within it for specific content, and jq to make structured queries.
+REQUIREMENTS FOR SUMMARIZATION/ANALYSIS/REVIEW:
+- You MUST read the content from the file at /tmp/probe/runs/sizes/home/.claude/projects/-tmp-probe-runs-sizes-ws/00000000-0000-0000-0000-000000000000/tool-results/mcp-probe-big-1797137235090-yze390.txt in sequential chunks until 100% of the content has been read.
+- If you receive truncation warnings when reading the file, reduce the chunk size until you have read 100% of the content without truncation.
+- Before producing ANY summary or analysis, you MUST explicitly describe what portion of the content you have read. ***If you did not read the entire content, you MUST explicitly state this.***
+- If after a few attempts you cannot read the file (file not found, lines too long for Read's offset/limit, no shell access), STOP retrying. Summarize what you were able to read, explicitly state which portion you could not read and why, and proceed.
+
+
+--- call mcp__probe__bigmeta {"n": 120000} -> tool_result is_error=None, 120000 characters ---
+line 000000 the quick brown fox jumps over the lazy dog
+line 000001 the quick brown fox jumps over the lazy dog
+line 000002 the quick brown fox jumps over the lazy dog
+line 000003 the quick brown fox jumps over the lazy dog
+line 000004 the quick brown fox jump
+[... 119540 characters left out of this capture ...]
+quick brown fox jumps over the lazy dog
+line 002140 the quick brown fox jumps over the lazy dog
+line 002141 the quick brown fox jumps over the lazy dog
+line 002142 the quick brown fox jumps over the l
+
+--- call mcp__probe__bigmeta {"n": 60000} -> tool_result is_error=None, 60000 characters ---
+line 000000 the quick brown fox jumps over the lazy dog
+line 000001 the quick brown fox jumps over the lazy dog
+line 000002 the quick brown fox jumps over the lazy dog
+line 000003 the quick brown fox jumps over the lazy dog
+line 000004 the quick brown fox jump
+[... 59540 characters left out of this capture ...]
+azy dog
+line 001068 the quick brown fox jumps over the lazy dog
+line 001069 the quick brown fox jumps over the lazy dog
+line 001070 the quick brown fox jumps over the lazy dog
+line 001071 the quick br
+
+--- call mcp__probe__bigmeta {"n": 250000} -> tool_result is_error=None, 2218 characters ---
+<persisted-output>
+Output too large (244.1KB). Full output saved to: /tmp/probe/runs/sizes/home/.claude/projects/-tmp-probe-runs-sizes-ws/00000000-0000-0000-0000-000000000000/tool-results/toolu_stub0006.txt
+
+Preview (first 2KB):
+line 000000 the quick bro
+[... 1758 characters left out of this capture ...]
+lazy dog
+line 000032 the quick brown fox jumps over the lazy dog
+line 000033 the quick brown fox jumps over the lazy dog
+line 000034 the quick brown fox jumps over the lazy dog
+...
+</persisted-output>
+
+===== run sizes2 (server tool bigmeta has _meta anthropic/maxResultSizeChars=900000) =====
+
+--- call mcp__probe__big {"n": 50000} -> tool_result is_error=None, 50000 characters ---
+line 000000 the quick brown fox jumps over the lazy dog
+line 000001 the quick brown fox jumps over the lazy dog
+line 000002 the quick brown fox jumps over the lazy dog
+line 000003 the quick brown fox jumps over the lazy dog
+line 000004 the quick brown fox jump
+[... 49540 characters left out of this capture ...]
+quick brown fox jumps over the lazy dog
+line 000890 the quick brown fox jumps over the lazy dog
+line 000891 the quick brown fox jumps over the lazy dog
+line 000892 the quick brown fox jumps over the l
+
+--- call mcp__probe__big {"n": 50001} -> tool_result is_error=None, 2219 characters ---
+<persisted-output>
+Output too large (48.8KB). Full output saved to: /tmp/probe/runs/sizes2/home/.claude/projects/-tmp-probe-runs-sizes2-ws/00000000-0000-0000-0000-000000000000/tool-results/toolu_stub0002.txt
+
+Preview (first 2KB):
+line 000000 the quick br
+[... 1759 characters left out of this capture ...]
+lazy dog
+line 000032 the quick brown fox jumps over the lazy dog
+line 000033 the quick brown fox jumps over the lazy dog
+line 000034 the quick brown fox jumps over the lazy dog
+...
+</persisted-output>
+
+--- call mcp__probe__bigmeta {"n": 480000} -> tool_result is_error=None, 480000 characters ---
+line 000000 the quick brown fox jumps over the lazy dog
+line 000001 the quick brown fox jumps over the lazy dog
+line 000002 the quick brown fox jumps over the lazy dog
+line 000003 the quick brown fox jumps over the lazy dog
+line 000004 the quick brown fox jump
+[... 479540 characters left out of this capture ...]
+azy dog
+line 008568 the quick brown fox jumps over the lazy dog
+line 008569 the quick brown fox jumps over the lazy dog
+line 008570 the quick brown fox jumps over the lazy dog
+line 008571 the quick br
+
+--- call mcp__probe__bigmeta {"n": 500000} -> tool_result is_error=None, 500000 characters ---
+line 000000 the quick brown fox jumps over the lazy dog
+line 000001 the quick brown fox jumps over the lazy dog
+line 000002 the quick brown fox jumps over the lazy dog
+line 000003 the quick brown fox jumps over the lazy dog
+line 000004 the quick brown fox jump
+[... 499540 characters left out of this capture ...]
+line 008925 the quick brown fox jumps over the lazy dog
+line 008926 the quick brown fox jumps over the lazy dog
+line 008927 the quick brown fox jumps over the lazy dog
+line 008928 the quick brown fox 
+
+--- call mcp__probe__bigmeta {"n": 500001} -> tool_result is_error=None, 2220 characters ---
+<persisted-output>
+Output too large (488.3KB). Full output saved to: /tmp/probe/runs/sizes2/home/.claude/projects/-tmp-probe-runs-sizes2-ws/00000000-0000-0000-0000-000000000000/tool-results/toolu_stub0005.txt
+
+Preview (first 2KB):
+line 000000 the quick b
+[... 1760 characters left out of this capture ...]
+lazy dog
+line 000032 the quick brown fox jumps over the lazy dog
+line 000033 the quick brown fox jumps over the lazy dog
+line 000034 the quick brown fox jumps over the lazy dog
+...
+</persisted-output>

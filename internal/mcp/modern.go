@@ -311,8 +311,10 @@ func (c *Client) adoptModern(res *discoverResult) {
 		HasPrompts:      len(caps.Prompts) > 0,
 		HasResources:    len(caps.Resources) > 0,
 		HasChannel:      len(caps.Experimental[ChannelCapability]) > 0,
-		Modern:          true,
-		HasSkills:       len(caps.Extensions[SkillsExtension]) > 0,
+
+		HasChannelPermission: len(caps.Experimental[ChannelPermissionCapability]) > 0,
+		Modern:               true,
+		HasSkills:            len(caps.Extensions[SkillsExtension]) > 0,
 	}
 	c.t.setProtocolVersion(ModernProtocolVersion)
 	subs := map[string]any{}

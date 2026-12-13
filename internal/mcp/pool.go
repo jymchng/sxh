@@ -522,6 +522,24 @@ func (p *Pool) Client(ctx context.Context, workspace, name string) (*Client, err
 	return c, err
 }
 
+// Notify sends a notification to a server that is connected; it does
+// not connect one. It reports whether the notification was handed to
+// the connection.
+func (p *Pool) Notify(workspace, name, method string, params any) bool {
+	e := p.entry(workspace, name)
+	if e == nil {
+		return false
+	}
+	e.mu.Lock()
+	c, connected := e.client, e.state.Status == StatusConnected
+	e.mu.Unlock()
+	if c == nil || !connected {
+		return false
+	}
+	c.Notify(method, params)
+	return true
+}
+
 // Restart drops the connection (and the child process) and connects
 // again immediately, ignoring any backoff.
 func (p *Pool) Restart(ctx context.Context, workspace, name string) (State, error) {

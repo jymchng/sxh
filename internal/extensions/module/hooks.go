@@ -40,6 +40,12 @@ const (
 	// turn more times in a row than the cap allows; the block was
 	// overridden. Payload: {turn_id, blocks, message}.
 	EventHookStopOverridden = "hook.stop_overridden"
+	// EventHookTerminalSequence (ephemeral): a hook's JSON output asked
+	// for a terminal escape sequence (terminalSequence: a window title,
+	// a desktop notification, a bell). Payload: {sequence, event,
+	// turn_id?}; sequence passed the daemon's check and is written to
+	// the terminal as it is. Feature "hook_terminal_sequence".
+	EventHookTerminalSequence = "hook.terminal_sequence"
 	// EventSkillLoaded (durable): the model loaded a skill. Payload:
 	// {name, path, turn_id, call_id}.
 	EventSkillLoaded = "skill.loaded"
@@ -104,6 +110,16 @@ func (m *Module) record(sessionID, turnID, tool, callID string, o hooks.Outcome)
 	// turn context.
 	if err := m.app.Events().Durable(context.Background(), sessionID, EventHookExecuted, payload); err != nil {
 		m.app.Logger().Warn("extensions: hook.executed not recorded", "err", err)
+	}
+	if o.TerminalSequence != "" {
+		// The hook's terminalSequence, already checked against Claude
+		// Code's list (OSC 0, 1, 2, 9, 99, 777 and BEL): each attached
+		// terminal client writes it as it is.
+		seq := map[string]any{"sequence": o.TerminalSequence, "event": o.Hook.Event}
+		if turnID != "" {
+			seq["turn_id"] = turnID
+		}
+		m.app.Events().Ephemeral(context.Background(), sessionID, EventHookTerminalSequence, seq)
 	}
 }
 
@@ -524,15 +540,7 @@ func (m *Module) onTurnStart(ctx context.Context, t application.TurnStart) (appl
 	case first && len(hooks.Select(snap.hooks, hooks.SessionStart, "")) > 0:
 		// The current turn may not be stored yet (a fresh submit is
 		// inserted after the hooks ran), so look for any other turn.
-		source := "startup"
-		if turns, err := m.app.TurnList(ctx, t.SessionID, 2); err == nil {
-			for _, tr := range turns {
-				if tr.ID != t.TurnID {
-					source = "resume" // earlier turns: the daemon restarted
-					break
-				}
-			}
-		}
+		source := m.sessionStartSource(ctx, t)
 		hr := hr
 		hr.cannotBlock = "SessionStart hooks cannot block"
 		res := m.run(ctx, snap, hr, hooks.SessionStart, source, t.WorkspacePath, m.sessionStartPayload(ctx, t, source))
@@ -664,7 +672,7 @@ func (m *Module) userPromptSubmit(ctx context.Context, snap *snapshot, t applica
 	}
 	m.applySessionHookFields(ctx, t, res)
 	if res.Blocked {
-		return application.TurnStartDecision{Block: true, Reason: res.Reason}
+		return application.TurnStartDecision{Block: true, Reason: promptBlockedText(res, t)}
 	}
 	return application.TurnStartDecision{AdditionalContext: strings.Join(hookTexts(hooks.UserPromptSubmit, "", res), "\n\n")}
 }
@@ -710,6 +718,9 @@ func (m *Module) onPermissionRequested(ctx context.Context, env events.Envelope)
 	if p.ID == "" {
 		return
 	}
+	// Nobody answered: the prompt waits for a client, and the session's
+	// channel servers that relay permissions may answer it too.
+	m.relayPermission(ctx, snap, env.SessionID, p.ID, p.Tool, p.Summary, p.Input)
 	m.notifyPermissionPrompt(ctx, snap, env.SessionID, p.ID, p.TurnID, p.Tool)
 }
 
@@ -886,7 +897,11 @@ func (m *Module) RunPostCompact(ctx context.Context, sessionID, turnID, trigger,
 	}
 	m.mu.Unlock()
 	snap := m.sessionView(ctx, sessionID)
-	if snap == nil || snap.off || len(hooks.Select(snap.hooks, hooks.PostCompact, trigger)) == 0 {
+	if snap == nil || snap.off {
+		return
+	}
+	m.sessionStartAfterCompact(ctx, snap, sessionID, turnID)
+	if len(hooks.Select(snap.hooks, hooks.PostCompact, trigger)) == 0 {
 		return
 	}
 	m.run(ctx, snap, hookRun{log: sessionID, turnID: turnID, cannotBlock: "PostCompact hooks cannot block"},
