@@ -22,9 +22,6 @@ func TestArgsFromEnv(t *testing.T) {
 			t.Fatalf("%q: got %q %v", args, got, err)
 		}
 	}
-	if _, err := parseFlags([]string{"--model", "m", "--args-from-env"}, nil); err == nil || err.Error() != "error: unknown option '--args-from-env'" {
-		t.Fatalf("later on the line: %v", err)
-	}
 	// Not a JSON list of strings: nothing starts.
 	for _, v := range []string{"", "nope", `{"a":1}`, `[1,2]`, "null"} {
 		t.Setenv("CLAUDE_CODE_ARGS_FROM_ENV", v)

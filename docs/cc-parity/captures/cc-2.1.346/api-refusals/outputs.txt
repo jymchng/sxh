@@ -4,3 +4,6 @@
 403-ip-2.1.346 (exit=1): API Error: 403 Your IP address is not allowed to access this API.
 403-key-2.1.346 (exit=1): API Error: 403 This API key is not permitted to use this model.
 403-plain-2.1.346 (exit=1): Failed to authenticate. API Error: 403 Forbidden by the gateway
+403-openai-style-2.1.346 (exit=1): Failed to authenticate. API Error: 403 Your IP address is blocked by policy.
+403-message-only-2.1.346 (exit=1): Failed to authenticate. API Error: 403 blocked by policy
+403-perm-error-keyword-2.1.346 (exit=1): Failed to authenticate. API Error: 403 Request not allowed

@@ -30,8 +30,6 @@ import (
 //     2026-12-10).
 //   - Request.Safeguards (OWN-030): in auto mode, the classifier context
 //     of the "safeguards" field that goes with the afk-mode beta.
-//
-// Feature "request_metadata".
 
 // RequestMetaModuleName is the module's name.
 const RequestMetaModuleName = "request_metadata"

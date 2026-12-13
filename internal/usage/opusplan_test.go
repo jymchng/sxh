@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/usage"
 	"github.com/sxh-io/sxh/pkg/client"
 )
 
@@ -52,5 +53,42 @@ func TestOpusPlanNeedsThePair(t *testing.T) {
 	_, err := e.c.SessionConfigure(context.Background(), e.sid, client.ConfigureOptions{Model: client.String("opusplan")})
 	if err == nil || !strings.Contains(err.Error(), `needs a model with the alias "opus"`) {
 		t.Fatalf("err %v", err)
+	}
+}
+
+// D345-28 (Claude Code 2.1.345): an `opusplan` row of modelPicker shows
+// in the model list, with its label, and choosing it works.
+func TestOpusPlanPickerRow(t *testing.T) {
+	e := start(t, func(c *config.Config) {
+		p := c.Providers.Registry["fake"]
+		p.Models = []config.ModelConfig{
+			{ID: "sxh-fake-1"},
+			{ID: "fake-big", Aliases: []string{"opus"}},
+			{ID: "fake-mid", Aliases: []string{"sonnet"}},
+		}
+		c.Providers.Registry["fake"] = p
+	})
+	ctx := context.Background()
+	e.sessionSettings(t, map[string]any{"modelPicker": map[string]any{"options": []any{
+		map[string]any{"model": "opusplan", "label": "Opus to plan", "description": "Opus plans, Sonnet does the work"},
+	}}})
+	l, err := usage.FromServices(e.d.App).ModelList(ctx, e.sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l.Picker == nil || len(l.Picker.Options) != 1 || l.Picker.Options[0].Model != "opusplan" {
+		t.Fatalf("picker %+v", l.Picker)
+	}
+	row := l.Models[len(l.Models)-1]
+	if row.Model != "opusplan" || row.Display != "Opus to plan" || row.Description != "Opus plans, Sonnet does the work" || row.Source != "picker" {
+		t.Fatalf("row %+v", row)
+	}
+	if _, err := e.c.SessionConfigure(ctx, e.sid, client.ConfigureOptions{Model: client.String(row.Model)}); err != nil {
+		t.Fatalf("choosing the row: %v", err)
+	}
+	e.runTurn(t, "work", client.SubmitOptions{})
+	reqs := e.d.Fake().Requests()
+	if m := reqs[len(reqs)-1].Model; m != "fake-mid" {
+		t.Fatalf("the row runs %q outside plan mode, want fake-mid", m)
 	}
 }

@@ -362,7 +362,7 @@ var noService = map[string]string{
 	"initialize-fields":                  "sxh has no SDK host process protocol; clients talk to sxh-daemon over its socket or HTTP transport (docs/protocol.md)",
 	"managed-settings-in-initialize":     "sxh has no SDK host process protocol; managed settings are /etc/sxh/managed-settings.json",
 	"hold-repository-while-parked":       "sxh has no SDK host process protocol",
-	"args-from-env":                      "sxh has no self-hosted runner; give the options on the command line",
+	"args-from-env":                      "--args-from-env counts only as the first argument (argsenv.go); here it does nothing",
 	"checkout-stand-in":                  "sxh has no self-hosted runner",
 	"stand-in-rules-from-checkout":       "sxh has no self-hosted runner",
 	"host-keeps-route":                   "sxh has no self-hosted runner",
