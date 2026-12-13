@@ -818,7 +818,29 @@ func (m *Module) permissionHooks(ctx context.Context, snap *snapshot, sessionID,
 	}
 	res := m.run(ctx, snap, hookRun{log: sessionID, turnID: turnID, tool: tool}, hooks.PermissionRequest, tool, snap.workspace,
 		hooks.Payload{SessionID: sessionID, TurnID: turnID, ToolName: tool, ToolInput: input, PermissionSuggestions: suggestions})
-	return permissionAnswerOf(res)
+	ans := permissionAnswerOf(res, m.autoDecides(ctx, sessionID))
+	if ans.allowIgnored {
+		m.hookRow(ctx, hookRun{log: sessionID, turnID: turnID}, map[string]any{
+			"subtype": "hook_allow_ignored", "text": HookAllowIgnoredText, "level": "warning"})
+	}
+	return ans
+}
+
+// autoDecides reports whether auto mode decides the session's prompts:
+// the auto mode, or plan mode that sends its prompts to the classifier.
+func (m *Module) autoDecides(ctx context.Context, sessionID string) bool {
+	mode, _, err := m.app.PermissionMode(ctx, sessionID)
+	if err != nil {
+		return false
+	}
+	if mode == permissions.ModeAuto {
+		return true
+	}
+	if mode != permissions.ModePlan {
+		return false
+	}
+	sess, err := m.app.SessionGet(ctx, sessionID)
+	return err == nil && m.app.AutoModeState(ctx, sess).PlanUsesAuto
 }
 
 // permissionSuggestions are Claude Code's permission_suggestions of a

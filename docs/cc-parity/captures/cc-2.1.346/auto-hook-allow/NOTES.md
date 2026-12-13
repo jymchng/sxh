@@ -54,3 +54,39 @@ classifier request reaches a gateway in 2.1.346.
 
 sxh: `internal/permissions/hookdecision.go` (`applyHookDecision`),
 `tools.HookDecision.Frontmatter`, test `TestHookAllowInAutoMode`.
+
+## PermissionRequest hooks of a command in auto mode (S346-16, OWN-027)
+
+Measured 2026-12-13 (Opus takeover), same setup, own stub on a free
+port. `~/.claude/commands/hookcmd.md` declares in its frontmatter a
+`PermissionRequest` hook (matcher `Bash`) that logs its run and prints
+`{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}`;
+the user settings hold `{"permissions":{"ask":["Bash"]}}`; the prompt is
+`/hookcmd`.
+
+| Mode | Hook ran | Marker written | Result |
+| --- | --- | --- | --- |
+| `default` | yes | **yes** | exit 0 |
+| `auto` | yes | no | `permission_denials` has the call; the model reads "Claude requested permissions to use Bash, but you haven't granted it yet." |
+
+In auto mode the stream (`--output-format stream-json --verbose`)
+carries, before the denial, a system message
+(`permission-request-frontmatter-auto.jsonl`, ids replaced):
+
+    {"type":"system","subtype":"informational","content":"Auto mode ignored an approval from a skill's, command's, agent's, or plugin's hook. A hook in settings can still answer most prompts.","level":"warning","tag":"hook_allow_ignored",…}
+
+The same run with a frontmatter `PreToolUse` hook (`/hookpre`) gives no
+such message: the classifier decides and blocks
+(`decision_reason_type: classifier`). So the warning goes with an
+ignored `PermissionRequest` allow. Whether it repeats for each ignored
+allow of a session was not measured. The runner's line "Please report
+this warning to Anthropic support: in auto mode, a hook from a skill,
+command, agent, or plugin approved a permission request…" belongs to
+the self-hosted runner (n.a.).
+
+sxh: `internal/extensions/module/hooks_permission.go`
+(`permissionAnswerOf`, `HookAllowIgnoredText`), `hooks.go`
+(`permissionHooks`, `autoDecides`: auto mode, or plan mode that uses
+the classifier); the warning is a system row (`level: "warning"`,
+`subtype: "hook_allow_ignored"`) drawn as a `⚠` line; test
+`TestPermissionRequestAllowInAutoMode`.

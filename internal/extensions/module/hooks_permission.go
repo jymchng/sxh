@@ -20,7 +20,20 @@ type permissionAnswer struct {
 	updatedInput       json.RawMessage
 	updatedPermissions json.RawMessage
 	interrupt          bool
+	// allowIgnored: in auto mode the allow of a skill's, a command's or
+	// an agent's hook was ignored (Claude Code 2.1.345).
+	allowIgnored bool
 }
+
+// HookAllowIgnoredText is Claude Code 2.1.346's warning when auto mode
+// ignores a PermissionRequest hook's allow because a skill, a command
+// or an agent declares the hook (system message, level warning, tag
+// hook_allow_ignored; docs/cc-parity/captures/cc-2.1.346/auto-hook-allow).
+const HookAllowIgnoredText = "Auto mode ignored an approval from a skill's, command's, agent's, or plugin's hook. A hook in settings can still answer most prompts."
+
+// frontmatterHook reports whether a skill, a command or an agent
+// declares the hook in its frontmatter.
+func frontmatterHook(h hooks.Hook) bool { return h.Scope == "session" || h.Skill != "" }
 
 // DeniedByPermissionRequestHook is Claude Code's message of a hook's
 // deny without a message.
@@ -30,8 +43,12 @@ const DeniedByPermissionRequestHook = "Permission denied by PermissionRequest ho
 // Claude Code 2.1.337 does: a block or a deny wins, with the hook's
 // message ("Permission denied by PermissionRequest hook" without one),
 // and interrupt stops the turn; an allow may bring updatedInput and
-// updatedPermissions.
-func permissionAnswerOf(res hooks.Result) permissionAnswer {
+// updatedPermissions. With auto set (auto mode decides the session's
+// prompts) the allow of a hook that a skill, a command or an agent
+// declares is ignored, as in Claude Code 2.1.345; hooks of the settings
+// and of plugins still approve (live probe on 2.1.346).
+func permissionAnswerOf(res hooks.Result, auto bool) permissionAnswer {
+	ignored := false
 	for _, o := range res.Outcomes {
 		if o.Blocked || o.Decision == "deny" {
 			note := o.Message
@@ -46,15 +63,19 @@ func permissionAnswerOf(res hooks.Result) permissionAnswer {
 	}
 	for _, o := range res.Outcomes {
 		if o.Decision == "allow" || o.Decision == "approve" {
+			if auto && frontmatterHook(o.Hook) {
+				ignored = true
+				continue
+			}
 			note := o.Message
 			if note == "" {
 				note = "approved by a PermissionRequest hook"
 			}
 			return permissionAnswer{decided: true, approved: true, note: note,
-				updatedInput: o.UpdatedInput, updatedPermissions: o.UpdatedPermissions}
+				updatedInput: o.UpdatedInput, updatedPermissions: o.UpdatedPermissions, allowIgnored: ignored}
 		}
 	}
-	return permissionAnswer{}
+	return permissionAnswer{allowIgnored: ignored}
 }
 
 // applyPermissionUpdates applies a hook's updatedPermissions (Claude
