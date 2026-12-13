@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.1.88 — 2026-12-13 — Gap wave against Claude Code 2.1.346: MCP events and the channel permission relay, holdsTools and the gated bundled skills, gateway metadata and auto-mode safeguards, iTerm2 panes, processWrapper, the /code-review rewrite, /plan for review, linear mode as screen-reader mode, fleet flags and IDE extension install
 
 - **A plugin's forked skill does not fall back to another agent** (S346-21, EXT-04). A `context: fork` skill of a plugin that names an agent of its own plugin is refused when that agent is not loaded (`Skill <x> did not run: it needs its plugin's agent '<a>', which is not loaded, and it won't fall back to another agent. …`, with Claude Code's bare-mode hint) or when the plugin's file for it is invalid (`…the definition of its agent '<a>' is invalid. Fix it and start a new session.`). Any other missing agent still runs on general-purpose with the note.
 - **`sxh plugin details` lists hook events and the kinds' notes** (S346-20). The inventory shows `Hooks (n)  <events>  (harness-only — no model context cost)` and `MCP servers (n)  <names>  (tool schemas resolved at runtime; not counted)`, and the cost table lists skills, agents, then commands, as Claude Code 2.1.346.
