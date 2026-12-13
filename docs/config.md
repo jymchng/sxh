@@ -63,6 +63,21 @@ as Claude Code's `user < project < local < flag < policy`.
   it is the managed scope alone when no managed file exists; under
   managed files it is left out unless they set
   `parentSettingsBehavior: "merge"` (then it merges under them).
+- **A managed source is read value by value** (as Claude Code). A user,
+  project or local file with a schema error is skipped whole; a managed
+  file, a drop-in or `--managed-settings` never is, so a typo cannot
+  drop the policy. A switch that can only restrict takes its
+  restrictive value (`allowManagedHooksOnly` true,
+  `permissions.disableBypassPermissionsMode` "disable",
+  `enableAllProjectMcpServers` false, `sandbox.enabled` true, …); a
+  block that should be an object and is not gives every such switch
+  below it that value; an allowlist (`availableModels`,
+  `allowedMcpServers`, `strictKnownMarketplaces`, …) becomes empty;
+  `permissions.allow`, `additionalDirectories` and `defaultMode` are
+  withheld while `deny` or `ask` beside them cannot be read (the same
+  for `autoMode` and the sandbox's network and filesystem lists); any
+  other invalid field is ignored alone. `sxh doctor` and `/status` list
+  each repair as a warning.
 
 ## Merging
 

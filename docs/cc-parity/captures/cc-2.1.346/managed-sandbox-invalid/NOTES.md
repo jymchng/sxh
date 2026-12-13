@@ -58,11 +58,8 @@ settings".
 
 ## Beyond the sandbox object
 
-Other managed keys are read value by value too in 2.1.346:
-`permissions.deny: "deny" was present but invalid (expected array) and was ignored; it cannot take effect until it is fixed.`,
-`model: Failed schema validation. This field was ignored.` sxh still
-skips a managed file for such a value (reported to the integration
-owner; not part of D345-38).
+Every other managed key is read value by value too: see
+../managed-invalid-values/NOTES.md (sxh: `internal/settings/managed_tolerant.go`).
 
 ## Writable managed files (09:36)
 
