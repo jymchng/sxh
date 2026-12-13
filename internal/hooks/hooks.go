@@ -438,8 +438,14 @@ type Payload struct {
 	// "bypassPermissions"), on turn-scoped events.
 	PermissionMode string `json:"permission_mode,omitempty"`
 	// Effort is {"level": …} on tool and Stop events.
-	Effort        *Effort `json:"effort,omitempty"`
-	HookEventName string  `json:"hook_event_name"`
+	Effort *Effort `json:"effort,omitempty"`
+	// Model is the model id and ContextWindow its window, on the events
+	// that carry effort (Claude Code 2.1.345: tool, permission and Stop
+	// hooks). SessionStart has model alone, at an interactive startup
+	// and after a compaction.
+	Model         string         `json:"model,omitempty"`
+	ContextWindow *ContextWindow `json:"context_window,omitempty"`
+	HookEventName string         `json:"hook_event_name"`
 	// PreToolUse / PostToolUse.
 	ToolName     string          `json:"tool_name,omitempty"`
 	ToolInput    json.RawMessage `json:"tool_input,omitempty"`
@@ -462,10 +468,12 @@ type Payload struct {
 	SecondsSinceLastResponse *int64   `json:"seconds_since_last_response,omitempty"`
 	PromptCacheLikelyExpired *bool    `json:"prompt_cache_likely_expired,omitempty"`
 	EstimatedCacheWriteUSD   *float64 `json:"estimated_cache_write_usd,omitempty"`
-	// SessionStart ("startup"|"resume") and ConfigChange
-	// ("user_settings"|"project_settings"|"local_settings"|
-	// "policy_settings"|"skills").
+	// SessionStart ("startup"|"resume"|"fork"|"clear"|"compact") and
+	// ConfigChange ("user_settings"|"project_settings"|
+	// "local_settings"|"policy_settings"|"skills").
 	Source string `json:"source,omitempty"`
+	// SessionStart: the session's title, when it has one.
+	SessionTitle string `json:"session_title,omitempty"`
 	// PreCompact and PostCompact ("manual"|"auto").
 	Trigger string `json:"trigger,omitempty"`
 	// PreCompact: the user's compaction instructions (JSON null when
@@ -548,6 +556,11 @@ type Payload struct {
 	Index     *int    `json:"index,omitempty"`
 	Final     *bool   `json:"final,omitempty"`
 	Delta     *string `json:"delta,omitempty"`
+}
+
+// ContextWindow is the context_window field of a hook input.
+type ContextWindow struct {
+	ContextWindowSize int64 `json:"context_window_size"`
 }
 
 // Effort is the effort field of a hook input.

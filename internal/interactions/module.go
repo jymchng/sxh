@@ -9,9 +9,11 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/domain/event"
+	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
@@ -278,6 +280,7 @@ func (m *Module) askQuestion(ctx context.Context, input json.RawMessage) (tools.
 	if err != nil {
 		return errResult("invalid AskUserQuestion input: %v", err), nil
 	}
+	asked := time.Now()
 	out, err := m.svc.Ask(ctx, Request{SessionID: call.SessionID, TurnID: call.TurnID, CallID: call.CallID, Kind: KindQuestion, Payload: payload})
 	if err != nil {
 		if ctx.Err() != nil {
@@ -285,7 +288,9 @@ func (m *Module) askQuestion(ctx context.Context, input json.RawMessage) (tools.
 		}
 		return errResult("could not ask the user: %v", err), nil
 	}
-	data := map[string]any{"interaction_id": out.Interaction.ID, "state": out.State}
+	// wait_ms is the time the dialog was open: Claude Code's hooks get a
+	// duration_ms without it.
+	data := map[string]any{"interaction_id": out.Interaction.ID, "state": out.State, "wait_ms": time.Since(asked).Milliseconds()}
 	switch out.State {
 	case sqlite.InteractionAnswered:
 		var a QuestionAnswer
@@ -313,7 +318,64 @@ func (m *Module) askQuestion(ctx context.Context, input json.RawMessage) (tools.
 	case sqlite.InteractionExpired:
 		return tools.Result{Output: "Nobody answered the questions in time. Continue with your best judgment and state the assumptions you make.", Data: data, IsError: true}, nil
 	}
-	return tools.Result{Output: "The user declined to answer the questions. Do not ask them again right away; continue with what you know or ask what they want instead.", Data: data, IsError: true}, nil
+	return m.questionDeclined(ctx, call.SessionID, p, out, data), nil
+}
+
+// ReasonChatAboutThis is the interaction.cancel reason of a question
+// dialog's "Chat about this" row: the model is told the user wants to
+// clarify the questions, and the turn goes on.
+const ReasonChatAboutThis = "chat about this"
+
+// questionDeclined is AskUserQuestion's result when the questions were
+// declined, as Claude Code 2.1.337 gives it. Esc rejects the call and
+// interrupts the turn (tools.UserRejected: no further model request, so
+// no Stop hook); "Chat about this" rejects it with the user's wish to
+// clarify and the model answers. Neither is a tool failure: the call
+// did not run, so no PostToolUse or PostToolUseFailure hook follows. A
+// subagent's turn goes on with Claude Code's subagent wording, and a
+// hook's or a permission prompt tool's refusal keeps its reason.
+func (m *Module) questionDeclined(ctx context.Context, sessionID string, p QuestionPayload, out Outcome, data map[string]any) tools.Result {
+	if strings.HasPrefix(out.By, "hook:") || strings.HasPrefix(out.By, "tool:") {
+		text := "The user declined to answer the questions. Do not ask them again right away; continue with what you know or ask what they want instead."
+		if note := strings.TrimSpace(out.Note); note != "" && note != ReasonDeclined {
+			text = note
+		}
+		return tools.Result{Output: text, Data: data, IsError: true}
+	}
+	sub := false
+	if sess, err := m.app.SessionGet(ctx, sessionID); err == nil && sess.Kind == session.KindSubagent {
+		sub = true
+	}
+	switch {
+	case out.Note == ReasonChatAboutThis && sub:
+		return tools.Result{Output: SubagentDeniedSaid + ClarifyText(p), Data: data, IsError: true, NotRun: true}
+	case out.Note == ReasonChatAboutThis:
+		return tools.Result{Output: PlanRejectedSaid + ClarifyText(p), Data: data, IsError: true, NotRun: true}
+	case sub:
+		return tools.Result{Output: SubagentDenied, Data: data, IsError: true, NotRun: true}
+	}
+	return tools.Result{Output: PlanRejected, Data: data, IsError: true, NotRun: true}
+}
+
+// Claude Code 2.1.337's results of a call refused in a subagent.
+const (
+	SubagentDenied     = "Permission for this tool use was denied. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). Try a different approach or report the limitation to complete your task."
+	SubagentDeniedSaid = "Permission for this tool use was denied. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). The user said:\n"
+)
+
+// ClarifyText is what Claude Code 2.1.337 tells the model when the user
+// chose "Chat about this" on a question dialog.
+func ClarifyText(p QuestionPayload) string {
+	var b strings.Builder
+	b.WriteString("The user wants to clarify these questions.\n" +
+		"    This means they may have additional information, context or questions for you.\n" +
+		"    Take their response into account and then reformulate the questions if appropriate.\n" +
+		"    Start by asking them what they would like to clarify.\n\n" +
+		"    Questions asked:")
+	for _, q := range p.Questions {
+		b.WriteString("\n- \"" + q.Question + "\"\n  (No answer provided)")
+	}
+	return b.String()
 }
 
 // exitPlanMode implements ExitPlanMode.

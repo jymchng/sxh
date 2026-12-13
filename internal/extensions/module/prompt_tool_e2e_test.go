@@ -121,3 +121,45 @@ func TestNonInteractiveQuestionsAndPlans(t *testing.T) {
 		t.Fatal("the prompt tool's answer did not reach the model")
 	}
 }
+
+// TestPromptToolLeavesUserInteractionTools (08-mcp; Claude Code
+// 2.1.337): a tool that needs the person (_meta
+// "anthropic/requiresUserInteraction") is not answered by the
+// permission prompt tool: its prompt waits for a client.
+func TestPromptToolLeavesUserInteractionTools(t *testing.T) {
+	t.Parallel()
+	e := ext10Env(t, false, func(c *config.Config) {
+		srv := c.MCP.Servers["test"]
+		if srv.Env == nil {
+			srv.Env = map[string]string{}
+		}
+		srv.Env["MCPTEST_PERMISSION_TOOL"] = "1"
+		c.MCP.Servers["test"] = srv
+	})
+	ctx := context.Background()
+	sid := e.session(e.c, "admin")
+	if err := e.c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "permission_prompt_tool": "mcp__test__permission"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	e.d.Fake().SetSteps(
+		fake.ToolCallStep{CallID: "c1", Tool: "mcp__test__interactive", Args: json.RawMessage(`{}`)},
+		fake.TextStep{Chunks: []string{"done"}},
+	)
+	tr := e.submit(sid, "go")
+	var id string
+	waitFor(t, "the interactive tool's prompt", func() bool {
+		a := pendingApproval(t, e, sid)
+		id = a.ID
+		return a.Tool == "mcp__test__interactive"
+	})
+	if _, err := e.c.PermissionDecide(ctx, id, true, ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.waitTurn(sid, tr.ID); got.Status != "COMPLETED" {
+		t.Fatalf("turn = %s (%s)", got.Status, got.Error)
+	}
+	reqs := e.d.Fake().Requests()
+	if all := reqText(reqs[len(reqs)-1]); !strings.Contains(all, "interactive ran") {
+		t.Fatalf("the tool did not run:\n%s", all)
+	}
+}

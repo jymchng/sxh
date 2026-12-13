@@ -1,0 +1,4 @@
+{"request": 23, "messages": 2, "tail": []}
+{"request": 24, "messages": 4, "tail": [{"index": 2, "role": "assistant", "blocks": ["tool_use:Bash"]}, {"index": 3, "role": "user", "blocks": ["tool_result"]}]}
+{"request": 25, "messages": 6, "tail": [{"index": 2, "role": "assistant", "blocks": ["tool_use:Bash"]}, {"index": 3, "role": "user", "blocks": ["tool_result"]}, {"index": 4, "role": "assistant", "blocks": ["tool_use:Bash"]}, {"index": 5, "role": "user", "blocks": ["tool_result"]}]}
+{"request": 26, "messages": 8, "tail": [{"index": 2, "role": "assistant", "blocks": ["tool_use:Bash"]}, {"index": 3, "role": "user", "blocks": ["tool_result"]}, {"index": 4, "role": "assistant", "blocks": ["tool_use:Bash"]}, {"index": 5, "role": "user", "blocks": ["tool_result"]}, {"index": 6, "role": "assistant", "blocks": ["tool_use:Bash"]}, {"index": 7, "role": "user", "blocks": ["tool_result"]}]}

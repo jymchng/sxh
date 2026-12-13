@@ -9,9 +9,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/application"
+	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/hooks"
 	"github.com/sxh-io/sxh/internal/mcp"
@@ -31,6 +33,7 @@ const (
 func (m *Module) wireRunner(s *application.Services) {
 	r := m.runner
 	r.Enrich = m.enrichPayload
+	s.SetHookScriptLister(m.HookScriptPaths)
 	r.If = func(rule string, p hooks.Payload) bool {
 		def, _ := s.ToolDefinition(p.ToolName)
 		return permissions.HookIfMatches(rule, def, p.ToolName, p.ToolInput, p.Cwd)
@@ -86,6 +89,16 @@ func (m *Module) enrichPayload(ctx context.Context, event string, p *hooks.Paylo
 	if hooks.CarriesEffort(event) && p.Effort == nil {
 		if e := m.app.HookEffort(ctx, p.SessionID); e != "" {
 			p.Effort = &hooks.Effort{Level: e}
+		}
+	}
+	if hooks.CarriesEffort(event) && p.Model == "" {
+		// Claude Code 2.1.345: "model" (the id) and "context_window"
+		// {context_window_size} beside effort.
+		if provider, model := m.app.ModelSelection(sess); model != "" {
+			p.Model = model
+			if w := m.contextWindow(ctx, provider, model); w > 0 {
+				p.ContextWindow = &hooks.ContextWindow{ContextWindowSize: w}
+			}
 		}
 	}
 	if sess.Kind == session.KindSubagent && p.AgentID == "" {
@@ -237,11 +250,31 @@ func (m *Module) asyncHookDone(event string, p hooks.Payload, o hooks.Outcome) {
 	if o.SystemMessage != "" {
 		texts = append(texts, o.SystemMessage)
 	}
+	failed := !o.JSON && (o.Failed || o.TimedOut || o.ExitCode != 0)
 	switch {
 	case o.AdditionalContext != "" && o.JSON:
 		texts = append(texts, name+" hook additional context: "+o.AdditionalContext)
-	case !o.JSON && strings.TrimSpace(o.Stdout) != "" && o.ExitCode == 0:
-		texts = append(texts, name+" hook success: "+strings.TrimSpace(o.Stdout))
+	case failed && o.ExitCode == 2 && asyncReportEvents[event]:
+		// Claude Code 2.1.345: the model is told about a background
+		// hook that exited with code 2 (it blocked nothing).
+		texts = append(texts, name+asyncExit2Text+asyncStderr(o.Stderr))
+	}
+	if failed && p.SessionID != "" {
+		// A background hook that failed is shown to the user (Claude
+		// Code 2.1.345: "<name> hook failed", or "<name> hook reported
+		// a problem" for exit code 2, then its stderr).
+		stderr := strings.TrimSpace(nonEmpty(o.Stderr, o.Message))
+		row := map[string]any{
+			"hook_name": name, "hook_event": event, "async": true,
+			"command": clipText(o.Hook.Label(), maxEventCommand),
+			"stdout":  clipText(o.Stdout, 2000), "exit_code": o.ExitCode,
+		}
+		if o.ExitCode == 2 {
+			row["subtype"], row["text"], row["blocking_error"] = RowHookBlockingError, name+" hook reported a problem: "+stderr, stderr
+		} else {
+			row["subtype"], row["text"], row["stderr"] = RowHookNonBlockingError, name+" hook failed: "+stderr, stderr
+		}
+		m.hookRow(context.Background(), hookRun{log: p.SessionID, turnID: p.TurnID, callID: p.ToolUseID}, row)
 	}
 	if len(texts) == 0 {
 		return
@@ -380,6 +413,33 @@ func (m *Module) hookScripts(ctx context.Context, p hooks.Payload, h hooks.Hook)
 	return hooks.ScriptPaths(command, args, root, project, home)
 }
 
+// HookScriptPaths lists the script files (absolute, cleaned, sorted)
+// that the session's PreToolUse and PermissionRequest command hooks
+// run: what Claude Code 2.1.346's auto mode guards against the model's
+// own edits (D346-34; application.Services.HookScriptPaths).
+func (m *Module) HookScriptPaths(ctx context.Context, sessionID string) []string {
+	snap := m.sessionView(ctx, sessionID)
+	if snap == nil || snap.off {
+		return nil
+	}
+	seen := map[string]bool{}
+	var out []string
+	for _, h := range snap.hooks {
+		if (h.Event != hooks.PreToolUse && h.Event != hooks.PermissionRequest) || h.TypeOf() != config.HookCommand {
+			continue
+		}
+		for _, sp := range m.hookScripts(ctx, hooks.Payload{SessionID: sessionID, Cwd: snap.workspace}, h) {
+			p := filepath.Clean(sp.Path)
+			if !seen[p] {
+				seen[p] = true
+				out = append(out, p)
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
 // rewakeLimiter is the wake limit of the session's main session (a
 // subagent's hooks count with its main session's, as in Claude Code).
 func (m *Module) rewakeLimiter(ctx context.Context, sessionID string) *hooks.WakeLimiter {
@@ -424,7 +484,54 @@ func (m *Module) asyncNotice(_ context.Context, sessionID string) string {
 	texts := m.asyncNotes[sessionID]
 	delete(m.asyncNotes, sessionID)
 	m.mu.Unlock()
-	return strings.Join(texts, "\n\n")
+	return joinAsyncReports(texts)
+}
+
+// Background hook reports (Claude Code 2.1.346, probed).
+const (
+	// asyncExit2Text follows the hook's name in what the model is told
+	// about a background hook that exited with code 2.
+	asyncExit2Text = " hook ran in the background and exited with code 2, so it didn't block anything. Its stderr: "
+	// asyncReportBudget bounds the characters of the reports sent with
+	// one request (measured between 29,094 and 30,213); the rest are
+	// left out and counted.
+	asyncReportBudget = 30000
+	// asyncStderrMax is the longest stderr given whole; a longer one
+	// keeps asyncStderrKeep characters at each end.
+	asyncStderrMax  = 10000
+	asyncStderrKeep = 5000
+)
+
+// asyncReportEvents are the events whose background hooks report an
+// exit code 2 to the model.
+var asyncReportEvents = map[string]bool{hooks.PreToolUse: true, hooks.PostToolUse: true, hooks.PostToolUseFailure: true}
+
+// asyncStderr is a background hook's stderr as the model reads it.
+func asyncStderr(s string) string {
+	r := []rune(strings.TrimSpace(s))
+	if len(r) <= asyncStderrMax {
+		return string(r)
+	}
+	return string(r[:asyncStderrKeep]) + fmt.Sprintf("\n\n... [%d characters truncated] ...\n\n", len(r)-2*asyncStderrKeep) + string(r[len(r)-asyncStderrKeep:])
+}
+
+// joinAsyncReports joins the reports of one request: whole while they
+// fit asyncReportBudget, then "N more background hook reports were left
+// out." under the last one given.
+func joinAsyncReports(texts []string) string {
+	total, n := 0, 0
+	for _, t := range texts {
+		if n > 0 && total+len([]rune(t)) > asyncReportBudget {
+			break
+		}
+		total += len([]rune(t))
+		n++
+	}
+	out := strings.Join(texts[:n], "\n\n")
+	if left := len(texts) - n; left > 0 {
+		out += fmt.Sprintf("\n%d more background hook reports were left out.", left)
+	}
+	return out
 }
 
 // hookSubject is the subject of an event's hook name: the tool of the
