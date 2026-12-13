@@ -245,3 +245,30 @@ func TestRewindInterruptsARunningTurn(t *testing.T) {
 	g.key("2")
 	g.mustContain("Failed to restore the conversation:", "session_busy")
 }
+
+// TestRewindRestoreCounts (knowledge 14 "/rewind (Esc Esc) lists one row
+// per prompt"): with session.checkpoints' restore counts the rows read
+// as Claude Code's (`N files changed +A -R`, `<file> +A`, `, can't
+// restore N more`, `Code changes unknown`, `No code changes`) and the
+// confirmation `The code will be restored +A -R in <files>.`
+func TestRewindRestoreCounts(t *testing.T) {
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		row := func(id, input string, restore map[string]any) map[string]any {
+			return map[string]any{"turn_id": id, "input": input, "input_preview": input, "status": "COMPLETED", "has_prompt": true, "restore": restore}
+		}
+		l.Respond("session.checkpoints", map[string]any{"checkpoints": []map[string]any{
+			row("t1", "write a calculator", map[string]any{"files": []string{"calc.go", "calc_test.go", "parse.go"}, "added": 40, "removed": 3, "unrestorable": 2}),
+			row("t2", "run the tests", map[string]any{"files": []string{"parse.go"}, "added": 13}),
+			row("t3", "fix the parser", map[string]any{"files": []string{}, "unknown": true}),
+			row("t4", "say hi", map[string]any{"files": []string{}}),
+		}})
+	}, "session_rewind", "file_snapshots", "compaction")
+	f.send(tea.WindowSizeMsg{Width: 100, Height: 40})
+	f.command("/rewind")
+	f.mustContain("3 files changed +40 -3, can't restore 2 more", "parse.go +13", "Code changes unknown", "No code changes")
+	f.key("up")
+	f.key("up")
+	f.key("up")
+	f.key("enter") // write a calculator
+	f.mustContain("The code will be restored +40 -3 in calc.go and 2 other files.")
+}

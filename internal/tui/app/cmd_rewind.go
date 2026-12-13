@@ -109,6 +109,10 @@ func (m *Model) rewindMenu(c rewind.Chosen) tea.Cmd {
 		effects = c.Point.UnrestorableSummaries()
 	}
 	files = uniq(files)
+	if r := c.Point.Restore; r != nil {
+		// The daemon measured what a restore changes now.
+		files = r.Files
+	}
 	if !m.o.Caps.Gate(daemonlink.GateFileSnapshots) {
 		files = nil // no code restore
 	}

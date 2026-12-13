@@ -520,8 +520,11 @@ lists say.
 `spawnForkFromDirective` for a client (`/btw`'s `f`): it starts a forked
 subagent of the session (`subagent_type: "fork"`, §2) without a tool call.
 The child gets a copy of the session's conversation (calls without results
-left out), then `extra_messages` in order (`/btw` sends the side question
-and its answer), then the fork directive built from `directive`; it runs in
+left out), then `extra_messages` in order, then the fork directive built
+from `directive` (`/btw` sends the side question once, as `directive`, and
+its answer as the only extra message; Claude Code 2.1.346's fork request
+is the directive, then the answer, then a reminder to pick up from it,
+which is the daemon's to build for `origin: "btw"`); it runs in
 the background and reports to the session like any background subagent
 (`subagent.started` with an empty `call_id`, the completion notification).
 `name` is the directive on one line, cut at 60 characters. An empty

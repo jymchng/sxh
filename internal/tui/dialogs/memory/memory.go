@@ -103,6 +103,10 @@ type Data struct {
 	// sxh-daemon, no settings support).
 	AutoMemory    bool
 	AutoMemoryOff string
+	// Background marks a background session: Auto-memory cannot be
+	// turned on there (Claude Code 2.1.346, live: captures
+	// cc-2.1.346/memory-bg); turning it off still works.
+	Background bool
 	// Loading draws "Loading memory files…" until the lists arrive.
 	Loading bool
 	// LastPath is the file opened last from /memory in this session:
@@ -310,10 +314,23 @@ func (d *Dialog) toggleState() (string, string) {
 // (gn); a longer one goes on its own line under the label.
 const metaMax = 30
 
+// LockedNote is the line under the Auto-memory row of a background
+// session while the setting is off (Claude Code's, with sxh for Claude
+// Code).
+const LockedNote = "off · can't be turned on here; use a session started outside sxh"
+
+// locked reports the Auto-memory row of a background session with the
+// setting off: it cannot be turned on there.
+func (d *Dialog) locked() bool {
+	return d.data.Background && !d.data.AutoMemory && d.data.AutoMemoryOff == ""
+}
+
 func (d *Dialog) hint() string {
 	switch {
 	case d.data.Loading:
 		return "esc to close"
+	case d.toggles && d.locked():
+		return "↑/↓ to navigate · esc to close"
 	case d.toggles:
 		return "↑/↓ to navigate · space to toggle · esc to close"
 	}
@@ -326,7 +343,7 @@ func (d *Dialog) choose(toggle bool) tea.Cmd {
 		return nil
 	}
 	if d.toggles {
-		if d.data.AutoMemoryOff != "" {
+		if d.data.AutoMemoryOff != "" || d.locked() {
 			return nil
 		}
 		on := !d.data.AutoMemory
@@ -404,7 +421,11 @@ func (d *Dialog) body(env dialogs.Env, w int) []string {
 		if note != "" {
 			row += th.Render(theme.Subtle, " · "+kit.Clean(note))
 		}
-		out = append(out, term.Truncate(row, w), "")
+		out = append(out, term.Truncate(row, w))
+		if d.locked() {
+			out = append(out, "    "+th.Render(theme.Subtle, term.Truncate(LockedNote, max(w-4, 1))))
+		}
+		out = append(out, "")
 		var items []ccdlg.Item
 		for _, r := range d.Files() {
 			it := ccdlg.Item{Label: r.Label}

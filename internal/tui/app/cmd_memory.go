@@ -150,7 +150,10 @@ func (m *Model) loadMemory(done func(m *Model, data memdlg.Data, notes []string)
 	instr, mem := m.gate(string(daemonlink.GateInstructions)), m.gate(string(daemonlink.GateMemory))
 	ws := m.workspacePath()
 	data := memdlg.Data{Workspace: ws, Home: m.o.Term.Home, Git: statLocal(filepath.Join(ws, ".git")),
-		AutoMemory: m.prefs.Bool(autoMemoryPref, true)}
+		AutoMemory: m.prefs.Bool(autoMemoryPref, true),
+		// Claude Code 2.1.346: a background session cannot turn
+		// Auto-memory on (knowledge 02 "/memory dialog").
+		Background: m.s.Info().Metadata["background"] == "1"}
 	return func() tea.Msg {
 		var notes []string
 		if instr {
@@ -200,6 +203,9 @@ func (m *Model) memoryIntent(msg tea.Msg) tea.Cmd {
 	case memdlg.Refresh:
 		return m.refreshMemory()
 	case memdlg.SetAutoMemory:
+		if msg.On && m.s.Info().Metadata["background"] == "1" {
+			return nil // a background session cannot turn it on
+		}
 		params := map[string]any{"session_id": m.sid(), "scope": "user", "key": "autoMemoryEnabled", "op": "set", "value": msg.On}
 		return call(m, "settings.update", params, func(m *Model, _ json.RawMessage, err error) tea.Cmd {
 			d := m.memoryDialog()

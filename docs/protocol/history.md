@@ -506,8 +506,18 @@ rows):
 {"checkpoints": [{"turn_id": "trn_…", "input": "…", "input_preview": "…",
   "source": "user", "status": "COMPLETED", "has_prompt": true,
   "first_seq": 3, "last_seq": 9, "files_changed": ["a.go"],
-  "unrestorable": [], "created_at": "…"}]}
+  "unrestorable": [], "created_at": "…",
+  "restore": {"files": ["a.go"], "added": 13, "removed": 2,
+              "unrestorable": 0, "unknown": false}}]}
 ```
+
+`restore` says what restoring the code to that checkpoint would change
+now (Claude Code's rewind counts, `N files changed +A -R`): `files` are
+the paths whose content differs from their first pre-image taken at or
+after the checkpoint's turn, `added` and `removed` the lines added and
+removed since in those files, `unrestorable` the changed paths that
+have no pre-image, and `unknown` is true when a file or a pre-image
+could not be read, so the counts are not complete.
 
 ### `session.changes`
 

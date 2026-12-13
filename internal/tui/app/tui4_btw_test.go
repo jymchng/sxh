@@ -137,7 +137,9 @@ func TestBtwForkAndGates(t *testing.T) {
 		Extra     []map[string]string `json:"extra_messages"`
 	}
 	lastParams(t, f.link, "agent.fork", &p)
-	if p.Directive != "what does Add do?" || len(p.Extra) != 2 || p.Extra[1]["role"] != "assistant" || p.Extra[1]["text"] != "Add returns a+b." {
+	// D346-26: the question goes once, as the directive; extra_messages
+	// has only the side answer.
+	if p.Directive != "what does Add do?" || len(p.Extra) != 1 || p.Extra[0]["role"] != "assistant" || p.Extra[0]["text"] != "Add returns a+b." {
 		t.Fatalf("agent.fork %+v", p)
 	}
 	if f.m.dlg.Get(btw.ID) != nil {

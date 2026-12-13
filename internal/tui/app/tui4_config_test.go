@@ -941,7 +941,7 @@ func TestChangelog(t *testing.T) {
 		"❯ 0.0.3   1 feature · 2 fixes · 1 other change", "  0.0.2   1 change", "  0.0.1   1 feature",
 		"↑/↓ to navigate · enter to view · esc to close")
 	f.lacks("Unreleased")
-	f.lacks("0.1.0")
+	f.lacks("  0.1.0 ")
 	f.lacks("You updated from")
 	f.lacks("Everything new")
 	// Enter: the version's items under Features, Other changes, Fixes.

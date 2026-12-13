@@ -196,7 +196,8 @@ func (c *Confirm) Description(mode string) []string {
 		return out
 	}
 	if len(c.Files) > 0 && (mode == "both" || mode == "code") {
-		return append(out, "The code will be restored in "+filesPhrase(c.Files)+".")
+		// Claude Code: `The code will be restored +A -R in <files>.`
+		return append(out, "The code will be restored"+c.Point.Restore.Counts()+" in "+filesPhrase(c.Files)+".")
 	}
 	return append(out, "The code will be unchanged.")
 }

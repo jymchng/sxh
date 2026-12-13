@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
@@ -157,5 +158,46 @@ func TestFramesFitEverySize(t *testing.T) {
 				t.Fatalf("width %d: line %q", w, term.StripANSI(l))
 			}
 		}
+	}
+}
+
+// TestBackgroundSessionCannotTurnAutoMemoryOn (knowledge 02 "/memory
+// dialog"; Claude Code 2.1.346 live, captures cc-2.1.346/memory-bg): in
+// a background session with the setting off, a grey line under the row
+// says so, the key row has no `space to toggle`, and Space and Enter do
+// nothing. With the setting on, the session may turn it off.
+func TestBackgroundSessionCannotTurnAutoMemoryOn(t *testing.T) {
+	e := env()
+	dt := data(t)
+	dt.Background, dt.AutoMemory = true, false
+	d := New(dt)
+	d.HandleAction(e, keymap.SelectPrev, "up") // the Auto-memory row
+	if d.Current(e) != autoKey {
+		t.Fatalf("focus %q", d.Current(e))
+	}
+	out := strings.Join(d.View(e, 100, 30), "\n")
+	plain := ansi.Strip(out)
+	if !strings.Contains(plain, "Auto-memory  off\n    off · can't be turned on here; use a session started outside sxh\n") ||
+		!strings.Contains(plain, "↑/↓ to navigate · esc to close") || strings.Contains(plain, "space to toggle") {
+		t.Fatalf("locked row:\n%s", plain)
+	}
+	if _, cmd := d.HandleKey(e, tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}); cmd != nil {
+		t.Fatal("space turned Auto-memory on in a background session")
+	}
+	if _, cmd := d.HandleAction(e, keymap.SelectAccept, "enter"); cmd != nil {
+		t.Fatal("enter turned Auto-memory on in a background session")
+	}
+	// On: it can be turned off, and nothing is said.
+	dt.AutoMemory = true
+	d = New(dt)
+	d.HandleAction(e, keymap.SelectPrev, "up")
+	plain = ansi.Strip(strings.Join(d.View(e, 100, 30), "\n"))
+	if strings.Contains(plain, "can't be turned on") || !strings.Contains(plain, "space to toggle") {
+		t.Fatalf("on:\n%s", plain)
+	}
+	if _, cmd := d.HandleKey(e, tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}); cmd == nil {
+		t.Fatal("space: no intent")
+	} else if a, ok := cmd().(SetAutoMemory); !ok || a.On {
+		t.Fatalf("space: %#v", cmd())
 	}
 }

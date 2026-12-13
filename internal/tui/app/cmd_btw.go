@@ -296,9 +296,13 @@ const GateAgentFork daemonlink.Gate = "agent_fork_directive"
 
 func init() { daemonlink.RegisterGate(GateAgentFork, []string{"agent.fork"}) }
 
-// btwFork is the panel's f, as Claude Code 2.1.337 outside coordinator
-// mode: a forked subagent gets the conversation, the side question and
-// its answer, and the question as its directive. Its outcome is a system
+// btwFork is the panel's f, as Claude Code outside coordinator mode: a
+// forked subagent gets the conversation, the side question as its
+// directive and the side answer. The question is sent once, as the
+// directive (D346-26: 2.1.337 also sent it in extra_messages, so the
+// fork was asked twice; 2.1.346's fork request, captures
+// cc-2.1.346/btw-fork, has the directive, the answer, then a reminder
+// to pick up from the answer, which sxh-daemon builds for origin "btw"). Its outcome is a system
 // line: `⑂ forked <name> (<id4>)`, `Nothing to fork yet. Send a message
 // first.`, or `Couldn't fork: <error>`.
 func (m *Model) btwFork(q, a string) tea.Cmd {
@@ -321,7 +325,7 @@ func (m *Model) btwFork(q, a string) tea.Cmd {
 	m.s.SetExt(extBtwForkAborted, false)
 	params := map[string]any{
 		"session_id": m.sid(), "directive": q, "origin": "btw",
-		"extra_messages": []map[string]string{{"role": "user", "text": q}, {"role": "assistant", "text": a}},
+		"extra_messages": []map[string]string{{"role": "assistant", "text": a}},
 	}
 	return call(m, "agent.fork", params, func(m *Model, r struct {
 		ChildSessionID string `json:"child_session_id"`

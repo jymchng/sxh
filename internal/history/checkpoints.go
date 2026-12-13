@@ -42,6 +42,9 @@ type Checkpoint struct {
 	FilesChanged []string
 	Unrestorable []string
 	CreatedAt    time.Time
+	// Restore says what restoring the code to this checkpoint would
+	// change now (Module.Checkpoints fills it; nil when not measured).
+	Restore *RestoreStats
 }
 
 // BuildCheckpoints lists the turns a session can be rewound to, oldest

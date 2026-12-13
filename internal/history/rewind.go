@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -624,7 +625,8 @@ func copyAny(m map[string]any) map[string]any {
 
 // Checkpoints lists the rewind picker rows of a session.
 func (m *Module) Checkpoints(ctx context.Context, sessionID string) ([]Checkpoint, error) {
-	if _, err := m.svc.SessionGet(ctx, sessionID); err != nil {
+	sess, err := m.svc.SessionGet(ctx, sessionID)
+	if err != nil {
 		return nil, err
 	}
 	db := m.svc.DB().SQL()
@@ -644,7 +646,127 @@ func (m *Module) Checkpoints(ctx context.Context, sessionID string) ([]Checkpoin
 	if err != nil {
 		return nil, err
 	}
-	return BuildCheckpoints(turns, bounds, snaps, 120), nil
+	cps := BuildCheckpoints(turns, bounds, snaps, 120)
+	m.restoreStats(ctx, sess.WorkspacePath, cps, snaps)
+	return cps, nil
+}
+
+// RestoreStats is what restoring the code to a checkpoint would change
+// now, as Claude Code's rewind list and confirmation count it (its
+// diffStatsForRestore: `N files changed +A -R`, `, can't restore N
+// more`, `Code changes unknown`).
+type RestoreStats struct {
+	// Files are the workspace-relative paths whose content now differs
+	// from the checkpoint's (sorted).
+	Files []string `json:"files"`
+	// Added and Removed count the lines added and removed since the
+	// checkpoint in those files.
+	Added   int `json:"added"`
+	Removed int `json:"removed"`
+	// Unrestorable counts the paths changed since the checkpoint that
+	// have no usable pre-image.
+	Unrestorable int `json:"unrestorable"`
+	// Unknown is set when a file or a pre-image could not be read, so
+	// the counts are not complete.
+	Unknown bool `json:"unknown"`
+}
+
+// restoreStats fills Checkpoint.Restore: for each checkpoint, the
+// difference between the files now and their first pre-image taken at
+// or after the checkpoint's turn (what a code restore would put back).
+func (m *Module) restoreStats(ctx context.Context, root string, cps []Checkpoint, snaps []*sqlite.FileSnapshot) {
+	if m.snap == nil || len(cps) == 0 {
+		return
+	}
+	byTurn := map[string][]*sqlite.FileSnapshot{}
+	for _, sn := range snaps {
+		if sn.RestoredAt == nil {
+			byTurn[sn.TurnID] = append(byTurn[sn.TurnID], sn)
+		}
+	}
+	type delta struct {
+		added, removed int
+		same, unknown  bool
+	}
+	type current struct {
+		data   string
+		exists bool
+		err    bool
+	}
+	now := map[string]current{}
+	cache := map[string]delta{}
+	measure := func(sn *sqlite.FileSnapshot) delta {
+		if d, ok := cache[sn.ID]; ok {
+			return d
+		}
+		cur, ok := now[sn.Path]
+		if !ok {
+			switch state, _ := Probe(root, sn.Path); state {
+			case StateAbsent:
+			case StateFile:
+				data, err := ReadFile(root, sn.Path, m.snap.maxBytes())
+				cur = current{data: string(data), exists: true, err: err != nil}
+			default:
+				cur.err = true
+			}
+			now[sn.Path] = cur
+		}
+		var d delta
+		before := ""
+		switch {
+		case cur.err:
+			d.unknown = true
+		case sn.Existed:
+			data, err := m.snap.Blobs.Get(ctx, sn.ArtifactID)
+			if sn.ArtifactID == "" || err != nil {
+				d.unknown = true
+			}
+			before = string(data)
+		}
+		if !d.unknown {
+			diff := UnifiedDiff(sn.Path, before, cur.data, sn.Existed, cur.exists, 0)
+			d.same = diff == ""
+			lines := strings.Split(diff, "\n")
+			for _, l := range lines[min(2, len(lines)):] { // past the two file headers
+				switch {
+				case strings.HasPrefix(l, "+"):
+					d.added++
+				case strings.HasPrefix(l, "-"):
+					d.removed++
+				}
+			}
+		}
+		cache[sn.ID] = d
+		return d
+	}
+	// From the newest checkpoint back: the first pre-image of a path in
+	// an older turn replaces the one a newer turn took.
+	first := map[string]*sqlite.FileSnapshot{}
+	for i := len(cps) - 1; i >= 0; i-- {
+		seen := map[string]bool{}
+		for _, sn := range byTurn[cps[i].TurnID] {
+			if !seen[sn.Path] {
+				seen[sn.Path], first[sn.Path] = true, sn
+			}
+		}
+		st := &RestoreStats{Files: []string{}}
+		for path, sn := range first {
+			if sn.Skipped != "" {
+				st.Unrestorable++
+				continue
+			}
+			switch d := measure(sn); {
+			case d.unknown:
+				st.Unknown = true
+			case !d.same:
+				st.Files = append(st.Files, path)
+				st.Added += d.added
+				st.Removed += d.removed
+			}
+		}
+		sort.Strings(st.Files)
+		cps[i].Restore = st
+	}
 }
 
 // Export renders the session's visible conversation.

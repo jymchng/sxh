@@ -46,7 +46,7 @@ var ccCommands = map[string][3]string{
 	"permissions":    {"Manage allow and deny tool permission rules", "", "allowed-tools"},
 	"plan":           {"Turn on plan mode or view the plan", "[open|<description>]", ""},
 	"plugin":         {"Manage sxh plugins", "", "plugins marketplace"},
-	"changelog":      {"View release notes", "", ""},
+	"changelog":      {"View release notes", "", "release-notes"},
 	"reload-plugins": {"Activate pending plugin changes in the current session", "[--force]", ""},
 	"reload-skills":  {"Pick up skills added or changed on disk during this session", "", ""},
 	"rename":         {"Rename the current conversation", "[name]", "name"},
