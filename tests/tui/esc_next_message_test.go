@@ -39,15 +39,23 @@ func TestNextMessageAnsweredAfterEsc(t *testing.T) {
 	waitIdle(term)
 	term.Checkpoint("after-shell")
 
-	// Esc on /compact while the summary is being written.
+	// Esc on /compact while the summary is being written: as in Claude
+	// Code 2.1.346 (live), nothing of it stays in the transcript and the
+	// command is back in the composer.
 	submit(term, "/compact")
 	f.d.WaitHeld("escnext-compact")
 	term.WaitFor(hintInterrupt)
 	term.Send(harness.KeyEsc)
 	term.WaitFor(harness.Not(hintInterrupt))
 	f.waitTurnsSettled(id)
+	s := term.WaitFor(func(s harness.Screen) bool { return s.Contains("❯ /compact") })
+	if s.ContainsFlat("Request was aborted") {
+		t.Fatalf("the stopped /compact left a row:\n%s", s.Framed())
+	}
+	term.Send(harness.Ctrl('u'))
+	term.WaitFor(func(s harness.Screen) bool { return !s.Contains("❯ /compact") })
 	submit(term, "e2e escnext after compact")
-	s := term.WaitFlat("Escnext-answered-after-compact.")
+	s = term.WaitFlat("Escnext-answered-after-compact.")
 	f.d.Release("escnext-compact")
 	if s.ContainsFlat("escnext-never-shown-summary") {
 		t.Fatalf("the stopped compaction's summary was used:\n%s", s.Framed())

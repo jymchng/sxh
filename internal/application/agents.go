@@ -333,6 +333,8 @@ func (m *AgentsModule) Init(s *Services) error {
 	s.perms.SetMemoryAgentDir(m.dreamMemoryDir)
 	s.OnEvent(event.TurnStarted, m.onTurnStartedTitle)
 	s.OnEvent(event.ProcessExited, m.onChildProcessExited)
+	s.OnEvent(event.MonitorEnded, m.onChildMonitorEnded)
+	builtin.RegisterMonitorEndsWithCaller(m.monitorEndsWithCaller)
 	s.OnEvent(event.ProcessStarted, m.onChildShells)
 	s.OnEvent(event.ProcessExited, m.onChildShells)
 	s.OnEvent(event.SessionArchived, m.onArchived)

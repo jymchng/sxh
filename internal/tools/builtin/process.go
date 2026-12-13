@@ -558,10 +558,12 @@ func (t *monitorTool) Execute(ctx context.Context, input json.RawMessage) (tools
 		}
 		return tools.Result{Output: "could not start the monitor: " + msg, IsError: true}, nil
 	}
-	return tools.Result{
-		Output: monitorStartedText(mon, a.ProcessID != ""),
-		Data:   monitorStartedData(mon),
-	}, nil
+	data := monitorStartedData(mon)
+	ends := mon.State == procs.MonitorActive && monitorEndsWithCaller(ctx, sid)
+	if ends {
+		data["ends_with_final_response"] = true
+	}
+	return tools.Result{Output: monitorStartedText(mon, a.ProcessID != "", ends), Data: data}, nil
 }
 
 // monitorStartedData is the structured result of a started monitor;
@@ -579,8 +581,10 @@ func monitorStartedData(mon *procs.Monitor) map[string]any {
 // <id>, expires in <t> unless the source ends first; you get one notice
 // at expiry — re-arm if you still need the watch). You will be notified
 // on each event. …", with the sxh extras (an existing process, a
-// pattern) after it.
-func monitorStartedText(mon *procs.Monitor, existing bool) string {
+// pattern) after it. endsWithCaller is the text of 2.1.346 for a
+// monitor that a synchronous subagent starts: it is stopped at that
+// subagent's final response (live probe, captures cc-2.1.346/gap-wave-p4).
+func monitorStartedText(mon *procs.Monitor, existing, endsWithCaller bool) string {
 	var b strings.Builder
 	// Claude Code's text for a monitor without a deadline (`persistent`).
 	timeout := "persistent \u2014 runs until TaskStop or session end"
@@ -592,7 +596,11 @@ func monitorStartedText(mon *procs.Monitor, existing bool) string {
 		fmt.Fprintf(&b, "Monitor %s already ended (%s): %s", mon.ID, mon.EndReason, mon.EndDetail)
 		return b.String()
 	}
-	fmt.Fprintf(&b, "Monitor started (task %s, %s). You will be notified on each event. Keep working \u2014 do not poll or sleep. Events may arrive while you are waiting for the user \u2014 an event is not their reply.", mon.ID, timeout)
+	if endsWithCaller {
+		fmt.Fprintf(&b, "Monitor started (task %s, %s). You will be notified on each event only while you are still working: it is stopped when you give your final response, so do not end your turn to wait for it. If you need its result, wait for it first with a foreground Bash command, such as `until <check>; do sleep 2; done`, and then reply.", mon.ID, timeout)
+	} else {
+		fmt.Fprintf(&b, "Monitor started (task %s, %s). You will be notified on each event. Keep working \u2014 do not poll or sleep. Events may arrive while you are waiting for the user \u2014 an event is not their reply.", mon.ID, timeout)
+	}
 	if existing {
 		fmt.Fprintf(&b, " It watches the new output of process %s.", mon.ProcessID)
 	}

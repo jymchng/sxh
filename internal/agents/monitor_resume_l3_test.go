@@ -94,3 +94,60 @@ func TestChildWithMonitorEndsOnceAndKeepsItsTaskWhenResumed(t *testing.T) {
 		return len(c) == 2 && payload(c[1])["status"] == "completed" && payload(c[1])["result_preview"] == "resumed with the task"
 	})
 }
+
+// S346-04 (Claude Code 2.1.346, live): a monitor that a synchronous
+// subagent starts is stopped at that subagent's final response. The
+// Monitor result says so (data ends_with_final_response, Claude Code's
+// endsWithFinalResponse) and the run ends with its result at once.
+func TestMonitorOfASynchronousChildEndsWithItsFinalResponse(t *testing.T) {
+	h := start(t)
+	mon, _ := json.Marshal(map[string]any{"command": "sleep 60", "description": "watch the log", "timeout_ms": 120000, "persistent": false})
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "parent", Match: "^spawn$", Steps: []fake.ScriptStep{
+			calls(taskCall("c1", "watcher", "FGWATCH the log", false)),
+			text("got it"),
+		}},
+		{Name: "child", Match: "^FGWATCH", Steps: []fake.ScriptStep{
+			calls(fake.ToolCall{ID: "m1", Name: "Monitor", Args: mon}),
+			text("not waiting"),
+		}},
+	}})
+	sid := h.session("p", "approver")
+	turn := h.submit(sid, "spawn")
+	approved := false
+	h.eventually("the child's final response", func() bool {
+		if kids := h.children(sid); !approved && len(kids) == 1 {
+			if evs := h.events(kids[0], "permission.requested"); len(evs) > 0 {
+				if id, _ := payload(evs[0])["approval_id"].(string); id != "" {
+					if _, err := h.c.Approve(h.ctx, id, ""); err == nil {
+						approved = true
+					}
+				}
+			}
+		}
+		return len(h.events(sid, "subagent.completed")) == 1
+	})
+	h.waitTurn(sid, turn, "COMPLETED")
+	child := h.children(sid)[0]
+	got := requestText(h.req("child", 1))
+	want := "You will be notified on each event only while you are still working: it is stopped when you give your final response, so do not end your turn to wait for it. If you need its result, wait for it first with a foreground Bash command, such as `until <check>; do sleep 2; done`, and then reply."
+	if !strings.Contains(got, "Monitor started (task ") || !strings.Contains(got, want) {
+		t.Fatalf("the Monitor result of a synchronous child:\n%s", got)
+	}
+	h.eventually("the monitor is stopped", func() bool {
+		evs := h.events(child, "monitor.ended")
+		return len(evs) == 1 && payload(evs[0])["reason"] == "stopped"
+	})
+	if done := payload(h.events(sid, "subagent.completed")[0]); done["status"] != "completed" || done["result_preview"] != "not waiting" {
+		t.Fatalf("completed %v", done)
+	}
+	found := false
+	for _, it := range h.items(child) {
+		if raw, _ := json.Marshal(it); strings.Contains(string(raw), `"ends_with_final_response":true`) {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("the Monitor result data lacks ends_with_final_response")
+	}
+}

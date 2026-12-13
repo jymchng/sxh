@@ -97,18 +97,24 @@ func TestMonitorStartedText(t *testing.T) {
 	end := at.Add(20 * time.Second)
 	mon := &procs.Monitor{ID: "mon_1", State: procs.MonitorActive, CreatedAt: at, DeadlineAt: &end}
 	want := "Monitor started (task mon_1, expires in 20s unless the source ends first; you get one notice at expiry — re-arm if you still need the watch). You will be notified on each event. Keep working — do not poll or sleep. Events may arrive while you are waiting for the user — an event is not their reply."
-	if got := monitorStartedText(mon, false); got != want {
+	if got := monitorStartedText(mon, false, false); got != want {
+		t.Fatalf("got %q", got)
+	}
+	// S346-04 (Claude Code 2.1.346, live): the monitor of a synchronous
+	// subagent ends with that subagent's final response.
+	wantSync := "Monitor started (task mon_1, expires in 20s unless the source ends first; you get one notice at expiry — re-arm if you still need the watch). You will be notified on each event only while you are still working: it is stopped when you give your final response, so do not end your turn to wait for it. If you need its result, wait for it first with a foreground Bash command, such as `until <check>; do sleep 2; done`, and then reply."
+	if got := monitorStartedText(mon, false, true); got != wantSync {
 		t.Fatalf("got %q", got)
 	}
 	end = at.Add(5 * time.Minute)
-	if got := monitorStartedText(mon, false); !strings.Contains(got, "expires in 5m unless") {
+	if got := monitorStartedText(mon, false, false); !strings.Contains(got, "expires in 5m unless") {
 		t.Fatalf("got %q", got)
 	}
 	if d := monitorStartedData(mon); d["timeout_ms"] != int64(300000) {
 		t.Fatalf("data = %v", d)
 	}
 	mon.DeadlineAt = nil
-	if got := monitorStartedText(mon, false); !strings.Contains(got, "(task mon_1, persistent — runs until TaskStop or session end)") {
+	if got := monitorStartedText(mon, false, false); !strings.Contains(got, "(task mon_1, persistent — runs until TaskStop or session end)") {
 		t.Fatalf("got %q", got)
 	}
 	mon.ProcessID, mon.Pattern = "prc_3", "ERR"

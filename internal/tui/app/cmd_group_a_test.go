@@ -149,8 +149,12 @@ func TestCompactFailureAndDimSuccess(t *testing.T) {
 	f.emit(f.ev("turn.failed", map[string]any{"turn_id": "turn-c1", "error": "model overloaded"}))
 	wantRecord(t, f, "compact", "", "Error during compaction: model overloaded", "", true)
 	f.command("/compact")
+	// A /compact stopped with Esc keeps no record (Claude Code 2.1.346).
+	n := recordCount(f)
 	f.emit(f.ev("turn.cancelled", map[string]any{"turn_id": "turn-c1"}))
-	wantRecord(t, f, "compact", "", "API Error: Request was aborted.", "", true)
+	if recordCount(f) != n {
+		t.Fatalf("a stopped /compact was recorded: %d records, want %d", recordCount(f), n)
+	}
 
 	// The success output is drawn dim.
 	out := compactedText

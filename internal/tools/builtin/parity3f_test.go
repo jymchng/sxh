@@ -158,6 +158,18 @@ func TestCronToolsDisabled(t *testing.T) {
 	if got := names(); got != "ScheduleWakeup" {
 		t.Fatalf("tools with the switch and no job: %s", got)
 	}
+	// S346-30: ScheduleWakeup stays offered and refuses with Claude Code's text.
+	wake := ScheduleTools(svc, SessionInfo{SessionID: "ses_1"}, opts)[0]
+	if res, err := wake.Execute(context.Background(), []byte(`{"delaySeconds":120,"reason":"r","prompt":"check"}`)); err != nil || !res.IsError ||
+		res.Output != "Scheduled tasks are turned off in this session, so no wakeup was scheduled. Reminders and timed check-ins aren't available here." {
+		t.Fatalf("ScheduleWakeup with scheduled tasks off: %v %+v", err, res)
+	}
+	if list, _ := svc.List(context.Background(), "ses_1", false); len(list) != 0 {
+		t.Fatalf("a wakeup was scheduled: %v", list)
+	}
+	if res, _ := wake.Execute(context.Background(), []byte(`{"stop":true}`)); res.IsError {
+		t.Fatalf("stop with scheduled tasks off: %+v", res)
+	}
 	if _, err := svc.Create(context.Background(), scheduler.CreateSpec{SessionID: "ses_1", Prompt: "p", Cron: "7 * * * *", CreatedBy: scheduler.CreatedByAgent, ID: "0a0b0c0d"}); err != nil {
 		t.Fatal(err)
 	}

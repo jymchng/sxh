@@ -1,0 +1,30 @@
+ ▐▛███▛█   Claude Code v2.1.346
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /tmp/gwp4/probes/s346/ws
+  Updated: 30 features, 152 fixes, 88 other changes
+  /changelog for details
+!  echo hi-from-shell
+  ⎿  hi-from-shell
+● reply 39
+✻ Brewed for 1s · done 12:50 PM
+❯ first question
+● reply 41
+✻ Brewed for 2s · done 12:50 PM
+❯ second question
+● reply 43
+✻ Worked for 0s · done 12:51 PM
+❯ third question
+● reply 45
+✻ Brewed for 0s · done 12:51 PM
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Rewind
+  Restore to the point before you sent this message:
+  │ second question
+  │ (47s ago)
+  The conversation goes back to before this message.
+  The code will be unchanged.
+  ❯ 1. Restore conversation
+    2. Summarize from here
+    3. Summarize up to here
+    4. Never mind
+  enter to confirm · esc to go back

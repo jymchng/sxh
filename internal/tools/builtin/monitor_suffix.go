@@ -1,6 +1,9 @@
 package builtin
 
-import "sync"
+import (
+	"context"
+	"sync"
+)
 
 // Monitor's description gains text when a session's settings turn a
 // feature on (Claude Code 2.1.337 appends its PushNotification paragraph
@@ -33,4 +36,38 @@ func monitorPromptSuffix(sessionID string) string {
 		out += fn(sessionID)
 	}
 	return out
+}
+
+// A monitor that a synchronous subagent starts is stopped at that
+// subagent's final response (Claude Code 2.1.346: the result's
+// endsWithFinalResponse, and another text). The agents module registers
+// the check: whether sessionID is a subagent that its caller waits for.
+var (
+	monitorCallerMu     sync.RWMutex
+	monitorCallerChecks []func(ctx context.Context, sessionID string) bool
+)
+
+// RegisterMonitorEndsWithCaller adds a check of whether a session's
+// monitors end with its final response.
+func RegisterMonitorEndsWithCaller(fn func(ctx context.Context, sessionID string) bool) {
+	if fn == nil {
+		return
+	}
+	monitorCallerMu.Lock()
+	defer monitorCallerMu.Unlock()
+	monitorCallerChecks = append(monitorCallerChecks, fn)
+}
+
+func monitorEndsWithCaller(ctx context.Context, sessionID string) bool {
+	if sessionID == "" {
+		return false
+	}
+	monitorCallerMu.RLock()
+	defer monitorCallerMu.RUnlock()
+	for _, fn := range monitorCallerChecks {
+		if fn(ctx, sessionID) {
+			return true
+		}
+	}
+	return false
 }

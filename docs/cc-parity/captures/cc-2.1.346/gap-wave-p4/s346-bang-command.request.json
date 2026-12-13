@@ -1,0 +1,10 @@
+[
+ {
+  "type": "text",
+  "text": "<bash-input> echo hi-from-shell</bash-input>\n"
+ },
+ {
+  "type": "text",
+  "text": "<bash-stdout>hi-from-shell</bash-stdout><bash-stderr></bash-stderr>"
+ }
+]
