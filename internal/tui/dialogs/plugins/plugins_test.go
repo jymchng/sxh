@@ -148,7 +148,31 @@ func TestDiscoverAndMarketplacesTabs(t *testing.T) {
 		t.Fatal("update intent")
 	}
 	d.HandleAction(env, keymap.SelectAccept, "enter")
-	has("Source:       /m/gitmkt/.claude-plugin/marketplace.json", "Available:    3 plugins", "Browse plugins (3)", "Update marketplace (last updated 12/9/2026)", "Remove marketplace")
+	has("Source:       /m/gitmkt/.claude-plugin/marketplace.json", "Available:    3 plugins", "Browse plugins (3)", "Update marketplace (last updated 12/9/2026)", "Turn on auto-update", "Remove marketplace")
+	// The auto-update switch (Claude Code's "Turn on auto-update" /
+	// "Turn off auto-update"): the view stays and shows the new state.
+	d.HandleAction(env, keymap.SelectNext, "down")
+	d.HandleAction(env, keymap.SelectNext, "down")
+	_, cmd = d.HandleAction(env, keymap.SelectAccept, "enter")
+	if a, ok := cmd().(SetAutoUpdate); !ok || a.Name != "git-mkt" || !a.On {
+		t.Fatalf("auto-update intent %#v", cmd())
+	}
+	has("Turn off auto-update", "Remove marketplace")
+	_, cmd = d.HandleAction(env, keymap.SelectAccept, "enter")
+	if a, ok := cmd().(SetAutoUpdate); !ok || a.On {
+		t.Fatalf("auto-update intent %#v", cmd())
+	}
+	has("Turn on auto-update")
+	// The managed pluginTrustMessage follows the trust warning.
+	lt := l
+	lt.TrustMessage = "Ask #it-help before installing."
+	dt := New(lt)
+	dt.Tabs.Index = tabDiscover
+	dt.View(env, 110, 40)
+	dt.HandleAction(env, keymap.SelectAccept, "enter")
+	if out := term.StripANSI(strings.Join(dt.View(env, 110, 60), "\n")); !strings.Contains(strings.Join(strings.Fields(out), " "), "See each plugin's homepage for more information. Ask #it-help before installing.") {
+		t.Fatalf("trust message missing:\n%s", out)
+	}
 	// Without a marketplace the dialog opens on Installed.
 	if e := New(List{}); e.Tabs.Index != tabInstalled {
 		t.Fatalf("empty dialog opens on tab %d", e.Tabs.Index)

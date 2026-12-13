@@ -20,6 +20,7 @@ import (
 	"github.com/sxh-io/sxh/internal/hooks"
 	"github.com/sxh-io/sxh/internal/mcp"
 	"github.com/sxh-io/sxh/internal/plugins"
+	"github.com/sxh-io/sxh/internal/plugins/market"
 	"github.com/sxh-io/sxh/internal/protocol/dto"
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
 )
@@ -569,7 +570,8 @@ func (m *Module) HooksList(ctx context.Context, sessionID string) (dto.HooksList
 	if snap.hooksConfigured > res.Configured {
 		res.Configured = snap.hooksConfigured
 	}
-	for _, h := range snap.hooks {
+	res.Configured += len(snap.heldHooks)
+	for _, h := range append(append([]hooks.Hook(nil), snap.hooks...), snap.heldHooks...) {
 		t := hooks.TimeoutOf(h)
 		res.Hooks = append(res.Hooks, dto.HookInfo{
 			Event: h.Event, Matcher: h.Matcher, Command: h.Label(), TimeoutMS: t.Milliseconds(),
@@ -615,16 +617,34 @@ func (m *Module) notifyWorkspace(ctx context.Context, workspace, reason string) 
 
 // Reload implements extensions.reload: the workspace is rescanned now.
 func (m *Module) Reload(ctx context.Context, sessionID string) (dto.ExtReloadResult, error) {
+	return m.ReloadWith(ctx, sessionID, false, false)
+}
+
+// ReloadWith is Reload with the prompt-cache gate of /reload-plugins
+// (reload_hold.go). A reload that would change the plugin MCP servers
+// of a conversation that sends its tools in full is held when hold is
+// set and force is not: the result says so (held, cache_impact,
+// warning) and the servers in effect stay. Otherwise it is applied.
+func (m *Module) ReloadWith(ctx context.Context, sessionID string, hold, force bool) (dto.ExtReloadResult, error) {
 	sess, err := m.app.SessionGet(ctx, sessionID)
 	if err != nil {
 		return dto.ExtReloadResult{}, err
 	}
 	snap := m.viewFor(ctx, sess.ID, sess.WorkspacePath, sess.Config, true)
+	if snap.held != nil && (force || !hold) {
+		m.releasePluginMCP(mcp.BaseKey(snap.key))
+		snap = m.viewFor(ctx, sess.ID, sess.WorkspacePath, sess.Config, true)
+	}
 	if !snap.off {
 		m.notifyWorkspace(ctx, sess.WorkspacePath, "reload")
 		m.armPluginMonitors(ctx, sess.ID, snap, "") // BG-20: re-arm on reload
 	}
-	return dto.ExtReloadResult{ExtState: stateOf(snap), Counts: countsOf(snap), Problems: problemsOf(snap.problems)}, nil
+	res := dto.ExtReloadResult{ExtState: stateOf(snap), Counts: countsOf(snap), Problems: problemsOf(snap.problems)}
+	if snap.held != nil {
+		res.Held, res.CacheImpact = true, cacheImpactOf(snap.held)
+		res.Warning = ReloadCacheWarning(snap.held.added, snap.held.removed)
+	}
+	return res, nil
 }
 
 // Preview implements extensions.preview: the project-scope extensions
@@ -1107,6 +1127,8 @@ func (m *Module) PluginList(ctx context.Context, sessionID string) (dto.PluginLi
 			res.Marketplaces = mk.Marketplaces
 		}
 	}
+	// pluginTrustMessage of the managed settings (Claude Code's `Dko`).
+	res.TrustMessage = strings.TrimSpace(market.NewFileSettings("").ManagedString(market.KeyPluginTrustMessage))
 	return res, nil
 }
 

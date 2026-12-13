@@ -1,0 +1,138 @@
+package extmodule
+
+import (
+	"context"
+	"strconv"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/plugins/market"
+	"github.com/sxh-io/sxh/internal/protocol/dto"
+)
+
+// Plugin auto-update (Claude Code 2.1.337 `te`, `H`, `Pt`; knowledge
+// 07). Claude Code refreshes the marketplaces that auto-update and
+// updates their installed plugins when it starts, then says
+// "Plugin updated: <name>" with " · reloaded for this session" when the
+// running session took the update and " · Run /reload-plugins to apply"
+// when it did not. The daemon runs the pass once per workspace, when the
+// workspace's first session appears, in the background.
+
+// autoUpdatePendingFor is how long plugin.marketplace.list still
+// reports a finished pass (a client that attached after the event).
+const autoUpdatePendingFor = time.Minute
+
+// autoUpdateTimeout bounds one pass (git pulls and clones).
+const autoUpdateTimeout = 5 * time.Minute
+
+// A session that was not listening when the pass ended (a client still
+// attaching) gets the event again: at most autoUpdateResends times,
+// autoUpdateResendGap apart, while the pass is fresh. Clients tell the
+// repeats by the id.
+const (
+	autoUpdateResends   = 3
+	autoUpdateResendGap = 3 * time.Second
+)
+
+type autoUpdateState struct {
+	done   time.Time
+	result *dto.PluginAutoUpdated
+	counts dto.ExtCounts
+	sent   map[string]autoUpdateSent
+}
+
+type autoUpdateSent struct {
+	n    int
+	last time.Time
+}
+
+// autoUpdateOnce starts the workspace's auto-update pass the first time
+// a session of it is seen.
+func (m *Module) autoUpdateOnce(ctx context.Context, sessionID, workspace string) {
+	if m.userDir == "" || workspace == "" || market.AutoUpdateOff() {
+		return
+	}
+	m.mu.Lock()
+	if m.autoUpdate == nil {
+		m.autoUpdate = map[string]*autoUpdateState{}
+	}
+	if st := m.autoUpdate[workspace]; st != nil || m.closed {
+		var again *dto.PluginAutoUpdated
+		var counts dto.ExtCounts
+		if st != nil && st.result != nil && sessionID != "" && time.Since(st.done) <= autoUpdatePendingFor {
+			if sent := st.sent[sessionID]; sent.n < autoUpdateResends && time.Since(sent.last) >= autoUpdateResendGap {
+				st.sent[sessionID] = autoUpdateSent{n: sent.n + 1, last: time.Now()}
+				r := *st.result
+				again, counts = &r, st.counts
+			}
+		}
+		m.mu.Unlock()
+		if again != nil {
+			m.emitAutoUpdated(ctx, sessionID, workspace, counts, again)
+		}
+		return
+	}
+	m.autoUpdate[workspace] = &autoUpdateState{}
+	m.mu.Unlock()
+	trusted := m.trusted(ctx, workspace)
+	bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), autoUpdateTimeout)
+	go func() {
+		defer cancel()
+		m.runAutoUpdate(bg, workspace, trusted)
+	}()
+}
+
+// runAutoUpdate is one pass for a workspace.
+func (m *Module) runAutoUpdate(ctx context.Context, workspace string, trusted bool) *dto.PluginAutoUpdated {
+	mk := m.marketFor(workspace, trusted)
+	if mk == nil {
+		return nil
+	}
+	up := mk.AutoUpdate(ctx)
+	if len(up.Plugins) == 0 {
+		return nil
+	}
+	// Every workspace may load the updated plugins (user installs).
+	m.invalidate("")
+	snap := m.snapshotFor(ctx, workspace, mcpSel{}, true)
+	res := &dto.PluginAutoUpdated{
+		ID:      strconv.FormatInt(time.Now().UnixNano(), 36),
+		Plugins: up.Plugins, Notice: market.AutoUpdateNotice(up.Plugins),
+		Suffix: market.AutoUpdateReloaded, Applied: true,
+	}
+	if snap.held != nil {
+		// The update changes the plugin MCP servers of a conversation
+		// that would lose its prompt cache: it waits (reload_hold.go).
+		res.Suffix, res.Applied = market.AutoUpdatePending, false
+	}
+	sids := m.sessionsOf(workspace)
+	m.mu.Lock()
+	if st := m.autoUpdate[workspace]; st != nil {
+		st.done, st.result, st.counts, st.sent = time.Now(), res, countsOf(snap), map[string]autoUpdateSent{}
+		for _, sid := range sids {
+			st.sent[sid] = autoUpdateSent{n: 1, last: st.done}
+		}
+	}
+	m.mu.Unlock()
+	for _, sid := range sids {
+		m.emitAutoUpdated(ctx, sid, workspace, countsOf(snap), res)
+	}
+	return res
+}
+
+func (m *Module) emitAutoUpdated(ctx context.Context, sessionID, workspace string, counts dto.ExtCounts, res *dto.PluginAutoUpdated) {
+	m.app.Events().Ephemeral(ctx, sessionID, EventExtensionsReloaded, map[string]any{
+		"reason": "plugin_autoupdate", "workspace": workspace, "counts": counts, "auto_updated": res,
+	})
+}
+
+// pendingAutoUpdate is the workspace's finished pass while it is fresh.
+func (m *Module) pendingAutoUpdate(workspace string) *dto.PluginAutoUpdated {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	st := m.autoUpdate[workspace]
+	if st == nil || st.result == nil || time.Since(st.done) > autoUpdatePendingFor {
+		return nil
+	}
+	r := *st.result
+	return &r
+}

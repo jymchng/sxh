@@ -75,10 +75,9 @@ func (s Source) Same(o Source) bool {
 	return s.Source == o.Source && s.Repo == o.Repo && s.URL == o.URL && s.Path == o.Path && s.Ref == o.Ref
 }
 
-// GitURL is the address a github or git source is cloned from. A
-// GitHub repository is cloned over HTTPS (Claude Code's
-// CLAUDE_CODE_PLUGIN_PREFER_HTTPS behaviour: no SSH key is needed for
-// a public repository and nothing prompts).
+// GitURL is the HTTPS address of a github source, or the address of a
+// git source. It identifies the source (policy matching); the clone of
+// a GitHub repository may go over SSH instead (github.go).
 func (s Source) GitURL() string {
 	if s.Source == SourceGitHub {
 		return "https://github.com/" + s.Repo + ".git"

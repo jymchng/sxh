@@ -42,6 +42,10 @@ type reloadResult struct {
 		PluginLSPServers int `json:"plugin_lsp_servers"`
 		PluginErrors     int `json:"plugin_errors"`
 	} `json:"counts"`
+	// Held and Warning: the reload left a change of the plugin MCP
+	// servers pending (the prompt-cache gate, reload_cache_gate).
+	Held    bool   `json:"held"`
+	Warning string `json:"warning"`
 }
 
 // gateReloadPluginCounts: extensions.reload counts the plugins'
@@ -238,7 +242,8 @@ func (m *Model) reloadSkills(args string) tea.Cmd {
 		if err != nil {
 			return fail(m, "skills.list", err)
 		}
-		return call(m, "extensions.reload", map[string]any{"session_id": m.sid()}, func(m *Model, r reloadResult, err error) tea.Cmd {
+		// /reload-skills never applies a held change of plugin MCP servers.
+		return call(m, "extensions.reload", map[string]any{"session_id": m.sid(), "hold_on_cache_impact": true}, func(m *Model, r reloadResult, err error) tea.Cmd {
 			if err != nil {
 				return fail(m, "extensions.reload", err)
 			}
@@ -283,18 +288,28 @@ func reloadSkillsText(before, after map[string]bool, safe bool) string {
 	return "Reloaded skills: " + kit.Plural(len(after), "skill") + " available (" + change + ")."
 }
 
-// reloadPlugins is /reload-plugins: extensions.reload, then Claude
-// Code's line as a user record: "Reloaded: N plugins · N skills · N
-// agents · N hooks · N plugin MCP servers · N plugin LSP servers", and
+// reloadPlugins is /reload-plugins [--force]: extensions.reload, then
+// Claude Code's line as a user record: "Reloaded: N plugins · N skills ·
+// N agents · N hooks · N plugin MCP servers · N plugin LSP servers", and
 // "N errors during load. Run /plugin for details." when plugins failed to
-// load. sxh-daemon applies plugin MCP server changes at once, so the
-// --force prompt-cache gate never triggers (--force is accepted).
+// load. A reload that would change the MCP tools of a conversation that
+// sends them in full is left pending, with Claude Code's warning
+// ("This reload changes MCP tools (…) — … Run /reload-plugins --force to
+// apply."); --force applies it.
 func (m *Model) reloadPlugins(args string) tea.Cmd {
-	return call(m, "extensions.reload", map[string]any{"session_id": m.sid()}, func(m *Model, r reloadResult, err error) tea.Cmd {
+	force := false
+	for _, f := range strings.Fields(args) {
+		force = force || f == "--force"
+	}
+	params := map[string]any{"session_id": m.sid(), "hold_on_cache_impact": true, "force": force}
+	return call(m, "extensions.reload", params, func(m *Model, r reloadResult, err error) tea.Cmd {
 		if err != nil {
 			return m.recordFailed("reload-plugins", args, "extensions.reload", err)
 		}
 		text := reloadPluginsText(r, m.gate(gateReloadPluginCounts))
+		if r.Held && r.Warning != "" {
+			text += "\n" + kit.Clean(r.Warning)
+		}
 		return m.record("reload-plugins", args, text, recUser, noticeFallback(text))
 	})
 }

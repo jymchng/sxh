@@ -54,6 +54,8 @@ type Marketplace struct {
 	LastUpdated     string  `json:"last_updated"`
 	Error           string  `json:"error"`
 	Plugins         []Offer `json:"plugins"`
+	// AutoUpdate: the marketplace auto-updates at start-up.
+	AutoUpdate bool `json:"auto_update"`
 }
 
 // Offer is one plugin a marketplace lists.
@@ -293,7 +295,12 @@ func (d *Dialog) marketDetail(env dialogs.Env, w int, k string) (doc kit.Doc, ok
 			head = append(head, kit.Para(env, o.Description, w, 2, theme.Text)...)
 		}
 		head = append(head, "", "  Will install:", "  "+kit.Dim(env, "Components will be discovered at installation"), "")
-		head = append(head, kit.Para(env, "⚠ "+TrustWarning, w, 2, theme.Warning)...)
+		warning := TrustWarning
+		if msg := strings.TrimSpace(kit.Clean(d.list.TrustMessage)); msg != "" {
+			// Claude Code appends the managed pluginTrustMessage.
+			warning += " " + msg
+		}
+		head = append(head, kit.Para(env, "⚠ "+warning, w, 2, theme.Warning)...)
 		return kit.Doc{Title: kit.Clean(o.Name), Head: head, HideIndexes: true, Actions: []dialogs.Option{
 			{Label: "Install for you (user scope)", Value: "install-user"},
 			{Label: "Install for all collaborators on this repository (project scope)", Value: "install-project"},
@@ -330,6 +337,7 @@ func (d *Dialog) marketDetail(env dialogs.Env, w int, k string) (doc kit.Doc, ok
 		return kit.Doc{Title: kit.Clean(m.Name), Head: head, HideIndexes: true, Actions: []dialogs.Option{
 			{Label: "Browse plugins (" + itoa(len(m.Plugins)) + ")", Value: "browse"},
 			{Label: update, Value: "update"},
+			{Label: autoUpdateLabel(m.AutoUpdate), Value: "toggle-auto-update"},
 			{Label: "Remove marketplace", Value: "ask-remove"},
 		}}, true, true
 	}
@@ -363,10 +371,28 @@ func (d *Dialog) marketChoose(k string, o dialogs.Option) (tea.Cmd, bool) {
 		case "update":
 			d.Open("")
 			return func() tea.Msg { return UpdateMarketplace{Name: name} }, true
+		case "toggle-auto-update":
+			// Claude Code flips the switch and stays in the view.
+			for i := range d.list.Marketplaces {
+				if mk := &d.list.Marketplaces[i]; mk.Name == name {
+					mk.AutoUpdate = !mk.AutoUpdate
+					on := mk.AutoUpdate
+					return func() tea.Msg { return SetAutoUpdate{Name: name, On: on} }, true
+				}
+			}
 		case "ask-remove":
 			d.Open(removePrefix + name)
 		}
 		return nil, true
 	}
 	return nil, false
+}
+
+// autoUpdateLabel is Claude Code's action for a marketplace's
+// auto-update switch.
+func autoUpdateLabel(on bool) string {
+	if on {
+		return "Turn off auto-update"
+	}
+	return "Turn on auto-update"
 }

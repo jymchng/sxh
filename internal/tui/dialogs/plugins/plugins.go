@@ -143,6 +143,9 @@ type List struct {
 	Marketplaces []Marketplace `json:"marketplaces"`
 	// NumStartups is the client's start count (feature plugin_usage).
 	NumStartups int `json:"num_startups"`
+	// TrustMessage is the administrator's text after the trust warning
+	// (the managed setting pluginTrustMessage).
+	TrustMessage string `json:"trust_message"`
 }
 
 // Validation is the plugin.validate result.
@@ -176,6 +179,11 @@ type (
 	// plugin.marketplace.update and .remove.
 	UpdateMarketplace struct{ Name string }
 	RemoveMarketplace struct{ Name string }
+	// SetAutoUpdate asks for plugin.marketplace.update with auto_update.
+	SetAutoUpdate struct {
+		Name string
+		On   bool
+	}
 )
 
 var kindNouns = []struct{ kind, noun string }{
