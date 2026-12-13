@@ -149,6 +149,29 @@ func PeerFrame(blocks string) string {
 	return peerHead + "\n" + strings.TrimRight(blocks, "\n") + "\n\n" + peerOther
 }
 
+// UnframePeer takes Claude Code's peer frame off a delivered text: one
+// of the headings before it and one of the rules after it (Claude Code
+// 2.1.337's au, which strips them before it reads the
+// <teammate-message> blocks). A text without the frame is returned as
+// it is.
+func UnframePeer(text string) string {
+	for _, tail := range []string{
+		"\n\n" + peerOther + peerReply, "\n\n" + peerOther,
+		"\n\n" + peerTree + peerReply, "\n\n" + peerTree,
+	} {
+		if strings.HasSuffix(text, tail) {
+			text = text[:len(text)-len(tail)]
+			break
+		}
+	}
+	for _, head := range []string{peerHeadWorking + "\n", peerHead + "\n"} {
+		if strings.HasPrefix(text, head) {
+			return text[len(head):]
+		}
+	}
+	return text
+}
+
 // framingRe matches the opening "<" of tags the harness uses for framing
 // (ours and the common harness-like ones), open or closing, any case.
 // Ordinary markup (<div>, <User />, generics) is left alone so code in a

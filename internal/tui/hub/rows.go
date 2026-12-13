@@ -437,12 +437,14 @@ func renderNotice(it *state.Item, c transcript.RenderCtx) ([]string, bool) {
 		return nil, true
 	case src == "schedule":
 		return scheduleRows(t, text, c), true
-	case src == "subagent" || taskNotif.MatchString(text) && src != "" && src != "user":
-		if rows := taskNotificationRows(text, c); rows != nil {
+	case kind == "teammate_message" || !t.FromUser() && isTeamMail(text):
+		// Team mail (teammail.go): also a teammate's opening task, the
+		// input of its first turn (source subagent, trigger task_prompt).
+		if rows, ok := teammateMailRows(text, c); ok {
 			return rows, true
 		}
-	case kind == "teammate_message":
-		if rows := teammateMailRows(text, c); rows != nil {
+	case src == "subagent" || taskNotif.MatchString(text) && src != "" && src != "user":
+		if rows := taskNotificationRows(text, c); rows != nil {
 			return rows, true
 		}
 	case src == "message":
@@ -1057,94 +1059,4 @@ func sentMessageRows(call, result *state.Item, c transcript.RenderCtx) []string 
 		return nil
 	}
 	return []string{term.TruncateWith(connector(c)+c.O.Theme.Render(theme.Subtle, line), c.W, c.O.Glyphs.Ellipsis)}
-}
-
-// ---- agent teams ----
-
-var (
-	teammateMsgRe = regexp.MustCompile(`(?s)<teammate-message\b([^>]*)>\n?(.*?)\n?</teammate-message>`)
-)
-
-// teammateMailRows renders a member's delivered team mail as Claude
-// Code does (2.1.339 captured for the idle notice; 2.1.337 bundle for
-// the plan panels): an idle notification is `● Teammate @<name>
-// finished` (the name bold in its colour; failed / was interrupted
-// otherwise), with the start of the teammate's result dim under it,
-// two columns in (the whole result with ctrl+o). A plan approval
-// request is the lead's `Plan Approval Request from <name>` panel, and
-// the lead's answer the teammate's `Plan approved by` / `Plan rejected
-// by` panel (teamplan.go).
-// Other mail keeps the default rendering (nil).
-func teammateMailRows(text string, c transcript.RenderCtx) []string {
-	ms := teammateMsgRe.FindAllStringSubmatch(text, -1)
-	if len(ms) == 0 {
-		return nil
-	}
-	th, g := c.O.Theme, c.O.Glyphs
-	var out []string
-	panel := false // the last block drawn is a panel
-	for _, m := range ms {
-		attrs := map[string]string{}
-		for _, a := range attrRe.FindAllStringSubmatch(m[1], -1) {
-			attrs[a[1]] = a[2]
-		}
-		if rows := planMailRows(strings.TrimSpace(m[2]), attrs["teammate_id"], c); rows != nil {
-			if len(out) > 0 {
-				out = append(out, " ") // the panel's margin
-			}
-			out = append(out, rows...)
-			panel = true
-			continue
-		}
-		var n struct {
-			Type          string `json:"type"`
-			From          string `json:"from"`
-			IdleReason    string `json:"idleReason"`
-			Result        string `json:"result"`
-			Error         string `json:"error"`
-			FailureReason string `json:"failureReason"`
-		}
-		if json.Unmarshal([]byte(strings.TrimSpace(m[2])), &n) != nil || n.Type != "idle_notification" {
-			return nil
-		}
-		if panel {
-			out = append(out, " ")
-			panel = false
-		}
-		name := nonEmpty(n.From, attrs["teammate_id"])
-		verb, tok := "finished", theme.Success
-		switch n.IdleReason {
-		case "failed":
-			verb, tok = "failed", theme.Error
-		case "interrupted":
-			verb, tok = "was interrupted", theme.Warning
-		}
-		nameSp := theme.Spec{Bold: true}
-		if ct, ok := theme.AgentColor(attrs["color"]); ok {
-			nameSp = th.Spec(ct)
-			nameSp.Bold = true
-		}
-		row := bullet(c, tok) + "Teammate " + nameSp.Render("@"+clean(name)) + " " + verb
-		if why := strings.TrimSpace(nonEmpty(n.FailureReason, n.Error)); why != "" && n.IdleReason == "failed" {
-			row += th.Render(theme.Subtle, ": "+clean(why))
-		}
-		out = append(out, term.TruncateWith(row, c.W, g.Ellipsis))
-		res := strings.TrimSpace(term.Sanitize(n.Result, term.Prose))
-		if res == "" {
-			continue
-		}
-		if c.O.Detailed {
-			for _, l := range strings.Split(res, "\n") {
-				out = append(out, "  "+term.TruncateWith(l, c.W-2, g.Ellipsis))
-			}
-			continue
-		}
-		first, rest, _ := strings.Cut(res, "\n")
-		first = strings.TrimSpace(first)
-		if strings.TrimSpace(rest) != "" {
-			first += g.Ellipsis
-		}
-		out = append(out, "  "+th.Render(theme.Subtle, term.TruncateWith(first, c.W-2, g.Ellipsis)))
-	}
-	return out
 }
