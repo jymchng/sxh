@@ -135,6 +135,9 @@ func runLinearWith(ctx context.Context, link daemonlink.Link, sid string, role d
 				inputDone = true
 				continue
 			}
+			// A line entered between two Ctrl+C presses: they are not
+			// "twice", so the next press clears again.
+			lastInterrupt = time.Time{}
 			if r, handled := p.Input(s, line); handled {
 				if r != nil {
 					if err := sendReply(ctx, link, dcaps, *r); err != nil {

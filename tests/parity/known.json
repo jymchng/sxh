@@ -252,7 +252,7 @@
  },
  {
   "id": "b-metadata",
-  "field": "^body\\.(metadata|diagnostics)$",
+  "field": "^body\\.((metadata|diagnostics)|metadata\\.user_id\\.<json>\\.cc_entrypoint)$",
   "class": "b",
   "title": "metadata.user_id differs (sxh's own ids; none to api.anthropic.com) and diagnostics is not sent",
   "note": "Claude Code sends metadata.user_id {device_id, account_uuid, session_id, cc_entrypoint (2.1.346)} and, on api.anthropic.com, diagnostics. Through a gateway (the base_url runs) sxh sends metadata.user_id as Claude Code 2.1.346 writes it (owner decision 2026-12-13, OWN-031): its session_id is sxh's session id, not a uuid, and the 2.1.341 captures have no cc_entrypoint. To api.anthropic.com (the proxy runs) sxh sends no metadata of its own, and diagnostics to no host (owner decision 2026-12-10, docs/differences-from-cc.md \"Requests to api.anthropic.com\"); internal/providers/extrabody.go WithMetadata, internal/providers/anthropic/betas.go.",

@@ -108,8 +108,8 @@ func (m *requestMetaModule) device() string {
 	home := sxhhome.For(m.s.cfg.DataDir)
 	if home.Valid() {
 		if g, err := home.ReadGlobal(); err == nil && g != nil {
-			if a, err := g.Account(); err == nil && a.UserID != "" {
-				m.deviceID = a.UserID
+			if v := installationID(g); v != "" {
+				m.deviceID = v
 				return m.deviceID
 			}
 		}
@@ -117,20 +117,30 @@ func (m *requestMetaModule) device() string {
 	id := randomHex(32)
 	if home.Valid() {
 		_ = home.UpdateGlobal(func(g *sxhhome.Global) error {
-			a, err := g.Account()
+			if v := installationID(g); v != "" {
+				id = v
+				return nil
+			}
+			b, err := json.Marshal(id)
 			if err != nil {
 				return err
 			}
-			if a.UserID != "" {
-				id = a.UserID
-				return nil
-			}
-			a.UserID = id
-			return g.SetAccount(a)
+			g.SetRaw("userID", b)
+			return nil
 		})
 	}
 	m.deviceID = id
 	return id
+}
+
+// installationID reads the top-level "userID" key alone: the account
+// storage stays unwired (STORE-13, sxhhome TestAccountStorageIsUnwired).
+func installationID(g *sxhhome.Global) string {
+	var v string
+	if raw := g.Raw("userID"); raw != nil && json.Unmarshal(raw, &v) == nil {
+		return v
+	}
+	return ""
 }
 
 func randomHex(n int) string {

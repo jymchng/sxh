@@ -4,6 +4,35 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-13 16:20 — main ci of v0.1.88 failed; fixed on dev
+
+- Run 49125088400 (c58c5e6d) failed on attempt 1. Eight breakages came in with the merges:
+  - account storage wired (STORE-13);
+  - unclassified cc_entrypoint in the parity comparison;
+  - an fd double close in a config test;
+  - TestWheelProfile on macOS;
+  - linear-mode Ctrl+C window across a submitted line;
+  - the fake provider's title rule missing the 2.1.346 helper marker;
+  - the /workflows e2e test waiting for the old footer;
+  - the coverage gate (from the parity failure).
+- All fixed on dev. Checked locally: sxhhome, application, config (-count=3), tui/app TestWheelProfile, the tests/parity subset, cmd/sxh Linear, and tests/tui for the three scenarios.
+- main pushed again for a fresh ci run. The v0.1.88 tag waits for it.
+
+## 2026-12-13 15:30 — gap wave merged; v0.1.88 in main ci; gap wave 2 started
+
+- Landed on dev: gap-wave P1, P7, P3, P2, P4, P5, P6, P8, P1b and the 2.1.346 string diff. Conflicts in the shared docs were settled row by row: a row's better status wins, ties go to the package that owns it, traceability.json merged per field. In `internal/tui/composer/tui2_test.go` both tests are kept. In envx, `CLAUDE_CODE_DEBUG_LOGS_DIR` follows P8: a file path, despite the name.
+- Checks on the merged tree:
+  - gofmt clean; `go build ./...` and `GOOS=darwin go build ./...` OK; `go vet ./...` OK; ARCH-01 boundary tests OK.
+  - composer, envx, settings/... and config OK. `internal/config` failed once on a "bad file descriptor" in the scratch GOTMPDIR, then passed.
+- Release: v0.1.88 (commit c58c5e6d) pushed to main; ci run 49125088400 is running. The tag waits for it.
+- Owner decisions OWN-045..052 recorded (REQUIREMENTS.md). OWN-049 and OWN-052 are recorded as differences.
+- Gap wave 2 started on Opus 5.5 (Fable is out until Dec 19):
+  - W2-A: OWN-045 MCP skill versions, x-mcp-header, the event cursor file;
+  - W2-B: OWN-046 early send, OWN-051 compact raise, D346-12;
+  - W2-C: OWN-048 linear-mode commands;
+  - W2-D: OWN-050 --bg failed-before-start, 01:104 IDE selection, OWN-047 grant probe.
+  Branches are `worktree-agent-gw2-{a,b,c,d}`.
+
 ## 2026-12-13 — OWN-022 port follow-ups
 
 - **Merged** worktree-agent-fu-daemon (855a68aa):
