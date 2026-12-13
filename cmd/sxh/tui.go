@@ -453,7 +453,9 @@ func launch(o *options) int {
 	interactive := !tcaps.Linear && stdoutTTY
 	// Claude Code skips the trust dialog when stdout is not a terminal
 	// (piped or redirected output), as with -p.
-	sel.untrustedOK = !stdoutTTY || o.ignoreTrust
+	// Demo mode (IS_DEMO) shows no trust dialog either (Claude Code
+	// 2.1.337 `Kbe`: the trust gate answers "skip", OWN-041).
+	sel.untrustedOK = !stdoutTTY || o.ignoreTrust || demoMode()
 	if interactive && isatty.IsTerminal(os.Stdin.Fd()) {
 		sel.picker = func(query string) (string, error) {
 			th, _ := theme.Resolve(firstNonEmpty(o.theme, tc.Theme, "dark"), filepath.Join(cfgDir, "themes"), tcaps.NoColor)

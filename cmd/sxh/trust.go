@@ -10,6 +10,7 @@ import (
 
 	"github.com/mattn/go-isatty"
 
+	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/tui/app"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
@@ -56,6 +57,12 @@ func workspaceTrust(ctx context.Context, link daemonlink.Link, caps daemonlink.C
 	}
 	return true, exitOK
 }
+
+// demoMode reports Claude Code's demo mode: IS_DEMO (SXH_IS_DEMO) set
+// to anything. The launch then asks for no folder trust: a folder
+// trusted earlier stays trusted, another one runs as an untrusted
+// session (2.1.337 `Kbe`, the trust gate's "skip").
+func demoMode() bool { return envx.Get("IS_DEMO") != "" }
 
 // trustRefused is what Claude Code 2.1.341 writes to standard error
 // after "No, exit" or Esc (live, captures/cc-2.1.341/slash-mz/cc-trust-*), with
