@@ -1,0 +1,25 @@
+
+ ▐▛███▛█   Claude Code v2.1.346
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /tmp/sxh-cap/ide-selectionxx/work
+
+  Updated: 30 features, 152 fixes, 88 other changes
+  /changelog for details
+
+❯ what is this
+  ⎿  ⧉ Selected 2 lines from a.txt in Visual Studio Code
+
+● OK.
+
+✻ Sautéed for 6s · done 4:48 PM
+
+❯ hi again
+
+● OK.
+
+✻ Churned for 2s · done 4:49 PM
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

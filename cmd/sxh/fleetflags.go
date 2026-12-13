@@ -27,7 +27,10 @@ import (
 //     program: `error: unknown option '<flag>'`, exit 1, as sxh's parser
 //     answers. Claude Code's --bg dispatcher lets them through and the
 //     job then fails with that same error ("exit 1 before init — error:
-//     unknown option '--hard-fail'"); sxh prints the error at once.
+//     unknown option '--hard-fail'"); sxh the same (OWN-050): with --bg
+//     it prints `backgrounded · <short>`, exits 0 and leaves a
+//     background session failed before start (bgStartFailure,
+//     backgroundStartFailed; an older daemon: the error at once).
 //   - `--nested-model-access`, `--nested-model-allow` and
 //     `--nested-model-call-budget` are options of `claude
 //     self-hosted-runner`, which serves an organization's claude.ai

@@ -1,0 +1,45 @@
+
+ ▐▛███▛█   Claude Code v2.1.346
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /tmp/sxh-cap/plugin-grantxxx/pg/work
+
+  Updated: 30 features, 152 fixes, 88 other changes
+  /changelog for details
+
+
+❯ /plugin
+  ⎿  ✓ Installed grant. Plugin is now active.
+
+❯ run echo
+
+  Did not run 1 call
+  ⎿  $ echo grant:hi
+  ⎿  Interrupted · What should Claude do instead?
+
+❯ run ls
+
+● OK.
+
+✻ Cogitated for 6s · done 5:40 PM
+
+❯ run ls
+
+  Listed 1 directory
+
+● OK.
+
+✻ Sautéed for 8s · done 5:41 PM
+
+
+
+
+
+
+
+
+
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

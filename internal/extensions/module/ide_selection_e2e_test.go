@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -15,7 +14,6 @@ import (
 	"github.com/sxh-io/sxh/internal/mcp/mcptest"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
-	"github.com/sxh-io/sxh/internal/settings"
 	"github.com/sxh-io/sxh/pkg/client"
 )
 
@@ -26,14 +24,10 @@ import (
 // one less when the selection ends at character 0) and ide.at_mentioned
 // (1-based); a prompt sent with ide_selection gets Claude Code's
 // selected_lines_in_ide or opened_file_in_ide as a system note after it,
-// and the selection a transcript row; a file a Read deny rule covers
-// gives neither.
+// and the selection a transcript row (the Read deny rules:
+// internal/server TestIDESelectionDenied).
 func TestIDESelection(t *testing.T) {
-	user := filepath.Join(t.TempDir(), "settings.json")
-	if err := os.WriteFile(user, []byte(`{"permissions": {"deny": ["Read(**/secret.txt)"]}}`), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv(settings.EnvUserFile, user)
+	t.Parallel()
 	editor := mcptest.NewServer()
 	sse := httptest.NewServer(editor.SSEHandler())
 	t.Cleanup(sse.Close)
@@ -133,18 +127,13 @@ func TestIDESelection(t *testing.T) {
 	if got := systemAfter(msgs, "look"); !strings.Contains(got, want) {
 		t.Errorf("opened note %q, want %q", got, want)
 	}
-	secret := filepath.Join(e.ws, "secret.txt")
-	msgs = submit("hidden", map[string]any{"file_path": secret, "text": "s", "line_start": 1, "line_count": 1})
-	if got := systemAfter(msgs, "hidden"); strings.Contains(got, "secret.txt") {
-		t.Errorf("a denied file was attached: %q", got)
-	}
 	big := strings.Repeat("x", 2100)
 	msgs = submit("big", map[string]any{"file_path": a, "text": big, "line_start": 1, "line_count": 1})
 	if got := systemAfter(msgs, "big"); !strings.Contains(got, strings.Repeat("x", 2000)+"\n... (truncated)\n\n") {
 		t.Errorf("long selection not truncated: %q", got)
 	}
 
-	// The rows: the selections, not the opened file nor the denied one.
+	// The rows: the selections, not the opened file.
 	var rows []string
 	var l struct {
 		Items []struct {
