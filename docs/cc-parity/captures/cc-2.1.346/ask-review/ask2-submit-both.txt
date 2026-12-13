@@ -1,0 +1,30 @@
+
+ ▐▛███▛█   Claude Code v2.1.346
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /tmp/gwp6a/ws
+
+
+❯ cap-ask2 go
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Color ✔   Fruits ✔   Submit
+
+  Color:   Red
+  Fruits:  Banana
+
+  ❯ 1. Submit answers
+    2. Cancel
+
+  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel
+
+
+

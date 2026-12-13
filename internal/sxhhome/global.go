@@ -38,6 +38,10 @@ type Global struct {
 	LastOnboardingVersion  string `json:"lastOnboardingVersion,omitempty"`
 	// LastReleaseNotesSeen is the version whose release notes were shown.
 	LastReleaseNotesSeen string `json:"lastReleaseNotesSeen,omitempty"`
+	// VersionBeforeUpdate is the version in use before the last update
+	// (Claude Code 2.1.346's key): /changelog draws "You updated from
+	// X" above it.
+	VersionBeforeUpdate string `json:"versionBeforeUpdate,omitempty"`
 	// TipsHistory maps a tip to the start count at which it was last
 	// shown; TipLifetimeShownCounts to how often it was shown.
 	TipsHistory            map[string]int `json:"tipsHistory,omitempty"`
@@ -282,12 +286,19 @@ func (l Layout) MessageIdleNotifThreshold() time.Duration {
 }
 
 // RecordReleaseNotesSeen notes the version whose release notes the user
-// was shown.
-func (l Layout) RecordReleaseNotesSeen(version string) error {
-	return l.UpdateGlobal(func(g *Global) error {
+// was shown. When that version differs from the one recorded before, the
+// earlier one becomes VersionBeforeUpdate and updated is true (the first
+// showing after an update). previous is VersionBeforeUpdate afterwards.
+func (l Layout) RecordReleaseNotesSeen(version string) (previous string, updated bool, err error) {
+	err = l.UpdateGlobal(func(g *Global) error {
+		if g.LastReleaseNotesSeen != "" && g.LastReleaseNotesSeen != version {
+			g.VersionBeforeUpdate, updated = g.LastReleaseNotesSeen, true
+		}
 		g.LastReleaseNotesSeen = version
+		previous = g.VersionBeforeUpdate
 		return nil
 	})
+	return previous, updated, err
 }
 
 // ReadGlobal reads the global state file of the layout. A missing file

@@ -14,7 +14,6 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
-	"testing"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -395,7 +394,7 @@ func recordTerminalSetup(terminal string, installed bool) {
 	case terminal == "Apple_Terminal":
 		key = "optionAsMetaKeyInstalled"
 	}
-	if key == "" || (testing.Testing() && !sxhhome.Overridden()) {
+	if key == "" || (testingRun() && !sxhhome.Overridden()) {
 		return
 	}
 	if l := sxhhome.Default(); l.Valid() {

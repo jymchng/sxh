@@ -1,0 +1,30 @@
+
+ ▐▛███▛█   Claude Code v2.1.346
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /tmp/gwp6a/ws
+
+
+❯ cap-ask2 go
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Color   Fruits   Submit
+
+  Which fruit do you prefer?
+  ❯ 1. Apple
+       Crisp
+    2. Banana
+       Soft
+    3. Cherry
+       Small
+    4. Type something else
+
+  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel

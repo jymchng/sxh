@@ -1,0 +1,30 @@
+ ▝▝   ▝▝   /tmp/gwp6a/ws
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Settings  Status   Config   Usage
+            Stats
+
+  ⌕ Search settings…
+
+  ❯ Auto-compact
+      on
+    Auto-compact window
+      auto (400k tokens) ›
+    Idle compaction
+      on
+    Continue automatically at usage
+    limit
+      on
+    Switch models when a message is
+    flagged
+      Switch automatically ›
+    Show tips
+      on
+    Reduce motion
+      off
+    Thinking mode
+      on
+    Thinking can't be turned off for
+    Opus 5.5
+    ↓ 36 more
+

@@ -1,0 +1,60 @@
+
+ ▐▛███▛█   Claude Code v2.1.346
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /tmp/gwp6-probe/proj
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Changelog
+
+  ⌕ type to search
+
+  ❯ 2.1.346   11 features · 8 fixes · 8 other changes
+    2.1.345   1 fix
+    2.1.344   1 change
+    2.1.343   1 feature
+    2.1.341   6 features · 56 fixes · 28 other changes
+    2.1.340   8 features · 44 fixes · 23 other changes
+    ──── You updated from 2.1.339 ──────────────────────────────────────────────────────────────
+    2.1.339   15 features · 69 fixes · 39 other changes
+    2.1.337   6 features · 85 fixes · 29 other changes
+    2.1.336   18 features · 111 fixes · 53 other changes
+
+  Some versions may be missing. See
+  https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md
+
+  ↑/↓ to navigate · enter to view · esc to close

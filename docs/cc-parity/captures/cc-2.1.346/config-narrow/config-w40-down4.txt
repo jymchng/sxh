@@ -1,0 +1,30 @@
+ ▝▝   ▝▝   /tmp/gwp6a/ws
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Settings  Status   Config   Usage
+            Stats
+
+  ⌕ Search settings…
+
+    Auto-compact
+      on
+    Auto-compact window
+      auto (400k tokens) ›
+    Idle compaction
+      on
+  ❯ Continue automatically at usage
+    limit
+      on
+    Switch models when a message is
+    flagged
+      Switch automatically ›
+    Show tips
+      on
+    Reduce motion
+      off
+
+
+
+    ↓ 37 more
+
+  space to toggle · / to search · esc

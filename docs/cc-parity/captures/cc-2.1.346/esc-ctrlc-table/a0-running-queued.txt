@@ -1,0 +1,12 @@
+ ▐▛███▛█   Claude Code v2.1.346
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /tmp/probe/proj
+❯ cap-slow go
+●
+❯ queued prompt one
+  ⎿  Queued · ctrl+x ctrl+s to send now
+✶ Whisking… (9s · ↓ 26 tokens)
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Press up to edit queued messages
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt

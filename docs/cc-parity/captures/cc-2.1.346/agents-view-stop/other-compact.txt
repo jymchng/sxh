@@ -1,0 +1,6 @@
+  ❯ /compact                         command · Free up context by summarizing the conversation so far
+    /autocompact                     command · Set how full the context gets before auto-summarizing
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ /compact
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  /compact isn't available in agent view. Open a session and run it there

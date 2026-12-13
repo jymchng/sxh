@@ -167,10 +167,21 @@ func TestGlobalFile(t *testing.T) {
 	if g, err = l.RecordStartup("1.2.5", time.Date(2026, 12, 9, 9, 0, 0, 0, time.UTC), true); err != nil || g.LastOnboardingVersion != "1.2.4" || g.LastVersion != "1.2.5" || g.FirstStartVersion != "1.2.3" {
 		t.Fatalf("%+v %v", g, err)
 	}
-	if err := l.RecordReleaseNotesSeen("1.2.5"); err != nil {
-		t.Fatal(err)
+	if prev, updated, err := l.RecordReleaseNotesSeen("1.2.5"); err != nil || prev != "" || updated {
+		t.Fatal(prev, updated, err)
 	}
 	if g, _ = l.ReadGlobal(); g.LastReleaseNotesSeen != "1.2.5" || g.NumStartups != 6 {
+		t.Fatalf("%+v", g)
+	}
+	// The first showing after an update moves the earlier version to
+	// versionBeforeUpdate (Claude Code 2.1.346); later showings keep it.
+	if prev, updated, err := l.RecordReleaseNotesSeen("1.2.6"); err != nil || prev != "1.2.5" || !updated {
+		t.Fatal(prev, updated, err)
+	}
+	if prev, updated, err := l.RecordReleaseNotesSeen("1.2.6"); err != nil || prev != "1.2.5" || updated {
+		t.Fatal(prev, updated, err)
+	}
+	if g, _ = l.ReadGlobal(); g.LastReleaseNotesSeen != "1.2.6" || g.VersionBeforeUpdate != "1.2.5" {
 		t.Fatalf("%+v", g)
 	}
 	if err := l.UpdateGlobal(func(g *Global) error {

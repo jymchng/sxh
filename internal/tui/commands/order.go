@@ -13,7 +13,7 @@ var ccOrder = []string{
 	"background", "stop", "effort", "wellbeing", "exit", "fast", "focus", "heapdump",
 	"help", "ide", "init", "keybindings", "install-github-app", "install-slack-app",
 	"mcp", "memory", "import", "mobile", "pause-memory", "model", "remote-env",
-	"use-case", "access", "plugin", "project", "release-notes", "reload-plugins",
+	"use-case", "access", "plugin", "project", "changelog", "release-notes", "reload-plugins",
 	"reload-skills", "rename", "resume", "setup-bedrock", "setup-vertex", "session",
 	"skills", "status", "statusline", "stickers", "theme", "tui", "feedback", "bug",
 	"ultrareview", "ultraplan", "rewind", "security-review", "terminal-setup",

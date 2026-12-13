@@ -1,7 +1,7 @@
 
  ▐▛███▛█   Claude Code v2.1.346
 ▝▜██████▀  Opus 5.5 · API Usage Billing
- ▝▝   ▝▝   /tmp/gwp6b/proj
+ ▝▝   ▝▝   /tmp/probe/proj
 
   Updated: 30 features, 152 fixes, 88 other changes
   /changelog for details

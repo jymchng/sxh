@@ -12,7 +12,7 @@ import "strings"
 var Names = []string{
 	"add-dir", "agents", "allowed-tools", "approvals", "artifacts",
 	"auto-mode-setup", "autocompact", "autofix-pr", "back", "background",
-	"bashes", "bg", "branch", "btw", "bug", "cd", "checkpoint", "clear",
+	"bashes", "bg", "branch", "btw", "bug", "cd", "changelog", "checkpoint", "clear",
 	"color", "compact", "config", "context", "continue", "copy", "cost",
 	"diff", "effort", "exit", "export", "fast", "feedback", "focus", "fork",
 	"goal", "heapdump", "help", "hooks", "hub", "ide", "insights",

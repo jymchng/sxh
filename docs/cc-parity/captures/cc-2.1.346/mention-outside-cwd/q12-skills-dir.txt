@@ -1,0 +1,14 @@
+  word word word word word word word word word word word word word word word word word word word word word word word
+  word word word word word word word word word word word word word word word word word word word word word word word
+  word word word word word word word word word word word word word word word word word word word word word word word
+  word word word word word word word word word word word word word word word word word word word word word word word
+  word word word word word word word word word word word word word word word word word word word word word word word
+    + /tmp/probe/home/.claude/skills/
+    + /tmp/probe/home/.claude/skills/clear/
+    + /tmp/probe/home/.claude/skills/cost/
+    + /tmp/probe/home/.claude/skills/exit/
+    + /tmp/probe/home/.claude/skills/zzother/
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ @skills/
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ accept edits on (shift+tab to cycle)

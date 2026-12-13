@@ -1,0 +1,12 @@
+  word word word word word word word word word word word word word word word word word word word word word word word
+  word word word word word word word word word word word word word word word word word word word word word word word
+  word word word word word word word word word word word word word word word word word word word word word word word
+    + /tmp/probe/home/.claude/skills/clear/SKILL.md
+    + /tmp/probe/home/.claude/skills/cost/SKILL.md
+    + /tmp/probe/home/.claude/skills/exit/SKILL.md
+    + /tmp/probe/home/.claude/skills/zzother/SKILL.md
+    + /tmp/probe/home/.claude/skills/zzprobe/SKILL.md
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ @SKILL
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ accept edits on (shift+tab to cycle)

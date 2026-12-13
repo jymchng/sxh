@@ -1,0 +1,13 @@
+ ▐▛███▛█   Claude Code v2.1.346
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /tmp/probe/proj
+› From main
+❯ sub-slow go: write many words
+✻ Blanching… (19s · ↓ 213 tokens)
+  ⎿  Tip: shift+tab to cycle between manual mode, auto-accept edit mode, and plan mode
+────────────────────────────────────────────────────────────────────────────────────────────────────────── Slow helper ─
+❯ Message @general-purpose…
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ↑/↓ to select
+  ◯ main
+❯ ● general-purpose  Slow helper                                                                    19s · ↑ 213 tokens

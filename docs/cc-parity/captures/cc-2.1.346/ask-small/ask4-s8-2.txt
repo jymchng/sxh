@@ -1,0 +1,8 @@
+
+  Which approach should we take for the migration?
+  ❯ 3. Option three
+       Third. This option has a long description that goes on for a while so
+       that it wraps across more than one line of a narrow terminal window, to
+       see what is dropped.
+ ↑ 2 more lines · +4 more options
+  ↑/↓ to navigate · enter to select · esc to cancel

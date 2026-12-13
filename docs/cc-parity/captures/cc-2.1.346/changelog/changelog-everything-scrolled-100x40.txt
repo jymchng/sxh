@@ -1,0 +1,40 @@
+  /changelog for details
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Changelog
+
+  Everything new
+
+    ↑ 3 more
+    ● Added error.type, request settings and tool names to OpenTelemetry spans. Failed turns
+      now have the status error, so check dashboards and alerts that count it
+    ● Added cc_entrypoint, the name of the Claude Code app in use, to metadata.user_id in
+      requests through an LLM gateway; CLAUDE_CODE_ATTRIBUTION_HEADER=0 leaves it out
+    ● Added a way to resume workflows that failed or that you stopped: press p in
+      /workflows. Agents that had finished don't run again
+    ● Added Shift-click to select text in fullscreen mode without dragging. Click the start,
+      then Shift-click the end. Works in terminals that pass Shift-clicks to Claude Code
+    ● Added a notice for subscribers that fast mode draws from usage credits: at startup when
+      it's on, and in /fast
+    ● Added automatic model switching for messages that safeguards flag as cryptanalysis: Fable
+      5.2 switches to Fable 5.1, and Opus 5.5 to Opus 5
+    ● Added Workforce Identity (Vertex AI) and Microsoft Entra ID (Foundry) sign-in to /login,
+      for organizations managed in Anthropic's Enterprise Admin Console; it replaces gcloud or
+      az
+    ● Added permissions.webFetchAllowRulesSkipAsk to managed settings: Claude then fetches the
+      sites that you allow without asking, even if a rule makes it ask about all others
+    ● Added the managed setting sandbox.allowManagedExcludedCommandsOnly: with it, only admins
+      can exclude commands from the sandbox
+    ● Added model and context_window.context_window_size to what tool, permission and Stop
+      hooks receive
+    ● Added to OpenTelemetry: canonical_model, which names a model the same way on every
+      provider, each request's cost and context window size, and an event for plugins that don't
+      load
+    ● Added warnings on Bedrock and Vertex when your region settings don't fit your model, or
+      when only some of your model settings have [1m]
+  ❯ ● Added customHeadersHelper, a setting for a command that adds HTTP headers to model
+      requests, for gateways that need a short-lived token
+
+    ↓ 337 more
+
+  ↑/↓ to navigate · esc to go back

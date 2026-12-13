@@ -19,7 +19,7 @@ import (
 // below as skills (its bundled prompt skills): sxh's commands of the same
 // names start a new session that runs them too.
 var (
-	hubListedCommands = setOf("add-dir", "auto-mode-setup", "autocompact", "background", "branch", "btw", "bug", "cd",
+	hubListedCommands = setOf("add-dir", "auto-mode-setup", "autocompact", "background", "branch", "btw", "bug", "cd", "changelog",
 		"clear", "color", "compact", "config", "context", "copy", "diff", "effort", "exit", "export", "fast", "feedback",
 		"focus", "fork", "goal", "help", "hooks", "ide", "keybindings", "list-agents", "login", "logout", "mcp",
 		"memory", "mobile", "model", "output-style", "permissions", "plan", "plugin", "powerup", "radio", "recap",

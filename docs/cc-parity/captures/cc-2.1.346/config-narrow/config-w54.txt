@@ -1,0 +1,20 @@
+ ▝▝   ▝▝   /tmp/gwp6a/ws
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Settings  Status   Config   Usage   Stats
+
+  ⌕ Search settings…
+
+  ❯ Auto-compact                      on
+    Auto-compact window               auto (400k …
+    Idle compaction                   on
+    Continue automatically at usage   on
+      limit
+    Switch models when a message is   Switch auto…
+      flagged
+    Show tips                         on
+    Reduce motion                     off
+
+    ↓ 37 more
+
+  ↓ to navigate · ↑ to switch tabs · esc to go back
