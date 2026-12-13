@@ -19,9 +19,14 @@ var sandboxNames = map[string]string{
 // as stored), so a file written for Claude Code starts the daemon.
 // "windows" configures a platform sxh does not run on; "ripgrep" and
 // "socatPath" name programs sxh's sandbox does not use. "credentials" is
-// read apart (SandboxCredentials).
+// read apart (SandboxCredentials). "allowNewRepositories" (2.1.346) is a
+// macOS switch of Claude Code's sandbox, which otherwise keeps a
+// command from creating a .git folder in the project; sxh's sandbox
+// protects only the .git/hooks and .git/config of the session's own
+// roots, so cloning or creating a repository inside the project works
+// with or without it.
 var sandboxStored = map[string][]string{
-	"": {"credentials", "windows", "ripgrep", "socatPath"},
+	"": {"credentials", "windows", "ripgrep", "socatPath", "allowNewRepositories"},
 }
 
 // SandboxStoredKeys returns the sandbox keys that are accepted and not

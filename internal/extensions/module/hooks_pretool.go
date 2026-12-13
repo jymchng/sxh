@@ -63,6 +63,8 @@ func (m *Module) applyPreToolUse(ctx context.Context, call *agent.ToolCallInfo, 
 		d := &tools.HookDecision{Decision: res.Decision, Reason: res.DecisionReason, Hook: name}
 		if res.DecisionHook != nil {
 			d.Source = hookSource(res.DecisionHook.Hook)
+			h := res.DecisionHook.Hook
+			d.Frontmatter = h.Scope == "session" || h.Skill != ""
 		}
 		call.HookDecision = d
 	}

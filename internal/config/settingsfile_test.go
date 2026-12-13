@@ -328,7 +328,7 @@ func TestSandboxSettingsTakeClaudeCodeKeys(t *testing.T) {
 	doc := `{"sandbox": {
 	  "enabled": true, "failIfUnavailable": true, "autoAllowBashIfSandboxed": false,
 	  "allowUnsandboxedCommands": false, "excludedCommands": ["docker"],
-	  "enableWeakerNestedSandbox": true, "ripgrep": {"command": "rg"}, "socatPath": "/usr/bin/socat",
+	  "enableWeakerNestedSandbox": true, "ripgrep": {"command": "rg"}, "socatPath": "/usr/bin/socat", "allowNewRepositories": true,
 	  "credentials": {"envVars": []}, "ignoreViolations": {"*": ["/tmp"]},
 	  "network": {"allowedDomains": ["example.com"], "deniedDomains": ["bad.example.com"],
 	              "allowLocalBinding": true, "httpProxyPort": 8080, "tlsTerminate": {"caCertPath": "/x"}},
@@ -347,7 +347,7 @@ func TestSandboxSettingsTakeClaudeCodeKeys(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "sandbox.network.alowedDomains") || !strings.Contains(err.Error(), "allowedDomains") {
 		t.Fatalf("misspelt key: %v", err)
 	}
-	if got := strings.Join(SandboxStoredKeys(), " "); got != "sandbox.credentials sandbox.windows sandbox.ripgrep sandbox.socatPath" {
+	if got := strings.Join(SandboxStoredKeys(), " "); got != "sandbox.credentials sandbox.windows sandbox.ripgrep sandbox.socatPath sandbox.allowNewRepositories" {
 		t.Fatalf("stored keys = %v", got)
 	}
 }

@@ -30,6 +30,10 @@ const (
 	// permission.rules.list {auto_mode} and permission.blocked source
 	// "classifier" (docs/protocol/permissions.md, Auto mode).
 	FeatureAutoMode = "auto_mode"
+	// FeatureAutoModeUnchecked: permission.blocked carries
+	// auto_mode_unchecked ("no_check_in_session" | "no_verdict") for a
+	// call auto mode refused without a safety check.
+	FeatureAutoModeUnchecked = "auto_mode_unchecked"
 	// FeatureAutoModeRules: permission.rules.list {auto_mode.sections}
 	// (the classifier's lists as configured, for the Auto mode tab of
 	// /permissions) and permission.auto_mode.critique.
@@ -72,7 +76,7 @@ const (
 
 func init() {
 	RegisterRoutes("permissions", permissionRoutes)
-	RegisterFeatures(FeaturePermissionModes, FeaturePermissionGrants, FeaturePermissionRules, FeaturePermissionBlocked, FeaturePermissionBlockedRetry, FeatureAutoMode, FeatureAutoModeRules, FeatureAutoDefaultNudge, FeatureOutsideReadsChoice, FeatureSettingsPolicy, FeatureToolPathsOutside, FeatureToolReadBeforeWrite, FeatureToolGrep, FeatureToolRead, FeatureToolGlob, FeatureToolNotebookEdit)
+	RegisterFeatures(FeaturePermissionModes, FeaturePermissionGrants, FeaturePermissionRules, FeaturePermissionBlocked, FeaturePermissionBlockedRetry, FeatureAutoMode, FeatureAutoModeUnchecked, FeatureAutoModeRules, FeatureAutoDefaultNudge, FeatureOutsideReadsChoice, FeatureSettingsPolicy, FeatureToolPathsOutside, FeatureToolReadBeforeWrite, FeatureToolGrep, FeatureToolRead, FeatureToolGlob, FeatureToolNotebookEdit)
 }
 
 // permissionRoutes declares approvals (permission.list/get/approve/deny),

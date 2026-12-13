@@ -73,6 +73,20 @@ type ClassifyFunc func(ctx context.Context, req ClassifyRequest) (ClassifyResult
 // ErrNoClassifier: no classifier runs for this session.
 var ErrNoClassifier = errors.New("No classifier runs for this session")
 
+// ErrClassifierTooLong: the classifier's request did not fit its
+// model's context window (Claude Code's classifier_transcript_too_long).
+// ErrAutoSettingsTooLarge: the deny and ask rules and the autoMode
+// lists are too large to send to the classifier.
+var (
+	ErrClassifierTooLong    = errors.New("auto mode: the conversation is too long for the classifier")
+	ErrAutoSettingsTooLarge = errors.New("auto mode: the permission rules and auto mode settings are too large for the classifier")
+)
+
+// AutoTooLongAsk is the reason of the prompt raised for a call the
+// classifier could not review because the conversation is too long
+// (Claude Code's words, 2.1.337 and 2.1.346).
+const AutoTooLongAsk = "The conversation is too long for auto mode's check, so this needs your approval. Run /compact to shorten the conversation."
+
 // ModsJudge raises tool.judge where the classifier runs (set by
 // internal/mods/events): classify is the classifier's own review.
 var ModsJudge func(ctx context.Context, req ClassifyRequest, classify ClassifyFunc) (ClassifyResult, error)
@@ -105,6 +119,9 @@ type AutoSettings struct {
 	// every mode.
 	BlockOutsideReads bool
 	BlockSource       string
+	// HookScripts are the files the session's PreToolUse and
+	// PermissionRequest hooks run, as absolute paths (hookscripts.go).
+	HookScripts []string
 }
 
 // AutoSettingsFunc returns the auto mode settings of a session. Like
@@ -351,7 +368,8 @@ func (s *Service) autoCheck(ctx context.Context, req tools.CheckRequest, q Query
 			toModel = tools.AutoTemporaryMessage(model, TitleFor(q))
 		}
 		return blockedWith(s.denials.noVerdict(req.SessionID, req.MessageID, fingerprint), AutoUnavailableLatest, toModel, map[string]any{
-			"classifier": map[string]any{"unavailable": true, "model": model, "error": cause},
+			"classifier":          map[string]any{"unavailable": true, "model": model, "error": cause},
+			"auto_mode_unchecked": AutoUncheckedNoVerdict,
 		})
 	}
 	creq := ClassifyRequest{Check: req, Query: q, AskReason: v.Reason}
@@ -368,7 +386,29 @@ func (s *Service) autoCheck(ctx context.Context, req tools.CheckRequest, q Query
 		// No classifier runs for this session: Claude Code's words.
 		return blockedWith(s.denials.noVerdict(req.SessionID, req.MessageID, fingerprint), AutoUnavailableLatest,
 			tools.AutoNoCheckMessage(q.Tool), map[string]any{
-				"classifier": map[string]any{"unavailable": true, "model": "", "error": "no classifier is configured"},
+				"classifier":          map[string]any{"unavailable": true, "model": "", "error": "no classifier is configured"},
+				"auto_mode_unchecked": AutoUncheckedNoCheck,
+			})
+	}
+	if errors.Is(cerr, ErrAutoSettingsTooLarge) {
+		// Claude Code 2.1.346: the calls that need the check are refused.
+		return blockedWith(s.denials.noVerdict(req.SessionID, req.MessageID, fingerprint), tools.AutoSettingsTooLargeText,
+			tools.AutoSettingsTooLargeText, map[string]any{
+				"classifier":          map[string]any{"unavailable": true, "model": res.Model, "error": "settings_too_large"},
+				"auto_mode_unchecked": AutoUncheckedNoCheck,
+			})
+	}
+	if errors.Is(cerr, ErrClassifierTooLong) && ctx.Err() == nil {
+		// The conversation does not fit the classifier's model. Where a
+		// person can be asked, the call is put to them; elsewhere it
+		// does not run (Claude Code 2.1.346's words).
+		if !q.DenyInsteadOfPrompting && !q.PrintMode && !withoutPrompt(ctx) {
+			v.Reason, v.Source = AutoTooLongAsk, SourceClassifier
+			return false, false, "", nil
+		}
+		return blockedWith(s.denials.noVerdict(req.SessionID, req.MessageID, fingerprint), tools.AutoTooLongText,
+			tools.AutoTooLongText, map[string]any{
+				"classifier": map[string]any{"unavailable": true, "model": res.Model, "error": "classifier_transcript_too_long"},
 			})
 	}
 	if ctx.Err() != nil {
@@ -406,6 +446,21 @@ func (s *Service) autoCheck(ctx context.Context, req tools.CheckRequest, q Query
 		"classifier": map[string]any{"category": res.Category, "stage": res.Stage, "model": res.Model},
 	})
 }
+
+// AutoUncheckedNoCheck and AutoUncheckedNoVerdict are the values of
+// the auto_mode_unchecked field of a permission.blocked event: auto
+// mode refused the call without a safety check, so it was not judged
+// unsafe (Claude Code's permission_denials[].auto_mode_unchecked).
+// "no_check_in_session": the check does not run for this session (no
+// classifier, or rules and autoMode lists too large to send);
+// "no_verdict": the check gave no verdict on this call, as in an
+// outage. A call refused because the conversation is too long for the
+// check carries Claude Code's own reason instead
+// (classifier_transcript_too_long) and no such field.
+const (
+	AutoUncheckedNoCheck   = "no_check_in_session"
+	AutoUncheckedNoVerdict = "no_verdict"
+)
 
 // AutoUnavailableWhy shortens a classifier error for a prompt.
 func AutoUnavailableWhy(err error) string {

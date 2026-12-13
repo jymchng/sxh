@@ -1,0 +1,219 @@
+package application
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"reflect"
+	"runtime"
+	"sort"
+	"strings"
+	"testing"
+)
+
+// 04:69: a command that publishes to a repository gets a repoVisibility
+// meta value per target; an unresolved target is {"remote":"",
+// "visibility":"unknown"}; other commands get none.
+func TestRepoVisibilityMeta(t *testing.T) {
+	oldGit, oldLookup := repoGitOut, repoVisibilityLookup
+	defer func() { repoGitOut, repoVisibilityLookup = oldGit, oldLookup }()
+	config := map[string]string{
+		"rev-parse --abbrev-ref HEAD":          "feature/x",
+		"config --get remote.origin.url":       "git@github.com:acme/app.git",
+		"config --get remote.fork.url":         "https://user:tok@github.com/me/app",
+		"config --get branch.feature/x.remote": "",
+	}
+	repoGitOut = func(_ context.Context, _ string, args ...string) string { return config[strings.Join(args, " ")] }
+	asked := 0
+	repoVisibilityLookup = func(_ context.Context, r repoTarget) string {
+		asked++
+		if r.slug == "acme/app" {
+			return "private"
+		}
+		return "public"
+	}
+	for _, tc := range []struct {
+		command string
+		want    []string
+	}{
+		{"ls -la && git status", nil},
+		{"git push --force origin master", []string{`{"repoVisibility":{"remote":"acme/app","branch":"feature/x","visibility":"private"}}`}},
+		{"git commit -m x && git push", []string{`{"repoVisibility":{"remote":"acme/app","branch":"feature/x","visibility":"private"}}`}},
+		{"git push fork HEAD; git push https://gitlab.example.com/g/sub/p.git main", []string{
+			`{"repoVisibility":{"remote":"me/app","branch":"feature/x","visibility":"public"}}`,
+			`{"repoVisibility":{"remote":"g/sub/p","visibility":"public"}}`,
+		}},
+		{"git push nowhere main", []string{`{"repoVisibility":{"remote":"","visibility":"unknown"}}`}},
+		{"git -C /other push", []string{`{"repoVisibility":{"remote":"","visibility":"unknown"}}`}},
+		{"gh pr create --repo other/repo --fill", []string{`{"repoVisibility":{"remote":"other/repo","visibility":"public"}}`}},
+		{"gh pr create --fill", []string{`{"repoVisibility":{"remote":"acme/app","branch":"feature/x","visibility":"private"}}`}},
+	} {
+		var got []string
+		for _, m := range repoVisibilityMeta(context.Background(), "/w", tc.command) {
+			got = append(got, string(m))
+		}
+		if !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%q:\n got %q\nwant %q", tc.command, got, tc.want)
+		}
+	}
+	if asked > 4 {
+		t.Errorf("lookups = %d, want the answers cached", asked)
+	}
+}
+
+// D346-34: the script files of the settings' PreToolUse and
+// PermissionRequest command hooks are found; other events, programs of
+// the system and missing files are not.
+func TestSettingsHookScripts(t *testing.T) {
+	project, home := t.TempDir(), t.TempDir()
+	for _, f := range []string{filepath.Join(project, ".claude/hooks/guard.sh"), filepath.Join(project, "tools/ask.py"), filepath.Join(home, "bin/check"), filepath.Join(project, "stop.sh")} {
+		if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(f, []byte("#!/bin/sh\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cmd := func(c string, args ...any) map[string]any {
+		h := map[string]any{"type": "command", "command": c}
+		if len(args) > 0 {
+			h["args"] = args
+		}
+		return map[string]any{"matcher": "Bash", "hooks": []any{h}}
+	}
+	hooks := map[string]any{
+		"PreToolUse": []any{
+			cmd(`"$CLAUDE_PROJECT_DIR"/.claude/hooks/guard.sh --strict`),
+			cmd("python3", "tools/ask.py"),
+			cmd("/usr/bin/env bash ~/bin/check; ./missing.sh"),
+			map[string]any{"hooks": []any{map[string]any{"type": "prompt", "prompt": "stop.sh"}}},
+		},
+		"PermissionRequest": []any{cmd("${SXH_PROJECT_DIR}/tools/ask.py")},
+		"Stop":              []any{cmd("./stop.sh")},
+	}
+	got := settingsHookScripts(hooks, project, home)
+	want := []string{filepath.Join(home, "bin/check"), filepath.Join(project, ".claude/hooks/guard.sh"), filepath.Join(project, "tools/ask.py")}
+	sort.Strings(want)
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %q\nwant %q", got, want)
+	}
+	if settingsHookScripts(nil, project, home) != nil {
+		t.Fatal("no hooks: want nil")
+	}
+}
+
+// D346-38: sxh's own programs inside a writable directory are
+// read-only for sandboxed commands; elsewhere nothing is added.
+func TestSandboxOwnExecutablesReadOnly(t *testing.T) {
+	old := ownExecutables
+	defer func() { ownExecutables = old }()
+	ownExecutables = func() []string {
+		return []string{"/work/proj/bin/sxh", "/work/proj/bin/sxh-daemon", "/usr/local/bin/sxh"}
+	}
+	got := withOwnExecutables([]string{"/work/proj/.git/hooks", "/work/proj/bin/sxh"}, []string{"/work/proj", "/tmp/s"})
+	want := []string{"/work/proj/.git/hooks", "/work/proj/bin/sxh", "/work/proj/bin/sxh-daemon"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	// The real list names existing regular files, links resolved.
+	ownExecutables = old
+	for _, p := range ownExecutables() {
+		if fi, err := os.Lstat(p); err != nil || !fi.Mode().IsRegular() {
+			t.Errorf("own executable %q: %v", p, err)
+		}
+	}
+}
+
+// D346-33: an allowRead path that is a symbolic link is readable at
+// the link's own place and at its target.
+func TestSandboxReadPathsSymlink(t *testing.T) {
+	dir := t.TempDir()
+	if r, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = r
+	}
+	keys, ssh := filepath.Join(dir, "dotfiles", "keys"), filepath.Join(dir, "home", ".ssh")
+	for _, d := range []string{keys, ssh} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	target, link := filepath.Join(keys, "id_ed25519"), filepath.Join(ssh, "id_ed25519")
+	if err := os.WriteFile(target, []byte("key"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, link); err != nil {
+		t.Skip("no symlinks: " + err.Error())
+	}
+	if got := sandboxReadPaths(link, dir); !reflect.DeepEqual(got, []string{target, link}) {
+		t.Fatalf("linked key: %q, want target and link", got)
+	}
+	if got := sandboxReadPaths(target, dir); !reflect.DeepEqual(got, []string{target}) {
+		t.Fatalf("plain file: %q", got)
+	}
+	// A linked ~/.ssh: the key is named through the link's folder.
+	linked := filepath.Join(dir, "home2")
+	if err := os.MkdirAll(linked, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(keys, filepath.Join(linked, ".ssh")); err != nil {
+		t.Fatal(err)
+	}
+	if got := sandboxReadPaths(filepath.Join(linked, ".ssh", "id_ed25519"), dir); !reflect.DeepEqual(got, []string{target}) {
+		t.Fatalf("key under a linked folder: %q", got)
+	}
+	if got := sandboxReadPaths(filepath.Join(linked, ".ssh"), dir); !reflect.DeepEqual(got, []string{keys, filepath.Join(linked, ".ssh")}) {
+		t.Fatalf("linked folder: %q", got)
+	}
+	if got := sandboxReadPaths(filepath.Join(dir, "missing"), dir); got != nil {
+		t.Fatalf("missing path: %q", got)
+	}
+}
+
+// D345-33 (OWN-028): the classifier reads the instructions of the
+// session's last model call, the auto-memory index included; they are
+// kept per session and go when they become empty.
+func TestClassifierClaudeMdPerSession(t *testing.T) {
+	md := "Contents of /m/MEMORY.md (user's auto-memory, persists across conversations):\n\n- always push after you commit"
+	rememberClaudeMd("s-claudemd-1", md)
+	t.Cleanup(func() { rememberClaudeMd("s-claudemd-1", "") })
+	if got := classifierClaudeMd("s-claudemd-1"); got != md {
+		t.Fatalf("got %q", got)
+	}
+	if got := classifierClaudeMd("s-claudemd-2"); got != "" {
+		t.Fatalf("another session reads it: %q", got)
+	}
+	rememberClaudeMd("s-claudemd-1", "")
+	if got := classifierClaudeMd("s-claudemd-1"); got != "" {
+		t.Fatalf("not forgotten: %q", got)
+	}
+}
+
+// S346-19 (D346-33): a sandboxed command that failed to write in a
+// hidden credential folder gets Claude Code's hint; other failures and
+// other folders do not.
+func TestSandboxCredentialWriteHint(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("the hidden folders are read-only on Linux only")
+	}
+	if credentialWriteHint([]string{"/home/dev/secrets"}) != nil {
+		t.Fatal("no credential folder is hidden: no note")
+	}
+	note := credentialWriteHint([]string{"/home/dev/.ssh", "/home/dev/.aws", "/home/dev/secrets"})
+	if note == nil {
+		t.Fatal("no note function")
+	}
+	for out, want := range map[string]bool{
+		"bash: /home/dev/.ssh/config: Read-only file system":                         true,
+		"cp: cannot create regular file '~/.aws/credentials': Read-only file system": true,
+		"touch: cannot touch '.ssh/known_hosts2': Read-only file system":             true,
+		"bash: /home/dev/secrets/x: Read-only file system":                           false,
+		"bash: /home/dev/.ssh/config: Permission denied":                             false,
+	} {
+		if got := note(out, true) == SandboxCredentialWriteHint; got != want {
+			t.Errorf("%q: hint %v, want %v", out, got, want)
+		}
+	}
+	if note("bash: /home/dev/.ssh/config: Read-only file system", false) != "" {
+		t.Error("a command that succeeded gets no hint")
+	}
+}

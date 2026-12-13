@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -29,8 +30,88 @@ func gitIn(dir string, args ...string) (string, error) {
 	return strings.TrimSpace(string(out)), err
 }
 
-// sessionWorktrees lists the worktrees that still exist of the sessions.
+// worktreeUser is what a session says about where it works.
+type worktreeUser struct {
+	ID            string            `json:"id"`
+	Status        string            `json:"status"`
+	WorkspacePath string            `json:"workspace_path"`
+	Metadata      map[string]string `json:"metadata"`
+}
+
+// usesWorktree reports whether a session works in the worktree at path:
+// it was started in it, or its working directory lies in it.
+func usesWorktree(u worktreeUser, path string) bool {
+	path = filepath.Clean(path)
+	if wp := u.Metadata["worktree_path"]; wp != "" && filepath.Clean(wp) == path {
+		return true
+	}
+	if u.WorkspacePath == "" {
+		return false
+	}
+	ws := filepath.Clean(u.WorkspacePath)
+	return ws == path || strings.HasPrefix(ws, path+string(filepath.Separator))
+}
+
+// worktreesInUse returns the worktree paths, among those given, that a
+// session outside removing still uses. Claude Code 2.1.346: "Fixed
+// deleting a background session in claude agents also deleting a
+// worktree that another session uses, with its uncommitted changes".
+func worktreesInUse(ctx context.Context, link daemonlink.Link, paths []string, removing map[string]bool) map[string]bool {
+	used := map[string]bool{}
+	if len(paths) == 0 {
+		return used
+	}
+	var r struct {
+		Sessions []worktreeUser `json:"sessions"`
+	}
+	if link.Call(ctx, "session.list", map[string]any{"limit": 500}, &r) != nil {
+		// Who else uses them is unknown: keep every worktree.
+		for _, p := range paths {
+			used[p] = true
+		}
+		return used
+	}
+	for _, u := range r.Sessions {
+		if removing[u.ID] || u.Status == "ARCHIVED" {
+			continue // a removed session uses nothing
+		}
+		for _, p := range paths {
+			if usesWorktree(u, p) {
+				used[p] = true
+			}
+		}
+	}
+	return used
+}
+
+// sessionWorktrees lists the worktrees that still exist of the sessions
+// and that no other session uses: a worktree shared with a session that
+// stays is neither asked about nor removed. A worktree that several of
+// the sessions share is listed once, with the last of them.
 func sessionWorktrees(ctx context.Context, link daemonlink.Link, ids []string) []sessWorktree {
+	all := ownWorktrees(ctx, link, ids)
+	removing := map[string]bool{}
+	for _, id := range ids {
+		removing[id] = true
+	}
+	paths := make([]string, 0, len(all))
+	last := map[string]int{}
+	for i, w := range all {
+		paths = append(paths, w.path)
+		last[w.path] = i
+	}
+	used := worktreesInUse(ctx, link, paths, removing)
+	var out []sessWorktree
+	for i, w := range all {
+		if !used[w.path] && last[w.path] == i {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+// ownWorktrees lists the worktrees that still exist of the sessions.
+func ownWorktrees(ctx context.Context, link daemonlink.Link, ids []string) []sessWorktree {
 	var out []sessWorktree
 	for _, id := range ids {
 		var sess struct {

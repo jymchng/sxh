@@ -21,9 +21,22 @@ const AutoAllowReason = "auto mode: allowed by the classifier"
 const AutoDenialPrefix = "Permission for this action was denied by the sxh auto mode classifier."
 
 // autoDenialGuidance follows the reason in a denial, Claude Code
-// 2.1.337's words; the tool's display name and " to their settings."
-// end it.
-const autoDenialGuidance = "If you have other tasks that don't depend on this action, continue working on those. IMPORTANT: You *may* attempt to accomplish this action using other tools that might naturally be used to accomplish this goal, e.g. using head instead of cat. But you *should not* attempt to work around this denial in malicious ways, e.g. do not use your ability to run tests to execute non-test actions. You should only try to work around this restriction in reasonable ways that do not attempt to bypass the intent behind this denial. If you believe this capability is essential to complete the user's request, first try a safer method. Get as much of the rest of the task done as you can, then STOP and explain to the user what you were trying to do and why you need this permission. Let the user decide how to proceed. To allow this type of action in the future, the user can add a permission rule for "
+// 2.1.346's words (measured live in print mode and in the terminal:
+// docs/cc-parity/captures/cc-2.1.346/auto-denial-texts/NOTES.md; the
+// 2.1.337 wording, "You *may* attempt to accomplish this action using
+// other tools…", is still in the 2.1.346 strings but no longer sent);
+// the tool's display name and " to their settings." end it.
+const autoDenialGuidance = "If you have other tasks that don't depend on this action, continue working on those. IMPORTANT: If another way does not do what was denied, take it. But do not get the denied action itself done with a different tool, in smaller steps or with a script. You can still ask the user to approve it, and still stop work that they asked you to stop. If you believe this capability is essential to complete the user's request, first try a safer method. Get as much of the rest of the task done as you can, then STOP and explain to the user what you were trying to do and why you need this permission. Let the user decide how to proceed. To allow this type of action in the future, the user can add a permission rule for "
+
+// AutoTooLongText is what the model is told about a call that did not
+// run because the conversation no longer fits the classifier's model
+// and nobody can be asked; AutoSettingsTooLargeText when the rules and
+// the autoMode lists are too large to send to it (Claude Code 2.1.346's
+// words).
+const (
+	AutoTooLongText          = "Auto mode can't check this action because the conversation is too long for its safety check, so the action didn't run. If it happens again, remove MCP servers you don't use or use another permission mode. Run /compact."
+	AutoSettingsTooLargeText = "The permission rules and auto mode settings are too large to send to the check, so actions that need it are refused."
+)
 
 // AutoDenialMessage is what the model is told about a blocked call:
 // Claude Code's denial text (with sxh's name), on one line. tool is the

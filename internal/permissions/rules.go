@@ -255,6 +255,14 @@ type Query struct {
 	// (allowManagedPermissionRulesOnly): no "don't ask again" option is
 	// offered (managedonly.go).
 	ManagedRulesOnly bool
+	// WebFetchAllowSkipAsk: permissions.webFetchAllowRulesSkipAsk of the
+	// managed settings: a WebFetch(domain:…) allow rule answers before
+	// the ask rules (webfetch_skipask.go).
+	WebFetchAllowSkipAsk bool
+	// HookScripts are the files the session's PreToolUse and
+	// PermissionRequest hooks run (absolute paths): in auto mode an edit
+	// of one goes to the classifier (hookscripts.go).
+	HookScripts []string
 	// ToolLabel is the tool's name as its prompt shows it, when it is
 	// not derived from Tool ("demo — Echo Text" for an MCP tool with a
 	// title).
@@ -708,8 +716,10 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 		}
 	}
 
-	// 3. settings ask rules.
-	if r := firstMatch(rs.Settings, q, Ask); r != nil {
+	// 3. settings ask rules. Under the managed
+	// permissions.webFetchAllowRulesSkipAsk a WebFetch(domain:…) allow
+	// rule answers first.
+	if r := firstMatch(rs.Settings, q, Ask); r != nil && webFetchAllowSkipsAsk(q, rs) == nil {
 		v := finish(Ask, r.Source, r.ID, askRuleReason(r, q.Mode))
 		v.UserAsk = v.Effect == Ask
 		return v
@@ -750,7 +760,11 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 		// acceptEdits would allow without a classifier request).
 		if (isFileEditTool(q.Tool) && !outsidePath(q)) ||
 			(isShellTool(q.Effects) && WorkspaceFileCommand(q.Resource, q.WorkspaceRoot) && shellOutsideReason(q, rs) == "") {
-			if floor == "" {
+			// Claude Code 2.1.346: auto mode checks the edits of the
+			// scripts that PreToolUse and PermissionRequest hooks run;
+			// they go to the classifier below.
+			hookScript := q.Mode == ModeAuto && editsHookScript(q) != ""
+			if floor == "" && !hookScript {
 				if q.Mode == ModeAuto {
 					return finish(Allow, SourceMode, "", autoFastReason)
 				}
@@ -791,7 +805,7 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 			if !classifiable {
 				return v
 			}
-			if v.Effect == Allow && (isShellTool(q.Effects) || q.Tool == SubagentTool || q.Tool == MessageTool) && r == nil && src == SourceDefault && !isPreapproved(q) {
+			if v.Effect == Allow && (isShellTool(q.Effects) || q.Tool == SubagentTool || q.Tool == MessageTool || (q.Mode == ModeAuto && editsHookScript(q) != "")) && r == nil && src == SourceDefault && !isPreapproved(q) {
 				// default_effect "allow" does not answer for a shell
 				// command or for starting a subagent, as no rule on the
 				// whole tool does (Claude Code reviews Agent and

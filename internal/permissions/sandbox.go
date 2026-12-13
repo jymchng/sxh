@@ -80,7 +80,9 @@ const (
 //   - a call that asks to leave the sandbox always asks, in every mode,
 //     whatever allowed it (dontAsk denies it, as it denies every prompt);
 //   - a call that will run sandboxed is allowed without a prompt when
-//     sandbox.auto_allow is on, unless something specific stopped it.
+//     sandbox.auto_allow is on, unless something specific stopped it;
+//     not in auto mode (and plan mode with the classifier), where a
+//     sandboxed call is checked like any other.
 //
 // A denial is never changed: deny rules, plan mode and dontAsk win. An
 // ask is kept when it comes from a protected or critical path
@@ -104,6 +106,13 @@ func adjustForSandbox(q Query, rs RuleSet, v Verdict, c SandboxCall) Verdict {
 		return v
 	}
 	if !c.Sandboxed || !c.AutoAllow || v.Effect != Ask || v.Floor != "" {
+		return v
+	}
+	// Claude Code 2.1.345: "Changed auto mode to check sandboxed Bash
+	// commands like any other: sandbox.autoAllowBashIfSandboxed no
+	// longer approves them, and an ask rule on all of Bash asks for
+	// them too." The classifier (or the ask rule's prompt) decides.
+	if q.Mode == ModeAuto || (q.Mode == ModePlan && q.PlanAuto) {
 		return v
 	}
 	specific := bestMatch(rs.All(), q, func(r PolicyRule) bool {

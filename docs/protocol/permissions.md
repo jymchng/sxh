@@ -22,6 +22,7 @@ shows what the daemon asks, and sends the decision of an authorised human.
 | `permission_blocked` | Policy denials are recorded (`permission.blocked`) and listed by `permission.blocked.list`. |
 | `auto_mode` | The `auto` permission mode exists ([Auto mode](#auto-mode)): `session.create` takes `interactive`, `permission.rules.list` returns `auto_mode`, tool results carry `auto_mode`, `permission.blocked` has the source `classifier`, and a plan may be approved with `next_mode: "auto"`. |
 | `auto_default_nudge` | An interactive session whose permission mode comes from the user's settings (`permissions.defaultMode` `default`, `acceptEdits` or `plan`, or a top-level `"defaultMode": "default"`) while auto mode is available carries `metadata.auto_default_nudge` (that mode). A client asks once, as Claude Code 2.1.341, "Make auto mode your default permission mode?": Yes writes `permissions.defaultMode: "auto"` to the user settings (`settings.update`) and switches the session to `auto`; the client records `hasSeenAutoDefaultNudge` in `~/.sxh.json` either way. A project's default mode does not ask. |
+| `auto_mode_unchecked` | `permission.blocked` carries `auto_mode_unchecked` for a call auto mode refused without a safety check, so it was not judged unsafe (Claude Code's `permission_denials[].auto_mode_unchecked`): `"no_check_in_session"` when the check does not run for the session (no classifier, or deny rules and `autoMode` lists too large to send), `"no_verdict"` when it gave no verdict on this call, as in an outage. A call refused because the conversation is too long for the check has no such field. |
 | `permission_blocked_retry` | `permission.blocked.retry` exists: the user approves calls the auto mode classifier blocked, for a retry, without adding a rule ([`permission.blocked.retry`](#permissionblockedretry)). |
 | `auto_mode_rules` | `permission.rules.list` returns `auto_mode.sections` (the classifier's rule lists with their sources), rules carry `auto_off`, and `permission.auto_mode.critique`, `permission.auto_mode.rules` and `permission.auto_mode.reset` exist. |
 | `permission_outside_reads_choice` | Auto mode's one-time choice about reads outside the working directories: approvals carry `deny_options`, `permission.approve` takes `scope: "outside_reads"`, `permission.deny` takes `block_outside_reads`; approvals the daemon answers by itself carry `auto_block` ([Prompts that answer themselves](#prompts-that-answer-themselves)). |
@@ -293,6 +294,14 @@ session saw the setting on, the block stays on for it and its subagents
 until the daemon stops: removing the setting during the session does not
 lift it.
 
+**`permissions.webFetchAllowRulesSkipAsk`** (managed settings only;
+Claude Code 2.1.345). The settings rules are read in the order deny,
+ask, allow, so an ask rule on `WebFetch` asks for every site. With this
+key `true`, a `WebFetch(domain:…)` allow rule that covers the call's
+host answers before the ask rules: the allowed sites are fetched without
+a prompt, the others still ask. Deny rules come first as always, and an
+allow rule on the whole tool names no site and lifts nothing.
+
 **`permissions.denyInsteadOfPrompting`** (user settings, `--settings`
 and managed settings; project and local settings are ignored; `true` in
 any of them wins). Nobody is waited for. Deny and allow rules, grants,
@@ -542,7 +551,7 @@ in M:SS, to avoid holding up an unattended session`.
 | `permission.cancelled` | yes | `reason`: the requesting execution went away (turn cancelled, daemon restart) |
 | `permission.grant_added` | yes | `{grant_id, scope, session_id, workspace_path, tool_pattern, resource_pattern, effect, created_by, source_approval_id, created_at}` |
 | `permission.grant_removed` | yes | the same plus `removed_by` |
-| `permission.blocked` | yes | a call denied without asking (deny rule, `plan`, `dontAsk`, the auto mode classifier): `{session_id, turn_id, call_id, tool, resource, summary, title, reason, source, rule_id, mode, risk, effects}`. A classifier block has `source: "classifier"`, the classifier's reason in `reason`, and `classifier: {category, stage, model}`; a call blocked because the classifier gave no usable answer has `classifier: {unavailable: true, …}`. |
+| `permission.blocked` | yes | a call denied without asking (deny rule, `plan`, `dontAsk`, the auto mode classifier): `{session_id, turn_id, call_id, tool, resource, summary, title, reason, source, rule_id, mode, risk, effects}`. A classifier block has `source: "classifier"`, the classifier's reason in `reason`, and `classifier: {category, stage, model}`; a call blocked because the classifier gave no usable answer has `classifier: {unavailable: true, …}`. A call refused without a safety check also has `auto_mode_unchecked`: `"no_check_in_session"` or `"no_verdict"` (feature `auto_mode_unchecked`). |
 | `permission.blocked.approved` | yes | `{session_id, sequences, calls, retry}`: blocked calls the user approved for a retry (`permission.blocked.retry`); they leave `permission.blocked.list`. |
 | `subagent.blocked` | no | on every ancestor of a subagent session: the child's `permission.blocked` payload of a classifier block plus `child_session_id` ([agents.md](agents.md)). |
 
@@ -697,7 +706,9 @@ that would otherwise ask.
 | Matches a deny rule; protected or critical path; a floor of the managed settings | as in every mode |
 | Matches an ask rule somebody wrote for it: a settings `ask` rule, an ask grant, or a configuration ask rule that names resources | asks. For a settings rule the `reason` is `Rule <rule> from <scope> settings overrides auto mode.` and, on a second line, `/permissions to let auto mode decide`. The broad configuration rules (the shipped "shell and writes ask") are what the classifier replaces |
 | Read-only tool; shell command on the [read-only command](#read-only-shell-commands) that names no path outside the working directories | allowed, no classifier |
-| File edit inside the working directories, and the file commands `acceptEdits` allows | allowed, no classifier |
+| File edit inside the working directories, and the file commands `acceptEdits` allows | allowed, no classifier. Not an edit of a script that a `PreToolUse` or `PermissionRequest` command hook of the settings runs (or of a folder that holds one): that goes to the classifier (Claude Code 2.1.346) |
+| A `PreToolUse` hook answered `allow` | a hook of the settings or of a plugin approves the call, no classifier; the allow of a hook that a skill, a command or an agent declares in its frontmatter is ignored and the classifier decides (Claude Code 2.1.345). Deny rules, ask rules somebody wrote and the floors above still hold |
+| A `PermissionRequest` hook answered `allow` (a prompt was raised) | the allow of a hook of the settings or of a plugin approves; the allow of a hook that a skill, a command or an agent declares is ignored (also in plan mode that uses the classifier), and the session's conversation gets a system item `{subtype: "hook_allow_ignored", level: "warning", text: "Auto mode ignored an approval from a skill's, command's, agent's, or plugin's hook. A hook in settings can still answer most prompts."}` (Claude Code 2.1.346) |
 | Matches an allow rule or grant | allowed, no classifier. Ignored for a shell call in auto mode: an allow rule on the whole tool or on any command, and a wildcard rule whose prefix is an interpreter or a command runner (`python`, `python3`, `node`, `deno`, `tsx`, `ruby`, `perl`, `php`, `lua`, `npx`, `bunx`, `npm run`, `yarn run`, `pnpm run`, `bun run`, `npm exec`, `pnpm dlx`, `bash`, `sh`, `zsh`, `fish`, `ssh`, `eval`, `exec`, `env`, `xargs`, `sudo`; also `npm *` and `pyth*`). A rule that names one exact command is kept |
 | Read outside the working directories by a file tool (`Read`, `Glob`, `Grep`) | the one-time choice ([Reads outside the working directories](#reads-outside-the-working-directories)), then allowed |
 | Start of a subagent | the classifier |
@@ -705,8 +716,11 @@ that would otherwise ask.
 
 `auto_mode.classify_all_shell` (or `autoMode.classifyAllShell: true` in any
 settings file) sends every shell command that is not read-only to the
-classifier, whatever the allow rules say. The [sandbox](sandbox.md) applies
-as in the other modes.
+classifier, whatever the allow rules say. The [sandbox](sandbox.md) wraps
+commands as in the other modes, but `sandbox.autoAllowBashIfSandboxed`
+approves nothing in auto mode (nor in plan mode that uses the
+classifier): a sandboxed command is checked like any other, and a
+settings ask rule on all of `Bash` asks (Claude Code 2.1.345).
 
 ### The classifier
 
@@ -721,8 +735,22 @@ for the session, not for the context window.
   `<permissions>` (Environment, HARD BLOCK, SOFT BLOCK, ALLOW, the user's
   deny rules), the classification process, the output format and the
   session context (working directories).
-- **User message**: `<transcript>`, one JSON object per line,
-  `</transcript>`, then the stage's instruction. The transcript has the
+- **User message**: the user's instructions when there are any (the
+  CLAUDE.md files and the auto-memory index as the session's last model
+  call read them, inside `<user_claude_md>`, after Claude Code's
+  sentence that an entry which explicitly authorizes the specific action
+  under review may count as the user's intent, while general
+  encouragement does not: a go-ahead the user asked the agent to
+  remember can so clear a soft block); a
+  `<tools-used-before-summary>` block (the tools of the part a
+  compaction summarised, `unreadable-tools-used-before-summary` when
+  there is no record); then `<transcript>`, one JSON object per line,
+  `</transcript>`, then the stage's instruction. Before a shell command
+  that publishes to a repository (`git push`, `gh pr create`, …) a
+  `{"meta":{"repoVisibility":{"remote":"owner/name","branch":"…","visibility":"public"|"private"|"internal"|"unknown"}}}`
+  line stands just before the call (github.com is asked without
+  credentials, 3 s, answers kept for a minute; `{"remote":"","visibility":"unknown"}`
+  for a target that cannot be resolved). The transcript has the
   user's messages (`{"user": "…"}`), the messages of a delegating agent in
   a subagent session (`{"delegating_agent": "…"}`), the session's earlier
   tool calls (`{"<tool>": <input>}`; a shell call as its command text) and
@@ -745,6 +773,8 @@ Outcomes:
 | block | The call does not run. The model gets `Permission for this action was denied by the auto mode classifier. Reason: <reason>` and guidance on going on without it; the `tool_result` item (`is_error: true`) has `auto_mode: {"decision": "blocked", "reason": "<reason>"}`; `permission.blocked` is recorded with `source: "classifier"`. |
 | block, over the limit | After 3 consecutive blocks or 20 in the session (`max_consecutive_denials`, `max_total_denials`) the blocked call asks instead. `reason`: `Auto mode needs your confirmation for this command.` (`tool` for another tool), `<N> consecutive actions were blocked. Please review the transcript before continuing.`, an empty line, `Latest blocked action: <reason>`. An allowed call or an approval of this prompt resets the consecutive count. The first such prompt of a run [answers itself](#prompts-that-answer-themselves). |
 | no answer (no provider, error, timeout, unreadable) | The call is **blocked**, as in Claude Code ("fails closed"). The model gets `Auto mode could not evaluate this action and is blocking it for safety — see the sxh-daemon log for details. This is not a judgment that the action is unsafe. …`, or for a provider error `<model> is temporarily unavailable (server error), so auto mode cannot determine the safety of <tool> right now. …`. The `tool_result` item has `auto_mode: {"decision": "unavailable"}`; `permission.blocked` is recorded with `source: "classifier"` and `classifier.unavailable: true`. These blocks count towards the limits. |
+| the request is too long for the classifier's model | Where a person can be asked, the call is put to them with the reason `The conversation is too long for auto mode's check, so this needs your approval. Run /compact to shorten the conversation.` Elsewhere (print mode, `denyInsteadOfPrompting`, a background call) it is blocked: `Auto mode can't check this action because the conversation is too long for its safety check, so the action didn't run. …` (`classifier.error: "classifier_transcript_too_long"`). |
+| the deny rules and `autoMode` lists exceed 1 MB | The call is blocked: `The permission rules and auto mode settings are too large to send to the check, so actions that need it are refused.` (`classifier.error: "settings_too_large"`). |
 
 A classifier decision has verdict source `classifier`. Clients render
 `auto_mode.decision`: `Allowed by auto mode` under the call's result, for

@@ -149,7 +149,7 @@ func TestMergeExceptions(t *testing.T) {
 }
 
 // CONF-64: the managed drop-ins (managed-settings.d/*.json) merge over the
-// managed file in name order; an invalid drop-in is skipped alone; a new
+// managed file in name order; a malformed drop-in is skipped alone; a new
 // drop-in is noticed by Refresh.
 func TestManagedDropIns(t *testing.T) {
 	f := newFixture(t)
@@ -158,7 +158,10 @@ func TestManagedDropIns(t *testing.T) {
 	write(t, filepath.Join(dir, "20-b.json"), `{"model": "b", "availableModels": ["sonnet"]}`)
 	write(t, filepath.Join(dir, "10-a.json"), `{"model": "a", "permissions": {"deny": ["Bash(rm:*)"]}}`)
 	write(t, filepath.Join(dir, ".hidden.json"), `{"model": "hidden"}`)
-	write(t, filepath.Join(dir, "30-bad.json"), `{"model": 5}`)
+	// A drop-in that is not JSON is skipped alone; one with an invalid
+	// value is read value by value like every managed file
+	// (TestManagedInvalidValuesAreReadOneByOne).
+	write(t, filepath.Join(dir, "30-bad.json"), `{"model": "bad"`)
 	write(t, filepath.Join(dir, "notes.txt"), `{"model": "txt"}`)
 	snap := f.store.Snapshot(f.ws, true)
 	if v, sc := snap.String(KeyModel); v != "b" || sc != ScopeManaged {

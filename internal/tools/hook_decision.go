@@ -13,6 +13,10 @@ type HookDecision struct {
 	// configured: "settings", "plugin:<name>" or "skill:<name>".
 	Hook   string
 	Source string
+	// Frontmatter marks a hook declared in the frontmatter of a skill, a
+	// command or an agent (hooks.Hook.Scope "session"): auto mode
+	// ignores its "allow" (Claude Code 2.1.345).
+	Frontmatter bool
 }
 
 type hookDecisionKey struct{}

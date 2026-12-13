@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/sxh-io/sxh/internal/config"
 )
 
 // Diagnostic severities.
@@ -317,6 +319,22 @@ func parseAs(scope, as Scope, path string, data []byte) *File {
 	if perms, isObj := top["permissions"].(map[string]any); isObj && perms["defaultMode"] == "manual" {
 		perms["defaultMode"] = "default"
 	}
+	// The managed settings are read value by value: an invalid value
+	// restricts, or is ignored alone, instead of skipping the file
+	// (config.RepairManagedSandbox for the "sandbox" object).
+	if scope == ScopeManaged {
+		repairs, failClosed := config.RepairManagedSandbox(top)
+		for _, r := range repairs {
+			diag(Diagnostic{Key: r.Path, Severity: SeverityWarning, Kind: KindValidation, Message: r.Message}, r.Path, -1)
+		}
+		if failClosed {
+			diag(Diagnostic{Severity: SeverityWarning, Kind: KindValidation, Message: config.SandboxFailClosedNote}, KeySandbox, -1)
+		}
+		// So is the rest of a managed file (managed_tolerant.go).
+		for _, n := range tolerateManaged(top) {
+			diag(Diagnostic{Key: n.path, Severity: SeverityWarning, Kind: KindValidation, Message: n.message}, n.path, -1)
+		}
+	}
 	c := &vctx{}
 	clean, _ := root.validate(top, "", "", c)
 	tree, _ := clean.(map[string]any)
@@ -426,6 +444,8 @@ func sourceLabel(scope Scope) string {
 		return "daemon settings"
 	case ScopeGlobal:
 		return "global config"
+	case ScopePlugin:
+		return "plugin settings"
 	}
 	return string(scope) + " settings"
 }

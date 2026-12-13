@@ -36,6 +36,9 @@ const (
 	KeyBlockOutsideWrites   = "permissions.blockWritesOutsideWorkingDirectories"
 	KeyDenyInsteadOfPrompt  = "permissions.denyInsteadOfPrompting"
 	KeyManagedRulesOnlyPerm = "allowManagedPermissionRulesOnly"
+	// KeyWebFetchSkipAsk (managed settings, Claude Code 2.1.345): a
+	// WebFetch(domain:…) allow rule answers before the ask rules.
+	KeyWebFetchSkipAsk = "permissions.webFetchAllowRulesSkipAsk"
 )
 
 // permissionSettings fills the settings view's switches from a session's
@@ -43,6 +46,11 @@ const (
 func permissionSettings(snap *settings.Snapshot, v *permissions.SettingsView) {
 	if on, _ := snap.Bool(KeyManagedRulesOnlyPerm); on {
 		v.ManagedRulesOnly = true
+	}
+	if e := snap.Entry(KeyWebFetchSkipAsk); e != nil {
+		if on, _ := e.ByScope[settings.ScopeManaged].(bool); on {
+			v.WebFetchAllowSkipAsk = true
+		}
 	}
 	if snap.AnyBool(KeyDenyInsteadOfPrompt, true) {
 		v.DenyInsteadOfPrompting = true

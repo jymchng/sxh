@@ -36,7 +36,9 @@ type Sandbox struct {
 	ExcludedCommands []string          `json:"excluded_commands"`
 	Network          SandboxNetwork    `json:"network"`
 	Filesystem       SandboxFilesystem `json:"filesystem"`
-	// BwrapPath is the bubblewrap binary (Linux). Empty searches PATH.
+	// BwrapPath is the bubblewrap binary (Linux). Empty uses the
+	// system's (/usr/bin/bwrap and the like, whatever PATH says). Only
+	// the managed settings set it (ManagedBwrapPath).
 	BwrapPath string `json:"bwrap_path,omitempty"`
 	// IgnoreViolations leaves sandbox violations out of a command's
 	// result: command patterns ("*" for every command; else text the

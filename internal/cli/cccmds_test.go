@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -123,7 +124,8 @@ func TestPurgeProject(t *testing.T) {
 	if err := purge(context.Background(), p, strings.NewReader(""), &out); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"Purge plan for /w/app:", "transcripts:", "tasks for session s1", "file edit history for session s1", "1 prompt(s) typed in this project", `projects["/w/app"]`, "Dry run: 5 item(s) would be deleted."} {
+	for _, want := range []string{"Purge plan for /w/app:", "  dir:    " + l.Project(proj) + "\n           project transcripts (.jsonl) and memory/\n",
+		"  dir:    " + l.Tasks("s1") + "\n           tasks for session s1\n", "  filter: " + l.History() + "\n", "  config: projects[\"/w/app\"]\n           project entry in ", "file edit history for session s1", "1 prompt(s) typed in this project", `projects["/w/app"]`, "Dry run: 5 item(s) would be deleted."} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("plan lacks %q:\n%s", want, out.String())
 		}
@@ -138,7 +140,8 @@ func TestPurgeProject(t *testing.T) {
 	out.Reset()
 	p, _ = run(t, purgeCommand(), proj, "-y")
 	must(purge(context.Background(), p, strings.NewReader(""), &out))
-	if !strings.Contains(out.String(), "Purged 5 items for /w/app.") {
+	if !strings.Contains(out.String(), "Deleted:\n  session task lists\n  session file edit history\n  project transcripts (.jsonl) and memory/\n  project entry in ") ||
+		!strings.Contains(out.String(), "  1 prompt(s) typed in this project\nPurged 5 items for /w/app.") {
 		t.Fatalf("purge: %s", out.String())
 	}
 	if exists(l.Project(proj)) || exists(l.Tasks("s1")) || exists(l.FileHistory("s1")) || !exists(l.Project(other)) {
@@ -155,9 +158,8 @@ func TestPurgeProject(t *testing.T) {
 	}
 	// Nothing left.
 	out.Reset()
-	must(purge(context.Background(), p, strings.NewReader(""), &out))
-	if !strings.Contains(out.String(), "No sxh project data found for /w/app") {
-		t.Fatalf("second purge: %s", out.String())
+	if err := purge(context.Background(), p, strings.NewReader(""), &out); err == nil || !strings.HasPrefix(err.Error(), "No sxh project data found for /w/app under ") {
+		t.Fatalf("second purge: %v %s", err, out.String())
 	}
 	// Claude Code's refusals.
 	p, _ = run(t, purgeCommand(), proj, "--all")
@@ -274,5 +276,102 @@ func TestRmParsesItsOptions(t *testing.T) {
 	}
 	if p.Command.Run(p) != 0 {
 		t.Error("rm --help should exit 0")
+	}
+}
+
+// Claude Code 2.1.345 and 2.1.346 (D345-23, D346-29): a project folder
+// that is a link is left with what lies behind it, a folder that cannot
+// be read is listed, and both end purge with status 1; the rest of the
+// project's data is deleted.
+func TestPurgeLinkedAndUnreadableFolders(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv(sxhhome.EnvDir, home)
+	purgeDial = func(context.Context) (*client.Client, error) { return nil, errors.New("no daemon") }
+	var notes bytes.Buffer
+	purgeStderr = &notes
+	t.Cleanup(func() {
+		purgeDial = func(ctx context.Context) (*client.Client, error) { return connect(ctx) }
+		purgeStderr = os.Stderr
+	})
+	l := sxhhome.Default()
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A linked project folder.
+	proj := "/w/linked"
+	behind := filepath.Join(t.TempDir(), "elsewhere")
+	must(os.MkdirAll(behind, 0o700))
+	must(os.WriteFile(filepath.Join(behind, "s1.jsonl"), []byte("{}\n"), 0o600))
+	must(os.MkdirAll(l.Projects(), 0o700))
+	must(os.Symlink(behind, l.Project(proj)))
+	must(os.MkdirAll(l.FileHistory("s1"), 0o700))
+	var out bytes.Buffer
+	p, _ := run(t, purgeCommand(), proj, "--dry-run")
+	must(purge(context.Background(), p, strings.NewReader(""), &out))
+	if !strings.Contains(out.String(), "Dry run: 2 item(s) would be deleted.") {
+		t.Fatalf("dry run: %s", out.String())
+	}
+	out.Reset()
+	p, _ = run(t, purgeCommand(), proj, "-y")
+	err := purge(context.Background(), p, strings.NewReader(""), &out)
+	want := "Couldn't delete 1 item:\n  project transcripts (.jsonl) and memory/\n    " + l.Project(proj) +
+		" is a link, so it was left. Another project may use the folder behind it. Delete only what this project saved there, then remove the link if this message stays."
+	if err == nil || err.Error() != want {
+		t.Fatalf("linked folder: %v", err)
+	}
+	if report(io.Discard, err) != 1 {
+		t.Fatal("exit status is not 1")
+	}
+	if !strings.Contains(out.String(), "Deleted:\n  session file edit history\n") || strings.Contains(out.String(), "Purged") {
+		t.Fatalf("output: %s", out.String())
+	}
+	if !exists(filepath.Join(behind, "s1.jsonl")) || !isLink(l.Project(proj)) || exists(l.FileHistory("s1")) {
+		t.Fatal("the link or what lies behind it was touched, or the session's history stayed")
+	}
+	must(os.Remove(l.Project(proj)))
+
+	// --all: the linked entry stays, the others go.
+	must(os.Symlink(behind, filepath.Join(l.Projects(), "-linked")))
+	must(os.MkdirAll(filepath.Join(l.Projects(), "-plain"), 0o700))
+	out.Reset()
+	p, _ = run(t, purgeCommand(), "--all", "-y")
+	err = purge(context.Background(), p, strings.NewReader(""), &out)
+	if err == nil || !strings.Contains(err.Error(), filepath.Join(l.Projects(), "-linked")+" is a link, so it was left. Delete what sxh saved behind it, then remove the link if this message stays.") {
+		t.Fatalf("--all with a link: %v", err)
+	}
+	if exists(filepath.Join(l.Projects(), "-plain")) || !exists(filepath.Join(behind, "s1.jsonl")) {
+		t.Fatal("--all deleted behind the link or kept the plain folder")
+	}
+	must(os.Remove(filepath.Join(l.Projects(), "-linked")))
+
+	// A folder that cannot be read.
+	if os.Geteuid() == 0 {
+		return // root reads everything
+	}
+	proj = "/w/closed"
+	must(os.MkdirAll(l.Project(proj), 0o700))
+	must(os.WriteFile(l.Transcript(proj, "s2"), []byte("{}\n"), 0o600))
+	must(os.WriteFile(l.History(), []byte(fmt.Sprintf(`{"display":"a","project":%q}`+"\n", proj)), 0o600))
+	must(os.Chmod(l.Project(proj), 0))
+	t.Cleanup(func() { _ = os.Chmod(l.Project(proj), 0o700) })
+	why := "Couldn't read the transcripts in " + l.Project(proj) + ": permission denied, or another program has the file open (EACCES). They stay, with their sessions' edit history, task lists and debug logs. Fix the cause and run the command again."
+	out.Reset()
+	notes.Reset()
+	p, _ = run(t, purgeCommand(), proj, "--dry-run")
+	must(purge(context.Background(), p, strings.NewReader(""), &out))
+	if !strings.Contains(notes.String(), why) || !strings.Contains(out.String(), "Dry run: 1 item(s) would be deleted.") {
+		t.Fatalf("dry run: %s / %s", notes.String(), out.String())
+	}
+	out.Reset()
+	p, _ = run(t, purgeCommand(), proj, "-y")
+	err = purge(context.Background(), p, strings.NewReader(""), &out)
+	if err == nil || err.Error() != "Couldn't delete 1 item:\n  project transcripts (.jsonl) and memory/\n    "+why {
+		t.Fatalf("unreadable folder: %v", err)
+	}
+	if !strings.Contains(out.String(), "Deleted:\n  1 prompt(s) typed in this project\n") {
+		t.Fatalf("output: %s", out.String())
 	}
 }

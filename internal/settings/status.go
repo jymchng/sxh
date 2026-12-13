@@ -83,6 +83,7 @@ var statusTable = map[string]keyStatus{
 	"permissions.workingDirectoriesAsGiven":                   stored(whyHostOnly),
 	"permissions.workingDirectoriesExclude":                   stored(whyHostOnly),
 	"permissions.disableAutoMode":                             applied("\"disable\" turns the auto mode off: sessions cannot select it and do not start in it."),
+	"permissions.webFetchAllowRulesSkipAsk":                   applied("Managed settings only: a WebFetch(domain:…) allow rule that covers the site answers before the ask rules, so an ask rule on WebFetch asks only about the other sites. Deny rules still win."),
 	"permissions.denyInsteadOfPrompting":                      applied("A call that would prompt is denied at once with Claude Code's text after rules, mode, classifier and PermissionRequest hooks; 20 refusals in a row cancel the turn; AskUserQuestion and the plan mode tools are not offered; MCP elicitations are cancelled; subagents inherit it."),
 	"additionalDirectoryConfigRoots":                          stored(whyHostOnly),
 
@@ -238,7 +239,7 @@ var statusTable = map[string]keyStatus{
 	"forceRemoteSettingsRefresh":            stored(whyAccount),
 
 	// Sandbox.
-	"sandbox": applied("Per session, from the merged settings of every scope (Claude Code's precedence; lists add up) over the daemon configuration, with Claude Code's rules on which files may set which key (docs/protocol/sandbox.md). Every member is applied except windows, ripgrep and socatPath (credentials.preset \"standard\", the default, hides the known credential stores in the home folder); network.tlsTerminate has no effect, and a credentials entry of mode mask hides the credential as deny does (sxh has no credential masking)."),
+	"sandbox": applied("Per session, from the merged settings of every scope (Claude Code's precedence; lists add up) over the daemon configuration, with Claude Code's rules on which files may set which key (docs/protocol/sandbox.md). Every member is applied except windows, ripgrep, socatPath and allowNewRepositories (a macOS switch of Claude Code's sandbox: sxh's sandbox already lets a command clone or create a repository inside the project, and protects only the .git/hooks and .git/config of the session's own roots; bwrapPath counts from the managed settings only; credentials.preset \"standard\", the default, hides the known credential stores in the home folder); network.tlsTerminate has no effect, and a credentials entry of mode mask hides the credential as deny does (sxh has no credential masking)."),
 
 	// Compaction, memory, checkpoints.
 	"autoCompactEnabled":          applied("false turns off automatic compaction (the session's auto_compact wins); /compact still works."),

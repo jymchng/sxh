@@ -529,6 +529,16 @@ func WorkspaceFileCommand(cmd, root string) bool {
 		found = true
 		targets := 0
 		flags := true
+		// cp only reads its sources: one in a protected folder (a
+		// skill, an agent, a command) is no edit of it (Claude Code
+		// 2.1.346). It must still lie inside the workspace.
+		readOnly := map[string]bool{}
+		if argv[0] == "cp" {
+			read, _ := cpOperands(argv[1:])
+			for _, a := range read {
+				readOnly[a] = true
+			}
+		}
 		for _, a := range argv[1:] {
 			if flags && a == "--" {
 				flags = false
@@ -542,7 +552,7 @@ func WorkspaceFileCommand(cmd, root string) bool {
 			if !ok || rel == "." || strings.ContainsAny(rel, "*?[") && strings.Trim(rel, "*?./") == "" {
 				return false
 			}
-			if ProtectedPath(rel) != "" {
+			if ProtectedPath(rel) != "" && !readOnly[a] {
 				return false
 			}
 		}

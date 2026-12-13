@@ -5,12 +5,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/cli/cmdline"
@@ -44,13 +46,24 @@ func purgeCommand() *cmdline.Command {
 	}
 }
 
-// purgeItem is one thing purge deletes.
+// purgeItem is one thing purge deletes. kind is "dir", "file",
+// "session", "config" or "filter"; path what the plan names; desc the
+// line under it; group the name of its kind in the list of what was
+// deleted (Claude Code 2.1.346's layout, measured on the live binary:
+// docs/cc-parity/captures/cc-2.1.346/purge/).
 type purgeItem struct {
-	kind, path string
-	del        func() error
+	kind, path, desc, group string
+	del                     func() error
 }
 
-func (it purgeItem) String() string { return it.kind + ":    " + it.path }
+// String is the item as the plan and the -i question show it.
+func (it purgeItem) String() string {
+	pad := " "
+	if it.kind == "dir" || it.kind == "file" {
+		pad = "    "
+	}
+	return it.kind + ":" + pad + it.path + "\n           " + it.desc
+}
 
 func plural(n int, word string) string {
 	if n == 1 {
@@ -61,6 +74,58 @@ func plural(n int, word string) string {
 
 // purgeDial connects to the daemon (replaced in tests).
 var purgeDial = func(ctx context.Context) (*client.Client, error) { return connect(ctx) }
+
+// transcriptsGroup names the project folders in purge's lists.
+const transcriptsGroup = "project transcripts (.jsonl) and memory/"
+
+// purgeFailure is one thing purge could not delete: the group it
+// belongs to and why.
+type purgeFailure struct{ group, why string }
+
+// readFault words why a folder could not be read, as Claude Code does.
+func readFault(err error) string {
+	switch {
+	case errors.Is(err, syscall.EACCES), errors.Is(err, syscall.EPERM):
+		return "permission denied, or another program has the file open (EACCES)"
+	case errors.Is(err, syscall.EROFS):
+		return "the disk is read-only (EROFS)"
+	case errors.Is(err, syscall.EBUSY):
+		return "another program is using the file (EBUSY)"
+	}
+	var pe *os.PathError
+	if errors.As(err, &pe) {
+		return pe.Err.Error()
+	}
+	return err.Error()
+}
+
+// isLink reports whether path itself is a symbolic link.
+func isLink(path string) bool {
+	fi, err := os.Lstat(path)
+	return err == nil && fi.Mode()&os.ModeSymlink != 0
+}
+
+// transcriptsItem is the purge item of one project folder. A folder
+// that is a link is left as it is (Claude Code 2.1.345: purge "now
+// exits with status 1 and lists what to delete by hand"): another
+// project may use what lies behind it, and removing the link alone
+// would report success while the transcripts stay.
+func transcriptsItem(dir string, all bool) purgeItem {
+	it := purgeItem{kind: "dir", path: dir, desc: transcriptsGroup, group: transcriptsGroup}
+	if all {
+		it.group = "all " + transcriptsGroup
+	}
+	it.del = func() error {
+		if isLink(dir) {
+			if all {
+				return plainf("%s is a link, so it was left. Delete what sxh saved behind it, then remove the link if this message stays.", dir)
+			}
+			return plainf("%s is a link, so it was left. Another project may use the folder behind it. Delete only what this project saved there, then remove the link if this message stays.", dir)
+		}
+		return os.RemoveAll(dir)
+	}
+	return it
+}
 
 func purge(ctx context.Context, p *cmdline.Parsed, stdin io.Reader, w io.Writer) error {
 	all := p.Has("all")
@@ -85,7 +150,15 @@ func purge(ctx context.Context, p *cmdline.Parsed, stdin io.Reader, w io.Writer)
 	}
 	var warnings []string
 	var items []purgeItem
+	// failures found while planning: what purge cannot even list.
+	var failed []purgeFailure
 	sessions := map[string]bool{}
+	sessionGroup := func(what string) string {
+		if all {
+			return "all session " + what
+		}
+		return "session " + what
+	}
 
 	// The daemon's sessions of the project.
 	if c, err := purgeDial(ctx); err == nil {
@@ -100,11 +173,11 @@ func purge(ctx context.Context, p *cmdline.Parsed, stdin io.Reader, w io.Writer)
 			}
 			id := s.ID
 			sessions[id] = true
-			label := id
+			desc := "session in sxh-daemon"
 			if n := s.Metadata["name"]; n != "" {
-				label += " (" + n + ")"
+				desc += " (" + n + ")"
 			}
-			items = append(items, purgeItem{kind: "session", path: label, del: func() error {
+			items = append(items, purgeItem{kind: "session", path: id, desc: desc, group: "sessions in sxh-daemon", del: func() error {
 				if _, err := c.SessionAttach(ctx, id, "admin"); err != nil {
 					return err
 				}
@@ -117,81 +190,128 @@ func purge(ctx context.Context, p *cmdline.Parsed, stdin io.Reader, w io.Writer)
 	}
 
 	// Project folders: transcripts, subagent transcripts, saved tool
-	// output, project memory.
+	// output, project memory. A folder that cannot be read is not
+	// purged and counts as a failure (Claude Code 2.1.346: purge "now
+	// lists the folder and exits with status 1").
+	unreadable := func(dir string, err error) {
+		why := fmt.Sprintf("Couldn't read the transcripts in %s: %s. They stay, with their sessions' edit history, task lists and debug logs. Fix the cause and run the command again.", dir, readFault(err))
+		fmt.Fprintln(purgeStderr, why)
+		group := transcriptsGroup
+		if all {
+			group = "all " + group
+		}
+		failed = append(failed, purgeFailure{group, why})
+	}
 	var projectDirs []string
 	if all {
-		entries, _ := os.ReadDir(layout.Projects())
+		entries, err := os.ReadDir(layout.Projects())
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			unreadable(layout.Projects(), err)
+		}
 		for _, e := range entries {
-			if e.IsDir() {
+			// A linked entry is listed too: it is reported, not followed.
+			if e.IsDir() || e.Type()&os.ModeSymlink != 0 {
 				projectDirs = append(projectDirs, filepath.Join(layout.Projects(), e.Name()))
 			}
 		}
 	} else if dir := layout.Project(project); exists(dir) {
 		projectDirs = append(projectDirs, dir)
 	}
+	var transcripts []purgeItem
 	for _, dir := range projectDirs {
-		files, _ := os.ReadDir(dir)
+		files, err := os.ReadDir(dir)
+		if err != nil {
+			unreadable(dir, err)
+			continue
+		}
 		for _, f := range files {
 			if id, ok := strings.CutSuffix(f.Name(), ".jsonl"); ok {
 				sessions[id] = true
 			}
 		}
-		items = append(items, fileItem("transcripts", dir))
+		transcripts = append(transcripts, transcriptsItem(dir, all))
 	}
 	ids := make([]string, 0, len(sessions))
 	for id := range sessions {
 		ids = append(ids, id)
 	}
 	sort.Strings(ids)
-	for _, id := range ids {
-		for _, f := range []struct{ kind, path string }{
-			{"tasks for session " + id, layout.Tasks(id)},
-			{"todos for session " + id, layout.Todos(id)},
-			{"plan for session " + id, layout.Plan(id)},
-			{"file edit history for session " + id, layout.FileHistory(id)},
-			{"hook environment for session " + id, layout.SessionEnv(id)},
-			{"debug log for session " + id, layout.Join(sxhhome.DebugDir, id+".txt")},
-		} {
-			if exists(f.path) {
-				items = append(items, fileItem(f.kind, f.path))
+	// By kind, in Claude Code's order: tasks, debug logs, file edit
+	// history, then the transcripts; sxh's own kinds before them.
+	for _, k := range []struct {
+		desc, group string
+		path        func(id string) string
+	}{
+		{"tasks for session ", sessionGroup("task lists"), layout.Tasks},
+		{"todos for session ", sessionGroup("todo lists"), layout.Todos},
+		{"plan for session ", sessionGroup("plans"), layout.Plan},
+		{"debug log for session ", sessionGroup("debug logs"), func(id string) string { return layout.Join(sxhhome.DebugDir, id+".txt") }},
+		{"file edit history for session ", sessionGroup("file edit history"), layout.FileHistory},
+		{"hook environment for session ", sessionGroup("hook environments"), layout.SessionEnv},
+	} {
+		for _, id := range ids {
+			if path := k.path(id); exists(path) {
+				items = append(items, fileItem(k.desc+id, k.group, path))
 			}
 		}
 	}
+	items = append(items, transcripts...)
 
-	// Prompt history lines and the ~/.sxh.json entry.
-	if n := historyCount(layout.History(), project); n > 0 {
-		hist := layout.History()
-		items = append(items, purgeItem{kind: "history", path: fmt.Sprintf("%d prompt(s) typed in %s", n, projectWord(project)),
-			del: func() error { return filterHistory(hist, project) }})
-	}
+	// The ~/.sxh.json entry and the prompt history lines.
 	global := layout.GlobalFile()
 	for _, key := range globalProjects(global, project) {
 		key := key
-		items = append(items, purgeItem{kind: "config", path: fmt.Sprintf("projects[%q] in %s", key, global),
+		desc := "project entry in " + tildePath(global) + " (trust, history, MCP servers)"
+		items = append(items, purgeItem{kind: "config", path: fmt.Sprintf("projects[%q]", key), desc: desc, group: desc,
 			del: func() error { return dropGlobalProject(global, key) }})
+	}
+	if n := historyCount(layout.History(), project); n > 0 {
+		hist := layout.History()
+		desc := fmt.Sprintf("%d prompt(s) typed in %s", n, projectWord(project))
+		items = append(items, purgeItem{kind: "filter", path: hist, desc: desc, group: desc,
+			del: func() error { return filterHistory(hist, project) }})
 	}
 
 	what := project
 	if all {
 		what = "all projects"
 	}
+	// failure reports what could not be deleted and sets the exit status.
+	failure := func(failed []purgeFailure) error {
+		var b strings.Builder
+		fmt.Fprintf(&b, "Couldn't delete %d %s:", len(failed), plural(len(failed), "item"))
+		last := ""
+		for _, f := range failed {
+			if f.group != last {
+				b.WriteString("\n  " + f.group)
+				last = f.group
+			}
+			b.WriteString("\n    " + f.why)
+		}
+		return plain(b.String())
+	}
 	if len(items) == 0 {
 		for _, m := range warnings {
-			fmt.Fprintln(os.Stderr, "Warning: "+m)
+			fmt.Fprintln(purgeStderr, "Warning: "+m)
 		}
+		if len(failed) > 0 && !p.Has("dry-run") {
+			return failure(failed)
+		}
+		if len(failed) > 0 {
+			return nil
+		}
+		// Claude Code 2.1.346 says so on standard error and exits 1.
 		if all {
-			fmt.Fprintf(w, "No sxh project data found under %s.\n", layout.Root)
-		} else {
-			fmt.Fprintf(w, "No sxh project data found for %s under %s.\n", project, layout.Root)
+			return plainf("No sxh project data found under %s.", layout.Root)
 		}
-		return nil
+		return plainf("No sxh project data found for %s under %s.", project, layout.Root)
 	}
 	fmt.Fprintf(w, "\nPurge plan for %s:\n\n", what)
 	for _, it := range items {
 		fmt.Fprintln(w, "  "+it.String())
 	}
+	fmt.Fprintln(w)
 	if len(warnings) > 0 {
-		fmt.Fprintln(w)
 		for _, m := range warnings {
 			fmt.Fprintln(w, "Warning: "+m)
 		}
@@ -234,15 +354,33 @@ func purge(ctx context.Context, p *cmdline.Parsed, stdin io.Reader, w io.Writer)
 			return nil
 		}
 	}
-	var failed []string
+	var deleted []string
+	seen := map[string]bool{}
 	for _, it := range todo {
 		if err := it.del(); err != nil {
-			failed = append(failed, fmt.Sprintf("Could not delete %s \u2014 %v", it.path, err))
+			why := err.Error()
+			var pl plain
+			if !errors.As(err, &pl) {
+				why = fmt.Sprintf("Could not delete %s \u2014 %v", it.path, err)
+			}
+			failed = append(failed, purgeFailure{it.group, why})
+			continue
+		}
+		if !seen[it.group] {
+			seen[it.group] = true
+			deleted = append(deleted, it.group)
+		}
+	}
+	if len(deleted) > 0 {
+		fmt.Fprintln(w, "Deleted:")
+		for _, g := range deleted {
+			fmt.Fprintln(w, "  "+g)
 		}
 	}
 	if len(failed) > 0 {
-		return plainf("Couldn't delete %d %s:\n  %s\nWhat could not be deleted is still on disk: fix the cause and run the command again, or delete those paths by hand.",
-			len(failed), plural(len(failed), "item"), strings.Join(failed, "\n  "))
+		// What is left stays findable: a linked or unreadable folder
+		// still holds its transcripts, so the next purge lists it again.
+		return failure(failed)
 	}
 	if all {
 		fmt.Fprintf(w, "Purged %d %s across all projects.\n", len(todo), plural(len(todo), "item"))
@@ -254,6 +392,19 @@ func purge(ctx context.Context, p *cmdline.Parsed, stdin io.Reader, w io.Writer)
 	return nil
 }
 
+// purgeStderr is where purge's notes go (replaced in tests).
+var purgeStderr io.Writer = os.Stderr
+
+// tildePath shows a path below the home directory with "~".
+func tildePath(path string) string {
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		if rel, err := filepath.Rel(home, path); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return "~/" + filepath.ToSlash(rel)
+		}
+	}
+	return path
+}
+
 func projectWord(project string) string {
 	if project == "" {
 		return "every project"
@@ -263,8 +414,14 @@ func projectWord(project string) string {
 
 func exists(path string) bool { _, err := os.Lstat(path); return err == nil }
 
-func fileItem(kind, path string) purgeItem {
-	return purgeItem{kind: kind, path: path, del: func() error { return os.RemoveAll(path) }}
+// fileItem is a session's file or folder below ~/.sxh. os.RemoveAll
+// removes a link without following it.
+func fileItem(desc, group, path string) purgeItem {
+	kind := "file"
+	if fi, err := os.Lstat(path); err == nil && fi.IsDir() {
+		kind = "dir"
+	}
+	return purgeItem{kind: kind, path: path, desc: desc, group: group, del: func() error { return os.RemoveAll(path) }}
 }
 
 // historyMatches reports a history line of the project ("" = any).

@@ -49,6 +49,9 @@ type SettingsView struct {
 	// settings): RuleSetFor marks every rule but the managed ones not in
 	// effect (managedonly.go).
 	ManagedRulesOnly bool
+	// WebFetchAllowSkipAsk is permissions.webFetchAllowRulesSkipAsk of
+	// the managed settings (webfetch_skipask.go).
+	WebFetchAllowSkipAsk bool
 	// BlockOutsideWrites is permissions.blockWritesOutsideWorkingDirectories
 	// (true in any scope; BlockWritesSource names the highest such scope).
 	BlockOutsideWrites bool
@@ -211,6 +214,9 @@ func (s *Service) evaluateRules(ctx context.Context, req tools.CheckRequest) (Qu
 				q.ClassifyAllShell = as.ClassifyAllShell
 				q.PlanAuto = as.PlanAuto && !as.Disabled && s.classify != nil
 			}
+			if q.Mode == ModeAuto {
+				q.HookScripts = as.HookScripts
+			}
 			q.BlockOutsideReads, q.BlockSource = as.BlockOutsideReads, as.BlockSource
 			q.AutoAvailable = !as.Disabled && s.classify != nil
 			s.mu.Lock()
@@ -223,6 +229,7 @@ func (s *Service) evaluateRules(ctx context.Context, req tools.CheckRequest) (Qu
 			}
 			view := s.settingsFor(ctx, sess.ID, sess.WorkspacePath)
 			q.ManagedRulesOnly = view.ManagedRulesOnly
+			q.WebFetchAllowSkipAsk = view.WebFetchAllowSkipAsk
 			q.NoLocalRules = view.NoLocalRules
 			q.DenyInsteadOfPrompting = view.DenyInsteadOfPrompting
 			q.PrintMode = sess.Config[configEntrypoint] == entrypointPrint

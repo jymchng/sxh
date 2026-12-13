@@ -734,6 +734,7 @@ func (m *shellModule) prepareSandboxed(ctx context.Context, req builtin.ShellPre
 	// The violations of this run: the hosts its proxy refused and the
 	// file writes the sandbox refused (sandbox.ignoreViolations already
 	// left some out).
+	run.OutputNote = credentialWriteHint(spec.DenyRead)
 	ss := sb.session(req.SessionID)
 	run.Violations = func() []string {
 		if observe != nil {
