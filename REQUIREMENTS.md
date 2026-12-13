@@ -19,6 +19,9 @@ the status in the same commit as the work that changes it.
 
 | ID | Date | Instruction | Status | Where |
 |---|---|---|---|---|
+| OWN-044 | 2026-12-13 | `/plan` sidebar of Claude Code 2.1.346 (S346-09): mimic it, writing the plan to a plan file with a Start prompt, without plan mode. | in progress | worktree-agent-gw-p6 |
+| OWN-043 | 2026-12-13 | Build Claude Code 2.1.346's McpEvents tool now (S346-06..08): the tool, the approval card, the notices and `disableMcpEvents`. | in progress | worktree-agent-gw-p1b |
+| OWN-042 | 2026-12-13 | MCP channel permission relay: add an off switch, a setting off by default, as Claude Code's `tengu_harbor_permissions` gate (amends OWN-029). | in progress | worktree-agent-gw-p1b |
 | OWN-041 | 2026-12-13 | Build `IS_DEMO` (demo-mode folder trust) and `TERMUX_*` (Termux runtime folders) as Claude Code (gap wave §3 q14, 16:34, 16:38). | in progress | worktree-agent-gw-p3 |
 | OWN-040 | 2026-12-13 | Build `processWrapper` / `CLAUDE_CODE_PROCESS_WRAPPER`: prefix the daemon autostart and the processes it starts (gap wave §3 q13, 16:21). | in progress | worktree-agent-gw-p4 |
 | OWN-039 | 2026-12-13 | `CLAUDE_CODE_PROJECT_DIR_NAME` is read from each session's environment (gap wave §3 q11, 02:47). | in progress | worktree-agent-gw-p4 |

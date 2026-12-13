@@ -26,6 +26,12 @@ and explains how to research Claude Code again.
 - **Deliberate differences** of sxh are decided by the owner and listed in
   [../differences-from-cc.md](../differences-from-cc.md); anything else
   that differs is a defect.
+- **String-table diff 2.1.341 to 2.1.346** (2026-12-13):
+  [strings-2.1.341-2.1.346.md](strings-2.1.341-2.1.346.md) lists what the
+  bundles changed that the official changelog does not mention (a new
+  `McpEvents` tool, a rewritten `/code-review` prompt, new auto-mode and
+  sandbox texts), with sxh's status per row; the facts are in each area
+  file's section "Changed in 2.1.345 and 2.1.346".
 - **Gap wave 2026-12-13**: [gap-wave-2026-12-13.md](gap-wave-2026-12-13.md)
   has the current figures (re-measured on dev ee53e32e), the work packages
   and the owner questions; it supersedes remaining.md's figures.

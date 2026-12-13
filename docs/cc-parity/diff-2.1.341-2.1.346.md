@@ -21,7 +21,9 @@ for api.anthropic.com) and **4 n.a.** (D345-27, 39, 40; D346-28); D346-02
 and D346-23 are n.a. for one half and missing for the other and count as
 missing. The missing, partial and unknown rows are assigned to work
 packages in [gap-wave-2026-12-13.md](gap-wave-2026-12-13.md). The bundle
-string diff (for what the changelog leaves out) is still to be done.
+string diff (for what the changelog leaves out) is done: see
+[strings-2.1.341-2.1.346.md](strings-2.1.341-2.1.346.md) (35 rows: 24 gap,
+3 partial, 8 n.a.).
 
 **Not applicable as a group** (sxh has no counterpart):
 - VS Code (`[VSCode]`), Claude Code on the web, Remote Control, Claude
@@ -140,8 +142,13 @@ Re-measured 2026-12-13 (D346 sub-agent): every row checked in `bundle-2.1.346.js
 
 1. Done 2026-12-13: every row confirmed in `bundle-2.1.346.js` and
    recorded in its area file under `knowledge/`.
-2. Diff the 2.1.341 and 2.1.346 bundle string tables for changes the
-   changelog does not list (prompt text, tool descriptions, wording).
+2. Done 2026-12-13: the bundle string tables of 2.1.341 and 2.1.346 were
+   diffed for changes the changelog does not list: 42,066 and 42,920
+   unique sentences, 35 rows (24 gap, 3 partial, 8 n.a.), in
+   [strings-2.1.341-2.1.346.md](strings-2.1.341-2.1.346.md). The largest:
+   a new `McpEvents` tool and `disableMcpEvents` setting, a rewritten
+   `/code-review` prompt, a `/plan` sidebar, new auto-mode texts,
+   `sandbox.filesystem.denyReadExceptions`, `claude plugin details`.
 3. Done 2026-12-13: sxh's state is in the last column. The gap-closing
    wave started (OWN-025); the rows still open are in the work packages
    of [gap-wave-2026-12-13.md](gap-wave-2026-12-13.md).
