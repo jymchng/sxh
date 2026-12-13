@@ -1065,11 +1065,15 @@ var (
 	teammateMsgRe = regexp.MustCompile(`(?s)<teammate-message\b([^>]*)>\n?(.*?)\n?</teammate-message>`)
 )
 
-// teammateMailRows renders the lead's delivered teammate mail as Claude
-// Code 2.1.339 does: an idle notification is `● Teammate @<name>
+// teammateMailRows renders a member's delivered team mail as Claude
+// Code does (2.1.339 captured for the idle notice; 2.1.337 bundle for
+// the plan panels): an idle notification is `● Teammate @<name>
 // finished` (the name bold in its colour; failed / was interrupted
 // otherwise), with the start of the teammate's result dim under it,
-// two columns in (the whole result with ctrl+o).
+// two columns in (the whole result with ctrl+o). A plan approval
+// request is the lead's `Plan Approval Request from <name>` panel, and
+// the lead's answer the teammate's `Plan approved by` / `Plan rejected
+// by` panel (teamplan.go).
 // Other mail keeps the default rendering (nil).
 func teammateMailRows(text string, c transcript.RenderCtx) []string {
 	ms := teammateMsgRe.FindAllStringSubmatch(text, -1)
@@ -1078,10 +1082,19 @@ func teammateMailRows(text string, c transcript.RenderCtx) []string {
 	}
 	th, g := c.O.Theme, c.O.Glyphs
 	var out []string
+	panel := false // the last block drawn is a panel
 	for _, m := range ms {
 		attrs := map[string]string{}
 		for _, a := range attrRe.FindAllStringSubmatch(m[1], -1) {
 			attrs[a[1]] = a[2]
+		}
+		if rows := planMailRows(strings.TrimSpace(m[2]), attrs["teammate_id"], c); rows != nil {
+			if len(out) > 0 {
+				out = append(out, " ") // the panel's margin
+			}
+			out = append(out, rows...)
+			panel = true
+			continue
 		}
 		var n struct {
 			Type          string `json:"type"`
@@ -1093,6 +1106,10 @@ func teammateMailRows(text string, c transcript.RenderCtx) []string {
 		}
 		if json.Unmarshal([]byte(strings.TrimSpace(m[2])), &n) != nil || n.Type != "idle_notification" {
 			return nil
+		}
+		if panel {
+			out = append(out, " ")
+			panel = false
 		}
 		name := nonEmpty(n.From, attrs["teammate_id"])
 		verb, tok := "finished", theme.Success

@@ -241,13 +241,56 @@ func renderPlanItem(it *state.Item, c transcript.RenderCtx) []string {
 // result ("User has approved your plan. …") with Claude Code's rows
 // (REND-24); a call that raised no plan keeps the usual header and
 // result ("You are not in plan mode. …").
-func planCallRows(call, _ *state.Item, c transcript.RenderCtx) []string {
+func planCallRows(call, result *state.Item, c transcript.RenderCtx) []string {
 	callID, _, _ := call.ToolCall()
 	in := planOfCall(c.S, callID)
-	if in == nil || in.Pending() {
+	if in == nil {
+		return planSubmittedRows(result, c)
+	}
+	if in.Pending() {
 		return nil
 	}
 	return planRows(in, c)
+}
+
+// planSubmittedRows is the ExitPlanMode result of a teammate whose plan
+// went to its team lead (Claude Code 2.1.337 `dw`,
+// awaitingLeaderApproval; the strings are still in 2.1.346):
+//
+//	● Plan submitted for team lead approval    (the bullet in the plan colour)
+//	  ⎿  Plan file: ~/…/plan.md                                        (dim)
+//	     Waiting for team lead approval…                               (dim)
+//
+// The lead's answer arrives later as a message of its own
+// (hub.teammateMailRows). nil when the result is not such a submission.
+func planSubmittedRows(result *state.Item, c transcript.RenderCtx) []string {
+	if result == nil {
+		return nil
+	}
+	var r struct {
+		Output struct {
+			Data struct {
+				Awaiting bool   `json:"awaiting_leader_approval"`
+				PlanPath string `json:"plan_path"`
+			} `json:"data"`
+		} `json:"output"`
+	}
+	if json.Unmarshal(result.Content, &r) != nil || !r.Output.Data.Awaiting {
+		return nil
+	}
+	th, g := c.O.Theme, c.O.Glyphs
+	out := []string{th.Render(theme.ModePlan, g.Bullet) + " Plan submitted for team lead approval"}
+	lead := "  " + g.Gutter + "  "
+	var rows []string
+	if path := r.Output.Data.PlanPath; path != "" {
+		rows = term.Wrap("Plan file: "+term.Sanitize(term.HomeRel(path, c.O.Home), term.Inline), max(c.W-5, 1))
+	}
+	rows = append(rows, "Waiting for team lead approval"+g.Ellipsis)
+	for _, l := range rows {
+		out = append(out, th.Render(theme.Subtle, lead+l))
+		lead = "     "
+	}
+	return out
 }
 
 // planRows is a decided plan as Claude Code 2.1.341 draws the

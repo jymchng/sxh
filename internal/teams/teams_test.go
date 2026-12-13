@@ -113,3 +113,62 @@ func TestTeamTextsAsClaudeCode(t *testing.T) {
 		t.Fatalf("routing content %q", got)
 	}
 }
+
+// Claude Code 2.1.337's plan approval frames (bundle `$ci`, `Uci`,
+// ExitPlanMode's call, `_n`/`bn`, `ymo`): field names and order, the
+// request id, and the texts a teammate's model reads.
+func TestPlanFrames(t *testing.T) {
+	now := time.UnixMilli(1797122431290).UTC()
+	id := PlanRequestID("mate", "session-0868cf66", now)
+	if id != "plan_approval-1797122431290@mate@session-0868cf66" {
+		t.Fatalf("request id %q", id)
+	}
+	req := PlanRequest("mate", "/p/plan.md", "# Plan\n1. <go>", id, now)
+	if want := `{"type":"plan_approval_request","from":"mate","timestamp":"` + Timestamp(now) + `","planFilePath":"/p/plan.md","planContent":"# Plan\n1. <go>","requestId":"` + id + `"}`; req != want {
+		t.Fatalf("request frame\n got %s\nwant %s", req, want)
+	}
+	p, ok := ParseProtocol(req)
+	if !ok || p.Type != "plan_approval_request" || p.PlanContent != "# Plan\n1. <go>" || p.PlanFilePath != "/p/plan.md" || p.RequestID != id || p.From != "mate" {
+		t.Fatalf("parsed request %+v", p)
+	}
+	digest := PlanDigest("# Plan\n1. <go>")
+	if len(digest) != 64 {
+		t.Fatalf("digest %q", digest)
+	}
+	ok1 := PlanResponse(id, true, "", "acceptEdits", digest, now)
+	if want := `{"type":"plan_approval_response","requestId":"` + id + `","approved":true,"timestamp":"` + Timestamp(now) + `","permissionMode":"acceptEdits","planDigest":"` + digest + `"}`; ok1 != want {
+		t.Fatalf("approval frame\n got %s\nwant %s", ok1, want)
+	}
+	no := PlanResponse(id, false, "add tests", "", "", now)
+	if want := `{"type":"plan_approval_response","requestId":"` + id + `","approved":false,"feedback":"add tests","timestamp":"` + Timestamp(now) + `"}`; no != want {
+		t.Fatalf("rejection frame\n got %s\nwant %s", no, want)
+	}
+	if p, ok := ParseProtocol(no); !ok || p.Approved == nil || *p.Approved || p.Feedback != "add tests" {
+		t.Fatalf("parsed rejection %+v", p)
+	}
+	for _, c := range []struct {
+		approved bool
+		feedback string
+		want     string
+	}{
+		{true, "", "[Plan Approved] You can now proceed with implementation"},
+		{true, "go ahead", "[Plan Approved] go ahead"},
+		{false, "", "[Plan Rejected] Please revise your plan"},
+		{false, "add tests", "[Plan Rejected] add tests"},
+	} {
+		got := PlanVerdict(c.approved, c.feedback)
+		if got != c.want {
+			t.Fatalf("verdict %q, want %q", got, c.want)
+		}
+		if a, fb, ok := ParsePlanVerdict(got); !ok || a != c.approved || fb != c.feedback {
+			t.Fatalf("parse %q: %v %q %v", got, a, fb, ok)
+		}
+	}
+	long := PlanVerdict(false, strings.Repeat("x", PlanFeedbackMax+10))
+	if !strings.HasSuffix(long, "\n[truncated]") || len(long) != len("[Plan Rejected] ")+PlanFeedbackMax+len("\n[truncated]") {
+		t.Fatalf("long feedback: %d bytes", len(long))
+	}
+	if _, _, ok := ParsePlanVerdict("hello"); ok {
+		t.Fatalf("plain text parsed as a verdict")
+	}
+}
