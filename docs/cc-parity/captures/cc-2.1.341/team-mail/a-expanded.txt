@@ -1,0 +1,94 @@
+
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Opus 4.5 · API Usage Billing
+ ▝▝   ▝▝   /tmp/tmp1/ws
+
+
+❯ probe start
+
+                                                                           10:01 AM claude-opus-4-5
+● A1 answer.
+
+
+@ mate❯ Short summary
+  Plain body line one.
+  Second line bold.
+
+                                                                           10:03 AM claude-opus-4-5
+● A2 after plain+summary.
+
+
+@ mate❯
+  first plain
+
+@ mate❯
+  second plain
+
+@ peer❯
+  third from peer
+
+@ mate❯
+  fourth
+
+                                                                           10:05 AM claude-opus-4-5
+● A3 after coalesce.
+
+
+╭──────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Shutdown rejected by mate                                                                        │
+│                                                                                                  │
+│ ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌ │
+│  Reason: still busy with tests                                                                   │
+│ ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌ │
+│                                                                                                  │
+│ Teammate is still working. You can ask it to shut down again later.                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+  Request ID: "shutdown-1797122431290@mate"
+
+                                                                           10:07 AM claude-opus-4-5
+● A4 after shutdown rejected.
+
+
+@ mate❯
+  {"type":"shutdown_approved","requestId":"shutdown-1797122431290@mate","from":"mate","timestamp":"2
+  026-12-13T10:00:00.000Z","paneId":"[invalid id]","backendType":"in-process"}
+
+                                                                           10:09 AM claude-opus-4-5
+● A5 after shutdown approved.
+
+
+╭──────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Task #3 assigned by mate                                                                         │
+│                                                                                                  │
+│ Fix the parser                                                                                   │
+│                                                                                                  │
+│ Look at parse.go and fix it.                                                                     │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+
+                                                                           10:11 AM claude-opus-4-5
+● A6 after task assignment.
+
+
+@ mate❯
+  ⎿  ✔ Completed task #3 (Fix the parser)
+
+                                                                           10:13 AM claude-opus-4-5
+● A7 after task completed.
+
+
+╭──────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Teammate stopped (from mate)                                                                     │
+│                                                                                                  │
+│ mate has shut down.                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+
+                                                                           10:15 AM claude-opus-4-5
+● A8 after terminated.
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  Showing detailed transcript · ctrl+o to toggle · ? for shortcuts                          verbose

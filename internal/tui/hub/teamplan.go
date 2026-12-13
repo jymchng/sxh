@@ -46,7 +46,7 @@ const (
 //	│ Plan file: /…/plans/<name>.md            │
 //	╰──────────────────────────────────────────╯
 //
-// with a dim `Request ID: <id>` under it in the detailed view. The
+// (the detailed view's `Request ID:` row is teammail.go's). The
 // teammate's view of the answer is `✔ Plan approved by team-lead` in a
 // success box (`Feedback: …` between dashed rules when there is one,
 // then `You can now proceed with implementation. Your plan mode
@@ -81,11 +81,7 @@ func planMailRows(body, sender string, c transcript.RenderCtx) []string {
 			for _, l := range term.Wrap("Plan file: "+clean(p.PlanFilePath), inner) {
 				rows = append(rows, th.Render(theme.Subtle, l))
 			}
-			out := titledBox(theme.ModePlan, "Plan Approval Request from "+sender, rows, c)
-			if c.O.Detailed && p.RequestID != "" {
-				out = append(out, "  "+th.Render(theme.Subtle, term.Truncate("Request ID: "+clean(p.RequestID), max(c.W-2, 1))))
-			}
-			return out
+			return titledBox(theme.ModePlan, "Plan Approval Request from "+sender, rows, c)
 		case "plan_approval_response":
 			return planVerdictRows(p.Approved != nil && *p.Approved, p.Feedback, sender, c)
 		}
@@ -137,7 +133,7 @@ func planVerdictRows(approved bool, feedback, sender string, c transcript.Render
 
 // titledBox is Claude Code's titled panel: a round box in a colour, one
 // column of padding, the title bold in that colour, a blank row, the
-// body. It spans the width.
+// body (a box without a body is its title alone). It spans the width.
 func titledBox(tok theme.Token, title string, body []string, c transcript.RenderCtx) []string {
 	th, g := c.O.Theme, c.O.Glyphs
 	inner := max(c.W-4, 1)
@@ -150,7 +146,9 @@ func titledBox(tok theme.Token, title string, body []string, c transcript.Render
 	for _, l := range term.Wrap(clean(title), inner) {
 		out = append(out, row(sp.Render(l)))
 	}
-	out = append(out, row(""))
+	if len(body) > 0 {
+		out = append(out, row(""))
+	}
 	for _, l := range body {
 		out = append(out, row(l))
 	}

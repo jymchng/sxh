@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sxh-io/sxh/internal/messaging"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
@@ -16,6 +17,7 @@ import (
 //	● Agent(Look around)
 //
 //	● Teammate started.
+//
 //
 //	● Teammate @mate finished
 //	  Mate report: all quiet.
@@ -52,7 +54,9 @@ func TestTeammateRowsAsClaudeCode(t *testing.T) {
 			t.Errorf("shows %q:\n%s", bad, out)
 		}
 	}
-	if !strings.Contains(out, "● Agent(Look around)\n") || !strings.Contains(out, "● Teammate @mate finished\n  Mate report: all quiet.…\n") {
+	// Two blank rows above the mail (the message's margin and the
+	// block's), one under it: harness-report.md, teams.tui.
+	if !strings.Contains(out, "● Agent(Look around)\n") || !strings.Contains(out, "● Teammate started.\n\n\n● Teammate @mate finished\n  Mate report: all quiet.…\n\n● Lead saw the teammate go idle.\n") {
 		t.Fatalf("teammate rows:\n%s", out)
 	}
 	if d := f.render(100, true); !strings.Contains(d, "  Mate report: all quiet.\n  Second line.") {
@@ -69,16 +73,13 @@ func TestTeammateRowsAsClaudeCode(t *testing.T) {
 // and the lead's answer a panel in the teammate's.
 func TestTeamPlanPanels(t *testing.T) {
 	f := newFx(t)
-	mail := `Another Claude session sent a message:
-<teammate-message teammate_id="mate" color="blue">
+	mail := messaging.PeerFrame(`<teammate-message teammate_id="mate" color="blue">
 {"type":"plan_approval_request","from":"mate","timestamp":"2026-12-13T10:00:00.000Z","planFilePath":"/home/dev/.sxh/plans/fix-a.md","planContent":"# Fix the bug\n\n1. Read the code\n2. Write the fix","requestId":"plan_approval-1797122431290@mate@session-0868cf66"}
 </teammate-message>
 
 <teammate-message teammate_id="mate" color="blue">
 {"type":"idle_notification","from":"mate","timestamp":"2026-12-13T10:00:01.000Z","idleReason":"available","result":"submitted"}
-</teammate-message>
-
-This came from another Claude session, not from your user.`
+</teammate-message>`)
 	meta := map[string]string{"source": "message", "trigger": "teammate_message", "from": "mate"}
 	f.turn("t1", meta, state.TurnRunning)
 	f.item("u1", "t1", state.ItemUser, map[string]any{"text": mail})
@@ -98,6 +99,7 @@ This came from another Claude session, not from your user.`
 		"│ Plan file: /home/dev/.sxh/plans/fix-a.md                 │",
 		"╰──────────────────────────────────────────────────────────╯",
 		"",
+		"",
 		"● Teammate @mate finished",
 	}, "\n")
 	if !strings.Contains(out, want) {
@@ -106,7 +108,7 @@ This came from another Claude session, not from your user.`
 	if strings.Contains(out, "Request ID") || strings.Contains(out, "plan_approval_request") {
 		t.Fatalf("the request panel shows the frame:\n%s", out)
 	}
-	if d := f.render(80, true); !strings.Contains(d, "╯\n  Request ID: plan_approval-1797122431290@mate@session-0868cf66\n") {
+	if d := f.render(80, true); !strings.Contains(d, "╯\n\n  Request ID: \"plan_approval-1797122431290@mate@session-0868cf66\"\n\n● Teammate @mate finished\n") {
 		t.Fatalf("detailed request panel:\n%s", d)
 	}
 
@@ -146,7 +148,8 @@ This came from another Claude session, not from your user.`
 	// Colours: the request in the plan colour with a bold title, the
 	// answers in success and error.
 	th := theme.Default()
-	raw := strings.Join(teammateMailRows(mail, transcript.RenderCtx{S: f.s, W: 60, O: transcript.Options{Theme: th, Glyphs: term.Unicode, Now: t0}}), "\n")
+	rows, _ := teammateMailRows(mail, transcript.RenderCtx{S: f.s, W: 60, O: transcript.Options{Theme: th, Glyphs: term.Unicode, Now: t0}})
+	raw := strings.Join(rows, "\n")
 	bold := th.Spec(theme.ModePlan)
 	bold.Bold = true
 	if !strings.Contains(raw, th.Render(theme.ModePlan, "╭"+strings.Repeat("─", 58)+"╮")) || !strings.Contains(raw, bold.Render("Plan Approval Request from mate")) ||

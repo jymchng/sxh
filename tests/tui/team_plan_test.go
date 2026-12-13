@@ -62,12 +62,29 @@ func TestTeammatePlanApproval(t *testing.T) {
 	// The teammate's own transcript.
 	second := f.openLabelled("mate", normal, resumeArgs(mate)...)
 	waitReady(second)
-	s = second.WaitFor(harness.All("Plan submitted for team lead approval", "Plan file: ", "Waiting for team lead approval", "Plan approved by team-lead"))
+	s = second.WaitFor(harness.All("Message from @team-lead (ctrl+o to expand)", "Plan submitted for team lead approval", "Plan file: ", "Waiting for team lead approval", "Plan approved by team-lead"))
 	second.Checkpoint("teammate")
 	if s.Contains("Your plan has been submitted") || s.Contains("[Plan Approved]") {
 		t.Fatalf("the teammate's transcript shows the model-facing texts:\n%s", s.Framed())
 	}
+	// The opening task is mail from the lead (Claude Code's collapsed
+	// row), never the raw <teammate-message> block.
+	if s.Contains("teammate-message") || s.Contains("teammate_id") || s.Contains("e2e teammate-plan go") {
+		t.Fatalf("the teammate's opening task is drawn raw:\n%s", s.Framed())
+	}
+	if task, row := s.Row("Message from @team-lead"), s.Row("Plan submitted for team lead approval"); task < 0 || task >= row {
+		t.Fatalf("the opening task (row %d) must come before the submitted rows (row %d):\n%s", task, row, s.Framed())
+	}
 	if row, ans := s.Row("Plan submitted for team lead approval"), s.Row("Plan approved by team-lead"); row < 0 || ans <= row {
 		t.Fatalf("the answer (row %d) must follow the submitted rows (row %d):\n%s", ans, row, s.Framed())
+	}
+
+	// ctrl+o shows the mail: the sender's row with the summary, the text
+	// under it.
+	second.Send(harness.KeyCtrlO)
+	s = second.WaitFor(harness.All("@ team-lead❯ plan-teammate task", "e2e teammate-plan go"))
+	second.Checkpoint("teammate-detailed")
+	if s.Contains("teammate-message") {
+		t.Fatalf("the detailed opening task is drawn raw:\n%s", s.Framed())
 	}
 }
