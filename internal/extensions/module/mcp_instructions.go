@@ -40,12 +40,24 @@ func (m *Module) mcpInstructionsNotice(ctx context.Context, info agent.TurnInfo,
 			continue
 		}
 		st, ok := m.pool.State(snap.key, e.cfg.Name)
-		if !ok || st.Status != mcp.StatusConnected || st.Server.Instructions == "" {
+		if !ok || st.Status != mcp.StatusConnected {
 			continue
 		}
-		now[e.cfg.Name] = st.Server.Instructions
-		if prev, ok := had[e.cfg.Name]; !ok || prev != st.Server.Instructions {
-			blocks = append(blocks, "## "+e.cfg.Name+"\n"+st.Server.Instructions)
+		text := st.Server.Instructions
+		if st.Server.Modern && st.Server.HasEvents && !m.eventsDisabled(ctx, info.SessionID) {
+			// Claude Code 2.1.346's line for a server that offers events
+			// (feature mcp_events).
+			if text != "" {
+				text += "\n\n"
+			}
+			text += eventsServerHint
+		}
+		if text == "" {
+			continue
+		}
+		now[e.cfg.Name] = text
+		if prev, ok := had[e.cfg.Name]; !ok || prev != text {
+			blocks = append(blocks, "## "+e.cfg.Name+"\n"+text)
 		}
 	}
 	// The tools mods register show as MCP servers named after the

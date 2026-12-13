@@ -121,6 +121,10 @@ func TestMcpEventsListSubscribeRead(t *testing.T) {
 	if len(started) != 1 || started[0]["kind"] != "event_subscription" || started[0]["delivery"] != "poll" || started[0]["event"] != "build.finished" {
 		t.Fatalf("mcp.task_started = %v", started)
 	}
+	// The server's instructions carry Claude Code's events line.
+	if !strings.Contains(reqText(reqs[0]), "This server may be able to tell you when something happens, in place of polling its tools. McpEvents lists the event types it offers and subscribes to one.") {
+		t.Fatal("no events line in the MCP server instructions")
+	}
 	// The event starts a turn; the model reads it.
 	waitRequestWith(t, e, "the events notice", "[MCP events wait: the MCP server test sent build.finished")
 	read := waitRequestWith(t, e, "the read", `\"eventId\":\"e1\"`)
