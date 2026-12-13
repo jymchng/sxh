@@ -1,0 +1,17 @@
+Every request the stub received in run s2 (numbers continue from run s1 on the same stub):
+5 main loop (2 messages)
+6 title request, model claude-haiku-5-5, system = the 2.1.346 title prompt without the
+  "When <current_title> is given" paragraph; user text:
+  <tools-used-before-summary>unreadable-tools-used-before-summary</tools-used-before-summary>
+  <session>
+  the retry queue in checkout.go drops jobs after a timeout
+  </session>
+
+  Write the title in the predominant language of the session — a stray word or code token in another language doesn't change it, and neither does the English of these instructions.
+7 main loop (4 messages)
+8 main loop (6 messages)
+No other title request: r2 (persist again) answered the stored title, r3 and r4 (from_reply) answered null without a request.
+
+Run s1: request 2 = the title request of r1 (same shape), request 4 = the title request of r3 (persist false,
+"<session>\nbilling export csv\n</session>"), no <current_title> anywhere; r4 (from_reply, no persist) answered null
+without a request.
