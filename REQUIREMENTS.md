@@ -21,7 +21,7 @@ the status in the same commit as the work that changes it.
 |---|---|---|---|---|
 | OWN-058 | 2026-12-13 | MCP event cursor file: keep sxh's choices (`<data dir>/mcp-event-cursors.json`, 4 KiB per cursor, 256 KiB per file); recorded as sxh's own in differences-from-cc.md. | done | W2-A |
 | OWN-057 | 2026-12-13 | The auto-compact raise keeps its load measure in memory; after a daemon restart it is known again at the next model call. | done | W2-B |
-| OWN-056 | 2026-12-13 | `autoCompactRaisedForLoad` is honoured only in print/SDK (non-interactive) sessions, closer to Claude Code's gate; supersedes the every-session reading of OWN-051. | open | W2-B follow-up |
+| OWN-056 | 2026-12-13 | `autoCompactRaisedForLoad` is honoured only in print/SDK (non-interactive) sessions, closer to Claude Code's gate; supersedes the every-session reading of OWN-051. | done | W2-B (1b7bc183), v0.1.89 |
 | OWN-055 | 2026-12-13 | Plugin grant notice (OWN-047): leave it out. A second live probe of 2.1.346 never showed it (captures cc-2.1.346/plugin-grant); build it once Claude Code is seen showing it. | done | W2-D |
 | OWN-054 | 2026-12-13 | Linear mode's flat dialogs keep digits 1-9 plus typed arrow keys for longer lists, as the full TUI and Claude Code. | done | docs/tui/linear-commands.md |
 | OWN-053 | 2026-12-13 | Linear mode opens the editor as Claude Code's screen-reader mode does (`/keybindings`, editing from `/memory`): pause linear mode's input reader, run `$EDITOR`, resume after it exits. | done | gap wave 2 W2-C |
