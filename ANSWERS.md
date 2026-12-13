@@ -3,6 +3,15 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-13 14:00 ("what is the effort of the subagents?")
+
+None of the subagents has an explicit effort level. The Agent tool's effort setting is used only when the owner, CLAUDE.md or a skill asks for a level. So each agent runs at the default effort of its type, general-purpose, which sets none of its own; the exact number is not visible from the integration session.
+- Gap-wave implementers P1b, P2, P3, P4, P5, P6, P8: Opus 5.5 (relaunched after the weekly Fable limit), default effort.
+- Bundle string diff (research, finished): Sonnet 5.5, default effort.
+- The first takeover run of P1–P8 (stopped): Fable 5.2, default effort.
+
+A running agent keeps its effort. Changing it means stopping the agent and relaunching it on its worktree, and a higher effort spends the usage limits faster.
+
 ## 2026-12-13 11:55 (gap wave restarted; three new decisions)
 
 **Context:** at 09:30 all eight gap-wave agents stopped at the account's usage limit. They were relaunched on Fable at 10:35 on the same worktrees, with every uncommitted change kept. P1 is merged (61215e36), and so is the 2.1.341→2.1.346 bundle string diff (35 rows: 24 gaps, 3 partial, 8 n.a.). Its rows went to P2–P7.
