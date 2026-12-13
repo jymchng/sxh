@@ -3,6 +3,18 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-13 11:55 (gap wave restarted; three new decisions)
+
+**Context:** at 09:30 all eight gap-wave agents stopped at the account's usage limit. They were relaunched on Fable at 10:35 on the same worktrees, with every uncommitted change kept. P1 is merged (61215e36), and so is the 2.1.341→2.1.346 bundle string diff (35 rows: 24 gaps, 3 partial, 8 n.a.). Its rows went to P2–P7.
+
+**Answers:**
+
+| # | Question | Decision | Where |
+|---|---|---|---|
+| 1 | The channel permission relay has no gate in sxh; Claude Code's `tengu_harbor_permissions` is off by default | Add an off switch, off by default (OWN-042) | worktree-agent-gw-p1b |
+| 2 | McpEvents, a new and unannounced 2.1.346 tool (S346-06..08) | Build it now (OWN-043) | worktree-agent-gw-p1b |
+| 3 | The `/plan` sidebar without plan mode (S346-09) | Mimic it with a plan file and a Start prompt (OWN-044) | P6 |
+
 ## 2026-12-13 (gap wave: the 15 owner decisions)
 
 **Context:** the re-measure against Claude Code 2.1.346 is merged (e6998206).
