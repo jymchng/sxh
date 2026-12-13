@@ -14,6 +14,7 @@ import (
 	"github.com/sxh-io/sxh/internal/ide"
 	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/idepick"
 	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/theme"
@@ -44,8 +45,23 @@ import (
 //     yourself: <path>", "No IDEs with the sxh extension found." and on
 //     Esc "Exited without opening IDE" (system).
 //
-// Claude Code's extension install flow ("Set up Claude Code in an IDE")
-// installs Anthropic's editor extension: sxh has none of its own (n/a).
+// The extension install (owner decision OWN-037, Claude Code 2.1.337):
+// when no editor with the extension answers and sxh is not in an
+// editor's terminal, /ide looks for running editors (internal/ide
+// RunningEditors). One: it is set up at once; several: the picker "Set
+// up sxh in an IDE" (Esc: "No IDE selected.", system). For VS Code's
+// family the extension is installed with the editor's command line
+// ("Installing the sxh extension in X…", Esc to stop waiting: "Still
+// installing the sxh extension in X. /status shows the result when it
+// finishes."), then "Installed the sxh extension in X.", "The sxh
+// extension is installed in X. Reload the X window (Developer: Reload
+// Window), then run /ide again.", "Couldn't install the sxh extension in
+// X:\n<error>\nTo install it yourself, see <url>" or, with
+// autoInstallIdeExtension off or CLAUDE_CODE_IDE_SKIP_AUTO_INSTALL set,
+// "Didn't install the sxh extension in X because <reason>.\nTo install
+// it yourself, see <url>". A JetBrains editor gets "Couldn't find the
+// sxh plugin running in X. …" with the Marketplace advice. The extension
+// is Anthropic's (anthropic.claude-code); sxh speaks its protocol.
 
 // GateMCPDynamic opens the session's dynamic MCP servers.
 const GateMCPDynamic daemonlink.Gate = "mcp_dynamic_config"
@@ -53,14 +69,22 @@ const GateMCPDynamic daemonlink.Gate = "mcp_dynamic_config"
 // ideConnectTimeout is Claude Code's IDE_CONNECTION_TIMEOUT_MS.
 const ideConnectTimeout = 35 * time.Second
 
+// ideInstallTimeout bounds the editor's install command.
+const ideInstallTimeout = 5 * time.Minute
+
 // The global state keys of the auto-connect question.
 var ideDialogShown = prefs.G("hasIdeAutoConnectDialogBeenShown")
+
+// AutoInstallIDE is the global autoInstallIdeExtension (default on).
+var AutoInstallIDE = prefs.G("autoInstallIdeExtension")
 
 // Injectable for tests.
 var (
 	ideDirs       = ide.Dirs
 	ideOpen       = ide.Open
 	ideInTerminal = ide.InTerminal
+	ideRunning    = ide.RunningEditors
+	ideInstall    = ide.Install
 )
 
 func init() {
@@ -100,6 +124,12 @@ type ideState struct {
 	connecting string
 	seq        int
 	autoTried  bool
+	// running are the editors offered for the extension install;
+	// installing names the editor whose install runs ("" = none) and
+	// installWaited is set once the user stopped waiting for it.
+	running       []ide.Running
+	installing    string
+	installWaited bool
 }
 
 func ideStateOf(m *Model) *ideState { return feature[ideState](m, "ide.state") }
@@ -132,7 +162,12 @@ func (m *Model) runIDE(args string) tea.Cmd {
 		}
 	}
 	st := ideStateOf(m)
-	*st = ideState{editors: valid, cwd: cwd, seq: st.seq}
+	*st = ideState{editors: valid, cwd: cwd, seq: st.seq, installing: st.installing}
+	if in, _ := ideInTerminal(); args != "open" && len(all) == 0 && !in {
+		if running := ideRunning(); len(running) > 0 {
+			return m.ideSetUp(running)
+		}
+	}
 	if args == "open" {
 		if len(valid) == 0 {
 			return m.ideOut(args, "No IDEs with the sxh extension found.", false)
@@ -226,9 +261,89 @@ func (st *ideState) editor(key string) *ide.Editor {
 	return nil
 }
 
+// ideSetUp starts the extension install for the running editors: at
+// once for one, after the picker for several.
+func (m *Model) ideSetUp(running []ide.Running) tea.Cmd {
+	st := ideStateOf(m)
+	st.running = running
+	if len(running) == 1 {
+		return m.ideSetUpIn(running[0])
+	}
+	items := make([]idepick.Item, len(running))
+	for i, e := range running {
+		items[i] = idepick.Item{Key: e.Key, Label: e.Name}
+	}
+	m.Push(idepick.New(idepick.Options{Tag: "setup", Title: "Set up sxh in an IDE", Items: items, Esc: "cancel"}))
+	return nil
+}
+
+// ideSetUpIn installs the extension in e, or says what to do.
+func (m *Model) ideSetUpIn(e ide.Running) tea.Cmd {
+	name := e.Name
+	if e.JetBrains {
+		return m.ideOut("", "Couldn't find the sxh plugin running in "+name+".\nIf it isn't installed, install it from the JetBrains Marketplace.\nThen restart "+
+			name+" completely and run /ide again.\nInstallation guide: "+ide.JetBrainsGuideURL, false)
+	}
+	yourself := "To install it yourself, see " + ide.InstallGuideURL
+	if reason := ide.SkipReason(m.prefs.Bool(AutoInstallIDE, true)); reason != "" {
+		return m.ideOut("", "Didn't install the sxh extension in "+name+" because "+reason+".\n"+yourself, false)
+	}
+	st := ideStateOf(m)
+	if st.installing != "" {
+		return m.ideOut("", "Still installing the sxh extension in "+st.installing+". /status shows the result when it finishes.", true)
+	}
+	st.installing, st.installWaited = name, false
+	m.Push(idepick.New(idepick.Options{Tag: "installing", EmptyMsg: "Installing the sxh extension in " + name + "…", Esc: "stop waiting"}))
+	key, parent := e.Key, m.ctx
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(daemonlink.LongCall(parent), ideInstallTimeout)
+		defer cancel()
+		res, err := ideInstall(ctx, key)
+		return callMsg{then: func(m *Model) tea.Cmd {
+			st := ideStateOf(m)
+			waited := st.installWaited
+			st.installing, st.installWaited = "", false
+			text := "Didn't install the sxh extension in " + name + ".\n" + yourself
+			switch {
+			case err != nil:
+				text = "Couldn't install the sxh extension in " + name + ":\n" + err.Error() + "\n" + yourself
+			case res.Installed && res.PreviouslyInstalled:
+				text = "The sxh extension is installed in " + name + ". Reload the " + name + " window (Developer: Reload Window), then run /ide again."
+			case res.Installed:
+				text = "Installed the sxh extension in " + name + "."
+			}
+			out := m.ideOut("", text, false)
+			if err == nil && res.Installed && !res.PreviouslyInstalled && !m.prefs.IsSet(prefs.DiffTool) {
+				// Claude Code: diffs open in the editor from now on.
+				out = tea.Batch(out, m.setPrefsThen(nil, prefs.Change{Pref: prefs.DiffTool, Value: "auto"}))
+			}
+			if waited {
+				return out
+			}
+			return tea.Sequence(dialogs.Close(idepick.ID, ""), out)
+		}}
+	}
+}
+
 func (m *Model) ideDone(d idepick.Done) tea.Cmd {
 	st := ideStateOf(m)
 	switch d.Tag {
+	case "setup":
+		if d.Cancelled {
+			return m.ideOut("", "No IDE selected.", true)
+		}
+		for _, e := range st.running {
+			if e.Key == d.Key {
+				return m.ideSetUpIn(e)
+			}
+		}
+		return nil
+	case "installing":
+		if st.installing == "" {
+			return nil // it ended: the result is being written
+		}
+		st.installWaited = true
+		return m.ideOut("", "Still installing the sxh extension in "+st.installing+". /status shows the result when it finishes.", true)
 	case "open":
 		if d.Cancelled {
 			return m.ideOut("open", "Exited without opening IDE", true)

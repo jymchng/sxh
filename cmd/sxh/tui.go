@@ -91,6 +91,9 @@ type options struct {
 	theme        string
 	linear       bool
 	print        bool
+	// bgExec: `--bg --exec <command>`, a background shell job
+	// (fleetflags.go).
+	bgExec *bgExec
 	// printPrompt is the print-mode input read before the daemon is
 	// reached (printInputRead): the prompt argument and piped stdin.
 	printPrompt    string
@@ -150,6 +153,10 @@ func crossGlyph() string {
 func parseFlags(args []string, out io.Writer) (*options, error) {
 	root := rootCommand()
 	root.Commands = nil // every word is the prompt here
+	args, bgx, err := splitBgExec(args)
+	if err != nil {
+		return nil, err
+	}
 	p, err := root.Parse(args)
 	if err != nil {
 		return nil, err
@@ -157,6 +164,7 @@ func parseFlags(args []string, out io.Writer) (*options, error) {
 	o, err := optionsOf(p, out)
 	if o != nil {
 		o.bare = len(args) == 0
+		o.bgExec = bgx
 	}
 	return o, err
 }

@@ -21,6 +21,9 @@ const bgPrintConflict = "--bg and --print conflict: --print never starts the int
 // sxh session lives in sxh-daemon, so a background session is an
 // ordinary one nobody is attached to.
 func background(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabilities, o *options, workspace string, stdout, stderr io.Writer) int {
+	if o.bgExec != nil {
+		return backgroundExec(ctx, link, caps, o, workspace, stdout, stderr)
+	}
 	sel := selection{cont: o.cont, resume: o.resume.set, id: o.resume.val, name: o.name, workspace: workspace,
 		fork: o.forkSession, worktree: o.worktree.set, worktreeName: o.worktree.val, gate: caps.Gate, untrustedOK: o.ignoreTrust}
 	if sel.resume && sel.id == "" {
@@ -78,7 +81,7 @@ func background(ctx context.Context, link daemonlink.Link, caps daemonlink.Capab
 }
 
 // backgroundedText is what --bg prints, Claude Code's lines.
-func backgroundedText(short string) string {
+func backgroundedText(short string, label ...string) string {
 	rows := [][2]string{
 		{"sxh agents", "list sessions"},
 		{"sxh attach " + short, "open in this terminal"},
@@ -90,7 +93,12 @@ func backgroundedText(short string) string {
 		width = max(width, len(r[0]))
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "backgrounded · %s\n", short)
+	// A shell job has its name or its command after the id (--exec).
+	head := "backgrounded · " + short
+	if len(label) > 0 && label[0] != "" {
+		head += " · " + label[0]
+	}
+	b.WriteString(head + "\n")
 	for _, r := range rows {
 		fmt.Fprintf(&b, "  %-*s%s\n", width+4, r[0], r[1])
 	}

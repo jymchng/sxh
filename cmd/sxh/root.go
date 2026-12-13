@@ -30,7 +30,7 @@ func rootCommand() *cmdline.Command {
 		Options: rootOptions(),
 		After:   "If the terminal is left in a bad state:\n  " + term.RecoveryHint + "\n",
 	}
-	root.Commands = append(cli.Tree(), agentsCommand(), attachCommand())
+	root.Commands = append(cli.Tree(), agentsCommand(), attachCommand(), selfHostedRunnerCommand())
 	return root
 }
 
@@ -47,6 +47,11 @@ func dispatch(args []string) int {
 		return exitOK
 	}
 	root := rootCommand()
+	args, bgx, err := splitBgExec(args)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err.Error())
+		return exitError
+	}
 	p, err := root.Parse(args)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err.Error())
@@ -57,6 +62,7 @@ func dispatch(args []string) int {
 		if code, done := parseOutcome(err); done {
 			return code
 		}
+		o.bgExec = bgx
 		if code, done := removedWord(o, isatty.IsTerminal(os.Stdout.Fd())); done {
 			return code
 		}
