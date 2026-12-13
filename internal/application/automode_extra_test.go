@@ -100,3 +100,70 @@ func TestSettingsHookScripts(t *testing.T) {
 		t.Fatal("no hooks: want nil")
 	}
 }
+
+// D346-38: sxh's own programs inside a writable directory are
+// read-only for sandboxed commands; elsewhere nothing is added.
+func TestSandboxOwnExecutablesReadOnly(t *testing.T) {
+	old := ownExecutables
+	defer func() { ownExecutables = old }()
+	ownExecutables = func() []string {
+		return []string{"/work/proj/bin/sxh", "/work/proj/bin/sxh-daemon", "/usr/local/bin/sxh"}
+	}
+	got := withOwnExecutables([]string{"/work/proj/.git/hooks", "/work/proj/bin/sxh"}, []string{"/work/proj", "/tmp/s"})
+	want := []string{"/work/proj/.git/hooks", "/work/proj/bin/sxh", "/work/proj/bin/sxh-daemon"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	// The real list names existing regular files, links resolved.
+	ownExecutables = old
+	for _, p := range ownExecutables() {
+		if fi, err := os.Lstat(p); err != nil || !fi.Mode().IsRegular() {
+			t.Errorf("own executable %q: %v", p, err)
+		}
+	}
+}
+
+// D346-33: an allowRead path that is a symbolic link is readable at
+// the link's own place and at its target.
+func TestSandboxReadPathsSymlink(t *testing.T) {
+	dir := t.TempDir()
+	if r, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = r
+	}
+	keys, ssh := filepath.Join(dir, "dotfiles", "keys"), filepath.Join(dir, "home", ".ssh")
+	for _, d := range []string{keys, ssh} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	target, link := filepath.Join(keys, "id_ed25519"), filepath.Join(ssh, "id_ed25519")
+	if err := os.WriteFile(target, []byte("key"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, link); err != nil {
+		t.Skip("no symlinks: " + err.Error())
+	}
+	if got := sandboxReadPaths(link, dir); !reflect.DeepEqual(got, []string{target, link}) {
+		t.Fatalf("linked key: %q, want target and link", got)
+	}
+	if got := sandboxReadPaths(target, dir); !reflect.DeepEqual(got, []string{target}) {
+		t.Fatalf("plain file: %q", got)
+	}
+	// A linked ~/.ssh: the key is named through the link's folder.
+	linked := filepath.Join(dir, "home2")
+	if err := os.MkdirAll(linked, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(keys, filepath.Join(linked, ".ssh")); err != nil {
+		t.Fatal(err)
+	}
+	if got := sandboxReadPaths(filepath.Join(linked, ".ssh", "id_ed25519"), dir); !reflect.DeepEqual(got, []string{target}) {
+		t.Fatalf("key under a linked folder: %q", got)
+	}
+	if got := sandboxReadPaths(filepath.Join(linked, ".ssh"), dir); !reflect.DeepEqual(got, []string{keys, filepath.Join(linked, ".ssh")}) {
+		t.Fatalf("linked folder: %q", got)
+	}
+	if got := sandboxReadPaths(filepath.Join(dir, "missing"), dir); got != nil {
+		t.Fatalf("missing path: %q", got)
+	}
+}

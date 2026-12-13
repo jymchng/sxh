@@ -569,11 +569,7 @@ func (m *shellModule) sandboxSpec(sbCfg config.Sandbox, roots []string, tmp stri
 	// directory (Claude Code 2.1.346: "Changed the sandbox on macOS and
 	// Linux to keep Claude Code's own program read-only"): a sandboxed
 	// command must not replace what runs outside the sandbox next.
-	for _, exe := range ownExecutables() {
-		if withinAny(exe, spec.WriteDirs) && !containsString(spec.ReadOnly, exe) {
-			spec.ReadOnly = append(spec.ReadOnly, exe)
-		}
-	}
+	spec.ReadOnly = withOwnExecutables(spec.ReadOnly, spec.WriteDirs)
 	// The daemon's own state: its database, tokens and control socket
 	// (a sandboxed command must not reach the daemon to approve itself),
 	// and the other sessions' temporary directories.
@@ -602,6 +598,18 @@ func (m *shellModule) sandboxSpec(sbCfg config.Sandbox, roots []string, tmp stri
 		}
 	}
 	return spec
+}
+
+// withOwnExecutables adds sxh's own programs that lie in a writable
+// directory to the read-only paths (Claude Code 2.1.346: the sandbox
+// keeps Claude Code's own program read-only).
+func withOwnExecutables(readOnly, writeDirs []string) []string {
+	for _, exe := range ownExecutables() {
+		if withinAny(exe, writeDirs) && !containsString(readOnly, exe) {
+			readOnly = append(readOnly, exe)
+		}
+	}
+	return readOnly
 }
 
 // ownExecutables lists sxh's own programs on this machine, with links

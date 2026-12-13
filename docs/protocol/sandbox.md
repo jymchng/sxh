@@ -363,7 +363,8 @@ See [configuration](../daemon-settings.md#sandbox).
 | `sandbox.network.allowed_domains` | `[]` | `network.allowedDomains` | hosts reachable through the proxy; empty = no network |
 | `sandbox.network.denied_domains` | `[]` | `network.deniedDomains` | hosts always refused |
 | `sandbox.filesystem.allow_write` | `[]` | `filesystem.allowWrite` | extra writable directories (absolute or `~/`) |
-| `sandbox.bwrap_path` | PATH | — | the bubblewrap binary |
+| `sandbox.bwrap_path` | the system's `bwrap` | `bwrapPath` (managed settings only) | the bubblewrap binary. Without it the daemon starts the `bwrap` of a system directory (`/usr/bin`, `/bin`, `/usr/sbin`, `/sbin`, `/usr/local/bin`) whatever `PATH` says (Claude Code 2.1.346); a `bwrap` found only on `PATH` is used with a warning in `sandbox.status` |
+| — (settings files only) | `false` | `allowNewRepositories` | accepted and stored (Claude Code 2.1.346, macOS); no effect: sxh's sandbox already lets commands create repositories in the project |
 | `sandbox.filesystem.deny_write` | `[]` | `filesystem.denyWrite` | paths commands cannot write, also inside a writable directory; one that does not exist yet cannot be created |
 | `sandbox.filesystem.deny_read` | `[]` | `filesystem.denyRead` | paths commands cannot read (a directory reads as empty, a file as empty); a glob names every match |
 | `sandbox.filesystem.allow_read` | `[]` | `filesystem.allowRead` | paths inside a denied one that stay readable |
@@ -391,7 +392,27 @@ highest scope that sets it wins, lists add up) over the daemon
 configuration (`config.json` and the user settings it started with).
 Sessions whose network settings differ get their own proxy.
 `sandbox.status` with a `session_id` reports that session's values;
-without one, the daemon's. `bwrap_path` is daemon-wide.
+without one, the daemon's. `bwrap_path` is daemon-wide, and among the
+settings files only the managed ones set it (`sandbox.bwrapPath`, as
+`sandbox.socatPath`): a project or user file cannot choose the program
+that builds the sandbox.
+
+sxh's own programs (the running `sxh-daemon`, the `sxh` and `sxh-daemon`
+beside it and the ones on `PATH`, links resolved) are read-only for
+sandboxed commands also when they lie in a writable directory (Claude
+Code 2.1.346). An `allowRead` path that is a symbolic link, such as a
+key in a linked `~/.ssh`, is readable at the link's place and at its
+target.
+
+An invalid value in the managed settings' `sandbox` object does not
+skip the file (Claude Code 2.1.345): a switch takes its restrictive
+value (`enabled` true, `allowUnsandboxedCommands` false,
+`network.strictAllowlist` true, …), `failIfUnavailable` and invalid
+lists, numbers and paths are ignored, a bad entry of a list is dropped
+alone, and each repair is listed by `sxh doctor` and `/status` with
+Claude Code's sentence. With `enabled` read as true and a valid
+`failIfUnavailable`, a machine without a working sandbox refuses shell
+commands.
 
 Paths are absolute, start with `~/`, or are taken from the session's
 workspace. The permission rules of the settings files join the lists, as

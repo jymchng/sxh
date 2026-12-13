@@ -1132,7 +1132,7 @@ writes the project's `.sxh/settings.local.json`.
 | `sandbox.network.strictAllowlist` | — | `false` | Refuse every host off the list instead of asking (user, flag and managed settings only). |
 | `sandbox.network.deniedDomains` | — | `[]` | Always refused, even when an allowed entry matches; a bare `*` is accepted. |
 | `sandbox.filesystem.allowWrite` | — | `[]` | Extra writable directories (absolute or `~/`), for example build caches. |
-| `sandbox.bwrapPath` | — | `bwrap` on `PATH` | The bubblewrap binary (absolute). |
+| `sandbox.bwrapPath` | — | the system's `bwrap` (`/usr/bin`, `/bin`, `/usr/sbin`, `/sbin`, `/usr/local/bin`; `PATH` only when none has it) | The bubblewrap binary (absolute). Read from the managed settings and the daemon configuration only. |
 
 Invalid domain patterns, empty excluded patterns and relative
 `allowWrite` entries are rejected at startup.

@@ -293,6 +293,14 @@ session saw the setting on, the block stays on for it and its subagents
 until the daemon stops: removing the setting during the session does not
 lift it.
 
+**`permissions.webFetchAllowRulesSkipAsk`** (managed settings only;
+Claude Code 2.1.345). The settings rules are read in the order deny,
+ask, allow, so an ask rule on `WebFetch` asks for every site. With this
+key `true`, a `WebFetch(domain:…)` allow rule that covers the call's
+host answers before the ask rules: the allowed sites are fetched without
+a prompt, the others still ask. Deny rules come first as always, and an
+allow rule on the whole tool names no site and lifts nothing.
+
 **`permissions.denyInsteadOfPrompting`** (user settings, `--settings`
 and managed settings; project and local settings are ignored; `true` in
 any of them wins). Nobody is waited for. Deny and allow rules, grants,
@@ -697,7 +705,8 @@ that would otherwise ask.
 | Matches a deny rule; protected or critical path; a floor of the managed settings | as in every mode |
 | Matches an ask rule somebody wrote for it: a settings `ask` rule, an ask grant, or a configuration ask rule that names resources | asks. For a settings rule the `reason` is `Rule <rule> from <scope> settings overrides auto mode.` and, on a second line, `/permissions to let auto mode decide`. The broad configuration rules (the shipped "shell and writes ask") are what the classifier replaces |
 | Read-only tool; shell command on the [read-only command](#read-only-shell-commands) that names no path outside the working directories | allowed, no classifier |
-| File edit inside the working directories, and the file commands `acceptEdits` allows | allowed, no classifier |
+| File edit inside the working directories, and the file commands `acceptEdits` allows | allowed, no classifier. Not an edit of a script that a `PreToolUse` or `PermissionRequest` command hook of the settings runs (or of a folder that holds one): that goes to the classifier (Claude Code 2.1.346) |
+| A `PreToolUse` hook answered `allow` | a hook of the settings or of a plugin approves the call, no classifier; the allow of a hook that a skill, a command or an agent declares in its frontmatter is ignored and the classifier decides (Claude Code 2.1.345). Deny rules, ask rules somebody wrote and the floors above still hold |
 | Matches an allow rule or grant | allowed, no classifier. Ignored for a shell call in auto mode: an allow rule on the whole tool or on any command, and a wildcard rule whose prefix is an interpreter or a command runner (`python`, `python3`, `node`, `deno`, `tsx`, `ruby`, `perl`, `php`, `lua`, `npx`, `bunx`, `npm run`, `yarn run`, `pnpm run`, `bun run`, `npm exec`, `pnpm dlx`, `bash`, `sh`, `zsh`, `fish`, `ssh`, `eval`, `exec`, `env`, `xargs`, `sudo`; also `npm *` and `pyth*`). A rule that names one exact command is kept |
 | Read outside the working directories by a file tool (`Read`, `Glob`, `Grep`) | the one-time choice ([Reads outside the working directories](#reads-outside-the-working-directories)), then allowed |
 | Start of a subagent | the classifier |
@@ -705,8 +714,11 @@ that would otherwise ask.
 
 `auto_mode.classify_all_shell` (or `autoMode.classifyAllShell: true` in any
 settings file) sends every shell command that is not read-only to the
-classifier, whatever the allow rules say. The [sandbox](sandbox.md) applies
-as in the other modes.
+classifier, whatever the allow rules say. The [sandbox](sandbox.md) wraps
+commands as in the other modes, but `sandbox.autoAllowBashIfSandboxed`
+approves nothing in auto mode (nor in plan mode that uses the
+classifier): a sandboxed command is checked like any other, and a
+settings ask rule on all of `Bash` asks (Claude Code 2.1.345).
 
 ### The classifier
 
@@ -721,8 +733,22 @@ for the session, not for the context window.
   `<permissions>` (Environment, HARD BLOCK, SOFT BLOCK, ALLOW, the user's
   deny rules), the classification process, the output format and the
   session context (working directories).
-- **User message**: `<transcript>`, one JSON object per line,
-  `</transcript>`, then the stage's instruction. The transcript has the
+- **User message**: the user's instructions when there are any (the
+  CLAUDE.md files and the auto-memory index as the session's last model
+  call read them, inside `<user_claude_md>`, after Claude Code's
+  sentence that an entry which explicitly authorizes the specific action
+  under review may count as the user's intent, while general
+  encouragement does not: a go-ahead the user asked the agent to
+  remember can so clear a soft block); a
+  `<tools-used-before-summary>` block (the tools of the part a
+  compaction summarised, `unreadable-tools-used-before-summary` when
+  there is no record); then `<transcript>`, one JSON object per line,
+  `</transcript>`, then the stage's instruction. Before a shell command
+  that publishes to a repository (`git push`, `gh pr create`, …) a
+  `{"meta":{"repoVisibility":{"remote":"owner/name","branch":"…","visibility":"public"|"private"|"internal"|"unknown"}}}`
+  line stands just before the call (github.com is asked without
+  credentials, 3 s, answers kept for a minute; `{"remote":"","visibility":"unknown"}`
+  for a target that cannot be resolved). The transcript has the
   user's messages (`{"user": "…"}`), the messages of a delegating agent in
   a subagent session (`{"delegating_agent": "…"}`), the session's earlier
   tool calls (`{"<tool>": <input>}`; a shell call as its command text) and
