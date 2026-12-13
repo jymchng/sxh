@@ -201,6 +201,9 @@ func (s *Services) permissionSessionPaths(ctx context.Context, sess *session.Ses
 	if !s.cfg.Memory.Disabled && sess.WorkspacePath != "" {
 		if m, err := s.wsModule(); err == nil {
 			add(&sp.WriteExempt, m.projectMemoryDir(ctx, sess.WorkspacePath))
+			if dir := s.namedProjectMemoryDir(ctx, sess.ID); dir != "" {
+				add(&sp.WriteExempt, dir)
+			}
 		}
 	}
 	paths := settings.ResolvePaths()

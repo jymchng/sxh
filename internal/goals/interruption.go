@@ -241,7 +241,7 @@ func (s *Service) interrupted(ctx context.Context, g *Goal, end TurnEnd, kind, c
 		}
 		return OutcomeCleared
 	}
-	if g.Paused() || s.checkinInterval() == 0 || end.NonInteractive {
+	if g.Paused() || s.checkinInterval(g.SessionID) == 0 || end.NonInteractive {
 		s.resetStreak(g.SessionID)
 		if err := s.deps.Store.Put(ctx, g); err != nil {
 			s.log.Warn("goals: record interrupted turn", "session", g.SessionID, "err", err)
@@ -349,7 +349,7 @@ func (s *Service) fireReprompt(ctx context.Context, sessionID string, setAt time
 	}
 	s.mu.Unlock()
 	g, err := s.deps.Store.Get(ctx, sessionID)
-	if err != nil || !g.SetAt.Equal(setAt) || g.Condition != cond || g.Paused() || s.checkinInterval() == 0 {
+	if err != nil || !g.SetAt.Equal(setAt) || g.Condition != cond || g.Paused() || s.checkinInterval(sessionID) == 0 {
 		return OutcomeNoGoal
 	}
 	if s.deps.SessionBusy != nil && s.deps.SessionBusy(ctx, sessionID) {

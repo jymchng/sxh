@@ -222,6 +222,7 @@ var Aliases = []Alias{
 	{"SXH_ANTHROPIC_DEFAULT_FABLE_MODEL_NAME", "ANTHROPIC_DEFAULT_FABLE_MODEL_NAME", Read, "name of the model ANTHROPIC_DEFAULT_FABLE_MODEL pins, in the model picker"},
 	{"SXH_ANTHROPIC_DEFAULT_FABLE_MODEL_DESCRIPTION", "ANTHROPIC_DEFAULT_FABLE_MODEL_DESCRIPTION", Read, "description of the model ANTHROPIC_DEFAULT_FABLE_MODEL pins, in the model picker"},
 	// Set for child processes.
+	{"SXH_PROJECT_DIR_NAME", "CLAUDE_CODE_PROJECT_DIR_NAME", Read, "folder name of the session's project under projects/ (transcripts, side files, memory) in place of the name made from its path; 1-64 letters, digits, _ or -; read from the session's environment, and only when SXH_CONFIG_DIR or CLAUDE_CONFIG_DIR is set there, as Claude Code"},
 	{"SXH_PROJECT_DIR", "CLAUDE_PROJECT_DIR", Set, "workspace root, in hook, stdio MCP server, statusLine and monitor environments (not in shell commands)"},
 	{"SXH_PLUGIN_ROOT", "CLAUDE_PLUGIN_ROOT", Set, "plugin directory, in plugin hook and monitor environments and ${...} substitution"},
 	{"SXH_PLUGIN_DATA", "CLAUDE_PLUGIN_DATA", Set, "a plugin's data directory (<user dir>/plugins/data/<id>), in ${...} substitution of its skills and commands"},

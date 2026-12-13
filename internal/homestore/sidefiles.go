@@ -19,7 +19,9 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/session"
+	"github.com/sxh-io/sxh/internal/domain/turn"
 	"github.com/sxh-io/sxh/internal/events"
+	"github.com/sxh-io/sxh/internal/jobstate"
 	"github.com/sxh-io/sxh/internal/runtimedir"
 	"github.com/sxh-io/sxh/internal/sxhhome"
 	"github.com/sxh-io/sxh/internal/version"
@@ -168,11 +170,22 @@ func (m *Module) trusted(ctx context.Context, path string) (trusted, known bool)
 // jobState is the state file of a session, with the keys of Claude
 // Code's background-job state files that apply.
 type jobState struct {
-	State           string `json:"state"`  // working | idle | stopped | failed
-	Detail          string `json:"detail"` // the session's status in the daemon
-	Tempo           string `json:"tempo"`  // active | idle
-	Name            string `json:"name"`
-	NameSource      string `json:"nameSource"` // user | derived
+	// State is working, blocked, done, failed or stopped, as Claude
+	// Code's (jobstate.go).
+	State string `json:"state"`
+	// Detail is the one-line status: what the session is doing or what
+	// came of its last turn (written by the model for a background
+	// session, owner decision OWN-036).
+	Detail string `json:"detail"`
+	// Tempo is active (computing), idle (waiting on something external)
+	// or blocked (waiting on the user).
+	Tempo string `json:"tempo"`
+	// Needs is what the user is asked for while the tempo is blocked.
+	Needs string `json:"needs,omitempty"`
+	Name  string `json:"name"`
+	// NameSource is user (a rename), auto (the model named it) or
+	// derived (from the first prompt).
+	NameSource      string `json:"nameSource"`
 	Intent          string `json:"intent,omitempty"`
 	SessionID       string `json:"sessionId"`
 	ResumeSessionID string `json:"resumeSessionId"`
@@ -221,28 +234,106 @@ func (m *Module) writeJobState(ctx context.Context, sessionID string, turnStarte
 	if err != nil || sess.Kind == session.KindSubagent || sess.Metadata[session.MetaHubHolder] == "1" {
 		return
 	}
-	if turnStarted && (sess.Status == session.Idle || sess.Status == session.Active) {
-		sess.Status = session.Active
+	if turnStarted {
+		m.jobTurnStarted(sess)
+		if sess.Status == session.Idle || sess.Status == session.Active {
+			sess.Status = session.Active
+		}
 	}
 	st := jobState{
-		Detail: strings.ToLower(string(sess.Status)), Name: sess.Name, NameSource: "derived",
+		Name: sess.Name, NameSource: "derived",
 		SessionID: sess.ID, ResumeSessionID: sess.ID, DaemonShort: runtimedir.SessionShort(sess.ID),
 		CWD: sess.WorkspacePath, CreatedAt: sess.CreatedAt.UTC().Format(timeLayout),
 		UpdatedAt: sess.UpdatedAt.UTC().Format(timeLayout), Backend: "daemon", Kind: string(sess.Kind),
 	}
-	if customTitle(sess) != "" {
+	switch {
+	case customTitle(sess) != "":
 		st.NameSource = "user"
+	case sess.Metadata[session.MetaNameSource] == session.NameSourceAuto:
+		st.NameSource = "auto"
 	}
+	path := filepath.Join(m.layout.Job(st.DaemonShort), "state.json")
+	var onDisk *jobState
+	if old, err := os.ReadFile(path); err == nil {
+		var p jobState
+		if json.Unmarshal(old, &p) == nil {
+			onDisk = &p
+		}
+	}
+	lt := m.lastTurnOf(ctx, sessionID)
+	result := ""
 	switch sess.Status {
 	case session.Active:
-		st.State, st.Tempo = "working", "active"
+		st.State, st.Tempo = jobstate.Working, jobstate.TempoActive
+		m.jobs.with(sessionID, func(t *jobTrack) { st.Detail = t.midDetail })
+		if st.Detail == "" && lt != nil {
+			st.Detail = m.activity(ctx, lt.id)
+		}
+		if needs, pending := m.pendingNeeds(ctx, sessionID); pending {
+			st.Tempo, st.Needs = jobstate.TempoBlocked, needs
+		}
 	case session.Failed:
-		st.State, st.Tempo = "failed", "idle"
+		st.State, st.Tempo = jobstate.Failed, jobstate.TempoIdle
 	case session.Completed, session.Archived:
-		st.State, st.Tempo = "stopped", "idle"
+		st.State, st.Tempo = jobstate.Stopped, jobstate.TempoIdle
 	default:
-		st.State, st.Tempo = "idle", "idle"
+		switch {
+		case lt == nil:
+			// No prompt yet: the session waits for its user.
+			st.State, st.Tempo = jobstate.Blocked, jobstate.TempoBlocked
+		case lt.status == string(turn.Failed):
+			// Claude Code's reading of an API error: what the user can
+			// do about it, or failed.
+			st.State, st.Needs = jobstate.APIErrorNeeds(lt.errClass, lt.errMessage)
+			st.Tempo = jobstate.TempoIdle
+			if st.State == jobstate.Blocked {
+				st.Tempo = jobstate.TempoBlocked
+			}
+			st.Detail = jobstate.Clip(strings.Join(strings.Fields(lt.errMessage), " "), jobstate.TextMax)
+			m.jobs.with(sessionID, func(t *jobTrack) {
+				if t.endedTurn != lt.id {
+					t.endedTurn, t.verdict, t.asking, t.midDetail = lt.id, nil, "", ""
+					t.epoch++
+				}
+			})
+		case lt.status == string(turn.Completed):
+			v, ok := m.jobVerdict(ctx, sess, lt, onDisk)
+			if !ok {
+				return // the model's answer writes the file (jobClassify)
+			}
+			st.State, st.Tempo, st.Detail, result = v.State, v.Tempo, v.Detail, v.Result
+			if st.Tempo == jobstate.TempoBlocked {
+				st.Needs = v.Needs
+			}
+			switch {
+			case agentsN > 0 && jobstate.Terminal(st.State):
+				// Background agents are still at work for the session.
+				st.State, st.Tempo = jobstate.Working, jobstate.TempoActive
+			case agentsN > 0 && st.State == jobstate.Working:
+				st.Tempo = jobstate.TempoActive
+			case st.State == jobstate.Working && st.Tempo == jobstate.TempoActive:
+				// The turn is over: whatever goes on is waited for.
+				st.Tempo = jobstate.TempoIdle
+			}
+		default:
+			// Cancelled or interrupted: nothing was concluded.
+			st.State, st.Tempo = jobstate.Working, jobstate.TempoIdle
+			if onDisk != nil {
+				st.Detail = onDisk.Detail
+			}
+			m.jobs.with(sessionID, func(t *jobTrack) {
+				if t.endedTurn != lt.id {
+					t.endedTurn, t.verdict, t.asking, t.midDetail = lt.id, nil, "", ""
+					t.epoch++
+				}
+			})
+		}
 	}
+	m.jobs.with(sessionID, func(t *jobTrack) {
+		if t.prevState != st.State {
+			t.prevState, t.prevSince = st.State, m.now()
+		}
+	})
 	var raw string
 	if m.db.QueryRowContext(ctx, `SELECT content FROM conversation_items WHERE session_id=? AND type=? AND rewound_at IS NULL ORDER BY seq DESC LIMIT 1`,
 		sessionID, string(conversation.UserMessage)).Scan(&raw) == nil {
@@ -269,16 +360,19 @@ func (m *Module) writeJobState(ctx context.Context, sessionID string, turnStarte
 		}
 	}
 	var answer string
-	if st.State != "working" {
+	if st.State != jobstate.Working {
 		answer = m.lastAnswer(ctx, sessionID)
-		if answer != "" {
-			st.Output = &jobOutput{Result: answer}
+		if result == "" {
+			// No one-sentence result from the classifier: the answer.
+			result = answer
+		}
+		if result != "" {
+			st.Output = &jobOutput{Result: result}
 		}
 	}
 	b, _ := json.MarshalIndent(st, "", "  ")
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	path := filepath.Join(m.layout.Job(st.DaemonShort), "state.json")
 	var prev jobState
 	if old, err := os.ReadFile(path); err == nil {
 		if bytes.Equal(old, b) {

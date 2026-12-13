@@ -62,6 +62,9 @@ func (m *GoalsModule) Init(s *Services) error {
 		Store: goalStore{s}, Complete: m.complete, Transcript: m.transcript,
 		Enqueue: s.enqueueTurnID, TurnQueued: s.turnQueued, Logger: s.log,
 		BackgroundWork: m.backgroundWork, SessionBusy: s.sessionBusy, Go: m.bg.spawn,
+		CheckinMinutes: func(sessionID string) (int, bool) {
+			return EnvInt(s.SessionEnvLookup(context.Background(), sessionID), envGoalCheckinMinutes, 0, goalCheckinMinutesMax)
+		},
 	})
 	if err != nil {
 		return err
@@ -362,3 +365,12 @@ func renderItem(it *conversation.Item) string {
 	}
 	return ""
 }
+
+// CLAUDE_CODE_GOAL_CHECKIN_MINUTES is Claude Code's first "Goal
+// check-in" threshold in minutes (int, 0 to 10080; 0 turns check-ins
+// off). It is read from the session's environment and wins over
+// goals.checkin_interval.
+const (
+	envGoalCheckinMinutes = "CLAUDE_CODE_GOAL_CHECKIN_MINUTES"
+	goalCheckinMinutesMax = 10080
+)

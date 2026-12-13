@@ -507,14 +507,24 @@ func (m *Module) rootOf(ctx context.Context, sess *session.Session) *session.Ses
 // it is when the session moves into a worktree.
 func (m *Module) place(ctx context.Context, sess *session.Session) (path, project string) {
 	if sess.Kind != session.KindSubagent {
-		return m.layout.Transcript(sess.WorkspacePath, sess.ID), sess.WorkspacePath
+		// CLAUDE_CODE_PROJECT_DIR_NAME in the session's environment
+		// names the folder (owner decision OWN-039).
+		dir := m.layout.ProjectNamed(sess.WorkspacePath, m.app.ProjectDirName(ctx, sess))
+		return filepath.Join(dir, sess.ID+".jsonl"), sess.WorkspacePath
 	}
 	root := m.rootOf(ctx, sess)
 	project = root.WorkspacePath
+	dir := ""
 	if st, err := m.loadState(ctx, root.ID); err == nil && st.known && st.project != "" {
 		project = st.project
+		if strings.HasPrefix(st.path, m.layout.Projects()+string(filepath.Separator)) {
+			dir = filepath.Dir(st.path) // beside the root's transcript
+		}
 	}
-	return m.layout.SubagentTranscript(project, root.ID, sess.ID), project
+	if dir == "" {
+		dir = m.layout.ProjectNamed(project, m.app.ProjectDirName(ctx, root))
+	}
+	return filepath.Join(dir, root.ID, sxhhome.SubagentsDir, "agent-"+sess.ID+".jsonl"), project
 }
 
 // endedTurn is a turn of the session that just ended.
@@ -790,7 +800,7 @@ func appendOpen(path string, data []byte, flag int) error {
 // writeCustomTitle keeps custom-title.json beside the transcript, as
 // Claude Code does for a renamed session: {customTitle, by, at}.
 func (m *Module) writeCustomTitle(project string, sess *session.Session, title string) {
-	path := m.layout.CustomTitle(project, sess.ID)
+	path := filepath.Join(m.layout.ProjectNamed(project, m.app.ProjectDirName(m.ctx, sess)), sess.ID, sxhhome.CustomTitleFile)
 	if title == "" {
 		_ = os.Remove(path)
 		return
