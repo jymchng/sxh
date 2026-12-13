@@ -3,6 +3,7 @@ package transcript
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
@@ -140,5 +141,33 @@ func TestGroupGitPartsRunning(t *testing.T) {
 	scr := screenText(g, f.s, 100, 20, opts())
 	if !strings.Contains(scr, "Committed abc1234, reading 1 file") {
 		t.Fatalf("running label:\n%s", scr)
+	}
+}
+
+// 14:43 (Claude Code 2.1.339, goal-deferral.md W10): while its
+// permission prompt is open, a Bash call is a live member of its group,
+// titled with the description in its running form over the command.
+func TestGroupLiveWhileAwaitingApproval(t *testing.T) {
+	m := New()
+	f := newFx(t).withModel(m)
+	f.at = t0.Add(-time.Minute)
+	f.startTurn("T1", "go")
+	f.call("T1", "c1", "Bash", map[string]any{"command": "touch marker.txt", "description": "Create the marker file"})
+	f.permission("permission.requested", "a1", "T1", "Bash", "c1", "")
+	scr := screenText(m, f.s, 80, 12, opts())
+	if !strings.Contains(scr, "● Creating the marker file\n  ⎿  $ touch marker.txt") {
+		t.Fatalf("live group while the prompt is open:\n%s", scr)
+	}
+	if strings.Contains(scr, "Waiting for approval") || strings.Contains(scr, "Bash(") {
+		t.Fatalf("no own row and no waiting row:\n%s", scr)
+	}
+	// Approved and done: the group settles.
+	f.permission("permission.approved", "a1", "T1", "Bash", "c1", "")
+	f.toolStarted("T1", "c1", "Bash")
+	f.result("T1", "c1", "", false)
+	f.toolEnded("T1", "c1", "Bash", false)
+	f.finish("T1", state.TurnCompleted, "")
+	if scr := screenText(m, f.s, 80, 12, opts()); !strings.Contains(scr, "  Ran 1 shell command") {
+		t.Fatalf("settled group:\n%s", scr)
 	}
 }
