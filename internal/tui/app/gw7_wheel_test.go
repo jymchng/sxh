@@ -1,6 +1,7 @@
 package app
 
 import (
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -46,8 +47,10 @@ func TestWheelProfile(t *testing.T) {
 			if p.flood != c.flood || p.decay != c.decay || p.auto() != c.auto || p.minSpeed() != c.min {
 				t.Fatalf("profile %+v auto %v min %v, want flood %v decay %v auto %v min %v", p, p.auto(), p.minSpeed(), c.flood, c.decay, c.auto, c.min)
 			}
-			if row := terminalRow(p); !strings.HasSuffix(row, c.row) {
-				t.Fatalf("Terminal row %q, want …%q", row, c.row)
+			// The rows name Linux; on another system its own name.
+			want := strings.Replace(c.row, " · Linux", " · "+platformName(runtime.GOOS), 1)
+			if row := terminalRow(p); !strings.HasSuffix(row, want) {
+				t.Fatalf("Terminal row %q, want …%q", row, want)
 			}
 			if f.m.scrollBase() != c.auto {
 				t.Fatalf("base %v, want %v", f.m.scrollBase(), c.auto)
