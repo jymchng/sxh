@@ -321,30 +321,97 @@ func (t *transcriptMode) View(env dialogs.Env, w, h int) []string {
 // transcript mode (register from init()).
 var tmodeTails []func(m *Model, w int) []string
 
-// footer: "  Showing detailed transcript · ctrl+o to toggle · ctrl+e to
-// show all · ? for shortcuts" (tui/12, TERM-08), the match counter right.
+// footer is Claude Code's detailed-transcript footer (2.1.337 yK with
+// virtualScroll, the fullscreen renderer; same strings in 2.1.346):
+//
+//	[working · |dialog waiting · ]Showing detailed transcript · ctrl+o to toggle · <tail>      <right>
+//
+// The tail is `↑/↓ to scroll · v to open in <editor> · ? for shortcuts`,
+// only `? for shortcuts` when the row does not fit, and `n/N to
+// navigate` while a search has matches. On the right: a status (a
+// toast, or `no matches`), else the search badge `<i> of <n>`, else
+// `verbose` when there is no prefix. `working` is in the accent colour
+// (Claude Code's `claude`), `dialog waiting` in the permission colour.
 func (t *transcriptMode) footer(w int) string {
 	m := t.m
 	sep := " " + m.g.Sep + " "
-	all := "ctrl+e to show all"
-	if t.showAll {
-		all = "ctrl+e to collapse"
+	prefix, prefixTok := "", theme.Accent
+	switch {
+	case t.dialogWaiting():
+		prefix, prefixTok = "dialog waiting", theme.Suggestion
+	case m.busy():
+		prefix = "working"
 	}
-	parts := []string{"Showing detailed transcript", "ctrl+o to toggle", all,
-		"v to " + m.editorHint(), "? for shortcuts"}
+	status := m.toasts.Current(m.now)
+	cur, total := 0, 0
+	q := m.tr.Query()
+	if q != "" {
+		cur, total = m.tr.Matches()
+		if total == 0 && status == "" {
+			status = "no matches"
+		}
+	}
+	const pad = 2
+	toggleKey := "ctrl+o"
+	if ks := m.keys.KeysFor(keymap.Global, keymap.AppToggleTranscript); len(ks) > 0 {
+		toggleKey = keymap.FormatKeys(ks[0])
+	}
+	toggle := toggleKey + " to toggle"
+	long := m.g.Up + "/" + m.g.Down + " to scroll" + sep + "v to " + m.editorHint() + sep + "? for shortcuts"
+	head := []string{"Showing detailed transcript", toggle}
+	if prefix != "" {
+		head = append([]string{prefix}, head...)
+	}
+	rightW := term.Width(tmodeVerbose)
+	switch {
+	case status != "":
+		rightW = term.Width(status) + 1
+	case prefix != "":
+		rightW = 0
+	}
+	tail := long
+	if pad+term.Width(strings.Join(append(append([]string{}, head...), long), sep))+rightW >= w {
+		tail = "? for shortcuts"
+	}
+	if q != "" && total > 0 {
+		tail = "n/N to navigate"
+	}
+	left := ""
+	if prefix != "" {
+		left = m.th.Render(prefixTok, prefix) + m.th.Render(theme.Subtle, sep)
+		head = head[1:]
+	}
+	room := w - pad - term.Width(prefix)
+	if prefix != "" {
+		room -= term.Width(sep)
+	}
 	right := ""
-	if q := m.tr.Query(); q != "" {
-		cur, total := m.tr.Matches()
-		right = fmt.Sprintf("/%s %d/%d", term.Truncate(term.Sanitize(q, term.Inline), 20), cur, total)
+	switch {
+	case status != "":
+		right = m.th.Render(theme.Text, term.Truncate(term.Sanitize(status, term.Inline), max(w/2, 10))) + " "
+	case q != "" && total > 0:
+		right = m.th.Render(theme.Subtle, fmt.Sprintf("%d of %d ", cur, total))
+	case prefix == "":
+		right = m.th.Render(theme.Subtle, tmodeVerbose)
 	}
-	if toast := m.toasts.Current(m.now); toast != "" {
-		parts = []string{toast}
+	// Claude Code truncates the left text at its end (wrap: truncate-end).
+	text := term.Truncate(strings.Join(append(head, tail), sep), max(room-term.Width(right)-1, 1))
+	left = strings.Repeat(" ", pad) + left + m.th.Render(theme.Subtle, text)
+	return layout.JoinRight(left, right, w, 1, 0)
+}
+
+// tmodeVerbose is the right-hand badge of the detailed transcript.
+const tmodeVerbose = "verbose "
+
+// dialogWaiting reports whether a prompt waits behind the detailed
+// transcript (Claude Code's `dialog waiting`): a pending approval or
+// interaction of the session.
+func (t *transcriptMode) dialogWaiting() bool {
+	ses := t.m.s
+	if ses == nil {
+		return false
 	}
-	for len(parts) > 1 && term.Width("  "+strings.Join(parts, sep))+term.Width(right)+2 > w {
-		parts = parts[:len(parts)-1]
-	}
-	left := "  " + strings.Join(parts, sep)
-	return m.th.Render(theme.Subtle, layout.JoinRight(left, right, w, 1, 2))
+	return len(ses.PendingApprovals()) > 0 || len(state.PendingInteractions(ses)) > 0
 }
 
 // searchRow is the `/query` prompt with the live match counter.
@@ -403,7 +470,7 @@ func (t *transcriptMode) helpRows(w int) []string {
 			k("y", keymap.TranscriptCopyItem) + " to copy the selection"},
 		{k("[", keymap.TranscriptPrint) + " to print to scrollback",
 			k("v", keymap.TranscriptOpenInEditor) + " to " + m.editorHint(),
-			k("ctrl+e", keymap.TranscriptToggleShowAll) + " to show all"},
+			k("ctrl+e", keymap.TranscriptToggleShowAll) + " to " + map[bool]string{false: "show all", true: "collapse"}[t.showAll]},
 	}
 	// Fit as many columns as the width allows; the rest wrap below.
 	widths := make([]int, len(cols))

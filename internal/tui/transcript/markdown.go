@@ -37,6 +37,9 @@ type mdRenderer struct {
 type mdOpts struct {
 	links    bool // emit OSC 8 hyperlinks (else "text (url)")
 	noSyntax bool // no code highlighting
+	// live: the text is the open end of a streaming message (its code
+	// blocks are not sent to the highlighting worker, hl.go).
+	live bool
 	// prose (maxProseWidth, 0 = none) caps the width of paragraphs and
 	// headings, also inside lists and blockquotes; tables and code
 	// blocks keep the full width.
@@ -164,7 +167,16 @@ func (r *mdRenderer) code(src, lang string, w int) []sline {
 	if r.o.noSyntax {
 		lang = ""
 	}
-	for _, l := range highlight(src, lang, r.th) {
+	// Highlighting runs on the background worker (hl.go); until it is
+	// done the block is drawn plain (lang "" costs nothing).
+	rows, ok := [][]span(nil), false
+	if codeLexerKnown(lang) {
+		rows, ok = codeBlockSpans(src, lang, r.th, r.o.live)
+	}
+	if !ok {
+		rows = highlight(src, "", r.th)
+	}
+	for _, l := range rows {
 		if len(l) == 0 {
 			out = append(out, sline{})
 			continue

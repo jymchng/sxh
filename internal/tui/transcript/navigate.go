@@ -237,10 +237,61 @@ func (m *Model) PointAt(x, y int) (Point, bool) {
 	return Point{Key: m.blocks[r.i].key, Line: r.off, Col: max(x, 0)}, true
 }
 
+// Relayout works out the rows in view again after a scroll, so that
+// PointAt and DragPointAt answer for the new position before the next
+// frame is drawn (a selection that follows an auto-scroll).
+func (m *Model) Relayout() {
+	if m.s != nil && m.h > 0 && m.built {
+		m.View(m.s, m.w, m.h, m.o)
+	}
+}
+
+// DragPointAt is PointAt for the end of a drag: the pill is drawn over a
+// content row, and a selection dragged onto that row ends in its text
+// (a click there is the pill's, HitPill).
+func (m *Model) DragPointAt(x, y int) (Point, bool) {
+	if y < 0 || y >= len(m.rows) {
+		return Point{}, false
+	}
+	r := m.rows[y]
+	if r.i < 0 || r.i >= len(m.blocks) || r.sticky {
+		return Point{}, false
+	}
+	return Point{Key: m.blocks[r.i].key, Line: r.off, Col: max(x, 0)}, true
+}
+
 // SetSelection selects from a to b (inclusive of a's cell, exclusive of
 // b's).
 func (m *Model) SetSelection(a, b Point) {
 	m.sel = selection{active: true, from: a, to: b}
+}
+
+// SelectionAnchor is the point the selection started from (false with
+// no selection, or when its block is gone).
+func (m *Model) SelectionAnchor() (Point, bool) {
+	if !m.HasSelection() {
+		return Point{}, false
+	}
+	if _, ok := m.index[m.sel.from.Key]; !ok {
+		return Point{}, false
+	}
+	return m.sel.from, true
+}
+
+// ExtendSelectionTo selects from the anchor a to the cell at b, that cell
+// included (a Shift-click; SetSelection leaves the end cell out). When b
+// is before a, the selection runs from b's cell to a.
+func (m *Model) ExtendSelectionTo(a, b Point) {
+	ia, oka := m.index[a.Key]
+	ib, okb := m.index[b.Key]
+	if !oka || !okb {
+		return
+	}
+	pa, pb := pos{ia, a.Line}, pos{ib, b.Line}
+	if !(pb.before(pa) || (pa == pb && b.Col < a.Col)) {
+		b.Col++
+	}
+	m.SetSelection(a, b)
 }
 
 // ClearSelection drops the selection.
