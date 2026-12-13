@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/bundledskills"
 	"os"
 	"path/filepath"
 	"slices"
@@ -381,7 +382,15 @@ func (m *Module) renderOne(ctx context.Context, sessionID, name, arguments strin
 			return dto.CommandRender{}, renderError(ctx, err)
 		}
 	case e.skill != nil && generated(*e.skill):
-		prompt, _ := m.renderBundled(ctx, sessionID, snap, *e.skill, arguments)
+		rctx := ctx
+		if b, ok := bundledskills.Lookup(e.skill.Name); ok && b.Shell {
+			// /commit and /pr: their git context lines.
+			out.ShellExpansion = !runShell && !snap.noShell
+			if runShell {
+				rctx = withBundledShell(ctx, m.shellRunner(ctx, sessionID, "", "", "command:"+e.info.Name, &out.ShellRan, e.skill.AllowedTools...))
+			}
+		}
+		prompt, _ := m.renderBundled(rctx, sessionID, snap, *e.skill, arguments)
 		if !o.Invocation {
 			prompt = "Skill: " + e.skill.Name + "\n" + prompt
 		}

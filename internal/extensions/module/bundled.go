@@ -55,7 +55,37 @@ func bundledSkill(b bundledskills.Skill) extensions.Skill {
 		AllowedTools: b.AllowedTools, DisableModelInvocation: b.DisableModelInvocation, UserInvocable: !b.ModelOnly,
 		Scope: extensions.ScopeBundled, Source: extensions.SourceBundled,
 		MenuDescription: b.MenuDescription, Aliases: b.Aliases,
+		DisallowedTools: b.DisallowedTools, ClosedToRepositories: b.ClosedToRepositories,
 	}
+}
+
+// gateOn reports the switch of a bundled skill that ships off (owner
+// decision OWN-033; bundledskills/gated.go), read from the session's
+// settings env, then the daemon's environment. Claude Code's server
+// flags (tengu_cinder_relay for commit and pr, tengu_melodic_tide for
+// eval-builder) are false without its flag service; sxh has none, so
+// each has an SXH_ switch. eval-builder also stays off in a remote
+// workspace (CLAUDE_CODE_REMOTE).
+func gateOn(s *settings.Snapshot, gate string) bool {
+	env := func(k string) string {
+		if s != nil {
+			if v, ok := s.Map("env")[k]; ok && v != "" {
+				return v
+			}
+		}
+		return envx.Get(k)
+	}
+	switch gate {
+	case "":
+		return true
+	case bundledskills.GateGit:
+		return truthy(env(bundledskills.EnvGitSkills))
+	case bundledskills.GateCowork:
+		return env(bundledskills.EnvEntrypoint) == bundledskills.EntrypointCowork
+	case bundledskills.GateEvalBuilder:
+		return truthy(env(bundledskills.EnvEvalBuilder)) && !truthy(env("CLAUDE_CODE_REMOTE"))
+	}
+	return false
 }
 
 // bundledOff reports the kill switch of a session.
@@ -133,15 +163,23 @@ func (m *Module) withBundled(ctx context.Context, sessionID string, snap *snapsh
 	for _, c := range snap.commands {
 		taken[c.Name] = true
 	}
+	// A bundled skill closed to repositories (eval-builder, when on)
+	// is not replaced by a project skill of its name.
+	closed := map[string]bool{}
+	for _, b := range bundledskills.Gated() {
+		if b.ClosedToRepositories && !off && gateOn(m.sessionSettings(ctx, sessionID), b.Gate) {
+			closed[b.Name] = true
+		}
+	}
 	for _, s := range snap.skills {
-		if !shipped(s) {
+		if !shipped(s) && !(closed[s.Name] && s.Scope == extensions.ScopeProject) {
 			taken[s.Name] = true
 		}
 	}
 	cp := *snap
 	cp.skills = make([]extensions.Skill, 0, len(snap.skills)+len(bundledskills.All()))
 	for _, s := range snap.skills {
-		if shipped(s) && taken[s.Name] {
+		if (shipped(s) && taken[s.Name]) || (closed[s.Name] && s.Scope == extensions.ScopeProject) {
 			continue
 		}
 		cp.skills = append(cp.skills, s)
@@ -150,6 +188,9 @@ func (m *Module) withBundled(ctx context.Context, sessionID string, snap *snapsh
 	noClaudeAPI := claudeAPIOff(m.sessionSettings(ctx, sessionID))
 	noAuthoring := !builtinOn(m.sessionSettings(ctx, sessionID), plugins.BuiltinPluginAuthoring)
 	for _, b := range bundledskills.All() {
+		if !gateOn(m.sessionSettings(ctx, sessionID), b.Gate) {
+			continue
+		}
 		if (off && !b.SurvivesKillSwitch) || taken[b.Name] || (noDoctor && b.Name == "doctor") ||
 			(noClaudeAPI && b.Name == bundledskills.ClaudeAPIName) || (noAuthoring && b.Name == "plugin-authoring") {
 			continue
@@ -255,7 +296,42 @@ func (m *Module) renderBundled(ctx context.Context, sessionID string, snap *snap
 		// folder (docs/mods/live-captures.md §1.3).
 		m.app.ModsArmDevMods(ctx, sessionID)
 	}
-	return b.Render(arguments, m.bundledFacts(ctx, sessionID, snap)), true
+	env := bundledskills.Env{Args: arguments, Facts: m.bundledFacts(ctx, sessionID, snap)}
+	if b.Shell {
+		// The "!`git …`" lines of /commit and /pr run as the skill's own
+		// Bash calls, checked against its allowed-tools; without a runner
+		// (commands.render without run_shell) they stay as written.
+		run := bundledShell(ctx)
+		if cc, inCall := tools.CallFrom(ctx); run == nil && inCall && sessionID != "" {
+			run = m.shellRunner(ctx, sessionID, cc.TurnID, cc.CallID, "skill:"+sk.Name, nil, sk.AllowedTools...)
+		}
+		if snap != nil {
+			run = snap.shellFor(run)
+		}
+		if run != nil {
+			env.Shell = func(template string) string {
+				out, err := extensions.Render(template, "", run)
+				if err != nil {
+					return template
+				}
+				return out
+			}
+		}
+	}
+	return b.RenderWith(env), true
+}
+
+type bundledShellKey struct{}
+
+// withBundledShell gives renderBundled the runner of a command render
+// (commands.render with run_shell).
+func withBundledShell(ctx context.Context, run extensions.ShellFunc) context.Context {
+	return context.WithValue(ctx, bundledShellKey{}, run)
+}
+
+func bundledShell(ctx context.Context) extensions.ShellFunc {
+	run, _ := ctx.Value(bundledShellKey{}).(extensions.ShellFunc)
+	return run
 }
 
 // bundledTokens estimates a bundled skill's prompt (bytes/4), rendered

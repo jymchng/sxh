@@ -10,6 +10,7 @@
 - **`sxh plugin validate`: files in a plugin's `bin/` are a note, not a warning** (D346-39), so `--strict` passes; the JSON report has `notes` and `bin`.
 - **`sxh plugin uninstall` and `/plugin` say when a plugin's data folder could not be deleted** (D346-02): `Its data folder could not be deleted (<dir>); you can delete it yourself.` `plugin.uninstall` returns `dataLeft` and `warning`.
 - **A plugin's `agents/` folder is read recursively**; a subfolder is part of the agent's ID (`<plugin>:review:security`).
+- **Claude Code's switched-off bundled skills are ported** (OWN-033): `commit`, `pr`, `explain-usage`, `setup-claude` and `eval-builder` ship off, as there. `SXH_ENABLE_GIT_SKILLS=1` turns on commit and pr, `CLAUDE_CODE_ENTRYPOINT=remote_cowork` explain-usage and setup-claude, `SXH_ENABLE_EVAL_BUILDER=1` eval-builder.
 
 ## v0.1.87 — 2026-12-13 — Teammate plan approval and team mail as Claude Code 2.1.341; CLAUDE_CODE_DISABLE_ATTACHMENTS, simple and bare mode trim the per-turn notices; bashEditDiff shared and skipped; cancel-rewind scenarios
 
