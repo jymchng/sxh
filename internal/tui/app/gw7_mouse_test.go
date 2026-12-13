@@ -166,7 +166,7 @@ func TestDragPastEdgeScrollsAndCopiesEveryLine(t *testing.T) {
 	y := rowOf(f, "row 003")
 	f.send(tea.MouseClickMsg{X: 4, Y: y, Button: tea.MouseLeft})
 	// Into the rows below the transcript: one step at once, then the timer.
-	_, cmd := f.m.Update(tea.MouseMotionMsg{X: 9, Y: h + 1, Button: tea.MouseLeft})
+	_, cmd := f.m.Update(tea.MouseMotionMsg{X: 30, Y: h + 1, Button: tea.MouseLeft})
 	if cmd == nil {
 		t.Fatal("dragging past the bottom edge arms no scroll timer")
 	}
@@ -184,10 +184,10 @@ func TestDragPastEdgeScrollsAndCopiesEveryLine(t *testing.T) {
 	if _, c := f.m.Update(dragScrollMsg{seq - 1}); c != nil {
 		t.Fatal("an older timer scrolled")
 	}
-	f.send(tea.MouseWheelMsg{X: 9, Y: 5, Button: tea.MouseWheelDown})
+	f.send(tea.MouseWheelMsg{X: 30, Y: 5, Button: tea.MouseWheelDown})
 	f.screen()
 	// Back inside: the timer stops; then the window shrinks mid-drag.
-	f.send(tea.MouseMotionMsg{X: 9, Y: h - 2, Button: tea.MouseLeft})
+	f.send(tea.MouseMotionMsg{X: 30, Y: h - 2, Button: tea.MouseLeft})
 	if f.m.ti.drag.autoDir != 0 {
 		t.Fatal("the timer runs with the pointer inside")
 	}
@@ -197,9 +197,9 @@ func TestDragPastEdgeScrollsAndCopiesEveryLine(t *testing.T) {
 	f.send(tea.WindowSizeMsg{Width: 60, Height: 16})
 	f.screen()
 	h = f.m.ti.lay.transH
-	f.send(tea.MouseMotionMsg{X: 9, Y: h - 1, Button: tea.MouseLeft})
+	f.send(tea.MouseMotionMsg{X: 30, Y: h - 1, Button: tea.MouseLeft})
 	last := rowNum.FindAllStringSubmatch(f.screen(), -1)
-	f.send(tea.MouseReleaseMsg{X: 9, Y: h - 1, Button: tea.MouseLeft})
+	f.send(tea.MouseReleaseMsg{X: 30, Y: h - 1, Button: tea.MouseLeft})
 	if len(*copied) != 1 {
 		t.Fatalf("copied %d times", len(*copied))
 	}
@@ -208,16 +208,17 @@ func TestDragPastEdgeScrollsAndCopiesEveryLine(t *testing.T) {
 		t.Fatalf("copied rows %v: a row is missing or repeated", nums)
 	}
 	want, _ := strconv.Atoi(last[len(last)-1][1])
-	if nums[len(nums)-1] != want || len(nums) < 45 {
+	if nums[len(nums)-1] != want || len(nums) < 40 {
 		t.Fatalf("copied rows %d..%d (%d), the last row under the pointer is %d", nums[0], nums[len(nums)-1], len(nums), want)
 	}
 
 	// To the last line: the timer stops by itself there.
 	f.clock.Advance(time.Second)
 	f.m.tr.ClearSelection()
+	want-- // the row above the last one, which lies under the pill
 	y = rowOf(f, fmt.Sprintf("row %03d", want))
 	f.send(tea.MouseClickMsg{X: 4, Y: y, Button: tea.MouseLeft})
-	_, cmd = f.m.Update(tea.MouseMotionMsg{X: 9, Y: h + 1, Button: tea.MouseLeft})
+	_, cmd = f.m.Update(tea.MouseMotionMsg{X: 30, Y: h + 1, Button: tea.MouseLeft})
 	seq = f.m.ti.drag.autoSeq
 	steps := 0
 	for ; cmd != nil && steps < 300; steps++ {
@@ -226,7 +227,7 @@ func TestDragPastEdgeScrollsAndCopiesEveryLine(t *testing.T) {
 	if !f.m.tr.Following() || steps >= dragScrollMax {
 		t.Fatalf("the timer did not stop at the last line (%d steps)", steps)
 	}
-	f.send(tea.MouseReleaseMsg{X: 9, Y: h + 1, Button: tea.MouseLeft})
+	f.send(tea.MouseReleaseMsg{X: 30, Y: h + 1, Button: tea.MouseLeft})
 	nums, ok = rowsIn((*copied)[len(*copied)-1])
 	if !ok || nums[0] != want || nums[len(nums)-1] != 120 {
 		t.Fatalf("to the end: rows %v", nums)

@@ -286,6 +286,7 @@ func (p *Printer) Input(s *state.Session, line string) (r *Reply, handled bool) 
 	p.syncPrompt(s)
 	ask := p.ask
 	line = strings.TrimSpace(line)
+	p.typed = line
 	if ask == nil && p.diff != nil && !strings.HasPrefix(line, "/") {
 		return nil, p.inputDiff(line)
 	}
@@ -296,6 +297,9 @@ func (p *Printer) Input(s *state.Session, line string) (r *Reply, handled bool) 
 		return p.inputElicitation(line), true // an empty line keeps a default or skips a field
 	}
 	if line == "" {
+		if n := p.choices(); n > 0 {
+			p.nothingChosen(n)
+		}
 		return nil, true
 	}
 	switch {
@@ -307,8 +311,43 @@ func (p *Printer) Input(s *state.Session, line string) (r *Reply, handled bool) 
 	return p.inputQuestion(line), true
 }
 
+// invalid refuses the typed line in the words of Claude Code's
+// screen-reader menus (2.1.337, the numbered select): `"7" isn't an
+// option. Enter a number between 1 and 4.`
 func (p *Printer) invalid(n int) {
-	p.line("warning:", fmt.Sprintf("type a number from 1 to %d", n))
+	p.line("warning:", fmt.Sprintf("%q isn't an option. Enter a number between 1 and %d.", p.typed, n))
+}
+
+// invalidMulti is invalid for a menu that takes several numbers.
+func (p *Printer) invalidMulti(n int) {
+	p.line("warning:", fmt.Sprintf("%q isn't an option. Enter numbers between 1 and %d, comma- or space-separated.", p.typed, n))
+}
+
+// nothingChosen answers Enter alone at a numbered menu, as Claude Code's
+// screen-reader menus do.
+func (p *Printer) nothingChosen(n int) {
+	p.line("warning:", fmt.Sprintf("Nothing was chosen. Enter a number between 1 and %d.", n))
+}
+
+// choices is the number of options of the menu being asked (0: the
+// prompt wants free text).
+func (p *Printer) choices() int {
+	ask := p.ask
+	switch {
+	case ask == nil || ask.other || ask.feedback:
+		return 0
+	case ask.approval != nil && ask.approval.OutsideReadsChoice():
+		return 4
+	case ask.approval != nil:
+		return len(ask.scopes) + 2
+	case ask.in.Kind == itemPlan && strings.TrimSpace(ask.in.Plan) == "":
+		return 2
+	case ask.in.Kind == itemPlan:
+		return 3
+	case ask.q < len(ask.in.Questions):
+		return len(ask.in.Questions[ask.q].Options) + 1
+	}
+	return 0
 }
 
 // outsideReadsMenu lists the four answers of auto mode's choice about
@@ -430,6 +469,9 @@ func (p *Printer) inputQuestion(line string) *Reply {
 		switch {
 		case !ok && !isNumeric(line):
 			val = map[string]any{"other": line} // typed their own answer
+		case !ok && q.MultiSelect:
+			p.invalidMulti(nOpts + 1)
+			return nil
 		case !ok:
 			p.invalid(nOpts + 1)
 			return nil

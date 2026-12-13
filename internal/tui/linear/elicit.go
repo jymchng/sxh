@@ -302,6 +302,9 @@ func (p *Printer) inputElicitation(line string) *Reply {
 			return &Reply{Kind: ReplyAnswer, ID: ask.in.ID, Answer: ans}
 		case "2", "n", "no", "0":
 			return decline
+		case "":
+			p.nothingChosen(2)
+			return nil
 		}
 		p.invalid(2)
 		return nil
@@ -330,7 +333,11 @@ func (p *Printer) inputElicitation(line string) *Reply {
 	case isChoice:
 		picks, ok := parseNumbers(line, len(f.enum), f.multi)
 		if !ok {
-			p.invalid(len(f.enum))
+			if f.multi {
+				p.invalidMulti(len(f.enum))
+			} else {
+				p.invalid(len(f.enum))
+			}
 			return nil
 		}
 		if f.multi {
@@ -349,7 +356,7 @@ func (p *Printer) inputElicitation(line string) *Reply {
 		case "n", "no", "false":
 			val = false
 		default:
-			p.line("warning:", "type y or n")
+			p.line("warning:", "Answer y or n.") // Claude Code's words
 			return nil
 		}
 	case f.typ == "integer":

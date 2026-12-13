@@ -129,8 +129,13 @@ func TestLinearNumberedApprovalWithScopes(t *testing.T) {
 	if !l.p.Pending() {
 		t.Fatal("a prompt waits")
 	}
-	if r, ok := l.p.Input(l.s, "7"); !ok || r != nil || !strings.Contains(l.out.String(), "warning: type a number from 1 to 4") {
+	if r, ok := l.p.Input(l.s, "7"); !ok || r != nil || !strings.Contains(l.out.String(), `warning: "7" isn't an option. Enter a number between 1 and 4.`) {
 		t.Fatalf("out of range: %v %v %q", r, ok, l.out.String())
+	}
+	// Enter alone chooses nothing and says so (Claude Code's
+	// screen-reader menus).
+	if r, ok := l.p.Input(l.s, ""); !ok || r != nil || !strings.Contains(l.out.String(), "warning: Nothing was chosen. Enter a number between 1 and 4.") {
+		t.Fatalf("Enter alone: %v %v %q", r, ok, l.out.String())
 	}
 	cases := map[string]Reply{
 		"1": {Kind: ReplyDecide, ID: "a1", Approve: true},
@@ -196,7 +201,7 @@ func TestLinearOutsideReadsChoice(t *testing.T) {
 			t.Fatalf("%q: %+v", in, r)
 		}
 	}
-	if r, ok := l.p.Input(l.s, "5"); !ok || r != nil || !strings.Contains(l.out.String(), "warning: type a number from 1 to 4") {
+	if r, ok := l.p.Input(l.s, "5"); !ok || r != nil || !strings.Contains(l.out.String(), `warning: "5" isn't an option. Enter a number between 1 and 4.`) {
 		t.Fatalf("out of range: %v %v", r, ok)
 	}
 }
@@ -240,6 +245,10 @@ func TestLinearQuestionByNumbers(t *testing.T) {
 		"  4. Type something else",
 		"Type one or more of 1-4 separated by commas, or your own answer. 0 declines.",
 	)
+	l.out.Reset()
+	if r, ok := l.p.Input(l.s, "1, 9"); !ok || r != nil || !strings.Contains(l.out.String(), `warning: "1, 9" isn't an option. Enter numbers between 1 and 4, comma- or space-separated.`) {
+		t.Fatalf("a number out of range among several: %v %q", r, l.out.String())
+	}
 	l.out.Reset()
 	r, _ := l.p.Input(l.s, "1, 3")
 	want := map[string]any{"answers": map[string]any{"Which database?": "Postgres", "Which features?": []string{"auth", "audit"}}}

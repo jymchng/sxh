@@ -46,7 +46,7 @@ func TestLinearElicitationForm(t *testing.T) {
 	}
 	_, got := in("Fix login")
 	l.want(got, "Selected: Title: Fix login", "Field 2 of 6: priority (required)", "  1. High", "  2. Low", "Type 1-2 and Enter. 0 declines the request.")
-	if _, got := in("7"); !strings.Contains(got, "type a number from 1 to 2") {
+	if _, got := in("7"); !strings.Contains(got, `"7" isn't an option. Enter a number between 1 and 2.`) {
 		t.Fatalf("out of range: %q", got)
 	}
 	_, got = in("1")

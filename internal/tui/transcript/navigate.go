@@ -237,6 +237,29 @@ func (m *Model) PointAt(x, y int) (Point, bool) {
 	return Point{Key: m.blocks[r.i].key, Line: r.off, Col: max(x, 0)}, true
 }
 
+// Relayout works out the rows in view again after a scroll, so that
+// PointAt and DragPointAt answer for the new position before the next
+// frame is drawn (a selection that follows an auto-scroll).
+func (m *Model) Relayout() {
+	if m.s != nil && m.h > 0 && m.built {
+		m.View(m.s, m.w, m.h, m.o)
+	}
+}
+
+// DragPointAt is PointAt for the end of a drag: the pill is drawn over a
+// content row, and a selection dragged onto that row ends in its text
+// (a click there is the pill's, HitPill).
+func (m *Model) DragPointAt(x, y int) (Point, bool) {
+	if y < 0 || y >= len(m.rows) {
+		return Point{}, false
+	}
+	r := m.rows[y]
+	if r.i < 0 || r.i >= len(m.blocks) || r.sticky {
+		return Point{}, false
+	}
+	return Point{Key: m.blocks[r.i].key, Line: r.off, Col: max(x, 0)}, true
+}
+
 // SetSelection selects from a to b (inclusive of a's cell, exclusive of
 // b's).
 func (m *Model) SetSelection(a, b Point) {

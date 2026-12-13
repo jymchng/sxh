@@ -237,7 +237,7 @@ func (m *Model) mouseDrag(x, y int) tea.Cmd {
 func (m *Model) dragSelectTo(x, y int) {
 	d := &m.ti.drag
 	y = min(max(y, 0), m.ti.lay.transH-1)
-	if p, ok := m.tr.PointAt(x, y); ok {
+	if p, ok := m.tr.DragPointAt(x, y); ok {
 		if d.extending {
 			m.tr.ExtendSelectionTo(d.from, p)
 			return
@@ -264,10 +264,12 @@ func (m *Model) dragScrollStep() tea.Cmd {
 		return stop()
 	}
 	if (d.autoDir < 0 && m.tr.AtTop()) || (d.autoDir > 0 && m.tr.Following()) {
+		m.tr.Relayout()
 		m.dragSelectTo(d.x, d.y)
 		return stop()
 	}
 	m.tr.ScrollBy(d.autoDir * dragScrollRows)
+	m.tr.Relayout() // the rows under the pointer are the scrolled ones
 	m.dragSelectTo(d.x, d.y)
 	seq := d.autoSeq
 	return tea.Tick(dragScrollEvery, func(time.Time) tea.Msg { return dragScrollMsg{seq} })

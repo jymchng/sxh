@@ -51,7 +51,7 @@ func TestLinearScreenReaderParity(t *testing.T) {
 	say("2")
 	see("Selected: new.txt, file 2 of 2, new file, 1 added, 0 removed\n  @@ -0,0 +1 @@\n  + hello\n")
 	say("5")
-	see("warning: type a number from 1 to 2")
+	see(`warning: "5" isn't an option. Enter a number between 1 and 2.`)
 	say("")
 	see("diff: closed")
 	if n := len(fake.CallsTo("turn.submit")); n != 0 {
