@@ -42,6 +42,7 @@ type watchdogMark struct {
 
 // asyncAgentStallTimeout is yia() for a session's environment.
 func asyncAgentStallTimeout(lookup netx.Lookup) time.Duration {
+	lookup = netx.Aliased(lookup)
 	if n, ok := EnvInt(lookup, envAsyncAgentStallTimeout, 1, asyncAgentStallMax); ok {
 		return time.Duration(n) * time.Millisecond
 	}

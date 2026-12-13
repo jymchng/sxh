@@ -754,6 +754,9 @@ the source uses a Claude Code name that has no entry.
 | `SXH_RESUME_TOKEN_THRESHOLD` | `CLAUDE_CODE_RESUME_TOKEN_THRESHOLD` | reads | conversation size in tokens from which resuming an idle session asks first (default 100000) |
 | `SXH_RESUME_THRESHOLD_MINUTES` | `CLAUDE_CODE_RESUME_THRESHOLD_MINUTES` | reads | idle minutes before the resume size notice applies, when longer than the prompt cache lifetime |
 | `SXH_BASH_EDIT_DIFF` | `CLAUDE_CODE_BASH_EDIT_DIFF` | reads | diff the files a shell command changes for PostToolUse hooks (wins over the bashEditDiffEnabled setting) |
+| `SXH_GOAL_CHECKIN_MINUTES` | `CLAUDE_CODE_GOAL_CHECKIN_MINUTES` | reads | minutes before the first Goal check-in while a goal's evaluation waits for background work (0-10080; 0 turns check-ins off); read from the session's environment, wins over daemon.goals.checkinInterval |
+| `SXH_ASYNC_AGENT_STALL_TIMEOUT_MS` | `CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS` | reads | milliseconds without progress after which a background agent is stopped and its run fails as stalled (1-2147483647; default the stream idle time, at least 300000, plus 300000) |
+| `SXH_PROJECT_DIR_NAME` | `CLAUDE_CODE_PROJECT_DIR_NAME` | reads | folder name of the session's project under projects/ (transcripts, side files, memory) in place of the name made from its path; 1-64 letters, digits, _ or -; read from the session's environment, and only when SXH_CONFIG_DIR or CLAUDE_CONFIG_DIR is set there, as Claude Code |
 | `SXH_MCP_SERVER_NAME` | `CLAUDE_CODE_MCP_SERVER_NAME` | sets | name of the MCP server a headersHelper command runs for |
 | `SXH_MCP_SERVER_URL` | `CLAUDE_CODE_MCP_SERVER_URL` | sets | URL of the MCP server a headersHelper command runs for |
 | `SXH_TMUX_TRUECOLOR` | `CLAUDE_CODE_TMUX_TRUECOLOR` | reads | keep 24-bit colour in sxh mcp output inside tmux or screen |

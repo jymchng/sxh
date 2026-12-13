@@ -222,6 +222,8 @@ var Aliases = []Alias{
 	{"SXH_ANTHROPIC_DEFAULT_FABLE_MODEL_NAME", "ANTHROPIC_DEFAULT_FABLE_MODEL_NAME", Read, "name of the model ANTHROPIC_DEFAULT_FABLE_MODEL pins, in the model picker"},
 	{"SXH_ANTHROPIC_DEFAULT_FABLE_MODEL_DESCRIPTION", "ANTHROPIC_DEFAULT_FABLE_MODEL_DESCRIPTION", Read, "description of the model ANTHROPIC_DEFAULT_FABLE_MODEL pins, in the model picker"},
 	// Set for child processes.
+	{"SXH_GOAL_CHECKIN_MINUTES", "CLAUDE_CODE_GOAL_CHECKIN_MINUTES", Read, "minutes before the first Goal check-in while a goal's evaluation waits for background work (0-10080; 0 turns check-ins off); read from the session's environment, wins over daemon.goals.checkinInterval"},
+	{"SXH_ASYNC_AGENT_STALL_TIMEOUT_MS", "CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS", Read, "milliseconds without progress after which a background agent is stopped and its run fails as stalled (1-2147483647; default the stream idle time, at least 300000, plus 300000)"},
 	{"SXH_PROJECT_DIR_NAME", "CLAUDE_CODE_PROJECT_DIR_NAME", Read, "folder name of the session's project under projects/ (transcripts, side files, memory) in place of the name made from its path; 1-64 letters, digits, _ or -; read from the session's environment, and only when SXH_CONFIG_DIR or CLAUDE_CONFIG_DIR is set there, as Claude Code"},
 	{"SXH_PROJECT_DIR", "CLAUDE_PROJECT_DIR", Set, "workspace root, in hook, stdio MCP server, statusLine and monitor environments (not in shell commands)"},
 	{"SXH_PLUGIN_ROOT", "CLAUDE_PLUGIN_ROOT", Set, "plugin directory, in plugin hook and monitor environments and ${...} substitution"},

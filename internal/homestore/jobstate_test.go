@@ -16,6 +16,7 @@ import (
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/internal/runtimedir"
+	"github.com/sxh-io/sxh/internal/settings"
 	"github.com/sxh-io/sxh/pkg/client"
 )
 
@@ -92,10 +93,9 @@ func TestJobStateOfASession(t *testing.T) {
 	// A turn that failed at the API.
 	e.d.Fake().SetSteps(fake.ErrorStep{Err: errors.New("boom")})
 	e.turn(t, "again")
-	js = e.jobIs(t, "a failed turn", map[string]string{"tempo": "idle"})
-	if st := js["state"]; st != "failed" && st != "blocked" {
-		t.Fatalf("failed turn: %v", js)
-	}
+	// Claude Code reads an API error it cannot place as something the
+	// user can look at: blocked, with the error as the detail.
+	e.jobIs(t, "a failed turn", map[string]string{"state": "blocked", "tempo": "blocked", "needs": "API error — see detail", "detail": "agent: stream: boom"})
 
 	// The timeline has the states in order.
 	rows := readRows(t, filepath.Join(e.m.Layout().Job(runtimedir.SessionShort(e.sid)), "timeline.jsonl"))
@@ -106,7 +106,7 @@ func TestJobStateOfASession(t *testing.T) {
 			states = append(states, s)
 		}
 	}
-	if got := strings.Join(states, " "); !strings.HasPrefix(got, "blocked working done working blocked working") {
+	if got := strings.Join(states, " "); !strings.HasPrefix(got, "blocked working done working blocked working blocked") {
 		t.Fatalf("timeline states: %s", got)
 	}
 }
@@ -116,10 +116,10 @@ func TestJobStateOfASession(t *testing.T) {
 func TestJobStateWaitingForAPermission(t *testing.T) {
 	e := setup(t, nil)
 	e.d.Fake().SetSteps(
-		fake.ToolCallStep{CallID: "b1", Tool: "Bash", Args: json.RawMessage(`{"command":"echo hi"}`)},
-		fake.TextStep{Chunks: []string{"RESULT: printed hi"}},
+		fake.ToolCallStep{CallID: "b1", Tool: "Bash", Args: json.RawMessage(`{"command":"touch made.txt"}`)},
+		fake.TextStep{Chunks: []string{"RESULT: made the file"}},
 	)
-	tr, err := e.c.TurnSubmitWith(ctx(t), e.sid, "print hi", client.SubmitOptions{})
+	tr, err := e.c.TurnSubmitWith(ctx(t), e.sid, "make the file", client.SubmitOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,13 +147,13 @@ func TestJobStateOfABackgroundSessionIsWrittenByTheModel(t *testing.T) {
 	}
 	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "end", MatchSystem: "HANDED OVER FOR THE USER'S OWN MERGE OR REVIEW", Then: "repeat_last", Steps: []fake.ScriptStep{
-			{Text: []string{"```json\n{\"state\":\"done\",\"detail\":\"suite fixed, 12 tests pass\",\"tempo\":\"idle\",\"result\":\"All 12 tests pass.\"}\n```"}},
+			{Text: []string{"```json\n{\"state\":\"done\",\"detail\":\"suite fixed, 12 tests pass\",\"tempo\":\"idle\",\"output\":{\"result\":\"All 12 tests pass.\"}}\n```"}},
 		}},
 		{Name: "mid", MatchSystem: "A user kicked off a", Then: "repeat_last", Steps: []fake.ScriptStep{
 			{Text: []string{`{"state":"done","detail":"reading the failing tests","tempo":"active"}`}},
 		}},
 		{Name: "turn", Match: "fix the tests", Steps: []fake.ScriptStep{
-			{Text: []string{"Reading the failing tests first."}, ToolCalls: []fake.ToolCall{{ID: "s1", Name: "Bash", Args: json.RawMessage(`{"command":"sleep 2"}`)}}},
+			{Text: []string{"Three cases in the parser package are red."}, ToolCalls: []fake.ToolCall{{ID: "s1", Name: "Bash", Args: json.RawMessage(`{"command":"sleep 2"}`)}}},
 			{Text: []string{"I changed the fixture and ran the suite again; everything is green on my side."}},
 		}},
 	}})
@@ -192,7 +192,7 @@ func TestJobStateOfABackgroundSessionIsWrittenByTheModel(t *testing.T) {
 	if r.System != strings.Join(jobstate.SystemPrompt(false), "\n\n") || r.MaxTokens != jobstate.MaxTokens || r.Thinking != providers.ThinkingDisabled || len(r.Tools) != 0 {
 		t.Fatalf("end request: max %d thinking %v tools %d system %.80q", r.MaxTokens, r.Thinking, len(r.Tools), r.System)
 	}
-	want := "Current state: working (for 0m)\nTool calls so far: Bash×1\nUser's most recent ask: \"fix the tests\"\n\nAssistant message tail (last 2000 chars):\nReading the failing tests first.\nI changed the fixture and ran the suite again; everything is green on my side."
+	want := "Current state: working (for 0m)\nTool calls so far: Bash×1\nUser's most recent ask: \"fix the tests\"\n\nAssistant message tail (last 2000 chars):\nThree cases in the parser package are red.\nI changed the fixture and ran the suite again; everything is green on my side."
 	if got := text(r); got != want {
 		t.Fatalf("end prompt:\n%s\nwant:\n%s", got, want)
 	}
@@ -200,7 +200,94 @@ func TestJobStateOfABackgroundSessionIsWrittenByTheModel(t *testing.T) {
 	if len(mid) == 0 {
 		t.Fatal("no mid-turn request")
 	}
-	if mid[0].System != strings.Join(jobstate.SystemPrompt(true), "\n\n") || !strings.Contains(text(mid[0]), "Assistant message tail (last 2000 chars):\nReading the failing tests first.") {
+	if mid[0].System != strings.Join(jobstate.SystemPrompt(true), "\n\n") || !strings.Contains(text(mid[0]), "Assistant message tail (last 2000 chars):\nThree cases in the parser package are red.") {
 		t.Fatalf("mid-turn request: %.80q / %s", mid[0].System, text(mid[0]))
+	}
+}
+
+// Knowledge 02:47/02:48 (OWN-039): CLAUDE_CODE_PROJECT_DIR_NAME in a
+// session's own environment names the project's folder under projects/
+// (transcript, side files, memory), as in Claude Code only together
+// with the configuration directory variable; an invalid name, or a name
+// set by the project's own settings file, is not used.
+func TestProjectDirNameFromTheSessionEnvironment(t *testing.T) {
+	e := setup(t, nil)
+	l := e.m.Layout()
+	session := func(env map[string]any) string {
+		t.Helper()
+		var created struct {
+			ID string `json:"id"`
+		}
+		params := map[string]any{"name": "named", "workspace_path": e.ws}
+		if env != nil {
+			params["settings"] = map[string]any{"env": env}
+		}
+		if err := e.c.Do(ctx(t), "session.create", params, &created); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.c.SessionAttach(ctx(t), created.ID, "admin"); err != nil {
+			t.Fatal(err)
+		}
+		return created.ID
+	}
+	transcript := func(sid string) string {
+		t.Helper()
+		e.sid = sid
+		e.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"hello"}})
+		e.turn(t, "hi")
+		return e.status(t).Session.TranscriptPath
+	}
+	dflt := l.Project(e.ws)
+
+	sid := session(map[string]any{"CLAUDE_CODE_PROJECT_DIR_NAME": "my-proj", "CLAUDE_CONFIG_DIR": filepath.Join(e.d.Dir, "cfg")})
+	want := filepath.Join(l.Projects(), "my-proj", sid+".jsonl")
+	if got := transcript(sid); got != want || !exists(want) {
+		t.Fatalf("transcript %s, want %s", got, want)
+	}
+	if _, err := e.d.App.SessionUpdate(ctx(t), sid, "Named work", nil); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "custom-title.json in the named folder", func() bool {
+		return exists(filepath.Join(l.Projects(), "my-proj", sid, "custom-title.json"))
+	})
+	if _, _, err := e.d.App.MemoryPut(ctx(t), sid, "project", "note.md", "---\nname: note\ndescription: a note\nmetadata:\n  type: project\n---\n\nKept.\n", false, "test"); err != nil {
+		t.Fatal(err)
+	}
+	if p := filepath.Join(l.Projects(), "my-proj", "memory", "note.md"); !exists(p) {
+		t.Fatalf("the project's memory is not in the named folder (%s)", p)
+	}
+
+	// The SXH_ name of the pair, with sxh's own directory variable.
+	sid = session(map[string]any{"SXH_PROJECT_DIR_NAME": "other_1", "SXH_CONFIG_DIR": e.d.Dir})
+	if got, want := transcript(sid), filepath.Join(l.Projects(), "other_1", sid+".jsonl"); got != want {
+		t.Fatalf("transcript %s, want %s", got, want)
+	}
+
+	// Without the directory variable, or with an invalid name, the
+	// folder is named after the path.
+	for _, env := range []map[string]any{
+		{"CLAUDE_CODE_PROJECT_DIR_NAME": "alone"},
+		{"CLAUDE_CODE_PROJECT_DIR_NAME": "../up", "CLAUDE_CONFIG_DIR": e.d.Dir},
+		{"CLAUDE_CODE_PROJECT_DIR_NAME": "con", "CLAUDE_CONFIG_DIR": e.d.Dir},
+	} {
+		sid = session(env)
+		if got, want := transcript(sid), filepath.Join(dflt, sid+".jsonl"); got != want {
+			t.Fatalf("%v: transcript %s, want %s", env, got, want)
+		}
+	}
+
+	// The project's own settings file may not name the folder.
+	if err := os.MkdirAll(filepath.Dir(settings.ProjectPath(e.ws)), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(settings.ProjectPath(e.ws), []byte(`{"env":{"CLAUDE_CODE_PROJECT_DIR_NAME":"stolen","CLAUDE_CONFIG_DIR":"/x"}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sid = session(nil)
+	if got, want := transcript(sid), filepath.Join(dflt, sid+".jsonl"); got != want {
+		t.Fatalf("project settings: transcript %s, want %s", got, want)
+	}
+	if exists(filepath.Join(l.Projects(), "stolen")) {
+		t.Fatal("the project's settings named the folder")
 	}
 }
