@@ -30,6 +30,7 @@ func TestGateNotice(t *testing.T) {
 		{NoticeAgentTypes, agent.NoticeOrderAgents},
 		{noticeKindMCPInstructions, agent.NoticeOrderMCPInstructions},
 		{NoticeNestedMemory, agent.NoticeOrderNestedMemory},
+		{NoticeChangedFiles, agent.NoticeOrderNestedMemory - 1},
 		{noticeKindUnavailableMCPTools, agent.NoticeOrderUnavailableMCPTools},
 		{noticeKindSkills, agent.NoticeOrderSkills},
 		{"agent_skills", agent.NoticeOrderSkills},
