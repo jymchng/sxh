@@ -207,6 +207,54 @@ background, subagent_type, description, truncated?, usage?, note?}`. `status`
 is `running` for a background start. `usage` is present only when the daemon
 recorded usage for the child turn.
 
+Since the gap wave of 2026-12-13 the data also carries what Claude Code
+2.1.346 writes in the Agent `tool_use_result` (the `-p` stream-json
+printer maps the keys onto Claude Code's names):
+
+| key | Claude Code's | when |
+|---|---|---|
+| `resolved_model` | `resolvedModel` | a start (also in the background) and a finished run: the model the child runs on |
+| `total_tokens` | `totalTokens` | a finished foreground run with recorded usage: input + output + cache read + cache write tokens |
+| `total_tool_use_count` | `totalToolUseCount` | as `total_tokens`: the run's tool calls |
+| `total_duration_ms` | `totalDurationMs` | a finished foreground run: from the run's start to the end of its turn |
+| `tools_used` | `toolsUsed` | the names of the tools the child itself called, sorted; absent when none |
+| `tool_stats` | `toolStats` | `{readCount, searchCount, bashCount, editFileCount, linesAdded, linesRemoved, otherToolCount}` over the child's turn and the turns of the subagents it started. Read counts as a read, Glob and Grep as searches, Bash as a command, Edit, Write and NotebookEdit as edits (with the lines they add and remove); the task-list tools, ToolSearch, SubagentHandback and Agent are not counted |
+| `turn_limit` | `turnLimit` | `{turns, note}` when the child stopped at its `maxTurns` (below) |
+| `worktree_path`, `worktree_branch`, `isolation` | `worktreePath`, `worktreeBranch` | a child in its own worktree |
+| `task_id`, `session_url` | `taskId`, `sessionUrl` | a `remote_launched` result (§2.5): the child session's id and `<remote URL>#session=<remote session id>` |
+
+**Turn limit** (Claude Code 2.1.346). A child that stops at its
+definition's `maxTurns` ends its turn as completed, and the loop records
+a durable checkpoint of stage `turn_limit` with state `{turns}`. Its
+result then starts with Claude Code's note, and the text under it is
+partial:
+
+- with text: `NOTE: this agent stopped at its <N>-turn limit before
+  finishing. The text below is PARTIAL output; treat it as incomplete.
+  Send the agent a message (SendMessage) to let it continue from where it
+  stopped.`
+- without text: `NOTE: this agent stopped at its <N>-turn limit before
+  finishing. It was still calling tools and had produced no report.`
+
+A background run's `<task-notification>` carries the same note in its
+`<result>`, and its summary reads `Agent "<description>" stopped at its
+<N>-turn limit (partial result; SendMessage to task-id to continue)`.
+
+**Sibling roster** (Claude Code 2.1.346). A child started with the Agent
+tool's `name` records it as session metadata `agent_name`. A child that
+starts while named children of the same parent are running gets, as the
+last text block of its first user message:
+
+```
+<system-reminder>
+Other agents active in this session, addressable via SendMessage({to: name, message}): main, <name>, ….
+</system-reminder>
+```
+
+The list is `main` and the running named siblings, oldest first, as they
+are when the child starts. A teammate, a fork and a memory-consolidation
+run get none; neither does a child with no named sibling running.
+
 ### 2.1 Cancellation
 
 - Cancelling the parent turn cancels every **foreground** child turn it is
