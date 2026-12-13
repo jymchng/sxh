@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Linear mode opens the editor** (OWN-053). `/keybindings` and a file opened from `/memory` run `$VISUAL`/`$EDITOR` on the terminal, as Claude Code's screen-reader mode does; linear mode stops reading while the editor runs and reads again when it exits. `/keybindings` is no longer refused there.
 - **Every slash command works in linear mode** (OWN-048, A11Y-03). Linear mode (screen-reader mode) runs the terminal UI's own commands: skills, plugin commands, MCP prompts, `/compact`, `/clear`, `/model <name>` and the rest record, submit and switch sessions as in the full interface; a command's dialog is drawn flat and answered with typed keys (a digit chooses, Escape then Enter goes back); `/` and `/help` list the commands as plain text; `/tui` and `/focus` answer in Claude Code's screen-reader words; an unknown `/word` is `Unknown command: /word` instead of a prompt. The list: docs/tui/linear-commands.md.
 
 ## v0.1.88 — 2026-12-13 — Gap wave against Claude Code 2.1.346: MCP events and the channel permission relay, holdsTools and the gated bundled skills, gateway metadata and auto-mode safeguards, iTerm2 panes, processWrapper, the /code-review rewrite, /plan for review, linear mode as screen-reader mode, fleet flags and IDE extension install

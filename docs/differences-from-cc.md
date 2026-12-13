@@ -1102,5 +1102,8 @@ What differs, because lines are typed whole:
 - `/tui` and `/focus` answer in Claude Code's screen-reader words, and
   `/scroll-speed` is an unknown command, as in Claude Code's
   screen-reader mode. `/hub`, `/back` and `/radio` (fullscreen views)
-  and `/keybindings` (it hands the terminal to an editor while linear
-  mode reads it) answer `/<name> isn't available in linear mode`.
+  answer `/<name> isn't available in linear mode`. A command that opens
+  an editor (`/keybindings`, a file from `/memory`) runs it on the
+  terminal while linear mode stops reading (OWN-053). In a dialog, a
+  digit chooses options 1 to 9 and arrow keys typed at the line reach
+  the rest (OWN-054).

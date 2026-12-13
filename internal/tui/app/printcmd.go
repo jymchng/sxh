@@ -3,11 +3,13 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"reflect"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+	"unsafe"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -53,6 +55,11 @@ type PrintOutcome struct {
 	// without colour, trailing blanks or empty rows (Claude Code's
 	// screen-reader mode draws a dialog as flat text).
 	DialogText []string
+	// Exec: the command handed the terminal to another program (the
+	// editor of /keybindings or /memory) and waits for it: the caller
+	// runs it with RunExec, then reports its end with ExecDone. A caller
+	// without a terminal leaves it.
+	Exec bool
 	// Compact is /compact's compaction turn (session.compact), nil for
 	// any other command; CompactRecord says what to record when it ends.
 	Compact *state.Turn
@@ -188,6 +195,15 @@ type CommandRun struct {
 	seen    map[string]bool
 	clip    string // the last OSC 52 text the model asked for
 	quit    bool   // the model asked to quit
+	// pending is the program the model asked to run on the terminal
+	// (tea.Exec), until the caller runs it.
+	pending *pendingExec
+}
+
+// pendingExec is a tea.Exec request: the program and its callback.
+type pendingExec struct {
+	cmd tea.ExecCommand
+	fn  tea.ExecCallback
 }
 
 // StartCommand runs "/name args" like RunPrintCommand and keeps the run:
@@ -229,15 +245,7 @@ func (r *CommandRun) Keys(keys []string) PrintOutcome {
 	if r.ctx.Err() != nil || r.m.dlg.Len() <= r.base {
 		return PrintOutcome{}
 	}
-	r.link.mu.Lock()
-	r.link.out = PrintOutcome{}
-	r.link.mu.Unlock()
-	for k := range r.seen {
-		delete(r.seen, k)
-	}
-	for _, it := range r.m.s.Items() {
-		r.seen[it.ID] = true
-	}
+	r.restart()
 	for _, k := range keys {
 		r.handle(keyPress(k))
 	}
@@ -280,12 +288,16 @@ func (r *CommandRun) step() PrintOutcome {
 	r.quiet = time.Now()
 	link.touch()
 	r.settle(func() bool {
+		if r.pending != nil {
+			return true // the program waits for the terminal
+		}
 		_, done := link.done()
 		return done && m.dlg.Len() <= r.base
 	})
 	out, done := link.done()
 	out.Clipboard, r.clip = r.clip, ""
 	out.Quit = r.quit
+	out.Exec = r.pending != nil
 	if id := m.s.ID(); id != r.startID {
 		out.Session = id
 		r.startID = id
@@ -355,6 +367,10 @@ func (r *CommandRun) handle(msg tea.Msg) {
 			}
 			return nil
 		})
+		return
+	}
+	if p := execRequest(msg); p != nil {
+		r.pending = p
 		return
 	}
 	if rt := reflect.TypeOf(msg); rt.String() == "tea.setClipboardMsg" && rt.Kind() == reflect.String {
@@ -493,4 +509,72 @@ func CompactRecord(status, errMsg string) (text string, stderr, keep bool) {
 		return "Error during compaction: unknown error", true, true
 	}
 	return compactFailure(errMsg), true, true
+}
+
+// execRequest reads a tea.Exec message (bubbletea's unexported execMsg:
+// the program and its callback), nil for any other message.
+func execRequest(msg tea.Msg) *pendingExec {
+	rt := reflect.TypeOf(msg)
+	if rt == nil || rt.String() != "tea.execMsg" || rt.Kind() != reflect.Struct {
+		return nil
+	}
+	v := reflect.New(rt).Elem()
+	v.Set(reflect.ValueOf(msg))
+	field := func(name string) any {
+		f := v.FieldByName(name)
+		if !f.IsValid() {
+			return nil
+		}
+		return reflect.NewAt(f.Type(), unsafe.Pointer(f.UnsafeAddr())).Elem().Interface()
+	}
+	c, _ := field("cmd").(tea.ExecCommand)
+	fn, _ := field("fn").(tea.ExecCallback)
+	if c == nil {
+		return nil
+	}
+	return &pendingExec{cmd: c, fn: fn}
+}
+
+// RunExec runs the program the command asked for on the given terminal
+// streams, blocking until it exits (Exec is set in the outcome). The
+// caller has stopped reading the terminal meanwhile.
+func (r *CommandRun) RunExec(in io.Reader, out, errw io.Writer) error {
+	p := r.pending
+	if p == nil {
+		return nil
+	}
+	if in != nil {
+		p.cmd.SetStdin(in)
+	}
+	p.cmd.SetStdout(out)
+	p.cmd.SetStderr(errw)
+	return p.cmd.Run()
+}
+
+// ExecDone reports the end of the program RunExec ran and what the
+// command did then.
+func (r *CommandRun) ExecDone(err error) PrintOutcome {
+	p := r.pending
+	r.pending = nil
+	r.restart()
+	if p != nil && p.fn != nil {
+		if msg := p.fn(err); msg != nil {
+			r.handle(msg)
+		}
+	}
+	return r.step()
+}
+
+// restart starts a new step: what the command did is counted again from
+// here.
+func (r *CommandRun) restart() {
+	r.link.mu.Lock()
+	r.link.out = PrintOutcome{}
+	r.link.mu.Unlock()
+	for k := range r.seen {
+		delete(r.seen, k)
+	}
+	for _, it := range r.m.s.Items() {
+		r.seen[it.ID] = true
+	}
 }

@@ -3,6 +3,9 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"io"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 
@@ -47,13 +50,11 @@ var linearCCText = map[string]string{
 var linearUnknown = map[string]bool{"scroll-speed": true}
 
 // linearRefused are the commands with no linear form: views of the
-// fullscreen interface, and commands that hand the terminal to another
-// program while linear mode reads it.
+// fullscreen interface.
 var linearRefused = map[string]bool{
-	"hub":         true, // the agent hub is a fullscreen view
-	"back":        true, // returns from a subagent's fullscreen view
-	"radio":       true, // an audio player with its own screen
-	"keybindings": true, // opens an editor on the terminal linear mode reads
+	"hub":   true, // the agent hub is a fullscreen view
+	"back":  true, // returns from a subagent's fullscreen view
+	"radio": true, // an audio player with its own screen
 }
 
 // linearRefusedText is linear mode's answer for a command with no
@@ -165,7 +166,8 @@ func (d *linearDriver) options() app.Options {
 		tc.Glyphs = term.Unicode
 	}
 	o := app.Options{Link: d.link, Caps: d.dcaps, Role: d.role, Snapshot: d.snapshot(), Term: tc,
-		Workspace: ws, Version: version.String(), Linear: true}
+		Workspace: ws, Version: version.String(), Linear: true,
+		KeysPath: filepath.Join(sxhConfigDir(), "keybindings.json")}
 	store := prefStore(d.link, ws)
 	store.SetSession(d.sid)
 	if pv, err := store.Load(d.ctx); err == nil {
@@ -225,6 +227,10 @@ func (d *linearDriver) ran(name, args string, r *app.CommandRun, out app.PrintOu
 	d.p.Clipboard(out.Clipboard)
 	for _, n := range out.Notices {
 		d.p.Notice(n)
+	}
+	if out.Exec {
+		d.runExec(name, args, r)
+		return
 	}
 	if out.Dialog {
 		d.dialogStep(name, r, out)
@@ -410,4 +416,43 @@ func (d *linearDriver) compactsEnded() {
 			d.p.Notice(text)
 		}
 	}
+}
+
+// runExec hands the terminal to the program a command runs (OWN-053:
+// the editor of /keybindings, a file opened from /memory), as Claude
+// Code's screen-reader mode does: linear mode stops reading its lines
+// and printing while the program runs, then reads again and shows what
+// the command did after it.
+func (d *linearDriver) runExec(name, args string, r *app.CommandRun) {
+	var stdin io.Reader
+	stdout, stderr := d.out, d.out
+	pi, pausable := d.in.(inputPauser)
+	switch {
+	case pausable:
+		stdin = pi.Terminal()
+	default:
+		if f, ok := d.in.(*os.File); ok {
+			stdin = f
+		}
+	}
+	if f, ok := d.out.(*os.File); ok {
+		stdout, stderr = f, os.Stderr
+	}
+	fmt.Fprintln(d.out, "status: the editor has the terminal · linear mode reads again when it exits")
+	if pausable {
+		pi.Pause()
+	}
+	err := r.RunExec(stdin, stdout, stderr)
+	if pausable {
+		pi.Resume()
+	}
+	d.busy = name
+	go func() {
+		out := r.ExecDone(err)
+		select {
+		case d.done <- func() { d.ran(name, args, r, out) }:
+		case <-d.ctx.Done():
+			r.Close()
+		}
+	}()
 }
