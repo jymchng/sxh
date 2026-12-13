@@ -192,7 +192,7 @@ func TestJobStateOfABackgroundSessionIsWrittenByTheModel(t *testing.T) {
 	if r.System != strings.Join(jobstate.SystemPrompt(false), "\n\n") || r.MaxTokens != jobstate.MaxTokens || r.Thinking != providers.ThinkingDisabled || len(r.Tools) != 0 {
 		t.Fatalf("end request: max %d thinking %v tools %d system %.80q", r.MaxTokens, r.Thinking, len(r.Tools), r.System)
 	}
-	want := "Current state: working (for 0m)\nTool calls so far: Bash×1\nUser's most recent ask: \"fix the tests\"\n\nAssistant message tail (last 2000 chars):\nThree cases in the parser package are red.\nI changed the fixture and ran the suite again; everything is green on my side."
+	want := "Current state: working (for 0m)\nTool calls so far: Bash\nUser's most recent ask: \"fix the tests\"\n\nAssistant message tail (last 121 chars):\nThree cases in the parser package are red.\nI changed the fixture and ran the suite again; everything is green on my side."
 	if got := text(r); got != want {
 		t.Fatalf("end prompt:\n%s\nwant:\n%s", got, want)
 	}

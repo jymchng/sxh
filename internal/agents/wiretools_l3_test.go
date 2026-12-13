@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 )
 
@@ -15,7 +16,9 @@ import (
 // Anthropic adapter adds); general-purpose gets `Agent, Bash, Edit,
 // Read, Skill, ToolSearch, Write`. Everything else is deferred.
 func TestWireToolListOfBuiltinSubagents(t *testing.T) {
-	h := start(t)
+	// The test daemon lists every built-in; this test wants the deferral
+	// that sxh-daemon has by default.
+	h := start(t, func(c *config.Config) { on := true; c.Tools.DeferBuiltins = &on; c.MCP.ToolSearch = "" })
 	agent := func(typ string) []byte {
 		b, _ := json.Marshal(map[string]any{"description": typ + " run", "prompt": "KID " + typ, "subagent_type": typ, "run_in_background": false})
 		return b

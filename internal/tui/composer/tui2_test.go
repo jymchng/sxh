@@ -772,3 +772,30 @@ func TestMentionInsideSlashArgs(t *testing.T) {
 		t.Fatal("/goal cl: no mention token, the argument list stays")
 	}
 }
+
+// D346-13 (Claude Code 2.1.346, capture cc-2.1.346/mentions): the "@"
+// list inserts a name quoted when the plain form would not name the
+// same file: one that holds whitespace or does not end with an ASCII
+// word character.
+func TestMentionQuotedWhenPlainWouldNotNameIt(t *testing.T) {
+	for text, want := range map[string]string{
+		"plain.go":    `@plain.go`,
+		"notes(1).md": `@notes(1).md`,
+		"sym#1.txt":   `@sym#1.txt`,
+		"q?.txt":      `@q?.txt`,
+		"dir/":        `@dir/`,
+		"a b.txt":     `@"a b.txt"`,
+		"café":        `@"café"`,
+		"日本語":         `@"日本語"`,
+		"plain.go.":   `@"plain.go."`,
+		"notes(1)":    `@"notes(1)"`,
+		"ü":           `@"ü"`,
+	} {
+		if got := quoteMention(text, false); got != want {
+			t.Errorf("quoteMention(%q) = %s, want %s", text, got, want)
+		}
+	}
+	if got := quoteMention("plain.go", true); got != `@"plain.go"` {
+		t.Errorf("a quoted token stays quoted: %s", got)
+	}
+}

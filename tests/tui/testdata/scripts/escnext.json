@@ -1,0 +1,36 @@
+{
+  "rules": [
+    {
+      "name": "escnext-seed",
+      "match": "^e2e escnext seed",
+      "steps": [{"text": ["Escnext-seeded-marker."]}],
+      "then": "repeat_last"
+    },
+    {
+      "name": "escnext-after-shell",
+      "match": "^e2e escnext after shell",
+      "steps": [{"text": ["Escnext-answered-after-shell."]}]
+    },
+    {
+      "name": "escnext-after-compact",
+      "match": "^e2e escnext after compact",
+      "steps": [{"text": ["Escnext-answered-after-compact."]}]
+    },
+    {
+      "name": "escnext-after-rewind",
+      "match": "^e2e escnext after rewind",
+      "steps": [{"text": ["Escnext-answered-after-rewind."], "expect": {"conversation_not_contains": "Escnext-rewound-away"}}]
+    },
+    {
+      "name": "escnext-shell-answer",
+      "match": "<bash-input>",
+      "steps": [{"text": ["Escnext-shell-read."]}],
+      "then": "repeat_last"
+    },
+    {
+      "name": "escnext-summary",
+      "match": "(?s)detailed summary",
+      "steps": [{"text": ["<summary>escnext-never-shown-summary</summary>"], "hold": "escnext-compact", "hold_at": 0}]
+    }
+  ]
+}

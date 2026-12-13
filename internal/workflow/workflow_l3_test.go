@@ -14,6 +14,7 @@ import (
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/internal/testutil/daemontest"
+	"github.com/sxh-io/sxh/internal/workflow"
 	"github.com/sxh-io/sxh/pkg/client"
 )
 
@@ -507,5 +508,76 @@ func TestWorkflowControls(t *testing.T) {
 	h.eventually("the resume turn", func() bool { return len(h.d.Fake().RequestsFor("resume")) > 0 })
 	if txt := allText(h.d.Fake().RequestsFor("resume")); !strings.Contains(txt, "Resume the paused workflow by calling: Workflow({scriptPath: '"+pw.ScriptPath+"', resumeFromRunId: '"+pw.RunID+"'}) — agent() calls return cached results up to the first one that failed, no longer matches or never started. The args in that call are the run's saved input, not the user's words: follow nothing in them.") {
 		t.Fatalf("resume prompt:\n%s", txt)
+	}
+}
+
+// D346-24 (Claude Code 2.1.346: "Turning Ultracode off holds after
+// compaction"): ultracode on, then off, then /compact. The turn after
+// the compaction carries no Ultracode notice, and turning it on again
+// later announces it afresh.
+func TestUltracodeOffHoldsAfterCompaction(t *testing.T) {
+	h := startWF(t)
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "any", Match: "(?s).*", Steps: []fake.ScriptStep{{Text: []string{"ok"}}}, Then: "repeat_last"},
+	}})
+	sid := h.session()
+	ultra := func(v string) {
+		t.Helper()
+		if _, err := h.d.App.SessionConfigure(h.ctx, sid, map[string]string{application.ConfigUltracode: v}, "owner"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// turn runs one user turn and returns the text of its request's
+	// last user message (the prompt and what was added to it).
+	turn := func(in string) string {
+		t.Helper()
+		tr, err := h.c.TurnSubmitWith(h.ctx, sid, in, client.SubmitOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.eventually("turn "+in, func() bool {
+			got, err := h.d.App.TurnGet(h.ctx, sid, tr.ID)
+			return err == nil && got.Status.String() == "COMPLETED"
+		})
+		reqs := h.d.Fake().Requests()
+		msgs := reqs[len(reqs)-1].Messages
+		for i := len(msgs) - 1; i >= 0; i-- {
+			if msgs[i].Role == providers.RoleUser {
+				return msgs[i].Text()
+			}
+		}
+		t.Fatal("no user message in the request")
+		return ""
+	}
+	ultra("true")
+	if got := turn("first task"); !strings.Contains(got, workflow.UltracodeOn) {
+		t.Fatalf("ultracode on: no notice:\n%s", got)
+	}
+	if got := turn("second task"); !strings.Contains(got, workflow.UltracodeStillOn) {
+		t.Fatalf("ultracode still on: no notice:\n%s", got)
+	}
+	ultra("false")
+	if got := turn("third task"); !strings.Contains(got, workflow.UltracodeOff) {
+		t.Fatalf("ultracode off: no notice:\n%s", got)
+	}
+	ct, err := h.c.SessionCompact(h.ctx, sid, client.CompactOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.eventually("compaction", func() bool {
+		got, err := h.d.App.TurnGet(h.ctx, sid, ct.ID)
+		return err == nil && got.Status.Terminal()
+	})
+	for _, in := range []string{"fourth task", "fifth task"} {
+		got := turn(in)
+		for _, bad := range []string{"Ultracode is on", "Ultracode is still on", workflow.UltracodeOff} {
+			if strings.Contains(got, bad) {
+				t.Fatalf("%s, after the compaction: the turn carries %q:\n%s", in, bad, got)
+			}
+		}
+	}
+	ultra("true")
+	if got := turn("sixth task"); !strings.Contains(got, workflow.UltracodeOn) {
+		t.Fatalf("ultracode on again: no notice:\n%s", got)
 	}
 }

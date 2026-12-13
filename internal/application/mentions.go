@@ -52,9 +52,22 @@ const FeatureMentionAttachments = "mention_attachments"
 // mentionMax bounds the mentions read for one prompt.
 const mentionMax = 50
 
+// jsSpace is what JavaScript's \s matches; Go's \s is the ASCII part only.
+const jsSpace = `\t\n\v\f\r \x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}`
+
+// mentionBefore is what may stand before a mention's "@" (Claude Code
+// 2.1.337 `Use`, W9o): the start, whitespace, or one of the CJK marks
+// 。、？！ (capture cc-2.1.346/mentions: `see、@plain.go` attaches).
+const mentionBefore = `(?:^|[` + jsSpace + `\x{3002}\x{3001}\x{ff1f}\x{ff01}])`
+
+// A plain mention runs to the next whitespace and is then cut back to
+// its last ASCII word boundary, as Claude Code does (W9o; \b is ASCII
+// in both): `@café` names `caf`, `@日本語` names nothing, `@notes(1)`
+// names `notes(1`. The "@" list therefore inserts such names quoted
+// (D346-13; internal/tui/composer quoteMention).
 var (
-	mentionQuotedRE = regexp.MustCompile(`(?:^|\s)@"([^"]+)"`)
-	mentionPlainRE  = regexp.MustCompile(`(?:^|\s)@([^\s]+)\b`)
+	mentionQuotedRE = regexp.MustCompile(mentionBefore + `@"([^"]+)"`)
+	mentionPlainRE  = regexp.MustCompile(mentionBefore + `@([^` + jsSpace + `]+)\b`)
 	mentionMCPRE    = regexp.MustCompile(`^[^\s:/\\]+:[^\s]+$`)
 	mentionRangeRE  = regexp.MustCompile(`^([^#]+)(?:#L(\d+)(?:-(\d+))?)?(?:#[^#]*)?$`)
 )
