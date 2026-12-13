@@ -175,3 +175,18 @@ func kTokens(n int64) string {
 	}
 	return strconv.FormatInt((n+500)/1000, 10) + "k"
 }
+
+// StageTurnLimit is the checkpoint stage of a turn that ended at its
+// agent's maxTurns; its state is {"turns": N}.
+const StageTurnLimit = "turn_limit"
+
+// TurnLimitNote is Claude Code 2.1.346's note for the result of an agent
+// that stopped at its turn limit (capture cc-2.1.346/maxturns); hasText
+// says whether the agent had written anything.
+func TurnLimitNote(turns uint64, hasText bool) string {
+	head := fmt.Sprintf("NOTE: this agent stopped at its %d-turn limit before finishing. ", turns)
+	if !hasText {
+		return head + "It was still calling tools and had produced no report."
+	}
+	return head + "The text below is PARTIAL output; treat it as incomplete. Send the agent a message (SendMessage) to let it continue from where it stopped."
+}

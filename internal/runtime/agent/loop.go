@@ -265,6 +265,9 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			l.store.Ephemeral(ctx, tr.SessionID, event.AgentProgress, map[string]any{
 				"phase": "max_turns", "turn_id": tr.TurnID, "max_turns": l.cfg.MaxTurns,
 			})
+			// Durable: whoever reads the turn's result says that it is
+			// partial (Claude Code's turn-limit note, TurnLimitNote).
+			_ = l.store.Checkpoint(ctx, tr.SessionID, tr.TurnID, StageTurnLimit, map[string]any{"turns": l.cfg.MaxTurns})
 			finalText = lastText
 			iteration--
 			break

@@ -1304,6 +1304,7 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	name := req.Description
 	if req.Name != "" {
 		name = req.Name
+		meta[MetaAgentName] = req.Name
 	}
 	child, err := m.s.SessionCreateWith(ctx, CreateOptions{
 		Name:          name,
@@ -1370,8 +1371,16 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		m.joinTeam(ctx, team, child, def, req.Name, teamColor, model, planRequired)
 		input = teams.Envelope(teams.LeadName, "", req.Description, req.Prompt)
 	}
+	var blocks []string
+	if !teammate && !fork && dream == nil {
+		// Claude Code 2.1.346: a child that starts while other named
+		// agents run is told who they are (knowledge 06:133).
+		if roster := m.rosterReminder(ctx, parent.ID, child.ID); roster != "" {
+			blocks = []string{input, roster}
+		}
+	}
 	tr, err := m.s.TurnSubmitWith(ctx, SubmitOptions{
-		SessionID: child.ID, Input: input, Source: SourceSubagent,
+		SessionID: child.ID, Input: input, Blocks: blocks, Source: SourceSubagent,
 		Meta: map[string]string{MetaTrigger: "task_prompt", "parent_session_id": parent.ID, "parent_call_id": cc.CallID},
 	})
 	if err != nil {
@@ -1382,6 +1391,9 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	data := map[string]any{
 		"child_session_id": child.ID, "child_turn_id": tr.ID, "subagent_type": def.Name,
 		"background": req.Background, "description": req.Description,
+	}
+	if model != "" {
+		data["resolved_model"] = model // 06:146: also on a launched background agent
 	}
 	if wsPath != parent.WorkspacePath {
 		data["isolation"], data["worktree_path"], data["worktree_branch"] = "worktree", wsPath, meta[MetaWorktreeBranch]
@@ -1647,6 +1659,7 @@ func (m *AgentsModule) foregroundResult(ctx context.Context, childID string, tr 
 		data["usage"] = usageMap(u)
 		footer += fmt.Sprintf(", %d input tokens, %d output tokens, %d model calls, %d tool calls", u.InputTokens, u.OutputTokens, u.ModelCalls, u.ToolCalls)
 	}
+	m.resultTotals(ctx, childID, tr, u, known, data) // 06:146
 	footer += "]" + m.isolationNote(ctx, childID)
 	if status != agents.StatusCompleted {
 		msg := tr.Error
@@ -1675,6 +1688,16 @@ func (m *AgentsModule) foregroundResult(ctx context.Context, childID string, tr 
 	}
 	text, truncated := agents.TruncateResult(text, agents.MaxResultBytes, childID)
 	data["truncated"] = truncated
+	if n := m.turnLimitOf(ctx, tr.ID); n > 0 {
+		// The agent stopped at its maxTurns: Claude Code's note comes
+		// first and the text under it is partial (D346-19).
+		note := agent.TurnLimitNote(n, strings.TrimSpace(tr.Result) != "")
+		data["turn_limit"] = map[string]any{"turns": n, "note": note}
+		if strings.TrimSpace(tr.Result) == "" {
+			return tools.Result{Output: note + "\n\n" + footer, Data: data}
+		}
+		text = note + "\n\n" + text
+	}
 	if strings.TrimSpace(text) == "" {
 		text = "(the subagent returned no text)"
 	}
@@ -1801,6 +1824,15 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 	}
 	if c := tr.Metadata[MetaFromCallID]; c != "" {
 		an.ToolUseID = c // resumed by the parent's SendMessage
+	}
+	if n := m.turnLimitOf(ctx, turnID); n > 0 && status == agents.StatusCompleted {
+		// Stopped at its maxTurns (D346-19): the note, then what it wrote.
+		an.TurnLimit = n
+		note := agent.TurnLimitNote(n, strings.TrimSpace(report) != "")
+		if strings.TrimSpace(report) != "" {
+			note += "\n\n" + report
+		}
+		an.Result = m.boundedResult(m.modelSwitchNote(ctx, childID, turnID)+note, childID)
 	}
 	switch status {
 	case agents.StatusCompleted:
@@ -2463,4 +2495,59 @@ func (m *AgentsModule) ForkDirective(ctx context.Context, sessionID, directive s
 	child, _ := res.Data["child_session_id"].(string)
 	turnID, _ := res.Data["child_turn_id"].(string)
 	return &ForkDirectiveResult{ChildSessionID: child, ChildTurnID: turnID, Name: name}, nil
+}
+
+// turnLimitOf is the turn limit (maxTurns) a turn stopped at, 0 when it
+// ended on its own (the loop's agent.StageTurnLimit checkpoint).
+func (m *AgentsModule) turnLimitOf(ctx context.Context, turnID string) uint64 {
+	cps, err := m.s.repos.Checkpoints.ListForTurnTx(context.WithoutCancel(ctx), m.s.db.SQL(), turnID)
+	if err != nil {
+		return 0
+	}
+	for _, cp := range cps {
+		if cp.Stage != agent.StageTurnLimit {
+			continue
+		}
+		var st struct {
+			Turns uint64 `json:"turns"`
+		}
+		if json.Unmarshal([]byte(cp.State), &st) == nil {
+			return st.Turns
+		}
+	}
+	return 0
+}
+
+// MetaAgentName is the session metadata of a subagent started with a
+// name (the Agent tool's name parameter): what SendMessage's to takes.
+const MetaAgentName = "agent_name"
+
+// RosterReminderText is Claude Code 2.1.346's reminder at the start of a
+// child that has named siblings (capture cc-2.1.346/roster): the last
+// text block of its first user message.
+func RosterReminderText(names []string) string {
+	return ccprompt.Reminder("Other agents active in this session, addressable via SendMessage({to: name, message}): " + strings.Join(names, ", ") + ".")
+}
+
+// rosterReminder is the roster for the child childID of parentID: "main"
+// and the named agents of the same parent that are running, oldest
+// first; "" when there is no named one.
+func (m *AgentsModule) rosterReminder(ctx context.Context, parentID, childID string) string {
+	runs, err := m.runs.RunsByParentTx(ctx, m.s.db.SQL(), parentID)
+	if err != nil {
+		return ""
+	}
+	names := []string{"main"}
+	for _, r := range runs {
+		if r.ChildSessionID == childID || r.Status != sqlite.RunRunning {
+			continue
+		}
+		if sess, err := m.s.SessionGet(ctx, r.ChildSessionID); err == nil && sess.Metadata[MetaAgentName] != "" {
+			names = append(names, sess.Metadata[MetaAgentName])
+		}
+	}
+	if len(names) == 1 {
+		return ""
+	}
+	return RosterReminderText(names)
 }
