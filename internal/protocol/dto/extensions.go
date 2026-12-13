@@ -548,6 +548,9 @@ type PluginMarketplace struct {
 	InstallLocation string `json:"install_location"`
 	LastUpdated     string `json:"last_updated,omitempty"`
 	Description     string `json:"description,omitempty"`
+	// AutoUpdate: the marketplace is refreshed and its installed
+	// plugins updated at start-up (feature plugin_auto_update).
+	AutoUpdate bool `json:"auto_update,omitempty"`
 	// Error is set when the catalog cannot be read.
 	Error   string                 `json:"error,omitempty"`
 	Plugins []PluginMarketplaceRow `json:"plugins"`
@@ -570,6 +573,23 @@ type PluginMarketplaceRow struct {
 // PluginMarketplaceListResult is the result of plugin.marketplace.list.
 type PluginMarketplaceListResult struct {
 	Marketplaces []PluginMarketplace `json:"marketplaces"`
+	// AutoUpdated is the workspace's last start-up auto-update pass
+	// that updated plugins, for a minute after it ended.
+	AutoUpdated *PluginAutoUpdated `json:"auto_updated,omitempty"`
+}
+
+// PluginAutoUpdated tells what an auto-update pass updated (the
+// extensions.reloaded event of reason "plugin_autoupdate" carries the
+// same fields). Notice is Claude Code's text ("Plugin updated: <name>");
+// Suffix its dim tail: " · reloaded for this session" when the update
+// is in effect, " · Run /reload-plugins to apply" when it waits (the
+// prompt-cache gate). ID tells one pass from another.
+type PluginAutoUpdated struct {
+	ID      string   `json:"id"`
+	Plugins []string `json:"plugins"`
+	Notice  string   `json:"notice"`
+	Suffix  string   `json:"suffix"`
+	Applied bool     `json:"applied"`
 }
 
 // PluginMarketplaceResult is the result of plugin.marketplace.add,

@@ -148,7 +148,21 @@ func TestDiscoverAndMarketplacesTabs(t *testing.T) {
 		t.Fatal("update intent")
 	}
 	d.HandleAction(env, keymap.SelectAccept, "enter")
-	has("Source:       /m/gitmkt/.claude-plugin/marketplace.json", "Available:    3 plugins", "Browse plugins (3)", "Update marketplace (last updated 12/9/2026)", "Remove marketplace")
+	has("Source:       /m/gitmkt/.claude-plugin/marketplace.json", "Available:    3 plugins", "Browse plugins (3)", "Update marketplace (last updated 12/9/2026)", "Turn on auto-update", "Remove marketplace")
+	// The auto-update switch (Claude Code's "Turn on auto-update" /
+	// "Turn off auto-update"): the view stays and shows the new state.
+	d.HandleAction(env, keymap.SelectNext, "down")
+	d.HandleAction(env, keymap.SelectNext, "down")
+	_, cmd = d.HandleAction(env, keymap.SelectAccept, "enter")
+	if a, ok := cmd().(SetAutoUpdate); !ok || a.Name != "git-mkt" || !a.On {
+		t.Fatalf("auto-update intent %#v", cmd())
+	}
+	has("Turn off auto-update", "Remove marketplace")
+	_, cmd = d.HandleAction(env, keymap.SelectAccept, "enter")
+	if a, ok := cmd().(SetAutoUpdate); !ok || a.On {
+		t.Fatalf("auto-update intent %#v", cmd())
+	}
+	has("Turn on auto-update")
 	// Without a marketplace the dialog opens on Installed.
 	if e := New(List{}); e.Tabs.Index != tabInstalled {
 		t.Fatalf("empty dialog opens on tab %d", e.Tabs.Index)

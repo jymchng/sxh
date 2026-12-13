@@ -45,6 +45,13 @@ var Features = []string{
 	// and force, and answers held, cache_impact and warning (the
 	// prompt-cache gate of /reload-plugins).
 	"reload_cache_gate",
+	// plugin_auto_update: marketplaces with autoUpdate are refreshed and
+	// their plugins updated when a workspace's first session starts;
+	// plugin.marketplace.update takes auto_update, plugin.marketplace.list
+	// answers auto_update per marketplace and auto_updated, and
+	// extensions.reloaded of reason "plugin_autoupdate" carries the
+	// notice.
+	"plugin_auto_update",
 	// plugin_marketplaces: plugin.install, plugin.update and
 	// plugin.marketplace.list/add/remove/update; plugin ids
 	// ("name@marketplace") in plugin.list, plugin.enable, plugin.disable
@@ -439,7 +446,13 @@ func routes(s *server.Server) []server.RouteSpec {
 		{Method: methods.PluginMarketplaceUpdate, Transport: adm, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
 			SessionID string `json:"session_id"`
 			Name      string `json:"name"`
+			// AutoUpdate, when given, only records the marketplace's
+			// auto-update switch (feature plugin_auto_update).
+			AutoUpdate *bool `json:"auto_update"`
 		}) (any, error) {
+			if p.AutoUpdate != nil {
+				return m.PluginMarketplaceAutoUpdate(ctx, p.SessionID, p.Name, *p.AutoUpdate)
+			}
 			return m.PluginMarketplaceUpdate(ctx, p.SessionID, p.Name)
 		})},
 		{Method: methods.PluginValidate, Transport: adm, Handler: handler(s, func(_ context.Context, m *Module, p struct {

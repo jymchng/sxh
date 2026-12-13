@@ -394,6 +394,15 @@ func (m *Model) pluginIntent(msg tea.Msg) tea.Cmd {
 		})
 	case plugdlg.UpdateMarketplace:
 		return call(m, "plugin.marketplace.update", map[string]any{"session_id": m.sid(), "name": v.Name}, said("plugin.marketplace.update"))
+	case plugdlg.SetAutoUpdate:
+		// The Marketplaces switch "Turn on auto-update" / "Turn off
+		// auto-update": the dialog already shows the new state.
+		return call(m, "plugin.marketplace.update", map[string]any{"session_id": m.sid(), "name": v.Name, "auto_update": v.On}, func(m *Model, _ struct{}, err error) tea.Cmd {
+			if err != nil {
+				return m.pluginReload(rpcText(err), theme.Error)
+			}
+			return nil
+		})
 	case plugdlg.RemoveMarketplace:
 		return call(m, "plugin.marketplace.remove", map[string]any{"session_id": m.sid(), "name": v.Name}, said("plugin.marketplace.remove"))
 	case plugdlg.Refresh:

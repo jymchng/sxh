@@ -135,6 +135,9 @@ type Module struct {
 	// announced dedupes mcp.server_approval_required per session
 	// ("session\x00server\x00fingerprint").
 	announced map[string]bool
+	// autoUpdate is the start-up plugin auto-update pass per workspace
+	// (plugin_autoupdate.go).
+	autoUpdate map[string]*autoUpdateState
 	// pluginMCP is the plugin MCP server set in effect per snapshot key
 	// (reload_hold.go: the prompt-cache gate of /reload-plugins).
 	pluginMCP map[string]*pluginMCPState
@@ -628,6 +631,7 @@ func (m *Module) viewFor(ctx context.Context, sessionID, workspace string, sessi
 		}
 		m.sessions[key][sessionID] = true
 		m.mu.Unlock()
+		m.autoUpdateOnce(ctx, sessionID, workspace) // plugin_autoupdate.go
 		for _, k := range left {
 			// Its stdio processes of the old set end.
 			m.pool.DropSessionKey(mcp.SessionKey(k, owner))

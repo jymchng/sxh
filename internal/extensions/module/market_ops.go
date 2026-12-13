@@ -347,6 +347,7 @@ func (m *Module) PluginMarketplaceList(ctx context.Context, sessionID string) (d
 		row := dto.PluginMarketplace{
 			Name: name, Source: k.Source.Source, SourceLabel: k.Source.Label(), InstallLocation: k.InstallLocation,
 			LastUpdated: k.LastUpdated, Plugins: []dto.PluginMarketplaceRow{},
+			AutoUpdate: mk.AutoUpdates(name, k),
 		}
 		man, _, err := mk.Catalog(name)
 		if err != nil {
@@ -367,7 +368,29 @@ func (m *Module) PluginMarketplaceList(ctx context.Context, sessionID string) (d
 		}
 		res.Marketplaces = append(res.Marketplaces, row)
 	}
+	if sessionID != "" {
+		if sess, err := m.app.SessionGet(ctx, sessionID); err == nil {
+			res.AutoUpdated = m.pendingAutoUpdate(sess.WorkspacePath)
+		}
+	}
 	return res, nil
+}
+
+// PluginMarketplaceAutoUpdate implements plugin.marketplace.update with
+// auto_update: the marketplace's auto-update switch is recorded
+// (Claude Code's "Turn on auto-update" / "Turn off auto-update").
+func (m *Module) PluginMarketplaceAutoUpdate(ctx context.Context, sessionID, name string, on bool) (dto.PluginMarketplaceResult, error) {
+	if strings.TrimSpace(name) == "" {
+		return dto.PluginMarketplaceResult{}, invalid("name is required with auto_update")
+	}
+	mk, _, err := m.marketOfSession(ctx, sessionID)
+	if err != nil {
+		return dto.PluginMarketplaceResult{}, err
+	}
+	if err := mk.SetAutoUpdate(name, on); err != nil {
+		return dto.PluginMarketplaceResult{}, marketErr(err)
+	}
+	return dto.PluginMarketplaceResult{Name: name}, nil
 }
 
 // PluginMarketplaceAdd implements plugin.marketplace.add. A relative

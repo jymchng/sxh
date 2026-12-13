@@ -176,6 +176,11 @@ type (
 	// plugin.marketplace.update and .remove.
 	UpdateMarketplace struct{ Name string }
 	RemoveMarketplace struct{ Name string }
+	// SetAutoUpdate asks for plugin.marketplace.update with auto_update.
+	SetAutoUpdate struct {
+		Name string
+		On   bool
+	}
 )
 
 var kindNouns = []struct{ kind, noun string }{

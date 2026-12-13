@@ -46,6 +46,7 @@ Methods, events, tools and capability strings of the extensions area
 | `agent_view_notifications` | `hooks.notify`: the agents view's `agent_needs_input` and `agent_completed` notifications (see [Notifications](#notifications)) |
 | `reload_plugin_counts` | `extensions.reload` counts `plugin_skills`, `plugin_hooks`, `plugin_mcp_servers`, `plugin_lsp_servers`, `plugin_errors` |
 | `reload_cache_gate` | `extensions.reload` params `hold_on_cache_impact`, `force`; result `held`, `cache_impact`, `warning` |
+| `plugin_auto_update` | marketplace auto-update: `plugin.marketplace.update` `auto_update`, `Marketplace.auto_update`, `plugin.marketplace.list` `auto_updated`, `extensions.reloaded` `auto_updated` |
 | `model_switch_confirm` | `session.configure {confirm_model_switch}` after a `PreModelSwitch` hook's `ask` (data `reason: "confirm_required"`) |
 | `hook_events_cc35` | the 35 hook events of Claude Code 2.1.337 with its matcher rules (below), and the durable `hook.message_display` |
 | `mcp_oauth` | `mcp.authenticate`, `mcp.complete_auth`, `mcp.clear_auth`; status `needs_auth`; `auth`, `auth_url`, `auth_error` in `MCPServerInfo` |
@@ -1284,18 +1285,38 @@ All but `plugin.marketplace.list` need the admin connection.
 | `plugin.marketplace.list` | `{session_id?}` | `{marketplaces: [Marketplace]}` |
 | `plugin.marketplace.add` | `{session_id?, source, scope?, sparse?}` — `source` is `owner/repo`, a git URL, a `marketplace.json` URL or a folder; `scope` `user` (default), `project` or `local` | `{name, scope, message}` |
 | `plugin.marketplace.remove` | `{session_id?, name}` | `{name, message, uninstalled}` — its plugins are uninstalled |
-| `plugin.marketplace.update` | `{session_id?, name?}` (every marketplace without `name`) | `{message, updated}` |
+| `plugin.marketplace.update` | `{session_id?, name?, auto_update?}` (every marketplace without `name`). With `auto_update` (feature `plugin_auto_update`; `name` required) the call only records the marketplace's auto-update switch in `known_marketplaces.json` and answers `{name}` | `{message, updated}` |
 | `plugin.install` | `{session_id?, plugin, scope?}` — `plugin` is `name` or `name@marketplace` | `{id, scope, version, already?, dir, message, dependencies?, unresolved?}` |
 | `plugin.update` | `{session_id?, plugin, scope?}` | `{id, scope, version, old_version?, already?, message}` |
 
 `Marketplace`: `{name, source, source_label, install_location,
-last_updated?, description?, error?, plugins: [{id, name, description?,
+last_updated?, description?, auto_update?, error?, plugins: [{id, name, description?,
 version?, category?, author?, installed, scope?}]}`. `message` is Claude
 Code's line for the outcome (`Successfully installed plugin:
 alpha@git-mkt (scope: user)`); errors carry Claude Code's text.
 `plugin.list` returns the same `marketplaces` list beside `plugins`, so
 one call fills the `/plugin` dialog. An installed plugin is enabled in
 the settings file of its scope (`enabledPlugins`), as Claude Code does.
+
+**Auto-update** (feature `plugin_auto_update`, Claude Code's marketplace
+`autoUpdate`). A marketplace auto-updates when the settings entry that
+declares it says so (`extraKnownMarketplaces.<name>.autoUpdate`, or its
+alias `additionalMarketplaces`), else when its `known_marketplaces.json`
+record does (`autoUpdate`, set by `plugin.marketplace.update {name,
+auto_update}`); otherwise it does not. When the first session of a
+workspace appears, the daemon refreshes those marketplaces in the
+background and updates their plugins installed for the workspace.
+`DISABLE_AUTOUPDATER` switches the pass off unless
+`FORCE_AUTOUPDATE_PLUGINS` is set. When plugins were updated, the
+workspace's sessions get `extensions.reloaded` with `reason:
+"plugin_autoupdate"` and `auto_updated: {id, plugins, notice, suffix,
+applied}`: `notice` is Claude Code's text (`Plugin updated: <name>`,
+`Plugins updated: A and B`, `Plugins updated: N plugins`) and `suffix`
+its dim tail, ` · reloaded for this session` when the update is in
+effect (`applied`) or ` · Run /reload-plugins to apply` when the
+prompt-cache gate of `extensions.reload` holds it. For a minute after
+the pass, `plugin.marketplace.list {session_id}` answers the same object
+as `auto_updated`, for a client that attached after the event.
 
 ### Plugin dependencies
 
