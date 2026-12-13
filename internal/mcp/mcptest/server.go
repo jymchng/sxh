@@ -37,6 +37,7 @@ func MaybeServeStdio() {
 	s.Extended = strings.Contains(mode, "extended")
 	s.Channel = strings.Contains(mode, "channel")
 	s.ChannelPermission = strings.Contains(mode, "channelperm")
+	s.NoListChanged = strings.Contains(mode, "nolistchanged")
 	s.Modern = strings.Contains(mode, "modern")
 	if strings.Contains(mode, "skills") {
 		s.Skills = DefaultSkills()
@@ -149,6 +150,9 @@ type Server struct {
 	// "deny", no answer when one holds "silent", "allow" otherwise. A
 	// preview holding "upper" is answered with the id in upper case.
 	ChannelPermission bool
+	// NoListChanged makes the server declare "tools": {} (no
+	// listChanged); it still sends notifications/tools/list_changed.
+	NoListChanged bool
 	// PermissionRequests are the permission_request params received.
 	PermissionRequests []json.RawMessage
 	// ClientCaps is the capabilities object of the client's initialize.
@@ -482,6 +486,9 @@ func (s *Server) handleLegacy(req request) *response {
 			"tools":     map[string]any{"listChanged": true},
 			"prompts":   map[string]any{},
 			"resources": map[string]any{},
+		}
+		if s.NoListChanged {
+			caps["tools"] = map[string]any{}
 		}
 		if s.Channel {
 			caps["experimental"] = map[string]any{"claude/channel": map[string]any{}}

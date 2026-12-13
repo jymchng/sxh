@@ -164,7 +164,7 @@ func (t *httpTransport) send(ctx context.Context, msg []byte) error {
 		return err
 	}
 	if len(body) > maxMessageBytes {
-		return fmt.Errorf("mcp: server message exceeds %d bytes", maxMessageBytes)
+		return errResponseTooLarge
 	}
 	if len(bytes.TrimSpace(body)) > 0 {
 		t.handle(body)
@@ -196,7 +196,7 @@ func readSSEEvents(r io.Reader, handle func(event string, data []byte)) error {
 		data, event, hasData = nil, "", false
 	}
 	for {
-		line, err := readLine(br, maxMessageBytes)
+		line, err := readLine(br, maxMessageBytes, errEventTooLarge)
 		s := strings.TrimRight(string(line), "\r\n")
 		switch {
 		case len(line) == 0 && err != nil:

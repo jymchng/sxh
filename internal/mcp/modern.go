@@ -353,6 +353,9 @@ func (c *Client) listen(subs map[string]any) {
 // and streamable HTTP servers with server/discover first. Any other
 // value is ignored with a warning.
 func negotiationAuto() bool {
+	if SDKGeneration() == "v1" {
+		return false // the older handshake
+	}
 	switch v := strings.TrimSpace(os.Getenv("MCP_PROTOCOL_NEGOTIATION")); v {
 	case "legacy":
 		return false

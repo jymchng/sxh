@@ -740,11 +740,11 @@ again (a resumed session).
 |---|---|---|
 | `PreToolUse` | agent-loop `BeforeToolCall`, before the permission check. A `Monitor` call with a `command` also runs the hooks whose matcher matches `Bash` (and not `Monitor`) with `tool_name: "Bash"`: a monitor command is a shell command (Claude Code fires `Bash` hooks for Monitor; BG-15) | the call is denied: the tool does not run, the model gets the reason as an error tool result (`data.blocked_by = "hook"`), and `hook.executed {blocked: true, tool, call_id}` records it durably |
 | `PostToolUse` | `AfterToolCall`; `tool_response` is the tool's own result object as Claude Code gives it (Bash `{stdout, stderr, interrupted, …}`, Read `{type, file}`, AskUserQuestion `{questions, answers, annotations?}`, the text for other tools), `duration_ms` | the reason (`PostToolUse:<Tool> hook blocking error from command: …`) and any additional context (`PostToolUse:<Tool> hook additional context: …`) are appended to the result the model sees; `updatedToolOutput` replaces the result; `continue: false` ends the turn after the call |
-| `UserPromptSubmit` | turn-start hook of every turn: user turns, and once per automatic input (monitor event or end, process exit, agent completion, scheduled prompt, peer message; BG-21). For an automatic input the payload's `source` is its trigger (`monitor_event`, `monitor_ended`, `process_exit`, `schedule`, …) or its turn source; a typed prompt has no `source` | the turn ends `CANCELLED` with error `blocked: <reason>`; nothing reaches the model |
+| `UserPromptSubmit` | turn-start hook of every turn: user turns, and once per automatic input (monitor event or end, process exit, agent completion, scheduled prompt, peer message; BG-21). For an automatic input the payload's `source` is its trigger (`monitor_event`, `monitor_ended`, `process_exit`, `schedule`, …) or its turn source; a typed prompt has no `source` | the turn ends `CANCELLED`; nothing reaches the model. The error is Claude Code's text: `UserPromptSubmit operation blocked by hook:\n<reason>\n\nOriginal prompt: <prompt>`, the reason of an exit code 2 being `[<command>]: <stderr>` and of a JSON `decision: "block"` its `reason` (default `Blocked by hook`). `hookSpecificOutput.suppressOriginalPrompt: true` and a command turn leave out the `Original prompt` part. `continue: false` reads `Operation stopped by hook: <stopReason>` |
 | `Stop` | `OnTurnEnd` of a session that is not a subagent; `stop_hook_active` is true when the ending turn was started by a blocking `Stop` hook | when the turn completed, the session continues: `Stop hook feedback:\n[<command>]: <message>` is queued as its next input (source `system`, turn metadata `stop_hook_blocks` = blocks in a row). After `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP` (default 8; `SXH_STOP_HOOK_BLOCK_CAP` wins; ≤ 0 = no cap) blocks in a row the block is overridden and the durable `hook.stop_overridden {turn_id, blocks, message}` carries Claude Code's warning. A cancelled or failed turn is never continued |
 | `SubagentStart` | turn-start hook of every start of a subagent session, as in Claude Code: its first turn and each turn that resumes it (not a turn a blocking `SubagentStop` hook started); matcher subject and `agent_type` are the agent type, `agent_id` the child session, `session_id` the parent. No `SessionStart` runs for a subagent | none; stdout / additional context goes to the subagent once, and again when a compaction dropped it from its history (a resumed subagent that still holds it is not told twice) |
 | `SubagentStop` | `OnTurnEnd` of a subagent session (instead of `Stop`); `agent_id`, `agent_type`, `agent_transcript_path`, `last_assistant_message`, `background_tasks` and `session_crons` (the parent's and the child's own, as for `Stop`); `stop_hook_active` as for `Stop`. It also runs, without an agent type, when a side query of a session ends (`session.side_query`: a side question, a prompt suggestion, a recap), `agent_id` being the query id. There the hooks' answer (a block, `continue: false`, a stop reason, additional context) changes nothing, as in Claude Code 2.1.337, whose side agents run with a one-turn limit: a block ends at that limit and is discarded, and the answer is already written when the hooks run | when the child's turn completed, the subagent continues: `SubagentStop hook feedback:\n[<command>]: <message>` is queued as the child's next input (source `system`, turn metadata `stop_hook_blocks`) and its run stays open, so the parent gets the result of the continued turn (the foreground `Agent` result or one task notification; no second `subagent.started`). Same block cap and `hook.stop_overridden` (in the child) as `Stop` |
-| `SessionStart` | turn-start hook of the first turn of the session in this daemon run (`source`, also the matcher subject: `startup`, or `resume` when the session already has turns, i.e. after a daemon restart) | none; additional context joins the turn |
+| `SessionStart` | turn-start hook of the first turn of the session in this daemon run, and after each compaction (between `PreCompact` and `PostCompact`). `source`, also the matcher subject: `startup`; `resume` when the session already has turns (after a daemon restart); `fork` for a session made by `session.fork` (it carries the same resume fields); `clear` for the session that `/clear` started; `compact` after a compaction. `session_title` is sent when the session has a title, `model` for an interactive `startup` and for `compact` | none; additional context joins the turn (after a compaction: the next model call) |
 | `PermissionRequest` | listener on `permission.requested`, before `Notification`; matcher subject and `tool_name` are the tool, `tool_input` its input | exit 2 or `decision.behavior: "deny"` denies the request (note: the hook message); `hookSpecificOutput.decision.behavior: "allow"` approves it. Either decision is made by `hook:PermissionRequest` (`resolved_by`), and no `Notification` hook runs. Otherwise the prompt waits for a client |
 | `Notification` | see [Notifications](#notifications); the matcher subject is `notification_type` | none |
 | `SessionEnd` | listener on `session.archived`; `reason` (also the matcher subject) is `session.archive`'s `reason`: `clear`, `resume`, `logout`, `prompt_input_exit` or `other` (the default) | none |
@@ -786,6 +786,46 @@ run, the ephemeral `hook.progress` event carries the status line.
 Additional context from `UserPromptSubmit` and `SessionStart` is stored as
 a `context` item of the turn.
 
+The input of `PreToolUse`, `PostToolUse`, `PostToolUseFailure`,
+`PermissionRequest`, `PermissionDenied`, `Stop` and `SubagentStop` (the
+events that carry `effort`) also has, after `effort`, `"model": "<id>"`
+and `"context_window": {"context_window_size": <tokens>}`, the session's
+model and its context window (Claude Code 2.1.345; left out when the
+window is not known).
+
+`PostToolUse` of `AskUserQuestion` gives `tool_input` the answered
+object (`{questions, answers, annotations}`), and its `duration_ms` does
+not count the time the dialog waited for the person. `tool_response` of
+`Skill` is `{success, commandName}` (a forked skill adds `status:
+"forked"`, `agentId`, `result`), of `ScheduleWakeup` `{scheduledFor,
+clampedDelaySeconds, wasClamped}`.
+
+A hook's `hookSpecificOutput.terminalSequence` (an escape sequence for
+the user's terminal: a title, a notification, a bell) is passed on in
+the ephemeral `hook.terminal_sequence` event (feature
+`hook_terminal_sequence`); sxh-daemon has no terminal of its own.
+
+An `async` hook cannot block. When one of `PreToolUse`, `PostToolUse`
+or `PostToolUseFailure` exits with code 2, the model reads at its next
+request `<hook name> hook ran in the background and exited with code 2,
+so it didn't block anything. Its stderr: <stderr>` (a stderr over 10,000
+characters keeps 5,000 at each end). The reports of one request are
+joined by a blank line up to 30,000 characters; then `<N> more
+background hook reports were left out.` follows. Other exit codes tell
+the model nothing; a failed async hook writes its hook row with `"async":
+true`. The plain stdout of an async hook that exits 0 is not sent.
+
+A `prompt` hook on `Stop` reads the conversation within half the model's
+context window (the newest messages are kept; Claude Code's note
+`[Earlier conversation truncated to fit the hook evaluator's context
+window — N earlier messages omitted. …]` stands for the rest), and a
+quarter when the provider still answers that the prompt is too long.
+
+An `mcp_tool` hook with `onFailure: "block"` that cannot call its tool
+blocks with Claude Code's texts (`MCP hook <server>/<tool> failed: …`,
+the tool's own error text, or the invalid-output text), as a command
+hook's exit code 2 does.
+
 ## MCP
 
 ### Server names, tools and prompts
@@ -823,8 +863,13 @@ a `context` item of the turn.
   SSE and WebSocket servers always use `initialize`.
 - Connections do not block a turn (`MCP_CONNECTION_NONBLOCKING`, on by
   default): a turn starts the session's servers and waits at most
-  `MCP_CONNECT_TIMEOUT_MS` (5000) for them. While a server is still
-  connecting the model gets the `WaitForMcpServers` tool (input
+  `MCP_CONNECT_TIMEOUT_MS` (5000) for them; a print-mode session
+  (`-p`) holds its turn until each server has connected or failed, each
+  within the start-up timeout (`MCP_TIMEOUT`), as Claude Code does.
+  While a server is still connecting and tool search is off for the
+  model (`ENABLE_TOOL_SEARCH=false`, or a model without it; with tool
+  search on a late server's tools are found through `ToolSearch`, as in
+  Claude Code 2.1.346) the model gets the `WaitForMcpServers` tool (input
   `{servers?: string[]}`; it waits up to 5 s and reports `ready`,
   connected, failed, still connecting, needing authentication, disabled
   and unknown servers, as Claude Code does). With
@@ -1081,8 +1126,14 @@ goes on, and the call keeps running up to `mcp.background_timeout` (default
 When the call ends, a durable `mcp.task_ended` is recorded and its result
 reaches the model as an automatic input of the session (source `system`,
 metadata `trigger: "mcp_task"`, `mcp_task_id`, `mcp_server`): "MCP task
-mcpt_… (server/tool) completed after 2m31s. Result: …" (at most 16 KiB of
-result). The model can stop a task with the `mcp_task_stop {task_id}` tool,
+mcpt_… (server/tool) completed after 2m31s. Result: …". The result is
+whole up to 50,000 characters (the tool's
+`_meta["anthropic/maxResultSizeChars"]`, at most 500,000, when it sets
+one; then at most 100,000). A longer one is saved as
+`tool-results/mcp-task-result-<ms>-<6 hex>.txt` in the session's
+folder, and the input keeps its first characters, `… [truncated]` and
+`[The complete <N>-character output was saved to <path>; read or search
+it for the portion truncated above.]` (Claude Code 2.1.346). The model can stop a task with the `mcp_task_stop {task_id}` tool,
 offered only while the session has a running task. MCP tasks do not survive
 a daemon restart.
 
@@ -1118,9 +1169,46 @@ content
 dropped; values are XML-escaped; content is capped at 64 KiB. Claude Code's
 other gates (Anthropic provider only, organization policy, an approved
 plugin allow-list) do not apply to sxh, so listing the server is the
-opt-in. Channel permission relay (`notifications/claude/channel/permission`,
-answering permission prompts from the chat) is not implemented: it would
-let a server answer prompts without an approver attachment.
+opt-in.
+
+#### Channel permission relay
+
+Feature `channel_permission_relay` (owner decision OWN-029: as Claude
+Code). A channel server that also declares the experimental capability
+`claude/channel/permission` may answer the session's permission prompts,
+for example from a chat. Claude Code holds this behind a feature gate
+that is off by default; in sxh a server that declares the capability and
+is one of the session's channels takes part.
+
+- **Which servers.** Connected, declaring both `claude/channel` and
+  `claude/channel/permission`, not of the 2026-07-28 revision (it has no
+  server-to-client notifications outside a listen), and enabled as a
+  channel daemon-wide (`mcp.channels`) or for the session (`--channels`).
+- **Which prompts.** Every `permission.requested` of the session that no
+  `PermissionRequest` hook and no permission prompt tool answered,
+  except the tools that need the person at the terminal
+  (`AskUserQuestion`, `ExitPlanMode`, a tool whose
+  `requiresUserInteraction` is set).
+- **The request.** sxh-daemon sends each such server the notification
+  `notifications/claude/channel/permission_request` with
+  `{request_id, tool_name, description, input_preview}`: `request_id`
+  is five lower-case letters without `l` (random; never one of Claude
+  Code's blocked words), `description` the tool's description of the
+  call, `input_preview` the input as `{ key: <JSON>, … }` with long
+  values elided (a value over 3,500 code points keeps its first 2,000
+  and last 1,500 around `…<N> chars elided…`; 15,000 in all). Secrets
+  are redacted as in events.
+- **The answer.** The server sends
+  `notifications/claude/channel/permission` with
+  `{request_id, behavior}`, `behavior` being `allow` or `deny`; the id
+  is matched without regard to case. `allow` approves this one call (no
+  rule is saved); `deny` refuses it with the note `Denied via channel
+  <server>`, which the model reads as the user's words, and the turn
+  goes on. The approval's `resolved_by` is `channel:<server>`.
+- **Races.** The prompt stays open for the clients: the first answer
+  wins, whoever gives it. An answer for an approval already decided, an
+  unknown id, an answer from a server the request was not sent to, and
+  a second answer are ignored. At most 512 requests wait at a time.
 
 ## Plugins
 
@@ -1470,6 +1558,7 @@ when there is none; a `SessionStart` hook of a resumed session has
 
 | Event | Durability | Payload |
 |---|---|---|
+| `hook.terminal_sequence` | ephemeral | `{sequence, event, turn_id?}` — a hook's `hookSpecificOutput.terminalSequence`: the client that owns the terminal writes `sequence` to it. `event` is the hook event. Feature `hook_terminal_sequence` |
 | `hook.stop_overridden` | durable | `{turn_id, blocks, message}` — `Stop` hooks blocked the end of a turn more times in a row than `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP` allows; the block was overridden. `message` is Claude Code's warning. |
 | `hook.rewake_held` | durable | `{hook_event, command, limit, message}` — `asyncRewake` hooks woke the session more than `limit` times in a row (`CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`, default 8); this wake-up and the next ones start no turn, and their text waits for the model's next request. Recorded once per hold. `message` is Claude Code's notification text. See [asyncRewake wake-ups](#asyncrewake-wake-ups) |
 | `hook.message_display` | durable | `{item_id, turn_id, display_content}` — a `MessageDisplay` hook's text for an assistant message, shown instead of it (display only) |
@@ -1539,8 +1628,9 @@ The module is the application module `"extensions"`
 - MCP: no sampling; the stdio version probe runs on the connection
   itself, not on a disposable sibling process as in Claude Code;
   `ReadMcpResourceDirTool` answers "Directory listing is not enabled in
-  this build." as Claude Code 2.1.339 does; no channel permission relay;
-  no confidential OAuth clients (a pre-registered client secret).
+  this build." as Claude Code 2.1.339 does; the channel permission relay
+  does not carry Claude Code's `tool_kind`, `mcp_server` and `mcp_skill`
+  fields of an MCP skill's prompt; no confidential OAuth clients (a pre-registered client secret).
 - Plugins: no dependency resolution between plugins, no `plugin eval`,
   and none of Claude Code's built-in plugins or its Anthropic directory
   (nothing is fetched from Anthropic).

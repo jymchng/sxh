@@ -688,6 +688,11 @@ func (f *Flow) decide(q url.Values) (callbackResult, error) {
 	switch {
 	case q.Get("state") != f.state:
 		return res, errStateMismatch
+	case f.issuerMismatch(q):
+		// RFC 9207: the response names another authorization server
+		// than the one the sign-in went to.
+		res.detail = "issuer mismatch"
+		res.err = fmt.Errorf("Issuer mismatch in authorization response (expected %s, received %s)", f.meta.Issuer, q.Get("iss"))
 	case q.Get("error") != "":
 		msg := q.Get("error")
 		res.detail = msg + ": " + q.Get("error_description")
@@ -707,6 +712,47 @@ func (f *Flow) decide(q url.Values) (callbackResult, error) {
 	}
 	return res, nil
 }
+
+// issuerMismatch checks the redirect's iss parameter (RFC 9207) against
+// the issuer of the authorization server's metadata: a response that
+// names another issuer ends the sign-in (Claude Code 2.1.346's v2 MCP
+// client). With MCP_SDK_GENERATION=v1 the mismatch is only logged, as
+// Claude Code's v1 client did not check it. A response without iss
+// passes: Claude Code refuses only a wrong one.
+func (f *Flow) issuerMismatch(q url.Values) bool {
+	iss := q.Get("iss")
+	if iss == "" || f.meta.Issuer == "" || iss == f.meta.Issuer {
+		return false
+	}
+	if SDKGeneration() == "v1" {
+		fmt.Fprintf(os.Stderr, "Issuer mismatch in authorization response (expected %s, received %s). Sign-in continues: the selection of the v1 MCP client turns this check off.\n", f.meta.Issuer, iss)
+		return false
+	}
+	return true
+}
+
+// SDKGeneration is MCP_SDK_GENERATION: "v2" (the default) or "v1".
+// Claude Code 2.1.346 has only its v2 client; "v1" keeps the older
+// handshake (initialize without the server/discover probe) and the
+// relaxed sign-in checks. Any other value is ignored with a warning.
+func SDKGeneration() string {
+	switch v := strings.TrimSpace(os.Getenv("MCP_SDK_GENERATION")); v {
+	case "", "v2":
+		return "v2"
+	case "v1":
+		warnSDKv1.Do(func() {
+			fmt.Fprintln(os.Stderr, "The v1 MCP client was selected, but this build has only the v2 client. It uses the older handshake and relaxed sign-in checks.")
+		})
+		return "v1"
+	default:
+		warnSDKGeneration.Do(func() {
+			fmt.Fprintf(os.Stderr, "MCP_SDK_GENERATION=%s is invalid; expected 'v1' or 'v2' \u2014 ignoring\n", v)
+		})
+		return "v2"
+	}
+}
+
+var warnSDKv1, warnSDKGeneration sync.Once
 
 // deliver hands the redirect's query to Wait.
 func (f *Flow) deliver(q url.Values) error {

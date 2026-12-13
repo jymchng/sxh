@@ -54,6 +54,8 @@ func TestWaitForMcpServers(t *testing.T) {
 	e := newEnv(t, envOpts{configure: func(c *config.Config) {
 		c.MCP.Servers = map[string]config.MCPServer{"late": modernServerConfig("slowstart")}
 		c.MCP.ConnectWait = config.Duration(50 * time.Millisecond)
+		// Offered only when tool search is off (Claude Code 2.1.346).
+		c.MCP.ToolSearch = "false"
 		allowMCP(c)
 	}})
 	sid := e.session(e.c, "admin")
@@ -73,5 +75,26 @@ func TestWaitForMcpServers(t *testing.T) {
 	}
 	if txt := reqText(reqs[1]); !strings.Contains(txt, "ready: true") || !strings.Contains(txt, "Connected (their tools are now available — call them directly): late") {
 		t.Fatalf("wait result = %s", txt)
+	}
+}
+
+// TestWaitForMcpServersNotOfferedWithToolSearch (08-mcp, probed on
+// Claude Code 2.1.346): with tool search on, a server still connecting
+// does not bring WaitForMcpServers into the tools.
+func TestWaitForMcpServersNotOfferedWithToolSearch(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, envOpts{configure: func(c *config.Config) {
+		c.MCP.Servers = map[string]config.MCPServer{"late": modernServerConfig("slowstart")}
+		c.MCP.ConnectWait = config.Duration(50 * time.Millisecond)
+		c.MCP.ToolSearch = "true"
+		allowMCP(c)
+	}})
+	sid := e.session(e.c, "admin")
+	e.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"done"}})
+	if tr := e.run(e.c, sid, "hello"); tr.Status != "COMPLETED" {
+		t.Fatalf("turn = %+v", tr)
+	}
+	if names := toolNames(e.d.Fake().Requests()[0]); contains(names, "WaitForMcpServers") {
+		t.Fatalf("tools = %v", names)
 	}
 }
