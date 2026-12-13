@@ -200,7 +200,7 @@ var Aliases = []Alias{
 	{"SXH_SUBPROCESS_ENV_SCRUB", "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB", Read, "strip the model and cloud provider credentials (and the providers api_key_env variables) from the environment of shell commands, hooks and MCP servers"},
 	{"SXH_SHELL", "CLAUDE_CODE_SHELL", Read, "the shell of Bash commands; CLAUDE_CODE_SHELL takes only bash or zsh, SXH_SHELL any shell"},
 	{"SXH_TMPDIR", "CLAUDE_CODE_TMPDIR", Read, "temporary directory of sxh and of the processes it starts (becomes TMPDIR)"},
-	{"SXH_DEBUG_LOGS_DIR", "CLAUDE_CODE_DEBUG_LOGS_DIR", Read, "folder of the --debug logs (default <config dir>/debug)"},
+	{"SXH_DEBUG_LOGS_DIR", "CLAUDE_CODE_DEBUG_LOGS_DIR", Read, "path of the --debug log file, despite the name (default <config dir>/debug/<time>-<pid>.txt)"},
 	{"SXH_PLUGIN_DIRS", "CLAUDE_CODE_PLUGIN_DIRS", Read, "more plugin folders for the session, as --plugin-dir (PATH-style list)"},
 	{"SXH_PLUGIN_DIR_WATCH", "CLAUDE_CODE_PLUGIN_DIR_WATCH", Read, "1: a long-lived headless session watches its --plugin-dir folders and reloads their hooks modules"},
 	{"SXH_HOOKS_SAME_THREAD", "CLAUDE_CODE_HOOKS_SAME_THREAD", Read, "accepted for parity: hooks modules always run on their own goroutine (Claude Code's hooks worker)"},

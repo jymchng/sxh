@@ -124,6 +124,26 @@ func (e *usageError) Error() string { return e.msg }
 
 func usagef(format string, args ...any) error { return &usageError{msg: fmt.Sprintf(format, args...)} }
 
+// movedCommands are the words Claude Code 2.1.346 answers with the
+// command that took their place instead of starting a session (live:
+// `claude login`, `claude logout`, also with more words after them;
+// `status`, `help` and `code` still start a session at a terminal).
+var movedCommands = map[string]string{"login": "auth login", "logout": "auth logout"}
+
+// stdoutIsTerminal reports whether stdout is a terminal (a variable for
+// the tests).
+var stdoutIsTerminal = func() bool { return isatty.IsTerminal(os.Stdout.Fd()) }
+
+// crossGlyph is the cross of the unknown-command answer: Claude Code's
+// figures.cross, "✘", and "×" on the Linux console (TERM=linux), which
+// has no such glyph (live 2.1.346, both).
+func crossGlyph() string {
+	if os.Getenv("TERM") == "linux" {
+		return "×"
+	}
+	return "✘"
+}
+
 // parseFlags parses the arguments of `sxh [options] [prompt]` (no
 // subcommand). Help and the version go to out; a wrong command line is
 // returned as an error whose text is the message to print.
@@ -191,9 +211,19 @@ func optionsOf(p *cmdline.Parsed, out io.Writer) (*options, error) {
 	}
 	if !o.print && len(p.Args) > 0 {
 		// A first word one letter away from a subcommand is a typo, not
-		// a prompt (Claude Code 2.1.339, captured: `claude updat`).
-		if near := rootCommand().NearCommand(p.Args[0]); near != "" {
-			return nil, usagef("× unknown command %q\n  └ Did you mean sxh %s?\n\nRun sxh --help to list commands, or sxh -p %q to send as a prompt.", p.Args[0], near, p.Args[0])
+		// a prompt (Claude Code 2.1.339, captured: `claude updat`); so
+		// are `login` and `logout`, which name `auth login` and `auth
+		// logout` (Claude Code 2.1.345; live 2.1.346).
+		near := ""
+		if stdoutIsTerminal() {
+			// Not at a terminal the word gets removedWord's notice.
+			near = movedCommands[p.Args[0]]
+		}
+		if near == "" {
+			near = rootCommand().NearCommand(p.Args[0])
+		}
+		if near != "" {
+			return nil, usagef("%s unknown command %q\n  └ Did you mean sxh %s?\n\nRun sxh --help to list commands, or sxh -p %q to send as a prompt.", crossGlyph(), p.Args[0], near, p.Args[0])
 		}
 	}
 	o.role = "approver"

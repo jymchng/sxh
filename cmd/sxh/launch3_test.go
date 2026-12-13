@@ -14,15 +14,39 @@ import (
 // as Claude Code 2.1.339 refuses it (`claude updat`, captured); a word
 // further away, a phrase and anything under -p stay prompts.
 func TestMistypedSubcommand(t *testing.T) {
+	t.Setenv("TERM", "xterm-256color")
 	_, err := parseFlags([]string{"mcpp"}, io.Discard)
-	want := "× unknown command \"mcpp\"\n  └ Did you mean sxh mcp?\n\nRun sxh --help to list commands, or sxh -p \"mcpp\" to send as a prompt."
+	want := "✘ unknown command \"mcpp\"\n  └ Did you mean sxh mcp?\n\nRun sxh --help to list commands, or sxh -p \"mcpp\" to send as a prompt."
 	if err == nil || err.Error() != want {
 		t.Fatalf("mcpp: %v", err)
 	}
 	if _, err := parseFlags([]string{"Agent", "now"}, io.Discard); err == nil || !strings.Contains(err.Error(), "Did you mean sxh agents?") {
 		t.Fatalf("Agent now: %v", err)
 	}
-	for _, args := range [][]string{{"hello"}, {"mcpp servers please"}, {"-p", "mcpp"}, {"fix the mc"}} {
+	// D345-35: login and logout name auth login and auth logout, at a
+	// terminal (elsewhere removedWord answers them).
+	if _, err := parseFlags([]string{"login"}, io.Discard); err != nil {
+		t.Errorf("login, not at a terminal: %v", err)
+	}
+	oldTTY := stdoutIsTerminal
+	stdoutIsTerminal = func() bool { return true }
+	defer func() { stdoutIsTerminal = oldTTY }()
+	for _, w := range []string{"login", "logout"} {
+		want := "✘ unknown command \"" + w + "\"\n  └ Did you mean sxh auth " + w + "?\n\nRun sxh --help to list commands, or sxh -p \"" + w + "\" to send as a prompt."
+		for _, args := range [][]string{{w}, {w, "now"}} {
+			if _, err := parseFlags(args, io.Discard); err == nil || err.Error() != want {
+				t.Errorf("%q: %v", args, err)
+			}
+		}
+		if _, err := parseFlags([]string{"-p", w}, io.Discard); err != nil {
+			t.Errorf("-p %s: %v", w, err)
+		}
+	}
+	t.Setenv("TERM", "linux")
+	if _, err := parseFlags([]string{"login"}, io.Discard); err == nil || !strings.HasPrefix(err.Error(), "× unknown command") {
+		t.Errorf("TERM=linux: %v", err)
+	}
+	for _, args := range [][]string{{"status"}, {"hello"}, {"mcpp servers please"}, {"-p", "mcpp"}, {"fix the mc"}} {
 		if _, err := parseFlags(args, io.Discard); err != nil {
 			t.Errorf("%q: %v", args, err)
 		}
