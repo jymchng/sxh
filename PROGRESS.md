@@ -4,6 +4,18 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-13 20:45 — gap wave 2 merged; v0.1.89 in main ci
+
+- Merged into dev: W2-C (OWN-048 slash commands in linear mode; OWN-053 editor; OWN-054), W2-A (OWN-045 MCP skill versions, x-mcp-header, cursor file), W2-B (OWN-046 early send, OWN-051/056 raise for load in print/SDK sessions, D346-12 matching), W2-D (OWN-050 failed --bg launches, 01:104 IDE selection, OWN-047/055 grant notice probed and left out). Only CHANGELOG conflicted.
+- Checks on the merged tree all pass:
+  - gofmt; build on Linux and darwin; `go vet ./...`; ARCH-01.
+  - Unit packages: permissions, mcp, runtime/agent, history, tui/composer, dialogs, transcript, linear, plugins, settings, agents, homestore, tools.
+  - Larger packages: extensions/module, application, server, cmd/sxh, internal/cli, tui/app.
+  - tests/tui: linear, hub title, workflows.
+  - New captures scrub-checked.
+- Owner decisions OWN-053..058 recorded. The wave-2 worktrees are removed.
+- v0.1.89 pushed to main; the tag waits for main ci.
+
 ## 2026-12-13 17:40 — v0.1.88 released
 
 - Main ci passed on attempt 1: run 49132960209, commit 41cb23bd. The commit before it, ab13bdb4, had failed only TestAsyncAgentStallWatchdog: the module's real-time stall loop raced the test's own clock. The test now pauses that loop.
