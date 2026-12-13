@@ -75,6 +75,15 @@ func TestUnknownModelLine(t *testing.T) {
 	if got := unknownModelLine(ml); got != `sxh doesn't recognize the model "gpt-9-nova", so its context window is unknown. /model in an interactive session lists the models.` {
 		t.Fatalf("line %q", got)
 	}
+	// The daemon says which window it assumes: Claude Code's line.
+	ml.Session.AssumedContextWindow = 1000000
+	if got := unknownModelLine(ml); got != `sxh doesn't recognize the model "gpt-9-nova", so it assumes a context window of 1m tokens. Update sxh, or see `+modelWindowDocs+` to set the window.` {
+		t.Fatalf("assumed window: %q", got)
+	}
+	ml.Session.AssumedContextWindow = 200000
+	if got := unknownModelLine(ml); !strings.Contains(got, "a context window of 200k tokens.") {
+		t.Fatalf("assumed window: %q", got)
+	}
 	for _, m := range []string{"gpt-6-luna", "luna", ""} {
 		ml.Session.Model = m
 		if got := unknownModelLine(ml); got != "" {

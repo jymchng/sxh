@@ -1361,8 +1361,8 @@ func sortedKeys[V any](m map[string]V) []string {
 // warnUnknownModel prints print mode's line for a session model its
 // provider's list does not name, as Claude Code 2.1.339 does on stderr
 // (`Claude Code doesn't recognize the model "X", so it assumes a context
-// window of 1m tokens. …`, captured). sxh assumes no window, so the
-// line says that. A list still being fetched says nothing.
+// window of 1m tokens. …`, captured), with the window sxh-daemon says it
+// assumes. A list still being fetched says nothing.
 func (r headlessRun) warnUnknownModel(ctx context.Context) {
 	var ml client.ModelList
 	if r.link.Call(ctx, "model.list", map[string]any{"session_id": r.sid}, &ml) != nil || ml.Session == nil {
@@ -1403,7 +1403,36 @@ func unknownModelLine(ml client.ModelList) string {
 	if !listed {
 		return ""
 	}
+	// Claude Code 2.1.337 (unknown-model notice): `Claude Code doesn't
+	// recognize the model "X", so it assumes a context window of 1m
+	// tokens. Update Claude Code, or see <docs> to set the window.`
+	if w := ml.Session.AssumedContextWindow; w > 0 {
+		return `sxh doesn't recognize the model "` + model + `", so it assumes a context window of ` + ccTokenCount(w) + ` tokens. Update sxh, or see ` + modelWindowDocs + ` to set the window.`
+	}
+	// An older sxh-daemon does not say what it assumes.
 	return `sxh doesn't recognize the model "` + model + `", so its context window is unknown. /model in an interactive session lists the models.`
+}
+
+// modelWindowDocs is where sxh's docs say how to give a model its
+// context window (Claude Code links its model-config page).
+const modelWindowDocs = "https://github.com/jymchng/sxh/blob/main/docs/configuration.md#a-whitelist-with-aliases"
+
+// ccTokenCount is Claude Code's compact number (1m, 200k, 1.5k), as the
+// TUI's ccTokens.
+func ccTokenCount(n int64) string {
+	if n < 1000 {
+		return strconv.FormatInt(n, 10)
+	}
+	r := int64(1000)
+	for _, unit := range "kmbt" {
+		i := (n*10 + r/2) / r
+		if i < 10000 {
+			s := strconv.FormatInt(i/10, 10) + "." + strconv.FormatInt(i%10, 10) + string(unit)
+			return strings.Replace(s, ".0", "", 1)
+		}
+		r *= 1000
+	}
+	return strconv.FormatInt(n, 10)
 }
 
 // promptSuggestion prints Claude Code's prompt_suggestion message after

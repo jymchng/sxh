@@ -98,6 +98,10 @@ type SessionModel struct {
 	ContextWindow int    `json:"context_window,omitempty"`
 	MaxOutput     int    `json:"max_output,omitempty"`
 	Priced        bool   `json:"priced"`
+	// AssumedContextWindow is the context window sxh-daemon assumes for
+	// a model its provider's list does not describe (0: a known model,
+	// or an older daemon).
+	AssumedContextWindow int64 `json:"assumed_context_window,omitempty"`
 	// KeyFingerprint is a short salted hash of the API key the session's
 	// provider sends now; KeyFingerprintAtStart the one the session
 	// began with (feature api_key_fingerprint). Never the key.
