@@ -717,10 +717,11 @@ Commands a–l against Claude Code 2.1.341, checked live side by side
 - **`/fast`** shows sxh's panel where Claude Code, with no account to
   ask, says `✘ Fast mode is currently unavailable` (owner decision:
   account checks stay unwired).
-- **`/ide`** in a terminal without an IDE: Claude Code tries to install
-  its VS Code extension (`code --install-extension anthropic.claude-code`)
-  and reports the failure; sxh has no extension of its own to install
-  and lists the IDEs it found (`No available IDEs detected`).
+- **IDE extension install** (`autoInstallIdeExtension`, OWN-037): sxh
+  installs Claude Code's extension as Claude Code does, but only when it
+  is missing. Claude Code also reinstalls it when the installed version
+  is older than Claude Code itself; sxh has no extension version of its
+  own to compare with (owner decision OWN-052, 2026-12-13).
 - **`/keybindings`** opens sxh's own template: its action names are
   sxh's (Claude Code's file is `~/.claude/keybindings.json`).
 - **`/config`** leaves out the account rows `Continue automatically at
@@ -1051,7 +1052,7 @@ Recorded in `docs/cc-parity/knowledge/08-mcp.md` (channel permission relay), [da
 - Where Claude Code's texts are joined (the description's paragraphs, the "[Subscription ended: …]" reasons, the notice that events wait), the joins are a best guess.
 - Not built: arguments sent as HTTP headers (`x-mcp-header` in an event type's `inputSchema`), and the file in which Claude Code keeps the cursors of subscriptions across restarts ("MCP event cursors: the file is full"). In sxh a subscription ends at a daemon restart, and its resume position is kept in memory for an hour.
 
-**Why:** the owner asked for the tool now (OWN-043); the provider and plan gates protect Anthropic's own service and accounts, which sxh does not have.
+**Why:** the owner asked for the tool now (OWN-043) and kept it on for every provider (OWN-049); the provider and plan gates protect Anthropic's own service and accounts, which sxh does not have.
 
 Recorded in `docs/cc-parity/knowledge/08-mcp.md` and [protocol/extensions.md](protocol/extensions.md#mcp-events).
 

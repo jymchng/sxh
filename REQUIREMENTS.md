@@ -19,6 +19,14 @@ the status in the same commit as the work that changes it.
 
 | ID | Date | Instruction | Status | Where |
 |---|---|---|---|---|
+| OWN-052 | 2026-12-13 | IDE extension auto-install: install only when missing; recorded as a difference (Claude Code reinstalls an extension older than itself). | done | differences-from-cc.md |
+| OWN-051 | 2026-12-13 | Honour `autoCompactRaisedForLoad` from `--settings` and flag settings, so the auto-compact raise and the `/context` "raised from N to M tokens" row can happen. | open | gap wave 2 |
+| OWN-050 | 2026-12-13 | `sxh --bg` with an option Claude Code refuses: match Claude Code (`backgrounded · <id>`, exit 0, then a background session failed before start with the error). | open | gap wave 2 |
+| OWN-049 | 2026-12-13 | McpEvents stays offered with every provider and on by default; recorded as a difference (Claude Code: Anthropic API only, off on Team/Enterprise). | done | differences-from-cc.md "MCP events" |
+| OWN-048 | 2026-12-13 | Linear mode: bring the client slash commands over to linear mode one by one, as Claude Code's screen-reader mode has them all (P7 report). | open | gap wave 2 |
+| OWN-047 | 2026-12-13 | Plugin grant notice (S346-20): one more interactive probe of 2.1.346, then build it as Claude Code shows it. | open | gap wave 2 |
+| OWN-046 | 2026-12-13 | holdsTools (OWN-032): build Claude Code's early send while the held PostToolUse hook runs, dropping the reply when the hook adds context or blocks. | open | gap wave 2 |
+| OWN-045 | 2026-12-13 | MCP skill version approval: build it as Claude Code (version hash, `Skill(name@sha256:…)` rules, the prompt and refusal texts, the load check). | open | gap wave 2 |
 | OWN-044 | 2026-12-13 | `/plan` sidebar of Claude Code 2.1.346 (S346-09): mimic it, writing the plan to a plan file with a Start prompt, without plan mode. | in progress | worktree-agent-gw-p6 |
 | OWN-043 | 2026-12-13 | Build Claude Code 2.1.346's McpEvents tool now (S346-06..08): the tool, the approval card, the notices and `disableMcpEvents`. | in progress | worktree-agent-gw-p1b |
 | OWN-042 | 2026-12-13 | MCP channel permission relay: add an off switch, a setting off by default, as Claude Code's `tengu_harbor_permissions` gate (amends OWN-029). | in progress | worktree-agent-gw-p1b |
