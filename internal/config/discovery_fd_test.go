@@ -1,9 +1,12 @@
+//go:build unix
+
 package config
 
 import (
 	"os"
 	"strconv"
 	"sync"
+	"syscall"
 	"testing"
 )
 
@@ -22,7 +25,14 @@ func TestKeyFromFileDescriptorAndAuthToken(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.Close()
-	t.Setenv(EnvAPIKeyFileDescriptor, strconv.Itoa(int(r.Fd())))
+	// readKeyFD takes the descriptor and closes it: hand it a duplicate,
+	// so r's own close (or finalizer) never closes a reused number.
+	fd, err := syscall.Dup(int(r.Fd()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Close()
+	t.Setenv(EnvAPIKeyFileDescriptor, strconv.Itoa(fd))
 	keyFDOnce = sync.Once{}
 	c := Default()
 	c.Providers = Providers{Registry: map[string]ProviderConfig{}}
