@@ -27,7 +27,7 @@ func TestPendingApprovalSurvivesAnotherAgentFinishing(t *testing.T) {
 		{Name: "child", Match: "^SIDECHILD", Steps: []fake.ScriptStep{{Text: []string{"child report"}, Hold: "side-child"}}},
 		{Name: "notice", Match: "<summary>Agent \"", Steps: []fake.ScriptStep{text("noted")}},
 	}})
-	sid := h.session("p", "controller")
+	sid := h.session("p", "admin")
 	tid := h.submit(sid, "launch")
 
 	var pending client.Approval
