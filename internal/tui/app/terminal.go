@@ -22,6 +22,35 @@ import (
 // output detection, the window title badge, OSC 9;4 progress,
 // notifications, per-session scroll memory and theme hot reload.
 
+// A hook's terminalSequence (05:92; Claude Code: "A terminal escape
+// sequence (e.g. OSC 9 / OSC 777 desktop-notification) for Claude Code
+// to emit on your behalf"): sxh-daemon has no terminal, so it sends the
+// checked sequence in the ephemeral event hook.terminal_sequence
+// {sequence, event, turn_id?} and the TUI, which owns the terminal,
+// writes it (term.HookSequence checks it again).
+func init() {
+	RegisterEventHook(func(m *Model, ev state.Event) tea.Cmd {
+		if ev.Type != eventHookTerminalSequence {
+			return nil
+		}
+		var p struct {
+			Sequence string `json:"sequence"`
+		}
+		if ev.Decode(&p) != nil {
+			return nil
+		}
+		seq := term.HookSequence(p.Sequence, m.o.Term.InTmux)
+		if seq == "" {
+			return nil
+		}
+		return tea.Raw(seq)
+	})
+}
+
+// eventHookTerminalSequence is the daemon's event for a hook's
+// terminalSequence (docs/protocol/extensions.md).
+const eventHookTerminalSequence = "hook.terminal_sequence"
+
 // blurFreeze is how long animations keep running after the terminal loses
 // focus (design §4.1).
 const blurFreeze = 2 * time.Second
