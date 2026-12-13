@@ -39,12 +39,30 @@ func TestMCPServedSkillLoads(t *testing.T) {
 	})
 	ctx := context.Background()
 	sid := e.session(e.c, "admin")
+	// A first turn connects the server (MCP.Blocking); its skills are
+	// listed once it is connected (slow on a loaded machine).
+	e.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"ok"}})
+	if got := e.run(e.c, sid, "hello"); got.Status != "COMPLETED" {
+		t.Fatalf("first turn = %+v", got)
+	}
 	e.d.Fake().SetSteps(
 		fake.ToolCallStep{CallID: "s1", Tool: "Skill", Args: json.RawMessage(`{"skill":"sk:greet-user","args":"Ada"}`)},
 		fake.TextStep{Chunks: []string{"done"}},
 		fake.ToolCallStep{CallID: "s2", Tool: "Skill", Args: json.RawMessage(`{"skill":"sk:greet-user","args":"Bob"}`)},
 		fake.TextStep{Chunks: []string{"done"}},
 	)
+	waitFor(t, "the MCP skill in the listing", func() bool {
+		l, err := e.c.SkillsList(ctx, sid)
+		if err != nil {
+			return false
+		}
+		for _, sk := range l.Skills {
+			if sk.Name == "sk:greet-user" {
+				return true
+			}
+		}
+		return false
+	})
 	tr, err := e.c.TurnSubmitWith(ctx, sid, "greet", client.SubmitOptions{})
 	if err != nil {
 		t.Fatal(err)
@@ -77,9 +95,10 @@ func TestMCPServedSkillLoads(t *testing.T) {
 		t.Fatalf("turn = %+v", got)
 	}
 	reqs := e.d.Fake().Requests()
-	if len(reqs) != 2 {
+	if len(reqs) != 3 {
 		t.Fatalf("requests = %d", len(reqs))
 	}
+	reqs = reqs[1:]
 	if sys := modelContext(reqs[0]); !strings.Contains(sys, "- sk:greet-user: Greet the user warmly.") {
 		t.Fatalf("skill index = %s", sys)
 	}
@@ -107,7 +126,7 @@ func TestMCPServedSkillLoads(t *testing.T) {
 	if got := e.run(e.c, sid, "again"); got.Status != "COMPLETED" {
 		t.Fatalf("second turn = %+v", got)
 	}
-	if txt := reqText(e.d.Fake().Requests()[3]); !strings.Contains(txt, "Greet Bob warmly.") {
+	if txt := reqText(e.d.Fake().Requests()[4]); !strings.Contains(txt, "Greet Bob warmly.") {
 		t.Fatalf("second skill body = %s", txt)
 	}
 }
