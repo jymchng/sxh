@@ -209,6 +209,16 @@ func (l Layout) Projects() string { return l.Join(ProjectsDir) }
 // Project is the folder of the project at path.
 func (l Layout) Project(path string) string { return l.Join(ProjectsDir, ProjectSlug(path)) }
 
+// ProjectNamed is the folder of the project at path for a session whose
+// environment names it (ProjectDirName): projects/<name> when name is
+// not empty, Project(path) otherwise.
+func (l Layout) ProjectNamed(path, name string) string {
+	if name != "" {
+		return l.Join(ProjectsDir, name)
+	}
+	return l.Project(path)
+}
+
 // Transcript is the transcript file of a session of the project at path.
 func (l Layout) Transcript(project, sessionID string) string {
 	return filepath.Join(l.Project(project), sessionID+".jsonl")
@@ -282,6 +292,31 @@ func (l Layout) LastCleanup() string { return l.Join(LastCleanupFile) }
 // maxSlug bounds a project folder name; longer paths keep their start
 // and end with a hash of the whole path.
 const maxSlug = 200
+
+// ProjectDirName checks a value of CLAUDE_CODE_PROJECT_DIR_NAME as
+// Claude Code 2.1.337 does (ECl): 1 to 64 letters, digits, "_" or "-",
+// and not a reserved Windows device name. It returns the name, or ""
+// for a value that is not accepted (the folder is then named after the
+// project path, ProjectSlug).
+func ProjectDirName(v string) string {
+	if v == "" || len(v) > 64 {
+		return ""
+	}
+	for _, r := range v {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '_', r == '-':
+		default:
+			return ""
+		}
+	}
+	switch l := strings.ToLower(v); {
+	case l == "con", l == "prn", l == "aux", l == "nul":
+		return ""
+	case len(l) == 4 && (strings.HasPrefix(l, "com") || strings.HasPrefix(l, "lpt")) && l[3] >= '0' && l[3] <= '9':
+		return ""
+	}
+	return v
+}
 
 // ProjectSlug is the folder name of a project path under projects/:
 // every character that is not a letter or a digit becomes "-", as Claude

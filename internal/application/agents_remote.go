@@ -287,6 +287,8 @@ func (m *AgentsModule) runRemoteTask(ctx context.Context, cc tools.CallContext, 
 		"child_session_id": child.ID, "subagent_type": def.Name, "background": true, "description": req.Description,
 		"status": "remote_launched", "isolation": "remote", "remote": remoteName, "remote_session_id": started.SessionID,
 		"worktree_branch": branch, "output_file": outFile, "base": base, "uncommitted_included": dirty,
+		// Claude Code's remote_launched result: {taskId, sessionUrl} (06:146).
+		"task_id": child.ID, "session_url": url + "#session=" + started.SessionID,
 	}
 	return tools.Result{Output: RemoteLaunchText(child.ID, remoteName, started.SessionID, url, outFile, branch), Data: data}, nil
 }

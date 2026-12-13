@@ -12,6 +12,7 @@ import (
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/lockfile"
+	"github.com/sxh-io/sxh/internal/procwrap"
 	"github.com/sxh-io/sxh/internal/server"
 )
 
@@ -53,6 +54,13 @@ func (r *restarter) handOver(ctx context.Context, drain time.Duration, env map[s
 	if err != nil {
 		return fmt.Errorf("cannot find this daemon's binary: %w", err)
 	}
+	// The successor starts under the corporate launcher when one is
+	// configured; a launcher that cannot be used refuses the restart and
+	// this daemon keeps serving.
+	argv, err := successorArgv(bin, os.Args[1:])
+	if err != nil {
+		return err
+	}
 	carried := r.app.CarriedKeyEnv()
 	for n := range env {
 		carried = append(carried, n)
@@ -76,7 +84,7 @@ func (r *restarter) handOver(ctx context.Context, drain time.Duration, env map[s
 		}
 	}()
 	succ, err := server.StartSuccessor(server.SuccessorSpec{
-		Binary: bin, Args: os.Args[1:], Env: server.MergeEnv(os.Environ(), env), CarriedEnv: carried,
+		Binary: argv[0], Args: argv[1:], Env: server.MergeEnv(os.Environ(), env), CarriedEnv: carried,
 		Stdout: os.Stdout, Stderr: os.Stderr,
 		Control: ctl, ControlPath: r.unix.Path(), Sessions: socks,
 	})
@@ -142,4 +150,11 @@ func acquireWhenFree(ctx context.Context, path string, limit time.Duration) (*lo
 		case <-time.After(25 * time.Millisecond):
 		}
 	}
+}
+
+// successorArgv is the command line of the daemon that takes over: this
+// daemon's own, under the corporate launcher when one is configured
+// (processWrapper, CLAUDE_CODE_PROCESS_WRAPPER; owner decision OWN-040).
+func successorArgv(bin string, args []string) ([]string, error) {
+	return procwrap.Wrap(append([]string{bin}, args...), procwrap.ForRestart)
 }

@@ -2,6 +2,7 @@ package agent
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/providers"
@@ -140,4 +141,52 @@ func lowerMaxTokens(err error, s ModelSettings, sent int) (int, bool) {
 		return 0, false
 	}
 	return limit, true
+}
+
+// Texts of a request that stays too long for the model (Claude Code
+// 2.1.346; capture docs/cc-parity/captures/cc-2.1.346/compacted-but).
+// The whole text of the plain refusal is "Prompt is too long"
+// (providers.TextPromptTooLong).
+const (
+	// TooLongSingleExchangeText: nothing to compact.
+	TooLongSingleExchangeText = providers.TextPromptTooLong + " \u00b7 this conversation is a single exchange and cannot be compacted \u2014 the request size comes mostly from system prompt, tool definitions, or attachments."
+	// tooLongCompactedNoNumbers: the refusal named no sizes (bundle
+	// fragment "not by enough").
+	tooLongCompactedNoNumbers = providers.TextPromptTooLong + " \u00b7 compacted, but not by enough"
+)
+
+// TooLongAfterCompactionText is the error of a request the provider
+// still refuses as too long after the conversation was compacted for it:
+// "Prompt is too long · compacted, but the request is still about 250k
+// tokens, over the 200k context limit".
+func TooLongAfterCompactionText(tl providers.TooLong) string {
+	if tl.Actual <= 0 || tl.Limit <= 0 {
+		return tooLongCompactedNoNumbers
+	}
+	return fmt.Sprintf("%s \u00b7 compacted, but the request is still about %s tokens, over the %s context limit",
+		providers.TextPromptTooLong, kTokens(tl.Actual), kTokens(tl.Limit))
+}
+
+// kTokens writes a token count in thousands ("250k"); counts under a
+// thousand are written as they are.
+func kTokens(n int64) string {
+	if n < 1000 {
+		return strconv.FormatInt(n, 10)
+	}
+	return strconv.FormatInt((n+500)/1000, 10) + "k"
+}
+
+// StageTurnLimit is the checkpoint stage of a turn that ended at its
+// agent's maxTurns; its state is {"turns": N}.
+const StageTurnLimit = "turn_limit"
+
+// TurnLimitNote is Claude Code 2.1.346's note for the result of an agent
+// that stopped at its turn limit (capture cc-2.1.346/maxturns); hasText
+// says whether the agent had written anything.
+func TurnLimitNote(turns uint64, hasText bool) string {
+	head := fmt.Sprintf("NOTE: this agent stopped at its %d-turn limit before finishing. ", turns)
+	if !hasText {
+		return head + "It was still calling tools and had produced no report."
+	}
+	return head + "The text below is PARTIAL output; treat it as incomplete. Send the agent a message (SendMessage) to let it continue from where it stopped."
 }

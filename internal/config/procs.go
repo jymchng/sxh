@@ -98,6 +98,12 @@ type Goals struct {
 	// evaluation is deferred for running background work (default 30m;
 	// negative turns check-ins off).
 	CheckinInterval Duration `json:"checkin_interval"`
+	// ModelTools offers the model the SetGoal, GetGoal and PauseGoal
+	// tools (setting modelProposedGoals). Off by default, as Claude
+	// Code 2.1.346 offers them neither inline nor deferred: its only
+	// gate is a server flag (tengu_hazel_trellis), off without its
+	// server. /goal works either way.
+	ModelTools bool `json:"model_tools"`
 }
 
 func init() { RegisterValidator("processes", validateProcsArea) }

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"regexp/syntax"
 	"sort"
 	"strconv"
 	"strings"
@@ -190,9 +191,17 @@ func (t *searchText) Execute(ctx context.Context, input json.RawMessage) (tools.
 	if a.Multiline.v {
 		flags = strings.TrimSuffix(flags, ")") + "s)"
 	}
-	re, err := regexp.Compile(flags + a.Pattern)
-	if err != nil {
-		return fail("regex parse error: " + strings.TrimPrefix(err.Error(), "error parsing regexp: "))
+	re, refusal := compileGrepPattern(flags, a.Pattern)
+	if re == nil {
+		return fail(refusal)
+	}
+	if a.Multiline.v {
+		// Claude Code 2.1.346: `$` also matches at the end of a CRLF
+		// line. A line search drops the "\r" before matching; a
+		// multiline search sees the whole file, so `$` allows it.
+		if crlf, cerr := regexp.Compile(crlfEndOfLine(flags + a.Pattern)); cerr == nil {
+			re = crlf
+		}
 	}
 	var types []*regexp.Regexp
 	if a.Type != "" {
@@ -454,6 +463,29 @@ func (g *grepRun) shownPath(real string) string {
 	return g.ws.DisplayPath(abs)
 }
 
+// crlfEndOfLine rewrites every end-of-line assertion of pattern to
+// allow a carriage return before it (ripgrep's --crlf: `$` becomes
+// `\r?$`). A pattern that does not parse is returned unchanged.
+func crlfEndOfLine(pattern string) string {
+	tree, err := syntax.Parse(pattern, syntax.Perl)
+	if err != nil {
+		return pattern
+	}
+	var walk func(re *syntax.Regexp) *syntax.Regexp
+	walk = func(re *syntax.Regexp) *syntax.Regexp {
+		for i, sub := range re.Sub {
+			re.Sub[i] = walk(sub)
+		}
+		if re.Op != syntax.OpEndLine {
+			return re
+		}
+		cr := &syntax.Regexp{Op: syntax.OpLiteral, Rune: []rune{'\r'}}
+		opt := &syntax.Regexp{Op: syntax.OpQuest, Sub: []*syntax.Regexp{cr}}
+		return &syntax.Regexp{Op: syntax.OpConcat, Sub: []*syntax.Regexp{opt, re}}
+	}
+	return walk(tree).String()
+}
+
 // lineStarts returns the byte offset of the start of every line.
 func lineStarts(data []byte) []int {
 	starts := []int{0}
@@ -526,7 +558,9 @@ func (g *grepRun) searchFile(path string, explicit bool) {
 		}
 	} else {
 		for i := range starts {
-			text := lineText(i)
+			// As ripgrep with --crlf: the "\r" of a CRLF line end is
+			// not part of the line, so `$` matches before it.
+			text := strings.TrimSuffix(lineText(i), "\r")
 			if !g.re.MatchString(text) {
 				continue
 			}

@@ -45,6 +45,20 @@ const ContextSourceFollowup = "tool_followup"
 // a refused one in the same response (bundle rF).
 const RejectedSiblingText = "The user doesn't want to take this action right now. STOP what you are doing and wait for the user to tell you how to proceed."
 
+// SkippedSiblingText is Claude Code 2.1.346's result of a call that came
+// after an answered AskUserQuestion in the same response: the turn
+// paused for the question, the call did not run, and the model decides
+// again with the answer (capture
+// docs/cc-parity/captures/cc-2.1.346/askq). The result is an error.
+const SkippedSiblingText = "[Tool call skipped: the turn paused before this call ran. Nothing refused it and it had no effects; re-run it if still needed.]"
+
+// DataSkipped marks the result of such a call in its item data.
+const DataSkipped = "skipped"
+
+// pausesTurn reports a tool whose call pauses the turn for the user, so
+// the calls after it in the same response do not run.
+func pausesTurn(tool string) bool { return tool == "AskUserQuestion" }
+
 // CommandRef names the command of a user_message item.
 type CommandRef struct {
 	Name string `json:"name"`

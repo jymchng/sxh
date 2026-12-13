@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -444,8 +445,19 @@ func (s *Services) SessionSetCwd(ctx context.Context, sessionID, path, by string
 	if err != nil {
 		return CwdResult{}, err
 	}
+	if changed && !s.cfg.Instructions.Disabled {
+		// Claude Code 2.1.346: the CLAUDE.md and AGENTS.md of the folder
+		// the session moved into (and of the folders between the
+		// workspace root and it) are loaded, as when a file inside it is
+		// touched. cwdProbe is a name no path rule is written for.
+		s.activateInstructions(ctx, sess, filepath.Join(real, cwdProbe), map[string]any{"by": by, "cwd": real})
+	}
 	return CwdResult{Cwd: real, Primary: sess.WorkspacePath, Changed: changed}, nil
 }
+
+// cwdProbe stands for "a file of this directory" when the instruction
+// files of a directory are activated by /cd.
+const cwdProbe = ".sxh-cwd"
 
 // setShellCwd persists the session's working directory with its durable
 // event, on the session actor. It reports whether anything changed.
@@ -562,6 +574,35 @@ func (m *shellModule) finish(ctx context.Context, c *shellCommand, extra map[str
 // sandbox is enabled the command is wrapped in it (sandbox.go), unless
 // it is excluded, asked to leave it, or the sandbox cannot start.
 func (m *shellModule) PrepareShell(ctx context.Context, req builtin.ShellPrepare) (*builtin.ShellRun, error) {
+	run, err := m.prepareShell(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	if _, serr := os.Stat(run.Dir); errors.Is(serr, os.ErrNotExist) {
+		// The directory the command would start in was deleted while
+		// the session ran (the carried-over directory already fell back
+		// to the session's root in shellenv.Prepare, so this is the root
+		// itself). The session goes on; the command is refused with
+		// Claude Code's text.
+		if run.Abandon != nil {
+			run.Abandon()
+		}
+		if run.Cleanup != nil {
+			run.Cleanup()
+		}
+		return nil, &builtin.ShellRefused{Text: WorkingDirectoryGoneText(run.Dir)}
+	}
+	return run, nil
+}
+
+// WorkingDirectoryGoneText is Claude Code's result of a shell command
+// whose working directory no longer exists (2.1.337 and 2.1.346 bundle
+// strings).
+func WorkingDirectoryGoneText(dir string) string {
+	return `Working directory "` + dir + `" no longer exists, so shell commands cannot run until it is restored. File tools with absolute paths still work; recreate the directory (writing a file inside it recreates it), or start a new session from an existing directory.`
+}
+
+func (m *shellModule) prepareShell(ctx context.Context, req builtin.ShellPrepare) (*builtin.ShellRun, error) {
 	cfg := m.confFor(ctx, req.SessionID)
 	mode, note := m.sb.classify(cfg, req.Command, req.Unsandboxed)
 	if mode == sbUnavailable && cfg.FailIfUnavailable {

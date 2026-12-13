@@ -542,7 +542,17 @@ archived session.
 Params: `{session_id, path}`. Moves the working directory (the `/cd`
 command). `path` is absolute or relative to the current directory and must be
 an existing directory inside the session's roots, else `-32602`. Result:
-`{session_id, cwd, primary, changed}`.
+`{session_id, cwd, primary, changed}`. As in Claude Code 2.1.346, the
+`CLAUDE.md` and `AGENTS.md` of the new directory, and of the directories
+between the workspace root and it, are loaded for the next request, as
+when a file inside it is touched (`InstructionsLoaded` fires for them).
+
+A shell command whose working directory was deleted while the session
+ran is refused, and the session goes on, with Claude Code's text:
+`Working directory "<dir>" no longer exists, so shell commands cannot
+run until it is restored. File tools with absolute paths still work;
+recreate the directory (writing a file inside it recreates it), or start
+a new session from an existing directory.`
 
 ### `session.move`
 

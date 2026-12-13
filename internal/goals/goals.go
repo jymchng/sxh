@@ -184,6 +184,9 @@ func (c Config) withDefaults() Config {
 // Deps are the service's connections to the rest of the daemon.
 type Deps struct {
 	Store Store
+	// CheckinMinutes returns CLAUDE_CODE_GOAL_CHECKIN_MINUTES of the
+	// session's environment when it is set to a valid value (optional).
+	CheckinMinutes func(sessionID string) (minutes int, ok bool)
 	// Complete makes one small, tool-less model call for the session
 	// (config goals.model, default the session model).
 	Complete func(ctx context.Context, sessionID, system, user string) (Completion, error)

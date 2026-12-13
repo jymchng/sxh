@@ -437,7 +437,8 @@ func (d *Workflows) controls(w *state.Workflow) (stopAgent, stopRun, restart, pa
 	}
 	stopRun = w.Running() && d.lvl() == "phases"
 	pause = w.Running()
-	resume = w.Status == "paused" && w.ScriptPath != "" && w.RunID != ""
+	// Claude Code 2.1.345: p also resumes a failed or a stopped run.
+	resume = (w.Status == "paused" || w.Status == "failed" || w.Status == "killed") && w.ScriptPath != "" && w.RunID != ""
 	return
 }
 
@@ -870,7 +871,8 @@ func (d *Workflows) viewDetail(env Env, r *state.Workflow, w, h int) []string {
 }
 
 // hints is Claude Code's Ze: the keys that apply, the least needed
-// dropped first while the line is wider than the dialog.
+// dropped first while the line is wider than the dialog. The form is
+// 2.1.346's "<key> to <action>" (capture cc-2.1.346/workflows).
 func (d *Workflows) hints(r *state.Workflow, ph []wfPhase, w int, scrolls bool) string {
 	lvl := d.lvl()
 	stopAgent, stopRun, restart, pause, resume := d.controls(r)
@@ -886,38 +888,38 @@ func (d *Workflows) hints(r *state.Workflow, ph []wfPhase, w int, scrolls bool) 
 	if lvl == "agent" {
 		nav = "switch agent"
 	}
-	add("↑/↓", "↑/↓ "+nav, lvl == "agent" || te)
-	add("j/k", "j/k scroll", lvl == "agent" && scrolls)
+	add("↑/↓", "↑/↓ to "+nav, lvl == "agent" || te)
+	add("j/k", "j/k to scroll", lvl == "agent" && scrolls)
 	switch {
 	case stopAgent:
-		add("x", "x stop", true)
+		add("x", "x to stop", true)
 	case stopRun:
 		if w < 40 {
-			add("x", "x stop", true)
+			add("x", "x to stop", true)
 		} else {
-			add("x", "x stop workflow", true)
+			add("x", "x to stop workflow", true)
 		}
 	}
-	add("r", "r restart", restart)
+	add("r", "r to restart", restart)
 	switch {
 	case pause:
-		add("p", "p pause", true)
+		add("p", "p to pause", true)
 	case resume:
-		add("p", "p resume", true)
+		add("p", "p to resume", true)
 	}
 	if lvl == "agents" && te {
 		if f := d.filterLabel(); f != "" {
-			add("f", "f filter ("+f+")", true)
+			add("f", "f to filter ("+f+")", true)
 		} else {
-			add("f", "f filter", true)
+			add("f", "f to filter", true)
 		}
 	}
-	add("s", "s save", r.ScriptPath != "")
-	add("enter", "enter view", lvl != "agent" && te)
+	add("s", "s to save", r.ScriptPath != "")
+	add("enter", "enter to view", lvl != "agent" && te)
 	if lvl != "phases" || d.fromList {
-		add("esc", "esc go back", true)
+		add("esc", "esc to go back", true)
 	} else {
-		add("esc", "esc close", true)
+		add("esc", "esc to close", true)
 	}
 	join := func() string {
 		parts := make([]string, len(hs))

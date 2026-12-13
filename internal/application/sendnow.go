@@ -73,7 +73,11 @@ type sendNowState struct {
 	live  map[string]*livePhase    // session -> phase of its running loop
 	watch map[string]*sendNowWatch // session -> watcher
 	cut   map[string]bool          // turns send now is cancelling
-	auto  map[string]bool          // sessions watched for a message move
+	// moved: the processes send now moved to the background, per turn.
+	// Stop and Esc (turn.cancel) end them with the turn (Claude Code
+	// 2.1.345); they are forgotten when the turn ends.
+	moved map[string][]string
+	auto  map[string]bool // sessions watched for a message move
 }
 
 type livePhase struct {
@@ -102,6 +106,7 @@ func (s *Services) sendNowState() *sendNowState {
 	st.mu.Lock()
 	if st.live == nil {
 		st.live, st.watch, st.cut = map[string]*livePhase{}, map[string]*sendNowWatch{}, map[string]bool{}
+		st.moved = map[string][]string{}
 	}
 	st.mu.Unlock()
 	return st
@@ -163,6 +168,7 @@ func (s *Services) sendNowHooks() (head, tail *agent.Hooks) {
 				if p := st.live[end.SessionID]; p != nil && p.turnID == end.TurnID {
 					delete(st.live, end.SessionID)
 				}
+				delete(st.moved, end.TurnID)
 				st.mu.Unlock()
 			},
 		},
@@ -359,7 +365,7 @@ func (s *Services) sendNowStep(ctx context.Context, sessionID string, c *sendNow
 		if c.lastCall != ph.callID {
 			c.lastCall, c.unmovable = ph.callID, 0
 		}
-		if moved := s.moveHolder(ctx, sessionID, ph.callID); moved {
+		if moved := s.moveHolder(ctx, sessionID, w.turnID, ph.callID); moved {
 			w.moved[ph.callID], c.awaiting, c.unmovable = true, 0, 0
 			s.sendNowEvent(ctx, sessionID, w.turnID, SendNowMoved, map[string]any{
 				"moved": 1, "call_ids": []string{ph.callID}, "tool": ph.tool,
@@ -476,9 +482,52 @@ func (s *Services) takeSendNowCut(turnID string) bool {
 
 // moveHolder moves the running tool call callID to the background without
 // stopping it: a foreground shell becomes a managed process (BG-06), a
-// foreground subagent a background one (agent.background).
-func (s *Services) moveHolder(ctx context.Context, sessionID, callID string) bool {
-	return s.moveHolderVia(ctx, sessionID, callID, procs.ViaSendNow)
+// foreground subagent a background one (agent.background). A moved
+// process is remembered for turnID: turn.cancel ends it (D345-16).
+func (s *Services) moveHolder(ctx context.Context, sessionID, turnID, callID string) bool {
+	if m := ProcsOf(s); m != nil {
+		p, err := m.BackgroundVia(ctx, sessionID, callID, procs.ViaSendNow)
+		if err == nil {
+			if p != nil && turnID != "" {
+				st := s.sendNowState()
+				st.mu.Lock()
+				st.moved[turnID] = append(st.moved[turnID], p.ID)
+				st.mu.Unlock()
+			}
+			return true
+		}
+		if !errors.Is(err, procs.ErrNotFound) {
+			return false
+		}
+	}
+	return s.moveAgentHolder(ctx, sessionID, callID, procs.ViaSendNow)
+}
+
+// stopSendNowMoved ends the commands send now moved to the background
+// during turnID. It is called when the user stops the turn (Stop, Esc:
+// turn.cancel): Claude Code 2.1.345 ends such a command with the turn,
+// where before it kept running. A cancel that send now itself makes (the
+// fall-back to an interrupt) stops nothing: the user asked to send, not
+// to stop.
+func (s *Services) stopSendNowMoved(ctx context.Context, turnID string) {
+	st := s.sendNowState()
+	st.mu.Lock()
+	ids := st.moved[turnID]
+	delete(st.moved, turnID)
+	own := st.cut[turnID]
+	if own {
+		st.moved[turnID] = ids
+	}
+	st.mu.Unlock()
+	m := ProcsOf(s)
+	if own || m == nil {
+		return
+	}
+	for _, id := range ids {
+		if _, err := m.StopByUser(context.WithoutCancel(ctx), id, ""); err != nil && !errors.Is(err, procs.ErrNotFound) {
+			s.log.Warn("send now: stop a moved command", "process", id, "error", err.Error())
+		}
+	}
 }
 
 // moveHolderVia is moveHolder with the reason of the move.
@@ -492,6 +541,11 @@ func (s *Services) moveHolderVia(ctx context.Context, sessionID, callID, via str
 			return false
 		}
 	}
+	return s.moveAgentHolder(ctx, sessionID, callID, via)
+}
+
+// moveAgentHolder moves the foreground subagents of the call.
+func (s *Services) moveAgentHolder(ctx context.Context, sessionID, callID, via string) bool {
 	am := s.Agents()
 	if am == nil {
 		return false

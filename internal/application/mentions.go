@@ -52,9 +52,22 @@ const FeatureMentionAttachments = "mention_attachments"
 // mentionMax bounds the mentions read for one prompt.
 const mentionMax = 50
 
+// jsSpace is what JavaScript's \s matches; Go's \s is the ASCII part only.
+const jsSpace = `\t\n\v\f\r \x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}`
+
+// mentionBefore is what may stand before a mention's "@" (Claude Code
+// 2.1.337 `Use`, W9o): the start, whitespace, or one of the CJK marks
+// 。、？！ (capture cc-2.1.346/mentions: `see、@plain.go` attaches).
+const mentionBefore = `(?:^|[` + jsSpace + `\x{3002}\x{3001}\x{ff1f}\x{ff01}])`
+
+// A plain mention runs to the next whitespace and is then cut back to
+// its last ASCII word boundary, as Claude Code does (W9o; \b is ASCII
+// in both): `@café` names `caf`, `@日本語` names nothing, `@notes(1)`
+// names `notes(1`. The "@" list therefore inserts such names quoted
+// (D346-13; internal/tui/composer quoteMention).
 var (
-	mentionQuotedRE = regexp.MustCompile(`(?:^|\s)@"([^"]+)"`)
-	mentionPlainRE  = regexp.MustCompile(`(?:^|\s)@([^\s]+)\b`)
+	mentionQuotedRE = regexp.MustCompile(mentionBefore + `@"([^"]+)"`)
+	mentionPlainRE  = regexp.MustCompile(mentionBefore + `@([^` + jsSpace + `]+)\b`)
 	mentionMCPRE    = regexp.MustCompile(`^[^\s:/\\]+:[^\s]+$`)
 	mentionRangeRE  = regexp.MustCompile(`^([^#]+)(?:#L(\d+)(?:-(\d+))?)?(?:#[^#]*)?$`)
 )
@@ -308,6 +321,15 @@ func tooLargeNote(abs string, size int64) string {
 		"Only if you genuinely need all of it, call Read with allow_large: true, which reads it whole when it still fits in your context."
 }
 
+// pdfReferenceNote is Claude Code's pdf_reference attachment: the system
+// note for an @-mentioned PDF of more than ten pages (2.1.346, capture
+// cc-2.1.346/pdfref; the text for a model that takes PDF documents).
+func pdfReferenceNote(abs string, pages int, size int64) string {
+	return "PDF file: " + abs + " (" + strconv.Itoa(pages) + " pages, " + builtin.FormatFileSize(size) + "). " +
+		"This PDF is too large to read all at once. You MUST use the Read tool with the pages parameter to read specific page ranges (e.g., pages: \"1-5\"). " +
+		"Do NOT call Read without the pages parameter or it will fail. Start by reading the first few pages to understand the structure, then read more as needed. Maximum 20 pages per request."
+}
+
 // displayPath is a path as the transcript rows show it: relative to the
 // working directory.
 func displayPath(cwd, abs string) string {
@@ -349,6 +371,15 @@ func (s *Services) attachFile(ctx context.Context, ex *tools.Executor, sessionID
 		row.Detail = plural(lines, "line")
 		out.rows = append(out.rows, row)
 		return
+	}
+	if strings.EqualFold(filepath.Ext(abs), ".pdf") {
+		// A PDF of more than ten pages is not attached whole: the model
+		// gets Claude Code's pdf_reference note and reads page ranges.
+		if pages, ok := builtin.PDFPageCount(ctx, abs); ok && pages > builtin.PDFReferencePages {
+			out.tooLarge = append(out.tooLarge, pdfReferenceNote(abs, pages, size))
+			out.rows = append(out.rows, MentionRow{Type: "too_large", Path: row.Path, Detail: builtin.FormatFileSize(size)})
+			return
+		}
 	}
 	res, err := ex.Execute(ctx, sessionID, turnID, "mention", "Read", raw)
 	if err != nil {

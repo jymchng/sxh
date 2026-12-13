@@ -469,6 +469,9 @@ type AgentNotice struct {
 	Usage          *AgentUsage
 	WorktreePath   string
 	WorktreeBranch string
+	// TurnLimit: the agent stopped at its turn limit (maxTurns) and its
+	// result is partial (Claude Code 2.1.346's summary for it).
+	TurnLimit uint64
 	// Waiting: the agent's turn ended while background work it started
 	// still runs (status completed; its result may be interim and a
 	// later notice follows).
@@ -502,6 +505,9 @@ func AgentNotification(a AgentNotice) TaskNotification {
 	switch a.Status {
 	case TaskCompleted:
 		ending = "finished"
+		if a.TurnLimit > 0 {
+			ending = fmt.Sprintf("stopped at its %d-turn limit (partial result; SendMessage to task-id to continue)", a.TurnLimit)
+		}
 		if a.Waiting {
 			ending = "is waiting on its own background work"
 		}

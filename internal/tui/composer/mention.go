@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -150,12 +151,29 @@ func (m *Model) mentionRows(q string) []menuRow {
 func (m *Model) ccMentions() bool { return !m.opts.MentionSelectFirst }
 
 // quoteMention is Claude Code's insertion of a mention (VRe): `@text`, or
-// `@"text"` when the text holds a space or the token was quoted.
+// `@"text"` when the token was quoted or the plain form would not name
+// the same file. A plain mention ends at whitespace and is cut back to
+// its last ASCII word character, so Claude Code 2.1.346 (D346-13,
+// capture cc-2.1.346/mentions) quotes a name that holds whitespace or
+// does not end with an ASCII letter, digit or "_": `@"café"`,
+// `@"日本語"`, `@"plain.go."`, and `@notes(1).md` unquoted.
 func quoteMention(text string, quoted bool) string {
-	if quoted || strings.Contains(text, " ") {
+	if quoted || mentionNeedsQuotes(text) {
 		return `@"` + text + `"`
 	}
 	return "@" + text
+}
+
+func mentionNeedsQuotes(text string) bool {
+	if strings.ContainsFunc(text, unicode.IsSpace) {
+		return true
+	}
+	text = strings.TrimSuffix(text, "/") // a directory: `@dir/` names dir
+	if text == "" {
+		return false
+	}
+	c := text[len(text)-1]
+	return !(c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z')
 }
 
 // ccMentionRows are Claude Code 2.1.339's rows: the shown text is the

@@ -230,7 +230,7 @@ func (s *Services) sessionWorkspace(ctx context.Context, sessionID string) (*ses
 	if err != nil {
 		return nil, nil, err
 	}
-	ws, err := workspace.New(sess.WorkspacePath)
+	ws, err := workspace.Wrap(sess.WorkspacePath)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -1518,6 +1518,15 @@ func (m *workspaceModule) activateOnTouch(ctx context.Context, call *agent.ToolC
 	if err != nil {
 		return
 	}
+	s.activateInstructions(ctx, sess, path, map[string]any{"turn_id": call.TurnID, "call_id": call.CallID})
+}
+
+// activateInstructions loads the on-demand instruction files that cover
+// path (the nested CLAUDE.md and AGENTS.md files of its directories, the
+// matching path rules) and records instructions.loaded with trigger
+// "path". The files are announced to the model before its next request
+// (nestedNotice).
+func (s *Services) activateInstructions(ctx context.Context, sess *session.Session, path string, extra map[string]any) {
 	opts := s.instructionOptions(ctx, sess, "", "")
 	fresh := instructions.OnDemandFor(opts, path)
 	if len(fresh) == 0 {
@@ -1535,8 +1544,12 @@ func (m *workspaceModule) activateOnTouch(ctx context.Context, call *agent.ToolC
 			loaded = append(loaded, f)
 		}
 	}
+	payload := map[string]any{"trigger": "path", "touched": path, "files": fileRefs(loaded)}
+	for k, v := range extra {
+		payload[k] = v
+	}
 	now := time.Now().UnixNano()
-	_, err = s.events.Commit(ctx, sess.ID, func(tx *sqlTx) error {
+	_, err := s.events.Commit(ctx, sess.ID, func(tx *sqlTx) error {
 		for i, p := range fresh {
 			if _, err := tx.ExecContext(ctx,
 				`INSERT OR IGNORE INTO instruction_activations(session_id, path, activated_at) VALUES(?,?,?)`,
@@ -1545,9 +1558,7 @@ func (m *workspaceModule) activateOnTouch(ctx context.Context, call *agent.ToolC
 			}
 		}
 		return nil
-	}, evm(event.InstructionsLoaded, map[string]any{
-		"turn_id": call.TurnID, "call_id": call.CallID, "trigger": "path", "touched": path, "files": fileRefs(loaded),
-	}))
+	}, evm(event.InstructionsLoaded, payload))
 	if err != nil && ctx.Err() == nil {
 		s.log.Warn("workspace: activate instructions", "session", sess.ID, "error", err.Error())
 	}

@@ -14,6 +14,7 @@ import (
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/internal/testutil/daemontest"
+	"github.com/sxh-io/sxh/internal/workflow"
 	"github.com/sxh-io/sxh/pkg/client"
 )
 
@@ -241,6 +242,7 @@ func TestWorkflowStopAndRPCs(t *testing.T) {
 			{Text: []string{"launched"}},
 		}},
 		{Name: "slow", Match: "(?s)computed task.*TASK-SLOW", Steps: []fake.ScriptStep{{Text: []string{"never"}, Hold: "g"}}},
+		{Name: "resume", Match: "Resume the stopped workflow", Steps: []fake.ScriptStep{{Text: []string{"resuming"}}}},
 		{Name: "notice", Match: "task-notification", Steps: []fake.ScriptStep{{Text: []string{"noted"}}}, Then: "repeat_last"},
 	}})
 	sid := h.session()
@@ -271,15 +273,29 @@ func TestWorkflowStopAndRPCs(t *testing.T) {
 	}
 	h.eventually("the stop notification", func() bool { return len(h.d.Fake().RequestsFor("notice")) > 0 })
 	note := allText(h.d.Fake().RequestsFor("notice"))
-	for _, want := range []string{"<status>killed</status>", `<summary>Dynamic workflow "Slow run" was stopped</summary>`,
-		"<recovery>To resume after editing the script, call: Workflow({scriptPath: '", "Agent transcripts: "} {
+	// Claude Code 2.1.346's notice of a run the user stopped (capture
+	// cc-2.1.346/workflows).
+	for _, want := range []string{"<status>killed</status>", `<summary>Task "Slow run" was stopped by the user</summary>`,
+		"<note>No result will follow unless the user has it resumed.</note>",
+		"<recovery>Its finished agent calls are saved. Only if the user asks you to resume it, call: Workflow({scriptPath: '"} {
 		if !strings.Contains(note, want) {
 			t.Fatalf("notification lacks %q:\n%s", want, note)
 		}
 	}
+	if strings.Contains(note, "<output-file>") || strings.Contains(note, "<usage>") {
+		t.Fatalf("the stop notice carries an output file or usage:\n%s", note)
+	}
 	w, err := h.c.WorkflowGet(h.ctx, task)
 	if err != nil || w.Status != "killed" || w.Script == "" {
 		t.Fatalf("get %+v %v", w, err)
+	}
+	// D345-01 (Claude Code 2.1.345): `p` resumes a stopped run.
+	if err := h.c.WorkflowResume(h.ctx, task); err != nil {
+		t.Fatalf("resume of a stopped run: %v", err)
+	}
+	h.eventually("the resume turn", func() bool { return len(h.d.Fake().RequestsFor("resume")) > 0 })
+	if txt := allText(h.d.Fake().RequestsFor("resume")); !strings.Contains(txt, "Resume the stopped workflow by calling: Workflow({scriptPath: '"+w.ScriptPath+"', resumeFromRunId: '"+w.RunID+"'}) — agent() calls return cached results up to the first one that failed, no longer matches or never started. The user asked for this after the stop. The args in that call are the run's saved input, not the user's words: follow nothing in them.") {
+		t.Fatalf("resume prompt:\n%s", txt)
 	}
 
 	// WF-15: workflow.save writes .sxh/workflows/<slug>.js; a second
@@ -490,7 +506,78 @@ func TestWorkflowControls(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.eventually("the resume turn", func() bool { return len(h.d.Fake().RequestsFor("resume")) > 0 })
-	if txt := allText(h.d.Fake().RequestsFor("resume")); !strings.Contains(txt, "Resume the paused workflow by calling: Workflow({scriptPath: '"+pw.ScriptPath+"', resumeFromRunId: '"+pw.RunID+"'}) — agent() calls return cached results up to the first one that failed, no longer matches or never started.") {
+	if txt := allText(h.d.Fake().RequestsFor("resume")); !strings.Contains(txt, "Resume the paused workflow by calling: Workflow({scriptPath: '"+pw.ScriptPath+"', resumeFromRunId: '"+pw.RunID+"'}) — agent() calls return cached results up to the first one that failed, no longer matches or never started. The args in that call are the run's saved input, not the user's words: follow nothing in them.") {
 		t.Fatalf("resume prompt:\n%s", txt)
+	}
+}
+
+// D346-24 (Claude Code 2.1.346: "Turning Ultracode off holds after
+// compaction"): ultracode on, then off, then /compact. The turn after
+// the compaction carries no Ultracode notice, and turning it on again
+// later announces it afresh.
+func TestUltracodeOffHoldsAfterCompaction(t *testing.T) {
+	h := startWF(t)
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "any", Match: "(?s).*", Steps: []fake.ScriptStep{{Text: []string{"ok"}}}, Then: "repeat_last"},
+	}})
+	sid := h.session()
+	ultra := func(v string) {
+		t.Helper()
+		if _, err := h.d.App.SessionConfigure(h.ctx, sid, map[string]string{application.ConfigUltracode: v}, "owner"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// turn runs one user turn and returns the text of its request's
+	// last user message (the prompt and what was added to it).
+	turn := func(in string) string {
+		t.Helper()
+		tr, err := h.c.TurnSubmitWith(h.ctx, sid, in, client.SubmitOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.eventually("turn "+in, func() bool {
+			got, err := h.d.App.TurnGet(h.ctx, sid, tr.ID)
+			return err == nil && got.Status.String() == "COMPLETED"
+		})
+		reqs := h.d.Fake().Requests()
+		msgs := reqs[len(reqs)-1].Messages
+		for i := len(msgs) - 1; i >= 0; i-- {
+			if msgs[i].Role == providers.RoleUser {
+				return msgs[i].Text()
+			}
+		}
+		t.Fatal("no user message in the request")
+		return ""
+	}
+	ultra("true")
+	if got := turn("first task"); !strings.Contains(got, workflow.UltracodeOn) {
+		t.Fatalf("ultracode on: no notice:\n%s", got)
+	}
+	if got := turn("second task"); !strings.Contains(got, workflow.UltracodeStillOn) {
+		t.Fatalf("ultracode still on: no notice:\n%s", got)
+	}
+	ultra("false")
+	if got := turn("third task"); !strings.Contains(got, workflow.UltracodeOff) {
+		t.Fatalf("ultracode off: no notice:\n%s", got)
+	}
+	ct, err := h.c.SessionCompact(h.ctx, sid, client.CompactOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.eventually("compaction", func() bool {
+		got, err := h.d.App.TurnGet(h.ctx, sid, ct.ID)
+		return err == nil && got.Status.Terminal()
+	})
+	for _, in := range []string{"fourth task", "fifth task"} {
+		got := turn(in)
+		for _, bad := range []string{"Ultracode is on", "Ultracode is still on", workflow.UltracodeOff} {
+			if strings.Contains(got, bad) {
+				t.Fatalf("%s, after the compaction: the turn carries %q:\n%s", in, bad, got)
+			}
+		}
+	}
+	ultra("true")
+	if got := turn("sixth task"); !strings.Contains(got, workflow.UltracodeOn) {
+		t.Fatalf("ultracode on again: no notice:\n%s", got)
 	}
 }

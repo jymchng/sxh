@@ -96,13 +96,28 @@ func (m *Module) beforeTool(ctx context.Context, c *agent.ToolCallInfo) (*tools.
 
 // afterTool records the post state of the paths captured for the call and
 // closes the call's live output tail.
-func (m *Module) afterTool(ctx context.Context, c *agent.ToolCallInfo, _ *tools.Result) {
+//
+// A call that never ran (a refused permission, invalid input) changed
+// nothing, so its rows are dropped: the file is not listed as changed by
+// the agent, and a later rewind does not treat the user's own edits to
+// it as a conflict or restore over them (Claude Code 2.1.345).
+func (m *Module) afterTool(ctx context.Context, c *agent.ToolCallInfo, res *tools.Result) {
 	m.tails.Finish(c.CallID)
 	m.mu.Lock()
 	k := m.callKey(c.TurnID, c.CallID)
 	snaps := m.pending[k]
 	delete(m.pending, k)
 	m.mu.Unlock()
+	if res != nil && res.NotRun {
+		ids := make([]string, 0, len(snaps))
+		for _, sn := range snaps {
+			ids = append(ids, sn.id)
+		}
+		if err := m.snaps.DeleteTx(ctx, m.svc.DB().SQL(), ids); err != nil {
+			m.svc.Logger().Warn("snapshot: drop rows of a call that did not run", "call", c.CallID, "err", err)
+		}
+		return
+	}
 	for _, sn := range snaps {
 		state, sha := Probe(c.WorkspacePath, sn.rel)
 		if state == StateOther {

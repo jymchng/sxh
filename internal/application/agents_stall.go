@@ -64,12 +64,12 @@ func (m *AgentsModule) stalledSince(sessionID string, lastEvent, now time.Time) 
 // stallLoop checks the running sessions and records stall transitions.
 func (m *AgentsModule) stallLoop() {
 	defer m.wg.Done()
-	after := m.s.cfg.Agents.StallAfter()
-	if after <= 0 {
-		return
+	// The loop also runs with stall detection off: it is the watchdog
+	// of the background agents (agents_watchdog.go).
+	every := 5 * time.Second
+	if after := m.s.cfg.Agents.StallAfter(); after > 0 {
+		every = min(max(after/4, 100*time.Millisecond), 5*time.Second)
 	}
-	every := after / 4
-	every = min(max(every, 100*time.Millisecond), 5*time.Second)
 	t := time.NewTicker(every)
 	defer t.Stop()
 	for {
@@ -106,6 +106,9 @@ func (m *AgentsModule) checkStalls(ctx context.Context, now time.Time) {
 		lastEvent, _, err := m.runs.LastEventTimeTx(ctx, r, s.ID)
 		if err != nil {
 			continue
+		}
+		if m.asyncAgentStalled(ctx, s, tr, lastEvent, now) {
+			continue // the watchdog ends the agent's run
 		}
 		since := m.stalledSince(s.ID, lastEvent, now)
 		m.mu.Lock()
@@ -144,6 +147,11 @@ func (m *AgentsModule) checkStalls(ctx context.Context, now time.Time) {
 	for id := range m.stalled {
 		if !running[id] {
 			delete(m.stalled, id)
+		}
+	}
+	for id := range m.watchdogFired {
+		if !running[id] && now.Sub(m.watchdogFired[id].at) > time.Minute {
+			delete(m.watchdogFired, id) // finishRun did not take it
 		}
 	}
 	for id := range m.progressAt {

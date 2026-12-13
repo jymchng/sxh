@@ -141,7 +141,10 @@ type SummaryRequest struct {
 	Instructions string
 	// Scope is the compaction's scope: ScopeFrom and ScopeUpTo use
 	// Claude Code's partial compaction prompts.
-	Scope     string
+	Scope string
+	// FromText is, for ScopeFrom, the text of the message the recent
+	// portion starts at (the prompt quotes its start).
+	FromText  string
 	MaxTokens int
 	// MaxInputChars bounds the rendered transcript (0 = 400000). When the
 	// transcript is longer its oldest part is dropped and marked.

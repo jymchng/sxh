@@ -63,4 +63,6 @@ Please provide your summary based on the RECENT messages only (after the retaine
 
 The next context cannot see what happened here, so record in the summary each check that was run and what it showed, pass or fail, and anything you changed that you did not create.
 
+The recent portion starts where the user first wrote "second question" or, if you cannot find that, at the very beginning of the conversation. Your summary replaces everything from there to the end. If a previous summary comes after that start, it is part of the recent portion, although it says that it covers the earlier one: it will be deleted, so carry all of its work and user messages over into yours. Anything before that start is kept as it is, so do not summarize it.
+
 REMINDER: Do NOT call any tools. Respond with plain text only — a <summary> block. Tool calls will be rejected and you will fail the task.

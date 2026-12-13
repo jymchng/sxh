@@ -77,6 +77,12 @@ type Module struct {
 	// deleted holds the sessions deleted while the daemon runs: their
 	// events are ignored, so no listener writes their files again.
 	deleted map[string]bool
+	// jobs is what the state.json writer remembers per session
+	// (jobstate.go).
+	jobs jobTracker
+	// jobWrite serialises writeJobState: the watcher of a running turn
+	// and the classifier's answer write the same file as the events do.
+	jobWrite sync.Mutex
 
 	// now is the clock (tests replace it).
 	now func() time.Time
@@ -194,7 +200,11 @@ func (m *Module) onEvent(ctx context.Context, env events.Envelope) {
 		event.SessionCompleted, event.SessionTerminated, event.SessionArchived, event.SessionFailed,
 		event.TurnStarted, event.TurnCompleted, event.TurnFailed, event.TurnCancelled, event.TurnInterrupted,
 		// inFlight: background subagents and live schedules.
-		event.SubagentStarted, event.SubagentCompleted, "schedule.created", "schedule.deleted", "schedule.ended":
+		event.SubagentStarted, event.SubagentCompleted, "schedule.created", "schedule.deleted", "schedule.ended",
+		// tempo blocked and needs: a permission prompt or a question
+		// opened or closed.
+		event.PermissionRequested, event.PermissionApproved, event.PermissionCancelled, event.PermissionDenied, event.PermissionExpired,
+		event.InteractionRequested, event.InteractionAnswered, event.InteractionCancelled:
 		m.writeJobState(ctx, env.SessionID, env.Type == event.TurnStarted)
 	}
 }

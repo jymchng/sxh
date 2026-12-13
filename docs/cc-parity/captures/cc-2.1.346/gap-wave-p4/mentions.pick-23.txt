@@ -1,0 +1,50 @@
+
+  ⎿  Read caf (1 line)
+
+● ok
+
+✻ Cogitated for 2s · done 5:56 AM
+
+❯ @日本語
+
+● ok
+
+✻ Worked for 3s · done 5:56 AM
+
+❯ @notes(1)
+  ⎿  Read notes(1 (1 line)
+
+● ok
+
+✻ Sautéed for 2s · done 5:56 AM
+
+❯ @notes(1
+  ⎿  Read notes(1 (1 line)
+
+● ok
+
+✻ Brewed for 1s · done 5:57 AM
+
+❯ @a
+
+● ok
+
+✻ Sautéed for 3s · done 5:57 AM
+
+❯ @dir/
+  ⎿  Listed directory dir/
+
+● ok
+
+✻ Crunched for 1s · done 5:57 AM
+
+❯ @q
+
+● ok
+
+✻ Brewed for 2s · done 5:57 AM
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ @"plain.go."
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

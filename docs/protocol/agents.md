@@ -207,6 +207,64 @@ background, subagent_type, description, truncated?, usage?, note?}`. `status`
 is `running` for a background start. `usage` is present only when the daemon
 recorded usage for the child turn.
 
+Since the gap wave of 2026-12-13 the data also carries what Claude Code
+2.1.346 writes in the Agent `tool_use_result` (the `-p` stream-json
+printer maps the keys onto Claude Code's names):
+
+| key | Claude Code's | when |
+|---|---|---|
+| `resolved_model` | `resolvedModel` | a start (also in the background) and a finished run: the model the child runs on |
+| `total_tokens` | `totalTokens` | a finished foreground run with recorded usage: input + output + cache read + cache write tokens |
+| `total_tool_use_count` | `totalToolUseCount` | as `total_tokens`: the run's tool calls |
+| `total_duration_ms` | `totalDurationMs` | a finished foreground run: from the run's start to the end of its turn |
+| `tools_used` | `toolsUsed` | the names of the tools the child itself called, sorted; absent when none |
+| `tool_stats` | `toolStats` | `{readCount, searchCount, bashCount, editFileCount, linesAdded, linesRemoved, otherToolCount}` over the child's turn and the turns of the subagents it started. Read counts as a read, Glob and Grep as searches, Bash as a command, Edit, Write and NotebookEdit as edits (with the lines they add and remove); the task-list tools, ToolSearch, SubagentHandback and Agent are not counted |
+| `turn_limit` | `turnLimit` | `{turns, note}` when the child stopped at its `maxTurns` (below) |
+| `worktree_path`, `worktree_branch`, `isolation` | `worktreePath`, `worktreeBranch` | a child in its own worktree |
+| `task_id`, `session_url` | `taskId`, `sessionUrl` | a `remote_launched` result (§2.5): the child session's id and `<remote URL>#session=<remote session id>` |
+
+**Turn limit** (Claude Code 2.1.346). A child that stops at its
+definition's `maxTurns` ends its turn as completed, and the loop records
+a durable checkpoint of stage `turn_limit` with state `{turns}`. Its
+result then starts with Claude Code's note, and the text under it is
+partial:
+
+- with text: `NOTE: this agent stopped at its <N>-turn limit before
+  finishing. The text below is PARTIAL output; treat it as incomplete.
+  Send the agent a message (SendMessage) to let it continue from where it
+  stopped.`
+- without text: `NOTE: this agent stopped at its <N>-turn limit before
+  finishing. It was still calling tools and had produced no report.`
+
+A background run's `<task-notification>` carries the same note in its
+`<result>`, and its summary reads `Agent "<description>" stopped at its
+<N>-turn limit (partial result; SendMessage to task-id to continue)`.
+
+**Stall watchdog** (feature `agent_stall_watchdog`; Claude Code's
+`CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS`). A background child that makes no
+progress for the stall time is stopped, and its run fails with `Agent
+stalled: no progress for <N>s (stream watchdog did not recover)`. The
+stall time is the variable (alias `SXH_ASYNC_AGENT_STALL_TIMEOUT_MS`, 1
+to 2147483647 ms) from the session's environment, else the stream idle
+time (`CLAUDE_STREAM_IDLE_TIMEOUT_MS`, at least 300 s) plus 300 s. A
+tool call in flight starts the time again; foreground children are not
+watched.
+
+**Sibling roster** (Claude Code 2.1.346). A child started with the Agent
+tool's `name` records it as session metadata `agent_name`. A child that
+starts while named children of the same parent are running gets, as the
+last text block of its first user message:
+
+```
+<system-reminder>
+Other agents active in this session, addressable via SendMessage({to: name, message}): main, <name>, ….
+</system-reminder>
+```
+
+The list is `main` and the running named siblings, oldest first, as they
+are when the child starts. A teammate, a fork and a memory-consolidation
+run get none; neither does a child with no named sibling running.
+
 ### 2.1 Cancellation
 
 - Cancelling the parent turn cancels every **foreground** child turn it is
@@ -270,8 +328,9 @@ run: there is no repeating "still waiting" notice. No notice is sent for an
 ### 2.4 Waiting on its own background work
 
 A child whose turn **completes** while background work it started still
-runs (a managed shell it started, `started_by: agent`, still running, or a
-background subagent of its own) stays alive: its run is not finished, no
+runs (a managed shell it started, `started_by: agent`, still running, an
+active monitor of its own, or a background subagent of its own) stays
+alive: its run is not finished, no
 `subagent.completed` or completion notice is written, and the parent's log
 gets one durable `subagent.waiting` for that ended turn (never repeated).
 The work's own completion notice (the process-exit turn, a monitor event,
@@ -280,13 +339,25 @@ its subagent's `<task-notification>`) starts a turn in the child that
 that turn completes with nothing left running, the run finishes once, with
 one completion notice. A shell that ends without an exit turn (stopped, or
 started without exit notification) finishes the waiting run as soon as
-nothing else runs. A failed or cancelled turn finishes the run at once.
+nothing else runs, and so does a monitor that ends without a notice
+(stopped). A monitor counts among `shells`, with `monitor: <description>`
+among `descriptions`.
+
+A **synchronous** (foreground) child's shells and monitors end with its
+final response instead (feature `monitor_ends_with_caller`, Claude Code
+2.1.346): the `Monitor` result of such a child says so (`You will be
+notified on each event only while you are still working: it is stopped
+when you give your final response, so do not end your turn to wait for
+it. …`), its data carries `ends_with_final_response: true` (Claude
+Code's `endsWithFinalResponse`), and the monitor ends with `reason:
+"stopped"` when the child answers. A failed or cancelled turn finishes the run at once.
 Input typed by a user or a message starts a new run as before. After a
 daemon restart a waiting run is finished like any other open run (§2.3).
 
 The parent **model** is told as well, as Claude Code does
 (`enqueueAgentNotification` with `waiting`): when a background child
-stops with only shells of its own still running (no subagent of its own),
+stops with only shells or monitors of its own still running (no subagent
+of its own),
 the parent gets one `<task-notification>` with `<status>completed</status>`,
 the summary `Agent "<description>" is waiting on its own background work`,
 the child's interim text as `<result>`, its `<usage>` and the note `This
@@ -1554,3 +1625,76 @@ and `team` (the config above).
   config_path}` when the team is created or a member joins or leaves.
 - `team.message` (durable, recipient's log): `{team_name, from, to,
   msg_id, summary, preview, color}` when a member's mailbox gets an entry.
+
+### 7.3 Teammate panes (`teammateMode`, client side)
+
+The daemon runs every teammate; how it is shown is the terminal client's
+business. `teammateMode` (`--teammate-mode` wins for the process) is
+resolved as Claude Code's backend registry does:
+
+| mode | inside tmux | inside iTerm2 | elsewhere |
+|---|---|---|---|
+| `in-process` (and unset) | lead's session | lead's session | lead's session |
+| `auto` | tmux panes | iTerm2 panes | lead's session |
+| `tmux` | tmux panes | fallback | fallback |
+| `iterm2` | iTerm2 panes if the terminal is iTerm2, else fallback | iTerm2 panes | fallback |
+
+A pane runs `sxh attach <teammate session>` (under the corporate
+launcher when one is set, see `processWrapper` in
+[daemon-settings.md](../daemon-settings.md)). "Fallback" shows the
+teammate in the lead's session with Claude Code's notice; sxh creates no
+tmux session of its own outside tmux, so Claude Code's it2 setup dialog
+and `preferTmuxOverIterm2` do not exist.
+
+**tmux**: the first teammate splits the lead's pane (`split-window -h -l
+70%`), each next one splits the last teammate's pane (`-v`); the pane is
+titled with the teammate's name and its border takes the teammate's
+colour; `kill-pane` when the teammate leaves.
+
+**iTerm2** (owner decision OWN-035; Claude Code 2.1.337's
+`ITermBackend`). The terminal is iTerm2 when `TERM_PROGRAM` is
+`iTerm.app` or `ITERM_SESSION_ID` is set. The `it2` command of iTerm2's
+Python API is looked up with the login shell (`$SHELL -lc 'command -v
+it2'`) and must answer `it2 session list`. Then:
+
+1. first teammate: `it2 session split -v -s <lead>`, where `<lead>` is
+   `ITERM_SESSION_ID` after its first colon (the lead on the left, the
+   teammate on the right);
+2. each next teammate: `it2 session split -s <last teammate>` (stacked
+   on the right); a target that is gone is dropped and the split is
+   tried again;
+3. `it2 session send -s <id> <Ctrl+U>`, then
+   `it2 session run -s <id> <sxh> attach <session>`;
+4. `it2 session close -f -s <id>` when the teammate leaves.
+
+iTerm2 panes get no title or colour. Notices: an explicit `iterm2`
+outside iTerm2 says `teammateMode is set to "iterm2" but this session is
+not running inside iTerm2. Launch sxh from iTerm2, or change
+teammateMode in settings.`; without a reachable it2, `teammateMode is
+set to "iterm2" but the it2 CLI is not reachable. Install it with `pip
+install it2` and enable the Python API in iTerm2 (Preferences > General
+> Magic > Enable Python API).`; with `auto`, the general fallback notice
+ends `To force iTerm2 panes, set teammateMode: "iterm2" in settings and
+enable the iTerm2 Python API (Preferences > General > Magic).`
+
+**Manual check on a Mac** (the command sequence is unit-tested with a
+fake `it2`, `go test ./internal/tui/app -run 'TestTeammateITerm|TestITermBackend'`;
+iTerm2 itself cannot run in CI):
+
+1. Install iTerm2, `pip install it2`, and turn on iTerm2 → Settings →
+   General → Magic → Enable Python API. `it2 session list` must print
+   the open sessions.
+2. In an iTerm2 window, outside tmux, start
+   `SXH_EXPERIMENTAL_AGENT_TEAMS=1 sxh --teammate-mode iterm2` and ask
+   for two teammates ("create a team with a researcher and a tester").
+3. Expect: the first teammate opens to the right of the lead, the
+   second below the first, each running `sxh attach …` and showing its
+   own conversation; no toast in the lead.
+4. Ask the lead to shut one teammate down: its pane closes. Close the
+   other pane by hand and ask for a third teammate: a new pane opens
+   (the dead target is dropped).
+5. Run the same from Terminal.app: the lead shows `teammateMode is set
+   to "iterm2" but this session is not running inside iTerm2…` and the
+   teammates run in the lead's session.
+6. With `--teammate-mode auto` after `pip uninstall it2`: the fallback
+   notice ending `To force iTerm2 panes, …` appears once.

@@ -26,6 +26,7 @@ import (
 	"github.com/sxh-io/sxh/internal/observability"
 	"github.com/sxh-io/sxh/internal/plugins/plugincli"
 	"github.com/sxh-io/sxh/internal/procs"
+	"github.com/sxh-io/sxh/internal/procwrap"
 	"github.com/sxh-io/sxh/internal/runtimedir"
 	"github.com/sxh-io/sxh/internal/server"
 	"github.com/sxh-io/sxh/internal/settings"
@@ -133,6 +134,15 @@ func main() {
 	}
 	// /debug copies a session's records to its debug log.
 	logger = observability.WithSessionDebug(logger)
+	// The corporate launcher (processWrapper, CLAUDE_CODE_PROCESS_WRAPPER):
+	// the setting goes into the environment unless the variable is set,
+	// so the processes this daemon starts of itself inherit it.
+	procwrap.Materialize(cfg.ProcessWrapper)
+	if st := procwrap.Current(); st.Warning() != "" {
+		logger.Error(st.Warning())
+	} else if st.Record != "" {
+		logger.Info("process wrapper", "launcher", st.Record)
+	}
 	for _, a := range envApplied {
 		logger.Info("network variable from settings env", "name", a.Name, "source", a.Source)
 	}

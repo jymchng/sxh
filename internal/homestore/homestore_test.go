@@ -917,7 +917,7 @@ func TestClaudeCodeShapedFiles(t *testing.T) {
 			return false
 		}
 		rows = readRows(t, timeline)
-		return len(rows) >= 2 && rows[len(rows)-1]["state"] == "idle"
+		return len(rows) >= 2 && rows[len(rows)-1]["state"] == "done"
 	})
 	sawWorking := false
 	for _, r := range rows {

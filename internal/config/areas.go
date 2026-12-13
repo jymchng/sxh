@@ -123,6 +123,11 @@ type Agents struct {
 	// with Claude Code's session title request (feature
 	// session_auto_name). Default true; false keeps the names as given.
 	AutoName *bool `json:"auto_name,omitempty"`
+	// JobStateDetail lets the small, fast model write the detail of a
+	// background session's jobs/<short>/state.json (Claude Code's state
+	// classifier, owner decision OWN-036). Default true; false keeps the
+	// heuristic detail and makes no request.
+	JobStateDetail *bool `json:"job_state_detail,omitempty"`
 }
 
 // Workspace configures workspace trust and file listing.

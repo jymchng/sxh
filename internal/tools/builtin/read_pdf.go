@@ -84,6 +84,14 @@ func pdfPageCount(ctx context.Context, p string) (int, bool) {
 
 // pdf reads a PDF: the whole document, or the pages asked for as
 // pictures.
+// PDFPageCount is the page count of a PDF as pdfinfo reports it (false
+// when pdfinfo is missing or cannot read the file).
+func PDFPageCount(ctx context.Context, path string) (int, bool) { return pdfPageCount(ctx, path) }
+
+// PDFReferencePages is the page count above which an @-mentioned PDF is
+// not attached whole (Claude Code 2.1.346: more than 10 pages).
+const PDFReferencePages = 10
+
 func (r *reader) pdf() (tools.Result, error) {
 	st, err := os.Stat(r.abs)
 	if err != nil {

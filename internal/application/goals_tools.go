@@ -17,7 +17,10 @@ import (
 
 // Model-proposed goals (setting modelProposedGoals, Claude Code
 // 2.1.337): the model's SetGoal, GetGoal and PauseGoal tools
-// (Claude Code's names). They are offered to the main thread of
+// (Claude Code's names). Claude Code 2.1.346 offers them neither inline
+// nor deferred: they sit behind a server flag (tengu_hazel_trellis),
+// off without its server. sxh keeps them behind goals.model_tools, off
+// by default. With it on they are offered to the main thread of
 // an interactive session unless the setting is "disabled". "auto" (the
 // default) lets the model set a goal directly with ask_user false when
 // no goal is active; "alwaysAsk" sends every proposal through the
@@ -66,6 +69,9 @@ func (s *Services) modelProposedGoals(ctx context.Context, sess *session.Session
 }
 
 func (m *GoalsModule) goalToolsProvider(_ *workspace.Workspace, info builtin.SessionInfo) ([]tools.Tool, error) {
+	if !m.s.cfg.Goals.ModelTools {
+		return nil, nil // gated off, as Claude Code's flag without its server
+	}
 	if info.SessionID == "" {
 		return builtin.NewGoalTools(nil), nil // tools.list
 	}

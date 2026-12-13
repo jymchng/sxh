@@ -126,7 +126,7 @@ func (m *Module) hookOverflow(sessionID, hookID, field, text string) (string, er
 	if err != nil {
 		return "", err
 	}
-	dir := m.Home.ToolResults(sess.WorkspacePath, sessionID)
+	dir := m.app.NamedToolResultsDir(context.Background(), sess) // CLAUDE_CODE_PROJECT_DIR_NAME may name the folder
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}

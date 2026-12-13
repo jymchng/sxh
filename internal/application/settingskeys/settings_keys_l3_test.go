@@ -17,6 +17,7 @@ import (
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/domain/conversation"
+	"github.com/sxh-io/sxh/internal/goals"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/internal/settings"
@@ -387,9 +388,9 @@ func TestSettingsWorktreeBgIsolation(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(h.ws, "new.txt")); err == nil {
 		t.Fatal("file written")
 	}
-	write(map[string]any{"permissions": allow["permissions"], "worktree": map[string]any{"bgIsolation": "none"}})
+	r = write(map[string]any{"permissions": allow["permissions"], "worktree": map[string]any{"bgIsolation": "none"}})
 	if _, err := os.Stat(filepath.Join(h.ws, "new.txt")); err != nil {
-		t.Fatal("bgIsolation none: write refused")
+		t.Fatalf("bgIsolation none: write refused: %+v", r.Messages[len(r.Messages)-1])
 	}
 }
 
@@ -463,9 +464,10 @@ func TestSettingsBashEditDiff(t *testing.T) {
 
 // modelProposedGoals: SetGoal sets a goal directly in "auto"
 // with ask_user false; "alwaysAsk" asks the user; "disabled" withholds
-// the goal tools.
+// the goal tools. The tools are behind goals.model_tools, off by default
+// as Claude Code 2.1.346's gate (knowledge 01:20).
 func TestSettingsModelProposedGoals(t *testing.T) {
-	h := startKeys(t, "")
+	h := startKeys(t, "", func(c *config.Config) { c.Goals.ModelTools = true })
 	ctx := context.Background()
 	interactive := func(flag map[string]any) string {
 		var created struct {
@@ -566,4 +568,46 @@ func r2text(r providers.Request) string {
 		b.WriteString("\n")
 	}
 	return b.String()
+}
+
+// Knowledge 01:20: Claude Code 2.1.346 offers SetGoal, GetGoal and
+// PauseGoal neither inline nor deferred (its gate is a server flag), so
+// sxh does not offer them by default; /goal still sets a goal.
+func TestGoalToolsAreNotOfferedByDefault(t *testing.T) {
+	h := startKeys(t, "")
+	ctx := context.Background()
+	var created struct {
+		ID string `json:"id"`
+	}
+	if err := h.c.Do(ctx, "session.create", map[string]any{"name": "s", "workspace_path": h.ws, "interactive": true}, &created); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.c.SessionAttach(ctx, created.ID, "controller"); err != nil {
+		t.Fatal(err)
+	}
+	n := toolNames(h.turn(created.ID, "hi"))
+	for _, name := range []string{"SetGoal", "GetGoal", "PauseGoal"} {
+		if n[name] {
+			t.Fatalf("%s offered without goals.model_tools: %v", name, n)
+		}
+	}
+	var listed struct {
+		Tools []struct {
+			Name string `json:"name"`
+		} `json:"tools"`
+	}
+	if err := h.c.Do(ctx, "tools.list", map[string]any{}, &listed); err != nil {
+		t.Fatal(err)
+	}
+	for _, tl := range listed.Tools {
+		if tl.Name == "SetGoal" || tl.Name == "GetGoal" || tl.Name == "PauseGoal" {
+			t.Fatalf("tools.list has %s without goals.model_tools", tl.Name)
+		}
+	}
+	if _, err := application.GoalsOf(h.d.App).Set(ctx, goals.SetSpec{SessionID: created.ID, Condition: "go test ./... exits 0", SetBy: "user", NoStart: true}); err != nil {
+		t.Fatalf("/goal must still set a goal: %v", err)
+	}
+	if g, err := application.GoalsOf(h.d.App).Get(ctx, created.ID); err != nil || g.Condition != "go test ./... exits 0" {
+		t.Fatalf("goal: %+v %v", g, err)
+	}
 }

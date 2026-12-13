@@ -1,12 +1,14 @@
 package app
 
 import (
+	"errors"
 	"os"
 	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/sxh-io/sxh/internal/procwrap"
 	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
@@ -28,13 +30,16 @@ import (
 //     teammate's colour;
 //   - a pane closes when its teammate leaves the team.
 //
-// iTerm2 panes are not supported: "iterm2" falls back to in-process with
-// Claude Code's fallback notice, as does "tmux" outside tmux.
+// Inside iTerm2, "iterm2" and "auto" split iTerm2 panes with the it2
+// command line tool instead (teammate_iterm.go, owner decision OWN-035):
+// the first teammate to the right of the lead, the next ones stacked
+// below it. A pane that cannot be opened falls back to in-process with
+// Claude Code's notice, as does "tmux" outside tmux.
 
 // teamPanes is the TUI state of the teammate panes.
 type teamPanes struct {
 	seen   bool              // a team.updated arrived: the session leads a team
-	panes  map[string]string // teammate session id → tmux pane id
+	panes  map[string]string // teammate session id → tmux pane id, or "iterm2:<iTerm2 session id>"
 	order  []string          // teammate sessions in pane order
 	warned bool              // the fallback notice was shown
 }
@@ -111,10 +116,8 @@ func teammateModeLabel(*Model) string {
 	return "Teammate mode"
 }
 
-// teammateBackend resolves teammateMode (--teammate-mode first): "tmux"
-// for panes, "" for in-process; fallback is true when a pane was asked
-// for and is not possible.
-func teammateBackend(m *Model) (backend string, fallback bool) {
+// effectiveTeammateMode is teammateMode with --teammate-mode first.
+func effectiveTeammateMode(m *Model) string {
 	mode := m.prefs.String(prefs.TeammateMode)
 	if o := teammateModeOverride(); o != "" {
 		mode = o
@@ -124,20 +127,41 @@ func teammateBackend(m *Model) (backend string, fallback bool) {
 		// for an unset teammateMode; live 2026-12-10).
 		mode = "in-process"
 	}
+	return mode
+}
+
+// teammateBackend resolves teammateMode (--teammate-mode first) as
+// Claude Code's BackendRegistry: "tmux" or "iterm2" for panes, "" for
+// in-process; fallback is true when a pane was asked for and is not
+// possible, with notice the text to show (""  = the general fallback
+// notice). An "iterm2" answer still needs it2 to be reachable, which
+// the pane's command checks (it runs a login shell).
+func teammateBackend(m *Model) (backend string, fallback bool, notice string) {
+	mode := effectiveTeammateMode(m)
 	inTmux := os.Getenv("TMUX") != "" && os.Getenv("TMUX_PANE") != ""
 	switch mode {
 	case "in-process":
-		return "", false
-	case "tmux", "iterm2":
-		if mode == "tmux" && inTmux {
-			return "tmux", false
+		return "", false, ""
+	case "iterm2":
+		// An explicit "iterm2" is not replaced by tmux, even inside
+		// tmux.
+		if !inITerm2() {
+			return "", true, itermNotInITerm2
 		}
-		return "", true
+		return "iterm2", false, ""
+	case "tmux":
+		if inTmux {
+			return "tmux", false, ""
+		}
+		return "", true, ""
 	default: // auto
 		if inTmux {
-			return "tmux", false
+			return "tmux", false, ""
 		}
-		return "", false
+		if inITerm2() {
+			return "iterm2", false, ""
+		}
+		return "", false, ""
 	}
 }
 
@@ -151,6 +175,7 @@ type teamMember struct {
 type teamPaneMsg struct {
 	session, pane string
 	err           error
+	notice        string // the fallback text to show ("" = the general one)
 }
 
 func init() {
@@ -176,14 +201,16 @@ func init() {
 			st := teamPaneState(m)
 			if r.err != nil || r.pane == "" {
 				delete(st.panes, r.session)
-				return m.teammateFallbackNotice()
+				if i := slices.Index(st.order, r.session); i >= 0 {
+					st.order = slices.Delete(st.order, i, i+1)
+				}
+				return m.teammateFallbackNotice(r.notice)
 			}
 			if _, still := st.panes[r.session]; still {
 				st.panes[r.session] = r.pane
 				return nil
 			}
-			pane := r.pane // the teammate left while its pane opened
-			return func() tea.Msg { _, _ = tmuxRun("kill-pane", "-t", pane); return nil }
+			return closeTeammatePane(r.pane) // the teammate left while its pane opened
 		}
 	})
 }
@@ -198,7 +225,7 @@ func (m *Model) syncTeamPanes(lead string, members []teamMember) tea.Cmd {
 	}
 	current := map[string]bool{}
 	var cmds []tea.Cmd
-	backend, fallback := teammateBackend(m)
+	backend, fallback, notice := teammateBackend(m)
 	for _, mem := range members {
 		sid := mem.SessionID
 		if sid == "" || sid == lead || sid == m.s.ID() {
@@ -208,10 +235,16 @@ func (m *Model) syncTeamPanes(lead string, members []teamMember) tea.Cmd {
 		if _, open := st.panes[sid]; open {
 			continue
 		}
-		if backend != "tmux" {
+		if backend == "" {
 			if fallback {
-				cmds = append(cmds, m.teammateFallbackNotice())
+				cmds = append(cmds, m.teammateFallbackNotice(notice))
 			}
+			continue
+		}
+		if backend == "iterm2" {
+			st.panes[sid] = "pending"
+			st.order = append(st.order, sid)
+			cmds = append(cmds, openITermPane(sid, effectiveTeammateMode(m) == "iterm2"))
 			continue
 		}
 		target, vertical := os.Getenv("TMUX_PANE"), false
@@ -236,10 +269,61 @@ func (m *Model) syncTeamPanes(lead string, members []teamMember) tea.Cmd {
 			}
 		}
 		if pane != "" && pane != "pending" {
-			cmds = append(cmds, func() tea.Msg { _, _ = tmuxRun("kill-pane", "-t", pane); return nil })
+			cmds = append(cmds, closeTeammatePane(pane))
 		}
 	}
 	return tea.Batch(cmds...)
+}
+
+// teammateCommand is the command of a teammate's pane: `sxh attach
+// <session>`, under the corporate launcher when one is configured
+// (internal/procwrap). As in Claude Code, a launcher that cannot be used
+// is an error: the pane is not started unwrapped.
+func teammateCommand(sid string) ([]string, error) {
+	return procwrap.Wrap([]string{selfExe(), "attach", sid}, procwrap.ForTeammate)
+}
+
+// closeTeammatePane closes a tmux or iTerm2 pane.
+func closeTeammatePane(pane string) tea.Cmd {
+	return func() tea.Msg {
+		if id, ok := strings.CutPrefix(pane, itermPanePrefix); ok {
+			itermBackend.kill(id)
+		} else {
+			_, _ = tmuxRun("kill-pane", "-t", pane)
+		}
+		return nil
+	}
+}
+
+// openITermPane splits an iTerm2 pane as Claude Code does and runs
+// `sxh attach <session>` in it. explicit: teammateMode is "iterm2" (an
+// unreachable it2 is then reported with Claude Code's error text).
+func openITermPane(sid string, explicit bool) tea.Cmd {
+	return func() tea.Msg {
+		if !itermBackend.available() {
+			notice := ""
+			if explicit {
+				notice = itermNoIt2
+			}
+			return teamPaneMsg{session: sid, err: errors.New("it2 is not reachable"), notice: notice}
+		}
+		self, err := teammateCommand(sid)
+		if err != nil {
+			return teamPaneMsg{session: sid, err: err, notice: err.Error()}
+		}
+		id, err := itermBackend.create()
+		if err != nil {
+			return teamPaneMsg{session: sid, err: err}
+		}
+		for i, a := range self {
+			self[i] = shellQuote(a)
+		}
+		if err := itermBackend.send(id, strings.Join(self, " ")); err != nil {
+			itermBackend.kill(id)
+			return teamPaneMsg{session: sid, err: err}
+		}
+		return teamPaneMsg{session: sid, pane: itermPanePrefix + id}
+	}
 }
 
 // openTeammatePane splits target as Claude Code does and runs
@@ -252,7 +336,11 @@ func openTeammatePane(sid string, mem teamMember, target string, vertical bool) 
 		} else {
 			args = append(args, "-h", "-l", "70%")
 		}
-		args = append(args, "-P", "-F", "#{pane_id}", "--", selfExe(), "attach", sid)
+		self, werr := teammateCommand(sid)
+		if werr != nil {
+			return teamPaneMsg{session: sid, err: werr, notice: werr.Error()}
+		}
+		args = append(append(args, "-P", "-F", "#{pane_id}", "--"), self...)
 		pane, err := tmuxRun(args...)
 		if err != nil || pane == "" {
 			return teamPaneMsg{session: sid, err: err}
@@ -283,16 +371,25 @@ func tmuxColour(c string) string {
 	return ""
 }
 
-// teammateFallbackNotice tells, once, that teammates run in this session.
-func (m *Model) teammateFallbackNotice() tea.Cmd {
+// teammateFallbackNotice tells, once, that teammates run in this
+// session. text replaces the general notice (Claude Code's error of an
+// explicit "iterm2" that cannot be used).
+func (m *Model) teammateFallbackNotice(text string) tea.Cmd {
 	st := teamPaneState(m)
 	if st.warned {
 		return nil
 	}
 	st.warned = true
+	if text != "" {
+		m.toast(text, noticeDefaultFor) // as the auto fallback: no timeoutMs
+		return nil
+	}
 	hint := `To use terminal panes, set teammateMode: "tmux" in settings.`
-	if m.prefs.String(prefs.TeammateMode) == "tmux" {
+	switch {
+	case effectiveTeammateMode(m) == "tmux":
 		hint = "Start sxh inside tmux to give each teammate a pane."
+	case inITerm2():
+		hint = itermForceHint
 	}
 	m.toast(teammateFallback+hint, noticeDefaultFor) // teammate-auto-fallback: no timeoutMs
 	return nil

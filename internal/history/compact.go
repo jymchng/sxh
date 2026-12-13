@@ -358,6 +358,9 @@ func (m *Module) summarizeRange(ctx context.Context, sessionID string, prov prov
 			Provider: prov, Model: model, Messages: m.svc.HistoryMessages(read),
 			Instructions: c.Instructions, MaxTokens: m.cfg.SummaryMaxTokens, Scope: c.Scope,
 		}
+		if c.Scope == ScopeFrom {
+			sreq.FromText = firstUserText(items)
+		}
 		if p, err := m.svc.PreviewRequest(ctx, sessionID); err == nil && p.Model == model && startsWith(p.Messages, sreq.Messages) {
 			fork := sreq
 			fork.Messages = p.Messages[:len(sreq.Messages)]
@@ -711,4 +714,20 @@ func memoriesChanged(items []conversation.Item) []string {
 		}
 	}
 	return out
+}
+
+// firstUserText is the text of the first user message of items.
+func firstUserText(items []conversation.Item) string {
+	for _, it := range items {
+		if it.Type != conversation.UserMessage {
+			continue
+		}
+		var c struct {
+			Text string `json:"text"`
+		}
+		if json.Unmarshal(it.Content, &c) == nil && c.Text != "" {
+			return c.Text
+		}
+	}
+	return ""
 }

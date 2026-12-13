@@ -363,7 +363,7 @@ func copyMeta(m map[string]string) map[string]string {
 // executor that runs its tools behind the permission gate, with audit
 // events and live output.
 func (s *Services) sessionExecutor(sess *session.Session, turnID string) (*tools.Registry, *tools.Executor, error) {
-	ws, err := workspace.New(sess.WorkspacePath)
+	ws, err := workspace.Wrap(sess.WorkspacePath)
 	if err != nil {
 		return nil, nil, err
 	}

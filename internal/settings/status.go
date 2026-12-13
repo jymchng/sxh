@@ -42,7 +42,7 @@ var statusTable = map[string]keyStatus{
 	"gcpAuthRefresh":             stored(whyCloudAuth),
 	"otelHeadersHelper":          stored("sxh exports no OpenTelemetry data."),
 	"allowedProviders":           stored("Names Anthropic's provider kinds; sxh's providers are the entries of the daemon's `providers` key."),
-	"processWrapper":             stored("sxh starts no background supervisor through a corporate launcher."),
+	"processWrapper":             applied("The corporate launcher: an argv prefix for the processes sxh starts of itself (sxh-daemon and its restart, the pull-request watcher, teammate panes); CLAUDE_CODE_PROCESS_WRAPPER wins when set. Read when sxh-daemon starts."),
 	"policyHelper":               applied("Run by sxh-daemon from the managed settings at start and every refreshIntervalMs; its output's managedSettings replace the managed tier (best guess of the helper's exchange, docs/differences-from-cc.md)."),
 	"policyHelpers":              applied("Per-OS policy helpers (path, or an inline sh script), with retries, onFailure, outputBehavior and static defaultSettings / default payloads, run by sxh-daemon from the managed settings (best guess of the helper's exchange, docs/differences-from-cc.md)."),
 	"xaaIdp":                     stored("sxh's MCP client has no cross-app access (XAA) sign-in."),

@@ -130,15 +130,16 @@ func TestPartialGuide(t *testing.T) {
 	}
 }
 
-// COMPACT-11: both partial prompts are Claude Code 2.1.341's word for
-// word, as captured live with /rewind "Summarize from here" and
-// "Summarize up to here" (with the optional context).
+// COMPACT-11: both partial prompts are Claude Code's word for word, as
+// captured live with /rewind "Summarize from here" (2.1.346, S346-11:
+// with the paragraph that names the recent portion) and "Summarize up to
+// here" (2.1.341, with the optional context).
 func TestPartialGuideMatchesClaudeCode(t *testing.T) {
 	for _, c := range []struct {
 		file string
 		req  SummaryRequest
 	}{
-		{"compact-prompt-from.txt", SummaryRequest{Scope: ScopeFrom}},
+		{"compact-prompt-from.txt", SummaryRequest{Scope: ScopeFrom, FromText: "second question"}},
 		{"compact-prompt-upto.txt", SummaryRequest{Scope: ScopeUpTo, Instructions: "keep the greek letters"}},
 	} {
 		want, err := os.ReadFile(filepath.Join("testdata", c.file))
@@ -148,6 +149,22 @@ func TestPartialGuideMatchesClaudeCode(t *testing.T) {
 		if got := ForkSummaryMarker + "\n\n" + guideFor(c.req); got != string(want) {
 			t.Errorf("%s drifted:\n got %q\nwant %q", c.file, got, want)
 		}
+	}
+}
+
+// S346-11: the picked message is quoted as a JSON string, cut at 100
+// characters (live 2.1.346).
+func TestRecentStartOfSummarizeFromHere(t *testing.T) {
+	long := `long "quoted" msg with back\slash  word1-abcdefghij word2-abcdefghij word3-abcdefghij word4-abcdefghij word5-abcdefghij`
+	want := `where the user first wrote "long \"quoted\" msg with back\\slash  word1-abcdefghij word2-abcdefghij word3-abcdefghij word4-abcdefgh" or, if you cannot find that, `
+	if got := recentStart(long); got != want {
+		t.Fatalf("recentStart:\n%s\nwant\n%s", got, want)
+	}
+	if got := guideFor(SummaryRequest{Scope: ScopeFrom}); !strings.Contains(got, "\n\nThe recent portion starts at the very beginning of the conversation. Your summary replaces everything from there to the end.") {
+		t.Fatalf("without a text:\n%s", got)
+	}
+	if got := guideFor(SummaryRequest{Scope: ScopeUpTo, FromText: "x"}); strings.Contains(got, "The recent portion starts") {
+		t.Fatal("the up-to prompt names a recent portion")
 	}
 }
 

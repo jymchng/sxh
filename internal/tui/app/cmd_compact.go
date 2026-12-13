@@ -64,10 +64,14 @@ func init() {
 			// on the notifications row).
 			return m.record("compact", args, compactedText, recUser, nil)
 		}
+		if ev.Type == "turn.cancelled" || ev.Type == "turn.interrupted" {
+			// Claude Code 2.1.346 keeps nothing of a /compact the user
+			// stopped with Esc: the command is back in the composer and
+			// the next message is answered (live, D346-04).
+			return nil
+		}
 		var text string
 		switch {
-		case ev.Type == "turn.cancelled" || ev.Type == "turn.interrupted":
-			text = "API Error: Request was aborted."
 		case p.Error != "":
 			text = "Error during compaction: " + p.Error
 		default:

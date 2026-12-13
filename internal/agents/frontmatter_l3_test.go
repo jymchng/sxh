@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 )
 
@@ -35,6 +36,22 @@ func TestDefinitionKeysShapeTheRun(t *testing.T) {
 	h.waitTurn(p, h.submit(p, "go"), "COMPLETED")
 	if n := len(h.d.Fake().RequestsFor("brief")); n != 1 {
 		t.Fatalf("maxTurns 1: the child made %d model calls", n)
+	}
+	// D346-19 (Claude Code 2.1.346): the result says that the agent
+	// stopped at its turn limit.
+	note, found := "NOTE: this agent stopped at its 1-turn limit before finishing. It was still calling tools and had produced no report.", false
+	for _, m := range h.req("parent", 1).Messages {
+		for _, b := range m.Blocks {
+			if r, ok := b.(providers.ToolResultBlock); ok && r.CallID == "t1" {
+				found = strings.HasPrefix(r.Content, note)
+				if !found {
+					t.Fatalf("the Agent result has no turn-limit note:\n%s", r.Content)
+				}
+			}
+		}
+	}
+	if !found {
+		t.Fatal("no Agent result in the parent's second request")
 	}
 	if strings.Contains(h.req("brief", 0).Messages[0].Text(), "PROJECT-RULE-XYZ") {
 		t.Fatal("omitClaudeMd: the project instructions reached the child")

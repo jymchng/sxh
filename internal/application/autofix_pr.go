@@ -16,6 +16,7 @@ import (
 	"github.com/sxh-io/sxh/internal/agents"
 	"github.com/sxh-io/sxh/internal/autofixpr"
 	"github.com/sxh-io/sxh/internal/procs"
+	"github.com/sxh-io/sxh/internal/procwrap"
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/tools/builtin"
@@ -74,7 +75,9 @@ var (
 		if err != nil {
 			return nil, err
 		}
-		return []string{exe, autofixpr.Command, "--repo", repo, "--pr", strconv.Itoa(number), "--interval", AutofixWatchInterval.String()}, nil
+		// A process of sxh's own: under the corporate launcher when one
+		// is configured (internal/procwrap).
+		return procwrap.Wrap([]string{exe, autofixpr.Command, "--repo", repo, "--pr", strconv.Itoa(number), "--interval", AutofixWatchInterval.String()}, procwrap.ForBackground)
 	}
 )
 

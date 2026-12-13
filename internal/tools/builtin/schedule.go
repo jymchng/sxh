@@ -36,7 +36,7 @@ func ScheduleTools(svc *scheduler.Service, info SessionInfo, opts ScheduleToolOp
 		return nil
 	}
 	b := cronBase{svc: svc, sessionID: info.SessionID, disabled: opts.Disabled}
-	wake := &scheduleWakeup{svc: svc, sessionID: info.SessionID, agents: opts.BackgroundAgents}
+	wake := &scheduleWakeup{svc: svc, sessionID: info.SessionID, agents: opts.BackgroundAgents, disabled: opts.Disabled}
 	if b.off(context.Background(), info.SessionID) {
 		// Claude Code's LO() and _Jo(): no CronCreate; the other two
 		// stay while there is a job to list or remove.
@@ -60,7 +60,13 @@ type scheduleWakeup struct {
 	svc       *scheduler.Service
 	sessionID string
 	agents    func(ctx context.Context, sessionID string) int
+	disabled  func(ctx context.Context, sessionID string) bool
 }
+
+// wakeupOff is Claude Code 2.1.346's result of ScheduleWakeup in a
+// session whose scheduled tasks are off (CLAUDE_CODE_DISABLE_CRON): the
+// tool stays offered and the call is an error (live probe).
+const wakeupOff = "Scheduled tasks are turned off in this session, so no wakeup was scheduled. Reminders and timed check-ins aren't available here."
 
 // minWakeup is the lower bound in use: minWakeupSeconds, lowered only by
 // tests of the daemon (SetMinWakeupSecondsForTests).
@@ -145,6 +151,9 @@ func (t *scheduleWakeup) Execute(ctx context.Context, input json.RawMessage) (to
 	}
 	if a.Prompt == nil || strings.TrimSpace(*a.Prompt) == "" {
 		return tools.Result{Output: "`prompt` is required when `stop` is not true.", IsError: true}, nil
+	}
+	if t.disabled != nil && t.disabled(ctx, sid) {
+		return tools.Result{Output: wakeupOff, IsError: true, Data: map[string]any{"reason": "scheduled_tasks_off"}}, nil
 	}
 	requested := int64(*a.DelaySeconds + 0.5)
 	delay := min(max(requested, minWakeup.Load()), maxWakeupSeconds)

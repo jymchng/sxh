@@ -264,6 +264,10 @@ tool?, reason?, via?}` with `outcome`: `raised`, `moved` (`moved` calls,
 `turn_ended` or `withdrawn` (the prompts left the queue another way). The
 TUI shows nothing on `moved`: Claude Code 2.1.336 moves the call without a
 notice (the moved shell shows as a background task in the footer).
+A command that Send now moved to the background stays tied to its turn:
+`turn.cancel` (Stop, Esc) of that turn ends it, as in Claude Code
+2.1.345. Once the turn has ended, the command is an ordinary background
+task.
 
 `turn.steer` stays: it injects new text at the next boundary without
 moving anything (clients of daemons without `turn_send_now`, and SDK
@@ -313,6 +317,13 @@ only clear on any such item.
 because its turn was cancelled or interrupted (the `output` is then the
 tool's cancellation text, such as `context canceled`): clients show the
 call as interrupted, not as failed.
+
+`skipped: true` (Claude Code 2.1.345) marks the error result of a call
+that did not run because an earlier call of the same model response
+paused the turn for the user: the calls before an `AskUserQuestion` run,
+the calls after it get the output `[Tool call skipped: the turn paused
+before this call ran. Nothing refused it and it had no effects; re-run
+it if still needed.]`, and the model decides again with the answer.
 
 An `Bash` result also carries the fields of its result data that
 a client renders (`docs/protocol/shell.md`, "Client rendering of shell
@@ -528,6 +539,28 @@ Claude Code 2.1.339 words it for every provider
   and `error_type` (the response body's `error.type` when it is an
   identifier: Claude Code's `api_error_type`).
 
+**A picture or document the API refuses** (Claude Code's
+`retry:media-strip`) does not fail the turn. A 400, 413 or 422 that
+names a block (`messages.N.content.M.image.source…`) removes that block;
+one without a location removes every block of its kind (image or
+document). The block is replaced, in place, by the text `[Image removed:
+the API could not process this image (<reason>). Do not retry reading
+it. If you need to inspect it, use a shell command instead.]` (`[Document
+removed: … this document …]`), and the request is sent again, at most a
+few times per model call. The turn gets one system item `{text, level:
+"glyph_notice", kind: "api_error", error: "invalid_request", api_error:
+"media_removed", api_error_params: {media_reason, media?}, media_removed:
+[{kind, sha256, reason}]}` whose text is `API Error: an image in the
+conversation could not be processed and was removed. Double press esc to
+edit your message, or re-read the file if you still need it.` (headless:
+`… Re-read the file with a different approach if you still need it.`; a
+document: `a document`). The removal is durable: later requests leave
+the listed blocks out.
+
+**Still too long after a compaction** (Claude Code 2.1.346):
+`error_message` is `Prompt is too long · compacted, but the request is
+still about <N>k tokens, over the <M>k context limit`.
+
 `error` keeps the raw error (with the request id); a client shows
 `error_message` when it is there, as Claude Code does, and never prints
 the request id. Examples:
@@ -699,6 +732,15 @@ name: `@path`, `@"path with spaces"`, `@path#L10-20` (lines 10 to 20),
 `@server:uri` (an MCP resource), `@agent-<name>` and `@"<name> (agent)"`
 (an agent). Paths are relative to the session's working directory; `~/`
 is the home directory. At most 50 mentions are read, each once.
+As in Claude Code, `@` counts after the start of the text, white space
+or one of `。、？！`; a plain mention runs to the next white space and
+is cut back to its last ASCII letter, digit or `_`, so `@notes.md.`
+names `notes.md`, `@café` names `caf` and `@日本語` names nothing: a
+client inserts such names quoted (`@"café"`), as Claude Code 2.1.346's
+`@` list does. An @-mentioned PDF of more than ten pages is not read:
+the model gets Claude Code's `pdf_reference` note (`PDF file: <path> (N
+pages, <size>). This PDF is too large to read all at once. You MUST use
+the Read tool with the pages parameter …`) and the row is `too_large`.
 Nothing is read, and the mention stays the text the user typed, when
 the session's environment has `CLAUDE_CODE_DISABLE_ATTACHMENTS` (any
 value; alias `SXH_DISABLE_ATTACHMENTS`) or bare mode

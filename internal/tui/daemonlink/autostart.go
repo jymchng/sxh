@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/procwrap"
 	"github.com/sxh-io/sxh/internal/sxhhome"
 	"os"
 	"os/exec"
@@ -39,6 +40,10 @@ type AutostartOptions struct {
 	// replaced, and keeps its sockets, so attached clients carry on).
 	Upgrade bool
 	Version string
+	// ProcessWrapper is the processWrapper setting (config.
+	// ProcessWrapperSetting): the corporate launcher sxh-daemon is
+	// started under when CLAUDE_CODE_PROCESS_WRAPPER is not set.
+	ProcessWrapper string
 }
 
 // StartError explains why sxh-daemon could not be reached or started; Hint is a
@@ -80,6 +85,10 @@ func FindDaemon() (string, error) {
 // detached (setsid, output to <data_dir>/daemon.log) when the socket is
 // missing or refuses connections, then polling runtime.health.
 func EnsureDaemon(ctx context.Context, o AutostartOptions) error {
+	// The processWrapper setting counts when the environment names no
+	// launcher (the variable takes precedence). It is set for this
+	// process too: a teammate's pane starts under it.
+	procwrap.Materialize(o.ProcessWrapper)
 	h, err := pingHealth(ctx, o.Socket, o.ClientID)
 	if err == nil {
 		if o.Upgrade && versionLess(h.Version, o.Version) {
@@ -191,7 +200,14 @@ func spawn(bin string, o AutostartOptions, logPath string) (<-chan struct{}, err
 		args = append(args, "-settings", o.ConfigPath)
 	}
 	args = append(args, o.ExtraArgs...)
-	cmd := exec.Command(bin, args...)
+	// Under the corporate launcher when one is configured
+	// (CLAUDE_CODE_PROCESS_WRAPPER); a launcher that cannot be used
+	// refuses the start instead of running sxh-daemon unwrapped.
+	argv, err := procwrap.Wrap(append([]string{bin}, args...), procwrap.ForBackground)
+	if err != nil {
+		return nil, err
+	}
+	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	cmd.Env = os.Environ()
 	if logPath != "" {

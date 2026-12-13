@@ -137,6 +137,11 @@ func New(prov providers.Provider, provName string, registry *tools.Registry, exe
 // for tool use]"). The turn is cancelled, not failed.
 var ErrInterrupted = errors.New("agent: interrupted")
 
+// maxReactiveCompactions is how often one model call is made room for
+// after the provider refused it as too long (Claude Code 2.1.346: the
+// request, a compaction, the request, a compaction, the request).
+const maxReactiveCompactions = 2
+
 // ErrIterationLimit ends a turn that reached Config.MaxIterations.
 var ErrIterationLimit = errors.New("agent: iteration limit")
 
@@ -249,6 +254,8 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 	// reactiveAt is the iteration whose call was made room for after the
 	// provider refused it as too long (one reactive compaction a call).
 	reactiveAt := 0
+	reactiveCount := 0
+	mediaStrips := 0 // media removals of this turn (mediastrip.go)
 	for {
 		iteration++
 		if l.cfg.MaxIterations > 0 && uint64(iteration) > l.cfg.MaxIterations {
@@ -258,6 +265,9 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			l.store.Ephemeral(ctx, tr.SessionID, event.AgentProgress, map[string]any{
 				"phase": "max_turns", "turn_id": tr.TurnID, "max_turns": l.cfg.MaxTurns,
 			})
+			// Durable: whoever reads the turn's result says that it is
+			// partial (Claude Code's turn-limit note, TurnLimitNote).
+			_ = l.store.Checkpoint(ctx, tr.SessionID, tr.TurnID, StageTurnLimit, map[string]any{"turns": l.cfg.MaxTurns})
 			finalText = lastText
 			iteration--
 			break
@@ -362,17 +372,49 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 				res, err = l.callProvider(ctx, cs, domain.NewItemID())
 			}
 		}
+		if err != nil && ctx.Err() == nil {
+			// The API refused a picture or a document: it is taken out
+			// of the conversation and the call is made again (Claude
+			// Code's media-strip retry, mediastrip.go).
+			if mr, refused := providers.ClassifyMediaRefusal(err); refused && mediaStrips < maxMediaStrips {
+				stripped, serr := l.stripRefusedMedia(ctx, cs, tr, mr, mediaStrips == 0, !settings.Headless)
+				if serr != nil {
+					return fail(serr)
+				}
+				if stripped {
+					mediaStrips++
+					if messages, announced, err = l.loadView(ctx, tr.SessionID); err != nil {
+						return fail(err)
+					}
+					iteration--
+					continue
+				}
+			}
+		}
 		if err != nil {
 			// The request is too long for the model: a hook may compact
 			// the conversation (Claude Code's reactive compaction), and
 			// the call is made again, once.
-			if reactiveAt != iteration && hooks.promptTooLong(ctx, cs, err) {
+			if reactiveAt != iteration {
+				reactiveCount = 0
+			}
+			if reactiveCount < maxReactiveCompactions && hooks.promptTooLong(ctx, cs, err) {
 				reactiveAt = iteration
+				reactiveCount++
 				if messages, announced, err = l.loadView(ctx, tr.SessionID); err != nil {
 					return fail(err)
 				}
 				iteration--
 				continue
+			}
+			if tl, tooLong := providers.PromptTooLong(err); tooLong {
+				// Claude Code 2.1.346 says why the refusal stands.
+				switch {
+				case reactiveAt == iteration && reactiveCount > 0:
+					err = providers.WithErrorText(err, TooLongAfterCompactionText(tl))
+				case cs.TooLongSingleExchange:
+					err = providers.WithErrorText(err, TooLongSingleExchangeText)
+				}
 			}
 			return fail(err)
 		}
@@ -550,11 +592,17 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 				}(uses[k])
 			}
 		}
+		paused := false // an AskUserQuestion of this response was answered
 		for i, use := range uses {
-			if rejected {
+			if rejected || paused {
 				// Claude Code's result for the calls after a refusal in
-				// the same response: not run.
+				// the same response: not run. The calls after an answered
+				// AskUserQuestion do not run either (2.1.345): the model
+				// decides again with the answer.
 				out := tools.Result{Output: RejectedSiblingText, IsError: true}
+				if !rejected {
+					out = tools.Result{Output: SkippedSiblingText, IsError: true, NotRun: true, Data: map[string]any{DataSkipped: true}}
+				}
 				resultItem, _ := toolResultItem(tr, use.CallID, out.Output, out, nil)
 				if resultItem != nil {
 					if err := l.store.CommitMessage(context.WithoutCancel(ctx), tr.SessionID, tr.TurnID, resultItem); err != nil {
@@ -637,6 +685,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			results = append(results, providers.ToolResultBlock{CallID: use.CallID, Content: output, IsError: out.IsError, Parts: resultParts(out.Parts)})
 			batch = append(batch, ToolBatchCall{Name: use.Name, CallID: use.CallID, Input: use.Input, Output: output, IsError: out.IsError})
 			rejected = rejected || out.Output == tools.UserRejected
+			paused = paused || (pausesTurn(use.Name) && !out.IsError)
 			if r, _ := out.Data[DataHookStopped].(string); r != "" && hookStop == "" {
 				hookStop = r
 			}
@@ -831,7 +880,7 @@ func (l *Loop) boundOutput(ctx context.Context, sessionID, output string) (strin
 
 // toolResultItem builds the durable tool_result item. Content:
 // {call_id, output, is_error, exit_code?, truncated?, artifact?,
-// interrupted?, plan_submitted?, edit?, web?, auto_mode?} where
+// interrupted?, ends_with_final_response?, plan_submitted?, edit?, web?, auto_mode?} where
 // output is the model-visible text as a JSON string (rows written before
 // this shape hold {"output": text, "is_error": bool} there; readers accept
 // both, see resultText).
@@ -849,6 +898,11 @@ func toolResultItem(tr TurnRequest, callID, output string, res tools.Result, art
 	}
 	if v, _ := res.Data["interrupted"].(bool); v {
 		content["interrupted"] = true
+	}
+	if v, _ := res.Data["ends_with_final_response"].(bool); v {
+		// A synchronous subagent's Monitor, stopped at its final response
+		// (docs/protocol/processes.md; Claude Code's endsWithFinalResponse).
+		content["ends_with_final_response"] = true
 	}
 	if v, _ := res.Data["awaiting_leader_approval"].(bool); v {
 		// A teammate's ExitPlanMode sent its plan to the team lead

@@ -1,6 +1,9 @@
 package history
 
-import "strings"
+import (
+	"encoding/json"
+	"strings"
+)
 
 // The prompts of Claude Code 2.1.341's partial compaction (captured live,
 // /rewind):
@@ -126,12 +129,21 @@ Please provide your summary following this structure, ensuring precision and tho
 // partialGuide is the prompt of a partial compaction of scope (ScopeFrom
 // or ScopeUpTo), with the user's note as Claude Code passes it ("User
 // context: ...", as "Additional Instructions").
-func partialGuide(scope, instructions string) string {
+//
+// For ScopeFrom, Claude Code 2.1.346 names where the recent portion
+// starts (fromText is the text of the picked message) and says that an
+// earlier summary after that start is replaced too: the fix of
+// "Summarize from here" dropping the conversation (live capture,
+// docs/cc-parity/captures/cc-2.1.346/gap-wave-p4).
+func partialGuide(scope, instructions, fromText string) string {
 	body := partialFromPrompt
 	if scope == ScopeUpTo {
 		body = partialUpToPrompt
 	}
 	g := summaryPrompt[:strings.Index(summaryPrompt, "Your task is")] + body + summaryChecks
+	if scope == ScopeFrom {
+		g += "\n\nThe recent portion starts " + recentStart(fromText) + "at the very beginning of the conversation." + partialFromReplaces
+	}
 	if ins := strings.TrimSpace(instructions); ins != "" {
 		g += "\n\nAdditional Instructions:\nUser context: " + ins
 	}
@@ -141,7 +153,29 @@ func partialGuide(scope, instructions string) string {
 // guideFor is the compaction prompt of a summary request.
 func guideFor(req SummaryRequest) string {
 	if req.Scope == ScopeFrom || req.Scope == ScopeUpTo {
-		return partialGuide(req.Scope, req.Instructions)
+		return partialGuide(req.Scope, req.Instructions, req.FromText)
 	}
 	return summaryGuide(req.Instructions)
+}
+
+// partialFromReplaces ends the paragraph that names the recent portion.
+const partialFromReplaces = " Your summary replaces everything from there to the end. If a previous summary comes after that start, it is part of the recent portion, although it says that it covers the earlier one: it will be deleted, so carry all of its work and user messages over into yours. Anything before that start is kept as it is, so do not summarize it."
+
+// recentStartChars is how much of the picked message Claude Code quotes.
+const recentStartChars = 100
+
+// recentStart is the clause that points at the picked message: its
+// first 100 characters as a JSON string. It is empty without a text.
+func recentStart(fromText string) string {
+	if strings.TrimSpace(fromText) == "" {
+		return ""
+	}
+	if r := []rune(fromText); len(r) > recentStartChars {
+		fromText = string(r[:recentStartChars])
+	}
+	var b strings.Builder
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(fromText)
+	return "where the user first wrote " + strings.TrimSuffix(b.String(), "\n") + " or, if you cannot find that, "
 }

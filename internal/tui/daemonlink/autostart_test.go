@@ -110,3 +110,45 @@ func TestAutostartWaitsForAliveDaemon(t *testing.T) {
 		t.Fatalf("exiting daemon: %v after %s", err, time.Since(begin))
 	}
 }
+
+// OWN-040: sxh-daemon is started under the corporate launcher
+// (processWrapper setting, CLAUDE_CODE_PROCESS_WRAPPER); a launcher that
+// cannot be used refuses the start instead of running it unwrapped.
+func TestSpawnUnderProcessWrapper(t *testing.T) {
+	dir := t.TempDir()
+	out := filepath.Join(dir, "argv")
+	launcher := filepath.Join(dir, "launch")
+	// The launcher records its arguments and does not start the daemon.
+	if err := os.WriteFile(launcher, []byte("#!/bin/sh\nprintf '%s\\n' \"$@\" > "+out+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SXH_PROCESS_WRAPPER", "")
+	t.Setenv("CLAUDE_CODE_PROCESS_WRAPPER", "")
+	sock := filepath.Join(dir, "s.sock")
+	o := AutostartOptions{Socket: sock, ClientID: "t", Binary: "/opt/sxh/sxh-daemon", Wait: 200 * time.Millisecond,
+		ProcessWrapper: launcher + " --zone bg"}
+	err := EnsureDaemon(context.Background(), o)
+	if err == nil {
+		t.Fatal("the fake launcher started no daemon, yet EnsureDaemon succeeded")
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	var got []byte
+	for time.Now().Before(deadline) {
+		if got, _ = os.ReadFile(out); len(got) > 0 {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if want := "--zone\nbg\n/opt/sxh/sxh-daemon\n-socket\n" + sock + "\n"; string(got) != want {
+		t.Fatalf("launcher arguments:\n%s\nwant:\n%s", got, want)
+	}
+
+	// A launcher that is gone: sxh-daemon is not started unwrapped.
+	if err := os.Remove(launcher); err != nil {
+		t.Fatal(err)
+	}
+	err = EnsureDaemon(context.Background(), o)
+	if err == nil || !strings.Contains(err.Error(), "CLAUDE_CODE_PROCESS_WRAPPER: launcher `"+launcher+"` was deleted or is not executable — restore it (or fix the setting); background sessions are not started unwrapped") {
+		t.Fatalf("missing launcher: %v", err)
+	}
+}

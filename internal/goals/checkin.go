@@ -113,7 +113,17 @@ type Deferred struct {
 	NextCheckinAt *time.Time `json:"next_checkin_at,omitempty"`
 }
 
-func (s *Service) checkinInterval() time.Duration {
+// checkinInterval is the first check-in threshold of a session (0 =
+// check-ins off). CLAUDE_CODE_GOAL_CHECKIN_MINUTES in the session's
+// environment (Deps.CheckinMinutes; 0 to 10080 minutes, 0 turns
+// check-ins off) wins over goals.checkin_interval, as Claude Code
+// 2.1.337 reads it before its own default of 30 minutes.
+func (s *Service) checkinInterval(sessionID string) time.Duration {
+	if s.deps.CheckinMinutes != nil {
+		if m, ok := s.deps.CheckinMinutes(sessionID); ok {
+			return time.Duration(m) * time.Minute
+		}
+	}
 	if s.cfg.CheckinInterval < 0 {
 		return 0
 	}
@@ -212,7 +222,7 @@ func newRun(d *deferral, work []Work, now time.Time, interval time.Duration) boo
 func (s *Service) deferTurnEnd(ctx context.Context, g *Goal, end TurnEnd, work []Work) Outcome {
 	now := s.now()
 	d := s.deferralOf(g)
-	interval := s.checkinInterval()
+	interval := s.checkinInterval(g.SessionID)
 	payload := map[string]any{
 		"session_id": g.SessionID, "turn_id": end.TurnID, "condition": g.Condition, "work": workPayload(work),
 	}
@@ -276,7 +286,7 @@ func (s *Service) userMessage(sessionID string) {
 // armTimer is KLo: (re)arm the idle check-in for the current threshold,
 // at least a minute ahead; with the idle cap reached it only re-arms.
 func (s *Service) armTimer(g *Goal) {
-	interval := s.checkinInterval()
+	interval := s.checkinInterval(g.SessionID)
 	s.mu.Lock()
 	d := s.deferrals[g.SessionID]
 	if d == nil || interval == 0 || d.since.IsZero() {
@@ -331,7 +341,7 @@ func (s *Service) fireCheckin(ctx context.Context, sessionID string, setAt time.
 	if err != nil || !g.SetAt.Equal(setAt) || g.Condition != cond || g.Paused() {
 		return OutcomeNoGoal
 	}
-	interval := s.checkinInterval()
+	interval := s.checkinInterval(g.SessionID)
 	s.mu.Lock()
 	d := s.deferrals[sessionID]
 	if d == nil || d.since.IsZero() || interval == 0 {

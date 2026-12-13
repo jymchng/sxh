@@ -206,6 +206,7 @@ var Aliases = []Alias{
 	{"SXH_DEBUG_LOGS_DIR", "CLAUDE_CODE_DEBUG_LOGS_DIR", Read, "folder of the --debug logs (default <config dir>/debug)"},
 	{"SXH_PLUGIN_PREFER_HTTPS", "CLAUDE_CODE_PLUGIN_PREFER_HTTPS", Read, "clone GitHub marketplaces (owner/repo) over HTTPS without trying SSH first"},
 	{"SXH_PLUGIN_DIRS", "CLAUDE_CODE_PLUGIN_DIRS", Read, "more plugin folders for the session, as --plugin-dir (PATH-style list)"},
+	{"SXH_PROCESS_WRAPPER", "CLAUDE_CODE_PROCESS_WRAPPER", Read, "corporate launcher: an argv prefix (words, or a JSON array) for the processes sxh starts of itself (sxh-daemon, its restart, the pull-request watcher, teammate panes); wins over the processWrapper setting"},
 	{"SXH_PLUGIN_DIR_WATCH", "CLAUDE_CODE_PLUGIN_DIR_WATCH", Read, "1: a long-lived headless session watches its --plugin-dir folders and reloads their hooks modules"},
 	{"SXH_HOOKS_SAME_THREAD", "CLAUDE_CODE_HOOKS_SAME_THREAD", Read, "accepted for parity: hooks modules always run on their own goroutine (Claude Code's hooks worker)"},
 	{"SXH_DISABLE_FILE_CHECKPOINTING", "CLAUDE_CODE_DISABLE_FILE_CHECKPOINTING", Read, "no file pre-images, so rewind cannot restore files"},
@@ -226,6 +227,9 @@ var Aliases = []Alias{
 	{"SXH_ANTHROPIC_DEFAULT_FABLE_MODEL_NAME", "ANTHROPIC_DEFAULT_FABLE_MODEL_NAME", Read, "name of the model ANTHROPIC_DEFAULT_FABLE_MODEL pins, in the model picker"},
 	{"SXH_ANTHROPIC_DEFAULT_FABLE_MODEL_DESCRIPTION", "ANTHROPIC_DEFAULT_FABLE_MODEL_DESCRIPTION", Read, "description of the model ANTHROPIC_DEFAULT_FABLE_MODEL pins, in the model picker"},
 	// Set for child processes.
+	{"SXH_GOAL_CHECKIN_MINUTES", "CLAUDE_CODE_GOAL_CHECKIN_MINUTES", Read, "minutes before the first Goal check-in while a goal's evaluation waits for background work (0-10080; 0 turns check-ins off); read from the session's environment, wins over daemon.goals.checkinInterval"},
+	{"SXH_ASYNC_AGENT_STALL_TIMEOUT_MS", "CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS", Read, "milliseconds without progress after which a background agent is stopped and its run fails as stalled (1-2147483647; default the stream idle time, at least 300000, plus 300000)"},
+	{"SXH_PROJECT_DIR_NAME", "CLAUDE_CODE_PROJECT_DIR_NAME", Read, "folder name of the session's project under projects/ (transcripts, side files, memory) in place of the name made from its path; 1-64 letters, digits, _ or -; read from the session's environment, and only when SXH_CONFIG_DIR or CLAUDE_CONFIG_DIR is set there, as Claude Code"},
 	{"SXH_PROJECT_DIR", "CLAUDE_PROJECT_DIR", Set, "workspace root, in hook, stdio MCP server, statusLine and monitor environments (not in shell commands)"},
 	{"SXH_PLUGIN_ROOT", "CLAUDE_PLUGIN_ROOT", Set, "plugin directory, in plugin hook and monitor environments and ${...} substitution"},
 	{"SXH_PLUGIN_DATA", "CLAUDE_PLUGIN_DATA", Set, "a plugin's data directory (<user dir>/plugins/data/<id>), in ${...} substitution of its skills and commands"},

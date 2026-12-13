@@ -390,6 +390,7 @@ func applySources(cfg *Config, sources []Source) error {
 		}
 		cfg.Sources = append(cfg.Sources, SourceInfo{Label: s.Label, Path: s.Path})
 	}
+	cfg.ProcessWrapper = processWrapperOf(sources)
 	if len(merged) > 0 {
 		if err := applyDocument(cfg, merged, false); err != nil {
 			return fmt.Errorf("config: %w", err)

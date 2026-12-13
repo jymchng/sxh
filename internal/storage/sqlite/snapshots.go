@@ -74,6 +74,17 @@ func (SnapshotRepo) SetPostTx(ctx context.Context, r Runner, id, state, sha stri
 	return nil
 }
 
+// DeleteTx removes snapshot rows (the rows of a tool call that never
+// ran). The stored pre-image artifacts are shared by hash and stay.
+func (SnapshotRepo) DeleteTx(ctx context.Context, r Runner, ids []string) error {
+	for _, id := range ids {
+		if _, err := r.ExecContext(ctx, `DELETE FROM file_snapshots WHERE id=?`, id); err != nil {
+			return fmt.Errorf("sqlite: delete file snapshot %s: %w", id, err)
+		}
+	}
+	return nil
+}
+
 // GetTx loads one snapshot.
 func (SnapshotRepo) GetTx(ctx context.Context, r Runner, id string) (*FileSnapshot, error) {
 	return scanSnapshot(r.QueryRowContext(ctx, `SELECT `+snapshotCols+` FROM file_snapshots WHERE id=?`, id))

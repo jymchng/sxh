@@ -177,7 +177,10 @@ All tools act only on processes and monitors of the calling session.
   is not running (status: <status>)` (TOOL-32).
 - `Monitor` answers `Monitor started (task <id>, timeout <ms>ms). You will
   be notified on each event. Keep working — do not poll or sleep. …`
-  (TOOL-33).
+  (TOOL-33). Started by a synchronous subagent it is stopped at that
+  subagent's final response: the text says so and the result data and
+  the `tool_result` item have `ends_with_final_response: true` (feature `monitor_ends_with_caller`,
+  [agents §2.4](agents.md#24-waiting-on-its-own-background-work)).
   It is authorized exactly like a foreground `Bash` call.
   The property is offered only when the daemon runs the process manager.
 - `process.started` of a promoted call names what moved it in `via`:

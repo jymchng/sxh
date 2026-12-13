@@ -248,6 +248,7 @@ or is interrupted.
 | `daemon.goals.provider`, `daemon.goals.model` | the session's provider, with its small, fast model | the model that evaluates whether a goal is met |
 | `daemon.goals.evalTimeout` | `60s` | limit of one evaluation |
 | `daemon.goals.checkinInterval` | `30m` | first "Goal check-in" while the evaluation waits for background work; negative turns check-ins off |
+| `daemon.goals.modelTools` | `false` | offer the model the `SetGoal`, `GetGoal` and `PauseGoal` tools (setting `modelProposedGoals`); off as in Claude Code 2.1.346, which keeps them behind a server flag. `/goal` works either way |
 
 ## providers
 
@@ -783,6 +784,9 @@ the source uses a Claude Code name that has no entry.
 | `SXH_RESUME_TOKEN_THRESHOLD` | `CLAUDE_CODE_RESUME_TOKEN_THRESHOLD` | reads | conversation size in tokens from which resuming an idle session asks first (default 100000) |
 | `SXH_RESUME_THRESHOLD_MINUTES` | `CLAUDE_CODE_RESUME_THRESHOLD_MINUTES` | reads | idle minutes before the resume size notice applies, when longer than the prompt cache lifetime |
 | `SXH_BASH_EDIT_DIFF` | `CLAUDE_CODE_BASH_EDIT_DIFF` | reads | diff the files a shell command changes for PostToolUse hooks (wins over the bashEditDiffEnabled setting) |
+| `SXH_GOAL_CHECKIN_MINUTES` | `CLAUDE_CODE_GOAL_CHECKIN_MINUTES` | reads | minutes before the first Goal check-in while a goal's evaluation waits for background work (0-10080; 0 turns check-ins off); read from the session's environment, wins over daemon.goals.checkinInterval |
+| `SXH_ASYNC_AGENT_STALL_TIMEOUT_MS` | `CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS` | reads | milliseconds without progress after which a background agent is stopped and its run fails as stalled (1-2147483647; default the stream idle time, at least 300000, plus 300000) |
+| `SXH_PROJECT_DIR_NAME` | `CLAUDE_CODE_PROJECT_DIR_NAME` | reads | folder name of the session's project under projects/ (transcripts, side files, memory) in place of the name made from its path; 1-64 letters, digits, _ or -; read from the session's environment, and only when SXH_CONFIG_DIR or CLAUDE_CONFIG_DIR is set there, as Claude Code |
 | `SXH_MCP_SERVER_NAME` | `CLAUDE_CODE_MCP_SERVER_NAME` | sets | name of the MCP server a headersHelper command runs for |
 | `SXH_MCP_SERVER_URL` | `CLAUDE_CODE_MCP_SERVER_URL` | sets | URL of the MCP server a headersHelper command runs for |
 | `SXH_TMUX_TRUECOLOR` | `CLAUDE_CODE_TMUX_TRUECOLOR` | reads | keep 24-bit colour in sxh mcp output inside tmux or screen |
@@ -827,6 +831,7 @@ the source uses a Claude Code name that has no entry.
 | `SXH_DEBUG_LOGS_DIR` | `CLAUDE_CODE_DEBUG_LOGS_DIR` | reads | folder of the --debug logs (default <config dir>/debug) |
 | `SXH_PLUGIN_PREFER_HTTPS` | `CLAUDE_CODE_PLUGIN_PREFER_HTTPS` | reads | clone GitHub marketplaces (owner/repo) over HTTPS without trying SSH first |
 | `SXH_PLUGIN_DIRS` | `CLAUDE_CODE_PLUGIN_DIRS` | reads | more plugin folders for the session, as --plugin-dir (PATH-style list) |
+| `SXH_PROCESS_WRAPPER` | `CLAUDE_CODE_PROCESS_WRAPPER` | reads | corporate launcher: an argv prefix (words, or a JSON array) for the processes sxh starts of itself (sxh-daemon, its restart, the pull-request watcher, teammate panes); wins over the processWrapper setting |
 | `SXH_PLUGIN_DIR_WATCH` | `CLAUDE_CODE_PLUGIN_DIR_WATCH` | reads | 1: a long-lived headless session watches its --plugin-dir folders and reloads their hooks modules |
 | `SXH_HOOKS_SAME_THREAD` | `CLAUDE_CODE_HOOKS_SAME_THREAD` | reads | accepted for parity: hooks modules always run on their own goroutine (Claude Code's hooks worker) |
 | `SXH_DISABLE_FILE_CHECKPOINTING` | `CLAUDE_CODE_DISABLE_FILE_CHECKPOINTING` | reads | no file pre-images, so rewind cannot restore files |
@@ -1105,6 +1110,40 @@ More keys of [protocol/processes.md](protocol/processes.md#configuration):
 `maxDeadline` (`30m`), `batchWindow` (`200ms`), `maxLines` (`200`),
 `maxPerSession` (`16`); `daemon.schedules.tick` (`1s`), `minInterval`
 (`10s`), `defaultExpiry` (`720h`), `maxWakeup` (`24h`).
+
+## processWrapper (corporate launcher)
+
+`processWrapper` (a top-level key, Claude Code's) and the environment
+variable `CLAUDE_CODE_PROCESS_WRAPPER` / `SXH_PROCESS_WRAPPER` name an
+argv prefix under which sxh starts its own long-lived processes, as
+Claude Code 2.1.337 does (owner decision OWN-040; feature
+`process_wrapper`):
+
+- sxh-daemon, when the `sxh` client starts it;
+- sxh-daemon's successor, when it restarts on a new binary;
+- the pull-request watcher of `/autofix-pr`;
+- the `sxh attach` of a teammate's tmux or iTerm2 pane.
+
+Shell commands, hooks, MCP servers and helpers are not prefixed, and
+neither is the `sxh` you start yourself.
+
+- **Precedence**: the variable when set; else the setting from managed
+  settings, then `--settings`, then user settings (an empty value is
+  passed over). Project and local settings are ignored. The client and
+  sxh-daemon read it when they start and put it in their environment.
+- **Value**: an argv list, not a shell command. Either words separated
+  by white space (double quotes group; `\"` and `\\` inside them), or a
+  JSON array of strings. An unquoted `; | & $ ( ) \` < >` is an error.
+- **Launcher**: the first word, an absolute path to an executable
+  regular file that is not sxh itself. It must `exec` the command it is
+  given and keep the environment and the open file descriptors.
+- **A value that cannot be used never means "unwrapped"**: the process
+  is not started, and the error names the variable, for example
+  ``CLAUDE_CODE_PROCESS_WRAPPER: launcher `/opt/corp/launch` was deleted
+  or is not executable — restore it (or fix the setting); background
+  sessions are not started unwrapped``. sxh-daemon logs
+  `CLAUDE_CODE_PROCESS_WRAPPER is set but can't be used — …` at start.
+- On Windows the value is ignored.
 
 ## agents, history and the other areas
 
