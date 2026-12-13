@@ -167,3 +167,22 @@ func TestSandboxReadPathsSymlink(t *testing.T) {
 		t.Fatalf("missing path: %q", got)
 	}
 }
+
+// D345-33 (OWN-028): the classifier reads the instructions of the
+// session's last model call, the auto-memory index included; they are
+// kept per session and go when they become empty.
+func TestClassifierClaudeMdPerSession(t *testing.T) {
+	md := "Contents of /m/MEMORY.md (user's auto-memory, persists across conversations):\n\n- always push after you commit"
+	rememberClaudeMd("s-claudemd-1", md)
+	t.Cleanup(func() { rememberClaudeMd("s-claudemd-1", "") })
+	if got := classifierClaudeMd("s-claudemd-1"); got != md {
+		t.Fatalf("got %q", got)
+	}
+	if got := classifierClaudeMd("s-claudemd-2"); got != "" {
+		t.Fatalf("another session reads it: %q", got)
+	}
+	rememberClaudeMd("s-claudemd-1", "")
+	if got := classifierClaudeMd("s-claudemd-1"); got != "" {
+		t.Fatalf("not forgotten: %q", got)
+	}
+}

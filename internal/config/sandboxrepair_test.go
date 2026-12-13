@@ -38,7 +38,8 @@ func TestRepairManagedSandbox(t *testing.T) {
 	want := map[string]any{
 		"enabled": true, "autoAllowBashIfSandboxed": false, "allowUnsandboxedCommands": false,
 		"allowNewRepositories": false, "allowManagedExcludedCommandsOnly": true,
-		"network":     map[string]any{"strictAllowlist": true, "allowedDomains": []any{"a.example", "b.example"}, "allowLocalBinding": true},
+		// deniedDomains could not be read: allowedDomains is withheld.
+		"network":     map[string]any{"strictAllowlist": true, "allowLocalBinding": true},
 		"filesystem":  map[string]any{"allowManagedReadPathsOnly": true, "disabled": false},
 		"credentials": map[string]any{"preset": "standard", "allowPlaintextInject": false},
 	}
@@ -58,6 +59,7 @@ func TestRepairManagedSandbox(t *testing.T) {
 		"sandbox.bwrapPath":                        `"bwrapPath" was present but invalid (failed validation) and was ignored; it cannot take effect until it is fixed.`,
 		"sandbox.network.strictAllowlist":          `"strictAllowlist" was present but invalid (expected boolean); treating it as true, its restrictive value, until it is fixed.`,
 		"sandbox.network.allowedDomains[1]":        `Invalid entry was ignored (expected string); it cannot take effect until it is fixed.`,
+		"sandbox.network.allowedDomains":           `"allowedDomains" was withheld because "deniedDomains" in the same block could not be read; it takes effect again once that is fixed.`,
 		"sandbox.network.deniedDomains":            `"deniedDomains" was present but invalid (expected array) and was ignored; it cannot take effect until it is fixed.`,
 		"sandbox.network.httpProxyPort":            `"httpProxyPort" was present but invalid (expected number) and was ignored; it cannot take effect until it is fixed.`,
 		"sandbox.filesystem":                       `"filesystem" was present but not an object; treating its locks as their restrictive values (allowManagedReadPathsOnly, disabled) until it is fixed.`,
@@ -127,5 +129,29 @@ func TestManagedSandboxSources(t *testing.T) {
 	cfg = Default()
 	if err := applySources(&cfg, sources); err != nil || cfg.Sandbox.BwrapPath != "/opt/bwrap/bin/bwrap" {
 		t.Fatalf("managed bwrapPath: %q %v", cfg.Sandbox.BwrapPath, err)
+	}
+}
+
+// The granting lists of a sandbox object are withheld when one of its
+// restricting lists cannot be read or loses an entry (live 2.1.346).
+func TestRepairManagedSandboxWithholdsGrants(t *testing.T) {
+	top, repairs, _ := repairOf(t, `{"sandbox": {"filesystem": {"denyRead": ["/x", 5], "denyWrite": 7, "allowWrite": ["/w"], "allowRead": ["/r"]},
+		"network": {"deniedDomains": ["d.example"], "allowedDomains": ["a.example"]}}}`)
+	sb := top["sandbox"].(map[string]any)
+	if got, want := sb["filesystem"], (map[string]any{"denyRead": []any{"/x"}}); !reflect.DeepEqual(got, want) {
+		t.Fatalf("filesystem: %v", got)
+	}
+	if got := sb["network"].(map[string]any)["allowedDomains"]; !reflect.DeepEqual(got, []any{"a.example"}) {
+		t.Fatalf("a readable deny list withholds nothing: %v", got)
+	}
+	msgs := map[string]string{}
+	for _, r := range repairs {
+		msgs[r.Path] = r.Message
+	}
+	for _, g := range []string{"allowWrite", "allowRead"} {
+		want := `"` + g + `" was withheld because "denyWrite" and an entry of "denyRead" in the same block could not be read; it takes effect again once that is fixed.`
+		if msgs["sandbox.filesystem."+g] != want {
+			t.Errorf("%s: %q", g, msgs["sandbox.filesystem."+g])
+		}
 	}
 }

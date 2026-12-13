@@ -1,0 +1,239 @@
+- Not tested: Claude Code would refuse this test's requests in this session, so it sends none. Your organization's managed settings allow Claude Code to use no API provider at all (allowedProviders lists only unrecognized entries), so it cannot start on this machine. This session sends requests to 127.0.0.1:1 over plain http because ANTHROPIC_BASE_URL is set in your shell environment. To continue: ask your administrator to list at least one provider in allowedProviders. Admins: 1 allowedProviders entry in parent managed settings is not a known provider name and was ignored; known names: anthropic, customEndpoint, bedrock, vertex, foundry, anthropicAws, mantle, gateway.
+- parent managed settings › additionalMarketplaces: "additionalMarketplaces" is an alias for "extraKnownMarketplaces" and this file sets both; the "additionalMarketplaces" value was ignored. Use only "extraKnownMarketplaces".
+- parent managed settings › allowedMarketplaces: "allowedMarketplaces" is an alias for "strictKnownMarketplaces" and this file sets both; the "allowedMarketplaces" value was ignored. Use only "strictKnownMarketplaces".
+- parent managed settings › permissions.allow: Non-string value in allow array was removed
+- parent managed settings › permissions.deny: Non-string value in deny array was removed
+- parent managed settings › permissions.ask: Non-string value in ask array was removed
+- parent managed settings › hooks: "hooks" must be an object mapping event names to matcher arrays; received array. This field was ignored.
+- parent managed settings › extraKnownMarketplaces: "extraKnownMarketplaces" must be an object mapping marketplace names to declarations; received array. This field was ignored.
+- parent managed settings › modelPicker.replaceBuiltInOptions: "replaceBuiltInOptions" must be true or false; received array. This entry was ignored (the rows are added to the built-in lineup).
+- parent managed settings › modelPicker.options.0: modelPicker row Invalid input: expected object, received array. This row was ignored; the other rows still apply.
+- parent managed settings › modelPricing.multiplier: "multiplier" must be a number greater than 0 and at most 10. It was ignored.
+- parent managed settings › modelPricing.overrides: "overrides" must be an object mapping model ID to rates; received array. It was ignored.
+- parent managed settings › apiKeyHelper: Failed schema validation. This field was ignored.
+- parent managed settings › customHeadersHelper: Failed schema validation. This field was ignored.
+- parent managed settings › proxyAuthHelper: Failed schema validation. This field was ignored.
+- parent managed settings › awsCredentialExport: Failed schema validation. This field was ignored.
+- parent managed settings › awsAuthRefresh: Failed schema validation. This field was ignored.
+- parent managed settings › gcpAuthRefresh: Failed schema validation. This field was ignored.
+- parent managed settings › processWrapper: Failed schema validation. This field was ignored.
+- parent managed settings › policyHelper: Invalid input: expected object, received array. This field was ignored.
+- parent managed settings › policyHelpers: "policyHelpers" could not be parsed: expected an object mapping OS keys (macos, linux, windows, wsl) to helper entries, plus an optional "default" settings payload (failed schema validation). When delivered from an OS-admin policy source (MDM or the managed settings file), Claude Code will not start until this is fixed.
+- parent managed settings › fileSuggestion: Failed schema validation. This field was ignored.
+- parent managed settings › respectGitignore: Failed schema validation. This field was ignored.
+- parent managed settings › breakReminder: Failed schema validation. This field was ignored.
+- parent managed settings › quietHours: Failed schema validation. This field was ignored.
+- parent managed settings › cleanupPeriodDays: Failed schema validation. This field was ignored.
+- parent managed settings › desktopSessionCleanupPeriodDays: Failed schema validation. This field was ignored.
+- parent managed settings › syncClaudeAiSkills: "syncClaudeAiSkills" was present but invalid; treating it as false (its restrictive value) until it is fixed.
+- parent managed settings › syncClaudeAiPlugins: "syncClaudeAiPlugins" was present but invalid; treating it as false (its restrictive value) until it is fixed.
+- parent managed settings › skillListingMaxDescChars: Failed schema validation. This field was ignored.
+- parent managed settings › skillListingBudgetFraction: Failed schema validation. This field was ignored.
+- parent managed settings › wslInheritsWindowsSettings: "wslInheritsWindowsSettings" was present but invalid (it takes true or false), so this source's WSL opt-in cannot be read until it is fixed. WSL fails it closed: in an administrator source it arms the Windows policy chain with no user-writable source (/etc/claude-code, HKCU) read beneath it; in HKCU it leaves HKCU unapplied.
+- parent managed settings › env: Failed schema validation. This field was ignored.
+- parent managed settings › attribution: "attribution" was present but not an object; treating its locks as their restrictive values (sessionUrl) until it is fixed.
+- parent managed settings › attributionProject: Failed schema validation. This field was ignored.
+- parent managed settings › attributionProjectPolicy: Failed schema validation. This field was ignored.
+- parent managed settings › includeCoAuthoredBy: Failed schema validation. This field was ignored.
+- parent managed settings › includeGitInstructions: Failed schema validation. This field was ignored.
+- parent managed settings › permissions.deny: "deny" was present but invalid (0: expected string) and was ignored; it cannot take effect until it is fixed.
+- parent managed settings › permissions.ask: "ask" was present but invalid (0: expected string) and was ignored; it cannot take effect until it is fixed.
+- parent managed settings › permissions.defaultMode: "defaultMode" was present but invalid (expected "acceptEdits" or "auto" or "bypassPermissions" or "default" or "dontAsk" or "plan"); treating it as "default" until it is fixed.
+- parent managed settings › permissions.disableBypassPermissionsMode: "disableBypassPermissionsMode" was present but invalid (expected "disable"); treating it as "disable", its restrictive value, until it is fixed.
+- parent managed settings › permissions.blockReadsOutsideWorkingDirectories: "blockReadsOutsideWorkingDirectories" was present but invalid (expected boolean); treating it as true, its restrictive value, until it is fixed.
+- parent managed settings › permissions.blockFileToolReadsOutsideWorkingDirectories: "blockFileToolReadsOutsideWorkingDirectories" was present but invalid (expected boolean) and was ignored; it cannot take effect until it is fixed.
+- parent managed settings › permissions.blockWritesOutsideWorkingDirectories: "blockWritesOutsideWorkingDirectories" was present but invalid (expected boolean); treating it as true, its restrictive value, until it is fixed.
+- parent managed settings › permissions.disableAutoMode: "disableAutoMode" was present but invalid (expected "disable"); treating it as "disable", its restrictive value, until it is fixed.
+- parent managed settings › permissions.denyInsteadOfPrompting: "denyInsteadOfPrompting" was present but invalid (expected boolean); treating it as true, its restrictive value, until it is fixed.
+- parent managed settings › permissions.webFetchAllowRulesSkipAsk: "webFetchAllowRulesSkipAsk" was present but invalid (expected boolean); treating it as false, its restrictive value, until it is fixed.
+- parent managed settings › permissions.additionalDirectories: "additionalDirectories" was present but invalid (0: expected string) and was ignored; it cannot take effect until it is fixed.
+- parent managed settings › permissions.allow: "allow" was withheld because "deny" and "ask" in the same block could not be read; it takes effect again once that is fixed.
+- parent managed settings › model: Failed schema validation. This field was ignored.
+- parent managed settings › fallbackModel: Failed schema validation. This field was ignored.
+- parent managed settings › availableModels: "availableModels" contained a non-string entry ([1]); the entry was ignored.
+- parent managed settings › enforceAvailableModels: "enforceAvailableModels" was present but invalid; treating it as true (its restrictive value) until it is fixed.
+- parent managed settings › availableModelsMatch: "availableModelsMatch" was present but invalid; treating it as "exact" (its restrictive value) until it is fixed.
+- parent managed settings › deniedModels: "deniedModels" contained a non-string entry (object); the entry was ignored.
+- parent managed settings › modelOverrides: Failed schema validation. This field was ignored.
+- parent managed settings › modelCatalogUrl: Failed schema validation. This field was ignored.
+- parent managed settings › modelCatalogPublicKey: Failed schema validation. This field was ignored.
+- parent managed settings › enableAllProjectMcpServers: "enableAllProjectMcpServers" was present but invalid; treating it as false (its restrictive value) until it is fixed.
+- parent managed settings › enabledMcpjsonServers: Failed schema validation. This field was ignored.
+- parent managed settings › disabledMcpjsonServers: Failed schema validation. This field was ignored.
+- parent managed settings › disableClaudeAiConnectors: "disableClaudeAiConnectors" was present but invalid; treating it as true (its restrictive value) until it is fixed.
+- parent managed settings › skillOverrides: Failed schema validation. This field was ignored.
+- parent managed settings › disableBundledSkills: "disableBundledSkills" was present but invalid; treating it as true (its restrictive value) until it is fixed.
+- parent managed settings › disableDirectMcpSkills: "disableDirectMcpSkills" was present but invalid; treating it as true (its restrictive value) until it is fixed.
+- parent managed settings › allowedMcpServers[]: Invalid entry was ignored: failed validation
+- parent managed settings › deniedMcpServers[]: Invalid entry was ignored: failed validation
+- parent managed settings › worktree.symlinkDirectories: "symlinkDirectories" was present but invalid (0: expected string) and was ignored; it cannot take effect until it is fixed.
+- parent managed settings › worktree.sparsePaths: "sparsePaths" was present but invalid (0: expected string) and was ignored; it cannot take effect until it is fixed.
+- parent managed settings › worktree.baseRef: "baseRef" was present but invalid (expected "fresh" or "head") and was ignored; it cannot take effect until it is fixed.
+- parent managed settings › worktree.bgIsolation: "bgIsolation" was present but invalid (expected "worktree" or "none"); treating it as "worktree", its restrictive value, until it is fixed.
+- parent managed settings › worktree.location: "location" was present but invalid (expected string) and was ignored; it cannot take effect until it is fixed.
+- parent managed settings › disableAllHooks: Failed schema validation. This field was ignored.
+- parent managed settings › disableReplyCheck: Failed schema validation. This field was ignored.
+- parent managed settings › disableAgentView: "disableAgentView" was present but invalid; treating it as true (its restrictive value) until it is fixed.
+- parent managed settings › disableRemoteControl: "disableRemoteControl" was present but invalid; treating it as true (its restrictive value) until it is fixed.
+- parent managed settings › disableWorkflows: "disableWorkflows" was present but invalid; treating it as true (its restrictive value) until it is fixed.
+- parent managed settings › disableArtifact: "disableArtifact" was present but invalid; treating it as true (its restrictive value) until it is fixed.
+- parent managed settings › enableArtifact: "enableArtifact" was present but invalid; treating it as false (its restrictive value) until it is fixed.
+- parent managed settings › enableWorkflows: "enableWorkflows" was present but invalid; treating it as false (its restrictive value) until it is fixed.
+- parent managed settings › workflowSizeGuideline: Failed schema validation. This field was ignored.
+- parent managed settings › workflowKeywordTriggerEnabled: Failed schema validation. This field was ignored.
+- parent managed settings › disableSkillShellExecution: "disableSkillShellExecution" was present but invalid; treating it as true (its restrictive value) until it is fixed.
+- parent managed settings › disableWindowsBashCommandSplit: "disableWindowsBashCommandSplit" was present but invalid; treating it as true (its restrictive value) until it is fixed.
+- parent managed settings › defaultShell: Failed schema validation. This field was ignored.
+- parent managed settings › bashEditDiffEnabled: Failed schema validation. This field was ignored.
+- parent managed settings › respondToBashCommands: Failed schema validation. This field was ignored.
+- parent managed settings › allowManagedHooksOnly: "allowManagedHooksOnly" was present but invalid; treating it as true (its restrictive value) until it is fixed.
+- parent managed settings › allowedHttpHookUrls[0]: Invalid entry was ignored: Invalid input: expected string, received array
+- parent managed settings › allowedHttpHookUrls: Every entry of "allowedHttpHookUrls" was invalid; enforcing an empty allowlist (no HTTP hooks may run) until it is fixed.
+- parent managed settings › httpHookAllowedEnvVars[0]: Invalid entry was ignored: Invalid input: expected string, received array
+- parent managed settings › httpHookAllowedEnvVars: Every entry of "httpHookAllowedEnvVars" was invalid; enforcing an empty allowlist (no environment variables may be interpolated into HTTP hook headers) until it is fixed.
+- parent managed settings › allowManagedPermissionRulesOnly: "allowManagedPermissionRulesOnly" was present but invalid; treating it as true (its restrictive value) until it is fixed.
+- parent managed settings › allowManagedMcpServersOnly: "allowManagedMcpServersOnly" was present but invalid; treating it as true (its restrictive value) until it is fixed.
+- parent managed settings › disableLocalMcpServers: "disableLocalMcpServers" was present but invalid; treating it as true (its restrictive value) until it is fixed.
+- parent managed settings › allowAllClaudeAiMcps: Failed schema validation. This field was ignored.
+- parent managed settings › allowClaudeInChromeWithManagedMcp: Failed schema validation. This field was ignored.
+- parent managed settings › statusLine: Failed schema validation. This field was ignored.
+- parent managed settings › prUrlTemplate: Failed schema validation. This field was ignored.
+- parent managed settings › enabledPlugins: "enabledPlugins" was present but invalid (not a map of plugin ids) and was ignored; no plugin is force-enabled or blocked by it until it is fixed.
+- parent managed settings › prependPlugins: Failed schema validation. This field was ignored; read as unset.
+- parent managed settings › appendPlugins: Failed schema validation. This field was ignored; read as unset.
+- parent managed settings › strictKnownMarketplaces[0]: Invalid entry was ignored: Invalid input: expected object, received array
+- parent managed settings › blockedMarketplaces[0]: Invalid entry was ignored: Invalid input: expected object, received array
+- parent managed settings › blockedMarketplaces: Every entry of "blockedMarketplaces" was invalid; none of them can be enforced until it is fixed.
+- parent managed settings › disableCommandPluginSources: "disableCommandPluginSources" was present but invalid; treating it as true (its restrictive value) until it is fixed.
+- parent managed settings › disableSideloadFlags: "disableSideloadFlags" was present but invalid; treating it as true (its restrictive value) until it is fixed.
+- parent managed settings › pluginSuggestionMarketplaces: Failed schema validation. This field was ignored.
+- parent managed settings › gatewayInternalNetworks: "gatewayInternalNetworks" was present but invalid; gateway sign-in governed by this source is refused until it is fixed.
+- parent managed settings › parentSettingsBehavior: Failed schema validation. This field was ignored.
+- parent managed settings › managedSourcesBehavior: Failed schema validation. This field was ignored.
+- parent managed settings › forceLoginOrgUUID: "forceLoginOrgUUID" was present but invalid; no organization is permitted to log in until it is fixed.
+- parent managed settings › allowNestedModelAccessUnderForceLogin: Failed schema validation. This field was ignored.
+- parent managed settings › allowedProviders: Every entry of "allowedProviders" was invalid; enforcing an empty allowlist (no API provider may be used, so Claude Code will not start on this machine) until it is fixed.
+- parent managed settings › forceRemoteSettingsRefresh: Failed schema validation. This field was ignored.
+- parent managed settings › otelHeadersHelper: Failed schema validation. This field was ignored.
+- parent managed settings › outputStyle: Failed schema validation. This field was ignored.
+- parent managed settings › language: Failed schema validation. This field was ignored.
+- parent managed settings › skipWebFetchPreflight: "skipWebFetchPreflight" was present but invalid; treating it as false (its restrictive value) until it is fixed.
+- parent managed settings › sandbox.enabled: "enabled" was present but invalid (expected boolean); treating it as true, its restrictive value, until it is fixed.
+- parent managed settings › sandbox.failIfUnavailable: "failIfUnavailable" was present but invalid (expected boolean) and was ignored, not treated as true; it cannot take effect until it is fixed.
+- parent managed settings › sandbox.autoAllowBashIfSandboxed: "autoAllowBashIfSandboxed" was present but invalid (expected boolean); treating it as false, its restrictive value, until it is fixed.
+- parent managed settings › sandbox.allowUnsandboxedCommands: "allowUnsandboxedCommands" was present but invalid (expected boolean); treating it as false, its restrictive value, until it is fixed.
+- parent managed settings › sandbox.network.allowedDomains: "allowedDomains" was present but invalid (0: expected string) and was ignored; it cannot take effect until it is fixed.
+- parent managed settings › sandbox.network.deniedDomains: "deniedDomains" was present but invalid (0: expected string) and was ignored; it cannot take effect until it is fixed.
+- parent managed settings › sandbox.network.strictAllowlist: "strictAllowlist" was present but invalid (expected boolean); treating it as true, its restrictive value, until it is fixed.
+- parent managed settings › sandbox.network.allowManagedDomainsOnly: "allowManagedDomainsOnly" was present but invalid (expected boolean); treating it as true, its restrictive value, until it is fixed.
+- parent managed settings › sandbox.network.allowUnixSockets: "allowUnixSockets" was present but invalid (0: expected string) and was ignored; it cannot take effect until it is fixed.
+- parent managed settings › sandbox.network.allowAllUnixSockets: "allowAllUnixSockets" was present but invalid (expected boolean); treating it as false, its restrictive value, until it is fixed.
+- parent managed settings › sandbox.network.allowLocalBinding: "allowLocalBinding" was present but invalid (expected boolean); treating it as false, its restrictive value, until it is fixed.
+- parent managed settings › sandbox.network.allowMachLookup: "allowMachLookup" was present but invalid (0: expected string) and was ignored; it cannot take effect until it is fixed.
+- parent managed settings › sandbox.network.httpProxyPort: "httpProxyPort" was present but invalid (expected number) and was ignored; it cannot take effect until it is fixed.
+- parent managed settings › sandbox.network.socksProxyPort: "socksProxyPort" was present but invalid (expected number) and was ignored; it cannot take effect until it is fixed.
+- parent managed settings › sandbox.network.tlsTerminate: "tlsTerminate" was present but invalid (nested value: expected string) and was ignored; it cannot take effect until it is fixed.
+- parent managed settings › sandbox.filesystem.allowWrite: "allowWrite" was present but invalid (0: expected string) and was ignored; it cannot take effect until it is fixed.
+- parent managed settings › sandbox.filesystem.denyWrite: "denyWrite" was present but invalid (0: expected string) and was ignored; it cannot take effect until it is fixed.
+- parent managed settings › sandbox.filesystem.denyRead: "denyRead" was present but invalid (0: expected string) and was ignored; it cannot take effect until it is fixed.
+- parent managed settings › sandbox.filesystem.allowRead: "allowRead" was present but invalid (0: expected string) and was ignored; it cannot take effect until it is fixed.
+- parent managed settings › sandbox.filesystem.allowManagedReadPathsOnly: "allowManagedReadPathsOnly" was present but invalid (expected boolean); treating it as true, its restrictive value, until it is fixed.
+- parent managed settings › sandbox.filesystem.disabled: "disabled" was present but invalid (expected boolean); treating it as false, its restrictive value, until it is fixed.
+- parent managed settings › sandbox.credentials.files[]: Invalid entry was ignored: failed validation. This credential is NOT protected until the entry is fixed.
+- parent managed settings › sandbox.credentials.envVars[]: Invalid entry was ignored: failed validation. This credential is NOT protected until the entry is fixed.
+- parent managed settings › sandbox.credentials.preset: Invalid value. "preset" was read as "standard". Sandboxed commands cannot read the known credential stores until it is fixed.
+- parent managed settings › sandbox.credentials.allowPlaintextInject: Invalid value. "allowPlaintextInject" was degraded to an explicit false; plaintext credential injection stays disabled (lower-precedence values cannot enable it) until it is fixed.
+- parent managed settings › sandbox.credentials.awsPairs[]: Invalid pair was ignored: failed validation. SigV4 re-signing stays unconfigured for this pair until it is fixed.
+- parent managed settings › sandbox.credentials.sigv4: Invalid value. "sigv4" was degraded to an all-deny block (all shapes stay denied, and lower-precedence sigv4 values cannot take effect) until it is fixed.
+- parent managed settings › sandbox.windows.backend: "backend" was present but invalid (expected "sandboxuser" or "mxc"); treating it as "sandboxuser", its restrictive value, until it is fixed.
+- parent managed settings › sandbox.ignoreViolations: "ignoreViolations" was present but invalid (expected record) and was ignored; it cannot take effect until it is fixed.
+- parent managed settings › sandbox.enableWeakerNestedSandbox: "enableWeakerNestedSandbox" was present but invalid (expected boolean); treating it as false, its restrictive value, until it is fixed.
+- parent managed settings › sandbox.allowNestedUserNamespaces: "allowNestedUserNamespaces" was present but invalid (expected boolean); treating it as false, its restrictive value, until it is fixed.
+- parent managed settings › sandbox.allowNewRepositories: "allowNewRepositories" was present but invalid (expected boolean); treating it as false, its restrictive value, until it is fixed.
+- parent managed settings › sandbox.enableWeakerNetworkIsolation: "enableWeakerNetworkIsolation" was present but invalid (expected boolean); treating it as false, its restrictive value, until it is fixed.
+- parent managed settings › sandbox.allowAppleEvents: "allowAppleEvents" was present but invalid (expected boolean); treating it as false, its restrictive value, until it is fixed.
+- parent managed settings › sandbox.excludedCommands: "excludedCommands" was present but invalid (0: expected string) and was ignored; it cannot take effect until it is fixed.
+- parent managed settings › sandbox.allowManagedExcludedCommandsOnly: "allowManagedExcludedCommandsOnly" was present but invalid (expected boolean); treating it as true, its restrictive value, until it is fixed.
+- parent managed settings › sandbox.ripgrep: "ripgrep" was present but invalid (nested value: expected string) and was ignored; it cannot take effect until it is fixed.
+- parent managed settings › sandbox.bwrapPath: "bwrapPath" was present but invalid (failed validation) and was ignored; it cannot take effect until it is fixed.
+- parent managed settings › sandbox.socatPath: "socatPath" was present but invalid (failed validation) and was ignored; it cannot take effect until it is fixed.
+- parent managed settings › feedbackSurveyRate: Failed schema validation. This field was ignored.
+- parent managed settings › feedbackDrafts: "feedbackDrafts" was present but invalid; treating it as "off" (its restrictive value) until it is fixed.
+- parent managed settings › spinnerTipsEnabled: Failed schema validation. This field was ignored.
+- parent managed settings › clawdFileProgressEnabled: Failed schema validation. This field was ignored.
+- parent managed settings › spinnerVerbs: Failed schema validation. This field was ignored.
+- parent managed settings › syntaxHighlightingDisabled: Failed schema validation. This field was ignored.
+- parent managed settings › terminalTitleFromRename: Failed schema validation. This field was ignored.
+- parent managed settings › alwaysThinkingEnabled: Failed schema validation. This field was ignored.
+- parent managed settings › advisorModel: Failed schema validation. This field was ignored.
+- parent managed settings › fastMode: Failed schema validation. This field was ignored.
+- parent managed settings › fastModePerSessionOptIn: "fastModePerSessionOptIn" was present but invalid; treating it as true (its restrictive value) until it is fixed.
+- parent managed settings › promptSuggestionEnabled: Failed schema validation. This field was ignored.
+- parent managed settings › emojiCompletionEnabled: Failed schema validation. This field was ignored.
+- parent managed settings › awaySummaryEnabled: Failed schema validation. This field was ignored.
+- parent managed settings › responseComparisonEnabled: "responseComparisonEnabled" was present but invalid; treating it as false (its restrictive value) until it is fixed.
+- parent managed settings › showClearContextOnPlanAccept: Failed schema validation. This field was ignored.
+- parent managed settings › agent: Failed schema validation. This field was ignored.
+- parent managed settings › companyAnnouncements: Failed schema validation. This field was ignored.
+- parent managed settings › pluginConfigs: Failed schema validation. This field was ignored.
+- parent managed settings › remote: Failed schema validation. This field was ignored.
+- parent managed settings › autoUpdatesChannel: Failed schema validation. This field was ignored.
+- parent managed settings › minimumVersion: Failed schema validation. This field was ignored.
+- parent managed settings › requiredMinimumVersion: Failed schema validation. This field was ignored.
+- parent managed settings › requiredMaximumVersion: Failed schema validation. This field was ignored.
+- parent managed settings › downloadsMirrorUrl: Failed schema validation. This field was ignored.
+- parent managed settings › plansDirectory: Failed schema validation. This field was ignored.
+- parent managed settings › tui: Failed schema validation. This field was ignored.
+- parent managed settings › voice: Failed schema validation. This field was ignored.
+- parent managed settings › channelsEnabled: "channelsEnabled" was present but invalid; treating it as false (its restrictive value) until it is fixed.
+- parent managed settings › allowedChannelPlugins[0]: Invalid entry was ignored: Invalid input: expected object, received array
+- parent managed settings › allowedChannelPlugins: Every entry of "allowedChannelPlugins" was invalid; enforcing an empty allowlist (no channel plugins admitted) until it is fixed.
+- parent managed settings › prefersReducedMotion: Failed schema validation. This field was ignored.
+- parent managed settings › timeFormat: Failed schema validation. This field was ignored.
+- parent managed settings › timeZone: Failed schema validation. This field was ignored.
+- parent managed settings › doneMeansMerged: Failed schema validation. This field was ignored.
+- parent managed settings › totalTokensReminder: Failed schema validation. This field was ignored.
+- parent managed settings › totalTokensReminderBudget: Failed schema validation. This field was ignored.
+- parent managed settings › totalTokensReminderAfterUserTurn: Failed schema validation. This field was ignored.
+- parent managed settings › autoMemoryEnabled: Failed schema validation. This field was ignored.
+- parent managed settings › autoMemoryDirectory: Failed schema validation. This field was ignored.
+- parent managed settings › autoDreamEnabled: Failed schema validation. This field was ignored.
+- parent managed settings › showThinkingSummaries: Failed schema validation. This field was ignored.
+- parent managed settings › skipDangerousModePermissionPrompt: "skipDangerousModePermissionPrompt" was present but invalid; treating it as false (its restrictive value) until it is fixed.
+- parent managed settings › skipWorkflowUsageWarning: "skipWorkflowUsageWarning" was present but invalid; treating it as false (its restrictive value) until it is fixed.
+- parent managed settings › disableAutoMode: "disableAutoMode" was present but invalid; treating it as "disable" (its restrictive value) until it is fixed.
+- parent managed settings › remoteTools.allowUnattendedServing: "allowUnattendedServing" was present but invalid (expected boolean); treating it as false, its restrictive value, until it is fixed.
+- parent managed settings › sshConfigs: Failed schema validation. This field was ignored.
+- parent managed settings › claudeMd: Failed schema validation. This field was ignored.
+- parent managed settings › claudeMdExcludes: Failed schema validation. This field was ignored.
+- parent managed settings › pluginTrustMessage: Failed schema validation. This field was ignored.
+- parent managed settings › verbose: Failed schema validation. This field was ignored.
+- parent managed settings › autoCompactEnabled: Failed schema validation. This field was ignored.
+- parent managed settings › precomputeCompactionEnabled: Failed schema validation. This field was ignored.
+- parent managed settings › idleCompaction: Failed schema validation. This field was ignored.
+- parent managed settings › switchModelsOnFlag: Failed schema validation. This field was ignored.
+- parent managed settings › autoContinueAtUsageLimit: "autoContinueAtUsageLimit" was present but invalid; treating it as false (its restrictive value) until it is fixed.
+- parent managed settings › autoScrollEnabled: Failed schema validation. This field was ignored.
+- parent managed settings › wheelScrollAccelerationEnabled: Failed schema validation. This field was ignored.
+- parent managed settings › fileCheckpointingEnabled: "fileCheckpointingEnabled" was present but invalid; treating it as false (its restrictive value) until it is fixed.
+- parent managed settings › showTurnDuration: Failed schema validation. This field was ignored.
+- parent managed settings › showMessageTimestamps: Failed schema validation. This field was ignored.
+- parent managed settings › terminalProgressBarEnabled: Failed schema validation. This field was ignored.
+- parent managed settings › todoFeatureEnabled: Failed schema validation. This field was ignored.
+- parent managed settings › remoteControlAtStartup: "remoteControlAtStartup" was present but invalid; treating it as false (its restrictive value) until it is fixed.
+- parent managed settings › isolatePeerMachines: "isolatePeerMachines" was present but invalid; treating it as true (its restrictive value) until it is fixed.
+- parent managed settings › daemonColdStart: Failed schema validation. This field was ignored.
+- parent managed settings › autoUploadSessions: "autoUploadSessions" was present but invalid; treating it as false (its restrictive value) until it is fixed.
+- parent managed settings › inputNeededNotifEnabled: Failed schema validation. This field was ignored.
+- parent managed settings › agentPushNotifEnabled: Failed schema validation. This field was ignored.
+- parent managed settings › skipAutoPermissionPrompt: "skipAutoPermissionPrompt" was present but invalid; treating it as false (its restrictive value) until it is fixed.
+- parent managed settings › useAutoModeDuringPlan: "useAutoModeDuringPlan" was present but invalid; treating it as false (its restrictive value) until it is fixed.
+- parent managed settings › autoMode.allow: "allow" was present but invalid (0: expected string) and was ignored; it cannot take effect until it is fixed.
+- parent managed settings › autoMode.soft_deny: "soft_deny" was present but invalid (0: expected string) and was ignored; it cannot take effect until it is fixed.
+- parent managed settings › autoMode.hard_deny: "hard_deny" was present but invalid (0: expected string) and was ignored; it cannot take effect until it is fixed.
+- parent managed settings › autoMode.environment: "environment" was present but invalid (0: expected string) and was ignored; it cannot take effect until it is fixed.
+- parent managed settings › autoMode.classifyAllShell: "classifyAllShell" was present but invalid (expected boolean); treating it as true, its restrictive value, until it is fixed.
+- parent managed settings › disableDeepLinkRegistration: "disableDeepLinkRegistration" was present but invalid; treating it as "disable" (its restrictive value) until it is fixed.
+- parent managed settings › voiceEnabled: Failed schema validation. This field was ignored.
+- parent managed settings › defaultView: Failed schema validation. This field was ignored.
+- parent managed settings › axScreenReader: Failed schema validation. This field was ignored.

@@ -58,6 +58,10 @@ func (m *AutoModeModule) Init(s *Services) error {
 	s.OnEvent(event.PermissionBlocked, m.onBlocked)
 	s.RegisterConfigValidator(ConfigPermissionMode, m.validateMode)
 	s.AddHooks(&agent.Hooks{ContextBuilders: []agent.ContextBuilder{m.context}})
+	// The instructions kept for the classifier go with the session.
+	s.RegisterSessionDeleteObserver(func(_ context.Context, sess *session.Session) {
+		rememberClaudeMd(sess.ID, "")
+	})
 	return nil
 }
 

@@ -193,3 +193,132 @@ func TestManagedFileChangeable(t *testing.T) {
 		}
 	}
 }
+
+// Managed settings are read value by value (Claude Code 2.1.346,
+// docs/cc-parity/captures/cc-2.1.346/managed-invalid-values): an
+// invalid value never drops the file. Locks take their restrictive
+// value, allowlists become empty, a block's grants are withheld when
+// its restrictions cannot be read, and anything else is ignored alone.
+func TestManagedInvalidValuesAreReadOneByOne(t *testing.T) {
+	f := newFixture(t)
+	write(t, f.managed, `{
+		"model": 5, "cleanupPeriodDays": "x", "language": "fr",
+		"allowManagedHooksOnly": "yes", "enableAllProjectMcpServers": 3, "disableAutoMode": 7, "allowManagedPermissionRulesOnly": "true",
+		"availableModels": 5, "allowedMcpServers": "x", "deniedMcpServers": 5, "allowedHttpHookUrls": ["https://a.example/*", 5],
+		"permissions": {"deny": 5, "ask": ["Bash(rm:*)"], "allow": ["Bash(ls)"], "additionalDirectories": ["/x", 3],
+			"defaultMode": "acceptEdits", "disableBypassPermissionsMode": true, "denyInsteadOfPrompting": "maybe"},
+		"autoMode": {"soft_deny": ["a", 5], "allow": ["b"], "environment": ["c"], "classifyAllShell": 1},
+		"worktree": []
+	}`)
+	snap := f.store.SnapshotFor(Request{Workspace: f.ws, Trusted: true})
+	if errs := errorsOf(snap.Diagnostics); len(errs) != 0 {
+		t.Fatalf("errors: %+v", errs)
+	}
+	if v, sc := snap.String("language"); v != "fr" || sc != ScopeManaged {
+		t.Fatalf("the rest of the file is not in effect: %q %q", v, sc)
+	}
+	tree := snap.Tree
+	perms, _ := tree["permissions"].(map[string]any)
+	auto, _ := tree["autoMode"].(map[string]any)
+	for name, got := range map[string]any{
+		"allowManagedHooksOnly": tree["allowManagedHooksOnly"], "allowManagedPermissionRulesOnly": tree["allowManagedPermissionRulesOnly"],
+		"denyInsteadOfPrompting": perms["denyInsteadOfPrompting"], "classifyAllShell": auto["classifyAllShell"],
+	} {
+		if got != true {
+			t.Errorf("%s = %v, want true", name, got)
+		}
+	}
+	if tree["enableAllProjectMcpServers"] != false || tree["disableAutoMode"] != "disable" || perms["disableBypassPermissionsMode"] != "disable" {
+		t.Errorf("locks: %v %v %v", tree["enableAllProjectMcpServers"], tree["disableAutoMode"], perms["disableBypassPermissionsMode"])
+	}
+	for _, gone := range []string{"model", "cleanupPeriodDays", "deniedMcpServers"} {
+		if _, has := tree[gone]; has {
+			t.Errorf("%s is still set: %v", gone, tree[gone])
+		}
+	}
+	for _, empty := range []string{"availableModels", "allowedMcpServers"} {
+		if l, isList := tree[empty].([]any); !isList || len(l) != 0 {
+			t.Errorf("%s = %v, want the empty allowlist", empty, tree[empty])
+		}
+	}
+	if !reflect.DeepEqual(tree["allowedHttpHookUrls"], []any{"https://a.example/*"}) {
+		t.Errorf("allowedHttpHookUrls = %v", tree["allowedHttpHookUrls"])
+	}
+	// permissions.deny could not be read: the grants are withheld.
+	if _, has := perms["allow"]; has {
+		t.Errorf("permissions.allow stands without deny: %v", perms["allow"])
+	}
+	if _, has := perms["additionalDirectories"]; has {
+		t.Errorf("additionalDirectories stands: %v", perms["additionalDirectories"])
+	}
+	if perms["defaultMode"] != "default" || !reflect.DeepEqual(perms["ask"], []any{"Bash(rm:*)"}) {
+		t.Errorf("defaultMode %v, ask %v", perms["defaultMode"], perms["ask"])
+	}
+	// autoMode: an entry of soft_deny was dropped, so its grants go too.
+	if !reflect.DeepEqual(auto["soft_deny"], []any{"a"}) || auto["allow"] != nil || auto["environment"] != nil {
+		t.Errorf("autoMode = %v", auto)
+	}
+	lines := strings.Join(DoctorLines(snap.ValidationErrors()), "\n")
+	for _, want := range []string{
+		`› model: Failed schema validation. This field was ignored.`,
+		`› cleanupPeriodDays: Failed schema validation. This field was ignored.`,
+		`› allowManagedHooksOnly: "allowManagedHooksOnly" was present but invalid; treating it as true (its restrictive value) until it is fixed.`,
+		`› enableAllProjectMcpServers: "enableAllProjectMcpServers" was present but invalid; treating it as false (its restrictive value) until it is fixed.`,
+		`› disableAutoMode: "disableAutoMode" was present but invalid; treating it as "disable" (its restrictive value) until it is fixed.`,
+		`› allowManagedPermissionRulesOnly: "allowManagedPermissionRulesOnly" holds the string "true" where a boolean belongs; reading it as true. Write it without quotes.`,
+		`› availableModels: "availableModels" was present but invalid; enforcing an empty allowlist (only the default model is available) until it is fixed.`,
+		`› allowedMcpServers: "allowedMcpServers" was present but invalid; enforcing an empty allowlist (no MCP servers admitted) until it is fixed.`,
+		`› deniedMcpServers: "deniedMcpServers" was present but invalid and was dropped; its entries cannot be enforced until it is fixed.`,
+		`› allowedHttpHookUrls[1]: Invalid entry was ignored: Invalid input: expected string, received number`,
+		`› permissions.deny: "deny" was present but invalid (expected array) and was ignored; it cannot take effect until it is fixed.`,
+		`› permissions.additionalDirectories[1]: Invalid entry was ignored (expected string); it cannot take effect until it is fixed.`,
+		`› permissions.disableBypassPermissionsMode: "disableBypassPermissionsMode" was present but invalid (expected "disable"); treating it as "disable", its restrictive value, until it is fixed.`,
+		`› permissions.denyInsteadOfPrompting: "denyInsteadOfPrompting" was present but invalid (expected boolean); treating it as true, its restrictive value, until it is fixed.`,
+		`› permissions.allow: "allow" was withheld because "deny" in the same block could not be read; it takes effect again once that is fixed.`,
+		`› permissions.additionalDirectories: "additionalDirectories" was withheld because "deny" in the same block could not be read; it takes effect again once that is fixed.`,
+		`› permissions.defaultMode: "defaultMode" was withheld because "deny" in the same block could not be read; treating it as "default" until that is fixed.`,
+		`› autoMode.soft_deny[1]: Invalid entry was ignored (expected string); it cannot take effect until it is fixed.`,
+		`› autoMode.allow: "allow" was withheld because an entry of "soft_deny" in the same block could not be read; it takes effect again once that is fixed.`,
+		`› autoMode.classifyAllShell: "classifyAllShell" was present but invalid (expected boolean); treating it as true, its restrictive value, until it is fixed.`,
+		`› worktree: "worktree" was present but not an object; treating its locks as their restrictive values (bgIsolation) until it is fixed.`,
+	} {
+		if !strings.Contains(lines, want) {
+			t.Errorf("doctor lines lack %q", want)
+		}
+	}
+	if t.Failed() {
+		t.Logf("doctor lines:\n%s", lines)
+	}
+
+	// A block that is not an object locks; a list with no string at all
+	// cannot be read; a mode that grants nothing stays.
+	g := newFixture(t)
+	snap = g.store.SnapshotFor(Request{Workspace: g.ws, Trusted: true, Managed: `{"permissions": {"deny": [[1], {"a": 1}], "allow": ["Bash(ls)"], "defaultMode": "plan", "defaultModeX": 1}, "autoMode": "x"}`})
+	perms, _ = snap.Tree["permissions"].(map[string]any)
+	if perms["allow"] != nil || perms["deny"] != nil {
+		t.Errorf("parent tier permissions: %v", perms)
+	}
+	if auto, _ := snap.Tree["autoMode"].(map[string]any); auto["classifyAllShell"] != true {
+		t.Errorf("autoMode not locked: %v", snap.Tree["autoMode"])
+	}
+	lines = strings.Join(DoctorLines(snap.ValidationErrors()), "\n")
+	for _, want := range []string{
+		`permissions.deny: "deny" was present but invalid (0: expected string) and was ignored; it cannot take effect until it is fixed.`,
+		`autoMode: "autoMode" was present but not an object; treating its locks as their restrictive values (classifyAllShell) until it is fixed.`,
+	} {
+		if !strings.Contains(lines, want) {
+			t.Errorf("parent tier lines lack %q:\n%s", want, lines)
+		}
+	}
+	if strings.Contains(lines, "defaultMode") {
+		t.Errorf("plan mode grants nothing and stays:\n%s", lines)
+	}
+
+	// A user file keeps the ordinary rule: the file is skipped.
+	u := newFixture(t)
+	write(t, u.user, `{"model": 5, "language": "fr"}`)
+	snap = u.store.SnapshotFor(Request{Workspace: u.ws, Trusted: true})
+	if v, _ := snap.String("language"); v == "fr" {
+		t.Fatal("a user file with a schema error is in effect")
+	}
+}

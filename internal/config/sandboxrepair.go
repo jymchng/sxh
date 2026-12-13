@@ -77,6 +77,56 @@ var sandboxRootLocks = []string{
 	"allowAppleEvents", "allowManagedExcludedCommandsOnly",
 }
 
+// sandboxGrants names, by object, the lists that restrict and the lists
+// that grant (Claude Code 2.1.337 `Tp`): when a restricting list cannot
+// be read, or loses an entry, the granting lists of the same object are
+// withheld, so a typo in a deny list never leaves the allow list
+// standing alone.
+var sandboxGrants = map[string]GrantBlock{
+	"network":    {Restrictions: []string{"deniedDomains"}, Grants: []string{"allowedDomains"}, OnEntryDrop: true},
+	"filesystem": {Restrictions: []string{"denyWrite", "denyRead"}, Grants: []string{"allowWrite", "allowRead"}, OnEntryDrop: true},
+}
+
+// GrantBlock is one object of the managed settings whose granting
+// members depend on its restricting members.
+type GrantBlock struct {
+	Restrictions, Grants []string
+	// OnEntryDrop: a restricting list that lost an entry withholds too.
+	OnEntryDrop bool
+}
+
+// WithheldBecause names the restricting members that could not be read
+// as Claude Code does ("\"deny\" and an entry of \"ask\""); "" when
+// none.
+func (b GrantBlock) WithheldBecause(state map[string]string) string {
+	var why []string
+	for _, r := range b.Restrictions {
+		switch state[r] {
+		case "unreadable":
+			why = append(why, `"`+r+`"`)
+		case "trimmed":
+			if b.OnEntryDrop {
+				why = append(why, `an entry of "`+r+`"`)
+			}
+		}
+	}
+	return strings.Join(why, " and ")
+}
+
+func withholdGrants(at string, m map[string]any, b GrantBlock, state map[string]string, add func(path, format string, args ...any)) {
+	why := b.WithheldBecause(state)
+	if why == "" {
+		return
+	}
+	for _, g := range b.Grants {
+		if _, has := m[g]; !has {
+			continue
+		}
+		delete(m, g)
+		add(at+"."+g, `"%s" was withheld because %s in the same block could not be read; it takes effect again once that is fixed.`, g, why)
+	}
+}
+
 // SandboxRepair is one repaired value: its path and Claude Code's
 // message.
 type SandboxRepair struct{ Path, Message string }
@@ -129,6 +179,8 @@ func RepairManagedSandbox(top map[string]any) (repairs []SandboxRepair, onlyFail
 		if obj != "" {
 			at += "." + obj
 		}
+		state := map[string]string{} // list -> "unreadable" | "trimmed"
+		defer func() { withholdGrants(at, m, sandboxGrants[obj], state, add) }()
 		for _, l := range sandboxLocks[obj] {
 			v, has := m[l.name]
 			if !has {
@@ -149,6 +201,7 @@ func RepairManagedSandbox(top map[string]any) (repairs []SandboxRepair, onlyFail
 			list, isList := v.([]any)
 			if !isList {
 				delete(m, name)
+				state[name] = "unreadable"
 				add(at+"."+name, `"%s" was present but invalid (expected array) and was ignored; it cannot take effect until it is fixed.`, name)
 				continue
 			}
@@ -162,6 +215,8 @@ func RepairManagedSandbox(top map[string]any) (repairs []SandboxRepair, onlyFail
 			}
 			if len(kept) == len(list) {
 				applied++
+			} else {
+				state[name] = "trimmed"
 			}
 			m[name] = kept
 		}

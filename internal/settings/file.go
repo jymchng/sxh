@@ -319,9 +319,9 @@ func parseAs(scope, as Scope, path string, data []byte) *File {
 	if perms, isObj := top["permissions"].(map[string]any); isObj && perms["defaultMode"] == "manual" {
 		perms["defaultMode"] = "default"
 	}
-	// The managed settings' "sandbox" object is read value by value: an
-	// invalid value restricts instead of skipping the file
-	// (config.RepairManagedSandbox).
+	// The managed settings are read value by value: an invalid value
+	// restricts, or is ignored alone, instead of skipping the file
+	// (config.RepairManagedSandbox for the "sandbox" object).
 	if scope == ScopeManaged {
 		repairs, failClosed := config.RepairManagedSandbox(top)
 		for _, r := range repairs {
@@ -329,6 +329,10 @@ func parseAs(scope, as Scope, path string, data []byte) *File {
 		}
 		if failClosed {
 			diag(Diagnostic{Severity: SeverityWarning, Kind: KindValidation, Message: config.SandboxFailClosedNote}, KeySandbox, -1)
+		}
+		// So is the rest of a managed file (managed_tolerant.go).
+		for _, n := range tolerateManaged(top) {
+			diag(Diagnostic{Key: n.path, Severity: SeverityWarning, Kind: KindValidation, Message: n.message}, n.path, -1)
 		}
 	}
 	c := &vctx{}
