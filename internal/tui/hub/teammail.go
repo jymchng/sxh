@@ -174,7 +174,7 @@ func teammateMailRows(text string, c transcript.RenderCtx) (rows []string, ok bo
 	}
 	if unparsed != "" {
 		for _, para := range strings.Split(term.Sanitize(unparsed, term.Prose), "\n") {
-			rows = append(rows, term.Wrap(para, max(c.W, 1))...)
+			rows = append(rows, mailWrap(para, max(c.W, 1))...)
 		}
 	}
 	return rows, true
@@ -203,7 +203,7 @@ func mailHeader(name, color, summary string, c transcript.RenderCtx) []string {
 		full += " " + summary
 	}
 	sp := mailSpec(color, c)
-	rows := term.Wrap(full, max(c.W, 1))
+	rows := mailWrap(full, max(c.W, 1))
 	for i, l := range rows {
 		switch {
 		case i == 0 && strings.HasPrefix(l, head):
@@ -266,9 +266,51 @@ func cutWith(s string, n int, tail string) string {
 func wrapText(s string, w int) []string {
 	var out []string
 	for _, para := range strings.Split(s, "\n") {
-		out = append(out, term.Wrap(para, max(w, 1))...)
+		out = append(out, mailWrap(para, max(w, 1))...)
 	}
 	return out
+}
+
+// mailWrap wraps one line as Claude Code's text rows do (wrap-ansi, hard,
+// untrimmed, each row's leading space then dropped): at spaces, a word
+// longer than the row cut to fill rows, and (2.1.341 captured) a row
+// that follows an exactly full one is a cell shorter, its leading space
+// taking the cell.
+func mailWrap(text string, w int) []string {
+	if w < 1 {
+		return []string{text}
+	}
+	rows := []string{""}
+	last := func() *string { return &rows[len(rows)-1] }
+	for i, word := range strings.Split(text, " ") {
+		if i > 0 {
+			if term.Width(*last()) >= w {
+				rows = append(rows, "")
+			}
+			*last() += " "
+		}
+		n, used := term.Width(word), term.Width(*last())
+		switch {
+		case n > w:
+			if remaining := w - used; (n-1)/w < 1+(n-remaining-1)/w {
+				rows = append(rows, "")
+			}
+			for _, r := range word {
+				if term.Width(*last()+string(r)) > w {
+					rows = append(rows, "")
+				}
+				*last() += string(r)
+			}
+		case used+n > w && used > 0 && n > 0:
+			rows = append(rows, word)
+		default:
+			*last() += word
+		}
+	}
+	for i, r := range rows {
+		rows[i] = strings.TrimSpace(r)
+	}
+	return rows
 }
 
 // mailPanel draws a block that is not a plain message: a protocol
@@ -308,7 +350,7 @@ func mailPanel(m teamMsg, name, summary string, c transcript.RenderCtx) (mailBlo
 		}
 		rows := dashedInset(wrapText("Reason: "+mailBody(frameStr(f, "reason"), mailLineMax), inner-2), inner, c)
 		rows = append(rows, "")
-		for _, l := range term.Wrap("Teammate is still working. You can ask it to shut down again later.", inner) {
+		for _, l := range mailWrap("Teammate is still working. You can ask it to shut down again later.", inner) {
 			rows = append(rows, th.Render(theme.Subtle, l))
 		}
 		box = titledBox(theme.Subtle, "Shutdown rejected by "+name, rows, c)
@@ -319,7 +361,7 @@ func mailPanel(m teamMsg, name, summary string, c transcript.RenderCtx) (mailBlo
 		}
 		var rows []string
 		if subject := mailLine(frameStr(f, "subject"), mailLineMax); subject != "" {
-			for _, l := range term.Wrap(subject, inner) {
+			for _, l := range mailWrap(subject, inner) {
 				rows = append(rows, theme.Spec{Bold: true}.Render(l))
 			}
 		}
@@ -428,7 +470,7 @@ func idleRows(body, name, color string, c transcript.RenderCtx) []string {
 	}
 	out := []string{term.TruncateWith(row, c.W, g.Ellipsis)}
 	if dm := mailLine(n.Summary, mailLineMax); dm != "" && c.O.Detailed {
-		for _, l := range term.Wrap("Last DM: "+dm, max(c.W-2, 1)) {
+		for _, l := range mailWrap("Last DM: "+dm, max(c.W-2, 1)) {
 			out = append(out, "  "+th.Render(theme.Subtle, l))
 		}
 	}
