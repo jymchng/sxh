@@ -1,0 +1,2 @@
+SEND CALL Write {"file_path":"$WS/f.txt","content":"one\ntwo\nthree\n"} || CALL Bash {"command":"printf 'four by bash\\n' >> f.txt","description":"append"} || CALL Write {"file_path":"$WS/f.txt","content":"one\nTWO\nthree\n"}
+SHELL cat f.txt

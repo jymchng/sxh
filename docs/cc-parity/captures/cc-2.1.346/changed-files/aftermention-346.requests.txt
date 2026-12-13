@@ -1,0 +1,48 @@
+# 21 msgs 2
+# 22 msgs 4
+   assistant tool_use '{"file_path": "$WS/f.txt", "content": "one\\ntwo\\\\nthree\\\\nfour\\\\nfive\\\\n"}'
+   user tool_result '"File created successfully at: $WS/f.txt (file state is current in your context \\u2014 no need to Read it back)"'
+# 23 msgs 8
+   assistant tool_use '{"file_path": "$WS/f.txt", "content": "one\\ntwo\\\\nthree\\\\nfour\\\\nfive\\\\n"}'
+   user tool_result '"File created successfully at: $WS/f.txt (file state is current in your context \\u2014 no need to Read it back)"'
+   assistant text 'ok 22'
+   user text '<system-reminder>\nCalled the Read tool with the following input: {"file_path":"$WS/f.txt","offset":2,"limit":2}\n</system-reminder>'
+   user text '<system-reminder>\nResult of calling the Read tool:\n2\ttwo\n3\tthree\n</system-reminder>\n'
+   user text '@f.txt#L2-3 what do these lines say'
+   system text "Note: $WS/f.txt changed on disk since you last read it. That's usually deliberate, so take it as the current state rather than reverting it; if the change looks wrong, say so rather than undoing it yourself — otherwise no need to call it out. Here are the relevant changes (shown with line numbers):\n1\tone\n2\ttwo\n3\tthree\n4\tFOUR by user\n5\tfive"
+# 24 msgs 10
+   assistant tool_use '{"file_path": "$WS/f.txt", "content": "one\\ntwo\\\\nthree\\\\nfour\\\\nfive\\\\n"}'
+   user tool_result '"File created successfully at: $WS/f.txt (file state is current in your context \\u2014 no need to Read it back)"'
+   assistant text 'ok 22'
+   user text '<system-reminder>\nCalled the Read tool with the following input: {"file_path":"$WS/f.txt","offset":2,"limit":2}\n</system-reminder>'
+   user text '<system-reminder>\nResult of calling the Read tool:\n2\ttwo\n3\tthree\n</system-reminder>\n'
+   user text '@f.txt#L2-3 what do these lines say'
+   system text "Note: $WS/f.txt changed on disk since you last read it. That's usually deliberate, so take it as the current state rather than reverting it; if the change looks wrong, say so rather than undoing it yourself — otherwise no need to call it out. Here are the relevant changes (shown with line numbers):\n1\tone\n2\ttwo\n3\tthree\n4\tFOUR by user\n5\tfive"
+   assistant text 'ok 23'
+   user text 'and now?'
+# 25 msgs 12
+   assistant tool_use '{"file_path": "$WS/f.txt", "content": "one\\ntwo\\\\nthree\\\\nfour\\\\nfive\\\\n"}'
+   user tool_result '"File created successfully at: $WS/f.txt (file state is current in your context \\u2014 no need to Read it back)"'
+   assistant text 'ok 22'
+   user text '<system-reminder>\nCalled the Read tool with the following input: {"file_path":"$WS/f.txt","offset":2,"limit":2}\n</system-reminder>'
+   user text '<system-reminder>\nResult of calling the Read tool:\n2\ttwo\n3\tthree\n</system-reminder>\n'
+   user text '@f.txt#L2-3 what do these lines say'
+   system text "Note: $WS/f.txt changed on disk since you last read it. That's usually deliberate, so take it as the current state rather than reverting it; if the change looks wrong, say so rather than undoing it yourself — otherwise no need to call it out. Here are the relevant changes (shown with line numbers):\n1\tone\n2\ttwo\n3\tthree\n4\tFOUR by user\n5\tfive"
+   assistant text 'ok 23'
+   user text 'and now?'
+   assistant text 'ok 24'
+   user text 'CALL Write {"file_path":"$WS/f.txt","content":"one\\nTWO\\\\nTHREE\\\\nfour\\\\nfive\\\\n"}'
+# 26 msgs 14
+   assistant tool_use '{"file_path": "$WS/f.txt", "content": "one\\ntwo\\\\nthree\\\\nfour\\\\nfive\\\\n"}'
+   user tool_result '"File created successfully at: $WS/f.txt (file state is current in your context \\u2014 no need to Read it back)"'
+   assistant text 'ok 22'
+   user text '<system-reminder>\nCalled the Read tool with the following input: {"file_path":"$WS/f.txt","offset":2,"limit":2}\n</system-reminder>'
+   user text '<system-reminder>\nResult of calling the Read tool:\n2\ttwo\n3\tthree\n</system-reminder>\n'
+   user text '@f.txt#L2-3 what do these lines say'
+   system text "Note: $WS/f.txt changed on disk since you last read it. That's usually deliberate, so take it as the current state rather than reverting it; if the change looks wrong, say so rather than undoing it yourself — otherwise no need to call it out. Here are the relevant changes (shown with line numbers):\n1\tone\n2\ttwo\n3\tthree\n4\tFOUR by user\n5\tfive"
+   assistant text 'ok 23'
+   user text 'and now?'
+   assistant text 'ok 24'
+   user text 'CALL Write {"file_path":"$WS/f.txt","content":"one\\nTWO\\\\nTHREE\\\\nfour\\\\nfive\\\\n"}'
+   assistant tool_use '{"file_path": "$WS/f.txt", "content": "one\\nTWO\\\\nTHREE\\\\nfour\\\\nfive\\\\n"}'
+   user tool_result '"<tool_use_error>File has been modified since read, either by the user or by a linter. Read it again before attempting to write it.</tool_use_error>"'

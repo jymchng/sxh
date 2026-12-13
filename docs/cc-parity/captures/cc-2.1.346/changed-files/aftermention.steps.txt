@@ -1,0 +1,13 @@
+SEND CALL Write {"file_path":"$WS/f.txt","content":"one\ntwo\\nthree\\nfour\\nfive\\n"}
+SLEEP 1.2
+SHELL printf 'one\ntwo\nthree\nFOUR by user\nfive\n' > f.txt
+SLEEP 1.2
+SEND @f.txt#L2-3 what do these lines say
+SLEEP 1.2
+SHELL printf 'one\ntwo\nthree\nFOUR by user\nFIVE by user\n' > f.txt
+SLEEP 1.2
+SEND and now?
+SLEEP 1.2
+SHELL printf 'one\ntwo\nthree\nFOUR by user\nFIVE by user again\n' > f.txt
+SLEEP 1.2
+SEND CALL Write {"file_path":"$WS/f.txt","content":"one\nTWO\\nTHREE\\nfour\\nfive\\n"}

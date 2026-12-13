@@ -1,0 +1,41 @@
+# D346-11 probe: Write a file, user edits it, @file#L2-3 mention, then Write/Edit from stale context.
+import subprocess, json, sys, os, time, select
+binary, home, ws, out, variant = sys.argv[1:6]
+env={'HOME':home,'PATH':'/usr/bin:/bin','ANTHROPIC_BASE_URL':os.environ['BASE'],'ANTHROPIC_API_KEY':'<dummy key>','TERM':'xterm'}
+args=[binary,'-p','--input-format','stream-json','--output-format','stream-json','--verbose','--permission-mode','acceptEdits']
+p=subprocess.Popen(args,cwd=ws,env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,bufsize=1)
+o=open(out,'w')
+def readuntil(pred,timeout=90):
+    end=time.time()+timeout
+    while time.time()<end:
+        r,_,_=select.select([p.stdout],[],[],1)
+        if not r: continue
+        line=p.stdout.readline()
+        if not line: return None
+        o.write(line); o.flush()
+        try: d=json.loads(line)
+        except Exception: continue
+        if pred(d): return d
+    return None
+def send(text):
+    line=json.dumps({"type":"user","message":{"role":"user","content":text}})
+    o.write('>>> '+line+'\n'); o.flush()
+    p.stdin.write(line+'\n'); p.stdin.flush()
+    readuntil(lambda x: x.get('type')=='result')
+f=os.path.join(ws,'f.txt')
+send('CALL Write '+json.dumps({"file_path":f,"content":"one\ntwo\nthree\nfour\nfive\n"}))
+time.sleep(1.5)
+open(f,'w').write("one\ntwo\nthree\nFOUR by user\nfive\n")
+o.write('### user edited f.txt line 4\n')
+time.sleep(1.5)
+if variant=='write':
+    send('@f.txt#L2-3 make these lines upper case\nCALL Write '+json.dumps({"file_path":f,"content":"one\nTWO\nTHREE\nfour\nfive\n"}))
+elif variant=='edit':
+    send('@f.txt#L2-3 make these lines upper case\nCALL Edit '+json.dumps({"file_path":f,"old_string":"two\nthree","new_string":"TWO\nTHREE"}))
+elif variant=='editwide':
+    send('@f.txt#L2-3 make these lines upper case\nCALL Edit '+json.dumps({"file_path":f,"old_string":"two\nthree\nfour","new_string":"TWO\nTHREE\nfour"}))
+elif variant=='nomention':
+    send('make lines 2-3 upper case\nCALL Write '+json.dumps({"file_path":f,"content":"one\nTWO\nTHREE\nfour\nfive\n"}))
+time.sleep(1)
+o.write('### final f.txt:\n'+open(f).read()); o.flush()
+p.stdin.close(); readuntil(lambda x: False, 5); p.kill()

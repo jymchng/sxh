@@ -1,0 +1,20 @@
+# 21 msgs 2
+# 22 msgs 4
+   assistant tool_use '{"file_path": "$WS/f.txt", "content": "one\\ntwo\\nthree\\nfour\\nfive\\n"}'
+   user tool_result '"File created successfully at: $WS/f.txt (file state is current in your context \\u2014 no need to Read it back)"'
+# 23 msgs 7
+   assistant tool_use '{"file_path": "$WS/f.txt", "content": "one\\ntwo\\nthree\\nfour\\nfive\\n"}'
+   user tool_result '"File created successfully at: $WS/f.txt (file state is current in your context \\u2014 no need to Read it back)"'
+   assistant text 'ok 22'
+   user text '<system-reminder>\nCalled the Read tool with the following input: {"file_path":"$WS/f.txt","offset":2,"limit":2}\n</system-reminder>'
+   user text '<system-reminder>\nResult of calling the Read tool:\n2\ttwo\n3\tthree\n</system-reminder>\n'
+   user text '@f.txt#L2-3 make these lines upper case\nCALL Edit {"file_path": "$WS/f.txt", "old_string": "two\\nthree", "new_string": "TWO\\nTHREE"}'
+# 24 msgs 9
+   assistant tool_use '{"file_path": "$WS/f.txt", "content": "one\\ntwo\\nthree\\nfour\\nfive\\n"}'
+   user tool_result '"File created successfully at: $WS/f.txt (file state is current in your context \\u2014 no need to Read it back)"'
+   assistant text 'ok 22'
+   user text '<system-reminder>\nCalled the Read tool with the following input: {"file_path":"$WS/f.txt","offset":2,"limit":2}\n</system-reminder>'
+   user text '<system-reminder>\nResult of calling the Read tool:\n2\ttwo\n3\tthree\n</system-reminder>\n'
+   user text '@f.txt#L2-3 make these lines upper case\nCALL Edit {"file_path": "$WS/f.txt", "old_string": "two\\nthree", "new_string": "TWO\\nTHREE"}'
+   assistant tool_use '{"file_path": "$WS/f.txt", "old_string": "two\\nthree", "new_string": "TWO\\nTHREE"}'
+   user tool_result '"The file $WS/f.txt has been updated successfully."'
