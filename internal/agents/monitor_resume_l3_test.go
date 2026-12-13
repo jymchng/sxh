@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/pkg/client"
 )
@@ -19,7 +20,7 @@ import (
 // request still carries the task it was given and what it did.
 func TestChildWithMonitorEndsOnceAndKeepsItsTaskWhenResumed(t *testing.T) {
 	h := start(t)
-	mon, _ := json.Marshal(map[string]any{"command": "sleep 2; echo MON-LINE; sleep 1", "description": "watch the log", "timeout_ms": 60000, "persistent": false})
+	mon, _ := json.Marshal(map[string]any{"command": "sleep 2; echo MON-LINE; sleep 1", "description": "watch the log", "timeout_ms": 60000})
 	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "parent", Match: "^spawn$", Steps: []fake.ScriptStep{
 			calls(taskCall("c1", "watcher", "WATCHER task-marker-7", true)),
@@ -101,7 +102,7 @@ func TestChildWithMonitorEndsOnceAndKeepsItsTaskWhenResumed(t *testing.T) {
 // endsWithFinalResponse) and the run ends with its result at once.
 func TestMonitorOfASynchronousChildEndsWithItsFinalResponse(t *testing.T) {
 	h := start(t)
-	mon, _ := json.Marshal(map[string]any{"command": "sleep 60", "description": "watch the log", "timeout_ms": 120000, "persistent": false})
+	mon, _ := json.Marshal(map[string]any{"command": "sleep 60", "description": "watch the log", "timeout_ms": 120000})
 	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "parent", Match: "^spawn$", Steps: []fake.ScriptStep{
 			calls(taskCall("c1", "watcher", "FGWATCH the log", false)),
@@ -112,7 +113,9 @@ func TestMonitorOfASynchronousChildEndsWithItsFinalResponse(t *testing.T) {
 			text("not waiting"),
 		}},
 	}})
-	sid := h.session("p", "approver")
+	// A foreground subagent needs a headless session (-p): interactive
+	// sessions run every subagent in the background.
+	sid := h.headlessSession("p", "approver")
 	turn := h.submit(sid, "spawn")
 	approved := false
 	h.eventually("the child's final response", func() bool {
@@ -129,7 +132,7 @@ func TestMonitorOfASynchronousChildEndsWithItsFinalResponse(t *testing.T) {
 	})
 	h.waitTurn(sid, turn, "COMPLETED")
 	child := h.children(sid)[0]
-	got := requestText(h.req("child", 1))
+	got := requestWithResults(h.req("child", 1))
 	want := "You will be notified on each event only while you are still working: it is stopped when you give your final response, so do not end your turn to wait for it. If you need its result, wait for it first with a foreground Bash command, such as `until <check>; do sleep 2; done`, and then reply."
 	if !strings.Contains(got, "Monitor started (task ") || !strings.Contains(got, want) {
 		t.Fatalf("the Monitor result of a synchronous child:\n%s", got)
@@ -150,4 +153,18 @@ func TestMonitorOfASynchronousChildEndsWithItsFinalResponse(t *testing.T) {
 	if !found {
 		t.Fatal("the Monitor result data lacks ends_with_final_response")
 	}
+}
+
+// requestWithResults is requestText with the tool results' contents.
+func requestWithResults(r providers.Request) string {
+	var b strings.Builder
+	b.WriteString(requestText(r))
+	for _, m := range r.Messages {
+		for _, blk := range m.Blocks {
+			if tr, ok := blk.(providers.ToolResultBlock); ok {
+				b.WriteString("\n" + tr.Content)
+			}
+		}
+	}
+	return b.String()
 }

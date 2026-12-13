@@ -880,7 +880,7 @@ func (l *Loop) boundOutput(ctx context.Context, sessionID, output string) (strin
 
 // toolResultItem builds the durable tool_result item. Content:
 // {call_id, output, is_error, exit_code?, truncated?, artifact?,
-// interrupted?, plan_submitted?, edit?, web?, auto_mode?} where
+// interrupted?, ends_with_final_response?, plan_submitted?, edit?, web?, auto_mode?} where
 // output is the model-visible text as a JSON string (rows written before
 // this shape hold {"output": text, "is_error": bool} there; readers accept
 // both, see resultText).
@@ -898,6 +898,11 @@ func toolResultItem(tr TurnRequest, callID, output string, res tools.Result, art
 	}
 	if v, _ := res.Data["interrupted"].(bool); v {
 		content["interrupted"] = true
+	}
+	if v, _ := res.Data["ends_with_final_response"].(bool); v {
+		// A synchronous subagent's Monitor, stopped at its final response
+		// (docs/protocol/processes.md; Claude Code's endsWithFinalResponse).
+		content["ends_with_final_response"] = true
 	}
 	if v, _ := res.Data["awaiting_leader_approval"].(bool); v {
 		// A teammate's ExitPlanMode sent its plan to the team lead

@@ -72,7 +72,9 @@ func TestClientForkDirective(t *testing.T) {
 	h := start(t)
 	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "first", Match: "^remember BTWMARK-5$", Steps: []fake.ScriptStep{text("noted BTWMARK")}},
-		{Name: "child", Match: "Your directive: why BTWQ\\?$", Steps: []fake.ScriptStep{text("fork report")}},
+		// D346-26 (Claude Code 2.1.346): a fork from a /btw answer gets the
+		// question once, the answer, and the pick-up reminder.
+		{Name: "child", Match: "Pick up from the /btw answer above", Steps: []fake.ScriptStep{text("fork report")}},
 		{Name: "notice", Match: "<summary>Agent \"", Steps: []fake.ScriptStep{text("noted")}},
 	}})
 	sid := h.session("p", "controller")
@@ -95,6 +97,9 @@ func TestClientForkDirective(t *testing.T) {
 		if !strings.Contains(all, want) {
 			t.Fatalf("the fork lacks %q:\n%s", want, all)
 		}
+	}
+	if strings.Count(all, "why BTWQ?") != 1 {
+		t.Fatalf("the fork asks the question %d times, want once:\n%s", strings.Count(all, "why BTWQ?"), all)
 	}
 	h.req("notice", 0)
 	if err := h.c.Do(h.ctx, "agent.fork", map[string]any{"session_id": sid, "directive": " "}, nil); err == nil {
