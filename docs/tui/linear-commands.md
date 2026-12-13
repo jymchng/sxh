@@ -77,7 +77,7 @@ path such as `/tmp/x` is a prompt.
 | `/exit` (`/quit`) | native |
 | `/export [filename]` | shared; without a file name, its dialog |
 | `/fast [on\|off]` | shared; without an argument, its dialog |
-| `/focus` | cc: `Focus view needs the fullscreen renderer. Run /tui fullscreen to switch (this restarts and resumes your session), or set CLAUDE_CODE_NO_FLICKER=1 and restart.` |
+| `/focus` | cc: `Focus view needs the fullscreen renderer. Run /tui fullscreen to switch (this restarts and resumes your session).` (sxh leaves out "or set CLAUDE_CODE_NO_FLICKER=1 and restart": sxh does not read that variable, and its full TUI is always fullscreen) |
 | `/fork [prompt]` | shared |
 | `/goal [condition\|clear]` | shared |
 | `/heapdump` | shared |

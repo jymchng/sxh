@@ -41,7 +41,7 @@ import (
 // (bundle 2.1.337: /tui's qm() branch, /focus outside fullscreen).
 var linearCCText = map[string]string{
 	"tui":   "Screen-reader mode always uses the classic renderer, so the tui setting has no effect while it is active.",
-	"focus": "Focus view needs the fullscreen renderer. Run /tui fullscreen to switch (this restarts and resumes your session), or set CLAUDE_CODE_NO_FLICKER=1 and restart.",
+	"focus": "Focus view needs the fullscreen renderer. Run /tui fullscreen to switch (this restarts and resumes your session).",
 }
 
 // linearUnknown are the commands Claude Code leaves out of its
