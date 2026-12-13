@@ -107,3 +107,37 @@ func TestTotalTokensReminder(t *testing.T) {
 		t.Fatalf("invalid environment: %+v", r)
 	}
 }
+
+// OWN-051: autoCompactRaisedForLoad is read from the flag settings only
+// (a session's --settings), true and nothing else; the window's origin
+// is the highest file that sets one for the model (Claude Code `Rde`).
+func TestAutoCompactRaisedForLoad(t *testing.T) {
+	f := newFixture(t)
+	snap := func(inline string) *Snapshot {
+		f.store.Refresh()
+		return f.store.SnapshotFor(Request{Workspace: f.ws, Trusted: true, Inline: inline})
+	}
+	write(t, f.user, `{"autoCompactRaisedForLoad": true, "modelSettings": {"claude-opus-5-5": {"autoCompactWindow": 400000}}}`)
+	if snap("").AutoCompactRaisedForLoad() {
+		t.Fatal("read from the user settings")
+	}
+	if !snap(`{"autoCompactRaisedForLoad": true}`).AutoCompactRaisedForLoad() {
+		t.Fatal("not read from the flag settings")
+	}
+	for _, v := range []string{`false`, `"true"`, `1`} {
+		if snap(`{"autoCompactRaisedForLoad": ` + v + `}`).AutoCompactRaisedForLoad() {
+			t.Fatalf("%s counted as true", v)
+		}
+	}
+	s := snap("")
+	if sc, w, ok := s.AutoCompactWindowOrigin("claude-opus-5-5-20261001"); !ok || sc != ScopeUser || w != 400000 {
+		t.Fatalf("origin = %v %d %v", sc, w, ok)
+	}
+	write(t, ProjectPath(f.ws), `{"autoCompactWindow": 500000}`)
+	if sc, w, ok := snap("").AutoCompactWindowOrigin("claude-opus-5-5"); !ok || sc != ScopeProject || w != 500000 {
+		t.Fatalf("project origin = %v %d %v", sc, w, ok)
+	}
+	if _, _, ok := snap("").AutoCompactWindowOrigin(""); !ok {
+		t.Fatal("top-level window without a model")
+	}
+}

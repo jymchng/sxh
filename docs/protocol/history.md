@@ -17,6 +17,7 @@ Capability strings (`runtime.capabilities.features`):
 | `fork_at_item` | `session.fork {at_item_id}` |
 | `session_fork_briefing` | `session.fork {briefing}`: a note the fork's model reads after the copy |
 | `context_auto_window` | `session.context` reports `auto_compact_auto_window` and `context_window_model_default` |
+| `context_load_raise` | `session.context` reports `load_raise {from_window, to_window}` while the auto-compact window is raised for load (`autoCompactRaisedForLoad`) |
 | `session_rewind` | `session.rewind`, `session.unrewind`, `session.checkpoints`, `conversation.list {include_rewound}` |
 | `file_snapshots` | pre-image snapshots of write tools; `mode: code\|both` rewinds |
 | `session_changes` | `session.changes` (per-turn change sources for `/diff`) |
@@ -343,6 +344,23 @@ model's (400K for its 1M models: compaction and the TUI's `/context`
 and `/autocompact` measure against it while no window is configured);
 `context_window_model_default` is set for a model whose window Claude
 Code words as "default for this model" (Sonnet 4.6, Opus 4.6).
+
+Feature `context_load_raise` (OWN-051, Claude Code 2.1.337 `zXs`,
+`IAt`): with the flag setting `autoCompactRaisedForLoad: true` (a
+session's `--settings` or profile, or `sxh-daemon --settings`; true and
+nothing else), a window configured in the user settings
+(`autoCompactWindow` or `modelSettings.<model>.autoCompactWindow`) of at
+least 300000 tokens and under the model's window (at most 1000000) is
+raised when what loads with every request (system prompt, tools,
+instruction files, notices, the compaction summary: the smallest
+reported prompt since the last compaction minus its conversation
+messages) exceeds half of the threshold: the window becomes twice that
+load plus 13000 and the answer's room, capped at the model's window.
+Automatic compaction runs at the raised window's threshold;
+`auto_compact_window` is the raised window and `load_raise` gives
+`from_window` (the window before) and `to_window`. Not with
+`CLAUDE_CODE_REMOTE`, with auto-compact off, or with a window from the
+environment, an agent, or project, local, flag or managed settings.
 
 `estimated_tokens` and every `breakdown` figure are estimates of the next
 request (4 bytes per token) and are labelled so (`estimated: true`).

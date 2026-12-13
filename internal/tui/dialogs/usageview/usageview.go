@@ -40,6 +40,9 @@ type Context struct {
 	// ContextWindowModelDefault words the window as the model's default.
 	AutoCompactAutoWindow     int64 `json:"auto_compact_auto_window,omitempty"`
 	ContextWindowModelDefault bool  `json:"context_window_model_default,omitempty"`
+	// LoadRaise is present while the auto-compact window is raised to
+	// fit what loads with every request (feature context_load_raise).
+	LoadRaise *LoadRaise `json:"load_raise,omitempty"`
 	Items                     int   `json:"items"`
 	Compactions               int   `json:"compactions"`
 	// The details of feature context_categories: MCP tools (loaded and
@@ -430,4 +433,10 @@ func (c Context) Window() int64 {
 		w = c.AutoCompactAutoWindow
 	}
 	return w
+}
+
+// LoadRaise is a raised auto-compact window (session.context load_raise).
+type LoadRaise struct {
+	FromWindow int64 `json:"from_window"`
+	ToWindow   int64 `json:"to_window"`
 }
