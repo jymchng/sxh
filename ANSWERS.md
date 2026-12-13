@@ -3,6 +3,13 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-13 21:50 (v0.1.89 released; the goal is finished)
+
+v0.1.89 is out: https://github.com/jymchng/sxh/releases/tag/v0.1.89, with 10 assets. It holds gap wave 2: MCP skill versions, MCP event headers and saved cursors, the holdsTools early send, the auto-compact raise in print/SDK sessions, every slash command in linear mode (with the editor), failed `--bg` launches, and the IDE selection context.
+- Main ci needed two pushes. The first failed on missing SXH_ aliases for the early-send gate's variables. There were no reruns.
+- The work in the previous session's log is finished: gap wave 1 is v0.1.88, and gap wave 2 is v0.1.89.
+- What remains for full parity (about 27 open or unknown rows, some stale) is listed in the 20:10 answer. The proposal is a re-measure pass, then a small gap wave 3. That starts on your word.
+
 ## 2026-12-13 20:25 (has every new thing the agents found out about Claude Code been recorded?)
 
 Yes for the agents' findings, after one fix on my side. I checked each fact the four gap-wave-2 agents reported against the repository, and each one is in the knowledge base or the capture notes:

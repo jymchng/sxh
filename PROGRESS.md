@@ -4,6 +4,15 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-13 21:50 — v0.1.89 released
+
+- The first main ci run (49146234937, 7d28928d) failed TestSourceNamesHaveAliases:
+  - the holdsTools gate variables had no SXH_ aliases;
+  - the linear /focus text quoted CLAUDE_CODE_NO_FLICKER, which sxh does not read.
+  Both were fixed in 11acef58.
+- Main ci run 49147943236 passed on attempt 1. Tag v0.1.89 pushed; release run 49149474011 succeeded, and https://github.com/jymchng/sxh/releases/tag/v0.1.89 has 10 assets.
+- Gap waves 1 and 2 are both released. Next step proposed to the owner: a re-measure pass over the ~27 open and unknown knowledge rows, then a small gap wave 3.
+
 ## 2026-12-13 20:45 — gap wave 2 merged; v0.1.89 in main ci
 
 - Merged into dev: W2-C (OWN-048 slash commands in linear mode; OWN-053 editor; OWN-054), W2-A (OWN-045 MCP skill versions, x-mcp-header, cursor file), W2-B (OWN-046 early send, OWN-051/056 raise for load in print/SDK sessions, D346-12 matching), W2-D (OWN-050 failed --bg launches, 01:104 IDE selection, OWN-047/055 grant notice probed and left out). Only CHANGELOG conflicted.
