@@ -37,6 +37,7 @@ import (
 	"github.com/sxh-io/sxh/internal/observability"
 	"github.com/sxh-io/sxh/internal/outputstyles"
 	"github.com/sxh-io/sxh/internal/plugins"
+	"github.com/sxh-io/sxh/internal/plugins/market"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/settings"
 	"github.com/sxh-io/sxh/internal/sxhhome"
@@ -138,6 +139,9 @@ type Module struct {
 	// autoUpdate is the start-up plugin auto-update pass per workspace
 	// (plugin_autoupdate.go).
 	autoUpdate map[string]*autoUpdateState
+	// toolHolds are, per session, the running hooks that hold its
+	// tools (plugin_holds_tools.go).
+	toolHolds map[string][]chan struct{}
 	// pluginMCP is the plugin MCP server set in effect per snapshot key
 	// (reload_hold.go: the prompt-cache gate of /reload-plugins).
 	pluginMCP map[string]*pluginMCPState
@@ -317,9 +321,14 @@ func (m *Module) Init(s *application.Services) error {
 			if err := validatePluginDirs(c.Value); err != nil {
 				return application.NewCodedError(-32602, "invalid params", err.Error())
 			}
+			// The managed disableSideloadFlags refuses --plugin-dir.
+			if strings.TrimSpace(c.Value) != "" && market.SideloadFlagsDisabled() {
+				return application.NewCodedError(-32602, "invalid params", market.SideloadFlagsMessage("--plugin-dir"))
+			}
 			return nil
 		})
 	}
+	s.AddHooks(m.holdsToolsHooks()) // before the hooks: tools wait first
 	s.AddHooks(m.loopHooks())
 	// A subagent's preloaded skills (its definition's skills key).
 	s.AddHooks(&agent.Hooks{Notices: []agent.Notice{{Kind: NoticeAgentSkills, Order: agent.NoticeOrderSkills, Build: m.agentSkillsNotice}}})
@@ -353,6 +362,7 @@ func (m *Module) Init(s *application.Services) error {
 		},
 	})
 	s.RegisterTurnStartHook(m.onTurnStart)
+	s.RegisterTurnStartHook(m.holdsToolsTurnStart)
 	// "@server:uri" in a prompt attaches the resource (COMP-18).
 	// Claude Code reads only a resource the server lists.
 	s.RegisterMentionResourceReader(func(ctx context.Context, sessionID, server, uri string, denied func() bool) (application.MentionResource, bool) {
@@ -538,9 +548,13 @@ type snapshot struct {
 	hooksOff         string
 	hooksManagedOnly bool
 	hooksConfigured  int
-	servers          []serverEntry
-	plugins          []pluginEntry
-	problems         []extensions.Problem
+	// heldHooks are the UserPromptSubmit hooks that hold the tools
+	// instead of the prompt (plugin_holds_tools.go); they are not in
+	// hooks.
+	heldHooks []hooks.Hook
+	servers   []serverEntry
+	plugins   []pluginEntry
+	problems  []extensions.Problem
 	// pluginErrors counts the plugin load problems (discovery, policy):
 	// Claude Code's "N errors during load" of /reload-plugins.
 	pluginErrors int
@@ -786,6 +800,15 @@ func (m *Module) load(ctx context.Context, workspace string, sel mcpSel) *snapsh
 	problem := func(path, msg string) {
 		snap.problems = append(snap.problems, extensions.Problem{Path: path, Message: msg})
 	}
+	// A settings file that sets both extraKnownMarketplaces and its
+	// alias additionalMarketplaces: Claude Code's warning.
+	aliasProject := ""
+	if snap.trusted {
+		aliasProject = workspace
+	}
+	for _, p := range market.NewFileSettings(aliasProject).AliasIgnored() {
+		problem(p, market.ExtraKnownAliasWarning)
+	}
 
 	// --- plugins (decides which plugin components join below) ---
 	type scoped struct {
@@ -973,6 +996,11 @@ func (m *Module) load(ctx context.Context, workspace string, sel mcpSel) *snapsh
 		if !bare {
 			for _, h := range p.Hooks {
 				h.PluginMarketplace = p.Marketplace
+				if holdsToolsHook(p, h) {
+					// OWN-032: plugin_holds_tools.go.
+					snap.heldHooks = append(snap.heldHooks, h)
+					continue
+				}
 				snap.hooks = append(snap.hooks, h)
 			}
 		}
@@ -987,7 +1015,7 @@ func (m *Module) load(ctx context.Context, workspace string, sel mcpSel) *snapsh
 // counts summarises a snapshot (extensions.reload result).
 func (s *snapshot) counts() map[string]int {
 	out := map[string]int{
-		"commands": len(s.commands), "skills": s.loadedSkills(), "hooks": len(s.hooks),
+		"commands": len(s.commands), "skills": s.loadedSkills(), "hooks": len(s.hooks) + len(s.heldHooks),
 		"mcp_servers": len(s.servers), "plugins": 0, "agents": 0,
 		"output_styles": 0, "themes": 0, "problems": len(s.problems),
 	}

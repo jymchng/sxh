@@ -124,3 +124,22 @@ func TestAdditionalMarketplacesAlias(t *testing.T) {
 		t.Fatal("warning text")
 	}
 }
+
+// disableSideloadFlags (managed) and Claude Code's refusal text.
+func TestSideloadFlags(t *testing.T) {
+	fixture(t)
+	if SideloadFlagsDisabled() {
+		t.Fatal("on without the setting")
+	}
+	write(t, os.Getenv(settings.EnvManagedFile), `{"disableSideloadFlags":true}`)
+	if !SideloadFlagsDisabled() {
+		t.Fatal("off with the managed setting")
+	}
+	const tail = " disabled by your organization's managed settings (disableSideloadFlags). Plugins, custom agents, and MCP servers can only be loaded from sources your administrator has approved. Ask your administrator to remove disableSideloadFlags from managed settings, or use an approved marketplace / settings file instead."
+	if got := SideloadFlagsMessage("--plugin-dir"); got != "--plugin-dir is"+tail {
+		t.Fatal(got)
+	}
+	if got := SideloadFlagsMessage("--plugin-dir", "--agents"); got != "--plugin-dir, --agents are"+tail {
+		t.Fatal(got)
+	}
+}

@@ -181,6 +181,7 @@ func (m *Module) withSessionSettings(ctx context.Context, sessionID string, snap
 		snap = &cp
 	}
 	cp.hooks = filterHooks(all, policy)
+	cp.heldHooks = filterHooks(snap.heldHooks, policy)
 	cp.hooksConfigured = configured
 	cp.hooksOff = hooksOffBy(s)
 	if e := s.Entry(keyAllowManagedHooksOnly); e != nil && e.ByScope[settings.ScopeManaged] == true {

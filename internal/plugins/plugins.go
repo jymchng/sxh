@@ -157,8 +157,11 @@ type Plugin struct {
 	OutputStyles []Component
 	Themes       []Component
 	Hooks        []hooks.Hook
-	MCPServers   []mcp.ServerConfig
-	Monitors     []MonitorDecl
+	// HoldsTools are the hook entries that set "holdsTools": true
+	// (holdstools.go); the key counts for one official plugin only.
+	HoldsTools []HeldHook
+	MCPServers []mcp.ServerConfig
+	Monitors   []MonitorDecl
 
 	// Problems are non-fatal findings (unreadable or invalid components).
 	Problems []string
@@ -457,6 +460,10 @@ func Load(dir, scope string) (*Plugin, error) {
 			problem("hooks: %s: %v", src, err)
 		} else {
 			p.Hooks = hooks.FromConfig(byEvent, "plugin", source)
+			p.HoldsTools = heldHooks(b, key)
+			for i := range p.HoldsTools {
+				p.HoldsTools[i].Command = substRoot(p.HoldsTools[i].Command, dir)
+			}
 			for i := range p.Hooks {
 				h := &p.Hooks[i]
 				if raw := h.Command; substRoot(raw, dir) != raw {

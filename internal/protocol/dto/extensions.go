@@ -638,6 +638,10 @@ type PluginListResult struct {
 	// the global state file), against which LastUsedNumStartups is
 	// measured (feature plugin_usage).
 	NumStartups int `json:"num_startups,omitempty"`
+	// TrustMessage is the managed setting pluginTrustMessage: text to
+	// append to the plugin trust warning shown before an installation
+	// (feature plugin_trust_message).
+	TrustMessage string `json:"trust_message,omitempty"`
 }
 
 // PluginPolicy is the managed plugin policy (EXT-14): an administrator's

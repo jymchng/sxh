@@ -52,6 +52,9 @@ var Features = []string{
 	// extensions.reloaded of reason "plugin_autoupdate" carries the
 	// notice.
 	"plugin_auto_update",
+	// plugin_trust_message: plugin.list answers trust_message (the
+	// managed setting pluginTrustMessage).
+	"plugin_trust_message",
 	// plugin_marketplaces: plugin.install, plugin.update and
 	// plugin.marketplace.list/add/remove/update; plugin ids
 	// ("name@marketplace") in plugin.list, plugin.enable, plugin.disable

@@ -47,6 +47,7 @@ Methods, events, tools and capability strings of the extensions area
 | `reload_plugin_counts` | `extensions.reload` counts `plugin_skills`, `plugin_hooks`, `plugin_mcp_servers`, `plugin_lsp_servers`, `plugin_errors` |
 | `reload_cache_gate` | `extensions.reload` params `hold_on_cache_impact`, `force`; result `held`, `cache_impact`, `warning` |
 | `plugin_auto_update` | marketplace auto-update: `plugin.marketplace.update` `auto_update`, `Marketplace.auto_update`, `plugin.marketplace.list` `auto_updated`, `extensions.reloaded` `auto_updated` |
+| `plugin_trust_message` | `plugin.list` `trust_message`: the managed setting `pluginTrustMessage`, appended to the plugin trust warning |
 | `model_switch_confirm` | `session.configure {confirm_model_switch}` after a `PreModelSwitch` hook's `ask` (data `reason: "confirm_required"`) |
 | `hook_events_cc35` | the 35 hook events of Claude Code 2.1.337 with its matcher rules (below), and the durable `hook.message_display` |
 | `mcp_oauth` | `mcp.authenticate`, `mcp.complete_auth`, `mcp.clear_auth`; status `needs_auth`; `auth`, `auth_url`, `auth_error` in `MCPServerInfo` |

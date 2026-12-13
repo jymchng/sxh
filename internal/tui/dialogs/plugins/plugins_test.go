@@ -163,6 +163,16 @@ func TestDiscoverAndMarketplacesTabs(t *testing.T) {
 		t.Fatalf("auto-update intent %#v", cmd())
 	}
 	has("Turn on auto-update")
+	// The managed pluginTrustMessage follows the trust warning.
+	lt := l
+	lt.TrustMessage = "Ask #it-help before installing."
+	dt := New(lt)
+	dt.Tabs.Index = tabDiscover
+	dt.View(env, 110, 40)
+	dt.HandleAction(env, keymap.SelectAccept, "enter")
+	if out := term.StripANSI(strings.Join(dt.View(env, 110, 60), "\n")); !strings.Contains(strings.Join(strings.Fields(out), " "), "See each plugin's homepage for more information. Ask #it-help before installing.") {
+		t.Fatalf("trust message missing:\n%s", out)
+	}
 	// Without a marketplace the dialog opens on Installed.
 	if e := New(List{}); e.Tabs.Index != tabInstalled {
 		t.Fatalf("empty dialog opens on tab %d", e.Tabs.Index)

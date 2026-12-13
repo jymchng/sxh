@@ -26,6 +26,8 @@ func TestPluginAutoUpdate(t *testing.T) {
 	writeFile(t, filepath.Join(mkt, ".claude-plugin", "marketplace.json"), `{"name":"auto-mkt","owner":{"name":"me"},"plugins":[{"name":"alpha","source":"./plugins/alpha"}]}`)
 	writeFile(t, manifest, `{"name":"alpha","version":"1.0.0"}`)
 	writeFile(t, filepath.Join(mkt, "plugins", "alpha", "skills", "hello", "SKILL.md"), "---\ndescription: say hello\n---\nHello.\n")
+	// The managed pluginTrustMessage goes with plugin.list (09).
+	writeFile(t, filepath.Join(root, "managed.json"), `{"pluginTrustMessage":" Ask IT first. "}`)
 	e := fullEnv(t, nil, nil)
 	ctx := context.Background()
 	sid := e.session(e.c, "admin")
@@ -95,7 +97,8 @@ func TestPluginAutoUpdate(t *testing.T) {
 		t.Fatalf("auto_updated = %+v", l.AutoUpdated)
 	}
 	var pl struct {
-		Plugins []struct {
+		TrustMessage string `json:"trust_message"`
+		Plugins      []struct {
 			ID      string `json:"id"`
 			Version string `json:"version"`
 		} `json:"plugins"`
@@ -107,6 +110,9 @@ func TestPluginAutoUpdate(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("plugin.list after the pass = %+v", pl.Plugins)
+	}
+	if pl.TrustMessage != "Ask IT first." {
+		t.Fatalf("trust_message = %q", pl.TrustMessage)
 	}
 	// The session is told; the event is repeated for a client that was
 	// not listening yet.

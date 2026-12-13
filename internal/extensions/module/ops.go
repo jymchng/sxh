@@ -19,6 +19,7 @@ import (
 	"github.com/sxh-io/sxh/internal/hooks"
 	"github.com/sxh-io/sxh/internal/mcp"
 	"github.com/sxh-io/sxh/internal/plugins"
+	"github.com/sxh-io/sxh/internal/plugins/market"
 	"github.com/sxh-io/sxh/internal/protocol/dto"
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
 )
@@ -560,7 +561,8 @@ func (m *Module) HooksList(ctx context.Context, sessionID string) (dto.HooksList
 	if snap.hooksConfigured > res.Configured {
 		res.Configured = snap.hooksConfigured
 	}
-	for _, h := range snap.hooks {
+	res.Configured += len(snap.heldHooks)
+	for _, h := range append(append([]hooks.Hook(nil), snap.hooks...), snap.heldHooks...) {
 		t := hooks.TimeoutOf(h)
 		res.Hooks = append(res.Hooks, dto.HookInfo{
 			Event: h.Event, Matcher: h.Matcher, Command: h.Label(), TimeoutMS: t.Milliseconds(),
@@ -1116,6 +1118,8 @@ func (m *Module) PluginList(ctx context.Context, sessionID string) (dto.PluginLi
 			res.Marketplaces = mk.Marketplaces
 		}
 	}
+	// pluginTrustMessage of the managed settings (Claude Code's `Dko`).
+	res.TrustMessage = strings.TrimSpace(market.NewFileSettings("").ManagedString(market.KeyPluginTrustMessage))
 	return res, nil
 }
 

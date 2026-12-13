@@ -295,7 +295,12 @@ func (d *Dialog) marketDetail(env dialogs.Env, w int, k string) (doc kit.Doc, ok
 			head = append(head, kit.Para(env, o.Description, w, 2, theme.Text)...)
 		}
 		head = append(head, "", "  Will install:", "  "+kit.Dim(env, "Components will be discovered at installation"), "")
-		head = append(head, kit.Para(env, "⚠ "+TrustWarning, w, 2, theme.Warning)...)
+		warning := TrustWarning
+		if msg := strings.TrimSpace(kit.Clean(d.list.TrustMessage)); msg != "" {
+			// Claude Code appends the managed pluginTrustMessage.
+			warning += " " + msg
+		}
+		head = append(head, kit.Para(env, "⚠ "+warning, w, 2, theme.Warning)...)
 		return kit.Doc{Title: kit.Clean(o.Name), Head: head, HideIndexes: true, Actions: []dialogs.Option{
 			{Label: "Install for you (user scope)", Value: "install-user"},
 			{Label: "Install for all collaborators on this repository (project scope)", Value: "install-project"},

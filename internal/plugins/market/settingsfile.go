@@ -103,3 +103,23 @@ func (f *FileSettings) ManagedList(key string) ([]json.RawMessage, bool) {
 	}
 	return nil, false
 }
+
+// KeyPluginTrustMessage is the managed setting whose text Claude Code
+// appends to the plugin trust warning shown before an installation.
+const KeyPluginTrustMessage = "pluginTrustMessage"
+
+// ManagedString returns a string key of the managed settings ("" when
+// unset or not a string).
+func (f *FileSettings) ManagedString(key string) string {
+	p := f.path(ScopeManaged)
+	if p == "" {
+		return ""
+	}
+	raw, ok, err := settings.Member(p, key)
+	if err != nil || !ok {
+		return ""
+	}
+	var v string
+	_ = json.Unmarshal(raw, &v)
+	return v
+}
