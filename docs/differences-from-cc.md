@@ -80,6 +80,7 @@ follows from that:
 | `CLAUDE.md` | `CLAUDE.md` and `AGENTS.md` are both read |
 | `managed-mcp.json` beside the managed settings | the same file name beside sxh's managed settings |
 | texts that name the program ("Fix with Claude", "claude mcp add") | the same texts with "sxh" |
+| `claude-cli://` deep links; the handler `claude-code-url-handler.desktop` (macOS `Claude Code URL Handler.app`) | `sxh-cli://`; `sxh-url-handler.desktop` (macOS `sxh URL Handler.app`). `sxh --handle-uri` also reads a `claude-cli://` link, but sxh never registers that scheme. No Windows registration ([cli.md, Deep links](cli.md#deep-links)) |
 
 sxh does not read Claude Code's own directories, with one exception
 kept from earlier versions: the network variables of the `env` block of
