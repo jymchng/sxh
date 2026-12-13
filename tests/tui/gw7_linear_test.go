@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sxh-io/sxh/tests/tui/harness"
 )
@@ -73,6 +74,19 @@ func TestLinearScreenReaderScenarios(t *testing.T) {
 	term.Send(harness.Ctrl('c'))
 	term.WaitFor(func(s harness.Screen) bool { return s.Count("status: input cleared") >= 2 })
 	term.Send(harness.Ctrl('c'))
+	if term.Backend() == "tmux" {
+		// The harness's wrapper shell is in the terminal's foreground
+		// group: Ctrl+C ends it before it records the exit code. The exit
+		// line is the proof there.
+		deadline := time.Now().Add(40 * time.Second)
+		for !strings.Contains(string(term.Output()), "sxh --resume ") {
+			if time.Now().After(deadline) {
+				t.Fatalf("no exit line after the second Ctrl+C:\n%s", term.Screen().Framed())
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		return
+	}
 	if code := term.WaitExit(); code != 0 {
 		t.Fatalf("exit code %d", code)
 	}
