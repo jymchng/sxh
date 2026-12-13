@@ -129,6 +129,10 @@ type CallState struct {
 	// not compact because the conversation is a single exchange: the
 	// turn then fails with Claude Code's text for that case.
 	TooLongSingleExchange bool
+
+	// hold is the held hooks' state of the call (HeldHooks): set while
+	// some still run, so the call is sent early.
+	hold *Held
 }
 
 // Section is a labelled system-prompt section. Kind attributes the text
@@ -394,6 +398,78 @@ type Hooks struct {
 	HistoryViews []HistoryView
 	// ToolEvents observe the live events of executing tools.
 	ToolEvents []ToolEventHook
+	// HeldHooks report, before every model call, the hooks that hold
+	// the session's tools after a tool call (see Held).
+	HeldHooks []func(ctx context.Context, info TurnInfo) Held
+}
+
+// Held is the state of the hooks that hold a session's tools while
+// they run (holdsTools on PostToolUse, OWN-046; Claude Code 2.1.337
+// `qka`, `dh`, `yud`): the next model request is sent without waiting
+// for them, nothing of its reply is published and no tool runs until
+// they end; then the reply is dropped and the request sent again when
+// they added context, blocked or stopped the turn.
+type Held struct {
+	// Said are the model-visible texts of the held hooks that ended
+	// since they were last asked for: they are stored as tool followups
+	// and sent before the request.
+	Said []string
+	// Stop is the message of an ended hook that stopped the turn
+	// (continue: false): the turn ends before the request.
+	Stop string
+	// Running is closed once the held hooks still running have ended;
+	// nil when none runs.
+	Running <-chan struct{}
+	// Resend reports, once Running is closed, whether those hooks
+	// added context, blocked or stopped the turn (Claude Code's `gud`).
+	Resend func() bool
+}
+
+// held merges the HeldHooks answers of one model call.
+func (h *Hooks) held(ctx context.Context, info TurnInfo) Held {
+	var out Held
+	if h == nil {
+		return out
+	}
+	var running []<-chan struct{}
+	var resend []func() bool
+	for _, f := range h.HeldHooks {
+		if f == nil {
+			continue
+		}
+		o := f(ctx, info)
+		out.Said = append(out.Said, o.Said...)
+		if out.Stop == "" {
+			out.Stop = o.Stop
+		}
+		if o.Running != nil {
+			running = append(running, o.Running)
+			resend = append(resend, o.Resend)
+		}
+	}
+	switch len(running) {
+	case 0:
+	case 1:
+		out.Running, out.Resend = running[0], resend[0]
+	default:
+		done := make(chan struct{})
+		go func() {
+			for _, c := range running {
+				<-c
+			}
+			close(done)
+		}()
+		out.Running = done
+		out.Resend = func() bool {
+			for _, r := range resend {
+				if r != nil && r() {
+					return true
+				}
+			}
+			return false
+		}
+	}
+	return out
 }
 
 // Merge returns a new Hooks running h's hooks then o's. For ItemMappers o
@@ -427,6 +503,7 @@ func (h *Hooks) Merge(o *Hooks) *Hooks {
 		out.FinalToolFilters = append(out.FinalToolFilters, x.FinalToolFilters...)
 		out.UnavailableFuncs = append(out.UnavailableFuncs, x.UnavailableFuncs...)
 		out.LateTools = append(out.LateTools, x.LateTools...)
+		out.HeldHooks = append(out.HeldHooks, x.HeldHooks...)
 		for k, v := range x.UnavailableTexts {
 			if out.UnavailableTexts == nil {
 				out.UnavailableTexts = map[string]string{}

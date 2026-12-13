@@ -310,6 +310,34 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		}
 		cs := &CallState{TurnInfo: info, Provider: settings.Provider, Request: &req}
 
+		// Hooks that hold the tools (OWN-046, Claude Code's `qka`): what
+		// the ended ones said goes before the request, one that stopped
+		// the turn ends it, and the call is sent early while some run.
+		held := hooks.held(ctx, info)
+		for _, said := range held.Said {
+			item, err := conversation.New(tr.SessionID, tr.TurnID, conversation.Context, mustJSON(map[string]any{
+				"text": said, "source": ContextSourceFollowup,
+			}))
+			if err != nil {
+				continue
+			}
+			if err := l.store.CommitMessage(context.WithoutCancel(ctx), tr.SessionID, tr.TurnID, item); err != nil {
+				return "", fmt.Errorf("agent: persist held hook context: %w", err)
+			}
+			messages = appendContinuation(messages, said)
+			req.Messages = appendContinuation(req.Messages, said)
+		}
+		if held.Stop != "" {
+			l.store.Ephemeral(ctx, tr.SessionID, event.AgentProgress, map[string]any{
+				"phase": "hook_stopped", "turn_id": tr.TurnID, "hook_event": "PostToolUse", "message": held.Stop,
+			})
+			iteration--
+			break
+		}
+		if held.Running != nil {
+			cs.hold = &held
+		}
+
 		// Tool-round boundary: every tool result of the previous iteration
 		// is stored, nothing of this call was sent yet. Hooks inject
 		// (already persisted) input here: steering first, then messages.
@@ -361,6 +389,18 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			"iteration": iteration,
 		})
 		res, err := l.callProvider(ctx, cs, domain.NewItemID())
+		if errors.Is(err, errHeldResend) {
+			// The held hooks added context, blocked or stopped the turn
+			// while the reply came: it is dropped and the request is
+			// made again with what they said (Claude Code's resend).
+			// The usage of a dropped reply that ended is still recorded.
+			if res != nil && res.Usage != nil {
+				_ = l.store.Durable(ctx, tr.SessionID, event.UsageRecorded, usagePayload(tr, cs, iteration, res, true))
+			}
+			l.logger.Debug("hook_holds_tools: reply dropped, request sent again", "session", tr.SessionID, "turn", tr.TurnID)
+			iteration--
+			continue
+		}
 		if err != nil && loweredAt != iteration {
 			// The provider refused max_tokens and stated its limit (Claude
 			// Code's api_max_tokens_refusal): the call is made again
@@ -424,23 +464,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		// commit hook (application.EventService.RegisterCommitHook).
 		hooks.afterModel(ctx, cs, res)
 		if res.Usage != nil && !res.Usage.IsZero() {
-			payload := map[string]any{
-				"turn_id":            tr.TurnID,
-				"item_id":            res.ItemID,
-				"iteration":          iteration,
-				"provider":           cs.ProviderName,
-				"model":              cs.Request.Model,
-				"input_tokens":       res.Usage.InputTokens,
-				"output_tokens":      res.Usage.OutputTokens,
-				"cache_read_tokens":  res.Usage.CacheReadTokens,
-				"cache_write_tokens": res.Usage.CacheWriteTokens,
-				"duration_ms":        res.Duration.Milliseconds(),
-				"stop_reason":        res.StopReason,
-			}
-			if res.Usage.CacheWrite1hTokens > 0 {
-				payload["cache_write_1h_tokens"] = res.Usage.CacheWrite1hTokens
-			}
-			_ = l.store.Durable(ctx, tr.SessionID, event.UsageRecorded, payload)
+			_ = l.store.Durable(ctx, tr.SessionID, event.UsageRecorded, usagePayload(tr, cs, iteration, res, false))
 		}
 
 		text := res.Message.Text()
@@ -785,6 +809,32 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		return "", err
 	}
 	return finalText, nil
+}
+
+// usagePayload is the payload of usage.recorded for a response;
+// dropped marks the reply of an early request dropped because held
+// hooks spoke (OWN-046).
+func usagePayload(tr TurnRequest, cs *CallState, iteration int, res *ModelResult, dropped bool) map[string]any {
+	payload := map[string]any{
+		"turn_id":            tr.TurnID,
+		"item_id":            res.ItemID,
+		"iteration":          iteration,
+		"provider":           cs.ProviderName,
+		"model":              cs.Request.Model,
+		"input_tokens":       res.Usage.InputTokens,
+		"output_tokens":      res.Usage.OutputTokens,
+		"cache_read_tokens":  res.Usage.CacheReadTokens,
+		"cache_write_tokens": res.Usage.CacheWriteTokens,
+		"duration_ms":        res.Duration.Milliseconds(),
+		"stop_reason":        res.StopReason,
+	}
+	if res.Usage.CacheWrite1hTokens > 0 {
+		payload["cache_write_1h_tokens"] = res.Usage.CacheWrite1hTokens
+	}
+	if dropped {
+		payload["dropped"] = true
+	}
+	return payload
 }
 
 // runTool authorises (filters + BeforeToolCall hooks) and executes one
@@ -1409,6 +1459,7 @@ func (l *Loop) callProvider(ctx context.Context, cs *CallState, itemID string) (
 	}
 	_, hasFallback := prov.(*providers.WithFallback)
 	overloads := 0
+	hold := newHoldGate(cs.hold)
 	giveUp := func(err error) bool {
 		if pe, ok := providers.AsError(err); ok && pe.Model == "" {
 			pe.Model = model
@@ -1445,8 +1496,18 @@ func (l *Loop) callProvider(ctx context.Context, cs *CallState, itemID string) (
 			}
 		}
 		start := time.Now()
-		stream, err := prov.CreateResponse(ctx, *cs.Request)
+		sctx, cancelStream := context.WithCancel(ctx)
+		stream, err := prov.CreateResponse(sctx, *cs.Request)
 		if err != nil {
+			cancelStream()
+			if hold.waiting() {
+				// Claude Code waits for the hooks before it reports a
+				// failed early request, and sends it again when they
+				// spoke.
+				if hold.wait(ctx) {
+					return nil, errHeldResend
+				}
+			}
 			lastErr = err
 			if giveUp(err) {
 				return nil, fmt.Errorf("agent: provider %s: %w", name, &providers.Repeated529Error{Err: err})
@@ -1477,14 +1538,19 @@ func (l *Loop) callProvider(ctx context.Context, cs *CallState, itemID string) (
 				return
 			}
 			reported, lastEstimate = tokens, time.Now()
-			l.store.Ephemeral(ctx, cs.SessionID, event.UsageEstimated, map[string]any{
+			est := map[string]any{
 				"turn_id": cs.TurnID, "iteration": cs.Iteration, "item_id": itemID,
 				"attempt": attempt + 1, "output_tokens": tokens, "approximate": true,
-			})
+			}
+			hold.publish(func() { l.store.Ephemeral(ctx, cs.SessionID, event.UsageEstimated, est) })
 		}
+		next := hold.pump(sctx, stream)
 		consumeErr := func() error {
 			for {
-				ev, err := stream.Next(ctx)
+				ev, err := next(ctx)
+				if errors.Is(err, errHeldResend) {
+					return err
+				}
 				if err != nil {
 					if errors.Is(err, providers.ErrStreamClosed) {
 						return nil
@@ -1493,13 +1559,15 @@ func (l *Loop) callProvider(ctx context.Context, cs *CallState, itemID string) (
 				}
 				switch ev.Kind {
 				case providers.EventDelta:
-					l.store.Ephemeral(ctx, cs.SessionID, event.MessageDelta, base("text", ev.Delta, textIdx))
+					d := base("text", ev.Delta, textIdx)
+					hold.publish(func() { l.store.Ephemeral(ctx, cs.SessionID, event.MessageDelta, d) })
 					textIdx++
 					streamed += utf8.RuneCountInString(ev.Delta)
 					estimate(false)
 				case providers.EventReasoningDelta:
 					reasoning.WriteString(ev.Delta)
-					l.store.Ephemeral(ctx, cs.SessionID, event.AgentThinking, base("thinking", ev.Delta, thinkIdx))
+					d := base("thinking", ev.Delta, thinkIdx)
+					hold.publish(func() { l.store.Ephemeral(ctx, cs.SessionID, event.AgentThinking, d) })
 					thinkIdx++
 					streamed += utf8.RuneCountInString(ev.Delta)
 					estimate(false)
@@ -1511,10 +1579,11 @@ func (l *Loop) callProvider(ctx context.Context, cs *CallState, itemID string) (
 						res.announced = map[string]bool{}
 					}
 					res.announced[ev.CallID] = true
-					l.store.Ephemeral(ctx, cs.SessionID, event.ToolStarted, map[string]any{
+					started := map[string]any{
 						"turn_id": cs.TurnID, "iteration": cs.Iteration, "item_id": itemID,
 						"call_id": ev.CallID, "name": l.aliasTarget(ev.ToolName), "index": toolIdx, "attempt": attempt + 1, "streamed": true,
-					})
+					}
+					hold.publish(func() { l.store.Ephemeral(ctx, cs.SessionID, event.ToolStarted, started) })
 					toolIdx++
 				case providers.EventMessageComplete:
 					if ev.Message != nil {
@@ -1530,12 +1599,32 @@ func (l *Loop) callProvider(ctx context.Context, cs *CallState, itemID string) (
 					res.Usage = ev.Usage
 					estimate(true)
 				case providers.EventError:
+					if hold.waiting() && hold.wait(ctx) {
+						return errHeldResend
+					}
 					return retryable(ev.Err)
 				}
 			}
 		}()
+		if consumeErr == nil && hold.waiting() && hold.wait(ctx) {
+			// The reply came before the held hooks ended, and they
+			// spoke: it is dropped.
+			consumeErr = errHeldResend
+		}
+		cancelStream()
+		hold.stop()
 		_ = stream.Close()
 
+		if errors.Is(consumeErr, errHeldResend) {
+			// What a complete dropped reply used is still recorded (Claude
+			// Code counts it when the response ends).
+			if res.Usage != nil && res.Usage.IsZero() {
+				res.Usage = nil
+			}
+			res.Duration = time.Since(start)
+			res.StopReason = res.Message.StopReason
+			return res, errHeldResend
+		}
 		if consumeErr == nil {
 			res.Duration = time.Since(start)
 			res.Reasoning = reasoning.String()
