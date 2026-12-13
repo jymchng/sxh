@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"sync/atomic"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/domain/event"
@@ -61,6 +62,11 @@ func (m *AgentsModule) stalledSince(sessionID string, lastEvent, now time.Time) 
 	return &last
 }
 
+// stallLoopPaused stops the loop's checks: a test that calls
+// checkStalls with its own clock sets it, so the real-time check (which
+// restarts the watchdog's timer while a tool runs) cannot interleave.
+var stallLoopPaused atomic.Bool
+
 // stallLoop checks the running sessions and records stall transitions.
 func (m *AgentsModule) stallLoop() {
 	defer m.wg.Done()
@@ -77,6 +83,9 @@ func (m *AgentsModule) stallLoop() {
 		case <-m.ctx.Done():
 			return
 		case <-t.C:
+			if stallLoopPaused.Load() {
+				continue
+			}
 			m.checkStalls(m.ctx, time.Now())
 		}
 	}

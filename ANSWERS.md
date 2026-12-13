@@ -3,6 +3,12 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-13 17:40 (v0.1.88 released)
+
+v0.1.88 is out: https://github.com/jymchng/sxh/releases/tag/v0.1.88, with 10 assets. It holds the whole gap wave against Claude Code 2.1.346.
+- Main ci needed three pushes. The first failed on eight breakages that came in with the merges. The second failed on one racy watchdog test. The third passed on its first attempt, and there were no reruns.
+- Gap wave 2 (OWN-045..048, 050, 051, 01:104, D346-12) is still being built. Its four branches are merged and released as v0.1.89 when they report.
+
 ## 2026-12-13 16:10 (does sxh recognize skills stored in ~/.agents/skills?)
 
 No. sxh loads skills from the same folders as Claude Code: `~/.claude/skills` (the user folder, `sxhhome.Dir()`), and for a trusted project `.claude/skills` and `.sxh/skills` from the workspace up to the repository root. It also loads the managed skills folder, plugins, and folders added with `--add-dir`/`/add-dir` (`internal/extensions/skills.go`).
