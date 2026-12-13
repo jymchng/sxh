@@ -19,6 +19,10 @@ the status in the same commit as the work that changes it.
 
 | ID | Date | Instruction | Status | Where |
 |---|---|---|---|---|
+| OWN-030 | 2026-12-13 | Auto mode sends the afk-mode beta header and the `safeguards` field, as Claude Code (gap wave §3 q15). | in progress | worktree-agent-gw-p3 |
+| OWN-029 | 2026-12-13 | MCP channel permission relay: follow Claude Code; a server that declares the capability may answer permission prompts (gap wave §3 q2, 08:13). | in progress | worktree-agent-gw-p1 |
+| OWN-028 | 2026-12-13 | Auto-mode classifier: follow Claude Code; a go-ahead saved in auto memory can authorize, after a live probe (gap wave §3 q4, D345-33). | in progress | worktree-agent-gw-p5 |
+| OWN-027 | 2026-12-13 | Hook approvals in auto mode: follow Claude Code 2.1.345; only skill, command and agent hooks lose "allow" (gap wave §3 q3, D345-36). | in progress | worktree-agent-gw-p5 |
 | OWN-026 | 2026-12-13 | Backfill the ~164 earlier ANSWERS.md instructions into REQUIREMENTS.md? "Skip": track only instructions from 2026-12-12 on. | done | OWN-002 closed by this decision |
 | OWN-025 | 2026-12-13 | Start the deferred gap-closing wave now, after v0.1.87: re-measure against 2.1.346, then parallel Fable agents by area, merging and releasing as each lands. | in progress | supersedes the deferral in OWN-017 |
 | OWN-024 | 2026-12-13 | Keep the 13 old worktrees whose branches are not merged into dev (do not delete them). | done | listed in PROGRESS.md; OWN-R15 unchanged |
