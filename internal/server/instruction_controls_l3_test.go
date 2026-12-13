@@ -11,6 +11,9 @@ import (
 // (auto memory stays); bare mode (CLAUDE_CODE_SIMPLE, set by --bare)
 // loads none and turns auto memory off; CLAUDE_CODE_DISABLE_AUTO_MEMORY
 // turns auto memory off with 1 and forces it on with 0, over bare mode.
+// In bare mode the system prompt is Claude Code's bare one (OWN-022: the
+// identity line, CWD and Date), which has no memory section even when
+// auto memory is forced on.
 func TestInstructionControlsFromEnvironment(t *testing.T) {
 	const memoryGuidance = "You have a persistent file-based memory at"
 	for _, c := range []struct {
@@ -23,7 +26,7 @@ func TestInstructionControlsFromEnvironment(t *testing.T) {
 		{"disable CLAUDE.md files", map[string]string{"CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1"}, false, true},
 		{"sxh name", map[string]string{"SXH_DISABLE_CLAUDE_MDS": "1"}, false, true},
 		{"bare", map[string]string{"SXH_SIMPLE": "1"}, false, false},
-		{"bare, memory forced on", map[string]string{"CLAUDE_CODE_SIMPLE": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "0"}, false, true},
+		{"bare, memory forced on", map[string]string{"CLAUDE_CODE_SIMPLE": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "0"}, false, false},
 		{"no auto memory", map[string]string{"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}, true, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
