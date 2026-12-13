@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 
@@ -82,8 +83,14 @@ type Report struct {
 	StateReads  []StateAddr
 	StateWrites []StateAddr
 	Hosts       []string
-	BarToast    bool
-	Issues      []Issue
+	// WasmFiles are the .wasm files $.wasm.compile names with a string
+	// literal, absolute (each resolved from the file that calls);
+	// WasmBytes is true when a call passes anything else (bytes made at
+	// run time).
+	WasmFiles []string
+	WasmBytes bool
+	BarToast  bool
+	Issues    []Issue
 }
 
 // Gating events: a hook there decides whether something happens.
@@ -1458,10 +1465,28 @@ func (s *scanner) literalArgs(sf *srcFile, label string, call *ast.CallExpressio
 			s.report.StateWrites = appendState(s.report.StateWrites, ref)
 		}
 	case "wasm.compile":
-		switch arg(0).(type) {
-		case *ast.StringLiteral, nil:
-		default:
+		switch a := arg(0).(type) {
+		case *ast.StringLiteral:
+			// A literal path, spelled from the calling file.
+			p := string(a.Value)
+			switch {
+			case !strings.HasPrefix(p, "./") && !strings.HasPrefix(p, "../"):
+				s.issue(sf, call, fmt.Sprintf("$.wasm.compile's path %q is not relative: spell it from this file (\"./engine.wasm\")", p))
+			case !strings.HasSuffix(p, ".wasm"):
+				s.issue(sf, call, fmt.Sprintf("$.wasm.compile's path %q does not end in .wasm", p))
+			default:
+				abs := filepath.Join(filepath.Dir(sf.abs), filepath.FromSlash(p))
+				if !slices.Contains(s.report.WasmFiles, abs) {
+					s.report.WasmFiles = append(s.report.WasmFiles, abs)
+				}
+			}
+		case nil:
+		case *ast.TemplateLiteral, *ast.BinaryExpression:
+			// A path that is no literal: the files a module compiles
+			// could not be listed.
 			s.issue(sf, call, "$.wasm.compile takes a string literal naming a .wasm file of the plugin's own, so the files a module compiles can be listed, or bytes")
+		default:
+			s.report.WasmBytes = true // bytes made at run time
 		}
 	case "command.register", "tool.register", "agent.register":
 		name := ""

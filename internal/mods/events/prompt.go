@@ -5,6 +5,7 @@ import (
 	"github.com/sxh-io/sxh/internal/ccprompt"
 	"regexp"
 	"strings"
+	"sync"
 
 	"github.com/sxh-io/sxh/internal/jsrt"
 	"github.com/sxh-io/sxh/internal/mods/host"
@@ -96,6 +97,48 @@ type Attachment struct {
 	MediaType string
 	Filename  string
 	ID        string
+	// Data is the item's bytes, base64, for $.prompt.media; it is not
+	// part of e. Unreadable, when set, is why the model will not receive
+	// the item as media.
+	Data       string
+	Unreadable string
+}
+
+var (
+	flightMu sync.Mutex
+	flight   = map[string][]Attachment{} // session id -> the submission's media
+)
+
+// MediaInFlight says which media the session's prompt.submit in flight
+// carries: $.prompt.media reads them by id until done is called (the
+// submission has settled).
+func MediaInFlight(sessionID string, items []Attachment) (done func()) {
+	flightMu.Lock()
+	prev, had := flight[sessionID]
+	flight[sessionID] = items
+	flightMu.Unlock()
+	return func() {
+		flightMu.Lock()
+		if had {
+			flight[sessionID] = prev
+		} else {
+			delete(flight, sessionID)
+		}
+		flightMu.Unlock()
+	}
+}
+
+// FlightMedia is the item the session's submission in flight lists
+// under id.
+func FlightMedia(sessionID, id string) (Attachment, bool) {
+	flightMu.Lock()
+	defer flightMu.Unlock()
+	for _, a := range flight[sessionID] {
+		if a.ID == id && id != "" {
+			return a, true
+		}
+	}
+	return Attachment{}, false
 }
 
 // Submit is what prompt.submit hears.

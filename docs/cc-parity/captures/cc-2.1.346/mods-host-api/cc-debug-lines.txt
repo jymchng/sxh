@@ -1,0 +1,12 @@
+[DEBUG] [media] console.log: ATT [{"type":"image","mediaType":"image/png","id":"media_<32 hex>"}]
+[DEBUG] [media] console.log: MEDIA1 {"type":"image","mediaType":"image/png","base64":100,"size":75}
+[DEBUG] [media] console.log: MEDIA2 {"deny":"no prompt.submit in flight carries an attachment under that id"}
+[DEBUG] [media] console.log: MEDIA3 {"deny":"offset 999999 is at or past the item's 75 bytes"}
+[DEBUG] [media] console.log: SUGGEST {"isShown":false}
+[DEBUG] [media] console.log: MARK ok
+[DEBUG] [media] console.log: LOGC ok
+[DEBUG] [media] console.log: LOGA ok
+[DEBUG] [media] console.log: LOGB HooksError: media: telemetry.log: a collector record's event is at most 64 lowercase letters, digits and _, a letter first (host check)
+[DEBUG] [media] console.log: MARKB ok
+[DEBUG] [media] console.log: LOGS HooksError: media: $.telemetry.log takes an entry ({ to?, event, props? } or a collector record)
+[DEBUG] [media] console.log: MEDIA4 {"deny":"no prompt.submit in flight carries an attachment under that id"}
