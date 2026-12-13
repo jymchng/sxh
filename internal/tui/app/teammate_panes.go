@@ -381,7 +381,7 @@ func (m *Model) teammateFallbackNotice(text string) tea.Cmd {
 	}
 	st.warned = true
 	if text != "" {
-		m.toast(text, 10*time.Second)
+		m.toast(text, noticeDefaultFor) // as the auto fallback: no timeoutMs
 		return nil
 	}
 	hint := `To use terminal panes, set teammateMode: "tmux" in settings.`
