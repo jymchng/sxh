@@ -121,18 +121,26 @@ func teammateMailRows(text string, c transcript.RenderCtx) (rows []string, ok bo
 	th, g := c.O.Theme, c.O.Glyphs
 	var blocks []mailBlock
 	for _, m := range all {
-		summary := strings.TrimSpace(term.Sanitize(m.summary, term.Inline))
-		if summary == "" && !m.unverified && !c.O.Detailed && isFrame(m.content, "shutdown_approved") {
+		if strings.TrimSpace(m.summary) == "" && !m.unverified && !c.O.Detailed && isFrame(m.content, "shutdown_approved") {
 			continue // the teammate left: its panel row says so
 		}
-		name := mailName(m.from)
+		// The detailed view spells invisible characters (invisible.go);
+		// a body that holds any is a message, whatever its frame.
+		from, summary, content, hidden := m.from, m.summary, m.content, 0
+		if c.O.Detailed {
+			from, _ = spellInvisible(from)
+			summary, _ = spellInvisible(summary)
+			content, hidden = spellInvisible(content)
+		}
+		summary = strings.TrimSpace(term.Sanitize(summary, term.Inline))
+		name := mailName(from)
 		if m.unverified {
 			name += " (unverified)"
 		}
 		if !c.O.Detailed {
 			summary = cutWith(summary, mailSummaryMax, g.Ellipsis)
 		}
-		if !m.unverified {
+		if !m.unverified && hidden == 0 {
 			if b, ok := mailPanel(m, name, summary, c); ok {
 				blocks = append(blocks, b)
 				continue
@@ -148,9 +156,14 @@ func teammateMailRows(text string, c transcript.RenderCtx) (rows []string, ok bo
 			continue
 		}
 		b := mailBlock{top: 1, rows: mailHeader(name, m.color, summary, c)}
-		if m.content != "" {
-			for _, l := range transcript.MarkdownLines(m.content, max(c.W-2, 1), c.W, c.O) {
+		if content != "" {
+			for _, l := range transcript.MarkdownLines(content, max(c.W-2, 1), c.W, c.O) {
 				b.rows = append(b.rows, "  "+l)
+			}
+		}
+		if hidden > 0 {
+			for _, l := range mailWrap(invisibleNote(hidden), max(c.W-2, 1)) {
+				b.rows = append(b.rows, "  "+th.Render(theme.Subtle, l))
 			}
 		}
 		blocks = append(blocks, b)
@@ -173,6 +186,9 @@ func teammateMailRows(text string, c transcript.RenderCtx) (rows []string, ok bo
 		}
 	}
 	if unparsed != "" {
+		if c.O.Detailed {
+			unparsed, _ = spellInvisible(unparsed)
+		}
 		for _, para := range strings.Split(term.Sanitize(unparsed, term.Prose), "\n") {
 			rows = append(rows, mailWrap(para, max(c.W, 1))...)
 		}
@@ -185,13 +201,21 @@ func mailName(from string) string {
 	return nonEmpty(cutWith(strings.Join(strings.Fields(clean(from)), " "), mailIDMax, ""), mailUnknownSender)
 }
 
-// mailSpec is the colour of a sender: its agent colour, else Claude
-// Code's default for agents (cyan).
+// mailSpec is the colour of a sender (Claude Code's Gq): its agent
+// colour; without a colour the default for agents (cyan); any other
+// name is the terminal's colour of that name (`ansi:<name>`: black,
+// red, …, brightWhite), and no colour when there is none.
 func mailSpec(color string, c transcript.RenderCtx) theme.Spec {
+	if color == "" {
+		return c.O.Theme.Spec(theme.Agent8)
+	}
 	if tok, ok := theme.AgentColor(color); ok {
 		return c.O.Theme.Spec(tok)
 	}
-	return c.O.Theme.Spec(theme.Agent8)
+	if col, err := theme.ParseColor("ansi:" + color); err == nil {
+		return theme.Spec{FG: col}
+	}
+	return theme.Spec{}
 }
 
 // mailHeader is `@ <name>❯ <summary>`, the name part in the sender's
@@ -428,8 +452,9 @@ func mailRequestID(body string) string {
 		if len(r) > mailRequestIDMax {
 			id, tail = string(r[:mailRequestIDMax]), "…"
 		}
-		b, _ := json.Marshal(clean(id))
-		return string(b) + tail
+		b, _ := json.Marshal(id)
+		quoted, _ := spellInvisible(string(b))
+		return clean(quoted) + tail
 	}
 	return ""
 }

@@ -273,3 +273,82 @@ func TestParseTeamMail(t *testing.T) {
 		t.Fatalf("unverified: %+v", msgs)
 	}
 }
+
+// Claude Code's `db` / `rOi` (2.1.337): an invisible character is
+// spelled `\u{HEX}` unless the text gives it a job.
+func TestSpellInvisible(t *testing.T) {
+	for _, tc := range []struct {
+		name, in, want string
+		n              int
+	}{
+		{"plain", "hello\tworld\n", "hello\tworld\n", 0},
+		{"zero width space in Latin", "pass​word", `pass\u{200B}word`, 1},
+		{"bidi override", "abc‮def", `abc\u{202E}def`, 1},
+		{"tag characters", "hi\U000E0041\U000E0042", `hi\u{E0041}\u{E0042}`, 2},
+		{"control", "a\x07b\x7f", `a\u{7}b\u{7F}`, 2},
+		{"CR LF stays, a lone CR does not", "a\r\nb\rc", "a\r\nb" + `\u{D}` + "c", 1},
+		{"emoji joiner", "\U0001F468‍\U0001F469‍\U0001F467", "\U0001F468‍\U0001F469‍\U0001F467", 0},
+		{"emoji joiner after a skin tone and a selector", "\U0001F3C3\U0001F3FD‍♀️", "\U0001F3C3\U0001F3FD‍♀️", 0},
+		{"joiner between Latin letters", "a‍b", `a\u{200D}b`, 1},
+		{"selector after an emoji, after a letter", "❤️ x️", "❤️" + ` x\u{FE0F}`, 1},
+		{"keycap", "1️⃣", "1️⃣", 0},
+		{"ZWNJ in Persian", "می‌خواهم", "می‌خواهم", 0},
+		{"ZWJ in Devanagari", "क्‍ष", "क्‍ष", 0},
+		{"RLM on a Hebrew line, on a Latin one", "שלום!‏\nabc‏!", "שלום!‏\nabc" + `\u{200F}!`, 1},
+		{"flag of Scotland", "\U0001F3F4\U000E0067\U000E0062\U000E0073\U000E0063\U000E0074\U000E007F", "\U0001F3F4\U000E0067\U000E0062\U000E0073\U000E0063\U000E0074\U000E007F", 0},
+		{"soft hyphen", "co­op", `co\u{AD}op`, 1},
+	} {
+		if got, n := spellInvisible(tc.in); got != tc.want || n != tc.n {
+			t.Errorf("%s: %q (%d), want %q (%d)", tc.name, got, n, tc.want, tc.n)
+		}
+	}
+}
+
+// The detailed view spells a mail's invisible characters and counts
+// those of the body under it; a frame that holds any is shown as a
+// message, not as its panel. The normal view is unchanged.
+func TestTeamMailInvisibleCharacters(t *testing.T) {
+	mail := tmBlock("mate", "blue", "Sum​mary", "pass​word and ‮evil")
+	want := []string{"", `@ mate❯ Sum\u{200B}mary`, `  pass\u{200B}word and \u{202E}evil`,
+		`  This message's body has 2 invisible characters shown as \u{…}. The model reads them.`}
+	if got := mailRows(t, mail, 100, true); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("detailed:\n%s", strings.Join(got, "\n"))
+	}
+	if got := mailRows(t, tmBlock("mate", "", "", "a​b"), 100, true); got[len(got)-1] != `  This message's body has 1 invisible character shown as \u{…}. The model reads it.` {
+		t.Fatalf("one character:\n%s", strings.Join(got, "\n"))
+	}
+	if got := mailRows(t, mail, 100, false); strings.Join(got, "\n") != "\n› Message from @mate (ctrl+o to expand)" {
+		t.Fatalf("normal view:\n%s", strings.Join(got, "\n"))
+	}
+	frame := tmBlock("mate", "", "", `{"type":"teammate_terminated","message":"gone`+"​"+`"}`)
+	if got := strings.Join(mailRows(t, frame, 100, true), "\n"); strings.Contains(got, "Teammate stopped") || !strings.Contains(got, `"message":"gone\u{200B}"`) || !strings.Contains(got, "1 invisible character") {
+		t.Fatalf("a frame with an invisible character, detailed:\n%s", got)
+	}
+	if got := strings.Join(mailRows(t, frame, 100, false), "\n"); !strings.Contains(got, "Teammate stopped (from mate)") {
+		t.Fatalf("the same frame, normal view:\n%s", got)
+	}
+}
+
+// A colour that is no agent colour is the terminal's colour of that
+// name (Claude Code's `ansi:<colour>`); an unknown name is no colour.
+func TestTeamMailAnsiColour(t *testing.T) {
+	f := newFx(t)
+	th := theme.Default()
+	render := func(color string) string {
+		rows, _ := teammateMailRows(tmBlock("mate", color, "Hi", "body"), transcript.RenderCtx{S: f.s, W: 60, O: transcript.Options{Theme: th, Glyphs: term.Unicode, Now: t0, Detailed: true}})
+		return strings.Join(rows, "\n")
+	}
+	magenta, err := theme.ParseColor("ansi:magenta")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := render("magenta"); !strings.Contains(got, theme.Spec{FG: magenta}.Render("@ mate❯")+" Hi") {
+		t.Errorf("magenta: %q", got)
+	}
+	if got := render("purple"); !strings.Contains(got, th.Render(theme.Agent5, "@ mate❯")+" Hi") {
+		t.Errorf("purple (an agent colour): %q", got)
+	}
+	if got := render("nocolour"); !strings.Contains(got, "\n@ mate❯ Hi") {
+		t.Errorf("unknown colour: %q", got)
+	}
+}
