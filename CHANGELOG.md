@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Files changed on disk are told to the model** (D346-11, TOOL-122, Claude Code 2.1.346). Before every model call, a file the session wrote with Write or Edit (or showed with `cat`) that changed on disk since is read again and told in the system message: `Note: <path> changed on disk since you last read it. …` with the new side of the diff (8 lines of context, numbered as Read numbers lines), or "The changes are not shown here; use Read if you need the current content." for a file over 4096 bytes. An `@file#L2-3` mention of some lines no longer hides the change, so the model no longer writes its own copy back over your edits.
+- **`sxh plugin test` reports a skipped inline hook as Claude Code does** (MOD-16): `the engine reported:` / `  closer's tool.call hook was skipped: closer: outer is not defined`.
+
 ## v0.1.89 — 2026-12-13 — Gap wave 2 against Claude Code 2.1.346: MCP skill versions, MCP event headers and saved cursors, the holdsTools early send, the auto-compact raise in print/SDK sessions, every slash command in linear mode with the editor, failed --bg launches, the IDE selection context
 
 - **Linear mode opens the editor** (OWN-053). `/keybindings` and a file opened from `/memory` run `$VISUAL`/`$EDITOR` on the terminal, as Claude Code's screen-reader mode does; linear mode stops reading while the editor runs and reads again when it exits. `/keybindings` is no longer refused there.
