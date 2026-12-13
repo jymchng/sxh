@@ -80,6 +80,9 @@ type EventType struct {
 	Delivery      []string        `json:"delivery"`
 	InputSchema   json.RawMessage `json:"inputSchema,omitempty"`
 	PayloadSchema json.RawMessage `json:"payloadSchema,omitempty"`
+	// Headers are the arguments the inputSchema marks with
+	// x-mcp-header (events_headers.go), on an HTTP connection.
+	Headers []HeaderParam `json:"-"`
 }
 
 // Offers reports whether the event type lists a delivery mode.
@@ -117,6 +120,30 @@ type EventSubscription struct {
 	Cursor *string
 	// MaxAgeMs bounds a replay from Cursor (0: not sent).
 	MaxAgeMs int64
+	// Headers are the event type's marked arguments, sent as HTTP
+	// headers (EventType.Headers).
+	Headers []HeaderParam
+}
+
+// headerContext adds the subscription's marked arguments to the request
+// as headers, on an HTTP connection; ErrHeaderValue when a value cannot
+// be carried.
+func (c *Client) headerContext(ctx context.Context, sub EventSubscription) (context.Context, error) {
+	if !c.isHTTP() || len(sub.Headers) == 0 {
+		return ctx, nil
+	}
+	h, err := ParamHeaders(sub.Headers, sub.Arguments)
+	if err != nil {
+		return ctx, err
+	}
+	return withRequestHeaders(ctx, h), nil
+}
+
+// isHTTP reports a Streamable HTTP connection (the one that carries
+// headers).
+func (c *Client) isHTTP() bool {
+	_, ok := c.t.(*httpTransport)
+	return ok
 }
 
 func (s EventSubscription) params() map[string]any {
@@ -138,10 +165,11 @@ func (c *Client) HasEvents() bool { return c.modern && c.info.HasEvents }
 // ListEvents returns the server's event types (events/list, every
 // page). left counts the entries that were left out: unreadable,
 // oversized, without a name or a delivery mode, or named like an
-// earlier entry.
-func (c *Client) ListEvents(ctx context.Context) (types []EventType, left int, err error) {
+// earlier entry; badHeaders those whose x-mcp-header declarations are
+// invalid (on an HTTP connection, the one that sends them).
+func (c *Client) ListEvents(ctx context.Context) (types []EventType, left, badHeaders int, err error) {
 	if !c.HasEvents() {
-		return nil, 0, ErrNoEvents
+		return nil, 0, 0, ErrNoEvents
 	}
 	seen := map[string]bool{}
 	cursor := ""
@@ -155,7 +183,7 @@ func (c *Client) ListEvents(ctx context.Context) (types []EventType, left int, e
 			NextCursor string            `json:"nextCursor"`
 		}
 		if err := c.call(ctx, "events/list", params, &res); err != nil {
-			return nil, 0, err
+			return nil, 0, 0, err
 		}
 		for _, raw := range res.Events {
 			var t EventType
@@ -163,6 +191,14 @@ func (c *Client) ListEvents(ctx context.Context) (types []EventType, left int, e
 				len(t.Delivery) == 0 || seen[t.Name] || len(types) >= maxEventTypes {
 				left++
 				continue
+			}
+			if c.isHTTP() {
+				hp, herr := HeaderParams(t.InputSchema)
+				if herr != nil {
+					badHeaders++
+					continue
+				}
+				t.Headers = hp
 			}
 			seen[t.Name] = true
 			types = append(types, t)
@@ -172,7 +208,7 @@ func (c *Client) ListEvents(ctx context.Context) (types []EventType, left int, e
 		}
 		cursor = res.NextCursor
 	}
-	return types, left, nil
+	return types, left, badHeaders, nil
 }
 
 // parseEvent reads one event occurrence; ok is false for an entry that
@@ -231,7 +267,14 @@ func (c *Client) PollEvents(ctx context.Context, sub EventSubscription) (PollRes
 		HasMore    bool               `json:"hasMore"`
 		NextPollMs float64            `json:"nextPollMs"`
 	}
-	if err := c.call(ctx, "events/poll", sub.params(), &res); err != nil {
+	hctx, err := c.headerContext(ctx, sub)
+	if err != nil {
+		return PollResult{}, err
+	}
+	if err := c.call(hctx, "events/poll", sub.params(), &res); err != nil {
+		if headersRefused(err) {
+			return PollResult{}, ErrHeadersRefused
+		}
 		return PollResult{}, err
 	}
 	if res.Events == nil {
@@ -274,6 +317,10 @@ func (c *Client) StreamEvents(ctx context.Context, sub EventSubscription, heartb
 	if !c.HasEvents() {
 		return ErrNoEvents
 	}
+	hctx, err := c.headerContext(ctx, sub)
+	if err != nil {
+		return err
+	}
 	p := sub.params()
 	if heartbeatMs > 0 {
 		p["heartbeatMs"] = heartbeatMs
@@ -290,7 +337,10 @@ func (c *Client) StreamEvents(ctx context.Context, sub EventSubscription, heartb
 	key := strconv.FormatInt(id, 10)
 	c.streams.Store(key, on)
 	defer c.streams.Delete(key)
-	_, err = c.roundTrip(ctx, json.RawMessage(key), "events/stream", b, true)
+	_, err = c.roundTrip(hctx, json.RawMessage(key), "events/stream", b, true)
+	if headersRefused(err) {
+		return ErrHeadersRefused
+	}
 	return err
 }
 

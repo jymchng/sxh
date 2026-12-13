@@ -163,6 +163,14 @@ func (m *Module) serverEnd(sub *eventSub, err error) (bool, eventsEnd) {
 	if err == errTerminated {
 		return true, m.serverEnded(sub, eventsEndByServer)
 	}
+	if errors.Is(err, mcp.ErrHeaderValue) {
+		m.app.Logger().Warn("extensions: "+eventsMethod(sub)+": not sent, for no header can carry a marked argument", "server", sub.server, "task", sub.taskID)
+		return true, m.serverEnded(sub, strings.TrimPrefix(err.Error(), "sxh did not send the request: "))
+	}
+	if err == mcp.ErrHeadersRefused {
+		m.app.Logger().Warn("extensions: "+eventsMethod(sub)+": the headers were refused", "server", sub.server, "task", sub.taskID)
+		return true, m.serverEnded(sub, eventsEndRefused)
+	}
 	var rpc *mcp.RPCError
 	if !errors.As(err, &rpc) {
 		return false, eventsEnd{}
@@ -226,7 +234,7 @@ func (m *Module) eventsClient(ctx context.Context, sub *eventSub) (*mcp.Client, 
 func (sub *eventSub) wire(first bool) mcp.EventSubscription {
 	sub.mu.Lock()
 	defer sub.mu.Unlock()
-	w := mcp.EventSubscription{Name: sub.event, Arguments: sub.args}
+	w := mcp.EventSubscription{Name: sub.event, Arguments: sub.args, Headers: sub.headers}
 	if sub.cursor != nil {
 		c := *sub.cursor
 		w.Cursor = &c

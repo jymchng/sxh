@@ -169,6 +169,8 @@ type Server struct {
 	// skills extension; BadDigest lists them with a wrong checksum.
 	Modern    bool
 	Events    bool // the events extension (events.go)
+	// ExtraEventTypes are listed after EventTypes (x-mcp-header tests).
+	ExtraEventTypes []map[string]any
 	Skills    map[string]string
 	BadDigest bool
 	// Envelopes are the _meta of the modern requests, in order.

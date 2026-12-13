@@ -43,11 +43,11 @@ func (s *Server) handleEvents(req request, resp *response) *response {
 		return m
 	}
 	if req.Method == "events/list" {
-		resp.Result = complete(map[string]any{"events": EventTypes})
+		resp.Result = complete(map[string]any{"events": append(append([]map[string]any(nil), EventTypes...), s.ExtraEventTypes...)})
 		return resp
 	}
 	known := false
-	for _, et := range EventTypes {
+	for _, et := range append(append([]map[string]any(nil), EventTypes...), s.ExtraEventTypes...) {
 		if et["name"] == p.Name {
 			known = true
 		}

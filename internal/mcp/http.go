@@ -78,6 +78,10 @@ func (t *httpTransport) newRequest(ctx context.Context, method string, body []by
 	for k, v := range t.headers {
 		req.Header.Set(k, v)
 	}
+	// The marked arguments of an events request (x-mcp-header).
+	for k, v := range requestHeadersFrom(ctx) {
+		req.Header.Set(k, v)
+	}
 	t.auth.apply(req)
 	t.mu.Lock()
 	if t.sessionID != "" {
