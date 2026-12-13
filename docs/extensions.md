@@ -259,8 +259,24 @@ the prompt goes to the model without waiting for the hook, the hook's
 output is ignored, and the session's tools and Stop hooks wait until the
 hook exits or times out. It applies to a command hook without `once`
 whose timeout is at most 30 seconds. A held hook that times out, cannot
-start or fails is reported in the conversation. In every other hook the
-key is ignored.
+start or fails is reported in the conversation.
+
+On a `PostToolUse` hook of that plugin (a command hook without `async`,
+`asyncRewake` or `once`, with a stated timeout of at most 30 seconds, in
+the main session) the key holds the tools after the call (OWN-046,
+Claude Code 2.1.337 `bNe`): the call's result goes on at once, the next
+model request is sent while the hook still runs, nothing of its reply is
+shown and no tool runs until the hook ends; then the reply is dropped
+and the request sent again when the hook added context, blocked or
+stopped the turn (the dropped reply's usage is recorded with `dropped:
+true`), and the hook cannot rewrite the tool's output. As in Claude
+Code, this needs the session's provider to be of type `anthropic` (any
+base URL) and Claude Code's flags available: not with
+`CLAUDE_CODE_DISABLE_FEATURE_FLAGS`, `DISABLE_GROWTHBOOK` or
+`DO_NOT_TRACK` true, `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`,
+`DISABLE_TELEMETRY` or `CLAUDE_CODE_CUSTOM_OAUTH_URL` set, or a
+`CLAUDE_CODE_USE_<cloud>` variable true; otherwise the hook is an
+ordinary `PostToolUse` hook. In every other hook the key is ignored.
 
 | Field | Meaning |
 |---|---|

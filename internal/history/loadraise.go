@@ -1,0 +1,130 @@
+package history
+
+import (
+	"math"
+	"strings"
+
+	"github.com/sxh-io/sxh/internal/providers"
+	"github.com/sxh-io/sxh/internal/runtime/agent"
+	"github.com/sxh-io/sxh/internal/settings"
+)
+
+// The auto-compact window raised for load (OWN-051; Claude Code 2.1.337
+// `zXs`, `Nio`, `IAt`, `AUs`, `fgd`). With the flag setting
+// autoCompactRaisedForLoad true, a conversation whose window is a
+// configured size of the user settings, at least 300000 tokens and
+// under the model's window (at most 1000000), compacts at twice what
+// is still in each request after a summary (the "load": system prompt,
+// tools, instruction files, the notices, the summary) when that load is
+// over half of its threshold: the window becomes twice the load plus
+// the compaction buffer and the answer's room, capped at the model's
+// window. /context then shows "raised from N to M tokens".
+//
+// Claude Code measures the load on the transcript (`Nio`): the smallest
+// prompt the model reported since the last compaction minus the
+// conversation's part of it. sxh measures it on each model call
+// (trackLoad): the reported prompt minus the estimate of the request's
+// conversation messages; the smallest prompt since the last compaction
+// and its load are kept in memory, per session and model.
+
+const (
+	// loadRaiseMin is the smallest window that can be raised (`pro`).
+	loadRaiseMin = 300000
+	// loadRaiseCap caps the window that can be raised and the raise
+	// (`Rme`, the model's window being lower).
+	loadRaiseCap = 1000000
+)
+
+// loadTrack is the smallest prompt of a session's model since its last
+// compaction and the load measured on it.
+type loadTrack struct {
+	model     string
+	minPrompt int64
+	load      int64
+}
+
+// trackLoad measures the load of a model call (AfterModelCall, through
+// recordCalibration): prompt is the reported prompt size.
+func (m *Module) trackLoad(cs *agent.CallState, prompt int64) {
+	if cs == nil || cs.Request == nil || prompt <= 0 {
+		return
+	}
+	load := prompt - conversationTokens(cs.Request.Messages, cs.Dynamic)
+	if load < 0 {
+		load = 0
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.loads == nil {
+		m.loads = map[string]loadTrack{}
+	}
+	t, ok := m.loads[cs.SessionID]
+	if !ok || t.model != cs.Request.Model || prompt < t.minPrompt {
+		m.loads[cs.SessionID] = loadTrack{model: cs.Request.Model, minPrompt: prompt, load: load}
+	}
+}
+
+// conversationTokens estimates the conversation's part of a request's
+// messages: the mid-conversation system messages (the notices), the
+// compaction summary and the user-context blocks are load.
+func conversationTokens(msgs []providers.Message, dynamic []string) int64 {
+	dyn := map[string]bool{}
+	for _, d := range dynamic {
+		dyn[d] = true
+	}
+	var n int64
+	for _, msg := range msgs {
+		if msg.Role == providers.RoleSystem {
+			continue
+		}
+		kept := providers.Message{Role: msg.Role}
+		for _, b := range msg.Blocks {
+			if tb, ok := b.(providers.TextBlock); ok && (dyn[tb.Text] || strings.HasPrefix(tb.Text, summaryPreamble)) {
+				continue
+			}
+			kept.Blocks = append(kept.Blocks, b)
+		}
+		if len(kept.Blocks) > 0 {
+			n += EstimateMessage(kept)
+		}
+	}
+	return n
+}
+
+// raiseForLoad returns the raised window of a policy (0: none). window
+// is the window in force, threshold its compaction threshold and
+// reserve the answer's room.
+func (m *Module) raiseForLoad(p *compactPolicy, snap *settings.Snapshot, sessionID, model string, window, threshold, reserve int64, remote bool) int64 {
+	if remote || !p.Enabled || !snap.AutoCompactRaisedForLoad() || p.ConfiguredSource != "settings" || p.Configured <= 0 {
+		return 0
+	}
+	ceiling := min(p.Window, int64(loadRaiseCap))
+	if window < loadRaiseMin || window >= ceiling {
+		return 0
+	}
+	// The window must be the user settings' own (`Rde`: the source of
+	// the value in force is userSettings and it is the configured one).
+	if sc, w, ok := snap.AutoCompactWindowOrigin(model); !ok || sc != settings.ScopeUser || w != p.Configured {
+		return 0
+	}
+	m.mu.Lock()
+	t, ok := m.loads[sessionID]
+	m.mu.Unlock()
+	half := threshold / 2
+	if !ok || t.model != model || t.minPrompt <= half || t.load <= half {
+		return 0
+	}
+	// AUs: tro(2·load) plus the answer's room; tro adds the compaction
+	// buffer, or divides by CLAUDE_AUTOCOMPACT_PCT_OVERRIDE when that
+	// asks for more.
+	target := 2 * t.load
+	raised := target + autoCompactBuffer
+	if p.PctOverride > 0 {
+		raised = max(int64(math.Ceil(float64(target)/(p.PctOverride/100))), raised)
+	}
+	raised = min(raised+reserve, ceiling)
+	if raised <= window {
+		return 0
+	}
+	return raised
+}

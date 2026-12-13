@@ -404,6 +404,7 @@ func (m *Module) postToolUse(ctx context.Context, call *agent.ToolCallInfo, resu
 	if snap == nil || snap.off || len(hooks.Select(snap.hooks, hooks.PostToolUse, call.Name)) == 0 {
 		return
 	}
+	held, rest := m.heldPostHooks(ctx, snap, call)
 	var dur *int64
 	if d := durationOf(result); d > 0 {
 		dur = &d
@@ -421,20 +422,31 @@ func (m *Module) postToolUse(ctx context.Context, call *agent.ToolCallInfo, resu
 		d := max(durationOf(result)-durationKey(result, "wait_ms"), 0)
 		dur = &d
 	}
+	payload := hooks.Payload{
+		SessionID: call.SessionID, TurnID: call.TurnID,
+		ToolName: call.Name, ToolInput: input, ToolUseID: call.CallID,
+		ToolResponse: response, DurationMS: dur,
+	}
+	if len(held) > 0 {
+		// OWN-046: the hooks that hold the tools run on their own; the
+		// others run here as usual.
+		m.startHeldPost(ctx, snap, held, call, payload)
+		cp := *snap
+		cp.hooks = rest
+		snap = &cp
+		if len(hooks.Select(snap.hooks, hooks.PostToolUse, call.Name)) == 0 {
+			return
+		}
+	}
 	res := m.run(ctx, snap, hookRun{log: call.SessionID, turnID: call.TurnID, tool: call.Name, callID: call.CallID},
-		hooks.PostToolUse, call.Name, call.WorkspacePath, hooks.Payload{
-			SessionID: call.SessionID, TurnID: call.TurnID,
-			ToolName: call.Name, ToolInput: input, ToolUseID: call.CallID,
-			ToolResponse: response, DurationMS: dur,
-		})
+		hooks.PostToolUse, call.Name, call.WorkspacePath, payload)
 	name := hooks.HookName(hooks.PostToolUse, call.Name)
 	var notes []string
 	// updatedToolOutput: the last hook's wins; one that does not fit the
 	// tool's output keeps the original, with Claude Code's note.
 	for i := len(res.Outcomes) - 1; i >= 0; i-- {
 		o := res.Outcomes[i]
-		if len(o.UpdatedToolOutput) == 0 || m.dropsRewrite(ctx, snap, call.SessionID, o.Hook) {
-			// OWN-032: a holdsTools hook cannot rewrite the output.
+		if len(o.UpdatedToolOutput) == 0 {
 			continue
 		}
 		if text, ok := updatedOutputText(call.Name, o.UpdatedToolOutput); ok {

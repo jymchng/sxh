@@ -277,3 +277,68 @@ func TokensReminderModel(model string) bool {
 func ClaudeModel(model string) bool {
 	return strings.HasPrefix(canonicalModel(model), "claude-")
 }
+
+// KeyAutoCompactRaisedForLoad is Claude Code's flag-only key that lets
+// a conversation's auto-compact window be raised to fit what loads with
+// every request (OWN-051).
+const KeyAutoCompactRaisedForLoad = "autoCompactRaisedForLoad"
+
+// AutoCompactRaisedForLoad reports autoCompactRaisedForLoad as Claude
+// Code 2.1.337 reads it (`fgd`: fe("flagSettings")?.autoCompactRaisedForLoad
+// === true): from the flag settings only, true and nothing else. sxh's
+// flag settings are a session's --settings and profile and the
+// daemon's own --settings; the highest that sets the key decides.
+func (s *Snapshot) AutoCompactRaisedForLoad() bool {
+	if s == nil {
+		return false
+	}
+	e := s.Entry(KeyAutoCompactRaisedForLoad)
+	if e == nil || !e.Set {
+		return false
+	}
+	for _, sc := range []Scope{ScopeFlag, ScopeProfile, ScopeSystem} {
+		if v, ok := e.ByScope[sc]; ok {
+			b, isBool := v.(bool)
+			return isBool && b
+		}
+	}
+	return false
+}
+
+// AutoCompactWindowOrigin is Claude Code's `Rde`: the scope of the
+// highest-precedence settings file that sets an auto-compact window for
+// model (its own per-model value, else its top-level one), and that
+// value as a window (0 for "auto" or an invalid value). ok is false
+// when no file sets one.
+func (s *Snapshot) AutoCompactWindowOrigin(model string) (scope Scope, window int64, ok bool) {
+	if s == nil {
+		return "", 0, false
+	}
+	top := s.Entry(KeyAutoCompactWin)
+	ms := s.Entry(KeyModelSettings)
+	canon := canonicalModel(model)
+	for _, sc := range Precedence {
+		if ms != nil && ms.Set && canon != "" {
+			var found any
+			hit := false
+			for name, entry := range objectOf(ms.ByScope[sc]) {
+				v, has := objectOf(entry)[KeyAutoCompactWin]
+				if !has || canonicalModel(name) != canon {
+					continue
+				}
+				if !hit || strings.EqualFold(name, canon) {
+					found, hit = v, true
+				}
+			}
+			if hit {
+				return sc, windowValue(found), true
+			}
+		}
+		if top != nil && top.Set {
+			if v, has := top.ByScope[sc]; has {
+				return sc, windowValue(v), true
+			}
+		}
+	}
+	return "", 0, false
+}

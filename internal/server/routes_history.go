@@ -21,7 +21,7 @@ func init() {
 		"compaction", "auto_compaction", "context_accounting", "session_auto_compact_ratio",
 		"auto_compact_window", "precomputed_compaction", "idle_compaction", "total_tokens_reminder",
 		"reactive_compaction", "context_level", "context_categories", "post_compact_files",
-		"session_fork", "session_fork_briefing", "context_auto_window", "session_rewind", "rewind_to_item", "fork_at_item", "file_snapshots", "session_changes", "session_export",
+		"session_fork", "session_fork_briefing", "context_auto_window", "context_load_raise", "session_rewind", "rewind_to_item", "fork_at_item", "file_snapshots", "session_changes", "session_export",
 		"side_query",
 		"side_query_purpose",
 		// side_query_retry: a side query retries retryable failures and

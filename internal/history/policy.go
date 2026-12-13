@@ -67,6 +67,10 @@ type compactPolicy struct {
 	// ConfiguredSource "env" or "settings".
 	Configured       int64
 	ConfiguredSource string
+	// RaisedFrom is the window in force before it was raised for load
+	// (autoCompactRaisedForLoad; 0: not raised); Configured is then the
+	// raised window.
+	RaisedFrom int64
 	// AutoWindow is the window "auto" stands for when Claude Code tunes
 	// one below the model's window (400k for its 1M models; 0: the
 	// whole window), and ModelDefault reports a window Claude Code
@@ -215,30 +219,43 @@ func (m *Module) policyFor(ctx context.Context, sess *session.Session, provider,
 	if mo := m.maxOutputFor(ctx, provider, model); mo > 0 && mo < reserve {
 		reserve = mo
 	}
-	p.Effective = window - reserve
 	if r, ok := m.ratioSet(sess.Config); ok {
 		p.Ratio = r
 	}
-	p.Threshold = p.Effective - autoCompactBuffer
 	if v, err := strconv.ParseFloat(strings.TrimSpace(env("CLAUDE_AUTOCOMPACT_PCT_OVERRIDE")), 64); err == nil && v > 0 && v <= 100 {
 		p.PctOverride = v
-		if t := int64(math.Floor(float64(p.Effective) * v / 100)); t < p.Threshold {
-			p.Threshold = t
-		}
 	}
-	if p.Ratio > 0 {
-		if v := int64(math.Floor(float64(p.Effective) * p.Ratio)); v < p.Threshold {
-			p.Threshold = v
+	thresholdOf := func(window int64) (effective, threshold int64) {
+		effective = window - reserve
+		threshold = effective - autoCompactBuffer
+		if v := p.PctOverride; v > 0 {
+			if t := int64(math.Floor(float64(effective) * v / 100)); t < threshold {
+				threshold = t
+			}
 		}
+		if p.Ratio > 0 {
+			if v := int64(math.Floor(float64(effective) * p.Ratio)); v < threshold {
+				threshold = v
+			}
+		}
+		if threshold <= 0 {
+			// A window too small for Claude Code's reserves (no Claude
+			// model has one): the share of the window alone decides.
+			ratio := p.Ratio
+			if ratio <= 0 {
+				ratio = m.cfg.EffectiveRatio()
+			}
+			threshold = Threshold(window, ratio)
+		}
+		return effective, threshold
 	}
-	if p.Threshold <= 0 {
-		// A window too small for Claude Code's reserves (no Claude
-		// model has one): the share of the window alone decides.
-		ratio := p.Ratio
-		if ratio <= 0 {
-			ratio = m.cfg.EffectiveRatio()
-		}
-		p.Threshold = Threshold(window, ratio)
+	p.Effective, p.Threshold = thresholdOf(window)
+	// autoCompactRaisedForLoad (OWN-051, loadraise.go): the window may
+	// be raised to fit what loads with every request.
+	if raised := m.raiseForLoad(&p, snap, sess.ID, model, window, p.Threshold, reserve, envTruthy(env("CLAUDE_CODE_REMOTE"))); raised > 0 {
+		p.RaisedFrom, window = window, raised
+		p.Configured = raised
+		p.Effective, p.Threshold = thresholdOf(window)
 	}
 	// The warning starts 20000 tokens below the threshold (the effective
 	// window when auto-compact is off); the blocking limit is the model's

@@ -97,8 +97,13 @@ type ContextReport struct {
 	// below the model's window (Claude Code: "auto (400k tokens)"), and
 	// ContextWindowModelDefault a model window Claude Code words as
 	// "default for this model" (feature context_auto_window).
-	AutoCompactAutoWindow     int64 `json:"auto_compact_auto_window,omitempty"`
-	ContextWindowModelDefault bool  `json:"context_window_model_default,omitempty"`
+	AutoCompactAutoWindow int64 `json:"auto_compact_auto_window,omitempty"`
+	// LoadRaise is present while the auto-compact window is raised to
+	// fit what loads with every request (autoCompactRaisedForLoad,
+	// Claude Code's loadRaise): from the window in force to the raised
+	// one (feature context_load_raise).
+	LoadRaise                 *LoadRaise `json:"load_raise,omitempty"`
+	ContextWindowModelDefault bool       `json:"context_window_model_default,omitempty"`
 	// EffectiveWindow is the window compaction is computed against: the
 	// context window (or the smaller auto-compact window) minus the
 	// room kept for the answer.
@@ -136,6 +141,12 @@ type ContextReport struct {
 	Agents     []ContextAgent `json:"agents,omitempty"`
 	Skills     []ContextSkill `json:"skills,omitempty"`
 	ToolSearch bool           `json:"tool_search,omitempty"`
+}
+
+// LoadRaise is a raised auto-compact window (ContextReport.LoadRaise).
+type LoadRaise struct {
+	FromWindow int64 `json:"from_window"`
+	ToWindow   int64 `json:"to_window"`
 }
 
 // ContextTool is one MCP tool of the context report.
@@ -199,6 +210,9 @@ func (m *Module) Context(ctx context.Context, sessionID string) (*ContextReport,
 		WarnAt: pol.WarnAt, BlockingLimit: pol.Blocking,
 		Enforced: pol.Enforced, ThresholdSource: pol.Source, CompactDisabled: pol.ManualDisabled,
 		MCPTools: mcpTools, Agents: ctxAgents, Skills: ctxSkills, ToolSearch: len(deferred) > 0,
+	}
+	if pol.RaisedFrom > 0 {
+		rep.LoadRaise = &LoadRaise{FromWindow: pol.RaisedFrom, ToWindow: pol.Configured}
 	}
 	for _, it := range p.Items {
 		if it.Type == ItemCompaction {

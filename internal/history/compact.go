@@ -328,6 +328,7 @@ func (m *Module) summarizeAndCommit(ctx context.Context, sessionID, turnID strin
 	// The provider-reported size no longer describes the context.
 	m.mu.Lock()
 	delete(m.calib, sessionID)
+	delete(m.loads, sessionID)
 	m.mu.Unlock()
 	if hooks != nil {
 		hooks.RunPostCompact(context.WithoutCancel(ctx), sessionID, turnID, trigger, summary)
@@ -490,6 +491,7 @@ func (m *Module) recordCalibration(_ context.Context, cs *agent.CallState, res *
 	if real <= 0 {
 		return
 	}
+	m.trackLoad(cs, real)
 	// Claude Code's anchor is the whole usage of the last response, its
 	// output included (the response is part of the next request); the
 	// estimate then covers what came after the response.

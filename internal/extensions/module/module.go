@@ -145,6 +145,9 @@ type Module struct {
 	// toolHolds are, per session, the running hooks that hold its
 	// tools (plugin_holds_tools.go).
 	toolHolds map[string][]chan struct{}
+	// heldPost are, per session, the held PostToolUse runs whose
+	// output the loop has not taken yet (plugin_holds_tools.go).
+	heldPost map[string][]*heldPostRun
 	// pluginMCP is the plugin MCP server set in effect per snapshot key
 	// (reload_hold.go: the prompt-cache gate of /reload-plugins).
 	pluginMCP map[string]*pluginMCPState

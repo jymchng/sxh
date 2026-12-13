@@ -323,6 +323,8 @@ func overLimit(c Context, total int64) string {
 // window is not the automatic one).
 func windowRow(c Context) string {
 	switch {
+	case c.LoadRaise != nil:
+		return LoadRaiseText(*c.LoadRaise)
 	case c.ContextWindowSource == "default":
 		return kit.Tokens(c.ContextWindow) + " tokens (default for an unrecognized model)"
 	case c.AutoCompactWindowSource != "" && c.AutoCompactWindowSource != "auto":
@@ -336,6 +338,12 @@ func windowRow(c Context) string {
 		return "auto (" + kit.Tokens(c.AutoCompactAutoWindow) + " tokens)"
 	}
 	return ""
+}
+
+// LoadRaiseText is Claude Code's wording of a raised auto-compact
+// window (2.1.337, the /context row and its markdown).
+func LoadRaiseText(r LoadRaise) string {
+	return "raised from " + kit.Tokens(r.FromWindow) + " to " + kit.Tokens(r.ToWindow) + " tokens in this conversation, to fit what loads with every request"
 }
 
 // Suggestion is one entry of Claude Code's Suggestions box (Fe).
@@ -619,7 +627,13 @@ func ContextMeta(c Context, o ContextOptions) string {
 		p = int64(math.Round(float64(total) * 100 / float64(win)))
 	}
 	fmt.Fprintf(&b, "**Tokens:** %s / %s (%d%%)\n", kit.Tokens(total), kit.Tokens(win), p)
+	if c.LoadRaise != nil {
+		fmt.Fprintf(&b, "\n**Auto-compact window:** %s\n", LoadRaiseText(*c.LoadRaise))
+	}
 	if e := overLimit(c, total); e != "" && win > 0 {
+		if c.LoadRaise != nil {
+			b.WriteString("\n")
+		}
 		fmt.Fprintf(&b, "**Over limit:** %s\n", e)
 	}
 	b.WriteString("\n")
