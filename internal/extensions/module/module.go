@@ -321,6 +321,8 @@ func (m *Module) Init(s *application.Services) error {
 	s.RegisterSkillSources(m.skillSources)
 	s.SetTurnRules(m.turnRules)
 	s.SetUserInteraction(m.needsUser)
+	// A deleted session's MCP event subscriptions end without a notice.
+	s.RegisterSessionDeleteObserver(func(_ context.Context, sess *session.Session) { m.eventsDropSession(sess.ID) })
 	s.SetCommandDescriber(func(ctx context.Context, sessionID, name string) string {
 		if snap := m.sessionView(ctx, sessionID); snap != nil && !snap.off {
 			if sk, ok := snap.skill(name); ok {

@@ -39,6 +39,10 @@ func MaybeServeStdio() {
 	s.ChannelPermission = strings.Contains(mode, "channelperm")
 	s.NoListChanged = strings.Contains(mode, "nolistchanged")
 	s.Modern = strings.Contains(mode, "modern")
+	if strings.Contains(mode, "events") {
+		// The events extension (SEP-3415) lives on revision 2026-07-28.
+		s.Events, s.Modern = true, true
+	}
 	if strings.Contains(mode, "skills") {
 		s.Skills = DefaultSkills()
 	}
@@ -164,6 +168,7 @@ type Server struct {
 	// resultType. Skills (name -> SKILL.md text) are served with the
 	// skills extension; BadDigest lists them with a wrong checksum.
 	Modern    bool
+	Events    bool // the events extension (events.go)
 	Skills    map[string]string
 	BadDigest bool
 	// Envelopes are the _meta of the modern requests, in order.
@@ -315,8 +320,15 @@ func (s *Server) handle(req request) *response {
 			"prompts":   map[string]any{},
 			"resources": map[string]any{},
 		}
+		exts := map[string]any{}
 		if len(s.Skills) > 0 {
-			caps["extensions"] = map[string]any{"io.modelcontextprotocol/skills": map[string]any{}}
+			exts["io.modelcontextprotocol/skills"] = map[string]any{}
+		}
+		if s.Events {
+			exts[EventsExtension] = map[string]any{}
+		}
+		if len(exts) > 0 {
+			caps["extensions"] = exts
 		}
 		resp.Result = complete(map[string]any{
 			"supportedVersions": []string{"2026-07-28"},
@@ -355,6 +367,10 @@ func (s *Server) handle(req request) *response {
 				resp.Result = complete(map[string]any{"contents": []map[string]any{{"uri": p.URI, "mimeType": "text/markdown", "text": body}}})
 				return resp
 			}
+		}
+	case "events/list", "events/poll", "events/stream":
+		if s.Events {
+			return s.handleEvents(req, resp)
 		}
 	case "tools/call":
 		if p.Name == "ask" {

@@ -796,6 +796,10 @@ func (m *Module) onMCPNotification(workspace, server, method string, params json
 		m.elicitationComplete(workspace, server, params)
 		return
 	}
+	if method == mcp.MethodEventsListChanged {
+		m.eventsListChanged(workspace, server)
+		return
+	}
 	if method == mcp.MethodChannelPermission {
 		m.channelPermission(workspace, server, params)
 		return
