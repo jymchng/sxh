@@ -167,6 +167,9 @@ type UsageTotals struct {
 	UnpricedRequests int64  `json:"unpriced_requests,omitempty"`
 	APIMS            int64  `json:"api_ms"`
 	Requests         int64  `json:"requests"`
+	// WebSearchRequests counts the web searches the providers ran for
+	// the requests (feature usage_web_search; 0 from an older daemon).
+	WebSearchRequests int64 `json:"web_search_requests,omitempty"`
 }
 
 // CostUSD returns the priced cost in USD (ok=false when nothing was

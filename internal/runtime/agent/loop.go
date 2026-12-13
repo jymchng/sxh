@@ -881,6 +881,13 @@ func toolResultItem(tr TurnRequest, callID, output string, res tools.Result, art
 			content[k] = v
 		}
 	}
+	// The totals of a finished subagent, for clients that print Claude
+	// Code's Agent tool_use_result (docs/protocol/turns.md).
+	for _, k := range agentResultKeys {
+		if v, ok := res.Data[k]; ok && v != nil {
+			content[k] = v
+		}
+	}
 	return conversation.New(tr.SessionID, tr.TurnID, conversation.ToolResult, mustJSON(content))
 }
 
@@ -903,6 +910,14 @@ var shellResultKeys = []string{
 	"cwd", "cwd_reset", "timed_out", "timeout_ms", "timeout_clamped", "return_code_interpretation",
 	"sandboxed", "sandbox_blocked_hosts", "sandbox_note", "output_bytes", "output_file",
 	"bashEditDiff", // setting bashEditDiffEnabled (application/bash_edit_diff.go)
+}
+
+// agentResultKeys are the Agent result data a client prints (Claude
+// Code's totalTokens, totalToolUseCount, totalDurationMs, resolvedModel,
+// toolsUsed, modelsUsed and toolStats): copied into the tool_result item.
+var agentResultKeys = []string{
+	"total_tokens", "total_tool_use_count", "total_duration_ms", "resolved_model",
+	"tools_used", "models_used", "tool_stats",
 }
 
 // ExitCode extracts a process exit code a tool reported in its Data.

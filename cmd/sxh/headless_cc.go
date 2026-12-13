@@ -1133,6 +1133,7 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 					a = c.sess.Agents().ForCall(id)
 				}
 				ccAgentResult(res, a)
+				ccAgentTotals(res, it.Content)
 				if a != nil && res["status"] == "completed" {
 					if path := c.taskState().worktree[a.ChildID]; path != "" {
 						res["worktreePath"] = path
@@ -1562,6 +1563,60 @@ func ccAgentResult(res map[string]any, a *state.Subagent) {
 	}
 	if a.WorktreeBranch != "" {
 		res["worktreeBranch"] = a.WorktreeBranch
+	}
+}
+
+// ccAgentTotals adds the totals sxh-daemon wrote on the Agent call's
+// tool_result item (docs/protocol/turns.md) to a completed
+// tool_use_result, under Claude Code 2.1.337's keys: totalTokens,
+// totalToolUseCount, totalDurationMs, resolvedModel, toolsUsed (when
+// any), modelsUsed (when several) and toolStats {readCount, searchCount,
+// bashCount, editFileCount, linesAdded, linesRemoved, otherToolCount}.
+// They win over what the session's agent state gave: they are the
+// run's own figures. toolStats is all zeros for a run without tools,
+// as in Claude Code, once the daemon reports totals at all.
+func ccAgentTotals(res map[string]any, content json.RawMessage) {
+	if res["status"] != "completed" {
+		return
+	}
+	var c struct {
+		TotalTokens  *int64          `json:"total_tokens"`
+		ToolUseCount *int64          `json:"total_tool_use_count"`
+		DurationMs   *int64          `json:"total_duration_ms"`
+		Model        string          `json:"resolved_model"`
+		ToolsUsed    []string        `json:"tools_used"`
+		ModelsUsed   []string        `json:"models_used"`
+		ToolStats    json.RawMessage `json:"tool_stats"`
+	}
+	if json.Unmarshal(content, &c) != nil {
+		return
+	}
+	if c.TotalTokens != nil {
+		res["totalTokens"] = *c.TotalTokens
+	}
+	if c.ToolUseCount != nil {
+		res["totalToolUseCount"] = *c.ToolUseCount
+	}
+	if c.DurationMs != nil {
+		res["totalDurationMs"] = *c.DurationMs
+	}
+	if c.Model != "" {
+		res["resolvedModel"] = c.Model
+	}
+	if len(c.ToolsUsed) > 0 {
+		res["toolsUsed"] = c.ToolsUsed
+	}
+	if len(c.ModelsUsed) > 1 {
+		res["modelsUsed"] = c.ModelsUsed
+	}
+	stats := map[string]int64{}
+	_ = json.Unmarshal(c.ToolStats, &stats)
+	if len(c.ToolStats) > 0 || c.DurationMs != nil {
+		out := map[string]any{}
+		for _, k := range []string{"readCount", "searchCount", "bashCount", "editFileCount", "linesAdded", "linesRemoved", "otherToolCount"} {
+			out[k] = stats[k]
+		}
+		res["toolStats"] = out
 	}
 }
 

@@ -15,6 +15,7 @@ import (
 	"github.com/sxh-io/sxh/internal/testutil/daemontest"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/pkg/client"
 )
 
 // printDaemon starts a daemon and a session in a workspace with a custom
@@ -454,5 +455,25 @@ func TestStreamJSONWarnsDeletedCwd(t *testing.T) {
 	text.warnCwdGone(s)
 	if out.Len() != 0 {
 		t.Errorf("no warning wanted: %q", out.String())
+	}
+}
+
+// Knowledge 15:7: the web searches sxh-daemon counted (usage totals
+// web_search_requests) are modelUsage's webSearchRequests and the
+// usage's server_tool_use.web_search_requests, for this run only.
+func TestModelUsageWebSearchRequests(t *testing.T) {
+	row := func(n int64) client.ModelUsage {
+		return client.ModelUsage{Provider: "gateway", Model: "gpt-6-luna",
+			UsageTotals: client.UsageTotals{Input: 10 * n, Output: n, Requests: n, WebSearchRequests: n}}
+	}
+	base := &client.SessionUsage{ByModel: []client.ModelUsage{row(1)}}
+	after := &client.SessionUsage{ByModel: []client.ModelUsage{row(4)}}
+	mu := modelUsageSince(after, base, map[string]modelFact{})
+	if got := mu["gpt-6-luna"].WebSearchRequests; got != 3 {
+		t.Errorf("webSearchRequests %d, want 3", got)
+	}
+	u := usageOf(diffTotals(after.ByModel[0].UsageTotals, base.ByModel[0].UsageTotals))
+	if u.ServerToolUse.WebSearchRequests != 3 {
+		t.Errorf("server_tool_use %+v", u.ServerToolUse)
 	}
 }

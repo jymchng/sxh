@@ -221,6 +221,20 @@ func TestAgentToolUseResult(t *testing.T) {
 		res["usage"].(map[string]any)["output_tokens"] != int64(200) {
 		t.Errorf("completed: %v", res)
 	}
+	// The run's own totals from the tool_result item win (06:146).
+	ccAgentTotals(res, json.RawMessage(`{"call_id":"c1","output":"All good.","total_tokens":900,"total_tool_use_count":5,"total_duration_ms":4100,
+		"resolved_model":"claude-y","tools_used":["Bash","Read"],"models_used":["claude-y"],"tool_stats":{"readCount":2,"bashCount":3,"linesAdded":7}}`))
+	stats, _ := res["toolStats"].(map[string]any)
+	if res["totalTokens"] != int64(900) || res["totalToolUseCount"] != int64(5) || res["totalDurationMs"] != int64(4100) || res["resolvedModel"] != "claude-y" ||
+		len(res["toolsUsed"].([]string)) != 2 || res["modelsUsed"] != nil || len(stats) != 7 || stats["readCount"] != int64(2) || stats["bashCount"] != int64(3) ||
+		stats["linesAdded"] != int64(7) || stats["otherToolCount"] != int64(0) {
+		t.Errorf("totals: %v", res)
+	}
+	old := map[string]any{"status": "completed"}
+	ccAgentTotals(old, json.RawMessage(`{"call_id":"c1","output":"x"}`)) // an older daemon
+	if len(old) != 1 {
+		t.Errorf("no totals on the item: %v", old)
+	}
 	launched := ccToolUseResult("Agent", in, "Async agent launched successfully.\nagentId: ses-c2\noutput_file: /x/out").(map[string]any)
 	ccAgentResult(launched, &state.Subagent{ChildID: "ses-c2", Type: "Explore", Model: "claude-x", DurationMs: 9})
 	if launched["status"] != "async_launched" || launched["resolvedModel"] != "claude-x" || launched["totalDurationMs"] != nil {

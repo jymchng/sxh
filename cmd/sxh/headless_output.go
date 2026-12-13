@@ -300,7 +300,7 @@ func modelUsageSince(after, base *client.SessionUsage, facts map[string]modelFac
 			}
 		}
 		d := diffTotals(m.UsageTotals, prev)
-		if d.Requests == 0 && d.Input == 0 && d.Output == 0 {
+		if d.Requests == 0 && d.Input == 0 && d.Output == 0 && d.WebSearchRequests == 0 {
 			continue
 		}
 		f := facts[m.Provider+"/"+m.Model]
@@ -316,7 +316,8 @@ func modelUsageSince(after, base *client.SessionUsage, facts map[string]modelFac
 		}
 		mu := ccModelUsage{InputTokens: d.Input, OutputTokens: d.Output, CacheReadInputTokens: d.CacheRead,
 			CacheCreationInputTokens: d.CacheWrite, CacheCreation5m: d.CacheWrite, ContextWindow: f.window,
-			MaxOutputTokens: f.maxOutput, CanonicalModel: m.Model, Provider: provider}
+			MaxOutputTokens: f.maxOutput, CanonicalModel: m.Model, Provider: provider,
+			WebSearchRequests: d.WebSearchRequests}
 		// Claude Code's costBasis: "list" for list prices, "unknown"
 		// for a model without a price.
 		switch usd, ok := d.CostUSD(); {
@@ -336,6 +337,7 @@ func usageOf(t client.UsageTotals) headlessUsage {
 	u := headlessUsage{InputTokens: t.Input, OutputTokens: t.Output, CacheReadInputTokens: t.CacheRead, CacheCreationInputTokens: t.CacheWrite,
 		ServiceTier: "standard", Iterations: []any{}, Speed: "standard"}
 	u.CacheCreation.Ephemeral5m = t.CacheWrite
+	u.ServerToolUse.WebSearchRequests = t.WebSearchRequests // 15:7
 	return u
 }
 
@@ -345,7 +347,7 @@ func diffTotals(a, b client.UsageTotals) client.UsageTotals {
 	d := client.UsageTotals{
 		Input: a.Input - b.Input, Output: a.Output - b.Output, CacheRead: a.CacheRead - b.CacheRead,
 		CacheWrite: a.CacheWrite - b.CacheWrite, APIMS: a.APIMS - b.APIMS, Requests: a.Requests - b.Requests,
-		UnpricedRequests: a.UnpricedRequests - b.UnpricedRequests,
+		UnpricedRequests: a.UnpricedRequests - b.UnpricedRequests, WebSearchRequests: a.WebSearchRequests - b.WebSearchRequests,
 	}
 	if a.CostMicroUSD != nil {
 		c := *a.CostMicroUSD

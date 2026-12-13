@@ -322,6 +322,16 @@ calls"), when the tool reported them: `cwd`, `cwd_reset`, `timed_out`,
 `shell_description` / `edit_hunks` era of the item and need no feature of
 their own: a client reads them when present.
 
+The result of an `Agent` call whose subagent finished in the foreground
+carries the run's totals when the tool reported them: `total_tokens`,
+`total_tool_use_count`, `total_duration_ms`, `resolved_model`,
+`tools_used` (tool names, sorted), `models_used` and `tool_stats`
+`{readCount, searchCount, bashCount, editFileCount, linesAdded,
+linesRemoved, otherToolCount}` (Claude Code's `toolStats`). They need no
+feature of their own: a client reads them when present (`sxh -p
+--output-format stream-json` prints them in the call's
+`tool_use_result`).
+
 With the feature `team_plan_approval`, the result of a teammate's
 `ExitPlanMode` whose plan went to its team lead carries
 `plan_submitted: {"request_id": "plan_approval-…", "plan_path": "…"}`
