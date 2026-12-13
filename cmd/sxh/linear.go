@@ -50,6 +50,7 @@ type linearDriver struct {
 	role  daemonlink.Role
 	tcaps term.Caps
 	out   io.Writer
+	in    io.Reader // the lines typed (an inputPauser on a terminal)
 
 	sid string
 	s   *state.Session
@@ -88,7 +89,11 @@ func runLinearWith(ctx context.Context, link daemonlink.Link, sid string, role d
 	if role == "" {
 		role = daemonlink.RoleApprover
 	}
-	d := &linearDriver{ctx: ctx, link: link, role: role, tcaps: caps, out: out,
+	in = linearInput(in)
+	if pi, ok := in.(inputPauser); ok {
+		defer pi.Close()
+	}
+	d := &linearDriver{ctx: ctx, link: link, role: role, tcaps: caps, out: out, in: in,
 		msgs: make(chan tea.Msg, 256), done: make(chan func(), 16), compacts: map[string]string{}}
 	snap, err := link.Attach(daemonlink.LoadMods(ctx), sid, role)
 	if err != nil {

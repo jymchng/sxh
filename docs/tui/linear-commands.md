@@ -18,6 +18,20 @@ This page lists every slash command sxh has and how it works there.
 | **unknown** | Claude Code leaves the command out of screen-reader mode (it is enabled only in its fullscreen renderer): `Unknown command: /name` | `linearUnknown` |
 | **refused** | no linear form: `/name isn't available in linear mode`; nothing goes to the model | `linearRefused` |
 
+A command that hands the terminal to another program (the editor of
+`/keybindings`, a file opened from `/memory`, the plan opened by `/plan
+open`) runs it on the terminal as Claude Code's screen-reader mode does
+(owner decision OWN-053): linear mode prints `status: the editor has the
+terminal · linear mode reads again when it exits`, stops reading its
+lines and printing while the program runs (`cmd/sxh/linear_input.go`
+pauses its reader), then reads again and shows what the command did. The
+editor is the terminal UI's: `$VISUAL`, then `$EDITOR`, then `vi`.
+
+Long lists (owner decision OWN-054): as in the terminal UI, a digit
+chooses options 1 to 9; further options are reached with the arrow keys
+typed at the line (each press is one row), then Enter alone. Rows are not
+renumbered.
+
 A command with arguments that needs no dialog (`/model opus`, `/config
 key=value`, `/export notes.txt`) runs as **shared**; the same command
 without arguments opens its dialog where the terminal UI does. A
@@ -73,10 +87,10 @@ path such as `/tmp/x` is a prompt.
 | `/ide [open]` | shared, dialog when it asks |
 | `/insights` | shared (a prompt command) |
 | `/interrupt` (`/stop`) | native |
-| `/keybindings` | refused (it opens an editor on the terminal linear mode reads) |
+| `/keybindings` | shared: the editor opens on the terminal (OWN-053), then the record |
 | `/list-agents` (`/peers`) | shared / dialog |
 | `/mcp [action] [server]` | dialog; with an action, shared |
-| `/memory` | dialog |
+| `/memory` | dialog; a file chosen there opens in the editor on the terminal (OWN-053) |
 | `/model [model]` | dialog; with a name, shared |
 | `/msg <session> <text>` | shared |
 | `/output-style [style]` | shared (the list, or the switch) |
