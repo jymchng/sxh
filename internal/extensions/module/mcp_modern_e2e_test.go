@@ -3,6 +3,8 @@ package extmodule_test
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +12,7 @@ import (
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/mcp/mcptest"
 	"github.com/sxh-io/sxh/internal/providers/fake"
+	"github.com/sxh-io/sxh/internal/settings"
 	"github.com/sxh-io/sxh/pkg/client"
 )
 
@@ -25,7 +28,10 @@ func modernServerConfig(mode string) config.MCPServer {
 // Skill(<name>@<version>) to the user settings, and the next call is
 // allowed by that rule without a prompt.
 func TestMCPServedSkillLoads(t *testing.T) {
-	t.Parallel()
+	// Not parallel: the user settings file the approval writes to is set
+	// through the environment.
+	userFile := filepath.Join(t.TempDir(), "settings.json")
+	t.Setenv(settings.EnvUserFile, userFile)
 	e := fullEnv(t, nil, func(c *config.Config) {
 		c.MCP.Servers = map[string]config.MCPServer{"sk": modernServerConfig("modern,skills")}
 		c.MCP.Blocking = true
@@ -93,6 +99,9 @@ func TestMCPServedSkillLoads(t *testing.T) {
 	}
 	if !saved {
 		t.Fatalf("the version rule is not in the user settings: %+v", rules.Rules)
+	}
+	if b, _ := os.ReadFile(userFile); !strings.Contains(string(b), "Skill(sk:greet-user@"+ms.Version+")") {
+		t.Fatalf("user settings file = %s", b)
 	}
 	// The saved rule allows this version: no prompt.
 	if got := e.run(e.c, sid, "again"); got.Status != "COMPLETED" {
@@ -176,5 +185,48 @@ func TestPrintModeWaitsForServers(t *testing.T) {
 	}
 	if names := toolNames(e.d.Fake().Requests()[0]); !contains(names, "mcp__late__echo") || contains(names, "WaitForMcpServers") {
 		t.Fatalf("first tools = %v", names)
+	}
+}
+
+// OWN-045 (Claude Code `Zgc`): a deny rule on the Skill tool or on the
+// skill's MCP server also stops a line the user types for an MCP skill;
+// without one the line renders.
+func TestMCPSkillTypedLineDenied(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ rule, want string }{
+		{"", ""},
+		{"Skill", `The skill "/sk:greet-user" was not loaded, because a deny rule for the Skill tool applies to it. For a skill from an MCP server, a deny rule also stops a line that the owner of the session types.`},
+		{"mcp__sk", `The skill "/sk:greet-user" was not loaded, because a deny rule for its MCP server applies to it. For a skill from an MCP server, a deny rule also stops a line that the owner of the session types.`},
+	} {
+		e := newEnv(t, envOpts{configure: func(c *config.Config) {
+			c.MCP.Servers = map[string]config.MCPServer{"sk": modernServerConfig("modern,skills")}
+			c.MCP.Blocking = true
+			if tc.rule != "" {
+				c.Permissions.Rules = append(c.Permissions.Rules, config.RuleConfig{Tools: []string{tc.rule}, Effect: "deny"})
+			}
+		}})
+		sid := e.session(e.c, "admin")
+		// A turn connects the servers (MCP.Blocking).
+		e.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"ok"}})
+		if tr := e.run(e.c, sid, "hello"); tr.Status != "COMPLETED" {
+			t.Fatalf("turn = %+v", tr)
+		}
+		var r struct {
+			Prompt string `json:"prompt"`
+		}
+		var err error
+		waitFor(t, "the MCP skill", func() bool {
+			err = e.c.Do(context.Background(), "commands.render", map[string]any{"session_id": sid, "name": "sk:greet-user", "arguments": "Ada", "invocation": true}, &r)
+			return err == nil || !strings.Contains(err.Error(), "not found")
+		})
+		if tc.want == "" {
+			if err != nil || !strings.Contains(r.Prompt, "Greet Ada warmly.") {
+				t.Fatalf("no rule: %v %q", err, r.Prompt)
+			}
+			continue
+		}
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Fatalf("rule %s: %v", tc.rule, err)
+		}
 	}
 }
