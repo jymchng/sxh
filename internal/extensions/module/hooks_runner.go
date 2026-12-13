@@ -9,9 +9,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/application"
+	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/hooks"
 	"github.com/sxh-io/sxh/internal/mcp"
@@ -31,6 +33,7 @@ const (
 func (m *Module) wireRunner(s *application.Services) {
 	r := m.runner
 	r.Enrich = m.enrichPayload
+	s.SetHookScriptLister(m.HookScriptPaths)
 	r.If = func(rule string, p hooks.Payload) bool {
 		def, _ := s.ToolDefinition(p.ToolName)
 		return permissions.HookIfMatches(rule, def, p.ToolName, p.ToolInput, p.Cwd)
@@ -408,6 +411,33 @@ func (m *Module) hookScripts(ctx context.Context, p hooks.Payload, h hooks.Hook)
 	}
 	home, _ := os.UserHomeDir()
 	return hooks.ScriptPaths(command, args, root, project, home)
+}
+
+// HookScriptPaths lists the script files (absolute, cleaned, sorted)
+// that the session's PreToolUse and PermissionRequest command hooks
+// run: what Claude Code 2.1.346's auto mode guards against the model's
+// own edits (D346-34; application.Services.HookScriptPaths).
+func (m *Module) HookScriptPaths(ctx context.Context, sessionID string) []string {
+	snap := m.sessionView(ctx, sessionID)
+	if snap == nil || snap.off {
+		return nil
+	}
+	seen := map[string]bool{}
+	var out []string
+	for _, h := range snap.hooks {
+		if (h.Event != hooks.PreToolUse && h.Event != hooks.PermissionRequest) || h.TypeOf() != config.HookCommand {
+			continue
+		}
+		for _, sp := range m.hookScripts(ctx, hooks.Payload{SessionID: sessionID, Cwd: snap.workspace}, h) {
+			p := filepath.Clean(sp.Path)
+			if !seen[p] {
+				seen[p] = true
+				out = append(out, p)
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 // rewakeLimiter is the wake limit of the session's main session (a

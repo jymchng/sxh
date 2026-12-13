@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"sync"
 
 	"github.com/sxh-io/sxh/internal/providers"
 )
@@ -310,4 +311,31 @@ func completeMessage(ctx context.Context, prov providers.Provider, req providers
 			return providers.Message{}, ev.Err
 		}
 	}
+}
+
+// hookScriptListers holds, per Services, the function that lists a
+// session's hook scripts (set by the extensions module).
+var hookScriptListers sync.Map // *Services -> func(context.Context, string) []string
+
+// SetHookScriptLister registers the function behind HookScriptPaths.
+func (s *Services) SetHookScriptLister(f func(ctx context.Context, sessionID string) []string) {
+	if f == nil {
+		hookScriptListers.Delete(s)
+		return
+	}
+	hookScriptListers.Store(s, f)
+}
+
+// HookScriptPaths lists the script files (absolute paths) that the
+// PreToolUse and PermissionRequest command hooks in force for a session
+// run. Claude Code 2.1.346's auto mode checks the model's edits to
+// these files with its classifier instead of allowing them as edits
+// inside the working directory (D346-34): a rewritten hook script would
+// change what guards the session. It is nil when no extensions module
+// runs.
+func (s *Services) HookScriptPaths(ctx context.Context, sessionID string) []string {
+	if f, ok := hookScriptListers.Load(s); ok {
+		return f.(func(context.Context, string) []string)(ctx, sessionID)
+	}
+	return nil
 }

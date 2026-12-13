@@ -165,7 +165,7 @@ func (m *Module) run(ctx context.Context, snap *snapshot, hr hookRun, ev, subjec
 	var used []string
 	// mods: classic.<Event> hooks stand in the same chain.
 	res := hooks.RunClassic(ctx, ev, payload, func(ctx context.Context, payload hooks.Payload) hooks.Result {
-		return m.runner.DispatchObserved(ctx, snap.hooks, ev, subject, dir, payload, hooks.Observer{
+		return m.runner.DispatchObserved(ctx, m.pluginHookOrder(ctx, payload.SessionID, snap.hooks), ev, subject, dir, payload, hooks.Observer{
 			Start: func(index, n int, h hooks.Hook) {
 				total = n
 				if h.Plugin != "" {
@@ -259,6 +259,7 @@ func (m *Module) skillNotice(ctx context.Context, info agent.TurnInfo, announced
 		return "", announced, err
 	}
 	if announced == "" || text == "" {
+		m.skillsListed(ctx, info, text, true)
 		return text, text, nil
 	}
 	had := map[string]bool{}
@@ -275,7 +276,35 @@ func (m *Module) skillNotice(ctx context.Context, info agent.TurnInfo, announced
 		return "", text, nil
 	}
 	m.app.Events().Ephemeral(ctx, info.SessionID, EventSkillsAnnounced, map[string]any{"count": len(added), "turn_id": info.TurnID})
-	return extensions.SkillIndexHead + strings.Join(added, "\n"), text, nil
+	sent := extensions.SkillIndexHead + strings.Join(added, "\n")
+	m.skillsListed(ctx, info, sent, false)
+	return sent, text, nil
+}
+
+// EventSkillsListed (durable) records a skill listing sent to the
+// model: {turn_id, skill_count, is_initial, names}. is_initial is true
+// for a session's first listing (and the first after a compaction),
+// false for one that names only the skills that joined since. It is
+// what Claude Code's skill_listing transcript attachment holds besides
+// the text (the listing itself is the turn's "skills" notice).
+const EventSkillsListed = "skills.listed"
+
+// skillsListed records one listing sent to the model.
+func (m *Module) skillsListed(ctx context.Context, info agent.TurnInfo, text string, initial bool) {
+	if text == "" {
+		return
+	}
+	names := []string{}
+	for _, l := range strings.Split(strings.TrimPrefix(text, extensions.SkillIndexHead), "\n") {
+		if n := skillLineName(l); n != "" {
+			names = append(names, n)
+		}
+	}
+	if err := m.app.Events().Durable(context.WithoutCancel(ctx), info.SessionID, EventSkillsListed, map[string]any{
+		"turn_id": info.TurnID, "skill_count": len(names), "is_initial": initial, "names": names,
+	}); err != nil {
+		m.app.Logger().Debug("extensions: skills.listed not recorded", "session", info.SessionID, "err", err)
+	}
 }
 
 // skillLineName is the skill name of a listing line ("- name: text").

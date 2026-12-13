@@ -786,6 +786,17 @@ run, the ephemeral `hook.progress` event carries the status line.
 Additional context from `UserPromptSubmit` and `SessionStart` is stored as
 a `context` item of the turn.
 
+The hooks of plugins run in the order the settings keys `prependPlugins`
+and `appendPlugins` give, as in Claude Code: the plugins `prependPlugins`
+lists first, in the listed order, then the other plugins, then those of
+`appendPlugins` in the listed order (an entry is a plugin's name or its
+`name@marketplace` id). The keys count from the managed settings, or
+from the user settings on a machine without managed settings.
+
+`application.Services.HookScriptPaths(session)` lists the script files
+of the session's `PreToolUse` and `PermissionRequest` command hooks (for
+the auto-mode check of edits to hook scripts, Claude Code 2.1.346).
+
 The input of `PreToolUse`, `PostToolUse`, `PostToolUseFailure`,
 `PermissionRequest`, `PermissionDenied`, `Stop` and `SubagentStop` (the
 events that carry `effort`) also has, after `effort`, `"model": "<id>"`
@@ -1558,6 +1569,7 @@ when there is none; a `SessionStart` hook of a resumed session has
 
 | Event | Durability | Payload |
 |---|---|---|
+| `skills.listed` | durable | `{turn_id, skill_count, is_initial, names}` — a skill listing was sent to the model: the session's first one (`is_initial: true`, also the first after a compaction) or one that names only the skills that joined since. With the turn's `skills` notice it is what Claude Code's `skill_listing` transcript attachment holds |
 | `hook.terminal_sequence` | ephemeral | `{sequence, event, turn_id?}` — a hook's `hookSpecificOutput.terminalSequence`: the client that owns the terminal writes `sequence` to it. `event` is the hook event. Feature `hook_terminal_sequence` |
 | `hook.stop_overridden` | durable | `{turn_id, blocks, message}` — `Stop` hooks blocked the end of a turn more times in a row than `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP` allows; the block was overridden. `message` is Claude Code's warning. |
 | `hook.rewake_held` | durable | `{hook_event, command, limit, message}` — `asyncRewake` hooks woke the session more than `limit` times in a row (`CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`, default 8); this wake-up and the next ones start no turn, and their text waits for the model's next request. Recorded once per hold. `message` is Claude Code's notification text. See [asyncRewake wake-ups](#asyncrewake-wake-ups) |

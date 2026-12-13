@@ -408,7 +408,7 @@ interaction (Esc in the dialog): it becomes `CANCELLED`.
   `turn.cancel`.
 - A **question** (`AskUserQuestion`), as in Claude Code 2.1.346: the
   call's result is Claude Code's rejection text and the turn ends
-  interrupted, as when a permission prompt is refused with Esc; no
+  interrupted (`CANCELLED`), as when a permission prompt is refused with Esc; no
   `PostToolUse`, `PostToolUseFailure` or `Stop` hook runs. With `reason:
   "chat about this"` (the dialog's "Chat about this" row) the turn goes
   on instead and the model reads `The user wants to clarify these
