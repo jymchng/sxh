@@ -57,6 +57,7 @@ const (
 	itemSubagent   = "subagent"
 	itemSteer      = "steer"
 	itemContext    = "context"
+	itemLocalCmd   = "local_command"
 )
 
 // New returns a Printer writing to w.

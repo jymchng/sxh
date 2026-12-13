@@ -40,6 +40,40 @@ func runLinear(ctx context.Context, link daemonlink.Link, sid string, role daemo
 // (Claude Code's "Press Ctrl-C again to exit").
 const linearExitWindow = 2 * time.Second
 
+// linearDriver is the state of one linear-mode run: the attached
+// session, its mirror and printer, and the slash command running
+// (linear_cmds.go).
+type linearDriver struct {
+	ctx   context.Context
+	link  daemonlink.Link
+	dcaps daemonlink.Capabilities
+	role  daemonlink.Role
+	tcaps term.Caps
+	out   io.Writer
+
+	sid string
+	s   *state.Session
+	p   *linear.Printer
+
+	msgs       chan tea.Msg
+	stopStream context.CancelFunc
+
+	// done receives work that finished off the loop (a slash command run
+	// in its own goroutine); the loop applies it.
+	done chan func()
+	// busy is the slash command running ("" none); lines typed meanwhile
+	// that answer no prompt wait in queued.
+	busy   string
+	queued []string
+	// dlg is the terminal UI dialog open in linear mode (linear_cmds.go).
+	dlg *linearDialog
+	// compacts are the /compact turns run here: turn id → arguments.
+	compacts map[string]string
+	// waiting is the last submitted turn, until it ends.
+	waiting string
+	quit    bool
+}
+
 // runLinearWith is runLinear with the Ctrl+C presses given as a channel.
 //
 // Ctrl+C (D345-29, OWN-034; Claude Code's screen-reader mode: "Ctrl+C
@@ -54,31 +88,22 @@ func runLinearWith(ctx context.Context, link daemonlink.Link, sid string, role d
 	if role == "" {
 		role = daemonlink.RoleApprover
 	}
+	d := &linearDriver{ctx: ctx, link: link, role: role, tcaps: caps, out: out,
+		msgs: make(chan tea.Msg, 256), done: make(chan func(), 16), compacts: map[string]string{}}
 	snap, err := link.Attach(daemonlink.LoadMods(ctx), sid, role)
 	if err != nil {
 		fmt.Fprintln(out, "error: attach:", err)
 		return exitError
 	}
-	s := state.New()
-	s.Load(snap)
-	p := linear.New(out)
-	dcaps, _ := link.Capabilities(ctx)
-	p.Grants = dcaps.Gate(daemonlink.GateGrantScopes)
-	name := term.Sanitize(s.Info().Name, term.Inline)
-	fmt.Fprintf(out, "session: %s (%s) · type a prompt and Enter · numbers answer questions and approvals · /diff reads the changes · /exit quits\n", name, sid)
-	p.Sync(s)
+	d.p = linear.New(out)
+	d.dcaps, _ = link.Capabilities(ctx)
+	d.p.Grants = d.dcaps.Gate(daemonlink.GateGrantScopes)
+	d.load(sid, snap)
+	name := term.Sanitize(d.s.Info().Name, term.Inline)
+	fmt.Fprintf(out, "session: %s (%s) · type a prompt and Enter · numbers answer questions and approvals · / lists the commands · /exit quits\n", name, sid)
+	d.p.Sync(d.s)
+	defer func() { d.stopStream(); d.closeDialog() }()
 
-	msgs := make(chan tea.Msg, 256)
-	sctx, stop := context.WithCancel(ctx)
-	defer stop()
-	go func() {
-		_ = link.Stream(sctx, sid, snap.Cursor, daemonlink.SenderFunc(func(m tea.Msg) {
-			select {
-			case msgs <- m:
-			case <-sctx.Done():
-			}
-		}))
-	}()
 	lines := make(chan string)
 	go func() {
 		sc := bufio.NewScanner(in)
@@ -89,15 +114,23 @@ func runLinearWith(ctx context.Context, link daemonlink.Link, sid string, role d
 		close(lines)
 	}()
 	inputDone := false
-	waiting := "" // last submitted turn, until it ends
 	var lastInterrupt time.Time
 	for {
-		if waiting != "" {
-			if t := s.Turn(waiting); t != nil && (state.IsTerminalTurn(t.Status) || t.Status == state.TurnInterrupted) {
-				waiting = ""
+		if d.waiting != "" {
+			if t := d.s.Turn(d.waiting); t != nil && (state.IsTerminalTurn(t.Status) || t.Status == state.TurnInterrupted) {
+				d.waiting = ""
 			}
 		}
-		if inputDone && waiting == "" && s.ActiveTurn() == nil && len(s.PendingApprovals()) == 0 {
+		if d.busy == "" && len(d.queued) > 0 && !d.p.Pending() {
+			line := d.queued[0]
+			d.queued = d.queued[1:]
+			d.input(line)
+			if d.quit {
+				break
+			}
+			continue
+		}
+		if inputDone && d.busy == "" && d.waiting == "" && d.s.ActiveTurn() == nil && len(d.s.PendingApprovals()) == 0 && len(d.queued) == 0 {
 			break
 		}
 		select {
@@ -105,24 +138,33 @@ func runLinearWith(ctx context.Context, link daemonlink.Link, sid string, role d
 			now := time.Now()
 			if !lastInterrupt.IsZero() && now.Sub(lastInterrupt) < linearExitWindow {
 				fmt.Fprintln(out)
-				printExitLine(out, exitInfo(s))
+				printExitLine(out, exitInfo(d.s))
 				return exitOK
 			}
 			lastInterrupt = now
 			// The terminal echoed ^C on the typed line: start a new one.
 			msg := "\nstatus: input cleared · press Ctrl+C again to exit"
-			if s.ActiveTurn() != nil {
+			if d.s.ActiveTurn() != nil {
 				msg += " · /interrupt stops the turn"
 			}
 			fmt.Fprintln(out, msg)
-		case m := <-msgs:
+		case fn := <-d.done:
+			fn()
+		case m := <-d.msgs:
 			switch m := m.(type) {
 			case daemonlink.EventsMsg:
-				for _, e := range m.Events {
-					s.Apply(e)
+				if m.SessionID != "" && m.SessionID != d.sid {
+					continue // the session left by /clear or /resume
 				}
-				p.Sync(s)
+				for _, e := range m.Events {
+					d.s.Apply(e)
+				}
+				d.p.Sync(d.s)
+				d.compactsEnded()
 			case daemonlink.ConnMsg:
+				if m.SessionID != "" && m.SessionID != d.sid {
+					continue
+				}
 				if m.State == state.ConnReconnecting {
 					fmt.Fprintln(out, "warning: sxh-daemon connection lost · reconnecting")
 				} else if m.State == state.ConnConnected {
@@ -138,56 +180,90 @@ func runLinearWith(ctx context.Context, link daemonlink.Link, sid string, role d
 			// A line entered between two Ctrl+C presses: they are not
 			// "twice", so the next press clears again.
 			lastInterrupt = time.Time{}
-			if r, handled := p.Input(s, line); handled {
-				if r != nil {
-					if err := sendReply(ctx, link, dcaps, *r); err != nil {
-						p.Rejected(s, err)
-					}
-				}
-				continue
-			}
-			if strings.TrimSpace(line) == "/diff" {
-				linearDiff(ctx, link, dcaps, sid, p, out)
-				continue
-			}
-			quit, turnID := linearInput(ctx, link, s, sid, strings.TrimSpace(line), out)
-			if quit {
-				printExitLine(out, exitInfo(s))
-				return exitOK
-			}
-			if turnID != "" {
-				waiting = turnID
-			}
+			d.input(line)
+		}
+		if d.quit {
+			break
 		}
 	}
-	printExitLine(out, exitInfo(s))
+	printExitLine(out, exitInfo(d.s))
 	return exitOK
 }
 
-// linearInput handles one typed line that is not an answer to a prompt;
-// it reports whether to quit and the id of a submitted turn.
-func linearInput(ctx context.Context, link daemonlink.Link, s *state.Session, sid, line string, out io.Writer) (bool, string) {
-	switch line {
-	case "":
-		return false, ""
-	case "/exit", "/quit":
-		return true, ""
-	case "/interrupt":
-		if t := s.ActiveTurn(); t != nil {
-			_ = link.Cancel(ctx, sid, t.ID)
+// load makes sid the attached session: its mirror from snap and its
+// event stream.
+func (d *linearDriver) load(sid string, snap state.Snapshot) {
+	if d.stopStream != nil {
+		d.stopStream()
+	}
+	d.sid = sid
+	d.s = state.New()
+	d.s.Load(snap)
+	d.waiting = ""
+	sctx, stop := context.WithCancel(d.ctx)
+	d.stopStream = stop
+	msgs := d.msgs
+	go func() {
+		_ = d.link.Stream(sctx, sid, snap.Cursor, daemonlink.SenderFunc(func(m tea.Msg) {
+			select {
+			case msgs <- m:
+			case <-sctx.Done():
+			}
+		}))
+	}()
+}
+
+// input handles one typed line.
+func (d *linearDriver) input(line string) {
+	if d.dlg != nil && !d.p.Pending() && d.busy == "" {
+		if !strings.HasPrefix(strings.TrimSpace(line), "/") {
+			d.dialogInput(line)
+			return
 		}
-		return false, ""
+		d.closeDialog() // a command: the dialog is left
+		d.p.Notice("dialog closed")
 	}
-	if t := s.ActiveTurn(); t != nil {
-		fmt.Fprintln(out, "warning: a turn is running; wait for it or type /interrupt")
-		return false, ""
+	if r, handled := d.p.Input(d.s, line); handled {
+		if r != nil {
+			d.reply(*r)
+		}
+		return
 	}
-	t, err := link.Submit(ctx, sid, line, daemonlink.SubmitOptions{IdempotencyKey: newKey()})
+	line = strings.TrimSpace(line)
+	if d.busy != "" {
+		if line != "" {
+			d.queued = append(d.queued, line)
+		}
+		return
+	}
+	if strings.HasPrefix(line, "/") && d.command(line) {
+		return
+	}
+	d.prompt(line)
+}
+
+// reply sends the answer typed at a numbered prompt.
+func (d *linearDriver) reply(r linear.Reply) {
+	if err := sendReply(d.ctx, d.link, d.dcaps, r); err != nil {
+		d.p.Rejected(d.s, err)
+	}
+}
+
+// prompt submits a typed line as a turn.
+func (d *linearDriver) prompt(line string) {
+	if line == "" {
+		return
+	}
+	if t := d.s.ActiveTurn(); t != nil {
+		fmt.Fprintln(d.out, "warning: a turn is running; wait for it or type /interrupt")
+		return
+	}
+	t, err := d.link.Submit(d.ctx, d.sid, line, daemonlink.SubmitOptions{IdempotencyKey: newKey()})
 	if err != nil {
-		fmt.Fprintln(out, "error:", err)
-		return false, ""
+		fmt.Fprintln(d.out, "error:", err)
+		return
 	}
-	return false, t.ID
+	d.waiting = t.ID
 }
 
 // linearDiff is /diff in linear mode: the uncommitted changes as a

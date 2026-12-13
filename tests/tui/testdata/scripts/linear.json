@@ -1,0 +1,94 @@
+{
+  "rules": [
+    {
+      "name": "namer",
+      "match": "^2-4 word lowercase label for this job",
+      "steps": [
+        {
+          "text": [
+            "Greeting Check"
+          ],
+          "usage": {
+            "input": 80,
+            "output": 4
+          }
+        }
+      ],
+      "then": "repeat_last"
+    },
+    {
+      "name": "titler",
+      "match": "^<session>\\n",
+      "steps": [
+        {
+          "text": [
+            "{\"title\": \"Greeting check\"}"
+          ],
+          "usage": {
+            "input": 80,
+            "output": 8
+          }
+        }
+      ],
+      "then": "repeat_last"
+    },
+    {
+      "name": "shell",
+      "match": "^e2e shell",
+      "steps": [
+        {
+          "text": [
+            "Running the command."
+          ],
+          "tool_calls": [
+            {
+              "id": "call_shell",
+              "name": "Bash",
+              "args": {
+                "command": "env echo sxh-e2e-shell-ok"
+              }
+            }
+          ]
+        },
+        {
+          "match_tool_result": "denied|rejected",
+          "text": [
+            "Understood, ",
+            "I will not run it. ",
+            "Denied-follow-up-marker."
+          ]
+        },
+        {
+          "text": [
+            "The command printed sxh-e2e-shell-ok. ",
+            "Approved-follow-up-marker."
+          ]
+        }
+      ]
+    },
+    {
+      "name": "linear-skill",
+      "match": "(?s)Greet the linear reader",
+      "steps": [
+        {
+          "text": [
+            "Linear-skill-answered."
+          ]
+        }
+      ],
+      "then": "repeat_last"
+    },
+    {
+      "name": "linear-summary",
+      "match": "(?s)detailed summary",
+      "steps": [
+        {
+          "text": [
+            "<summary>The linear conversation so far.</summary>"
+          ]
+        }
+      ],
+      "then": "repeat_last"
+    }
+  ]
+}
