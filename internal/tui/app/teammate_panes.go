@@ -9,6 +9,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/sxh-io/sxh/internal/procwrap"
 	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
@@ -275,6 +276,14 @@ func (m *Model) syncTeamPanes(lead string, members []teamMember) tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
+// teammateCommand is the command of a teammate's pane: `sxh attach
+// <session>`, under the corporate launcher when one is configured
+// (internal/procwrap). As in Claude Code, a launcher that cannot be used
+// is an error: the pane is not started unwrapped.
+func teammateCommand(sid string) ([]string, error) {
+	return procwrap.Wrap([]string{selfExe(), "attach", sid}, procwrap.ForTeammate)
+}
+
 // closeTeammatePane closes a tmux or iTerm2 pane.
 func closeTeammatePane(pane string) tea.Cmd {
 	return func() tea.Msg {
@@ -299,11 +308,18 @@ func openITermPane(sid string, explicit bool) tea.Cmd {
 			}
 			return teamPaneMsg{session: sid, err: errors.New("it2 is not reachable"), notice: notice}
 		}
+		self, err := teammateCommand(sid)
+		if err != nil {
+			return teamPaneMsg{session: sid, err: err, notice: err.Error()}
+		}
 		id, err := itermBackend.create()
 		if err != nil {
 			return teamPaneMsg{session: sid, err: err}
 		}
-		if err := itermBackend.send(id, shellQuote(selfExe())+" attach "+shellQuote(sid)); err != nil {
+		for i, a := range self {
+			self[i] = shellQuote(a)
+		}
+		if err := itermBackend.send(id, strings.Join(self, " ")); err != nil {
 			itermBackend.kill(id)
 			return teamPaneMsg{session: sid, err: err}
 		}
@@ -321,7 +337,11 @@ func openTeammatePane(sid string, mem teamMember, target string, vertical bool) 
 		} else {
 			args = append(args, "-h", "-l", "70%")
 		}
-		args = append(args, "-P", "-F", "#{pane_id}", "--", selfExe(), "attach", sid)
+		self, werr := teammateCommand(sid)
+		if werr != nil {
+			return teamPaneMsg{session: sid, err: werr, notice: werr.Error()}
+		}
+		args = append(append(args, "-P", "-F", "#{pane_id}", "--"), self...)
 		pane, err := tmuxRun(args...)
 		if err != nil || pane == "" {
 			return teamPaneMsg{session: sid, err: err}

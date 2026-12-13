@@ -1554,3 +1554,76 @@ and `team` (the config above).
   config_path}` when the team is created or a member joins or leaves.
 - `team.message` (durable, recipient's log): `{team_name, from, to,
   msg_id, summary, preview, color}` when a member's mailbox gets an entry.
+
+### 7.3 Teammate panes (`teammateMode`, client side)
+
+The daemon runs every teammate; how it is shown is the terminal client's
+business. `teammateMode` (`--teammate-mode` wins for the process) is
+resolved as Claude Code's backend registry does:
+
+| mode | inside tmux | inside iTerm2 | elsewhere |
+|---|---|---|---|
+| `in-process` (and unset) | lead's session | lead's session | lead's session |
+| `auto` | tmux panes | iTerm2 panes | lead's session |
+| `tmux` | tmux panes | fallback | fallback |
+| `iterm2` | iTerm2 panes if the terminal is iTerm2, else fallback | iTerm2 panes | fallback |
+
+A pane runs `sxh attach <teammate session>` (under the corporate
+launcher when one is set, see `processWrapper` in
+[daemon-settings.md](../daemon-settings.md)). "Fallback" shows the
+teammate in the lead's session with Claude Code's notice; sxh creates no
+tmux session of its own outside tmux, so Claude Code's it2 setup dialog
+and `preferTmuxOverIterm2` do not exist.
+
+**tmux**: the first teammate splits the lead's pane (`split-window -h -l
+70%`), each next one splits the last teammate's pane (`-v`); the pane is
+titled with the teammate's name and its border takes the teammate's
+colour; `kill-pane` when the teammate leaves.
+
+**iTerm2** (owner decision OWN-035; Claude Code 2.1.337's
+`ITermBackend`). The terminal is iTerm2 when `TERM_PROGRAM` is
+`iTerm.app` or `ITERM_SESSION_ID` is set. The `it2` command of iTerm2's
+Python API is looked up with the login shell (`$SHELL -lc 'command -v
+it2'`) and must answer `it2 session list`. Then:
+
+1. first teammate: `it2 session split -v -s <lead>`, where `<lead>` is
+   `ITERM_SESSION_ID` after its first colon (the lead on the left, the
+   teammate on the right);
+2. each next teammate: `it2 session split -s <last teammate>` (stacked
+   on the right); a target that is gone is dropped and the split is
+   tried again;
+3. `it2 session send -s <id> <Ctrl+U>`, then
+   `it2 session run -s <id> <sxh> attach <session>`;
+4. `it2 session close -f -s <id>` when the teammate leaves.
+
+iTerm2 panes get no title or colour. Notices: an explicit `iterm2`
+outside iTerm2 says `teammateMode is set to "iterm2" but this session is
+not running inside iTerm2. Launch sxh from iTerm2, or change
+teammateMode in settings.`; without a reachable it2, `teammateMode is
+set to "iterm2" but the it2 CLI is not reachable. Install it with `pip
+install it2` and enable the Python API in iTerm2 (Preferences > General
+> Magic > Enable Python API).`; with `auto`, the general fallback notice
+ends `To force iTerm2 panes, set teammateMode: "iterm2" in settings and
+enable the iTerm2 Python API (Preferences > General > Magic).`
+
+**Manual check on a Mac** (the command sequence is unit-tested with a
+fake `it2`, `go test ./internal/tui/app -run 'TestTeammateITerm|TestITermBackend'`;
+iTerm2 itself cannot run in CI):
+
+1. Install iTerm2, `pip install it2`, and turn on iTerm2 → Settings →
+   General → Magic → Enable Python API. `it2 session list` must print
+   the open sessions.
+2. In an iTerm2 window, outside tmux, start
+   `SXH_EXPERIMENTAL_AGENT_TEAMS=1 sxh --teammate-mode iterm2` and ask
+   for two teammates ("create a team with a researcher and a tester").
+3. Expect: the first teammate opens to the right of the lead, the
+   second below the first, each running `sxh attach …` and showing its
+   own conversation; no toast in the lead.
+4. Ask the lead to shut one teammate down: its pane closes. Close the
+   other pane by hand and ask for a third teammate: a new pane opens
+   (the dead target is dropped).
+5. Run the same from Terminal.app: the lead shows `teammateMode is set
+   to "iterm2" but this session is not running inside iTerm2…` and the
+   teammates run in the lead's session.
+6. With `--teammate-mode auto` after `pip uninstall it2`: the fallback
+   notice ending `To force iTerm2 panes, …` appears once.

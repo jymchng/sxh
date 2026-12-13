@@ -528,6 +528,21 @@ mirror).
   have, runs at its exact times.
 - **Durable cron jobs** live in the daemon's store; there is no
   `.claude/scheduled_tasks.json` copy.
+- **Teammate panes** (tmux, and iTerm2 since owner decision OWN-035,
+  2026-12-13) show a teammate with `sxh attach`; sxh-daemon runs it
+  either way. So a pane that cannot be opened never fails the spawn: the
+  teammate shows in the lead's session with Claude Code's notice, also
+  for an explicit `teammateMode`. sxh creates no tmux session of its own
+  outside tmux; Claude Code's it2 setup dialog and `preferTmuxOverIterm2`
+  belong to that mode and do not exist (docs/protocol/agents.md §7.3).
+- **The corporate launcher** (`processWrapper`,
+  `CLAUDE_CODE_PROCESS_WRAPPER`; owner decision OWN-040, 2026-12-13)
+  prefixes sxh's own long-lived processes: sxh-daemon, its successor on
+  restart, the `/autofix-pr` watcher and a teammate pane's `sxh attach`.
+  Claude Code's workers, pty hosts and spare sessions do not exist in
+  sxh (sessions run inside sxh-daemon). The value is read when the
+  client or sxh-daemon starts, not on a later settings change
+  (docs/daemon-settings.md "processWrapper").
 - **The budget limit of a headless tree** (`max_budget_usd`) is applied by
   the daemon, which stops the background agents; Claude Code does it in
   the print loop.

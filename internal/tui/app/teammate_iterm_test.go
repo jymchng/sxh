@@ -1,6 +1,7 @@
 package app
 
 import (
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -217,4 +218,32 @@ func TestTeammateITermFallbacks(t *testing.T) {
 			t.Fatalf("it2 %q tmux %q", it2.take(), *calls)
 		}
 	})
+}
+
+// OWN-040: a teammate's pane starts `sxh attach` under the corporate
+// launcher; a launcher that cannot be used opens no pane and says why,
+// with Claude Code's text.
+func TestTeammatePaneUnderProcessWrapper(t *testing.T) {
+	launcher := t.TempDir() + "/launch"
+	if err := os.WriteFile(launcher, []byte("#!/bin/sh\nexec \"$@\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SXH_PROCESS_WRAPPER", launcher+" --zone tm")
+	t.Setenv("TMUX", "/tmp/tmux-1/default,1,0")
+	t.Setenv("TMUX_PANE", "%0")
+	calls := fakeTmux(t)
+	f := cfgFixture(t, map[string]string{"settings.json": `{"teammateMode": "tmux"}`}, nil)
+	f.emit(teamEvent(f, map[string]any{"name": "researcher", "session_id": "ses-t1"}))
+	if want := "split-window -d -t %0 -h -l 70% -P -F #{pane_id} -- " + launcher + " --zone tm /bin/sxh attach ses-t1"; len(*calls) == 0 || (*calls)[0] != want {
+		t.Fatalf("tmux calls %q, want first %q", *calls, want)
+	}
+
+	t.Setenv("SXH_PROCESS_WRAPPER", "not-absolute")
+	*calls = nil
+	f = cfgFixture(t, map[string]string{"settings.json": `{"teammateMode": "tmux"}`}, nil)
+	f.emit(teamEvent(f, map[string]any{"name": "researcher", "session_id": "ses-t1"}))
+	want := "CLAUDE_CODE_PROCESS_WRAPPER: the launcher must be an absolute path, not a bare name resolved via PATH — the teammate is not started unwrapped; fix the launcher setting, then retry"
+	if len(*calls) != 0 || f.toastText() != want {
+		t.Fatalf("calls %q toast %q", *calls, f.toastText())
+	}
 }

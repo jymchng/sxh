@@ -331,6 +331,7 @@ func launch(o *options) int {
 		// A daemon older than this sxh restarts in place on its new
 		// binary, keeping its sockets (attached clients carry on).
 		Upgrade: true, Version: version.String(),
+		ProcessWrapper: config.ProcessWrapperSetting(o.config),
 	}
 	if err := daemonlink.EnsureDaemon(ctx, start); err != nil {
 		fmt.Fprintln(os.Stderr, "sxh:", err)
