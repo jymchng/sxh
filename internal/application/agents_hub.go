@@ -158,6 +158,16 @@ func (m *AgentsModule) factsOf(ctx context.Context, s *session.Session, d *hubDa
 		f.Removed = err != nil || !ok || !b.CreatedAt.After(at)
 	}
 	f.Intent = d.intents[s.ID]
+	if e := s.Metadata[session.MetaStartError]; e != "" && d.latest[s.ID].TurnID == "" && f.QueuedTurns == 0 && !f.ActiveTurn {
+		if _, ran := d.shells[s.ID]; !ran {
+			// `sxh --bg` refused the command line (OWN-050): failed
+			// until the session runs something.
+			f.StartError, f.StartPrompt = e, s.Metadata[session.MetaStartPrompt]
+			if f.Intent == "" {
+				f.Intent = oneLine(f.StartPrompt, intentMax)
+			}
+		}
+	}
 	if f.ActiveTurn && d.results {
 		f.Prompt = m.turnPrompt(ctx, f.TurnID)
 	}

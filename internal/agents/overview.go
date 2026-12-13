@@ -155,6 +155,11 @@ type Facts struct {
 	// ShellJob: the session was created for one shell job (session
 	// metadata shell_job).
 	ShellJob bool
+	// StartError: `sxh --bg` refused the session's command line before
+	// it started (session metadata start_error, owner decision OWN-050)
+	// and the session has run nothing since; StartPrompt is the prompt
+	// it was given. The status is failed and the activity the detail.
+	StartError, StartPrompt string
 	// Cleared: a /clear replaced the session (metadata cleared_to) and
 	// it ran nothing since; hubs do not list it. ClearedFrom: the
 	// session is the one a /clear started (metadata cleared_from).
@@ -257,6 +262,12 @@ type OverviewEntry struct {
 	// attached to it, that ran nothing since (feature overview_removed):
 	// hubs do not list it; it stays resumable.
 	Removed bool `json:"removed,omitempty"`
+	// StartError is the detail of a background session that failed
+	// before it started (`exit 1 before init — error: unknown option
+	// '--hard-fail'`; feature session_start_error); StartPrompt the
+	// prompt it was given, which a resume from an agents view runs.
+	StartError  string `json:"start_error,omitempty"`
+	StartPrompt string `json:"start_prompt,omitempty"`
 }
 
 // NeedsInput reports a pending approval or interaction.
@@ -273,6 +284,8 @@ func (f Facts) OverviewStatus() string {
 		return OverviewRunning
 	case f.QueuedTurns > 0:
 		return OverviewQueued
+	case f.StartError != "":
+		return OverviewFailed
 	case f.Shell != nil:
 		switch f.Shell.State {
 		case ShellRunning:
@@ -345,6 +358,10 @@ func (f Facts) Activity() string {
 	case OverviewQueued:
 		return "queued"
 	case OverviewFailed:
+		if f.StartError != "" {
+			// Claude Code's agents view: the job's detail as it is.
+			return f.StartError
+		}
 		msg := f.TurnError
 		if i := strings.IndexByte(msg, '\n'); i >= 0 {
 			msg = msg[:i]
@@ -470,6 +487,10 @@ func BuildOverview(facts []Facts) []OverviewEntry {
 			LastActivityAt: f.lastActivity(), CreatedAt: f.CreatedAt, UpdatedAt: f.UpdatedAt,
 			Shell: f.Shell, HubHolder: f.HubHolder, ShellJob: f.ShellJob, Intent: f.Intent,
 			Cleared: f.Cleared, ClearedFrom: f.ClearedFrom, Removed: f.Removed,
+			StartError: f.StartError,
+		}
+		if f.StartError != "" {
+			e.StartPrompt = f.StartPrompt
 		}
 		if a.total == 0 {
 			e.SubtreeUsage = f.Usage
@@ -481,6 +502,9 @@ func BuildOverview(facts []Facts) []OverviewEntry {
 			e.Error, e.ErrorCode, e.Retryable = f.TurnError, f.TurnErrorCode, f.TurnRetryable
 			if f.Shell != nil && f.Shell.State == ShellFailed {
 				e.Error, e.ErrorCode, e.Retryable = f.Shell.Activity(), "", false
+			}
+			if f.StartError != "" {
+				e.Error, e.ErrorCode, e.Retryable = f.StartError, "", false
 			}
 		}
 		out = append(out, e)

@@ -149,6 +149,12 @@ type OverviewEntry struct {
 	// ShellJob: the session was created for one shell job
 	// (SessionShell with Job; feature shell_terminal).
 	ShellJob bool `json:"shell_job,omitempty"`
+	// StartError: the background session failed before it started, with
+	// this detail (`exit 1 before init — error: unknown option '<flag>'`;
+	// feature session_start_error); StartPrompt is the prompt it was
+	// given.
+	StartError  string `json:"start_error,omitempty"`
+	StartPrompt string `json:"start_prompt,omitempty"`
 }
 
 // OverviewShell is a session's shell job in session.overview: State is

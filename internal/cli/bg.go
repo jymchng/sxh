@@ -38,14 +38,16 @@ const (
 // `state` "working" or "stopped", `status` "busy", "waiting" or "idle",
 // and `waitingFor` what a waiting session waits for (jsonStatus).
 type AgentSession struct {
-	PID       int    `json:"pid"`
+	// PID and Status are left out for a session that failed before it
+	// started, as Claude Code lists its failed job.
+	PID       int    `json:"pid,omitempty"`
 	ID        string `json:"id"`
 	Cwd       string `json:"cwd"`
 	Kind      string `json:"kind"`
 	StartedAt int64  `json:"startedAt"`
 	SessionID string `json:"sessionId"`
 	Name      string `json:"name"`
-	Status    string `json:"status"`
+	Status    string `json:"status,omitempty"`
 	State     string `json:"state"`
 	// WaitingFor is left out unless the status is "waiting", as Claude
 	// Code leaves out an undefined waitingFor.
@@ -170,6 +172,12 @@ func agentSessions(ctx context.Context, c *client.Client, all bool, cwd string) 
 	for _, e := range entries {
 		bg := bgState[e.SessionID]
 		switch {
+		case e.StartError != "":
+			// Failed before it started (OWN-050): Claude Code lists its
+			// failed job with --all only.
+			if !all {
+				continue
+			}
 		case activeEntry(e), bg == BackgroundRunning:
 		case all && bg == BackgroundStopped:
 		default:
@@ -188,6 +196,9 @@ func agentSessions(ctx context.Context, c *client.Client, all bool, cwd string) 
 		}
 		if e.Status == "stopped" || e.SessionStatus == "COMPLETED" || bg == BackgroundStopped {
 			s.State = "stopped"
+		}
+		if e.StartError != "" {
+			s.State, s.Status, s.WaitingFor, s.PID = "failed", "", "", 0
 		}
 		out = append(out, s)
 	}
@@ -318,6 +329,10 @@ func logsCmd(ctx context.Context, c *client.Client, w io.Writer, p *cmdline.Pars
 	e, err := MatchSession(ctx, c, p.Args[0], true)
 	if err != nil {
 		return err
+	}
+	if e.StartError != "" {
+		// Nothing ran: Claude Code has no process to read the logs of.
+		return plainf("Couldn't read logs for %s — session not found — it may have already ended", p.Args[0])
 	}
 	text, err := c.SessionExport(ctx, e.SessionID, client.ExportOptions{Format: "text"})
 	if err != nil {
@@ -607,14 +622,28 @@ func respawnRun(p *cmdline.Parsed) int {
 // ResolveSession resolves the <id|name> of `sxh attach` to a session
 // id (see MatchSession). Without a daemon no session matches.
 func ResolveSession(ctx context.Context, arg string) (string, error) {
+	sid, _, err := ResolveSessionStart(ctx, arg)
+	return sid, err
+}
+
+// ResolveSessionStart is ResolveSession that also returns the detail
+// of a background session that failed before it started (OWN-050; ""
+// otherwise): `sxh attach` refuses it as Claude Code does.
+func ResolveSessionStart(ctx context.Context, arg string) (sid, startError string, err error) {
 	c, err := connect(ctx)
 	if err != nil {
-		return "", noMatch(arg, true)
+		return "", "", noMatch(arg, true)
 	}
 	defer c.Close()
 	e, err := MatchSession(ctx, c, arg, true)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	return e.SessionID, nil
+	return e.SessionID, e.StartError, nil
+}
+
+// StartFailedText is Claude Code's refusal to attach to a background
+// session that failed before it started.
+func StartFailedText(short, detail string) string {
+	return "Session " + short + " can't start — " + detail
 }

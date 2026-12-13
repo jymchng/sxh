@@ -125,6 +125,16 @@ const (
 	// (session.shell {async, job}; Claude Code's `!` job of the agents
 	// view): session.overview reports it as shell_job.
 	MetaShellJob = "shell_job"
+	// MetaStartError is set by `sxh --bg` when the command line has an
+	// option the session program refuses (owner decision OWN-050): as in
+	// Claude Code, the background session is created and failed before
+	// it started, with the detail `exit 1 before init — error: unknown
+	// option '<flag>'`. MetaStartPrompt keeps the prompt it was given.
+	// While the session has run nothing, session.overview reports it as
+	// failed with start_error, and its jobs/<short>/state.json says
+	// failed (feature session_start_error).
+	MetaStartError  = "start_error"
+	MetaStartPrompt = "start_prompt"
 )
 
 // Named reports whether the session's name is a real one: set by the

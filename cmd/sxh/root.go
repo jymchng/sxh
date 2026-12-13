@@ -13,6 +13,7 @@ import (
 	"github.com/sxh-io/sxh/internal/cli"
 	"github.com/sxh-io/sxh/internal/cli/cmdline"
 	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/runtimedir"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/version"
 )
@@ -58,6 +59,13 @@ func dispatch(args []string) int {
 		return exitError
 	}
 	p, err := root.Parse(args)
+	startErr, startText := "", ""
+	if rest, detail, ok := bgStartFailure(root, args, err); ok {
+		// `sxh --bg` with an option the session program refuses: the
+		// session is created and failed before it started (OWN-050).
+		startErr, startText = detail, err.Error()
+		p, err = root.Parse(rest)
+	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err.Error())
 		return exitError
@@ -68,6 +76,7 @@ func dispatch(args []string) int {
 			return code
 		}
 		o.bgExec = bgx
+		o.bgStartError, o.bgStartErrText = startErr, startText
 		if code, done := removedWord(o, isatty.IsTerminal(os.Stdout.Fd())); done {
 			return code
 		}
@@ -253,10 +262,16 @@ func attachCommand() *cmdline.Command {
 				return exitError
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-			sid, err := cli.ResolveSession(ctx, p.Args[0])
+			sid, startErr, err := cli.ResolveSessionStart(ctx, p.Args[0])
 			cancel()
 			if err != nil {
 				fmt.Fprintln(os.Stderr, err)
+				return exitError
+			}
+			if startErr != "" {
+				// Failed before it started (OWN-050): Claude Code
+				// refuses to attach.
+				fmt.Fprintln(os.Stderr, cli.StartFailedText(runtimedir.SessionShort(sid), startErr))
 				return exitError
 			}
 			o, err := optionsOf(p.WithParent(), os.Stdout)

@@ -24,6 +24,9 @@ func background(ctx context.Context, link daemonlink.Link, caps daemonlink.Capab
 	if o.bgExec != nil {
 		return backgroundExec(ctx, link, caps, o, workspace, stdout, stderr)
 	}
+	if o.bgStartError != "" {
+		return backgroundStartFailed(ctx, link, caps, o, workspace, stdout, stderr)
+	}
 	sel := selection{cont: o.cont, resume: o.resume.set, id: o.resume.val, name: o.name, workspace: workspace,
 		fork: o.forkSession, worktree: o.worktree.set, worktreeName: o.worktree.val, gate: caps.Gate, untrustedOK: o.ignoreTrust}
 	if sel.resume && sel.id == "" {
@@ -76,8 +79,23 @@ func background(ctx context.Context, link daemonlink.Link, caps daemonlink.Capab
 			return exitError
 		}
 	}
-	fmt.Fprint(stdout, backgroundedText(runtimedir.SessionShort(sid)))
+	fmt.Fprint(stdout, backgroundedLines(runtimedir.SessionShort(sid), prompt == ""))
 	return exitOK
+}
+
+// idleSuffix follows the id when --bg was given no prompt (Claude Code
+// 2.1.346: `backgrounded · <id> (idle — send a prompt to start)`).
+const idleSuffix = " (idle — send a prompt to start)"
+
+// backgroundedLines is backgroundedText for a session `sxh --bg`
+// started; idle: it was given no prompt.
+func backgroundedLines(short string, idle bool) string {
+	text := backgroundedText(short)
+	if idle {
+		head, rest, _ := strings.Cut(text, "\n")
+		text = head + idleSuffix + "\n" + rest
+	}
+	return text
 }
 
 // backgroundedText is what --bg prints, Claude Code's lines.

@@ -285,6 +285,12 @@ func (m *Module) writeJobState(ctx context.Context, sessionID string, turnStarte
 		st.State, st.Tempo = jobstate.Stopped, jobstate.TempoIdle
 	default:
 		switch {
+		case lt == nil && sess.Metadata[session.MetaStartError] != "":
+			// `sxh --bg` refused the command line before the session
+			// started (OWN-050): Claude Code's job that failed before
+			// init, with the detail as it was given.
+			st.State, st.Tempo = jobstate.Failed, jobstate.TempoIdle
+			st.Detail = jobstate.Clip(sess.Metadata[session.MetaStartError], jobstate.TextMax)
 		case lt == nil:
 			// No prompt yet: the session waits for its user.
 			st.State, st.Tempo = jobstate.Blocked, jobstate.TempoBlocked
@@ -349,6 +355,8 @@ func (m *Module) writeJobState(ctx context.Context, sessionID string, turnStarte
 		}
 		_ = json.Unmarshal([]byte(raw), &c)
 		st.Intent = clip(c.Text, 200)
+	} else if p := sess.Metadata[session.MetaStartPrompt]; p != "" {
+		st.Intent = clip(p, 200)
 	}
 	if sess.Metadata[session.MetaShellJob] == "1" {
 		st.Template = "exec"
