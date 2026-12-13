@@ -40,7 +40,12 @@ func restrictiveScalar(path string, v any) bool {
 	case "enforceAvailableModels", "permissions.blockReadsOutsideWorkingDirectories", "permissions.blockWritesOutsideWorkingDirectories", "autoMode.classifyAllShell",
 		"permissions.denyInsteadOfPrompting", "sandbox.enabled":
 		return v == true
-	case "useAutoModeDuringPlan", "enableArtifact", "enableWorkflows":
+	case "useAutoModeDuringPlan", "enableArtifact", "enableWorkflows",
+		// The sandbox switches whose false is the restrictive value
+		// (Claude Code's sandbox lock family, config.RepairManagedSandbox).
+		"sandbox.allowUnsandboxedCommands", "sandbox.autoAllowBashIfSandboxed", "sandbox.enableWeakerNestedSandbox",
+		"sandbox.allowNestedUserNamespaces", "sandbox.allowNewRepositories", "sandbox.enableWeakerNetworkIsolation",
+		"sandbox.allowAppleEvents", "sandbox.network.allowAllUnixSockets", "sandbox.network.allowLocalBinding":
 		return v == false
 	}
 	switch {
