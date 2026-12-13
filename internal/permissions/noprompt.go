@@ -86,6 +86,9 @@ func (s *Service) refuseWithoutPrompt(ctx context.Context, req tools.CheckReques
 // directories (shellInsideWriteReason), else Claude Code's generic
 // question.
 func askMessage(q Query, v Verdict) string {
+	if mcpSkillCall(q) && v.Reason != MCPSkillPlanReason(q.MCPSkill.Name) {
+		return MCPSkillNeedsApproval(q.MCPSkill)
+	}
 	if genericReason(v.Reason) {
 		if isShellTool(q.Effects) {
 			if why := shellInsideWriteReason(q); why != "" {

@@ -251,8 +251,10 @@ type eventSub struct {
 	// offersPoll: the event type also lists poll (the hint of a push
 	// subscription that kept failing).
 	offersPoll bool
-	// schemas are the descriptor's schemas when it was subscribed to.
+	// schemas are the descriptor's schemas when it was subscribed to;
+	// headers its arguments marked with x-mcp-header.
 	schemas  string
+	headers  []mcp.HeaderParam
 	deadline time.Time
 	resumed  bool
 	cancel   context.CancelFunc
@@ -324,7 +326,10 @@ func (m *Module) events() *eventsState {
 		subs: map[string]*eventSub{}, unread: map[string][]unreadItem{}, bytes: map[string]int{},
 		noticed: map[string]bool{}, empty: map[string]int{}, cursors: map[string]heldCursor{},
 	})
-	return s.(*eventsState)
+	st := s.(*eventsState)
+	// The cursors held across restarts (mcp_events_cursors.go).
+	m.loadEventCursors(st)
+	return st
 }
 
 // ---- gates ----
@@ -521,12 +526,15 @@ func (m *Module) listServer(ctx context.Context, workspace, server string) ([]mc
 	if err != nil {
 		return nil, err
 	}
-	types, left, err := c.ListEvents(lctx)
+	types, left, badHeaders, err := c.ListEvents(lctx)
 	if err != nil {
 		return nil, err
 	}
 	if left > 0 {
 		m.app.Logger().Warn("extensions: events/list: left out unreadable, oversized or like-named entries", "server", server, "left_out", left, "kept", len(types))
+	}
+	if badHeaders > 0 {
+		m.app.Logger().Warn(fmt.Sprintf("extensions: events/list: left out %d event types whose x-mcp-header annotations are invalid", badHeaders), "server", server, "kept", len(types))
 	}
 	return types, nil
 }
@@ -677,7 +685,12 @@ func (t *mcpEventsTool) subscribe(ctx context.Context, cc tools.CallContext, in 
 		taskID: domain.NewID(taskIDPrefix), sessionID: cc.SessionID, workspace: t.workspace,
 		server: in.Server, event: in.Event, description: in.Description, args: in.Arguments, delivery: delivery,
 		offersPoll: et.Offers(mcp.DeliveryPoll), schemas: string(et.InputSchema) + "\x00" + string(et.PayloadSchema),
-		seen: map[string]bool{},
+		headers: et.Headers, seen: map[string]bool{},
+	}
+	// Claude Code 2.1.346: a marked argument whose value no header can
+	// carry stops the request before it is sent.
+	if _, err := mcp.ParamHeaders(et.Headers, in.Arguments); err != nil {
+		return eventsError("%s", err.Error())
 	}
 	if in.TimeoutMs > 0 {
 		sub.deadline = time.Now().Add(time.Duration(in.TimeoutMs) * time.Millisecond)
@@ -699,13 +712,17 @@ func (t *mcpEventsTool) subscribe(ctx context.Context, cc tools.CallContext, in 
 		st.mu.Unlock()
 		return eventsError("%s", eventsNoneForNow)
 	}
-	if held, ok := st.cursors[sub.key()]; ok && time.Since(held.at) <= eventsResume {
-		c := held.cursor
+	_, held := st.cursors[sub.key()]
+	if h, ok := st.cursors[sub.key()]; ok && time.Since(h.at) <= eventsResume {
+		c := h.cursor
 		sub.cursor, sub.resumed = &c, true
 	}
 	delete(st.cursors, sub.key())
 	st.subs[sub.taskID] = sub
 	st.mu.Unlock()
+	if held {
+		m.saveEventCursors()
+	}
 
 	rctx, cancel := context.WithCancel(context.Background())
 	sub.cancel = cancel
@@ -804,6 +821,7 @@ func (t *readNotificationsTool) Execute(ctx context.Context, _ json.RawMessage) 
 	now := time.Now()
 	n := 0
 	var gaps []*eventSub
+	held := false
 	seenSub := map[*eventSub]bool{}
 	for _, it := range items {
 		if it.event {
@@ -815,6 +833,7 @@ func (t *readNotificationsTool) Execute(ctx context.Context, _ json.RawMessage) 
 		it.sub.mu.Lock()
 		if it.cursor != nil && !it.sub.noResume {
 			st.cursors[it.sub.key()] = heldCursor{cursor: *it.cursor, at: now}
+			held = true
 		}
 		if !seenSub[it.sub] {
 			seenSub[it.sub] = true
@@ -827,6 +846,9 @@ func (t *readNotificationsTool) Execute(ctx context.Context, _ json.RawMessage) 
 		it.sub.mu.Unlock()
 	}
 	st.mu.Unlock()
+	if held {
+		t.m.saveEventCursors()
+	}
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "MCP events · id: %s · origin: mcp_server · %s\n", domain.NewID("mcpn"), now.UTC().Format(time.RFC3339))
@@ -926,12 +948,17 @@ func (m *Module) eventsDropSession(sessionID string) {
 	delete(st.bytes, sessionID)
 	delete(st.noticed, sessionID)
 	delete(st.empty, sessionID)
+	dropped := false
 	for k := range st.cursors {
 		if strings.HasPrefix(k, sessionID+"\x00") {
 			delete(st.cursors, k)
+			dropped = true
 		}
 	}
 	st.mu.Unlock()
+	if dropped {
+		m.saveEventCursors()
+	}
 	for _, s := range subs {
 		s.mu.Lock()
 		s.stopNotice = "\x00"

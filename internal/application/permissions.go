@@ -400,11 +400,17 @@ func (s *Services) applyGrantOption(ctx context.Context, p *permission.Request, 
 		if err != nil {
 			return err
 		}
-		if _, _, err := s.SettingsUpdate(ctx, SettingsUpdateRequest{SessionID: p.SessionID, Scope: string(settings.ScopeLocal),
+		// "Allow this version" of an MCP skill saves to the user
+		// settings (Claude Code's destination userSettings).
+		scope := settings.ScopeLocal
+		if opt.Scope == permissions.ScopeUser {
+			scope = settings.ScopeUser
+		}
+		if _, _, err := s.SettingsUpdate(ctx, SettingsUpdateRequest{SessionID: p.SessionID, Scope: string(scope),
 			Key: settings.KeyAllow, Op: string(settings.OpAdd), Value: raw, By: by}); err != nil {
 			return err
 		}
-		s.log.Info("permissions: rule saved to the local settings", "rules", opt.SettingsRules, "by", by, "session", p.SessionID)
+		s.log.Info("permissions: rule saved to the settings", "scope", string(scope), "rules", opt.SettingsRules, "by", by, "session", p.SessionID)
 	}
 	if opt.AddDir != "" {
 		// A directory that is a working directory already (Claude Code

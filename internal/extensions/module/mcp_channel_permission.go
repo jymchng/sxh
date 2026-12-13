@@ -16,7 +16,9 @@ import (
 	"github.com/sxh-io/sxh/internal/extensions"
 	"github.com/sxh-io/sxh/internal/mcp"
 	"github.com/sxh-io/sxh/internal/mods/events"
+	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/toolnames"
+	"github.com/sxh-io/sxh/internal/tools"
 )
 
 // Channel permission relay (Claude Code 2.1.337, bundle kKl, EKl, the
@@ -285,13 +287,39 @@ func relayServerSource(c mcp.ServerConfig) string {
 }
 
 // relaySkillFields adds Claude Code's fields of an MCP skill's prompt
-// to a request. Claude Code's mcp_skill.version is the hash of the
-// skill's files an approval is saved for; sxh saves no approval per
-// version, so the field is absent.
-func relaySkillFields(params map[string]any, skill extensions.Skill, server mcp.ServerConfig) {
+// to a request (`Xje`): mcp_skill.version is the version an approval is
+// for (mcp.SkillVersion, OWN-045), and the description is the prompt's
+// (`uos`: "This skill can direct sxh to run code. …"). ms is the skill
+// as the permission check saw it (nil when unknown).
+func relaySkillFields(params map[string]any, skill extensions.Skill, server mcp.ServerConfig, ms *tools.MCPSkill) {
 	params["tool_kind"] = "mcp_skill"
 	params["mcp_server"] = map[string]any{"name": relayDescription(skill.MCPServer), "source": relayServerSource(server)}
-	params["mcp_skill"] = map[string]any{"name": relayDescription(skill.Name)}
+	fields := map[string]any{"name": relayDescription(skill.Name)}
+	if ms != nil {
+		fields["version"] = ms.Version
+		if ms.URI != "" {
+			fields["uri"] = ms.URI
+		}
+		params["description"] = relayDescription(permissions.MCPSkillRelayDescription(ms))
+	}
+	params["mcp_skill"] = fields
+}
+
+// relayCheckedSkill returns the MCP skill a prompt's check saw (the
+// approval's about.mcp_skill), else the skill as its server serves it
+// now.
+func (m *Module) relayCheckedSkill(ctx context.Context, snap *snapshot, approvalID string, skill extensions.Skill) *tools.MCPSkill {
+	if d := m.app.ApprovalDetail(ctx, approvalID); d != nil && len(d.About) > 0 {
+		var ab tools.About
+		if json.Unmarshal(d.About, &ab) == nil && ab.MCPSkill != nil {
+			return ab.MCPSkill
+		}
+	}
+	entry, ok := m.mcpSkillEntry(snap, skill.MCPServer, skill.MCPURI)
+	if !ok {
+		return nil
+	}
+	return &tools.MCPSkill{Name: skill.Name, Server: skill.MCPServer, URI: entry.URI, Version: mcp.SkillVersion(skill.MCPServer, entry), Files: len(entry.Files)}
 }
 
 // relayServers lists the session's servers that may answer a prompt;
@@ -368,7 +396,7 @@ func (m *Module) relayPermission(ctx context.Context, snap *snapshot, sessionID,
 	}
 	if isMCPSkill {
 		e, _ := snap.server(skill.MCPServer)
-		relaySkillFields(params, skill, e.cfg)
+		relaySkillFields(params, skill, e.cfg, m.relayCheckedSkill(ctx, snap, approvalID, skill))
 	}
 	for _, s := range servers {
 		if !m.pool.Notify(snap.key, s, mcp.MethodChannelPermissionRequest, params) {

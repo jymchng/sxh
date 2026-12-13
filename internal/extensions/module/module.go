@@ -75,6 +75,9 @@ func init() {
 
 // Module is the extensions application module.
 type Module struct {
+	// checkedSkills keeps the version of the MCP skill each Skill
+	// call's permission check saw (mcp_skill_version.go).
+	checkedSkills checkedSkills
 	// setupContext holds the Setup hooks' context of a session until
 	// its next turn (setup_hooks.go).
 	setupContext map[string]string

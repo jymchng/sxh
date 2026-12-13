@@ -299,3 +299,30 @@ func TestPoolKeepsSkills(t *testing.T) {
 		t.Fatalf("ReadSkill = %q, %v", md, err)
 	}
 }
+
+// OWN-045: an MCP skill's version is Claude Code's `tWe`: the SHA-256 of
+// the length-prefixed (in UTF-8 bytes) server name, SKILL.md address
+// and files (address, digest) sorted by the bytes of the address,
+// whatever order the server lists them in.
+func TestSkillVersion(t *testing.T) {
+	e := SkillEntry{URI: "skill://docs/greet/SKILL.md", Files: []SkillFile{
+		{URI: "skill://docs/greet/z.txt", Digest: "sha256:" + strings.Repeat("b", 64)},
+		{URI: "skill://docs/greet/SKILL.md", Digest: "sha256:" + strings.Repeat("a", 64)},
+		{URI: "skill://docs/greet/é.md", Digest: "sha256:" + strings.Repeat("c", 64)},
+	}}
+	const want = "sha256:8f06fd8c557f7b91a61a78b04cd3fd0b45bf8b44a6ade32b72dab6473ae775b7"
+	if got := SkillVersion("docs", e); got != want {
+		t.Fatalf("version = %s", got)
+	}
+	e.Files[0], e.Files[2] = e.Files[2], e.Files[0]
+	if got := SkillVersion("docs", e); got != want {
+		t.Fatalf("order changed the version: %s", got)
+	}
+	if SkillVersion("docs2", e) == want {
+		t.Fatal("the server name is not in the version")
+	}
+	e.Files[1].Digest = "sha256:" + strings.Repeat("d", 64)
+	if SkillVersion("docs", e) == want {
+		t.Fatal("a file's digest is not in the version")
+	}
+}

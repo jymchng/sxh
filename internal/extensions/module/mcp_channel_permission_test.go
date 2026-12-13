@@ -7,6 +7,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/extensions"
 	"github.com/sxh-io/sxh/internal/mcp"
+	"github.com/sxh-io/sxh/internal/tools"
 )
 
 // TestRelaySkillFields: the request of an MCP skill's prompt names the
@@ -15,9 +16,19 @@ import (
 // for a plugin's server, else the definition's scope.
 func TestRelaySkillFields(t *testing.T) {
 	params := map[string]any{"request_id": "abcde"}
-	relaySkillFields(params, extensions.Skill{Name: "docs:greet-user", MCPServer: "docs"}, mcp.ServerConfig{Name: "docs", Scope: mcp.ScopeUser})
+	relaySkillFields(params, extensions.Skill{Name: "docs:greet-user", MCPServer: "docs"}, mcp.ServerConfig{Name: "docs", Scope: mcp.ScopeUser}, nil)
 	got, _ := json.Marshal(params)
 	if want := `{"mcp_server":{"name":"docs","source":"user"},"mcp_skill":{"name":"docs:greet-user"},"request_id":"abcde","tool_kind":"mcp_skill"}`; string(got) != want {
+		t.Errorf("params = %s", got)
+	}
+	// OWN-045: with the version the check saw, mcp_skill.version and the
+	// description of Claude Code's `uos`.
+	params = map[string]any{"request_id": "abcde"}
+	ver := "sha256:" + strings.Repeat("ab", 32)
+	relaySkillFields(params, extensions.Skill{Name: "docs:greet-user", MCPServer: "docs"}, mcp.ServerConfig{Name: "docs", Scope: mcp.ScopeUser},
+		&tools.MCPSkill{Name: "docs:greet-user", Server: "docs", Version: ver, URI: "skill://docs/greet-user/SKILL.md", Changed: true})
+	got, _ = json.Marshal(params)
+	if want := `{"description":"Skill changed. This skill can direct sxh to run code. Its provider can change it at any time. Version sha256:abababab…, from the MCP server \"docs\".","mcp_server":{"name":"docs","source":"user"},"mcp_skill":{"name":"docs:greet-user","uri":"skill://docs/greet-user/SKILL.md","version":"` + ver + `"},"request_id":"abcde","tool_kind":"mcp_skill"}`; string(got) != want {
 		t.Errorf("params = %s", got)
 	}
 	for _, c := range []struct {

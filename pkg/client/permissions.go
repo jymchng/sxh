@@ -27,6 +27,9 @@ const (
 	ScopeSession   = "session"
 	ScopeWorkspace = "workspace"
 	ScopeLocal     = "local"
+	// ScopeUser saves the answer's rule to the user settings (an MCP
+	// skill's "Allow this version").
+	ScopeUser = "user"
 )
 
 // RuleSpec names the patterns of a permission rule.
@@ -56,6 +59,23 @@ type GrantOption struct {
 type ToolAbout struct {
 	Name        string `json:"name"`
 	Description string `json:"description,omitempty"`
+	// MCPSkill is set on a Skill call of a skill an MCP server serves:
+	// an approval is for this version only (feature
+	// mcp_skill_versions).
+	MCPSkill *MCPSkillAbout `json:"mcp_skill,omitempty"`
+}
+
+// MCPSkillAbout is the MCP skill a prompt is about.
+type MCPSkillAbout struct {
+	Name        string `json:"name"`
+	Server      string `json:"server"`
+	URI         string `json:"uri,omitempty"`
+	Version     string `json:"version"`
+	Files       int    `json:"files"`
+	Description string `json:"description,omitempty"`
+	ServerRule  string `json:"server_rule,omitempty"`
+	Source      string `json:"source,omitempty"`
+	Changed     bool   `json:"changed,omitempty"`
 }
 
 // Approval is an approval request with its prompt details.

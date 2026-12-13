@@ -383,6 +383,11 @@ func (m *Module) resolveMCPSkill(ctx context.Context, snap *snapshot, sk extensi
 	if entry == nil {
 		return sk, fmt.Errorf("This skill is no longer available from MCP server %q in this session. %s", sk.MCPServer, mcpSkillUnavailable)
 	}
+	// OWN-045: in a Skill call, the version served now must be the one
+	// the call's permission check saw (and the person approved).
+	if err := m.checkMCPSkillVersion(ctx, sk.Name, sk.MCPServer, *entry); err != nil {
+		return sk, err
+	}
 	notLoaded := fmt.Sprintf("The skill %q from MCP server %q was not loaded", entry.Name, sk.MCPServer)
 	text, err := m.pool.ReadSkill(ctx, snap.key, sk.MCPServer, *entry)
 	var le *mcp.SkillLoadError

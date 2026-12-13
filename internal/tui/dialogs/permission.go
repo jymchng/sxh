@@ -157,6 +157,11 @@ func NewPermission(env Env, a *state.Approval, o PermissionOptions) *Permission 
 		p.sel.Inert = !o.CanApprove
 		return p
 	}
+	if mcpSkillOf(a) != nil {
+		p.sel = NewSelect(mcpSkillOptions(a))
+		p.sel.Inert = !o.CanApprove
+		return p
+	}
 	opts := []Option{{Label: "Yes", Value: "yes"}}
 	if a.Tool == "Workflow" {
 		opts[0].Label = "Yes, run it" // Claude Code's workflow prompt
@@ -658,6 +663,9 @@ func (p *Permission) View(env Env, w, h int) []string {
 	}
 	if a.Tool == worktreeTrustTool {
 		return p.viewWorktreeTrust(env, a, w, h)
+	}
+	if mcpSkillOf(a) != nil {
+		return p.viewMCPSkill(env, a, w, h)
 	}
 	sp := describe(a, p.args(env, a))
 	if a.OutsideReadsChoice() {

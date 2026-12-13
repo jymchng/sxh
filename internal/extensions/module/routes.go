@@ -143,6 +143,11 @@ var Features = []string{
 	// (SEP-3415 events; OWN-043). mcp_tool_schema_reduced: MCP tool
 	// definitions over the context window are cut down (S346-05).
 	FeatureMCPEvents, "mcp_tool_schema_reduced",
+	// mcp_skill_versions: a skill an MCP server serves is approved per
+	// version (OWN-045). mcp_event_headers: x-mcp-header arguments go
+	// as Mcp-Param-* headers. mcp_event_cursor_file: subscription
+	// cursors kept in mcp-event-cursors.json across restarts.
+	"mcp_skill_versions", "mcp_event_headers", "mcp_event_cursor_file",
 }
 
 // MethodMCPResetChoices removes the stored approvals and rejections of

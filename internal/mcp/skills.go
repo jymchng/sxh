@@ -18,6 +18,8 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"sort"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 )
@@ -324,4 +326,26 @@ func (c *Client) ReadSkillMD(ctx context.Context, e SkillEntry) (string, error) 
 		return "", &SkillLoadError{Reason: "digest_mismatch"}
 	}
 	return string(data), nil
+}
+
+// SkillVersion is the version an approval of an MCP skill is for
+// (Claude Code 2.1.337 `tWe`): "sha256:" and the hex SHA-256 of the
+// length-prefixed ("<bytes>:<text>") list of the server's name, the
+// SKILL.md address, then each listed file's address and digest, the
+// files sorted by the bytes of their address.
+func SkillVersion(server string, e SkillEntry) string {
+	files := append([]SkillFile(nil), e.Files...)
+	sort.SliceStable(files, func(i, j int) bool { return files[i].URI < files[j].URI })
+	parts := []string{server, e.URI}
+	for _, f := range files {
+		parts = append(parts, f.URI, f.Digest)
+	}
+	var b strings.Builder
+	for _, p := range parts {
+		b.WriteString(strconv.Itoa(len(p)))
+		b.WriteByte(':')
+		b.WriteString(p)
+	}
+	sum := sha256.Sum256([]byte(b.String()))
+	return "sha256:" + hex.EncodeToString(sum[:])
 }

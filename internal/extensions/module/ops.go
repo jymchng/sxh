@@ -399,6 +399,13 @@ func (m *Module) renderOne(ctx context.Context, sessionID, name, arguments strin
 		out.Notice = m.bundledNotice(ctx, sessionID, snap, e.skill.Name)
 	case e.skill != nil:
 		if e.skill.MCPServer != "" {
+			if entry, ok := m.mcpSkillEntry(snap, e.skill.MCPServer, e.skill.MCPURI); ok {
+				// Claude Code `Zgc`: a deny rule on the Skill tool or on
+				// the skill's server also stops a line the user types.
+				if why := m.mcpSkillTypedDenial(ctx, sessionID, e.skill.Name, e.skill.MCPServer, mcp.SkillVersion(e.skill.MCPServer, entry)); why != "" {
+					return dto.CommandRender{}, conflict("%s", why)
+				}
+			}
 			sk, err := m.resolveMCPSkill(ctx, snap, *e.skill)
 			if err != nil {
 				return dto.CommandRender{}, conflict("%v", err)
