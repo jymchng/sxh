@@ -76,6 +76,9 @@ const (
 	envDisableInterleaved       = "DISABLE_INTERLEAVED_THINKING"
 	envThinkingDisplayUpdates   = "CLAUDE_CODE_THINKING_DISPLAY_UPDATES"
 	envInlineTools              = "CLAUDE_CODE_INLINE_TOOLS"
+	// envDisableStructuredOutputs turns structured outputs off for a
+	// gateway that refuses them (any value, as Claude Code tests it).
+	envDisableStructuredOutputs = "CLAUDE_CODE_DISABLE_STRUCTURED_OUTPUTS"
 	// envBetas is Claude Code's ANTHROPIC_BETAS: comma-separated beta
 	// names added to every request, after context-management (probe
 	// 2026-12-13, captures/cc-2.1.346/auth-and-betas).
@@ -271,6 +274,15 @@ var healableBetas = []string{
 	betaMidConvToolChanges, betaInlineTools, betaPerTurnControl, betaMidConvSystemClear,
 	betaThinkingTokenCount, betaEffort, betaDangerousToolUse,
 	betaThinkingDisplayUpdates, betaThinkingBindingControls, betaFallbackCredit, betaAFKMode,
+}
+
+// envSet reports a variable set to any non-empty value.
+func envSet(lookup func(string) (string, bool), name string) bool {
+	if lookup == nil {
+		return false
+	}
+	v, ok := lookup(name)
+	return ok && v != ""
 }
 
 // splitBetas reads a comma-separated list of beta names.

@@ -52,6 +52,7 @@ func (m *workspaceModule) notices() []agent.Notice {
 		{Kind: NoticeStyleReminder, Order: agent.NoticeOrderStyleReminder, Build: m.styleReminderNotice},
 		{Kind: NoticeNestedMemory, Order: agent.NoticeOrderNestedMemory, Build: m.nestedNotice},
 		{Kind: NoticeDate, Order: agent.NoticeOrderDate, Build: dateNotice},
+		{Kind: NoticeAutoMemory, Order: agent.NoticeOrderDate + 2, Build: m.autoMemoryNotice},
 		{Kind: NoticePastedContent, Order: agent.NoticeOrderHookPrompt - 1, Build: m.pastedContentNotice},
 	}
 }

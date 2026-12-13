@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/sxh-io/sxh/internal/credstore"
+	"github.com/sxh-io/sxh/internal/envx"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -302,7 +303,7 @@ func (sb *sandboxState) privateRoot() (string, error) {
 	sb.mu.Lock()
 	defer sb.mu.Unlock()
 	if sb.root == "" && sb.rootErr == nil {
-		dir, err := os.MkdirTemp("", "sxh-sandbox-")
+		dir, err := os.MkdirTemp(envx.SandboxTmpBase(), "sxh-sandbox-") // CLAUDE_TMPDIR (fact 16:33)
 		if err == nil {
 			err = os.Chmod(dir, 0o700)
 		}

@@ -500,7 +500,12 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	}
 	display, updates := a.resolveDisplay(req, facts, lookup)
 	a.applyEffort(&body, req, budgetMode, display)
-	if len(req.OutputSchema) > 0 {
+	// Structured outputs (Claude Code 2.1.337 `sfr`, `sUi`): not with
+	// CLAUDE_CODE_DISABLE_STRUCTURED_OUTPUTS or
+	// CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS; the request then goes out
+	// without output_config.format and without the beta, and the answer
+	// is read as the text the prompt asks for.
+	if len(req.OutputSchema) > 0 && experimental && !envSet(lookup, envDisableStructuredOutputs) {
 		if body.OutputConfig == nil {
 			body.OutputConfig = &outputConfig{}
 		}

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/memory"
@@ -161,4 +162,61 @@ func (m *workspaceModule) memoryFileHook(ctx context.Context, call *agent.ToolCa
 			res.Followup += note
 		}
 	}
+}
+
+// NoticeAutoMemory is the notice of a switched Auto-memory setting.
+const NoticeAutoMemory = "auto_memory"
+
+// autoMemoryStates holds, per session, what the model knows about the
+// Auto-memory setting: base is whether the conversation's system prompt
+// was built with the memory instructions, last the state it was last
+// told ("on" or "off"), said whether a notice was sent.
+var autoMemoryStates = struct {
+	sync.Mutex
+	m map[string]*autoMemoryState
+}{m: map[string]*autoMemoryState{}}
+
+type autoMemoryState struct {
+	base bool
+	last string
+	said bool
+}
+
+// autoMemoryNotice is Claude Code 2.1.346's note of a switched
+// Auto-memory setting (fact 02:44): a conversation that began with the
+// memory instructions is told once when the setting goes off, and once
+// when it comes back. A conversation that began without them is told
+// nothing, and neither is a subagent. announced is the state the
+// current history view last told ("" at the start and after a
+// compaction, where the system prompt is as the setting is now).
+func (m *workspaceModule) autoMemoryNotice(ctx context.Context, info agent.TurnInfo, announced string) (string, string, error) {
+	if m.s.cfg.Memory.Disabled || info.SessionID == "" || info.WorkspacePath == "" {
+		return "", announced, nil
+	}
+	if sess, err := m.s.SessionGet(ctx, info.SessionID); err != nil || sess.Config[ConfigAgentPrompt] == AgentPromptSubagent {
+		return "", announced, nil
+	}
+	cur := "off"
+	if m.s.autoMemoryEnabled(ctx, info.SessionID, info.WorkspacePath) {
+		cur = "on"
+	}
+	autoMemoryStates.Lock()
+	defer autoMemoryStates.Unlock()
+	st := autoMemoryStates.m[info.SessionID]
+	switch {
+	case st == nil && announced != "":
+		// A daemon that restarted: the history says what was told.
+		st = &autoMemoryState{base: true, last: announced, said: true}
+	case st == nil, announced == "" && st.said:
+		st = &autoMemoryState{base: cur == "on", last: cur}
+	}
+	autoMemoryStates.m[info.SessionID] = st
+	if !st.base || cur == st.last {
+		return "", announced, nil
+	}
+	st.last, st.said = cur, true
+	if cur == "off" {
+		return memory.AutoMemoryOffNotice, cur, nil
+	}
+	return memory.AutoMemoryOnNotice, cur, nil
 }

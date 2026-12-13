@@ -3,7 +3,9 @@ package main
 import "testing"
 
 // OWN-041, fact 16:34: IS_DEMO (or SXH_IS_DEMO), set to anything, is
-// demo mode: the launch asks for no folder trust.
+// demo mode: the launch asks for folder trust as usual and skips the
+// start-up steps after it (the Bypass Permissions warning, the project
+// MCP server approvals).
 func TestDemoMode(t *testing.T) {
 	t.Setenv("IS_DEMO", "")
 	t.Setenv("SXH_IS_DEMO", "")

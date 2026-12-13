@@ -66,11 +66,13 @@ func expectedSXH(claude string) string {
 		return "SXH_" + strings.TrimPrefix(claude, "_CLAUDE_CODE_")
 	case strings.HasPrefix(claude, "CLAUDE_CODE_"):
 		return "SXH_" + strings.TrimPrefix(claude, "CLAUDE_CODE_")
+	case claude == "CLAUDE_TMPDIR": // SXH_TMPDIR is CLAUDE_CODE_TMPDIR's name
+		return "SXH_SANDBOX_TMPDIR"
 	case strings.HasPrefix(claude, "CLAUDE_"):
 		return "SXH_" + strings.TrimPrefix(claude, "CLAUDE_")
 	case strings.HasPrefix(claude, "ANTHROPIC_"):
 		return "SXH_" + claude
-	case strings.HasPrefix(claude, "DISABLE_"), claude == "IS_SANDBOX", claude == "MAX_THINKING_TOKENS": // Claude Code's unprefixed switches (DISABLE_COMPACT, IS_SANDBOX)
+	case strings.HasPrefix(claude, "DISABLE_"), claude == "IS_SANDBOX", claude == "IS_DEMO", claude == "MAX_THINKING_TOKENS": // Claude Code's unprefixed switches (DISABLE_COMPACT, IS_SANDBOX)
 		return "SXH_" + claude
 	}
 	return "?"

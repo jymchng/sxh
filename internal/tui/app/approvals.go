@@ -7,6 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/state"
@@ -220,6 +221,11 @@ func waitingCount(s *state.Session) int {
 // server (LAUNCH-08).
 func (m *Model) openMCPApprovals() {
 	if !m.gate(string(daemonlink.GateMCPApproval)) {
+		return
+	}
+	if envx.Get("IS_DEMO") != "" {
+		// Demo mode skips the start-up steps (Claude Code 2.1.346,
+		// OWN-041): the servers stay unapproved; /mcp approves them.
 		return
 	}
 	gone := dismissed(m.s)

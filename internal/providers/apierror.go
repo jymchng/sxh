@@ -284,12 +284,20 @@ var (
 // credentialsRe matches a refusal that is about the credentials.
 var credentialsRe = regexp.MustCompile(`api[ _-]?key|auth|token|credential|log ?in|sign ?in|expired|revoked`)
 
-// aboutCredentials reports whether a 403 is about the key or the
-// sign-in, so fixing the key can help: an Anthropic-style body says so
-// with its error type (authentication_error; permission_error and the
-// others are not), any other body with its words.
+// aboutCredentials reports whether a 403 gets the advice to fix the
+// key. Claude Code 2.1.346 leaves it out for one kind of answer only, a
+// Messages API body of type permission_error (a blocked IP address, a
+// permission the key lacks); any other 403 of the Messages API, a plain
+// text one and a body of another type included, still reads "Failed to
+// authenticate. API Error: 403 …" (live,
+// captures/cc-2.1.346/api-refusals). Another vendor's API, which Claude
+// Code does not speak, is judged by its words.
 func aboutCredentials(pe *Error, lower string) bool {
-	if t := pe.bodyErrorType(); t != "" && strings.HasSuffix(t, "_error") {
+	t := pe.bodyErrorType()
+	if pe.Anthropic {
+		return t != "permission_error"
+	}
+	if t != "" && strings.HasSuffix(t, "_error") {
 		return t == "authentication_error"
 	}
 	return lower == "" || credentialsRe.MatchString(lower)

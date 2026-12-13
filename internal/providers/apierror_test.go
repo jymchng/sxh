@@ -95,6 +95,20 @@ func TestDescribeAPIError(t *testing.T) {
 			class: "authentication_failed", status: 403, requestID: "req_011CXYZ",
 		},
 		{
+			// Claude Code 2.1.346 (live): only a permission_error body
+			// drops the advice; a gateway's plain 403 keeps it.
+			name:  "plain 403 of a Messages API gateway",
+			err:   refusal(t, "https://gateway.example/v1/messages", 403, "Forbidden by the gateway", nil),
+			text:  "Fix external API key · API Error: 403 Forbidden by the gateway",
+			class: "authentication_failed", status: 403,
+		},
+		{
+			name:  "403 of another type from a Messages API gateway",
+			err:   refusal(t, "https://gateway.example/v1/messages", 403, `{"error":{"message":"Your IP address is blocked by policy.","type":"forbidden","code":"ip_blocked"}}`, nil),
+			text:  "Fix external API key · API Error: 403 Your IP address is blocked by policy.",
+			class: "authentication_failed", status: 403,
+		},
+		{
 			name:  "another vendor's 403 about the key",
 			err:   refusal(t, "https://api.openai.com/v1/chat/completions", 403, `{"error":{"message":"This API key is not allowed to use the model.","code":"forbidden"}}`, nil),
 			text:  "Fix external API key · API Error: 403 This API key is not allowed to use the model.",

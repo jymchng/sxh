@@ -59,9 +59,12 @@ func workspaceTrust(ctx context.Context, link daemonlink.Link, caps daemonlink.C
 }
 
 // demoMode reports Claude Code's demo mode: IS_DEMO (SXH_IS_DEMO) set
-// to anything. The launch then asks for no folder trust: a folder
-// trusted earlier stays trusted, another one runs as an untrusted
-// session (2.1.337 `Kbe`, the trust gate's "skip").
+// to anything, "0" included. As Claude Code 2.1.346 (live,
+// captures/cc-2.1.346/demo-mode): the launch asks for folder trust like
+// any other (2.1.341 changed it; 2.1.337 skipped the question), and
+// skips the start-up steps after it: the Bypass Permissions warning
+// here and the approval of a project's new MCP servers in the terminal
+// UI (internal/tui/app openMCPApprovals), which stay unapproved.
 func demoMode() bool { return envx.Get("IS_DEMO") != "" }
 
 // trustRefused is what Claude Code 2.1.341 writes to standard error

@@ -256,7 +256,12 @@ func main() {
 	// A key stored with `sxh auth set` selects its provider when none
 	// is configured (config.LoadRuntime), as in sxh-daemon.
 	config.StoredKey = credstore.Probe
-	os.Exit(dispatch(os.Args[1:]))
+	args, err := argsFromEnv(os.Args[1:])
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(exitError)
+	}
+	os.Exit(dispatch(args))
 }
 
 // run starts the terminal UI (or the headless run) for the arguments of
@@ -453,9 +458,9 @@ func launch(o *options) int {
 	interactive := !tcaps.Linear && stdoutTTY
 	// Claude Code skips the trust dialog when stdout is not a terminal
 	// (piped or redirected output), as with -p.
-	// Demo mode (IS_DEMO) shows no trust dialog either (Claude Code
-	// 2.1.337 `Kbe`: the trust gate answers "skip", OWN-041).
-	sel.untrustedOK = !stdoutTTY || o.ignoreTrust || demoMode()
+	// Demo mode (IS_DEMO) asks for folder trust like any launch (Claude
+	// Code 2.1.341 and later; OWN-041).
+	sel.untrustedOK = !stdoutTTY || o.ignoreTrust
 	if interactive && isatty.IsTerminal(os.Stdin.Fd()) {
 		sel.picker = func(query string) (string, error) {
 			th, _ := theme.Resolve(firstNonEmpty(o.theme, tc.Theme, "dark"), filepath.Join(cfgDir, "themes"), tcaps.NoColor)
@@ -492,7 +497,9 @@ func launch(o *options) int {
 		}
 	}
 	// A launch in bypassPermissions mode is confirmed once (PERM-30).
-	if startsInBypass(o) && interactive && !tc.SkipDangerousModePermissionPrompt {
+	// Demo mode skips this start-up step and records no answer (Claude
+	// Code 2.1.346, captures/cc-2.1.346/demo-mode).
+	if startsInBypass(o) && interactive && !tc.SkipDangerousModePermissionPrompt && !demoMode() {
 		ans, err := app.RunBypassWarning(ctx, app.TrustOptions{Term: tcaps})
 		switch {
 		case err != nil:

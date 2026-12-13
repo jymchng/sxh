@@ -792,6 +792,9 @@ the source uses a Claude Code name that has no entry.
 | `SXH_SUBPROCESS_ENV_SCRUB` | `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` | reads | strip the model and cloud provider credentials (and the providers api_key_env variables) from the environment of shell commands, hooks and MCP servers |
 | `SXH_SHELL` | `CLAUDE_CODE_SHELL` | reads | the shell of Bash commands; CLAUDE_CODE_SHELL takes only bash or zsh, SXH_SHELL any shell |
 | `SXH_TMPDIR` | `CLAUDE_CODE_TMPDIR` | reads | temporary directory of sxh and of the processes it starts (becomes TMPDIR) |
+| `SXH_DISABLE_STRUCTURED_OUTPUTS` | `CLAUDE_CODE_DISABLE_STRUCTURED_OUTPUTS` | reads | any value: no structured outputs: a request with an output schema (session title and name, memory recall, prompt hooks) goes out without output_config.format and its beta, for a gateway that refuses them; CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS does the same |
+| `SXH_ARGS_FROM_ENV` | `CLAUDE_CODE_ARGS_FROM_ENV` | reads | a JSON list of strings: the command-line arguments of sxh when its first argument is `--args-from-env` (for a program that starts sxh); the arguments after the flag follow the list |
+| `SXH_SANDBOX_TMPDIR` | `CLAUDE_TMPDIR` | reads | folder for the private temporary folders of sandboxed commands when CLAUDE_CODE_TMPDIR is not set (an absolute path); a sandboxed command gets CLAUDE_TMPDIR set to its own temporary folder |
 | `SXH_DEBUG_LOGS_DIR` | `CLAUDE_CODE_DEBUG_LOGS_DIR` | reads | folder of the --debug logs (default <config dir>/debug) |
 | `SXH_PLUGIN_DIRS` | `CLAUDE_CODE_PLUGIN_DIRS` | reads | more plugin folders for the session, as --plugin-dir (PATH-style list) |
 | `SXH_PLUGIN_DIR_WATCH` | `CLAUDE_CODE_PLUGIN_DIR_WATCH` | reads | 1: a long-lived headless session watches its --plugin-dir folders and reloads their hooks modules |
@@ -833,7 +836,7 @@ the source uses a Claude Code name that has no entry.
 | `SXH_MAX_MCP_DESCRIPTION_LENGTH` | `CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH` | reads | the longest MCP tool description sent to the model, in characters (default 4096 upfront and 16384 through tool search) |
 | `SXH_MAX_EFFORT_REMINDER` | `CLAUDE_CODE_MAX_EFFORT_REMINDER` | reads | any value: while the effort is max the terminal UI keeps the notice "Max effort · May use excessive tokens … · /effort to change" on the notifications row |
 | `SXH_ALWAYS_ENABLE_EFFORT` | `CLAUDE_CODE_ALWAYS_ENABLE_EFFORT` | reads | any value: effort is sent to a model the catalogue does not know to take it (a gateway's own model name); Claude models that take none (claude-3-*, Opus 4.0/4.1, Sonnet 4.0/4.5, Haiku 4.5) and models the configuration declares without effort are left alone |
-| `SXH_IS_DEMO` | `IS_DEMO` | reads | demo mode (any value): the terminal UI shows no trust prompt; a folder that is not trusted yet runs as an untrusted session (its project settings and hooks stay off) |
+| `SXH_IS_DEMO` | `IS_DEMO` | reads | demo mode (any value, 0 included): the launch asks for folder trust as usual and skips the start-up steps after it: the Bypass Permissions warning and the approval of a project's new MCP servers (they stay unapproved; /mcp approves them) |
 | `SXH_API_KEY_FILE_DESCRIPTOR` | `CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR` | reads | number of an open file descriptor to read the Anthropic API key from at start, when ANTHROPIC_API_KEY is not set |
 | `SXH_ATTRIBUTION_HEADER` | `CLAUDE_CODE_ATTRIBUTION_HEADER` | reads | 0 leaves cc_entrypoint out of the metadata.user_id sent through an LLM gateway |
 | `SXH_ANTHROPIC_BETAS` | `ANTHROPIC_BETAS` | reads | comma-separated beta names added to the anthropic-beta header of every request of an anthropic provider, after context-management |

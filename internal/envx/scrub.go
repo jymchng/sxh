@@ -2,6 +2,7 @@ package envx
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 )
@@ -77,4 +78,25 @@ func ApplyTmpDir() {
 	if v := strings.TrimSpace(Get("CLAUDE_CODE_TMPDIR")); v != "" {
 		_ = os.Setenv("TMPDIR", v)
 	}
+}
+
+// SandboxTmpBase is the folder under which the private temporary
+// folders of sandboxed commands are made: CLAUDE_TMPDIR
+// (SXH_SANDBOX_TMPDIR) when CLAUDE_CODE_TMPDIR is not set, as Claude
+// Code 2.1.337 gives a sandboxed command
+// TMPDIR = CLAUDE_CODE_TMPDIR || CLAUDE_TMPDIR || "/tmp/claude" (`oIt`).
+// "" is the process's temporary folder, which ApplyTmpDir has already
+// pointed at CLAUDE_CODE_TMPDIR.
+func SandboxTmpBase() string {
+	if strings.TrimSpace(Get("CLAUDE_CODE_TMPDIR")) != "" {
+		return ""
+	}
+	v := strings.TrimSpace(Get("CLAUDE_TMPDIR"))
+	if v == "" || !filepath.IsAbs(v) {
+		return ""
+	}
+	if err := os.MkdirAll(v, 0o700); err != nil {
+		return ""
+	}
+	return v
 }
