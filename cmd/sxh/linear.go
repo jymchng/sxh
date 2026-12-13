@@ -7,7 +7,10 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"os"
+	"os/signal"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -27,6 +30,26 @@ func newKey() string {
 // runLinear is the append-only interactive path (design §6.1): one line
 // per item, `y`/`n` for approvals, a prompt per input line, `/exit` quits.
 func runLinear(ctx context.Context, link daemonlink.Link, sid string, role daemonlink.Role, caps term.Caps, in io.Reader, out io.Writer) int {
+	sigs := make(chan os.Signal, 4)
+	signal.Notify(sigs, os.Interrupt)
+	defer signal.Stop(sigs)
+	return runLinearWith(ctx, link, sid, role, caps, in, out, sigs)
+}
+
+// linearExitWindow is how long after a Ctrl+C a second one exits
+// (Claude Code's "Press Ctrl-C again to exit").
+const linearExitWindow = 2 * time.Second
+
+// runLinearWith is runLinear with the Ctrl+C presses given as a channel.
+//
+// Ctrl+C (D345-29, OWN-034; Claude Code's screen-reader mode: "Ctrl+C
+// clears the text field in prompts"): linear mode reads whole lines from
+// the terminal, which drops the half-typed line itself when Ctrl+C is
+// pressed, so the first press only says so and keeps the session and its
+// open prompt; a second press within linearExitWindow exits. A running
+// turn is stopped with /interrupt, never by Ctrl+C: the press cannot
+// tell a typed line from an empty one.
+func runLinearWith(ctx context.Context, link daemonlink.Link, sid string, role daemonlink.Role, caps term.Caps, in io.Reader, out io.Writer, interrupts <-chan os.Signal) int {
 	fmt.Fprintln(out, linear.Reason(caps.LinearReason))
 	if role == "" {
 		role = daemonlink.RoleApprover
@@ -42,7 +65,7 @@ func runLinear(ctx context.Context, link daemonlink.Link, sid string, role daemo
 	dcaps, _ := link.Capabilities(ctx)
 	p.Grants = dcaps.Gate(daemonlink.GateGrantScopes)
 	name := term.Sanitize(s.Info().Name, term.Inline)
-	fmt.Fprintf(out, "session: %s (%s) · type a prompt and Enter · numbers answer questions and approvals · /exit quits\n", name, sid)
+	fmt.Fprintf(out, "session: %s (%s) · type a prompt and Enter · numbers answer questions and approvals · /diff reads the changes · /exit quits\n", name, sid)
 	p.Sync(s)
 
 	msgs := make(chan tea.Msg, 256)
@@ -67,6 +90,7 @@ func runLinear(ctx context.Context, link daemonlink.Link, sid string, role daemo
 	}()
 	inputDone := false
 	waiting := "" // last submitted turn, until it ends
+	var lastInterrupt time.Time
 	for {
 		if waiting != "" {
 			if t := s.Turn(waiting); t != nil && (state.IsTerminalTurn(t.Status) || t.Status == state.TurnInterrupted) {
@@ -77,6 +101,20 @@ func runLinear(ctx context.Context, link daemonlink.Link, sid string, role daemo
 			break
 		}
 		select {
+		case <-interrupts:
+			now := time.Now()
+			if !lastInterrupt.IsZero() && now.Sub(lastInterrupt) < linearExitWindow {
+				fmt.Fprintln(out)
+				printExitLine(out, exitInfo(s))
+				return exitOK
+			}
+			lastInterrupt = now
+			// The terminal echoed ^C on the typed line: start a new one.
+			msg := "\nstatus: input cleared · press Ctrl+C again to exit"
+			if s.ActiveTurn() != nil {
+				msg += " · /interrupt stops the turn"
+			}
+			fmt.Fprintln(out, msg)
 		case m := <-msgs:
 			switch m := m.(type) {
 			case daemonlink.EventsMsg:
@@ -103,6 +141,10 @@ func runLinear(ctx context.Context, link daemonlink.Link, sid string, role daemo
 						p.Rejected(s, err)
 					}
 				}
+				continue
+			}
+			if strings.TrimSpace(line) == "/diff" {
+				linearDiff(ctx, link, dcaps, sid, p, out)
 				continue
 			}
 			quit, turnID := linearInput(ctx, link, s, sid, strings.TrimSpace(line), out)
@@ -143,6 +185,21 @@ func linearInput(ctx context.Context, link daemonlink.Link, s *state.Session, si
 		return false, ""
 	}
 	return false, t.ID
+}
+
+// linearDiff is /diff in linear mode: the uncommitted changes as a
+// numbered list of files (linear.ShowDiff).
+func linearDiff(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabilities, sid string, p *linear.Printer, out io.Writer) {
+	if !caps.Gate(daemonlink.GateGit) {
+		fmt.Fprintln(out, "error: this sxh-daemon cannot show git changes (no "+string(daemonlink.GateGit)+")")
+		return
+	}
+	var d linear.Diff
+	if err := link.Call(ctx, "workspace.git_diff", map[string]any{"session_id": sid}, &d); err != nil {
+		fmt.Fprintln(out, "error:", err)
+		return
+	}
+	p.ShowDiff(d)
 }
 
 func exitInfo(s *state.Session) app.ExitInfo {

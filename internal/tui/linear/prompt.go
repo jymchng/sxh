@@ -81,6 +81,7 @@ type asking struct {
 	answers  map[string]any // question: collected answers
 	other    bool           // the next line is free text for the current question
 	feedback bool           // plan: the next line is rejection feedback
+	elicit   *elicitation   // an MCP input request (elicit.go)
 }
 
 // current returns the oldest pending prompt in s, or nil.
@@ -128,6 +129,13 @@ func (p *Printer) current(s *state.Session) *asking {
 		}
 		return &asking{key: key, in: in, answers: map[string]any{}}
 	}
+	if in := pendingElicitation(s); in != nil {
+		key := "interaction:" + in.ID
+		if p.ask != nil && p.ask.key == key {
+			return p.ask
+		}
+		return &asking{key: key, in: interaction{ID: in.ID, Kind: state.KindElicitation}, elicit: newElicitation(in)}
+	}
 	return nil
 }
 
@@ -151,6 +159,8 @@ func (p *Printer) Pending() bool { return p.ask != nil }
 func (p *Printer) printPrompt(s *state.Session) {
 	ask := p.ask
 	switch {
+	case ask.elicit != nil:
+		p.printElicitation()
 	case ask.approval != nil:
 		a := ask.approval
 		subject := a.Tool
@@ -276,10 +286,20 @@ func (p *Printer) Input(s *state.Session, line string) (r *Reply, handled bool) 
 	p.syncPrompt(s)
 	ask := p.ask
 	line = strings.TrimSpace(line)
+	p.typed = line
+	if ask == nil && p.diff != nil && !strings.HasPrefix(line, "/") {
+		return nil, p.inputDiff(line)
+	}
 	if ask == nil || strings.HasPrefix(line, "/") {
 		return nil, false
 	}
+	if ask.elicit != nil {
+		return p.inputElicitation(line), true // an empty line keeps a default or skips a field
+	}
 	if line == "" {
+		if n := p.choices(); n > 0 {
+			p.nothingChosen(n)
+		}
 		return nil, true
 	}
 	switch {
@@ -291,8 +311,43 @@ func (p *Printer) Input(s *state.Session, line string) (r *Reply, handled bool) 
 	return p.inputQuestion(line), true
 }
 
+// invalid refuses the typed line in the words of Claude Code's
+// screen-reader menus (2.1.337, the numbered select): `"7" isn't an
+// option. Enter a number between 1 and 4.`
 func (p *Printer) invalid(n int) {
-	p.line("warning:", fmt.Sprintf("type a number from 1 to %d", n))
+	p.line("warning:", fmt.Sprintf("%q isn't an option. Enter a number between 1 and %d.", p.typed, n))
+}
+
+// invalidMulti is invalid for a menu that takes several numbers.
+func (p *Printer) invalidMulti(n int) {
+	p.line("warning:", fmt.Sprintf("%q isn't an option. Enter numbers between 1 and %d, comma- or space-separated.", p.typed, n))
+}
+
+// nothingChosen answers Enter alone at a numbered menu, as Claude Code's
+// screen-reader menus do.
+func (p *Printer) nothingChosen(n int) {
+	p.line("warning:", fmt.Sprintf("Nothing was chosen. Enter a number between 1 and %d.", n))
+}
+
+// choices is the number of options of the menu being asked (0: the
+// prompt wants free text).
+func (p *Printer) choices() int {
+	ask := p.ask
+	switch {
+	case ask == nil || ask.other || ask.feedback:
+		return 0
+	case ask.approval != nil && ask.approval.OutsideReadsChoice():
+		return 4
+	case ask.approval != nil:
+		return len(ask.scopes) + 2
+	case ask.in.Kind == itemPlan && strings.TrimSpace(ask.in.Plan) == "":
+		return 2
+	case ask.in.Kind == itemPlan:
+		return 3
+	case ask.q < len(ask.in.Questions):
+		return len(ask.in.Questions[ask.q].Options) + 1
+	}
+	return 0
 }
 
 // outsideReadsMenu lists the four answers of auto mode's choice about
@@ -414,6 +469,9 @@ func (p *Printer) inputQuestion(line string) *Reply {
 		switch {
 		case !ok && !isNumeric(line):
 			val = map[string]any{"other": line} // typed their own answer
+		case !ok && q.MultiSelect:
+			p.invalidMulti(nOpts + 1)
+			return nil
 		case !ok:
 			p.invalid(nOpts + 1)
 			return nil
@@ -434,6 +492,15 @@ func (p *Printer) inputQuestion(line string) *Reply {
 		}
 	}
 	ask.answers[q.Question] = val
+	// Screen-reader mode says what is selected (D345-29).
+	switch v := val.(type) {
+	case string:
+		p.line("", "Selected: "+term.Sanitize(v, term.Inline))
+	case []string:
+		p.line("", "Selected: "+term.Sanitize(strings.Join(v, ", "), term.Inline))
+	case map[string]any:
+		p.line("", "Selected: your own answer: "+term.Sanitize(fmt.Sprint(v["other"]), term.Inline))
+	}
 	ask.q++
 	if ask.q < len(ask.in.Questions) {
 		p.printQuestion()

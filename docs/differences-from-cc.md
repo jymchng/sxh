@@ -970,3 +970,29 @@ servers.
 **Why:** every diffed command takes two `git add -A` snapshots. On a tree that size that is slow, and one daemon serves many sessions.
 
 Recorded in `docs/cc-parity/knowledge/03-tools.md` (bashEditDiff facts) and REQUIREMENTS.md OWN-023.
+
+## Screen-reader mode is linear mode (plan decision A5; owner decision OWN-034, 2026-12-13)
+
+Claude Code's screen-reader mode (`--ax-screen-reader`, `axScreenReader`)
+draws its whole interface as flat text with its classic renderer. sxh has
+no classic renderer: the same switches select linear mode, an
+append-only line mode (`internal/tui/linear`, `cmd/sxh/linear.go`).
+
+Linear mode follows the screen-reader mode where a line mode can
+(OWN-034): numbered menus for approvals, questions, plans, MCP input
+forms and `/diff`; what was chosen is read back (`Selected: …`); a wrong
+number and Enter alone are refused in Claude Code's words; Ctrl+C clears
+the typed line and a second Ctrl+C exits; a finished turn rings the bell.
+
+What differs, because lines are typed whole:
+
+- There is no suggestion list for `/` and `@`, so Claude Code's rules for
+  Up, Down and Enter in that list do not apply, and no tab rows.
+- The prompt line reads `Type 1-N and Enter`; Claude Code's reads
+  `Select with numbers [1-N] or up / down arrow keys. Then Enter to
+  submit, or Escape to cancel`. `0` declines where Claude Code uses
+  Escape.
+- A running turn is stopped with `/interrupt`. Ctrl+C never stops it.
+- Linear mode's own commands are `/diff`, `/interrupt` and `/exit`
+  (`/quit`). The other slash commands of the full interface are not
+  there.

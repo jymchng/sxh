@@ -1,0 +1,40 @@
+
+ ▐▛███▛█   Claude Code v2.1.346
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /tmp/probe/c/git/ws
+
+
+❯ cap-git go
+
+                                                                           06:44 AM claude-opus-5-5
+● Working on it.
+
+● Bash(echo hi > a.txt && git add a.txt && git commit -m 'probe commit')
+  ⎿  [master 1abb2b9] probe commit
+      1 file changed, 1 insertion(+)
+      create mode 100644 a.txt
+
+● Bash(ls)
+  ⎿  a.txt
+
+● Read(a.txt)
+  ⎿  Read 1 line
+
+● Bash(git checkout -q -b side && git commit -q --allow-empty -m side && git checkout -q - && git
+      merge --no-ff side -m merged)
+  ⎿  Merge made by the 'ort' strategy.
+
+                                                                           06:45 AM claude-opus-5-5
+● All done.
+
+✻ Cooked for 23s · done 6:45 AM
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  Showing detailed transcript · ctrl+o to toggle · ? for shortcuts                          verbose

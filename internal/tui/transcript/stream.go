@@ -44,10 +44,13 @@ type streamKey struct {
 	glyphs   string
 	links    bool
 	noSyntax bool
+	// hl: the highlighting worker's generation (hl.go): the closed
+	// region is rendered again once its code blocks have their colours.
+	hl uint64
 }
 
 func streamKeyOf(c RenderCtx) streamKey {
-	return streamKey{w: c.W, gen: c.O.Theme.Gen(), glyphs: c.O.Glyphs.Name, links: c.O.Hyperlinks, noSyntax: c.O.NoSyntax}
+	return streamKey{w: c.W, gen: c.O.Theme.Gen(), glyphs: c.O.Glyphs.Name, links: c.O.Hyperlinks, noSyntax: c.O.NoSyntax, hl: hlGen.Load()}
 }
 
 // renderStream renders the active turn's streaming text as assistant
@@ -82,7 +85,9 @@ func (m *Model) renderStream(st *state.Stream, c RenderCtx) []string {
 		}
 		sc.closed = sc.split
 	}
-	open := bulletMD(raw[sc.closed:], c)
+	lc := c
+	lc.live = true
+	open := bulletMD(raw[sc.closed:], lc)
 	if !strings.HasSuffix(raw, "\n") && m.streamOpen(st) {
 		// Hold back the row the newline has not finished.
 		open = trimBlankTail(open)
