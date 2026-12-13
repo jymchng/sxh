@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **A plugin's agent file loads as in Claude Code** (EXT-13, live 2.1.346). A plugin agent file with a frontmatter that does not parse or is missing, or without a name or description, still gives an agent, named `<plugin>:<file name>`, described "Agent from <plugin> plugin", with the rest of the file as its prompt; only a file over the frontmatter limit is refused. User agent files stay strict; `sxh plugin validate` still reports the faults.
+- **A failed background hook reads as in Claude Code** (D345-08). The transcript shows `∷ <name> hook failed` (or `hook reported a problem` for exit code 2) and the stderr for an `async` hook, where it said `hook error`.
+- **`CLAUDE_CODE_DEBUG_LOGS_DIR` naming a folder** (HEAD-11, Claude Code 2.1.337). A folder that exists gets the debug log inside it; any other value is still the log file's path.
+- **Knowledge rows re-measured** (gap wave 3 W3-C): the open rows of the knowledge base, the 2.1.341 → 2.1.346 string diff and changelog diff were measured again against v0.1.89 and settled; environment variables CLAUDE_BG_SILENT_PEER_TIMEOUT_MS, CLAUDE_CODE_JIT_POLICY_AFTER_STARTUP and EMBEDDED_SEARCH_TOOLS are recorded as not applicable.
+
 ## v0.1.89 — 2026-12-13 — Gap wave 2 against Claude Code 2.1.346: MCP skill versions, MCP event headers and saved cursors, the holdsTools early send, the auto-compact raise in print/SDK sessions, every slash command in linear mode with the editor, failed --bg launches, the IDE selection context
 
 - **Linear mode opens the editor** (OWN-053). `/keybindings` and a file opened from `/memory` run `$VISUAL`/`$EDITOR` on the terminal, as Claude Code's screen-reader mode does; linear mode stops reading while the editor runs and reads again when it exits. `/keybindings` is no longer refused there.
