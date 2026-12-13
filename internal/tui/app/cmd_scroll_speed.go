@@ -50,22 +50,119 @@ var (
 // jetBrainsTerminal reports a JetBrains IDE terminal.
 func jetBrainsTerminal() bool { return scrollGetenv("TERMINAL_EMULATOR") == "JetBrains-JediTerm" }
 
-// xtermJSTerminal reports an xterm.js terminal (VS Code, Cursor).
-func xtermJSTerminal() bool {
-	return scrollGetenv("TERM_PROGRAM") == "vscode" || scrollGetenv("CURSOR_TRACE_ID") != ""
+// wheelProfile is Claude Code's per-terminal wheel profile (2.1.337,
+// the class behind pSe()).
+type wheelProfile struct {
+	// xtermJS: an xterm.js terminal (Claude Code's nW: TERM_PROGRAM is
+	// vscode, or the XTVERSION reply starts with "xterm.js").
+	xtermJS bool
+	// flood: the terminal sends wheel events at a high rate (N6i).
+	flood bool
+	// wt: Windows Terminal (WT_SESSION).
+	wt bool
+	// jedi: a JetBrains terminal.
+	jedi bool
+	// decay: the decay acceleration curve is used instead of the window
+	// one (useDecayCurve).
+	decay bool
 }
 
-// autoScrollBase is Claude Code's N$s: 3 lines in an xterm.js terminal
-// or Windows Terminal, 2 in a JetBrains terminal, else 1.
-func autoScrollBase() float64 {
+// xtversionState is the terminal's XTVERSION reply ("" before it
+// arrives, or when the terminal sends none).
+type xtversionState struct{ name string }
+
+func init() {
+	// Ask the terminal for its name and version (XTVERSION), as Claude
+	// Code does: an xterm.js terminal that sets no TERM_PROGRAM (for
+	// example over SSH) is still recognised.
+	RegisterSetupHook(func(m *Model) tea.Cmd {
+		if !m.o.Term.Mouse {
+			return nil
+		}
+		return tea.RequestTerminalVersion
+	})
+	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
+		if _, ok := msg.(tea.TerminalVersionMsg); !ok {
+			return nil
+		}
+		return func(m *Model, msg tea.Msg) tea.Cmd {
+			feature[xtversionState](m, "xtversion").name = msg.(tea.TerminalVersionMsg).Name
+			return nil
+		}
+	})
+}
+
+// wheelFloodVersion is Claude Code's b(): `1.92.0` as 1092000 (-1 when
+// the text does not start with three numbers).
+func wheelFloodVersion(v string) int {
+	parts := strings.SplitN(v, ".", 3)
+	if len(parts) < 3 {
+		return -1
+	}
+	n := 0
+	for i, p := range parts {
+		if i == 2 { // the patch number ends at the first non-digit
+			j := 0
+			for j < len(p) && p[j] >= '0' && p[j] <= '9' {
+				j++
+			}
+			p = p[:j]
+		}
+		x, err := strconv.Atoi(p)
+		if err != nil || x < 0 {
+			return -1
+		}
+		n = n*1000 + x
+	}
+	return n
+}
+
+// wheel is the terminal's wheel profile.
+func (m *Model) wheel() wheelProfile {
+	xt := feature[xtversionState](m, "xtversion").name
+	isXT := strings.HasPrefix(xt, "xterm.js")
+	p := wheelProfile{
+		xtermJS: scrollGetenv("TERM_PROGRAM") == "vscode" || isXT,
+		wt:      scrollGetenv("WT_SESSION") != "",
+		jedi:    jetBrainsTerminal(),
+	}
+	// N6i: Cursor (local or remote), VS Code 1.92.0 up to 1.104.x, or an
+	// XTVERSION reply of xterm.js.
 	switch {
-	case jetBrainsTerminal():
-		return 2
-	case xtermJSTerminal() || scrollGetenv("WT_SESSION") != "":
+	case scrollGetenv("CURSOR_TRACE_ID") != "",
+		strings.Contains(scrollGetenv("VSCODE_GIT_ASKPASS_MAIN"), "cursor"):
+		p.flood = true
+	case scrollGetenv("TERM_PROGRAM") == "vscode" && wheelFloodVersion(scrollGetenv("TERM_PROGRAM_VERSION")) >= 0:
+		v := wheelFloodVersion(scrollGetenv("TERM_PROGRAM_VERSION"))
+		p.flood = v >= 1092000 && v < 1105000
+	default:
+		p.flood = isXT
+	}
+	p.decay = !p.flood && (p.xtermJS || runtime.GOOS == "windows" || p.wt)
+	return p
+}
+
+// auto is Claude Code's N$s: 3 lines in an xterm.js terminal, on
+// Windows or in Windows Terminal, unless the terminal floods wheel
+// events; else 1.
+func (p wheelProfile) auto() float64 {
+	if !p.flood && (p.xtermJS || runtime.GOOS == "windows" || p.wt) {
 		return 3
 	}
 	return 1
 }
+
+// minSpeed is the lowest stop /scroll-speed offers: 1 with the decay
+// curve (Claude Code's ee), else 0.25 (te).
+func (p wheelProfile) minSpeed() float64 {
+	if p.decay {
+		return 1
+	}
+	return 0.25
+}
+
+// autoScrollBase is the wheel's base step with no scroll speed set.
+func (m *Model) autoScrollBase() float64 { return m.wheel().auto() }
 
 // scrollSpeedSetting is CLAUDE_CODE_SCROLL_SPEED from the user settings'
 // env, else the environment ("" when unset).
@@ -83,21 +180,21 @@ func (m *Model) scrollSpeedSetting() (string, bool) {
 // speed of the dialog, else a positive CLAUDE_CODE_SCROLL_SPEED (at most
 // 20), else the auto speed.
 func (m *Model) scrollBase() float64 {
-	if l := scrollLiveOf(m); l.active {
-		if l.auto {
-			return autoScrollBase()
-		}
-		return l.speed
-	}
 	if jetBrainsTerminal() {
 		return 2
+	}
+	if l := scrollLiveOf(m); l.active {
+		if l.auto {
+			return m.autoScrollBase()
+		}
+		return l.speed
 	}
 	if v, ok := m.scrollSpeedSetting(); ok && v != "" {
 		if f, err := strconv.ParseFloat(strings.TrimSpace(v), 64); err == nil && f > 0 {
 			return min(f, 20)
 		}
 	}
-	return autoScrollBase()
+	return m.autoScrollBase()
 }
 
 func init() {
@@ -131,8 +228,8 @@ func init() {
 func (m *Model) openScrollSpeed() tea.Cmd {
 	_, set := m.scrollSpeedSetting()
 	return m.Push(scrollspeed.New(scrollspeed.Options{
-		Auto: autoScrollBase(), Current: m.scrollBase(), Set: set, MinSpeed: 0.25,
-		Terminal: terminalRow(), Editor: editorRow(m.o.Term.Home),
+		Auto: m.autoScrollBase(), Current: m.scrollBase(), Set: set, MinSpeed: m.wheel().minSpeed(),
+		Terminal: terminalRow(m.wheel()), Editor: editorRow(m.o.Term.Home),
 		Rows: func() int { return m.h },
 	}))
 }
@@ -157,7 +254,7 @@ func (m *Model) scrollSpeedDone(d scrollspeed.Done) tea.Cmd {
 			return m.scrollOut("Couldn't save scroll speed: " + prefError(err))
 		}
 		if d.Auto {
-			a := autoScrollBase()
+			a := m.autoScrollBase()
 			return m.scrollOut("Scroll speed reset to auto (" + scrollspeed.Format(a) + " " + lineWord(a) + " per notch) · removed from " + where)
 		}
 		return m.scrollOut("Scroll speed set to " + scrollspeed.Format(d.Speed) + " " + lineWord(d.Speed) + " per notch · saved to " + where)
@@ -173,12 +270,14 @@ func lineWord(v float64) string {
 
 // terminalRow is Claude Code's ge: the terminal, the platform and the
 // wheel quirk.
-func terminalRow() string {
+func terminalRow(p wheelProfile) string {
 	parts := []string{terminalName(), platformName(runtime.GOOS)}
 	switch {
-	case xtermJSTerminal():
+	case p.flood:
+		parts = append(parts, "high-rate wheel events")
+	case p.xtermJS:
 		parts = append(parts, "xterm.js")
-	case scrollGetenv("WT_SESSION") != "":
+	case p.wt:
 		parts = append(parts, "Windows Terminal")
 	}
 	return strings.Join(parts, " · ")

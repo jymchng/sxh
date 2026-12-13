@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/sxh-io/sxh/internal/cli/cmdline"
+	"github.com/sxh-io/sxh/internal/runtimedir"
 	"github.com/sxh-io/sxh/internal/sxhhome"
 	"github.com/sxh-io/sxh/internal/version"
 )
@@ -303,8 +304,29 @@ func installRun(w io.Writer, p *cmdline.Parsed) error {
 	// file (installMethod "native", legacy auto-updater off).
 	_ = sxhhome.Default().RecordNativeInstall()
 	fmt.Fprintf(w, "✔ sxh successfully installed!\n\n  Version: %s\n\n  Location: %s\n", ver, filepath.Join(dir, "sxh"))
-	fmt.Fprintln(w, "\nA daemon from an older version keeps running until: sxh daemon restart")
+	fmt.Fprintln(w)
+	restartNotice(w)
 	return nil
+}
+
+// restartNotice says how the running sxh gets the version just installed.
+//
+// Inside a session (a command the model ran, or one typed in a session's
+// shell) it is Claude Code 2.1.346's notice of `claude update` in a
+// running background session (S346-28): the session runs inside
+// sxh-daemon, which keeps the older version until it is restarted, and
+// `sxh respawn <id>` does that from another terminal. Elsewhere it names
+// the daemon restart.
+func restartNotice(w io.Writer) {
+	id := sessionGetenv("SXH_SESSION_ID")
+	if id == "" {
+		id = sessionGetenv("CLAUDE_CODE_SESSION_ID")
+	}
+	if id == "" {
+		fmt.Fprintln(w, "A daemon from an older version keeps running until: sxh daemon restart")
+		return
+	}
+	fmt.Fprintf(w, "After updating, restart this background session from another terminal (may end running work): sxh respawn %s\n", runtimedir.SessionShort(id))
 }
 
 func updateCommand() *cmdline.Command {
@@ -360,6 +382,6 @@ func updateRun(w io.Writer, _ *cmdline.Parsed) error {
 		return err
 	}
 	fmt.Fprintf(w, "Successfully updated from %s to version %s\n", cur, latest)
-	fmt.Fprintln(w, "A daemon from an older version keeps running until: sxh daemon restart")
+	restartNotice(w)
 	return nil
 }

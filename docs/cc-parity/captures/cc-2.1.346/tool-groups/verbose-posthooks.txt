@@ -1,0 +1,40 @@
+
+ ▐▛███▛█   Claude Code v2.1.346
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /tmp/probe/c/post/ws
+
+
+❯ cap-git go
+
+                                                                           06:54 AM claude-opus-5-5
+● Working on it.
+
+● Bash(echo hi > a.txt && git add a.txt && git commit -m 'probe commit')
+  ⎿  [master 46655a5] probe commit
+      1 file changed, 1 insertion(+)
+      create mode 100644 a.txt
+  ⎿  2 PostToolUse hooks ran
+
+● Bash(ls)
+  ⎿  a.txt
+  ⎿  2 PostToolUse hooks ran
+
+● Read(a.txt)
+  ⎿  Read 1 line
+  ⎿  2 PostToolUse hooks ran
+
+● Bash(git checkout -q -b side && git commit -q --allow-empty -m side && git checkout -q - && git
+      merge --no-ff side -m merged)
+  ⎿  Merge made by the 'ort' strategy.
+  ⎿  2 PostToolUse hooks ran
+
+                                                                           06:55 AM claude-opus-5-5
+● All done.
+
+✻ Brewed for 20s · done 6:55 AM
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  Showing detailed transcript · ctrl+o to toggle · ? for shortcuts                          verbose

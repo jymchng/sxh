@@ -23,6 +23,9 @@ type hlKey struct {
 	lexer string
 	code  string // the lines, "\n"-joined
 	th    *theme.Theme
+	// block: a fenced code block, highlighted as one text (a diff hunk
+	// is highlighted line by line); lexer is then the fence's language.
+	block bool
 }
 
 // hlGen counts the hunks the worker highlighted: rendered blocks are
@@ -84,6 +87,9 @@ func storeHL(k hlKey, rows [][]span) {
 // highlightLines highlights each line of the hunk on its own, as a diff
 // row is (a line out of its file has no multi-line context).
 func highlightLines(k hlKey) [][]span {
+	if k.block {
+		return highlight(k.code, k.lexer, k.th)
+	}
 	lines := strings.Split(k.code, "\n")
 	out := make([][]span, len(lines))
 	for i, l := range lines {
@@ -131,6 +137,37 @@ func hunkSpans(lines []string, file string, th *theme.Theme) ([][]span, bool) {
 		return rows, true
 	}
 	if !hl.queued[k] {
+		select {
+		case hl.jobs <- k:
+			hl.queued[k] = true
+		default: // the queue is full: asked again at the next frame
+		}
+	}
+	hl.mu.Unlock()
+	return nil, false
+}
+
+// codeBlockSpans is a fenced code block of an assistant message as
+// highlighted lines (REND-04: off the render path, like the diffs). It
+// reports false while the worker has not highlighted it yet: the caller
+// draws the block plain, and the frame is drawn again when the colours
+// are ready (the block cache key carries hlGen). A live block (the open
+// end of a streaming message, whose text changes with every delta) is
+// never queued: it is plain until its fence closes, unless the same
+// text is already highlighted. Without a notifier (tests, one-shot
+// rendering) the block is highlighted on the spot.
+func codeBlockSpans(code, lang string, th *theme.Theme, live bool) ([][]span, bool) {
+	k := hlKey{lexer: lang, code: code, th: th, block: true}
+	hl.mu.Lock()
+	if rows, ok := hl.done[k]; ok {
+		hl.mu.Unlock()
+		return rows, true
+	}
+	if hl.notify == nil {
+		hl.mu.Unlock()
+		return highlight(code, lang, th), true
+	}
+	if !live && !hl.queued[k] {
 		select {
 		case hl.jobs <- k:
 			hl.queued[k] = true

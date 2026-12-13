@@ -240,6 +240,29 @@ func TestInstallAndUpdate(t *testing.T) {
 	}
 }
 
+// S346-28 (Claude Code 2.1.346): an update run inside a session says how
+// that session gets the new version, in Claude Code's words; outside a
+// session it names the daemon restart.
+func TestUpdateRestartNotice(t *testing.T) {
+	env := map[string]string{}
+	old := sessionGetenv
+	sessionGetenv = func(k string) string { return env[k] }
+	defer func() { sessionGetenv = old }()
+	var out bytes.Buffer
+	restartNotice(&out)
+	if got := out.String(); got != "A daemon from an older version keeps running until: sxh daemon restart\n" {
+		t.Fatalf("outside a session: %q", got)
+	}
+	for _, k := range []string{"SXH_SESSION_ID", "CLAUDE_CODE_SESSION_ID"} {
+		env = map[string]string{k: "ses_45ad3788904b2fa78e32afcf"}
+		out.Reset()
+		restartNotice(&out)
+		if got := out.String(); got != "After updating, restart this background session from another terminal (may end running work): sxh respawn 45ad3788\n" {
+			t.Fatalf("%s: %q", k, got)
+		}
+	}
+}
+
 // rm's help is Claude Code's hand-written page; its options parse.
 func TestRmParsesItsOptions(t *testing.T) {
 	p, err := run(t, rmCommand(), "--help")
