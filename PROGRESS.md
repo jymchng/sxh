@@ -4,6 +4,12 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-13 17:40 — v0.1.88 released
+
+- Main ci passed on attempt 1: run 49132960209, commit 41cb23bd. The commit before it, ab13bdb4, had failed only TestAsyncAgentStallWatchdog: the module's real-time stall loop raced the test's own clock. The test now pauses that loop.
+- Tag v0.1.88 pushed. Release run 49134587983 succeeded, and https://github.com/jymchng/sxh/releases/tag/v0.1.88 has 10 assets.
+- Gap wave 2 (W2-A..D) still running on Opus 5.5.
+
 ## 2026-12-13 16:20 — main ci of v0.1.88 failed; fixed on dev
 
 - Run 49125088400 (c58c5e6d) failed on attempt 1. Eight breakages came in with the merges:
