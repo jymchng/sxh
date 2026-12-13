@@ -622,16 +622,16 @@
     "tests": "TestPermissionsCommand | internal/permissions/l3_test.go:TestL3GrantScopesAcrossRestart"
   },
   "CMD-10": {
-    "impl": "session.configure {permission_mode: plan} then turn.submit | internal/tui (TUI-3) | gap wave P6 (2026-12-13, OWN-044): internal/tui/app/cmd_plan.go planReview, planReviewGot, planStartPrompt; internal/tui/prefs PlanSidebar (sxhTui.planSidebar)",
-    "notes": "/plan [text] Gap wave P6 (2026-12-13, OWN-044): /plan outside plan mode writes a plan for review (Claude Code 2.1.346's plan sidebar, S346-09) and shows the Start prompt; sxhTui.planSidebar false restores plan mode.",
+    "impl": "session.configure {permission_mode: plan} then turn.submit | internal/tui (TUI-3) | gap wave P6 (2026-12-13, OWN-044): internal/tui/app/cmd_plan.go planReview, planReviewGot, planStartPrompt, planComment, Describe/Hint (Write a new plan); cmd_config.go row Plans for review; internal/tui/prefs PlanSidebar (sxhTui.planSidebar)",
+    "notes": "/plan [text] Gap wave P6 (2026-12-13, OWN-044): /plan outside plan mode writes a plan for review (Claude Code 2.1.346's plan sidebar, S346-09) and shows the Start prompt ([ Start ], Comment on the plan); sxhTui.planSidebar false restores plan mode.",
     "status": "done",
     "tests": "TestPlanCommand | internal/interactions/l3_test.go:TestL3PlanApprovalRoundTrip | gap wave P6: internal/tui/app: TestPlanForReview"
   },
   "CMD-11": {
-    "impl": "session.compact (internal/history/compact.go, routes_history.go) | internal/tui (TUI-4): app/cmd_compact.go (request line, compaction item renderer, busy errors explained)",
+    "impl": "session.compact (internal/history/compact.go, routes_history.go) | internal/tui (TUI-4): app/cmd_compact.go (request line, compaction item renderer, busy errors explained) | gap wave P6 (2026-12-13, S346-12): cmd_compact.go compactFailure (no summary: \"sxh didn't write a summary. Your conversation is unchanged. Try again.\")",
     "notes": "/compact [instructions] → session.compact; '✻ Conversation compacted · before → after' | daemon: Daemon side done (compaction turn, instructions, ranged scopes). 2026-12-06 (local command records, docs/cc-parity/local-command-records.md): /compact: \"Compacted (ctrl+o to see full summary)\" when the compaction turn ends, refusals and failures as stderr kept in the conversation as Claude Code 2.1.336 keeps it (session.record_local_command; system outcomes with display \"system\", feature local_command_display); without the feature the old toast or notice.",
     "status": "done",
-    "tests": "TestCompactCommand, TestCompactBusyAndNothing, TestGoldenCompactionItem | internal/history (L3, daemontest over the Unix socket): TestL3CompactionRoundTrip; internal/history: TestSummarize, TestViewFullCompactionStartsFromLatest, TestCompactRecords"
+    "tests": "TestCompactCommand, TestCompactBusyAndNothing, TestGoldenCompactionItem | internal/history (L3, daemontest over the Unix socket): TestL3CompactionRoundTrip; internal/history: TestSummarize, TestViewFullCompactionStartsFromLatest, TestCompactRecords | gap wave P6: internal/tui/app: TestCompactFailureAndDimSuccess, TestCompactBusyAndNothing, TestCompactionItemAndAutoFooter"
   },
   "CMD-13": {
     "impl": "session.context (internal/history/context.go); agent.Loop.Preview with labelled sections | internal/tui (TUI-4): app/cmd_context.go, dialogs/usageview context grid | internal/history/context_categories.go (feature context_categories), usageview/context.go categories and detail sections",
