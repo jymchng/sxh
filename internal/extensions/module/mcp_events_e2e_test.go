@@ -37,7 +37,7 @@ func toolResults(req providers.Request) map[string]string {
 	for _, m := range req.Messages {
 		for _, b := range m.Blocks {
 			if tr, ok := b.(providers.ToolResultBlock); ok {
-				out[tr.ToolUseID] = tr.Content
+				out[tr.CallID] = tr.Content
 			}
 		}
 	}
@@ -100,8 +100,11 @@ func TestMcpEventsListSubscribeRead(t *testing.T) {
 		!strings.Contains(mustJSON(ap), "MCP event subscription: the server can start turns") {
 		t.Fatalf("approval card = %+v", ap)
 	}
-	if !strings.Contains(mustJSON(ap), "sxh wants to subscribe to build.finished events from the MCP server test, sending it the arguments {\"branch\":\"main\"}: builds of main") {
+	if ap.Summary != `sxh wants to subscribe to build.finished events from the MCP server test, sending it the arguments {"branch":"main"}: builds of main` {
 		t.Fatalf("approval summary = %s", mustJSON(ap))
+	}
+	if ap.Title != "MCP event subscription" || !strings.Contains(mustJSON(ap), `"grant_options":[{"scope":"once","label":"Yes"}]`) {
+		t.Fatalf("approval title and grants = %s", mustJSON(ap))
 	}
 	if got := e.waitTurn(sid, tr.ID); got.Status != "COMPLETED" {
 		t.Fatalf("turn = %s (%s)", got.Status, got.Error)
@@ -132,12 +135,13 @@ func TestMcpEventsListSubscribeRead(t *testing.T) {
 	})
 	// mcp.tasks lists the subscription; the client stops it.
 	ctx := context.Background()
-	tasks, err := e.c.Call(ctx, "mcp.tasks", map[string]any{"session_id": sid})
+	var tasks map[string]any
+	err := e.c.Do(ctx, "mcp.tasks", map[string]any{"session_id": sid}, &tasks)
 	if err != nil || !strings.Contains(mustJSON(tasks), `"kind":"event_subscription"`) {
 		t.Fatalf("mcp.tasks = %v (%v)", mustJSON(tasks), err)
 	}
 	id := started[0]["task_id"].(string)
-	if _, err := e.c.Call(ctx, "mcp.task_stop", map[string]any{"session_id": sid, "task_id": id}); err != nil {
+	if _, _, err := e.c.MCPTaskStop(ctx, sid, id); err != nil {
 		t.Fatal(err)
 	}
 	var ended []map[string]any
@@ -232,7 +236,16 @@ func TestMcpEventsDisabledByManagedSettings(t *testing.T) {
 	writeFile(t, user, `{"disableMcpEvents": false}`)
 	t.Setenv(settings.EnvManagedFile, managed)
 	t.Setenv(settings.EnvUserFile, user)
-	e := eventsEnv(t, nil)
+	// The registered modules read the settings files (fullEnv).
+	e := fullEnv(t, nil, func(c *config.Config) {
+		srv := mcpExtendedConfig(false)
+		srv.Env[mcptest.EnvVar] += ",events"
+		c.MCP.Servers = map[string]config.MCPServer{"test": srv}
+		c.MCP.ToolSearch = "false"
+		off := false
+		c.Tools.DeferBuiltins = &off
+		allowMCP(c)
+	})
 	sid := e.session(e.c, "admin")
 	e.d.Fake().SetSteps(
 		fake.ToolCallStep{CallID: "l1", Tool: "McpEvents", Args: json.RawMessage(`{}`)},

@@ -334,7 +334,7 @@ func (m *Module) Init(s *application.Services) error {
 	s.AddHooks(&agent.Hooks{
 		// Deferral runs after every other filter: only the tools the
 		// model may use are deferred and announced.
-		FinalToolFilters: []agent.ToolFilter{m.filterDeferred},
+		FinalToolFilters: []agent.ToolFilter{m.filterDeferred, m.filterOversizedSchemas},
 		ToolFilters:      []agent.ToolFilter{m.filterNobodyAnswers},
 		UnavailableFuncs: []func(context.Context, agent.TurnInfo, string, json.RawMessage) string{m.notLoadedText},
 		LateTools:        []func(context.Context, agent.TurnInfo, string, json.RawMessage) (tools.Definition, bool){m.notLoadedRuns},

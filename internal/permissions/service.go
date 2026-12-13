@@ -331,6 +331,12 @@ func (s *Service) check(ctx context.Context, req tools.CheckRequest) (bool, stri
 		// Claude Code's workflow prompt (WF-15).
 		detail.Title = "Run a dynamic workflow?"
 	}
+	if req.Tool == McpEventsTool && v.Floor == FloorUserInteraction {
+		// Claude Code 2.1.346: a person approves each MCP event
+		// subscription, so no rule is offered (OWN-043).
+		detail.Title = McpEventsTitle
+		detail.GrantOptions = json.RawMessage(`[{"scope":"once","label":"Yes"}]`)
+	}
 
 	// Register the waiter before the approval is committed: a client
 	// sees the approval as soon as it is committed and may decide it (or

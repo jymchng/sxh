@@ -75,6 +75,14 @@ type UserInteractionFunc func(ctx context.Context, sessionID, tool string, input
 // SetUserInteraction installs the source of that mark.
 func (s *Service) SetUserInteraction(f UserInteractionFunc) { s.userInteraction = f }
 
+// McpEventsTool is Claude Code 2.1.346's MCP events tool, whose
+// subscriptions a person approves each time; McpEventsTitle is the
+// title of that prompt.
+const (
+	McpEventsTool  = "McpEvents"
+	McpEventsTitle = "MCP event subscription"
+)
+
 // FloorUserInteraction is the Verdict.Floor of such a call.
 const FloorUserInteraction = "user_interaction"
 
