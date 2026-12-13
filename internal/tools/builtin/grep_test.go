@@ -132,7 +132,7 @@ func TestGrepPagination(t *testing.T) {
 
 func TestGrepErrorsAndLegacyInput(t *testing.T) {
 	root, call := grepFixture(t)
-	if out, isErr := call(map[string]any{"pattern": "(", "output_mode": "content"}); !isErr || !strings.HasPrefix(out, "regex parse error") {
+	if out, isErr := call(map[string]any{"pattern": "(", "output_mode": "content"}); !isErr || out != "Search failed — ripgrep rejected the pattern, glob, or file type without searching:\nrg: regex parse error:\n    (?:()\n    ^\nerror: unclosed group" {
 		t.Fatalf("bad regex: %q", out)
 	}
 	if out, isErr := call(map[string]any{"pattern": "x", "type": "nosuchtype"}); !isErr || out != "unrecognized file type: nosuchtype" {
@@ -184,5 +184,32 @@ func TestGrepEndOfLineInCRLFFile(t *testing.T) {
 	}
 	if got := crlfEndOfLine("(?m)a$|b"); !strings.Contains(got, `\r?`) {
 		t.Fatalf("crlfEndOfLine = %q", got)
+	}
+}
+
+// S346-02 (Claude Code 2.1.346, live): a pattern with a backreference
+// or a look-around, and a pattern that asks for a NUL byte, are refused
+// with Claude Code's texts; a NUL inside a larger class is searched.
+func TestGrepPatternsClaudeCodeRefuses(t *testing.T) {
+	_, call := grepFixture(t)
+	head := "Search failed — ripgrep rejected the pattern, glob, or file type without searching:\n"
+	pcre := "\n\nPCRE2 cannot be turned on here: write the pattern without backreferences and look-around."
+	for pattern, want := range map[string]string{
+		`(a)\1`:   head + "rg: regex parse error:\n    (?:(a)\\1)\n          ^^\nerror: backreferences are not supported" + pcre,
+		`a\0b`:    head + "rg: regex parse error:\n    (?:a\\0b)\n        ^^\nerror: backreferences are not supported" + pcre,
+		`(?<=a)b`: head + "rg: regex parse error:\n    (?:(?<=a)b)\n       ^^^^\nerror: look-around, including look-ahead and look-behind, is not supported" + pcre,
+		`a(?!c)`:  head + "rg: regex parse error:\n    (?:a(?!c))\n        ^^^\nerror: look-around, including look-ahead and look-behind, is not supported" + pcre,
+		`a\x00b`:  head + "rg: pattern contains \"\\0\" but it is impossible to match\n\nGrep takes no pattern that asks for a NUL byte.",
+		"a\x00b":  "Grep pattern cannot contain null bytes (\\0). Remove the null byte and try again.",
+	} {
+		if out, isErr := call(map[string]any{"pattern": pattern}); !isErr || out != want {
+			t.Errorf("pattern %q:\n%q\nwant\n%q", pattern, out, want)
+		}
+	}
+	if out, isErr := call(map[string]any{"pattern": `[^\x00]lpha`, "output_mode": "content"}); isErr || !strings.Contains(out, "lpha") {
+		t.Fatalf("a NUL in a class: %q", out)
+	}
+	if out, isErr := call(map[string]any{"pattern": `[\\(]?<=x`}); isErr {
+		t.Fatalf("an escaped paren is no look-around: %q", out)
 	}
 }

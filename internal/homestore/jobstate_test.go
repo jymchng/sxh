@@ -200,7 +200,7 @@ func TestJobStateOfABackgroundSessionIsWrittenByTheModel(t *testing.T) {
 	if len(mid) == 0 {
 		t.Fatal("no mid-turn request")
 	}
-	if mid[0].System != strings.Join(jobstate.SystemPrompt(true), "\n\n") || !strings.Contains(text(mid[0]), "Assistant message tail (last 2000 chars):\nThree cases in the parser package are red.") {
+	if mid[0].System != strings.Join(jobstate.SystemPrompt(true), "\n\n") || !strings.Contains(text(mid[0]), "Assistant message tail (last 42 chars):\nThree cases in the parser package are red.") {
 		t.Fatalf("mid-turn request: %.80q / %s", mid[0].System, text(mid[0]))
 	}
 }

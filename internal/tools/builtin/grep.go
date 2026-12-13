@@ -191,9 +191,9 @@ func (t *searchText) Execute(ctx context.Context, input json.RawMessage) (tools.
 	if a.Multiline.v {
 		flags = strings.TrimSuffix(flags, ")") + "s)"
 	}
-	re, err := regexp.Compile(flags + a.Pattern)
-	if err != nil {
-		return fail("regex parse error: " + strings.TrimPrefix(err.Error(), "error parsing regexp: "))
+	re, refusal := compileGrepPattern(flags, a.Pattern)
+	if re == nil {
+		return fail(refusal)
 	}
 	if a.Multiline.v {
 		// Claude Code 2.1.346: `$` also matches at the end of a CRLF
