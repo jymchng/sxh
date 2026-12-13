@@ -133,3 +133,15 @@ on where to get the secret (claude.ai admin settings).
 `auto_mode_unchecked` (knowledge 15:125): the stub cannot make Claude
 Code's auto-mode check fail on demand. The behaviour recorded in the
 knowledge base is from the 2.1.337 code (`MO`, `print_unchecked_refusals_exit`).
+
+## Read from the 2.1.337 code, not probed live
+
+- Deep links (`--handle-uri`, the `claude-cli://` handler registration,
+  `githubRepoPaths`): opening a terminal and writing a desktop entry are
+  not things to do on a shared machine, so the parser, the terminals'
+  command lines and the registration were read from the 2.1.337 bundle
+  (`handleDeepLinkUri`, `lec`, `YIl`, `kMl`) and are recorded in
+  knowledge/01-architecture-and-wire.md.
+- The unknown-model stderr line (`M()`), the Agent result object
+  (`toolStats: fia(e)`, `toolsUsed`, `modelsUsed`) and the timing of the
+  IDE extension install (`yRa`): knowledge 09, 06 and 01.

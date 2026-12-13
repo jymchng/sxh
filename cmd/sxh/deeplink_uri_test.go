@@ -58,6 +58,11 @@ func TestParseDeepLink(t *testing.T) {
 			t.Errorf("%.60s: %v\nwant %s", uri, err, want)
 		}
 	}
+	// Invisible characters and compatibility forms are cleaned out of the
+	// prompt (Claude Code's Unicode sanitization).
+	if l, err := parseDeepLink("sxh-cli://open?q=a%E2%80%8Bb%EF%BC%A1%F3%A0%81%81"); err != nil || l.query != "abA" {
+		t.Errorf("sanitized prompt: %q %v", l.query, err)
+	}
 	// A plugin install by name may be filled in.
 	if l, err := parseDeepLink("sxh-cli://open?q=/plugin%20install%20fmt@official"); err != nil || l.query != "/plugin install fmt@official" {
 		t.Errorf("install by name: %+v %v", l, err)

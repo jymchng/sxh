@@ -19,6 +19,8 @@ import (
 	"unicode"
 	"unicode/utf16"
 
+	"golang.org/x/text/unicode/norm"
+
 	"github.com/sxh-io/sxh/internal/sxhhome"
 )
 
@@ -137,7 +139,7 @@ func parseDeepLink(uri string) (deepLink, error) {
 		return deepLink{}, fmt.Errorf(`Invalid repo in deep link: expected "owner/repo", got %q`, l.repo)
 	}
 	if text := strings.TrimSpace(q.Get("q")); text != "" {
-		text = strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n")
+		text = strings.ReplaceAll(strings.ReplaceAll(sanitizePrompt(text), "\r\n", "\n"), "\r", "\n")
 		if hasControl(text, true) {
 			return deepLink{}, errors.New("Deep link query contains disallowed control characters")
 		}
@@ -212,6 +214,27 @@ func checkDeepLinkMarketplace(m string) error {
 		return errors.New("Invalid marketplace in deep link: an Anthropic marketplace can't be pinned to a git ref")
 	}
 	return nil
+}
+
+// sanitizePrompt is Claude Code's Unicode cleaning of text that comes
+// from outside (2.1.337 `ikn`): compatibility forms are folded (NFKC)
+// and the characters nobody sees (format, private use, unassigned
+// surrogates) are dropped, so a link cannot hide instructions in its
+// prompt.
+func sanitizePrompt(s string) string {
+	for i := 0; i < 10; i++ {
+		next := strings.Map(func(r rune) rune {
+			if unicode.Is(unicode.Cf, r) || unicode.Is(unicode.Co, r) || unicode.Is(unicode.Cs, r) || r == unicode.ReplacementChar {
+				return -1
+			}
+			return r
+		}, norm.NFKC.String(s))
+		if next == s {
+			break
+		}
+		s = next
+	}
+	return s
 }
 
 // hasControl reports a C0 or C1 control character (newline and tab
