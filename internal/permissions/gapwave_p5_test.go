@@ -86,37 +86,37 @@ func TestSandboxAutoAllowNotInAutoMode(t *testing.T) {
 func TestCpSedReadProtectedFolders(t *testing.T) {
 	root := "/work/proj"
 	for _, c := range []string{
-		"cp .claude/skills/x/SKILL.md notes.md",
-		"cp -r .claude/agents backup",
-		"cp .claude/commands/a.md .claude/skills/x/ref.md out/",
-		"cp -t out .claude/skills/x/SKILL.md",
-		"sed -n 1,5p .claude/skills/x/SKILL.md",
-		"sed s/a/b/ .claude/commands/a.md",
-		"sed -e s/a/b/ .claude/agents/r.md",
+		"cp .sxh/skills/x/SKILL.md notes.md",
+		"cp -r .sxh/agents backup",
+		"cp .sxh/commands/a.md .sxh/skills/x/ref.md out/",
+		"cp -t out .sxh/skills/x/SKILL.md",
+		"sed -n 1,5p .sxh/skills/x/SKILL.md",
+		"sed s/a/b/ .sxh/commands/a.md",
+		"sed -e s/a/b/ .sxh/agents/r.md",
 	} {
 		if got := protectedShellTarget(c, root); got != "" {
 			t.Errorf("%q: read operand %q taken as a write", c, got)
 		}
 	}
 	for _, c := range []string{
-		"cp notes.md .claude/skills/x/SKILL.md",
-		"cp -t .claude/skills/x notes.md",
-		"cp a b .claude/commands/",
-		"sed -i s/a/b/ .claude/skills/x/SKILL.md",
-		"sed -i.bak -e s/a/b/ .claude/agents/r.md",
-		"sed --in-place s/a/b/ .claude/commands/a.md",
-		"rm .claude/skills/x/SKILL.md",
-		"sed -n p a.txt > .claude/skills/x/SKILL.md",
+		"cp notes.md .sxh/skills/x/SKILL.md",
+		"cp -t .sxh/skills/x notes.md",
+		"cp a b .sxh/commands/",
+		"sed -i s/a/b/ .sxh/skills/x/SKILL.md",
+		"sed -i.bak -e s/a/b/ .sxh/agents/r.md",
+		"sed --in-place s/a/b/ .sxh/commands/a.md",
+		"rm .sxh/skills/x/SKILL.md",
+		"sed -n p a.txt > .sxh/skills/x/SKILL.md",
 	} {
 		if got := protectedShellTarget(c, root); got == "" {
 			t.Errorf("%q: write to a protected folder not found", c)
 		}
 	}
 	// The copy is an edit inside the workspace: acceptEdits runs it.
-	if !WorkspaceFileCommand("cp .claude/skills/x/SKILL.md notes.md", root) {
+	if !WorkspaceFileCommand("cp .sxh/skills/x/SKILL.md notes.md", root) {
 		t.Error("cp out of a skill folder is a workspace file command")
 	}
-	if WorkspaceFileCommand("cp notes.md .claude/skills/x/SKILL.md", root) {
+	if WorkspaceFileCommand("cp notes.md .sxh/skills/x/SKILL.md", root) {
 		t.Error("cp into a skill folder is not")
 	}
 	if WorkspaceFileCommand("cp /etc/passwd notes.md", root) {
@@ -124,10 +124,10 @@ func TestCpSedReadProtectedFolders(t *testing.T) {
 	}
 	// Default mode: such a read asks as any Bash command does, with no
 	// "always confirmed" floor.
-	if v := Evaluate(q(ModeDefault, "Bash", shellFx, "cp .claude/skills/x/SKILL.md notes.md"), defaultRules()); v.Floor != "" {
+	if v := Evaluate(q(ModeDefault, "Bash", shellFx, "cp .sxh/skills/x/SKILL.md notes.md"), defaultRules()); v.Floor != "" {
 		t.Errorf("floor on a read: %+v", v)
 	}
-	if v := Evaluate(q(ModeAcceptEdits, "Bash", shellFx, "cp .claude/skills/x/SKILL.md notes.md"), defaultRules()); v.Effect != Allow {
+	if v := Evaluate(q(ModeAcceptEdits, "Bash", shellFx, "cp .sxh/skills/x/SKILL.md notes.md"), defaultRules()); v.Effect != Allow {
 		t.Errorf("acceptEdits: %+v", v)
 	}
 }

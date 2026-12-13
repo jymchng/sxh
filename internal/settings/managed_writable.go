@@ -3,6 +3,7 @@ package settings
 import (
 	"os"
 	"path/filepath"
+	"testing"
 
 	"github.com/sxh-io/sxh/internal/config"
 )
@@ -25,7 +26,8 @@ var accountCanWrite = canWrite
 // through a folder on the way to it from /; "" when there is none, when
 // the account is root, or when the files are a test's.
 func managedChangeable(managed string, dropIns []string) string {
-	if managed == "" || os.Geteuid() == 0 {
+	if managed == "" || os.Geteuid() == 0 || testing.Testing() {
+		// A test's managed file lies in its own temporary folder.
 		return ""
 	}
 	if _, _, overridden := config.ManagedSettingsOverride(); overridden {
