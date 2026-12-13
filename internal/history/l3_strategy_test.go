@@ -151,6 +151,30 @@ func TestL3ReactiveCompaction(t *testing.T) {
 	f.SetSteps(fake.ErrorStep{Err: tooLong}, fake.TextStep{Chunks: []string{"<summary>SUMMARY-2</summary>"}}, fake.ErrorStep{Err: tooLong})
 	id := e.submit(t, "third question")
 	e.wait(t, id, "FAILED")
+	// D346-06 (Claude Code 2.1.346, capture cc-2.1.346/compacted-but):
+	// the error says that the conversation was compacted and how far
+	// over the limit the request still is.
+	failed, err := e.c.TurnGet(ctx(t), e.sid, id)
+	if want := "Prompt is too long · compacted, but the request is still about 52k tokens, over the 50k context limit"; err != nil || failed.Error != want {
+		t.Fatalf("turn error = %q, %v\nwant %q", failed.Error, err, want)
+	}
+}
+
+// D346-06: a conversation of a single exchange cannot be compacted; the
+// refusal says so (Claude Code 2.1.346).
+func TestL3TooLongSingleExchange(t *testing.T) {
+	e := setup(t, daemontest.Options{Configure: func(c *config.Config) {
+		knownWindow(50000)(c)
+		c.SystemSettings = []byte(`{"precomputeCompactionEnabled": false}`)
+	}})
+	e.d.Fake().SetSteps(fake.ErrorStep{Err: &providers.Error{Provider: "fake", Kind: providers.ErrBadRequest, StatusCode: 400,
+		Msg: "prompt is too long: 52000 tokens > 50000 maximum"}})
+	id := e.submit(t, "only question")
+	e.wait(t, id, "FAILED")
+	failed, err := e.c.TurnGet(ctx(t), e.sid, id)
+	if want := "Prompt is too long · this conversation is a single exchange and cannot be compacted — the request size comes mostly from system prompt, tool definitions, or attachments."; err != nil || failed.Error != want {
+		t.Fatalf("turn error = %q, %v\nwant %q", failed.Error, err, want)
+	}
 }
 
 // DISABLE_COMPACT turns automatic and manual compaction off; the

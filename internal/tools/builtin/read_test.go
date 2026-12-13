@@ -463,3 +463,46 @@ func TestNotebookCellsJSON(t *testing.T) {
 		t.Fatalf("cells JSON:\n got %s\nwant %s", got, want)
 	}
 }
+
+// D346-15 (Claude Code 2.1.346, capture cc-2.1.346/notebook): a notebook
+// too large to read whole is read in part: offset is the first cell,
+// counted from 1, limit how many cells.
+func TestReadPartOfALargeNotebook(t *testing.T) {
+	ws, reg := testWorkspace(t)
+	var cells []string
+	for i := 0; i < 600; i++ {
+		cells = append(cells, fmt.Sprintf(`{"cell_type":"code","source":["x%d = %d\n","print(\"%s\")"],"outputs":[],"execution_count":null,"metadata":{}}`, i, i, strings.Repeat("v", 900)))
+	}
+	putFile(t, ws.Root(), "big.ipynb", []byte(`{"cells":[`+strings.Join(cells, ",")+`],"metadata":{"language_info":{"name":"python"}},"nbformat":4,"nbformat_minor":5}`))
+	const jq = "Use Bash with jq to read specific portions:\n  cat <notebook_path> | jq '.cells[:20]' # First 20 cells\n"
+	whole := "It has 600 cells. To read some of them, set offset to the first cell you want, counting from 1, and limit to how many cells. " + jq
+	for _, in := range []string{`{"path":"big.ipynb"}`, `{"path":"big.ipynb","offset":599}`, `{"path":"big.ipynb","offset":700,"limit":2}`} {
+		res := run(t, reg, "Read", in)
+		if !res.IsError || !strings.HasPrefix(res.Output, "Notebook content (") || !strings.Contains(res.Output, ") exceeds maximum allowed size (256KB). "+whole) {
+			t.Fatalf("%s:\n%.400s", in, res.Output)
+		}
+	}
+	res := run(t, reg, "Read", `{"path":"big.ipynb","offset":3,"limit":4}`)
+	if res.IsError || !strings.HasPrefix(res.Output, `<cell id="cell-2">x2 = 2`) || strings.Contains(res.Output, `id="cell-6"`) ||
+		!strings.HasSuffix(res.Output, "</cell id=\"cell-5\">\n\nThese are cells 3 to 6 of 600.") {
+		t.Fatalf("offset 3 limit 4:\n%.200s\n…\n%s", res.Output, res.Output[max(0, len(res.Output)-120):])
+	}
+	// offset defaults to 1 (0 acts as 1); the range ends with the notebook.
+	for in, want := range map[string]string{
+		`{"path":"big.ipynb","limit":2}`:              "\nThese are cells 1 to 2 of 600.",
+		`{"path":"big.ipynb","offset":600,"limit":5}`: "\nThese are cells 600 to 600 of 600.",
+	} {
+		if res := run(t, reg, "Read", in); res.IsError || !strings.HasSuffix(res.Output, want) {
+			t.Fatalf("%s:\n%s", in, res.Output[max(0, len(res.Output)-160):])
+		}
+	}
+	res = run(t, reg, "Read", `{"path":"big.ipynb","offset":1,"limit":500}`)
+	if !res.IsError || !strings.Contains(res.Output, ") exceeds maximum allowed size (256KB). Those cells are too large together. Ask for fewer. "+jq) {
+		t.Fatalf("too many cells:\n%.400s", res.Output)
+	}
+	// A notebook that fits ignores offset and limit.
+	putFile(t, ws.Root(), "nb.ipynb", []byte(testNotebook))
+	if res := run(t, reg, "Read", `{"path":"nb.ipynb","offset":2,"limit":1}`); res.IsError || strings.Contains(res.Output, "These are cells") || !strings.Contains(res.Output, `<cell id="m1">`) {
+		t.Fatalf("small notebook:\n%s", res.Output)
+	}
+}

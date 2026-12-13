@@ -230,7 +230,7 @@ func (s *Services) sessionWorkspace(ctx context.Context, sessionID string) (*ses
 	if err != nil {
 		return nil, nil, err
 	}
-	ws, err := workspace.New(sess.WorkspacePath)
+	ws, err := workspace.Wrap(sess.WorkspacePath)
 	if err != nil {
 		return nil, nil, err
 	}

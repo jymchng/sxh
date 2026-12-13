@@ -1361,6 +1361,9 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	input := req.Prompt
 	if fork && dream == nil {
 		input = ccprompt.ForkDirective(req.Prompt)
+		if raw := forkInputFrom(ctx); raw != "" {
+			input = raw // the directive already stands in the copy (/btw's f)
+		}
 	}
 	if teammate {
 		planRequired := cfg[ConfigPermissionMode] == string(permissions.ModePlan) && m.planModeRequired(ctx, parent)
@@ -2393,6 +2396,19 @@ func (m *AgentsModule) stopFromTool(ctx context.Context, sessionID, id string) (
 	return tools.Result{}, false
 }
 
+// BtwForkReminder is the last message of a fork started from a /btw
+// answer (Claude Code 2.1.346).
+const BtwForkReminder = "<system-reminder>\nPick up from the /btw answer above rather than answering again. Finish it if it was cut off, and check or do what it couldn't. If nothing is left, say so. The main session hasn't seen that answer, so include its gist.\n</system-reminder>"
+
+// forkInputKey carries the first input of a fork whose directive is
+// already part of the copied conversation.
+type forkInputKey struct{}
+
+func forkInputFrom(ctx context.Context) string {
+	s, _ := ctx.Value(forkInputKey{}).(string)
+	return s
+}
+
 // ForkRefusedError is a fork the agents module would not start (its
 // reason, as the Agent tool would report it).
 type ForkRefusedError struct{ Text string }
@@ -2424,6 +2440,17 @@ func (m *AgentsModule) ForkDirective(ctx context.Context, sessionID, directive s
 	name := strings.Join(strings.Fields(directive), " ")
 	if r := []rune(name); len(r) > 60 {
 		name = string(r[:59]) + "…"
+	}
+	if n := len(extras); n >= 2 && extras[n-2].Role == "user" && extras[n-1].Role == "assistant" &&
+		strings.TrimSpace(extras[n-2].Text) == directive {
+		// /btw's f: the side question is the directive and its answer is
+		// known. Claude Code 2.1.346 no longer sends the question twice
+		// (capture cc-2.1.346/btw): the directive message stands where
+		// the question stood, the answer follows it, and the fork is
+		// told to pick up from that answer.
+		extras = append(append([]ForkExtra{}, extras[:n-2]...),
+			ForkExtra{Role: "user", Text: ccprompt.ForkDirective(directive)}, extras[n-1])
+		ctx = context.WithValue(ctx, forkInputKey{}, BtwForkReminder)
 	}
 	cctx := tools.WithCall(WithForkExtras(ctx, extras), tools.CallContext{SessionID: sessionID})
 	res, err := m.runTask(cctx, builtin.TaskRequest{Description: name, Prompt: directive, SubagentType: agents.Fork, Background: true})

@@ -296,7 +296,8 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 			closeAssistant()
 		}
 	}
-	return out
+	// Pictures and documents the API refused stay out (mediastrip.go).
+	return applyMediaRemovals(items, out)
 }
 
 // MissingResultText is the error result given to a stored tool call that

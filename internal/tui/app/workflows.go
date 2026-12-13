@@ -96,6 +96,9 @@ func handleWorkflowIntent(m *Model, msg tea.Msg) tea.Cmd {
 		return call(m, "workflow.resume", map[string]any{"task_id": v.TaskID}, func(m *Model, _ json.RawMessage, err error) tea.Cmd {
 			if err != nil {
 				m.toasts.Show("workflow.resume failed: "+rpcErrText(err), m.now, 0)
+			} else {
+				// Claude Code 2.1.346's row after p.
+				m.toasts.Show("Workflow resume queued", m.now, 0)
 			}
 			return nil
 		})
@@ -248,7 +251,7 @@ func workflowRows(call, result *state.Item, c transcript.RenderCtx) []string {
 		if taskID == "" {
 			return nil
 		}
-		return wfElbow(c, th.Render(theme.Suggestion, "/workflows")+th.Render(theme.Subtle, " to view dynamic workflow runs"))
+		return wfElbow(c, th.Render(theme.Suggestion, "/workflows")+th.Render(theme.Subtle, " to view dynamic workflow runs, or resume one that ended early"))
 	}
 	if !w.Running() {
 		icon, tok, word := g.Check, theme.Success, "Completed"
@@ -267,6 +270,10 @@ func workflowRows(call, result *state.Item, c transcript.RenderCtx) []string {
 		}
 		if w.Tokens > 0 {
 			line += " · " + anim.FormatTokens(w.Tokens) + " tokens"
+		}
+		if (w.Status == "failed" || w.Status == "killed") && w.ScriptPath != "" && w.RunID != "" {
+			// Claude Code 2.1.346: a run that ended early can be resumed.
+			line += " · finished work saved · " + th.Render(theme.Suggestion, "/workflows") + " to resume"
 		}
 		return wfElbow(c, line)
 	}

@@ -137,6 +137,11 @@ func New(prov providers.Provider, provName string, registry *tools.Registry, exe
 // for tool use]"). The turn is cancelled, not failed.
 var ErrInterrupted = errors.New("agent: interrupted")
 
+// maxReactiveCompactions is how often one model call is made room for
+// after the provider refused it as too long (Claude Code 2.1.346: the
+// request, a compaction, the request, a compaction, the request).
+const maxReactiveCompactions = 2
+
 // ErrIterationLimit ends a turn that reached Config.MaxIterations.
 var ErrIterationLimit = errors.New("agent: iteration limit")
 
@@ -249,6 +254,8 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 	// reactiveAt is the iteration whose call was made room for after the
 	// provider refused it as too long (one reactive compaction a call).
 	reactiveAt := 0
+	reactiveCount := 0
+	mediaStrips := 0 // media removals of this turn (mediastrip.go)
 	for {
 		iteration++
 		if l.cfg.MaxIterations > 0 && uint64(iteration) > l.cfg.MaxIterations {
@@ -362,17 +369,49 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 				res, err = l.callProvider(ctx, cs, domain.NewItemID())
 			}
 		}
+		if err != nil && ctx.Err() == nil {
+			// The API refused a picture or a document: it is taken out
+			// of the conversation and the call is made again (Claude
+			// Code's media-strip retry, mediastrip.go).
+			if mr, refused := providers.ClassifyMediaRefusal(err); refused && mediaStrips < maxMediaStrips {
+				stripped, serr := l.stripRefusedMedia(ctx, cs, tr, mr, mediaStrips == 0, !settings.Headless)
+				if serr != nil {
+					return fail(serr)
+				}
+				if stripped {
+					mediaStrips++
+					if messages, announced, err = l.loadView(ctx, tr.SessionID); err != nil {
+						return fail(err)
+					}
+					iteration--
+					continue
+				}
+			}
+		}
 		if err != nil {
 			// The request is too long for the model: a hook may compact
 			// the conversation (Claude Code's reactive compaction), and
 			// the call is made again, once.
-			if reactiveAt != iteration && hooks.promptTooLong(ctx, cs, err) {
+			if reactiveAt != iteration {
+				reactiveCount = 0
+			}
+			if reactiveCount < maxReactiveCompactions && hooks.promptTooLong(ctx, cs, err) {
 				reactiveAt = iteration
+				reactiveCount++
 				if messages, announced, err = l.loadView(ctx, tr.SessionID); err != nil {
 					return fail(err)
 				}
 				iteration--
 				continue
+			}
+			if tl, tooLong := providers.PromptTooLong(err); tooLong {
+				// Claude Code 2.1.346 says why the refusal stands.
+				switch {
+				case reactiveAt == iteration && reactiveCount > 0:
+					err = providers.WithErrorText(err, TooLongAfterCompactionText(tl))
+				case cs.TooLongSingleExchange:
+					err = providers.WithErrorText(err, TooLongSingleExchangeText)
+				}
 			}
 			return fail(err)
 		}

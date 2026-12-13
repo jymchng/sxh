@@ -262,6 +262,9 @@ func (m *Module) reactiveCompact(ctx context.Context, cs *agent.CallState, tl pr
 	}
 	rounds, err := m.viewRounds(ctx, cs.SessionID)
 	if err != nil || len(rounds) < 2 {
+		// A single exchange cannot be compacted (Claude Code 2.1.346's
+		// own error text for it).
+		cs.TooLongSingleExchange = err == nil
 		return false
 	}
 	plan := m.reactivePlan(cs, rounds, tl)

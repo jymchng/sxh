@@ -69,6 +69,29 @@ func New(root string) (*Workspace, error) {
 	return w, nil
 }
 
+// Wrap is New for the root of a running session: a root that no longer
+// exists is not created again. The directory of a session can be deleted
+// while it runs; the session goes on, file tools with absolute paths
+// still work, and shell commands are refused until it is back (Claude
+// Code). Creating it again here would hide that from the shell.
+func Wrap(root string) (*Workspace, error) {
+	if strings.TrimSpace(root) == "" {
+		return nil, fmt.Errorf("workspace: root path is required")
+	}
+	abs, err := filepath.Abs(root)
+	if err != nil {
+		return nil, fmt.Errorf("workspace: abs %s: %w", root, err)
+	}
+	if info, err := os.Stat(abs); err == nil && !info.IsDir() {
+		return nil, fmt.Errorf("workspace: %s is not a directory", abs)
+	} else if err != nil && !os.IsNotExist(err) {
+		return nil, fmt.Errorf("workspace: stat %s: %w", abs, err)
+	}
+	w := &Workspace{}
+	w.root.Store(filepath.Clean(abs))
+	return w, nil
+}
+
 // Root returns the absolute, cleaned workspace root.
 func (w *Workspace) Root() string {
 	r, _ := w.root.Load().(string)

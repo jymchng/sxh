@@ -125,6 +125,10 @@ type CallState struct {
 	// with it before the call. Compaction uses it: after the hook stored a
 	// compaction item the model must see the compacted history.
 	ReloadHistory bool
+	// TooLongSingleExchange is set by an OnPromptTooLong hook that could
+	// not compact because the conversation is a single exchange: the
+	// turn then fails with Claude Code's text for that case.
+	TooLongSingleExchange bool
 }
 
 // Section is a labelled system-prompt section. Kind attributes the text

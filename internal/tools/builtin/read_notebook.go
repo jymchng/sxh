@@ -59,7 +59,11 @@ func loadNotebook(p string) (raw []byte, nb any, cells []*jsonObject, msg string
 }
 
 // notebook reads a notebook: its cells with their outputs (images as
-// image blocks), offset and limit ignored.
+// image blocks). A notebook that fits is returned whole, offset and
+// limit ignored. One that is too large to read whole can be read in
+// part (Claude Code 2.1.346, capture cc-2.1.346/notebook): offset is the
+// first cell, counted from 1, and limit how many cells; the result then
+// ends with "These are cells A to B of N.".
 func (r *reader) notebook() (tools.Result, error) {
 	raw, nb, cells, msg := loadNotebook(r.abs)
 	if msg != "" {
@@ -70,14 +74,26 @@ func (r *reader) notebook() (tools.Result, error) {
 	// serializes them.
 	js := cellsJSON(rendered)
 	maxBytes, maxTokens := r.limits()
+	total, first, last := len(rendered), 0, 0 // first, last: 1-based, of a partial read
 	if int64(len(js)) > maxBytes {
-		return r.fail(fmt.Sprintf("Notebook content (%s) exceeds maximum allowed size (%s). %s", humanBytes(int64(len(js))), humanBytes(maxBytes), notebookJQHint))
+		first = max(r.a.Offset, 1)
+		if r.a.Limit <= 0 || first > total {
+			return r.fail(fmt.Sprintf("Notebook content (%s) exceeds maximum allowed size (%s). It has %d cells. To read some of them, set offset to the first cell you want, counting from 1, and limit to how many cells. %s",
+				humanBytes(int64(len(js))), humanBytes(maxBytes), total, notebookJQHint))
+		}
+		last = min(first+r.a.Limit-1, total)
+		rendered = rendered[first-1 : last]
+		js = cellsJSON(rendered)
+		if int64(len(js)) > maxBytes {
+			return r.fail(fmt.Sprintf("Notebook content (%s) exceeds maximum allowed size (%s). Those cells are too large together. Ask for fewer. %s",
+				humanBytes(int64(len(js))), humanBytes(maxBytes), notebookJQHint))
+		}
 	}
 	if tokens := r.tokensOf(string(js), ".ipynb", maxTokens); tokens > maxTokens {
 		return r.fail(fmt.Sprintf("File content (%d tokens) exceeds maximum allowed tokens (%d). Use offset and limit parameters to read specific portions of the file, or search for specific content instead of reading the whole file.%s",
 			tokens, maxTokens, r.largeHint(0, tokens)))
 	}
-	r.record(raw, 0, 0, false)
+	r.record(raw, 0, 0, first > 0)
 
 	// Claude Code's blocks: each cell, then its outputs ("\n" + text,
 	// an image block); consecutive text blocks joined by "\n".
@@ -108,11 +124,14 @@ func (r *reader) notebook() (tools.Result, error) {
 			addText("\nOutputs of an unknown type are not shown.")
 		}
 	}
+	read := map[string]any{"type": "notebook", "cells": len(cells)}
+	if first > 0 {
+		addText(fmt.Sprintf("\nThese are cells %d to %d of %d.", first, last, total))
+		read["first_cell"], read["last_cell"] = first, last
+	}
 	res := tools.Result{
 		Output: tools.PartsText(parts),
-		Data: map[string]any{"path": r.a.Path, "size": len(raw), "read": map[string]any{
-			"type": "notebook", "cells": len(cells),
-		}},
+		Data:   map[string]any{"path": r.a.Path, "size": len(raw), "read": read},
 	}
 	for _, p := range parts {
 		if p.Type != tools.PartText {

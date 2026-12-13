@@ -196,6 +196,9 @@ func describe(pe *Error, chain error, display ModelDisplayFunc) APIErrorMessage 
 		return rateLimitMessage(pe, raw)
 	case promptTooLong(pe, status, raw):
 		m := APIErrorMessage{Text: TextPromptTooLong, Error: "invalid_request", Details: pe.detail()}
+		if t := errorTextOf(chain); t != "" {
+			m.Text = t // why the refusal stands (WithErrorText)
+		}
 		if status == 400 || status == 413 || status == 0 {
 			m.APIError = "prompt_too_long"
 		}
@@ -693,4 +696,31 @@ func formatBytes(n int64) string {
 		return trim(mb) + "MB"
 	}
 	return trim(mb/1024) + "GB"
+}
+
+// WithErrorText wraps a refused request's error with the text the user
+// reads in place of the default one of its kind. The agent loop uses it
+// for a prompt that is still too long after a compaction (Claude Code
+// 2.1.346: "Prompt is too long · compacted, but …").
+func WithErrorText(err error, text string) error {
+	if err == nil || text == "" {
+		return err
+	}
+	return &textError{err: err, text: text}
+}
+
+type textError struct {
+	err  error
+	text string
+}
+
+func (e *textError) Error() string { return e.text }
+func (e *textError) Unwrap() error { return e.err }
+
+func errorTextOf(err error) string {
+	var te *textError
+	if errors.As(err, &te) {
+		return te.text
+	}
+	return ""
 }

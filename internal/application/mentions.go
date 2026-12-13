@@ -308,6 +308,15 @@ func tooLargeNote(abs string, size int64) string {
 		"Only if you genuinely need all of it, call Read with allow_large: true, which reads it whole when it still fits in your context."
 }
 
+// pdfReferenceNote is Claude Code's pdf_reference attachment: the system
+// note for an @-mentioned PDF of more than ten pages (2.1.346, capture
+// cc-2.1.346/pdfref; the text for a model that takes PDF documents).
+func pdfReferenceNote(abs string, pages int, size int64) string {
+	return "PDF file: " + abs + " (" + strconv.Itoa(pages) + " pages, " + builtin.FormatFileSize(size) + "). " +
+		"This PDF is too large to read all at once. You MUST use the Read tool with the pages parameter to read specific page ranges (e.g., pages: \"1-5\"). " +
+		"Do NOT call Read without the pages parameter or it will fail. Start by reading the first few pages to understand the structure, then read more as needed. Maximum 20 pages per request."
+}
+
 // displayPath is a path as the transcript rows show it: relative to the
 // working directory.
 func displayPath(cwd, abs string) string {
@@ -349,6 +358,15 @@ func (s *Services) attachFile(ctx context.Context, ex *tools.Executor, sessionID
 		row.Detail = plural(lines, "line")
 		out.rows = append(out.rows, row)
 		return
+	}
+	if strings.EqualFold(filepath.Ext(abs), ".pdf") {
+		// A PDF of more than ten pages is not attached whole: the model
+		// gets Claude Code's pdf_reference note and reads page ranges.
+		if pages, ok := builtin.PDFPageCount(ctx, abs); ok && pages > builtin.PDFReferencePages {
+			out.tooLarge = append(out.tooLarge, pdfReferenceNote(abs, pages, size))
+			out.rows = append(out.rows, MentionRow{Type: "too_large", Path: row.Path, Detail: builtin.FormatFileSize(size)})
+			return
+		}
 	}
 	res, err := ex.Execute(ctx, sessionID, turnID, "mention", "Read", raw)
 	if err != nil {

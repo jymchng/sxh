@@ -1,9 +1,13 @@
 package history_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"image"
+	"image/png"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -303,4 +307,129 @@ func TestL3SummarizeFromHereBeforeAnEarlierSummary(t *testing.T) {
 	if text := requestText(lastRequest(t, f)); !strings.Contains(text, "LAST-SUMMARY") || !strings.Contains(text, "seventh question") {
 		t.Fatalf("the conversation was lost after the summary:\n%s", text)
 	}
+}
+
+// D346-26 (Claude Code 2.1.346, capture cc-2.1.346/btw): a fork started
+// from a /btw answer gets the question once, as its directive, then the
+// answer, then the reminder to pick up from that answer.
+func TestL3BtwForkAsksOnce(t *testing.T) {
+	e := setup(t, daemontest.Options{Configure: allowAll})
+	f := e.d.Fake()
+	f.SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "child", Match: "Pick up from the /btw answer above", Steps: []fake.ScriptStep{{Text: []string{"forked answer"}}}},
+		{Name: "parent", Match: ".", Steps: []fake.ScriptStep{{Text: []string{"parent answer"}}}, Then: "repeat_last"},
+	}})
+	e.run(t, "remember BTWMARK")
+	var res struct {
+		ChildSessionID string `json:"child_session_id"`
+	}
+	if err := e.c.Do(ctx(t), "agent.fork", map[string]any{
+		"session_id": e.sid, "directive": "what is 2+2", "origin": "btw",
+		"extra_messages": []map[string]string{{"role": "user", "text": "what is 2+2"}, {"role": "assistant", "text": "answer 4"}},
+	}, &res); err != nil || res.ChildSessionID == "" {
+		t.Fatalf("agent.fork = %+v, %v", res, err)
+	}
+	deadline := time.Now().Add(20 * time.Second)
+	for len(f.RequestsFor("child")) == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("the fork made no request")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	req := f.RequestsFor("child")[0]
+	var texts []string
+	for _, m := range req.Messages {
+		for _, b := range m.Blocks {
+			if tb, ok := b.(providers.TextBlock); ok {
+				texts = append(texts, string(m.Role)+": "+tb.Text)
+			}
+		}
+	}
+	all := strings.Join(texts, "\n")
+	if n := strings.Count(all, "what is 2+2"); n != 1 {
+		t.Fatalf("the question appears %d times, want once:\n%s", n, all)
+	}
+	di := strings.Index(all, "</fork-boilerplate>\n\nYour directive: what is 2+2")
+	ai := strings.Index(all, "assistant: answer 4")
+	ri := strings.Index(all, "user: "+application.BtwForkReminder)
+	if di < 0 || ai < di || ri < ai || !strings.HasSuffix(all, application.BtwForkReminder) {
+		t.Fatalf("order directive(%d) answer(%d) reminder(%d):\n%s", di, ai, ri, all)
+	}
+	if !strings.Contains(all, "remember BTWMARK") {
+		t.Fatalf("the fork lacks the conversation:\n%s", all)
+	}
+}
+
+// D345-07 (Claude Code 2.1.346, capture cc-2.1.346/media): a picture the
+// API refuses is replaced, in place, by a text that says why; the call
+// is made again; the turn gets one notice; later turns leave it out too.
+func TestL3RefusedPictureIsRemovedAndTheCallMadeAgain(t *testing.T) {
+	e := setup(t, daemontest.Options{Configure: allowAll})
+	img := image.NewRGBA(image.Rect(0, 0, 2, 2))
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(e.ws, "p.png"), buf.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	args, _ := json.Marshal(map[string]string{"file_path": filepath.Join(e.ws, "p.png")})
+	refusal := &providers.Error{Provider: "fake", Kind: providers.ErrBadRequest, StatusCode: 400,
+		Msg: "messages.1.content.0.image.source.base64: Could not process image"}
+	f := e.d.Fake()
+	f.SetSteps(
+		fake.ToolCallStep{CallID: "r1", Tool: "Read", Args: args},
+		fake.ErrorStep{Err: refusal},
+		fake.TextStep{Chunks: []string{"no picture"}},
+		fake.TextStep{Chunks: []string{"next"}},
+	)
+	e.run(t, "look at p.png")
+	const removed = "[Image removed: the API could not process this image (Could not process image). Do not retry reading it. If you need to inspect it, use a shell command instead.]"
+	check := func(req providers.Request) {
+		t.Helper()
+		for _, m := range req.Messages {
+			for _, b := range m.Blocks {
+				r, ok := b.(providers.ToolResultBlock)
+				if !ok || r.CallID != "r1" {
+					continue
+				}
+				if len(r.Parts) != 1 || r.Parts[0].Type != "text" || r.Parts[0].Text != removed {
+					t.Fatalf("the Read result still holds the picture: %+v", r.Parts)
+				}
+				return
+			}
+		}
+		t.Fatal("no Read result in the request")
+	}
+	reqs := f.Requests()
+	if len(reqs) != 3 {
+		t.Fatalf("%d requests, want 3 (the call, the refused call, the call again)", len(reqs))
+	}
+	if r := resultOf(t, f, "r1"); !r.HasMedia() {
+		t.Fatalf("the refused request held no picture: %+v", r)
+	}
+	check(reqs[2])
+	notices := 0
+	for _, it := range e.items(t, false) {
+		var c struct {
+			Text     string         `json:"text"`
+			Kind     string         `json:"kind"`
+			Error    string         `json:"error"`
+			APIError string         `json:"api_error"`
+			Params   map[string]any `json:"api_error_params"`
+		}
+		if it.Type != "system" || json.Unmarshal(it.Content, &c) != nil || c.APIError != "media_removed" {
+			continue
+		}
+		notices++
+		if want := "API Error: an image in the conversation could not be processed and was removed. Double press esc to edit your message, or re-read the file if you still need it."; c.Text != want || c.Kind != "api_error" || c.Error != "invalid_request" || c.Params["media"] != "image" || c.Params["media_reason"] != "unprocessable" {
+			t.Fatalf("notice = %+v", c)
+		}
+	}
+	if notices != 1 {
+		t.Fatalf("%d notices, want 1", notices)
+	}
+	// The next turn does not send the picture again.
+	e.run(t, "and now")
+	check(lastRequest(t, f))
 }

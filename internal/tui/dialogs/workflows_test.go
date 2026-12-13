@@ -52,7 +52,7 @@ func TestWorkflowsDialogControls(t *testing.T) {
 	out := plain(d.View(e, 100, 40))
 	checkWidth(t, d.View(e, 100, 40), 100)
 	for _, want := range []string{"╭ Phases ", "┬ Scan · 3 agents ", "│ ❯ ✘ Scan   1/3 │", "│   2 Report", "scan api",
-		"↑/↓ navigate · x stop workflow · p pause · s save · enter view · esc close"} {
+		"↑/↓ to navigate · x to stop workflow · p to pause · s to save · enter to view · esc to close"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("wide detail lacks %q:\n%s", want, out)
 		}
@@ -63,7 +63,7 @@ func TestWorkflowsDialogControls(t *testing.T) {
 	}
 	press(t, d, e, "enter") // agents level
 	out = plain(d.View(e, 100, 40))
-	if !strings.Contains(out, "x stop · r restart · p pause · f filter · s save · enter view · esc go back") {
+	if !strings.Contains(out, "x to stop · r to restart · p to pause · f to filter · s to save · enter to view · esc to go back") {
 		t.Fatalf("agents hints:\n%s", out)
 	}
 	if m, ok := press(t, d, e, "x").(WorkflowAgentIntent); !ok || m.AgentID != "ag-1" || m.Retry {
@@ -83,14 +83,14 @@ func TestWorkflowsDialogControls(t *testing.T) {
 		}
 	}
 	press(t, d, e, "f") // running
-	if out := plain(d.View(e, 100, 40)); !strings.Contains(out, "f filter (running)") {
+	if out := plain(d.View(e, 100, 40)); !strings.Contains(out, "f to filter (running)") {
 		t.Fatalf("filter hint:\n%s", out)
 	}
 	// Enter on a filtered agent opens its card with the filter reset.
 	press(t, d, e, "enter")
 	out = plain(d.View(e, 100, 40))
 	for _, want := range []string{"╭ Scan · 3 agen… ┬ scan api ", "Running", "Prompt", "Activity", "No tool calls yet.", "Outcome", "Still running…",
-		"↑/↓ switch agent · x stop · r restart · p pause · s save · esc go back"} {
+		"↑/↓ to switch agent · x to stop · r to restart · p to pause · s to save · esc to go back"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("agent card lacks %q:\n%s", want, out)
 		}
@@ -104,12 +104,25 @@ func TestWorkflowsDialogControls(t *testing.T) {
 		t.Fatalf("x on a finished agent: %#v", m)
 	}
 
+	// Claude Code 2.1.345 (D345-01): p also resumes a failed and a
+	// stopped run; a completed one has no p.
+	for status, want := range map[string]bool{"failed": true, "killed": true, "completed": false} {
+		fd, fe := NewWorkflows(), env(wfSession(status))
+		if got := strings.Contains(plain(fd.View(fe, 100, 40)), "p to resume"); got != want {
+			t.Fatalf("%s run: p to resume shown = %v, want %v", status, got, want)
+		}
+		_, isBatch := press(t, fd, fe, "p").(tea.BatchMsg)
+		if isBatch != want {
+			t.Fatalf("%s run: p resumed = %v, want %v", status, isBatch, want)
+		}
+	}
+
 	// A paused run: p resumes (and closes the dialog).
 	ps := wfSession("paused")
 	pe := env(ps)
 	pd := NewWorkflows()
 	out = plain(pd.View(pe, 100, 40))
-	if !strings.Contains(out, "p resume") || strings.Contains(out, "x stop") {
+	if !strings.Contains(out, "p to resume") || strings.Contains(out, "x to stop") {
 		t.Fatalf("paused hints:\n%s", out)
 	}
 	msg := press(t, pd, pe, "p")
