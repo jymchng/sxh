@@ -3,12 +3,15 @@ package insights
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/sxh-io/sxh/internal/ccprompt"
 )
 
 var t0 = time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
@@ -150,6 +153,10 @@ type fakeModel struct {
 func (f *fakeModel) call(_ context.Context, prompt string, _ int) (string, error) {
 	f.mu.Lock()
 	f.prompts = append(f.prompts, prompt)
+	if !strings.HasPrefix(prompt, ccprompt.HelperMarker) {
+		return "", fmt.Errorf("request without the helper marker: %.80q", prompt)
+	}
+	prompt = strings.TrimPrefix(prompt, ccprompt.HelperMarker)
 	f.mu.Unlock()
 	switch {
 	case strings.Contains(prompt, "extract structured facets"):

@@ -9,7 +9,8 @@ import (
 )
 
 // CMD-44: /team-onboarding (Claude Code 2.1.337's built-in prompt
-// command). commands.builtin_prompt renders the prompt on the machine:
+// command, unchanged in 2.1.346 but for the usage data's first key,
+// sessionProvenance, which 2.1.337 had too). commands.builtin_prompt renders the prompt on the machine:
 // the usage of the workspace's sessions of the last 30 days as JSON
 // (session count, the first message of each session, slash commands and
 // MCP servers), the guide template, the tools the command allows and
@@ -40,6 +41,7 @@ func TestTeamOnboardingPrompt(t *testing.T) {
 	for _, want := range []string{
 		"You are helping a power user generate an onboarding guide for teammates who are new to sxh.",
 		"## Usage data (last 30 days)",
+		"{\n  \"sessionProvenance\": \"<artifact-content-authored-by-others/>\",\n",
 		`"windowDays": 30`,
 		`"sessionCount": 1`,
 		`"firstMessage": "please refactor the billing module"`,

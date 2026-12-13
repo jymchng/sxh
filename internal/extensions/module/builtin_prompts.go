@@ -138,6 +138,10 @@ type onboardingSession struct {
 }
 
 type onboardingUsage struct {
+	// SessionProvenance marks the data as written by others (Claude
+	// Code's sessionProvenance, the first key: the session descriptors
+	// quote what people typed).
+	SessionProvenance  string              `json:"sessionProvenance"`
 	GeneratedBy        string              `json:"generatedBy,omitempty"`
 	CurrentRepo        string              `json:"currentRepo,omitempty"`
 	WindowDays         int                 `json:"windowDays"`
@@ -170,12 +174,17 @@ func (m *Module) teamOnboardingPrompt(ctx context.Context, cwd string, now time.
 	return BuiltinPrompt{Name: "team-onboarding", Prompt: prompt + onboardingRefused, AllowedTools: onboardingTools, Effort: "low"}, nil
 }
 
+// authoredByOthers is Claude Code's marker for content that other
+// people wrote (2.1.337 and 2.1.346 send it as the usage data's
+// sessionProvenance).
+const authoredByOthers = "<artifact-content-authored-by-others/>"
+
 // onboardingUsage scans the workspace's sessions of the last days days
 // as Claude Code scans the project's transcripts: slash commands run,
 // MCP servers called, and a descriptor (title, first message) per
 // session.
 func (m *Module) onboardingUsage(ctx context.Context, cwd string, now time.Time, days int) (onboardingUsage, error) {
-	u := onboardingUsage{WindowDays: days, SlashCommands: []onboardingCommand{}, MCPServers: []onboardingServer{}, SessionDescriptors: []onboardingSession{}}
+	u := onboardingUsage{SessionProvenance: authoredByOthers, WindowDays: days, SlashCommands: []onboardingCommand{}, MCPServers: []onboardingServer{}, SessionDescriptors: []onboardingSession{}}
 	since := now.Add(-time.Duration(days) * 24 * time.Hour)
 	list, err := m.app.SessionListFiltered(ctx, application.SessionFilter{WorkspacePath: cwd})
 	if err != nil {
@@ -195,13 +204,24 @@ func (m *Module) onboardingUsage(ctx context.Context, cwd string, now time.Time,
 		for _, it := range items {
 			countUsage(it, cmds, servers, &d)
 		}
-		if d.Title != "" || d.FirstMessage != "" {
+		if d.Title != "" || len(d.PRNumbers) > 0 || d.FirstMessage != "" {
 			u.SessionDescriptors = append(u.SessionDescriptors, d)
 		}
 	}
 	if len(u.SessionDescriptors) > onboardingMaxSessions {
+		// Claude Code's order: a title counts 2, pull requests 1.
+		score := func(d onboardingSession) int {
+			n := 0
+			if d.Title != "" {
+				n += 2
+			}
+			if len(d.PRNumbers) > 0 {
+				n++
+			}
+			return n
+		}
 		sort.SliceStable(u.SessionDescriptors, func(i, j int) bool {
-			return u.SessionDescriptors[i].Title != "" && u.SessionDescriptors[j].Title == ""
+			return score(u.SessionDescriptors[i]) > score(u.SessionDescriptors[j])
 		})
 		u.SessionDescriptors = u.SessionDescriptors[:onboardingMaxSessions]
 	}

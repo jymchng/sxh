@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/sxh-io/sxh/internal/ccprompt"
 )
 
 // Model makes one model call: prompt as the only user message, no system
@@ -159,7 +161,7 @@ var jsonObject = regexp.MustCompile(`(?s)\{.*\}`)
 // ExtractFacets asks the model for a session's facets (Claude Code's Pt);
 // nil when the answer is not a valid facets object.
 func ExtractFacets(ctx context.Context, model Model, l *Log, sessionID string) *Facets {
-	prompt := facetPrompt + sessionText(ctx, model, l) + facetSchema
+	prompt := ccprompt.HelperMarker + facetPrompt + sessionText(ctx, model, l) + facetSchema
 	text, err := model(ctx, prompt, 4096)
 	if err != nil {
 		return nil
