@@ -374,7 +374,8 @@ func (m *Module) postToolUse(ctx context.Context, call *agent.ToolCallInfo, resu
 	// tool's output keeps the original, with Claude Code's note.
 	for i := len(res.Outcomes) - 1; i >= 0; i-- {
 		o := res.Outcomes[i]
-		if len(o.UpdatedToolOutput) == 0 {
+		if len(o.UpdatedToolOutput) == 0 || m.dropsRewrite(ctx, snap, call.SessionID, o.Hook) {
+			// OWN-032: a holdsTools hook cannot rewrite the output.
 			continue
 		}
 		if text, ok := updatedOutputText(call.Name, o.UpdatedToolOutput); ok {

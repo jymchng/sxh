@@ -321,13 +321,10 @@ func (m *Module) Init(s *application.Services) error {
 			if err := validatePluginDirs(c.Value); err != nil {
 				return application.NewCodedError(-32602, "invalid params", err.Error())
 			}
-			// The managed disableSideloadFlags refuses --plugin-dir.
-			if strings.TrimSpace(c.Value) != "" && market.SideloadFlagsDisabled() {
-				return application.NewCodedError(-32602, "invalid params", market.SideloadFlagsMessage("--plugin-dir"))
-			}
 			return nil
 		})
 	}
+	m.registerSideloadGate(s)
 	s.AddHooks(m.holdsToolsHooks()) // before the hooks: tools wait first
 	s.AddHooks(m.loopHooks())
 	// A subagent's preloaded skills (its definition's skills key).
@@ -552,9 +549,13 @@ type snapshot struct {
 	// instead of the prompt (plugin_holds_tools.go); they are not in
 	// hooks.
 	heldHooks []hooks.Hook
-	servers   []serverEntry
-	plugins   []pluginEntry
-	problems  []extensions.Problem
+	// heldPost names the PostToolUse hooks that set holdsTools
+	// (heldPostKey): they stay in hooks, and their rewrite of a tool's
+	// output is dropped.
+	heldPost map[string]bool
+	servers  []serverEntry
+	plugins  []pluginEntry
+	problems []extensions.Problem
 	// pluginErrors counts the plugin load problems (discovery, policy):
 	// Claude Code's "N errors during load" of /reload-plugins.
 	pluginErrors int
@@ -1000,6 +1001,12 @@ func (m *Module) load(ctx context.Context, workspace string, sel mcpSel) *snapsh
 					// OWN-032: plugin_holds_tools.go.
 					snap.heldHooks = append(snap.heldHooks, h)
 					continue
+				}
+				if holdsToolsPostHook(p, h) {
+					if snap.heldPost == nil {
+						snap.heldPost = map[string]bool{}
+					}
+					snap.heldPost[heldPostKey(h)] = true
 				}
 				snap.hooks = append(snap.hooks, h)
 			}

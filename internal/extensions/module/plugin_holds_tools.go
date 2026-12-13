@@ -34,6 +34,42 @@ func holdsToolsHook(p *plugins.Plugin, h hooks.Hook) bool {
 		p.HoldsToolsSet(h.Event, h.Matcher, h.Command)
 }
 
+// holdsToolsPostHook reports whether a plugin's PostToolUse hook is a
+// holdsTools hook (Claude Code 2.1.337 `v4i`): a command hook of the
+// official plugin with holdsTools true, without async, asyncRewake or
+// once, and with a stated timeout of at most 30 seconds.
+func holdsToolsPostHook(p *plugins.Plugin, h hooks.Hook) bool {
+	return h.Event == hooks.PostToolUse && h.TypeOf() == config.HookCommand && !h.Async && !h.AsyncRewake && !h.Once &&
+		h.Timeout > 0 && h.Timeout <= holdsToolsMax &&
+		plugins.HoldsToolsPlugin(p.Name, p.Marketplace) && p.HoldsToolsSet(h.Event, h.Matcher, h.Command)
+}
+
+// heldPostKey names a PostToolUse hook in snapshot.heldPost.
+func heldPostKey(h hooks.Hook) string {
+	return h.Plugin + "\x00" + h.Matcher + "\x00" + h.Command
+}
+
+// RewriteDroppedWarning is Claude Code's log line for a held PostToolUse
+// hook that answers updatedToolOutput (`QLr`).
+const RewriteDroppedWarning = "A PostToolUse hook that sets holdsTools tried to rewrite the output of a tool; the rewrite was dropped"
+
+// dropsRewrite reports whether a PostToolUse hook's updatedToolOutput
+// is dropped: the hook holds the tools and the call is the main
+// session's (in a subagent Claude Code runs it as an ordinary hook).
+// Claude Code sends the next request while such a hook runs and sends
+// it again when the hook adds context or blocks; sxh waits for the hook
+// first, which gives the model the same conversation.
+func (m *Module) dropsRewrite(ctx context.Context, snap *snapshot, sessionID string, h hooks.Hook) bool {
+	if snap == nil || !snap.heldPost[heldPostKey(h)] {
+		return false
+	}
+	if _, _, sub := m.subagentOf(ctx, sessionID); sub {
+		return false
+	}
+	m.app.Logger().Warn(RewriteDroppedWarning)
+	return true
+}
+
 // holdsToolsHooks are the loop hooks of the hold: a tool call and the
 // end of the turn (its Stop hooks) wait for the held hooks.
 func (m *Module) holdsToolsHooks() *agent.Hooks {
