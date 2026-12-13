@@ -15,9 +15,19 @@ import (
 // mode in a real terminal. /diff lists the changed files and says which
 // one is read; a numbered prompt refuses a wrong number and Enter alone
 // in Claude Code's words; Ctrl+C drops the half-typed line and keeps the
-// session, and a second Ctrl+C exits.
+// session, and a second Ctrl+C exits. OWN-048: the slash commands work
+// there: "/" lists them, a skill runs as its command turn, /model opens
+// its dialog drawn flat and takes a name, /compact compacts, a refused
+// command and an unknown one never reach the model.
 func TestLinearScreenReaderScenarios(t *testing.T) {
-	f := newFixture(t)
+	f := newFixture(t, harness.DaemonOptions{Rules: []harness.Rule{harness.Ask("Bash")}, Provider: harness.FakeScript("testdata/scripts/linear.json")})
+	skill := filepath.Join(f.d.Dir, "home", ".sxh", "skills", "greet-reader")
+	if err := os.MkdirAll(skill, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(skill, "SKILL.md"), []byte("---\nname: greet-reader\ndescription: Greet the reader of linear mode.\n---\nGreet the linear reader.\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	if out, err := exec.Command("git", "-C", f.workspace, "init", "-q").CombinedOutput(); err != nil {
 		t.Skipf("git init: %v: %s", err, out)
 	}
@@ -67,6 +77,29 @@ func TestLinearScreenReaderScenarios(t *testing.T) {
 	term.WaitFor("status: done")
 	if out := string(term.Output()); !strings.Contains(out, "sxh-e2e-shell-ok") {
 		t.Fatalf("the approved command did not run:\n%s", term.Screen().Framed())
+	}
+
+	// The slash commands (OWN-048).
+	say("/")
+	term.WaitFor(harness.All("Built-in commands:", "/compact <optional custom summarization instructions>", "/greet-reader - Greet the reader of linear mode."))
+	say("/greet-reader")
+	term.WaitFor(harness.All("you: /greet-reader", "Linear-skill-answered."))
+	term.WaitFor(func(s harness.Screen) bool { return s.Count("status: done") >= 2 })
+	say("/model")
+	term.WaitFor(harness.All("dialog: /model", "Escape then Enter to go back or close."))
+	term.Send(harness.KeyEsc)
+	term.Send(harness.KeyEnter)
+	term.WaitFor("notice: dialog closed")
+	say("/model default")
+	term.WaitFor("you: /model default")
+	say("/compact")
+	term.WaitFor("status: conversation compacted")
+	say("/hub")
+	term.WaitFor("notice: /hub isn't available in linear mode")
+	say("/frobnicate")
+	term.WaitFor("notice: Unknown command: /frobnicate")
+	if out := string(term.Output()); strings.Contains(out, "you: /frobnicate") || strings.Contains(out, "you: /hub") {
+		t.Fatalf("a refused command reached the conversation:\n%s", term.Screen().Framed())
 	}
 
 	// Twice within two seconds exits.

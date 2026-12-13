@@ -1088,6 +1088,19 @@ What differs, because lines are typed whole:
   submit, or Escape to cancel`. `0` declines where Claude Code uses
   Escape.
 - A running turn is stopped with `/interrupt`. Ctrl+C never stops it.
-- Linear mode's own commands are `/diff`, `/interrupt` and `/exit`
-  (`/quit`). The other slash commands of the full interface are not
-  there.
+- Every slash command works (OWN-048, the list with each command's
+  form: [tui/linear-commands.md](tui/linear-commands.md)). Linear mode
+  runs the terminal UI's own commands without a terminal, so records,
+  turns, skills, plugin commands and MCP prompts are the same; a
+  command's dialog is the terminal UI's dialog drawn flat, printed
+  whole when it opens and then only the rows that change (Claude Code
+  redraws the whole flat dialog), and the typed line is its keys: a
+  digit chooses, text and Enter types, Enter alone is Enter, Escape then
+  Enter goes back, arrow keys typed at the line move. `/`, `/help`,
+  `/diff`, `/interrupt` and `/exit` are linear mode's own; `/` lists the
+  commands as plain text instead of a suggestion list.
+- `/tui` and `/focus` answer in Claude Code's screen-reader words, and
+  `/scroll-speed` is an unknown command, as in Claude Code's
+  screen-reader mode. `/hub`, `/back` and `/radio` (fullscreen views)
+  and `/keybindings` (it hands the terminal to an editor while linear
+  mode reads it) answer `/<name> isn't available in linear mode`.
