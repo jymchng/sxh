@@ -2,9 +2,12 @@ package permissions
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"testing"
 
+	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/tools"
 )
 
@@ -263,5 +266,55 @@ func TestAutoDenialText346(t *testing.T) {
 	}
 	if tools.AutoDenialReason(got) != "[X] runs a script" {
 		t.Fatalf("reason: %q", tools.AutoDenialReason(got))
+	}
+}
+
+// 15:125: a call auto mode refused without a safety check carries
+// auto_mode_unchecked on its permission.blocked event (Claude Code's
+// permission_denials[].auto_mode_unchecked); a judged block and a
+// too-long refusal carry none.
+func TestAutoModeUncheckedOnBlockedEvent(t *testing.T) {
+	cases := []struct {
+		name string
+		res  ClassifyResult
+		err  error
+		want string
+	}{
+		{"no classifier", ClassifyResult{}, ErrNoClassifier, AutoUncheckedNoCheck},
+		{"too large", ClassifyResult{Model: "m"}, ErrAutoSettingsTooLarge, AutoUncheckedNoCheck},
+		{"outage", ClassifyResult{Model: "m", CallFailed: true}, errors.New("503 overloaded"), AutoUncheckedNoVerdict},
+		{"too long", ClassifyResult{Model: "m"}, fmt.Errorf("%w: prompt is too long", ErrClassifierTooLong), ""},
+		{"judged", ClassifyResult{Block: true, Reason: "[X] no", Model: "m"}, nil, ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			svc, _, sk, req := autoService(t)
+			svc.SetClassifier(func(context.Context, ClassifyRequest) (ClassifyResult, error) { return c.res, c.err })
+			if ok, why, err := svc.Check(WithoutPrompt(context.Background()), req); err != nil || ok {
+				t.Fatalf("ok=%v why=%q err=%v", ok, why, err)
+			}
+			var payload struct {
+				Unchecked *string `json:"auto_mode_unchecked"`
+			}
+			n := 0
+			sk.mu.Lock()
+			for _, e := range sk.durable {
+				if e.Type == event.PermissionBlocked {
+					n++
+					_ = json.Unmarshal(e.Payload, &payload)
+				}
+			}
+			sk.mu.Unlock()
+			if n != 1 {
+				t.Fatalf("%d permission.blocked events", n)
+			}
+			got := ""
+			if payload.Unchecked != nil {
+				got = *payload.Unchecked
+			}
+			if got != c.want {
+				t.Fatalf("auto_mode_unchecked = %q, want %q", got, c.want)
+			}
+		})
 	}
 }

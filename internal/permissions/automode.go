@@ -368,7 +368,8 @@ func (s *Service) autoCheck(ctx context.Context, req tools.CheckRequest, q Query
 			toModel = tools.AutoTemporaryMessage(model, TitleFor(q))
 		}
 		return blockedWith(s.denials.noVerdict(req.SessionID, req.MessageID, fingerprint), AutoUnavailableLatest, toModel, map[string]any{
-			"classifier": map[string]any{"unavailable": true, "model": model, "error": cause},
+			"classifier":          map[string]any{"unavailable": true, "model": model, "error": cause},
+			"auto_mode_unchecked": AutoUncheckedNoVerdict,
 		})
 	}
 	creq := ClassifyRequest{Check: req, Query: q, AskReason: v.Reason}
@@ -385,14 +386,16 @@ func (s *Service) autoCheck(ctx context.Context, req tools.CheckRequest, q Query
 		// No classifier runs for this session: Claude Code's words.
 		return blockedWith(s.denials.noVerdict(req.SessionID, req.MessageID, fingerprint), AutoUnavailableLatest,
 			tools.AutoNoCheckMessage(q.Tool), map[string]any{
-				"classifier": map[string]any{"unavailable": true, "model": "", "error": "no classifier is configured"},
+				"classifier":          map[string]any{"unavailable": true, "model": "", "error": "no classifier is configured"},
+				"auto_mode_unchecked": AutoUncheckedNoCheck,
 			})
 	}
 	if errors.Is(cerr, ErrAutoSettingsTooLarge) {
 		// Claude Code 2.1.346: the calls that need the check are refused.
 		return blockedWith(s.denials.noVerdict(req.SessionID, req.MessageID, fingerprint), tools.AutoSettingsTooLargeText,
 			tools.AutoSettingsTooLargeText, map[string]any{
-				"classifier": map[string]any{"unavailable": true, "model": res.Model, "error": "settings_too_large"},
+				"classifier":          map[string]any{"unavailable": true, "model": res.Model, "error": "settings_too_large"},
+				"auto_mode_unchecked": AutoUncheckedNoCheck,
 			})
 	}
 	if errors.Is(cerr, ErrClassifierTooLong) && ctx.Err() == nil {
@@ -443,6 +446,21 @@ func (s *Service) autoCheck(ctx context.Context, req tools.CheckRequest, q Query
 		"classifier": map[string]any{"category": res.Category, "stage": res.Stage, "model": res.Model},
 	})
 }
+
+// AutoUncheckedNoCheck and AutoUncheckedNoVerdict are the values of
+// the auto_mode_unchecked field of a permission.blocked event: auto
+// mode refused the call without a safety check, so it was not judged
+// unsafe (Claude Code's permission_denials[].auto_mode_unchecked).
+// "no_check_in_session": the check does not run for this session (no
+// classifier, or rules and autoMode lists too large to send);
+// "no_verdict": the check gave no verdict on this call, as in an
+// outage. A call refused because the conversation is too long for the
+// check carries Claude Code's own reason instead
+// (classifier_transcript_too_long) and no such field.
+const (
+	AutoUncheckedNoCheck   = "no_check_in_session"
+	AutoUncheckedNoVerdict = "no_verdict"
+)
 
 // AutoUnavailableWhy shortens a classifier error for a prompt.
 func AutoUnavailableWhy(err error) string {
