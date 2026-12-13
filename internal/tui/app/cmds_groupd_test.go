@@ -76,6 +76,17 @@ func planModeOnly(f *fixture) { f.m.prefs = f.m.prefs.With(prefs.PlanSidebar, fa
 func TestPlanForReview(t *testing.T) {
 	f := planFixture(t, map[string]any{"path": "/d/plans/p.md", "content": "", "exists": false})
 	withCaps(f, append(append([]string{gateCommandInvocation, gateCommandAllowedTools}, tui3Features...), recFeatures...)...)
+	planEntry := func(f *fixture) (desc, hint string) {
+		for _, e := range f.m.commandEntries() {
+			if e.Name == "plan" {
+				return e.Description, e.ArgHint
+			}
+		}
+		return "", ""
+	}
+	if d, h := planEntry(f); d != PlanReviewDescription || h != PlanReviewHint {
+		t.Fatalf("/plan entry %q %q", d, h)
+	}
 	f.command("/plan add mod()")
 	if got := configured(f); len(got) != 0 {
 		t.Fatalf("/plan changed the mode: %v", got)
@@ -97,9 +108,34 @@ func TestPlanForReview(t *testing.T) {
 	// The turn wrote the plan: the Start prompt.
 	f.link.Respond("plan.get", map[string]any{"path": "/d/plans/p.md", "content": "# Add mod()\n\n- write mod\n- test it\n", "exists": true})
 	commandTurn(f, "turn-1", "/plan add mod()", "plan", "add mod()", want, "The plan is ready.", 1)
-	f.mustContain("Start the plan", "/d/plans/p.md", "# Add mod()", "- write mod", "❯ [ Start ]", "enter to start · esc to close")
+	f.mustContain("Start the plan", "/d/plans/p.md", "# Add mod()", "- write mod", "❯ [ Start ]", "Comment on the plan",
+		"enter to start · esc to close")
+	// A comment: the field takes the text (j and k too), Esc closes the
+	// field only, Enter sends the comment and the edited plan shows the
+	// prompt again.
+	f.key("down")
 	f.key("enter")
-	if subs = f.link.CallsTo("turn.submit"); len(subs) != 2 || subs[1].Args[1] != PlanReviewStart {
+	f.mustContain("On the plan: ", "what to change", "enter to send · esc to cancel")
+	f.key("esc")
+	f.mustContain("Start the plan", "enter to start · esc to close")
+	f.key("enter")
+	f.typeText("joke tests")
+	f.mustContain("On the plan: joke tests")
+	f.key("enter")
+	f.lacks("Start the plan")
+	subs = f.link.CallsTo("turn.submit")
+	if len(subs) != 2 || subs[1].Args[1] != PlanCommentPrompt("/d/plans/p.md", "joke tests") {
+		t.Fatalf("comment submit = %+v", subs)
+	}
+	if c := PlanCommentPrompt("/p.md", "x"); !strings.HasPrefix(c, "On the plan: x\n\nSent from the plan sidebar. Read it again first, since the user may have edited it") ||
+		!strings.HasSuffix(c, "Don't start the plan unless they say to.") {
+		t.Fatalf("comment prompt %q", c)
+	}
+	f.link.Respond("plan.get", map[string]any{"path": "/d/plans/p.md", "content": "# Add mod()\n\n- write mod\n- joke tests\n", "exists": true})
+	commandTurn(f, "turn-2", PlanCommentPrompt("/d/plans/p.md", "joke tests"), "", "", "", "Done.", 10)
+	f.mustContain("Start the plan", "- joke tests", "❯ [ Start ]")
+	f.key("enter")
+	if subs = f.link.CallsTo("turn.submit"); len(subs) != 3 || subs[2].Args[1] != PlanReviewStart {
 		t.Fatalf("start submit = %+v", subs)
 	}
 	f.lacks("Start the plan")
@@ -127,6 +163,9 @@ func TestPlanForReview(t *testing.T) {
 	// The preference off: plan mode, as before.
 	h := planFixture(t, map[string]any{"path": "/d/plans/p.md", "content": "", "exists": false})
 	planModeOnly(h)
+	if d, hint := planEntry(h); d != "Turn on plan mode or view the plan" || hint != "[open|<description>]" {
+		t.Fatalf("/plan entry with the preference off %q %q", d, hint)
+	}
 	h.command("/plan add mod()")
 	if got := configured(h); strings.Join(got, ",") != "plan" {
 		t.Fatalf("configure = %v", got)

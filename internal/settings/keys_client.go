@@ -80,6 +80,7 @@ var TUIKeys = []TUIKey{
 	{Name: "mouse", Type: TypeBool, Description: "Mouse reporting (wheel scrolling, selection by the client). Default true."},
 	{Name: "title", Type: TypeBool, Description: "Set the terminal window title from the session name. Default true."},
 	{Name: "footerStatus", Type: TypeBool, Description: "Show the model and context on the right of the footer. Default true."},
+	{Name: "planSidebar", Type: TypeBool, Description: "/plan has sxh write a plan that you can comment on before it starts. Turn this off to use plan mode instead. Default true."},
 	{Name: "spinnerVerbs", Type: TypeEnum, Enum: []string{"whimsical", "plain"},
 		Description: "The word beside the spinner: changing verbs or a plain label. Default whimsical."},
 	{Name: "screenReader", Type: TypeBool, Description: "Start in the linear, append-only mode (as --linear). Default false."},

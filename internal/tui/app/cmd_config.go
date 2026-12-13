@@ -424,6 +424,14 @@ func configRows() []configRow {
 				m.s.SetExt(statusline.ExtHideRight, m.cfg.hideRight)
 				return nil
 			}},
+		// Claude Code 2.1.346's setting for /plan's plan sidebar (OWN-044,
+		// strings S346-09); its key is not in Claude Code's string table.
+		// Shown where /plan can write plans for review.
+		{id: "planSidebar", label: "Plans for review", kind: cfgdlg.Bool, pref: prefs.PlanSidebar, def: cfgdlg.On,
+			desc: PlanSidebarDescription,
+			hidden: func(m *Model) bool {
+				return !m.gate(string(daemonlink.GatePlanFiles)) || !m.gate(gateCommandInvocation)
+			}},
 	}
 }
 

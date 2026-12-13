@@ -38,7 +38,22 @@ func init() {
 		Name:        "plan",
 		ArgHint:     "[open|<description>]",
 		Description: "Turn on plan mode or view the plan",
-		Gate:        string(daemonlink.GatePermissionModes),
+		// With plans for review on, Claude Code 2.1.346 describes it as
+		// "Write a new plan" with the hint "<what you want to plan>"
+		// (strings S346-09); in plan mode it stays the plan viewer.
+		Describe: func(h commands.Host) string {
+			if m := h.(host).m; m.s.PermissionMode() != ModePlan && m.planReviewOn() {
+				return PlanReviewDescription
+			}
+			return "Turn on plan mode or view the plan"
+		},
+		Hint: func(h commands.Host) string {
+			if m := h.(host).m; m.s.PermissionMode() != ModePlan && m.planReviewOn() {
+				return PlanReviewHint
+			}
+			return "[open|<description>]"
+		},
+		Gate: string(daemonlink.GatePermissionModes),
 		Run: func(h commands.Host, args string) tea.Cmd {
 			m := h.(host).m
 			text := strings.TrimSpace(args)
@@ -232,18 +247,31 @@ func (m *Model) planOpened(r planOpenedMsg) tea.Cmd {
 // outside plan mode does not enter plan mode: the model is asked to write
 // the plan to the session's plan file, and when its turn ends the Start
 // prompt shows the plan. Enter starts it ("The user has started the
-// plan, so carry on."); Esc closes the prompt, and whatever the user
-// types next is a comment on the plan. A terminal has no sidebar: the
-// plan file and the Start prompt stand in for it.
+// plan, so carry on."); "Comment on the plan" sends a comment the model
+// works into the plan; Esc closes the prompt. A terminal has no
+// sidebar: the plan file and the Start prompt stand in for it.
 //
 // Claude Code's texts are known from its 2.1.346 string table only (the
-// code is bytecode), so the request below joins the fragments found
-// there; its line comments from the sidebar ("On the plan: …") have no
-// counterpart here.
+// code is bytecode), so the request and the comment below join the
+// fragments found there. The sidebar comments on one line of the plan;
+// the terminal's comment is on the whole plan.
 const (
 	PlanReviewNotice = "Plans open in a sidebar here, without plan mode."
 	PlanReviewStart  = "The user has started the plan, so carry on."
-	planStartID      = "plan-start"
+	// PlanReviewDescription and PlanReviewHint describe /plan while it
+	// writes plans for review ("Write a new plan", "<what you want to
+	// plan>").
+	PlanReviewDescription = "Write a new plan"
+	PlanReviewHint        = "<what you want to plan>"
+	// PlanSidebarDescription is the setting's text, in sxh's wording.
+	PlanSidebarDescription = "/plan has sxh write a plan that you can comment on before it starts. Turn this off to use plan mode instead"
+	// PlanCommentPrefix begins a comment on the plan.
+	PlanCommentPrefix = "On the plan: "
+	planCommentLabel  = "Comment on the plan"
+	planCommentHolder = "what to change"
+	planStartHint     = "enter to start · esc to close"
+	planCommentHint   = "enter to send · esc to cancel"
+	planStartID       = "plan-start"
 	// planStartRows caps the plan rows the Start prompt shows.
 	planStartRows = 25
 )
@@ -337,13 +365,20 @@ func (m *Model) planReviewGot(r planReviewMsg) tea.Cmd {
 	return m.sendCommandTurnWith("plan", r.args, prompt, "", PlanReviewNotice, []string{rule})
 }
 
-// planStartPrompt shows the written plan with the Start button.
+// planStartPrompt shows the written plan with the Start button, and a
+// row to comment on it (the terminal's stand-in for the sidebar's
+// comments): Enter on "Comment on the plan" opens a field, and Enter
+// sends the comment, after which the model edits the plan and the
+// prompt shows it again.
 func (m *Model) planStartPrompt(d planDoc) tea.Cmd {
 	m.dlg.Remove(planStartID)
-	sel := dialogs.NewSelect([]dialogs.Option{{Label: "[ Start ]", Value: "start"}})
+	sel := dialogs.NewSelect([]dialogs.Option{
+		{Label: "[ Start ]", Value: "start"},
+		{Label: planCommentLabel, Value: "comment"},
+	})
 	sel.HideIndexes, sel.NoDigits = true, true
 	closeIt := func() tea.Cmd { return dialogs.Close(planStartID, "") }
-	return m.Push(&kit.Menu{
+	menu := &kit.Menu{
 		PaneID: planStartID, Heading: "Start the plan",
 		Wrapped: func(env dialogs.Env, w int) []string {
 			th := env.Theme
@@ -357,10 +392,89 @@ func (m *Model) planStartPrompt(d planDoc) tea.Cmd {
 			}
 			return append(append(rows, body...), "")
 		},
-		Sel: sel, Hint: "enter to start · esc to close",
-		Choose: func(dialogs.Option) tea.Cmd {
-			return tea.Batch(closeIt(), m.sendCommandPrompt(PlanReviewStart))
-		},
+		Sel: sel, Hint: planStartHint,
 		Cancel: closeIt,
-	})
+	}
+	stopEditing := func() {
+		sel.Editing, sel.Field, menu.Hint = -1, "", planStartHint
+	}
+	menu.Choose = func(o dialogs.Option) tea.Cmd {
+		switch {
+		case sel.Editing >= 0:
+			note := strings.TrimSpace(sel.Field)
+			if note == "" {
+				return nil
+			}
+			return tea.Batch(closeIt(), m.planComment(d, note))
+		case o.Value == "comment":
+			sel.Editing, sel.Field = sel.Cursor, ""
+			sel.FieldLabel, sel.FieldPlaceholder = PlanCommentPrefix, planCommentHolder
+			menu.Hint = planCommentHint
+			return nil
+		}
+		return tea.Batch(closeIt(), m.sendCommandPrompt(PlanReviewStart))
+	}
+	// While the comment field is open, keys are its text: the bound
+	// ones (j, k, space, …) come here first; Esc closes the field, not
+	// the prompt.
+	menu.BoundKeys = func(key string) (bool, tea.Cmd) {
+		if sel.Editing < 0 {
+			return false, nil
+		}
+		switch key {
+		case "enter":
+			return true, menu.Choose(dialogs.Option{})
+		case "esc":
+			stopEditing()
+			return true, nil
+		case "backspace":
+			sel.Type("", true)
+			return true, nil
+		case "space":
+			sel.Type(" ", false)
+			return true, nil
+		}
+		if r := []rune(key); len(r) == 1 {
+			sel.Type(key, false)
+			return true, nil
+		}
+		return false, nil
+	}
+	menu.Keys = func(msg tea.KeyPressMsg) (bool, tea.Cmd) {
+		if sel.Editing < 0 {
+			return true, nil
+		}
+		switch msg.String() {
+		case "backspace":
+			sel.Type("", true)
+		case "space":
+			sel.Type(" ", false)
+		default:
+			if msg.Text != "" {
+				sel.Type(msg.Text, false)
+			}
+		}
+		return true, nil
+	}
+	return m.Push(menu)
+}
+
+// planComment sends a comment on the plan as Claude Code's sidebar does
+// (2.1.346 strings S346-09: "On the plan: ", "Sent from the plan
+// sidebar. Read it again first, since the user may have edited it.",
+// "Edit that file only where the comment calls for it, and reply in one
+// short sentence.", "Don't start the plan unless they say to."), and
+// waits for the edited plan to show the Start prompt again.
+func (m *Model) planComment(d planDoc, note string) tea.Cmd {
+	st := feature[planReviewState](m, "plan.review")
+	st.path, st.before, st.waiting = d.Path, d.Content, true
+	return m.sendCommandPrompt(PlanCommentPrompt(d.Path, note))
+}
+
+// PlanCommentPrompt is the message a comment on the plan at path sends.
+func PlanCommentPrompt(path, note string) string {
+	return PlanCommentPrefix + note + "\n\n" +
+		"Sent from the plan sidebar. Read it again first, since the user may have edited it: " + path + ". " +
+		"Edit that file only where the comment calls for it, and reply in one short sentence. " +
+		"Don't start the plan unless they say to."
 }
