@@ -4,7 +4,7 @@ Everything learned about **Claude Code** while building sxh, in one
 place, so that no future change has to rediscover it. The facts were
 gathered on 2.1.337 and 2.1.339; the parity target is **2.1.346** since
 2026-12-12 (owner decision; it was 2.1.341 from 2026-12-10). The facts whose text changed in 2.1.340
-or 2.1.341 say so. What changed from 2.1.341 to 2.1.346 is triaged from the official changelog in [diff-2.1.341-2.1.346.md](diff-2.1.341-2.1.346.md) (77 items apply wholly or in part and 1 is to check; none is confirmed in the bundle yet); until they are confirmed, the facts describe 2.1.341. This page
+or 2.1.341 say so. What changed from 2.1.341 to 2.1.346 is triaged from the official changelog in [diff-2.1.341-2.1.346.md](diff-2.1.341-2.1.346.md) (77 items apply wholly or in part and 1 is to check). On 2026-12-13 every row was confirmed in the 2.1.346 bundle and measured against sxh, and the facts are in each area file's section "Changed in 2.1.345 and 2.1.346". The open facts and requirements were re-measured against dev ee53e32e too; the figures, the 8 work packages of the gap wave and the open owner questions are in [gap-wave-2026-12-13.md](gap-wave-2026-12-13.md). Facts outside those sections still describe 2.1.341 unless they name 2.1.346. This page
 is the entry point: it says where each area's facts are, summarises the
 facts that matter most, settles the places where the studies disagree,
 and explains how to research Claude Code again.
@@ -26,6 +26,9 @@ and explains how to research Claude Code again.
 - **Deliberate differences** of sxh are decided by the owner and listed in
   [../differences-from-cc.md](../differences-from-cc.md); anything else
   that differs is a defect.
+- **Gap wave 2026-12-13**: [gap-wave-2026-12-13.md](gap-wave-2026-12-13.md)
+  has the current figures (re-measured on dev ee53e32e), the work packages
+  and the owner questions; it supersedes remaining.md's figures.
 - **What remains**: [remaining.md](remaining.md) is the single list of
   every requirement gap and partial, every knowledge fact still partial or
   gap, the owner questions, and the proposed implementation waves, with
