@@ -34,11 +34,13 @@ export function register(on) {
 	}
 	// What matters is the unload and its row, not how fast a loaded
 	// machine gets there: the bound is generous.
+	// crashed removes the mod before it writes the row, so wait for both.
+	const row = "hog: hog was unloaded: it crashed the hooks worker"
 	deadline := time.Now().Add(60 * time.Second)
-	for h.Mod("hog") != nil && time.Now().Before(deadline) {
+	for (h.Mod("hog") != nil || !strings.Contains(s.all(), row)) && time.Now().Before(deadline) {
 		time.Sleep(20 * time.Millisecond)
 	}
-	if h.Mod("hog") != nil || !strings.Contains(s.all(), "hog: hog was unloaded: it crashed the hooks worker") {
+	if h.Mod("hog") != nil || !strings.Contains(s.all(), row) {
 		t.Fatalf("memory guard: %q", s.all())
 	}
 }
