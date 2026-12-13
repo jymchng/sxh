@@ -53,6 +53,9 @@ type PrintOutcome struct {
 	// without colour, trailing blanks or empty rows (Claude Code's
 	// screen-reader mode draws a dialog as flat text).
 	DialogText []string
+	// Compact is /compact's compaction turn (session.compact), nil for
+	// any other command; CompactRecord says what to record when it ends.
+	Compact *state.Turn
 	// Quit: the command quit the terminal UI (/background, /exit); the
 	// session keeps running in sxh-daemon.
 	Quit bool
@@ -99,6 +102,15 @@ func (l *printLink) Call(ctx context.Context, method string, params, result any)
 			} else if s, ok := p["stderr"].(string); ok {
 				l.out.Recorded, l.out.Output, l.out.Stderr = true, s, true
 			}
+			l.mu.Unlock()
+		}
+	}
+	if method == "session.compact" && err == nil && result != nil {
+		// /compact's compaction turn: the caller follows it (linear mode
+		// records the outcome when it ends, as the terminal UI does).
+		if t, ok := result.(*state.Turn); ok && t.ID != "" {
+			l.mu.Lock()
+			l.out.Compact = &state.Turn{ID: t.ID, SessionID: t.SessionID}
 			l.mu.Unlock()
 		}
 	}
@@ -464,4 +476,21 @@ func decorative(l string) bool {
 		}
 	}
 	return true
+}
+
+// CompactRecord is what the terminal UI records for a /compact whose
+// compaction turn ended with status (and error): Claude Code's
+// "Compacted (ctrl+o to see full summary)", the failure as the command's
+// stderr, or nothing for a compaction the user stopped (keep false).
+func CompactRecord(status, errMsg string) (text string, stderr, keep bool) {
+	switch status {
+	case state.TurnCompleted:
+		return compactedText, false, true
+	case state.TurnCancelled, state.TurnInterrupted:
+		return "", false, false
+	}
+	if errMsg == "" {
+		return "Error during compaction: unknown error", true, true
+	}
+	return compactFailure(errMsg), true, true
 }

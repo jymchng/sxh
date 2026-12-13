@@ -82,11 +82,19 @@ func TestLinearSlashCommands(t *testing.T) {
 	if p := fake.CallsTo("session.compact")[0].Args[0].(map[string]any); p["instructions"] != "keep the plan" {
 		t.Fatalf("compact params %v", p)
 	}
+	// When the compaction turn ends, the terminal UI's record is kept.
+	cdone := fake.Event("turn.completed", map[string]any{"turn_id": "t-compact", "status": state.TurnCompleted})
+	cdone.Turn = &state.Turn{ID: "t-compact", Status: state.TurnCompleted}
+	fake.Emit(cdone)
+	waitFor(t, "compact record", func() bool { return len(fake.CallsTo("session.record_local_command")) == 1 })
+	if rec := fake.CallsTo("session.record_local_command")[0].Args[0].(map[string]any); rec["command"] != "compact" || rec["args"] != "keep the plan" || rec["stdout"] != "Compacted (ctrl+o to see full summary)" {
+		t.Fatalf("compact record %v", rec)
+	}
 
 	// /tui: Claude Code's screen-reader answer, recorded.
 	say("/tui fullscreen")
-	waitFor(t, "record", func() bool { return len(fake.CallsTo("session.record_local_command")) == 1 })
-	rec := fake.CallsTo("session.record_local_command")[0].Args[0].(map[string]any)
+	waitFor(t, "record", func() bool { return len(fake.CallsTo("session.record_local_command")) == 2 })
+	rec := fake.CallsTo("session.record_local_command")[1].Args[0].(map[string]any)
 	if rec["command"] != "tui" || !strings.HasPrefix(rec["stdout"].(string), "Screen-reader mode always uses the classic renderer") || rec["display"] != "system" {
 		t.Fatalf("record %v", rec)
 	}

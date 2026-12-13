@@ -67,6 +67,8 @@ type linearDriver struct {
 	queued []string
 	// dlg is the terminal UI dialog open in linear mode (linear_cmds.go).
 	dlg *linearDialog
+	// compacts are the /compact turns run here: turn id → arguments.
+	compacts map[string]string
 	// waiting is the last submitted turn, until it ends.
 	waiting string
 	quit    bool
@@ -87,7 +89,7 @@ func runLinearWith(ctx context.Context, link daemonlink.Link, sid string, role d
 		role = daemonlink.RoleApprover
 	}
 	d := &linearDriver{ctx: ctx, link: link, role: role, tcaps: caps, out: out,
-		msgs: make(chan tea.Msg, 256), done: make(chan func(), 16)}
+		msgs: make(chan tea.Msg, 256), done: make(chan func(), 16), compacts: map[string]string{}}
 	snap, err := link.Attach(daemonlink.LoadMods(ctx), sid, role)
 	if err != nil {
 		fmt.Fprintln(out, "error: attach:", err)
@@ -158,6 +160,7 @@ func runLinearWith(ctx context.Context, link daemonlink.Link, sid string, role d
 					d.s.Apply(e)
 				}
 				d.p.Sync(d.s)
+				d.compactsEnded()
 			case daemonlink.ConnMsg:
 				if m.SessionID != "" && m.SessionID != d.sid {
 					continue

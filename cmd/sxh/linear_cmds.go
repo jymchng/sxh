@@ -208,7 +208,7 @@ func (d *linearDriver) run(name, args string, custom bool) {
 	go func() {
 		r, out := app.StartCommand(d.ctx, o, name, args)
 		select {
-		case d.done <- func() { d.ran(name, r, out) }:
+		case d.done <- func() { d.ran(name, args, r, out) }:
 		case <-d.ctx.Done():
 			r.Close()
 		}
@@ -217,7 +217,7 @@ func (d *linearDriver) run(name, args string, custom bool) {
 
 // ran shows what a step of a command did: the command itself, or keys
 // typed at its dialog.
-func (d *linearDriver) ran(name string, r *app.CommandRun, out app.PrintOutcome) {
+func (d *linearDriver) ran(name, args string, r *app.CommandRun, out app.PrintOutcome) {
 	d.busy = ""
 	if out.Session != "" {
 		d.switchTo(out.Session)
@@ -237,6 +237,9 @@ func (d *linearDriver) ran(name string, r *app.CommandRun, out app.PrintOutcome)
 	if d.dlg != nil && d.dlg.run == r {
 		d.dlg = nil
 		d.p.Notice("dialog closed")
+	}
+	if out.Compact != nil && out.Session == "" {
+		d.compacts[out.Compact.ID] = args
 	}
 	switch {
 	case out.Turn != nil:
@@ -289,7 +292,7 @@ func (d *linearDriver) dialogInput(line string) {
 	go func() {
 		out := dlg.run.Keys(keys)
 		select {
-		case d.done <- func() { d.ran(dlg.name, dlg.run, out) }:
+		case d.done <- func() { d.ran(dlg.name, "", dlg.run, out) }:
 		case <-d.ctx.Done():
 		}
 	}()
@@ -377,4 +380,33 @@ func (d *linearDriver) help(args string) {
 	}
 	title += " · type /help <command> for one"
 	d.p.Commands(title, [][]linear.CommandRow{builtin, own}, []string{"Built-in commands:", "Skills and custom commands:"})
+}
+
+// compactsEnded records the /compact runs whose compaction turn ended,
+// as the terminal UI does when it sees the turn end: "/compact" and
+// "Compacted (ctrl+o to see full summary)", or the failure.
+func (d *linearDriver) compactsEnded() {
+	for id, args := range d.compacts {
+		t := d.s.Turn(id)
+		if t == nil || !(state.IsTerminalTurn(t.Status) || t.Status == state.TurnInterrupted) {
+			continue
+		}
+		delete(d.compacts, id)
+		msg := t.ErrorMessage
+		if msg == "" {
+			msg = t.Error
+		}
+		text, stderr, keep := app.CompactRecord(t.Status, msg)
+		if !keep || !d.dcaps.Gate(app.GateLocalCommands) {
+			continue
+		}
+		stream := "stdout"
+		if stderr {
+			stream = "stderr"
+		}
+		p := map[string]any{"session_id": d.sid, "command": "compact", "args": strings.TrimSpace(args), stream: text, "idempotency_key": newKey()}
+		if err := d.link.Call(d.ctx, "session.record_local_command", p, nil); err != nil {
+			d.p.Notice(text)
+		}
+	}
 }

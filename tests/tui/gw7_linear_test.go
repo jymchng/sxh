@@ -79,25 +79,46 @@ func TestLinearScreenReaderScenarios(t *testing.T) {
 		t.Fatalf("the approved command did not run:\n%s", term.Screen().Framed())
 	}
 
-	// The slash commands (OWN-048).
+	// The slash commands (OWN-048). The "/" list is longer than the
+	// screen: the output stream is searched.
+	seen := func(want ...string) {
+		t.Helper()
+		deadline := time.Now().Add(60 * time.Second)
+		for {
+			out, missing := string(term.Output()), ""
+			for _, w := range want {
+				if !strings.Contains(out, w) {
+					missing = w
+					break
+				}
+			}
+			if missing == "" {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("missing %q in the output:\n%s", missing, term.Screen().Framed())
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+	}
 	say("/")
-	term.WaitFor(harness.All("Built-in commands:", "/compact <optional custom summarization instructions>", "/greet-reader - Greet the reader of linear mode."))
+	seen("Built-in commands:", "/compact <optional custom summarization instructions>", "/greet-reader - Greet the reader of linear mode.")
 	say("/greet-reader")
-	term.WaitFor(harness.All("you: /greet-reader", "Linear-skill-answered."))
-	term.WaitFor(func(s harness.Screen) bool { return s.Count("status: done") >= 2 })
+	seen("you: /greet-reader", "Linear-skill-answered.")
+	term.WaitFor(func(s harness.Screen) bool { return strings.Count(string(term.Output()), "status: done") >= 2 })
 	say("/model")
-	term.WaitFor(harness.All("dialog: /model", "Escape then Enter to go back or close."))
+	seen("dialog: /model", "Escape then Enter to go back or close.")
 	term.Send(harness.KeyEsc)
 	term.Send(harness.KeyEnter)
-	term.WaitFor("notice: dialog closed")
+	seen("notice: dialog closed")
 	say("/model default")
-	term.WaitFor("you: /model default")
+	seen("you: /model default")
 	say("/compact")
-	term.WaitFor("status: conversation compacted")
+	seen("status: conversation compacted", "you: /compact")
 	say("/hub")
-	term.WaitFor("notice: /hub isn't available in linear mode")
+	seen("notice: /hub isn't available in linear mode")
 	say("/frobnicate")
-	term.WaitFor("notice: Unknown command: /frobnicate")
+	seen("notice: Unknown command: /frobnicate")
 	if out := string(term.Output()); strings.Contains(out, "you: /frobnicate") || strings.Contains(out, "you: /hub") {
 		t.Fatalf("a refused command reached the conversation:\n%s", term.Screen().Framed())
 	}
