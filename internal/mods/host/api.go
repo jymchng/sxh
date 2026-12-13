@@ -13,6 +13,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/dop251/goja"
+
 	"github.com/sxh-io/sxh/internal/jsrt"
 )
 
@@ -281,6 +283,11 @@ type Method struct {
 	// mod does not await them ($.ui.toast, status, log: "in logging
 	// order"). A call waits for the one before it to settle.
 	InOrder bool
+	// native, when set, wraps the member in the mod with Go: it gets the
+	// member as built (the call that raises the event) and answers the
+	// member the mod calls ($.wasm.compile, whose answer is an object of
+	// the mod's own environment).
+	native func(m *Mod, member goja.Value) goja.Value
 }
 
 // EventSame in Method.Event names the event "<noun>.<method>".

@@ -78,6 +78,17 @@ type Skill struct {
 	SurvivesKillSwitch bool
 	// Files are the skill's reference files, by slash path ("" none).
 	Files string
+	// Gate names the switch a skill that ships off waits for ("" for a
+	// skill that is always offered): GateGit, GateCowork, GateEvalBuilder.
+	Gate string
+	// DisallowedTools are the rules that refuse a tool call while the
+	// skill runs.
+	DisallowedTools []string
+	// ClosedToRepositories keeps a project skill from taking the name.
+	ClosedToRepositories bool
+	// Shell marks a prompt with "!`command`" expansions, which Env.Shell
+	// runs.
+	Shell bool
 	// Prompt renders the prompt of one invocation.
 	Prompt func(Env) string
 	// TypedArgsHint is shown while the user types the skill's arguments
@@ -95,6 +106,9 @@ type Env struct {
 	Dir string
 	// Facts answers the session-dependent questions (nil: defaults).
 	Facts Facts
+	// Shell runs the "!`command`" expansions of a template and returns
+	// it with their output (nil: the expansions stay as written).
+	Shell func(template string) string
 }
 
 // Facts are the session facts the prompts use. Every method must be
@@ -157,7 +171,7 @@ type LoopFile struct {
 // All lists the bundled skills in Claude Code's registration order
 // (which is also the order of the model's skill listing).
 func All() []Skill {
-	return []Skill{dataviz(), updateConfig(), verify(), debug(), simplify(), batch(), fewerPermissionPrompts(), doctor(), loop(), run(), runSkillGenerator(), keybindingsHelp(), claudeAPI(), pluginAuthoring(), initSkill()}
+	return append([]Skill{dataviz(), updateConfig(), verify(), debug(), simplify(), batch(), fewerPermissionPrompts(), doctor(), loop(), run(), runSkillGenerator(), keybindingsHelp(), claudeAPI(), pluginAuthoring(), initSkill()}, Gated()...)
 }
 
 // registrationOrder is Claude Code 2.1.339's order of its bundled
@@ -203,7 +217,11 @@ func Lookup(name string) (Skill, bool) {
 // "Base directory for this skill: <dir>" line first when the skill has
 // files (written now if needed), then the generated prompt.
 func (s Skill) Render(args string, facts Facts) string {
-	env := Env{Args: args, Facts: facts}
+	return s.RenderWith(Env{Args: args, Facts: facts})
+}
+
+// RenderWith is Render with the whole Env given (Dir is filled here).
+func (s Skill) RenderWith(env Env) string {
 	if s.Files != "" {
 		if dir, err := Extract(s); err == nil {
 			env.Dir = dir

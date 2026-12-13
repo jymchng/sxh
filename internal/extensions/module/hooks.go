@@ -333,6 +333,7 @@ func (m *Module) skillContext(ctx context.Context, info agent.TurnInfo) (string,
 	}
 	skills := m.offeredSkills(ctx, info.SessionID, snap)
 	o := listingOptions(m.sessionSettings(ctx, info.SessionID), m.contextWindow(ctx, info.ProviderName, info.Model))
+	o.Priority = m.skillPriority() // over budget: most used first (skills.go)
 	listing, over := extensions.SkillListing(skills, o)
 	if over {
 		m.app.Logger().Debug("extensions: skill listing over budget; descriptions shortened",
@@ -432,7 +433,8 @@ func (m *Module) postToolUse(ctx context.Context, call *agent.ToolCallInfo, resu
 	// tool's output keeps the original, with Claude Code's note.
 	for i := len(res.Outcomes) - 1; i >= 0; i-- {
 		o := res.Outcomes[i]
-		if len(o.UpdatedToolOutput) == 0 {
+		if len(o.UpdatedToolOutput) == 0 || m.dropsRewrite(ctx, snap, call.SessionID, o.Hook) {
+			// OWN-032: a holdsTools hook cannot rewrite the output.
 			continue
 		}
 		if text, ok := updatedOutputText(call.Name, o.UpdatedToolOutput); ok {

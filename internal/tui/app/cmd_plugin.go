@@ -62,8 +62,32 @@ func init() {
 
 // Claude Code keeps "❯ /plugin" with no output when its dialog closes
 // (a user record of "(no content)") (docs/cc-parity/local-command-records.md).
+//
+// A plugin or built-in switched on or off in the dialog applies when it
+// closes: Claude Code then runs /reload-plugins by itself, so the
+// transcript reads "❯ /plugin", "❯ /reload-plugins", "⎿ Reloaded: …"
+// (docs/mods/live-captures.md §1.5, capture 32-after-disable).
 func init() {
 	recordOnClose(plugdlg.ID, func(*Model, *dialogOpener, string) (string, recOpts, bool) { return "", recUser, true })
+	record := closeRecorders[plugdlg.ID]
+	closeRecorders[plugdlg.ID] = func(m *Model, toast string) tea.Cmd {
+		cmd := record(m, toast)
+		u := modsOf(m)
+		if !u.pluginSwitched {
+			return cmd
+		}
+		u.pluginSwitched = false
+		return tea.Sequence(cmd, m.reloadPlugins(""))
+	}
+}
+
+// pluginSwitchText is Claude Code's line in /plugin after a switch
+// (capture 31-plugin-probe-disabled).
+func pluginSwitchText(name string, on bool) string {
+	if on {
+		return "Turned on " + kit.Clean(name) + ". Applies when you close this menu."
+	}
+	return "Turned off " + kit.Clean(name) + ". Applies when you close this menu."
 }
 
 // pluginHelp is Claude Code's `/plugin help`, keeping the lines of the
@@ -111,6 +135,8 @@ func (m *Model) pluginOpen(args string, l plugdlg.List, then func(d *plugdlg.Dia
 	m.openedBy(plugdlg.ID, "plugin", args)
 	d := plugdlg.New(l)
 	d.SetMods(m.modsPluginState()) // mods: "N mods active", Built-in switches
+	d.SetGuard(m.modsOn() && modsOf(m).st.Guarded())
+	d.SetModsOff(m.modsOffState())
 	d.Baseline(m.s.Ext(kit.ExtRevKey))
 	cmd := tea.Batch(m.Push(d), m.pluginLoadInstalled())
 	if then != nil {
@@ -356,6 +382,7 @@ func (m *Model) pluginIntent(msg tea.Msg) tea.Cmd {
 				}
 				return m.pluginReload(method+" failed: "+err.Error(), theme.Error)
 			}
+			modsOf(m).pluginSwitched = true // /reload-plugins when the menu closes
 			return m.pluginReload(okText, theme.Success)
 		}
 	}
@@ -394,6 +421,15 @@ func (m *Model) pluginIntent(msg tea.Msg) tea.Cmd {
 		})
 	case plugdlg.UpdateMarketplace:
 		return call(m, "plugin.marketplace.update", map[string]any{"session_id": m.sid(), "name": v.Name}, said("plugin.marketplace.update"))
+	case plugdlg.SetAutoUpdate:
+		// The Marketplaces switch "Turn on auto-update" / "Turn off
+		// auto-update": the dialog already shows the new state.
+		return call(m, "plugin.marketplace.update", map[string]any{"session_id": m.sid(), "name": v.Name, "auto_update": v.On}, func(m *Model, _ struct{}, err error) tea.Cmd {
+			if err != nil {
+				return m.pluginReload(rpcText(err), theme.Error)
+			}
+			return nil
+		})
 	case plugdlg.RemoveMarketplace:
 		return call(m, "plugin.marketplace.remove", map[string]any{"session_id": m.sid(), "name": v.Name}, said("plugin.marketplace.remove"))
 	case plugdlg.Refresh:
@@ -401,15 +437,21 @@ func (m *Model) pluginIntent(msg tea.Msg) tea.Cmd {
 	case plugdlg.Enable:
 		p := m.pluginParams(v.Name, v.Scope)
 		p["digest"] = v.Digest
-		return call(m, "plugin.enable", p, done("plugin.enable", "Enabled "+v.Name+" · its components take effect from the next model call"))
+		return call(m, "plugin.enable", p, done("plugin.enable", pluginSwitchText(v.Name, true)))
 	case plugdlg.Disable:
-		return call(m, "plugin.disable", m.pluginParams(v.Name, v.Scope), done("plugin.disable", "Disabled "+v.Name))
+		return call(m, "plugin.disable", m.pluginParams(v.Name, v.Scope), done("plugin.disable", pluginSwitchText(v.Name, false)))
 	case plugdlg.Uninstall:
-		return call(m, "plugin.uninstall", m.pluginParams(v.Name, v.Scope), func(m *Model, _ map[string]any, err error) tea.Cmd {
+		return call(m, "plugin.uninstall", m.pluginParams(v.Name, v.Scope), func(m *Model, res map[string]any, err error) tea.Cmd {
 			if err != nil {
 				return m.pluginReload("plugin.uninstall failed: "+err.Error(), theme.Error)
 			}
-			return m.pluginReload("Successfully uninstalled plugin: "+kit.Clean(v.Name)+" (scope: "+kit.Clean(v.Scope)+")", theme.Success)
+			text := "Successfully uninstalled plugin: " + kit.Clean(v.Name) + " (scope: " + kit.Clean(v.Scope) + ")"
+			// The data folder that could not be deleted (Claude Code
+			// 2.1.346: "Its data folder could not be deleted (…)").
+			if w, _ := res["warning"].(string); w != "" {
+				return m.pluginReload(text+". "+kit.Clean(w), theme.Warning)
+			}
+			return m.pluginReload(text, theme.Success)
 		})
 	}
 	return nil

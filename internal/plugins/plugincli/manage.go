@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 
@@ -308,10 +309,14 @@ func (c *cli) uninstall(args []string) int {
 		scope = market.ScopeUser
 	}
 	name, _ := market.SplitID(o.pos[0])
-	if _, err := c.mk.Uninstall(o.pos[0], scope, o.bools["keep"]); err != nil {
+	_, dataLeft, err := c.mk.UninstallReport(o.pos[0], scope, o.bools["keep"])
+	if err != nil {
 		return c.fail("Failed to uninstall plugin %q: %v", name, err)
 	}
 	c.ok("Successfully uninstalled plugin: %s (scope: %s)", name, scope)
+	if dataLeft != "" && !o.bools["json"] {
+		fmt.Fprintln(c.out, market.DataLeftMessage(dataLeft))
+	}
 	if o.bools["prune"] {
 		return c.pruneAt(scope, false, o.bools["yes"])
 	}
@@ -587,11 +592,6 @@ func (c *cli) details(args []string) int {
 		skillNames = append(skillNames, short)
 		comps = append(comps, comp{short, tokens(s.Name + ": " + s.Description), tokens(s.Body)})
 	}
-	for _, s := range p.Commands {
-		short := s.Name[strings.LastIndex(s.Name, ":")+1:]
-		skillNames = append(skillNames, short)
-		comps = append(comps, comp{short, tokens(s.Name + ": " + s.Description), tokens(s.Body)})
-	}
 	for _, a := range p.Agents {
 		short := a.Name[strings.LastIndex(a.Name, ":")+1:]
 		agentNames = append(agentNames, short)
@@ -601,22 +601,39 @@ func (c *cli) details(args []string) int {
 		}
 		comps = append(comps, comp{short, tokens(a.Name + ": " + a.Detail), body})
 	}
-	for _, s := range p.MCPServers {
-		serverNames = append(serverNames, s.Name)
+	// The table lists skills, then agents, then commands.
+	for _, s := range p.Commands {
+		short := s.Name[strings.LastIndex(s.Name, ":")+1:]
+		skillNames = append(skillNames, short)
+		comps = append(comps, comp{short, tokens(s.Name + ": " + s.Description), tokens(s.Body)})
 	}
-	sort.Strings(skillNames)
-	line := func(label string, names []string, n int) {
-		if len(names) > 0 {
-			fmt.Fprintf(w, "  %s (%d)  %s\n", label, n, strings.Join(names, ", "))
-		} else {
-			fmt.Fprintf(w, "  %s (%d)\n", label, n)
+	for _, s := range p.MCPServers {
+		serverNames = append(serverNames, strings.TrimPrefix(s.Name, plugins.MCPServerName(p.Name, "")))
+	}
+	// Claude Code lists the hook events (the keys of the hooks file),
+	// not the hooks.
+	var hookEvents []string
+	for _, h := range p.Hooks {
+		if !slices.Contains(hookEvents, h.Event) {
+			hookEvents = append(hookEvents, h.Event)
 		}
 	}
-	line("Skills", skillNames, len(skillNames))
-	line("Agents", agentNames, len(agentNames))
-	line("Hooks", nil, len(p.Hooks))
-	line("MCP servers", serverNames, len(serverNames))
-	line("LSP servers", nil, 0)
+	sort.Strings(skillNames)
+	// Claude Code 2.1.346 (live, captures/cc-2.1.346/plugin-details):
+	// "  <label> (<n>)", then the names and the kind's note when it has
+	// some.
+	line := func(label string, names []string, note string) {
+		if len(names) > 0 {
+			fmt.Fprintf(w, "  %s (%d)  %s%s\n", label, len(names), strings.Join(names, ", "), note)
+		} else {
+			fmt.Fprintf(w, "  %s (0)\n", label)
+		}
+	}
+	line("Skills", skillNames, "")
+	line("Agents", agentNames, "")
+	line("Hooks", hookEvents, "  (harness-only — no model context cost)")
+	line("MCP servers", serverNames, "  (tool schemas resolved at runtime; not counted)")
+	line("LSP servers", nil, "  (no model context cost)")
 	always := 0
 	width := len("component")
 	for _, cp := range comps {
@@ -697,11 +714,15 @@ func (c *cli) pruneAt(scope string, dry, yes bool) int {
 	}
 	status := 0
 	for _, id := range ids {
-		if _, err := c.mk.Uninstall(id, scope, false); err != nil {
+		_, dataLeft, err := c.mk.UninstallReport(id, scope, false)
+		if err != nil {
 			status = c.fail("Failed to uninstall plugin %q: %v", id, err)
 			continue
 		}
 		c.ok("Successfully uninstalled plugin: %s (scope: %s)", id, scope)
+		if dataLeft != "" {
+			fmt.Fprintln(c.out, market.DataLeftMessage(dataLeft))
+		}
 	}
 	c.mk.Prune(orphanRetentionMs)
 	return status

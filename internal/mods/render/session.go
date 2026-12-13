@@ -390,6 +390,12 @@ func (s *Session) List() *dto.ModsList {
 		return out
 	}
 	out.Loaded = true
+	// The seated built-in guard is listed first (it is outermost); it
+	// is sxh's own code, so it hooks nothing a client draws.
+	if h.Guard() != nil {
+		out.Mods = append(out.Mods, dto.ModInfo{Name: host.GuardName, Tier: host.TierPrepend.String(), Provenance: host.GuardID,
+			State: "loaded", Events: []string{}})
+	}
 	order := map[string]int{}
 	for i, m := range h.Mods() {
 		inf := m.Info()
@@ -399,7 +405,12 @@ func (s *Session) List() *dto.ModsList {
 			ev = []string{}
 		}
 		out.Mods = append(out.Mods, dto.ModInfo{Name: inf.Name, Tier: inf.Tier.String(), Provenance: inf.Provenance,
-			Version: inf.Version, Root: inf.Root, State: "loaded", Events: ev})
+			Version: inf.Version, Root: inf.Root, State: "loaded", Events: ev, Note: h.GuardNote(m)})
+	}
+	// The plugins whose hooks module is not running.
+	for _, x := range h.NotRunning() {
+		out.Mods = append(out.Mods, dto.ModInfo{Name: x.Name, Tier: host.TierUser.String(), Provenance: x.Provenance,
+			State: "failed", Errors: []string{x.Reason}, Events: []string{}})
 	}
 	for _, hk := range h.Hooks("ui.render") {
 		out.Sites = append(out.Sites, siteOf(hk)...)

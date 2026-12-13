@@ -19,6 +19,9 @@ type ModInfo struct {
 	Errors     []string `json:"errors,omitempty"`
 	Events     []string `json:"events,omitempty"`
 	Builtin    bool     `json:"builtin,omitempty"`
+	// Note names the events of the mod's hooks that the organization's
+	// guard passes over.
+	Note string `json:"note,omitempty"`
 }
 
 // SiteHook is one ui.render hook (docs/protocol/mods.md mods.list): the
@@ -286,11 +289,37 @@ func (s *Store) Apply(c Changed) {
 func (s *Store) Active() []string {
 	var out []string
 	for _, m := range s.Mods {
-		if (m.State == "" || m.State == "loaded") && !m.Builtin && m.Tier != "builtin" && m.Tier != "core" {
+		if (m.State == "" || m.State == "loaded") && !m.Builtin && m.Tier != "builtin" && m.Tier != "core" && m.Provenance != GuardID {
 			out = append(out, m.Name)
 		}
 	}
 	return out
+}
+
+// NotRunning are the plugins whose hooks module is not running (state
+// "failed").
+func (s *Store) NotRunning() []ModInfo {
+	var out []ModInfo
+	for _, m := range s.Mods {
+		if m.State == "failed" {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// GuardID is the built-in guard as mods.list names it while it is
+// seated (Claude Code's cc-plugin-sec-default@builtin).
+const GuardID = "cc-plugin-sec-default@builtin"
+
+// Guarded reports whether the built-in guard is seated.
+func (s *Store) Guarded() bool {
+	for _, m := range s.Mods {
+		if m.Provenance == GuardID {
+			return true
+		}
+	}
+	return false
 }
 
 // Hooked reports a hooked render site.

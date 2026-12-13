@@ -145,3 +145,45 @@ func TestAppendExistingDoesNotRecreate(t *testing.T) {
 		t.Fatalf("file = %q", b)
 	}
 }
+
+// The skill listing is Claude Code 2.1.346's skill_listing attachment
+// row (live capture captures/cc-2.1.346/skill-listing-row): {content,
+// skillCount, isInitial, names, digests}, the text the model read under
+// "rendered", renderedRole "system". The digests are Claude Code's own:
+// plain and vpn below are the values 2.1.346 wrote.
+func TestSkillListingRowAsClaudeCode(t *testing.T) {
+	head := "The following skills are available for use with the Skill tool:\n\n"
+	listing := "- plain: A plain skill.\n- vpn: Query the internal wiki.\n- multi: One.\nTwo.\n- p:bare"
+	content, _ := json.Marshal(map[string]any{"kind": "skills", "text": head + listing, "state": head + listing})
+	row := rowFor(&conversation.Item{ID: "i1", TurnID: "t1", Type: conversation.APISystem, Content: content}, nil, rowContext{})
+	if row.Type != "attachment" || row.RenderedRole != "system" || len(row.Rendered) != 1 ||
+		row.Rendered[0].Content != "<system-reminder>\n"+head+listing+"\n</system-reminder>" {
+		t.Fatalf("row = %+v", row)
+	}
+	a := row.Attachment
+	names, _ := a["names"].([]string)
+	digests, _ := a["digests"].([]string)
+	if a["type"] != "skill_listing" || a["content"] != listing || a["skillCount"] != 4 || a["isInitial"] != true ||
+		strings.Join(names, ",") != "plain,vpn,multi,p:bare" || len(digests) != 4 ||
+		digests[0] != "67572e5102b16c2b" || digests[1] != "69155aa0fa8ce316" {
+		t.Fatalf("attachment = %+v", a)
+	}
+	if digests[2] != SkillListingDigest("multi", "One.\nTwo.") || digests[3] != SkillListingDigest("p:bare", "") {
+		t.Fatalf("digests = %v", digests)
+	}
+	// A later listing carries only the added lines.
+	content, _ = json.Marshal(map[string]any{"kind": "skills", "text": head + "- new: New.", "state": head + listing + "\n- new: New."})
+	row = rowFor(&conversation.Item{ID: "i2", TurnID: "t2", Type: conversation.APISystem, Content: content}, nil, rowContext{})
+	if a := row.Attachment; a["isInitial"] != false || a["skillCount"] != 1 || a["content"] != "- new: New." {
+		t.Fatalf("delta attachment = %+v", a)
+	}
+	// Another notice stays an api_system attachment.
+	row = rowFor(&conversation.Item{ID: "i3", Type: conversation.APISystem, Content: json.RawMessage(`{"kind":"date","text":"Today"}`)}, nil, rowContext{})
+	if row.Attachment["type"] != "api_system" || row.Rendered != nil {
+		t.Fatalf("date row = %+v", row)
+	}
+	// Twelve digits in a row: the thirteenth becomes "g".
+	if got := markDigits("1234567890123abc"); got != "123456789012gabc" {
+		t.Fatalf("markDigits = %q", got)
+	}
+}

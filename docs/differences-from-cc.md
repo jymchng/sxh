@@ -222,6 +222,17 @@ where the service differs; nothing goes to Anthropic.
   them. Stored DesignSync names are not Unicode-normalized: Claude Code
   only makes the name well-formed UTF-16, which Go's UTF-8 strings
   already are.
+- **Bundled skills Claude Code ships switched off** (owner decision
+  OWN-033, 2026-12-13): `commit`, `pr`, `explain-usage`, `setup-claude`
+  and `eval-builder` are in sxh too, with Claude Code's texts ("Claude"
+  reads "sxh"), and off as there. Claude Code turns `commit`, `pr` and
+  `eval-builder` on with server flags (`tengu_cinder_relay`,
+  `tengu_melodic_tide`); sxh has no flag service, so the switches are
+  `SXH_ENABLE_GIT_SKILLS=1` and `SXH_ENABLE_EVAL_BUILDER=1` (the latter
+  not under `CLAUDE_CODE_REMOTE`), in the environment or the settings
+  `env` block. `explain-usage` and `setup-claude` come on with
+  `CLAUDE_CODE_ENTRYPOINT=remote_cowork`, the variable Claude Code
+  reads.
 
 ### Remote agents run on a remote sxh daemon (owner decision)
 

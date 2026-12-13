@@ -1,0 +1,14 @@
+2026-12-13T05:33:31.804Z [DEBUG] cc-plugin-sec-default@builtin seated outermost: this machine has managed settings
+2026-12-13T05:33:31.804Z [DEBUG] cc-plugin-sec-default: hooks telemetry for: collector
+2026-12-13T05:33:32.400Z [DEBUG] hooks module cc-plugin-sec-default@builtin loaded (native, environment 1, tier prepend); events: classic.*,prompt.section,prompt.context,prompt.attachment,prompt.compose,skill.prompt,attribution.text,session.append,session.compact,settings.read,settings.*,session.info,session.redact,state.get,telemetry.log,session.identity,tool.describe,command.describe,agent.offer,agent.spawn,agent.report,tool.offer,tool.register,tool.list,tool.call,agent.call,tool.run,prompt.submit,fs.write,fs.stat,fs.list,process.run,process.spawn,tool.check,tool.judge,ui.log,env.get,env.set,vcs.detect,vcs.diff,wasm.compile,vcs.isolate,vcs.list,vcs.status,vcs.release,plugin.register
+2026-12-13T05:33:33.416Z [DEBUG] engine.create: no plugin-provided interfaces; $ built for cc-plugin-sec-default,gp,cc-plugin-agents-md,cc-plugin-plugin-authoring,cc-plugin-verbs,cc-plugin-privacy
+2026-12-13T05:33:33.516Z [DEBUG] plugin.register: cc-plugin-sec-default (prepend, cc-plugin-sec-default@builtin), judged by core alone: admitted
+2026-12-13T05:33:33.516Z [DEBUG] plugin.register: cc-plugin-agents-md (builtin, cc-plugin-agents-md@builtin), judged by core alone: admitted
+2026-12-13T05:33:33.517Z [DEBUG] plugin.register: cc-plugin-plugin-authoring (builtin, cc-plugin-plugin-authoring@builtin), judged by core alone: admitted
+2026-12-13T05:33:33.517Z [DEBUG] plugin.register: cc-plugin-verbs (builtin, cc-plugin-verbs@builtin), judged by core alone: admitted
+2026-12-13T05:33:33.586Z [DEBUG] plugin.register: cc-plugin-privacy (builtin, cc-plugin-privacy@builtin), judged by core alone: admitted
+2026-12-13T05:33:33.592Z [DEBUG] hooks module cc-plugin-sec-default@builtin (native): settings.read nested in cc-plugin-sec-default#53
+2026-12-13T05:33:33.593Z [DEBUG] hooks module cc-plugin-sec-default@builtin settings.read settled in 1.6ms (native link, next() included)
+2026-12-13T05:33:33.599Z [DEBUG] hooks module cc-plugin-sec-default@builtin (native): ui.log nested in cc-plugin-sec-default#53
+2026-12-13T05:33:33.600Z [DEBUG] [cc-plugin-sec-default] $.ui.log (to debug): mods are limited to your organization's by policy (allowManagedModsOnly); gp was not loaded
+2026-12-13T05:33:33.601Z [DEBUG] plugin.register: gp (user, gp@inline), judged by cc-plugin-sec-default: hooks module left out by cc-plugin-sec-default

@@ -52,6 +52,9 @@ type modsUI struct {
 	// builtinSent are the built-in switches sent, until the settings
 	// show them.
 	builtinSent map[string]bool
+	// pluginSwitched: a plugin or built-in was switched in the open
+	// /plugin; closing it runs /reload-plugins (cmd_plugin.go).
+	pluginSwitched bool
 	// paneSeen is what was last reported of each pane (kind "pane").
 	paneSeen map[string]paneSeen
 }

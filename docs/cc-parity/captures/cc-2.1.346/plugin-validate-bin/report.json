@@ -1,0 +1,44 @@
+{
+ "success": true,
+ "strict": false,
+ "manifest": {
+  "file": "/tmp/gwp2/plug/binp/.claude-plugin/plugin.json",
+  "type": "plugin",
+  "errors": [],
+  "warnings": [],
+  "notes": [],
+  "gatingHooks": [],
+  "wasm": [],
+  "modules": []
+ },
+ "contents": [
+  {
+   "file": "/tmp/gwp2/plug/binp/bin",
+   "type": "plugin",
+   "errors": [],
+   "warnings": [],
+   "notes": [
+    "Claude Code loads plugins with files in bin/, but claude.ai refuses them. To publish there, move the files elsewhere and run them by path."
+   ],
+   "gatingHooks": [],
+   "wasm": [],
+   "modules": []
+  }
+ ],
+ "provides": {
+  "modules": [],
+  "hooks": [],
+  "mcpServers": [],
+  "lspServers": [],
+  "monitors": [],
+  "skills": [],
+  "commands": [],
+  "agents": [],
+  "outputStyles": [],
+  "themes": [],
+  "workflows": [],
+  "bin": [
+   "tool"
+  ]
+ }
+}

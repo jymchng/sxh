@@ -1,0 +1,18 @@
+ ▝▝   ▝▝   /tmp/xxxxxxxxxx/ws
+
+
+❯ cap-slow go
+
+  Ran 1 shell command
+
+❯ queued message that is long enough to run under the box of the float at the right of this screen
+  x                                                               ╭────────────────────────────────╮
+                                                                  │FLOAT rows=6 cols=40            │
+❯ second queued short                                             │                                │
+                                                                  │                                │
+✽ Billowing… (11s · ↓ 50 tokens)                                  ╰────────────────────────────────╯
+
+───────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+───────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt                                       [fp]

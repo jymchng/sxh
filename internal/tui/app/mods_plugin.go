@@ -6,6 +6,8 @@ package app
 // entry through plugin.disable / plugin.enable, area 3).
 
 import (
+	"strings"
+
 	tea "charm.land/bubbletea/v2"
 
 	plugdlg "github.com/sxh-io/sxh/internal/tui/dialogs/plugins"
@@ -37,10 +39,32 @@ func (m *Model) modsPluginState() ([]string, map[string]bool) {
 	return active, off
 }
 
+// modsOffState is what /plugin shows of the mods that are not running
+// and of the guard's notes.
+func (m *Model) modsOffState() ([]plugdlg.ModOff, map[string]string) {
+	if !m.modsOn() {
+		return nil, nil
+	}
+	st := modsOf(m).st
+	var off []plugdlg.ModOff
+	for _, x := range st.NotRunning() {
+		off = append(off, plugdlg.ModOff{Name: x.Name, Provenance: x.Provenance, Reason: strings.Join(x.Errors, "; ")})
+	}
+	notes := map[string]string{}
+	for _, x := range st.Mods {
+		if x.Note != "" {
+			notes[x.Name] = x.Note
+		}
+	}
+	return off, notes
+}
+
 // modsSyncPluginDialog refreshes an open /plugin.
 func (m *Model) modsSyncPluginDialog() {
 	if d, ok := m.dlg.Get(plugdlg.ID).(*plugdlg.Dialog); ok {
 		d.SetMods(m.modsPluginState())
+		d.SetGuard(m.modsOn() && modsOf(m).st.Guarded())
+		d.SetModsOff(m.modsOffState())
 	}
 }
 
@@ -80,7 +104,10 @@ func (m *Model) modsToggleBuiltin(t plugdlg.ToggleBuiltin) tea.Cmd {
 			if d, ok := m.dlg.Get(plugdlg.ID).(*plugdlg.Dialog); ok {
 				d.Flash(err.Error(), theme.Error)
 			}
-		} else if m.prefs.Bool(prefs.U("enabledPlugins", t.ID), true) != t.On {
+		} else {
+			u.pluginSwitched = true // /reload-plugins when the menu closes
+		}
+		if err == nil && m.prefs.Bool(prefs.U("enabledPlugins", t.ID), true) != t.On {
 			// Until the settings reload says so, keep what was asked.
 			u.builtinSent[t.ID] = t.On
 		}

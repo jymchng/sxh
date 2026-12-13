@@ -1,0 +1,25 @@
+Testing the mod in <plugin>
+
+tests/inline.test.ts:
+(fail) an inline plugin loads beside the one under test [3808.36ms]
+  AssertionError: expect(received).toBe()
+  
+  Expected: "X"
+  Received: "core+beside+tally+org"
+(pass) without them the plugin is alone [390.95ms]
+(fail) an inline register closes over nothing [310.76ms]
+  AssertionError: expect(received).toBe()
+  
+  Expected: "Y"
+  Received: "core+tally"
+  
+  the engine reported:
+    closer's tool.call hook was skipped: closer: outer is not defined
+(fail) a bad inline plugin [0.40ms]
+  TypeError: test(name, { plugins }): each is { name, tier?, register(on) { ... } }
+(fail) same name twice [93.53ms]
+  HooksError: test(name, { plugins }): tally is loaded twice
+
+ 1 pass
+ 4 fail
+Ran 5 tests across 1 file. [7.81s]

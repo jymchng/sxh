@@ -204,6 +204,7 @@ var Aliases = []Alias{
 	{"SXH_ARGS_FROM_ENV", "CLAUDE_CODE_ARGS_FROM_ENV", Read, "a JSON list of strings: the command-line arguments of sxh when its first argument is --args-from-env (for a program that starts sxh); the arguments after the flag follow the list"},
 	{"SXH_SANDBOX_TMPDIR", "CLAUDE_TMPDIR", Read, "folder for the private temporary folders of sandboxed commands when CLAUDE_CODE_TMPDIR is not set (an absolute path); a sandboxed command gets CLAUDE_TMPDIR set to its own temporary folder"},
 	{"SXH_DEBUG_LOGS_DIR", "CLAUDE_CODE_DEBUG_LOGS_DIR", Read, "folder of the --debug logs (default <config dir>/debug)"},
+	{"SXH_PLUGIN_PREFER_HTTPS", "CLAUDE_CODE_PLUGIN_PREFER_HTTPS", Read, "clone GitHub marketplaces (owner/repo) over HTTPS without trying SSH first"},
 	{"SXH_PLUGIN_DIRS", "CLAUDE_CODE_PLUGIN_DIRS", Read, "more plugin folders for the session, as --plugin-dir (PATH-style list)"},
 	{"SXH_PLUGIN_DIR_WATCH", "CLAUDE_CODE_PLUGIN_DIR_WATCH", Read, "1: a long-lived headless session watches its --plugin-dir folders and reloads their hooks modules"},
 	{"SXH_HOOKS_SAME_THREAD", "CLAUDE_CODE_HOOKS_SAME_THREAD", Read, "accepted for parity: hooks modules always run on their own goroutine (Claude Code's hooks worker)"},

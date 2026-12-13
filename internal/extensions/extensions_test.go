@@ -1,11 +1,13 @@
 package extensions
 
 import (
+	"math"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func write(t *testing.T, path, content string) {
@@ -245,6 +247,36 @@ func TestSkillListing(t *testing.T) {
 		t.Fatalf("budgeted = %q (over %v)", got, over)
 	}
 
+	// Over budget the descriptions are kept by rank, not by position
+	// (Claude Code 2.1.337 `W2e`): gamma and beta are used, alpha never
+	// was, so beta's (+42) is kept first and gamma's does not fit.
+	rank := map[string]float64{"beta": 3, "gamma": 1}
+	got, over = SkillListing([]Skill{a, b, c}, ListingOptions{Budget: 70, Priority: func(s Skill) float64 { return rank[s.Name] }})
+	want = "- alpha\n- beta: " + strings.Repeat("b", 40) + "\n- gamma"
+	if got != want || !over {
+		t.Fatalf("ranked = %q (over %v)", got, over)
+	}
+	// A bundled skill's line is never shortened, whatever the budget.
+	bb := b
+	bb.Scope, bb.Source = ScopeBundled, SourceBundled
+	got, over = SkillListing([]Skill{a, bb, c}, ListingOptions{Budget: 60})
+	want = "- alpha\n- beta: " + strings.Repeat("b", 40) + "\n- gamma"
+	if got != want || !over {
+		t.Fatalf("bundled kept = %q (over %v)", got, over)
+	}
+	// The usage score: runs times a weight that halves every 7 days,
+	// never under 0.1.
+	now := time.Unix(1_800_000_000, 0)
+	for _, c := range []struct {
+		n    int
+		days float64
+		want float64
+	}{{0, 0, 0}, {4, 0, 4}, {4, 7, 2}, {4, 14, 1}, {10, 70, 1}} {
+		if got := SkillUsageScore(c.n, now.Add(-time.Duration(c.days*24)*time.Hour), now); math.Abs(got-c.want) > 1e-9 {
+			t.Fatalf("score(%d runs, %v days) = %v, want %v", c.n, c.days, got, c.want)
+		}
+	}
+
 	// Overrides.
 	a2, b2, c2 := a, b, c
 	a2.ApplyOverride(OverrideNameOnly)
@@ -392,5 +424,27 @@ func TestFrontmatterOverLimit(t *testing.T) {
 	cmds, problems := DiscoverCommands(ProjectCommandRoots(ws))
 	if len(cmds) != 0 || len(problems) != 1 || problems[0].Message != "its frontmatter is over 64 KB or has too many YAML aliases" {
 		t.Fatalf("commands = %+v, problems = %+v", cmds, problems)
+	}
+}
+
+// The frontmatter "compatibility" key is read (one line, at most 500
+// characters); metadata and license have no effect, as in Claude Code.
+func TestSkillCompatibilityKey(t *testing.T) {
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "vpn", "SKILL.md"), "---\nname: vpn\ndescription: Wiki.\ncompatibility: Needs the corporate VPN\n  and wikictl.\nlicense: MIT\nmetadata:\n  owner: docs\n---\nbody\n")
+	write(t, filepath.Join(dir, "long", "SKILL.md"), "---\nname: long\ndescription: Long.\ncompatibility: "+strings.Repeat("x", 600)+"\n---\nbody\n")
+	skills, probs := DiscoverSkills([]Root{{Dir: dir, Scope: ScopeUser, Source: "user"}})
+	if len(skills) != 2 || len(probs) != 0 {
+		t.Fatalf("skills = %d, problems = %v", len(skills), probs)
+	}
+	by := map[string]Skill{}
+	for _, s := range skills {
+		by[s.Name] = s
+	}
+	if got := by["vpn"].Compatibility; got != "Needs the corporate VPN and wikictl." {
+		t.Fatalf("compatibility = %q", got)
+	}
+	if got := by["long"].Compatibility; len(got) != MaxCompatibilityChars {
+		t.Fatalf("long compatibility has %d characters", len(got))
 	}
 }

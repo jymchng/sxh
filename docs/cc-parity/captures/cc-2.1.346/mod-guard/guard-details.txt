@@ -1,0 +1,40 @@
+
+ ▐▛███▛█   Claude Code v2.1.346
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /tmp/xxxxxxxxxx/ws
+
+  Updated: 30 features, 152 fixes, 88 other changes
+  /changelog for details
+
+
+∷ gp: hooks module left out by cc-plugin-sec-default
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Plugins  Discover   Installed   Built-in   Marketplaces   Errors
+
+  Security default
+
+  Status:       on · 🔒 required by your organization · last used today
+  Default:      on
+  ID:           cc-plugin-sec-default@builtin
+  Marketplace:  builtin
+  Scope:        builtin
+
+  Security default: seated outermost on a machine with managed settings, for Team and Enterprise organizations and
+  wherever the HIPAA mod is on unless managed prependPlugins is set, in which case the organization lists
+  cc-plugin-sec-default@builtin there or not; keeps the organization's classic hooks, prompt content, settings and
+  tool policy out of reach of the plugins a person installs, and keeps those plugins from running the model's call
+  before it is allowed
+
+  ❯ Add to favorites
+    Back to plugin list
+
+  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to go back

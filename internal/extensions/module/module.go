@@ -37,6 +37,7 @@ import (
 	"github.com/sxh-io/sxh/internal/observability"
 	"github.com/sxh-io/sxh/internal/outputstyles"
 	"github.com/sxh-io/sxh/internal/plugins"
+	"github.com/sxh-io/sxh/internal/plugins/market"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/settings"
 	"github.com/sxh-io/sxh/internal/sxhhome"
@@ -135,6 +136,15 @@ type Module struct {
 	// announced dedupes mcp.server_approval_required per session
 	// ("session\x00server\x00fingerprint").
 	announced map[string]bool
+	// autoUpdate is the start-up plugin auto-update pass per workspace
+	// (plugin_autoupdate.go).
+	autoUpdate map[string]*autoUpdateState
+	// toolHolds are, per session, the running hooks that hold its
+	// tools (plugin_holds_tools.go).
+	toolHolds map[string][]chan struct{}
+	// pluginMCP is the plugin MCP server set in effect per snapshot key
+	// (reload_hold.go: the prompt-cache gate of /reload-plugins).
+	pluginMCP map[string]*pluginMCPState
 	// mcpWasConnected holds the MCP servers (workspace, name) whose last
 	// reported status was connected (the disconnect notice).
 	mcpWasConnected map[string]bool
@@ -314,6 +324,8 @@ func (m *Module) Init(s *application.Services) error {
 			return nil
 		})
 	}
+	m.registerSideloadGate(s)
+	s.AddHooks(m.holdsToolsHooks()) // before the hooks: tools wait first
 	s.AddHooks(m.loopHooks())
 	// A subagent's preloaded skills (its definition's skills key).
 	s.AddHooks(&agent.Hooks{Notices: []agent.Notice{{Kind: NoticeAgentSkills, Order: agent.NoticeOrderSkills, Build: m.agentSkillsNotice}}})
@@ -347,6 +359,7 @@ func (m *Module) Init(s *application.Services) error {
 		},
 	})
 	s.RegisterTurnStartHook(m.onTurnStart)
+	s.RegisterTurnStartHook(m.holdsToolsTurnStart)
 	// "@server:uri" in a prompt attaches the resource (COMP-18).
 	// Claude Code reads only a resource the server lists.
 	s.RegisterMentionResourceReader(func(ctx context.Context, sessionID, server, uri string, denied func() bool) (application.MentionResource, bool) {
@@ -532,12 +545,24 @@ type snapshot struct {
 	hooksOff         string
 	hooksManagedOnly bool
 	hooksConfigured  int
-	servers          []serverEntry
-	plugins          []pluginEntry
-	problems         []extensions.Problem
+	// heldHooks are the UserPromptSubmit hooks that hold the tools
+	// instead of the prompt (plugin_holds_tools.go); they are not in
+	// hooks.
+	heldHooks []hooks.Hook
+	// heldPost names the PostToolUse hooks that set holdsTools
+	// (heldPostKey): they stay in hooks, and their rewrite of a tool's
+	// output is dropped.
+	heldPost map[string]bool
+	servers  []serverEntry
+	plugins  []pluginEntry
+	problems []extensions.Problem
 	// pluginErrors counts the plugin load problems (discovery, policy):
 	// Claude Code's "N errors during load" of /reload-plugins.
 	pluginErrors int
+
+	// held is set when the snapshot keeps the plugin MCP servers that
+	// were in effect instead of the ones on disk (reload_hold.go).
+	held *heldReload
 
 	// noShell is set in a session's view when disableSkillShellExecution
 	// is on (settings_policy.go).
@@ -621,6 +646,7 @@ func (m *Module) viewFor(ctx context.Context, sessionID, workspace string, sessi
 		}
 		m.sessions[key][sessionID] = true
 		m.mu.Unlock()
+		m.autoUpdateOnce(ctx, sessionID, workspace) // plugin_autoupdate.go
 		for _, k := range left {
 			// Its stdio processes of the old set end.
 			m.pool.DropSessionKey(mcp.SessionKey(k, owner))
@@ -708,6 +734,7 @@ func (m *Module) snapshotKeyed(ctx context.Context, wsPath, workspace string, se
 	}
 	snap := m.load(ctx, wsPath, sel)
 	snap.key = workspace
+	m.holdPluginMCP(workspace, snap) // the /reload-plugins prompt-cache gate
 	m.mu.Lock()
 	closed := m.closed
 	prev := m.snapshots[workspace]
@@ -773,6 +800,15 @@ func (m *Module) load(ctx context.Context, workspace string, sel mcpSel) *snapsh
 	_ = log
 	problem := func(path, msg string) {
 		snap.problems = append(snap.problems, extensions.Problem{Path: path, Message: msg})
+	}
+	// A settings file that sets both extraKnownMarketplaces and its
+	// alias additionalMarketplaces: Claude Code's warning.
+	aliasProject := ""
+	if snap.trusted {
+		aliasProject = workspace
+	}
+	for _, p := range market.NewFileSettings(aliasProject).AliasIgnored() {
+		problem(p, market.ExtraKnownAliasWarning)
 	}
 
 	// --- plugins (decides which plugin components join below) ---
@@ -961,6 +997,17 @@ func (m *Module) load(ctx context.Context, workspace string, sel mcpSel) *snapsh
 		if !bare {
 			for _, h := range p.Hooks {
 				h.PluginMarketplace = p.Marketplace
+				if holdsToolsHook(p, h) {
+					// OWN-032: plugin_holds_tools.go.
+					snap.heldHooks = append(snap.heldHooks, h)
+					continue
+				}
+				if holdsToolsPostHook(p, h) {
+					if snap.heldPost == nil {
+						snap.heldPost = map[string]bool{}
+					}
+					snap.heldPost[heldPostKey(h)] = true
+				}
 				snap.hooks = append(snap.hooks, h)
 			}
 		}
@@ -975,7 +1022,7 @@ func (m *Module) load(ctx context.Context, workspace string, sel mcpSel) *snapsh
 // counts summarises a snapshot (extensions.reload result).
 func (s *snapshot) counts() map[string]int {
 	out := map[string]int{
-		"commands": len(s.commands), "skills": s.loadedSkills(), "hooks": len(s.hooks),
+		"commands": len(s.commands), "skills": s.loadedSkills(), "hooks": len(s.hooks) + len(s.heldHooks),
 		"mcp_servers": len(s.servers), "plugins": 0, "agents": 0,
 		"output_styles": 0, "themes": 0, "problems": len(s.problems),
 	}

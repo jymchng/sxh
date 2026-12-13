@@ -45,6 +45,8 @@ type Mod struct {
 	vm     *goja.Runtime
 	dollar *goja.Object
 	bundle *modjs.Bundle
+	// wasm is the mod's WebAssembly environment, made on first use.
+	wasm *wasmEnv
 
 	// The fields below are touched on the loop goroutine only.
 	cur      *frame
@@ -176,6 +178,7 @@ func (m *Mod) start() error {
 	if _, err := fn(goja.Undefined(), m.hostObject()); err != nil {
 		return err
 	}
+	m.installWasm() // the WebAssembly global, for a module that compiles
 	for _, p := range registeredPreludes() {
 		v, err := jsrt.RunCached(vm, "prelude:"+p.Name, p.Source)
 		if err != nil {

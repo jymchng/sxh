@@ -208,6 +208,9 @@ func (m *Mod) addMember(obj *goja.Object, noun string, meth Method) {
 			return m.opCall(event, label, nil, args, meth)
 		})
 	}
+	if meth.native != nil {
+		member = meth.native(m, member)
+	}
 	if meth.Wrap != "" {
 		wv, err := jsrt.RunCached(vm, "wrap:"+noun+"."+meth.Name, meth.Wrap)
 		if err == nil {

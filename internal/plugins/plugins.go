@@ -157,8 +157,11 @@ type Plugin struct {
 	OutputStyles []Component
 	Themes       []Component
 	Hooks        []hooks.Hook
-	MCPServers   []mcp.ServerConfig
-	Monitors     []MonitorDecl
+	// HoldsTools are the hook entries that set "holdsTools": true
+	// (holdstools.go); the key counts for one official plugin only.
+	HoldsTools []HeldHook
+	MCPServers []mcp.ServerConfig
+	Monitors   []MonitorDecl
 
 	// Problems are non-fatal findings (unreadable or invalid components).
 	Problems []string
@@ -357,19 +360,34 @@ func Load(dir, scope string) (*Plugin, error) {
 				continue
 			}
 			var found []string
-			if st.IsDir() {
+			switch {
+			case st.IsDir() && kind == KindAgent:
+				// Agent folders are read recursively, and the
+				// subfolders become part of the ID, as Claude Code's
+				// `[plugin, ...namespace, name].join(":")`.
+				_ = filepath.WalkDir(root, func(f string, d fs.DirEntry, err error) error {
+					if err == nil && !d.IsDir() && strings.HasSuffix(d.Name(), ext) {
+						found = append(found, f)
+					}
+					return nil
+				})
+			case st.IsDir():
 				entries, _ := os.ReadDir(root)
 				for _, e := range entries {
 					if !e.IsDir() && strings.HasSuffix(e.Name(), ext) {
 						found = append(found, filepath.Join(root, e.Name()))
 					}
 				}
-			} else {
+			default:
 				found = []string{root}
 			}
 			sort.Strings(found)
 			for _, f := range found {
 				name := strings.TrimSuffix(filepath.Base(f), ext)
+				ns := ""
+				if rel, err := filepath.Rel(root, filepath.Dir(f)); err == nil && rel != "." && st.IsDir() {
+					ns = strings.ReplaceAll(filepath.ToSlash(rel), "/", ":") + ":"
+				}
 				detail := ""
 				if b, err := os.ReadFile(f); err == nil && len(b) <= maxFileBytes {
 					if ext == ".md" {
@@ -390,7 +408,7 @@ func Load(dir, scope string) (*Plugin, error) {
 						detail = doc.Description
 					}
 				}
-				out = append(out, Component{Kind: kind, Name: m.Name + ":" + name, Path: f, Detail: detail})
+				out = append(out, Component{Kind: kind, Name: m.Name + ":" + ns + name, Path: f, Detail: detail})
 			}
 		}
 		return out
@@ -442,6 +460,10 @@ func Load(dir, scope string) (*Plugin, error) {
 			problem("hooks: %s: %v", src, err)
 		} else {
 			p.Hooks = hooks.FromConfig(byEvent, "plugin", source)
+			p.HoldsTools = heldHooks(b, key)
+			for i := range p.HoldsTools {
+				p.HoldsTools[i].Command = substRoot(p.HoldsTools[i].Command, dir)
+			}
 			for i := range p.Hooks {
 				h := &p.Hooks[i]
 				if raw := h.Command; substRoot(raw, dir) != raw {

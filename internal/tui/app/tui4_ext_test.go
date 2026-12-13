@@ -899,7 +899,7 @@ func TestPluginEnableGoesThroughTrustPromptWithDigest(t *testing.T) {
 	if p.Name != "toolkit" || p.Scope != "user" || p.Digest != "3f9a1c2b4d5e6f708192a3b4c5d6e7f8" || p.SessionID != "ses-1" {
 		t.Fatalf("params %+v", p)
 	}
-	f.mustContain("✔ enabled", "1. Disable plugin", "Enabled toolkit · its components take effect from the next model call")
+	f.mustContain("✔ enabled", "1. Disable plugin", "Turned on toolkit. Applies when you close this menu.")
 }
 
 func TestPluginEnableRefusedIsShownAndListReread(t *testing.T) {
@@ -961,7 +961,7 @@ func TestPluginDisable(t *testing.T) {
 	if p.Name != "lint" || p.Scope != "project" {
 		t.Fatalf("params %+v", p)
 	}
-	f.mustContain("Disabled lint")
+	f.mustContain("Turned off lint. Applies when you close this menu.")
 
 	// /plugin disable <name> opens the plugin and turns it off there.
 	g := pluginFixture(t)
@@ -970,7 +970,7 @@ func TestPluginDisable(t *testing.T) {
 	if p.Name != "lint" || p.Scope != "project" || g.topID() != "plugin" {
 		t.Fatalf("params %+v top %q", p, g.topID())
 	}
-	g.mustContain("lint 0.3.0", "Disabled lint")
+	g.mustContain("lint 0.3.0", "Turned off lint. Applies when you close this menu.")
 
 	// Space toggles the focused plugin: off directly, on through the
 	// trust prompt.
@@ -1214,5 +1214,43 @@ func TestSkillDoctorIsNotAvailable(t *testing.T) {
 	f.mustContain("∷ /skill-doctor isn't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set.")
 	if c, _ := commands.Lookup("skill-doctor"); c == nil || !c.Hidden {
 		t.Fatalf("skill-doctor command %+v", c)
+	}
+}
+
+// 22:23 (Claude Code, docs/mods/live-captures.md §1.5, capture
+// 32-after-disable): a switch in /plugin applies when the menu closes:
+// closing it runs /reload-plugins by itself. A menu closed without a
+// switch reloads nothing.
+func TestPluginCloseAfterSwitchReloads(t *testing.T) {
+	f := pluginFixture(t)
+	f.link.Respond("extensions.reload", obj{"workspace": "/home/dev/src/calc", "trusted": true, "off": false,
+		"counts": obj{"commands": 0, "skills": 0, "hooks": 0, "mcp_servers": 0, "plugins": 1, "agents": 0}})
+	f.command("/plugin")
+	f.key("enter")
+	f.key("1") // Disable plugin
+	f.mustContain("Turned off lint. Applies when you close this menu.")
+	if n := len(f.link.CallsTo("extensions.reload")); n != 0 {
+		t.Fatalf("reloaded before the menu closed (%d calls)", n)
+	}
+	for i := 0; i < 3 && f.topID() == "plugin"; i++ {
+		f.key("esc")
+	}
+	if f.topID() == "plugin" {
+		t.Fatal("the menu did not close")
+	}
+	var p struct {
+		SessionID string `json:"session_id"`
+	}
+	lastParams(t, f.link, "extensions.reload", &p)
+	if n := len(f.link.CallsTo("extensions.reload")); n != 1 {
+		t.Fatalf("extensions.reload calls = %d", n)
+	}
+	f.mustContain("Reloaded: 1 plugin")
+
+	g := pluginFixture(t)
+	g.command("/plugin")
+	g.key("esc")
+	if n := len(g.link.CallsTo("extensions.reload")); n != 0 || g.topID() == "plugin" {
+		t.Fatalf("a menu closed without a switch reloaded (%d calls, top %q)", n, g.topID())
 	}
 }

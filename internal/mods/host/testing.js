@@ -142,7 +142,19 @@
     const fn = typeof a === 'function' ? a : b;
     const opts = typeof a === 'function' ? {} : (a || {});
     if (typeof fn !== 'function') throw new TypeError(`test(${JSON.stringify(name)}) takes a function`);
-    tests.push({ name: [...prefix, String(name)].join(' > '), fn, opts });
+    // Inline plugins: each is { name, tier?, register }, loaded beside the
+    // plugin under test from its register's own source (it closes over
+    // nothing of the test file, as a module's does).
+    let plugins;
+    if (opts.plugins !== undefined) {
+      const ok = (p) => p && typeof p.name === 'string' && p.name && typeof p.register === 'function' &&
+        (p.tier === undefined || ['prepend', 'append', 'builtin', 'user'].includes(p.tier));
+      // A list that is not one fails the test when it runs, not the file.
+      plugins = Array.isArray(opts.plugins) && opts.plugins.every(ok)
+        ? opts.plugins.map((p) => ({ name: p.name, tier: p.tier || 'user', source: Function.prototype.toString.call(p.register) }))
+        : 'bad';
+    }
+    tests.push({ name: [...prefix, String(name)].join(' > '), fn, opts, plugins });
   };
   test.skip = () => {};
   test.todo = () => {};
@@ -339,7 +351,7 @@
     enumerable: false,
   });
   return {
-    tests: () => tests.map((t) => ({ name: t.name, timeoutMs: t.opts.timeoutMs, options: t.opts.options, hasPlugins: !!t.opts.plugins })),
+    tests: () => tests.map((t) => ({ name: t.name, timeoutMs: t.opts.timeoutMs, options: t.opts.options, plugins: t.plugins })),
     tier: () => tierName,
     run: (i) => tests[i].fn(dollar, on),
     failures: () => failures.map((f) => f.name + ': ' + f.message),

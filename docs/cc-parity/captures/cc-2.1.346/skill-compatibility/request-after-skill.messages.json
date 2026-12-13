@@ -1,0 +1,33 @@
+[
+ {
+  "role": "assistant",
+  "content": [
+   {
+    "type": "tool_use",
+    "id": "toolu_1_0",
+    "name": "Skill",
+    "input": {
+     "skill": "vpn",
+     "args": "foo"
+    }
+   }
+  ]
+ },
+ {
+  "role": "user",
+  "content": [
+   {
+    "type": "tool_result",
+    "tool_use_id": "toolu_1_0",
+    "content": "Launching skill: vpn"
+   },
+   {
+    "type": "text",
+    "text": "Base directory for this skill: /tmp/gwp2/ws/.claude/skills/vpn\n\nVPN-BODY: run wikictl search foo\n",
+    "cache_control": {
+     "type": "ephemeral"
+    }
+   }
+  ]
+ }
+]

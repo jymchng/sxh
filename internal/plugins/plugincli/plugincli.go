@@ -118,10 +118,18 @@ func writeValidation(w io.Writer, r plugins.Report, manifest string) {
 		}
 		fmt.Fprintln(w)
 	}
-	if len(r.Components) > 0 {
+	if len(r.Bin) > 0 {
+		// A note, not a warning: no count line, and --strict passes
+		// (Claude Code 2.1.346).
+		fmt.Fprintf(w, "Validating plugin: %s\n\n  ❯ %s\n\n", filepath.Join(r.Path, "bin"), plugins.BinNote)
+	}
+	if len(r.Components) > 0 || len(r.Bin) > 0 {
 		fmt.Fprint(w, "Provides:\n\n")
 		for _, c := range r.Components {
 			fmt.Fprintf(w, "  ❯ %s: %s\n", kindLabel[c.Kind], c.Name)
+		}
+		if len(r.Bin) > 0 {
+			fmt.Fprintf(w, "  ❯ bin: %s\n", strings.Join(r.Bin, ", "))
 		}
 		fmt.Fprintln(w)
 	}

@@ -46,6 +46,10 @@ func init() {
 			}
 			return events.PromptSubmitCore(c.Input), nil
 		}},
+		// $.prompt.media: the engine's own read of a submission's media.
+		{Name: "media", Call: promptMedia},
+		// $.prompt.suggest: the event prompt.suggest, then the client's box.
+		{Name: "suggest", Input: promptSuggestInput, Call: promptSuggest},
 		{Name: "compose", Event: "prompt.compose", Input: func(c *host.Call) (host.Value, error) {
 			a := arg(c, 0)
 			model := jsrt.StringField(a, "model")

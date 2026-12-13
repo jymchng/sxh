@@ -1,0 +1,13 @@
+Validating plugin manifest: /tmp/gwp2/plug/binp/.claude-plugin/plugin.json
+
+Validating plugin: /tmp/gwp2/plug/binp/bin
+
+  ❯ Claude Code loads plugins with files in bin/, but claude.ai refuses them. To publish there, move the files elsewhere and run them by path.
+
+Provides:
+
+  ❯ bin: tool
+
+Hosts not read for: bin (1)
+Hosts not declared: list what these parts reach under "network.hosts" in plugin.json
+exit=0 (last line: ✔ Validation passed)

@@ -484,6 +484,12 @@ func modsCheck(ctx context.Context, c tools.Call, req tools.CheckRequest) (strin
 		}
 		return "deny", reason, ""
 	case "allow":
+		// The built-in guard: a person's mod does not approve past a
+		// deny or ask rule (allowModsToOverrideDenyRules); the gate
+		// settles the call as it would have.
+		if h.Guard() != nil && !h.GuardAllowStands(writer, jsrt.StringField(peek(ctx, req), "decision")) {
+			return "", "", ""
+		}
 		return "allow", reason, ""
 	case "ask":
 		return "ask", reason, writer

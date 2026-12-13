@@ -1,0 +1,58 @@
+[
+ {
+  "type": "assistant",
+  "parent_tool_use_id": null,
+  "content": [
+   {
+    "type": "tool_use",
+    "id": "toolu_1_0",
+    "name": "Skill",
+    "input": {
+     "skill": "forkmissing"
+    }
+   }
+  ]
+ },
+ {
+  "type": "user",
+  "parent_tool_use_id": "toolu_1_0",
+  "content": [
+   {
+    "type": "text",
+    "text": "Base directory for this skill: /tmp/gwp2/ws/.claude/skills/forkmissing\n\nchilda go: say the result\n"
+   }
+  ]
+ },
+ {
+  "type": "user",
+  "parent_tool_use_id": null,
+  "content": [
+   {
+    "type": "tool_result",
+    "tool_use_id": "toolu_1_0",
+    "content": "Skill \"forkmissing\" completed (forked execution).\n\nResult:\nNOTE: the agent 'nosuchagent' that this skill names is not loaded. The skill uses 'general-purpose' instead, with that agent's tools and instructions.\nCHILD-A-RESULT"
+   }
+  ],
+  "tool_use_result": {
+   "success": true,
+   "commandName": "forkmissing",
+   "status": "forked",
+   "agentId": "a0000000000000000",
+   "result": "NOTE: the agent 'nosuchagent' that this skill names is not loaded. The skill uses 'general-purpose' instead, with that agent's tools and instructions.\nCHILD-A-RESULT"
+  }
+ },
+ {
+  "type": "assistant",
+  "parent_tool_use_id": null,
+  "content": [
+   {
+    "type": "text",
+    "text": "Parent A done."
+   }
+  ]
+ },
+ {
+  "type": "result",
+  "result": "Parent A done."
+ }
+]

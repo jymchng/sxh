@@ -31,10 +31,39 @@ func (f *FileSettings) Record(scope, key string) map[string]json.RawMessage {
 		return out
 	}
 	raw, ok, err := settings.Member(p, key)
+	if (err != nil || !ok) && key == KeyExtraKnown {
+		// "additionalMarketplaces" is read exactly as
+		// extraKnownMarketplaces; a file that sets both keeps the
+		// canonical key (AliasIgnored).
+		raw, ok, err = settings.Member(p, keyExtraKnownAlias)
+	}
 	if err != nil || !ok {
 		return out
 	}
 	_ = json.Unmarshal(raw, &out)
+	return out
+}
+
+// ExtraKnownAliasWarning is Claude Code's warning for a settings file
+// that sets both extraKnownMarketplaces and its alias.
+const ExtraKnownAliasWarning = `"additionalMarketplaces" is an alias for "extraKnownMarketplaces" and this file sets both; the "additionalMarketplaces" value was ignored. Use only "extraKnownMarketplaces".`
+
+// AliasIgnored returns the settings files (scope order user, project,
+// local, managed) that set both extraKnownMarketplaces and
+// additionalMarketplaces: the alias's value is ignored there.
+func (f *FileSettings) AliasIgnored() []string {
+	var out []string
+	for _, scope := range []string{ScopeUser, ScopeProject, ScopeLocal, ScopeManaged} {
+		p := f.path(scope)
+		if p == "" {
+			continue
+		}
+		_, a, errA := settings.Member(p, KeyExtraKnown)
+		_, b, errB := settings.Member(p, keyExtraKnownAlias)
+		if errA == nil && errB == nil && a && b {
+			out = append(out, p)
+		}
+	}
 	return out
 }
 
@@ -73,4 +102,24 @@ func (f *FileSettings) ManagedList(key string) ([]json.RawMessage, bool) {
 		}
 	}
 	return nil, false
+}
+
+// KeyPluginTrustMessage is the managed setting whose text Claude Code
+// appends to the plugin trust warning shown before an installation.
+const KeyPluginTrustMessage = "pluginTrustMessage"
+
+// ManagedString returns a string key of the managed settings ("" when
+// unset or not a string).
+func (f *FileSettings) ManagedString(key string) string {
+	p := f.path(ScopeManaged)
+	if p == "" {
+		return ""
+	}
+	raw, ok, err := settings.Member(p, key)
+	if err != nil || !ok {
+		return ""
+	}
+	var v string
+	_ = json.Unmarshal(raw, &v)
+	return v
 }

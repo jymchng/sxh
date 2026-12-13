@@ -74,7 +74,7 @@ func (s *Services) modsPromptSubmit(ctx context.Context, sess *session.Session, 
 		var imgs []turn.InputImage
 		if json.Unmarshal([]byte(raw), &imgs) == nil {
 			for i, im := range imgs {
-				sub.Attachments = append(sub.Attachments, events.Attachment{Type: "image", MediaType: im.MediaType, ID: fmt.Sprintf("image-%d", i+1)})
+				sub.Attachments = append(sub.Attachments, events.Attachment{Type: "image", MediaType: im.MediaType, ID: fmt.Sprintf("image-%d", i+1), Data: im.Data})
 			}
 		}
 	}
@@ -108,7 +108,10 @@ func (s *Services) modsPromptSubmit(ctx context.Context, sess *session.Session, 
 		}
 		return events.PromptSubmitCore(e), nil
 	}
+	// $.prompt.media reads the submission's media while it is in flight.
+	settled := events.MediaInFlight(sess.ID, sub.Attachments)
 	res, err := r.h.Dispatch(ctx, host.Event{Name: "prompt.submit", Input: events.PromptSubmit(sub), Core: core})
+	settled()
 	if entered != nil || enterErr != nil {
 		return entered, enterErr, true
 	}

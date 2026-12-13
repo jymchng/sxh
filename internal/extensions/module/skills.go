@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/sxh-io/sxh/internal/agents"
@@ -161,6 +162,11 @@ func pluginAgentDefs(p *plugins.Plugin) []agents.Definition {
 			continue // reported by plugin.validate and the plugin's problems
 		}
 		def.Name = p.Name + ":" + def.Name
+		// A subfolder of agents/ is part of the ID ("p:review:security"):
+		// the component carries it (plugins.Load).
+		if strings.HasPrefix(c.Name, p.Name+":") && strings.HasSuffix(c.Name, ":"+strings.TrimPrefix(def.Name, p.Name+":")) {
+			def.Name = c.Name
+		}
 		def.Source, def.Path = "plugin", c.Path
 		// Claude Code ignores these keys in a plugin's agents.
 		for _, k := range []struct {
@@ -426,6 +432,17 @@ func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin
 				l.snap = cur
 			}
 		}
+		// Still a miss: the skill may have been saved a moment ago (Write
+		// or Edit into a skills folder), inside the snapshot's lifetime.
+		// Re-read the folders now, so it is never "unknown" (Claude Code
+		// 2.1.345).
+		if !ok {
+			if cur, err := l.m.view(ctx, l.sessionID, true); err == nil && cur != nil {
+				if sk, isCommand, ok = l.m.loadable(l.sessionID, cur, name); ok {
+					l.snap = cur
+				}
+			}
+		}
 	}
 	if !ok {
 		return builtin.LoadedSkill{}, false
@@ -492,12 +509,26 @@ func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin
 	out.Prompt = extensions.SkillPromptForSession(ctx, l.sessionID, sk, arguments, prompt) // mods: skill.prompt
 	effort := l.m.effortOf(sk)
 	if sk.Fork && inCall {
-		res, err := l.m.app.RunSubagent(ctx, builtin.TaskRequest{
+		if refusal := l.forkRefusal(ctx, sk); refusal != "" {
+			out.Error = refusal
+			return out, true
+		}
+		req := builtin.TaskRequest{
 			Description: "skill " + sk.Name, Prompt: prompt, SubagentType: sk.Agent, Model: sk.Model, Effort: effort,
-		})
+		}
+		res, err := l.m.app.RunSubagent(ctx, req)
+		note := ""
+		if err == nil && agentNotLoaded(res, sk.Agent) {
+			// Claude Code 2.1.346: a skill whose agent is not loaded runs
+			// on general-purpose, and the result says so.
+			note = "NOTE: the agent '" + sk.Agent + "' that this skill names is not loaded. The skill uses '" + agents.GeneralPurpose + "' instead, with that agent's tools and instructions.\n"
+			req.SubagentType = agents.GeneralPurpose
+			res, err = l.m.app.RunSubagent(ctx, req)
+		}
 		if err != nil {
 			res = tools.Result{Output: fmt.Sprintf("skill %s: %v", sk.Name, err), IsError: true}
 		}
+		res = forkedSkillResult(sk.Name, note, res)
 		if res.Data == nil {
 			res.Data = map[string]any{}
 		}
@@ -733,4 +764,111 @@ func (m *Module) skillSources(ctx context.Context, sessionID string) map[string]
 		out[s.Name] = string(s.Scope)
 	}
 	return out
+}
+
+// forkRefusal is why a plugin's "context: fork" skill does not run on
+// any agent ("" when it runs). Claude Code (2.1.337 `R4o`, `dXs`, `lXs`;
+// 2.1.346 strings; live 2.1.346, captures/cc-2.1.346/skill-fork): a
+// plugin's skill that names an agent of its own plugin ("<plugin>:…")
+// does not fall back to another agent when that agent is not loaded
+// ("forked skill refused: its own agent type is not listed"). Any other
+// agent that is not loaded, an invalid user definition included, is
+// replaced by general-purpose with a note (Load).
+//
+// Claude Code's two other refusals, "its agent definition is invalid"
+// and "its agent did not load from its plugin", are for a plugin agent
+// whose definition is read when it is first used. sxh reads every
+// definition when it lists them, so the plugin's agent file that did
+// not parse gets the first text and no state gets the second.
+func (l *skillLoader) forkRefusal(ctx context.Context, sk extensions.Skill) string {
+	agent, p := sk.Agent, pluginOf(sk.Source)
+	if p == "" || l.sessionID == "" || !strings.HasPrefix(strings.ToLower(agent), strings.ToLower(p)+":") {
+		return ""
+	}
+	set, err := l.m.app.Agents().DefinitionsFor(ctx, l.sessionID)
+	if err != nil {
+		return ""
+	}
+	if _, ok := set.Get(agent); ok {
+		return ""
+	}
+	if l.snap != nil {
+		// The plugin ships a file for the agent, and it did not parse.
+		for _, e := range l.snap.plugins {
+			if e.p == nil || e.p.Name != p {
+				continue
+			}
+			for _, c := range e.p.Agents {
+				if strings.EqualFold(c.Name, agent) {
+					return ForkAgentInvalid(sk.Name, agent)
+				}
+			}
+		}
+	}
+	return ForkAgentMissing(sk.Name, agent, l.snap != nil && l.snap.reduced == "bare")
+}
+
+// ForkAgentInvalid is Claude Code 2.1.346's refusal of a forked skill
+// whose agent's definition is invalid.
+func ForkAgentInvalid(skill, agent string) string {
+	return "Skill " + skill + " did not run: the definition of its agent '" + agent + "' is invalid. Fix it and start a new session."
+}
+
+// ForkAgentMissing is Claude Code's refusal of a plugin's forked skill
+// whose own plugin's agent is not loaded; bare is the session's bare
+// mode, where plugin agents do not load.
+func ForkAgentMissing(skill, agent string, bare bool) string {
+	hint := "Run /reload-plugins. If the agent is still missing, update or reinstall the plugin. If that doesn't help, ask the plugin's author to check that the agent loads and that the skill's 'agent:' line names it, including case and subfolder."
+	if bare {
+		hint = "Plugin agents don't load in bare mode. Relaunch with --agents defining your own agent of that exact name and the tools it may use. To use the plugin's own, restart without --bare. That also turns on the hooks and MCP servers bare mode keeps off."
+	}
+	return "Skill " + skill + " did not run: it needs its plugin's agent '" + agent + "', which is not loaded, and it won't fall back to another agent. " + hint
+}
+
+// agentNotLoaded reports whether a subagent run was refused because the
+// named agent type is not loaded (the Agent tool's "Agent type '…' not
+// found").
+func agentNotLoaded(res tools.Result, agent string) bool {
+	return res.IsError && agent != "" && agent != agents.GeneralPurpose &&
+		strings.HasPrefix(res.Output, "Agent type '"+agent+"' not found")
+}
+
+// forkedSkillResult is the Skill tool's result for a "context: fork"
+// skill as Claude Code 2.1.346 words it: `Skill "<name>" completed
+// (forked execution).`, a blank line, `Result:` and the subagent's
+// report. note goes first in the report (the agent that was not
+// loaded); a subagent stopped at its maxTurns opens its own report with
+// "NOTE: this agent stopped at its N-turn limit before finishing. …".
+// An error result is passed as it is.
+func forkedSkillResult(name, note string, res tools.Result) tools.Result {
+	if res.IsError {
+		return res
+	}
+	text := res.Output
+	if i := strings.LastIndex(text, "\n\n[subagent session "); i >= 0 {
+		text = text[:i] // sxh's footer of the Agent tool
+	}
+	if text == "(the subagent returned no text)" {
+		text = ""
+	}
+	res.Output = "Skill \"" + name + "\" completed (forked execution).\n\nResult:\n" + note + text
+	return res
+}
+
+// skillPriority ranks skills for a listing over its budget by their use
+// on this machine (skillUsage in the global state file), as Claude Code
+// 2.1.337 does: extensions.SkillUsageScore.
+func (m *Module) skillPriority() func(extensions.Skill) float64 {
+	var usage map[string]SkillUsage
+	now := time.Now()
+	return func(sk extensions.Skill) float64 {
+		if usage == nil {
+			usage = m.skillUsage() // read once, and only when over budget
+		}
+		u, ok := usage[sk.Name]
+		if !ok {
+			return 0
+		}
+		return extensions.SkillUsageScore(u.UsageCount, time.UnixMilli(u.LastUsedAt), now)
+	}
 }

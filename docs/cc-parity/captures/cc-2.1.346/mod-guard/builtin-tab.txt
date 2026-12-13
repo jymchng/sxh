@@ -1,0 +1,40 @@
+
+ ▐▛███▛█   Claude Code v2.1.346
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /tmp/xxxxxxxxxx/ws
+
+  Updated: 30 features, 152 fixes, 88 other changes
+  /changelog for details
+
+
+∷ gp: hooks module left out by cc-plugin-sec-default
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Plugins  Discover   Installed   Built-in   Marketplaces   Errors
+
+  ⌕ Search built-in plugins…
+
+    Interface
+  ❯ ✔ Example prompts    The example in an empty prompt
+    ✔ Spinner tips       The tip line under the spinner
+    ✔ Spinner verbs      The words beside the spinner
+    ✔ Tab title mark     The busy mark in the tab title
+    ✔ Terminal progress  The busy bar while Claude works
+
+    Commands
+    ✔ Diff               /diff, changed files and hunks
+    ✔ Extras             /stickers and other extras
+
+    What Claude sees
+    ✔ AGENTS.md          AGENTS.md as project instructions
+
+    Skills and agents
+    ✔ Plugin authoring   How to write and debug plugins
+
+    Security
+    ✔ Privacy            Blocks your email as a client ID
+    ✔ Security default   Guards your organization's policy  🔒 required by your organization
+
+  ↑/↓ to navigate · ←/→ to switch · space to toggle · f to favorite · / to search · enter to select · esc to close

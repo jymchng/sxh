@@ -733,6 +733,8 @@ the source uses a Claude Code name that has no entry.
 | `SXH_FORWARD_SUBAGENT_TEXT` | `CLAUDE_CODE_FORWARD_SUBAGENT_TEXT` | reads | `sxh -p` with stream-json: every text and thinking block of the subagents, as `--forward-subagent-text` |
 | `SXH_DISABLE_ULTRATHINK` | `CLAUDE_CODE_DISABLE_ULTRATHINK` | reads | the ultrathink keyword no longer raises a turn's effort (and is not coloured) |
 | `SXH_DISABLE_BUNDLED_SKILLS` | `CLAUDE_CODE_DISABLE_BUNDLED_SKILLS` | reads | no bundled skills (but /doctor; /security-review stays typable but is hidden from the model) or built-in workflows (deep-research, the workflow-authoring skill), as the disableBundledSkills setting |
+| `SXH_ENABLE_GIT_SKILLS` | none (server flag `tengu_cinder_relay`) | reads | `1` turns on the bundled `commit` and `pr` skills, which ship off |
+| `SXH_ENABLE_EVAL_BUILDER` | none (server flag `tengu_melodic_tide`) | reads | `1` turns on the bundled `eval-builder` skill, which ships off; not under `CLAUDE_CODE_REMOTE` |
 | `SXH_DISABLE_ARTIFACT` | `CLAUDE_CODE_DISABLE_ARTIFACT` | reads | turns the Artifact tool off |
 | `SXH_DISABLE_NOTIFICATION_PRESENCE_CHECK` | `CLAUDE_CODE_DISABLE_NOTIFICATION_PRESENCE_CHECK` | reads | PushNotification skips the terminal focus and recent-keypress check |
 | `SXH_AUTO_CONNECT_IDE` | `CLAUDE_CODE_AUTO_CONNECT_IDE` | reads | connect to the editor at startup (true) or never (false), over the global autoConnectIde |
@@ -823,6 +825,7 @@ the source uses a Claude Code name that has no entry.
 | `SXH_ARGS_FROM_ENV` | `CLAUDE_CODE_ARGS_FROM_ENV` | reads | a JSON list of strings: the command-line arguments of sxh when its first argument is `--args-from-env` (for a program that starts sxh); the arguments after the flag follow the list |
 | `SXH_SANDBOX_TMPDIR` | `CLAUDE_TMPDIR` | reads | folder for the private temporary folders of sandboxed commands when CLAUDE_CODE_TMPDIR is not set (an absolute path); a sandboxed command gets CLAUDE_TMPDIR set to its own temporary folder |
 | `SXH_DEBUG_LOGS_DIR` | `CLAUDE_CODE_DEBUG_LOGS_DIR` | reads | folder of the --debug logs (default <config dir>/debug) |
+| `SXH_PLUGIN_PREFER_HTTPS` | `CLAUDE_CODE_PLUGIN_PREFER_HTTPS` | reads | clone GitHub marketplaces (owner/repo) over HTTPS without trying SSH first |
 | `SXH_PLUGIN_DIRS` | `CLAUDE_CODE_PLUGIN_DIRS` | reads | more plugin folders for the session, as --plugin-dir (PATH-style list) |
 | `SXH_PLUGIN_DIR_WATCH` | `CLAUDE_CODE_PLUGIN_DIR_WATCH` | reads | 1: a long-lived headless session watches its --plugin-dir folders and reloads their hooks modules |
 | `SXH_HOOKS_SAME_THREAD` | `CLAUDE_CODE_HOOKS_SAME_THREAD` | reads | accepted for parity: hooks modules always run on their own goroutine (Claude Code's hooks worker) |

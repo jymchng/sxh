@@ -20,7 +20,6 @@ func stored(note string) keyStatus  { return keyStatus{StatusStored, note} }
 const (
 	whyAccount   = "Needs an Anthropic account, organization or claude.ai service; sxh signs in to none."
 	whyRemote    = "Belongs to Claude Code's remote, desktop and cloud sessions, which sxh does not have."
-	whyPlugins   = "sxh's plugin marketplaces (internal/plugins/market, /plugin) do not read this key yet."
 	whyCloudAuth = "sxh reaches models through the daemon's providers (docs/daemon-settings.md), which have no AWS, Google Cloud or proxy credential helper."
 	whyClient    = "For clients: served by settings.get; the daemon does not act on it."
 	byTUI        = "For clients: the TUI acts on it (the daemon serves it with settings.get)."
@@ -214,18 +213,18 @@ var statusTable = map[string]keyStatus{
 
 	// Plugins and marketplaces.
 	"enabledPlugins":               applied("Turns marketplace plugins on or off per scope (internal/plugins/market, /plugin); the cc-plugin-agents-md entry turns that built-in plugin's AGENTS.md loading on or off."),
-	"prependPlugins":               stored(whyPlugins),
-	"appendPlugins":                stored(whyPlugins),
+	"prependPlugins":               applied("Managed: the mods (plugins with a hooks module) seated first, outermost, in the listed order (internal/application/mods_host.go)."),
+	"appendPlugins":                applied("Managed: the mods seated after the user's, in the listed order (internal/application/mods_host.go)."),
 	"extraKnownMarketplaces":       applied("Marketplaces known in addition to the ones added with /plugin; written by /plugin when a marketplace is added to a settings scope."),
-	"additionalMarketplaces":       stored(whyPlugins),
+	"additionalMarketplaces":       applied("Alias of extraKnownMarketplaces; a file that sets both keeps extraKnownMarketplaces and gets a warning."),
 	"strictKnownMarketplaces":      applied("Managed: only marketplace sources matching an entry may be added or used."),
 	"allowedMarketplaces":          applied("Alias of strictKnownMarketplaces."),
 	"blockedMarketplaces":          applied("Managed: marketplace sources matching an entry may not be added or used."),
-	"disableCommandPluginSources":  stored(whyPlugins),
-	"disableSideloadFlags":         stored(whyPlugins),
-	"pluginSuggestionMarketplaces": stored(whyPlugins),
-	"pluginConfigs":                applied("The options of cc-plugin-agents-md (instructionFiles, projectInstructions) choose which AGENTS.md files load; other plugins' options are stored."),
-	"pluginTrustMessage":           stored(whyPlugins),
+	"disableCommandPluginSources":  stored("sxh installs no plugin from a `command` source, with or without this key."),
+	"disableSideloadFlags":         applied("Managed: a session refuses --plugin-dir, --plugin-dir-no-mcp, --plugin-url, --agents and a --mcp-config that brings a server."),
+	"pluginSuggestionMarketplaces": stored("sxh shows no plugin suggestions from marketplaces."),
+	"pluginConfigs":                applied("The options of cc-plugin-agents-md (instructionFiles, projectInstructions) choose which AGENTS.md files load; managed options of cc-plugin-sec-default@builtin (allowManagedModsOnly, allowModsToOverrideDenyRules) set the organization's guard; a mod reads its own options; other plugins' options are stored."),
+	"pluginTrustMessage":           applied("Managed: text added to the trust warning /plugin shows before a plugin is installed."),
 	"channelsEnabled":              stored(whyAccount),
 	"allowedChannelPlugins":        stored(whyAccount),
 

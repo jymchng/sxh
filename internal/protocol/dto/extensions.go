@@ -146,12 +146,15 @@ type SkillRun struct {
 
 // SkillInfo is one skill.
 type SkillInfo struct {
-	Name         string   `json:"name"`
-	Description  string   `json:"description"`
-	WhenToUse    string   `json:"when_to_use,omitempty"`
-	ArgumentHint string   `json:"argument_hint,omitempty"`
-	AllowedTools []string `json:"allowed_tools,omitempty"`
-	Model        string   `json:"model,omitempty"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	WhenToUse   string `json:"when_to_use,omitempty"`
+	// Compatibility is the frontmatter's "compatibility" (what the skill
+	// needs from its environment; at most 500 characters).
+	Compatibility string   `json:"compatibility,omitempty"`
+	ArgumentHint  string   `json:"argument_hint,omitempty"`
+	AllowedTools  []string `json:"allowed_tools,omitempty"`
+	Model         string   `json:"model,omitempty"`
 	// Effort, Context ("fork"), Agent and Paths are the frontmatter
 	// fields of the same names. Active is false for a skill with paths
 	// that no file of the session matched yet (not offered to the model).
@@ -255,6 +258,21 @@ type ExtReloadResult struct {
 	ExtState
 	Counts   ExtCounts    `json:"counts"`
 	Problems []ExtProblem `json:"problems"`
+	// Held is true when the reload left a change of the plugin MCP
+	// servers pending because applying it would make the session's next
+	// request miss the prompt cache (feature reload_cache_gate);
+	// CacheImpact names the servers and Warning is Claude Code's
+	// sentence for /reload-plugins.
+	Held        bool            `json:"held,omitempty"`
+	CacheImpact *ExtCacheImpact `json:"cache_impact,omitempty"`
+	Warning     string          `json:"warning,omitempty"`
+}
+
+// ExtCacheImpact is what a held reload would change (Claude Code's
+// reload_plugins cache_impact; no LSP in sxh).
+type ExtCacheImpact struct {
+	MCPServersAdded   []string `json:"mcp_servers_added"`
+	MCPServersRemoved []string `json:"mcp_servers_removed"`
 }
 
 // ExtPreviewEntry is one project-scope extension found in a workspace.
@@ -444,6 +462,10 @@ type PluginUninstallResult struct {
 	Name  string `json:"name"`
 	Scope string `json:"scope"`
 	Dir   string `json:"dir"`
+	// DataLeft is the plugin's data folder when the uninstall could not
+	// delete it, and Warning the sentence to show for it.
+	DataLeft string `json:"dataLeft,omitempty"`
+	Warning  string `json:"warning,omitempty"`
 }
 
 // PluginInfo is one plugin with everything it provides.
@@ -529,6 +551,9 @@ type PluginMarketplace struct {
 	InstallLocation string `json:"install_location"`
 	LastUpdated     string `json:"last_updated,omitempty"`
 	Description     string `json:"description,omitempty"`
+	// AutoUpdate: the marketplace is refreshed and its installed
+	// plugins updated at start-up (feature plugin_auto_update).
+	AutoUpdate bool `json:"auto_update,omitempty"`
 	// Error is set when the catalog cannot be read.
 	Error   string                 `json:"error,omitempty"`
 	Plugins []PluginMarketplaceRow `json:"plugins"`
@@ -551,6 +576,23 @@ type PluginMarketplaceRow struct {
 // PluginMarketplaceListResult is the result of plugin.marketplace.list.
 type PluginMarketplaceListResult struct {
 	Marketplaces []PluginMarketplace `json:"marketplaces"`
+	// AutoUpdated is the workspace's last start-up auto-update pass
+	// that updated plugins, for a minute after it ended.
+	AutoUpdated *PluginAutoUpdated `json:"auto_updated,omitempty"`
+}
+
+// PluginAutoUpdated tells what an auto-update pass updated (the
+// extensions.reloaded event of reason "plugin_autoupdate" carries the
+// same fields). Notice is Claude Code's text ("Plugin updated: <name>");
+// Suffix its dim tail: " · reloaded for this session" when the update
+// is in effect, " · Run /reload-plugins to apply" when it waits (the
+// prompt-cache gate). ID tells one pass from another.
+type PluginAutoUpdated struct {
+	ID      string   `json:"id"`
+	Plugins []string `json:"plugins"`
+	Notice  string   `json:"notice"`
+	Suffix  string   `json:"suffix"`
+	Applied bool     `json:"applied"`
 }
 
 // PluginMarketplaceResult is the result of plugin.marketplace.add,
@@ -599,6 +641,10 @@ type PluginListResult struct {
 	// the global state file), against which LastUsedNumStartups is
 	// measured (feature plugin_usage).
 	NumStartups int `json:"num_startups,omitempty"`
+	// TrustMessage is the managed setting pluginTrustMessage: text to
+	// append to the plugin trust warning shown before an installation
+	// (feature plugin_trust_message).
+	TrustMessage string `json:"trust_message,omitempty"`
 }
 
 // PluginPolicy is the managed plugin policy (EXT-14): an administrator's

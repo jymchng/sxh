@@ -250,6 +250,18 @@ the session reads: user, project, local, `--settings`, managed):
 also stops the status line command, which the client runs: it reads the
 key from `settings.get`.
 
+A hook entry's `holdsTools` key is Claude Code's internal key for the
+`UserPromptSubmit` hooks of Anthropic's official `security-guidance`
+plugin, and sxh honours it for that plugin only (the plugin
+`security-guidance` installed from one of Anthropic's own marketplaces,
+names that only a repository of `github.com/anthropics` can register):
+the prompt goes to the model without waiting for the hook, the hook's
+output is ignored, and the session's tools and Stop hooks wait until the
+hook exits or times out. It applies to a command hook without `once`
+whose timeout is at most 30 seconds. A held hook that times out, cannot
+start or fails is reported in the conversation. In every other hook the
+key is ignored.
+
 | Field | Meaning |
 |---|---|
 | `matcher` | Which tools the hook applies to: empty or `*` for all; a matcher of letters, digits, `_` and `|` (for most events also `,`, space and `-`) is a list of exact names (`Write|Edit`); anything else is a regular expression searched in the name (`mcp__.*__query`, `^Notebook`), as Claude Code 2.1.337 reads it. For events without a tool the matcher is compared with the trigger (see the table below). |
@@ -736,6 +748,40 @@ The user's plugins folder (`installed_plugins.json`,
 `~/.sxh/plugins`, or the folder `CLAUDE_CODE_PLUGIN_CACHE_DIR`
 (`SXH_PLUGIN_CACHE_DIR`) names in the environment of the daemon and of
 `sxh plugin`.
+
+### Marketplace transport, auto-update and reloading
+
+A GitHub marketplace (`owner/repo`) is cloned over SSH
+(`git@github.com:owner/repo.git`) when SSH to GitHub is set up
+(`ssh -T git@github.com` authenticates), else over HTTPS; when the first
+transport fails the other one is tried. `CLAUDE_CODE_PLUGIN_PREFER_HTTPS`
+(`SXH_PLUGIN_PREFER_HTTPS`) or `CLAUDE_CODE_REMOTE` makes it HTTPS only.
+
+A marketplace **auto-updates** when its entry in a settings file says so
+(`extraKnownMarketplaces.<name>.autoUpdate`; `additionalMarketplaces` is
+read as the same key) or, without that, when it was switched on in
+`/plugin` → Marketplaces → *Turn on auto-update* (`autoUpdate` in
+`known_marketplaces.json`). Marketplaces you add do not auto-update
+until you switch it on. When the first session of a project starts, the
+daemon refreshes those marketplaces and updates their installed plugins
+in the background, and the terminal says `Plugin updated: <name>`
+followed by ` · reloaded for this session` or, when the update waits,
+` · Run /reload-plugins to apply`. `DISABLE_AUTOUPDATER` switches this
+off unless `FORCE_AUTOUPDATE_PLUGINS` is set.
+
+`/reload-plugins` re-reads every extension file now. A change that adds
+or removes a plugin's MCP server changes the tools of the next request;
+in a conversation that sends its tool definitions in full (tool search
+off) and has already made a request, that would make the next message
+re-read the whole conversation instead of using the prompt cache. The
+daemon then keeps the plugin MCP servers as they were, and
+`/reload-plugins` says `This reload changes MCP tools (<server>) — your
+next message will re-read the whole conversation instead of using the
+cache. Run /reload-plugins --force to apply.` `/reload-plugins --force`
+applies it. Skills, commands, agents and hooks always apply at once.
+
+The managed setting `pluginTrustMessage` adds the administrator's text
+to the trust warning shown before a plugin is installed.
 
 ### Plugin dependencies
 
