@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/internal/testutil/daemontest"
@@ -168,25 +167,24 @@ func TestL3CancelKeepsPrompt(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.wait(t, plain, "CANCELLED")
-	f.ReleaseAll()
+	// Only this gate: ReleaseAll would also open the tool turn's gate
+	// below, and that turn could then complete before its cancel.
+	f.Release("keep")
 
 	// A turn with a tool call keeps its items even when the client asks.
+	// It is cancelled while parked on its second step, after the call.
 	called := e.submit(t, "tool")
-	deadline := time.Now().Add(20 * time.Second)
-	for {
-		has := false
-		for _, it := range e.items(t, false) {
-			if it.TurnID == called && it.Type == "tool_call" {
-				has = true
-			}
+	if err := f.WaitHeld(ctx(t), "tool"); err != nil {
+		t.Fatal(err)
+	}
+	has := false
+	for _, it := range e.items(t, false) {
+		if it.TurnID == called && it.Type == "tool_call" {
+			has = true
 		}
-		if has {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("the tool call never appeared")
-		}
-		time.Sleep(20 * time.Millisecond)
+	}
+	if !has {
+		t.Fatal("the tool call is not in the history")
 	}
 	if _, err := e.c.TurnCancelRestoring(ctx(t), e.sid, called); err != nil {
 		t.Fatal(err)
