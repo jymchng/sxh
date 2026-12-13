@@ -78,6 +78,9 @@ type Adapter struct {
 	// it refused thinking.display.
 	refused        refusedBetas
 	displayRefused atomic.Bool
+	// safeguardsRefused: the endpoint refused the safeguards field; it
+	// is no longer sent.
+	safeguardsRefused atomic.Bool
 }
 
 // New builds an adapter.
@@ -329,9 +332,34 @@ type anthropicRequest struct {
 	Temperature float64            `json:"temperature,omitempty"`
 	// ContextManagement is Claude Code's API context management.
 	ContextManagement *contextManagement `json:"context_management,omitempty"`
-	OutputConfig      *outputConfig      `json:"output_config,omitempty"`
-	Speed             string             `json:"speed,omitempty"`
-	Stream            bool               `json:"stream"`
+	// Safeguards is the auto-mode classifier context (betas.go).
+	Safeguards   []safeguard   `json:"safeguards,omitempty"`
+	OutputConfig *outputConfig `json:"output_config,omitempty"`
+	Speed        string        `json:"speed,omitempty"`
+	Stream       bool          `json:"stream"`
+}
+
+// authToken is ANTHROPIC_AUTH_TOKEN for a request whose key is the
+// environment's (ANTHROPIC_API_KEY) or absent: a provider with a key of
+// its own (apiKeyEnv, apiKeyHelper, a stored key) never gets the token.
+func authToken(lookup func(string) (string, bool), apiKey string) string {
+	if lookup == nil {
+		return ""
+	}
+	tok, _ := lookup(envAuthToken)
+	if tok = strings.TrimSpace(tok); tok == "" {
+		return ""
+	}
+	if envKey, _ := lookup(envAPIKey); apiKey != "" && apiKey != strings.TrimSpace(envKey) {
+		return ""
+	}
+	return tok
+}
+
+// safeguard is one entry of the safeguards field.
+type safeguard struct {
+	Type              string          `json:"type"` // dangerous_tool_use
+	ClassifierContext json.RawMessage `json:"classifier_context"`
 }
 
 // CreateResponse implements providers.Provider.
@@ -461,6 +489,15 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		midConversation:   providers.AcceptsMidConversationSystem(model, lookup),
 		inlineTools:       providers.EnvTruthy(lookup, envInlineTools),
 	}
+	if lookup != nil {
+		if v, ok := lookup(envBetas); ok {
+			facts.envBetas = splitBetas(v)
+		}
+	}
+	var meta *providers.Metadata
+	if !facts.anthropicHost {
+		meta = req.Metadata
+	}
 	display, updates := a.resolveDisplay(req, facts, lookup)
 	a.applyEffort(&body, req, budgetMode, display)
 	if len(req.OutputSchema) > 0 {
@@ -496,13 +533,19 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 
 	noTokenCount := false // a blind heal took thinking-token-count out
 	send := func() (*http.Response, error) {
+		f := facts
+		f.safeguards = a.sendsSafeguards(req, experimental)
+		if f.safeguards {
+			body.Safeguards = []safeguard{{Type: "dangerous_tool_use", ClassifierContext: req.Safeguards}}
+		} else {
+			body.Safeguards = nil
+		}
 		payload, err := json.Marshal(body)
 		if err != nil {
 			return nil, fmt.Errorf("anthropic: encode request: %w", err)
 		}
-		payload = providers.WithExtraMetadata(payload, lookup)
+		payload = providers.WithMetadata(payload, meta, lookup)
 		payload = providers.WithExtraBody(payload, lookup)
-		f := facts
 		f.scopeBeta = !a.betaRefused.Load()
 		f.contextManagement = facts.contextManagement && !a.contextRefused.Load()
 		f.toolSearch = undoDefer != nil
@@ -527,6 +570,9 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 				httpReq.Header.Set("x-api-key", apiKey)
 			}
 			providers.ApplyHeaders(httpReq, header, "x-api-key", "x-api-key", "Authorization")
+			if tok := authToken(lookup, apiKey); tok != "" && httpReq.Header.Get("Authorization") == "" {
+				httpReq.Header.Set("Authorization", "Bearer "+tok)
+			}
 			a.setBetas(httpReq.Header, names)
 			return httpReq, nil
 		})
@@ -569,6 +615,10 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 			for i := range body.Messages {
 				body.Messages[i].OutputConfig = nil
 			}
+		case len(body.Safeguards) > 0 && refusesSafeguards(resp.StatusCode, b):
+			// One retry without the auto-mode safeguards field (and
+			// its afk-mode beta): the endpoint does not take it.
+			a.safeguardsRefused.Store(true)
 		case a.refuseBetas(resp.StatusCode, b):
 			// One retry without the refused betas (betas.go).
 			if updates && a.refused.has(betaThinkingDisplayUpdates) && body.Thinking != nil {
@@ -578,6 +628,13 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 			// One retry without a thinking display.
 			a.displayRefused.Store(true)
 			body.Thinking.Display = ""
+		case !budgetMode && (refusesThinkingBlock(resp.StatusCode, b) || unrecognized400(resp.StatusCode, b)) && stripReplayedThinking(&body):
+			// The server refused a thinking block sent back, or gave a
+			// 400 that names nothing on a request that sent earlier
+			// thinking back: one retry without it, and the blocks are
+			// forgotten (Claude Code: "stripping all thinking blocks and
+			// retrying", retry:thinking-signature-strip).
+			a.think.clear()
 		case unrecognized400(resp.StatusCode, b) && heal.next(&body, &undoDefer, req):
 			// A 400 that names nothing: Claude Code's blind heals
 			// (blindHeal). The layout follows the restored tools.
@@ -931,6 +988,55 @@ func (c *thinkingCache) get(key, model string) []json.RawMessage {
 	}
 	c.order.MoveToBack(e.at)
 	return e.blocks
+}
+
+func (c *thinkingCache) clear() {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.order.Init()
+	c.items = map[string]*thinkingEntry{}
+}
+
+// refusesThinkingBlock is Claude Code's test for an API refusal of a
+// thinking block of the history (2.1.337 `CRa`).
+func refusesThinkingBlock(status int, body []byte) bool {
+	if status != http.StatusBadRequest && status != http.StatusUnprocessableEntity {
+		return false
+	}
+	o := strings.ReplaceAll(strings.ToLower(string(body)), "`", "")
+	switch {
+	case strings.Contains(o, "signature in thinking block"),
+		strings.Contains(o, "invalid data in redacted_thinking block"),
+		strings.Contains(o, "thinking.signature") && strings.Contains(o, "field required"):
+		return true
+	}
+	return (strings.Contains(o, "thinking block") || strings.Contains(o, "redacted_thinking")) &&
+		(strings.Contains(o, "cannot be modified") || strings.Contains(o, "invalid signature"))
+}
+
+// stripReplayedThinking removes the replayed thinking blocks from the
+// request and reports whether there were any.
+func stripReplayedThinking(body *anthropicRequest) bool {
+	found := false
+	for i := range body.Messages {
+		m := &body.Messages[i]
+		if m.Role != "assistant" {
+			continue
+		}
+		kept := m.Content[:0:0]
+		for _, b := range m.Content {
+			if b.Type == "thinking" && b.raw != nil {
+				found = true
+				continue
+			}
+			kept = append(kept, b)
+		}
+		m.Content = kept
+	}
+	return found
 }
 
 // thinkKey is the cache key of an assistant message: its first tool_use

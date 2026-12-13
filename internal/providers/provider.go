@@ -225,6 +225,16 @@ type Request struct {
 	// blind heal on (the Anthropic adapter's blindHeal); other adapters
 	// ignore them.
 	DeferredTools []ToolDef
+	// Metadata is what the Anthropic adapter writes into
+	// metadata.user_id for a request that goes through an LLM gateway
+	// (extrabody.go); nil sends none of sxh's own.
+	Metadata *Metadata
+	// Safeguards is the auto-mode context of the call (Claude Code's
+	// classifier_context, a JSON object). The Anthropic adapter sends
+	// it as `safeguards: [{type: "dangerous_tool_use",
+	// classifier_context}]` with the afk-mode beta on a main
+	// conversation call in auto mode; nil sends neither.
+	Safeguards json.RawMessage
 	// Speed is SpeedFast when the session is in fast mode (fastmode.go):
 	// the Anthropic adapter sends "speed" with BetaFastMode, the
 	// OpenAI-compatible one the priority service tier.

@@ -831,6 +831,10 @@ the source uses a Claude Code name that has no entry.
 | `SXH_MCP_ALLOWLIST_ENV` | `CLAUDE_CODE_MCP_ALLOWLIST_ENV` | reads | 1: a stdio MCP server starts with a baseline environment (HOME, LOGNAME, PATH, SHELL, TERM, USER) and its own env, not the daemon's whole environment |
 | `SXH_MCP_TOOL_IDLE_TIMEOUT` | `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT` | reads | milliseconds an MCP tool call may stay without a response or a progress notification (0 disables; default 5 minutes for a remote server, 30 for a stdio one; a server's own timeout wins) |
 | `SXH_MAX_MCP_DESCRIPTION_LENGTH` | `CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH` | reads | the longest MCP tool description sent to the model, in characters (default 4096 upfront and 16384 through tool search) |
+| `SXH_API_KEY_FILE_DESCRIPTOR` | `CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR` | reads | number of an open file descriptor to read the Anthropic API key from at start, when ANTHROPIC_API_KEY is not set |
+| `SXH_ATTRIBUTION_HEADER` | `CLAUDE_CODE_ATTRIBUTION_HEADER` | reads | 0 leaves cc_entrypoint out of the metadata.user_id sent through an LLM gateway |
+| `SXH_ANTHROPIC_BETAS` | `ANTHROPIC_BETAS` | reads | comma-separated beta names added to the anthropic-beta header of every request of an anthropic provider, after context-management |
+| `SXH_ANTHROPIC_AUTH_TOKEN` | `ANTHROPIC_AUTH_TOKEN` | reads | a token sent as "Authorization: Bearer <token>" by an anthropic provider that uses the environment's key or none (beside x-api-key when ANTHROPIC_API_KEY is set too); alone it selects the anthropic provider when none is configured |
 | `SXH_DISABLE_PROXY_SCHEME_REPAIR` | `CLAUDE_CODE_DISABLE_PROXY_SCHEME_REPAIR` | reads | 1: a proxy variable written as host:port is not read as http://host:port; requests that would go through it are refused, as for any proxy that is not an http or https URL |
 
 Reconciled names: `SXH_MAX_RETRIES`, `SXH_CERT_STORE`, `SXH_CLIENT_CERT`,

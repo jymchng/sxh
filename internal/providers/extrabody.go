@@ -112,15 +112,20 @@ func (o object) encode() []byte {
 	return b.Bytes()
 }
 
-// bodySlots are the members Claude Code's request object always
-// declares before it spreads CLAUDE_CODE_EXTRA_BODY, in its order
-// (2.1.337 queryModel: `{model, messages, system, tools, tool_choice,
-// betas, metadata, max_tokens, thinking, temperature,
-// context_management, …, ...extraBody, output_config, speed, …}`). An
-// extra member with one of these names takes that place even when sxh
-// wrote no value there; any other new member lands where the spread
-// stands, before bodyTail.
-var bodySlots = []string{"model", "messages", "system", "tools", "tool_choice", "metadata", "max_tokens", "thinking", "temperature", "context_management"}
+// bodyOrder are the members Claude Code's request object declares
+// before it spreads CLAUDE_CODE_EXTRA_BODY, in its order (2.1.337
+// queryModel: `{model, messages, system, tools, tool_choice, betas,
+// metadata, max_tokens, thinking, temperature, context_management, …,
+// ...extraBody, output_config, speed, …}`). bodySlots are the ones it
+// always declares, even without a value: an extra member with such a
+// name takes that place when sxh wrote no value there. Any other new
+// member (tools, temperature and context_management are declared only
+// when they have a value) lands where the spread stands, before
+// bodyTail (probe 2026-12-13: `{"zeta":1,"temperature":1}` goes out
+// as `…, context_management, zeta, temperature, output_config, stream`).
+var bodyOrder = []string{"model", "messages", "system", "tools", "tool_choice", "metadata", "max_tokens", "thinking"}
+
+var bodySlots = map[string]bool{"model": true, "messages": true, "system": true, "tool_choice": true, "metadata": true, "max_tokens": true, "thinking": true}
 
 // bodyTail are the members Claude Code writes after the spread.
 var bodyTail = []string{"output_config", "speed", "stream"}
@@ -230,17 +235,19 @@ func WithExtraBody(payload []byte, lookup netx.Lookup) []byte {
 
 // insertPoint is where a member the body lacks goes.
 func insertPoint(body object, key string) int {
-	for i, slot := range bodySlots {
-		if slot != key {
-			continue
-		}
-		// After the nearest earlier slot the body has.
-		for j := i - 1; j >= 0; j-- {
-			if at := body.index(bodySlots[j]); at >= 0 {
-				return at + 1
+	if bodySlots[key] {
+		for i, slot := range bodyOrder {
+			if slot != key {
+				continue
 			}
+			// After the nearest earlier member the body has.
+			for j := i - 1; j >= 0; j-- {
+				if at := body.index(bodyOrder[j]); at >= 0 {
+					return at + 1
+				}
+			}
+			return 0
 		}
-		return 0
 	}
 	for _, tail := range bodyTail {
 		if at := body.index(tail); at >= 0 {
@@ -319,11 +326,28 @@ func dropAFKBeta(extra *object, key string) {
 
 // EnvExtraMetadata is Claude Code's CLAUDE_CODE_EXTRA_METADATA: a JSON
 // object whose string, number and boolean members go into the JSON text
-// of `metadata.user_id` of every request of an anthropic provider
-// (2.1.337 `PGt`: `{...extra, device_id, account_uuid, session_id}`).
-// sxh writes none of Claude Code's identifying members (owner decision
-// 2026-12-10), so the extra members are the whole user_id.
+// of `metadata.user_id` of every request of an anthropic provider,
+// before Claude Code's own members (2.1.337 `PGt`; probe 2026-12-13:
+// `{"team":"x","n":2,"device_id":…,"account_uuid":"","session_id":…}`).
 const EnvExtraMetadata = "CLAUDE_CODE_EXTRA_METADATA"
+
+// EnvAttributionHeader is Claude Code's CLAUDE_CODE_ATTRIBUTION_HEADER:
+// a false value leaves cc_entrypoint out of metadata.user_id.
+const EnvAttributionHeader = "CLAUDE_CODE_ATTRIBUTION_HEADER"
+
+// Metadata is what Claude Code 2.1.346 writes into `metadata.user_id`
+// of a Messages request: the JSON text
+// `{"device_id":…,"account_uuid":"","session_id":…,"cc_entrypoint":…}`.
+// sxh sends it through an LLM gateway only, never to Anthropic's own
+// API host (owner decisions 2026-12-10 and 2026-12-13, OWN-031).
+type Metadata struct {
+	// DeviceID is the installation's anonymous id (64 hex digits).
+	DeviceID string
+	// SessionID is the session's id.
+	SessionID string
+	// Entrypoint is "cli" or "sdk-cli" ("" = left out).
+	Entrypoint string
+}
 
 // extraMetadataReserved are the member names Claude Code keeps for
 // itself and drops from CLAUDE_CODE_EXTRA_METADATA (2.1.337 `tt`).
@@ -332,30 +356,34 @@ var extraMetadataReserved = map[string]bool{
 	"tk": true, "cd": true, "cc_entrypoint": true, "fallback_check": true,
 }
 
-// extraMetadataMax is Claude Code's cap on the user_id text: extra
-// members that take it over the cap are left out.
-const extraMetadataMax = 512
+// Claude Code's caps on the user_id text: extra members that take it
+// over userIDMax are left out, and cc_entrypoint is added only while
+// the text stays within userIDEntrypointMax (or userIDMax when it was
+// already longer).
+const (
+	userIDMax           = 512
+	userIDEntrypointMax = 255
+)
 
 var extraMetadataWarned sync.Map
 
-// WithExtraMetadata sets `metadata.user_id` of an encoded request body
-// from CLAUDE_CODE_EXTRA_METADATA, in the place Claude Code writes
-// "metadata" (after tools and tool_choice, before max_tokens). A value
-// that is not a JSON object is ignored, with one warning per value.
-func WithExtraMetadata(payload []byte, lookup netx.Lookup) []byte {
+// extraMetadata is the usable part of CLAUDE_CODE_EXTRA_METADATA. A
+// value that is not a JSON object is ignored, with one message per
+// value.
+func extraMetadata(lookup netx.Lookup) object {
 	if lookup == nil {
-		return payload
+		return nil
 	}
 	raw, ok := lookup(EnvExtraMetadata)
 	if !ok || strings.TrimSpace(raw) == "" {
-		return payload
+		return nil
 	}
 	extra, isObject := parseObject([]byte(strings.TrimSpace(raw)))
 	if !isObject {
 		if _, seen := extraMetadataWarned.LoadOrStore(raw, true); !seen {
 			slog.Error("CLAUDE_CODE_EXTRA_METADATA env var must be a JSON object, but was given " + truncateForLog(raw))
 		}
-		return payload
+		return nil
 	}
 	var kept object
 	for _, m := range extra {
@@ -368,11 +396,68 @@ func WithExtraMetadata(payload []byte, lookup netx.Lookup) []byte {
 			kept.set(m.key, m.val)
 		}
 	}
-	if len(kept) == 0 {
-		return payload
+	return kept
+}
+
+// MetadataUserID is the text of `metadata.user_id`: the members of
+// CLAUDE_CODE_EXTRA_METADATA, then m's (nil = none), as Claude Code
+// builds it. "" means the request carries no metadata.
+func MetadataUserID(m *Metadata, lookup netx.Lookup) string {
+	str := func(v string) json.RawMessage { b, _ := json.Marshal(v); return b }
+	var own object
+	if m != nil {
+		own = object{{"device_id", str(m.DeviceID)}, {"account_uuid", str("")}, {"session_id", str(m.SessionID)}}
 	}
-	userID := string(kept.encode())
-	if len(userID) > extraMetadataMax {
+	extra := extraMetadata(lookup)
+	all := append(object(nil), extra...)
+	for _, o := range own {
+		all.remove(o.key)
+		all = append(all, o)
+	}
+	if len(extra) > 0 && len(all.encode()) > userIDMax {
+		all = own
+	}
+	if len(all) == 0 {
+		return ""
+	}
+	base := string(all.encode())
+	if m == nil || m.Entrypoint == "" || envFalsy(lookup, EnvAttributionHeader) {
+		return base
+	}
+	with := string(append(append(object(nil), all...), member{"cc_entrypoint", str(m.Entrypoint)}).encode())
+	limit := userIDEntrypointMax
+	if len(base) > userIDEntrypointMax {
+		limit = userIDMax
+	}
+	if len(with) <= limit {
+		return with
+	}
+	return base
+}
+
+// envFalsy reports whether name is set to a false value.
+func envFalsy(lookup netx.Lookup, name string) bool {
+	if lookup == nil {
+		return false
+	}
+	v, ok := lookup(name)
+	if !ok {
+		return false
+	}
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "0", "false", "no", "off":
+		return true
+	}
+	return false
+}
+
+// WithMetadata sets `metadata.user_id` of an encoded request body to
+// MetadataUserID(m, lookup), in the place Claude Code writes "metadata"
+// (after tools and tool_choice, before max_tokens). Without a user_id
+// the body is left as it is.
+func WithMetadata(payload []byte, m *Metadata, lookup netx.Lookup) []byte {
+	userID := MetadataUserID(m, lookup)
+	if userID == "" {
 		return payload
 	}
 	body, ok := parseObject(payload)
@@ -387,6 +472,12 @@ func WithExtraMetadata(payload []byte, lookup netx.Lookup) []byte {
 		body.insert(insertPoint(body, "metadata"), "metadata", meta.encode())
 	}
 	return body.encode()
+}
+
+// WithExtraMetadata is WithMetadata without members of sxh's own: the
+// members of CLAUDE_CODE_EXTRA_METADATA alone.
+func WithExtraMetadata(payload []byte, lookup netx.Lookup) []byte {
+	return WithMetadata(payload, nil, lookup)
 }
 
 func truncateForLog(s string) string {

@@ -303,6 +303,47 @@ func TestAnthropicAdaptiveReplaysThinking(t *testing.T) {
 	}
 }
 
+// A refused thinking block is healed: the request goes again without
+// the replayed blocks, which are forgotten.
+func TestAnthropicReplayedThinkingRefusedIsStripped(t *testing.T) {
+	var bodies []map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var b map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&b)
+		bodies = append(bodies, b)
+		if len(bodies) == 2 {
+			w.WriteHeader(400)
+			_, _ = io.WriteString(w, `{"type":"error","error":{"type":"invalid_request_error","message":"messages.1.content.0: Invalid `+"`signature`"+` in `+"`thinking`"+` block"}}`)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		if len(bodies) == 1 {
+			_, _ = io.WriteString(w, thinkingToolFixture)
+			return
+		}
+		_, _ = io.WriteString(w, stopFixture("end_turn"))
+	}))
+	defer srv.Close()
+	a := New(Options{BaseURL: srv.URL, Model: "claude-new", Client: srv.Client()})
+	req := effortReq("high", providers.ThinkingAdaptive)
+	_, _, msg := consume(t, a, req)
+	req.Messages = followUp(msg)
+	consume(t, a, req)
+	if len(bodies) != 3 {
+		t.Fatalf("%d requests, want the refused one and its retry", len(bodies))
+	}
+	content := func(i int) []any {
+		return bodies[i]["messages"].([]any)[1].(map[string]any)["content"].([]any)
+	}
+	if len(content(1)) != 2 || len(content(2)) != 1 {
+		t.Fatalf("refused request %v, retry %v", content(1), content(2))
+	}
+	consume(t, a, req)
+	if len(content(3)) != 1 {
+		t.Fatalf("the refused blocks were replayed again: %v", content(3))
+	}
+}
+
 // A response without tool calls is keyed by its text; the cache drops
 // the least recently used response first.
 func TestThinkingCacheKeysAndEviction(t *testing.T) {
