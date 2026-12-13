@@ -32,7 +32,7 @@ func TestLinearScreenReaderScenarios(t *testing.T) {
 		Cols: 100, Rows: 40,
 	})
 	term.WaitFor("[Screen Reader Mode: on via")
-	term.WaitFor("/diff reads the changes")
+	term.WaitFor("/ lists the commands")
 	say := func(s string) {
 		term.Type(s)
 		term.Send(harness.KeyEnter)

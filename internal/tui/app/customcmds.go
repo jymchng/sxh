@@ -459,7 +459,7 @@ func (m *Model) renderCustom(name, args string) tea.Cmd {
 
 // runSkill starts a "context: fork" skill in a subagent (skills.run).
 func (m *Model) runSkill(name, args, notice string) tea.Cmd {
-	link, ctx, sid, print := m.o.Link, m.ctx, m.s.ID(), m.o.PrintMode
+	link, ctx, sid, print := m.o.Link, m.ctx, m.s.ID(), m.o.PrintMode && !m.o.Linear
 	return func() tea.Msg {
 		var res struct {
 			Name    string `json:"name"`

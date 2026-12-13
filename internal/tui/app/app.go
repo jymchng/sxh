@@ -64,6 +64,12 @@ type Options struct {
 	// Worktree is the git worktree -w made for this session (its Path
 	// empty otherwise): the status line's worktree object.
 	Worktree *WorktreeInfo
+	// Linear: the command runs for linear mode (RunPrintCommand from
+	// cmd/sxh's linear driver): the session stays open after it, so a
+	// forked skill runs in the background as in the terminal UI instead
+	// of being waited for.
+	Linear bool
+
 	// PrintMode: the model runs one slash command without a terminal
 	// (RunPrintCommand, `sxh -p "/name"`).
 	PrintMode bool
