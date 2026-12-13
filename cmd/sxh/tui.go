@@ -206,7 +206,12 @@ func optionsOf(p *cmdline.Parsed, out io.Writer) (*options, error) {
 	// --messaging-socket-path are accepted: sxh has no agent teams and
 	// no task budget, and its sessions message through sxh-daemon.
 	if p.Has("handle-uri") {
-		return nil, usagef("Deep link error: sxh has no deep links (%q)", p.String("handle-uri"))
+		// dispatch handles --handle-uri <uri> before the options are parsed;
+		// what reaches here has no link.
+		if _, err := parseDeepLink(p.String("handle-uri")); err != nil {
+			return nil, usagef("Deep link error: %v", err)
+		}
+		return nil, usagef("Deep link error: --handle-uri is handled by `sxh --handle-uri <uri>` alone")
 	}
 	if p.Has("tree-ready-file") && p.String("project-config-root") == "" {
 		return nil, usagef("Error: --tree-ready-file requires a --project-config-root outside the working directory")
@@ -710,6 +715,12 @@ func launch(o *options) int {
 		safeExit = safeModeExit(o.safeFlag)
 		header.SafeMode = strings.ToUpper(safeExit[:1]) + safeExit[1:] + " to turn customizations back on"
 	}
+	// In the background: sxh-cli:// links are registered with the
+	// operating system and this folder is remembered for its GitHub
+	// repository (deeplink_register.go).
+	deepLinkHousekeeping(workspace, pv.String(prefs.U("disableDeepLinkRegistration")), func(format string, args ...any) {
+		o.debug.logf("deeplink", format, args...)
+	})
 	inbox := make(chan tea.Msg, 4)
 	sigs := make(chan os.Signal, 2)
 	signal.Notify(sigs, syscall.SIGHUP, syscall.SIGCONT)

@@ -46,6 +46,11 @@ func dispatch(args []string) int {
 		fmt.Println(versionLine())
 		return exitOK
 	}
+	// A deep link handed over by the operating system is handled before
+	// anything else is read (Claude Code scans argv for --handle-uri).
+	if uri, ok := handleURIArg(args); ok {
+		return handleDeepLinkURI(uri, hostDeepLinkEnv(), os.Stderr)
+	}
 	root := rootCommand()
 	args, bgx, err := splitBgExec(args)
 	if err != nil {
