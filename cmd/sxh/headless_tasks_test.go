@@ -203,7 +203,7 @@ func TestStreamJSONMCPAndRemoteTasks(t *testing.T) {
 	if p := lines[4]["patch"].(map[string]any); p["status"] != "failed" || p["error"] != "boom" {
 		t.Fatalf("mcp task_updated: %v", lines[4])
 	}
-	if n := lines[5]; n["status"] != "failed" || n["summary"] != `MCP task "slow/crunch" failed: boom` || n["mcp_task"].(map[string]any)["end_time"] == nil {
+	if n := lines[5]; n["status"] != "failed" || n["summary"] != "boom" || n["mcp_task"].(map[string]any)["end_time"] == nil {
 		t.Fatalf("mcp task_notification: %v", n)
 	}
 	if tasks := lines[6]["tasks"].([]any); len(tasks) != 1 {

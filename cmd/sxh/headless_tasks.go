@@ -304,19 +304,23 @@ func (r headlessRun) ccTask(s *state.Session, e state.Event) {
 		t := ts.mcp[p.TaskID]
 		ts.ended[p.TaskID] = true
 		delete(ts.mcp, p.TaskID)
+		// Claude Code 2.1.337 (Wn, Efa.kill): the summary is the
+		// server's status message where it may be shown (a failed
+		// call's error), else "<server>/<tool> <status>"; a task the
+		// user stopped has no terminal summary, so its description.
 		task, notif := "completed", "completed"
-		summary := fmt.Sprintf("MCP task %q completed", t.desc)
+		summary := t.desc + " completed"
 		patch := map[string]any{"end_time": e.At().UnixMilli()}
 		switch p.Status {
 		case "failed":
 			task, notif = "failed", "failed"
-			summary = fmt.Sprintf("MCP task %q failed: %s", t.desc, firstOf(p.Error, "Unknown error"))
+			summary = firstOf(p.Error, t.desc+" failed")
 			if p.Error != "" {
 				patch["error"] = p.Error
 			}
 		case "stopped":
 			task, notif = "killed", "stopped"
-			summary = fmt.Sprintf("MCP task %q was stopped", t.desc)
+			summary = t.desc
 		}
 		patch["status"] = task
 		r.emit(r.taskMsg("task_updated", p.TaskID, e, map[string]any{"patch": patch}))
