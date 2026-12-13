@@ -9,10 +9,19 @@ changelog between the two versions
 the changelog first, then the bundle (`.cc-bundles/bundle-2.1.346.js`),
 then live checks.
 
-**Status of this page (2026-12-12):** triage from the changelog only. No
-item has been confirmed in the bundle or live yet, and sxh's state has
-not been checked. Every "applies" row is **to check**. The bundle string
-diff (for what the changelog leaves out) is still to be done.
+**Status of this page (2026-12-13):** every row is confirmed in the
+2.1.346 bundle (or marked "changelog only" when the bundle strings do not
+show it), with live probes of the 2.1.346, 2.1.345 and 2.1.340 binaries
+where needed, and measured against sxh on `dev` ee53e32e (v0.1.87). The
+Claude Code facts are in their area files under `knowledge/`, section
+"Changed in 2.1.345 and 2.1.346". Of the 80 rows: **15 done**, **12
+partial**, **33 missing**, **14 unknown** (each names the test or probe
+that would settle it), **1 differs** (D346-21), **1 deviation** (D346-03,
+for api.anthropic.com) and **4 n.a.** (D345-27, 39, 40; D346-28); D346-02
+and D346-23 are n.a. for one half and missing for the other and count as
+missing. The missing, partial and unknown rows are assigned to work
+packages in [gap-wave-2026-12-13.md](gap-wave-2026-12-13.md). The bundle
+string diff (for what the changelog leaves out) is still to be done.
 
 **Not applicable as a group** (sxh has no counterpart):
 - VS Code (`[VSCode]`), Claude Code on the web, Remote Control, Claude
@@ -82,7 +91,7 @@ with the reason.
 
 ## 2.1.346
 
-Re-measured 2026-12-13 (D346 sub-agent): every row checked in `bundle-2.1.346.js` against `bundle-2.1.341.js` ("341=0": the string is new), with live probes of the 2.1.346/2.1.345/2.1.340 binaries where the bundle could not settle it, and against sxh on `dev` ee53e32e (v0.1.87). The sxh column says **done**, **part**, **missing**, **differs**, **deviation**, **n.a.** or **unknown** (not settled; what would settle it is named). The Claude Code facts, with their sxh status, are staged for the knowledge base in [knowledge/_staging-d346.md](knowledge/_staging-d346.md).
+Re-measured 2026-12-13 (D346 sub-agent): every row checked in `bundle-2.1.346.js` against `bundle-2.1.341.js` ("341=0": the string is new), with live probes of the 2.1.346/2.1.345/2.1.340 binaries where the bundle could not settle it, and against sxh on `dev` ee53e32e (v0.1.87). The sxh column says **done**, **part**, **missing**, **differs**, **deviation**, **n.a.** or **unknown** (not settled; what would settle it is named). The Claude Code facts, with their sxh status, are staged for the knowledge base in the area files under `knowledge/` (section "Changed in 2.1.345 and 2.1.346").
 
 | ID | Item | Area | Triage | Claude Code evidence | sxh (dev ee53e32e) |
 |---|---|---|---|---|---|
@@ -121,7 +130,7 @@ Re-measured 2026-12-13 (D346 sub-agent): every row checked in `bundle-2.1.346.js
 | D346-33 | Git over SSH in the sandbox with symlinked `~/.ssh` or `allowRead` listing `~`; Linux sandbox writes to hidden `~/.ssh`, `~/.aws`, `~/.okta` now fail with an error | sandbox | part (sxh's sandbox) | changelog only | **part**: done: denied dirs (credential stores included) are a tmpfs remounted read-only, writes fail with EROFS (internal/sandbox/linux.go wrap); depth-sorted mounts keep `~/.ssh` hidden under `allowRead: ["~"]`; missing: an allowRead key that is a symlink inside `~/.ssh` is resolved and only its target bound (application/sandbox.go sandboxPaths → realPath), so the link vanishes |
 | D346-34 | Auto mode checks Claude's edits to scripts that `PreToolUse` and `PermissionRequest` hooks run | PERM (auto), EXT | applies | changelog only | **missing**: internal/permissions/rules.go (ModeAcceptEdits, ModeAuto) allows edits inside the working directories without the classifier, hook scripts included |
 | D346-35 | `claude -p` text or JSON output exits 1 when a skill or custom command cannot build its prompt | HEAD | applies | changelog only | **unknown**: custom commands in -p become turns (cmd/sxh/printcmds.go customCommand); a failed expansion is extensions.ShellFailure (extensions/module/skills.go); the -p exit status was not traced; needs a targeted run |
-| D346-36 | `claude mcp get` hides secret header and environment values (`[REDACTED]`) | CLI (mcp) | applies | live 2.1.346 `mcp get`: `Authorization: [REDACTED]`, `API_TOKEN=[REDACTED]`; 2.1.345 shows values; rule = 2.1.337 `fkr` key-name test (staging file) | **missing**: internal/mcp/mcpcli/show.go cmdGet prints header/env values in clear; also `mcp add`'s `Headers:` output (mcpcli/add.go), redacted in CC since before 2.1.340 |
+| D346-36 | `claude mcp get` hides secret header and environment values (`[REDACTED]`) | CLI (mcp) | applies | live 2.1.346 `mcp get`: `Authorization: [REDACTED]`, `API_TOKEN=[REDACTED]`; 2.1.345 shows values; rule = 2.1.337 `fkr` key-name test (knowledge/08-mcp.md) | **missing**: internal/mcp/mcpcli/show.go cmdGet prints header/env values in clear; also `mcp add`'s `Headers:` output (mcpcli/add.go), redacted in CC since before 2.1.340 |
 | D346-37 | Results of background MCP tools over 50,000 characters go to a file; `anthropic/maxResultSizeChars` raises it | MCP, OUT | applies | changelog only (`anthropic/maxResultSizeChars` also 341) | **missing**: internal/extensions/module/mcp_calls.go cuts a background task's result at 16 KiB (`[result truncated: …]`), no file, no maxResultSizeChars (foreground only: mcp_output.go) |
 | D346-38 | The sandbox keeps Claude Code's own program read-only | sandbox | part (keep sxh's binaries read-only) | `a feature-flag change to the write block on Claude Code's own program` (341=0) | **missing**: the sandbox spec (internal/application/sandbox.go) never adds the sxh/sxh-daemon executables to spec.ReadOnly |
 | D346-39 | `claude plugin validate`: files in a plugin's `bin/` are a note, not a warning (`--strict` passes) | EXT (plugins) | applies | live 2.1.346 note `Claude Code loads plugins with files in bin/, but claude.ai refuses them. …`; 2.1.345 warning text gone (341=1, 346=0) | **missing**: internal/plugins/validate.go has no bin/ check at all (neither the old warning nor the note) |
@@ -129,11 +138,10 @@ Re-measured 2026-12-13 (D346 sub-agent): every row checked in `bundle-2.1.346.js
 
 ## Next steps
 
-1. Confirm the "applies" and "part" rows in `bundle-2.1.346.js`
-   (strings, settings schema, hook input fields, command list), and
-   record each confirmed fact in its area file under `knowledge/`.
+1. Done 2026-12-13: every row confirmed in `bundle-2.1.346.js` and
+   recorded in its area file under `knowledge/`.
 2. Diff the 2.1.341 and 2.1.346 bundle string tables for changes the
    changelog does not list (prompt text, tool descriptions, wording).
-3. Check sxh's state for each row, then implement the gaps area by area.
-   The owner deferred the gap-closing wave on 2026-12-12 (OWN-017): ask
-   before starting it.
+3. Done 2026-12-13: sxh's state is in the last column. The gap-closing
+   wave started (OWN-025); the rows still open are in the work packages
+   of [gap-wave-2026-12-13.md](gap-wave-2026-12-13.md).
