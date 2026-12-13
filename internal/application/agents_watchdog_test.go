@@ -61,6 +61,9 @@ func TestAsyncAgentStallWatchdog(t *testing.T) {
 		moduleMu.Unlock()
 	})
 	t.Setenv("CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS", "2000")
+	// This test is the clock: the module's real-time loop stays out.
+	stallLoopPaused.Store(true)
+	t.Cleanup(func() { stallLoopPaused.Store(false) })
 	s := svcForActors(t)
 	ctx := context.Background()
 	m := s.Agents()
