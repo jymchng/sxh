@@ -92,3 +92,45 @@ func TestEnvEffort(t *testing.T) {
 		t.Errorf("SXH_ alias: %q", l)
 	}
 }
+
+// D346-23: under maxEffortLevel, "auto" caps the model's default too.
+func TestCapDefaultEffort(t *testing.T) {
+	def := providers.DefaultEffortFor("claude-opus-4-8")
+	if providers.EffortRank(def) < 0 {
+		t.Fatalf("no default effort for the model: %q", def)
+	}
+	for ceiling, want := range map[string]string{"": "", "max": "", def: "", "bogus": ""} {
+		if got := capDefaultEffort("claude-opus-4-8", ceiling); got != want {
+			t.Errorf("ceiling %q: %q, want %q", ceiling, got, want)
+		}
+	}
+	if providers.EffortRank(def) > 0 {
+		if got := capDefaultEffort("claude-opus-4-8", "low"); got != "low" {
+			t.Errorf("a default of %s under low: %q", def, got)
+		}
+	}
+}
+
+// Fact 16:7: CLAUDE_CODE_ALWAYS_ENABLE_EFFORT sends effort to models not
+// known to take it, as Claude Code's AT does.
+func TestAlwaysEnableEffort(t *testing.T) {
+	on := netx.Aliased(func(k string) (string, bool) {
+		v, ok := map[string]string{"CLAUDE_CODE_ALWAYS_ENABLE_EFFORT": "1"}[k]
+		return v, ok
+	})
+	off := netx.Aliased(func(string) (string, bool) { return "", false })
+	for id, want := range map[string]bool{
+		"my-gateway-model": true, "bedrock/claude-fable-5": true,
+		"claude-3-5-sonnet-20241022": false, "claude-opus-4-1": false, "claude-haiku-4-5-20251001": false, "claude-sonnet-4-5": false,
+	} {
+		if got := alwaysEffort(on, providers.ModelInfo{ID: id}); got != want {
+			t.Errorf("%s: %v", id, got)
+		}
+		if alwaysEffort(off, providers.ModelInfo{ID: id}) {
+			t.Errorf("%s: on without the variable", id)
+		}
+	}
+	if alwaysEffort(on, providers.ModelInfo{ID: "my-gateway-model", Source: providers.SourceConfig}) {
+		t.Error("a model the configuration declares without effort got it")
+	}
+}

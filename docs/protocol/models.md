@@ -386,8 +386,9 @@ Code 2.1.337 keeps for its `/usage` line and its status line
   `last_miss_cause.causes` come from Claude Code's set:
   `system_prompt_changed`, `tools_changed`, `model_changed`,
   `fast_mode_changed`, `cache_scope_or_ttl_changed`, `betas_changed`,
-  `effort_changed`, `thinking_mode_changed`, `thinking_display_changed`,
-  `extra_body_changed`, `messages_rewritten`, `ttl_expired_5m`,
+  `auto_mode_changed`, `effort_changed`, `thinking_mode_changed`,
+  `thinking_display_changed`, `extra_body_changed`,
+  `defer_loading_changed`, `messages_rewritten`, `ttl_expired_5m`,
   `ttl_expired_1h`, `likely_server_side`, `unknown`.
 - `hit_ratio` is cache reads over all input tokens (null before any
   input); `recache_tokens_if_cold` is what the next request re-caches if

@@ -11,6 +11,7 @@ import (
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/session"
+	"github.com/sxh-io/sxh/internal/netx"
 	"github.com/sxh-io/sxh/internal/protocol/dto"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
@@ -310,6 +311,12 @@ func (m *Module) selection(ctx context.Context, cs *agent.CallState, turnEffort 
 		if e != "" && snap != nil {
 			want = snap.Effort(cs.Request.Model, e)
 		}
+		if e == "" && snap != nil {
+			// "auto" and "unset" ask for the model's default: a
+			// default above maxEffortLevel is capped too (Claude Code
+			// 2.1.346, D346-23).
+			want = capDefaultEffort(cs.Request.Model, snap.MaxEffort(cs.Request.Model))
+		}
 	}
 	if turnEffort != "" {
 		want = turnEffort
@@ -329,6 +336,9 @@ func (m *Module) selection(ctx context.Context, cs *agent.CallState, turnEffort 
 	}
 	info, _, _ := m.catalog.Resolve(rctx, cs.ProviderName, model)
 	cancel()
+	if !info.SupportsEffort && alwaysEffort(netx.LookupFor(ctx), info) {
+		info.SupportsEffort = true
+	}
 	return snap, info, want, m.thinkingFor(ctx, cs.SessionID, snap)
 }
 
