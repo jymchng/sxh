@@ -116,6 +116,10 @@ type Config struct {
 	// Sources lists the settings documents the configuration was built
 	// from, lowest precedence first (LoadRuntime).
 	Sources []SourceInfo `json:"-"`
+	// SandboxRepairs lists the invalid values of the managed settings'
+	// "sandbox" object that were read restrictively (sandboxrepair.go):
+	// Path is "<file> (<key>)", Message what was done.
+	SandboxRepairs []SandboxRepair `json:"-"`
 	// AutoMode configures the classifier of the auto permission mode
 	// (config/automode.go).
 	AutoMode AutoMode `json:"auto_mode"`

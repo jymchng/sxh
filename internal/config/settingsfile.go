@@ -375,7 +375,18 @@ var movedOut = map[string]string{
 // file) and applies their merge to cfg.
 func applySources(cfg *Config, sources []Source) error {
 	var merged, system json.RawMessage
-	for _, s := range sources {
+	for i, s := range sources {
+		if s.Label == SourceManaged {
+			// An invalid value of the managed "sandbox" object takes
+			// its restrictive reading instead of stopping the daemon
+			// (sandboxrepair.go); sxh doctor and /status list it.
+			var repairs []SandboxRepair
+			s.Doc, repairs = repairManagedDoc(s.Doc)
+			sources[i].Doc = s.Doc
+			for _, r := range repairs {
+				cfg.SandboxRepairs = append(cfg.SandboxRepairs, SandboxRepair{Path: s.name() + " (" + r.Path + ")", Message: r.Message})
+			}
+		}
 		probe := Default()
 		probe.Providers = Providers{Registry: map[string]ProviderConfig{}}
 		if err := applyDocument(&probe, s.Doc, true); err != nil {
@@ -394,6 +405,10 @@ func applySources(cfg *Config, sources []Source) error {
 		if err := applyDocument(cfg, merged, false); err != nil {
 			return fmt.Errorf("config: %w", err)
 		}
+		// sandbox.bwrapPath is "only honored from admin-controlled
+		// managed settings" (Claude Code): the value of the user file
+		// or of --settings is not the daemon's.
+		cfg.Sandbox.BwrapPath = ManagedBwrapPath(sources)
 	}
 	if len(system) > 0 {
 		if err := applySystemDocument(cfg, system); err != nil {
@@ -571,4 +586,24 @@ func applyGlobalFile(cfg *Config) error {
 		return fmt.Errorf("config: %w", err)
 	}
 	return nil
+}
+
+// ManagedBwrapPath is sandbox.bwrapPath of the managed sources: the
+// value of the highest one that sets it ("" when none does).
+func ManagedBwrapPath(sources []Source) string {
+	out := ""
+	for _, s := range sources {
+		if s.Label != SourceManaged {
+			continue
+		}
+		var doc struct {
+			Sandbox struct {
+				BwrapPath *string `json:"bwrapPath"`
+			} `json:"sandbox"`
+		}
+		if json.Unmarshal(s.Doc, &doc) == nil && doc.Sandbox.BwrapPath != nil {
+			out = *doc.Sandbox.BwrapPath
+		}
+	}
+	return out
 }

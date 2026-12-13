@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/sxh-io/sxh/internal/config"
 )
 
 // Diagnostic severities.
@@ -316,6 +318,18 @@ func parseAs(scope, as Scope, path string, data []byte) *File {
 	// "manual" is Claude Code's other name of the default mode.
 	if perms, isObj := top["permissions"].(map[string]any); isObj && perms["defaultMode"] == "manual" {
 		perms["defaultMode"] = "default"
+	}
+	// The managed settings' "sandbox" object is read value by value: an
+	// invalid value restricts instead of skipping the file
+	// (config.RepairManagedSandbox).
+	if scope == ScopeManaged {
+		repairs, failClosed := config.RepairManagedSandbox(top)
+		for _, r := range repairs {
+			diag(Diagnostic{Key: r.Path, Severity: SeverityWarning, Kind: KindValidation, Message: r.Message}, r.Path, -1)
+		}
+		if failClosed {
+			diag(Diagnostic{Severity: SeverityWarning, Kind: KindValidation, Message: config.SandboxFailClosedNote}, KeySandbox, -1)
+		}
 	}
 	c := &vctx{}
 	clean, _ := root.validate(top, "", "", c)

@@ -450,7 +450,12 @@ func rmCmd(ctx context.Context, c *client.Client, w io.Writer, p *cmdline.Parsed
 	if err := c.Do(ctx, "session.get", map[string]any{"session_id": e.SessionID}, &sess); err != nil {
 		return err
 	}
-	if path := sess.Metadata["worktree_path"]; path != "" {
+	kept := ""
+	if path := sess.Metadata["worktree_path"]; path != "" && worktreeInUse(ctx, c, path, e.SessionID) {
+		// Claude Code 2.1.346: deleting a background session never
+		// deletes a worktree that another session uses.
+		kept = path
+	} else if path != "" {
 		if err := removeWorktree(sess.Metadata["worktree_repo"], path, short, p.String("discard-unpushed"), p.String("force-remove-worktree")); err != nil {
 			return err
 		}
@@ -462,7 +467,36 @@ func rmCmd(ctx context.Context, c *client.Client, w io.Writer, p *cmdline.Parsed
 		return err
 	}
 	fmt.Fprintf(w, "removed %s\n", short)
+	if kept != "" {
+		fmt.Fprintf(w, "The worktree %s stays: another session uses it.\n", kept)
+	}
 	return nil
+}
+
+// worktreeInUse reports whether a session other than own works in the
+// worktree at path: it was started in it, or its working directory lies
+// in it. When the sessions cannot be listed the worktree counts as used.
+func worktreeInUse(ctx context.Context, c *client.Client, path, own string) bool {
+	list, err := c.SessionList(ctx, client.SessionListOptions{Limit: 500})
+	if err != nil {
+		return true
+	}
+	path = filepath.Clean(path)
+	for _, s := range list {
+		if s.ID == own || s.Status == "ARCHIVED" {
+			continue // a removed session uses nothing
+		}
+		if wp := s.Metadata["worktree_path"]; wp != "" && filepath.Clean(wp) == path {
+			return true
+		}
+		if s.WorkspacePath == "" {
+			continue
+		}
+		if ws := filepath.Clean(s.WorkspacePath); ws == path || strings.HasPrefix(ws, path+string(filepath.Separator)) {
+			return true
+		}
+	}
+	return false
 }
 
 // removeWorktree deletes a session's git worktree when that loses

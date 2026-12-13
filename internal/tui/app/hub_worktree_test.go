@@ -43,6 +43,10 @@ func TestHubRemoveAsksAboutTheWorktree(t *testing.T) {
 		"session.delete":   okv(map[string]any{"deleted": true}),
 		"turn.cancel":      okv(map[string]any{"ok": true}),
 		"session.get":      okv(map[string]any{"id": "ses-3", "metadata": map[string]string{"worktree_path": wt, "worktree_repo": repo}}),
+		"session.list": okv(map[string]any{"sessions": []any{
+			map[string]any{"id": "ses-3", "workspace_path": wt, "metadata": map[string]string{"worktree_path": wt}},
+			map[string]any{"id": "ses-1", "workspace_path": repo},
+		}}),
 	})
 	f.m.openHub(false)
 	f.advance(0)
@@ -85,5 +89,52 @@ func TestWorktreeQuestionAndRemoval(t *testing.T) {
 	}
 	if _, err := os.Stat(wt); err == nil {
 		t.Fatal("discard left the worktree")
+	}
+}
+
+// Claude Code 2.1.346 (D346-07): removing a session from the hub never
+// removes a worktree that another session uses, and does not ask about
+// it.
+func TestHubRemoveKeepsAWorktreeAnotherSessionUses(t *testing.T) {
+	repo, wt := gitWorktree(t)
+	f := hubFixture(t)
+	f.route(router{
+		"session.overview": okv(map[string]any{"sessions": hubEntries()}),
+		"session.archive":  okv(map[string]any{"id": "ses-3", "status": "ARCHIVED"}),
+		"session.delete":   okv(map[string]any{"deleted": true}),
+		"turn.cancel":      okv(map[string]any{"ok": true}),
+		"session.get":      okv(map[string]any{"id": "ses-3", "metadata": map[string]string{"worktree_path": wt, "worktree_repo": repo}}),
+		"session.list": okv(map[string]any{"sessions": []any{
+			map[string]any{"id": "ses-3", "workspace_path": wt, "metadata": map[string]string{"worktree_path": wt}},
+			map[string]any{"id": "ses-9", "workspace_path": filepath.Join(wt, "sub")},
+		}}),
+	})
+	f.m.openHub(false)
+	f.advance(0)
+	f.selectRow("ses-3")
+	f.key("ctrl+x")
+	f.key("ctrl+x")
+	if n := len(f.link.CallsTo("session.delete")); n != 1 {
+		t.Fatalf("the session was not removed without a question (%d)", n)
+	}
+	if _, err := os.Stat(wt); err != nil {
+		t.Fatalf("the worktree another session uses was removed: %v", err)
+	}
+}
+
+func TestUsesWorktree(t *testing.T) {
+	for _, c := range []struct {
+		u    worktreeUser
+		want bool
+	}{
+		{worktreeUser{WorkspacePath: "/r/wt"}, true},
+		{worktreeUser{WorkspacePath: "/r/wt/pkg"}, true},
+		{worktreeUser{WorkspacePath: "/r/wt2"}, false},
+		{worktreeUser{WorkspacePath: "/r", Metadata: map[string]string{"worktree_path": "/r/wt/"}}, true},
+		{worktreeUser{WorkspacePath: "/r"}, false},
+	} {
+		if got := usesWorktree(c.u, "/r/wt"); got != c.want {
+			t.Errorf("%+v: %v", c.u, got)
+		}
 	}
 }

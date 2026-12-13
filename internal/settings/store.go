@@ -412,6 +412,9 @@ func (st *Store) SnapshotFor(req Request) *Snapshot {
 	if pr := config.CurrentPolicy(); pr.Notice != "" && st.paths.Managed != "" {
 		extra = append(extra, Diagnostic{Scope: ScopeManaged, File: config.PolicyHelperPath, Severity: SeverityWarning, Kind: KindNote, Message: pr.Notice})
 	}
+	if f := managedChangeable(st.paths.Managed, st.dropIns); f != "" {
+		extra = append(extra, managedChangeableNote(f))
+	}
 	s := mergeWith(workspace, trusted, files, st.system, st.home, st.GlobalFile)
 	s.Profile = req.Profile
 	s.Sources = req.Sources

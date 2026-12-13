@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -194,5 +195,70 @@ func TestAgentsJSONStatusAndWaitingFor(t *testing.T) {
 	b, _ = json.Marshal(AgentSession{Status: "waiting", WaitingFor: "permission prompt"})
 	if !strings.Contains(string(b), `"waitingFor":"permission prompt"`) {
 		t.Fatalf("waitingFor: %s", b)
+	}
+}
+
+// Claude Code 2.1.346 (D346-07): `sxh rm` never removes a worktree that
+// another session uses; it removes it once no other session does.
+func TestRmKeepsAWorktreeAnotherSessionUses(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not installed")
+	}
+	d := daemontest.Start(t, daemontest.Options{})
+	ctx := context.Background()
+	c := d.Client(t)
+	repo, wt := filepath.Join(d.Dir, "repo"), filepath.Join(d.Dir, "wt")
+	git := func(dir string, args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	if err := os.MkdirAll(repo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	git(repo, "init", "-q")
+	git(repo, "commit", "-q", "--allow-empty", "-m", "first")
+	git(repo, "worktree", "add", "-q", wt)
+	// The worktree has work on no remote: a removal would need
+	// --discard-unpushed. While another session uses it, it is not even
+	// attempted.
+	mk := func(name string) string {
+		t.Helper()
+		s, err := c.SessionCreate(ctx, name, wt, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		id := s["id"].(string)
+		if _, err := c.SessionAttach(ctx, id, "controller"); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.Do(ctx, "session.update", map[string]any{"session_id": id, "name": name,
+			"metadata": map[string]string{MetaBackground: BackgroundRunning, "worktree_path": wt, "worktree_repo": repo}}, nil); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	a, b := mk("first one"), mk("second one")
+	_ = c.Close()
+	c = d.Client(t)
+	waitDetached(t, ctx, c, a)
+	waitDetached(t, ctx, c, b)
+	rm := &cmdline.Command{Name: "rm", Args: []cmdline.Arg{{Name: "<id>"}}, AnyArgs: true, Options: rmOptions, Text: rmCommand().Text}
+	var out bytes.Buffer
+	short := runtimedir.SessionShort(a)
+	want := "removed " + short + "\nThe worktree " + wt + " stays: another session uses it.\n"
+	if err := rmCmd(ctx, c, &out, bgParsed(t, rm, short)); err != nil || out.String() != want {
+		t.Fatalf("rm of a session that shares its worktree: %q %v", out.String(), err)
+	}
+	if _, err := os.Stat(wt); err != nil {
+		t.Fatalf("the shared worktree was removed: %v", err)
+	}
+	// The last session of the worktree: the usual protection applies.
+	out.Reset()
+	short = runtimedir.SessionShort(b)
+	if err := rmCmd(ctx, c, &out, bgParsed(t, rm, short)); err == nil || !strings.Contains(err.Error(), "--discard-unpushed") {
+		t.Fatalf("rm of the last session of a worktree with unpushed work: %q %v", out.String(), err)
 	}
 }

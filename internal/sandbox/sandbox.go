@@ -56,7 +56,8 @@ func (s Status) Missing() []string {
 
 // Options configures [New].
 type Options struct {
-	// BwrapPath overrides the search for bwrap on PATH (Linux).
+	// BwrapPath names the bwrap to start instead of the system's
+	// (Linux; the managed settings' sandbox.bwrapPath).
 	BwrapPath string
 	// WeakerNested probes without a fresh /proc mount (Linux,
 	// sandbox.enableWeakerNestedSandbox).

@@ -47,6 +47,34 @@ func executable(path string) bool {
 	return err == nil && !st.IsDir() && st.Mode()&0o111 != 0
 }
 
+// SystemBinDirs are where the system's own programs live. The sandbox
+// starts the bwrap found there whatever PATH says (Claude Code 2.1.346:
+// "Changed (breaking) the sandbox to start your system's bwrap and socat
+// even if others come first on PATH; managed sandbox.bwrapPath and
+// sandbox.socatPath pick others"): PATH is the user's, and a project
+// can prepend to it (direnv, a venv, node_modules/.bin), so a program
+// named bwrap that comes first there must not become the sandbox.
+var SystemBinDirs = []string{"/usr/bin", "/bin", "/usr/sbin", "/sbin", "/usr/local/bin"}
+
+// lookPath is exec.LookPath (replaced in tests).
+var lookPath = exec.LookPath
+
+// findBwrap returns the system's bwrap. Where no system directory has
+// one, the first bwrap on PATH serves (system false), with a warning: a
+// machine whose bwrap is installed elsewhere keeps its sandbox, and the
+// managed sandbox.bwrapPath names it for good.
+func findBwrap() (path string, system bool) {
+	for _, dir := range SystemBinDirs {
+		if p := dir + "/bwrap"; executable(p) {
+			return p, true
+		}
+	}
+	if p, err := lookPath("bwrap"); err == nil {
+		return p, false
+	}
+	return "", false
+}
+
 // lookup finds the dependencies without starting anything.
 func lookup(o Options) Status {
 	st := Status{Backend: BackendBubblewrap, Tested: true}
@@ -63,10 +91,13 @@ func lookup(o Options) Status {
 			st.Errors = append(st.Errors, "bubblewrap (bwrap) not executable at "+o.BwrapPath)
 		}
 	default:
-		if p, err := exec.LookPath("bwrap"); err == nil {
-			bw.Path, bw.Found = p, true
-		} else {
+		if p, system := findBwrap(); p == "" {
 			st.Errors = append(st.Errors, "bubblewrap (bwrap) not installed")
+		} else {
+			bw.Path, bw.Found = p, true
+			if !system {
+				st.Warnings = append(st.Warnings, "bubblewrap was found only on PATH ("+p+"), not in a system directory ("+strings.Join(SystemBinDirs, ", ")+"): set sandbox.bwrapPath in the managed settings to name it")
+			}
 		}
 	}
 	// socat is what Claude Code bridges its proxy with. sxh bridges with

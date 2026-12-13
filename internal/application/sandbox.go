@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"github.com/sxh-io/sxh/internal/credstore"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"sort"
@@ -539,7 +540,7 @@ func (m *shellModule) sandboxSpec(sbCfg config.Sandbox, roots []string, tmp stri
 		}
 	}
 	for _, p := range fs.AllowRead {
-		for _, q := range sandboxPaths(p, workspace) {
+		for _, q := range sandboxReadPaths(p, workspace) {
 			// A credential file stays hidden.
 			if !containsString(credentials, q) && !withinAny(q, credentials) {
 				allowRead = append(allowRead, q)
@@ -562,6 +563,15 @@ func (m *shellModule) sandboxSpec(sbCfg config.Sandbox, roots []string, tmp stri
 			if p := filepath.Join(r, ".git", "hooks"); !exists(p) {
 				spec.GuardDirs = append(spec.GuardDirs, p)
 			}
+		}
+	}
+	// sxh's own programs stay read-only where they lie in a writable
+	// directory (Claude Code 2.1.346: "Changed the sandbox on macOS and
+	// Linux to keep Claude Code's own program read-only"): a sandboxed
+	// command must not replace what runs outside the sandbox next.
+	for _, exe := range ownExecutables() {
+		if withinAny(exe, spec.WriteDirs) && !containsString(spec.ReadOnly, exe) {
+			spec.ReadOnly = append(spec.ReadOnly, exe)
 		}
 	}
 	// The daemon's own state: its database, tokens and control socket
@@ -594,6 +604,39 @@ func (m *shellModule) sandboxSpec(sbCfg config.Sandbox, roots []string, tmp stri
 	return spec
 }
 
+// ownExecutables lists sxh's own programs on this machine, with links
+// resolved: the running daemon, the sxh and sxh-daemon beside it, and
+// the ones PATH finds. A variable for tests.
+var ownExecutables = func() []string {
+	var out []string
+	add := func(p string) {
+		if p == "" {
+			return
+		}
+		r, ok := realPath(p)
+		if !ok || containsString(out, r) {
+			return
+		}
+		if st, err := os.Stat(r); err == nil && st.Mode().IsRegular() {
+			out = append(out, r)
+		}
+	}
+	if self, err := os.Executable(); err == nil {
+		add(self)
+		for _, name := range []string{"sxh", "sxh-daemon"} {
+			add(filepath.Join(filepath.Dir(self), name))
+		}
+	}
+	for _, name := range []string{"sxh", "sxh-daemon"} {
+		if p, err := exec.LookPath(name); err == nil {
+			if abs, err := filepath.Abs(p); err == nil {
+				add(abs)
+			}
+		}
+	}
+	return out
+}
+
 // sandboxPath is a path of the sandbox settings as written: ~ is the
 // home directory, and a relative path is taken from the workspace.
 func sandboxPath(p, workspace string) string {
@@ -624,6 +667,45 @@ func sandboxPaths(p, workspace string) []string {
 	for _, q := range found {
 		if r, ok := realPath(q); ok && r != "/" {
 			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// sandboxReadPaths lists what an allowRead entry opens again: the
+// paths of sandboxPaths and, for an entry that is itself a symbolic
+// link, the link's own place as well. A key that is a link inside a
+// hidden ~/.ssh (dotfiles managers make such links) is read through
+// that place: with only its target opened, the name inside ~/.ssh is
+// gone and ssh finds no key (Claude Code 2.1.346: "Fixed Git over SSH
+// failing in the sandbox despite allowRead on your key, when ~/.ssh or
+// its files are symlinks or allowRead also lists ~"). The sandbox binds
+// the target's content at the link's place.
+func sandboxReadPaths(p, workspace string) []string {
+	p = sandboxPath(p, workspace)
+	if p == "" || !filepath.IsAbs(p) {
+		return nil
+	}
+	found := []string{p}
+	if strings.ContainsAny(p, "*?[") {
+		found, _ = filepath.Glob(p)
+	}
+	var out []string
+	add := func(q string) {
+		if q != "/" && !containsString(out, q) {
+			out = append(out, q)
+		}
+	}
+	for _, q := range found {
+		r, ok := realPath(q)
+		if !ok {
+			continue
+		}
+		add(r)
+		if fi, err := os.Lstat(q); err == nil && fi.Mode()&os.ModeSymlink != 0 {
+			if dir, ok := realPath(filepath.Dir(q)); ok {
+				add(filepath.Join(dir, filepath.Base(q)))
+			}
 		}
 	}
 	return out
