@@ -3,6 +3,32 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-13 (trade-offs of keeping the bashEditDiff limit)
+
+**Owner:** "For 1, what are the tradeoffs?" (keeping sxh's 300000-tracked-file limit on the Bash file-change view)
+
+**Answer:**
+
+**When it applies:** only when the file-change view is on, and only in a repository with more than 300000 tracked files.
+- The view is on by default only in auto and bypass-permissions modes; elsewhere `bashEditDiffEnabled` or `CLAUDE_CODE_BASH_EDIT_DIFF` turns it on.
+- Few repositories reach that size: only the largest monorepos and projects of Chromium's size. Typical large projects, such as the Linux kernel, are far below it.
+
+**Keep the limit (chosen):**
+- For it: commands stay fast in huge trees. Each diffed command takes two whole-tree git snapshots, likely seconds each at that size, on every shell command.
+- For it: one daemon serves all sessions, so several agents in one giant repository multiply the cost.
+- For it: 300000 is Claude Code's own threshold for its desktop app.
+- Against it: such a repository shows `(file diff unavailable for this command)`.
+- Against it: PostToolUse hooks get `unavailable: true` instead of the file list.
+- Against it: one more recorded difference from terminal Claude Code.
+
+**Remove it:**
+- For it: exact parity; the data is always there.
+- Against it: in auto or bypass mode, a giant monorepo makes every shell command noticeably slower without anyone asking for the view, and the only way out is turning the feature off everywhere.
+
+**Middle option:** a setting for the threshold, on by default or off by default (exact parity), at the cost of one more key and a test.
+
+**Recommendation:** keep the limit. If exact parity with an escape hatch is preferred, use the setting with the limit off by default.
+
 ## 2026-12-13 (questions for the owner)
 
 **Owner:** "Ask me questions now."
