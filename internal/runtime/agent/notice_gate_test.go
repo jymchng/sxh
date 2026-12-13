@@ -1,0 +1,101 @@
+package agent
+
+import (
+	"context"
+	"strings"
+	"testing"
+)
+
+// OWN-022: a NoticeGate leaves notices out before they are built and
+// may move one (Claude Code's short list under
+// CLAUDE_CODE_DISABLE_ATTACHMENTS names the agent types before the
+// environment).
+func TestNoticeGates(t *testing.T) {
+	built := map[string]bool{}
+	mk := func(kind string, order int) Notice {
+		return Notice{Kind: kind, Order: order, Build: func(context.Context, TurnInfo, string) (string, string, error) {
+			built[kind] = true
+			return kind, "s", nil
+		}}
+	}
+	var sawPost []bool
+	hooks := &Hooks{
+		Notices: []Notice{mk("env", NoticeOrderEnvironment), mk("agents", NoticeOrderAgents), mk("skills", NoticeOrderSkills), mk("date", NoticeOrderDate)},
+		NoticeGates: []NoticeGate{
+			func(_ context.Context, _ TurnInfo, post bool) func(string, int) (int, bool) {
+				sawPost = append(sawPost, post)
+				return nil // no opinion
+			},
+			func(context.Context, TurnInfo, bool) func(string, int) (int, bool) {
+				return func(kind string, order int) (int, bool) {
+					switch kind {
+					case "skills":
+						return order, false
+					case "agents":
+						return NoticeOrderEnvironment - 1, true
+					}
+					return order, true
+				}
+			},
+		},
+	}
+	got := gateNotices(context.Background(), hooks, TurnInfo{}, true)
+	var kinds []string
+	for _, n := range got {
+		kinds = append(kinds, n.Kind)
+	}
+	if s := strings.Join(kinds, " "); s != "env agents date" {
+		t.Fatalf("kept %q", s)
+	}
+	if got[1].Order != NoticeOrderEnvironment-1 {
+		t.Fatalf("agents order %d", got[1].Order)
+	}
+	if len(sawPost) != 1 || !sawPost[0] {
+		t.Fatalf("afterCompaction not passed: %v", sawPost)
+	}
+	if len(built) != 0 {
+		t.Fatalf("a notice was built by the gate: %v", built)
+	}
+	if hooks.Notices[1].Order != NoticeOrderAgents {
+		t.Fatal("the registered notice was changed")
+	}
+	merged := (&Hooks{}).Merge(hooks)
+	if len(merged.NoticeGates) != 2 {
+		t.Fatalf("Merge dropped the gates: %d", len(merged.NoticeGates))
+	}
+}
+
+// OWN-022: the bare system prompt (Claude Code 2.1.341 with --bare or
+// CLAUDE_CODE_SIMPLE=1, captures cc-2.1.341/disable-attachments): the
+// identity line, then "CWD: …\nDate: …"; the user's text and the
+// appended text follow; the default prompt and the context sections are
+// not sent.
+func TestBareSystemPrompt(t *testing.T) {
+	place := "CWD: /work\nDate: 2026-12-13"
+	sections := []SystemPart{{Kind: "memory", Text: "MEMORY"}, {Kind: "system", Text: "SECTION"}}
+	system, parts, blocks := systemPrompt(promptSpec{identity: "ID", bare: true, place: place, static: []string{"STATIC"}}, sections)
+	if want := "ID\n" + place; system != want {
+		t.Fatalf("system %q, want %q", system, want)
+	}
+	if len(parts) != 1 || parts[0].Text != system {
+		t.Fatalf("parts %+v", parts)
+	}
+	if len(blocks) != 2 || blocks[0].Text != "ID" || blocks[1].Text != "\n"+place {
+		t.Fatalf("blocks %+v", blocks)
+	}
+	system, _, _ = systemPrompt(promptSpec{identity: "ID", bare: true, place: place, user: "USER\n", appendix: "APPENDED"}, sections)
+	if want := "ID\n" + place + "\n\nUSER\n\nAPPENDED"; system != want {
+		t.Fatalf("system %q, want %q", system, want)
+	}
+	// Without the place (ExcludeDynamic) only the identity line is left.
+	if system, _, _ = systemPrompt(promptSpec{identity: "ID", bare: true}, sections); system != "ID" {
+		t.Fatalf("system %q", system)
+	}
+	// A replaced prompt and a subagent's prompt are not bare.
+	if system, _, _ = systemPrompt(promptSpec{identity: "ID", bare: true, place: place, replace: true, user: "MINE"}, nil); strings.Contains(system, "CWD:") {
+		t.Fatalf("replaced prompt: %q", system)
+	}
+	if system, _, _ = systemPrompt(promptSpec{identity: "ID", bare: true, place: place, subagent: true, user: "AGENT"}, nil); strings.Contains(system, "CWD:") {
+		t.Fatalf("subagent prompt: %q", system)
+	}
+}

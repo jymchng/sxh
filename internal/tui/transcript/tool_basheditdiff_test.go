@@ -1,6 +1,7 @@
 package transcript
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -152,6 +153,56 @@ func TestBashEditDiffMoreFilesAndGitStep(t *testing.T) {
 	}
 	if strings.Contains(scr, "+2 more") || strings.Count(scr, "convenience view") != 3 {
 		t.Fatalf("detailed view:\n%s", scr)
+	}
+}
+
+// OWN-022: the bashEditDiff values the daemon sets for a skipped git
+// command and for commands that shared the repository (the texts
+// internal/application's TestEditDiffSkippedAndShared checks byte for
+// byte) reach the transcript with those fields and draw Claude Code's
+// notes.
+func TestBashEditDiffDaemonSharedSkipped(t *testing.T) {
+	const (
+		skipped     = `{"files":[],"moreFiles":0,"skipped":true}`
+		sharedEmpty = `{"files":[],"moreFiles":0,"shared":true}`
+		sharedDiff  = `{"files":[{"filePath":"/home/dev/src/calc/b.txt","hunks":[{"oldStart":0,"oldLines":0,"newStart":1,"newLines":1,"lines":["+new"]}],"created":true}],"moreFiles":0,"changedFiles":["/home/dev/src/calc/b.txt"],"changedLines":[{"added":1,"removed":0}],"createdFiles":["/home/dev/src/calc/b.txt"],"shared":true}`
+	)
+	for _, raw := range []string{skipped, sharedEmpty, sharedDiff} {
+		var d shellData
+		if err := json.Unmarshal([]byte(`{"bashEditDiff":`+raw+`}`), &d); err != nil || d.EditDiff == nil {
+			t.Fatalf("decode %s: %v", raw, err)
+		}
+		if d.EditDiff.Skipped != strings.Contains(raw, `"skipped":true`) || d.EditDiff.Shared != strings.Contains(raw, `"shared":true`) {
+			t.Fatalf("decoded %+v from %s", d.EditDiff, raw)
+		}
+	}
+	asMap := func(raw string) map[string]any {
+		var m map[string]any
+		if err := json.Unmarshal([]byte(raw), &m); err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	m := New()
+	f := newFx(t).withModel(m)
+	f.startTurn("T1", "go")
+	bashWithDiff(f, "T1", "c1", "git checkout .", "Updated 1 path from the index\n", asMap(skipped))
+	bashWithDiff(f, "T1", "c2", "sleep 1", "", asMap(sharedEmpty))
+	bashWithDiff(f, "T1", "c3", "echo new > b.txt", "", asMap(sharedDiff))
+	f.assistant("T1", "Done.")
+	f.finish("T1", state.TurnCompleted, "")
+	o := opts()
+	o.Now = f.at
+	scr := trimRows(screenText(m, f.s, 100, 60, o))
+	const note = "  ⎿  (another command ran in this repository at the same time; a change made by either may show\n     under either result)\n"
+	for _, want := range []string{
+		"● Bash(git checkout .)\n  ⎿  Updated 1 path from the index\n  ⎿  (file diff skipped for this git command)\n",
+		"● Bash(sleep 1)\n" + note,
+		"● Bash(echo new > b.txt)\n  ⎿  Created b.txt +1\n      1 +new\n" + note,
+	} {
+		if !strings.Contains(scr, want) {
+			t.Fatalf("missing %q in:\n%s", want, scr)
+		}
 	}
 }
 

@@ -1,0 +1,24 @@
+{
+ "tools": [
+  "Bash",
+  "Edit",
+  "Read"
+ ],
+ "system": [
+  "x-anthropic-billing-header: cc_version=2.1.341.373; cc_entrypoint=sdk-cli;",
+  "You are a Claude agent, built on Anthropic's Claude Agent SDK.",
+  "CWD: /tmp/probe/bare/ws\nDate: 2026-12-13"
+ ],
+ "messages": [
+  {
+   "role": "user",
+   "content": [
+    "say hi"
+   ]
+  },
+  {
+   "role": "system",
+   "content": []
+  }
+ ]
+}

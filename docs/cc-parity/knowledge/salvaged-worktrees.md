@@ -484,12 +484,12 @@ Recorded in `REQUIREMENTS.md` (OWN-011, OWN-014). The rule followed is "follow C
 **Port status (integration owner):**
 - **Merged in f4b2d1fe** (worktree-agent-salvport-daemon): P2, P4, P5, P8, P9, and the `ResolveBaseRef` part of P10.
 - **Still open from those:**
-  - P8: under `CLAUDE_CODE_DISABLE_ATTACHMENTS`, Claude Code also leaves out most other per-turn notices (plan, todo and task reminders, changed files, nested memory, diagnostics, output style); sxh gates only the SendMessage move and `@` mentions. The status is partial in 16-env-vars.md.
+  - P8: closed 2026-12-13 (OWN-022, worktree-agent-fu-daemon). Under `CLAUDE_CODE_DISABLE_ATTACHMENTS` sxh sends Claude Code's short list of notices (agent types, environment, model, output style, language) and skips the rest; in simple mode (`CLAUDE_CODE_SIMPLE`, `--bare`) it sends none and uses the bare system prompt. The facts and the function map are in 16-env-vars.md; live captures in captures/cc-2.1.341/disable-attachments.
   - P2: no tests/tui scenario yet.
 - **Merged in 58109ed2** (worktree-agent-salvport-tui): P1, P3, P6, P7, the TUI parts of P10, and the P9 notice for `hook.rewake_held`. All of P1–P10 are ported.
 - **Open after the TUI merge:**
   - Teammate plan rows (`Plan submitted for team lead approval`): the daemon makes no teammate plan submission yet.
-  - bashEditDiff `shared` and `skipped`: the daemon never sets them; the TUI draws them when they are set.
+  - bashEditDiff `shared` and `skipped`: closed 2026-12-13 (OWN-022, worktree-agent-fu-daemon). The daemon sets both as Claude Code does (03-tools.md); it keeps its 300000-tracked-files limit, which terminal Claude Code does not have.
 
 **Drop** (recorded here; the worktree is removed, and the remote branch stays as history):
 - **bg3f-b `started_foreground` persistence (migration 0054):** dropped. Claude Code has no daemon restart, and the flag is kept in memory.

@@ -443,7 +443,9 @@ changed, the result data and the `tool_result` item carry:
   "changedFiles": ["/abs/a.txt"],
   "changedLines": [{"added": 2, "removed": 1}],
   "createdFiles": [], "deletedFiles": [],
-  "unavailable": true
+  "unavailable": true,
+  "shared": true,
+  "skipped": true
 }
 ```
 
@@ -455,6 +457,25 @@ says the tree could not be snapshotted (no `files` then); a repository
 tracking more than 300000 files is not diffed. The diff is for clients and
 for PostToolUse hooks (`tool_response.bashEditDiff`); the model does not see
 it.
+
+Three cases follow Claude Code 2.1.337:
+
+- `skipped`: the whole command is one plain git command that moves the
+  working tree (`git`, optionally after `sudo`, then `checkout`, `switch`,
+  `stash`, `pull`, `merge`, `rebase`, `reset`, `restore`, `clean`,
+  `cherry-pick` or `revert`, then at most 16 arguments that start with a
+  letter, a digit or one of `._/@~^`). No snapshot is taken and the result
+  carries `{"files": [], "moreFiles": 0, "skipped": true}`; a failed one
+  carries no `bashEditDiff`. A git step inside a longer command, or one
+  with an option (`git checkout -b x`), is diffed as any command.
+- `shared`: another diffed foreground `Bash` call ran in the same
+  repository while this one did, so a change made by either may be in
+  either diff. Both results carry `"shared": true`, with their diff or,
+  when the call saw no change, as `{"files": [], "moreFiles": 0,
+  "shared": true}`. A skipped command counts as running but is never
+  marked itself.
+- A command moved to the background, and one that was interrupted, carry
+  no `bashEditDiff`.
 
 Enablement, as Claude Code's: the environment variable
 `CLAUDE_CODE_BASH_EDIT_DIFF` (true or false) wins; a `false` in any settings
