@@ -240,6 +240,17 @@ func (m *Module) deferActive(ctx context.Context, info agent.TurnInfo, deferrabl
 	return float64(chars) >= threshold
 }
 
+// toolSearchOn reports whether tool search is on for a model: the model
+// takes it and the mode is not "off" (ENABLE_TOOL_SEARCH=false). A
+// denied ToolSearch tool is off too: the caller sees no such tool.
+func (m *Module) toolSearchOn(model string) bool {
+	if !toolSearchModelSupported(model) {
+		return false
+	}
+	mode, _, _ := m.cfg.MCP.ToolSearchMode()
+	return mode != "off"
+}
+
 // toolSearchUnset reports whether neither ENABLE_TOOL_SEARCH nor the
 // setting chose a tool search mode (Claude Code's Ojt).
 func (m *Module) toolSearchUnset() bool {
@@ -315,6 +326,12 @@ func (m *Module) filterDeferred(ctx context.Context, info agent.TurnInfo, defs [
 		case deferrable(d):
 			candidates = append(candidates, d)
 		}
+	}
+	if hasSearch && m.toolSearchOn(info.Model) {
+		// Claude Code offers WaitForMcpServers only when tool search is
+		// off for the model (2.1.346, probed): with it on, a server
+		// that connects late is found through ToolSearch.
+		defs = dropNamed(defs, WaitForMcpServersName)
 	}
 	if !hasSearch || len(candidates) == 0 || !m.deferActive(ctx, info, candidates) {
 		m.search.setDeferred(info.SessionID, nil, nil)
