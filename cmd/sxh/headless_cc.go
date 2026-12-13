@@ -5,6 +5,7 @@ import (
 	"crypto/sha1"
 	"encoding/json"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/envx"
 	"net/url"
 	"sort"
 	"strconv"
@@ -248,6 +249,46 @@ type ccDenial struct {
 	ToolName  string          `json:"tool_name"`
 	ToolUseID string          `json:"tool_use_id"`
 	ToolInput json.RawMessage `json:"tool_input"`
+	// AutoModeUnchecked: auto mode refused the call without a safety
+	// check (it was not judged unsafe): "no_check_in_session" when the
+	// session has no classifier model, "no_verdict" when the check gave
+	// no usable answer.
+	AutoModeUnchecked string `json:"auto_mode_unchecked,omitempty"`
+}
+
+// uncheckedError is Claude Code 2.1.337's error for a result whose
+// permission_denials hold calls auto mode could not check (MO): "" when
+// there are none or CLAUDE_CODE_DISABLE_UNCHECKED_ACTIONS_ERROR is set.
+func uncheckedError(denials []ccDenial) string {
+	if v, _ := envx.Lookup("CLAUDE_CODE_DISABLE_UNCHECKED_ACTIONS_ERROR"); v != "" {
+		return ""
+	}
+	var order []string
+	count := map[string]int{}
+	noCheck := false
+	for _, d := range denials {
+		if d.AutoModeUnchecked == "" {
+			continue
+		}
+		if count[d.ToolName] == 0 {
+			order = append(order, d.ToolName)
+		}
+		count[d.ToolName]++
+		noCheck = noCheck || d.AutoModeUnchecked == "no_check_in_session"
+	}
+	if len(order) == 0 {
+		return ""
+	}
+	for i, name := range order {
+		if n := count[name]; n > 1 {
+			order[i] = fmt.Sprintf("%s (%d calls)", name, n)
+		}
+	}
+	retry := "try again or "
+	if noCheck {
+		retry = ""
+	}
+	return "Auto mode could not check some actions sxh tried, so they did not run: " + strings.Join(order, ", ") + ". To run them, " + retry + "use another permission mode. [auto_mode_unchecked]"
 }
 
 func newCCOut(sid string) *ccOut {
@@ -700,10 +741,14 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 		}
 	case "permission.blocked":
 		var p struct {
-			CallID  string `json:"call_id"`
-			Tool    string `json:"tool"`
-			Reason  string `json:"reason"`
-			Message string `json:"message"`
+			CallID     string `json:"call_id"`
+			Tool       string `json:"tool"`
+			Reason     string `json:"reason"`
+			Message    string `json:"message"`
+			Classifier *struct {
+				Unavailable bool   `json:"unavailable"`
+				Model       string `json:"model"`
+			} `json:"classifier"`
 		}
 		if e.Decode(&p) != nil {
 			return
@@ -712,6 +757,20 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 			p.Message = p.Reason
 		}
 		r.ccDenied(s, p.CallID, p.Tool, p.Message, e)
+		if c := p.Classifier; c != nil && c.Unavailable && r.cc != nil {
+			// Auto mode gave no verdict (docs/protocol/permissions.md:
+			// classifier {unavailable: true}); without a model the
+			// session has no check at all.
+			kind := "no_verdict"
+			if c.Model == "" {
+				kind = "no_check_in_session"
+			}
+			for i := range r.cc.denials {
+				if r.cc.denials[i].ToolUseID == p.CallID {
+					r.cc.denials[i].AutoModeUnchecked = kind
+				}
+			}
+		}
 	case "provider.retrying":
 		var p struct {
 			Attempt int    `json:"attempt"`

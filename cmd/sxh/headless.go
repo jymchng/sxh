@@ -574,19 +574,30 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 			return exitError
 		}
 	}
+	// unchecked: the turn's calls auto mode could not check (Claude Code
+	// 2.1.337: the result is marked an error, stderr gets the reason
+	// unless the output is stream-json, and the run exits 1).
+	unchecked := ""
 	finish := func(subtype string, pending []headlessApproval, reason string) {
+		if subtype == "success" && r.cc != nil {
+			unchecked = uncheckedError(r.cc.denials)
+		}
 		if structured {
 			res := r.result(context.Background(), s, turn.ID, subtype, start, before)
 			res.PendingApprovals = pending
 			if reason != "" && res.Terminal != "api_error" {
 				res.Errors = []string{reason}
 			}
+			if unchecked != "" {
+				res.IsError = true
+				res.Errors = append(res.Errors, unchecked)
+			}
 			r.finishCC(res)
 			if subtype == "success" {
 				r.promptSuggestion(ctx)
 			}
 		}
-		if r.waitBackground && subtype == "success" {
+		if r.waitBackground && subtype == "success" && unchecked == "" {
 			return // the run waits for the background work (bgWait)
 		}
 		if note := backgroundNote(s, r.sid); note != "" {
@@ -763,6 +774,12 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 				}
 				finish("success", nil, "")
 				results++
+				if unchecked != "" {
+					if r.format != formatStreamJSON {
+						fmt.Fprintln(r.errw, "Error: "+unchecked)
+					}
+					return exitError
+				}
 				if !r.waitBackground {
 					return exitOK
 				}

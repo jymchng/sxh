@@ -205,3 +205,64 @@ func TestBackgroundWaitCeilingHonoursDeadline(t *testing.T) {
 		t.Error("the ceiling did not end the wait for a command past its limit")
 	}
 }
+
+// HEAD (knowledge 15:125): a call auto mode refused without a verdict is
+// a permission_denials entry with auto_mode_unchecked; the result is
+// marked an error with Claude Code's reason, stderr repeats it (not in
+// stream-json) and the run exits 1.
+func TestHeadlessAutoModeUnchecked(t *testing.T) {
+	for _, c := range []struct{ format, model, kind, retry string }{
+		{formatJSON, "claude-x", "no_verdict", "try again or "},
+		{"", "", "no_check_in_session", ""},
+		{formatStreamJSON, "claude-x", "no_verdict", "try again or "},
+	} {
+		f := daemonlink.NewFake()
+		f.Snap = state.Snapshot{Session: state.SessionInfo{ID: "ses-1"}}
+		var out, errw bytes.Buffer
+		r := headlessRun{link: f, sid: "ses-1", out: &out, errw: &errw, format: c.format, cc: newCCOut("ses-1"), waitBackground: true}
+		done := make(chan int, 1)
+		go func() { done <- r.run(context.Background(), "do it", make(chan os.Signal)) }()
+		for len(f.CallsTo("turn.submit")) == 0 || !f.Streaming() {
+			time.Sleep(time.Millisecond)
+		}
+		started := f.Event("turn.started", map[string]any{"turn_id": "turn-1"})
+		started.Turn = &state.Turn{ID: "turn-1", SessionID: "ses-1", Status: state.TurnRunning}
+		call := f.Event("message.created", map[string]any{"item_id": "it-c1", "turn_id": "turn-1", "type": state.ItemToolCall})
+		call.Item = &state.Item{ID: "it-c1", SessionID: "ses-1", TurnID: "turn-1", Type: state.ItemToolCall, Seq: call.Sequence,
+			Content: []byte(`{"call_id":"c1","name":"Bash","arguments":{"command":"make deploy"}}`)}
+		completed := f.Event("turn.completed", map[string]any{"turn_id": "turn-1"})
+		completed.Turn = &state.Turn{ID: "turn-1", SessionID: "ses-1", Status: state.TurnCompleted}
+		f.Emit(started, call, f.Event("permission.blocked", map[string]any{"turn_id": "turn-1", "call_id": "c1", "tool": "Bash", "source": "classifier",
+			"reason": "no usable answer", "classifier": map[string]any{"unavailable": true, "model": c.model}}), completed)
+		var code int
+		select {
+		case code = <-done:
+		case <-time.After(10 * time.Second):
+			t.Fatalf("%q: the run did not end", c.format)
+		}
+		want := "Auto mode could not check some actions sxh tried, so they did not run: Bash. To run them, " + c.retry + "use another permission mode. [auto_mode_unchecked]"
+		if code != exitError {
+			t.Errorf("%q: code %d", c.format, code)
+		}
+		if got := strings.Contains(errw.String(), "Error: "+want); got != (c.format != formatStreamJSON) {
+			t.Errorf("%q: stderr %q", c.format, errw.String())
+		}
+		if c.format == "" {
+			continue
+		}
+		lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+		var res struct {
+			IsError bool       `json:"is_error"`
+			Subtype string     `json:"subtype"`
+			Errors  []string   `json:"errors"`
+			Denials []ccDenial `json:"permission_denials"`
+		}
+		if err := json.Unmarshal([]byte(lines[len(lines)-1]), &res); err != nil {
+			t.Fatalf("%q: %v: %s", c.format, err, out.String())
+		}
+		if !res.IsError || res.Subtype != "success" || len(res.Errors) != 1 || res.Errors[0] != want ||
+			len(res.Denials) != 1 || res.Denials[0].AutoModeUnchecked != c.kind || res.Denials[0].ToolName != "Bash" {
+			t.Errorf("%q: result %+v", c.format, res)
+		}
+	}
+}

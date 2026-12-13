@@ -84,7 +84,7 @@ type launchFlags struct {
 	// mcpSkipped are the --mcp-config entries left out because they are
 	// not valid (print mode's init mcp_server_errors).
 	mcpSkipped []mcpSkip
-	strictMCP bool
+	strictMCP  bool
 	// nonInteractive: a -p run, which nobody watches. The session gets
 	// mcp_non_interactive, so the project's .mcp.json servers still
 	// waiting for approval are used without asking, as in Claude Code.
