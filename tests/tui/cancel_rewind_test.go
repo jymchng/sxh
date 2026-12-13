@@ -33,10 +33,12 @@ func TestEscBeforeOutputRestoresPrompt(t *testing.T) {
 		term.Checkpoint("stalled")
 
 		term.Send(harness.KeyEsc)
-		s = waitIdle(term)
-		// The prompt is back in the composer, once, and nowhere else.
+		// The prompt is back in the composer, once, and nowhere else. (A
+		// composer with text hides "? for shortcuts", so the idle state
+		// is the missing interrupt hint.)
 		s = term.WaitFor(func(s harness.Screen) bool {
-			return s.Count(marker) == 1 && s.Row(marker) == s.LastRow(promptGlyph) && s.Row(promptGlyph) == s.LastRow(promptGlyph)
+			return !s.Contains(hintInterrupt) && s.Count(marker) == 1 &&
+				s.Row(marker) == s.LastRow(promptGlyph) && s.Row(promptGlyph) == s.LastRow(promptGlyph)
 		})
 		term.Checkpoint("restored")
 		if s.ContainsFlat("never-shown-stall-marker") {
