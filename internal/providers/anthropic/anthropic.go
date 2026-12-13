@@ -1106,6 +1106,10 @@ type wireUsage struct {
 		Ephemeral5m int64 `json:"ephemeral_5m_input_tokens"`
 		Ephemeral1h int64 `json:"ephemeral_1h_input_tokens"`
 	} `json:"cache_creation"`
+	// ServerToolUse counts the server tools the request ran.
+	ServerToolUse *struct {
+		WebSearchRequests int64 `json:"web_search_requests"`
+	} `json:"server_tool_use"`
 }
 
 // merge applies non-zero figures of a cumulative usage report. Anthropic

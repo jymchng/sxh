@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/tools/ccdefs"
 )
 
@@ -187,6 +188,11 @@ type SearchOutcome struct {
 	Items           []SearchItem
 	DurationSeconds float64
 	SearchCount     int
+	// Usage is the usage of the model request that ran the search (nil
+	// for a search API); its WebSearchRequests is at least SearchCount.
+	Usage *providers.Usage
+	// Model is the model of that request.
+	Model string
 }
 
 // SearchResultText is the tool result the model reads (Claude Code's

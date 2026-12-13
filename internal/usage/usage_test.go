@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/protocol/dto"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
 )
@@ -185,6 +186,27 @@ func TestEnrichEventPayload(t *testing.T) {
 	recs, err := sqlite.UsageRepo{}.ListBySessionTx(ctx, db.SQL(), "s1")
 	if err != nil || len(recs) != 2 || recs[0].StopReason != "end_turn" || recs[1].Iteration != 2 || recs[1].Priced {
 		t.Fatalf("records: %+v %v", recs, err)
+	}
+	// Fact 15:7: a WebSearch side request adds its searches to the
+	// totals and to its model's row.
+	p3 := map[string]any{
+		"turn_id": "t1", "iteration": 0, "provider": "gw", "model": "priced",
+		"input_tokens": int64(10), "output_tokens": int64(1), "web_search_requests": int64(3), "purpose": "web_search",
+	}
+	if err := s.EnrichEvent(ctx, db.SQL(), "s1", p3); err != nil {
+		t.Fatal(err)
+	}
+	if tot := p3["session_totals"].(dto.UsageTotals); tot.WebSearchRequests != 3 || tot.Requests != 3 {
+		t.Fatalf("session_totals: %+v", tot)
+	}
+	rep, err := s.Session(ctx, "s1", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range rep.ByModel {
+		if want := map[string]int64{"priced": 3, "other": 0}[m.Model]; m.WebSearchRequests != want {
+			t.Fatalf("by_model %s: %d searches", m.Model, m.WebSearchRequests)
+		}
 	}
 }
 

@@ -30,6 +30,9 @@ type UsageRecord struct {
 	CostMicroUSD int64
 	StopReason   string
 	CreatedAt    time.Time
+	// WebSearchRequests counts the web searches the provider ran for
+	// the call (migration 0055).
+	WebSearchRequests int64
 	// Attribution says what the call worked for (migration 0046).
 	Attribution UsageAttribution
 }
@@ -71,6 +74,8 @@ type UsageTotals struct {
 	APIMS            int64
 	Requests         int64
 	PricedRequests   int64
+	// WebSearchRequests sums the provider-side web searches.
+	WebSearchRequests int64
 }
 
 // UsageByModel is one (provider, model) aggregate.
@@ -131,12 +136,12 @@ func (UsageRepo) InsertTx(ctx context.Context, r Runner, u *UsageRecord) error {
 		(id, session_id, turn_id, iteration, provider, model, input_tokens, output_tokens,
 		 cache_read_tokens, cache_write_tokens, duration_ms, priced, cost_micro_usd, stop_reason, created_at,
 		 agent_type, skill, plugin, mcp_server, schedule_id, effort, subagent, workflow,
-		 always_on_tokens, large_tool_result_tokens)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		 always_on_tokens, large_tool_result_tokens, web_search_requests)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		u.ID, u.SessionID, u.TurnID, u.Iteration, u.Provider, u.Model, u.InputTokens, u.OutputTokens,
 		u.CacheReadTokens, u.CacheWriteTokens, u.DurationMS, priced, u.CostMicroUSD, u.StopReason, nano(u.CreatedAt),
 		a.AgentType, a.Skill, a.Plugin, a.MCPServer, a.ScheduleID, a.Effort, boolInt(a.Subagent), boolInt(a.Workflow),
-		a.AlwaysOnTokens, a.LargeToolResultTokens)
+		a.AlwaysOnTokens, a.LargeToolResultTokens, u.WebSearchRequests)
 	if err != nil {
 		return fmt.Errorf("sqlite: insert usage record: %w", err)
 	}
@@ -146,11 +151,11 @@ func (UsageRepo) InsertTx(ctx context.Context, r Runner, u *UsageRecord) error {
 const usageSums = `COALESCE(SUM(input_tokens),0), COALESCE(SUM(output_tokens),0),
 	COALESCE(SUM(cache_read_tokens),0), COALESCE(SUM(cache_write_tokens),0),
 	COALESCE(SUM(CASE WHEN priced=1 THEN cost_micro_usd ELSE 0 END),0),
-	COALESCE(SUM(duration_ms),0), COUNT(*), COALESCE(SUM(priced),0)`
+	COALESCE(SUM(duration_ms),0), COUNT(*), COALESCE(SUM(priced),0), COALESCE(SUM(web_search_requests),0)`
 
 func (t *UsageTotals) dest() []any {
 	return []any{&t.InputTokens, &t.OutputTokens, &t.CacheReadTokens, &t.CacheWriteTokens,
-		&t.CostMicroUSD, &t.APIMS, &t.Requests, &t.PricedRequests}
+		&t.CostMicroUSD, &t.APIMS, &t.Requests, &t.PricedRequests, &t.WebSearchRequests}
 }
 
 // sessionFilter renders "session_id IN (?,...)"; an empty list matches

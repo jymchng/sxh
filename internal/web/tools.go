@@ -225,6 +225,9 @@ type SearchTool struct {
 	Budget    *Budget
 	SessionID string
 	Now       func() time.Time
+	// Searched, when set, is told of every search a model request ran
+	// (o.Usage is set): the caller records its usage.
+	Searched func(ctx context.Context, o SearchOutcome)
 }
 
 type searchInput struct {
@@ -300,6 +303,9 @@ func (t *SearchTool) Execute(ctx context.Context, input json.RawMessage) (tools.
 	}
 	o.Query = in.Query
 	o.DurationSeconds = now().Sub(start).Seconds()
+	if t.Searched != nil && o.Usage != nil {
+		t.Searched(ctx, o)
+	}
 	return t.result(o), nil
 }
 

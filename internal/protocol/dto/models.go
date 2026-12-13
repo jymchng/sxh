@@ -210,6 +210,10 @@ type UsageTotals struct {
 	UnpricedRequests int64  `json:"unpriced_requests,omitempty"`
 	APIMS            int64  `json:"api_ms"`
 	Requests         int64  `json:"requests"`
+	// WebSearchRequests counts the web searches the providers ran for
+	// the requests (Claude Code's modelUsage.webSearchRequests; feature
+	// "usage_web_search").
+	WebSearchRequests int64 `json:"web_search_requests,omitempty"`
 }
 
 // ModelUsage is one (provider, model) aggregate.

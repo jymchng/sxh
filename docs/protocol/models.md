@@ -281,6 +281,7 @@ does not list `xhigh`.
 | `unpriced_requests` | requests without a price list (omitted when 0) |
 | `api_ms` | time spent in model calls (request to end of stream, successful attempt) |
 | `requests` | completed model calls that reported usage |
+| `web_search_requests` | web searches the providers ran for those calls (the WebSearch side requests; Anthropic `usage.server_tool_use.web_search_requests`, at least one per search); omitted when 0; feature `usage_web_search` |
 
 Each `by_model[]` row also carries its **cost basis** (SESS-27):
 `cost_basis` is `configured` (every request priced from the config price
@@ -454,7 +455,7 @@ The figures come from this daemon's own records: nothing is fetched.
 
 | Type | Kind | Payload |
 |---|---|---|
-| `usage.recorded` | durable | core fields `{turn_id, item_id, iteration, provider, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cache_write_1h_tokens?, duration_ms, stop_reason}` (`cache_write_1h_tokens`: the part of `cache_write_tokens` written with the one-hour lifetime, Anthropic `cache_creation.ephemeral_1h_input_tokens`; feature `prompt_cache`) plus `priced`, `cost_micro_usd` (priced calls only), `session_totals` (`UsageTotals` of the session including this call; children excluded), `prompt_cache` (feature `prompt_cache_state`) and `rate_limits` (feature `rate_limits`) |
+| `usage.recorded` | durable | core fields `{turn_id, item_id, iteration, provider, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cache_write_1h_tokens?, duration_ms, stop_reason}` (`cache_write_1h_tokens`: the part of `cache_write_tokens` written with the one-hour lifetime, Anthropic `cache_creation.ephemeral_1h_input_tokens`; feature `prompt_cache`), `web_search_requests?` (the web searches the provider ran for the request, on the `purpose: "web_search"` record of a WebSearch side request; feature `usage_web_search`) plus `priced`, `cost_micro_usd` (priced calls only), `session_totals` (`UsageTotals` of the session including this call; children excluded), `prompt_cache` (feature `prompt_cache_state`) and `rate_limits` (feature `rate_limits`) |
 | `model.fallback` | durable | `{turn_id, iteration, from: {provider, model}, to: {provider, model}, reason, error_kind, fallback_reason, notice}` |
 
 - `usage.recorded` is emitted once per model call that reported usage.

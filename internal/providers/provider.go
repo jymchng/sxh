@@ -278,6 +278,10 @@ type Usage struct {
 	// one-hour lifetime (Anthropic cache_creation.ephemeral_1h_input_tokens),
 	// which costs twice the input price instead of 1.25 times.
 	CacheWrite1hTokens int64
+	// WebSearchRequests counts the web searches the provider ran for
+	// the request (Anthropic usage.server_tool_use.web_search_requests):
+	// Claude Code's modelUsage.webSearchRequests.
+	WebSearchRequests int64
 }
 
 // IsZero reports whether no figure was reported at all.

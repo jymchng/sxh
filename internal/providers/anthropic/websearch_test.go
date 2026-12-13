@@ -28,7 +28,7 @@ func TestWebSearchServerTool(t *testing.T) {
  {"type":"server_tool_use","id":"srvtoolu_2","name":"web_search","input":{"query":"x"}},
  {"type":"web_search_tool_result","tool_use_id":"srvtoolu_2","content":{"type":"web_search_tool_result_error","error_code":"max_uses_exceeded"}},
  {"type":"text","text":"Go 1.25 is out."}],
- "usage":{"input_tokens":10,"output_tokens":5}}`)
+ "usage":{"input_tokens":10,"output_tokens":5,"server_tool_use":{"web_search_requests":2}}}`)
 	}))
 	defer srv.Close()
 	a := New(Options{BaseURL: srv.URL, APIKey: "ak", Model: "claude-test", Client: srv.Client()})
@@ -50,5 +50,9 @@ func TestWebSearchServerTool(t *testing.T) {
 	if len(b) != 5 || b[0].Query != "go 1.25" || len(b[1].Hits) != 1 || b[1].Hits[0].URL != "https://go.dev/blog/go1.25" ||
 		b[3].ErrorCode != "max_uses_exceeded" || b[4].Text != "Go 1.25 is out." || resp.Usage.InputTokens != 10 {
 		t.Fatalf("blocks %+v", b)
+	}
+	// Fact 15:7: the searches the server ran are counted.
+	if resp.Usage.WebSearchRequests != 2 {
+		t.Fatalf("web search requests = %d", resp.Usage.WebSearchRequests)
 	}
 }

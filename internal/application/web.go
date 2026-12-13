@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/netx"
 	"github.com/sxh-io/sxh/internal/permissions"
@@ -136,9 +137,41 @@ func (m *WebModule) toolProvider(_ *workspace.Workspace, info builtin.SessionInf
 		return out, nil
 	}
 	if searcher := m.searcher(sess, lookup); searcher != nil {
-		out = append(out, &web.SearchTool{Searcher: searcher, Budget: m.budget, SessionID: info.SessionID})
+		out = append(out, &web.SearchTool{Searcher: searcher, Budget: m.budget, SessionID: info.SessionID,
+			Searched: m.recordSearch(sess, info.TurnID)})
 	}
 	return out, nil
+}
+
+// UsagePurposeWebSearch marks the usage.recorded event of a WebSearch
+// side request (payload "purpose").
+const UsagePurposeWebSearch = "web_search"
+
+// recordSearch records the usage of a search a model request ran: its
+// tokens and the number of searches (Claude Code's
+// modelUsage.webSearchRequests, fact 15:7).
+func (m *WebModule) recordSearch(sess *session.Session, turnID string) func(context.Context, web.SearchOutcome) {
+	return func(ctx context.Context, o web.SearchOutcome) {
+		u := o.Usage
+		if u == nil || (u.IsZero() && u.WebSearchRequests == 0) {
+			return
+		}
+		c := m.s.cfg.Web.Search
+		_, provName, model, err := m.webModel(sess.ID, c.Provider, c.Model)
+		if err != nil {
+			return
+		}
+		if o.Model != "" {
+			model = o.Model
+		}
+		_ = m.s.Events().Durable(context.WithoutCancel(ctx), sess.ID, event.UsageRecorded, map[string]any{
+			"turn_id": turnID, "iteration": 0, "provider": provName, "model": model,
+			"input_tokens": u.InputTokens, "output_tokens": u.OutputTokens,
+			"cache_read_tokens": u.CacheReadTokens, "cache_write_tokens": u.CacheWriteTokens, "cache_write_1h_tokens": u.CacheWrite1hTokens,
+			"web_search_requests": u.WebSearchRequests,
+			"duration_ms":         int64(o.DurationSeconds * 1000), "stop_reason": "", "purpose": UsagePurposeWebSearch,
+		})
+	}
 }
 
 func (m *WebModule) fetcher(lookup netx.Lookup, sessionID string) *web.Fetcher {

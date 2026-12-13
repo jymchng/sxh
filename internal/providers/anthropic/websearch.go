@@ -149,6 +149,9 @@ func parseWebSearch(raw []byte) (providers.WebSearchResponse, error) {
 			InputTokens: msg.Usage.InputTokens, OutputTokens: msg.Usage.OutputTokens,
 			CacheReadTokens: msg.Usage.CacheReadInputTokens, CacheWriteTokens: msg.Usage.CacheCreationInputTokens,
 		}
+		if msg.Usage.ServerToolUse != nil {
+			u.WebSearchRequests = msg.Usage.ServerToolUse.WebSearchRequests
+		}
 		out.Usage = &u
 	}
 	return out, nil
