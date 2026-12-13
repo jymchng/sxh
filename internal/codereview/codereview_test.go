@@ -298,3 +298,50 @@ func TestIncludeFlags(t *testing.T) {
 		}
 	}
 }
+
+// TestTargetReadInPlace: Claude Code 2.1.346 (D345-19) sends its
+// read-in-place section for every target that is not a pull or merge
+// request: a branch, a tag, a commit, a range or a path, with or
+// without --comment; not with --fix, not for a pull or merge request,
+// and not without a target. The Read deny note follows it only when
+// Read deny rules are in effect.
+func TestTargetReadInPlace(t *testing.T) {
+	for _, c := range []struct {
+		args, remote string
+		want         bool
+	}{
+		{"medium feature-x", "", true},
+		{"medium v1.2.0", "", true},
+		{"medium abc1234", "", true},
+		{"medium master..feature-x", "", true},
+		{"medium main...HEAD~3", "", true},
+		{"medium origin/release", "", true},
+		{"medium src/calc.go", "", true},
+		{"medium --comment feature-x", "", true},
+		{"medium v1.2.0", "gitlab.com", true},
+		{"high --fix feature-x", "", false},
+		{"medium 12", "", false},
+		{"medium https://github.com/acme/widgets/pull/7", "", false},
+		{"medium !7", "gitlab.com", false},
+		{"medium 7", "gitlab.com", false},
+		{"medium", "", false},
+	} {
+		got := Prompt(c.args, Env{Model: "claude-opus-5-5", Agent: true, RemoteHost: c.remote})
+		if strings.Contains(got, targetInPlace) != c.want {
+			t.Errorf("%q (remote %q): read-in-place section sent = %v, want %v", c.args, c.remote, !c.want, c.want)
+		}
+		if strings.Contains(got, "Read deny rules cover these paths") {
+			t.Errorf("%q: Read deny note without Read deny rules", c.args)
+		}
+		if c.want && !strings.Contains(got, "Review target: `"+strings.TrimPrefix(strings.TrimPrefix(c.args, "medium "), "--comment ")+"`\n\n"+targetInPlace) {
+			t.Errorf("%q: the section does not follow the Review target line", c.args)
+		}
+	}
+	got := Prompt("medium v1.2.0", Env{Model: "claude-opus-5-5", Agent: true, ReadDenyPaths: []string{"./secrets/**", `C:\keys`}})
+	if want := targetInPlace + "Read deny rules cover these paths, so do not read them through git either, and tell any subagent the same: \"./secrets/**\", \"C:\\\\keys\"\n\n"; !strings.Contains(got, want) {
+		t.Errorf("Read deny note missing or different:\n%s", got)
+	}
+	if got := Prompt("high --fix v1.2.0", Env{Model: "claude-opus-5-5", Agent: true, ReadDenyPaths: []string{"./secrets/**"}}); strings.Contains(got, "Read deny rules") {
+		t.Errorf("--fix: Read deny note without the section")
+	}
+}

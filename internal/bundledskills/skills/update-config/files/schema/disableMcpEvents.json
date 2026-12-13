@@ -1,0 +1,4 @@
+{
+  "description": "When true in managed settings, sxh subscribes to no MCP events, and a running subscription ends. On the Team and Enterprise plans MCP events are off unless an administrator sets it to false. In a user, project or local settings file it has no effect.",
+  "type": "boolean"
+}
