@@ -135,6 +135,9 @@ type Module struct {
 	// announced dedupes mcp.server_approval_required per session
 	// ("session\x00server\x00fingerprint").
 	announced map[string]bool
+	// pluginMCP is the plugin MCP server set in effect per snapshot key
+	// (reload_hold.go: the prompt-cache gate of /reload-plugins).
+	pluginMCP map[string]*pluginMCPState
 	// mcpWasConnected holds the MCP servers (workspace, name) whose last
 	// reported status was connected (the disconnect notice).
 	mcpWasConnected map[string]bool
@@ -539,6 +542,10 @@ type snapshot struct {
 	// Claude Code's "N errors during load" of /reload-plugins.
 	pluginErrors int
 
+	// held is set when the snapshot keeps the plugin MCP servers that
+	// were in effect instead of the ones on disk (reload_hold.go).
+	held *heldReload
+
 	// noShell is set in a session's view when disableSkillShellExecution
 	// is on (settings_policy.go).
 	noShell bool
@@ -708,6 +715,7 @@ func (m *Module) snapshotKeyed(ctx context.Context, wsPath, workspace string, se
 	}
 	snap := m.load(ctx, wsPath, sel)
 	snap.key = workspace
+	m.holdPluginMCP(workspace, snap) // the /reload-plugins prompt-cache gate
 	m.mu.Lock()
 	closed := m.closed
 	prev := m.snapshots[workspace]

@@ -41,6 +41,10 @@ var Features = []string{
 	// components (plugin_skills, plugin_hooks, plugin_mcp_servers,
 	// plugin_lsp_servers, plugin_errors) for /reload-plugins.
 	"reload_plugin_counts", "hooks_state", "plugin_uninstall",
+	// reload_cache_gate: extensions.reload takes hold_on_cache_impact
+	// and force, and answers held, cache_impact and warning (the
+	// prompt-cache gate of /reload-plugins).
+	"reload_cache_gate",
 	// plugin_marketplaces: plugin.install, plugin.update and
 	// plugin.marketplace.list/add/remove/update; plugin ids
 	// ("name@marketplace") in plugin.list, plugin.enable, plugin.disable
@@ -255,8 +259,14 @@ func routes(s *server.Server) []server.RouteSpec {
 			}
 			return m.HooksList(ctx, p.SessionID)
 		})},
-		{Method: methods.ExtensionsReload, Role: ctl, Session: server.SessionParam, Handler: handler(s, func(ctx context.Context, m *Module, p sessionP) (any, error) {
-			return m.Reload(ctx, p.SessionID)
+		{Method: methods.ExtensionsReload, Role: ctl, Session: server.SessionParam, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
+			SessionID string `json:"session_id"`
+			// HoldOnCacheImpact and Force: the prompt-cache gate of
+			// /reload-plugins (reload_hold.go).
+			HoldOnCacheImpact bool `json:"hold_on_cache_impact"`
+			Force             bool `json:"force"`
+		}) (any, error) {
+			return m.ReloadWith(ctx, p.SessionID, p.HoldOnCacheImpact, p.Force)
 		})},
 		{Method: methods.ExtensionsPreview, Transport: ctl, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
 			SessionID     string `json:"session_id"`

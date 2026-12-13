@@ -27,8 +27,10 @@ func ValidScope(s string) bool { return s == ScopeUser || s == ScopeProject || s
 
 // Settings keys.
 const (
-	KeyEnabledPlugins   = "enabledPlugins"
-	KeyExtraKnown       = "extraKnownMarketplaces"
+	KeyEnabledPlugins = "enabledPlugins"
+	KeyExtraKnown     = "extraKnownMarketplaces"
+	// keyExtraKnownAlias is read exactly as KeyExtraKnown.
+	keyExtraKnownAlias  = "additionalMarketplaces"
 	KeyStrictKnown      = "strictKnownMarketplaces"
 	KeyBlocked          = "blockedMarketplaces"
 	keyStrictKnownAlias = "allowedMarketplaces"
@@ -56,7 +58,7 @@ type Known struct {
 	LastUpdated     string `json:"lastUpdated"`
 	// AutoUpdate refreshes the marketplace and its plugins at start-up
 	// (off unless set; Claude Code turns it on only for its own
-	// marketplaces, which sxh does not add).
+	// marketplaces, which sxh does not add). See autoupdate.go.
 	AutoUpdate *bool `json:"autoUpdate,omitempty"`
 }
 

@@ -606,16 +606,34 @@ func (m *Module) notifyWorkspace(ctx context.Context, workspace, reason string) 
 
 // Reload implements extensions.reload: the workspace is rescanned now.
 func (m *Module) Reload(ctx context.Context, sessionID string) (dto.ExtReloadResult, error) {
+	return m.ReloadWith(ctx, sessionID, false, false)
+}
+
+// ReloadWith is Reload with the prompt-cache gate of /reload-plugins
+// (reload_hold.go). A reload that would change the plugin MCP servers
+// of a conversation that sends its tools in full is held when hold is
+// set and force is not: the result says so (held, cache_impact,
+// warning) and the servers in effect stay. Otherwise it is applied.
+func (m *Module) ReloadWith(ctx context.Context, sessionID string, hold, force bool) (dto.ExtReloadResult, error) {
 	sess, err := m.app.SessionGet(ctx, sessionID)
 	if err != nil {
 		return dto.ExtReloadResult{}, err
 	}
 	snap := m.viewFor(ctx, sess.ID, sess.WorkspacePath, sess.Config, true)
+	if snap.held != nil && (force || !hold) {
+		m.releasePluginMCP(mcp.BaseKey(snap.key))
+		snap = m.viewFor(ctx, sess.ID, sess.WorkspacePath, sess.Config, true)
+	}
 	if !snap.off {
 		m.notifyWorkspace(ctx, sess.WorkspacePath, "reload")
 		m.armPluginMonitors(ctx, sess.ID, snap, "") // BG-20: re-arm on reload
 	}
-	return dto.ExtReloadResult{ExtState: stateOf(snap), Counts: countsOf(snap), Problems: problemsOf(snap.problems)}, nil
+	res := dto.ExtReloadResult{ExtState: stateOf(snap), Counts: countsOf(snap), Problems: problemsOf(snap.problems)}
+	if snap.held != nil {
+		res.Held, res.CacheImpact = true, cacheImpactOf(snap.held)
+		res.Warning = ReloadCacheWarning(snap.held.added, snap.held.removed)
+	}
+	return res, nil
 }
 
 // Preview implements extensions.preview: the project-scope extensions

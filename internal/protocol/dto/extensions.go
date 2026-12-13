@@ -255,6 +255,21 @@ type ExtReloadResult struct {
 	ExtState
 	Counts   ExtCounts    `json:"counts"`
 	Problems []ExtProblem `json:"problems"`
+	// Held is true when the reload left a change of the plugin MCP
+	// servers pending because applying it would make the session's next
+	// request miss the prompt cache (feature reload_cache_gate);
+	// CacheImpact names the servers and Warning is Claude Code's
+	// sentence for /reload-plugins.
+	Held        bool            `json:"held,omitempty"`
+	CacheImpact *ExtCacheImpact `json:"cache_impact,omitempty"`
+	Warning     string          `json:"warning,omitempty"`
+}
+
+// ExtCacheImpact is what a held reload would change (Claude Code's
+// reload_plugins cache_impact; no LSP in sxh).
+type ExtCacheImpact struct {
+	MCPServersAdded   []string `json:"mcp_servers_added"`
+	MCPServersRemoved []string `json:"mcp_servers_removed"`
 }
 
 // ExtPreviewEntry is one project-scope extension found in a workspace.

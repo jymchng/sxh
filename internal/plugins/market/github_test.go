@@ -28,8 +28,8 @@ func (f *cloneFake) Clone(_ context.Context, url, _, _, dir string, _ []string) 
 	return "abc", os.WriteFile(p, []byte(`{"name":"gh-mkt","owner":{"name":"me"},"plugins":[]}`), 0o644)
 }
 func (f *cloneFake) Pull(context.Context, string, string) (string, error) { return "abc", nil }
-func (f *cloneFake) Get(context.Context, string) ([]byte, error)         { return nil, errors.New("no") }
-func (f *cloneFake) Tags(context.Context, string) ([]string, error)      { return nil, nil }
+func (f *cloneFake) Get(context.Context, string) ([]byte, error)          { return nil, errors.New("no") }
+func (f *cloneFake) Tags(context.Context, string) ([]string, error)       { return nil, nil }
 
 // A GitHub marketplace is cloned over SSH when SSH is set up for
 // GitHub, over HTTPS otherwise and always under
