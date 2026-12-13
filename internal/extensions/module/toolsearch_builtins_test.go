@@ -128,3 +128,45 @@ func TestNotLoadedText(t *testing.T) {
 		t.Fatalf("hint = %q", hint)
 	}
 }
+
+// TestAlwaysLoadedToolSet (14-tui "Default tool list"; Claude Code
+// 2.1.337): with tool search on, the tools sent whole are Claude Code's
+// always-loaded ones; every other built-in sxh registers here is
+// deferred behind ToolSearch. The names of Claude Code's list that this
+// test daemon does not register (Agent, ListAgents, ReportFindings,
+// Workflow: other modules) are not expected here, and no tool outside
+// the list may be sent whole.
+func TestAlwaysLoadedToolSet(t *testing.T) {
+	t.Parallel()
+	// Claude Code's default tool list (DeferredToolPlaceholder is its
+	// stand-in for the deferred ones, not a tool sxh sends).
+	always := map[string]bool{
+		"Agent": true, "AskUserQuestion": true, "Bash": true, "Edit": true, "ListAgents": true, "Read": true,
+		"ReportFindings": true, "ScheduleWakeup": true, "Skill": true, "ToolSearch": true, "Workflow": true, "Write": true,
+	}
+	for _, n := range extmodule.DeferredBuiltins {
+		if always[n] {
+			t.Fatalf("%s is deferred, but Claude Code always loads it", n)
+		}
+	}
+	on := true
+	e := newEnv(t, envOpts{interactions: true, modules: deferralModules, configure: func(c *config.Config) { c.Tools.DeferBuiltins = &on; c.MCP.ToolSearch = "true" }})
+	sid := e.session(e.c, "admin")
+	e.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"hi"}})
+	if tr := e.run(e.c, sid, "hello"); tr.Status != "COMPLETED" {
+		t.Fatalf("turn = %s (%s)", tr.Status, tr.Error)
+	}
+	sent := toolNames(e.d.Fake().Requests()[0])
+	for _, n := range sent {
+		// Glob and Grep are sxh's opt-in search tools (TestToolsOptIn);
+		// they are not registered by default.
+		if !always[n] {
+			t.Errorf("%s is sent whole, but it is not in Claude Code's always-loaded set (sent: %v)", n, sent)
+		}
+	}
+	for _, n := range []string{"AskUserQuestion", "Bash", "Edit", "Read", "ScheduleWakeup", "Skill", "ToolSearch", "Write"} {
+		if !contains(sent, n) {
+			t.Errorf("%s is always loaded in Claude Code, but was not sent (sent: %v)", n, sent)
+		}
+	}
+}

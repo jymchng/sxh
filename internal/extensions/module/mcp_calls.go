@@ -67,7 +67,6 @@ const (
 	triggerMCPChan  = "mcp_channel"
 	metaMCPTaskID   = "mcp_task_id"
 	metaMCPServer   = "mcp_server"
-	maxNoticeResult = 16 << 10
 	maxChannelText  = 64 << 10
 	keptEndedTasks  = 50
 	elicitHoldRetry = time.Second
@@ -388,7 +387,18 @@ func (t *mcpTool) limited(cc tools.CallContext, res tools.Result) tools.Result {
 	if cc.SessionID != "" {
 		dir = t.m.app.ToolResultsDir(cc.SessionID)
 	}
-	return limitMCPOutput(res, t.tool, t.server, dir)
+	out := limitMCPOutput(res, t.tool, t.server, dir, cc.CallID)
+	if !res.IsError {
+		// Clients show "Large MCP response (~Nk tokens)" over 10,000
+		// estimated tokens (four characters each; Claude Code).
+		if tokens := utf16Units(res.Output) / mcpCharsPerToken; tokens > mcpWarnTokens {
+			if out.Data == nil {
+				out.Data = map[string]any{}
+			}
+			out.Data["large_response_tokens"] = tokens
+		}
+	}
+	return out
 }
 
 // spec is the pool call of one tool use: the model's call id, and one
@@ -479,7 +489,7 @@ func (m *Module) moveToBackground(ctx context.Context, t *mcpTool, ref *callRef,
 		r := <-done
 		cancel()
 		m.calls.end(ref)
-		m.endTask(task.ID, r)
+		m.endTask(task.ID, r, t.tool)
 	}()
 	secs := int(now.Sub(started).Round(time.Second) / time.Second)
 	text := fmt.Sprintf("MCP tool %q is still running after %ds. It was moved to the background as task %s and keeps running; "+
@@ -492,7 +502,7 @@ func (m *Module) moveToBackground(ctx context.Context, t *mcpTool, ref *callRef,
 }
 
 // endTask records a task's end and tells the model.
-func (m *Module) endTask(id string, r callOutcome) {
+func (m *Module) endTask(id string, r callOutcome, tool mcp.Tool) {
 	status, errText := TaskCompleted, ""
 	res := callResult("", "", r.res, nil)
 	switch {
@@ -527,7 +537,13 @@ func (m *Module) endTask(id string, r callOutcome) {
 	if task.stopper == "agent" {
 		return // the model stopped it and already knows
 	}
-	text := taskNotice(task, res.Output, r.err)
+	output := res.Output
+	if !res.IsError && r.err == nil {
+		output = limitMCPTaskResult(output, tool, task.Server, m.app.ToolResultsDir(task.SessionID))
+	} else {
+		output = mcpErrorText(output)
+	}
+	text := taskNotice(task, output, r.err)
 	if _, err := m.app.EnqueueInput(ctx, task.SessionID, text, application.SourceSystem, map[string]string{
 		metaTrigger: triggerMCPTask, metaMCPTaskID: task.ID, metaMCPServer: task.Server,
 	}); err != nil {
@@ -551,13 +567,6 @@ func taskNotice(t MCPTask, output string, callErr error) string {
 		fmt.Fprintf(&b, "MCP task %s (%s) completed after %s.", t.ID, t.Description, dur)
 	}
 	if t.Status != TaskStopped && output != "" {
-		if len(output) > maxNoticeResult {
-			cut := maxNoticeResult
-			for cut > 0 && !utf8.RuneStart(output[cut]) {
-				cut--
-			}
-			output = output[:cut] + fmt.Sprintf("\n[result truncated: %d of %d bytes shown]", cut, len(output))
-		}
 		b.WriteString("\nResult:\n")
 		b.WriteString(output)
 	}
@@ -777,6 +786,10 @@ func (m *Module) channelEnabled(server string) bool {
 func (m *Module) onMCPNotification(workspace, server, method string, params json.RawMessage) {
 	if method == MethodElicitationComplete {
 		m.elicitationComplete(workspace, server, params)
+		return
+	}
+	if method == mcp.MethodChannelPermission {
+		m.channelPermission(workspace, server, params)
 		return
 	}
 	if method != mcp.MethodChannel {

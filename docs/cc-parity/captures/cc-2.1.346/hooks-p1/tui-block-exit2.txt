@@ -1,0 +1,40 @@
+
+ ▐▛███▛█   Claude Code v2.1.346
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /tmp/p1hk/pi
+
+  Updated: 30 features, 152 fixes, 88 other changes
+  /changelog for details
+
+
+❯ /clear
+
+∷ UserPromptSubmit operation blocked by hook:
+  [/tmp/p1hk/scripts/ups.sh]: EXIT2-STDERR-REASON
+
+
+  Original prompt: hello BLOCK-EXIT2 world
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ hello BLOCK-EXIT2 world
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

@@ -31,6 +31,10 @@ type raw struct {
 	// plainIsJSON: the answer is already a hook JSON document (prompt and
 	// agent hooks).
 	plainIsJSON bool
+	// mcpFailure classes an mcp_tool hook's failure (mcpFail*): the
+	// text of a block made by onFailure names the class, not the
+	// server's words.
+	mcpFailure string
 }
 
 // hookEnv is the environment of a command hook, as Claude Code 2.1.341
