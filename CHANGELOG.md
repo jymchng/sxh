@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **Forked skills answer as Claude Code 2.1.346** (D346-19, EXT-04). A `context: fork` skill's result is `Skill "<name>" completed (forked execution).`, `Result:` and the subagent's report. A skill that names an agent that is not loaded now runs on `general-purpose` and says so (`NOTE: the agent '<x>' that this skill names is not loaded. …`); it was an error.
+- **A skill saved a moment ago is never "unknown"** (D345-20). When the Skill tool does not find a skill, it re-reads the skill folders at once.
+- **An over-budget skill listing keeps the descriptions of the skills you use most** (Claude Code 2.1.337's usage rank); bundled skills are never shortened.
+- **The frontmatter `compatibility` key is read** (at most 500 characters) and listed by `skills.list`. As in Claude Code 2.1.346 on your own computer, the Skill result carries no line for it.
+- **The skill listing is written to the session's transcript file as Claude Code's `skill_listing` attachment row** (`content`, `skillCount`, `isInitial`, `names`, `digests`, `rendered`).
+- **`sxh plugin validate`: files in a plugin's `bin/` are a note, not a warning** (D346-39), so `--strict` passes; the JSON report has `notes` and `bin`.
+- **`sxh plugin uninstall` and `/plugin` say when a plugin's data folder could not be deleted** (D346-02): `Its data folder could not be deleted (<dir>); you can delete it yourself.` `plugin.uninstall` returns `dataLeft` and `warning`.
+- **A plugin's `agents/` folder is read recursively**; a subfolder is part of the agent's ID (`<plugin>:review:security`).
+
 ## v0.1.87 — 2026-12-13 — Teammate plan approval and team mail as Claude Code 2.1.341; CLAUDE_CODE_DISABLE_ATTACHMENTS, simple and bare mode trim the per-turn notices; bashEditDiff shared and skipped; cancel-rewind scenarios
 
 - **Agent teams send Claude Code's own mail** (AGENT-16, MSG-22; Claude Code 2.1.337). `TaskUpdate` that gives a task an owner sends the owner a `task_assignment` (a teammate that starts an unowned task becomes its owner; teammates keep the task tools and are told to call TaskList after completing a task); an approved shutdown gives the teammate's open tasks back and sends the lead `teammate_terminated` from `system`, naming them; a plain-text `SendMessage` that is a protocol or lifecycle frame is refused with Claude Code's texts. In the TUI, invisible characters in team mail are spelled `\u{…}` with Claude Code's count line (ctrl+o), and a sender colour that is no agent colour is drawn as `ansi:<colour>`.
