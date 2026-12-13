@@ -856,6 +856,18 @@ func (m *Model) Bottom() {
 // where it is.
 func (m *Model) SetAutoScroll(on bool) { m.noGrowth = !on }
 
+// AtTop reports whether the first line is in view (nothing to scroll
+// up to).
+func (m *Model) AtTop() bool {
+	if m.s == nil || m.h <= 0 {
+		return true
+	}
+	if m.follow {
+		return m.bottomTop() == (pos{})
+	}
+	return m.top() == (pos{})
+}
+
 // Following reports whether the view sticks to the bottom.
 func (m *Model) Following() bool { return m.follow }
 

@@ -54,6 +54,8 @@ func (p *Printer) item(s *state.Session, it *state.Item) {
 			p.interactionHeader(in)
 		}
 		p.interactionOutcome(it, in)
+	case state.ItemElicitation:
+		p.elicitationOutcome(s, it)
 	case itemUserShell:
 		p.userShell(it)
 	case itemTodoList:
@@ -391,4 +393,42 @@ func editLines(args json.RawMessage) []string {
 		out = append(out[:most], fmt.Sprintf("… %d more changed lines", n))
 	}
 	return out
+}
+
+// elicitationOutcome says how an MCP input request ended (nothing while
+// it waits: the prompt speaks for it).
+func (p *Printer) elicitationOutcome(s *state.Session, it *state.Item) {
+	in := state.InteractionOfItem(s, it)
+	if in == nil || in.Pending() {
+		delete(p.printed, it.ID) // printed once it is resolved
+		return
+	}
+	var pl elicitPayload
+	_ = json.Unmarshal(in.Payload, &pl)
+	var ans struct {
+		Action  string         `json:"action"`
+		Content map[string]any `json:"content"`
+	}
+	_ = json.Unmarshal(in.Answer, &ans)
+	head := "MCP server \"" + term.Sanitize(pl.Server, term.Inline) + "\" requested input: "
+	switch {
+	case in.State == state.InteractionAnswered && ans.Action == "accept":
+		var parts []string
+		for _, f := range parseForm(pl.Schema) {
+			if v, ok := ans.Content[f.name]; ok {
+				parts = append(parts, f.label()+": "+f.show(v))
+			}
+		}
+		out := "accepted"
+		if len(parts) > 0 {
+			out += " (" + strings.Join(parts, "; ") + ")"
+		}
+		p.line("MCP input:", head+out)
+	case in.State == state.InteractionAnswered:
+		p.line("MCP input:", head+"declined")
+	case in.State == state.InteractionExpired:
+		p.line("MCP input:", head+"nobody answered in time")
+	default:
+		p.line("MCP input:", head+"cancelled")
+	}
 }
