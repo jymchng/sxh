@@ -1,0 +1,564 @@
+package application
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/domain/session"
+	"github.com/sxh-io/sxh/internal/permissions"
+	"github.com/sxh-io/sxh/internal/providers"
+	"github.com/sxh-io/sxh/internal/runtime/agent"
+	"github.com/sxh-io/sxh/internal/sxhhome"
+)
+
+// What Claude Code adds to a Messages request about the installation
+// and the session, filled here for every model call:
+//
+//   - Request.Metadata (OWN-031, D346-03): the members of
+//     metadata.user_id. The Anthropic adapter sends them through an LLM
+//     gateway only, never to api.anthropic.com (owner decision
+//     2026-12-10).
+//   - Request.Safeguards (OWN-030): in auto mode, the classifier context
+//     of the "safeguards" field that goes with the afk-mode beta.
+
+// RequestMetaModuleName is the module's name.
+const RequestMetaModuleName = "request_metadata"
+
+func init() {
+	RegisterModule(RequestMetaModuleName, func() Module { return &requestMetaModule{} })
+}
+
+type requestMetaModule struct {
+	s *Services
+
+	mu       sync.Mutex
+	deviceID string
+	// authors holds, per session, the id of the "typed" author of the
+	// classifier context's text_provenance.
+	authors map[string]string
+}
+
+func (*requestMetaModule) Name() string                  { return RequestMetaModuleName }
+func (*requestMetaModule) Recover(context.Context) error { return nil }
+func (*requestMetaModule) Close(context.Context) error   { return nil }
+
+func (m *requestMetaModule) Init(s *Services) error {
+	m.s = s
+	m.authors = map[string]string{}
+	s.AddHooks(&agent.Hooks{BeforeModelCall: []func(context.Context, *agent.CallState) error{m.beforeCall}})
+	return nil
+}
+
+func (s *Services) requestMeta() *requestMetaModule {
+	m, _ := s.Module(RequestMetaModuleName).(*requestMetaModule)
+	return m
+}
+
+func (m *requestMetaModule) beforeCall(ctx context.Context, cs *agent.CallState) error {
+	sess, err := m.s.SessionGet(ctx, cs.SessionID)
+	if err != nil {
+		return nil
+	}
+	if cs.Request.Metadata == nil {
+		cs.Request.Metadata = m.metadata(sess)
+	}
+	if cs.Request.AutoMode && !cs.Request.Subagent && len(cs.Request.Tools) > 0 && cs.Request.Safeguards == nil {
+		cs.Request.Safeguards = m.classifierContext(ctx, sess)
+	}
+	return nil
+}
+
+// RequestMetadata returns the metadata.user_id members of a session's
+// requests (nil without the module), for the helper requests that do
+// not go through the agent loop.
+func (s *Services) RequestMetadata(sess *session.Session) *providers.Metadata {
+	if m := s.requestMeta(); m != nil && sess != nil {
+		return m.metadata(sess)
+	}
+	return nil
+}
+
+func (m *requestMetaModule) metadata(sess *session.Session) *providers.Metadata {
+	entry := EntrypointInteractive
+	if sess.Config[ConfigEntrypoint] == EntrypointHeadless {
+		entry = EntrypointHeadless
+	}
+	return &providers.Metadata{DeviceID: m.device(), SessionID: sess.ID, Entrypoint: entry}
+}
+
+// device returns the installation id: the "userID" of the global file
+// (64 hexadecimal digits, as Claude Code writes it), created on first
+// use. Without a writable home the id lasts as long as the daemon.
+func (m *requestMetaModule) device() string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.deviceID != "" {
+		return m.deviceID
+	}
+	home := sxhhome.For(m.s.cfg.DataDir)
+	if home.Valid() {
+		if g, err := home.ReadGlobal(); err == nil && g != nil {
+			if a, err := g.Account(); err == nil && a.UserID != "" {
+				m.deviceID = a.UserID
+				return m.deviceID
+			}
+		}
+	}
+	id := randomHex(32)
+	if home.Valid() {
+		_ = home.UpdateGlobal(func(g *sxhhome.Global) error {
+			a, err := g.Account()
+			if err != nil {
+				return err
+			}
+			if a.UserID != "" {
+				id = a.UserID
+				return nil
+			}
+			a.UserID = id
+			return g.SetAccount(a)
+		})
+	}
+	m.deviceID = id
+	return id
+}
+
+func randomHex(n int) string {
+	b := make([]byte, n)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+// ---- auto mode classifier context ----
+
+// classifierContext is the classifier_context of the safeguards field,
+// with Claude Code 2.1.346's members in its order (probe of 2026-12-13,
+// 2.1.337 `Ur`, `PUd`, `mxn`, `qJs`).
+type classifierContext struct {
+	V                       int               `json:"v"`
+	PermissionMode          string            `json:"permission_mode"`
+	Platform                string            `json:"platform"`
+	LiveCwd                 string            `json:"live_cwd"`
+	HomeDir                 string            `json:"home_dir,omitempty"`
+	RuleRoots               ruleRoots         `json:"rule_roots"`
+	TrustedDirectories      trustedDirs       `json:"trusted_directories"`
+	Rules                   contextRules      `json:"rules"`
+	AutoMode                contextAutoMode   `json:"auto_mode"`
+	ArtifactConsentHoldback bool              `json:"artifact_consent_holdback"`
+	CaseInsensitivePaths    bool              `json:"case_insensitive_paths"`
+	Restricted              bool              `json:"restricted"`
+	IsRemoteMode            bool              `json:"is_remote_mode"`
+	ClassifyAllShell        bool              `json:"classify_all_shell"`
+	UserIdentity            *string           `json:"user_identity"`
+	Truncated               bool              `json:"truncated,omitempty"`
+	GitState                json.RawMessage   `json:"git_state"`
+	ClassifierFacts         map[string]string `json:"classifier_facts"`
+	RefusedCalls            []string          `json:"refused_calls"`
+	TextProvenance          textProvenance    `json:"text_provenance"`
+}
+
+type ruleRoots struct {
+	UserSettings    string `json:"userSettings"`
+	ProjectSettings string `json:"projectSettings"`
+	LocalSettings   string `json:"localSettings"`
+	FlagSettings    string `json:"flagSettings"`
+	PolicySettings  string `json:"policySettings"`
+	CLIArg          string `json:"cliArg"`
+	Command         string `json:"command"`
+	Session         string `json:"session"`
+	ToolsNarrowing  string `json:"toolsNarrowing"`
+	MCPServerPolicy string `json:"mcpServerPolicy"`
+	HostCredential  string `json:"hostCredential"`
+}
+
+type trustedDir struct {
+	Path     string   `json:"path"`
+	Resolved []string `json:"resolved"`
+	Source   string   `json:"source,omitempty"`
+}
+
+type trustedDirs struct {
+	Primary    trustedDir   `json:"primary"`
+	Additional []trustedDir `json:"additional"`
+	Network    []string     `json:"network"`
+	BlockReads bool         `json:"block_reads_outside_working_directories"`
+}
+
+type contextRule struct {
+	Rule   string `json:"rule"`
+	Source string `json:"source"`
+}
+
+type contextRules struct {
+	Allow []contextRule `json:"allow"`
+	Deny  []contextRule `json:"deny"`
+	Ask   []contextRule `json:"ask"`
+}
+
+type contextAutoMode struct {
+	Allow       []string `json:"allow"`
+	SoftDeny    []string `json:"soft_deny"`
+	HardDeny    []string `json:"hard_deny"`
+	Environment []string `json:"environment"`
+}
+
+type textAuthor struct {
+	ID     string `json:"id"`
+	Author string `json:"author"`
+}
+
+type textProvenance struct {
+	Unknown string       `json:"unknown"`
+	Authors []textAuthor `json:"authors"`
+}
+
+// Claude Code's limits (2.1.337 `uyo`, `Et`, `bt`, `cyo`).
+const (
+	contextPathMax     = 1024
+	contextIdentityMax = 200
+	contextAllowRule   = 200
+	contextListMax     = 16
+	contextAllowRules  = 64
+)
+
+func (m *requestMetaModule) classifierContext(ctx context.Context, sess *session.Session) json.RawMessage {
+	truncated := false
+	clampPath := func(p string) string {
+		if len(p) > contextPathMax {
+			truncated = true
+			return p[:contextPathMax]
+		}
+		return p
+	}
+	ws := clampPath(sess.WorkspacePath)
+	c := classifierContext{
+		V: 1, PermissionMode: string(permissions.ModeAuto), Platform: contextPlatform(), LiveCwd: ws,
+		RuleRoots: ruleRoots{
+			UserSettings: clampPath(sxhhome.Dir()), ProjectSettings: ws, LocalSettings: ws, FlagSettings: ws, PolicySettings: ws,
+			CLIArg: ws, Command: ws, Session: ws, ToolsNarrowing: ws, MCPServerPolicy: ws, HostCredential: ws,
+		},
+		TrustedDirectories:   trustedDirs{Primary: trustedDir{Path: ws, Resolved: spellings(sess.WorkspacePath, clampPath)}, Additional: []trustedDir{}, Network: []string{}},
+		Rules:                contextRules{Allow: []contextRule{}, Deny: []contextRule{}, Ask: []contextRule{}},
+		CaseInsensitivePaths: runtime.GOOS == "windows",
+		ClassifierFacts:      map[string]string{"bashPrescreenRetry": "true"},
+		RefusedCalls:         []string{},
+		TextProvenance:       textProvenance{Unknown: "off", Authors: []textAuthor{{ID: m.author(sess.ID), Author: "typed"}}},
+	}
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		c.HomeDir = clampPath(home)
+	}
+	roots := ExtraRoots(sess)
+	if len(roots) > contextListMax {
+		roots, truncated = roots[:contextListMax], true
+	}
+	for _, r := range roots {
+		c.TrustedDirectories.Additional = append(c.TrustedDirectories.Additional, trustedDir{Path: clampPath(r), Resolved: spellings(r, clampPath), Source: "session"})
+	}
+	if rs, _, err := m.s.perms.RuleSetFor(ctx, m.s.db.SQL(), sess.ID, sess.WorkspacePath); err == nil {
+		for _, r := range rs.All() {
+			// Rules that are not in effect, and the daemon's rules by
+			// effect class (sxh's defaults: they name no tool), are
+			// left out.
+			if r.NotInEffect || len(r.ToolEffects) > 0 || r.ToolPattern == "*" && r.Text == "" {
+				continue
+			}
+			item := contextRule{Rule: ruleText(r), Source: ruleSource(r)}
+			switch r.Effect {
+			case permissions.Allow:
+				if len(item.Rule) <= contextAllowRule && len(c.Rules.Allow) < contextAllowRules {
+					c.Rules.Allow = append(c.Rules.Allow, item)
+				}
+			case permissions.Deny:
+				if len(item.Rule) <= contextPathMax {
+					c.Rules.Deny = append(c.Rules.Deny, item)
+				}
+			case permissions.Ask:
+				if len(item.Rule) <= contextPathMax {
+					c.Rules.Ask = append(c.Rules.Ask, item)
+				}
+			}
+		}
+	}
+	am := m.s.AutoModeRules(ctx, sess)
+	list := func(l []string) []string {
+		if l == nil {
+			return []string{}
+		}
+		return l
+	}
+	c.AutoMode = contextAutoMode{Allow: list(am.Allow), SoftDeny: list(am.SoftDeny), HardDeny: list(am.HardDeny), Environment: list(am.Environment)}
+	if id := userIdentity(ctx, sess.WorkspacePath); id != "" {
+		if len(id) > contextIdentityMax {
+			id, truncated = id[:contextIdentityMax], true
+		}
+		c.UserIdentity = &id
+	}
+	c.GitState = gitState(ctx, sess.WorkspacePath)
+	c.Truncated = truncated
+	out, err := json.Marshal(c)
+	if err != nil {
+		return nil
+	}
+	return out
+}
+
+func (m *requestMetaModule) author(sessionID string) string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	id := m.authors[sessionID]
+	if id == "" {
+		id = randomHex(16)
+		m.authors[sessionID] = id
+	}
+	return id
+}
+
+// contextPlatform is Claude Code's platform name.
+func contextPlatform() string {
+	switch runtime.GOOS {
+	case "darwin":
+		return "macos"
+	case "linux":
+		if os.Getenv("WSL_DISTRO_NAME") != "" {
+			return "wsl"
+		}
+	}
+	return runtime.GOOS
+}
+
+// spellings lists the spellings of a folder: as given, and with links
+// resolved when that differs.
+func spellings(p string, clamp func(string) string) []string {
+	out := []string{clamp(p)}
+	if r, err := filepath.EvalSymlinks(p); err == nil && r != p {
+		out = append(out, clamp(r))
+	}
+	return out
+}
+
+// ruleText is a rule as Claude Code writes it: "Tool" or "Tool(content)".
+func ruleText(r permissions.PolicyRule) string {
+	if r.Text != "" {
+		return r.Text
+	}
+	if r.ResourcePattern == "" || r.ResourcePattern == "*" {
+		return r.ToolPattern
+	}
+	return r.ToolPattern + "(" + r.ResourcePattern + ")"
+}
+
+// ruleSource names a rule's source with Claude Code's names.
+func ruleSource(r permissions.PolicyRule) string {
+	switch r.Scope {
+	case "user":
+		return "userSettings"
+	case "project":
+		return "projectSettings"
+	case "local":
+		return "localSettings"
+	case "managed":
+		return "policySettings"
+	}
+	switch r.Source {
+	case permissions.SourceSession:
+		return "session"
+	case permissions.SourceWorkspace:
+		return "localSettings"
+	}
+	return "flagSettings"
+}
+
+var identityStrip = regexp.MustCompile(`[^a-zA-Z0-9._-]`)
+
+// userIdentity is Claude Code's `iQs`: GITHUB_ACTOR, USER or USERNAME,
+// else the part of git's user.email before the "@"; only letters,
+// digits, ".", "_" and "-", at most 64.
+func userIdentity(ctx context.Context, dir string) string {
+	id := ""
+	for _, k := range []string{"GITHUB_ACTOR", "USER", "USERNAME"} {
+		if v, ok := os.LookupEnv(k); ok {
+			id = v
+			break
+		}
+	}
+	if id == "" {
+		if mail, ok := contextGit(ctx, dir, "config", "user.email"); ok {
+			id, _, _ = strings.Cut(strings.TrimSpace(mail), "@")
+		}
+	}
+	id = identityStrip.ReplaceAllString(id, "")
+	if len(id) > 64 {
+		id = id[:64]
+	}
+	return id
+}
+
+func contextGit(ctx context.Context, dir string, args ...string) (string, bool) {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd.Dir = dir
+	out, err := cmd.Output()
+	return string(out), err == nil
+}
+
+type gitRemote struct {
+	Name       string `json:"name,omitempty"`
+	Host       string `json:"host"`
+	Remote     string `json:"remote"`
+	Visibility string `json:"visibility"`
+}
+
+type gitVisibility struct {
+	Origin          *gitRemote  `json:"origin"`
+	PushRemote      *string     `json:"push_remote"`
+	Remotes         []gitRemote `json:"remotes"`
+	VisibilityCache []gitRemote `json:"visibility_cache"`
+}
+
+// Claude Code's limits on the git state (2.1.337 `At`, `Ct`, `Vls`).
+const (
+	gitTextMax    = 1024
+	gitHostMax    = 260
+	gitRemotesMax = 32
+)
+
+// gitState is the git_state member, as Claude Code 2.1.346 sends it
+// with its default flags: the folder, the repository's root, the branch
+// and the remotes; no status (Claude Code reads one only with its
+// gitStatusType flag) and "unknown" visibility (Claude Code asks the
+// host; sxh asks nobody).
+func gitState(ctx context.Context, dir string) json.RawMessage {
+	empty := gitVisibility{Remotes: []gitRemote{}, VisibilityCache: []gitRemote{}}
+	fail := func(why string) json.RawMessage {
+		b, _ := json.Marshal(struct {
+			Cwd           string        `json:"cwd"`
+			Root          *string       `json:"root"`
+			Branch        *string       `json:"branch"`
+			DefaultBranch *string       `json:"default_branch"`
+			Status        *struct{}     `json:"status"`
+			Visibility    gitVisibility `json:"visibility"`
+			Error         string        `json:"error"`
+		}{Cwd: dir, Visibility: empty, Error: why})
+		return b
+	}
+	if !isGitRepo(dir) {
+		return fail("not_a_repo")
+	}
+	rootOut, ok := contextGit(ctx, dir, "rev-parse", "--show-toplevel")
+	root := strings.TrimSpace(rootOut)
+	if !ok || root == "" {
+		if _, err := exec.LookPath("git"); err != nil {
+			return fail("error")
+		}
+		return fail("not_a_repo")
+	}
+	truncated := false
+	clamp := func(s string, n int) string {
+		if len(s) > n {
+			truncated = true
+			return s[:n]
+		}
+		return s
+	}
+	var branch *string
+	name := ""
+	if b, ok := contextGit(ctx, dir, "rev-parse", "--abbrev-ref", "HEAD"); ok {
+		name = strings.TrimSpace(b)
+		c := clamp(name, gitTextMax)
+		branch = &c
+	}
+	vis := empty
+	if out, ok := contextGit(ctx, dir, "config", "--get-regexp", `^remote\..*\.url$`); ok {
+		for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
+			key, url, found := strings.Cut(line, " ")
+			if !found {
+				continue
+			}
+			remote := strings.TrimSuffix(strings.TrimPrefix(key, "remote."), ".url")
+			host, slug := remoteHostSlug(strings.TrimSpace(url))
+			if host == "" {
+				continue
+			}
+			r := gitRemote{Name: remote, Host: clamp(host, gitHostMax), Remote: clamp(slug, gitTextMax), Visibility: "unknown"}
+			if remote == "origin" {
+				vis.Origin = &gitRemote{Host: r.Host, Remote: r.Remote, Visibility: r.Visibility}
+			}
+			if len(vis.Remotes) < gitRemotesMax {
+				vis.Remotes = append(vis.Remotes, r)
+			} else {
+				truncated = true
+			}
+		}
+	}
+	if p := pushRemote(ctx, dir, name); p != "" {
+		p = clamp(p, gitTextMax)
+		vis.PushRemote = &p
+	}
+	b, _ := json.Marshal(struct {
+		Cwd           string        `json:"cwd"`
+		Root          string        `json:"root"`
+		Branch        *string       `json:"branch"`
+		DefaultBranch *string       `json:"default_branch"`
+		Visibility    gitVisibility `json:"visibility"`
+		Truncated     bool          `json:"truncated,omitempty"`
+		Status        *struct{}     `json:"status"`
+	}{Cwd: clamp(dir, gitTextMax), Root: clamp(root, gitTextMax), Branch: branch, Visibility: vis, Truncated: truncated})
+	return b
+}
+
+// pushRemote names the remote a bare "git push" of the branch goes to
+// ("" when it is not configured).
+func pushRemote(ctx context.Context, dir, branch string) string {
+	keys := []string{"remote.pushDefault"}
+	if branch != "" && branch != "HEAD" {
+		keys = []string{"branch." + branch + ".pushRemote", "remote.pushDefault", "branch." + branch + ".remote"}
+	}
+	for _, k := range keys {
+		if v, ok := contextGit(ctx, dir, "config", k); ok && strings.TrimSpace(v) != "" {
+			return strings.TrimSpace(v)
+		}
+	}
+	if _, ok := contextGit(ctx, dir, "config", "remote.origin.url"); ok {
+		return "origin"
+	}
+	return ""
+}
+
+var scpRemoteURL = regexp.MustCompile(`^(?:[^@/]+@)?([^:/]+):(.+)$`)
+
+// remoteHostSlug splits a remote URL into its host and "owner/name"
+// ("" when it names no host: a local path).
+func remoteHostSlug(url string) (host, slug string) {
+	rest := url
+	if i := strings.Index(rest, "://"); i >= 0 {
+		rest = rest[i+3:]
+		if at := strings.LastIndex(strings.SplitN(rest, "/", 2)[0], "@"); at >= 0 {
+			rest = rest[at+1:]
+		}
+		h, p, ok := strings.Cut(rest, "/")
+		if !ok {
+			return "", ""
+		}
+		host, slug = h, p
+	} else if g := scpRemoteURL.FindStringSubmatch(rest); g != nil && !strings.HasPrefix(rest, "/") && !strings.HasPrefix(rest, ".") {
+		host, slug = g[1], g[2]
+	} else {
+		return "", ""
+	}
+	if h, _, ok := strings.Cut(host, ":"); ok {
+		host = h
+	}
+	slug = strings.TrimSuffix(strings.Trim(slug, "/"), ".git")
+	return strings.ToLower(host), slug
+}

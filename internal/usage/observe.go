@@ -10,6 +10,7 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/events"
+	"github.com/sxh-io/sxh/internal/netx"
 	"github.com/sxh-io/sxh/internal/protocol/dto"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
@@ -124,7 +125,8 @@ func (m *Module) observeCall(ctx context.Context, cs *agent.CallState, res *agen
 		return
 	}
 	now := m.usage.now()
-	m.obs.caches.observe(cs.SessionID, cs.Request, res.Usage, now)
+	extra, _ := netx.LookupFor(ctx)("CLAUDE_CODE_EXTRA_BODY")
+	m.obs.caches.observe(cs.SessionID, cs.Request, strings.TrimSpace(extra), res.Usage, now)
 
 	f := m.facts(ctx, cs.SessionID)
 	a := sqlite.UsageAttribution{

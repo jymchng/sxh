@@ -53,6 +53,12 @@ func (p *ProviderSearcher) Search(ctx context.Context, req SearchRequest) (Searc
 		// The provider does not filter by domain: filter its hits.
 		out = filterOutcome(out, req)
 	}
+	u := providers.Usage{}
+	if resp.Usage != nil {
+		u = *resp.Usage
+	}
+	u.WebSearchRequests = max(u.WebSearchRequests, int64(out.SearchCount))
+	out.Usage, out.Model = &u, p.Model
 	return out, nil
 }
 

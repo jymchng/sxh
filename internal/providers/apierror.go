@@ -213,6 +213,14 @@ func describe(pe *Error, chain error, display ModelDisplayFunc) APIErrorMessage 
 		return APIErrorMessage{Text: TextInvalidAPIKey, Error: "authentication_failed"}
 	case status == 403 && pe.Edge && pe.Anthropic && firstPartyHost(pe.Host) && !hasErrorType(raw):
 		return APIErrorMessage{Text: TextNetworkEdgeBlocked, Error: "invalid_request", APIError: "network_edge_blocked"}
+	case status == http.StatusForbidden && !aboutCredentials(pe, lower):
+		// Claude Code 2.1.346: no sign-in advice when the API refuses
+		// a request for another reason than the credentials (a blocked
+		// IP address, a permission the key lacks): a 403
+		// permission_error reads as the plain API error, where 2.1.345
+		// said "Failed to authenticate. API Error: 403 …" (probe
+		// 2026-12-13, captures/cc-2.1.346/api-refusals).
+		return APIErrorMessage{Text: APIErrorPrefix + ": " + httpDetail(pe, status, raw), Error: "unknown"}
 	case status == http.StatusUnauthorized || status == http.StatusForbidden:
 		// Claude Code: "Please run /login · API Error: 401 …". sxh has
 		// no login: its key is external, so Claude Code's own remedy
@@ -272,6 +280,28 @@ var (
 	htmlTitleRe     = regexp.MustCompile(`(?is)<title>([^<]+)</title>`)
 	htmlRe          = regexp.MustCompile(`(?i)<!DOCTYPE html|<html\b`)
 )
+
+// credentialsRe matches a refusal that is about the credentials.
+var credentialsRe = regexp.MustCompile(`api[ _-]?key|auth|token|credential|log ?in|sign ?in|expired|revoked`)
+
+// aboutCredentials reports whether a 403 gets the advice to fix the
+// key. Claude Code 2.1.346 leaves it out for one kind of answer only, a
+// Messages API body of type permission_error (a blocked IP address, a
+// permission the key lacks); any other 403 of the Messages API, a plain
+// text one and a body of another type included, still reads "Failed to
+// authenticate. API Error: 403 …" (live,
+// captures/cc-2.1.346/api-refusals). Another vendor's API, which Claude
+// Code does not speak, is judged by its words.
+func aboutCredentials(pe *Error, lower string) bool {
+	t := pe.bodyErrorType()
+	if pe.Anthropic {
+		return t != "permission_error"
+	}
+	if t != "" && strings.HasSuffix(t, "_error") {
+		return t == "authentication_error"
+	}
+	return lower == "" || credentialsRe.MatchString(lower)
+}
 
 func promptTooLong(pe *Error, status int, raw string) bool {
 	if status != 0 && status != 400 && status != 413 && status != 422 {

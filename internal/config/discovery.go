@@ -3,8 +3,12 @@ package config
 import (
 	"fmt"
 	"github.com/sxh-io/sxh/internal/sxhhome"
+	"io"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/envx"
@@ -101,6 +105,53 @@ func LoadRuntime(path string, overrides func(*Config)) (*Config, error) {
 	return &cfg, nil
 }
 
+// EnvAnthropicAuthToken is Claude Code's ANTHROPIC_AUTH_TOKEN.
+const EnvAnthropicAuthToken = "ANTHROPIC_AUTH_TOKEN"
+
+// EnvAPIKeyFileDescriptor is Claude Code's
+// CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR: the number of an open file
+// descriptor the API key is read from.
+const EnvAPIKeyFileDescriptor = "CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR"
+
+var keyFDOnce sync.Once
+
+// keyFromFileDescriptor reads the Anthropic API key from the file
+// descriptor CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR names, once per
+// process, when ANTHROPIC_API_KEY is not set, and puts it in the
+// process environment as ANTHROPIC_API_KEY: the provider then names
+// the variable as usual, and the daemon `sxh` starts inherits it
+// (probe of Claude Code 2.1.346, 2026-12-13: the key read from the
+// descriptor goes out as x-api-key).
+func keyFromFileDescriptor() {
+	keyFDOnce.Do(func() {
+		if envx.Get(EnvAnthropicKey) != "" {
+			return
+		}
+		fd, err := strconv.Atoi(strings.TrimSpace(envx.Get(EnvAPIKeyFileDescriptor)))
+		if err != nil || fd < 3 {
+			return
+		}
+		if key := readKeyFD(uintptr(fd)); key != "" {
+			_ = os.Setenv(EnvAnthropicKey, key)
+		}
+	})
+}
+
+// readKeyFD reads a key (at most 64 KiB, trimmed) from an open
+// descriptor.
+func readKeyFD(fd uintptr) string {
+	f := os.NewFile(fd, "api-key")
+	if f == nil {
+		return ""
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, 64<<10))
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(data))
+}
+
 // StoredKey, when set, reports whether `sxh auth set` stored a key for
 // a provider name (internal/credstore). The sxh and sxh-daemon programs
 // set it, so that a key stored for "anthropic" or "openai" selects that
@@ -111,6 +162,7 @@ var StoredKey func(provider string) bool
 
 // resolveProviders settles providers.default for LoadRuntime.
 func resolveProviders(c *Config) {
+	keyFromFileDescriptor()
 	p := &c.Providers
 	if v := os.Getenv("SXH_PROVIDER_DEFAULT"); v != "" {
 		p.Default = v
@@ -135,7 +187,9 @@ func resolveProviders(c *Config) {
 		// variables (KeyEnvNames).
 		p.Detected = true
 		switch {
-		case envx.Get(EnvAnthropicKey) != "" || (StoredKey != nil && StoredKey("anthropic")):
+		case envx.Get(EnvAnthropicKey) != "" || envx.Get(EnvAnthropicAuthToken) != "" || (StoredKey != nil && StoredKey("anthropic")):
+			// ANTHROPIC_AUTH_TOKEN alone selects the Anthropic API too:
+			// the adapter sends it as a Bearer token (fact 16:36).
 			p.Default = "anthropic"
 			p.Registry["anthropic"] = ProviderConfig{
 				Type: "anthropic", Model: DefaultAnthropicModel, APIKeyEnv: EnvAnthropicKey,

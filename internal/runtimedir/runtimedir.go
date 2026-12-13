@@ -6,7 +6,8 @@
 //
 //  1. $SXH_RUNTIME_DIR/<id>
 //  2. $XDG_RUNTIME_DIR/sxh/<id>
-//  3. <os.TempDir()>/sxh-<uid>/<id>
+//  3. <os.TempDir()>/sxh-<uid>/<id> (on Termux, TERMUX_VERSION and
+//     PREFIX set: <$PREFIX/tmp>/sxh-<uid>/<id>)
 //  4. <data_dir>/run
 //
 // <id> is 8 hex digits of the SHA-256 of the data directory's path, so
@@ -136,6 +137,11 @@ func Candidates(o Options) []Candidate {
 	tmp := o.TempDir
 	if tmp == "" {
 		tmp = os.TempDir()
+		// Termux has no /tmp: its temporary folder is $PREFIX/tmp
+		// (Claude Code 2.1.337 `r3e`, `T2l`: TERMUX_VERSION and PREFIX).
+		if getenv("TERMUX_VERSION") != "" && getenv("PREFIX") != "" {
+			tmp = filepath.Join(getenv("PREFIX"), "tmp")
+		}
 	}
 	sub := instanceDir(o)
 	var out []Candidate
@@ -318,10 +324,27 @@ func vetChain(start string, depth int) *Refusal {
 				return described(KindDirRule, p, st)
 			}
 		}
-		if filepath.Dir(p) == p {
+		if filepath.Dir(p) == p || p == termuxRoot() {
 			return nil
 		}
 	}
+}
+
+// termuxEnv reads the environment for termuxRoot (tests replace it).
+var termuxEnv = os.Getenv
+
+// termuxRoot is where the ancestor check stops on Termux: the app's
+// own folder, two levels above $PREFIX (/data/data/com.termux for
+// /data/data/com.termux/files/usr). The folders above it belong to
+// Android and to no user of the device, and an app cannot inspect
+// them (Claude Code 2.1.337: the sockets-directory chain stops there
+// when TERMUX_VERSION and PREFIX are set). "" elsewhere.
+func termuxRoot() string {
+	prefix := termuxEnv("PREFIX")
+	if termuxEnv("TERMUX_VERSION") == "" || prefix == "" || !filepath.IsAbs(prefix) {
+		return ""
+	}
+	return filepath.Dir(filepath.Dir(filepath.Clean(prefix)))
 }
 
 // privateOrSticky reports whether other users cannot create or replace

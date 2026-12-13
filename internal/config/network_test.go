@@ -48,7 +48,10 @@ func TestValidateNetwork(t *testing.T) {
 		{func(c *Config) { c.Network.Proxy = "proxy.corp:8080" }, nil, ""},
 		{func(c *Config) { c.Network.Proxy = "socks5://p:1080" }, nil, "SOCKS"},
 		{func(c *Config) { c.Network.MaxRetries = &neg }, nil, "max_retries"},
-		{func(c *Config) {}, map[string]string{"HTTPS_PROXY": "socks5h://p:1"}, "HTTPS_PROXY"},
+		// A SOCKS proxy from the environment does not stop the start:
+		// its requests are refused one by one (fact 01:36).
+		{func(c *Config) {}, map[string]string{"HTTPS_PROXY": "socks5h://p:1"}, ""},
+		{func(c *Config) {}, map[string]string{"HTTPS_PROXY": "ftp://p:1"}, "HTTPS_PROXY"},
 	}
 	for i, c := range cases {
 		for k, v := range c.env {

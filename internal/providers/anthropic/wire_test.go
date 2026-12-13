@@ -1,15 +1,18 @@
 package anthropic
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/sxh-io/sxh/internal/netx"
 	"github.com/sxh-io/sxh/internal/providers"
 )
 
@@ -51,18 +54,20 @@ next:
 	return strings.Join(out, ",")
 }
 
-// as339 turns a 2.1.337 capture's beta list into 2.1.339's (parity
-// harness, 2026-12-09): no inline-tools or advisor-tool,
-// per-turn-control after mid-conversation-tool-changes, and on the first
-// party mid-conversation-system-clear-at before it.
+// as339 turns a 2.1.337 capture's beta list into the one 2.1.340 to
+// 2.1.346 send with default flags (parity harness, 2026-12-09; probes
+// 2026-12-13): no inline-tools or advisor-tool, per-turn-control before
+// mid-conversation-tool-changes, and on the first party
+// mid-conversation-system-clear-at between them.
 func as339(betas string, firstParty bool) string {
 	var out []string
 	for _, b := range strings.Split(without(betas, betaInlineTools, "advisor-tool-2026-03-01"), ",") {
 		if b == betaMidConvToolChanges {
+			out = append(out, betaPerTurnControl)
 			if firstParty {
 				out = append(out, betaMidConvSystemClear)
 			}
-			out = append(out, b, betaPerTurnControl)
+			out = append(out, b)
 			continue
 		}
 		out = append(out, b)
@@ -310,5 +315,161 @@ func TestEffortClampedWithoutThinking(t *testing.T) {
 		if oc, _ := body["output_config"].(map[string]any); oc["effort"] != c.want {
 			t.Fatalf("%s %s: output_config %v", c.model, c.effort, body["output_config"])
 		}
+	}
+}
+
+// OWN-030, OWN-031, fact 16:36 and probes of 2026-12-13: what an auto
+// mode main call, an LLM gateway and Claude Code's credential and beta
+// variables add to the wire.
+func TestAutoModeSafeguardsMetadataAndEnv(t *testing.T) {
+	type wire struct {
+		betas, auth, key string
+		raw              string
+		body             map[string]any
+	}
+	var got []wire
+	refuse := ""
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		x := wire{betas: r.Header.Get("anthropic-beta"), auth: r.Header.Get("Authorization"), key: r.Header.Get("x-api-key"), raw: string(raw)}
+		_ = json.Unmarshal(raw, &x.body)
+		got = append(got, x)
+		if refuse != "" && strings.Contains(string(raw), `"safeguards"`) {
+			w.WriteHeader(400)
+			_, _ = io.WriteString(w, refuse)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = io.WriteString(w, okSSE)
+	}))
+	defer srv.Close()
+	env := map[string]string{}
+	ctx := func() context.Context {
+		e, _ := netx.NewEnvs(netx.Config{}, func(string) (string, bool) { return "", false }, nil).For([]netx.EnvLayer{{Label: "test", Values: env}})
+		return netx.WithEnv(context.Background(), e)
+	}
+	send := func(a *Adapter, req providers.Request) wire {
+		t.Helper()
+		st, err := a.CreateResponse(ctx(), req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer st.Close()
+		for {
+			if _, err := st.Next(context.Background()); err != nil {
+				break
+			}
+		}
+		return got[len(got)-1]
+	}
+	auto := mainCall()
+	auto.Interactive, auto.AutoMode = true, true
+	auto.Safeguards = json.RawMessage(`{"v":1,"permission_mode":"auto"}`)
+	auto.Metadata = &providers.Metadata{DeviceID: strings.Repeat("0f", 32), SessionID: "s-1", Entrypoint: "cli"}
+
+	a := New(Options{BaseURL: srv.URL, Model: "claude-opus-4-8", APIKey: "sk-own", Client: srv.Client(), FromEnv: func(netx.Lookup) (providers.EnvConfig, error) {
+		return providers.EnvConfig{APIKey: "sk-own"}, nil
+	}})
+	w := send(a, auto)
+	if !strings.HasSuffix(w.betas, ","+betaDangerousToolUse+","+betaThinkingDisplayUpdates+","+betaAFKMode) {
+		t.Errorf("auto mode betas = %s", w.betas)
+	}
+	if !strings.Contains(w.raw, `"context_management":{"edits":[{"type":"clear_thinking_20251015","keep":"all"}]},"safeguards":[{"type":"dangerous_tool_use","classifier_context":{"v":1,"permission_mode":"auto"}}],"output_config":`) {
+		t.Errorf("safeguards not before output_config: %s", w.raw)
+	}
+	wantMeta := `"metadata":{"user_id":"{\"device_id\":\"` + strings.Repeat("0f", 32) + `\",\"account_uuid\":\"\",\"session_id\":\"s-1\",\"cc_entrypoint\":\"cli\"}"},"max_tokens":`
+	if !strings.Contains(w.raw, wantMeta) {
+		t.Errorf("metadata through a gateway: %s", w.raw)
+	}
+	// Not in auto mode, in a subagent, or without tools: neither.
+	for name, mut := range map[string]func(*providers.Request){
+		"default mode": func(r *providers.Request) { r.AutoMode = false },
+		"subagent":     func(r *providers.Request) { r.Subagent = true },
+		"no tools":     func(r *providers.Request) { r.Tools = nil },
+		"no context":   func(r *providers.Request) { r.Safeguards = nil },
+	} {
+		r := auto
+		mut(&r)
+		if w := send(a, r); strings.Contains(w.betas, betaAFKMode) || w.body["safeguards"] != nil {
+			t.Errorf("%s: afk-mode or safeguards sent: %s", name, w.betas)
+		}
+	}
+	// Experimental betas off: neither.
+	env["CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS"] = "1"
+	if w := send(a, auto); strings.Contains(w.betas, betaAFKMode) || w.body["safeguards"] != nil {
+		t.Errorf("experimental betas off: %s", w.betas)
+	}
+	delete(env, "CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS")
+
+	// CLAUDE_CODE_ATTRIBUTION_HEADER=0 leaves cc_entrypoint out;
+	// ANTHROPIC_BETAS go after context-management; the auth token is
+	// not sent with a key of the provider's own.
+	env["CLAUDE_CODE_ATTRIBUTION_HEADER"], env["ANTHROPIC_BETAS"], env["ANTHROPIC_AUTH_TOKEN"] = "0", "my-beta-1, other-2", "tok-1"
+	w = send(a, auto)
+	if strings.Contains(w.raw, "cc_entrypoint") || !strings.Contains(w.raw, `\"session_id\":\"s-1\"}"}`) {
+		t.Errorf("attribution off: %s", w.raw)
+	}
+	if !strings.Contains(w.betas, betaContextManagement+",my-beta-1,other-2,"+betaPerTurnControl+","+betaMidConvToolChanges) {
+		t.Errorf("ANTHROPIC_BETAS: %s", w.betas)
+	}
+	if w.auth != "" || w.key != "sk-own" {
+		t.Errorf("a provider with its own key got the token: auth %q key %q", w.auth, w.key)
+	}
+	// The environment's key, or none: Bearer goes out (beside x-api-key).
+	env["ANTHROPIC_API_KEY"] = "sk-env"
+	b := New(Options{BaseURL: srv.URL, Model: "claude-opus-4-8", Client: srv.Client(), FromEnv: func(l netx.Lookup) (providers.EnvConfig, error) {
+		k, _ := l("ANTHROPIC_API_KEY")
+		return providers.EnvConfig{APIKey: k}, nil
+	}})
+	if w = send(b, auto); w.auth != "Bearer tok-1" || w.key != "sk-env" {
+		t.Errorf("token with the environment's key: auth %q key %q", w.auth, w.key)
+	}
+	delete(env, "ANTHROPIC_API_KEY")
+	if w = send(b, auto); w.auth != "Bearer tok-1" || w.key != "" {
+		t.Errorf("token alone: auth %q key %q", w.auth, w.key)
+	}
+
+	// An endpoint that refuses the field gets the request again without
+	// it, and no later request carries it.
+	refuse = `{"type":"error","error":{"type":"invalid_request_error","message":"safeguards: Extra inputs are not permitted"}}`
+	n := len(got)
+	w = send(a, auto)
+	if len(got) != n+2 || w.body["safeguards"] != nil || strings.Contains(w.betas, betaAFKMode) {
+		t.Errorf("refused safeguards: %d requests, betas %s", len(got)-n, w.betas)
+	}
+	if w = send(a, auto); w.body["safeguards"] != nil {
+		t.Error("safeguards sent again after a refusal")
+	}
+}
+
+// rewriteHost sends every request to the test server.
+type rewriteHost struct{ to string }
+
+func (r rewriteHost) RoundTrip(req *http.Request) (*http.Response, error) {
+	u, _ := url.Parse(r.to)
+	req = req.Clone(req.Context())
+	req.URL.Scheme, req.URL.Host = u.Scheme, u.Host
+	return http.DefaultTransport.RoundTrip(req)
+}
+
+// To Anthropic's own API host sxh sends no metadata of its own (owner
+// decision 2026-12-10, kept by OWN-031).
+func TestNoOwnMetadataToAnthropicHost(t *testing.T) {
+	var raw string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		raw = string(b)
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = io.WriteString(w, okSSE)
+	}))
+	defer srv.Close()
+	a := New(Options{BaseURL: "https://api.anthropic.com", Model: "claude-opus-4-8", Client: &http.Client{Transport: rewriteHost{srv.URL}}})
+	req := mainCall()
+	req.Metadata = &providers.Metadata{DeviceID: strings.Repeat("0f", 32), SessionID: "s-1", Entrypoint: "cli"}
+	if err := drain(t, a, req); err != nil {
+		t.Fatal(err)
+	}
+	if raw == "" || strings.Contains(raw, `"metadata"`) || strings.Contains(raw, "device_id") {
+		t.Fatalf("metadata sent to api.anthropic.com: %s", raw)
 	}
 }

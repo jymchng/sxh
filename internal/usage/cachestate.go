@@ -67,6 +67,9 @@ type requestShape struct {
 	speed           string
 	ttl             string
 	betas           string
+	autoMode        bool
+	extraBody       string
+	deferLoading    bool
 	messages        [][32]byte
 	at              time.Time
 }
@@ -245,6 +248,9 @@ func (l *cacheLedger) diagnose(cur *requestShape) *dto.PromptCacheMissCause {
 	if prev.betas != cur.betas {
 		causes = append(causes, "betas_changed")
 	}
+	if prev.autoMode != cur.autoMode {
+		causes = append(causes, "auto_mode_changed")
+	}
 	if prev.effort != cur.effort {
 		causes = append(causes, "effort_changed")
 	}
@@ -253,6 +259,12 @@ func (l *cacheLedger) diagnose(cur *requestShape) *dto.PromptCacheMissCause {
 	}
 	if prev.thinkingDisplay != cur.thinkingDisplay {
 		causes = append(causes, "thinking_display_changed")
+	}
+	if prev.extraBody != cur.extraBody {
+		causes = append(causes, "extra_body_changed")
+	}
+	if prev.deferLoading != cur.deferLoading {
+		causes = append(causes, "defer_loading_changed")
 	}
 	if !prefixOf(prev.messages, cur.messages) {
 		causes = append(causes, "messages_rewritten")
@@ -284,13 +296,17 @@ func prefixOf(prev, cur [][32]byte) bool {
 	return true
 }
 
-// shapeOf fingerprints a request for the cause diagnosis.
-func shapeOf(req *providers.Request, at time.Time) *requestShape {
+// shapeOf fingerprints a request for the cause diagnosis. extraBody is
+// the session's CLAUDE_CODE_EXTRA_BODY (Claude Code's extraBodyHash);
+// deferLoading says whether a tool goes out with defer_loading
+// (anyDeferLoading: a deferred tool that ToolSearch loaded).
+func shapeOf(req *providers.Request, extraBody string, at time.Time) *requestShape {
 	s := &requestShape{
 		systemHash: sha256.Sum256([]byte(req.System)), systemLen: len(req.System),
 		model: req.Model, effort: req.Effort, thinking: req.Thinking, thinkingDisplay: req.ThinkingDisplay,
 		speed: req.Speed, ttl: req.Cache.TTL, betas: strings.Join(req.Betas, ","), at: at,
-		tools: map[string]bool{},
+		tools:    map[string]bool{},
+		autoMode: req.AutoMode, extraBody: extraBody,
 	}
 	if s.ttl == "" {
 		s.ttl = providers.CacheTTL5m
@@ -300,6 +316,7 @@ func shapeOf(req *providers.Request, at time.Time) *requestShape {
 	for _, t := range req.Tools {
 		s.tools[t.Name] = true
 		names = append(names, t.Name)
+		s.deferLoading = s.deferLoading || t.Deferred
 	}
 	sort.Strings(names)
 	byName := map[string]providers.ToolDef{}
@@ -389,14 +406,14 @@ func (b *cacheBook) ledger(sessionID string, create bool) *cacheLedger {
 }
 
 // observe records one completed request of a session.
-func (b *cacheBook) observe(sessionID string, req *providers.Request, u *providers.Usage, at time.Time) {
+func (b *cacheBook) observe(sessionID string, req *providers.Request, extraBody string, u *providers.Usage, at time.Time) {
 	if req == nil || u == nil {
 		return
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	l := b.ledger(sessionID, true)
-	l.pendingCause = l.diagnose(shapeOf(req, at))
+	l.pendingCause = l.diagnose(shapeOf(req, extraBody, at))
 	ttl := req.Cache.TTL
 	if u.CacheWrite1hTokens > 0 {
 		ttl = providers.CacheTTL1h

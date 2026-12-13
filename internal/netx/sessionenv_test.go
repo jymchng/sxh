@@ -163,12 +163,55 @@ func TestEnvsLayersAndFiles(t *testing.T) {
 func TestEnvsBadProxyFails(t *testing.T) {
 	envs := NewEnvs(Config{}, noEnv, func() *Network { return New(Settings{}) })
 	e, w := envs.For([]EnvLayer{{Label: "project", Values: map[string]string{"HTTPS_PROXY": "socks5://127.0.0.1:1"}}})
-	if e.Err() == nil || len(w) == 0 {
-		t.Fatal("no error for a SOCKS proxy")
+	if e.Err() != nil || len(w) == 0 {
+		t.Fatalf("a SOCKS proxy: err %v, warnings %q (refused per request, fact 01:36)", e.Err(), w)
 	}
 	ctx := WithEnv(context.Background(), e)
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "http://127.0.0.1:1/", nil)
 	if _, err := ClientFor(ctx, time.Second).Do(req); err == nil {
 		t.Fatal("request through a failing environment succeeded")
+	}
+}
+
+// Fact 09:93 (Claude Code 2.1.346): CLAUDE_CODE_EXTRA_BODY from a
+// settings layer is ignored whole when it names a use case or replaces
+// the system text; the launch environment may still do both.
+func TestEnvsSettingsExtraBodyRule(t *testing.T) {
+	base := func(k string) (string, bool) {
+		if k == "CLAUDE_CODE_EXTRA_BODY" {
+			return `{"system":"from the launch environment"}`, true
+		}
+		return "", false
+	}
+	envs := NewEnvs(Config{}, base, func() *Network { return New(Settings{}) })
+	for _, c := range []struct {
+		name, value string
+		dropped     bool
+	}{
+		{"CLAUDE_CODE_EXTRA_BODY", `{"top_k":3,"system":"x"}`, true},
+		{"SXH_EXTRA_BODY", `{"program_use_case_id":"abc"}`, true},
+		{"CLAUDE_CODE_EXTRA_BODY", `{"top_k":3}`, false},
+		{"CLAUDE_CODE_EXTRA_BODY", `not json`, false},
+	} {
+		vals := map[string]string{c.name: c.value, "OTHER": "1"}
+		e, w := envs.For([]EnvLayer{{Label: "project", Values: vals}})
+		got, _ := e.Lookup()("CLAUDE_CODE_EXTRA_BODY")
+		if c.dropped {
+			want := c.name + " in settings is ignored, all of it: it names a use case or replaces the system text, which only the environment sxh is started with can do."
+			if len(w) != 1 || w[0] != want {
+				t.Errorf("%s=%s: warnings %q", c.name, c.value, w)
+			}
+			if got != `{"system":"from the launch environment"}` {
+				t.Errorf("%s=%s: lookup = %q, want the launch value", c.name, c.value, got)
+			}
+			if vals[c.name] != c.value {
+				t.Errorf("the layer's map was changed")
+			}
+		} else if len(w) != 0 || got != c.value {
+			t.Errorf("%s=%s: lookup = %q, warnings %q", c.name, c.value, got, w)
+		}
+		if v, _ := e.Lookup()("OTHER"); v != "1" {
+			t.Errorf("OTHER lost")
+		}
 	}
 }

@@ -1,6 +1,7 @@
 package codereview
 
 import (
+	"encoding/json"
 	"regexp"
 	"strings"
 )
@@ -181,4 +182,35 @@ func (t prTarget) section(comment, fix, fork bool) string {
 	}
 	b.WriteString("\n" + y + "\n\nUse the quoted words only where you could not read the diff. Where you did read it, leave them out altogether.\n\n")
 	return b.String()
+}
+
+// targetInPlace is Claude Code 2.1.346's section under "Review target"
+// for a target that is not a pull or merge request, in a review without
+// --fix (live, 2026-12-13; D346-25 is its shallow-clone sentence): a
+// branch, tag, commit or range that is not checked out is read through
+// git, and the checkout is left alone.
+var targetInPlace = x(`If that target is a branch, tag, commit or range that is not checked out here, read it in place through git, from this directory, and leave this checkout as it is:
+
+- If its commits are missing here, fetch them once, with the default branch in the same command so that the base is as new as the target: ‵git fetch <remote> <target> <default branch> && git rev-parse FETCH_HEAD‵. That prints the target's full SHA. Otherwise get it with ‵git rev-parse <target>‵.
+- Diff a branch against the remote's default branch, not a local branch that may be behind: ‵git diff <remote>/HEAD...<sha>‵, or ‵<remote>/<default branch>‵ in place of ‵<remote>/HEAD‵ if that fails. If git says there is no merge base and ‵git rev-parse --is-shallow-repository‵ prints ‵true‵, run ‵git fetch --unshallow <remote> <target> <default branch>‵ and diff again, and say in your reply that you did. Do not pick a base yourself or diff the two tips: that can review the wrong change. A range keeps its own ends: fetch and resolve each one, and read from the later one. For one commit, use ‵git show --first-parent <sha>‵.
+- Read a file with ‵git show <sha>:<path>‵, list a folder with ‵git show <sha>:<folder>/‵, and search with ‵git grep -n <pattern> <sha> -- <path>‵. A path in ‵git show‵ starts at the top of the repository, and one in ‵git grep‵ at this directory. The file tools see the checked-out files, not the target.
+- Write the SHA out in every command. A shell variable, a loop, ‵git -C‵, ‵cd‵ to another folder, ‵git ls-tree‵ and ‵git ls-files --with-tree‵ can each ask the user for approval.
+- Do not copy the target to read or run it: no ‵git archive‵, checkout, clone, worktree, or saved diff or file, in the project or in a temporary folder. Every command on a copy outside the project can ask the user for approval, in this session and again in each subagent. Judge the code by reading it.
+
+If you can't read such a target this way, say so in your reply and report nothing from this checkout. If you start subagents, give each one these rules word for word, with the SHA and the diff command: they see none of this.
+
+`)
+
+// readDenyNote is the sentence that follows targetInPlace when Read deny
+// rules are in effect: their paths, quoted.
+func readDenyNote(paths []string) string {
+	if len(paths) == 0 {
+		return ""
+	}
+	q := make([]string, len(paths))
+	for i, p := range paths {
+		b, _ := json.Marshal(p)
+		q[i] = string(b)
+	}
+	return "Read deny rules cover these paths, so do not read them through git either, and tell any subagent the same: " + strings.Join(q, ", ") + "\n\n"
 }

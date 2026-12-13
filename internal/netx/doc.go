@@ -14,8 +14,12 @@
 // https_proxy, HTTPS_PROXY, http_proxy, HTTP_PROXY (Claude Code's order),
 // else the daemon configuration's network.proxy. A value without a scheme
 // ("proxy:8080") is read as http://proxy:8080. Only http:// and https://
-// proxies are accepted; SOCKS proxies are refused at start-up, as Claude
-// Code does not support them. Credentials in the URL
+// proxies are accepted. A SOCKS proxy in the environment is refused
+// request by request with Claude Code's text ("The proxy setting
+// (HTTPS_PROXY or ALL_PROXY) is not an http or https URL, so this request
+// was not sent."), and so is a host:port value when
+// CLAUDE_CODE_DISABLE_PROXY_SCHEME_REPAIR is set; network.proxy of the
+// daemon configuration is checked at start-up. Credentials in the URL
 // (http://user:pass@proxy:8080) are sent as Basic proxy authorization.
 // ALL_PROXY is not read.
 //

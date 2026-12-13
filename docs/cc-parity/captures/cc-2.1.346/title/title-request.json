@@ -1,0 +1,84 @@
+{
+ "path": "/v1/messages?beta=true",
+ "headers": {
+  "Accept": "application/json",
+  "Content-Type": "application/json",
+  "User-Agent": "claude-cli/2.1.346 (external, cli)",
+  "X-Stainless-Lang": "js",
+  "X-Stainless-Package-Version": "0.128.0",
+  "X-Stainless-Retry-Count": "0",
+  "X-Stainless-Runtime": "node",
+  "X-Stainless-Timeout": "600",
+  "anthropic-beta": "interleaved-thinking-2025-05-14,redact-thinking-2026-02-12,context-management-2025-06-27,per-turn-control-2026-07-01,mid-conversation-tool-changes-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24,structured-outputs-2025-12-15",
+  "anthropic-dangerous-direct-browser-access": "true",
+  "anthropic-version": "2023-06-01",
+  "x-app": "cli",
+  "Accept-Encoding": "gzip, deflate, br, zstd",
+  "Content-Length": "4319",
+  "_auth": {
+   "x-api-key": "<key>..."
+  }
+ },
+ "body_keys": [
+  "model",
+  "messages",
+  "system",
+  "tools",
+  "metadata",
+  "max_tokens",
+  "output_config",
+  "stream"
+ ],
+ "body": {
+  "model": "claude-haiku-5-5",
+  "messages": [
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "<tools-used-before-summary>unreadable-tools-used-before-summary</tools-used-before-summary>\n<session>\nthe retry queue in checkout.go drops jobs after a timeout, can you look at why\n</session>\n\nWrite the title in the predominant language of the session — a stray word or code token in another language doesn't change it, and neither does the English of these instructions."
+     }
+    ]
+   }
+  ],
+  "system": [
+   {
+    "type": "text",
+    "text": "x-anthropic-billing-header: cc_version=2.1.346.7ea; cc_entrypoint=cli;"
+   },
+   {
+    "type": "text",
+    "text": "You are Claude Code, Anthropic's official CLI for Claude."
+   },
+   {
+    "type": "text",
+    "text": "You are naming a coding session so the user can pick it out of a long list of sessions. The title is a name for what the session is about, not a sentence describing the task: a short noun phrase of tw… [3159 characters in all]"
+   }
+  ],
+  "tools": [],
+  "max_tokens": 128000,
+  "output_config": {
+   "effort": "medium",
+   "format": {
+    "type": "json_schema",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "title": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "title"
+     ],
+     "additionalProperties": false
+    }
+   }
+  },
+  "stream": true,
+  "metadata": {
+   "user_id": "{\"device_id\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"account_uuid\":\"\",\"session_id\":\"00000000-0000-0000-0000-000000000000\",\"cc_entrypoint\":\"cli\"}"
+  }
+ }
+}

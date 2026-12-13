@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -60,9 +61,13 @@ func envOf(model, mode string, agent bool, last, lastMax, remote, effort string,
 
 func TestPromptMatchesClaudeCode(t *testing.T) {
 	g := loadGolden(t)
-	bad := 0
+	bad, checked := 0, 0
 	for _, c := range g.Prompts {
-		got := Prompt(c.Args, envOf(c.Model, c.Mode, c.Agent, c.Last, c.LastMax, c.Remote, c.Effort, c.DiffLines))
+		if recipeChanged(c.Model, c.Args, envOf(c.Model, c.Mode, c.Agent, c.Last, c.LastMax, c.Remote, c.Effort, c.DiffLines)) {
+			continue
+		}
+		checked++
+		got := as337(Prompt(c.Args, envOf(c.Model, c.Mode, c.Agent, c.Last, c.LastMax, c.Remote, c.Effort, c.DiffLines)))
 		sum := sha256.Sum256([]byte(got))
 		if hex.EncodeToString(sum[:]) != c.SHA256 {
 			bad++
@@ -74,12 +79,92 @@ func TestPromptMatchesClaudeCode(t *testing.T) {
 	if bad > 0 {
 		t.Errorf("%d of %d prompts differ", bad, len(g.Prompts))
 	}
+	if checked < len(g.Prompts)/4 {
+		t.Errorf("only %d of %d prompts of 2.1.337 were compared", checked, len(g.Prompts))
+	}
+}
+
+// cells337 is the recipe table of Claude Code 2.1.337 for the families
+// 2.1.346 changed: the goldens of those recipes no longer apply (the
+// captures of 2.1.346 cover them, TestPromptsOfClaudeCode346).
+var cells337 = map[string]map[string]string{
+	FamilySonnet5: {"low": "low-sonnet5", "medium": "medium", "high": "high", "xhigh": "xhigh", "max": "max"},
+	FamilyOpus48:  {"low": "o48-low-v1", "medium": "o48-med-v1", "high": "o48-high-v1", "xhigh": "o48-xhigh-v1", "max": "max"},
+	FamilyOpus5:   {"low": "low", "medium": "o5-bmin", "high": "o5-bmin", "xhigh": "o48-xhigh-v1", "max": "max"},
+}
+
+// family337 is Family with 2.1.337's families.
+func family337(model string) string {
+	saved := map[string]map[string]Cell{}
+	for f := range cells337 {
+		if _, ok := cells[f]; !ok {
+			saved[f] = nil
+			cells[f] = map[string]Cell{}
+		}
+	}
+	defer func() {
+		for f := range saved {
+			delete(cells, f)
+		}
+	}()
+	return Family(model)
+}
+
+// recipeChanged reports whether 2.1.346 runs another recipe than
+// 2.1.337 did for a model and arguments.
+func recipeChanged(model, args string, env Env) bool {
+	old, ok := cells337[family337(model)]
+	if !ok {
+		return false
+	}
+	level := ParseArgs(args).Level(env)
+	return old[level] != CellOf(Family(model), level).ID
+}
+
+// as337 takes 2.1.346's read-in-place section out of a prompt, which
+// 2.1.337 and 2.1.339 did not have.
+func as337(prompt string) string {
+	return strings.Replace(prompt, targetInPlace, "", 1)
+}
+
+// The /code-review prompts of Claude Code 2.1.346, captured on
+// 2026-12-13 from `claude -p "/code-review <args>" --model <model>`
+// against a local stand-in for the Messages API (isolated home, no level
+// remembered; readDeny: the project's settings deny Read of those paths,
+// and Bash(curl:*), which the note leaves out).
+func TestPromptsOfClaudeCode346(t *testing.T) {
+	b, err := os.ReadFile("testdata/captures-2.1.346.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var caps []struct {
+		Model, Args string
+		SHA256      string `json:"sha256"`
+		Len         int
+		ReadDeny    []string `json:"readDeny"`
+	}
+	if err := json.Unmarshal(b, &caps); err != nil {
+		t.Fatal(err)
+	}
+	if len(caps) != 66 {
+		t.Fatalf("%d captures", len(caps))
+	}
+	for _, c := range caps {
+		got := Prompt(c.Args, Env{Model: c.Model, Agent: true, ReadDenyPaths: c.ReadDeny})
+		sum := sha256.Sum256([]byte(got))
+		if hex.EncodeToString(sum[:]) != c.SHA256 || len(got) != c.Len {
+			t.Errorf("%s %q: prompt differs from the capture (%d bytes, want %d)", c.Model, c.Args, len(got), c.Len)
+		}
+	}
 }
 
 func TestNoticeMatchesClaudeCode(t *testing.T) {
 	g := loadGolden(t)
 	for _, c := range g.Notices {
 		env := envOf(c.Model, c.Mode, true, c.Last, c.LastMax, "", "high", 420)
+		if recipeChanged(c.Model, c.Args, env) {
+			continue
+		}
 		if got := Notice(c.Args, env); got != c.Notice {
 			t.Errorf("notice %+v:\n got %q\nwant %q", c, got, c.Notice)
 		}
@@ -135,7 +220,7 @@ func TestCapturedPrompts(t *testing.T) {
 		} else {
 			got = Prompt(*c.Args, Env{Model: "gpt-6-luna", SessionEffort: "high", Mode: c.Mode, Agent: true})
 		}
-		if got != string(want) {
+		if as337(got) != string(want) {
 			t.Errorf("%s: prompt differs from the capture", c.File)
 		}
 	}
@@ -185,7 +270,11 @@ func TestPromptsOfClaudeCode339(t *testing.T) {
 		t.Fatalf("%d captures", len(caps))
 	}
 	for _, c := range caps {
-		got := Prompt(c.Args, Env{Model: c.Model, Agent: true, LastLevel: "medium"})
+		env := Env{Model: c.Model, Agent: true, LastLevel: "medium"}
+		if recipeChanged(c.Model, c.Args, env) {
+			continue
+		}
+		got := as337(Prompt(c.Args, env))
 		sum := sha256.Sum256([]byte(got))
 		if hex.EncodeToString(sum[:]) != c.SHA256 || len(got) != c.Len {
 			t.Errorf("%s %q: prompt differs from the capture (%d bytes, want %d)", c.Model, c.Args, len(got), c.Len)

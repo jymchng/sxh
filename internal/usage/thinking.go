@@ -187,3 +187,42 @@ func envEffort(lookup netx.Lookup) (level string, set bool) {
 
 // envEffortFor is envEffort in the session's environment.
 func envEffortFor(ctx context.Context) (string, bool) { return envEffort(netx.LookupFor(ctx)) }
+
+// capDefaultEffort is the effort to ask for when the session asks for
+// the model's default ("auto") under an effort ceiling: the ceiling
+// when the model's default is above it, else "" (the default itself).
+func capDefaultEffort(model, ceiling string) string {
+	c := providers.EffortRank(ceiling)
+	if c < 0 {
+		return ""
+	}
+	if providers.EffortRank(providers.DefaultEffortFor(model)) > c {
+		return ceiling
+	}
+	return ""
+}
+
+// EnvAlwaysEffort is Claude Code's CLAUDE_CODE_ALWAYS_ENABLE_EFFORT:
+// set to anything, effort is sent to models not known to take it.
+const EnvAlwaysEffort = "CLAUDE_CODE_ALWAYS_ENABLE_EFFORT"
+
+// alwaysEffort is the variable's part of Claude Code's `AT` (2.1.337):
+// with it set, a model nothing declares takes effort, unless it is one
+// of the Claude models that take none (claude-3-*, Opus 4.0 and 4.1,
+// Sonnet 4.0 and 4.5, Haiku 4.5). A model the configuration declares is
+// left as declared.
+func alwaysEffort(lookup netx.Lookup, info providers.ModelInfo) bool {
+	if v, _ := lookup(EnvAlwaysEffort); v == "" {
+		return false
+	}
+	if info.Source == providers.SourceConfig {
+		return false
+	}
+	l := strings.ToLower(info.ID)
+	for _, old := range []string{"claude-3-", "claude-opus-4-0", "claude-opus-4-1", "claude-sonnet-4-0", "claude-sonnet-4-5", "claude-haiku-4-5"} {
+		if strings.Contains(l, old) {
+			return false
+		}
+	}
+	return true
+}

@@ -10,6 +10,7 @@ import (
 
 	"github.com/mattn/go-isatty"
 
+	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/tui/app"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
@@ -56,6 +57,15 @@ func workspaceTrust(ctx context.Context, link daemonlink.Link, caps daemonlink.C
 	}
 	return true, exitOK
 }
+
+// demoMode reports Claude Code's demo mode: IS_DEMO (SXH_IS_DEMO) set
+// to anything, "0" included. As Claude Code 2.1.346 (live,
+// captures/cc-2.1.346/demo-mode): the launch asks for folder trust like
+// any other (2.1.341 changed it; 2.1.337 skipped the question), and
+// skips the start-up steps after it: the Bypass Permissions warning
+// here and the approval of a project's new MCP servers in the terminal
+// UI (internal/tui/app openMCPApprovals), which stay unapproved.
+func demoMode() bool { return envx.Get("IS_DEMO") != "" }
 
 // trustRefused is what Claude Code 2.1.341 writes to standard error
 // after "No, exit" or Esc (live, captures/cc-2.1.341/slash-mz/cc-trust-*), with

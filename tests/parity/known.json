@@ -254,9 +254,9 @@
   "id": "b-metadata",
   "field": "^body\\.(metadata|diagnostics)$",
   "class": "b",
-  "title": "metadata.user_id and diagnostics are not sent",
-  "note": "Claude Code sends metadata.user_id {device_id, account_uuid, session_id} and, on api.anthropic.com, diagnostics. Owner decision (docs/cc-parity/remaining.md, privacy constraints): account and telemetry data are not sent to Anthropic; internal/providers/anthropic/betas.go records it.",
-  "location": "internal/providers/anthropic/betas.go"
+  "title": "metadata.user_id differs (sxh's own ids; none to api.anthropic.com) and diagnostics is not sent",
+  "note": "Claude Code sends metadata.user_id {device_id, account_uuid, session_id, cc_entrypoint (2.1.346)} and, on api.anthropic.com, diagnostics. Through a gateway (the base_url runs) sxh sends metadata.user_id as Claude Code 2.1.346 writes it (owner decision 2026-12-13, OWN-031): its session_id is sxh's session id, not a uuid, and the 2.1.341 captures have no cc_entrypoint. To api.anthropic.com (the proxy runs) sxh sends no metadata of its own, and diagnostics to no host (owner decision 2026-12-10, docs/differences-from-cc.md \"Requests to api.anthropic.com\"); internal/providers/extrabody.go WithMetadata, internal/providers/anthropic/betas.go.",
+  "location": "internal/providers/extrabody.go, internal/providers/anthropic/betas.go"
  },
  {
   "id": "b-billing",
@@ -270,17 +270,17 @@
   "id": "b-safeguards",
   "field": "^body\\.safeguards$",
   "class": "b",
-  "title": "Auto mode: Claude Code's server classifier context (safeguards) is not sent",
-  "note": "In auto mode Claude Code adds a safeguards field (classifier_context) for Anthropic's server-side classifier; sxh's auto mode classifies itself and sends nothing (betas.go: afk-mode and safeguards are never sent).",
-  "location": "internal/providers/anthropic/betas.go"
+  "title": "Auto mode: the safeguards field is sent; its values are sxh's",
+  "note": "Since the owner decision of 2026-12-13 (OWN-030) sxh sends Claude Code's safeguards field in auto mode, [{type: dangerous_tool_use, classifier_context}], with Claude Code 2.1.346's members in its order (internal/application/requestmeta.go classifierContext, internal/providers/anthropic/betas.go sendsSafeguards). What may still differ inside it is sxh's own: rule_roots.userSettings is sxh's home (~/.sxh), the rules and auto_mode lists are sxh's settings, text_provenance lists one typed author per session. Reports made before 2026-12-13 show sxh's side absent.",
+  "location": "internal/application/requestmeta.go, internal/providers/anthropic/betas.go"
  },
  {
   "id": "b-afk-mode",
   "class": "b",
   "field": "^header\\.anthropic-beta$",
   "cc": "afk-mode-2026-01-31",
-  "title": "Auto mode: no afk-mode beta (owner decision)",
-  "note": "In auto mode Claude Code adds the afk-mode-2026-01-31 beta, which goes with the safeguards field of Anthropic's server classifier (b-safeguards); sxh's auto mode classifies itself and sends neither.",
+  "title": "Auto mode: the afk-mode beta is sent (reports before 2026-12-13 show it missing)",
+  "note": "Since the owner decision of 2026-12-13 (OWN-030) sxh adds afk-mode-2026-01-31 last in the beta list of an auto-mode main call, with the safeguards field (b-safeguards), as Claude Code does (internal/providers/anthropic/betas.go requestBetas, sendsSafeguards; TestAutoModeSafeguardsMetadataAndEnv). This entry classifies the beta-list difference of reports made before that; a new run should not match it.",
   "location": "internal/providers/anthropic/betas.go"
  },
  {

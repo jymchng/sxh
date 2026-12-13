@@ -307,3 +307,12 @@ func metadataEnd(lines []string) (int, string) {
 	}
 	return -1, ""
 }
+
+// What Claude Code 2.1.346 tells the model, in a system message after
+// the next prompt, when Auto-memory is switched in an open conversation
+// whose system prompt holds the memory instructions (live,
+// docs/cc-parity/captures/cc-2.1.346/auto-memory-toggle).
+const (
+	AutoMemoryOffNotice = "Auto-memory was turned off, so the instructions in your system prompt to save memories no longer apply. Saved memories are kept: if the user asks, look them up, edit them or delete them."
+	AutoMemoryOnNotice  = "Auto-memory was turned back on, so the instructions in your system prompt to save memories apply again to what comes from here on. Do not save what was said while it was off unless the user asks."
+)

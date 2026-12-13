@@ -92,11 +92,25 @@ configuration. The candidates, in order:
 |---|---|---|
 | 1 | `$SXH_RUNTIME_DIR/<id>` | `SXH_RUNTIME_DIR` |
 | 2 | `$XDG_RUNTIME_DIR/sxh/<id>` | `XDG_RUNTIME_DIR` |
-| 3 | `<temp dir>/sxh-<uid>/<id>` (`$TMPDIR`, else `/tmp`) | `tmp` |
+| 3 | `<temp dir>/sxh-<uid>/<id>` (`$TMPDIR`, else `/tmp`; on Termux `$PREFIX/tmp`) | `tmp` |
 | 4 | `<data_dir>/run` | `daemon.dataDir` |
 
 `<id>` is 8 hex digits of the SHA-256 of the data directory's path: two
 daemons of one user on different data directories never share a socket.
+
+**Termux** (Android), as Claude Code 2.1.337 and later: when both
+`TERMUX_VERSION` and `PREFIX` are set (Termux sets them; they are read
+under their own names, with no `SXH_` alias, as Claude Code reads them),
+the temporary folder of candidate 3 is `$PREFIX/tmp` (Termux has no
+`/tmp`), and the ancestor check below stops at the app's own folder, two
+levels above `$PREFIX` (`/data/data/com.termux` for
+`/data/data/com.termux/files/usr`): the folders above it belong to
+Android and cannot be inspected by an app.
+
+| Variable | Use | Meaning |
+|---|---|---|
+| `TERMUX_VERSION` | reads | set by Termux; with `PREFIX`, turns on the Termux rules above |
+| `PREFIX` | reads | Termux's install prefix; `$PREFIX/tmp` is the temporary folder, and the ancestor check stops two levels above it |
 
 A candidate is used only when it passes these checks. Missing
 directories are created with mode `0700`.
@@ -478,7 +492,7 @@ Comparison with Claude Code, row by row:
 
 | Key | Environment (first set wins) | Default | Meaning |
 |---|---|---|---|
-| `proxy` | `https_proxy`, `HTTPS_PROXY`, `http_proxy`, `HTTP_PROXY` | none | One `http://` or `https://` proxy for every request, credentials allowed (`http://user:pass@host:port`). A value without a scheme is read as `http://`. SOCKS is refused at start-up (as in Claude Code). `ALL_PROXY` is not read. |
+| `proxy` | `https_proxy`, `HTTPS_PROXY`, `http_proxy`, `HTTP_PROXY` | none | One `http://` or `https://` proxy for every request, credentials allowed (`http://user:pass@host:port`). A value without a scheme is read as `http://` (not with `CLAUDE_CODE_DISABLE_PROXY_SCHEME_REPAIR=1`). A SOCKS proxy in the environment is refused request by request, as in Claude Code: "The proxy setting (HTTPS_PROXY or ALL_PROXY) is not an http or https URL, so this request was not sent."; hosts in `NO_PROXY` still go direct. A SOCKS `network.proxy` is refused at start-up. `ALL_PROXY` is not read. |
 | `noProxy` | `NO_PROXY`, `noProxy` (joined when both are set) | none | Hosts reached directly: `*`, `host`, `.domain` or `*.domain` (with subdomains), `host:port`, IP, CIDR; separated by commas or spaces. Loopback addresses are proxied unless listed here. |
 | `extraCaCerts` | `SXH_EXTRA_CA_CERTS`, `NODE_EXTRA_CA_CERTS` | none | PEM file of CAs trusted besides the system store (`SSL_CERT_FILE`, `SSL_CERT_DIR` change the system store). |
 | `certStore` | `SXH_CERT_STORE`, `CLAUDE_CODE_CERT_STORE` | system store | Accepted for compatibility; both sources mean the system store. |
@@ -610,8 +624,9 @@ configured `baseUrl`, `ANTHROPIC_BASE_URL`. Sessions whose network
 settings agree share one transport (and its connection pool); a changed
 settings file takes effect from the session's next turn (remote MCP
 servers: from their next connection). An unusable proxy in a project's
-settings (a SOCKS URL) makes that project's requests fail with the
-variable's name, and is logged; other workspaces are unaffected. The
+settings makes that project's requests fail (a SOCKS URL with Claude
+Code's "not an http or https URL" text, any other with the variable's
+name), and is logged; other workspaces are unaffected. The
 same `env` still reaches the project's shell commands (sxh's files;
 Claude Code's project files are read for the network variables only).
 
@@ -804,6 +819,9 @@ the source uses a Claude Code name that has no entry.
 | `SXH_SUBPROCESS_ENV_SCRUB` | `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` | reads | strip the model and cloud provider credentials (and the providers api_key_env variables) from the environment of shell commands, hooks and MCP servers |
 | `SXH_SHELL` | `CLAUDE_CODE_SHELL` | reads | the shell of Bash commands; CLAUDE_CODE_SHELL takes only bash or zsh, SXH_SHELL any shell |
 | `SXH_TMPDIR` | `CLAUDE_CODE_TMPDIR` | reads | temporary directory of sxh and of the processes it starts (becomes TMPDIR) |
+| `SXH_DISABLE_STRUCTURED_OUTPUTS` | `CLAUDE_CODE_DISABLE_STRUCTURED_OUTPUTS` | reads | any value: no structured outputs: a request with an output schema (session title and name, memory recall, prompt hooks) goes out without output_config.format and its beta, for a gateway that refuses them; CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS does the same |
+| `SXH_ARGS_FROM_ENV` | `CLAUDE_CODE_ARGS_FROM_ENV` | reads | a JSON list of strings: the command-line arguments of sxh when its first argument is `--args-from-env` (for a program that starts sxh); the arguments after the flag follow the list |
+| `SXH_SANDBOX_TMPDIR` | `CLAUDE_TMPDIR` | reads | folder for the private temporary folders of sandboxed commands when CLAUDE_CODE_TMPDIR is not set (an absolute path); a sandboxed command gets CLAUDE_TMPDIR set to its own temporary folder |
 | `SXH_DEBUG_LOGS_DIR` | `CLAUDE_CODE_DEBUG_LOGS_DIR` | reads | folder of the --debug logs (default <config dir>/debug) |
 | `SXH_PLUGIN_DIRS` | `CLAUDE_CODE_PLUGIN_DIRS` | reads | more plugin folders for the session, as --plugin-dir (PATH-style list) |
 | `SXH_PLUGIN_DIR_WATCH` | `CLAUDE_CODE_PLUGIN_DIR_WATCH` | reads | 1: a long-lived headless session watches its --plugin-dir folders and reloads their hooks modules |
@@ -843,6 +861,14 @@ the source uses a Claude Code name that has no entry.
 | `SXH_MCP_ALLOWLIST_ENV` | `CLAUDE_CODE_MCP_ALLOWLIST_ENV` | reads | 1: a stdio MCP server starts with a baseline environment (HOME, LOGNAME, PATH, SHELL, TERM, USER) and its own env, not the daemon's whole environment |
 | `SXH_MCP_TOOL_IDLE_TIMEOUT` | `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT` | reads | milliseconds an MCP tool call may stay without a response or a progress notification (0 disables; default 5 minutes for a remote server, 30 for a stdio one; a server's own timeout wins) |
 | `SXH_MAX_MCP_DESCRIPTION_LENGTH` | `CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH` | reads | the longest MCP tool description sent to the model, in characters (default 4096 upfront and 16384 through tool search) |
+| `SXH_MAX_EFFORT_REMINDER` | `CLAUDE_CODE_MAX_EFFORT_REMINDER` | reads | any value: while the effort is max the terminal UI keeps the notice "Max effort · May use excessive tokens … · /effort to change" on the notifications row |
+| `SXH_ALWAYS_ENABLE_EFFORT` | `CLAUDE_CODE_ALWAYS_ENABLE_EFFORT` | reads | any value: effort is sent to a model the catalogue does not know to take it (a gateway's own model name); Claude models that take none (claude-3-*, Opus 4.0/4.1, Sonnet 4.0/4.5, Haiku 4.5) and models the configuration declares without effort are left alone |
+| `SXH_IS_DEMO` | `IS_DEMO` | reads | demo mode (any value, 0 included): the launch asks for folder trust as usual and skips the start-up steps after it: the Bypass Permissions warning and the approval of a project's new MCP servers (they stay unapproved; /mcp approves them) |
+| `SXH_API_KEY_FILE_DESCRIPTOR` | `CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR` | reads | number of an open file descriptor to read the Anthropic API key from at start, when ANTHROPIC_API_KEY is not set |
+| `SXH_ATTRIBUTION_HEADER` | `CLAUDE_CODE_ATTRIBUTION_HEADER` | reads | 0 leaves cc_entrypoint out of the metadata.user_id sent through an LLM gateway |
+| `SXH_ANTHROPIC_BETAS` | `ANTHROPIC_BETAS` | reads | comma-separated beta names added to the anthropic-beta header of every request of an anthropic provider, after context-management |
+| `SXH_ANTHROPIC_AUTH_TOKEN` | `ANTHROPIC_AUTH_TOKEN` | reads | a token sent as "Authorization: Bearer <token>" by an anthropic provider that uses the environment's key or none (beside x-api-key when ANTHROPIC_API_KEY is set too); alone it selects the anthropic provider when none is configured |
+| `SXH_DISABLE_PROXY_SCHEME_REPAIR` | `CLAUDE_CODE_DISABLE_PROXY_SCHEME_REPAIR` | reads | 1: a proxy variable written as host:port is not read as http://host:port; requests that would go through it are refused, as for any proxy that is not an http or https URL |
 
 Reconciled names: `SXH_MAX_RETRIES`, `SXH_CERT_STORE`, `SXH_CLIENT_CERT`,
 `SXH_CLIENT_KEY`, `SXH_CLIENT_KEY_PASSPHRASE`,

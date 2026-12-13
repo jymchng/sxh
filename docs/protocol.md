@@ -388,7 +388,7 @@ A command turn's `user_message` is `{text: "/name args", slash_command: {name, a
 and its prompt is the `context` item of source `command` that follows it;
 clients show the first as typed and hide the second (feature `command_invocation`).
 `api_system` = `{kind, text, state}`: what the daemon tells the model about the
-session as it goes (`kind` `environment | model | deferred_tools | skills | date`),
+session as it goes (`kind` `environment | model | deferred_tools | skills | date | auto_memory`, among others),
 sent as Claude Code's mid-conversation system message; `state` is what was
 announced, so only changes are announced again. Model context only: clients
 hide it, and exports leave it out (feature `api_system_items`,

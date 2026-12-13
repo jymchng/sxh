@@ -16,8 +16,8 @@ import (
 // A headless main call sends, in this order:
 //
 //	claude-code-20250219, interleaved-thinking-2025-05-14,
-//	context-management-2025-06-27, mid-conversation-tool-changes-2026-07-01,
-//	per-turn-control-2026-07-01, thinking-token-count-2026-05-13,
+//	context-management-2025-06-27, per-turn-control-2026-07-01,
+//	mid-conversation-tool-changes-2026-07-01, thinking-token-count-2026-05-13,
 //	advanced-tool-use-2025-11-20, effort-2025-11-24
 //
 // (parity harness, 2026-12-09: 2.1.339 sends neither inline-tools nor
@@ -38,11 +38,16 @@ import (
 // Anthropic's own API host, where sxh sends nothing of Claude Code's
 // billing (docs/differences-from-cc.md).
 //
-// Not sent: afk-mode (it goes with the auto-mode "safeguards" field of
-// Anthropic's server classifier) and the "metadata" and "diagnostics"
-// body fields (account and telemetry data); sxh never sends those of its
-// own. "metadata" goes out only when
-// the user sets CLAUDE_CODE_EXTRA_METADATA (providers.WithExtraMetadata).
+// In auto mode a main conversation call carries the "safeguards" body
+// field (Claude Code's classifier context) and afk-mode-2026-01-31,
+// last in the list (owner decision 2026-12-13, OWN-030; sendsSafeguards).
+// ANTHROPIC_BETAS adds its names after context-management.
+//
+// "metadata.user_id" goes out through an LLM gateway as Claude Code
+// 2.1.346 writes it, never to Anthropic's own API host, where only the
+// members of CLAUDE_CODE_EXTRA_METADATA are sent (owner decisions
+// 2026-12-10 and 2026-12-13, OWN-031; providers.WithMetadata). The
+// "diagnostics" body field (telemetry) is never sent.
 //
 // A beta the endpoint refuses (HTTP 400 naming it) is dropped for the
 // rest of the process and the request is retried once, as Claude Code
@@ -61,6 +66,8 @@ const (
 	betaThinkingDisplayUpdates  = "thinking-display-updates-2026-08-18"
 	betaThinkingBindingControls = "thinking-binding-controls-2026-08-01"
 	betaFallbackCredit          = "fallback-credit-2026-06-01"
+	// betaAFKMode goes with the safeguards body field (auto mode).
+	betaAFKMode = "afk-mode-2026-01-31"
 )
 
 // Environment variables of the beta set (envx aliases).
@@ -69,6 +76,18 @@ const (
 	envDisableInterleaved       = "DISABLE_INTERLEAVED_THINKING"
 	envThinkingDisplayUpdates   = "CLAUDE_CODE_THINKING_DISPLAY_UPDATES"
 	envInlineTools              = "CLAUDE_CODE_INLINE_TOOLS"
+	// envDisableStructuredOutputs turns structured outputs off for a
+	// gateway that refuses them (any value, as Claude Code tests it).
+	envDisableStructuredOutputs = "CLAUDE_CODE_DISABLE_STRUCTURED_OUTPUTS"
+	// envBetas is Claude Code's ANTHROPIC_BETAS: comma-separated beta
+	// names added to every request, after context-management (probe
+	// 2026-12-13, captures/cc-2.1.346/auth-and-betas).
+	envBetas = "ANTHROPIC_BETAS"
+	// envAuthToken is Claude Code's ANTHROPIC_AUTH_TOKEN, sent as
+	// "Authorization: Bearer <token>" (beside x-api-key when
+	// ANTHROPIC_API_KEY is set too; same probe).
+	envAuthToken = "ANTHROPIC_AUTH_TOKEN"
+	envAPIKey    = "ANTHROPIC_API_KEY"
 )
 
 // refusedBetas is the set of betas the endpoint refused.
@@ -149,6 +168,10 @@ type wireFacts struct {
 	// toolSearch: the request defers tools behind ToolSearch.
 	toolSearch bool
 	effort     bool
+	// envBetas: the names of ANTHROPIC_BETAS.
+	envBetas []string
+	// safeguards: the body carries the auto-mode safeguards field.
+	safeguards bool
 }
 
 // requestBetas lists the betas of a request in Claude Code's order,
@@ -174,16 +197,22 @@ func requestBetas(req providers.Request, f wireFacts) (head, tail []string) {
 		if f.firstParty && f.scopeBeta {
 			head = append(head, betaPromptCachingScope)
 		}
+	}
+	head = append(head, f.envBetas...)
+	if f.experimental {
 		if f.midConversation {
+			// 2.1.340 and later list per-turn-control before the
+			// mid-conversation betas (probes of 2.1.340 and 2.1.346,
+			// 2026-12-13; 2.1.339 had it after them).
+			if f.perTurn {
+				head = append(head, betaPerTurnControl)
+			}
 			if f.firstParty {
 				head = append(head, betaMidConvSystemClear)
 			}
 			head = append(head, betaMidConvToolChanges)
 			if f.inlineTools {
 				head = append(head, betaInlineTools)
-			}
-			if f.perTurn {
-				head = append(head, betaPerTurnControl)
 			}
 		}
 		head = append(head, betaThinkingTokenCount)
@@ -203,6 +232,9 @@ func requestBetas(req providers.Request, f wireFacts) (head, tail []string) {
 		}
 		if f.updates {
 			tail = append(tail, betaThinkingDisplayUpdates)
+		}
+		if f.safeguards {
+			tail = append(tail, betaAFKMode)
 		}
 	}
 	return head, tail
@@ -241,7 +273,44 @@ var healableBetas = []string{
 	betaClaudeCode, betaInterleavedThinking, betaRedactThinking,
 	betaMidConvToolChanges, betaInlineTools, betaPerTurnControl, betaMidConvSystemClear,
 	betaThinkingTokenCount, betaEffort, betaDangerousToolUse,
-	betaThinkingDisplayUpdates, betaThinkingBindingControls, betaFallbackCredit,
+	betaThinkingDisplayUpdates, betaThinkingBindingControls, betaFallbackCredit, betaAFKMode,
+}
+
+// envSet reports a variable set to any non-empty value.
+func envSet(lookup func(string) (string, bool), name string) bool {
+	if lookup == nil {
+		return false
+	}
+	v, ok := lookup(name)
+	return ok && v != ""
+}
+
+// splitBetas reads a comma-separated list of beta names.
+func splitBetas(v string) []string {
+	var out []string
+	for _, b := range strings.Split(v, ",") {
+		if b = strings.TrimSpace(b); b != "" {
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
+// sendsSafeguards reports whether a request carries Claude Code's
+// auto-mode safeguards field and the afk-mode beta (2.1.337 queryModel
+// and `dfr`; parity harness plain.tui and bash/auto.stream-json): a
+// main conversation call with tools in auto mode whose caller built the
+// context, with experimental betas allowed, on any host, until the
+// endpoint refuses the field or the beta.
+func (a *Adapter) sendsSafeguards(req providers.Request, experimental bool) bool {
+	return experimental && req.AutoMode && !req.Subagent && len(req.Tools) > 0 && len(req.Safeguards) > 0 &&
+		!a.safeguardsRefused.Load() && !a.refused.has(betaAFKMode)
+}
+
+// refusesSafeguards reports whether an HTTP 400 refuses the safeguards
+// field ("safeguards: Extra inputs are not permitted").
+func refusesSafeguards(status int, body []byte) bool {
+	return status == http.StatusBadRequest && strings.Contains(string(body), "safeguards")
 }
 
 // refuseBetas records the betas of ours an HTTP 400 names ("Unexpected

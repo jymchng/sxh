@@ -207,6 +207,10 @@ func (s *Services) helperComplete(ctx context.Context, sess *session.Session, re
 	}
 	ctx = s.WithSessionEnv(ctx, sess)
 	req.Model = s.smallFastModel(ctx, ms.Provider, ms.ProviderName, ms.Model)
+	// A helper of a terminal session is an interactive request: the
+	// adapter adds Claude Code's redact-thinking beta (fact 01:14).
+	req.Interactive = !ms.Headless
+	req.Metadata = s.RequestMetadata(sess)
 	return completeText(ctx, ms.Provider, req)
 }
 

@@ -637,7 +637,10 @@ func (m *shellModule) prepareSandboxed(ctx context.Context, req builtin.ShellPre
 	if px != nil {
 		spec.ProxySocket, spec.ProxyPort = px.sock, px.port
 	}
-	env := append(withoutEnv(req.Env, spec.UnsetEnv), "TMPDIR="+tmp, "TMP="+tmp, "TEMP="+tmp, "SXH_SANDBOX=1")
+	env := append(withoutEnv(req.Env, spec.UnsetEnv), "TMPDIR="+tmp, "TMP="+tmp, "TEMP="+tmp, "SXH_SANDBOX=1",
+		// Claude Code names the sandbox's temporary folder in CLAUDE_TMPDIR
+		// (2.1.337: set when a sandboxed command runs; fact 16:33).
+		"CLAUDE_TMPDIR="+tmp)
 	env = append(env, sb.backend.Env(spec)...)
 	c, err := m.prepare(ctx, req.SessionID, req.Command, req.Track, env, roots, filepath.Join(root, "cwd"))
 	if err != nil {

@@ -306,6 +306,41 @@ func TestBundledCodeReview(t *testing.T) {
 	}
 }
 
+// S346-24 (Claude Code 2.1.346, live): a target that is not a pull
+// request is read in place through git, and the paths of the Read deny
+// rules in effect are named; --fix reviews the checkout as before.
+func TestBundledCodeReviewTargetInPlace(t *testing.T) {
+	t.Setenv("SXH_REPORT_FINDINGS", "1")
+	e := fullEnv(t, nil, nil)
+	ctx := context.Background()
+	if _, err := e.c.WorkspaceTrustSet(ctx, e.ws, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(e.ws, ".sxh"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(e.ws, ".sxh", "settings.json"),
+		[]byte(`{"permissions":{"deny":["Read(./secrets/**)","Bash(curl:*)"]}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sid := e.session(e.c, "admin")
+	r, err := e.c.CommandsRenderWith(ctx, sid, "code-review", "medium feature-x", client.RenderOptions{RunShell: true, Invocation: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "Review target: `feature-x`\n\nIf that target is a branch, tag, commit or range that is not checked out here, read it in place through git, from this directory, and leave this checkout as it is:\n"
+	note := "they see none of this.\n\nRead deny rules cover these paths, so do not read them through git either, and tell any subagent the same: \"./secrets/**\"\n\n"
+	if !strings.HasPrefix(r.Prompt, want) || !strings.Contains(r.Prompt, note) {
+		t.Fatalf("prompt: %s", r.Prompt)
+	}
+	for _, args := range []string{"medium --fix feature-x", "medium 12", "medium"} {
+		r, err := e.c.CommandsRenderWith(ctx, sid, "code-review", args, client.RenderOptions{RunShell: true, Invocation: true})
+		if err != nil || strings.Contains(r.Prompt, "read it in place through git") || strings.Contains(r.Prompt, "Read deny rules cover") {
+			t.Fatalf("%q: %v\n%s", args, err, r.Prompt)
+		}
+	}
+}
+
 // TOOL-101: with SXH_REPORT_FINDINGS the review runs in the conversation
 // and reports with the ReportFindings call; the command turn keeps the
 // notice under the command line.

@@ -50,8 +50,11 @@ type Call struct {
 	// CacheWrite1hTokens is the part of CacheWriteTokens written with the
 	// one-hour lifetime; it only changes the price.
 	CacheWrite1hTokens int64
-	DurationMS         int64
-	StopReason         string
+	// WebSearchRequests counts the web searches the provider ran for
+	// the call.
+	WebSearchRequests int64
+	DurationMS        int64
+	StopReason        string
 	// Attribution says what the call worked for (SESS-25).
 	Attribution sqlite.UsageAttribution
 }
@@ -77,6 +80,7 @@ func (s *Service) RecordTx(ctx context.Context, r sqlite.Runner, c Call) (Record
 		InputTokens: c.InputTokens, OutputTokens: c.OutputTokens,
 		CacheReadTokens: c.CacheReadTokens, CacheWriteTokens: c.CacheWriteTokens,
 		DurationMS: c.DurationMS, StopReason: c.StopReason, Attribution: c.Attribution,
+		WebSearchRequests: c.WebSearchRequests,
 	}
 	var out Recorded
 	if s.pricer != nil {
@@ -119,6 +123,7 @@ func (s *Service) EnrichEvent(ctx context.Context, r sqlite.Runner, sessionID st
 		StopReason:       str(payload["stop_reason"]),
 
 		CacheWrite1hTokens: num(payload["cache_write_1h_tokens"]),
+		WebSearchRequests:  num(payload["web_search_requests"]),
 	}
 	if a, ok := payload[attributionKey].(sqlite.UsageAttribution); ok {
 		c.Attribution = a
@@ -165,8 +170,9 @@ func Totals(t sqlite.UsageTotals) dto.UsageTotals {
 		Input: t.InputTokens, Output: t.OutputTokens,
 		CacheRead: t.CacheReadTokens, CacheWrite: t.CacheWriteTokens,
 		APIMS: t.APIMS, Requests: t.Requests,
-		Priced:           t.Requests > 0 && t.PricedRequests == t.Requests,
-		UnpricedRequests: t.Requests - t.PricedRequests,
+		WebSearchRequests: t.WebSearchRequests,
+		Priced:            t.Requests > 0 && t.PricedRequests == t.Requests,
+		UnpricedRequests:  t.Requests - t.PricedRequests,
 	}
 	if t.PricedRequests > 0 {
 		c := t.CostMicroUSD

@@ -99,7 +99,7 @@ func chatMessages(req providers.Request, markers bool) []chatMessage {
 		if markers {
 			out = append(out, chatMessage{Role: "system", Content: systemParts(req)})
 		} else {
-			out = append(out, chatMessage{Role: "system", Content: req.System})
+			out = append(out, chatMessage{Role: "system", Content: providers.WithoutDynamicBoundary(req.System)})
 		}
 	}
 	toolNames := providers.ToolNames(req.Messages)

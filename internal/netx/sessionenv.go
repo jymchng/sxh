@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -164,6 +165,9 @@ func (p *Envs) For(layers []EnvLayer) (*Env, []string) {
 		if len(vals) == 0 {
 			continue
 		}
+		var w []string
+		vals, w = dropSettingsExtraBody(vals)
+		warnings = append(warnings, w...)
 		srcs = append(srcs, envx.Map(vals))
 		for k, v := range vals {
 			if _, set := overlay[k]; !set {
@@ -285,7 +289,7 @@ func settingsFingerprint(s Settings) string {
 		proxy = s.Proxy.String()
 	}
 	parts := []string{proxy, s.NoProxy, s.ExtraCACerts, s.CertStore, s.ClientCert, s.ClientKey, s.ClientKeyPassphrase,
-		fmt.Sprint(s.InsecureSkipVerify), fmt.Sprint(s.DisableResponseCompression), s.ProxyAuthHelper, s.ProxyAuthTTL.String()}
+		fmt.Sprint(s.InsecureSkipVerify), fmt.Sprint(s.DisableResponseCompression), fmt.Sprint(s.ProxyRefused), s.ProxyAuthHelper, s.ProxyAuthTTL.String()}
 	h := sha256.New()
 	for _, p := range parts {
 		fmt.Fprintf(h, "%d:%s\n", len(p), p)
@@ -308,4 +312,42 @@ func (e *Env) SortedOverlay() string {
 	}
 	sort.Strings(names)
 	return strings.Join(names, ", ")
+}
+
+// extraBodyNames are the two names of CLAUDE_CODE_EXTRA_BODY.
+var extraBodyNames = envx.Names("CLAUDE_CODE_EXTRA_BODY")
+
+// dropSettingsExtraBody applies Claude Code 2.1.346's rule for a
+// CLAUDE_CODE_EXTRA_BODY that comes from a settings file: when its
+// object names a use case ("program_use_case_id") or replaces the
+// system text ("system"), the whole value is ignored, "which only the
+// environment Claude Code is started with can do". vals is not changed;
+// a copy without the variable is returned.
+func dropSettingsExtraBody(vals map[string]string) (map[string]string, []string) {
+	var warnings []string
+	out := vals
+	for _, name := range extraBodyNames {
+		raw, ok := vals[name]
+		if !ok {
+			continue
+		}
+		var obj map[string]json.RawMessage
+		if json.Unmarshal([]byte(raw), &obj) != nil {
+			continue
+		}
+		_, useCase := obj["program_use_case_id"]
+		_, system := obj["system"]
+		if !useCase && !system {
+			continue
+		}
+		if len(out) == len(vals) {
+			out = make(map[string]string, len(vals))
+			for k, v := range vals {
+				out[k] = v
+			}
+		}
+		delete(out, name)
+		warnings = append(warnings, name+" in settings is ignored, all of it: it names a use case or replaces the system text, which only the environment sxh is started with can do.")
+	}
+	return out, warnings
 }

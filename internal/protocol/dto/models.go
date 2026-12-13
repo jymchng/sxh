@@ -210,6 +210,10 @@ type UsageTotals struct {
 	UnpricedRequests int64  `json:"unpriced_requests,omitempty"`
 	APIMS            int64  `json:"api_ms"`
 	Requests         int64  `json:"requests"`
+	// WebSearchRequests counts the web searches the providers ran for
+	// the requests (Claude Code's modelUsage.webSearchRequests; feature
+	// "usage_web_search").
+	WebSearchRequests int64 `json:"web_search_requests,omitempty"`
 }
 
 // ModelUsage is one (provider, model) aggregate.
@@ -383,8 +387,9 @@ type PromptCacheState struct {
 // PromptCacheMissCause is the diagnosis of a cache miss. Causes come from
 // Claude Code's closed set: system_prompt_changed, tools_changed,
 // model_changed, fast_mode_changed, cache_scope_or_ttl_changed,
-// betas_changed, effort_changed, thinking_mode_changed,
-// thinking_display_changed, extra_body_changed, messages_rewritten,
+// betas_changed, auto_mode_changed, effort_changed,
+// thinking_mode_changed, thinking_display_changed, extra_body_changed,
+// defer_loading_changed, messages_rewritten,
 // ttl_expired_5m, ttl_expired_1h, likely_server_side, unknown.
 type PromptCacheMissCause struct {
 	Causes          []string `json:"causes"`

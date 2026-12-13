@@ -154,7 +154,25 @@ func (m *Model) effortNoticeFrame() tea.Cmd {
 		m.toasts.Show(st.displayed, m.now, effortNoticeFor)
 		st.pending = ""
 	}
+	// CLAUDE_CODE_MAX_EFFORT_REMINDER (Claude Code 2.1.337 `Iot`, `ite`:
+	// the pinned "max-effort" notification): while the level is max
+	// the reminder stays on the row whenever nothing else is there.
+	if ok && level == "max" && m.maxEffortReminder() {
+		if cur := m.toasts.Current(m.now); cur == "" || cur == maxEffortReminderText {
+			m.toasts.Show(maxEffortReminderText, m.now, effortNoticeFor)
+		}
+	}
 	return nil
+}
+
+// maxEffortReminderText is Claude Code's max-effort notification.
+const maxEffortReminderText = "Max effort · " + modelpick.MaxWarning + " · /effort to change"
+
+// maxEffortReminder reads CLAUDE_CODE_MAX_EFFORT_REMINDER: any value
+// turns the reminder on (Claude Code's server flag for it is off).
+func (m *Model) maxEffortReminder() bool {
+	v, _ := m.ccEnv("CLAUDE_CODE_MAX_EFFORT_REMINDER")
+	return v != ""
 }
 
 // savedEffort is the effort saved for new sessions of the session's

@@ -136,17 +136,59 @@ func TestFromEnvProxyPrecedence(t *testing.T) {
 	}
 }
 
-// NET-04: SOCKS and other schemes are refused, naming the variable.
+// NET-04, fact 01:36: a SOCKS proxy is refused per request with Claude
+// Code's text (nothing fails at start; NO_PROXY hosts still go direct);
+// other schemes are an error naming the variable.
 func TestFromEnvRejectsSOCKS(t *testing.T) {
-	for _, v := range []string{"socks5://127.0.0.1:1080", "socks5h://h:1", "socks4://h:1", "ftp://h:21"} {
-		_, err := FromEnv(env(map[string]string{"HTTPS_PROXY": v}), Config{})
-		if err == nil || !strings.Contains(err.Error(), "HTTPS_PROXY") {
+	for _, v := range []string{"socks5://127.0.0.1:1080", "socks5h://h:1", "socks4://h:1", "SOCKS://h:1"} {
+		s, err := FromEnv(env(map[string]string{"HTTPS_PROXY": v, "NO_PROXY": "direct.example"}), Config{})
+		if err != nil || !s.ProxyRefused || s.Proxy != nil || s.ProxySource != "HTTPS_PROXY" || len(s.Warnings) != 1 {
+			t.Fatalf("%s: %+v, %v", v, s, err)
+		}
+		if _, err := s.proxyFunc(mustURL(t, "https://api.example/v1")); err != ErrProxyNotHTTP {
 			t.Errorf("%s: err = %v", v, err)
 		}
+		if u, err := s.proxyFunc(mustURL(t, "https://direct.example/v1")); u != nil || err != nil {
+			t.Errorf("%s: a NO_PROXY host: %v, %v", v, u, err)
+		}
+		req, _ := http.NewRequest(http.MethodGet, "http://api.example/", nil)
+		_, err = New(s).Client(time.Second).Do(req)
+		if err == nil || !strings.Contains(err.Error(), "The proxy setting (HTTPS_PROXY or ALL_PROXY) is not an http or https URL, so this request was not sent.") {
+			t.Errorf("%s: request error = %v", v, err)
+		}
+	}
+	if ErrProxyNotHTTP.Error() != "The proxy setting (HTTPS_PROXY or ALL_PROXY) is not an http or https URL, so this request was not sent." {
+		t.Error("the refusal is not Claude Code's text")
+	}
+	if _, err := FromEnv(env(map[string]string{"HTTPS_PROXY": "ftp://h:21"}), Config{}); err == nil || !strings.Contains(err.Error(), "HTTPS_PROXY") {
+		t.Errorf("ftp: err = %v", err)
+	}
+	// The daemon's own network.proxy is still checked at start.
+	if _, err := FromEnv(env(nil), Config{Proxy: "socks5://h:1"}); err == nil {
+		t.Error("network.proxy socks5 accepted")
 	}
 	_, err := FromEnv(env(map[string]string{"HTTPS_PROXY": "http://u:secret@:8080"}), Config{})
 	if err == nil || strings.Contains(err.Error(), "secret") {
 		t.Errorf("hostless proxy: err = %v (must not leak the password)", err)
+	}
+}
+
+// Fact 01:35: CLAUDE_CODE_DISABLE_PROXY_SCHEME_REPAIR leaves a
+// host:port proxy unrepaired, so it is no http or https URL.
+func TestProxySchemeRepairOptOut(t *testing.T) {
+	s, err := FromEnv(env(map[string]string{"HTTPS_PROXY": "proxy.corp:8080"}), Config{})
+	if err != nil || s.Proxy == nil || s.Proxy.String() != "http://proxy.corp:8080" || s.ProxyRefused {
+		t.Fatalf("repair: %+v, %v", s, err)
+	}
+	for _, name := range []string{"CLAUDE_CODE_DISABLE_PROXY_SCHEME_REPAIR", "SXH_DISABLE_PROXY_SCHEME_REPAIR"} {
+		s, err = FromEnv(env(map[string]string{"HTTPS_PROXY": "proxy.corp:8080", name: "1"}), Config{})
+		if err != nil || s.Proxy != nil || !s.ProxyRefused {
+			t.Fatalf("%s: %+v, %v", name, s, err)
+		}
+	}
+	s, err = FromEnv(env(map[string]string{"HTTPS_PROXY": "http://proxy.corp:8080", "CLAUDE_CODE_DISABLE_PROXY_SCHEME_REPAIR": "1"}), Config{})
+	if err != nil || s.Proxy == nil || s.ProxyRefused {
+		t.Fatalf("a full URL with the opt-out: %+v, %v", s, err)
 	}
 }
 

@@ -126,3 +126,21 @@ func (s Settings) ProxyFor(u *url.URL) *url.URL {
 	}
 	return s.Proxy
 }
+
+// proxyFunc is the transport's proxy choice: ProxyFor, and
+// ErrProxyNotHTTP for a request that would go through a refused proxy.
+func (s Settings) proxyFunc(u *url.URL) (*url.URL, error) {
+	if !s.ProxyRefused || u == nil {
+		return s.ProxyFor(u), nil
+	}
+	switch strings.ToLower(u.Scheme) {
+	case "ws", "wss":
+		if isLoopback(u) {
+			return nil, nil
+		}
+	}
+	if Bypass(s.NoProxy, u) {
+		return nil, nil
+	}
+	return nil, ErrProxyNotHTTP
+}
