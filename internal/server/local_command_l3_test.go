@@ -92,7 +92,7 @@ func TestRecordLocalCommandItemModelContextAndAuthorization(t *testing.T) {
 		text(recMsgs[0], 1) != wantLocalRecord ||
 		text(recMsgs[0], 2) != "<local-command-stdout>Conversation exported to /tmp/notes.txt</local-command-stdout>" ||
 		text(recMsgs[1], 2) != "<local-command-stdout>Couldn't export conversation: the file already exists · run /export to overwrite it</local-command-stdout>" {
-		t.Fatalf("record texts: %q", recMsgs)
+		t.Fatalf("record texts: %+v", recMsgs)
 	}
 
 	// stderr, empty output, escaping.
