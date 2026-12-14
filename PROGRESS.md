@@ -4,6 +4,15 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-14 — v0.1.90 released
+
+- main ci, 4 runs:
+  - 49230154065 (2b2db30c) failed: TestAsyncAgentStallWatchdog, and TestConfig346Keys on tmux (Esc sent with letters as one bare ESC).
+  - 49232240645 (52387437) failed in the coverage gate: TestMcpEventsPushAndServerEnd (a pushed event woke the session; the input is now queued).
+  - 49234195346 (91060806) failed in the coverage gate: TestAsyncAgentStallWatchdog (finishRun takes the fired mark before the test reads it).
+  - 49237030894 (a69a2780) passed on attempt 1. All three faults were in tests, fixed at their cause.
+- Tagged v0.1.90 on a69a2780 through scripts/release-gate.sh; release run 49238994496.
+
 ## 2026-12-14 — gap wave 3 and /config merged; v0.1.90 in main ci
 
 - Merged into dev:

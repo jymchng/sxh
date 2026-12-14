@@ -3,6 +3,18 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-14 (/config fixed; v0.1.90 released)
+
+/config now matches Claude Code 2.1.346, apart from the recorded decisions (OWN-060). Fixed:
+- Esc on an empty search line moves to the list; Tab switches tabs only from the tab row.
+- Search also matches ids, option values and group names; names starting with the query come first; no match shows `No settings match "q"`.
+- The name column sizes to the longest name; the stable-channel confirmation, Language, Output style and Auto-compact window sub-dialogs look like 2.1.346's.
+- "Always deliver in this session" sits in the Messaging group and is listed only while "Messages from your other sessions" is at its default (OWN-062).
+- The transcript record reads `Set X to **Y**`, model line first, Auto-compact line last.
+The comparison is in docs/cc-parity/config-2.1.346.md. Not probed live: how a row locked by managed settings is drawn.
+
+v0.1.90 also carries gap wave 3: changed-files notes (D346-11), thinking replayed after a daemon restart, plugin agents held per session (OWN-059), a held /reload-plugins changes nothing until released (OWN-061), bundled skills as 2.1.346, lenient plugin agent files, the re-measured parity rows. Main's ci passed on its fourth push after three test faults were fixed at their cause.
+
 ## 2026-12-14 (sxh's /config deviates from Claude Code: fix it)
 
 Recorded as OWN-060. The last side-by-side check of /config was against Claude Code 2.1.341; for 2.1.346 only the narrow-width layout was captured. An Opus agent (branch `worktree-agent-config346`) is now doing the full job:
