@@ -347,3 +347,77 @@ func TestSettingsNarrowWindows(t *testing.T) {
 		t.Fatalf("window with a blank row:\n%s", strings.Join(got, "\n"))
 	}
 }
+
+// OWN-060 (Claude Code 2.1.346, live): the search matches the id, the
+// name, the search text, an option value or the start of the group;
+// names that start with the query come first, Consent rows excepted.
+func TestSearchAsClaudeCode346(t *testing.T) {
+	list := []Setting{
+		{Key: "continue", Label: "Continue automatically at usage limit", Kind: Bool},
+		{Key: "timeFormat", Label: "Time format", Kind: Menu, Options: []Option{{Value: "auto"}, {Value: "12-hour"}}},
+		{Key: "autoScroll", Label: "Auto-scroll", Kind: Bool},
+		{Key: "theme", Label: "Theme", Kind: Open, Options: []Option{{Value: "auto"}}},
+		{Key: "x", Label: "Auto-something", Kind: Bool, Consent: true},
+		{Key: "w", Label: "Window", Kind: Menu, SearchText: "autocompact context size"},
+		{Key: "cross", Label: "Messages", Kind: Menu, Group: "messaging"},
+	}
+	var got []string
+	for _, r := range Search(list, "AUTO") {
+		got = append(got, r.Key)
+	}
+	if strings.Join(got, " ") != "autoScroll continue timeFormat x w" {
+		t.Fatalf("auto: %v", got)
+	}
+	if r := Search(list, "messag"); len(r) != 1 || r[0].Key != "cross" {
+		t.Fatalf("group: %v", r)
+	}
+	if r := Search(list, "aging"); len(r) != 0 {
+		t.Fatalf("a group matches by its start only: %v", r)
+	}
+}
+
+// OWN-060: Esc on the empty search line goes to the list; Tab is inert
+// in the search line and the list.
+func TestEscAndTabAsClaudeCode346(t *testing.T) {
+	s, e := NewSettings(rows()), env()
+	if ok, _ := s.HandleAction(e, ActNextTab, ""); !ok {
+		t.Fatal("Tab in the search line switched tabs")
+	}
+	if ok, _ := s.HandleAction(e, keymap.SelectCancel, ""); !ok || !s.InList() {
+		t.Fatal("Esc on the empty search line did not go to the list")
+	}
+	if ok, _ := s.HandleAction(e, ActNextTab, ""); !ok {
+		t.Fatal("Tab in the list switched tabs")
+	}
+	if ok, _ := s.HandleAction(e, keymap.SelectCancel, ""); ok {
+		t.Fatal("Esc in the list did not close")
+	}
+	s.type_("zz")
+	out := strings.Split(plain(s.Lines(e, 60, 10)), "\n")
+	if out[2] != `  No settings match "zz"` {
+		t.Fatalf("miss: %q", out[2])
+	}
+}
+
+// OWN-060: the Language submenu and the options' descriptions as
+// Claude Code 2.1.346 draws them.
+func TestSubmenusAsClaudeCode346(t *testing.T) {
+	s, e := NewSettings(rows()), env()
+	s.HandleAction(e, keymap.SelectNext, "")
+	for i := 0; i < 3; i++ {
+		s.HandleAction(e, keymap.SelectNext, "")
+	}
+	s.HandleAction(e, keymap.SelectAccept, "")
+	got := plain(s.Lines(e, 80, 20))
+	want := "Language\n\n  Response and voice language\n  > e.g., Japanese, 日本語, Español…\n  Leave empty for default (English)"
+	if !strings.Contains(got, want) {
+		t.Fatalf("language:\n%s", got)
+	}
+	s2 := NewSettings([]Setting{{Key: "o", Label: "Output style", Kind: Menu, Value: "default",
+		Options: []Option{{Value: "default", Label: "Default", Desc: "Plain"}}}})
+	s2.HandleAction(e, keymap.SelectNext, "")
+	s2.HandleAction(e, keymap.SelectAccept, "")
+	if line := strings.Join(s2.Lines(e, 80, 20), "\n"); !strings.Contains(line, e.Theme.Render(theme.Subtle, "Plain")) {
+		t.Fatalf("description not dim:\n%q", line)
+	}
+}
