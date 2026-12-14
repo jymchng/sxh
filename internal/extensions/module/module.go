@@ -1150,6 +1150,11 @@ func (m *Module) idleSessionMCP(ctx context.Context, sessionID string) {
 // dropSessionMCP stops the stdio MCP processes of a session that ended
 // (a subagent's are its main session's: nothing to stop).
 func (m *Module) dropSessionMCP(sessionID string) {
+	if sessionID != "" {
+		// Its plugin agents are read again if it runs again, as a new
+		// Claude Code process reads them (plugin_agents_cache.go).
+		m.agentDefs.drop(sessionID)
+	}
 	if sessionID == "" || m.pool == nil {
 		return
 	}
