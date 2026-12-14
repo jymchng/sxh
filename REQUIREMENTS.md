@@ -19,6 +19,8 @@ the status in the same commit as the work that changes it.
 
 | ID | Date | Instruction | Status | Where |
 |---|---|---|---|---|
+| OWN-062 | 2026-12-14 | /config "Always deliver in this session": Claude Code's rule, listed only while "Messages from your other sessions" is at its default. | open | config-parity agent |
+| OWN-061 | 2026-12-14 | A `/reload-plugins` held back to protect the prompt cache changes nothing until it is released, as Claude Code does (sxh applied skills, commands, agents and hooks at once). | open | W3-D follow-up |
 | OWN-060 | 2026-12-14 | `/config` deviates from Claude Code: fix it. Compare sxh's /config with Claude Code 2.1.346 live, row by row, and fix every difference that is not a recorded owner decision. | open | config-parity agent |
 | OWN-059 | 2026-12-13 | Plugin agent files: cache each session's plugin agent definitions as read at start-up until `/reload-plugins`, as Claude Code does (sxh re-read plugin folders every 3 s). | done | W3-D (b67764a3) |
 | OWN-058 | 2026-12-13 | MCP event cursor file: keep sxh's choices (`<data dir>/mcp-event-cursors.json`, 4 KiB per cursor, 256 KiB per file); recorded as sxh's own in differences-from-cc.md. | done | W2-A |
