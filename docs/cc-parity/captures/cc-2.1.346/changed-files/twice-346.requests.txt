@@ -1,0 +1,112 @@
+# 40 msgs 2
+# 41 msgs 4
+   assistant tool_use '{"file_path": "$WS/f.txt", "content": "one\\ntwo\\nthree\\nfour\\nfive\\n"}'
+   user tool_result '"File created successfully at: $WS/f.txt (file state is current in your context \\u2014 no need to Read it back)"'
+# 42 msgs 7
+   assistant tool_use '{"file_path": "$WS/f.txt", "content": "one\\ntwo\\nthree\\nfour\\nfive\\n"}'
+   user tool_result '"File created successfully at: $WS/f.txt (file state is current in your context \\u2014 no need to Read it back)"'
+   assistant text 'ok 41'
+   user text 'first'
+   system text "Note: $WS/f.txt changed on disk since you last read it. That's usually deliberate, so take it as the current state rather than reverting it; if the change looks wrong, say so rather than undoing it yourself — otherwise no need to call it out. Here are the relevant changes (shown with line numbers):\n1\tone\n2\ttwo\n3\tthree\n4\tFOUR by user\n5\tfive"
+# 43 msgs 9
+   assistant tool_use '{"file_path": "$WS/f.txt", "content": "one\\ntwo\\nthree\\nfour\\nfive\\n"}'
+   user tool_result '"File created successfully at: $WS/f.txt (file state is current in your context \\u2014 no need to Read it back)"'
+   assistant text 'ok 41'
+   user text 'first'
+   system text "Note: $WS/f.txt changed on disk since you last read it. That's usually deliberate, so take it as the current state rather than reverting it; if the change looks wrong, say so rather than undoing it yourself — otherwise no need to call it out. Here are the relevant changes (shown with line numbers):\n1\tone\n2\ttwo\n3\tthree\n4\tFOUR by user\n5\tfive"
+   assistant text 'ok 42'
+   user text 'second'
+# 44 msgs 11
+   assistant tool_use '{"file_path": "$WS/f.txt", "content": "one\\ntwo\\nthree\\nfour\\nfive\\n"}'
+   user tool_result '"File created successfully at: $WS/f.txt (file state is current in your context \\u2014 no need to Read it back)"'
+   assistant text 'ok 41'
+   user text 'first'
+   system text "Note: $WS/f.txt changed on disk since you last read it. That's usually deliberate, so take it as the current state rather than reverting it; if the change looks wrong, say so rather than undoing it yourself — otherwise no need to call it out. Here are the relevant changes (shown with line numbers):\n1\tone\n2\ttwo\n3\tthree\n4\tFOUR by user\n5\tfive"
+   assistant text 'ok 42'
+   user text 'second'
+   assistant text 'ok 43'
+   user text 'CALL Edit {"file_path":"$WS/f.txt","old_string":"one","new_string":"ONE"}'
+# 45 msgs 13
+   assistant tool_use '{"file_path": "$WS/f.txt", "content": "one\\ntwo\\nthree\\nfour\\nfive\\n"}'
+   user tool_result '"File created successfully at: $WS/f.txt (file state is current in your context \\u2014 no need to Read it back)"'
+   assistant text 'ok 41'
+   user text 'first'
+   system text "Note: $WS/f.txt changed on disk since you last read it. That's usually deliberate, so take it as the current state rather than reverting it; if the change looks wrong, say so rather than undoing it yourself — otherwise no need to call it out. Here are the relevant changes (shown with line numbers):\n1\tone\n2\ttwo\n3\tthree\n4\tFOUR by user\n5\tfive"
+   assistant text 'ok 42'
+   user text 'second'
+   assistant text 'ok 43'
+   user text 'CALL Edit {"file_path":"$WS/f.txt","old_string":"one","new_string":"ONE"}'
+   assistant tool_use '{"file_path": "$WS/f.txt", "old_string": "one", "new_string": "ONE"}'
+   user tool_result '"The file $WS/f.txt has been updated successfully. (note: the file had been modified on disk since you last read it \\u2014 the edit applied cleanly, but the file contains other changes not in your context. Read it before edits that depend on surrounding content.)"'
+# 46 msgs 16
+   assistant tool_use '{"file_path": "$WS/f.txt", "content": "one\\ntwo\\nthree\\nfour\\nfive\\n"}'
+   user tool_result '"File created successfully at: $WS/f.txt (file state is current in your context \\u2014 no need to Read it back)"'
+   assistant text 'ok 41'
+   user text 'first'
+   system text "Note: $WS/f.txt changed on disk since you last read it. That's usually deliberate, so take it as the current state rather than reverting it; if the change looks wrong, say so rather than undoing it yourself — otherwise no need to call it out. Here are the relevant changes (shown with line numbers):\n1\tone\n2\ttwo\n3\tthree\n4\tFOUR by user\n5\tfive"
+   assistant text 'ok 42'
+   user text 'second'
+   assistant text 'ok 43'
+   user text 'CALL Edit {"file_path":"$WS/f.txt","old_string":"one","new_string":"ONE"}'
+   assistant tool_use '{"file_path": "$WS/f.txt", "old_string": "one", "new_string": "ONE"}'
+   user tool_result '"The file $WS/f.txt has been updated successfully. (note: the file had been modified on disk since you last read it \\u2014 the edit applied cleanly, but the file contains other changes not in your context. Read it before edits that depend on surrounding content.)"'
+   assistant text 'ok 45'
+   user text 'third'
+   system text "Note: $WS/f.txt changed on disk since you last read it. That's usually deliberate, so take it as the current state rather than reverting it; if the change looks wrong, say so rather than undoing it yourself — otherwise no need to call it out. Here are the relevant changes (shown with line numbers):\n1\tONE\n2\ttwo\n3\tTHREE by user\n4\tFOUR by user\n5\tFIVE by user"
+# 47 msgs 18
+   assistant tool_use '{"file_path": "$WS/f.txt", "content": "one\\ntwo\\nthree\\nfour\\nfive\\n"}'
+   user tool_result '"File created successfully at: $WS/f.txt (file state is current in your context \\u2014 no need to Read it back)"'
+   assistant text 'ok 41'
+   user text 'first'
+   system text "Note: $WS/f.txt changed on disk since you last read it. That's usually deliberate, so take it as the current state rather than reverting it; if the change looks wrong, say so rather than undoing it yourself — otherwise no need to call it out. Here are the relevant changes (shown with line numbers):\n1\tone\n2\ttwo\n3\tthree\n4\tFOUR by user\n5\tfive"
+   assistant text 'ok 42'
+   user text 'second'
+   assistant text 'ok 43'
+   user text 'CALL Edit {"file_path":"$WS/f.txt","old_string":"one","new_string":"ONE"}'
+   assistant tool_use '{"file_path": "$WS/f.txt", "old_string": "one", "new_string": "ONE"}'
+   user tool_result '"The file $WS/f.txt has been updated successfully. (note: the file had been modified on disk since you last read it \\u2014 the edit applied cleanly, but the file contains other changes not in your context. Read it before edits that depend on surrounding content.)"'
+   assistant text 'ok 45'
+   user text 'third'
+   system text "Note: $WS/f.txt changed on disk since you last read it. That's usually deliberate, so take it as the current state rather than reverting it; if the change looks wrong, say so rather than undoing it yourself — otherwise no need to call it out. Here are the relevant changes (shown with line numbers):\n1\tONE\n2\ttwo\n3\tTHREE by user\n4\tFOUR by user\n5\tFIVE by user"
+   assistant text 'ok 46'
+   user text 'CALL Read {"file_path":"$WS/f.txt"}'
+# 48 msgs 20
+   assistant tool_use '{"file_path": "$WS/f.txt", "content": "one\\ntwo\\nthree\\nfour\\nfive\\n"}'
+   user tool_result '"File created successfully at: $WS/f.txt (file state is current in your context \\u2014 no need to Read it back)"'
+   assistant text 'ok 41'
+   user text 'first'
+   system text "Note: $WS/f.txt changed on disk since you last read it. That's usually deliberate, so take it as the current state rather than reverting it; if the change looks wrong, say so rather than undoing it yourself — otherwise no need to call it out. Here are the relevant changes (shown with line numbers):\n1\tone\n2\ttwo\n3\tthree\n4\tFOUR by user\n5\tfive"
+   assistant text 'ok 42'
+   user text 'second'
+   assistant text 'ok 43'
+   user text 'CALL Edit {"file_path":"$WS/f.txt","old_string":"one","new_string":"ONE"}'
+   assistant tool_use '{"file_path": "$WS/f.txt", "old_string": "one", "new_string": "ONE"}'
+   user tool_result '"The file $WS/f.txt has been updated successfully. (note: the file had been modified on disk since you last read it \\u2014 the edit applied cleanly, but the file contains other changes not in your context. Read it before edits that depend on surrounding content.)"'
+   assistant text 'ok 45'
+   user text 'third'
+   system text "Note: $WS/f.txt changed on disk since you last read it. That's usually deliberate, so take it as the current state rather than reverting it; if the change looks wrong, say so rather than undoing it yourself — otherwise no need to call it out. Here are the relevant changes (shown with line numbers):\n1\tONE\n2\ttwo\n3\tTHREE by user\n4\tFOUR by user\n5\tFIVE by user"
+   assistant text 'ok 46'
+   user text 'CALL Read {"file_path":"$WS/f.txt"}'
+   assistant tool_use '{"file_path": "$WS/f.txt"}'
+   user tool_result '"1\\tONE\\n2\\ttwo\\n3\\tTHREE by user\\n4\\tFOUR by user\\n5\\tFIVE by user\\n6\\t"'
+# 49 msgs 22
+   assistant tool_use '{"file_path": "$WS/f.txt", "content": "one\\ntwo\\nthree\\nfour\\nfive\\n"}'
+   user tool_result '"File created successfully at: $WS/f.txt (file state is current in your context \\u2014 no need to Read it back)"'
+   assistant text 'ok 41'
+   user text 'first'
+   system text "Note: $WS/f.txt changed on disk since you last read it. That's usually deliberate, so take it as the current state rather than reverting it; if the change looks wrong, say so rather than undoing it yourself — otherwise no need to call it out. Here are the relevant changes (shown with line numbers):\n1\tone\n2\ttwo\n3\tthree\n4\tFOUR by user\n5\tfive"
+   assistant text 'ok 42'
+   user text 'second'
+   assistant text 'ok 43'
+   user text 'CALL Edit {"file_path":"$WS/f.txt","old_string":"one","new_string":"ONE"}'
+   assistant tool_use '{"file_path": "$WS/f.txt", "old_string": "one", "new_string": "ONE"}'
+   user tool_result '"The file $WS/f.txt has been updated successfully. (note: the file had been modified on disk since you last read it \\u2014 the edit applied cleanly, but the file contains other changes not in your context. Read it before edits that depend on surrounding content.)"'
+   assistant text 'ok 45'
+   user text 'third'
+   system text "Note: $WS/f.txt changed on disk since you last read it. That's usually deliberate, so take it as the current state rather than reverting it; if the change looks wrong, say so rather than undoing it yourself — otherwise no need to call it out. Here are the relevant changes (shown with line numbers):\n1\tONE\n2\ttwo\n3\tTHREE by user\n4\tFOUR by user\n5\tFIVE by user"
+   assistant text 'ok 46'
+   user text 'CALL Read {"file_path":"$WS/f.txt"}'
+   assistant tool_use '{"file_path": "$WS/f.txt"}'
+   user tool_result '"1\\tONE\\n2\\ttwo\\n3\\tTHREE by user\\n4\\tFOUR by user\\n5\\tFIVE by user\\n6\\t"'
+   assistant text 'ok 48'
+   user text 'fourth'

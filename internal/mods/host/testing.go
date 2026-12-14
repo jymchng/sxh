@@ -386,8 +386,30 @@ type testSink struct {
 
 func (s *testSink) Notice(p, t string) {
 	s.mu.Lock()
-	s.lines = append(s.lines, p+": "+t)
+	s.lines = append(s.lines, testNotice(p, t))
 	s.mu.Unlock()
+}
+
+// skippedNotice is the engine's row of a skipped hook (hookFailed).
+var skippedNotice = regexp.MustCompile(`^(\S+) hook skipped: (.*)$`)
+
+// thrownReason is a skip reason of a hook that threw.
+var thrownReason = regexp.MustCompile(`^threw [A-Za-z]*Error: (.*)$`)
+
+// testNotice is a row of "the engine reported:" as Claude Code's test
+// harness writes it (2.1.337 code: "<plugin>'s <event> hook was skipped:
+// <reason>"; live 2.1.346, capture cc-2.1.346/plugin-test-inline:
+// "closer's tool.call hook was skipped: closer: outer is not defined").
+func testNotice(p, t string) string {
+	m := skippedNotice.FindStringSubmatch(t)
+	if m == nil {
+		return p + ": " + t
+	}
+	reason := m[2]
+	if e := thrownReason.FindStringSubmatch(reason); e != nil {
+		reason = p + ": " + e[1]
+	}
+	return p + "'s " + m[1] + " hook was skipped: " + reason
 }
 func (s *testSink) Debug(string)    {}
 func (s *testSink) Stderr(t string) { s.mu.Lock(); s.lines = append(s.lines, t); s.mu.Unlock() }
@@ -505,7 +527,8 @@ func runOne(ctx context.Context, spec ModSpec, b *modjs.Bundle, i int, ti testIn
 	if text != "" {
 		sink.mu.Lock()
 		if len(sink.lines) > 0 {
-			text += "\n\nthe engine reported:\n" + strings.Join(sink.lines, "\n")
+			// Each row two spaces in (Claude Code's `  ${row}`).
+			text += "\n\nthe engine reported:\n  " + strings.Join(sink.lines, "\n  ")
 		}
 		sink.mu.Unlock()
 	}

@@ -1,0 +1,7 @@
+{"type":"user","message":{"role":"user","content":"the retry queue in checkout.go drops jobs after a timeout, can you look at why"}}
+{"type":"control_request","request_id":"r1","request":{"subtype":"generate_session_title","description":"the retry queue in checkout.go drops jobs after a timeout","persist":true}}
+{"type":"user","message":{"role":"user","content":"now let's switch to the billing export CSV columns in export.go"}}
+{"type":"control_request","request_id":"r2","request":{"subtype":"generate_session_title","description":"billing export","persist":true}}
+{"type":"control_request","request_id":"r3","request":{"subtype":"generate_session_title","description":"billing export","from_reply":true,"persist":false}}
+{"type":"user","message":{"role":"user","content":"and the totals row of export.go"}}
+{"type":"control_request","request_id":"r4","request":{"subtype":"generate_session_title","description":"","from_reply":true}}

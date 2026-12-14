@@ -756,6 +756,35 @@ the session's environment has `CLAUDE_CODE_DISABLE_ATTACHMENTS` (any
 value; alias `SXH_DISABLE_ATTACHMENTS`) or bare mode
 (`CLAUDE_CODE_SIMPLE`, `--bare`), as in Claude Code.
 
+### Files changed on disk (`api_system` kind `changed_files`)
+
+Before every model call, a file the session wrote with Write or Edit, or
+showed with a lone `cat <file>` command, that changed on disk since and
+whose text differs is read again and told in the mid-conversation
+system message (an `api_system` item of kind `changed_files`; mods see
+it as `prompt.attachment` type `edited_text_file`), as Claude Code
+2.1.346 does (captures `docs/cc-parity/captures/cc-2.1.346/changed-files`):
+
+```
+Note: /ws/f.txt changed on disk since you last read it. That's usually deliberate, so take it as the current state rather than reverting it; if the change looks wrong, say so rather than undoing it yourself — otherwise no need to call it out. Here are the relevant changes (shown with line numbers):
+1	one
+2	two
+3	three
+4	FOUR by user
+5	five
+```
+
+The changes are the new side of a line diff with 8 lines of context,
+hunks joined by `...`, cut at 8192 characters; a file that was over
+4096 bytes when it was written ends with "The changes are not shown
+here; use Read if you need the current content." instead. Several files
+are a blank line apart. A file read with Read (or an `@` mention, or the
+note's own re-read) is not watched, and a Read deny rule keeps a file
+out. An `@file#L2-3` mention of some lines of a watched file keeps it
+watched, so a change the user made before the prompt is still told
+(D346-11). Feature string (`runtime.capabilities.features`):
+`changed_files_notice`.
+
 ### Notices under `CLAUDE_CODE_DISABLE_ATTACHMENTS` and in bare mode
 
 The same two switches cut the notices (the mid-conversation system
@@ -770,7 +799,7 @@ messages, `api_system` items) of every model call, as Claude Code
 | date | sent | not sent (the system prompt has it) |
 | hook context, pasted-content note, a compaction's restored files, plan file, invoked skills and unloaded tools | sent | sent |
 | deferred tools, MCP instructions, unavailable MCP tools | only in the re-announcement after a compaction | only in the re-announcement after a compaction |
-| skill listing, nested memory, plan mode, task reminder, output style reminder, total tokens reminder, async hook responses, `@` mentions | not sent | not sent |
+| skill listing, nested memory, changed files, plan mode, task reminder, output style reminder, total tokens reminder, async hook responses, `@` mentions | not sent | not sent |
 | system prompt | unchanged | the identity line, `CWD: <dir>\nDate: <YYYY-MM-DD>`, then the appended text |
 | git status in the first user message | sent | not sent |
 

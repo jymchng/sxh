@@ -1,0 +1,18 @@
+# 25 msgs 2
+# 26 msgs 4
+   assistant tool_use '{"file_path": "$WS/f.txt", "content": "one\\ntwo\\nthree\\nfour\\nfive\\n"}'
+   user tool_result '"File created successfully at: $WS/f.txt (file state is current in your context \\u2014 no need to Read it back)"'
+# 27 msgs 7
+   assistant tool_use '{"file_path": "$WS/f.txt", "content": "one\\ntwo\\nthree\\nfour\\nfive\\n"}'
+   user tool_result '"File created successfully at: $WS/f.txt (file state is current in your context \\u2014 no need to Read it back)"'
+   assistant text 'ok 26'
+   user text 'make lines 2-3 upper case\nCALL Write {"file_path": "$WS/f.txt", "content": "one\\nTWO\\nTHREE\\nfour\\nfive\\n"}'
+   system text "Note: $WS/f.txt changed on disk since you last read it. That's usually deliberate, so take it as the current state rather than reverting it; if the change looks wrong, say so rather than undoing it yourself — otherwise no need to call it out. Here are the relevant changes (shown with line numbers):\n1\tone\n2\ttwo\n3\tthree\n4\tFOUR by user\n5\tfive"
+# 28 msgs 9
+   assistant tool_use '{"file_path": "$WS/f.txt", "content": "one\\ntwo\\nthree\\nfour\\nfive\\n"}'
+   user tool_result '"File created successfully at: $WS/f.txt (file state is current in your context \\u2014 no need to Read it back)"'
+   assistant text 'ok 26'
+   user text 'make lines 2-3 upper case\nCALL Write {"file_path": "$WS/f.txt", "content": "one\\nTWO\\nTHREE\\nfour\\nfive\\n"}'
+   system text "Note: $WS/f.txt changed on disk since you last read it. That's usually deliberate, so take it as the current state rather than reverting it; if the change looks wrong, say so rather than undoing it yourself — otherwise no need to call it out. Here are the relevant changes (shown with line numbers):\n1\tone\n2\ttwo\n3\tthree\n4\tFOUR by user\n5\tfive"
+   assistant tool_use '{"file_path": "$WS/f.txt", "content": "one\\nTWO\\nTHREE\\nfour\\nfive\\n"}'
+   user tool_result '"The file $WS/f.txt has been updated successfully. (file state is current in your context \\u2014 no need to Read it back)"'

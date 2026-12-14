@@ -1,0 +1,19 @@
+SEND CALL Write {"file_path":"$WS/f.txt","content":"one\ntwo\nthree\nfour\nfive\n"}
+SLEEP 1.2
+SHELL printf 'one\ntwo\nthree\nFOUR by user\nfive\n' > f.txt
+SLEEP 1.2
+SEND first
+SLEEP 1.2
+SHELL printf 'one\ntwo\nthree\nFOUR by user\nFIVE by user\n' > f.txt
+SLEEP 1.2
+SEND second
+SEND CALL Edit {"file_path":"$WS/f.txt","old_string":"one","new_string":"ONE"}
+SLEEP 1.2
+SHELL printf 'ONE\ntwo\nTHREE by user\nFOUR by user\nFIVE by user\n' > f.txt
+SLEEP 1.2
+SEND third
+SEND CALL Read {"file_path":"$WS/f.txt"}
+SLEEP 1.2
+SHELL printf 'ONE\nTWO by user\nTHREE by user\nFOUR by user\nFIVE by user\n' > f.txt
+SLEEP 1.2
+SEND fourth

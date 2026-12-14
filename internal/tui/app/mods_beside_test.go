@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // besideTree is the probe of captures cc-2.1.346/mod-floating-boxes: a
@@ -116,5 +117,39 @@ func TestModsBesideGoneUnderHelp(t *testing.T) {
 	f.key("?")
 	if strings.Contains(f.screen(), "[fp]") || strings.Contains(f.screen(), "FLOAT") {
 		t.Fatalf("the cell stands over the help:\n%s", f.screen())
+	}
+}
+
+// D346-32, the warnings half (changelog 2.1.346 "Fixed mods' floating
+// boxes covering warnings and queued messages"): the floating Box ends
+// on the row above the notifications row (a notice right above the
+// prompt) and never reaches the rows under the prompt, where the warning
+// row stands, so neither is painted over.
+func TestModsBesideFloatSparesNotices(t *testing.T) {
+	f := besideFixture(t)
+	f.m.toasts.Show("ctrl+y to paste deleted text", f.m.now, time.Minute)
+	lines := screenLines(f)
+	note, rule := -1, -1
+	for i, l := range lines {
+		if strings.Contains(l, "ctrl+y to paste deleted text") {
+			note = i
+		}
+		if rule < 0 && strings.HasPrefix(l, "────") {
+			rule = i
+		}
+	}
+	if note < 0 || rule < 0 || note >= rule {
+		t.Fatalf("notice row %d, rule %d:\n%s", note, rule, f.screen())
+	}
+	if strings.ContainsAny(lines[note], "│╭╮╰╯") {
+		t.Fatalf("the float covers the notice row:\n%s", f.screen())
+	}
+	if !strings.Contains(lines[note-1], "╰") {
+		t.Fatalf("the float does not end on the row above the notice:\n%s", f.screen())
+	}
+	for _, l := range lines[rule:] {
+		if strings.Contains(l, "FLOAT") || strings.ContainsAny(l, "╭╮╰╯") {
+			t.Fatalf("the float reaches under the prompt:\n%s", f.screen())
+		}
 	}
 }

@@ -67,7 +67,34 @@ type fileRead struct {
 	// changed at (changedReadsNote): it is not named again until it
 	// changes again.
 	noted int64
+	// text is the text read when it is at most fileStateKeepBytes
+	// (Claude Code keeps the content of an entry up to 4096 bytes and a
+	// hash beyond): the changed-files note diffs against it.
+	text string
+	// fromRead: the entry is a Read (the Read tool, an "@" mention or
+	// the changed-files note's own re-read). Claude Code's Read stores
+	// an offset, and its changed-files check skips an entry with one:
+	// only what Write, Edit or `cat` left is watched (live 2.1.346,
+	// capture cc-2.1.346/changed-files).
+	fromRead bool
 }
+
+// fileStateKeepBytes is the largest text an entry keeps (Claude Code's
+// 4096 bytes, Buffer.byteLength).
+const fileStateKeepBytes = 4096
+
+// newFileRead is the entry of text t (normalized) read at mtime.
+func newFileRead(t string, mtime int64) fileRead {
+	r := fileRead{hash: sha256.Sum256([]byte(t)), size: len(t), mtime: mtime}
+	if len(t) <= fileStateKeepBytes {
+		r.text = t
+	}
+	return r
+}
+
+// watched reports whether the changed-files check looks at the entry:
+// not a Read, and not a partial view.
+func (r *fileRead) watched() bool { return !r.fromRead && !r.partial }
 
 // full reports whether the read showed the whole file (Claude Code KG:
 // no offset past the first line, not partial, and no limit or fewer
@@ -162,6 +189,11 @@ func withSessionFiles(sessionID string, fn func(*sessionFiles)) {
 // recordRead remembers that the session saw data of the file at path
 // (symlink-free absolute). An empty session id records nothing.
 func recordRead(sessionID, path string, data []byte, offset, limit int, partial bool) {
+	recordReadAs(sessionID, path, data, offset, limit, partial, false)
+}
+
+// recordReadAs is recordRead; fromRead marks a Read (fileRead.fromRead).
+func recordReadAs(sessionID, path string, data []byte, offset, limit int, partial, fromRead bool) {
 	if sessionID == "" || path == "" {
 		return
 	}
@@ -169,8 +201,8 @@ func recordRead(sessionID, path string, data []byte, offset, limit int, partial 
 	if err != nil || !st.Mode().IsRegular() {
 		return
 	}
-	t := normText(data)
-	r := fileRead{hash: sha256.Sum256([]byte(t)), size: len(t), mtime: mtimeMillis(st.ModTime()), offset: offset, limit: limit, partial: partial}
+	r := newFileRead(normText(data), mtimeMillis(st.ModTime()))
+	r.offset, r.limit, r.partial, r.fromRead = offset, limit, partial, fromRead
 	withSessionFiles(sessionID, func(s *sessionFiles) { s.set(path, r) })
 }
 
@@ -207,8 +239,8 @@ func noteShellRead(sessionID, command, dir string) {
 	if err != nil || !st.Mode().IsRegular() {
 		return
 	}
-	t := normText(data)
-	r := fileRead{hash: sha256.Sum256([]byte(t)), size: len(t), mtime: mtimeMillis(st.ModTime()), shell: true}
+	r := newFileRead(normText(data), mtimeMillis(st.ModTime()))
+	r.shell = true
 	withSessionFiles(sessionID, func(s *sessionFiles) { s.set(p, r) })
 }
 
@@ -222,8 +254,8 @@ func recordUnseen(sessionID, path string, data []byte) {
 	if err != nil || !st.Mode().IsRegular() {
 		return
 	}
-	t := normText(data)
-	r := fileRead{hash: sha256.Sum256([]byte(t)), size: len(t), mtime: mtimeMillis(st.ModTime()), unseen: true}
+	r := newFileRead(normText(data), mtimeMillis(st.ModTime()))
+	r.unseen = true
 	withSessionFiles(sessionID, func(s *sessionFiles) { s.set(path, r) })
 }
 
@@ -303,7 +335,7 @@ func RecentFileReads(sessionID string) []string {
 // file at path, again: a file Claude Code attaches after a compaction
 // can be edited without a new read.
 func RestoreFileRead(sessionID, path string, data []byte) {
-	recordRead(sessionID, path, data, 0, 0, false)
+	recordReadAs(sessionID, path, data, 0, 0, false, true)
 }
 
 // NumberLines is Read's cat -n rendering of content from line 1.

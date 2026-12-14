@@ -1,0 +1,20 @@
+# 27 msgs 2
+# 28 msgs 4
+   assistant tool_use '{"file_path": "$WS/f.txt", "content": "one\\ntwo\\nthree\\nfour\\nfive\\n"}'
+   user tool_result '"File created successfully at: $WS/f.txt (file state is current in your context \\u2014 no need to Read it back)"'
+# 29 msgs 7
+   assistant tool_use '{"file_path": "$WS/f.txt", "content": "one\\ntwo\\nthree\\nfour\\nfive\\n"}'
+   user tool_result '"File created successfully at: $WS/f.txt (file state is current in your context \\u2014 no need to Read it back)"'
+   assistant text 'ok 28'
+   user text '<system-reminder>\nCalled the Read tool with the following input: {"file_path":"$WS/f.txt"}\n</system-reminder>'
+   user text '<system-reminder>\nResult of calling the Read tool:\n1\tone\n2\ttwo\n3\tthree\n4\tFOUR by user\n5\tfive\n6\t\n</system-reminder>\n'
+   user text '@f.txt what does it say'
+# 30 msgs 9
+   assistant tool_use '{"file_path": "$WS/f.txt", "content": "one\\ntwo\\nthree\\nfour\\nfive\\n"}'
+   user tool_result '"File created successfully at: $WS/f.txt (file state is current in your context \\u2014 no need to Read it back)"'
+   assistant text 'ok 28'
+   user text '<system-reminder>\nCalled the Read tool with the following input: {"file_path":"$WS/f.txt"}\n</system-reminder>'
+   user text '<system-reminder>\nResult of calling the Read tool:\n1\tone\n2\ttwo\n3\tthree\n4\tFOUR by user\n5\tfive\n6\t\n</system-reminder>\n'
+   user text '@f.txt what does it say'
+   assistant text 'ok 29'
+   user text 'and now?'

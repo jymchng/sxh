@@ -172,6 +172,14 @@ test('an inline register closes over nothing', {
   expect(r.result).toBe('core+tally')
 })
 
+test('the engine report of a skipped inline hook', {
+  plugins: [{ name: 'closer', register(on) { on('tool.call', async ($, e, next) => ({ result: outer })) } }],
+}, async ($, on) => {
+  on('tool.call', () => ({ result: 'core' }))
+  const r = await $.tool.call({ tool: 'Bash', command: 'ls' })
+  expect(r.result).toBe('Y')
+})
+
 test('a bad inline plugin', { plugins: [{ name: 'bad' }] }, async ($, on) => {})
 test('same name twice', { plugins: [{ name: 'tally', register(on) {} }] }, async ($, on) => {})
 `
@@ -195,7 +203,9 @@ func TestPluginTestInlinePlugins(t *testing.T) {
 		"(pass) an inline register closes over nothing [T]\n",
 		"(fail) a bad inline plugin [T]\n  TypeError: test(name, { plugins }): each is { name, tier?, register(on) { ... } }\n",
 		"(fail) same name twice [T]\n  HooksError: test(name, { plugins }): tally is loaded twice\n",
-		" 3 pass\n 2 fail\n",
+		// Claude Code 2.1.346's report of the skipped hook, word for word.
+		"  Expected: \"Y\"\n  Received: \"core+tally\"\n  \n  the engine reported:\n    closer's tool.call hook was skipped: closer: outer is not defined\n",
+		" 3 pass\n 3 fail\n",
 	} {
 		if !strings.Contains(got, w) {
 			t.Fatalf("missing %q in\n%s\nstderr %s", w, got, errb.String())

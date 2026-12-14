@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Files changed on disk are told to the model** (D346-11, TOOL-122, Claude Code 2.1.346). Before every model call, a file the session wrote with Write or Edit (or showed with `cat`) that changed on disk since is read again and told in the system message: `Note: <path> changed on disk since you last read it. …` with the new side of the diff (8 lines of context, numbered as Read numbers lines), or "The changes are not shown here; use Read if you need the current content." for a file over 4096 bytes. An `@file#L2-3` mention of some lines no longer hides the change, so the model no longer writes its own copy back over your edits. Feature `changed_files_notice`.
+- **`sxh plugin test` reports a skipped inline hook as Claude Code does** (MOD-16): `the engine reported:` / `  closer's tool.call hook was skipped: closer: outer is not defined`.
 - **A plugin's agent file loads as in Claude Code** (EXT-13, live 2.1.346). A plugin agent file with a frontmatter that does not parse or is missing, or without a name or description, still gives an agent, named `<plugin>:<file name>`, described "Agent from <plugin> plugin", with the rest of the file as its prompt; only a file over the frontmatter limit is refused. User agent files stay strict; `sxh plugin validate` still reports the faults.
 - **A failed background hook reads as in Claude Code** (D345-08). The transcript shows `∷ <name> hook failed` (or `hook reported a problem` for exit code 2) and the stderr for an `async` hook, where it said `hook error`.
 - **`CLAUDE_CODE_DEBUG_LOGS_DIR` naming a folder** (HEAD-11, Claude Code 2.1.337). A folder that exists gets the debug log inside it; any other value is still the log file's path.

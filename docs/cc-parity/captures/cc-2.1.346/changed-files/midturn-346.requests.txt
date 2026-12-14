@@ -1,0 +1,18 @@
+# 17 msgs 2
+# 18 msgs 4
+   assistant tool_use '{"file_path": "$WS/f.txt", "content": "one\\ntwo\\nthree\\n"}'
+   user tool_result '"File created successfully at: $WS/f.txt (file state is current in your context \\u2014 no need to Read it back)"'
+# 19 msgs 7
+   assistant tool_use '{"file_path": "$WS/f.txt", "content": "one\\ntwo\\nthree\\n"}'
+   user tool_result '"File created successfully at: $WS/f.txt (file state is current in your context \\u2014 no need to Read it back)"'
+   assistant tool_use '{"command": "printf \'four by bash\\\\n\' >> f.txt", "description": "append"}'
+   user tool_result '"(Bash completed with no output)"'
+   system text "Note: $WS/f.txt changed on disk since you last read it. That's usually deliberate, so take it as the current state rather than reverting it; if the change looks wrong, say so rather than undoing it yourself — otherwise no need to call it out. Here are the relevant changes (shown with line numbers):\n1\tone\n2\ttwo\n3\tthree\n4\tfour by bash"
+# 20 msgs 9
+   assistant tool_use '{"file_path": "$WS/f.txt", "content": "one\\ntwo\\nthree\\n"}'
+   user tool_result '"File created successfully at: $WS/f.txt (file state is current in your context \\u2014 no need to Read it back)"'
+   assistant tool_use '{"command": "printf \'four by bash\\\\n\' >> f.txt", "description": "append"}'
+   user tool_result '"(Bash completed with no output)"'
+   system text "Note: $WS/f.txt changed on disk since you last read it. That's usually deliberate, so take it as the current state rather than reverting it; if the change looks wrong, say so rather than undoing it yourself — otherwise no need to call it out. Here are the relevant changes (shown with line numbers):\n1\tone\n2\ttwo\n3\tthree\n4\tfour by bash"
+   assistant tool_use '{"file_path": "$WS/f.txt", "content": "one\\nTWO\\nthree\\n"}'
+   user tool_result '"The file $WS/f.txt has been updated successfully. (file state is current in your context \\u2014 no need to Read it back)"'

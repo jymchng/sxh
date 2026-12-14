@@ -335,7 +335,7 @@ func (r *reader) fail(msg string) (tools.Result, error) {
 // record remembers what the session saw of the file (filestate.go).
 func (r *reader) record(data []byte, offset, limit int, partial bool) {
 	if cc, _ := tools.CallFrom(r.ctx); cc.SessionID != "" && r.statePath != "" {
-		recordRead(cc.SessionID, r.statePath, data, offset, limit, partial)
+		recordReadAs(cc.SessionID, r.statePath, data, offset, limit, partial, true)
 	}
 }
 
