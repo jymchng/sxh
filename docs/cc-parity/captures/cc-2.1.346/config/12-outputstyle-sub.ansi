@@ -1,0 +1,40 @@
+  [4m[38;5;246m/changelog[0m [38;5;246mfor details[39m
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mOutput style[0m
+  [38;5;246mThis changes how Claude Code communicates with you[39m
+
+  [38;5;153m❯[39m [38;5;114m✔[39m [38;5;153mDefault[39m       [38;5;246mClaude completes coding tasks efficiently and provides concise responses[39m
+      Proactive     [38;5;246mClaude executes immediately, minimizes interruptions, and prefers action over planning[39m
+      Concise       [38;5;246mClaude responds tersely, leading with results and skipping preamble and narration[39m
+      Explanatory   [38;5;246mClaude explains its implementation choices and codebase patterns[39m
+      Learning      [38;5;246mClaude pauses and asks you to write small pieces of code for hands-on practice[39m
+
+  [38;5;246m↑/↓ to navigate · enter to select · esc to go back[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

@@ -1,0 +1,24 @@
+  recommended to only use in isolated environments.
+  Shift+Tab to change mode.
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Settings  Status   Config   Usage   Stats
+
+  ⌕ Search settings…
+
+  ❯ Auto-compact                      on
+    Auto-compact window               500k tokens ›
+    Idle compaction                   off
+    Continue automatically at usage   off
+      limit
+    Switch models when a message is   Switch automatica…
+      flagged
+    Show tips                         off
+    Reduce motion                     on
+    Thinking mode                     on
+    Thinking can't be turned off for Opus 5.5
+    Prompt suggestions                off
+    Session recap                     off
+    Rewind code (checkpoints)         off
+    ↓ 33 more
+
+  ↓ to navigate · ↑ to switch tabs · esc to go back

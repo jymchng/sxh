@@ -1,0 +1,40 @@
+     Set Idle compaction to off
+     Set Continue automatically at usage limit to off
+     Set Show tips to off
+     Set Reduce motion to on
+     Set Prompt suggestions to off
+     Set Session recap to off
+     Set Rewind code (checkpoints) to off
+     Set Dynamic workflows to off
+     Set Ultracode keyword trigger to off
+     Set Artifacts to off
+     Set Verbose output to on
+     Set Terminal progress bar to off
+     Set Show turn duration to off
+     Set Time format to 24-hour
+     Set Worktree base ref to head
+     Set Use auto mode during plan to off
+     Set Respect .gitignore in file picker to off
+     Set Skip the /copy picker to on
+     Set Copy on select to off
+     Set Auto-scroll to off
+     Set Open agents view by default to on
+     Set ← opens agents to off
+     Set Theme to Dark mode
+     Set Local notifications to Auto
+     Set Output style to Concise
+     Set Language to French
+     Set Editor mode to vim
+     Set Question auto-continue timeout to never
+     Set Show last response in external editor to on
+     Set Show PR status footer to off
+     Set Auto-connect to IDE (external terminal) to on
+     Set Claude in Chrome enabled by default to on
+     Set Dialog expiry to default
+     Set Messages from your other sessions to default
+     Auto-compact window for Opus 5.5 set to 500k tokens
+                                                                                0 tokens · current: 2.1.346 · latest:
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  -- INSERT -- ⏵⏵ auto mode on (shift+tab to cycle)

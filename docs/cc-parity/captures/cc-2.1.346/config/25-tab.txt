@@ -1,0 +1,40 @@
+
+ ▐▛███▛█   Claude Code v2.1.346                Jump to bottom (ctrl+end) ↓
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Settings  Status   Config   Usage   Stats
+
+  ⌕ Search settings…
+
+  ❯ Auto-compact                                on
+    Auto-compact window                         500k tokens ›
+    Idle compaction                             off
+    Continue automatically at usage limit       off
+    Switch models when a message is flagged     Switch automatically ›
+    Show tips                                   off
+    Reduce motion                               on
+    Thinking mode                               on
+    Thinking can't be turned off for Opus 5.5
+    Prompt suggestions                          off
+    Session recap                               off
+    Rewind code (checkpoints)                   off
+    Dynamic workflows                           off
+    Ultracode keyword trigger                   off
+    Dynamic workflow size                       small (aim for <5 agents)
+    Artifacts                                   off
+    Verbose output                              on
+    Terminal progress bar                       off
+    Show turn duration                          off
+    Time format                                 24-hour ›
+    Default permission mode                     Auto
+    Worktree base ref                           head
+    Use auto mode during plan                   off
+    Respect .gitignore in file picker           off
+    Skip the /copy picker                       on
+    Copy on select                              off
+    Auto-scroll                                 off
+    Open agents view by default                 on
+    ← opens agents                              off
+    Auto-update channel                         latest ›
+    ↓ 15 more
+
+  ↓ to navigate · ↑ to switch tabs · esc to go back
