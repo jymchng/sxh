@@ -635,8 +635,12 @@ disk would add or remove one (a plugin enabled, disabled, installed or
 edited) and a session of the workspace sends its tool definitions in full
 (its requests do not declare ToolSearch) and has made a request, the change
 is **held**: the servers in effect stay, because the next request would
-otherwise re-read the whole conversation instead of using the cache. The
-rest of the reload (skills, commands, agents, hooks) applies at once.
+otherwise re-read the whole conversation instead of using the cache. A
+held reload changes nothing, as in Claude Code (OWN-061): the plugins'
+commands, skills, hooks and agents stay as they were too (the user's and
+the project's own files are not plugin parts and are read as usual), and
+the plugin agents read for the session tree are not read again. The hold
+lasts across the daemon's own rescans until a reload releases it.
 
 - `hold_on_cache_impact: true` without `force` leaves a held change
   pending. The result then has `held: true`, `cache_impact:
@@ -646,7 +650,10 @@ rest of the reload (skills, commands, agents, hooks) applies at once.
   conversation instead of using the cache. Run /reload-plugins --force to
   apply.`
 - `force: true`, or a call without `hold_on_cache_impact` (the default, as
-  before this feature), applies the change.
+  before this feature), applies the change: everything held (MCP servers,
+  commands, skills, hooks, agents) at once. A reload that finds the cache
+  impact gone (no session of the workspace has one any more) applies it
+  too.
 
 Claude Code's LSP clause of the check does not apply (sxh has no LSP).
 
