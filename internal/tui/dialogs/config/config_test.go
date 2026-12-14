@@ -90,8 +90,9 @@ func TestSettingsFocusAndHintsAsClaudeCode(t *testing.T) {
 		t.Fatalf("query hint %q", s.Hint(true, false))
 	}
 	s.HandleAction(e, keymap.SelectNext, "")
-	// The name field is Claude Code's: 44 cells in a wide window.
-	if out := plain(s.Lines(e, 100, 20)); !strings.Contains(out, "❯ Auto-compact"+strings.Repeat(" ", 32)+"on") {
+	// The name field is the longest name listed and two cells (Claude
+	// Code 2.1.346, live search "editor").
+	if out := plain(s.Lines(e, 100, 20)); !strings.Contains(out, "❯ Auto-compact"+strings.Repeat(" ", 9)+"on") {
 		t.Fatalf("filtered:\n%s", out)
 	}
 	ok, _ := s.HandleAction(e, keymap.SelectCancel, "")
@@ -111,7 +112,7 @@ func TestSettingsChangeIntents(t *testing.T) {
 	}
 	s.HandleAction(e, keymap.SelectNext, "")
 	s.HandleAction(e, keymap.SelectNext, "")
-	if out := plain(s.Lines(e, 100, 20)); !strings.Contains(out, "❯ Dynamic workflow size"+strings.Repeat(" ", 23)+"‹ medium (default) ›") {
+	if out := plain(s.Lines(e, 100, 20)); !strings.Contains(out, "❯ Dynamic workflow size"+strings.Repeat(" ", 2)+"‹ medium (default) ›") {
 		t.Fatalf("enum row:\n%s", out)
 	}
 	if c, _ := msgOf(s.HandleActionCmd(e, keymap.TabsNext)).(Changed); c.Value != "large" {
@@ -310,9 +311,10 @@ func TestSettingsNarrowWindows(t *testing.T) {
     Show tips                         on`; got != want {
 		t.Fatalf("58 columns:\n%s\nwant:\n%s", got, want)
 	}
-	// 80 columns: the name field is 42 cells.
-	if got := lines(80, 20); !strings.Contains(got, "    Switch models when a message is flagged   Switch automatically ›") ||
-		!strings.Contains(got, "  ❯ Auto-compact"+strings.Repeat(" ", 30)+"on") {
+	// 80 columns: the name field could be 42 cells; the longest name
+	// and two cells is 41.
+	if got := lines(80, 20); !strings.Contains(got, "    Switch models when a message is flagged  Switch automatically ›") ||
+		!strings.Contains(got, "  ❯ Auto-compact"+strings.Repeat(" ", 29)+"on") {
 		t.Fatalf("80 columns:\n%s", got)
 	}
 	for i := 0; i < 2; i++ {
