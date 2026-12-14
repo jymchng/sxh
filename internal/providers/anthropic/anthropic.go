@@ -81,6 +81,11 @@ type Adapter struct {
 	// safeguardsRefused: the endpoint refused the safeguards field; it
 	// is no longer sent.
 	safeguardsRefused atomic.Bool
+	// thinkAccepted: the models this endpoint answered while earlier
+	// thinking was sent back (Claude Code's replayedThinkingAcceptedBy):
+	// an unexplained refusal is no longer blamed on that thinking
+	// (thinkingProbe).
+	thinkAccepted sync.Map
 }
 
 // New builds an adapter.
@@ -598,9 +603,25 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		return nil, err
 	}
 	var heal blindHeal
+	// The probe and its record follow Claude Code's first-party test
+	// (`ra`: no base URL, or Anthropic's API host).
+	ownAPI := anthropicHost(baseURL)
+	probe := thinkingProbe{eligible: a.probesThinking(ownAPI, budgetMode, model, lookup)}
 	for resp.StatusCode != http.StatusOK {
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 8192))
 		resp.Body.Close()
+		resendRefused := false
+		if probe.at == probeOut {
+			// The request sent without its earlier thinking failed too:
+			// the thinking is back in the request and no strip is
+			// recorded (Claude Code: "the request sent without its
+			// earlier thinking was refused too, or another recovery took
+			// over. That thinking is back in the request, and no strip
+			// is recorded.").
+			body.Messages = probe.saved
+			probe.at, resendRefused = probeRefused, true
+		}
+		probed := false
 		switch {
 		case undoDefer != nil && refusesDeferWire(resp.StatusCode, b):
 			// One retry in sxh's own shape.
@@ -640,16 +661,34 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 			// One retry without a thinking display.
 			a.displayRefused.Store(true)
 			body.Thinking.Display = ""
-		case !budgetMode && (refusesThinkingBlock(resp.StatusCode, b) || unrecognized400(resp.StatusCode, b)) && stripReplayedThinking(&body):
-			// The server refused a thinking block sent back, or gave a
-			// 400 that names nothing on a request that sent earlier
-			// thinking back: one retry without it, and the blocks are
-			// forgotten (Claude Code: "stripping all thinking blocks and
-			// retrying", retry:thinking-signature-strip). Blocks the
-			// history stores for those messages are not sent again by
-			// this adapter either.
+		case !budgetMode && refusesThinkingBlock(resp.StatusCode, b) && stripReplayedThinking(&body):
+			// The server refused a thinking block sent back: one retry
+			// without it, and the blocks are forgotten (Claude Code:
+			// "server rejected a thinking block; stripping all thinking
+			// blocks and retrying", retry:thinking-signature-strip).
+			// Blocks the history stores for those messages are not sent
+			// again by this adapter either.
 			a.think.clear()
 			a.think.refuse(replayed)
+		case probe.eligible && probe.at == probeIdle && unexplainedRefusal(resp.StatusCode, b) && hasReplayedThinking(&body):
+			// An unexplained 400 or 422 on a request that sent earlier
+			// thinking back, from an endpoint that is not Anthropic's
+			// API: the same request once more (Claude Code's probe:
+			// "sending the same request once more",
+			// retry:replayed-thinking-probe-repeat).
+			probe.first = providers.ClassifyResponse(a.name, resp, b)
+			probe.at, probed = probeRepeating, true
+		case probe.at == probeRepeating && unexplainedRefusal(resp.StatusCode, b) && hasReplayedThinking(&body):
+			// Refused again: once more without the earlier thinking
+			// ("stripping all thinking blocks and retrying",
+			// retry:replayed-thinking-probe); the strip is recorded when
+			// that request is answered.
+			probe.saved = slices.Clone(body.Messages)
+			for i := range probe.saved {
+				probe.saved[i].Content = slices.Clone(probe.saved[i].Content)
+			}
+			stripReplayedThinking(&body)
+			probe.at, probed = probeOut, true
 		case unrecognized400(resp.StatusCode, b) && heal.next(&body, &undoDefer, req):
 			// A 400 that names nothing: Claude Code's blind heals
 			// (blindHeal). The layout follows the restored tools.
@@ -660,12 +699,36 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 				}
 			}
 		default:
-			return nil, providers.ClassifyResponse(a.name, resp, b)
+			var err error = providers.ClassifyResponse(a.name, resp, b)
+			if probe.at == probeRepeating || resendRefused {
+				// Claude Code shows the first refusal, not the repeat's
+				// or the resend's.
+				err = probe.first
+			}
+			if !req.Subagent && unexplainedRefusal(resp.StatusCode, b) && (probe.at == probeRefused || probe.eligible && hasReplayedThinking(&body)) {
+				hint := "If other sessions work and this one keeps failing, start a new session"
+				if req.Interactive {
+					hint += " (/clear)"
+				}
+				err = providers.WithErrorHint(err, hint+".")
+			}
+			return nil, err
+		}
+		if !probed && probe.at == probeRepeating {
+			probe.at = probeSuperseded // another recovery took over
 		}
 		noTokenCount = heal.noTokenCount
 		if resp, err = send(); err != nil {
 			return nil, err
 		}
+	}
+	if probe.at == probeOut {
+		// Answered without the earlier thinking: the strip is recorded.
+		a.think.clear()
+		a.think.refuse(replayed)
+	}
+	if !ownAPI && (probe.at == probeOut || hasReplayedThinking(&body)) {
+		a.thinkAccepted.Store(model, true)
 	}
 	providers.ObserveRateLimits(a.name, resp.Header)
 	st := newResponseStream(a.name, resp.Body)
@@ -1085,6 +1148,68 @@ func refusesThinkingBlock(status int, body []byte) bool {
 	}
 	return (strings.Contains(o, "thinking block") || strings.Contains(o, "redacted_thinking")) &&
 		(strings.Contains(o, "cannot be modified") || strings.Contains(o, "invalid signature"))
+}
+
+// envDisableThinkingProbe turns Claude Code's replayed-thinking probe
+// off.
+const envDisableThinkingProbe = "CLAUDE_CODE_DISABLE_REPLAYED_THINKING_PROBE"
+
+// Replayed-thinking probe states (thinkingProbe.at).
+const (
+	probeIdle = iota
+	probeRepeating
+	probeOut
+	probeRefused
+	probeSuperseded
+)
+
+// thinkingProbe is Claude Code 2.1.337's replayed-thinking probe (`zqt`)
+// for one request. An endpoint other than Anthropic's API that answers
+// a request sending earlier thinking back with an unexplained 400 or 422
+// gets the same request once more, then once without the thinking; when
+// that is answered, the strip is recorded. When the request without the
+// thinking fails too, the thinking goes back in and the first refusal is
+// shown. Anthropic's own API never gets the probe: there only a
+// recognised refusal of a thinking block strips it (refusesThinkingBlock).
+type thinkingProbe struct {
+	eligible bool
+	at       int
+	first    error              // the first refusal
+	saved    []anthropicMessage // the messages before the strip
+}
+
+// probesThinking reports whether a request may get the probe (Claude
+// Code's `#t`: not CLAUDE_CODE_DISABLE_REPLAYED_THINKING_PROBE, not the
+// first-party API (`$Gn`, `Ugt`), and a model the endpoint has not yet
+// answered with thinking sent back).
+func (a *Adapter) probesThinking(ownAPI, budgetMode bool, model string, lookup netx.Lookup) bool {
+	if ownAPI || budgetMode || providers.EnvTruthy(lookup, envDisableThinkingProbe) {
+		return false
+	}
+	_, accepted := a.thinkAccepted.Load(model)
+	return !accepted
+}
+
+// unexplainedRefusal is an HTTP 400 or 422 invalid-request refusal that
+// names nothing the targeted recoveries know (unrecognized400).
+func unexplainedRefusal(status int, body []byte) bool {
+	if status == http.StatusUnprocessableEntity {
+		status = http.StatusBadRequest
+	}
+	return unrecognized400(status, body)
+}
+
+// hasReplayedThinking reports whether the request sends earlier
+// thinking back.
+func hasReplayedThinking(body *anthropicRequest) bool {
+	for _, m := range body.Messages {
+		for _, b := range m.Content {
+			if b.Type == "thinking" && b.raw != nil {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // stripReplayedThinking removes the replayed thinking blocks from the
