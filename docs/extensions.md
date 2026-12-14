@@ -794,7 +794,9 @@ daemon then keeps the plugin MCP servers as they were, and
 `/reload-plugins` says `This reload changes MCP tools (<server>) — your
 next message will re-read the whole conversation instead of using the
 cache. Run /reload-plugins --force to apply.` `/reload-plugins --force`
-applies it. Skills, commands, agents and hooks always apply at once.
+applies it. Until then nothing of the plugins changes, as in Claude
+Code: their skills, commands, agents and hooks stay as they were too;
+`--force` applies everything at once.
 
 The managed setting `pluginTrustMessage` adds the administrator's text
 to the trust warning shown before a plugin is installed.

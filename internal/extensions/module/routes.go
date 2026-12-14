@@ -289,7 +289,7 @@ func routes(s *server.Server) []server.RouteSpec {
 			Force             bool `json:"force"`
 		}) (any, error) {
 			res, err := m.ReloadWith(ctx, p.SessionID, p.HoldOnCacheImpact, p.Force)
-			if err == nil {
+			if err == nil && !res.Held {
 				// /reload-plugins also re-reads the session's mods: a
 				// plugin switched off stops, one switched on loads.
 				m.app.ModsReload(ctx, p.SessionID)
