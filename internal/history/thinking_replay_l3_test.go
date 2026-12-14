@@ -89,8 +89,8 @@ func TestL3ThinkingReplayedAfterRestart(t *testing.T) {
 	var req struct {
 		Thinking map[string]any `json:"thinking"`
 		Messages []struct {
-			Role    string           `json:"role"`
-			Content []map[string]any `json:"content"`
+			Role    string          `json:"role"`
+			Content json.RawMessage `json:"content"`
 		} `json:"messages"`
 	}
 	if err := json.Unmarshal([]byte(turn), &req); err != nil {
@@ -103,12 +103,13 @@ func TestL3ThinkingReplayedAfterRestart(t *testing.T) {
 		if m.Role != "assistant" {
 			continue
 		}
-		if len(m.Content) < 2 {
-			t.Fatalf("assistant message without its thinking after the restart: %v", m.Content)
+		var content []map[string]any
+		if err := json.Unmarshal(m.Content, &content); err != nil || len(content) < 2 {
+			t.Fatalf("assistant message without its thinking after the restart: %s", m.Content)
 		}
-		th, text := m.Content[0], m.Content[1]
+		th, text := content[0], content[1]
 		if th["type"] != "thinking" || th["signature"] != "SIG-FIRST" || th["thinking"] != "pondering" || text["text"] != "first answer" {
-			t.Fatalf("replayed assistant message = %v", m.Content)
+			t.Fatalf("replayed assistant message = %s", m.Content)
 		}
 		return
 	}
