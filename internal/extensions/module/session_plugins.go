@@ -123,6 +123,16 @@ func (m *Module) sessionPluginAgents(ctx context.Context, sessionID, workspaceRo
 	if sessionID == "" {
 		return nil
 	}
+	// Held per session tree until /reload-plugins, as the workspace's
+	// plugin agents (agentDefsCache).
+	return m.agentDefs.get(m.agentDefsOwner(ctx, sessionID), "s\x00"+sessionID+"\x00"+workspaceRoot, func() []agents.Definition {
+		return m.readSessionPluginAgents(ctx, sessionID, workspaceRoot)
+	})
+}
+
+// readSessionPluginAgents reads the agent files of a session's own
+// plugins.
+func (m *Module) readSessionPluginAgents(ctx context.Context, sessionID, workspaceRoot string) []agents.Definition {
 	sess, err := m.app.SessionGet(ctx, sessionID)
 	if err != nil {
 		return nil

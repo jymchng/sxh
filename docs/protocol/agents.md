@@ -890,6 +890,9 @@ source for a client's agents picker and `@agent` mentions.
     ask Claude to trim agent descriptions in .claude/agents/`.
 - The files are read on every call, so edits show up without a restart. The
   agent types notice is rebuilt from the same discovery on every model call.
+  Plugin agents are the exception: the session tree keeps them as first read
+  until `extensions.reload` (feature `plugin_agents_held`,
+  [extensions](extensions.md)), as Claude Code does.
 - Errors: `-32602` without `session_id`; `-32001` for an unknown session.
 - SDK: `Client.AgentDefinitions(ctx, sessionID)`.
 - Tests: `internal/agents/subagents_l3_test.go` `TestDefinitionsListPicker`,

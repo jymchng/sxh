@@ -45,6 +45,9 @@ var Features = []string{
 	// and force, and answers held, cache_impact and warning (the
 	// prompt-cache gate of /reload-plugins).
 	"reload_cache_gate",
+	// plugin_agents_held: plugin agent definitions are held per session
+	// tree until extensions.reload (OWN-059, plugin_agents_cache.go).
+	"plugin_agents_held",
 	// plugin_auto_update: marketplaces with autoUpdate are refreshed and
 	// their plugins updated when a workspace's first session starts;
 	// plugin.marketplace.update takes auto_update, plugin.marketplace.list

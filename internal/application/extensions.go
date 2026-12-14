@@ -230,8 +230,11 @@ func (s *Services) pluginOutputStyles(ctx context.Context, sess *session.Session
 }
 
 // AgentProvider lists the agent definitions that plugins enabled for a
-// workspace provide ("<plugin>:<name>", source "plugin"; EXT-13).
-type AgentProvider func(ctx context.Context, workspaceRoot string) []agents.Definition
+// workspace provide ("<plugin>:<name>", source "plugin"; EXT-13), as
+// the session reads them (sessionID "" = read now): Claude Code keeps a
+// plugin's agent files as read at the session's start until
+// /reload-plugins (OWN-059).
+type AgentProvider func(ctx context.Context, sessionID, workspaceRoot string) []agents.Definition
 
 // RegisterAgentProvider adds a source of plugin agent definitions. They
 // rank below project and user definitions and above nothing: a name a
@@ -273,13 +276,13 @@ func (s *Services) withSessionAgents(ctx context.Context, sessionID, workspaceRo
 	return set
 }
 
-func (s *Services) withPluginAgents(ctx context.Context, workspaceRoot string, set agents.Set) agents.Set {
+func (s *Services) withPluginAgents(ctx context.Context, sessionID, workspaceRoot string, set agents.Set) agents.Set {
 	s.ext.mu.RLock()
 	provs := append([]AgentProvider(nil), s.ext.agentProvs...)
 	s.ext.mu.RUnlock()
 	added := false
 	for _, p := range provs {
-		for _, d := range p(ctx, workspaceRoot) {
+		for _, d := range p(ctx, sessionID, workspaceRoot) {
 			if old, dup := set.Get(d.Name); dup {
 				if old.Source != agents.SourceBuiltin {
 					set.Shadowed = append(set.Shadowed, d)

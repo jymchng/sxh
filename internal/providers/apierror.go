@@ -173,6 +173,9 @@ func describeAPIError(err error, display ModelDisplayFunc) (m APIErrorMessage, o
 		return APIErrorMessage{}, false
 	}
 	m = describe(pe, err, display)
+	if h := hintOf(err); h != "" {
+		m.Text += "\n\n" + h // WithErrorHint
+	}
 	m.RequestID = pe.RequestID
 	if !pe.Stream {
 		m.Status = pe.StatusCode
@@ -751,6 +754,32 @@ func errorTextOf(err error) string {
 	var te *textError
 	if errors.As(err, &te) {
 		return te.text
+	}
+	return ""
+}
+
+// WithErrorHint adds a paragraph after the message Claude Code shows for
+// a failed model call (DescribeAPIError), as its hints after the API
+// error ("If other sessions work and this one keeps failing, …").
+func WithErrorHint(err error, hint string) error {
+	if err == nil || hint == "" {
+		return err
+	}
+	return &hintError{err: err, hint: hint}
+}
+
+type hintError struct {
+	err  error
+	hint string
+}
+
+func (e *hintError) Error() string { return e.err.Error() }
+func (e *hintError) Unwrap() error { return e.err }
+
+func hintOf(err error) string {
+	var he *hintError
+	if errors.As(err, &he) {
+		return he.hint
 	}
 	return ""
 }

@@ -114,6 +114,11 @@ func (m *Module) runAutoUpdate(ctx context.Context, workspace string, trusted bo
 	}
 	m.mu.Unlock()
 	for _, sid := range sids {
+		if res.Applied {
+			// Reloaded for the session: its plugin agents are read
+			// again (Claude Code's in-session reload).
+			m.reloadPluginAgents(ctx, sid)
+		}
 		m.emitAutoUpdated(ctx, sid, workspace, countsOf(snap), res)
 	}
 	return res
