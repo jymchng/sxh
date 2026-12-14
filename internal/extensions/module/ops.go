@@ -638,23 +638,24 @@ func (m *Module) ReloadWith(ctx context.Context, sessionID string, hold, force b
 		return dto.ExtReloadResult{}, err
 	}
 	snap := m.viewFor(ctx, sess.ID, sess.WorkspacePath, sess.Config, true)
-	// /reload-plugins reads the plugin agents again (held per session
-	// tree since its start, plugin_agents_cache.go); like the rest of a
-	// reload, they apply even when the prompt-cache gate holds the MCP
-	// servers.
-	m.reloadPluginAgents(ctx, sess.ID)
 	if snap.held != nil && (force || !hold) {
 		m.releasePluginMCP(mcp.BaseKey(snap.key))
 		snap = m.viewFor(ctx, sess.ID, sess.WorkspacePath, sess.Config, true)
 	}
+	res := dto.ExtReloadResult{ExtState: stateOf(snap), Counts: countsOf(snap), Problems: problemsOf(snap.problems)}
+	if snap.held != nil {
+		// Held by the prompt-cache gate: nothing changes, the plugin
+		// agents included (OWN-061; reload_hold.go).
+		res.Held, res.CacheImpact = true, cacheImpactOf(snap.held)
+		res.Warning = ReloadCacheWarning(snap.held.added, snap.held.removed)
+		return res, nil
+	}
+	// /reload-plugins reads the plugin agents again (held per session
+	// tree since its start, plugin_agents_cache.go).
+	m.reloadPluginAgents(ctx, sess.ID)
 	if !snap.off {
 		m.notifyWorkspace(ctx, sess.WorkspacePath, "reload")
 		m.armPluginMonitors(ctx, sess.ID, snap, "") // BG-20: re-arm on reload
-	}
-	res := dto.ExtReloadResult{ExtState: stateOf(snap), Counts: countsOf(snap), Problems: problemsOf(snap.problems)}
-	if snap.held != nil {
-		res.Held, res.CacheImpact = true, cacheImpactOf(snap.held)
-		res.Warning = ReloadCacheWarning(snap.held.added, snap.held.removed)
 	}
 	return res, nil
 }

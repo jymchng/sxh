@@ -745,7 +745,7 @@ func (m *Module) snapshotKeyed(ctx context.Context, wsPath, workspace string, se
 	}
 	snap := m.load(ctx, wsPath, sel)
 	snap.key = workspace
-	m.holdPluginMCP(workspace, snap) // the /reload-plugins prompt-cache gate
+	m.holdPluginMCP(workspace, snap, force) // the /reload-plugins prompt-cache gate
 	m.mu.Lock()
 	closed := m.closed
 	prev := m.snapshots[workspace]

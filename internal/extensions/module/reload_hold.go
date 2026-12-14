@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/sxh-io/sxh/internal/extensions"
+	"github.com/sxh-io/sxh/internal/hooks"
 	"github.com/sxh-io/sxh/internal/mcp"
 	"github.com/sxh-io/sxh/internal/protocol/dto"
 )
@@ -22,16 +24,26 @@ import (
 // sxh re-reads extension files on its own, so the gate sits where a
 // workspace's snapshot is replaced: when the fresh snapshot's plugin
 // MCP servers differ from the ones in effect and a session of the
-// workspace would lose its cache, the servers in effect stay (the rest
-// of the snapshot is the fresh one) until extensions.reload is called
-// with force, or without hold_on_cache_impact. Skills, hooks, agents
-// and commands never change the tool definitions and apply at once.
+// workspace would lose its cache, the plugin parts in effect stay (their
+// MCP servers, commands, skills, hooks and agents; the user's and the
+// project's own files keep the fresh ones) until extensions.reload is
+// called with force, or without hold_on_cache_impact, or finds the
+// impact gone. Claude Code 2.1.337 does not reload at all then: the
+// interactive /reload-plugins returns the warning before
+// refreshActivePlugins (`u9`), the SDK reload_plugins answers held after
+// `holdReload()`, and while `reloadHeld` is set its background reloads
+// (account plugins, headless MCP refresh) wait; the next reload that
+// runs applies everything (OWN-061).
 // The LSP part of Claude Code's check does not apply (no LSP in sxh).
 
 // pluginMCPState is the plugin MCP server set in effect for one
 // snapshot key, and what a held reload would change.
 type pluginMCPState struct {
 	applied []serverEntry
+	// parts are the plugin parts in effect with applied; held is set
+	// while a reload is held back.
+	parts   pluginParts
+	held    bool
 	added   []string
 	removed []string
 }
@@ -99,9 +111,15 @@ func (m *Module) cacheImpact(key string) bool {
 }
 
 // holdPluginMCP is called with a freshly loaded snapshot before it
-// replaces the cached one. It keeps the plugin MCP servers in effect
-// when replacing them would cost a session its prompt cache.
-func (m *Module) holdPluginMCP(key string, snap *snapshot) {
+// replaces the cached one. When replacing the plugin MCP servers would
+// cost a session its prompt cache, the plugin parts in effect stay:
+// their MCP servers, and also the plugins, their commands, skills,
+// hooks and agents (OWN-061: Claude Code's held /reload-plugins
+// changes nothing). Once held, a rescan keeps holding (Claude Code's
+// reloadHeld stops its own background reloads); a reload (recheck:
+// extensions.reload, a plugin auto-update) weighs the cache impact
+// again, and releasePluginMCP lets the next snapshot apply everything.
+func (m *Module) holdPluginMCP(key string, snap *snapshot, recheck bool) {
 	if snap.off {
 		return
 	}
@@ -109,13 +127,17 @@ func (m *Module) holdPluginMCP(key string, snap *snapshot) {
 	m.mu.Lock()
 	st := m.pluginMCP[key]
 	m.mu.Unlock()
+	apply := func() {
+		m.setPluginMCP(key, &pluginMCPState{applied: fresh, parts: partsOf(snap)})
+	}
 	if st == nil {
-		m.setPluginMCP(key, &pluginMCPState{applied: fresh})
+		apply()
 		return
 	}
 	added, removed := diffPluginServers(st.applied, fresh)
-	if len(added)+len(removed) == 0 || !m.cacheImpact(key) {
-		m.setPluginMCP(key, &pluginMCPState{applied: fresh})
+	sticky := st.held && !recheck
+	if !sticky && (len(added)+len(removed) == 0 || !m.cacheImpact(key)) {
+		apply()
 		return
 	}
 	var servers []serverEntry
@@ -127,8 +149,70 @@ func (m *Module) holdPluginMCP(key string, snap *snapshot) {
 	servers = append(servers, st.applied...)
 	sort.SliceStable(servers, func(i, j int) bool { return servers[i].cfg.Name < servers[j].cfg.Name })
 	snap.servers = servers
+	st.parts.applyTo(snap)
 	snap.held = &heldReload{added: added, removed: removed}
-	m.setPluginMCP(key, &pluginMCPState{applied: st.applied, added: added, removed: removed})
+	m.setPluginMCP(key, &pluginMCPState{applied: st.applied, parts: st.parts, held: true, added: added, removed: removed})
+}
+
+// pluginParts are the parts of a snapshot that its enabled plugins
+// provide (besides their MCP servers): what a held reload keeps.
+type pluginParts struct {
+	plugins      []pluginEntry
+	commands     []extensions.Command
+	skills       []extensions.Skill
+	hooks        []hooks.Hook
+	heldHooks    []hooks.Hook
+	heldPost     map[string]bool
+	pluginErrors int
+}
+
+func partsOf(s *snapshot) pluginParts {
+	p := pluginParts{plugins: s.plugins, heldHooks: s.heldHooks, heldPost: s.heldPost, pluginErrors: s.pluginErrors}
+	for _, c := range s.commands {
+		if pluginOf(c.Source) != "" {
+			p.commands = append(p.commands, c)
+		}
+	}
+	for _, sk := range s.skills {
+		if pluginOf(sk.Source) != "" {
+			p.skills = append(p.skills, sk)
+		}
+	}
+	for _, h := range s.hooks {
+		if h.Plugin != "" {
+			p.hooks = append(p.hooks, h)
+		}
+	}
+	return p
+}
+
+// applyTo puts the parts into a fresh snapshot in place of its own
+// plugin parts.
+func (p pluginParts) applyTo(s *snapshot) {
+	commands := s.commands[:0:0]
+	for _, c := range s.commands {
+		if pluginOf(c.Source) == "" {
+			commands = append(commands, c)
+		}
+	}
+	s.commands = append(commands, p.commands...)
+	sort.SliceStable(s.commands, func(i, j int) bool { return s.commands[i].Name < s.commands[j].Name })
+	skills := s.skills[:0:0]
+	for _, sk := range s.skills {
+		if pluginOf(sk.Source) == "" {
+			skills = append(skills, sk)
+		}
+	}
+	s.skills = append(skills, p.skills...)
+	sort.SliceStable(s.skills, func(i, j int) bool { return s.skills[i].Name < s.skills[j].Name })
+	hs := s.hooks[:0:0]
+	for _, h := range s.hooks {
+		if h.Plugin == "" {
+			hs = append(hs, h)
+		}
+	}
+	s.hooks = append(hs, p.hooks...)
+	s.plugins, s.heldHooks, s.heldPost, s.pluginErrors = p.plugins, p.heldHooks, p.heldPost, p.pluginErrors
 }
 
 func (m *Module) setPluginMCP(key string, st *pluginMCPState) {
