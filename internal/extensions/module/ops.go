@@ -638,6 +638,11 @@ func (m *Module) ReloadWith(ctx context.Context, sessionID string, hold, force b
 		return dto.ExtReloadResult{}, err
 	}
 	snap := m.viewFor(ctx, sess.ID, sess.WorkspacePath, sess.Config, true)
+	// /reload-plugins reads the plugin agents again (held per session
+	// tree since its start, plugin_agents_cache.go); like the rest of a
+	// reload, they apply even when the prompt-cache gate holds the MCP
+	// servers.
+	m.reloadPluginAgents(ctx, sess.ID)
 	if snap.held != nil && (force || !hold) {
 		m.releasePluginMCP(mcp.BaseKey(snap.key))
 		snap = m.viewFor(ctx, sess.ID, sess.WorkspacePath, sess.Config, true)

@@ -245,6 +245,12 @@ func (m *Module) PluginInstall(ctx context.Context, sessionID, plugin, scope str
 		return dto.PluginInstallResult{}, marketErr(err)
 	}
 	m.marketChanged(ctx, workspace, res.Scope, "plugin_installed")
+	if sessionID != "" {
+		// Claude Code activates what it installs in the installing
+		// session (its reload): that session reads its plugin agents
+		// again; the others keep theirs until /reload-plugins.
+		m.reloadPluginAgents(ctx, sessionID)
+	}
 	return dto.PluginInstallResult{ID: res.ID, Scope: res.Scope, Version: res.Version, Already: res.Already, Dir: res.ReadFrom, Message: res.Message(),
 		Dependencies: res.Dependencies, Unresolved: res.Unresolved}, nil
 }

@@ -111,6 +111,21 @@ type Message struct {
 	// or x-request-id). Claude Code's stream-json carries both
 	// (message.id, request_id).
 	ID, RequestID string
+	// Thinking holds the signed thinking blocks of a completed assistant
+	// message, for replay with it on later requests (nil = none). The
+	// session history stores them with the message, so they survive a
+	// daemon restart, as Claude Code reads them back from its transcript
+	// (knowledge 01:113, D346-21).
+	Thinking *ThinkingReplay
+}
+
+// ThinkingReplay is the signed thinking of an assistant message: the
+// provider's own wire blocks (Anthropic thinking and redacted_thinking,
+// with their signatures) and the model that wrote them. A provider
+// replays them only to that model.
+type ThinkingReplay struct {
+	Model  string            `json:"model"`
+	Blocks []json.RawMessage `json:"blocks"`
 }
 
 // Text concatenates the text blocks of a message: on separate lines, or

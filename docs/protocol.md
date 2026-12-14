@@ -382,6 +382,13 @@ completion's id) and `request_id` (the response's `request-id` or
 `x-request-id` header) when the provider gave them (feature `item_api_ids`):
 `sxh -p --output-format stream-json` writes them as Claude Code's
 `message.id` and `request_id`.
+The first item of a model response (its `assistant_message`, else its first
+`tool_call`) also carries `thinking_replay: {model, blocks}` when the response
+had signed thinking (feature `item_thinking_replay`): the provider's own
+thinking and redacted_thinking blocks with their signatures, and the model
+that wrote them. The daemon sends them back with that message to the same
+model, after a daemon restart too, as Claude Code replays them from its
+transcript. Model context only: clients ignore the field.
 A `user_message` sent with `turn.submit` carries `client`, the client id of the
 connection that sent it (feature `prompt_client`): another client attached to the
 session marks such a prompt (`from <client>`); inputs that come from no client

@@ -126,12 +126,22 @@ func (m *Module) loadable(sessionID string, snap *snapshot, name string) (sk ext
 }
 
 // pluginAgents lists the agent definitions of the plugins enabled for a
-// workspace as "<plugin>:<name>" (EXT-13). A plugin agent cannot choose
-// its permission mode: plugins never widen permissions (EXT-14).
-func (m *Module) pluginAgents(ctx context.Context, workspaceRoot string) []agents.Definition {
+// workspace as "<plugin>:<name>" (EXT-13), as the session holds them
+// (agentDefsCache: read once per session tree, again after
+// /reload-plugins; sessionID "" reads them now). A plugin agent cannot
+// choose its permission mode: plugins never widen permissions (EXT-14).
+func (m *Module) pluginAgents(ctx context.Context, sessionID, workspaceRoot string) []agents.Definition {
 	if workspaceRoot == "" {
 		return nil
 	}
+	return m.agentDefs.get(m.agentDefsOwner(ctx, sessionID), "w\x00"+workspaceRoot, func() []agents.Definition {
+		return m.readPluginAgents(ctx, workspaceRoot)
+	})
+}
+
+// readPluginAgents reads the agent files of the plugins enabled for a
+// workspace.
+func (m *Module) readPluginAgents(ctx context.Context, workspaceRoot string) []agents.Definition {
 	snap := m.viewFor(ctx, "", workspaceRoot, nil, false)
 	if snap.off {
 		return nil

@@ -40,6 +40,9 @@ func HistoryToMessages(items []conversation.Item) []providers.Message {
 //   - api_system items -> a system message (consecutive ones fold into
 //     one, their texts a blank line apart: Claude Code's mid-conversation
 //     system message);
+//   - the signed thinking blocks the first item of a response stores
+//     ("thinking_replay") go back on its assistant message
+//     (providers.Message.Thinking), for the provider to replay;
 //   - system and reasoning items are skipped;
 //   - any other type goes through mappers (a mapper also overrides a
 //     built-in type); unmapped unknown types are skipped;
@@ -101,10 +104,13 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 			TimedOut   bool            `json:"timed_out"`
 			TimeoutMs  int64           `json:"timeout_ms"`
 			ResponseID string          `json:"response_id"`
-			Delivered  string          `json:"delivered"`
-			Source     string          `json:"source"`
-			Parts      []tools.Part    `json:"parts"`
-			Command    *CommandRef     `json:"slash_command"`
+			// ThinkingReplay: the response's signed thinking blocks,
+			// on its first item (agent.thinkingContent).
+			ThinkingReplay *providers.ThinkingReplay `json:"thinking_replay"`
+			Delivered      string                    `json:"delivered"`
+			Source         string                    `json:"source"`
+			Parts          []tools.Part              `json:"parts"`
+			Command        *CommandRef               `json:"slash_command"`
 			// Blocks: an input of several text blocks (turn.MetaInputBlocks).
 			Blocks []string `json:"blocks"`
 			// Attachments: what the prompt's "@" mentions name, read at
@@ -252,7 +258,8 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 		case conversation.AssistantMessage:
 			flush()
 			out = append(out, providers.Message{Role: providers.RoleAssistant,
-				Blocks: []providers.ContentBlock{providers.TextBlock{Text: content.Text}}})
+				Blocks:   []providers.ContentBlock{providers.TextBlock{Text: content.Text}},
+				Thinking: content.ThinkingReplay})
 			openAssistant, openResp = true, it.ID
 		case conversation.ToolCall:
 			use := providers.ToolUseBlock{CallID: content.CallID, Name: toolnames.Current(content.Name), Input: toolnames.CurrentInput(content.Name, content.Arguments)}
@@ -261,12 +268,15 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 				(content.ResponseID == "" || openResp == "" || content.ResponseID == openResp)
 			if sameResponse {
 				out[last].Blocks = append(out[last].Blocks, use)
+				if out[last].Thinking == nil {
+					out[last].Thinking = content.ThinkingReplay
+				}
 				if openResp == "" {
 					openResp = content.ResponseID
 				}
 			} else {
 				flush()
-				out = append(out, providers.Message{Role: providers.RoleAssistant, Blocks: []providers.ContentBlock{use}})
+				out = append(out, providers.Message{Role: providers.RoleAssistant, Blocks: []providers.ContentBlock{use}, Thinking: content.ThinkingReplay})
 				openAssistant, openResp = true, content.ResponseID
 			}
 			pending = append(pending, content.CallID)

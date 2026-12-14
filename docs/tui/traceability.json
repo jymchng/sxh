@@ -6953,5 +6953,17 @@
     "notes": "A marked difference from Claude Code 2.1.339, which has no config command and reads the word as a prompt (owner decision 2026-12-12).",
     "status": "done",
     "tests": "cmd/sxh: TestRoute, TestRemovedWords, TestOptionsMatchClaudeCode (config among sxhCommands), TestConfigCommandEndToEnd; internal/settings/configcli: TestHelp; internal/cli: TestConfigCommandForwardsToTheDaemonBinary"
+  },
+  "CACHE-22": {
+    "status": "done",
+    "impl": "internal/providers/provider.go (Message.Thinking, ThinkingReplay); internal/providers/anthropic/anthropic.go (rememberThinking returns the blocks, replayBlocks, thinkingCache.refuse, thinkingProbe, probesThinking, unexplainedRefusal, hasReplayedThinking); internal/providers/apierror.go (WithErrorHint); internal/runtime/agent/loop.go (thinkingContent: thinking_replay on the response's first item), history.go (rebuilt onto the assistant message); internal/envx/envx.go (CLAUDE_CODE_DISABLE_REPLAYED_THINKING_PROBE); internal/server/routes_turns.go (feature item_thinking_replay) | gap wave 3 W3-D (2026-12-14, knowledge 01:113, D346-21)",
+    "tests": "internal/history: TestL3ThinkingReplayedAfterRestart; internal/runtime/agent: TestThinkingStoredAndRebuilt; internal/providers/anthropic: TestAnthropicReplaysThinkingTheMessageCarries, TestAnthropicStoredThinkingRefusedIsNotResent, TestAnthropicReplayedThinkingProbe, TestAnthropicReplayedThinkingProbeAcceptedModel, TestAnthropicReplayedThinkingProbeRefusedToo, TestAnthropicAdaptiveReplaysThinking, TestAnthropicReplayedThinkingRefusedIsStripped",
+    "notes": "Claude Code facts: docs/cc-parity/knowledge/01-architecture-and-wire.md row 113. The accepted-model set is kept per conversation and model, as Claude Code keeps it per session. Protocol: docs/protocol.md conversation (thinking_replay)."
+  },
+  "EXT-31": {
+    "status": "done",
+    "impl": "internal/extensions/module/plugin_agents_cache.go (agentDefsCache, reloadPluginAgents), skills.go (pluginAgents), session_plugins.go (sessionPluginAgents), ops.go (ReloadWith), market_ops.go (PluginInstall), plugin_autoupdate.go, routes.go (feature plugin_agents_held); internal/application/extensions.go (AgentProvider takes the session), agents.go | gap wave 3 W3-D (2026-12-14, OWN-059)",
+    "tests": "internal/extensions/module: TestPluginAgentsHeldUntilReload, TestSessionPluginAgentsHeldUntilReload, TestPluginAgentsAndCommandSkills",
+    "notes": "Claude Code facts: docs/cc-parity/knowledge/07-skills-and-plugins.md (the row after the lenient-loading row). Protocol: docs/protocol/extensions.md, docs/protocol/agents.md §3.4."
   }
 }

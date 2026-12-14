@@ -532,10 +532,12 @@ func (m *AgentsModule) userDir() string {
 
 // Definitions discovers the agent definitions visible in a workspace.
 func (m *AgentsModule) Definitions(ctx context.Context, workspaceRoot string) agents.Set {
-	return m.definitions(ctx, workspaceRoot, m.trusted(ctx, workspaceRoot))
+	return m.definitions(ctx, "", workspaceRoot, m.trusted(ctx, workspaceRoot))
 }
 
-func (m *AgentsModule) definitions(ctx context.Context, workspaceRoot string, trusted bool) agents.Set {
+// definitions discovers the definitions of a workspace; the plugin
+// agents are those the session holds (sessionID "" = read now).
+func (m *AgentsModule) definitions(ctx context.Context, sessionID, workspaceRoot string, trusted bool) agents.Set {
 	set := agents.Discover(agents.Locations{
 		WorkspaceRoot: workspaceRoot, UserDir: m.userDir(), Trusted: trusted,
 		ManagedDir: agents.ManagedAgentsDir(settings.ResolvePaths().Managed),
@@ -553,7 +555,7 @@ func (m *AgentsModule) definitions(ctx context.Context, workspaceRoot string, tr
 		}
 		set.Definitions, set.Shadowed = kept, nil
 	}
-	return m.s.withPluginAgents(ctx, workspaceRoot, set)
+	return m.s.withPluginAgents(ctx, sessionID, workspaceRoot, set)
 }
 
 // builtins are the switches of the built-in agents (Claude Code
@@ -636,7 +638,7 @@ func (m *AgentsModule) SessionDefinitions(ctx context.Context, sessionID, worksp
 	}
 	builtins := m.builtins(nonInteractive)
 	if sources == "" && reduced == "" && !builtins.None {
-		set = m.definitions(ctx, workspaceRoot, trusted)
+		set = m.definitions(ctx, sessionID, workspaceRoot, trusted)
 	} else {
 		loc := agents.Locations{WorkspaceRoot: workspaceRoot, Trusted: trusted && SourceEnabled(sources, "project") && reduced == "",
 			ManagedDir: agents.ManagedAgentsDir(settings.ResolvePaths().Managed), Builtins: builtins}
@@ -645,7 +647,7 @@ func (m *AgentsModule) SessionDefinitions(ctx context.Context, sessionID, worksp
 		}
 		set = agents.Discover(loc)
 		if reduced == "" {
-			set = m.s.withPluginAgents(ctx, workspaceRoot, set)
+			set = m.s.withPluginAgents(ctx, sessionID, workspaceRoot, set)
 		}
 	}
 	if reduced == ReducedSafe {

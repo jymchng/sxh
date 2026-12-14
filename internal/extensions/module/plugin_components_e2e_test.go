@@ -48,6 +48,11 @@ func TestPluginAgentsAndCommandSkills(t *testing.T) {
 	if _, err := e.c.PluginEnable(ctx, client.PluginEnableOptions{SessionID: sid, Name: "kit", Scope: "user"}); err != nil {
 		t.Fatal(err)
 	}
+	// The session's plugin agents change at /reload-plugins (OWN-059),
+	// which the /plugin menu runs when it closes after a switch.
+	if _, err := e.c.ExtensionsReload(ctx, sid); err != nil {
+		t.Fatal(err)
+	}
 	d, ok := scout()
 	if !ok || d.Source != "plugin" || d.Description != "Scouts the code" || d.PermissionMode != "" ||
 		!strings.HasSuffix(d.Path, "agents/scout.md") || !strings.Contains(strings.Join(d.Warnings, "\n"), "sets permissionMode, which is ignored for plugin agents. Use .claude/agents/ for this level of control.") {
@@ -118,6 +123,9 @@ func TestPluginAgentsAndCommandSkills(t *testing.T) {
 	}
 
 	if _, err := e.c.PluginDisable(ctx, sid, "kit", "user"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.c.ExtensionsReload(ctx, sid); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := scout(); ok {
