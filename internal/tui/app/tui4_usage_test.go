@@ -419,6 +419,7 @@ func TestStatusUsageTab(t *testing.T) {
 		"input_tokens": 900, "output_tokens": 40, "session_totals": map[string]any{"input": 900, "output": 40, "priced": false, "requests": 1},
 		"prompt_cache": map[string]any{"requests": 1, "caching_observed": false, "ttl": "5m", "hit_ratio": 0, "last_activity_at": fixedNow.Unix() - 5}}))
 	f.command("/config")
+	f.key("up") // Tab switches tabs from the tab row (Claude Code 2.1.346)
 	f.key("tab")
 	// Without the usage gate: the totals usage.recorded carries.
 	f.mustContain("Session", "Estimated cost:         $0.0000 (costs may be inaccurate due to usage of unknown models)",

@@ -28,13 +28,13 @@
 
   ⌕ mo
 
-  ❯ Reduce motion                               off
-    Thinking mode                               on
-    Default permission mode                     Auto (default)
-    Use auto mode during plan                   on
-    Editor mode                                 normal
-    Model                                       gpt-6-luna ›
-    Motion                                      full
-    Mouse                                       off
+  ❯ Model                      gpt-6-luna ›
+    Motion                     full
+    Mouse                      off
+    Reduce motion              off
+    Thinking mode              on
+    Default permission mode    Auto (default)
+    Use auto mode during plan  on
+    Editor mode                normal
 
   ↓ to navigate · ↑ to switch tabs · esc to clear
