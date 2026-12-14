@@ -499,7 +499,9 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			}
 		}
 		if text != "" || len(uses) > 0 {
-			messages = append(messages, assistantMessage(text, uses))
+			m := assistantMessage(text, uses)
+			m.Thinking = res.Message.Thinking
+			messages = append(messages, m)
 		}
 		if text != "" {
 			lastText = text
@@ -573,8 +575,14 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		// its recovery count on the next turn of its loop).
 		cuts, lastNudge = 0, ""
 		// Persist every tool call of the response before executing any.
-		for _, use := range uses {
-			item, err := toolCallItem(tr, res.ItemID, use, res.Message)
+		for i, use := range uses {
+			msg := res.Message
+			if text != "" || i > 0 {
+				// The response's thinking is stored once, with its
+				// first item (thinkingContent).
+				msg.Thinking = nil
+			}
+			item, err := toolCallItem(tr, res.ItemID, use, msg)
 			if err != nil {
 				continue
 			}
@@ -1894,15 +1902,28 @@ func toolCallItem(tr TurnRequest, responseID string, use providers.ToolUseBlock,
 	if len(args) == 0 {
 		args = json.RawMessage("{}")
 	}
-	return conversation.New(tr.SessionID, tr.TurnID, conversation.ToolCall, mustJSON(apiIDs(map[string]any{
+	return conversation.New(tr.SessionID, tr.TurnID, conversation.ToolCall, mustJSON(thinkingContent(apiIDs(map[string]any{
 		"call_id": use.CallID, "name": use.Name, "arguments": args, "response_id": responseID,
-	}, msg)))
+	}, msg), msg)))
 }
 
 // assistantItem builds an assistant_message item with the provider's
 // message and request ids (apiIDs).
 func assistantItem(tr TurnRequest, text string, msg providers.Message) (*conversation.Item, error) {
-	return conversation.New(tr.SessionID, tr.TurnID, conversation.AssistantMessage, mustJSON(apiIDs(map[string]any{"text": text}, msg)))
+	return conversation.New(tr.SessionID, tr.TurnID, conversation.AssistantMessage, mustJSON(thinkingContent(apiIDs(map[string]any{"text": text}, msg), msg)))
+}
+
+// thinkingContent adds the response's signed thinking blocks
+// ("thinking_replay": {model, blocks}) to an item's content: the first
+// item of the response holds them (its assistant_message, else its first
+// tool_call), and HistoryToMessages gives them back to the rebuilt
+// assistant message, so a session loaded after a daemon restart replays
+// them as Claude Code does from its transcript (knowledge 01:113).
+func thinkingContent(content map[string]any, msg providers.Message) map[string]any {
+	if t := msg.Thinking; t != nil && len(t.Blocks) > 0 {
+		content["thinking_replay"] = t
+	}
+	return content
 }
 
 // apiIDs adds the provider's message id ("message_id") and request id

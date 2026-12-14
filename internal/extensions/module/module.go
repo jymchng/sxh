@@ -78,6 +78,9 @@ type Module struct {
 	// checkedSkills keeps the version of the MCP skill each Skill
 	// call's permission check saw (mcp_skill_version.go).
 	checkedSkills checkedSkills
+	// agentDefs holds the plugin agent definitions of each session tree
+	// until /reload-plugins (plugin_agents_cache.go).
+	agentDefs agentDefsCache
 	// setupContext holds the Setup hooks' context of a session until
 	// its next turn (setup_hooks.go).
 	setupContext map[string]string

@@ -401,6 +401,9 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	// Thinking is on for this request (adaptive or budgeted).
 	replayThinking := budgetMode || req.Thinking != providers.ThinkingDisabled && req.Thinking != providers.ThinkingBudget && (req.Effort != "" || req.ThinkingAlways)
 	var marked [][2]int // the caller's own cache breakpoints (cache.go)
+	// replayed: the keys (thinkKey) of the messages sent with their
+	// thinking, forgotten if the endpoint refuses it.
+	var replayed []string
 	toolNames := providers.ToolNames(msgs)
 	for _, m := range msgs {
 		am := anthropicMessage{Role: string(m.Role)}
@@ -410,8 +413,12 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 			// response, and Claude Code replays them in adaptive mode
 			// too (capture prompts/112; 2.1.346 keeps them when a
 			// session is resumed behind a gateway, D346-21).
-			for _, raw := range a.think.get(thinkKey(m.Blocks), model) {
+			key, raws := a.replayBlocks(m, model)
+			for _, raw := range raws {
 				am.Content = append(am.Content, block{Type: "thinking", raw: raw})
+			}
+			if len(raws) > 0 {
+				replayed = append(replayed, key)
 			}
 		}
 		if am.Role == "system" {
@@ -638,8 +645,11 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 			// 400 that names nothing on a request that sent earlier
 			// thinking back: one retry without it, and the blocks are
 			// forgotten (Claude Code: "stripping all thinking blocks and
-			// retrying", retry:thinking-signature-strip).
+			// retrying", retry:thinking-signature-strip). Blocks the
+			// history stores for those messages are not sent again by
+			// this adapter either.
 			a.think.clear()
+			a.think.refuse(replayed)
 		case unrecognized400(resp.StatusCode, b) && heal.next(&body, &undoDefer, req):
 			// A 400 that names nothing: Claude Code's blind heals
 			// (blindHeal). The layout follows the restored tools.
@@ -936,10 +946,32 @@ func continuationHasThinking(msgs []anthropicMessage) bool {
 	return prev.Content[0].raw != nil
 }
 
+// replayBlocks returns the thinking blocks to send back with an
+// assistant message for model, and the message's key (thinkKey): those
+// the message carries (providers.Message.Thinking, stored with the
+// session history, so a session loaded after a daemon restart keeps
+// them), else those this adapter remembers. Blocks another model wrote
+// are never replayed, nor those of a message whose thinking the
+// endpoint refused.
+func (a *Adapter) replayBlocks(m providers.Message, model string) (string, []json.RawMessage) {
+	key := thinkKey(m.Blocks)
+	if a.think.refused(key) {
+		return key, nil
+	}
+	if t := m.Thinking; t != nil && len(t.Blocks) > 0 {
+		if t.Model != model {
+			return key, nil
+		}
+		return key, t.Blocks
+	}
+	return key, a.think.get(key, model)
+}
+
 // thinkingCache remembers the thinking blocks of responses so they can
 // be sent back with the assistant message they came with, as Claude
-// Code replays them (they carry the signature the API checks, which the
-// session history does not store). A response is keyed by its first
+// Code replays them (they carry the signature the API checks). The
+// session history stores them too (providers.Message.Thinking); the
+// cache serves callers that pass messages without them. A response is keyed by its first
 // tool_use id, or by its text when it called no tool (thinkKey), and
 // tagged with the model that wrote it: another model's blocks are never
 // replayed. Bounded, least recently used first out, so the blocks of a
@@ -949,6 +981,9 @@ type thinkingCache struct {
 	max   int
 	order *list.List // of string keys, least recently used first
 	items map[string]*thinkingEntry
+	// refusedKeys: messages whose replayed thinking the endpoint
+	// refused (refuse); their blocks are not sent again.
+	refusedKeys map[string]struct{}
 }
 
 type thinkingEntry struct {
@@ -993,6 +1028,36 @@ func (c *thinkingCache) get(key, model string) []json.RawMessage {
 	}
 	c.order.MoveToBack(e.at)
 	return e.blocks
+}
+
+// refuse records messages whose replayed thinking the endpoint refused.
+// The set is bounded like the cache: past max keys it starts over.
+func (c *thinkingCache) refuse(keys []string) {
+	if c == nil || len(keys) == 0 {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.refusedKeys == nil || len(c.refusedKeys)+len(keys) > c.max {
+		c.refusedKeys = map[string]struct{}{}
+	}
+	for _, k := range keys {
+		if k != "" {
+			c.refusedKeys[k] = struct{}{}
+		}
+	}
+}
+
+// refused reports whether the thinking of the message keyed key was
+// refused.
+func (c *thinkingCache) refused(key string) bool {
+	if c == nil || key == "" {
+		return false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	_, ok := c.refusedKeys[key]
+	return ok
 }
 
 func (c *thinkingCache) clear() {
@@ -1367,7 +1432,7 @@ func (s *responseStream) finish() {
 		}
 		s.st.blocks = append(s.st.blocks, providers.ToolUseBlock{CallID: meta.id, Name: meta.name, Input: raw})
 	}
-	s.rememberThinking()
+	thinking := s.rememberThinking()
 	var usage *providers.Usage
 	if s.st.usageSeen {
 		u := s.st.usage
@@ -1379,6 +1444,7 @@ func (s *responseStream) finish() {
 			Role: providers.RoleAssistant, Blocks: s.st.blocks,
 			StopReason: stopReason(s.st.stopReason),
 			ID:         s.messageID, RequestID: s.requestID,
+			Thinking: thinking,
 		},
 		Usage: usage,
 	})
@@ -1387,11 +1453,13 @@ func (s *responseStream) finish() {
 // Close implements providers.Stream.
 func (s *responseStream) Close() error { return s.closer.Close() }
 
-// rememberThinking stores the response's thinking blocks under the key
-// of its message (thinkKey).
-func (s *responseStream) rememberThinking() {
-	if s.think == nil || len(s.st.thinking) == 0 {
-		return
+// rememberThinking stores the response's signed thinking blocks under
+// the key of its message (thinkKey) and returns them for the message
+// (providers.Message.Thinking; nil when there are none or one was cut
+// before its signature).
+func (s *responseStream) rememberThinking() *providers.ThinkingReplay {
+	if len(s.st.thinking) == 0 {
+		return nil
 	}
 	maxIdx := -1
 	for i := range s.st.thinking {
@@ -1407,11 +1475,15 @@ func (s *responseStream) rememberThinking() {
 		}
 		if tb.typ != "redacted_thinking" && tb.signature.Len() == 0 {
 			// Cut before its signature: the API would refuse it.
-			return
+			return nil
 		}
 		raws = append(raws, tb.raw())
 	}
+	if len(raws) == 0 {
+		return nil
+	}
 	s.think.put(thinkKey(s.st.blocks), s.model, raws)
+	return &providers.ThinkingReplay{Model: s.model, Blocks: raws}
 }
 
 // streamError classifies an SSE `error` event
