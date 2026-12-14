@@ -4,6 +4,24 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-14 — gap wave 3 and /config merged; v0.1.90 in main ci
+
+- Merged into dev:
+  - W3-A: code-review targets settled; CMD-44 bundled skills as 2.1.346.
+  - W3-B: D346-11 changed-files notes; titles, auto memory, hook funnel and mods toast settled; plugin test report.
+  - W3-C: open rows re-measured; lenient plugin agents; async hook rows; debug logs dir.
+  - W3-D: thinking replay across restarts with Claude Code's probe; OWN-059.
+  - W3-E: OWN-061 held reload.
+  - config346: OWN-060 /config as 2.1.346; OWN-062.
+- Checks, all pass:
+  - gofmt; builds on Linux and darwin; `go vet ./...`; ARCH-01.
+  - Every changed package; application, extensions/module, server, tui/app and history in full.
+  - tests/parity; the tests/tui scenarios for linear, hub title, workflows and config.
+  - `TestDaemonRestartCarriesKeys` failed once at load ~20 and passed twice alone.
+  - New captures scrub-checked.
+- Owner decisions OWN-059..062 recorded and done.
+- Still open for parity: none of the rows re-measured by W3-C; the remaining differences are owner decisions (docs/differences-from-cc.md).
+
 ## 2026-12-13 21:50 — v0.1.89 released
 
 - The first main ci run (49146234937, 7d28928d) failed TestSourceNamesHaveAliases:

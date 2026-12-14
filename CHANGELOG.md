@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.1.90 — 2026-12-14 — Gap wave 3 against Claude Code 2.1.346: /config as 2.1.346, changed-files notes after a range mention, thinking replayed after a daemon restart, plugin agents held per session, held /reload-plugins changes nothing, bundled skills as 2.1.346, lenient plugin agent files, open parity rows re-measured
 
 - **/config as Claude Code 2.1.346** (OWN-060, walked live side by side). The search matches a setting's key, name and values (`vim` finds Editor mode) and lists the names that start with what you typed first; Esc on the empty search line goes to the list and Esc there closes; Tab only switches tabs from the tab row; the name column is as wide as the longest name; `No settings match "…"` as Claude Code words it; "Switch to stable channel" is a numbered confirmation, Language and Output style are drawn as in Claude Code; "Always deliver in this session" sits in the Messaging group; the record left on close shows the values bold, with the Auto-compact window line last (`Auto-compact window for <model> set to 500k tokens`).
 - **A held `/reload-plugins` changes nothing** (OWN-061, EXT-17). When the prompt-cache gate holds a reload (it would add or remove a plugin MCP server in a warm conversation), the plugins' skills, commands, agents and hooks stay as they were too, as in Claude Code, also across the daemon's own rescans; `/reload-plugins --force` (or a reload without `hold_on_cache_impact`) applies everything at once.
