@@ -12,7 +12,8 @@ import (
 
 // The Messaging group holds "Messages from your other sessions" and
 // "Always deliver in this session" ("Messaging  2 settings ›", after
-// Dialog expiry).
+// Dialog expiry); Always deliver goes away once the first is set
+// (OWN-062).
 func TestConfig346MessagingGroup(t *testing.T) {
 	f := cfgFixture(t, nil, nil, "session_always_deliver")
 	f.command("/config")
@@ -34,16 +35,13 @@ func TestConfig346MessagingGroup(t *testing.T) {
 	// The group's name field is its longest name and two cells.
 	f.mustContain("Messages from your other sessions  default ›", "Always deliver in this session     off ›")
 
-	// sxh keeps it listed with hold, the one value it acts on (D13;
-	// Claude Code 2.1.346 drops it once the row is set).
+	// Set to anything but default, the row is not listed (OWN-062).
 	f = cfgFixture(t, map[string]string{"settings.json": `{"crossSessionInbound":"hold"}`}, nil, "session_always_deliver")
 	f.command("/config")
-	found := false
 	for _, r := range f.m.dlg.Get(cfgdlg.ID).(*cfgdlg.Dialog).Tab(ConfigTabName).(*cfgdlg.Settings).Rows() {
-		found = found || r.Key == "alwaysDeliverInSession"
-	}
-	if !found {
-		t.Fatal("Always deliver not listed with hold")
+		if r.Key == "alwaysDeliverInSession" {
+			t.Fatal("Always deliver listed while crossSessionInbound is set")
+		}
 	}
 }
 

@@ -173,11 +173,13 @@ func alwaysDeliverRow() configRow {
 			}
 			return m.configure(map[string]any{"always_deliver": v}, nil)
 		},
-		// Claude Code 2.1.346 (live) lists it in the Messaging group only
-		// while "Messages from your other sessions" is default. sxh keeps
-		// it listed: unset delivers every message here (D13), so the row
-		// only matters with hold (owner question, OWN-060).
-		hidden: func(m *Model) bool { return !m.gate("session_always_deliver") }}
+		// Claude Code 2.1.346 (live): listed in the Messaging group only
+		// while "Messages from your other sessions" is default; any other
+		// value takes it away (owner decision OWN-062, though in sxh the
+		// row acts only with hold, D13).
+		hidden: func(m *Model) bool {
+			return !m.gate("session_always_deliver") || m.prefs.IsSet(prefs.CrossSession)
+		}}
 }
 
 // agentsMDRow is the AGENTS.md plugin's option row, as Claude Code
