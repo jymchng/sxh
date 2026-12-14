@@ -67,7 +67,15 @@ func TestConfig346Search(t *testing.T) {
 	if a, b := strings.Index(scr, "Auto-update channel"), strings.Index(scr, "Use auto mode during plan"); a < 0 || b < 0 || a > b {
 		t.Fatalf("label prefixes first:\n%s", scr)
 	}
-	f.mustContain("Time format", "Question auto-continue timeout", "Project instructions · cc-plugin-agents-md")
+	f.mustContain("Time format", "Question auto-continue timeout")
+	var keys []string
+	for _, r := range cfgdlg.Search(f.m.settingRows(), "auto") {
+		keys = append(keys, r.Key)
+	}
+	// The plugin option matches by its description ("auto-memory"), last.
+	if len(keys) == 0 || keys[len(keys)-1] != "cc-plugin-agents-md.instructionFiles" {
+		t.Fatalf("auto: %v", keys)
+	}
 	f.key("esc")
 	f.typeText("acw")
 	f.mustContain(`  No settings match "acw"`)
