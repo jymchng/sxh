@@ -47,6 +47,7 @@ Methods, events, tools and capability strings of the extensions area
 | `hook_notifications` | `Notification` hooks of type `permission_prompt` (also for `AskUserQuestion` and `ExitPlanMode` dialogs, after their `PermissionRequest` hooks), `idle_prompt`, `elicitation_dialog`, `elicitation_response`, `agent_needs_input`, `agent_completed` (see [Notifications](#notifications)) |
 | `agent_view_notifications` | `hooks.notify`: the agents view's `agent_needs_input` and `agent_completed` notifications (see [Notifications](#notifications)) |
 | `reload_plugin_counts` | `extensions.reload` counts `plugin_skills`, `plugin_hooks`, `plugin_mcp_servers`, `plugin_lsp_servers`, `plugin_errors` |
+| `plugin_agents_held` | plugin agent definitions held per session tree until `extensions.reload` (see the rescan note below) |
 | `reload_cache_gate` | `extensions.reload` params `hold_on_cache_impact`, `force`; result `held`, `cache_impact`, `warning` |
 | `plugin_auto_update` | marketplace auto-update: `plugin.marketplace.update` `auto_update`, `Marketplace.auto_update`, `plugin.marketplace.list` `auto_updated`, `extensions.reloaded` `auto_updated` |
 | `plugin_trust_message` | `plugin.list` `trust_message`: the managed setting `pluginTrustMessage`, appended to the plugin trust warning |
@@ -104,7 +105,15 @@ empty list:
 ```
 
 Files are rescanned when a list is older than 3 s; `extensions.reload`
-rescans now. Unreadable or shadowed files are reported in `problems`
+rescans now. Plugin agent definitions are the exception (feature
+`plugin_agents_held`, OWN-059): a session tree (a session and its
+subagents) keeps them as it first read them, as Claude Code keeps them
+from start-up, until `extensions.reload` from one of its sessions, a
+`plugin.install` with its `session_id`, or an applied plugin auto-update;
+a plugin agent file edited or deleted meanwhile, and a plugin enabled or
+disabled meanwhile, change nothing in that session (`agent.definitions.list`,
+the `Agent` tool). The TUI's `/plugin` dialog runs `/reload-plugins` when it
+closes after a switch, as Claude Code does. Unreadable or shadowed files are reported in `problems`
 (`[{path, message}]`) instead of failing the call.
 
 ## Roles
