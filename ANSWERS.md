@@ -3,6 +3,16 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-14 (sxh's /config deviates from Claude Code: fix it)
+
+Recorded as OWN-060. The last side-by-side check of /config was against Claude Code 2.1.341; for 2.1.346 only the narrow-width layout was captured. An Opus agent (branch `worktree-agent-config346`) is now doing the full job:
+- capture 2.1.346's /config live: every row, value, colour, key, sub-dialog, search, Esc, transcript record and target settings file;
+- capture sxh's the same way;
+- write the row-by-row difference table to docs/cc-parity/config-2.1.346.md;
+- fix every difference that is not a recorded owner decision. Those are kept: no account rows, notifications off by default, the five sxhTui rows. Any that no longer holds comes back to you.
+
+It ships in v0.1.90 with gap wave 3.
+
 ## 2026-12-13 21:50 (v0.1.89 released; the goal is finished)
 
 v0.1.89 is out: https://github.com/jymchng/sxh/releases/tag/v0.1.89, with 10 assets. It holds gap wave 2: MCP skill versions, MCP event headers and saved cursors, the holdsTools early send, the auto-compact raise in print/SDK sessions, every slash command in linear mode (with the editor), failed `--bg` launches, and the IDE selection context.
