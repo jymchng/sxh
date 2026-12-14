@@ -29,7 +29,7 @@ same), **decision** (a recorded owner decision or sxh-only reason, kept),
 | 35-38 | Show last response in external editor, Show PR status footer, Model, Auto-connect to IDE | same | matching |
 | 39 | Claude in Chrome enabled by default | absent | decision (no Chrome) |
 | 40 | Dialog expiry | same | matching |
-| 41 | `Messaging  2 settings ›` = Messages from your other sessions + Always deliver in this session | Always deliver in this session a top-level row before Dialog expiry (id `alwaysDeliver`); the group held Messages + Delivery notices (shown only when written), so the list showed `Messages from your other sessions` alone | fixed: Always deliver (id `alwaysDeliverInSession`) is in the Messaging group, after Messages from your other sessions, and is not listed once that row is set |
+| 41 | `Messaging  2 settings ›` = Messages from your other sessions + Always deliver in this session | Always deliver in this session a top-level row before Dialog expiry (id `alwaysDeliver`); the group held Messages + Delivery notices (shown only when written), so the list showed `Messages from your other sessions` alone | fixed: Always deliver (id `alwaysDeliverInSession`) is in the Messaging group, after Messages from your other sessions. Kept: it stays listed once that row is set (Claude Code drops it), because unset delivers every message in sxh (D13) and the row only acts with `hold`: **owner question** |
 | 42 | Use custom API key: `<key tail>` | absent | n.a. (no custom-key approval: providers name their key, differences-from-cc.md §1) |
 | 43 | Project instructions · cc-plugin-agents-md | same | matching |
 | - | (none) | Push rows, Teammate mode, Auto-install IDE extension, Delivery notices: hidden unless their feature is in use | matching (Claude Code hides them the same way) |
@@ -84,6 +84,16 @@ same), **decision** (a recorded owner decision or sxh-only reason, kept),
 | Closing without changes | nothing kept (fullscreen) | same | matching |
 | `/config key=value` | plain `Set <name> to <value>` | same | matching |
 | Files | user / global / local as listed in the capture notes | same (internal/tui/prefs) | matching |
+
+## Owner question
+
+- **Always deliver in this session with Messages from your other sessions
+  set.** Claude Code 2.1.346 lists the row only while that setting is
+  default. In sxh an unset setting delivers every message (D13), so the
+  row only does something with `hold`. Options: (a) keep it listed
+  whatever the setting (current); (b) Claude Code's rule (the row is then
+  listed only where it has no effect in sxh); (c) list it only with
+  `hold`.
 
 ## Not probed live
 

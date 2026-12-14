@@ -191,9 +191,9 @@ func agentsMDRow() configRow {
 		// The option's description, which a search matches (Claude Code
 		// 2.1.346: "auto" finds this row by "auto-memory").
 		searchText: `"claude-md-or-agents-md": AGENTS.md if a project has no CLAUDE.md. "managed-only": only auto-memory and your organization's files load at start.`,
-		pref:    prefs.U("pluginConfigs", instructions.AgentsPluginID, "options", "instructionFiles"),
-		def:     instructions.AgentsFallback,
-		opts:    sameOpts(instructions.AgentsClaudeOnly, instructions.AgentsFallback, instructions.AgentsBoth, instructions.AgentsManagedOnly),
+		pref:       prefs.U("pluginConfigs", instructions.AgentsPluginID, "options", "instructionFiles"),
+		def:        instructions.AgentsFallback,
+		opts:       sameOpts(instructions.AgentsClaudeOnly, instructions.AgentsFallback, instructions.AgentsBoth, instructions.AgentsManagedOnly),
 		hidden: func(m *Model) bool {
 			return !m.prefs.Bool(prefs.U("enabledPlugins", instructions.AgentsPluginID), true)
 		}}
