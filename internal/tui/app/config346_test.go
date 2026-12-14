@@ -12,7 +12,7 @@ import (
 
 // The Messaging group holds "Messages from your other sessions" and
 // "Always deliver in this session" ("Messaging  2 settings ›", after
-// Dialog expiry); Always deliver goes away once the first is set.
+// Dialog expiry).
 func TestConfig346MessagingGroup(t *testing.T) {
 	f := cfgFixture(t, nil, nil, "session_always_deliver")
 	f.command("/config")
@@ -34,12 +34,16 @@ func TestConfig346MessagingGroup(t *testing.T) {
 	// The group's name field is its longest name and two cells.
 	f.mustContain("Messages from your other sessions  default ›", "Always deliver in this session     off ›")
 
+	// sxh keeps it listed with hold, the one value it acts on (D13;
+	// Claude Code 2.1.346 drops it once the row is set).
 	f = cfgFixture(t, map[string]string{"settings.json": `{"crossSessionInbound":"hold"}`}, nil, "session_always_deliver")
 	f.command("/config")
+	found := false
 	for _, r := range f.m.dlg.Get(cfgdlg.ID).(*cfgdlg.Dialog).Tab(ConfigTabName).(*cfgdlg.Settings).Rows() {
-		if r.Key == "alwaysDeliverInSession" {
-			t.Fatal("Always deliver listed while crossSessionInbound is set")
-		}
+		found = found || r.Key == "alwaysDeliverInSession"
+	}
+	if !found {
+		t.Fatal("Always deliver not listed with hold")
 	}
 }
 
@@ -63,7 +67,7 @@ func TestConfig346Search(t *testing.T) {
 	if a, b := strings.Index(scr, "Auto-update channel"), strings.Index(scr, "Use auto mode during plan"); a < 0 || b < 0 || a > b {
 		t.Fatalf("label prefixes first:\n%s", scr)
 	}
-	f.mustContain("Time format", "Question auto-continue timeout")
+	f.mustContain("Time format", "Question auto-continue timeout", "Project instructions · cc-plugin-agents-md")
 	f.key("esc")
 	f.typeText("acw")
 	f.mustContain(`  No settings match "acw"`)

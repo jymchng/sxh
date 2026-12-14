@@ -1,20 +1,20 @@
-
 [38;5;179m▄▀▀▀ ▀▄ ▄▀ █   [m  [38;5;231msxh v0.1.0 · sxh-daemon v0.1.0[m
 [38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;246mgpt-6-luna · API Usage Billing[m
 [38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m  [38;5;246m~/src/calc[m
-
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   [1mSettings[m  Status  [1;7m Config [m  Usage  
 
   [38;5;153m⌕[m mo[7m [m
 
-  [38;5;246m❯[m Model                      gpt-6-luna[38;5;246m ›[m
-    Motion                     full
-    Mouse                      off
-    Reduce motion              off
-    Thinking mode              on
-    Default permission mode    Auto (default)
-    Use auto mode during plan  on
-    Editor mode                normal
+  [38;5;246m❯[m Model                             gpt-6-luna[38;5;246m ›[m
+    Motion                            full
+    Mouse                             off
+    Reduce motion                     off
+    Thinking mode                     on
+    Default permission mode           Auto (default)
+    Use auto mode during plan         on
+    Editor mode                       normal
+    Project instructions ·            claude-md-or-agen…
+      cc-plugin-agents-md
 
   [38;5;246m↓ to navigate · ↑ to switch tabs · esc to clear[m

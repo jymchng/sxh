@@ -5,20 +5,20 @@
 
 
 
-
-
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   Settings  Status   Config   Usage
 
   ⌕ mo
 
-  ❯ Model                      gpt-6-luna ›
-    Motion                     full
-    Mouse                      off
-    Reduce motion              off
-    Thinking mode              on
-    Default permission mode    Auto (default)
-    Use auto mode during plan  on
-    Editor mode                normal
+  ❯ Model                                     gpt-6-luna ›
+    Motion                                    full
+    Mouse                                     off
+    Reduce motion                             off
+    Thinking mode                             on
+    Default permission mode                   Auto (default)
+    Use auto mode during plan                 on
+    Editor mode                               normal
+    Project instructions ·                    claude-md-or-agents-md ›
+      cc-plugin-agents-md
 
   ↓ to navigate · ↑ to switch tabs · esc to clear

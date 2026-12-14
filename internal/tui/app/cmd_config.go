@@ -173,12 +173,11 @@ func alwaysDeliverRow() configRow {
 			}
 			return m.configure(map[string]any{"always_deliver": v}, nil)
 		},
-		// Claude Code 2.1.346 (live): listed in the Messaging group
-		// while "Messages from your other sessions" is default; any other
-		// value takes it away.
-		hidden: func(m *Model) bool {
-			return !m.gate("session_always_deliver") || m.prefs.IsSet(prefs.CrossSession)
-		}}
+		// Claude Code 2.1.346 (live) lists it in the Messaging group only
+		// while "Messages from your other sessions" is default. sxh keeps
+		// it listed: unset delivers every message here (D13), so the row
+		// only matters with hold (owner question, OWN-060).
+		hidden: func(m *Model) bool { return !m.gate("session_always_deliver") }}
 }
 
 // agentsMDRow is the AGENTS.md plugin's option row, as Claude Code
@@ -189,6 +188,9 @@ func agentsMDRow() configRow {
 	return configRow{id: "cc-plugin-agents-md.instructionFiles", label: "Project instructions", kind: cfgdlg.Menu,
 		labelOf: func(*Model) string { return "Project instructions · cc-plugin-agents-md" },
 		consent: true, // a plugin's option: never moved up by a search
+		// The option's description, which a search matches (Claude Code
+		// 2.1.346: "auto" finds this row by "auto-memory").
+		searchText: `"claude-md-or-agents-md": AGENTS.md if a project has no CLAUDE.md. "managed-only": only auto-memory and your organization's files load at start.`,
 		pref:    prefs.U("pluginConfigs", instructions.AgentsPluginID, "options", "instructionFiles"),
 		def:     instructions.AgentsFallback,
 		opts:    sameOpts(instructions.AgentsClaudeOnly, instructions.AgentsFallback, instructions.AgentsBoth, instructions.AgentsManagedOnly),
