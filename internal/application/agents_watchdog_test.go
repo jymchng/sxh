@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -140,7 +141,14 @@ func TestAsyncAgentStallWatchdog(t *testing.T) {
 	// Well past the 2 s stall time, so events written meanwhile (real time,
 	// a little after t0) still leave a stall.
 	m.checkStalls(ctx, t0.Add(10*time.Second))
-	if !fired(bg) {
+	// The watchdog cancels the turn on its own goroutine, and the run's end
+	// takes the mark (takeWatchdog): a fast cancel can end the run with the
+	// watchdog's text before this check, which is a firing too.
+	endedByWatchdog := func() bool {
+		run, err := m.runs.GetRunTx(ctx, s.db.SQL(), bg)
+		return err == nil && run.Status == sqlite.RunFailed && strings.HasPrefix(run.Error, "Agent stalled:")
+	}
+	if !fired(bg) && !endedByWatchdog() {
 		t.Fatal("the watchdog did not fire after 3 s without progress (time 2 s)")
 	}
 	if fired(fg) {
