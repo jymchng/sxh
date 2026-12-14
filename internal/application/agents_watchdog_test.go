@@ -75,7 +75,10 @@ func TestAsyncAgentStallWatchdog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t0 := time.Now().Add(-time.Hour)
+	// The clock starts now: events the module writes itself (session.stalled)
+	// carry the real time, and the last progress is the latest of those and
+	// the times set below, so a clock in the past could never stall.
+	t0 := time.Now()
 	spawn := func(name string, background bool) (childID, turnID string) {
 		t.Helper()
 		child, err := s.SessionCreateWith(ctx, CreateOptions{
@@ -134,7 +137,9 @@ func TestAsyncAgentStallWatchdog(t *testing.T) {
 		t.Fatal("fired with a tool call in flight")
 	}
 	progress(bg, t0, "responding")
-	m.checkStalls(ctx, t0.Add(3*time.Second))
+	// Well past the 2 s stall time, so events written meanwhile (real time,
+	// a little after t0) still leave a stall.
+	m.checkStalls(ctx, t0.Add(10*time.Second))
 	if !fired(bg) {
 		t.Fatal("the watchdog did not fire after 3 s without progress (time 2 s)")
 	}

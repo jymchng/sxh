@@ -26,10 +26,15 @@ func TestConfig346Keys(t *testing.T) {
 	term.WaitFor(harness.All("❯ Auto-compact", "space to toggle"))
 	term.Type("/auto")
 	term.WaitFor(harness.All("Question auto-continue timeout", "Time format", "esc to clear"))
+	// Each Esc is awaited before typing: without the kitty keyboard
+	// protocol (tmux before 3.5) Esc is the bare byte ESC, and an ESC
+	// read together with the next letters is not an Esc.
 	term.Send(harness.KeyEsc)
+	term.WaitFor(harness.All("⌕ Search settings…", harness.Not("esc to clear")))
 	term.Type("zzq")
 	term.WaitFor(`No settings match "zzq"`)
 	term.Send(harness.KeyEsc)
+	term.WaitFor(harness.All("⌕ Search settings…", harness.Not("esc to clear")))
 	term.Type("vim")
 	term.WaitFor("Editor mode")
 	term.Send(harness.KeyDown, harness.KeyRight)
