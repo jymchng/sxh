@@ -1,0 +1,40 @@
+     Set Idle compaction to [1moff[0m
+     Set Continue automatically at usage limit to [1moff[0m
+     Set Show tips to [1moff[0m
+     Set Reduce motion to [1mon[0m
+     Set Prompt suggestions to [1moff[0m
+     Set Session recap to [1moff[0m
+     Set Rewind code (checkpoints) to [1moff[0m
+     Set Dynamic workflows to [1moff[0m
+     Set Ultracode keyword trigger to [1moff[0m
+     Set Artifacts to [1moff[0m
+     Set Verbose output to [1mon[0m
+     Set Terminal progress bar to [1moff[0m
+     Set Show turn duration to [1moff[0m
+     Set Time format to [1m24-hour[0m
+     Set Worktree base ref to [1mhead[0m
+     Set Use auto mode during plan to [1moff[0m
+     Set Respect .gitignore in file picker to [1moff[0m
+     Set Skip the /copy picker to [1mon[0m
+     Set Copy on select to [1moff[0m
+     Set Auto-scroll to [1moff[0m
+     Set Open agents view by default to [1mon[0m
+     Set ← opens agents to [1moff[0m
+     Set Theme to [1mDark mode[0m
+     Set Local notifications to [1mAuto[0m
+     Set Output style to [1mConcise[0m
+     Set Language to [1mFrench[0m
+     Set Editor mode to [1mvim[0m
+     Set Question auto-continue timeout to [1mnever[0m
+     Set Show last response in external editor to [1mon[0m
+     Set Show PR status footer to [1moff[0m
+     Set Auto-connect to IDE (external terminal) to [1mon[0m
+     Set Claude in Chrome enabled by default to [1mon[0m
+     Set Dialog expiry to [1mdefault[0m
+     Set Messages from your other sessions to [1mdefault[0m
+     Auto-compact window for Opus 5.5 set to 500k tokens
+                                                                                [38;5;246m0 tokens ·[39m [38;5;246mcurrent: 2.1.346 · latest: [39m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ 
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;246m-- INSERT --[39m [38;5;220m⏵⏵ auto mode on[38;5;246m (shift+tab to cycle)[39m

@@ -322,6 +322,18 @@ type Setting struct {
 	// list shows the group row, which opens them (a search shows them
 	// in place).
 	Group string
+	// SearchText is more text a search matches (Claude Code's
+	// searchText: "autocompact context size" for Auto-compact window).
+	SearchText string
+	// Consent marks a row a search never moves up for its label
+	// (Claude Code's consentGated rows and plugin options stay in list
+	// order after the rows whose label starts with the query).
+	Consent bool
+	// Confirm draws a Menu row's submenu as Claude Code's confirmation
+	// dialog (Switch to stable channel): Desc paragraphs (split at
+	// blank lines) in the text colour, numbered options without a
+	// check mark, "enter to confirm · esc to cancel".
+	Confirm bool
 }
 
 // On and Off are the values of a Bool setting.
@@ -499,16 +511,50 @@ func (s *Settings) filtered() []Setting {
 		}
 		return out
 	}
-	if strings.TrimSpace(s.search.Query) == "" {
+	if s.search.Query == "" {
 		return collapse(s.rows)
 	}
-	var out []Setting
-	for _, r := range s.rows {
-		if kit.Match(s.search.Query, r.Label) {
-			out = append(out, r)
+	return Search(s.rows, s.search.Query)
+}
+
+// Search is Claude Code 2.1.346's settings search: a row matches when
+// the query, lower-cased, is in its id, its label, its search text or
+// one of its option values, or starts its group's name; the rows whose
+// label starts with the query come first (Consent rows excepted), each
+// part in list order (live: "auto" lists Auto-compact, Auto-compact
+// window, Auto-scroll, Auto-update channel, Auto-connect to IDE, then
+// Continue automatically …, Time format, Default permission mode …).
+func Search(rows []Setting, query string) []Setting {
+	q := strings.ToLower(query)
+	var first, rest []Setting
+	for _, r := range rows {
+		if !matches(r, q) {
+			continue
+		}
+		if !r.Consent && strings.HasPrefix(strings.ToLower(r.Label), q) {
+			first = append(first, r)
+		} else {
+			rest = append(rest, r)
 		}
 	}
-	return out
+	return append(first, rest...)
+}
+
+func matches(r Setting, q string) bool {
+	if strings.Contains(strings.ToLower(r.Key), q) || (r.Group != "" && strings.HasPrefix(r.Group, q)) {
+		return true
+	}
+	if strings.Contains(strings.ToLower(r.Label), q) || (r.SearchText != "" && strings.Contains(strings.ToLower(r.SearchText), q)) {
+		return true
+	}
+	if r.Kind == Enum || r.Kind == Menu {
+		for _, o := range r.Options {
+			if strings.Contains(strings.ToLower(o.Value), q) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (s *Settings) focused() (Setting, bool) {
@@ -610,7 +656,9 @@ func (s *Settings) subAction(a keymap.Action) (bool, tea.Cmd) {
 		if sub.row.Kind == Text {
 			return true, s.change(sub.row.Key, strings.TrimSpace(string(sub.text)))
 		}
-		if sub.cur < n && sub.row.Options[sub.cur].Value != sub.row.Value {
+		// The value picked is set even when it is the current one: Claude
+		// Code 2.1.346 (live) records "Set Time format to 24-hour" then.
+		if sub.cur < n {
 			return true, s.change(sub.row.Key, sub.row.Options[sub.cur].Value)
 		}
 	case keymap.SelectCancel, keymap.AppEscape:
@@ -661,8 +709,15 @@ func (s *Settings) HandleAction(env dialogs.Env, a keymap.Action, key string) (b
 				s.cur, s.offset = 0, 0
 				return true, nil
 			}
+			// Claude Code 2.1.346 (live): Esc on the empty search line
+			// goes back to the list ("esc to go back"); Esc there closes.
+			if n > 0 {
+				s.focus, s.cur = inList, min(s.cur, n-1)
+				return true, nil
+			}
 			return false, nil
-		case keymap.TabsPrev, keymap.TabsNext:
+		case keymap.TabsPrev, keymap.TabsNext, ActNextTab, ActPrevTab:
+			// Tab switches tabs only from the tab row (live).
 			return true, nil
 		}
 		return false, nil
@@ -695,6 +750,8 @@ func (s *Settings) HandleAction(env dialogs.Env, a keymap.Action, key string) (b
 		}
 	case ActSearch:
 		s.focus = inSearch
+	case ActNextTab, ActPrevTab:
+		// Tab does nothing in the list (Claude Code 2.1.346, live).
 	case keymap.SelectCancel:
 		if s.group != "" {
 			// Esc goes back from a group to the list.
@@ -756,6 +813,9 @@ func (s *Settings) Hint(multi, narrow bool) string {
 		if s.sub.row.Kind == Text {
 			return "enter to save · esc to go back"
 		}
+		if s.sub.row.Confirm {
+			return "enter to confirm · esc to cancel"
+		}
 		return "↑/↓ to navigate · enter to select · esc to go back"
 	}
 	switch s.focus {
@@ -806,8 +866,9 @@ func (s *Settings) Height(env dialogs.Env, w int) int {
 	if len(fl) == 0 {
 		return h + 1
 	}
+	nw := fieldW(fl, w)
 	for i, r := range fl {
-		h += len(s.rowLines(env, r, i == s.cur, s.focus == inList, w))
+		h += len(s.rowLines(env, r, i == s.cur, s.focus == inList, w, nw))
 	}
 	return h
 }
@@ -845,15 +906,28 @@ const (
 // modalW is the width Claude Code's fullscreen modal gives the list.
 func modalW(w int) int { return max(w-4, 8) }
 
-// nameW is the name field of the two-column layout.
+// nameW is the widest name field of the two-column layout.
 func nameW(w int) int { return min(max(modalW(w)-nameMin, nameMin), nameMax) }
+
+// fieldW is the name field of the rows listed: two cells more than
+// their longest name, at most nameW (Claude Code 2.1.346, live: 44 with
+// "Project instructions · cc-plugin-agents-md", 39 for a search that
+// lists "Show last response in external editor", 35 in the Messaging
+// group).
+func fieldW(rows []Setting, w int) int {
+	long := 0
+	for _, r := range rows {
+		long = max(long, term.Width(kit.Clean(r.Label)))
+	}
+	return min(long+2, nameW(w))
+}
 
 // rowLines draws one setting: in two columns a name longer than its
 // field wraps inside it (the continuation indented 2 more) and the
 // value stays on the first line, cut with … at the modal's edge; in a
 // narrow window the name is on its own lines and the value under it,
 // indented 6, nothing cut. A fixed setting's note is its last line.
-func (s *Settings) rowLines(env dialogs.Env, r Setting, cursor, focused bool, w int) []string {
+func (s *Settings) rowLines(env dialogs.Env, r Setting, cursor, focused bool, w, nw int) []string {
 	th, g := env.Theme, env.Glyphs
 	marker := "  "
 	switch {
@@ -909,7 +983,6 @@ func (s *Settings) rowLines(env dialogs.Env, r Setting, cursor, focused bool, w 
 			out = append(out, "      "+th.Render(theme.Subtle, term.Truncate(r.Locked, max(w-6, 1))))
 		}
 	} else {
-		nw := nameW(w)
 		// The field keeps two cells between the name and the value.
 		names := term.WrapWords(label, nw-2)
 		if len(names) > 1 {
@@ -940,16 +1013,20 @@ func (s *Settings) subLines(env dialogs.Env, w int) []string {
 		title = sub.row.Label
 	}
 	out := []string{kit.Title(env, kit.Clean(title))}
-	if sub.row.Desc != "" {
-		out = append(out, kit.Para(env, sub.row.Desc, w, 2, theme.Subtle)...)
-	}
-	out = append(out, "")
-	if sub.row.Kind == Text {
-		line := "  " + th.Render(theme.Suggestion, ">") + " "
+	switch {
+	case sub.row.Kind == Text:
+		// Claude Code 2.1.346 (live, Language): the title, a blank row,
+		// the description in the text colour, the input line ("> " dim,
+		// the placeholder faint) and the footnote right under it.
+		out = append(out, "")
+		if sub.row.Desc != "" {
+			out = append(out, kit.Para(env, sub.row.Desc, w, 2, theme.Text)...)
+		}
+		line := "  " + th.Render(theme.Subtle, ">") + " "
 		if len(sub.text) == 0 {
 			ph := []rune(sub.row.Placeholder)
 			if len(ph) > 0 {
-				line += inverse(string(ph[:1])) + th.Render(theme.Subtle, string(ph[1:]))
+				line += inverse(string(ph[:1])) + theme.Spec{Faint: true}.Render(string(ph[1:]))
 			} else {
 				line += inverse(" ")
 			}
@@ -958,10 +1035,33 @@ func (s *Settings) subLines(env dialogs.Env, w int) []string {
 		}
 		out = append(out, term.Truncate(line, w))
 		if sub.row.Footnote != "" {
-			out = append(out, "", "  "+kit.Dim(env, term.Truncate(sub.row.Footnote, max(w-2, 1))))
+			out = append(out, "  "+kit.Dim(env, term.Truncate(sub.row.Footnote, max(w-2, 1))))
+		}
+		return out
+	case sub.row.Confirm:
+		// Claude Code 2.1.346 (live, Switch to stable channel): each
+		// paragraph in the text colour after a blank row, then numbered
+		// options without a check mark.
+		for _, p := range strings.Split(sub.row.Desc, "\n\n") {
+			out = append(out, "")
+			out = append(out, kit.Para(env, p, w, 2, theme.Text)...)
+		}
+		out = append(out, "")
+		for i, o := range sub.row.Options {
+			marker := "  "
+			label := kit.Clean(o.Label)
+			if i == sub.cur {
+				marker = th.Render(theme.Suggestion, g.Prompt) + " "
+				label = th.Render(theme.Suggestion, label)
+			}
+			out = append(out, term.Truncate("  "+marker+th.Render(theme.Subtle, fmt.Sprintf("%d. ", i+1))+label, w))
 		}
 		return out
 	}
+	if sub.row.Desc != "" {
+		out = append(out, kit.Para(env, sub.row.Desc, w, 2, theme.Subtle)...)
+	}
+	out = append(out, "")
 	labelW := 0
 	for _, o := range sub.row.Options {
 		labelW = max(labelW, term.Width(kit.Clean(o.Label)))
@@ -984,7 +1084,8 @@ func (s *Settings) subLines(env dialogs.Env, w int) []string {
 		}
 		line := "  " + marker + check + label
 		if o.Desc != "" {
-			line += kit.Clean(o.Desc)
+			// The description is dim (Claude Code 2.1.346, Output style).
+			line += th.Render(theme.Subtle, kit.Clean(o.Desc))
 		}
 		out = append(out, term.Truncate(line, w))
 	}
@@ -1009,11 +1110,13 @@ func (s *Settings) Lines(env dialogs.Env, w, h int) []string {
 		return out[:max(min(h, len(out)), 0)]
 	}
 	if len(fl) == 0 {
-		msg := "No settings match “" + kit.Clean(s.search.Query) + "”"
+		// Claude Code 2.1.346 (live): `No settings match "acw"` at the
+		// list's margin, the query cut with … to the width less 7.
+		msg := `No settings match "` + term.Truncate(kit.Clean(s.search.Query), max(w-7, 1)) + `"`
 		if len(s.rows) == 0 {
 			msg = "No settings"
 		}
-		return append(out, "    "+kit.Dim(env, term.Truncate(msg, max(w-4, 1))))
+		return append(out, "  "+kit.Dim(env, term.Truncate(msg, max(w-2, 1))))
 	}
 	// The list is a window of whole settings around the focused one
 	// (a setting may take several lines); `↑ N more` and `↓ N more`
@@ -1022,8 +1125,9 @@ func (s *Settings) Lines(env dialogs.Env, w, h int) []string {
 	n := len(fl)
 	items := make([][]string, n)
 	total := 0
+	nw := fieldW(fl, w)
 	for i, r := range fl {
-		items[i] = s.rowLines(env, r, i == s.cur, s.focus == inList, w)
+		items[i] = s.rowLines(env, r, i == s.cur, s.focus == inList, w, nw)
 		total += len(items[i])
 	}
 	cur := min(max(s.cur, 0), n-1)

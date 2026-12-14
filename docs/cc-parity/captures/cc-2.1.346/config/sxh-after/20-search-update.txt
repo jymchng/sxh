@@ -1,0 +1,40 @@
+
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.89 · sxh-daemon v0.1.89
+ ▀▀▄   █   █▀▀▄  sxh-fake-1 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  /home/user/workspace/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Settings  Status   Config   Usage   Stats
+
+  ⌕ auto-update
+
+  ❯ Auto-update channel  latest ›
+
+  ↓ to navigate · ↑ to switch tabs · esc to clear

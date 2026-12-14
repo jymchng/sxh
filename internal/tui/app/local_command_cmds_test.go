@@ -185,6 +185,7 @@ func TestConfigRecords(t *testing.T) {
 	// The dialog closed untouched keeps nothing.
 	n := recordCount(f)
 	f.command("/config")
+	f.key("esc") // the empty search line: to the list (Claude Code 2.1.346)
 	f.key("esc")
 	if recordCount(f) != n {
 		t.Fatal("an untouched /config recorded")
@@ -196,7 +197,7 @@ func TestConfigRecords(t *testing.T) {
 	f.key("esc")
 	p = recParams{}
 	lastParams(t, f.link, "session.record_local_command", &p)
-	if p.Command != "config" || p.Args != "" || p.out() != "Set Auto-compact to off" || p.Display != "" {
+	if p.Command != "config" || p.Args != "" || p.out() != "Set Auto-compact to **off**" || p.Display != "" {
 		t.Fatalf("dialog record %+v %q", p, p.out())
 	}
 

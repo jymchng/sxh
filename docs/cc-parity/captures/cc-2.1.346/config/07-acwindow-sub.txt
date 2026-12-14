@@ -1,0 +1,40 @@
+  /changelog for details
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Auto-compact window
+  Applies to Opus 5.5. Larger sizes use more tokens, especially when resuming long sessions.
+
+  ❯ ✔ auto (400k tokens)
+      100k tokens
+      200k tokens
+      300k tokens
+      400k tokens
+      500k tokens
+      600k tokens
+      700k tokens
+      800k tokens
+      900k tokens
+      1m tokens
+
+  ↑/↓ to navigate · enter to select · esc to go back
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

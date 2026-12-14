@@ -728,7 +728,14 @@ Commands a–l against Claude Code 2.1.341, checked live side by side
   usage limit` and `Switch models when a message is flagged` (and the
   `switchModelsOnFlag` key) and `Claude in Chrome enabled by default`
   (owner decisions: account; no Chrome). Local notifications default to
-  Disabled (D14).
+  Disabled (D14). `Use custom API key: …` is not listed: sxh has no
+  custom-key approval (§1). `Prompt suggestions` is listed when the key
+  is written or `CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION` is set (Claude
+  Code: a server flag). `Always deliver in this session` is listed, as
+  in Claude Code 2.1.346, only while `Messages from your other sessions`
+  is at its default, where it has no effect in sxh (unset delivers every
+  message, D13; owner decision OWN-062). The rest of the dialog matches
+  2.1.346 ([cc-parity/config-2.1.346.md](cc-parity/config-2.1.346.md)).
 - **`/list-agents`** lists every session of the daemon (D13).
 - **`/heapdump`** writes a Go heap profile (`.pprof`) with Go's memory
   lines where Claude Code writes a V8 `.heapsnapshot`.

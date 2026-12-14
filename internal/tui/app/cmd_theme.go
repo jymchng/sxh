@@ -313,7 +313,7 @@ func (m *Model) chooseTheme(name, args string) tea.Cmd {
 	}
 	if m.cfg.themeFromConfig {
 		m.cfg.themeFromConfig = false
-		m.noteConfigChange("theme", "Set Theme to "+themepick.Label(name))
+		m.noteConfigChange("theme", "Set Theme to **"+themepick.Label(name)+"**")
 		m.refreshSettings()
 		if note != "" {
 			m.toast(note, 6*time.Second)

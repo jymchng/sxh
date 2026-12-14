@@ -1,0 +1,40 @@
+
+ ▐▛███▛█   Claude Code v2.1.346                Jump to bottom (ctrl+end) ↓
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Settings  Status   Config   Usage   Stats
+
+  ⌕ auto
+
+  ❯ Auto-compact                                on
+    Auto-compact window                         500k tokens ›
+    Auto-scroll                                 off
+    Auto-update channel                         latest ›
+    Auto-connect to IDE (external terminal)     on
+    Continue automatically at usage limit       off
+    Switch models when a message is flagged     Switch automatically ›
+    Time format                                 24-hour ›
+    Default permission mode                     Auto
+    Use auto mode during plan                   off
+    Local notifications                         Auto
+    Question auto-continue timeout              never
+    Project instructions · cc-plugin-agents-md  claude-md-or-agents-md ›
+
+  ↓ to navigate · ↑ to switch tabs · esc to clear
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

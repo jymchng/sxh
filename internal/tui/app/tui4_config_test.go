@@ -258,7 +258,7 @@ func TestConfigWritesWhereClaudeCodeWrites(t *testing.T) {
 	var p recParams
 	lastParams(t, f.link, "session.record_local_command", &p)
 	rec := p.out()
-	for _, l := range []string{"Set Verbose output to on", "Set Copy on select to off", "Set Thinking mode to on", "Set Local notifications to iTerm2 (OSC 9)"} {
+	for _, l := range []string{"Set Verbose output to **on**", "Set Copy on select to **off**", "Set Thinking mode to **on**", "Set Local notifications to **iTerm2 (OSC 9)**"} {
 		if !strings.Contains(rec, l) {
 			t.Fatalf("record lacks %q:\n%s", l, rec)
 		}
@@ -394,8 +394,7 @@ func TestConfigWithoutStore(t *testing.T) {
 	f := newTUI4Fixture(t, nil)
 	f.command("/config")
 	f.typeText("motion")
-	f.key("down")
-	f.key("down") // Motion (Reduce motion is first)
+	f.key("down") // Motion (its name starts with the query: first)
 	f.key("right")
 	if f.m.o.Motion != anim.MotionReduced || !strings.Contains(f.toastText(), "not saved: no settings store") {
 		t.Fatalf("motion %v toast %q", f.m.o.Motion, f.toastText())

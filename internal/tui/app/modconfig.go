@@ -176,8 +176,9 @@ func (m *Model) modsConfigSet(r configRow, v string) (tea.Cmd, bool) {
 		if !ok {
 			val = v
 		}
+		before := m.rowValue(r)
 		cmd := m.setRow(r, val)
-		m.noteConfigChange(r.id, "Set "+r.label+" to "+m.setting(r).Shown())
+		m.noteConfigChange(r.id, m.configChangeLine(r, before, val))
 		m.refreshSettings()
 		return cmd
 	}), true

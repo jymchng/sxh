@@ -1087,14 +1087,15 @@ func (m *Model) applyModelChoiceNow(c modelpick.Chosen, from pickFrom) tea.Cmd {
 		}
 		switch from {
 		case pickFromConfig:
-			line := "Set model to " + c.Name
+			shown := c.Name
 			if !c.Default {
-				line = "Set model to " + modelRef(c, defaultProvider)
+				shown = modelRef(c, defaultProvider)
 				if c.Name != c.Model {
-					line += " (" + c.Model + ")"
+					shown += " (" + c.Model + ")"
 				}
 			}
-			m.noteConfigChange("model", line)
+			// Claude Code 2.1.346: "Set model to **<model>**", first.
+			m.noteConfigChange("model", "Set model to **"+shown+"**")
 			m.refreshSettings()
 			return saved
 		case pickFromKey:
