@@ -7,6 +7,38 @@ import (
 	"github.com/sxh-io/sxh/tests/tui/harness"
 )
 
+// OWN-060: /config keys and search as Claude Code 2.1.346 (live
+// 2026-12-14, docs/cc-parity/config-2.1.346.md): Esc on the empty
+// search line goes to the list, Tab is inert there, the search matches
+// option values and lists label prefixes first, a miss is worded as
+// Claude Code's, and the close record shows the values bold.
+func TestConfig346Keys(t *testing.T) {
+	f := newFixture(t)
+	term := f.start(normal)
+	term.Type("/config")
+	term.WaitFor("/config")
+	term.Send(harness.KeyEnter)
+	term.WaitFor(harness.All("⌕ Search settings…", "Auto-compact", "↑ to switch tabs"))
+	term.Send(harness.KeyEsc)
+	term.WaitFor(harness.All("❯ Auto-compact", "space to toggle"))
+	term.Send(harness.KeyTab)
+	term.WaitStable()
+	term.WaitFor(harness.All("❯ Auto-compact", "space to toggle"))
+	term.Type("/auto")
+	term.WaitFor(harness.All("Question auto-continue timeout", "Time format", "esc to clear"))
+	term.Send(harness.KeyEsc)
+	term.Type("zzq")
+	term.WaitFor(`No settings match "zzq"`)
+	term.Send(harness.KeyEsc)
+	term.Type("vim")
+	term.WaitFor("Editor mode")
+	term.Send(harness.KeyDown, harness.KeyRight)
+	term.WaitFor("‹ vim ›")
+	term.Send(harness.KeyEsc)
+	term.WaitFor("Set Editor mode to vim")
+	term.WaitGone("⌕ Search settings…")
+}
+
 // TestConfig346Capture walks /config as Claude Code 2.1.346 was walked
 // live and keeps a checkpoint of every step (SXH_CONFIG_CAPTURE=1 only).
 func TestConfig346Capture(t *testing.T) {
