@@ -165,8 +165,9 @@ func TestAnthropicReplayedThinkingProbeAcceptedModel(t *testing.T) {
 	if len(*bodies) != 3 || !sentThinking((*bodies)[1]) || !sentThinking((*bodies)[2]) {
 		t.Fatalf("%d requests; the accepted model's thinking must stay", len(*bodies))
 	}
-	if !a.probesThinking(false, false, "claude-other", nil) || a.probesThinking(false, false, "claude-new", nil) || a.probesThinking(true, false, "claude-other", nil) {
-		t.Fatal("probe eligibility: another model yes, the accepted model no, Anthropic's API never")
+	if !a.probesThinking(false, false, "\x00claude-other", nil) || a.probesThinking(false, false, "\x00claude-new", nil) ||
+		!a.probesThinking(false, false, "other-session\x00claude-new", nil) || a.probesThinking(true, false, "\x00claude-other", nil) {
+		t.Fatal("probe eligibility: another model or conversation yes, the accepted model no, Anthropic's API never")
 	}
 }
 

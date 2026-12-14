@@ -81,8 +81,9 @@ type Adapter struct {
 	// safeguardsRefused: the endpoint refused the safeguards field; it
 	// is no longer sent.
 	safeguardsRefused atomic.Bool
-	// thinkAccepted: the models this endpoint answered while earlier
-	// thinking was sent back (Claude Code's replayedThinkingAcceptedBy):
+	// thinkAccepted: the conversations and models (key "<conversation
+	// key>\x00<model>") this endpoint answered while earlier thinking was
+	// sent back (Claude Code's per-session replayedThinkingAcceptedBy):
 	// an unexplained refusal is no longer blamed on that thinking
 	// (thinkingProbe).
 	thinkAccepted sync.Map
@@ -606,7 +607,10 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	// The probe and its record follow Claude Code's first-party test
 	// (`ra`: no base URL, or Anthropic's API host).
 	ownAPI := anthropicHost(baseURL)
-	probe := thinkingProbe{eligible: a.probesThinking(ownAPI, budgetMode, model, lookup)}
+	// Claude Code keeps the accepted models per session: the
+	// conversation's key (Request.Cache.Key) and the model.
+	acceptKey := req.Cache.Key + "\x00" + model
+	probe := thinkingProbe{eligible: a.probesThinking(ownAPI, budgetMode, acceptKey, lookup)}
 	for resp.StatusCode != http.StatusOK {
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 8192))
 		resp.Body.Close()
@@ -728,7 +732,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		a.think.refuse(replayed)
 	}
 	if !ownAPI && (probe.at == probeOut || hasReplayedThinking(&body)) {
-		a.thinkAccepted.Store(model, true)
+		a.thinkAccepted.Store(acceptKey, true)
 	}
 	providers.ObserveRateLimits(a.name, resp.Header)
 	st := newResponseStream(a.name, resp.Body)
@@ -1181,12 +1185,13 @@ type thinkingProbe struct {
 // probesThinking reports whether a request may get the probe (Claude
 // Code's `#t`: not CLAUDE_CODE_DISABLE_REPLAYED_THINKING_PROBE, not the
 // first-party API (`$Gn`, `Ugt`), and a model the endpoint has not yet
-// answered with thinking sent back).
-func (a *Adapter) probesThinking(ownAPI, budgetMode bool, model string, lookup netx.Lookup) bool {
+// answered with thinking sent back in this conversation; acceptKey is
+// the conversation's key and the model).
+func (a *Adapter) probesThinking(ownAPI, budgetMode bool, acceptKey string, lookup netx.Lookup) bool {
 	if ownAPI || budgetMode || providers.EnvTruthy(lookup, envDisableThinkingProbe) {
 		return false
 	}
-	_, accepted := a.thinkAccepted.Load(model)
+	_, accepted := a.thinkAccepted.Load(acceptKey)
 	return !accepted
 }
 
