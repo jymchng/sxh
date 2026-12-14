@@ -201,7 +201,12 @@ func TestMcpEventsPushAndServerEnd(t *testing.T) {
 		t.Fatalf("mcp.task_started = %v", s)
 	}
 	waitFor(t, "idle", func() bool { return len(e.d.Fake().Requests()) >= 4 })
-	tr2 := e.submit(sid, "watch a rejected branch")
+	// A pushed event can wake the session into a turn of its own, so the
+	// next input is queued behind whatever turn is running.
+	tr2, err := e.c.TurnSubmitWith(context.Background(), sid, "watch a rejected branch", client.SubmitOptions{Queue: true, Delivery: "turn_end"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	approveEvents(t, e, sid)
 	e.waitTurn(sid, tr2.ID)
 	waitRequestWith(t, e, "the end notice", "[Subscription ended: the server rejected the arguments. Check them against the event type's inputSchema.]")
