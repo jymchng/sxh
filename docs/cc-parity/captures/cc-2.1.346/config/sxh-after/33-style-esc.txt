@@ -1,0 +1,40 @@
+
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.89 · sxh-daemon v0.1.89
+ ▀▀▄   █   █▀▀▄  sxh-fake-1 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  /home/user/workspace/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Settings  Status   Config   Usage   Stats
+
+  ⌕ output
+
+  ❯ Output style    default ›
+    Verbose output  off
+
+  ↑/↓ to navigate · / to search · enter to open · esc to close

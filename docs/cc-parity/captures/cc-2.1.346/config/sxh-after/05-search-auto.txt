@@ -1,0 +1,40 @@
+
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.89 · sxh-daemon v0.1.89
+ ▀▀▄   █   █▀▀▄  sxh-fake-1 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  /home/user/workspace/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Settings  Status   Config   Usage   Stats
+
+  ⌕ auto
+
+  ❯ Auto-compact                             on
+    Auto-compact window                      auto ›
+    Auto-scroll                              on
+    Auto-update channel                      latest ›
+    Auto-connect to IDE (external terminal)  off
+    Time format                              auto ›
+    Default permission mode                  Manual  set in system settings
+    Use auto mode during plan                on
+    Local notifications                      Disabled
+    Question auto-continue timeout           never
+
+  ↓ to navigate · ↑ to switch tabs · esc to clear

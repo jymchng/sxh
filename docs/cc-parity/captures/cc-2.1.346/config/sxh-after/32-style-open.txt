@@ -1,0 +1,40 @@
+
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.89 · sxh-daemon v0.1.89
+ ▀▀▄   █   █▀▀▄  sxh-fake-1 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  /home/user/workspace/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Output style
+  This changes how sxh communicates with you
+
+  ❯ ✔ Default       The model completes coding tasks efficiently and provides concise responses
+      Proactive     The model executes immediately, minimizes interruptions, and prefers action over planning
+      Concise       The model responds tersely, leading with results and skipping preamble and narration
+      Explanatory   The model explains its implementation choices and codebase patterns
+      Learning      The model pauses and asks you to write small pieces of code for hands-on practice
+
+  ↑/↓ to navigate · enter to select · esc to go back

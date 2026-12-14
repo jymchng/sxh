@@ -1,0 +1,40 @@
+
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.89 · sxh-daemon v0.1.89
+ ▀▀▄   █   █▀▀▄  sxh-fake-1 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  /home/user/workspace/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Switch to stable channel
+
+  The stable channel may be older than the version you're running (0.1.89).
+
+  Which version do you want?
+
+  ❯ 1. Use the stable version, even if older
+    2. Stay on 0.1.89 until stable catches up
+
+  enter to confirm · esc to cancel

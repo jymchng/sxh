@@ -1,0 +1,40 @@
+ ▀▀▄   █   █▀▀▄  sxh-fake-1 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  /home/user/workspace/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Settings  Status   Config   Usage   Stats
+
+  ⌕ Search settings…
+
+    ↑ 11 more
+    Dynamic workflow size                       medium (default)
+    Verbose output                              off
+    Terminal progress bar                       on
+    Show turn duration                          on
+    Time format                                 auto ›
+    Default permission mode                     Manual  set in system settings
+    Worktree base ref                           fresh
+    Use auto mode during plan                   on
+    Respect .gitignore in file picker           on
+    Skip the /copy picker                       off
+    Copy on select                              on
+    Auto-scroll                                 on
+    Open agents view by default                 off
+    ← opens agents                              on
+    Auto-update channel                         latest ›
+    Theme                                       Dark mode ›
+    Local notifications                         Disabled
+    Output style                                default ›
+    Language                                    French ›
+    Editor mode                                 normal
+    Question auto-continue timeout              never
+    Show last response in external editor       off
+    Show PR status footer                       on
+    Model                                       sxh-fake-1 ›
+    Auto-connect to IDE (external terminal)     off
+    Dialog expiry                               default
+    Messaging                                   2 settings ›
+    Project instructions · cc-plugin-agents-md  claude-md-or-agents-md ›
+  ❯ Motion                                      ‹ off ›
+    ↓ 5 more
+
+  ↑/↓ to navigate · ←/→ to adjust · / to search · esc to close

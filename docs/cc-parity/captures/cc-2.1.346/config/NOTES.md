@@ -112,3 +112,12 @@ replaced by a placeholder of the same length. The diff with sxh is
   Always deliver row's id is `alwaysDeliverInSession` (2.1.346 strings);
   Prompt suggestions is listed behind the server flag
   `tengu_chomp_inflection`.
+
+## sxh
+
+`sxh-after/` is sxh after the OWN-060 fix, walked by
+`TestConfig346Capture` (tests/tui, `SXH_CONFIG_CAPTURE=1`) at 120x40 with
+the harness daemon (its managed settings lock three rows: `set in system
+settings`). The run before the fix showed the differences listed in
+[config-2.1.346.md](../../../config-2.1.346.md) (Esc on the empty search
+line closed the dialog, a search matched names only, …).
