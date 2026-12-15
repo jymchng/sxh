@@ -731,6 +731,9 @@ func (p *Permission) View(env Env, w, h int) []string {
 				wrapped = true
 			}
 		}
+		if sp.shellBox {
+			wrapped = shellGutter(lines)
+		}
 		if (wrapped || len(lines) > 1) && !sp.plainLines {
 			gutter = th.Render(theme.Subtle, "│") + " "
 		}
@@ -740,7 +743,11 @@ func (p *Permission) View(env Env, w, h int) []string {
 				subj = append(subj, " "+th.Render(theme.Subtle, fmt.Sprintf("… +%d lines", len(lines)-maxLines)))
 				break
 			}
-			for _, wl := range term.Wrap(l, max1(w-1-term.Width(gutter))) {
+			wls := term.Wrap(l, max1(w-1-term.Width(gutter)))
+			if sp.shellBox {
+				wls = shellWrap(l, max1(w-2-term.Width(gutter)))
+			}
+			for _, wl := range wls {
 				subj = append(subj, " "+gutter+highlightEscapes(th, wl))
 			}
 		}
@@ -1067,6 +1074,9 @@ type spec struct {
 	hostLine bool
 	// desc: the call's description, a dim line under the title.
 	desc string
+	// shellBox: the subject is a Bash command, laid out as Claude Code
+	// 2.1.346's (shellSubjectLines).
+	shellBox bool
 }
 
 // The sandbox proxy's question about a host (the daemon's
@@ -1130,7 +1140,7 @@ func describe(a *state.Approval, args json.RawMessage) spec {
 		// Claude Code 2.1.339: the call's description, dim, under the
 		// title ("Bash command" / "Create the marker file").
 		return spec{title: "Bash command", subject: cmd, desc: strings.TrimSpace(in.Description),
-			question: "Do you want to proceed?", noun: "command"}
+			question: "Do you want to proceed?", noun: "command", shellBox: true}
 	case "Edit":
 		return spec{title: "Edit file", kind: "diff", subject: in.OldString + "\n" + in.NewString, path: path, intent: path,
 			old: in.OldString, new: in.NewString, question: "Do you want to make this edit to " + base + "?", noun: "edit"}
@@ -1418,4 +1428,84 @@ func workflowMeta(script string) (desc string, phases []string) {
 		}
 	}
 	return desc, phases
+}
+
+// shellGutter reports whether a Bash prompt's command stands behind the
+// "│" gutter. Claude Code 2.1.346 (live, 2026-12-15, OWN-066): a
+// command of several lines, or one longer than 80 columns, whatever the
+// terminal's width; a shorter one that only wraps on a narrow terminal
+// has none.
+func shellGutter(lines []string) bool {
+	if len(lines) > 1 {
+		return true
+	}
+	for _, l := range lines {
+		if term.Width(l) > 80 {
+			return true
+		}
+	}
+	return false
+}
+
+// shellWrap wraps one line of a Bash prompt's command as Claude Code
+// 2.1.346 does (live, 2026-12-15): at w columns (the pane less two, and
+// less the gutter), between words, the spaces of a break starting the
+// next row; a word longer than a row is cut, starting on the current row
+// when that does not take more rows.
+func shellWrap(s string, w int) []string {
+	rows := []string{""}
+	rowW := 0
+	for len(s) > 0 {
+		// The next unit: the spaces before a word, and the word.
+		i := 0
+		for i < len(s) && s[i] == ' ' {
+			i++
+		}
+		j := i
+		for j < len(s) && s[j] != ' ' {
+			j++
+		}
+		spaces, word := s[:i], s[i:j]
+		s = s[j:]
+		uw, ww := term.Width(spaces)+term.Width(word), term.Width(word)
+		switch {
+		case rowW+uw <= w:
+			rows[len(rows)-1] += spaces + word
+			rowW += uw
+			continue
+		case ww > w:
+			// A word longer than a row: start it on this row unless that
+			// takes an extra row.
+			left := w - rowW - term.Width(spaces)
+			if left < 0 || 1+(ww-left-1)/w > (ww-1)/w {
+				rows = append(rows, "")
+				rowW = 0
+				spaces = ""
+			} else {
+				rows[len(rows)-1] += spaces
+				rowW += term.Width(spaces)
+			}
+			for _, r := range word {
+				cw := term.Width(string(r))
+				if rowW+cw > w && rowW > 0 {
+					rows = append(rows, "")
+					rowW = 0
+				}
+				rows[len(rows)-1] += string(r)
+				rowW += cw
+			}
+			continue
+		}
+		if rowW > 0 {
+			rows = append(rows, "")
+			rowW = 0
+		}
+		if uw > w {
+			spaces = "" // spaces that do not fit with the word
+			uw = ww
+		}
+		rows[len(rows)-1] += spaces + word
+		rowW = uw
+	}
+	return rows
 }
