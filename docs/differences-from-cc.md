@@ -1117,3 +1117,59 @@ What differs, because lines are typed whole:
   terminal while linear mode stops reading (OWN-053). In a dialog, a
   digit chooses options 1 to 9 and arrow keys typed at the line reach
   the rest (OWN-054).
+
+## Code Mode (experimental; owner decisions OWN-067 O1-O7, 2026-12-15)
+
+sxh copies Claude Code 2.1.346's Code Mode (`REPL`;
+[protocol](protocol/code-mode.md), [study](cc-parity/code-mode-2.1.346.md)).
+These parts differ:
+
+- **Any model, any provider (O1).** Claude Code offers Code Mode only on
+  Opus 5.5, Sonnet 5.5, Haiku 5.5 and Fable 5.2. sxh has no model-family
+  gate.
+- **Account and gateway gates dropped (O2).** sxh does not refuse:
+  - through a gateway or proxy;
+  - without a server flag;
+  - under HIPAA or ZDR;
+  - without the native build;
+  - without the organization's policy.
+
+  It keeps the reasons that apply to it: the tool options leave `REPL`
+  out, a deny rule, a `0` somewhere, the opt-in declined or not
+  accepted, project settings ignored, background jobs. It also runs its
+  own check of the goja engine, which refuses with Claude Code's
+  engine-check text adapted to sxh.
+- **No restart (O3).** Claude Code restarts its process after the
+  opt-in ("will be on after you quit and start Claude Code again the
+  same way"). sxh's daemon decides per session when the client calls
+  `session.code_mode`, so the session that answered the opt-in runs in
+  Code Mode at once.
+- **Engine (O5).** Scripts run in goja, not Bun or JavaScriptCore.
+  Top-level await, top-level declarations kept across calls, and the
+  last expression as result come from rewriting the script into an async
+  function. Where goja leaves room, sxh is more lenient:
+  - a `const` may be declared again by a later script (no lock on the
+    globals);
+  - only the built-in constructors are frozen, not their prototypes;
+  - the memory limit (2 GB) is approximated by sampling the Go heap
+    while a job runs.
+- **Desktop, SDK and OpenTelemetry parts (O6) are not applicable:**
+  - the desktop-host contract (D21) fields;
+  - the SDK-only init field;
+  - OpenTelemetry spans and `repl_` ids;
+  - the Remote Control, Chrome and computer-use exclusions.
+
+  Inner calls still get synthetic ids (`toolu_cc_<parent>_<n>`).
+- **Model-facing prompt (O7).** The 2.1.346 string table has the REPL
+  prompt only in fragments. sxh's prompt section uses those fragments,
+  the captured declarations (`repl-globals.bash.d.ts`, "sxh" for
+  "Claude Code") and its own words for the rest. Dialogs, start-up
+  lines, refusal reasons, the `<repl-output>` format and the error
+  labels are Claude Code's texts.
+- **Rendering not captured.** No live Code Mode run of Claude Code
+  could be captured, so these follow sxh's existing styles:
+  - the glyphs and spacing of the ctrl+o "Code" row;
+  - the opt-in dialog's layout;
+  - the REPL prompt's title, which is the script's description.
+- **Dispatch wait.** The background lane dispatches a script still
+  running after 20 s. Claude Code's value was not found.
