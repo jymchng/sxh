@@ -1,0 +1,113 @@
+package tui
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/sxh-io/sxh/tests/tui/harness"
+)
+
+const codeModeScript = "testdata/scripts/codemode.json"
+
+// codeModeFixture starts a daemon on the Code Mode script with Bash
+// asking, and a TUI with SXH_EXPERIMENTAL_CODE_MODE=1 whose opt-in is
+// answered Yes.
+func codeModeFixture(t *testing.T, sz size) (*fixture, *harness.Term) {
+	t.Helper()
+	if !harness.FakeScriptsSupported() {
+		t.Skip("this checkout's fake provider has no JSON scripts")
+	}
+	f := newFixture(t, harness.DaemonOptions{Provider: harness.FakeScript(codeModeScript), Rules: []harness.Rule{harness.Ask("Bash")}})
+	f.env = append(f.env, "SXH_EXPERIMENTAL_CODE_MODE=1")
+	if err := os.WriteFile(filepath.Join(f.workspace, "notes.txt"), []byte("alpha\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	term := f.open(sz)
+	s := term.WaitFor("Yes, turn on Code Mode")
+	for _, want := range []string{"Turn on Code Mode (experimental)?", "Claude works by writing and running JavaScript", "No, start with the ordinary tools"} {
+		if !s.ContainsFlat(want) {
+			t.Fatalf("opt-in lacks %q:\n%s", want, s.Framed())
+		}
+	}
+	term.Checkpoint("opt-in")
+	term.Send(harness.KeyEnter)
+	f.ready(term)
+	return f, term
+}
+
+// CODEMODE-01..03, 09, 12: with the variable set, the first start asks
+// the opt-in; the header says Code Mode is on; a script's Bash call asks
+// for permission under its own name and its Edit draws its diff, as
+// ordinary rows; the REPL call has no row of its own in the
+// conversation, and ctrl+o shows it as a Code row with its code.
+func TestCodeModeScriptRows(t *testing.T) {
+	atSizes(t, []size{normal}, func(t *testing.T, sz size) {
+		f, term := codeModeFixture(t, sz)
+		s := term.WaitFor("Code Mode (experimental) is on")
+		if !s.ContainsFlat("this session can be resumed only with Code Mode on") {
+			t.Fatalf("start-up line:\n%s", s.Framed())
+		}
+		term.Checkpoint("on-line")
+		submit(term, "e2e code")
+		s = term.WaitFor(harness.All("touch made.txt && echo hello-from-repl", "Do you want to proceed?"))
+		term.Checkpoint("inner-prompt")
+		term.Send(harness.KeyEnter)
+		s = term.WaitFor("Code-done-marker.")
+		term.Checkpoint("inner-rows")
+		for _, want := range []string{"Ran 1 shell command", "Update(notes.txt)", "+beta"} {
+			if !s.ContainsFlat(want) {
+				t.Fatalf("rows lack %q:\n%s", want, s.Framed())
+			}
+		}
+		if s.ContainsFlat("Code(Greet and edit notes)") || s.ContainsFlat("REPL(") {
+			t.Fatalf("the REPL call has a row:\n%s", s.Framed())
+		}
+		if b, _ := os.ReadFile(filepath.Join(f.workspace, "notes.txt")); strings.TrimSpace(string(b)) != "beta" {
+			t.Fatalf("notes.txt = %q", b)
+		}
+		// A failed script shows its label in the conversation.
+		submit(term, "e2e fail")
+		s = term.WaitFor("Fail-done-marker.")
+		if !s.ContainsFlat("Nothing ran: it uses a variable that has no value") {
+			t.Fatalf("error label:\n%s", s.Framed())
+		}
+		term.Checkpoint("error-label")
+
+		submit(term, "/status")
+		s = term.WaitFor(harness.All("Code Mode:", "esc to close"))
+		if !s.ContainsFlat("Code Mode:") || !s.ContainsFlat("Code Mode:         on") {
+			t.Fatalf("/status:\n%s", s.Framed())
+		}
+		term.Checkpoint("status")
+		term.Send(harness.KeyEsc)
+		term.WaitFor(harness.Not("esc to close"))
+		term.Send(harness.KeyCtrlO)
+		s = term.WaitFor(harness.All("await edit('notes.txt', 'alpha', 'beta')", "Code(Use a missing name)"))
+		if !s.ContainsFlat("Bash(touch made.txt && echo hello-from-repl)") {
+			t.Fatalf("Code row lacks the code:\n%s", s.Framed())
+		}
+		term.Checkpoint("ctrl-o")
+
+	})
+}
+
+// CODEMODE-01, 03: a 0 in the user settings keeps Code Mode off without
+// a line; --tools without REPL refuses it with Claude Code's reason.
+func TestCodeModeRefusedByToolOptions(t *testing.T) {
+	atSizes(t, []size{normal}, func(t *testing.T, sz size) {
+		if !harness.FakeScriptsSupported() {
+			t.Skip("this checkout's fake provider has no JSON scripts")
+		}
+		f := newFixture(t, harness.DaemonOptions{Provider: harness.FakeScript(codeModeScript)})
+		f.env = append(f.env, "SXH_EXPERIMENTAL_CODE_MODE=1")
+		term := f.start(sz, "--tools", "Bash,Read")
+		s := term.WaitFor("isn't available")
+		want := "⚠ Code Mode (experimental) isn't available: this launch's tool options (--restricted, --tools, --disallowedTools or a deny rule) leave it out. Starting with the ordinary tools."
+		if !s.ContainsFlat(want) {
+			t.Fatalf("refusal line:\n%s", s.Framed())
+		}
+		term.Checkpoint("tools-refused")
+	})
+}

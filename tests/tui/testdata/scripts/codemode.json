@@ -1,0 +1,31 @@
+{
+  "rules": [
+    {
+      "name": "script",
+      "match": "^e2e code",
+      "steps": [
+        {
+          "text": ["Running a script."],
+          "tool_calls": [
+            {"id": "call_repl", "name": "REPL", "args": {"description": "Greet and edit notes", "code": "const r = await $`touch made.txt && echo hello-from-repl`\nawait edit('notes.txt', 'alpha', 'beta')\nr.stdout.trim()"}}
+          ]
+        },
+        {"text": ["Code-done-marker."]}
+      ]
+    },
+    {
+      "name": "fail",
+      "match": "^e2e fail",
+      "steps": [
+        {
+          "text": ["Failing."],
+          "tool_calls": [
+            {"id": "call_fail", "name": "REPL", "args": {"description": "Use a missing name", "code": "missingThing + 1"}}
+          ]
+        },
+        {"text": ["Fail-done-marker."]}
+      ]
+    }
+  ],
+  "on_exhausted": "echo"
+}

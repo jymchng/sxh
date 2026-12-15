@@ -539,7 +539,7 @@ func (r *Realm) finish(s *script, result, errText string) {
 		return
 	}
 	s.ended = true
-	s.result, s.errText = result, errText
+	s.result, s.errText = result, stripStack(errText)
 	if errText != "" && s.label == "" {
 		s.label = labelFor(errText)
 	}
@@ -1219,4 +1219,23 @@ try { eval('1') } catch (e) { evalOff = true }
 		return fmt.Errorf("%w (%s%s)", ErrEngine, out.Error, out.Result)
 	}
 	return nil
+}
+
+// stripStack drops the stack lines of the engine's own frames (the
+// wrapper and the prelude) from an error text: the model reads the
+// message.
+func stripStack(text string) string {
+	if !strings.Contains(text, "\n") {
+		return text
+	}
+	lines := strings.Split(text, "\n")
+	out := lines[:1]
+	for _, l := range lines[1:] {
+		t := strings.TrimSpace(l)
+		if strings.HasPrefix(t, "at ") && (strings.Contains(t, "repl.js") || strings.Contains(t, "repl-prelude.js") || strings.Contains(t, "native")) {
+			continue
+		}
+		out = append(out, l)
+	}
+	return strings.Join(out, "\n")
 }
