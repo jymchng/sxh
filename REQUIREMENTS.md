@@ -19,6 +19,7 @@ the status in the same commit as the work that changes it.
 
 | ID | Date | Instruction | Status | Where |
 |---|---|---|---|---|
+| OWN-066 | 2026-12-15 | "It doesn't make much sense to seek approval for using skills"; "Fundamentally, I want it to be aligned with Claude Code." Running a skill's script (`SK=~/.sxh/skills/x && node $SK/...`) asked as a possible API-key read, in every mode. Fix that false alarm, then align approvals and protected paths with Claude Code 2.1.346 (from the OWN-065 study). | in progress | worktree-agent-skillprompt |
 | OWN-065 | 2026-12-15 | "sxh asks for approvals when the agent accesses protected directories, e.g. `~/.sxh`; is this Claude Code behaviour too?" Study and compare with Claude Code 2.1.346. | in progress | worktree-agent-protstudy |
 | OWN-064 | 2026-12-15 | "You sure Claude Code does this?": the skill watcher folders. sxh watches managed, parent and nested folders that Claude Code does not. Owner to choose: match exactly or record the difference. Also: Claude Code's main-checkout fallback for `.claude/skills` in a git worktree, which sxh likely lacks. Owner: match Claude Code exactly and release. | in progress | worktree-agent-skillwatch2 |
 | OWN-063 | 2026-12-15 | Fix: a user or project skill shows in `/skills` but is missing from the `/` command menu. Refresh the menu live, as Claude Code does. | done | v0.1.91 (9646a389) |
