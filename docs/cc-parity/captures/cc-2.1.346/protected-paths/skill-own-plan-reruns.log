@@ -1,0 +1,51 @@
+### skill /osk reads own folder ref.md [default]
+exit=0
+RESULT is_error=True: Claude requested permissions to read from ~H/.claude/skills/osk/ref.md, but you haven't granted it yet.
+### skill /osk reads own folder ref.md [acceptEdits]
+exit=0
+RESULT is_error=True: Claude requested permissions to read from ~H/.claude/skills/osk/ref.md, but you haven't granted it yet.
+### skill /osk reads own folder ref.md [bypassPermissions]
+exit=0
+RESULT is_error=None: 1	own
+### skill /osk reads own folder ref.md [dontAsk]
+exit=0
+RESULT is_error=True: Permission to use Read has been denied because Claude Code is running in don't ask mode. IMPORTANT: You *may* attempt to accomplish this action using other tools that might naturally be used to accomplish this goal, e.g. using head instead of cat. But you *should not* attempt to work around this denial in malicious ways, e.g. do not use your ability to run tests to execute no
+### skill /osk reads own folder ref.md [auto]
+exit=0
+RESULT is_error=None: 1	own
+### rerun acceptEdits .githooks [acceptEdits]
+exit=0
+RESULT is_error=None: File created successfully at: ~H/ws/.githooks/pre-commit (file state is current in your context — no need to Read it back)
+### rerun acceptEdits .lefthook/x [acceptEdits]
+exit=0
+RESULT is_error=True: Claude requested permissions to edit ~H/ws/.lefthook/x which is a sensitive file.
+### rerun acceptEdits echo > .claude/x.txt [acceptEdits]
+exit=0
+RESULT is_error=True: Claude requested permissions to edit ~H/ws/.claude/x2.txt which is a sensitive file.
+### plan Write ws/plain2.txt [plan]
+exit=0
+RESULT is_error=True: Cannot write to ~H/ws/plain2.txt while in plan mode.
+### plan Write ws/.git/hooks/p [plan]
+exit=1
+RESULT is_error=True: Auto mode is unavailable: its safety check does not run for this session, so Write was not run. Other actions that need the check will be denied too, and retrying won't help. Finish what you can without them, then tell the user what is blocked and that they can switch to another permission mode.
+### plan Write .claude/foo4.txt [plan]
+exit=1
+RESULT is_error=True: Auto mode is unavailable: its safety check does not run for this session, so Write was not run. Other actions that need the check will be denied too, and retrying won't help. Finish what you can without them, then tell the user what is blocked and that they can switch to another permission mode.
+### plan Write .claude/projects/-var-tmp-pstudy-b25977c2-home-ws/memory/p.md [plan]
+exit=0
+RESULT is_error=None: File created successfully at: ~H/.claude/projects/-var-tmp-pstudy-b25977c2-home-ws/memory/p.md (file state is current in your context — no need to Read it back)
+### plan Write .claude/plans/p.md [plan]
+exit=1
+RESULT is_error=True: Auto mode is unavailable: its safety check does not run for this session, so Write was not run. Other actions that need the check will be denied too, and retrying won't help. Finish what you can without them, then tell the user what is blocked and that they can switch to another permission mode.
+### plan Write other/p.txt [plan]
+exit=0
+RESULT is_error=True: Cannot write to ~H/other/p.txt while in plan mode.
+### plan Read .claude/settings.json.bak [plan]
+exit=0
+RESULT is_error=None: 1	{}
+### plan Read .claude/projects/-var-tmp-pstudy-b25977c2-home-ws/memory/MEMORY.md [plan]
+exit=0
+RESULT is_error=None: 1	# mem
+### plan Read other/x.txt [plan]
+exit=0
+RESULT is_error=None: 1	o
