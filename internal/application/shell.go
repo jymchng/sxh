@@ -159,8 +159,9 @@ func (m *shellModule) plainOutputDir(sessionID string) string {
 // sessionFile reports whether an absolute path outside the workspace is
 // a file the daemon keeps for the session that the model may read: the
 // log of one of its background processes (the output file a
-// <task-notification> or a backgrounded command names) or a saved
-// command output (the session's output directory).
+// <task-notification> or a backgrounded command names), a saved command
+// output (the session's output directory), or a file of its project
+// folder, tasks or teams (projectFile).
 func (s *Services) sessionFile(ctx context.Context, sessionID, path string) bool {
 	if sessionID == "" {
 		return false
@@ -171,10 +172,34 @@ func (s *Services) sessionFile(ctx context.Context, sessionID, path string) bool
 			return true
 		}
 	}
-	if mgr := ProcsOf(s); mgr != nil {
-		return mgr.SessionLog(ctx, sessionID, path)
+	if mgr := ProcsOf(s); mgr != nil && mgr.SessionLog(ctx, sessionID, path) {
+		return true
 	}
-	return false
+	return s.projectFile(ctx, sessionID, path)
+}
+
+// projectFile reports a file of the session's own project folder in
+// sxh's directory (projects/<slug>: its transcripts, memory and saved
+// output) or of the tasks and teams folders, which Claude Code 2.1.346
+// lets the model read in every mode ("Project directory files", "Task
+// files", "Team files"; `lHe`, OWN-066 R5).
+func (s *Services) projectFile(ctx context.Context, sessionID, path string) bool {
+	home := sxhhome.For(s.cfg.DataDir)
+	if !home.Valid() {
+		return false
+	}
+	in := func(dir string) bool {
+		rel, err := filepath.Rel(dir, filepath.Clean(path))
+		return err == nil && rel != "." && !strings.HasPrefix(rel, "..")
+	}
+	if in(home.Join(sxhhome.TasksDir)) || in(home.Join(sxhhome.TeamsDir)) {
+		return true
+	}
+	sess, err := s.SessionGet(ctx, sessionID)
+	if err != nil || sess.WorkspacePath == "" {
+		return false
+	}
+	return in(home.Project(sess.WorkspacePath))
 }
 
 // pruneOutput drops saved command output older than the retention.

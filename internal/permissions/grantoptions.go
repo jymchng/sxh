@@ -31,8 +31,10 @@ import (
 //   - any other tool: "Yes, and don't ask again for <name> commands in
 //     <cwd>" writes the tool's name there.
 //
-// A request on a protected or critical path, or a high-risk command, can
-// only be approved once.
+// A file edit of a protected path offers the settings-folder answer in a
+// .sxh folder, else the answers of any edit; a protected shell write, the
+// removal of a critical path or a high-risk command can only be approved
+// once.
 
 // Labels of the answers.
 const (
@@ -215,9 +217,16 @@ func GrantOptionsWith(q Query, rs RuleSet) []GrantOption {
 		return out
 	}
 	floor := floorOf(q)
-	once := floor != "" || riskOf(q, floor) == RiskHigh
+	// A protected-path file edit gets Claude Code 2.1.346's answers: the
+	// settings-folder answer in a .sxh folder, else those of any edit
+	// (the switch to accept edits, which keeps the protected path
+	// asking; outside the working directories the directory answer).
+	// Other protected or critical requests, and a high-risk command, are
+	// approved once.
+	once := criticalFloor(q) != "" || riskOf(q, floor) == RiskHigh || (floor != "" && !isFileEditTool(q.Tool))
 	shell := isShellTool(q.Effects)
 	if folder, home := settingsFolderOf(q); folder != "" && floor != "" && criticalFloor(q) == "" {
+		once = true
 		// Claude Code: "Yes, and allow Claude to edit files in this
 		// project's .claude folder for this session" (a session rule
 		// Edit(/.claude/**)), "in its ~/.claude folder" for the home's.

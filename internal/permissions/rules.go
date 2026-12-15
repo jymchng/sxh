@@ -222,11 +222,11 @@ type Query struct {
 	// PlanAuto: plan mode sends what it would ask about to the auto mode
 	// classifier (Claude Code's useAutoModeDuringPlan).
 	PlanAuto bool
-	// PlanFile is the session's plan file in plan mode ("" otherwise):
-	// Read, Write and Edit of it are allowed (planfile.go).
+	// PlanFile is the session's plan file: Read, Write and Edit of it are
+	// allowed in every mode (planfile.go).
 	PlanFile string
 	// MemoryDirs are the session's memory directories: Read, Write and
-	// Edit below them are allowed outside plan mode (planfile.go).
+	// Edit below them are allowed in every mode (planfile.go).
 	MemoryDirs []string
 	// MemoryAgentDir is the memory directory of a memory-agent session
 	// (auto-dream): a plain rm of its .md files is allowed
@@ -614,10 +614,6 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 	if why := daemonStateOf(q); why != "" {
 		return set(Deny, SourceProtected, "", why)
 	}
-	// The stored API keys: never read or written by a file tool.
-	if why := secretFileCall(q); why != "" {
-		return set(Deny, SourceProtected, "", why)
-	}
 
 	// 1. explicit deny, anywhere.
 	isDeny := func(r PolicyRule) bool { return r.Effect == Deny }
@@ -636,7 +632,7 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 		}
 	}
 
-	// Plan mode: the plan file is the one file the model writes.
+	// The session's plan file: the model's own, in every mode.
 	if planFileCall(q) {
 		return set(Allow, SourceMode, "", "plan file")
 	}
@@ -675,6 +671,12 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 				return set(Allow, r.Source, r.ID, "allowed by "+ruleLabel(r))
 			}
 			e, src, id, reason = Ask, SourceProtected, "", floor
+		}
+		// The protected-path check comes before the working-directory
+		// and default asks, as Claude Code's safety check does: its text
+		// is the ask's (an ask rule somebody wrote keeps its own).
+		if e == Ask && floor != "" && src != SourceProtected && id == "" {
+			src, reason = SourceProtected, floor
 		}
 		if e == Ask && q.Mode == ModeDontAsk {
 			if floor != "" {
@@ -716,8 +718,12 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 		return evaluateMCPSkill(q, rs, set, finish)
 	}
 
-	// 2. plan mode.
-	if q.Mode == ModePlan && mutates(q.Effects) {
+	// 2. plan mode. A file edit of a protected path asks first, as
+	// Claude Code 2.1.346's safety check comes before its plan-mode
+	// refusal (the classifier answers it when plan mode runs auto
+	// underneath).
+	planProtected := q.Mode == ModePlan && isFileEditTool(q.Tool) && floor != "" && criticalFloor(q) == ""
+	if q.Mode == ModePlan && mutates(q.Effects) && !planProtected {
 		readOnlyShell := isShellTool(q.Effects) && !hasClass(q.Effects, EffectClassWrite) && ReadOnlyShellCommand(q.Resource)
 		if !readOnlyShell {
 			return set(Deny, SourceMode, "", PlanDenyReason(q.Tool))
@@ -742,7 +748,7 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 
 	// The read block: the file tools refuse a read outside the working
 	// directories in every mode, unless an allow rule names the path.
-	if q.BlockOutsideReads && outsideRead(q) {
+	if q.BlockOutsideReads && outsideRead(q) && !userConfigRead(q) {
 		named := func(r PolicyRule) bool {
 			return r.Effect == Allow && r.ResourcePattern != "" && r.ResourcePattern != "*"
 		}
@@ -808,7 +814,8 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 			id = r.ID
 		}
 		// An ask the user did not write goes to the classifier in auto
-		// mode (never on a protected path: finish keeps Floor).
+		// mode, a protected-path ask included (Claude Code 2.1.346:
+		// classifierApprovable); never the removal of a critical path.
 		done := func(v Verdict) Verdict {
 			if !classifiable {
 				return v
@@ -823,7 +830,7 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 			// Reading outside the working directories stays the user's
 			// decision, as in Claude Code.
 			readOutside := outsidePath(q) && !mutates(q.Effects)
-			if v.Effect != Ask || v.Floor != "" || explicitAsk(r) {
+			if v.Effect != Ask || (v.Floor != "" && criticalFloor(q) != "") || explicitAsk(r) {
 				return v
 			}
 			switch {

@@ -437,19 +437,24 @@ func relToWorkingDir(dirs []string, p string) string {
 	return rel
 }
 
-// protectedFileOf returns why a file edit's path is protected ("" when
-// it is not), checking where its links land too.
+// protectedFileOf returns the protected path a file edit writes ("" when
+// none): its absolute path, or where its links land. Every component of
+// the absolute path counts (Claude Code 2.1.346 `Am`: a workspace below a
+// protected folder makes each write in it protected).
 func protectedFileOf(q Query) string {
 	if q.Path == nil {
-		r := q.Resource
-		if filepath.IsAbs(r) {
-			r = relToWorkingDir(workingDirs(q), r)
+		r := absResource(q.WorkspaceRoot, q.Resource)
+		if r == "" {
+			r = q.Resource
 		}
-		return ProtectedPath(r)
+		if ProtectedPath(r) != "" {
+			return r
+		}
+		return ""
 	}
 	for _, p := range pathSpellings(q) {
-		if why := ProtectedPath(relToWorkingDir(workingDirs(q), p)); why != "" {
-			return why
+		if ProtectedPath(p) != "" {
+			return p
 		}
 	}
 	return ""

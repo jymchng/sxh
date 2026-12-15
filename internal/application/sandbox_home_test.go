@@ -10,7 +10,7 @@ import (
 )
 
 // STORE-01: with the data directory in ~/.sxh, a sandboxed command still
-// cannot see the daemon's state (database, tokens, credentials,
+// cannot see the daemon's state (database, tokens,
 // conversations, memory), but it can read what the user configures and
 // installs there (skills, agents, commands, settings). A data directory
 // of its own is hidden whole.
@@ -35,12 +35,15 @@ func TestDaemonStatePathsKeepUserConfigVisible(t *testing.T) {
 		rel, _ := filepath.Rel(home, p)
 		hidden[rel] = true
 	}
-	for _, want := range []string{"projects", "artifacts", "memory", "session-env", "file-history", "worktrees", "sxh.db", "http.token", "mcp-oauth.json", ".credentials.json", "history.jsonl", ".sxh.json", "daemon.log", "credentials.json", "credentials-meta.json"} {
+	for _, want := range []string{"projects", "artifacts", "memory", "session-env", "file-history", "worktrees", "sxh.db", "http.token", "mcp-oauth.json", "history.jsonl", ".sxh.json", "daemon.log"} {
 		if !hidden[want] {
 			t.Errorf("%s is not hidden", want)
 		}
 	}
-	for _, visible := range []string{"skills", "agents", "commands", "plugins", "config.json", "settings.json", "tui.json"} {
+	// The stored credentials stay readable, as Claude Code's sandbox
+	// leaves ~/.claude/.credentials.json readable (OWN-066, owner
+	// decision 2026-12-15).
+	for _, visible := range []string{"skills", "agents", "commands", "plugins", "config.json", "settings.json", "tui.json", ".credentials.json", "credentials.json", "credentials-meta.json"} {
 		if hidden[visible] {
 			t.Errorf("%s is hidden", visible)
 		}
@@ -55,10 +58,7 @@ func TestDaemonStatePathsKeepUserConfigVisible(t *testing.T) {
 	dirs, files = daemonStatePaths(&cfg)
 	sort.Strings(dirs)
 	sort.Strings(files)
-	// The stored API keys of ~/.sxh stay hidden too (security review
-	// 2026-12-11, AUTH-08).
-	if len(dirs) != 1 || dirs[0] != other || len(files) != 2 ||
-		files[0] != filepath.Join(home, "credentials-meta.json") || files[1] != filepath.Join(home, "credentials.json") {
+	if len(dirs) != 1 || dirs[0] != other || len(files) != 0 {
 		t.Fatalf("own data directory: %v %v", dirs, files)
 	}
 }

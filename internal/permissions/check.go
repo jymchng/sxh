@@ -208,11 +208,11 @@ func (s *Service) evaluateRules(ctx context.Context, req tools.CheckRequest) (Qu
 				q.Mode = s.remoteMode(ctx, sess, q.Mode)
 			}
 			as := s.AutoSettingsFor(ctx, sess)
-			if q.Mode == ModePlan {
-				q.PlanFile = s.planFileOf(sess.ID)
-			} else {
-				q.MemoryDirs = s.memoryDirsOf(sess.ID)
-			}
+			// The plan file and the memory files are the model's own in
+			// every mode, plan mode included (Claude Code 2.1.346 `egt`,
+			// `lHe`; OWN-066 R4).
+			q.PlanFile = s.planFileOf(sess.ID)
+			q.MemoryDirs = s.memoryDirsOf(sess.ID)
 			q.MemoryAgentDir = s.memoryAgentDirOf(sess.ID)
 			if q.Mode == ModeAuto || q.Mode == ModePlan {
 				q.ClassifyAllShell = as.ClassifyAllShell
