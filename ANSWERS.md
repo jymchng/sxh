@@ -3,6 +3,13 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-15 (v0.1.95 released)
+
+- v0.1.95 is out: https://github.com/jymchng/sxh/releases/tag/v0.1.95 (10 files). CI passed on its first attempt before tagging.
+- OWN-069: `⎿  N skills available` and `⎿  N agent types available` hang directly under the prompt as in Claude Code (no blank row), also late, on wrapped prompts, in ctrl+o and after a resume; linear mode shows the row; the model-fallback line now comes back after a resume.
+- OWN-068: a Code Mode subagent's framing adds the end of Claude's message the user was answering (layout inferred).
+- Open, recorded in knowledge 14-tui.md: the model-fallback warning row can sort below later items; a skill added mid-turn shows under that turn's prompt. Not yet compared with Claude Code.
+
 ## 2026-12-15 (v0.1.94 released: Code Mode)
 
 - v0.1.94 is out with Code Mode (OWN-067): https://github.com/jymchng/sxh/releases/tag/v0.1.94 (10 files). Its first main ci failed on a test race unrelated to Code Mode (TestConfigChangeSkillsSource); the fix passed ci on its first attempt before tagging.

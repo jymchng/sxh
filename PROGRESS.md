@@ -4,7 +4,9 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
-## 2026-12-15 — v0.1.95 prepared (OWN-068, OWN-069)
+## 2026-12-15 — v0.1.95 released (OWN-068, OWN-069)
+
+- main ci 49622595289 (e56bfe92) passed on its first attempt; tag v0.1.95; release run 49625709343 passed with 10 assets.
 
 - Merged `worktree-agent-skillrowgap` (merge 59a9769b, OWN-069): skills and agent-types rows hang under the prompt as in Claude Code 2.1.341; stored `skills.announced`/`agents.announced` (feature `announced_rows`); resume replay fix (CONF-137); linear mode row. OWN-068 (merged earlier) is in this release too.
 - Merge checks: gofmt, vet, build; tests of extensions/module, application, server, tui/app (-timeout 30m), tui/transcript, linear, state, domain/event, codemode; ARCH-01; e2e TestSkillsAvailableRowUnderThePrompt: all pass.
