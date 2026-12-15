@@ -1173,3 +1173,10 @@ These parts differ:
   - the REPL prompt's title, which is the script's description.
 - **Dispatch wait.** The background lane dispatches a script still
   running after 20 s. Claude Code's value was not found.
+- **Subagent "what they were answering" block: layout inferred
+  (OWN-068).** The 2.1.346 bundle has the block's header text only in its
+  string table, not the code that builds it. sxh's best guess: when the
+  user's request passed on to a Code Mode subagent answered a message of
+  Claude's, the header and the end of that message (the last 1,000
+  characters, from a line break in their first half when there is one,
+  after `…`) follow the "what the user asked" block, before the task.

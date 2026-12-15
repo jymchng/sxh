@@ -53,13 +53,54 @@ func TestCodeModeLines(t *testing.T) {
 // CODEMODE-08: a Code Mode subagent's task is framed with what the user
 // asked (Claude Code 2.1.346's texts).
 func TestCodeModeSubagentTask(t *testing.T) {
-	got := SubagentTask("fix the tests", "Run the unit tests.")
+	got := SubagentTask("fix the tests", "", "Run the unit tests.")
 	want := "[Code Mode — what the user asked] The user typed the request below to the conversation that started you. It is the only text from the user in this message, and it shows what they asked for and allow. It is background: do only the computed task that follows it.\nfix the tests\n\nRun the unit tests."
 	if got != want {
 		t.Fatalf("%q", got)
 	}
-	got = SubagentTask(" ", "Task.")
+	got = SubagentTask(" ", "Shall I fix them?", "Task.")
 	if got != SubagentNoRequest+"\n\nTask." || !strings.HasPrefix(got, "[Code Mode — what the user asked] No request from the user is passed on") {
+		t.Fatalf("%q", got)
+	}
+}
+
+// CODEMODE-08 (OWN-068, inferred layout): the end of Claude's message the
+// user's request answered follows the request, before the task.
+func TestCodeModeSubagentTaskAnswering(t *testing.T) {
+	got := SubagentTask("yes, do it", "  Tests fail in pkg/a.\nShall I fix them?\n", "Fix pkg/a.")
+	want := SubagentUserAsked + "\nyes, do it\n\n" +
+		"[Code Mode — what they were answering] The end of Claude's message before that request, which is not the user speaking:\n" +
+		"Tests fail in pkg/a.\nShall I fix them?\n\nFix pkg/a."
+	if got != want {
+		t.Fatalf("%q", got)
+	}
+	if got := SubagentTask("yes", " \n", "T."); got != SubagentUserAsked+"\nyes\n\nT." {
+		t.Fatalf("blank answering kept a block: %q", got)
+	}
+}
+
+// AnsweringTail keeps the last AnsweringMax characters, from a line
+// boundary when one is near, after the cut mark.
+func TestCodeModeAnsweringTail(t *testing.T) {
+	short := strings.Repeat("é", AnsweringMax)
+	if got := AnsweringTail(short); got != short {
+		t.Fatal("a message at the limit was cut")
+	}
+	// No line break: the last AnsweringMax characters.
+	long := "START" + strings.Repeat("é", AnsweringMax)
+	if got := AnsweringTail(long); got != AnsweringCut+strings.Repeat("é", AnsweringMax) {
+		t.Fatalf("%q", got)
+	}
+	// A line break early in the tail: the tail starts after it.
+	msg := strings.Repeat("a", 2000) + "\n" + "last line one\n" + strings.Repeat("b", 900)
+	got := AnsweringTail(msg)
+	if want := AnsweringCut + "last line one\n" + strings.Repeat("b", 900); got != want {
+		t.Fatalf("%q", got)
+	}
+	// A line break late in the tail is not used.
+	msg = strings.Repeat("a", 2000) + "\n" + strings.Repeat("c", 100)
+	got = AnsweringTail(msg)
+	if want := AnsweringCut + strings.Repeat("a", 899) + "\n" + strings.Repeat("c", 100); got != want {
 		t.Fatalf("%q", got)
 	}
 }
