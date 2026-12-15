@@ -3,6 +3,17 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-15 (Code Mode study done; implementation started)
+
+**Owner:** start a study of Code Mode, then an implementation in sxh (switching it on, the REPL tool, permissions and hooks inside scripts, terminal display).
+
+- **Study merged** (b29729dd): docs/cc-parity/code-mode-2.1.346.md, knowledge area 23, captures in docs/cc-parity/captures/cc-2.1.346/code-mode/. A live script run was not possible: Claude Code refuses Code Mode behind the local stub (gateway reason), so the REPL behaviour comes from the bundle, embedded declarations, docs and changelog.
+- **Switching on:** `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1` (shell, user settings env, `--settings`; not project settings; `0` wins), a one-time caveats dialog, a start-up line, and about 20 refusal reasons.
+- **REPL tool:** the model sees only `REPL`; scripts run in one persistent sealed JS VM per session and call every tool as a global, plus `$`, `edit`, `write`, `file`, `log`; 30 s own-time default, 10 min wait cap; a background lane in auto/bypass.
+- **Permissions and hooks:** inner calls are checked and hooked under their own tool names; auto mode reviews a script once; "This code was NOT run…" when a hook changed the call.
+- **Terminal:** inner calls show as ordinary rows; the script is a collapsed Code row in ctrl+o only.
+- **Decisions O1–O7, provisional defaults (override any):** O1 any model; O2 drop gateway/account/HIPAA gates, keep an engine self-check; O3 no restart, per-session switch; O4 both lanes now; O5 goja; O6 desktop/SDK/OTel parts not applicable; O7 exact wording where known, own text elsewhere.
+
 ## 2026-12-15 (does sxh have Claude Code's Code Mode?)
 
 **Owner:** Can you tell me if sxh has Claude Code's "code mode"?
