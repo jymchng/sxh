@@ -19,6 +19,7 @@ the status in the same commit as the work that changes it.
 
 | ID | Date | Instruction | Status | Where |
 |---|---|---|---|---|
+| OWN-063 | 2026-12-15 | Fix: a user or project skill shows in `/skills` but is missing from the `/` command menu. Refresh the menu live, as Claude Code does. | in progress | worktree-agent-skillmenu |
 | OWN-062 | 2026-12-14 | /config "Always deliver in this session": Claude Code's rule, listed only while "Messages from your other sessions" is at its default. | done | config346 (8532690e) |
 | OWN-061 | 2026-12-14 | A `/reload-plugins` held back to protect the prompt cache changes nothing until it is released, as Claude Code does (sxh applied skills, commands, agents and hooks at once). | done | W3-E (b6a4f65e) |
 | OWN-060 | 2026-12-14 | `/config` deviates from Claude Code: fix it. Compare sxh's /config with Claude Code 2.1.346 live, row by row, and fix every difference that is not a recorded owner decision. | done | config346 (8532690e) |
