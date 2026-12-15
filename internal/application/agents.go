@@ -1399,6 +1399,15 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		m.joinTeam(ctx, team, child, def, req.Name, teamColor, model, planRequired)
 		input = teams.Envelope(teams.LeadName, "", req.Description, req.Prompt)
 	}
+	if cfg[ConfigCodeMode] == codemode.StateOn && !teammate && !fork && dream == nil {
+		// Code Mode (CODEMODE-08): the subagent reads what the user asked
+		// the parent conversation, framed as background.
+		asked := ""
+		if pt, err := m.s.repos.Turns.GetTx(ctx, m.s.db.SQL(), cc.TurnID); err == nil && pt.Metadata["source"] == SourceUser {
+			asked = pt.Input
+		}
+		input = codemode.SubagentTask(asked, input)
+	}
 	var blocks []string
 	if !teammate && !fork && dream == nil {
 		// Claude Code 2.1.346: a child that starts while other named

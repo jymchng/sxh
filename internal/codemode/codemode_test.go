@@ -1,6 +1,9 @@
 package codemode
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestCodeModeDecide(t *testing.T) {
 	on := Inputs{Shell: V("1"), Accepted: true, EngineOK: true, Interactive: true}
@@ -44,5 +47,19 @@ func TestCodeModeLines(t *testing.T) {
 	}
 	if v := StatusValue(StateOff, ReasonDeclined); v != "off · you chose not to turn it on" {
 		t.Fatal(v)
+	}
+}
+
+// CODEMODE-08: a Code Mode subagent's task is framed with what the user
+// asked (Claude Code 2.1.346's texts).
+func TestCodeModeSubagentTask(t *testing.T) {
+	got := SubagentTask("fix the tests", "Run the unit tests.")
+	want := "[Code Mode — what the user asked] The user typed the request below to the conversation that started you. It is the only text from the user in this message, and it shows what they asked for and allow. It is background: do only the computed task that follows it.\nfix the tests\n\nRun the unit tests."
+	if got != want {
+		t.Fatalf("%q", got)
+	}
+	got = SubagentTask(" ", "Task.")
+	if got != SubagentNoRequest+"\n\nTask." || !strings.HasPrefix(got, "[Code Mode — what the user asked] No request from the user is passed on") {
+		t.Fatalf("%q", got)
 	}
 }

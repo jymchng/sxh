@@ -7009,10 +7009,10 @@
     "tests": "internal/codemode/repl: TestCodeModeVMOwnTimeStopsAndTimersCleared, TestCodeModeVMArgumentChecks, TestCodeModeOutputText"
   },
   "CODEMODE-08": {
-    "impl": "internal/application/codemode.go filter, section; internal/codemode/repl/prompt.go Prompt; internal/codemode/repl/globals.d.ts; internal/runtime/agent/loop.go assemble (tool pool)",
-    "notes": "",
+    "impl": "internal/application/codemode.go filter, section; internal/codemode/repl/prompt.go Prompt; internal/codemode/repl/globals.d.ts; internal/runtime/agent/loop.go assemble (tool pool); internal/application/agents.go spawn (subagentCodeMode, SubagentTask)",
+    "notes": "The \"[Code Mode — what they were answering]\" block is not added (its layout is not known).",
     "status": "done",
-    "tests": "tests/tui: TestCodeModeScriptRows"
+    "tests": "internal/application: TestSubagentCodeMode; internal/codemode: TestCodeModeSubagentTask; tests/tui: TestCodeModeScriptRows, TestLiveCodeMode (live)"
   },
   "CODEMODE-09": {
     "impl": "internal/runtime/agent/nested.go nestedRunner; internal/runtime/agent/loop.go runToolChanged; internal/permissions/codemode.go evaluateRepl; internal/permissions/rules.go Evaluate; internal/tui/dialogs/permission.go describe (REPL)",
@@ -7045,10 +7045,10 @@
     "tests": "internal/codemode/repl: TestCodeModeVMAsyncLane; tests/tui: TestCodeModeBackgroundLane"
   },
   "CODEMODE-14": {
-    "impl": "internal/application/codemode.go store (code_mode keys), realm (VM lost); internal/runtime/agent/history.go, resume.go (IsInnerItem)",
+    "impl": "internal/application/codemode.go store (code_mode keys), realm (VM lost); internal/runtime/agent/history.go, resume.go (IsInnerItem); internal/application/codemode.go Recover (code-mode-pending.json, lost events)",
     "notes": "",
     "status": "done",
-    "tests": "internal/runtime/agent: TestNestedCallTakesTheToolPath; tests/tui: TestCodeModeResumeWithoutCodeMode"
+    "tests": "internal/runtime/agent: TestNestedCallTakesTheToolPath; tests/tui: TestCodeModeResumeWithoutCodeMode, TestCodeModeLostAfterDaemonRestart"
   },
   "CODEMODE-15": {
     "impl": "internal/server/routes_codemode.go; internal/protocol/methods/codemode.go; internal/domain/event/codemode.go; docs/protocol/code-mode.md",
