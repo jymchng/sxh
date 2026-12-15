@@ -58,6 +58,13 @@ type Header struct {
 	//	⚠ Safe mode: all customizations are off (SXH.md, skills, plugins, hooks, MCP, agents, and more)
 	//	  Restart without --safe-mode to turn customizations back on
 	SafeMode string
+	// CodeMode is Code Mode's start-up line (CODEMODE-03): "Code Mode
+	// (experimental) is on · …", or with CodeModeWarning the ⚠ line
+	// "Code Mode (experimental) isn't available: <reason>. Starting with
+	// the ordinary tools." in the warning colour, wrapped with a
+	// two-space hanging indent, above the other start-up notices.
+	CodeMode        string
+	CodeModeWarning bool
 	// AutoModeNotice adds Claude Code 2.1.339's auto-mode notice under
 	// the header (shown once per install; AutoModeNoticeLines).
 	AutoModeNotice bool

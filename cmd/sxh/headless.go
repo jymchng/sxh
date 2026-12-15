@@ -266,6 +266,9 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 	if code := applySessionFlags(ctx, link, caps, sid, o); code != 0 {
 		return code
 	}
+	// Code Mode: -p gets it only after its opt-in was accepted in the
+	// terminal (CODEMODE-01).
+	_, _ = codeModeStart(ctx, link, caps, sid, false, false, nil, os.Stderr)
 	if o.initOnly {
 		return exitOK // --init-only: the Setup and SessionStart hooks ran
 	}

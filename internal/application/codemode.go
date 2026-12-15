@@ -143,6 +143,8 @@ type CodeModeRequest struct {
 	// Interactive: a person sits at the client (the opt-in can be
 	// asked).
 	Interactive bool
+	// Background: a background job (sxh --bg).
+	Background bool
 	// Answer is the person's answer to the opt-in: "accept" or
 	// "decline" ("" when not asked).
 	Answer string
@@ -206,6 +208,7 @@ func (s *Services) SessionCodeMode(ctx context.Context, req CodeModeRequest) (Co
 	in.User, in.Project, in.Flag, in.Managed = codeModeLayers(snap)
 	in.ToolsLeaveOut = m.toolsLeaveOut(ctx, sess.ID)
 	in.Declined = req.Answer == "decline"
+	in.Background = req.Background
 	in.Accepted = codeModeAccepted(home)
 	in.EngineOK = true
 	if in.Shell.Set || in.User.Set || in.Flag.Set || in.Managed.Set {

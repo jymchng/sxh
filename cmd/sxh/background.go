@@ -50,6 +50,8 @@ func background(ctx context.Context, link daemonlink.Link, caps daemonlink.Capab
 	if code := applySessionFlags(ctx, link, caps, sid, o); code != 0 {
 		return code
 	}
+	// Code Mode is not offered to background jobs (CODEMODE-01).
+	_, _ = codeModeStart(ctx, link, caps, sid, false, true, nil, stderr)
 	// Session config background drives the worktree.bgIsolation guard
 	// (feature session_background); an older daemon goes without it.
 	if caps.Features["session_background"] {
