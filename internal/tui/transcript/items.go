@@ -542,6 +542,24 @@ func reasoningDuration(it *state.Item) (time.Duration, bool) {
 // "∷ <text>" notice row.
 const LevelGlyphNotice = "glyph_notice"
 
+// LevelAttached is the level of a dim "⎿  …" system row that hangs
+// under the row before it with no blank row between them, as Claude Code
+// 2.1.341 draws "⎿  1 agent type available" and "⎿  2 skills
+// available" right under the prompt (captures cc-2.1.341/slash-a-l
+// add-dir-skills.txt, skill-invocation/13-queued-done.txt).
+const LevelAttached = "attached"
+
+// attachedRow reports a system item drawn as a LevelAttached row.
+func attachedRow(it *state.Item) bool {
+	if it == nil || it.Type != state.ItemSystem {
+		return false
+	}
+	var lv struct {
+		Level string `json:"level"`
+	}
+	return json.Unmarshal(it.Content, &lv) == nil && lv.Level == LevelAttached
+}
+
 // renderSystem renders a system item as dim text indented 2.
 func renderSystem(it *state.Item, c RenderCtx) []string {
 	var lv struct {
