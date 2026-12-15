@@ -204,6 +204,16 @@ func (m *Module) sessionCommands(ctx context.Context, sessionID string) ([]exten
 	return out, nil
 }
 
+// invocableNow reports whether the user may run a command now: a skill
+// with paths only once a file of the session matching them brought it
+// in. Claude Code 2.1.337 keeps such a skill out of its commands until
+// then ("N conditional skills stored (activated when matching files are
+// touched)"); 2.1.346, live: not in the "/" menu nor /skills, and typed
+// it answers "Unknown command: /<name>" (captures cc-2.1.346/skill-watch).
+func (m *Module) invocableNow(sessionID string, e invocable) bool {
+	return e.skill == nil || isBundled(*e.skill) || m.skillOffered(sessionID, *e.skill)
+}
+
 // CommandsList implements commands.list.
 func (m *Module) CommandsList(ctx context.Context, sessionID string) (dto.CommandsListResult, error) {
 	snap, err := m.view(ctx, sessionID, false)
@@ -220,6 +230,9 @@ func (m *Module) CommandsList(ctx context.Context, sessionID string) (dto.Comman
 	}
 	list, probs := m.invocables(snap)
 	for _, e := range list {
+		if !m.invocableNow(sessionID, e) {
+			continue // a paths skill no file of the session brought in
+		}
 		if snap.reduced == application.ReducedBare && e.info.Plugin == "" && (e.info.Scope == "user" || e.info.Scope == "project") {
 			e.info.Unlisted = true
 		}
@@ -235,7 +248,7 @@ func (m *Module) CommandsList(ctx context.Context, sessionID string) (dto.Comman
 		taken[c.Name] = true
 	}
 	for _, s := range snap.skills {
-		if !s.UserInvocable && s.Override != extensions.OverrideOff && !taken[s.Name] {
+		if !s.UserInvocable && s.Override != extensions.OverrideOff && !taken[s.Name] && m.skillOffered(sessionID, s) {
 			res.ModelOnly = append(res.ModelOnly, dto.CommandInfo{Name: s.Name, Kind: string(extensions.KindSkill),
 				Description: s.Description, Scope: string(s.Scope), Source: s.Source, Plugin: pluginOf(s.Source)})
 			taken[s.Name] = true
@@ -316,6 +329,7 @@ func (m *Module) renderOne(ctx context.Context, sessionID, name, arguments strin
 		return dto.CommandRender{}, notFound("command %q (extensions are off for this session)", name)
 	}
 	list, _ := m.invocables(snap)
+	list = slices.DeleteFunc(list, func(e invocable) bool { return !m.invocableNow(sessionID, e) })
 	var e *invocable
 	for i := range list {
 		if list[i].info.Name == name {

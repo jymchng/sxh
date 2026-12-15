@@ -26,24 +26,28 @@ import (
 
 // nestedInPlay records the nested skill folders a touched file brings
 // into a session.
-func (m *Module) nestedInPlay(sessionID, workspace, path string) {
+// It reports whether a folder joined.
+func (m *Module) nestedInPlay(sessionID, workspace, path string) bool {
 	if sessionID == "" {
-		return
+		return false
 	}
 	dirs := extensions.NestedSkillDirs(workspace, path)
 	if len(dirs) == 0 {
-		return
+		return false
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.nestedSkills == nil {
 		m.nestedSkills = map[string][]string{}
 	}
+	joined := false
 	for _, d := range dirs {
 		if !slices.Contains(m.nestedSkills[sessionID], d) {
 			m.nestedSkills[sessionID] = append(m.nestedSkills[sessionID], d)
+			joined = true
 		}
 	}
+	return joined
 }
 
 // sessionDirs lists a session's additional directories, then the
