@@ -4,6 +4,20 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-15 — v0.1.93 in release (OWN-066: approvals and protected paths as Claude Code)
+
+- Merged `worktree-agent-skillprompt` (11 commits, merge 051bcf5a). It implements R1–R10 of docs/cc-parity/protected-paths-2.1.346.md with the owner's decisions:
+  - Claude Code's protected names, checked on every path component without case;
+  - auto mode leaves protected writes to the classifier;
+  - Claude Code's prompt texts, with no "High risk" label for protected writes;
+  - the plan file and memory allowed in every mode, plus Claude Code's read exemptions;
+  - file-history, sessions and ~/.sxh.json ask instead of being refused;
+  - the AUTH-08 read guard removed (key files are ordinary outside reads; writes refused);
+  - the sandbox list as Claude Code's.
+  - The skill script false alarm is gone; its cases are kept as tests.
+- Remaining documented differences: writes to the daemon's socket, runtime folder, pid, log, http.token, database, shell snapshots, session-env and procs stay refused (they have no Claude Code equivalent); the sandbox's empty `.sxh` mount; "High risk" kept for high-risk commands and critical removals.
+- Merge checks: gofmt clean, build and vet pass. permissions, tui/dialogs, application (targeted), tui/app (targeted) and the pkg/client boundary tests pass. internal/runtimedir TestResolveFallsBackFromRootOwnedXDGRuntimeDir fails on this machine also before the merge (2465a589) and passed in ci for v0.1.92: local environment.
+
 ## 2026-12-15 — v0.1.92 (OWN-064 merged; OWN-065 study merged; OWN-066 in flight)
 
 - Released v0.1.92. The first main ci (49525314517, c9c64d16) failed: TestSourceNamesHaveAliases (no SXH_ alias for CLAUDE_CODE_AUTOMOUNT_ROOTS) and TestSettingsMainThreadAgent (it wrote an agent after the folder was read; agents are now held as in Claude Code). Fixed in 2652b788; ci 49528343614 passed on its first attempt; release run 49530460879 published all 10 files.
