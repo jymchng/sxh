@@ -221,11 +221,14 @@ func TestOutputStyleListConfigureAndPromptInjection(t *testing.T) {
 	if n := latestSystem(req); !strings.Contains(n, "# Output Style: Terse\nAnswer in TERSE-MARKER style.") || !strings.Contains(n, "Terse output style is active.") {
 		t.Fatalf("project style notice:\n%s", n)
 	}
+	// Claude Code 2.1.346 keeps the output styles as first read for the
+	// life of its process (outputStyleDirStyles): an edited style file is
+	// not read again while the workspace has sessions (OWN-064).
 	writeFile(t, ws, ".sxh/output-styles/terse.md", "---\nname: Terse\nkeep-coding-instructions: true\n---\nAnswer in TERSE2-MARKER style.\n")
 	submitAndWait(t, d, c, sid, "hello once more", "COMPLETED")
 	req = lastRequest(t, d)
-	if n := latestSystem(req); !strings.Contains(n, "# Output Style: Terse\nAnswer in TERSE2-MARKER style.") || !strings.Contains(req.System, ccprompt.OpeningOutputStyle) {
-		t.Fatalf("an edited style is announced again:\n%s", n)
+	if n := strings.Join(systemTexts(req), "\n"); strings.Contains(n, "TERSE2-MARKER") || !strings.Contains(req.System, ccprompt.OpeningOutputStyle) {
+		t.Fatalf("an edited style file was read again:\n%s", n)
 	}
 	if l, _ := c.OutputStyleList(ctx, sid); l.Current != "Terse" {
 		t.Fatalf("current = %q", l.Current)
@@ -250,6 +253,17 @@ func TestOutputStyleListConfigureAndPromptInjection(t *testing.T) {
 	if req = lastRequest(t, d); !strings.Contains(req.System, ccprompt.OpeningDefault) {
 		t.Fatalf("snapshot off: the opening line did not follow the cleared style:\n%.200s", req.System)
 	}
+}
+
+// systemTexts are the texts of a request's system messages.
+func systemTexts(req providers.Request) []string {
+	var out []string
+	for _, m := range req.Messages {
+		if m.Role == providers.RoleSystem {
+			out = append(out, m.Text())
+		}
+	}
+	return out
 }
 
 // latestSystem is the last system message of a request: the notices of
