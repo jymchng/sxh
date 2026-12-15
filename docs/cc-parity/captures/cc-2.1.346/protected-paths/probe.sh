@@ -7,7 +7,7 @@ cd ${PROBE_CWD:-/var/tmp/pstudy-b25977c2/home/ws}
 env -i HOME=/var/tmp/pstudy-b25977c2/home PATH=/usr/local/bin:/usr/bin:/bin TERM=xterm-256color TMPDIR=/var/tmp/pstudy-b25977c2/tmp CLAUDE_CODE_TMPDIR=/var/tmp/pstudy-b25977c2/tmp \
   ANTHROPIC_BASE_URL=http://127.0.0.1:${PORT:-48731} ANTHROPIC_API_KEY=sk-ant-dummy-000000000000 \
   DISABLE_AUTOUPDATER=1 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 $PROBE_ENV \
-  timeout 90 claude -p "PROBE $P" --permission-mode $MODE --output-format json "$@" > $J/out.json 2>$J/err.txt
+  timeout 90 claude -p "${RAW:-PROBE $P}" --permission-mode $MODE --output-format json "$@" > $J/out.json 2>$J/err.txt
 echo "exit=$?"
 python3 -I -c "
 import json,sys

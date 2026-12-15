@@ -10,6 +10,7 @@ import json, sys, http.server, threading
 PORT = int(sys.argv[1])
 LOG = sys.argv[2]
 lock = threading.Lock()
+COUNTER = 0
 
 
 def text_of(content):
@@ -23,11 +24,11 @@ def text_of(content):
 
 
 def find_probe(msgs):
-    for m in msgs:
+    for m in reversed(msgs):
         if m.get('role') != 'user':
             continue
         t = text_of(m.get('content'))
-        for line in t.splitlines():
+        for line in reversed(t.splitlines()):
             if line.startswith('PROBE '):
                 return json.loads(line[6:])
     return None
@@ -52,19 +53,26 @@ class H(http.server.BaseHTTPRequestHandler):
         if 'count_tokens' in self.path:
             return self.send_json({'input_tokens': 10})
         msgs = body.get('messages', [])
+        with lock, open(LOG + '.req', 'a') as f:
+            f.write(json.dumps([[m.get('role'), [ (b.get('type'), (b.get('text') or '')[:60]) for b in (m.get('content') if isinstance(m.get('content'), list) else [{'type':'str','text':m.get('content')}]) if isinstance(b, dict)]] for m in msgs[-3:]]) + '\n')
         last = msgs[-1] if msgs else {}
         results = []
         if isinstance(last.get('content'), list):
             results = [b for b in last['content'] if isinstance(b, dict) and b.get('type') == 'tool_result']
         probe = find_probe(msgs)
-        if results:
+        nprobe = sum(1 for m in msgs if m.get('role') == 'user' for l in text_of(m.get('content')).splitlines() if l.startswith('PROBE '))
+        nuse = sum(1 for m in msgs if m.get('role') == 'assistant' and isinstance(m.get('content'), list) for b in m['content'] if isinstance(b, dict) and b.get('type') == 'tool_use')
+        fresh = nprobe > nuse
+        if results and not fresh:
             with lock, open(LOG, 'a') as f:
                 for r in results:
                     f.write(json.dumps({'probe': probe, 'result': r}) + '\n')
             blocks = [{'type': 'text', 'text': 'done'}]
             stop = 'end_turn'
         elif probe is not None and body.get('tools'):
-            blocks = [{'type': 'tool_use', 'id': 'toolu_probe01', 'name': probe['name'], 'input': probe['input']}]
+            global COUNTER
+            COUNTER += 1
+            blocks = [{'type': 'tool_use', 'id': 'toolu_probe%02d' % COUNTER, 'name': probe['name'], 'input': probe['input']}]
             stop = 'tool_use'
         else:
             blocks = [{'type': 'text', 'text': 'ok'}]
