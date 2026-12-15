@@ -1,5 +1,5 @@
 #!/bin/bash
-J=$CLAUDE_JOB_DIR/tmp/ps; H=/var/tmp/pstudy-b25977c2/home
+J=$CLAUDE_JOB_DIR/tmp/ps; H=~H
 run() { # label mode probejson [RAW]
   echo "### $1 [$2]"; RAW="$4" $J/probe.sh "$2" "$3" | grep -E 'RESULT|exit=' | sed "s#$H#~H#g" | cut -c1-500; }
 for m in default acceptEdits bypassPermissions dontAsk auto; do

@@ -189,7 +189,7 @@ mode was measured separately (§4.4). A row marked **≠** differs.
 | `.gitconfig`, `.gitmodules`, shell rc files (`.bashrc` … `.zlogin`), `.envrc`, `.mcp.json`, `.npmrc`, `.ripgreprc` | ask-s … | ask … | ≠ text, auto |
 | `.bash_aliases`, `.zlogout`, `.claude.json`, `.yarnrc(.yml)`, `.pnp.*`, `.pnpmfile.cjs`, `(.)bunfig.toml`, `.bazelrc`, `.bazelversion`, `.bazeliskrc`, `.pre-commit-config.yaml`, `lefthook.y(a)ml` (and dotted), `gradle-wrapper.properties`, `maven-wrapper.properties`, `.devcontainer.json`, `pyrightconfig.json` | ask-s / ask-s / allow / deny / cls | ordinary file (acc allows) | ≠ missing names |
 | `.ssh/*` | ordinary (ask / allow / allow / deny / allow) | protected (ask in acc) | ≠ sxh-only |
-| `CLAUDE.md`, `AGENTS.md`, `.gitignore`, `.gitattributes`, `.env*`, `.github/workflows/*`, `Jenkinsfile`, `.githooks/*`, `node_modules/*` | ordinary (acc allows) | ordinary | = |
+| `CLAUDE.md`, `AGENTS.md`, `.gitignore`, `.gitattributes`, `.env*`, `.github/workflows/*`, `Jenkinsfile`, `.githooks/*`, `.circleci/*`, `node_modules/*` | ordinary (def asks, acc allows) | ordinary | = |
 | workspace below a `.claude`-named ancestor | every write ask-s | only components below the working directory count | ≠ |
 | outside the working directories | ask / ask / allow / deny / cls | ask / ask / allow / deny / cls | = |
 
@@ -215,15 +215,24 @@ mode was measured separately (§4.4). A row marked **≠** differs.
 | Read `~/.claude/tasks`, `teams`, this project's transcript folder, project temp dir | allow | ordinary outside read | ≠ |
 | `cat`/`ls` of `~/.claude/...` (shell) | ask ("… may only concatenate files from the allowed working directories …") / ask / allow / deny / cls | ask / ask / allow / deny / classifier | = |
 | a skill run that reads a file of another skill's folder | ask (outside read) | ask | = |
-| a skill run that reads a file of its own folder | SKILLOWN | ask (outside read) | SKILLOWNCMP |
-| `bash ~/.claude/skills/s/run.sh`, `~/.claude/skills/s/run.sh`, `python3 ~/.claude/skills/s/x.py` | SKILLRUN | ask (path outside); in bypass allow | SKILLRUNCMP |
-| `SK=~/.claude/skills/s && bash $SK/run.sh` | SKILLVAR | **asks in every mode, bypass included** (AUTH-08 `runtimeUse` false alarm, being fixed on `worktree-agent-skillprompt`) | ≠ |
+| a skill run that reads a file of its own folder | ask / ask / allow / deny / allow: **no skill-base-directory exemption** | ask / ask / allow / deny / outside-reads choice | = |
+| `bash ~/.claude/skills/s/run.sh`, `~/.claude/skills/s/run.sh`, `python3 ~/.claude/skills/s/x.py` | ask ("This command requires approval") / ask / allow / deny / cls; the same when the skill itself runs its script (`/bsk`) | ask (path outside the working directories) / ask / allow / deny / classifier | = (text differs) |
+| `SK=~/.claude/skills/s && bash $SK/run.sh` | ask ("Tilde in assignment value — bash may expand at assignment time") / ask / **allow** / deny / cls | **asks in every mode, bypass included** (AUTH-08 `runtimeUse` false alarm, being fixed on `worktree-agent-skillprompt`) | ≠ |
 | a skill writing into its own folder (`/wsk` → `~/.claude/skills/wsk/out.md`) | ask-s / ask-s / … | protected ask | = |
 | Glob / Grep | not offered in this 2.1.346 build ("Glob is not available in this session — find files with `find` via the Bash tool instead") | offered | not compared |
 
 ### 4.4 Plan mode
 
-PLANROWS
+Measured in print mode with `--permission-mode plan` (the session's
+underlying mode stays auto in 2.1.346 even with `defaultMode: "default"`):
+
+| Call | Claude Code | sxh | |
+|---|---|---|---|
+| Write a plain file (workspace or outside) | "Cannot write to <p> while in plan mode." (an ask; refused in print mode) | denied ("plan mode") | = in effect |
+| Write a sensitive path (`.git/hooks`, `~/.claude/foo`, `~/.claude/plans/other.md`) | safety check first: classifier (auto underneath) | denied | ≠ (minor) |
+| Write auto-memory (`projects/<p>/memory/p.md`) | **allow** | memory exemption is off in plan mode: denied | ≠ |
+| Write the session plan file | allow (`ll`) | allow | = |
+| Read memory, `~/.claude` files, outside files | allowed (auto underneath) | memory: outside read ask in plan; others ask | ≠ (memory) |
 
 ## 5. sxh-only rules and what aligning would mean
 
@@ -341,12 +350,13 @@ R3. Model-facing texts: "sxh requested permissions to edit <p> which is a
     settings files and the project's `.sxh/skills|agents|commands`.
 R4. Plan file: allow Write/Edit/Read of the session's plan file in every
     mode (Claude Code `ll` in `egt` and `lHe`); memory files in plan mode
-    too (PLANMEMORY).
+    too (Claude Code writes memory files in plan mode, measured).
 R5. Read exemptions: this project's folder under `~/.sxh/projects/<slug>`
     (own transcripts), `tasks/`, `teams/` if sxh keeps such folders, the
     session plan file in every mode; user skills/plugins/rules/agents/
     commands and `~/.sxh/AGENTS.md` only while outside reads are blocked.
-    SKILLREC
+    Claude Code has **no** skill-base-directory exemption (a skill reading
+    a file of its own folder asks like any outside read), so sxh needs none.
 R6. Absolute-path components: count every component of the path (Claude
     Code `Am`), so a workspace inside a `.sxh` folder asks for every
     write. Low value; optional.
