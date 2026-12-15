@@ -160,3 +160,37 @@ func TestCodeModeHookBlocksInnerCall(t *testing.T) {
 		}
 	})
 }
+
+// CODEMODE-13: in bypass permissions mode a long script is dispatched:
+// the call returns "(dispatched #1)", /tasks lists the script while it
+// runs, and its outcome arrives as a repl-eval event that starts a turn.
+func TestCodeModeBackgroundLane(t *testing.T) {
+	atSizes(t, []size{normal}, func(t *testing.T, sz size) {
+		if !harness.FakeScriptsSupported() {
+			t.Skip("this checkout's fake provider has no JSON scripts")
+		}
+		f := newFixture(t, harness.DaemonOptions{Provider: harness.FakeScript(codeModeScript),
+			Env:          []string{"SXH_CODE_MODE_DISPATCH_MS=300"},
+			Config:       map[string]any{"daemon": map[string]any{"permissions": map[string]any{"allowBypass": true}}},
+			UserSettings: map[string]any{"skipDangerousModePermissionPrompt": true, "sxhTui": map[string]any{"motion": "off"}, "theme": "dark"}})
+		f.env = append(f.env, "SXH_EXPERIMENTAL_CODE_MODE=1")
+		term := f.open(sz, "--permission-mode", "bypassPermissions")
+		term.WaitFor("Yes, turn on Code Mode")
+		term.Send(harness.KeyEnter)
+		waitReady(term)
+		submit(term, "e2e bg")
+		term.WaitFor("Bg-dispatched-marker.")
+		submit(term, "/tasks")
+		s := term.WaitFor("Wait in the background")
+		term.Checkpoint("tasks-script")
+		if !s.ContainsFlat("#1 Wait in the background") {
+			t.Fatalf("/tasks:\n%s", s.Framed())
+		}
+		term.Send(harness.KeyEsc)
+		term.WaitFor(harness.Not("#1 Wait in the background"))
+		term.WaitFor("Bg-event-marker.")
+		term.Send(harness.KeyCtrlO)
+		s = term.WaitFor("(dispatched #1)")
+		term.Checkpoint("dispatched")
+	})
+}

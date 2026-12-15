@@ -103,6 +103,44 @@
           ]
         }
       ]
+    },
+    {
+      "name": "bg",
+      "match": "^e2e bg",
+      "steps": [
+        {
+          "text": [
+            "Dispatching."
+          ],
+          "tool_calls": [
+            {
+              "id": "call_bg",
+              "name": "REPL",
+              "args": {
+                "description": "Wait in the background",
+                "code": "await sleep(4000)\nlog('bg-done')\n'bg-result'"
+              }
+            }
+          ]
+        },
+        {
+          "text": [
+            "Bg-dispatched-marker."
+          ]
+        }
+      ]
+    },
+    {
+      "name": "bg-event",
+      "match": "repl-eval",
+      "steps": [
+        {
+          "text": [
+            "Bg-event-marker."
+          ]
+        }
+      ],
+      "then": "repeat_last"
     }
   ],
   "on_exhausted": "echo"

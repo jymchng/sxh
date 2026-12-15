@@ -7,12 +7,14 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/codemode"
 	"github.com/sxh-io/sxh/internal/codemode/repl"
+	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/settings"
@@ -53,6 +55,15 @@ const (
 // codeModeDispatchWait is how long a background-lane REPL call waits for
 // its script before it answers with a receipt.
 var codeModeDispatchWait = 20 * time.Second
+
+// dispatchWait is the dispatch wait, SXH_CODE_MODE_DISPATCH_MS when set
+// (tests).
+func dispatchWait() time.Duration {
+	if v, err := strconv.Atoi(os.Getenv("SXH_CODE_MODE_DISPATCH_MS")); err == nil && v > 0 {
+		return time.Duration(v) * time.Millisecond
+	}
+	return codeModeDispatchWait
+}
 
 func init() {
 	RegisterModule(CodeModeModuleName, func() Module { return &codeModeModule{} })
@@ -508,7 +519,7 @@ func (t *replTool) Execute(ctx context.Context, raw json.RawMessage) (tools.Resu
 	}
 	opts := repl.Options{Code: in.Code, Description: in.Description, TimeoutMs: in.Timeout, Host: h}
 	if h.async {
-		opts.Async, opts.DispatchWait = true, codeModeDispatchWait
+		opts.Async, opts.DispatchWait = true, dispatchWait()
 		opts.WallCap = codemode.BackgroundCapHours * time.Hour
 		sid := cc.SessionID
 		opts.OnSettle = func(out codemode.Output) { t.m.settled(sid, out) }
@@ -521,7 +532,11 @@ func (t *replTool) Execute(ctx context.Context, raw json.RawMessage) (tools.Resu
 		}
 		t.m.pending[cc.SessionID][out.Eval] = true
 		t.m.mu.Unlock()
-		out.Notes = append(out.Notes, codemode.DispatchedNote)
+		// The script runs on: /tasks lists it until it ends.
+		_ = t.m.s.events.Durable(context.WithoutCancel(ctx), cc.SessionID, event.CodeModeScript, map[string]any{
+			"eval": out.Eval, "state": "running", "description": in.Description, "snippet": scriptSnippet(in),
+			"call_id": cc.CallID, "turn_id": cc.TurnID,
+		})
 	}
 	if lost {
 		out.Notes = append([]string{codemode.VMLost}, out.Notes...)
@@ -587,6 +602,14 @@ func (m *codeModeModule) writeUncut(cc tools.CallContext, out codemode.Output) s
 	return path
 }
 
+func scriptSnippet(in replInput) string {
+	t := strings.Join(strings.Fields(in.Code), " ")
+	if r := []rune(t); len(r) > 80 {
+		t = string(r[:80]) + "…"
+	}
+	return t
+}
+
 // settled delivers the outcome of a background script.
 func (m *codeModeModule) settled(sessionID string, out codemode.Output) {
 	m.mu.Lock()
@@ -594,6 +617,16 @@ func (m *codeModeModule) settled(sessionID string, out codemode.Output) {
 		delete(p, out.Eval)
 	}
 	m.mu.Unlock()
+	outcome := "completed"
+	switch {
+	case out.Cancelled != "":
+		outcome = "stopped"
+	case out.Error != "":
+		outcome = "failed"
+	}
+	_ = m.s.events.Durable(context.Background(), sessionID, event.CodeModeScript, map[string]any{
+		"eval": out.Eval, "state": "ended", "outcome": outcome,
+	})
 	go func() {
 		if _, err := m.s.deliverNotice(context.Background(), sessionID, out.EventText(), SourceSubagent, map[string]string{
 			MetaTrigger: TriggerTaskNotification, "code_mode_eval": fmt.Sprint(out.Eval),
