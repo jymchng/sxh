@@ -52,6 +52,9 @@ type SkillList struct {
 	kit.State
 	Skills   []Skill       `json:"skills"`
 	Problems []kit.Problem `json:"problems"`
+	// NestedWithheld: the project's subfolder skills were not loaded
+	// because the Bash sandbox has been on (skills.list).
+	NestedWithheld bool `json:"nested_withheld"`
 }
 
 // Arg is one argument of an MCP prompt.
@@ -316,7 +319,11 @@ func (d *Dialog) notes(env dialogs.Env, w int) []string {
 	skills := d.data.Skills.Skills
 	state := kit.StateNotes(env, w, d.data.Skills.State, "project skills", "")
 	if len(skills) == 0 {
-		return append([]string{"  No skills yet", "  " + kit.Dim(env, "Create skills in .sxh/skills/ or ~/.sxh/skills/")}, state...)
+		out := append([]string{"  No skills yet", "  " + kit.Dim(env, "Create skills in .sxh/skills/ or ~/.sxh/skills/")}, state...)
+		if d.data.Skills.NestedWithheld {
+			out = append(append(out, ""), kit.Para(env, nestedWithheldNote, w, 2, theme.Subtle)...)
+		}
+		return out
 	}
 	out := state
 	if q := d.Query(); q != "" && len(d.list()) == 0 {
@@ -339,8 +346,15 @@ func (d *Dialog) notes(env dialogs.Env, w int) []string {
 	if plugin {
 		note("Plugin skills are managed via /plugin")
 	}
+	if d.data.Skills.NestedWithheld {
+		note(nestedWithheldNote)
+	}
 	return out
 }
+
+// nestedWithheldNote is Claude Code 2.1.337/2.1.346's /skills line when
+// the Bash sandbox kept the skills of the project's subfolders out.
+const nestedWithheldNote = "Skills in this project's subfolders aren't loaded mid-session because the Bash sandbox has been on."
 
 func (d *Dialog) hint(w int, detail bool) string {
 	if len(d.data.Skills.Skills) == 0 {

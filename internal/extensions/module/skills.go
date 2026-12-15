@@ -211,18 +211,19 @@ func (m *Module) skillOffered(sessionID string, sk extensions.Skill) bool {
 
 // fileInPlay activates the skills whose paths match a file the session
 // touched. path is absolute or relative to the workspace.
-func (m *Module) fileInPlay(sessionID string, snap *snapshot, workspace, path string) {
+// It reports whether a skill or a nested folder joined the session.
+func (m *Module) fileInPlay(ctx context.Context, sessionID string, snap *snapshot, workspace, path string) bool {
 	if path == "" || workspace == "" {
-		return
+		return false
 	}
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(workspace, path)
 	}
 	rel, err := filepath.Rel(workspace, filepath.Clean(path))
 	if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
-		return
+		return false
 	}
-	m.nestedInPlay(sessionID, workspace, path)
+	joined := m.nestedInPlay(ctx, sessionID, workspace, path)
 	rel = filepath.ToSlash(rel)
 	for _, s := range snap.skills {
 		if len(s.Paths) == 0 || !s.MatchesPath(rel, instructions.MatchGlob) {
@@ -235,9 +236,13 @@ func (m *Module) fileInPlay(sessionID string, snap *snapshot, workspace, path st
 		if m.skillActive[sessionID] == nil {
 			m.skillActive[sessionID] = map[string]bool{}
 		}
-		m.skillActive[sessionID][s.Name] = true
+		if !m.skillActive[sessionID][s.Name] {
+			m.skillActive[sessionID][s.Name] = true
+			joined = true
+		}
 		m.mu.Unlock()
 	}
+	return joined
 }
 
 // skillPaths is the AfterToolCall hook behind paths activation.
@@ -259,7 +264,10 @@ func (m *Module) skillPaths(ctx context.Context, call *agent.ToolCallInfo, _ *to
 	}
 	for _, p := range []string{in.FilePath, in.Path, in.NotebookPath} {
 		if p != "" {
-			m.fileInPlay(call.SessionID, snap, call.WorkspacePath, p)
+			if m.fileInPlay(ctx, call.SessionID, snap, call.WorkspacePath, p) {
+				// Skills joined the session: its "/" menu lists them.
+				go m.checkSkillSession(context.WithoutCancel(ctx), call.SessionID, ReasonSkillsActivated)
+			}
 			return
 		}
 	}

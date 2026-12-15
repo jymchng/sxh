@@ -191,25 +191,62 @@ func (m *Model) saveSkills(v skillsdlg.Save) tea.Cmd {
 // A failing commands.list does not hide the skills: the Commands tab says
 // what went wrong.
 func (m *Model) loadSkills(done func(m *Model, data skillsdlg.Data, err error) tea.Cmd) tea.Cmd {
-	p := map[string]any{"session_id": m.sid()}
-	return call(m, "skills.list", p, func(m *Model, sl skillsdlg.SkillList, err error) tea.Cmd {
+	sid := m.sid()
+	p := map[string]any{"session_id": sid}
+	return call(m, "skills.list", p, func(m *Model, raw json.RawMessage, err error) tea.Cmd {
 		if err != nil {
 			return done(m, skillsdlg.Data{}, err)
 		}
+		var sl skillsdlg.SkillList
+		if err := json.Unmarshal(raw, &sl); err != nil {
+			return done(m, skillsdlg.Data{}, err)
+		}
+		sl.Skills = withoutDormant(sl.Skills, raw)
 		data := skillsdlg.Data{Skills: sl}
 		if !m.gate(string(daemonlink.GateCommands)) {
 			data.CommandsNote = "Listing custom commands needs daemon support (commands)."
 			return done(m, data, nil)
 		}
-		return call(m, "commands.list", p, func(m *Model, cl skillsdlg.CommandList, err error) tea.Cmd {
+		return call(m, "commands.list", p, func(m *Model, raw json.RawMessage, err error) tea.Cmd {
+			var cl skillsdlg.CommandList
+			if err == nil {
+				err = json.Unmarshal(raw, &cl)
+			}
 			if err != nil {
 				data.CommandsNote = "commands.list failed: " + err.Error()
 			} else {
 				data.Commands = &cl
+				// The "/" menu takes the fresh list too: /skills and
+				// the menu never disagree (OWN-063).
+				m.takeCustomCmds(sid, raw)
 			}
 			return done(m, data, nil)
 		})
 	})
+}
+
+// withoutDormant drops the skills with paths that no file of the
+// session brought in yet (skills.list paths, active): Claude Code
+// 2.1.346 lists them neither in /skills nor in the "/" menu until then
+// (captures cc-2.1.346/skill-watch).
+func withoutDormant(list []skillsdlg.Skill, raw json.RawMessage) []skillsdlg.Skill {
+	var v struct {
+		Skills []struct {
+			Paths  []string `json:"paths"`
+			Active *bool    `json:"active"`
+		} `json:"skills"`
+	}
+	if json.Unmarshal(raw, &v) != nil || len(v.Skills) != len(list) {
+		return list
+	}
+	out := list[:0:0]
+	for i, s := range list {
+		if len(v.Skills[i].Paths) > 0 && v.Skills[i].Active != nil && !*v.Skills[i].Active {
+			continue
+		}
+		out = append(out, s)
+	}
+	return out
 }
 
 // skillNames are the names of the session's skills and custom commands

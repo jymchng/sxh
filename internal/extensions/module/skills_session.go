@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strings"
 
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/extensions"
@@ -26,24 +27,73 @@ import (
 
 // nestedInPlay records the nested skill folders a touched file brings
 // into a session.
-func (m *Module) nestedInPlay(sessionID, workspace, path string) {
+// It reports whether a folder joined. Once the Bash sandbox has been on
+// in the session no nested folder joins (Claude Code 2.1.346: "[skills]
+// Skills in .claude/skills folders below the folder Claude Code started
+// in … will not load until Claude Code restarts, even if the Bash
+// sandbox is turned off, because sandboxed commands can write to those
+// folders").
+func (m *Module) nestedInPlay(ctx context.Context, sessionID, workspace, path string) bool {
 	if sessionID == "" {
-		return
+		return false
 	}
 	dirs := extensions.NestedSkillDirs(workspace, path)
 	if len(dirs) == 0 {
-		return
+		return false
+	}
+	if m.sandboxBeenOn(ctx, sessionID) {
+		m.mu.Lock()
+		joined := false
+		for _, d := range dirs {
+			joined = joined || !slices.Contains(m.nestedSkills[sessionID], d)
+		}
+		if joined {
+			if m.nestedWithheld == nil {
+				m.nestedWithheld = map[string]bool{}
+			}
+			m.nestedWithheld[sessionID] = true
+		}
+		m.mu.Unlock()
+		if joined {
+			m.app.Logger().Debug("[skills] Skills in .claude/skills folders below the folder the session started in will not load until the session restarts, even if the Bash sandbox is turned off, because sandboxed commands can write to those folders.", "session", sessionID)
+		}
+		return false
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.nestedSkills == nil {
 		m.nestedSkills = map[string][]string{}
 	}
+	joined := false
 	for _, d := range dirs {
 		if !slices.Contains(m.nestedSkills[sessionID], d) {
 			m.nestedSkills[sessionID] = append(m.nestedSkills[sessionID], d)
+			joined = true
 		}
 	}
+	return joined
+}
+
+// sandboxBeenOn reports whether the Bash sandbox is or has been on in
+// the session.
+func (m *Module) sandboxBeenOn(ctx context.Context, sessionID string) bool {
+	m.mu.Lock()
+	seen := m.sandboxSeen[sessionID]
+	m.mu.Unlock()
+	if seen {
+		return true
+	}
+	st, err := m.app.SandboxStatus(ctx, sessionID)
+	if err != nil || !st.Enabled {
+		return false
+	}
+	m.mu.Lock()
+	if m.sandboxSeen == nil {
+		m.sandboxSeen = map[string]bool{}
+	}
+	m.sandboxSeen[sessionID] = true
+	m.mu.Unlock()
+	return true
 }
 
 // sessionDirs lists a session's additional directories, then the
@@ -57,6 +107,42 @@ func sessionDirs(sessionConfig map[string]string) []string {
 		}
 	}
 	return dirs
+}
+
+// sessionList is what a session's own folders gave (withSessionSkills).
+type sessionList struct {
+	roots    string
+	skills   []extensions.Skill
+	commands []extensions.Command
+	problems []extensions.Problem
+}
+
+// sessionLists reads the skills and commands of a session's own
+// folders. While ConfigChange hooks decide on (or blocked) a change of
+// the workspace's skill folders (frozenWS, skills_watch.go), the lists
+// last read stay.
+func (m *Module) sessionLists(sessionID, workspace string, roots, cmdRoots []extensions.Root) ([]extensions.Skill, []extensions.Command, []extensions.Problem) {
+	var sig strings.Builder
+	for _, r := range append(append([]extensions.Root(nil), roots...), cmdRoots...) {
+		sig.WriteString(r.Dir + "\x00")
+	}
+	m.mu.Lock()
+	c := m.sessionCache[sessionID]
+	frozen := m.frozenWS[workspace]
+	m.mu.Unlock()
+	if frozen && c != nil && c.roots == sig.String() {
+		return c.skills, c.commands, c.problems
+	}
+	extra, problems := extensions.DiscoverSkills(roots)
+	cmds, cmdProblems := extensions.DiscoverCommands(cmdRoots)
+	problems = append(problems, cmdProblems...)
+	m.mu.Lock()
+	if m.sessionCache == nil {
+		m.sessionCache = map[string]*sessionList{}
+	}
+	m.sessionCache[sessionID] = &sessionList{roots: sig.String(), skills: extra, commands: cmds, problems: problems}
+	m.mu.Unlock()
+	return extra, cmds, problems
 }
 
 // withSessionSkills returns the session's view with the skills of its
@@ -82,9 +168,7 @@ func (m *Module) withSessionSkills(_ context.Context, sessionID string, snap *sn
 	if len(roots) == 0 {
 		return snap
 	}
-	extra, problems := extensions.DiscoverSkills(roots)
-	cmds, cmdProblems := extensions.DiscoverCommands(cmdRoots)
-	problems = append(problems, cmdProblems...)
+	extra, cmds, problems := m.sessionLists(sessionID, snap.workspace, roots, cmdRoots)
 	if len(extra) == 0 && len(cmds) == 0 && len(problems) == 0 {
 		return snap
 	}

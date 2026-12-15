@@ -34,8 +34,14 @@ import (
 type customCmds struct {
 	sid     string // session the list was fetched for
 	loading bool
-	items   []composer.MenuItem
-	kinds   map[string]string // lowercased name → kind
+	// seq numbers the commands.list requests: a reply to an older one
+	// than the last is dropped. failures counts the failed fetches in a
+	// row (the retry backoff; only the first shows a toast).
+	seq      int
+	failures int
+	retryAt  time.Time
+	items    []composer.MenuItem
+	kinds    map[string]string // lowercased name → kind
 	// hubKinds and hubDescs are each command's label and description in
 	// the agents view's "/" menu (skill, command or workflow).
 	hubKinds, hubDescs map[string]string
@@ -60,6 +66,7 @@ type customCmds struct {
 
 type customCmdsMsg struct {
 	sid       string
+	seq       int
 	hooked    bool // commands.list command_run_hooked
 	items     []customCmd
 	modelOnly []customCmd
@@ -123,15 +130,24 @@ func init() {
 	})
 	// /add-dir changed the folders the session's commands and skills
 	// come from: the "/" menu lists theirs at once, as Claude Code does.
+	// extensions.reloaded: the daemon saw skill or command files change
+	// on disk (files_changed), a skill join the session
+	// (skills_activated), or a reload, a plugin or a decision change:
+	// the menu reads the list again, as Claude Code's skill watcher
+	// reloads its commands live (OWN-063).
 	RegisterEventHook(func(m *Model, ev state.Event) tea.Cmd {
-		if ev.Type != "workspace.roots_changed" || ev.SessionID != m.s.ID() {
+		if (ev.Type != "workspace.roots_changed" && ev.Type != "extensions.reloaded") || ev.SessionID != m.s.ID() {
 			return nil
 		}
 		return m.fetchCustomCmds()
 	})
 	RegisterUpdateHook(func(m *Model, _ tea.Msg) tea.Cmd {
-		if st := feature[customCmds](m, "custom"); st.sid != m.s.ID() && !st.loading {
+		st := feature[customCmds](m, "custom")
+		switch {
+		case st.sid != m.s.ID() && !st.loading:
 			return m.fetchCustomCmds() // session swapped (/clear)
+		case st.failures > 0 && !st.loading && !m.now.Before(st.retryAt):
+			return m.fetchCustomCmds() // the last fetch failed: again
 		}
 		return nil
 	})
@@ -195,6 +211,7 @@ func init() {
 				m.customCmdsLoaded(msg.(customCmdsMsg))
 				return m.pushConfigRows() // mods: config.rows at session start
 			}
+
 		case renderedMsg:
 			return func(m *Model, msg tea.Msg) tea.Cmd { return m.rendered(msg.(renderedMsg)) }
 		case skillRunMsg:
@@ -204,20 +221,47 @@ func init() {
 	})
 }
 
+// customCmdsRetry is the wait before the next fetch after n failures in
+// a row: 1 s, 2 s, 4 s … up to 30 s.
+func customCmdsRetry(n int) time.Duration {
+	return min(time.Second<<min(max(n-1, 0), 5), 30*time.Second)
+}
+
+// fetchCustomCmds reads commands.list for the "/" menu. The list in the
+// menu stays until the answer when the session is the same (a refresh);
+// a session swap empties it.
 func (m *Model) fetchCustomCmds() tea.Cmd {
 	st := feature[customCmds](m, "custom")
+	if st.sid != m.s.ID() {
+		st.items, st.kinds, st.modelOnly, st.aliases = nil, nil, nil, nil
+		st.failures = 0
+	}
 	st.sid = m.s.ID()
-	st.items, st.kinds, st.modelOnly = nil, nil, nil
+	st.seq++
 	if !m.gate(string(daemonlink.GateCommands)) || st.sid == "" {
+		st.loading = false
 		return nil
 	}
 	st.loading = true
-	link, ctx, sid := m.o.Link, m.ctx, st.sid
+	link, ctx, sid, seq := m.o.Link, m.ctx, st.sid, st.seq
 	return func() tea.Msg {
 		var raw json.RawMessage
 		err := link.Call(ctx, "commands.list", map[string]any{"session_id": sid}, &raw)
-		return customCmdsMsg{sid: sid, items: decodeCustomCmds(raw), modelOnly: decodeModelOnly(raw), hooked: decodeRunHooked(raw), err: err}
+		return customCmdsMsg{sid: sid, seq: seq, items: decodeCustomCmds(raw), modelOnly: decodeModelOnly(raw), hooked: decodeRunHooked(raw), err: err}
 	}
+}
+
+// takeCustomCmds gives the menu a commands.list answer read by another
+// part of the TUI (/skills, /reload-skills): it replaces the list and
+// any fetch still on its way.
+func (m *Model) takeCustomCmds(sid string, raw json.RawMessage) {
+	st := feature[customCmds](m, "custom")
+	if sid == "" || sid != m.s.ID() || len(raw) == 0 {
+		return
+	}
+	st.sid = sid
+	st.seq++
+	m.customCmdsLoaded(customCmdsMsg{sid: sid, seq: st.seq, items: decodeCustomCmds(raw), modelOnly: decodeModelOnly(raw), hooked: decodeRunHooked(raw)})
 }
 
 // decodeCustomCmds accepts a bare array or {commands: [...]}.
@@ -242,16 +286,27 @@ func decodeModelOnly(raw json.RawMessage) []customCmd {
 	return obj.ModelOnly
 }
 
+// customCmdsLoaded takes a commands.list answer; after a failure the
+// menu keeps what it had and the list is asked again later
+// (customCmdsRetry).
 func (m *Model) customCmdsLoaded(r customCmdsMsg) {
 	st := feature[customCmds](m, "custom")
-	if r.sid != st.sid {
-		return
+	if r.sid != st.sid || r.seq != st.seq {
+		return // an older request, or another session's
 	}
 	st.loading = false
 	if r.err != nil {
-		m.toasts.Show("custom commands unavailable: "+r.err.Error(), m.now, 5*time.Second)
+		st.failures++
+		if st.failures == 1 {
+			m.toasts.Show("custom commands unavailable: "+r.err.Error(), m.now, 5*time.Second)
+		}
+		// Asked again at the first message after the wait (a key, an
+		// event, a frame): no timer of its own.
+		st.retryAt = m.now.Add(customCmdsRetry(st.failures))
 		return
 	}
+	st.failures = 0
+	st.items = nil
 	st.kinds, st.aliases, st.modelOnly = map[string]string{}, map[string]string{}, map[string]string{}
 	st.hubKinds, st.hubDescs = map[string]string{}, map[string]string{}
 	st.commandRunHooked = r.hooked

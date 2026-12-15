@@ -195,6 +195,11 @@ type SkillsListResult struct {
 	ExtState
 	Skills   []SkillInfo  `json:"skills"`
 	Problems []ExtProblem `json:"problems"`
+	// NestedWithheld: the skills of the project's subfolders were not
+	// loaded because the Bash sandbox has been on in the session (Claude
+	// Code's "Skills in this project's subfolders aren't loaded
+	// mid-session because the Bash sandbox has been on.").
+	NestedWithheld bool `json:"nested_withheld,omitempty"`
 }
 
 // HookInfo is one hook that applies to a session.

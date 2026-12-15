@@ -48,6 +48,11 @@ var Features = []string{
 	// plugin_agents_held: plugin agent definitions are held per session
 	// tree until extensions.reload (OWN-059, plugin_agents_cache.go).
 	"plugin_agents_held",
+	// skill_watch: the skill and command folders are watched; a change
+	// sends extensions.reloaded {reason: "files_changed"} (a paths
+	// skill brought in: "skills_activated"), ConfigChange hooks of
+	// source "skills" may block it (skills_watch.go, OWN-063).
+	"skill_watch",
 	// plugin_auto_update: marketplaces with autoUpdate are refreshed and
 	// their plugins updated when a workspace's first session starts;
 	// plugin.marketplace.update takes auto_update, plugin.marketplace.list

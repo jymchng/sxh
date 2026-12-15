@@ -30,7 +30,19 @@ Project skills load only in a trusted workspace. Start or attach to a session
 in that workspace, then enter `/reload-skills` to rescan. Invoke the example
 with `/review-change error handling`; `$ARGUMENTS` becomes `error handling`.
 You can also ask the model to review a change and let it choose the skill.
-The daemon also rescans for changes within a few seconds.
+You do not need `/reload-skills` for an added, edited or removed skill or
+command: the daemon watches the skill and command folders of every workspace
+with a session (the user's, the project's up to the repository root, the
+managed folder and the session's added directories, two folder levels deep),
+and about a second after a file changes the `/` menu and `/skills` show the
+new list, as Claude Code does. A folder created later (for example the first
+`~/.sxh/commands`) is picked up within a second too. A `ConfigChange` hook
+with the matcher `skills` runs once per batch of changes and can block the
+reload (exit code 2 or `{"decision": "block"}`): the skills in effect then
+stay until a later change it accepts or `/reload-skills`, which never asks
+the hook. A skill with `paths:` is listed in neither the `/` menu nor
+`/skills`, and `/name` does not run it, until a file matching its patterns
+was read or edited in the session (Claude Code's conditional skills).
 
 The daemon asks for this by default (`daemon.workspace.requireTrust` is
 `true` unless the settings say `false`): run `sxh` interactively in the

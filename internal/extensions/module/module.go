@@ -111,11 +111,24 @@ type Module struct {
 	hookWorktrees map[string]bool
 	// fileWatches are the FileChanged watchers by session.
 	fileWatches map[string]*fileWatch
-	app         *application.Services
-	cfg         *config.Config
-	userDir     string
-	runner      *hooks.Runner
-	pool        *mcp.Pool
+	// skillW watches the skill and command folders of the workspaces
+	// with sessions; skillPins holds a snapshot's skills and commands
+	// while ConfigChange hooks decide on (or blocked) a change; skillSeen
+	// is the fingerprint of each session's lists last told
+	// (skills_watch.go).
+	skillW    *skillWatcher
+	skillPins map[string]*skillPin
+	skillSeen map[string]string
+	// frozenWS marks the workspaces whose sessions keep the skills of
+	// their own folders as last read (a change waits for ConfigChange
+	// hooks); sessionCache holds those lists (skills_session.go).
+	frozenWS     map[string]bool
+	sessionCache map[string]*sessionList
+	app          *application.Services
+	cfg          *config.Config
+	userDir      string
+	runner       *hooks.Runner
+	pool         *mcp.Pool
 
 	// PolicyFile is the managed plugin policy file (EXT-14). Empty means
 	// plugins.PolicyFileName next to the managed settings file; tests
@@ -126,6 +139,9 @@ type Module struct {
 	// value selects the user's own (none under "go test" unless
 	// SXH_CONFIG_DIR is set); tests set it before Init.
 	Home sxhhome.Layout
+	// SkillWatchPoll makes the skill folder watcher poll instead of
+	// using the system's file notifications (tests set it before Init).
+	SkillWatchPoll bool
 	// ManagedMCPDir holds managed-mcp.json. Empty means the directory of
 	// the managed settings file; tests set it before Init.
 	ManagedMCPDir string
@@ -185,6 +201,10 @@ type Module struct {
 	// nestedSkills holds, per session, the nested folders whose skills a
 	// file of the session brought in (skills_session.go).
 	nestedSkills map[string][]string
+	// sandboxSeen marks the sessions in which the Bash sandbox was seen
+	// on; nestedWithheld those whose nested skills were not loaded for
+	// it (skills_session.go).
+	sandboxSeen, nestedWithheld map[string]bool
 	// seenEvents dedupes listener deliveries by envelope id.
 	seenEvents map[string]bool
 	seenOrder  []string
@@ -448,6 +468,7 @@ func (m *Module) Close(context.Context) error {
 	m.mu.Lock()
 	m.closed = true
 	m.mu.Unlock()
+	m.closeSkillWatch()
 	m.stopAllTasks()
 	if m.stopWatch != nil {
 		m.stopWatch()
@@ -548,7 +569,9 @@ type snapshot struct {
 
 	commands []extensions.Command
 	skills   []extensions.Skill
-	hooks    []hooks.Hook
+	// listsFP is the fingerprint of skills and commands (listsFP).
+	listsFP string
+	hooks   []hooks.Hook
 	// hooksOff is why the session's settings stop hooks ("" = they do
 	// not; "settings" = disableAllHooks, "managed" = disableAllHooks of
 	// the managed settings); hooksManagedOnly is allowManagedHooksOnly;
@@ -657,6 +680,7 @@ func (m *Module) viewFor(ctx context.Context, sessionID, workspace string, sessi
 		}
 		m.sessions[key][sessionID] = true
 		m.mu.Unlock()
+		m.ensureSkillWatch(workspace, sessionID)    // skills_watch.go
 		m.autoUpdateOnce(ctx, sessionID, workspace) // plugin_autoupdate.go
 		for _, k := range left {
 			// Its stdio processes of the old set end.
@@ -746,19 +770,60 @@ func (m *Module) snapshotKeyed(ctx context.Context, wsPath, workspace string, se
 	snap := m.load(ctx, wsPath, sel)
 	snap.key = workspace
 	m.holdPluginMCP(workspace, snap, force) // the /reload-plugins prompt-cache gate
+	disk := listsFP(snap.skills, snap.commands)
+	gated := len(hooks.Select(snap.hooks, hooks.ConfigChange, "skills")) > 0
+	var gate []string
+	applied := false
 	m.mu.Lock()
 	closed := m.closed
 	prev := m.snapshots[workspace]
+	pin := m.skillPins[workspace]
+	switch {
+	case force:
+		// An explicit reload (/reload-skills, /reload-plugins): the
+		// folders take effect with no ConfigChange gate, as Claude
+		// Code's /reload-skills.
+		delete(m.skillPins, workspace)
+		delete(m.frozenWS, mcp.WorkspaceDir(workspace))
+	case pin != nil:
+		// A change waits for (or was refused by) ConfigChange hooks:
+		// the skills and commands in effect stay.
+		if pin.disk == "" {
+			pin.disk = disk
+		} else if pin.disk != disk {
+			pin.disk = disk
+			gate = changedFiles(pin.skills, snap.skills, pin.commands, snap.commands)
+		}
+		snap.skills, snap.commands = pin.skills, pin.commands
+	case prev != nil && prev.listsFP != disk:
+		if gated {
+			// Claude Code reloads skills only after the ConfigChange
+			// hooks of source "skills" let it (skills_watch.go).
+			if m.skillPins == nil {
+				m.skillPins = map[string]*skillPin{}
+			}
+			m.skillPins[workspace] = &skillPin{skills: prev.skills, commands: prev.commands, disk: disk}
+			gate = changedFiles(prev.skills, snap.skills, prev.commands, snap.commands)
+			snap.skills, snap.commands = prev.skills, prev.commands
+		} else {
+			applied = true
+		}
+	}
+	snap.listsFP = listsFP(snap.skills, snap.commands)
 	if !closed {
 		m.snapshots[workspace] = snap
 	}
 	m.mu.Unlock()
 	if !closed {
 		m.syncPool(workspace, snap)
-		if prev != nil && workspace == wsPath {
-			if changed := changedSkills(prev.skills, snap.skills); len(changed) > 0 {
-				go m.skillsChanged(context.WithoutCancel(ctx), workspace, changed)
-			}
+		base := mcp.WorkspaceDir(workspace)
+		switch {
+		case len(gate) > 0:
+			m.skillChanged(base, gate)
+		case applied:
+			// Found by a rebuild before the watcher (or where watching
+			// fails): the sessions are told all the same.
+			go m.checkSkillSessions(context.WithoutCancel(ctx), base, ReasonFilesChanged)
 		}
 	}
 	return snap
@@ -783,17 +848,6 @@ func changedSkills(old, cur []extensions.Skill) []string {
 	}
 	sort.Strings(out)
 	return out
-}
-
-// skillsChanged runs ConfigChange hooks with source "skills" (Claude
-// Code's source for skill files) in every session of the workspace, once
-// per changed SKILL.md.
-func (m *Module) skillsChanged(ctx context.Context, workspace string, files []string) {
-	for _, sid := range m.sessionsOf(workspace) {
-		for _, f := range files {
-			m.configChanged(ctx, sid, "skills", f)
-		}
-	}
 }
 
 // load builds the snapshot of a workspace from disk, the daemon
@@ -1154,6 +1208,7 @@ func (m *Module) dropSessionMCP(sessionID string) {
 		// Its plugin agents are read again if it runs again, as a new
 		// Claude Code process reads them (plugin_agents_cache.go).
 		m.agentDefs.drop(sessionID)
+		m.dropSkillWatch(sessionID)
 	}
 	if sessionID == "" || m.pool == nil {
 		return
