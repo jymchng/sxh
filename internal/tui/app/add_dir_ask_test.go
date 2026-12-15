@@ -203,17 +203,19 @@ func TestAgentTypesAvailableRow(t *testing.T) {
 	f.mustContain("⎿  2 skills available")
 }
 
-// announcedUser adds the user row of a turn at the next sequence.
+// announcedUser adds the user row of a turn. Items carry their
+// conversation seq (1, 2, …), not the event's sequence, as the daemon's
+// do.
 func announcedUser(f *fixture, turn, text string) {
 	ev := f.ev("message.created", map[string]any{"item_id": turn + "-u", "turn_id": turn, "type": state.ItemUser})
-	ev.Item = item(turn+"-u", turn, state.ItemUser, ev.Sequence, map[string]any{"text": text})
+	ev.Item = item(turn+"-u", turn, state.ItemUser, 1, map[string]any{"text": text})
 	f.emit(ev)
 }
 
-// announcedReply adds the assistant's answer at the next sequence.
+// announcedReply adds the assistant's answer (conversation seq 2).
 func announcedReply(f *fixture, turn, text string) state.Event {
 	ev := f.ev("message.created", map[string]any{"item_id": turn + "-a", "turn_id": turn, "type": state.ItemAssistant})
-	ev.Item = item(turn+"-a", turn, state.ItemAssistant, ev.Sequence, map[string]any{"text": text})
+	ev.Item = item(turn+"-a", turn, state.ItemAssistant, 2, map[string]any{"text": text})
 	return ev
 }
 
@@ -237,17 +239,27 @@ func rowsAfter(t *testing.T, screen, want string, n int) []string {
 // cc-2.1.341/slash-a-l/add-dir-skills.txt, skill-invocation/
 // 13-queued-done.txt); a blank row then separates the answer.
 func TestAnnouncedRowsHangUnderThePrompt(t *testing.T) {
-	for _, w := range []int{120, 40} { // 40: the prompt wraps
+	// 40 columns: the prompt wraps. late: the answer is already there
+	// when the announcements arrive.
+	for _, c := range []struct {
+		w    int
+		late bool
+	}{{120, false}, {40, false}, {120, true}} {
 		f := newTUI4Fixture(t, scriptRoots, "workspace_roots", "announced_rows")
-		f.send(tea.WindowSizeMsg{Width: w, Height: 40})
+		f.send(tea.WindowSizeMsg{Width: c.w, Height: 40})
 		announcedUser(f, "turn-1", "hello again, use the skill and the components to revamp this website")
+		if c.late {
+			f.emit(announcedReply(f, "turn-1", "Done."))
+		}
 		f.emit(f.ev("agents.announced", map[string]any{"count": 1, "turn_id": "turn-1"}),
 			f.ev("skills.announced", map[string]any{"count": 2, "turn_id": "turn-1"}))
-		f.emit(announcedReply(f, "turn-1", "Done."))
+		if !c.late {
+			f.emit(announcedReply(f, "turn-1", "Done."))
+		}
 		got := rowsAfter(t, f.screen(), "website", 4)
 		want := []string{"  ⎿  1 agent type available", "  ⎿  2 skills available", "", "● Done."}
 		if strings.Join(got, "\n") != strings.Join(want, "\n") {
-			t.Fatalf("width %d: rows under the prompt %q, want %q\n%s", w, got, want, f.screen())
+			t.Fatalf("%+v: rows under the prompt %q, want %q\n%s", c, got, want, f.screen())
 		}
 	}
 }

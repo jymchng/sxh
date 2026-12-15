@@ -62,10 +62,12 @@ const (
 )
 
 // announcedRow puts "⎿  N skills available" (or agent types) in the
-// conversation at the event's place: a durable event's sequence sorts
-// the row right after the turn's prompt, before the answer (the daemon
-// announces before the model call). An older daemon's ephemeral event
-// has no sequence: the row goes after the newest item, as before.
+// conversation right under its turn's prompt, before the answer, as
+// Claude Code draws it, whenever the event arrives (live, late, or read
+// back on attach). Items sort by their conversation seq, not by event
+// sequence: the row takes the seq of the turn's prompt and, the sort
+// being stable, lands after it (agent types before skills, in the
+// daemon's order).
 func announcedRow(s *state.Session, e state.Event) state.Change {
 	noun := map[string]string{eventSkillsAnnounced: "skill", eventAgentsAnnounced: "agent type"}[e.Type]
 	var p struct {
@@ -78,19 +80,39 @@ func announcedRow(s *state.Session, e state.Event) state.Change {
 	if p.Count != 1 {
 		noun += "s"
 	}
-	seq, id := e.Sequence, e.ID
-	if seq <= 0 {
-		if items := s.Items(); len(items) > 0 {
-			seq = items[len(items)-1].Seq
-		}
-	}
-	if id == "" {
+	seq := promptSeq(s, p.TurnID)
+	id := e.ID
+	if id == "" { // an older daemon's ephemeral event
 		id = fmt.Sprintf("%s-%s-%d-%d", e.Type, p.TurnID, seq, len(s.Items()))
 	}
 	content, _ := json.Marshal(map[string]string{"text": fmt.Sprintf("⎿  %d %s available", p.Count, noun), "level": transcript.LevelAttached})
 	it := state.Item{ID: "announced-" + id, SessionID: s.Info().ID, TurnID: p.TurnID,
 		Type: state.ItemSystem, Content: content, Seq: seq, CreatedAt: e.OccurredAt}
 	return s.PutLocalItem(&it)
+}
+
+// promptSeq is the seq of a turn's prompt (its first user item); without
+// one, of the turn's first item; without any, of the newest item.
+func promptSeq(s *state.Session, turnID string) int64 {
+	var first int64
+	for _, it := range s.Items() {
+		if turnID == "" || it.TurnID != turnID || it.Seq == 0 || strings.HasPrefix(it.ID, "announced-") {
+			continue
+		}
+		if it.Type == state.ItemUser {
+			return it.Seq
+		}
+		if first == 0 {
+			first = it.Seq
+		}
+	}
+	if first > 0 {
+		return first
+	}
+	if items := s.Items(); len(items) > 0 {
+		return items[len(items)-1].Seq
+	}
+	return 0
 }
 
 func init() {
