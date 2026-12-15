@@ -3,6 +3,18 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-15 (v0.1.93 released: approvals as Claude Code)
+
+- v0.1.93 aligns approvals and protected paths with Claude Code 2.1.346 (OWN-066). A skill script now gets Claude Code's ordinary Bash prompt.
+  - Protected names, prompt texts and options are Claude Code's.
+  - Auto mode leaves protected writes to the classifier.
+  - The plan file and memory are allowed in every mode.
+  - Per your decisions, stored API keys are ordinary outside reads (writes refused), and file-history, sessions and ~/.sxh.json ask instead of being refused.
+- Remaining recorded differences (docs/differences-from-cc.md):
+  - writes to the daemon's socket, database, logs and runtime files stay refused, because they have no Claude Code equivalent and writing them breaks sxh;
+  - the sandbox's empty `.sxh` mount;
+  - "High risk" kept for dangerous commands and critical removals.
+
 ## 2026-12-15 (v0.1.92 released)
 
 - v0.1.92 is out. sxh now watches exactly the skill, command and agent folders Claude Code 2.1.346 watches, adds Claude Code's git worktree fallback, and walks up to the git root (or home) for project folders. Agents and output styles are held per workspace until a reload, as in Claude Code, and agents follow `--project-config-root` (OWN-064, done).

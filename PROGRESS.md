@@ -4,7 +4,9 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
-## 2026-12-15 — v0.1.93 in release (OWN-066: approvals and protected paths as Claude Code)
+## 2026-12-15 — v0.1.93 released (OWN-066: approvals and protected paths as Claude Code)
+
+- First main ci (49533738996, e24d87b8) failed: the permission goldens still showed the old Bash command box. They were regenerated in 6173e55d; ci 49536805035 passed on its first attempt; release run 49538959375 published all 10 files.
 
 - Merged `worktree-agent-skillprompt` (11 commits, merge 051bcf5a). It implements R1–R10 of docs/cc-parity/protected-paths-2.1.346.md with the owner's decisions:
   - Claude Code's protected names, checked on every path component without case;
