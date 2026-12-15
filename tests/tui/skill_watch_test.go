@@ -3,6 +3,7 @@ package tui
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"testing"
 
 	"github.com/sxh-io/sxh/tests/tui/harness"
@@ -59,4 +60,32 @@ func TestReloadSkillsFillsTheMenu(t *testing.T) {
 	term.Type("/manual")
 	term.WaitFor(harness.All("/manual-skill", "Loaded by reload-skills (user)"))
 	term.Send(harness.KeyEsc)
+}
+
+// OWN-069: a skill that joined the listing is announced right under the
+// prompt of the next turn, "⎿  1 skill available" with no blank row
+// above it, as Claude Code 2.1.341 draws it (captures
+// cc-2.1.341/slash-a-l/add-dir-skills.txt, skill-invocation/
+// 13-queued-done.txt); a blank row then comes before the answer.
+func TestSkillsAvailableRowUnderThePrompt(t *testing.T) {
+	f := newFixture(t)
+	term := f.start(normal)
+	submit(term, "hello there")
+	waitIdle(term)
+	writeUserSkill(t, f, "row-skill", "Announced under the prompt")
+	// The watcher has the skill once the menu lists it.
+	term.Type("/row-sk")
+	term.WaitFor("/row-skill")
+	for range len("/row-sk") {
+		term.Send(harness.KeyBackspace)
+	}
+	term.WaitGone("/row-skill")
+	submit(term, "hello again")
+	row := regexp.MustCompile(`(?m)^❯ hello again[ ]*\n  ⎿  1 skill available[ ]*\n[ ]*\n● `)
+	s := term.WaitFor(row)
+	waitIdle(term)
+	s = term.Checkpoint("skills-available-row")
+	if !row.MatchString(s.String()) {
+		t.Fatalf("the row does not hang under the prompt:\n%s", s.Framed())
+	}
 }

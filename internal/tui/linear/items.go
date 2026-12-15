@@ -45,7 +45,10 @@ func (p *Printer) item(s *state.Session, it *state.Item) {
 			}
 		}
 	case state.ItemSystem:
-		if t := it.Text(); t != "" { // a hook summary with nothing to say has no text
+		// A hook summary with nothing to say has no text. The "⎿" of a
+		// row hung under the prompt ("⎿  1 skill available") is layout,
+		// not words.
+		if t := strings.TrimSpace(strings.TrimPrefix(it.Text(), "⎿")); t != "" {
 			p.line("system:", t)
 		}
 	case itemQuestion, itemPlan:

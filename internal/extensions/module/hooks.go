@@ -56,7 +56,6 @@ const (
 func init() {
 	event.RegisterEphemeral(EventHookProgress)
 	event.RegisterEphemeral(EventHookTerminalSequence)
-	event.RegisterEphemeral(EventSkillsAnnounced)
 	event.RegisterEphemeral(EventElicitationComplete)
 }
 
@@ -278,7 +277,9 @@ func (m *Module) skillNotice(ctx context.Context, info agent.TurnInfo, announced
 	if len(added) == 0 {
 		return "", text, nil
 	}
-	m.app.Events().Ephemeral(ctx, info.SessionID, EventSkillsAnnounced, map[string]any{"count": len(added), "turn_id": info.TurnID})
+	if err := m.app.Events().Durable(context.WithoutCancel(ctx), info.SessionID, EventSkillsAnnounced, map[string]any{"count": len(added), "turn_id": info.TurnID}); err != nil {
+		m.app.Logger().Debug("extensions: skills.announced not recorded", "session", info.SessionID, "err", err)
+	}
 	sent := extensions.SkillIndexHead + strings.Join(added, "\n")
 	m.skillsListed(ctx, info, sent, false)
 	return sent, text, nil
@@ -321,7 +322,8 @@ func skillLineName(line string) string {
 
 // EventSkillsAnnounced tells a session's clients that the skill listing
 // the model reads changed during the session {count, turn_id}
-// (ephemeral).
+// (durable: the "⎿  N skills available" row under the prompt is drawn
+// again on resume, as Claude Code keeps it in its transcript).
 const EventSkillsAnnounced = "skills.announced"
 
 // skillContext lists the session's skills (the skills notice), sized

@@ -782,7 +782,9 @@ func (m *AgentsModule) typesNotice(ctx context.Context, info agent.TurnInfo, ann
 		// Claude Code 2.1.341 shows "⎿  N agent types available" under
 		// the user row when new agent types join the listing.
 		added, _, _ = strings.Cut(added, "\n\n")
-		m.s.Events().Ephemeral(ctx, info.SessionID, EventAgentTypesAnnounced, map[string]any{"count": strings.Count(added, "\n") + 1, "turn_id": info.TurnID})
+		if err := m.s.Events().Durable(context.WithoutCancel(ctx), info.SessionID, EventAgentTypesAnnounced, map[string]any{"count": strings.Count(added, "\n") + 1, "turn_id": info.TurnID}); err != nil {
+			m.s.Logger().Debug("agents: agents.announced not recorded", "session", info.SessionID, "err", err)
+		}
 	}
 	return text, state, nil
 }
@@ -793,10 +795,9 @@ const agentTypesAddedHead = "New agent types are now available for the Agent too
 
 // EventAgentTypesAnnounced tells a session's clients that agent types
 // joined the listing the model reads during the session {count,
-// turn_id} (ephemeral).
+// turn_id} (durable: the row under the prompt is drawn again on
+// resume).
 const EventAgentTypesAnnounced = "agents.announced"
-
-func init() { event.RegisterEphemeral(EventAgentTypesAnnounced) }
 
 // ---- tools ----
 

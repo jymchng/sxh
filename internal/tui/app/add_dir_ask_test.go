@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
 // TOOL-75: /add-dir <path> checks the path first, then asks Claude Code's
@@ -200,6 +201,111 @@ func TestAgentTypesAvailableRow(t *testing.T) {
 	f.emit(f.eph("agents.announced", map[string]any{"count": 1}), f.eph("skills.announced", map[string]any{"count": 2}))
 	f.mustContain("⎿  1 agent type available")
 	f.mustContain("⎿  2 skills available")
+}
+
+// announcedUser adds the user row of a turn. Items carry their
+// conversation seq (1, 2, …), not the event's sequence, as the daemon's
+// do.
+func announcedUser(f *fixture, turn, text string) {
+	ev := f.ev("message.created", map[string]any{"item_id": turn + "-u", "turn_id": turn, "type": state.ItemUser})
+	ev.Item = item(turn+"-u", turn, state.ItemUser, 1, map[string]any{"text": text})
+	f.emit(ev)
+}
+
+// announcedReply adds the assistant's answer (conversation seq 2).
+func announcedReply(f *fixture, turn, text string) state.Event {
+	ev := f.ev("message.created", map[string]any{"item_id": turn + "-a", "turn_id": turn, "type": state.ItemAssistant})
+	ev.Item = item(turn+"-a", turn, state.ItemAssistant, 2, map[string]any{"text": text})
+	return ev
+}
+
+// rowsAfter returns the n screen rows after the first row containing
+// want.
+func rowsAfter(t *testing.T, screen, want string, n int) []string {
+	t.Helper()
+	ls := strings.Split(screen, "\n")
+	for i, l := range ls {
+		if strings.Contains(l, want) {
+			return append([]string(nil), ls[i+1:min(i+1+n, len(ls))]...)
+		}
+	}
+	t.Fatalf("no row %q in\n%s", want, screen)
+	return nil
+}
+
+// OWN-069 (CMD-116): Claude Code 2.1.341 hangs "⎿  1 agent type
+// available" and "⎿  2 skills available" right under the prompt, agent
+// types first, with no blank row above or between them (captures
+// cc-2.1.341/slash-a-l/add-dir-skills.txt, skill-invocation/
+// 13-queued-done.txt); a blank row then separates the answer.
+func TestAnnouncedRowsHangUnderThePrompt(t *testing.T) {
+	// 40 columns: the prompt wraps. late: the answer is already there
+	// when the announcements arrive.
+	for _, c := range []struct {
+		w    int
+		late bool
+	}{{120, false}, {40, false}, {120, true}} {
+		f := newTUI4Fixture(t, scriptRoots, "workspace_roots", "announced_rows")
+		f.send(tea.WindowSizeMsg{Width: c.w, Height: 40})
+		announcedUser(f, "turn-1", "hello again, use the skill and the components to revamp this website")
+		if c.late {
+			f.emit(announcedReply(f, "turn-1", "Done."))
+		}
+		f.emit(f.ev("agents.announced", map[string]any{"count": 1, "turn_id": "turn-1"}),
+			f.ev("skills.announced", map[string]any{"count": 2, "turn_id": "turn-1"}))
+		if !c.late {
+			f.emit(announcedReply(f, "turn-1", "Done."))
+		}
+		got := rowsAfter(t, f.screen(), "website", 4)
+		want := []string{"  ⎿  1 agent type available", "  ⎿  2 skills available", "", "● Done."}
+		if strings.Join(got, "\n") != strings.Join(want, "\n") {
+			t.Fatalf("%+v: rows under the prompt %q, want %q\n%s", c, got, want, f.screen())
+		}
+	}
+}
+
+// OWN-069: the row is placed by the announcement's sequence, so one read
+// back after the answer exists (resume: events.replay on attach, as
+// Claude Code shows it again in skill-invocation/16-resumed.txt) still
+// lands under its prompt, once, even though the snapshot's cursor is past
+// it; the ctrl+o transcript view shows it the same way.
+func TestAnnouncedRowSurvivesResume(t *testing.T) {
+	f := newTUI4Fixture(t, scriptRoots, "workspace_roots", "announced_rows")
+	f.send(tea.WindowSizeMsg{Width: 100, Height: 30})
+	announcedUser(f, "turn-1", "/my-skill Queued Quentin")
+	announced := f.ev("skills.announced", map[string]any{"count": 1, "turn_id": "turn-1"})
+	f.emit(announced, announcedReply(f, "turn-1", "Ahoy, Queued Quentin!"))
+	f.link.Respond("events.replay", map[string]any{"events": []any{announced.Envelope}})
+	// The resumed session's snapshot: the daemon's items, not the row
+	// this client built.
+	var items []state.Item
+	for _, it := range f.m.s.Items() {
+		if !strings.HasPrefix(it.ID, "announced-") {
+			items = append(items, *it)
+		}
+	}
+	var turns []state.Turn
+	for _, t := range f.m.s.Turns() {
+		turns = append(turns, *t)
+	}
+	f.m.tr.Sync(f.m.s, f.m.s.Load(state.Snapshot{Session: f.m.s.Info(), Items: items, Turns: turns, Cursor: announced.Sequence + 5}))
+	f.run(f.m.runAttachHooks(), 0)
+	f.run(f.m.runAttachHooks(), 0)
+	if n := strings.Count(f.screen(), "skill available"); n != 1 {
+		t.Fatalf("%d rows\n%s", n, f.screen())
+	}
+	want := []string{"  ⎿  1 skill available", "", "● Ahoy, Queued Quentin!"}
+	if got := rowsAfter(t, f.screen(), "Queued Quentin", 3); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("rows %q\n%s", got, f.screen())
+	}
+	args := f.link.CallsTo("events.replay")[0].Args[0].(map[string]any)
+	if ty, _ := args["types"].([]string); strings.Join(ty, ",") != "agents.announced,skills.announced" {
+		t.Fatalf("events.replay %v", args)
+	}
+	f.key("ctrl+o")
+	if got := rowsAfter(t, f.screen(), "Queued Quentin", 1); len(got) != 1 || got[0] != "  ⎿  1 skill available" {
+		t.Fatalf("ctrl+o: %q\n%s", got, f.screen())
+	}
 }
 
 // TestRootsChangedRefreshesTheMenu (CMD-115): after /add-dir the "/"

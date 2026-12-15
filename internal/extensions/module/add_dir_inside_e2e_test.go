@@ -3,6 +3,7 @@ package extmodule_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -119,6 +120,36 @@ func TestAddDirInsideLoadsSkillsCommandsAgents(t *testing.T) {
 	}
 	if n := strings.Count(second, jsonText("- top: Top.")); n != 1 {
 		t.Fatalf("the update repeats the listing: %d", n)
+	}
+	// OWN-069: the counts are durable events of the turn, agent types
+	// first, between its prompt and its answer: a client draws
+	// "⎿  1 agent type available" / "⎿  2 skills available" right under
+	// the prompt, on resume too.
+	page, err := e.c.EventsReplay(ctx, sid, 0, 1000, "message.created", "agents.announced", "skills.announced")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var turn string
+	var order []string
+	for _, ev := range page.Events {
+		var p struct {
+			Type   string `json:"type"`
+			TurnID string `json:"turn_id"`
+			Count  int    `json:"count"`
+		}
+		if err := client.DecodePayload(ev, &p); err != nil {
+			t.Fatal(err)
+		}
+		switch {
+		case ev.Type != "message.created":
+			turn = p.TurnID
+			order = append(order, fmt.Sprintf("%s %d", ev.Type, p.Count))
+		case p.Type == "user_message" || p.Type == "assistant_message":
+			order = append(order, p.TurnID+" "+p.Type)
+		}
+	}
+	if got := strings.Join(order, ", "); turn == "" || !strings.Contains(got, turn+" user_message, agents.announced 1, skills.announced 2, "+turn+" assistant_message") {
+		t.Fatalf("the announcements' place: %s", got)
 	}
 
 	// An additional directory outside brings its commands and agents too.

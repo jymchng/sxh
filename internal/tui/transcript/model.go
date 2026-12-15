@@ -636,12 +636,14 @@ func (m *Model) groupFlashing(b *block) bool {
 }
 
 // gapBefore is the number of blank rows before block i: none for the
-// first non-empty block, two after the header, else one.
+// first non-empty block, two after the header, else one. A hook-ran
+// row, an API error's summary and an attached "⎿" row (LevelAttached)
+// hang under the block before them.
 func (m *Model) gapBefore(i int) int {
 	if len(m.lines(i)) == 0 {
 		return 0
 	}
-	if m.apiErrorSummary(i) || (m.blocks[i].kind == blockItem && hookRanRow(m.blocks[i].item)) {
+	if m.apiErrorSummary(i) || (m.blocks[i].kind == blockItem && (hookRanRow(m.blocks[i].item) || attachedRow(m.blocks[i].item))) {
 		return 0
 	}
 	for j := i - 1; j >= 0; j-- {

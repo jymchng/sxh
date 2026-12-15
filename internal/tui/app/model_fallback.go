@@ -8,7 +8,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/sxh-io/sxh/internal/events"
-	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
@@ -56,17 +55,18 @@ func init() {
 		if !m.gate("model_fallback") || m.sid() == "" {
 			return nil
 		}
-		return m.replayFallbacks(m.sid(), 0)
+		return m.replayTypes(m.sid(), 0, []string{"model.fallback"})
 	})
 }
 
-// fallbackPage is the events.replay page size for model.fallback.
+// fallbackPage is the events.replay page size for replayTypes.
 const fallbackPage = 500
 
-// replayFallbacks reads the session's model.fallback events after seq
-// and applies them as a replay (no new-item counters, no hooks).
-func (m *Model) replayFallbacks(sid string, after int64) tea.Cmd {
-	params := map[string]any{"session_id": sid, "after": after, "limit": fallbackPage, "types": []string{"model.fallback"}}
+// replayTypes reads the session's events of the given types after seq
+// (model.fallback, skills.announced, …) and applies them as a replay
+// (no new-item counters, no hooks).
+func (m *Model) replayTypes(sid string, after int64, types []string) tea.Cmd {
+	params := map[string]any{"session_id": sid, "after": after, "limit": fallbackPage, "types": types}
 	type page struct {
 		Events []events.Envelope `json:"events"`
 	}
@@ -74,15 +74,24 @@ func (m *Model) replayFallbacks(sid string, after int64) tea.Cmd {
 		if err != nil || len(p.Events) == 0 {
 			return nil
 		}
-		msg := daemonlink.EventsMsg{SessionID: sid, Replay: true}
+		if sid != m.sid() {
+			return nil
+		}
+		// The events are at or below the snapshot's cursor: Apply would
+		// drop them as duplicates (and a filtered page must not move the
+		// cursor), so they go straight to their reducers, which put their
+		// rows by id (reading twice adds nothing).
+		var ch state.Change
 		last := after
 		for _, env := range p.Events {
-			msg.Events = append(msg.Events, state.Event{Envelope: env, Received: time.Now()})
+			ch = ch.Merge(m.s.ApplyEphemeral(state.Event{Envelope: env, Received: time.Now()}))
 			last = max(last, env.Sequence)
 		}
-		cmd := m.applyEvents(msg)
+		ch.NewItems = 0
+		m.tr.Sync(m.s, ch)
+		var cmd tea.Cmd
 		if len(p.Events) >= fallbackPage && last > after {
-			cmd = tea.Batch(cmd, m.replayFallbacks(sid, last))
+			cmd = tea.Batch(cmd, m.replayTypes(sid, last, types))
 		}
 		return cmd
 	})

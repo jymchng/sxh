@@ -68,6 +68,7 @@ func TestLinearLabelsEveryKind(t *testing.T) {
 	l.add("b", state.ItemToolCall, map[string]any{"call_id": "c2", "name": "Bash", "arguments": map[string]any{"command": "false"}})
 	l.add("br", state.ItemToolResult, map[string]any{"call_id": "c2", "output": map[string]any{"output": "boom\nmore", "is_error": true}})
 	l.add("sys", state.ItemSystem, map[string]any{"text": "Model switched to luna"})
+	l.add("sk", state.ItemSystem, map[string]any{"text": "⎿  1 skill available", "level": "attached"})
 	l.add("sh", itemUserShell, map[string]any{"command": "git status", "stdout": "clean\n", "exit_code": 0})
 	l.add("sh2", itemUserShell, map[string]any{"command": "make", "stderr": "no rule\n", "exit_code": 2})
 	l.add("td", itemTodoList, map[string]any{"todos": []map[string]any{
@@ -95,6 +96,7 @@ func TestLinearLabelsEveryKind(t *testing.T) {
 		"tool: Bash(false)",
 		"tool error: boom",
 		"system: Model switched to luna",
+		"system: 1 skill available",
 		"shell: !git status",
 		"result: clean",
 		"shell: !make",
