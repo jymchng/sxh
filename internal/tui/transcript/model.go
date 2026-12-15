@@ -236,7 +236,7 @@ func (m *Model) rebuild() {
 			if it.Rev > turnRev[it.TurnID] {
 				turnRev[it.TurnID] = it.Rev
 			}
-			if m.ownBlock(it) && !hiddenToolCall(it, m.detailed) {
+			if m.ownBlock(it) && !hiddenToolCall(m.s, it, m.detailed) {
 				m.blocks = append(m.blocks, block{key: it.ID, kind: blockItem, item: it, turnID: it.TurnID})
 			}
 			if it.TurnID != "" && it.Type == state.ItemUser {
@@ -297,13 +297,19 @@ func (m *Model) rebuild() {
 // hiddenToolCall reports a call of a tool that draws nothing
 // (ToolRenderer.Hidden, BriefHidden outside the detailed view); its
 // result renders under it, so not either.
-func hiddenToolCall(it *state.Item, detailed bool) bool {
+func hiddenToolCall(s *state.Session, it *state.Item, detailed bool) bool {
 	if it.Type != state.ItemToolCall || it.Missing {
 		return false
 	}
 	_, name, _ := toolCall(it)
 	r, ok := toolRenderer(name)
-	return ok && (r.Hidden || r.BriefHidden && !detailed)
+	if !ok {
+		return false
+	}
+	if r.BriefHidden && !detailed && r.BriefShow != nil && s != nil && r.BriefShow(s, it) {
+		return false
+	}
+	return r.Hidden || r.BriefHidden && !detailed
 }
 
 // ownBlock reports whether an item gets its own block: everything except

@@ -216,6 +216,9 @@ type ToolRenderer struct {
 	// task tools: renderToolUseMessage is null, and ctrl+o shows the bare
 	// "● TaskCreate" row).
 	BriefHidden bool
+	// BriefShow, with BriefHidden, draws a call in the brief view after
+	// all when it reports true (Code Mode's failed script, CODEMODE-12).
+	BriefShow func(s *state.Session, call *state.Item) bool
 }
 
 // LookupTool returns a tool's registered renderer (to wrap it).

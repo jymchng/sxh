@@ -1015,6 +1015,11 @@ func toolResultItem(tr TurnRequest, callID, output string, res tools.Result, art
 	if edit, ok := res.Data["edit"]; ok && edit != nil {
 		content["edit"] = edit
 	}
+	if cm, ok := res.Data["code_mode"]; ok && cm != nil {
+		// A REPL script's view for clients: its code, error label,
+		// cancellation, tools (docs/protocol/code-mode.md).
+		content["code_mode"] = cm
+	}
 	// Read and NotebookEdit describe what they did for clients
 	// ("Read 12 lines", "Read image (3KB)", "Updated cell <id>").
 	for _, k := range []string{"read", "notebook"} {

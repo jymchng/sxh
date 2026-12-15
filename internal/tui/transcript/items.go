@@ -1092,7 +1092,7 @@ func summaryExtraRows(t *state.Turn, s *state.Session, c RenderCtx) []string {
 // carries the "Interrupted" row (a call without a result).
 func turnShowedInterrupt(t *state.Turn, s *state.Session) bool {
 	for _, it := range s.Items() {
-		if it.TurnID != t.ID || it.Type != state.ItemToolCall || it.Missing || hiddenToolCall(it, false) {
+		if it.TurnID != t.ID || it.Type != state.ItemToolCall || it.Missing || hiddenToolCall(s, it, false) {
 			continue
 		}
 		// A call whose denial stopped the turn says so itself (as
