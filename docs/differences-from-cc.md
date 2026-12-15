@@ -68,6 +68,8 @@ follows from that:
 | Unknown key | tolerated | under `daemon`, `providers` and `sandbox`: an error at daemon start that names the file, the key and the nearest known key, because a misspelt key here would silently leave a transport or a limit at its default. Elsewhere unknown keys are tolerated, as in Claude Code |
 | Commands | | `sxh daemon`, `session`, `turn`, `events`, `worker`, `permission`, `message`, `peers`, `memory`, `instructions` exist beside Claude Code's commands; flags `--socket`, `--daemon-settings`, `--no-autostart`, `--workspace`, `--role` |
 | Environment | `CLAUDE_*`, `ANTHROPIC_*` | the same names where sxh has the function, also under `SXH_`; `SXH_*` variables for the `daemon` keys |
+| State the tools may not write | `~/.claude/.credentials.json` only, in every mode; the rest of `~/.claude` is a protected path (asks, `bypassPermissions` writes it) | the same for the sign-in tokens, the stored API keys and their equivalents (`file-history`, `sessions`, `~/.sxh.json` ask like Claude Code's, owner decision 2026-12-15); refused in every mode beyond that: the daemon's socket and runtime directory, its pid files, `daemon.log`, `http.token`, the database, the shell snapshots, `session-env` and `procs`. These are the daemon's own and have no Claude Code counterpart: whoever replaces the socket or the pid impersonates or kills the daemon, and the snapshot and `session-env` are sourced before every command ([permissions.md](permissions.md#daemon-state)) |
+| Protected-path check when `.sxh` is missing | | the sandbox mounts an empty read-only `.sxh` (and `.claude`) folder over a working directory that has none, so a sandboxed command cannot create settings or agents there; Claude Code protects only the files that exist |
 
 ## 3. Names and places
 
@@ -412,13 +414,15 @@ mirror).
 
 - **Permission prompts** follow Claude Code 2.1.339
   ([cc-parity/permission-prompts.md](cc-parity/permission-prompts.md)).
-  They differ in the following ways:
-  - **Protected paths and high-risk commands** can only be approved
-    once: the prompt offers `Yes` and `No`, no "don't ask again" answer
-    and no mode switch. One exception, as in Claude Code: an edit in the
-    project's `.sxh` folder or in `~/.sxh` offers `Yes, and allow sxh to
-    edit files in this project's .sxh folder for this session` (Claude
-    Code's answer for its `.claude` folders).
+  Protected-path prompts are Claude Code 2.1.346's (OWN-066): no
+  "High risk" line, focus on `Yes`, no reason line, and its answers (the
+  `.sxh` folder answer, the switch to accept edits, the directory
+  answers outside the working directories). They differ in the
+  following ways:
+  - **High-risk commands** (`sudo`, `rm -rf`, `git push --force`, a
+    download piped into a shell) and the removal of a critical path
+    carry a "High risk" line, focus `No` and can only be approved once;
+    Claude Code shows such commands as ordinary prompts.
   - **Plan mode after bypass.** As in Claude Code 2.1.339, plan mode
     does not ask while bypass mode is available in the session, and asks
     again once the model entered plan mode itself (`EnterPlanMode`).

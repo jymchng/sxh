@@ -552,7 +552,7 @@ func WorkspaceFileCommand(cmd, root string) bool {
 			if !ok || rel == "." || strings.ContainsAny(rel, "*?[") && strings.Trim(rel, "*?./") == "" {
 				return false
 			}
-			if ProtectedPath(rel) != "" && !readOnly[a] {
+			if ProtectedPath(filepath.Join(root, rel)) != "" && !readOnly[a] {
 				return false
 			}
 		}

@@ -99,7 +99,7 @@ func TestCpSedReadProtectedFolders(t *testing.T) {
 		"sed s/a/b/ .sxh/commands/a.md",
 		"sed -e s/a/b/ .sxh/agents/r.md",
 	} {
-		if got := protectedShellTarget(c, root); got != "" {
+		if got := protectedShellTarget(c, root, ""); got != "" {
 			t.Errorf("%q: read operand %q taken as a write", c, got)
 		}
 	}
@@ -113,7 +113,7 @@ func TestCpSedReadProtectedFolders(t *testing.T) {
 		"rm .sxh/skills/x/SKILL.md",
 		"sed -n p a.txt > .sxh/skills/x/SKILL.md",
 	} {
-		if got := protectedShellTarget(c, root); got == "" {
+		if got := protectedShellTarget(c, root, ""); got == "" {
 			t.Errorf("%q: write to a protected folder not found", c)
 		}
 	}

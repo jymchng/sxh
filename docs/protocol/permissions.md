@@ -202,8 +202,9 @@ Three adjustments apply to the result:
 - **Paths outside the working directories** (below) ask unless an allow
   rule that names the path, or a settings or configuration rule on the
   tool, allowed the call (steps 5 to 9).
-- **Protected and critical paths** (below) are never allowed without asking,
-  in any mode, unless an allow rule names exactly that resource.
+- **Protected and critical paths** (below) are never allowed without asking
+  (outside `bypassPermissions`, which writes protected paths), unless an
+  allow rule names exactly that resource.
 - In `dontAsk`, a remaining "ask" becomes a denial.
 - In `auto`, a remaining "ask" goes to the classifier, with the exceptions
   listed under [Auto mode](#auto-mode).
@@ -364,7 +365,7 @@ directory: a link inside the workspace that leads out is outside.
 Unchanged for such a call: deny rules (matched on the path as written and on
 where its links land; `Read(//etc/**)` also covers a search below `/etc`),
 settings ask rules, protected and critical paths (a write to `~/.bashrc` or
-to a `.git` directory asks in every mode), and the daemon's own state
+to a `.git` directory asks outside `bypassPermissions`), and the daemon's own state
 (denied). In the other modes the call asks unless an allow rule lifts it:
 
 - a grant or rule whose resource pattern covers the path (an allow rule
@@ -420,36 +421,71 @@ the workspace and reports `path … escapes workspace root …`.
 
 ### Protected and critical paths
 
-Writes to these always ask (deny in `plan` and `dontAsk`), also in
-`acceptEdits` and `auto`; `bypassPermissions` runs them without asking:
+As Claude Code 2.1.346's safety check (OWN-066,
+[study](../cc-parity/protected-paths-2.1.346.md)), a write to a protected
+path asks in `default`, `acceptEdits` and `plan` (in `plan` before the
+plan-mode refusal); `auto`, and `plan` running auto underneath, hand it
+to the classifier; `dontAsk` refuses it; `bypassPermissions` writes it
+without asking. A path is protected when, compared without case:
 
-- directories `.git`, `.sxh`, `.vscode`, `.idea`, `.husky`, `.ssh`
-  (any path with such a component below the working directory that holds it;
-  every component of a path outside the working directories; a file tool's
-  path is checked as written and where its links land);
-- files `.gitconfig`, `.gitmodules`, `.bashrc`, `.bash_profile`, `.bash_login`,
-  `.bash_logout`, `.zshrc`, `.zprofile`, `.zshenv`, `.zlogin`, `.profile`,
-  `.envrc`, `.mcp.json`, `.npmrc`, `.ripgreprc`.
+- one of the components of its absolute path (working directory or not)
+  is `.git`, `.sxh`, `.vscode`, `.idea`, `.husky`, `.cargo`,
+  `.devcontainer`, `.yarn`, `.mvn` or `.lefthook` (`.sxh` plays the role
+  of Claude Code's `.claude`; `.claude` itself is an ordinary folder for
+  sxh, TOOL-74);
+- two components in a row are `.config/git`, `.docker/config.json`,
+  `.docker/contexts` or `.docker/cli-plugins`;
+- its base name is one of `.gitconfig`, `.gitmodules`, `.bashrc`,
+  `.bash_profile`, `.bash_login`, `.bash_logout`, `.bash_aliases`, `.zshrc`,
+  `.zprofile`, `.zshenv`, `.zlogin`, `.zlogout`, `.profile`, `.envrc`,
+  `.mcp.json`, `.sxh.json`, `.npmrc`, `.yarnrc`, `.yarnrc.yml`,
+  `bunfig.toml`, `.bunfig.toml`, `.pnpmfile.cjs`, `.pnp.cjs`, `.pnp.js`,
+  `.pre-commit-config.yaml`, `lefthook.yml`, `lefthook.yaml`,
+  `.lefthook.yml`, `.lefthook.yaml`, `gradle-wrapper.properties`,
+  `maven-wrapper.properties`, `.devcontainer.json`, `pyrightconfig.json`,
+  `.bazelrc`, `.bazelversion`, `.bazeliskrc` or `.ripgreprc`.
 
-For `Bash` the check covers output redirections and the arguments of
-file commands (`cp`, `mv`, `rm`, `tee`, `sed`, `ln`, `chmod`, …).
+A file tool's path is checked as written and where its links land. For
+`Bash` the check covers output redirections and the arguments of file
+commands (`cp`, `mv`, `rm`, `tee`, `sed -i`, `ln`, `chmod`, …), resolved to
+absolute paths.
+
+Not protected, as in Claude Code: the session's plan file and its memory
+files (read and written without asking in every mode), `.ssh`,
+`.github`, `.githooks`, `.env`, `CLAUDE.md`, `AGENTS.md`.
+
+The `reason` is Claude Code's text with sxh's name:
+`sxh requested permissions to write to <path>, but you haven't granted it
+yet.` for the settings files (`settings.json`, `settings.local.json` of the
+project's or the home's `.sxh`) and the project's `.sxh/skills`,
+`.sxh/agents` and `.sxh/commands`; `sxh requested permissions to edit
+<path> which is a sensitive file.` for the others. A client shows no
+reason line for these texts, as Claude Code's prompt does not.
+
+The prompt is an ordinary one: `risk` is the call's own (an edit is
+`low`, so the prompt focuses `Yes`). A file edit offers Claude Code's
+answers: in a `.sxh` folder the folder answer below; elsewhere in
+`default` the switch to `acceptEdits` (which keeps asking for the
+protected path); outside the working directories the directory answers.
+A shell command writing a protected path is approved `once`.
 
 `rm` and `rmdir` on a critical path always ask, in every mode: the
 filesystem root, a top-level system directory, the home directory, the
 workspace root or one of its ancestors, or a bare wildcard over one of
-them. In `auto` and `bypassPermissions` that prompt answers itself
-([Prompts that answer themselves](#prompts-that-answer-themselves)).
+them. Such a request has `risk: "high"`, can only be approved once, and
+the classifier does not answer it. In `auto` and `bypassPermissions` that
+prompt answers itself ([Prompts that answer
+themselves](#prompts-that-answer-themselves)).
 
-Such requests have `risk: "high"` and can only be approved once (no grant is
-offered). `permission.rules.list` returns the protected names in `protected`.
+`permission.rules.list` returns the protected names in `protected`.
 
 One exception, as in Claude Code: a file edit in the project's `.sxh` folder
 or in `~/.sxh` also offers a `session` answer (`Yes, and allow sxh to edit
 files in this project's .sxh folder for this session`, or `… in its ~/.sxh
 folder …`) with the rule `{tool_pattern: "Edit", resource_pattern:
 "<folder>/*"}`. The grant it leaves allows every file edit tool in that
-folder for the session, in every mode except `plan`; a settings ask rule
-still asks.
+folder for the session, in every mode except `plan` (where the edit asks,
+as in Claude Code 2.1.346); a settings ask rule still asks.
 
 ## Approvals
 
@@ -462,12 +498,12 @@ still asks.
 | Field | Type | Meaning |
 |---|---|---|
 | `title` | string | `Bash command`, `Edit file`, `Create file`, `Overwrite file`, `Read file`, `Fetch` or `Tool use`. |
-| `risk` | `low`\|`medium`\|`high` | High risk: protected or critical path, `sudo`, `rm -r/-f`, `git push --force`, `git reset --hard`, `git clean`, `chmod -R`, a download piped into a shell. A high-risk prompt should focus `No`. |
-| `reason` | string | Why the request asks (the rule, the default policy, or the protected path). |
+| `risk` | `low`\|`medium`\|`high` | High risk: removal of a critical path, `sudo`, `rm -r/-f`, `git push --force`, `git reset --hard`, `git clean`, `chmod -R`, a download piped into a shell. A high-risk prompt should focus `No`. |
+| `reason` | string | Why the request asks (the rule, the default policy, or the protected path's text: `sxh requested permissions to …`, which a client does not show). |
 | `effects` | string[] | The tool's declared effects (`read`, `write`, `shell`, `network`, `agent`). |
 | `grant_options` | object[] | The answers the daemon offers, in the order to show them, with Claude Code 2.1.339's texts ([permission-prompts](../cc-parity/permission-prompts.md)): `{scope, rule?: {tool_pattern, resource_pattern?}, label, settings_rules?, add_dir?, then_mode?, hint?}`. Always contains `once`. `scope` is `once`, `session` (a grant kept for the session) or `local` (the rules of `settings_rules`, as written in a settings file, are added to `permissions.allow` of the project's `.sxh/settings.local.json`: Claude Code's "Yes, and don't ask again for: …"). `add_dir` is a directory the answer adds to the session's working directories; `then_mode` the mode it switches to (`acceptEdits`, `auto`); `hint` a second line for the option. A client sends back `scope` and `then_mode` only; it does not invent patterns. `local` is not offered in an untrusted workspace or when the local settings are turned off. `user` (feature `mcp_skill_versions`) writes the rules of `settings_rules` to the user settings file: an MCP skill's "Allow this version of <name> (saved in your user settings)". |
 | `about` | object | `{name, description}` of the tool when its prompt explains it: an MCP tool's `<server> — <title>` and its description (Claude Code's "About the … Tool:" block). |
-| `then_modes` | string[] | The "approve and switch" option to show: `["acceptEdits"]` for a low-risk file edit, else empty (not for a protected path or a path outside the working directories, which acceptEdits would still ask for). |
+| `then_modes` | string[] | The "approve and switch" option to show: `["acceptEdits"]` for a low-risk file edit in `default` (a protected path included, as in Claude Code 2.1.346; not in a `.sxh` folder, which offers the folder answer, nor outside the working directories), else empty. |
 | `applied` | object | After a decision: `{scope, grant_id?, rule?, then_mode?}`. `{}` before. |
 | `escalated` | bool | On `permission.requested` only, present when the ask is more than the default question: an ask rule the user wrote, a protected path, a path outside the working directories, a sandbox escape (Claude Code's matched ask rule or decision reason). A daemon following this session as a remote agent does not relay such a prompt ([agents.md §2.5](agents.md#25-remote-agents-isolation-remote)). |
 | `requested_by` | string | `remote_agent` for a remote agent's prompt relayed here: offers `once` only, and no PermissionRequest hook answers it. |
@@ -503,8 +539,8 @@ in one transaction, serialized with the session's other updates. Result: the
 approval with `applied`. A `session` grant's rule lasts as long as the
 session (`session.delete` removes it); a `workspace` grant applies to every
 session with the same workspace path and survives restarts and the deletion
-of the session it was created through. A request on a protected or critical path, or a
-high-risk command, offers `once` only.
+of the session it was created through. A shell write to a protected path,
+the removal of a critical path, or a high-risk command offers `once` only.
 
 Errors: `-32602` invalid `scope`, `rule` or `then_mode`, or a scope the request
 does not offer (a high-risk request is `once` only); `-32002` the approval is
@@ -704,7 +740,8 @@ that would otherwise ask.
 
 | Call | Verdict |
 |---|---|
-| Matches a deny rule; protected or critical path; a floor of the managed settings | as in every mode |
+| Matches a deny rule; removal of a critical path; a floor of the managed settings | as in every mode |
+| Write to a protected path | the classifier decides (Claude Code 2.1.346: its safety check is `classifierApprovable`) |
 | Matches an ask rule somebody wrote for it: a settings `ask` rule, an ask grant, or a configuration ask rule that names resources | asks. For a settings rule the `reason` is `Rule <rule> from <scope> settings overrides auto mode.` and, on a second line, `/permissions to let auto mode decide`. The broad configuration rules (the shipped "shell and writes ask") are what the classifier replaces |
 | Read-only tool; shell command on the [read-only command](#read-only-shell-commands) that names no path outside the working directories | allowed, no classifier |
 | File edit inside the working directories, and the file commands `acceptEdits` allows | allowed, no classifier. Not an edit of a script that a `PreToolUse` or `PermissionRequest` command hook of the settings runs (or of a folder that holds one): that goes to the classifier (Claude Code 2.1.346) |

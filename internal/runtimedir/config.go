@@ -121,20 +121,24 @@ func Cleanup(cfg *config.Config) {
 	}
 }
 
-// ProtectedPaths lists what the model's tools must never write: the
-// runtime directories and the daemon's own state in the data directory
-// (PERM-20). Directories cover everything below them, except the open
-// folders: <data_dir>/shell/output holds command output saved for the
-// model by earlier versions, which it may read, trim and delete (it is
-// now saved under projects/<slug>/<session>/tool-results, which is not
-// protected). Of the ~/.sxh layout the directories whose content decides
-// what later commands do or what a rewind restores are protected too:
-// shell-snapshots, session-env and file-history, with the credentials
-// file and the global state file.
+// ProtectedPaths lists what the model's tools must never write, in any
+// mode: the runtime directories and the daemon's own state in the data
+// directory (PERM-20). Directories cover everything below them, except
+// the open folders: <data_dir>/shell/output holds command output saved
+// for the model by earlier versions, which it may read, trim and delete.
+// These match what Claude Code 2.1.346 refuses in every mode (its
+// daemon/, jobs/, shell-snapshots/, session-env/ and sign-in tokens):
+// the run directory, socket, pid and procs/ (≈ daemon/ and jobs/),
+// shell-snapshots, session-env, .credentials.json and the stored API
+// keys; the database, daemon.log and http.token have no Claude Code
+// counterpart but are the same kind (the daemon acts on them without
+// asking). file-history, sessions and ~/.sxh.json are not here: as
+// Claude Code's file-history, sessions and ~/.claude.json they are
+// protected-path asks (OWN-066).
 func ProtectedPaths(cfg *config.Config) (dirs, files, open []string) {
 	data := cfg.DataDir
-	dirs = []string{filepath.Join(data, "run"), filepath.Join(data, "shell"), filepath.Join(data, "procs"), filepath.Join(data, "sessions"),
-		filepath.Join(data, sxhhome.ShellSnapshotsDir), filepath.Join(data, sxhhome.SessionEnvDir), filepath.Join(data, sxhhome.FileHistoryDir)}
+	dirs = []string{filepath.Join(data, "run"), filepath.Join(data, "shell"), filepath.Join(data, "procs"),
+		filepath.Join(data, sxhhome.ShellSnapshotsDir), filepath.Join(data, sxhhome.SessionEnvDir)}
 	if cfg.Runtime.Dir != "" && cfg.Runtime.Source != SourceExplicit {
 		dirs = append(dirs, cfg.Runtime.Dir)
 	}
@@ -143,12 +147,9 @@ func ProtectedPaths(cfg *config.Config) (dirs, files, open []string) {
 		config.PIDPath(cfg.Socket.Path), config.LegacyPIDPath(data), filepath.Join(data, sxhhome.DaemonLogFile),
 		config.HTTPTokenPath(data), filepath.Join(data, sxhhome.CredentialsFile),
 	}
-	// The API keys of `sxh auth set` and the salt of their ids (AUTH-01,
-	// AUTH-08).
+	// The API keys of `sxh auth set` and the salt of their ids (AUTH-01):
+	// written by `sxh auth` only, as Claude Code's sign-in tokens.
 	files = append(files, credstore.SecretPaths(data)...)
-	if home := sxhhome.For(data); home.Valid() {
-		files = append(files, home.GlobalFile(), home.GlobalFile()+".lock")
-	}
 	if db := cfg.Database.Path; db != "" {
 		files = append(files, db, db+"-wal", db+"-shm", db+"-journal", db+".lock")
 	}

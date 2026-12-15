@@ -44,9 +44,12 @@ Feature string (`runtime.capabilities.features`): `sandbox` — the
   when this is missing);
 - writable binds of the session's primary and added roots, the session's
   private `$TMPDIR` and `sandbox.filesystem.allow_write`;
-- read-only binds, inside each root, of what sxh or git later run outside
-  the sandbox when they exist: `.sxh`, `.claude`, `.mcp.json`, `.git/hooks`,
-  `.git/config`, `.gitmodules`, `.vscode`, `.idea`, `.husky`, `.envrc`;
+- read-only binds, inside each root, of Claude Code 2.1.346's mandatory
+  write protections when they exist (OWN-066 R10): the settings files
+  `.sxh/settings.json` and `.sxh/settings.local.json`, `.sxh/commands`,
+  `.sxh/agents` (and the same in `.claude`), `.mcp.json`, `.git/hooks`,
+  `.git/config`, `.gitmodules`, `.gitconfig`, `.vscode`, `.idea`, `.bashrc`,
+  `.bash_profile`, `.zshrc`, `.zprofile`, `.profile` and `.ripgreprc`;
 - an empty read-only directory over `.sxh`, `.claude` and (in a git
   repository) `.git/hooks` when they do not exist, so a command cannot
   create settings, hooks or agents there. bubblewrap leaves the empty
@@ -73,6 +76,11 @@ Feature string (`runtime.capabilities.features`): `sandbox` — the
   `agents/`, `commands/`, `skills/`, `plugins/`, `output-styles/`,
   `rules/`, `themes/`, `profiles/` and `AGENTS.md` stay readable (a
   skill's scripts run in the sandbox), and `~/.sxh.json` is hidden too.
+  The stored credentials `credentials.json`, `credentials-meta.json` and
+  `.credentials.json` stay readable (read-only), as Claude Code's
+  sandbox leaves `~/.claude/.credentials.json` readable unless
+  `sandbox.credentials.files` names it (owner decision 2026-12-15,
+  OWN-066 R9);
 
 Mounts are applied from the shallowest path to the deepest, so a workspace
 inside the data directory stays usable and a hidden directory inside a
@@ -462,7 +470,7 @@ settings.
 - The Linux monitor of refused writes decides by the mount the path lies
   on (read-only or not), seen from inside the sandbox; Claude Code compares
   the path with its write lists. The lines are the same.
-- A file that does not exist (`.mcp.json`, `.envrc`) is not guarded: a
+- A file that does not exist (`.mcp.json`, `.bashrc`) is not guarded: a
   sandboxed command can create it. `.mcp.json` servers still need workspace
   trust and approval.
 - `/sandbox` changes are daemon-wide (every session), not per project as in

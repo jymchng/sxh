@@ -22,9 +22,6 @@ type DaemonState struct {
 	// Open are folders below Dirs that stay writable: scratch space the
 	// daemon hands to the model (saved command output).
 	Open []string
-	// Secrets are the files that hold the stored API keys: never read by
-	// a tool either (secrets.go).
-	Secrets []string
 }
 
 // NewDaemonState cleans the paths and adds the spellings their symlinks
@@ -94,6 +91,15 @@ func (st *DaemonState) Reason(p, root, home string) string {
 		}
 		for _, f := range st.Files {
 			if cand == f {
+				// Claude Code 2.1.346 refuses writes to its sign-in tokens
+				// in every mode: "Claude Code keeps its sign-in tokens
+				// here; tools cannot write them". Reads are ordinary.
+				switch filepath.Base(f) {
+				case ".credentials.json":
+					return "sxh keeps its sign-in tokens here; tools cannot write them"
+				case "credentials.json", "credentials-meta.json":
+					return "sxh keeps the API keys `sxh auth set` stored here; tools cannot write them"
+				}
 				return "this path is, or leads to, the sxh daemon's state file " + f +
 					". The daemon reads it without asking anyone, so tools cannot write it. " +
 					"A person can check the daemon with `sxh daemon status`."

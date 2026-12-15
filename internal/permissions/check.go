@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"regexp"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/domain/event"
@@ -207,11 +208,11 @@ func (s *Service) evaluateRules(ctx context.Context, req tools.CheckRequest) (Qu
 				q.Mode = s.remoteMode(ctx, sess, q.Mode)
 			}
 			as := s.AutoSettingsFor(ctx, sess)
-			if q.Mode == ModePlan {
-				q.PlanFile = s.planFileOf(sess.ID)
-			} else {
-				q.MemoryDirs = s.memoryDirsOf(sess.ID)
-			}
+			// The plan file and the memory files are the model's own in
+			// every mode, plan mode included (Claude Code 2.1.346 `egt`,
+			// `lHe`; OWN-066 R4).
+			q.PlanFile = s.planFileOf(sess.ID)
+			q.MemoryDirs = s.memoryDirsOf(sess.ID)
 			q.MemoryAgentDir = s.memoryAgentDirOf(sess.ID)
 			if q.Mode == ModeAuto || q.Mode == ModePlan {
 				q.ClassifyAllShell = as.ClassifyAllShell
@@ -276,8 +277,10 @@ func promptDetail(approvalID string, q Query, v Verdict, rs RuleSet, about *tool
 		effects = []string{}
 	}
 	reason := v.Reason
-	if isShellTool(q.Effects) && genericReason(reason) && hasVariable(q.Resource) {
-		reason = VariableReason
+	if isShellTool(q.Effects) && genericReason(reason) {
+		if r := variableReason(q.Resource); r != "" {
+			reason = r
+		}
 	}
 	d := &sqlite.ApprovalDetail{
 		ApprovalID: approvalID, Title: title, Risk: string(v.Risk), Reason: reason,
@@ -294,15 +297,88 @@ func promptDetail(approvalID string, q Query, v Verdict, rs RuleSet, about *tool
 // the prompt offers none.
 const VariableReason = "A variable in this command can't be checked before it runs"
 
-// genericReason reports whether a verdict's reason only names the rule
-// or default that asks: Claude Code's prompt shows no reason line then.
-func genericReason(reason string) bool {
-	return reason == "" || reason == "default policy" || strings.HasPrefix(reason, "matched ")
-}
+// The other reason lines of variables, Claude Code 2.1.346 (live,
+// 2026-12-15, OWN-066).
+const (
+	braceVariableReason = "A variable in braces in this command can't be checked before it runs"
+	tildeAssignReason   = "Tilde in assignment value — bash may expand at assignment time"
+)
 
-// hasVariable reports whether a shell command expands a variable ($NAME,
-// ${NAME}) outside single quotes.
-func hasVariable(cmd string) bool {
+// leadAssignRe is one assignment word whose value is plain text, $HOME
+// or a variable set before it (checked by variableReason).
+var leadAssignRe = regexp.MustCompile(`^([A-Za-z_][A-Za-z0-9_]*)=(\S*)$`)
+
+// variableReason is the reason line of a shell prompt for the variables
+// its command expands ("" when none needs one), as Claude Code 2.1.346
+// shows it (live probes, 2026-12-15):
+//
+//   - $HOME is known;
+//   - so is a variable the command sets first, before any other command,
+//     to plain text or $HOME (SK=/x && node $SK/a.mjs, SK=/x; …,
+//     export SK=$HOME/x && …): a skill's bundled script run through a
+//     variable gets the ordinary prompt;
+//   - such a value starting with ~ has its own line ("Tilde in
+//     assignment value — bash may expand at assignment time");
+//   - ${NAME} has its own line ("A variable in braces …");
+//   - any other variable, a variable set after another command (cd /x &&
+//     SK=/y && node $SK) or only for one command (SK=/x node $SK), and
+//     $1 … $9 read "A variable in this command can't be checked before
+//     it runs".
+func variableReason(cmd string) string {
+	known := map[string]bool{"HOME": true}
+	knownValue := func(v string) bool {
+		if strings.ContainsAny(v, "`'\"\\(){}") {
+			return false
+		}
+		for i := 0; i < len(v); i++ {
+			if v[i] != '$' {
+				continue
+			}
+			j := i + 1
+			for j < len(v) && (v[j] == '_' || v[j] >= 'a' && v[j] <= 'z' || v[j] >= 'A' && v[j] <= 'Z' || j > i+1 && v[j] >= '0' && v[j] <= '9') {
+				j++
+			}
+			if !known[v[i+1:j]] {
+				return false
+			}
+			i = j - 1
+		}
+		return true
+	}
+	// The leading assignments: their own commands, joined by && or ;.
+	rest := cmd
+	for {
+		seg, after, sepFound := cutCommand(rest)
+		words := strings.Fields(seg)
+		if len(words) > 0 && words[0] == "export" {
+			words = words[1:]
+		}
+		if len(words) == 0 || !sepFound {
+			break
+		}
+		ok := true
+		for _, w := range words {
+			m := leadAssignRe.FindStringSubmatch(w)
+			if m == nil {
+				ok = false
+				break
+			}
+			if strings.HasPrefix(m[2], "~") {
+				return tildeAssignReason
+			}
+			if !knownValue(m[2]) {
+				ok = false
+				break
+			}
+		}
+		if !ok {
+			break
+		}
+		for _, w := range words {
+			known[w[:strings.IndexByte(w, '=')]] = true
+		}
+		rest = after
+	}
 	single := false
 	rs := []rune(cmd)
 	for i := 0; i < len(rs); i++ {
@@ -313,12 +389,59 @@ func hasVariable(cmd string) bool {
 			single = !single
 		case c == '$' && !single && i+1 < len(rs):
 			n := rs[i+1]
-			if n == '{' || n == '_' || (n >= 'a' && n <= 'z') || (n >= 'A' && n <= 'Z') {
-				return true
+			switch {
+			case n == '{':
+				return braceVariableReason
+			case n >= '1' && n <= '9':
+				return VariableReason
+			case n == '_' || (n >= 'a' && n <= 'z') || (n >= 'A' && n <= 'Z'):
+				j := i + 1
+				for j < len(rs) && (rs[j] == '_' || rs[j] >= 'a' && rs[j] <= 'z' || rs[j] >= 'A' && rs[j] <= 'Z' || rs[j] >= '0' && rs[j] <= '9') {
+					j++
+				}
+				if !known[string(rs[i+1:j])] {
+					return VariableReason
+				}
+				i = j - 1
 			}
 		}
 	}
-	return false
+	return ""
+}
+
+// cutCommand splits off the first command of a list at a top-level &&
+// or ; (outside quotes): the command, the rest, and whether there was a
+// separator.
+func cutCommand(s string) (string, string, bool) {
+	var q byte
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case q != 0:
+			if c == q {
+				q = 0
+			} else if c == '\\' && q == '"' {
+				i++
+			}
+		case c == '\'' || c == '"':
+			q = c
+		case c == '\\':
+			i++
+		case c == ';':
+			return s[:i], s[i+1:], true
+		case c == '&' && i+1 < len(s) && s[i+1] == '&':
+			return s[:i], s[i+2:], true
+		case c == '|' || c == '&' || c == '\n':
+			return s[:i], s[i+1:], false
+		}
+	}
+	return s, "", false
+}
+
+// genericReason reports whether a verdict's reason only names the rule
+// or default that asks: Claude Code's prompt shows no reason line then.
+func genericReason(reason string) bool {
+	return reason == "" || reason == "default policy" || strings.HasPrefix(reason, "matched ")
 }
 
 // ThenModes lists the modes an approval of this request may switch to

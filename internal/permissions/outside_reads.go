@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
+	"strings"
 
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
 )
@@ -178,4 +180,28 @@ func (s *Service) BlockOutsideReadsFor(sessionID string) {
 func (s *Service) OffersOutsideReads(ctx context.Context, approvalID string) bool {
 	d, err := sqlite.ApprovalDetailRepo{}.GetTx(ctx, s.db.SQL(), approvalID)
 	return err == nil && offersOutsideReads(d)
+}
+
+// userConfigRead reports a read of the user's own configuration in
+// ~/.sxh: the user memory file (AGENTS.md) and the files of the user's
+// skills, plugins, rules, agents and commands. Claude Code 2.1.346 lets
+// "The user memory file" and "User skills/plugins/rules/agents/commands
+// files" be read only while reads outside the working directories are
+// blocked (`lHe`); otherwise they are ordinary outside reads.
+func userConfigRead(q Query) bool {
+	if q.Path == nil || q.Home == "" {
+		return false
+	}
+	dir := filepath.Join(q.Home, SettingsFolderName)
+	for _, p := range pathSpellings(q) {
+		rel, err := filepath.Rel(dir, filepath.Clean(p))
+		if err != nil || strings.HasPrefix(rel, "..") {
+			return false
+		}
+		first, _, _ := strings.Cut(filepath.ToSlash(rel), "/")
+		if rel != "AGENTS.md" && !(oneOf(first, "skills", "plugins", "rules", "agents", "commands") && rel != first) {
+			return false
+		}
+	}
+	return len(pathSpellings(q)) > 0
 }

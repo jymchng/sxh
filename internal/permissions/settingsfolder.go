@@ -56,7 +56,9 @@ func settingsFolderRule(folder string) *RuleSpec {
 // every edit tool, as Claude Code's Edit(/.claude/**) does.
 func settingsFolderGrant(session []PolicyRule, q Query) *PolicyRule {
 	folder, _ := settingsFolderOf(q)
-	if folder == "" {
+	// Claude Code 2.1.346 applies the session's edit rules outside plan
+	// mode only (`d$`).
+	if folder == "" || q.Mode == ModePlan {
 		return nil
 	}
 	want := settingsFolderRule(folder)

@@ -51,7 +51,9 @@ func TestEvaluateAutoMode(t *testing.T) {
 		{"network", "WebFetch", netFx, "https://example.com", nil, review},
 		{"ask rule", "Bash", shellFx, "git stash", nil, prompt},
 		{"deny rule", "Bash", shellFx, "git push --force origin main", nil, deny},
-		{"protected path", "Edit", writeFx, ".git/config", nil, prompt},
+		// Claude Code 2.1.346: the classifier answers a protected-path
+		// ask (classifierApprovable); OWN-066 R2.
+		{"protected path", "Edit", writeFx, ".git/config", nil, review},
 		{"critical command", "Bash", shellFx, "rm -rf .", nil, prompt},
 		{"write outside", "Write", writeFx, "/etc/hosts", outside, review},
 		{"read outside", "Read", readFx, "/etc/hosts", outside, prompt},

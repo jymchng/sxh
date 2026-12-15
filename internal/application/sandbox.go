@@ -1,8 +1,6 @@
 package application
 
 import (
-	"slices"
-
 	"context"
 	"encoding/json"
 	"fmt"
@@ -47,11 +45,17 @@ const (
 
 // protectedInRoot are paths inside a writable root that sandboxed
 // commands may not change: what sxh or git later runs outside the
-// sandbox (settings and hooks, agents, MCP servers, git hooks and
-// configuration, editor tasks). Existing ones are mounted read-only.
+// sandbox. Existing ones are mounted read-only. The list is Claude Code
+// 2.1.346's mandatory write protections (2.1.337 `lqt`, `oe`, `dqt`:
+// ".git/hooks, .git/config, shell rc files, .mcp.json, .vscode/.idea,
+// .claude/commands, .claude/agents" and the settings files), with sxh's
+// .sxh beside Claude Code's .claude; .sxh/skills stays writable, as
+// .claude/skills does (OWN-066, R10).
 var protectedInRoot = []string{
-	".sxh", ".claude", ".mcp.json", ".git/hooks", ".git/config", ".gitmodules",
-	".vscode", ".idea", ".husky", ".envrc",
+	".sxh/settings.json", ".sxh/settings.local.json", ".sxh/commands", ".sxh/agents",
+	".claude/settings.json", ".claude/settings.local.json", ".claude/commands", ".claude/agents",
+	".mcp.json", ".git/hooks", ".git/config", ".gitmodules", ".gitconfig", ".vscode", ".idea",
+	".bashrc", ".bash_profile", ".zshrc", ".zprofile", ".profile", ".ripgreprc",
 }
 
 // guardedInRoot are directories that sxh reads configuration from: when
@@ -989,22 +993,24 @@ var userConfigNames = map[string]bool{
 }
 
 // daemonStatePaths lists what a sandboxed command must not see of the
-// data directory: the daemon's database, tokens, credentials and the
-// conversations, memory and files of every session. A data directory of
-// its own is hidden whole. The default one, ~/.sxh, also holds the
-// user's configuration (userConfigNames), which stays visible: every
-// other entry is hidden, one by one, and so is the global state file
-// beside the directory.
+// data directory: the daemon's database, tokens and the conversations,
+// memory and files of every session. A data directory of its own is
+// hidden whole. The default one, ~/.sxh, also holds the user's
+// configuration (userConfigNames), which stays visible, and the stored
+// credentials (credentialNames), which stay readable as Claude Code's
+// sandbox leaves its ~/.claude/.credentials.json readable (it hides a
+// credentials file only when sandbox.credentials.files names it;
+// OWN-066): every other entry is hidden, one by one, and so is the
+// global state file beside the directory.
 func daemonStatePaths(cfg *config.Config) (dirs, files []string) {
-	dirs, files = daemonStateEntries(cfg)
-	// The stored API keys and their salt, wherever sxh's directory is
-	// (security review 2026-12-11): always hidden.
-	for _, f := range credstore.SecretPaths("") {
-		if !withinAny(f, dirs) && !slices.Contains(files, f) {
-			files = append(files, f)
-		}
-	}
-	return dirs, files
+	return daemonStateEntries(cfg)
+}
+
+// credentialNames are the stored credentials of ~/.sxh: the sign-in
+// tokens and the API keys `sxh auth set` keeps in a file, with the salt
+// of their ids.
+var credentialNames = map[string]bool{
+	sxhhome.CredentialsFile: true, credstore.FileName: true, credstore.MetaName: true,
 }
 
 func daemonStateEntries(cfg *config.Config) (dirs, files []string) {
@@ -1024,7 +1030,7 @@ func daemonStateEntries(cfg *config.Config) (dirs, files []string) {
 		return []string{data}, nil
 	}
 	for _, e := range entries {
-		if userConfigNames[e.Name()] {
+		if userConfigNames[e.Name()] || credentialNames[e.Name()] {
 			continue
 		}
 		p := filepath.Join(data, e.Name())

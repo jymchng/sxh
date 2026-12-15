@@ -27,11 +27,12 @@ func (s *Service) planFileOf(sessionID string) string {
 	return s.planFile(sessionID)
 }
 
-// planFileCall reports a Read, Write or Edit of the session's plan file
-// in plan mode: allowed without asking (Claude Code's plan mode allows
-// the plan file and nothing else).
+// planFileCall reports a Read, Write or Edit of the session's plan file:
+// allowed without asking in every mode, as Claude Code 2.1.346 allows
+// "Plan files for current session" for reading and writing (`ll` in
+// `egt` and `lHe`); in plan mode it is the one file the model writes.
 func planFileCall(q Query) bool {
-	if q.Mode != ModePlan || q.PlanFile == "" || q.Path == nil {
+	if q.PlanFile == "" || q.Path == nil {
 		return false
 	}
 	switch q.Tool {
@@ -49,7 +50,7 @@ type MemoryDirsFunc func(sessionID string) []string
 
 // SetMemoryDirs installs the memory directory lookup. As in Claude Code,
 // the model writes its memory files with Write and Edit ("write to it
-// directly with the Write tool") without being asked, outside plan mode.
+// directly with the Write tool") without being asked, in every mode.
 func (s *Service) SetMemoryDirs(fn MemoryDirsFunc) {
 	s.planMu.Lock()
 	defer s.planMu.Unlock()
@@ -66,9 +67,10 @@ func (s *Service) memoryDirsOf(sessionID string) []string {
 }
 
 // memoryFileCall reports a Read, Write or Edit of a file below one of the
-// session's memory directories, outside plan mode.
+// session's memory directories, in every mode (Claude Code 2.1.346 writes
+// auto-memory files in plan mode too, measured).
 func memoryFileCall(q Query) bool {
-	if q.Mode == ModePlan || len(q.MemoryDirs) == 0 || q.Path == nil {
+	if len(q.MemoryDirs) == 0 || q.Path == nil {
 		return false
 	}
 	switch q.Tool {

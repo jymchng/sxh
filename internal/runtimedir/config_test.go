@@ -308,4 +308,11 @@ func TestProtectedPaths(t *testing.T) {
 	if has(dirs, data) {
 		t.Error("the whole data directory is protected")
 	}
+	// file-history and sessions are protected-path asks, as Claude Code's
+	// (OWN-066), not refused.
+	for _, d := range []string{filepath.Join(data, "file-history"), filepath.Join(data, "sessions")} {
+		if has(dirs, d) {
+			t.Errorf("dir %s still refused", d)
+		}
+	}
 }
