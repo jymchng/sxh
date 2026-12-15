@@ -3,6 +3,14 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-15 (Code Mode decisions answered)
+
+**Owner** (answers to my questions): O1 "Any model"; O2/O3 "Drop gates, no restart"; O5/O7 "Accept both" (goja as it is, sxh's own prompt where Claude Code's text is unknown); the subagent "[Code Mode — what they were answering]" block: "Build a best guess".
+
+- Recorded: OWN-067's decisions are now owner-confirmed (REQUIREMENTS.md, docs/differences-from-cc.md). O4 (background lane now) and O6 (desktop/SDK/OTel not applicable) stay as built.
+- The subagent block is OWN-068: built as a best guess from the bundle's text, marked as inferred, in a release after v0.1.94.
+- v0.1.94's first main ci failed on one test, TestConfigChangeSkillsSource, which wrote a skill before the skill watcher's first look at the folder (a test race from v0.1.92, not Code Mode). The test now writes again until the watcher reports the change; v0.1.94 is tagged once ci passes.
+
 ## 2026-12-15 (any questions for me?)
 
 **Owner:** you have any questions for me?

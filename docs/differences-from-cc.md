@@ -1118,7 +1118,7 @@ What differs, because lines are typed whole:
   digit chooses options 1 to 9 and arrow keys typed at the line reach
   the rest (OWN-054).
 
-## Code Mode (experimental; owner decisions OWN-067 O1-O7, 2026-12-15)
+## Code Mode (experimental; owner decisions OWN-067 O1-O7, confirmed by the owner 2026-12-15)
 
 sxh copies Claude Code 2.1.346's Code Mode (`REPL`;
 [protocol](protocol/code-mode.md), [study](cc-parity/code-mode-2.1.346.md)).

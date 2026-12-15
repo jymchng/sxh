@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/providers/fake"
@@ -145,16 +146,32 @@ func TestConfigChangeSkillsSource(t *testing.T) {
 	if _, err := e.c.SkillsList(context.Background(), sid); err != nil {
 		t.Fatal(err)
 	}
-	e.write("~/skills/fresh/SKILL.md", "---\nname: fresh\ndescription: a new skill\n---\nbody\n")
-	if err := e.c.Do(context.Background(), "extensions.reload", map[string]any{"session_id": sid}, nil); err != nil {
-		t.Fatal(err)
-	}
+	// The watcher reports only changes made after its first look at the
+	// folder, which can come late on a loaded machine (CI shard 1,
+	// v0.1.94): write the skill again until a change is reported,
+	// rather than racing that first look.
 	var got string
-	waitFor(t, "ConfigChange skills", func() bool {
-		b, _ := os.ReadFile(logf)
-		got = string(b)
-		return strings.Contains(got, "fresh")
-	})
+	deadline := time.Now().Add(30 * time.Second)
+	for n := 0; ; n++ {
+		e.write("~/skills/fresh/SKILL.md", fmt.Sprintf("---\nname: fresh\ndescription: a new skill\n---\nbody %d\n", n))
+		if err := e.c.Do(context.Background(), "extensions.reload", map[string]any{"session_id": sid}, nil); err != nil {
+			t.Fatal(err)
+		}
+		seen := false
+		for until := time.Now().Add(2 * time.Second); time.Now().Before(until); time.Sleep(25 * time.Millisecond) {
+			b, _ := os.ReadFile(logf)
+			if got = string(b); strings.Contains(got, "fresh") {
+				seen = true
+				break
+			}
+		}
+		if seen {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for ConfigChange skills")
+		}
+	}
 	if !strings.Contains(got, `"source":"skills"`) || !strings.Contains(got, e.path("~/skills/fresh/SKILL.md")) || strings.Contains(got, "old/SKILL.md") {
 		t.Fatalf("hook input = %s", got)
 	}
