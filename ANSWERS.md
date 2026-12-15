@@ -3,6 +3,14 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-15 (delete unused or stale worktrees)
+
+**Owner:** delete unused worktree or stale worktree
+
+- **No worktree was stale:** the only ones are `integ` (dev, the integration worktree), `agent-cmanswering` (OWN-068) and `agent-skillrowgap` (OWN-069), both with agents working; `git worktree prune` had nothing to prune.
+- **Leftover branches deleted:** 86 local `worktree-agent-*` branches of earlier removed worktrees, each fully contained in origin/dev (their remote branches stay as history). Also a dead stub.pid file.
+- **Kept:** 11 local branches whose work is not in origin/dev, all pushed (8 `salvage:` branches of `worktree-agent-a…` ids, plus bg3f-b, ccgaps and partd): CLAUDE.md keeps unmerged work until merged or the owner says otherwise. Also kept: `.claude/worktrees/race.out`, a Dec 5 test log owned by another account.
+
 ## 2026-12-15 (blank line above "⎿  1 skill available")
 
 **Owner:** (pasted sxh's `❯ /design-taste-frontend …` prompt, a blank line, then `⎿  1 skill available`) Why is there a blank line? Is this consistent with Claude Code?
