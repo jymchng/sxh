@@ -864,7 +864,7 @@ The protocol is documented in [protocol/code-mode.md](../protocol/code-mode.md).
 | CODEMODE-05 | repl/rewrite.go (async wrapper, top-level bindings to globals, last expression), repl/realm.go, prelude.js | TestCodeModeVMPersists…, …TopLevelAwait…, …Sealed |
 | CODEMODE-06 | prelude.js (`$`, `edit`, `write`, `file`, console ring, timers, `running`), host.go (tool globals, `searchTools`, `describeTool`) | TestCodeModeVMToolGlobalsAndShell, …McpThrows…, …EditWriteFile, …SearchAndDescribe |
 | CODEMODE-07 | realm.go own-time interrupt, heap watcher, call cap, argument checks, wall caps (prompt time paused via `tools.PromptWaiting`), uncut file | TestCodeModeVMOwnTimeStopsAndTimersCleared, TestCodeModeVMArgumentChecks |
-| CODEMODE-08 | FinalToolFilter and prompt section (repl/prompt.go, globals.d.ts); subagents with `REPL` in `tools` (and forks) inherit Code Mode and get the "[Code Mode — what the user asked]" framing | TestSubagentCodeMode, TestCodeModeSubagentTask; e2e TestCodeModeScriptRows |
+| CODEMODE-08 | FinalToolFilter and prompt section (repl/prompt.go, globals.d.ts); subagents with `REPL` in `tools` (and forks) inherit Code Mode and get the "[Code Mode — what the user asked]" framing, and the "what they were answering" block (layout inferred, OWN-068) | TestSubagentCodeMode, TestCodeModeSubagentTask, TestCodeModeSubagentTaskAnswering, TestCodeModeAnsweringTail, TestCodeModeSubagentAnswering; e2e TestCodeModeScriptRows |
 | CODEMODE-09 | runtime/agent/nested.go (inner calls take runTool's path under their own name), permissions/codemode.go evaluateRepl; REPL prompt with the description and help text | TestNestedCallTakesTheToolPath, TestEvaluateRepl; e2e TestCodeModeInnerPromptNo, TestCodeModeAskRuleOnRepl, TestCodeModeEscStopsScript |
 | CODEMODE-10 | hooks.go whole-name matcher; hooks_posttool.go REPL record and `updatedToolOutput` shape; `continue:false`; feedback caps | TestCodeModeMatcherWholeName; e2e TestCodeModeHookBlocksInnerCall |
 | CODEMODE-11 | permissions/codemode.go scriptReview, WrittenOut; hook-changed refusals | TestEvaluateRepl, TestWrittenOut |
@@ -873,9 +873,20 @@ The protocol is documented in [protocol/code-mode.md](../protocol/code-mode.md).
 | CODEMODE-14 | session config keys, VM-lost note, moved-to-ordinary notice, inner items out of history and resume, lost events after a daemon restart (`code-mode-pending.json`) | TestNestedCallTakesTheToolPath; e2e TestCodeModeResumeWithoutCodeMode, TestCodeModeLostAfterDaemonRestart |
 | CODEMODE-15 | `session.code_mode`, `.scripts`, `.stop`; feature `code_mode`; `parent_call_id` | e2e TestCodeModeScriptRows, TestCodeModeBackgroundLane |
 
-Not done: the "[Code Mode — what they were answering]" block of a
-subagent's framing, because its layout is not known. Inner call ids are
-`toolu_cc_<parent>_<n>`.
+Inferred (owner decision OWN-068, "Build a best guess"): the "[Code
+Mode — what they were answering]" block of a subagent's framing. The
+bundle holds its header only in the string table (next to the
+no-request text, offset ~221000935); the code that builds it is not
+readable there, so sxh infers the layout: when the user's request
+passed on answered a message of Claude's (the parent's last assistant
+text since the user message before it), the header, a newline and the
+end of that message (codemode.AnsweringTail: the last 1,000 characters,
+from a line break in their first half when there is one, after `…`)
+come after the "what the user asked" block and before the task;
+omitted with no request or no such text (codemode.SubagentTask,
+application.answeredMessage; TestCodeModeSubagentTaskAnswering,
+TestCodeModeAnsweringTail, TestCodeModeSubagentAnswering). Inner call
+ids are `toolu_cc_<parent>_<n>`.
 
 #### Live check (2026-12-15)
 

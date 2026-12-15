@@ -1401,12 +1401,14 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	}
 	if cfg[ConfigCodeMode] == codemode.StateOn && !teammate && !fork && dream == nil {
 		// Code Mode (CODEMODE-08): the subagent reads what the user asked
-		// the parent conversation, framed as background.
-		asked := ""
+		// the parent conversation, framed as background, and the end of
+		// Claude's message that request answered (OWN-068, inferred).
+		asked, answering := "", ""
 		if pt, err := m.s.repos.Turns.GetTx(ctx, m.s.db.SQL(), cc.TurnID); err == nil && pt.Metadata["source"] == SourceUser {
 			asked = pt.Input
+			answering = answeredMessage(ctx, m.s.db.SQL(), parent.ID, cc.TurnID)
 		}
-		input = codemode.SubagentTask(asked, input)
+		input = codemode.SubagentTask(asked, answering, input)
 	}
 	var blocks []string
 	if !teammate && !fork && dream == nil {
@@ -2597,4 +2599,39 @@ func (m *AgentsModule) rosterReminder(ctx context.Context, parentID, childID str
 		return ""
 	}
 	return RosterReminderText(names)
+}
+
+// answeredMessage is the text of Claude's message that the user's
+// message of turnID answered: the session's last assistant message with
+// text before that user message, back to the user message before it
+// ("" when there is none, as at the start of a conversation). A Code Mode
+// subagent's framing shows its end (OWN-068).
+func answeredMessage(ctx context.Context, r sqlite.Runner, sessionID, turnID string) string {
+	var seq int64
+	err := r.QueryRowContext(ctx,
+		`SELECT seq FROM conversation_items WHERE session_id = ? AND turn_id = ? AND type = ? ORDER BY seq LIMIT 1`,
+		sessionID, turnID, string(conversation.UserMessage)).Scan(&seq)
+	if err != nil {
+		return ""
+	}
+	rows, err := r.QueryContext(ctx,
+		`SELECT type, content FROM conversation_items WHERE session_id = ? AND seq < ? AND type IN (?, ?) ORDER BY seq DESC LIMIT 200`,
+		sessionID, seq, string(conversation.UserMessage), string(conversation.AssistantMessage))
+	if err != nil {
+		return ""
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var typ, raw string
+		if rows.Scan(&typ, &raw) != nil || typ == string(conversation.UserMessage) {
+			return ""
+		}
+		var c struct {
+			Text string `json:"text"`
+		}
+		if json.Unmarshal([]byte(raw), &c) == nil && strings.TrimSpace(c.Text) != "" {
+			return c.Text
+		}
+	}
+	return ""
 }
