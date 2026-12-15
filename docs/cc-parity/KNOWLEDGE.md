@@ -489,6 +489,18 @@ authoritative list. Some plan decisions are superseded; see the
 contradictions below.
 
 
+### 23. Code Mode (2.1.346)
+
+All facts: [knowledge/23-code-mode.md](knowledge/23-code-mode.md). Study:
+[code-mode-2.1.346.md](code-mode-2.1.346.md).
+
+- Experimental opt-in (`CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1`, confirmed
+  once) in which the model's only tool is `REPL`: JavaScript in one
+  persistent VM that calls the session's tools as globals.
+- Inner calls keep their own permission checks and hooks; auto mode
+  reviews each script once.
+- The terminal shows the inner calls; the code is in ctrl+o as a Code row.
+
 ## Contradictions found and resolved
 
 Where studies disagree, this table gives the answer and the evidence.
