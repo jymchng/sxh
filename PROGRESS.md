@@ -4,6 +4,13 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-15 — OWN-067 Code Mode merged (v0.1.94)
+
+- Merged `worktree-agent-codemode` (18 commits, merge ec2031ad, Opus 5.5 because Fable is rate-limited until Dec 19): CODEMODE-01..15. The switch and opt-in; the REPL tool on a goja VM per session; inner calls through the model's tool path with permissions and hooks under their own names; auto-mode script review; Code row in ctrl+o; background lane with Poll and /tasks; resume, fork and subagents; protocol `session.code_mode*` and feature `code_mode`.
+- Agent's checks: changed-package unit tests (also -race for internal/codemode), every Code Mode e2e scenario on pty and on tmux (SXH_E2E_REQUIRE_TMUX=1), and a live run against localhost:4000 gpt-6-luna (TestLiveCodeMode: one script, Bash then Edit, inner Bash prompt, the Code row in ctrl+o).
+- Integration checks: gofmt and vet clean, build passes; changed packages and ARCH-01 tests run at merge.
+- Decisions O1–O7 are provisional integration-owner defaults (REQUIREMENTS OWN-067, docs/differences-from-cc.md "Code Mode"). Not done: the "[Code Mode — what they were answering]" block of a subagent's framing, whose layout Claude Code's code does not show.
+
 ## 2026-12-15 — OWN-067 Code Mode: study started
 
 - The owner accepted a study of Claude Code 2.1.346's experimental Code Mode, then an implementation in sxh (OWN-067).
