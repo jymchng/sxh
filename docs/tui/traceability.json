@@ -4087,7 +4087,7 @@
     "tests": "internal/tui/app: TestBundledSkillCommands, TestBundledSkills"
   },
   "CONF-137": {
-    "impl": "internal/tui/app/model_fallback.go (model.fallback reducer: notice, or Claude Code's words from the reason); internal/tui/state/session.go (PutLocalItem); internal/tui/transcript/items.go (warning system line); read back on attach with events.replay types [model.fallback] (internal/tui/app/model_fallback.go replayFallbacks)",
+    "impl": "internal/tui/app/model_fallback.go (model.fallback reducer: notice, or Claude Code's words from the reason); internal/tui/state/session.go (PutLocalItem); internal/tui/transcript/items.go (warning system line); read back on attach with events.replay types [model.fallback] (internal/tui/app/model_fallback.go replayTypes; since OWN-069 the replayed events go straight to their reducers, as Apply dropped them as duplicates below the snapshot's cursor on a real resume)",
     "status": "done",
     "tests": "internal/tui/app: TestModelFallbackNotice, TestModelFallbackSurvivesResume"
   },
@@ -6895,10 +6895,10 @@
     "tests": "internal/extensions/module: TestAddDirInsideLoadsSkillsCommandsAgents; internal/tui/app: TestRootsChangedRefreshesTheMenu"
   },
   "CMD-116": {
-    "impl": "internal/extensions/module/hooks.go (skillNotice: new skills only); internal/application/agents.go (typesNotice: agents.announced); internal/application/notices.go (rootsDelta); internal/tui/app/cmd_skills.go (agent type row)",
-    "notes": "Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-a-l/add-dir-skills.txt)",
+    "impl": "internal/extensions/module/hooks.go (skillNotice: new skills only); internal/application/agents.go (typesNotice: agents.announced); internal/application/notices.go (rootsDelta); internal/tui/app/cmd_skills.go (agent type row); OWN-069: skills.announced and agents.announced are durable (feature announced_rows, internal/server/routes_workspace.go); internal/tui/app/cmd_skills.go announcedRow/promptSeq (the rows take the seq of the turn's prompt, level attached; read back on attach with events.replay types [agents.announced, skills.announced]); internal/tui/transcript/model.go gapBefore + items.go LevelAttached (no blank row before an attached row); internal/tui/linear/items.go (the row without its ⎿ glyph)",
+    "notes": "Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-a-l/add-dir-skills.txt); OWN-069 (2026-12-15): no blank row above `⎿  N agent types available` / `⎿  N skills available`, agent types first, under the prompt before the answer, after a resume too (captures cc-2.1.341/slash-a-l/add-dir-skills.txt, skill-invocation/13-queued-done.txt, 16-resumed.txt)",
     "status": "done",
-    "tests": "internal/extensions/module: TestAddDirInsideLoadsSkillsCommandsAgents; internal/application: TestEnvironmentRootsDelta; internal/tui/app: TestAgentTypesAvailableRow"
+    "tests": "internal/extensions/module: TestAddDirInsideLoadsSkillsCommandsAgents; internal/application: TestEnvironmentRootsDelta; internal/tui/app: TestAgentTypesAvailableRow; OWN-069: internal/tui/app: TestAnnouncedRowsHangUnderThePrompt, TestAnnouncedRowSurvivesResume; internal/tui/transcript: TestAttachedRowsHangUnderThePrompt; internal/extensions/module: TestAddDirInsideLoadsSkillsCommandsAgents (announcement order); tests/tui: TestSkillsAvailableRowUnderThePrompt (pty and tmux); internal/tui/linear: TestLinearLabelsEveryKind (system: 1 skill available)"
   },
   "CMD-117": {
     "impl": "internal/extensions/module/skills.go (offeredSkills, commandSkills); internal/agents/discover.go (typeLine: All tools)",
