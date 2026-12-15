@@ -11,6 +11,7 @@ newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 - **What Claude Code watches** (2.1.337 `me()`, re-read in the bundle): only folders that already exist. These are the user's `skills` (and its synced subfolder), the user's `commands`, the project's `.claude/skills` (in a worktree without one, the main checkout's), the project's `.claude/commands`, the user's and the project's `agents`, and each `--add-dir` folder's `.claude/skills`.
 - **What it does not watch:** the managed folder, parent directories (it loads their skills, but changes there are not seen live) and nested folders.
 - **sxh v0.1.91 watches more:** it also watches the managed, parent-directory and nested folders. It doesn't watch `agents` folders, because sxh reads agent files fresh each time. The knowledge base said "matching"; it is corrected.
+- **Another gap found while checking:** in a git worktree with no `.claude/skills` of its own, Claude Code watches the main checkout's. sxh's project folder search stops at the worktree root, so it probably never loads the main checkout's skills there. This is unverified for loading; it goes into OWN-064.
 - **Open (OWN-064):** narrow sxh to Claude Code's exact list, or keep the wider watch as a recorded difference.
 
 ## 2026-12-15 (fix for skills missing from the "/" menu; v0.1.91)
