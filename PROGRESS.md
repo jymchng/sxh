@@ -4,6 +4,12 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-15 07:05 CET — OWN-063 in flight (skills missing from the / menu)
+
+- Owner report: a skill listed in `/skills` can be missing from the `/` menu. Cause: the TUI fetches `commands.list` for the menu only at start-up, `/clear` and `/add-dir`. It never fetches again on `extensions.reloaded` or on skill file changes, and the daemon has no skill/command folder watcher. Answer in ANSWERS.md.
+- In flight: `worktree-agent-skillmenu`. Started on Fable, which hit its limit at once (resets Dec 19) with no changes; relaunched on Opus 5.5 per CLAUDE.md. Scope: daemon watcher plus `extensions.reloaded` reason `files_changed`, TUI menu refetch and retry, docs, knowledge base, unit and e2e tests.
+- Next: review, merge into dev, version 0.1.91, main ci, tag, release.
+
 ## 2026-12-14 — v0.1.90 released
 
 - main ci, 4 runs:
