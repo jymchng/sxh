@@ -60,3 +60,20 @@ func TestShellBoxAsClaudeCode(t *testing.T) {
 		}
 	}
 }
+
+// The path line of a file prompt is relative to the working directory,
+// as Claude Code 2.1.346 shows it (protected-paths/prompt-*.txt).
+func TestFileIntentRelativeToCwd(t *testing.T) {
+	for _, c := range [][3]string{
+		{"/h/ws/.git/hooks/pre-commit", "/h/ws", ".git/hooks/pre-commit"},
+		{"/h/.claude/skills/usk/new.md", "/h/ws", "../.claude/skills/usk/new.md"},
+		{"/h/other.txt", "/h/ws", "../other.txt"},
+		{"/h/ws/plain.txt", "/h/ws", "plain.txt"},
+		{"plain.txt", "/h/ws", "plain.txt"},
+		{"/h/ws/a.txt", "", "/h/ws/a.txt"},
+	} {
+		if got := fileIntent(c[0], c[1]); got != c[2] {
+			t.Errorf("fileIntent(%q, %q) = %q, want %q", c[0], c[1], got, c[2])
+		}
+	}
+}

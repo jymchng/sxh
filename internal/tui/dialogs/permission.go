@@ -671,6 +671,9 @@ func (p *Permission) View(env Env, w, h int) []string {
 	if a.OutsideReadsChoice() {
 		sp = describeOutsideRead(a, p.args(env, a))
 	}
+	if sp.path != "" && sp.intent == sp.path && env.Session != nil {
+		sp.intent = fileIntent(sp.path, env.Session.Cwd())
+	}
 
 	var head, subj, body []string
 	title := sp.title
@@ -999,6 +1002,21 @@ func genericReason(reason string) bool {
 	// file prompts show no reason line for them (live, OWN-066).
 	return reason == "" || reason == "default policy" || strings.HasPrefix(reason, "matched ") ||
 		strings.HasPrefix(reason, "sxh requested permissions to ")
+}
+
+// fileIntent is the path line of a file prompt: Claude Code 2.1.346
+// shows the file relative to the session's working directory
+// (`.git/hooks/pre-commit`, `../.claude/skills/usk/new.md`,
+// `../other.txt`; captures cc-2.1.346/protected-paths/prompt-*.txt),
+// whatever spelling the model gave.
+func fileIntent(path, cwd string) string {
+	if !filepath.IsAbs(path) || !filepath.IsAbs(cwd) {
+		return path
+	}
+	if rel, err := filepath.Rel(cwd, path); err == nil {
+		return rel
+	}
+	return path
 }
 
 func max1(n int) int {
