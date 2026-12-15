@@ -3,11 +3,13 @@ package extmodule
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/application"
+	"github.com/sxh-io/sxh/internal/codemode"
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/envx"
@@ -452,7 +454,11 @@ func (m *Module) postToolUse(ctx context.Context, call *agent.ToolCallInfo, resu
 		if text, ok := updatedOutputText(call.Name, o.UpdatedToolOutput); ok {
 			result.Output, result.Parts = text, nil
 		} else {
-			notes = append(notes, "<system-reminder>\nPostToolUse hook returned updatedToolOutput that does not match "+call.Name+"'s output shape; using original output.\n</system-reminder>")
+			if call.Name == codemode.ToolName {
+				notes = append(notes, "<system-reminder>\n"+fmt.Sprintf(codemode.UpdatedOutputIgnored, "result, stdout, stderr, error")+"\n</system-reminder>")
+			} else {
+				notes = append(notes, "<system-reminder>\nPostToolUse hook returned updatedToolOutput that does not match "+call.Name+"'s output shape; using original output.\n</system-reminder>")
+			}
 		}
 		break
 	}

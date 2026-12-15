@@ -178,3 +178,24 @@ func StatusEvent(running []int) string {
 func UncutNote(path string) string {
 	return "Part of this output was cut. The uncut text is in " + path + "."
 }
+
+// DataOutput is the key of a REPL result's output record in its
+// tools.Result Data (PostToolUse hooks read it as tool_response).
+const DataOutput = "repl_output"
+
+// Record is the output record as hooks read it.
+func (o Output) Record() map[string]any {
+	r := map[string]any{"code": o.Code, "stdout": o.Stdout, "stderr": o.Stderr}
+	if o.Error != "" {
+		r["error"] = o.Error
+	} else {
+		r["result"] = o.Result
+	}
+	if len(o.ToolsUsed) > 0 {
+		r["toolsUsed"] = o.ToolsUsed
+	}
+	if o.Receipt {
+		r["dispatched"] = o.Eval
+	}
+	return r
+}

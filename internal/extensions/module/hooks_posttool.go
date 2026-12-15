@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/sxh-io/sxh/internal/codemode"
 	"github.com/sxh-io/sxh/internal/hooks"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/tools"
@@ -32,6 +33,11 @@ func toolResponse(call *agent.ToolCallInfo, result *tools.Result) any {
 	}
 	interrupted, _ := result.Data["interrupted"].(bool)
 	switch call.Name {
+	case codemode.ToolName:
+		// Code Mode: the script's output record (CODEMODE-10).
+		if r, ok := result.Data[codemode.DataOutput]; ok && r != nil {
+			return r
+		}
 	case "Bash":
 		r := map[string]any{"stdout": out, "stderr": "", "interrupted": interrupted, "isImage": false, "noOutputExpected": false}
 		if d, ok := result.Data["bashEditDiff"]; ok && d != nil {
@@ -227,6 +233,26 @@ func updatedOutputText(tool string, raw json.RawMessage) (string, bool) {
 		return "", false
 	}
 	switch tool {
+	case codemode.ToolName:
+		// The same shape as the output record: only its known string
+		// fields, with result, error or stdout among them.
+		var o codemode.Output
+		known := map[string]bool{"result": true, "stdout": true, "stderr": true, "error": true, "code": true}
+		for k := range m {
+			if !known[k] {
+				return "", false
+			}
+		}
+		res, okR := get("result")
+		errText, okE := get("error")
+		stdout, okS := get("stdout")
+		if !okR && !okE && !okS {
+			return "", false
+		}
+		o.Result, o.Error, o.Stdout = res, errText, stdout
+		o.Stderr, _ = get("stderr")
+		text, _ := o.Text()
+		return text, true
 	case "Bash":
 		out, ok := get("stdout")
 		if !ok {

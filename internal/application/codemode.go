@@ -526,6 +526,7 @@ func (t *replTool) Execute(ctx context.Context, raw json.RawMessage) (tools.Resu
 	if lost {
 		out.Notes = append([]string{codemode.VMLost}, out.Notes...)
 	}
+	out.Notes = append(out.Notes, h.notes()...)
 	return t.result(cc, out, h), nil
 }
 
@@ -555,7 +556,7 @@ func (t *replTool) result(cc tools.CallContext, out codemode.Output, h *replHost
 	if out.Receipt {
 		view["dispatched"] = true
 	}
-	res.Data = map[string]any{"code_mode": view}
+	res.Data = map[string]any{"code_mode": view, codemode.DataOutput: out.Record()}
 	if h.userStopped() {
 		res.Data[tools.DataUserStopped] = true
 	}
@@ -617,6 +618,56 @@ type replHost struct {
 	mu      sync.Mutex
 	stopped bool
 	stopAll string // continue:false from a hook: every further call is refused
+	// messages and errors are the hook feedback of the inner calls,
+	// each once (at most 200 messages and 50 errors).
+	messages, errors []string
+	seen             map[string]bool
+	cappedM, cappedE bool
+}
+
+// hookFeedback keeps an inner call's hook feedback for the script's
+// result.
+func (h *replHost) hookFeedback(res tools.Result) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.seen == nil {
+		h.seen = map[string]bool{}
+	}
+	for _, text := range []string{res.Followup, res.SystemNote} {
+		text = strings.TrimSpace(text)
+		if text == "" || h.seen[text] {
+			continue
+		}
+		h.seen[text] = true
+		isErr := strings.Contains(strings.ToLower(text), "hook error")
+		switch {
+		case isErr && len(h.errors) >= 50:
+			h.cappedE = true
+		case isErr:
+			h.errors = append(h.errors, text)
+		case len(h.messages) >= 200:
+			h.cappedM = true
+		default:
+			h.messages = append(h.messages, text)
+		}
+	}
+}
+
+// notes are the hook texts sent with the script's result.
+func (h *replHost) notes() []string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	out := append(append([]string(nil), h.errors...), h.messages...)
+	if h.cappedE {
+		out = append(out, codemode.HookErrorsCapped)
+	}
+	if h.cappedM {
+		out = append(out, codemode.HookMessagesCapped)
+	}
+	if h.stopAll != "" {
+		out = append(out, "A hook returned continue: false, so the code's further tool calls were refused: "+h.stopAll)
+	}
+	return out
 }
 
 func (h *replHost) userStopped() bool {
@@ -668,6 +719,7 @@ func (h *replHost) Call(ctx context.Context, name string, input json.RawMessage)
 	cctx = tools.WithPromptWait(cctx, repl.PauseFrom(ctx))
 	out := h.run(cctx, tools.NestedCall{Definition: d, Input: input})
 	res := out.Result
+	h.hookFeedback(res)
 	cr := repl.CallResult{Output: res.Output, Data: res.Data, IsError: res.IsError}
 	if res.IsError && res.NotRun {
 		cr.Refused = true
@@ -679,7 +731,7 @@ func (h *replHost) Call(ctx context.Context, name string, input json.RawMessage)
 		h.stopped = true
 		h.mu.Unlock()
 	}
-	if reason, ok := res.Data[tools.DataHookStop].(string); ok {
+	if reason, ok := res.Data[agent.DataHookStopped].(string); ok {
 		// A hook returned continue: false: the rest of the script's
 		// calls are refused.
 		h.mu.Lock()
