@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/sxh-io/sxh/internal/ccprompt"
+	"github.com/sxh-io/sxh/internal/extensions"
 	"github.com/sxh-io/sxh/internal/frontyaml"
 	"github.com/sxh-io/sxh/internal/sxhhome"
 	"os"
@@ -82,6 +83,30 @@ type Locations struct {
 	ManagedDir string
 	// Builtins are the switches of the built-in agents.
 	Builtins Builtins
+	// NoWorktreeFallback leaves out the main checkout's agents in a
+	// linked git worktree (a project configuration root is in use).
+	NoWorktreeFallback bool
+	// Load reads one agents folder (nil: LoadDir). The daemon passes a
+	// reader that holds each folder as first read until a reload, as
+	// Claude Code caches its agent definitions.
+	Load Loader
+}
+
+// Loader reads the definitions of one agents folder: dir, the source
+// its definitions get, and the root their real paths must stay under
+// ("" for none).
+type Loader func(dir, source, root string) ([]Definition, []Diagnostic)
+
+// LoadDir reads one agents folder from disk (recursively).
+func LoadDir(dir, source, root string) ([]Definition, []Diagnostic) {
+	return loadDir(dir, source, root)
+}
+
+func (l Loader) or() Loader {
+	if l == nil {
+		return LoadDir
+	}
+	return l
 }
 
 // ManagedAgentsDir returns the managed agents directory of a managed
@@ -109,28 +134,34 @@ func UserAgentsDir() string { return sxhhome.Path(sxhhome.AgentsDir) }
 // diagnostics.
 func Discover(loc Locations) Set {
 	set := Set{WorkspaceTrusted: loc.Trusted}
+	load := loc.Load.or()
 	var ordered []Definition
 	if loc.ManagedDir != "" {
-		defs, diags := loadDir(loc.ManagedDir, SourceManaged, "")
+		defs, diags := load(loc.ManagedDir, SourceManaged, "")
 		ordered = append(ordered, defs...)
 		set.Diagnostics = append(set.Diagnostics, diags...)
 	}
 	if loc.WorkspaceRoot != "" {
-		for _, rel := range ProjectDirs {
-			dir := filepath.Join(loc.WorkspaceRoot, rel)
+		// Claude Code 2.1.337 reads the project agents as its skills and
+		// commands: from the workspace up to its repository root (never
+		// the home folder), then, in a linked git worktree without its
+		// own .claude/agents, the main checkout's (extensions.
+		// ProjectKindDirs).
+		for _, pd := range extensions.ProjectKindDirs(loc.WorkspaceRoot, "agents", !loc.NoWorktreeFallback) {
+			dir := pd.Dir
 			if !loc.Trusted {
 				if hasAgentFiles(dir) {
 					set.ProjectSkipped = true
 				}
 				continue
 			}
-			defs, diags := loadDir(dir, SourceProject, loc.WorkspaceRoot)
+			defs, diags := load(dir, SourceProject, filepath.Dir(filepath.Dir(dir)))
 			ordered = append(ordered, defs...)
 			set.Diagnostics = append(set.Diagnostics, diags...)
 		}
 	}
 	if loc.UserDir != "" {
-		defs, diags := loadDir(loc.UserDir, SourceUser, "")
+		defs, diags := load(loc.UserDir, SourceUser, "")
 		ordered = append(ordered, defs...)
 		set.Diagnostics = append(set.Diagnostics, diags...)
 	}
@@ -161,7 +192,11 @@ func Discover(loc Locations) Set {
 // /add-dir loaded) to a set, as Claude Code 2.1.341 does: a name the set
 // already has keeps its definition, and an earlier folder wins over a
 // later one. The set stays sorted by name.
-func WithDirs(set Set, dirs []string) Set {
+func WithDirs(set Set, dirs []string) Set { return WithDirsLoad(set, dirs, nil) }
+
+// WithDirsLoad is WithDirs reading each folder with load (nil: LoadDir).
+func WithDirsLoad(set Set, dirs []string, load Loader) Set {
+	read := load.or()
 	added := false
 	for _, dir := range dirs {
 		root := dir
@@ -169,7 +204,7 @@ func WithDirs(set Set, dirs []string) Set {
 			root = real
 		}
 		for _, rel := range ProjectDirs {
-			defs, diags := loadDir(filepath.Join(dir, rel), SourceProject, root)
+			defs, diags := read(filepath.Join(dir, rel), SourceProject, root)
 			set.Diagnostics = append(set.Diagnostics, diags...)
 			for _, d := range defs {
 				if _, dup := set.Get(d.Name); dup {

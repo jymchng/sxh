@@ -31,16 +31,24 @@ in that workspace, then enter `/reload-skills` to rescan. Invoke the example
 with `/review-change error handling`; `$ARGUMENTS` becomes `error handling`.
 You can also ask the model to review a change and let it choose the skill.
 You do not need `/reload-skills` for an added, edited or removed skill or
-command: the daemon watches the skill and command folders of every workspace
-with a session (the user's, the project's up to the repository root, the
-managed folder and the session's added directories, two folder levels deep),
-and about a second after a file changes the `/` menu and `/skills` show the
-new list, as Claude Code does. A folder created later (for example the first
-`~/.sxh/commands`) is picked up within a second too. A `ConfigChange` hook
-with the matcher `skills` runs once per batch of changes and can block the
-reload (exit code 2 or `{"decision": "block"}`): the skills in effect then
-stay until a later change it accepts or `/reload-skills`, which never asks
-the hook. A skill with `paths:` is listed in neither the `/` menu nor
+command in the folders the daemon watches, which are Claude Code's: the
+user's `~/.sxh/skills` (and its `synced` folder) and `~/.sxh/commands`, the
+workspace's own `.sxh/skills`, `.claude/skills`, `.sxh/commands` and
+`.claude/commands` (in a git worktree without its own `.claude/skills`, the
+main checkout's `.claude/skills` instead), the user's and the workspace's
+`agents` folders, and the `skills` folders of the session's added
+directories, two folder levels deep. About a second after a file changes
+there, the `/` menu, `/skills` and the `@` agents show the new lists, as
+Claude Code does. A folder of this list created later (for example the first
+`~/.sxh/commands`) is picked up within a second of having a file in it. The
+other folders skills and commands load from (the managed folder, the folders
+above the workspace, nested folders, an added directory's commands) are not
+watched: a change there shows at the next reload a watched change makes, or
+at `/reload-skills`. A `ConfigChange` hook with the matcher `skills` runs
+once per batch of changes, and once for a new folder before it is watched,
+and can block (exit code 2 or `{"decision": "block"}`): the skills in effect
+then stay until a later change it accepts or `/reload-skills`, which never
+asks the hook; a new folder it refused is not watched. A skill with `paths:` is listed in neither the `/` menu nor
 `/skills`, and `/name` does not run it, until a file matching its patterns
 was read or edited in the session (Claude Code's conditional skills).
 
@@ -61,7 +69,7 @@ See [workspace trust](protocol/permissions.md#workspace-trust).
 
 | Scope | Location | Availability |
 | --- | --- | --- |
-| Project | `.sxh/skills/<directory>/SKILL.md`, in the workspace or a folder above it up to the repository root | Trusted workspace |
+| Project | `.sxh/skills/<directory>/SKILL.md`, in the workspace or a folder above it up to the repository root (outside a repository, up to the home folder, which is not included); in a git worktree without its own `.sxh/skills`, also the main checkout's | Trusted workspace |
 | Project compatibility | `.claude/skills/<directory>/SKILL.md`, same folders | Trusted workspace |
 | Nested | `<subfolder>/.sxh/skills/…` (or `.claude/skills`) | Once a file below that subfolder is read or edited |
 | Added directory | `<dir>/.sxh/skills/…` of an `--add-dir` directory | That session |

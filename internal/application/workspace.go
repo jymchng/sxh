@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -22,6 +23,7 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/execution"
+	extpkg "github.com/sxh-io/sxh/internal/extensions"
 	"github.com/sxh-io/sxh/internal/instructions"
 	"github.com/sxh-io/sxh/internal/mcp"
 	"github.com/sxh-io/sxh/internal/memory"
@@ -1609,11 +1611,48 @@ func (s *Services) InstructionsInitPrompt(ctx context.Context, sessionID string)
 
 // ---- output styles ----
 
+// styleDirs are the output-styles folders of a session, as Claude Code
+// 2.1.346 reads them (Jde "output-styles"): the project folders from
+// the session's project configuration root up to its git root, plus
+// the main checkout's of a linked worktree (not with a configuration
+// root), and the managed folder; each folder as the extensions module
+// holds it.
 func (s *Services) styleDirs(ctx context.Context, sess *session.Session) outputstyles.Dirs {
-	return outputstyles.Dirs{
-		WorkspaceRoot: sess.WorkspacePath, UserDir: s.userConfigDir(),
+	root := s.ConfigRoot(ctx, sess.ID, sess.WorkspacePath)
+	d := outputstyles.Dirs{
+		WorkspaceRoot: root, UserDir: s.userConfigDir(),
 		Plugins: s.pluginOutputStyles(ctx, sess),
+		Load:    s.styleLoader(root),
 	}
+	if m := settings.ResolvePaths().Managed; m != "" {
+		d.ManagedDir = filepath.Join(filepath.Dir(m), ".claude", "output-styles")
+	}
+	d.ProjectDirs = []string{}
+	if root != "" {
+		d.ProjectDirs = projectStyleDirs(extpkg.ProjectKindDirs(root, "output-styles", root == sess.WorkspacePath))
+	}
+	return d
+}
+
+// projectStyleDirs orders the project output-styles folders lowest
+// precedence first, as Claude Code sorts them by depth (P9r): the
+// farthest folder first, so a nearer one wins, and .sxh over .claude
+// at the same level.
+func projectStyleDirs(pds []extpkg.ProjectDir) []string {
+	pds = append([]extpkg.ProjectDir(nil), pds...)
+	depth := func(p string) int { return strings.Count(filepath.Dir(filepath.Dir(p)), string(filepath.Separator)) }
+	sort.SliceStable(pds, func(i, j int) bool {
+		di, dj := depth(pds[i].Dir), depth(pds[j].Dir)
+		if di != dj {
+			return di < dj
+		}
+		return pds[i].Source == extpkg.SourceClaude && pds[j].Source != extpkg.SourceClaude
+	})
+	out := make([]string, len(pds))
+	for i, pd := range pds {
+		out[i] = pd.Dir
+	}
+	return out
 }
 
 func (m *workspaceModule) validateOutputStyle(ctx context.Context, c ConfigCheck) error {

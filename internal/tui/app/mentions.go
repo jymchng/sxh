@@ -10,6 +10,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/composer"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/prefs"
+	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
 // "@" mentions (COMP-17/18). The composer finds the "@query" token; this
@@ -17,8 +18,8 @@ import (
 // workspace.files (BE-D1, gated on workspace_files), fuzzy, debounced and
 // paged with next_cursor; agent definitions from agent.definitions.list
 // (gated on agent_definitions) and MCP resources from mcp.resources
-// (gated on mcp_resources), both fetched once per session and filtered
-// locally. A closed gate shows a note row naming the capability. The
+// (gated on mcp_resources), both fetched once per session, again after
+// extensions.reloaded, and filtered locally. A closed gate shows a note row naming the capability. The
 // pick is inserted as text ("@path"): turn.submit has no structured
 // reference input.
 
@@ -62,6 +63,25 @@ type mentionStaticMsg struct {
 }
 
 func init() {
+	// extensions.reloaded: the agent files may have changed (the daemon's
+	// skill watcher also watches the agents folders, OWN-064): the "@"
+	// list reads the agents again, at once when it is open, else at the
+	// next "@", as Claude Code's watcher reloads its agents
+	// (reloadCommandsAndAgents) and its "@" list follows.
+	RegisterEventHook(func(m *Model, ev state.Event) tea.Cmd {
+		if ev.Type != "extensions.reloaded" || ev.SessionID != m.s.ID() {
+			return nil
+		}
+		st := feature[mentionsState](m, "mentions")
+		if !st.staticLoaded {
+			return nil
+		}
+		if st.open {
+			return m.fetchMentionStatic()
+		}
+		st.staticLoaded = false
+		return nil
+	})
 	RegisterUpdateHook(func(m *Model, msg tea.Msg) tea.Cmd {
 		switch msg.(type) {
 		case tea.KeyPressMsg, tea.PasteMsg, mentionFilesMsg, mentionStaticMsg, mentionTickMsg:

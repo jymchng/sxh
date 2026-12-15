@@ -1193,11 +1193,28 @@ that changes how the assistant communicates. Built-ins, as in Claude Code:
 `default` (adds nothing), `Proactive`, `Concise`, `Explanatory`,
 `Learning`. Custom styles are markdown files with a frontmatter (`name`,
 `description`, `keep-coding-instructions`) and the prompt as body, in
-`<workspace root>/.sxh/output-styles/*.md` (source `project`) and
-`~/.sxh/output-styles/*.md` (source `user`). Without a `name`
-the file name is the name. Names compare case-insensitively with spaces as
-dashes. A project style wins over a user style, and both over a built-in of
-the same name; `default` cannot be replaced. A prompt is limited to 32 KiB.
+`~/.sxh/output-styles/*.md` (source `user`), in `.claude/output-styles/*.md`
+and `.sxh/output-styles/*.md` of the session's working directory (or its
+project configuration root) and every folder above it up to the git root
+(outside a repository up to, not including, the home folder) plus, in a
+linked git worktree without its own folder and without a configuration
+root, the main checkout's (source `project`), and in the managed folder's
+`.claude/output-styles/*.md` (source `managed`), as Claude Code 2.1.346.
+Without a `name` the file name is the name. Names compare
+case-insensitively with spaces as dashes. A nearer project folder wins over
+a farther one (`.sxh` over `.claude` in one folder), a project style over a
+user style, the managed folder over all, and each over a built-in of the
+same name; `default` cannot be replaced. The list keeps Claude Code's
+order: the built-ins, then plugin, user, project (farthest folder first)
+and managed styles, a style that replaces another keeping its place. A
+prompt is limited to 32 KiB.
+
+Each folder is read once and then held, as Claude Code keeps its output
+styles for the life of its process: an edited or new style file is not
+seen through `extensions.reload` or a watched change, only once the
+workspace's last session has ended (while the extensions module's skill
+watcher follows the workspace; without it the files are read at each
+lookup).
 
 The output-style files of an **enabled plugin** (its `output-styles/`
 directory or the manifest's `outputStyles` paths) are styles named
@@ -1237,10 +1254,10 @@ Role: observer. Params: `{session_id}`.
     {"name": "Concise", "description": "…", "source": "builtin", "keep_coding_instructions": true},
     {"name": "Explanatory", "description": "…", "source": "builtin", "keep_coding_instructions": true},
     {"name": "Learning", "description": "…", "source": "builtin", "keep_coding_instructions": true},
-    {"name": "Terse", "description": "Short answers", "source": "user", "keep_coding_instructions": false,
-     "path": "/home/u/.sxh/output-styles/terse.md"},
     {"name": "poet:Haiku", "description": "…", "source": "plugin", "plugin": "poet",
-     "keep_coding_instructions": false, "path": "/home/u/.sxh/plugins/poet/output-styles/haiku.md"}
+     "keep_coding_instructions": false, "path": "/home/u/.sxh/plugins/poet/output-styles/haiku.md"},
+    {"name": "Terse", "description": "Short answers", "source": "user", "keep_coding_instructions": false,
+     "path": "/home/u/.sxh/output-styles/terse.md"}
   ],
   "current": "default",
   "problems": [{"path": "/home/u/project/.sxh/output-styles/bad.md", "message": "…"}]

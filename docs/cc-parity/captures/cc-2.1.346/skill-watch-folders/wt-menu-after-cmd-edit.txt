@@ -1,0 +1,2 @@
+  ❯ /maincmd                    Main cmd (project)
+    /mainskill                  Main checkout skill (project)

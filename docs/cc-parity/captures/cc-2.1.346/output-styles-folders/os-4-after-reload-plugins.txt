@@ -1,0 +1,16 @@
+
+  ⎿  Reloaded: 0 plugins · 0 skills · 9 agents · 0 hooks · 0 plugin MCP servers · 0 plugin LSP servers
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Output style
+  This changes how Claude Code communicates with you
+
+  ❯ ✔ Default       Claude completes coding tasks efficiently and provides concise responses
+      Proactive     Claude executes immediately, minimizes interruptions, and prefers action over planning
+      Concise       Claude responds tersely, leading with results and skipping preamble and narration
+      Explanatory   Claude explains its implementation choices and codebase patterns
+      Learning      Claude pauses and asks you to write small pieces of code for hands-on practice
+      upstyle       up v1
+      ownstyle      own v1
+
+  ↑/↓ to navigate · enter to select · esc to go back
+

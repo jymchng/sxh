@@ -108,13 +108,19 @@ type Problem struct {
 
 // ProjectCommandRoots lists the command directories of a workspace in
 // precedence order: the workspace's own, then those of each folder
-// above it up to the repository root (ProjectDirsUp).
+// above it (ProjectDirsUp), then, in a git worktree without its own,
+// the main checkout's (ProjectKindDirs).
 func ProjectCommandRoots(workspace string) []Root {
+	return ProjectCommandRootsOf(workspace, true)
+}
+
+// ProjectCommandRootsOf is ProjectCommandRoots; worktreeFallback false
+// leaves out the main checkout's folders (a session with a project
+// configuration root, Claude Code's gr() !== null).
+func ProjectCommandRootsOf(workspace string, worktreeFallback bool) []Root {
 	var out []Root
-	for _, dir := range ProjectDirsUp(workspace) {
-		out = append(out,
-			Root{Dir: filepath.Join(dir, ".sxh", "commands"), Scope: ScopeProject, Source: SourceSxh},
-			Root{Dir: filepath.Join(dir, ".claude", "commands"), Scope: ScopeProject, Source: SourceClaude})
+	for _, d := range ProjectKindDirs(workspace, "commands", worktreeFallback) {
+		out = append(out, Root{Dir: d.Dir, Scope: ScopeProject, Source: d.Source})
 	}
 	return out
 }
@@ -129,39 +135,6 @@ func DirCommandRoots(dir string) []Root {
 		{Dir: filepath.Join(dir, ".sxh", "commands"), Scope: ScopeProject, Source: SourceSxh},
 		{Dir: filepath.Join(dir, ".claude", "commands"), Scope: ScopeProject, Source: SourceClaude},
 	}
-}
-
-// ProjectDirsUp lists the folders whose project skills and commands a
-// session started in workspace reads, as Claude Code does: the
-// workspace, then each folder above it up to the root of its git
-// repository (the workspace alone outside a repository). The nearest
-// folder comes first and wins a name clash.
-func ProjectDirsUp(workspace string) []string {
-	if workspace == "" {
-		return nil
-	}
-	workspace = filepath.Clean(workspace)
-	root := ""
-	for dir := workspace; ; dir = filepath.Dir(dir) {
-		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
-			root = dir
-			break
-		}
-		if filepath.Dir(dir) == dir {
-			break
-		}
-	}
-	if root == "" || root == workspace {
-		return []string{workspace}
-	}
-	var out []string
-	for dir := workspace; ; dir = filepath.Dir(dir) {
-		out = append(out, dir)
-		if dir == root || filepath.Dir(dir) == dir {
-			break
-		}
-	}
-	return out
 }
 
 // UserCommandRoots lists the command directories of the user config

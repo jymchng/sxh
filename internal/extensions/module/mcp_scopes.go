@@ -84,6 +84,11 @@ type mcpSel struct {
 	// plugins and pluginsNoMCP are the session's own plugin
 	// directories (ConfigPluginDirs, ConfigPluginDirsNoMCP).
 	plugins, pluginsNoMCP string
+	// configRoot: the project configuration comes from a project
+	// configuration root (--project-config-root); then a linked git
+	// worktree does not fall back to the main checkout's skills,
+	// commands and agents (Claude Code's gr() !== null).
+	configRoot bool
 }
 
 // variant names the selection ("" = the workspace's own server set).
@@ -91,7 +96,7 @@ func (s mcpSel) variant() string {
 	if s == (mcpSel{}) {
 		return ""
 	}
-	sum := sha256.Sum256([]byte(s.dynamic + "\x00" + boolText(s.strict) + "\x00" + boolText(s.nonInteractive) + boolText(s.ignoreTrust) + boolText(s.bypass) + boolText(s.noProjectSettings) + "\x00" + s.plugins + "\x00" + s.pluginsNoMCP + "\x00" + boolText(s.noUserSettings) + boolText(s.noLocalSettings) + s.reduced))
+	sum := sha256.Sum256([]byte(s.dynamic + "\x00" + boolText(s.strict) + "\x00" + boolText(s.nonInteractive) + boolText(s.ignoreTrust) + boolText(s.bypass) + boolText(s.noProjectSettings) + "\x00" + s.plugins + "\x00" + s.pluginsNoMCP + "\x00" + boolText(s.noUserSettings) + boolText(s.noLocalSettings) + s.reduced + "\x00" + boolText(s.configRoot)))
 	return hex.EncodeToString(sum[:8])
 }
 

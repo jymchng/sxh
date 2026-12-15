@@ -3,6 +3,28 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-15 (skill script asked as an API-key read; align approvals with Claude Code)
+
+**Owner:** It doesn't make much sense to seek approval for using skills; is this Claude Code behaviour? Fundamentally, I want it aligned with Claude Code. Decisions: stored API keys "Match Claude Code fully"; file-history, sessions and ~/.sxh.json "Match Claude Code".
+
+- **Not Claude Code behaviour.** sxh's API-key guard (AUTH-08) flagged `SK=~/.sxh/skills/x && node $SK/...` because a variable starts with `~/.sxh`. Claude Code has no such guard. A fix is in progress (`worktree-agent-skillprompt`).
+- **Study (docs/cc-parity/protected-paths-2.1.346.md):**
+  - Writes: Claude Code asks for writes into `~/.claude` and the project's `.claude` in default and acceptEdits mode. dontAsk refuses them, auto leaves them to the classifier, and bypass writes without asking.
+  - Reads: reads of `~/.claude`, `.credentials.json` included, are ordinary reads outside the working folders.
+  - Skill scripts get the ordinary Bash prompt. A skill reading its own folder asks like any outside read.
+- **The 12 differences** become the alignment plan R1–R10:
+  - protected names;
+  - auto classifier;
+  - model texts;
+  - plan file and memory exemptions;
+  - read exemptions;
+  - absolute path components;
+  - prompt style (no "High risk", the accept-edits switch);
+  - daemon state (now ask);
+  - API keys (now ordinary reads);
+  - sandbox list.
+- **Note on the decisions:** in bypass, and in auto after its first outside-read approval, the model can read the stored API keys with no prompt, as Claude Code can read its sign-in token.
+
 ## 2026-12-15 (approvals for protected folders such as ~/.sxh)
 
 **Owner:** sxh asks for approvals when the agent tries to access protected directories, e.g. `~/.sxh`. Is this Claude Code behaviour too?

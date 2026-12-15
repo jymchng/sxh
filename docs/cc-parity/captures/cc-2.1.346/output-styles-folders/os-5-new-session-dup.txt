@@ -1,0 +1,18 @@
+
+▎ Debug mode enabled · logging to /home/uuuuuuuuu/.claude/jobs/jjjjjjjj/tmp/p/dbg-os2.txt
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Output style
+  This changes how Claude Code communicates with you
+
+  ❯ ✔ Default       Claude completes coding tasks efficiently and provides concise responses
+      Proactive     Claude executes immediately, minimizes interruptions, and prefers action over planning
+      Concise       Claude responds tersely, leading with results and skipping preamble and narration
+      Explanatory   Claude explains its implementation choices and codebase patterns
+      Learning      Claude pauses and asks you to write small pieces of code for hands-on practice
+      dup           dup from sub
+      upstyle       up v2
+      newstyle      new v1
+      ownstyle      own v2
+
+  ↑/↓ to navigate · enter to select · esc to go back
+

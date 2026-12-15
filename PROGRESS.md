@@ -4,6 +4,14 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-15 — v0.1.92 (OWN-064 merged; OWN-065 study merged; OWN-066 in flight)
+
+- Merged `worktree-agent-skillwatch2` (merge c9e82223). It watches exactly Claude Code's skill, command and agent folders, adds the git worktree fallback and the project folder walk up to the git root or home, holds agents and output styles per workspace as Claude Code does, and makes agents follow `--project-config-root`.
+- Merged `worktree-agent-protstudy` (docs only, 21498c0d): docs/cc-parity/protected-paths-2.1.346.md, with 12 differences and plan R1–R10.
+- Owner decisions: align fully, including stored API keys (AUTH-08) and the daemon state files (OWN-066).
+- In flight: `worktree-agent-skillprompt` (Opus 5.5; Fable limited until Dec 19) implements R1–R10, including the skill script false alarm.
+- Merge checks: gofmt clean, build and vet pass. The changed tests pass: module, extensions, outputstyles, application, server, tui/app, pkg/client boundary, and e2e skill watch. internal/agents failed once after 566 s at load average 36 and passed on rerun in 97 s; CI will confirm.
+
 ## 2026-12-15 — v0.1.91 released (OWN-063: skills join the / menu live)
 
 - main ci 49486262713 (1cc34e7e) passed on its first attempt; tagged v0.1.91; release run 49488209456 succeeded with all 10 files.

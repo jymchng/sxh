@@ -1,0 +1,4 @@
+  ❯ /mainnew                    Main new skill (project)
+    /maincmd                    Main cmd EDITED (project)
+    /mainskill                  Main checkout skill (project)
+❯ /main

@@ -313,3 +313,31 @@ func TestDefinitionBackgroundKey(t *testing.T) {
 		t.Fatalf("default background: %v %+v", err, d)
 	}
 }
+
+// TestDiscoverProjectFoldersUp: project agents come from the workspace
+// and each folder above it up to the git root, the nearest winning, as
+// Claude Code 2.1.346 does live (repo/sub/.claude/agents/x.md over
+// repo/.claude/agents/x.md); a folder above the repository is not read.
+func TestDiscoverProjectFoldersUp(t *testing.T) {
+	outer := t.TempDir()
+	repo := filepath.Join(outer, "repo")
+	sub := filepath.Join(repo, "sub")
+	if err := os.MkdirAll(filepath.Join(repo, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeAgent(t, filepath.Join(outer, ".claude", "agents"), "o.md", "outside", "above the repository")
+	writeAgent(t, filepath.Join(repo, ".claude", "agents"), "x.md", "shared", "from the root")
+	writeAgent(t, filepath.Join(repo, ".claude", "agents"), "r.md", "rooted", "root only")
+	writeAgent(t, filepath.Join(sub, ".claude", "agents"), "x.md", "shared", "from sub")
+	set := Discover(Locations{WorkspaceRoot: sub, Trusted: true, Builtins: Builtins{None: true}})
+	got := map[string]string{}
+	for _, d := range set.Definitions {
+		got[d.Name] = d.Description
+	}
+	if got["shared"] != "from sub" || got["rooted"] != "root only" {
+		t.Fatalf("definitions = %v", got)
+	}
+	if _, ok := got["outside"]; ok {
+		t.Fatalf("an agent above the repository loaded: %v", got)
+	}
+}
