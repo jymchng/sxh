@@ -34,4 +34,3 @@ func TestAttachedRowsHangUnderThePrompt(t *testing.T) {
 		t.Errorf("plain text: want\n%s\nin\n%s", want, txt)
 	}
 }
-
