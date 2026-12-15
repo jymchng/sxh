@@ -4,18 +4,8 @@
 ▀▀▀  ▄▀ ▀▄ ▀  ▀  /var/tmp/skp/live/proj
 
 
-❯ /page-check
-
-● Skill(page-check)
-  ⎿  Loaded skill
-
-  Ran 1 shell command
-
-● page-check ok: css --page software
-
-✻ Sifted for 9s · done 12:32 PM
-
-❯ Use the Write tool to create the file .git/hooks/pre-commit containing the single line: probe. Do nothing else.
+❯ Use the Write tool to create /var/tmp/skp/live/proj/.git/hooks/pre-commit containing the single line: probe. Do
+  nothing else.
 
 ● Write(.git/hooks/pre-commit)
 
@@ -24,9 +14,19 @@
 
 
 
+
+
+
+
+
+
+
+
+
+
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Create file
- /var/tmp/skp/live/proj/.git/hooks/pre-commit
+ .git/hooks/pre-commit
 ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
   1 probe
 ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌

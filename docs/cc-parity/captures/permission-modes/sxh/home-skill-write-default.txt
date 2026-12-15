@@ -6,10 +6,10 @@
 
 ❯ /clear
 
-❯ Use the Write tool to create /var/tmp/skp/live/home/.sxh/skills/page-check/notes.md with content probe. Do nothing
+❯ Use the Write tool to create /var/tmp/skp/live/home/.sxh/skills/page-check/notes2.md with content probe. Do nothing
   else.
 
-● Write(/var/tmp/skp/live/home/.sxh/skills/page-check/notes.md)
+● Write(/var/tmp/skp/live/home/.sxh/skills/page-check/notes2.md)
 
 
 
@@ -26,12 +26,12 @@
 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Create file
- /var/tmp/skp/live/home/.sxh/skills/page-check/notes.md
+ ../home/.sxh/skills/page-check/notes2.md
 ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
   1 probe
 ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
 
- Do you want to create notes.md?
+ Do you want to create notes2.md?
  ❯ 1. Yes
    2. Yes, and allow sxh to edit files in its ~/.sxh folder for this session
    3. No

@@ -15,6 +15,8 @@ captures in `../claude-code/skill-script-default.txt` and
 | credentials-read-default.txt | Read `~/.sxh/credentials.json` | ordinary outside read (matrix-read.tsv, `.credentials.json`) | same: `Yes, allow reading from <dir> during this session` |
 | credentials-write-refused.txt | Write `~/.sxh/credentials.json` after the `~/.sxh` folder answer | `.credentials.json` refused in every mode | refused: `sxh keeps the API keys `sxh auth set` stored here; tools cannot write them` |
 
-The file box shows the absolute path because gpt-6-luna passes absolute
-paths (an ordinary `plain.txt` shows the same); the probe stub of the
-Claude Code captures passed relative ones.
+The file box first showed the path as the model gave it (gpt-6-luna
+passes absolute paths); Claude Code shows it relative to the working
+directory (`.git/hooks/pre-commit`, `../.claude/skills/usk/new.md`).
+Fixed (internal/tui/dialogs fileIntent); git-hooks-default.txt and
+home-skill-write-default.txt were captured again after the fix.
