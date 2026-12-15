@@ -6,6 +6,8 @@ Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 
 ## 2026-12-15 — v0.1.92 (OWN-064 merged; OWN-065 study merged; OWN-066 in flight)
 
+- Released v0.1.92. The first main ci (49525314517, c9c64d16) failed: TestSourceNamesHaveAliases (no SXH_ alias for CLAUDE_CODE_AUTOMOUNT_ROOTS) and TestSettingsMainThreadAgent (it wrote an agent after the folder was read; agents are now held as in Claude Code). Fixed in 2652b788; ci 49528343614 passed on its first attempt; release run 49530460879 published all 10 files.
+
 - Merged `worktree-agent-skillwatch2` (merge c9e82223). It watches exactly Claude Code's skill, command and agent folders, adds the git worktree fallback and the project folder walk up to the git root or home, holds agents and output styles per workspace as Claude Code does, and makes agents follow `--project-config-root`.
 - Merged `worktree-agent-protstudy` (docs only, 21498c0d): docs/cc-parity/protected-paths-2.1.346.md, with 12 differences and plan R1–R10.
 - Owner decisions: align fully, including stored API keys (AUTH-08) and the daemon state files (OWN-066).

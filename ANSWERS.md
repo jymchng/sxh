@@ -3,6 +3,12 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-15 (v0.1.92 released)
+
+- v0.1.92 is out. sxh now watches exactly the skill, command and agent folders Claude Code 2.1.346 watches, adds Claude Code's git worktree fallback, and walks up to the git root (or home) for project folders. Agents and output styles are held per workspace until a reload, as in Claude Code, and agents follow `--project-config-root` (OWN-064, done).
+- The first CI run failed on two test-side issues from the merge (a missing `SXH_` alias, and a test that wrote an agent after the folder was read). Both are fixed; CI then passed on its first attempt before tagging.
+- The approval alignment (OWN-066) is still in progress and will be a later release.
+
 ## 2026-12-15 (skill script asked as an API-key read; align approvals with Claude Code)
 
 **Owner:** It doesn't make much sense to seek approval for using skills; is this Claude Code behaviour? Fundamentally, I want it aligned with Claude Code. Decisions: stored API keys "Match Claude Code fully"; file-history, sessions and ~/.sxh.json "Match Claude Code".
