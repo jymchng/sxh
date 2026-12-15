@@ -993,7 +993,12 @@ func (p *Permission) viewWorktreeTrust(env Env, a *state.Approval, w, h int) []s
 // genericReason reports whether the daemon's reason only names the rule
 // or default that asks ("matched config rule …", "default policy").
 func genericReason(reason string) bool {
-	return reason == "" || reason == "default policy" || strings.HasPrefix(reason, "matched ")
+	// "sxh requested permissions to edit <p> which is a sensitive file."
+	// and "… to write to <p>, but you haven't granted it yet." are what
+	// the model is told (Claude Code's `vn` texts): Claude Code 2.1.346's
+	// file prompts show no reason line for them (live, OWN-066).
+	return reason == "" || reason == "default policy" || strings.HasPrefix(reason, "matched ") ||
+		strings.HasPrefix(reason, "sxh requested permissions to ")
 }
 
 func max1(n int) int {

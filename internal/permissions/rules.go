@@ -674,8 +674,8 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 		}
 		// The protected-path check comes before the working-directory
 		// and default asks, as Claude Code's safety check does: its text
-		// is the ask's (an ask rule somebody wrote keeps its own).
-		if e == Ask && floor != "" && src != SourceProtected && id == "" {
+		// is the ask's (an ask rule of the settings keeps its own).
+		if e == Ask && floor != "" && src != SourceProtected && src != SourceSettings && src != SourcePlugin {
 			src, reason = SourceProtected, floor
 		}
 		if e == Ask && q.Mode == ModeDontAsk {

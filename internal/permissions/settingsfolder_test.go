@@ -56,10 +56,12 @@ func TestSettingsFolderSessionAnswer(t *testing.T) {
 			t.Errorf("%s %s: %s (%s), want %s", tc.q.Tool, tc.q.Resource, v.Effect, v.Reason, tc.want)
 		}
 	}
-	// Plan mode still denies the edit; an ask rule still asks.
+	// Plan mode asks (Claude Code 2.1.346: the session's edit rules do
+	// not apply in plan mode, and its safety check asks before the
+	// plan-mode refusal); an ask rule still asks.
 	plan := q
 	plan.Mode = ModePlan
-	if v := Evaluate(plan, rs); v.Effect != Deny {
+	if v := Evaluate(plan, rs); v.Effect != Ask || v.Source != SourceProtected {
 		t.Errorf("plan mode: %+v", v)
 	}
 	ask := rs

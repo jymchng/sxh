@@ -34,4 +34,3 @@ func absFrom(p, root, home string) string {
 	}
 	return filepath.Clean(p)
 }
-

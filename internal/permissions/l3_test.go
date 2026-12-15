@@ -684,7 +684,9 @@ func TestL3SettingsFolderSessionAnswer(t *testing.T) {
 	tr3 := submit(t, c, sid, "write c")
 	waitTurn(t, d, sid, tr3, "WAITING_FOR_APPROVAL")
 	b := pendingApproval(t, c, sid)
-	if b.Resource != ".vscode/settings.json" || len(b.GrantOptions) != 1 {
+	// Claude Code 2.1.346 offers the switch to accept edits there
+	// (prompt-git-hooks-default.txt), which keeps it asking.
+	if b.Resource != ".vscode/settings.json" || len(b.GrantOptions) != 2 || b.GrantOptions[1].ThenMode != "acceptEdits" {
 		t.Fatalf("another protected path: %+v", b)
 	}
 	if _, err := c.PermissionDeny(ctx, b.ID, "no"); err != nil {
