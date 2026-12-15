@@ -3,6 +3,14 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-15 (approvals for protected folders such as ~/.sxh)
+
+**Owner:** sxh asks for approvals when the agent tries to access protected directories, e.g. `~/.sxh`. Is this Claude Code behaviour too?
+
+- **Mostly yes, by design** (preliminary; a study is running, OWN-065). `~/.sxh` is sxh's `~/.claude`. Claude Code also asks before writing into its config folder and other protected paths, even in accept-edits mode. It also asks before reading outside the working directories. Like Claude Code, sxh exempts the session's plan file and its memory folders.
+- **sxh's own additions:** it denies writes to the daemon's state (socket, database, shell snapshots) and any access to stored API keys. This is sxh-specific hardening.
+- **Possible differences found so far:** Claude Code 2.1.346 has a much longer protected list than sxh (CI folders, `.github`, `CLAUDE.md`, `AGENTS.md`, `.env*`, `.gitignore`, ...), and it may exempt more of its own folders (tool results, scratchpad, skill folders). The study checks every folder, operation and mode, live and in the bundle, and records the results in docs/cc-parity/protected-paths-2.1.346.md.
+
 ## 2026-12-15 (does Claude Code really watch all those folders?)
 
 **Owner:** You sure Claude Code does this? (about "it now watches the skill and command folders (user, project, parent, nested, --add-dir and managed), as Claude Code 2.1.346 does")
