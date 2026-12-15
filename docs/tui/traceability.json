@@ -6825,7 +6825,7 @@
   "AUTH-08": {
     "status": "done",
     "impl": "internal/permissions/secrets.go (secretFileCall, secretFloor, secretShell), rules.go, protected.go; internal/credstore SecretPaths; internal/application/daemon.go WithSecrets, sandbox.go daemonStatePaths; internal/runtimedir ProtectedPaths",
-    "notes": "Best effort: words resolving to the files (with cd tracking), .sxh/<file> text, run-time words ending in their names, cd/ln into the folder, every Keychain/secret-service read not naming another service plainly (security/secret-tool as command words only). Same-named files elsewhere do not ask. A command can still hide a path; the sandbox's hiding is the control.",
+    "notes": "Best effort: words resolving to the files (with cd tracking), .sxh/<file> text, run-time words ending in their names, cd/ln into the folder, every Keychain/secret-service read not naming another service plainly (security/secret-tool as command words only). Same-named files elsewhere do not ask. OWN-066 (2026-12-15): a folder spelling that goes on into a subfolder (~/.sxh/skills/x/..., plugins/, projects/) is not the key folder unless the command can climb back (.., dirname, ${var op}), so skill and plugin scripts get only the ordinary Bash handling as in Claude Code; the keys floor is not graded high risk. A command can still hide a path; the sandbox's hiding is the control.",
     "tests": "TestStoredKeysClosedToTools (internal/permissions), TestDaemonStatePathsKeepUserConfigVisible (internal/application) (with the re-review's bypass forms)"
   },
   "AUTH-09": {
