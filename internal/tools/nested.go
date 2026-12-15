@@ -168,3 +168,8 @@ func ToolPool(ctx context.Context) []Definition {
 	p, _ := ctx.Value(poolKey{}).([]Definition)
 	return p
 }
+
+// DataHookStop (Result.Data) is the reason of a hook that returned
+// continue: false for the call (Code Mode refuses the rest of the
+// script's calls).
+const DataHookStop = "hook_stop_reason"
