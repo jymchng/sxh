@@ -111,3 +111,52 @@ func TestCodeModeRefusedByToolOptions(t *testing.T) {
 		term.Checkpoint("tools-refused")
 	})
 }
+
+// CODEMODE-09: "No" at the prompt of a script's inner call stops the
+// script and interrupts the turn, as a refused call of the model's own.
+func TestCodeModeInnerPromptNo(t *testing.T) {
+	atSizes(t, []size{normal}, func(t *testing.T, sz size) {
+		f, term := codeModeFixture(t, sz)
+		submit(term, "e2e no")
+		term.WaitFor(harness.All("touch denied.txt", "Do you want to proceed?"))
+		selectNo(t, term)
+		term.Send(harness.KeyEnter)
+		s := term.WaitFor(turnInterrupted)
+		term.Checkpoint("inner-no")
+		if s.ContainsFlat("No-continued-marker.") {
+			t.Fatalf("the model went on:\n%s", s.Framed())
+		}
+		if _, err := os.Stat(filepath.Join(f.workspace, "denied.txt")); err == nil {
+			t.Fatal("the refused command ran")
+		}
+	})
+}
+
+// CODEMODE-10: a PreToolUse hook on Bash blocks a script's Bash call
+// under its own name; the script reads the refusal and goes on.
+func TestCodeModeHookBlocksInnerCall(t *testing.T) {
+	atSizes(t, []size{normal}, func(t *testing.T, sz size) {
+		if !harness.FakeScriptsSupported() {
+			t.Skip("this checkout's fake provider has no JSON scripts")
+		}
+		hooks := map[string]any{"PreToolUse": []any{map[string]any{"matcher": "Bash", "hooks": []any{
+			map[string]any{"type": "command", "command": "echo no-shell-in-scripts >&2; exit 2"}}}}}
+		f := newFixture(t, harness.DaemonOptions{Provider: harness.FakeScript(codeModeScript), UserSettings: map[string]any{"hooks": hooks}})
+		f.env = append(f.env, "SXH_EXPERIMENTAL_CODE_MODE=1")
+		term := f.open(sz)
+		term.WaitFor("Yes, turn on Code Mode")
+		term.Send(harness.KeyEnter)
+		f.ready(term)
+		submit(term, "e2e hook")
+		term.WaitFor("Hook-done-marker.")
+		if _, err := os.Stat(filepath.Join(f.workspace, "hooked.txt")); err == nil {
+			t.Fatal("the blocked command ran")
+		}
+		term.Send(harness.KeyCtrlO)
+		s := term.WaitFor(harness.All("Code(Run a blocked command)", "no-shell-in-scripts"))
+		term.Checkpoint("hook-blocked")
+		if !strings.Contains(s.String(), "<result>") {
+			t.Fatalf("the script did not end with its result:\n%s", s.Framed())
+		}
+	})
+}

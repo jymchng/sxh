@@ -5,12 +5,25 @@
       "match": "^e2e code",
       "steps": [
         {
-          "text": ["Running a script."],
+          "text": [
+            "Running a script."
+          ],
           "tool_calls": [
-            {"id": "call_repl", "name": "REPL", "args": {"description": "Greet and edit notes", "code": "const r = await $`touch made.txt && echo hello-from-repl`\nawait edit('notes.txt', 'alpha', 'beta')\nr.stdout.trim()"}}
+            {
+              "id": "call_repl",
+              "name": "REPL",
+              "args": {
+                "description": "Greet and edit notes",
+                "code": "const r = await $`touch made.txt && echo hello-from-repl`\nawait edit('notes.txt', 'alpha', 'beta')\nr.stdout.trim()"
+              }
+            }
           ]
         },
-        {"text": ["Code-done-marker."]}
+        {
+          "text": [
+            "Code-done-marker."
+          ]
+        }
       ]
     },
     {
@@ -18,12 +31,77 @@
       "match": "^e2e fail",
       "steps": [
         {
-          "text": ["Failing."],
+          "text": [
+            "Failing."
+          ],
           "tool_calls": [
-            {"id": "call_fail", "name": "REPL", "args": {"description": "Use a missing name", "code": "missingThing + 1"}}
+            {
+              "id": "call_fail",
+              "name": "REPL",
+              "args": {
+                "description": "Use a missing name",
+                "code": "missingThing + 1"
+              }
+            }
           ]
         },
-        {"text": ["Fail-done-marker."]}
+        {
+          "text": [
+            "Fail-done-marker."
+          ]
+        }
+      ]
+    },
+    {
+      "name": "no",
+      "match": "^e2e no",
+      "steps": [
+        {
+          "text": [
+            "Asking."
+          ],
+          "tool_calls": [
+            {
+              "id": "call_no",
+              "name": "REPL",
+              "args": {
+                "description": "Touch a file",
+                "code": "await Bash({command: 'touch denied.txt'})\nlog('after the prompt')"
+              }
+            }
+          ]
+        },
+        {
+          "text": [
+            "No-continued-marker."
+          ]
+        }
+      ]
+    },
+    {
+      "name": "hook",
+      "match": "^e2e hook",
+      "steps": [
+        {
+          "text": [
+            "Hooked."
+          ],
+          "tool_calls": [
+            {
+              "id": "call_hook",
+              "name": "REPL",
+              "args": {
+                "description": "Run a blocked command",
+                "code": "const r = await Bash({command: 'touch hooked.txt'})\nr.error"
+              }
+            }
+          ]
+        },
+        {
+          "text": [
+            "Hook-done-marker."
+          ]
+        }
       ]
     }
   ],
