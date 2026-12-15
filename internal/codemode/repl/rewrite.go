@@ -251,7 +251,33 @@ func rewrite(code string, reserved map[string]bool) (*program, error) {
 			}
 		case *ast.ExpressionStatement:
 			if i == lastExpr {
-				emit(st, "return ("+slice(s.Expression)+");")
+				a, z := pos(st.Idx0()), pos(st.Idx1())
+				if a >= last && z <= len(code) && a <= z {
+					// Parentheses around the expression stay inside the return.
+					for a > last && strings.ContainsRune("( \t\r\n", rune(code[a-1])) {
+						a--
+					}
+					for a < len(code) && strings.ContainsRune(" \t\r\n", rune(code[a])) {
+						a++
+					}
+					out.WriteString(code[last:a])
+					expr := strings.TrimRight(code[a:z], " \t\r\n;")
+					for strings.Count(expr, "(") > strings.Count(expr, ")") && z < len(code) {
+						// a closing parenthesis after the statement's end
+						j := z
+						for j < len(code) && strings.ContainsRune(" \t\r\n", rune(code[j])) {
+							j++
+						}
+						if j < len(code) && code[j] == ')' {
+							expr += code[z : j+1]
+							z = j + 1
+							continue
+						}
+						break
+					}
+					out.WriteString("return (" + expr + ");")
+					last = z
+				}
 			}
 		}
 	}
