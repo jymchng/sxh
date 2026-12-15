@@ -588,6 +588,8 @@ func (t *executeShell) Execute(ctx context.Context, input json.RawMessage) (tool
 			out = strings.TrimRight(out, "\n") + "\n" + string(res.Stderr)
 		}
 	}
+	// A Code Mode script's $ reads the output as the command wrote it.
+	data["stdout"] = out
 	// The model-facing text is Claude Code 2.1.337's Bash result
 	// (tools.CommandText): a failure starts with "Exit code 143" and
 	// "Command timed out after 1m 30s"; the notes are Claude Code's

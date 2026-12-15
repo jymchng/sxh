@@ -40,7 +40,7 @@ func ProgressOf(items []conversation.Item, turnID string) TurnProgress {
 	)
 	for i := range items {
 		it := &items[i]
-		if it.TurnID != turnID {
+		if it.TurnID != turnID || IsInnerItem(*it) {
 			continue
 		}
 		var c struct {

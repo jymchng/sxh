@@ -251,6 +251,7 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 	}
 
 	autoAllowed := false // the auto mode classifier allowed the call
+	byPerson := false    // a person answered the call's prompt
 	effects := def.Effects
 	if ce, ok := tool.(CallEffecter); ok {
 		effects = ce.CallEffects(c.Input)
@@ -298,6 +299,7 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 			return Result{Output: out, IsError: true, NotRun: true, Data: data}, nil
 		}
 		autoAllowed = reason == AutoAllowReason
+		byPerson = strings.HasPrefix(reason, "decided by ")
 		if upd := held.get(); upd != nil {
 			// The approver replaced the input (updatedInput), written in
 			// the spelling of the tool the model called.
@@ -367,7 +369,7 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 	defer cancel()
 	tctx = WithCall(tctx, CallContext{
 		SessionID: c.SessionID, TurnID: c.TurnID, CallID: c.CallID, Tool: name,
-		Gated: e.gate != nil,
+		Gated: e.gate != nil, AutoAllowed: autoAllowed, ByPerson: byPerson,
 		Emit: func(eventType string, payload map[string]any) {
 			if e.Emit == nil || c.SessionID == "" {
 				return

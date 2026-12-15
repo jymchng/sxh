@@ -59,6 +59,9 @@ type CallContext struct {
 	// Gated is true when the call was authorised by the permission gate
 	// (see Gated).
 	Gated bool
+	// AutoAllowed: the auto mode classifier allowed the call; ByPerson:
+	// a person answered its prompt (Code Mode's script review).
+	AutoAllowed, ByPerson bool
 }
 
 type callCtxKey struct{}

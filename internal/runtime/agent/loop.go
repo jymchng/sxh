@@ -596,6 +596,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		// The tools count tokens with the provider and model of this
 		// call (Read sizes a large file with count_tokens).
 		toolCtx := tools.WithTokenCounter(ctx, tokenCounter(cs.Provider, cs.Request.Model))
+		toolCtx = tools.WithResponse(toolCtx, &tools.ResponseFlags{Calls: len(uses)})
 		var batch []ToolBatchCall
 		rejected, deferred := false, false
 		hookStop := ""    // a PostToolUse hook's continue: false
@@ -689,6 +690,15 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			// the turn. A tool_use without a tool_result makes every later
 			// turn of the session fail at the provider.
 			keep := context.WithoutCancel(ctx)
+			if stopped, _ := out.Data[tools.DataUserStopped].(bool); stopped {
+				// The user stopped a script at one of its inner calls'
+				// prompts: the turn is interrupted as after a refusal.
+				rejected = true
+				if out.Data == nil {
+					out.Data = map[string]any{}
+				}
+				out.Data["interrupted"] = true
+			}
 			if out.IsError && out.Output == tools.UserRejected {
 				// The user's refusal interrupts the turn (Claude Code):
 				// clients show the call as interrupted.
@@ -849,8 +859,19 @@ func usagePayload(tr TurnRequest, cs *CallState, iteration int, res *ModelResult
 // runTool authorises (filters + BeforeToolCall hooks) and executes one
 // tool call. The error is reserved for hook failures that abort the turn.
 func (l *Loop) runTool(ctx context.Context, hooks *Hooks, info TurnInfo, use providers.ToolUseBlock, allowed map[string]tools.Definition) (tools.Result, error) {
-	// One of the turn's slots for as long as the call runs (toolslots.go).
-	defer takeToolSlot(ctx)()
+	res, _, err := l.runToolChanged(ctx, hooks, info, use, allowed)
+	return res, err
+}
+
+// runToolChanged is runTool that also reports whether a PreToolUse hook
+// changed the call's input (Code Mode's auto mode refuses such code).
+func (l *Loop) runToolChanged(ctx context.Context, hooks *Hooks, info TurnInfo, use providers.ToolUseBlock, allowed map[string]tools.Definition) (tools.Result, bool, error) {
+	changed := false
+	if tools.ParentCall(ctx) == "" {
+		// One of the turn's slots for as long as the call runs
+		// (toolslots.go); an inner call runs in its script's slot.
+		defer takeToolSlot(ctx)()
+	}
 	def, ok := allowed[use.Name]
 	if !ok {
 		def, ok = hooks.lateTool(ctx, info, use.Name, use.Input)
@@ -873,6 +894,16 @@ func (l *Loop) runTool(ctx context.Context, hooks *Hooks, info TurnInfo, use pro
 			if pre != nil {
 				return *pre, nil
 			}
+			if !jsonEqual(call.Input, use.Input) {
+				changed = true
+				if f := tools.ResponseFrom(ctx); f != nil {
+					f.HookChanged.Store(true)
+				}
+				ctx = tools.WithHookChanged(ctx)
+			}
+			// A tool that runs other calls (a REPL script) makes them
+			// through this path (nested.go).
+			ctx = tools.WithNestedRunner(ctx, l.nestedRunner(hooks, info, use.CallID))
 			res, execErr := l.executor.ExecuteCall(tools.WithHookDecision(ctx, call.HookDecision), tools.Call{
 				SessionID: info.SessionID, TurnID: info.TurnID, CallID: use.CallID,
 				RequestedBy: "agent", Name: use.Name, Input: call.Input,
@@ -885,7 +916,7 @@ func (l *Loop) runTool(ctx context.Context, hooks *Hooks, info TurnInfo, use pro
 			return res, nil
 		})
 		if err != nil {
-			return tools.Result{}, err
+			return tools.Result{}, changed, err
 		}
 		if end, _ := res.Data[tools.DataModsEndTurn].(bool); end {
 			call.EndTurn = true
@@ -899,7 +930,19 @@ func (l *Loop) runTool(ctx context.Context, hooks *Hooks, info TurnInfo, use pro
 	if res.IsError && strings.TrimSpace(res.Output) == "" && !hasMedia(res.Parts) {
 		res.Output = providers.EmptyErrorResultText
 	}
-	return res, nil
+	return res, changed, nil
+}
+
+// jsonEqual compares two JSON inputs by value.
+func jsonEqual(a, b json.RawMessage) bool {
+	if string(a) == string(b) {
+		return true
+	}
+	var x, y any
+	if json.Unmarshal(a, &x) != nil || json.Unmarshal(b, &y) != nil {
+		return false
+	}
+	return string(mustJSON(x)) == string(mustJSON(y))
 }
 
 // hasMedia reports whether a result carries an image or a document.
