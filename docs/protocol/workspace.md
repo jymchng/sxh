@@ -31,6 +31,7 @@ Conventions used below:
 | `workspace_roots` | `workspace.roots`, `session.add_dir`, `session.remove_dir`, event `workspace.roots_changed` |
 | `add_dir_check` | `session.add_dir {check: true}` |
 | `add_dir_extensions` | `session.add_dir` of a folder inside the working directory loads its skills, commands and agents (`inside`, `loads`, `included`; session config key `extension_dirs`); the skills, commands and agents of additional directories load too; events `agents.announced` and `skills.announced` count the new entries |
+| `announced_rows` | `agents.announced` and `skills.announced` are durable events: a client reads them back (`events.replay` with `types`) to draw `⎿  N agent types available` / `⎿  N skills available` under their prompt after a resume |
 | `worktree_sessions` | `session.create_worktree` |
 | `worktree_tools` | tools `EnterWorktree` and `ExitWorktree` (the session moves), event `workspace.moved`, session config key `worktree.session`, tool `Agent` with `isolation: "worktree"` |
 | `user_shell` | `session.shell`, item type `user_shell`, event `process.output` with `shell_id`, event `user_shell.deferred` |
@@ -313,8 +314,9 @@ lists only what joined: `# Environment update` with `Additional working
 directories added:` (or `removed:`) when only the roots changed, `New
 agent types are now available for the Agent tool:` and `The following
 skills are available for use with the Skill tool:` with the new entries
-alone; the ephemeral events `agents.announced` and `skills.announced`
-(`{count, turn_id}`) give the counts the TUI shows.
+alone; the events `agents.announced` and `skills.announced`
+(`{count, turn_id}`, durable with feature `announced_rows`) give the
+counts the TUI shows under the prompt, on resume too.
 
 ### `session.remove_dir`
 
