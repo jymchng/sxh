@@ -48,7 +48,7 @@ Methods, events, tools and capability strings of the extensions area
 | `agent_view_notifications` | `hooks.notify`: the agents view's `agent_needs_input` and `agent_completed` notifications (see [Notifications](#notifications)) |
 | `reload_plugin_counts` | `extensions.reload` counts `plugin_skills`, `plugin_hooks`, `plugin_mcp_servers`, `plugin_lsp_servers`, `plugin_errors` |
 | `plugin_agents_held` | plugin agent definitions held per session tree until `extensions.reload` (see the rescan note below) |
-| `skill_watch` | the skill and command folders are watched: `extensions.reloaded` reasons `files_changed` and `skills_activated`, `ConfigChange` (`skills`) can block a reload, `paths` skills stay out of `commands.list` until brought in (see the rescan note below) |
+| `skill_watch` | Claude Code's skill, command and agent folders are watched and the other skill and command folders held until a reload: `extensions.reloaded` reasons `files_changed` and `skills_activated`, `ConfigChange` (`skills`) can block a reload or a new folder, `paths` skills stay out of `commands.list` until brought in (see the rescan note below) |
 | `reload_cache_gate` | `extensions.reload` params `hold_on_cache_impact`, `force`; result `held`, `cache_impact`, `warning` |
 | `plugin_auto_update` | marketplace auto-update: `plugin.marketplace.update` `auto_update`, `Marketplace.auto_update`, `plugin.marketplace.list` `auto_updated`, `extensions.reloaded` `auto_updated` |
 | `plugin_trust_message` | `plugin.list` `trust_message`: the managed setting `pluginTrustMessage`, appended to the plugin trust warning |
@@ -105,24 +105,39 @@ empty list:
 {"workspace": "/abs/ws", "trusted": true, "off": false}
 ```
 
-Files are rescanned when a list is older than 3 s; `extensions.reload`
-rescans now. The skill and command folders are also watched (feature
-`skill_watch`, OWN-063, Claude Code's skill watcher): the folders of each
-workspace with a session (managed skills, the user's skills and commands, the
-project's from the workspace up to its repository root, the sessions' added
-and nested folders), each with two folder levels under it, through the
-system's file notifications or, where they cannot be had, by comparing the
-files every second; a folder that did not exist is looked for every second.
-Only `.md` files count, `.git` folders never. A change is applied once no
-other came for 300 ms: `ConfigChange` hooks of source `skills` run once for
-the batch with its first path as `file_path` and may block it (exit 2 or
-`{"decision": "block"}`), and then the skills and commands in effect stay,
-the snapshot's own rescans included, until a later change they accept or
+Files are rescanned when a list is older than 3 s, except the skill and
+command folders, which are held as first read while the workspace has a
+session (OWN-064, as Claude Code caches them) and read again only when the
+watcher applies a change or at `extensions.reload`, which rescans now. The
+watched folders are Claude Code 2.1.337's (feature `skill_watch`, OWN-063,
+OWN-064, its skill watcher's list), each with its `.sxh` twin: the user's
+`skills` (and `skills/synced`) and `commands`; the workspace's (or its
+project configuration root's) `.claude/skills` and, in a linked git worktree
+whose root has no `.claude/skills` and without a configuration root, the main
+checkout's `.claude/skills`; the workspace's `.claude/commands`; the user's
+agents folder and the workspace's `.claude/agents`; each added directory's
+`.claude/skills`. Not watched: the managed folder, the folders above the
+workspace, nested folders, an added directory's commands; a change there
+shows at the next applied change or `extensions.reload`. Each watched folder
+is followed two folder levels down, through the system's file notifications
+or, where they cannot be had, by comparing the files every second. Only the
+folders that exist at the first look are watched; the list is looked at
+every second: a folder that appears with something in it (an empty one
+waits) is first put to the `ConfigChange` hooks of source `skills` with the
+folder's path as `file_path`, then watched and counted as a change (a folder
+they refuse is never watched); a watched folder removed and created again
+counts as a change. The list only grows while the workspace has sessions.
+Only `.md` files count, `.git` folders and the user's `skills/.trash` never.
+A change is applied once no other came for 300 ms: `ConfigChange` hooks of
+source `skills` run once for the batch with its first path as `file_path`
+and may block it (exit 2 or `{"decision": "block"}`), and then the skills
+and commands in effect stay until a later change they accept or
 `extensions.reload`, which takes the files as they are without running the
-hooks. Otherwise each session whose skills or commands (name, description,
-argument hint, invocability, paths, scope, body) changed gets
-`extensions.reloaded` with reason `files_changed`, and the rescan of a list
-that finds a change first sends it as well. A skill with `paths` is left
+hooks. Otherwise every folder is read again, the plugin agent definitions
+the workspace's sessions hold too (Claude Code's watcher clears its agent
+caches), and each session whose skills or commands (name, description,
+argument hint, invocability, paths, scope, body) or agent types changed gets
+`extensions.reloaded` with reason `files_changed`. A skill with `paths` is left
 out of `commands.list` (and `commands.render` answers not found) until a
 file of the session matching one of its patterns brought it in; that, and a
 nested folder's skills joining the session, send `extensions.reloaded`
@@ -1862,7 +1877,7 @@ when there is none; a `SessionStart` hook of a resumed session has
 | `mcp.task_started` | durable | `{task_id, server, tool, description, call_id, turn_id, started_at, after_ms}` — a call moved to the background (`started_at` in Unix nanoseconds); an MCP event subscription adds `kind: "event_subscription"`, `event`, `delivery` and `deadline_at?` (Unix nanoseconds) |
 | `mcp.task_ended` | durable | `{task_id, server, tool, description, status, error?, by?, duration_ms, output_bytes}` — `status` `completed`, `failed` or `stopped`; `by` is `user` or `agent` for a stop; an MCP event subscription adds `kind`, `event`, `delivery`, and `by` may also be `sxh` (a gate closed), `session` (the session was deleted or cleared) or `shutdown` |
 | `mcp.tool_schema_reduced` | durable | `{server, tool, tokens, context_window, message}` — an MCP tool definition was cut down for the rest of the session; `message` is Claude Code's text for the person (feature `mcp_tool_schema_reduced`) |
-| `extensions.reloaded` | ephemeral | `{reason, workspace, counts}`; `reason`: `reload`, `mcp_approval`, `mcp_server_state`, `plugin_enabled`, `plugin_disabled`, `plugin_uninstalled`, `plugin_autoupdate`, `files_changed` (skill or command files changed on disk, feature `skill_watch`), `skills_activated` (a `paths` skill or a nested folder's skills joined the session) |
+| `extensions.reloaded` | ephemeral | `{reason, workspace, counts}`; `reason`: `reload`, `mcp_approval`, `mcp_server_state`, `plugin_enabled`, `plugin_disabled`, `plugin_uninstalled`, `plugin_autoupdate`, `files_changed` (skill, command or agent files changed in a watched folder, feature `skill_watch`), `skills_activated` (a `paths` skill or a nested folder's skills joined the session) |
 
 ## Session configuration
 

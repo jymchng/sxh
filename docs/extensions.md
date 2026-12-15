@@ -60,7 +60,10 @@ session.
 When two skills or commands have the same name, the first of this order
 wins and the others are reported as shadowed: the managed skills folder,
 the user's (`~/.sxh/`), then the project's (`.sxh/` and `.claude/`, from
-the workspace up to the root of its repository). Plugin components are
+the workspace up to the root of its repository, or outside a repository up
+to the home folder, never the home folder itself; then, in a linked git
+worktree whose root has no such folder of its own, the main checkout's, as
+Claude Code). Project agents come from the same folders. Plugin components are
 namespaced (`<plugin>:<name>`), so they never collide.
 
 ## Custom commands
@@ -145,8 +148,10 @@ Locations:
 
 - `~/.sxh/skills/*/SKILL.md` (user);
 - `.sxh/skills/*/SKILL.md` and `.claude/skills/*/SKILL.md` (project), in
-  the workspace and every folder above it up to the repository root, and
-  in nested folders once a file below them is read or edited;
+  the workspace and every folder above it up to the repository root
+  (outside a repository up to the home folder, excluded), the main
+  checkout's in a git worktree without its own, and in nested folders once
+  a file below them is read or edited;
 - the skills folders of `--add-dir` directories;
 - the managed folder `<managed settings dir>/.claude/skills` (Claude
   Code's policy skills);
@@ -200,10 +205,12 @@ How a skill is used:
    not the body: the model gets the command and, after it, the body.
 
 Skills are reloaded with `/reload-skills` (`extensions.reload`); the daemon
-also watches the skill and command folders and reloads about a second after
-a change, telling the sessions (`extensions.reloaded`, reason
-`files_changed`) so the `/` menu follows at once; a `ConfigChange` hook of
-matcher `skills` may block that reload (see [docs/adding-skills.md](adding-skills.md)).
+also watches Claude Code's skill, command and agent folders and reloads about
+a second after a change, telling the sessions (`extensions.reloaded`, reason
+`files_changed`) so the `/` menu and the `@` agents follow at once; the
+folders it does not watch are read again only then or at `/reload-skills`; a
+`ConfigChange` hook of matcher `skills` may block that reload (see
+[docs/adding-skills.md](adding-skills.md)).
 
 ## Hooks
 
