@@ -1310,8 +1310,14 @@ Files larger than 256 KiB are rejected (a `diagnostics` entry).
 
 Sources, highest precedence first:
 
-1. `<workspace>/.sxh/agents/*.md` (project)
-2. `<workspace>/.claude/agents/*.md` (project)
+1. the managed folder's `.claude/agents/*.md` (managed)
+2. `<dir>/.sxh/agents/*.md` then `<dir>/.claude/agents/*.md` (project) for
+   the session's working directory and every folder above it up to the git
+   root (outside a repository up to, not including, the home folder),
+   nearest first, as Claude Code 2.1.346; in a linked git worktree without
+   its own folder, the main checkout's. With a project configuration root
+   (`project_config_root`, `--project-config-root`) the walk starts there
+   and the main checkout is not read
 3. `~/.sxh/agents/*.md` (user; `$SXH_CONFIG_DIR/agents` when that is set)
 4. the built-ins, Claude Code 2.1.337's (PROMPT-28): `general-purpose`,
    `Explore`, `Plan`, `claude` (its text appended to the main system prompt,
@@ -1338,6 +1344,14 @@ disallowed_tools?, model?, permission_mode?, color?, source, path?,
 warnings?}`. `system_prompt` is not returned by
 the list. `shadowed` lists definitions hidden by a higher-precedence one;
 `diagnostics` lists files that failed to load with the reason.
+
+While the extensions module's skill watcher follows the workspace
+(extensions.md), each agents folder is held as first read, as Claude Code
+caches its agent definitions: an accepted change of a watched folder,
+`extensions.reload` (`/reload-skills`, `/reload-plugins`) or the end of the
+workspace's last session reads them again. An agent edited in a folder the
+watcher does not watch (the managed folder, a folder above the working
+directory, the main checkout's) shows after the next reload.
 
 ### 5.1 `@agent` mentions (capability `agent_mentions`)
 

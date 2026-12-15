@@ -4,10 +4,12 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -16,31 +18,35 @@ import (
 
 	"github.com/fsnotify/fsnotify"
 
+	"github.com/sxh-io/sxh/internal/agents"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/extensions"
 	"github.com/sxh-io/sxh/internal/hooks"
-	"github.com/sxh-io/sxh/internal/mcp"
-	"github.com/sxh-io/sxh/internal/settings"
 )
 
-// Live skill and command reload (OWN-063), as Claude Code 2.1.337's
-// skillChangeDetector (bundle-2.1.337.js; docs/cc-parity/knowledge/
-// 07-skills-and-plugins.md "skill watcher"): the skill and command
-// folders of every workspace with sessions are watched; a change is
-// debounced (reloadDebounce 300 ms), ConfigChange hooks with source
-// "skills" run once for the batch with its first path and may block the
-// reload (the skills in effect stay until a later change they accept or
-// /reload-skills), and the sessions whose skills or commands changed get
-// extensions.reloaded {reason: "files_changed"}: the TUI's "/" menu
-// reads commands.list again.
+// Live skill and command reload (OWN-063, OWN-064), as Claude Code
+// 2.1.337's skillChangeDetector (bundle-2.1.337.js; docs/cc-parity/
+// knowledge/07-skills-and-plugins.md "skill watcher"): the folders of
+// Claude Code's watch list (`me()`, skillWatchRoots) of every workspace
+// with sessions are watched; a change is debounced (reloadDebounce
+// 300 ms), ConfigChange hooks with source "skills" run once for the
+// batch with its first path and may block the reload (the lists in
+// effect stay until a later change they accept or /reload-skills), and
+// then the folders are read again (skills_hold.go) and the sessions
+// whose skills, commands or agents changed get extensions.reloaded
+// {reason: "files_changed"}: the TUI's "/" menu reads commands.list
+// again and its "@" list the agents.
 //
 // One watcher serves the daemon (one inotify instance): the system's
 // file notifications (fsnotify) over each folder and its folders two
 // levels down (Claude Code's depth 2), and polling when notifications
-// cannot be had. The folder list is computed again every
-// skillWatchResync: a folder created later (~/.sxh/commands, a project's
-// .claude/skills) is watched from then on and its files count as a
-// change, as Claude Code's "look for new folders".
+// cannot be had. Only the folders that exist are watched; the list is
+// looked at again every skillWatchResync (Claude Code: on a keystroke,
+// at most every 2 s): a folder that appears with files in it is watched
+// from then on once ConfigChange hooks let it, and counts as a change,
+// as Claude Code's "look for new folders" (`Ee()`); a watched folder
+// removed and created again counts as a change. The watched list only
+// grows while the workspace has sessions.
 
 // ReasonFilesChanged is the extensions.reloaded reason of a change of
 // skill or command files on disk; ReasonSkillsActivated the one of
@@ -70,7 +76,7 @@ type skillWatcher struct {
 	running bool
 	stop    chan struct{}
 	done    chan struct{}
-	changes chan skillChange
+	found   chan foundRoot
 	// applying serializes the reloads of one workspace.
 	applying map[string]*sync.Mutex
 	wg       sync.WaitGroup
@@ -81,9 +87,20 @@ type skillWatcher struct {
 
 // skillWatchWS is one watched workspace.
 type skillWatchWS struct {
-	sids    map[string]bool
+	sids map[string]bool
+	// configRoot marks the sessions with a project configuration root:
+	// no main-checkout fallback for them.
+	configRoot map[string]bool
+	// roots are the folders watched, in the order first seen (the list
+	// only grows); present those of them that exist now.
 	roots   []string
-	present map[string]bool // roots that exist
+	watched map[string]bool
+	present map[string]bool
+	// asking are new folders whose ConfigChange gate runs; refused those
+	// the hooks kept out (never asked about again, as Claude Code).
+	asking  map[string]bool
+	refused map[string]bool
+	looked  bool // the first look was taken
 	pending []string
 	due     time.Time
 	files   map[string]fileState // polling: the files seen
@@ -94,17 +111,14 @@ type skillChange struct {
 	paths []string
 }
 
-// skillPin holds the skills and commands in effect of a snapshot while
-// ConfigChange hooks decide on a change (or after they blocked it);
-// disk is the fingerprint of the folders' contents that was gated.
-type skillPin struct {
-	skills   []extensions.Skill
-	commands []extensions.Command
-	disk     string
+// foundRoot is the ConfigChange answer on a new folder.
+type foundRoot struct {
+	ws, root string
+	ok       bool
 }
 
 // ensureSkillWatch makes the watcher follow a session of a workspace.
-func (m *Module) ensureSkillWatch(workspace, sessionID string) {
+func (m *Module) ensureSkillWatch(workspace, sessionID string, configRoot bool) {
 	if workspace == "" || sessionID == "" {
 		return
 	}
@@ -116,14 +130,14 @@ func (m *Module) ensureSkillWatch(workspace, sessionID string) {
 	if m.skillW == nil {
 		ctx, cancel := context.WithCancel(context.Background())
 		m.skillW = &skillWatcher{m: m, wss: map[string]*skillWatchWS{}, applying: map[string]*sync.Mutex{},
-			changes: make(chan skillChange, 64), ctx: ctx, cancel: cancel}
+			found: make(chan foundRoot, 64), ctx: ctx, cancel: cancel}
 	}
 	w := m.skillW
 	m.mu.Unlock()
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	ws := w.wss[workspace]
-	if ws != nil && ws.sids[sessionID] && w.running {
+	if ws != nil && ws.sids[sessionID] && ws.configRoot[sessionID] == configRoot && w.running {
 		return
 	}
 	// A session whose folder changed (--project-config-root, a new
@@ -134,10 +148,12 @@ func (m *Module) ensureSkillWatch(workspace, sessionID string) {
 		}
 	}
 	if ws == nil {
-		ws = &skillWatchWS{sids: map[string]bool{}}
+		ws = &skillWatchWS{sids: map[string]bool{}, configRoot: map[string]bool{}, watched: map[string]bool{},
+			present: map[string]bool{}, asking: map[string]bool{}, refused: map[string]bool{}}
 		w.wss[workspace] = ws
 	}
 	ws.sids[sessionID] = true
+	ws.configRoot[sessionID] = configRoot
 	if !w.running {
 		w.running = true
 		w.stop, w.done = make(chan struct{}), make(chan struct{})
@@ -153,7 +169,6 @@ func (m *Module) dropSkillWatch(sessionID string) {
 	delete(m.skillSeen, sessionID)
 	delete(m.sandboxSeen, sessionID)
 	delete(m.nestedWithheld, sessionID)
-	delete(m.sessionCache, sessionID)
 	m.mu.Unlock()
 	if w == nil {
 		return
@@ -161,6 +176,7 @@ func (m *Module) dropSkillWatch(sessionID string) {
 	w.mu.Lock()
 	for _, ws := range w.wss {
 		delete(ws.sids, sessionID)
+		delete(ws.configRoot, sessionID)
 	}
 	w.mu.Unlock()
 }
@@ -185,45 +201,64 @@ func (m *Module) closeSkillWatch() {
 	w.wg.Wait()
 }
 
-// skillWatchRoots lists the folders whose files make a workspace's
-// skills and commands: the managed skills, the user's skills and
-// commands, the project's from the workspace up to its repository root,
-// and its sessions' additional directories and nested folders.
-func (m *Module) skillWatchRoots(ctx context.Context, workspace string, sids []string) []string {
-	var roots []extensions.Root
-	roots = append(roots, extensions.ManagedSkillRoots(settings.ResolvePaths().Managed)...)
-	if m.userDir != "" {
-		roots = append(roots, extensions.UserSkillRoots(m.userDir)...)
-		roots = append(roots, extensions.UserCommandRoots(m.userDir)...)
+// skillWatchRoots lists the folders Claude Code 2.1.337 watches for a
+// workspace (`me()`), in its order, with sxh's .sxh twin of each
+// project folder: the user's skills folder and its synced folder, the
+// user's commands; the project's skills (the workspace's own, or its
+// project configuration root's) and, in a linked git worktree whose
+// root has no such folder and when no session uses a configuration
+// root, the main checkout's; the project's commands; the user's and the
+// project's agents; each added directory's skills. Not the managed
+// folder, the folders above the workspace, nested folders, nor an added
+// directory's commands. Whether each exists is sync's business.
+func (m *Module) skillWatchRoots(ctx context.Context, workspace string, sids []string, worktreeFallback bool) []string {
+	var out []string
+	add := func(dirs ...string) {
+		for _, d := range dirs {
+			if d == "" {
+				continue
+			}
+			d = filepath.Clean(d)
+			if !slices.Contains(out, d) {
+				out = append(out, d)
+			}
+		}
 	}
-	roots = append(roots, extensions.ProjectSkillRoots(workspace)...)
-	roots = append(roots, extensions.ProjectCommandRoots(workspace)...)
+	if m.userDir != "" {
+		add(filepath.Join(m.userDir, "skills"), filepath.Join(m.userDir, "skills", extensions.SyncedDir),
+			filepath.Join(m.userDir, "commands"))
+	}
+	twin := func(kind string) []string {
+		return []string{filepath.Join(workspace, ".sxh", kind), filepath.Join(workspace, ".claude", kind)}
+	}
+	add(twin("skills")...)
+	if worktreeFallback {
+		for _, d := range extensions.WorktreeFallbackDirs(workspace, "skills") {
+			add(d.Dir)
+		}
+	}
+	add(twin("commands")...)
+	add(m.userAgentsDir())
+	add(twin("agents")...)
 	for _, sid := range sids {
 		if sess, err := m.app.SessionGet(ctx, sid); err == nil {
 			for _, d := range sessionDirs(sess.Config) {
-				roots = append(roots, extensions.DirSkillRoots(filepath.Clean(d))...)
-				roots = append(roots, extensions.DirCommandRoots(filepath.Clean(d))...)
+				add(filepath.Join(d, ".sxh", "skills"), filepath.Join(d, ".claude", "skills"))
 			}
 		}
-		m.mu.Lock()
-		nested := append([]string(nil), m.nestedSkills[sid]...)
-		m.mu.Unlock()
-		for _, d := range nested {
-			roots = append(roots, extensions.DirSkillRoots(d)...)
-		}
 	}
-	seen := map[string]bool{}
-	var out []string
-	for _, r := range roots {
-		d := filepath.Clean(r.Dir)
-		if r.Dir == "" || seen[d] {
-			continue
-		}
-		seen[d] = true
-		out = append(out, d)
-	}
-	sort.Strings(out)
 	return out
+}
+
+// userAgentsDir is the user's agents folder.
+func (m *Module) userAgentsDir() string {
+	if am := m.app.Agents(); am != nil {
+		return am.UserDir()
+	}
+	if d := m.cfg.Agents.UserDir; d != "" {
+		return d
+	}
+	return agents.UserAgentsDir()
 }
 
 // loop is the watcher's goroutine.
@@ -316,8 +351,8 @@ func (w *skillWatcher) loop(stop, done chan struct{}) {
 			if !ok {
 				errs = nil
 			}
-		case c := <-w.changes:
-			w.note(c.ws, c.paths...)
+		case f := <-w.found:
+			w.admit(fw, dirs, f)
 			arm()
 		case <-timer.C:
 			w.fire()
@@ -326,9 +361,12 @@ func (w *skillWatcher) loop(stop, done chan struct{}) {
 	}
 }
 
-// sync recomputes each workspace's folders and the folders given to
-// fsnotify; a folder that appeared counts as a change. It drops the
-// workspaces without sessions. False when a folder cannot be watched.
+// sync looks at each workspace's folders again: a folder of the list
+// that exists at the first look is watched; one that appears later with
+// files in it is asked about (ConfigChange) and watched if let; a
+// watched folder that was removed and is back counts as a change. It
+// drops the workspaces without sessions and gives fsnotify the folders.
+// False when a folder cannot be watched.
 func (w *skillWatcher) sync(fw *fsnotify.Watcher, dirs map[string]bool) bool {
 	w.mu.Lock()
 	type item struct {
@@ -336,9 +374,11 @@ func (w *skillWatcher) sync(fw *fsnotify.Watcher, dirs map[string]bool) bool {
 		sids []string
 	}
 	var list []item
+	var gone []string
 	for name, ws := range w.wss {
 		if len(ws.sids) == 0 {
 			delete(w.wss, name)
+			gone = append(gone, name)
 			continue
 		}
 		var sids []string
@@ -349,6 +389,10 @@ func (w *skillWatcher) sync(fw *fsnotify.Watcher, dirs map[string]bool) bool {
 		list = append(list, item{name, sids})
 	}
 	w.mu.Unlock()
+	for _, name := range gone {
+		w.m.dropHeld(name) // read afresh while nobody watches it
+		w.m.dropHeldStyles(name)
+	}
 	want := map[string]bool{}
 	for _, it := range list {
 		// A session that ended (archived, completed, failed, gone)
@@ -362,35 +406,75 @@ func (w *skillWatcher) sync(fw *fsnotify.Watcher, dirs map[string]bool) bool {
 			w.mu.Lock()
 			if ws := w.wss[it.name]; ws != nil {
 				delete(ws.sids, sid)
+				delete(ws.configRoot, sid)
 			}
 			w.mu.Unlock()
 		}
-		roots := w.m.skillWatchRoots(context.Background(), it.name, live)
-		present := map[string]bool{}
-		var appeared []string
 		w.mu.Lock()
 		ws := w.wss[it.name]
+		fallback := false
+		if ws != nil {
+			for _, sid := range live {
+				fallback = fallback || !ws.configRoot[sid]
+			}
+		}
 		w.mu.Unlock()
 		if ws == nil {
 			continue
 		}
-		for _, r := range roots {
-			if fi, err := os.Stat(r); err == nil && fi.IsDir() {
-				present[r] = true
-				if ws.present != nil && !ws.present[r] {
-					appeared = append(appeared, r)
-				}
-				if fw != nil {
-					walkUnder(r, r, skillWatchDepth, func(d string) { want[d] = true }, func(string) {})
-				}
+		cands := w.m.skillWatchRoots(context.Background(), it.name, live, fallback)
+		w.mu.Lock()
+		known := append([]string(nil), ws.roots...)
+		w.mu.Unlock()
+		exists := map[string]bool{}
+		for _, r := range append(known, cands...) {
+			if _, done := exists[r]; !done {
+				fi, err := os.Stat(r)
+				exists[r] = err == nil && fi.IsDir()
 			}
 		}
+		var appeared, ask []string
 		w.mu.Lock()
-		first := ws.present == nil
-		ws.roots, ws.present = roots, present
+		first := !ws.looked
+		ws.looked = true
+		for _, r := range cands {
+			if ws.watched[r] || !exists[r] {
+				continue
+			}
+			if first {
+				ws.watched[r], ws.present[r] = true, true
+				ws.roots = append(ws.roots, r)
+				continue
+			}
+			if ws.refused[r] || ws.asking[r] || emptyDir(r) {
+				continue // an empty folder is looked at again later
+			}
+			ws.asking[r] = true
+			ask = append(ask, r)
+		}
+		for _, r := range ws.roots {
+			if exists[r] && !ws.present[r] {
+				appeared = append(appeared, r)
+			}
+			ws.present[r] = exists[r]
+		}
+		var watchNow []string
+		for _, r := range ws.roots {
+			if ws.present[r] {
+				watchNow = append(watchNow, r)
+			}
+		}
 		w.mu.Unlock()
-		if !first && len(appeared) > 0 {
+		for _, r := range ask {
+			w.askNew(it.name, r)
+		}
+		if len(appeared) > 0 {
 			w.note(it.name, appeared...)
+		}
+		if fw != nil {
+			for _, r := range watchNow {
+				walkUnder(w.trash(), r, r, skillWatchDepth, func(d string) { want[d] = true }, func(string) {})
+			}
 		}
 	}
 	if fw == nil {
@@ -415,6 +499,84 @@ func (w *skillWatcher) sync(fw *fsnotify.Watcher, dirs map[string]bool) bool {
 		}
 	}
 	return true
+}
+
+// emptyDir reports a folder with nothing in it (or unreadable).
+func emptyDir(dir string) bool {
+	f, err := os.Open(dir)
+	if err != nil {
+		return true
+	}
+	defer f.Close()
+	names, _ := f.Readdirnames(1)
+	return len(names) == 0
+}
+
+// askNew runs the ConfigChange hooks of source "skills" on a new folder
+// before it is watched (Claude Code's "look for new folders" gates each
+// one with its path); the answer comes back to the loop (admit).
+func (w *skillWatcher) askNew(workspace, root string) {
+	w.wg.Add(1)
+	go func() {
+		defer w.wg.Done()
+		ok := w.ctx.Err() == nil && !w.m.gateSkills(w.ctx, workspace, root)
+		select {
+		case w.found <- foundRoot{ws: workspace, root: root, ok: ok}:
+		default:
+			// The loop is gone or behind: the folder is asked about
+			// again at a later look.
+			w.mu.Lock()
+			if ws := w.wss[workspace]; ws != nil {
+				delete(ws.asking, root)
+			}
+			w.mu.Unlock()
+		}
+	}()
+}
+
+// admit watches a new folder the hooks let in, and counts it as a
+// change (Claude Code reports the folder's path); a refused one is never
+// watched.
+func (w *skillWatcher) admit(fw *fsnotify.Watcher, dirs map[string]bool, f foundRoot) {
+	w.mu.Lock()
+	ws := w.wss[f.ws]
+	if ws == nil {
+		w.mu.Unlock()
+		return
+	}
+	delete(ws.asking, f.root)
+	if !f.ok {
+		ws.refused[f.root] = true
+		w.mu.Unlock()
+		w.m.app.Logger().Debug("ConfigChange hook kept a new skill folder from being watched", "folder", f.root)
+		return
+	}
+	if !ws.watched[f.root] {
+		ws.watched[f.root] = true
+		ws.roots = append(ws.roots, f.root)
+	}
+	ws.present[f.root] = true
+	w.mu.Unlock()
+	if fw != nil {
+		walkUnder(w.trash(), f.root, f.root, skillWatchDepth, func(d string) {
+			if !dirs[d] && fw.Add(d) == nil {
+				dirs[d] = true
+			}
+		}, func(string) {})
+	} else {
+		// Polling: its files are the baseline from now on (the folder
+		// itself is the change, as Claude Code reports it).
+		base := map[string]fileState{}
+		walkUnder(w.trash(), f.root, f.root, skillWatchDepth, func(string) {}, func(p string) { base[p] = statFile(p) })
+		w.mu.Lock()
+		if ws.files != nil {
+			for p, st := range base {
+				ws.files[p] = st
+			}
+		}
+		w.mu.Unlock()
+	}
+	w.note(f.ws, f.root)
 }
 
 // owners lists the workspaces whose folders hold p.
@@ -450,7 +612,7 @@ func relevantSkillPath(p string, dir bool) bool {
 func (w *skillWatcher) event(fw *fsnotify.Watcher, dirs map[string]bool, ev fsnotify.Event) {
 	p := filepath.Clean(ev.Name)
 	owners := w.owners(p)
-	if len(owners) == 0 || !relevantSkillPath(p, true) {
+	if t := w.trash(); len(owners) == 0 || !relevantSkillPath(p, true) || p == t || strings.HasPrefix(p, t+string(filepath.Separator)) {
 		return
 	}
 	fi, err := os.Stat(p)
@@ -464,7 +626,7 @@ func (w *skillWatcher) event(fw *fsnotify.Watcher, dirs map[string]bool, ev fsno
 		if root == "" {
 			return
 		}
-		walkUnder(root, p, skillWatchDepth, func(d string) {
+		walkUnder(w.trash(), root, p, skillWatchDepth, func(d string) {
 			if !dirs[d] && fw.Add(d) == nil {
 				dirs[d] = true
 			}
@@ -485,6 +647,15 @@ func (w *skillWatcher) event(fw *fsnotify.Watcher, dirs map[string]bool, ev fsno
 	for _, name := range owners {
 		w.note(name, changed...)
 	}
+}
+
+// trash is the user's skills/.trash folder, which Claude Code's watcher
+// ignores.
+func (w *skillWatcher) trash() string {
+	if w.m.userDir == "" {
+		return ""
+	}
+	return filepath.Join(w.m.userDir, "skills", ".trash")
 }
 
 // rootOf is the deepest watched folder of the workspaces holding p.
@@ -511,7 +682,7 @@ func (w *skillWatcher) isRoot(owners []string, p string) bool {
 // walkUnder calls dir for each folder under start (start included) that
 // lies at most depth levels under root, and file for each .md file in
 // them.
-func walkUnder(root, start string, depth int, dir, file func(string)) {
+func walkUnder(trash, root, start string, depth int, dir, file func(string)) {
 	level := func(p string) int {
 		rel, err := filepath.Rel(root, p)
 		if err != nil || rel == "." {
@@ -524,7 +695,7 @@ func walkUnder(root, start string, depth int, dir, file func(string)) {
 			return nil
 		}
 		if d.IsDir() {
-			if d.Name() == ".git" || level(p) > depth {
+			if d.Name() == ".git" || level(p) > depth || p == trash {
 				return filepath.SkipDir
 			}
 			dir(p)
@@ -538,17 +709,13 @@ func walkUnder(root, start string, depth int, dir, file func(string)) {
 }
 
 // note queues changed paths of a workspace and (re)starts its debounce.
-// The first change of a batch freezes the lists in effect when
-// ConfigChange hooks are to decide (freezeSkills).
+// The lists in effect stay (skills_hold.go) until the batch is applied.
 func (w *skillWatcher) note(workspace string, paths ...string) {
 	w.mu.Lock()
 	ws := w.wss[workspace]
 	if ws == nil || len(paths) == 0 {
 		w.mu.Unlock()
 		return
-	}
-	if len(ws.pending) == 0 {
-		defer w.m.freezeSkills(workspace)
 	}
 	defer w.mu.Unlock()
 	for _, p := range paths {
@@ -619,68 +786,47 @@ func (w *skillWatcher) poll() {
 	type item struct {
 		name  string
 		roots []string
-		files map[string]fileState
 	}
 	var list []item
 	for name, ws := range w.wss {
-		list = append(list, item{name, ws.roots, ws.files})
+		var roots []string
+		for _, r := range ws.roots {
+			if ws.present[r] {
+				roots = append(roots, r)
+			}
+		}
+		list = append(list, item{name, roots})
 	}
 	w.mu.Unlock()
 	for _, it := range list {
 		now := map[string]fileState{}
 		for _, r := range it.roots {
-			walkUnder(r, r, skillWatchDepth, func(string) {}, func(f string) { now[f] = statFile(f) })
+			walkUnder(w.trash(), r, r, skillWatchDepth, func(string) {}, func(f string) { now[f] = statFile(f) })
 		}
 		var changed []string
-		if it.files != nil {
+		w.mu.Lock()
+		ws := w.wss[it.name]
+		if ws != nil && ws.files != nil {
 			for p, st := range now {
-				if before, ok := it.files[p]; !ok || !before.mod.Equal(st.mod) || before.size != st.size {
+				if before, ok := ws.files[p]; !ok || !before.mod.Equal(st.mod) || before.size != st.size {
 					changed = append(changed, p)
 				}
 			}
-			for p := range it.files {
+			for p := range ws.files {
 				if _, ok := now[p]; !ok {
 					changed = append(changed, p)
 				}
 			}
 		}
-		sort.Strings(changed)
-		w.mu.Lock()
-		if ws := w.wss[it.name]; ws != nil {
+		if ws != nil {
 			ws.files = now
 		}
 		w.mu.Unlock()
+		sort.Strings(changed)
 		if len(changed) > 0 {
 			w.note(it.name, changed...)
 		}
 	}
-}
-
-// skillChanged asks for the gate of a change the lazy rebuild found
-// (snapshotKeyed): through the watcher when it runs, else at once.
-func (m *Module) skillChanged(workspace string, paths []string) {
-	m.mu.Lock()
-	w := m.skillW
-	closed := m.closed
-	m.mu.Unlock()
-	if closed {
-		return
-	}
-	if w != nil {
-		w.mu.Lock()
-		watched := w.running && w.wss[workspace] != nil
-		w.mu.Unlock()
-		if watched {
-			select {
-			case w.changes <- skillChange{ws: workspace, paths: paths}:
-			default: // a change is already on its way
-			}
-			return
-		}
-		w.apply(skillChange{ws: workspace, paths: paths})
-		return
-	}
-	go m.applySkillChange(context.Background(), workspace, paths)
 }
 
 // applySkillChange is the reload of a change: the ConfigChange gate,
@@ -691,11 +837,11 @@ func (m *Module) applySkillChange(ctx context.Context, workspace string, paths [
 		return
 	}
 	if m.gateSkills(ctx, workspace, paths[0]) {
+		// The folders stay as last read (skills_hold.go).
 		m.app.Logger().Debug("ConfigChange hook blocked skill reload ("+strconv.Itoa(len(paths))+" paths)", "workspace", workspace)
-		m.holdSkills(workspace)
 		return
 	}
-	m.acceptSkills(workspace)
+	m.acceptSkills(ctx, workspace)
 	m.checkSkillSessions(ctx, workspace, ReasonFilesChanged)
 }
 
@@ -745,64 +891,18 @@ func (m *Module) skillSessions(workspace string) []string {
 	return out
 }
 
-// freezeSkills keeps the skills and commands in effect of a workspace
-// (its snapshots' and its sessions' own folders') from the moment a
-// change is seen until ConfigChange hooks of source "skills" let it
-// through; nothing when no such hook applies.
-func (m *Module) freezeSkills(workspace string) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	gated := false
-	for k, snap := range m.snapshots {
-		if mcp.WorkspaceDir(k) == workspace && len(hooks.Select(snap.hooks, hooks.ConfigChange, "skills")) > 0 {
-			gated = true
-		}
-	}
-	if !gated {
-		return
-	}
-	if m.frozenWS == nil {
-		m.frozenWS = map[string]bool{}
-	}
-	m.frozenWS[workspace] = true
-	if m.skillPins == nil {
-		m.skillPins = map[string]*skillPin{}
-	}
-	for k, snap := range m.snapshots {
-		if mcp.WorkspaceDir(k) == workspace && m.skillPins[k] == nil {
-			m.skillPins[k] = &skillPin{skills: snap.skills, commands: snap.commands}
-		}
-	}
-}
-
-// holdSkills keeps the skills and commands in effect of the
-// workspace's snapshots after a blocked reload.
-func (m *Module) holdSkills(workspace string) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.skillPins == nil {
-		m.skillPins = map[string]*skillPin{}
-	}
-	for k, snap := range m.snapshots {
-		if mcp.WorkspaceDir(k) != workspace || m.skillPins[k] != nil {
-			continue
-		}
-		// disk "": the next rebuild learns what the folders hold now.
-		m.skillPins[k] = &skillPin{skills: snap.skills, commands: snap.commands}
-	}
-}
-
-// acceptSkills lets the folders' skills and commands take effect.
-func (m *Module) acceptSkills(workspace string) {
-	m.mu.Lock()
-	for k := range m.skillPins {
-		if mcp.WorkspaceDir(k) == workspace {
-			delete(m.skillPins, k)
-		}
-	}
-	delete(m.frozenWS, workspace)
-	m.mu.Unlock()
+// acceptSkills lets a workspace's folders be read again, as Claude
+// Code's watcher clears its skill and command caches (T4) and its agent
+// caches (KSe: the agent definitions, the markdown folders and, through
+// Fpr, the plugins' agents), then reloads commands and agents
+// (reloadCommandsAndAgents). sxh reads the agent files when it needs
+// them; the plugin agents its sessions hold are read again.
+func (m *Module) acceptSkills(ctx context.Context, workspace string) {
+	m.dropHeld(workspace)
 	m.invalidate(workspace)
+	for _, sid := range m.skillSessions(workspace) {
+		m.reloadPluginAgents(ctx, sid)
+	}
 }
 
 // checkSkillSessions tells each session of a workspace whose skills or
@@ -822,7 +922,7 @@ func (m *Module) checkSkillSession(ctx context.Context, sessionID, reason string
 		return
 	}
 	snap := m.viewFor(ctx, sess.ID, sess.WorkspacePath, sess.Config, false)
-	fp := m.skillListFP(sessionID, snap)
+	fp := m.skillListFP(sessionID, snap) + m.agentListFP(ctx, sessionID)
 	m.mu.Lock()
 	if m.skillSeen == nil {
 		m.skillSeen = map[string]string{}
@@ -864,44 +964,23 @@ func (m *Module) skillListFP(sessionID string, snap *snapshot) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-// listsFP is the fingerprint of a snapshot's skills and commands as
-// read from disk (the snapshot's own, before any session's view).
-func listsFP(skills []extensions.Skill, commands []extensions.Command) string {
-	h := sha256.New()
-	for _, s := range skills {
-		h.Write([]byte(strings.Join([]string{"s", s.Name, s.Description, s.ArgumentHint, strconv.FormatBool(s.UserInvocable),
-			strings.Join(s.Paths, ","), s.Path, bodyHash(s.Body)}, "\x00")))
-		h.Write([]byte{1})
+// agentListFP is the fingerprint of the agent types a session can use
+// (the Agent tool's list, the "@" list); "" without the agents module.
+func (m *Module) agentListFP(ctx context.Context, sessionID string) string {
+	am := m.app.Agents()
+	if am == nil {
+		return ""
 	}
-	for _, c := range commands {
-		h.Write([]byte(strings.Join([]string{"c", c.Name, c.Description, c.ArgumentHint, c.Path, bodyHash(c.Body)}, "\x00")))
-		h.Write([]byte{1})
+	set, err := am.DefinitionsFor(ctx, sessionID)
+	if err != nil {
+		return ""
 	}
-	return hex.EncodeToString(h.Sum(nil))
+	b, _ := json.Marshal(set.Definitions)
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
 }
 
 func bodyHash(s string) string {
 	sum := sha256.Sum256([]byte(s))
 	return hex.EncodeToString(sum[:8])
-}
-
-// changedFiles lists the skill and command files added, removed or
-// edited between two lists.
-func changedFiles(oldS, curS []extensions.Skill, oldC, curC []extensions.Command) []string {
-	out := changedSkills(oldS, curS)
-	before := map[string]string{}
-	for _, c := range oldC {
-		before[c.Path] = c.Body + "\x00" + c.Description + "\x00" + c.Name + "\x00" + c.ArgumentHint
-	}
-	for _, c := range curC {
-		if v, ok := before[c.Path]; !ok || v != c.Body+"\x00"+c.Description+"\x00"+c.Name+"\x00"+c.ArgumentHint {
-			out = append(out, c.Path)
-		}
-		delete(before, c.Path)
-	}
-	for p := range before {
-		out = append(out, p)
-	}
-	sort.Strings(out)
-	return out
 }

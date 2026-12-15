@@ -523,6 +523,10 @@ func (m *AgentsModule) trusted(ctx context.Context, root string) bool {
 	return m.s.cfg.Agents.TrustProjectDefinitions
 }
 
+// UserDir is the user's agents folder (Claude Code's
+// <config>/agents), which the skill watcher watches.
+func (m *AgentsModule) UserDir() string { return m.userDir() }
+
 func (m *AgentsModule) userDir() string {
 	if d := m.s.cfg.Agents.UserDir; d != "" {
 		return d
@@ -538,10 +542,16 @@ func (m *AgentsModule) Definitions(ctx context.Context, workspaceRoot string) ag
 // definitions discovers the definitions of a workspace; the plugin
 // agents are those the session holds (sessionID "" = read now).
 func (m *AgentsModule) definitions(ctx context.Context, sessionID, workspaceRoot string, trusted bool) agents.Set {
+	root := m.s.ConfigRoot(ctx, sessionID, workspaceRoot)
 	set := agents.Discover(agents.Locations{
-		WorkspaceRoot: workspaceRoot, UserDir: m.userDir(), Trusted: trusted,
+		WorkspaceRoot: root, UserDir: m.userDir(), Trusted: trusted,
 		ManagedDir: agents.ManagedAgentsDir(settings.ResolvePaths().Managed),
 		Builtins:   m.builtins(false),
+		// --project-config-root: the project agents come from that
+		// folder, with no main-checkout fallback (Claude Code's pse and
+		// O9r with gr() set); each folder as first read (OWN-064).
+		NoWorktreeFallback: root != workspaceRoot,
+		Load:               m.s.agentLoader(root),
 	})
 	// strictPluginOnlyCustomization "agents" (managed settings): the
 	// user's and the project's own agents do not load, as in Claude
@@ -621,7 +631,10 @@ func (m *AgentsModule) DefinitionsFor(ctx context.Context, sessionID string) (ag
 // agents of its nearest ancestor that has some.
 func (m *AgentsModule) SessionDefinitions(ctx context.Context, sessionID, workspaceRoot string) agents.Set {
 	runTrusted, ignored := m.s.RunTrust(ctx, sessionID)
-	trusted := !ignored && (runTrusted || m.trusted(ctx, workspaceRoot))
+	// The project configuration root, when the session has one, is
+	// where its project agents come from and whose trust counts.
+	root := m.s.ConfigRoot(ctx, sessionID, workspaceRoot)
+	trusted := !ignored && (runTrusted || m.trusted(ctx, root))
 	// Claude Code 2.1.339 (live): --setting-sources also decides whose
 	// agent files load; bare mode discovers no custom agent, and safe
 	// mode none either, with --agents ignored and without the built-in
@@ -640,8 +653,9 @@ func (m *AgentsModule) SessionDefinitions(ctx context.Context, sessionID, worksp
 	if sources == "" && reduced == "" && !builtins.None {
 		set = m.definitions(ctx, sessionID, workspaceRoot, trusted)
 	} else {
-		loc := agents.Locations{WorkspaceRoot: workspaceRoot, Trusted: trusted && SourceEnabled(sources, "project") && reduced == "",
-			ManagedDir: agents.ManagedAgentsDir(settings.ResolvePaths().Managed), Builtins: builtins}
+		loc := agents.Locations{WorkspaceRoot: root, Trusted: trusted && SourceEnabled(sources, "project") && reduced == "",
+			ManagedDir: agents.ManagedAgentsDir(settings.ResolvePaths().Managed), Builtins: builtins,
+			NoWorktreeFallback: root != workspaceRoot, Load: m.s.agentLoader(root)}
 		if SourceEnabled(sources, "user") && reduced == "" {
 			loc.UserDir = m.userDir()
 		}
@@ -670,7 +684,7 @@ func (m *AgentsModule) SessionDefinitions(ctx context.Context, sessionID, worksp
 		SourceEnabled(sources, "project") && reduced == "" {
 		if dirs := SessionExtensionDirs(sess); len(dirs) > 0 {
 			if snap, err := m.s.Settings(ctx, workspaceRoot); err != nil || !snap.StrictPluginOnly(settings.StrictAgents) {
-				set = agents.WithDirs(set, dirs)
+				set = agents.WithDirsLoad(set, dirs, m.s.agentLoader(root))
 			}
 		}
 	}

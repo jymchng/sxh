@@ -1,0 +1,2 @@
+2026-12-15T08:05:21.816Z [DEBUG] Loading skills from: managed=/etc/claude-code/.claude/skills, user=/home/uuuuuuuuu/.claude/jobs/jjjjjjjj/tmp/p/cfg/skills, project=[/home/uuuuuuuuu/.claude/jobs/jjjjjjjj/tmp/p/repo/.claude/skills]
+2026-12-15T08:05:22.910Z [DEBUG] Loaded 2 unique skills (2 unconditional, 0 conditional, managed: 0, user: 0, project: 1, additional: 0, legacy commands: 1)

@@ -1,0 +1,8 @@
+▎ Debug mode enabled · logging to <P>/dbg-wt.txt
+  ❯ /maincmd                    Main cmd (project)
+    /mainskill                  Main checkout skill (project)
+    /terminal-setup             Set up Shift+Enter for newlines
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ /main
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

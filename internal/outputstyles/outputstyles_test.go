@@ -88,7 +88,9 @@ func TestCustomStyles(t *testing.T) {
 
 	styles, problems := List(d)
 	got := strings.Join(names(styles), ",")
-	want := "default/builtin,Proactive/builtin,Concise/builtin,explanatory/project,Learning/builtin,pirate-speak/project,Shared/project,Terse/user"
+	// Claude Code's order: built-ins, then user, then project styles as
+	// read; a shadowing style keeps the place of the one it replaces.
+	want := "default/builtin,Proactive/builtin,Concise/builtin,explanatory/project,Learning/builtin,Shared/project,Terse/user,pirate-speak/project"
 	if got != want {
 		t.Fatalf("styles:\n got %s\nwant %s", got, want)
 	}
@@ -179,7 +181,9 @@ func TestPluginStyles(t *testing.T) {
 	}}
 	styles, problems := List(d)
 	got := strings.Join(names(styles), ",")
-	want := "default/builtin,Proactive/builtin,Concise/builtin,Explanatory/builtin,Learning/builtin,haiku/project,poet:Haiku/plugin,poet:plain/plugin"
+	// Plugin styles come before the user's and the project's (Claude
+	// Code's Moo: plugin, user, project, managed).
+	want := "default/builtin,Proactive/builtin,Concise/builtin,Explanatory/builtin,Learning/builtin,poet:Haiku/plugin,poet:plain/plugin,haiku/project"
 	if got != want {
 		t.Fatalf("styles:\n got %s\nwant %s", got, want)
 	}
@@ -198,5 +202,27 @@ func TestPluginStyles(t *testing.T) {
 	}
 	if s, _ := Get(d, "poet:plain"); s.KeepCodingInstructions {
 		t.Fatal("plugin styles do not keep the coding instructions by default")
+	}
+}
+
+// TestProjectFoldersAndManaged: the project folders are read farthest
+// first, so a nearer folder's style wins a name, and the managed
+// folder's wins over all (Claude Code 2.1.346, live and Moo).
+func TestProjectFoldersAndManaged(t *testing.T) {
+	root := t.TempDir()
+	far, near, managed := filepath.Join(root, "far"), filepath.Join(root, "near"), filepath.Join(root, "managed")
+	write(t, filepath.Join(far, "dup.md"), "---\nname: dup\ndescription: far\n---\nFAR")
+	write(t, filepath.Join(far, "up.md"), "---\nname: up\ndescription: up\n---\nUP")
+	write(t, filepath.Join(near, "dup.md"), "---\nname: dup\ndescription: near\n---\nNEAR")
+	write(t, filepath.Join(near, "own.md"), "---\nname: own\ndescription: own\n---\nOWN")
+	write(t, filepath.Join(managed, "own.md"), "---\nname: own\ndescription: managed\n---\nMGD")
+	styles, _ := List(Dirs{ProjectDirs: []string{far, near}, ManagedDir: managed})
+	var got []string
+	for _, s := range styles[len(Builtins()):] {
+		got = append(got, s.Name+"/"+s.Source+"/"+s.Description)
+	}
+	want := "dup/project/near,up/project/up,own/managed/managed"
+	if strings.Join(got, ",") != want {
+		t.Fatalf("styles:\n got %s\nwant %s", strings.Join(got, ","), want)
 	}
 }

@@ -1,0 +1,9 @@
+2026-12-15T08:38:23.902Z [DEBUG] Loading skills from: managed=/etc/claude-code/.claude/skills, user=/home/uuuuuuuuu/.claude/jobs/jjjjjjjj/tmp/p/cfg/skills, project=[/home/uuuuuuuuu/.claude/jobs/jjjjjjjj/tmp/p/repo/.claude/skills]
+2026-12-15T08:38:24.088Z [DEBUG] Loaded 3 unique skills (3 unconditional, 0 conditional, managed: 0, user: 0, project: 2, additional: 0, legacy commands: 1)
+2026-12-15T08:38:25.805Z [DEBUG] Watching for changes in skill/command directories: /home/uuuuuuuuu/.claude/jobs/jjjjjjjj/tmp/p/repo/sub/.claude/agents...
+2026-12-15T08:38:53.499Z [DEBUG] [skills] now watching skill/command directories: /home/uuuuuuuuu/.claude/jobs/jjjjjjjj/tmp/p/repo/sub/.claude/agents, /home/uuuuuuuuu/.claude/jobs/jjjjjjjj/tmp/p/cfg/agents
+2026-12-15T08:38:53.503Z [DEBUG] Detected skill change: /home/uuuuuuuuu/.claude/jobs/jjjjjjjj/tmp/p/cfg/agents
+2026-12-15T08:38:53.805Z [DEBUG] Loading skills from: managed=/etc/claude-code/.claude/skills, user=/home/uuuuuuuuu/.claude/jobs/jjjjjjjj/tmp/p/cfg/skills, project=[/home/uuuuuuuuu/.claude/jobs/jjjjjjjj/tmp/p/repo/.claude/skills]
+2026-12-15T08:38:53.814Z [DEBUG] Loaded 3 unique skills (3 unconditional, 0 conditional, managed: 0, user: 0, project: 2, additional: 0, legacy commands: 1)
+2026-12-15T08:38:53.886Z [DEBUG] Loading skills from: managed=/etc/claude-code/.claude/skills, user=/home/uuuuuuuuu/.claude/jobs/jjjjjjjj/tmp/p/cfg/skills, project=[/home/uuuuuuuuu/.claude/jobs/jjjjjjjj/tmp/p/repo/.claude/skills]
+2026-12-15T08:38:53.890Z [DEBUG] Loaded 3 unique skills (3 unconditional, 0 conditional, managed: 0, user: 0, project: 2, additional: 0, legacy commands: 1)

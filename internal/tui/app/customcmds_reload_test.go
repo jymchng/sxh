@@ -161,3 +161,38 @@ func TestSkillsNestedWithheldNote(t *testing.T) {
 	f.command("/skills")
 	f.mustContain("Skills in this project's subfolders aren't loaded mid-session because the Bash sandbox has been on.")
 }
+
+// TestMentionAgentsRefetchOnExtensionsReloaded: the "@" list's agents
+// are read again after extensions.reloaded (the daemon's watcher saw an
+// agents folder change, OWN-064): at the next "@" when the list is
+// closed, at once when it is open.
+func TestMentionAgentsRefetchOnExtensionsReloaded(t *testing.T) {
+	agents := []obj{{"name": "reviewer", "description": "Reviews diffs"}}
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		l.Handle("agent.definitions.list", func(any) (any, error) { return obj{"definitions": agents}, nil })
+	}, "agent_definitions")
+	f.typeText("ask @re")
+	if !strings.Contains(f.screen(), "reviewer (agent)") {
+		t.Fatalf("menu:\n%s", f.screen())
+	}
+	calls := len(f.link.CallsTo("agent.definitions.list"))
+	// Open list: read again at once.
+	agents = append(agents, obj{"name": "researcher", "description": "Digs"})
+	f.emit(f.eph("extensions.reloaded", obj{"reason": "files_changed"}))
+	if n := len(f.link.CallsTo("agent.definitions.list")); n != calls+1 {
+		t.Fatalf("agent.definitions.list calls: %d, then %d", calls, n)
+	}
+	f.key("s")
+	if !strings.Contains(f.screen(), "researcher (agent)") {
+		t.Fatalf("the new agent is not offered:\n%s", f.screen())
+	}
+	// Closed list: read again at the next "@".
+	f.m.comp.SetValue("")
+	f.typeText("x")
+	agents = append(agents, obj{"name": "rebaser", "description": "Rebases"})
+	f.emit(f.eph("extensions.reloaded", obj{"reason": "files_changed"}))
+	f.typeText(" @reb")
+	if !strings.Contains(f.screen(), "rebaser (agent)") {
+		t.Fatalf("the agent added while the list was closed is not offered:\n%s", f.screen())
+	}
+}

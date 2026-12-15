@@ -4,23 +4,31 @@
 // Proactive, Concise, Explanatory, Learning), and custom styles read from
 // markdown files:
 //
-//   - <workspace root>/.sxh/output-styles/*.md (source "project");
-//   - <user dir>/output-styles/*.md, normally ~/.sxh (source "user");
 //   - the output-style files of enabled plugins (source "plugin"), named
-//     "<plugin>:<name>".
+//     "<plugin>:<name>";
+//   - <user dir>/output-styles/*.md, normally ~/.sxh (source "user");
+//   - the .claude/output-styles and .sxh/output-styles folders of every
+//     project folder from the working directory up to the git root (or
+//     the home folder), plus a linked worktree's main checkout where the
+//     worktree has none (source "project"), as Claude Code 2.1.346;
+//   - the managed folder's .claude/output-styles (source "managed").
 //
 // A style file has a frontmatter with `name`, `description` and
 // `keep-coding-instructions`; the body is the prompt. The file name
 // without ".md" is the name when the frontmatter has none. On a name
 // clash a project style wins over a user style, and both win over a
-// built-in. Plugin styles are namespaced, so they never clash.
+// built-in; a nearer project folder wins over a farther one, and the
+// managed folder over all. Plugin styles are namespaced, so they never
+// clash. The list keeps Claude Code's order: the built-ins, then each
+// name where it first appeared, in the order above (farther project
+// folders first).
 //
 // keep-coding-instructions (default false for custom and plugin styles,
 // true for the built-ins) says whether the assistant keeps its identity
 // as a coding agent while the style is active. Without it the system
 // prompt opens with a general-purpose identity that defers to the style
-// (see Style.KeepCodingInstructions and Intro). Styles are read from disk on every
-// lookup, so an edited file applies from the next model call.
+// (see Style.KeepCodingInstructions and Intro). Dirs.Load lets the
+// daemon hold each folder as first read, as Claude Code does.
 package outputstyles
 
 import (
@@ -29,7 +37,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/instructions"
@@ -40,6 +47,7 @@ const (
 	SourceBuiltin = "builtin"
 	SourceUser    = "user"
 	SourceProject = "project"
+	SourceManaged = "managed"
 	SourcePlugin  = "plugin"
 )
 
@@ -163,8 +171,17 @@ type PluginFile struct {
 // Dirs says where custom styles are looked up; an empty field disables
 // that source.
 type Dirs struct {
+	// WorkspaceRoot is read as <root>/.sxh when ProjectDirs is nil
+	// (tests and tools without the project folder walk).
 	WorkspaceRoot string
-	UserDir       string
+	// ProjectDirs are the project output-styles folders themselves,
+	// lowest precedence first (farthest first).
+	ProjectDirs []string
+	// ManagedDir is the managed output-styles folder.
+	ManagedDir string
+	UserDir    string
+	// Load reads one folder (nil: LoadDir).
+	Load Loader
 	// Plugins are the style files of the enabled plugins.
 	Plugins []PluginFile
 }
@@ -175,9 +192,10 @@ type Problem struct {
 	Message string `json:"message"`
 }
 
-// List returns every available style: the built-ins first, then custom
-// and plugin styles by name. A custom style
-// that shadows another replaces it in place.
+// List returns every available style: the built-ins first, then the
+// plugin, user, project and managed styles in the order they are read
+// (Claude Code's order). A style that shadows another replaces it in
+// place.
 func List(d Dirs) ([]Style, []Problem) {
 	styles := Builtins()
 	index := map[string]int{}
@@ -186,11 +204,15 @@ func List(d Dirs) ([]Style, []Problem) {
 	}
 	var problems []Problem
 	var custom []Style
+	read := d.Load
+	if read == nil {
+		read = LoadDir
+	}
 	add := func(dir, source string) {
 		if dir == "" {
 			return
 		}
-		found, probs := load(filepath.Join(dir, dirName), source)
+		found, probs := read(dir, source)
 		problems = append(problems, probs...)
 		for _, s := range found {
 			k := Key(s.Name)
@@ -206,10 +228,6 @@ func List(d Dirs) ([]Style, []Problem) {
 			custom = append(custom, s)
 		}
 	}
-	add(d.UserDir, SourceUser)
-	if d.WorkspaceRoot != "" {
-		add(filepath.Join(d.WorkspaceRoot, ".sxh"), SourceProject)
-	}
 	seenPlugin := map[string]bool{}
 	for _, f := range d.Plugins {
 		st, err := readStyle(f.Path, SourcePlugin, f.Plugin)
@@ -222,9 +240,20 @@ func List(d Dirs) ([]Style, []Problem) {
 			continue
 		}
 		seenPlugin[Key(st.Name)] = true
+		index[Key(st.Name)] = len(styles) + len(custom)
 		custom = append(custom, st)
 	}
-	sort.SliceStable(custom, func(i, j int) bool { return Key(custom[i].Name) < Key(custom[j].Name) })
+	if d.UserDir != "" {
+		add(filepath.Join(d.UserDir, dirName), SourceUser)
+	}
+	if d.ProjectDirs != nil {
+		for _, dir := range d.ProjectDirs {
+			add(dir, SourceProject)
+		}
+	} else if d.WorkspaceRoot != "" {
+		add(filepath.Join(d.WorkspaceRoot, ".sxh", dirName), SourceProject)
+	}
+	add(d.ManagedDir, SourceManaged)
 	if problems == nil {
 		problems = []Problem{}
 	}
@@ -245,6 +274,12 @@ func Get(d Dirs, name string) (Style, bool) {
 	}
 	return Style{}, false
 }
+
+// Loader reads the styles of one output-styles folder.
+type Loader func(dir, source string) ([]Style, []Problem)
+
+// LoadDir reads the styles of one output-styles folder from disk.
+func LoadDir(dir, source string) ([]Style, []Problem) { return load(dir, source) }
 
 // load reads the styles of one directory.
 func load(dir, source string) ([]Style, []Problem) {

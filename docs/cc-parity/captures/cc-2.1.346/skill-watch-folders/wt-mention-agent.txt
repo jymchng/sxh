@@ -1,0 +1,8 @@
+ ▝▝   ▝▝   ~/wt
+▎ Debug mode enabled · logging to /home/uuuuuuuuu/.claude/jobs/jjjjjjjj/tmp/p/dbg-wt.txt
+    + /home/uuuuuuuuu/.claude/jobs/jjjjjjjj/tmp/p/repo/.claude/agents/mainagent.md
+    * mainagent (agent)   Main checkout agent
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ @mainag
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
