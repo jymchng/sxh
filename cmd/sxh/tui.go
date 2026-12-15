@@ -606,6 +606,25 @@ func launch(o *options) int {
 	if o.initOnly {
 		return exitOK // --init-only: the Setup and SessionStart hooks ran
 	}
+	// Code Mode (CODEMODE-01..03): the daemon decides; the first
+	// interactive start asks the opt-in.
+	var askCodeMode func() string
+	if interactive && !demoMode() {
+		askCodeMode = func() string {
+			ans, err := app.RunCodeModeOptIn(ctx, app.TrustOptions{Term: tcaps})
+			switch {
+			case err != nil || ans == app.CodeModeQuit:
+				return ""
+			case ans == app.CodeModeAccepted:
+				return "accept"
+			}
+			return "decline"
+		}
+	}
+	codeMode, ok := codeModeStart(ctx, link, caps, sid, interactive, false, askCodeMode, os.Stderr)
+	if !ok {
+		return exitOK
+	}
 	if msg := resumeOptionsError(o); msg != "" {
 		fmt.Fprintln(os.Stderr, msg)
 		return exitError
@@ -729,6 +748,10 @@ func launch(o *options) int {
 		Provider:      snap.Session.Config["provider"],
 		Cwd:           term.HomeRel(snap.Session.WorkspacePath, tcaps.Home),
 		Notice:        firstNonEmpty(setup, noKey),
+	}
+	header.CodeMode, header.CodeModeWarning = codeMode.Line, codeMode.Warning
+	if codeMode.Notice != "" {
+		header.CodeMode = codeMode.Notice
 	}
 	safeExit := ""
 	if safe {

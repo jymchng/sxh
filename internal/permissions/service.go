@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/codemode"
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/permission"
 	"github.com/sxh-io/sxh/internal/domain/turn"
@@ -260,6 +261,17 @@ func (s *Service) check(ctx context.Context, req tools.CheckRequest) (bool, stri
 		return false, "", err
 	}
 	v = applyHookDecision(tools.HookDecisionFrom(ctx), q, v)
+	if rv, toModel, decided := scriptReview(ctx, req, v); decided {
+		// Code Mode: an inner call of a script auto mode reviewed.
+		if rv.Effect == Allow {
+			s.callWentThrough(req.SessionID)
+			return true, rv.Reason, nil
+		}
+		s.recordBlocked(ctx, req, q, rv)
+		return false, toModel, nil
+	} else {
+		v = rv
+	}
 	switch v.Effect {
 	case Allow:
 		s.callWentThrough(req.SessionID)
@@ -327,6 +339,11 @@ func (s *Service) check(ctx context.Context, req tools.CheckRequest) (bool, stri
 		// as Claude Code titles it (BG-15).
 		detail.Title = "Monitor"
 	}
+	if req.Tool == ReplTool {
+		// Code Mode: the prompt shows the script's description, not
+		// its code, and says what Yes means.
+		detail.Reason = codemode.PromptHelp
+	}
 	if req.Tool == "Workflow" {
 		// Claude Code's workflow prompt (WF-15).
 		detail.Title = "Run a dynamic workflow?"
@@ -389,6 +406,8 @@ func (s *Service) check(ctx context.Context, req tools.CheckRequest) (bool, stri
 		}
 	}
 
+	// A REPL script's wall clock stands still while its call waits here.
+	defer tools.PromptWaiting(ctx)()
 	remaining := time.Until(p.ExpiresAt)
 	if remaining <= 0 {
 		remaining = time.Second

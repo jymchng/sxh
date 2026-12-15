@@ -127,6 +127,8 @@ session resolved from the params with at least the listed role.
 | `schedule.move` | — | controller (`session_id`, the target, and the session of `schedule_id`) |
 | `workflow.list/get/named` ([workflows](protocol/workflows.md)) | — | — (reads) |
 | `workflow.stop/save/pause/resume`, `workflow.agent.skip/retry` | — | controller (session of `task_id`) |
+| `session.code_mode`, `session.code_mode.stop` ([Code Mode](protocol/code-mode.md)) | — | controller (`session_id`) |
+| `session.code_mode.scripts` | — | — (read) |
 | `session.tree/overview/messages/peers`, `agent.definitions.list` ([agents](protocol/agents.md), [messaging](protocol/messaging.md)) | — | — (reads) |
 | `events.subscribe_all/unsubscribe_all` | — | — (reads; streaming connection required) |
 | `agent.cancel`, `agent.background`, `agent.foreground` | — | controller (`session_id`, a subagent session) |
@@ -164,7 +166,7 @@ area: [workspace](protocol/workspace.md), [memory](protocol/memory.md),
 [extensions](protocol/extensions.md), [permissions](protocol/permissions.md),
 [interactions](protocol/interactions.md), [models and usage](protocol/models.md), [provider keys](protocol/keys.md),
 [turns](protocol/turns.md), [history](protocol/history.md),
-[the local shell](protocol/shell.md), [the command sandbox](protocol/sandbox.md), [processes and monitors](protocol/processes.md), [schedules and goals](protocol/schedules.md), [dynamic workflows](protocol/workflows.md),
+[the local shell](protocol/shell.md), [the command sandbox](protocol/sandbox.md), [processes and monitors](protocol/processes.md), [schedules and goals](protocol/schedules.md), [dynamic workflows](protocol/workflows.md), [Code Mode](protocol/code-mode.md),
 [agents and hub](protocol/agents.md), [messaging](protocol/messaging.md),
 [the home store](protocol/storage.md) (the `~/.sxh` files, retention).
 

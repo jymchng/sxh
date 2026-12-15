@@ -285,6 +285,9 @@ func (m *Model) stopTask(r dialogs.TaskStopIntent) tea.Cmd {
 		method, params["schedule_id"] = "schedule.delete", r.ID
 	case dialogs.TaskGoal:
 		method, params["session_id"] = "session.goal.clear", m.s.ID()
+	case dialogs.TaskScript:
+		id, _ := strconv.Atoi(r.ID)
+		method, params["session_id"], params["id"] = "session.code_mode.stop", m.s.ID(), id
 	default:
 		return nil
 	}

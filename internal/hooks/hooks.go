@@ -382,7 +382,20 @@ func MatchEvent(event, matcher, subject string) bool {
 // look-ahead Go lacks: the suffix is cut, what follows it is kept.
 var contextSuffix = regexp.MustCompile(`(?i)\[[12]m\](\s*(?:[|,]|$))`)
 
+// wholeNameOnly are the tools a matcher selects only when it spells
+// their whole name (Claude Code 2.1.346's Code Mode tools: "*", "" and a
+// pattern that does not name them leave them out).
+var wholeNameOnly = map[string]bool{"REPL": true, "Poll": true}
+
 func match(matcher, subject string, commas bool) bool {
+	if wholeNameOnly[subject] {
+		if matcher == "" || matcher == "*" {
+			return false
+		}
+		if !regexp.MustCompile(`\b` + subject + `\b`).MatchString(matcher) {
+			return false
+		}
+	}
 	if matcher == "" || matcher == "*" {
 		return true
 	}

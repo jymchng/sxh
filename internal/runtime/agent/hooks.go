@@ -668,6 +668,26 @@ func (h *Hooks) toolEvent(sessionID, eventType string, payload map[string]any) {
 	}
 }
 
+// filterToolsPool is filterTools that also returns the set before the
+// final filters.
+func (h *Hooks) filterToolsPool(ctx context.Context, info TurnInfo, defs []tools.Definition) (out, pool []tools.Definition) {
+	if h == nil {
+		return defs, defs
+	}
+	for _, f := range h.ToolFilters {
+		if f != nil {
+			defs = f(ctx, info, defs)
+		}
+	}
+	pool = defs
+	for _, f := range h.FinalToolFilters {
+		if f != nil {
+			defs = f(ctx, info, defs)
+		}
+	}
+	return defs, pool
+}
+
 func (h *Hooks) filterTools(ctx context.Context, info TurnInfo, defs []tools.Definition) []tools.Definition {
 	if h == nil {
 		return defs

@@ -6965,5 +6965,95 @@
     "impl": "internal/extensions/module/plugin_agents_cache.go (agentDefsCache, reloadPluginAgents), skills.go (pluginAgents), session_plugins.go (sessionPluginAgents), ops.go (ReloadWith), market_ops.go (PluginInstall), plugin_autoupdate.go, routes.go (feature plugin_agents_held); internal/application/extensions.go (AgentProvider takes the session), agents.go | gap wave 3 W3-D (2026-12-14, OWN-059)",
     "tests": "internal/extensions/module: TestPluginAgentsHeldUntilReload, TestSessionPluginAgentsHeldUntilReload, TestPluginAgentsAndCommandSkills",
     "notes": "Claude Code facts: docs/cc-parity/knowledge/07-skills-and-plugins.md (the row after the lenient-loading row). Protocol: docs/protocol/extensions.md, docs/protocol/agents.md §3.4."
+  },
+  "CODEMODE-01": {
+    "impl": "internal/codemode/codemode.go Decide; internal/application/codemode.go SessionCodeMode, codeModeLayers; internal/envx/envx.go; internal/settings/env_names.go; cmd/sxh/codemode.go",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/codemode: TestCodeModeDecide; tests/tui: TestCodeModeScriptRows, TestCodeModeRefusedByToolOptions"
+  },
+  "CODEMODE-02": {
+    "impl": "internal/tui/dialogs/codemode_optin.go; internal/tui/app/codemode_optin.go RunCodeModeOptIn; cmd/sxh/tui.go; internal/application/codemode.go (codeModeCaveatsAcceptedV1)",
+    "notes": "",
+    "status": "done",
+    "tests": "tests/tui: TestCodeModeScriptRows (opt-in checkpoint)"
+  },
+  "CODEMODE-03": {
+    "impl": "internal/codemode/codemode.go Line, StatusValue; internal/tui/transcript/items.go renderHeader (Header.CodeMode); internal/tui/app/host.go statusRows; internal/codemode/repl/realm.go SelfCheck",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/codemode: TestCodeModeLines; internal/codemode/repl: TestCodeModeEngineSelfCheck; tests/tui: TestCodeModeScriptRows, TestCodeModeRefusedByToolOptions"
+  },
+  "CODEMODE-04": {
+    "impl": "internal/codemode/texts.go Description, InputSchema; internal/codemode/output.go Output.Text; internal/application/codemode.go replTool",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/codemode/repl: TestCodeModeOutputText"
+  },
+  "CODEMODE-05": {
+    "impl": "internal/codemode/repl/rewrite.go; internal/codemode/repl/realm.go; internal/codemode/repl/prelude.js",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/codemode/repl: TestCodeModeVMPersistsAndReturnsLastExpression, TestCodeModeVMTopLevelAwaitAndReturn, TestCodeModeVMSealed"
+  },
+  "CODEMODE-06": {
+    "impl": "internal/codemode/repl/prelude.js; internal/codemode/repl/host.go shape, searchTools, TSType; internal/codemode/repl/realm.go installHost",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/codemode/repl: TestCodeModeVMToolGlobalsAndShell, TestCodeModeVMMcpThrowsBuiltinResolvesError, TestCodeModeVMEditWriteFile, TestCodeModeVMSearchAndDescribe"
+  },
+  "CODEMODE-07": {
+    "impl": "internal/codemode/repl/realm.go runJob, watchMemory, exportInput, callAsync; internal/codemode/texts.go limits; internal/application/codemode.go writeUncut",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/codemode/repl: TestCodeModeVMOwnTimeStopsAndTimersCleared, TestCodeModeVMArgumentChecks, TestCodeModeOutputText"
+  },
+  "CODEMODE-08": {
+    "impl": "internal/application/codemode.go filter, section; internal/codemode/repl/prompt.go Prompt; internal/codemode/repl/globals.d.ts; internal/runtime/agent/loop.go assemble (tool pool); internal/application/agents.go spawn (subagentCodeMode, SubagentTask)",
+    "notes": "The \"[Code Mode — what they were answering]\" block is not added (its layout is not known).",
+    "status": "done",
+    "tests": "internal/application: TestSubagentCodeMode; internal/codemode: TestCodeModeSubagentTask; tests/tui: TestCodeModeScriptRows, TestLiveCodeMode (live)"
+  },
+  "CODEMODE-09": {
+    "impl": "internal/runtime/agent/nested.go nestedRunner; internal/runtime/agent/loop.go runToolChanged; internal/permissions/codemode.go evaluateRepl; internal/permissions/rules.go Evaluate; internal/tui/dialogs/permission.go describe (REPL)",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/runtime/agent: TestNestedCallTakesTheToolPath; internal/permissions: TestEvaluateRepl; tests/tui: TestCodeModeScriptRows, TestCodeModeInnerPromptNo, TestCodeModeAskRuleOnRepl"
+  },
+  "CODEMODE-10": {
+    "impl": "internal/hooks/hooks.go match (wholeNameOnly); internal/extensions/module/hooks_posttool.go toolResponse, updatedOutputText (REPL); internal/application/codemode.go replHost.hookFeedback",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/hooks: TestCodeModeMatcherWholeName; internal/runtime/agent: TestNestedCallTakesTheToolPath; tests/tui: TestCodeModeHookBlocksInnerCall"
+  },
+  "CODEMODE-11": {
+    "impl": "internal/permissions/codemode.go scriptReview, WrittenOut; internal/permissions/service.go check; internal/application/codemode.go replTool.Execute (HookChangedCode)",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/permissions: TestEvaluateRepl, TestWrittenOut"
+  },
+  "CODEMODE-12": {
+    "impl": "internal/tui/transcript/tool_repl.go; internal/tui/transcript/model.go hiddenToolCall (BriefShow)",
+    "notes": "",
+    "status": "done",
+    "tests": "tests/tui: TestCodeModeScriptRows, TestCodeModeEscStopsScript"
+  },
+  "CODEMODE-13": {
+    "impl": "internal/codemode/repl/realm.go Run (Async), Wait; internal/application/codemode.go settled, pollTool; internal/tui/state/codemode.go; internal/tui/dialogs/tasks.go (Scripts); internal/tui/app/cmd_tasks.go stopTask",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/codemode/repl: TestCodeModeVMAsyncLane; tests/tui: TestCodeModeBackgroundLane"
+  },
+  "CODEMODE-14": {
+    "impl": "internal/application/codemode.go store (code_mode keys), realm (VM lost); internal/runtime/agent/history.go, resume.go (IsInnerItem); internal/application/codemode.go Recover (code-mode-pending.json, lost events)",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/runtime/agent: TestNestedCallTakesTheToolPath; tests/tui: TestCodeModeResumeWithoutCodeMode, TestCodeModeLostAfterDaemonRestart"
+  },
+  "CODEMODE-15": {
+    "impl": "internal/server/routes_codemode.go; internal/protocol/methods/codemode.go; internal/domain/event/codemode.go; docs/protocol/code-mode.md",
+    "notes": "",
+    "status": "done",
+    "tests": "tests/tui: TestCodeModeScriptRows, TestCodeModeBackgroundLane"
   }
 }

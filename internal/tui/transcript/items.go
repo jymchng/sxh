@@ -736,7 +736,7 @@ func renderHeader(h Header, c RenderCtx) []string {
 	if useLogo && narrow && n > len(g.Logo) {
 		logoAt = (n - len(g.Logo) + 1) / 2
 	}
-	if n == 0 && h.Notice == "" && h.Announcement == "" && h.SafeMode == "" && !h.AutoModeNotice {
+	if n == 0 && h.Notice == "" && h.Announcement == "" && h.SafeMode == "" && !h.AutoModeNotice && h.CodeMode == "" {
 		return nil
 	}
 	out := make([]sline, n)
@@ -758,6 +758,23 @@ func renderHeader(h Header, c RenderCtx) []string {
 	if len(lines) > 0 {
 		// Claude Code 2.1.341 leaves an empty row above its logo.
 		lines = append([]string{""}, lines...)
+	}
+	if h.CodeMode != "" {
+		// Claude Code 2.1.346's Code Mode line (captures/cc-2.1.346/
+		// code-mode/start-gateway-refused.ansi): the ⚠ form in the
+		// warning colour (256-colour 220), first above the notices.
+		if len(lines) > 0 {
+			lines = append(lines, "")
+		}
+		text, tok := term.Sanitize(h.CodeMode, term.Inline), theme.Subtle
+		if h.CodeModeWarning {
+			text, tok = "⚠ "+text, theme.Warning
+		}
+		var sl []sline
+		for _, l := range term.WrapIndent(text, c.W, "", "  ") {
+			sl = append(sl, sline{tokSpan(th, tok, l)})
+		}
+		lines = append(lines, fitLines(sl, c.W)...)
 	}
 	if h.SafeMode != "" {
 		// Claude Code's safe-mode notice: the warning sign and the
@@ -1075,7 +1092,7 @@ func summaryExtraRows(t *state.Turn, s *state.Session, c RenderCtx) []string {
 // carries the "Interrupted" row (a call without a result).
 func turnShowedInterrupt(t *state.Turn, s *state.Session) bool {
 	for _, it := range s.Items() {
-		if it.TurnID != t.ID || it.Type != state.ItemToolCall || it.Missing || hiddenToolCall(it, false) {
+		if it.TurnID != t.ID || it.Type != state.ItemToolCall || it.Missing || hiddenToolCall(s, it, false) {
 			continue
 		}
 		// A call whose denial stopped the turn says so itself (as

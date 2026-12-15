@@ -36,6 +36,8 @@ var ErrConflict = errors.New("application: conflict")
 
 // Services is the assembled control plane.
 type Services struct {
+	// codeMode is the Code Mode module (codemode.go).
+	codeMode *codeModeModule
 	// describer returns skill descriptions for the session title
 	// request (SetCommandDescriber).
 	describerMu sync.Mutex

@@ -847,3 +847,67 @@ Phased; each phase is shippable. Paths are proposals.
 - **O5 Engine.** goja is ES2020-ish (no top-level await natively; needs a rewrite into an async wrapper) and slower than Bun. Accept goja, or consider another engine?
 - **O6 Desktop/SDK/OTel parts** (D21 fields, OTel `repl_` ids and spans, Remote Control/Chrome/computer-use exclusions): not applicable or later?
 - **O7 Model-facing texts.** The REPL prompt in the 2.1.346 string table is fragmentary (strings joined at run time). Write sxh's own prompt from the fragments and the d.ts, or keep exact wording where known and paraphrase the rest?
+
+### 8.9 Implementation notes (branch `worktree-agent-codemode`, 2026-12-15)
+
+The owner decisions O1-O7 were applied as the provisional defaults in
+REQUIREMENTS.md (OWN-067). Deviations are listed in
+[differences-from-cc.md](../differences-from-cc.md#code-mode-experimental-owner-decisions-own-067-o1-o7-2026-12-15).
+The protocol is documented in [protocol/code-mode.md](../protocol/code-mode.md).
+
+| ID | Where | Tests |
+|---|---|---|
+| CODEMODE-01 | `internal/codemode` Decide; `application/codemode.go` codeModeLayers (shell, user, flag and managed layers; project and local refused); envx twin | TestCodeModeDecide; e2e TestCodeModeScriptRows, TestCodeModeRefusedByToolOptions |
+| CODEMODE-02 | dialogs/codemode_optin.go, app/codemode_optin.go; `~/.sxh.json` `codeModeCaveatsAcceptedV1`; `-p`/SDK need the accepted opt-in | e2e TestCodeModeScriptRows (opt-in checkpoint) |
+| CODEMODE-03 | Header line (⚠ warning colour), `/status` "Code Mode" row; goja self-check | TestCodeModeLines, TestCodeModeEngineSelfCheck; e2e TestCodeModeRefusedByToolOptions |
+| CODEMODE-04 | codemode/texts.go, output.go (`<repl-output>`, record for hooks) | TestCodeModeOutputText |
+| CODEMODE-05 | repl/rewrite.go (async wrapper, top-level bindings to globals, last expression), repl/realm.go, prelude.js | TestCodeModeVMPersists…, …TopLevelAwait…, …Sealed |
+| CODEMODE-06 | prelude.js (`$`, `edit`, `write`, `file`, console ring, timers, `running`), host.go (tool globals, `searchTools`, `describeTool`) | TestCodeModeVMToolGlobalsAndShell, …McpThrows…, …EditWriteFile, …SearchAndDescribe |
+| CODEMODE-07 | realm.go own-time interrupt, heap watcher, call cap, argument checks, wall caps (prompt time paused via `tools.PromptWaiting`), uncut file | TestCodeModeVMOwnTimeStopsAndTimersCleared, TestCodeModeVMArgumentChecks |
+| CODEMODE-08 | FinalToolFilter and prompt section (repl/prompt.go, globals.d.ts); subagents with `REPL` in `tools` (and forks) inherit Code Mode and get the "[Code Mode — what the user asked]" framing | TestSubagentCodeMode, TestCodeModeSubagentTask; e2e TestCodeModeScriptRows |
+| CODEMODE-09 | runtime/agent/nested.go (inner calls take runTool's path under their own name), permissions/codemode.go evaluateRepl; REPL prompt with the description and help text | TestNestedCallTakesTheToolPath, TestEvaluateRepl; e2e TestCodeModeInnerPromptNo, TestCodeModeAskRuleOnRepl, TestCodeModeEscStopsScript |
+| CODEMODE-10 | hooks.go whole-name matcher; hooks_posttool.go REPL record and `updatedToolOutput` shape; `continue:false`; feedback caps | TestCodeModeMatcherWholeName; e2e TestCodeModeHookBlocksInnerCall |
+| CODEMODE-11 | permissions/codemode.go scriptReview, WrittenOut; hook-changed refusals | TestEvaluateRepl, TestWrittenOut |
+| CODEMODE-12 | transcript/tool_repl.go (Code row in ctrl+o, failure label), BriefShow | e2e TestCodeModeScriptRows, TestCodeModeEscStopsScript |
+| CODEMODE-13 | realm Async/DispatchWait, `Poll`, `code_mode.script` events, /tasks "Scripts" with stop | TestCodeModeVMAsyncLane; e2e TestCodeModeBackgroundLane |
+| CODEMODE-14 | session config keys, VM-lost note, moved-to-ordinary notice, inner items out of history and resume, lost events after a daemon restart (`code-mode-pending.json`) | TestNestedCallTakesTheToolPath; e2e TestCodeModeResumeWithoutCodeMode, TestCodeModeLostAfterDaemonRestart |
+| CODEMODE-15 | `session.code_mode`, `.scripts`, `.stop`; feature `code_mode`; `parent_call_id` | e2e TestCodeModeScriptRows, TestCodeModeBackgroundLane |
+
+Not done: the "[Code Mode — what they were answering]" block of a
+subagent's framing, because its layout is not known. Inner call ids are
+`toolu_cc_<parent>_<n>`.
+
+#### Live check (2026-12-15)
+
+`SXH_LIVE_OPENAI=1 go test ./tests/tui -run TestLiveCodeMode` ran sxh
+against the local gateway (`gpt-6-luna`) with Code Mode on, in the
+default mode with an ask rule on Bash. The test passed in 10 s:
+
+- The model made one REPL call, "Create marker then replace text",
+  which called `Bash` (`printf live-cm-42 > cm-marker.txt`) and then
+  `Edit` (`notes.txt`, alpha → beta).
+- The inner Bash call asked with the ordinary "Bash command" prompt.
+  After Yes the script went on, and both files changed on disk.
+- The main view showed "Ran 1 shell command" and `● Update(notes.txt)`
+  with the diff, with no REPL row.
+- ctrl+o showed this:
+
+```
+● Code(Create marker then replace text)
+  ⎿  const shellResult = await Bash({ command: "printf live-cm-42 > cm-marker.txt" });
+     if (shellResult.exitCode !== 0) throw new Error(`Shell command failed: ${shellResult.stderr || shellResult.stdout}`
+     const editResult = await Edit({ file_path: "notes.txt", old_string: "alpha", new_string: "beta" });
+     log(editResult.output ?? "Edit completed");
+     <repl-output>
+     <tools>Bash, Edit</tools>
+     <log>The file notes.txt has been updated successfully.</log>
+     </repl-output>
+
+● Bash(printf live-cm-42 > cm-marker.txt)
+  ⎿  (No output)
+
+● Update(notes.txt)
+  ⎿  Added 1 line, removed 1 line
+      1 -alpha
+      1 +beta
+```

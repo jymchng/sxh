@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/sxh-io/sxh/internal/ccprompt"
+	"github.com/sxh-io/sxh/internal/codemode"
 	"maps"
 	"slices"
 	"strconv"
@@ -1277,6 +1278,11 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	if len(def.Tools) > 0 {
 		cfg[ConfigAgentTools] = strings.Join(def.Tools, ",")
 	}
+	// Code Mode (CODEMODE-08): a subagent whose tools list names REPL
+	// works in Code Mode when its parent does; a fork keeps its parent's.
+	if subagentCodeMode(parent.Config, fork, def.Tools) {
+		cfg[ConfigCodeMode] = codemode.StateOn
+	}
 	if len(def.DisallowedTools) > 0 {
 		cfg[ConfigAgentDisallowedTools] = strings.Join(def.DisallowedTools, ",")
 	}
@@ -1392,6 +1398,15 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		planRequired := cfg[ConfigPermissionMode] == string(permissions.ModePlan) && m.planModeRequired(ctx, parent)
 		m.joinTeam(ctx, team, child, def, req.Name, teamColor, model, planRequired)
 		input = teams.Envelope(teams.LeadName, "", req.Description, req.Prompt)
+	}
+	if cfg[ConfigCodeMode] == codemode.StateOn && !teammate && !fork && dream == nil {
+		// Code Mode (CODEMODE-08): the subagent reads what the user asked
+		// the parent conversation, framed as background.
+		asked := ""
+		if pt, err := m.s.repos.Turns.GetTx(ctx, m.s.db.SQL(), cc.TurnID); err == nil && pt.Metadata["source"] == SourceUser {
+			asked = pt.Input
+		}
+		input = codemode.SubagentTask(asked, input)
 	}
 	var blocks []string
 	if !teammate && !fork && dream == nil {

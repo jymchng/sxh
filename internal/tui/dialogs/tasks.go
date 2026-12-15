@@ -35,6 +35,9 @@ const (
 	// stopped after a confirmation.
 	TaskScheduled = "scheduled"
 	TaskGoal      = "goal"
+	// TaskScript is a Code Mode script running in the background
+	// (CODEMODE-13).
+	TaskScript = "script"
 	// TaskSetup is the running scan of /auto-mode-setup (a task of this
 	// client: Tasks.Setup reports it).
 	TaskSetup = "setup"
@@ -322,6 +325,21 @@ func (d *Tasks) rows(env Env) []taskRow {
 		}
 		goals = append(goals, taskRow{kind: TaskGoal, id: "__goal__", label: gl.Condition, status: when, live: true, pending: when != "active"})
 	}
+	var scripts []taskRow
+	for _, x := range s.Scripts() {
+		label := x.Description
+		if label == "" {
+			label = x.Snippet
+		}
+		r := taskRow{kind: TaskScript, id: itoa(x.Eval), label: "#" + itoa(x.Eval) + " " + label, live: x.Running()}
+		r.status = "running"
+		if !r.live {
+			r.status = x.Outcome
+			earlier = append(earlier, r)
+			continue
+		}
+		scripts = append(scripts, r)
+	}
 	var setup []taskRow
 	if d.Setup != nil {
 		if _, running := d.Setup(); running {
@@ -329,7 +347,7 @@ func (d *Tasks) rows(env Env) []taskRow {
 		}
 	}
 	groups := 0
-	for _, g := range [][]taskRow{shells, mons, agents, scheds, goals, setup} {
+	for _, g := range [][]taskRow{shells, mons, agents, scripts, scheds, goals, setup} {
 		if len(g) > 0 {
 			groups++
 		}
@@ -347,6 +365,7 @@ func (d *Tasks) rows(env Env) []taskRow {
 	add("Shells", shells)
 	add("Monitors", mons)
 	add("Background agents", agents)
+	add("Scripts", scripts)
 	add("Scheduled", scheds)
 	add("Goal", goals)
 	// Claude Code lists the scan after a blank row, without a heading.

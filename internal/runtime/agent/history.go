@@ -82,6 +82,11 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 	}
 
 	for _, it := range items {
+		if IsInnerItem(it) {
+			// A REPL script's inner call: the model reads the REPL
+			// call's result, not its calls (Code Mode).
+			continue
+		}
 		if m, ok := mappers[it.Type]; ok && m != nil {
 			msgs, keep := m(it)
 			if keep {

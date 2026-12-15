@@ -1,6 +1,7 @@
 package app
 
 import (
+	"github.com/sxh-io/sxh/internal/codemode"
 	"os"
 	"strings"
 	"time"
@@ -123,6 +124,11 @@ func (m *Model) statusRows(x *statusExtra) [][2]string {
 		auto = "Enabled"
 	}
 	rows = append(rows, [2]string{"Auto mode server", auto})
+	if st := info.Config["code_mode"]; st != "" || info.Config["code_mode_reason"] != "" {
+		// Claude Code 2.1.346: "Code Mode:  off · <reason>" after Auto
+		// mode server (CODEMODE-03).
+		rows = append(rows, [2]string{"Code Mode", codemode.StatusValue(st, info.Config["code_mode_reason"])})
+	}
 	return rows
 }
 
