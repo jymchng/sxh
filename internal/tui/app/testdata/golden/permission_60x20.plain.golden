@@ -9,8 +9,8 @@
 ────────────────────────────────────────────────────────────
  Bash command
 ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
- │ python -m pytest -q --cov=calc --cov-report=term-missing
- │ tests/
+ python -m pytest -q --cov=calc --cov-report=term-missing
+  tests/
 ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
 
  Do you want to proceed?

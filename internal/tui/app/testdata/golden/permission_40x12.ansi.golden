@@ -1,8 +1,8 @@
 [38;5;153m────────────────────────────────────────[m
  [38;5;231mBash command[m
 [38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[m
- [38;5;246m│[m python -m pytest -q --cov=calc --cov-
- [38;5;246m│[m report=term-missing tests/
+ python -m pytest -q --cov=calc
+  --cov-report=term-missing tests/
 [38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[m
 
  Do you want to proceed?
