@@ -285,6 +285,13 @@ func TestSettingsMainThreadAgent(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "reviewer.md"), []byte(def), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	// Both definitions exist before the first session: agent folders are
+	// held as first read until the watcher reports a change or a reload
+	// (Claude Code; OWN-064), so a file written after it is not seen yet.
+	starter := "---\nname: starter\ndescription: Starts\ninitialPrompt: KICKOFF-TEXT\n---\nYou start.\n"
+	if err := os.WriteFile(filepath.Join(dir, "starter.md"), []byte(starter), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	r := h.turn(h.session(map[string]any{"agent": "reviewer"}), "hi")
 	if !strings.HasPrefix(r.System, "You are the REVIEWER agent.") {
 		t.Fatalf("agent prompt does not replace the base prompt:\n%s", r.System)
@@ -295,10 +302,6 @@ func TestSettingsMainThreadAgent(t *testing.T) {
 	}
 	// initialPrompt (Claude Code): prepended to the session's first
 	// prompt, not to later ones.
-	def = "---\nname: starter\ndescription: Starts\ninitialPrompt: KICKOFF-TEXT\n---\nYou start.\n"
-	if err := os.WriteFile(filepath.Join(dir, "starter.md"), []byte(def), 0o644); err != nil {
-		t.Fatal(err)
-	}
 	sid := h.session(map[string]any{"agent": "starter"})
 	if got := r2text(h.turn(sid, "first")); !strings.Contains(got, "KICKOFF-TEXT\n\nfirst") {
 		t.Fatalf("initialPrompt not prepended: %q", got)

@@ -194,6 +194,7 @@ var Aliases = []Alias{
 	{"SXH_SESSIONEND_HOOKS_TIMEOUT_MS", "CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS", Read, "time budget of SessionEnd hooks in milliseconds (default 1.5 s, or the largest hook timeout up to 60 s; at most an hour)"},
 	{"SXH_BUBBLEWRAP", "CLAUDE_CODE_BUBBLEWRAP", Read, "set (any value) inside a bubblewrap sandbox: the superuser may use --dangerously-skip-permissions"},
 	{"SXH_DISABLE_DANGEROUS_RM_TIMEOUT", "CLAUDE_CODE_DISABLE_DANGEROUS_RM_TIMEOUT", Read, "the confirmation of a critical removal waits for an answer in auto and bypass mode, instead of blocking the request after 2 minutes"},
+	{"SXH_AUTOMOUNT_ROOTS", "CLAUDE_CODE_AUTOMOUNT_ROOTS", Read, "folders separated as PATH (absolute ones only) that are automount map roots: the search for project folders (skills, commands, agents, output styles) going up from the working directory never reads them, as in Claude Code"},
 	// Terminal client (sxh).
 	{"SXH_AFK_TIMEOUT_MS", "CLAUDE_AFK_TIMEOUT_MS", Read, "idle time, milliseconds, before a question in the terminal continues with the answers selected so far; wins over askUserQuestionTimeout in tui.json"},
 	{"SXH_AFK_COUNTDOWN_MS", "CLAUDE_AFK_COUNTDOWN_MS", Read, "how long before that the countdown line shows, milliseconds (default 20000, at most the timeout)"},
