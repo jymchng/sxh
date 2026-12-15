@@ -4,6 +4,12 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-15 — OWN-067 Code Mode: study started
+
+- The owner accepted a study of Claude Code 2.1.346's experimental Code Mode, then an implementation in sxh (OWN-067).
+- In flight: research agent (Opus 5.5) on `worktree-agent-codemode-study`. Deliverables: docs/cc-parity/code-mode-2.1.346.md (switching on, REPL tool contract, permissions and hooks inside scripts, terminal rendering, sxh reuse map and plan), knowledge-base lines, live captures under docs/cc-parity/captures/cc-2.1.346/code-mode/.
+- Implementation follows the study. Fable is rate-limited until Dec 19, so the implementation agent runs on Opus 5.5 (CLAUDE.md rule).
+
 ## 2026-12-15 — v0.1.93 released (OWN-066: approvals and protected paths as Claude Code)
 
 - First main ci (49533738996, e24d87b8) failed: the permission goldens still showed the old Bash command box. They were regenerated in 6173e55d; ci 49536805035 passed on its first attempt; release run 49538959375 published all 10 files.
