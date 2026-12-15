@@ -201,7 +201,17 @@ func writeOperands(argv []string) []string {
 }
 
 // riskOf grades a request (see Risk).
+// A floor is high risk when it is a write to a protected path or the
+// removal of a critical path ("can destroy data or change protected
+// files"); the stored keys' floor is a possible read, graded as the
+// request itself (with the floor it would have without the keys).
 func riskOf(q Query, floor string) Risk {
+	if floor != "" && q.Daemon != nil && floor == secretFloor(q) {
+		d := *q.Daemon
+		d.Secrets = nil
+		q.Daemon = &d
+		floor = floorOf(q)
+	}
 	if floor != "" {
 		return RiskHigh
 	}

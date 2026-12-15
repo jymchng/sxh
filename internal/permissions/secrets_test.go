@@ -100,6 +100,17 @@ func TestStoredKeysClosedToTools(t *testing.T) {
 		"secret-tool lookup service $S account me",
 		"secret-tool search service sxh-other",
 		"xargs secret-tool lookup service < list",
+		// A subfolder spelling that climbs back out (OWN-066).
+		"SK=~/.sxh/skills/x; cat $SK/../../credentials.json",
+		"SK=~/.sxh/skills/x; cd $SK/../.. && cat credentials.json",
+		"SK=~/.sxh/skills/x; cd $(dirname $(dirname $SK)) && cat credentials.json",
+		"D=~/.sxh/skills/; cat ${D%skills/}credentials.json",
+		"D=~/.sxh/skills/; cat ${D%skills/}$F",
+		"D=~/.sxh/skills/; cat ${D%skills/}cred*",
+		"cd ~/.sxh/skills/x && cd ../.. && cat credentials.json",
+		"cat ~/.sxh/skills/../credentials.json",
+		"f=" + dir + "/cred; cat ${f}entials.json",
+		"f=$HOME/.sxh/; cat ${f}credentials.json",
 	} {
 		v := Evaluate(mk(ModeBypass, "Bash", shellFx, cmd), rs)
 		if v.Effect != Ask || v.Floor == "" {
@@ -140,6 +151,48 @@ func TestStoredKeysClosedToTools(t *testing.T) {
 		if v := Evaluate(mk(ModeBypass, "Bash", shellFx, cmd), rs); v.Effect != Allow {
 			t.Errorf("%q: %+v", cmd, v)
 		}
+	}
+	// Ordinary skill and plugin use is not a key read (OWN-066, owner
+	// report 2026-12-15): a skill's bundled script, run from its base
+	// directory or through a variable, gets only the ordinary Bash
+	// handling, in every mode, as in Claude Code (which has no such
+	// guard).
+	skill := filepath.Join(dir, "skills", "design-taste-frontend")
+	for _, cmd := range []string{
+		"cd /srv/site && SK=" + skill + " && node $SK/scripts/start.mjs css --page software --palette stone-blueprint",
+		"SK=~/.sxh/skills/x && node $SK/scripts/start.mjs",
+		"SK=~/.sxh/skills/x; node $SK/scripts/start.mjs",
+		`SK="$HOME/.sxh/skills/x"; python3 "$SK/scripts/a.py"`,
+		"export SKILL_DIR=${HOME}/.sxh/skills/x && bash $SKILL_DIR/run.sh",
+		"node ~/.sxh/skills/x/scripts/start.mjs",
+		"cd ~/.sxh/skills/x && node scripts/a.mjs",
+		"cd " + skill + " && node scripts/start.mjs --out $OUT",
+		"ls ~/.sxh/skills",
+		"ls -la ~/.sxh/skills/x/",
+		"python3 ~/.sxh/skills/x/scripts/a.py",
+		"bash $SKILL_DIR/run.sh",
+		"grep -r foo ~/.sxh/skills/x",
+		"rg foo " + skill,
+		"find ~/.sxh/skills -name SKILL.md",
+		"cat ~/.sxh/skills/x/SKILL.md",
+		"P=~/.sxh/plugins/cache/mkt/p/1.0; node $P/scripts/hook.mjs",
+		"node ~/.sxh/plugins/cache/mkt/p/1.0/bin/x.js",
+		"ls ~/.sxh/projects/$(basename $PWD)",
+		"cat ~/.sxh/skills/$NAME/SKILL.md",
+	} {
+		for _, m := range []Mode{ModeDefault, ModeBypass} {
+			if v := Evaluate(mk(m, "Bash", shellFx, cmd), rs); v.Floor != "" || v.Effect != Allow {
+				t.Errorf("mode %s %q: %+v", m, cmd, v)
+			}
+		}
+	}
+	// A possible key read is not "destroy data or change protected
+	// files": its prompt is graded as the command itself.
+	if v := Evaluate(mk(ModeDefault, "Bash", shellFx, "cat ~/.sxh/credentials.json"), rs); v.Floor == "" || v.Risk == RiskHigh {
+		t.Errorf("risk of a key read: %+v", v)
+	}
+	if v := Evaluate(mk(ModeDefault, "Bash", shellFx, "cat ~/.sxh/credentials.json; rm -rf "+home), rs); v.Risk != RiskHigh {
+		t.Errorf("risk of a key read with a critical removal: %+v", v)
 	}
 	if v := Evaluate(mk(ModeBypass, "Read", readFx, filepath.Join(dir, "settings.json")), rs); v.Effect != Allow {
 		t.Errorf("read of settings.json: %+v", v)

@@ -221,6 +221,10 @@ func secretShell(q Query) string {
 			continue
 		}
 		tb := filepath.Base(strings.Trim(tok, `"'`))
+		// What follows a substitution or an expansion: ${d%x/}credentials.json.
+		if k := strings.LastIndexAny(tb, "})`"); k >= 0 {
+			tb = tb[k+1:]
+		}
 		for b := range bases {
 			if ok, _ := filepath.Match(tb, b); ok || tb == b {
 				return why
@@ -452,16 +456,35 @@ func dirSpellings(d, home string) []string {
 // assignRe finds a variable assignment's start before a value.
 var assignRe = regexp.MustCompile(`(^|[\s;&|(])[A-Za-z_][A-Za-z0-9_]*=["']?$`)
 
+// climbRe finds what can take a path back up to a parent folder at run
+// time: a ".." component, dirname, or a ${var…} expansion with an
+// operator (${d%skills/x}, ${d/skills/}).
+var climbRe = regexp.MustCompile(`(^|[^.])\.\.($|[^.])|\bdirname\b|\$\{[A-Za-z_][A-Za-z0-9_]*[^A-Za-z0-9_}]`)
+
+// subfolderRe matches the start of a value that goes on below the
+// folder: a complete, plain path component followed by "/"
+// (skills/x/…, plugins/…), which cannot name a key file in the folder.
+var subfolderRe = regexp.MustCompile(`^/["']?[A-Za-z0-9_@+,=-][A-Za-z0-9_.@+,=-]*/`)
+
 // runtimeUse reports whether cmd names folder spelling sp with what
-// follows built at run time, or assigns it to a variable.
+// follows built at run time, or assigns it to a variable. A spelling
+// that goes on into a subfolder (SK=~/.sxh/skills/x, a skill's bundled
+// scripts) is not the folder, unless the command could climb back out
+// of it (.., dirname, ${SK%…}).
 func runtimeUse(cmd, sp string) bool {
+	climbs := climbRe.MatchString(cmd)
 	for i := 0; ; {
 		j := strings.Index(cmd[i:], sp)
 		if j < 0 {
 			return false
 		}
 		at := i + j
-		rest := strings.TrimLeft(cmd[at+len(sp):], `"'`)
+		i = at + len(sp)
+		after := cmd[at+len(sp):]
+		if !climbs && subfolderRe.MatchString(after) {
+			continue
+		}
+		rest := strings.TrimLeft(after, `"'`)
 		if strings.HasPrefix(rest, "/") {
 			rest = strings.TrimLeft(rest[1:], `"'`)
 		}
@@ -471,6 +494,5 @@ func runtimeUse(cmd, sp string) bool {
 		if assignRe.MatchString(cmd[:at]) {
 			return true
 		}
-		i = at + len(sp)
 	}
 }

@@ -153,6 +153,26 @@ and its re-review, AUTH-08):
     ask).
   - A Grep whose folder holds them.
 
+  The prompt of these is graded as the command itself: a possible read
+  of a key is not "High risk: this command can destroy data or change
+  protected files" (that line stays for writes to protected paths and
+  removals of critical paths, also when one comes with a key read).
+
+**What does not ask (OWN-066).** Ordinary skill and plugin use below the
+folder gets only the ordinary Bash handling, as in Claude Code (which
+has no such guard): a folder spelling that goes on into a subfolder,
+a complete path component followed by `/` (`~/.sxh/skills/x/...`,
+`~/.sxh/plugins/...`, `~/.sxh/projects/...`), is not the key folder.
+So `SK=~/.sxh/skills/x && node $SK/scripts/start.mjs`,
+`node ~/.sxh/skills/x/scripts/a.mjs`, `cd ~/.sxh/skills/x && node
+scripts/a.mjs`, `ls ~/.sxh/skills`, `grep -r foo ~/.sxh/skills/x`,
+`bash $SKILL_DIR/run.sh` and `P=~/.sxh/plugins/...; node $P/x.js` run
+without an API-key prompt, in every mode. A subfolder spelling still
+asks when the command could climb back out of it: a `..` component,
+`dirname`, or a `${var…}` expansion with an operator (`${D%skills/}`)
+anywhere in the command (`SK=~/.sxh/skills/x; cat
+$SK/../../credentials.json`, `cd $SK/../.. && cat credentials.json`).
+
 **The shell check is best effort.** It reads the command's text, and a
 command can always hide a path from such a reading (a script, a
 variable filled from a file, a program that builds the name). It stops
