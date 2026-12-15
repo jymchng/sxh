@@ -3,6 +3,14 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-15 (does sxh have Claude Code's Code Mode?)
+
+**Owner:** Can you tell me if sxh has Claude Code's "code mode"?
+
+- **No.** sxh has no Code Mode, and it is neither in the knowledge base nor in docs/differences-from-cc.md: it was never studied. The only mentions are in a mods changelog copied from Claude Code.
+- **What Claude Code 2.1.346 has** (strings in its bundle, not yet tested live): an experimental "Code Mode (experimental)". The model writes JavaScript scripts that a REPL tool runs, and the scripts call Claude Code's tools ("the calls inside a Code Mode script"). It is opt-in, with a caveats acceptance (`codeModeCaveatsAcceptedV1`), a setup review and the Claude Desktop Code tab's "public opt-in". Auto mode has special rules for it; for example, it does not run code after a hook changed the call. Its engine needs a pinned Bun ("failed Code Mode's engine check").
+- **Next step, if wanted:** a study (bundle plus live run) of how it is switched on, the REPL tool's contract, permissions and hooks inside scripts, and how the TUI shows it; then the implementation.
+
 ## 2026-12-15 (v0.1.93 released: approvals as Claude Code)
 
 - v0.1.93 aligns approvals and protected paths with Claude Code 2.1.346 (OWN-066). A skill script now gets Claude Code's ordinary Bash prompt.
