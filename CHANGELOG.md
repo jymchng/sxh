@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.1.95 — 2026-12-15 — Skills rows under the prompt as in Claude Code; Code Mode subagent framing
+
+- **`⎿  N skills available` hangs under the prompt** (OWN-069, Claude Code 2.1.341). The skills and agent-types rows sit directly under the prompt that brought them, with no blank row above or between them (agent types first), also when the announcement comes late, under a wrapped prompt, in ctrl+o, in the plain-text dump and after a resume. `skills.announced` and `agents.announced` are now stored events (feature `announced_rows`), so a resumed session shows them again. Linear mode prints `system: 1 skill available`.
+- **The model-fallback line comes back after a resume** (CONF-137): replayed events were dropped by the snapshot cursor.
+- **Code Mode subagents see what the user was answering** (OWN-068, layout inferred). A Code Mode subagent's task framing adds "[Code Mode — what they were answering]" with the end (last 1,000 characters) of Claude's message before the user's request, after the "what the user asked" block. Claude Code 2.1.346 has the text but its code does not show the layout; sxh's is a best guess (docs/differences-from-cc.md).
+
 ## v0.1.94 — 2026-12-15 — Code Mode (experimental), as in Claude Code 2.1.346
 
 - **Code Mode** (OWN-067, CODEMODE-01..15). Turned on with `SXH_EXPERIMENTAL_CODE_MODE=1` (or `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1`) from the shell, user settings, `--settings` or managed settings. Project and local settings can't turn it on, and a `0` anywhere wins. A one-time opt-in dialog stores `codeModeCaveatsAcceptedV1` in `~/.sxh.json`. A start-up line and a `/status` row say whether it is on, or why not.
