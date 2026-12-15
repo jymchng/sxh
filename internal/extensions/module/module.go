@@ -120,10 +120,10 @@ type Module struct {
 	skillSeen map[string]string
 	held      map[bool]map[heldKey]heldLists
 	app       *application.Services
-	cfg          *config.Config
-	userDir      string
-	runner       *hooks.Runner
-	pool         *mcp.Pool
+	cfg       *config.Config
+	userDir   string
+	runner    *hooks.Runner
+	pool      *mcp.Pool
 
 	// PolicyFile is the managed plugin policy file (EXT-14). Empty means
 	// plugins.PolicyFileName next to the managed settings file; tests
@@ -564,7 +564,7 @@ type snapshot struct {
 
 	commands []extensions.Command
 	skills   []extensions.Skill
-	hooks   []hooks.Hook
+	hooks    []hooks.Hook
 	// hooksOff is why the session's settings stop hooks ("" = they do
 	// not; "settings" = disableAllHooks, "managed" = disableAllHooks of
 	// the managed settings); hooksManagedOnly is allowManagedHooksOnly;
@@ -676,7 +676,7 @@ func (m *Module) viewFor(ctx context.Context, sessionID, workspace string, sessi
 		m.sessions[key][sessionID] = true
 		m.mu.Unlock()
 		m.ensureSkillWatch(workspace, sessionID, sel.configRoot) // skills_watch.go
-		m.autoUpdateOnce(ctx, sessionID, workspace) // plugin_autoupdate.go
+		m.autoUpdateOnce(ctx, sessionID, workspace)              // plugin_autoupdate.go
 		for _, k := range left {
 			// Its stdio processes of the old set end.
 			m.pool.DropSessionKey(mcp.SessionKey(k, owner))
