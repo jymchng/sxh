@@ -1,0 +1,40 @@
+▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Settings  Status   Config   Usage   Stats
+
+  Version:                    2.1.346
+  Session name:               /rename to add a name
+  Session ID:                 8b98b1f9-807c-469e-ad0e-9f578f6d966c
+  Session kind:               interactive
+  Peer address:               uds:/tmp/cc-socks-1001/1399657.sock
+  cwd:                        /var/tmp/cmx/h/ws
+  Auth token:                 none
+  API key:                    ANTHROPIC_API_KEY
+  Anthropic base URL:         http://127.0.0.1:18931
+
+  Model:                      claude-opus-5-5
+  Setting sources:            User settings
+  Managed settings (remote):  not fetched — not available with a custom ANTHROPIC_BASE_URL
+  Organization policy:        not fetched with a custom ANTHROPIC_BASE_URL
+  Auto mode server:           Enabled
+  Code Mode:                  off · it isn't offered yet through a gateway or proxy, or with Claude for Government
+
+  System diagnostics
+  ⚠ Native installation exists but ~/.local/bin is not in your PATH. Run:
+    echo 'export PATH="$HOME/.local/bin:$PATH"' >> your shell config file && source your shell config file
+  ⚠ Running native installation but config install method is 'not set'
+    Run `claude install` to update configuration
+  ⚠ claude command at /var/tmp/cmx/h/.local/bin/claude missing or broken (/var/tmp/cmx/h/.local/bin does not exist)
+    Run claude install to repair the installation.
+
+  ←/→ to switch · esc to close
+
+
+
+
+
+
+
+
+

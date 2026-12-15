@@ -1,0 +1,10 @@
+
+ ▐▛███▛█   Claude Code v2.1.346
+▝▜██████▀  Sonnet 4.5 · API Usage Billing
+ ▝▝   ▝▝   ~/ws
+
+⚠ Code Mode (experimental) isn't available: it isn't offered yet through a gateway or proxy, or with Claude for
+  Government. Starting with the ordinary tools.
+⚠ Claude Sonnet 4.5 retired November 30, 2026 · /model to switch
+
+
