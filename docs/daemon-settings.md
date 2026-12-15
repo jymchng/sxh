@@ -807,6 +807,7 @@ the source uses a Claude Code name that has no entry.
 | `SXH_SLOW_FIRST_BYTE_MS` | `CLAUDE_SLOW_FIRST_BYTE_MS` | reads | milliseconds without response headers after which the daemon logs that the model response is slow (best guess) |
 | `SXH_ENABLE_STREAM_WATCHDOG` | `CLAUDE_ENABLE_STREAM_WATCHDOG` | reads | 1 or true: a streamed model response must deliver an event other than a ping within the stream idle timeout (best guess; off by default) |
 | `SXH_ENABLE_BYTE_WATCHDOG` | `CLAUDE_ENABLE_BYTE_WATCHDOG` | reads | 0 or false turns the byte idle timeout of model responses off (best guess; on by default) |
+| `SXH_EXPERIMENTAL_CODE_MODE` | `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE` | reads | 1 turns on Code Mode (experimental): the model's one tool is REPL, whose JavaScript calls the other tools; 0 anywhere (shell, user, --settings or managed settings) keeps it off; project and local settings can't set it |
 | `SXH_AUTO_MODE_MODEL` | `CLAUDE_CODE_AUTO_MODE_MODEL` | reads | model of the auto mode classifier (an alias, a model id or provider/model), over auto_mode.model |
 | `SXH_HOOK_HEARTBEAT_INTERVAL_MS` | `CLAUDE_CODE_HOOK_HEARTBEAT_INTERVAL_MS` | reads | milliseconds between hook.progress heartbeats (heartbeat, elapsed_ms) while an event's hooks run; unset: none (best guess) |
 | `SXH_ENABLE_PROXY_AUTH_HELPER` | `CLAUDE_CODE_ENABLE_PROXY_AUTH_HELPER` | reads | run the proxyAuthHelper of the user, flag or managed settings: its output is the Proxy-Authorization of requests through the proxy (best guess) |

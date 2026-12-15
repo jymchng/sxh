@@ -154,3 +154,17 @@ const DataUserStopped = "user_stopped"
 // DataParentCallID is the key of an inner call's parent in its result
 // item and events.
 const DataParentCallID = "parent_call_id"
+
+type poolKey struct{}
+
+// WithToolPool returns ctx carrying the tools of the turn before the
+// final filters (the tools a Code Mode script can call).
+func WithToolPool(ctx context.Context, pool []Definition) context.Context {
+	return context.WithValue(ctx, poolKey{}, pool)
+}
+
+// ToolPool returns the pool in ctx.
+func ToolPool(ctx context.Context) []Definition {
+	p, _ := ctx.Value(poolKey{}).([]Definition)
+	return p
+}

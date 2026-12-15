@@ -597,6 +597,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		// call (Read sizes a large file with count_tokens).
 		toolCtx := tools.WithTokenCounter(ctx, tokenCounter(cs.Provider, cs.Request.Model))
 		toolCtx = tools.WithResponse(toolCtx, &tools.ResponseFlags{Calls: len(uses)})
+		toolCtx = tools.WithToolPool(toolCtx, asm.pool)
 		var batch []ToolBatchCall
 		rejected, deferred := false, false
 		hookStop := ""    // a PostToolUse hook's continue: false
@@ -1328,9 +1329,12 @@ func appendSystemText(msgs []providers.Message, text string) []providers.Message
 type assembly struct {
 	defs    []tools.Definition
 	allowed map[string]tools.Definition
-	system  string
-	parts   []SystemPart
-	blocks  []providers.SystemBlock
+	// pool is the set before the final filters (Code Mode's scripts
+	// call these tools: the model is offered REPL alone).
+	pool   []tools.Definition
+	system string
+	parts  []SystemPart
+	blocks []providers.SystemBlock
 	// dynamic are the text blocks put at the start of the first user
 	// message: the user context (Hooks.UserContext), then the text moved
 	// out of the system prompt (ModelSettings.ExcludeDynamic).
@@ -1343,8 +1347,8 @@ func (l *Loop) assemble(ctx context.Context, info TurnInfo, settings ModelSettin
 	if l.registry != nil {
 		defs = l.registry.List()
 	}
-	defs = hooks.filterTools(ctx, info, defs)
-	asm := &assembly{defs: defs, allowed: make(map[string]tools.Definition, len(defs))}
+	defs, pool := hooks.filterToolsPool(ctx, info, defs)
+	asm := &assembly{defs: defs, pool: pool, allowed: make(map[string]tools.Definition, len(defs))}
 	names := make([]string, 0, len(defs))
 	for _, d := range defs {
 		asm.allowed[d.Name] = d
