@@ -3,6 +3,20 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-15 (any questions for me?)
+
+**Owner:** you have any questions for me?
+
+- Yes: the seven Code Mode decisions (OWN-067) that I took as provisional defaults so the work could go on. v0.1.94 is built on them and is in main's ci now; each can still be changed:
+  - O1 any model may use Code Mode (Claude Code: Opus/Sonnet/Haiku 5.5 and Fable 5.2 only).
+  - O2 no gateway, account or HIPAA refusals; a goja engine self-check instead.
+  - O3 no restart after the opt-in; the daemon decides per session.
+  - O4 background scripts built now with the waiting lane.
+  - O5 goja instead of Bun (a `const` can be declared again, built-in prototypes not frozen, approximate memory limit).
+  - O6 Claude Desktop, SDK and OpenTelemetry parts not applicable.
+  - O7 Claude Code's exact texts where known; sxh's own model-facing prompt elsewhere.
+- One gap: the "[Code Mode — what they were answering]" block in a subagent's framing is not built, because Claude Code's code does not show its layout. Build a best guess, or leave it until it can be captured live?
+
 ## 2026-12-15 (Code Mode study done; implementation started)
 
 **Owner:** start a study of Code Mode, then an implementation in sxh (switching it on, the REPL tool, permissions and hooks inside scripts, terminal display).
