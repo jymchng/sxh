@@ -54,6 +54,8 @@ type extensions struct {
 	runners           map[string]TurnRunner // turn kind -> runner (turnkinds.go)
 	styleProvs        []OutputStyleProvider
 	agentProvs        []AgentProvider
+	agentFolders      AgentFolderReader
+	styleFolders      StyleFolderReader
 	sessionAgentProvs []SessionAgentProvider
 	configObs         []ConfigChangeObserver
 	configGates       []ConfigChangeGate
@@ -246,6 +248,65 @@ func (s *Services) RegisterAgentProvider(p AgentProvider) {
 	s.ext.mu.Lock()
 	defer s.ext.mu.Unlock()
 	s.ext.agentProvs = append(s.ext.agentProvs, p)
+}
+
+// AgentFolderReader reads one agents folder of a workspace's sessions
+// (the managed, user, project and added-directory folders) through
+// read, or returns it as held: the extensions module keeps each folder
+// as first read until its skill watcher accepts a change,
+// extensions.reload, or the workspace's last session ends, as Claude
+// Code caches its agent definitions (OWN-064). key names the folder.
+type AgentFolderReader func(workspace, key string, read func() ([]agents.Definition, []agents.Diagnostic)) ([]agents.Definition, []agents.Diagnostic)
+
+// RegisterAgentFolderReader sets the AgentFolderReader (one at most).
+func (s *Services) RegisterAgentFolderReader(r AgentFolderReader) {
+	s.ext.mu.Lock()
+	defer s.ext.mu.Unlock()
+	s.ext.agentFolders = r
+}
+
+// agentLoader is the agents.Loader of a workspace: through the
+// registered AgentFolderReader, else from disk.
+func (s *Services) agentLoader(workspace string) agents.Loader {
+	s.ext.mu.Lock()
+	r := s.ext.agentFolders
+	s.ext.mu.Unlock()
+	if r == nil || workspace == "" {
+		return nil
+	}
+	return func(dir, source, root string) ([]agents.Definition, []agents.Diagnostic) {
+		return r(workspace, dir+"\x00"+source+"\x00"+root, func() ([]agents.Definition, []agents.Diagnostic) {
+			return agents.LoadDir(dir, source, root)
+		})
+	}
+}
+
+// StyleFolderReader reads one output-styles folder of a workspace's
+// sessions through read, or returns it as held (the extensions module
+// holds each folder as first read until the workspace's last session
+// ends, as Claude Code keeps its output styles for the process' life).
+type StyleFolderReader func(workspace, key string, read func() ([]outputstyles.Style, []outputstyles.Problem)) ([]outputstyles.Style, []outputstyles.Problem)
+
+// RegisterStyleFolderReader sets the StyleFolderReader (one at most).
+func (s *Services) RegisterStyleFolderReader(r StyleFolderReader) {
+	s.ext.mu.Lock()
+	defer s.ext.mu.Unlock()
+	s.ext.styleFolders = r
+}
+
+// styleLoader is the outputstyles.Loader of a workspace.
+func (s *Services) styleLoader(workspace string) outputstyles.Loader {
+	s.ext.mu.Lock()
+	r := s.ext.styleFolders
+	s.ext.mu.Unlock()
+	if r == nil || workspace == "" {
+		return nil
+	}
+	return func(dir, source string) ([]outputstyles.Style, []outputstyles.Problem) {
+		return r(workspace, dir+"\x00"+source, func() ([]outputstyles.Style, []outputstyles.Problem) {
+			return outputstyles.LoadDir(dir, source)
+		})
+	}
 }
 
 // withPluginAgents adds the plugin definitions to a discovered set.

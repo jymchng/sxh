@@ -391,6 +391,7 @@ func (w *skillWatcher) sync(fw *fsnotify.Watcher, dirs map[string]bool) bool {
 	w.mu.Unlock()
 	for _, name := range gone {
 		w.m.dropHeld(name) // read afresh while nobody watches it
+		w.m.dropHeldStyles(name)
 	}
 	want := map[string]bool{}
 	for _, it := range list {

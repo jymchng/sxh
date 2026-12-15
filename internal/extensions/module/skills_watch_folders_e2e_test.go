@@ -245,9 +245,8 @@ func hasAgent(defs *client.AgentDefinitions, name, desc string) bool {
 // TestSkillWatchAgentsFolders: Claude Code watches the user's and the
 // project's agents folders and reloads its agents on a change
 // (reloadCommandsAndAgents: the Agent tool's list, the "@" list). sxh
-// watches the same folders and tells the session (files_changed), whose
-// TUI reads the agents again; the agent files themselves are read at
-// each use, so agent.definitions.list shows the change at once.
+// watches the same folders, reads its agents again and tells the
+// session (files_changed), whose TUI reads the agents again.
 func TestSkillWatchAgentsFolders(t *testing.T) {
 	t.Parallel()
 	userAgents := t.TempDir()
@@ -339,4 +338,198 @@ func TestSkillWatchNewFolderGate(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantDesc(t, e, sid, "hello", "hello again")
+}
+
+// TestSkillWatchAgentsHeld: Claude Code caches its agent definitions
+// (agentDefinitions) until a watched change, /reload-skills or
+// /reload-plugins clears them, so an agent edited in a folder nobody
+// watches (the managed folder, a project folder above the working
+// directory) shows only after the next reload. sxh holds each agents
+// folder as first read the same way.
+func TestSkillWatchAgentsHeld(t *testing.T) {
+	dir := t.TempDir()
+	managed := filepath.Join(dir, "managed-settings.json")
+	writeAt(t, managed, "{}")
+	t.Setenv(settings.EnvManagedFile, managed)
+	managedAgent := filepath.Join(dir, ".claude", "agents", "mgd.md")
+	agentDoc := func(name, desc string) string {
+		return "---\nname: " + name + "\ndescription: " + desc + "\n---\nWork.\n"
+	}
+	writeAt(t, managedAgent, agentDoc("mgd", "managed v1"))
+	e := fullEnv(t, map[string]string{
+		".git/HEAD":                     "ref: refs/heads/main\n",
+		".claude/agents/up.md":          agentDoc("up", "parent v1"),
+		"sub/.claude/agents/own.md":     agentDoc("own", "own v1"),
+		"sub/.claude/skills/s/SKILL.md": skillDoc("s", "s"),
+	}, func(c *config.Config) {})
+	ctx := context.Background()
+	sub := filepath.Join(e.ws, "sub")
+	for _, d := range []string{e.ws, sub} {
+		if _, err := e.c.WorkspaceTrustSet(ctx, d, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sid := sessionAt(t, e, sub)
+	if _, err := e.c.CommandsList(ctx, sid); err != nil {
+		t.Fatal(err)
+	}
+	r := watchReloads(t, e, sid)
+	time.Sleep(1500 * time.Millisecond) // the watcher's first look
+	want := func(name, desc string) {
+		t.Helper()
+		defs, err := e.c.AgentDefinitions(ctx, sid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !hasAgent(defs, name, desc) {
+			t.Fatalf("agent %s: want %q, have %+v", name, desc, defs.Definitions)
+		}
+	}
+	want("mgd", "managed v1")
+	want("up", "parent v1")
+	want("own", "own v1")
+
+	writeAt(t, managedAgent, agentDoc("mgd", "managed v2"))
+	e.write(".claude/agents/up.md", agentDoc("up", "parent v2"))
+	r.quiet(4 * time.Second)
+	want("mgd", "managed v1")
+	want("up", "parent v1")
+
+	// A change in a watched folder reads every folder again.
+	e.write("sub/.claude/agents/own.md", agentDoc("own", "own v2"))
+	r.want(extmodule.ReasonFilesChanged)
+	want("own", "own v2")
+	want("mgd", "managed v2")
+	want("up", "parent v2")
+
+	// Unwatched again, then /reload-skills (extensions.reload).
+	e.write(".claude/agents/up.md", agentDoc("up", "parent v3"))
+	r.quiet(4 * time.Second)
+	want("up", "parent v2")
+	if err := e.c.Do(ctx, "extensions.reload", map[string]any{"session_id": sid}, nil); err != nil {
+		t.Fatal(err)
+	}
+	want("up", "parent v3")
+}
+
+// TestAgentsProjectConfigRoot: with --project-config-root the project
+// agents come from that folder (and the folders above it), not from
+// the working directory, and a linked worktree's main checkout is not
+// read, as Claude Code's agent loader starts from gr() and skips O9r.
+func TestAgentsProjectConfigRoot(t *testing.T) {
+	t.Parallel()
+	agentDoc := func(name, desc string) string {
+		return "---\nname: " + name + "\ndescription: " + desc + "\n---\nWork.\n"
+	}
+	e := fullEnv(t, map[string]string{
+		"main/.claude/agents/mainonly.md": agentDoc("mainonly", "main"),
+		"wt/.claude/agents/wtonly.md":     agentDoc("wtonly", "wt"),
+		"cfg/.claude/agents/cfgonly.md":   agentDoc("cfgonly", "cfg"),
+		"cfg/.git":                        "gitdir: nowhere\n",
+	}, func(c *config.Config) {})
+	main, wt, cfg := filepath.Join(e.ws, "main"), filepath.Join(e.ws, "wt2"), filepath.Join(e.ws, "cfg")
+	fakeWorktree(t, main, wt)
+	ctx := context.Background()
+	for _, d := range []string{main, wt, cfg} {
+		if _, err := e.c.WorkspaceTrustSet(ctx, d, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	plain := sessionAt(t, e, wt)
+	defs, err := e.c.AgentDefinitions(ctx, plain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !hasAgent(defs, "mainonly", "main") {
+		t.Fatal("a worktree without agents does not read the main checkout's")
+	}
+	sid := sessionAt(t, e, wt)
+	if err := e.c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "project_config_root": cfg}, nil); err != nil {
+		t.Fatal(err)
+	}
+	defs, err = e.c.AgentDefinitions(ctx, sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !hasAgent(defs, "cfgonly", "cfg") {
+		t.Fatalf("the config root's agent is missing: %+v", defs.Definitions)
+	}
+	if hasAgent(defs, "mainonly", "main") {
+		t.Fatal("the main checkout's agent loads under a config root")
+	}
+}
+
+// TestOutputStylesProjectFoldersHeld: Claude Code 2.1.346 (live) reads
+// .claude/output-styles from every project folder up to the git root (a
+// nearer folder wins a name) and keeps the styles as first read for the
+// life of the process: an edited or new style file shows neither after
+// a watched change nor after /reload-skills or /reload-plugins. sxh
+// holds each folder until the workspace's last session ends.
+func TestOutputStylesProjectFoldersHeld(t *testing.T) {
+	t.Parallel()
+	styleDoc := func(name, desc string) string {
+		return "---\nname: " + name + "\ndescription: " + desc + "\n---\nBe it.\n"
+	}
+	var ext *extmodule.Module
+	e := newEnv(t, envOpts{module: func(m *extmodule.Module) { ext = m }, files: map[string]string{
+		".git/HEAD":                        "ref: refs/heads/main\n",
+		".claude/output-styles/up.md":      styleDoc("upstyle", "up v1"),
+		".claude/output-styles/dup.md":     styleDoc("dup", "dup from parent"),
+		"sub/.claude/output-styles/own.md": styleDoc("ownstyle", "own v1"),
+		"sub/.sxh/output-styles/dup.md":    styleDoc("dup", "dup from sub"),
+		"sub/.claude/skills/s/SKILL.md":    skillDoc("s", "s v1"),
+	}})
+	ctx := context.Background()
+	sub := filepath.Join(e.ws, "sub")
+	e.trust.trust(e.ws)
+	e.trust.trust(sub)
+	sid := sessionAt(t, e, sub)
+	if _, err := e.c.CommandsList(ctx, sid); err != nil {
+		t.Fatal(err)
+	}
+	r := watchReloads(t, e, sid)
+	time.Sleep(1500 * time.Millisecond) // the watcher's first look
+	styles := func(sid string) map[string]string {
+		t.Helper()
+		l, err := e.c.OutputStyleList(ctx, sid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]string{}
+		for _, s := range l.Styles {
+			out[s.Name] = s.Description
+		}
+		return out
+	}
+	want := func(sid string, w map[string]string) {
+		t.Helper()
+		have := styles(sid)
+		for k, v := range w {
+			if have[k] != v {
+				t.Fatalf("style %s = %q, want %q (all: %v)", k, have[k], v, have)
+			}
+		}
+	}
+	want(sid, map[string]string{"upstyle": "up v1", "ownstyle": "own v1", "dup": "dup from sub"})
+
+	e.write(".claude/output-styles/up.md", styleDoc("upstyle", "up v2"))
+	e.write("sub/.claude/output-styles/own.md", styleDoc("ownstyle", "own v2"))
+	e.write("sub/.claude/output-styles/new.md", styleDoc("newstyle", "new v1"))
+	e.write("sub/.claude/skills/s/SKILL.md", skillDoc("s", "s v2"))
+	r.want(extmodule.ReasonFilesChanged)
+	if err := e.c.Do(ctx, "extensions.reload", map[string]any{"session_id": sid}, nil); err != nil {
+		t.Fatal(err)
+	}
+	want(sid, map[string]string{"upstyle": "up v1", "ownstyle": "own v1", "newstyle": ""})
+
+	// The workspace's last session ends: the next one reads afresh.
+	if err := e.c.Do(ctx, "session.archive", map[string]any{"session_id": sid}, nil); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the watcher to let the workspace go", func() bool {
+		running, n := ext.SkillWatchState()
+		return !running && n == 0
+	})
+	next := sessionAt(t, e, sub)
+	want(next, map[string]string{"upstyle": "up v2", "ownstyle": "own v2", "newstyle": "new v1"})
 }

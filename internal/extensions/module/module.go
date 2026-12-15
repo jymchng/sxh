@@ -119,11 +119,14 @@ type Module struct {
 	skillW    *skillWatcher
 	skillSeen map[string]string
 	held      map[bool]map[heldKey]heldLists
-	app       *application.Services
-	cfg       *config.Config
-	userDir   string
-	runner    *hooks.Runner
-	pool      *mcp.Pool
+	// heldDirs are the agents and output-styles folders held per
+	// workspace, keyed by kind, workspace and folder (skills_hold.go).
+	heldDirs map[[3]string]any
+	app      *application.Services
+	cfg      *config.Config
+	userDir  string
+	runner   *hooks.Runner
+	pool     *mcp.Pool
 
 	// PolicyFile is the managed plugin policy file (EXT-14). Empty means
 	// plugins.PolicyFileName next to the managed settings file; tests
@@ -421,6 +424,8 @@ func (m *Module) Init(s *application.Services) error {
 	s.RegisterTaskStopper(m.stopTask)
 	s.RegisterOutputStyleProvider(m.pluginOutputStyles)
 	s.RegisterAgentProvider(m.pluginAgents)
+	s.RegisterAgentFolderReader(m.heldAgents)
+	s.RegisterStyleFolderReader(m.heldStyles)
 	s.RegisterSessionAgentProvider(m.sessionPluginAgents)
 	s.OnEvent("permission.requested", m.onPermissionRequested)
 	s.OnEvent("interaction.requested", m.onInteractionRequested)
