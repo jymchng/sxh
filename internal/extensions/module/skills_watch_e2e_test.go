@@ -211,35 +211,55 @@ func TestSkillWatchConfigChangeBlocks(t *testing.T) {
 				Command: `cat >> '` + logf + `'; echo >> '` + logf + `'; echo "no skill edits" >&2; exit 2`})
 		},
 	})
+	e.trust.trust(e.ws)
 	sid := e.session(e.c, "admin")
+	// An added directory's skills are held too.
+	extra := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(extra, ".claude", "skills"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.c.SessionAddDir(context.Background(), sid, extra); err != nil {
+		t.Fatal(err)
+	}
 	r := watchReloads(t, e, sid)
 	if _, err := e.c.CommandsList(context.Background(), sid); err != nil {
 		t.Fatal(err)
 	}
 	time.Sleep(1500 * time.Millisecond)
 	e.write("~/skills/delta/SKILL.md", "---\nname: delta\ndescription: while blocked\n---\nbody\n")
+	if err := os.MkdirAll(filepath.Join(extra, ".claude", "skills", "extra"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(extra, ".claude", "skills", "extra", "SKILL.md"), []byte("---\nname: extra\ndescription: added dir\n---\nbody\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	waitFor(t, "the ConfigChange hook", func() bool {
 		b, _ := os.ReadFile(logf)
-		return strings.Contains(string(b), "delta")
+		return strings.Contains(string(b), "SKILL.md")
 	})
 	// Longer than the snapshot's lifetime (3 s): still the old list.
 	r.quiet(4 * time.Second)
-	if _, ok := commandByName(t, e, sid, "delta"); ok {
-		t.Fatal("a blocked skill reload took effect")
+	for _, name := range []string{"delta", "extra"} {
+		if _, ok := commandByName(t, e, sid, name); ok {
+			t.Fatalf("a blocked skill reload took effect: %s", name)
+		}
 	}
 	b, _ := os.ReadFile(logf)
-	if n := strings.Count(string(b), `"hook_event_name":"ConfigChange"`); n != 1 {
-		t.Fatalf("ConfigChange ran %d times:\n%s", n, b)
+	runs := strings.Count(string(b), `"hook_event_name":"ConfigChange"`)
+	if runs < 1 || runs > 2 {
+		t.Fatalf("ConfigChange ran %d times:\n%s", runs, b)
 	}
 	if err := e.c.Do(context.Background(), "extensions.reload", map[string]any{"session_id": sid}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := commandByName(t, e, sid, "delta"); !ok {
-		t.Fatal("extensions.reload did not load the held skill")
+	for _, name := range []string{"delta", "extra"} {
+		if _, ok := commandByName(t, e, sid, name); !ok {
+			t.Fatalf("extensions.reload did not load the held skill %s", name)
+		}
 	}
 	b, _ = os.ReadFile(logf)
-	if n := strings.Count(string(b), `"hook_event_name":"ConfigChange"`); n != 1 {
-		t.Fatalf("extensions.reload ran ConfigChange hooks (%d runs)", n)
+	if n := strings.Count(string(b), `"hook_event_name":"ConfigChange"`); n != runs {
+		t.Fatalf("extensions.reload ran ConfigChange hooks (%d runs, %d before)", n, runs)
 	}
 }
 

@@ -119,11 +119,16 @@ type Module struct {
 	skillW    *skillWatcher
 	skillPins map[string]*skillPin
 	skillSeen map[string]string
-	app       *application.Services
-	cfg       *config.Config
-	userDir   string
-	runner    *hooks.Runner
-	pool      *mcp.Pool
+	// frozenWS marks the workspaces whose sessions keep the skills of
+	// their own folders as last read (a change waits for ConfigChange
+	// hooks); sessionCache holds those lists (skills_session.go).
+	frozenWS     map[string]bool
+	sessionCache map[string]*sessionList
+	app          *application.Services
+	cfg          *config.Config
+	userDir      string
+	runner       *hooks.Runner
+	pool         *mcp.Pool
 
 	// PolicyFile is the managed plugin policy file (EXT-14). Empty means
 	// plugins.PolicyFileName next to the managed settings file; tests
@@ -779,6 +784,7 @@ func (m *Module) snapshotKeyed(ctx context.Context, wsPath, workspace string, se
 		// folders take effect with no ConfigChange gate, as Claude
 		// Code's /reload-skills.
 		delete(m.skillPins, workspace)
+		delete(m.frozenWS, mcp.WorkspaceDir(workspace))
 	case pin != nil:
 		// A change waits for (or was refused by) ConfigChange hooks:
 		// the skills and commands in effect stay.

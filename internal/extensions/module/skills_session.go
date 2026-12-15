@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strings"
 
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/extensions"
@@ -108,6 +109,42 @@ func sessionDirs(sessionConfig map[string]string) []string {
 	return dirs
 }
 
+// sessionList is what a session's own folders gave (withSessionSkills).
+type sessionList struct {
+	roots    string
+	skills   []extensions.Skill
+	commands []extensions.Command
+	problems []extensions.Problem
+}
+
+// sessionLists reads the skills and commands of a session's own
+// folders. While ConfigChange hooks decide on (or blocked) a change of
+// the workspace's skill folders (frozenWS, skills_watch.go), the lists
+// last read stay.
+func (m *Module) sessionLists(sessionID, workspace string, roots, cmdRoots []extensions.Root) ([]extensions.Skill, []extensions.Command, []extensions.Problem) {
+	var sig strings.Builder
+	for _, r := range append(append([]extensions.Root(nil), roots...), cmdRoots...) {
+		sig.WriteString(r.Dir + "\x00")
+	}
+	m.mu.Lock()
+	c := m.sessionCache[sessionID]
+	frozen := m.frozenWS[workspace]
+	m.mu.Unlock()
+	if frozen && c != nil && c.roots == sig.String() {
+		return c.skills, c.commands, c.problems
+	}
+	extra, problems := extensions.DiscoverSkills(roots)
+	cmds, cmdProblems := extensions.DiscoverCommands(cmdRoots)
+	problems = append(problems, cmdProblems...)
+	m.mu.Lock()
+	if m.sessionCache == nil {
+		m.sessionCache = map[string]*sessionList{}
+	}
+	m.sessionCache[sessionID] = &sessionList{roots: sig.String(), skills: extra, commands: cmds, problems: problems}
+	m.mu.Unlock()
+	return extra, cmds, problems
+}
+
 // withSessionSkills returns the session's view with the skills of its
 // additional directories and nested folders, and the commands of its
 // additional directories.
@@ -131,9 +168,7 @@ func (m *Module) withSessionSkills(_ context.Context, sessionID string, snap *sn
 	if len(roots) == 0 {
 		return snap
 	}
-	extra, problems := extensions.DiscoverSkills(roots)
-	cmds, cmdProblems := extensions.DiscoverCommands(cmdRoots)
-	problems = append(problems, cmdProblems...)
+	extra, cmds, problems := m.sessionLists(sessionID, snap.workspace, roots, cmdRoots)
 	if len(extra) == 0 && len(cmds) == 0 && len(problems) == 0 {
 		return snap
 	}

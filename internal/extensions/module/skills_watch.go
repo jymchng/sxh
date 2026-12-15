@@ -153,6 +153,7 @@ func (m *Module) dropSkillWatch(sessionID string) {
 	delete(m.skillSeen, sessionID)
 	delete(m.sandboxSeen, sessionID)
 	delete(m.nestedWithheld, sessionID)
+	delete(m.sessionCache, sessionID)
 	m.mu.Unlock()
 	if w == nil {
 		return
@@ -537,13 +538,19 @@ func walkUnder(root, start string, depth int, dir, file func(string)) {
 }
 
 // note queues changed paths of a workspace and (re)starts its debounce.
+// The first change of a batch freezes the lists in effect when
+// ConfigChange hooks are to decide (freezeSkills).
 func (w *skillWatcher) note(workspace string, paths ...string) {
 	w.mu.Lock()
-	defer w.mu.Unlock()
 	ws := w.wss[workspace]
 	if ws == nil || len(paths) == 0 {
+		w.mu.Unlock()
 		return
 	}
+	if len(ws.pending) == 0 {
+		defer w.m.freezeSkills(workspace)
+	}
+	defer w.mu.Unlock()
 	for _, p := range paths {
 		dup := false
 		for _, q := range ws.pending {
@@ -738,6 +745,36 @@ func (m *Module) skillSessions(workspace string) []string {
 	return out
 }
 
+// freezeSkills keeps the skills and commands in effect of a workspace
+// (its snapshots' and its sessions' own folders') from the moment a
+// change is seen until ConfigChange hooks of source "skills" let it
+// through; nothing when no such hook applies.
+func (m *Module) freezeSkills(workspace string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	gated := false
+	for k, snap := range m.snapshots {
+		if mcp.WorkspaceDir(k) == workspace && len(hooks.Select(snap.hooks, hooks.ConfigChange, "skills")) > 0 {
+			gated = true
+		}
+	}
+	if !gated {
+		return
+	}
+	if m.frozenWS == nil {
+		m.frozenWS = map[string]bool{}
+	}
+	m.frozenWS[workspace] = true
+	if m.skillPins == nil {
+		m.skillPins = map[string]*skillPin{}
+	}
+	for k, snap := range m.snapshots {
+		if mcp.WorkspaceDir(k) == workspace && m.skillPins[k] == nil {
+			m.skillPins[k] = &skillPin{skills: snap.skills, commands: snap.commands}
+		}
+	}
+}
+
 // holdSkills keeps the skills and commands in effect of the
 // workspace's snapshots after a blocked reload.
 func (m *Module) holdSkills(workspace string) {
@@ -763,6 +800,7 @@ func (m *Module) acceptSkills(workspace string) {
 			delete(m.skillPins, k)
 		}
 	}
+	delete(m.frozenWS, workspace)
 	m.mu.Unlock()
 	m.invalidate(workspace)
 }
