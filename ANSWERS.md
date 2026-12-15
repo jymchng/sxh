@@ -3,6 +3,14 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-15 (blank line above "⎿  1 skill available")
+
+**Owner:** (pasted sxh's `❯ /design-taste-frontend …` prompt, a blank line, then `⎿  1 skill available`) Why is there a blank line? Is this consistent with Claude Code?
+
+- **No, it's an sxh bug.** Claude Code hangs the row directly under the prompt, with no blank line, and puts `⎿  1 agent type available` and `⎿  2 skills available` on consecutive lines (captures cc-2.1.341/slash-a-l/add-dir-skills.txt and skill-invocation/13-queued-done.txt, 2.1.337).
+- **Why sxh adds it:** the TUI draws the row as a separate notice (internal/tui/app/cmd_skills.go, `addNotice`), and the transcript puts one blank row before every block except hook rows and an API-error summary (internal/tui/transcript/model.go, `gapBefore`). No test or golden covered this row.
+- **Fix:** OWN-069, `worktree-agent-skillrowgap`: no blank row before these `⎿` rows, with a golden from Claude Code's capture; released after v0.1.94.
+
 ## 2026-12-15 (Code Mode decisions answered)
 
 **Owner** (answers to my questions): O1 "Any model"; O2/O3 "Drop gates, no restart"; O5/O7 "Accept both" (goja as it is, sxh's own prompt where Claude Code's text is unknown); the subagent "[Code Mode — what they were answering]" block: "Build a best guess".
