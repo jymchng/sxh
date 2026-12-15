@@ -66,6 +66,17 @@ Tools never write the daemon's own state. The request is **denied**, not
 asked, in every permission mode (`bypassPermissions` included), and no
 allow rule or grant lifts it. The decision's source is `protected`.
 
+Claude Code 2.1.346 refuses in every mode only the write of its sign-in
+tokens (`~/.claude/.credentials.json`); the rest of its own state
+(`file-history`, `sessions`, `~/.claude.json`) is a protected path that
+asks and that `bypassPermissions` writes. sxh does the same for its
+equivalents (owner decision 2026-12-15, OWN-066 R8): `file-history`,
+`sessions` and `~/.sxh.json` follow [the protected paths](protocol/permissions.md#protected-and-critical-paths).
+The table below is what sxh refuses beyond Claude Code: the daemon's
+socket, pid, log, database and the files it sources or restarts from,
+which Claude Code, having no daemon, does not have
+([differences](differences-from-cc.md)).
+
 | Path | Why |
 |---|---|
 | the runtime directory in use and `<data_dir>/run` | they hold the daemon's socket |
@@ -75,11 +86,8 @@ allow rule or grant lifts it. The decision's source is `protected`.
 | `<data_dir>/http.token` | the HTTP bearer token |
 | `<data_dir>/shell-snapshots`, and `<data_dir>/shell` except `shell/output` | the shell snapshot is sourced before every command |
 | `<data_dir>/session-env` | what a `SessionStart` hook exported for the session's later commands |
-| `<data_dir>/file-history` | the file versions a rewind restores |
-| `<data_dir>/sessions` | the registry of session sockets |
-| `<data_dir>/.credentials.json` | sign-in tokens (stored, unwired: [storage](cc-parity/claude-storage.md)) |
-| `<data_dir>/credentials.json`, `credentials-meta.json` (and the ones of `~/.sxh`) | API keys stored by `sxh auth set` without a Keychain or secret service, and the salt of their ids; not read by tools either ([Stored API keys](#stored-api-keys)) |
-| `~/.sxh.json` and its `.lock` | the global state file (trust mirror, account keys) |
+| `<data_dir>/.credentials.json` | sign-in tokens (stored, unwired: [storage](cc-parity/claude-storage.md)); Claude Code's own rule |
+| `<data_dir>/credentials.json`, `credentials-meta.json` (and the ones of `~/.sxh`) | API keys stored by `sxh auth set` without a Keychain or secret service, and the salt of their ids: written like Claude Code's sign-in tokens ([Stored API keys](#stored-api-keys)) |
 | `<data_dir>/procs` | records of background processes the daemon restarts and stops |
 
 Command output saved for the model stays writable:
@@ -117,68 +125,32 @@ boundary against other users.
 The keys `sxh auth set` stores without a Keychain or secret service,
 `~/.sxh/credentials.json`, `~/.sxh/credentials-meta.json` (the salt of
 the key ids `sxh auth status` shows, and the store and endpoint of each
-key) and the HTTP transport's generated `http.token` are closed to the
-model's tools, beyond the write ban above (security review 2026-12-11
-and its re-review, AUTH-08):
+key) and the HTTP transport's generated `http.token` are handled as
+Claude Code 2.1.346 handles its `~/.claude/.credentials.json` (owner
+decision 2026-12-15, "Match Claude Code fully"; OWN-066 R9, superseding
+the AUTH-08 guard of the security review 2026-12-11):
 
-- **A file tool's call on them is denied** (Read, Edit, Write, Grep,
-  Glob naming the file, a link to it, or `~/` spellings), in every mode,
-  whatever the rules say and after "keep allowing reads outside the
-  working directories" too. The decision's source is `protected`.
-- **The sandbox hides them** from every sandboxed command, wherever the
-  daemon's data directory is. **This is the control.**
-- **These always ask**, in every mode including `bypassPermissions`
-  (`dontAsk` refuses), and the auto mode classifier does not answer
-  for them. Only an allow rule naming that exact command lifts the
-  prompt.
-  - A shell command with a word that resolves to one of these files,
-    following the command's own `cd`s (a bare `cd` goes home), links,
-    `~` and `$HOME`, and globs (`cat ~/.sxh/cred*`); text that names
-    the folder and the file together (`.sxh/credentials.json`, also in
-    quoted code); a word built at run time that ends in one of their
-    names (`cat $(echo ~/.sx)h/credentials.json`). A file of the same
-    name elsewhere does not count: `cat credentials.json` in a project,
-    `--key-file=credentials.json`, `~/.claude/.credentials.json`.
-  - A `cd` or `pushd` into their folder; the folder completed at run
-    time (`~/.sxh/$f`) or kept in a variable; `ln` making a link to the
-    folder or a file.
-  - A recursive reader (`grep -r`, `rg`, `tar`, `cp -r`, `rsync`, ...)
-    of a folder that holds them.
-  - Every `security find-generic-password`, `find-internet-password`,
-    `dump-keychain` or `export`, and every `secret-tool lookup` or
-    `search`, unless the call names its service as a plain word that
-    does not start with `sxh-`; such calls reached through `bash -c`,
-    `xargs` or variables always ask. `security` and `secret-tool` count
-    only as command words (`cd src/security && export X=1` does not
-    ask).
-  - A Grep whose folder holds them.
+- **A write is refused** in every mode, `bypassPermissions` included,
+  with the reason `sxh keeps the API keys `sxh auth set` stored here;
+  tools cannot write them` (`sxh keeps its sign-in tokens here; tools
+  cannot write them` for `.credentials.json`). The decision's source is
+  `protected`.
+- **A read is an ordinary read** outside the working directories: it
+  asks in `default`, `acceptEdits` and `plan`, the classifier decides in
+  `auto`, `dontAsk` refuses it and `bypassPermissions` runs it. A shell
+  command is not inspected for a possible key read (`cat
+  ~/.sxh/credentials.json`, `security find-generic-password`,
+  `secret-tool lookup`): it gets the ordinary Bash handling.
+- **The sandbox leaves them readable** (read-only), as Claude Code's
+  sandbox leaves its credentials file readable unless
+  `sandbox.credentials.files` names it; name them there to hide them
+  ([sandbox](protocol/sandbox.md)).
 
-  The prompt of these is graded as the command itself: a possible read
-  of a key is not "High risk: this command can destroy data or change
-  protected files" (that line stays for writes to protected paths and
-  removals of critical paths, also when one comes with a key read).
-
-**What does not ask (OWN-066).** Ordinary skill and plugin use below the
-folder gets only the ordinary Bash handling, as in Claude Code (which
-has no such guard): a folder spelling that goes on into a subfolder,
-a complete path component followed by `/` (`~/.sxh/skills/x/...`,
-`~/.sxh/plugins/...`, `~/.sxh/projects/...`), is not the key folder.
-So `SK=~/.sxh/skills/x && node $SK/scripts/start.mjs`,
-`node ~/.sxh/skills/x/scripts/a.mjs`, `cd ~/.sxh/skills/x && node
-scripts/a.mjs`, `ls ~/.sxh/skills`, `grep -r foo ~/.sxh/skills/x`,
-`bash $SKILL_DIR/run.sh` and `P=~/.sxh/plugins/...; node $P/x.js` run
-without an API-key prompt, in every mode. A subfolder spelling still
-asks when the command could climb back out of it: a `..` component,
-`dirname`, or a `${var…}` expansion with an operator (`${D%skills/}`)
-anywhere in the command (`SK=~/.sxh/skills/x; cat
-$SK/../../credentials.json`, `cd $SK/../.. && cat credentials.json`).
-
-**The shell check is best effort.** It reads the command's text, and a
-command can always hide a path from such a reading (a script, a
-variable filled from a file, a program that builds the name). It stops
-mistakes and plain attempts; the sandbox's hiding of the files is what
-keeps a sandboxed command from them. Without the sandbox, a command the
-user approves runs with the user's rights.
+So ordinary skill and plugin use is never asked about as a key read: a
+skill's bundled script (`SK=~/.sxh/skills/x && node
+$SK/scripts/start.mjs`) gets Claude Code's ordinary Bash prompt, with no
+"High risk" line, in every mode (OWN-066; live captures in
+`docs/cc-parity/captures/permission-modes/`).
 
 ## Authorization boundaries
 
