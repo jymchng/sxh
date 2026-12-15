@@ -718,6 +718,11 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 		return evaluateMCPSkill(q, rs, set, finish)
 	}
 
+	// Code Mode's REPL call (codemode.go).
+	if q.Tool == ReplTool {
+		return evaluateRepl(q, rs, set, finish)
+	}
+
 	// 2. plan mode. A file edit of a protected path asks first, as
 	// Claude Code 2.1.346's safety check comes before its plan-mode
 	// refusal (the classifier answers it when plan mode runs auto
