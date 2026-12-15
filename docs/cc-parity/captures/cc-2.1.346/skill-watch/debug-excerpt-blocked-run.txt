@@ -1,0 +1,60 @@
+2026-12-15T06:06:07.094Z [DEBUG] Loading skills from: managed=/etc/claude-code/.claude/skills, user=/tmp/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/probe/home/.claude/skills, project=[/tmp/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/probe/ws/.claude/skills, /home/uuuuuuuuu/.claude/skills]
+2026-12-15T06:06:07.096Z [DEBUG] [skills] skipping reserved dir name 'synced' under /home/uuuuuuuuu/.claude/skills: 'synced' is the sync-owned root
+2026-12-15T06:06:07.112Z [DEBUG] getPluginSkills: Processing 10 enabled plugins
+2026-12-15T06:06:07.112Z [DEBUG] Checking plugin cc-plugin-agents-md: skillsPath=none, skillsPaths=0 paths
+2026-12-15T06:06:07.112Z [DEBUG] Checking plugin cc-plugin-privacy: skillsPath=none, skillsPaths=0 paths
+2026-12-15T06:06:07.112Z [DEBUG] Checking plugin cc-plugin-plugin-authoring: skillsPath=none, skillsPaths=0 paths
+2026-12-15T06:06:07.112Z [DEBUG] Checking plugin cc-plugin-tips: skillsPath=none, skillsPaths=0 paths
+2026-12-15T06:06:07.112Z [DEBUG] Checking plugin cc-plugin-diff: skillsPath=none, skillsPaths=0 paths
+2026-12-15T06:06:07.112Z [DEBUG] Checking plugin cc-plugin-promos: skillsPath=none, skillsPaths=0 paths
+2026-12-15T06:06:07.112Z [DEBUG] Checking plugin cc-plugin-title-mark: skillsPath=none, skillsPaths=0 paths
+2026-12-15T06:06:07.112Z [DEBUG] Checking plugin cc-plugin-terminal-progress: skillsPath=none, skillsPaths=0 paths
+2026-12-15T06:06:07.112Z [DEBUG] Checking plugin cc-plugin-example-prompts: skillsPath=none, skillsPaths=0 paths
+2026-12-15T06:06:07.112Z [DEBUG] Checking plugin cc-plugin-verbs: skillsPath=none, skillsPaths=0 paths
+2026-12-15T06:06:07.113Z [DEBUG] Total plugin skills loaded: 0 (0 duplicate/user-owned entries skipped)
+2026-12-15T06:06:07.115Z [DEBUG] [skills] 1 conditional skills stored (activated when matching files are touched)
+2026-12-15T06:06:07.115Z [DEBUG] Loaded 3 unique skills (2 unconditional, 1 conditional, managed: 0, user: 1, project: 1, additional: 0, legacy commands: 1)
+2026-12-15T06:06:07.199Z [DEBUG] getSkills returning: 2 skill dir commands, 0 plugin skills, 32 bundled skills, 1 builtin plugin skills
+2026-12-15T06:06:07.219Z [DEBUG] hooks module cc-plugin-plugin-authoring@builtin loaded (native, environment 2, tier builtin); events: skill.prompt,tool.check,tool.call
+2026-12-15T06:06:07.699Z [DEBUG] [jobStateNameSync] watch skipped: Error: ENOENT: no such file or directory, watch '/tmp/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/probe/home/.claude/jobs/698e9259'
+2026-12-15T06:06:07.910Z [DEBUG] Watching for changes in skill/command directories: /tmp/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/probe/home/.claude/skills, /tmp/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/probe/home/.claude/commands, /tmp/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/probe/ws/.claude/skills...
+2026-12-15T06:06:07.912Z [DEBUG] Failed to stat directory /etc/claude-code/.claude/skills: ENOENT: no such file or directory, stat '/etc/claude-code/.claude/skills'
+2026-12-15T06:06:08.314Z [DEBUG] [fs.watch probe] verdict: delivers
+2026-12-15T06:06:18.002Z [DEBUG] Detected skill change: /tmp/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/probe/home/.claude/skills/delta/SKILL.md
+2026-12-15T06:06:18.325Z [DEBUG] ConfigChange:skills [cat >> /tmp/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/probe/cc-hook.log; echo >> /tmp/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/probe/cc-hook.log; echo 'no skill edits' >&2; exit 2] completed with status 2
+2026-12-15T06:06:18.326Z [DEBUG] ConfigChange hook blocked skill reload (1 paths)
+2026-12-15T06:06:28.101Z [DEBUG] getPluginSkills: Processing 10 enabled plugins
+2026-12-15T06:06:28.101Z [DEBUG] Checking plugin cc-plugin-agents-md: skillsPath=none, skillsPaths=0 paths
+2026-12-15T06:06:28.101Z [DEBUG] Checking plugin cc-plugin-privacy: skillsPath=none, skillsPaths=0 paths
+2026-12-15T06:06:28.101Z [DEBUG] Checking plugin cc-plugin-plugin-authoring: skillsPath=none, skillsPaths=0 paths
+2026-12-15T06:06:28.101Z [DEBUG] Checking plugin cc-plugin-tips: skillsPath=none, skillsPaths=0 paths
+2026-12-15T06:06:28.101Z [DEBUG] Checking plugin cc-plugin-diff: skillsPath=none, skillsPaths=0 paths
+2026-12-15T06:06:28.101Z [DEBUG] Checking plugin cc-plugin-promos: skillsPath=none, skillsPaths=0 paths
+2026-12-15T06:06:28.101Z [DEBUG] Checking plugin cc-plugin-title-mark: skillsPath=none, skillsPaths=0 paths
+2026-12-15T06:06:28.101Z [DEBUG] Checking plugin cc-plugin-terminal-progress: skillsPath=none, skillsPaths=0 paths
+2026-12-15T06:06:28.101Z [DEBUG] Checking plugin cc-plugin-example-prompts: skillsPath=none, skillsPaths=0 paths
+2026-12-15T06:06:28.101Z [DEBUG] Checking plugin cc-plugin-verbs: skillsPath=none, skillsPaths=0 paths
+2026-12-15T06:06:28.103Z [DEBUG] Loading skills from: managed=/etc/claude-code/.claude/skills, user=/tmp/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/probe/home/.claude/skills, project=[/tmp/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/probe/ws/.claude/skills, /home/uuuuuuuuu/.claude/skills]
+2026-12-15T06:06:28.104Z [DEBUG] Total plugin skills loaded: 0 (0 duplicate/user-owned entries skipped)
+2026-12-15T06:06:28.104Z [DEBUG] [skills] skipping reserved dir name 'synced' under /home/uuuuuuuuu/.claude/skills: 'synced' is the sync-owned root
+2026-12-15T06:06:28.190Z [DEBUG] [skills] 1 conditional skills stored (activated when matching files are touched)
+2026-12-15T06:06:28.190Z [DEBUG] Loaded 4 unique skills (3 unconditional, 1 conditional, managed: 0, user: 2, project: 1, additional: 0, legacy commands: 1)
+2026-12-15T06:06:28.191Z [DEBUG] getSkills returning: 3 skill dir commands, 0 plugin skills, 32 bundled skills, 1 builtin plugin skills
+2026-12-15T06:06:28.198Z [DEBUG] getPluginSkills: Processing 10 enabled plugins
+2026-12-15T06:06:28.198Z [DEBUG] Checking plugin cc-plugin-agents-md: skillsPath=none, skillsPaths=0 paths
+2026-12-15T06:06:28.198Z [DEBUG] Checking plugin cc-plugin-privacy: skillsPath=none, skillsPaths=0 paths
+2026-12-15T06:06:28.198Z [DEBUG] Checking plugin cc-plugin-plugin-authoring: skillsPath=none, skillsPaths=0 paths
+2026-12-15T06:06:28.198Z [DEBUG] Checking plugin cc-plugin-tips: skillsPath=none, skillsPaths=0 paths
+2026-12-15T06:06:28.198Z [DEBUG] Checking plugin cc-plugin-diff: skillsPath=none, skillsPaths=0 paths
+2026-12-15T06:06:28.198Z [DEBUG] Checking plugin cc-plugin-promos: skillsPath=none, skillsPaths=0 paths
+2026-12-15T06:06:28.198Z [DEBUG] Checking plugin cc-plugin-title-mark: skillsPath=none, skillsPaths=0 paths
+2026-12-15T06:06:28.198Z [DEBUG] Checking plugin cc-plugin-terminal-progress: skillsPath=none, skillsPaths=0 paths
+2026-12-15T06:06:28.198Z [DEBUG] Checking plugin cc-plugin-example-prompts: skillsPath=none, skillsPaths=0 paths
+2026-12-15T06:06:28.199Z [DEBUG] Checking plugin cc-plugin-verbs: skillsPath=none, skillsPaths=0 paths
+2026-12-15T06:06:28.209Z [DEBUG] Loading skills from: managed=/etc/claude-code/.claude/skills, user=/tmp/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/probe/home/.claude/skills, project=[/tmp/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/probe/ws/.claude/skills, /home/uuuuuuuuu/.claude/skills]
+2026-12-15T06:06:28.209Z [DEBUG] Total plugin skills loaded: 0 (0 duplicate/user-owned entries skipped)
+2026-12-15T06:06:28.209Z [DEBUG] [skills] skipping reserved dir name 'synced' under /home/uuuuuuuuu/.claude/skills: 'synced' is the sync-owned root
+2026-12-15T06:06:28.315Z [DEBUG] [skills] 1 conditional skills stored (activated when matching files are touched)
+2026-12-15T06:06:28.316Z [DEBUG] Loaded 4 unique skills (3 unconditional, 1 conditional, managed: 0, user: 2, project: 1, additional: 0, legacy commands: 1)
+2026-12-15T06:06:28.316Z [DEBUG] getSkills returning: 3 skill dir commands, 0 plugin skills, 32 bundled skills, 1 builtin plugin skills
+2026-12-15T06:06:28.393Z [DEBUG] Failed to stat directory /etc/claude-code/.claude/skills: ENOENT: no such file or directory, stat '/etc/claude-code/.claude/skills'

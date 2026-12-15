@@ -200,7 +200,10 @@ How a skill is used:
    not the body: the model gets the command and, after it, the body.
 
 Skills are reloaded with `/reload-skills` (`extensions.reload`); the daemon
-also rescans on its own within a few seconds of a change.
+also watches the skill and command folders and reloads about a second after
+a change, telling the sessions (`extensions.reloaded`, reason
+`files_changed`) so the `/` menu follows at once; a `ConfigChange` hook of
+matcher `skills` may block that reload (see [docs/adding-skills.md](adding-skills.md)).
 
 ## Hooks
 

@@ -1,0 +1,40 @@
+
+ ▐▛███▛█   Claude Code v2.1.346
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /tmp/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/probe/ws
+
+▎ Debug mode enabled · logging to /tmp/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/probe/debug.log
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    /model                      Switch model (currently Opus 5.5)
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ /del
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

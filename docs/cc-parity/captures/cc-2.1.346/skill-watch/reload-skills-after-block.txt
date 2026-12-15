@@ -1,0 +1,40 @@
+
+ ▐▛███▛█   Claude Code v2.1.346
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /tmp/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/probe/ws
+
+▎ Debug mode enabled · logging to /tmp/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/probe/debug.log
+
+❯ /reload-skills
+  ⎿  Reloaded skills: 16 skills available (1 added).
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ❯ /delta                      Delta while blocked (user)
+    /model                      Switch model (currently Opus 5.5)
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ /del
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
