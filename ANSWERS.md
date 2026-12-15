@@ -3,6 +3,16 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-15 (does Claude Code really watch all those folders?)
+
+**Owner:** You sure Claude Code does this? (about "it now watches the skill and command folders (user, project, parent, nested, --add-dir and managed), as Claude Code 2.1.346 does")
+
+- **Partly wrong.** Claude Code does watch skill folders and reloads them live (seen live in 2.1.346: a new skill reached the open `/` menu in about 3 s). The folder list I gave was sxh's, not Claude Code's.
+- **What Claude Code watches** (2.1.337 `me()`, re-read in the bundle): only folders that already exist. These are the user's `skills` (and its synced subfolder), the user's `commands`, the project's `.claude/skills` (in a worktree without one, the main checkout's), the project's `.claude/commands`, the user's and the project's `agents`, and each `--add-dir` folder's `.claude/skills`.
+- **What it does not watch:** the managed folder, parent directories (it loads their skills, but changes there are not seen live) and nested folders.
+- **sxh v0.1.91 watches more:** it also watches the managed, parent-directory and nested folders. It doesn't watch `agents` folders, because sxh reads agent files fresh each time. The knowledge base said "matching"; it is corrected.
+- **Open (OWN-064):** narrow sxh to Claude Code's exact list, or keep the wider watch as a recorded difference.
+
 ## 2026-12-15 (fix for skills missing from the "/" menu; v0.1.91)
 
 **Owner:** Yes, can you fix this?
