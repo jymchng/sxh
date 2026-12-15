@@ -380,6 +380,11 @@ func TestSkillLocations(t *testing.T) {
 	if got := ProjectDirsUp(home); len(got) != 0 {
 		t.Fatalf("ProjectDirsUp of the home folder = %v", got)
 	}
+	// An automount root is passed over (Claude Code's H2).
+	t.Setenv("CLAUDE_CODE_AUTOMOUNT_ROOTS", filepath.Join(home, "a"))
+	if got, want := ProjectDirsUp(outside), []string{outside}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("ProjectDirsUp past an automount root = %v, want %v", got, want)
+	}
 	roots := ProjectSkillRoots(ws)
 	skills, problems := DiscoverSkills(roots)
 	var names []string

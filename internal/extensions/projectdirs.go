@@ -3,7 +3,10 @@ package extensions
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+
+	"github.com/sxh-io/sxh/internal/envx"
 )
 
 // Where a session's project skills, commands and agents come from, as
@@ -14,7 +17,9 @@ import (
 //     above it, up to the root of its git repository (the nearest folder
 //     holding a .git folder or file: a linked worktree's own root), and
 //     never the home folder or a folder above it; outside a repository up
-//     to the home folder (excluded) or the file system root;
+//     to the home folder (excluded) or the file system root; an automount
+//     root (CLAUDE_CODE_AUTOMOUNT_ROOTS, a Linux autofs map root such as
+//     /net) is skipped (`H2`);
 //   - in a linked git worktree whose own <worktree>/.claude/<kind> does
 //     not exist, the main checkout's <main>/.claude/<kind> after them
 //     (`O9r`, for skills, commands, agents and the other markdown
@@ -39,12 +44,15 @@ func ProjectDirsUp(workspace string) []string {
 		home = filepath.Clean(h)
 	}
 	root := GitRoot(workspace)
+	mounts := automountRoots()
 	var out []string
 	for dir := workspace; ; {
 		if dir == home {
 			break
 		}
-		out = append(out, dir)
+		if !slices.Contains(mounts, dir) && !autofsMapRoot(dir) {
+			out = append(out, dir)
+		}
 		if root != "" && dir == root {
 			break
 		}
@@ -53,6 +61,18 @@ func ProjectDirsUp(workspace string) []string {
 			break
 		}
 		dir = parent
+	}
+	return out
+}
+
+// automountRoots are the folders of CLAUDE_CODE_AUTOMOUNT_ROOTS
+// (SXH_AUTOMOUNT_ROOTS), separated as PATH, absolute ones only.
+func automountRoots() []string {
+	var out []string
+	for _, d := range filepath.SplitList(envx.Get("CLAUDE_CODE_AUTOMOUNT_ROOTS")) {
+		if filepath.IsAbs(d) {
+			out = append(out, filepath.Clean(d))
+		}
 	}
 	return out
 }
