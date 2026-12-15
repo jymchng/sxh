@@ -194,3 +194,46 @@ func TestCodeModeBackgroundLane(t *testing.T) {
 		term.Checkpoint("dispatched")
 	})
 }
+
+// CODEMODE-09: an ask rule on REPL asks before the script runs; the
+// prompt shows the script's description, not its code.
+func TestCodeModeAskRuleOnRepl(t *testing.T) {
+	atSizes(t, []size{normal}, func(t *testing.T, sz size) {
+		if !harness.FakeScriptsSupported() {
+			t.Skip("this checkout's fake provider has no JSON scripts")
+		}
+		f := newFixture(t, harness.DaemonOptions{Provider: harness.FakeScript(codeModeScript),
+			UserSettings: map[string]any{"permissions": map[string]any{"ask": []string{"REPL"}}, "sxhTui": map[string]any{"motion": "off"}, "theme": "dark"}})
+		f.env = append(f.env, "SXH_EXPERIMENTAL_CODE_MODE=1")
+		term := f.open(sz)
+		term.WaitFor("Yes, turn on Code Mode")
+		term.Send(harness.KeyEnter)
+		f.ready(term)
+		submit(term, "e2e ask")
+		s := term.WaitFor(harness.All("Count the files", "Do you want to proceed?"))
+		term.Checkpoint("repl-prompt")
+		if s.ContainsFlat("1 + 1") {
+			t.Fatalf("the prompt shows the code:\n%s", s.Framed())
+		}
+		term.Send(harness.KeyEnter)
+		term.WaitFor("Ask-done-marker.")
+	})
+}
+
+// CODEMODE-12: Esc while a script waits stops it; the turn reads as
+// interrupted and the model does not go on.
+func TestCodeModeEscStopsScript(t *testing.T) {
+	atSizes(t, []size{normal}, func(t *testing.T, sz size) {
+		_, term := codeModeFixture(t, sz)
+		submit(term, "e2e esc")
+		term.WaitFor(harness.All("Waiting.", hintInterrupt))
+		term.Send(harness.KeyEsc)
+		s := term.WaitFor("Interrupted")
+		term.Checkpoint("esc")
+		waitIdle(term)
+		if s := term.WaitStable(); s.ContainsFlat("Esc-continued-marker.") {
+			t.Fatalf("the model went on:\n%s", s.Framed())
+		}
+		_ = s
+	})
+}

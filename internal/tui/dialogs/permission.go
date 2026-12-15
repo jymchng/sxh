@@ -3,6 +3,7 @@ package dialogs
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/codemode"
 	"net/url"
 	"path/filepath"
 	"sort"
@@ -708,11 +709,13 @@ func (p *Permission) View(env Env, w, h int) []string {
 	} else if s := strings.TrimSpace(a.Summary); sp.intent == "" && s != "" && s != strings.TrimSpace(sp.subject) && !sp.ownReason && !sp.noSummary {
 		head = append(head, Indent(term.Sanitize(s, term.Prose), w, 1)...)
 	}
-	if !sp.hostLine {
+	if !sp.hostLine && !sp.noBox {
 		head = append(head, Dashed(env, w))
 	}
 	hidden := term.HiddenChars(sp.subject)
 	switch {
+	case sp.noBox:
+		subj = append(subj, "")
 	case sp.hostLine:
 		subj = append(subj, " "+th.Render(theme.Subtle, "Host:")+" "+term.Truncate(term.Sanitize(sp.subject, term.Inline), max1(w-8)))
 	case p.editing:
@@ -755,7 +758,7 @@ func (p *Permission) View(env Env, w, h int) []string {
 			}
 		}
 	}
-	if !sp.hostLine {
+	if !sp.hostLine && !sp.noBox {
 		body = append(body, Dashed(env, w))
 	}
 	if len(hidden) > 0 {
@@ -1100,6 +1103,9 @@ type spec struct {
 	// shellBox: the subject is a Bash command, laid out as Claude Code
 	// 2.1.346's (shellSubjectLines).
 	shellBox bool
+	// noBox: no subject between dashed rules (Code Mode's REPL prompt
+	// shows no code).
+	noBox bool
 }
 
 // The sandbox proxy's question about a host (the daemon's
@@ -1170,6 +1176,16 @@ func describe(a *state.Approval, args json.RawMessage) spec {
 	case "Write":
 		return spec{title: "Create file", kind: "diff", subject: in.Content, path: path, intent: path, new: in.Content, create: true,
 			question: "Do you want to create " + base + "?", noun: "file"}
+	}
+	if a.Tool == codemode.ToolName {
+		// Code Mode (CODEMODE-09): the script's description is the line
+		// at the top, the code is not shown (ctrl+o's Code row has it);
+		// the daemon's reason is Claude Code's help text.
+		title := strings.TrimSpace(in.Description)
+		if title == "" {
+			title = "Run code"
+		}
+		return spec{title: title, ownTitle: true, noSummary: true, noBox: true, question: "Do you want to proceed?", noun: "code"}
 	}
 	if a.Tool == "Workflow" {
 		return describeWorkflow(args)

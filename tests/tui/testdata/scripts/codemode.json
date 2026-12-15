@@ -141,6 +141,58 @@
         }
       ],
       "then": "repeat_last"
+    },
+    {
+      "name": "ask",
+      "match": "^e2e ask",
+      "steps": [
+        {
+          "text": [
+            "Asking for the script."
+          ],
+          "tool_calls": [
+            {
+              "id": "call_ask",
+              "name": "REPL",
+              "args": {
+                "description": "Count the files",
+                "code": "1 + 1"
+              }
+            }
+          ]
+        },
+        {
+          "text": [
+            "Ask-done-marker."
+          ]
+        }
+      ]
+    },
+    {
+      "name": "esc",
+      "match": "^e2e esc",
+      "steps": [
+        {
+          "text": [
+            "Waiting."
+          ],
+          "tool_calls": [
+            {
+              "id": "call_esc",
+              "name": "REPL",
+              "args": {
+                "description": "Wait a long time",
+                "code": "await sleep(60000)\n'late'"
+              }
+            }
+          ]
+        },
+        {
+          "text": [
+            "Esc-continued-marker."
+          ]
+        }
+      ]
     }
   ],
   "on_exhausted": "echo"
