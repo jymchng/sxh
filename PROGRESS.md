@@ -4,11 +4,15 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
-## 2026-12-15 07:05 CET — OWN-063 in flight (skills missing from the / menu)
+## 2026-12-15 — OWN-063 merged; v0.1.91 in release
 
-- Owner report: a skill listed in `/skills` can be missing from the `/` menu. Cause: the TUI fetches `commands.list` for the menu only at start-up, `/clear` and `/add-dir`. It never fetches again on `extensions.reloaded` or on skill file changes, and the daemon has no skill/command folder watcher. Answer in ANSWERS.md.
-- In flight: `worktree-agent-skillmenu`. Started on Fable, which hit its limit at once (resets Dec 19) with no changes; relaunched on Opus 5.5 per CLAUDE.md. Scope: daemon watcher plus `extensions.reloaded` reason `files_changed`, TUI menu refetch and retry, docs, knowledge base, unit and e2e tests.
-- Next: review, merge into dev, version 0.1.91, main ci, tag, release.
+- Merged `worktree-agent-skillmenu` (5 commits, merge 9646a389) into dev. Fable hit its limit at once (resets Dec 19); the work ran on Opus 5.5.
+- Daemon: new skill and command folder watcher (`internal/extensions/module/skills_watch.go`; fsnotify, poll fallback, 300 ms debounce, ConfigChange hooks with blocking honoured). It sends `extensions.reloaded` with reason `files_changed`, and `skills_activated` when a `paths:` skill joins. `paths:` skills stay out of the `/` menu until activated, as in Claude Code. Nested skill folders are withheld once the sandbox has been on (`nested_withheld`). New feature `skill_watch`.
+- TUI: the `/` menu fetches `commands.list` again on `extensions.reloaded` and when `/skills` loads it. Older replies are dropped, and failed fetches are retried with backoff.
+- Findings: docs/cc-parity/knowledge/07-skills-and-plugins.md, plus captures in docs/cc-parity/captures/cc-2.1.346/skill-watch/ (scrubbed, checked).
+- Merge checks: gofmt clean, build and vet pass. The changed tests pass: module skill-watch tests, tui/app menu and skills tests, dialogs/skills, extensions, pkg/client boundary tests, and e2e TestSkillOnDiskJoinsTheMenu and TestReloadSkillsFillsTheMenu.
+- Watch in ci: the agent saw TestMonitorHooksAsShell fail once (untouched area; it passed 8/8 on rerun) and a `-race` report at module.go:278 that predates this branch (73a3926d).
+- Machine: /tmp (12 GB tmpfs) was full and the linker failed; builds now use GOTMPDIR in the job folder.
 
 ## 2026-12-14 — v0.1.90 released
 

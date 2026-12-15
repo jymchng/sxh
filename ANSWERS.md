@@ -3,6 +3,13 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-15 (fix for skills missing from the "/" menu; v0.1.91)
+
+**Owner:** Yes, can you fix this?
+
+- Fixed in v0.1.91 (OWN-063). The daemon now watches skill and command folders and tells clients when they change, and the `/` menu fetches its list again. A skill added, edited or removed while sxh runs, or after `/reload-skills`, `/reload-plugins` or a plugin change, now shows in the menu without a restart, as in Claude Code.
+- As in Claude Code, a skill with `paths:` joins the menu only once a matching file is in play. After the Bash sandbox has been on, skills in nested folders wait for a restart.
+
 ## 2026-12-15 06:52 CET (local skills; skills missing from the "/" menu)
 
 **Owner:** Does sxh support local skills, e.g. `./.sxh/skills`? A user or project skill can show in `/skills` but be missing from the `/` command menu.
