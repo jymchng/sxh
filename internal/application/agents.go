@@ -523,6 +523,10 @@ func (m *AgentsModule) trusted(ctx context.Context, root string) bool {
 	return m.s.cfg.Agents.TrustProjectDefinitions
 }
 
+// UserDir is the user's agents folder (Claude Code's
+// <config>/agents), which the skill watcher watches.
+func (m *AgentsModule) UserDir() string { return m.userDir() }
+
 func (m *AgentsModule) userDir() string {
 	if d := m.s.cfg.Agents.UserDir; d != "" {
 		return d
