@@ -19,7 +19,7 @@ the status in the same commit as the work that changes it.
 
 | ID | Date | Instruction | Status | Where |
 |---|---|---|---|---|
-| OWN-064 | 2026-12-15 | "You sure Claude Code does this?": the skill watcher folders. sxh watches managed, parent and nested folders that Claude Code does not. Owner to choose: match exactly or record the difference. Also: Claude Code's main-checkout fallback for `.claude/skills` in a git worktree, which sxh likely lacks. | open | ANSWERS.md |
+| OWN-064 | 2026-12-15 | "You sure Claude Code does this?": the skill watcher folders. sxh watches managed, parent and nested folders that Claude Code does not. Owner to choose: match exactly or record the difference. Also: Claude Code's main-checkout fallback for `.claude/skills` in a git worktree, which sxh likely lacks. Owner: match Claude Code exactly and release. | in progress | worktree-agent-skillwatch2 |
 | OWN-063 | 2026-12-15 | Fix: a user or project skill shows in `/skills` but is missing from the `/` command menu. Refresh the menu live, as Claude Code does. | done | v0.1.91 (9646a389) |
 | OWN-062 | 2026-12-14 | /config "Always deliver in this session": Claude Code's rule, listed only while "Messages from your other sessions" is at its default. | done | config346 (8532690e) |
 | OWN-061 | 2026-12-14 | A `/reload-plugins` held back to protect the prompt cache changes nothing until it is released, as Claude Code does (sxh applied skills, commands, agents and hooks at once). | done | W3-E (b6a4f65e) |
