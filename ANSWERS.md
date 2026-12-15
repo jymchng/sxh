@@ -3,6 +3,11 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-15 (v0.1.94 released: Code Mode)
+
+- v0.1.94 is out with Code Mode (OWN-067): https://github.com/jymchng/sxh/releases/tag/v0.1.94 (10 files). Its first main ci failed on a test race unrelated to Code Mode (TestConfigChangeSkillsSource); the fix passed ci on its first attempt before tagging.
+- OWN-068 (subagent block, best guess) is on dev; OWN-069 (blank row above the skills row) is in progress; both go into v0.1.95.
+
 ## 2026-12-15 (delete unused or stale worktrees)
 
 **Owner:** delete unused worktree or stale worktree

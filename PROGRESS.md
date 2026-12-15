@@ -4,6 +4,13 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-15 — v0.1.94 released (OWN-067 Code Mode)
+
+- First main ci (49605649782, fb2e90d6) failed in shard 1: TestConfigChangeSkillsSource wrote a skill before the skill watcher's first look (a test race from v0.1.92). Fixed in 0d25ae4e (the test writes again until the watcher reports); ci 49608620871 passed on its first attempt; tag v0.1.94 on 0d25ae4e; release run 49612510991 passed with 10 assets.
+- Owner confirmed Code Mode decisions O1–O7. OWN-068 (subagent "what they were answering" block, inferred) merged into dev, ships in v0.1.95.
+- In flight: OWN-069 (no blank row above `⎿  N skills available`), `worktree-agent-skillrowgap`.
+- Cleanup: 86 merged local `worktree-agent-*` branches deleted; 11 unmerged, pushed branches kept.
+
 ## 2026-12-15 — OWN-067 Code Mode merged (v0.1.94)
 
 - Merged `worktree-agent-codemode` (18 commits, merge ec2031ad, Opus 5.5 because Fable is rate-limited until Dec 19): CODEMODE-01..15. The switch and opt-in; the REPL tool on a goja VM per session; inner calls through the model's tool path with permissions and hooks under their own names; auto-mode script review; Code row in ctrl+o; background lane with Poll and /tasks; resume, fork and subagents; protocol `session.code_mode*` and feature `code_mode`.
