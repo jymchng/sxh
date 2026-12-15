@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/sxh-io/sxh/internal/ccprompt"
+	"github.com/sxh-io/sxh/internal/extensions"
 	"github.com/sxh-io/sxh/internal/frontyaml"
 	"github.com/sxh-io/sxh/internal/sxhhome"
 	"os"
@@ -82,6 +83,9 @@ type Locations struct {
 	ManagedDir string
 	// Builtins are the switches of the built-in agents.
 	Builtins Builtins
+	// NoWorktreeFallback leaves out the main checkout's agents in a
+	// linked git worktree (a project configuration root is in use).
+	NoWorktreeFallback bool
 }
 
 // ManagedAgentsDir returns the managed agents directory of a managed
@@ -116,15 +120,20 @@ func Discover(loc Locations) Set {
 		set.Diagnostics = append(set.Diagnostics, diags...)
 	}
 	if loc.WorkspaceRoot != "" {
-		for _, rel := range ProjectDirs {
-			dir := filepath.Join(loc.WorkspaceRoot, rel)
+		// Claude Code 2.1.337 reads the project agents as its skills and
+		// commands: from the workspace up to its repository root (never
+		// the home folder), then, in a linked git worktree without its
+		// own .claude/agents, the main checkout's (extensions.
+		// ProjectKindDirs).
+		for _, pd := range extensions.ProjectKindDirs(loc.WorkspaceRoot, "agents", !loc.NoWorktreeFallback) {
+			dir := pd.Dir
 			if !loc.Trusted {
 				if hasAgentFiles(dir) {
 					set.ProjectSkipped = true
 				}
 				continue
 			}
-			defs, diags := loadDir(dir, SourceProject, loc.WorkspaceRoot)
+			defs, diags := loadDir(dir, SourceProject, filepath.Dir(filepath.Dir(dir)))
 			ordered = append(ordered, defs...)
 			set.Diagnostics = append(set.Diagnostics, diags...)
 		}

@@ -369,8 +369,16 @@ func TestSkillLocations(t *testing.T) {
 	if got, want := ProjectDirsUp(ws), []string{ws, filepath.Join(repo, "apps"), repo}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("ProjectDirsUp = %v, want %v", got, want)
 	}
-	if got := ProjectDirsUp(t.TempDir()); len(got) != 1 {
-		t.Fatalf("ProjectDirsUp outside a repository = %v", got)
+	// Outside a repository: up to the home folder, never it (Claude
+	// Code's getProjectDirsUpToHome).
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	outside := filepath.Join(home, "a", "b")
+	if got, want := ProjectDirsUp(outside), []string{outside, filepath.Join(home, "a")}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("ProjectDirsUp outside a repository = %v, want %v", got, want)
+	}
+	if got := ProjectDirsUp(home); len(got) != 0 {
+		t.Fatalf("ProjectDirsUp of the home folder = %v", got)
 	}
 	roots := ProjectSkillRoots(ws)
 	skills, problems := DiscoverSkills(roots)
@@ -446,5 +454,65 @@ func TestSkillCompatibilityKey(t *testing.T) {
 	}
 	if got := by["long"].Compatibility; len(got) != MaxCompatibilityChars {
 		t.Fatalf("long compatibility has %d characters", len(got))
+	}
+}
+
+// TestWorktreeFallbackDirs: in a linked git worktree whose root has no
+// .claude/skills of its own, the main checkout's is read after the
+// worktree's folders (Claude Code 2.1.337 O9r, seen live in 2.1.346:
+// "Loading skills from: … project=[<main>/.claude/skills]"); a folder
+// of its own, or a plain repository, has no fallback.
+func TestWorktreeFallbackDirs(t *testing.T) {
+	main := t.TempDir()
+	wt := filepath.Join(t.TempDir(), "wt")
+	gitDir := filepath.Join(main, ".git", "worktrees", "wt")
+	write(t, filepath.Join(main, ".git", "HEAD"), "ref: refs/heads/main\n")
+	write(t, filepath.Join(gitDir, "commondir"), "../..\n")
+	write(t, filepath.Join(gitDir, "gitdir"), filepath.Join(wt, ".git")+"\n")
+	write(t, filepath.Join(wt, ".git"), "gitdir: "+gitDir+"\n")
+	write(t, filepath.Join(main, ".claude/skills/m/SKILL.md"), "---\ndescription: main\n---\nx\n")
+	sub := filepath.Join(wt, "sub")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := MainCheckout(wt); got != main {
+		t.Fatalf("MainCheckout = %q, want %q", got, main)
+	}
+	if got := MainCheckout(main); got != "" {
+		t.Fatalf("MainCheckout of the main checkout = %q", got)
+	}
+	dirs := func(ws, kind string, fallback bool) []string {
+		var out []string
+		for _, d := range ProjectKindDirs(ws, kind, fallback) {
+			out = append(out, d.Dir)
+		}
+		return out
+	}
+	want := []string{
+		filepath.Join(sub, ".sxh/skills"), filepath.Join(sub, ".claude/skills"),
+		filepath.Join(wt, ".sxh/skills"), filepath.Join(wt, ".claude/skills"),
+		filepath.Join(main, ".sxh/skills"), filepath.Join(main, ".claude/skills"),
+	}
+	if got := dirs(sub, "skills", true); !reflect.DeepEqual(got, want) {
+		t.Fatalf("ProjectKindDirs = %v, want %v", got, want)
+	}
+	if got := dirs(sub, "skills", false); !reflect.DeepEqual(got, want[:4]) {
+		t.Fatalf("ProjectKindDirs without the fallback = %v", got)
+	}
+	skills, _ := DiscoverSkills(ProjectSkillRoots(sub))
+	if len(skills) != 1 || skills[0].Name != "m" {
+		t.Fatalf("skills in the worktree = %+v", skills)
+	}
+	// The worktree's own .claude/skills (even empty) ends the fallback
+	// for .claude; .sxh keeps its own.
+	if err := os.MkdirAll(filepath.Join(wt, ".claude/skills"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := dirs(sub, "skills", true); !reflect.DeepEqual(got, want[:5]) {
+		t.Fatalf("ProjectKindDirs with the worktree's own folder = %v", got)
+	}
+	// Commands and agents fall back the same way.
+	if got := dirs(sub, "commands", true); len(got) != 6 || got[5] != filepath.Join(main, ".claude/commands") {
+		t.Fatalf("command folders = %v", got)
 	}
 }

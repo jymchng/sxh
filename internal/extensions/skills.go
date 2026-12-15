@@ -105,11 +105,17 @@ func (s Skill) Bundled() bool { return s.Scope == ScopeBundled }
 func (s Skill) EstimatedTokens() int { return (len(s.Body) + 3) / 4 }
 
 // ProjectSkillRoots lists the skill directories of a workspace in
-// precedence order.
+// precedence order (ProjectKindDirs).
 func ProjectSkillRoots(workspace string) []Root {
+	return ProjectSkillRootsOf(workspace, true)
+}
+
+// ProjectSkillRootsOf is ProjectSkillRoots; worktreeFallback false
+// leaves out the main checkout's folders.
+func ProjectSkillRootsOf(workspace string, worktreeFallback bool) []Root {
 	var out []Root
-	for _, dir := range ProjectDirsUp(workspace) {
-		out = append(out, DirSkillRoots(dir)...)
+	for _, d := range ProjectKindDirs(workspace, "skills", worktreeFallback) {
+		out = append(out, Root{Dir: d.Dir, Scope: ScopeProject, Source: d.Source})
 	}
 	return out
 }
