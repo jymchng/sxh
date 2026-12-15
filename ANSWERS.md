@@ -3,6 +3,14 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-15 06:52 CET (local skills; skills missing from the "/" menu)
+
+**Owner:** Does sxh support local skills, e.g. `./.sxh/skills`? A user or project skill can show in `/skills` but be missing from the `/` command menu.
+
+- **Local skills: yes.** `<workspace>/.sxh/skills/<name>/SKILL.md` and `.claude/skills/<name>/SKILL.md` load in a trusted workspace. So do the same folders in parent directories, in nested folders once a file there is in play, in `--add-dir` folders and in the managed folder, plus `~/.sxh/skills` (`internal/extensions/skills.go`). Untrusted workspaces, `--bare` and `extensions: off` load no project skills.
+- **Menu bug: confirmed in the code, not fixed yet.** `/skills` asks the daemon again each time it opens. The `/` menu reads `commands.list` only at start-up, after a session swap (`/clear`) and after `/add-dir` (`internal/tui/app/customcmds.go`). It does not read it again on `extensions.reloaded` (`/reload-skills`, `/reload-plugins`, plugin enable or disable) or when a skill file is added or edited. The daemon has no watcher on skill folders: it rescans lazily (3-second cache), and a rescan that finds changed skills only runs ConfigChange hooks, with no event to clients. A failed first fetch is never retried. Claude Code 2.1.346 watches skill and command folders and updates its menu live.
+- **Proposed fix:** the TUI reads the menu again on `extensions.reloaded` and after `/skills` loads. The daemon watches skill and command folders (fsnotify, polling fallback, like the FileChanged watcher), rescans, and sends `extensions.reloaded` (reason `files_changed`) when commands or skills changed. A failed first fetch is retried.
+
 ## 2026-12-14 (/config fixed; v0.1.90 released)
 
 /config now matches Claude Code 2.1.346, apart from the recorded decisions (OWN-060). Fixed:
