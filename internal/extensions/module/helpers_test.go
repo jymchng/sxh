@@ -79,6 +79,10 @@ type envOpts struct {
 	files map[string]string
 	// modules are extra application modules (e.g. processes) to run.
 	modules func() []application.Module
+	// skillWatchPoll makes the skill folder watcher poll; module gets
+	// the extensions module before it starts.
+	skillWatchPoll bool
+	module         func(*extmodule.Module)
 }
 
 // newEnv starts a daemon running only the core, the extensions module
@@ -103,6 +107,10 @@ func newEnv(t *testing.T, o envOpts) *env {
 			// developer's own.
 			ext.Home = sxhhome.At(e.user)
 			ext.ManagedMCPDir = filepath.Join(e.user, "managed")
+			ext.SkillWatchPoll = o.skillWatchPoll
+			if o.module != nil {
+				o.module(ext)
+			}
 			mods := []application.Module{ext}
 			if o.interactions {
 				mods = append(mods, &interactions.Module{})

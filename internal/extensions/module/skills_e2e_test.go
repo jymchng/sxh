@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/sxh-io/sxh/internal/config"
+	extmodule "github.com/sxh-io/sxh/internal/extensions/module"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/pkg/client"
 )
@@ -48,10 +49,11 @@ func pendingApproval(t *testing.T, e *env, sid string) client.Approval {
 }
 
 // TestSkillPaths: a skill with paths is not offered to the model (not
-// in the Skills list, not loadable) until a file matching one of its
-// globs was read in the session; the user can run it as /name at any
-// time. Skills of .claude/skills are discovered like .sxh/skills
-// (EXT-04).
+// in the Skills list, not loadable) nor to the user (not in
+// commands.list, /name unknown) until a file matching one of its globs
+// was read in the session, as Claude Code's conditional skills; the
+// session is then told (extensions.reloaded skills_activated). Skills
+// of .claude/skills are discovered like .sxh/skills (EXT-04, OWN-063).
 func TestSkillPaths(t *testing.T) {
 	t.Parallel()
 	e := fullEnv(t, map[string]string{
@@ -67,6 +69,17 @@ func TestSkillPaths(t *testing.T) {
 		t.Fatal(err)
 	}
 	sid := e.session(e.c, "admin")
+	r := watchReloads(t, e, sid)
+	listed := func(name string) bool {
+		_, ok := commandByName(t, e, sid, name)
+		return ok
+	}
+	if !listed("always") || listed("gostyle") || listed("docs") {
+		t.Fatal("commands.list before any matching file: want always only")
+	}
+	if _, err := e.c.CommandsRender(ctx, sid, "docs", ""); rpcCode(err) == 0 {
+		t.Fatal("an inactive paths skill rendered")
+	}
 
 	sk := skillMap(t, e, sid)
 	if g := sk["gostyle"]; g.Active || strings.Join(g.Paths, ",") != "**/*.go,go.mod" || g.Scope != "project" {
@@ -140,11 +153,12 @@ func TestSkillPaths(t *testing.T) {
 	if !sk["gostyle"].Active || sk["docs"].Active {
 		t.Fatalf("active flags after the read: %+v", sk)
 	}
-
-	// The user can always run a skill with paths.
-	r, err := e.c.CommandsRender(ctx, sid, "docs", "")
-	if err != nil || !strings.Contains(r.Prompt, "DOCS-BODY") {
-		t.Fatalf("render docs = %+v, %v", r, err)
+	r.want(extmodule.ReasonSkillsActivated)
+	if !listed("gostyle") || listed("docs") {
+		t.Fatal("commands.list after the read: want gostyle, not docs")
+	}
+	if g, err := e.c.CommandsRender(ctx, sid, "gostyle", ""); err != nil || !strings.Contains(g.Prompt, "GOSTYLE-BODY") {
+		t.Fatalf("render gostyle = %+v, %v", g, err)
 	}
 
 	// Another session of the workspace starts inactive.

@@ -1,0 +1,276 @@
+package extmodule_test
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/config"
+	extmodule "github.com/sxh-io/sxh/internal/extensions/module"
+	"github.com/sxh-io/sxh/pkg/client"
+)
+
+// Live skill and command reload (OWN-063): the daemon watches the skill
+// and command folders of a workspace with sessions and sends
+// extensions.reloaded {reason: "files_changed"} when what the session
+// lists changed, as Claude Code 2.1.346 reloads its "/" menu live.
+
+// reloadWatch reads a session's extensions.reloaded events.
+type reloadWatch struct {
+	t      *testing.T
+	stream *client.EventStream
+}
+
+func watchReloads(t *testing.T, e *env, sid string) *reloadWatch {
+	t.Helper()
+	stream, err := e.c.Subscribe(context.Background(), sid, 0, 256)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(stream.Unsubscribe)
+	return &reloadWatch{t: t, stream: stream}
+}
+
+// next waits for the next extensions.reloaded event and returns its
+// reason ("" after the timeout).
+func (r *reloadWatch) next(timeout time.Duration) string {
+	r.t.Helper()
+	deadline := time.After(timeout)
+	for {
+		select {
+		case env, ok := <-r.stream.C:
+			if !ok {
+				r.t.Fatal("stream closed")
+			}
+			if env.Type != "extensions.reloaded" {
+				continue
+			}
+			var p struct {
+				Reason string `json:"reason"`
+			}
+			_ = json.Unmarshal(env.Payload, &p)
+			return p.Reason
+		case <-deadline:
+			return ""
+		}
+	}
+}
+
+// want waits for an extensions.reloaded of a reason.
+func (r *reloadWatch) want(reason string) {
+	r.t.Helper()
+	deadline := time.Now().Add(15 * time.Second)
+	for time.Now().Before(deadline) {
+		if got := r.next(time.Until(deadline)); got == reason {
+			return
+		}
+	}
+	r.t.Fatalf("no extensions.reloaded of reason %q", reason)
+}
+
+// quiet checks that no extensions.reloaded comes for a while.
+func (r *reloadWatch) quiet(d time.Duration) {
+	r.t.Helper()
+	if got := r.next(d); got != "" {
+		r.t.Fatalf("unexpected extensions.reloaded %q", got)
+	}
+}
+
+func commandByName(t *testing.T, e *env, sid, name string) (client.CommandInfo, bool) {
+	t.Helper()
+	list, err := e.c.CommandsList(context.Background(), sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range list.Commands {
+		if c.Name == name {
+			return c, true
+		}
+	}
+	return client.CommandInfo{}, false
+}
+
+// testSkillWatch adds, edits and removes a SKILL.md and a command file
+// while a session is open: each change is told to the session before
+// anything asked for its lists, and commands.list then shows it. The
+// commands folder does not exist when the session starts.
+func testSkillWatch(t *testing.T, poll bool) {
+	e := newEnv(t, envOpts{
+		skillWatchPoll: poll,
+		files:          map[string]string{"~/skills/old/SKILL.md": "---\nname: old\ndescription: old skill\n---\nbody\n"},
+	})
+	sid := e.session(e.c, "admin")
+	r := watchReloads(t, e, sid)
+	if _, ok := commandByName(t, e, sid, "old"); !ok {
+		t.Fatal("old skill not listed")
+	}
+	// Let the watcher take its first look (the folder list is read
+	// again every second; polling compares with the first look).
+	time.Sleep(1500 * time.Millisecond)
+
+	e.write("~/skills/fresh/SKILL.md", "---\nname: fresh\ndescription: a new skill\nargument-hint: <what>\n---\nbody\n")
+	r.want(extmodule.ReasonFilesChanged)
+	if c, ok := commandByName(t, e, sid, "fresh"); !ok || c.Description != "a new skill" || c.ArgumentHint != "<what>" {
+		t.Fatalf("fresh = %+v, %v", c, ok)
+	}
+
+	e.write("~/skills/fresh/SKILL.md", "---\nname: fresh\ndescription: edited\n---\nbody\n")
+	r.want(extmodule.ReasonFilesChanged)
+	if c, _ := commandByName(t, e, sid, "fresh"); c.Description != "edited" {
+		t.Fatalf("fresh after the edit = %+v", c)
+	}
+
+	if err := os.RemoveAll(e.path("~/skills/fresh")); err != nil {
+		t.Fatal(err)
+	}
+	r.want(extmodule.ReasonFilesChanged)
+	if _, ok := commandByName(t, e, sid, "fresh"); ok {
+		t.Fatal("removed skill still listed")
+	}
+
+	// A folder created after the start: ~/commands.
+	e.write("~/commands/hello.md", "---\ndescription: say hello\n---\nHello\n")
+	r.want(extmodule.ReasonFilesChanged)
+	if c, ok := commandByName(t, e, sid, "hello"); !ok || c.Description != "say hello" {
+		t.Fatalf("hello = %+v, %v", c, ok)
+	}
+	if err := os.Remove(e.path("~/commands/hello.md")); err != nil {
+		t.Fatal(err)
+	}
+	r.want(extmodule.ReasonFilesChanged)
+	if _, ok := commandByName(t, e, sid, "hello"); ok {
+		t.Fatal("removed command still listed")
+	}
+
+	// A file that is no skill or command changes nothing.
+	e.write("~/skills/old/notes.txt", "x")
+	r.quiet(2 * time.Second)
+}
+
+func TestSkillWatchFilesChanged(t *testing.T) {
+	t.Parallel()
+	testSkillWatch(t, false)
+}
+
+// TestSkillWatchPolling: the same where file notifications cannot be had.
+func TestSkillWatchPolling(t *testing.T) {
+	t.Parallel()
+	testSkillWatch(t, true)
+}
+
+// TestSkillWatchDebounce: several files written at once are one reload:
+// one ConfigChange run (with the batch's first path) and one event.
+func TestSkillWatchDebounce(t *testing.T) {
+	t.Parallel()
+	logf := filepath.Join(t.TempDir(), "cc.jsonl")
+	e := newEnv(t, envOpts{
+		files: map[string]string{"~/skills/old/SKILL.md": "---\nname: old\ndescription: old\n---\nbody\n"},
+		configure: func(c *config.Config) {
+			c.Hooks.ConfigChange = hookList(config.HookSpec{Matcher: "skills", Command: `cat >> '` + logf + `'; echo >> '` + logf + `'`})
+		},
+	})
+	sid := e.session(e.c, "admin")
+	r := watchReloads(t, e, sid)
+	if _, err := e.c.CommandsList(context.Background(), sid); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(1500 * time.Millisecond)
+	for _, n := range []string{"a", "b", "c", "d"} {
+		e.write("~/skills/"+n+"/SKILL.md", "---\nname: "+n+"\ndescription: skill "+n+"\n---\nbody\n")
+	}
+	r.want(extmodule.ReasonFilesChanged)
+	r.quiet(2 * time.Second)
+	b, _ := os.ReadFile(logf)
+	runs := strings.Count(string(b), `"hook_event_name":"ConfigChange"`)
+	if runs != 1 || !strings.Contains(string(b), `"source":"skills"`) || !strings.Contains(string(b), "SKILL.md") {
+		t.Fatalf("ConfigChange runs = %d:\n%s", runs, b)
+	}
+	for _, n := range []string{"a", "b", "c", "d"} {
+		if _, ok := commandByName(t, e, sid, n); !ok {
+			t.Fatalf("skill %s not listed", n)
+		}
+	}
+}
+
+// TestSkillWatchConfigChangeBlocks: a ConfigChange hook that blocks a
+// skill reload keeps the skills in effect (Claude Code: "ConfigChange
+// hook blocked skill reload (N paths)"), past the snapshot's lifetime
+// too; /reload-skills (extensions.reload) loads them without asking.
+func TestSkillWatchConfigChangeBlocks(t *testing.T) {
+	t.Parallel()
+	logf := filepath.Join(t.TempDir(), "cc.jsonl")
+	e := newEnv(t, envOpts{
+		files: map[string]string{"~/skills/old/SKILL.md": "---\nname: old\ndescription: old\n---\nbody\n"},
+		configure: func(c *config.Config) {
+			c.Hooks.ConfigChange = hookList(config.HookSpec{Matcher: "skills",
+				Command: `cat >> '` + logf + `'; echo >> '` + logf + `'; echo "no skill edits" >&2; exit 2`})
+		},
+	})
+	sid := e.session(e.c, "admin")
+	r := watchReloads(t, e, sid)
+	if _, err := e.c.CommandsList(context.Background(), sid); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(1500 * time.Millisecond)
+	e.write("~/skills/delta/SKILL.md", "---\nname: delta\ndescription: while blocked\n---\nbody\n")
+	waitFor(t, "the ConfigChange hook", func() bool {
+		b, _ := os.ReadFile(logf)
+		return strings.Contains(string(b), "delta")
+	})
+	// Longer than the snapshot's lifetime (3 s): still the old list.
+	r.quiet(4 * time.Second)
+	if _, ok := commandByName(t, e, sid, "delta"); ok {
+		t.Fatal("a blocked skill reload took effect")
+	}
+	b, _ := os.ReadFile(logf)
+	if n := strings.Count(string(b), `"hook_event_name":"ConfigChange"`); n != 1 {
+		t.Fatalf("ConfigChange ran %d times:\n%s", n, b)
+	}
+	if err := e.c.Do(context.Background(), "extensions.reload", map[string]any{"session_id": sid}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := commandByName(t, e, sid, "delta"); !ok {
+		t.Fatal("extensions.reload did not load the held skill")
+	}
+	b, _ = os.ReadFile(logf)
+	if n := strings.Count(string(b), `"hook_event_name":"ConfigChange"`); n != 1 {
+		t.Fatalf("extensions.reload ran ConfigChange hooks (%d runs)", n)
+	}
+}
+
+// TestSkillWatchStops: the watcher follows a workspace while it has
+// sessions and ends with the last one, and with the daemon.
+func TestSkillWatchStops(t *testing.T) {
+	t.Parallel()
+	var ext *extmodule.Module
+	e := newEnv(t, envOpts{module: func(m *extmodule.Module) { ext = m }})
+	sid := e.session(e.c, "admin")
+	if _, err := e.c.CommandsList(context.Background(), sid); err != nil {
+		t.Fatal(err)
+	}
+	if running, n := ext.SkillWatchState(); !running || n != 1 {
+		t.Fatalf("watcher running=%v workspaces=%d", running, n)
+	}
+	if _, err := e.c.SessionArchive(context.Background(), sid, "other"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the watcher to end", func() bool {
+		running, n := ext.SkillWatchState()
+		return !running && n == 0
+	})
+	other := e.session(e.c, "admin")
+	if _, err := e.c.CommandsList(context.Background(), other); err != nil {
+		t.Fatal(err)
+	}
+	if running, _ := ext.SkillWatchState(); !running {
+		t.Fatal("watcher not started again")
+	}
+	e.d.Stop()
+	if running, _ := ext.SkillWatchState(); running {
+		t.Fatal("watcher still running after the daemon stopped")
+	}
+}

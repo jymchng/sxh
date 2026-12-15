@@ -134,6 +134,9 @@ type Module struct {
 	// value selects the user's own (none under "go test" unless
 	// SXH_CONFIG_DIR is set); tests set it before Init.
 	Home sxhhome.Layout
+	// SkillWatchPoll makes the skill folder watcher poll instead of
+	// using the system's file notifications (tests set it before Init).
+	SkillWatchPoll bool
 	// ManagedMCPDir holds managed-mcp.json. Empty means the directory of
 	// the managed settings file; tests set it before Init.
 	ManagedMCPDir string

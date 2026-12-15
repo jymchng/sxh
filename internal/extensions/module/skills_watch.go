@@ -16,6 +16,7 @@ import (
 
 	"github.com/fsnotify/fsnotify"
 
+	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/extensions"
 	"github.com/sxh-io/sxh/internal/hooks"
 	"github.com/sxh-io/sxh/internal/mcp"
@@ -58,8 +59,6 @@ var (
 	// skillWatchDepth is how many folder levels under a skills or
 	// commands folder are watched (Claude Code's chokidar depth 2).
 	skillWatchDepth = 2
-	// skillWatchForcePoll makes the watcher poll (tests).
-	skillWatchForcePoll = false
 )
 
 // skillWatcher watches the skill and command folders of the workspaces
@@ -218,7 +217,7 @@ func (m *Module) skillWatchRoots(ctx context.Context, workspace string, sids []s
 func (w *skillWatcher) loop(stop, done chan struct{}) {
 	defer close(done)
 	var fw *fsnotify.Watcher
-	if !skillWatchForcePoll {
+	if !w.m.SkillWatchPoll {
 		if f, err := fsnotify.NewWatcher(); err == nil {
 			fw = f
 		}
@@ -339,7 +338,21 @@ func (w *skillWatcher) sync(fw *fsnotify.Watcher, dirs map[string]bool) bool {
 	w.mu.Unlock()
 	want := map[string]bool{}
 	for _, it := range list {
-		roots := w.m.skillWatchRoots(context.Background(), it.name, it.sids)
+		// A session that ended (archived, completed, failed, gone)
+		// leaves; a workspace without sessions goes at the next look.
+		live := it.sids[:0]
+		for _, sid := range it.sids {
+			if sess, err := w.m.app.SessionGet(context.Background(), sid); err == nil && sess.Status != session.Archived && !sess.Closed() {
+				live = append(live, sid)
+				continue
+			}
+			w.mu.Lock()
+			if ws := w.wss[it.name]; ws != nil {
+				delete(ws.sids, sid)
+			}
+			w.mu.Unlock()
+		}
+		roots := w.m.skillWatchRoots(context.Background(), it.name, live)
 		present := map[string]bool{}
 		var appeared []string
 		w.mu.Lock()
@@ -355,7 +368,7 @@ func (w *skillWatcher) sync(fw *fsnotify.Watcher, dirs map[string]bool) bool {
 					appeared = append(appeared, r)
 				}
 				if fw != nil {
-					walkDirs(r, skillWatchDepth, func(d string) { want[d] = true })
+					walkUnder(r, r, skillWatchDepth, func(d string) { want[d] = true }, func(string) {})
 				}
 			}
 		}
@@ -391,23 +404,6 @@ func (w *skillWatcher) sync(fw *fsnotify.Watcher, dirs map[string]bool) bool {
 	return true
 }
 
-// walkDirs calls fn for root and its folders down to depth levels.
-func walkDirs(root string, depth int, fn func(string)) {
-	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil || !d.IsDir() {
-			return nil
-		}
-		if d.Name() == ".git" {
-			return filepath.SkipDir
-		}
-		fn(p)
-		if rel, _ := filepath.Rel(root, p); rel != "." && strings.Count(rel, string(filepath.Separator))+1 >= depth {
-			return filepath.SkipDir
-		}
-		return nil
-	})
-}
-
 // owners lists the workspaces whose folders hold p.
 func (w *skillWatcher) owners(p string) []string {
 	w.mu.Lock()
@@ -435,48 +431,97 @@ func relevantSkillPath(p string, dir bool) bool {
 	return dir || strings.HasSuffix(p, ".md")
 }
 
-// event handles one notification.
+// event handles one notification. As Claude Code's watcher (chokidar
+// add, change and unlink of files), a change names the .md file; a new
+// folder is watched and its files count as added.
 func (w *skillWatcher) event(fw *fsnotify.Watcher, dirs map[string]bool, ev fsnotify.Event) {
 	p := filepath.Clean(ev.Name)
 	owners := w.owners(p)
-	if len(owners) == 0 {
+	if len(owners) == 0 || !relevantSkillPath(p, true) {
 		return
 	}
 	fi, err := os.Stat(p)
-	isDir := err == nil && fi.IsDir()
-	if isDir && ev.Has(fsnotify.Create) {
-		// A new folder: watch it (as deep as its root allows).
-		root := ""
-		w.mu.Lock()
-		for _, name := range owners {
-			for _, r := range w.wss[name].roots {
-				if strings.HasPrefix(p, r+string(filepath.Separator)) && len(r) > len(root) {
+	var changed []string
+	switch {
+	case err == nil && fi.IsDir():
+		if !ev.Has(fsnotify.Create) {
+			return
+		}
+		root := w.rootOf(owners, p)
+		if root == "" {
+			return
+		}
+		walkUnder(root, p, skillWatchDepth, func(d string) {
+			if !dirs[d] && fw.Add(d) == nil {
+				dirs[d] = true
+			}
+		}, func(f string) { changed = append(changed, f) })
+	case err == nil:
+		if !relevantSkillPath(p, false) {
+			return
+		}
+		changed = []string{p}
+	default:
+		// Removed or renamed away: an .md file, or a folder (its files
+		// are gone with it).
+		delete(dirs, p)
+		if strings.HasSuffix(p, ".md") || filepath.Ext(p) == "" || w.isRoot(owners, p) {
+			changed = []string{p}
+		}
+	}
+	for _, name := range owners {
+		w.note(name, changed...)
+	}
+}
+
+// rootOf is the deepest watched folder of the workspaces holding p.
+func (w *skillWatcher) rootOf(owners []string, p string) string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	root := ""
+	for _, name := range owners {
+		if ws := w.wss[name]; ws != nil {
+			for _, r := range ws.roots {
+				if (p == r || strings.HasPrefix(p, r+string(filepath.Separator))) && len(r) > len(root) {
 					root = r
 				}
 			}
 		}
-		w.mu.Unlock()
-		if rel, err := filepath.Rel(root, p); root != "" && err == nil && strings.Count(rel, string(filepath.Separator))+1 <= skillWatchDepth {
-			walkDirs(p, skillWatchDepth-strings.Count(rel, string(filepath.Separator))-1, func(d string) {
-				if !dirs[d] && fw.Add(d) == nil {
-					dirs[d] = true
-				}
-			})
+	}
+	return root
+}
+
+func (w *skillWatcher) isRoot(owners []string, p string) bool {
+	return w.rootOf(owners, p) == p
+}
+
+// walkUnder calls dir for each folder under start (start included) that
+// lies at most depth levels under root, and file for each .md file in
+// them.
+func walkUnder(root, start string, depth int, dir, file func(string)) {
+	level := func(p string) int {
+		rel, err := filepath.Rel(root, p)
+		if err != nil || rel == "." {
+			return 0
 		}
+		return strings.Count(rel, string(filepath.Separator)) + 1
 	}
-	if !isDir && err == nil && !relevantSkillPath(p, false) {
-		return
-	}
-	if err != nil {
-		// Removed or renamed away: a folder or an .md file.
-		delete(dirs, p)
-		if !relevantSkillPath(p, filepath.Ext(p) == "") {
-			return
+	_ = filepath.WalkDir(start, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
 		}
-	}
-	for _, name := range owners {
-		w.note(name, p)
-	}
+		if d.IsDir() {
+			if d.Name() == ".git" || level(p) > depth {
+				return filepath.SkipDir
+			}
+			dir(p)
+			return nil
+		}
+		if relevantSkillPath(p, false) {
+			file(p)
+		}
+		return nil
+	})
 }
 
 // note queues changed paths of a workspace and (re)starts its debounce.
@@ -565,26 +610,7 @@ func (w *skillWatcher) poll() {
 	for _, it := range list {
 		now := map[string]fileState{}
 		for _, r := range it.roots {
-			_ = filepath.WalkDir(r, func(p string, d fs.DirEntry, err error) error {
-				if err != nil {
-					return nil
-				}
-				rel, _ := filepath.Rel(r, p)
-				level := 0
-				if rel != "." {
-					level = strings.Count(rel, string(filepath.Separator)) + 1
-				}
-				if d.IsDir() {
-					if d.Name() == ".git" || level > skillWatchDepth {
-						return filepath.SkipDir
-					}
-					return nil
-				}
-				if relevantSkillPath(p, false) {
-					now[p] = statFile(p)
-				}
-				return nil
-			})
+			walkUnder(r, r, skillWatchDepth, func(string) {}, func(f string) { now[f] = statFile(f) })
 		}
 		var changed []string
 		if it.files != nil {
