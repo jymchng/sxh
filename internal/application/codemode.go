@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -82,16 +83,98 @@ type codeModeModule struct {
 	// pending are the background scripts whose outcome the model has
 	// not read yet, by session.
 	pending map[string]map[int]bool
+	// closing: the daemon stops; scripts it ends are left to the next
+	// daemon's lost events.
+	closing bool
 
 	engineOnce sync.Once
 	engineErr  error
 }
 
-func (*codeModeModule) Name() string                  { return CodeModeModuleName }
-func (*codeModeModule) Recover(context.Context) error { return nil }
+func (*codeModeModule) Name() string { return CodeModeModuleName }
+
+// Recover answers the background scripts the last daemon left running
+// with Claude Code's lost event (CODEMODE-14).
+func (m *codeModeModule) Recover(context.Context) error {
+	path := m.pendingPath()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+	_ = os.Remove(path)
+	var left map[string][]int
+	if json.Unmarshal(raw, &left) != nil {
+		return nil
+	}
+	for sid, evals := range left {
+		for _, n := range evals {
+			_ = m.s.events.Durable(context.Background(), sid, event.CodeModeScript, map[string]any{
+				"eval": n, "state": "ended", "outcome": "lost",
+			})
+			text := codemode.LostEvent(n, codemode.LostExited)
+			go func() {
+				if _, err := m.s.deliverNotice(context.Background(), sid, text, SourceSubagent, map[string]string{
+					MetaTrigger: TriggerTaskNotification, "code_mode_eval": fmt.Sprint(n),
+				}); err != nil {
+					m.s.log.Warn("codemode: lost event not delivered", "session", sid, "eval", n, "err", err)
+				}
+			}()
+		}
+	}
+	return nil
+}
+
+// pendingPath is the file of the background scripts still running, so a
+// daemon that starts after this one can answer them as lost.
+func (m *codeModeModule) pendingPath() string {
+	return filepath.Join(m.s.cfg.DataDir, "code-mode-pending.json")
+}
+
+// dispatched counts a background script whose receipt was given; false
+// when it already settled.
+func (m *codeModeModule) dispatched(sessionID string, eval int) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	p := m.pending[sessionID]
+	if p == nil {
+		p = map[int]bool{}
+		m.pending[sessionID] = p
+	}
+	if v, ok := p[eval]; ok && !v {
+		delete(p, eval)
+		return false
+	}
+	p[eval] = true
+	m.savePendingLocked()
+	return true
+}
+
+// savePendingLocked writes the running background scripts (m.mu held).
+func (m *codeModeModule) savePendingLocked() {
+	if m.closing || m.s == nil || m.s.cfg.DataDir == "" {
+		return
+	}
+	left := map[string][]int{}
+	for sid, p := range m.pending {
+		for n, running := range p {
+			if running {
+				left[sid] = append(left[sid], n)
+			}
+		}
+	}
+	path := m.pendingPath()
+	if len(left) == 0 {
+		_ = os.Remove(path)
+		return
+	}
+	if raw, err := json.Marshal(left); err == nil {
+		_ = os.WriteFile(path, raw, 0o600)
+	}
+}
 
 func (m *codeModeModule) Close(context.Context) error {
 	m.mu.Lock()
+	m.closing = true
 	realms := m.realms
 	m.realms = map[string]*repl.Realm{}
 	m.mu.Unlock()
@@ -132,6 +215,7 @@ func (m *codeModeModule) drop(sessionID string) {
 	delete(m.fresh, sessionID)
 	delete(m.pools, sessionID)
 	delete(m.pending, sessionID)
+	m.savePendingLocked()
 	m.mu.Unlock()
 	if r != nil {
 		r.Close()
@@ -525,13 +609,7 @@ func (t *replTool) Execute(ctx context.Context, raw json.RawMessage) (tools.Resu
 		opts.OnSettle = func(out codemode.Output) { t.m.settled(sid, out) }
 	}
 	out := realm.Run(ctx, opts)
-	if out.Receipt {
-		t.m.mu.Lock()
-		if t.m.pending[cc.SessionID] == nil {
-			t.m.pending[cc.SessionID] = map[int]bool{}
-		}
-		t.m.pending[cc.SessionID][out.Eval] = true
-		t.m.mu.Unlock()
+	if out.Receipt && t.m.dispatched(cc.SessionID, out.Eval) {
 		// The script runs on: /tasks lists it until it ends.
 		_ = t.m.s.events.Durable(context.WithoutCancel(ctx), cc.SessionID, event.CodeModeScript, map[string]any{
 			"eval": out.Eval, "state": "running", "description": in.Description, "snippet": scriptSnippet(in),
@@ -613,9 +691,21 @@ func scriptSnippet(in replInput) string {
 // settled delivers the outcome of a background script.
 func (m *codeModeModule) settled(sessionID string, out codemode.Output) {
 	m.mu.Lock()
-	if p := m.pending[sessionID]; p != nil {
-		delete(p, out.Eval)
+	if m.closing {
+		m.mu.Unlock()
+		return
 	}
+	p := m.pending[sessionID]
+	if p == nil {
+		p = map[int]bool{}
+		m.pending[sessionID] = p
+	}
+	if _, ok := p[out.Eval]; ok {
+		delete(p, out.Eval)
+	} else {
+		p[out.Eval] = false // settled before its receipt was counted
+	}
+	m.savePendingLocked()
 	m.mu.Unlock()
 	outcome := "completed"
 	switch {
@@ -899,4 +989,11 @@ func (s *Services) CodeModeStop(sessionID string, id int) string {
 		return "no such script"
 	}
 	return r.Abort(id, codemode.StoppedByPerson, "person")
+}
+
+// subagentCodeMode reports whether a subagent spawned from a session
+// with config parent works in Code Mode: its parent does, and it is a
+// fork or its tools list names REPL (Claude Code 2.1.346).
+func subagentCodeMode(parent map[string]string, fork bool, agentTools []string) bool {
+	return parent[ConfigCodeMode] == codemode.StateOn && (fork || slices.Contains(agentTools, codemode.ToolName))
 }

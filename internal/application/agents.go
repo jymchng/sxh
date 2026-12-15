@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/sxh-io/sxh/internal/ccprompt"
+	"github.com/sxh-io/sxh/internal/codemode"
 	"maps"
 	"slices"
 	"strconv"
@@ -1276,6 +1277,11 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	}
 	if len(def.Tools) > 0 {
 		cfg[ConfigAgentTools] = strings.Join(def.Tools, ",")
+	}
+	// Code Mode (CODEMODE-08): a subagent whose tools list names REPL
+	// works in Code Mode when its parent does; a fork keeps its parent's.
+	if subagentCodeMode(parent.Config, fork, def.Tools) {
+		cfg[ConfigCodeMode] = codemode.StateOn
 	}
 	if len(def.DisallowedTools) > 0 {
 		cfg[ConfigAgentDisallowedTools] = strings.Join(def.DisallowedTools, ",")

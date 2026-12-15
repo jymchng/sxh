@@ -199,3 +199,9 @@ func (o Output) Record() map[string]any {
 	}
 	return r
 }
+
+// LostEvent is the event that answers a background script that never
+// settled (Claude Code's "Lost: …" events).
+func LostEvent(eval int, why string) string {
+	return fmt.Sprintf("<event kind=\"repl-eval\" eval=\"%d\">", eval) + why + "</event>"
+}

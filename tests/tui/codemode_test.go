@@ -263,3 +263,35 @@ func TestCodeModeResumeWithoutCodeMode(t *testing.T) {
 		}
 	})
 }
+
+// CODEMODE-14: a background script the daemon left running when it
+// stopped is answered by the next daemon with Claude Code's lost event.
+func TestCodeModeLostAfterDaemonRestart(t *testing.T) {
+	atSizes(t, []size{normal}, func(t *testing.T, sz size) {
+		if !harness.FakeScriptsSupported() {
+			t.Skip("this checkout's fake provider has no JSON scripts")
+		}
+		f := newFixture(t, harness.DaemonOptions{Provider: harness.FakeScript(codeModeScript),
+			Env:          []string{"SXH_CODE_MODE_DISPATCH_MS=300"},
+			Config:       map[string]any{"daemon": map[string]any{"permissions": map[string]any{"allowBypass": true}}},
+			UserSettings: map[string]any{"skipDangerousModePermissionPrompt": true, "sxhTui": map[string]any{"motion": "off"}, "theme": "dark"}})
+		f.env = append(f.env, "SXH_EXPERIMENTAL_CODE_MODE=1")
+		term := f.open(sz, "--permission-mode", "bypassPermissions")
+		term.WaitFor("Yes, turn on Code Mode")
+		term.Send(harness.KeyEnter)
+		waitReady(term)
+		submit(term, "e2e bg")
+		term.WaitFor("Bg-dispatched-marker.")
+		waitIdle(term)
+		id := f.sessionID()
+		f.exit(term)
+		term.Close()
+		f.d.Restart()
+		eventually(t, "the lost event", func() bool {
+			return strings.Contains(f.eventsJSON(id, "code_mode.script"), `"outcome":"lost"`)
+		})
+		eventually(t, "the lost event delivered to the model", func() bool {
+			return strings.Contains(f.historyJSON(id), "Lost: sxh exited before this finished")
+		})
+	})
+}
