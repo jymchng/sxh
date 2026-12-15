@@ -4,7 +4,9 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
-## 2026-12-15 — OWN-063 merged; v0.1.91 in release
+## 2026-12-15 — v0.1.91 released (OWN-063: skills join the / menu live)
+
+- main ci 49486262713 (1cc34e7e) passed on its first attempt; tagged v0.1.91; release run 49488209456 succeeded with all 10 files.
 
 - Merged `worktree-agent-skillmenu` (5 commits, merge 9646a389) into dev. Fable hit its limit at once (resets Dec 19); the work ran on Opus 5.5.
 - Daemon: new skill and command folder watcher (`internal/extensions/module/skills_watch.go`; fsnotify, poll fallback, 300 ms debounce, ConfigChange hooks with blocking honoured). It sends `extensions.reloaded` with reason `files_changed`, and `skills_activated` when a `paths:` skill joins. `paths:` skills stay out of the `/` menu until activated, as in Claude Code. Nested skill folders are withheld once the sandbox has been on (`nested_withheld`). New feature `skill_watch`.
