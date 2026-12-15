@@ -237,3 +237,29 @@ func TestCodeModeEscStopsScript(t *testing.T) {
 		_ = s
 	})
 }
+
+// CODEMODE-14: a Code Mode session continued without Code Mode moves to
+// the ordinary tools for good, and says so at the top.
+func TestCodeModeResumeWithoutCodeMode(t *testing.T) {
+	atSizes(t, []size{normal}, func(t *testing.T, sz size) {
+		f, term := codeModeFixture(t, sz)
+		submit(term, "e2e code")
+		term.WaitFor("Do you want to proceed?")
+		term.Send(harness.KeyEnter)
+		term.WaitFor("Code-done-marker.")
+		waitIdle(term)
+		if code := f.exit(term); code != 0 {
+			t.Fatalf("exit code %d, want 0", code)
+		}
+		term.Close()
+
+		f.env = nil
+		cont := f.openLabelled("continued", sz, continueArgs()...)
+		f.ready(cont)
+		s := cont.WaitFor("moves to the ordinary tools")
+		cont.Checkpoint("moved")
+		if s.ContainsFlat("Code Mode (experimental) is on") {
+			t.Fatalf("still in Code Mode:\n%s", s.Framed())
+		}
+	})
+}
