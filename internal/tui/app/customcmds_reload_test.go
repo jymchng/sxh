@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 )
 
@@ -146,4 +148,16 @@ func TestSkillsHidesDormantPathsSkills(t *testing.T) {
 	f.command("/skills")
 	f.mustContain("2 skills", "always", "docs")
 	f.mustNotContain("gostyle")
+}
+
+// TestSkillsNestedWithheldNote: Claude Code's /skills line when the Bash
+// sandbox kept the project's subfolder skills out.
+func TestSkillsNestedWithheldNote(t *testing.T) {
+	f := skillsFixture(t)
+	f.send(tea.WindowSizeMsg{Width: 140, Height: 40})
+	f.link.Respond("skills.list", obj{"trusted": true, "nested_withheld": true, "skills": []obj{
+		{"name": "always", "description": "Always", "scope": "user", "source": "user", "user_invocable": true, "active": true},
+	}})
+	f.command("/skills")
+	f.mustContain("Skills in this project's subfolders aren't loaded mid-session because the Bash sandbox has been on.")
 }

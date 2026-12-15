@@ -196,6 +196,10 @@ type Module struct {
 	// nestedSkills holds, per session, the nested folders whose skills a
 	// file of the session brought in (skills_session.go).
 	nestedSkills map[string][]string
+	// sandboxSeen marks the sessions in which the Bash sandbox was seen
+	// on; nestedWithheld those whose nested skills were not loaded for
+	// it (skills_session.go).
+	sandboxSeen, nestedWithheld map[string]bool
 	// seenEvents dedupes listener deliveries by envelope id.
 	seenEvents map[string]bool
 	seenOrder  []string

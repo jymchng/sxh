@@ -497,7 +497,14 @@ text.
 
 ### `skills.list {session_id}`
 
-Result: `{workspace, trusted, off, skills: [SkillInfo], problems}`.
+Result: `{workspace, trusted, off, skills: [SkillInfo], problems,
+nested_withheld?}`. `nested_withheld` (feature `skill_watch`) is true once a
+nested folder's skills (`<sub>/.claude/skills`, loaded when a file under it is
+read or edited) were kept out because the session's Bash sandbox has been on,
+as Claude Code ("Skills in this project's subfolders aren't loaded mid-session
+because the Bash sandbox has been on."). A skill with `paths` and `active:
+false` is listed here, but not in `commands.list`; the TUI's `/skills` leaves
+it out, as Claude Code's.
 
 ```json
 {"name": "pdf-tools", "description": "Extract text from PDFs ...", "when_to_use": "",

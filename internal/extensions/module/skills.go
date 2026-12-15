@@ -212,7 +212,7 @@ func (m *Module) skillOffered(sessionID string, sk extensions.Skill) bool {
 // fileInPlay activates the skills whose paths match a file the session
 // touched. path is absolute or relative to the workspace.
 // It reports whether a skill or a nested folder joined the session.
-func (m *Module) fileInPlay(sessionID string, snap *snapshot, workspace, path string) bool {
+func (m *Module) fileInPlay(ctx context.Context, sessionID string, snap *snapshot, workspace, path string) bool {
 	if path == "" || workspace == "" {
 		return false
 	}
@@ -223,7 +223,7 @@ func (m *Module) fileInPlay(sessionID string, snap *snapshot, workspace, path st
 	if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
 		return false
 	}
-	joined := m.nestedInPlay(sessionID, workspace, path)
+	joined := m.nestedInPlay(ctx, sessionID, workspace, path)
 	rel = filepath.ToSlash(rel)
 	for _, s := range snap.skills {
 		if len(s.Paths) == 0 || !s.MatchesPath(rel, instructions.MatchGlob) {
@@ -264,7 +264,7 @@ func (m *Module) skillPaths(ctx context.Context, call *agent.ToolCallInfo, _ *to
 	}
 	for _, p := range []string{in.FilePath, in.Path, in.NotebookPath} {
 		if p != "" {
-			if m.fileInPlay(call.SessionID, snap, call.WorkspacePath, p) {
+			if m.fileInPlay(ctx, call.SessionID, snap, call.WorkspacePath, p) {
 				// Skills joined the session: its "/" menu lists them.
 				go m.checkSkillSession(context.WithoutCancel(ctx), call.SessionID, ReasonSkillsActivated)
 			}

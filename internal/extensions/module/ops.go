@@ -549,6 +549,9 @@ func (m *Module) SkillsList(ctx context.Context, sessionID string) (dto.SkillsLi
 		return dto.SkillsListResult{}, err
 	}
 	res := dto.SkillsListResult{ExtState: stateOf(snap), Skills: []dto.SkillInfo{}, Problems: problemsOf(snap.problems)}
+	m.mu.Lock()
+	res.NestedWithheld = m.nestedWithheld[sessionID]
+	m.mu.Unlock()
 	usage := m.skillUsage()
 	defer func() {
 		for i, s := range res.Skills {

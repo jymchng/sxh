@@ -123,6 +123,16 @@ func (m *Module) ensureSkillWatch(workspace, sessionID string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	ws := w.wss[workspace]
+	if ws != nil && ws.sids[sessionID] && w.running {
+		return
+	}
+	// A session whose folder changed (--project-config-root, a new
+	// workspace) leaves the old one: Claude Code re-targets its watcher.
+	for name, other := range w.wss {
+		if name != workspace {
+			delete(other.sids, sessionID)
+		}
+	}
 	if ws == nil {
 		ws = &skillWatchWS{sids: map[string]bool{}}
 		w.wss[workspace] = ws
@@ -141,6 +151,8 @@ func (m *Module) dropSkillWatch(sessionID string) {
 	m.mu.Lock()
 	w := m.skillW
 	delete(m.skillSeen, sessionID)
+	delete(m.sandboxSeen, sessionID)
+	delete(m.nestedWithheld, sessionID)
 	m.mu.Unlock()
 	if w == nil {
 		return

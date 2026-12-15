@@ -26,13 +26,36 @@ import (
 
 // nestedInPlay records the nested skill folders a touched file brings
 // into a session.
-// It reports whether a folder joined.
-func (m *Module) nestedInPlay(sessionID, workspace, path string) bool {
+// It reports whether a folder joined. Once the Bash sandbox has been on
+// in the session no nested folder joins (Claude Code 2.1.346: "[skills]
+// Skills in .claude/skills folders below the folder Claude Code started
+// in … will not load until Claude Code restarts, even if the Bash
+// sandbox is turned off, because sandboxed commands can write to those
+// folders").
+func (m *Module) nestedInPlay(ctx context.Context, sessionID, workspace, path string) bool {
 	if sessionID == "" {
 		return false
 	}
 	dirs := extensions.NestedSkillDirs(workspace, path)
 	if len(dirs) == 0 {
+		return false
+	}
+	if m.sandboxBeenOn(ctx, sessionID) {
+		m.mu.Lock()
+		joined := false
+		for _, d := range dirs {
+			joined = joined || !slices.Contains(m.nestedSkills[sessionID], d)
+		}
+		if joined {
+			if m.nestedWithheld == nil {
+				m.nestedWithheld = map[string]bool{}
+			}
+			m.nestedWithheld[sessionID] = true
+		}
+		m.mu.Unlock()
+		if joined {
+			m.app.Logger().Debug("[skills] Skills in .claude/skills folders below the folder the session started in will not load until the session restarts, even if the Bash sandbox is turned off, because sandboxed commands can write to those folders.", "session", sessionID)
+		}
 		return false
 	}
 	m.mu.Lock()
@@ -48,6 +71,28 @@ func (m *Module) nestedInPlay(sessionID, workspace, path string) bool {
 		}
 	}
 	return joined
+}
+
+// sandboxBeenOn reports whether the Bash sandbox is or has been on in
+// the session.
+func (m *Module) sandboxBeenOn(ctx context.Context, sessionID string) bool {
+	m.mu.Lock()
+	seen := m.sandboxSeen[sessionID]
+	m.mu.Unlock()
+	if seen {
+		return true
+	}
+	st, err := m.app.SandboxStatus(ctx, sessionID)
+	if err != nil || !st.Enabled {
+		return false
+	}
+	m.mu.Lock()
+	if m.sandboxSeen == nil {
+		m.sandboxSeen = map[string]bool{}
+	}
+	m.sandboxSeen[sessionID] = true
+	m.mu.Unlock()
+	return true
 }
 
 // sessionDirs lists a session's additional directories, then the

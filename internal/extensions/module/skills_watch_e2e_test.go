@@ -11,6 +11,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/config"
 	extmodule "github.com/sxh-io/sxh/internal/extensions/module"
+	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/pkg/client"
 )
 
@@ -272,5 +273,41 @@ func TestSkillWatchStops(t *testing.T) {
 	e.d.Stop()
 	if running, _ := ext.SkillWatchState(); running {
 		t.Fatal("watcher still running after the daemon stopped")
+	}
+}
+
+// TestNestedSkillsWithheldBySandbox: once the Bash sandbox is on in a
+// session, a nested folder's skills no longer join it when a file under
+// it is read (Claude Code 2.1.346: sandboxed commands can write there);
+// skills.list says so (nested_withheld) for /skills' note.
+func TestNestedSkillsWithheldBySandbox(t *testing.T) {
+	t.Parallel()
+	e := fullEnv(t, map[string]string{
+		"pkg/web/.claude/skills/nested/SKILL.md": "---\ndescription: Nested.\n---\nNESTED-BODY\n",
+		"pkg/web/src/a.txt":                      "a\n",
+	}, func(c *config.Config) { c.Sandbox.Enabled = true })
+	ctx := context.Background()
+	if _, err := e.c.WorkspaceTrustSet(ctx, e.ws, true); err != nil {
+		t.Fatal(err)
+	}
+	sid := e.session(e.c, "admin")
+	args, _ := json.Marshal(map[string]any{"file_path": filepath.Join(e.ws, "pkg/web/src/a.txt")})
+	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "touch", Match: "^touch$", Steps: []fake.ScriptStep{
+			{ToolCalls: []fake.ToolCall{{ID: "r1", Name: "Read", Args: args}}},
+			{Text: []string{"done"}},
+		}},
+	}})
+	if tr := e.run(e.c, sid, "touch"); tr.Status != "COMPLETED" {
+		t.Fatalf("turn = %+v", tr)
+	}
+	if _, ok := skillMap(t, e, sid)["nested"]; ok {
+		t.Fatal("a nested skill joined with the sandbox on")
+	}
+	var res struct {
+		NestedWithheld bool `json:"nested_withheld"`
+	}
+	if err := e.c.Do(ctx, "skills.list", map[string]any{"session_id": sid}, &res); err != nil || !res.NestedWithheld {
+		t.Fatalf("skills.list nested_withheld = %v, %v", res.NestedWithheld, err)
 	}
 }
