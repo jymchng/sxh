@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -158,18 +159,76 @@ func hookBench(t *testing.T, n int) (*Model, daemonlink.EventsMsg) {
 	return m, delta
 }
 
-// TestHookCost (PERF-GUARD-01, PERF-TUI-15's contract in phase 0): every
-// registered update, deadline, frame, event and change hook, and the
-// app's per-message steps, cost the same over a 5,000-item session as
-// over a 100-item one: no item decode (transcript decoder count) and no
-// allocation that grows with the session. A hook that scans or decodes
-// the session fails here.
+// hookBenchIdle is hookBench with no turn running (the session ended its
+// last turn): ActiveTurn has no current turn to start from.
+func hookBenchIdle(t *testing.T, n int) (*Model, daemonlink.EventsMsg) {
+	t.Helper()
+	m, link := perfModel(t, bigSnapshot(n))
+	if m.s.ActiveTurn() != nil {
+		t.Fatal("a turn runs in the idle session")
+	}
+	msg := daemonlink.EventsMsg{SessionID: "ses-1", Events: []state.Event{
+		link.Ephemeral("usage.estimated", map[string]any{"turn_id": "turn-0", "output_tokens": 1})}}
+	m.Update(msg)
+	m.View()
+	return m, msg
+}
+
+// hookBudget is PERF-TUI-15's budget for one call of a hook over a
+// 5,000-item session (PRD-01 §3).
+const hookBudget = 50 * time.Microsecond
+
+// hookCPU is the least CPU time per call of run over a few rounds: the
+// machine's load only ever adds to it.
+func hookCPU(run func()) time.Duration {
+	const calls, rounds = 40, 7
+	best := time.Duration(1<<63 - 1)
+	for r := 0; r < rounds; r++ {
+		c0 := cpuNow()
+		for i := 0; i < calls; i++ {
+			run()
+		}
+		if d := (cpuNow() - c0) / calls; d < best {
+			best = d
+		}
+	}
+	return best
+}
+
+// TestHookCost (PERF-GUARD-01, PERF-TUI-15): every registered update,
+// deadline, frame, event and change hook, and the app's per-message
+// steps, cost the same over a 5,000-item session as over a 100-item one,
+// with a turn running and idle: no item decode (decoder count), no
+// allocation that grows with the session, and no CPU time above the
+// budget (50 µs a call) that grows with it. A hook that scans or decodes
+// the session fails here; anything that looks at items is a change hook
+// over the changed ids (the change's typed events, PERF-TUI-11).
+//
+// The CPU check compares the least time of several rounds at 5,000 items
+// with the same at 100 items, measured back to back: a hook fails when it
+// is over the budget and more than eight times its small-session cost (a
+// scan of 5,000 items is fifty times a scan of 100), so the machine's
+// load, which slows both alike, does not fail it.
 func TestHookCost(t *testing.T) {
-	small, sd := hookBench(t, 100)
-	big, bd := hookBench(t, 5000)
+	for _, idle := range []bool{false, true} {
+		bench := hookBench
+		name := "running"
+		if idle {
+			bench, name = hookBenchIdle, "idle"
+		}
+		t.Run(name, func(t *testing.T) {
+			small, sd := bench(t, 100)
+			big, bd := bench(t, 5000)
+			hookCostCheck(t, small, sd, big, bd)
+		})
+	}
+}
+
+func hookCostCheck(t *testing.T, small *Model, sd daemonlink.EventsMsg, big *Model, bd daemonlink.EventsMsg) {
 	lastItem := func(m *Model) state.Change {
 		items := m.s.Items()
-		return state.Change{Items: []string{items[len(items)-1].ID}, Stream: true}
+		id := items[len(items)-1].ID
+		return state.Change{Items: []string{id}, Changed: []state.ItemChange{{ID: id, Rev: items[len(items)-1].Rev}}, Stream: true}
 	}
 	type step struct {
 		name string
@@ -195,6 +254,7 @@ func TestHookCost(t *testing.T) {
 		step{"app/arm", func(m *Model, _ daemonlink.EventsMsg) { m.arm() }},
 		step{"app/afterUpdate", func(m *Model, _ daemonlink.EventsMsg) { m.afterUpdate() }},
 		step{"app/syncDialogs", func(m *Model, _ daemonlink.EventsMsg) { m.syncDialogs(state.Change{Stream: true}) }},
+		step{"app/busy", func(m *Model, _ daemonlink.EventsMsg) { m.busy() }},
 	)
 	for _, s := range steps {
 		s.run(small, sd) // warm: first-call set-up is not per-message cost
@@ -209,6 +269,13 @@ func TestHookCost(t *testing.T) {
 		// thousands of allocations.
 		if ab > as+8 {
 			t.Errorf("%s: %.0f allocations per call at 5,000 items, %.0f at 100: it grows with the session", s.name, ab, as)
+		}
+		cs := hookCPU(func() { s.run(small, sd) })
+		cb := hookCPU(func() { s.run(big, bd) })
+		if cb > hookBudget && cb > 8*max(cs, time.Microsecond) {
+			t.Errorf("%s: %v CPU per call at 5,000 items (budget %v), %v at 100: it grows with the session", s.name, cb, hookBudget, cs)
+		} else if testing.Verbose() {
+			t.Logf("%s: %v CPU per call at 5,000 items, %v at 100", s.name, cb, cs)
 		}
 	}
 }
