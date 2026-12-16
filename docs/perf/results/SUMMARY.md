@@ -22,7 +22,13 @@ Started 2026-12-16 evening, while phase 1's last daemon stream finishes.
 
 ---
 
-## Phase 1: the state model (OWN-072), in progress
+## Phase 1: the state model (OWN-072), merged; release v0.1.97 held
+
+All seven phase-1 branches are merged on dev and main. Main's ci (run 49855389438) failed on two tests, so v0.1.97 is not tagged yet; both are being fixed at their cause:
+- `TestFactCacheCallBudget`: file checks that the last session-state pass routed through the workspace fact cache still reach the disk on every tool call (about 77 per 20-tool turn); my merge check missed that package.
+- `TestReadyFailureReportedAsStartFailure`: stopping the daemon while it is still recovering (two-phase start) exits 1 with "context canceled" instead of shutting down cleanly. A real bug, seen only with CI's timing.
+
+Final phase-1 targets met: context figure 2.1 ms of CPU at 2,000 items (≤ 5 ms); Enter → request 35–41 ms at 2,000 items (≤ 80 ms); TUI per-event cost flat to 5,000 items.
 
 Goal: costs stop growing with session length. Owner decision O-DMN-1:
 every database write stays immediate (no batched writes).
