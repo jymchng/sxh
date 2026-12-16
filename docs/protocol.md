@@ -589,3 +589,31 @@ Ephemeral:
   stops reading is disconnected rather than silently skipped.
 - Idempotency: `session.create` / `turn.submit` accept client keys;
   replays return the original entity.
+
+## Two-phase start (feature `two_phase_boot`)
+
+A daemon that advertises `two_phase_boot` in `runtime.capabilities`
+binds its sockets before its recovery is done (PERF-BOOT-11). Until
+then:
+
+- `runtime.health` answers with `status: "starting"` (a new value of the
+  existing field; `ok` once the daemon is ready, `degraded` as before,
+  which takes precedence). A client that only checks that the call
+  succeeds needs no change.
+- `runtime.capabilities`, `runtime.auth` and `settings.get` without
+  `session_id` are answered at once, with the same answers as after the
+  start.
+- Every other request waits inside the daemon until recovery, the
+  modules' recovery, the resumed turns and the queue drain are done,
+  then is served as it would have been by a daemon that bound its
+  socket after them. The wait does not count against the request's own
+  time limit; it is bounded (2 minutes), after which the request fails
+  with `unavailable` ("sxh-daemon is still starting …").
+- When the start fails after the sockets were bound, waiting and later
+  requests fail with `unavailable`, data `"sxh-daemon exited during
+  start-up: daemon: <why>"`, and the daemon exits as a failed start
+  always did (the same message on its stderr, status 1).
+
+The autostart readiness pipe (`SXH_DAEMON_READY_FD`) is written when the
+sockets are bound, so a client starting the daemon goes on during the
+recovery. Older daemons never answer `starting`.
