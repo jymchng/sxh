@@ -67,6 +67,8 @@ type requestState struct {
 	system    []string
 	tools     []providers.ToolDef
 	shapeHash string
+	// snapTexts are the system texts rs.snapshot is the hash of.
+	snapTexts []string
 }
 
 // canonical is v as JSON with sorted keys, the text the hashes are made
@@ -231,7 +233,12 @@ func (m *Module) recordRequest(ctx context.Context, v *view, cs *agent.CallState
 
 	// The recorded system prompt, when it is new.
 	if m.app.SystemPromptSnapshotOn(ctx, sess) {
-		if h := hashOf(texts); h != rs.snapshot {
+		// The same texts as last time keep their hash (PERF-DMN-14).
+		h := rs.snapshot
+		if v.ref || h == "" || !slices.Equal(rs.snapTexts, texts) {
+			h, rs.snapTexts = hashOf(texts), texts
+		}
+		if h != rs.snapshot {
 			rs.snapshot = h
 			w := &factWriter{m: m, ctx: ctx, sess: sess, st: &st, enc: enc, sub: sub,
 				rc: rowContext{sessionID: rootID, cwd: sess.WorkspacePath, branch: m.gitBranch(sess.WorkspacePath), side: sub}}
@@ -396,8 +403,10 @@ func requestDigest(shapeHash string, params map[string]any, hashes []string, ful
 		if i > 0 {
 			b.WriteByte(',')
 		}
-		hb, _ := marshalNoEscape(h)
-		b.Write(hb)
+		// (A hash is hex: JSON quotes it as it is.)
+		b.WriteByte('"')
+		b.WriteString(h)
+		b.WriteByte('"')
 	}
 	b.WriteString(`],"params":`)
 	b.Write(canonical(params))

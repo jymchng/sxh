@@ -12,6 +12,7 @@ import (
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/tools/builtin"
+	"github.com/sxh-io/sxh/internal/workspace/facts"
 )
 
 // The memory files under the file tools, as Claude Code 2.1.337 treats
@@ -44,7 +45,7 @@ func (m *workspaceModule) autoMemoryRoots(ctx context.Context, sessionID string)
 		if dir == "" {
 			return ""
 		}
-		if r, err := filepath.EvalSymlinks(dir); err == nil {
+		if r, err := facts.Cached.EvalSymlinks(dir); err == nil { // PERF-DMN-15 (P1-WS)
 			return r
 		}
 		return filepath.Clean(dir)
