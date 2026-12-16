@@ -50,6 +50,35 @@ type SessionState struct {
 	// cur is the call scope of the session's running model or tool
 	// call (nil between turns).
 	cur atomic.Pointer[callScope]
+	// last is the call scope that ran last, after the turn ended (the
+	// one event listeners read through, listenerScope).
+	last atomic.Pointer[callScope]
+
+	// row is the session row (a private copy) read while the database's
+	// cached rows were at rowGen (DB.RowsGen): every write of a session
+	// row changes it, so the copy is what a read would return while it
+	// is unchanged (PERF-DMN-11: every reader of a live session, a hook
+	// of a call, an event listener or a watcher, shares it).
+	rowMu  sync.Mutex
+	row    *session.Session
+	rowGen uint64
+}
+
+// cachedRow returns a copy of the session row read under gen.
+func (st *SessionState) cachedRow(gen uint64) *session.Session {
+	st.rowMu.Lock()
+	defer st.rowMu.Unlock()
+	if st.row == nil || st.rowGen != gen {
+		return nil
+	}
+	return cloneSession(st.row)
+}
+
+func (st *SessionState) storeRow(sess *session.Session, gen uint64) {
+	cp := cloneSession(sess)
+	st.rowMu.Lock()
+	st.row, st.rowGen = cp, gen
+	st.rowMu.Unlock()
 }
 
 // activation is one row of instruction_activations.
@@ -196,27 +225,6 @@ type callScope struct {
 
 	mu       sync.Mutex
 	settings map[string]scopedSnapshot // by workspace
-	// sess is the session row (a private copy) read under sessGen.
-	sess    *session.Session
-	sessGen stateGen
-}
-
-// cachedSession returns a copy of the scope's session row read under
-// gen (nil when there is none).
-func (sc *callScope) cachedSession(gen stateGen) *session.Session {
-	sc.mu.Lock()
-	defer sc.mu.Unlock()
-	if sc.sess == nil || sc.sessGen != gen {
-		return nil
-	}
-	return cloneSession(sc.sess)
-}
-
-func (sc *callScope) storeSession(sess *session.Session, gen stateGen) {
-	cp := cloneSession(sess)
-	sc.mu.Lock()
-	sc.sess, sc.sessGen = cp, gen
-	sc.mu.Unlock()
 }
 
 // cloneSession copies a session row (callers may change what they get).
@@ -252,7 +260,9 @@ type callScopeKey struct{}
 // next call starts or the turn ends (endCallScope).
 func (s *Services) withCallScope(ctx context.Context, sessionID string) context.Context {
 	sc := &callScope{sessionID: sessionID}
-	s.sessionState(sessionID).cur.Store(sc)
+	st := s.sessionState(sessionID)
+	st.cur.Store(sc)
+	st.last.Store(nil)
 	return context.WithValue(ctx, callScopeKey{}, sc)
 }
 
@@ -269,7 +279,9 @@ func withLocalScope(ctx context.Context, sessionID string) context.Context {
 // reads between turns work everything out again.
 func (s *Services) endCallScope(sessionID string) {
 	if st := s.existingState(sessionID); st != nil {
-		st.cur.Store(nil)
+		if sc := st.cur.Swap(nil); sc != nil {
+			st.last.Store(sc)
+		}
 	}
 }
 

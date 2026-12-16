@@ -277,13 +277,13 @@ func (s *Services) SessionListFiltered(ctx context.Context, f SessionFilter) ([]
 
 // SessionGet loads one session.
 func (s *Services) SessionGet(ctx context.Context, id string) (*session.Session, error) {
-	// Inside a model or tool call of the session, the row read once per
-	// call (PERF-DMN-11).
-	sc := s.callScopeOf(ctx, id)
-	var gen stateGen
-	if sc != nil {
-		gen = s.stateGen()
-		if sess := sc.cachedSession(gen); sess != nil {
+	// A live session's row is read once per write of the session rows
+	// (SessionState.row, PERF-DMN-11).
+	st := s.existingState(id)
+	var gen uint64
+	if st != nil {
+		gen = s.db.RowsGen()
+		if sess := st.cachedRow(gen); sess != nil {
 			scopeSessionHits.Add(1)
 			return sess, nil
 		}
@@ -293,8 +293,8 @@ func (s *Services) SessionGet(ctx context.Context, id string) (*session.Session,
 	if err != nil {
 		return nil, ErrNotFound
 	}
-	if sc != nil {
-		sc.storeSession(sess, gen)
+	if st != nil {
+		st.storeRow(sess, gen)
 	}
 	return sess, nil
 }

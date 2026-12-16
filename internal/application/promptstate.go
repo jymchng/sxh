@@ -123,6 +123,11 @@ func (s *Services) promptKey(ctx context.Context, sess *session.Session) (string
 	num(uint64(evt))
 	num(uint64(itm))
 	str(time.Now().Format(time.DateOnly))
+	// The daemon's environment (variables such as
+	// CLAUDE_AUTOCOMPACT_PCT_OVERRIDE are read at every report).
+	for _, kv := range os.Environ() {
+		str(kv)
+	}
 	s.states.mu.Lock()
 	inputs := slices.Clone(s.states.inputs)
 	s.states.mu.Unlock()
