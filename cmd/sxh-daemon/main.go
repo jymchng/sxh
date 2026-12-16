@@ -298,16 +298,10 @@ func main() {
 		app.Close(context.Background())
 		failed("unix transport: %v", err)
 	}
-	// The pid file sits beside the socket (config.PIDPath), whose folder
-	// now exists, so `sxh daemon stop` with the same -config/-socket
-	// finds this daemon and no other.
+	// The pid file sits beside the socket (config.PIDPath); it is
+	// written once the Ready phase is done, as before the two phases:
+	// a pid file names a daemon that has recovered.
 	pidPath := config.PIDPath(cfg.Socket.Path)
-	if err := os.WriteFile(pidPath, []byte(fmt.Sprintf("%d\n", os.Getpid())), 0o600); err != nil {
-		_ = unixT.Stop(context.Background())
-		stopHTTP()
-		app.Close(context.Background())
-		failed("pid file: %v", err)
-	}
 	logger.Info("sxh daemon listening", "socket", cfg.Socket.Path)
 	// The client that started this daemon may go on: runtime.health
 	// answers now, and its other requests wait for the Ready phase.
@@ -318,7 +312,7 @@ func main() {
 	// always reported (the same message and exit status), after the
 	// held requests were answered with it and the sockets closed.
 	startFailed := func(err error) {
-		why := fmt.Sprintf("daemon: %v", err)
+		why := err.Error()
 		srv.ReadyFailed(why)
 		shCtx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout.D())
 		defer cancel()
@@ -349,7 +343,12 @@ func main() {
 	// The Ready phase. A signal or runtime.shutdown that comes during it
 	// is handled once it returns (its context is the signal's).
 	if err := <-readyErr; err != nil {
-		startFailed(err)
+		startFailed(fmt.Errorf("daemon: %w", err))
+	}
+	// The socket's folder exists, so `sxh daemon stop` with the same
+	// -config/-socket finds this daemon and no other.
+	if err := os.WriteFile(pidPath, []byte(fmt.Sprintf("%d\n", os.Getpid())), 0o600); err != nil {
+		startFailed(fmt.Errorf("pid file: %w", err))
 	}
 	srv.Ready()
 
