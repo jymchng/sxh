@@ -34,9 +34,9 @@ type readSummary struct {
 
 func readBody(call, result *state.Item, c RenderCtx) []string {
 	d := resultOf(result)
-	out := d.output
+	out := d.Shown
 	var rs readSummary
-	_ = json.Unmarshal(d.read, &rs)
+	_ = json.Unmarshal(d.Read, &rs)
 	var head span
 	showContent := false
 	switch rs.Type {

@@ -43,7 +43,7 @@ func notebookBody(call, result *state.Item, c RenderCtx) []string {
 		CellID    string `json:"cell_id"`
 		NewSource string `json:"new_source"`
 	}
-	_ = json.Unmarshal(resultOf(result).notebook, &nb)
+	_ = json.Unmarshal(resultOf(result).Notebook, &nb)
 	if nb.CellID == "" {
 		_, _, args := toolCall(call)
 		nb.CellID = argString(args, "cell_id")

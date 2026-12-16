@@ -74,6 +74,7 @@ func fullRebuild(m, ref *Model) *Model {
 	}
 	ref.s, ref.header, ref.focus, ref.chat, ref.detailed = m.s, m.header, m.focus, m.chat, m.detailed
 	ref.o, ref.w, ref.h = m.o, m.w, m.h
+	ref.cache = map[string]*cacheEntry{}
 	ref.thoughts = m.thoughts
 	ref.expanded = m.expanded
 	ref.flashes = m.flashes
@@ -118,6 +119,8 @@ func equivDiff(m *Model, e *equivCaches) string {
 	}
 	saveW, saveCache := m.w, m.cache
 	defer func() { m.w, m.cache = saveW, saveCache }()
+	// The reference's own pruning must not touch the caches compared.
+	defer func() { n.cache = map[string]*cacheEntry{} }()
 	for _, w := range equivWidths {
 		if e.mine[w] == nil {
 			e.mine[w], e.theirs[w] = map[string]*cacheEntry{}, map[string]*cacheEntry{}
@@ -128,11 +131,12 @@ func equivDiff(m *Model, e *equivCaches) string {
 			if m.blocks[i].kind == blockStream {
 				continue // the live stream is rendered incrementally (stream.go)
 			}
-			got := m.renderCached(&m.blocks[i], m.key(&m.blocks[i]))
-			want := n.renderCached(&n.blocks[i], n.key(&n.blocks[i]))
+			mk, nk := m.key(&m.blocks[i]), n.key(&n.blocks[i])
+			got := m.renderCached(&m.blocks[i], mk)
+			want := n.renderCached(&n.blocks[i], nk)
 			if strings.Join(got, "\n") != strings.Join(want, "\n") {
-				return fmt.Sprintf("block %d (%s) at width %d renders\n%s\na full rebuild renders\n%s",
-					i, m.blocks[i].key, w, strings.Join(got, "\n"), strings.Join(want, "\n"))
+				return fmt.Sprintf("block %d (%s) at width %d renders\n%s\na full rebuild renders\n%s\nkeys %+v\n%+v\nuncached %q",
+					i, m.blocks[i].key, w, strings.Join(got, "\n"), strings.Join(want, "\n"), mk, nk, m.render(&m.blocks[i]))
 			}
 		}
 	}
