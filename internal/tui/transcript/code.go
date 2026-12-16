@@ -6,8 +6,8 @@ import (
 	"sync/atomic"
 
 	"github.com/alecthomas/chroma/v2"
-	"github.com/alecthomas/chroma/v2/lexers"
 	"github.com/sxh-io/sxh/internal/tui/theme"
+	lexers "github.com/sxh-io/sxh/internal/tui/transcript/chromalex"
 )
 
 // highlight splits code into lines of spans coloured by the chroma lexer

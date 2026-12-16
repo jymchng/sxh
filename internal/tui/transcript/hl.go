@@ -5,8 +5,8 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/alecthomas/chroma/v2/lexers"
 	"github.com/sxh-io/sxh/internal/tui/theme"
+	lexers "github.com/sxh-io/sxh/internal/tui/transcript/chromalex"
 )
 
 // Diff highlighting off the render path (REND-04). Highlighting a line
