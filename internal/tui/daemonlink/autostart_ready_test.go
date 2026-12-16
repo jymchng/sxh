@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"net"
 	"os"
 	"path/filepath"
@@ -37,12 +38,38 @@ func fakeDaemon(mode string) {
 	if err != nil {
 		os.Exit(3)
 	}
-	if mode == "signal" {
-		if fd, err := strconv.Atoi(os.Getenv(readyEnv)); err == nil {
-			f := os.NewFile(uintptr(fd), "ready")
-			_, _ = f.Write([]byte{'1'})
-			_ = f.Close()
-		}
+	dir := filepath.Dir(sock)
+	var pipe *os.File
+	if fd, err := strconv.Atoi(os.Getenv(readyEnv)); err == nil {
+		pipe = os.NewFile(uintptr(fd), "ready")
+	}
+	switch mode {
+	case "signal":
+		_, _ = pipe.Write([]byte{'1'})
+		_ = pipe.Close()
+	case "twophase", "twophasefail":
+		// PERF-BOOT-11: bound first; the start ends when the test says
+		// so ("go"), or fails once a client has seen it answer.
+		_, _ = pipe.Write([]byte{boundByte})
+		go func() {
+			for {
+				if _, err := os.Stat(filepath.Join(dir, "pinged")); err == nil {
+					break
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
+			if mode == "twophasefail" {
+				os.Exit(1)
+			}
+			for {
+				if _, err := os.Stat(filepath.Join(dir, "go")); err == nil {
+					break
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
+			_, _ = pipe.Write([]byte{'1'})
+			_ = pipe.Close()
+		}()
 	}
 	deadline := time.Now().Add(30 * time.Second)
 	_ = ln.(*net.UnixListener).SetDeadline(deadline)
@@ -65,6 +92,7 @@ func fakeDaemon(mode string) {
 				_ = json.Unmarshal(line, &req)
 				b, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": map[string]any{"status": "ok", "version": "0.0.0"}})
 				_, _ = c.Write(append(b, '\n'))
+				_ = os.WriteFile(filepath.Join(dir, "pinged"), nil, 0o600)
 			}
 		}()
 	}
@@ -116,6 +144,75 @@ func TestAutostartWithoutReadinessSignal(t *testing.T) {
 	t.Setenv(fakeDaemonEnv, "silent")
 	sock := filepath.Join(dir, "s.sock")
 	if err := EnsureDaemon(context.Background(), AutostartOptions{Socket: sock, ClientID: "t", DataDir: dir, Binary: exe, Wait: time.Minute}); err != nil {
+		t.Fatalf("EnsureDaemon: %v", err)
+	}
+}
+
+// fakeDaemonDir runs EnsureDaemon against the fake daemon in mode.
+func fakeDaemonStart(t *testing.T, mode string) (string, chan error) {
+	t.Helper()
+	old := readyPollFallback
+	readyPollFallback = time.Hour
+	t.Cleanup(func() { readyPollFallback = old })
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir, err := os.MkdirTemp("", "sxr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	t.Setenv(fakeDaemonEnv, mode)
+	done := make(chan error, 1)
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		defer cancel()
+		done <- EnsureDaemon(ctx, AutostartOptions{Socket: filepath.Join(dir, "s.sock"), ClientID: "t", DataDir: dir, Binary: exe, Wait: time.Minute})
+	}()
+	return dir, done
+}
+
+func waitFile(t *testing.T, path string) {
+	t.Helper()
+	deadline := time.Now().Add(60 * time.Second)
+	for {
+		if _, err := os.Stat(path); err == nil {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%s never appeared", path)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+// PERF-BOOT-11: a daemon that starts in two phases answers once bound;
+// the start is done when it says so on the pipe, not at the first
+// answer.
+func TestAutostartTwoPhaseWaitsForReady(t *testing.T) {
+	dir, done := fakeDaemonStart(t, "twophase")
+	waitFile(t, filepath.Join(dir, "pinged"))
+	select {
+	case err := <-done:
+		t.Fatalf("EnsureDaemon returned while the daemon was recovering: %v", err)
+	default:
+	}
+	if err := os.WriteFile(filepath.Join(dir, "go"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatalf("EnsureDaemon: %v", err)
+	}
+}
+
+// PERF-BOOT-11: a daemon that fails after it bound its socket (its
+// recovery failed) is reported as any failed start.
+func TestAutostartTwoPhaseFailureIsAFailedStart(t *testing.T) {
+	_, done := fakeDaemonStart(t, "twophasefail")
+	err := <-done
+	var se *StartError
+	if !errors.As(err, &se) || se.Err.Error() != "sxh-daemon exited during start-up" {
 		t.Fatalf("EnsureDaemon: %v", err)
 	}
 }

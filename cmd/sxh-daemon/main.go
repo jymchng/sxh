@@ -303,9 +303,10 @@ func main() {
 	// a pid file names a daemon that has recovered.
 	pidPath := config.PIDPath(cfg.Socket.Path)
 	logger.Info("sxh daemon listening", "socket", cfg.Socket.Path)
-	// The client that started this daemon may go on: runtime.health
-	// answers now, and its other requests wait for the Ready phase.
-	signalReady(ready)
+	// The client that started this daemon learns that the socket
+	// answers (readyBound), then that the start is done (signalReady,
+	// after the Ready phase) or failed (the pipe closes unwritten).
+	signalBound(ready)
 	readyErr := make(chan error, 1)
 	go func() { readyErr <- app.Start(ctx) }()
 	// startFailed reports a failed Ready phase as a failed start was
@@ -351,6 +352,7 @@ func main() {
 		startFailed(fmt.Errorf("pid file: %w", err))
 	}
 	srv.Ready()
+	signalReady(ready)
 
 	logger.Info("sxh daemon started", "version", version.String(), "pid", os.Getpid(),
 		"config", config.ResolvePath(*cfgPath), "provider", cfg.Providers.Default)
@@ -436,6 +438,21 @@ func removeOwnPID(path string) {
 	raw, err := os.ReadFile(path)
 	if err == nil && strings.TrimSpace(string(raw)) == strconv.Itoa(os.Getpid()) {
 		_ = os.Remove(path)
+	}
+}
+
+// readyBound is written to the readiness pipe when the sockets answer
+// during a two-phase start (PERF-BOOT-11); signalReady's byte follows
+// once the Ready phase is done. A client that reads one byte only (an
+// older sxh) takes the daemon as started at the first; a newer one
+// (internal/tui/daemonlink/autostart.go) waits for the second, so a
+// start that fails during the Ready phase is reported as before.
+const readyBound = 'b'
+
+// signalBound writes readyBound and keeps the pipe open.
+func signalBound(f *os.File) {
+	if f != nil {
+		_, _ = f.Write([]byte{readyBound})
 	}
 }
 
