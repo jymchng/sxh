@@ -293,6 +293,7 @@ func (m *Model) sendMessage(to, label, text string) tea.Cmd {
 	if m.s.Agents().Get(to) != nil {
 		own = to
 	}
+	live := m.s.LiveGen(state.LiveTree)
 	return async(func() func(*Model) tea.Cmd {
 		var r struct {
 			MessageID       string `json:"message_id"`
@@ -320,7 +321,7 @@ func (m *Model) sendMessage(to, label, text string) tea.Cmd {
 					q = " (" + itoaApp(r.QueuedMessages) + " waiting)"
 				}
 				m.toasts.Show("Message to "+label+" queued"+q+" · delivered at its next step", m.now, 4*time.Second)
-				m.s.SetChildQueued(to, r.QueuedMessages)
+				m.s.SentQueued(to, r.MessageID, r.QueuedMessages, live)
 			default:
 				m.toasts.Show("Message sent to "+label, m.now, 3*time.Second)
 			}

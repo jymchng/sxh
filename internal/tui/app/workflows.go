@@ -60,20 +60,15 @@ func seedWorkflows(m *Model) tea.Cmd {
 	if sid == "" || !m.gate(string(GateWorkflows)) {
 		return nil
 	}
-	return async(func() func(*Model) tea.Cmd {
+	return freshAsync(m, state.LiveWorkflows, func() func(*Model) tea.Cmd {
 		var r struct {
 			Workflows []state.Workflow `json:"workflows"`
 		}
 		if err := callInto(link, ctx, "workflow.list", map[string]any{"session_id": sid}, &r); err != nil {
 			return nil
 		}
-		return func(m *Model) tea.Cmd {
-			if m.s.ID() == sid {
-				m.s.SeedWorkflows(r.Workflows)
-			}
-			return nil
-		}
-	})
+		return func(m *Model) tea.Cmd { m.s.SeedWorkflows(r.Workflows); return nil }
+	}, seedWorkflows)
 }
 
 func handleWorkflowIntent(m *Model, msg tea.Msg) tea.Cmd {

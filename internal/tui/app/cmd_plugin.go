@@ -131,14 +131,14 @@ func (m *Model) pluginParams(name, scope string) map[string]any {
 }
 
 // pluginOpen opens the dialog; then (when set) runs on it.
-func (m *Model) pluginOpen(args string, l plugdlg.List, then func(d *plugdlg.Dialog) tea.Cmd) tea.Cmd {
+func (m *Model) pluginOpen(args string, l plugdlg.List, rev any, then func(d *plugdlg.Dialog) tea.Cmd) tea.Cmd {
 	m.openedBy(plugdlg.ID, "plugin", args)
 	d := plugdlg.New(l)
 	d.SetMods(m.modsPluginState()) // mods: "N mods active", Built-in switches
 	d.SetGuard(m.modsOn() && modsOf(m).st.Guarded())
 	d.SetModsOff(m.modsOffState())
-	d.Baseline(m.s.Ext(kit.ExtRevKey))
-	cmd := tea.Batch(m.Push(d), m.pluginLoadInstalled())
+	d.Baseline(rev)
+	cmd := tea.Batch(m.pushExt(d), m.pluginLoadInstalled())
 	if then != nil {
 		return tea.Batch(cmd, then(d))
 	}
@@ -157,12 +157,13 @@ func (m *Model) pluginCommand(args string) tea.Cmd {
 	if len(fields) > 1 {
 		arg = fields[1]
 	}
-	withList := func(then func(m *Model, l plugdlg.List) tea.Cmd) tea.Cmd {
+	withList := func(then func(m *Model, l plugdlg.List, rev any) tea.Cmd) tea.Cmd {
+		rev := m.s.Ext(kit.ExtRevKey) // the list's revision: before the request
 		return call(m, "plugin.list", map[string]any{"session_id": m.sid()}, func(m *Model, l plugdlg.List, err error) tea.Cmd {
 			if err != nil {
 				return m.recordFailed("plugin", args, "plugin.list", err)
 			}
-			return then(m, l)
+			return then(m, l, rev)
 		})
 	}
 	said := func(m *Model, res struct {
@@ -219,7 +220,7 @@ func (m *Model) pluginCommand(args string) tea.Cmd {
 				break
 			}
 		}
-		return withList(func(m *Model, l plugdlg.List) tea.Cmd { return user(pluginListText(l, filter)) })
+		return withList(func(m *Model, l plugdlg.List, rev any) tea.Cmd { return user(pluginListText(l, filter)) })
 	case "validate":
 		path := strings.TrimSpace(strings.Join(fields[1:], " "))
 		if path == "" {
@@ -241,9 +242,9 @@ func (m *Model) pluginCommand(args string) tea.Cmd {
 		})
 	case "enable", "disable", "uninstall", "manage", "configure", "config":
 		if arg == "" {
-			return withList(func(m *Model, l plugdlg.List) tea.Cmd { return m.pluginOpen(args, l, nil) })
+			return withList(func(m *Model, l plugdlg.List, rev any) tea.Cmd { return m.pluginOpen(args, l, rev, nil) })
 		}
-		return withList(func(m *Model, l plugdlg.List) tea.Cmd {
+		return withList(func(m *Model, l plugdlg.List, rev any) tea.Cmd {
 			p, ok := l.Find(arg, "")
 			if !ok {
 				return user(`Plugin "` + kit.Clean(arg) + `" isn't installed in this project`)
@@ -255,7 +256,7 @@ func (m *Model) pluginCommand(args string) tea.Cmd {
 				if p.Policy == "blocked" {
 					return user(`Plugin "` + kit.Clean(p.Name) + `" is blocked by your organization's policy and cannot be enabled`)
 				}
-				return m.pluginOpen(args, l, func(d *plugdlg.Dialog) tea.Cmd {
+				return m.pluginOpen(args, l, rev, func(d *plugdlg.Dialog) tea.Cmd {
 					if p.Status == "enabled" {
 						d.Show(p.Name, p.Scope)
 						d.Flash("Plugin "+kit.Clean(p.Name)+" is already enabled", theme.Subtle)
@@ -265,7 +266,7 @@ func (m *Model) pluginCommand(args string) tea.Cmd {
 					return nil
 				})
 			case "disable":
-				return m.pluginOpen(args, l, func(d *plugdlg.Dialog) tea.Cmd {
+				return m.pluginOpen(args, l, rev, func(d *plugdlg.Dialog) tea.Cmd {
 					d.Show(p.Name, p.Scope)
 					if p.Status == "disabled" {
 						d.Flash("Plugin "+kit.Clean(p.Name)+" is already disabled", theme.Subtle)
@@ -274,9 +275,9 @@ func (m *Model) pluginCommand(args string) tea.Cmd {
 					return m.pluginIntent(plugdlg.Disable{Name: p.Name, Scope: p.Scope})
 				})
 			case "uninstall":
-				return m.pluginOpen(args, l, func(d *plugdlg.Dialog) tea.Cmd { d.AskUninstall(p); return nil })
+				return m.pluginOpen(args, l, rev, func(d *plugdlg.Dialog) tea.Cmd { d.AskUninstall(p); return nil })
 			}
-			return m.pluginOpen(args, l, func(d *plugdlg.Dialog) tea.Cmd { d.Show(p.Name, p.Scope); return nil })
+			return m.pluginOpen(args, l, rev, func(d *plugdlg.Dialog) tea.Cmd { d.Show(p.Name, p.Scope); return nil })
 		})
 	}
 	// No argument, or one sxh has no use for (install, marketplace,

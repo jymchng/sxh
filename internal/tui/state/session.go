@@ -39,6 +39,9 @@ type Session struct {
 	olderFrom int64
 	older     map[string]*Item
 	histGen   int64
+	// live counts the events that change an area a list request also
+	// reads (live.go).
+	live map[string]int64
 
 	// journal records every change to items and turns (journal.go,
 	// PERF-TUI-11): readers such as the transcript update what they

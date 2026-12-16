@@ -162,6 +162,7 @@ func dispatch(s *Session, e Event) Change {
 	if len(fns) == 0 {
 		return Change{Unhandled: true}
 	}
+	s.bumpLive(e.Type)
 	from := s.JournalPos()
 	var ch Change
 	for _, fn := range fns {
