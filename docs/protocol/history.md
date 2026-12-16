@@ -700,6 +700,41 @@ documented keys are `pending_interactions`, `latest_todos`,
 `usage_totals` and `processes`, each present only when its module is
 linked and has data.
 
+### Clients: the tail and older pages (PERF-HIST-04, -05, -06, -08)
+
+This section is client behaviour, not protocol: it adds no method.
+
+- **One attach per launch.** The TUI attaches once with
+  `session.snapshot {tail_items: 200}` (`daemonlink.AttachTail`); the
+  configuration steps of a launch (flags, profile, resume-at, fleet
+  flags) only need the attachment and reuse it (`AttachOnly`: a
+  `session.attach` with no snapshot, none at all when the session is
+  already attached with that role).
+- **Older pages.** With `has_more` the client holds the tail and knows
+  that items before `first_seq` exist. It reads them with
+  `conversation.list {before_seq, limit}` (feature
+  `conversation_list_before`), newest page first, one request at a time:
+  when the view comes within a screen of the first loaded row (scrolling
+  up, a jump to the top), and in pages of 1,000 for a feature that reads
+  the whole session (transcript search, `/export`, `/copy` beyond the
+  loaded replies, the prompt history and Ctrl+R picker, image numbers,
+  `/feedback`, the rewind and print views). A page is put in front of
+  the loaded items without moving what is on screen; it adds the turns
+  and approvals it names and is history (nothing rings for it). A page
+  answered after a rewind, a reload or a session switch is dropped. A
+  live event about an item older than `first_seq` waits for that item's
+  page.
+- **Old daemons (PERF-HIST-08).** A daemon without
+  `session_snapshot_tail` gets today's full attach (the five reads, or
+  `session.snapshot {tail_items: -1}`). The two features came in the
+  same daemon release; the client still checks that a page holds only
+  items before `before_seq`, and an answer that ignored it stops the
+  paging with what is loaded.
+- **Linear mode** (`sxh --linear`, Claude Code's classic renderer)
+  resumes with the same tail and prints from the last compaction, as
+  Claude Code's classic renderer drops the messages before the last
+  compact boundary and keeps the newest 200.
+
 ## 8. Configuration
 
 ```json

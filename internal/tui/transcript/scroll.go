@@ -29,6 +29,15 @@ func (m *Model) Scroll() ScrollPos {
 	return ScrollPos{Key: m.blocks[p.i].key, Off: p.off}
 }
 
+// HasKey reports whether a block of that key is loaded.
+func (m *Model) HasKey(key string) bool {
+	if !m.built && m.s != nil {
+		m.rebuild()
+	}
+	_, ok := m.index[key]
+	return ok
+}
+
 // SetScroll restores a saved position; an unknown key (the item is gone)
 // or a following position goes to the bottom. Unread counts restart.
 func (m *Model) SetScroll(p ScrollPos) {

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/tui/state"
@@ -46,6 +47,26 @@ func pagedLoad(snap state.Snapshot, tail, page int) (*state.Session, []state.Pag
 		pages = append(pages, p)
 	}
 	return s, pages
+}
+
+// tailSnapshot is snap with its newest tail durable items (the attach's
+// snapshot).
+func tailSnapshot(snap state.Snapshot, tail int) state.Snapshot {
+	var durable, local []state.Item
+	for _, it := range snap.Items {
+		if it.Seq > 0 {
+			durable = append(durable, it)
+		} else {
+			local = append(local, it)
+		}
+	}
+	cut := max(len(durable)-tail, 0)
+	head := snap
+	head.Items = append(append([]state.Item(nil), durable[cut:]...), local...)
+	if cut > 0 {
+		head.HasMore, head.FirstSeq = true, durable[cut].Seq
+	}
+	return head
 }
 
 // viewAt renders s at w×h, from the top, all of it (scrolled a screen
@@ -223,4 +244,58 @@ func TestOlderItemFromAnEventWaitsForItsPage(t *testing.T) {
 
 func evEnvelope(seq int64, typ, payload string) events.Envelope {
 	return events.Envelope{Type: typ, Sequence: seq, SessionID: "S1", Payload: []byte(payload)}
+}
+
+// BenchmarkHistFirstFrame (PERF-HIST-05): Load, Sync and the first View
+// of a resumed session, whole (before P2-HIST) and as the 200-item tail
+// the attach now loads.
+func BenchmarkHistFirstFrame(b *testing.B) {
+	for _, n := range []int{1000, 5000} {
+		snap := perfSession(b, n).s.Export()
+		for _, mode := range []struct {
+			name string
+			tail int
+		}{{"whole", n + 10}, {"tail", 200}} {
+			b.Run(fmt.Sprintf("items=%d/%s", n, mode.name), func(b *testing.B) {
+				o := opts()
+				head := tailSnapshot(snap, mode.tail)
+				b.ReportAllocs()
+				b.ResetTimer()
+				c0 := cpuStart()
+				for i := 0; i < b.N; i++ {
+					s := state.New()
+					s.Load(head)
+					m := New()
+					m.Sync(s, state.Change{Reset: true})
+					m.View(s, 120, 40, o)
+				}
+				reportCPU(b, cpuNow()-c0, b.N)
+			})
+		}
+	}
+}
+
+// BenchmarkHistPrepend is one 200-item page put in front of a scrolled
+// transcript: Prepend, Sync and the View that keeps the screen.
+func BenchmarkHistPrepend(b *testing.B) {
+	snap := perfSession(b, 5000).s.Export()
+	o := opts()
+	b.ReportAllocs()
+	var cpu time.Duration
+	for i := 0; i < b.N; i++ {
+		b.StopTimer()
+		s, pages := pagedLoad(snap, 200, 200)
+		m := New()
+		m.Sync(s, state.Change{Reset: true})
+		m.View(s, 120, 40, o)
+		m.Top()
+		m.View(s, 120, 40, o)
+		b.StartTimer()
+		c0 := cpuStart()
+		ch, _ := s.Prepend(pages[0], s.HistoryGen())
+		m.Sync(s, ch)
+		m.View(s, 120, 40, o)
+		cpu += cpuNow() - c0
+	}
+	reportCPU(b, cpu, b.N)
 }
