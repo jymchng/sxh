@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"fmt"
 	"encoding/json"
 	"path/filepath"
 	"strings"
@@ -218,4 +219,34 @@ func requestTexts(r providers.Request) string {
 		}
 	}
 	return b.String()
+}
+
+// PERF-WIRE-13 at the source: while held hooks keep the reply back, the
+// deltas of one stream wait as one delta (texts appended, the first
+// index kept); other publications keep their place.
+func TestHoldGateMergesWaitingDeltas(t *testing.T) {
+	running := make(chan struct{})
+	g := newHoldGate(&Held{Running: running, Resend: func() bool { return false }})
+	var out []string
+	delta := func(typ, kind string, i int, text string) {
+		d := map[string]any{"turn_id": "t", "iteration": 1, "item_id": "i", "kind": kind, "index": i, "attempt": 1, "delta": text}
+		g.publishDelta(typ, d, func() { out = append(out, fmt.Sprintf("%s/%v/%v", typ, d["index"], d["delta"])) })
+	}
+	delta("message.delta", "text", 0, "a")
+	delta("message.delta", "text", 1, "b")
+	delta("agent.thinking", "thinking", 0, "x")
+	delta("agent.thinking", "thinking", 1, "y")
+	delta("message.delta", "text", 2, "c")
+	g.publish(func() { out = append(out, "usage") })
+	delta("message.delta", "text", 3, "d")
+	delta("message.delta", "text", 4, "e")
+	close(running)
+	if g.wait(context.Background()) {
+		t.Fatal("the reply was dropped")
+	}
+	delta("message.delta", "text", 5, "f")
+	want := []string{"message.delta/0/ab", "agent.thinking/0/xy", "message.delta/2/c", "usage", "message.delta/3/de", "message.delta/5/f"}
+	if fmt.Sprint(out) != fmt.Sprint(want) {
+		t.Fatalf("published %v, want %v", out, want)
+	}
 }
