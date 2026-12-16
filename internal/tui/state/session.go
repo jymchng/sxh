@@ -160,6 +160,22 @@ func (s *Session) Turns() []*Turn {
 	return append([]*Turn(nil), s.turnOrder...)
 }
 
+// TurnAfter returns the turn that follows turn id in the order (nil for
+// the newest), and whether id is known. It searches from the newest turn
+// without copying the order, so asking about a recent turn is O(1)
+// (cache keys ask it for the last turn on every frame, PERF-TUI-13).
+func (s *Session) TurnAfter(id string) (next *Turn, ok bool) {
+	for i := len(s.turnOrder) - 1; i >= 0; i-- {
+		if s.turnOrder[i].ID == id {
+			if i+1 < len(s.turnOrder) {
+				return s.turnOrder[i+1], true
+			}
+			return nil, true
+		}
+	}
+	return nil, false
+}
+
 // LastTurn returns the newest turn that ran or may still run: a queued
 // turn that ended without running (taken into the running turn as a
 // prompt or a command sent now, or removed from the queue) is skipped,

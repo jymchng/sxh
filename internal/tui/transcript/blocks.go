@@ -307,6 +307,7 @@ func (m *Model) finish(from int, all bool) {
 		if b.turnID != tid {
 			tid, ended = b.turnID, m.turnEnded(b.turnID)
 		}
+		b.settled = ended
 		if !ended {
 			m.open = append(m.open, i)
 		}
@@ -341,8 +342,14 @@ func equalInts(a, b []int) bool {
 
 // isOpen reports an item or group block whose turn has not ended
 // (HintDeadline looks only at them).
+// It also sets the block's settled flag (PERF-TUI-13): the opposite,
+// for an item or group block.
 func (m *Model) isOpen(b *block) bool {
-	return (b.kind == blockItem || b.kind == blockGroup) && !m.turnEnded(b.turnID)
+	if b.kind != blockItem && b.kind != blockGroup {
+		return false
+	}
+	b.settled = m.turnEnded(b.turnID)
+	return !b.settled
 }
 
 // view sets the visible block list: m.all, or the focus view's blocks.
