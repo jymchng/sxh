@@ -95,7 +95,7 @@ func TestOutboxDeliveredRowsArePruned(t *testing.T) {
 	}
 }
 
-// PERF-DMN-16: migration 0060 moves the delivered rows of an existing
+// PERF-DMN-16: migration 0057 moves the delivered rows of an existing
 // database into the count, so the statistics read the same before and
 // after it.
 func TestOutboxRetentionMigration(t *testing.T) {
@@ -113,14 +113,14 @@ func TestOutboxRetentionMigration(t *testing.T) {
 	}
 	var before, rest []migration
 	for _, m := range all {
-		if strings.HasPrefix(m.name, "0060_") || strings.HasPrefix(m.name, "0061_") {
+		if strings.HasPrefix(m.name, "0057_") || strings.HasPrefix(m.name, "0058_") {
 			rest = append(rest, m)
 		} else {
 			before = append(before, m)
 		}
 	}
 	if len(rest) != 2 {
-		t.Fatalf("migrations 0060 and 0061 not found: %v", rest)
+		t.Fatalf("migrations 0057 and 0058 not found: %v", rest)
 	}
 	if _, err := migrateWith(ctx, db, before); err != nil {
 		t.Fatal(err)

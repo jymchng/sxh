@@ -122,13 +122,13 @@ merged (P1-BOOT, P1-WIRE).
 
 ### PERF-DMN-16 retention
 
-- Migration `0060_outbox_prune_delivered.sql` deletes delivered outbox
+- Migration `0057_outbox_prune_delivered.sql` deletes delivered outbox
   rows; `MarkDelivered` deletes the row instead of updating it (same
   number of statements). `Stats().Delivered` is derived: every event is
   enqueued with exactly one outbox row, so delivered = events − outbox
   rows (same values as before; a deleted session's count goes with its
   events as its rows did).
-- Migration `0061_checkpoint_retention.sql` keeps, per turn, the newest
+- Migration `0058_checkpoint_retention.sql` keeps, per turn, the newest
   checkpoint and every `turn_limit` one (the only stage read back:
   resume of a turn stopped at its limit); `CheckpointRepo.SaveTx` prunes
   the same way every 16th save of a turn (≤ 17 rows per running turn).
