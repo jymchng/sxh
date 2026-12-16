@@ -42,6 +42,12 @@ type Session struct {
 	emit           Emitter
 	debugf, errorf func(string)
 
+	// paneMu orders each change of s.panes with its mods.pane event
+	// (taken before mu): concurrent mods.ui_event calls (a client's pane
+	// report and the person's close) must not publish a state event after
+	// the close of its pane, or a client would see the pane again.
+	paneMu sync.Mutex
+
 	mu        sync.Mutex
 	h         *host.Host
 	statuses  map[string]string
@@ -328,6 +334,7 @@ func (s *Session) OnChange() {
 			loaded[m.Info().Name] = true
 		}
 	}
+	s.paneMu.Lock()
 	s.mu.Lock()
 	for _, in := range s.instances {
 		in.release()
@@ -367,6 +374,7 @@ func (s *Session) OnChange() {
 		p.closed("", nil)
 		s.ephemeral(event.ModsPane, map[string]any{"op": "close", "pane": p.dto()})
 	}
+	s.paneMu.Unlock()
 	s.startResolve()
 	l := s.List()
 	s.ephemeral(event.ModsChanged, listPayload(l))
