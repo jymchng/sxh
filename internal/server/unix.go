@@ -225,7 +225,7 @@ func (t *UnixTransport) serveConn(conn net.Conn) {
 		t.onConn(1)
 		defer t.onConn(-1)
 	}
-	ci := t.srv.newConnInfo(context.Background(), "unix", "unix-"+observabilityRand(), t.srv.auth.AnonymousRole(), 256)
+	ci := t.srv.newStreamConnInfo(context.Background(), "unix", "unix-"+observabilityRand(), t.srv.auth.AnonymousRole())
 	ci.scope = t.scope
 	// Judged now, while the client is the process that connected.
 	ci.peerPID = peerPID(conn)
@@ -336,10 +336,11 @@ func (t *UnixTransport) serveConn(conn net.Conn) {
 			}
 			continue
 		}
-		// Requests are handled in order on this goroutine; every handler
-		// returns quickly (long work is asynchronous by design, and
-		// turn.submit never waits for worker capacity). Concurrent routes
-		// (model calls) run on their own goroutine.
+		// Ordered requests are handled in order on this goroutine;
+		// every handler returns quickly (long work is asynchronous by
+		// design, and turn.submit never waits for worker capacity).
+		// Read-only routes and Concurrent routes (model calls) run on
+		// their own goroutine (lanes.go).
 		if !t.srv.dispatch(ci, req, send) {
 			break
 		}
