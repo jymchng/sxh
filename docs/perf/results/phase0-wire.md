@@ -36,6 +36,29 @@ given as ranges.
 | PERF-GUARD-03 | TUI RPCs, one turn | 14: `conversation.get` 7, `session.context` 3, `model.list`, `session.presence`, `turn.get`, `turn.submit` | 14 (same) | ≤ 3 non-delta |
 | PERF-GUARD-05 | routes with a declared lane | none | 222 of 222 (`TestRouteLanesDeclared`): 9 read, 17 concurrent, 196 ordered | all |
 
+## The real TUI (scripts/perf/wire-tui-rpc.sh)
+
+The real `sxh` and `sxh-daemon` in tmux through the frame-logging proxy,
+1,500 chunks at 2 ms, 120×40, load average 3 to 11. Same requests in
+both runs (counts unchanged); latencies of the turn phase:
+
+| Request (turn phase) | Before p50 / max | After p50 / max |
+|---|---|---|
+| `runtime.health` (heartbeat, ×13–15) | 0.54 / **116.6 ms** | 0.62 / **2.8 ms** |
+| `conversation.get` (enrich, ×8) | 0.95 / 206 ms | 4.0 / 79 ms |
+| `model.list` | 309 ms | 0.09 ms |
+| `commands.list` | 216 ms | 10 ms |
+| `settings.get` | 217 ms | 10 ms |
+| `session.overview` (×2) | 111 ms | 11 ms |
+| `session.context` (×2, slow on the daemon) | 309 ms | 296 ms |
+
+At start-up `runtime.health` max went from 422 ms to 1.7 ms. The ordered
+start-up reads that still queue (≈ 0.5 s each here: `events.replay`,
+`sandbox.status`, `session.tree`, `runtime.keys`, `session.messages`,
+`mods.list`, `monitor.list`, `process.list`, `session.goal.get`,
+`schedule.list`, `config.rows`, `events.subscribe_all`) are candidates
+for the read lane in phase 1 (PERF-WIRE-10).
+
 ## How each was measured
 
 ```sh
@@ -47,6 +70,8 @@ go test ./pkg/client -run '^$' -bench 'ReadLoopDelta' -benchmem -benchtime=200ms
 SXH_PERF=1 go test ./internal/tui/daemonlink -run TestWirePerfHeadOfLine -v
 SXH_PERF=1 SXH_PERF_CHUNKS=1500 SXH_PERF_DELAY_MS=2 SXH_PERF_RECORD=0 go test ./internal/tui/daemonlink -run TestWirePerfStream -v
 SXH_PERF=1 SXH_PERF_RECORD=0 go test ./internal/tui/daemonlink -run TestWirePerfStream -v
+# the real TUI, before and after (tmux -S private socket; builds into a temp dir)
+scripts/perf/wire-tui-rpc.sh
 # guards (normal tests, in CI)
 go test ./internal/server -run 'TestRouteLanesDeclared|TestReadLane'
 go test ./internal/tui/daemonlink -run 'TestFloodTextLossBound|TestStreamSendsBatchesWithoutHold|TestCoalesce'
