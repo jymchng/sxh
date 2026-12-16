@@ -14,6 +14,7 @@ import (
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/internal/testutil/daemontest"
+	"github.com/sxh-io/sxh/internal/testutil/rpccount"
 	"github.com/sxh-io/sxh/internal/tui/anim"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/state"
@@ -24,7 +25,7 @@ import (
 
 // PERF-GUARD-03 (docs/perf/prd-06-perf-guards.md, PRD-02 W2): the RPCs
 // the TUI makes at start-up and for one turn, counted on the wire by a
-// counting client (daemonlink.RPCCounter). The budgets are the counts
+// counting client (internal/testutil/rpccount). The budgets are the counts
 // when the guard landed (phase 0); a change that makes the TUI ask more
 // fails here. Lower a budget when a change removes calls (PERF-WIRE-06,
 // -11, -15 will).
@@ -35,12 +36,53 @@ import (
 // is timed, not caused by the session) and the RPCs run on the test
 // goroutine.
 var (
-	startupRPCBudget = map[string]int{}
-	turnRPCBudget    = map[string]int{}
+	// 31 calls when the guard landed (2026-12-16).
+	startupRPCBudget = map[string]int{
+		"agent.definitions.list": 1,
+		"commands.list":          1,
+		"config.rows":            1,
+		"conversation.history":   1,
+		"events.latest":          1,
+		"events.replay":          2,
+		"events.subscribe":       1,
+		"interaction.list":       1,
+		"model.list":             1,
+		"mods.list":              1,
+		"monitor.list":           1,
+		"page.list":              1,
+		"permission.list":        1,
+		"process.list":           1,
+		"runtime.capabilities":   1,
+		"sandbox.status":         1,
+		"schedule.list":          1,
+		"session.attach":         1,
+		"session.context":        1,
+		"session.create":         1,
+		"session.get":            1,
+		"session.goal.get":       1,
+		"session.messages":       1,
+		"session.presence":       1,
+		"session.tasks":          1,
+		"session.todos":          1,
+		"session.tree":           1,
+		"settings.get":           1,
+		"turn.list":              1,
+		"workflow.list":          1,
+	}
+	// 14 calls when the guard landed: one conversation.get per item
+	// (enrich, W7), session.context per turn change (W2).
+	turnRPCBudget = map[string]int{
+		"conversation.get": 7,
+		"model.list":       1,
+		"session.context":  3,
+		"session.presence": 1,
+		"turn.get":         1,
+		"turn.submit":      1,
+	}
 )
 
 func TestTUIRPCCountGuard(t *testing.T) {
-	counter := daemonlink.NewRPCCounter()
+	counter := rpccount.New()
 	t.Cleanup(counter.Close)
 	dir := func() string {
 		d, err := filepath.EvalSymlinks(shortTempDir(t))

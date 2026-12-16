@@ -863,3 +863,58 @@ func TestWirePerfHandlers(t *testing.T) {
 		t.Logf("%-22s %7d B  %s", cl.method, size, durs(ds))
 	}
 }
+
+// TestWirePerfHeadOfLine measures W1 (PERF-WIRE-01): the latency of
+// runtime.health (about 1 ms alone) sent on the same SDK connection
+// while conversation.history of a 5,000-item session runs.
+func TestWirePerfHeadOfLine(t *testing.T) {
+	perfEnabled(t)
+	n := envInt("SXH_PERF_ITEMS", 5000)
+	d := daemontest.Start(t, daemontest.Options{})
+	ctx := context.Background()
+	c := d.Client(t)
+	ws := filepath.Join(d.Dir, "ws")
+	_ = os.MkdirAll(ws, 0o755)
+	s, err := c.SessionCreate(ctx, "hol", ws, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sid := s["id"].(string)
+	seedHistory(t, d, sid, n)
+	var alone, behind []time.Duration
+	for i := 0; i < 10; i++ {
+		st := time.Now()
+		if _, err := c.Health(ctx); err != nil {
+			t.Fatal(err)
+		}
+		alone = append(alone, time.Since(st))
+	}
+	var slow []time.Duration
+	for round := 0; round < 5; round++ {
+		done := make(chan time.Duration, 1)
+		go func() {
+			st := time.Now()
+			var raw json.RawMessage
+			_ = c.Do(ctx, "conversation.history", map[string]any{"session_id": sid}, &raw)
+			done <- time.Since(st)
+		}()
+		time.Sleep(2 * time.Millisecond) // the slow read goes first
+	health:
+		for {
+			st := time.Now()
+			if _, err := c.Health(ctx); err != nil {
+				t.Fatal(err)
+			}
+			behind = append(behind, time.Since(st))
+			select {
+			case dd := <-done:
+				slow = append(slow, dd)
+				break health
+			default:
+			}
+		}
+	}
+	t.Logf("runtime.health alone: %s", durs(alone))
+	t.Logf("conversation.history (%d items): %s", n, durs(slow))
+	t.Logf("runtime.health behind it on the same connection: %s", durs(behind))
+}

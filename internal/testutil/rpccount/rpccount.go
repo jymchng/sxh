@@ -1,4 +1,8 @@
-package daemonlink
+// Package rpccount is the counting client of the RPC-count guards
+// (PERF-GUARD-03): a dialer for daemonlink.Options.Dial that counts the
+// requests a link sends, by method. Test code only (the TUI packages
+// never open connections themselves, HEAD-07).
+package rpccount
 
 import (
 	"bufio"
@@ -15,21 +19,22 @@ import (
 	"github.com/sxh-io/sxh/pkg/client"
 )
 
-// RPCCounter counts the requests a link sends to the daemon, by method,
+// Counter counts the requests a link sends to the daemon, by method,
 // on every connection it dials (control and session sockets). It is
 // the counting client of the RPC-count guards (PERF-GUARD-03,
-// docs/perf/prd-06-perf-guards.md): set Options.Dial to its Dial.
-type RPCCounter struct {
+// docs/perf/prd-06-perf-guards.md): set daemonlink.Options.Dial to its
+// Dial.
+type Counter struct {
 	mu      sync.Mutex
 	counts  map[string]int
 	closers []func()
 }
 
-// NewRPCCounter returns an empty counter.
-func NewRPCCounter() *RPCCounter { return &RPCCounter{counts: map[string]int{}} }
+// New returns an empty counter.
+func New() *Counter { return &Counter{counts: map[string]int{}} }
 
 // Counts returns a copy of the counts so far.
-func (r *RPCCounter) Counts() map[string]int {
+func (r *Counter) Counts() map[string]int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	out := make(map[string]int, len(r.counts))
@@ -40,14 +45,14 @@ func (r *RPCCounter) Counts() map[string]int {
 }
 
 // Reset clears the counts.
-func (r *RPCCounter) Reset() {
+func (r *Counter) Reset() {
 	r.mu.Lock()
 	r.counts = map[string]int{}
 	r.mu.Unlock()
 }
 
 // Methods lists the counted methods, sorted.
-func (r *RPCCounter) Methods() []string {
+func (r *Counter) Methods() []string {
 	c := r.Counts()
 	out := make([]string, 0, len(c))
 	for m := range c {
@@ -58,7 +63,7 @@ func (r *RPCCounter) Methods() []string {
 }
 
 // Close stops the proxies of the connections dialled so far.
-func (r *RPCCounter) Close() {
+func (r *Counter) Close() {
 	r.mu.Lock()
 	cl := r.closers
 	r.closers = nil
@@ -68,7 +73,7 @@ func (r *RPCCounter) Close() {
 	}
 }
 
-func (r *RPCCounter) count(line []byte) {
+func (r *Counter) count(line []byte) {
 	var req struct {
 		Method string `json:"method"`
 	}
@@ -83,7 +88,7 @@ func (r *RPCCounter) count(line []byte) {
 // Dial connects through a counting proxy: the SDK client has no
 // constructor over a net.Conn, so each dial gets a private socket that
 // forwards to the real one and counts the request lines on the way.
-func (r *RPCCounter) Dial(ctx context.Context, socket string, o client.Options) (*client.Client, error) {
+func (r *Counter) Dial(ctx context.Context, socket string, o client.Options) (*client.Client, error) {
 	dir, err := os.MkdirTemp("", "sxrc")
 	if err != nil {
 		return nil, err
