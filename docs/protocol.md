@@ -655,6 +655,12 @@ then:
   requests fail with `unavailable`, data `"sxh-daemon exited during
   start-up: daemon: <why>"`, and the daemon exits as a failed start
   always did (the same message on its stderr, status 1).
+- When the daemon is stopped while it starts (SIGINT or SIGTERM; a
+  `runtime.shutdown` or `sxh daemon stop` request waits like any other
+  and stops the daemon once it is ready), the recovery is cut off and
+  the daemon stops as any stop does: waiting and later requests fail
+  with `unavailable`, data `"daemon is shutting down"`, and it exits
+  with status 0. The next start recovers.
 
 The autostart readiness pipe (`SXH_DAEMON_READY_FD`) carries two bytes
 from such a daemon: `b` when the sockets are bound, then `1` when the

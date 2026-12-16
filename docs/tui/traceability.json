@@ -7348,7 +7348,7 @@
     "impl": "internal/application/daemon.go; internal/server/readygate.go; cmd/sxh-daemon/main.go; internal/tui/daemonlink/autostart.go",
     "notes": "",
     "status": "done",
-    "tests": "TestReadyGateServesStartupMethodsAndHoldsTheRest, TestReadyGateReportsTheStartFailure, TestReadyFailureReportedAsStartFailure, TestAutostartTwoPhaseWaitsForReady, TestAutostartTwoPhaseFailureIsAFailedStart"
+    "tests": "TestReadyGateServesStartupMethodsAndHoldsTheRest, TestReadyGateReportsTheStartFailure, TestReadyFailureReportedAsStartFailure, TestAutostartTwoPhaseWaitsForReady, TestAutostartTwoPhaseFailureIsAFailedStart, TestStopDuringReadyIsAStop, TestStartStoppedDuringReady, TestReadyGateStoppedDuringStart"
   },
   "PERF-GUARD-08": {
     "impl": "internal/tui/transcript/equiv_test.go; fixtures_test.go",
@@ -7357,10 +7357,10 @@
     "tests": "TestIncrementalMatchesRebuildScenarios, TestIncrementalMatchesRebuildRandom"
   },
   "PERF-GUARD-09": {
-    "impl": "internal/workspace/facts",
+    "impl": "internal/workspace/facts; internal/tools/tool.go (Result.Real); internal/application/memory_files.go",
     "notes": "",
     "status": "done",
-    "tests": "TestFactCacheCallBudget"
+    "tests": "TestFactCacheCallBudget, TestFileToolsReportRealPath"
   },
   "PERF-DMN-13": {
     "impl": "",

@@ -341,9 +341,41 @@ func main() {
 		}
 	}
 
-	// The Ready phase. A signal or runtime.shutdown that comes during it
-	// is handled once it returns (its context is the signal's).
+	// stoppedStarting stops a daemon told to stop during the Ready phase
+	// (SIGINT or SIGTERM: Start's context is the signal's) as any stop:
+	// the same log and exit status 0, the held requests answered with
+	// the stop's "daemon is shutting down" before their connections
+	// close. runtime.shutdown and `sxh daemon stop` are requests the
+	// Ready phase holds: they stop the daemon once it is done.
+	stoppedStarting := func() {
+		logger.Info("shutting down", "reason", "signal")
+		app.Shutdown()
+		srv.StoppedStarting()
+		shCtx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout.D())
+		defer cancel()
+		if sessSocks != nil {
+			sessSocks.Stop()
+		}
+		_ = unixT.Handoff(shCtx)
+		removeOwnSocket(cfg.Socket.Path)
+		srv.Close()
+		if httpT != nil {
+			_ = httpT.Stop(shCtx)
+		}
+		if err := app.Close(shCtx); err != nil {
+			logger.Warn("shutdown reported an error", "err", err)
+		}
+		removeOwnPID(pidPath)
+		logger.Info("sxh daemon stopped")
+	}
+
+	// The Ready phase. A stop during it cancels it (a stop, not a
+	// failed start: application.ErrStartStopped).
 	if err := <-readyErr; err != nil {
+		if errors.Is(err, application.ErrStartStopped) {
+			stoppedStarting()
+			return
+		}
 		startFailed(fmt.Errorf("daemon: %w", err))
 	}
 	// The socket's folder exists, so `sxh daemon stop` with the same
