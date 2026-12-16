@@ -28,6 +28,7 @@ func (SessionRepo) InsertTx(ctx context.Context, r Runner, s *session.Session) e
 	if kind == "" {
 		kind = session.KindPrimary
 	}
+	defer sessionWrite(r, s.ID)()
 	_, err = r.ExecContext(ctx, `INSERT INTO sessions (`+sessionColumns+`)
 		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		s.ID, s.Name, s.WorkspacePath, string(s.Status), s.CurrentTurnID, cfg, meta, s.Version,
@@ -39,8 +40,26 @@ func (SessionRepo) InsertTx(ctx context.Context, r Runner, s *session.Session) e
 	return nil
 }
 
-// GetTx loads one session.
+// GetTx loads one session. A read through the pool (DB.SQL()) is
+// answered from the in-process cache when it can be (rowcache.go); a read
+// inside a transaction reads the database.
 func (SessionRepo) GetTx(ctx context.Context, r Runner, id string) (*session.Session, error) {
+	c, inTx := cachesOf(r)
+	if c == nil || inTx {
+		return getSession(ctx, r, id)
+	}
+	s, gen := c.cachedSession(id)
+	if s != nil {
+		return s, nil
+	}
+	s, err := getSession(ctx, r, id)
+	if err == nil {
+		c.storeSession(s, gen)
+	}
+	return s, err
+}
+
+func getSession(ctx context.Context, r Runner, id string) (*session.Session, error) {
 	row := r.QueryRowContext(ctx, `SELECT `+sessionColumns+` FROM sessions WHERE id = ?`, id)
 	return scanSession(row)
 }
@@ -117,6 +136,7 @@ func (SessionRepo) UpdateTx(ctx context.Context, r Runner, s *session.Session) e
 		return err
 	}
 	meta, _ := marshalJSONMap(s.Metadata)
+	defer sessionWrite(r, s.ID)()
 	res, err := r.ExecContext(ctx, `UPDATE sessions SET
 		name=?, workspace_path=?, status=?, current_turn_id=?, config=?, metadata=?, version=?, updated_at=?
 		WHERE id=? AND version=?`,
@@ -136,6 +156,7 @@ func (SessionRepo) UpdateTx(ctx context.Context, r Runner, s *session.Session) e
 // tables consistent (cascade is deliberately NOT enabled: callers must
 // clean dependent rows explicitly).
 func (SessionRepo) DeleteTx(ctx context.Context, r Runner, id string) error {
+	defer sessionWrite(r, id)()
 	res, err := r.ExecContext(ctx, `DELETE FROM sessions WHERE id=?`, id)
 	if err != nil {
 		return fmt.Errorf("sqlite: delete session %s: %w", id, err)

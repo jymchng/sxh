@@ -1,0 +1,287 @@
+package sqlite
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+	"testing"
+
+	"github.com/sxh-io/sxh/internal/domain/session"
+)
+
+// PERF-DMN-02 / PERF-DMN-05: the session-row and trust-record caches.
+
+func sessionReads(o *queryCounter) int64 {
+	return o.count(`SELECT ` + sessionColumns + ` FROM sessions WHERE id = ?`)
+}
+
+type queryCounter struct {
+	mu sync.Mutex
+	n  map[string]int64
+}
+
+func (q *queryCounter) Statement(s string) {
+	q.mu.Lock()
+	if q.n == nil {
+		q.n = map[string]int64{}
+	}
+	q.n[s]++
+	q.mu.Unlock()
+}
+func (q *queryCounter) Begin() {}
+func (q *queryCounter) count(s string) int64 {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return q.n[s]
+}
+
+func insertSession(t *testing.T, db *DB, name string) *session.Session {
+	t.Helper()
+	s := session.New(name, "/tmp/ws")
+	s.Config["model"] = "m1"
+	if err := db.WithTx(context.Background(), func(tx *Tx) error { return SessionRepo{}.InsertTx(context.Background(), tx, s) }); err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func TestSessionCacheServesRepeatReads(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+	s := insertSession(t, db, "a")
+	var q queryCounter
+	db.SetObserver(&q)
+	for i := 0; i < 10; i++ {
+		got, err := SessionRepo{}.GetTx(ctx, db.SQL(), s.ID)
+		if err != nil || got.Config["model"] != "m1" {
+			t.Fatalf("read %d: %+v %v", i, got, err)
+		}
+		// Callers may change what they get: the cache keeps its copy.
+		got.Config["model"] = "changed"
+		got.Metadata["x"] = "y"
+		got.Name = "changed"
+	}
+	if n := sessionReads(&q); n != 1 {
+		t.Fatalf("session reads from SQLite = %d, want 1", n)
+	}
+	// Inside a transaction the database is read.
+	_ = db.WithTx(ctx, func(tx *Tx) error {
+		_, err := SessionRepo{}.GetTx(ctx, tx, s.ID)
+		return err
+	})
+	if n := sessionReads(&q); n != 2 {
+		t.Fatalf("session reads = %d, want 2 (the transaction's)", n)
+	}
+	// Missing rows are not cached.
+	for i := 0; i < 2; i++ {
+		if _, err := (SessionRepo{}).GetTx(ctx, db.SQL(), "ses_missing000000000000000"); !errors.Is(err, ErrNotFound) {
+			t.Fatalf("missing: %v", err)
+		}
+	}
+	if n := sessionReads(&q); n != 4 {
+		t.Fatalf("session reads = %d, want 4", n)
+	}
+}
+
+func update(t *testing.T, db *DB, id string, fn func(s *session.Session)) error {
+	t.Helper()
+	ctx := context.Background()
+	return db.WithTx(ctx, func(tx *Tx) error {
+		s, err := SessionRepo{}.GetTx(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		fn(s)
+		s.Version++
+		return SessionRepo{}.UpdateTx(ctx, tx, s)
+	})
+}
+
+func TestSessionCacheWriteInvalidates(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+	s := insertSession(t, db, "a")
+	get := func() *session.Session {
+		got, err := SessionRepo{}.GetTx(ctx, db.SQL(), s.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if get().Name != "a" {
+		t.Fatal("first read")
+	}
+	if err := update(t, db, s.ID, func(s *session.Session) { s.Name = "b"; s.Config["model"] = "m2" }); err != nil {
+		t.Fatal(err)
+	}
+	if g := get(); g.Name != "b" || g.Config["model"] != "m2" {
+		t.Fatalf("after commit: %+v", g)
+	}
+	// A rolled-back write leaves the committed row.
+	boom := errors.New("boom")
+	err := db.WithTx(ctx, func(tx *Tx) error {
+		cur, _ := SessionRepo{}.GetTx(ctx, tx, s.ID)
+		cur.Name = "rolled-back"
+		cur.Version++
+		if err := (SessionRepo{}).UpdateTx(ctx, tx, cur); err != nil {
+			return err
+		}
+		return boom
+	})
+	if !errors.Is(err, boom) {
+		t.Fatal(err)
+	}
+	if g := get(); g.Name != "b" {
+		t.Fatalf("after rollback: %q", g.Name)
+	}
+	// A write through the pool (no transaction).
+	cur := get()
+	cur.Name = "c"
+	cur.Version++
+	if err := (SessionRepo{}).UpdateTx(ctx, db.SQL(), cur); err != nil {
+		t.Fatal(err)
+	}
+	if g := get(); g.Name != "c" {
+		t.Fatalf("after pool write: %q", g.Name)
+	}
+	if err := db.WithTx(ctx, func(tx *Tx) error { return SessionRepo{}.DeleteTx(ctx, tx, s.ID) }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (SessionRepo{}).GetTx(ctx, db.SQL(), s.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("deleted: %v", err)
+	}
+}
+
+// A read that runs while another goroutine's write transaction is open
+// sees the committed row and does not keep it: after the commit every
+// reader sees the new row.
+func TestSessionCacheNoStaleReadAcrossGoroutines(t *testing.T) {
+	db := openFileDB(t, 4)
+	ctx := context.Background()
+	s := insertSession(t, db, "v0")
+	written := make(chan struct{})
+	release := make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		done <- db.WithTx(ctx, func(tx *Tx) error {
+			cur, err := SessionRepo{}.GetTx(ctx, tx, s.ID)
+			if err != nil {
+				return err
+			}
+			cur.Name = "v1"
+			cur.Version++
+			if err := (SessionRepo{}).UpdateTx(ctx, tx, cur); err != nil {
+				return err
+			}
+			close(written)
+			<-release
+			return nil
+		})
+	}()
+	<-written
+	// Uncommitted: readers on other connections see v0 (and must not
+	// cache it past the commit).
+	for i := 0; i < 3; i++ {
+		g, err := SessionRepo{}.GetTx(ctx, db.SQL(), s.ID)
+		if err != nil || g.Name != "v0" {
+			t.Fatalf("during the write: %+v %v", g, err)
+		}
+	}
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	g, err := SessionRepo{}.GetTx(ctx, db.SQL(), s.ID)
+	if err != nil || g.Name != "v1" {
+		t.Fatalf("after the commit: %+v %v", g, err)
+	}
+}
+
+// Concurrent readers and writers: the last read after all writes is the
+// database's row.
+func TestSessionCacheConcurrent(t *testing.T) {
+	db := openFileDB(t, 4)
+	ctx := context.Background()
+	s := insertSession(t, db, "n0")
+	var wg sync.WaitGroup
+	for w := 0; w < 3; w++ {
+		wg.Add(1)
+		go func(w int) {
+			defer wg.Done()
+			for i := 0; i < 20; i++ {
+				for {
+					err := update(t, db, s.ID, func(s *session.Session) { s.Metadata["w"] = fmt.Sprint(w, "-", i) })
+					if err == nil {
+						break
+					}
+					if !isConflict(err) {
+						t.Error(err)
+						return
+					}
+				}
+			}
+		}(w)
+	}
+	for r := 0; r < 4; r++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := 0; i < 100; i++ {
+				if _, err := (SessionRepo{}).GetTx(ctx, db.SQL(), s.ID); err != nil {
+					t.Error(err)
+					return
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	var truth *session.Session
+	_ = db.WithTx(ctx, func(tx *Tx) (err error) { truth, err = SessionRepo{}.GetTx(ctx, tx, s.ID); return })
+	got, err := SessionRepo{}.GetTx(ctx, db.SQL(), s.ID)
+	if err != nil || got.Version != truth.Version || got.Metadata["w"] != truth.Metadata["w"] {
+		t.Fatalf("cached %+v, database %+v (%v)", got, truth, err)
+	}
+	if got.Version != 61 {
+		t.Fatalf("version = %d, want 61", got.Version)
+	}
+}
+
+func TestTrustCache(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+	var q queryCounter
+	db.SetObserver(&q)
+	repo := TrustRepo{}
+	for i := 0; i < 5; i++ {
+		if _, err := repo.GetTx(ctx, db.SQL(), "/a/b"); !errors.Is(err, ErrNotFound) {
+			t.Fatalf("empty: %v", err)
+		}
+	}
+	all := `SELECT path, trusted, decided_by, decided_at FROM workspace_trust`
+	if n := q.count(all); n != 1 {
+		t.Fatalf("table reads = %d, want 1", n)
+	}
+	if err := db.WithTx(ctx, func(tx *Tx) error {
+		return repo.SetTx(ctx, tx, &TrustRecord{Path: "/a/b", Trusted: true, DecidedBy: "t"})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := repo.GetTx(ctx, db.SQL(), "/a/b")
+	if err != nil || !got.Trusted || got.DecidedBy != "t" {
+		t.Fatalf("after set: %+v %v", got, err)
+	}
+	got.Trusted = false // a copy
+	if again, _ := repo.GetTx(ctx, db.SQL(), "/a/b"); !again.Trusted {
+		t.Fatal("cache changed through a returned record")
+	}
+	if err := db.WithTx(ctx, func(tx *Tx) error { return repo.DeleteTx(ctx, tx, "/a/b") }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.GetTx(ctx, db.SQL(), "/a/b"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("after delete: %v", err)
+	}
+	if n := q.count(all); n != 3 {
+		t.Fatalf("table reads = %d, want 3", n)
+	}
+}

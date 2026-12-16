@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/fsperm"
@@ -45,6 +46,11 @@ type DB struct {
 	// locking decides (a nested WithTx, another process).
 	gate     chan struct{}
 	gateWait time.Duration
+	// obs is the statement observer (SetObserver), shared with the
+	// pool's connections.
+	obs *atomic.Pointer[observerBox]
+	// caches holds the in-process row caches (rowcache.go).
+	caches *rowCaches
 }
 
 // Open opens (creating if needed) the SQLite database at path and applies
@@ -84,10 +90,16 @@ func Open(ctx context.Context, path string, busyTimeout time.Duration, maxConns 
 	// through the pool are unaffected.
 	dsn := fmt.Sprintf("file:%s%s_txlock=immediate&_pragma=foreign_keys(1)&_pragma=busy_timeout(%d)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)",
 		path, sep, busyTimeout.Milliseconds())
-	inner, err := sql.Open("sqlite", dsn)
+	base, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("sqlite: open %s: %w", path, err)
 	}
+	// The pool runs the registered driver (base.Driver(): measurement
+	// builds swap it) through the per-connection statement cache
+	// (stmtcache.go, PERF-DMN-01).
+	obs := &atomic.Pointer[observerBox]{}
+	inner := sql.OpenDB(&cachingConnector{drv: base.Driver(), dsn: dsn, size: stmtCacheSize, obs: obs})
+	_ = base.Close()
 	inner.SetMaxOpenConns(maxConns)
 	inner.SetMaxIdleConns(maxConns)
 	if err := inner.PingContext(ctx); err != nil {
@@ -102,7 +114,19 @@ func Open(ctx context.Context, path string, busyTimeout time.Duration, maxConns 
 			}
 		}
 	}
-	return &DB{inner: inner, path: path, gate: make(chan struct{}, 1), gateWait: busyTimeout}, nil
+	d := &DB{inner: inner, path: path, gate: make(chan struct{}, 1), gateWait: busyTimeout, obs: obs, caches: newRowCaches()}
+	register(d)
+	return d, nil
+}
+
+// SetObserver makes o see every statement and transaction of the
+// database from now on (nil stops it). For measurement and tests.
+func (d *DB) SetObserver(o Observer) {
+	if o == nil {
+		d.obs.Store(nil)
+		return
+	}
+	d.obs.Store(&observerBox{o: o})
 }
 
 // diskFile returns the file behind a database path, or "" for in-memory
@@ -125,7 +149,10 @@ func (d *DB) Ping(ctx context.Context) error { return d.inner.PingContext(ctx) }
 
 // Close releases the pool. Callers must ensure in-flight transactions have
 // finished first (graceful shutdown sequencing).
-func (d *DB) Close() error { return d.inner.Close() }
+func (d *DB) Close() error {
+	unregister(d)
+	return d.inner.Close()
+}
 
 // WithTx runs fn inside one database transaction, committing on success
 // and rolling back on error or panic. SQLITE_BUSY/SQLITE_LOCKED are
@@ -192,7 +219,10 @@ func (d *DB) withTxOnce(ctx context.Context, fn func(tx *Tx) error) (err error) 
 	if err != nil {
 		return fmt.Errorf("sqlite: begin: %w", err)
 	}
-	tx := &Tx{sqlTx}
+	tx := &Tx{Tx: sqlTx, db: d}
+	// Whatever the outcome, the row caches drop what the transaction
+	// wrote once it has ended (rowcache.go).
+	defer tx.ended()
 	defer func() {
 		if p := recover(); p != nil {
 			_ = sqlTx.Rollback()
@@ -212,6 +242,20 @@ func (d *DB) withTxOnce(ctx context.Context, fn func(tx *Tx) error) (err error) 
 // Tx is a transaction bound Runner. Embedding satisfies Runner.
 type Tx struct {
 	*sql.Tx
+	db *DB
+	// ends run after the transaction ended (commit or rollback).
+	ends []func()
+}
+
+// AfterEnd runs fn once the transaction has ended, committed or rolled
+// back (cache invalidation).
+func (t *Tx) AfterEnd(fn func()) { t.ends = append(t.ends, fn) }
+
+func (t *Tx) ended() {
+	for _, fn := range t.ends {
+		fn()
+	}
+	t.ends = nil
 }
 
 // SQL exposes the raw handle for the few places that need statement
