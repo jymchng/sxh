@@ -15,15 +15,14 @@ import (
 // context (COMPACT-05).
 //
 // session.context is one of the daemon's slowest reads (W1/W2 of
-// docs/perf/research/wire.md), so it is read at most once per turn end
-// (PERF-WIRE-06): a model call's usage or a compaction only marks the
-// level stale; once no turn runs, one read follows after a short
-// debounce, which also folds the events that close a turn into one
-// read. A turn that recorded no usage (cancelled before any model call)
-// reads nothing.
+// docs/perf/research/wire.md), so bursts are merged (PERF-WIRE-06): a
+// model call's usage or a compaction marks the level stale, and one read
+// follows a short debounce later, turn running or not, as Claude Code
+// refreshes its figures after each model call. Marks within the
+// debounce make one read; nothing marked reads nothing.
 
-// contextRefreshDebounce is how long a stale context level waits once
-// the session is idle, so the events that end a turn make one read.
+// contextRefreshDebounce is how long a stale context level waits before
+// it is read, so a burst of usage events makes one read.
 const contextRefreshDebounce = 150 * time.Millisecond
 
 type contextRefreshState struct {
@@ -42,7 +41,7 @@ func init() {
 		if ch.Usage {
 			st.stale = true
 		}
-		if st.stale && st.due.IsZero() && m.s.ActiveTurn() == nil {
+		if st.stale && st.due.IsZero() {
 			st.due = m.now.Add(contextRefreshDebounce)
 		}
 		return nil
@@ -55,11 +54,7 @@ func init() {
 		if st.due.IsZero() || m.now.Before(st.due) {
 			return nil
 		}
-		st.due = time.Time{}
-		if m.s.ActiveTurn() != nil {
-			return nil // a new turn started: its end reads the level
-		}
-		st.stale = false
+		st.due, st.stale = time.Time{}, false
 		return m.contextPressureRefresh()
 	})
 }

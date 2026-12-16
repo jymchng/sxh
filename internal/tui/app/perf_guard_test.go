@@ -16,35 +16,49 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/transcript"
 )
 
-// TestContextRefreshOncePerTurnEnd (PERF-WIRE-06): session.context is
-// read once after a turn that recorded usage ends, not after each model
-// call, and not at all after a turn that recorded none.
-func TestContextRefreshOncePerTurnEnd(t *testing.T) {
+// TestContextRefreshDebouncedPerModelCall (PERF-WIRE-06): as in Claude
+// Code the context level is read again after each model call inside a
+// turn, but a burst of usage events within the debounce makes one
+// session.context read, and a turn that recorded no usage reads nothing.
+func TestContextRefreshDebouncedPerModelCall(t *testing.T) {
 	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
 		l.Respond("session.context", map[string]any{"level": "ok", "percent_left": 90, "auto_compact": true, "enforced": true})
 	}, "context")
 	base := len(f.link.CallsTo("session.context"))
+	reads := func() int { return len(f.link.CallsTo("session.context")) - base }
+	usage := func(turn string, tokens int) {
+		f.emit(f.ev("usage.recorded", map[string]any{"turn_id": turn, "provider": "gateway", "model": "gpt-6-luna", "input_tokens": tokens}))
+	}
+	// Four model calls spaced beyond the debounce: four reads, while the
+	// turn runs.
 	f.emit(f.ev("turn.started", map[string]any{"turn_id": "t1"}))
 	for i := 0; i < 4; i++ {
-		f.emit(f.ev("usage.recorded", map[string]any{"turn_id": "t1", "provider": "gateway", "model": "gpt-6-luna", "input_tokens": 1000 * (i + 1)}))
+		usage("t1", 1000*(i+1))
+		if n := reads(); n != i {
+			t.Fatalf("model call %d: read %d times before the debounce, want %d", i+1, n, i)
+		}
 		f.advance(contextRefreshDebounce)
+		if n := reads(); n != i+1 {
+			t.Fatalf("model call %d: read %d times, want %d", i+1, n, i+1)
+		}
 	}
-	if n := len(f.link.CallsTo("session.context")) - base; n != 0 {
-		t.Fatalf("read %d times while the turn ran", n)
-	}
+	// A burst within the debounce (usage, a compaction, the turn's end):
+	// one read.
+	usage("t1", 5000)
+	f.emit(f.ev("session.compacted", map[string]any{}))
+	usage("t1", 6000)
 	f.emit(f.ev("turn.completed", map[string]any{"turn_id": "t1"}))
-	f.emit(f.ev("usage.recorded", map[string]any{"turn_id": "t1", "provider": "gateway", "model": "gpt-6-luna", "input_tokens": 5000}))
 	f.advance(contextRefreshDebounce)
 	f.advance(contextRefreshDebounce)
-	if n := len(f.link.CallsTo("session.context")) - base; n != 1 {
-		t.Fatalf("read %d times after the turn ended, want 1", n)
+	if n := reads(); n != 5 {
+		t.Fatalf("read %d times after a burst, want 5", n)
 	}
-	// A turn with no usage changes nothing.
+	// A turn with no usage reads nothing.
 	f.emit(f.ev("turn.started", map[string]any{"turn_id": "t2"}))
 	f.emit(f.ev("turn.cancelled", map[string]any{"turn_id": "t2"}))
 	f.advance(contextRefreshDebounce)
-	if n := len(f.link.CallsTo("session.context")) - base; n != 1 {
-		t.Fatalf("read %d times after a turn without usage, want 1", n)
+	if n := reads(); n != 5 {
+		t.Fatalf("read %d times after a turn without usage, want 5", n)
 	}
 }
 
