@@ -142,7 +142,9 @@ func goroutines(addr string) int {
 	if err != nil {
 		return -1
 	}
-	defer resp.Body.Close()
+	// The body is read to the end so the connection is reused (an
+	// abandoned one leaves a goroutine in the daemon's pprof server).
+	defer func() { _, _ = io.Copy(io.Discard, resp.Body); resp.Body.Close() }()
 	line, _ := bufio.NewReader(resp.Body).ReadString('\n')
 	// "goroutine profile: total N"
 	f := strings.Fields(line)
@@ -172,20 +174,21 @@ func ms(d time.Duration) string { return fmt.Sprintf("%.1f", float64(d.Microseco
 
 func main() {
 	var (
-		daemon   = flag.String("daemon", "", "sxh-daemon binary")
-		dir      = flag.String("dir", "", "scratch directory (default: a new temp dir)")
-		turns    = flag.Int("turns", 10, "turns to run")
-		ntools   = flag.Int("tools", 0, "tool calls per turn")
-		tokens   = flag.Int("tokens", 200, "streamed tokens of each final answer")
-		tokGap   = flag.Duration("tokengap", 0, "pause between streamed tokens")
-		outBytes = flag.Int("outbytes", 2000, "size of the file each Read call reads")
-		tool     = flag.String("tool", "Read", "tool the scripted calls use: Read or Bash")
-		hooks    = flag.Int("hooks", 0, "PreToolUse+PostToolUse command hooks (each runs `true`)")
-		pprof    = flag.String("pprof", "", "pprof listen address passed as SXH_PERF_PPROF (overlay build)")
-		live     = flag.String("live", "", "live OpenAI-compatible base URL instead of the stub (pre-request timing only)")
-		idle     = flag.Duration("idle", 0, "after the turns, measure idle CPU for this long")
-		every    = flag.Int("every", 1, "print one line every N turns")
-		wrap     = flag.String("wrap", "", "command prefix for the daemon, e.g. \"strace -f -c -o out.txt\" (CPU columns then show the wrapper)")
+		daemon    = flag.String("daemon", "", "sxh-daemon binary")
+		dir       = flag.String("dir", "", "scratch directory (default: a new temp dir)")
+		turns     = flag.Int("turns", 10, "turns to run")
+		ntools    = flag.Int("tools", 0, "tool calls per turn")
+		tokens    = flag.Int("tokens", 200, "streamed tokens of each final answer")
+		tokGap    = flag.Duration("tokengap", 0, "pause between streamed tokens")
+		outBytes  = flag.Int("outbytes", 2000, "size of the file each Read call reads")
+		tool      = flag.String("tool", "Read", "tool the scripted calls use: Read or Bash")
+		hooks     = flag.Int("hooks", 0, "PreToolUse+PostToolUse command hooks (each runs `true N`)")
+		pprof     = flag.String("pprof", "", "pprof listen address passed as SXH_PERF_PPROF (overlay build)")
+		live      = flag.String("live", "", "live OpenAI-compatible base URL instead of the stub (pre-request timing only)")
+		idle      = flag.Duration("idle", 0, "after the turns, measure idle CPU for this long")
+		every     = flag.Int("every", 1, "print one line every N turns")
+		noCompact = flag.Bool("nocompact", false, "turn automatic compaction off (long-session runs)")
+		wrap      = flag.String("wrap", "", "command prefix for the daemon, e.g. \"strace -f -c -o out.txt\" (CPU columns then show the wrapper)")
 	)
 	flag.Parse()
 	if *daemon == "" {
@@ -251,15 +254,25 @@ func main() {
 		"awaySummaryEnabled":       false,
 		"skipAutoPermissionPrompt": true,
 	}
+	// User settings (~/.sxh/settings.json): hooks and compaction.
+	user := map[string]any{}
 	if *hooks > 0 {
 		var hs []any
 		for i := 0; i < *hooks; i++ {
-			hs = append(hs, map[string]any{"type": "command", "command": "true"})
+			// Distinct commands: identical hook commands run once.
+			hs = append(hs, map[string]any{"type": "command", "command": fmt.Sprintf("true %d", i)})
 		}
-		cfg["hooks"] = map[string]any{
+		user["hooks"] = map[string]any{
 			"PreToolUse":  []any{map[string]any{"matcher": "*", "hooks": hs}},
 			"PostToolUse": []any{map[string]any{"matcher": "*", "hooks": hs}},
 		}
+	}
+	if *noCompact {
+		user["autoCompactEnabled"] = false
+	}
+	if len(user) > 0 {
+		b, _ := json.Marshal(user)
+		_ = os.WriteFile(filepath.Join(home, ".sxh", "settings.json"), b, 0o600)
 	}
 	raw, _ := json.MarshalIndent(cfg, "", "  ")
 	cfgPath := filepath.Join(*dir, "daemon-settings.json")
@@ -335,6 +348,8 @@ func main() {
 	evCount := map[string]int{}
 	var evMu sync.Mutex
 	done := make(chan time.Time, 16)
+	var firstDelta time.Time // first message.delta of the current turn
+	var started time.Time    // turn.started of the current turn
 	go func() {
 		for {
 			env, ok := stream.Next(ctx)
@@ -343,6 +358,12 @@ func main() {
 			}
 			evMu.Lock()
 			evCount[env.Type]++
+			if env.Type == "message.delta" && firstDelta.IsZero() {
+				firstDelta = time.Now()
+			}
+			if env.Type == "turn.started" && started.IsZero() {
+				started = time.Now()
+			}
 			evMu.Unlock()
 			if env.Type == "turn.completed" || env.Type == "turn.failed" {
 				if env.Type == "turn.failed" {
@@ -359,6 +380,9 @@ func main() {
 	lastSQL := ""
 	for t := 1; t <= *turns; t++ {
 		st.reset()
+		evMu.Lock()
+		firstDelta, started = time.Time{}, time.Time{}
+		evMu.Unlock()
 		cpu0, _ := procStat(pid)
 		start := time.Now()
 		var err error
@@ -387,8 +411,14 @@ func main() {
 		st.mu.Lock()
 		reqT, ends, bytesL := st.reqTimes, st.endTimes, st.reqBytes
 		st.mu.Unlock()
+		evMu.Lock()
+		fd, ts := firstDelta, started
+		evMu.Unlock()
 		if len(reqT) == 0 {
-			fmt.Fprintln(os.Stderr, "no provider request in turn", t)
+			// Live provider: the request is not seen; time to the
+			// turn.started event and to the first streamed delta.
+			fmt.Printf("%d\tlive\tturn.started %s ms\tfirst delta %s ms\ttotal %s ms\tcpu %d ms\n", t,
+				ms(ts.Sub(start)), ms(fd.Sub(start)), ms(end.Sub(start)), (cpu1-cpu0)*10)
 			continue
 		}
 		pre := reqT[0].Sub(start)
