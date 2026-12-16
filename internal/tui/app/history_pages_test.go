@@ -58,7 +58,7 @@ func TestHistoryPagesInAtTheTop(t *testing.T) {
 		t.Fatalf("the top of the session is not on screen:\n%s", f.screen())
 	}
 	calls := len(f.link.CallsTo("conversation.list"))
-	if want := (len(items)-40+historyPageAll-1)/historyPageAll; calls != want {
+	if want := (len(items) - 40 + historyPageAll - 1) / historyPageAll; calls != want {
 		t.Fatalf("conversation.list calls = %d, want %d", calls, want)
 	}
 	// Loaded: no further request.
