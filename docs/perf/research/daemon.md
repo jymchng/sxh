@@ -35,7 +35,7 @@ daemon, for a `Read` of a 4 KB file: pure daemon overhead.
 | 3 | **No prepared-statement reuse.** modernc.org/sqlite parses every statement on every call. | SQL parser (`yy_reduce` …) = **18-21 % of daemon CPU**; `SessionGet` 310 µs → **107 µs** prepared (-65 %). |
 | 4 | **Per-model-call rebuilds** of system prompt, tool list, skills/workflows views, 68 notices, settings and trust; some read the whole history. | Pre-request (Enter → first request) **300-1,100 ms** on a fresh session (p50 ~500 ms), ~600-900 ms daemon CPU for a no-tool turn; `announce` 15-20 % and `assemble` 8-9 % of CPU. |
 | 5 | **homestore mirror on every event and model call**: a `"*"` listener syncs the transcript after every durable event; every model call canonicalises and SHA-256-hashes the whole request. | 172 sync passes (≈2,000 statements) per 20-tool turn; homestore = **9-18 % of CPU**, `afterModel` hashing = **14 %** in a long session. |
-| 6 | **Long sessions: O(history) work per turn and per call.** Whole visible history (with contents) loaded and JSON-decoded at turn start; `restoredFilesNotice` reloads it **every model call**; task reminders read the last 2,000 items with contents; compaction lookup scans. | Pre-request **0.4-1.0 s (turns 1-30) → 1.8-2.7 s (turns 80-120, 3.3-3.8 MB requests)**; CPU per turn 2.4 → 5.3 s. `VisibleTx` 2,000 items: 120-600 ms; `HistoryToMessages` 4,000 items: 260 ms. (Long run 2: see §2.6.) |
+| 6 | **Long sessions: O(history) work per turn and per call.** homestore re-hashes the whole request every model call; the whole visible history (with contents) is loaded and JSON-decoded at turn start; `restoredFilesNotice` reloads it **every model call**; task reminders read the last 2,000 items with contents; compaction lookup scans. | Large outputs: pre-request **0.4-1.0 s (turns 1-30) → 1.8-2.7 s (turns 80-120, 3.3-3.8 MB requests)**, CPU per turn 2.4 → 5.3 s. Small outputs: CPU per 3-tool turn **1.8 s → 5.5 s at 2,286 items**, homestore hashing 23 % of CPU. `VisibleTx` 2,000 items: 120-600 ms; `HistoryToMessages` 4,000 items: 260 ms. |
 | 7 | **Hooks multiply the write path**: each hook run stores a conversation item and events, each event re-runs homestore. | 3 Pre + 3 Post hooks: +330 write tx and +4,355 statements per 20 tool calls; gap **+0.5-0.9 s per tool call**; ~+250 ms daemon CPU per tool call. |
 | 8 | **Idle daemon is not idle.** Polling timers (outbox discovery every 50 ms, marker every 10 ms, watchers every 0.2-2 s). | **3.7-8.6 % of a core**, **22 SQL statements/s**, **~230 context switches/s** with one idle session. |
 | 9 | Per-token streaming. | ~**230 µs daemon CPU per token** (5,000-token answer ≈ 1.1 s CPU); no database write per token. Low priority. |
@@ -331,9 +331,25 @@ compaction/media-strip.
   (Compaction ran at turn ~55; it failed later against the stub, which
   cannot summarise: turns after 125 are not comparable.)
 - Long run 2 (`-turns 400 -tools 3 -tokens 60 -outbytes 600 -nocompact`,
-  ~8 items per turn): see the table filled in below.
+  ~8.3 items per turn, stopped at turn 275):
 
-LONG2_TABLE
+  | turn | items (≈) | request KB | pre-request ms | tool gap p50 ms | daemon CPU ms/turn |
+  |---:|---:|---:|---:|---:|---:|
+  | 1 | 8 | 54 | 517 | 483 | 1,820 |
+  | 50 | 415 | 207 | 621 | 699 | 2,710 |
+  | 100 | 830 | 364 | 676 | 493 | 2,700 |
+  | 150 | 1,245 | 521 | 622 | 989 | 4,120 |
+  | 200 | 1,660 | 678 | 997 | 797 | 4,160 |
+  | 275 | 2,286 | 913 | 1,094 | 1,204 | 5,500 |
+
+  SQL statements per turn stay flat (2,284-2,434: the count is per step,
+  not per item), but daemon CPU per turn grows 3x over 2,286 items: the
+  growth is in-memory work over the whole request. Profile at turn 275:
+  homestore `afterModel` **23 %** (`hashOf` 21 %) of daemon CPU, now above
+  the session reads (18 %); `VisibleTx` 4.5 %, `restoredFilesNotice`
+  3.8 %, GC 10.6 %. Write amplification in the same database: 2,286
+  conversation items produced **9,129 events, 9,129 outbox rows (never
+  pruned) and 2,280 checkpoints**.
 
 **Fix.** (a) Keep a per-session in-memory **conversation cache** of
 decoded items and the mapped provider messages, appended on
@@ -476,8 +492,17 @@ TUI renders at frame rate anyway: wire/TUI dependency).
   (an apparent +1/turn growth was the measurement's own pprof
   connections). Could be one dispatcher goroutine per event type.
 - **Memory.** RSS 61-70 MB fresh, 115-139 MB with a 3.4-3.8 MB history;
-  `HistoryToMessages` allocates 16 MB per turn at 4,000 items; GC
-  ≈ 10-12 % of CPU in the long run.
+  in-use Go heap only ~16 MB after 150 turns, but **~54 MB allocated per
+  3-tool turn** (8.15 GB over ~150 turns of long run 2): homestore
+  `hashOf`/`canonical` 27 %, extensions view 25 %, `withWorkflows` 13 %,
+  `announce` 21 %; `HistoryToMessages` allocates 16 MB per turn at 4,000
+  items; GC ≈ 10-12 % of CPU in the long run. The allocation churn is a
+  symptom of 2.2-2.5: fixing those removes most of it.
+- **Mutex/block profiles.** Contended-mutex delay is mostly the
+  `database/sql` pool lock (`QueryContext` 21.5 %, `BeginTx` 4 % of 21 s
+  over 20 minutes): many tiny concurrent queries fighting for the pool;
+  it disappears with the statement volume. Block profile: idle selects
+  only (no lock waits in storage).
 
 ### 2.11 Not measured here / owner decisions
 
