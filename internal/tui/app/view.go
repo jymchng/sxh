@@ -78,6 +78,9 @@ func (m *Model) trOptions() transcript.Options {
 // Render composes the screen: exactly h lines of at most w cells, plus the
 // composer cursor position (nil when hidden). Pure given the model.
 func (m *Model) Render(w, h int) ([]string, *[2]int) {
+	// Rendering changes nothing the composer's menus depend on: work
+	// them out once for the frame (PERF-TUI-04).
+	defer m.comp.Frame()()
 	if (layout.Size{W: w, H: h}).TooSmall() {
 		m.ti.lay = screenLayout{compTop: -1}
 		return m.tooSmallView(w, h), nil

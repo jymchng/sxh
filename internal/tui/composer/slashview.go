@@ -39,6 +39,16 @@ func (m *Model) SlashMenuOpen() bool {
 // command name + 6, over every command (not only the matching ones), so
 // the column stays put while typing.
 func (m *Model) slashNameWidth() int {
+	if f := &m.frame; f.depth > 0 {
+		if !f.nameWOK {
+			f.nameW, f.nameWOK = m.nameWidth(), true
+		}
+		return f.nameW
+	}
+	return m.nameWidth()
+}
+
+func (m *Model) nameWidth() int {
 	w := 0
 	for _, it := range m.MenuItems() {
 		if it.Unavailable == "" {
@@ -109,8 +119,14 @@ func validCommandToken(q string) bool {
 }
 
 func oneLine(s string) string {
-	return strings.TrimSpace(strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ").Replace(s))
+	if !strings.ContainsAny(s, "\r\n") {
+		return strings.TrimSpace(s)
+	}
+	return strings.TrimSpace(newlineSpaces.Replace(s))
 }
+
+// newlineSpaces turns line breaks into spaces (built once).
+var newlineSpaces = strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ")
 
 // slashWindow picks the rows shown around the selection: up to two rows'
 // height above it, then as many below as fit in five, then more above.

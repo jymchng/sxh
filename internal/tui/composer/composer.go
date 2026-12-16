@@ -209,6 +209,9 @@ type Model struct {
 
 	vim *vimState
 
+	layoutMemo layoutMemo // the last layout (virtual.go)
+	frame      frameMemo  // per-frame memo (menu.go)
+
 	placeholder  string
 	pill         string // leading pill (SetLeadingPill)
 	promptLit    bool   // SetPromptLit

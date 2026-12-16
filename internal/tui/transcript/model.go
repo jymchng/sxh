@@ -133,6 +133,18 @@ type Model struct {
 	stream *streamCache // incremental render of the live stream (stream.go)
 
 	memo viewMemo // per-View memo of block lines and gaps (PERF-TUI-03)
+	// open are the indexes of the item and group blocks whose turn had
+	// not ended at the last rebuild (HintDeadline looks only at them).
+	open []int
+}
+
+// turnEnded reports a known turn that ended (terminal or interrupted).
+func (m *Model) turnEnded(id string) bool {
+	if m.s == nil || id == "" {
+		return false
+	}
+	t := m.s.Turn(id)
+	return t != nil && (state.IsTerminalTurn(t.Status) || t.Status == state.TurnInterrupted)
 }
 
 // viewMemo remembers, for the duration of one View (or one search
@@ -331,8 +343,12 @@ func (m *Model) rebuild() {
 		}
 	}
 	clear(m.index)
+	m.open = m.open[:0]
 	for i, b := range m.blocks {
 		m.index[b.key] = i
+		if (b.kind == blockItem || b.kind == blockGroup) && !m.turnEnded(b.turnID) {
+			m.open = append(m.open, i)
+		}
 	}
 	// Drop renders of blocks that are gone.
 	if len(m.cache) > 2*len(m.blocks)+16 {
@@ -1007,8 +1023,12 @@ func (m *Model) HintDeadline(s *state.Session, o Options) time.Time {
 	if s == nil || s != m.s || o.BackgroundHint == "" {
 		return time.Time{}
 	}
+	// Only the blocks of turns that had not ended at the last rebuild:
+	// a call of an ended turn never runs (inspectTool), and a turn that
+	// ends rebuilds the list. This keeps the per-message cost to the
+	// running turn, not the session (PERF-GUARD-01).
 	var next time.Time
-	for i := range m.blocks {
+	for _, i := range m.open {
 		if at := m.hintAt(&m.blocks[i], o); at.After(o.Now) && (next.IsZero() || at.Before(next)) {
 			next = at
 		}

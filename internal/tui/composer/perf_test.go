@@ -3,6 +3,7 @@ package composer
 import (
 	"math/rand"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -66,5 +67,26 @@ func TestMentionTokenMatchesPattern(t *testing.T) {
 			buf[j] = alphabet[rng.Intn(len(alphabet))]
 		}
 		check(buf)
+	}
+}
+
+// TestGraphemeBoundsASCII: the ASCII fast path of graphemeBounds gives
+// the segmenter's boundaries (CR LF is one cluster).
+func TestGraphemeBoundsASCII(t *testing.T) {
+	rng := rand.New(rand.NewSource(2))
+	alphabet := []rune{'a', ' ', '\r', '\n', '\t', '\x1b', '~', '0'}
+	for i := 0; i < 5000; i++ {
+		rs := make([]rune, rng.Intn(12))
+		for j := range rs {
+			rs[j] = alphabet[rng.Intn(len(alphabet))]
+		}
+		got := graphemeBounds(rs)
+		// The segmenter's answer: the same runes plus a non-ASCII tail
+		// that cannot join the last cluster leaves the boundaries.
+		want := graphemeBounds(append(slices.Clone(rs), '一'))
+		want = want[:len(want)-1]
+		if !slices.Equal(got, want) {
+			t.Fatalf("%q: %v, segmenter %v", string(rs), got, want)
+		}
 	}
 }

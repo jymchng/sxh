@@ -10,6 +10,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/tui/transcript"
 )
 
 // TestContextRefreshOncePerTurnEnd (PERF-WIRE-06): session.context is
@@ -118,5 +119,148 @@ func TestPushNotifyIncremental(t *testing.T) {
 	st := feature[pushState](f.m, "push")
 	if !st.upToDate(f.m.s.ID(), f.m.s.Items()) {
 		t.Fatal("the push scan is not up to date after the reload")
+	}
+}
+
+// hookBench is a model over a session of n items with a turn running
+// and one streamed delta applied, as the hooks see it while streaming.
+func hookBench(t *testing.T, n int) (*Model, daemonlink.EventsMsg) {
+	t.Helper()
+	m, link := perfModel(t, bigSnapshot(n))
+	now := fixedNow
+	ev := link.Event("turn.started", map[string]any{"turn_id": "live"})
+	ev.Turn = &state.Turn{ID: "live", SessionID: "ses-1", Input: "go", Status: state.TurnRunning, StartedAt: &now, CreatedAt: now}
+	m.Update(daemonlink.EventsMsg{SessionID: "ses-1", Events: []state.Event{ev}})
+	if tr := m.s.ActiveTurn(); tr == nil || tr.ID != "live" {
+		t.Fatal("the live turn did not start")
+	}
+	delta := daemonlink.EventsMsg{SessionID: "ses-1", Events: []state.Event{
+		link.Ephemeral("message.delta", map[string]any{"turn_id": "live", "delta": "tok "})}}
+	m.Update(delta)
+	m.View()
+	return m, delta
+}
+
+// TestHookCost (PERF-GUARD-01, PERF-TUI-15's contract in phase 0): every
+// registered update, deadline, frame, event and change hook, and the
+// app's per-message steps, cost the same over a 5,000-item session as
+// over a 100-item one: no item decode (transcript decoder count) and no
+// allocation that grows with the session. A hook that scans or decodes
+// the session fails here.
+func TestHookCost(t *testing.T) {
+	small, sd := hookBench(t, 100)
+	big, bd := hookBench(t, 5000)
+	lastItem := func(m *Model) state.Change {
+		items := m.s.Items()
+		return state.Change{Items: []string{items[len(items)-1].ID}, Stream: true}
+	}
+	type step struct {
+		name string
+		run  func(m *Model, d daemonlink.EventsMsg)
+	}
+	var steps []step
+	for i, h := range updateHooks {
+		steps = append(steps, step{fmt.Sprintf("update/%d %s", i, hookName(h)), func(m *Model, d daemonlink.EventsMsg) { h(m, d) }})
+	}
+	for i, h := range deadlineHooks {
+		steps = append(steps, step{fmt.Sprintf("deadline/%d %s", i, hookName(h)), func(m *Model, _ daemonlink.EventsMsg) { h(m) }})
+	}
+	for i, h := range frameHooks {
+		steps = append(steps, step{fmt.Sprintf("frame/%d %s", i, hookName(h)), func(m *Model, _ daemonlink.EventsMsg) { h(m) }})
+	}
+	for i, h := range eventHookList {
+		steps = append(steps, step{fmt.Sprintf("event/%d %s", i, hookName(h)), func(m *Model, d daemonlink.EventsMsg) { h(m, d.Events[0]) }})
+	}
+	for i, h := range changeHooks {
+		steps = append(steps, step{fmt.Sprintf("change/%d %s", i, hookName(h)), func(m *Model, _ daemonlink.EventsMsg) { h(m, lastItem(m)) }})
+	}
+	steps = append(steps,
+		step{"app/arm", func(m *Model, _ daemonlink.EventsMsg) { m.arm() }},
+		step{"app/afterUpdate", func(m *Model, _ daemonlink.EventsMsg) { m.afterUpdate() }},
+		step{"app/syncDialogs", func(m *Model, _ daemonlink.EventsMsg) { m.syncDialogs(state.Change{Stream: true}) }},
+	)
+	for _, s := range steps {
+		s.run(small, sd) // warm: first-call set-up is not per-message cost
+		s.run(big, bd)
+		d0 := transcript.DecodeCount()
+		as := testing.AllocsPerRun(20, func() { s.run(small, sd) })
+		ab := testing.AllocsPerRun(20, func() { s.run(big, bd) })
+		if n := transcript.DecodeCount() - d0; n != 0 {
+			t.Errorf("%s decoded %d items in 42 calls with nothing changed", s.name, n)
+		}
+		// A little slack for map growth; a scan of 5,000 items costs
+		// thousands of allocations.
+		if ab > as+8 {
+			t.Errorf("%s: %.0f allocations per call at 5,000 items, %.0f at 100: it grows with the session", s.name, ab, as)
+		}
+	}
+}
+
+// Allocation budgets (PERF-GUARD-07, TUI paths): one streamed delta
+// (Update and View) into a running turn over a 2,000-item session, and
+// one key typed into a 2,000-character draft. The budgets sit a margin
+// above what phase 0 measured; a path that starts allocating per item
+// or per character of the draft goes far past them.
+const (
+	allocBudgetDelta = 450
+	allocBudgetKey   = 260
+)
+
+func TestAllocBudgetStreamDelta(t *testing.T) {
+	m, link := perfModel(t, bigSnapshot(2000))
+	now := fixedNow
+	ev := link.Event("turn.started", map[string]any{"turn_id": "live"})
+	ev.Turn = &state.Turn{ID: "live", SessionID: "ses-1", Input: "go", Status: state.TurnRunning, StartedAt: &now, CreatedAt: now}
+	m.Update(daemonlink.EventsMsg{SessionID: "ses-1", Events: []state.Event{ev}})
+	m.View()
+	i := 0
+	delta := func() {
+		i++
+		d := fmt.Sprintf("token%d ", i)
+		if i%40 == 39 {
+			d = "\n\n"
+		}
+		m.Update(daemonlink.EventsMsg{SessionID: "ses-1", Events: []state.Event{
+			link.Ephemeral("message.delta", map[string]any{"turn_id": "live", "delta": d})}})
+		m.View()
+	}
+	for k := 0; k < 50; k++ {
+		delta()
+	}
+	if a := testing.AllocsPerRun(100, delta); a > allocBudgetDelta {
+		t.Fatalf("one streamed delta allocates %.0f times, budget %d", a, allocBudgetDelta)
+	} else {
+		t.Logf("one streamed delta: %.0f allocations (budget %d)", a, allocBudgetDelta)
+	}
+}
+
+func TestAllocBudgetComposerKey(t *testing.T) {
+	m, _ := perfModel(t, bigSnapshot(2000))
+	var s strings.Builder
+	for s.Len() < 2000 {
+		s.WriteString("the quick brown fox jumps over the lazy dog ")
+		if s.Len()%400 < 45 {
+			s.WriteString("\n")
+		}
+	}
+	m.comp.SetValue(s.String()[:2000])
+	m.View()
+	i := 0
+	key := func() {
+		i++
+		k := tea.KeyPressMsg{Code: 'x', Text: "x"}
+		if i%2 == 0 {
+			k = tea.KeyPressMsg{Code: tea.KeyBackspace}
+		}
+		m.Update(k)
+		m.View()
+	}
+	for k := 0; k < 10; k++ {
+		key()
+	}
+	if a := testing.AllocsPerRun(100, key); a > allocBudgetKey {
+		t.Fatalf("one key allocates %.0f times, budget %d", a, allocBudgetKey)
+	} else {
+		t.Logf("one key: %.0f allocations (budget %d)", a, allocBudgetKey)
 	}
 }

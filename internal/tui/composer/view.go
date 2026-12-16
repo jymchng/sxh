@@ -98,7 +98,12 @@ func wrapLine(rs []rune, ls, le, avail, margin int, vts map[int]*virt) []vrow {
 	for k := 0; k+1 < len(bounds); k++ {
 		a, b := bounds[k], bounds[k+1]
 		vw := cut(a)
-		gw := term.Width(string(line[a:b]))
+		var gw int
+		if b == a+1 && line[a] >= 0x20 && line[a] < 0x7f {
+			gw = 1 // printable ASCII: no string to build and measure
+		} else {
+			gw = term.Width(string(line[a:b]))
+		}
 		if width+vw+gw > avail && a > start {
 			switch {
 			case line[a] == ' ':

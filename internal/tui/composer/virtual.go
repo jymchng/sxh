@@ -1,6 +1,7 @@
 package composer
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/tui/term"
@@ -87,9 +88,32 @@ func (m *Model) virtuals() map[int]*virt {
 }
 
 // layout lays the draft out at avail with its virtual texts.
+//
+// A frame asks for the layout several times (Height, View, the caret
+// row) and a key changes the draft at most once, so the last layout of
+// a draft without virtual texts is kept: it is reused while the draft,
+// the width and the margin are the same (PERF-TUI-04; wrapping walks
+// every grapheme of the draft).
 func (m *Model) layout(avail int) ([]vrow, map[int]*virt) {
 	vts := m.virtuals()
-	return layoutRows(m.buf, avail, m.margin, vts), vts
+	if vts != nil {
+		return layoutRows(m.buf, avail, m.margin, vts), vts
+	}
+	lm := &m.layoutMemo
+	if lm.ok && lm.avail == avail && lm.margin == m.margin && slices.Equal(lm.buf, m.buf) {
+		return lm.rows, nil
+	}
+	rows := layoutRows(m.buf, avail, m.margin, nil)
+	*lm = layoutMemo{ok: true, buf: append(lm.buf[:0], m.buf...), avail: avail, margin: m.margin, rows: rows}
+	return rows, nil
+}
+
+// layoutMemo is the last layout of a draft without virtual texts.
+type layoutMemo struct {
+	ok            bool
+	buf           []rune
+	avail, margin int
+	rows          []vrow
 }
 
 // virtAt is the line of the virtual text at rune i that row r draws, or
