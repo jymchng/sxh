@@ -614,6 +614,8 @@ then:
   start-up: daemon: <why>"`, and the daemon exits as a failed start
   always did (the same message on its stderr, status 1).
 
-The autostart readiness pipe (`SXH_DAEMON_READY_FD`) is written when the
-sockets are bound, so a client starting the daemon goes on during the
-recovery. Older daemons never answer `starting`.
+The autostart readiness pipe (`SXH_DAEMON_READY_FD`) carries two bytes
+from such a daemon: `b` when the sockets are bound, then `1` when the
+start is done; it closes without the `1` when the start fails. A client
+that reads one byte only takes the daemon as started at the first.
+Older daemons write `1` only and never answer `starting`.
