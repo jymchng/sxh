@@ -221,8 +221,11 @@ func (m *Model) Sync(s *state.Session, ch state.Change) {
 	if changed || !m.built || structural {
 		m.rebuild()
 	}
-	if changed || structural || ch.Stream {
+	if changed || structural {
 		m.search.dirty = true
+	} else if ch.Stream {
+		// Only the live block moved (PERF-TUI-05).
+		m.search.streamDirty = true
 	}
 }
 
