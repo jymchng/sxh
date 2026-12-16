@@ -336,7 +336,7 @@ func (m *Model) groupInto(out, in []block) []block {
 				j++
 			}
 			if j-i >= 2 && spawnRenderer != nil {
-				g := block{key: "spawn:" + in[i].key, kind: blockGroup, turnID: in[i].turnID, spawn: true}
+				g := block{key: "spawn:" + in[i].key, kind: blockGroup, turnID: in[i].turnID, spawn: true, trev: in[i].trev, tn: in[i].tn}
 				g.members = append(g.members, in[i:j]...)
 				out = append(out, g)
 				i = j
@@ -366,7 +366,7 @@ func (m *Model) groupInto(out, in []block) []block {
 			i++
 			continue
 		}
-		g := block{key: "group:" + in[i].key, kind: blockGroup, turnID: in[i].turnID}
+		g := block{key: "group:" + in[i].key, kind: blockGroup, turnID: in[i].turnID, trev: in[i].trev, tn: in[i].tn}
 		for _, b := range in[i:j] {
 			g.members = append(g.members, b)
 		}

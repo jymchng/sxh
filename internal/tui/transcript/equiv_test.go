@@ -16,18 +16,24 @@ import (
 // widths (each through its own render cache, kept across events, so a
 // cache key that misses a change shows here too). The check runs after
 // every event of every fixture that syncs a model (fx.sync), every golden
-// scenario and the randomized sequences below.
+// scenario and the randomized sequences below. At one width each cached
+// render is also compared with a fresh render of its block, which finds
+// a cache key that misses a change (both models would keep it alike).
 
 // equivWidths are the widths the renderings are compared at.
 var equivWidths = []int{40, 120, 250}
+
+// equivFreshWidth is the width where each cached render is also compared
+// with a fresh render of the block.
+const equivFreshWidth = 120
 
 // equivCaches is the reference of the checks: a model that rebuilds its
 // whole block list before each comparison (the pre-PERF-TUI-12 model),
 // and per width the render caches of both models, kept across events
 // so that cached renders are compared as the app draws them (a block
 // the incremental list keeps but should have replaced shows as a stale
-// render; a cache key that misses a change, a separate matter, shows in
-// both alike).
+// render; a cache key that misses a change shows in both alike, and is
+// found by the comparison with a fresh render).
 type equivCaches struct {
 	ref    *Model
 	mine   map[int]map[string]*cacheEntry
@@ -50,7 +56,7 @@ func (e *equivCaches) reset() {
 // renderer and the cache key read from it.
 func blockSig(b *block) string {
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "%d|%s|%s|%d|%v", b.kind, b.key, b.turnID, b.rev, b.spawn)
+	fmt.Fprintf(&sb, "%d|%s|%s|%d|%d|%d|%v", b.kind, b.key, b.turnID, b.rev, b.trev, b.tn, b.spawn)
 	if b.item != nil {
 		fmt.Fprintf(&sb, "|item=%s@%p", b.item.ID, b.item)
 	}
@@ -138,6 +144,14 @@ func equivDiff(m *Model, e *equivCaches) string {
 				return fmt.Sprintf("block %d (%s) at width %d renders\n%s\na full rebuild renders\n%s\nkeys %+v\n%+v\nuncached %q",
 					i, m.blocks[i].key, w, strings.Join(got, "\n"), strings.Join(want, "\n"), mk, nk, m.render(&m.blocks[i]))
 			}
+			if w == equivFreshWidth {
+				// A cache key that misses a change: the cached render is
+				// not what a fresh render (a resume, a redraw) draws.
+				if fresh := m.render(&m.blocks[i]); strings.Join(got, "\n") != strings.Join(fresh, "\n") {
+					return fmt.Sprintf("block %d (%s) at width %d renders from its cache\n%s\na fresh render draws\n%s\nkey %+v",
+						i, m.blocks[i].key, w, strings.Join(got, "\n"), strings.Join(fresh, "\n"), mk)
+				}
+			}
 		}
 	}
 	return ""
@@ -166,7 +180,7 @@ func sigDiff(a, b []block) string {
 func checkEquiv(t testing.TB, m *Model, e *equivCaches, what string) {
 	t.Helper()
 	if d := equivDiff(m, e); d != "" {
-		t.Fatalf("after %s: the incremental block list differs from a full rebuild: %s", what, d)
+		t.Fatalf("after %s: the incremental block list differs from a full rebuild, or a render from a fresh one: %s", what, d)
 	}
 }
 
