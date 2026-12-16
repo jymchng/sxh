@@ -26,14 +26,17 @@ import (
 // (docs/perf/results/phase1-ws.md), most of them through what is now
 // the seam.
 //
-// Per turn: the global state file (~/.sxh.json) is rewritten at every
-// turn, and trust reads it again (the lstat of its name, and of the file
-// to watch it): about 2 calls, which fall in this turn's window or the
-// next one's, so a window may hold two.
+// The global state file (~/.sxh.json) is rewritten at every turn, after
+// the turn ends, and trust reads it again: about 2 calls (the lstat of
+// its name, the lstat of the file to watch it), which fall in whichever
+// window is open when the write lands: this turn's, the next one's, or
+// the attach measured after the last turn.
 const (
+	globalStateReread = 3
+
 	budgetPerToolCall = 0
-	budgetPerTurn     = 2 * 3
-	budgetPerAttach   = 0
+	budgetPerTurn     = 2 * globalStateReread
+	budgetPerAttach   = 0 + globalStateReread
 )
 
 // PERF-GUARD-09: stat and open calls through the fact cache's seam per

@@ -39,7 +39,7 @@ merged (P1-BOOT, P1-WIRE).
 | DMN-14 | JSONL output | — | byte-identical to a full pass after every event (golden test, ids aside) | identical | met |
 | DMN-15 | file-system syscalls per tool call (strace) | ~868 | ~108 measured; ~113 as committed (see below) | no per-request walks | −87 % |
 | DMN-15 | Go `os` stat/lstat/open per 20-call turn (fs hook) | 12,257 | ~2,270 (35-call window scaled) | — | −81 % |
-| DMN-15 / GUARD-09 | stat/open through the fact-cache seam per tool call / per attach / per turn | (no seam: instructions, settings, trust walked every request) | 0 / 0 / ≤ 6 (guarded) | — | met |
+| DMN-15 / GUARD-09 | stat/open through the fact-cache seam per tool call / per attach / per turn | (no seam: instructions, settings, trust walked every request) | 0 / 0 (≤ 3: a late re-read of the global state file may land in the attach window) / ≤ 6 (guarded) | — | met |
 | DMN-16 | delivered outbox rows kept | all, forever (1 per event) | 0 (removed at delivery; the delivered count is derived) | pruned | met |
 | DMN-16 | checkpoint rows per turn | all stages, forever (42 per 20-call turn) | ≤ 17 per turn while it runs, the newest and `turn_limit` kept | bounded | met |
 | DMN-16 | outbox statements per 20-call turn | 149 UPDATE | 148 DELETE (no extra statement) | — | |
