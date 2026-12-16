@@ -315,6 +315,7 @@ func (s *Services) newLoop(sess *session.Session, turnID string, initial agent.M
 		MaxOutput:     s.maxOutputBytes,
 		Hooks:         s.loopHooks(),
 		Resolve:       resolve,
+		Messages:      &s.sessionState(sessID).Messages,
 	}, s.log), nil
 }
 

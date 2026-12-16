@@ -44,6 +44,8 @@ type Services struct {
 	describer   CommandDescriber
 
 	cfg Config
+	// states are the live sessions' runtime states (sessionstate.go).
+	states sessionStates
 	// keys is the store of `sxh auth set` (keys.go); keyEnvMu guards
 	// carriedKeyEnv, the variables restarts carried from their callers;
 	// reloadConfig reads the settings files as a successor would.

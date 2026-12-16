@@ -94,6 +94,9 @@ func (s *Services) SessionDeleteTree(ctx context.Context, id, clientID string) (
 	if err != nil {
 		return nil, err
 	}
+	for _, id := range ids {
+		s.dropSessionState(id)
+	}
 	s.notifySessionsDeleted(ctx, deleted)
 	return ids, nil
 }

@@ -19,7 +19,9 @@ import (
 // new, after turns, after a configuration change, after a settings
 // change, after a rewind, and after edits outside the session with no
 // session change in between (an instructions file edited, created and
-// removed, a skill added), which count at the very next call.
+// removed, a skill added), which count at the very next call; then
+// after a compaction, a turn after it, and in a fork (PERF-DMN-10, -12:
+// the session's mapped history kept in memory is dropped too).
 func TestContextCachedEqualsFresh(t *testing.T) {
 	e := setup(t, daemontest.Options{})
 	raw := func() string {
@@ -36,6 +38,7 @@ func TestContextCachedEqualsFresh(t *testing.T) {
 		cached := raw()
 		again := raw()
 		e.d.App.DB().ForgetCachedRows()
+		e.d.App.ForgetSessionStates()
 		fresh := raw()
 		if cached != fresh || again != fresh {
 			t.Fatalf("%s: cached session.context differs from a fresh one:\ncached %s\nagain  %s\nfresh  %s", step, cached, again, fresh)
@@ -65,6 +68,9 @@ func TestContextCachedEqualsFresh(t *testing.T) {
 	f.SetSteps(
 		fake.TextStep{Chunks: []string{"first answer"}, Usage: providers.Usage{InputTokens: 1200, OutputTokens: 10}},
 		fake.TextStep{Chunks: []string{"second answer, a bit longer than the first one"}, Usage: providers.Usage{InputTokens: 1300, OutputTokens: 12}},
+		fake.TextStep{Chunks: []string{"third answer"}, Usage: providers.Usage{InputTokens: 1400, OutputTokens: 5}},
+		fake.TextStep{Chunks: []string{"<summary>SUMMARY OF THE TALK</summary>"}},
+		fake.TextStep{Chunks: []string{"answer after the compaction"}},
 	)
 	first := e.run(t, "hello")
 	check("after a turn")
@@ -105,4 +111,22 @@ func TestContextCachedEqualsFresh(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("after a rewind")
+
+	e.run(t, "a third question")
+	cur = check("a turn after the rewind")
+	ct, err := e.c.SessionCompact(ctx(t), e.sid, client.CompactOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.wait(t, ct.ID, "COMPLETED")
+	cur = changed("after a compaction", cur)
+	e.run(t, "after the compaction")
+	check("a turn after the compaction")
+
+	fork, err := e.c.SessionFork(ctx(t), e.sid, client.ForkOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.sid = fork.ID
+	check("in a fork")
 }
