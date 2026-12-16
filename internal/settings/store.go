@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/workspace/facts"
 )
 
 // maxFileSize bounds a settings file.
@@ -187,8 +188,11 @@ func (st *Store) PathFor(scope Scope, workspace string) string {
 
 // probe reads the state of a path: missing, unreadable (why) or its
 // bytes.
+//
+// It asks the workspace fact cache (PERF-DMN-15), which answers from
+// memory until the file or a folder on its way changes.
 func probe(path string) (exists bool, data []byte, problem error) {
-	fi, err := os.Stat(path)
+	fi, err := facts.Cached.Stat(path)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
 		return false, nil, nil
@@ -199,17 +203,15 @@ func probe(path string) (exists bool, data []byte, problem error) {
 	case fi.Size() > maxFileSize:
 		return true, nil, errors.New("the file is larger than 4 MiB")
 	}
-	data, err = os.ReadFile(path)
+	data, err = facts.Cached.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return false, nil, nil
 	}
 	if err != nil {
 		return true, nil, err
 	}
-	if data == nil {
-		data = []byte{}
-	}
-	return true, data, nil
+	// The cache's bytes are shared: the caller gets its own.
+	return true, append([]byte{}, data...), nil
 }
 
 // build turns a probed state into a File. A file with errors is rejected

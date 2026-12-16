@@ -6,9 +6,12 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sort"
+	"strings"
 	"testing"
 
 	"github.com/sxh-io/sxh/internal/netx"
+	"github.com/sxh-io/sxh/internal/workspace/facts"
 )
 
 // Paths are the files that do not depend on a workspace.
@@ -232,5 +235,25 @@ func (s *Snapshot) EnvLayers() []netx.EnvLayer {
 // (managed-settings.d/*.json beside it: regular files or links whose name
 // ends in .json and does not start with "."), in name order; each is
 // merged over the previous one, the base file first, as in Claude Code.
-// The daemon's own loader reads the same list (internal/config).
-func ManagedDropIns(managed string) []string { return config.ManagedDropIns(managed) }
+// The daemon's own loader reads the same list (internal/config); this one
+// asks the workspace fact cache (PERF-DMN-15), which lists the folder
+// again only when one of its entries changed.
+func ManagedDropIns(managed string) []string {
+	if managed == "" {
+		return nil
+	}
+	dir := strings.TrimSuffix(managed, ".json") + ".d"
+	entries, err := facts.Cached.ReadDir(dir)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, e := range entries {
+		if e.IsDir() || strings.HasPrefix(e.Name(), ".") || !strings.HasSuffix(e.Name(), ".json") {
+			continue
+		}
+		out = append(out, filepath.Join(dir, e.Name()))
+	}
+	sort.Strings(out)
+	return out
+}

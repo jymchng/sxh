@@ -36,7 +36,6 @@ package instructions
 import (
 	"bytes"
 	"fmt"
-	"io"
 	"os"
 	"path"
 	"path/filepath"
@@ -291,13 +290,13 @@ func resolveLayout(opts Options) (layout, bool) {
 	if err != nil {
 		return layout{}, false
 	}
-	if real, err := filepath.EvalSymlinks(ws); err == nil {
+	if real, err := fsys.EvalSymlinks(ws); err == nil {
 		ws = real
 	}
 	ws = filepath.Clean(ws)
 	l := layout{wsRoot: ws, repoRoot: ws}
 	for dir := ws; ; {
-		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
+		if _, err := fsys.Lstat(filepath.Join(dir, ".git")); err == nil {
 			l.repoRoot = dir
 			break
 		}
@@ -322,7 +321,7 @@ func resolveLayout(opts Options) (layout, bool) {
 	}
 	l.allowed = []string{l.repoRoot}
 	for _, r := range opts.ExtraRoots {
-		if real, err := filepath.EvalSymlinks(r); err == nil {
+		if real, err := fsys.EvalSymlinks(r); err == nil {
 			l.allowed = append(l.allowed, filepath.Clean(real))
 		}
 	}
@@ -339,7 +338,7 @@ func within(root, p string) bool {
 // top-level directory is top ("" when top is not a linked worktree): its
 // .git file names <main>/.git/worktrees/<name>.
 func mainRepository(top string) string {
-	data, err := os.ReadFile(filepath.Join(top, ".git"))
+	data, err := fsys.ReadFile(filepath.Join(top, ".git"))
 	if err != nil {
 		return "" // a directory (a main repository) or nothing
 	}
@@ -358,7 +357,7 @@ func mainRepository(top string) string {
 		return ""
 	}
 	main := gitdir[:i]
-	if real, err := filepath.EvalSymlinks(main); err == nil {
+	if real, err := fsys.EvalSymlinks(main); err == nil {
 		main = real
 	}
 	return filepath.Clean(main)
@@ -530,23 +529,21 @@ func rulesUnder(rulesDir string, scope Scope) []File {
 	visited := map[string]bool{}
 	var walk func(dir string)
 	walk = func(dir string) {
-		real, err := filepath.EvalSymlinks(dir)
+		real, err := fsys.EvalSymlinks(dir)
 		if err != nil || visited[real] || len(out) >= maxRulesPerDir {
 			return
 		}
 		visited[real] = true
-		f, err := os.Open(real)
-		if err != nil {
+		entries, err := fsys.ReadDir(real) // directory order, as Bun's readdir
+		if err != nil && len(entries) == 0 {
 			return
 		}
-		entries, _ := f.ReadDir(-1) // directory order, as Bun's readdir
-		_ = f.Close()
 		for _, e := range entries {
 			if len(out) >= maxRulesPerDir {
 				return
 			}
 			p := filepath.Join(real, e.Name())
-			info, err := os.Stat(p)
+			info, err := fsys.Stat(p)
 			if err != nil {
 				continue
 			}
@@ -627,13 +624,14 @@ func isNestedRule(lay layout, p string) bool {
 }
 
 func readHead(path string, n int64) (string, error) {
-	f, err := os.Open(path)
+	data, err := fsys.ReadFile(path)
 	if err != nil {
 		return "", err
 	}
-	defer f.Close()
-	data, err := io.ReadAll(io.LimitReader(f, n))
-	return string(data), err
+	if int64(len(data)) > n {
+		data = data[:n]
+	}
+	return string(data), nil
 }
 
 // isNestedInstruction reports whether p is an instruction file in a
@@ -662,7 +660,7 @@ func (ld *loader) load(path string, scope Scope, stack []string, tmpl *File) {
 	if len(stack) > 0 {
 		importedBy = stack[len(stack)-1]
 	}
-	real, err := filepath.EvalSymlinks(path)
+	real, err := fsys.EvalSymlinks(path)
 	if err != nil {
 		if importedBy != "" && !os.IsNotExist(err) {
 			ld.diag(path, DiagUnreadable, err.Error(), importedBy)
@@ -688,7 +686,7 @@ func (ld *loader) load(path string, scope Scope, stack []string, tmpl *File) {
 		ld.diag(real, DiagExternal, "the file resolves outside the repository and the session's workspace roots; it was not loaded", importedBy)
 		return
 	}
-	info, err := os.Stat(real)
+	info, err := fsys.Stat(real)
 	if err != nil {
 		ld.diag(real, DiagUnreadable, err.Error(), importedBy)
 		return
@@ -716,7 +714,7 @@ func (ld *loader) load(path string, scope Scope, stack []string, tmpl *File) {
 		ld.diag(real, DiagTooLarge, fmt.Sprintf("the file is %d bytes; files over %d bytes are skipped", info.Size(), hardFileLimit), importedBy)
 		return
 	}
-	raw, err := os.ReadFile(real)
+	raw, err := fsys.ReadFile(real)
 	if err != nil {
 		ld.diag(real, DiagUnreadable, err.Error(), importedBy)
 		return
@@ -892,7 +890,7 @@ func (ld *loader) resolveImport(from string, scope Scope, tok string) (target st
 		}
 		p = filepath.Clean(p)
 		first = p // a missing file is reported without trailing punctuation
-		if info, err := os.Stat(p); err == nil && !info.IsDir() {
+		if info, err := fsys.Stat(p); err == nil && !info.IsDir() {
 			return p, true
 		}
 	}
@@ -932,7 +930,7 @@ func OnDemandFor(opts Options, touched string) []string {
 		full = filepath.Join(lay.wsRoot, full)
 	}
 	full = filepath.Clean(full)
-	if real, err := filepath.EvalSymlinks(filepath.Dir(full)); err == nil {
+	if real, err := fsys.EvalSymlinks(filepath.Dir(full)); err == nil {
 		full = filepath.Join(real, filepath.Base(full))
 	}
 	active := map[string]bool{}
@@ -981,8 +979,8 @@ func OnDemandFor(opts Options, touched string) []string {
 			}
 			files = append(files, nestedAgents(opts, lay, dir, &isClaude)...)
 			for _, p := range files {
-				if info, err := os.Stat(p); err == nil && info.Mode().IsRegular() {
-					if real, err := filepath.EvalSymlinks(p); err == nil && isNestedInstruction(lay, real) {
+				if info, err := fsys.Stat(p); err == nil && info.Mode().IsRegular() {
+					if real, err := fsys.EvalSymlinks(p); err == nil && isNestedInstruction(lay, real) {
 						add(filepath.Clean(real))
 					}
 				}

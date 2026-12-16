@@ -1,6 +1,8 @@
 package facts
 
 import (
+	"path/filepath"
+	"strings"
 	"sync"
 	"unsafe"
 
@@ -11,10 +13,14 @@ import (
 // (answers needing another folder are read every time).
 const maxWatches = 4096
 
-// inotifyMask is every change of a folder's entries, of the files in
-// it, and of the folder itself.
-const inotifyMask = unix.IN_CREATE | unix.IN_DELETE | unix.IN_MODIFY | unix.IN_ATTRIB | unix.IN_CLOSE_WRITE |
-	unix.IN_MOVED_FROM | unix.IN_MOVED_TO | unix.IN_DELETE_SELF | unix.IN_MOVE_SELF | unix.IN_ONLYDIR | unix.IN_DONT_FOLLOW
+// dirMask is every change of a folder's entries, of the files in it,
+// and of the folder itself; fileMask every change of a file (through any
+// of its names).
+const (
+	dirMask = unix.IN_CREATE | unix.IN_DELETE | unix.IN_MODIFY | unix.IN_ATTRIB | unix.IN_CLOSE_WRITE |
+		unix.IN_MOVED_FROM | unix.IN_MOVED_TO | unix.IN_DELETE_SELF | unix.IN_MOVE_SELF | unix.IN_ONLYDIR | unix.IN_DONT_FOLLOW
+	fileMask = unix.IN_MODIFY | unix.IN_ATTRIB | unix.IN_CLOSE_WRITE | unix.IN_DELETE_SELF | unix.IN_MOVE_SELF | unix.IN_DONT_FOLLOW
+)
 
 // localFS are the file systems whose changes inotify reports, whoever
 // makes them (a remote or FUSE file system changed from elsewhere does
@@ -44,6 +50,9 @@ type inotify struct {
 	fd    int
 	byDir map[string]int32
 	byWD  map[int32]string
+	// alias: names of something watched under another name (not
+	// cached; cleared when that watch goes away).
+	alias map[string]bool
 	buf   []byte
 }
 
@@ -52,10 +61,10 @@ func newWatcher() watcher {
 	if err != nil {
 		return nil
 	}
-	return &inotify{fd: fd, byDir: map[string]int32{}, byWD: map[int32]string{}, buf: make([]byte, 64<<10)}
+	return &inotify{fd: fd, byDir: map[string]int32{}, byWD: map[int32]string{}, alias: map[string]bool{}, buf: make([]byte, 64<<10)}
 }
 
-func (w *inotify) add(dir string) bool {
+func (w *inotify) add(dir string, isDir bool) bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.fd < 0 {
@@ -64,21 +73,29 @@ func (w *inotify) add(dir string) bool {
 	if _, ok := w.byDir[dir]; ok {
 		return true
 	}
-	if len(w.byDir) >= maxWatches {
+	if w.alias[dir] {
+		return false
+	}
+	if len(w.byDir)+len(w.alias) >= maxWatches {
 		return false
 	}
 	var st unix.Statfs_t
 	if unix.Statfs(dir, &st) != nil || !localFS[int64(st.Type)] {
 		return false
 	}
-	wd, err := unix.InotifyAddWatch(w.fd, dir, inotifyMask)
+	mask := uint32(fileMask)
+	if isDir {
+		mask = dirMask
+	}
+	wd, err := unix.InotifyAddWatch(w.fd, dir, mask)
 	if err != nil {
 		return false
 	}
 	if old, ok := w.byWD[int32(wd)]; ok && old != dir {
-		// The same folder under another name (a link resolved
-		// elsewhere): one watch, reported under the first name.
-		w.byDir[dir] = int32(wd)
+		w.alias[dir] = true
+		// The same folder or file under another name (a hard link, a
+		// bind mount): one watch, reported under the first name, so
+		// answers under this one are not cached.
 		return false
 	}
 	w.byDir[dir] = int32(wd)
@@ -124,18 +141,19 @@ func (w *inotify) drain(f func(dir, name string, all bool)) {
 					continue
 				}
 				if ev.Mask&(unix.IN_IGNORED|unix.IN_DELETE_SELF|unix.IN_MOVE_SELF|unix.IN_UNMOUNT) != 0 {
-					if ev.Mask&unix.IN_IGNORED != 0 {
-						// The watch is gone (folder removed): watched
-						// again when asked about again.
-						delete(w.byWD, ev.Wd)
-						for d, wd := range w.byDir {
-							if wd == ev.Wd {
-								delete(w.byDir, d)
-							}
-						}
-					}
+					// The folder or file went away or moved: its watch
+					// no longer stands for its name (watched again
+					// when asked about again), nor do those below it.
+					w.unwatchLocked(dir)
 					f(dir, "", false)
 					continue
+				}
+				if ev.Mask&(unix.IN_CREATE|unix.IN_DELETE|unix.IN_MOVED_FROM|unix.IN_MOVED_TO) != 0 {
+					// Another thing may now stand under this name: the
+					// watches of the old one (a folder moved away keeps
+					// its watches, under its new name) no longer stand
+					// for it, nor for anything below it.
+					w.unwatchLocked(filepath.Join(dir, name))
 				}
 				f(dir, name, false)
 			}
@@ -149,5 +167,24 @@ func (w *inotify) close() {
 	if w.fd >= 0 {
 		_ = unix.Close(w.fd)
 		w.fd = -1
+	}
+}
+
+// unwatchLocked removes the watches of path and of everything below it.
+func (w *inotify) unwatchLocked(path string) {
+	clear(w.alias)
+	prefix := path + string(filepath.Separator)
+	if path == string(filepath.Separator) {
+		prefix = path
+	}
+	for d, wd := range w.byDir {
+		if d != path && !strings.HasPrefix(d, prefix) {
+			continue
+		}
+		delete(w.byDir, d)
+		if w.byWD[wd] == d {
+			delete(w.byWD, wd)
+			_, _ = unix.InotifyRmWatch(w.fd, uint32(wd))
+		}
 	}
 }

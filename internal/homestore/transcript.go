@@ -24,6 +24,7 @@ import (
 	"github.com/sxh-io/sxh/internal/toolnames"
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/version"
+	"github.com/sxh-io/sxh/internal/workspace/facts"
 )
 
 // Row is one line of a transcript file. Conversation rows (type user,
@@ -924,18 +925,21 @@ func (m *Module) writeSubagentMeta(ctx context.Context, sess *session.Session, t
 	}
 }
 
-// gitBranch is the checked-out branch of the repository holding dir.
-func (m *Module) gitBranch(dir string) string { return gitBranch(dir) }
+// gitBranch is the checked-out branch of the repository holding dir,
+// read through the workspace fact cache (PERF-DMN-15): the walk up to
+// the repository and its HEAD file are answered from memory until one of
+// them changes.
+func (m *Module) gitBranch(dir string) string { return gitBranchIn(facts.Cached, dir) }
 
-// gitBranch reads the checked-out branch of the repository holding dir
-// from its HEAD file ("" when there is none or HEAD is detached).
-func gitBranch(dir string) string {
+// gitBranchIn reads the checked-out branch of the repository holding
+// dir from its HEAD file ("" when there is none or HEAD is detached).
+func gitBranchIn(fsys facts.FS, dir string) string {
 	for i := 0; i < 64; i++ {
 		git := filepath.Join(dir, ".git")
-		if fi, err := os.Stat(git); err == nil {
+		if fi, err := fsys.Stat(git); err == nil {
 			if !fi.IsDir() {
 				// A worktree: ".git" is a file naming the real directory.
-				b, err := os.ReadFile(git)
+				b, err := fsys.ReadFile(git)
 				if err != nil {
 					return ""
 				}
@@ -944,7 +948,7 @@ func gitBranch(dir string) string {
 					git = filepath.Join(dir, git)
 				}
 			}
-			head, err := os.ReadFile(filepath.Join(git, "HEAD"))
+			head, err := fsys.ReadFile(filepath.Join(git, "HEAD"))
 			if err != nil {
 				return ""
 			}

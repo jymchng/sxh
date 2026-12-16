@@ -1,7 +1,6 @@
 package instructions
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 )
@@ -80,7 +79,7 @@ func agentsMode(opts Options) string {
 }
 
 func isFile(p string) bool {
-	info, err := os.Stat(p)
+	info, err := fsys.Stat(p)
 	return err == nil && info.Mode().IsRegular()
 }
 

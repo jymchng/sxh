@@ -148,3 +148,16 @@ func Default() *Cache {
 // generation stays the same, and must not trust it beyond that: the
 // generation is read after a drain of the change queue.
 func Generation() uint64 { return Default().Generation() }
+
+// Cached is the process's cache as an [FS] (created on first use, so a
+// package may hold it in a variable without watching anything until it
+// asks).
+var Cached FS = lazy{}
+
+type lazy struct{}
+
+func (lazy) Stat(name string) (fs.FileInfo, error)      { return Default().Stat(name) }
+func (lazy) Lstat(name string) (fs.FileInfo, error)     { return Default().Lstat(name) }
+func (lazy) ReadFile(name string) ([]byte, error)       { return Default().ReadFile(name) }
+func (lazy) ReadDir(name string) ([]fs.DirEntry, error) { return Default().ReadDir(name) }
+func (lazy) EvalSymlinks(name string) (string, error)   { return Default().EvalSymlinks(name) }

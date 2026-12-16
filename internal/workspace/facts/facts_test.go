@@ -96,9 +96,10 @@ func TestCacheSeesEveryChangeAtOnce(t *testing.T) {
 	}
 	target := filepath.Join(other, "target.md")
 	target2 := filepath.Join(other, "target2.md")
+	hard := filepath.Join(ws, "HARD.md")
 	all := func(when string) {
 		t.Helper()
-		for _, p := range []string{f, nested, link, target, filepath.Join(ws, "renamed.md")} {
+		for _, p := range []string{f, nested, link, target, hard, ws, filepath.Join(ws, "renamed.md")} {
 			check(t, c, p, when)
 			check(t, c, p, when+" (again, from the cache)")
 		}
@@ -152,6 +153,18 @@ func TestCacheSeesEveryChangeAtOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	all("folder removed")
+	// A hard link edited through its other name.
+	write(t, target, "linked twice")
+	if err := os.Link(target, hard); err != nil {
+		t.Fatal(err)
+	}
+	all("hard link created")
+	write(t, target, "edited through the other name")
+	all("hard link edited elsewhere")
+	if err := os.Remove(target); err != nil {
+		t.Fatal(err)
+	}
+	all("other name of the hard link removed")
 	// A folder above: renamed away and back, then replaced by a link.
 	if err := os.Rename(ws, ws+".old"); err != nil {
 		t.Fatal(err)
@@ -161,6 +174,39 @@ func TestCacheSeesEveryChangeAtOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	all("workspace renamed back")
+	// The workspace moved away and a new one made under its name: the
+	// old folder's watch must not stand for the new one.
+	if err := os.Rename(ws, ws+".moved"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(nested), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write(t, f, "fresh")
+	all("a new workspace under the old name")
+	write(t, f, "fresh, edited")
+	write(t, nested, "fresh nested")
+	all("edited in the new workspace")
+	write(t, filepath.Join(ws+".moved", "CLAUDE.md"), "the moved one, edited")
+	all("edited in the moved workspace")
+	// An ancestor moved away and back with a change in between.
+	if err := os.Rename(root, root+".up"); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(root+".up", "ws", "CLAUDE.md"), "edited while the ancestor was away")
+	if err := os.Rename(root+".up", root); err != nil {
+		t.Fatal(err)
+	}
+	all("ancestor moved back")
+	write(t, f, "after the ancestor came back")
+	all("edited after the ancestor came back")
+	if err := os.RemoveAll(ws); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(ws+".moved", ws); err != nil {
+		t.Fatal(err)
+	}
+	all("the moved workspace back")
 	alt := filepath.Join(root, "alt")
 	if err := os.MkdirAll(alt, 0o755); err != nil {
 		t.Fatal(err)

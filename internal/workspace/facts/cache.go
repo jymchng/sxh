@@ -15,7 +15,7 @@ import (
 type watcher interface {
 	// add watches a folder; false when it cannot be watched (then the
 	// answers depending on it are not cached).
-	add(dir string) bool
+	add(path string, dir bool) bool
 	drain(f func(dir, name string, all bool))
 	close()
 }
@@ -198,7 +198,7 @@ func (c *Cache) fill(k key, do func(e *entry)) *entry {
 	ok := false
 	for try := 0; try < 3 && !ok; try++ {
 		first, firstEnd := walk(k.path)
-		if !c.watchAll(first, k.op == opDir, firstEnd) {
+		if !c.watchAll(first, firstEnd) {
 			do(e)
 			return e
 		}
@@ -210,10 +210,10 @@ func (c *Cache) fill(k key, do func(e *entry)) *entry {
 		do(e)
 		return e
 	}
-	if k.op == opDir {
-		// A listing changes with any entry of the folder listed.
-		deps = append(deps, dep{"", resolved})
-	}
+	// The thing named itself: a file's content (also when changed
+	// through another hard link), a folder's entries (a listing, or a
+	// folder's own modification time).
+	deps = append(deps, dep{"", resolved})
 	e.deps = deps
 	// The answer is registered under its dependencies before it is
 	// computed: a change seen by any drain from now on taints it.
@@ -280,9 +280,9 @@ func sameDeps(a, b []dep) bool {
 	return true
 }
 
-// watchAll watches every folder of deps and, for a listing, the folder
-// listed (resolved); false when one cannot be watched.
-func (c *Cache) watchAll(deps []dep, listing bool, resolved string) bool {
+// watchAll watches every folder of deps and the thing the path names
+// (resolved: a folder, or a file); false when one cannot be watched.
+func (c *Cache) watchAll(deps []dep, resolved string) bool {
 	c.mu.Lock()
 	w := c.w
 	c.mu.Unlock()
@@ -295,14 +295,25 @@ func (c *Cache) watchAll(deps []dep, listing bool, resolved string) bool {
 			continue
 		}
 		seen[d.dir] = true
-		if !w.add(d.dir) {
+		if !w.add(d.dir, true) {
 			return false
 		}
 	}
-	if listing && !seen[resolved] {
-		if fi, err := lstat(resolved); err == nil && fi.IsDir() && !w.add(resolved) {
+	fi, err := lstat(resolved)
+	switch {
+	case err != nil:
+		// Nothing there: its creation is an entry of a watched folder.
+	case fi.IsDir():
+		if !seen[resolved] && !w.add(resolved, true) {
 			return false
 		}
+	case fi.Mode().IsRegular():
+		if !w.add(resolved, false) {
+			return false
+		}
+	default:
+		// A device, a socket, a pipe: asked every time.
+		return false
 	}
 	return true
 }
