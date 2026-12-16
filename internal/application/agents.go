@@ -1783,6 +1783,16 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 			m.enterWaiting(ctx, run, turnID, w)
 			return
 		}
+		// The notice of that work may already wait for this turn to
+		// end (a monitor's end notice queued while the turn ran, the
+		// monitor ended since): it continues the run, which is not
+		// finished yet.
+		if run.Background && m.noticePending(ctx, childID, turnID) {
+			m.mu.Lock()
+			m.waitNoticed[childID] = turnID
+			m.mu.Unlock()
+			return
+		}
 	}
 	m.mu.Lock()
 	delete(m.waitNoticed, childID)
@@ -2023,20 +2033,27 @@ func (m *AgentsModule) onTurnStart(ctx context.Context, t TurnStart) (TurnStartD
 		}
 		m.mu.Unlock()
 		if waited && continuesWaitingRun(t) {
-			// The notice of the work the child waited on continues its
-			// run (no new run, no second completion notice).
-			if err := m.s.db.WithTx(ctx, func(tx *sqlTx) error {
-				return m.runs.SetRunTurnTx(ctx, tx, t.SessionID, t.TurnID)
-			}); err != nil {
-				m.s.log.Warn("agents: continue waiting run", "child", t.SessionID, "err", err)
-			}
-			m.signalWaiters(t.SessionID) // a foreground wait follows the run to this turn
+			m.continueWaitingRun(ctx, t)
 			return TurnStartDecision{}, nil
 		}
 		// The previous run's turn ended but its completion was not
 		// recorded yet: record it before starting the next run.
 		m.finishRun(ctx, t.SessionID, run.ChildTurnID, false)
-		if run, err = m.runs.GetRunTx(ctx, m.s.db.SQL(), t.SessionID); err != nil || run.Status == sqlite.RunRunning {
+		if run, err = m.runs.GetRunTx(ctx, m.s.db.SQL(), t.SessionID); err != nil {
+			return TurnStartDecision{}, nil
+		}
+		if run.Status == sqlite.RunRunning {
+			// The run waits (finishRun found background work, or this
+			// very notice of it): a notice continues it.
+			m.mu.Lock()
+			waited := m.waitNoticed[t.SessionID] == run.ChildTurnID && continuesWaitingRun(t)
+			if waited {
+				delete(m.waitNoticed, t.SessionID)
+			}
+			m.mu.Unlock()
+			if waited {
+				m.continueWaitingRun(ctx, t)
+			}
 			return TurnStartDecision{}, nil
 		}
 	}
