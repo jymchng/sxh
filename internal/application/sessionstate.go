@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"slices"
 	"sync"
 	"sync/atomic"
 
@@ -30,6 +31,86 @@ type SessionState struct {
 	ID string
 	// Messages is the session's mapped history.
 	Messages agent.MessageCache
+
+	mu sync.Mutex
+	// activated are the session's on-demand instruction files
+	// (instruction_activations), in activation order, once loaded;
+	// actGen counts the activations written (a load that overlapped
+	// one is not kept).
+	activated       []activation
+	activatedLoaded bool
+	actGen          uint64
+}
+
+// activation is one row of instruction_activations.
+type activation struct {
+	path string
+	at   int64
+}
+
+// activatedPaths returns the session's activated instruction files in
+// activation order (ORDER BY activated_at, rowid), read from SQLite
+// once and then kept up to date by recordActivations.
+func (s *Services) activatedPaths(ctx context.Context, sessionID string) []string {
+	st := s.sessionState(sessionID)
+	st.mu.Lock()
+	if st.activatedLoaded {
+		out := make([]string, len(st.activated))
+		for i, a := range st.activated {
+			out[i] = a.path
+		}
+		st.mu.Unlock()
+		return out
+	}
+	gen := st.actGen
+	st.mu.Unlock()
+	rows, err := s.db.SQL().QueryContext(ctx,
+		`SELECT path, activated_at FROM instruction_activations WHERE session_id = ? ORDER BY activated_at, rowid`, sessionID)
+	if err != nil {
+		return nil
+	}
+	var list []activation
+	var out []string
+	for rows.Next() {
+		var a activation
+		if rows.Scan(&a.path, &a.at) == nil {
+			list = append(list, a)
+			out = append(out, a.path)
+		}
+	}
+	if rows.Close() != nil || rows.Err() != nil {
+		return out
+	}
+	st.mu.Lock()
+	if st.actGen == gen && !st.activatedLoaded {
+		st.activated, st.activatedLoaded = list, true
+	}
+	st.mu.Unlock()
+	return out
+}
+
+// recordActivations adds activations just committed (INSERT OR IGNORE:
+// a path already activated keeps its place).
+func (s *Services) recordActivations(sessionID string, fresh []activation) {
+	st := s.sessionState(sessionID)
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	st.actGen++
+	if !st.activatedLoaded {
+		return
+	}
+	for _, a := range fresh {
+		if slices.ContainsFunc(st.activated, func(b activation) bool { return b.path == a.path }) {
+			continue
+		}
+		// After every row activated at or before it (rowid order for
+		// equal times).
+		i := len(st.activated)
+		for i > 0 && st.activated[i-1].at > a.at {
+			i--
+		}
+		st.activated = slices.Insert(st.activated, i, a)
+	}
 }
 
 // maxSessionStates bounds the states kept (live sessions are few; past
