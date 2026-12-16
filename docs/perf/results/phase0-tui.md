@@ -56,7 +56,21 @@ cost after P0-WIRE.
 End to end (`TestPerfStreamAndType`, 100 turns, pty): see the table
 below.
 
-E2E_PLACEHOLDER
+| `TestPerfStreamAndType`, 100 turns | Before (`d4f225d1`) | After |
+|---|---|---|
+| Stream 120x40: CPU of the TUI process | 17.0 s in 30.2 s (56 % of a core) | 7.9 s in 22.9 s (35 %) |
+| Typing while streaming 120x40: echo p50 / p95 | 115 / 829 ms | 35 / 71 ms |
+| Typing while streaming 120x40: first byte p50 / p95 | 102 / 404 ms | 34 / 66 ms |
+| Stream 250x70: CPU | not measured (see below) | 7.1 s in 27.1 s (26 %) |
+| Typing while streaming 250x70: echo p50 / p95 | not measured | 74 / 122 ms |
+| Machine baseline (33 ms ticker lateness p95) | 67-76 ms | 54-63 ms |
+
+Load average 15 to 48 during these runs: latencies are dominated by the
+machine (the baseline ticker alone is 50-75 ms late at p95), the CPU
+column is the comparable one. Two base runs failed at 250x70 before the
+stream (the 100-turn session build timed out waiting for a turn under
+load, a set-up step that does not involve this change); the after run
+passed both sizes.
 
 ## What each requirement changed
 
