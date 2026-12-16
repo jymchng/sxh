@@ -251,7 +251,7 @@ func (l *Client) backfill(ctx context.Context, c *client.Client, sessionID strin
 			Events []events.Envelope `json:"events"`
 		}
 		rctx, cancel := context.WithTimeout(ctx, l.opts.RPCTimeout)
-		err := c.Do(rctx, "events.replay", map[string]any{"session_id": sessionID, "after": cur, "limit": 256}, &page)
+		err := c.Do(rctx, "events.replay", map[string]any{"session_id": sessionID, "after": cur, "limit": 256, "records": true}, &page)
 		cancel()
 		if err != nil {
 			return cur, translate("events.replay", err)
@@ -278,6 +278,9 @@ func (l *Client) backfill(ctx context.Context, c *client.Client, sessionID strin
 // content; turn and approval events lack the input/timestamps). Failures
 // leave the event as is; the reducer then records a Missing stub.
 func (l *Client) enrich(ctx context.Context, c *client.Client, ev *state.Event) {
+	if inlineRecord(ev) {
+		return
+	}
 	rctx, cancel := context.WithTimeout(ctx, l.opts.RPCTimeout)
 	defer cancel()
 	switch ev.Type {
@@ -312,6 +315,44 @@ func (l *Client) enrich(ctx context.Context, c *client.Client, ev *state.Event) 
 			}
 		}
 	}
+}
+
+// inlineRecord takes the record an event carries inline (a daemon with
+// event_records_inline, PERF-WIRE-11) into ev and reports whether that
+// is all enrich needs: the event types enrich fetches for, whose record
+// is in the event, need no request. Older daemons send none: enrich
+// fetches it.
+func inlineRecord(ev *state.Event) bool {
+	switch ev.Type {
+	case "message.created", "message.updated":
+		if len(ev.InlineItem) == 0 {
+			return false
+		}
+		var it state.Item
+		if json.Unmarshal(ev.InlineItem, &it) != nil || it.ID == "" {
+			return false
+		}
+		ev.Item = &it
+	case "turn.started", "turn.queued":
+		if len(ev.InlineTurn) == 0 {
+			return false
+		}
+		var t state.Turn
+		if json.Unmarshal(ev.InlineTurn, &t) != nil || t.ID == "" {
+			return false
+		}
+		ev.Turn = &t
+	case "permission.requested":
+		if len(ev.InlineApproval) == 0 {
+			return false
+		}
+		var a state.Approval
+		if json.Unmarshal(ev.InlineApproval, &a) != nil || a.ID == "" {
+			return false
+		}
+		ev.Approval = &a
+	}
+	return true
 }
 
 // deltaKey identifies one stream of deltas that merge (a comparable

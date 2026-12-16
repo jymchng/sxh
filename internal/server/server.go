@@ -49,6 +49,9 @@ func New(app *application.Services, cfg *config.Config) *Server {
 		stallTimeout: DefaultStallTimeout,
 	}
 	s.buildRoutes()
+	if d := app.Dispatcher(); d != nil {
+		d.SetAttachFn(s.attachRecord)
+	}
 	return s
 }
 

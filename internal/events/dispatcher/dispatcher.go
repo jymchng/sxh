@@ -77,6 +77,9 @@ type Dispatcher struct {
 	logger  *slog.Logger
 	metric  *observability.Registry
 	publish publishFunc
+	// attach adds the inline record to an envelope before it is
+	// published (SetAttachFn); nil: none.
+	attach atomic.Pointer[AttachFunc]
 
 	mu    sync.Mutex // guards lanes; taken before any lane.mu
 	lanes map[string]*lane
@@ -177,6 +180,23 @@ func New(store outbox.Store, bus *subscription.Bus, cfg Config, logger *slog.Log
 
 // SetPublishFn overrides live publication (test injection).
 func (d *Dispatcher) SetPublishFn(fn publishFunc) { d.publish = fn }
+
+// AttachFunc returns env with the record it announces attached
+// (events.Envelope InlineItem, InlineTurn, InlineApproval), or env
+// unchanged. It runs on the session's delivery lane once per event,
+// before every subscriber receives it.
+type AttachFunc func(env events.Envelope) events.Envelope
+
+// SetAttachFn installs the function that attaches inline records to
+// the envelopes before they are published (PERF-WIRE-11, feature
+// event_records_inline; the server installs it). Safe while running.
+func (d *Dispatcher) SetAttachFn(fn AttachFunc) {
+	if fn == nil {
+		d.attach.Store(nil)
+		return
+	}
+	d.attach.Store(&fn)
+}
 
 // Run drives delivery until ctx is cancelled: Workers delivery
 // goroutines, the delivered-marker and the discovery loop. It is
@@ -496,6 +516,9 @@ func (d *Dispatcher) step(ctx context.Context, l *lane) {
 			break
 		}
 		env := dl.Envelope
+		if fn := d.attach.Load(); fn != nil {
+			env = (*fn)(env)
+		}
 		if err := d.publish(l.sid, env); err != nil {
 			if !d.handleFailure(ctx, &dl, err) {
 				blockUntil = dl.NotBefore
