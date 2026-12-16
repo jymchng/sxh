@@ -185,9 +185,8 @@ only, not in `conversation.get`). The TUI does not read them, by choice:
 every tool call or result the TUI keeps is rendered, and rendering needs
 the full decode (arguments, output, truncation, edit and shell data), so
 the summary would save no decode; it is now one decode per content, at
-arrival. Using them would also give two sources for the same facts
-(the daemon's `toolResultSummary` joins the memory kinds of the top and
-the output, the TUI's decode takes the first), and items loaded by
-`conversation.get` (attach, resume) never carry them. If a later need
+arrival. Using them would also give two sources for the same facts,
+and items loaded by `conversation.get` (attach, resume) never carry
+them, so the decode stays in any case. If a later need
 reads only these four facts without rendering, the place is
 `state.decodeCall` / `decodeResult`.
