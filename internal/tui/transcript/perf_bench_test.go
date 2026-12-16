@@ -84,9 +84,11 @@ func BenchmarkPerfTranscriptViewIdle(b *testing.B) {
 				m.View(f.s, sz.w, sz.h, o)
 				b.ReportAllocs()
 				b.ResetTimer()
+				c0 := cpuNow()
 				for i := 0; i < b.N; i++ {
 					m.View(f.s, sz.w, sz.h, o)
 				}
+				reportCPU(b, cpuNow()-c0, b.N)
 			})
 		}
 	}
@@ -269,6 +271,79 @@ func BenchmarkPerfTranscriptViewIdleBigRead(b *testing.B) {
 			b.ResetTimer()
 			c0 := cpuNow()
 			for i := 0; i < b.N; i++ {
+				m.View(f.s, 120, 40, o)
+			}
+			reportCPU(b, cpuNow()-c0, b.N)
+		})
+	}
+}
+
+// BenchmarkPerfSearch is transcript-mode search (ctrl+o then /): each
+// query keystroke scans every block's rendered lines. cold renders every
+// block first (the first search of a session); warm types into a query
+// over cached renders.
+func BenchmarkPerfSearch(b *testing.B) {
+	for _, n := range []int{1000, 5000} {
+		f := perfSession(b, n)
+		b.Run(fmt.Sprintf("cold/items=%d", n), func(b *testing.B) {
+			o := opts()
+			b.ReportAllocs()
+			var cpu time.Duration
+			for i := 0; i < b.N; i++ {
+				b.StopTimer()
+				m := New()
+				m.Sync(f.s, state.Change{Reset: true})
+				m.View(f.s, 120, 40, o)
+				b.StartTimer()
+				c0 := cpuNow()
+				m.Search("zero")
+				m.View(f.s, 120, 40, o)
+				cpu += cpuNow() - c0
+			}
+			reportCPU(b, cpu, b.N)
+		})
+		b.Run(fmt.Sprintf("warm/items=%d", n), func(b *testing.B) {
+			m := New()
+			m.Sync(f.s, state.Change{Reset: true})
+			o := opts()
+			m.Search("zer")
+			m.View(f.s, 120, 40, o)
+			b.ReportAllocs()
+			b.ResetTimer()
+			c0 := cpuNow()
+			for i := 0; i < b.N; i++ {
+				q := "zero"
+				if i%2 == 1 {
+					q = "zer"
+				}
+				m.Search(q)
+				m.View(f.s, 120, 40, o)
+			}
+			reportCPU(b, cpuNow()-c0, b.N)
+		})
+	}
+}
+
+// BenchmarkPerfToolOutput is one chunk of a running command's live output
+// (tool.output, Sync, View): the call item changes, so the block list is
+// rebuilt from every item.
+func BenchmarkPerfToolOutput(b *testing.B) {
+	for _, n := range []int{100, 1000, 5000} {
+		b.Run(fmt.Sprintf("items=%d", n), func(b *testing.B) {
+			f := perfSession(b, n)
+			m := New()
+			f.withModel(m)
+			m.Sync(f.s, state.Change{Reset: true})
+			o := opts()
+			f.startTurn("live", "build it")
+			f.call("live", "run", "Bash", map[string]any{"command": "make"})
+			f.toolStarted("live", "run", "Bash")
+			m.View(f.s, 120, 40, o)
+			b.ReportAllocs()
+			b.ResetTimer()
+			c0 := cpuNow()
+			for i := 0; i < b.N; i++ {
+				f.toolOutput("run", fmt.Sprintf("cc -c file%d.c\n", i))
 				m.View(f.s, 120, 40, o)
 			}
 			reportCPU(b, cpuNow()-c0, b.N)
