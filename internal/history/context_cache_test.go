@@ -4,9 +4,12 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/application"
+	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/internal/testutil/daemontest"
@@ -23,8 +26,18 @@ import (
 // the very next call; then after a compaction, a turn after it, and in
 // a fork (PERF-DMN-10, -12: the session's mapped history kept in memory
 // is dropped too).
+//
+// PERF-DMN-10: the request preview (system prompt, tools, messages) and
+// the report are kept in SessionState between changes; at each step the
+// cached request equals a from-scratch assembly too, after agents,
+// workflows, the permission mode, the model and the workspace's trust
+// changed as well (TestPreviewCachedEqualsFresh in the extensions
+// module covers MCP servers and plugins).
 func TestContextCachedEqualsFresh(t *testing.T) {
-	e := setup(t, daemontest.Options{})
+	e := setup(t, daemontest.Options{Configure: func(c *config.Config) {
+		// Workflows on (the setup turns them off by default).
+		c.SystemSettings = json.RawMessage(`{"enableWorkflows": true}`)
+	}})
 	raw := func() string {
 		t.Helper()
 		var rep map[string]any
@@ -32,17 +45,29 @@ func TestContextCachedEqualsFresh(t *testing.T) {
 			t.Fatal(err)
 		}
 		b, _ := json.Marshal(rep)
-		return string(b)
+		p, err := e.d.App.PreviewRequest(ctx(t), e.sid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req, _ := json.Marshal(struct {
+			Model, System string
+			Tools, Msgs   any
+		}{p.Model, p.System, p.Tools, p.Messages})
+		return string(b) + "\n" + string(req)
 	}
 	check := func(step string) string {
 		t.Helper()
 		cached := raw()
+		hits, _ := application.PromptStateCounters()
 		again := raw()
+		if h, _ := application.PromptStateCounters(); h <= hits {
+			t.Errorf("%s: the second read built the request again (no hit)", step)
+		}
 		e.d.App.DB().ForgetCachedRows()
 		e.d.App.ForgetSessionStates()
 		fresh := raw()
 		if cached != fresh || again != fresh {
-			t.Fatalf("%s: cached session.context differs from a fresh one:\ncached %s\nagain  %s\nfresh  %s", step, cached, again, fresh)
+			t.Fatalf("%s: cached session.context or request differs from a fresh one:\ncached %s\nagain  %s\nfresh  %s", step, cached, again, fresh)
 		}
 		return fresh
 	}
@@ -127,6 +152,46 @@ func TestContextCachedEqualsFresh(t *testing.T) {
 	cur = changed("after a compaction", cur)
 	e.run(t, "after the compaction")
 	check("a turn after the compaction")
+
+	// The workspace trusted (project agents and workflows load), agents
+	// (a watched folder: told at a turn), workflows (read at every
+	// request), the permission mode, the model, the trust withdrawn.
+	if _, err := e.c.WorkspaceTrustSet(ctx(t), e.ws, true); err != nil {
+		t.Fatal(err)
+	}
+	cur = check("workspace trusted")
+	afterTurns := func(step, want string) string {
+		t.Helper()
+		for deadline := time.Now().Add(15 * time.Second); !strings.Contains(raw(), want) && time.Now().Before(deadline); {
+			f.SetSteps(fake.TextStep{Chunks: []string{"ok"}})
+			e.run(t, "next")
+		}
+		got := check(step)
+		if !strings.Contains(got, want) {
+			t.Fatalf("%s: %q never showed: %s", step, want, got)
+		}
+		return got
+	}
+	write(filepath.Join(e.ws, ".claude", "agents", "reviewer.md"), "---\nname: reviewer\ndescription: Reviews diffs for bugs.\n---\nYou review.\n")
+	cur = afterTurns("agent added", "Reviews diffs for bugs.")
+	write(filepath.Join(e.ws, ".claude", "workflows", "release.js"), "export const meta = { name: 'release', description: 'Cut a release of the service.' }\nreturn 'ok'\n")
+	cur = afterTurns("workflow added", "Cut a release of the service.")
+	if _, err := e.c.SessionConfigure(ctx(t), e.sid, client.ConfigureOptions{PermissionMode: client.String("plan")}); err != nil {
+		t.Fatal(err)
+	}
+	cur = check("permission mode plan")
+	if _, err := e.c.SessionConfigure(ctx(t), e.sid, client.ConfigureOptions{PermissionMode: client.String("default")}); err != nil {
+		t.Fatal(err)
+	}
+	cur = check("permission mode default")
+	if _, err := e.c.SessionConfigure(ctx(t), e.sid, client.ConfigureOptions{Model: client.String("sxh-fake-2")}); err != nil {
+		t.Fatal(err)
+	}
+	cur = changed("model changed", cur)
+	if _, err := e.c.WorkspaceTrustSet(ctx(t), e.ws, false); err != nil {
+		t.Fatal(err)
+	}
+	check("workspace untrusted")
 
 	fork, err := e.c.SessionFork(ctx(t), e.sid, client.ForkOptions{})
 	if err != nil {
