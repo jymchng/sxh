@@ -117,13 +117,16 @@ func EnsureDaemon(ctx context.Context, o AutostartOptions) error {
 	}
 	if o.Progress != nil {
 		o.Progress("Starting sxh-daemon…")
+		if err := ctx.Err(); err != nil {
+			return err // the caller gave up (sxh's version policy refused)
+		}
 	}
 	logPath := ""
 	if o.DataDir != "" {
 		_ = os.MkdirAll(o.DataDir, 0o700)
 		logPath = filepath.Join(o.DataDir, sxhhome.DaemonLogFile)
 	}
-	exited, err := spawn(bin, o, logPath)
+	exited, ready, err := spawn(bin, o, logPath)
 	if err != nil {
 		return &StartError{Err: fmt.Errorf("start sxh-daemon: %w", err), Log: logPath}
 	}
@@ -180,10 +183,82 @@ func EnsureDaemon(ctx context.Context, o AutostartOptions) error {
 			}
 			return &StartError{Err: fmt.Errorf("sxh-daemon did not become healthy within %s: %w", waited, err), Hint: hint, Log: logPath}
 		}
+		// The daemon says when it listens (the readiness pipe,
+		// PERF-BOOT-04): no polling. The slow poll stays as a safety net;
+		// a daemon that cannot signal (an older one, a launcher that
+		// closes the pipe) is polled as before.
+		interval := 100 * time.Millisecond
+		var signalled, closed <-chan struct{} // nil: not waited on
+		if ready.waiting() {
+			interval, signalled, closed = readyPollFallback, ready.signalled, ready.closed
+		}
 		select {
 		case <-ctx.Done():
-		case <-time.After(100 * time.Millisecond):
+		case <-signalled:
+		case <-closed:
+		case <-time.After(interval):
 		}
+	}
+}
+
+// readyPollFallback is the health poll's interval while the readiness
+// pipe is open (it should not be needed).
+var readyPollFallback = 500 * time.Millisecond
+
+// readyEnv names the readiness pipe's descriptor in the daemon
+// (cmd/sxh-daemon/ready.go).
+const readyEnv = "SXH_DAEMON_READY_FD"
+
+// readiness is the client end of the readiness pipe: signalled is
+// closed when the daemon wrote its byte, closed when the pipe closed
+// without it (the daemon exited, or a launcher did not pass it on).
+type readiness struct {
+	signalled, closed chan struct{}
+}
+
+// waiting reports a pipe still open and not yet signalled.
+func (r readiness) waiting() bool {
+	if r.signalled == nil {
+		return false
+	}
+	select {
+	case <-r.signalled:
+		return false
+	case <-r.closed:
+		return false
+	default:
+		return true
+	}
+}
+
+// readyPipe makes the readiness pipe for cmd: the write end goes to the
+// daemon as descriptor 3. The returned function is called once the
+// daemon started (it closes this process's write end and watches the
+// read end) or failed to (it closes both).
+func readyPipe(cmd *exec.Cmd) (readiness, func(started bool)) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		return readiness{}, func(bool) {}
+	}
+	cmd.ExtraFiles = append(cmd.ExtraFiles, w)
+	cmd.Env = append(cmd.Env, readyEnv+"="+strconv.Itoa(2+len(cmd.ExtraFiles)))
+	rd := readiness{signalled: make(chan struct{}), closed: make(chan struct{})}
+	return rd, func(started bool) {
+		_ = w.Close()
+		if !started {
+			_ = r.Close()
+			close(rd.closed)
+			return
+		}
+		go func() {
+			defer r.Close()
+			var b [1]byte
+			if n, _ := r.Read(b[:]); n == 1 {
+				close(rd.signalled)
+				return
+			}
+			close(rd.closed)
+		}()
 	}
 }
 
@@ -193,8 +268,8 @@ func EnsureDaemon(ctx context.Context, o AutostartOptions) error {
 var startCap = 2 * time.Minute
 
 // spawn starts the daemon detached; the returned channel is closed when
-// the process exits.
-func spawn(bin string, o AutostartOptions, logPath string) (<-chan struct{}, error) {
+// the process exits, and the readiness pipe says when it listens.
+func spawn(bin string, o AutostartOptions, logPath string) (<-chan struct{}, readiness, error) {
 	args := []string{"-socket", o.Socket}
 	if o.ConfigPath != "" {
 		args = append(args, "-settings", o.ConfigPath)
@@ -205,7 +280,7 @@ func spawn(bin string, o AutostartOptions, logPath string) (<-chan struct{}, err
 	// refuses the start instead of running sxh-daemon unwrapped.
 	argv, err := procwrap.Wrap(append([]string{bin}, args...), procwrap.ForBackground)
 	if err != nil {
-		return nil, err
+		return nil, readiness{}, err
 	}
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
@@ -213,18 +288,21 @@ func spawn(bin string, o AutostartOptions, logPath string) (<-chan struct{}, err
 	if logPath != "" {
 		f, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 		if err != nil {
-			return nil, err
+			return nil, readiness{}, err
 		}
 		defer f.Close()
 		cmd.Stdout, cmd.Stderr = f, f
 	}
+	ready, started := readyPipe(cmd)
 	if err := cmd.Start(); err != nil {
-		return nil, err
+		started(false)
+		return nil, readiness{}, err
 	}
+	started(true)
 	// Detach: the daemon outlives us; reap it if it exits early.
 	exited := make(chan struct{})
 	go func() { _ = cmd.Wait(); close(exited) }()
-	return exited, nil
+	return exited, ready, nil
 }
 
 // pingDial bounds connecting to the socket; pingAnswer bounds the health

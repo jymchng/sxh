@@ -80,9 +80,10 @@ func dispatch(args []string) int {
 		if code, done := removedWord(o, isatty.IsTerminal(os.Stdout.Fd())); done {
 			return code
 		}
-		if refuseVersion("") {
-			return exitError
-		}
+		// The version policy is checked while the launch goes on and
+		// joined before its first message (versiongate.go).
+		launchGate = newVersionGate(versionPolicy, os.Stderr)
+		defer func() { launchGate = nil }()
 		return launch(o)
 	}
 	if p.Help && !p.Command.Raw {

@@ -25,12 +25,15 @@ type Network struct {
 	base     *http.Transport
 	rt       http.RoundTripper
 	warnings []string
+	// roots is the TLS root pool, filled on the first request
+	// (PERF-BOOT-03).
+	roots *lazyRoots
 }
 
 // New builds the transport for s. Problems that do not stop the network
 // from working (an unreadable CA file) are returned by Warnings.
 func New(s Settings) *Network {
-	tlsCfg, _, tlsWarnings := buildTLS(s)
+	tlsCfg, roots, _, tlsWarnings := buildTLS(s)
 	dialer := &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}
 	t := &http.Transport{
 		Proxy:                 func(r *http.Request) (*url.URL, error) { return s.proxyFunc(r.URL) },
@@ -49,7 +52,8 @@ func New(s Settings) *Network {
 		t.GetProxyConnectHeader = pa.connectHeader
 		rt = proxyAuthRT{next: rt, pa: pa, settings: s}
 	}
-	n := &Network{settings: s, base: t, rt: rt}
+	rt = lazyTLS{next: rt, roots: roots}
+	n := &Network{settings: s, base: t, rt: rt, roots: roots}
 	n.warnings = append(append([]string{}, s.Warnings...), tlsWarnings...)
 	return n
 }
@@ -57,16 +61,40 @@ func New(s Settings) *Network {
 // Settings returns the settings the network was built from.
 func (n *Network) Settings() Settings { return n.settings }
 
-// Warnings lists the configuration problems met while building.
-func (n *Network) Warnings() []string { return append([]string(nil), n.warnings...) }
+// Warnings lists the configuration problems met while building, and the
+// system certificate store's once it was read (on the first request).
+func (n *Network) Warnings() []string {
+	out := append([]string(nil), n.warnings...)
+	if n.roots != nil {
+		if _, w := n.roots.state(); w != "" {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+// lazyTLS fills the root pool before the first request goes out.
+type lazyTLS struct {
+	next  http.RoundTripper
+	roots *lazyRoots
+}
+
+func (l lazyTLS) RoundTrip(r *http.Request) (*http.Response, error) {
+	l.roots.load()
+	return l.next.RoundTrip(r)
+}
 
 // Transport is the shared round tripper: proxy, TLS, keep-alive pool and
 // the sxh User-Agent.
 func (n *Network) Transport() http.RoundTripper { return n.rt }
 
 // HTTPTransport is the underlying *http.Transport (for callers that need
-// to clone it).
-func (n *Network) HTTPTransport() *http.Transport { return n.base }
+// to clone it). Its root pool is filled first: the caller may use the TLS
+// configuration directly.
+func (n *Network) HTTPTransport() *http.Transport {
+	n.roots.load()
+	return n.base
+}
 
 // Client returns a client on the shared transport. timeout bounds a
 // whole exchange, body included (0 = none); callers that stream use
@@ -82,6 +110,19 @@ func (n *Network) ProxyFor(u *url.URL) *url.URL { return n.settings.ProxyFor(u) 
 func (n *Network) LogWarnings(logger *slog.Logger) {
 	if logger == nil {
 		return
+	}
+	if n.roots != nil {
+		// The system store is read on the first request: its warning is
+		// logged then (or now, when that already happened).
+		n.roots.mu.Lock()
+		if n.roots.loaded {
+			if w := n.roots.warning; w != "" {
+				logger.Warn("network: " + w)
+			}
+		} else {
+			n.roots.onWarning = func(w string) { logger.Warn("network: " + w) }
+		}
+		n.roots.mu.Unlock()
 	}
 	for _, w := range n.warnings {
 		logger.Warn("network: " + w)
@@ -162,6 +203,7 @@ func (n *Network) DialVia(ctx context.Context, u *url.URL, addr string) (net.Con
 		return nil, fmt.Errorf("proxy %s: %w", Redact(u), err)
 	}
 	if u.Scheme == "https" {
+		n.roots.load()
 		cfg := n.base.TLSClientConfig.Clone()
 		cfg.ServerName = u.Hostname()
 		tc := tls.Client(conn, cfg)
