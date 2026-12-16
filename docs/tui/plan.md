@@ -114,6 +114,17 @@ Acceptance for every workstream: code + tests merged, `gofmt`, `go vet`,
 methods/events, capabilities advertised, traceability rows reported with
 implementation file and test names.
 
+### Performance overhaul, phase 0 (OWN-071, docs/perf/overhaul-plan.md §2)
+
+| Stream | Requirements | Owns |
+|---|---|---|
+| P0-TUI | PERF-TUI-01..05, PERF-WIRE-06 (TUI side), PERF-GUARD-01, -07 (TUI paths) | `internal/tui/app` (push.go, composer menus, context refresh), `internal/tui/transcript`, `internal/tui/composer` |
+| P0-DMN | PERF-DMN-01..07, PERF-WIRE-07, PERF-GUARD-02 | `internal/storage/sqlite`, `internal/application` (except agents.go), `internal/extensions/module`, `internal/events/dispatcher`, `internal/history`, `internal/workflow`, `internal/trust`, migrations |
+| P0-WIRE | PERF-WIRE-01..05, PERF-GUARD-03, -04, -05 | `internal/server`, `pkg/client`, `internal/tui/daemonlink` (except autostart.go), `internal/application/agents.go` (runTap only) |
+| P0-BOOT | PERF-BOOT-01..04, -07..09, PERF-GUARD-06, -10 | `cmd/sxh`, `cmd/sxh-daemon`, `internal/netx`, `internal/tui/daemonlink/autostart.go`, syntax-highlighting registration, `docs/troubleshooting.md` |
+
+Shared files (`docs/protocol*.md`, `docs/tui/traceability.json`, `REQUIREMENTS.md`, `PROGRESS.md`, `CHANGELOG.md`) are edited by the integration owner at merge; streams report their rows.
+
 ## 5. Test strategy
 
 `test-plan.md`: L1 model unit + golden views (120x40, 80x24, 60x20, 40x12),
