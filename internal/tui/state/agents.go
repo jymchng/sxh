@@ -200,14 +200,14 @@ func (a *Subagent) TypeName() string {
 
 // Agents is the per-session mirror of children and messages.
 type Agents struct {
-	byID      map[string]*Subagent
-	order     []string
-	byCall    map[string]string
-	queuedIn  int // undelivered messages to the viewed session
+	byID     map[string]*Subagent
+	order    []string
+	byCall   map[string]string
+	queuedIn int // undelivered messages to the viewed session
 	// counted are sent messages already in a child's Queued (a send
 	// answer's absolute count came first): their message.sent event
 	// does not add them again.
-	counted map[string]bool
+	counted   map[string]bool
 	lastMsgAt time.Time
 	Seeded    bool
 	Rev       int64
