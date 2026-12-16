@@ -193,3 +193,31 @@ func (d *DB) HoldWrites(fn func()) {
 	defer release()
 	fn()
 }
+
+// Checkpoint retention (PERF-DMN-16).
+const (
+	// checkpointPruneEvery is how many checkpoints of a turn are saved
+	// between two prunes of its older ones.
+	checkpointPruneEvery = 16
+	// checkpointStageTurnLimit is agent.StageTurnLimit: the checkpoint
+	// of a turn that stopped at its turn limit, kept with the newest.
+	checkpointStageTurnLimit = "turn_limit"
+	maxCheckpointTurns       = 1024
+)
+
+var checkpointSaves = struct {
+	sync.Mutex
+	n map[string]int
+}{n: map[string]int{}}
+
+// checkpointPruneDue counts a checkpoint save of a turn and reports
+// whether its older checkpoints are pruned now.
+func checkpointPruneDue(turnID string) bool {
+	checkpointSaves.Lock()
+	defer checkpointSaves.Unlock()
+	if len(checkpointSaves.n) >= maxCheckpointTurns {
+		checkpointSaves.n = map[string]int{}
+	}
+	checkpointSaves.n[turnID]++
+	return checkpointSaves.n[turnID]%checkpointPruneEvery == 0
+}

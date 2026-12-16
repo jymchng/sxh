@@ -118,6 +118,16 @@ func (CheckpointRepo) SaveTx(ctx context.Context, r Runner, c *Checkpoint) error
 	if err != nil {
 		return fmt.Errorf("sqlite: save checkpoint %s: %w", c.ID, err)
 	}
+	if checkpointPruneDue(c.TurnID) {
+		// PERF-DMN-16: a turn keeps its newest checkpoint and its
+		// turn_limit one (all that is read of a turn's checkpoints);
+		// older ones go every checkpointPruneEvery saves of the turn,
+		// so a turn holds fewer than that many more.
+		if _, err := r.ExecContext(ctx, `DELETE FROM checkpoints WHERE turn_id=? AND stage<>? AND rowid < (
+			SELECT MAX(rowid) FROM checkpoints WHERE turn_id=?)`, c.TurnID, checkpointStageTurnLimit, c.TurnID); err != nil {
+			return fmt.Errorf("sqlite: prune checkpoints of %s: %w", c.TurnID, err)
+		}
+	}
 	return nil
 }
 
