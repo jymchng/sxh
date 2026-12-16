@@ -357,6 +357,8 @@ func (m *Module) Init(s *application.Services) error {
 	// A subagent's preloaded skills (its definition's skills key).
 	s.AddHooks(&agent.Hooks{Notices: []agent.Notice{{Kind: NoticeAgentSkills, Order: agent.NoticeOrderSkills, Build: m.agentSkillsNotice}}})
 	s.RegisterDeferredTools(m.search.deferredDefs)
+	s.RegisterPromptInput(m.promptInput) // promptstate.go
+	m.agentDefs.onChange = m.promptChanged
 	s.RegisterSkillSources(m.skillSources)
 	s.SetTurnRules(m.turnRules)
 	s.SetUserInteraction(m.needsUser)
@@ -599,6 +601,9 @@ type snapshot struct {
 	// noShell is set in a session's view when disableSkillShellExecution
 	// is on (settings_policy.go).
 	noShell bool
+
+	// fp is the fingerprint of the loaded content (promptstate.go).
+	fp string
 }
 
 // loadedSkills counts the skills read from disk (not the bundled ones).
@@ -778,6 +783,7 @@ func (m *Module) snapshotKeyed(ctx context.Context, wsPath, workspace string, se
 	snap := m.load(ctx, wsPath, sel)
 	snap.key = workspace
 	m.holdPluginMCP(workspace, snap, force) // the /reload-plugins prompt-cache gate
+	snap.fp = snap.fingerprint()
 	m.mu.Lock()
 	closed := m.closed
 	if !closed {

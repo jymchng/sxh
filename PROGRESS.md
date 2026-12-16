@@ -4,6 +4,13 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-16 — OWN-072 overhaul phase 1 merged (v0.1.97); phase 2 started
+
+- Merged into dev: worktree-agent-p1-boot, -p1-wire, -p1-state, -p1-tui, -p1-ws (migrations renumbered 0057/0058), -p1-stalelabel, -p1-state2.
+- Owner decisions: O-DMN-1 keep every write immediate (PERF-DMN-13 dropped); stale label fixed as Claude Code; away rule OWN-073 (follow Claude Code, decide performance, Claude Code wins). Taken under it: file inputs of the cached preview keep their exact check rather than the fact cache's generation (could be stale for unwatchable files).
+- Budgets met: session.context ≤ 5 ms and Enter→request ≤ 80 ms at 2,000 items; new item and tool output flat to 5,000 items; read behind another session's write ≤ 20 ms. Not met: time to the prompt (phase 3, session.open).
+- Phase 2: P2-TUI running (O-TUI-1 app-side dirty flag); P2-WIRE and P2-HIST next. Summary for the owner: docs/perf/results/SUMMARY.md.
+
 ## 2026-12-16 — OWN-071 overhaul phase 0 merged (v0.1.96)
 
 - Merged into dev: worktree-agent-p0-boot (without PERF-BOOT-09, left out by the owner), worktree-agent-p0-wire, worktree-agent-p0-dmn, worktree-agent-p0-tui, and two flake fixes found on the way: worktree-agent-modsflake (a late pane state reopened a closed mod pane) and worktree-agent-agentsflake (a monitor's queued end notice started a second subagent run).

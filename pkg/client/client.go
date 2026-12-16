@@ -48,6 +48,13 @@ type Options struct {
 	// is not an event stream frame (for example client.prefs.changed),
 	// on the read loop: it must return quickly and never call the client.
 	OnNotification func(method string, params json.RawMessage)
+	// CompactDeltas asks the daemon for compact delta frames
+	// (session.attach and events.subscribe {accept: ["compact_delta"]},
+	// feature compact_delta, PERF-WIRE-14): about 80 bytes per streamed
+	// token instead of about 480. The stream hands them over as the
+	// message.delta / agent.thinking events they stand for. A daemon
+	// without the feature ignores the request.
+	CompactDeltas bool
 }
 
 // ErrClosed is returned after the client is closed. Errors caused by a
@@ -115,6 +122,11 @@ type Client struct {
 	errMu    sync.Mutex
 	err      error
 	maxPend  int
+
+	// deltaHdr holds, per subscription and delta stream, what compact
+	// delta frames leave out, from the stream's full frame (read loop
+	// only).
+	deltaHdr map[deltaHdrKey]deltaHdr
 }
 
 // New builds a client over an established wire.
@@ -504,6 +516,10 @@ func (c *Client) readLoop() {
 // and a frame whose params do not fit inboundParams (another
 // notification's) takes the raw path.
 func (c *Client) handleFrame(raw []byte) {
+	if rest, ok := bytes.CutPrefix(raw, compactPrefix); ok {
+		c.handleCompact(rest)
+		return
+	}
 	if id, res, ok := fastResult(raw); ok {
 		c.deliver(id, reply{Result: res, line: raw})
 		return
@@ -607,6 +623,9 @@ func (c *Client) deliver(rawID rawFrag, r reply) {
 
 func (c *Client) routeEvent(sub uint64, kind string, env events.Envelope) {
 	durable := kind == string(events.KindDurable) || (kind == "" && env.Sequence > 0)
+	if !durable && c.opts.CompactDeltas && events.IsMergeableDelta(env.Type) {
+		c.noteDeltaHeader(sub, env)
+	}
 	c.route(sub, streamItem{kind: itemEvent, sub: sub, durable: durable, env: env})
 }
 
@@ -667,9 +686,11 @@ func (c *Client) SessionCreate(ctx context.Context, name, workspacePath, idempot
 // SessionAttach attaches this client to a session with a role.
 func (c *Client) SessionAttach(ctx context.Context, sessionID, role string) (map[string]any, error) {
 	var out map[string]any
-	err := c.Do(ctx, "session.attach", map[string]any{
-		"session_id": sessionID, "client_id": c.opts.ClientID, "role": role,
-	}, &out)
+	params := map[string]any{"session_id": sessionID, "client_id": c.opts.ClientID, "role": role}
+	if c.opts.CompactDeltas {
+		params["accept"] = AcceptCompactDelta
+	}
+	err := c.Do(ctx, "session.attach", params, &out)
 	return out, err
 }
 

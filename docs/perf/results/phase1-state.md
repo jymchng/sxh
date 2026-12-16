@@ -128,3 +128,131 @@ immediate; nothing here buffers or batches a write.
 - **Pre-request ≤ 80 ms at 2,000 items** has the same remaining parts
   (assembly, registry, notices) plus homestore and the host's scheduler.
 - Write transactions per call are unchanged by design (O-DMN-1).
+
+## Second pass (P1-STATE2, 2026-12-16)
+
+Measured in process (`daemontest`, fake provider), CPU from
+`getrusage` per operation, `SXH_PROMPT_STATE_VERIFY=0` (the test
+binary otherwise checks every cache hit against a fresh build). Wall
+times are ranges at load average 1.7–16 on the shared 8-core host.
+
+| Measure (2,000 items) | First pass | Second pass | Budget |
+|---|---|---|---|
+| `session.context` CPU per call | 35.9 ms (1.85 MB, 3,769 allocs) | 4.4 ms before P1-WS's fact cache, **2.1 ms** after (83 KB, 857 allocs) | ≤ 5 ms |
+| `session.context` at 300 items | 28.8 ms | **2.1 ms** (98 KB, 926 allocs) | |
+| Enter → first request, wall | 44 ms (homestore excluded) | **35–41 ms** (homestore included) | ≤ 80 ms |
+| Turn CPU, whole daemon, one-word turn | 94 ms | 65 ms (300 items), 86 ms (2,000) | |
+| Session rows worked out per tool call | 2.2–5.2 | **0.0–0.15** | guard ≤ 1 (was 8) |
+| Settings snapshots per tool call | 2.3–2.7 | **2.0–2.2** | guard ≤ 3 (was 8) |
+
+Benchmarks: `go test ./internal/history -run '^$' -bench
+'SessionContext|FirstRequest' -benchtime 300x` (`context_bench_test.go`).
+
+### PERF-DMN-10: request preview and context report in SessionState
+
+- `internal/application/promptstate.go`: the request preview
+  (`PreviewRequest`: system prompt, tools, user context, messages) and
+  the `session.context` report are kept in the session's SessionState
+  under a key of every input's generation: `DB.RowsGen` and the settings
+  generation, a prompt generation bumped by every in-memory input that
+  has no generation of its own (`BumpPromptState`: held skills, session
+  hooks, deferred MCP tool set, plugin agents, load tracking, the pages
+  address, mod changes), the session's instruction activations, the
+  session's last event and item sequence (one SQL read), the date, the
+  daemon's environment, the extensions module's input (its snapshot's
+  content fingerprint and the MCP pool's new change counter
+  `mcp.Pool.Generation`, bumped on connect, disconnect, tool and
+  resource list changes, auth state), and the file inputs. A session with
+  a mod loaded is never cached (mods may change the request at any
+  time). A value is stored only if the key did not change while it was
+  built.
+- **The file-input seam** is `Services.fileInputs`: the answers
+  themselves (the user context of the next call, the named workflows,
+  the workspace's trust), not a generation. With P1-WS's fact cache the
+  instruction files are cached answers, and this part now costs about
+  0.7 ms of the 2.1 ms. It was not replaced by `facts.Generation()`
+  alone: the generation does not move for an answer the cache cannot
+  watch (a relative path, another file system, the watch limit) and
+  workflow discovery does not go through the cache, so a key of the
+  generation only could serve a stale prompt there. The switch needs
+  `facts` to count the answers it could not cache (one counter next to
+  the generation) and workflow discovery to read through `facts.Cached`;
+  the seam is that one function.
+- Verification: under `go test` every cache hit is compared with a fresh
+  build and a mismatch under an unchanged key panics
+  (`PromptStateMismatch`); it found the environment input
+  (`CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`, `TestL3CompactEnvironment`).
+- Turn path: the loop's own assembly is not cached (each model call
+  builds its request); Enter → first request is within budget, and the
+  turn's remaining CPU is the homestore listener (see findings).
+
+### PERF-DMN-11: session state for every reader
+
+- `SessionGet` of a live session answers from `SessionState.row`, kept
+  under `DB.RowsGen` (every write of a session row changes it), for every
+  reader: hooks, notices, event listeners, watchers. Exact: the copy is
+  what the row cache would return.
+- Event listeners read through the session's call scope
+  (`listenerScope`: the running call's, else the call that ran last)
+  instead of whichever scope is current when they run, so their work no
+  longer depends on timing. The settings snapshot stays one per call
+  scope (two per tool call: the tool call's and the next model call's):
+  its inputs include the plugin base (enabled plugins' settings files,
+  read from disk without a generation), so a snapshot shared across
+  calls could miss an edit that today takes effect at the next call.
+- Guard budgets (`TestSQLCountGuard`): 1 row and 3 snapshots per tool
+  call (8 and 8 before).
+
+### PERF-WIRE-11 follow-up: records attached at commit
+
+- Turn records (`turn.started`, `turn.queued`, status changes and
+  endings) and approval records (`permission.requested`) are attached
+  where they are committed (`Event.WithRecord`); `withRecord`
+  (`internal/server/records.go`) uses them and reads by id only when an
+  event carries none (`server.RecordReads` counts those reads).
+- Permission decisions and resolutions hand their envelopes to the
+  dispatcher instead of waking its outbox scan, which could deliver an
+  event before the turn's own hand-off and without its record.
+- `TestEventsCarryRecordsInline` compares the inline turn and approval
+  byte for byte with `turn.get` and `permission.get` and asserts no
+  fallback read (30 runs passed).
+
+### Other changes
+
+- `internal/usage`: a request's cache-diagnosis shape reuses the hashes
+  of the system prompt, the tool list and every message it repeats from
+  the session's previous request (`shapeAfter`; equality test
+  `TestShapeReusesHashes`).
+- Per-call file-system questions answered from the fact cache:
+  `memoryFileHook`, `isGitRepo`/`isGitWorktree`, `memory.Store.resolve`,
+  `extensions.GitRoot`/`MainCheckout`, the plan file (`interactions`).
+  Follow-up (P1-CIFIX): `memoryFileHook`'s `EvalSymlinks` of the
+  call's path missed the cache at every Write and Edit (the atomic
+  write renames a temp file over the entry, which drops the answer):
+  ~7.5 `lstat` per write, 77 seam calls for a turn of 20 tool calls
+  against PERF-GUARD-09's 6. Read, Write and Edit now report the file
+  they touched (`tools.Result.Real`, `workspace.Location.Real`) and the
+  hook asks only for other tools: 2 seam calls for that turn (the
+  global state file), 0 per tool call.
+
+### Tests (second pass)
+
+- `TestContextCachedEqualsFresh` (history) also compares the cached
+  request with a fresh one and asserts cache hits, after trust,
+  agents, workflows, permission mode and model changes.
+- `TestPreviewCachedEqualsFresh` (extensions module): settings, skills,
+  MCP server connected, tool list changed, disabled and enabled again,
+  plugin enabled and disabled, trust withdrawn and given back.
+- `TestShapeReusesHashes` (usage), `TestEventsCarryRecordsInline`
+  (server), `TestSQLCountGuard` (budgets above).
+
+### Findings (second pass)
+
+- **homestore is still about a third of a turn's CPU** in
+  `BenchmarkFirstRequest` (`onEvent` 2.1 s of 6.5 s sampled:
+  `mirrorSession` → `writeSessionMeta` → `withViews` 0.95 s, `syncPass`
+  0.66 s), more than the 5 % measured by P1-WS under the load driver.
+- `builtin.RegisterMonitorPromptSuffix` is process-global: in a test
+  binary that starts several daemons, every Monitor description asks
+  every daemon's push module (and the other daemons' databases).
+  Harmless in production (one daemon), noisy in counting tests.

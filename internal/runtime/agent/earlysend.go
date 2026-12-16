@@ -28,6 +28,11 @@ type holdGate struct {
 	// released: the hooks have ended (or the turn was cancelled).
 	released bool
 	queued   []func()
+	// lastDelta is the payload of the last queued delta (nil when the
+	// last queued publication is not one): the next delta of the same
+	// stream merges into it (PERF-WIRE-13).
+	lastDelta map[string]any
+	lastType  string
 	// pumps are the readers started for the attempts of the call.
 	mu    sync.Mutex
 	stops []func()
@@ -47,9 +52,40 @@ func (g *holdGate) waiting() bool { return g != nil && !g.released }
 func (g *holdGate) publish(f func()) {
 	if g.waiting() {
 		g.queued = append(g.queued, f)
+		g.lastDelta = nil
 		return
 	}
 	f()
+}
+
+// publishDelta publishes a delta (payload d, published by f) now, or
+// once the hooks ended. While they run, the deltas wait: a delta of the
+// same stream as the last one waiting merges into it (its text appended;
+// the merged delta keeps the first index), so the backlog is published
+// as one delta per stream run, losing nothing (PERF-WIRE-13).
+func (g *holdGate) publishDelta(typ string, d map[string]any, f func()) {
+	if !g.waiting() {
+		f()
+		return
+	}
+	if last := g.lastDelta; last != nil && g.lastType == typ && sameDeltaStream(last, d) {
+		last["delta"] = last["delta"].(string) + d["delta"].(string)
+		return
+	}
+	g.queued = append(g.queued, f)
+	g.lastDelta, g.lastType = d, typ
+}
+
+// sameDeltaStream reports whether two delta payloads are of one stream.
+func sameDeltaStream(a, b map[string]any) bool {
+	for _, k := range []string{"turn_id", "iteration", "item_id", "kind", "attempt"} {
+		if a[k] != b[k] {
+			return false
+		}
+	}
+	_, ok := a["delta"].(string)
+	_, ok2 := b["delta"].(string)
+	return ok && ok2
 }
 
 // wait blocks until the held hooks end and reports whether the reply

@@ -1,12 +1,14 @@
 package extensions
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/envx"
+	"github.com/sxh-io/sxh/internal/workspace/facts"
 )
 
 // Where a session's project skills, commands and agents come from, as
@@ -98,7 +100,7 @@ func GitRoot(dir string) string {
 
 // gitEntry reports a .git folder or file (or a link to one).
 func gitEntry(p string) bool {
-	st, err := os.Stat(p)
+	st, err := facts.Cached.Stat(p) // PERF-DMN-15
 	return err == nil && (st.IsDir() || st.Mode().IsRegular())
 }
 
@@ -195,6 +197,16 @@ func WorktreeFallbackDirs(workspace, kind string) []ProjectDir {
 }
 
 func readSmall(p string) ([]byte, error) {
+	// PERF-DMN-15: a small regular file is answered from the workspace
+	// fact cache (the first 64 KiB, as the read below).
+	if fi, err := facts.Cached.Stat(p); err == nil && fi.Mode().IsRegular() && fi.Size() <= 1<<16 {
+		if b, err := facts.Cached.ReadFile(p); err == nil && len(b) <= 1<<16 {
+			if len(b) == 0 {
+				return nil, io.EOF
+			}
+			return b, nil
+		}
+	}
 	f, err := os.Open(p)
 	if err != nil {
 		return nil, err
@@ -216,7 +228,7 @@ func absFrom(base, p string) string {
 }
 
 func realPath(p string) string {
-	if r, err := filepath.EvalSymlinks(p); err == nil {
+	if r, err := facts.Cached.EvalSymlinks(p); err == nil { // PERF-DMN-15
 		return r
 	}
 	return filepath.Clean(p)

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/sxh-io/sxh/pkg/client"
@@ -61,6 +62,10 @@ type Client struct {
 	// connection, so another session's traffic never delays them and
 	// theirs never delays the control connection (hub, global feed).
 	sess map[string]*sessionConn
+	// noSnapshotAll is set once the daemon answered session.snapshot
+	// without the history (no session_snapshot_tail): Attach then loads
+	// it with the older five calls.
+	noSnapshotAll atomic.Bool
 	// untrusted holds the workspaces the user accepted for this run
 	// only (the home folder's trust dialog): CreateSession passes
 	// untrusted "allow" for them.
@@ -102,7 +107,7 @@ func Dial(ctx context.Context, o Options) (*Client, error) {
 		o.Quiet = 2 * time.Second
 	}
 	l := &Client{opts: o, attached: map[string]Role{}, sess: map[string]*sessionConn{}, prefsChanged: make(chan string, 8)}
-	c, err := o.Dial(ctx, o.Socket, client.Options{ClientID: o.ClientID, OnNotification: l.notified})
+	c, err := o.Dial(ctx, o.Socket, client.Options{ClientID: o.ClientID, OnNotification: l.notified, CompactDeltas: true})
 	if err != nil {
 		return nil, err
 	}
@@ -364,7 +369,9 @@ func (l *Client) attach(ctx context.Context, sessionID string, role Role) error 
 // session socket the daemon offered, if any.
 func (l *Client) attachOn(ctx context.Context, c *client.Client, sessionID string, role Role) (client.SessionSocket, error) {
 	var out map[string]any
-	params := map[string]any{"session_id": sessionID, "client_id": l.opts.ClientID, "role": string(role)}
+	// Compact delta frames (PERF-WIRE-14): the SDK turns them back into
+	// the events they stand for; an older daemon ignores the request.
+	params := map[string]any{"session_id": sessionID, "client_id": l.opts.ClientID, "role": string(role), "accept": client.AcceptCompactDelta}
 	if load, _ := ctx.Value(loadModsKey{}).(bool); load {
 		params["load_mods"] = true
 	}
@@ -406,7 +413,7 @@ func (l *Client) openSession(ctx context.Context, sessionID string, role Role, s
 func (l *Client) connectSession(ctx context.Context, sessionID string, role Role, ss client.SessionSocket) bool {
 	dctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	c, err := l.opts.Dial(dctx, ss.Path, client.Options{ClientID: l.opts.ClientID, OnNotification: l.notified})
+	c, err := l.opts.Dial(dctx, ss.Path, client.Options{ClientID: l.opts.ClientID, OnNotification: l.notified, CompactDeltas: true})
 	if err == nil {
 		err = c.Do(dctx, "runtime.auth", map[string]any{"token": ss.Token}, nil)
 		if err == nil {
@@ -509,6 +516,11 @@ func (l *Client) Attach(ctx context.Context, sessionID string, role Role) (state
 }
 
 func (l *Client) snapshot(ctx context.Context, sessionID string) (state.Snapshot, error) {
+	if !l.noSnapshotAll.Load() {
+		if snap, ok := l.snapshotAll(ctx, sessionID); ok {
+			return snap, nil
+		}
+	}
 	var snap state.Snapshot
 	var latest struct {
 		Sequence int64 `json:"sequence"`
@@ -543,6 +555,49 @@ func (l *Client) snapshot(ctx context.Context, sessionID string) (state.Snapshot
 	snap.Approvals = appr.Approvals
 	return snap, nil
 }
+
+// snapshotAll loads the whole snapshot in one call (PERF-WIRE-16:
+// session.snapshot {tail_items: -1}, feature session_snapshot_tail): the
+// session, every item, turn and approval, and the cursor read before
+// them, the same records the five calls of the older path load. ok is
+// false when the daemon answered without them (an older daemon: the
+// link then keeps the older path) or the call failed (the older path
+// reports the error).
+func (l *Client) snapshotAll(ctx context.Context, sessionID string) (state.Snapshot, bool) {
+	var out struct {
+		Session    state.SessionInfo `json:"session"`
+		Cursor     int64             `json:"cursor"`
+		Items      []state.Item      `json:"items"`
+		Turns      []state.Turn      `json:"turns"`
+		Approvals  []state.Approval  `json:"approvals"`
+		ItemsTotal *int64            `json:"items_total"`
+	}
+	err := l.doFor(ctx, sessionID, "session.snapshot", map[string]any{"session_id": sessionID, "tail_items": -1}, &out)
+	if err != nil {
+		var re *RPCError
+		if errors.As(err, &re) && re.Code == jsonrpcMethodNotFound {
+			l.noSnapshotAll.Store(true)
+		}
+		return state.Snapshot{}, false
+	}
+	if out.ItemsTotal == nil {
+		l.noSnapshotAll.Store(true)
+		return state.Snapshot{}, false
+	}
+	if out.Items == nil {
+		out.Items = []state.Item{}
+	}
+	if out.Turns == nil {
+		out.Turns = []state.Turn{}
+	}
+	if out.Approvals == nil {
+		out.Approvals = []state.Approval{}
+	}
+	return state.Snapshot{Session: out.Session, Cursor: out.Cursor, Items: out.Items, Turns: out.Turns, Approvals: out.Approvals}, true
+}
+
+// jsonrpcMethodNotFound is the JSON-RPC code of an unknown method.
+const jsonrpcMethodNotFound = -32601
 
 // Detach detaches this client.
 func (l *Client) Detach(ctx context.Context, sessionID string) error {
@@ -792,7 +847,7 @@ func (l *Client) redialControl(ctx context.Context, reopen bool) error {
 	dial := func() (*client.Client, error) {
 		dctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 		defer cancel()
-		c, err := l.opts.Dial(dctx, l.opts.Socket, client.Options{ClientID: l.opts.ClientID, OnNotification: l.notified})
+		c, err := l.opts.Dial(dctx, l.opts.Socket, client.Options{ClientID: l.opts.ClientID, OnNotification: l.notified, CompactDeltas: true})
 		if err != nil {
 			return nil, err
 		}

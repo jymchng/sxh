@@ -219,7 +219,17 @@ func (t *readFile) Execute(ctx context.Context, input json.RawMessage) (tools.Re
 		return fail(fmt.Sprintf("EISDIR: illegal operation on a directory, read '%s'", abs))
 	}
 	r := &reader{t: t, ctx: ctx, a: a, abs: abs, statePath: statePath, shown: t.ws.DisplayPath(abs)}
-	ext := strings.ToLower(filepath.Ext(abs))
+	res, err := r.read(st)
+	if err == nil && !res.IsError {
+		res.Real = statePath
+	}
+	return res, err
+}
+
+// read reads the file as its kind asks: a notebook, an image, a PDF or
+// text.
+func (r *reader) read(st os.FileInfo) (tools.Result, error) {
+	ext := strings.ToLower(filepath.Ext(r.abs))
 	switch {
 	case ext == ".ipynb":
 		return r.notebook()
@@ -228,7 +238,7 @@ func (t *readFile) Execute(ctx context.Context, input json.RawMessage) (tools.Re
 	case ext == ".pdf":
 		return r.pdf()
 	case ext == "":
-		if head, err := readHead(abs, 16); err == nil && imageMediaType(head) != "" && st.Mode().IsRegular() {
+		if head, err := readHead(r.abs, 16); err == nil && imageMediaType(head) != "" && st.Mode().IsRegular() {
 			return r.image()
 		}
 	}

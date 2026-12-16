@@ -125,6 +125,7 @@ func (t *writeFile) Execute(ctx context.Context, input json.RawMessage) (tools.R
 	return tools.Result{
 		Output: out,
 		Data:   map[string]any{"path": a.Path, "size": len(a.Content)},
+		Real:   loc.Real,
 	}, nil
 }
 
@@ -319,7 +320,7 @@ func (t *editFile) Execute(ctx context.Context, input json.RawMessage) (tools.Re
 		// Claude Code 2.1.341 (live): an Edit that creates a file says
 		// "updated", with the note.
 		recordRead(cc.SessionID, loc.Real, []byte(updated), 0, 0, false)
-		return tools.Result{Output: fmt.Sprintf(fileUpdated, a.Path) + noteStateCurrent, Data: out}, nil
+		return tools.Result{Output: fmt.Sprintf(fileUpdated, a.Path) + noteStateCurrent, Data: out, Real: loc.Real}, nil
 	}
 	if p.current || p.stale {
 		recordRead(cc.SessionID, loc.Real, []byte(updated), 0, 0, false)
@@ -343,7 +344,7 @@ func (t *editFile) Execute(ctx context.Context, input json.RawMessage) (tools.Re
 	case p.current:
 		msg += noteStateCurrent
 	}
-	return tools.Result{Output: msg, Data: out}, nil
+	return tools.Result{Output: msg, Data: out, Real: loc.Real}, nil
 }
 
 // reach resolves the path of a file tool call for execution. A path

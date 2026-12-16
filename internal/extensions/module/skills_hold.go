@@ -110,6 +110,7 @@ func (m *Module) heldFolder(workspace string, r extensions.Root, commands bool) 
 		m.held[commands] = map[heldKey]heldLists{}
 	}
 	m.held[commands][key] = l
+	m.promptChanged()
 	return l
 }
 
@@ -182,12 +183,14 @@ func (m *Module) holdFolder(kind, workspace, key string, read func() any) any {
 		m.heldDirs = map[[3]string]any{}
 	}
 	m.heldDirs[k] = l
+	m.promptChanged()
 	return l
 }
 
 // dropHeldStyles lets a workspace's output-styles folders be read again
 // (its last session ended; "" = every workspace).
 func (m *Module) dropHeldStyles(workspace string) {
+	defer m.promptChanged()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for k := range m.heldDirs {
@@ -200,6 +203,7 @@ func (m *Module) dropHeldStyles(workspace string) {
 // dropHeld lets a workspace's folders be read again ("" = every
 // workspace).
 func (m *Module) dropHeld(workspace string) {
+	defer m.promptChanged()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for k := range m.heldDirs {

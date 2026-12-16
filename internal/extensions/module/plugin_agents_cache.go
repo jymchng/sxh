@@ -24,6 +24,14 @@ type agentDefsCache struct {
 	// by owner (root session id), then by list key (workspace or
 	// session plugins).
 	byOwner map[string]map[string][]agents.Definition
+	// onChange is told after every change (the prompt state, PERF-DMN-10).
+	onChange func()
+}
+
+func (c *agentDefsCache) changed() {
+	if c.onChange != nil {
+		c.onChange()
+	}
 }
 
 // get returns the definitions owner holds under key, reading them with
@@ -51,11 +59,13 @@ func (c *agentDefsCache) get(owner, key string, read func() []agents.Definition)
 		c.byOwner[owner] = map[string][]agents.Definition{}
 	}
 	c.byOwner[owner][key] = defs
+	defer c.changed()
 	return defs
 }
 
 // drop forgets what owner holds: its next use reads the files again.
 func (c *agentDefsCache) drop(owner string) {
+	defer c.changed()
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	delete(c.byOwner, owner)

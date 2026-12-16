@@ -194,7 +194,7 @@ func (a *sessionActor) enqueueInputs(ctx context.Context, fromTurn string, input
 	}, evm(event.TurnQueued, map[string]any{
 		"turn_id": tr.ID, "session_id": a.sessID, "position": len(queued) + 1, "source": SourceUser,
 		"steered_from": fromTurn, "input_ids": ids,
-	})); err != nil {
+	}).WithRecord(turnRecord(tr))); err != nil {
 		return nil, err
 	}
 	return tr, nil

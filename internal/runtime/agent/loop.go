@@ -1645,14 +1645,14 @@ func (l *Loop) callProvider(ctx context.Context, cs *CallState, itemID string) (
 				switch ev.Kind {
 				case providers.EventDelta:
 					d := base("text", ev.Delta, textIdx)
-					hold.publish(func() { l.store.Ephemeral(ctx, cs.SessionID, event.MessageDelta, d) })
+					hold.publishDelta(event.MessageDelta, d, func() { l.store.Ephemeral(ctx, cs.SessionID, event.MessageDelta, d) })
 					textIdx++
 					streamed += utf8.RuneCountInString(ev.Delta)
 					estimate(false)
 				case providers.EventReasoningDelta:
 					reasoning.WriteString(ev.Delta)
 					d := base("thinking", ev.Delta, thinkIdx)
-					hold.publish(func() { l.store.Ephemeral(ctx, cs.SessionID, event.AgentThinking, d) })
+					hold.publishDelta(event.AgentThinking, d, func() { l.store.Ephemeral(ctx, cs.SessionID, event.AgentThinking, d) })
 					thinkIdx++
 					streamed += utf8.RuneCountInString(ev.Delta)
 					estimate(false)

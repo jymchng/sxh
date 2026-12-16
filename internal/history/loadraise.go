@@ -80,6 +80,9 @@ func (m *Module) trackLoad(cs *agent.CallState, prompt int64) {
 	t, ok := m.loads[cs.SessionID]
 	if !ok || t.model != cs.Request.Model || prompt < t.minPrompt {
 		m.loads[cs.SessionID] = loadTrack{model: cs.Request.Model, minPrompt: prompt, load: load}
+		if m.svc != nil {
+			m.svc.BumpPromptState() // session.context reads it (PERF-DMN-10)
+		}
 	}
 }
 

@@ -48,7 +48,39 @@ dropped. If the client stops reading and the queue stays full for the
 stall timeout (60 s), the server **closes the connection** (the client
 sees EOF / a WebSocket close) instead of dropping frames; reconnect and
 resubscribe from your cursor. Ephemeral notifications may be dropped
-under pressure: each connection queues up to 1,024 of them.
+under pressure: each connection queues up to 1,024 of them. Text
+deltas (`message.delta`, `agent.thinking`) are never dropped: they merge
+instead (below, feature `merged_deltas`).
+
+**Merged deltas** (feature `merged_deltas`). When a client reads more
+slowly than a model streams, the daemon merges adjacent deltas of one
+stream (same `type`, `turn_id`, `iteration`, `item_id`, `kind` and
+`attempt`) into one, at every queue between the agent loop and the
+socket: the merged delta is the first one with the texts concatenated
+in order. Its `index` is the first merged index, so the `index` of the
+next delta may skip (by the number of deltas merged); never assume
+consecutive indices. Every byte of streamed text arrives, in order. The
+SDK (`pkg/client`) merges the same way when its consumer falls behind.
+The stall rule above for responses and durable frames is unchanged.
+
+**Compact delta frames** (feature `compact_delta`, opt-in per
+connection). A client that sends `session.attach` or `events.subscribe`
+with `accept: ["compact_delta"]` receives the deltas of a stream after
+its first as
+
+```json
+{"jsonrpc":"2.0","method":"d","params":[subscription_id, item_id, kind, index, "text"]}
+```
+
+(about 110 bytes in place of about 400). The first delta of each stream
+(an `item_id` and `kind`), and every delta whose `turn_id`, `iteration`
+or `attempt` differs from the previous full frame of that stream, comes
+as a full `event` frame: take the event's `type`, `session_id`,
+`turn_id`, `iteration` and `attempt` from it. `kind` `text` is
+`message.delta`, `thinking` is `agent.thinking`. Compact frames carry no
+event id or time. Clients that do not ask never receive them; daemons
+without the feature ignore `accept`. Each event is encoded once for every
+connection that delivers it (the subscription id is spliced in).
 
 Answers may arrive in a different order from the requests; match them
 by `id` (JSON-RPC 2.0). On a Unix socket or WebSocket connection,
@@ -311,8 +343,10 @@ area: [workspace](protocol/workspace.md), [memory](protocol/memory.md),
   listed (hub status `idle`, `session_status: COMPLETED`) until archived;
   history, conversation and events are kept. Calling it on a `COMPLETED` or
   `FAILED` session answers `terminated: false`; on an archived one, -32002.
-- `session.attach {session_id, client_id?, role, load_mods?}` → `Attachment` — binds the
+- `session.attach {session_id, client_id?, role, load_mods?, accept?}` → `Attachment` — binds the
   connection identity on first use; role dominance applies under auth.
+  `accept: ["compact_delta"]` (feature `compact_delta`): the connection
+  takes compact delta frames ([Framing](#framing)).
   `load_mods` (feature `session_attach_load_mods`): the client runs the
   session, so its mods load now, in the background, as Claude Code's load
   when it starts (an observer's is ignored)
@@ -395,6 +429,19 @@ turn-start hook ends `CANCELLED` with `error: "blocked: <reason>"`.
 
 ### conversation
 - `conversation.list {session_id, after_seq?, limit?, include_rewound?}` → `{items: [Item]}`
+- `conversation.list {session_id, before_seq, limit?, include_rewound?}` →
+  `{items: [Item], turns: [Turn], approvals: [Approval], has_more, first_seq}`
+  (feature `conversation_list_before`, PERF-HIST-02): the `limit` items
+  (0: all) before `before_seq`, oldest first, with the turns they need
+  and those turns' approvals; `has_more` says older items exist before
+  `first_seq` (the seq of the first item): pass it as the next
+  `before_seq`. Start from a tail snapshot's `first_seq`
+  (`session.snapshot {tail_items}`, [history](protocol/history.md#sessionsnapshot)):
+  the tail and the pages before it together hold the whole conversation
+  and every turn and approval of the session, each page's turns are
+  those its items name plus those created between its first item and
+  the item at `before_seq`. `before_seq` and `after_seq` are exclusive.
+  Older daemons ignore `before_seq` (they list from the start).
 - `conversation.get {item_id}` → `Item`
 - `conversation.history {session_id, include_rewound?}` → `{items: [Item]}`
 
@@ -433,7 +480,8 @@ hide it, and exports leave it out (feature `api_system_items`,
 [prompt caching](cc-parity/prompt-caching.md#mid-conversation-notices-in-sxh)).
 
 ### events
-- `events.subscribe {session_id, cursor?, buffer?}` → `{subscription_id, cursor}`
+- `events.subscribe {session_id, cursor?, buffer?, accept?}` → `{subscription_id, cursor}`
+  — `accept: ["compact_delta"]` as on `session.attach`
   — Unix/WS: race-free replay-to-live pump pushing `event` notifications.
   HTTP: returns the current page + cursor for polling (no live push).
 - `events.unsubscribe {subscription_id}`
@@ -477,7 +525,8 @@ it heals internal gaps from the store. It never stops silently:
 - `events.closed {subscription_id, session_id, reason, cursor}` — the
   subscription ended for another reason; resubscribe from `cursor`.
 
-Ephemeral envelopes have `sequence == 0` and may be dropped.
+Ephemeral envelopes have `sequence == 0` and may be dropped (text
+deltas merge instead: feature `merged_deltas`, [Framing](#framing)).
 
 ### permissions
 Area page: [protocol/permissions.md](protocol/permissions.md) (modes,
@@ -617,14 +666,16 @@ Ephemeral:
 
 | Type | Payload |
 |---|---|
-| `message.delta` | `{turn_id, iteration, item_id, index, attempt, delta}` — `item_id` is the id the persisted `assistant_message` will have |
+| `message.delta` | `{turn_id, iteration, item_id, index, attempt, delta}` — `item_id` is the id the persisted `assistant_message` will have; `index` counts the stream's deltas and may skip where deltas merged (feature `merged_deltas`) |
 | `agent.thinking` | same shape, reasoning text |
 | `tool.output` | `{turn_id, call_id, tool, stream: stdout|stderr, chunk, offset}` — live shell output (4 KiB chunks, 2 MiB cap per call). `Bash` events also carry `cwd`, `timeout_ms` and `description` ([shell](protocol/shell.md)) |
 
 ## Delivery and consistency guarantees
 
 - Durable events: per-session total order, persisted before ack, replayable.
-- Ephemeral events: best-effort, droppable, never persisted.
+- Ephemeral events: best-effort, droppable, never persisted; text
+  deltas merge rather than drop, so streamed text is complete and in
+  order (feature `merged_deltas`).
 - Subscriptions: no lost or duplicated durable events across the
   replay→live handoff or bus overflow; a subscription that cannot
   continue says so (`events.gap` / `events.closed`); a client that
@@ -655,6 +706,12 @@ then:
   requests fail with `unavailable`, data `"sxh-daemon exited during
   start-up: daemon: <why>"`, and the daemon exits as a failed start
   always did (the same message on its stderr, status 1).
+- When the daemon is stopped while it starts (SIGINT or SIGTERM; a
+  `runtime.shutdown` or `sxh daemon stop` request waits like any other
+  and stops the daemon once it is ready), the recovery is cut off and
+  the daemon stops as any stop does: waiting and later requests fail
+  with `unavailable`, data `"daemon is shutting down"`, and it exits
+  with status 0. The next start recovers.
 
 The autostart readiness pipe (`SXH_DAEMON_READY_FD`) carries two bytes
 from such a daemon: `b` when the sockets are bound, then `1` when the

@@ -84,6 +84,7 @@ sleep 0.5
 for c in c o m; do $T send-keys -l -- "$c"; sleep 0.1; done
 sleep 1
 $T send-keys Escape
+sleep 0.7 # one read of both bytes parses as Alt+C-u (phase1-wire.md)
 $T send-keys C-u
 sleep 0.5
 mark mention
@@ -92,6 +93,7 @@ sleep 0.5
 for c in s c r; do $T send-keys -l -- "$c"; sleep 0.1; done
 sleep 1
 $T send-keys Escape
+sleep 0.7 # one read of both bytes parses as Alt+C-u (phase1-wire.md)
 $T send-keys C-u
 sleep 0.5
 mark idle2

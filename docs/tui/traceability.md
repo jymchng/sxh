@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 110 | 0 | 0 | 0 | 0 | 110 |
-| P1 | 749 | 0 | 0 | 0 | 3 | 752 |
-| P2 | 283 | 1 | 0 | 0 | 5 | 289 |
+| P1 | 766 | 0 | 0 | 0 | 3 | 769 |
+| P2 | 283 | 1 | 0 | 0 | 6 | 290 |
 | P3 | 71 | 0 | 0 | 0 | 22 | 93 |
-| all | 1213 | 1 | 0 | 0 | 30 | 1244 |
+| all | 1230 | 1 | 0 | 0 | 31 | 1262 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -1358,7 +1358,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | CODEMODE-14 | P1 | daemon | Storage, resume, fork: Code Mode keys in the session configuration; resumed without Code Mode the session mov… | done | internal/application/codemode.go store (code_mode keys), realm (VM lost); internal/runtime/agent/history.go, resume.go (IsInnerItem); internal/application/codemode.go Recover (code-mode-pending.json, lost events) | internal/runtime/agent: TestNestedCallTakesTheToolPath; tests/tui: TestCodeModeResumeWithoutCodeMode, TestCodeModeLostAfterDaemonRestart |  |
 | CODEMODE-15 | P1 | daemon | Protocol: feature `code_mode`, `session.code_mode*` methods, `code_mode.script` events, `parent_call_id` on i… | done | internal/server/routes_codemode.go; internal/protocol/methods/codemode.go; internal/domain/event/codemode.go; docs/protocol/code-mode.md | tests/tui: TestCodeModeScriptRows, TestCodeModeBackgroundLane |  |
 
-## 1.26 PERF — Performance overhaul, phase 0 (docs/perf/)
+## 1.26 PERF — Performance overhaul (docs/perf/)
 
 | ID | Pri | Side | Requirement | Status | Implementation | Tests | Notes |
 |---|---|---|---|---|---|---|---|
@@ -1396,6 +1396,24 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | PERF-GUARD-10 | P1 | both | Study benchmarks runnable with -bench only, reporting cpu-ns/op. | done | docs/perf/results/phase0-boot.md | benchmarks (-bench only) |  |
 | PERF-BOOT-08 | P2 | daemon | Pending migrations applied in one transaction (partial: no speed gain; a consolidated schema for empty databa… | partial | internal/storage/sqlite/migrate.go | TestMigrateFailureIsAtomic, TestMigrateOneRunSameSchema | CPU budget not met; needs a consolidated schema snapshot |
 | PERF-BOOT-09 | P2 | client | Lazy chroma lexer registration. | n.a. |  |  | Owner (2026-12-16): left out; needs a 47,000-line vendored copy of chroma's lexers for ~18 ms of init; commit kept on worktree-agent-p0-boot |
+| PERF-DMN-10 | P1 | daemon | SessionState: per-session runtime object holding the session row, mapped history, instruction activations, ca… | done | internal/application/sessionstate.go; promptstate.go; internal/extensions/module/promptstate.go; internal/mcp/pool.go | TestContextCachedEqualsFresh, TestPreviewCachedEqualsFresh, TestSQLCountGuard |  |
+| PERF-DMN-11 | P1 | daemon | Hooks, notices and listeners read the call's state; a live session's row is served from SessionState (exact u… | done | internal/application/sessionstate.go; sessions.go; seams.go; internal/runtime/agent/loop.go | TestSQLCountGuard |  |
+| PERF-DMN-12 | P1 | daemon | Incremental history: the mapped message list is appended to and rebuilt only on rewind, compaction, fork or a… | done | internal/runtime/agent/history.go; messagecache.go; internal/history/view.go | TestMessageCacheEqualsFullMapping, TestMessageCacheMapsOnlyAppended, TestContextCachedEqualsFresh |  |
+| PERF-DMN-14 | P1 | daemon | homestore syncs after every step (O-DMN-1) but serialises, hashes and writes only what changed; JSONL byte-id… | done | internal/homestore/{view,transcript,requests,sidefiles,module}.go; internal/storage/sqlite/marks.go | TestTranscriptMatchesFullSync |  |
+| PERF-DMN-15 | P1 | daemon | Workspace fact cache (internal/workspace/facts), exact through inotify, pass-through where it cannot watch. | done | internal/workspace/facts; instructions; settings; trust; netx; shellenv; memory; extensions; interactions | TestCacheSeesEveryChangeAtOnce, TestCacheAnswersFromMemory, TestCacheConcurrent, TestLookPathMatchesExec |  |
+| PERF-DMN-16 | P1 | daemon | Delivered outbox rows pruned at delivery; checkpoints bounded per turn (migrations 0057, 0058). | done | internal/storage/sqlite/{outbox,misc}.go; migrations 0057, 0058 | TestOutboxDeliveredRowsArePruned, TestOutboxRetentionMigration, TestCheckpointsAreBounded |  |
+| PERF-DMN-17 | P1 | daemon | A hook run stores what it stores, immediately, without a homestore resync per fact. | done | internal/homestore; internal/storage/sqlite/marks.go | TestTranscriptMatchesFullSync |  |
+| PERF-WIRE-10 | P1 | daemon | Per-connection lanes: mutating requests ordered per session, reads and long calls in parallel; read-after-wri… | done | internal/server/{dispatch,lanes,conn,unix,ws}.go; docs/protocol.md | TestLanes*, TestLaneSessionKey, TestReadLane*, TestRouteLanesDeclared |  |
+| PERF-WIRE-11 | P1 | both | Events carry their item, turn and approval records, attached at commit (feature event_records_inline); the TU… | done | internal/events/events.go; internal/events/dispatcher; internal/server/records.go; internal/application/events.go; actors.go; internal/permissions/service.go; internal/tui/daemonlink/stream.go | TestEventsCarryRecordsInline, TestInlineRecordTakesTheEventsRecord, TestTUIRPCCountGuard |  |
+| PERF-WIRE-12 | P1 | daemon | Tool event items carry optional tool_name, call_id, exit_code, memory_kind (feature event_tool_summary). | done | internal/server/records.go | TestEventsCarryRecordsInline |  |
+| PERF-TUI-10 | P1 | TUI | Each tool call and result decoded once per content into typed records kept on the item; the global decode cac… | done | internal/tui/state/decoded.go; types.go; internal/tui/transcript/decode.go and renderers | TestDecodedRecords, TestFrameDecodesNothing |  |
+| PERF-TUI-11 | P1 | TUI | Typed change journal (Appended, Changed, TurnsEnded, Restructured, Reset); ActiveTurn and QueuedTurns cached. | done | internal/tui/state/journal.go; apply.go; session.go | TestChangeTypedEvents, TestJournal, TestInsertKeepsSortOrder, TestActiveTurnCached |  |
+| PERF-TUI-12 | P1 | TUI | Incremental block list: segments per turn, only the affected turn re-derived; full rebuild only on Load, rewi… | done | internal/tui/transcript/blocks.go; model.go; group.go; chat.go | TestIncrementalMatchesRebuildScenarios, TestIncrementalMatchesRebuildRandom, TestIncrementalCostFlat |  |
+| PERF-TUI-15 | P1 | TUI | Hook cost contract: every TUI hook ≤ 50 µs and not growing with session length. | done | internal/tui/app/perf_guard_test.go; internal/tui/state/session.go | TestHookCost |  |
+| PERF-BOOT-11 | P1 | both | Two-phase daemon boot: bind answers health and capabilities; recovery behind a ready gate; two-byte readiness… | done | internal/application/daemon.go; internal/server/readygate.go; cmd/sxh-daemon/main.go; internal/tui/daemonlink/autostart.go | TestReadyGateServesStartupMethodsAndHoldsTheRest, TestReadyGateReportsTheStartFailure, TestReadyFailureReportedAsStartFailure, TestAutostartTwoPhaseWaitsForReady, TestAutostartTwoPhaseFailureIsAFailedStart, TestStopDuringReadyIsAStop, TestStartStoppedDuringReady, TestReadyGateStoppedDuringStart |  |
+| PERF-GUARD-08 | P1 | TUI | Equivalence: the incremental block list and cached renders equal a full rebuild after every event. | done | internal/tui/transcript/equiv_test.go; fixtures_test.go | TestIncrementalMatchesRebuildScenarios, TestIncrementalMatchesRebuildRandom |  |
+| PERF-GUARD-09 | P1 | daemon | File-system counting through the fact cache's seam per tool call, turn and attach. | done | internal/workspace/facts; internal/tools/tool.go (Result.Real); internal/application/memory_files.go | TestFactCacheCallBudget, TestFileToolsReportRealPath |  |
+| PERF-DMN-13 | P2 | daemon | Batched durable writes. | n.a. |  |  | Owner O-DMN-1 (2026-12-16): every write stays immediate. |
 
 ## STANCE
 

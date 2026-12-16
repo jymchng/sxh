@@ -60,6 +60,14 @@ type Result struct {
 	// permission denial). Claude Code fires no PostToolUse or
 	// PostToolUseFailure hook for such a call.
 	NotRun bool `json:"-"`
+	// Real is the symlink-free path of the file a file tool read or
+	// wrote (workspace.Location.Real: the file the call really touched),
+	// for the daemon's own after-call hooks, so they need not ask the
+	// file system again where the call's path leads (PERF-GUARD-09: a
+	// write replaces the file's folder entry, which drops that answer
+	// from the workspace fact cache). In process only; "" when the tool
+	// does not say.
+	Real string `json:"-"`
 }
 
 // Part kinds (Part.Type).

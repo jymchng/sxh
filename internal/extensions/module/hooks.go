@@ -992,6 +992,7 @@ func (m *Module) RunPostCompact(ctx context.Context, sessionID, turnID, trigger,
 // The reason is session.archive's (Claude Code's "clear", "resume",
 // "logout", "prompt_input_exit" or "other"; "other" when none was given).
 func (m *Module) onSessionArchived(ctx context.Context, env events.Envelope) {
+	defer m.promptChanged()
 	m.mu.Lock()
 	delete(m.sessionHooks, env.SessionID)
 	delete(m.asyncNotes, env.SessionID)

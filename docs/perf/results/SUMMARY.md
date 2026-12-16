@@ -14,11 +14,21 @@ Claude Code." Each one is listed under "Decisions taken" with its evidence.
 
 ## Phase 2: streaming and history (OWN-073)
 
-Not started yet: it starts as soon as phase 1 is merged and released.
+Started 2026-12-16 evening, while phase 1's last daemon stream finishes.
+
+- **P2-TUI (running):** cached block layouts, a frame redrawn only when something changed (O-TUI-1: app-side dirty flag, chosen because Claude Code has no equivalent and it needs no Bubble Tea change), long lists and code fences streamed line by line, search indexed in the background, and the daemon's tool summaries where they save work.
+- **P2-WIRE (next, after phase 1 lands):** no streamed text lost (adjacent deltas merged, never dropped), compact delta frames, history tail and paging in the daemon.
+- **P2-HIST (after P2-WIRE):** the TUI loads the last ~200 items and pages older ones in.
 
 ---
 
-## Phase 1: the state model (OWN-072), in progress
+## Phase 1: the state model (OWN-072), merged; release v0.1.97 held
+
+All seven phase-1 branches are merged on dev and main. Main's ci (run 49855389438) failed on two tests, so v0.1.97 is not tagged yet; both are being fixed at their cause:
+- `TestFactCacheCallBudget`: file checks that the last session-state pass routed through the workspace fact cache still reach the disk on every tool call (about 77 per 20-tool turn); my merge check missed that package.
+- `TestReadyFailureReportedAsStartFailure`: stopping the daemon while it is still recovering (two-phase start) exits 1 with "context canceled" instead of shutting down cleanly. A real bug, seen only with CI's timing.
+
+Final phase-1 targets met: context figure 2.1 ms of CPU at 2,000 items (≤ 5 ms); Enter → request 35–41 ms at 2,000 items (≤ 80 ms); TUI per-event cost flat to 5,000 items.
 
 Goal: costs stop growing with session length. Owner decision O-DMN-1:
 every database write stays immediate (no batched writes).
@@ -30,13 +40,14 @@ every database write stays immediate (no batched writes).
 | Start-up (PERF-BOOT-11) | The daemon binds its socket and answers health and capabilities first; recovery, resumed turns and queued messages load in the background behind a gate. | Socket ready after launch: median ~0.3–0.85 s → ~0.2–0.4 s. Time to the prompt unchanged (the TUI needs a session, which waits for recovery: phase 3's `session.open` fixes that). |
 | Connection (PERF-WIRE-10..12) | Requests run in parallel, in order within each session; events carry their full records; tool events carry summary fields. | A request of session B behind a slow write of session A: waited → 1 ms. TUI start-up reads: 1.6–1.9 s each → 19–290 ms. TUI requests per turn: 12 → 4. |
 | Session state, part 1 (PERF-DMN-10 partial, -11, -12) | Per-session state object; hooks and notices read the call's state instead of the database; history mapped incrementally. | At 2,000 items: context % refresh 300–380 ms → 15–18 ms; Enter → request 789 → 488 ms; mapping a new round 175–650 ms → 2 ms. |
+| Stale label fix (BG-32) | Rows of a cancelled or interrupted turn always match a fresh render. Claude Code draws those rows from the final records (knowledge 14-tui.md), so this matches it. Two more cache gaps found by the new check (rows after a rewind) fixed too. | No visible change except in rare late-event orders, where the screen now shows what a resume would. |
 | TUI (PERF-TUI-10..12, -15, PERF-GUARD-08) | Items decoded once; typed change events; the block list is rebuilt only for the changed turn. | At 5,000 items: new item 48.5 → 0.14 ms; command output chunk 43–45 → 0.06 ms (flat from 100 to 5,000). Typing while streaming at 1,000 items: echo 94 → 28 ms. |
 
 ### Merging or in progress
 
-- **Workspace (PERF-DMN-14..17, PERF-GUARD-09), merging:** the `~/.sxh` mirror writes only what changed; a workspace fact cache kept exact by inotify; outbox and checkpoint pruning. Long session (~2,300 items): homestore ~50 % → ~5 % of daemon CPU; turn time 22–31 s → ~3.5 s; file-system calls per tool call ~870 → ~110.
+- **Workspace (PERF-DMN-14..17, PERF-GUARD-09), merged:** the `~/.sxh` mirror writes only what changed; a workspace fact cache kept exact by inotify; outbox and checkpoint pruning. Long session (~2,300 items): homestore ~50 % → ~5 % of daemon CPU; turn time 22–31 s → ~3.5 s; file-system calls per tool call ~870 → ~110.
 - **Session state, part 2:** tool list, system prompt parts and context estimate cached with change counters; modules read the call's state; usage hashing (now ~17 % of daemon CPU) made incremental; turn and approval records attached from memory.
-- **Stale "Interrupted"/"Error" label:** an older display bug, fixed only if that matches Claude Code (owner's answer).
+
 
 ### Decisions taken
 

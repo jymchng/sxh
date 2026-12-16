@@ -605,6 +605,35 @@ func TestWirePerfSnapshot(t *testing.T) {
 			t.Logf("conversation.history into json.RawMessage: %s", durs(histRawT))
 			t.Logf("conversation.list last 200: %s", durs(pageT))
 
+			// The tail attach (PERF-WIRE-16, PERF-HIST-01): the daemon's
+			// answer and the SDK's one decode, and a page before it.
+			var tailT, tailBefore []time.Duration
+			var tailBytes int
+			for i := 0; i < 5; i++ {
+				s := time.Now()
+				var tr json.RawMessage
+				if err := c.Do(ctx, "session.snapshot", map[string]any{"session_id": info.ID, "tail_items": 200}, &tr); err != nil {
+					t.Fatal(err)
+				}
+				tailBytes = len(tr)
+				s = time.Now()
+				snap, err := c.SessionSnapshotTail(ctx, info.ID, 200)
+				if err != nil {
+					t.Fatal(err)
+				}
+				tailT = append(tailT, time.Since(s))
+				if len(snap.Items) != 200 || snap.ItemsTotal != int64(n) {
+					t.Fatalf("tail snapshot: %d items of %d", len(snap.Items), snap.ItemsTotal)
+				}
+				s = time.Now()
+				if _, err := c.ConversationBefore(ctx, info.ID, snap.FirstSeq, 200); err != nil {
+					t.Fatal(err)
+				}
+				tailBefore = append(tailBefore, time.Since(s))
+			}
+			t.Logf("session.snapshot tail_items 200 (SDK SessionSnapshotTail, daemon + one decode): %s (%d B)", durs(tailT), tailBytes)
+			t.Logf("conversation.list before_seq, 200 items (SDK ConversationBefore): %s", durs(tailBefore))
+
 			// Server side only: the handler + encode, no socket.
 			h := d.Server
 			req := &jsonrpc.Request{JSONRPC: "2.0", ID: json.RawMessage("1"), Method: "conversation.history", Params: json.RawMessage(fmt.Sprintf(`{"session_id":%q}`, info.ID))}
