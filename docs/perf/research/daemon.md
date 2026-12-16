@@ -6,7 +6,7 @@ run per turn, call and event, extensions (skills, commands, workflows,
 plugins), hooks, permissions, homestore (the Claude Code-shaped mirror),
 background goroutines and timers. The wire (daemon↔TUI), TUI rendering
 and start-up/attach are studied by other agents; causes seen here that
-belong there are listed in §5.
+belong there are listed in §4.
 
 All numbers come from a real daemon (this worktree, v0.1.95) driven by
 `scripts/perf/daemonload` against a local OpenAI-compatible stub that
@@ -72,7 +72,7 @@ meta, prompt snapshot, mods, auto-compaction estimate, skill
 effort/model).
 
 **Evidence** (`daemonload -tools 20 -tokens 100 -outbytes 4000`, SQL
-counting build, see §4):
+counting build, see §5):
 
 ```
 # sql turn 2: total statements 11083, total ms 1919.5, tx begins 246
@@ -173,8 +173,8 @@ work, not commits or fsyncs.
 **Fix (quick win).** A statement cache in `sqlite.DB`: `Runner`
 implementations that keep `*sql.Stmt` per SQL text (bounded LRU, a few
 hundred entries) and use `tx.StmtContext` inside transactions; or a
-thin driver wrapper caching `driver.Stmt` per connection (the overlay in
-§4 shows the shape). Repositories keep their SQL text.
+thin driver wrapper caching `driver.Stmt` per connection (the wrapper in
+`scripts/perf/overlay/zz_sqlcount.go.txt` shows the shape). Repositories keep their SQL text.
 
 **Gain.** -50 to -65 % per statement; on today's volume ≈ -20 % daemon
 CPU, more for the idle poll.
@@ -592,8 +592,8 @@ refactor proper, done module by module behind the existing tests.
 
 A permanent guard for every step: a Go test in `internal/application`
 (fake provider, in-process daemon services) that runs a 20-tool turn
-through a counting `database/sql` driver (the overlay in
-`scripts/perf` shows the wrapper) and asserts budgets: statements per
+through a counting `database/sql` driver (as
+`scripts/perf/overlay/zz_sqlcount.go.txt` does) and asserts budgets: statements per
 tool call, write transactions per tool call, session reads per tool call.
 Counts are deterministic, so the test is stable in CI, unlike timings.
 
@@ -642,31 +642,21 @@ conversation cache (3.2).
 
 ## 5. How to reproduce
 
-Builds (scratch directory `$S`, nothing in the repository changes):
+Builds (into a scratch directory `$S`; no source file changes: `go build
+-overlay` adds the measurement files kept in `scripts/perf/overlay/`):
 
 ```sh
-# a daemon with net/http/pprof on $SXH_PERF_PPROF (overlay, no source change)
-cat > $S/zz_pprof.go <<'EOF'
-package main
-import ("net/http"; _ "net/http/pprof"; "os"; "runtime")
-func init() {
-	if a := os.Getenv("SXH_PERF_PPROF"); a != "" {
-		runtime.SetMutexProfileFraction(5); runtime.SetBlockProfileRate(100000)
-		go func() { _ = http.ListenAndServe(a, nil) }()
-	}
-}
-EOF
-printf '{"Replace":{"%s/cmd/sxh-daemon/zz_pprof.go":"%s/zz_pprof.go"}}' "$PWD" "$S" > $S/overlay.json
-GOFLAGS=-buildvcs=false go build -overlay $S/overlay.json -o $S/sxh-daemon ./cmd/sxh-daemon
-go build -o $S/daemonload ./scripts/perf/daemonload
+scripts/perf/build-daemon.sh $S
+# $S/sxh-daemon        pprof on $SXH_PERF_PPROF (daemonload -pprof sets it)
+# $S/sxh-daemon-count  + SQL statement counters at /debug/sqlcount[?reset=1]
+# $S/daemonload        the load driver
 ```
 
-The SQL-counting build adds a second overlay file in
-`internal/storage/sqlite` that registers a `database/sql` driver
-wrapping `modernc.org/sqlite` (counts and times each statement, records
-the first three application callers, serves `/debug/sqlcount[?reset=1]`)
-and a copy of `db.go` opening `"sqlite-count"` instead of `"sqlite"`;
-`daemonload -pprof` prints its per-turn totals and the last turn's table.
+The counting build registers a `database/sql` driver wrapping
+`modernc.org/sqlite` that counts and times every statement and records
+its first three application callers; `daemonload -pprof` prints the
+per-turn totals (statements, time, transactions begun) and the last
+turn's table by statement and caller.
 
 Runs (`daemonload` starts the daemon with a private home, an
 OpenAI-compatible stub provider and permissions allowing all tools):

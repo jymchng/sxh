@@ -1,0 +1,161 @@
+package sqlite
+
+import (
+	"context"
+	"database/sql"
+	"database/sql/driver"
+	"fmt"
+	"net/http"
+	"runtime"
+	"sort"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	msqlite "modernc.org/sqlite"
+)
+
+type qstat struct {
+	n, ns   atomic.Int64
+	mu      sync.Mutex
+	callers map[string]int
+}
+
+func callerOf() string {
+	pcs := make([]uintptr, 40)
+	n := runtime.Callers(3, pcs)
+	fr := runtime.CallersFrames(pcs[:n])
+	var out []string
+	for {
+		f, more := fr.Next()
+		fn := f.Function
+		if !strings.Contains(fn, "database/sql") && !strings.Contains(fn, "modernc.org") && !strings.Contains(fn, "storage/sqlite") && !strings.HasPrefix(fn, "runtime.") {
+			i := strings.LastIndex(fn, "/")
+			out = append(out, fn[i+1:])
+			if len(out) == 3 {
+				break
+			}
+		}
+		if !more {
+			break
+		}
+	}
+	return strings.Join(out, " < ")
+}
+
+var qstats sync.Map
+var txBegins atomic.Int64
+
+func countQ(q string, d time.Duration) {
+	q = strings.Join(strings.Fields(q), " ")
+	v, _ := qstats.LoadOrStore(q, &qstat{})
+	s := v.(*qstat)
+	s.n.Add(1)
+	s.ns.Add(int64(d))
+	c := callerOf()
+	s.mu.Lock()
+	if s.callers == nil {
+		s.callers = map[string]int{}
+	}
+	s.callers[c]++
+	s.mu.Unlock()
+}
+
+type cdrv struct{ d driver.Driver }
+
+func (c cdrv) Open(name string) (driver.Conn, error) {
+	cn, err := c.d.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	return &cconn{cn}, nil
+}
+
+type cconn struct{ driver.Conn }
+
+func (c *cconn) ExecContext(ctx context.Context, q string, a []driver.NamedValue) (driver.Result, error) {
+	t := time.Now()
+	r, err := c.Conn.(driver.ExecerContext).ExecContext(ctx, q, a)
+	countQ(q, time.Since(t))
+	return r, err
+}
+func (c *cconn) QueryContext(ctx context.Context, q string, a []driver.NamedValue) (driver.Rows, error) {
+	t := time.Now()
+	r, err := c.Conn.(driver.QueryerContext).QueryContext(ctx, q, a)
+	countQ(q, time.Since(t))
+	return r, err
+}
+func (c *cconn) PrepareContext(ctx context.Context, q string) (driver.Stmt, error) {
+	countQ("PREPARE "+q, 0)
+	return c.Conn.(driver.ConnPrepareContext).PrepareContext(ctx, q)
+}
+func (c *cconn) BeginTx(ctx context.Context, o driver.TxOptions) (driver.Tx, error) {
+	txBegins.Add(1)
+	return c.Conn.(driver.ConnBeginTx).BeginTx(ctx, o)
+}
+func (c *cconn) Ping(ctx context.Context) error { return c.Conn.(driver.Pinger).Ping(ctx) }
+func (c *cconn) ResetSession(ctx context.Context) error {
+	return c.Conn.(driver.SessionResetter).ResetSession(ctx)
+}
+func (c *cconn) IsValid() bool { return c.Conn.(driver.Validator).IsValid() }
+
+func init() {
+	sql.Register("sqlite-count", cdrv{&msqlite.Driver{}})
+	http.HandleFunc("/debug/sqlcount", func(w http.ResponseWriter, r *http.Request) {
+		type row struct {
+			q     string
+			n, ns int64
+			s     *qstat
+		}
+		var rows []row
+		var tn, tns int64
+		qstats.Range(func(k, v any) bool {
+			s := v.(*qstat)
+			rows = append(rows, row{k.(string), s.n.Load(), s.ns.Load(), s})
+			tn += s.n.Load()
+			tns += s.ns.Load()
+			if r.URL.Query().Get("reset") != "" {
+				s.n.Store(0)
+				s.ns.Store(0)
+			}
+			return true
+		})
+		tb := txBegins.Load()
+		if r.URL.Query().Get("reset") != "" {
+			txBegins.Store(0)
+		}
+		sort.Slice(rows, func(i, j int) bool { return rows[i].n > rows[j].n })
+		fmt.Fprintf(w, "total statements %d, total ms %.1f, tx begins %d\n", tn, float64(tns)/1e6, tb)
+		for i, x := range rows {
+			if i >= 60 || x.n == 0 {
+				break
+			}
+			q := x.q
+			if len(q) > 160 {
+				q = q[:160]
+			}
+			fmt.Fprintf(w, "%7d %9.1fms  %s\n", x.n, float64(x.ns)/1e6, q)
+			x.s.mu.Lock()
+			type cc struct {
+				c string
+				n int
+			}
+			var cs []cc
+			for c, n := range x.s.callers {
+				cs = append(cs, cc{c, n})
+			}
+			if r.URL.Query().Get("reset") != "" {
+				x.s.callers = nil
+			}
+			x.s.mu.Unlock()
+			sort.Slice(cs, func(i, j int) bool { return cs[i].n > cs[j].n })
+			for j, c := range cs {
+				if j >= 6 || i >= 25 {
+					break
+				}
+				fmt.Fprintf(w, "            %6d  %s\n", c.n, c.c)
+			}
+		}
+	})
+}
