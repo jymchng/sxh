@@ -3,6 +3,12 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-16 — The rest of the phases; working while the owner sleeps
+
+Owner: "what are the rest of the phases about?" Phase 2 (streaming and history): no streamed text lost (merged instead of dropped), compact delta frames, resume/attach loads the last ~200 items and pages older ones in (attach at 5,000 items ≤ 50 ms), the TUI redraws only when something changed, long lists and code fences stream line by line, search indexes in the background; target publish→screen ≤ 5 ms p95. Phase 3 (one-shot start and pushed state): one `session.open` request instead of ~30 at start-up (prompt ≤ 0.5 s warm, ≤ 1 s autostart), `context.changed` events and etags instead of polling (≤ 3 non-delta requests per turn), start-up hooks after the first frame, a nightly perf workflow.
+
+Owner: no questions while asleep; follow Claude Code when in doubt, decide performance matters, Claude Code wins conflicts; continue with phase 2 after phase 1; write markdown summaries. Done: the rule is recorded (REQUIREMENTS OWN-073); the running summary is docs/perf/results/SUMMARY.md.
+
 ## 2026-12-16 — Phase 1: write timing (O-DMN-1)
 
 Owner's answer to the integration owner's question (batch the daemon's writes at step boundaries and debounce the ~/.sxh mirror, at the cost of losing an unfinished step on a crash?): **keep every write immediate**. Phase 1 therefore drops PERF-DMN-13 (batched writes); the homestore mirror still syncs after every step (PERF-DMN-14 keeps only "hash only appended messages"). Phase 1 started with five streams.

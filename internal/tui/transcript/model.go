@@ -79,11 +79,6 @@ type cacheEntry struct {
 	lines []string
 }
 
-type callMemo struct {
-	rev    int64
-	callID string
-}
-
 // pos is a line position: block index and line offset in its slot (the
 // blank rows before the block, then its lines).
 type pos struct{ i, off int }
@@ -97,7 +92,24 @@ type Model struct {
 	blocks []block
 	index  map[string]int
 	cache  map[string]*cacheEntry
-	calls  map[string]callMemo // item id → call id (tool calls and results)
+
+	// The incremental block list (blocks.go, PERF-TUI-12): all is the
+	// list before the focus view (blocks is all, or the focus view's
+	// blocks), cps the segments it is derived in, turnFirst the first
+	// item of each turn, jpos the session journal position read,
+	// activeID the running turn at the last update; lead: observed
+	// reasoning before every item (always rebuilt).
+	all       []block
+	cps       []checkpoint
+	turnFirst map[string]int
+	jpos      int64
+	activeID  string
+	lead      bool
+	dirty     []int
+	// scratch of deriveRange
+	infos turnInfos
+	raw   []block
+	cuts  []struct{ item, fi int }
 
 	follow bool
 	// noGrowth: autoScrollEnabled false (Claude Code's followGrowth
@@ -129,6 +141,9 @@ type Model struct {
 	sel      selection
 
 	renders int // block render calls (tests)
+	// rebuilds counts full rebuilds and derived the items derived into
+	// blocks (cost guards, PERF-TUI-12).
+	rebuilds, derived int
 
 	stream *streamCache // incremental render of the live stream (stream.go)
 
@@ -195,14 +210,14 @@ func (v *viewMemo) size(n int) {
 // New returns an empty transcript that follows the bottom.
 func New() *Model {
 	return &Model{
-		follow:   true,
-		index:    map[string]int{},
-		cache:    map[string]*cacheEntry{},
-		calls:    map[string]callMemo{},
-		thoughts: map[string][]*thought{},
-		expanded: map[string]bool{},
-		flashes:  map[string]time.Time{},
-		o:        Options{}.withDefaults(),
+		follow:    true,
+		index:     map[string]int{},
+		cache:     map[string]*cacheEntry{},
+		turnFirst: map[string]int{},
+		thoughts:  map[string][]*thought{},
+		expanded:  map[string]bool{},
+		flashes:   map[string]time.Time{},
+		o:         Options{}.withDefaults(),
 	}
 }
 
@@ -212,7 +227,6 @@ func New() *Model {
 func (m *Model) Sync(s *state.Session, ch state.Change) {
 	if ch.Reset || s != m.s {
 		clear(m.cache)
-		clear(m.calls)
 	}
 	if m.noGrowth && m.follow && m.built && m.h > 0 && !ch.Reset && s == m.s &&
 		(ch.NewItems > 0 || ch.Stream || len(ch.Items) > 0) {
@@ -230,133 +244,18 @@ func (m *Model) Sync(s *state.Session, ch state.Change) {
 	m.s = s
 	newThought := m.observeThinking(s)
 	structural := ch.Reset || len(ch.Items) > 0 || ch.NewItems > 0 || ch.Turns || ch.Session || newThought
-	if changed || !m.built || structural {
+	switch {
+	case changed || !m.built || ch.Reset:
 		m.rebuild()
+	case structural || s.JournalPos() != m.jpos:
+		// Only what the journal names (PERF-TUI-11, -12).
+		m.update(newThought)
 	}
 	if changed || structural {
 		m.search.dirty = true
 	} else if ch.Stream {
 		// Only the live block moved (PERF-TUI-05).
 		m.search.streamDirty = true
-	}
-}
-
-// rebuild recomputes the block list from the session.
-func (m *Model) rebuild() {
-	m.built = true
-	m.blocks = m.blocks[:0]
-	if !m.header.IsZero() {
-		m.blocks = append(m.blocks, block{key: "header", kind: blockHeader})
-	}
-	if s := m.s; s != nil {
-		items := s.Items()
-		active := s.ActiveTurn()
-		last := make(map[string]int, 8)
-		for i, it := range items {
-			if it.TurnID != "" {
-				last[it.TurnID] = i
-			}
-		}
-		turnRev := make(map[string]int64, 8)
-		streamed := false
-		// Observed reasoning is placed after the item it followed, unless
-		// the daemon persisted reasoning for that turn (the durable record
-		// replaces what was streamed).
-		persisted := map[string]bool{}
-		for _, it := range items {
-			if it.Type == state.ItemReasoning {
-				persisted[it.TurnID] = true
-			}
-		}
-		after := map[string][]*thought{}
-		for tid, list := range m.thoughts {
-			if persisted[tid] {
-				continue
-			}
-			for _, t := range list {
-				after[t.afterID] = append(after[t.afterID], t)
-			}
-		}
-		for _, t := range after[""] {
-			m.blocks = append(m.blocks, block{key: t.key, kind: blockThought, thought: t, turnID: t.turnID})
-		}
-		// The running turn's live output comes under the records that
-		// landed while it ran (the notice of /permissions closed mid-turn,
-		// as Claude Code 2.1.341 draws its streaming text under the rows
-		// added meanwhile), so it waits for the next item of a turn.
-		pendingStream := false
-		flushStream := func() {
-			if pendingStream {
-				m.blocks = append(m.blocks, block{key: "stream:" + active.ID, kind: blockStream, turnID: active.ID})
-				pendingStream = false
-			}
-		}
-		for i, it := range items {
-			if it.TurnID != "" {
-				flushStream()
-			}
-			if it.Rev > turnRev[it.TurnID] {
-				turnRev[it.TurnID] = it.Rev
-			}
-			if m.ownBlock(it) && !hiddenToolCall(m.s, it, m.detailed) {
-				m.blocks = append(m.blocks, block{key: it.ID, kind: blockItem, item: it, turnID: it.TurnID})
-			}
-			if it.TurnID != "" && it.Type == state.ItemUser {
-				// Thoughts of a turn that had no item when they began
-				// follow its prompt.
-				for _, t := range after["turn:"+it.TurnID] {
-					m.blocks = append(m.blocks, block{key: t.key, kind: blockThought, thought: t, turnID: t.turnID})
-				}
-				delete(after, "turn:"+it.TurnID)
-			}
-			for _, t := range after[it.ID] {
-				m.blocks = append(m.blocks, block{key: t.key, kind: blockThought, thought: t, turnID: t.turnID})
-			}
-			if it.TurnID == "" || last[it.TurnID] != i {
-				continue
-			}
-			if t := s.Turn(it.TurnID); t != nil && (state.IsTerminalTurn(t.Status) || t.Status == state.TurnInterrupted) {
-				m.blocks = append(m.blocks, block{key: "summary:" + t.ID, kind: blockSummary, turnID: t.ID, rev: max(t.Rev, turnRev[t.ID])})
-			}
-			for _, t := range after["turn:"+it.TurnID] {
-				// The turn's prompt is not in the list: at its end.
-				m.blocks = append(m.blocks, block{key: t.key, kind: blockThought, thought: t, turnID: t.turnID})
-			}
-			delete(after, "turn:"+it.TurnID)
-			if active != nil && active.ID == it.TurnID {
-				pendingStream, streamed = true, true
-			}
-		}
-		flushStream()
-		if active != nil && !streamed {
-			for _, t := range after["turn:"+active.ID] {
-				m.blocks = append(m.blocks, block{key: t.key, kind: blockThought, thought: t, turnID: t.turnID})
-			}
-			m.blocks = append(m.blocks, block{key: "stream:" + active.ID, kind: blockStream, turnID: active.ID})
-		}
-		if m.chat {
-			m.blocks = chatBlocks(m.blocks)
-		}
-		m.blocks = m.groupBlocks(m.blocks)
-		if m.focus {
-			m.blocks = m.focusBlocks(m.blocks)
-		}
-	}
-	clear(m.index)
-	m.open = m.open[:0]
-	for i, b := range m.blocks {
-		m.index[b.key] = i
-		if (b.kind == blockItem || b.kind == blockGroup) && !m.turnEnded(b.turnID) {
-			m.open = append(m.open, i)
-		}
-	}
-	// Drop renders of blocks that are gone.
-	if len(m.cache) > 2*len(m.blocks)+16 {
-		for k := range m.cache {
-			if _, ok := m.index[k]; !ok {
-				delete(m.cache, k)
-			}
-		}
 	}
 }
 
@@ -388,21 +287,16 @@ func (m *Model) ownBlock(it *state.Item) bool {
 	return cid == "" || m.s.ToolCallItem(cid) == nil
 }
 
-// callID returns the call id of a tool call or result, memoised per
-// revision (the content can be large).
+// callID returns the call id of a tool call or result (a field of its
+// decoded record).
 func (m *Model) callID(it *state.Item) string {
-	if c, ok := m.calls[it.ID]; ok && c.rev == it.Rev {
-		return c.callID
-	}
-	var cid string
 	switch it.Type {
 	case state.ItemToolCall:
-		cid, _, _ = toolCall(it)
+		return it.CallInfo().CallID
 	case state.ItemToolResult:
-		cid, _, _ = toolResult(it)
+		return it.ResultInfo().CallID
 	}
-	m.calls[it.ID] = callMemo{rev: it.Rev, callID: cid}
-	return cid
+	return ""
 }
 
 // View renders exactly h lines of at most w cells. Following, the content
@@ -416,7 +310,6 @@ func (m *Model) View(s *state.Session, w, h int, o Options) []string {
 	w = max(w, 1)
 	if s != m.s {
 		clear(m.cache)
-		clear(m.calls)
 	}
 	chat := o.Chat && !o.Detailed
 	if s != m.s || !m.built || o.Header != m.header || o.Focus != m.focus || chat != m.chat || o.Detailed != m.detailed {

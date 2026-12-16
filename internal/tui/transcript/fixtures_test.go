@@ -33,6 +33,9 @@ type fx struct {
 	seq int64
 	n   int
 	at  time.Time
+	// equiv, when set, checks after every event that the model's block
+	// list equals a full rebuild (PERF-GUARD-08) with these caches.
+	equiv *equivCaches
 }
 
 func newFx(t testing.TB) *fx {
@@ -50,8 +53,20 @@ func (f *fx) withModel(m *Model) *fx { f.m = m; return f }
 func (f *fx) sync(ch state.Change) {
 	if f.m != nil {
 		f.m.Sync(f.s, ch)
+		if ch.Reset {
+			f.equiv.reset()
+		}
+		if t, ok := f.t.(*testing.T); ok && (f.equiv != nil || f.n <= equivAlwaysItems) {
+			t.Helper()
+			checkEquiv(t, f.m, f.equiv, "an event")
+		}
 	}
 }
+
+// equivAlwaysItems: every fixture that syncs a model checks the block
+// list against a full rebuild after each event while the session is
+// small (PERF-GUARD-08); bigger sessions only when asked (f.equiv).
+const equivAlwaysItems = 400
 
 // tick advances the fixture clock.
 func (f *fx) tick(d time.Duration) { f.at = f.at.Add(d) }

@@ -60,7 +60,7 @@ func patternForms(pat string) []string {
 	if dir == "" {
 		return out
 	}
-	real, err := filepath.EvalSymlinks(filepath.FromSlash(dir))
+	real, err := fsys.EvalSymlinks(filepath.FromSlash(dir))
 	if err != nil {
 		return out
 	}

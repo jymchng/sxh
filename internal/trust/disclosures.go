@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/sxh-io/sxh/internal/workspace/facts"
 )
 
 // Disclosures are what Claude Code 2.1.337's directory trust prompt
@@ -158,7 +160,7 @@ func RepoRoot(dir string) string {
 		return ""
 	}
 	for d := root; ; d = filepath.Dir(d) {
-		if _, err := os.Lstat(filepath.Join(d, ".git")); err == nil {
+		if _, err := facts.Cached.Lstat(filepath.Join(d, ".git")); err == nil { // PERF-DMN-15
 			return d
 		}
 		if d == filepath.Dir(d) {
@@ -179,11 +181,11 @@ func Repository(dir string) string {
 	if d == "" {
 		return ""
 	}
-	fi, err := os.Lstat(filepath.Join(d, ".git"))
+	fi, err := facts.Cached.Lstat(filepath.Join(d, ".git")) // PERF-DMN-15
 	if err != nil || fi.IsDir() {
 		return d
 	}
-	b, err := os.ReadFile(filepath.Join(d, ".git"))
+	b, err := facts.Cached.ReadFile(filepath.Join(d, ".git"))
 	if err != nil {
 		return d
 	}
@@ -195,7 +197,7 @@ func Repository(dir string) string {
 	if !filepath.IsAbs(gd) {
 		gd = filepath.Join(d, gd)
 	}
-	c, err := os.ReadFile(filepath.Join(gd, "commondir"))
+	c, err := facts.Cached.ReadFile(filepath.Join(gd, "commondir"))
 	if err != nil {
 		return d
 	}

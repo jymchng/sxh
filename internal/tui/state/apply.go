@@ -38,9 +38,25 @@ func (e Event) At() time.Time {
 
 // Change reports what an Apply touched, so the app can invalidate caches,
 // count new messages for the scroll pill and react to approvals.
+//
+// The typed events (PERF-TUI-11) tell a structural change from a change
+// in place: Appended items were added, Changed items kept their place
+// and got a new revision (live output, a result linked to its call, an
+// approval), TurnsEnded turns reached a terminal status, Reset replaced
+// the whole mirror (Load) and Restructured took items out or moved them
+// (a rewind). They come from the session's journal (journal.go), so they
+// name every item a reducer touched, also those Items does not list.
+// Readers that must see every change whatever path made it (the
+// transcript) read the journal itself.
 type Change struct {
-	Items     []string // item ids added or changed
-	NewItems  int      // durable items added (for "N new messages")
+	Items    []string // item ids added or changed
+	NewItems int      // durable items added (for "N new messages")
+
+	Appended     []string     // items added, in order
+	Changed      []ItemChange // items changed in place, newest revision
+	TurnsEnded   []string     // turns that reached a terminal status
+	Restructured bool         // items taken out or moved: rebuild derived lists
+
 	Turns     bool
 	Approvals bool
 	Workers   bool
@@ -64,6 +80,14 @@ type Gap struct {
 func (c Change) Merge(o Change) Change {
 	c.Items = append(c.Items, o.Items...)
 	c.NewItems += o.NewItems
+	c.Appended = append(c.Appended, o.Appended...)
+	for _, x := range o.Changed {
+		c.Changed = changedOnce(c.Changed, x)
+	}
+	for _, t := range o.TurnsEnded {
+		c.TurnsEnded = appendOnce(c.TurnsEnded, t)
+	}
+	c.Restructured = c.Restructured || o.Restructured
 	c.Turns = c.Turns || o.Turns
 	c.Approvals = c.Approvals || o.Approvals
 	c.Workers = c.Workers || o.Workers
@@ -133,11 +157,12 @@ func dispatch(s *Session, e Event) Change {
 	if len(fns) == 0 {
 		return Change{Unhandled: true}
 	}
+	from := s.JournalPos()
 	var ch Change
 	for _, fn := range fns {
 		ch = ch.Merge(fn(s, e))
 	}
-	return ch
+	return s.typed(ch, from)
 }
 
 // Apply applies a durable event. It is idempotent by sequence: events at

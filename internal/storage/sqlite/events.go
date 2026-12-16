@@ -125,6 +125,7 @@ func (e EventRepo) AppendTx(ctx context.Context, r Runner, sessionID string, evs
 			id, sessionID, ev.Type, ev.Version, seq, nano(occurred), ev.Correlation, ev.Causation, string(payload)); err != nil {
 			return nil, fmt.Errorf("sqlite: insert event %s: %w", ev.Type, err)
 		}
+		markEvent(r, sessionID, ev.Type, seq)
 		if _, err := r.ExecContext(ctx, `INSERT INTO outbox
 			(id, session_id, event_id, status, attempts, next_attempt_at, created_at)
 			VALUES(?,?,?,?,?,?,?)`,

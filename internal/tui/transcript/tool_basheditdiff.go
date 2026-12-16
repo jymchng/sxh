@@ -29,26 +29,7 @@ import (
 //	⎿  (files that changed while this command ran, …)
 
 // bashEditDiff is the "bashEditDiff" value of a Bash result.
-type bashEditDiff struct {
-	Files []struct {
-		FilePath string `json:"filePath"`
-		Hunks    []struct {
-			OldStart int      `json:"oldStart"`
-			NewStart int      `json:"newStart"`
-			Lines    []string `json:"lines"`
-		} `json:"hunks"`
-		Created bool `json:"created"`
-		Deleted bool `json:"deleted"`
-	} `json:"files"`
-	MoreFiles    int      `json:"moreFiles"`
-	ChangedFiles []string `json:"changedFiles"`
-	DeletedFiles []string `json:"deletedFiles"`
-	Unavailable  bool     `json:"unavailable"`
-	// Shared: another command ran in the repository at the same time.
-	Shared bool `json:"shared"`
-	// Skipped: no diff was taken for this git command.
-	Skipped bool `json:"skipped"`
-}
+type bashEditDiff = state.BashEditDiff
 
 // Claude Code's texts and limits.
 const (
@@ -73,7 +54,7 @@ func (v toolView) editDiffOf() *bashEditDiff {
 	if v.name != "Bash" || v.result == nil {
 		return nil
 	}
-	return resultOf(v.result).shell.EditDiff
+	return resultOf(v.result).Shell.EditDiff
 }
 
 // hasBashEditDiff reports whether a call's result carries a file-change
@@ -84,7 +65,7 @@ func hasBashEditDiff(s *state.Session, callID string) bool {
 		return false
 	}
 	res := s.ToolResult(callID)
-	return res != nil && resultOf(res).shell.EditDiff != nil
+	return res != nil && resultOf(res).Shell.EditDiff != nil
 }
 
 // treeMovingGit are the git subcommands that can move the working tree.
@@ -134,7 +115,7 @@ func firstBashEditDiff(s *state.Session, result *state.Item) bool {
 		if it.Type != state.ItemToolResult {
 			continue
 		}
-		if resultOf(it).shell.EditDiff != nil {
+		if resultOf(it).Shell.EditDiff != nil {
 			return it.ID == result.ID
 		}
 	}

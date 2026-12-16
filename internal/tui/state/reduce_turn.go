@@ -50,7 +50,7 @@ func reduceTurnStarted(s *Session, e Event) Change {
 		t.StartedAt = &at
 	}
 	t.QueuePos = 0
-	t.Rev = s.nextRev()
+	s.touchTurn(t)
 	s.info.CurrentTurnID = t.ID
 	return Change{Turns: true, Session: true}
 }
@@ -69,7 +69,7 @@ func (s *Session) applyTurnStatus(t *Turn, status, errText string, at time.Time)
 		t.Error = errText
 	}
 	t.UpdatedAt = at
-	t.Rev = s.nextRev()
+	s.touchTurn(t)
 	switch {
 	case IsTerminalTurn(status) || status == TurnInterrupted:
 		if t.CompletedAt == nil {
@@ -77,6 +77,7 @@ func (s *Session) applyTurnStatus(t *Turn, status, errText string, at time.Time)
 			t.CompletedAt = &c
 		}
 		s.endTurn(t, at)
+		s.logTurn(t.ID, true)
 	case status == TurnRunning || status == TurnWaitingForApproval || status == TurnWaitingForInput:
 		if t.StartedAt == nil {
 			st := at
@@ -200,7 +201,7 @@ func reduceTurnQueued(s *Session, e Event) Change {
 		t.Status = TurnQueued
 	}
 	t.QueuePos = p.Position
-	t.Rev = s.nextRev()
+	s.touchTurn(t)
 	return Change{Turns: true}
 }
 
@@ -219,7 +220,7 @@ func reduceAgentStarted(s *Session, e Event) Change {
 	}
 	if t := s.turns[p.TurnID]; t != nil {
 		t.Provider, t.Model = p.Provider, p.Model
-		t.Rev = s.nextRev()
+		s.touchTurn(t)
 	}
 	return Change{Session: true, Turns: true}
 }
@@ -232,7 +233,7 @@ func reduceAgentFailed(s *Session, e Event) Change {
 	_ = e.Decode(&p)
 	if t := s.turns[p.TurnID]; t != nil && p.Error != "" && t.Error == "" {
 		t.Error = p.Error
-		t.Rev = s.nextRev()
+		s.touchTurn(t)
 	}
 	return Change{Turns: true}
 }

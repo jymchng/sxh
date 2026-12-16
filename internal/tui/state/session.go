@@ -32,6 +32,19 @@ type Session struct {
 	rev       int64
 	ext       map[string]any
 	loaded    bool
+
+	// journal records every change to items and turns (journal.go,
+	// PERF-TUI-11): readers such as the transcript update what they
+	// derive from the entries since their last read.
+	journal []JournalEntry
+	jbase   int64 // journal position of journal[0]
+	// turnGen moves whenever a turn is added, touched or replaced (its
+	// status may have changed): ActiveTurn's scan is cached per gen.
+	turnGen     int64
+	activeGen   int64
+	activeCache *Turn
+	queuedGen   int64
+	queued      []*Turn
 }
 
 // New returns an empty session mirror.
@@ -42,6 +55,7 @@ func New() *Session {
 }
 
 func (s *Session) reset() {
+	s.resetJournal()
 	s.items = nil
 	s.itemIndex = map[string]*Item{}
 	s.turns = map[string]*Turn{}
@@ -159,23 +173,42 @@ func (s *Session) LastTurn() *Turn {
 	return nil
 }
 
-// ActiveTurn returns the running (or approval-blocked) turn, if any.
+// ActiveTurn returns the running (or approval-blocked) turn, if any. The
+// app asks on every message: without a current turn the newest active
+// turn is searched once per change of the turns (turnGen), not per call.
 func (s *Session) ActiveTurn() *Turn {
 	if id := s.info.CurrentTurnID; id != "" {
 		if t := s.turns[id]; t != nil && IsActiveTurn(t.Status) {
 			return t
 		}
 	}
+	if s.activeGen == s.turnGen && s.turnGen != 0 {
+		return s.activeCache
+	}
+	s.activeGen, s.activeCache = s.turnGen, nil
 	for i := len(s.turnOrder) - 1; i >= 0; i-- {
 		if t := s.turnOrder[i]; t.Status == TurnRunning || t.Status == TurnWaitingForApproval || t.Status == TurnWaitingForInput {
-			return t
+			s.activeCache = t
+			break
 		}
 	}
-	return nil
+	return s.activeCache
 }
 
-// QueuedTurns returns daemon-queued turns by queue position.
+// QueuedTurns returns daemon-queued turns by queue position. The app asks
+// on every message (the composer's placeholder): the list is kept per
+// change of the turns (turnGen), not searched per call.
 func (s *Session) QueuedTurns() []*Turn {
+	if s.queuedGen != s.turnGen || s.turnGen == 0 {
+		s.queuedGen, s.queued = s.turnGen, s.queuedTurns()
+	}
+	if len(s.queued) == 0 {
+		return nil
+	}
+	return append([]*Turn(nil), s.queued...)
+}
+
+func (s *Session) queuedTurns() []*Turn {
 	var out []*Turn
 	for _, t := range s.turnOrder {
 		if t.Status == TurnQueued {
@@ -298,11 +331,19 @@ func (s *Session) LastUserItem() *Item {
 
 func (s *Session) nextRev() int64 { s.rev++; return s.rev }
 
-// Touch bumps an item's revision so render caches refresh it.
+// Touch bumps an item's revision so render caches refresh it, and
+// records the change in the journal.
 func (s *Session) Touch(it *Item) {
 	if it != nil {
 		it.Rev = s.nextRev()
+		s.logItem(it, it.TurnID, -1)
 	}
+}
+
+// touchTurn bumps a turn's revision (its record or status changed).
+func (s *Session) touchTurn(t *Turn) {
+	t.Rev = s.nextRev()
+	s.logTurn(t.ID, false)
 }
 
 func (s *Session) putTurn(t *Turn) *Turn {
@@ -321,10 +362,10 @@ func (s *Session) putTurn(t *Turn) *Turn {
 			t.Usage = old.Usage
 		}
 		*old = *t
-		old.Rev = s.nextRev()
+		s.touchTurn(old)
 		return old
 	}
-	t.Rev = s.nextRev()
+	s.touchTurn(t)
 	s.turns[t.ID] = t
 	s.turnOrder = append(s.turnOrder, t)
 	if n := len(s.turnOrder); n > 1 && turnBefore(t, s.turnOrder[n-2]) {
@@ -460,23 +501,37 @@ func (s *Session) upsertItem(it *Item) bool {
 			return false
 		}
 		seqChanged := old.Seq != it.Seq
+		prevTurn := old.TurnID
 		*old = *it
 		old.Rev = s.nextRev()
+		old.decodeEager()
 		if seqChanged {
 			s.sortItems()
+			s.resetJournal() // the order changed: readers start over
+		} else {
+			s.logItem(old, prevTurn, -1)
 		}
 		s.linkItem(old)
 		return true
 	}
 	it.Rev = s.nextRev()
+	it.decodeEager()
 	s.itemIndex[it.ID] = it
-	// Insert in Seq order (append fast path).
-	if it.Seq == 0 || len(s.items) == 0 || s.items[len(s.items)-1].Seq <= it.Seq && s.items[len(s.items)-1].Seq != 0 {
-		s.items = append(s.items, it)
-	} else {
-		s.items = append(s.items, it)
-		s.sortItems()
+	// Insert in Seq order: the list is always sorted (by Seq, stubs
+	// without one last, ties in arrival order), so the item goes after
+	// every item with a sequence not above its own and before the stubs.
+	// Appending is the common case; an item arriving after local notices
+	// goes before them without sorting the whole list.
+	pos := len(s.items)
+	if it.Seq != 0 {
+		for pos > 0 && (s.items[pos-1].Seq == 0 || s.items[pos-1].Seq > it.Seq) {
+			pos--
+		}
 	}
+	s.items = append(s.items, nil)
+	copy(s.items[pos+1:], s.items[pos:])
+	s.items[pos] = it
+	s.logItem(it, "", pos)
 	s.linkItem(it)
 	return true
 }
@@ -559,8 +614,9 @@ func (s *Session) endTurn(t *Turn, at time.Time) {
 // PutLocalItem adds an item the client builds from an event (a notice
 // line at its place in the conversation); it is idempotent by id.
 func (s *Session) PutLocalItem(it *Item) Change {
+	from := s.JournalPos()
 	if !s.upsertItem(it) {
 		return Change{}
 	}
-	return Change{Items: []string{it.ID}}
+	return s.typed(Change{Items: []string{it.ID}}, from)
 }

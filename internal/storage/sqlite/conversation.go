@@ -35,6 +35,7 @@ func (ItemRepo) AppendTx(ctx context.Context, r Runner, it *conversation.Item) e
 	if err != nil {
 		return fmt.Errorf("sqlite: insert item %s: %w", it.ID, err)
 	}
+	markItem(r, it.SessionID, it.Seq) // PERF-DMN-14 write marks (marks.go)
 	return nil
 }
 

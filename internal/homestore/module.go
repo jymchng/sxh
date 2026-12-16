@@ -32,12 +32,14 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
+	"github.com/sxh-io/sxh/internal/storage/sqlite"
 	"github.com/sxh-io/sxh/internal/sxhhome"
 )
 
@@ -68,12 +70,17 @@ type Module struct {
 	// env caches what the sessions' environment files export.
 	env envCache
 
-	// requests is what was written about each session's model requests
-	// (requests.go), under mu.
-	requests map[string]*requestState
-	// eventMark is how far each session's events were read for fact
-	// rows (transcript.go syncLocked), under mu.
-	eventMark map[string]int64
+	// view is the daemon's writer of the transcript files: what it
+	// knows of each session (view.go), under mu. shadow is the
+	// reference view of the golden test (nil in the daemon).
+	view   *view
+	shadow *view
+	// marks are the database's write marks (PERF-DMN-14).
+	marks    sqlite.Marks
+	hasMarks bool
+	// hold runs a function while no write transaction of this process
+	// runs (the golden test's two views read the same database state).
+	hold func(func())
 	// deleted holds the sessions deleted while the daemon runs: their
 	// events are ignored, so no listener writes their files again.
 	deleted map[string]bool
@@ -84,8 +91,10 @@ type Module struct {
 	// and the classifier's answer write the same file as the events do.
 	jobWrite sync.Mutex
 
-	// now is the clock (tests replace it).
-	now func() time.Time
+	// now is the clock (tests replace it); frozen stops it while the
+	// golden test's two views write the same pass.
+	now    func() time.Time
+	frozen atomic.Pointer[time.Time]
 }
 
 // FromServices returns the module of a daemon (nil when not loaded).
@@ -108,10 +117,15 @@ func (m *Module) Init(s *application.Services) error {
 	m.log = s.Logger()
 	m.db = s.DB().SQL()
 	m.artifactsDir = cfg.Artifacts.Dir
-	m.now = time.Now
+	m.now = func() time.Time {
+		if t := m.frozen.Load(); t != nil {
+			return *t
+		}
+		return time.Now()
+	}
 	m.ctx, m.cancel = context.WithCancel(context.Background())
-	m.requests = map[string]*requestState{}
-	m.eventMark = map[string]int64{}
+	m.view = newView(false, "")
+	m.marks, m.hasMarks = s.DB().Marks(), true
 	m.deleted = map[string]bool{}
 	if !m.layout.Valid() {
 		return nil

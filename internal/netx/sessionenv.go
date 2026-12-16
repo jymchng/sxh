@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/sxh-io/sxh/internal/envx"
+	"github.com/sxh-io/sxh/internal/workspace/facts"
 )
 
 // One daemon serves many workspaces, so the "env" of a project's
@@ -248,7 +249,7 @@ type fileEnv struct {
 }
 
 func (p *Envs) fileValues(path string) (map[string]string, []string) {
-	fi, err := os.Stat(path)
+	fi, err := facts.Cached.Stat(path) // PERF-DMN-15: answered from the workspace fact cache until the file changes
 	exists := err == nil && !fi.IsDir()
 	if err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, syscall.ENOTDIR) {
 		return nil, []string{fmt.Sprintf("settings env: %s: %v", path, err)}

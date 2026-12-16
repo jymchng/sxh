@@ -1,8 +1,6 @@
 package shellenv
 
 import (
-	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 )
@@ -47,7 +45,7 @@ func executable(path string) bool {
 	if !filepath.IsAbs(path) {
 		return false
 	}
-	st, err := os.Stat(path)
+	st, err := fsys.Stat(path)
 	return err == nil && !st.IsDir() && st.Mode()&0o111 != 0
 }
 
@@ -62,7 +60,7 @@ func executable(path string) bool {
 func Detect(configured, envShell string) Shell {
 	if c := strings.TrimSpace(configured); c != "" {
 		if !filepath.IsAbs(c) {
-			if p, err := exec.LookPath(c); err == nil {
+			if p, err := lookPath(c); err == nil {
 				c = p
 			}
 		}
@@ -75,7 +73,7 @@ func Detect(configured, envShell string) Shell {
 		cands = append(cands, envShell)
 	}
 	onPath := func(name string) string {
-		p, _ := exec.LookPath(name)
+		p, _ := lookPath(name)
 		return p
 	}
 	order := []string{"zsh", "bash"}

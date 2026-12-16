@@ -19,6 +19,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
 	"github.com/sxh-io/sxh/internal/sxhhome"
+	"github.com/sxh-io/sxh/internal/workspace/facts"
 )
 
 // Status is the trust state of one path.
@@ -126,7 +127,7 @@ func (s *Service) globalAccepted(canon string) map[string]bool {
 // cannot be read.
 func (s *Service) readGlobal() *sxhhome.Global {
 	key := "-"
-	if st, err := os.Stat(s.global); err == nil {
+	if st, err := facts.Cached.Stat(s.global); err == nil { // PERF-DMN-15
 		var ino uint64
 		if sys, ok := st.Sys().(*syscall.Stat_t); ok {
 			ino = sys.Ino
@@ -202,7 +203,7 @@ func Canonical(path string) (string, error) {
 		return "", fmt.Errorf("%w: %q is not absolute", ErrBadPath, path)
 	}
 	clean := filepath.Clean(path)
-	if resolved, err := filepath.EvalSymlinks(clean); err == nil {
+	if resolved, err := facts.Cached.EvalSymlinks(clean); err == nil { // PERF-DMN-15
 		return resolved, nil
 	}
 	return clean, nil

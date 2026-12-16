@@ -40,7 +40,7 @@ func reduceUsage(s *Session, e Event) Change {
 		if r.Model != "" {
 			t.Model = r.Model
 		}
-		t.Rev = s.nextRev()
+		s.touchTurn(t)
 	}
 	// The record replaces the estimate of the call it reports.
 	if st := s.streams[r.TurnID]; st != nil && st.EstTokens != 0 {

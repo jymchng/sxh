@@ -416,16 +416,16 @@ func backupName(path string, version int) string {
 // snapshot's artifact blob: a hard link to it, or a copy where linking
 // is not possible, so rewind keeps one copy of each version. Called
 // with m.mu held.
-func (m *Module) linkFileHistory(ctx context.Context, sess *session.Session) {
+func (m *Module) linkFileHistory(ctx context.Context, sess *session.Session) (done bool) {
 	if m.artifactsDir == "" {
-		return
+		return true
 	}
 	rows, err := m.db.QueryContext(ctx, `SELECT f.id, f.path, f.sha256, f.created_at FROM file_snapshots f
 		WHERE f.session_id=? AND f.sha256<>'' AND f.skipped='' AND f.existed=1
 		AND NOT EXISTS (SELECT 1 FROM home_file_versions h WHERE h.snapshot_id=f.id)
 		ORDER BY f.item_seq, f.created_at`, sess.ID)
 	if err != nil {
-		return
+		return false
 	}
 	type snap struct {
 		id, path, sha string
@@ -440,8 +440,9 @@ func (m *Module) linkFileHistory(ctx context.Context, sess *session.Session) {
 	}
 	_ = rows.Close()
 	if len(todo) == 0 {
-		return
+		return true
 	}
+	done = true
 	dir := m.layout.FileHistory(sess.ID)
 	for _, s := range todo {
 		if len(s.sha) < 3 {
@@ -462,12 +463,16 @@ func (m *Module) linkFileHistory(ctx context.Context, sess *session.Session) {
 			blob := filepath.Join(m.artifactsDir, s.sha[:2], s.sha)
 			if err := linkOrCopy(blob, filepath.Join(dir, name)); err != nil {
 				m.log.Warn("homestore: file history", "session", sess.ID, "path", s.path, "err", err)
+				done = false // tried again at the next pass
 				continue
 			}
 		}
-		_, _ = m.db.ExecContext(ctx, `INSERT OR IGNORE INTO home_file_versions (snapshot_id, session_id, path, version, backup, created_at)
-			VALUES (?,?,?,?,?,?)`, s.id, sess.ID, s.path, n, name, s.at)
+		if _, err := m.db.ExecContext(ctx, `INSERT OR IGNORE INTO home_file_versions (snapshot_id, session_id, path, version, backup, created_at)
+			VALUES (?,?,?,?,?,?)`, s.id, sess.ID, s.path, n, name, s.at); err != nil {
+			done = false
+		}
 	}
+	return done
 }
 
 func linkOrCopy(from, to string) error {
@@ -506,8 +511,9 @@ func linkOrCopy(from, to string) error {
 func (m *Module) sessionDeleted(ctx context.Context, sess *session.Session) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	delete(m.requests, sess.ID)
-	delete(m.eventMark, sess.ID)
+	for _, v := range m.views() {
+		v.forget(sess.ID)
+	}
 	if len(m.deleted) > 10000 {
 		m.deleted = map[string]bool{}
 	}
