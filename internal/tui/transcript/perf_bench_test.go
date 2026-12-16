@@ -302,11 +302,41 @@ func BenchmarkPerfSearch(b *testing.B) {
 			}
 			reportCPU(b, cpu, b.N)
 		})
+		// cold-slices: the whole index, built a slice per message
+		// (PERF-TUI-17); slice-cpu-ns is the longest message.
+		b.Run(fmt.Sprintf("cold-slices/items=%d", n), func(b *testing.B) {
+			o := opts()
+			b.ReportAllocs()
+			var cpu, worst time.Duration
+			for i := 0; i < b.N; i++ {
+				b.StopTimer()
+				m := New()
+				m.Sync(f.s, state.Change{Reset: true})
+				m.View(f.s, 120, 40, o)
+				b.StartTimer()
+				step := func(fn func()) {
+					c0 := cpuStart()
+					fn()
+					m.View(f.s, 120, 40, o)
+					d := cpuNow() - c0
+					cpu += d
+					worst = max(worst, d)
+				}
+				step(func() { m.Search("zero") })
+				for m.SearchPending() {
+					step(func() { m.SearchWork() })
+				}
+			}
+			reportCPU(b, cpu, b.N)
+			b.ReportMetric(float64(worst.Nanoseconds()), "slice-cpu-ns")
+		})
 		b.Run(fmt.Sprintf("warm/items=%d", n), func(b *testing.B) {
 			m := New()
 			m.Sync(f.s, state.Change{Reset: true})
 			o := opts()
 			m.Search("zer")
+			for m.SearchWork() {
+			}
 			m.View(f.s, 120, 40, o)
 			b.ReportAllocs()
 			b.ResetTimer()

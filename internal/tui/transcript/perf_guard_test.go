@@ -16,7 +16,90 @@ func freshMatches(f *fx, q string, w, h int, o Options) []match {
 	m.Sync(f.s, state.Change{Reset: true})
 	m.View(f.s, w, h, o)
 	m.Search(q)
+	for m.SearchWork() {
+	}
 	return slices.Clone(m.search.matches)
+}
+
+// TestSearchIndexedInSlices (PERF-TUI-17): a search over a transcript
+// whose blocks were never rendered renders at most searchColdSync of
+// them on the spot and the rest searchColdSlice per SearchWork; content
+// that changes meanwhile is searched too; once complete, the matches,
+// the current match and the scroll position are those of a search over
+// a transcript already rendered, which completes at once.
+func TestSearchIndexedInSlices(t *testing.T) {
+	f := perfSession(t, 1000)
+	o := opts()
+	cold := New()
+	f.withModel(cold)
+	cold.Sync(f.s, state.Change{Reset: true})
+	cold.View(f.s, 120, 40, o)
+	cold.Top()
+	cold.View(f.s, 120, 40, o)
+	if len(cold.blocks) < 3*searchColdSync {
+		t.Fatalf("%d blocks: too few for the test", len(cold.blocks))
+	}
+	n0 := len(cold.cache)
+	cold.Search("zero")
+	if !cold.SearchPending() {
+		t.Fatal("a search over a cold transcript completed on the spot")
+	}
+	if n := len(cold.cache) - n0; n > searchColdSync {
+		t.Fatalf("the search rendered %d blocks on the spot (budget %d)", n, searchColdSync)
+	}
+	steps := 0
+	for {
+		n0 = len(cold.cache)
+		more := cold.SearchWork()
+		if n := len(cold.cache) - n0; n > searchColdSlice {
+			t.Fatalf("one slice rendered %d blocks (budget %d)", n, searchColdSlice)
+		}
+		cold.View(f.s, 120, 40, o)
+		if !more {
+			break
+		}
+		if steps++; steps == 2 {
+			// The transcript changes while the search is pending.
+			f.startTurn("live", "say zero")
+			f.delta("live", "zero here\n\nand zero there")
+			f.system("live", "a zero note")
+			cold.View(f.s, 120, 40, o)
+		}
+		if steps > len(cold.blocks) {
+			t.Fatal("the search never completes")
+		}
+	}
+	if steps < 2 {
+		t.Fatalf("%d slices: the change did not land mid-search", steps)
+	}
+	warm := New()
+	warm.Sync(f.s, state.Change{Reset: true})
+	warm.View(f.s, 120, 40, o)
+	warm.Top()
+	warm.View(f.s, 120, 40, o)
+	for i := range warm.blocks {
+		warm.lines(i)
+	}
+	warm.Search("zero")
+	if warm.SearchPending() {
+		t.Fatal("a search over a rendered transcript is pending")
+	}
+	if len(cold.search.matches) == 0 || !slices.Equal(cold.search.matches, warm.search.matches) {
+		t.Fatalf("matches differ: %d sliced, %d at once", len(cold.search.matches), len(warm.search.matches))
+	}
+	if cold.search.cur != warm.search.cur || cold.viewTop() != warm.viewTop() {
+		t.Fatalf("sliced search at match %d top %+v, at once %d top %+v", cold.search.cur, cold.viewTop(), warm.search.cur, warm.viewTop())
+	}
+	// The last row is the pill, which counts the messages that came in
+	// while the cold view was scrolled up.
+	if gv, wv := cold.View(f.s, 120, 40, o)[:39], warm.View(f.s, 120, 40, o)[:39]; !slices.Equal(gv, wv) {
+		for y := range gv {
+			if gv[y] != wv[y] {
+				t.Errorf("row %d sliced %q\n       at once %q", y, gv[y], wv[y])
+			}
+		}
+		t.FailNow()
+	}
 }
 
 // TestSearchIndexIncremental (PERF-TUI-05): with a query open, stream

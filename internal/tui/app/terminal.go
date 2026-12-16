@@ -86,6 +86,11 @@ type termState struct {
 	// leaving must not land in the composer (TERM-08).
 	leftAt      time.Time
 	interceptor bool
+	// A transcript search still indexing (PERF-TUI-17): searchWorking
+	// while a searchWorkMsg is on its way; searchMiss is the query whose
+	// "No matches" toast waits for the search to complete.
+	searchWorking bool
+	searchMiss    string
 
 	// Mouse (mouse.go).
 	drag dragState
