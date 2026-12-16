@@ -126,3 +126,36 @@ func TestLinearTurnMarks(t *testing.T) {
 		t.Fatalf("no marks: %q", got)
 	}
 }
+
+// PRD-05 §6: a resume prints the history from the session's last
+// compaction, as Claude Code's classic renderer (2.1.337 sE, `ho`).
+func TestLinearResumeStartsAtTheLastCompaction(t *testing.T) {
+	s := state.New()
+	user := func(id, turn, text string, seq int64) state.Item {
+		return state.Item{ID: id, TurnID: turn, Seq: seq, Type: state.ItemUser, Content: content(map[string]any{"text": text})}
+	}
+	s.Load(state.Snapshot{Session: state.SessionInfo{ID: "s"},
+		Turns: []state.Turn{{ID: "T1", Status: state.TurnCompleted}, {ID: "T2", Status: state.TurnCompleted}},
+		Items: []state.Item{
+			user("a", "T1", "before the compaction", 1),
+			{ID: "c", Seq: 2, Type: "compaction", Content: content(map[string]any{"summary": "sum", "automatic": true})},
+			user("b", "T2", "after the compaction", 3),
+		}})
+	var out bytes.Buffer
+	p := New(&out)
+	p.PrimeResume(s)
+	p.Sync(s)
+	if strings.Contains(out.String(), "before the compaction") || !strings.Contains(out.String(), "after the compaction") {
+		t.Fatalf("resume printed:\n%s", out.String())
+	}
+	// Without a compaction everything loaded prints.
+	s2 := state.New()
+	s2.Load(state.Snapshot{Session: state.SessionInfo{ID: "s"}, Items: []state.Item{user("a", "", "only", 1)}})
+	out.Reset()
+	p = New(&out)
+	p.PrimeResume(s2)
+	p.Sync(s2)
+	if !strings.Contains(out.String(), "only") {
+		t.Fatalf("resume without a compaction printed:\n%s", out.String())
+	}
+}

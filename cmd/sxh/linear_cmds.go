@@ -178,7 +178,7 @@ func (d *linearDriver) options() app.Options {
 
 // snapshot is the session mirror as the snapshot a model starts from.
 func (d *linearDriver) snapshot() state.Snapshot {
-	snap := state.Snapshot{Session: d.s.Info(), Cursor: d.s.Cursor()}
+	snap := state.Snapshot{Session: d.s.Info(), Cursor: d.s.Cursor(), HasMore: d.s.HasOlder(), FirstSeq: d.s.OlderBefore()}
 	for _, it := range d.s.Items() {
 		snap.Items = append(snap.Items, *it)
 	}
@@ -308,7 +308,7 @@ func (d *linearDriver) dialogInput(line string) {
 // switchTo attaches the session a command moved to (/clear, /resume,
 // /branch) and reads it out.
 func (d *linearDriver) switchTo(sid string) {
-	snap, err := d.link.Attach(daemonlink.LoadMods(d.ctx), sid, d.role)
+	snap, err := daemonlink.AttachTail(daemonlink.LoadMods(d.ctx), d.link, sid, d.role, 0)
 	if err != nil {
 		d.p.Error("attach: " + err.Error())
 		return
@@ -316,6 +316,7 @@ func (d *linearDriver) switchTo(sid string) {
 	d.closeDialog()
 	d.load(sid, snap)
 	fmt.Fprintf(d.out, "session: %s (%s)\n", term.Sanitize(d.s.Info().Name, term.Inline), sid)
+	d.p.PrimeResume(d.s)
 	d.p.Sync(d.s)
 }
 

@@ -132,6 +132,59 @@ func (p *Printer) Prime(s *state.Session) {
 	p.mode = s.PermissionMode()
 }
 
+// PrimeResume is what a resume prints (PRD-05 §6, owner open question,
+// decided as Claude Code): Claude Code's classic renderer, which writes
+// to the terminal's scrollback, starts the history at the last
+// compaction (2.1.337 sE: messages before the last compact boundary are
+// dropped, `ho`) and shows at most the newest 200 messages (`xm`, LC=200);
+// the attach loads that tail (daemonlink.AttachTail). The items before
+// the session's last compaction item, and the turns that only they
+// belong to, are marked printed; the rest prints with Sync.
+func (p *Printer) PrimeResume(s *state.Session) {
+	items := s.Items()
+	k := -1
+	for i := len(items) - 1; i >= 0; i-- {
+		if items[i].Type == itemCompaction {
+			k = i
+			break
+		}
+	}
+	if k <= 0 {
+		return
+	}
+	kept := map[string]bool{}
+	for _, it := range items[k:] {
+		kept[it.TurnID] = true
+	}
+	for _, it := range items[:k] {
+		p.printed[it.ID] = true
+		if it.Type == state.ItemToolResult {
+			cid, _, _ := it.ToolResult()
+			p.results[cid] = true
+		}
+		if it.Type == itemQuestion || it.Type == itemPlan {
+			p.printed["outcome:"+it.ID] = true
+		}
+	}
+	at := items[k].CreatedAt
+	for _, t := range s.Turns() {
+		if !kept[t.ID] && (t.CreatedAt.Before(at) || seenBefore(items[:k], t.ID)) && isEnd(t.Status) {
+			p.printed["status:"+t.ID+":"+t.Status] = true
+			p.printed["status:"+t.ID+":"+state.TurnRunning] = true
+		}
+	}
+}
+
+// seenBefore reports a turn with an item in items.
+func seenBefore(items []*state.Item, turnID string) bool {
+	for _, it := range items {
+		if it.TurnID == turnID {
+			return true
+		}
+	}
+	return false
+}
+
 func (p *Printer) line(label, text string) { p.lineRaw(label, text, "") }
 
 // lineRaw writes a sanitised labelled line followed by a raw suffix (the

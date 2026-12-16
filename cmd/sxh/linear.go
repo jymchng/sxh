@@ -95,7 +95,9 @@ func runLinearWith(ctx context.Context, link daemonlink.Link, sid string, role d
 	}
 	d := &linearDriver{ctx: ctx, link: link, role: role, tcaps: caps, out: out, in: in,
 		msgs: make(chan tea.Msg, 256), done: make(chan func(), 16), compacts: map[string]string{}}
-	snap, err := link.Attach(daemonlink.LoadMods(ctx), sid, role)
+	// As Claude Code's classic renderer at resume: the newest items, from
+	// the last compaction (PRD-05 §6; linear.Printer.PrimeResume).
+	snap, err := daemonlink.AttachTail(daemonlink.LoadMods(ctx), link, sid, role, 0)
 	if err != nil {
 		fmt.Fprintln(out, "error: attach:", err)
 		return exitError
@@ -106,6 +108,7 @@ func runLinearWith(ctx context.Context, link daemonlink.Link, sid string, role d
 	d.load(sid, snap)
 	name := term.Sanitize(d.s.Info().Name, term.Inline)
 	fmt.Fprintf(out, "session: %s (%s) · type a prompt and Enter · numbers answer questions and approvals · / lists the commands · /exit quits\n", name, sid)
+	d.p.PrimeResume(d.s)
 	d.p.Sync(d.s)
 	defer func() { d.stopStream(); d.closeDialog() }()
 
