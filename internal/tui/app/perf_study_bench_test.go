@@ -2,7 +2,13 @@ package app
 
 import (
 	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"reflect"
+	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -117,9 +123,12 @@ func BenchmarkPerfAppSpinnerFrame(b *testing.B) {
 	for _, n := range []int{100, 2000} {
 		b.Run(fmt.Sprintf("items=%d", n), func(b *testing.B) {
 			m, link := perfModel(b, bigSnapshot(n))
-			perfLive(b, m, link)
 			var frame func(time.Time) tea.Msg
 			m.ticker.Schedule = func(_ time.Duration, fn func(time.Time) tea.Msg) tea.Cmd { frame = fn; return nil }
+			perfLive(b, m, link)
+			if frame == nil {
+				b.Fatal("no frame was armed for the running turn")
+			}
 			b.ReportAllocs()
 			b.ResetTimer()
 			c0 := cpuNow()
@@ -188,4 +197,121 @@ func BenchmarkPerfAppSlashMenu(b *testing.B) {
 	}
 	reportCPU(b, cpuNow()-c0, b.N)
 	b.ReportMetric(float64(len(m.comp.MenuItems())), "commands")
+}
+
+// hookName is the registered function's name (file:line when it is a
+// closure).
+func hookName(fn any) string {
+	f := runtime.FuncForPC(reflect.ValueOf(fn).Pointer())
+	if f == nil {
+		return "?"
+	}
+	file, line := f.FileLine(f.Entry())
+	return fmt.Sprintf("%s:%d", filepath.Base(file), line)
+}
+
+// BenchmarkPerfAppHooks times each registered update, deadline and frame
+// hook alone, with a turn running over 2,000 items and a delta as the
+// message: the per-message cost of every feature seam.
+func BenchmarkPerfAppHooks(b *testing.B) {
+	m, link := perfModel(b, bigSnapshot(2000))
+	perfLive(b, m, link)
+	delta := daemonlink.EventsMsg{SessionID: "ses-1", Events: []state.Event{
+		link.Ephemeral("message.delta", map[string]any{"turn_id": "live", "delta": "tok "})}}
+	m.Update(delta)
+	m.View()
+	run := func(name string, call func()) {
+		b.Run(name, func(b *testing.B) {
+			b.ReportAllocs()
+			c0 := cpuNow()
+			for i := 0; i < b.N; i++ {
+				call()
+			}
+			reportCPU(b, cpuNow()-c0, b.N)
+		})
+	}
+	for _, h := range updateHooks {
+		run("update/"+hookName(h), func() { h(m, delta) })
+	}
+	for _, h := range deadlineHooks {
+		run("deadline/"+hookName(h), func() { h(m) })
+	}
+	for _, h := range frameHooks {
+		run("frame/"+hookName(h), func() { h(m) })
+	}
+	for _, h := range eventHookList {
+		run("event/"+hookName(h), func() { h(m, delta.Events[0]) })
+	}
+	run("app/arm", func() { m.arm() })
+	run("app/afterUpdate", func() { m.afterUpdate() })
+	run("app/syncDialogs", func() { m.syncDialogs(state.Change{Stream: true}) })
+}
+
+// TestPerfL2KeyEcho runs the real program (bubbletea, renderer, a vt
+// emulator) and times each typed key from the key press to the first
+// write to the terminal after it. With the daemon's artifacts_read gate
+// on, every key also schedules the full-output check 100 ms later.
+// Only with SXH_PERF=1:
+//
+//	SXH_PERF=1 go test -run TestPerfL2KeyEcho -v ./internal/tui/app/
+func TestPerfL2KeyEcho(t *testing.T) {
+	if os.Getenv("SXH_PERF") != "1" {
+		t.Skip("performance study: set SXH_PERF=1")
+	}
+	var keyMu sync.Mutex
+	var keyAt []time.Time // when Update saw each key press
+	RegisterUpdateHook(func(_ *Model, msg tea.Msg) tea.Cmd {
+		if _, ok := msg.(tea.KeyPressMsg); ok {
+			keyMu.Lock()
+			keyAt = append(keyAt, time.Now())
+			keyMu.Unlock()
+		}
+		return nil
+	})
+	for _, gate := range []bool{false, true} {
+		t.Run(fmt.Sprintf("artifacts_read=%v", gate), func(t *testing.T) {
+			pc := &paintCounter{}
+			x := startL2Out(t, 120, 40, func(w io.Writer) io.Writer { pc.w = w; return pc }, func(l *daemonlink.FakeLink) {
+				if gate {
+					l.Caps = daemonlink.CapabilitiesFrom("0.0.0-fake", nil, []string{"durable_events", "ephemeral_events", "replay", "replay_to_live", "multi_client", "approvals", "tools", "artifacts_read"})
+				}
+			})
+			time.Sleep(time.Second) // let the renderer park, as after a pause
+			var ds, toUpdate []time.Duration
+			for i := 0; i < 40; i++ {
+				pc.mu.Lock()
+				n := len(pc.at)
+				pc.mu.Unlock()
+				keyMu.Lock()
+				k := len(keyAt)
+				keyMu.Unlock()
+				start := time.Now()
+				x.key(rune('a'+i%26), 0)
+				var d time.Duration
+				for time.Since(start) < 2*time.Second {
+					pc.mu.Lock()
+					if len(pc.at) > n {
+						d = pc.at[n].Sub(start)
+					}
+					pc.mu.Unlock()
+					if d > 0 {
+						break
+					}
+					time.Sleep(100 * time.Microsecond)
+				}
+				ds = append(ds, d)
+				keyMu.Lock()
+				if len(keyAt) > k {
+					toUpdate = append(toUpdate, keyAt[k].Sub(start))
+				}
+				keyMu.Unlock()
+				time.Sleep(time.Duration(60+i%7*20) * time.Millisecond)
+			}
+			t.Logf("PERF L2 key to first write (artifacts_read=%v): p50 %v p95 %v max %v", gate,
+				percentile(ds, .5), percentile(ds, .95), percentile(ds, 1))
+			if len(toUpdate) > 0 {
+				t.Logf("PERF L2 key to its Update: p50 %v p95 %v max %v", percentile(toUpdate, .5), percentile(toUpdate, .95), percentile(toUpdate, 1))
+			}
+		})
+	}
 }

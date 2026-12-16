@@ -169,6 +169,10 @@ var perfDocs = map[string]func() string{
 // ns/delta and the per-delta cost of the last 10% (growth means the open
 // region is re-rendered whole on each delta).
 func BenchmarkPerfStreamLongAnswer(b *testing.B) {
+	// As the app runs (app.Run): code blocks are highlighted by the
+	// background worker, and the open end of a stream not at all.
+	SetHighlightNotify(func() {})
+	defer SetHighlightNotify(nil)
 	for _, name := range []string{"prose", "code", "list"} {
 		doc := perfDocs[name]()
 		var deltas []string
