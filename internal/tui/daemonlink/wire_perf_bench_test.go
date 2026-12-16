@@ -39,6 +39,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -690,8 +691,10 @@ func BenchmarkWireDecodeDelta(b *testing.B) {
 }
 
 // BenchmarkWireCoalesce is daemonlink's batch.appendEphemeral for one
-// 16 ms window holding n consecutive deltas of one message: every merge
-// decodes both payloads into maps and re-encodes the growing result.
+// batch holding n consecutive deltas of one message, merged payload
+// built (seal) included. Before PERF-WIRE-03 every merge decoded both
+// payloads into maps and re-encoded the growing result; now each delta
+// is decoded once into a struct and its text appended to a buffer.
 func BenchmarkWireCoalesce(b *testing.B) {
 	for _, n := range []int{16, 128, 1024} {
 		b.Run(strconv.Itoa(n), func(b *testing.B) {
@@ -700,18 +703,29 @@ func BenchmarkWireCoalesce(b *testing.B) {
 				evs[i] = state.Event{Envelope: deltaEnvelope(i)}
 			}
 			b.ReportAllocs()
+			cpu := cpuNow()
 			for i := 0; i < b.N; i++ {
 				var bt batch
 				for _, ev := range evs {
 					bt.appendEphemeral(ev)
 				}
+				bt.seal()
 				if len(bt.events) != 1 {
 					b.Fatalf("merged into %d events", len(bt.events))
 				}
 			}
 			b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(b.N)/float64(n), "ns/delta")
+			b.ReportMetric(float64(cpuNow()-cpu)/float64(b.N)/float64(n), "cpu-ns/delta")
 		})
 	}
+}
+
+// cpuNow is the process CPU time (user + system): the primary measure
+// on a shared machine.
+func cpuNow() time.Duration {
+	var ru syscall.Rusage
+	_ = syscall.Getrusage(syscall.RUSAGE_SELF, &ru)
+	return time.Duration(ru.Utime.Nano() + ru.Stime.Nano())
 }
 
 // BenchmarkWireClientDoHistory compares pkg/client.Do's result decode

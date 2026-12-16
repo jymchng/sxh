@@ -2,12 +2,14 @@ package client
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -82,7 +84,7 @@ type wire interface {
 type Client struct {
 	mu       sync.Mutex
 	nextID   atomic.Int64
-	pending  map[int64]chan json.RawMessage
+	pending  map[int64]chan reply
 	wire     wire
 	opts     Options
 	baseURL  string // http mode
@@ -127,7 +129,7 @@ func New(w wire, opts Options) *Client {
 	c := &Client{
 		wire:        w,
 		opts:        opts,
-		pending:     map[int64]chan json.RawMessage{},
+		pending:     map[int64]chan reply{},
 		subs:        map[uint64]*EventStream{},
 		orphans:     map[uint64][]streamItem{},
 		orphanTrunc: map[uint64]bool{},
@@ -293,30 +295,22 @@ func (c *Client) Do(ctx context.Context, method string, params any, result any) 
 			defer cancel()
 		}
 	}
+	// The params are marshalled once and spliced into the request.
 	paramsRaw, err := json.Marshal(params)
 	if err != nil {
 		return fmt.Errorf("client: encode params: %w", err)
 	}
 	id := c.nextID.Add(1)
-	req := map[string]any{
-		"jsonrpc": "2.0",
-		"id":      id,
-		"method":  method,
-		"params":  params,
-	}
-	raw, err := json.Marshal(req)
-	if err != nil {
-		return err
-	}
 
 	if c.pollMode {
 		return c.doHTTP(ctx, method, paramsRaw, result)
 	}
+	raw := encodeRequest(id, method, paramsRaw)
 
 	if err := ctx.Err(); err != nil {
 		return err // do not send a request nobody will wait for
 	}
-	ch := make(chan json.RawMessage, 1)
+	ch := make(chan reply, 1)
 	c.mu.Lock()
 	if c.closed.Load() {
 		c.mu.Unlock()
@@ -334,24 +328,11 @@ func (c *Client) Do(ctx context.Context, method string, params any, result any) 
 		return fmt.Errorf("client: send: %w", err)
 	}
 	select {
-	case respRaw, ok := <-ch:
+	case r, ok := <-ch:
 		if !ok {
 			return c.errOrClosed()
 		}
-		var resp jsonrpc.Response
-		if err := json.Unmarshal(respRaw, &resp); err != nil {
-			return fmt.Errorf("client: bad response: %w", err)
-		}
-		if resp.Error != nil {
-			return &RPCError{Code: resp.Error.Code, Message: resp.Error.Message, Data: resp.Error.Data}
-		}
-		if result != nil && resp.Result != nil {
-			b, _ := json.Marshal(resp.Result)
-			if err := json.Unmarshal(b, result); err != nil {
-				return fmt.Errorf("client: decode result: %w", err)
-			}
-		}
-		return nil
+		return r.decode(result)
 	case <-ctx.Done():
 		c.mu.Lock()
 		delete(c.pending, id)
@@ -360,26 +341,146 @@ func (c *Client) Do(ctx context.Context, method string, params any, result any) 
 	}
 }
 
-func (c *Client) doHTTP(ctx context.Context, method string, paramsRaw json.RawMessage, result any) error {
-	w := c.wire.(*httpWire)
-	raw, err := w.post(ctx, method, json.RawMessage(paramsRaw))
-	if err != nil {
-		return err
+// encodeRequest builds a request line (without its newline, with room
+// for it) around params already marshalled: the params are encoded once
+// (PERF-WIRE-02). Keys come in the order json.Marshal of a map gives.
+func encodeRequest(id int64, method string, params []byte) []byte {
+	m, _ := json.Marshal(method) // a string always marshals
+	// 64: the fixed keys, the id and the newline unixWire adds.
+	buf := make([]byte, 0, len(params)+len(m)+64)
+	buf = append(buf, `{"id":`...)
+	buf = strconv.AppendInt(buf, id, 10)
+	buf = append(buf, `,"jsonrpc":"2.0","method":`...)
+	buf = append(buf, m...)
+	buf = append(buf, `,"params":`...)
+	buf = append(buf, params...)
+	return append(buf, '}')
+}
+
+// rawFrag is a JSON value kept as the bytes of the frame it came from,
+// without a copy: frames are read into a fresh buffer each (unixWire,
+// wsWire, httpWire), never reused, so the value stays valid.
+type rawFrag []byte
+
+// UnmarshalJSON keeps the value's bytes (json.Unmarshal hands a slice of
+// its input, which the client owns).
+func (r *rawFrag) UnmarshalJSON(b []byte) error {
+	*r = b
+	return nil
+}
+
+// null reports an absent or null value.
+func (r rawFrag) null() bool { return len(r) == 0 || string(r) == "null" }
+
+// reply is a response as readLoop decoded it: Result is still raw and
+// is decoded once, into the caller's type (PERF-WIRE-02).
+type reply struct {
+	Result rawFrag        `json:"result"`
+	Error  *jsonrpc.Error `json:"error"`
+	// bad is set when the response could not be decoded.
+	bad error
+	// line is the whole frame when Result was cut out of it without
+	// decoding the frame (fastResult); a Result that then fails to
+	// decode is checked against a full decode of line.
+	line []byte
+}
+
+func (r reply) decode(result any) error {
+	if r.bad != nil {
+		return fmt.Errorf("client: bad response: %w", r.bad)
 	}
-	var resp jsonrpc.Response
-	if err := json.Unmarshal(raw, &resp); err != nil {
-		return fmt.Errorf("client: bad response: %w", err)
+	if r.Error != nil {
+		return &RPCError{Code: r.Error.Code, Message: r.Error.Message, Data: r.Error.Data}
 	}
-	if resp.Error != nil {
-		return &RPCError{Code: resp.Error.Code, Message: resp.Error.Message, Data: resp.Error.Data}
-	}
-	if result != nil && resp.Result != nil {
-		b, _ := json.Marshal(resp.Result)
-		if err := json.Unmarshal(b, result); err != nil {
+	if result != nil && !r.Result.null() {
+		if err := json.Unmarshal(r.Result, result); err != nil {
+			if r.line != nil {
+				// Cut on the fast path: decode the frame as a whole.
+				var full reply
+				if derr := json.Unmarshal(r.line, &full); derr != nil {
+					full.bad = derr
+				}
+				return full.decode(result)
+			}
 			return fmt.Errorf("client: decode result: %w", err)
 		}
 	}
 	return nil
+}
+
+// fastResultPrefix starts every success response of sxh-daemon
+// (jsonrpc.Encode of a jsonrpc.Response: jsonrpc, id, then result).
+const fastResultPrefix = `{"jsonrpc":"2.0","id":`
+
+// fastResult cuts the id and the result out of a success response
+// framed exactly as sxh-daemon writes it, without decoding the frame,
+// so a large result (conversation.history) is decoded once, by Do,
+// into the caller's type (PERF-WIRE-02). ok is false for any other
+// shape (errors, other servers' key order), which takes the full
+// decode. The result is valid JSON exactly when the frame is: Do
+// decodes it, and falls back to a full decode of the frame if that
+// fails (reply.line).
+func fastResult(line []byte) (id rawFrag, result rawFrag, ok bool) {
+	if !bytes.HasPrefix(line, []byte(fastResultPrefix)) {
+		return nil, nil, false
+	}
+	i := len(fastResultPrefix)
+	j := i
+	for j < len(line) && line[j] >= '0' && line[j] <= '9' {
+		j++
+	}
+	const resultKey = `,"result":`
+	if j == i || !bytes.HasPrefix(line[j:], []byte(resultKey)) {
+		return nil, nil, false
+	}
+	end := len(line)
+	for end > 0 && (line[end-1] == '\n' || line[end-1] == '\r' || line[end-1] == ' ' || line[end-1] == '\t') {
+		end--
+	}
+	start := j + len(resultKey)
+	if end <= start+1 || line[end-1] != '}' {
+		return nil, nil, false
+	}
+	return rawFrag(line[i:j]), rawFrag(line[start : end-1]), true
+}
+
+func (c *Client) doHTTP(ctx context.Context, method string, paramsRaw json.RawMessage, result any) error {
+	w := c.wire.(*httpWire)
+	raw, err := w.post(ctx, method, paramsRaw)
+	if err != nil {
+		return err
+	}
+	var r reply
+	if err := json.Unmarshal(raw, &r); err != nil {
+		r.bad = err
+	}
+	return r.decode(result)
+}
+
+// inbound is one frame from the daemon, decoded in a single pass by
+// readLoop: a response keeps its result raw (decoded once, by Do, into
+// the caller's type); an event, gap or closed notification has its
+// params decoded straight into the fields below (PERF-WIRE-02).
+type inbound struct {
+	ID     rawFrag        `json:"id"`
+	Method string         `json:"method"`
+	Params inboundParams  `json:"params"`
+	Result rawFrag        `json:"result"`
+	Error  *jsonrpc.Error `json:"error"`
+}
+
+// inboundParams holds the params of the stream notifications: event
+// (subscription_id, kind, envelope), events.gap (expected, got, cursor)
+// and events.closed (reason, cursor). Other notifications are decoded
+// again with their raw params (onNotification).
+type inboundParams struct {
+	SubscriptionID uint64          `json:"subscription_id"`
+	Kind           string          `json:"kind"`
+	Envelope       events.Envelope `json:"envelope"`
+	Expected       int64           `json:"expected"`
+	Got            int64           `json:"got"`
+	Cursor         int64           `json:"cursor"`
+	Reason         string          `json:"reason"`
 }
 
 // readLoop dispatches responses and notifications. It never blocks on a
@@ -394,32 +495,68 @@ func (c *Client) readLoop() {
 			_ = c.closeWire()
 			return
 		}
-		var probe struct {
-			ID     *json.RawMessage `json:"id"`
-			Method string           `json:"method"`
-			Params json.RawMessage  `json:"params"`
+		c.handleFrame(raw)
+	}
+}
+
+// handleFrame routes one frame. A success response of sxh-daemon is
+// cut without decoding (fastResult); any other frame is decoded once,
+// and a frame whose params do not fit inboundParams (another
+// notification's) takes the raw path.
+func (c *Client) handleFrame(raw []byte) {
+	if id, res, ok := fastResult(raw); ok {
+		c.deliver(id, reply{Result: res, line: raw})
+		return
+	}
+	var in inbound
+	if err := json.Unmarshal(raw, &in); err != nil {
+		c.handleRawFrame(raw, err)
+		return
+	}
+	if !in.ID.null() && in.Method == "" {
+		c.deliver(in.ID, reply{Result: in.Result, Error: in.Error})
+		return
+	}
+	p := &in.Params
+	switch in.Method {
+	case notifyEvent:
+		c.routeEvent(p.SubscriptionID, p.Kind, p.Envelope)
+	case notifyGap:
+		c.routeGap(gapNotice{SubscriptionID: p.SubscriptionID, Expected: p.Expected, Got: p.Got, Cursor: p.Cursor})
+	case notifyClosed:
+		c.route(p.SubscriptionID, streamItem{kind: itemClosed, sub: p.SubscriptionID, reason: p.Reason})
+	default:
+		c.handleRawFrame(raw, nil)
+	}
+}
+
+// handleRawFrame is the path of the frames handleFrame does not decode
+// in one pass: other notifications (OnNotification gets their raw
+// params), and frames that failed to decode (derr): a response is
+// answered with a "bad response" error, a malformed stream notification
+// is dropped.
+func (c *Client) handleRawFrame(raw []byte, derr error) {
+	var probe struct {
+		ID     *json.RawMessage `json:"id"`
+		Method string           `json:"method"`
+		Params json.RawMessage  `json:"params"`
+	}
+	if err := json.Unmarshal(raw, &probe); err != nil {
+		return
+	}
+	if probe.ID != nil && probe.Method == "" {
+		if derr != nil {
+			c.deliver(rawFrag(*probe.ID), reply{bad: derr})
 		}
-		if err := json.Unmarshal(raw, &probe); err != nil {
-			continue
+		return
+	}
+	switch probe.Method {
+	case notifyEvent, notifyGap, notifyClosed:
+		if derr == nil {
+			return // handled by handleFrame
 		}
-		if probe.ID != nil && probe.Method == "" {
-			var id int64
-			if json.Unmarshal(*probe.ID, &id) == nil {
-				c.mu.Lock()
-				ch, ok := c.pending[id]
-				if ok {
-					delete(c.pending, id)
-				}
-				c.mu.Unlock()
-				if ok {
-					select {
-					case ch <- raw:
-					default:
-					}
-				}
-			}
-			continue
-		}
+		// One of its fields has an unexpected type: decode it on its own,
+		// as the stream notification it is.
 		switch probe.Method {
 		case notifyEvent:
 			var frame struct {
@@ -427,35 +564,57 @@ func (c *Client) readLoop() {
 				Kind           string          `json:"kind"`
 				Envelope       events.Envelope `json:"envelope"`
 			}
-			if json.Unmarshal(probe.Params, &frame) != nil {
-				continue
+			if json.Unmarshal(probe.Params, &frame) == nil {
+				c.routeEvent(frame.SubscriptionID, frame.Kind, frame.Envelope)
 			}
-			durable := frame.Kind == string(events.KindDurable) ||
-				(frame.Kind == "" && frame.Envelope.Sequence > 0)
-			c.route(frame.SubscriptionID, streamItem{
-				kind: itemEvent, sub: frame.SubscriptionID, durable: durable, env: frame.Envelope,
-			})
 		case notifyGap:
 			var n gapNotice
-			if json.Unmarshal(probe.Params, &n) != nil {
-				continue
+			if json.Unmarshal(probe.Params, &n) == nil {
+				c.routeGap(n)
 			}
-			c.route(n.SubscriptionID, streamItem{
-				kind: itemGap, sub: n.SubscriptionID,
-				reason: fmt.Sprintf("server reported gap (expected %d, got %d, cursor %d)", n.Expected, n.Got, n.Cursor),
-			})
 		case notifyClosed:
 			var n closedNotice
-			if json.Unmarshal(probe.Params, &n) != nil {
-				continue
-			}
-			c.route(n.SubscriptionID, streamItem{kind: itemClosed, sub: n.SubscriptionID, reason: n.Reason})
-		default:
-			if c.opts.OnNotification != nil && probe.Method != "" && probe.ID == nil {
-				c.opts.OnNotification(probe.Method, probe.Params)
+			if json.Unmarshal(probe.Params, &n) == nil {
+				c.route(n.SubscriptionID, streamItem{kind: itemClosed, sub: n.SubscriptionID, reason: n.Reason})
 			}
 		}
+	default:
+		if c.opts.OnNotification != nil && probe.Method != "" && probe.ID == nil {
+			c.opts.OnNotification(probe.Method, probe.Params)
+		}
 	}
+}
+
+// deliver hands a response to the call waiting for its id.
+func (c *Client) deliver(rawID rawFrag, r reply) {
+	var id int64
+	if json.Unmarshal(rawID, &id) != nil {
+		return
+	}
+	c.mu.Lock()
+	ch, ok := c.pending[id]
+	if ok {
+		delete(c.pending, id)
+	}
+	c.mu.Unlock()
+	if ok {
+		select {
+		case ch <- r:
+		default:
+		}
+	}
+}
+
+func (c *Client) routeEvent(sub uint64, kind string, env events.Envelope) {
+	durable := kind == string(events.KindDurable) || (kind == "" && env.Sequence > 0)
+	c.route(sub, streamItem{kind: itemEvent, sub: sub, durable: durable, env: env})
+}
+
+func (c *Client) routeGap(n gapNotice) {
+	c.route(n.SubscriptionID, streamItem{
+		kind: itemGap, sub: n.SubscriptionID,
+		reason: fmt.Sprintf("server reported gap (expected %d, got %d, cursor %d)", n.Expected, n.Got, n.Cursor),
+	})
 }
 
 // RPCError is a protocol-level failure.
@@ -615,12 +774,15 @@ type httpWire struct {
 }
 
 func (h *httpWire) post(ctx context.Context, method string, params any) (json.RawMessage, error) {
-	body := map[string]any{"jsonrpc": "2.0", "id": time.Now().UnixNano(), "method": method, "params": params}
-	raw, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
+	p, ok := params.(json.RawMessage)
+	if !ok {
+		var err error
+		if p, err = json.Marshal(params); err != nil {
+			return nil, err
+		}
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, h.baseURL+"/rpc", strings.NewReader(string(raw)))
+	raw := encodeRequest(time.Now().UnixNano(), method, p)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, h.baseURL+"/rpc", bytes.NewReader(raw))
 	if err != nil {
 		return nil, err
 	}

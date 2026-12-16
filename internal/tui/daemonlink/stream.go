@@ -1,11 +1,13 @@
 package daemonlink
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"math/rand/v2"
+	"runtime"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/events"
@@ -131,29 +133,39 @@ func (l *Client) pump(ctx context.Context, c *client.Client, stream *client.Even
 		if err != nil {
 			return cursor, err
 		}
-		timer := time.NewTimer(l.opts.Coalesce)
+		// Send the batch as soon as the stream has nothing more queued
+		// (PERF-WIRE-03): a lone token is not held back, and a backlog
+		// still merges into one batch. A stream that never runs dry is
+		// cut every Coalesce (or 32 KiB) so the screen keeps moving.
+		start := time.Now()
+		yielded := false
 	collect:
 		for b.bytes < maxBatchBytes {
 			select {
 			case env, ok = <-stream.C:
 				if !ok {
-					timer.Stop()
 					b.flush(out, sessionID, false)
 					return cursor, ErrDisconnected
 				}
 				if cursor, err = l.add(ctx, c, sessionID, b, env, cursor, out); err != nil {
-					timer.Stop()
 					b.flush(out, sessionID, false)
 					return cursor, err
 				}
-			case <-timer.C:
-				break collect
+				yielded = false
+				if time.Since(start) >= l.opts.Coalesce {
+					break collect
+				}
 			case <-ctx.Done():
-				timer.Stop()
 				return cursor, ctx.Err()
+			default:
+				if yielded {
+					break collect
+				}
+				// Let the SDK stream hand over a frame it is delivering.
+				runtime.Gosched()
+				yielded = true
 			}
 		}
-		timer.Stop()
 		b.flush(out, sessionID, false)
 	}
 }
@@ -184,15 +196,27 @@ func heartbeat(ctx context.Context, c *client.Client, every time.Duration, dead 
 type batch struct {
 	events []state.Event
 	bytes  int
+	// run is the merge in progress on the last event (deltas of one
+	// stream): their text is appended to a buffer and the merged payload
+	// is built once, when the run ends (PERF-WIRE-03).
+	run deltaRun
 }
 
 func (b *batch) flush(out Sender, sessionID string, replay bool) {
+	b.seal()
 	if len(b.events) == 0 {
 		return
 	}
 	out.Send(EventsMsg{SessionID: sessionID, Events: b.events, Replay: replay})
 	b.events = nil
 	b.bytes = 0
+}
+
+// appendDurable appends a durable event (it ends any merge).
+func (b *batch) appendDurable(ev state.Event) {
+	b.seal()
+	b.events = append(b.events, ev)
+	b.bytes += len(ev.Payload)
 }
 
 // add appends env (durable: gap-checked, backfilled, enriched; ephemeral:
@@ -214,8 +238,7 @@ func (l *Client) add(ctx context.Context, c *client.Client, sessionID string, b 
 	}
 	ev := state.Event{Envelope: env, Received: now}
 	l.enrich(ctx, c, &ev)
-	b.events = append(b.events, ev)
-	b.bytes += len(env.Payload)
+	b.appendDurable(ev)
 	return env.Sequence, nil
 }
 
@@ -240,8 +263,7 @@ func (l *Client) backfill(ctx context.Context, c *client.Client, sessionID strin
 			}
 			ev := state.Event{Envelope: env, Received: time.Now()}
 			l.enrich(ctx, c, &ev)
-			b.events = append(b.events, ev)
-			b.bytes += len(env.Payload)
+			b.appendDurable(ev)
 			cur = env.Sequence
 			progressed = true
 		}
@@ -292,71 +314,220 @@ func (l *Client) enrich(ctx context.Context, c *client.Client, ev *state.Event) 
 	}
 }
 
-// coalesceKey returns the merge key for streaming deltas ("" = never merge).
-func coalesceKey(ev state.Event) (key, field string) {
-	var p struct {
-		TurnID string `json:"turn_id"`
-		CallID string `json:"call_id"`
-		ItemID string `json:"item_id"`
-		Kind   string `json:"kind"`
-		Stream string `json:"stream"`
+// deltaKey identifies one stream of deltas that merge (a comparable
+// value: no string is built per delta).
+type deltaKey struct {
+	typ     string
+	a, b, c string
+}
+
+// deltaFields are the payload fields of the mergeable ephemerals,
+// decoded once per event.
+type deltaFields struct {
+	TurnID string `json:"turn_id"`
+	CallID string `json:"call_id"`
+	ItemID string `json:"item_id"`
+	Kind   string `json:"kind"`
+	Stream string `json:"stream"`
+	Delta  string `json:"delta"`
+	Text   string `json:"text"`
+	Chunk  string `json:"chunk"`
+}
+
+// deltaOf returns the merge key of a streaming delta, the payload field
+// that carries its text and that text (ok false: never merge).
+func deltaOf(ev state.Event) (key deltaKey, field, text, alias string, ok bool) {
+	switch ev.Type {
+	case "message.delta", "agent.thinking", "tool.output", "process.output":
+	default:
+		return deltaKey{}, "", "", "", false
 	}
+	var p deltaFields
 	if json.Unmarshal(ev.Payload, &p) != nil {
-		return "", ""
+		return deltaKey{}, "", "", "", false
 	}
 	switch ev.Type {
 	case "message.delta":
-		return "md|" + p.TurnID + "|" + p.ItemID + "|" + p.Kind, "delta"
+		return deltaKey{ev.Type, p.TurnID, p.ItemID, p.Kind}, "delta", p.Delta, p.Text, true
 	case "agent.thinking":
-		return "th|" + p.TurnID, "delta"
-	case "tool.output":
-		return "to|" + p.CallID + "|" + p.Stream, "chunk"
-	case "process.output":
-		return "po|" + p.CallID + "|" + p.Stream, "chunk"
+		return deltaKey{ev.Type, p.TurnID, "", ""}, "delta", p.Delta, p.Text, true
+	default: // tool.output, process.output
+		return deltaKey{ev.Type, p.CallID, p.Stream, ""}, "chunk", p.Chunk, "", true
 	}
-	return "", ""
+}
+
+// deltaRun is a merge in progress: the text of the deltas merged into
+// the batch's last event.
+type deltaRun struct {
+	active bool
+	key    deltaKey
+	field  string
+	n      int
+	text   []byte
+	// alias is the concatenated "text" field (the alias of "delta" that
+	// older daemons send), kept only when one of the deltas had one.
+	alias    []byte
+	aliasSet bool
 }
 
 // appendEphemeral appends ev, merging it into the previous event when both
 // are deltas of the same stream (order is preserved: only adjacent events
-// merge).
+// merge). Each payload is decoded once, into a struct.
 func (b *batch) appendEphemeral(ev state.Event) {
 	b.bytes += len(ev.Payload)
-	key, field := coalesceKey(ev)
-	if key != "" && len(b.events) > 0 {
-		last := &b.events[len(b.events)-1]
-		if last.Type == ev.Type {
-			if lk, _ := coalesceKey(*last); lk == key {
-				if merged, ok := mergeField(last.Payload, ev.Payload, field); ok {
-					last.Payload = merged
-					last.Received = ev.Received
-					return
+	key, field, text, alias, ok := deltaOf(ev)
+	if ok && b.run.active && b.run.key == key && len(b.events) > 0 {
+		r := &b.run
+		r.text = append(r.text, text...)
+		if field == "delta" {
+			r.alias = append(r.alias, alias...)
+			r.aliasSet = r.aliasSet || alias != ""
+		}
+		r.n++
+		b.events[len(b.events)-1].Received = ev.Received
+		return
+	}
+	b.seal()
+	b.events = append(b.events, ev)
+	if ok {
+		b.run = deltaRun{active: true, key: key, field: field, n: 1,
+			text: append(b.run.text[:0], text...), alias: append(b.run.alias[:0], alias...), aliasSet: alias != ""}
+	}
+}
+
+// seal ends the merge in progress: the last event gets one payload
+// carrying the merged text (its other fields are the first delta's).
+func (b *batch) seal() {
+	r := &b.run
+	if !r.active {
+		return
+	}
+	r.active = false
+	if r.n < 2 || len(b.events) == 0 {
+		return
+	}
+	last := &b.events[len(b.events)-1]
+	var alias *string
+	if r.field == "delta" && r.aliasSet {
+		a := string(r.alias)
+		alias = &a
+	}
+	last.Payload = setStringMembers(last.Payload, r.field, string(r.text), alias)
+}
+
+// setStringMembers returns the JSON object obj with the member field
+// set to value and, when alias is not nil, the member "text" set to
+// *alias; every other member is kept as it is. obj was decoded
+// successfully before (deltaOf), so it is a valid object.
+func setStringMembers(obj []byte, field, value string, alias *string) json.RawMessage {
+	out := make([]byte, 0, len(obj)+len(value)+len(field)+8)
+	out = append(out, '{')
+	members := 0
+	i := skipSpace(obj, 0)
+	if i < len(obj) && obj[i] == '{' {
+		i++
+		for {
+			i = skipSpace(obj, i)
+			if i >= len(obj) || obj[i] == '}' {
+				break
+			}
+			start := i
+			kEnd := skipString(obj, i)
+			name := memberName(obj[start:kEnd])
+			i = skipSpace(obj, kEnd)
+			i = skipSpace(obj, i+1) // the colon
+			i = skipValue(obj, i)
+			if name != field && (alias == nil || name != "text") {
+				if members > 0 {
+					out = append(out, ',')
 				}
+				out = append(out, obj[start:i]...)
+				members++
+			}
+			i = skipSpace(obj, i)
+			if i < len(obj) && obj[i] == ',' {
+				i++
 			}
 		}
 	}
-	b.events = append(b.events, ev)
+	add := func(k, v string) {
+		if members > 0 {
+			out = append(out, ',')
+		}
+		kq, _ := json.Marshal(k)
+		vq, _ := json.Marshal(v)
+		out = append(out, kq...)
+		out = append(out, ':')
+		out = append(out, vq...)
+		members++
+	}
+	add(field, value)
+	if alias != nil {
+		add("text", *alias)
+	}
+	return append(out, '}')
 }
 
-func mergeField(a, b json.RawMessage, field string) (json.RawMessage, bool) {
-	var ma, mb map[string]any
-	if json.Unmarshal(a, &ma) != nil || json.Unmarshal(b, &mb) != nil {
-		return nil, false
+func skipSpace(b []byte, i int) int {
+	for i < len(b) && (b[i] == ' ' || b[i] == '\t' || b[i] == '\n' || b[i] == '\r') {
+		i++
 	}
-	alt := "text"
-	sa, _ := ma[field].(string)
-	sb, _ := mb[field].(string)
-	if field == "delta" {
-		ta, _ := ma[alt].(string)
-		tb, _ := mb[alt].(string)
-		if ta != "" || tb != "" {
-			ma[alt] = ta + tb
+	return i
+}
+
+// skipString returns the index after the JSON string starting at i.
+func skipString(b []byte, i int) int {
+	for i++; i < len(b); i++ {
+		switch b[i] {
+		case '\\':
+			i++
+		case '"':
+			return i + 1
 		}
 	}
-	ma[field] = sa + sb
-	out, err := json.Marshal(ma)
-	if err != nil {
-		return nil, false
+	return i
+}
+
+// skipValue returns the index after the JSON value starting at i.
+func skipValue(b []byte, i int) int {
+	if i >= len(b) {
+		return i
 	}
-	return out, true
+	switch b[i] {
+	case '"':
+		return skipString(b, i)
+	case '{', '[':
+		depth := 0
+		for i < len(b) {
+			switch b[i] {
+			case '"':
+				i = skipString(b, i)
+				continue
+			case '{', '[':
+				depth++
+			case '}', ']':
+				depth--
+				if depth == 0 {
+					return i + 1
+				}
+			}
+			i++
+		}
+		return i
+	default: // number, true, false, null
+		for i < len(b) && b[i] != ',' && b[i] != '}' && b[i] != ']' && b[i] != ' ' && b[i] != '\t' && b[i] != '\n' && b[i] != '\r' {
+			i++
+		}
+		return i
+	}
+}
+
+// memberName is the name of a member from its quoted key.
+func memberName(q []byte) string {
+	if len(q) >= 2 && bytes.IndexByte(q, '\\') < 0 {
+		return string(q[1 : len(q)-1])
+	}
+	var s string
+	_ = json.Unmarshal(q, &s)
+	return s
 }

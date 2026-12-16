@@ -28,7 +28,9 @@ type Options struct {
 	Heartbeat time.Duration
 	// Backoff overrides the reconnect schedule (tests).
 	Backoff func(attempt int) time.Duration
-	// Coalesce is the delta coalescing window (default 16ms).
+	// Coalesce is the longest an event batch is held while events keep
+	// arriving (default 16ms); a batch is sent as soon as the stream has
+	// nothing more queued.
 	Coalesce time.Duration
 	// Quiet is how long a lost connection is retried quietly before the
 	// link reports it (ConnReconnecting): a daemon restart closes every
