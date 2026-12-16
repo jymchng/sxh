@@ -26,6 +26,9 @@ func init() {
 // sessionPrompts returns the attached session's user prompts (from any
 // client) for history browsing and Ctrl+R (COMP-05/06).
 func (m *Model) sessionPrompts() []composer.HistoryEntry {
+	if m.s.HasOlder() {
+		histUI(m).want = true // the older prompts come next (PERF-HIST-06)
+	}
 	var out []composer.HistoryEntry
 	for _, it := range m.s.Items() {
 		if it.Type != state.ItemUser {

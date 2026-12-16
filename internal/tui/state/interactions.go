@@ -203,6 +203,42 @@ func init() {
 	}
 	Register("plan.updated", reducePlanUpdated)
 	RegisterLoadHook(loadInteractions)
+	RegisterPrependHook(prependInteractions)
+}
+
+// prependInteractions adds the interactions of a page of older items
+// before those known (a known one is newer and stays); the plan path
+// of an older plan applies only when none is known.
+func prependInteractions(s *Session, p Page) {
+	set := interactions(s)
+	known := PlanFileOf(s).Path != ""
+	items := append([]Item(nil), p.Items...)
+	sort.SliceStable(items, func(i, j int) bool { return items[i].Seq < items[j].Seq })
+	var front []string
+	for i := range items {
+		it := &items[i]
+		if it.Type != ItemQuestion && it.Type != ItemPlan && it.Type != ItemElicitation {
+			continue
+		}
+		in := interactionFromItem(it)
+		if in == nil {
+			continue
+		}
+		if _, ok := set.byID[in.ID]; ok {
+			continue
+		}
+		in.Rev = s.nextRev()
+		set.byID[in.ID] = in
+		front = append(front, in.ID)
+		if in.Kind == KindPlan && !known {
+			if _, path := in.Plan(); path != "" {
+				SetPlanPath(s, path)
+			}
+		}
+	}
+	if len(front) > 0 {
+		set.order = append(front, set.order...)
+	}
 }
 
 type interactionPayload struct {

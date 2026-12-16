@@ -74,3 +74,27 @@ func goalRunStart(s *state.Session, t *state.Turn) *time.Time {
 	}
 	return start
 }
+
+// GoalRunUnloaded reports whether the run of goal continuations that
+// ends with the session's last turn reaches back past the loaded turns
+// (PERF-HIST-05): its summary row's duration counts from the run's first
+// turn, so the app reads the older history.
+func GoalRunUnloaded(s *state.Session) bool {
+	if s == nil || !s.HasOlder() {
+		return false
+	}
+	ts := s.Turns()
+	if len(ts) == 0 {
+		return false
+	}
+	t := ts[len(ts)-1]
+	if t.StartedAt == nil || t.Metadata["trigger"] != "goal_continue" {
+		return false
+	}
+	for j := len(ts) - 2; j >= 0; j-- {
+		if p := ts[j]; p.StartedAt == nil || !goalContinues(s, p) {
+			return false
+		}
+	}
+	return true
+}

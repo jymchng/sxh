@@ -264,6 +264,11 @@ func (m *Model) recapFire() tea.Cmd {
 	if at.IsZero() || m.now.Before(at) {
 		return nil
 	}
+	if _, known := recapDueKnown(m.s); !known {
+		// The prompts that decide are older than the loaded items: read
+		// them first (PERF-HIST-06), then decide.
+		return m.whenHistory(func(m *Model) tea.Cmd { return m.recapFire() })
+	}
 	st.armed = false
 	if m.now.Sub(st.lastTurnEnd) > recapCacheTTL*9/10 || st.failures >= recapFailures ||
 		m.comp.Value() != "" || !recapDue(m.s) {
@@ -293,6 +298,16 @@ func (m *Model) recapFire() tea.Cmd {
 
 // recapDue: enough prompts since the start, or since the last recap.
 func recapDue(s *state.Session) bool {
+	due, _ := recapDueKnown(s)
+	return due
+}
+
+// recapDueKnown is recapDue and whether the loaded items decide it
+// (PERF-HIST-05): with older items not loaded and no recap among the
+// loaded ones, enough prompts loaded is enough (the older ones only add
+// prompts, or hold the last recap, before all of these); fewer need the
+// older items.
+func recapDueKnown(s *state.Session) (due, known bool) {
 	prompts, since, recapped := 0, 0, false
 	for _, it := range s.Items() {
 		switch {
@@ -303,13 +318,19 @@ func recapDue(s *state.Session) bool {
 			recapped, since = true, 0
 		}
 	}
-	if prompts < recapPrompts {
-		return false
-	}
 	if items := s.Items(); len(items) > 0 && isRecap(items[len(items)-1]) {
-		return false
+		return false, true
 	}
-	return !recapped || since >= recapPromptsBy
+	if s.HasOlder() && !recapped {
+		if since >= max(recapPrompts, recapPromptsBy) {
+			return true, true
+		}
+		return false, false
+	}
+	if prompts < recapPrompts {
+		return false, true
+	}
+	return !recapped || since >= recapPromptsBy, true
 }
 
 func isRecap(it *state.Item) bool {

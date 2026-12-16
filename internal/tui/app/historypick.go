@@ -39,6 +39,11 @@ func (m *Model) openHistoryPicker() tea.Cmd {
 	if m.comp.Disabled() != "" || m.dlg.Get(historypick.ID) != nil {
 		return nil
 	}
+	if m.s.HasOlder() {
+		// The session's prompts from every client: the older items are
+		// read first (PERF-HIST-06).
+		return m.whenHistory(func(m *Model) tea.Cmd { return m.openHistoryPicker() })
+	}
 	m.comp.CloseMenu()
 	load := func(scope string) ([]historypick.Item, bool) {
 		entries, failed := m.comp.PromptHistory(pickScopes[scope])

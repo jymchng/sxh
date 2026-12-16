@@ -122,10 +122,13 @@ func (s *Session) Prepend(p Page, gen int64) (Change, bool) {
 			s.putApproval(&a)
 		}
 	}
+	for _, fn := range prependHooks {
+		fn(s, p)
+	}
 	s.setOlder(p.HasMore, p.FirstSeq)
 	s.nextRev()
 	s.resetJournal() // items came in front: readers start over
-	return Change{Turns: true, Approvals: true, Restructured: true}, true
+	return Change{Turns: true, Approvals: true, Restructured: true, Prepended: true}, true
 }
 
 // Export is the mirror as a snapshot: the session, its items, turns
@@ -150,4 +153,19 @@ func (s *Session) Export() Snapshot {
 		snap.Workers = append(snap.Workers, *w)
 	}
 	return snap
+}
+
+// PrependHook runs after a page of older items is put in front, so an
+// extension that seeds its data from a snapshot's items (a LoadHook)
+// takes the older ones too; what it holds is newer and wins.
+type PrependHook func(s *Session, p Page)
+
+var prependHooks []PrependHook
+
+// RegisterPrependHook adds a hook run after every Prepend. Call from
+// init().
+func RegisterPrependHook(fn PrependHook) {
+	regMu.Lock()
+	defer regMu.Unlock()
+	prependHooks = append(prependHooks, fn)
 }

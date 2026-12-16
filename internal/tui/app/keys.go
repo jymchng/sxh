@@ -279,8 +279,8 @@ func (m *Model) handlePaste(text string) tea.Cmd {
 		}
 		return nil
 	}
-	if m.pasteImagePath(text) {
-		return nil // the path of an image file: an [Image #N] chip
+	if ok, cmd := m.pasteImagePath(text); ok {
+		return cmd // the path of an image file: an [Image #N] chip
 	}
 	return m.compResult(m.comp.HandlePaste(text))
 }

@@ -99,6 +99,11 @@ func (m *Model) readImage(question string) tea.Cmd {
 
 // imagePasted puts a read image in the draft, or says why there is none.
 func (m *Model) imagePasted(msg imagePasteMsg) tea.Cmd {
+	if msg.err == nil && m.s.HasOlder() {
+		// The image's number follows the session's highest one: the
+		// older prompts are read first (PERF-HIST-06).
+		return m.whenHistory(func(m *Model) tea.Cmd { return m.imagePasted(msg) })
+	}
 	var missing missingToolError
 	switch {
 	case errors.As(msg.err, &missing):
@@ -197,20 +202,27 @@ func pastedImagePath(text string) string {
 // pasteImagePath handles a paste that is the path of an image file: the
 // image joins the draft as a chip. false leaves the paste to the
 // composer (not a path, no such file, not an image).
-func (m *Model) pasteImagePath(text string) bool {
+func (m *Model) pasteImagePath(text string) (bool, tea.Cmd) {
 	if !m.gate(string(daemonlink.GateImageInput)) || m.comp.Disabled() != "" {
-		return false
+		return false, nil
 	}
 	p := pastedImagePath(text)
 	if p == "" {
-		return false
+		return false, nil
 	}
 	st, err := os.Stat(p)
 	if err != nil || st.IsDir() || st.Size() > imageReadLimit {
-		return false
+		return false, nil
 	}
 	data, err := os.ReadFile(p)
-	return err == nil && m.addImage(data)
+	if err != nil || imageMediaType(data) == "" {
+		return false, nil
+	}
+	if m.s.HasOlder() {
+		// Numbered after the older prompts' images (PERF-HIST-06).
+		return true, m.whenHistory(func(m *Model) tea.Cmd { m.addImage(data); return nil })
+	}
+	return m.addImage(data), nil
 }
 
 // rememberImages keeps the images of a prompt until it is sent.

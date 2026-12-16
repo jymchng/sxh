@@ -241,7 +241,10 @@ func New() *Model {
 // not following, new durable items are counted for the pill. A Reset
 // (Load) drops every cached render.
 func (m *Model) Sync(s *state.Session, ch state.Change) {
-	if ch.Reset || s != m.s {
+	if ch.Reset || ch.Prepended || s != m.s {
+		// A page of older items may change what a loaded block reads
+		// as the session's first (firstUserItem, firstBashEditDiff):
+		// the renders are drawn again (only those on screen, lazily).
 		clear(m.cache)
 	}
 	if m.noGrowth && m.follow && m.built && m.h > 0 && !ch.Reset && s == m.s &&

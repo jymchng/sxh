@@ -7,6 +7,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/transcript"
 )
 
 // Older history in pages (PERF-HIST-05, -06, PERF-TUI-19). An attach
@@ -50,6 +51,10 @@ type historyState struct {
 	failed bool
 	// pages counts the pages applied (tests).
 	pages int
+	// want: a reader outside Update (the composer's prompt history)
+	// read the loaded items while older ones were not loaded; the rest
+	// is read after this Update.
+	want bool
 }
 
 // histUI is the paging state of the current session (a new session
@@ -84,6 +89,10 @@ func (m *Model) pageOlderIfNear() tea.Cmd {
 		return nil
 	}
 	st := histUI(m)
+	if st.want {
+		st.want = false
+		return m.whenHistory(func(*Model) tea.Cmd { return nil })
+	}
 	if st.inflight || st.failed {
 		return nil
 	}
@@ -174,6 +183,14 @@ func loadAllHistory(ctx context.Context, link daemonlink.Link, s *state.Session)
 }
 
 func init() {
+	// A goal run older than the loaded turns: its summary row counts
+	// from its first turn (transcript.GoalRunUnloaded).
+	RegisterAttachHook(func(m *Model) tea.Cmd {
+		if transcript.GoalRunUnloaded(m.s) {
+			return m.whenHistory(func(*Model) tea.Cmd { return nil })
+		}
+		return nil
+	})
 	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
 		if _, ok := msg.(historyPageMsg); !ok {
 			return nil
