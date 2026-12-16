@@ -69,11 +69,6 @@ func (m *Model) rebuild() {
 		for _, c := range cps {
 			m.cps = append(m.cps, checkpoint{item: c.item, blk: base + c.blk})
 		}
-		for i, it := range items {
-			if _, ok := m.turnFirst[it.TurnID]; !ok && it.TurnID != "" {
-				m.turnFirst[it.TurnID] = i
-			}
-		}
 	}
 	m.finish(0, true)
 }
@@ -247,7 +242,17 @@ func (m *Model) splice(items []*state.Item, k int) bool {
 // false when a group could join the block before the cut.
 func (m *Model) deriveTail(items []*state.Item, k int, active *state.Turn) bool {
 	c := m.cps[k]
-	blocks, cps := m.derive(items[:len(items):len(items)], c.item, active, nil)
+	// The turns of the tail are derived again: their first items too.
+	prev := "\x00"
+	for i := c.item; i < len(items); i++ {
+		if tid := items[i].TurnID; tid != prev {
+			prev = tid
+			if f, ok := m.turnFirst[tid]; ok && f >= c.item {
+				delete(m.turnFirst, tid)
+			}
+		}
+	}
+	blocks, cps := m.derive(items, c.item, active, nil)
 	if !m.cutSafe(c.blk, blocks) {
 		return false
 	}
@@ -258,20 +263,6 @@ func (m *Model) deriveTail(items []*state.Item, k int, active *state.Turn) bool 
 	m.cps = m.cps[:k]
 	for _, x := range cps {
 		m.cps = append(m.cps, checkpoint{item: x.item, blk: c.blk + x.blk})
-	}
-	for i := c.item; i < len(items); i++ {
-		if tid := items[i].TurnID; tid != "" {
-			if f, ok := m.turnFirst[tid]; ok && f >= c.item {
-				delete(m.turnFirst, tid)
-			}
-		}
-	}
-	for i := c.item; i < len(items); i++ {
-		if tid := items[i].TurnID; tid != "" {
-			if _, ok := m.turnFirst[tid]; !ok {
-				m.turnFirst[tid] = i
-			}
-		}
 	}
 	m.finish(c.blk, false)
 	return true
@@ -306,8 +297,19 @@ func (m *Model) finish(from int, all bool) {
 		n := sort.SearchInts(m.open, from)
 		m.open = m.open[:n]
 	}
+	tid, ended := "\x00", false
 	for i := from; i < len(m.all); i++ {
-		m.noteBlock(i)
+		b := &m.all[i]
+		m.index[b.key] = i
+		if b.kind != blockItem && b.kind != blockGroup {
+			continue
+		}
+		if b.turnID != tid {
+			tid, ended = b.turnID, m.turnEnded(b.turnID)
+		}
+		if !ended {
+			m.open = append(m.open, i)
+		}
 	}
 	m.view()
 }
@@ -335,13 +337,6 @@ func equalInts(a, b []int) bool {
 		}
 	}
 	return true
-}
-
-func (m *Model) noteBlock(i int) {
-	m.index[m.all[i].key] = i
-	if m.isOpen(&m.all[i]) {
-		m.open = append(m.open, i)
-	}
 }
 
 // isOpen reports an item or group block whose turn has not ended
@@ -382,9 +377,52 @@ func (m *Model) derive(items []*state.Item, from int, active *state.Turn, lead [
 	return m.deriveRange(items, from, len(items), active, lead)
 }
 
+// turnInfo is what deriveRange knows of a turn of its range: its last
+// item, its newest item revision and whether it has a durable reasoning
+// item.
+type turnInfo struct {
+	last      int
+	rev       int64
+	persisted bool
+}
+
+// turnInfos indexes the turns of a range; a turn's items are almost
+// always consecutive, so the map is read once per run of a turn.
+type turnInfos struct {
+	idx  map[string]int
+	list []turnInfo
+	tid  string // the turn of the last lookup
+	i    int
+}
+
+func (t *turnInfos) reset() {
+	if t.idx == nil {
+		t.idx = map[string]int{}
+	}
+	clear(t.idx)
+	t.list = t.list[:0]
+	t.tid, t.i = "", -1
+}
+
+// get returns the turn's record, adding it (new reports that).
+func (t *turnInfos) get(tid string) (ti *turnInfo, added bool) {
+	if t.i >= 0 && t.tid == tid {
+		return &t.list[t.i], false
+	}
+	i, ok := t.idx[tid]
+	if !ok {
+		i = len(t.list)
+		t.list = append(t.list, turnInfo{last: -1})
+		t.idx[tid] = i
+	}
+	t.tid, t.i = tid, i
+	return &t.list[i], !ok
+}
+
 // deriveRange returns the blocks of items[from:to] and the segments they
-// start. With to == len(items) the live stream of the running turn comes
-// at the end (active: the running turn); lead blocks come first.
+// start, and records the first item of each turn that has none yet.
+// With to == len(items) the live stream of the running turn comes at the
+// end (active: the running turn); lead blocks come first.
 func (m *Model) deriveRange(items []*state.Item, from, to int, active *state.Turn, lead []block) ([]block, []checkpoint) {
 	s := m.s
 	m.derived += to - from
@@ -392,15 +430,22 @@ func (m *Model) deriveRange(items []*state.Item, from, to int, active *state.Tur
 	if !end {
 		active = nil
 	}
-	last := make(map[string]int, 8)
-	persisted := map[string]bool{}
+	infos := &m.infos
+	infos.reset()
 	for i := from; i < to; i++ {
 		it := items[i]
-		if it.TurnID != "" {
-			last[it.TurnID] = i
+		ti, added := infos.get(it.TurnID)
+		if added && it.TurnID != "" {
+			if _, ok := m.turnFirst[it.TurnID]; !ok {
+				m.turnFirst[it.TurnID] = i
+			}
 		}
+		if it.TurnID != "" {
+			ti.last = i
+		}
+		ti.rev = max(ti.rev, it.Rev)
 		if it.Type == state.ItemReasoning {
-			persisted[it.TurnID] = true
+			ti.persisted = true
 		}
 	}
 	// Observed reasoning is placed after the item it followed, unless the
@@ -408,27 +453,38 @@ func (m *Model) deriveRange(items []*state.Item, from, to int, active *state.Tur
 	// replaces what was streamed). A segment is anchored to an item of
 	// its own turn or to the turn ("turn:<id>"), so only the turns of the
 	// range (and the running one) place any here.
-	after := map[string][]*thought{}
+	var after map[string][]*thought
 	addThoughts := func(tid string) {
-		if persisted[tid] {
+		list := m.thoughts[tid]
+		if len(list) == 0 {
 			return
 		}
-		for _, t := range m.thoughts[tid] {
+		if i, ok := infos.idx[tid]; ok && infos.list[i].persisted {
+			return
+		}
+		if after == nil {
+			after = map[string][]*thought{}
+		}
+		for _, t := range list {
 			after[t.afterID] = append(after[t.afterID], t)
 		}
 	}
-	for tid := range last {
-		addThoughts(tid)
-	}
-	if active != nil {
-		if _, ok := last[active.ID]; !ok {
-			addThoughts(active.ID)
+	if len(m.thoughts) > 0 {
+		for tid := range infos.idx {
+			if tid != "" {
+				addThoughts(tid)
+			}
+		}
+		if active != nil {
+			if _, ok := infos.idx[active.ID]; !ok {
+				addThoughts(active.ID)
+			}
 		}
 	}
-	raw := append([]block(nil), lead...)
+	raw := m.raw[:0]
+	raw = append(raw, lead...)
 	type cut struct{ item, fi int }
-	cuts := []cut{{from, 0}}
-	turnRev := make(map[string]int64, 8)
+	cuts := append(m.cuts[:0], cut{from, 0})
 	streamed := false
 	// The running turn's live output comes under the records that
 	// landed while it ran (the notice of /permissions closed mid-turn,
@@ -441,49 +497,52 @@ func (m *Model) deriveRange(items []*state.Item, from, to int, active *state.Tur
 			pendingStream = false
 		}
 	}
+	thoughts := func(key string) {
+		for _, t := range after[key] {
+			raw = append(raw, block{key: t.key, kind: blockThought, thought: t, turnID: t.turnID})
+		}
+		delete(after, key)
+	}
 	maxLast := -1
 	for i := from; i < to; i++ {
 		it := items[i]
-		if it.TurnID != "" {
+		tid := it.TurnID
+		if tid != "" {
 			flushStream()
 		}
-		if i > from && maxLast < i && !streamed && it.TurnID != items[i-1].TurnID {
+		if i > from && maxLast < i && !streamed && tid != items[i-1].TurnID {
 			// No turn spans this cut and the running turn has not begun:
 			// a segment starts here.
 			cuts = append(cuts, cut{i, len(raw)})
 		}
-		if it.TurnID != "" {
-			maxLast = max(maxLast, last[it.TurnID])
-		}
-		if it.Rev > turnRev[it.TurnID] {
-			turnRev[it.TurnID] = it.Rev
+		ti, _ := infos.get(tid)
+		if tid != "" {
+			maxLast = max(maxLast, ti.last)
 		}
 		if m.ownBlock(it) && !hiddenToolCall(m.s, it, m.detailed) {
-			raw = append(raw, block{key: it.ID, kind: blockItem, item: it, turnID: it.TurnID})
+			raw = append(raw, block{key: it.ID, kind: blockItem, item: it, turnID: tid})
 		}
-		if it.TurnID != "" && it.Type == state.ItemUser {
-			// Thoughts of a turn that had no item when they began
-			// follow its prompt.
-			for _, t := range after["turn:"+it.TurnID] {
+		if after != nil {
+			if tid != "" && it.Type == state.ItemUser {
+				// Thoughts of a turn that had no item when they began
+				// follow its prompt.
+				thoughts("turn:" + tid)
+			}
+			for _, t := range after[it.ID] {
 				raw = append(raw, block{key: t.key, kind: blockThought, thought: t, turnID: t.turnID})
 			}
-			delete(after, "turn:"+it.TurnID)
 		}
-		for _, t := range after[it.ID] {
-			raw = append(raw, block{key: t.key, kind: blockThought, thought: t, turnID: t.turnID})
-		}
-		if it.TurnID == "" || last[it.TurnID] != i {
+		if tid == "" || ti.last != i {
 			continue
 		}
-		if t := s.Turn(it.TurnID); t != nil && (state.IsTerminalTurn(t.Status) || t.Status == state.TurnInterrupted) {
-			raw = append(raw, block{key: "summary:" + t.ID, kind: blockSummary, turnID: t.ID, rev: max(t.Rev, turnRev[t.ID])})
+		if t := s.Turn(tid); t != nil && (state.IsTerminalTurn(t.Status) || t.Status == state.TurnInterrupted) {
+			raw = append(raw, block{key: "summary:" + t.ID, kind: blockSummary, turnID: t.ID, rev: max(t.Rev, ti.rev)})
 		}
-		for _, t := range after["turn:"+it.TurnID] {
+		if after != nil {
 			// The turn's prompt is not in the list: at its end.
-			raw = append(raw, block{key: t.key, kind: blockThought, thought: t, turnID: t.turnID})
+			thoughts("turn:" + tid)
 		}
-		delete(after, "turn:"+it.TurnID)
-		if active != nil && active.ID == it.TurnID {
+		if active != nil && active.ID == tid {
 			pendingStream, streamed = true, true
 		}
 	}
@@ -495,8 +554,8 @@ func (m *Model) deriveRange(items []*state.Item, from, to int, active *state.Tur
 	if end {
 		flushStream()
 		if active != nil && !streamed {
-			for _, t := range after["turn:"+active.ID] {
-				raw = append(raw, block{key: t.key, kind: blockThought, thought: t, turnID: t.turnID})
+			if after != nil {
+				thoughts("turn:" + active.ID)
 			}
 			raw = append(raw, block{key: "stream:" + active.ID, kind: blockStream, turnID: active.ID})
 		}
@@ -505,7 +564,7 @@ func (m *Model) deriveRange(items []*state.Item, from, to int, active *state.Tur
 		// The chat view's filter, with the cuts moved to the blocks kept.
 		keep := chatKeep(raw)
 		pos := make([]int, len(raw)+1) // blocks kept before raw[i]
-		kept := raw[:0:0]
+		kept := raw[:0]
 		for i := range raw {
 			pos[i] = len(kept)
 			if keep[i] {
@@ -533,11 +592,12 @@ func (m *Model) deriveRange(items []*state.Item, from, to int, active *state.Tur
 		if j < len(cuts) {
 			stop = cuts[j].fi
 		}
-		blk := len(out)
-		cps = append(cps, checkpoint{item: cuts[k].item, blk: blk})
-		out = append(out, m.groupBlocks(raw[start:stop])...)
+		cps = append(cps, checkpoint{item: cuts[k].item, blk: len(out)})
+		out = m.groupInto(out, raw[start:stop])
 		k = j
 	}
+	m.raw, m.cuts = raw[:0], cuts[:0]
+	clear(raw) // drop the item pointers the scratch held
 	return out, cps
 }
 

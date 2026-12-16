@@ -106,6 +106,10 @@ type Model struct {
 	activeID  string
 	lead      bool
 	dirty     []int
+	// scratch of deriveRange
+	infos turnInfos
+	raw   []block
+	cuts  []struct{ item, fi int }
 
 	follow bool
 	// noGrowth: autoScrollEnabled false (Claude Code's followGrowth

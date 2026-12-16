@@ -324,8 +324,10 @@ func (m *Model) memberKind(b *block) groupKind {
 // groupBlocks folds runs of groupable blocks of one turn into group
 // blocks. Runs of a single reasoning item stay as they are (the plain
 // reasoning row says the same thing).
-func (m *Model) groupBlocks(in []block) []block {
-	out := in[:0:0]
+func (m *Model) groupBlocks(in []block) []block { return m.groupInto(in[:0:0], in) }
+
+// groupInto is groupBlocks appending to out.
+func (m *Model) groupInto(out, in []block) []block {
 	for i := 0; i < len(in); {
 		if isAgentCall(&in[i]) {
 			// Claude Code's spawn block: two or more Agent calls in a row.
