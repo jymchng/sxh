@@ -114,6 +114,14 @@ Acceptance for every workstream: code + tests merged, `gofmt`, `go vet`,
 methods/events, capabilities advertised, traceability rows reported with
 implementation file and test names.
 
+### Performance overhaul, phase 2 (OWN-073/074, docs/perf/overhaul-plan.md phase 2)
+
+| Stream | Requirements | Owns |
+|---|---|---|
+| P2-TUI | PERF-TUI-13, -14 (O-TUI-1: app-side dirty flag), -16, -17, -18 | `internal/tui/transcript`, `internal/tui/state`, `internal/tui/app`, `internal/tui/composer` |
+| P2-WIRE | PERF-WIRE-13, -14, -16; PERF-HIST-01..03 | starts after P1-STATE2 lands: `internal/runtime/agent` (publish merge), `internal/server`, `pkg/client`, `internal/history` |
+| P2-HIST | PERF-TUI-19; PERF-HIST-04..08 (TUI side) | after P2-WIRE's paging API: `internal/tui/daemonlink`, the transcript's unloaded-history model |
+
 ### Performance overhaul, phase 1 (OWN-072, docs/perf/overhaul-plan.md phase 1)
 
 O-DMN-1: writes stay immediate (PERF-DMN-13 dropped; PERF-DMN-14 without debounce).
