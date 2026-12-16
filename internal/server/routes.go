@@ -45,8 +45,14 @@ type RouteSpec struct {
 	// dispatch), for slow methods that must not stall the connection
 	// (model calls). Its response may overtake earlier requests'.
 	Concurrent bool
-	// Timeout bounds a Concurrent handler (0 = DefaultConcurrentTimeout);
-	// it is also cancelled when the connection closes.
+	// ReadOnly marks a handler that only reads: on a streaming
+	// connection it runs on the read lane (see LaneRead), beside the
+	// connection's ordered requests. The routes the TUI waits on are
+	// listed in concurrentReads (lanes.go).
+	ReadOnly bool
+	// Timeout bounds a Concurrent handler (0 = DefaultConcurrentTimeout)
+	// or a ReadOnly one (0 = DefaultRequestTimeout); it is also
+	// cancelled when the connection closes.
 	Timeout time.Duration
 	Handler methods.Handler
 }
@@ -155,6 +161,9 @@ func (s *Server) buildRoutes() {
 			}
 			if spec.Role == "" {
 				spec.Role = attachment.Observer
+			}
+			if concurrentReads[spec.Method] && !spec.Concurrent {
+				spec.ReadOnly = true
 			}
 			if spec.Role != attachment.Observer && spec.Session == nil && !spec.NoAttachment {
 				panic(fmt.Sprintf("server: %s requires role %s but resolves no session", spec.Method, spec.Role))

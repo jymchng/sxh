@@ -39,6 +39,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -690,8 +691,10 @@ func BenchmarkWireDecodeDelta(b *testing.B) {
 }
 
 // BenchmarkWireCoalesce is daemonlink's batch.appendEphemeral for one
-// 16 ms window holding n consecutive deltas of one message: every merge
-// decodes both payloads into maps and re-encodes the growing result.
+// batch holding n consecutive deltas of one message, merged payload
+// built (seal) included. Before PERF-WIRE-03 every merge decoded both
+// payloads into maps and re-encoded the growing result; now each delta
+// is decoded once into a struct and its text appended to a buffer.
 func BenchmarkWireCoalesce(b *testing.B) {
 	for _, n := range []int{16, 128, 1024} {
 		b.Run(strconv.Itoa(n), func(b *testing.B) {
@@ -700,18 +703,29 @@ func BenchmarkWireCoalesce(b *testing.B) {
 				evs[i] = state.Event{Envelope: deltaEnvelope(i)}
 			}
 			b.ReportAllocs()
+			cpu := cpuNow()
 			for i := 0; i < b.N; i++ {
 				var bt batch
 				for _, ev := range evs {
 					bt.appendEphemeral(ev)
 				}
+				bt.seal()
 				if len(bt.events) != 1 {
 					b.Fatalf("merged into %d events", len(bt.events))
 				}
 			}
 			b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(b.N)/float64(n), "ns/delta")
+			b.ReportMetric(float64(cpuNow()-cpu)/float64(b.N)/float64(n), "cpu-ns/delta")
 		})
 	}
+}
+
+// cpuNow is the process CPU time (user + system): the primary measure
+// on a shared machine.
+func cpuNow() time.Duration {
+	var ru syscall.Rusage
+	_ = syscall.Getrusage(syscall.RUSAGE_SELF, &ru)
+	return time.Duration(ru.Utime.Nano() + ru.Stime.Nano())
 }
 
 // BenchmarkWireClientDoHistory compares pkg/client.Do's result decode
@@ -848,4 +862,64 @@ func TestWirePerfHandlers(t *testing.T) {
 		}
 		t.Logf("%-22s %7d B  %s", cl.method, size, durs(ds))
 	}
+}
+
+// TestWirePerfHeadOfLine measures W1 (PERF-WIRE-01): the latency of
+// runtime.health (about 1 ms alone) sent on the same SDK connection
+// while a slow read of a 5,000-item session runs (SXH_PERF_SLOW,
+// default session.context: slow on the daemon, small answer).
+func TestWirePerfHeadOfLine(t *testing.T) {
+	perfEnabled(t)
+	n := envInt("SXH_PERF_ITEMS", 5000)
+	slowMethod := os.Getenv("SXH_PERF_SLOW")
+	if slowMethod == "" {
+		slowMethod = "session.context"
+	}
+	d := daemontest.Start(t, daemontest.Options{})
+	ctx := context.Background()
+	c := d.Client(t)
+	ws := filepath.Join(d.Dir, "ws")
+	_ = os.MkdirAll(ws, 0o755)
+	s, err := c.SessionCreate(ctx, "hol", ws, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sid := s["id"].(string)
+	seedHistory(t, d, sid, n)
+	var alone, behind []time.Duration
+	for i := 0; i < 10; i++ {
+		st := time.Now()
+		if _, err := c.Health(ctx); err != nil {
+			t.Fatal(err)
+		}
+		alone = append(alone, time.Since(st))
+	}
+	var slow []time.Duration
+	for round := 0; round < 5; round++ {
+		done := make(chan time.Duration, 1)
+		go func() {
+			st := time.Now()
+			var raw json.RawMessage
+			_ = c.Do(ctx, slowMethod, map[string]any{"session_id": sid}, &raw)
+			done <- time.Since(st)
+		}()
+		time.Sleep(2 * time.Millisecond) // the slow read goes first
+	health:
+		for {
+			st := time.Now()
+			if _, err := c.Health(ctx); err != nil {
+				t.Fatal(err)
+			}
+			behind = append(behind, time.Since(st))
+			select {
+			case dd := <-done:
+				slow = append(slow, dd)
+				break health
+			default:
+			}
+		}
+	}
+	t.Logf("runtime.health alone: %s", durs(alone))
+	t.Logf("%s (%d items): %s", slowMethod, n, durs(slow))
+	t.Logf("runtime.health behind it on the same connection: %s", durs(behind))
 }

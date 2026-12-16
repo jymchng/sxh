@@ -41,7 +41,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return
 	}
-	ci := s.newConnInfo(r.Context(), "ws", clientID, role, 256)
+	ci := s.newStreamConnInfo(r.Context(), "ws", clientID, role)
 	ci.loopback = loopbackAddr(r.RemoteAddr)
 	if s.auth.Enabled() {
 		tok := BearerToken(r.Header.Get("Authorization"))
