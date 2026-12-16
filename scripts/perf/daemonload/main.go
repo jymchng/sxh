@@ -185,6 +185,7 @@ func main() {
 		live     = flag.String("live", "", "live OpenAI-compatible base URL instead of the stub (pre-request timing only)")
 		idle     = flag.Duration("idle", 0, "after the turns, measure idle CPU for this long")
 		every    = flag.Int("every", 1, "print one line every N turns")
+		wrap     = flag.String("wrap", "", "command prefix for the daemon, e.g. \"strace -f -c -o out.txt\" (CPU columns then show the wrapper)")
 	)
 	flag.Parse()
 	if *daemon == "" {
@@ -264,7 +265,8 @@ func main() {
 	cfgPath := filepath.Join(*dir, "daemon-settings.json")
 	_ = os.WriteFile(cfgPath, raw, 0o600)
 	logf, _ := os.Create(filepath.Join(*dir, "daemon.log"))
-	cmd := exec.Command(*daemon, "-settings", cfgPath)
+	argv := append(strings.Fields(*wrap), *daemon, "-settings", cfgPath)
+	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Dir = *dir
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + home, "LANG=C.UTF-8",
 		"XDG_RUNTIME_DIR=" + filepath.Join(home, ".run"), "XDG_CONFIG_HOME=" + filepath.Join(home, ".config"),
@@ -276,7 +278,20 @@ func main() {
 		panic(err)
 	}
 	pid := cmd.Process.Pid
-	defer func() { _ = cmd.Process.Signal(syscall.SIGTERM); _, _ = cmd.Process.Wait() }()
+	defer func() {
+		// A wrapper (strace) does not pass SIGTERM on: the daemon is
+		// signalled directly.
+		if b, err := os.ReadFile(fmt.Sprintf("/proc/%d/task/%d/children", pid, pid)); err == nil && *wrap != "" {
+			for _, f := range strings.Fields(string(b)) {
+				if child, err := strconv.Atoi(f); err == nil {
+					_ = syscall.Kill(child, syscall.SIGTERM)
+				}
+			}
+		} else {
+			_ = cmd.Process.Signal(syscall.SIGTERM)
+		}
+		_, _ = cmd.Process.Wait()
+	}()
 	fmt.Printf("# daemon pid %d dir %s\n", pid, *dir)
 
 	ctx := context.Background()
@@ -362,7 +377,7 @@ func main() {
 		case end = <-done:
 		case <-time.After(300 * time.Second):
 			fmt.Fprintln(os.Stderr, "turn timed out")
-			os.Exit(1)
+			return // the deferred stop ends the daemon
 		}
 		cpu1, rss := procStat(pid)
 		if q := sqlCount(*pprof); q != "" {
