@@ -103,7 +103,14 @@ func (w *inotify) add(dir string, isDir bool) bool {
 	return true
 }
 
-func (w *inotify) drain(f func(dir, name string, all bool)) {
+func (w *inotify) has(path string) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	_, ok := w.byDir[path]
+	return ok
+}
+
+func (w *inotify) drain(f func(change)) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.fd < 0 {
@@ -134,7 +141,7 @@ func (w *inotify) drain(f func(dir, name string, all bool)) {
 			off += unix.SizeofInotifyEvent + nameLen
 			switch {
 			case ev.Mask&unix.IN_Q_OVERFLOW != 0:
-				f("", "", true)
+				f(change{kind: changedAll})
 			default:
 				dir, ok := w.byWD[ev.Wd]
 				if !ok {
@@ -145,7 +152,7 @@ func (w *inotify) drain(f func(dir, name string, all bool)) {
 					// no longer stands for its name (watched again
 					// when asked about again), nor do those below it.
 					w.unwatchLocked(dir)
-					f(dir, "", false)
+					f(change{kind: changedGone, path: dir})
 					continue
 				}
 				if ev.Mask&(unix.IN_CREATE|unix.IN_DELETE|unix.IN_MOVED_FROM|unix.IN_MOVED_TO) != 0 {
@@ -154,8 +161,14 @@ func (w *inotify) drain(f func(dir, name string, all bool)) {
 					// its watches, under its new name) no longer stand
 					// for it, nor for anything below it.
 					w.unwatchLocked(filepath.Join(dir, name))
+					f(change{kind: changedEntry, path: dir, name: name})
+					continue
 				}
-				f(dir, name, false)
+				if name == "" {
+					f(change{kind: changedItself, path: dir})
+					continue
+				}
+				f(change{kind: changedContent, path: dir, name: name})
 			}
 		}
 	}
