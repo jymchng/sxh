@@ -16,3 +16,12 @@ func SetIdleClock(now func() time.Time, after func(time.Duration, func()) *time.
 }
 
 // CacheTTL exposes the main conversation's cache lifetime resolution.
+
+// SetContextPreviewFresh makes session.context build its request preview
+// anew at every call (PERF-DMN-07 equality test); the returned func
+// restores the cache.
+func SetContextPreviewFresh(v bool) func() {
+	old := contextPreviewFresh
+	contextPreviewFresh = v
+	return func() { contextPreviewFresh = old }
+}

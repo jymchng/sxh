@@ -68,6 +68,9 @@ type Module struct {
 	pre    map[string]*precomputed
 	idle   map[string]*idleTimer
 	closed bool
+	// ctxPreviews are the request previews session.context keeps
+	// (contextPreview).
+	ctxPreviews map[string]*contextEntry
 	// reqAt is the time of each session's latest model request.
 	reqAt map[string]time.Time
 	// loads is what loads with every request of each session since its

@@ -45,6 +45,16 @@ type rowCaches struct {
 
 	trust        map[string]TrustRecord // nil: not loaded
 	trustWriters int
+
+	// schedNext is the earliest time a live schedule needs attention
+	// (DueTx), valid when schedKnown; schedWriters counts open writes.
+	schedNext    int64
+	schedKnown   bool
+	schedWriters int
+
+	// histGen counts changes of conversation items other than appends
+	// (rewind, unrewind, content rewrites), at the write and at its end.
+	histGen uint64
 }
 
 func newRowCaches() *rowCaches {
@@ -131,6 +141,43 @@ func trustWrite(r Runner) func() {
 		c.gen++
 		c.mu.Unlock()
 	})
+}
+
+// scheduleWrite marks a write of the schedules table.
+func scheduleWrite(r Runner) func() {
+	return writing(r, func(c *rowCaches) {
+		c.mu.Lock()
+		c.schedWriters++
+		c.schedKnown = false
+		c.gen++
+		c.mu.Unlock()
+	}, func(c *rowCaches) {
+		c.mu.Lock()
+		c.schedWriters--
+		c.schedKnown = false
+		c.gen++
+		c.mu.Unlock()
+	})
+}
+
+// historyChange marks a change of existing conversation items.
+func historyChange(r Runner) func() {
+	bump := func(c *rowCaches) {
+		c.mu.Lock()
+		c.histGen++
+		c.mu.Unlock()
+	}
+	return writing(r, bump, bump)
+}
+
+// HistoryGeneration changes whenever existing conversation items of any
+// session change (rewind, unrewind, content rewrites) in this process:
+// with the newest item sequence, it tells whether a session's history
+// is still the one a cached computation saw (session.context).
+func (d *DB) HistoryGeneration() uint64 {
+	d.caches.mu.Lock()
+	defer d.caches.mu.Unlock()
+	return d.caches.histGen
 }
 
 func cloneSession(s *session.Session) *session.Session {

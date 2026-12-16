@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/domain/session"
+	"github.com/sxh-io/sxh/internal/scheduler"
 )
 
 // PERF-DMN-02 / PERF-DMN-05: the session-row and trust-record caches.
@@ -283,5 +285,80 @@ func TestTrustCache(t *testing.T) {
 	}
 	if n := q.count(all); n != 3 {
 		t.Fatalf("table reads = %d, want 3", n)
+	}
+}
+
+// The scheduler's due check reads nothing while no schedule is due, and
+// sees every write at once.
+func TestScheduleDueCache(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+	s := insertSession(t, db, "sched")
+	var q queryCounter
+	db.SetObserver(&q)
+	statements := func() int64 {
+		q.mu.Lock()
+		defer q.mu.Unlock()
+		var n int64
+		for _, v := range q.n {
+			n += v
+		}
+		return n
+	}
+	repo := ScheduleRepo{}
+	now := time.Now().UTC()
+	for i := 0; i < 5; i++ {
+		if due, err := repo.DueTx(ctx, db.SQL(), now); err != nil || len(due) != 0 {
+			t.Fatalf("empty: %v %v", due, err)
+		}
+	}
+	if n := statements(); n != 1 {
+		t.Fatalf("statements = %d, want 1 (the next due time, once)", n)
+	}
+	at := now.Add(time.Minute)
+	sch := &scheduler.Schedule{ID: "sch_1", SessionID: s.ID, Prompt: "p", Kind: "interval", IntervalMS: 60000,
+		NextRunAt: &at, Enabled: true, CreatedAt: now, UpdatedAt: now}
+	if err := db.WithTx(ctx, func(tx *Tx) error { return repo.InsertTx(ctx, tx, sch) }); err != nil {
+		t.Fatal(err)
+	}
+	before := statements()
+	for i := 0; i < 5; i++ {
+		if due, _ := repo.DueTx(ctx, db.SQL(), now.Add(time.Duration(i)*time.Second)); len(due) != 0 {
+			t.Fatal("not due yet")
+		}
+	}
+	if n := statements() - before; n != 1 {
+		t.Fatalf("statements = %d, want 1", n)
+	}
+	if due, _ := repo.DueTx(ctx, db.SQL(), at); len(due) != 1 || due[0].ID != "sch_1" {
+		t.Fatalf("due at its time: %v", due)
+	}
+	// An update moving it earlier is seen at once.
+	earlier := now.Add(time.Second)
+	sch.NextRunAt = &earlier
+	if err := db.WithTx(ctx, func(tx *Tx) error { return repo.UpdateTx(ctx, tx, sch) }); err != nil {
+		t.Fatal(err)
+	}
+	if due, _ := repo.DueTx(ctx, db.SQL(), earlier); len(due) != 1 {
+		t.Fatalf("after the update: %v", due)
+	}
+	// Disabled: only its expiry counts.
+	sch.Enabled = false
+	exp := now.Add(time.Hour)
+	sch.ExpiresAt = &exp
+	if err := db.WithTx(ctx, func(tx *Tx) error { return repo.UpdateTx(ctx, tx, sch) }); err != nil {
+		t.Fatal(err)
+	}
+	if due, _ := repo.DueTx(ctx, db.SQL(), earlier); len(due) != 0 {
+		t.Fatalf("disabled: %v", due)
+	}
+	if due, _ := repo.DueTx(ctx, db.SQL(), exp); len(due) != 1 {
+		t.Fatalf("expired: %v", due)
+	}
+	if err := db.WithTx(ctx, func(tx *Tx) error { return repo.DeleteTx(ctx, tx, sch.ID) }); err != nil {
+		t.Fatal(err)
+	}
+	if due, _ := repo.DueTx(ctx, db.SQL(), exp); len(due) != 0 {
+		t.Fatalf("deleted: %v", due)
 	}
 }

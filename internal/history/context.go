@@ -4,8 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"sync"
+	"time"
 
+	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
+	"github.com/sxh-io/sxh/internal/settings"
 )
 
 // Context windows. The history area looks a model's context window up in
@@ -181,7 +184,7 @@ func (m *Module) Context(ctx context.Context, sessionID string) (*ContextReport,
 	if err != nil {
 		return nil, err
 	}
-	p, err := m.svc.PreviewRequest(ctx, sessionID)
+	p, err := m.contextPreview(ctx, sess)
 	if err != nil {
 		return nil, err
 	}
@@ -222,10 +225,81 @@ func (m *Module) Context(ctx context.Context, sessionID string) (*ContextReport,
 	if n, tid, ok := m.lastRealInput(ctx, sessionID); ok {
 		rep.LastInputTokens, rep.LastInputTurnID = &n, tid
 	}
-	cur, _ := m.contextSize(ctx, sessionID)
+	cur, _ := m.contextSizeOf(sessionID, p)
 	rep.Level, rep.PercentLeft = pol.Level(cur)
 	rep.ContextTokens = cur
 	return rep, nil
+}
+
+// PERF-DMN-07: session.context built the whole next request (twice) at
+// every call. The request preview is now kept per session and reused
+// while nothing it is built from changed in the session: its row
+// (configuration, model), its visible history (the newest item, and
+// rewinds or rewritten items), its settings snapshot. A change outside
+// the session (an instructions file, a skill, an MCP server) shows at
+// the session's next change, at the latest after contextMaxAge, as the
+// estimate of the last model call updated by what was appended since.
+// The footer's level and percentage come from the same preview as
+// before (contextSizeOf), so they do not change.
+const contextMaxAge = 10 * time.Second
+
+type contextStamp struct {
+	version  int64
+	seq      int64
+	histGen  uint64
+	settings *settings.Snapshot
+}
+
+type contextEntry struct {
+	stamp contextStamp
+	at    time.Time
+	p     *agent.Preview
+}
+
+// contextPreviewFresh, when set (tests), makes every session.context
+// build its preview anew.
+var contextPreviewFresh bool
+
+func (m *Module) contextStampOf(ctx context.Context, sess *session.Session) (contextStamp, bool) {
+	gen := m.svc.DB().HistoryGeneration()
+	seq, err := m.hist.LatestVisibleSeqTx(ctx, m.svc.DB().SQL(), sess.ID)
+	if err != nil {
+		return contextStamp{}, false
+	}
+	return contextStamp{version: sess.Version, seq: seq, histGen: gen, settings: m.sessionSettings(ctx, sess.ID)}, true
+}
+
+// contextPreview returns the session's request preview for
+// session.context: the kept one while its stamp holds, else a new one.
+func (m *Module) contextPreview(ctx context.Context, sess *session.Session) (*agent.Preview, error) {
+	st, ok := m.contextStampOf(ctx, sess)
+	if ok && !contextPreviewFresh {
+		m.mu.Lock()
+		e := m.ctxPreviews[sess.ID]
+		m.mu.Unlock()
+		if e != nil && e.stamp == st && time.Since(e.at) < contextMaxAge {
+			return e.p, nil
+		}
+	}
+	at := time.Now()
+	p, err := m.svc.PreviewRequest(ctx, sess.ID)
+	if err != nil || !ok {
+		return p, err
+	}
+	// Kept only when nothing changed while it was built.
+	cur, err := m.svc.SessionGet(ctx, sess.ID)
+	if err != nil {
+		return p, nil
+	}
+	if st2, ok := m.contextStampOf(ctx, cur); ok && st2 == st {
+		m.mu.Lock()
+		if m.ctxPreviews == nil || len(m.ctxPreviews) > 256 {
+			m.ctxPreviews = map[string]*contextEntry{}
+		}
+		m.ctxPreviews[sess.ID] = &contextEntry{stamp: st, at: at, p: p}
+		m.mu.Unlock()
+	}
+	return p, nil
 }
 
 // breakdownOf attributes the estimate of a request preview.

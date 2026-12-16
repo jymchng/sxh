@@ -111,6 +111,7 @@ func (InteractionRepo) SetItemContentTx(ctx context.Context, r Runner, itemID st
 	if !json.Valid(content) {
 		return fmt.Errorf("sqlite: item content must be valid JSON")
 	}
+	defer historyChange(r)()
 	_, err := r.ExecContext(ctx, `UPDATE conversation_items SET content=? WHERE id=?`, string(content), itemID)
 	if err != nil {
 		return fmt.Errorf("sqlite: update item %s: %w", itemID, err)

@@ -42,23 +42,41 @@ func (m *Module) restoredFilesNotice(ctx context.Context, info agent.TurnInfo, a
 	if info.SessionID == "" {
 		return "", announced, nil
 	}
-	visible, err := m.hist.VisibleTx(ctx, m.svc.DB().SQL(), info.SessionID)
+	// Metadata first (PERF-DMN-04): only the compaction items, through
+	// the (session_id, type, seq) index. The view of the compactions alone
+	// orders them as the full view does (View keeps entries sorted by
+	// position and only a compaction moves), so its last entry is the
+	// latest compaction of the full view.
+	db := m.svc.DB().SQL()
+	comps, err := m.hist.VisibleOfTypesTx(ctx, db, info.SessionID, 0, string(ItemCompaction))
+	if err != nil || len(comps) == 0 {
+		return "", announced, nil
+	}
+	cview := View(comps)
+	if len(cview) == 0 || cview[len(cview)-1].ID == announced {
+		return "", announced, nil
+	}
+	latest := cview[len(cview)-1]
+	c, err := DecodeCompaction(latest)
+	if err != nil || len(c.RestoreFiles) == 0 {
+		return "", latest.ID, nil
+	}
+	// The Read calls the view keeps after it: the tool calls from its
+	// first position on, placed in the view with the compactions.
+	from := c.FromSeq
+	if from <= 0 {
+		from = 1
+	}
+	calls, err := m.hist.VisibleOfTypesTx(ctx, db, info.SessionID, from-1, string(conversation.ToolCall))
 	if err != nil {
 		return "", announced, nil
 	}
-	view := View(visible)
+	view := View(mergeBySeq(comps, calls))
 	at := -1
 	for i, it := range view {
-		if it.Type == ItemCompaction {
+		if it.ID == latest.ID {
 			at = i
 		}
-	}
-	if at < 0 || view[at].ID == announced {
-		return "", announced, nil
-	}
-	c, err := DecodeCompaction(view[at])
-	if err != nil || len(c.RestoreFiles) == 0 {
-		return "", view[at].ID, nil
 	}
 	kept := keptReads(view[at+1:], info.WorkspacePath)
 	plan, _ := m.svc.PlanFile(info.SessionID)
@@ -97,7 +115,24 @@ func (m *Module) restoredFilesNotice(ctx context.Context, info agent.TurnInfo, a
 		}
 		blocks = append(blocks, text)
 	}
-	return strings.Join(blocks, agent.SystemNoticeSeparator), view[at].ID, nil
+	return strings.Join(blocks, agent.SystemNoticeSeparator), latest.ID, nil
+}
+
+// mergeBySeq merges two item lists sorted by sequence.
+func mergeBySeq(a, b []conversation.Item) []conversation.Item {
+	out := make([]conversation.Item, 0, len(a)+len(b))
+	i, j := 0, 0
+	for i < len(a) && j < len(b) {
+		if a[i].Seq <= b[j].Seq {
+			out = append(out, a[i])
+			i++
+		} else {
+			out = append(out, b[j])
+			j++
+		}
+	}
+	out = append(out, a[i:]...)
+	return append(out, b[j:]...)
 }
 
 // keptReads are the files whose Read call items holds (absolute paths).

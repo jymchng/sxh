@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/domain/conversation"
@@ -56,6 +57,38 @@ func (HistoryRepo) ListTx(ctx context.Context, r Runner, sessionID string, after
 	return out, rows.Err()
 }
 
+// VisibleOfTypesTx returns the session's non-rewound items of the given
+// types after afterSeq (exclusive), in sequence order: what VisibleTx
+// returns, filtered, read through the (session_id, type, seq) index
+// (PERF-DMN-04, -06) instead of loading every item with its content.
+func (HistoryRepo) VisibleOfTypesTx(ctx context.Context, r Runner, sessionID string, afterSeq int64, types ...string) ([]conversation.Item, error) {
+	if len(types) == 0 {
+		return nil, nil
+	}
+	q := `SELECT ` + historyCols + ` FROM conversation_items WHERE session_id=? AND type IN (?` +
+		strings.Repeat(",?", len(types)-1) + `) AND seq>? AND rewound_at IS NULL ORDER BY seq`
+	args := make([]any, 0, len(types)+2)
+	args = append(args, sessionID)
+	for _, t := range types {
+		args = append(args, t)
+	}
+	args = append(args, afterSeq)
+	rows, err := r.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, fmt.Errorf("sqlite: list history by type: %w", err)
+	}
+	defer rows.Close()
+	var out []conversation.Item
+	for rows.Next() {
+		it, err := scanHistoryItem(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, it.Item)
+	}
+	return out, rows.Err()
+}
+
 // VisibleTx returns the session's non-rewound items in sequence order.
 func (h HistoryRepo) VisibleTx(ctx context.Context, r Runner, sessionID string) ([]conversation.Item, error) {
 	rows, err := h.ListTx(ctx, r, sessionID, 0, 0, false)
@@ -90,6 +123,7 @@ func (HistoryRepo) RewoundIDsTx(ctx context.Context, r Runner, sessionID string)
 // RewindTx soft-hides the session's visible items with seq > afterSeq and
 // returns how many rows were hidden.
 func (HistoryRepo) RewindTx(ctx context.Context, r Runner, sessionID string, afterSeq int64, rewindID string, at time.Time) (int64, error) {
+	defer historyChange(r)()
 	res, err := r.ExecContext(ctx, `UPDATE conversation_items SET rewound_at=?, rewind_id=?
 		WHERE session_id=? AND seq>? AND rewound_at IS NULL`, nano(at), rewindID, sessionID, afterSeq)
 	if err != nil {
@@ -101,6 +135,7 @@ func (HistoryRepo) RewindTx(ctx context.Context, r Runner, sessionID string, aft
 // UnrewindTx makes the items hidden by one rewind operation visible again
 // and returns how many rows were restored.
 func (HistoryRepo) UnrewindTx(ctx context.Context, r Runner, sessionID, rewindID string) (int64, error) {
+	defer historyChange(r)()
 	res, err := r.ExecContext(ctx, `UPDATE conversation_items SET rewound_at=NULL, rewind_id=''
 		WHERE session_id=? AND rewind_id=? AND rewound_at IS NOT NULL`, sessionID, rewindID)
 	if err != nil {
