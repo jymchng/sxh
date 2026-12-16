@@ -42,7 +42,25 @@ device" (which `go test` reports only as `[build failed]`).
 
 End to end (`TestPerfStreamAndType`, pty): see the table below.
 
-E2E_TABLE
+| `TestPerfStreamAndType`, 200 turns (1,000 items) | Before | After |
+|---|---|---|
+| 120x40 stream: TUI CPU for a 150-paragraph answer | 9.22 s (26% of a core), 35.5 s wall | 7.69 s (22%), 34.2 s wall |
+| 120x40 typing while streaming, first byte p50 / p95 | 94 / 224 ms | 28 / 170 ms |
+| 120x40 typing while streaming, echo p50 / p95 | 104 / 297 ms | 103 / 213 ms |
+| 120x40 idle typing, echo p50 / p95 | 81 / 202 ms | 71 / 206 ms |
+| machine baseline (33 ms ticker late by, p50 / p95) | 42-48 / 67-94 ms | 42 / 74-77 ms |
+| 250x70 stream: TUI CPU | 8.61 s (13%), 64.3 s wall | 12.17 s (20%), 60.5 s wall |
+| 250x70 typing while streaming, echo p50 / p95 | 316 / 801 ms | 212 / 712 ms |
+
+One run each on the loaded VM (load 18 to 48); the machine baseline says
+how late a bare 33 ms timer already was, so latencies within ~100 ms of
+it are the machine, not the TUI. The stream's CPU is the comparable
+number. The 250x70 runs were noisier (baseline p95 155-167 ms before) and
+disagree on CPU: at 1,000 items the per-event transcript cost was
+already small before (about 2 ms a chunk, `PerfToolOutput`), so the
+stream's CPU is dominated by the view and the terminal, which this work
+did not change; the in-process benchmarks are the measure of PERF-TUI-11
+and -12.
 
 ## What each requirement changed
 
@@ -159,11 +177,17 @@ E2E_TABLE
   (`sortItems`) on every such item: a session with one notice at the end
   paid O(n log n) per new item. Fixed (insertion in place).
 
-## Not done here
+## Not used: the daemon's tool summaries (PERF-WIRE-12)
 
-- PERF-TUI-18 (the daemon's pre-decoded `tool_name`, `call_id`,
-  `exit_code`, `memory_kind`): the decoded model has one entry point per
-  record (`state.decodeCall`, `decodeResult`) where they can fill the
-  record without decoding; the wire fields are P1-WIRE's (PERF-WIRE-12)
-  and were not on this branch's base, and the transcript needs the full
-  decode to render a call or result anyway, so nothing reads them yet.
+P1-WIRE adds `tool_name`, `call_id`, `exit_code` and `memory_kind` to
+the `item` of tool events (feature `event_tool_summary`, event records
+only, not in `conversation.get`). The TUI does not read them, by choice:
+every tool call or result the TUI keeps is rendered, and rendering needs
+the full decode (arguments, output, truncation, edit and shell data), so
+the summary would save no decode; it is now one decode per content, at
+arrival. Using them would also give two sources for the same facts
+(the daemon's `toolResultSummary` joins the memory kinds of the top and
+the output, the TUI's decode takes the first), and items loaded by
+`conversation.get` (attach, resume) never carry them. If a later need
+reads only these four facts without rendering, the place is
+`state.decodeCall` / `decodeResult`.
