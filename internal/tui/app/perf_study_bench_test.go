@@ -62,7 +62,7 @@ func BenchmarkPerfAppStreamDelta(b *testing.B) {
 			}
 			b.ReportAllocs()
 			b.ResetTimer()
-			c0 := cpuNow()
+			c0 := cpuStart()
 			for _, d := range msgs {
 				m.Update(d)
 				m.View()
@@ -83,7 +83,7 @@ func BenchmarkPerfAppStreamUpdateOnly(b *testing.B) {
 	}
 	b.ReportAllocs()
 	b.ResetTimer()
-	c0 := cpuNow()
+	c0 := cpuStart()
 	for _, d := range msgs {
 		m.Update(d)
 	}
@@ -106,7 +106,7 @@ func BenchmarkPerfAppView(b *testing.B) {
 					m.View()
 					b.ReportAllocs()
 					b.ResetTimer()
-					c0 := cpuNow()
+					c0 := cpuStart()
 					for i := 0; i < b.N; i++ {
 						m.View()
 					}
@@ -131,7 +131,7 @@ func BenchmarkPerfAppSpinnerFrame(b *testing.B) {
 			}
 			b.ReportAllocs()
 			b.ResetTimer()
-			c0 := cpuNow()
+			c0 := cpuStart()
 			for i := 0; i < b.N; i++ {
 				m.ticker.Arm(m.now, m.now.Add(time.Second))
 				m.Update(frame(m.now).(anim.FrameMsg))
@@ -161,7 +161,7 @@ func BenchmarkPerfAppKeypress(b *testing.B) {
 			}
 			b.ReportAllocs()
 			b.ResetTimer()
-			c0 := cpuNow()
+			c0 := cpuStart()
 			for i := 0; i < b.N; i++ {
 				k := tea.KeyPressMsg{Code: 'x', Text: "x"}
 				if i%2 == 1 {
@@ -186,7 +186,7 @@ func BenchmarkPerfAppSlashMenu(b *testing.B) {
 	}
 	b.ReportAllocs()
 	b.ResetTimer()
-	c0 := cpuNow()
+	c0 := cpuStart()
 	for i := 0; i < b.N; i++ {
 		k := tea.KeyPressMsg{Code: 'c', Text: "c"}
 		if i%2 == 1 {
@@ -223,7 +223,7 @@ func BenchmarkPerfAppHooks(b *testing.B) {
 	run := func(name string, call func()) {
 		b.Run(name, func(b *testing.B) {
 			b.ReportAllocs()
-			c0 := cpuNow()
+			c0 := cpuStart()
 			for i := 0; i < b.N; i++ {
 				call()
 			}

@@ -189,8 +189,7 @@ func (r *perfRun) keyLatency(n int) (firstByte, onScreen []time.Duration) {
 			case <-stop:
 				lateness <- late
 				return
-			case now := <-tk.C:
-				_ = now
+			case <-tk.C:
 				t := time.Now()
 				late = append(late, t.Sub(prev)-33*time.Millisecond)
 				prev = t

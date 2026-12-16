@@ -3,6 +3,7 @@
 package app
 
 import (
+	"runtime"
 	"syscall"
 	"time"
 )
@@ -15,4 +16,11 @@ func cpuNow() time.Duration {
 		return 0
 	}
 	return time.Duration(ru.Utime.Nano() + ru.Stime.Nano())
+}
+
+// cpuStart collects the garbage of the set-up first, so its background
+// marking is not counted in the measured CPU time, and returns cpuNow.
+func cpuStart() time.Duration {
+	runtime.GC()
+	return cpuNow()
 }

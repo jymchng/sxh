@@ -84,7 +84,7 @@ func BenchmarkPerfTranscriptViewIdle(b *testing.B) {
 				m.View(f.s, sz.w, sz.h, o)
 				b.ReportAllocs()
 				b.ResetTimer()
-				c0 := cpuNow()
+				c0 := cpuStart()
 				for i := 0; i < b.N; i++ {
 					m.View(f.s, sz.w, sz.h, o)
 				}
@@ -108,7 +108,7 @@ func BenchmarkPerfTranscriptNewItem(b *testing.B) {
 			f.startTurn("live", "go on")
 			b.ReportAllocs()
 			b.ResetTimer()
-			c0 := cpuNow()
+			c0 := cpuStart()
 			for i := 0; i < b.N; i++ {
 				f.system("live", fmt.Sprintf("note %d", i))
 				m.View(f.s, 120, 40, o)
@@ -128,7 +128,7 @@ func BenchmarkPerfTranscriptRebuild(b *testing.B) {
 			m.View(f.s, 120, 40, opts())
 			b.ReportAllocs()
 			b.ResetTimer()
-			c0 := cpuNow()
+			c0 := cpuStart()
 			for i := 0; i < b.N; i++ {
 				m.rebuild()
 			}
@@ -194,7 +194,7 @@ func BenchmarkPerfStreamLongAnswer(b *testing.B) {
 				f.startTurn("live", "explain")
 				m.View(f.s, 120, 40, o)
 				b.StartTimer()
-				c0 := cpuNow()
+				c0 := cpuStart()
 				for j, d := range deltas {
 					var start time.Time
 					if j >= len(deltas)*9/10 {
@@ -225,7 +225,7 @@ func BenchmarkPerfScroll(b *testing.B) {
 	m.View(f.s, 120, 40, o)
 	b.ReportAllocs()
 	b.ResetTimer()
-	c0 := cpuNow()
+	c0 := cpuStart()
 	for i := 0; i < b.N; i++ {
 		if i%200 < 100 {
 			m.PageUp()
@@ -248,7 +248,7 @@ func BenchmarkPerfDetailedToggle(b *testing.B) {
 	m.View(f.s, 120, 40, o)
 	b.ReportAllocs()
 	b.ResetTimer()
-	c0 := cpuNow()
+	c0 := cpuStart()
 	for i := 0; i < b.N; i++ {
 		o.Detailed = i%2 == 0
 		m.View(f.s, 120, 40, o)
@@ -269,7 +269,7 @@ func BenchmarkPerfTranscriptViewIdleBigRead(b *testing.B) {
 			m.View(f.s, 120, 40, o)
 			b.ReportAllocs()
 			b.ResetTimer()
-			c0 := cpuNow()
+			c0 := cpuStart()
 			for i := 0; i < b.N; i++ {
 				m.View(f.s, 120, 40, o)
 			}
@@ -295,7 +295,7 @@ func BenchmarkPerfSearch(b *testing.B) {
 				m.Sync(f.s, state.Change{Reset: true})
 				m.View(f.s, 120, 40, o)
 				b.StartTimer()
-				c0 := cpuNow()
+				c0 := cpuStart()
 				m.Search("zero")
 				m.View(f.s, 120, 40, o)
 				cpu += cpuNow() - c0
@@ -310,7 +310,7 @@ func BenchmarkPerfSearch(b *testing.B) {
 			m.View(f.s, 120, 40, o)
 			b.ReportAllocs()
 			b.ResetTimer()
-			c0 := cpuNow()
+			c0 := cpuStart()
 			for i := 0; i < b.N; i++ {
 				q := "zero"
 				if i%2 == 1 {
@@ -341,7 +341,7 @@ func BenchmarkPerfToolOutput(b *testing.B) {
 			m.View(f.s, 120, 40, o)
 			b.ReportAllocs()
 			b.ResetTimer()
-			c0 := cpuNow()
+			c0 := cpuStart()
 			for i := 0; i < b.N; i++ {
 				f.toolOutput("run", fmt.Sprintf("cc -c file%d.c\n", i))
 				m.View(f.s, 120, 40, o)
