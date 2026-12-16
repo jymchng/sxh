@@ -1,6 +1,7 @@
 package history_test
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/events/subscription"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/internal/testutil/daemontest"
@@ -153,12 +155,33 @@ func TestContextCachedEqualsFresh(t *testing.T) {
 	e.run(t, "after the compaction")
 	check("a turn after the compaction")
 
+	// setTrust records a trust decision and waits for the settings
+	// module to tell the session (settings.changed, reason trust: its
+	// poll sees the decision a moment later and changes the inputs
+	// again then).
+	setTrust := func(trusted bool) {
+		t.Helper()
+		sub := e.d.App.Bus().Subscribe(e.sid, subscription.Ephemeral, 256)
+		defer sub.Unsubscribe()
+		if _, err := e.c.WorkspaceTrustSet(ctx(t), e.ws, trusted); err != nil {
+			t.Fatal(err)
+		}
+		wctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		for {
+			ev, ok := sub.Next(wctx)
+			if !ok {
+				t.Fatalf("trust %t: no settings.changed", trusted)
+			}
+			if ev.Type == "settings.changed" && strings.Contains(string(ev.Payload), `"trust"`) {
+				return
+			}
+		}
+	}
 	// The workspace trusted (project agents and workflows load), agents
 	// (a watched folder: told at a turn), workflows (read at every
 	// request), the permission mode, the model, the trust withdrawn.
-	if _, err := e.c.WorkspaceTrustSet(ctx(t), e.ws, true); err != nil {
-		t.Fatal(err)
-	}
+	setTrust(true)
 	cur = check("workspace trusted")
 	afterTurns := func(step, want string) string {
 		t.Helper()
@@ -188,9 +211,7 @@ func TestContextCachedEqualsFresh(t *testing.T) {
 		t.Fatal(err)
 	}
 	cur = changed("model changed", cur)
-	if _, err := e.c.WorkspaceTrustSet(ctx(t), e.ws, false); err != nil {
-		t.Fatal(err)
-	}
+	setTrust(false)
 	check("workspace untrusted")
 
 	fork, err := e.c.SessionFork(ctx(t), e.sid, client.ForkOptions{})

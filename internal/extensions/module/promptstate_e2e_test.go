@@ -178,14 +178,24 @@ func TestPreviewCachedEqualsFresh(t *testing.T) {
 	// The permission mode and the model: history's
 	// TestContextCachedEqualsFresh (this daemon has one mode).
 
+	// setTrust changes the stub's answer (the trust routes tell the
+	// settings module, as WorkspaceTrustSet does).
+	setTrust := func(trusted bool) {
+		if trusted {
+			e.trust.trust(e.ws)
+		} else {
+			e.trust.untrust(e.ws)
+		}
+		app.WorkspaceTrustChanged()
+	}
 	// The workspace's trust (the stub answers from memory: the key reads
 	// it at every call).
-	e.trust.untrust(e.ws)
+	setTrust(false)
 	cur = check("workspace untrusted")
 	e.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"ok"}})
 	e.run(e.c, sid, "untrusted now")
 	cur = check("a turn in the untrusted workspace")
-	e.trust.trust(e.ws)
+	setTrust(true)
 	cur = check("workspace trusted again")
 	_ = cur
 }
