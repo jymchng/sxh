@@ -50,7 +50,7 @@ cost after P0-WIRE.
 | PERF-TUI-04 | `PerfAppSlashMenu` (69 commands) | 9.3 ms (study 5-6.4) | 0.64-2.1 ms | ≤ 1 ms at 500 commands | at 69 yes; 500 not measured |
 | PERF-TUI-05 | `PerfSearch/warm` 1,000 / 5,000 | 100 / 477 ms | 2.6 / 33 ms | ≤ 5 ms (study budget) | 1,000 yes, 5,000 no |
 | PERF-TUI-05 | `PerfSearch/cold` 5,000 | 4.5 s | 2.7 s | UI responsive (off the UI goroutine) | no: PERF-TUI-17 |
-| PERF-WIRE-06 | `session.context` per turn (RPC guard of P0-WIRE, `TestTUIRPCCountGuard`) | 3 per turn | 0 within the turn, 1 after it ends (150 ms debounce, needs a frame); turn total 14 → 11 in the guard's window | at most once per turn end | yes |
+| PERF-WIRE-06 | `session.context` per turn (RPC guard of P0-WIRE, `TestTUIRPCCountGuard`) | 3 per turn (one per usage, compaction or turn change) | 1 per burst of usage within 150 ms (one per model call, as Claude Code); guard turn (one model call with usage) 14 → 12 calls, `session.context` budget 3 → 1 | merge bursts (owner decision: keep the per-model-call refresh) | yes |
 | PERF-GUARD-07 | `AllocsPerRun` one streamed delta / one key | 5,419 / 2,404 | 234 / 197 | budgets 450 / 260 | - |
 
 End to end (`TestPerfStreamAndType`, 100 turns, pty): see the table
@@ -119,10 +119,17 @@ passed both sizes.
   those below it) for re-reading instead of the whole search. Match
   widths on ASCII lines are byte offsets.
 - **PERF-WIRE-06** (`app/cmd_contextwarn.go`). Usage and compaction mark
-  the context level stale; once no turn runs, one `session.context` read
-  follows after a 150 ms debounce (app clock, deadline and frame hooks).
-  A turn that recorded no usage reads nothing. Attach and `Reset` still
-  read at once.
+  the context level stale; one `session.context` read follows 150 ms
+  later (app clock, deadline and frame hooks), turn running or not, so
+  the figures still refresh after each model call as in Claude Code
+  (owner decision, 2026-12-16). Marks within the debounce make one read;
+  turn start and end no longer read by themselves; nothing marked reads
+  nothing. Attach and `Reset` still read at once. Tests:
+  `TestContextRefreshDebouncedPerModelCall` (N model calls spaced beyond
+  the debounce give N reads, a burst gives one, a turn without usage
+  none), `TestContextWarningRefresh`, and `TestTUIRPCCountGuard`, whose
+  turn now reports usage (as a real provider does) and lets the debounced
+  read run before counting.
 - **PERF-GUARD-01** (`app/perf_guard_test.go` `TestHookCost`,
   `transcript/perf_guard_test.go` `TestFrameDecodesNothing`). Every
   registered update, deadline, frame, event and change hook, plus `arm`,
@@ -136,10 +143,11 @@ passed both sizes.
 
 ## Behaviour notes
 
-- The context warning (and the status line's context figures) now
-  update once a turn ends instead of after each model call inside a
-  long turn, as PERF-WIRE-06 asks. `TestContextWarningRefresh` advances
-  the clock by the debounce before reading the screen.
+- The context warning and the status line's context figures update
+  150 ms after a model call's usage (or a compaction) instead of at
+  once; a burst within 150 ms updates them once.
+  `TestContextWarningRefresh` advances the clock by the debounce before
+  reading the screen.
 - No golden or capture changed. Equivalence tests:
   `TestMentionTokenMatchesPattern`, `TestGraphemeBoundsASCII`,
   `TestSearchIndexIncremental` (every step against a fresh search,
