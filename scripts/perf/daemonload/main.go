@@ -313,6 +313,7 @@ func main() {
 	fmt.Printf("# daemon pid %d dir %s\n", pid, *dir)
 
 	ctx := context.Background()
+	runID := time.Now().UnixNano() // idempotency keys unique per run (a reused session keeps the old ones)
 	var c *client.Client
 	t0 := time.Now()
 	for {
@@ -346,10 +347,35 @@ func main() {
 		}
 	}
 	fmt.Printf("# session %s\n", id)
+	if *reuse != "" && *tool != "Bash" {
+		// The calls read the file of the session's own workspace (a
+		// file elsewhere would ask for permission).
+		if info, err := c.SessionGet(ctx, id); err == nil && info.WorkspacePath != "" {
+			p := filepath.Join(info.WorkspacePath, "big.txt")
+			_ = os.WriteFile(p, []byte(content), 0o600)
+			a, _ := json.Marshal(map[string]any{"file_path": p})
+			st.mu.Lock()
+			st.toolArgs = string(a)
+			st.mu.Unlock()
+		}
+	}
 	if _, err := c.SessionAttach(ctx, id, "controller"); err != nil {
 		panic(err)
 	}
-	stream, err := c.Subscribe(ctx, id, 0, 4096)
+	// A reused session is followed from its latest event (its stored
+	// events would overflow the subscription's buffer).
+	var after int64
+	for *reuse != "" {
+		page, err := c.EventsReplay(ctx, id, after, 1000)
+		if err != nil {
+			panic(err)
+		}
+		if len(page.Events) == 0 || page.Cursor <= after {
+			break
+		}
+		after = page.Cursor
+	}
+	stream, err := c.Subscribe(ctx, id, after, 4096)
 	if err != nil {
 		panic(err)
 	}
@@ -363,7 +389,7 @@ func main() {
 	// stored events are replayed first and only counted).
 	var replayed atomic.Bool
 	var lastEvent atomic.Int64
-	replayed.Store(*reuse == "")
+	replayed.Store(true)
 	go func() {
 		for {
 			env, ok := stream.Next(ctx)
@@ -406,7 +432,7 @@ func main() {
 		for t := 1; t <= *seedTurns; t++ {
 			st.reset()
 			for {
-				_, err = c.TurnSubmit(ctx, id, fmt.Sprintf("seed turn %d", t), fmt.Sprintf("s%d", t))
+				_, err = c.TurnSubmit(ctx, id, fmt.Sprintf("seed turn %d", t), fmt.Sprintf("s%d-%d", t, runID))
 				if err == nil || !strings.Contains(err.Error(), "-32002") {
 					break
 				}
@@ -429,6 +455,7 @@ func main() {
 		fmt.Printf("# seeded %d turns in %s s: %d items\n", *seedTurns, ms(time.Since(t0)/1000), len(items))
 	}
 	var ctxTimes []float64
+	var ctxCPUms float64 // daemon CPU while the probes ran
 	fmt.Println("turn\tpre_ms\ttool_gap_p50_ms\ttool_gap_max_ms\ttail_ms\ttotal_ms\treq_kb_last\tcpu_ms\tcpu_us_per_tok\trss_mb\tgoroutines")
 	var pres []float64
 	sqlCount(*pprof)
@@ -441,8 +468,9 @@ func main() {
 		cpu0, _ := procStat(pid)
 		start := time.Now()
 		var err error
+		var sub any
 		for {
-			_, err = c.TurnSubmit(ctx, id, fmt.Sprintf("perf turn %d: please do the work", t), fmt.Sprintf("k%d", t))
+			sub, err = c.TurnSubmit(ctx, id, fmt.Sprintf("perf turn %d: please do the work", t), fmt.Sprintf("k%d-%d", t, runID))
 			if err == nil || !strings.Contains(err.Error(), "-32002") {
 				break
 			}
@@ -450,6 +478,9 @@ func main() {
 		}
 		if err != nil {
 			panic(err)
+		}
+		if t == 1 && *reuse != "" {
+			fmt.Printf("# first submit: %v\n", sub)
 		}
 		var end time.Time
 		select {
@@ -496,6 +527,7 @@ func main() {
 		if *tokens > 0 {
 			perTok = cpuMs * 1000 / float64(*tokens+*ntools)
 		}
+		ctxCPU0, _ := procStat(pid)
 		for i := 0; i < *ctxProbe; i++ {
 			c0 := time.Now()
 			if _, err := c.SessionContext(ctx, id); err != nil {
@@ -503,6 +535,10 @@ func main() {
 				break
 			}
 			ctxTimes = append(ctxTimes, float64(time.Since(c0).Microseconds())/1000)
+		}
+		if *ctxProbe > 0 {
+			c1, _ := procStat(pid)
+			ctxCPUms += float64(c1-ctxCPU0) * 10
 		}
 		if t%*every == 0 || t == 1 || t == *turns {
 			fmt.Printf("%d\t%s\t%.1f\t%.1f\t%s\t%s\t%d\t%.0f\t%.0f\t%.1f\t%d\n", t, ms(pre), p50, mx, ms(tail), ms(end.Sub(start)),
@@ -515,7 +551,7 @@ func main() {
 	}
 	sort.Float64s(ctxTimes)
 	if len(ctxTimes) > 0 {
-		fmt.Printf("# session.context ms: p50 %.2f p90 %.2f max %.2f (n=%d)\n", ctxTimes[len(ctxTimes)/2], ctxTimes[len(ctxTimes)*9/10], ctxTimes[len(ctxTimes)-1], len(ctxTimes))
+		fmt.Printf("# session.context ms: p50 %.2f p90 %.2f max %.2f (n=%d), daemon CPU %.2f ms per call\n", ctxTimes[len(ctxTimes)/2], ctxTimes[len(ctxTimes)*9/10], ctxTimes[len(ctxTimes)-1], len(ctxTimes), ctxCPUms/float64(len(ctxTimes)))
 	}
 	if lastSQL != "" {
 		fmt.Printf("# statements of the last turn:\n%s", lastSQL)
