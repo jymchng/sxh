@@ -343,15 +343,20 @@ func parseOutcome(err error) (code int, done bool) {
 
 // launch runs sxh with parsed options.
 func launch(o *options) int {
-	if refuseNoService(o.parsed, os.Stderr) {
+	// Until the version policy answered (launchGate, PERF-BOOT-02),
+	// every message waits for it, and a refusal ends the launch first.
+	if refuseNoService(o.parsed, launchStderr()) {
 		return exitError
 	}
 	if code, done := o.launchFlags.before(o); done {
+		if launchGate.refused() {
+			return exitError
+		}
 		return code
 	}
 	if wantsBypass(o) && rootOutsideSandbox() && !daemonAllowsBypass(o.config) {
 		// Claude Code 2.1.337 refuses the same way (its message, exit 1).
-		fmt.Fprintln(os.Stderr, "--dangerously-skip-permissions cannot be used with root/sudo privileges for security reasons")
+		fmt.Fprintln(launchStderr(), "--dangerously-skip-permissions cannot be used with root/sudo privileges for security reasons")
 		return exitError
 	}
 	cfgDir := sxhConfigDir()
@@ -360,14 +365,17 @@ func launch(o *options) int {
 	userHome, _ := os.UserHomeDir()
 	formerNotes := formerFileNotes(cfgDir, userHome)
 	for _, n := range formerNotes {
-		fmt.Fprintln(os.Stderr, "sxh: warning: "+n)
+		fmt.Fprintln(launchStderr(), "sxh: warning: "+n)
 	}
 	// The file sxh reads paths from is the file an autostarted daemon gets.
 	o.config = config.ResolvePath(o.config)
 	socket, dataDir, perr := daemonPaths(o.config, o.socket)
 	o.daemonSocket = socket
 	if perr != nil {
-		fmt.Fprintln(os.Stderr, "sxh: warning:", perr)
+		fmt.Fprintln(launchStderr(), "sxh: warning:", perr)
+	}
+	if launchGate.refusedEarly() {
+		return exitError
 	}
 	workspace := o.workspace
 	if workspace == "" {
@@ -382,16 +390,29 @@ func launch(o *options) int {
 
 	clientID := clientIdentity()
 	autostart := autostartPref(cfgDir)
+	ectx, ecancel := context.WithCancel(ctx)
+	defer ecancel()
 	start := daemonlink.AutostartOptions{
 		Socket: socket, DataDir: dataDir, ConfigPath: o.config, ClientID: clientID,
 		Disabled: o.noAutostart || !autostart,
-		Progress: func(msg string) { fmt.Fprintln(os.Stderr, msg) },
+		Progress: func(msg string) {
+			if launchGate.refused() {
+				ecancel() // refused: no daemon is started
+				return
+			}
+			fmt.Fprintln(os.Stderr, msg)
+		},
 		// A daemon older than this sxh restarts in place on its new
 		// binary, keeping its sockets (attached clients carry on).
 		Upgrade: true, Version: version.String(),
 		ProcessWrapper: config.ProcessWrapperSetting(o.config),
 	}
-	if err := daemonlink.EnsureDaemon(ctx, start); err != nil {
+	err := daemonlink.EnsureDaemon(ectx, start)
+	ecancel()
+	if err != nil {
+		if launchGate.refused() {
+			return exitError
+		}
 		fmt.Fprintln(os.Stderr, "sxh:", err)
 		return exitError
 	}
@@ -407,18 +428,30 @@ func launch(o *options) int {
 	link, err := daemonlink.Dial(dctx, lo)
 	dcancel()
 	if err != nil {
+		if launchGate.refused() {
+			return exitError
+		}
 		fmt.Fprintf(os.Stderr, "sxh: cannot connect to sxh-daemon at %s: %v\n", socket, err)
 		return exitError
 	}
 	defer link.Close()
 	caps, err := link.Capabilities(ctx)
 	if err != nil {
+		if launchGate.refused() {
+			return exitError
+		}
 		fmt.Fprintln(os.Stderr, "sxh: runtime.capabilities:", err)
 		return exitError
 	}
 
 	store := prefStore(link, workspace)
 	pv, perr := store.Load(ctx)
+	// The version policy is joined here, before any further message or
+	// UI: the daemon's settings answer it, or the child process does.
+	launchGate.fromDaemon(pv)
+	if launchGate.refused() {
+		return exitError
+	}
 	if perr != nil && caps.Gate(daemonlink.GateSettings) {
 		fmt.Fprintln(os.Stderr, "sxh: warning: preferences not read:", perr)
 	}

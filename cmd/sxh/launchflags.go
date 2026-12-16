@@ -521,7 +521,7 @@ func splitToolList(values []string) []string {
 func (f *launchFlags) before(o *options) (code int, done bool) {
 	for _, key := range o.parsed.Given() {
 		if why, ok := notYet[key]; ok {
-			fmt.Fprintf(os.Stderr, "sxh: --%s: %s\n", key, why)
+			fmt.Fprintf(launchStderr(), "sxh: --%s: %s\n", key, why)
 			return exitError, true
 		}
 	}
@@ -529,16 +529,16 @@ func (f *launchFlags) before(o *options) (code int, done bool) {
 		// Claude Code checks the print-mode input before it does
 		// anything else: no daemon is started for a run that cannot go.
 		if msg := resumeOptionsError(o); msg != "" {
-			fmt.Fprintln(os.Stderr, msg)
+			fmt.Fprintln(launchStderr(), msg)
 			return exitError, true
 		}
-		if code, done := readPrintInput(o, os.Stdin, os.Stderr); done {
+		if code, done := readPrintInput(o, os.Stdin, launchStderr()); done {
 			return code, true
 		}
 	}
 	cwd, err := deepLinkCwd(o.parsed)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err.Error())
+		fmt.Fprintln(launchStderr(), err.Error())
 		return exitError, true
 	}
 	if cwd != "" && o.workspace == "" {
@@ -554,7 +554,7 @@ func (f *launchFlags) before(o *options) (code int, done bool) {
 	}
 	if f.debug != nil {
 		if err := f.debug.open(sxhConfigDir()); err != nil {
-			fmt.Fprintln(os.Stderr, "sxh: --debug:", err)
+			fmt.Fprintln(launchStderr(), "sxh: --debug:", err)
 			return exitError, true
 		}
 		f.debug.logf("cli", "sxh %s, arguments: %q", versionLine(), os.Args[1:])
