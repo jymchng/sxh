@@ -1423,7 +1423,7 @@ Owner instruction OWN-067 (2026-12-15), provisional decisions O1-O7.
 | CODEMODE-14 | Storage, resume, fork: Code Mode keys in the session configuration; resumed without Code Mode the session moves to the ordinary tools for good with the notice; inner items carry `parent_call_id` and stay out of the provider history and turn resume. | study docs/cc-parity/code-mode-2.1.346.md; owner OWN-067 (O1-O7) | binary | applicable | P1 | daemon |
 | CODEMODE-15 | Protocol: feature `code_mode`, `session.code_mode*` methods, `code_mode.script` events, `parent_call_id` on inner calls; documented in docs/protocol/code-mode.md. | study docs/cc-parity/code-mode-2.1.346.md; owner OWN-067 (O1-O7) | binary | applicable | P1 | daemon |
 
-### 1.26 PERF — Performance overhaul, phase 0 (docs/perf/)
+### 1.26 PERF — Performance overhaul (docs/perf/)
 
 Owner instructions OWN-070 (study and PRDs) and OWN-071 (overhaul), decisions D1-D4 (docs/perf/README.md). Phases 1-3 add their rows as they land.
 
@@ -1463,6 +1463,24 @@ Owner instructions OWN-070 (study and PRDs) and OWN-071 (overhaul), decisions D1
 | PERF-GUARD-10 | Study benchmarks runnable with -bench only, reporting cpu-ns/op. | docs/perf/prd-06.md; owner OWN-070/OWN-071 | sxh-design | applicable | P1 | both |
 | PERF-BOOT-08 | Pending migrations applied in one transaction (partial: no speed gain; a consolidated schema for empty databases is a later phase). | docs/perf/prd-04.md; owner OWN-070/OWN-071 | sxh-design | applicable | P2 | daemon |
 | PERF-BOOT-09 | Lazy chroma lexer registration. | docs/perf/prd-04.md; owner OWN-070/OWN-071 | sxh-design | applicable | P2 | client |
+| PERF-DMN-10 | SessionState: per-session runtime object holding the session row, mapped history, instruction activations, call scopes and the cached request preview, keyed on generation counters (RowsGen, settings, prompt, MCP pool, file inputs). | docs/perf/prd-03.md; owner OWN-072 | sxh-design | applicable | P1 | daemon |
+| PERF-DMN-11 | Hooks, notices and listeners read the call's state; a live session's row is served from SessionState (exact under RowsGen). | docs/perf/prd-03.md; owner OWN-072 | sxh-design | applicable | P1 | daemon |
+| PERF-DMN-12 | Incremental history: the mapped message list is appended to and rebuilt only on rewind, compaction, fork or a rewrite. | docs/perf/prd-03.md; owner OWN-072 | sxh-design | applicable | P1 | daemon |
+| PERF-DMN-14 | homestore syncs after every step (O-DMN-1) but serialises, hashes and writes only what changed; JSONL byte-identical. | docs/perf/prd-03.md; owner OWN-072 | sxh-design | applicable | P1 | daemon |
+| PERF-DMN-15 | Workspace fact cache (internal/workspace/facts), exact through inotify, pass-through where it cannot watch. | docs/perf/prd-03.md; owner OWN-072 | sxh-design | applicable | P1 | daemon |
+| PERF-DMN-16 | Delivered outbox rows pruned at delivery; checkpoints bounded per turn (migrations 0057, 0058). | docs/perf/prd-03.md; owner OWN-072 | sxh-design | applicable | P1 | daemon |
+| PERF-DMN-17 | A hook run stores what it stores, immediately, without a homestore resync per fact. | docs/perf/prd-03.md; owner OWN-072 | sxh-design | applicable | P1 | daemon |
+| PERF-WIRE-10 | Per-connection lanes: mutating requests ordered per session, reads and long calls in parallel; read-after-write within a session (feature concurrent_requests). | docs/perf/prd-02.md; owner OWN-072 | sxh-design | applicable | P1 | daemon |
+| PERF-WIRE-11 | Events carry their item, turn and approval records, attached at commit (feature event_records_inline); the TUI stops refetching. | docs/perf/prd-02.md; owner OWN-072 | sxh-design | applicable | P1 | both |
+| PERF-WIRE-12 | Tool event items carry optional tool_name, call_id, exit_code, memory_kind (feature event_tool_summary). | docs/perf/prd-02.md; owner OWN-072 | sxh-design | applicable | P1 | daemon |
+| PERF-TUI-10 | Each tool call and result decoded once per content into typed records kept on the item; the global decode cache removed. | docs/perf/prd-01.md; owner OWN-072 | sxh-design | applicable | P1 | TUI |
+| PERF-TUI-11 | Typed change journal (Appended, Changed, TurnsEnded, Restructured, Reset); ActiveTurn and QueuedTurns cached. | docs/perf/prd-01.md; owner OWN-072 | sxh-design | applicable | P1 | TUI |
+| PERF-TUI-12 | Incremental block list: segments per turn, only the affected turn re-derived; full rebuild only on Load, rewind or view-mode change. | docs/perf/prd-01.md; owner OWN-072 | sxh-design | applicable | P1 | TUI |
+| PERF-TUI-15 | Hook cost contract: every TUI hook ≤ 50 µs and not growing with session length. | docs/perf/prd-01.md; owner OWN-072 | sxh-design | applicable | P1 | TUI |
+| PERF-BOOT-11 | Two-phase daemon boot: bind answers health and capabilities; recovery behind a ready gate; two-byte readiness pipe (feature two_phase_boot). | docs/perf/prd-04.md; owner OWN-072 | sxh-design | applicable | P1 | both |
+| PERF-GUARD-08 | Equivalence: the incremental block list and cached renders equal a full rebuild after every event. | docs/perf/prd-06.md; owner OWN-072 | sxh-design | applicable | P1 | TUI |
+| PERF-GUARD-09 | File-system counting through the fact cache's seam per tool call, turn and attach. | docs/perf/prd-06.md; owner OWN-072 | sxh-design | applicable | P1 | daemon |
+| PERF-DMN-13 | Batched durable writes. | docs/perf/prd-03.md; owner OWN-072 | sxh-design | applicable | P2 | daemon |
 
 ## 2. Where sxh deliberately differs (matrix §3 stances as requirements)
 

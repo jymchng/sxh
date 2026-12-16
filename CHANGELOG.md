@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.1.97 — 2026-12-16 — Performance overhaul, phase 1: costs stop growing with session length
+
+Phase 1 of the overhaul in docs/perf/ (OWN-072). Every database write stays immediate (owner decision O-DMN-1). Numbers in docs/perf/results/phase1-*.md; a summary in docs/perf/results/SUMMARY.md.
+- **The daemon keeps each live session's state in memory** (PERF-DMN-10..12): the session row, the mapped history (only new messages are mapped), and the request preview, rebuilt only when one of its inputs changes. At 2,000 items the context figure costs 2 ms of CPU (300–380 ms before phase 1) and Enter to the request leaving the daemon takes 35–41 ms (789 ms).
+- **The `~/.sxh` mirror writes only what changed** (PERF-DMN-14, -17): in a long session it went from about half of the daemon's CPU to about 5 %, and a turn from 22–31 s to about 3.5 s.
+- **Workspace facts are cached** (PERF-DMN-15): git root, settings and instruction files, trust and shell search are answered from a cache kept exact by file watches; file-system calls per tool call fell from about 870 to about 110.
+- **Old outbox rows and checkpoints are pruned** (PERF-DMN-16; migrations 0057, 0058).
+- **Requests run in parallel, in order within each session** (PERF-WIRE-10, feature `concurrent_requests`): a request of one session never waits behind another session's; the TUI's start-up reads went from 1.6–1.9 s each to tens of milliseconds.
+- **Events carry their records** (PERF-WIRE-11, -12; features `event_records_inline`, `event_tool_summary`): message, turn and approval events include the full record, so the TUI no longer refetches them (requests per turn 12 → 4); tool events carry the tool name, call id, exit code and memory kind.
+- **The TUI decodes each item once and redraws only the changed turn** (PERF-TUI-10..12, -15): a new item at 5,000 items costs 0.14 ms (48.5 ms), a chunk of command output 0.06 ms (43–45 ms), the same as at 100 items.
+- **Two-phase daemon start** (PERF-BOOT-11, feature `two_phase_boot`): the daemon answers health and capabilities as soon as its socket is bound; recovery, resumed turns and queued messages load behind a gate.
+- **Fix:** rows of a cancelled or interrupted turn (the summary row, an Edit's Interrupted/Error label) always match a fresh render, as Claude Code draws them from the final records (BG-32).
+- New CI guards: incremental view equals a full rebuild after every event; every TUI hook's cost flat in session length; file-system calls counted per tool call; tighter SQL budgets.
+
 ## v0.1.96 — 2026-12-16 — Performance overhaul, phase 0: less lag while streaming, shorter pauses between tool calls, faster `-p`
 
 Phase 0 of the overhaul in docs/perf/ (OWN-070, OWN-071). No screen changed; numbers in docs/perf/results/.

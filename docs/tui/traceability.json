@@ -7259,5 +7259,113 @@
     "notes": "",
     "status": "done",
     "tests": "existing snapshot tests; TestItemsTypeIndex"
+  },
+  "PERF-DMN-10": {
+    "impl": "internal/application/sessionstate.go; promptstate.go; internal/extensions/module/promptstate.go; internal/mcp/pool.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestContextCachedEqualsFresh, TestPreviewCachedEqualsFresh, TestSQLCountGuard"
+  },
+  "PERF-DMN-11": {
+    "impl": "internal/application/sessionstate.go; sessions.go; seams.go; internal/runtime/agent/loop.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestSQLCountGuard"
+  },
+  "PERF-DMN-12": {
+    "impl": "internal/runtime/agent/history.go; messagecache.go; internal/history/view.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestMessageCacheEqualsFullMapping, TestMessageCacheMapsOnlyAppended, TestContextCachedEqualsFresh"
+  },
+  "PERF-DMN-14": {
+    "impl": "internal/homestore/{view,transcript,requests,sidefiles,module}.go; internal/storage/sqlite/marks.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestTranscriptMatchesFullSync"
+  },
+  "PERF-DMN-15": {
+    "impl": "internal/workspace/facts; instructions; settings; trust; netx; shellenv; memory; extensions; interactions",
+    "notes": "",
+    "status": "done",
+    "tests": "TestCacheSeesEveryChangeAtOnce, TestCacheAnswersFromMemory, TestCacheConcurrent, TestLookPathMatchesExec"
+  },
+  "PERF-DMN-16": {
+    "impl": "internal/storage/sqlite/{outbox,misc}.go; migrations 0057, 0058",
+    "notes": "",
+    "status": "done",
+    "tests": "TestOutboxDeliveredRowsArePruned, TestOutboxRetentionMigration, TestCheckpointsAreBounded"
+  },
+  "PERF-DMN-17": {
+    "impl": "internal/homestore; internal/storage/sqlite/marks.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestTranscriptMatchesFullSync"
+  },
+  "PERF-WIRE-10": {
+    "impl": "internal/server/{dispatch,lanes,conn,unix,ws}.go; docs/protocol.md",
+    "notes": "",
+    "status": "done",
+    "tests": "TestLanes*, TestLaneSessionKey, TestReadLane*, TestRouteLanesDeclared"
+  },
+  "PERF-WIRE-11": {
+    "impl": "internal/events/events.go; internal/events/dispatcher; internal/server/records.go; internal/application/events.go; actors.go; internal/permissions/service.go; internal/tui/daemonlink/stream.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestEventsCarryRecordsInline, TestInlineRecordTakesTheEventsRecord, TestTUIRPCCountGuard"
+  },
+  "PERF-WIRE-12": {
+    "impl": "internal/server/records.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestEventsCarryRecordsInline"
+  },
+  "PERF-TUI-10": {
+    "impl": "internal/tui/state/decoded.go; types.go; internal/tui/transcript/decode.go and renderers",
+    "notes": "",
+    "status": "done",
+    "tests": "TestDecodedRecords, TestFrameDecodesNothing"
+  },
+  "PERF-TUI-11": {
+    "impl": "internal/tui/state/journal.go; apply.go; session.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestChangeTypedEvents, TestJournal, TestInsertKeepsSortOrder, TestActiveTurnCached"
+  },
+  "PERF-TUI-12": {
+    "impl": "internal/tui/transcript/blocks.go; model.go; group.go; chat.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestIncrementalMatchesRebuildScenarios, TestIncrementalMatchesRebuildRandom, TestIncrementalCostFlat"
+  },
+  "PERF-TUI-15": {
+    "impl": "internal/tui/app/perf_guard_test.go; internal/tui/state/session.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestHookCost"
+  },
+  "PERF-BOOT-11": {
+    "impl": "internal/application/daemon.go; internal/server/readygate.go; cmd/sxh-daemon/main.go; internal/tui/daemonlink/autostart.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestReadyGateServesStartupMethodsAndHoldsTheRest, TestReadyGateReportsTheStartFailure, TestReadyFailureReportedAsStartFailure, TestAutostartTwoPhaseWaitsForReady, TestAutostartTwoPhaseFailureIsAFailedStart"
+  },
+  "PERF-GUARD-08": {
+    "impl": "internal/tui/transcript/equiv_test.go; fixtures_test.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestIncrementalMatchesRebuildScenarios, TestIncrementalMatchesRebuildRandom"
+  },
+  "PERF-GUARD-09": {
+    "impl": "internal/workspace/facts",
+    "notes": "",
+    "status": "done",
+    "tests": "TestFactCacheCallBudget"
+  },
+  "PERF-DMN-13": {
+    "impl": "",
+    "notes": "Owner O-DMN-1 (2026-12-16): every write stays immediate.",
+    "status": "n.a.",
+    "tests": ""
   }
 }
