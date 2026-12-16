@@ -2286,33 +2286,43 @@ func (m *AgentsModule) runTap(sub *subscription.Subscription) {
 		if env.Type == event.SubagentShells || env.Type == event.SubagentRetry {
 			continue // a count or a parent's copy, not progress
 		}
-		var p map[string]any
-		_ = json.Unmarshal(env.Payload, &p)
-		str := func(k string) string { v, _ := p[k].(string); return v }
+		// Only the types below read their payload, each into a struct
+		// (PERF-WIRE-04): every other ephemeral of every session is
+		// counted as progress without a decode.
+		var p tapPayload
+		switch env.Type {
+		case event.AgentProgress, event.AgentThinking, event.MessageDelta, event.ToolOutput, event.UsageEstimated:
+			_ = json.Unmarshal(env.Payload, &p)
+		case event.ProviderRetrying:
+			var raw map[string]any
+			_ = json.Unmarshal(env.Payload, &raw)
+			m.forwardRetry(env.SessionID, raw)
+			m.touchProgress(env.SessionID)
+			continue
+		}
 		var text, tool, phase string
 		var shell *shellCall
 		var use *toolUse
 		switch env.Type {
 		case event.AgentProgress:
-			phase, tool = str("phase"), str("tool")
-			if c := str("command"); c != "" && phase == "tool_call" {
-				bg, _ := p["background"].(bool)
-				shell = &shellCall{command: c, callID: str("call_id"), background: bg}
+			phase, tool = p.Phase, p.Tool
+			if c := p.Command; c != "" && phase == "tool_call" {
+				shell = &shellCall{command: c, callID: p.CallID, background: p.Background}
 			}
 			if phase == "tool_call" && tool != "" {
 				// Claude Code's Progress rows of the agent detail:
 				// `Bash(<command>)`, `Read(<path>)`.
-				arg := str("command")
+				arg := p.Command
 				if arg == "" {
-					arg = str("summary")
+					arg = p.Summary
 				}
-				use = &toolUse{label: tool, callID: str("call_id")}
+				use = &toolUse{label: tool, callID: p.CallID}
 				if arg != "" {
 					use.label = tool + "(" + arg + ")"
 				}
 			}
 			if phase == "tool_call" {
-				m.noteToolCall(env.SessionID, str("turn_id"), tool, str("summary"), str("command"))
+				m.noteToolCall(env.SessionID, p.TurnID, tool, p.Summary, p.Command)
 			}
 			switch phase {
 			case "awaiting_approval":
@@ -2331,22 +2341,30 @@ func (m *AgentsModule) runTap(sub *subscription.Subscription) {
 		case event.MessageDelta:
 			text, phase = "responding", "responding"
 		case event.ToolOutput:
-			tool = str("tool")
+			tool = p.Tool
 			text, phase = "running "+tool, "tool_output"
-		case event.ProviderRetrying:
-			m.forwardRetry(env.SessionID, p)
-			m.touchProgress(env.SessionID)
-			continue
 		case event.UsageEstimated:
-			n, _ := p["output_tokens"].(float64)
-			m.noteEstimate(env.SessionID, str("turn_id"), int64(n))
+			m.noteEstimate(env.SessionID, p.TurnID, int64(p.OutputTokens))
 			continue
 		default:
 			m.touchProgress(env.SessionID)
 			continue
 		}
-		m.recordActivity(env.SessionID, str("turn_id"), text, tool, phase, shell, use)
+		m.recordActivity(env.SessionID, p.TurnID, text, tool, phase, shell, use)
 	}
+}
+
+// tapPayload holds the payload fields runTap reads (a field of another
+// JSON type stays zero, as the map lookups it replaces gave).
+type tapPayload struct {
+	TurnID       string  `json:"turn_id"`
+	Phase        string  `json:"phase"`
+	Tool         string  `json:"tool"`
+	Command      string  `json:"command"`
+	CallID       string  `json:"call_id"`
+	Summary      string  `json:"summary"`
+	Background   bool    `json:"background"`
+	OutputTokens float64 `json:"output_tokens"`
 }
 
 // toolUse is a tool call a session starts, as the agent detail's

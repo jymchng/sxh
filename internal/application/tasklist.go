@@ -2,7 +2,8 @@ package application
 
 import (
 	"context"
-	"encoding/json"
+	"database/sql"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -52,6 +53,9 @@ type tasksModule struct {
 	// 5 s after all its tasks are completed (resets, by list id).
 	watched map[string]bool
 	resets  map[string]*time.Timer
+	// reminders are the item kinds the task reminder counts over, per
+	// session (reminderKinds).
+	reminders map[string]*reminderLog
 }
 
 func (m *tasksModule) Name() string { return tasksModuleName }
@@ -437,13 +441,132 @@ const (
 // since the last compaction, the model's responses since its last
 // TaskCreate/TaskUpdate (TodoWrite) call and since the last reminder. A
 // response is a run of assistant text, reasoning and tool call items.
+// The last reminderWindow items count (rewound ones too), newest first.
+//
+// PERF-DMN-04: the items are not re-read with their contents at every
+// model call. The session's item kinds (reminderKinds) are kept in
+// memory and extended with the items appended since the last call, read
+// as metadata (type, plus the tool name or notice kind extracted by
+// SQLite); the count runs over them exactly as it ran over the rows.
+// Items only ever get appended with growing sequences (writes are
+// serialised), and no update changes what is kept here.
 func (m *tasksModule) reminderCounts(ctx context.Context, sessionID string) (sinceUse, sinceReminder int) {
-	rows, err := m.s.db.SQL().QueryContext(ctx,
-		`SELECT type, content FROM conversation_items WHERE session_id = ? ORDER BY seq DESC LIMIT 2000`, sessionID)
-	if err != nil {
+	kinds, ok := m.reminderKinds(ctx, sessionID)
+	if !ok {
 		return 0, 0
 	}
+	return countReminder(kinds)
+}
+
+// reminderWindow is how many of the newest items the reminder looks at.
+const reminderWindow = 2000
+
+// Item kinds the reminder distinguishes.
+const (
+	kindOther      byte = iota // anything else
+	kindResponse               // assistant text, reasoning, tool call
+	kindUse                    // a TaskCreate/TaskUpdate/TodoWrite call
+	kindReminder               // an earlier task reminder
+	kindCompaction             // a compaction
+)
+
+type reminderLog struct {
+	seq   int64  // the newest item read
+	kinds []byte // the kinds of the newest items, at most reminderWindow
+}
+
+const (
+	reminderInitial = `SELECT seq, type, CASE WHEN type IN (?, ?) AND json_valid(content) THEN json_extract(content, CASE type WHEN ? THEN '$.name' ELSE '$.kind' END) END
+		FROM conversation_items WHERE session_id = ? ORDER BY seq DESC LIMIT 2000` // reminderWindow
+	reminderAppended = `SELECT seq, type, CASE WHEN type IN (?, ?) AND json_valid(content) THEN json_extract(content, CASE type WHEN ? THEN '$.name' ELSE '$.kind' END) END
+		FROM conversation_items WHERE session_id = ? AND seq > ? ORDER BY seq`
+)
+
+// reminderKinds returns the kinds of the session's newest items, oldest
+// first (at most reminderWindow).
+func (m *tasksModule) reminderKinds(ctx context.Context, sessionID string) ([]byte, bool) {
+	m.mu.Lock()
+	log := m.reminders[sessionID]
+	var seq int64
+	if log != nil {
+		seq = log.seq
+	}
+	m.mu.Unlock()
+	q, args := reminderAppended, []any{string(conversation.ToolCall), string(conversation.APISystem), string(conversation.ToolCall), sessionID, seq}
+	if log == nil {
+		q, args = reminderInitial, args[:4]
+	}
+	rows, err := m.s.db.SQL().QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, false
+	}
 	defer rows.Close()
+	var got []byte
+	top := seq
+	for rows.Next() {
+		var (
+			n     int64
+			typ   string
+			field sql.NullString
+		)
+		if rows.Scan(&n, &typ, &field) != nil {
+			return nil, false
+		}
+		got = append(got, reminderKind(conversation.ItemType(typ), field.String))
+		top = max(top, n)
+	}
+	if rows.Err() != nil {
+		return nil, false
+	}
+	if log == nil {
+		slices.Reverse(got) // read newest first
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.reminders == nil || len(m.reminders) > 1024 {
+		m.reminders = map[string]*reminderLog{}
+	}
+	if cur := m.reminders[sessionID]; cur != nil && cur != log {
+		// Another call of the session got there first: use what it
+		// stored (never mix two reads).
+		return slices.Clone(cur.kinds), true
+	}
+	next := &reminderLog{seq: top}
+	if log != nil {
+		next.kinds = append(slices.Clone(log.kinds), got...)
+	} else {
+		next.kinds = got
+	}
+	if n := len(next.kinds); n > reminderWindow {
+		next.kinds = next.kinds[n-reminderWindow:]
+	}
+	m.reminders[sessionID] = next
+	return next.kinds, true
+}
+
+func reminderKind(typ conversation.ItemType, field string) byte {
+	switch typ {
+	case conversation.AssistantMessage, conversation.Reasoning:
+		return kindResponse
+	case conversation.ToolCall:
+		switch field {
+		case builtin.TaskCreateName, builtin.TaskUpdateName, "TodoWrite":
+			return kindUse
+		}
+		return kindResponse
+	case conversation.Compaction:
+		return kindCompaction
+	case conversation.APISystem:
+		if field == NoticeTaskReminder {
+			return kindReminder
+		}
+	}
+	return kindOther
+}
+
+// countReminder is the count of reminderCounts over item kinds, oldest
+// first: it walks them newest first and stops at a compaction.
+func countReminder(kinds []byte) (sinceUse, sinceReminder int) {
 	usedSeen, reminderSeen := false, false
 	inResponse, responseUsed := false, false
 	end := func() {
@@ -459,42 +582,22 @@ func (m *tasksModule) reminderCounts(ctx context.Context, sessionID string) (sin
 		}
 		inResponse, responseUsed = false, false
 	}
-	for rows.Next() {
-		var typ, content string
-		if rows.Scan(&typ, &content) != nil {
-			break
-		}
-		switch conversation.ItemType(typ) {
-		case conversation.AssistantMessage, conversation.Reasoning:
+	for i := len(kinds) - 1; i >= 0; i-- {
+		switch k := kinds[i]; k {
+		case kindResponse, kindUse:
 			inResponse = true
-			continue
-		case conversation.ToolCall:
-			inResponse = true
-			var c struct {
-				Name string `json:"name"`
-			}
-			if json.Unmarshal([]byte(content), &c) == nil {
-				switch c.Name {
-				case builtin.TaskCreateName, builtin.TaskUpdateName, "TodoWrite":
-					responseUsed = true
-				}
-			}
+			responseUsed = responseUsed || k == kindUse
 			continue
 		}
 		end()
 		if (usedSeen || sinceUse >= reminderTurnsSinceWrite) && (reminderSeen || sinceReminder >= reminderTurnsBetweenReminders) {
 			return sinceUse, sinceReminder
 		}
-		switch conversation.ItemType(typ) {
-		case conversation.Compaction:
+		switch kinds[i] {
+		case kindCompaction:
 			return sinceUse, sinceReminder
-		case conversation.APISystem:
-			var c struct {
-				Kind string `json:"kind"`
-			}
-			if json.Unmarshal([]byte(content), &c) == nil && c.Kind == NoticeTaskReminder {
-				reminderSeen = true
-			}
+		case kindReminder:
+			reminderSeen = true
 		}
 	}
 	end()

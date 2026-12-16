@@ -280,3 +280,57 @@ func TestTrustGlobalFile(t *testing.T) {
 		t.Fatalf("without a global file: %+v %v", st, err)
 	}
 }
+
+// PERF-DMN-05: the global file is parsed once while it is unchanged, and
+// an edit (in place, or replaced by a rename as the daemon writes it)
+// counts at the next Get, as before.
+func TestTrustGlobalFileEdits(t *testing.T) {
+	ctx := context.Background()
+	s := New(testDB(t))
+	root, _ := Canonical(t.TempDir())
+	home := mkdir(t, root, "home")
+	s.SetHome(home)
+	proj := mkdir(t, home, "src", "calc")
+	accept := func(v bool) string {
+		return fmt.Sprintf(`{"projects": {%q: {"hasTrustDialogAccepted": %v}}}`, proj, v)
+	}
+	global := write(t, accept(true), home, ".sxh.json")
+	s.SetGlobalFile(global)
+	trusted := func() bool {
+		t.Helper()
+		st, err := s.Get(ctx, proj)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st.Trusted
+	}
+	if !trusted() || !trusted() {
+		t.Fatal("trusted by the file")
+	}
+	first := s.readGlobal()
+	if s.readGlobal() != first {
+		t.Fatal("an unchanged file is parsed again")
+	}
+	// In place, a different size.
+	if err := os.WriteFile(global, []byte(accept(false)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if trusted() {
+		t.Fatal("an edit in place is not seen")
+	}
+	// Replaced by a rename, the same size as before.
+	tmp := write(t, accept(true)+" ", home, ".sxh.json.tmp")
+	if err := os.Rename(tmp, global); err != nil {
+		t.Fatal(err)
+	}
+	if !trusted() {
+		t.Fatal("a replaced file is not seen")
+	}
+	// Removed: no trust from it.
+	if err := os.Remove(global); err != nil {
+		t.Fatal(err)
+	}
+	if trusted() {
+		t.Fatal("a removed file still trusts")
+	}
+}

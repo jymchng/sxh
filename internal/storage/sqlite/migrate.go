@@ -50,9 +50,9 @@ func loadMigrations() ([]migration, error) {
 }
 
 // Migrate applies every embedded migration whose version is not yet
-// recorded in schema_migrations, in ascending version order, one
-// transaction each. It is idempotent and safe to run on every start. It
-// returns the number of migrations applied.
+// recorded in schema_migrations, in ascending version order, all in one
+// transaction: a failure applies none of them. It is idempotent and safe
+// to run on every start. It returns the number of migrations applied.
 //
 // Set semantics (not "greater than MAX(version)") let parallel branches
 // land migrations with pre-assigned numbers in any merge order: a lower
@@ -77,54 +77,57 @@ func migrateWith(ctx context.Context, db *DB, migrations []migration) (int, erro
 		}
 		seen[m.version] = m.name
 	}
-	if err := db.WithTx(ctx, func(tx *Tx) error {
-		_, err := tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (
+	// One transaction for the whole run (PERF-BOOT-08): a fresh data
+	// folder applies every migration with one commit instead of one per
+	// migration (SQLite re-reads the growing schema at each), and a
+	// failure leaves the database as it was before the run.
+	applied := 0
+	err := db.WithTx(ctx, func(tx *Tx) error {
+		applied = 0
+		if _, err := tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (
 			version    INTEGER PRIMARY KEY,
 			name       TEXT NOT NULL,
 			applied_at INTEGER NOT NULL
-		)`)
-		return err
-	}); err != nil {
-		return 0, fmt.Errorf("sqlite: ensure schema_migrations: %w", err)
-	}
-
-	done := map[int]bool{}
-	if err := db.WithTx(ctx, func(tx *Tx) error {
+		)`); err != nil {
+			return fmt.Errorf("ensure schema_migrations: %w", err)
+		}
+		done := map[int]bool{}
 		rows, err := tx.QueryContext(ctx, `SELECT version FROM schema_migrations`)
 		if err != nil {
-			return err
+			return fmt.Errorf("read applied migrations: %w", err)
 		}
-		defer rows.Close()
 		for rows.Next() {
 			var v int
 			if err := rows.Scan(&v); err != nil {
-				return err
+				rows.Close()
+				return fmt.Errorf("read applied migrations: %w", err)
 			}
 			done[v] = true
 		}
-		return rows.Err()
-	}); err != nil {
-		return 0, fmt.Errorf("sqlite: read applied migrations: %w", err)
-	}
-
-	applied := 0
-	for _, m := range migrations {
-		if done[m.version] {
-			continue
+		if err := rows.Close(); err != nil {
+			return fmt.Errorf("read applied migrations: %w", err)
 		}
-		err := db.WithTx(ctx, func(tx *Tx) error {
-			if _, err := tx.ExecContext(ctx, m.body); err != nil {
-				return fmt.Errorf("apply %s: %w", m.name, err)
+		if err := rows.Err(); err != nil {
+			return fmt.Errorf("read applied migrations: %w", err)
+		}
+		for _, m := range migrations {
+			if done[m.version] {
+				continue
 			}
-			_, err := tx.ExecContext(ctx,
+			if _, err := tx.ExecContext(ctx, m.body); err != nil {
+				return fmt.Errorf("migration %s: apply %s: %w", m.name, m.name, err)
+			}
+			if _, err := tx.ExecContext(ctx,
 				`INSERT INTO schema_migrations(version, name, applied_at) VALUES(?, ?, ?)`,
-				m.version, m.name, nano(now()))
-			return err
-		})
-		if err != nil {
-			return applied, fmt.Errorf("sqlite: migration %s: %w", m.name, err)
+				m.version, m.name, nano(now())); err != nil {
+				return fmt.Errorf("migration %s: %w", m.name, err)
+			}
+			applied++
 		}
-		applied++
+		return nil
+	})
+	if err != nil {
+		return 0, fmt.Errorf("sqlite: %w", err)
 	}
 	return applied, nil
 }

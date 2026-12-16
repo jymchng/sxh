@@ -161,15 +161,13 @@ func (m *Module) copyForAgentFork(ctx context.Context, src, dst, callID string) 
 // (application.CompactionLookup): one indexed query, as notices ask for
 // it on every model call.
 func (m *Module) latestCompaction(ctx context.Context, sessionID string) (string, time.Time) {
-	db := m.svc.DB().SQL()
+	// The (session_id, type, seq) index (PERF-DMN-06) answers it without
+	// walking the session's items; one statement.
 	var id string
-	if err := db.QueryRowContext(ctx, `SELECT id FROM conversation_items WHERE session_id=? AND type=? ORDER BY seq DESC LIMIT 1`,
-		sessionID, string(ItemCompaction)).Scan(&id); err != nil {
+	var created int64
+	if err := m.svc.DB().SQL().QueryRowContext(ctx, `SELECT id, created_at FROM conversation_items WHERE session_id=? AND type=? ORDER BY seq DESC LIMIT 1`,
+		sessionID, string(ItemCompaction)).Scan(&id, &created); err != nil {
 		return "", time.Time{}
 	}
-	it, err := m.svc.Repos().Items.GetTx(ctx, db, id)
-	if err != nil {
-		return "", time.Time{}
-	}
-	return it.ID, it.CreatedAt
+	return id, time.Unix(0, created).UTC()
 }

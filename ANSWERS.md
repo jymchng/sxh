@@ -3,6 +3,16 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-16 — Will phase 0 make sxh faster, and how?
+
+Owner: "will phase 0 make sxh faster? if yes, in what ways?"
+
+Yes, in ways you should feel, though not everywhere. Already measured (start-up stream, merged to dev): `sxh -p` ends 0.04–0.11 s after the answer instead of ~2 s; the daemon is listening ~0.3 s sooner after launch; `-p` uses half the CPU. Expected from the three streams still running (docs/perf/overhaul-plan.md): typing while an answer streams back to idle-level echo (~25–35 ms instead of ~100 ms, 170–300 ms worst) in sessions up to ~2,000 items; the gap between tool calls and daemon CPU per call down by 60 % or more (from 200–700 ms); a quick request no longer stuck behind a slow one (up to 1.1–1.6 s today); an idle daemon near zero CPU; fewer streamed words dropped. What phase 0 does not fix: time to the prompt (1–4 s, needs phase 1's two-phase start-up), resuming or searching very long sessions (phases 1–2), and very long sessions (5,000+ items) where costs still grow with length (phase 1). The real numbers go in docs/perf/results/ as each stream reports; I will tell you if any falls short.
+
+## 2026-12-16 — Vendored chroma copy for lazy highlighting (PERF-BOOT-09)
+
+Owner's question/answer (asked by the integration owner): loading syntax highlighting on first use saves ~18 ms of start-up init (32.7 → 14.1 ms) but needs a ~47,000-line copy of chroma's lexers in the repository. Owner chose: **leave it out**. The commit stays on `worktree-agent-p0-boot` (2e69f343); start-up gains come from phase 1's two-phase boot instead.
+
 ## 2026-12-16 (performance PRDs and overhaul plan)
 
 **Owner:** study sxh and write PRDs to greatly increase its performance (it feels very laggy); the end goal is a plan for an overhaul or refactor.

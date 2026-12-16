@@ -158,7 +158,10 @@ func (m *Module) withBundled(ctx context.Context, sessionID string, snap *snapsh
 	if snap == nil || snap.off {
 		return snap
 	}
-	off := bundledOff(m.sessionSettings(ctx, sessionID))
+	// One settings snapshot for the whole view (PERF-DMN-02), not one
+	// per bundled skill.
+	set := m.sessionSettings(ctx, sessionID)
+	off := bundledOff(set)
 	taken := map[string]bool{}
 	for _, c := range snap.commands {
 		taken[c.Name] = true
@@ -167,7 +170,7 @@ func (m *Module) withBundled(ctx context.Context, sessionID string, snap *snapsh
 	// is not replaced by a project skill of its name.
 	closed := map[string]bool{}
 	for _, b := range bundledskills.Gated() {
-		if b.ClosedToRepositories && !off && gateOn(m.sessionSettings(ctx, sessionID), b.Gate) {
+		if b.ClosedToRepositories && !off && gateOn(set, b.Gate) {
 			closed[b.Name] = true
 		}
 	}
@@ -184,11 +187,11 @@ func (m *Module) withBundled(ctx context.Context, sessionID string, snap *snapsh
 		}
 		cp.skills = append(cp.skills, s)
 	}
-	noDoctor := doctorOff(m.sessionSettings(ctx, sessionID))
-	noClaudeAPI := claudeAPIOff(m.sessionSettings(ctx, sessionID))
-	noAuthoring := !builtinOn(m.sessionSettings(ctx, sessionID), plugins.BuiltinPluginAuthoring)
+	noDoctor := doctorOff(set)
+	noClaudeAPI := claudeAPIOff(set)
+	noAuthoring := !builtinOn(set, plugins.BuiltinPluginAuthoring)
 	for _, b := range bundledskills.All() {
-		if !gateOn(m.sessionSettings(ctx, sessionID), b.Gate) {
+		if !gateOn(set, b.Gate) {
 			continue
 		}
 		if (off && !b.SurvivesKillSwitch) || taken[b.Name] || (noDoctor && b.Name == "doctor") ||

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 )
 
 // Named is a saved or built-in workflow (Claude Code's workflow
@@ -31,13 +32,23 @@ var deepResearchScript string
 // deep-research, offered as /deep-research and hidden from the model
 // (tengu_sorrel_avocet off).
 func Builtins() []Named {
+	b := builtins()
+	if b == nil {
+		return nil
+	}
+	return []Named{*b}
+}
+
+// builtins parses the embedded script once (PERF-DMN-05: it was parsed
+// at every model call).
+var builtins = sync.OnceValue(func() *Named {
 	m, _, err := ParseMeta(deepResearchScript, false)
 	if err != nil {
 		return nil
 	}
-	return []Named{{Source: "built-in", Name: m.Name, Description: m.Description, WhenToUse: m.WhenToUse,
-		Phases: m.Phases, Script: deepResearchScript, DisableModelInvocation: true}}
-}
+	return &Named{Source: "built-in", Name: m.Name, Description: m.Description, WhenToUse: m.WhenToUse,
+		Phases: m.Phases, Script: deepResearchScript, DisableModelInvocation: true}
+})
 
 // Discovery counts what discovery skipped (Claude Code's
 // workflow_discover diagnostics).
@@ -134,7 +145,16 @@ func overrides(n Named, prev *Named, d *Discovery) bool {
 // and Z$r): the built-ins, then the user's, then the project's (the
 // project's win), sorted by name within the saved ones.
 // includeProject is false for an untrusted workspace.
+//
+// The result is cached (PERF-DMN-05): it is reused while every folder
+// read and every workflow file in it are unchanged (names, sizes,
+// modification times and inodes), so an edit is noticed at the next
+// call, as before, without reading and parsing every script again.
 func Discover(configDir, workspace string, includeProject, includeBuiltins bool) ([]Named, Discovery) {
+	return discoverCache.get(configDir, workspace, includeProject, includeBuiltins)
+}
+
+func discover(configDir, workspace string, includeProject, includeBuiltins bool) ([]Named, Discovery) {
 	var d Discovery
 	saved := map[string]Named{}
 	add := func(list []Named) {

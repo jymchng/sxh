@@ -242,7 +242,7 @@ files through the daemon's host, as `sxh plugin test` does. Result
 | `mods.log` | yes | `{session_id, plugin, text}`: `$.ui.log` (dim row; the model never reads it) |
 | `mods.toast` | no | `{session_id, plugin, text?, remove?, place?, key?, priority?, timeout_ms}` |
 | `mods.status` | no | `{session_id, plugin, text?, remove?}`: the plugin's `⚠ <plugin>: text` row; `remove` clears it |
-| `mods.pane` | no | `{session_id, op: "open" \| "close", pane}` |
+| `mods.pane` | no | `{session_id, op: "open" \| "close" \| "state", pane}` |
 | `mods.placed` | yes | `{session_id, plugin, id, request_id}` |
 | `mods.client_call` | no | `{session_id, call_id, plugin, kind, args}` |
 | `mods.client_module` | no | `{session_id, plugin, module, code_digest, code}` |
@@ -277,9 +277,14 @@ draws a `$.ui.log` text's first 2,000 characters.
 the transcript from 110 columns, inline above the prompt below that)
 and asks `mods.render` `{component: "Pane", plugin, request_id: id}`
 for its body. An unasked pane (`asked` false) seats from 144 columns,
-from 110 once the person has asked for one of that plugin's panes. A
-client reports nothing back; `$.ui.panes()` answers from the daemon's
-record.
+from 110 once the person has asked for one of that plugin's panes. The
+drawing client reports what it seated (`mods.ui_event` kind `pane`);
+`$.ui.panes()` answers from the daemon's record, and `mods.pane` `state`
+tells the clients. A `state` event updates a pane the client holds and
+never opens one: a report and the person's close run concurrently (the
+TUI reports the focus that ctrl+x x moves while the close is in
+flight), and the daemon publishes each pane change with its event in
+order, so `state` never follows the `close` of its pane.
 
 ### Client modules
 

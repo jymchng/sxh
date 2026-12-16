@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 )
 
@@ -43,6 +44,7 @@ const interactionCols = `id, session_id, turn_id, call_id, kind, payload, state,
 
 // InsertTx stores a new interaction.
 func (InteractionRepo) InsertTx(ctx context.Context, r Runner, in *Interaction) error {
+	defer tablesWrite(r, tableInteractions)()
 	_, err := r.ExecContext(ctx, `INSERT INTO interactions (`+interactionCols+`) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		in.ID, in.SessionID, in.TurnID, in.CallID, in.Kind, rawOr(in.Payload, "{}"), in.State,
 		string(in.Answer), in.AnsweredBy, in.Note, in.ItemID, in.IdempotencyKey,
@@ -62,6 +64,7 @@ func (InteractionRepo) GetTx(ctx context.Context, r Runner, id string) (*Interac
 // with ErrNotFound when the row is missing or no longer PENDING, so two
 // concurrent resolutions cannot both succeed.
 func (InteractionRepo) ResolveTx(ctx context.Context, r Runner, in *Interaction) error {
+	defer tablesWrite(r, tableInteractions)()
 	res, err := r.ExecContext(ctx, `UPDATE interactions SET state=?, answer=?, answered_by=?, note=?, idempotency_key=?, resolved_at=?
 		WHERE id=? AND state='PENDING'`,
 		in.State, string(in.Answer), in.AnsweredBy, in.Note, in.IdempotencyKey, nullNano(in.ResolvedAt), in.ID)
@@ -76,7 +79,48 @@ func (InteractionRepo) ResolveTx(ctx context.Context, r Runner, in *Interaction)
 
 // ListTx lists interactions, newest first, optionally filtered by session
 // and state ("" = any).
+//
+// A session's list read through the pool is kept in memory until the
+// next write of the table (PERF-DMN-03: the session sockets poll it).
 func (InteractionRepo) ListTx(ctx context.Context, r Runner, sessionID, state string) ([]*Interaction, error) {
+	if sessionID == "" {
+		return listInteractions(ctx, r, sessionID, state)
+	}
+	key := sessionID + "\x00" + state
+	c, v, gen, ok := cachedList(r, tableInteractions, key)
+	if ok {
+		return cloneInteractions(v.([]*Interaction)), nil
+	}
+	out, err := listInteractions(ctx, r, sessionID, state)
+	if err == nil && c != nil {
+		c.storeList(tableInteractions, key, len(out), cloneInteractions(out), gen)
+	}
+	return out, err
+}
+
+func cloneInteractions(in []*Interaction) []*Interaction {
+	if in == nil {
+		return nil
+	}
+	out := make([]*Interaction, len(in))
+	for i, x := range in {
+		cp := *x
+		cp.Payload = slices.Clone(x.Payload)
+		cp.Answer = slices.Clone(x.Answer)
+		if x.ResolvedAt != nil {
+			t := *x.ResolvedAt
+			cp.ResolvedAt = &t
+		}
+		if x.ExpiresAt != nil {
+			t := *x.ExpiresAt
+			cp.ExpiresAt = &t
+		}
+		out[i] = &cp
+	}
+	return out
+}
+
+func listInteractions(ctx context.Context, r Runner, sessionID, state string) ([]*Interaction, error) {
 	q := `SELECT ` + interactionCols + ` FROM interactions WHERE 1=1`
 	var args []any
 	if sessionID != "" {
@@ -111,6 +155,7 @@ func (InteractionRepo) SetItemContentTx(ctx context.Context, r Runner, itemID st
 	if !json.Valid(content) {
 		return fmt.Errorf("sqlite: item content must be valid JSON")
 	}
+	defer historyChange(r)()
 	_, err := r.ExecContext(ctx, `UPDATE conversation_items SET content=? WHERE id=?`, string(content), itemID)
 	if err != nil {
 		return fmt.Errorf("sqlite: update item %s: %w", itemID, err)

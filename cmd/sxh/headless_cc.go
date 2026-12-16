@@ -382,6 +382,11 @@ func (r headlessRun) emit(v any) {
 	if c == nil {
 		return
 	}
+	if !r.writesMessages() {
+		// Text and plain json write no message: the init message (nine
+		// requests to the daemon) is not built (PERF-BOOT-07).
+		return
+	}
 	if !c.initDone && c.init != nil && !earlyHook(v) {
 		c.initDone = true
 		init := c.init()
@@ -394,6 +399,12 @@ func (r headlessRun) emit(v any) {
 	case r.format == formatJSON && r.verbose:
 		c.collected = append(c.collected, v)
 	}
+}
+
+// writesMessages reports an output that writes the stream's messages:
+// stream-json, or json with --verbose (every message as one array).
+func (r headlessRun) writesMessages() bool {
+	return r.format == formatStreamJSON || r.format == formatJSON && r.verbose
 }
 
 // emitReplay writes a user message back (--replay-user-messages).
@@ -1321,7 +1332,7 @@ func (r headlessRun) finishCC(res ccResult) {
 			r.ccFlushDenied(id, "")
 		}
 	}
-	if c := r.cc; c != nil && !c.initDone && c.init != nil && (r.format == formatStreamJSON || r.verbose) {
+	if c := r.cc; c != nil && !c.initDone && c.init != nil && r.writesMessages() {
 		c.initDone = true
 		init := c.init()
 		c.init = nil

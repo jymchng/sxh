@@ -466,10 +466,14 @@ func main() {
 	fmt.Println()
 	evMu.Unlock()
 	if *idle > 0 {
+		sqlCount(*pprof) // reset: count the idle period's statements only
 		cpu0, _ := procStat(pid)
 		time.Sleep(*idle)
 		cpu1, rss := procStat(pid)
 		fmt.Printf("# idle %s: cpu %d ms (%.2f%%), rss %.1f MB, goroutines %d\n", *idle, (cpu1-cpu0)*10,
 			float64((cpu1-cpu0)*10)/float64(idle.Milliseconds())*100, float64(rss)/1024, goroutines(*pprof))
+		if s := sqlCount(*pprof); s != "" {
+			fmt.Printf("# statements while idle:\n%s", s)
+		}
 	}
 }

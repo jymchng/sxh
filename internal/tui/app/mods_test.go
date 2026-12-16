@@ -316,6 +316,31 @@ func TestModsDockedPane(t *testing.T) {
 	}
 }
 
+// MOD-114: a mods.pane state event (a client's kind pane report) that
+// comes after the pane's close does not open it again; on a pane still
+// open it is taken in. Under load the TUI's report of ctrl+x x's focus
+// change crossed the close (ci run 49717714231, TestModsSamplesPane).
+func TestModsPaneStateAfterCloseStaysClosed(t *testing.T) {
+	f := modsFixture(t, 120, 40, paneList(), paneDraw)
+	pane := map[string]any{"plugin": "tool-calls", "id": "tool-calls", "is_placed": true, "asked": true}
+	modsEvent(f, "mods.pane", map[string]any{"session_id": "ses-1", "op": "open", "pane": pane})
+	f.send(nil)
+	if !strings.Contains(f.screen(), "No tool calls yet.") {
+		t.Fatalf("the pane did not open:\n%s", f.screen())
+	}
+	modsEvent(f, "mods.pane", map[string]any{"session_id": "ses-1", "op": "state", "pane": pane})
+	f.send(nil)
+	if !strings.Contains(f.screen(), "No tool calls yet.") {
+		t.Fatalf("a state event took the open pane down:\n%s", f.screen())
+	}
+	modsEvent(f, "mods.pane", map[string]any{"session_id": "ses-1", "op": "close", "pane": pane})
+	modsEvent(f, "mods.pane", map[string]any{"session_id": "ses-1", "op": "state", "pane": pane})
+	f.send(nil)
+	if strings.Contains(f.screen(), "No tool calls yet.") {
+		t.Fatalf("a state event after the close opened the pane again:\n%s", f.screen())
+	}
+}
+
 // MOD-105: below 110 columns a pane is a rounded box above the prompt,
 // the ✕ in its top border (capture 22-pane-80x24).
 func TestModsInlinePane(t *testing.T) {

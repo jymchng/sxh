@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/sxh-io/sxh/internal/autofixpr"
 	"github.com/sxh-io/sxh/internal/credstore"
+	"github.com/sxh-io/sxh/internal/devprof"
 	"github.com/sxh-io/sxh/internal/envx"
 	"os"
 	"os/signal"
@@ -36,6 +37,10 @@ import (
 
 func main() {
 	envx.ApplyTmpDir()
+	// SXH_CPUPROFILE and SXH_TRACE (docs/troubleshooting.md): profiles of
+	// the daemon's whole run, written when it stops.
+	devprof.Start(os.Stderr)
+	defer devprof.Stop()
 	// A key stored with `sxh auth set` selects its provider when none
 	// is configured (config.LoadRuntime).
 	config.StoredKey = credstore.Probe
@@ -88,6 +93,8 @@ func main() {
 		fmt.Println(version.Full())
 		return
 	}
+	// The client that started this daemon waits on this pipe (ready.go).
+	ready := takeReadyPipe()
 
 	// A daemon started by its predecessor's restart inherits the
 	// listening sockets (internal/server/handover.go).
@@ -280,6 +287,16 @@ func main() {
 		failed("pid file: %v", err)
 	}
 	logger.Info("sxh daemon listening", "socket", cfg.Socket.Path)
+	signalReady(ready)
+	// SXH_PPROF_SOCKET (off by default): the daemon's profiles on a Unix
+	// socket only its user can open.
+	if path := devprof.PprofSocket(); path != "" {
+		if err := devprof.Serve(path); err != nil {
+			logger.Warn("profiling socket not served", "err", err)
+		} else {
+			logger.Info("profiling socket", "path", path)
+		}
+	}
 
 	logger.Info("sxh daemon started", "version", version.String(), "pid", os.Getpid(),
 		"config", config.ResolvePath(*cfgPath), "provider", cfg.Providers.Default)
@@ -381,5 +398,6 @@ func removeOwnPID(path string) {
 
 func fatal(format string, args ...any) {
 	fmt.Fprintf(os.Stderr, "sxh-daemon: "+format+"\n", args...)
+	devprof.Stop()
 	os.Exit(1)
 }

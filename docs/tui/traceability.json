@@ -6181,10 +6181,10 @@
     "tests": "TestClientHost"
   },
   "MOD-114": {
-    "impl": "internal/tui/app/mods_keys.go (bindings, handlers, tui:mods_panels hints)",
+    "impl": "internal/tui/app/mods_keys.go (bindings, handlers, tui:mods_panels hints); internal/tui/app/mods_state.go modsPane (op state never opens); internal/mods/render paneMu (pane events in order)",
     "notes": "",
     "status": "done",
-    "tests": "TestModsBand, TestModsDockedPane, TestModsFocusNothingDrawn"
+    "tests": "TestModsBand, TestModsDockedPane, TestModsFocusNothingDrawn, TestModsPaneStateAfterCloseStaysClosed, TestPaneStateNeverFollowsClose"
   },
   "MOD-115": {
     "impl": "internal/tui/statusline/segments.go modeSegment (mods.focus)",

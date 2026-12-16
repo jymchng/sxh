@@ -62,8 +62,10 @@ func (m *Module) Snapshot(ctx context.Context, sessionID string) (map[string]any
 	if last, err := m.hist.LatestVisibleSeqTx(ctx, db, sessionID); err == nil && last > 0 {
 		out["last_seq"] = last
 	}
-	if visible, err := m.hist.VisibleTx(ctx, db, sessionID); err == nil {
-		if c, it, ok := LatestCompaction(visible); ok {
+	// The latest compaction through the (session_id, type, seq) index
+	// (PERF-WIRE-07): the compaction items only, not the whole history.
+	if comps, err := m.hist.VisibleOfTypesTx(ctx, db, sessionID, 0, string(ItemCompaction)); err == nil {
+		if c, it, ok := LatestCompaction(comps); ok {
 			out["latest_compaction"] = map[string]any{
 				"item_id": it.ID, "from_seq": c.FromSeq, "through_seq": c.ThroughSeq, "automatic": c.Automatic,
 			}

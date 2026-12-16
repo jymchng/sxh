@@ -84,7 +84,7 @@ type ToastSpec struct {
 	TimeoutMs int    `json:"timeout_ms,omitempty"`
 }
 
-// PaneEvent is mods.pane: {op: open|close, pane}.
+// PaneEvent is mods.pane: {op: open|close|state, pane}.
 type PaneEvent struct {
 	Op   string   `json:"op"`
 	Pane PaneSpec `json:"pane"`

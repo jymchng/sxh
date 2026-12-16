@@ -44,16 +44,19 @@ type outbound struct {
 	stall     time.Duration
 }
 
-func newOutbound(capacity int, stall time.Duration) *outbound {
+func newOutbound(capacity, ephCapacity int, stall time.Duration) *outbound {
 	if capacity <= 0 {
 		capacity = 256
+	}
+	if ephCapacity <= 0 {
+		ephCapacity = capacity
 	}
 	if stall <= 0 {
 		stall = DefaultStallTimeout
 	}
 	return &outbound{
 		main:  make(chan []byte, capacity),
-		eph:   make(chan []byte, capacity),
+		eph:   make(chan []byte, ephCapacity),
 		done:  make(chan struct{}),
 		stall: stall,
 	}
@@ -163,18 +166,44 @@ type ConnInfo struct {
 	// slots bounds the concurrent requests of the connection (dispatch).
 	slotsOnce sync.Once
 	slots     chan struct{}
+	// readSlots bounds the read-lane requests of the connection.
+	readSlotsOnce sync.Once
+	readSlots     chan struct{}
 }
 
 // newConnInfo creates a connection context and registers it. parentCtx
 // is the transport/server lifetime; the connection context dies when the
 // connection closes or the server shuts down.
 func (s *Server) newConnInfo(parentCtx context.Context, transport, clientID string, role attachment.Role, outCapacity int) *ConnInfo {
+	return s.newConnInfoSized(parentCtx, transport, clientID, role, outCapacity, outCapacity)
+}
+
+// Outbound queue sizes of a streaming connection (Unix socket,
+// WebSocket).
+const (
+	// streamQueueFrames bounds the responses and durable frames queued
+	// for the writer (backpressure, then the stall rule).
+	streamQueueFrames = 256
+	// EphemeralQueueFrames bounds the ephemeral frames (deltas, output
+	// chunks) queued for the writer; more are dropped and counted
+	// (PERF-WIRE-05: 1,024, up from 256, until deltas merge losslessly).
+	// The queue holds slices, so its memory is small.
+	EphemeralQueueFrames = 1024
+)
+
+// newStreamConnInfo creates the connection context of a streaming
+// transport.
+func (s *Server) newStreamConnInfo(parentCtx context.Context, transport, clientID string, role attachment.Role) *ConnInfo {
+	return s.newConnInfoSized(parentCtx, transport, clientID, role, streamQueueFrames, EphemeralQueueFrames)
+}
+
+func (s *Server) newConnInfoSized(parentCtx context.Context, transport, clientID string, role attachment.Role, outCapacity, ephCapacity int) *ConnInfo {
 	ctx, cancel := context.WithCancel(parentCtx)
 	ci := &ConnInfo{
 		clientID:  clientID,
 		transport: transport,
 		role:      role,
-		out:       newOutbound(outCapacity, s.stallTimeout),
+		out:       newOutbound(outCapacity, ephCapacity, s.stallTimeout),
 		srv:       s,
 		ctx:       ctx,
 		cancel:    cancel,

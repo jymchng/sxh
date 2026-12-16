@@ -45,7 +45,7 @@ func callerOf() string {
 }
 
 var qstats sync.Map
-var txBegins atomic.Int64
+var txBegins, prepares atomic.Int64
 
 func countQ(q string, d time.Duration) {
 	q = strings.Join(strings.Fields(q), " ")
@@ -86,9 +86,34 @@ func (c *cconn) QueryContext(ctx context.Context, q string, a []driver.NamedValu
 	countQ(q, time.Since(t))
 	return r, err
 }
+// PrepareContext counts preparations apart (the statement cache of
+// internal/storage/sqlite prepares each text once per connection) and
+// wraps the statement so that each execution counts as a statement.
 func (c *cconn) PrepareContext(ctx context.Context, q string) (driver.Stmt, error) {
-	countQ("PREPARE "+q, 0)
-	return c.Conn.(driver.ConnPrepareContext).PrepareContext(ctx, q)
+	prepares.Add(1)
+	st, err := c.Conn.(driver.ConnPrepareContext).PrepareContext(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	return &cstmt{Stmt: st, q: q}, nil
+}
+
+type cstmt struct {
+	driver.Stmt
+	q string
+}
+
+func (s *cstmt) ExecContext(ctx context.Context, a []driver.NamedValue) (driver.Result, error) {
+	t := time.Now()
+	r, err := s.Stmt.(driver.StmtExecContext).ExecContext(ctx, a)
+	countQ(s.q, time.Since(t))
+	return r, err
+}
+func (s *cstmt) QueryContext(ctx context.Context, a []driver.NamedValue) (driver.Rows, error) {
+	t := time.Now()
+	r, err := s.Stmt.(driver.StmtQueryContext).QueryContext(ctx, a)
+	countQ(s.q, time.Since(t))
+	return r, err
 }
 func (c *cconn) BeginTx(ctx context.Context, o driver.TxOptions) (driver.Tx, error) {
 	txBegins.Add(1)
@@ -121,12 +146,13 @@ func init() {
 			}
 			return true
 		})
-		tb := txBegins.Load()
+		tb, tp := txBegins.Load(), prepares.Load()
 		if r.URL.Query().Get("reset") != "" {
 			txBegins.Store(0)
+			prepares.Store(0)
 		}
 		sort.Slice(rows, func(i, j int) bool { return rows[i].n > rows[j].n })
-		fmt.Fprintf(w, "total statements %d, total ms %.1f, tx begins %d\n", tn, float64(tns)/1e6, tb)
+		fmt.Fprintf(w, "total statements %d, total ms %.1f, tx begins %d, prepares %d\n", tn, float64(tns)/1e6, tb, tp)
 		for i, x := range rows {
 			if i >= 60 || x.n == 0 {
 				break

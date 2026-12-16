@@ -13,6 +13,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"syscall"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
@@ -60,6 +62,12 @@ type Service struct {
 	// projects[<dir>].hasTrustDialogAccepted also trusts a folder, as
 	// Claude Code's ~/.claude.json does ("" for none).
 	global string
+	// The last parse of the global file (readGlobal): its path, the
+	// stat it was read under and the result (read-only).
+	gmu   sync.Mutex
+	gpath string
+	gkey  string
+	gval  *sxhhome.Global
 }
 
 // DecidedByGlobalFile is Status.DecidedBy of a trust read from the
@@ -89,8 +97,8 @@ func (s *Service) globalAccepted(canon string) map[string]bool {
 	if s.global == "" || within(canon, s.global) {
 		return nil
 	}
-	g, err := (sxhhome.Layout{Root: filepath.Dir(s.global), Global: s.global}).ReadGlobal()
-	if err != nil || g == nil {
+	g := s.readGlobal()
+	if g == nil {
 		return nil
 	}
 	out := map[string]bool{}
@@ -108,6 +116,38 @@ func (s *Service) globalAccepted(canon string) map[string]bool {
 		out[key] = true
 	}
 	return out
+}
+
+// readGlobal reads the global state file, parsing it again only when it
+// changed (PERF-DMN-05: trust.Get read and parsed it at every policy
+// evaluation). The file is replaced by a rename when written, so its
+// inode, size and modification time tell a change; it is still looked
+// at on every call, so an edit counts at once, as before. nil when it
+// cannot be read.
+func (s *Service) readGlobal() *sxhhome.Global {
+	key := "-"
+	if st, err := os.Stat(s.global); err == nil {
+		var ino uint64
+		if sys, ok := st.Sys().(*syscall.Stat_t); ok {
+			ino = sys.Ino
+		}
+		key = fmt.Sprintf("%d/%d/%d/%d", ino, st.Size(), st.ModTime().UnixNano(), st.Mode())
+	}
+	s.gmu.Lock()
+	if s.gpath == s.global && s.gkey == key && s.gval != nil {
+		g := s.gval
+		s.gmu.Unlock()
+		return g
+	}
+	s.gmu.Unlock()
+	g, err := (sxhhome.Layout{Root: filepath.Dir(s.global), Global: s.global}).ReadGlobal()
+	if err != nil || g == nil {
+		return nil
+	}
+	s.gmu.Lock()
+	s.gpath, s.gkey, s.gval = s.global, key, g
+	s.gmu.Unlock()
+	return g
 }
 
 // within reports whether path is dir or lies below it.
