@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/domain/permission"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/scheduler"
@@ -527,4 +528,97 @@ func TestSessionListCache(t *testing.T) {
 	if got := active(); len(got) != 0 {
 		t.Fatalf("after delete: %v", got)
 	}
+}
+
+// The visible history read through the pool is kept and extended with
+// what was appended; rewinds, unrewinds, content rewrites and rolled
+// back appends give exactly what a full read gives.
+func TestVisibleHistoryCache(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+	s := insertSession(t, db, "hist")
+	h := HistoryRepo{}
+	ids := func(items []conversation.Item) string {
+		var b []string
+		for _, it := range items {
+			b = append(b, fmt.Sprintf("%d:%s:%s", it.Seq, it.ID, it.Content))
+		}
+		return fmt.Sprint(b)
+	}
+	check := func(step string) {
+		t.Helper()
+		got, err := h.VisibleTx(ctx, db.SQL(), s.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var full []conversation.Item
+		if err := db.WithTx(ctx, func(tx *Tx) error {
+			var err error
+			full, err = h.VisibleTx(ctx, tx, s.ID) // inside a transaction: never cached
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if ids(got) != ids(full) {
+			t.Fatalf("%s:\ncached %s\nfull   %s", step, ids(got), ids(full))
+		}
+	}
+	appendN := func(n int, fail bool) {
+		t.Helper()
+		_ = db.WithTx(ctx, func(tx *Tx) error {
+			for i := 0; i < n; i++ {
+				it, _ := conversation.NewUserMessage(s.ID, "t", fmt.Sprint("m", i))
+				if err := (ItemRepo{}).AppendTx(ctx, tx, it); err != nil {
+					return err
+				}
+			}
+			if fail {
+				return errors.New("roll back")
+			}
+			return nil
+		})
+	}
+	check("empty")
+	appendN(3, false)
+	check("three appended")
+	var q queryCounter
+	db.SetObserver(&q)
+	got, _ := h.VisibleTx(ctx, db.SQL(), s.ID)
+	got[0].ID = "changed by the caller"
+	check("the caller's slice is its own")
+	appendN(2, true)
+	check("rolled back append")
+	appendN(2, false)
+	check("two more appended")
+	var n int64
+	if err := db.WithTx(ctx, func(tx *Tx) error {
+		var err error
+		n, err = h.RewindTx(ctx, tx, s.ID, 2, "rw1", time.Now())
+		return err
+	}); err != nil || n != 3 {
+		t.Fatalf("rewind: %d %v", n, err)
+	}
+	check("rewound")
+	appendN(1, false)
+	check("appended after a rewind")
+	if err := db.WithTx(ctx, func(tx *Tx) error { _, err := h.UnrewindTx(ctx, tx, s.ID, "rw1"); return err }); err != nil {
+		t.Fatal(err)
+	}
+	check("unrewound")
+	items, _ := h.VisibleTx(ctx, db.SQL(), s.ID)
+	if err := db.WithTx(ctx, func(tx *Tx) error {
+		return InteractionRepo{}.SetItemContentTx(ctx, tx, items[0].ID, json.RawMessage(`{"text":"rewritten"}`))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	check("content rewritten")
+	if err := db.WithTx(ctx, func(tx *Tx) error {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM conversation_items WHERE session_id=?`, s.ID); err != nil {
+			return err
+		}
+		return SessionRepo{}.DeleteTx(ctx, tx, s.ID)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	check("session deleted")
 }

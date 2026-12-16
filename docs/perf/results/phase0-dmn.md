@@ -34,7 +34,8 @@ PERF-WIRE-07 (query side) and PERF-GUARD-02. Study:
 | DMN-02 | No-tool turn statements / write tx / session reads | 751–942 / 17–32 / ~480 | 200–296 / 15–28 / 4–10 | — | |
 | all | Gap between tool calls, p50 | 495–1,418 ms (2.1–3.3 s at load 35–63) | 83–682 ms | ≤ 30 ms | better; needs PERF-DMN-10..13 |
 | all | Enter → first provider request, p50 (no-tool turns) | 592–1,112 ms | 79–306 ms | ≤ 50 ms | better; PRD-04 owns the rest |
-| DMN-07 | `session.context` (2,000-token session, 60 turns, through the socket) | 4–99 ms (fresh build; was built twice per call) | 1.4–5.5 ms, p50 1.9 ms | ≤ 5 ms | met at p50; one 67 ms outlier under load |
+| DMN-07 | `session.context` through the socket, 60 turns | 4–99 ms (the preview was built twice per call, the whole history read each time) | p50 5.9 ms, p90 81 ms (load 7–22) | ≤ 5 ms (cached estimate) | close; exact by construction, see below |
+| DMN-07 | the same, 300 turns | — | p50 8–11 ms (load 11–35); CPU 8.8 ms per call, 81 % the request preview | ≤ 5 ms | not met: the rest is the agent's prompt assembly and history mapping (PERF-DMN-12) |
 | DMN-03 | Idle daemon CPU, one session, 30 s | 3.0–7.5 % (910–2,240 ms) | 0.17–1.33 % (50–400 ms; 0.17–0.20 % at load < 7) | ≤ 0.2 % | met when the machine is quiet |
 | DMN-03 | SQL statements while idle | 667–737 per 30 s (22–25/s) | 0 periodic (31 in the first seconds: the turn's tail, see below) | 0/s | met (guarded) |
 | DMN-01 | `SessionGet` (benchmark) | 220–370 µs | 3 µs cached, 99–160 µs uncached (prepared) | — | |
@@ -98,14 +99,30 @@ fallback 2 s, stall check 5 s, skill watcher) that now run without SQL.
   (`internal/trust/trust.go`), and the `workspace_trust` table is cached
   in storage, dropped by every trust write (`trust.go` in storage).
 - **PERF-DMN-06** migration `0056_items_session_type.sql`:
-  `conversation_items (session_id, type, seq)`.
-- **PERF-DMN-07** `session.context` keeps the request preview per session
-  with a stamp (session version, newest visible item, history generation
-  of rewinds and rewritten items, settings snapshot) and a 10 s age
-  limit; it builds one preview per call instead of two
-  (`internal/history/context.go`, `compact.go`). Test: the cached report
-  equals a fresh one after turns, configure, a settings change and a
-  rewind.
+  `conversation_items (session_id, type, seq)`, and `events (session_id,
+  type, sequence)` for the newest events of a type (session.context's
+  last real input read and sorted every `usage.recorded` of the session:
+  4.3 ms of 12.6 ms per call at 300 turns).
+- **PERF-DMN-07** `session.context` builds one request preview per call
+  instead of two (`internal/history/context.go`, `compact.go`), and the
+  history behind every preview and every model call is read
+  incrementally: `HistoryRepo.VisibleTx` keeps each session's visible
+  items and fetches only those appended since (items commit in sequence
+  order); rewinds, unrewinds, content rewrites, deleted and copied
+  sessions start it over (`internal/storage/sqlite/history.go`,
+  `rowcache.go`). Nothing outside the session is cached for it: the
+  preview's prompt (instructions files and rules, skills, MCP tools,
+  settings, date, deferred tools) is assembled anew at every call, so an
+  outside edit counts at the very next call exactly as before. A first
+  version kept the whole preview behind a stamp with a 10 s age limit;
+  it was replaced because an outside edit could show up to 10 s late,
+  and a stat fingerprint of every outside input cannot be complete (MCP
+  servers connecting, `@` imports of instructions files, the date,
+  deferred-tool state are not files to stat). Test: the report with the
+  caches equals one with every cache dropped after turns, configure, a
+  CLAUDE.md created, edited and removed, a rule file created, a skill
+  added, a settings change and a rewind, and each outside edit changes
+  the very next answer.
 - **PERF-WIRE-07** (query side): `session.snapshot`'s latest compaction is
   read through the type index (`internal/history/snapshot.go`).
 - **PERF-GUARD-02** `internal/application/sqlguard`: the full daemon
@@ -168,6 +185,11 @@ fallback 2 s, stall check 5 s, skill watcher) that now run without SQL.
 - The `sequences` table is read and incremented inside each commit; an
   in-memory counter seeded at startup (single writer) removes two
   statements per event before any batching.
-- The context estimate is now cheap to keep; PERF-DMN-12 (incremental
-  history) can reuse the same stamp (version, newest seq, history
-  generation, settings snapshot) to keep the mapped message list.
+- `session.context` at ≤ 5 ms on long sessions needs the agent side:
+  the prompt assembly (~2.4 ms, mostly the instructions context and the
+  tool list) and the history-to-messages mapping (grows with the
+  session) run at every call. PERF-DMN-12 (incremental mapped history)
+  can key the mapped messages on what `VisibleTx` now knows (newest
+  sequence, history generation); the prompt side needs change
+  notifications from its sources (instructions, skills, MCP, settings)
+  rather than a fingerprint.

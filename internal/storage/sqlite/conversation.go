@@ -17,6 +17,13 @@ type ItemRepo struct{}
 
 // AppendTx stores one item, allocating the next per-session sequence.
 func (ItemRepo) AppendTx(ctx context.Context, r Runner, it *conversation.Item) error {
+	if _, inTx := cachesOf(r); !inTx {
+		// Outside a transaction the sequence and the insert are two
+		// commits: another append may commit a higher sequence in
+		// between, which the cached histories' "seq > newest read"
+		// would miss (VisibleTx). The daemon always appends in one.
+		defer historyChange(r)()
+	}
 	seq, err := nextSequence(ctx, r, "itm:"+it.SessionID)
 	if err != nil {
 		return err

@@ -7,6 +7,7 @@ import (
 	"maps"
 	"sync"
 
+	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/domain/session"
 )
 
@@ -60,13 +61,27 @@ type rowCaches struct {
 	listWriters map[string]int
 
 	// histGen counts changes of conversation items other than appends
-	// (rewind, unrewind, content rewrites), at the write and at its end.
+	// (rewind, unrewind, content rewrites, deleted or copied sessions),
+	// at the write and at its end.
 	histGen uint64
+
+	// hist keeps each session's visible history as last read, with the
+	// newest sequence read and the histGen it was read under (VisibleTx).
+	hist map[string]*histEntry
 }
+
+type histEntry struct {
+	items []conversation.Item
+	last  int64
+	gen   uint64
+}
+
+// maxCachedHistories bounds the history cache (live sessions).
+const maxCachedHistories = 64
 
 func newRowCaches() *rowCaches {
 	return &rowCaches{sessions: map[string]*session.Session{}, sessionWriters: map[string]int{},
-		lists: map[string]map[string]any{}, listWriters: map[string]int{}}
+		lists: map[string]map[string]any{}, listWriters: map[string]int{}, hist: map[string]*histEntry{}}
 }
 
 // dbs maps each open pool to its DB, so a repository given DB.SQL() as
@@ -254,14 +269,29 @@ func historyChange(r Runner) func() {
 	return writing(r, bump, bump)
 }
 
-// HistoryGeneration changes whenever existing conversation items of any
-// session change (rewind, unrewind, content rewrites) in this process:
-// with the newest item sequence, it tells whether a session's history
-// is still the one a cached computation saw (session.context).
-func (d *DB) HistoryGeneration() uint64 {
-	d.caches.mu.Lock()
-	defer d.caches.mu.Unlock()
-	return d.caches.histGen
+// cachedHistory returns the cached visible history of a session (nil
+// when there is none valid) and the generation a read must be tagged
+// with.
+func (c *rowCaches) cachedHistory(sessionID string) (*histEntry, uint64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	e := c.hist[sessionID]
+	if e != nil && e.gen != c.histGen {
+		e = nil
+	}
+	return e, c.histGen
+}
+
+func (c *rowCaches) storeHistory(sessionID string, e *histEntry) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if e.gen != c.histGen {
+		return
+	}
+	if len(c.hist) >= maxCachedHistories && c.hist[sessionID] == nil {
+		c.hist = map[string]*histEntry{}
+	}
+	c.hist[sessionID] = e
 }
 
 func cloneSession(s *session.Session) *session.Session {
@@ -302,6 +332,8 @@ func (c *rowCaches) forget() {
 	c.trust = nil
 	c.lists = map[string]map[string]any{}
 	c.schedKnown = false
+	c.hist = map[string]*histEntry{}
+	c.histGen++
 	c.gen++
 	c.mu.Unlock()
 }

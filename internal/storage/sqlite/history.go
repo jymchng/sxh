@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -90,12 +91,47 @@ func (HistoryRepo) VisibleOfTypesTx(ctx context.Context, r Runner, sessionID str
 }
 
 // VisibleTx returns the session's non-rewound items in sequence order.
+//
+// Read through the pool, the history is kept in memory and only the
+// items appended since the last read are fetched (PERF-DMN-07: every
+// model call and every session.context read the whole history). Items
+// commit in sequence order (write transactions are serialized and
+// allocate the sequence inside), so "seq > newest read" finds every
+// new item; any other change of existing items (rewind, unrewind,
+// content rewrites, a deleted or copied session) bumps the history
+// generation and the next read starts over. The caller gets its own
+// slice (the items' contents are shared and never changed in place).
 func (h HistoryRepo) VisibleTx(ctx context.Context, r Runner, sessionID string) ([]conversation.Item, error) {
-	rows, err := h.ListTx(ctx, r, sessionID, 0, 0, false)
+	c, inTx := cachesOf(r)
+	if c == nil || inTx {
+		return h.visibleAfter(ctx, r, sessionID, 0, nil)
+	}
+	e, gen := c.cachedHistory(sessionID)
+	var base []conversation.Item
+	var after int64
+	if e != nil {
+		base, after = e.items, e.last
+	}
+	items, err := h.visibleAfter(ctx, r, sessionID, after, base)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]conversation.Item, 0, len(rows))
+	last := after
+	if n := len(items); n > 0 && items[n-1].Seq > last {
+		last = items[n-1].Seq
+	}
+	c.storeHistory(sessionID, &histEntry{items: items, last: last, gen: gen})
+	return slices.Clone(items), nil
+}
+
+// visibleAfter appends the visible items after seq to a copy of base.
+func (h HistoryRepo) visibleAfter(ctx context.Context, r Runner, sessionID string, after int64, base []conversation.Item) ([]conversation.Item, error) {
+	rows, err := h.ListTx(ctx, r, sessionID, after, 0, false)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]conversation.Item, 0, len(base)+len(rows))
+	out = append(out, base...)
 	for _, it := range rows {
 		out = append(out, it.Item)
 	}
@@ -207,6 +243,7 @@ func (HistoryRepo) LatestVisibleSeqTx(ctx context.Context, r Runner, sessionID s
 // source sequence numbers so compaction ranges stay valid). The caller
 // must finish with SetItemSequenceTx.
 func (HistoryRepo) InsertCopyTx(ctx context.Context, r Runner, it *conversation.Item) error {
+	defer historyChange(r)()
 	_, err := r.ExecContext(ctx, `INSERT INTO conversation_items
 		(id, session_id, turn_id, type, content, seq, created_at) VALUES(?,?,?,?,?,?,?)`,
 		it.ID, it.SessionID, it.TurnID, string(it.Type), string(it.Content), it.Seq, nano(it.CreatedAt))

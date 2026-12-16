@@ -189,6 +189,7 @@ func (SessionRepo) DeleteTx(ctx context.Context, r Runner, id string) error {
 	// (ON DELETE CASCADE, or deleted in the same transaction).
 	defer tablesWrite(r, tableApprovals, tableInteractions)()
 	defer scheduleWrite(r)()
+	defer historyChange(r)()
 	res, err := r.ExecContext(ctx, `DELETE FROM sessions WHERE id=?`, id)
 	if err != nil {
 		return fmt.Errorf("sqlite: delete session %s: %w", id, err)
