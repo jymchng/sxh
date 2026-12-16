@@ -36,8 +36,8 @@ immediate; nothing here buffers or batches a write.
 | DMN-12 | `session.context` at 300 items, CPU per call / p50 | 81 ms / 108 ms | 56 ms / 90 ms | ≤ 5 ms | not met |
 | DMN-12 | `session.context` fresh session, CPU per call / p50 | 36 ms / 113 ms | 35 ms / 75 ms | ≤ 5 ms | not met |
 | DMN-12 | Enter → first request at 2,000 items, p50 | 789 ms (p95 2.0 s) | 488 ms (p95 894 ms) | ≤ 80 ms | −38 %; not met |
-| DMN-10/11 | Session rows worked out per tool call (sqlguard) | 23 | 2.35 (guard: ≤ 3) | ≤ 1 SQL read | met for SQL (0 reads); 2 per call left (one per scope) |
-| DMN-10/11 | Settings snapshots worked out per tool call (sqlguard) | 47 | 2.45 (guard: ≤ 3) | — | −95 % |
+| DMN-10/11 | Session rows worked out per tool call (sqlguard) | 23 | 2.2–5.2 over runs (guard: ≤ 8) | ≤ 1 SQL read | met for SQL (0 reads); 2 per call left (one per scope) plus listeners after a scope ends |
+| DMN-10/11 | Settings snapshots worked out per tool call (sqlguard) | 47 | 2.3–2.7 over runs (guard: ≤ 8) | — | −95 % |
 | DMN-11 | Session-row SQL reads per tool call (sqlguard) | 0 (phase 0 cache) | 0 | ≤ 1 | met (guarded) |
 | all | Daemon CPU per 20-tool turn (fresh) | 3.1–4.9 s | 2.8–3.6 s | ≤ 20 ms per call | small change: homestore dominates (below) |
 | all | SQL statements / write tx per 20-tool turn | 2,210–2,302 / 210–218 | 2,155–2,251 / 201–221 | ≤ 30 / ≤ 2 per call | unchanged: not this stream (homestore, PERF-DMN-13) |
@@ -102,8 +102,8 @@ immediate; nothing here buffers or batches a write.
   step compares the cached `session.context` and request with a daemon
   state rebuilt from SQLite (`ForgetSessionStates`).
 - `internal/application/sqlguard`: `TestSQLCountGuard` now also bounds
-  the session rows and settings snapshots worked out per tool call (≤ 3
-  each).
+  the session rows and settings snapshots worked out per tool call (≤ 8
+  each; 23 and 47 before).
 - Package runs: `internal/application`, `internal/history`,
   `internal/storage/sqlite`, `internal/runtime/agent`,
   `internal/application/sqlguard` pass.

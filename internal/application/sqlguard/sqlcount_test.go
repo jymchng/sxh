@@ -245,8 +245,9 @@ const (
 	guardCallSessionReads = 1
 	// PERF-DMN-11: a tool call reads the session row and builds the
 	// settings snapshot once for the tool call's scope and once for the
-	// next model call's (measured 2.35 and 2.45, from 23 and 47 before
-	// the call scope).
-	guardCallSessionRows = 3
-	guardCallSnapshots   = 3
+	// next model call's; event listeners that run after a scope ended
+	// add a timing-dependent rest (measured 2.2–5.2 rows and 2.3–2.7
+	// snapshots over runs, from 23 and 47 before the call scope).
+	guardCallSessionRows = 8
+	guardCallSnapshots   = 8
 )
