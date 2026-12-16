@@ -28,6 +28,8 @@ Capability strings (`runtime.capabilities.features`):
 | `compaction_memories` | `session.compacted` and the compaction record carry `memories_changed` |
 | `side_query_usage` | a side query's model usage is a durable `usage.recorded` with `purpose: "side_question"` (or the query's purpose) and `query_id` |
 | `session_snapshot` | `session.snapshot` |
+| `session_snapshot_tail` | `session.snapshot {tail_items}`: the newest items with their turns and approvals, `items_total`, `has_more`, `first_seq` (§7) |
+| `conversation_list_before` | `conversation.list {before_seq}` pages older items with their turns and approvals ([protocol.md](../protocol.md#conversation)) |
 
 Error conventions: conflicts use -32002 with a stable snake_case
 `message` and structured `data` (`session_busy {turn_id}`,
@@ -635,7 +637,7 @@ cancel), or by closing the connection. A cancelled query answers -32002
 
 ### `session.snapshot`
 
-Params: `{session_id}` — observer. Everything a reattaching client needs
+Params: `{session_id, tail_items?}` — observer. Everything a reattaching client needs
 to paint before subscribing from `cursor`:
 
 ```json
@@ -658,6 +660,38 @@ conversation item; read the conversation with `conversation.list`
 `active_turn` only while a turn is active, `tool_tails` only for that
 turn's calls with live output (see turns.md), `pending_steers` only when
 steering input is waiting.
+
+**Tail** (feature `session_snapshot_tail`, PERF-WIRE-16, PERF-HIST-01).
+With `tail_items` the snapshot is the one attach call:
+
+Params: `{session_id, tail_items}`. `tail_items` > 0: the newest
+`tail_items` visible items (clients ask for at least two screens; the
+SDK's default is 200); `tail_items` < 0: every visible item; 0 or
+absent: no history fields (the answer of older daemons). The answer adds:
+
+```json
+{"items": [Item], "items_total": 5000, "has_more": true, "first_seq": 4801,
+ "turns": [Turn], "approvals": [Approval]}
+```
+
+- `items` as `conversation.list` lists them, oldest first;
+  `items_total` the number of visible items of the session; `has_more`
+  whether older items exist before `first_seq` (the first item's seq):
+  page them with `conversation.list {before_seq: first_seq}`.
+- `turns` (in `turn.list`'s form and order, newest first): the turns
+  the items name, every turn created since the first item, and, when
+  `has_more` is false, every turn of the session.
+- `approvals` (in `permission.list`'s form and order): the approvals of
+  those turns, the pending ones and those of no turn; every approval
+  when `has_more` is false.
+- `session` is in `session.get`'s form (with `socket_path`).
+
+With `tail_items: -1` the answer holds exactly what `session.get`,
+`conversation.history`, `turn.list` and `permission.list` answer, with
+the cursor read before them: one request in place of five. The tail
+costs the page, not the history (the items are read backwards through
+the `(session_id, seq)` index; the latest compaction through the
+`(session_id, type, seq)` index).
 
 Module fields come from areas whose module implements
 `application.SessionSnapshotter`
