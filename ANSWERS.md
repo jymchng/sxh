@@ -3,6 +3,10 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-16 — Phase 1: write timing (O-DMN-1)
+
+Owner's answer to the integration owner's question (batch the daemon's writes at step boundaries and debounce the ~/.sxh mirror, at the cost of losing an unfinished step on a crash?): **keep every write immediate**. Phase 1 therefore drops PERF-DMN-13 (batched writes); the homestore mirror still syncs after every step (PERF-DMN-14 keeps only "hash only appended messages"). Phase 1 started with five streams.
+
 ## 2026-12-16 — Overhaul phase 0 released (v0.1.96)
 
 Owner: "Can you please start the overhaul implementations?" Phase 0 is done and released as v0.1.96 (main ci 49782945295 green on attempt 1, release 49784949190 with 10 assets). Measured: echo while streaming 115 → 35 ms typical (829 → 71 ms worst); one streamed word ~1 ms flat to 2,000 items; daemon CPU per tool call −64 %; SQL per tool call ~550 → ~100; Enter to request 0.6–1.1 s → 0.08–0.3 s; a read behind a slow one 1.5 s → < 2 ms; `-p` tail 2 s → 0.1 s; idle daemon 0 queries/s. Two bugs fixed on the way (a closed mod pane reopening; a subagent reported as starting twice); two CI test races fixed (RPC guard depended on the environment; autofix test's fake gh). Not met, for phases 1–3: time to the prompt, sessions of 5,000+ items, the last ~100 statements per tool call. Phase 1 (state model) starts when the owner says.

@@ -114,6 +114,20 @@ Acceptance for every workstream: code + tests merged, `gofmt`, `go vet`,
 methods/events, capabilities advertised, traceability rows reported with
 implementation file and test names.
 
+### Performance overhaul, phase 1 (OWN-072, docs/perf/overhaul-plan.md phase 1)
+
+O-DMN-1: writes stay immediate (PERF-DMN-13 dropped; PERF-DMN-14 without debounce).
+
+| Stream | Requirements | Owns |
+|---|---|---|
+| P1-STATE | PERF-DMN-10, -11, -12 | `internal/application` (except `daemon.go` boot split), `internal/runtime/agent`, `internal/history`, `internal/storage/sqlite` (sessions, conversation, history), the modules' hook seams (`internal/extensions/module`, `internal/modules/**` call sites of SessionGet / SettingsForSession) |
+| P1-WS | PERF-DMN-14, -15, -16, -17, PERF-GUARD-09 | `internal/homestore`, `internal/settings`, `internal/instructions`, `internal/workspace` (new if needed), `internal/storage/sqlite` (outbox, snapshots/checkpoints, migrations), the hook store path (report edits needed in `internal/application` to the integration owner) |
+| P1-WIRE | PERF-WIRE-10, -11, -12 | `internal/server` (dispatch, conn, subscribe, lanes), `internal/events/dispatcher`, `internal/protocol`, `pkg/client` (new optional fields), `internal/tui/daemonlink` (reading inline records), `docs/protocol*` |
+| P1-TUI | PERF-TUI-10, -11, -12, -15, PERF-GUARD-08 | `internal/tui/state`, `internal/tui/transcript`, `internal/tui/app` (consumers of changes) |
+| P1-BOOT | PERF-BOOT-11 | `cmd/sxh-daemon/main.go`, `internal/application/daemon.go` (Open/Start split), a ready gate in a new file in `internal/server` |
+
+Cross-stream seams go through the integration owner: P1-WIRE's inline records need the committed records from the event publish path in `internal/application` (P1-STATE's files): P1-WIRE adds the field and its reading side; the publish-side change is a small, separate commit agreed through the integration owner.
+
 ### Performance overhaul, phase 0 (OWN-071, docs/perf/overhaul-plan.md §2)
 
 | Stream | Requirements | Owns |
