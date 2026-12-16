@@ -52,13 +52,21 @@ type rowCaches struct {
 	schedKnown   bool
 	schedWriters int
 
+	// lists caches small per-session lists of the approvals and
+	// interactions tables (table -> key -> rows), which the session
+	// sockets poll for their registry status; listWriters counts open
+	// writes per table.
+	lists       map[string]map[string]any
+	listWriters map[string]int
+
 	// histGen counts changes of conversation items other than appends
 	// (rewind, unrewind, content rewrites), at the write and at its end.
 	histGen uint64
 }
 
 func newRowCaches() *rowCaches {
-	return &rowCaches{sessions: map[string]*session.Session{}, sessionWriters: map[string]int{}}
+	return &rowCaches{sessions: map[string]*session.Session{}, sessionWriters: map[string]int{},
+		lists: map[string]map[string]any{}, listWriters: map[string]int{}}
 }
 
 // dbs maps each open pool to its DB, so a repository given DB.SQL() as
@@ -113,6 +121,8 @@ func sessionWrite(r Runner, id string) func() {
 		c.mu.Lock()
 		c.sessionWriters[id]++
 		delete(c.sessions, id)
+		c.listWriters[tableSessions]++
+		delete(c.lists, tableSessions)
 		c.gen++
 		c.mu.Unlock()
 	}, func(c *rowCaches) {
@@ -121,6 +131,10 @@ func sessionWrite(r Runner, id string) func() {
 			delete(c.sessionWriters, id)
 		}
 		delete(c.sessions, id)
+		if c.listWriters[tableSessions]--; c.listWriters[tableSessions] <= 0 {
+			delete(c.listWriters, tableSessions)
+		}
+		delete(c.lists, tableSessions)
 		c.gen++
 		c.mu.Unlock()
 	})
@@ -158,6 +172,76 @@ func scheduleWrite(r Runner) func() {
 		c.gen++
 		c.mu.Unlock()
 	})
+}
+
+// Tables whose small per-session lists are cached (cachedList).
+const (
+	tableSessions     = "sessions"
+	tableApprovals    = "approvals"
+	tableInteractions = "interactions"
+)
+
+// tablesWrite marks a write of whole tables (their cached lists).
+func tablesWrite(r Runner, tables ...string) func() {
+	return writing(r, func(c *rowCaches) {
+		c.mu.Lock()
+		for _, t := range tables {
+			c.listWriters[t]++
+			delete(c.lists, t)
+		}
+		c.gen++
+		c.mu.Unlock()
+	}, func(c *rowCaches) {
+		c.mu.Lock()
+		for _, t := range tables {
+			if c.listWriters[t]--; c.listWriters[t] <= 0 {
+				delete(c.listWriters, t)
+			}
+			delete(c.lists, t)
+		}
+		c.gen++
+		c.mu.Unlock()
+	})
+}
+
+// maxCachedListRows and maxCachedLists bound the list cache: a list
+// longer than that is not kept, and past that many lists of a table the
+// table's cache starts over.
+const (
+	maxCachedListRows = 64
+	maxCachedLists    = 1024
+)
+
+// cachedList returns the list cached for key in table through pool
+// Runner r (ok false: read the database, then storeList with gen).
+func cachedList(r Runner, table, key string) (c *rowCaches, v any, gen uint64, ok bool) {
+	c, inTx := cachesOf(r)
+	if c == nil || inTx {
+		return nil, nil, 0, false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	v, ok = c.lists[table][key]
+	return c, v, c.gen, ok
+}
+
+// storeList keeps v for key in table, unless the table was written since
+// gen or is being written.
+func (c *rowCaches) storeList(table, key string, rows int, v any, gen uint64) {
+	if c == nil || rows > maxCachedListRows {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.gen != gen || c.listWriters[table] > 0 {
+		return
+	}
+	m := c.lists[table]
+	if m == nil || len(m) >= maxCachedLists {
+		m = map[string]any{}
+		c.lists[table] = m
+	}
+	m[key] = v
 }
 
 // historyChange marks a change of existing conversation items.
@@ -216,6 +300,8 @@ func (c *rowCaches) forget() {
 	c.mu.Lock()
 	c.sessions = map[string]*session.Session{}
 	c.trust = nil
+	c.lists = map[string]map[string]any{}
+	c.schedKnown = false
 	c.gen++
 	c.mu.Unlock()
 }

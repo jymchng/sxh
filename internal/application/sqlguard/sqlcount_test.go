@@ -1,4 +1,4 @@
-package application_test
+package sqlguard
 
 import (
 	"context"
@@ -172,26 +172,53 @@ func TestSQLCountGuard(t *testing.T) {
 	check("write tx per tool call", per(tools.begins, plain.begins), guardCallTx)
 	check("session reads per tool call", per(tools.session, plain.session), guardCallSessionReads)
 
-	// Idle: once the turn's events are out, nothing polls the database.
-	// The window spans every periodic loop of an idle session (the
-	// scheduler's 1 s tick, the outbox dispatcher's 2 s fallback, the
-	// skill watcher); the dispatcher's one fallback pass after the turn
-	// is let through first.
-	time.Sleep(2500 * time.Millisecond)
+	// Idle: once the turn's work is done, nothing polls the database.
+	// The turn's tail (the outbox dispatcher's one fallback pass after
+	// activity, a cache refilled once after the last write) is over when
+	// no statement ran for longer than the period of every loop of an
+	// idle session (the scheduler's 1 s tick, the dispatcher's 2 s
+	// fallback, the 5 s stall check, the skill watcher); a loop that
+	// polls never lets that happen. Then a second such window must stay
+	// empty too. A slow machine runs fewer loop iterations in a window,
+	// never more statements, so it cannot fail for being slow.
+	const quiet = 6 * time.Second
 	c.start()
-	time.Sleep(3 * time.Second)
+	last, lastAt := 0, time.Now()
+	for deadline := time.Now().Add(60 * time.Second); time.Since(lastAt) < quiet; {
+		if time.Now().After(deadline) {
+			_, list := c.stop()
+			t.Fatalf("idle: the database is never quiet for %s after the turn (PERF-GUARD-02):\n%s", quiet, list)
+		}
+		time.Sleep(100 * time.Millisecond)
+		c.mu.Lock()
+		n := c.stmts
+		c.mu.Unlock()
+		if n != last {
+			last, lastAt = n, time.Now()
+		}
+	}
+	c.start()
+	time.Sleep(quiet)
 	idle, idleList := c.stop()
 	if idle.stmts != 0 {
-		t.Errorf("idle: %d statements in 3 s, want 0 (PERF-GUARD-02):\n%s", idle.stmts, idleList)
+		t.Errorf("idle: %d statements in 6 s, want 0 (PERF-GUARD-02):\n%s", idle.stmts, idleList)
 	}
 }
 
-// Budgets (PERF-GUARD-02), set a little above the phase 0 results.
+// Budgets (PERF-GUARD-02): phase 0 measured 199–237 statements, 13–16
+// write transactions and 4–10 session-row reads in a no-tool turn, and
+// 79–81 statements, 7.5–8.1 write transactions and no session-row read
+// per tool call (before phase 0 the load driver measured about 830 / 17
+// / 480 per no-tool turn and 600 / 12 / 430 per tool call). The margins
+// absorb what timing changes (the outbox marker batches its updates).
+// The PRD targets (30 statements and 2 write transactions per tool
+// call) need the session state and batched writes of PERF-DMN-10..13,
+// which lower these budgets.
 const (
-	guardTurnStatements   = 1e9
-	guardTurnTx           = 1e9
-	guardTurnSessionReads = 1e9
-	guardCallStatements   = 1e9
-	guardCallTx           = 1e9
-	guardCallSessionReads = 1e9
+	guardTurnStatements   = 300
+	guardTurnTx           = 20
+	guardTurnSessionReads = 15
+	guardCallStatements   = 100
+	guardCallTx           = 10
+	guardCallSessionReads = 1
 )

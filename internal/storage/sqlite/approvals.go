@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/sxh-io/sxh/internal/domain/attachment"
 	"github.com/sxh-io/sxh/internal/domain/permission"
@@ -33,6 +34,7 @@ type ApprovalRepo struct{}
 
 // InsertTx stores a new approval request.
 func (ApprovalRepo) InsertTx(ctx context.Context, r Runner, p *permission.Request) error {
+	defer tablesWrite(r, tableApprovals)()
 	_, err := r.ExecContext(ctx, `INSERT INTO approvals
 		(id, session_id, turn_id, tool, operation, resource, state, requested_by, resolved_by, resolution_note, created_at, updated_at, resolved_at, expires_at, input, call_id, summary)
 		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
@@ -55,6 +57,7 @@ func (ApprovalRepo) GetTx(ctx context.Context, r Runner, id string) (*permission
 
 // UpdateTx persists approval mutation (resolution).
 func (ApprovalRepo) UpdateTx(ctx context.Context, r Runner, p *permission.Request) error {
+	defer tablesWrite(r, tableApprovals)()
 	res, err := r.ExecContext(ctx, `UPDATE approvals SET
 		state=?, resolved_by=?, resolution_note=?, updated_at=?, resolved_at=?
 		WHERE id=?`,
@@ -76,7 +79,43 @@ func (ApprovalRepo) PendingTx(ctx context.Context, r Runner) ([]*permission.Requ
 }
 
 // ListBySessionTx lists a session's approvals (optionally filtered by state).
+//
+// A session's list read through the pool is kept in memory until the
+// next write of the table (PERF-DMN-03: the session sockets poll it).
 func (ApprovalRepo) ListBySessionTx(ctx context.Context, r Runner, sessionID string, state string) ([]*permission.Request, error) {
+	if sessionID == "" {
+		return listApprovals(ctx, r, sessionID, state)
+	}
+	key := sessionID + "\x00" + state
+	c, v, gen, ok := cachedList(r, tableApprovals, key)
+	if ok {
+		return cloneApprovals(v.([]*permission.Request)), nil
+	}
+	out, err := listApprovals(ctx, r, sessionID, state)
+	if err == nil && c != nil {
+		c.storeList(tableApprovals, key, len(out), cloneApprovals(out), gen)
+	}
+	return out, err
+}
+
+func cloneApprovals(in []*permission.Request) []*permission.Request {
+	if in == nil {
+		return nil
+	}
+	out := make([]*permission.Request, len(in))
+	for i, p := range in {
+		cp := *p
+		cp.Input = slices.Clone(p.Input)
+		if p.ResolvedAt != nil {
+			t := *p.ResolvedAt
+			cp.ResolvedAt = &t
+		}
+		out[i] = &cp
+	}
+	return out
+}
+
+func listApprovals(ctx context.Context, r Runner, sessionID string, state string) ([]*permission.Request, error) {
 	q := `SELECT id, session_id, turn_id, tool, operation, resource, state, requested_by, resolved_by, resolution_note, created_at, updated_at, resolved_at, expires_at, input, call_id, summary
 		FROM approvals WHERE session_id=?`
 	args := []any{sessionID}

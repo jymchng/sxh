@@ -2,12 +2,14 @@ package sqlite
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/domain/permission"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/scheduler"
 )
@@ -360,5 +362,169 @@ func TestScheduleDueCache(t *testing.T) {
 	}
 	if due, _ := repo.DueTx(ctx, db.SQL(), exp); len(due) != 0 {
 		t.Fatalf("deleted: %v", due)
+	}
+}
+
+// The session sockets' polled lists (pending approvals and interactions
+// of a session) are read once and follow every write, rollbacks and the
+// session's deletion included.
+func TestPendingListCaches(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+	s := insertSession(t, db, "lists")
+	var q queryCounter
+	db.SetObserver(&q)
+	statements := func() int64 {
+		q.mu.Lock()
+		defer q.mu.Unlock()
+		var n int64
+		for _, v := range q.n {
+			n += v
+		}
+		return n
+	}
+	approvals := func() int {
+		t.Helper()
+		list, err := ApprovalRepo{}.ListBySessionTx(ctx, db.SQL(), s.ID, "PENDING")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(list)
+	}
+	interactions := func() int {
+		t.Helper()
+		list, err := InteractionRepo{}.ListTx(ctx, db.SQL(), s.ID, InteractionPending)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(list)
+	}
+	before := statements()
+	for i := 0; i < 5; i++ {
+		if approvals() != 0 || interactions() != 0 {
+			t.Fatal("empty lists")
+		}
+	}
+	if n := statements() - before; n != 2 {
+		t.Fatalf("statements = %d, want 2", n)
+	}
+	now := time.Now().UTC()
+	p := &permission.Request{ID: "ap_1", SessionID: s.ID, TurnID: "t", Tool: "Bash", State: permission.Pending,
+		CreatedAt: now, UpdatedAt: now, ExpiresAt: now.Add(time.Hour), Input: json.RawMessage(`{"command":"ls"}`)}
+	in := &Interaction{ID: "in_1", SessionID: s.ID, Kind: "question", Payload: json.RawMessage(`{}`), State: InteractionPending, CreatedAt: now}
+	// A rolled back insert leaves the lists as they were.
+	_ = db.WithTx(ctx, func(tx *Tx) error {
+		if err := (ApprovalRepo{}).InsertTx(ctx, tx, p); err != nil {
+			return err
+		}
+		return errors.New("roll back")
+	})
+	if approvals() != 0 {
+		t.Fatal("a rolled back approval is listed")
+	}
+	if err := db.WithTx(ctx, func(tx *Tx) error {
+		if err := (ApprovalRepo{}).InsertTx(ctx, tx, p); err != nil {
+			return err
+		}
+		return InteractionRepo{}.InsertTx(ctx, tx, in)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if approvals() != 1 || interactions() != 1 {
+		t.Fatal("committed rows are not listed")
+	}
+	// The caller may change what it gets.
+	list, _ := ApprovalRepo{}.ListBySessionTx(ctx, db.SQL(), s.ID, "PENDING")
+	list[0].Input[0] = 'X'
+	list[0].Tool = "changed"
+	if again, _ := (ApprovalRepo{}).ListBySessionTx(ctx, db.SQL(), s.ID, "PENDING"); again[0].Tool != "Bash" || again[0].Input[0] != '{' {
+		t.Fatalf("the cache was changed through a returned row: %+v", again[0])
+	}
+	if err := p.Resolve(permission.Approved, "me", ""); err != nil {
+		t.Fatal(err)
+	}
+	in.State = InteractionAnswered
+	in.Answer = json.RawMessage(`{"a":1}`)
+	if err := db.WithTx(ctx, func(tx *Tx) error {
+		if err := (ApprovalRepo{}).UpdateTx(ctx, tx, p); err != nil {
+			return err
+		}
+		return InteractionRepo{}.ResolveTx(ctx, tx, in)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if approvals() != 0 || interactions() != 0 {
+		t.Fatal("resolved rows still pending")
+	}
+	in2 := &Interaction{ID: "in_2", SessionID: s.ID, Kind: "plan", Payload: json.RawMessage(`{}`), State: InteractionPending, CreatedAt: now}
+	if err := db.WithTx(ctx, func(tx *Tx) error { return InteractionRepo{}.InsertTx(ctx, tx, in2) }); err != nil {
+		t.Fatal(err)
+	}
+	if interactions() != 1 {
+		t.Fatal("new interaction not listed")
+	}
+	if err := db.WithTx(ctx, func(tx *Tx) error { return SessionRepo{}.DeleteTx(ctx, tx, s.ID) }); err != nil {
+		t.Fatal(err)
+	}
+	if interactions() != 0 {
+		t.Fatal("a deleted session's interactions are listed")
+	}
+}
+
+// Short session lists are read once and follow every session write.
+func TestSessionListCache(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+	var q queryCounter
+	db.SetObserver(&q)
+	statements := func() int64 {
+		q.mu.Lock()
+		defer q.mu.Unlock()
+		var n int64
+		for _, v := range q.n {
+			n += v
+		}
+		return n
+	}
+	active := func() []string {
+		t.Helper()
+		list, err := SessionRepo{}.ListFilteredTx(ctx, db.SQL(), SessionFilter{Statuses: []string{session.Active.String()}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ids []string
+		for _, s := range list {
+			ids = append(ids, s.ID)
+		}
+		return ids
+	}
+	s := insertSession(t, db, "one")
+	before := statements()
+	for i := 0; i < 4; i++ {
+		if got := active(); len(got) != 0 {
+			t.Fatalf("active = %v", got)
+		}
+	}
+	if n := statements() - before; n != 1 {
+		t.Fatalf("statements = %d, want 1", n)
+	}
+	s.Status = session.Active
+	s.Version++
+	if err := db.WithTx(ctx, func(tx *Tx) error { return SessionRepo{}.UpdateTx(ctx, tx, s) }); err != nil {
+		t.Fatal(err)
+	}
+	if got := active(); len(got) != 1 || got[0] != s.ID {
+		t.Fatalf("after activation: %v", got)
+	}
+	list, _ := SessionRepo{}.ListFilteredTx(ctx, db.SQL(), SessionFilter{Statuses: []string{session.Active.String()}})
+	list[0].Config["model"] = "changed"
+	if again, _ := (SessionRepo{}).ListFilteredTx(ctx, db.SQL(), SessionFilter{Statuses: []string{session.Active.String()}}); again[0].Config["model"] != "m1" {
+		t.Fatal("the cache was changed through a returned session")
+	}
+	if err := db.WithTx(ctx, func(tx *Tx) error { return SessionRepo{}.DeleteTx(ctx, tx, s.ID) }); err != nil {
+		t.Fatal(err)
+	}
+	if got := active(); len(got) != 0 {
+		t.Fatalf("after delete: %v", got)
 	}
 }

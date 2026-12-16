@@ -80,7 +80,35 @@ func (repo SessionRepo) ListTx(ctx context.Context, r Runner, statuses []string,
 
 // ListFilteredTx returns sessions matching f, ordered by most recent
 // activity.
+//
+// A short list read through the pool is kept in memory until the next
+// write of a session (PERF-DMN-03: the stall check lists the active
+// sessions every few seconds).
 func (SessionRepo) ListFilteredTx(ctx context.Context, r Runner, f SessionFilter) ([]*session.Session, error) {
+	key := fmt.Sprintf("%q\x00%s\x00%s\x00%s\x00%d", f.Statuses, f.Kind, f.ParentSessionID, f.WorkspacePath, f.Limit)
+	c, v, gen, ok := cachedList(r, tableSessions, key)
+	if ok {
+		return cloneSessions(v.([]*session.Session)), nil
+	}
+	out, err := listSessions(ctx, r, f)
+	if err == nil && c != nil {
+		c.storeList(tableSessions, key, len(out), cloneSessions(out), gen)
+	}
+	return out, err
+}
+
+func cloneSessions(in []*session.Session) []*session.Session {
+	if in == nil {
+		return nil
+	}
+	out := make([]*session.Session, len(in))
+	for i, s := range in {
+		out[i] = cloneSession(s)
+	}
+	return out
+}
+
+func listSessions(ctx context.Context, r Runner, f SessionFilter) ([]*session.Session, error) {
 	q := `SELECT ` + sessionColumns + ` FROM sessions`
 	var where []string
 	args := []any{}
@@ -157,6 +185,10 @@ func (SessionRepo) UpdateTx(ctx context.Context, r Runner, s *session.Session) e
 // clean dependent rows explicitly).
 func (SessionRepo) DeleteTx(ctx context.Context, r Runner, id string) error {
 	defer sessionWrite(r, id)()
+	// The session's approvals, interactions and schedules go with it
+	// (ON DELETE CASCADE, or deleted in the same transaction).
+	defer tablesWrite(r, tableApprovals, tableInteractions)()
+	defer scheduleWrite(r)()
 	res, err := r.ExecContext(ctx, `DELETE FROM sessions WHERE id=?`, id)
 	if err != nil {
 		return fmt.Errorf("sqlite: delete session %s: %w", id, err)
