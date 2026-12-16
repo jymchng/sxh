@@ -1,9 +1,11 @@
 package usage
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/json"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -72,6 +74,14 @@ type requestShape struct {
 	deferLoading    bool
 	messages        [][32]byte
 	at              time.Time
+
+	// What the hashes were taken of (private copies), so that the next
+	// request's shape reuses the hash of every part it repeats (the
+	// system prompt, the tool list, the prefix of its messages) instead
+	// of hashing the whole request again (PERF-DMN-10).
+	system   string
+	toolDefs []providers.ToolDef
+	msgs     []providers.Message
 }
 
 // cacheLedger is one session's ledger (Claude Code's kt).
@@ -301,26 +311,63 @@ func prefixOf(prev, cur [][32]byte) bool {
 // deferLoading says whether a tool goes out with defer_loading
 // (anyDeferLoading: a deferred tool that ToolSearch loaded).
 func shapeOf(req *providers.Request, extraBody string, at time.Time) *requestShape {
+	return shapeAfter(nil, req, extraBody, at)
+}
+
+// shapeAfter is shapeOf reusing the hashes of prev (the session's
+// previous request) for the parts the request repeats: the values are
+// those shapeOf computes (sameMessage compares exactly what
+// messageHash reads).
+func shapeAfter(prev *requestShape, req *providers.Request, extraBody string, at time.Time) *requestShape {
 	s := &requestShape{
-		systemHash: sha256.Sum256([]byte(req.System)), systemLen: len(req.System),
-		model: req.Model, effort: req.Effort, thinking: req.Thinking, thinkingDisplay: req.ThinkingDisplay,
+		systemLen: len(req.System),
+		model:     req.Model, effort: req.Effort, thinking: req.Thinking, thinkingDisplay: req.ThinkingDisplay,
 		speed: req.Speed, ttl: req.Cache.TTL, betas: strings.Join(req.Betas, ","), at: at,
-		tools:    map[string]bool{},
+		tools:    make(map[string]bool, len(req.Tools)),
 		autoMode: req.AutoMode, extraBody: extraBody,
+		system: req.System,
+	}
+	if prev != nil && prev.system == req.System {
+		s.systemHash = prev.systemHash
+	} else {
+		s.systemHash = sha256.Sum256([]byte(req.System))
 	}
 	if s.ttl == "" {
 		s.ttl = providers.CacheTTL5m
 	}
-	h := sha256.New()
-	names := make([]string, 0, len(req.Tools))
 	for _, t := range req.Tools {
 		s.tools[t.Name] = true
-		names = append(names, t.Name)
 		s.deferLoading = s.deferLoading || t.Deferred
+	}
+	s.toolDefs = slices.Clone(req.Tools)
+	if prev != nil && sameToolDefs(prev.toolDefs, req.Tools) {
+		s.toolsHash = prev.toolsHash
+	} else {
+		s.toolsHash = toolsHash(req.Tools)
+	}
+	s.messages = make([][32]byte, len(req.Messages))
+	s.msgs = make([]providers.Message, len(req.Messages))
+	for i, m := range req.Messages {
+		s.msgs[i] = providers.Message{Role: m.Role, Blocks: slices.Clone(m.Blocks)}
+		if prev != nil && i < len(prev.msgs) && sameMessage(prev.msgs[i], m) {
+			s.messages[i] = prev.messages[i]
+			continue
+		}
+		s.messages[i] = messageHash(m)
+	}
+	return s
+}
+
+// toolsHash fingerprints the tool list (by name).
+func toolsHash(tools []providers.ToolDef) [32]byte {
+	h := sha256.New()
+	names := make([]string, 0, len(tools))
+	for _, t := range tools {
+		names = append(names, t.Name)
 	}
 	sort.Strings(names)
 	byName := map[string]providers.ToolDef{}
-	for _, t := range req.Tools {
+	for _, t := range tools {
 		byName[t.Name] = t
 	}
 	for _, n := range names {
@@ -332,12 +379,53 @@ func shapeOf(req *providers.Request, extraBody string, at time.Time) *requestSha
 		h.Write(t.InputSchema)
 		h.Write([]byte{1})
 	}
-	copy(s.toolsHash[:], h.Sum(nil))
-	s.messages = make([][32]byte, len(req.Messages))
-	for i, m := range req.Messages {
-		s.messages[i] = messageHash(m)
+	var out [32]byte
+	copy(out[:], h.Sum(nil))
+	return out
+}
+
+// sameToolDefs reports two tool lists equal in what toolsHash reads.
+func sameToolDefs(a, b []providers.ToolDef) bool {
+	if len(a) != len(b) {
+		return false
 	}
-	return s
+	for i := range a {
+		if a[i].Name != b[i].Name || a[i].Description != b[i].Description || !bytes.Equal(a[i].InputSchema, b[i].InputSchema) {
+			return false
+		}
+	}
+	return true
+}
+
+// sameMessage reports two messages equal in what messageHash reads (a
+// block of another type than text, tool use or tool result is never
+// taken as equal: it is hashed again).
+func sameMessage(a, b providers.Message) bool {
+	if a.Role != b.Role || len(a.Blocks) != len(b.Blocks) {
+		return false
+	}
+	for i := range a.Blocks {
+		switch x := a.Blocks[i].(type) {
+		case providers.TextBlock:
+			y, ok := b.Blocks[i].(providers.TextBlock)
+			if !ok || x.Text != y.Text {
+				return false
+			}
+		case providers.ToolUseBlock:
+			y, ok := b.Blocks[i].(providers.ToolUseBlock)
+			if !ok || x.CallID != y.CallID || x.Name != y.Name || !bytes.Equal(x.Input, y.Input) {
+				return false
+			}
+		case providers.ToolResultBlock:
+			y, ok := b.Blocks[i].(providers.ToolResultBlock)
+			if !ok || x.CallID != y.CallID || x.Content != y.Content || len(x.Parts) != len(y.Parts) {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // messageHash fingerprints one message's content (cache breakpoint
@@ -413,7 +501,7 @@ func (b *cacheBook) observe(sessionID string, req *providers.Request, extraBody 
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	l := b.ledger(sessionID, true)
-	l.pendingCause = l.diagnose(shapeOf(req, extraBody, at))
+	l.pendingCause = l.diagnose(shapeAfter(l.prev, req, extraBody, at))
 	ttl := req.Cache.TTL
 	if u.CacheWrite1hTokens > 0 {
 		ttl = providers.CacheTTL1h
