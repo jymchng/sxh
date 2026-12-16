@@ -1,7 +1,6 @@
 package app
 
 import (
-	"context"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -165,21 +164,6 @@ func (m *Model) runHistoryWaiters() tea.Cmd {
 		cmds = append(cmds, fn(m))
 	}
 	return tea.Batch(cmds...)
-}
-
-// loadAllHistory is a whole-history load for a caller outside Update
-// (tests, a print path): every page, applied in order.
-func loadAllHistory(ctx context.Context, link daemonlink.Link, s *state.Session) error {
-	for s.HasOlder() {
-		p, err := daemonlink.OlderItems(ctx, link, s.ID(), s.OlderBefore(), historyPageAll)
-		if err != nil {
-			return err
-		}
-		if _, ok := s.Prepend(p, s.HistoryGen()); !ok {
-			return nil
-		}
-	}
-	return nil
 }
 
 func init() {

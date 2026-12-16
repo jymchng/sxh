@@ -59,10 +59,16 @@ the process CPU and resident memory at that point.
 
 | Items | Build | Ready | CPU to ready | RSS (peak) | Load |
 |---|---|---|---|---|---|
-| 1,000 | before | 306 ms | 230 ms | 46.5 MB | 8.7 |
-| 1,000 | after | 388 ms | 600 ms | 45.6 MB | 1.0 (first run of the batch) |
+| 1,000 | before (3 runs) | 306-421 ms | 230-500 ms | 46.5-46.8 MB | 1.3-8.7 |
+| 1,000 | after (3 runs) | 372-391 ms | 460-600 ms | 44.8-45.6 MB | 1.0-7.0 |
 | 5,000 | before | 1.304 s | 810 ms | 62.1 MB | 7.2 |
 | 5,000 | after | 477 ms | 570 ms | 32.6 MB | 5.2 |
+
+At 1,000 items the two builds are within the machine's noise (the
+process start, the daemon's answers and the first frames dominate; a
+traced run confirmed the resumed TUI asks for no older page). At
+5,000 items the resume is 2.7 times faster and holds half the memory;
+after, the 5,000-item resume costs about what the 1,000-item one does.
 
 The rest of the scenario (idle typing, streaming, typing while
 streaming) is unchanged within noise: 5,000 items, after: echo p50
