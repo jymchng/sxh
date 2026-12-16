@@ -45,7 +45,7 @@ func (m *Model) focusBlocks(in []block) []block {
 	}
 	out := []block{in[u]}
 	if len(tools) > 0 {
-		out = append(out, block{key: "focus:" + in[u].key, kind: blockFocus, turnID: in[u].turnID, focus: tools})
+		out = append(out, block{key: "focus:" + in[u].key, kind: blockFocus, turnID: in[u].turnID, focus: tools, trev: in[u].trev, tn: in[u].tn})
 	}
 	for i := lastTool + 1; i < len(in); i++ {
 		b := in[i]

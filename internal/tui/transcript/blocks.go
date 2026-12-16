@@ -383,6 +383,7 @@ func (m *Model) derive(items []*state.Item, from int, active *state.Turn, lead [
 type turnInfo struct {
 	last      int
 	rev       int64
+	n         int // items
 	persisted bool
 }
 
@@ -444,6 +445,7 @@ func (m *Model) deriveRange(items []*state.Item, from, to int, active *state.Tur
 			ti.last = i
 		}
 		ti.rev = max(ti.rev, it.Rev)
+		ti.n++
 		if it.Type == state.ItemReasoning {
 			ti.persisted = true
 		}
@@ -520,7 +522,11 @@ func (m *Model) deriveRange(items []*state.Item, from, to int, active *state.Tur
 			maxLast = max(maxLast, ti.last)
 		}
 		if m.ownBlock(it) && !hiddenToolCall(m.s, it, m.detailed) {
-			raw = append(raw, block{key: it.ID, kind: blockItem, item: it, turnID: tid})
+			b := block{key: it.ID, kind: blockItem, item: it, turnID: tid}
+			if tid != "" {
+				b.trev, b.tn = ti.rev, ti.n
+			}
+			raw = append(raw, b)
 		}
 		if after != nil {
 			if tid != "" && it.Type == state.ItemUser {
@@ -536,7 +542,7 @@ func (m *Model) deriveRange(items []*state.Item, from, to int, active *state.Tur
 			continue
 		}
 		if t := s.Turn(tid); t != nil && (state.IsTerminalTurn(t.Status) || t.Status == state.TurnInterrupted) {
-			raw = append(raw, block{key: "summary:" + t.ID, kind: blockSummary, turnID: t.ID, rev: max(t.Rev, ti.rev)})
+			raw = append(raw, block{key: "summary:" + t.ID, kind: blockSummary, turnID: t.ID, rev: max(t.Rev, ti.rev), trev: ti.rev, tn: ti.n})
 		}
 		if after != nil {
 			// The turn's prompt is not in the list: at its end.

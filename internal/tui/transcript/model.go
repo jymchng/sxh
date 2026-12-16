@@ -31,11 +31,18 @@ const (
 )
 
 type block struct {
-	key     string
-	kind    blockKind
-	item    *state.Item
-	turnID  string
-	rev     int64 // summary: newest revision of the turn and its items
+	key    string
+	kind   blockKind
+	item   *state.Item
+	turnID string
+	rev    int64 // summary: newest revision of the turn and its items
+	// trev and tn are the newest revision and the number of the items
+	// of the block's turn (in its range), so a row that reads the other
+	// items of its turn (turnShowedInterrupt, lastStepOfTurn) is drawn
+	// again when one is added, changed or removed: a new or touched item
+	// raises trev (revisions only grow), a removed one lowers tn.
+	trev    int64
+	tn      int
 	thought *thought
 	members []block // group members
 	spawn   bool    // a group of Agent calls (the spawn block)
@@ -72,6 +79,11 @@ type cacheKey struct {
 	chat      bool   // chat view layout
 	day       int    // chat view: the day its time labels count from
 	hl        uint64 // highlighted hunks that came in (hl.go)
+	// trev, tn: the items of a stopped turn (block.trev, block.tn), for
+	// the rows that read them.
+	trev int64
+	tn   int
+	res  int64 // tool call: its result's revision (0: none)
 }
 
 type cacheEntry struct {
@@ -470,8 +482,14 @@ func (m *Model) key(b *block) cacheKey {
 		}
 		if t := m.s.Turn(b.item.TurnID); t != nil {
 			k.rev2 = t.Rev
+			k.trev, k.tn = stoppedTurnKey(b, t)
 		}
 		if b.item.Type == state.ItemToolCall {
+			// The row draws its result: a result that comes touches the
+			// call, but one that goes (a rewind) does not.
+			if res := m.s.ToolResult(m.callID(b.item)); res != nil {
+				k.res = res.Rev
+			}
 			// A SendUserMessage call shows once its result arrives.
 			if cid, n, _ := toolCall(b.item); n == BriefTool {
 				if res := m.s.ToolResult(cid); res != nil {
@@ -491,6 +509,10 @@ func (m *Model) key(b *block) cacheKey {
 		}
 	case blockSummary:
 		k.rev = b.rev
+		// The row of a stopped turn shows when no call of the turn
+		// showed the interruption (turnShowedInterrupt): an item removed
+		// changes that too.
+		k.tn = b.tn
 		if t := m.s.Turn(b.turnID); t != nil {
 			k.rev2 = t.Rev
 			// The row names the background work still running and
@@ -515,6 +537,7 @@ func (m *Model) key(b *block) cacheKey {
 		k.rev = m.blockRev(b)
 		if t := m.s.Turn(b.turnID); t != nil {
 			k.rev2 = t.Rev
+			k.trev, k.tn = stoppedTurnKey(b, t)
 		}
 		k.flash = m.groupFlashing(b)
 		if at := m.hintAt(b, o); !at.IsZero() && !o.Now.Before(at) {
@@ -527,6 +550,19 @@ func (m *Model) key(b *block) cacheKey {
 		}
 	}
 	return k
+}
+
+// stoppedTurnKey is the part of a block's cache key that follows the
+// other items of its turn, for a cancelled or interrupted turn: there a
+// tool row reads them (a denial stops the turn only when the model did
+// not go on after the call, lastStepOfTurn; the turn's own Interrupted
+// row shows only when no call showed it, turnShowedInterrupt). Other
+// turns' rows do not, and are not drawn again for every new item.
+func stoppedTurnKey(b *block, t *state.Turn) (int64, int) {
+	if !turnStopped(t) {
+		return 0, 0
+	}
+	return b.trev, b.tn
 }
 
 // blockRev sums the revisions a composite block depends on (revisions
