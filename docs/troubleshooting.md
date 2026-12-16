@@ -127,7 +127,9 @@ the one process it was given to.
   ```
 
   `trace?seconds=N`, `heap`, `allocs`, `block` and `mutex` work the
-  same way.
+  same way. A process runs one CPU profile at a time: on a daemon
+  started with `SXH_CPUPROFILE` too, `profile` answers "cpu profiling
+  already in use".
 
 Look at a profile with `go tool pprof -top /tmp/sxh-cpu.prof` (or `-http
 :8080` for a browser view) and at a trace with `go tool trace`. Attach
