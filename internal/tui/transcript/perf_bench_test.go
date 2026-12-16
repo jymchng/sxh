@@ -2,6 +2,8 @@ package transcript
 
 import (
 	"fmt"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -303,11 +305,17 @@ func BenchmarkPerfSearch(b *testing.B) {
 			reportCPU(b, cpu, b.N)
 		})
 		// cold-slices: the whole index, built a slice per message
-		// (PERF-TUI-17); slice-cpu-ns is the longest message.
+		// (PERF-TUI-17). slice-cpu-ns is the longest message in process
+		// CPU (the collector and the highlighter included);
+		// slice-thread-ns the longest in the UI goroutine's own CPU, and
+		// slice-thread-p50-ns the median.
 		b.Run(fmt.Sprintf("cold-slices/items=%d", n), func(b *testing.B) {
+			runtime.LockOSThread()
+			defer runtime.UnlockOSThread()
 			o := opts()
 			b.ReportAllocs()
 			var cpu, worst time.Duration
+			var thr []time.Duration
 			for i := 0; i < b.N; i++ {
 				b.StopTimer()
 				m := New()
@@ -316,8 +324,10 @@ func BenchmarkPerfSearch(b *testing.B) {
 				b.StartTimer()
 				step := func(fn func()) {
 					c0 := cpuStart()
+					t0 := threadCPU()
 					fn()
 					m.View(f.s, 120, 40, o)
+					thr = append(thr, threadCPU()-t0)
 					d := cpuNow() - c0
 					cpu += d
 					worst = max(worst, d)
@@ -329,6 +339,10 @@ func BenchmarkPerfSearch(b *testing.B) {
 			}
 			reportCPU(b, cpu, b.N)
 			b.ReportMetric(float64(worst.Nanoseconds()), "slice-cpu-ns")
+			slices.Sort(thr)
+			b.ReportMetric(float64(thr[len(thr)-1].Nanoseconds()), "slice-thread-ns")
+			b.ReportMetric(float64(thr[len(thr)/2].Nanoseconds()), "slice-thread-p50-ns")
+			b.ReportMetric(float64(len(thr))/float64(b.N), "slices/op")
 		})
 		b.Run(fmt.Sprintf("warm/items=%d", n), func(b *testing.B) {
 			m := New()

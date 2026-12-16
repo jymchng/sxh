@@ -580,15 +580,63 @@ func TestDetailedTranscriptFooter(t *testing.T) {
 
 // TestTranscriptSearchInSlices (PERF-TUI-17): a search over a long
 // transcript whose blocks were never rendered is indexed a slice per
-// searchWorkMsg, which the app sends itself until the search completes:
-// meanwhile the counter shows no false "no matches", and the toast of an
-// enter that found nothing waits for the complete search.
+// searchWorkMsg, which the app sends itself until the search completes.
+// Meanwhile the search prompt says `indexing…`, and once done `indexed
+// in Nms` for 2 s when it took 20 ms or more (Claude Code 2.1.337's
+// warmSearchIndex); the footer shows no false "no matches", and the
+// toast of an enter that found nothing waits for the complete search.
 func TestTranscriptSearchInSlices(t *testing.T) {
-	f := newFixture(t, daemonlink.RoleApprover)
-	conversation(f, 200)
-	f.screen()
-	f.key("ctrl+o")
-	f.screen()
+	// Each slice "takes" 5 ms.
+	clock := time.Unix(0, 0)
+	searchClock = func() time.Time { clock = clock.Add(5 * time.Millisecond); return clock }
+	defer func() { searchClock = time.Now }()
+	open := func() *fixture {
+		f := newFixture(t, daemonlink.RoleApprover)
+		conversation(f, 200)
+		f.screen()
+		f.key("ctrl+o")
+		f.screen()
+		return f
+	}
+	drain := func(f *fixture) {
+		for n := 0; f.m.tr.SearchPending(); n++ {
+			if n > 1000 {
+				t.Fatal("the search never completes")
+			}
+			f.send(searchWorkMsg{})
+		}
+	}
+
+	f := open()
+	f.key("/")
+	f.typeText("seco")
+	if !f.m.tr.SearchPending() {
+		t.Fatal("the search over 200 cold turns completed while typing: no slices to test")
+	}
+	if scr := f.screen(); !strings.Contains(scr, "/seco█") || !strings.Contains(scr, "indexing…") {
+		t.Fatalf("the search prompt says indexing… while the index is built (Claude Code):\n%s", scr)
+	}
+	drain(f)
+	if scr := f.screen(); !strings.Contains(scr, "indexed in ") {
+		t.Fatalf("the search prompt says how long indexing took (Claude Code: 20 ms or more):\n%s", scr)
+	}
+	f.clock.Advance(indexedShowTime)
+	f.typeText("nd")
+	if scr := f.screen(); strings.Contains(scr, "indexed in ") || !strings.Contains(scr, "/200") {
+		t.Fatalf("after 2 s the search prompt counts the matches again:\n%s", scr)
+	}
+	f.key("enter")
+	if cur, total := f.m.tr.Matches(); total != 200 || cur == 0 {
+		t.Fatalf("matches %d/%d", cur, total)
+	}
+	if scr := f.screen(); !strings.Contains(scr, " of 200") {
+		t.Fatalf("the footer shows the search badge:\n%s", scr)
+	}
+	if _, cmd := f.m.Update(searchWorkMsg{}); cmd != nil {
+		t.Fatal("a complete search sends more messages")
+	}
+
+	f = open()
 	f.key("/")
 	f.typeText("zzz")
 	f.key("enter")
@@ -598,37 +646,8 @@ func TestTranscriptSearchInSlices(t *testing.T) {
 	if scr := f.screen(); strings.Contains(scr, "No matches") || strings.Contains(scr, "no matches") {
 		t.Fatalf("no matches told before the search completed:\n%s", scr)
 	}
-	drain := func() int {
-		n := 0
-		for f.m.tr.SearchPending() {
-			if n++; n > 1000 {
-				t.Fatal("the search never completes")
-			}
-			f.send(searchWorkMsg{})
-		}
-		return n
-	}
-	drain()
+	drain(f)
 	if !strings.Contains(f.screen(), "No matches for zzz") {
 		t.Fatalf("no-match toast after the search completed:\n%s", f.screen())
-	}
-	if f.m.ti.searchWorking {
-		// The last message found nothing left to do.
-		f.send(searchWorkMsg{})
-	}
-	if _, cmd := f.m.Update(searchWorkMsg{}); cmd != nil {
-		t.Fatal("a complete search sends more messages")
-	}
-	f.key("esc")
-	f.clock.Advance(4 * time.Second) // the toast is gone
-	f.key("/")
-	f.typeText("second")
-	f.key("enter")
-	drain()
-	if cur, total := f.m.tr.Matches(); total != 200 || cur == 0 {
-		t.Fatalf("matches %d/%d", cur, total)
-	}
-	if scr := f.screen(); !strings.Contains(scr, " of 200") {
-		t.Fatalf("the footer shows the search badge:\n%s", scr)
 	}
 }

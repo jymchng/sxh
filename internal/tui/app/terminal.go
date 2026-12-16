@@ -91,6 +91,12 @@ type termState struct {
 	// "No matches" toast waits for the search to complete.
 	searchWorking bool
 	searchMiss    string
+	// indexWork is the time the pending search's slices took; a search
+	// that took 20 ms or more says `indexed in Nms` until indexedUntil
+	// (Claude Code's warmSearchIndex notice).
+	indexWork    time.Duration
+	indexedMs    int64
+	indexedUntil time.Time
 
 	// Mouse (mouse.go).
 	drag dragState

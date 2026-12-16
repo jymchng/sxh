@@ -426,9 +426,12 @@ func (t *transcriptMode) searchRow(w int) string {
 	right := ""
 	if len(t.query) > 0 {
 		right = fmt.Sprintf("%d/%d", cur, total)
-		if total == 0 && m.tr.SearchPending() {
-			right = "" // still indexing: not known yet
-		} else if total == 0 {
+		switch {
+		case m.tr.SearchPending():
+			right = indexingText
+		case m.ti.indexedUntil.After(m.now):
+			right = fmt.Sprintf("indexed in %dms", m.ti.indexedMs)
+		case total == 0:
 			right = "no matches"
 		}
 	}
@@ -643,13 +646,42 @@ func (m *Model) armSearchWork(msg tea.Msg) tea.Cmd {
 	return func() tea.Msg { return searchWorkMsg{} }
 }
 
+// searchClock measures the indexing work (a duration shown to the user,
+// not a time of the screen's clock).
+var searchClock = time.Now
+
+// Claude Code's search bar while the index is built and after (2.1.337
+// warmSearchIndex and the bar's status): `indexing…`, then `indexed in
+// Nms` for 2 s when the work took 20 ms or more.
+const (
+	indexingText    = "indexing…"
+	indexedShowMin  = 20 * time.Millisecond
+	indexedShowTime = 2 * time.Second
+)
+
+func init() {
+	RegisterDeadlineHook(func(m *Model) time.Time {
+		if m.ti.indexedUntil.After(m.now) {
+			return m.ti.indexedUntil
+		}
+		return time.Time{}
+	})
+}
+
 // searchWork runs one slice of a pending search and, once it completes,
-// the toast its enter deferred.
+// the `indexed in` notice and the toast its enter deferred.
 func (m *Model) searchWork() {
 	m.ti.searchWorking = false
-	if m.tr.SearchWork() {
+	t0 := searchClock()
+	more := m.tr.SearchWork()
+	m.ti.indexWork += searchClock().Sub(t0)
+	if more {
 		return
 	}
+	if w := m.ti.indexWork; w >= indexedShowMin {
+		m.ti.indexedMs, m.ti.indexedUntil = w.Milliseconds(), m.now.Add(indexedShowTime)
+	}
+	m.ti.indexWork = 0
 	if q := m.ti.searchMiss; q != "" {
 		m.ti.searchMiss = ""
 		if _, total := m.tr.Matches(); total == 0 && q == m.tr.Query() {
