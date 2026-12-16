@@ -78,9 +78,13 @@ func (m *Model) facts() *sessionFacts {
 	return f
 }
 
+// factsRecomputes counts the reads of every item (PERF-GUARD-01 tests).
+var factsRecomputes int
+
 // recompute reads the facts from every item (a Load, a rewind, another
 // session, a journal read too late).
 func (f *sessionFacts) recompute(s *state.Session) {
+	factsRecomputes++
 	f.s, f.ok = s, true
 	f.shell = latestItemOf(s, state.ItemUserShell)
 	f.userAt = time.Time{}

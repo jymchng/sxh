@@ -256,3 +256,59 @@ func TestIncrementalCostFlat(t *testing.T) {
 		t.Errorf("items derived per step differ with the session's length: %v at 100 items, %v at 5,000", derived[100], derived[5000])
 	}
 }
+
+// TestSessionFactsIncremental (PERF-TUI-13, PERF-GUARD-01): over a
+// 2,000-item session, idle Views, stream deltas, new items of every kind
+// the facts read ("!" commands, prompts, local commands) and turn ends
+// never read every item again, and the facts stay those read from every
+// item: the latest "!" item and, per ended turn, whether a user record
+// came after it.
+func TestSessionFactsIncremental(t *testing.T) {
+	f := perfSession(t, 2000)
+	m := New()
+	f.withModel(m)
+	m.Sync(f.s, state.Change{Reset: true})
+	o := opts()
+	m.View(f.s, 120, 40, o)
+	r0 := factsRecomputes
+	check := func(step string) {
+		t.Helper()
+		m.View(f.s, 120, 40, o)
+		if got, want := m.facts().shell, latestItemOf(f.s, state.ItemUserShell); got != want {
+			t.Fatalf("%s: latest ! item %q, from every item %q", step, got, want)
+		}
+		for _, tn := range f.s.Turns() {
+			if tn.CompletedAt == nil {
+				continue
+			}
+			if got, want := m.userRecordAfter(tn), UserRecordAfter(f.s, tn); got != want {
+				t.Fatalf("%s: turn %s: user record after %v, from every item %v", step, tn.ID, got, want)
+			}
+		}
+	}
+	check("start")
+	for k := 0; k < 3; k++ {
+		o.Now = o.Now.Add(time.Second)
+		check("idle")
+	}
+	f.startTurn("live", "go on")
+	check("turn started")
+	f.delta("live", "some text")
+	check("delta")
+	f.item("live", state.ItemUserShell, map[string]any{"command": "ls", "output": "a\nb"})
+	check("! command")
+	f.tick(time.Second)
+	f.item("live", "local_command", map[string]any{"name": "model", "text": "/model"})
+	check("local command")
+	f.tick(time.Second)
+	f.item("live", "local_command", map[string]any{"name": "cost", "display": "Total cost: $0"})
+	check("display-only local command")
+	f.finish("live", state.TurnCompleted, "")
+	check("turn ended")
+	f.tick(time.Second)
+	f.startTurn("next", "and again")
+	check("next prompt")
+	if n := factsRecomputes - r0; n != 0 {
+		t.Fatalf("%d reads of every item after the first View", n)
+	}
+}
