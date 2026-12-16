@@ -36,7 +36,7 @@ import (
 // is timed, not caused by the session) and the RPCs run on the test
 // goroutine.
 var (
-	// 31 calls when the guard landed (2026-12-16). 27 after PERF-WIRE-16
+	// 31 calls when the guard landed (2026-12-16). 28 after PERF-WIRE-16
 	// (2026-12-16): the attach is one session.snapshot {tail_items},
 	// in place of events.latest, session.get, conversation.history,
 	// turn.list and permission.list.
