@@ -153,6 +153,21 @@ func goroutines(addr string) int {
 	return n
 }
 
+// sqlCount fetches (and resets) the statement counters of a daemon built
+// with the SQL counting overlay; "" when unavailable.
+func sqlCount(addr string) string {
+	if addr == "" {
+		return ""
+	}
+	resp, err := http.Get("http://" + addr + "/debug/sqlcount?reset=1")
+	if err != nil || resp.StatusCode != http.StatusOK {
+		return ""
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(resp.Body)
+	return string(b)
+}
+
 func ms(d time.Duration) string { return fmt.Sprintf("%.1f", float64(d.Microseconds())/1000) }
 
 func main() {
@@ -325,6 +340,8 @@ func main() {
 
 	fmt.Println("turn\tpre_ms\ttool_gap_p50_ms\ttool_gap_max_ms\ttail_ms\ttotal_ms\treq_kb_last\tcpu_ms\tcpu_us_per_tok\trss_mb\tgoroutines")
 	var pres []float64
+	sqlCount(*pprof)
+	lastSQL := ""
 	for t := 1; t <= *turns; t++ {
 		st.reset()
 		cpu0, _ := procStat(pid)
@@ -348,6 +365,10 @@ func main() {
 			os.Exit(1)
 		}
 		cpu1, rss := procStat(pid)
+		if q := sqlCount(*pprof); q != "" {
+			lastSQL = q
+			fmt.Printf("# sql turn %d: %s", t, strings.SplitN(q, "\n", 2)[0]+"\n")
+		}
 		st.mu.Lock()
 		reqT, ends, bytesL := st.reqTimes, st.endTimes, st.reqBytes
 		st.mu.Unlock()
@@ -383,6 +404,9 @@ func main() {
 	sort.Float64s(pres)
 	if len(pres) > 0 {
 		fmt.Printf("# pre-request ms: p50 %.1f p95 %.1f max %.1f\n", pres[len(pres)/2], pres[len(pres)*95/100], pres[len(pres)-1])
+	}
+	if lastSQL != "" {
+		fmt.Printf("# statements of the last turn:\n%s", lastSQL)
 	}
 	evMu.Lock()
 	var keys []string
