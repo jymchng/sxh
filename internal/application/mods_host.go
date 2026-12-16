@@ -414,7 +414,7 @@ func (r *modRoot) open(ctx context.Context) {
 		Sink:     rootSink{r},
 		Headless: r.headless,
 		Guard:    guard,
-		OnChange: func() { r.curUI().OnChange(); r.m.changed(r.sid()) },
+		OnChange: func() { r.curUI().OnChange(); r.m.changed(r.sid()); r.m.s.BumpPromptState() },
 		OnStateSet: func(ref host.StateRef) {
 			r.curUI().OnStateSet(ref)
 			r.m.stateSet(r.sid(), ref)

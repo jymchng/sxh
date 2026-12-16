@@ -197,7 +197,30 @@ const maxListenerBacklog = 65536
 // types). Typical use from Module.Init: session.created → SessionStart
 // hooks; permission.requested → notifications.
 func (s *Services) OnEvent(eventType string, fn EventListener) {
+	s.events.listeners.mu.Lock()
+	if s.events.listeners.scopeOf == nil {
+		s.events.listeners.scopeOf = s.listenerScope
+	}
+	s.events.listeners.mu.Unlock()
 	s.events.OnEvent(eventType, fn)
+}
+
+// listenerScope is the call scope a listener of a session's event reads
+// the session's state through (PERF-DMN-11): the session's running call,
+// else the call that ran last. What the listener derives from the
+// session row and the settings is then what that call derived, under the
+// same generations (a change since is worked out again), instead of a
+// work-out per listener whose count would depend on when the listener
+// runs.
+func (s *Services) listenerScope(sessionID string) *callScope {
+	st := s.existingState(sessionID)
+	if st == nil {
+		return nil
+	}
+	if sc := st.cur.Load(); sc != nil {
+		return sc
+	}
+	return st.last.Load()
 }
 
 type listenerSet struct {
@@ -207,6 +230,9 @@ type listenerSet struct {
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
 	closed bool
+	// scopeOf gives a session's event to its listeners with the call
+	// scope of the session (Services.listenerScope).
+	scopeOf func(sessionID string) *callScope
 }
 
 type listener struct {
@@ -215,6 +241,8 @@ type listener struct {
 	mu    sync.Mutex
 	queue []events.Envelope
 	wake  chan struct{}
+	// scopeOf: listenerSet.scopeOf when the listener was registered.
+	scopeOf func(sessionID string) *callScope
 }
 
 // OnEvent registers a listener (see Services.OnEvent).
@@ -232,7 +260,7 @@ func (e *EventService) OnEvent(eventType string, fn EventListener) {
 		ls.byType = map[string][]*listener{}
 		ls.ctx, ls.cancel = context.WithCancel(context.Background())
 	}
-	l := &listener{typ: eventType, fn: fn, wake: make(chan struct{}, 1)}
+	l := &listener{typ: eventType, fn: fn, wake: make(chan struct{}, 1), scopeOf: ls.scopeOf}
 	ls.byType[eventType] = append(ls.byType[eventType], l)
 	ls.wg.Add(1)
 	go e.runListener(ls.ctx, l)
@@ -291,7 +319,13 @@ func (e *EventService) runListener(ctx context.Context, l *listener) {
 						e.logger.Error("event listener panicked", "type", env.Type, "panic", r)
 					}
 				}()
-				l.fn(ctx, env)
+				lctx := ctx
+				if l.scopeOf != nil && env.SessionID != "" {
+					if sc := l.scopeOf(env.SessionID); sc != nil {
+						lctx = context.WithValue(ctx, callScopeKey{}, sc)
+					}
+				}
+				l.fn(lctx, env)
 			}()
 		}
 	}

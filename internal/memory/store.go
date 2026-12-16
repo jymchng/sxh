@@ -25,6 +25,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/sxh-io/sxh/internal/sxhhome"
+	"github.com/sxh-io/sxh/internal/workspace/facts"
 	"io/fs"
 	"os"
 	"path"
@@ -329,7 +330,7 @@ func (s *Store) resolve(scope, rel string, allowRoot bool) (full, clean string, 
 	if err != nil {
 		return "", "", err
 	}
-	if info, lerr := os.Lstat(root); lerr == nil && info.Mode()&os.ModeSymlink != 0 {
+	if info, lerr := facts.Cached.Lstat(root); lerr == nil && info.Mode()&os.ModeSymlink != 0 { // PERF-DMN-15
 		return "", "", fmt.Errorf("%w: the %s memory directory is a symbolic link", ErrInvalidPath, scope)
 	}
 	full = root
@@ -338,7 +339,7 @@ func (s *Store) resolve(scope, rel string, allowRoot bool) (full, clean string, 
 	}
 	for _, seg := range strings.Split(clean, "/") {
 		full = filepath.Join(full, seg)
-		info, lerr := os.Lstat(full)
+		info, lerr := facts.Cached.Lstat(full)
 		if lerr != nil {
 			continue // not there yet: nothing to follow
 		}

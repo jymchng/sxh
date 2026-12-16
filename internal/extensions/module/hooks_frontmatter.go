@@ -86,6 +86,7 @@ func (m *Module) onSkillLoaded(ctx context.Context, env events.Envelope) {
 		}
 	}
 	m.sessionHooks[env.SessionID] = append(m.sessionHooks[env.SessionID], list...)
+	m.promptChanged()
 }
 
 // agentHooksKey marks a context resolving a subagent's definition hooks.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 
 	"github.com/sxh-io/sxh/internal/actor/message"
 	actorruntime "github.com/sxh-io/sxh/internal/actor/runtime"
@@ -400,10 +401,11 @@ func (a *sessionActor) startTurnWith(ctx context.Context, tr *turn.Turn, insert 
 
 // startEvents lists the durable events of a turn start, in order.
 func startEvents(tr *turn.Turn, items []*conversation.Item, started map[string]any, status Event) []Event {
-	evs := []Event{evm(event.TurnStarted, started)}
+	evs := []Event{evm(event.TurnStarted, started).WithRecord(turnRecord(tr))}
 	for _, item := range items {
 		if item != nil {
-			evs = append(evs, evm(event.MessageCreated, map[string]any{"item_id": item.ID, "turn_id": tr.ID, "type": string(item.Type)}))
+			evs = append(evs, evm(event.MessageCreated, map[string]any{"item_id": item.ID, "turn_id": tr.ID, "type": string(item.Type)}).
+				WithRecord(func() any { return *item }))
 		}
 	}
 	return append(evs, status)
@@ -777,7 +779,7 @@ func turnFinishedEvent(tr *turn.Turn) Event {
 	if by := tr.Metadata[MetaInterruptedBy]; by != "" {
 		payload[MetaInterruptedBy] = by
 	}
-	return evm(typ, payload)
+	return evm(typ, payload).WithRecord(turnRecord(tr))
 }
 
 func turnStatusChangedEvent(tr *turn.Turn, from turn.Status, reason string) Event {
@@ -788,7 +790,19 @@ func turnStatusChangedEvent(tr *turn.Turn, from turn.Status, reason string) Even
 	if reason != "" {
 		payload["reason"] = reason
 	}
-	return evm(event.TurnStatusChanged, payload)
+	return evm(event.TurnStatusChanged, payload).WithRecord(turnRecord(tr))
+}
+
+// turnRecord hands a turn event's turn over from memory (PERF-WIRE-11):
+// every commit that announces a turn writes it in the same transaction,
+// so the turn as held right after the commit is the row turn.get reads.
+// It is copied when the commit ends (Commit calls the function then).
+func turnRecord(tr *turn.Turn) func() any {
+	return func() any {
+		cp := *tr
+		cp.Metadata = maps.Clone(tr.Metadata)
+		return cp
+	}
 }
 
 func sessionStatusEvent(s *session.Session, typ string) Event {

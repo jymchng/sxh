@@ -1,6 +1,8 @@
 package usage
 
 import (
+	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -118,4 +120,52 @@ func TestPromptCacheDiagnoseCauses(t *testing.T) {
 	if strings.Join(got.Causes, ",") != "auto_mode_changed,extra_body_changed,defer_loading_changed" {
 		t.Fatalf("causes %v", got.Causes)
 	}
+}
+
+// TestShapeReusesHashes (PERF-DMN-10): a request's shape built from the
+// previous one's (the parts it repeats are not hashed again) equals the
+// shape built from scratch, along a conversation that grows, rewrites a
+// message in place, changes the system prompt, the tools and a tool
+// schema, and carries blocks of other types.
+func TestShapeReusesHashes(t *testing.T) {
+	at := time.Unix(1_700_000_000, 0)
+	tools := []providers.ToolDef{{Name: "Read", Description: "r", InputSchema: json.RawMessage(`{"a":1}`)}, {Name: "Bash", Description: "b"}}
+	msgs := []providers.Message{{Role: "user", Blocks: []providers.ContentBlock{providers.TextBlock{Text: "hi"}}}}
+	var prev *requestShape
+	step := func(name, system string) {
+		t.Helper()
+		req := &providers.Request{System: system, Tools: tools, Messages: msgs, Model: "m"}
+		got := shapeAfter(prev, req, "", at)
+		want := shapeOf(req, "", at)
+		if got.systemHash != want.systemHash || got.toolsHash != want.toolsHash || !slices.Equal(got.messages, want.messages) ||
+			got.deferLoading != want.deferLoading || len(got.tools) != len(want.tools) {
+			t.Fatalf("%s: the reused shape differs from a fresh one", name)
+		}
+		prev = got
+	}
+	step("first", "sys")
+	msgs = append(msgs, providers.Message{Role: "assistant", Blocks: []providers.ContentBlock{
+		providers.TextBlock{Text: "ok"}, providers.ToolUseBlock{CallID: "c1", Name: "Read", Input: json.RawMessage(`{"p":1}`)}}})
+	msgs = append(msgs, providers.Message{Role: "user", Blocks: []providers.ContentBlock{providers.ToolResultBlock{CallID: "c1", Content: "x"}}})
+	step("grown", "sys")
+	step("same", "sys")
+	// A block rewritten in place in the caller's slice.
+	msgs[2].Blocks[0] = providers.ToolResultBlock{CallID: "c1", Content: "y"}
+	step("rewritten in place", "sys")
+	msgs[1].Blocks[1] = providers.ToolUseBlock{CallID: "c1", Name: "Read", Input: json.RawMessage(`{"p":2}`)}
+	step("tool input changed", "sys")
+	msgs[2].Blocks[0] = providers.ToolResultBlock{CallID: "c1", Content: "y", Parts: []providers.ResultPart{{}}}
+	step("parts added", "sys")
+	step("system changed", "sys2")
+	tools = append(slices.Clone(tools), providers.ToolDef{Name: "Grep", Deferred: true})
+	step("tool added", "sys2")
+	tools = slices.Clone(tools)
+	tools[0].InputSchema = json.RawMessage(`{"a":2}`)
+	step("schema changed", "sys2")
+	msgs = append(msgs, providers.Message{Role: "user", Blocks: []providers.ContentBlock{providers.ImageBlock{MediaType: "image/png", Data: "AA"}}})
+	step("image", "sys2")
+	msgs[3].Blocks[0] = providers.ImageBlock{MediaType: "image/png", Data: "BB"}
+	step("image changed", "sys2")
+	msgs = msgs[:1]
+	step("shrunk", "sys2")
 }

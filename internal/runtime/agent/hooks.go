@@ -599,6 +599,13 @@ func (h *Hooks) contextSections(ctx context.Context, info TurnInfo) ([]SystemPar
 }
 
 // userContext runs the UserContext builders.
+// UserContextOf returns the user context blocks a model call of info
+// would send (Hooks.UserContext, in order): the daemon keys its cached
+// request previews with them (PERF-DMN-10).
+func (h *Hooks) UserContextOf(ctx context.Context, info TurnInfo) ([]string, error) {
+	return h.userContext(ctx, info)
+}
+
 func (h *Hooks) userContext(ctx context.Context, info TurnInfo) ([]string, error) {
 	if h == nil {
 		return nil, nil

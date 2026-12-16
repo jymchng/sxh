@@ -334,7 +334,9 @@ func (m *Module) filterDeferred(ctx context.Context, info agent.TurnInfo, defs [
 		defs = dropNamed(defs, WaitForMcpServersName)
 	}
 	if !hasSearch || len(candidates) == 0 || !m.deferActive(ctx, info, candidates) {
-		m.search.setDeferred(info.SessionID, nil, nil)
+		if m.search.setDeferred(info.SessionID, nil, nil) {
+			m.promptChanged()
+		}
 		m.search.setDeclared(info.SessionID, false, len(defs) > 0)
 		return upfrontDescriptions(dropNamed(defs, ToolSearchName))
 	}
@@ -353,7 +355,9 @@ func (m *Module) filterDeferred(ctx context.Context, info agent.TurnInfo, defs [
 		}
 		out = append(out, d)
 	}
-	m.search.setDeferred(info.SessionID, deferred, unloaded)
+	if m.search.setDeferred(info.SessionID, deferred, unloaded) {
+		m.promptChanged()
+	}
 	m.search.setDeclared(info.SessionID, true, true)
 	return upfrontDescriptions(out)
 }
@@ -383,15 +387,19 @@ func (s *toolSearchState) setDeclared(sessionID string, declared, withTools bool
 
 // setDeferred records the deferred definitions of a session's request
 // (nil: nothing deferred).
-func (s *toolSearchState) setDeferred(sessionID string, deferred []tools.Definition, unloaded map[string]tools.Definition) {
+//
+// It reports whether the session's deferred definitions or unloaded set
+// changed (session.context reads them: the prompt state, PERF-DMN-10).
+func (s *toolSearchState) setDeferred(sessionID string, deferred []tools.Definition, unloaded map[string]tools.Definition) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.init()
+	prevDefs, prevUnloaded := s.defs[sessionID], s.unloaded[sessionID]
 	if deferred == nil {
 		delete(s.pending, sessionID)
 		delete(s.defs, sessionID)
 		delete(s.unloaded, sessionID)
-		return
+		return prevDefs != nil || prevUnloaded != nil
 	}
 	names := make([]string, 0, len(deferred))
 	for _, d := range deferred {
@@ -401,6 +409,35 @@ func (s *toolSearchState) setDeferred(sessionID string, deferred []tools.Definit
 	s.pending[sessionID] = names
 	s.defs[sessionID] = deferred
 	s.unloaded[sessionID] = unloaded
+	return !sameDefs(prevDefs, deferred) || !sameDefSet(prevUnloaded, unloaded)
+}
+
+func sameDefs(a, b []tools.Definition) bool {
+	if a == nil || len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if !sameDef(a[i], b[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+func sameDefSet(a, b map[string]tools.Definition) bool {
+	if a == nil || len(a) != len(b) {
+		return false
+	}
+	for k, d := range a {
+		if e, ok := b[k]; !ok || !sameDef(d, e) {
+			return false
+		}
+	}
+	return true
+}
+
+func sameDef(a, b tools.Definition) bool {
+	return a.Name == b.Name && a.Description == b.Description && string(a.InputSchema) == string(b.InputSchema) && a.Deferred == b.Deferred
 }
 
 // deferredDefs returns the deferred definitions of the session's last

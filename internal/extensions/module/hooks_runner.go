@@ -556,4 +556,5 @@ func (m *Module) onceRan(h hooks.Hook) {
 		m.onceDone = map[string]bool{}
 	}
 	m.onceDone[h.ID] = true
+	m.promptChanged()
 }
