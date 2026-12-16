@@ -43,6 +43,12 @@ type transcriptMode struct {
 	searching bool
 	query     []rune
 	prevQuery string
+	// building: the search index is being warmed (the history paged in,
+	// every block rendered): the typed query is applied once it is
+	// built, as Claude Code's warmSearchIndex. enterPending: enter came
+	// while building; it takes effect then, and other keys wait.
+	building     bool
+	enterPending bool
 }
 
 func init() {
@@ -57,6 +63,8 @@ func init() {
 		switch msg.(type) {
 		case tmEditorReadyMsg, tmEditorDoneMsg, printDoneMsg:
 			return handleTmodeMsg
+		case searchWarmMsg:
+			return func(m *Model, _ tea.Msg) tea.Cmd { return m.warmWork() }
 		}
 		return nil
 	})
@@ -207,7 +215,8 @@ func (t *transcriptMode) HandleAction(env dialogs.Env, a keymap.Action, key stri
 	case keymap.TranscriptPageDown:
 		m.tr.PageFullDown()
 	case keymap.TranscriptTop, keymap.ScrollTop:
-		m.tr.Top()
+		// The first line of the session: older pages first.
+		return true, m.whenHistory(func(m *Model) tea.Cmd { m.tr.Top(); return nil })
 	case keymap.TranscriptBottom, keymap.ScrollBottom:
 		m.tr.Bottom()
 	case keymap.TranscriptPrevPrompt, actPrevPrompt:
@@ -216,6 +225,7 @@ func (t *transcriptMode) HandleAction(env dialogs.Env, a keymap.Action, key stri
 		m.tr.NextPrompt()
 	case keymap.TranscriptSearch:
 		t.searching, t.prevQuery, t.query = true, m.tr.Query(), nil
+		return true, t.warmSearch()
 	case keymap.TranscriptNextMatch:
 		if !m.tr.NextMatch() && m.tr.Query() != "" && !m.tr.SearchPending() {
 			m.toasts.Show("No matches for "+m.tr.Query(), m.now, 2*time.Second)
@@ -225,9 +235,9 @@ func (t *transcriptMode) HandleAction(env dialogs.Env, a keymap.Action, key stri
 			m.toasts.Show("No matches for "+m.tr.Query(), m.now, 2*time.Second)
 		}
 	case keymap.TranscriptPrint:
-		return true, m.printToScrollback()
+		return true, m.whenHistory(func(m *Model) tea.Cmd { return m.printToScrollback() })
 	case keymap.TranscriptOpenInEditor:
-		return true, m.openInEditor()
+		return true, m.whenHistory(func(m *Model) tea.Cmd { return m.openInEditor() })
 	case keymap.TranscriptToggleShowAll:
 		t.showAll = !t.showAll
 	case keymap.TranscriptHelp:
@@ -247,20 +257,20 @@ func (t *transcriptMode) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, 
 		return true, nil // other keys do nothing here (never reach the composer)
 	}
 	m := t.m
-	switch msg.String() {
+	key := msg.String()
+	if t.enterPending && key != "esc" && key != "ctrl+c" && key != "ctrl+g" {
+		return true, nil // Claude Code: keys wait for the index after enter
+	}
+	switch key {
 	case "enter":
-		t.searching = false
-		m.ti.searchMiss = ""
-		if n := m.tr.Search(string(t.query)); n == 0 && len(t.query) > 0 {
-			if m.tr.SearchPending() {
-				m.ti.searchMiss = string(t.query) // told when complete
-			} else {
-				m.missToast(string(t.query))
-			}
+		if t.building {
+			t.enterPending = true
+			return true, nil
 		}
+		t.keep()
 		return true, nil
 	case "esc", "ctrl+c", "ctrl+g":
-		t.searching = false
+		t.searching, t.building, t.enterPending = false, false, false
 		m.tr.Search(t.prevQuery)
 		return true, nil
 	case "backspace", "ctrl+h":
@@ -278,8 +288,66 @@ func (t *transcriptMode) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, 
 		}
 		t.query = append(t.query, []rune(term.Sanitize(msg.Text, term.Inline))...)
 	}
-	m.tr.Search(string(t.query)) // incremental
+	if !t.building {
+		m.tr.Search(string(t.query)) // incremental
+	}
 	return true, nil
+}
+
+// keep closes the search bar keeping the query (enter).
+func (t *transcriptMode) keep() {
+	m := t.m
+	t.searching, t.enterPending = false, false
+	m.ti.searchMiss = ""
+	if n := m.tr.Search(string(t.query)); n == 0 && len(t.query) > 0 {
+		if m.tr.SearchPending() {
+			m.ti.searchMiss = string(t.query) // told when complete
+		} else {
+			m.missToast(string(t.query))
+		}
+	}
+}
+
+// searchWarmMsg goes on warming the search index.
+type searchWarmMsg struct{}
+
+// warmSearch starts warming the search index when the bar opens (Claude
+// Code 2.1.337 warmSearchIndex): the older history is paged in, then
+// every block is rendered a slice per message. The bar reads
+// `indexing…` until then.
+func (t *transcriptMode) warmSearch() tea.Cmd {
+	m := t.m
+	t.building, t.enterPending = true, false
+	m.ti.indexWork, m.ti.indexedUntil = 0, time.Time{}
+	return m.whenHistory(func(m *Model) tea.Cmd {
+		return func() tea.Msg { return searchWarmMsg{} }
+	})
+}
+
+// warmWork runs one slice of the warm-up; once the index is built the
+// typed query is applied (and a pending enter taken).
+func (m *Model) warmWork() tea.Cmd {
+	t, ok := m.dlg.Get(tmodeID).(*transcriptMode)
+	if !ok || !t.searching || !t.building {
+		return nil
+	}
+	t0 := searchClock()
+	more := m.tr.WarmSearch()
+	m.ti.indexWork += searchClock().Sub(t0)
+	if more {
+		return func() tea.Msg { return searchWarmMsg{} }
+	}
+	t.building = false
+	if w := m.ti.indexWork; w >= indexedShowMin {
+		m.ti.indexedMs, m.ti.indexedUntil = w.Milliseconds(), m.now.Add(indexedShowTime)
+	}
+	m.ti.indexWork = 0
+	if t.enterPending {
+		t.keep()
+		return nil
+	}
+	m.tr.Search(string(t.query))
+	return nil
 }
 
 // Paste appends pasted text to the search prompt (one line).
@@ -288,7 +356,9 @@ func (t *transcriptMode) Paste(s string) bool {
 		return false
 	}
 	t.query = append(t.query, []rune(strings.Join(strings.Fields(term.Sanitize(s, term.Inline)), " "))...)
-	t.m.tr.Search(string(t.query))
+	if !t.building {
+		t.m.tr.Search(string(t.query))
+	}
 	return true
 }
 
@@ -419,29 +489,66 @@ func (t *transcriptMode) dialogWaiting() bool {
 	return len(ses.PendingApprovals()) > 0 || len(state.PendingInteractions(ses)) > 0
 }
 
-// searchRow is the `/query` prompt with the live match counter.
+// searchRow is Claude Code's search bar (2.1.337, the fullscreen
+// transcript's): the query, or the dim placeholder `Search transcript…`,
+// after two columns, the cursor at its end; on the right, dim and two
+// columns from the edge, the parts that apply joined by ` · `: the
+// status (`indexing…` while the index is built, `indexed in Nms` for 2 s
+// after 20 ms or more of work, `no matches`, `<i> of <n>`), `enter to
+// keep` (70 columns or more, with matches) and `esc to cancel` (50
+// columns or more). Claude Code's `oldest tool results not searched`
+// names saved tool results left out of its read-back budget (64 MiB);
+// sxh keeps every result and pages the whole history in before the
+// query applies, so nothing is left out and the note never shows.
 func (t *transcriptMode) searchRow(w int) string {
 	m := t.m
 	cur, total := m.tr.Matches()
-	right := ""
-	if len(t.query) > 0 {
-		right = fmt.Sprintf("%d/%d", cur, total)
-		switch {
-		case m.tr.SearchPending():
-			right = indexingText
-		case m.ti.indexedUntil.After(m.now):
-			right = fmt.Sprintf("indexed in %dms", m.ti.indexedMs)
-		case total == 0:
-			right = "no matches"
-		}
+	if t.building {
+		cur, total = 0, 0
 	}
+	var parts []string
+	switch {
+	case t.building || m.tr.SearchPending():
+		parts = append(parts, indexingText)
+	case m.ti.indexedUntil.After(m.now):
+		parts = append(parts, fmt.Sprintf("indexed in %dms", m.ti.indexedMs))
+	case total == 0 && len(t.query) > 0:
+		parts = append(parts, "no matches")
+	case total > 0:
+		parts = append(parts, fmt.Sprintf("%d of %d", cur, total))
+	}
+	if w >= 70 && total > 0 {
+		parts = append(parts, "enter to keep")
+	}
+	if w >= 50 {
+		parts = append(parts, "esc to cancel")
+	}
+	right := strings.Join(parts, " "+m.g.Sep+" ")
 	q := term.Sanitize(string(t.query), term.Inline)
-	left := "  /" + q
-	if lw := w - term.Width(right) - 3; term.Width(left) > lw {
-		left = "  /" + ansi.TruncateLeft(q, term.Width(q)-max(lw-3, 1), "")
+	room := max(w-2-term.Width(right)-4, 1)
+	var input string
+	if q == "" {
+		ph := []rune(searchPlaceholder)
+		rest := string(ph[1:])
+		if term.Width(searchPlaceholder) > room {
+			rest = term.Truncate(rest, max(room-1, 0))
+		}
+		input = theme.Spec{Reverse: true}.Render(string(ph[0])) + m.th.Render(theme.Subtle, rest)
+	} else {
+		if term.Width(q) > room-1 {
+			q = ansi.TruncateLeft(q, term.Width(q)-max(room-1, 1), "")
+		}
+		input = m.th.Render(theme.TextStrong, q) + theme.Spec{Reverse: true}.Render(" ")
 	}
-	return layout.JoinRight(m.th.Render(theme.TextStrong, left)+m.th.Render(theme.Subtle, "█"), m.th.Render(theme.Subtle, right), w, 1, 2)
+	left := "  " + input
+	if right == "" {
+		return left
+	}
+	return layout.JoinRight(left, m.th.Render(theme.Subtle, right), w, 2, 2)
 }
+
+// searchPlaceholder is the empty search bar's text.
+const searchPlaceholder = "Search transcript…"
 
 // helpRows are the three columns of claude-code/25, from the effective
 // bindings (so a rebinding shows).

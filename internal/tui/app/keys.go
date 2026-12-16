@@ -211,8 +211,8 @@ func (m *Model) tryAction(a keymap.Action, key string, msg tea.KeyPressMsg) (tea
 		}
 		return m.toggleTranscriptMode(), true
 	case keymap.ScrollTop:
-		m.tr.Top()
-		return nil, true
+		// The first line of the session: older pages first.
+		return m.whenHistory(func(m *Model) tea.Cmd { m.tr.Top(); return nil }), true
 	case keymap.ScrollBottom:
 		m.tr.Bottom()
 		return nil, true

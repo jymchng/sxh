@@ -86,3 +86,17 @@ func (m *Model) PlainText(s *state.Session, w int, o Options) string {
 	}
 	return strings.TrimRight(b.String(), "\n") + "\n"
 }
+
+// NearTop reports whether the view is within one screen of the first
+// row (PERF-HIST-05: the app then loads the previous page of older
+// items). Following, the view's top is the bottom-aligned top.
+func (m *Model) NearTop() bool {
+	if m.s == nil || m.h <= 0 || !m.built {
+		return false
+	}
+	p := m.bottomTop()
+	if !m.follow {
+		p = m.top()
+	}
+	return m.move(p, -m.h) == (pos{})
+}
