@@ -144,7 +144,11 @@ func EnsureDaemon(ctx context.Context, o AutostartOptions) error {
 	limit := max(startCap, wait)
 	gone, slow := false, false
 	for {
-		if err = ping(ctx, o.Socket, o.ClientID); err == nil {
+		// A daemon that starts in two phases (PERF-BOOT-11) answers
+		// once its sockets are bound and says on the readiness pipe when
+		// its recovery is done: the start succeeds then, and a failure
+		// during the recovery is reported as any failed start.
+		if err = ping(ctx, o.Socket, o.ClientID); err == nil && !ready.recovering() {
 			return nil
 		}
 		hint := "See " + logPath
@@ -188,14 +192,18 @@ func EnsureDaemon(ctx context.Context, o AutostartOptions) error {
 		// a daemon that cannot signal (an older one, a launcher that
 		// closes the pipe) is polled as before.
 		interval := 100 * time.Millisecond
-		var signalled, closed <-chan struct{} // nil: not waited on
+		var signalled, closed, bound <-chan struct{} // nil: not waited on
 		if ready.waiting() {
 			interval, signalled, closed = readyPollFallback, ready.signalled, ready.closed
+			if !ready.recovering() {
+				bound = ready.bound // a two-phase daemon's sockets answer
+			}
 		}
 		select {
 		case <-ctx.Done():
 		case <-signalled:
 		case <-closed:
+		case <-bound:
 		case <-time.After(interval):
 		}
 	}
@@ -212,8 +220,35 @@ const readyEnv = "SXH_DAEMON_READY_FD"
 // readiness is the client end of the readiness pipe: signalled is
 // closed when the daemon wrote its byte, closed when the pipe closed
 // without it (the daemon exited, or a launcher did not pass it on).
+// bound is closed when a daemon that starts in two phases
+// (PERF-BOOT-11) wrote boundByte: its sockets answer, its recovery
+// runs; signalled follows when it is done.
 type readiness struct {
-	signalled, closed chan struct{}
+	signalled, closed, bound chan struct{}
+}
+
+// boundByte is the first byte of a two-phase start
+// (cmd/sxh-daemon/main.go, readyBound).
+const boundByte = 'b'
+
+// recovering reports a daemon whose sockets answered while its start
+// is not done: bound, and not signalled (still recovering, or the pipe
+// closed unwritten: the start failed and the process exits).
+func (r readiness) recovering() bool {
+	if r.bound == nil {
+		return false
+	}
+	select {
+	case <-r.bound:
+	default:
+		return false
+	}
+	select {
+	case <-r.signalled:
+		return false
+	default:
+		return true
+	}
 }
 
 // waiting reports a pipe still open and not yet signalled.
@@ -242,7 +277,7 @@ func readyPipe(cmd *exec.Cmd) (readiness, func(started bool)) {
 	}
 	cmd.ExtraFiles = append(cmd.ExtraFiles, w)
 	cmd.Env = append(cmd.Env, readyEnv+"="+strconv.Itoa(2+len(cmd.ExtraFiles)))
-	rd := readiness{signalled: make(chan struct{}), closed: make(chan struct{})}
+	rd := readiness{signalled: make(chan struct{}), closed: make(chan struct{}), bound: make(chan struct{})}
 	return rd, func(started bool) {
 		_ = w.Close()
 		if !started {
@@ -253,7 +288,12 @@ func readyPipe(cmd *exec.Cmd) (readiness, func(started bool)) {
 		go func() {
 			defer r.Close()
 			var b [1]byte
-			if n, _ := r.Read(b[:]); n == 1 {
+			n, _ := r.Read(b[:])
+			if n == 1 && b[0] == boundByte {
+				close(rd.bound)
+				n, _ = r.Read(b[:])
+			}
+			if n == 1 {
 				close(rd.signalled)
 				return
 			}

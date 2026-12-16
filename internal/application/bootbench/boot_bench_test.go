@@ -77,3 +77,48 @@ func BenchmarkDaemonBootExistingDB(b *testing.B) {
 		bootOnce(b, cfg)
 	}
 }
+
+// BenchmarkDaemonBindExistingDB is the Bind phase of a later start
+// (PERF-BOOT-11, application.Open): what runs before the daemon binds its
+// socket. The Ready phase (Start: recovery, the modules' Recover,
+// resumed turns, the queue drain) runs after it; Close waits for neither.
+func BenchmarkDaemonBindExistingDB(b *testing.B) {
+	dir := bootHome(b)
+	cfg := bootConfig(b, dir)
+	bootOnce(b, cfg)
+	for b.Loop() {
+		app, err := application.Open(context.Background(), cfg, observability.NewNopLogger(), application.Options{})
+		if err != nil {
+			b.Fatal(err)
+		}
+		b.StopTimer()
+		if err := app.Close(context.Background()); err != nil {
+			b.Fatal(err)
+		}
+		b.StartTimer()
+	}
+}
+
+// BenchmarkDaemonReadyExistingDB is the Ready phase of a later start
+// (application's Start), timed alone.
+func BenchmarkDaemonReadyExistingDB(b *testing.B) {
+	dir := bootHome(b)
+	cfg := bootConfig(b, dir)
+	bootOnce(b, cfg)
+	for b.Loop() {
+		b.StopTimer()
+		app, err := application.Open(context.Background(), cfg, observability.NewNopLogger(), application.Options{})
+		if err != nil {
+			b.Fatal(err)
+		}
+		b.StartTimer()
+		if err := app.Start(context.Background()); err != nil {
+			b.Fatal(err)
+		}
+		b.StopTimer()
+		if err := app.Close(context.Background()); err != nil {
+			b.Fatal(err)
+		}
+		b.StartTimer()
+	}
+}
