@@ -3,6 +3,10 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-16 — When the context figures refresh (PERF-WIRE-06)
+
+Owner's answer to the integration owner's question: the TUI stream had made the status line's context % and the context-low warning refresh only once a turn ends. Owner chose: **refresh after each model call, as Claude Code does**, with bursts merged by a 150 ms debounce.
+
 ## 2026-12-16 — Will phase 0 make sxh faster, and how?
 
 Owner: "will phase 0 make sxh faster? if yes, in what ways?"
