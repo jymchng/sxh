@@ -36,13 +36,14 @@ import (
 // is timed, not caused by the session) and the RPCs run on the test
 // goroutine.
 var (
-	// 31 calls when the guard landed (2026-12-16).
+	// 31 calls when the guard landed (2026-12-16). 27 after PERF-WIRE-16
+	// (2026-12-16): the attach is one session.snapshot {tail_items},
+	// in place of events.latest, session.get, conversation.history,
+	// turn.list and permission.list.
 	startupRPCBudget = map[string]int{
 		"agent.definitions.list": 1,
 		"commands.list":          1,
 		"config.rows":            1,
-		"conversation.history":   1,
-		"events.latest":          1,
 		"events.replay":          2,
 		"events.subscribe":       1,
 		"interaction.list":       1,
@@ -50,7 +51,6 @@ var (
 		"mods.list":              1,
 		"monitor.list":           1,
 		"page.list":              1,
-		"permission.list":        1,
 		"process.list":           1,
 		"runtime.capabilities":   1,
 		"runtime.keys":           1,
@@ -59,15 +59,14 @@ var (
 		"session.attach":         1,
 		"session.context":        1,
 		"session.create":         1,
-		"session.get":            1,
 		"session.goal.get":       1,
 		"session.messages":       1,
 		"session.presence":       1,
+		"session.snapshot":       1,
 		"session.tasks":          1,
 		"session.todos":          1,
 		"session.tree":           1,
 		"settings.get":           1,
-		"turn.list":              1,
 		"workflow.list":          1,
 	}
 	// 14 calls when the guard landed: one conversation.get per item
