@@ -117,6 +117,36 @@ func BenchmarkPerfAppView(b *testing.B) {
 	}
 }
 
+// BenchmarkPerfAppViewDraw is BenchmarkPerfAppView drawing the frame
+// each time (the model marked dirty, as after an Update that changed
+// it): BenchmarkPerfAppView itself now returns the cached frame
+// (PERF-TUI-14).
+func BenchmarkPerfAppViewDraw(b *testing.B) {
+	for _, n := range []int{100, 1000, 5000} {
+		snap := bigSnapshot(n)
+		for _, sz := range [][2]int{{120, 40}, {250, 70}} {
+			for _, busy := range []bool{false, true} {
+				b.Run(fmt.Sprintf("items=%d/%dx%d/busy=%v", n, sz[0], sz[1], busy), func(b *testing.B) {
+					m, link := perfModel(b, snap)
+					m.Update(tea.WindowSizeMsg{Width: sz[0], Height: sz[1]})
+					if busy {
+						perfLive(b, m, link)
+					}
+					m.View()
+					b.ReportAllocs()
+					b.ResetTimer()
+					c0 := cpuStart()
+					for i := 0; i < b.N; i++ {
+						m.dirty()
+						m.View()
+					}
+					reportCPU(b, cpuNow()-c0, b.N)
+				})
+			}
+		}
+	}
+}
+
 // BenchmarkPerfAppSpinnerFrame is one animation frame (FrameMsg, Update,
 // View) while a turn runs: what the spinner costs per tick.
 func BenchmarkPerfAppSpinnerFrame(b *testing.B) {
@@ -157,6 +187,7 @@ func BenchmarkPerfAppKeypress(b *testing.B) {
 					}
 				}
 				m.comp.SetValue(s.String()[:draft])
+				m.dirty() // changed outside Update
 				m.View()
 			}
 			b.ReportAllocs()

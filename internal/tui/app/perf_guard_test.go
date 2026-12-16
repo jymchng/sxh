@@ -337,6 +337,7 @@ func TestAllocBudgetComposerKey(t *testing.T) {
 		}
 	}
 	m.comp.SetValue(s.String()[:2000])
+	m.dirty() // changed outside Update: the cached frame is stale
 	m.View()
 	i := 0
 	key := func() {

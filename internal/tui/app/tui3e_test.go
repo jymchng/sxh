@@ -406,6 +406,7 @@ func plugComplete(m *Model, s string) []commands.Completion {
 func TestCtrlRPickerHoverPreview(t *testing.T) {
 	f := newFixture(t, daemonlink.RoleApprover)
 	f.m.o.Term.Mouse, f.m.o.Term.MouseClicks = true, true
+	f.m.dirty() // options set outside Update
 	h := f.m.comp.History()
 	for i, p := range []string{"alpha prompt one", "bravo prompt two"} {
 		_ = h.Append(composer.HistoryEntry{TS: fixedNow.Add(time.Duration(i-10) * time.Minute), Workspace: "/elsewhere", SessionID: "ses-9", Text: p})

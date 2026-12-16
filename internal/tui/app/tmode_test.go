@@ -305,6 +305,7 @@ func TestTranscriptModeUnderPermissionPane(t *testing.T) {
 func TestTitleBadgeAndProgress(t *testing.T) {
 	f := newFixture(t, daemonlink.RoleApprover)
 	f.m.o.Title, f.m.o.Progress = true, true
+	f.m.dirty() // options set outside Update
 	if v := f.m.View(); v.WindowTitle != "sxh · calc-mod" || v.ProgressBar == nil || v.ProgressBar.State != tea.ProgressBarNone {
 		t.Fatalf("idle: %q %+v", v.WindowTitle, v.ProgressBar)
 	}
@@ -321,11 +322,13 @@ func TestTitleBadgeAndProgress(t *testing.T) {
 		t.Fatalf("waiting: %q %+v", v.WindowTitle, v.ProgressBar)
 	}
 	f.m.o.Progress = false
+	f.m.dirty()
 	if v := f.m.View(); v.ProgressBar != nil {
 		t.Fatal("progress off leaves OSC 9;4 alone")
 	}
 	// Hostile session names cannot inject sequences into the title.
 	f.m.s.Load(state.Snapshot{Session: state.SessionInfo{ID: "ses-1", Name: "x\x1b]0;pwned\x07y" + strings.Repeat("z", 100)}})
+	f.m.dirty()
 	if v := f.m.View(); strings.ContainsAny(v.WindowTitle, "\x1b\x07") || term.Width(v.WindowTitle) > 60 {
 		t.Fatalf("title %q", v.WindowTitle)
 	}
@@ -426,6 +429,7 @@ func TestTerminalTitleFromRename(t *testing.T) {
 		t.Fatalf("renamed (default): %q", v.WindowTitle)
 	}
 	f.m.prefs = f.m.prefs.With(prefs.TitleFromRename, false)
+	f.m.dirty()
 	if v := f.m.View(); v.WindowTitle != "sxh · fix-parser" {
 		t.Fatalf("renamed, terminalTitleFromRename false: %q", v.WindowTitle)
 	}
