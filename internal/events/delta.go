@@ -57,11 +57,11 @@ func ParseDelta(env Envelope) (Delta, bool) {
 		var err error
 		switch name {
 		case "attempt":
-			d.Key.Attempt, err = strconv.ParseInt(string(v), 10, 64)
+			d.Key.Attempt, err = parseInt(v)
 		case "iteration":
-			d.Key.Iteration, err = strconv.ParseInt(string(v), 10, 64)
+			d.Key.Iteration, err = parseInt(v)
 		case "index":
-			d.Index, err = strconv.ParseInt(string(v), 10, 64)
+			d.Index, err = parseInt(v)
 			d.RawIndex = v
 			have |= 1
 		case "item_id":
@@ -264,6 +264,28 @@ func scanMembers(obj []byte, f func(name string, value []byte) bool) bool {
 			i++
 		}
 	}
+}
+
+// parseInt parses a JSON integer token without allocating.
+func parseInt(v []byte) (int64, error) {
+	if len(v) == 0 || len(v) > 18 {
+		return strconv.ParseInt(string(v), 10, 64)
+	}
+	neg := v[0] == '-'
+	if neg {
+		v = v[1:]
+	}
+	var n int64
+	for _, c := range v {
+		if c < '0' || c > '9' {
+			return strconv.ParseInt(string(v), 10, 64)
+		}
+		n = n*10 + int64(c-'0')
+	}
+	if neg {
+		n = -n
+	}
+	return n, nil
 }
 
 // unquote decodes a JSON string token.

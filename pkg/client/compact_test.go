@@ -23,8 +23,10 @@ type deltaSeen struct {
 }
 
 // streamDeltas subscribes c and returns the deltas and their text per
-// type until turn.completed.
-func streamDeltas(t *testing.T, c *client.Client, sid string, ready chan<- struct{}) (map[deltaSeen]bool, map[string]string) {
+// type once turn.completed and want bytes of text came (ephemeral and
+// durable events travel apart: the last deltas may follow
+// turn.completed).
+func streamDeltas(t *testing.T, c *client.Client, sid string, want int, ready chan<- struct{}) (map[deltaSeen]bool, map[string]string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
@@ -38,6 +40,7 @@ func streamDeltas(t *testing.T, c *client.Client, sid string, ready chan<- struc
 	close(ready)
 	seen := map[deltaSeen]bool{}
 	text := map[string]string{}
+	completed := false
 	for env := range s.C {
 		switch env.Type {
 		case "message.delta", "agent.thinking":
@@ -55,6 +58,9 @@ func streamDeltas(t *testing.T, c *client.Client, sid string, ready chan<- struc
 			seen[deltaSeen{env.Type, p.TurnID, p.ItemID, p.Kind, p.Iteration, p.Attempt}] = true
 			text[env.Type] += p.Delta
 		case "turn.completed":
+			completed = true
+		}
+		if completed && len(text["message.delta"]) >= want {
 			return seen, text
 		}
 	}
@@ -113,9 +119,13 @@ func TestCompactDeltasDecodeAsFullEvents(t *testing.T) {
 	rawFull, c2 := raw(false)
 	defer c2.Close()
 	countD := func(r *bufio.Reader, conn net.Conn, out chan<- [2]int) {
-		dFrames, deltas := 0, 0
+		dFrames, deltas, completed := 0, 0, false
 		for {
-			_ = conn.SetReadDeadline(time.Now().Add(time.Minute))
+			wait := time.Minute
+			if completed {
+				wait = 3 * time.Second // the last deltas may follow turn.completed
+			}
+			_ = conn.SetReadDeadline(time.Now().Add(wait))
 			line, err := r.ReadBytes('\n')
 			if err != nil {
 				break
@@ -126,7 +136,7 @@ func TestCompactDeltasDecodeAsFullEvents(t *testing.T) {
 				deltas++
 			}
 			if strings.Contains(string(line), `"type":"turn.completed"`) {
-				break
+				completed = true
 			}
 		}
 		out <- [2]int{dFrames, deltas}
@@ -141,15 +151,16 @@ func TestCompactDeltasDecodeAsFullEvents(t *testing.T) {
 	}
 	rf, rc := make(chan result, 1), make(chan result, 1)
 	readyF, readyC := make(chan struct{}), make(chan struct{})
-	go func() { s, x := streamDeltas(t, full, sess.ID, readyF); rf <- result{s, x} }()
-	go func() { s, x := streamDeltas(t, compact, sess.ID, readyC); rc <- result{s, x} }()
-	<-readyF
-	<-readyC
-
 	var chunks []string
 	for i := 0; i < 300; i++ {
 		chunks = append(chunks, fmt.Sprintf("tok%d <&> é ", i))
 	}
+	wantLen := len(strings.Join(chunks, ""))
+	go func() { s, x := streamDeltas(t, full, sess.ID, wantLen, readyF); rf <- result{s, x} }()
+	go func() { s, x := streamDeltas(t, compact, sess.ID, wantLen, readyC); rc <- result{s, x} }()
+	<-readyF
+	<-readyC
+
 	d.Fake().SetSteps(fake.ScriptStep{Reasoning: []string{"think ", "more"}, Text: chunks})
 	if _, err := admin.TurnSubmit(ctx, sess.ID, "go", ""); err != nil {
 		t.Fatal(err)

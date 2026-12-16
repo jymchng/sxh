@@ -137,3 +137,36 @@ func TestOutboundMergesDeltas(t *testing.T) {
 	}
 	t.Logf("3,000 deltas + 120 progress: %d frames (%d merged, %d dropped)", frames, o.merged.Load(), o.dropped.Load())
 }
+
+// BenchmarkDeltaFrame is the daemon's cost per streamed delta for four
+// viewers: the frame each connection used to encode (legacy), the event
+// frame encoded once and spliced (full), and the compact frame
+// (PERF-WIRE-14). Bytes per frame are reported as B/frame.
+func BenchmarkDeltaFrame(b *testing.B) {
+	const viewers = 4
+	for _, mode := range []string{"setup", "legacy", "full", "compact"} {
+		b.Run(mode, func(b *testing.B) {
+			b.ReportAllocs()
+			size := 0
+			for i := 0; i < b.N; i++ {
+				env := testDelta(i, "item_01JABCDEFGHJKMNPQRSTVWXYZ", "text", " fox")
+				env.SessionID = "ses_0123456789abcdef0123456789abcdef"
+				for v := 0; v < viewers && mode != "setup"; v++ {
+					var raw []byte
+					switch mode {
+					case "legacy":
+						raw, _ = jsonrpc.NewNotification(methods.NotifyEvent, dto.EventFrame{
+							SubscriptionID: uint64(v + 1), SessionID: env.SessionID, Kind: "ephemeral", Envelope: env})
+					case "full":
+						raw, _ = eventFrame(uint64(v+1), env.SessionID, "ephemeral", env)
+					case "compact":
+						d, _ := env.DeltaOf()
+						raw = compactFrame(uint64(v+1), d)
+					}
+					size = len(raw)
+				}
+			}
+			b.ReportMetric(float64(size), "B/frame")
+		})
+	}
+}
