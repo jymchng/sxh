@@ -55,7 +55,11 @@ func TestEventsCarryRecordsInline(t *testing.T) {
 	if err := e.c.Do(ctx, "permission.get", map[string]any{"approval_id": pending[0].ID}, &wantApproval); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.c.Do(ctx, "permission.approve", map[string]any{"approval_id": pending[0].ID}, nil); err != nil {
+	apr := e.d.Client(t)
+	if _, err := apr.SessionAttach(ctx, e.sid, "approver"); err != nil {
+		t.Fatal(err)
+	}
+	if err := apr.Do(ctx, "permission.approve", map[string]any{"approval_id": pending[0].ID}, nil); err != nil {
 		t.Fatal(err)
 	}
 	e.waitTurn(tr.ID, "COMPLETED")
