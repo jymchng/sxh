@@ -226,6 +226,14 @@ Benchmarks: `go test ./internal/history -run '^$' -bench
 - Per-call file-system questions answered from the fact cache:
   `memoryFileHook`, `isGitRepo`/`isGitWorktree`, `memory.Store.resolve`,
   `extensions.GitRoot`/`MainCheckout`, the plan file (`interactions`).
+  Follow-up (P1-CIFIX): `memoryFileHook`'s `EvalSymlinks` of the
+  call's path missed the cache at every Write and Edit (the atomic
+  write renames a temp file over the entry, which drops the answer):
+  ~7.5 `lstat` per write, 77 seam calls for a turn of 20 tool calls
+  against PERF-GUARD-09's 6. Read, Write and Edit now report the file
+  they touched (`tools.Result.Real`, `workspace.Location.Real`) and the
+  hook asks only for other tools: 2 seam calls for that turn (the
+  global state file), 0 per tool call.
 
 ### Tests (second pass)
 
