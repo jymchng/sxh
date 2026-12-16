@@ -49,8 +49,8 @@ func (e Event) At() time.Time {
 // Readers that must see every change whatever path made it (the
 // transcript) read the journal itself.
 type Change struct {
-	Items     []string // item ids added or changed
-	NewItems  int      // durable items added (for "N new messages")
+	Items    []string // item ids added or changed
+	NewItems int      // durable items added (for "N new messages")
 
 	Appended     []string     // items added, in order
 	Changed      []ItemChange // items changed in place, newest revision

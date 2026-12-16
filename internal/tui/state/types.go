@@ -19,7 +19,6 @@ import (
 	"github.com/sxh-io/sxh/internal/ccprompt"
 	"strings"
 	"time"
-
 )
 
 // Turn statuses (daemon strings).
