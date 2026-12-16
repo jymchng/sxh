@@ -28,9 +28,12 @@ func perfAnswer(t int) string {
 }
 
 // perfOutput is a 60-line tool output.
-func perfOutput(t int) string {
+func perfOutput(t int) string { return perfLines(t, 60) }
+
+// perfLines is an n-line tool output (about 75 bytes a line).
+func perfLines(t, n int) string {
 	var b strings.Builder
-	for i := 0; i < 60; i++ {
+	for i := 0; i < n; i++ {
 		fmt.Fprintf(&b, "turn %d line %d: ok   tests/test_calc.py::test_case_%d PASSED [%3d%%]\n", t, i, i, i)
 	}
 	return b.String()
@@ -39,18 +42,28 @@ func perfOutput(t int) string {
 // perfSession builds a finished session of about n items, in turns of
 // six: prompt, Bash call and result (60 lines), Read call and result, and
 // a Markdown answer, through the same events daemonlink feeds.
-func perfSession(tb testing.TB, n int) *fx {
+func perfSession(tb testing.TB, n int) *fx { return perfSessionOut(tb, n, 2) }
+
+// perfSessionOut is perfSession with a Read result of readLines lines.
+func perfSessionOut(tb testing.TB, n, readLines int) *fx {
 	f := newFx(tb)
 	for t := 0; f.n < n; t++ {
 		id := fmt.Sprintf("T%d", t)
 		f.startTurn(id, fmt.Sprintf("step %d: run the tests and explain calc.py", t))
 		f.runTool(id, fmt.Sprintf("b%d", t), "Bash", map[string]any{"command": "pytest -q"}, perfOutput(t), false)
-		f.runTool(id, fmt.Sprintf("r%d", t), "Read", map[string]any{"file_path": "/home/dev/src/calc/calc.py"}, "def add(a, b):\n    return a + b\n", false)
+		f.runTool(id, fmt.Sprintf("r%d", t), "Read", map[string]any{"file_path": "/home/dev/src/calc/calc.py"}, perfLines(t, readLines), false)
 		f.assistant(id, perfAnswer(t))
 		f.finish(id, state.TurnCompleted, "")
 		f.tick(time.Minute)
 	}
 	return f
+}
+
+// reportCPU reports CPU time per op (see cpuNow).
+func reportCPU(b *testing.B, cpu time.Duration, n int) {
+	if n > 0 {
+		b.ReportMetric(float64(cpu.Nanoseconds())/float64(n), "cpu-ns/op")
+	}
 }
 
 var perfSizes = []struct {
@@ -93,10 +106,12 @@ func BenchmarkPerfTranscriptNewItem(b *testing.B) {
 			f.startTurn("live", "go on")
 			b.ReportAllocs()
 			b.ResetTimer()
+			c0 := cpuNow()
 			for i := 0; i < b.N; i++ {
 				f.system("live", fmt.Sprintf("note %d", i))
 				m.View(f.s, 120, 40, o)
 			}
+			reportCPU(b, cpuNow()-c0, b.N)
 		})
 	}
 }
@@ -111,9 +126,11 @@ func BenchmarkPerfTranscriptRebuild(b *testing.B) {
 			m.View(f.s, 120, 40, opts())
 			b.ReportAllocs()
 			b.ResetTimer()
+			c0 := cpuNow()
 			for i := 0; i < b.N; i++ {
 				m.rebuild()
 			}
+			reportCPU(b, cpuNow()-c0, b.N)
 		})
 	}
 }
@@ -159,7 +176,7 @@ func BenchmarkPerfStreamLongAnswer(b *testing.B) {
 			deltas = append(deltas, doc[i:min(i+16, len(doc))])
 		}
 		b.Run(fmt.Sprintf("%s/%dB", name, len(doc)), func(b *testing.B) {
-			var lastTenth time.Duration
+			var lastTenth, cpu time.Duration
 			b.ReportAllocs()
 			for i := 0; i < b.N; i++ {
 				b.StopTimer()
@@ -171,6 +188,7 @@ func BenchmarkPerfStreamLongAnswer(b *testing.B) {
 				f.startTurn("live", "explain")
 				m.View(f.s, 120, 40, o)
 				b.StartTimer()
+				c0 := cpuNow()
 				for j, d := range deltas {
 					var start time.Time
 					if j >= len(deltas)*9/10 {
@@ -182,7 +200,9 @@ func BenchmarkPerfStreamLongAnswer(b *testing.B) {
 						lastTenth += time.Since(start)
 					}
 				}
+				cpu += cpuNow() - c0
 			}
+			reportCPU(b, cpu, b.N*len(deltas))
 			b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(b.N*len(deltas)), "ns/delta")
 			b.ReportMetric(float64(lastTenth.Nanoseconds())/float64(b.N*(len(deltas)-len(deltas)*9/10)), "ns/delta-last10%")
 		})
@@ -199,6 +219,7 @@ func BenchmarkPerfScroll(b *testing.B) {
 	m.View(f.s, 120, 40, o)
 	b.ReportAllocs()
 	b.ResetTimer()
+	c0 := cpuNow()
 	for i := 0; i < b.N; i++ {
 		if i%200 < 100 {
 			m.PageUp()
@@ -207,6 +228,7 @@ func BenchmarkPerfScroll(b *testing.B) {
 		}
 		m.View(f.s, 120, 40, o)
 	}
+	reportCPU(b, cpuNow()-c0, b.N)
 }
 
 // BenchmarkPerfDetailedToggle is ctrl+o (detailed view) on and off over
@@ -220,8 +242,32 @@ func BenchmarkPerfDetailedToggle(b *testing.B) {
 	m.View(f.s, 120, 40, o)
 	b.ReportAllocs()
 	b.ResetTimer()
+	c0 := cpuNow()
 	for i := 0; i < b.N; i++ {
 		o.Detailed = i%2 == 0
 		m.View(f.s, 120, 40, o)
+	}
+	reportCPU(b, cpuNow()-c0, b.N)
+}
+
+// BenchmarkPerfTranscriptViewIdleBigRead is the idle View when each turn
+// read a file of 2,000 lines (about 150 KB of result JSON): the cost of
+// work done per row on tool results.
+func BenchmarkPerfTranscriptViewIdleBigRead(b *testing.B) {
+	for _, lines := range []int{2, 200, 2000} {
+		f := perfSessionOut(b, 300, lines)
+		b.Run(fmt.Sprintf("readLines=%d/120x40", lines), func(b *testing.B) {
+			m := New()
+			m.Sync(f.s, state.Change{Reset: true})
+			o := opts()
+			m.View(f.s, 120, 40, o)
+			b.ReportAllocs()
+			b.ResetTimer()
+			c0 := cpuNow()
+			for i := 0; i < b.N; i++ {
+				m.View(f.s, 120, 40, o)
+			}
+			reportCPU(b, cpuNow()-c0, b.N)
+		})
 	}
 }
