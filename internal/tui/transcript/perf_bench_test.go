@@ -335,9 +335,9 @@ func BenchmarkPerfSearch(b *testing.B) {
 			m.Sync(f.s, state.Change{Reset: true})
 			o := opts()
 			m.Search("zer")
-			for m.SearchWork() {
-			}
 			m.View(f.s, 120, 40, o)
+			for m.SearchWork() { // the index complete, as the app has it
+			}
 			b.ReportAllocs()
 			b.ResetTimer()
 			c0 := cpuStart()

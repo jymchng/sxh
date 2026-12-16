@@ -305,8 +305,22 @@ func (m *Model) indexed(i int) bool {
 	if b.kind == blockStream {
 		return true
 	}
+	memo := m.memo.depth > 0
+	if memo {
+		m.memo.size(len(m.blocks))
+		if m.memo.lineGen[i] == m.memo.gen {
+			return true
+		}
+	}
 	ce := m.cache[b.key]
-	return ce != nil && ce.k == m.key(b)
+	if ce == nil || ce.k != m.key(b) {
+		return false
+	}
+	if memo {
+		// lines(i) right after reads it from the memo, not the key again.
+		m.memo.lineGen[i], m.memo.lines[i] = m.memo.gen, ce.lines
+	}
+	return true
 }
 
 // blockMatches returns block i's matches of q (lower-cased when fold),
