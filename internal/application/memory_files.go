@@ -103,15 +103,23 @@ func (m *workspaceModule) memoryFileHook(ctx context.Context, call *agent.ToolCa
 	if kind == "" {
 		return
 	}
-	path := tools.ResourceOf(call.Definition, call.Input)
+	// The file the call touched, as the tool resolved it (Read, Write
+	// and Edit say: a write replaces the file's folder entry, so asking
+	// again would reach the file system at every write, PERF-GUARD-09);
+	// else (Grep, Glob, another tool's result) the path given, its links
+	// resolved.
+	path := res.Real
 	if path == "" {
-		return
-	}
-	if !filepath.IsAbs(path) {
-		path = filepath.Join(call.WorkspacePath, path)
-	}
-	if r, err := facts.Cached.EvalSymlinks(path); err == nil { // PERF-DMN-15
-		path = r
+		path = tools.ResourceOf(call.Definition, call.Input)
+		if path == "" {
+			return
+		}
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(call.WorkspacePath, path)
+		}
+		if r, err := facts.Cached.EvalSymlinks(path); err == nil { // PERF-DMN-15
+			path = r
+		}
 	}
 	auto, agentRoot := m.autoMemoryRoots(ctx, call.SessionID)
 	if len(auto) == 0 && agentRoot == "" {

@@ -166,3 +166,34 @@ func runCmd(t *testing.T, dir string, name string, args ...string) {
 		t.Fatalf("%s %v: %v: %s", name, args, err, out)
 	}
 }
+
+// PERF-GUARD-09: Read, Write and Edit name the file they really touched
+// (its links resolved), so the daemon's after-call hooks do not ask the
+// file system again where the call's path leads.
+func TestFileToolsReportRealPath(t *testing.T) {
+	ws, reg := testWorkspace(t)
+	if err := os.MkdirAll(filepath.Join(ws.Root(), "real"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("real", filepath.Join(ws.Root(), "link")); err != nil {
+		t.Fatal(err)
+	}
+	root, err := filepath.EvalSymlinks(ws.Root())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Join(root, "real", "a.md")
+	for _, c := range []struct{ tool, input string }{
+		{"Write", `{"file_path":"link/a.md","content":"one\n"}`},
+		{"Read", `{"file_path":"link/a.md"}`},
+		{"Edit", `{"file_path":"link/a.md","old_string":"one","new_string":"two"}`},
+	} {
+		res := run(t, reg, c.tool, c.input)
+		if res.IsError || res.Real != want {
+			t.Errorf("%s: real %q, want %q (%+v)", c.tool, res.Real, want, res)
+		}
+	}
+	if res := run(t, reg, "Read", `{"file_path":"link/missing.md"}`); !res.IsError || res.Real != "" {
+		t.Errorf("a failed Read names a file: %+v", res)
+	}
+}
