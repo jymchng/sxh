@@ -137,6 +137,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 	}
+	ci.drainOrdered()
 	ci.closeConn()
 	<-done
 }

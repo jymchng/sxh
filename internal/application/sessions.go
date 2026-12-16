@@ -78,6 +78,7 @@ type Services struct {
 	netEnvs *netEnvs
 
 	start    time.Time
+	boot     bootPhase // two-phase start: Open, then Start (daemon.go)
 	shutdown atomic.Bool
 	// handover is set by PrepareHandover: the daemon is handing over to
 	// a successor (planned restart), so Close suspends running turns

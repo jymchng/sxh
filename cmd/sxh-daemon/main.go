@@ -170,6 +170,14 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
+	// The start has two phases (PERF-BOOT-11, application.Open and
+	// Start): Bind (lock, database, migrations, the modules' seams, then
+	// the sockets) and Ready (recovery, the modules' Recover, resumed
+	// turns, the queue drain), which runs once the sockets answer. Until
+	// Ready is done the server answers runtime.health ("starting"),
+	// runtime.capabilities and runtime.auth and holds every other
+	// request (internal/server/readygate.go).
+
 	// B17: single instance per database. The lock is taken before the
 	// application starts, because startup recovery interrupts every turn
 	// that was running — a second daemon must never do that to a live one.
@@ -201,7 +209,7 @@ func main() {
 	} else {
 		logger.Warn("background shells end with the daemon: cannot find its binary", "err", err)
 	}
-	app, err := application.New(ctx, cfg, logger)
+	app, err := application.Open(ctx, cfg, logger, application.Options{})
 	if err != nil {
 		failed("daemon: %v", err)
 	}
@@ -214,6 +222,20 @@ func main() {
 	}
 
 	srv := server.New(app, cfg)
+	srv.HoldUntilReady()
+	// SIGHUP and runtime.restart restart the daemon in place, keeping
+	// its sockets (restart.go). The handler is set before the sockets
+	// answer, so runtime.capabilities advertises it from the first
+	// answer; runtime.restart itself waits for the Ready phase.
+	restarts := make(chan restartRequest, 1)
+	srv.SetRestartHandler(func(drain time.Duration, env map[string]string) error {
+		select {
+		case restarts <- restartRequest{drain: drain, env: env}:
+			return nil
+		default:
+			return errors.New("a restart is already under way")
+		}
+	})
 	// One socket per open session beside the control socket (feature
 	// session_sockets; docs/cc-parity/session-sockets.md). They are
 	// enabled first, so a client attaching as soon as the control socket
@@ -276,18 +298,39 @@ func main() {
 		app.Close(context.Background())
 		failed("unix transport: %v", err)
 	}
-	// The pid file sits beside the socket (config.PIDPath), whose folder
-	// now exists, so `sxh daemon stop` with the same -config/-socket
-	// finds this daemon and no other.
+	// The pid file sits beside the socket (config.PIDPath); it is
+	// written once the Ready phase is done, as before the two phases:
+	// a pid file names a daemon that has recovered.
 	pidPath := config.PIDPath(cfg.Socket.Path)
-	if err := os.WriteFile(pidPath, []byte(fmt.Sprintf("%d\n", os.Getpid())), 0o600); err != nil {
-		_ = unixT.Stop(context.Background())
-		stopHTTP()
-		app.Close(context.Background())
-		failed("pid file: %v", err)
-	}
 	logger.Info("sxh daemon listening", "socket", cfg.Socket.Path)
-	signalReady(ready)
+	// The client that started this daemon learns that the socket
+	// answers (readyBound), then that the start is done (signalReady,
+	// after the Ready phase) or failed (the pipe closes unwritten).
+	signalBound(ready)
+	readyErr := make(chan error, 1)
+	go func() { readyErr <- app.Start(ctx) }()
+	// startFailed reports a failed Ready phase as a failed start was
+	// always reported (the same message and exit status), after the
+	// held requests were answered with it and the sockets closed.
+	startFailed := func(err error) {
+		why := err.Error()
+		srv.ReadyFailed(why)
+		shCtx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout.D())
+		defer cancel()
+		if sessSocks != nil {
+			sessSocks.Stop()
+		}
+		// Gracefully: the held requests get the failure before their
+		// connections close. The socket file goes too.
+		_ = unixT.Handoff(shCtx)
+		removeOwnSocket(cfg.Socket.Path)
+		srv.Close()
+		stopHTTP()
+		_ = app.Close(shCtx)
+		removeOwnPID(pidPath)
+		runtimedir.Cleanup(cfg)
+		failed("%s", why)
+	}
 	// SXH_PPROF_SOCKET (off by default): the daemon's profiles on a Unix
 	// socket only its user can open.
 	if path := devprof.PprofSocket(); path != "" {
@@ -297,6 +340,19 @@ func main() {
 			logger.Info("profiling socket", "path", path)
 		}
 	}
+
+	// The Ready phase. A signal or runtime.shutdown that comes during it
+	// is handled once it returns (its context is the signal's).
+	if err := <-readyErr; err != nil {
+		startFailed(fmt.Errorf("daemon: %w", err))
+	}
+	// The socket's folder exists, so `sxh daemon stop` with the same
+	// -config/-socket finds this daemon and no other.
+	if err := os.WriteFile(pidPath, []byte(fmt.Sprintf("%d\n", os.Getpid())), 0o600); err != nil {
+		startFailed(fmt.Errorf("pid file: %w", err))
+	}
+	srv.Ready()
+	signalReady(ready)
 
 	logger.Info("sxh daemon started", "version", version.String(), "pid", os.Getpid(),
 		"config", config.ResolvePath(*cfgPath), "provider", cfg.Providers.Default)
@@ -308,19 +364,8 @@ func main() {
 		logger.Warn(config.UnconfiguredMessage())
 	}
 
-	// SIGHUP and runtime.restart restart the daemon in place, keeping
-	// its sockets (restart.go).
 	hup := make(chan os.Signal, 1)
 	signal.Notify(hup, syscall.SIGHUP)
-	restarts := make(chan restartRequest, 1)
-	srv.SetRestartHandler(func(drain time.Duration, env map[string]string) error {
-		select {
-		case restarts <- restartRequest{drain: drain, env: env}:
-			return nil
-		default:
-			return errors.New("a restart is already under way")
-		}
-	})
 	r := &restarter{app: app, log: logger, cfg: cfg, unix: unixT, socks: sessSocks}
 
 	// Stop on SIGINT/SIGTERM or on runtime.shutdown (B17: the RPC used to
@@ -392,6 +437,29 @@ wait:
 func removeOwnPID(path string) {
 	raw, err := os.ReadFile(path)
 	if err == nil && strings.TrimSpace(string(raw)) == strconv.Itoa(os.Getpid()) {
+		_ = os.Remove(path)
+	}
+}
+
+// readyBound is written to the readiness pipe when the sockets answer
+// during a two-phase start (PERF-BOOT-11); signalReady's byte follows
+// once the Ready phase is done. A client that reads one byte only (an
+// older sxh) takes the daemon as started at the first; a newer one
+// (internal/tui/daemonlink/autostart.go) waits for the second, so a
+// start that fails during the Ready phase is reported as before.
+const readyBound = 'b'
+
+// signalBound writes readyBound and keeps the pipe open.
+func signalBound(f *os.File) {
+	if f != nil {
+		_, _ = f.Write([]byte{readyBound})
+	}
+}
+
+// removeOwnSocket deletes the control socket's file after a failed
+// start (the database lock is still held: no other daemon serves it).
+func removeOwnSocket(path string) {
+	if fi, err := os.Lstat(path); err == nil && fi.Mode()&os.ModeSocket != 0 {
 		_ = os.Remove(path)
 	}
 }

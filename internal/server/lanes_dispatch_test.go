@@ -4,8 +4,10 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net"
 	"path/filepath"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -144,5 +146,171 @@ func TestReadLaneNotBlockedByConcurrentCalls(t *testing.T) {
 	writeLines(t, conn, reqs...)
 	if id := readID(t, conn, r); id != 7 {
 		t.Fatalf("first answer %d, want runtime.health's (7)", id)
+	}
+}
+
+// blockingRoute is a test route whose handler records its call and
+// waits until release is closed (or a 5 s guard).
+func blockingRoute(method string, readOnly bool, started chan<- string, release <-chan struct{}) RouteSpec {
+	return RouteSpec{Method: method, ReadOnly: readOnly, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+		var p struct {
+			Tag string `json:"tag"`
+		}
+		_ = json.Unmarshal(params, &p)
+		if started != nil {
+			started <- p.Tag
+		}
+		if release != nil {
+			select {
+			case <-release:
+			case <-ctx.Done():
+			case <-time.After(5 * time.Second):
+			}
+		}
+		return map[string]any{}, nil
+	}}
+}
+
+// PERF-WIRE-10 (D3): a read and a write of session B are answered while
+// a slow write of session A, sent before them on the same connection,
+// still runs.
+func TestLanesOtherSessionNotBehindSlowWrite(t *testing.T) {
+	release := make(chan struct{})
+	started := make(chan string, 8)
+	conn, r := laneConn(t,
+		blockingRoute("test.slow_write", false, started, release),
+		blockingRoute("test.write", false, nil, nil),
+		blockingRoute("test.read", true, nil, nil))
+	writeLines(t, conn, `{"jsonrpc":"2.0","id":1,"method":"test.slow_write","params":{"session_id":"A","tag":"a"}}`)
+	<-started
+	t0 := time.Now()
+	writeLines(t, conn,
+		`{"jsonrpc":"2.0","id":2,"method":"test.read","params":{"session_id":"B"}}`,
+		`{"jsonrpc":"2.0","id":3,"method":"test.write","params":{"session_id":"B"}}`)
+	got := map[int]bool{readID(t, conn, r): true, readID(t, conn, r): true}
+	t.Logf("read and write of B answered %v after being sent, behind a running write of A", time.Since(t0))
+	if !got[2] || !got[3] {
+		t.Fatalf("answers %v, want 2 and 3 while A's write runs", got)
+	}
+	close(release)
+	if id := readID(t, conn, r); id != 1 {
+		t.Fatalf("answer %d, want 1", id)
+	}
+}
+
+// The ordered requests of one session run one at a time, in order, and
+// a read of the session sent after a write sees the write (its answer
+// comes after the write's).
+func TestLanesSessionOrderAndReadAfterWrite(t *testing.T) {
+	var mu sync.Mutex
+	var log []string
+	rec := func(method string, readOnly bool) RouteSpec {
+		return RouteSpec{Method: method, ReadOnly: readOnly, Handler: func(_ context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				Tag string `json:"tag"`
+			}
+			_ = json.Unmarshal(params, &p)
+			mu.Lock()
+			log = append(log, "start "+p.Tag)
+			mu.Unlock()
+			if !readOnly {
+				time.Sleep(10 * time.Millisecond) // an overtaking request would start meanwhile
+			}
+			mu.Lock()
+			log = append(log, "end "+p.Tag)
+			mu.Unlock()
+			return map[string]any{}, nil
+		}}
+	}
+	conn, r := laneConn(t, rec("test.write", false), rec("test.read", true))
+	writeLines(t, conn,
+		`{"jsonrpc":"2.0","id":1,"method":"test.write","params":{"session_id":"S","tag":"w1"}}`,
+		`{"jsonrpc":"2.0","id":2,"method":"test.write","params":{"session_id":"S","tag":"w2"}}`,
+		`{"jsonrpc":"2.0","id":3,"method":"test.read","params":{"session_id":"S","tag":"r"}}`)
+	for want := 1; want <= 3; want++ {
+		if id := readID(t, conn, r); id != want {
+			t.Fatalf("answer %d, want %d (one session's answers in order)", id, want)
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	want := []string{"start w1", "end w1", "start w2", "end w2", "start r", "end r"}
+	if fmt.Sprint(log) != fmt.Sprint(want) {
+		t.Fatalf("ran %v, want %v", log, want)
+	}
+}
+
+// A request without a session (the connection-wide lane) runs after
+// every ordered request read before it, and every request read after
+// it, of any session, waits for it.
+func TestLanesConnectionWideBarrier(t *testing.T) {
+	release := make(chan struct{})
+	started := make(chan string, 8)
+	conn, r := laneConn(t,
+		blockingRoute("test.slow_write", false, started, release),
+		blockingRoute("test.write", false, started, nil),
+		blockingRoute("test.read", true, started, nil))
+	writeLines(t, conn,
+		`{"jsonrpc":"2.0","id":1,"method":"test.slow_write","params":{"session_id":"A","tag":"a"}}`,
+		`{"jsonrpc":"2.0","id":2,"method":"test.write","params":{"tag":"global"}}`,
+		`{"jsonrpc":"2.0","id":3,"method":"test.read","params":{"session_id":"B","tag":"b"}}`)
+	if tag := <-started; tag != "a" {
+		t.Fatalf("first started %q, want a", tag)
+	}
+	select {
+	case tag := <-started:
+		t.Fatalf("%q started while the write of A, read before the connection-wide write, runs", tag)
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(release)
+	if a, b := <-started, <-started; a != "global" || b != "b" {
+		t.Fatalf("then started %q, %q; want global, b", a, b)
+	}
+	for want := 1; want <= 3; want++ {
+		if id := readID(t, conn, r); id != want {
+			t.Fatalf("answer %d, want %d", id, want)
+		}
+	}
+}
+
+// Ordered requests already read still run when the client closes its
+// end (as the reader used to finish them before seeing EOF).
+func TestLanesDrainOrderedAtClose(t *testing.T) {
+	ran := make(chan string, 4)
+	conn, _ := laneConn(t, blockingRoute("test.write", false, ran, nil))
+	writeLines(t, conn,
+		`{"jsonrpc":"2.0","id":1,"method":"test.write","params":{"session_id":"A","tag":"1"}}`,
+		`{"jsonrpc":"2.0","id":2,"method":"test.write","params":{"session_id":"A","tag":"2"}}`)
+	_ = conn.Close()
+	for _, want := range []string{"1", "2"} {
+		select {
+		case got := <-ran:
+			if got != want {
+				t.Fatalf("ran %q, want %q", got, want)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatalf("write %s never ran after the client closed", want)
+		}
+	}
+}
+
+// The session key comes from params.session_id, else the session of a
+// session socket.
+func TestLaneSessionKey(t *testing.T) {
+	ci := &ConnInfo{}
+	for params, want := range map[string]string{
+		`{"session_id":"s1","x":1}`:     "s1",
+		`{"x":{"session_id":"nested"}}`: "",
+		`{}`:                            "",
+		``:                              "",
+		`[1,2]`:                         "",
+	} {
+		if got := ci.sessionKey(json.RawMessage(params)); got != want {
+			t.Errorf("sessionKey(%s) = %q, want %q", params, got, want)
+		}
+	}
+	ci.scope = "sock"
+	if got := ci.sessionKey(json.RawMessage(`{}`)); got != "sock" {
+		t.Errorf("session socket key %q, want sock", got)
 	}
 }
