@@ -1,6 +1,7 @@
 package sqlite
 
 import (
+	"context"
 	"sync"
 )
 
@@ -178,4 +179,17 @@ func (m Marks) Forget(sessionID string) {
 	delete(w.sessions, sessionID)
 	w.epoch++
 	w.mu.Unlock()
+}
+
+// HoldWrites runs fn while no write transaction of this process runs
+// (it holds the write gate; after the gate's wait it runs fn anyway).
+// Tests use it to read a stable database from several readers.
+func (d *DB) HoldWrites(fn func()) {
+	release, err := d.enter(context.Background())
+	if err != nil {
+		fn()
+		return
+	}
+	defer release()
+	fn()
 }

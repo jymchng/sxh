@@ -77,9 +77,9 @@ type seenState struct {
 	eventsRead bool
 	eventEpoch uint64
 	// snapsRead: every file snapshot up to snapshot mark snaps is linked.
-	snapsRead  bool
-	snapEpoch  uint64
-	snaps      uint64
+	snapsRead bool
+	snapEpoch uint64
+	snaps     uint64
 	// calls names the tools of the calls written (call ID -> name).
 	calls map[string]string
 }

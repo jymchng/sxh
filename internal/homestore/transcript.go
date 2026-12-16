@@ -12,7 +12,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/domain/conversation"
@@ -571,10 +570,9 @@ func (m *Module) withViews(f func(v *view)) {
 		return
 	}
 	m.hold(func() {
-		now := m.now
-		at := now()
-		m.now = func() time.Time { return at }
-		defer func() { m.now = now }()
+		at := m.now()
+		m.frozen.Store(&at)
+		defer m.frozen.Store(nil)
 		f(m.view)
 		f(m.shadow)
 	})

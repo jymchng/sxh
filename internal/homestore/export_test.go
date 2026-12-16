@@ -9,3 +9,14 @@ func SetJobTimings(tick, midFirst, midMax time.Duration) (restore func()) {
 	jobTick, jobMidFirst, jobMidMax = tick, midFirst, midMax
 	return func() { jobTick, jobMidFirst, jobMidMax = t, f, x }
 }
+
+// EnableReference makes every pass also write the reference view: what
+// a pass wrote before PERF-DMN-14 (every query, every hash), into files
+// ending in ".ref", from the same database state (the transcript golden
+// test).
+func (m *Module) EnableReference() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.shadow = newView(true, ".ref")
+	m.hold = m.app.DB().HoldWrites
+}

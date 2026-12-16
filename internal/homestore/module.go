@@ -32,6 +32,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/application"
@@ -90,8 +91,10 @@ type Module struct {
 	// and the classifier's answer write the same file as the events do.
 	jobWrite sync.Mutex
 
-	// now is the clock (tests replace it).
-	now func() time.Time
+	// now is the clock (tests replace it); frozen stops it while the
+	// golden test's two views write the same pass.
+	now    func() time.Time
+	frozen atomic.Pointer[time.Time]
 }
 
 // FromServices returns the module of a daemon (nil when not loaded).
@@ -114,7 +117,12 @@ func (m *Module) Init(s *application.Services) error {
 	m.log = s.Logger()
 	m.db = s.DB().SQL()
 	m.artifactsDir = cfg.Artifacts.Dir
-	m.now = time.Now
+	m.now = func() time.Time {
+		if t := m.frozen.Load(); t != nil {
+			return *t
+		}
+		return time.Now()
+	}
 	m.ctx, m.cancel = context.WithCancel(context.Background())
 	m.view = newView(false, "")
 	m.marks, m.hasMarks = s.DB().Marks(), true
