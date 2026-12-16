@@ -117,6 +117,9 @@ func EnsureDaemon(ctx context.Context, o AutostartOptions) error {
 	}
 	if o.Progress != nil {
 		o.Progress("Starting sxh-daemon…")
+		if err := ctx.Err(); err != nil {
+			return err // the caller gave up (sxh's version policy refused)
+		}
 	}
 	logPath := ""
 	if o.DataDir != "" {
