@@ -36,7 +36,7 @@ device" (which `go test` reports only as `[build failed]`).
 | PERF-TUI-12 (full rebuild: attach, rewind, ctrl+o) | `PerfTranscriptRebuild` items=5,000 | 31-42 ms; 2.35 MB, 3,382 allocs | 20.7 ms; 0.86 MB, 3,338 allocs | (only on Reset) | - |
 | PERF-TUI-12 | `TestIncrementalCostFlat` (items derived per event of a running turn) | every item of the session (5,000) | 1-8 items, the same at 100 and 5,000 items, no full rebuild | flat | yes (guard) |
 | PERF-TUI-10 | decodes of a tool call or result | first sight in the transcript, cached in a global map cleared whole at 8,192 entries (re-decoding every call on every rebuild past ~8,000 tool calls) | once per content, at arrival (`state.DecodeCount`), kept on the item | - | yes |
-| PERF-TUI-11 | `Session.ActiveTurn` with no current turn | scan of every turn on each call (`busy`, `arm` per message) | one scan per change of the turns, cached | O(1) per message | yes |
+| PERF-TUI-11 | `Session.ActiveTurn` with no current turn; `Session.QueuedTurns` | scan of every turn on each call (`busy`, `arm`, the queue placeholder hook, per message) | one scan per change of the turns, cached | O(1) per message | yes |
 | PERF-TUI-15 | `TestHookCost` (every update, deadline, frame, event and change hook, `arm`, `afterUpdate`, `syncDialogs`, `busy`), running and idle, 5,000 items | allocations and decodes only (phase 0) | also CPU per call: ≤ 1 µs for every hook; fails a hook over 50 µs, or above 5 µs and 8x its 100-item cost | ≤ 50 µs each | yes |
 | (unchanged) | `PerfAppStreamDelta` items=100 / 1,000 / 2,000 | 0.22 / 0.23 / 0.33 ms; 210 allocs | 0.20 / 0.19 / 0.24 ms; 210 allocs | ≤ 1.5 ms, flat | yes (phase 0) |
 
@@ -128,7 +128,12 @@ E2E_TABLE
   its cost at 5,000 items is above 5 µs and eight times its cost at 100.
   Checked to fail on an update hook that only walks the item pointers
   (14 µs against 0.13 µs) and to pass three runs in a row without it.
-  Every registered hook measures ≤ 1 µs at 5,000 items. The change hooks
+  It found one: the queue's update hook (`queue.go`, the composer's
+  placeholder) asked `QueuedUserTurns`, which walked every turn on each
+  message (5.4 µs at 5,000 items against 0.47 µs at 100);
+  `Session.QueuedTurns` now keeps its list per change of the turns, like
+  `ActiveTurn`. Every registered hook then measures ≤ 1 µs at 5,000
+  items. The change hooks
   receive the typed events (the test's change names its item in
   `Changed` too).
 

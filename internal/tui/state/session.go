@@ -43,6 +43,8 @@ type Session struct {
 	turnGen     int64
 	activeGen   int64
 	activeCache *Turn
+	queuedGen   int64
+	queued      []*Turn
 }
 
 // New returns an empty session mirror.
@@ -193,8 +195,20 @@ func (s *Session) ActiveTurn() *Turn {
 	return s.activeCache
 }
 
-// QueuedTurns returns daemon-queued turns by queue position.
+// QueuedTurns returns daemon-queued turns by queue position. The app asks
+// on every message (the composer's placeholder): the list is kept per
+// change of the turns (turnGen), not searched per call.
 func (s *Session) QueuedTurns() []*Turn {
+	if s.queuedGen != s.turnGen || s.turnGen == 0 {
+		s.queuedGen, s.queued = s.turnGen, s.queuedTurns()
+	}
+	if len(s.queued) == 0 {
+		return nil
+	}
+	return append([]*Turn(nil), s.queued...)
+}
+
+func (s *Session) queuedTurns() []*Turn {
 	var out []*Turn
 	for _, t := range s.turnOrder {
 		if t.Status == TurnQueued {
