@@ -131,6 +131,65 @@ type Model struct {
 	renders int // block render calls (tests)
 
 	stream *streamCache // incremental render of the live stream (stream.go)
+
+	memo viewMemo // per-View memo of block lines and gaps (PERF-TUI-03)
+	// open are the indexes of the item and group blocks whose turn had
+	// not ended at the last rebuild (HintDeadline looks only at them).
+	open []int
+}
+
+// turnEnded reports a known turn that ended (terminal or interrupted).
+func (m *Model) turnEnded(id string) bool {
+	if m.s == nil || id == "" {
+		return false
+	}
+	t := m.s.Turn(id)
+	return t != nil && (state.IsTerminalTurn(t.Status) || t.Status == state.TurnInterrupted)
+}
+
+// viewMemo remembers, for the duration of one View (or one search
+// refresh), each block's lines and gap: a View asks for them two or
+// three times per visible row (slotLine → gapBefore → lines → key), and
+// a group block's key inspects every member. Nothing a key depends on
+// changes inside one View, so each is computed once per block. Entries
+// are valid when their stamp equals gen; gen moves at every begin, so
+// nothing needs clearing.
+type viewMemo struct {
+	depth   int
+	gen     uint32
+	lineGen []uint32
+	lines   [][]string
+	gapGen  []uint32
+	gaps    []int
+	// latest "!" item id (latestShell valid when shellGen == gen)
+	shellGen    uint32
+	latestShell string
+}
+
+// beginMemo starts a memo scope (scopes nest; the outermost one owns
+// it). The returned func ends it.
+func (m *Model) beginMemo() func() {
+	if m.memo.depth == 0 {
+		m.memo.gen++
+		if m.memo.gen == 0 { // wrapped: stale stamps could match
+			clear(m.memo.lineGen)
+			clear(m.memo.gapGen)
+			m.memo.shellGen = 0
+			m.memo.gen = 1
+		}
+	}
+	m.memo.depth++
+	return func() { m.memo.depth-- }
+}
+
+// memoSize makes room for n blocks.
+func (v *viewMemo) size(n int) {
+	if len(v.lineGen) < n {
+		v.lineGen = append(v.lineGen, make([]uint32, n-len(v.lineGen))...)
+		v.lines = append(v.lines, make([][]string, n-len(v.lines))...)
+		v.gapGen = append(v.gapGen, make([]uint32, n-len(v.gapGen))...)
+		v.gaps = append(v.gaps, make([]int, n-len(v.gaps))...)
+	}
 }
 
 // New returns an empty transcript that follows the bottom.
@@ -174,8 +233,11 @@ func (m *Model) Sync(s *state.Session, ch state.Change) {
 	if changed || !m.built || structural {
 		m.rebuild()
 	}
-	if changed || structural || ch.Stream {
+	if changed || structural {
 		m.search.dirty = true
+	} else if ch.Stream {
+		// Only the live block moved (PERF-TUI-05).
+		m.search.streamDirty = true
 	}
 }
 
@@ -281,8 +343,12 @@ func (m *Model) rebuild() {
 		}
 	}
 	clear(m.index)
+	m.open = m.open[:0]
 	for i, b := range m.blocks {
 		m.index[b.key] = i
+		if (b.kind == blockItem || b.kind == blockGroup) && !m.turnEnded(b.turnID) {
+			m.open = append(m.open, i)
+		}
 	}
 	// Drop renders of blocks that are gone.
 	if len(m.cache) > 2*len(m.blocks)+16 {
@@ -364,6 +430,7 @@ func (m *Model) View(s *state.Session, w, h int, o Options) []string {
 		m.search.dirty = true
 	}
 	m.w, m.h, m.o = w, h, o
+	defer m.beginMemo()()
 	m.visible = m.visible[:0]
 	var refs []rowRef
 	if !m.follow {
@@ -398,7 +465,9 @@ func (m *Model) View(s *state.Session, w, h int, o Options) []string {
 			rows[0] = ""
 		}
 	}
-	rows = fitStrings(rows, w)
+	// Every row is a cached block line, which render fitted to w when it
+	// drew it (renderStream fits its own), or a blank gap: measuring each
+	// row again on every frame cost a third of a View (PERF-TUI-03).
 	m.overlay(rows)
 	if !m.follow {
 		m.stickyHeader(rows)
@@ -412,8 +481,25 @@ func (m *Model) View(s *state.Session, w, h int, o Options) []string {
 
 // lines returns a block's rendered lines (cached).
 func (m *Model) lines(i int) []string {
+	memo := m.memo.depth > 0
+	if memo {
+		m.memo.size(len(m.blocks))
+		if m.memo.lineGen[i] == m.memo.gen {
+			return m.memo.lines[i]
+		}
+	}
 	b := &m.blocks[i]
 	k := m.key(b)
+	ls := m.renderCached(b, k)
+	if memo {
+		m.memo.lineGen[i], m.memo.lines[i] = m.memo.gen, ls
+	}
+	return ls
+}
+
+// renderCached returns a block's cached lines for key k, rendering them
+// on a miss.
+func (m *Model) renderCached(b *block, k cacheKey) []string {
 	if e := m.cache[b.key]; e != nil && e.k == k {
 		return e.lines
 	}
@@ -487,7 +573,7 @@ func (m *Model) key(b *block) cacheKey {
 		if b.item.Type == state.ItemUserShell {
 			// Only the latest "!" output shows whole (app/shell.go): an
 			// older one is drawn again once a newer one arrives.
-			k.extra = latestItemOf(m.s, state.ItemUserShell)
+			k.extra = m.latestUserShell()
 		}
 		if t := m.s.Turn(b.item.TurnID); t != nil {
 			k.rev2 = t.Rev
@@ -640,6 +726,19 @@ func (m *Model) groupFlashing(b *block) bool {
 // row, an API error's summary and an attached "⎿" row (LevelAttached)
 // hang under the block before them.
 func (m *Model) gapBefore(i int) int {
+	if m.memo.depth > 0 {
+		m.memo.size(len(m.blocks))
+		if m.memo.gapGen[i] == m.memo.gen {
+			return m.memo.gaps[i]
+		}
+		g := m.gapBeforeOf(i)
+		m.memo.gapGen[i], m.memo.gaps[i] = m.memo.gen, g
+		return g
+	}
+	return m.gapBeforeOf(i)
+}
+
+func (m *Model) gapBeforeOf(i int) int {
 	if len(m.lines(i)) == 0 {
 		return 0
 	}
@@ -926,8 +1025,12 @@ func (m *Model) HintDeadline(s *state.Session, o Options) time.Time {
 	if s == nil || s != m.s || o.BackgroundHint == "" {
 		return time.Time{}
 	}
+	// Only the blocks of turns that had not ended at the last rebuild:
+	// a call of an ended turn never runs (inspectTool), and a turn that
+	// ends rebuilds the list. This keeps the per-message cost to the
+	// running turn, not the session (PERF-GUARD-01).
 	var next time.Time
-	for i := range m.blocks {
+	for _, i := range m.open {
 		if at := m.hintAt(&m.blocks[i], o); at.After(o.Now) && (next.IsZero() || at.Before(next)) {
 			next = at
 		}
@@ -998,6 +1101,18 @@ func (m *Model) pill(base string) string {
 		right = ansi.TruncateLeft(base, col+ow, "")
 	}
 	return left + th.Render(theme.Suggestion, txt) + right
+}
+
+// latestUserShell is latestItemOf(s, ItemUserShell), once per memo
+// scope (a View): every "!" block's key asks for it.
+func (m *Model) latestUserShell() string {
+	if m.memo.depth == 0 {
+		return latestItemOf(m.s, state.ItemUserShell)
+	}
+	if m.memo.shellGen != m.memo.gen {
+		m.memo.shellGen, m.memo.latestShell = m.memo.gen, latestItemOf(m.s, state.ItemUserShell)
+	}
+	return m.memo.latestShell
 }
 
 // latestItemOf is the id of the session's latest item of the type.

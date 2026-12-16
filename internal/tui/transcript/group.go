@@ -155,22 +155,7 @@ func memoryActivity(s *state.Session, callID string) groupKind {
 	if res == nil {
 		return gkNone
 	}
-	var r struct {
-		Data   struct{ Memory string } `json:"data"`
-		Output struct {
-			Data struct{ Memory string } `json:"data"`
-		} `json:"output"`
-	}
-	_ = json.Unmarshal(res.Content, &r)
-	switch r.Data.Memory + r.Output.Data.Memory {
-	case "read":
-		return gkMemRead
-	case "write":
-		return gkMemWrite
-	case "search":
-		return gkMemSearch
-	}
-	return gkNone
+	return memoryOf(res)
 }
 
 // thought is a reasoning segment observed on the live stream. The daemon
@@ -318,10 +303,11 @@ func (m *Model) memberKind(b *block) groupKind {
 			// group (Claude Code's popsOutOnError; captured from 2.1.339:
 			// "Called probe" / "⎿  Error: No such tool available: …" /
 			// "Called probe").
-			if k == gkMCP && noSuchTool(inspectTool(m.s, it)) {
+			v := inspectTool(m.s, it)
+			if k == gkMCP && noSuchTool(v) {
 				return gkNone
 			}
-			switch inspectTool(m.s, it).phase {
+			switch v.phase {
 			case phaseOK, phaseError, phaseRunning, phasePending, phaseApproval, phaseInterrupted:
 				return k
 			case phaseDenied:
@@ -1076,6 +1062,9 @@ func (m *Model) groupAnimating(b *block, o Options) (bool, time.Time) {
 	case blockThought:
 		return b.thought.active(), b.thought.start
 	case blockGroup:
+		if m.groupSettled(b) {
+			return false, time.Time{}
+		}
 		if b.spawn {
 			var start time.Time
 			for i := range b.members {
@@ -1092,6 +1081,35 @@ func (m *Model) groupAnimating(b *block, o Options) (bool, time.Time) {
 		return gs.thinking || (gs.running && o.Motion == anim.MotionFull) || !gs.runAt.IsZero(), gs.startAt
 	}
 	return false, time.Time{}
+}
+
+// groupSettled reports a group whose members all belong to turns that
+// ended: none of its calls can be waiting, running or ticking (an ended
+// turn's call without a result is interrupted or has no result,
+// inspectTool), and no observed thought is still open, so nothing in it
+// animates. It answers without inspecting the members' results, which
+// matters on every frame for the groups of old turns (PERF-TUI-03).
+func (m *Model) groupSettled(b *block) bool {
+	if m.s == nil {
+		return false
+	}
+	for i := range b.members {
+		mb := &b.members[i]
+		switch mb.kind {
+		case blockThought:
+			if mb.thought.active() {
+				return false
+			}
+		case blockItem:
+			t := m.s.Turn(mb.item.TurnID)
+			if t == nil || !(state.IsTerminalTurn(t.Status) || t.Status == state.TurnInterrupted) {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // The spawn block (Claude Code 2.1.337's grouped Agent calls):

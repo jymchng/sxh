@@ -70,11 +70,13 @@ var (
 		"workflow.list":          1,
 	}
 	// 14 calls when the guard landed: one conversation.get per item
-	// (enrich, W7), session.context per turn change (W2).
+	// (enrich, W7), session.context per turn change (W2). 12 after
+	// PERF-WIRE-06 (2026-12-16): one debounced session.context read per
+	// burst of usage (the turn's one model call), none for turn changes.
 	turnRPCBudget = map[string]int{
 		"conversation.get": 7,
 		"model.list":       1,
-		"session.context":  3,
+		"session.context":  1,
 		"session.presence": 1,
 		"turn.get":         1,
 		"turn.submit":      1,
@@ -139,15 +141,24 @@ func TestTUIRPCCountGuard(t *testing.T) {
 	settle(t, f)
 	startup := counter.Counts()
 
-	// One turn: a streamed answer.
+	// One turn: a streamed answer from one model call that reports its
+	// usage (as a real provider does: it marks the context level stale).
 	counter.Reset()
-	d.Fake().SetSteps(fake.ScriptStep{Text: []string{"The ", "answer ", "is ", "forty-two."}})
+	d.Fake().SetSteps(fake.ScriptStep{Text: []string{"The ", "answer ", "is ", "forty-two."}, Usage: &fake.UsageSpec{Input: 1200, Output: 8}})
 	f.typeText("what is the answer")
 	f.key("enter")
 	f.wait("the turn to complete", func() bool {
 		lt := f.m.s.LastTurn()
 		return lt != nil && lt.Status == state.TurnCompleted
 	})
+	settle(t, f)
+	// Let the debounced session.context read run (PERF-WIRE-06): the
+	// turn's usage marked the context level stale. Only the context
+	// frame hook runs (a full frame would start the hub feed's blocking
+	// wait on this synchronous fixture).
+	clock.Advance(contextRefreshDebounce)
+	f.m.now = clock.Now()
+	f.run(f.m.contextRefreshDue(), 0)
 	settle(t, f)
 	turn := counter.Counts()
 

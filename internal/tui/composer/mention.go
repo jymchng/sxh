@@ -2,10 +2,8 @@ package composer
 
 import (
 	"fmt"
-	"regexp"
 	"strings"
 	"unicode"
-	"unicode/utf8"
 )
 
 // "@" mentions (COMP-17/18). The composer only finds the "@query" token at
@@ -307,34 +305,88 @@ func (m *Model) mentionEmptyText(q string) string {
 // Claude Code's "@" token (its STo and SM): an "@" at the start or after
 // whitespace, then path characters or a quoted text, up to the caret; the
 // token goes on after the caret over the same characters (up to the
-// closing quote for a quoted one).
-var (
-	mentionBefore = regexp.MustCompile(`(?:^|\s)@("[^"]*"?|[\p{L}\p{N}\p{M}_\-./\\()\[\]~:]*)$`)
-	mentionChars  = regexp.MustCompile(`^[\p{L}\p{N}\p{M}_\-./\\()\[\]~:]+`)
-	mentionQuoted = regexp.MustCompile(`^[^"]*"?`)
-)
+// closing quote for a quoted one). In Claude Code's terms the token
+// before the caret is the leftmost match of
+//
+//	(?:^|\s)@("[^"]*"?|[\p{L}\p{N}\p{M}_\-./\\()\[\]~:]*)$
+//
+// mentionToken finds it by scanning back from the caret instead of
+// running that pattern over the whole draft on every call (PERF-TUI-04;
+// TestMentionTokenMatchesPattern checks the two agree).
+
+// mentionClass is the pattern's path character class.
+func mentionClass(r rune) bool {
+	switch r {
+	case '_', '-', '.', '/', '\\', '(', ')', '[', ']', '~', ':':
+		return true
+	}
+	return unicode.IsLetter(r) || unicode.IsNumber(r) || unicode.IsMark(r)
+}
+
+// patternSpace is the pattern's \s (RE2: ASCII white space only).
+func patternSpace(r rune) bool {
+	return r == ' ' || r == '\t' || r == '\n' || r == '\f' || r == '\r'
+}
 
 // mentionToken finds the "@" token at the caret.
 func (m *Model) mentionToken() (token, bool) {
-	g := mentionBefore.FindStringSubmatch(string(m.buf[:m.cur]))
-	if g == nil {
+	p := m.buf[:m.cur]
+	at := func(a int) bool { return a >= 0 && p[a] == '@' && (a == 0 || patternSpace(p[a-1])) }
+	// The token's "@" is at a; the body is p[a+1:]. Three shapes can end
+	// at the caret; the pattern takes the leftmost.
+	a := -1
+	pick := func(c int) {
+		if at(c) && (a < 0 || c < a) {
+			a = c
+		}
+	}
+	// Path characters: the whole run of them before the caret.
+	j := len(p)
+	for j > 0 && mentionClass(p[j-1]) {
+		j--
+	}
+	pick(j - 1)
+	// A quoted text: from the last quote (not closed yet), or from the
+	// quote before a closing one at the caret.
+	q1 := len(p) - 1
+	for q1 >= 0 && p[q1] != '"' {
+		q1--
+	}
+	if q1 >= 0 {
+		pick(q1 - 1)
+		if q1 == len(p)-1 {
+			q0 := q1 - 1
+			for q0 >= 0 && p[q0] != '"' {
+				q0--
+			}
+			if q0 >= 0 {
+				pick(q0 - 1)
+			}
+		}
+	}
+	if a < 0 {
 		return token{}, false
 	}
-	body := g[1]
-	start := m.cur - utf8.RuneCountInString(body) - 1
-	after := string(m.buf[m.cur:])
-	t := token{kind: menuMention, start: start}
-	if strings.HasPrefix(body, `"`) {
+	t := token{kind: menuMention, start: a}
+	end := m.cur
+	if body := p[a+1:]; len(body) > 0 && body[0] == '"' {
 		t.quoted = true
-		if len(body) == 1 || !strings.HasSuffix(body, `"`) {
-			body += mentionQuoted.FindString(after)
+		if len(body) == 1 || body[len(body)-1] != '"' {
+			for end < len(m.buf) && m.buf[end] != '"' {
+				end++
+			}
+			if end < len(m.buf) {
+				end++ // the closing quote
+			}
 		}
-		q := strings.TrimPrefix(body, `"`)
+		q := strings.TrimPrefix(string(m.buf[a+1:end]), `"`)
 		t.query = strings.TrimSuffix(q, `"`)
 	} else {
-		body += mentionChars.FindString(after)
-		t.query = body
+		for end < len(m.buf) && mentionClass(m.buf[end]) {
+			end++
+		}
+		t.query = string(m.buf[a+1 : end])
 	}
-	t.end = start + 1 + utf8.RuneCountInString(body)
+	t.end = end
 	return t, true
 }

@@ -23,6 +23,17 @@ func graphemeBounds(rs []rune) []int {
 	if len(rs) == 0 {
 		return out
 	}
+	if asciiOnly(rs) {
+		// Every ASCII character is a cluster of its own but CR LF
+		// (Unicode's GB3-GB5); no need to walk the segmenter.
+		for i := 1; i <= len(rs); i++ {
+			if i < len(rs) && rs[i-1] == '\r' && rs[i] == '\n' {
+				continue
+			}
+			out = append(out, i)
+		}
+		return out
+	}
 	s := string(rs)
 	state, pos := -1, 0
 	for s != "" {
@@ -35,6 +46,15 @@ func graphemeBounds(rs []rune) []int {
 		out = append(out, len(rs))
 	}
 	return out
+}
+
+func asciiOnly(rs []rune) bool {
+	for _, r := range rs {
+		if r >= utf8.RuneSelf {
+			return false
+		}
+	}
+	return true
 }
 
 // prevBound returns the grapheme boundary strictly before i (0 at start).

@@ -30,13 +30,24 @@ type pushState struct {
 	lastInter  time.Time // last keypress report
 	notified   map[string]bool
 	seededSids map[string]bool
-	seen       int // items scanned at the last update
+	// The PushNotification scan is incremental (PERF-TUI-01): pending
+	// holds the message of each PushNotification call of scanSid whose
+	// result has not rung yet; the change hook looks only at the items
+	// a change names. scanLen and scanLast mark the item list the state
+	// is up to date with: a list changed without a change hook (a
+	// session loaded or swapped outside the event stream) is scanned
+	// whole once.
+	pending  map[string]string
+	scanSid  string
+	scanLen  int
+	scanLast *state.Item
 }
 
 func init() {
 	RegisterUpdateHook(func(m *Model, msg tea.Msg) tea.Cmd {
 		return tea.Batch(m.reportPresence(msg), m.pushDesktopNotify())
 	})
+	RegisterChangeHook(func(m *Model, ch state.Change) tea.Cmd { return m.pushNotifyChange(ch) })
 	transcript.RegisterTool("PushNotification", transcript.ToolRenderer{
 		Title: "PushNotification",
 		Arg:   func(args json.RawMessage) string { return pushMessageArg(args) },
@@ -89,49 +100,107 @@ func (m *Model) reportPresence(msg tea.Msg) tea.Cmd {
 // pushDesktopNotify raises the terminal notification of a
 // PushNotification call whose result says it was sent here. Results
 // already in the session when it was first seen (history) do not ring.
+//
+// It runs after every Update, so it costs O(1) unless the item list
+// changed in a way no change hook reported (pushNotifyChange follows
+// the event stream item by item): then it scans the session once.
 func (m *Model) pushDesktopNotify() tea.Cmd {
 	sid := m.s.ID()
 	if sid == "" {
 		return nil
 	}
 	st := feature[pushState](m, "push")
+	if st.upToDate(sid, m.s.Items()) {
+		return nil
+	}
+	return m.pushScanAll(st)
+}
+
+// pushNotifyChange looks at the items an applied event batch added or
+// changed.
+func (m *Model) pushNotifyChange(ch state.Change) tea.Cmd {
+	sid := m.s.ID()
+	if sid == "" {
+		return nil
+	}
+	st := feature[pushState](m, "push")
+	if ch.Reset || st.scanSid != sid || st.notified == nil {
+		return m.pushScanAll(st)
+	}
+	var cmds []tea.Cmd
+	for _, id := range ch.Items {
+		if it := m.s.Item(id); it != nil {
+			cmds = append(cmds, m.pushVisit(st, sid, it, false))
+		}
+	}
+	st.mark(sid, m.s.Items())
+	return tea.Batch(cmds...)
+}
+
+func (st *pushState) upToDate(sid string, items []*state.Item) bool {
+	if st.scanSid != sid || len(items) != st.scanLen {
+		return false
+	}
+	return len(items) == 0 || items[len(items)-1] == st.scanLast
+}
+
+func (st *pushState) mark(sid string, items []*state.Item) {
+	st.scanSid, st.scanLen, st.scanLast = sid, len(items), nil
+	if len(items) > 0 {
+		st.scanLast = items[len(items)-1]
+	}
+}
+
+// pushScanAll scans the whole session: on the first sight of a session
+// (seeding: what is there does not ring) and after a reload.
+func (m *Model) pushScanAll(st *pushState) tea.Cmd {
+	sid := m.s.ID()
 	if st.notified == nil {
 		st.notified, st.seededSids = map[string]bool{}, map[string]bool{}
 	}
 	seeding := !st.seededSids[sid]
 	st.seededSids[sid] = true
+	st.pending = map[string]string{}
 	items := m.s.Items()
-	if !seeding && len(items) == st.seen && !m.busy() {
-		return nil
-	}
-	st.seen = len(items)
-	var calls map[string]string
 	var cmds []tea.Cmd
 	for _, it := range items {
-		switch it.Type {
-		case state.ItemToolCall:
-			if id, name, args := it.ToolCall(); name == "PushNotification" {
-				if calls == nil {
-					calls = map[string]string{}
-				}
-				calls[id] = pushMessageArg(args)
-			}
-		case state.ItemToolResult:
-			id, out, isErr := it.ToolResult()
-			msg, ok := calls[id]
-			if !ok || isErr || st.notified[sid+"|"+id] {
-				continue
-			}
-			st.notified[sid+"|"+id] = true
-			if seeding || !strings.HasPrefix(out, "Terminal notification sent.") {
-				continue
-			}
-			if c := m.pushNotifySeq(msg); c != nil {
-				cmds = append(cmds, c)
-			}
-		}
+		cmds = append(cmds, m.pushVisit(st, sid, it, seeding))
 	}
+	st.mark(sid, items)
 	return tea.Batch(cmds...)
+}
+
+// pushVisit records a PushNotification call, or rings for the result of
+// a recorded one (once per call).
+func (m *Model) pushVisit(st *pushState, sid string, it *state.Item, seeding bool) tea.Cmd {
+	switch it.Type {
+	case state.ItemToolCall:
+		id, name, args := it.ToolCall()
+		if name != "PushNotification" || st.notified[sid+"|"+id] {
+			return nil
+		}
+		st.pending[id] = pushMessageArg(args)
+		if seeding {
+			// Its result, if any, comes later in the list.
+			return nil
+		}
+		if res := m.s.ToolResult(id); res != nil && res != it {
+			return m.pushVisit(st, sid, res, false)
+		}
+	case state.ItemToolResult:
+		id, out, isErr := it.ToolResult()
+		msg, ok := st.pending[id]
+		if !ok || isErr || st.notified[sid+"|"+id] {
+			return nil
+		}
+		st.notified[sid+"|"+id] = true
+		delete(st.pending, id)
+		if seeding || !strings.HasPrefix(out, "Terminal notification sent.") {
+			return nil
+		}
+		return m.pushNotifySeq(msg)
+	}
+	return nil
 }
 
 func (m *Model) pushNotifySeq(body string) tea.Cmd {

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"unicode/utf8"
 
 	"github.com/sxh-io/sxh/internal/tui/state"
@@ -89,9 +90,20 @@ const decodeCacheMax = 8192
 var decodes = struct {
 	sync.Mutex
 	calls   map[decodeKey]callDecode
-	results map[decodeKey]resultDecode
+	results map[decodeKey]*resultDecode
 	args    map[decodeKey]string
-}{calls: map[decodeKey]callDecode{}, results: map[decodeKey]resultDecode{}, args: map[decodeKey]string{}}
+	memory  map[decodeKey]groupKind
+}{calls: map[decodeKey]callDecode{}, results: map[decodeKey]*resultDecode{}, args: map[decodeKey]string{}, memory: map[decodeKey]groupKind{}}
+
+// decodeCount counts the item decodes done (memo misses): the hook and
+// frame cost tests (PERF-GUARD-01) read it to check that a path decodes
+// only the items that changed.
+var decodeCount atomic.Int64
+
+// DecodeCount is the number of tool call and result decodes the
+// transcript has done so far (memoised decodes are not counted again).
+// Cost tests compare it before and after an operation.
+func DecodeCount() int64 { return decodeCount.Load() }
 
 func keyOf(it *state.Item) decodeKey { return decodeKey{it, it.Rev, len(it.Content)} }
 
@@ -102,6 +114,7 @@ func toolCall(it *state.Item) (callID, name string, args json.RawMessage) {
 	d, ok := decodes.calls[k]
 	decodes.Unlock()
 	if !ok {
+		decodeCount.Add(1)
 		d.callID, d.name, d.args = it.ToolCall()
 		decodes.Lock()
 		if len(decodes.calls) >= decodeCacheMax {
@@ -145,12 +158,17 @@ func toolResult(it *state.Item) (callID, output string, isErr bool) {
 // memoised with the result decode.
 func resultExitCode(it *state.Item) *int { return resultOf(it).exitCode }
 
-func resultOf(it *state.Item) resultDecode {
+// resultOf is a tool result's decode, memoised per revision. The cache
+// holds pointers: a hit copies nothing and allocates nothing (the decode
+// target escapes to the heap). Callers only read it.
+func resultOf(it *state.Item) *resultDecode {
 	k := keyOf(it)
 	decodes.Lock()
 	d, ok := decodes.results[k]
 	decodes.Unlock()
 	if !ok {
+		d = &resultDecode{}
+		decodeCount.Add(1)
 		d.callID, d.output, d.isErr = it.ToolResult()
 		if d.isErr {
 			// Claude Code's screen does not show the <tool_use_error>
@@ -208,4 +226,42 @@ func stripToolUseError(s string) string {
 		return strings.TrimSuffix(strings.TrimPrefix(t, "<tool_use_error>"), "</tool_use_error>")
 	}
 	return s
+}
+
+// memoryOf is the memory activity a tool result reports (data.memory:
+// read, write or search; gkNone otherwise), memoised per item revision.
+// Only that field is decoded.
+func memoryOf(res *state.Item) groupKind {
+	k := keyOf(res)
+	decodes.Lock()
+	g, ok := decodes.memory[k]
+	decodes.Unlock()
+	if ok {
+		return g
+	}
+	decodeCount.Add(1)
+	var r struct {
+		Data   struct{ Memory string } `json:"data"`
+		Output struct {
+			Data struct{ Memory string } `json:"data"`
+		} `json:"output"`
+	}
+	_ = json.Unmarshal(res.Content, &r)
+	switch r.Data.Memory + r.Output.Data.Memory {
+	case "read":
+		g = gkMemRead
+	case "write":
+		g = gkMemWrite
+	case "search":
+		g = gkMemSearch
+	default:
+		g = gkNone
+	}
+	decodes.Lock()
+	if len(decodes.memory) >= decodeCacheMax {
+		clear(decodes.memory)
+	}
+	decodes.memory[k] = g
+	decodes.Unlock()
+	return g
 }

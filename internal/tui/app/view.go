@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -78,6 +79,9 @@ func (m *Model) trOptions() transcript.Options {
 // Render composes the screen: exactly h lines of at most w cells, plus the
 // composer cursor position (nil when hidden). Pure given the model.
 func (m *Model) Render(w, h int) ([]string, *[2]int) {
+	// Rendering changes nothing the composer's menus depend on: work
+	// them out once for the frame (PERF-TUI-04).
+	defer m.comp.Frame()()
 	if (layout.Size{W: w, H: h}).TooSmall() {
 		m.ti.lay = screenLayout{compTop: -1}
 		return m.tooSmallView(w, h), nil
@@ -298,7 +302,80 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 	if cx >= 0 && cy >= 0 && m.comp.Disabled() == "" && m.dlg.Get(footerFocusID) == nil {
 		cursor = &[2]int{cx, len(top) + len(live) + cursorRow}
 	}
-	return layout.Fit(out, w, h), cursor
+	return fitScreen(out, w, h), cursor
+}
+
+// fitScreen is layout.Fit(lines, w, h) that measures only the rows that
+// could be wider than w: measuring every row of a 250-column screen by
+// grapheme cluster was half the cost of a frame (PERF-TUI-03).
+func fitScreen(lines []string, w, h int) []string {
+	out := make([]string, 0, max(h, len(lines)))
+	for _, l := range lines {
+		if widthBound(l) > w {
+			l = layout.Fit([]string{l}, w, -1)[0]
+		}
+		out = append(out, l)
+	}
+	if h >= 0 {
+		if len(out) > h {
+			out = out[:h]
+		}
+		for len(out) < h {
+			out = append(out, "")
+		}
+	}
+	return out
+}
+
+// widthBound is an upper bound of a styled row's width in cells, found
+// without grapheme segmentation: CSI and OSC sequences count nothing (as
+// for the terminal), an ASCII byte one cell, any other rune two (no
+// cluster is wider than two cells, and a cluster has at least one rune).
+// Anything it does not recognise counts in full, so it never comes out
+// below ansi.StringWidth.
+func widthBound(s string) int {
+	n := 0
+	for i := 0; i < len(s); {
+		c := s[i]
+		switch {
+		case c == 0x1b && i+1 < len(s) && s[i+1] == '[':
+			j := i + 2
+			for j < len(s) && s[j] >= 0x30 && s[j] <= 0x3f {
+				j++
+			}
+			for j < len(s) && s[j] >= 0x20 && s[j] <= 0x2f {
+				j++
+			}
+			if j >= len(s) || s[j] < 0x40 || s[j] > 0x7e {
+				return len(s) * 2 // malformed: let the full measure decide
+			}
+			i = j + 1
+		case c == 0x1b && i+1 < len(s) && s[i+1] == ']':
+			// Printable ASCII up to BEL or ST (ESC \); anything else
+			// (another escape, a control, a non-ASCII byte) is left to
+			// the full measure.
+			j := i + 2
+			for j < len(s) && s[j] >= 0x20 && s[j] <= 0x7e {
+				j++
+			}
+			switch {
+			case j < len(s) && s[j] == 0x07:
+				i = j + 1
+			case j+1 < len(s) && s[j] == 0x1b && s[j+1] == '\\':
+				i = j + 2
+			default:
+				return len(s) * 2
+			}
+		case c < utf8.RuneSelf:
+			n++
+			i++
+		default:
+			_, size := utf8.DecodeRuneInString(s[i:])
+			n += 2
+			i += size
+		}
+	}
+	return n
 }
 
 // smallRows is the height below which the screen follows Claude Code

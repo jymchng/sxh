@@ -82,6 +82,16 @@ func (m *Model) AddMenuSource(fn func() []MenuItem) { m.sources = append(m.sourc
 // cc-2.1.346/builtin-vs-skill): the typed name runs the skill, picking
 // the built-in's row runs the built-in (D346-16).
 func (m *Model) MenuItems() []MenuItem {
+	if f := &m.frame; f.depth > 0 {
+		if !f.itemsOK {
+			f.items, f.itemsOK = m.menuItems(), true
+		}
+		return f.items
+	}
+	return m.menuItems()
+}
+
+func (m *Model) menuItems() []MenuItem {
 	var out []MenuItem
 	seen := map[string]bool{}
 	for _, src := range m.sources {
@@ -109,8 +119,19 @@ func (m *Model) MenuItems() []MenuItem {
 	return out
 }
 
-// activeToken finds the completable token at the caret.
+// activeToken finds the completable token at the caret (once per frame
+// scope: a frame asks for it many times).
 func (m *Model) activeToken() token {
+	if f := &m.frame; f.depth > 0 {
+		if !f.tokOK {
+			f.tok, f.tokOK = m.findToken(), true
+		}
+		return f.tok
+	}
+	return m.findToken()
+}
+
+func (m *Model) findToken() token {
 	if m.disabled != "" || len(m.buf) == 0 || m.shell || (m.vim != nil && m.vim.mode != vimInsert) {
 		return token{}
 	}
@@ -313,8 +334,19 @@ func (m *Model) SlashMenuRows() (rows []MenuEntry, sel int, ok bool) {
 // it.
 func (m *Model) CloseMenu() { m.menuDismissed = true }
 
-// rowsFor lists the menu rows for a token.
+// rowsFor lists the menu rows for a token. Within a frame scope the
+// slash rows of the token are built once.
 func (m *Model) rowsFor(t token) []menuRow {
+	if f := &m.frame; f.depth > 0 && (t.kind == menuSlash || t.kind == menuSlashMid) {
+		if !f.rowsOK || f.rowsTok != t {
+			f.rows, f.rowsTok, f.rowsOK = m.buildRows(t), t, true
+		}
+		return f.rows
+	}
+	return m.buildRows(t)
+}
+
+func (m *Model) buildRows(t token) []menuRow {
 	switch t.kind {
 	case menuSlash, menuSlashMid:
 		matches := m.slashMatches(t)
@@ -806,4 +838,39 @@ func editDistance(a, b string) int {
 		prev, cur = cur, prev
 	}
 	return prev[len(br)]
+}
+
+// frameMemo holds what the composer works out from its state and its
+// menu sources for one frame (PERF-TUI-04): the menu items, the token at
+// the caret, the slash rows and the name column. It is valid only inside
+// a Frame scope, in which nothing changes the composer or the sources
+// (the app opens one around its pure Render), so it never outlives the
+// state it was computed from.
+type frameMemo struct {
+	depth   int
+	items   []MenuItem
+	itemsOK bool
+	tok     token
+	tokOK   bool
+	rows    []menuRow
+	rowsTok token
+	rowsOK  bool
+	nameW   int
+	nameWOK bool
+}
+
+// Frame opens a frame scope (scopes nest); the returned func closes it.
+// Callers open it where the composer and its menu sources stay as they
+// are until it closes, such as a pure view.
+func (m *Model) Frame() func() {
+	f := &m.frame
+	if f.depth == 0 {
+		*f = frameMemo{}
+	}
+	f.depth++
+	return func() {
+		if f.depth--; f.depth == 0 {
+			*f = frameMemo{}
+		}
+	}
 }
