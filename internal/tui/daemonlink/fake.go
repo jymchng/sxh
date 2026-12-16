@@ -22,16 +22,20 @@ type FakeCall struct {
 // FakeLink is an in-memory Link for app and view tests. Tests script it by
 // setting the hooks and pushing events with Emit; every call is recorded.
 type FakeLink struct {
-	mu    sync.Mutex
-	id    string
-	Caps  Capabilities
-	Snap  state.Snapshot // returned by Attach (Session.ID defaults to the requested id)
-	List  []state.SessionInfo
-	calls []FakeCall
-	seq   int64
-	out   Sender
-	ready chan struct{}
-	err   error // returned by every RPC while set (simulated outage)
+	mu   sync.Mutex
+	id   string
+	Caps Capabilities
+	Snap state.Snapshot // returned by Attach (Session.ID defaults to the requested id)
+	// Tail > 0: AttachTail returns only the newest Tail items of Snap
+	// (history paging); OlderFn, when set, answers OlderItems.
+	Tail    int
+	OlderFn func(sessionID string, beforeSeq int64, limit int) (state.Page, error)
+	List    []state.SessionInfo
+	calls   []FakeCall
+	seq     int64
+	out     Sender
+	ready   chan struct{}
+	err     error // returned by every RPC while set (simulated outage)
 
 	// Hooks; nil means a sensible default.
 	SubmitFn func(sessionID, input string, o SubmitOptions) (state.Turn, error)
@@ -53,7 +57,11 @@ type FakeLink struct {
 	Global chan string
 }
 
-var _ Link = (*FakeLink)(nil)
+var (
+	_ Link        = (*FakeLink)(nil)
+	_ HistoryLink = (*FakeLink)(nil)
+	_ HistoryLink = (*Client)(nil)
+)
 
 // NewFake returns a FakeLink advertising today's daemon features.
 func NewFake() *FakeLink {
@@ -338,3 +346,56 @@ func (f *FakeLink) Close() error { return f.record("close") }
 
 // ErrFakeOutage is a convenient error for SetError.
 var ErrFakeOutage = errors.New("fake outage")
+
+// AttachTail answers as Attach; with Tail > 0 the snapshot holds only the
+// newest Tail items of Snap (the turns and approvals all of them), and
+// OlderItems pages the rest.
+func (f *FakeLink) AttachTail(ctx context.Context, sessionID string, role Role, tail int) (state.Snapshot, error) {
+	snap, err := f.Attach(ctx, sessionID, role)
+	if err != nil || tail < 0 {
+		return snap, err
+	}
+	f.mu.Lock()
+	n := f.Tail
+	f.mu.Unlock()
+	if n <= 0 || len(snap.Items) <= n || sessionID != snap.Session.ID {
+		return snap, nil
+	}
+	cut := len(snap.Items) - n
+	snap.Items = append([]state.Item(nil), snap.Items[cut:]...)
+	snap.HasMore, snap.FirstSeq = true, snap.Items[0].Seq
+	return snap, nil
+}
+
+// AttachOnly records an attach without a snapshot.
+func (f *FakeLink) AttachOnly(ctx context.Context, sessionID string, role Role) error {
+	return f.record("session.attach", sessionID, role)
+}
+
+// OlderItems pages Snap's items before beforeSeq (limit 0: all).
+func (f *FakeLink) OlderItems(ctx context.Context, sessionID string, beforeSeq int64, limit int) (state.Page, error) {
+	if err := f.record("conversation.list", sessionID, beforeSeq, limit); err != nil {
+		return state.Page{}, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if fn := f.OlderFn; fn != nil {
+		return fn(sessionID, beforeSeq, limit)
+	}
+	var older []state.Item
+	for _, it := range f.Snap.Items {
+		if it.Seq > 0 && it.Seq < beforeSeq {
+			older = append(older, it)
+		}
+	}
+	p := state.Page{}
+	if limit > 0 && len(older) > limit {
+		older = older[len(older)-limit:]
+		p.HasMore = true
+	}
+	p.Items = append([]state.Item(nil), older...)
+	if len(older) > 0 {
+		p.FirstSeq = older[0].Seq
+	}
+	return p, nil
+}
