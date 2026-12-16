@@ -53,6 +53,7 @@ var (
 		"permission.list":        1,
 		"process.list":           1,
 		"runtime.capabilities":   1,
+		"runtime.keys":           1,
 		"sandbox.status":         1,
 		"schedule.list":          1,
 		"session.attach":         1,
@@ -84,6 +85,12 @@ var (
 )
 
 func TestTUIRPCCountGuard(t *testing.T) {
+	// Count what a person's terminal asks: the start-up API-key check
+	// (runtime.keys) is skipped inside another agent's session, so
+	// those variables are cleared here (CI and agents differ).
+	for _, k := range []string{"SXH_SESSION_ID", "SXHCODE", "CLAUDECODE"} {
+		t.Setenv(k, "")
+	}
 	counter := rpccount.New()
 	t.Cleanup(counter.Close)
 	dir := func() string {
