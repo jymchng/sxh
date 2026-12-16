@@ -48,8 +48,8 @@ case "$1 $2" in
   if [ "$3" = "--json" ]; then
     echo '{"number":7,"state":"OPEN","url":"https://github.com/o/r/pull/7","headRefName":"feature","labels":[]}'
   else
+    cat '` + stateFile + `' | tee -a '` + stateFile + `.served'
     echo x >> '` + stateFile + `.reads'
-    cat '` + stateFile + `'
   fi ;;
 "api user") echo me ;;
 "api "*) echo '[]' ;;
@@ -87,11 +87,17 @@ esac
 		return err == nil && len(root.Children) == 1 && root.Children[0].Waiting != nil
 	})
 	// The watcher's first poll records the starting state; CI must fail
-	// only after it, or the failure becomes the baseline.
+	// only after it, or the failure becomes the baseline. The fake gh
+	// counts a read once it has printed the state: counted before, the
+	// test could change the state between the count and the read (the
+	// failure then became the baseline and never reached the agent).
 	h.eventually("the watcher's first poll", func() bool {
 		b, _ := os.ReadFile(stateFile + ".reads")
 		return len(b) > 0
 	})
+	if served, _ := os.ReadFile(stateFile + ".served"); !strings.HasPrefix(string(served), `{"state":"OPEN","headRefOid":"aaaaaaa1","mergeable":"MERGEABLE","statusCheckRollup":[{"name":"test","status":"IN_PROGRESS"`) {
+		t.Fatalf("the watcher's first poll did not read the starting state: %.300s", served)
+	}
 	write(`{"state":"OPEN","headRefOid":"aaaaaaa1","mergeable":"MERGEABLE","statusCheckRollup":[{"name":"test","status":"COMPLETED","conclusion":"FAILURE"}],"reviews":[],"comments":[]}`)
 	h.req("ci", 0)
 
