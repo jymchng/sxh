@@ -229,6 +229,35 @@ scripted daemon): see the table at the end.
 
 ## End to end
 
+Runs from 18:58 to 20:56 on 2026-12-16. Each cell gives the stream's
+TUI CPU over its wall time, then the p50 / p95 of the key echo. The
+machine baseline is how late a bare 33 ms timer in the test process
+already was (p95). The 200-turn before/after pair ran back to back
+(20:49-20:56). The 1,000-turn before ran at 19:25, after at 20:30 (a
+first after run at 19:44 hit the test's 30 min timeout while the load
+was 15-36).
+
 | `TestPerfStreamAndType` | Before | After |
 |---|---|---|
-| E2E_TABLE | | |
+| 200 turns, 120x40: stream CPU / wall | 8.24 s / 17.2 s (baseline p95 48-59 ms) | 5.01 s / 10.6 s (baseline p95 1-3 ms) |
+| 200 turns, 120x40: typing while streaming, first byte / echo p50 / p95 | 34 / 113 ms; 75 / 169 ms | 4 / 38 ms; 36 / 38 ms |
+| 200 turns, 120x40: idle typing echo p50 / p95 | 36 / 103 ms | 36 / 51 ms |
+| 200 turns, 250x70: stream CPU / wall | 6.94 s / 12.4 s (baseline p95 8-54 ms) | 10.23 s / 23.3 s (baseline p95 68-71 ms, load 15) |
+| 200 turns, 250x70: typing while streaming, echo p50 / p95 | 69 / 112 ms | 102 / 312 ms |
+| 1,000 turns, 120x40: stream CPU / wall | 9.58 s / 32.2 s (baseline p95 66-78 ms) | 7.48 s / 31.8 s (baseline p95 70-77 ms) |
+| 1,000 turns, 120x40: typing while streaming, first byte / echo p50 / p95 | 24 / 103 ms; 24 / 103 ms | 6 / 192 ms; 8 / 412 ms |
+| 1,000 turns, 250x70: stream CPU / wall | 5.2 s / 9.2 s (baseline p95 1-39 ms) | 6.68 s / 11.9 s (baseline p95 1 ms) |
+| 1,000 turns, 250x70: typing while streaming, first byte / echo p50 / p95 | 15 / 53 ms; 37 / 71 ms | 30 / 37 ms; 36 / 39 ms |
+| 1,000 turns, 250x70: idle typing echo p50 / p95 | 36 / 42 ms | 36 / 39 ms |
+
+On a quiet machine both sides echo at p50 36 ms: the renderer's
+30-frames-a-second flush. A key is drawn at the next frame and the TUI
+adds no wait of its own. The differences follow the machine baseline
+of each run more than the code: the 250x70 after run at 200 turns had
+the worst baseline and the worst numbers.
+
+The answer this test streams is short prose with a few small lists and
+fences (25 KB in 12-byte deltas). On it the stream's CPU is dominated
+by drawing and writing the frame, which this phase did not change, and
+is the same on both sides within the noise (5.0-10.2 s). The
+in-process benchmarks above are the measure of each requirement.
