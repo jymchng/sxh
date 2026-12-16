@@ -44,6 +44,8 @@ type Services struct {
 	describer   CommandDescriber
 
 	cfg Config
+	// states are the live sessions' runtime states (sessionstate.go).
+	states sessionStates
 	// keys is the store of `sxh auth set` (keys.go); keyEnvMu guards
 	// carriedKeyEnv, the variables restarts carried from their callers;
 	// reloadConfig reads the settings files as a successor would.
@@ -275,9 +277,24 @@ func (s *Services) SessionListFiltered(ctx context.Context, f SessionFilter) ([]
 
 // SessionGet loads one session.
 func (s *Services) SessionGet(ctx context.Context, id string) (*session.Session, error) {
+	// Inside a model or tool call of the session, the row read once per
+	// call (PERF-DMN-11).
+	sc := s.callScopeOf(ctx, id)
+	var gen stateGen
+	if sc != nil {
+		gen = s.stateGen()
+		if sess := sc.cachedSession(gen); sess != nil {
+			scopeSessionHits.Add(1)
+			return sess, nil
+		}
+	}
+	scopeSessionReads.Add(1)
 	sess, err := s.repos.Sessions.GetTx(ctx, s.db.SQL(), id)
 	if err != nil {
 		return nil, ErrNotFound
+	}
+	if sc != nil {
+		sc.storeSession(sess, gen)
 	}
 	return sess, nil
 }

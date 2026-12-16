@@ -3,6 +3,7 @@ package history
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/domain/conversation"
@@ -97,6 +98,11 @@ func NewCompactionItem(sessionID, turnID string, c Compaction) (*conversation.It
 // the place of the first item it replaced. A later compaction that covers
 // an earlier summary replaces that summary too. Items are never modified.
 func View(items []conversation.Item) []conversation.Item {
+	if !slices.ContainsFunc(items, func(it conversation.Item) bool { return it.Type == ItemCompaction }) {
+		// Nothing replaced: the items as they are, in a slice of
+		// their own (every model call and preview views the history).
+		return append(make([]conversation.Item, 0, len(items)), items...)
+	}
 	type entry struct {
 		pos  int64
 		item conversation.Item

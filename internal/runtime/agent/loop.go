@@ -71,6 +71,18 @@ type Config struct {
 	// every model call (see Resolver). Nil keeps the constructor provider
 	// and the TurnRequest values.
 	Resolve Resolver
+	// Messages, when set, is the session's mapped history kept between
+	// turns and previews (PERF-DMN-12): rebuilding the message list maps
+	// only the items appended since the last time. Nil maps the whole
+	// history every time (the same result).
+	Messages *MessageCache
+	// CallScope, when set, gives the context of one model call (from
+	// the start of its iteration: tool filters, system prompt, notices,
+	// BeforeModelCall, the call itself, AfterModelCall) and of one tool
+	// call (BeforeToolCall, the execution, AfterToolCall), derived from
+	// the turn's context (PERF-DMN-11: the session state hooks read is
+	// worked out once per call instead of once per hook).
+	CallScope func(ctx context.Context, info TurnInfo) context.Context
 }
 
 // DefaultConfig matches the documented daemon defaults.
@@ -284,6 +296,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			SessionID: tr.SessionID, TurnID: tr.TurnID, WorkspacePath: tr.WorkspacePath,
 			Iteration: iteration, ProviderName: settings.ProviderName, Model: settings.Model,
 		}
+		ctx := l.callScope(ctx, info)
 
 		// Offered tools (registry narrowed by the tool filters) and the
 		// system prompt.
@@ -868,6 +881,7 @@ func (l *Loop) runTool(ctx context.Context, hooks *Hooks, info TurnInfo, use pro
 // changed the call's input (Code Mode's auto mode refuses such code).
 func (l *Loop) runToolChanged(ctx context.Context, hooks *Hooks, info TurnInfo, use providers.ToolUseBlock, allowed map[string]tools.Definition) (tools.Result, bool, error) {
 	changed := false
+	ctx = l.callScope(ctx, info)
 	if tools.ParentCall(ctx) == "" {
 		// One of the turn's slots for as long as the call runs
 		// (toolslots.go); an inner call runs in its script's slot.
@@ -932,6 +946,14 @@ func (l *Loop) runToolChanged(ctx context.Context, hooks *Hooks, info TurnInfo, 
 		res.Output = providers.EmptyErrorResultText
 	}
 	return res, changed, nil
+}
+
+// callScope is Config.CallScope (ctx itself when there is none).
+func (l *Loop) callScope(ctx context.Context, info TurnInfo) context.Context {
+	if l.cfg.CallScope == nil {
+		return ctx
+	}
+	return l.cfg.CallScope(ctx, info)
 }
 
 // jsonEqual compares two JSON inputs by value.
@@ -1113,7 +1135,8 @@ func (l *Loop) loadView(ctx context.Context, sessionID string) ([]providers.Mess
 	if history, err = l.cfg.Hooks.viewHistory(ctx, sessionID, history); err != nil {
 		return nil, nil, fmt.Errorf("agent: history view: %w", err)
 	}
-	return HistoryToMessagesWith(history, l.cfg.Hooks.mappers()), announcedSinceCompaction(history), nil
+	msgs, announced := l.cfg.Messages.Map(history, l.cfg.Hooks.mappers())
+	return msgs, announced, nil
 }
 
 // announce asks every Notice what to tell the model, stores each
@@ -1449,11 +1472,12 @@ func (l *Loop) Preview(ctx context.Context, tr TurnRequest) (*Preview, error) {
 	if history, err = l.cfg.Hooks.viewHistory(ctx, tr.SessionID, history); err != nil {
 		return nil, fmt.Errorf("agent: history view: %w", err)
 	}
+	msgs, _ := l.cfg.Messages.Map(history, l.cfg.Hooks.mappers())
 	return &Preview{
 		ProviderName: settings.ProviderName, Provider: settings.Provider, Model: settings.Model, Effort: settings.Effort,
 		System: asm.system, SystemParts: asm.parts, Tools: toProviderDefs(asm.defs),
 		SystemBlocks: asm.blocks, Cache: settings.Cache,
-		Messages: withDynamic(HistoryToMessagesWith(history, l.cfg.Hooks.mappers()), asm.dynamic), Items: history,
+		Messages: withDynamic(msgs, asm.dynamic), Items: history,
 	}, nil
 }
 

@@ -338,6 +338,17 @@ func (c *rowCaches) forget() {
 	c.mu.Unlock()
 }
 
+// RowsGen is a number that changes whenever a cached row (a session,
+// the trust records, a schedule, an approvals or interactions list) is
+// written, at the write and at its end: what was derived from those rows
+// under one value is still valid while it is unchanged
+// (application.callScope, PERF-DMN-11).
+func (d *DB) RowsGen() uint64 {
+	d.caches.mu.Lock()
+	defer d.caches.mu.Unlock()
+	return d.caches.gen
+}
+
 // ForgetCachedRows drops the in-process row caches of the database. Only
 // needed after changing the sessions or workspace_trust tables without
 // the repositories (tests that write raw SQL).

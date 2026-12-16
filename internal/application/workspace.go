@@ -1387,17 +1387,9 @@ func (s *Services) instructionOptions(ctx context.Context, sess *session.Session
 			opts.ClaudeUserDir = filepath.Join(opts.HomeDir, ".claude")
 		}
 	}
-	rows, err := s.db.SQL().QueryContext(ctx,
-		`SELECT path FROM instruction_activations WHERE session_id = ? ORDER BY activated_at, rowid`, sess.ID)
-	if err == nil {
-		for rows.Next() {
-			var p string
-			if rows.Scan(&p) == nil {
-				opts.Activated = append(opts.Activated, p)
-			}
-		}
-		rows.Close()
-	}
+	// Kept in the session's state (PERF-DMN-10): read once, then
+	// updated by every activation written.
+	opts.Activated = s.activatedPaths(ctx, sess.ID)
 	return opts
 }
 
@@ -1571,6 +1563,13 @@ func (s *Services) activateInstructions(ctx context.Context, sess *session.Sessi
 	}, evm(event.InstructionsLoaded, payload))
 	if err != nil && ctx.Err() == nil {
 		s.log.Warn("workspace: activate instructions", "session", sess.ID, "error", err.Error())
+	}
+	if err == nil {
+		acts := make([]activation, len(fresh))
+		for i, p := range fresh {
+			acts[i] = activation{path: p, at: now + int64(i)}
+		}
+		s.recordActivations(sess.ID, acts)
 	}
 }
 

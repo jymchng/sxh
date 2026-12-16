@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/events/subscription"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/internal/testutil/daemontest"
@@ -25,6 +26,7 @@ type sqlCounter struct {
 	begins  int
 	session int
 	byQuery map[string]int
+	state0  application.StateCounters
 }
 
 func (c *sqlCounter) Statement(q string) {
@@ -52,12 +54,18 @@ func (c *sqlCounter) Begin() {
 	}
 }
 
-type sqlCount struct{ stmts, begins, session int }
+type sqlCount struct {
+	stmts, begins, session int
+	// state: the session rows and settings snapshots the daemon worked
+	// out (not answered from a call scope, PERF-DMN-11).
+	state application.StateCounters
+}
 
 func (c *sqlCounter) start() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.on, c.stmts, c.begins, c.session, c.byQuery = true, 0, 0, 0, map[string]int{}
+	c.state0 = application.ReadStateCounters()
 }
 
 func (c *sqlCounter) stop() (sqlCount, string) {
@@ -77,7 +85,12 @@ func (c *sqlCounter) stop() (sqlCount, string) {
 	for _, e := range list {
 		fmt.Fprintf(&b, "%6d  %s\n", e.n, e.q)
 	}
-	return sqlCount{c.stmts, c.begins, c.session}, b.String()
+	st := application.ReadStateCounters()
+	st.SessionReads -= c.state0.SessionReads
+	st.SessionHits -= c.state0.SessionHits
+	st.Snapshots -= c.state0.Snapshots
+	st.SnapshotHits -= c.state0.SnapshotHits
+	return sqlCount{c.stmts, c.begins, c.session, st}, b.String()
 }
 
 // PERF-GUARD-02: the database work of a turn, counted through the
@@ -155,6 +168,11 @@ func TestSQLCountGuard(t *testing.T) {
 	t.Logf("20-tool turn: %d statements, %d write tx, %d session reads", tools.stmts, tools.begins, tools.session)
 	t.Logf("per tool call: %.1f statements, %.1f write tx, %.1f session reads",
 		per(tools.stmts, plain.stmts), per(tools.begins, plain.begins), per(tools.session, plain.session))
+	t.Logf("no-tool turn: session rows worked out %d (%d from a call scope), settings snapshots %d (%d from a call scope)",
+		plain.state.SessionReads, plain.state.SessionHits, plain.state.Snapshots, plain.state.SnapshotHits)
+	t.Logf("20-tool turn: session rows worked out %d (%d from a call scope), settings snapshots %d (%d from a call scope)",
+		tools.state.SessionReads, tools.state.SessionHits, tools.state.Snapshots, tools.state.SnapshotHits)
+	perState := func(v, base int64) float64 { return float64(v-base) / calls }
 	if testing.Verbose() {
 		t.Logf("no-tool turn statements:\n%s", plainList)
 		t.Logf("20-tool turn statements:\n%s", toolList)
@@ -171,6 +189,10 @@ func TestSQLCountGuard(t *testing.T) {
 	check("statements per tool call", per(tools.stmts, plain.stmts), guardCallStatements)
 	check("write tx per tool call", per(tools.begins, plain.begins), guardCallTx)
 	check("session reads per tool call", per(tools.session, plain.session), guardCallSessionReads)
+	// PERF-DMN-11: the hooks and notices of a call share one session
+	// row and one settings snapshot (call scope).
+	check("session rows worked out per tool call", perState(tools.state.SessionReads, plain.state.SessionReads), guardCallSessionRows)
+	check("settings snapshots worked out per tool call", perState(tools.state.Snapshots, plain.state.Snapshots), guardCallSnapshots)
 
 	// Idle: once the turn's work is done, nothing polls the database.
 	// The turn's tail (the outbox dispatcher's one fallback pass after
@@ -221,4 +243,11 @@ const (
 	guardCallStatements   = 100
 	guardCallTx           = 10
 	guardCallSessionReads = 1
+	// PERF-DMN-11: a tool call reads the session row and builds the
+	// settings snapshot once for the tool call's scope and once for the
+	// next model call's; event listeners that run after a scope ended
+	// add a timing-dependent rest (measured 2.2–5.2 rows and 2.3–2.7
+	// snapshots over runs, from 23 and 47 before the call scope).
+	guardCallSessionRows = 8
+	guardCallSnapshots   = 8
 )
