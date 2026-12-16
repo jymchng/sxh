@@ -289,17 +289,32 @@ func (c *Client) SessionSideQueryCancel(ctx context.Context, sessionID, queryID 
 // SessionSnapshot is the resume snapshot: paint it, then subscribe from
 // Cursor. Extra holds module fields (pending_interactions, latest_todos,
 // usage_totals, processes, ...) as raw JSON; absent data is absent.
+//
+// The history fields (Items to FirstSeq) are set by a daemon with the
+// feature session_snapshot_tail when the snapshot is asked for with a
+// tail (SessionSnapshotTail): the newest items, the turns and approvals
+// they need, the number of visible items, and whether older items exist
+// before FirstSeq (ConversationBefore pages them in).
 type SessionSnapshot struct {
-	Session          Session                    `json:"session"`
-	Cursor           int64                      `json:"cursor"`
-	ActiveTurn       *Turn                      `json:"active_turn,omitempty"`
-	QueuedTurns      []Turn                     `json:"queued_turns"`
-	PendingApprovals []json.RawMessage          `json:"pending_approvals"`
-	PendingSteers    []PendingSteer             `json:"pending_steers,omitempty"`
-	ToolTails        []ToolOutputTail           `json:"tool_tails,omitempty"`
-	LastSeq          int64                      `json:"last_seq,omitempty"`
-	LatestCompaction *CompactionRef             `json:"latest_compaction,omitempty"`
-	Extra            map[string]json.RawMessage `json:"-"`
+	Session          Session            `json:"session"`
+	Cursor           int64              `json:"cursor"`
+	ActiveTurn       *Turn              `json:"active_turn,omitempty"`
+	QueuedTurns      []Turn             `json:"queued_turns"`
+	PendingApprovals []json.RawMessage  `json:"pending_approvals"`
+	PendingSteers    []PendingSteer     `json:"pending_steers,omitempty"`
+	ToolTails        []ToolOutputTail   `json:"tool_tails,omitempty"`
+	LastSeq          int64              `json:"last_seq,omitempty"`
+	LatestCompaction *CompactionRef     `json:"latest_compaction,omitempty"`
+	Items            []ConversationItem `json:"items,omitempty"`
+	ItemsTotal       int64              `json:"items_total,omitempty"`
+	Turns            []Turn             `json:"turns,omitempty"`
+	Approvals        []Approval         `json:"approvals,omitempty"`
+	HasMore          bool               `json:"has_more,omitempty"`
+	FirstSeq         int64              `json:"first_seq,omitempty"`
+	// Tail reports that the answer holds the history fields (the
+	// daemon has session_snapshot_tail and a tail was asked for).
+	Tail  bool                       `json:"-"`
+	Extra map[string]json.RawMessage `json:"-"`
 }
 
 // PendingSteer is steering input not yet delivered to its turn.
@@ -321,29 +336,87 @@ type CompactionRef struct {
 var snapshotKnown = map[string]bool{
 	"session": true, "cursor": true, "active_turn": true, "queued_turns": true, "pending_approvals": true,
 	"pending_steers": true, "tool_tails": true, "last_seq": true, "latest_compaction": true,
+	"items": true, "items_total": true, "turns": true, "approvals": true, "has_more": true, "first_seq": true,
 }
+
+// DefaultTailItems is the tail SessionSnapshotTail asks for when it is
+// given no size (two screens and more).
+const DefaultTailItems = 200
 
 // SessionSnapshotGet returns the resume snapshot of a session.
 func (c *Client) SessionSnapshotGet(ctx context.Context, sessionID string) (*SessionSnapshot, error) {
-	var raw map[string]json.RawMessage
-	if err := c.Do(ctx, "session.snapshot", map[string]any{"session_id": sessionID}, &raw); err != nil {
-		return nil, err
+	return c.sessionSnapshot(ctx, map[string]any{"session_id": sessionID})
+}
+
+// SessionSnapshotTail is the one attach call (PERF-WIRE-16,
+// PERF-HIST-01): the resume snapshot with the newest tailItems items
+// (0: DefaultTailItems; negative: every item, with every turn and
+// approval, as ConversationHistory, TurnList and PermissionList return
+// them). A daemon without the feature session_snapshot_tail answers
+// without the history fields: Tail is then false and the caller loads
+// the history the older way.
+func (c *Client) SessionSnapshotTail(ctx context.Context, sessionID string, tailItems int) (*SessionSnapshot, error) {
+	if tailItems == 0 {
+		tailItems = DefaultTailItems
 	}
-	b, err := json.Marshal(raw)
-	if err != nil {
+	return c.sessionSnapshot(ctx, map[string]any{"session_id": sessionID, "tail_items": tailItems})
+}
+
+// sessionSnapshot decodes the answer once (PERF-HIST-07): the known
+// members into the struct, the others kept raw in Extra.
+func (c *Client) sessionSnapshot(ctx context.Context, params map[string]any) (*SessionSnapshot, error) {
+	var raw json.RawMessage
+	if err := c.Do(ctx, "session.snapshot", params, &raw); err != nil {
 		return nil, err
 	}
 	var out SessionSnapshot
-	if err := json.Unmarshal(b, &out); err != nil {
+	if err := json.Unmarshal(raw, &out); err != nil {
 		return nil, err
 	}
-	for k, v := range raw {
-		if !snapshotKnown[k] {
+	err := objectMembers(raw, func(name string, value json.RawMessage) {
+		if name == "items_total" {
+			out.Tail = true
+		}
+		if !snapshotKnown[name] {
 			if out.Extra == nil {
 				out.Extra = map[string]json.RawMessage{}
 			}
-			out.Extra[k] = v
+			out.Extra[name] = append(json.RawMessage(nil), value...)
 		}
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ConversationPage is a page of older items (conversation.list
+// {before_seq}, feature conversation_list_before): the items in
+// sequence order, the turns and approvals they need, and whether older
+// items exist before FirstSeq.
+type ConversationPage struct {
+	Items     []ConversationItem `json:"items"`
+	Turns     []Turn             `json:"turns"`
+	Approvals []Approval         `json:"approvals"`
+	HasMore   bool               `json:"has_more"`
+	FirstSeq  int64              `json:"first_seq"`
+}
+
+// ConversationBefore returns the limit items before beforeSeq (limit 0:
+// all of them), with the turns and approvals they need; pass the
+// FirstSeq of the newer page (or snapshot) held. The pages before a
+// snapshot's tail together hold the whole conversation, and every turn
+// and approval of the session. Daemons without the feature
+// conversation_list_before ignore before_seq (they list from the
+// start).
+func (c *Client) ConversationBefore(ctx context.Context, sessionID string, beforeSeq int64, limit int) (*ConversationPage, error) {
+	params := map[string]any{"session_id": sessionID, "before_seq": beforeSeq}
+	if limit > 0 {
+		params["limit"] = limit
+	}
+	var out ConversationPage
+	if err := c.Do(ctx, "conversation.list", params, &out); err != nil {
+		return nil, err
 	}
 	return &out, nil
 }

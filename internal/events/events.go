@@ -46,6 +46,10 @@ type Envelope struct {
 	// daemon encodes into the Inline fields instead of reading it back.
 	// Never encoded.
 	Record any `json:"-"`
+	// Wire caches the event's encoding for every connection that
+	// delivers it (set by the bus; PERF-WIRE-14). Never encoded; an
+	// envelope changed after publication drops it.
+	Wire *Wire `json:"-"`
 }
 
 // HasInline reports whether the envelope carries an inline record.

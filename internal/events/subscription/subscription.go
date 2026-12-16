@@ -49,25 +49,143 @@ type Subscription struct {
 	dropped    atomic.Int64
 	closed     atomic.Bool
 	doneClosed atomic.Bool
+
+	// The overflow of an Ephemeral subscription (PERF-WIRE-13): events
+	// published while ch is full, in order, adjacent deltas of one
+	// stream merged. While it holds events every publication goes to it,
+	// and Next takes from it once ch is empty, so order is kept.
+	ovMu   sync.Mutex
+	ov     []overflowed
+	ovLen  atomic.Int32
+	ovWake chan struct{}
+	merged atomic.Int64
 }
+
+// overflowed is one event of the overflow; run is the merge in
+// progress when it is a delta.
+type overflowed struct {
+	env events.Envelope
+	run *events.DeltaRun
+}
+
+// OverflowCap bounds the overflow of an ephemeral subscription: past it
+// an event that merges with none is dropped (counted). Deltas of one
+// stream merge into one entry, so a stalled reader of one streamed
+// answer holds a handful of entries.
+const OverflowCap = 4096
 
 // Next returns the next event, ok=false when the subscription is closed or
 // ctx is cancelled first.
 func (s *Subscription) Next(ctx context.Context) (events.Envelope, bool) {
-	select {
-	case ev, ok := <-s.ch:
-		return ev, ok
-	case <-s.done:
+	for {
 		select {
 		case ev, ok := <-s.ch:
 			return ev, ok
 		default:
+		}
+		if ev, ok := s.popOverflow(); ok {
+			return ev, true
+		}
+		select {
+		case ev, ok := <-s.ch:
+			return ev, ok
+		case <-s.ovWake:
+			continue
+		case <-s.done:
+			select {
+			case ev, ok := <-s.ch:
+				return ev, ok
+			default:
+			}
+			if ev, ok := s.popOverflow(); ok {
+				return ev, true
+			}
+			return events.Envelope{}, false
+		case <-ctx.Done():
 			return events.Envelope{}, false
 		}
-	case <-ctx.Done():
-		return events.Envelope{}, false
 	}
 }
+
+// popOverflow takes the oldest overflowed event.
+func (s *Subscription) popOverflow() (events.Envelope, bool) {
+	if s.ovLen.Load() == 0 {
+		return events.Envelope{}, false
+	}
+	s.ovMu.Lock()
+	if len(s.ov) == 0 {
+		s.ovMu.Unlock()
+		return events.Envelope{}, false
+	}
+	o := s.ov[0]
+	s.ov[0] = overflowed{}
+	s.ov = s.ov[1:]
+	if len(s.ov) == 0 {
+		s.ov = nil
+	}
+	s.ovLen.Store(int32(len(s.ov)))
+	s.ovMu.Unlock()
+	if o.run != nil {
+		return o.run.Envelope(), true
+	}
+	return o.env, true
+}
+
+// deliver hands env to the subscriber without blocking: into ch, or,
+// for an ephemeral subscription whose ch is full, into the overflow
+// (merged with the last overflowed delta of the same stream). It
+// reports false when the event was dropped.
+func (s *Subscription) deliver(env events.Envelope) bool {
+	if s.ovLen.Load() == 0 {
+		select {
+		case s.ch <- env:
+			return true
+		default:
+		}
+	}
+	if s.Kind != Ephemeral {
+		return false
+	}
+	s.ovMu.Lock()
+	if len(s.ov) == 0 {
+		// ch may have room again: keep the order (nothing overflowed).
+		select {
+		case s.ch <- env:
+			s.ovMu.Unlock()
+			return true
+		default:
+		}
+	}
+	d, isDelta := env.DeltaOf()
+	if isDelta && len(s.ov) > 0 {
+		last := &s.ov[len(s.ov)-1]
+		if last.run != nil && last.run.Add(d) {
+			s.ovMu.Unlock()
+			s.merged.Add(1)
+			return true
+		}
+	}
+	if len(s.ov) >= OverflowCap {
+		s.ovMu.Unlock()
+		return false
+	}
+	o := overflowed{env: env}
+	if isDelta {
+		o.run = events.NewDeltaRun(env, d)
+	}
+	s.ov = append(s.ov, o)
+	s.ovLen.Store(int32(len(s.ov)))
+	s.ovMu.Unlock()
+	select {
+	case s.ovWake <- struct{}{}:
+	default:
+	}
+	return true
+}
+
+// Merged returns the number of deltas merged into an earlier one
+// (PERF-WIRE-13) instead of being dropped.
+func (s *Subscription) Merged() int64 { return s.merged.Load() }
 
 // Unsubscribe removes the subscription from its bus. Idempotent.
 func (s *Subscription) Unsubscribe() {
@@ -115,6 +233,7 @@ func (b *Bus) Subscribe(sessionID string, kind Kind, buffer int) *Subscription {
 		ch:        make(chan events.Envelope, buffer),
 		done:      make(chan struct{}),
 		b:         b,
+		ovWake:    make(chan struct{}, 1),
 	}
 	sub.C = sub.ch
 	sub.Done = sub.done
@@ -127,8 +246,10 @@ func (b *Bus) Subscribe(sessionID string, kind Kind, buffer int) *Subscription {
 
 // Publish delivers the envelope to every matching live subscriber of the
 // session. It never blocks: a full subscriber buffer drops the event for
-// that subscriber only (counted via Dropped and Bus.Dropped). Publishing
-// to a closed bus is a no-op.
+// that subscriber only (counted via Dropped and Bus.Dropped), except on
+// an ephemeral subscription, where it overflows and deltas merge
+// (PERF-WIRE-13). Publishing to a closed bus is a no-op. The envelope
+// gets an encoding cache shared by every subscriber (PERF-WIRE-14).
 func (b *Bus) Publish(sessionID string, kind Kind, env events.Envelope) {
 	b.mu.RLock()
 	if b.closed {
@@ -153,10 +274,11 @@ func (b *Bus) Publish(sessionID string, kind Kind, env events.Envelope) {
 	}
 	b.mu.RUnlock()
 
+	if env.Wire == nil && len(targets) > 0 {
+		env.Wire = events.NewWire()
+	}
 	for _, sub := range targets {
-		select {
-		case sub.ch <- env:
-		default:
+		if !sub.deliver(env) {
 			sub.dropped.Add(1)
 			b.dropped.Add(1)
 		}

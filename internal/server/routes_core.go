@@ -16,6 +16,7 @@ import (
 	"github.com/sxh-io/sxh/internal/protocol/dto"
 	"github.com/sxh-io/sxh/internal/protocol/jsonrpc"
 	"github.com/sxh-io/sxh/internal/protocol/methods"
+	"github.com/sxh-io/sxh/internal/storage/sqlite"
 	"github.com/sxh-io/sxh/internal/version"
 )
 
@@ -328,6 +329,9 @@ func coreRoutes(s *Server) []RouteSpec {
 				ClientID  string `json:"client_id"`
 				Role      string `json:"role"`
 				LoadMods  bool   `json:"load_mods"`
+				// Accept lists the optional frame forms the connection
+				// takes: "compact_delta" (PERF-WIRE-14).
+				Accept []string `json:"accept"`
 			}
 			if err := json.Unmarshal(params, &p); err != nil {
 				return nil, jsonrpc.InvalidParams(err.Error())
@@ -336,6 +340,9 @@ func coreRoutes(s *Server) []RouteSpec {
 				p.Role = string(attachment.Observer)
 			}
 			ci := connFrom(ctx)
+			if ci != nil {
+				ci.acceptCompact(p.Accept)
+			}
 			if ci != nil && p.ClientID == "" {
 				p.ClientID = ci.ClientID()
 			}
@@ -569,9 +576,22 @@ func coreRoutes(s *Server) []RouteSpec {
 				AfterSeq       int64  `json:"after_seq"`
 				Limit          int    `json:"limit"`
 				IncludeRewound bool   `json:"include_rewound"`
+				// BeforeSeq pages backwards (feature
+				// conversation_list_before): the limit items before it,
+				// with their turns and approvals.
+				BeforeSeq int64 `json:"before_seq"`
 			}
 			if err := json.Unmarshal(params, &p); err != nil {
 				return nil, jsonrpc.InvalidParams(err.Error())
+			}
+			if p.BeforeSeq > 0 {
+				if p.AfterSeq > 0 {
+					return nil, jsonrpc.InvalidParams("after_seq and before_seq are exclusive")
+				}
+				if p.SessionID == "" {
+					return nil, jsonrpc.InvalidParams("session_id is required")
+				}
+				return s.conversationListBefore(ctx, p.SessionID, p.BeforeSeq, p.Limit, p.IncludeRewound)
 			}
 			return conversationItems(ctx, app, p.SessionID, p.AfterSeq, p.Limit, p.IncludeRewound)
 		}},
@@ -605,14 +625,18 @@ func coreRoutes(s *Server) []RouteSpec {
 		// --- events ---
 		{Method: methods.EventsSubscribe, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 			var p struct {
-				SessionID string `json:"session_id"`
-				Cursor    int64  `json:"cursor"`
-				Buffer    int    `json:"buffer"`
+				SessionID string   `json:"session_id"`
+				Cursor    int64    `json:"cursor"`
+				Buffer    int      `json:"buffer"`
+				Accept    []string `json:"accept"`
 			}
 			if err := json.Unmarshal(params, &p); err != nil {
 				return nil, jsonrpc.InvalidParams(err.Error())
 			}
 			ci := connFrom(ctx)
+			if ci != nil {
+				ci.acceptCompact(p.Accept)
+			}
 			if ci == nil {
 				// HTTP transport: no live push; return the current page and
 				// cursor so clients can poll events.replay (documented).
@@ -853,16 +877,23 @@ func conversationItems(ctx context.Context, app *application.Services, sessionID
 	if err != nil {
 		return nil, jsonrpc.InternalError(err.Error())
 	}
-	type item struct {
-		*dto.Item
-		Rewound bool `json:"rewound,omitempty"`
-	}
-	out := make([]item, 0, len(rows))
+	return map[string]any{"items": historyItems(rows)}, nil
+}
+
+// historyItem is an item of conversation.list and conversation.history.
+type historyItem struct {
+	*dto.Item
+	Rewound bool `json:"rewound,omitempty"`
+}
+
+// historyItems renders items in the conversation.list form.
+func historyItems(rows []*sqlite.HistoryItem) []historyItem {
+	out := make([]historyItem, 0, len(rows))
 	for _, r := range rows {
 		it := r.Item
-		out = append(out, item{Item: dto.FromItem(&it), Rewound: r.RewoundAt != nil})
+		out = append(out, historyItem{Item: dto.FromItem(&it), Rewound: r.RewoundAt != nil})
 	}
-	return map[string]any{"items": out}, nil
+	return out
 }
 
 // cancel_drops_prompt: turn.cancel {restore_prompt} takes a user's turn

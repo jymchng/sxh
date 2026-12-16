@@ -24,12 +24,11 @@ import (
 const floodChunks = 4000
 
 // floodMaxLostPercent bounds the streamed text a reader that does not
-// read during a 4,000-chunk flood loses (PERF-GUARD-04). The ephemeral
-// queue of a connection holds server.EphemeralQueueFrames frames (1,024
-// since PERF-WIRE-05, 256 before: about 82 % lost); everything past the
-// queue and the socket buffers is dropped. Phase 2 (PERF-WIRE-13,
-// lossless merged deltas) tightens this to 0.
-const floodMaxLostPercent = 75
+// read during a 4,000-chunk flood loses (PERF-GUARD-04). 75 % when the
+// guard landed (the 1,024-frame ephemeral queue dropped the rest); 0
+// since PERF-WIRE-13 (2026-12-16): deltas queued behind another of
+// their stream merge into it, nothing is dropped.
+const floodMaxLostPercent = 0
 
 // TestFloodTextLossBound (PERF-GUARD-04): a 4,000-chunk flood streamed
 // to a reader that only reads once the turn is over. Every frame the
@@ -101,6 +100,8 @@ func TestFloodTextLossBound(t *testing.T) {
 	}
 	var tmu sync.Mutex
 	var tuiText strings.Builder
+	tuiDone := make(chan struct{})
+	var tuiDoneOnce sync.Once
 	go func() {
 		_ = link.Stream(ctx, sid, snap.Cursor, SenderFunc(func(m tea.Msg) {
 			em, ok := m.(EventsMsg)
@@ -110,10 +111,13 @@ func TestFloodTextLossBound(t *testing.T) {
 			tmu.Lock()
 			defer tmu.Unlock()
 			for _, ev := range em.Events {
-				if ev.Type == "message.delta" {
+				switch ev.Type {
+				case "message.delta":
 					var p struct{ Delta string }
 					_ = json.Unmarshal(ev.Payload, &p)
 					tuiText.WriteString(p.Delta)
+				case "turn.completed":
+					tuiDoneOnce.Do(func() { close(tuiDone) })
 				}
 			}
 		}))
@@ -146,7 +150,8 @@ func TestFloodTextLossBound(t *testing.T) {
 	// first, so the read goes on past turn.completed until the
 	// connection has been quiet for a while (that wait only ends the
 	// read; the assertion counts frames, not time).
-	deltas, text, completed := 0, 0, false
+	deltas, text, completed, lastIndex := 0, 0, false, -1
+	var got strings.Builder
 	for {
 		_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
 		line, err := r.ReadBytes('\n')
@@ -164,10 +169,18 @@ func TestFloodTextLossBound(t *testing.T) {
 		_ = json.Unmarshal(line, &f)
 		switch f.Params.Envelope.Type {
 		case "message.delta":
-			var p struct{ Delta string }
+			var p struct {
+				Delta string
+				Index int
+			}
 			_ = json.Unmarshal(f.Params.Envelope.Payload, &p)
+			if p.Index <= lastIndex {
+				t.Fatalf("delta index %d after %d: deltas out of order", p.Index, lastIndex)
+			}
+			lastIndex = p.Index
 			deltas++
 			text += len(p.Delta)
+			got.WriteString(p.Delta)
 		case "turn.completed":
 			completed = true
 		}
@@ -176,6 +189,24 @@ func TestFloodTextLossBound(t *testing.T) {
 		t.Fatal("the stalled reader never got turn.completed")
 	}
 	lost := 100 * (total - text) / total
+	// The link delivers durable and ephemeral events on separate
+	// paths: its last deltas may follow turn.completed; read until the
+	// link is quiet too (the wait ends the read, the assertion counts).
+	select {
+	case <-tuiDone:
+	case <-wctx.Done():
+		t.Fatal("the TUI link never got turn.completed")
+	}
+	for prev := -1; ; {
+		tmu.Lock()
+		n := tuiText.Len()
+		tmu.Unlock()
+		if n == prev || n == total {
+			break
+		}
+		prev = n
+		time.Sleep(500 * time.Millisecond)
+	}
 	tmu.Lock()
 	tui := tuiText.Len()
 	tmu.Unlock()
@@ -183,6 +214,12 @@ func TestFloodTextLossBound(t *testing.T) {
 		floodChunks, total, deltas, text, lost, server.EphemeralQueueFrames, tui, 100*(total-tui)/total)
 	if lost > floodMaxLostPercent {
 		t.Fatalf("a stalled reader lost %d %% of the streamed text, bound %d %% (PERF-GUARD-04)", lost, floodMaxLostPercent)
+	}
+	if want := strings.Join(chunks, ""); got.String() != want {
+		t.Fatalf("the stalled reader's text is not the streamed text (%d of %d B)", got.Len(), len(want))
+	}
+	if tui != total {
+		t.Fatalf("the TUI link got %d of %d B of streamed text (PERF-WIRE-13: nothing is lost)", tui, total)
 	}
 }
 
