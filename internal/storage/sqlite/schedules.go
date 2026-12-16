@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"math"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/goals"
@@ -23,6 +24,7 @@ func (ScheduleRepo) InsertTx(ctx context.Context, r Runner, s *scheduler.Schedul
 	if s.Version <= 0 {
 		s.Version = 1
 	}
+	defer scheduleWrite(r)()
 	_, err := r.ExecContext(ctx, `INSERT INTO schedules (`+scheduleCols+`)
 		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		s.ID, s.SessionID, s.Prompt, s.Kind, s.Cron, s.IntervalMS, nullNano(s.NextRunAt), procBoolInt(s.Enabled), s.CreatedBy,
@@ -38,6 +40,7 @@ func (ScheduleRepo) InsertTx(ctx context.Context, r Runner, s *scheduler.Schedul
 // s.Version: ErrConflict when the row changed since it was read,
 // ErrNotFound when it is gone. On success s.Version is incremented.
 func (ScheduleRepo) UpdateTx(ctx context.Context, r Runner, s *scheduler.Schedule) error {
+	defer scheduleWrite(r)()
 	res, err := r.ExecContext(ctx, `UPDATE schedules SET
 		prompt=?, next_run_at=?, enabled=?, expires_at=?, max_runs=?, run_count=?, skipped_count=?, last_run_at=?,
 		last_turn_id=?, end_reason=?, end_detail=?, version=version+1, updated_at=?, ended_at=?
@@ -61,6 +64,7 @@ func (ScheduleRepo) UpdateTx(ctx context.Context, r Runner, s *scheduler.Schedul
 
 // DeleteTx removes a schedule; ErrNotFound when it does not exist.
 func (ScheduleRepo) DeleteTx(ctx context.Context, r Runner, id string) error {
+	defer scheduleWrite(r)()
 	res, err := r.ExecContext(ctx, `DELETE FROM schedules WHERE id=?`, id)
 	if err != nil {
 		return fmt.Errorf("sqlite: delete schedule %s: %w", id, err)
@@ -90,8 +94,47 @@ func (ScheduleRepo) ListTx(ctx context.Context, r Runner, sessionID string) ([]*
 
 // DueTx lists the live schedules needing attention at now: enabled with
 // next_run_at <= now, or past their expiry. Most overdue first.
+//
+// Through the pool (DB.SQL()) the earliest such time is kept in memory
+// and dropped by every schedule write (rowcache.go), so the scheduler's
+// tick, every second, reads nothing while no schedule is due
+// (PERF-DMN-03: an idle daemon does not query its database).
 func (ScheduleRepo) DueTx(ctx context.Context, r Runner, now time.Time) ([]*scheduler.Schedule, error) {
 	n := nano(now)
+	c, inTx := cachesOf(r)
+	if c == nil || inTx {
+		return dueSchedules(ctx, r, n)
+	}
+	c.mu.Lock()
+	known, next, gen := c.schedKnown, c.schedNext, c.gen
+	c.mu.Unlock()
+	if known && n < next {
+		return []*scheduler.Schedule{}, nil
+	}
+	var first, expiry sql.NullInt64
+	if err := r.QueryRowContext(ctx, `SELECT MIN(CASE WHEN enabled=1 THEN next_run_at END), MIN(expires_at)
+		FROM schedules WHERE end_reason=''`).Scan(&first, &expiry); err != nil {
+		return nil, fmt.Errorf("sqlite: next schedule: %w", err)
+	}
+	next = math.MaxInt64
+	if first.Valid {
+		next = first.Int64
+	}
+	if expiry.Valid && expiry.Int64 < next {
+		next = expiry.Int64
+	}
+	c.mu.Lock()
+	if c.gen == gen && c.schedWriters == 0 {
+		c.schedKnown, c.schedNext = true, next
+	}
+	c.mu.Unlock()
+	if n < next {
+		return []*scheduler.Schedule{}, nil
+	}
+	return dueSchedules(ctx, r, n)
+}
+
+func dueSchedules(ctx context.Context, r Runner, n int64) ([]*scheduler.Schedule, error) {
 	return scanSchedules(ctx, r, `SELECT `+scheduleCols+` FROM schedules
 		WHERE end_reason='' AND ((enabled=1 AND next_run_at IS NOT NULL AND next_run_at<=?) OR (expires_at IS NOT NULL AND expires_at<=?))
 		ORDER BY COALESCE(next_run_at, expires_at), rowid LIMIT 500`, n, n)
@@ -99,6 +142,7 @@ func (ScheduleRepo) DueTx(ctx context.Context, r Runner, now time.Time) ([]*sche
 
 // PruneEndedTx deletes ended schedules that ended before cutoff.
 func (ScheduleRepo) PruneEndedTx(ctx context.Context, r Runner, cutoff time.Time) (int, error) {
+	defer scheduleWrite(r)()
 	res, err := r.ExecContext(ctx, `DELETE FROM schedules WHERE end_reason<>'' AND ended_at IS NOT NULL AND ended_at<?`, nano(cutoff))
 	if err != nil {
 		return 0, fmt.Errorf("sqlite: prune schedules: %w", err)

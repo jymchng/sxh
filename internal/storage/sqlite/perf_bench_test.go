@@ -58,6 +58,20 @@ func BenchmarkSessionGet(b *testing.B) {
 	}
 }
 
+// BenchmarkSessionGetUncached is the database read behind a session
+// cache miss (PERF-DMN-01: prepared by the statement cache).
+func BenchmarkSessionGetUncached(b *testing.B) {
+	db := openBenchDB(b)
+	s := benchSession(b, db)
+	ctx := context.Background()
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, err := getSession(ctx, db.inner, s.ID); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
 // BenchmarkSessionGetPrepared is the same query through a prepared
 // statement: the part of SessionGet that is SQL parsing.
 func BenchmarkSessionGetPrepared(b *testing.B) {

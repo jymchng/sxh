@@ -27,6 +27,7 @@ type fakeOutbox struct {
 	failed    map[string]string
 	dead      map[string]string
 	reads     map[string]int // Pending calls per session
+	calls     int            // every store call (PendingSessions, Pending, Mark*)
 	// readDelay slows Pending reads of one session (a large backlog).
 	readDelay map[string]time.Duration
 }
@@ -75,9 +76,17 @@ func (f *fakeOutbox) pendingLocked(sid string) []*row {
 	return out
 }
 
+// readCount is the number of store calls so far.
+func (f *fakeOutbox) readCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.calls
+}
+
 func (f *fakeOutbox) PendingSessions(_ context.Context, now time.Time) (map[string]int64, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.calls++
 	out := map[string]int64{}
 	for sid, rs := range f.bySession {
 		for i := len(rs) - 1; i >= f.first[sid]; i-- {
@@ -94,6 +103,7 @@ func (f *fakeOutbox) Pending(_ context.Context, sid string, after int64, limit i
 	f.mu.Lock()
 	delay := f.readDelay[sid]
 	f.reads[sid]++
+	f.calls++
 	f.mu.Unlock()
 	if delay > 0 {
 		time.Sleep(delay)
@@ -116,6 +126,7 @@ func (f *fakeOutbox) Pending(_ context.Context, sid string, after int64, limit i
 func (f *fakeOutbox) MarkDelivered(_ context.Context, ids []string, _ time.Time) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.calls++
 	for _, id := range ids {
 		f.delivered[id]++
 		if r := f.rows[id]; r != nil {
@@ -335,21 +346,76 @@ func TestDispatcherRestartRedelivers(t *testing.T) {
 	for i := 0; i < 10; i++ {
 		store.commit("s1", "x")
 	}
+	// A retry scheduled by the previous daemon keeps its attempts and
+	// its time: start-up recovery finds it before it is due, and its
+	// lane publishes it then (no polling: PERF-DMN-03).
+	store.mu.Lock()
+	env := events.Envelope{ID: "s2-e1", SessionID: "s2", Sequence: 1}
+	store.seqs["s2"] = 1
+	store.insertLocked(&row{status: outbox.Pending, attempts: 2, nextAt: time.Now().Add(300 * time.Millisecond), env: env})
+	store.mu.Unlock()
 	// A "crashed" daemon: nothing was marked. The new dispatcher finds
 	// every entry by discovery.
 	rec := newRecorder()
-	d := New(store, nil, testConfig(), nil, nil)
+	cfg := testConfig()
+	cfg.Interval = time.Hour // no fallback poll: recovery alone
+	d := New(store, nil, cfg, nil, nil)
 	d.SetPublishFn(rec.publish)
 	start(t, d)
 	waitCond(t, 2*time.Second, func() bool { return rec.count("s1") == 10 }, "recovery")
 	rec.inOrder(t, "s1", 10)
-	// A retry scheduled by the previous daemon keeps its attempts.
-	store.mu.Lock()
-	env := events.Envelope{ID: "s2-e1", SessionID: "s2", Sequence: 1}
-	store.seqs["s2"] = 1
-	store.insertLocked(&row{status: outbox.Pending, attempts: 2, nextAt: time.Now().Add(50 * time.Millisecond), env: env})
-	store.mu.Unlock()
+	if rec.count("s2") != 0 {
+		t.Fatal("the retry was published before its time")
+	}
 	waitCond(t, 2*time.Second, func() bool { return rec.count("s2") == 1 }, "retry after restart")
+}
+
+// TestDispatcherIdleReadsNothing (PERF-DMN-03): once delivered and
+// marked, an idle dispatcher neither reads the outbox nor wakes its
+// marker; a hand-off arms one fallback discovery, a wake runs one at
+// once.
+func TestDispatcherIdleReadsNothing(t *testing.T) {
+	store := newFake()
+	rec := newRecorder()
+	cfg := testConfig() // fallback poll every 10 ms, marks after 5 ms
+	d := New(store, nil, cfg, nil, nil)
+	d.SetPublishFn(rec.publish)
+	start(t, d)
+	for i := 0; i < 5; i++ {
+		d.Handoff("s1", []events.Envelope{store.commit("s1", "x")})
+	}
+	waitCond(t, 2*time.Second, func() bool {
+		return rec.count("s1") == 5 && store.get(func(f *fakeOutbox) bool { return len(f.pendingLocked("s1")) == 0 })
+	}, "delivered and marked")
+	// The hand-offs armed at most a few fallback discoveries; then quiet.
+	waitCond(t, 2*time.Second, func() bool {
+		n := d.discoveries.Load()
+		time.Sleep(5 * cfg.Interval)
+		return d.discoveries.Load() == n
+	}, "discovery settles")
+	disc, wakes, reads := d.discoveries.Load(), d.marks.wakes.Load(), store.readCount()
+	time.Sleep(20 * cfg.Interval) // 200 ms of idle: 20 fallback ticks, 40 marker intervals
+	if got := d.discoveries.Load(); got != disc {
+		t.Fatalf("idle dispatcher ran %d discoveries", got-disc)
+	}
+	if got := d.marks.wakes.Load(); got != wakes {
+		t.Fatalf("idle marker woke %d times", got-wakes)
+	}
+	if got := store.readCount(); got != reads {
+		t.Fatalf("idle dispatcher read the outbox %d times", got-reads)
+	}
+	// A wake (a commit outside Handoff) discovers at once.
+	env := store.commit("s1", "outside")
+	d.Wake()
+	waitCond(t, time.Second, func() bool { return rec.count("s1") == 6 }, "woken discovery")
+	if env.Sequence != 6 {
+		t.Fatalf("sequence %d", env.Sequence)
+	}
+	// An append whose hand-off went missing is found by the fallback
+	// poll after any later activity.
+	store.commit("s2", "lost")
+	d.Handoff("s3", []events.Envelope{store.commit("s3", "x")})
+	waitCond(t, time.Second, func() bool { return rec.count("s2") == 1 && rec.count("s3") == 1 }, "fallback poll")
 }
 
 // TestDispatcherFairness: two flooding sessions progress together, one

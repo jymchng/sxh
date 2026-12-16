@@ -181,6 +181,10 @@ func (m *Module) Context(ctx context.Context, sessionID string) (*ContextReport,
 	if err != nil {
 		return nil, err
 	}
+	// One preview per call (PERF-DMN-07: it was built twice, here
+	// and in contextSize); built anew every time, so every outside input
+	// (instructions, skills, tools, settings) counts as before, while the
+	// history behind it is read incrementally (HistoryRepo.VisibleTx).
 	p, err := m.svc.PreviewRequest(ctx, sessionID)
 	if err != nil {
 		return nil, err
@@ -222,7 +226,7 @@ func (m *Module) Context(ctx context.Context, sessionID string) (*ContextReport,
 	if n, tid, ok := m.lastRealInput(ctx, sessionID); ok {
 		rep.LastInputTokens, rep.LastInputTurnID = &n, tid
 	}
-	cur, _ := m.contextSize(ctx, sessionID)
+	cur, _ := m.contextSizeOf(sessionID, p)
 	rep.Level, rep.PercentLeft = pol.Level(cur)
 	rep.ContextTokens = cur
 	return rep, nil

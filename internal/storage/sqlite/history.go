@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/domain/conversation"
@@ -56,13 +58,80 @@ func (HistoryRepo) ListTx(ctx context.Context, r Runner, sessionID string, after
 	return out, rows.Err()
 }
 
+// VisibleOfTypesTx returns the session's non-rewound items of the given
+// types after afterSeq (exclusive), in sequence order: what VisibleTx
+// returns, filtered, read through the (session_id, type, seq) index
+// (PERF-DMN-04, -06) instead of loading every item with its content.
+func (HistoryRepo) VisibleOfTypesTx(ctx context.Context, r Runner, sessionID string, afterSeq int64, types ...string) ([]conversation.Item, error) {
+	if len(types) == 0 {
+		return nil, nil
+	}
+	q := `SELECT ` + historyCols + ` FROM conversation_items WHERE session_id=? AND type IN (?` +
+		strings.Repeat(",?", len(types)-1) + `) AND seq>? AND rewound_at IS NULL ORDER BY seq`
+	args := make([]any, 0, len(types)+2)
+	args = append(args, sessionID)
+	for _, t := range types {
+		args = append(args, t)
+	}
+	args = append(args, afterSeq)
+	rows, err := r.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, fmt.Errorf("sqlite: list history by type: %w", err)
+	}
+	defer rows.Close()
+	var out []conversation.Item
+	for rows.Next() {
+		it, err := scanHistoryItem(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, it.Item)
+	}
+	return out, rows.Err()
+}
+
 // VisibleTx returns the session's non-rewound items in sequence order.
+//
+// Read through the pool, the history is kept in memory and only the
+// items appended since the last read are fetched (PERF-DMN-07: every
+// model call and every session.context read the whole history). Items
+// commit in sequence order (write transactions are serialized and
+// allocate the sequence inside), so "seq > newest read" finds every
+// new item; any other change of existing items (rewind, unrewind,
+// content rewrites, a deleted or copied session) bumps the history
+// generation and the next read starts over. The caller gets its own
+// slice (the items' contents are shared and never changed in place).
 func (h HistoryRepo) VisibleTx(ctx context.Context, r Runner, sessionID string) ([]conversation.Item, error) {
-	rows, err := h.ListTx(ctx, r, sessionID, 0, 0, false)
+	c, inTx := cachesOf(r)
+	if c == nil || inTx {
+		return h.visibleAfter(ctx, r, sessionID, 0, nil)
+	}
+	e, gen := c.cachedHistory(sessionID)
+	var base []conversation.Item
+	var after int64
+	if e != nil {
+		base, after = e.items, e.last
+	}
+	items, err := h.visibleAfter(ctx, r, sessionID, after, base)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]conversation.Item, 0, len(rows))
+	last := after
+	if n := len(items); n > 0 && items[n-1].Seq > last {
+		last = items[n-1].Seq
+	}
+	c.storeHistory(sessionID, &histEntry{items: items, last: last, gen: gen})
+	return slices.Clone(items), nil
+}
+
+// visibleAfter appends the visible items after seq to a copy of base.
+func (h HistoryRepo) visibleAfter(ctx context.Context, r Runner, sessionID string, after int64, base []conversation.Item) ([]conversation.Item, error) {
+	rows, err := h.ListTx(ctx, r, sessionID, after, 0, false)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]conversation.Item, 0, len(base)+len(rows))
+	out = append(out, base...)
 	for _, it := range rows {
 		out = append(out, it.Item)
 	}
@@ -90,6 +159,7 @@ func (HistoryRepo) RewoundIDsTx(ctx context.Context, r Runner, sessionID string)
 // RewindTx soft-hides the session's visible items with seq > afterSeq and
 // returns how many rows were hidden.
 func (HistoryRepo) RewindTx(ctx context.Context, r Runner, sessionID string, afterSeq int64, rewindID string, at time.Time) (int64, error) {
+	defer historyChange(r)()
 	res, err := r.ExecContext(ctx, `UPDATE conversation_items SET rewound_at=?, rewind_id=?
 		WHERE session_id=? AND seq>? AND rewound_at IS NULL`, nano(at), rewindID, sessionID, afterSeq)
 	if err != nil {
@@ -101,6 +171,7 @@ func (HistoryRepo) RewindTx(ctx context.Context, r Runner, sessionID string, aft
 // UnrewindTx makes the items hidden by one rewind operation visible again
 // and returns how many rows were restored.
 func (HistoryRepo) UnrewindTx(ctx context.Context, r Runner, sessionID, rewindID string) (int64, error) {
+	defer historyChange(r)()
 	res, err := r.ExecContext(ctx, `UPDATE conversation_items SET rewound_at=NULL, rewind_id=''
 		WHERE session_id=? AND rewind_id=? AND rewound_at IS NOT NULL`, sessionID, rewindID)
 	if err != nil {
@@ -172,6 +243,7 @@ func (HistoryRepo) LatestVisibleSeqTx(ctx context.Context, r Runner, sessionID s
 // source sequence numbers so compaction ranges stay valid). The caller
 // must finish with SetItemSequenceTx.
 func (HistoryRepo) InsertCopyTx(ctx context.Context, r Runner, it *conversation.Item) error {
+	defer historyChange(r)()
 	_, err := r.ExecContext(ctx, `INSERT INTO conversation_items
 		(id, session_id, turn_id, type, content, seq, created_at) VALUES(?,?,?,?,?,?,?)`,
 		it.ID, it.SessionID, it.TurnID, string(it.Type), string(it.Content), it.Seq, nano(it.CreatedAt))

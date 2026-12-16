@@ -34,15 +34,37 @@ const (
 
 // sessionSettings returns the merged settings of a session (nil when the
 // daemon runs without the settings module or the session is gone).
+// Inside the building of one view (viewFor) it is read once
+// (withViewSettings, PERF-DMN-02).
 func (m *Module) sessionSettings(ctx context.Context, sessionID string) *settings.Snapshot {
 	if sessionID == "" {
 		return nil
+	}
+	if v, ok := ctx.Value(viewSettingsKey{}).(*viewSettings); ok && v.sessionID == sessionID {
+		return v.snap
 	}
 	snap, err := m.app.SettingsForSession(ctx, sessionID)
 	if err != nil {
 		return nil
 	}
 	return snap
+}
+
+type viewSettingsKey struct{}
+
+type viewSettings struct {
+	sessionID string
+	snap      *settings.Snapshot
+}
+
+// withViewSettings reads a session's settings once for the steps that
+// build one view of it: each step asked for them again, the bundled
+// skills once per skill (docs/perf/research/daemon.md §2.2).
+func (m *Module) withViewSettings(ctx context.Context, sessionID string) context.Context {
+	if sessionID == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, viewSettingsKey{}, &viewSettings{sessionID: sessionID, snap: m.sessionSettings(ctx, sessionID)})
 }
 
 // hookPolicy decides which hooks run, as Claude Code 2.1.337 does:

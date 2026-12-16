@@ -458,6 +458,11 @@ func (m *Module) contextSize(ctx context.Context, sessionID string) (tokens int6
 	if err != nil {
 		return 0, true
 	}
+	return m.contextSizeOf(sessionID, p)
+}
+
+// contextSizeOf is contextSize for a request preview already built.
+func (m *Module) contextSizeOf(sessionID string, p *agent.Preview) (tokens int64, estimated bool) {
 	est := EstimateText(p.System) + EstimateTools(p.Tools) + EstimateMessages(p.Messages)
 	m.mu.Lock()
 	cal, ok := m.calib[sessionID]
