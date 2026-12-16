@@ -465,7 +465,9 @@ func (m *Model) View(s *state.Session, w, h int, o Options) []string {
 			rows[0] = ""
 		}
 	}
-	rows = fitStrings(rows, w)
+	// Every row is a cached block line, which render fitted to w when it
+	// drew it (renderStream fits its own), or a blank gap: measuring each
+	// row again on every frame cost a third of a View (PERF-TUI-03).
 	m.overlay(rows)
 	if !m.follow {
 		m.stickyHeader(rows)
