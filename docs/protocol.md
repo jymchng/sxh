@@ -50,15 +50,32 @@ sees EOF / a WebSocket close) instead of dropping frames; reconnect and
 resubscribe from your cursor. Ephemeral notifications may be dropped
 under pressure: each connection queues up to 1,024 of them.
 
-Answers may arrive in a different order from the requests. Mutating
-methods run one at a time in arrival order, and a request sent after one
-of them is read only once it has its answer, so a read sent after a
-write sees the write. The read-only methods `session.context`,
-`settings.get`, `conversation.history`, `conversation.list`,
-`session.overview`, `commands.list`, `model.list`, `workspace.files` and
-`runtime.health`, like the long calls (model calls, shell commands), run
-beside them, so their answers may come after the answers of requests
-sent later. Match answers by `id` (JSON-RPC 2.0).
+Answers may arrive in a different order from the requests; match them
+by `id` (JSON-RPC 2.0). On a Unix socket or WebSocket connection,
+requests run in parallel and are ordered per session (feature
+`concurrent_requests`, informational):
+
+- Mutating methods of one session (named by `params.session_id`, or the
+  session of a session socket) run one at a time, in arrival order, and
+  their answers leave in that order. Different sessions' requests run
+  in parallel: a slow request of one session never delays another's.
+- A mutating request without `session_id` (including one that names its
+  target by another id, such as `approval_id` or `turn_id`) runs after
+  every mutating request sent before it, and every request sent after
+  it waits for it.
+- Read-only methods (the `*.get`, `*.list` and `*.status` reads,
+  `session.context`, `session.snapshot`, `events.replay`,
+  `runtime.health`, ...) and long calls (model calls, shell commands)
+  start once the mutating requests sent before them on their session
+  (and the session-less ones) have their answers, so a read sent after
+  a write of its session sees the write; then they run beside the
+  others, and their answers may come after the answers of requests sent
+  later.
+- A read without `session_id` is not ordered after other sessions'
+  writes.
+
+Older daemons without `concurrent_requests` run the mutating methods of
+a connection one at a time.
 
 ## Errors
 
@@ -420,12 +437,37 @@ hide it, and exports leave it out (feature `api_system_items`,
   — Unix/WS: race-free replay-to-live pump pushing `event` notifications.
   HTTP: returns the current page + cursor for polling (no live push).
 - `events.unsubscribe {subscription_id}`
-- `events.replay {session_id, after, limit?, types?}` → `{events: [Envelope], cursor}` — `cursor` is the sequence of the last returned event (`after` when the page is empty); page until `events` is empty
+- `events.replay {session_id, after, limit?, types?, records?}` → `{events: [Envelope], cursor}` — `cursor` is the sequence of the last returned event (`after` when the page is empty); page until `events` is empty. `records: true` attaches the inline records (below) as live frames carry them (feature `event_records_inline`)
 - `events.latest {session_id}` → `{sequence, exists}`
 
 `event` notification params:
 `{subscription_id, session_id, kind: durable|ephemeral, envelope}` where
 `Envelope = {id, type, version, session_id, sequence, occurred_at, correlation?, causation?, payload}`.
+
+**Inline records** (feature `event_records_inline`). A durable event
+that announces a record carries it in the envelope, in the form the
+matching read answers, so a client needs no follow-up request:
+
+| Event | Envelope field | Same as |
+|---|---|---|
+| `message.created`, `message.updated` | `item` | `conversation.get {item_id}` |
+| `turn.*` (`turn.queued`, `turn.started`, `turn.completed`, ...) | `turn` | `turn.get {session_id, turn_id}` |
+| `permission.requested` | `approval` | `permission.get {approval_id}` |
+
+The record is the one the daemon had when it delivered the event (from
+the commit, or read right after it). Events delivered by a subscription
+always carry it, replayed ones included; `events.replay` carries it with
+`records: true`. Stored events keep their ids only, and the fields are
+absent when the record no longer exists and from older daemons: fetch
+it then, as before.
+
+**Tool summaries** (feature `event_tool_summary`). The `item` of a
+`tool_call` carries `tool_name` (as the model named the tool) and
+`call_id`; the `item` of a `tool_result` carries `call_id`, `exit_code`
+when the result reports one (a shell command), and `memory_kind`
+(`read`, `write` or `search`) when the result reports memory activity.
+These fields are optional and appear only in event records, never in
+`conversation.get` / `conversation.list` answers.
 
 A subscription delivers every durable event exactly once and in order;
 it heals internal gaps from the store. It never stops silently:
@@ -589,3 +631,33 @@ Ephemeral:
   stops reading is disconnected rather than silently skipped.
 - Idempotency: `session.create` / `turn.submit` accept client keys;
   replays return the original entity.
+
+## Two-phase start (feature `two_phase_boot`)
+
+A daemon that advertises `two_phase_boot` in `runtime.capabilities`
+binds its sockets before its recovery is done (PERF-BOOT-11). Until
+then:
+
+- `runtime.health` answers with `status: "starting"` (a new value of the
+  existing field; `ok` once the daemon is ready, `degraded` as before,
+  which takes precedence). A client that only checks that the call
+  succeeds needs no change.
+- `runtime.capabilities`, `runtime.auth` and `settings.get` without
+  `session_id` are answered at once, with the same answers as after the
+  start.
+- Every other request waits inside the daemon until recovery, the
+  modules' recovery, the resumed turns and the queue drain are done,
+  then is served as it would have been by a daemon that bound its
+  socket after them. The wait does not count against the request's own
+  time limit; it is bounded (2 minutes), after which the request fails
+  with `unavailable` ("sxh-daemon is still starting …").
+- When the start fails after the sockets were bound, waiting and later
+  requests fail with `unavailable`, data `"sxh-daemon exited during
+  start-up: daemon: <why>"`, and the daemon exits as a failed start
+  always did (the same message on its stderr, status 1).
+
+The autostart readiness pipe (`SXH_DAEMON_READY_FD`) carries two bytes
+from such a daemon: `b` when the sockets are bound, then `1` when the
+start is done; it closes without the `1` when the start fails. A client
+that reads one byte only takes the daemon as started at the first.
+Older daemons write `1` only and never answer `starting`.

@@ -84,6 +84,18 @@ func (e *EventService) WakeSession(sessionID string) {
 type Event struct {
 	typ     string
 	payload json.RawMessage
+	// record returns, after the commit, the record the event announces
+	// as the committing code holds it (WithRecord); nil: none.
+	record func() any
+}
+
+// WithRecord hands the event's record over from memory: Commit calls
+// rec after the transaction and attaches its value to the delivered
+// envelope (events.Envelope.Record, never stored), so the daemon sends
+// it inline without reading it back (PERF-WIRE-11).
+func (e Event) WithRecord(rec func() any) Event {
+	e.record = rec
+	return e
 }
 
 // NewEvent builds a pending durable event from a payload map.
@@ -124,6 +136,13 @@ func (e *EventService) Commit(ctx context.Context, sessionID string, fn func(tx 
 	if err != nil {
 		return nil, err
 	}
+	if len(out) == len(evs) {
+		for i, ev := range evs {
+			if ev.record != nil {
+				out[i].Record = ev.record()
+			}
+		}
+	}
 	if e.dispatcher != nil {
 		e.dispatcher.Handoff(sessionID, out)
 	}
@@ -143,7 +162,7 @@ func (e *EventService) CommitMessage(ctx context.Context, sessionID, turnID stri
 		return e.repos.Items.AppendTx(ctx, tx, it)
 	}, evm(event.MessageCreated, map[string]any{
 		"item_id": it.ID, "turn_id": turnID, "type": string(it.Type),
-	}))
+	}).WithRecord(func() any { return *it }))
 	return err
 }
 

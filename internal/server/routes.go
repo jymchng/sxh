@@ -192,12 +192,19 @@ func (s *Server) Handle(ctx context.Context, ci *ConnInfo, req *jsonrpc.Request)
 	if !ok {
 		return jsonrpc.NewErrorResponse(req.ID, jsonrpc.MethodNotFound(req.Method))
 	}
+	// During the daemon's start, requests that need its recovery wait
+	// for it (readygate.go, PERF-BOOT-11).
+	ctx, release, rpcErr := s.awaitReady(ctx, ci, req)
+	if rpcErr != nil {
+		return jsonrpc.NewErrorResponse(req.ID, rpcErr)
+	}
+	defer release()
 	if ci != nil && ci.scope != "" {
 		if rpcErr := s.checkScope(ctx, ci.scope, spec, req.Method, req.Params); rpcErr != nil {
 			return jsonrpc.NewErrorResponse(req.ID, rpcErr)
 		}
 	}
-	ctx, rpcErr := s.authorize(ctx, ci, spec, req.Params)
+	ctx, rpcErr = s.authorize(ctx, ci, spec, req.Params)
 	if rpcErr != nil {
 		return jsonrpc.NewErrorResponse(req.ID, rpcErr)
 	}

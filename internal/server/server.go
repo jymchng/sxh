@@ -29,6 +29,8 @@ type Server struct {
 	firstLine time.Duration
 	// restart runs runtime.restart (handover.go); nil refuses it.
 	restart func(drain time.Duration, env map[string]string) error
+	// ready holds requests during the daemon's start (readygate.go).
+	ready atomic.Pointer[readyGate]
 }
 
 // SessionSockets returns the session sockets (nil when they are off).
@@ -49,6 +51,9 @@ func New(app *application.Services, cfg *config.Config) *Server {
 		stallTimeout: DefaultStallTimeout,
 	}
 	s.buildRoutes()
+	if d := app.Dispatcher(); d != nil {
+		d.SetAttachFn(s.attachRecord)
+	}
 	return s
 }
 

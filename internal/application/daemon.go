@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/actor/lifecycle"
@@ -65,8 +66,45 @@ func New(ctx context.Context, cfg *config.Config, logger *slog.Logger) (*Service
 	return NewWithOptions(ctx, cfg, logger, Options{})
 }
 
-// NewWithOptions is New with extra modules (tests, embedders).
+// NewWithOptions is New with extra modules (tests, embedders): Open and
+// Start in one call.
 func NewWithOptions(ctx context.Context, cfg *config.Config, logger *slog.Logger, opts Options) (*Services, error) {
+	s, err := Open(ctx, cfg, logger, opts)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.Start(ctx); err != nil {
+		_ = s.Close(context.Background())
+		return nil, err
+	}
+	return s, nil
+}
+
+// bootPhase is the daemon's two-phase start (PERF-BOOT-11,
+// docs/perf/prd-04-startup.md). Open is the Bind phase: storage,
+// migrations, the core services and the modules' Init (their seams:
+// permission modes, effort levels, the sandbox entry and every other
+// value runtime.capabilities reports). Start is the Ready phase:
+// recovery, the modules' Recover, resumed turns and the queue drain.
+// The daemon binds its sockets between the two; the protocol server
+// holds every request that needs Ready until Start has returned
+// (internal/server/readygate.go).
+type bootPhase struct {
+	// opts are Open's options, for Start.
+	opts Options
+	// started is set when Start begins; done is closed when it returns.
+	started atomic.Bool
+	done    chan struct{}
+	// failed is set when Start returned an error (Close has nothing
+	// left to wait for).
+	failed atomic.Bool
+}
+
+// Open is the Bind phase of the daemon's start (bootPhase): everything
+// up to the modules' Init. Nothing is recovered yet: the caller binds
+// its sockets, then calls Start, and serves only start-up requests
+// (runtime.health answers "starting") until Start returns.
+func Open(ctx context.Context, cfg *config.Config, logger *slog.Logger, opts Options) (*Services, error) {
 	if logger == nil {
 		logger = slog.Default()
 	}
@@ -188,6 +226,7 @@ func NewWithOptions(ctx context.Context, cfg *config.Config, logger *slog.Logger
 		execCtx:        execCtx,
 		execCancel:     execCancel,
 		shutdownCh:     make(chan struct{}),
+		boot:           bootPhase{opts: opts, done: make(chan struct{})},
 	}
 	s.registerCoreValidators()
 	s.RegisterShellEnvProvider(s.childShellEnv)
@@ -210,21 +249,40 @@ func NewWithOptions(ctx context.Context, cfg *config.Config, logger *slog.Logger
 	s.dispCancel = dispCancel
 	go disp.Run(dispCtx)
 
-	// Modules register their seams before recovery.
+	// Modules register their seams before recovery. They stay in the
+	// Bind phase: runtime.capabilities, answered before Ready, reports
+	// what they register (permission modes, effort levels, sandbox).
 	if err := s.initModules(opts); err != nil {
 		_ = s.Close(context.Background())
 		return nil, err
 	}
+	return s, nil
+}
 
+// Start is the Ready phase of the daemon's start (bootPhase): recovery,
+// the modules' Recover, resumed turns and the queue drain, in today's
+// order. It runs once; on an error the caller reports the start-up
+// failure and calls Close.
+func (s *Services) Start(ctx context.Context) error {
+	if !s.boot.started.CompareAndSwap(false, true) {
+		return errors.New("application: Start called twice")
+	}
+	defer close(s.boot.done)
+	err := s.ready(ctx)
+	if err != nil {
+		s.boot.failed.Store(true)
+	}
+	return err
+}
+
+func (s *Services) ready(ctx context.Context) error {
 	// Recovery: interrupted executions, stuck outbox rows, stale workers,
 	// pending approvals; then module recovery.
 	if err := s.Recover(ctx); err != nil {
-		_ = s.Close(context.Background())
-		return nil, err
+		return err
 	}
 	if err := s.recoverModules(ctx); err != nil {
-		_ = s.Close(context.Background())
-		return nil, err
+		return err
 	}
 
 	// Turns whose execution the restart or crash cut off continue
@@ -235,7 +293,33 @@ func NewWithOptions(ctx context.Context, cfg *config.Config, logger *slog.Logger
 	// sessions start now. Session actors are otherwise spawned lazily on
 	// first command.
 	s.drainAllQueues(ctx)
-	return s, nil
+	return nil
+}
+
+// Starting reports a daemon between Open and the end of a successful
+// Start: runtime.health answers "starting".
+func (s *Services) Starting() bool {
+	if s.boot.done == nil {
+		return false // a Services not built by Open (tests)
+	}
+	select {
+	case <-s.boot.done:
+		return s.boot.failed.Load()
+	default:
+		return true
+	}
+}
+
+// waitStart waits for a Start under way to return, so Close never tears
+// down what recovery is still using (a signal during the Ready phase).
+func (s *Services) waitStart(ctx context.Context) {
+	if s.boot.done == nil || !s.boot.started.Load() {
+		return
+	}
+	select {
+	case <-s.boot.done:
+	case <-ctx.Done():
+	}
 }
 
 // ensureDirs creates the state directories private to the daemon's user
@@ -350,6 +434,7 @@ func buildProviders(cfg *config.Config, keys *keyStore) (*providers.Registry, er
 // Close performs the graceful-shutdown sequence: stop accepting new work,
 // drain workers, stop actors, flush the dispatcher, close storage.
 func (s *Services) Close(ctx context.Context) error {
+	s.waitStart(ctx)
 	s.Shutdown()
 	// Approvals survive restarts: waiting executions must not cancel
 	// their durable approval records on the way out.
@@ -422,7 +507,7 @@ func (s *Services) Close(ctx context.Context) error {
 //     permissions service, since nothing waits for them any more;
 //   - workers left BUSY are marked FAILED; expired leases are dropped.
 //
-// QUEUED turns are kept; New drains them after recovery.
+// QUEUED turns are kept; Start drains them after recovery.
 func (s *Services) Recover(ctx context.Context) error {
 	if n, err := s.repos.Outbox.ResetDelivering(ctx); err != nil {
 		return fmt.Errorf("recovery: reset outbox: %w", err)
@@ -558,6 +643,10 @@ func (s *Services) RuntimeHealth(ctx context.Context) (map[string]any, error) {
 	status := "ok"
 	if !dbOK || s.ShuttingDown() {
 		status = "degraded"
+	} else if s.Starting() {
+		// Between the Bind and Ready phases (PERF-BOOT-11): the daemon
+		// answers start-up requests and holds the others.
+		status = "starting"
 	}
 	return map[string]any{
 		"status":    status,
