@@ -698,15 +698,17 @@ func (m *Module) viewFor(ctx context.Context, sessionID, workspace string, sessi
 	if sessionID != "" {
 		m.announceApprovals(ctx, sessionID, snap)
 	}
-	snap = m.withSessionSkills(ctx, sessionID, snap, sessionConfig)
+	// The steps below read the session's settings once between them.
+	vctx := m.withViewSettings(ctx, sessionID)
+	snap = m.withSessionSkills(vctx, sessionID, snap, sessionConfig)
 	snap = m.withMCPSkills(snap)
-	snap = m.withBundledSkills(ctx, sessionID, snap)
+	snap = m.withBundledSkills(vctx, sessionID, snap)
 	// A subagent's frontmatter hooks come with its session's hooks
 	// (hooks_frontmatter.go), from its definition.
 	snap = m.withSessionHooks(ctx, sessionID, snap)
-	snap = m.withSessionSettings(ctx, sessionID, snap)
-	snap = m.withWorkflows(ctx, sessionID, snap)
-	snap = m.withBundled(ctx, sessionID, snap)
+	snap = m.withSessionSettings(vctx, sessionID, snap)
+	snap = m.withWorkflows(vctx, sessionID, snap)
+	snap = m.withBundled(vctx, sessionID, snap)
 	if sessionConfig[ConfigSlashCommands] == "off" {
 		// A copy: the snapshot is shared by the workspace's sessions.
 		c := *snap

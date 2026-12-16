@@ -20,9 +20,14 @@ type Config struct {
 	// BatchSize caps the entries one lane delivers per turn before the
 	// next ready session gets a worker (round-robin fairness).
 	BatchSize int
-	// Interval is the discovery period: pending entries that no commit
-	// handed over (crash recovery, retries due after a restart, appends
-	// made outside EventService) are found at most this late.
+	// Interval is the fallback discovery period (PERF-DMN-03). Commits
+	// hand their envelopes over (Handoff) or wake the dispatcher (Wake,
+	// WakeSession), so delivery never waits for it; it is the safety net
+	// for an append whose hand-off went missing, and it only polls when
+	// something touched the outbox since the last discovery: an idle
+	// daemon does not read the database. Start-up recovery reads every
+	// pending entry, due or not (retries scheduled by the previous run
+	// are then timed by their lanes).
 	Interval    time.Duration
 	MaxAttempts int
 	// BackoffInitial and BackoffMax bound the retry delay of a failed
@@ -34,8 +39,9 @@ type Config struct {
 	// One lane runs on at most one worker at a time, so a flooding
 	// session occupies at most one of them.
 	Workers int
-	// MarkInterval is how often delivered entries are marked in the
-	// outbox (asynchronously, in one transaction per round).
+	// MarkInterval is how long delivered entries wait to be marked in the
+	// outbox (asynchronously, in one transaction per round). The marker
+	// sleeps while it has nothing to mark.
 	MarkInterval time.Duration
 	// LaneBuffer caps the envelopes a lane keeps in memory from commit
 	// hand-offs; beyond it the lane reads the rest from the outbox.
@@ -49,7 +55,7 @@ type Config struct {
 func DefaultConfig() Config {
 	return Config{
 		BatchSize:      64,
-		Interval:       50 * time.Millisecond,
+		Interval:       2 * time.Second,
 		MaxAttempts:    8,
 		BackoffInitial: 200 * time.Millisecond,
 		BackoffMax:     30 * time.Second,
@@ -81,10 +87,15 @@ type Dispatcher struct {
 
 	marks *marker
 
-	wake     chan struct{}
+	wake chan struct{}
+	// dirty: the outbox was touched (hand-off, wake) since the last
+	// discovery, so the fallback poll looks again.
+	dirty    atomic.Bool
 	stopOnce sync.Once
 	stopped  chan struct{}
 	running  atomic.Bool
+	// discoveries counts outbox discovery reads (tests).
+	discoveries atomic.Int64
 }
 
 // lane is the delivery state of one session. Its fields are guarded by
@@ -190,8 +201,22 @@ func (d *Dispatcher) Run(ctx context.Context) {
 	}()
 	ticker := time.NewTicker(d.cfg.Interval)
 	defer ticker.Stop()
+	// Start-up recovery: every session with pending entries, due or not,
+	// until one discovery succeeds.
+	recovering, due := true, true
 	for {
-		d.discover(ctx)
+		if due {
+			d.dirty.Store(false)
+			at := time.Now().UTC()
+			if recovering {
+				at = recoverAll
+			}
+			if d.discover(ctx, at) {
+				recovering = false
+			} else {
+				d.dirty.Store(true) // try again at the next tick
+			}
+		}
 		d.evictIdle()
 		select {
 		case <-ctx.Done():
@@ -200,14 +225,21 @@ func (d *Dispatcher) Run(ctx context.Context) {
 			d.stopTimers()
 			return
 		case <-ticker.C:
+			due = recovering || d.dirty.Load()
 		case <-d.wake:
+			due = true
 		}
 	}
 }
 
+// recoverAll is the due time of start-up discovery: later than any
+// retry time, so it finds every pending entry.
+var recoverAll = time.Unix(1<<40, 0).UTC()
+
 // Wake asks for an immediate discovery pass over the whole outbox (after
 // a commit whose sessions the caller does not name).
 func (d *Dispatcher) Wake() {
+	d.dirty.Store(true)
 	select {
 	case d.wake <- struct{}{}:
 	default:
@@ -222,6 +254,7 @@ func (d *Dispatcher) WakeSession(sessionID string) {
 		d.Wake()
 		return
 	}
+	d.dirty.Store(true)
 	l := d.lockLane(sessionID)
 	l.needScan = true
 	d.scheduleLocked(l)
@@ -236,6 +269,7 @@ func (d *Dispatcher) Handoff(sessionID string, envs []events.Envelope) {
 	if len(envs) == 0 {
 		return
 	}
+	d.dirty.Store(true)
 	if sessionID == "" {
 		sessionID = envs[0].SessionID
 	}
@@ -543,20 +577,22 @@ func (d *Dispatcher) handleFailure(ctx context.Context, dl *outbox.Delivery, cau
 	return false
 }
 
-// discover reads which sessions have due pending entries beyond what
-// their lanes know and schedules those lanes (recovery, retries after a
-// restart, appends made outside Handoff).
-func (d *Dispatcher) discover(ctx context.Context) {
+// discover reads which sessions have pending entries due at or before
+// at beyond what their lanes know and schedules those lanes (recovery,
+// retries after a restart, appends made outside Handoff). It reports
+// whether the outbox could be read.
+func (d *Dispatcher) discover(ctx context.Context, at time.Time) bool {
 	if ctx.Err() != nil {
-		return
+		return false
 	}
-	pending, err := d.store.PendingSessions(ctx, time.Now().UTC())
+	d.discoveries.Add(1)
+	pending, err := d.store.PendingSessions(ctx, at)
 	if err != nil {
 		if ctx.Err() == nil {
 			d.logger.Warn("outbox discovery failed", "err", err)
 			d.count("sxh_outbox_claim_failures_total", 1)
 		}
-		return
+		return false
 	}
 	for sid, top := range pending {
 		d.mu.Lock()
@@ -580,6 +616,7 @@ func (d *Dispatcher) discover(ctx context.Context) {
 		d.scheduleLocked(l)
 		l.mu.Unlock()
 	}
+	return true
 }
 
 // evictIdle drops lanes with nothing in flight that were idle for
@@ -641,17 +678,20 @@ type marker struct {
 	ids    []string
 	lanes  []*lane // parallel to ids
 	signal chan struct{}
+	// wakes counts the marker's wake-ups (tests).
+	wakes atomic.Int64
 }
 
 func (m *marker) add(l *lane, ids []string) {
 	m.mu.Lock()
+	first := len(m.ids) == 0
 	m.ids = append(m.ids, ids...)
 	for range ids {
 		m.lanes = append(m.lanes, l)
 	}
 	big := len(m.ids) >= 4*m.d.cfg.BatchSize
 	m.mu.Unlock()
-	if big {
+	if first || big {
 		select {
 		case m.signal <- struct{}{}:
 		default:
@@ -659,9 +699,21 @@ func (m *marker) add(l *lane, ids []string) {
 	}
 }
 
+// queued reports how many entries wait to be marked.
+func (m *marker) queued() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return len(m.ids)
+}
+
+// run marks delivered entries MarkInterval after the first of a round
+// arrived (at once when a round grows big), and sleeps while there is
+// nothing to mark (PERF-DMN-03: no ticker on an idle daemon).
 func (m *marker) run(ctx context.Context) {
-	t := time.NewTicker(m.d.cfg.MarkInterval)
+	t := time.NewTimer(time.Hour)
+	t.Stop()
 	defer t.Stop()
+	armed := false
 	for {
 		select {
 		case <-ctx.Done():
@@ -671,10 +723,26 @@ func (m *marker) run(ctx context.Context) {
 			m.flush(fctx)
 			cancel()
 			return
-		case <-t.C:
 		case <-m.signal:
+			m.wakes.Add(1)
+			if m.queued() < 4*m.d.cfg.BatchSize {
+				if !armed {
+					t.Reset(m.d.cfg.MarkInterval)
+					armed = true
+				}
+				continue
+			}
+		case <-t.C:
+			m.wakes.Add(1)
+			armed = false
 		}
 		m.flush(ctx)
+		// Left over (a failed round, or entries added during it): the
+		// next round follows after MarkInterval.
+		if !armed && m.queued() > 0 {
+			t.Reset(m.d.cfg.MarkInterval)
+			armed = true
+		}
 	}
 }
 
