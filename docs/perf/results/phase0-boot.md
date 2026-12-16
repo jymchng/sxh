@@ -1,6 +1,6 @@
 # Phase 0, stream P0-BOOT: results
 
-> **Integration note (2026-12-16):** PERF-BOOT-09 is held, not merged. It needs a vendored copy of chroma's lexers (about 47,000 lines); that commit stays on `worktree-agent-p0-boot` (2e69f343) until the owner decides. The BOOT-09 rows below were measured with it.
+> **Integration note (2026-12-16):** PERF-BOOT-09 is not merged: it needs a vendored copy of chroma's lexers (about 47,000 lines), and the owner chose to leave it out (ANSWERS.md, 2026-12-16). The commit stays on `worktree-agent-p0-boot` (2e69f343). The BOOT-09 rows below were measured with it.
 
 OWN-071, docs/perf/overhaul-plan.md §2; requirements PERF-BOOT-01..04,
 -07..09 (PRD-04) and PERF-GUARD-06, -10 (PRD-06). Measured 2026-12-16 on

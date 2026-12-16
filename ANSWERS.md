@@ -3,6 +3,10 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-16 — Vendored chroma copy for lazy highlighting (PERF-BOOT-09)
+
+Owner's question/answer (asked by the integration owner): loading syntax highlighting on first use saves ~18 ms of start-up init (32.7 → 14.1 ms) but needs a ~47,000-line copy of chroma's lexers in the repository. Owner chose: **leave it out**. The commit stays on `worktree-agent-p0-boot` (2e69f343); start-up gains come from phase 1's two-phase boot instead.
+
 ## 2026-12-16 (performance PRDs and overhaul plan)
 
 **Owner:** study sxh and write PRDs to greatly increase its performance (it feels very laggy); the end goal is a plan for an overhaul or refactor.
