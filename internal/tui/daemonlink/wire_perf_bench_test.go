@@ -25,7 +25,9 @@ package daemonlink
 
 import (
 	"bufio"
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -156,16 +158,19 @@ func (c *recConn) Write(p []byte) (int, error) {
 func (c *recConn) Read(p []byte) (int, error) {
 	n, err := c.Conn.Read(p)
 	c.st.bytesIn.Add(int64(n))
+	from := len(c.buf)
 	c.buf = append(c.buf, p[:n]...)
 	for {
-		i := strings.IndexByte(string(c.buf), '\n')
+		i := bytes.IndexByte(c.buf[from:], '\n')
 		if i < 0 {
 			break
 		}
+		i += from
 		line := c.buf[:i]
 		c.buf = c.buf[i+1:]
+		from = 0
 		c.st.framesIn.Add(1)
-		if len(line) > 0 && !strings.Contains(string(line[:min(len(line), 40)]), `"method"`) {
+		if len(line) > 0 && !bytes.Contains(line[:min(len(line), 40)], []byte(`"method"`)) {
 			var resp struct {
 				ID json.RawMessage `json:"id"`
 			}
@@ -564,8 +569,36 @@ func TestWirePerfSnapshot(t *testing.T) {
 				}
 				pageT = append(pageT, time.Since(s))
 			}
-			hb, _ := json.Marshal(struct{}{})
-			_ = hb
+			// Raw socket: time to the first byte and to the whole line of
+			// conversation.history (no SDK decode).
+			rc, err := net.Dial("unix", d.Socket)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer rc.Close()
+			rr := bufio.NewReaderSize(rc, 1<<20)
+			send := func(id int, method string, params map[string]any) {
+				b, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": id, "method": method, "params": params})
+				_, _ = rc.Write(append(b, '\n'))
+			}
+			send(1, "session.attach", map[string]any{"session_id": info.ID, "client_id": "raw-hist", "role": "observer"})
+			if _, err := rr.ReadBytes('\n'); err != nil {
+				t.Fatal(err)
+			}
+			var ttfb, full []time.Duration
+			for i := 0; i < 5; i++ {
+				s := time.Now()
+				send(2+i, "conversation.history", map[string]any{"session_id": info.ID})
+				if _, err := rr.Peek(1); err != nil {
+					t.Fatal(err)
+				}
+				ttfb = append(ttfb, time.Since(s))
+				if _, err := rr.ReadBytes('\n'); err != nil {
+					t.Fatal(err)
+				}
+				full = append(full, time.Since(s))
+			}
+			t.Logf("raw conversation.history: first byte %s; whole line %s", durs(ttfb), durs(full))
 			t.Logf("session.snapshot: %s (%d B)", durs(snapT), len(raw))
 			t.Logf("conversation.history into []state.Item: %s", durs(histT))
 			t.Logf("conversation.history into json.RawMessage: %s", durs(histRawT))
@@ -755,5 +788,64 @@ func BenchmarkWireBusPublish(b *testing.B) {
 				}
 			})
 		})
+	}
+}
+
+// BenchmarkWireCalibrate is a machine-speed reference for the numbers
+// above (SHA-256 of 1 KiB): compare runs on different machines by it.
+func BenchmarkWireCalibrate(b *testing.B) {
+	buf := make([]byte, 1024)
+	for i := 0; i < b.N; i++ {
+		sha256.Sum256(buf)
+	}
+}
+
+// TestWirePerfHandlers times the requests the TUI repeats around every
+// turn (measured from the TUI through scripts/perf/wire-tui-rpc.sh) on
+// an idle daemon, with their response sizes. Every one of them runs in
+// order on its connection (none is a Concurrent route).
+func TestWirePerfHandlers(t *testing.T) {
+	perfEnabled(t)
+	d := daemontest.Start(t, daemontest.Options{})
+	ctx := context.Background()
+	c := d.Client(t)
+	ws := filepath.Join(d.Dir, "ws")
+	_ = os.MkdirAll(ws, 0o755)
+	s, err := c.SessionCreate(ctx, "perf", ws, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sid := s["id"].(string)
+	if _, err := c.SessionAttach(ctx, sid, "controller"); err != nil {
+		t.Fatal(err)
+	}
+	calls := []struct {
+		method string
+		params map[string]any
+	}{
+		{"runtime.health", map[string]any{}},
+		{"session.get", map[string]any{"session_id": sid}},
+		{"session.context", map[string]any{"session_id": sid}},
+		{"session.overview", map[string]any{}},
+		{"model.list", map[string]any{"session_id": sid}},
+		{"commands.list", map[string]any{"session_id": sid}},
+		{"settings.get", map[string]any{"session_id": sid}},
+		{"session.presence", map[string]any{"session_id": sid}},
+		{"runtime.capabilities", map[string]any{}},
+	}
+	for _, cl := range calls {
+		var ds []time.Duration
+		var size int
+		for i := 0; i < 7; i++ {
+			var raw json.RawMessage
+			st := time.Now()
+			if err := c.Do(ctx, cl.method, cl.params, &raw); err != nil {
+				t.Logf("%s: %v", cl.method, err)
+				break
+			}
+			ds = append(ds, time.Since(st))
+			size = len(raw)
+		}
+		t.Logf("%-22s %7d B  %s", cl.method, size, durs(ds))
 	}
 }
