@@ -263,8 +263,19 @@ func (m *Model) modsBar(p mods.ToastSpec) {
 // modsPane opens or closes a pane ($.ui.open, $.ui.close).
 func (m *Model) modsPane(op string, p mods.PaneSpec) tea.Cmd {
 	u := modsOf(m)
-	if op == "close" {
+	switch op {
+	case "close":
 		u.st.Close(p.ID)
+		return nil
+	case "state":
+		// What a client seated (mods.ui_event kind pane) never opens a
+		// pane: a report that crossed the person's close must not bring
+		// the closed pane back.
+		if u.st.Pane(p.ID) == nil {
+			return nil
+		}
+	case "open":
+	default:
 		return nil
 	}
 	// The daemon keeps pluginPanes.asked and says where it seated the

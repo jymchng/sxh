@@ -243,6 +243,7 @@ func (s *Session) Open(ctx context.Context, plugin string, a PaneArgs, asked boo
 	} else if !asked && !once && mem != nil {
 		once = mem.Asked(plugin, a.ID)
 	}
+	s.paneMu.Lock()
 	s.mu.Lock()
 	if asked {
 		once = true
@@ -278,6 +279,7 @@ func (s *Session) Open(ctx context.Context, plugin string, a PaneArgs, asked boo
 	d := p.dto()
 	s.mu.Unlock()
 	s.ephemeral(event.ModsPane, map[string]any{"op": "open", "pane": paneMap(d)})
+	s.paneMu.Unlock()
 	if p.IsPlaced {
 		placed, reason = true, ""
 	}
@@ -313,6 +315,8 @@ func paneMap(d dto.ModPane) map[string]any {
 // ("person") or an unload ("unload"). A pane another plugin holds is
 // refused when by is set; an id not open is left alone.
 func (s *Session) ClosePane(id, by, origin string, value host.Value) error {
+	s.paneMu.Lock()
+	defer s.paneMu.Unlock()
 	s.mu.Lock()
 	var p *pane
 	idx := -1
@@ -380,6 +384,8 @@ func (s *Session) Panes(plugin string) []any {
 // SetPaneState records what the drawing client reports of a pane
 // (placed, shown, focused), as mods.ui_event "pane" does.
 func (s *Session) SetPaneState(id string, placed, shown, focused *bool) {
+	s.paneMu.Lock()
+	defer s.paneMu.Unlock()
 	s.mu.Lock()
 	var d dto.ModPane
 	found := false
