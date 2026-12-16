@@ -131,6 +131,53 @@ type Model struct {
 	renders int // block render calls (tests)
 
 	stream *streamCache // incremental render of the live stream (stream.go)
+
+	memo viewMemo // per-View memo of block lines and gaps (PERF-TUI-03)
+}
+
+// viewMemo remembers, for the duration of one View (or one search
+// refresh), each block's lines and gap: a View asks for them two or
+// three times per visible row (slotLine → gapBefore → lines → key), and
+// a group block's key inspects every member. Nothing a key depends on
+// changes inside one View, so each is computed once per block. Entries
+// are valid when their stamp equals gen; gen moves at every begin, so
+// nothing needs clearing.
+type viewMemo struct {
+	depth   int
+	gen     uint32
+	lineGen []uint32
+	lines   [][]string
+	gapGen  []uint32
+	gaps    []int
+	// latest "!" item id (latestShell valid when shellGen == gen)
+	shellGen    uint32
+	latestShell string
+}
+
+// beginMemo starts a memo scope (scopes nest; the outermost one owns
+// it). The returned func ends it.
+func (m *Model) beginMemo() func() {
+	if m.memo.depth == 0 {
+		m.memo.gen++
+		if m.memo.gen == 0 { // wrapped: stale stamps could match
+			clear(m.memo.lineGen)
+			clear(m.memo.gapGen)
+			m.memo.shellGen = 0
+			m.memo.gen = 1
+		}
+	}
+	m.memo.depth++
+	return func() { m.memo.depth-- }
+}
+
+// memoSize makes room for n blocks.
+func (v *viewMemo) size(n int) {
+	if len(v.lineGen) < n {
+		v.lineGen = append(v.lineGen, make([]uint32, n-len(v.lineGen))...)
+		v.lines = append(v.lines, make([][]string, n-len(v.lines))...)
+		v.gapGen = append(v.gapGen, make([]uint32, n-len(v.gapGen))...)
+		v.gaps = append(v.gaps, make([]int, n-len(v.gaps))...)
+	}
 }
 
 // New returns an empty transcript that follows the bottom.
@@ -364,6 +411,7 @@ func (m *Model) View(s *state.Session, w, h int, o Options) []string {
 		m.search.dirty = true
 	}
 	m.w, m.h, m.o = w, h, o
+	defer m.beginMemo()()
 	m.visible = m.visible[:0]
 	var refs []rowRef
 	if !m.follow {
@@ -412,8 +460,25 @@ func (m *Model) View(s *state.Session, w, h int, o Options) []string {
 
 // lines returns a block's rendered lines (cached).
 func (m *Model) lines(i int) []string {
+	memo := m.memo.depth > 0
+	if memo {
+		m.memo.size(len(m.blocks))
+		if m.memo.lineGen[i] == m.memo.gen {
+			return m.memo.lines[i]
+		}
+	}
 	b := &m.blocks[i]
 	k := m.key(b)
+	ls := m.renderCached(b, k)
+	if memo {
+		m.memo.lineGen[i], m.memo.lines[i] = m.memo.gen, ls
+	}
+	return ls
+}
+
+// renderCached returns a block's cached lines for key k, rendering them
+// on a miss.
+func (m *Model) renderCached(b *block, k cacheKey) []string {
 	if e := m.cache[b.key]; e != nil && e.k == k {
 		return e.lines
 	}
@@ -487,7 +552,7 @@ func (m *Model) key(b *block) cacheKey {
 		if b.item.Type == state.ItemUserShell {
 			// Only the latest "!" output shows whole (app/shell.go): an
 			// older one is drawn again once a newer one arrives.
-			k.extra = latestItemOf(m.s, state.ItemUserShell)
+			k.extra = m.latestUserShell()
 		}
 		if t := m.s.Turn(b.item.TurnID); t != nil {
 			k.rev2 = t.Rev
@@ -640,6 +705,19 @@ func (m *Model) groupFlashing(b *block) bool {
 // row, an API error's summary and an attached "⎿" row (LevelAttached)
 // hang under the block before them.
 func (m *Model) gapBefore(i int) int {
+	if m.memo.depth > 0 {
+		m.memo.size(len(m.blocks))
+		if m.memo.gapGen[i] == m.memo.gen {
+			return m.memo.gaps[i]
+		}
+		g := m.gapBeforeOf(i)
+		m.memo.gapGen[i], m.memo.gaps[i] = m.memo.gen, g
+		return g
+	}
+	return m.gapBeforeOf(i)
+}
+
+func (m *Model) gapBeforeOf(i int) int {
 	if len(m.lines(i)) == 0 {
 		return 0
 	}
@@ -998,6 +1076,18 @@ func (m *Model) pill(base string) string {
 		right = ansi.TruncateLeft(base, col+ow, "")
 	}
 	return left + th.Render(theme.Suggestion, txt) + right
+}
+
+// latestUserShell is latestItemOf(s, ItemUserShell), once per memo
+// scope (a View): every "!" block's key asks for it.
+func (m *Model) latestUserShell() string {
+	if m.memo.depth == 0 {
+		return latestItemOf(m.s, state.ItemUserShell)
+	}
+	if m.memo.shellGen != m.memo.gen {
+		m.memo.shellGen, m.memo.latestShell = m.memo.gen, latestItemOf(m.s, state.ItemUserShell)
+	}
+	return m.memo.latestShell
 }
 
 // latestItemOf is the id of the session's latest item of the type.
