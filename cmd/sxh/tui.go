@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/credstore"
+	"github.com/sxh-io/sxh/internal/devprof"
 	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/sxhhome"
 	"io"
@@ -309,12 +310,18 @@ func main() {
 	// A key stored with `sxh auth set` selects its provider when none
 	// is configured (config.LoadRuntime), as in sxh-daemon.
 	config.StoredKey = credstore.Probe
+	// SXH_CPUPROFILE and SXH_TRACE (docs/troubleshooting.md): profiles of
+	// the whole run, for lag reports.
+	devprof.Start(os.Stderr)
 	args, err := argsFromEnv(os.Args[1:])
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
+		devprof.Stop()
 		os.Exit(exitError)
 	}
-	os.Exit(dispatch(args))
+	code := dispatch(args)
+	devprof.Stop()
+	os.Exit(code)
 }
 
 // run starts the terminal UI (or the headless run) for the arguments of
