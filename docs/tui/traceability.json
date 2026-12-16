@@ -6109,10 +6109,10 @@
     "tests": "TestModsToastBoxTopRight, TestModsBarToast"
   },
   "MOD-102": {
-    "impl": "internal/tui/mods/surfaces.go StatusRow; internal/tui/app/mods_view.go modsUnderPrompt",
+    "impl": "internal/tui/mods/surfaces.go StatusRow; internal/tui/app/mods_view.go modsUnderPrompt; internal/tui/app/mods_state.go modsList (a list answer older than a live mods event is read again, not applied)",
     "notes": "",
     "status": "done",
-    "tests": "TestModsStatusRows"
+    "tests": "TestModsStatusRows, TestModsStaleListKeepsLiveStatus, TestModsSamplesToastStatusBand"
   },
   "MOD-103": {
     "impl": "internal/tui/mods/surfaces.go BandRows/BandCollapsed, focus.go; internal/tui/app/mods_view.go modsBandRows, mods_keys.go",
