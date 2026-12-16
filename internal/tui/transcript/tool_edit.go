@@ -63,7 +63,7 @@ func parseEditHunks(edit json.RawMessage) []editHunk {
 // daemon without the edit_hunks feature).
 func editHunksFor(call, result *state.Item, c RenderCtx) []editHunk {
 	if result != nil {
-		if h := parseEditHunks(resultOf(result).edit); len(h) > 0 {
+		if h := parseEditHunks(resultOf(result).Edit); len(h) > 0 {
 			return h
 		}
 	}

@@ -27,6 +27,18 @@ func chatView(c RenderCtx) bool { return c.O.Chat && !c.O.Detailed }
 
 // chatBlocks filters the block list for the chat view.
 func chatBlocks(in []block) []block {
+	keep := chatKeep(in)
+	out := in[:0:0]
+	for i, b := range in {
+		if keep[i] {
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
+// chatKeep reports, per block, whether the chat view keeps it.
+func chatKeep(in []block) []bool {
 	sent := map[string]bool{}
 	for _, b := range in {
 		if b.kind == blockItem && b.item.Type == state.ItemToolCall {
@@ -35,8 +47,8 @@ func chatBlocks(in []block) []block {
 			}
 		}
 	}
-	out := in[:0:0]
-	for _, b := range in {
+	keep := make([]bool, len(in))
+	for i, b := range in {
 		switch b.kind {
 		case blockThought:
 			continue
@@ -54,9 +66,9 @@ func chatBlocks(in []block) []block {
 				}
 			}
 		}
-		out = append(out, b)
+		keep[i] = true
 	}
-	return out
+	return keep
 }
 
 // renderBrief renders a SendUserMessage call: nothing until it is sent,

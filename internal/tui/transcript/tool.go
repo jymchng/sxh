@@ -79,8 +79,8 @@ func inspectTool(s *state.Session, call *state.Item) toolView {
 	if v.result != nil {
 		_, v.output, v.isErr = toolResult(v.result)
 		v.exitCode = resultExitCode(v.result)
-		interrupted = resultOf(v.result).interrupted
-		v.auto = resultOf(v.result).auto
+		interrupted = resultOf(v.result).Interrupted
+		v.auto = resultOf(v.result).Auto
 	}
 	t := s.Turn(call.TurnID)
 	ended := t != nil && (state.IsTerminalTurn(t.Status) || t.Status == state.TurnInterrupted)
@@ -166,29 +166,6 @@ func cancelText(out string) bool {
 		return true
 	}
 	return false
-}
-
-// resultExitCode reads the optional exit_code of a tool_result item.
-func decodeExitCode(it *state.Item) *int {
-	var c struct {
-		ExitCode *int `json:"exit_code"`
-		Output   struct {
-			ExitCode *int `json:"exit_code"`
-		} `json:"output"`
-	}
-	if json.Unmarshal(it.Content, &c) != nil {
-		var flat struct {
-			ExitCode *int `json:"exit_code"`
-		}
-		if json.Unmarshal(it.Content, &flat) == nil {
-			return flat.ExitCode
-		}
-		return nil
-	}
-	if c.ExitCode != nil {
-		return c.ExitCode
-	}
-	return c.Output.ExitCode
 }
 
 // timeoutArg reads a tool's timeout argument for "timeout 30s": timeout
@@ -674,7 +651,7 @@ func (v toolView) fullOutput(c RenderCtx) (out string, note []sline) {
 	if !c.O.Detailed || v.result == nil || v.ts == nil {
 		return out, nil
 	}
-	if d := resultOf(v.result); !d.truncated || d.artifactID == "" {
+	if d := resultOf(v.result); !d.Truncated || d.ArtifactID == "" {
 		return out, nil
 	}
 	g := c.O.Glyphs
@@ -735,7 +712,7 @@ func (v toolView) exitNote() string {
 	if v.name != "Bash" || v.result == nil {
 		return ""
 	}
-	return strings.TrimSpace(term.Sanitize(resultOf(v.result).shell.ExitNote, term.Inline))
+	return strings.TrimSpace(term.Sanitize(resultOf(v.result).Shell.ExitNote, term.Inline))
 }
 
 // timeout is the timeout of a call that asked for one: the one that
@@ -747,7 +724,7 @@ func (v toolView) timeout() time.Duration {
 		return 0
 	}
 	if v.result != nil {
-		if ms := resultOf(v.result).shell.TimeoutMs; ms > 0 {
+		if ms := resultOf(v.result).Shell.TimeoutMs; ms > 0 {
 			return time.Duration(ms) * time.Millisecond
 		}
 	}
@@ -778,8 +755,8 @@ func (v toolView) shellNotes(out string, c RenderCtx) (string, []sline) {
 	if v.name != "Bash" || v.result == nil {
 		return out, nil
 	}
-	sd := resultOf(v.result).shell
-	if !sd.present() {
+	sd := resultOf(v.result).Shell
+	if !sd.Present() {
 		return out, nil
 	}
 	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")

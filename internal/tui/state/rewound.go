@@ -45,5 +45,6 @@ func reduceRewound(s *Session, e Event) Change {
 		return Change{}
 	}
 	s.nextRev()
+	s.resetJournal() // items went away: readers start over
 	return Change{Session: true, Turns: true}
 }

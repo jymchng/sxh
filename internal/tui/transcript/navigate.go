@@ -424,13 +424,13 @@ func (m *Model) WantFullOutputs(s *state.Session) []FullOutputRequest {
 			return
 		}
 		d := resultOf(res)
-		if !d.truncated || d.artifactID == "" {
+		if !d.Truncated || d.ArtifactID == "" {
 			return
 		}
 		if ts := s.Tool(callID); ts != nil && ts.FullState != state.FullNone {
 			return
 		}
-		out = append(out, FullOutputRequest{CallID: callID, ArtifactID: d.artifactID, Size: d.fullSize})
+		out = append(out, FullOutputRequest{CallID: callID, ArtifactID: d.ArtifactID, Size: d.FullSize})
 	}
 	for _, k := range m.visible {
 		i, ok := m.index[k]
