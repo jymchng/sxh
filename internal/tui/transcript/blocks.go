@@ -34,6 +34,7 @@ type checkpoint struct {
 
 // rebuild recomputes the whole block list from the session.
 func (m *Model) rebuild() {
+	m.rebuilds++
 	m.built = true
 	m.all = m.all[:0]
 	m.cps = m.cps[:0]
@@ -91,7 +92,7 @@ func (m *Model) persisted(items []*state.Item, turnID string) bool {
 // update brings the block list up to date with the changes in the
 // session's journal since the last build. It rebuilds everything when
 // it cannot tell what changed.
-func (m *Model) update() {
+func (m *Model) update(newThought bool) {
 	s := m.s
 	entries, next, ok := s.Journal(m.jpos)
 	if !ok || m.lead || len(m.cps) == 0 {
@@ -106,14 +107,15 @@ func (m *Model) update() {
 	}
 	last := len(m.cps) - 1
 	tail := len(m.cps) // first segment derived again to the end
-	if aid != "" || aid != m.activeID {
+	if aid != m.activeID || newThought {
 		// The running turn is in the last segment (no segment starts
-		// after its first item), and so is the live stream at the end.
+		// after its first item), and so are the live stream at the end
+		// and the observed reasoning that follows its latest item.
 		tail = last
-	}
-	for _, id := range [...]string{aid, m.activeID} {
-		if f, ok := m.turnFirst[id]; ok && id != "" {
-			tail = min(tail, m.segOf(f))
+		for _, id := range [...]string{aid, m.activeID} {
+			if f, ok := m.turnFirst[id]; ok && id != "" {
+				tail = min(tail, m.segOf(f))
+			}
 		}
 	}
 	// Pass 1: where the tail starts. An item added moves every item
@@ -385,6 +387,7 @@ func (m *Model) derive(items []*state.Item, from int, active *state.Turn, lead [
 // at the end (active: the running turn); lead blocks come first.
 func (m *Model) deriveRange(items []*state.Item, from, to int, active *state.Turn, lead []block) ([]block, []checkpoint) {
 	s := m.s
+	m.derived += to - from
 	end := to == len(items)
 	if !end {
 		active = nil
@@ -483,6 +486,11 @@ func (m *Model) deriveRange(items []*state.Item, from, to int, active *state.Tur
 		if active != nil && active.ID == it.TurnID {
 			pendingStream, streamed = true, true
 		}
+	}
+	if end && to > from && !streamed && maxLast < to {
+		// The end: what follows (the live stream of a turn with no item
+		// yet, new items) starts a segment.
+		cuts = append(cuts, cut{to, len(raw)})
 	}
 	if end {
 		flushStream()

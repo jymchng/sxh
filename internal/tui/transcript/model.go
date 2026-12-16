@@ -137,6 +137,9 @@ type Model struct {
 	sel      selection
 
 	renders int // block render calls (tests)
+	// rebuilds counts full rebuilds and derived the items derived into
+	// blocks (cost guards, PERF-TUI-12).
+	rebuilds, derived int
 
 	stream *streamCache // incremental render of the live stream (stream.go)
 
@@ -242,7 +245,7 @@ func (m *Model) Sync(s *state.Session, ch state.Change) {
 		m.rebuild()
 	case structural || s.JournalPos() != m.jpos:
 		// Only what the journal names (PERF-TUI-11, -12).
-		m.update()
+		m.update(newThought)
 	}
 	if changed || structural {
 		m.search.dirty = true

@@ -178,10 +178,15 @@ func hookBenchIdle(t *testing.T, n int) (*Model, daemonlink.EventsMsg) {
 // 5,000-item session (PRD-01 §3).
 const hookBudget = 50 * time.Microsecond
 
+// hookGrowthFloor: below it a hook's cost is not checked for growth (the
+// CPU clock counts microseconds; a scan of the 5,000 items' pointers
+// alone takes 15-20 µs).
+const hookGrowthFloor = 5 * time.Microsecond
+
 // hookCPU is the least CPU time per call of run over a few rounds: the
 // machine's load only ever adds to it.
 func hookCPU(run func()) time.Duration {
-	const calls, rounds = 40, 7
+	const calls, rounds = 200, 7
 	best := time.Duration(1<<63 - 1)
 	for r := 0; r < rounds; r++ {
 		c0 := cpuNow()
@@ -204,11 +209,12 @@ func hookCPU(run func()) time.Duration {
 // the session fails here; anything that looks at items is a change hook
 // over the changed ids (the change's typed events, PERF-TUI-11).
 //
-// The CPU check compares the least time of several rounds at 5,000 items
-// with the same at 100 items, measured back to back: a hook fails when it
-// is over the budget and more than eight times its small-session cost (a
-// scan of 5,000 items is fifty times a scan of 100), so the machine's
-// load, which slows both alike, does not fail it.
+// The CPU check takes the least time of several rounds (the machine's
+// load only adds to it) at 5,000 items and at 100, back to back: a hook
+// fails over the budget, or when its cost at 5,000 items is above 5 µs
+// and eight times its cost at 100 (a scan of 5,000 items is fifty times
+// a scan of 100; checked to fail on a hook that only walks the item
+// pointers: 15-19 µs against 0.15 µs).
 func TestHookCost(t *testing.T) {
 	for _, idle := range []bool{false, true} {
 		bench := hookBench
@@ -272,9 +278,12 @@ func hookCostCheck(t *testing.T, small *Model, sd daemonlink.EventsMsg, big *Mod
 		}
 		cs := hookCPU(func() { s.run(small, sd) })
 		cb := hookCPU(func() { s.run(big, bd) })
-		if cb > hookBudget && cb > 8*max(cs, time.Microsecond) {
-			t.Errorf("%s: %v CPU per call at 5,000 items (budget %v), %v at 100: it grows with the session", s.name, cb, hookBudget, cs)
-		} else if testing.Verbose() {
+		switch {
+		case cb > hookGrowthFloor && cb > 8*max(cs, 250*time.Nanosecond):
+			t.Errorf("%s: %v CPU per call at 5,000 items, %v at 100: it grows with the session", s.name, cb, cs)
+		case cb > hookBudget:
+			t.Errorf("%s: %v CPU per call at 5,000 items, budget %v", s.name, cb, hookBudget)
+		case testing.Verbose():
 			t.Logf("%s: %v CPU per call at 5,000 items, %v at 100", s.name, cb, cs)
 		}
 	}
