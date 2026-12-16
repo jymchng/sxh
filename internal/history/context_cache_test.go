@@ -19,9 +19,10 @@ import (
 // new, after turns, after a configuration change, after a settings
 // change, after a rewind, and after edits outside the session with no
 // session change in between (an instructions file edited, created and
-// removed, a skill added), which count at the very next call; then
-// after a compaction, a turn after it, and in a fork (PERF-DMN-10, -12:
-// the session's mapped history kept in memory is dropped too).
+// removed, a skill added, a project MCP server added), which count at
+// the very next call; then after a compaction, a turn after it, and in
+// a fork (PERF-DMN-10, -12: the session's mapped history kept in memory
+// is dropped too).
 func TestContextCachedEqualsFresh(t *testing.T) {
 	e := setup(t, daemontest.Options{})
 	raw := func() string {
@@ -98,6 +99,10 @@ func TestContextCachedEqualsFresh(t *testing.T) {
 	write(filepath.Join(e.ws, ".claude", "skills", "deploy", "SKILL.md"),
 		"---\nname: deploy\ndescription: Deploy the service to the staging cluster and check its health.\n---\n\nRun make deploy.\n")
 	cur = check("skill added")
+	// A project MCP server (waiting for the user's approval: not
+	// started, but part of the workspace's extensions view).
+	write(filepath.Join(e.ws, ".mcp.json"), `{"mcpServers": {"notes": {"command": "notes-server", "args": ["--stdio"]}}}`)
+	cur = check("MCP server added")
 
 	// A settings file: the settings poll picks it up within a second or
 	// two; then the cached answer equals a fresh one.
