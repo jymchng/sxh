@@ -7,9 +7,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/domain"
@@ -54,6 +56,19 @@ type requestState struct {
 	lastID   string          // id of the last api-request
 	last     []string        // its message hashes
 	snapshot string          // hash of the last prompt_snapshot attachment
+
+	// What the hashes were made of (PERF-DMN-14): the last request's
+	// messages, and its system texts and tools with their shape hash. A
+	// message equal to the one at the same place in the last request
+	// has the same hash (the hash of a message depends only on it and
+	// the tool calls before it), so only the messages after the shared
+	// prefix are hashed.
+	msgs      []providers.Message
+	system    []string
+	tools     []providers.ToolDef
+	shapeHash string
+	// snapTexts are the system texts rs.snapshot is the hash of.
+	snapTexts []string
 }
 
 // canonical is v as JSON with sorted keys, the text the hashes are made
@@ -159,11 +174,18 @@ func (m *Module) afterModel(ctx context.Context, cs *agent.CallState, _ *agent.M
 	ctx = context.WithoutCancel(ctx)
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	// The rows the request was built from go first.
-	if err := m.syncLocked(ctx, cs.SessionID, nil); err != nil {
-		return
-	}
-	st, err := m.loadState(ctx, cs.SessionID)
+	m.withViews(func(v *view) {
+		// The rows the request was built from go first.
+		if err := m.syncPass(ctx, v, cs.SessionID, nil, true); err != nil {
+			return
+		}
+		m.recordRequest(ctx, v, cs)
+	})
+}
+
+// recordRequest writes the request records of a model call.
+func (m *Module) recordRequest(ctx context.Context, v *view, cs *agent.CallState) {
+	st, err := m.loadStateIn(ctx, v, cs.SessionID)
 	if err != nil || !st.known {
 		return
 	}
@@ -171,10 +193,10 @@ func (m *Module) afterModel(ctx context.Context, cs *agent.CallState, _ *agent.M
 	if err != nil {
 		return
 	}
-	rs := m.requests[cs.SessionID]
+	rs := v.requests[cs.SessionID]
 	if rs == nil {
 		rs = &requestState{shapes: map[string]bool{}, blobs: map[string]bool{}}
-		m.requests[cs.SessionID] = rs
+		v.requests[cs.SessionID] = rs
 	}
 	req := cs.Request
 	sub := sess.Kind == session.KindSubagent
@@ -211,10 +233,15 @@ func (m *Module) afterModel(ctx context.Context, cs *agent.CallState, _ *agent.M
 
 	// The recorded system prompt, when it is new.
 	if m.app.SystemPromptSnapshotOn(ctx, sess) {
-		if h := hashOf(texts); h != rs.snapshot {
+		// The same texts as last time keep their hash (PERF-DMN-14).
+		h := rs.snapshot
+		if v.ref || h == "" || !slices.Equal(rs.snapTexts, texts) {
+			h, rs.snapTexts = hashOf(texts), texts
+		}
+		if h != rs.snapshot {
 			rs.snapshot = h
 			w := &factWriter{m: m, ctx: ctx, sess: sess, st: &st, enc: enc, sub: sub,
-				rc: rowContext{sessionID: rootID, cwd: sess.WorkspacePath, branch: gitBranch(sess.WorkspacePath), side: sub}}
+				rc: rowContext{sessionID: rootID, cwd: sess.WorkspacePath, branch: m.gitBranch(sess.WorkspacePath), side: sub}}
 			if sub {
 				w.rc.agentID = sess.ID
 			}
@@ -228,16 +255,23 @@ func (m *Module) afterModel(ctx context.Context, cs *agent.CallState, _ *agent.M
 		record(route)
 	}
 
-	tools := make([]map[string]any, 0, len(req.Tools))
-	for _, t := range req.Tools {
-		schema := t.InputSchema
-		if len(schema) == 0 || !json.Valid(schema) {
-			schema = json.RawMessage("{}")
+	var shape map[string]any
+	shapeHash := ""
+	if !v.ref && rs.shapeHash != "" && slices.Equal(rs.system, texts) && sameTools(rs.tools, req.Tools) {
+		shapeHash = rs.shapeHash // the same system prompt and tools
+	} else {
+		tools := make([]map[string]any, 0, len(req.Tools))
+		for _, t := range req.Tools {
+			schema := t.InputSchema
+			if len(schema) == 0 || !json.Valid(schema) {
+				schema = json.RawMessage("{}")
+			}
+			tools = append(tools, map[string]any{"name": t.Name, "description": t.Description, "input_schema": schema})
 		}
-		tools = append(tools, map[string]any{"name": t.Name, "description": t.Description, "input_schema": schema})
+		shape = map[string]any{"system": system, "tools": tools}
+		shapeHash = hashOf(shape)
+		rs.system, rs.tools, rs.shapeHash = texts, slices.Clone(req.Tools), shapeHash
 	}
-	shape := map[string]any{"system": system, "tools": tools}
-	shapeHash := hashOf(shape)
 	if !rs.shapes[shapeHash] {
 		rs.shapes[shapeHash] = true
 		record(map[string]any{"type": "api-request-shape", "shapeHash": shapeHash, "timestamp": now, "version": version.String(), "shape": shape})
@@ -250,18 +284,30 @@ func (m *Module) afterModel(ctx context.Context, cs *agent.CallState, _ *agent.M
 	}
 	called := map[string]string{}
 	toolName := func(callID string) string { return called[callID] }
+	// The messages the last request had at the same places keep their
+	// hashes.
+	same := 0
+	if !v.ref {
+		for same < len(req.Messages) && same < len(rs.msgs) && same < len(rs.last) && sameMessage(req.Messages[same], rs.msgs[same]) {
+			same++
+		}
+	}
 	for i, msg := range req.Messages {
 		for _, b := range msg.Blocks {
 			if u, ok := b.(providers.ToolUseBlock); ok {
 				called[u.CallID] = u.Name
 			}
 		}
-		wm := wireMessage(msg, toolName)
-		h := hashOf(wm)
-		hashes = append(hashes, h)
-		if !rs.blobs[h] {
-			rs.blobs[h] = true
-			record(map[string]any{"type": "api-request-blob", "hash": h, "message": wm})
+		if i < same {
+			hashes = append(hashes, rs.last[i])
+		} else {
+			wm := wireMessage(msg, toolName)
+			h := hashOf(wm)
+			hashes = append(hashes, h)
+			if !rs.blobs[h] {
+				rs.blobs[h] = true
+				record(map[string]any{"type": "api-request-blob", "hash": h, "message": wm})
+			}
 		}
 		for j, b := range msg.Blocks {
 			if t, ok := b.(providers.TextBlock); ok && t.CacheBreakpoint && req.Cache.On {
@@ -299,7 +345,7 @@ func (m *Module) afterModel(ctx context.Context, cs *agent.CallState, _ *agent.M
 		"type": "api-request", "id": id, "timestamp": now, "version": version.String(), "querySource": source,
 		"shapeHash": shapeHash, "params": params, "thread": map[string]any{"type": "none"},
 		"keep": keep, "tail": hashes[keep:], "cacheControl": cacheControl,
-		"requestDigest": hashOf(map[string]any{"shapeHash": shapeHash, "params": params, "messages": hashes}),
+		"requestDigest": requestDigest(shapeHash, params, hashes, v.ref),
 	}
 	if cacheControl == nil {
 		rec["cacheControl"] = []any{}
@@ -309,6 +355,22 @@ func (m *Module) afterModel(ctx context.Context, cs *agent.CallState, _ *agent.M
 	}
 	record(rec)
 	rs.lastID, rs.last = id, hashes
+	if !v.ref {
+		// Copies: the messages the next request is compared with must
+		// not change with the caller's.
+		msgs := rs.msgs[:same] // ours: the rest is not needed any more
+		for _, msg := range req.Messages[same:] {
+			msg.Blocks = slices.Clone(msg.Blocks)
+			for i, b := range msg.Blocks {
+				if r, ok := b.(providers.ToolResultBlock); ok {
+					r.Parts = slices.Clone(r.Parts)
+					msg.Blocks[i] = r
+				}
+			}
+			msgs = append(msgs, msg)
+		}
+		rs.msgs = msgs
+	}
 
 	if buf.Len() == 0 {
 		return
@@ -321,7 +383,90 @@ func (m *Module) afterModel(ctx context.Context, cs *agent.CallState, _ *agent.M
 		}
 		return
 	}
-	if err := m.saveState(ctx, cs.SessionID, st); err != nil {
+	if err := m.saveStateIn(ctx, v, cs.SessionID, st); err != nil {
 		m.log.Warn("homestore: request records", "session", cs.SessionID, "err", err)
 	}
+}
+
+// requestDigest is the requestDigest of an api-request: the hash of
+// {shapeHash, params, messages}. It is written out as canonical would
+// write it (keys in order, no spaces), without encoding and decoding
+// the message hashes again; full: the reference computation.
+func requestDigest(shapeHash string, params map[string]any, hashes []string, full bool) string {
+	if full {
+		return hashOf(map[string]any{"shapeHash": shapeHash, "params": params, "messages": hashes})
+	}
+	var b bytes.Buffer
+	b.Grow(len(hashes)*67 + 160)
+	b.WriteString(`{"messages":[`)
+	for i, h := range hashes {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		// (A hash is hex: JSON quotes it as it is.)
+		b.WriteByte('"')
+		b.WriteString(h)
+		b.WriteByte('"')
+	}
+	b.WriteString(`],"params":`)
+	b.Write(canonical(params))
+	b.WriteString(`,"shapeHash":`)
+	sb, _ := marshalNoEscape(shapeHash)
+	b.Write(sb)
+	b.WriteByte('}')
+	sum := sha256.Sum256(b.Bytes())
+	return hex.EncodeToString(sum[:])
+}
+
+// sameMessage reports whether two messages go to the model the same way
+// (wireMessage): same role and the same blocks.
+func sameMessage(a, b providers.Message) bool {
+	if a.Role != b.Role || len(a.Blocks) != len(b.Blocks) {
+		return false
+	}
+	for i := range a.Blocks {
+		switch x := a.Blocks[i].(type) {
+		case providers.TextBlock:
+			y, ok := b.Blocks[i].(providers.TextBlock)
+			if !ok || x.Text != y.Text {
+				return false
+			}
+		case providers.ImageBlock:
+			y, ok := b.Blocks[i].(providers.ImageBlock)
+			if !ok || x != y {
+				return false
+			}
+		case providers.ToolUseBlock:
+			y, ok := b.Blocks[i].(providers.ToolUseBlock)
+			if !ok || x.CallID != y.CallID || x.Name != y.Name || !bytes.Equal(x.Input, y.Input) {
+				return false
+			}
+		case providers.ToolResultBlock:
+			y, ok := b.Blocks[i].(providers.ToolResultBlock)
+			if !ok || x.CallID != y.CallID || x.Content != y.Content || x.IsError != y.IsError || !slices.Equal(x.Parts, y.Parts) {
+				return false
+			}
+		default:
+			// Not written (wireMessage leaves it out): only its kind
+			// counts.
+			if fmt.Sprintf("%T", a.Blocks[i]) != fmt.Sprintf("%T", b.Blocks[i]) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// sameTools reports whether two tool lists have the same shape (name,
+// description, input schema).
+func sameTools(a, b []providers.ToolDef) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i].Name != b[i].Name || a[i].Description != b[i].Description || !bytes.Equal(a[i].InputSchema, b[i].InputSchema) {
+			return false
+		}
+	}
+	return true
 }

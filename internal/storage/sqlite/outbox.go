@@ -91,20 +91,21 @@ func (s *OutboxStore) Pending(ctx context.Context, sessionID string, afterSeq in
 }
 
 // MarkDelivered records successful live delivery of the entries of
-// eventIDs (one transaction, one statement per entry).
+// eventIDs (one transaction, one statement per entry). A delivered entry
+// is removed (PERF-DMN-16: delivered rows were never read again and
+// grew without bound); Stats counts the events without an entry.
 func (s *OutboxStore) MarkDelivered(ctx context.Context, eventIDs []string, at time.Time) error {
 	if len(eventIDs) == 0 {
 		return nil
 	}
 	return s.db.WithTx(ctx, func(tx *Tx) error {
-		stmt, err := tx.PrepareContext(ctx,
-			`UPDATE outbox SET status='delivered', delivered_at=?, attempts=attempts+1 WHERE event_id=? AND status IN ('pending','delivering')`)
+		stmt, err := tx.PrepareContext(ctx, `DELETE FROM outbox WHERE event_id=? AND status IN ('pending','delivering')`)
 		if err != nil {
 			return err
 		}
 		defer stmt.Close()
 		for _, id := range eventIDs {
-			if _, err := stmt.ExecContext(ctx, nano(at), id); err != nil {
+			if _, err := stmt.ExecContext(ctx, id); err != nil {
 				return err
 			}
 		}
@@ -169,5 +170,17 @@ func (s *OutboxStore) Stats(ctx context.Context) (outbox.Stats, error) {
 			st.Dead = n
 		}
 	}
-	return st, rows.Err()
+	if err := rows.Err(); err != nil {
+		return st, err
+	}
+	// Every event is enqueued with one entry, removed when delivered.
+	var gone int64
+	if err := s.db.inner.QueryRowContext(ctx,
+		`SELECT (SELECT COUNT(*) FROM events) - (SELECT COUNT(*) FROM outbox)`).Scan(&gone); err != nil {
+		return st, fmt.Errorf("sqlite: outbox delivered count: %w", err)
+	}
+	if gone > 0 {
+		st.Delivered += gone
+	}
+	return st, nil
 }

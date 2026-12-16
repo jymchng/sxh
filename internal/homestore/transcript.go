@@ -15,6 +15,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/domain/conversation"
+	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/permission"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/providers"
@@ -23,6 +24,7 @@ import (
 	"github.com/sxh-io/sxh/internal/toolnames"
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/version"
+	"github.com/sxh-io/sxh/internal/workspace/facts"
 )
 
 // Row is one line of a transcript file. Conversation rows (type user,
@@ -483,34 +485,6 @@ func (m *Module) storedToolName(ctx context.Context, sessionID, callID string) s
 	return name.String
 }
 
-func (m *Module) loadState(ctx context.Context, sessionID string) (transcriptState, error) {
-	var st transcriptState
-	var facts string
-	err := m.db.QueryRowContext(ctx, `SELECT path, project, item_seq, title, mode, facts FROM home_transcripts WHERE session_id=?`, sessionID).
-		Scan(&st.path, &st.project, &st.seq, &st.title, &st.mode, &facts)
-	if errors.Is(err, sql.ErrNoRows) {
-		return st, nil
-	}
-	st.known = err == nil
-	if err == nil {
-		_ = json.Unmarshal([]byte(facts), &st.facts)
-	}
-	return st, err
-}
-
-func (m *Module) saveState(ctx context.Context, sessionID string, st transcriptState) error {
-	facts, err := json.Marshal(st.facts)
-	if err != nil {
-		return err
-	}
-	_, err = m.db.ExecContext(ctx, `
-		INSERT INTO home_transcripts (session_id, path, project, item_seq, title, mode, facts, updated_at) VALUES (?,?,?,?,?,?,?,?)
-		ON CONFLICT(session_id) DO UPDATE SET path=excluded.path, project=excluded.project, item_seq=excluded.item_seq,
-			title=excluded.title, mode=excluded.mode, facts=excluded.facts, updated_at=excluded.updated_at`,
-		sessionID, st.path, st.project, st.seq, st.title, st.mode, string(facts), m.now().UnixMilli())
-	return err
-}
-
 // rootOf walks from a subagent session up to the session a user owns
 // (the first ancestor that is not a subagent).
 func (m *Module) rootOf(ctx context.Context, sess *session.Session) *session.Session {
@@ -531,16 +505,20 @@ func (m *Module) rootOf(ctx context.Context, sess *session.Session) *session.Ses
 // session had when its file was first written, so the file stays where
 // it is when the session moves into a worktree.
 func (m *Module) place(ctx context.Context, sess *session.Session) (path, project string) {
+	return m.placeIn(ctx, m.view, sess)
+}
+
+func (m *Module) placeIn(ctx context.Context, v *view, sess *session.Session) (path, project string) {
 	if sess.Kind != session.KindSubagent {
 		// CLAUDE_CODE_PROJECT_DIR_NAME in the session's environment
 		// names the folder (owner decision OWN-039).
 		dir := m.layout.ProjectNamed(sess.WorkspacePath, m.app.ProjectDirName(ctx, sess))
-		return filepath.Join(dir, sess.ID+".jsonl"), sess.WorkspacePath
+		return filepath.Join(dir, sess.ID+".jsonl") + v.suffix, sess.WorkspacePath
 	}
 	root := m.rootOf(ctx, sess)
 	project = root.WorkspacePath
 	dir := ""
-	if st, err := m.loadState(ctx, root.ID); err == nil && st.known && st.project != "" {
+	if st, err := m.loadStateIn(ctx, v, root.ID); err == nil && st.known && st.project != "" {
 		project = st.project
 		if strings.HasPrefix(st.path, m.layout.Projects()+string(filepath.Separator)) {
 			dir = filepath.Dir(st.path) // beside the root's transcript
@@ -549,7 +527,7 @@ func (m *Module) place(ctx context.Context, sess *session.Session) (path, projec
 	if dir == "" {
 		dir = m.layout.ProjectNamed(project, m.app.ProjectDirName(ctx, root))
 	}
-	return filepath.Join(dir, root.ID, sxhhome.SubagentsDir, "agent-"+sess.ID+".jsonl"), project
+	return filepath.Join(dir, root.ID, sxhhome.SubagentsDir, "agent-"+sess.ID+".jsonl") + v.suffix, project
 }
 
 // endedTurn is a turn of the session that just ended.
@@ -575,17 +553,47 @@ func (m *Module) syncSession(ctx context.Context, sessionID string, ended *ended
 }
 
 func (m *Module) syncLocked(ctx context.Context, sessionID string, ended *endedTurn) error {
-	return m.syncPass(ctx, sessionID, ended, true)
+	var err error
+	m.withViews(func(v *view) {
+		if e := m.syncPass(ctx, v, sessionID, ended, true); v == m.view {
+			err = e
+		}
+	})
+	return err
 }
+
+// withViews runs f for every view: the daemon's alone, or, in the golden
+// test, the daemon's and the reference while no write runs, so that both
+// read the same rows.
+func (m *Module) withViews(f func(v *view)) {
+	if m.shadow == nil {
+		f(m.view)
+		return
+	}
+	m.hold(func() {
+		at := m.now()
+		m.frozen.Store(&at)
+		defer m.frozen.Store(nil)
+		f(m.view)
+		f(m.shadow)
+	})
+}
+
+// factEventTypes are the event types fact rows are written from
+// (factEvents).
+var factEventTypes = []string{event.TurnQueued, event.TurnStarted, event.TurnQueuedDelivered, event.TurnCancelled, event.InstructionsLoaded}
 
 // syncPass is one pass of syncLocked; retry: the pass may be made again
 // once, when the file went away while it ran.
-func (m *Module) syncPass(ctx context.Context, sessionID string, ended *endedTurn, retry bool) error {
+func (m *Module) syncPass(ctx context.Context, v *view, sessionID string, ended *endedTurn, retry bool) error {
 	sess, err := m.app.SessionGet(ctx, sessionID)
 	if err != nil {
 		return nil // deleted meanwhile
 	}
-	st, err := m.loadState(ctx, sessionID)
+	// What was written for the session, read before the database is:
+	// a row written after this has raised the marks again.
+	marks := m.marksOf(v, sessionID)
+	st, err := m.loadStateIn(ctx, v, sessionID)
 	if err != nil {
 		return err
 	}
@@ -595,7 +603,7 @@ func (m *Module) syncPass(ctx context.Context, sessionID string, ended *endedTur
 		st = transcriptState{}
 	}
 	if !st.known {
-		st.path, st.project = m.place(ctx, sess)
+		st.path, st.project = m.placeIn(ctx, v, sess)
 	}
 	fresh := false
 	if _, err := os.Stat(st.path); err != nil {
@@ -605,13 +613,18 @@ func (m *Module) syncPass(ctx context.Context, sessionID string, ended *endedTur
 		fresh = true
 		// The request records went with the file: the next request is
 		// recorded in full.
-		delete(m.requests, sessionID)
-		delete(m.eventMark, sessionID)
+		delete(v.requests, sessionID)
+		delete(v.eventMark, sessionID)
+		delete(v.seen, sessionID)
 	}
-	rc := rowContext{sessionID: sess.ID, cwd: sess.WorkspacePath, model: sess.Config[application.ConfigModel], branch: gitBranch(sess.WorkspacePath)}
+	seen := v.seenOf(sessionID)
+	rc := rowContext{sessionID: sess.ID, cwd: sess.WorkspacePath, model: sess.Config[application.ConfigModel], branch: m.gitBranch(sess.WorkspacePath)}
 	names := map[string]string{} // call ID -> tool name, of the calls written in this pass
 	rc.toolName = func(callID string) string {
 		if n, ok := names[callID]; ok {
+			return n
+		}
+		if n, ok := seen.calls[callID]; ok && !v.ref {
 			return n
 		}
 		return m.storedToolName(ctx, sessionID, callID)
@@ -642,11 +655,15 @@ func (m *Module) syncPass(ctx context.Context, sessionID string, ended *endedTur
 		rc.side, rc.agentID = true, sess.ID
 		rc.sessionID = m.rootOf(ctx, sess).ID
 	}
-	if rs := m.requests[sessionID]; rs != nil {
+	if rs := v.requests[sessionID]; rs != nil {
 		rc.requestRef = rs.lastID
 	}
 	// The file versions first, so that the file-history rows name them.
-	m.linkFileHistory(ctx, sess)
+	if v.ref || !seen.snapsRead || seen.snapEpoch != marks.Epoch || seen.snaps != marks.Snapshots {
+		if m.linkFileHistory(ctx, sess) {
+			seen.snapsRead, seen.snapEpoch, seen.snaps = true, marks.Epoch, marks.Snapshots
+		}
+	}
 
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
@@ -663,52 +680,73 @@ func (m *Module) syncPass(ctx context.Context, sessionID string, ended *endedTur
 	// The events not looked at yet. Most have no row, so how far the
 	// events were read is kept in memory (eventMark) and the state names
 	// the last event that had one: a session's events are not read
-	// again on every pass.
+	// again on every pass. They are not read at all when no event with
+	// a row was written since (the write marks).
 	var events []factEvent
 	var latest int64
 	if !sub {
-		latest = m.latestEvent(ctx, sessionID)
-		events = m.factEvents(ctx, sessionID, max(st.facts.EventSeq, m.eventMark[sessionID]), latest)
+		from := max(st.facts.EventSeq, v.eventMark[sessionID])
+		written, epoch := int64(0), uint64(0)
+		if !v.ref && m.hasMarks {
+			written, epoch = m.marks.EventOf(sessionID, factEventTypes...)
+		}
+		if v.ref || !seen.eventsRead || seen.eventEpoch != epoch || written > from {
+			latest = m.latestEvent(ctx, sessionID)
+			events = m.factEvents(ctx, sessionID, from, latest)
+			seen.eventsRead, seen.eventEpoch = true, epoch
+		}
 	}
 	wrote := false
-	var prev *string // the item before the one being written
-	const page = 500
-	for {
-		items, err := m.app.ConversationList(ctx, sessionID, st.seq, page)
-		if err != nil {
-			return err
-		}
-		if len(items) == 0 {
-			break
-		}
-		if prev == nil {
-			prev = m.parentOf(ctx, sessionID, items[0].Seq)
-		}
-		for _, it := range items {
-			for len(events) > 0 && !events[0].at.After(it.CreatedAt) {
-				w.event(events[0])
-				events = events[1:]
-			}
-			if it.Type == conversation.ToolCall {
-				var call struct {
-					CallID string `json:"call_id"`
-					Name   string `json:"name"`
-				}
-				if json.Unmarshal(it.Content, &call) == nil && call.CallID != "" {
-					names[call.CallID] = call.Name
-				}
-			}
-			if err := w.item(it, prev); err != nil {
+	// The items not written yet: listed when one was written since the
+	// last list, or the conversation changed otherwise (a rewind).
+	if v.ref || !seen.itemsRead || seen.itemEpoch != marks.Epoch || seen.itemHist != marks.History || marks.Item > st.seq {
+		var prev *string // the item before the one being written
+		const page = 500
+		for {
+			items, err := m.app.ConversationList(ctx, sessionID, st.seq, page)
+			if err != nil {
 				return err
 			}
-			id := it.ID
-			prev = &id
-			st.seq = it.Seq
-			wrote = true
+			if len(items) == 0 {
+				break
+			}
+			if prev == nil {
+				if !v.ref && seen.parentOK && seen.parentHist == marks.History && st.facts.LastItem != "" && !fresh {
+					// No item changed since the last one was written:
+					// it is still the newest item before these.
+					last := st.facts.LastItem
+					prev = &last
+				} else {
+					prev = m.parentOf(ctx, sessionID, items[0].Seq)
+				}
+			}
+			for _, it := range items {
+				for len(events) > 0 && !events[0].at.After(it.CreatedAt) {
+					w.event(events[0])
+					events = events[1:]
+				}
+				if it.Type == conversation.ToolCall {
+					var call struct {
+						CallID string `json:"call_id"`
+						Name   string `json:"name"`
+					}
+					if json.Unmarshal(it.Content, &call) == nil && call.CallID != "" {
+						names[call.CallID] = call.Name
+					}
+				}
+				if err := w.item(it, prev); err != nil {
+					return err
+				}
+				id := it.ID
+				prev = &id
+				st.seq = it.Seq
+				wrote = true
+			}
+			if len(items) < page {
+				break
+			}
 		}
-		if len(items) < page {
-			break
-		}
+		seen.itemsRead, seen.itemEpoch, seen.itemHist = true, marks.Epoch, marks.History
 	}
 	for _, ev := range events {
 		w.event(ev)
@@ -726,7 +764,7 @@ func (m *Module) syncPass(ctx context.Context, sessionID string, ended *endedTur
 		w.sessionFacts(mode, idle || (fresh && wrote))
 	}
 	if buf.Len() == 0 && st.known {
-		m.readEvents(sessionID, latest)
+		m.readEvents(v, sessionID, latest)
 		return nil
 	}
 	if buf.Len() > 0 {
@@ -738,7 +776,7 @@ func (m *Module) syncPass(ctx context.Context, sessionID string, ended *endedTur
 			if !fresh && errors.Is(err, fs.ErrNotExist) && retry {
 				// Removed since this pass looked: the file is written
 				// again from the start.
-				return m.syncPass(ctx, sessionID, ended, false)
+				return m.syncPass(ctx, v, sessionID, ended, false)
 			}
 			return err
 		}
@@ -746,17 +784,28 @@ func (m *Module) syncPass(ctx context.Context, sessionID string, ended *endedTur
 	if sub {
 		m.writeSubagentMeta(ctx, sess, st.path)
 	}
-	if err := m.saveState(ctx, sessionID, st); err != nil {
+	if err := m.saveStateIn(ctx, v, sessionID, st); err != nil {
 		return err
 	}
-	m.readEvents(sessionID, latest)
+	if wrote {
+		// The last item written is the parent of the next one until an
+		// item changes.
+		seen.parentOK, seen.parentHist = true, marks.History
+	}
+	for id, name := range names {
+		if seen.calls == nil || len(seen.calls) >= maxSeenCalls {
+			seen.calls = map[string]string{}
+		}
+		seen.calls[id] = name
+	}
+	m.readEvents(v, sessionID, latest)
 	return nil
 }
 
 // readEvents records that the session's events were read up to seq.
-func (m *Module) readEvents(sessionID string, seq int64) {
-	if seq > m.eventMark[sessionID] {
-		m.eventMark[sessionID] = seq
+func (m *Module) readEvents(v *view, sessionID string, seq int64) {
+	if seq > v.eventMark[sessionID] {
+		v.eventMark[sessionID] = seq
 	}
 }
 
@@ -876,15 +925,21 @@ func (m *Module) writeSubagentMeta(ctx context.Context, sess *session.Session, t
 	}
 }
 
-// gitBranch reads the checked-out branch of the repository holding dir
-// from its HEAD file ("" when there is none or HEAD is detached).
-func gitBranch(dir string) string {
+// gitBranch is the checked-out branch of the repository holding dir,
+// read through the workspace fact cache (PERF-DMN-15): the walk up to
+// the repository and its HEAD file are answered from memory until one of
+// them changes.
+func (m *Module) gitBranch(dir string) string { return gitBranchIn(facts.Cached, dir) }
+
+// gitBranchIn reads the checked-out branch of the repository holding
+// dir from its HEAD file ("" when there is none or HEAD is detached).
+func gitBranchIn(fsys facts.FS, dir string) string {
 	for i := 0; i < 64; i++ {
 		git := filepath.Join(dir, ".git")
-		if fi, err := os.Stat(git); err == nil {
+		if fi, err := fsys.Stat(git); err == nil {
 			if !fi.IsDir() {
 				// A worktree: ".git" is a file naming the real directory.
-				b, err := os.ReadFile(git)
+				b, err := fsys.ReadFile(git)
 				if err != nil {
 					return ""
 				}
@@ -893,7 +948,7 @@ func gitBranch(dir string) string {
 					git = filepath.Join(dir, git)
 				}
 			}
-			head, err := os.ReadFile(filepath.Join(git, "HEAD"))
+			head, err := fsys.ReadFile(filepath.Join(git, "HEAD"))
 			if err != nil {
 				return ""
 			}

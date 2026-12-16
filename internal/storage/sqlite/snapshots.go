@@ -62,6 +62,7 @@ func (SnapshotRepo) InsertTx(ctx context.Context, r Runner, s *FileSnapshot) err
 	if err != nil {
 		return fmt.Errorf("sqlite: insert file snapshot %s: %w", s.ID, err)
 	}
+	markSnapshot(r, s.SessionID)
 	return nil
 }
 

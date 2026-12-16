@@ -250,6 +250,7 @@ func (HistoryRepo) InsertCopyTx(ctx context.Context, r Runner, it *conversation.
 	if err != nil {
 		return fmt.Errorf("sqlite: copy item %s: %w", it.ID, err)
 	}
+	markItem(r, it.SessionID, it.Seq) // PERF-DMN-14 write marks (marks.go)
 	return nil
 }
 
