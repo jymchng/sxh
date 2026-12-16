@@ -131,7 +131,6 @@ func ids(list []*Item) []string {
 	return out
 }
 
-
 // TestActiveTurnCached: without a current turn, ActiveTurn finds the
 // newest running turn, and follows every status change.
 func TestActiveTurnCached(t *testing.T) {
