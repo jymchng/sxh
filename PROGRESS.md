@@ -4,6 +4,12 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-16 — OWN-070 performance study started
+
+- Owner: sxh "is feeling very laggy"; study the repository and write PRDs to greatly increase its performance (OWN-070).
+- In flight: four study agents (Opus 5.5; research agents), each measuring and writing docs/perf/research/<area>.md: `worktree-agent-perf-tui` (rendering, input latency, idle CPU), `-wire` (events, streaming, snapshots, round-trips), `-daemon` (SQLite, agent loop, hooks, extensions, watchers), `-startup` (launch, daemon boot, attach, resume, headless).
+- Next: the integration owner writes the PRDs in docs/perf/ from the merged findings.
+
 ## 2026-12-15 — v0.1.95 released (OWN-068, OWN-069)
 
 - main ci 49622595289 (e56bfe92) passed on its first attempt; tag v0.1.95; release run 49625709343 passed with 10 assets.
