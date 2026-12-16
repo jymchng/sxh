@@ -363,7 +363,7 @@ func applySessionFlags(ctx context.Context, link daemonlink.Link, caps daemonlin
 		// ask ("Session was started with bypass permissions, …"); the
 		// daemon is told so. A daemon that refuses the mode to this
 		// client leaves the session as it is.
-		if _, err := link.Attach(ctx, sid, daemonlink.RoleController); err == nil {
+		if err := daemonlink.AttachOnly(ctx, link, sid, daemonlink.RoleController); err == nil {
 			_, _ = link.Configure(ctx, sid, map[string]any{"permission_bypass_started": "true"})
 		}
 	}
@@ -375,7 +375,7 @@ func applySessionFlags(ctx context.Context, link daemonlink.Link, caps daemonlin
 		default:
 			// session.configure needs a controller attachment; the caller's
 			// own attach later replaces this one.
-			if _, err = link.Attach(ctx, sid, daemonlink.RoleController); err == nil {
+			if err = daemonlink.AttachOnly(ctx, link, sid, daemonlink.RoleController); err == nil {
 				_, err = link.Configure(ctx, sid, changes)
 			}
 		}
@@ -421,7 +421,7 @@ func applySessionFlags(ctx context.Context, link daemonlink.Link, caps daemonlin
 		var err error
 		if !caps.Gate(daemonlink.GateSessionConfigure) {
 			err = errors.New("needs daemon support (session.configure)")
-		} else if _, err = link.Attach(ctx, sid, daemonlink.RoleController); err == nil {
+		} else if err = daemonlink.AttachOnly(ctx, link, sid, daemonlink.RoleController); err == nil {
 			_, err = link.Configure(ctx, sid, map[string]any{"effort": o.effort})
 		}
 		if err != nil {
@@ -457,7 +457,7 @@ func applyAddDirs(ctx context.Context, link daemonlink.Link, caps daemonlink.Cap
 		fmt.Fprintln(os.Stderr, "sxh: warning: --add-dir ignored: needs daemon workspace_roots support (session.add_dir)")
 		return
 	}
-	if _, err := link.Attach(ctx, sid, daemonlink.RoleController); err != nil {
+	if err := daemonlink.AttachOnly(ctx, link, sid, daemonlink.RoleController); err != nil {
 		fmt.Fprintln(os.Stderr, "sxh: warning: --add-dir ignored:", err)
 		return
 	}
@@ -514,7 +514,7 @@ func runSetupHooks(ctx context.Context, link daemonlink.Link, caps daemonlink.Ca
 		fmt.Fprintln(errw, "sxh: --init and --maintenance need daemon support (feature setup_hooks)")
 		return exitError
 	}
-	if _, err := link.Attach(ctx, sid, daemonlink.RoleController); err != nil {
+	if err := daemonlink.AttachOnly(ctx, link, sid, daemonlink.RoleController); err != nil {
 		fmt.Fprintln(errw, "sxh: attach:", err)
 		return exitError
 	}

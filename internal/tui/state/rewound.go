@@ -19,6 +19,14 @@ func reduceRewound(s *Session, e Event) Change {
 	if e.Decode(&p) != nil || p.Mode == "code" {
 		return Change{}
 	}
+	// A page of older items fetched before the rewind may hold items it
+	// hides: it is fetched again (older.go).
+	s.histGen++
+	for id, it := range s.older {
+		if it.Seq > p.BoundarySeq {
+			delete(s.older, id)
+		}
+	}
 	kept := s.items[:0]
 	removed := false
 	for _, it := range s.items {

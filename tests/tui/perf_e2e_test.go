@@ -150,13 +150,35 @@ func perfOpen(t *testing.T, sz size, turns int) *perfRun {
 		cmd.Args = append([]string{"-f", "-tt", "-e", "trace=read,write", "-o", out, bin}, cmd.Args...)
 		cmd.Path = "/usr/bin/strace"
 	}
+	opened := time.Now()
 	term := harness.Open(t, harness.Options{Command: cmd, Cols: sz.cols, Rows: sz.rows, HardTimeout: 20 * time.Minute})
 	waitReady(term)
+	ready := time.Since(opened)
 	pid := tuiPID(t, bin, f.d.Socket)
 	if pid == 0 {
 		t.Fatal("sxh process not found")
 	}
+	// PERF-HIST-05: the resume of the session, to the first ready
+	// screen, and what the process holds then.
+	cpu, _ := procCPU(pid)
+	t.Logf("PERF resume %dx%d, %d turns: ready in %v, %v CPU, %s", sz.cols, sz.rows, turns,
+		ready.Round(time.Millisecond), cpu, procRSS(pid))
 	return &perfRun{t: t, f: f, term: term, pid: pid}
+}
+
+// procRSS is the resident and peak resident memory of a process.
+func procRSS(pid int) string {
+	b, err := os.ReadFile(fmt.Sprintf("/proc/%d/status", pid))
+	if err != nil {
+		return "rss unknown"
+	}
+	var out []string
+	for _, l := range strings.Split(string(b), "\n") {
+		if strings.HasPrefix(l, "VmRSS:") || strings.HasPrefix(l, "VmHWM:") {
+			out = append(out, strings.Join(strings.Fields(l), " "))
+		}
+	}
+	return strings.Join(out, ", ")
 }
 
 func perfTurns() int {

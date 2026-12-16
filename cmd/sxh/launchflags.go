@@ -966,7 +966,7 @@ func applyLaunchConfig(ctx context.Context, link daemonlink.Link, caps daemonlin
 			role = daemonlink.RoleApprover
 		}
 	}
-	if _, err = link.Attach(ctx, sid, role); err == nil {
+	if err = daemonlink.AttachOnly(ctx, link, sid, role); err == nil {
 		_, err = link.Configure(ctx, sid, changes)
 	}
 	if err != nil {

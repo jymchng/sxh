@@ -259,3 +259,28 @@ func pushResultBody(call, result *state.Item, c transcript.RenderCtx) []string {
 	th, g := c.O.Theme, c.O.Glyphs
 	return []string{"  " + th.Render(theme.Subtle, g.Gutter) + "  " + line}
 }
+
+// pushSeedOlder records the items of a page of older history put in
+// front (history_pages.go): history, so nothing rings for them.
+func (m *Model) pushSeedOlder(older []*state.Item) {
+	sid := m.s.ID()
+	st := feature[pushState](m, "push")
+	if sid == "" || st.scanSid != sid || st.notified == nil {
+		return // not scanned yet: the first scan seeds everything
+	}
+	for _, it := range older {
+		m.pushVisit(st, sid, it, true)
+		if it.Type != state.ItemToolCall {
+			continue
+		}
+		// A result already loaded (the tail) was seen before its call:
+		// it is history too.
+		if id, _, _ := it.ToolCall(); id != "" && m.s.ToolResult(id) != nil {
+			if _, ok := st.pending[id]; ok {
+				st.notified[sid+"|"+id] = true
+				delete(st.pending, id)
+			}
+		}
+	}
+	st.mark(sid, m.s.Items())
+}

@@ -143,7 +143,7 @@ func (m *Model) interactionCallImages(iid, kind, method string, params map[strin
 	}
 	return func() tea.Msg {
 		if sid != own {
-			if _, err := link.Attach(ctx, sid, role); err != nil {
+			if err := daemonlink.AttachOnly(ctx, link, sid, role); err != nil {
 				return interactionDoneMsg{iid: iid, kind: kind, op: method, err: err}
 			}
 			defer func() { _ = link.Detach(ctx, sid) }()

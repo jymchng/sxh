@@ -73,6 +73,67 @@ func (m *Model) rebuild() {
 	m.finish(0, true)
 }
 
+// rebuildKeepingAnchor rebuilds the block list and keeps a scrolled
+// view on the rows it showed (PERF-HIST-05): older items put in front
+// add blocks above the anchor, which is found again by its key, or,
+// when its block took in members from the page (a group whose first
+// member is now older: its key changed), by an item of it, keeping the
+// distance from the block's last row.
+func (m *Model) rebuildKeepingAnchor() {
+	if m.follow || !m.built || len(m.blocks) == 0 || m.h <= 0 {
+		m.rebuild()
+		return
+	}
+	p := m.anchorPos()
+	old := &m.blocks[p.i]
+	key, ids := old.key, blockItemIDs(old)
+	fromEnd := m.slot(p.i) - p.off
+	m.rebuild()
+	if _, ok := m.index[key]; ok {
+		m.anchorKey = key
+		m.anchorIdx = m.index[key]
+		return
+	}
+	for i := range m.blocks {
+		for _, id := range blockItemIDs(&m.blocks[i]) {
+			if slicesContain(ids, id) {
+				m.setAnchor(pos{i, max(m.slot(i)-fromEnd, 0)})
+				return
+			}
+		}
+	}
+}
+
+// blockItemIDs lists the items a block draws.
+func blockItemIDs(b *block) []string {
+	switch {
+	case b.item != nil:
+		return []string{b.item.ID}
+	case len(b.members) > 0:
+		var ids []string
+		for i := range b.members {
+			ids = append(ids, blockItemIDs(&b.members[i])...)
+		}
+		return ids
+	case len(b.focus) > 0:
+		ids := make([]string, 0, len(b.focus))
+		for _, it := range b.focus {
+			ids = append(ids, it.ID)
+		}
+		return ids
+	}
+	return nil
+}
+
+func slicesContain(list []string, v string) bool {
+	for _, x := range list {
+		if x == v {
+			return true
+		}
+	}
+	return false
+}
+
 // persisted reports a turn with a durable reasoning item (it replaces the
 // observed reasoning).
 func (m *Model) persisted(items []*state.Item, turnID string) bool {
@@ -90,7 +151,13 @@ func (m *Model) persisted(items []*state.Item, turnID string) bool {
 func (m *Model) update(newThought bool) {
 	s := m.s
 	entries, next, ok := s.Journal(m.jpos)
-	if !ok || m.lead || len(m.cps) == 0 {
+	if !ok {
+		// The journal started over (a Load, a rewind, older items put
+		// in front): what is on screen stays where it is.
+		m.rebuildKeepingAnchor()
+		return
+	}
+	if m.lead || len(m.cps) == 0 {
 		m.rebuild()
 		return
 	}

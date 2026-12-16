@@ -253,8 +253,8 @@ func promptClient(it *state.Item) string {
 // firstUserItem is the first user message of the session (an agent's
 // prompt in its own session).
 func firstUserItem(s *state.Session) *state.Item {
-	if s == nil {
-		return nil
+	if s == nil || s.HasOlder() {
+		return nil // the session's first items are not loaded (PERF-HIST-05)
 	}
 	for _, it := range s.Items() {
 		if it.Type == state.ItemUser {

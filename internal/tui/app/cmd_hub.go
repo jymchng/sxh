@@ -952,7 +952,7 @@ func asAttached(ctx context.Context, link daemonlink.Link, own, sid string, role
 	// One short attachment to a session at a time: the peek's attach and
 	// detach must not end this one before fn ran ("unauthorized").
 	defer briefAttach(sid)()
-	if _, err := link.Attach(ctx, sid, role); err != nil {
+	if err := daemonlink.AttachOnly(ctx, link, sid, role); err != nil {
 		return err
 	}
 	defer func() { _ = link.Detach(ctx, sid) }()
@@ -1121,7 +1121,7 @@ func (m *Model) peek(id string) tea.Cmd {
 	changes := m.gate(string(daemonlink.GateChanges))
 	return async(func() func(*Model) tea.Cmd {
 		unlock := briefAttach(id)
-		snap, err := link.Attach(ctx, id, daemonlink.RoleObserver)
+		snap, err := daemonlink.AttachTail(ctx, link, id, daemonlink.RoleObserver, 0)
 		var qs []state.InteractionDTO
 		var files []string
 		var queued []hub.QueuedFrom
@@ -1378,7 +1378,7 @@ func (m *Model) backFromHub() {
 func (m *Model) switchTo(id string, after func(m *Model) tea.Cmd) tea.Cmd {
 	link, ctx, role, old := m.o.Link, m.ctx, m.o.Role, m.s.ID()
 	return async(func() func(*Model) tea.Cmd {
-		snap, err := link.Attach(ctx, id, role)
+		snap, err := daemonlink.AttachTail(ctx, link, id, role, 0)
 		if err == nil && old != id {
 			_ = link.Detach(ctx, old)
 		}

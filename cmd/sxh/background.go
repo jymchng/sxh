@@ -60,7 +60,7 @@ func background(ctx context.Context, link daemonlink.Link, caps daemonlink.Capab
 			return exitError
 		}
 	}
-	if _, err := link.Attach(ctx, sid, daemonlink.RoleController); err != nil {
+	if err := daemonlink.AttachOnly(ctx, link, sid, daemonlink.RoleController); err != nil {
 		fmt.Fprintln(stderr, "sxh: attach:", err)
 		return exitError
 	}

@@ -63,7 +63,7 @@ func rewindAtMessage(ctx context.Context, link daemonlink.Link, caps daemonlink.
 }
 
 func rewindCall(ctx context.Context, link daemonlink.Link, params map[string]any) (map[string]any, error) {
-	if _, err := link.Attach(ctx, params["session_id"].(string), daemonlink.RoleController); err != nil {
+	if err := daemonlink.AttachOnly(ctx, link, params["session_id"].(string), daemonlink.RoleController); err != nil {
 		return nil, err
 	}
 	var res map[string]any

@@ -211,8 +211,8 @@ func (m *Model) tryAction(a keymap.Action, key string, msg tea.KeyPressMsg) (tea
 		}
 		return m.toggleTranscriptMode(), true
 	case keymap.ScrollTop:
-		m.tr.Top()
-		return nil, true
+		// The first line of the session: older pages first.
+		return m.whenHistory(func(m *Model) tea.Cmd { m.tr.Top(); return nil }), true
 	case keymap.ScrollBottom:
 		m.tr.Bottom()
 		return nil, true
@@ -279,8 +279,8 @@ func (m *Model) handlePaste(text string) tea.Cmd {
 		}
 		return nil
 	}
-	if m.pasteImagePath(text) {
-		return nil // the path of an image file: an [Image #N] chip
+	if ok, cmd := m.pasteImagePath(text); ok {
+		return cmd // the path of an image file: an [Image #N] chip
 	}
 	return m.compResult(m.comp.HandlePaste(text))
 }

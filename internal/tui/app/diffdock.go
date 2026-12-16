@@ -113,8 +113,22 @@ func init() {
 		}
 		// No choice saved: a wide terminal opens the dock once the
 		// session has left changes.
-		if _, set := m.prefs.Raw(prefs.DiffSidebarOpen); set || st.auto || m.w < diffview.DockAutoWidth || !ch.Turns || !sessionEdited(m.s) {
+		if _, set := m.prefs.Raw(prefs.DiffSidebarOpen); set || st.auto || m.w < diffview.DockAutoWidth || !ch.Turns {
 			return nil
+		}
+		if !sessionEdited(m.s) {
+			if !m.s.HasOlder() {
+				return nil
+			}
+			// An edit may be older than the loaded items (PERF-HIST-05):
+			// the session's diff answers without reading them; it is the
+			// one attempt only when it opens the dock.
+			return m.loadDock(func(m *Model, repo bool) tea.Cmd {
+				if st := dockUI(m); repo && len(st.dock.Files) > 0 {
+					st.open, st.auto = true, true
+				}
+				return nil
+			})
 		}
 		st.auto = true
 		return m.openDockIfChanged()

@@ -140,14 +140,15 @@ func init() {
 			if m == nil {
 				return nil
 			}
+			rev := m.s.Ext(kit.ExtRevKey) // before the request (a change meanwhile refreshes)
 			return m.loadSkills(func(m *Model, data skillsdlg.Data, err error) tea.Cmd {
 				if err != nil {
 					return m.record("skills", args, "Couldn't list skills: "+errText(err), recSystem, func(m *Model) tea.Cmd { return m.failed("skills.list", err) })
 				}
 				m.openedBy(skillsdlg.ID, "skills", args)
 				d := skillsdlg.New(data)
-				d.Baseline(m.s.Ext(kit.ExtRevKey))
-				return m.Push(d)
+				d.Baseline(rev)
+				return m.pushExt(d)
 			})
 		},
 	})

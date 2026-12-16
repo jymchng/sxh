@@ -200,10 +200,14 @@ func (a *Subagent) TypeName() string {
 
 // Agents is the per-session mirror of children and messages.
 type Agents struct {
-	byID      map[string]*Subagent
-	order     []string
-	byCall    map[string]string
-	queuedIn  int // undelivered messages to the viewed session
+	byID     map[string]*Subagent
+	order    []string
+	byCall   map[string]string
+	queuedIn int // undelivered messages to the viewed session
+	// counted are sent messages already in a child's Queued (a send
+	// answer's absolute count came first): their message.sent event
+	// does not add them again.
+	counted   map[string]bool
 	lastMsgAt time.Time
 	Seeded    bool
 	Rev       int64
@@ -733,6 +737,10 @@ func reduceMessage(s *Session, e Event) Change {
 			}
 		}
 	case "message.sent":
+		if a.counted[p.MessageID] {
+			delete(a.counted, p.MessageID)
+			break
+		}
 		if c := a.byID[p.To]; c != nil && p.Outcome == "queued" {
 			c.Queued++
 			c.Rev = s.nextRev()
@@ -748,6 +756,29 @@ func (s *Session) SetChildQueued(childID string, n int) {
 	if c := s.Agents().byID[childID]; c != nil {
 		c.Queued = n
 		c.Rev = s.nextRev()
+	}
+}
+
+// SentQueued applies a session.send_message answer: messageID was queued
+// for childID, which then held n undelivered messages. The answer races
+// the events of the same tree (message.sent, deliveries); live is
+// LiveGen(LiveTree) when the request started. With no such event since,
+// n is the count and the message's own message.sent, still to come, is
+// not added again; otherwise the events already moved the count (or the
+// message.sent adds it), and n, possibly older, is not applied.
+func (s *Session) SentQueued(childID, messageID string, n int, live int64) {
+	a := s.Agents()
+	c := a.byID[childID]
+	if c == nil || s.LiveGen(LiveTree) != live {
+		return
+	}
+	c.Queued = n
+	c.Rev = s.nextRev()
+	if messageID != "" {
+		if a.counted == nil {
+			a.counted = map[string]bool{}
+		}
+		a.counted[messageID] = true
 	}
 }
 

@@ -50,7 +50,9 @@ func init() {
 			if f := strings.TrimSpace(args); f != "" {
 				return m.exportTo(f)
 			}
-			return m.exportMenu()
+			// The default file name is the first prompt's: the older
+			// history is read first (PERF-HIST-06).
+			return m.whenHistory(func(m *Model) tea.Cmd { return m.exportMenu() })
 		},
 	})
 	commands.Register(&commands.Command{
@@ -59,6 +61,11 @@ func init() {
 			m := modelOf(h)
 			if m == nil {
 				return nil
+			}
+			if m.s.HasOlder() && len(assistantReplies(m.s)) < copyRecent {
+				// /copy reaches back 20 replies: the older ones first.
+				arg := strings.TrimSpace(args)
+				return m.whenHistory(func(m *Model) tea.Cmd { return m.copyReply(arg) })
 			}
 			return m.copyReply(strings.TrimSpace(args))
 		},

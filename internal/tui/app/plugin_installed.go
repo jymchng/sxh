@@ -52,13 +52,16 @@ func (m *Model) pluginDialog() *plugdlg.Dialog {
 // pluginOpenList reads plugin.list, opens the dialog, then reads the
 // servers and skills into it.
 func (m *Model) pluginOpenList() tea.Cmd {
+	// The list's revision before the request: a change while it is on
+	// its way refreshes the dialog (a read lane may answer before it).
+	rev := m.s.Ext(kit.ExtRevKey)
 	return call(m, "plugin.list", map[string]any{"session_id": m.sid()}, func(m *Model, l plugdlg.List, err error) tea.Cmd {
 		if err != nil {
 			return m.failed("plugin.list", err)
 		}
 		d := plugdlg.New(l)
-		d.Baseline(m.s.Ext(kit.ExtRevKey))
-		return tea.Batch(m.Push(d), m.pluginLoadInstalled())
+		d.Baseline(rev)
+		return tea.Batch(m.pushExt(d), m.pluginLoadInstalled())
 	})
 }
 
@@ -168,13 +171,14 @@ func (m *Model) pluginServerAction(v plugdlg.MCPAction) tea.Cmd {
 	}
 	// Approve, Authenticate, ClearAuth: the /mcp panel at the server.
 	msg := v.Msg
+	rev := m.s.Ext(kit.ExtRevKey)
 	return call(m, "mcp.list", map[string]any{"session_id": m.sid()}, func(m *Model, l mcpdlg.List, err error) tea.Cmd {
 		if err != nil {
 			return m.failed("mcp.list", err)
 		}
 		d := mcpdlg.New(l)
-		d.Baseline(m.s.Ext(kit.ExtRevKey))
+		d.Baseline(rev)
 		d.Open(v.Name)
-		return tea.Batch(m.Push(d), func() tea.Msg { return msg })
+		return tea.Batch(m.pushExt(d), func() tea.Msg { return msg })
 	})
 }

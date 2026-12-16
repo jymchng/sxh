@@ -29,6 +29,12 @@ type prefState struct {
 	// applied runs after every new snapshot: features re-read their
 	// values there.
 	loaded bool
+	// reads counts the reloads started and writes the write answers
+	// applied: a reload answered after a newer reload started is
+	// dropped, one overtaken by a write answer is read again (read lanes
+	// run in parallel: an older snapshot could put back a value this
+	// client just wrote).
+	reads, writes int
 }
 
 func prefSt(m *Model) *prefState { return feature[prefState](m, "prefs") }
@@ -89,6 +95,7 @@ func (m *Model) setPrefsThen(then func(m *Model, err error) tea.Cmd, changes ...
 		}
 		if v != nil && err == nil {
 			m.prefs = v.Carry(m.prefs, st.pending)
+			st.writes++
 		}
 		if then != nil {
 			return then(m, err)
@@ -127,10 +134,20 @@ func (m *Model) reloadPrefs() tea.Cmd {
 	if store == nil {
 		return nil
 	}
+	st := prefSt(m)
+	st.reads++
+	read, writes := st.reads, st.writes
 	return func() tea.Msg {
 		store.SetSession(sid)
 		v, err := store.Load(ctx)
 		return later(func(m *Model) tea.Cmd {
+			st := prefSt(m)
+			if st.reads != read {
+				return nil // a newer read is on its way
+			}
+			if st.writes != writes {
+				return m.reloadPrefs() // older than a write applied since
+			}
 			if err != nil && !v.Loaded {
 				return nil
 			}

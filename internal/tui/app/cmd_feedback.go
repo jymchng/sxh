@@ -440,6 +440,11 @@ func (m *Model) feedbackHome() string {
 // session and, by scope, of the project's other recent sessions) and
 // writes the archive.
 func (m *Model) saveFeedbackBundle(d *feedbackDialog) tea.Cmd {
+	if m.s.HasOlder() {
+		// The errors of every turn of the session: the older turns are
+		// read first (PERF-HIST-06).
+		return m.whenHistory(func(m *Model) tea.Cmd { return m.saveFeedbackBundle(d) })
+	}
 	dir := m.feedbackHome()
 	scope := feedbackScopes[d.scope].value
 	payload := map[string]any{

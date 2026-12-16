@@ -139,7 +139,9 @@ func TestTranscriptModeNavigationAndSearch(t *testing.T) {
 	f.key("/")
 	f.typeText("second")
 	scr := f.screen()
-	if !strings.Contains(scr, "/second█") || !strings.Contains(scr, "/6") {
+	// Claude Code 2.1.337's search bar: the query, then `<i> of <n> ·
+	// enter to keep · esc to cancel` on the right.
+	if !strings.Contains(scr, "  second ") || !strings.Contains(scr, " of 6 · enter to keep · esc to cancel") {
 		t.Fatalf("search prompt with counter:\n%s", scr)
 	}
 	f.key("enter")
@@ -598,32 +600,52 @@ func TestTranscriptSearchInSlices(t *testing.T) {
 		f.screen()
 		return f
 	}
+	building := func(f *fixture) bool {
+		tm, _ := f.m.dlg.Get(tmodeID).(*transcriptMode)
+		return tm != nil && tm.building
+	}
 	drain := func(f *fixture) {
-		for n := 0; f.m.tr.SearchPending(); n++ {
+		for n := 0; building(f) || f.m.tr.SearchPending(); n++ {
 			if n > 1000 {
 				t.Fatal("the search never completes")
 			}
-			f.send(searchWorkMsg{})
+			if building(f) {
+				f.send(searchWarmMsg{})
+			} else {
+				f.send(searchWorkMsg{})
+			}
 		}
 	}
 
+	// Claude Code 2.1.337: opening the bar warms the index a slice at a
+	// time (warmSearchIndex); the bar reads `indexing…` and the query
+	// typed meanwhile is applied only once the index is built.
 	f := open()
 	f.key("/")
-	f.typeText("seco")
-	if !f.m.tr.SearchPending() {
-		t.Fatal("the search over 200 cold turns completed while typing: no slices to test")
+	if scr := f.screen(); !strings.Contains(scr, "Search transcript…") || !strings.Contains(scr, "indexing… · esc to cancel") {
+		t.Fatalf("the empty bar shows its placeholder and indexing…:\n%s", scr)
 	}
-	if scr := f.screen(); !strings.Contains(scr, "/seco█") || !strings.Contains(scr, "indexing…") {
-		t.Fatalf("the search prompt says indexing… while the index is built (Claude Code):\n%s", scr)
+	f.typeText("seco")
+	if !building(f) {
+		t.Fatal("the index of 200 cold turns was built while typing: no slices to test")
+	}
+	if _, total := f.m.tr.Matches(); total != 0 || f.m.tr.Query() != "" {
+		t.Fatalf("the query applied before the index was built (%q, %d matches)", f.m.tr.Query(), total)
+	}
+	if scr := f.screen(); !strings.Contains(scr, "  seco ") || !strings.Contains(scr, "indexing…") {
+		t.Fatalf("the search bar says indexing… while the index is built (Claude Code):\n%s", scr)
 	}
 	drain(f)
 	if scr := f.screen(); !strings.Contains(scr, "indexed in ") {
-		t.Fatalf("the search prompt says how long indexing took (Claude Code: 20 ms or more):\n%s", scr)
+		t.Fatalf("the search bar says how long indexing took (Claude Code: 20 ms or more):\n%s", scr)
+	}
+	if _, total := f.m.tr.Matches(); total != 200 {
+		t.Fatalf("the query applies once the index is built: %d matches", total)
 	}
 	f.clock.Advance(indexedShowTime)
 	f.typeText("nd")
-	if scr := f.screen(); strings.Contains(scr, "indexed in ") || !strings.Contains(scr, "/200") {
-		t.Fatalf("after 2 s the search prompt counts the matches again:\n%s", scr)
+	if scr := f.screen(); strings.Contains(scr, "indexed in ") || !strings.Contains(scr, " of 200 · enter to keep") {
+		t.Fatalf("after 2 s the search bar counts the matches again:\n%s", scr)
 	}
 	f.key("enter")
 	if cur, total := f.m.tr.Matches(); total != 200 || cur == 0 {
@@ -636,18 +658,21 @@ func TestTranscriptSearchInSlices(t *testing.T) {
 		t.Fatal("a complete search sends more messages")
 	}
 
+	// Enter while the index is built waits for it; keys typed meanwhile
+	// are dropped (Claude Code), esc still cancels.
 	f = open()
 	f.key("/")
 	f.typeText("zzz")
 	f.key("enter")
-	if !f.m.tr.SearchPending() {
-		t.Fatal("the search over 200 cold turns completed on the spot: no slices to test")
+	f.typeText("q")
+	if !building(f) {
+		t.Fatal("the index of 200 cold turns was built on the spot: no slices to test")
 	}
 	if scr := f.screen(); strings.Contains(scr, "No matches") || strings.Contains(scr, "no matches") {
-		t.Fatalf("no matches told before the search completed:\n%s", scr)
+		t.Fatalf("no matches told before the index was built:\n%s", scr)
 	}
 	drain(f)
-	if !strings.Contains(f.screen(), "No matches for zzz") {
-		t.Fatalf("no-match toast after the search completed:\n%s", f.screen())
+	if !strings.Contains(f.screen(), "No matches for zzz") || f.m.tr.Query() != "zzz" {
+		t.Fatalf("no-match toast after the index was built, query kept (%q):\n%s", f.m.tr.Query(), f.screen())
 	}
 }

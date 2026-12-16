@@ -132,7 +132,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.quiting {
 		return m, cmd
 	}
-	return m, tea.Batch(cmd, m.runUpdateHooks(msg), m.arm(), m.afterUpdate(), m.armSearchWork(msg))
+	return m, tea.Batch(cmd, m.runUpdateHooks(msg), m.arm(), m.afterUpdate(), m.armSearchWork(msg), m.pageOlderIfNear())
 }
 
 // UpdateHook runs after every Update (extension seam: features that react

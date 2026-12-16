@@ -65,6 +65,10 @@ type Change struct {
 	Usage     bool
 	Conn      bool
 	Reset     bool // whole mirror replaced (Load)
+	// Prepended: older items were put in front (older.go): what reads
+	// the first items of the session (the first prompt, the first
+	// file-change view) may read others now.
+	Prepended bool
 	Duplicate bool // event at or below the cursor: ignored
 	Gap       *Gap // sequence jump: event buffered until the gap is filled
 	Unhandled bool // no reducer registered for the type
@@ -88,6 +92,7 @@ func (c Change) Merge(o Change) Change {
 		c.TurnsEnded = appendOnce(c.TurnsEnded, t)
 	}
 	c.Restructured = c.Restructured || o.Restructured
+	c.Prepended = c.Prepended || o.Prepended
 	c.Turns = c.Turns || o.Turns
 	c.Approvals = c.Approvals || o.Approvals
 	c.Workers = c.Workers || o.Workers
@@ -157,6 +162,7 @@ func dispatch(s *Session, e Event) Change {
 	if len(fns) == 0 {
 		return Change{Unhandled: true}
 	}
+	s.bumpLive(e.Type)
 	from := s.JournalPos()
 	var ch Change
 	for _, fn := range fns {

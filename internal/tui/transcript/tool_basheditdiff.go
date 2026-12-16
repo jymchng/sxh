@@ -111,6 +111,12 @@ func gitMovesTree(command string) bool {
 // firstBashEditDiff reports whether result is the first one of the
 // session that carries a file-change view (it explains the view).
 func firstBashEditDiff(s *state.Session, result *state.Item) bool {
+	if s.HasOlder() {
+		// The session's first items are not loaded (PERF-HIST-05): in a
+		// session this long the first view is almost always older; it
+		// is drawn right once they are (a page clears the renders).
+		return false
+	}
 	for _, it := range s.Items() {
 		if it.Type != state.ItemToolResult {
 			continue

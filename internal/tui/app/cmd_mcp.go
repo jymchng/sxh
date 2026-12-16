@@ -117,6 +117,9 @@ func (m *Model) mcpDialog() *mcpdlg.Dialog {
 // does not recognise). With no server it keeps Claude Code's "No MCP
 // servers loaded. …" record instead.
 func (m *Model) mcpOpen(args string) tea.Cmd {
+	// The list's revision before the request: a change while it is on
+	// its way refreshes the dialog (a read lane may answer before it).
+	rev := m.s.Ext(kit.ExtRevKey)
 	return call(m, "mcp.list", map[string]any{"session_id": m.sid()}, func(m *Model, l mcpdlg.List, err error) tea.Cmd {
 		if err != nil {
 			return m.failed("mcp.list", err)
@@ -126,8 +129,8 @@ func (m *Model) mcpOpen(args string) tea.Cmd {
 		}
 		m.openedBy(mcpdlg.ID, "mcp", args)
 		d := mcpdlg.New(l)
-		d.Baseline(m.s.Ext(kit.ExtRevKey))
-		return m.Push(d)
+		d.Baseline(rev)
+		return m.pushExt(d)
 	})
 }
 
@@ -445,6 +448,13 @@ func (m *Model) mcpReload(flash string, tok theme.Token) tea.Cmd {
 	return extReload[mcpdlg.List, *mcpdlg.Dialog](m, mcpdlg.ID, "mcp.list", flash, tok)
 }
 
+// pushExt opens an extension dialog whose baseline is the revision
+// before its list was requested: a change since is read again at once
+// (Sync sees the newer revision).
+func (m *Model) pushExt(d dialogs.Dialog) tea.Cmd {
+	return tea.Batch(m.Push(d), d.Sync(m.env(), state.Change{}))
+}
+
 // extDialog is an extension dialog over one list result L.
 type extDialog[L any] interface {
 	dialogs.Dialog
@@ -455,13 +465,16 @@ type extDialog[L any] interface {
 
 // extOpen reads a session's extension list and opens its dialog.
 func extOpen[L any, D extDialog[L]](m *Model, method string, mk func(L) D) tea.Cmd {
+	// The list's revision before the request: a change while it is on
+	// its way refreshes the dialog (a read lane may answer before it).
+	rev := m.s.Ext(kit.ExtRevKey)
 	return call(m, method, map[string]any{"session_id": m.sid()}, func(m *Model, l L, err error) tea.Cmd {
 		if err != nil {
 			return m.failed(method, err)
 		}
 		d := mk(l)
-		d.Baseline(m.s.Ext(kit.ExtRevKey))
-		return m.Push(d)
+		d.Baseline(rev)
+		return m.pushExt(d)
 	})
 }
 

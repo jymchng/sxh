@@ -124,7 +124,7 @@ func TestTUIRPCCountGuard(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	snap, err := link.Attach(ctx, info.ID, daemonlink.RoleApprover)
+	snap, err := daemonlink.AttachTail(ctx, link, info.ID, daemonlink.RoleApprover, 0) // as cmd/sxh (PERF-HIST-05)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -48,6 +48,29 @@ func async(work func() func(m *Model) tea.Cmd) tea.Cmd {
 	}
 }
 
+// freshAsync is async for a list request whose answer replaces state
+// that events also change (state.LiveGen): an answer overtaken by an
+// event of its area is dropped and the request made again (again), as
+// mods.list (MOD-102).
+func freshAsync(m *Model, area string, work func() func(*Model) tea.Cmd, again func(*Model) tea.Cmd) tea.Cmd {
+	sid, seen := m.s.ID(), m.s.LiveGen(area)
+	return async(func() func(*Model) tea.Cmd {
+		apply := work()
+		if apply == nil {
+			return nil
+		}
+		return func(m *Model) tea.Cmd {
+			if m.s.ID() != sid {
+				return nil
+			}
+			if m.s.LiveGen(area) != seen {
+				return again(m)
+			}
+			return apply(m)
+		}
+	})
+}
+
 // callInto calls a method and decodes the result into out.
 func callInto(link daemonlink.Link, ctx context.Context, method string, params, out any) error {
 	return link.Call(ctx, method, params, out)
@@ -163,78 +186,79 @@ func bgUI(m *Model) *bgState { return feature[bgState](m, "tui5.bg") }
 // seedBackground reads the background lists and the subagent tree of the
 // attached session (events before the attach cursor are not replayed).
 func seedBackground(m *Model) tea.Cmd {
-	link, ctx, sid := m.o.Link, m.ctx, m.s.ID()
-	if sid == "" {
+	if m.s.ID() == "" {
 		return nil
 	}
 	var cmds []tea.Cmd
-	type listed struct {
-		Processes []state.Process  `json:"processes"`
-		Monitors  []state.Monitor  `json:"monitors"`
-		Schedules []state.Schedule `json:"schedules"`
-	}
 	if m.gate(string(daemonlink.GateProcesses)) {
-		cmds = append(cmds, async(func() func(*Model) tea.Cmd {
-			var r listed
-			if err := callInto(link, ctx, "process.list", map[string]any{"session_id": sid}, &r); err != nil {
-				return nil
-			}
-			return func(m *Model) tea.Cmd {
-				if m.s.ID() == sid {
-					m.s.SeedProcesses(r.Processes)
-				}
-				return nil
-			}
-		}))
+		cmds = append(cmds, seedProcesses(m))
 	}
 	if m.gate(string(daemonlink.GateMonitors)) {
-		cmds = append(cmds, async(func() func(*Model) tea.Cmd {
-			var r listed
-			if err := callInto(link, ctx, "monitor.list", map[string]any{"session_id": sid}, &r); err != nil {
-				return nil
-			}
-			return func(m *Model) tea.Cmd {
-				if m.s.ID() == sid {
-					m.s.SeedMonitors(r.Monitors)
-				}
-				return nil
-			}
-		}))
+		cmds = append(cmds, seedMonitors(m))
 	}
 	if m.gate(string(daemonlink.GateSchedules)) {
-		cmds = append(cmds, async(func() func(*Model) tea.Cmd {
-			var r listed
-			if err := callInto(link, ctx, "schedule.list", map[string]any{"session_id": sid}, &r); err != nil {
-				return nil
-			}
-			return func(m *Model) tea.Cmd {
-				if m.s.ID() == sid {
-					m.s.SeedSchedules(r.Schedules)
-				}
-				return nil
-			}
-		}))
+		cmds = append(cmds, seedSchedules(m))
 	}
 	if m.gate(string(daemonlink.GateGoals)) {
-		cmds = append(cmds, async(func() func(*Model) tea.Cmd {
-			var r struct {
-				Goal *state.Goal `json:"goal"`
-			}
-			if err := callInto(link, ctx, "session.goal.get", map[string]any{"session_id": sid}, &r); err != nil {
-				return nil
-			}
-			return func(m *Model) tea.Cmd {
-				if m.s.ID() == sid {
-					m.s.SeedGoal(r.Goal)
-				}
-				return nil
-			}
-		}))
+		cmds = append(cmds, seedGoal(m))
 	}
 	if m.gate(string(daemonlink.GateSessionTree)) {
 		cmds = append(cmds, refreshTree(m))
 	}
 	return tea.Batch(cmds...)
+}
+
+// bgListed is the answer of process.list, monitor.list and schedule.list.
+type bgListed struct {
+	Processes []state.Process  `json:"processes"`
+	Monitors  []state.Monitor  `json:"monitors"`
+	Schedules []state.Schedule `json:"schedules"`
+}
+
+func seedProcesses(m *Model) tea.Cmd {
+	link, ctx, sid := m.o.Link, m.ctx, m.s.ID()
+	return freshAsync(m, state.LiveProcesses, func() func(*Model) tea.Cmd {
+		var r bgListed
+		if err := callInto(link, ctx, "process.list", map[string]any{"session_id": sid}, &r); err != nil {
+			return nil
+		}
+		return func(m *Model) tea.Cmd { m.s.SeedProcesses(r.Processes); return nil }
+	}, seedProcesses)
+}
+
+func seedMonitors(m *Model) tea.Cmd {
+	link, ctx, sid := m.o.Link, m.ctx, m.s.ID()
+	return freshAsync(m, state.LiveMonitors, func() func(*Model) tea.Cmd {
+		var r bgListed
+		if err := callInto(link, ctx, "monitor.list", map[string]any{"session_id": sid}, &r); err != nil {
+			return nil
+		}
+		return func(m *Model) tea.Cmd { m.s.SeedMonitors(r.Monitors); return nil }
+	}, seedMonitors)
+}
+
+func seedSchedules(m *Model) tea.Cmd {
+	link, ctx, sid := m.o.Link, m.ctx, m.s.ID()
+	return freshAsync(m, state.LiveSchedules, func() func(*Model) tea.Cmd {
+		var r bgListed
+		if err := callInto(link, ctx, "schedule.list", map[string]any{"session_id": sid}, &r); err != nil {
+			return nil
+		}
+		return func(m *Model) tea.Cmd { m.s.SeedSchedules(r.Schedules); return nil }
+	}, seedSchedules)
+}
+
+func seedGoal(m *Model) tea.Cmd {
+	link, ctx, sid := m.o.Link, m.ctx, m.s.ID()
+	return freshAsync(m, state.LiveGoal, func() func(*Model) tea.Cmd {
+		var r struct {
+			Goal *state.Goal `json:"goal"`
+		}
+		if err := callInto(link, ctx, "session.goal.get", map[string]any{"session_id": sid}, &r); err != nil {
+			return nil
+		}
+		return func(m *Model) tea.Cmd { m.s.SeedGoal(r.Goal); return nil }
+	}, seedGoal)
 }
 
 // refreshTree reads session.tree for the viewed session.
@@ -243,20 +267,15 @@ func refreshTree(m *Model) tea.Cmd {
 		return m.pollRootTree() // the panel lists the root's children
 	}
 	link, ctx, sid := m.o.Link, m.ctx, m.s.ID()
-	return async(func() func(*Model) tea.Cmd {
+	return freshAsync(m, state.LiveTree, func() func(*Model) tea.Cmd {
 		var r struct {
 			Root state.TreeNode `json:"root"`
 		}
 		if err := callInto(link, ctx, "session.tree", map[string]any{"session_id": sid}, &r); err != nil {
 			return nil
 		}
-		return func(m *Model) tea.Cmd {
-			if m.s.ID() == sid {
-				m.s.SeedTree(r.Root)
-			}
-			return nil
-		}
-	})
+		return func(m *Model) tea.Cmd { m.s.SeedTree(r.Root); return nil }
+	}, refreshTree)
 }
 
 // stopTask stops a process, a monitor or a subagent.

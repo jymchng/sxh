@@ -56,7 +56,7 @@ func (m *Model) decideEx(d dialogs.DecideExIntent) tea.Cmd {
 			return rpcMsg{op: "permission.decide", tag: d.ApprovalID, err: err, value: a}
 		}
 		if foreign {
-			if _, err := link.Attach(ctx, d.SessionID, daemonlink.RoleApprover); err != nil {
+			if err := daemonlink.AttachOnly(ctx, link, d.SessionID, daemonlink.RoleApprover); err != nil {
 				return done(state.Approval{}, err)
 			}
 			defer func() { _ = link.Detach(ctx, d.SessionID) }()

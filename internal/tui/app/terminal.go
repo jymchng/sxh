@@ -326,19 +326,30 @@ func (m *Model) progressBar() *tea.ProgressBar {
 func (m *Model) afterUpdate() tea.Cmd {
 	// Start-up hints (tmux options) are the second footer row
 	// (startupWarningRow, LAUNCH-18), not a toast.
-	m.rememberScroll()
-	return m.notify()
+	return tea.Batch(m.rememberScroll(), m.notify())
 }
 
 // rememberScroll saves the viewport per session and restores it when the
 // mirror switches to a session seen before in this process.
-func (m *Model) rememberScroll() {
+//
+// A saved row older than the loaded tail (PERF-HIST-05) is restored once
+// the older pages are in; the view follows the bottom meanwhile.
+func (m *Model) rememberScroll() tea.Cmd {
 	if m.ti.scroll == nil {
 		m.ti.scroll = map[string]transcript.ScrollPos{}
 	}
+	var cmd tea.Cmd
 	sid := m.s.ID()
 	if sid != m.ti.sid {
 		if p, ok := m.ti.scroll[sid]; ok && m.ti.sid != "" {
+			if !p.Follow && p.Key != "" && m.s.HasOlder() && !m.tr.HasKey(p.Key) {
+				cmd = m.whenHistory(func(m *Model) tea.Cmd {
+					if m.s.ID() == sid {
+						m.tr.SetScroll(p)
+					}
+					return nil
+				})
+			}
 			m.tr.SetScroll(p)
 		}
 		m.ti.sid = sid
@@ -346,6 +357,7 @@ func (m *Model) rememberScroll() {
 	if sid != "" && !m.inTranscriptMode() {
 		m.ti.scroll[sid] = m.tr.Scroll()
 	}
+	return cmd
 }
 
 // notify raises a notification when a turn ends while the terminal is

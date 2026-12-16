@@ -495,11 +495,19 @@ func (l *Client) doFor(ctx context.Context, sessionID, method string, params, re
 	return translate(method, c.Do(ctx, method, params, result))
 }
 
-// Attach attaches and loads the snapshot. The cursor comes from
-// events.latest read BEFORE the records, so every later change arrives as
-// an event after the cursor; records already containing it are upserted
-// idempotently by the reducer.
+// Attach attaches and loads the snapshot with the whole history. The
+// cursor comes from events.latest read BEFORE the records, so every later
+// change arrives as an event after the cursor; records already
+// containing it are upserted idempotently by the reducer.
 func (l *Client) Attach(ctx context.Context, sessionID string, role Role) (state.Snapshot, error) {
+	return l.AttachTail(ctx, sessionID, role, -1)
+}
+
+// AttachTail attaches and loads the snapshot with the newest tail items
+// (PERF-HIST-01, -05; tail < 0: every item). The snapshot's HasMore and
+// FirstSeq say what is not loaded; OlderItems pages it in. A daemon
+// without session_snapshot_tail gets today's full attach (PERF-HIST-08).
+func (l *Client) AttachTail(ctx context.Context, sessionID string, role Role, tail int) (state.Snapshot, error) {
 	c, err := l.await(ctx, l.conn)
 	if err != nil {
 		return state.Snapshot{}, err
@@ -512,12 +520,37 @@ func (l *Client) Attach(ctx context.Context, sessionID string, role Role) (state
 	l.attached[sessionID] = role
 	l.mu.Unlock()
 	l.openSession(ctx, sessionID, role, ss)
-	return l.snapshot(ctx, sessionID)
+	return l.snapshot(ctx, sessionID, tail)
 }
 
-func (l *Client) snapshot(ctx context.Context, sessionID string) (state.Snapshot, error) {
+// AttachOnly attaches without loading a snapshot: the configuration
+// steps of a launch (PERF-HIST-04), which only need the attachment. An
+// attachment with the same role already held is kept as it is.
+func (l *Client) AttachOnly(ctx context.Context, sessionID string, role Role) error {
+	l.mu.Lock()
+	held, ok := l.attached[sessionID]
+	l.mu.Unlock()
+	if ok && held == role {
+		return nil
+	}
+	c, err := l.await(ctx, l.conn)
+	if err != nil {
+		return err
+	}
+	ss, err := l.attachOn(ctx, c, sessionID, role)
+	if err != nil {
+		return err
+	}
+	l.mu.Lock()
+	l.attached[sessionID] = role
+	l.mu.Unlock()
+	l.openSession(ctx, sessionID, role, ss)
+	return nil
+}
+
+func (l *Client) snapshot(ctx context.Context, sessionID string, tail int) (state.Snapshot, error) {
 	if !l.noSnapshotAll.Load() {
-		if snap, ok := l.snapshotAll(ctx, sessionID); ok {
+		if snap, ok := l.snapshotTail(ctx, sessionID, tail); ok {
 			return snap, nil
 		}
 	}
@@ -556,14 +589,17 @@ func (l *Client) snapshot(ctx context.Context, sessionID string) (state.Snapshot
 	return snap, nil
 }
 
-// snapshotAll loads the whole snapshot in one call (PERF-WIRE-16:
-// session.snapshot {tail_items: -1}, feature session_snapshot_tail): the
-// session, every item, turn and approval, and the cursor read before
-// them, the same records the five calls of the older path load. ok is
-// false when the daemon answered without them (an older daemon: the
-// link then keeps the older path) or the call failed (the older path
-// reports the error).
-func (l *Client) snapshotAll(ctx context.Context, sessionID string) (state.Snapshot, bool) {
+// snapshotTail loads the snapshot in one call (PERF-WIRE-16:
+// session.snapshot {tail_items}, feature session_snapshot_tail): the
+// session, the newest tail items (every item when tail < 0) with their
+// turns and approvals, and the cursor read before them; with -1 the same
+// records the five calls of the older path load. ok is false when the
+// daemon answered without them (an older daemon: the link then keeps the
+// older path) or the call failed (the older path reports the error).
+func (l *Client) snapshotTail(ctx context.Context, sessionID string, tail int) (state.Snapshot, bool) {
+	if tail == 0 {
+		tail = DefaultTailItems
+	}
 	var out struct {
 		Session    state.SessionInfo `json:"session"`
 		Cursor     int64             `json:"cursor"`
@@ -571,8 +607,10 @@ func (l *Client) snapshotAll(ctx context.Context, sessionID string) (state.Snaps
 		Turns      []state.Turn      `json:"turns"`
 		Approvals  []state.Approval  `json:"approvals"`
 		ItemsTotal *int64            `json:"items_total"`
+		HasMore    bool              `json:"has_more"`
+		FirstSeq   int64             `json:"first_seq"`
 	}
-	err := l.doFor(ctx, sessionID, "session.snapshot", map[string]any{"session_id": sessionID, "tail_items": -1}, &out)
+	err := l.doFor(ctx, sessionID, "session.snapshot", map[string]any{"session_id": sessionID, "tail_items": tail}, &out)
 	if err != nil {
 		var re *RPCError
 		if errors.As(err, &re) && re.Code == jsonrpcMethodNotFound {
@@ -593,7 +631,42 @@ func (l *Client) snapshotAll(ctx context.Context, sessionID string) (state.Snaps
 	if out.Approvals == nil {
 		out.Approvals = []state.Approval{}
 	}
-	return state.Snapshot{Session: out.Session, Cursor: out.Cursor, Items: out.Items, Turns: out.Turns, Approvals: out.Approvals}, true
+	snap := state.Snapshot{Session: out.Session, Cursor: out.Cursor, Items: out.Items, Turns: out.Turns, Approvals: out.Approvals}
+	if tail > 0 && out.HasMore && out.FirstSeq > 0 {
+		snap.HasMore, snap.FirstSeq = true, out.FirstSeq
+	}
+	return snap, true
+}
+
+// DefaultTailItems is the tail an attach asks for (PRD-05: at least two
+// screens of items; the SDK's default).
+const DefaultTailItems = client.DefaultTailItems
+
+// OlderItems returns the limit items before beforeSeq with the turns and
+// approvals they need (conversation.list {before_seq, limit}, feature
+// conversation_list_before). A daemon that ignored before_seq (it lists
+// from the start) is caught: an item at or after beforeSeq is an error.
+func (l *Client) OlderItems(ctx context.Context, sessionID string, beforeSeq int64, limit int) (state.Page, error) {
+	params := map[string]any{"session_id": sessionID, "before_seq": beforeSeq}
+	if limit > 0 {
+		params["limit"] = limit
+	}
+	var out struct {
+		Items     []state.Item     `json:"items"`
+		Turns     []state.Turn     `json:"turns"`
+		Approvals []state.Approval `json:"approvals"`
+		HasMore   bool             `json:"has_more"`
+		FirstSeq  int64            `json:"first_seq"`
+	}
+	if err := l.doFor(ctx, sessionID, "conversation.list", params, &out); err != nil {
+		return state.Page{}, err
+	}
+	for i := range out.Items {
+		if out.Items[i].Seq >= beforeSeq {
+			return state.Page{}, fmt.Errorf("conversation.list ignored before_seq %d", beforeSeq)
+		}
+	}
+	return state.Page{Items: out.Items, Turns: out.Turns, Approvals: out.Approvals, HasMore: out.HasMore, FirstSeq: out.FirstSeq}, nil
 }
 
 // jsonrpcMethodNotFound is the JSON-RPC code of an unknown method.

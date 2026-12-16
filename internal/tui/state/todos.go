@@ -87,6 +87,12 @@ func SeedTodos(s *Session, l TodoList) Change {
 func init() {
 	Register("todo.updated", reduceTodos)
 	RegisterLoadHook(loadTodos)
+	RegisterPrependHook(func(s *Session, p Page) {
+		if !Todos(s).Known {
+			// No list in the loaded items yet: the newest of the page.
+			loadTodos(s, Snapshot{Items: p.Items})
+		}
+	})
 }
 
 func reduceTodos(s *Session, e Event) Change {

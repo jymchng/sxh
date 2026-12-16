@@ -46,6 +46,8 @@ type searchState struct {
 	place   bool
 	// coldLeft is how many blocks the running refresh may still render.
 	coldLeft int
+	// warm is where WarmSearch goes on.
+	warm int
 }
 
 // searchColdSync is how many blocks a search renders on the spot for its
@@ -464,4 +466,33 @@ func foldedOffsets(plain, folded string, a, b int) (int, int) {
 	pr := []rune(plain)
 	ra, rb = min(ra, len(pr)), min(rb, len(pr))
 	return len(string(pr[:ra])), len(string(pr[:rb]))
+}
+
+// WarmSearch renders, one slice of blocks per call, every block a search
+// reads (Claude Code's warmSearchIndex when its search bar opens): the
+// query typed meanwhile is applied once the index is complete, and is
+// then found without rendering anything. It reports whether blocks
+// remain.
+func (m *Model) WarmSearch() bool {
+	if m.s == nil || m.w <= 0 {
+		return false
+	}
+	if !m.built {
+		m.rebuild()
+	}
+	defer m.beginMemo()()
+	left := searchColdSlice
+	for i := min(m.search.warm, len(m.blocks)); i < len(m.blocks); i++ {
+		if m.indexed(i) {
+			continue
+		}
+		if left == 0 {
+			m.search.warm = i
+			return true
+		}
+		left--
+		m.lines(i)
+	}
+	m.search.warm = 0
+	return false
 }
