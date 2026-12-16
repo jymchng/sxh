@@ -30,6 +30,7 @@ type searchState struct {
 	// the matches above its block stand (PERF-TUI-05).
 	streamDirty bool
 	byRow       map[[2]int][]int // (block, line) → match indexes
+	byRowN      int              // byRow covers matches[:byRowN]
 	// index keeps, per block key, the block's plain text and its matches
 	// for the query they were found for, so a refresh re-reads only
 	// the blocks whose rendering changed, and a query that grows only
@@ -204,7 +205,7 @@ func (m *Model) refreshSearch() {
 	}
 	q := s.query
 	if q == "" || m.s == nil || m.w <= 0 {
-		s.matches, s.byRow, s.index = s.matches[:0], nil, nil
+		s.matches, s.byRow, s.byRowN, s.index = s.matches[:0], nil, 0, nil
 		return
 	}
 	m.scanSearch(full, 0, prev)
@@ -218,7 +219,7 @@ func (m *Model) scanSearch(full bool, resume int, prev match) {
 	s := &m.search
 	q := s.query
 	defer m.beginMemo()()
-	from := 0
+	from, kept := 0, -1
 	switch {
 	case resume > 0:
 		from = resume
@@ -226,7 +227,7 @@ func (m *Model) scanSearch(full bool, resume int, prev match) {
 		for k < len(s.matches) && s.matches[k].i < from {
 			k++
 		}
-		s.matches = s.matches[:k]
+		s.matches, kept = s.matches[:k], k
 	case !full:
 		from = len(m.blocks)
 		if t := m.s.ActiveTurn(); t != nil {
@@ -253,7 +254,7 @@ func (m *Model) scanSearch(full bool, resume int, prev match) {
 		if !m.indexed(i) {
 			if s.coldLeft == 0 {
 				s.pending, s.resume = true, i
-				m.indexMatches(prev)
+				m.indexMatches(prev, kept)
 				return
 			}
 			if s.coldLeft > 0 {
@@ -276,25 +277,39 @@ func (m *Model) scanSearch(full bool, resume int, prev match) {
 			}
 		}
 	}
-	m.indexMatches(prev)
+	m.indexMatches(prev, kept)
 }
 
 // indexMatches keeps the current match on prev when it is still one and
-// indexes the matches by row for the overlay.
-func (m *Model) indexMatches(prev match) {
+// indexes the matches by row for the overlay. kept >= 0: the matches
+// before kept are those indexed by the last call (a pending search going
+// on), so only the new ones are added; a search over a long transcript
+// indexes each match once, not once per slice.
+func (m *Model) indexMatches(prev match, kept int) {
 	s := &m.search
-	s.cur = 0
-	for k, mt := range s.matches {
-		if mt.i == prev.i && mt.off == prev.off && mt.lo == prev.lo {
-			s.cur = k
-			break
+	if c := s.cur; kept >= 0 && c < kept && s.matches[c].i == prev.i && s.matches[c].off == prev.off && s.matches[c].lo == prev.lo {
+		// the current match stands
+	} else {
+		s.cur = 0
+		for k, mt := range s.matches {
+			if mt.i == prev.i && mt.off == prev.off && mt.lo == prev.lo {
+				s.cur = k
+				break
+			}
 		}
 	}
-	s.byRow = make(map[[2]int][]int, len(s.matches))
-	for k, mt := range s.matches {
+	from := 0
+	if kept < 0 || s.byRow == nil || s.byRowN != kept {
+		s.byRow = make(map[[2]int][]int, len(s.matches))
+	} else {
+		from = kept
+	}
+	for k := from; k < len(s.matches); k++ {
+		mt := s.matches[k]
 		key := [2]int{mt.i, mt.off}
 		s.byRow[key] = append(s.byRow[key], k)
 	}
+	s.byRowN = len(s.matches)
 }
 
 // indexed reports whether block i can be searched without rendering
