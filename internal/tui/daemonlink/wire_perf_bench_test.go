@@ -866,10 +866,15 @@ func TestWirePerfHandlers(t *testing.T) {
 
 // TestWirePerfHeadOfLine measures W1 (PERF-WIRE-01): the latency of
 // runtime.health (about 1 ms alone) sent on the same SDK connection
-// while conversation.history of a 5,000-item session runs.
+// while a slow read of a 5,000-item session runs (SXH_PERF_SLOW,
+// default session.context: slow on the daemon, small answer).
 func TestWirePerfHeadOfLine(t *testing.T) {
 	perfEnabled(t)
 	n := envInt("SXH_PERF_ITEMS", 5000)
+	slowMethod := os.Getenv("SXH_PERF_SLOW")
+	if slowMethod == "" {
+		slowMethod = "session.context"
+	}
 	d := daemontest.Start(t, daemontest.Options{})
 	ctx := context.Background()
 	c := d.Client(t)
@@ -895,7 +900,7 @@ func TestWirePerfHeadOfLine(t *testing.T) {
 		go func() {
 			st := time.Now()
 			var raw json.RawMessage
-			_ = c.Do(ctx, "conversation.history", map[string]any{"session_id": sid}, &raw)
+			_ = c.Do(ctx, slowMethod, map[string]any{"session_id": sid}, &raw)
 			done <- time.Since(st)
 		}()
 		time.Sleep(2 * time.Millisecond) // the slow read goes first
@@ -915,6 +920,6 @@ func TestWirePerfHeadOfLine(t *testing.T) {
 		}
 	}
 	t.Logf("runtime.health alone: %s", durs(alone))
-	t.Logf("conversation.history (%d items): %s", n, durs(slow))
+	t.Logf("%s (%d items): %s", slowMethod, n, durs(slow))
 	t.Logf("runtime.health behind it on the same connection: %s", durs(behind))
 }
