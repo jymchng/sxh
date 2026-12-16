@@ -2,10 +2,12 @@ package application
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"sync"
 	"sync/atomic"
 
+	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/settings"
 )
@@ -40,6 +42,10 @@ type SessionState struct {
 	activated       []activation
 	activatedLoaded bool
 	actGen          uint64
+
+	// cur is the call scope of the session's running model or tool
+	// call (nil between turns).
+	cur atomic.Pointer[callScope]
 }
 
 // activation is one row of instruction_activations.
@@ -139,6 +145,13 @@ func (s *Services) sessionState(id string) *SessionState {
 	return ss
 }
 
+// existingState returns the state of a session if it has one.
+func (s *Services) existingState(id string) *SessionState {
+	s.states.mu.Lock()
+	defer s.states.mu.Unlock()
+	return s.states.m[id]
+}
+
 // dropSessionState forgets a session's state (deleted sessions).
 func (s *Services) dropSessionState(id string) {
 	s.states.mu.Lock()
@@ -174,6 +187,35 @@ type callScope struct {
 
 	mu       sync.Mutex
 	settings map[string]scopedSnapshot // by workspace
+	// sess is the session row (a private copy) read under sessGen.
+	sess    *session.Session
+	sessGen stateGen
+}
+
+// cachedSession returns a copy of the scope's session row read under
+// gen (nil when there is none).
+func (sc *callScope) cachedSession(gen stateGen) *session.Session {
+	sc.mu.Lock()
+	defer sc.mu.Unlock()
+	if sc.sess == nil || sc.sessGen != gen {
+		return nil
+	}
+	return cloneSession(sc.sess)
+}
+
+func (sc *callScope) storeSession(sess *session.Session, gen stateGen) {
+	cp := cloneSession(sess)
+	sc.mu.Lock()
+	sc.sess, sc.sessGen = cp, gen
+	sc.mu.Unlock()
+}
+
+// cloneSession copies a session row (callers may change what they get).
+func cloneSession(s *session.Session) *session.Session {
+	cp := *s
+	cp.Config = maps.Clone(s.Config)
+	cp.Metadata = maps.Clone(s.Metadata)
+	return &cp
 }
 
 type scopedSnapshot struct {
@@ -195,31 +237,71 @@ func (s *Services) stateGen() stateGen {
 type callScopeKey struct{}
 
 // withCallScope returns ctx carrying a new call scope of sessionID
-// (agent.Config.CallScope).
-func withCallScope(ctx context.Context, sessionID string) context.Context {
+// and makes it the session's current one (agent.Config.CallScope): the
+// session's readers outside the hooks' context (event listeners, the
+// helpers that read settings without a context) share it until the
+// next call starts or the turn ends (endCallScope).
+func (s *Services) withCallScope(ctx context.Context, sessionID string) context.Context {
+	sc := &callScope{sessionID: sessionID}
+	s.sessionState(sessionID).cur.Store(sc)
+	return context.WithValue(ctx, callScopeKey{}, sc)
+}
+
+// withLocalScope returns ctx carrying a call scope of its own (a
+// request preview), unless it carries one of the session already.
+func withLocalScope(ctx context.Context, sessionID string) context.Context {
+	if sc, _ := ctx.Value(callScopeKey{}).(*callScope); sc != nil && sc.sessionID == sessionID {
+		return ctx
+	}
 	return context.WithValue(ctx, callScopeKey{}, &callScope{sessionID: sessionID})
 }
 
-// callScopeOf returns the call scope of sessionID that ctx carries.
-func callScopeOf(ctx context.Context, sessionID string) *callScope {
-	if ctx == nil || sessionID == "" {
-		return nil
+// endCallScope ends the session's current call scope (its turn ended):
+// reads between turns work everything out again.
+func (s *Services) endCallScope(sessionID string) {
+	if st := s.existingState(sessionID); st != nil {
+		st.cur.Store(nil)
 	}
-	sc, _ := ctx.Value(callScopeKey{}).(*callScope)
-	if sc == nil || sc.sessionID != sessionID {
-		return nil
-	}
-	return sc
 }
 
-// scopeStats counts, for the guard tests, the settings snapshots worked
-// out (scopeComputed) and answered from a call scope (scopeHits).
-var scopeComputed, scopeHits atomic.Int64
+// callScopeOf returns the call scope of sessionID: the one ctx carries,
+// else the session's current one.
+func (s *Services) callScopeOf(ctx context.Context, sessionID string) *callScope {
+	if sessionID == "" {
+		return nil
+	}
+	if ctx != nil {
+		if sc, _ := ctx.Value(callScopeKey{}).(*callScope); sc != nil && sc.sessionID == sessionID {
+			return sc
+		}
+	}
+	if st := s.existingState(sessionID); st != nil {
+		return st.cur.Load()
+	}
+	return nil
+}
+
+// Counters for the guard tests (StateCounters).
+var scopeComputed, scopeHits, scopeSessionReads, scopeSessionHits atomic.Int64
+
+// StateCounters counts the session reads and settings snapshots of the
+// daemon (PERF-GUARD-02): SessionReads and Snapshots are worked out
+// (read through the repository, built by the settings module),
+// SessionHits and SnapshotHits answered from a call scope.
+type StateCounters struct {
+	SessionReads, SessionHits, Snapshots, SnapshotHits int64
+}
+
+// ReadStateCounters returns the counters since the process started.
+func ReadStateCounters() StateCounters {
+	return StateCounters{SessionReads: scopeSessionReads.Load(), SessionHits: scopeSessionHits.Load(),
+		Snapshots: scopeComputed.Load(), SnapshotHits: scopeHits.Load()}
+}
 
 // scopedSettings answers sessionSnapshot from the call scope of ctx,
 // computing it once per generation.
 func (m *settingsModule) scopedSettings(ctx context.Context, sessionID, workspace string, compute func() *settings.Snapshot) *settings.Snapshot {
-	sc := callScopeOf(ctx, sessionID)
+	sc := m.s.callScopeOf(ctx, sessionID)
 	if sc == nil {
 		scopeComputed.Add(1)
 		return compute()

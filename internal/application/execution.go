@@ -317,7 +317,7 @@ func (s *Services) newLoop(sess *session.Session, turnID string, initial agent.M
 		Resolve:       resolve,
 		Messages:      &s.sessionState(sessID).Messages,
 		CallScope: func(ctx context.Context, info agent.TurnInfo) context.Context {
-			return withCallScope(ctx, info.SessionID)
+			return s.withCallScope(ctx, info.SessionID)
 		},
 	}, s.log), nil
 }
@@ -326,6 +326,7 @@ func (s *Services) newLoop(sess *session.Session, turnID string, initial agent.M
 // status and tells the session actor (fire-and-forget: a worker never
 // blocks on the actor).
 func (s *Services) reportTurnEnd(jobCtx context.Context, sessID, turnID, final string, runErr error) {
+	s.endCallScope(sessID) // between turns, reads work everything out again
 	status := turn.Completed
 	errMsg, code, retryable := "", "", false
 	var apiErr *providers.APIErrorMessage
