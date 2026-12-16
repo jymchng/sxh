@@ -49,14 +49,17 @@ func init() {
 	RegisterDeadlineHook(func(m *Model) time.Time {
 		return feature[contextRefreshState](m, "context_refresh").due
 	})
-	RegisterFrameHook(func(m *Model) tea.Cmd {
-		st := feature[contextRefreshState](m, "context_refresh")
-		if st.due.IsZero() || m.now.Before(st.due) {
-			return nil
-		}
-		st.due, st.stale = time.Time{}, false
-		return m.contextPressureRefresh()
-	})
+	RegisterFrameHook(func(m *Model) tea.Cmd { return m.contextRefreshDue() })
+}
+
+// contextRefreshDue reads the context level once its debounce is over.
+func (m *Model) contextRefreshDue() tea.Cmd {
+	st := feature[contextRefreshState](m, "context_refresh")
+	if st.due.IsZero() || m.now.Before(st.due) {
+		return nil
+	}
+	st.due, st.stale = time.Time{}, false
+	return m.contextPressureRefresh()
 }
 
 // contextPressureRefresh reads the session's context level.
