@@ -3,6 +3,16 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-16 (performance: decisions asked)
+
+**Owner** (answers to my questions on the wire and start-up studies):
+- Resume of a long session: "Option 1 but also make decoding faster": load the recent part and page older items in on scroll, keeping scrollback, ctrl+o and /export complete; and make the decoding faster (it decodes the result three times today).
+- Fast streams: merge pending deltas, never drop them (the stream index may skip; the protocol docs say so).
+- One request at a time per connection: answer requests in parallel, ordered per session.
+- `sxh -p`'s 2 s wait after the answer: check Claude Code's `claude -p` live first and match it.
+
+Context: the wire study (docs/perf/research/wire.md) and the start-up study (docs/perf/research/startup.md) are merged into dev; the TUI and daemon-runtime studies are still running. These decisions go into the PRDs.
+
 ## 2026-12-16 (performance study: the end goal)
 
 **Owner:** Study the sxh repository thoroughly and write PRDs to greatly increase its performance; it feels very laggy. Then: the end goal of these PRDs is to eventually devise a plan for an overhaul or refactor to make sxh run faster.
