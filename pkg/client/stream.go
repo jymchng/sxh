@@ -107,6 +107,8 @@ type streamItem struct {
 	env     events.Envelope
 	reason  string
 	err     error
+	// run holds the deltas merged into env while it waited.
+	run *events.DeltaRun
 }
 
 // EventStream is an event subscription with cursor tracking. Durable
@@ -137,6 +139,7 @@ type EventStream struct {
 	consumed     atomic.Int64 // highest durable sequence returned by Next
 	received     atomic.Int64 // highest durable sequence queued (polling)
 	dropped      atomic.Int64
+	merged       atomic.Int64
 	resubscribes atomic.Int64
 
 	stopOnce sync.Once
@@ -181,6 +184,9 @@ func (c *Client) Subscribe(ctx context.Context, sessionID string, cursor int64, 
 		Cursor         int64  `json:"cursor"`
 	}
 	params := map[string]any{"session_id": sessionID, "cursor": cursor, "buffer": buffer}
+	if c.opts.CompactDeltas {
+		params["accept"] = AcceptCompactDelta
+	}
 	if err := c.Do(ctx, "events.subscribe", params, &out); err != nil {
 		return nil, err
 	}
@@ -286,9 +292,29 @@ func (s *EventStream) push(it streamItem) {
 				s.received.Store(it.env.Sequence)
 			}
 		} else if len(s.queue) >= ephemeralBacklog {
-			s.mu.Unlock()
-			s.dropped.Add(1)
-			return
+			// Behind: a delta merges into the last queued delta of its
+			// stream (PERF-WIRE-13); other ephemeral events are dropped.
+			d, isDelta := events.ParseDelta(it.env)
+			if isDelta {
+				last := &s.queue[len(s.queue)-1]
+				if last.kind == itemEvent && !last.durable && last.sub == it.sub {
+					if last.run == nil {
+						if ld, ok := events.ParseDelta(last.env); ok {
+							last.run = events.NewDeltaRun(last.env, ld)
+						}
+					}
+					if last.run != nil && last.run.Add(d) {
+						s.mu.Unlock()
+						s.merged.Add(1)
+						return
+					}
+				}
+			}
+			if !isDelta || len(s.queue) >= 4*ephemeralBacklog {
+				s.mu.Unlock()
+				s.dropped.Add(1)
+				return
+			}
 		}
 	}
 	s.queue = append(s.queue, it)
@@ -380,6 +406,9 @@ func (s *EventStream) pop() (streamItem, bool) {
 				s.durableQueued--
 			}
 			s.mu.Unlock()
+			if it.run != nil {
+				it.env, it.run = it.run.Envelope(), nil
+			}
 			return it, true
 		}
 		s.mu.Unlock()
@@ -628,6 +657,10 @@ func (s *EventStream) Cursor() int64 {
 // Dropped counts ephemeral events dropped because the consumer was slow.
 // Durable events are never dropped.
 func (s *EventStream) Dropped() int64 { return s.dropped.Load() }
+
+// Merged counts the deltas merged into a queued one while the consumer
+// was behind (PERF-WIRE-13): their text is in that one, nothing lost.
+func (s *EventStream) Merged() int64 { return s.merged.Load() }
 
 // Resubscribes counts transparent server resubscriptions (gap repair).
 func (s *EventStream) Resubscribes() int64 { return s.resubscribes.Load() }

@@ -329,6 +329,9 @@ func coreRoutes(s *Server) []RouteSpec {
 				ClientID  string `json:"client_id"`
 				Role      string `json:"role"`
 				LoadMods  bool   `json:"load_mods"`
+				// Accept lists the optional frame forms the connection
+				// takes: "compact_delta" (PERF-WIRE-14).
+				Accept []string `json:"accept"`
 			}
 			if err := json.Unmarshal(params, &p); err != nil {
 				return nil, jsonrpc.InvalidParams(err.Error())
@@ -337,6 +340,9 @@ func coreRoutes(s *Server) []RouteSpec {
 				p.Role = string(attachment.Observer)
 			}
 			ci := connFrom(ctx)
+			if ci != nil {
+				ci.acceptCompact(p.Accept)
+			}
 			if ci != nil && p.ClientID == "" {
 				p.ClientID = ci.ClientID()
 			}
@@ -619,14 +625,18 @@ func coreRoutes(s *Server) []RouteSpec {
 		// --- events ---
 		{Method: methods.EventsSubscribe, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 			var p struct {
-				SessionID string `json:"session_id"`
-				Cursor    int64  `json:"cursor"`
-				Buffer    int    `json:"buffer"`
+				SessionID string   `json:"session_id"`
+				Cursor    int64    `json:"cursor"`
+				Buffer    int      `json:"buffer"`
+				Accept    []string `json:"accept"`
 			}
 			if err := json.Unmarshal(params, &p); err != nil {
 				return nil, jsonrpc.InvalidParams(err.Error())
 			}
 			ci := connFrom(ctx)
+			if ci != nil {
+				ci.acceptCompact(p.Accept)
+			}
 			if ci == nil {
 				// HTTP transport: no live push; return the current page and
 				// cursor so clients can poll events.replay (documented).

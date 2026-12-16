@@ -31,18 +31,58 @@ const writerDrainTimeout = time.Second
 //     for up to the stall timeout, after which the push fails and the
 //     caller closes the connection (visible to the client, which
 //     reconnects and replays from its cursor).
-//   - eph carries ephemeral notifications, dropped (and counted) when
-//     full.
+//   - eph carries ephemeral notifications. A text delta queued behind
+//     another of the same stream merges into it (PERF-WIRE-13: merged,
+//     never dropped; the frame is encoded again when the writer takes
+//     it); other ephemeral frames are dropped (and counted) when the
+//     queue is full.
 //
 // The writer prefers main over eph.
 type outbound struct {
 	main      chan []byte
-	eph       chan []byte
 	done      chan struct{}
 	closeOnce sync.Once
 	dropped   atomic.Int64
+	merged    atomic.Int64
 	stall     time.Duration
+
+	ephMu    sync.Mutex
+	eph      []ephFrame
+	ephLen   atomic.Int32
+	ephCap   int
+	ephReady chan struct{}
 }
+
+// ephFrame is a queued ephemeral frame; m is set for a mergeable delta.
+type ephFrame struct {
+	data []byte
+	m    *frameMerge
+}
+
+// frameMerge is a delta frame that later deltas of its stream merge
+// into while it waits in the queue.
+type frameMerge struct {
+	sub     uint64
+	session string
+	compact bool
+	run     *events.DeltaRun
+}
+
+// frame encodes the merged delta in the form of its first frame.
+func (f *frameMerge) frame() []byte {
+	if f.compact {
+		return compactFrame(f.sub, f.run.Delta())
+	}
+	b, err := eventFrame(f.sub, f.session, string(events.KindEphemeral), f.run.Envelope())
+	if err != nil {
+		return nil
+	}
+	return b
+}
+
+// ephHardCap bounds the ephemeral queue for deltas that merge with no
+// queued frame (other ephemeral frames stop at the queue's capacity).
+func (o *outbound) ephHardCap() int { return 4 * o.ephCap }
 
 func newOutbound(capacity, ephCapacity int, stall time.Duration) *outbound {
 	if capacity <= 0 {
@@ -55,10 +95,11 @@ func newOutbound(capacity, ephCapacity int, stall time.Duration) *outbound {
 		stall = DefaultStallTimeout
 	}
 	return &outbound{
-		main:  make(chan []byte, capacity),
-		eph:   make(chan []byte, ephCapacity),
-		done:  make(chan struct{}),
-		stall: stall,
+		main:     make(chan []byte, capacity),
+		done:     make(chan struct{}),
+		stall:    stall,
+		ephCap:   ephCapacity,
+		ephReady: make(chan struct{}, 1),
 	}
 }
 
@@ -73,11 +114,7 @@ func (o *outbound) push(data []byte, kind events.Kind) bool {
 	default:
 	}
 	if kind == events.KindEphemeral {
-		select {
-		case o.eph <- data:
-		default:
-			o.dropped.Add(1)
-		}
+		o.pushEph(ephFrame{data: data})
 		return true
 	}
 	select {
@@ -97,33 +134,109 @@ func (o *outbound) push(data []byte, kind events.Kind) bool {
 	}
 }
 
+// pushDelta enqueues a delta frame that merges into the last queued
+// frame of its stream (d is the delta of f's run).
+func (o *outbound) pushDelta(data []byte, m *frameMerge, d events.Delta) bool {
+	select {
+	case <-o.done:
+		return false
+	default:
+	}
+	o.ephMu.Lock()
+	if n := len(o.eph); n > 0 {
+		last := o.eph[n-1].m
+		if last != nil && last.sub == m.sub && last.run.Add(d) {
+			o.ephMu.Unlock()
+			o.merged.Add(1)
+			return true
+		}
+	}
+	o.ephMu.Unlock()
+	o.pushEph(ephFrame{data: data, m: m})
+	return true
+}
+
+// pushEph appends an ephemeral frame (dropped past the capacity, or the
+// hard capacity for a delta).
+func (o *outbound) pushEph(f ephFrame) {
+	o.ephMu.Lock()
+	limit := o.ephCap
+	if f.m != nil {
+		limit = o.ephHardCap()
+	}
+	if len(o.eph) >= limit {
+		o.ephMu.Unlock()
+		o.dropped.Add(1)
+		return
+	}
+	o.eph = append(o.eph, f)
+	o.ephLen.Store(int32(len(o.eph)))
+	o.ephMu.Unlock()
+	select {
+	case o.ephReady <- struct{}{}:
+	default:
+	}
+}
+
+// popEph takes the oldest ephemeral frame (encoded again when deltas
+// merged into it).
+func (o *outbound) popEph() ([]byte, bool) {
+	if o.ephLen.Load() == 0 {
+		return nil, false
+	}
+	o.ephMu.Lock()
+	if len(o.eph) == 0 {
+		o.ephMu.Unlock()
+		return nil, false
+	}
+	f := o.eph[0]
+	o.eph[0] = ephFrame{}
+	o.eph = o.eph[1:]
+	if len(o.eph) == 0 {
+		o.eph = nil
+	}
+	o.ephLen.Store(int32(len(o.eph)))
+	o.ephMu.Unlock()
+	if f.m != nil && f.m.run.Len() > 1 {
+		if b := f.m.frame(); b != nil {
+			return b, true
+		}
+	}
+	return f.data, true
+}
+
 // next returns the next frame for the transport writer, preferring
 // responses and durable frames. After close it keeps returning queued
 // main frames (so responses already accepted are flushed) and then
 // reports false.
 func (o *outbound) next() ([]byte, bool) {
-	select {
-	case d := <-o.main:
-		return d, true
-	default:
-	}
-	select {
-	case d := <-o.main:
-		return d, true
-	case d := <-o.eph:
-		return d, true
-	case <-o.done:
+	for {
 		select {
 		case d := <-o.main:
 			return d, true
 		default:
-			return nil, false
+		}
+		if d, ok := o.popEph(); ok {
+			return d, true
+		}
+		select {
+		case d := <-o.main:
+			return d, true
+		case <-o.ephReady:
+			continue
+		case <-o.done:
+			select {
+			case d := <-o.main:
+				return d, true
+			default:
+				return nil, false
+			}
 		}
 	}
 }
 
 // pending reports whether frames are queued (writers flush when idle).
-func (o *outbound) pending() bool { return len(o.main) > 0 || len(o.eph) > 0 }
+func (o *outbound) pending() bool { return len(o.main) > 0 || o.ephLen.Load() > 0 }
 
 func (o *outbound) close() { o.closeOnce.Do(func() { close(o.done) }) }
 
@@ -173,6 +286,8 @@ type ConnInfo struct {
 	// (PERF-WIRE-10, dispatch.go).
 	lanesOnce sync.Once
 	lanes     *lanes
+	// compact: the client asked for compact delta frames (PERF-WIRE-14).
+	compact atomic.Bool
 }
 
 // newConnInfo creates a connection context and registers it. parentCtx
@@ -188,9 +303,10 @@ const (
 	// streamQueueFrames bounds the responses and durable frames queued
 	// for the writer (backpressure, then the stall rule).
 	streamQueueFrames = 256
-	// EphemeralQueueFrames bounds the ephemeral frames (deltas, output
-	// chunks) queued for the writer; more are dropped and counted
-	// (PERF-WIRE-05: 1,024, up from 256, until deltas merge losslessly).
+	// EphemeralQueueFrames bounds the ephemeral frames (output chunks,
+	// progress) queued for the writer; more are dropped and counted
+	// (PERF-WIRE-05: 1,024, up from 256). Text deltas merge instead
+	// (PERF-WIRE-13) and are never dropped below four times this.
 	// The queue holds slices, so its memory is small.
 	EphemeralQueueFrames = 1024
 )
@@ -274,6 +390,20 @@ func (ci *ConnInfo) Send(data []byte, kind events.Kind) bool {
 
 // Dropped reports the ephemeral frames dropped on this connection.
 func (ci *ConnInfo) Dropped() int64 { return ci.out.dropped.Load() }
+
+// Merged reports the deltas merged into a queued one on this connection
+// (PERF-WIRE-13).
+func (ci *ConnInfo) Merged() int64 { return ci.out.merged.Load() }
+
+// acceptCompact records the client's session.attach / events.subscribe
+// {accept: ["compact_delta"]}: its deltas go as compact frames.
+func (ci *ConnInfo) acceptCompact(accept []string) {
+	for _, a := range accept {
+		if a == FeatureCompactDelta {
+			ci.compact.Store(true)
+		}
+	}
+}
 
 // ClientID returns the connection's client identity.
 func (ci *ConnInfo) ClientID() string {

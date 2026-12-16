@@ -339,3 +339,12 @@ func memberName(q []byte) string {
 	_ = json.Unmarshal(q, &s)
 	return s
 }
+
+// MessageDeltaType is the event type of a delta of kind ("thinking":
+// agent.thinking, else message.delta).
+func MessageDeltaType(kind string) string {
+	if kind == "thinking" {
+		return typeAgentThinking
+	}
+	return typeMessageDelta
+}

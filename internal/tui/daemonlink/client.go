@@ -107,7 +107,7 @@ func Dial(ctx context.Context, o Options) (*Client, error) {
 		o.Quiet = 2 * time.Second
 	}
 	l := &Client{opts: o, attached: map[string]Role{}, sess: map[string]*sessionConn{}, prefsChanged: make(chan string, 8)}
-	c, err := o.Dial(ctx, o.Socket, client.Options{ClientID: o.ClientID, OnNotification: l.notified})
+	c, err := o.Dial(ctx, o.Socket, client.Options{ClientID: o.ClientID, OnNotification: l.notified, CompactDeltas: true})
 	if err != nil {
 		return nil, err
 	}
@@ -369,7 +369,9 @@ func (l *Client) attach(ctx context.Context, sessionID string, role Role) error 
 // session socket the daemon offered, if any.
 func (l *Client) attachOn(ctx context.Context, c *client.Client, sessionID string, role Role) (client.SessionSocket, error) {
 	var out map[string]any
-	params := map[string]any{"session_id": sessionID, "client_id": l.opts.ClientID, "role": string(role)}
+	// Compact delta frames (PERF-WIRE-14): the SDK turns them back into
+	// the events they stand for; an older daemon ignores the request.
+	params := map[string]any{"session_id": sessionID, "client_id": l.opts.ClientID, "role": string(role), "accept": client.AcceptCompactDelta}
 	if load, _ := ctx.Value(loadModsKey{}).(bool); load {
 		params["load_mods"] = true
 	}
@@ -411,7 +413,7 @@ func (l *Client) openSession(ctx context.Context, sessionID string, role Role, s
 func (l *Client) connectSession(ctx context.Context, sessionID string, role Role, ss client.SessionSocket) bool {
 	dctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	c, err := l.opts.Dial(dctx, ss.Path, client.Options{ClientID: l.opts.ClientID, OnNotification: l.notified})
+	c, err := l.opts.Dial(dctx, ss.Path, client.Options{ClientID: l.opts.ClientID, OnNotification: l.notified, CompactDeltas: true})
 	if err == nil {
 		err = c.Do(dctx, "runtime.auth", map[string]any{"token": ss.Token}, nil)
 		if err == nil {
@@ -845,7 +847,7 @@ func (l *Client) redialControl(ctx context.Context, reopen bool) error {
 	dial := func() (*client.Client, error) {
 		dctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 		defer cancel()
-		c, err := l.opts.Dial(dctx, l.opts.Socket, client.Options{ClientID: l.opts.ClientID, OnNotification: l.notified})
+		c, err := l.opts.Dial(dctx, l.opts.Socket, client.Options{ClientID: l.opts.ClientID, OnNotification: l.notified, CompactDeltas: true})
 		if err != nil {
 			return nil, err
 		}

@@ -83,24 +83,43 @@ func (s *Server) subscribe(ctx context.Context, ci *ConnInfo, sessionID string, 
 	ci.subs[subID] = pump
 	ci.mu.Unlock()
 
+	var compact compactState // the ephemeral pump's only
 	forward := func(env events.Envelope) bool {
 		// Live events carry their record from the dispatcher; replayed
 		// and backfilled ones come from the store without it.
-		env = s.withRecord(pctx, env)
-		frame := dto.EventFrame{
-			SubscriptionID: subID,
-			SessionID:      sessionID,
-			Kind:           string(env.Kind()),
-			Envelope:       env,
+		if !env.HasInline() {
+			if rec := s.withRecord(pctx, env); rec.HasInline() {
+				env = rec
+				env.Wire = nil // changed: its cached encoding is not this
+			}
 		}
-		raw, err := jsonrpc.NewNotification(methods.NotifyEvent, frame)
+		kind := env.Kind()
+		if kind == events.KindEphemeral {
+			// Text deltas merge in the queue (PERF-WIRE-13) and go
+			// compact to a client that asked (PERF-WIRE-14).
+			if d, ok := env.DeltaOf(); ok {
+				m := &frameMerge{sub: subID, session: sessionID, compact: ci.compact.Load() && compact.use(d)}
+				var raw []byte
+				if m.compact {
+					raw = compactFrame(subID, d)
+				} else {
+					var err error
+					if raw, err = eventFrame(subID, sessionID, string(kind), env); err != nil {
+						return true
+					}
+				}
+				m.run = events.NewDeltaRun(env, d)
+				return ci.out.pushDelta(raw, m, d) || true
+			}
+		}
+		raw, err := eventFrame(subID, sessionID, string(kind), env)
 		if err != nil {
 			return false
 		}
 		// Durable: blocks under backpressure; on a stalled or closed
 		// connection Send closes it (the client reconnects and replays).
 		// Ephemeral: dropped under pressure, never fatal.
-		return ci.Send(raw, env.Kind()) || env.Kind() == events.KindEphemeral
+		return ci.Send(raw, kind) || kind == events.KindEphemeral
 	}
 	notify := func(method string, payload map[string]any) {
 		raw, err := jsonrpc.NewNotification(method, payload)
