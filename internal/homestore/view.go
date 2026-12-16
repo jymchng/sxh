@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"slices"
 	"sync"
 
@@ -162,10 +163,24 @@ func (v *view) keep(sessionID string, st transcriptState) {
 	v.mem[sessionID] = &c
 }
 
+// sameState reports whether two states would write the same row.
+func sameState(a, b transcriptState) bool {
+	return a.path == b.path && a.project == b.project && a.seq == b.seq && a.title == b.title && a.mode == b.mode &&
+		reflect.DeepEqual(a.facts, b.facts)
+}
+
 func (m *Module) saveStateIn(ctx context.Context, v *view, sessionID string, st transcriptState) error {
 	if v.ref {
 		st.known = true
 		v.keep(sessionID, st)
+		return nil
+	}
+	v.mu.Lock()
+	saved := v.mem[sessionID]
+	v.mu.Unlock()
+	if saved != nil && saved.known && sameState(*saved, st) {
+		// The row holds it already (updated_at aside, which nothing
+		// reads): PERF-DMN-14 writes only what changed.
 		return nil
 	}
 	facts, err := json.Marshal(st.facts)
