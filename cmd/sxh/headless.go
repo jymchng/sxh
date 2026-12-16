@@ -619,6 +619,12 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 	denied := map[string]bool{}
 	subCalls := map[string]string{}
 	running := map[string]bool{} // forwarded subagents not yet completed
+	// bgStarted: background work (an agent, command, monitor, workflow,
+	// MCP task or loop wakeup) was started during the run. Without it,
+	// and with nothing of the session busy, the run ends as soon as its
+	// result is out (PERF-BOOT-01; Claude Code 2.1.346 `claude -p` exits
+	// right after the answer when nothing was started in the background).
+	bgStarted := false
 	for {
 		select {
 		case <-wait.tick:
@@ -651,6 +657,9 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 			}
 			for _, e := range ev.Events {
 				s.Apply(e)
+				if !bgStarted && startsBackground(s, e) {
+					bgStarted = true
+				}
 				if wait.active {
 					wait.activity()
 					if next := s.ActiveTurn(); next != nil && !done[next.ID] {
@@ -788,6 +797,9 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 					return exitOK
 				}
 				done[turn.ID] = true
+				if !bgStarted && !sessionBusy(s, done, time.Now()) {
+					return wait.end(r, s) // nothing to wait for: no grace
+				}
 				wait.errw = r.errw
 				wait.notice = waitNoticeOnStderr(r.format, isTerminal(r.errw), isTerminal(r.out))
 				wait.start()
@@ -1157,18 +1169,7 @@ func (w *bgWait) over(s *state.Session, done map[string]bool) bool {
 		return true // idle too long: what runs keeps running in sxh-daemon
 	}
 	items, wakeups := w.bgWork(s, now)
-	busy := len(items) > 0 || len(wakeups) > 0
-	for _, p := range s.Background().Processes() {
-		if p.Running() {
-			busy = true // the command a monitor watches
-		}
-	}
-	for _, t := range s.Turns() {
-		if !done[t.ID] && (t.Status == state.TurnQueued || t.Status == state.TurnPending || state.IsActiveTurn(t.Status)) {
-			busy = true
-		}
-	}
-	if busy {
+	if len(items) > 0 || len(wakeups) > 0 || othersBusy(s, done) {
 		w.announce(items, wakeups)
 		w.quiet = time.Time{}
 		return false
@@ -1178,6 +1179,54 @@ func (w *bgWait) over(s *state.Session, done map[string]bool) bool {
 		return false
 	}
 	return time.Since(w.quiet) >= bgWaitGrace
+}
+
+// othersBusy reports a running process (the command a monitor watches
+// included) or a turn of the session, not yet done by the run, that is
+// queued, pending or running.
+func othersBusy(s *state.Session, done map[string]bool) bool {
+	for _, p := range s.Background().Processes() {
+		if p.Running() {
+			return true
+		}
+	}
+	for _, t := range s.Turns() {
+		if !done[t.ID] && (t.Status == state.TurnQueued || t.Status == state.TurnPending || state.IsActiveTurn(t.Status)) {
+			return true
+		}
+	}
+	return false
+}
+
+// sessionBusy reports anything the background wait would wait for at
+// now: background work (bgWork) or othersBusy.
+func sessionBusy(s *state.Session, done map[string]bool, now time.Time) bool {
+	w := bgWait{since: now}
+	items, wakeups := w.bgWork(s, now)
+	return len(items) > 0 || len(wakeups) > 0 || othersBusy(s, done)
+}
+
+// startsBackground reports an event (already applied to s) that starts
+// background work: a background command or monitor, a background or
+// backgrounded subagent, a workflow, an MCP call moved to the
+// background, or a schedule (a /loop wakeup). A foreground subagent
+// does not count: it ends within its turn.
+func startsBackground(s *state.Session, e state.Event) bool {
+	switch e.Type {
+	case "process.started", "monitor.started", "workflow.started", "mcp.task_started",
+		"schedule.created", "subagent.backgrounded":
+		return true
+	case "subagent.started":
+		var p struct {
+			Child string `json:"child_session_id"`
+		}
+		if e.Decode(&p) != nil {
+			return true
+		}
+		a := s.Agents().Get(p.Child)
+		return a == nil || a.Background
+	}
+	return false
 }
 
 // end ends the run after the wait: what still runs (a monitor) is

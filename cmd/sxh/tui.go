@@ -442,7 +442,15 @@ func launch(o *options) int {
 	// prompts that cannot be answered.
 	setup, noKey := firstRun(ctx, link, tcaps.Home)
 	firstStart := !onboardingDone()
-	recordStartup(setup == "")
+	if o.print {
+		// -p: the start-up count is written off the critical path, and
+		// joined before the run ends (PERF-BOOT-07).
+		recorded := make(chan struct{})
+		go func() { defer close(recorded); recordStartup(setup == "") }()
+		defer func() { <-recorded }()
+	} else {
+		recordStartup(setup == "")
+	}
 	if setup != "" && (o.print || tcaps.Linear) {
 		fmt.Fprintln(os.Stderr, setup)
 		if o.print {

@@ -14,36 +14,82 @@ import (
 // maxPEMFile bounds a certificate or key file (Claude Code: 1 MiB).
 const maxPEMFile = 1 << 20
 
-// rootPool is the system trust store plus the certificates of the extra
-// CA file. warnings report a file that could be read only in part.
-func rootPool(s Settings) (*x509.CertPool, []string) {
-	var warnings []string
-	pool, err := x509.SystemCertPool()
-	if err != nil || pool == nil {
-		pool = x509.NewCertPool()
-		warnings = append(warnings, fmt.Sprintf("CA certs: the system certificate store could not be read: %v", err))
-	}
+// extraCAs reads the extra CA file (small: read at start-up, so its
+// warnings are as early as ever) and returns its certificates.
+func extraCAs(s Settings) ([]*x509.Certificate, []string) {
 	if s.ExtraCACerts == "" {
-		return pool, warnings
+		return nil, nil
 	}
-	added, skipped, err := appendPEMFile(pool, s.ExtraCACerts)
+	var warnings []string
+	certs, skipped, err := readPEMCerts(s.ExtraCACerts)
 	switch {
 	case err != nil:
 		warnings = append(warnings, fmt.Sprintf("CA certs: failed to read %s (%s): %v", s.ExtraCACerts, s.ExtraCASource, err))
-	case added == 0:
+	case len(certs) == 0:
 		warnings = append(warnings, fmt.Sprintf("CA certs: sxh ignored all of %s (%s): it holds no certificate that sxh can read; give a file of PEM \"CERTIFICATE\" blocks", s.ExtraCACerts, s.ExtraCASource))
 	case skipped > 0:
-		warnings = append(warnings, fmt.Sprintf("CA certs: sxh used only the %d certificates it could read in full from %s (%s); %d blocks were skipped", added, s.ExtraCACerts, s.ExtraCASource, skipped))
+		warnings = append(warnings, fmt.Sprintf("CA certs: sxh used only the %d certificates it could read in full from %s (%s); %d blocks were skipped", len(certs), s.ExtraCACerts, s.ExtraCASource, skipped))
 	}
-	return pool, warnings
+	return certs, warnings
 }
 
-// appendPEMFile adds every certificate of a PEM file and counts the
+// lazyRoots is the root pool of a network's TLS configuration, filled
+// on first use (PERF-BOOT-03): parsing the system store costs ~80-180 ms
+// of CPU, which daemon start-up no longer pays before its socket. The
+// pool pointer is in the tls.Config from the start; load fills it in
+// place, once, before any connection can use it (every path that hands
+// the configuration out or dials calls load first).
+type lazyRoots struct {
+	once  sync.Once
+	pool  *x509.CertPool
+	extra []*x509.Certificate
+	// onWarning reports the system store's warning when it is met at
+	// the first load (the network's logger, see LogWarnings).
+	onWarning func(string)
+	warning   string
+	loaded    bool
+	mu        sync.Mutex
+}
+
+// systemCertPool is x509.SystemCertPool (counted in tests).
+var systemCertPool = x509.SystemCertPool
+
+func (l *lazyRoots) load() {
+	l.once.Do(func() {
+		var sys *x509.CertPool
+		var err error
+		sys, err = systemCertPool()
+		warning := ""
+		if err != nil || sys == nil {
+			sys = x509.NewCertPool()
+			warning = fmt.Sprintf("CA certs: the system certificate store could not be read: %v", err)
+		}
+		for _, c := range l.extra {
+			sys.AddCert(c)
+		}
+		*l.pool = *sys // a fresh pool owned here, copied in before any use
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		l.warning, l.loaded = warning, true
+		if warning != "" && l.onWarning != nil {
+			l.onWarning(warning)
+		}
+	})
+}
+
+// state reports whether the pool was filled, and the warning met then.
+func (l *lazyRoots) state() (loaded bool, warning string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.loaded, l.warning
+}
+
+// readPEMCerts reads every certificate of a PEM file and counts the
 // blocks it could not use.
-func appendPEMFile(pool *x509.CertPool, path string) (added, skipped int, err error) {
+func readPEMCerts(path string) (certs []*x509.Certificate, skipped int, err error) {
 	data, err := readSmall(path)
 	if err != nil {
-		return 0, 0, err
+		return nil, 0, err
 	}
 	for {
 		var b *pem.Block
@@ -60,10 +106,9 @@ func appendPEMFile(pool *x509.CertPool, path string) (added, skipped int, err er
 			skipped++
 			continue
 		}
-		pool.AddCert(c)
-		added++
+		certs = append(certs, c)
 	}
-	return added, skipped, nil
+	return certs, skipped, nil
 }
 
 func readSmall(path string) ([]byte, error) {
@@ -198,10 +243,12 @@ func decodeKey(data []byte, passphrase string) (der []byte, typ string, err erro
 	}
 }
 
-// buildTLS returns the client TLS configuration and the warnings met.
-func buildTLS(s Settings) (*tls.Config, *clientCerts, []string) {
-	pool, warnings := rootPool(s)
-	cfg := &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
+// buildTLS returns the client TLS configuration, its root pool (filled
+// on first use: roots.load) and the warnings met.
+func buildTLS(s Settings) (*tls.Config, *lazyRoots, *clientCerts, []string) {
+	extra, warnings := extraCAs(s)
+	roots := &lazyRoots{pool: x509.NewCertPool(), extra: extra}
+	cfg := &tls.Config{RootCAs: roots.pool, MinVersion: tls.VersionTLS12}
 	if s.InsecureSkipVerify {
 		cfg.InsecureSkipVerify = true //nolint:gosec // explicit opt-in (NODE_TLS_REJECT_UNAUTHORIZED=0)
 	}
@@ -212,5 +259,5 @@ func buildTLS(s Settings) (*tls.Config, *clientCerts, []string) {
 	if cc != nil {
 		cfg.GetClientCertificate = cc.getClientCertificate
 	}
-	return cfg, cc, warnings
+	return cfg, roots, cc, warnings
 }
