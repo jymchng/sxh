@@ -17,14 +17,23 @@ Claude Code." Each one is listed under "Decisions taken" with its evidence.
 Started 2026-12-16 evening, while phase 1's last daemon stream finishes.
 
 - **P2-TUI (running):** cached block layouts, a frame redrawn only when something changed (O-TUI-1: app-side dirty flag, chosen because Claude Code has no equivalent and it needs no Bubble Tea change), long lists and code fences streamed line by line, search indexed in the background, and the daemon's tool summaries where they save work.
-- **P2-WIRE (next, after phase 1 lands):** no streamed text lost (adjacent deltas merged, never dropped), compact delta frames, history tail and paging in the daemon.
+- **P2-WIRE (merged on dev, 4c1a3cc7; ships with the next release):** details in `phase2-wire.md`.
+  - No streamed text lost: in the 4,000-chunk flood test, a stalled reader lost 65 % of the text before and 0 % now (adjacent deltas merged, never dropped). The CI guard's loss bound is now 0 %.
+  - Compact delta frames, encoded once per event: about 98 bytes per streamed token on the TUI link (478 before); publish → TUI 0.45 ms p95 (1.3 ms; target ≤ 5 ms).
+  - Tail snapshot and paging: attach of a 5,000-item session in tail mode 11.7 ms (490 ms full; target ≤ 50 ms); a page of 200 older items 7.1 ms. No migration needed, the existing indexes serve every query.
+  - Start-up requests 32 → 28 (attach is one call instead of five). The TUI still loads the full history until P2-HIST.
+  - Decisions taken (owner away): old clients also get merged deltas (they lost text before); the first delta of each stream stays a full frame because the compact form has no turn id, which the TUI needs.
 - **P2-HIST (after P2-WIRE):** the TUI loads the last ~200 items and pages older ones in.
 
 ---
 
 ## Phase 1: the state model (OWN-072), merged; release v0.1.97 held
 
-All seven phase-1 branches are merged on dev and main. Main's ci (run 49855389438) failed on two tests, so v0.1.97 is not tagged yet; both are being fixed at their cause:
+All seven phase-1 branches are merged on dev and main. v0.1.97 is not tagged yet:
+- Run 49855389438 failed on two tests, both now fixed at their cause (branch p1-cifix, merged): the memory hook uses the path the tool already resolved (77 → 2 file-system calls per 20-tool turn), and a stop during the two-phase start is a clean stop (exit 0, the normal stop log).
+- Run 49875517232 then failed on `TestModsSamplesToastStatusBand` (tmux end-to-end): a plugin's status row sometimes never appears. It passed in the run before, so it depends on timing; being reproduced under load and fixed at its cause.
+
+The first two failures, for the record:
 - `TestFactCacheCallBudget`: file checks that the last session-state pass routed through the workspace fact cache still reach the disk on every tool call (about 77 per 20-tool turn); my merge check missed that package.
 - `TestReadyFailureReportedAsStartFailure`: stopping the daemon while it is still recovering (two-phase start) exits 1 with "context canceled" instead of shutting down cleanly. A real bug, seen only with CI's timing.
 
