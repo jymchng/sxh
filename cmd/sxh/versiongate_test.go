@@ -68,7 +68,10 @@ func TestVersionPolicyFromDaemonSettings(t *testing.T) {
 // swallows what comes after.
 func TestVersionGate(t *testing.T) {
 	var runs atomic.Int32
-	refuse := func() string { runs.Add(1); return "sxh 1.0.0 is older than the minimum version required by your organization (2.0.0)." }
+	refuse := func() string {
+		runs.Add(1)
+		return "sxh 1.0.0 is older than the minimum version required by your organization (2.0.0)."
+	}
 	var errw bytes.Buffer
 	g := newVersionGate(refuse, &errw)
 	w := gatedWriter{g: g, w: &errw}
