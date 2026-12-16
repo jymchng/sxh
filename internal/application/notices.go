@@ -15,6 +15,7 @@ import (
 	"github.com/sxh-io/sxh/internal/ccprompt"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/shellenv"
+	"github.com/sxh-io/sxh/internal/workspace/facts"
 )
 
 // Mid-conversation notices (agent.Notice): what Claude Code 2.1.337
@@ -178,7 +179,7 @@ func boolText(b bool) string {
 // isGitRepo reports whether dir is inside a git work tree.
 func isGitRepo(dir string) bool {
 	for d := dir; d != ""; {
-		if _, err := os.Stat(filepath.Join(d, ".git")); err == nil {
+		if _, err := facts.Cached.Stat(filepath.Join(d, ".git")); err == nil { // PERF-DMN-15
 			return true
 		}
 		parent := filepath.Dir(d)
@@ -194,11 +195,11 @@ func isGitRepo(dir string) bool {
 // .git is a file pointing at the main repository's worktrees).
 func isGitWorktree(dir string) bool {
 	for d := dir; d != ""; {
-		if fi, err := os.Stat(filepath.Join(d, ".git")); err == nil {
+		if fi, err := facts.Cached.Stat(filepath.Join(d, ".git")); err == nil { // PERF-DMN-15
 			if fi.IsDir() {
 				return false
 			}
-			b, err := os.ReadFile(filepath.Join(d, ".git"))
+			b, err := facts.Cached.ReadFile(filepath.Join(d, ".git"))
 			return err == nil && strings.Contains(string(b), "/worktrees/")
 		}
 		parent := filepath.Dir(d)

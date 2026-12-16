@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -20,6 +19,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/tools/builtin"
 	"github.com/sxh-io/sxh/internal/workspace"
+	"github.com/sxh-io/sxh/internal/workspace/facts"
 )
 
 // ModuleName is the application module name of this area.
@@ -73,7 +73,7 @@ func (m *Module) Init(s *application.Services) error {
 			if err != nil {
 				return "", false
 			}
-			_, serr := os.Stat(path)
+			_, serr := facts.Cached.Stat(path) // PERF-DMN-15
 			return path, serr == nil
 		})
 	}

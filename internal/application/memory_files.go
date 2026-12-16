@@ -110,7 +110,7 @@ func (m *workspaceModule) memoryFileHook(ctx context.Context, call *agent.ToolCa
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(call.WorkspacePath, path)
 	}
-	if r, err := filepath.EvalSymlinks(path); err == nil {
+	if r, err := facts.Cached.EvalSymlinks(path); err == nil { // PERF-DMN-15
 		path = r
 	}
 	auto, agentRoot := m.autoMemoryRoots(ctx, call.SessionID)
@@ -133,7 +133,7 @@ func (m *workspaceModule) memoryFileHook(ctx context.Context, call *agent.ToolCa
 		if len(res.Parts) > 0 || res.Output == "" || !under(path, auto...) {
 			return
 		}
-		if fi, err := os.Stat(path); err == nil {
+		if fi, err := facts.Cached.Stat(path); err == nil { // PERF-DMN-15
 			res.Output = memory.AgeReminder(fi.ModTime(), time.Now()) + res.Output
 		}
 	default:

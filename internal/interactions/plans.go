@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/sxh-io/sxh/internal/domain"
+	"github.com/sxh-io/sxh/internal/workspace/facts"
 )
 
 // MaxPlanBytes bounds a plan file.
@@ -78,7 +79,7 @@ func (p *PlanStore) Read(sessionID string) (Plan, error) {
 		return Plan{}, err
 	}
 	out := Plan{SessionID: sessionID, Path: path}
-	fi, err := os.Stat(path)
+	fi, err := facts.Cached.Stat(path) // PERF-DMN-15
 	if errors.Is(err, os.ErrNotExist) {
 		return out, nil
 	}
