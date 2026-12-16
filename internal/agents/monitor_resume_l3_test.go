@@ -2,6 +2,9 @@ package agents_test
 
 import (
 	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -20,7 +23,11 @@ import (
 // request still carries the task it was given and what it did.
 func TestChildWithMonitorEndsOnceAndKeepsItsTaskWhenResumed(t *testing.T) {
 	h := start(t)
-	mon, _ := json.Marshal(map[string]any{"command": "sleep 2; echo MON-LINE; sleep 1", "description": "watch the log", "timeout_ms": 60000})
+	// The monitor reports only once the child waits on it (the test
+	// opens the gate): a slow first turn must not outlast it.
+	gate := filepath.Join(t.TempDir(), "gate")
+	cmd := fmt.Sprintf("until [ -e %s ]; do sleep 0.1; done; echo MON-LINE; sleep 1", gate)
+	mon, _ := json.Marshal(map[string]any{"command": cmd, "description": "watch the log", "timeout_ms": 60000})
 	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "parent", Match: "^spawn$", Steps: []fake.ScriptStep{
 			calls(taskCall("c1", "watcher", "WATCHER task-marker-7", true)),
@@ -53,6 +60,9 @@ func TestChildWithMonitorEndsOnceAndKeepsItsTaskWhenResumed(t *testing.T) {
 	})
 	if n := len(h.events(sid, "subagent.completed")); n != 0 {
 		t.Fatalf("the run finished while its monitor runs (%d completions)", n)
+	}
+	if err := os.WriteFile(gate, nil, 0o600); err != nil {
+		t.Fatal(err)
 	}
 	deadline := time.Now().Add(40 * time.Second)
 	for len(h.events(sid, "subagent.completed")) == 0 {
