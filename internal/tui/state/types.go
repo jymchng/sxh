@@ -18,10 +18,8 @@ import (
 	"encoding/json"
 	"github.com/sxh-io/sxh/internal/ccprompt"
 	"strings"
-	"sync"
 	"time"
 
-	"github.com/sxh-io/sxh/internal/toolnames"
 )
 
 // Turn statuses (daemon strings).
@@ -215,6 +213,9 @@ type Item struct {
 	// MessageDisplay hook's displayContent; hook.message_display). The
 	// stored text, copies and the model keep the original.
 	Display *string `json:"-"`
+
+	// dec is the decoded content (decoded.go, PERF-TUI-10).
+	dec *itemDecoded
 }
 
 // Approval is the daemon's Approval DTO, including the contract fields
@@ -463,70 +464,21 @@ func (it *Item) ReasoningText() string {
 	return c.Text
 }
 
-// ToolCall decodes a tool_call item. A call stored by sxh 0.1.34 or
-// earlier under a snake_case tool name comes back under today's name
-// with today's input fields, so that old sessions render as new ones.
+// ToolCall decodes a tool_call item (its CallInfo record). A call
+// stored by sxh 0.1.34 or earlier under a snake_case tool name comes back
+// under today's name with today's input fields, so that old sessions
+// render as new ones.
 func (it *Item) ToolCall() (callID, name string, args json.RawMessage) {
-	if len(it.Content) == 0 {
-		return "", "", nil
-	}
-	key := rawKey{&it.Content[0], len(it.Content)}
-	toolCallMemo.mu.Lock()
-	if v, ok := toolCallMemo.m[key]; ok {
-		toolCallMemo.mu.Unlock()
-		return v.callID, v.name, v.args
-	}
-	toolCallMemo.mu.Unlock()
-	var c struct {
-		CallID    string          `json:"call_id"`
-		Name      string          `json:"name"`
-		Arguments json.RawMessage `json:"arguments"`
-	}
-	_ = json.Unmarshal(it.Content, &c)
-	v := toolCallDecoded{c.CallID, toolnames.Current(c.Name), toolnames.CurrentInput(c.Name, c.Arguments)}
-	toolCallMemo.mu.Lock()
-	if len(toolCallMemo.m) >= toolCallMemoMax {
-		toolCallMemo.m = map[rawKey]toolCallDecoded{}
-	}
-	toolCallMemo.m[key] = v
-	toolCallMemo.mu.Unlock()
-	return v.callID, v.name, v.args
+	c := it.CallInfo()
+	return c.CallID, c.Name, c.Args
 }
 
-// rawKey identifies a JSON document by its bytes' address and length:
-// an item's content is never changed in place (an update stores a new
-// slice), so a render decodes each tool call once instead of once per
-// question it asks of it (a 1 MB argument made a frame take seconds,
-// TERM-25).
-type rawKey struct {
-	p *byte
-	n int
-}
-
-type toolCallDecoded struct {
-	callID, name string
-	args         json.RawMessage
-}
-
-const toolCallMemoMax = 4096
-
-var toolCallMemo = struct {
-	mu sync.Mutex
-	m  map[rawKey]toolCallDecoded
-}{m: map[rawKey]toolCallDecoded{}}
-
-// ToolResult decodes a tool_result item. Today's daemon nests the output
-// as {output:{output,is_error}}; newer daemons store a string (contract
-// D22). Both are accepted.
+// ToolResult decodes a tool_result item (its ResultInfo record). Today's
+// daemon nests the output as {output:{output,is_error}}; newer daemons
+// store a string (contract D22). Both are accepted.
 func (it *Item) ToolResult() (callID, output string, isError bool) {
-	var c struct {
-		CallID  string          `json:"call_id"`
-		Output  json.RawMessage `json:"output"`
-		IsError bool            `json:"is_error"`
-	}
-	_ = json.Unmarshal(it.Content, &c)
-	out, nestedErr := decodeOutput(c.Output)
-	return c.CallID, out, c.IsError || nestedErr
+	r := it.ResultInfo()
+	return r.CallID, r.Output, r.IsError
 }
 
 func decodeOutput(raw json.RawMessage) (string, bool) {

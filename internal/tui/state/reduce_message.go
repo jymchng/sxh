@@ -222,6 +222,6 @@ func reduceMessageDisplay(s *Session, e Event) Change {
 	}
 	d := p.DisplayContent
 	it.Display = &d
-	it.Rev = s.nextRev()
+	s.Touch(it)
 	return Change{Items: []string{it.ID}}
 }
