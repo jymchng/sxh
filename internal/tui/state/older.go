@@ -127,3 +127,27 @@ func (s *Session) Prepend(p Page, gen int64) (Change, bool) {
 	s.resetJournal() // items came in front: readers start over
 	return Change{Turns: true, Approvals: true, Restructured: true}, true
 }
+
+// Export is the mirror as a snapshot: the session, its items, turns
+// and approvals as the daemon sent them (a Load of it gives the same
+// mirror, extension data aside), and what is not loaded.
+func (s *Session) Export() Snapshot {
+	snap := Snapshot{Session: s.info, Cursor: s.cursor, HasMore: s.olderFrom > 0, FirstSeq: s.olderFrom}
+	snap.Items = make([]Item, 0, len(s.items))
+	for _, it := range s.items {
+		snap.Items = append(snap.Items, Item{ID: it.ID, SessionID: it.SessionID, TurnID: it.TurnID, Type: it.Type,
+			Content: it.Content, Seq: it.Seq, CreatedAt: it.CreatedAt, Missing: it.Missing, Display: it.Display})
+	}
+	snap.Turns = make([]Turn, 0, len(s.turnOrder))
+	for _, t := range s.turnOrder {
+		snap.Turns = append(snap.Turns, *t)
+	}
+	snap.Approvals = make([]Approval, 0, len(s.apprOrder))
+	for _, id := range s.apprOrder {
+		snap.Approvals = append(snap.Approvals, *s.approvals[id])
+	}
+	for _, w := range s.workers {
+		snap.Workers = append(snap.Workers, *w)
+	}
+	return snap
+}
