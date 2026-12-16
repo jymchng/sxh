@@ -74,12 +74,13 @@ var (
 	// (enrich, W7), session.context per turn change (W2). 12 after
 	// PERF-WIRE-06 (2026-12-16): one debounced session.context read per
 	// burst of usage (the turn's one model call), none for turn changes.
+	// 4 after PERF-WIRE-11 (2026-12-16): the events carry their item,
+	// turn and approval, so enrich asks nothing (conversation.get 7 → 0,
+	// turn.get 1 → 0).
 	turnRPCBudget = map[string]int{
-		"conversation.get": 7,
 		"model.list":       1,
 		"session.context":  1,
 		"session.presence": 1,
-		"turn.get":         1,
 		"turn.submit":      1,
 	}
 )

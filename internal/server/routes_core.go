@@ -650,6 +650,9 @@ func coreRoutes(s *Server) []RouteSpec {
 				After     int64    `json:"after"`
 				Limit     int      `json:"limit"`
 				Types     []string `json:"types"`
+				// Records asks for the inline records of the events
+				// (event_records_inline), as live frames carry them.
+				Records bool `json:"records"`
 			}
 			if err := json.Unmarshal(params, &p); err != nil {
 				return nil, jsonrpc.InvalidParams(err.Error())
@@ -662,7 +665,11 @@ func coreRoutes(s *Server) []RouteSpec {
 			// relies on the sequence field).
 			list := make([]events.Envelope, 0, len(envs))
 			for _, f := range envs {
-				list = append(list, f.Envelope)
+				env := f.Envelope
+				if p.Records {
+					env = s.withRecord(ctx, env)
+				}
+				list = append(list, env)
 			}
 			return map[string]any{"events": list, "cursor": latest}, nil
 		}},

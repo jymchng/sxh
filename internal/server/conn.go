@@ -169,6 +169,10 @@ type ConnInfo struct {
 	// readSlots bounds the read-lane requests of the connection.
 	readSlotsOnce sync.Once
 	readSlots     chan struct{}
+	// lanes orders the connection's requests per session
+	// (PERF-WIRE-10, dispatch.go).
+	lanesOnce sync.Once
+	lanes     *lanes
 }
 
 // newConnInfo creates a connection context and registers it. parentCtx
