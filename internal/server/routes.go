@@ -183,10 +183,13 @@ func (s *Server) Spec(method string) (RouteSpec, bool) {
 	return spec, ok
 }
 
+// errShuttingDown answers a request during the daemon's stop.
+func errShuttingDown() *jsonrpc.Error { return jsonrpc.Unavailable("daemon is shutting down") }
+
 // Handle executes one JSON-RPC request for a connection.
 func (s *Server) Handle(ctx context.Context, ci *ConnInfo, req *jsonrpc.Request) *jsonrpc.Response {
 	if s.app.ShuttingDown() {
-		return jsonrpc.NewErrorResponse(req.ID, jsonrpc.Unavailable("daemon is shutting down"))
+		return jsonrpc.NewErrorResponse(req.ID, errShuttingDown())
 	}
 	spec, ok := s.specs[req.Method]
 	if !ok {

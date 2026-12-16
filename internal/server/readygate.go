@@ -42,6 +42,9 @@ type readyGate struct {
 	once sync.Once
 	// failure is the start-up failure (set before done closes).
 	failure string
+	// stopped: the daemon was stopped during the Ready phase (set
+	// before done closes).
+	stopped bool
 	// held counts the requests waiting (tests).
 	held atomic.Int32
 }
@@ -79,6 +82,20 @@ func (s *Server) ReadyFailed(why string) {
 	}
 	g.once.Do(func() {
 		g.failure = why
+		close(g.done)
+	})
+}
+
+// StoppedStarting ends the hold of a daemon stopped during its Ready
+// phase (a signal): every held request, and every later one, is
+// answered as any request during a stop: "daemon is shutting down".
+func (s *Server) StoppedStarting() {
+	g := s.ready.Load()
+	if g == nil {
+		return
+	}
+	g.once.Do(func() {
+		g.stopped = true
 		close(g.done)
 	})
 }
@@ -146,8 +163,11 @@ func (s *Server) awaitReady(ctx context.Context, ci *ConnInfo, req *jsonrpc.Requ
 }
 
 // err is the answer of a request after the hold ended: nil once Ready,
-// the start-up failure otherwise.
+// the start-up failure, or the stop's answer.
 func (g *readyGate) err() *jsonrpc.Error {
+	if g.stopped {
+		return errShuttingDown()
+	}
 	if g.failure == "" {
 		return nil
 	}

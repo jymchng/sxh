@@ -259,18 +259,39 @@ func Open(ctx context.Context, cfg *config.Config, logger *slog.Logger, opts Opt
 	return s, nil
 }
 
+// ErrStartStopped is Start's error when the daemon was told to stop
+// while its Ready phase ran (ctx cancelled: SIGINT or SIGTERM; or
+// Shutdown, Close): the stop cut recovery off, which is no failure of
+// the start. The caller shuts down as for any stop; the next start
+// recovers again.
+var ErrStartStopped = errors.New("application: stopped during the start")
+
 // Start is the Ready phase of the daemon's start (bootPhase): recovery,
 // the modules' Recover, resumed turns and the queue drain, in today's
 // order. It runs once; on an error the caller reports the start-up
-// failure and calls Close.
+// failure and calls Close. A stop during the phase (ctx cancelled,
+// Shutdown or Close) cancels it; Start then returns an error wrapping
+// ErrStartStopped, whatever the cancelled step reported.
 func (s *Services) Start(ctx context.Context) error {
 	if !s.boot.started.CompareAndSwap(false, true) {
 		return errors.New("application: Start called twice")
 	}
 	defer close(s.boot.done)
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	go func() {
+		select {
+		case <-s.shutdownCh: // Shutdown, Close
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
 	err := s.ready(ctx)
 	if err != nil {
 		s.boot.failed.Store(true)
+		if ctx.Err() != nil {
+			err = fmt.Errorf("%w (%v)", ErrStartStopped, err)
+		}
 	}
 	return err
 }
@@ -434,8 +455,10 @@ func buildProviders(cfg *config.Config, keys *keyStore) (*providers.Registry, er
 // Close performs the graceful-shutdown sequence: stop accepting new work,
 // drain workers, stop actors, flush the dispatcher, close storage.
 func (s *Services) Close(ctx context.Context) error {
-	s.waitStart(ctx)
+	// Shutdown first: it cancels a Ready phase under way (Start), whose
+	// end Close then waits for.
 	s.Shutdown()
+	s.waitStart(ctx)
 	// Approvals survive restarts: waiting executions must not cancel
 	// their durable approval records on the way out.
 	s.perms.SetShutdown(true)

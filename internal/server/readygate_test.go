@@ -237,6 +237,25 @@ func TestReadyGateReportsTheStartFailure(t *testing.T) {
 	}
 }
 
+// PERF-BOOT-11: a daemon stopped during its Ready phase (a signal)
+// answers the held requests, and every later one, as any request during
+// a stop: "daemon is shutting down", not a start-up failure.
+func TestReadyGateStoppedDuringStart(t *testing.T) {
+	d := newHeldDaemon(t, nil)
+	held := d.dial(t)
+	held.send(1, "session.list", map[string]any{})
+	d.waitHeld(t, 1)
+	d.app.Shutdown()
+	d.srv.StoppedStarting()
+	const want = "daemon is shutting down"
+	if a := held.read(); a.ID != 1 || a.Error == nil || a.Error.Data != want {
+		t.Fatalf("held request: %+v, want %q", a.Error, want)
+	}
+	if a := held.call(2, "turn.list", map[string]any{"session_id": "x"}); a.Error == nil || a.Error.Data != want {
+		t.Fatalf("later request: %+v", a.Error)
+	}
+}
+
 // The wait for Ready does not count against the request's own limit;
 // a cancelled request still stops.
 func TestExtendDeadline(t *testing.T) {
