@@ -763,7 +763,7 @@ phase budget directly.
 ### 6.4 Daemon boot
 
 ```sh
-go test ./internal/application -run '^$' -bench BenchmarkDaemonBoot -benchtime 10x -benchmem -cpuprofile $SCRATCH/boot.prof
+go test ./internal/application/bootbench -run '^$' -bench BenchmarkDaemonBoot -benchtime 10x -benchmem -cpuprofile $SCRATCH/boot.prof
 go tool pprof -top -cum $SCRATCH/boot.prof | head -40
 # wall time to the socket (existing DB), repeat 10x:
 rm -f $SCRATCH/s.sock; t0=$(date +%s%N); $RUN $SCRATCH/bin/sxh-daemon & \
@@ -814,6 +814,6 @@ generous ceiling (e.g. 1.5 s) scaled by `SXH_TEST_TIMEOUT_SCALE`.
 
 - `scripts/perf/runbench.py`: hyperfine-like wall and CPU timing.
 - `scripts/perf/rpcprobe.py`: attach-path RPC round trips and sizes.
-- `internal/application/boot_bench_test.go`:
+- `internal/application/bootbench/boot_bench_test.go`:
   `BenchmarkDaemonBootFreshDB`, `BenchmarkDaemonBootExistingDB` (run
   only with `-bench`).

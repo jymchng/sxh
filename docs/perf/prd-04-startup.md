@@ -3,7 +3,7 @@
 Owner instruction OWN-070; owner decision D4. Evidence:
 [research/startup.md](research/startup.md) (`scripts/perf/runbench.py`,
 `scripts/perf/rpcprobe.py`, `BenchmarkDaemonBootFreshDB` /
-`BenchmarkDaemonBootExistingDB` in `internal/application/boot_bench_test.go`).
+`BenchmarkDaemonBootExistingDB` in `internal/application/bootbench/boot_bench_test.go`).
 
 ## 1. Problem
 

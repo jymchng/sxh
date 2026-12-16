@@ -1,11 +1,11 @@
-package application_test
+package bootbench_test
 
 // Daemon boot benchmarks (OWN-070, docs/perf/research/startup.md): the
 // cost of application.New with every registered module, on a fresh
 // database (first start: migrations) and on an existing one (every
 // later start). They run only with -bench:
 //
-//	go test ./internal/application -run '^$' -bench BenchmarkDaemonBoot -benchtime 10x -cpuprofile /tmp/boot.prof
+//	go test ./internal/application/bootbench -run '^$' -bench BenchmarkDaemonBoot -benchtime 10x -cpuprofile /tmp/boot.prof
 
 import (
 	"context"
