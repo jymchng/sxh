@@ -102,18 +102,19 @@ func TestNoticeQueuedAtTurnEndContinuesTheRun(t *testing.T) {
 			t.Fatal(err)
 		}
 		if run.Status != sqlite.RunRunning || run.ChildTurnID != t3 || run.Runs != 1 {
-			t.Fatalf("%s: the end notice did not continue the run: status %s turn %s runs %d", what, run.Status, run.ChildTurnID, run.Runs)
+			t.Errorf("%s: the end notice did not continue the run: status %s turn %s runs %d", what, run.Status, run.ChildTurnID, run.Runs)
 		}
 		if n := starts(childID); n != 0 {
-			t.Fatalf("%s: %d subagent.started, want none (the notice continues run 1)", what, n)
+			t.Errorf("%s: %d subagent.started, want none (the notice continues run 1)", what, n)
 		}
 	}
 
+	// Each ordering is checked even when the other fails.
 	// T2's end is handled first, T3 still queued.
 	a, a2, a3 := spawn("ended_first", turn.Queued)
 	m.finishRun(ctx, a, a2, false)
 	if run, _ := m.runs.GetRunTx(ctx, s.db.SQL(), a); run == nil || run.Status != sqlite.RunRunning {
-		t.Fatalf("turn end first: the run finished with its end notice queued: %+v", run)
+		t.Errorf("turn end first: the run finished with its end notice queued: %+v", run)
 	}
 	if _, err := m.onTurnStart(ctx, TurnStart{SessionID: a, TurnID: a3, Source: SourceMonitor}); err != nil {
 		t.Fatal(err)
