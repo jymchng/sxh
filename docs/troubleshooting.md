@@ -90,6 +90,53 @@ extensions are enabled, and whether another skill shadows its name. Run
 [skill discovery checklist](adding-skills.md#check-discovery) explains the
 visibility flags and how to inspect discovery problems.
 
+## Attach a profile to a lag report
+
+When sxh feels slow (a slow start, a lagging screen, a busy daemon), a
+profile of the slow run shows where the time goes. The switches below
+are for this only: unset, sxh behaves as usual. They are removed from
+the environment of the processes sxh starts, so each file is written by
+the one process it was given to.
+
+- **The terminal client or a `-p` run.** Run it with a CPU profile and,
+  for stalls, an execution trace; both files are written when it exits:
+
+  ```sh
+  SXH_CPUPROFILE=/tmp/sxh-cpu.prof SXH_TRACE=/tmp/sxh-trace.out sxh
+  ```
+
+- **The daemon, from its start.** Stop it, then start it by hand with
+  the same variables; the files are written when it stops
+  (`sxh daemon stop`):
+
+  ```sh
+  sxh daemon stop
+  SXH_CPUPROFILE=/tmp/sxhd-cpu.prof sxh-daemon &
+  ```
+
+- **The daemon, while it runs** (off by default). Start it with
+  `SXH_PPROF_SOCKET` set to an absolute path: it then serves its profiles
+  on that Unix socket, which only your user can open (no TCP port).
+  Take a 30-second CPU profile while the lag happens, or a goroutine
+  dump:
+
+  ```sh
+  SXH_PPROF_SOCKET=/tmp/sxhd-pprof.sock sxh-daemon &
+  curl --unix-socket /tmp/sxhd-pprof.sock -o /tmp/sxhd-cpu.prof 'http://sxh/debug/pprof/profile?seconds=30'
+  curl --unix-socket /tmp/sxhd-pprof.sock -o /tmp/sxhd-goroutines.txt 'http://sxh/debug/pprof/goroutine?debug=2'
+  ```
+
+  `trace?seconds=N`, `heap`, `allocs`, `block` and `mutex` work the
+  same way.
+
+Look at a profile with `go tool pprof -top /tmp/sxh-cpu.prof` (or `-http
+:8080` for a browser view) and at a trace with `go tool trace`. Attach
+the files to the report with the sxh version (`sxh --version`), what
+you did, and roughly when the lag happened. Profiles hold function
+names and timings, not your prompts or files; a goroutine dump
+(`debug=2`) can show paths and arguments, so look through it before
+sharing it.
+
 ## Collect useful details
 
 When reporting a problem, include the sxh version, operating system, the
