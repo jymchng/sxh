@@ -88,6 +88,8 @@ func main() {
 		fmt.Println(version.Full())
 		return
 	}
+	// The client that started this daemon waits on this pipe (ready.go).
+	ready := takeReadyPipe()
 
 	// A daemon started by its predecessor's restart inherits the
 	// listening sockets (internal/server/handover.go).
@@ -280,6 +282,7 @@ func main() {
 		failed("pid file: %v", err)
 	}
 	logger.Info("sxh daemon listening", "socket", cfg.Socket.Path)
+	signalReady(ready)
 
 	logger.Info("sxh daemon started", "version", version.String(), "pid", os.Getpid(),
 		"config", config.ResolvePath(*cfgPath), "provider", cfg.Providers.Default)

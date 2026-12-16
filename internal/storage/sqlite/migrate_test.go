@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 )
@@ -79,21 +80,76 @@ func TestMigrateRejectsDuplicateVersions(t *testing.T) {
 	}
 }
 
-func TestMigrateFailureIsAtomicPerMigration(t *testing.T) {
+// PERF-BOOT-08: the pending migrations are applied in one transaction:
+// a failure rolls every one of them back, and the next run applies them
+// all once the broken one is fixed.
+func TestMigrateFailureIsAtomic(t *testing.T) {
 	ctx := context.Background()
 	db := openEmptyDB(t)
-	_, err := migrateWith(ctx, db, []migration{
-		{version: 1, name: "0001_ok.sql", body: `CREATE TABLE ok1 (id INTEGER);`},
+	ok := migration{version: 1, name: "0001_ok.sql", body: `CREATE TABLE ok1 (id INTEGER);`}
+	n, err := migrateWith(ctx, db, []migration{ok,
 		{version: 2, name: "0002_bad.sql", body: `CREATE TABLE bad (id INTEGER); THIS IS NOT SQL;`},
 	})
-	if err == nil {
-		t.Fatal("broken migration must fail")
+	if err == nil || n != 0 {
+		t.Fatalf("broken migration must fail: n=%d err=%v", n, err)
 	}
-	if got := appliedVersions(t, db); fmt.Sprint(got) != "[1]" {
+	if !strings.Contains(err.Error(), "migration 0002_bad.sql") {
+		t.Errorf("error does not name the migration: %v", err)
+	}
+	var tables int
+	if err := db.SQL().QueryRow(`SELECT COUNT(*) FROM sqlite_master`).Scan(&tables); err != nil || tables != 0 {
+		t.Fatalf("the failed run left %d schema objects (%v)", tables, err)
+	}
+	for _, table := range []string{"ok1", "bad"} {
+		if _, err := db.SQL().Exec(`INSERT INTO ` + table + `(id) VALUES (1)`); err == nil {
+			t.Fatalf("failed run must roll back %s", table)
+		}
+	}
+	fixed := migration{version: 2, name: "0002_bad.sql", body: `CREATE TABLE bad (id INTEGER);`}
+	if n, err := migrateWith(ctx, db, []migration{ok, fixed}); err != nil || n != 2 {
+		t.Fatalf("after the fix: n=%d err=%v", n, err)
+	}
+	if got := appliedVersions(t, db); fmt.Sprint(got) != "[1 2]" {
 		t.Fatalf("applied = %v", got)
 	}
-	if _, err := db.SQL().Exec(`INSERT INTO bad(id) VALUES (1)`); err == nil {
-		t.Fatal("failed migration must roll back its statements")
+}
+
+// PERF-BOOT-08: a fresh database gets the same schema whether the
+// migrations are applied in one run or one by one.
+func TestMigrateOneRunSameSchema(t *testing.T) {
+	ctx := context.Background()
+	all, err := loadMigrations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	one := openEmptyDB(t)
+	if n, err := migrateWith(ctx, one, all); err != nil || n != len(all) {
+		t.Fatalf("one run: n=%d err=%v", n, err)
+	}
+	step := openEmptyDB(t)
+	for i := range all {
+		if n, err := migrateWith(ctx, step, all[:i+1]); err != nil || n != 1 {
+			t.Fatalf("step %d: n=%d err=%v", i, n, err)
+		}
+	}
+	schema := func(db *DB) string {
+		rows, err := db.SQL().Query(`SELECT type, name, tbl_name, COALESCE(sql, '') FROM sqlite_master ORDER BY type, name`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		var b strings.Builder
+		for rows.Next() {
+			var typ, name, tbl, sql string
+			if err := rows.Scan(&typ, &name, &tbl, &sql); err != nil {
+				t.Fatal(err)
+			}
+			fmt.Fprintf(&b, "%s %s %s %s\n", typ, name, tbl, sql)
+		}
+		return b.String()
+	}
+	if a, b := schema(one), schema(step); a != b {
+		t.Errorf("schemas differ:\n%s\n---\n%s", a, b)
 	}
 }
 
