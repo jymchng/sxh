@@ -52,6 +52,17 @@ End to end (`TestPerfStreamAndType`, pty): see the table below.
 | 250x70 stream: TUI CPU | 8.61 s (13%), 64.3 s wall | 12.17 s (20%), 60.5 s wall |
 | 250x70 typing while streaming, echo p50 / p95 | 316 / 801 ms | 212 / 712 ms |
 
+At 1,000 turns (5,000 items), 120x40, after the merge of dev (P1-WIRE's
+inline records included), on a quieter machine (load 8 to 17, timer
+baseline p50 0.1 ms, p95 0.8-33 ms): stream 4.51 s CPU (44% of a core)
+over 10.2 s wall; typing while streaming first byte p50 2.9 ms, p95 36
+ms, echo p50 36 ms, p95 39 ms; idle typing echo p50 36 ms, p95 75 ms.
+The "before" run at 5,000 items could not be had: twice the base
+daemon timed out building the 1,000-turn session ("timeout waiting for
+turn ... to end", after 4 and 21 minutes, load 20 to 35), before the TUI
+started; the in-process benchmarks above give the before/after at 5,000
+items (a tool-output chunk 43-45 ms before, 0.06 ms after).
+
 One run each on the loaded VM (load 18 to 48); the machine baseline says
 how late a bare 33 ms timer already was, so latencies within ~100 ms of
 it are the machine, not the TUI. The stream's CPU is the comparable
