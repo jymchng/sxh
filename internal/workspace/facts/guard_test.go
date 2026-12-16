@@ -27,9 +27,9 @@ import (
 // the seam.
 //
 // Per turn: the global state file (~/.sxh.json) is rewritten at every
-// turn, and trust reads it again once (a stat, the lstat of its name
-// and of the file to watch it): 3 calls, which fall in this turn's
-// window or the next one's, so a window may hold two.
+// turn, and trust reads it again (the lstat of its name, and of the file
+// to watch it): about 2 calls, which fall in this turn's window or the
+// next one's, so a window may hold two.
 const (
 	budgetPerToolCall = 0
 	budgetPerTurn     = 2 * 3

@@ -270,6 +270,7 @@ func (c *Cache) fill(k key, do func(e *entry)) *entry {
 	}
 	ok := false
 	var parent *entry
+	var last fs.FileInfo
 	for try := 0; try < 3 && !ok; try++ {
 		c.mu.Lock()
 		if c.w == nil {
@@ -295,6 +296,7 @@ func (c *Cache) fill(k key, do func(e *entry)) *entry {
 			resolved, complete = w.walk(dir)
 			parent = &entry{key: key{opWalk, dir}, deps: append([]dep(nil), w.deps...), s: resolved, complete: complete}
 		}
+		w.last = nil
 		if complete && dir != k.path {
 			resolved, _ = w.step(resolved, filepath.Base(k.path))
 		}
@@ -323,6 +325,9 @@ func (c *Cache) fill(k key, do func(e *entry)) *entry {
 				c.registerLocked(parent)
 			}
 			ok = true
+			if resolved == k.path {
+				last = w.last // (no link on the way: what stat and lstat say)
+			}
 		}
 		c.mu.Unlock()
 	}
@@ -331,7 +336,14 @@ func (c *Cache) fill(k key, do func(e *entry)) *entry {
 		return e
 	}
 
-	do(e)
+	if (k.op == opStat || k.op == opLstat) && last != nil {
+		// The walk's lstat of the thing itself, no link: what a stat
+		// would say (a change since is in the log, checked above, or
+		// drops the answer below).
+		e.fi = last
+	} else {
+		do(e)
+	}
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -429,6 +441,9 @@ func (c *Cache) watchAll(deps []dep, resolved string) (added, can bool) {
 type walker struct {
 	deps  []dep
 	links int
+	// last is the lstat of the last entry stepped into, when it exists
+	// and is no link.
+	last fs.FileInfo
 }
 
 // walk walks an absolute, clean path from the root. resolved is where
@@ -464,10 +479,12 @@ func (w *walker) step(cur, name string) (string, bool) {
 	w.deps = append(w.deps, dep{cur, name})
 	next := filepath.Join(cur, name)
 	fi, err := lstat(next)
+	w.last = nil
 	if err != nil {
 		return next, false
 	}
 	if fi.Mode()&fs.ModeSymlink == 0 {
+		w.last = fi
 		return next, true
 	}
 	w.links++

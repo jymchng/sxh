@@ -606,9 +606,7 @@ func (m *Module) syncPass(ctx context.Context, v *view, sessionID string, ended 
 		st.path, st.project = m.placeIn(ctx, v, sess)
 	}
 	fresh := false
-	// (Asked of the workspace fact cache, PERF-DMN-15: a removal is
-	// seen at the next pass, as before, without a stat per event.)
-	if _, err := facts.Cached.Stat(st.path); err != nil {
+	if _, err := os.Stat(st.path); err != nil {
 		// Never written, or removed (by the user or the retention
 		// sweep): it is written again from the start.
 		st.seq, st.title, st.mode, st.facts = 0, "", "", transcriptFacts{}
