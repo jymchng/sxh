@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 110 | 0 | 0 | 0 | 0 | 110 |
-| P1 | 717 | 0 | 0 | 0 | 3 | 720 |
-| P2 | 283 | 0 | 0 | 0 | 4 | 287 |
+| P1 | 749 | 0 | 0 | 0 | 3 | 752 |
+| P2 | 283 | 1 | 0 | 0 | 5 | 289 |
 | P3 | 71 | 0 | 0 | 0 | 22 | 93 |
-| all | 1181 | 0 | 0 | 0 | 29 | 1210 |
+| all | 1213 | 1 | 0 | 0 | 30 | 1244 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -1357,6 +1357,45 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | CODEMODE-13 | P1 | both | Background lane (auto and bypass): `(dispatched #N)` receipts, `<event kind="repl-eval">` deliveries, `Poll`,… | done | internal/codemode/repl/realm.go Run (Async), Wait; internal/application/codemode.go settled, pollTool; internal/tui/state/codemode.go; internal/tui/dialogs/tasks.go (Scripts); internal/tui/app/cmd_tasks.go stopTask | internal/codemode/repl: TestCodeModeVMAsyncLane; tests/tui: TestCodeModeBackgroundLane |  |
 | CODEMODE-14 | P1 | daemon | Storage, resume, fork: Code Mode keys in the session configuration; resumed without Code Mode the session mov… | done | internal/application/codemode.go store (code_mode keys), realm (VM lost); internal/runtime/agent/history.go, resume.go (IsInnerItem); internal/application/codemode.go Recover (code-mode-pending.json, lost events) | internal/runtime/agent: TestNestedCallTakesTheToolPath; tests/tui: TestCodeModeResumeWithoutCodeMode, TestCodeModeLostAfterDaemonRestart |  |
 | CODEMODE-15 | P1 | daemon | Protocol: feature `code_mode`, `session.code_mode*` methods, `code_mode.script` events, `parent_call_id` on i… | done | internal/server/routes_codemode.go; internal/protocol/methods/codemode.go; internal/domain/event/codemode.go; docs/protocol/code-mode.md | tests/tui: TestCodeModeScriptRows, TestCodeModeBackgroundLane |  |
+
+## 1.26 PERF — Performance overhaul, phase 0 (docs/perf/)
+
+| ID | Pri | Side | Requirement | Status | Implementation | Tests | Notes |
+|---|---|---|---|---|---|---|---|
+| PERF-TUI-01 | P1 | TUI | Desktop-notification hook O(changed items): a change hook with per-call-id state, no whole-session scan per m… | done | internal/tui/app/push.go | internal/tui/app: TestPushNotifyIncremental, TestHookCost |  |
+| PERF-TUI-02 | P1 | TUI | Result decoders memoised per item revision; decode only the fields needed. | done | internal/tui/transcript/decode.go; group.go | internal/tui/transcript: TestFrameDecodesNothing |  |
+| PERF-TUI-03 | P1 | TUI | Per-View memo of block lines and gaps; finished turns never animate; fit measures only rows that may be too w… | done | internal/tui/transcript/model.go; group.go; internal/tui/app/view.go | TestFrameDecodesNothing, TestFitScreenMatchesFit, transcript goldens |  |
+| PERF-TUI-04 | P1 | TUI | Composer: backward scan for the active @ token, per-frame memo of token, menu items and slash rows; ASCII fas… | done | internal/tui/composer/{mention,menu,slashview,virtual,buffer,view,composer}.go; internal/tui/app/view.go | internal/tui/composer: TestMentionTokenMatchesPattern, TestGraphemeBoundsASCII, TestAllocBudgetComposerKey |  |
+| PERF-TUI-05 | P1 | TUI | Search index kept per block; stream deltas re-read only the live block; a longer query refines the previous r… | done | internal/tui/transcript/search.go; model.go | internal/tui/transcript: TestSearchIndexIncremental |  |
+| PERF-WIRE-01 | P1 | daemon | Read-only routes the TUI waits on run on a per-connection read lane beside the ordered lane (D3); read-after-… | done | internal/server/lanes.go; routes.go; dispatch.go; conn.go; unix.go | internal/server: TestReadLaneAnswersBehindSlowRead, TestReadLaneKeepsReadAfterWrite, TestReadLaneNotBlockedByConcurrentCalls |  |
+| PERF-WIRE-02 | P1 | client | SDK decodes each result once into the caller's type; params marshalled once; public API unchanged. | done | pkg/client/client.go | pkg/client: TestFastResultCutsDaemonFrames, TestDoDecodesResultOnceIntoCallerType, TestDoBadResponseFrame, TestEncodeRequestMatchesMapEncoding, TestReadLoopRoutesNotifications |  |
+| PERF-WIRE-03 | P1 | client | Delta coalescing with a typed text buffer, flushed as soon as the stream queue is empty (no 16 ms hold). | done | internal/tui/daemonlink/stream.go; client.go | internal/tui/daemonlink: TestCoalesceMatchesLegacyMerge, TestCoalesceSealsOnDurableAndFlush, TestCoalesceMergesAdjacentDeltasOnly, TestStreamSendsBatchesWithoutHold |  |
+| PERF-WIRE-04 | P1 | daemon | AgentsModule.runTap decodes only the event types it reads. | done | internal/application/agents.go (runTap, tapPayload) | internal/application: TestTapPayloadMatchesMapLookups |  |
+| PERF-WIRE-05 | P1 | daemon | Ephemeral queue raised to 1,024 frames per connection (stop gap until lossless merging). | done | internal/server/conn.go; unix.go; ws.go | internal/tui/daemonlink: TestFloodTextLossBound |  |
+| PERF-WIRE-06 | P1 | TUI | Context figures refresh after each model call, bursts merged by a 150 ms debounce (owner: per model call, as … | done | internal/tui/app/cmd_contextwarn.go | internal/tui/app: TestContextRefreshDebouncedPerModelCall, TestContextWarningRefresh, TestTUIRPCCountGuard |  |
+| PERF-WIRE-07 | P1 | daemon | session.snapshot finds the latest compaction through an index. | done | internal/storage/sqlite (items index); internal/history | existing snapshot tests; TestItemsTypeIndex |  |
+| PERF-DMN-01 | P1 | daemon | Bounded per-connection prepared-statement cache. | done | internal/storage/sqlite/stmtcache.go; db.go | internal/storage/sqlite: TestStatementCache* |  |
+| PERF-DMN-02 | P1 | daemon | Session-row cache invalidated on every write and at transaction end; one settings read per extensions view. | done | internal/storage/sqlite/rowcache.go; sessions.go; internal/extensions/module | TestSessionCache*, TestSessionListCache, internal/extensions/module tests |  |
+| PERF-DMN-03 | P1 | daemon | Event-driven outbox dispatcher and SQL-free idle loops (scheduler, pending lists, stall check, skill watcher,… | done | internal/events/dispatcher; internal/scheduler; internal/storage/sqlite | TestDispatcherIdleReadsNothing, TestDispatcherRestartRedelivers, TestScheduleDueCache, TestPendingListCaches, TestSQLCountGuard (idle) |  |
+| PERF-DMN-04 | P1 | daemon | Task reminder, restored-files notice and compaction lookup read metadata only, incrementally. | done | internal/application/tasklist.go; internal/history | internal/application: TestTaskReminderIncrementalMatchesFullScan |  |
+| PERF-DMN-05 | P1 | daemon | workflow.Discover and trust reads cached, invalidated by edits and trust writes. | done | internal/workflow/discover_cache.go; internal/trust | TestDiscoverCacheFollowsEdits, TestTrustGlobalFileEdits, TestTrustCache |  |
+| PERF-DMN-06 | P1 | daemon | Indexes conversation_items(session_id,type,seq) and events(session_id,type,sequence) (migration 0056). | done | internal/storage/sqlite/migrations/0056_items_session_type.sql | internal/storage/sqlite: TestItemsTypeIndex |  |
+| PERF-DMN-07 | P1 | daemon | session.context exact at every call: one preview per call over an incrementally read visible history. | done | internal/storage/sqlite/history.go; rowcache.go; internal/history | internal/history: TestContextCachedEqualsFresh; internal/storage/sqlite: TestVisibleHistoryCache |  |
+| PERF-BOOT-01 | P1 | client | sxh -p exits right after its result when the run started no background work (as Claude Code 2.1.346). | done | cmd/sxh/headless.go | cmd/sxh: TestHeadlessExitsAtOnceWithoutBackground, TestHeadlessGraceAfterBackgroundCommand, TestStartsBackground |  |
+| PERF-BOOT-02 | P1 | client | Required-version policy answered by the running daemon (settings.get), joined before any output; child proces… | done | cmd/sxh/versiongate.go; root.go; tui.go; launchflags.go; internal/tui/daemonlink/autostart.go | cmd/sxh: TestVersionPolicyFromDaemonSettings, TestVersionGate, TestPolicyFromSettingsOffUnderTest |  |
+| PERF-BOOT-03 | P1 | daemon | System CA pool loaded on first use, not at daemon boot. | done | internal/netx/tls.go; transport.go | internal/netx: TestRootPoolLoadedOnFirstRequest, TestRootPoolWarningAndHTTPTransport |  |
+| PERF-BOOT-04 | P1 | both | Autostart readiness pipe (SXH_DAEMON_READY_FD), polling only as fallback. | done | internal/tui/daemonlink/autostart.go; cmd/sxh-daemon/ready.go; main.go | TestAutostartReadinessPipe, TestAutostartWithoutReadinessSignal, TestReadyPipe |  |
+| PERF-BOOT-07 | P1 | client | -p builds the init message only when written; start-up counter recorded in the background. | done | cmd/sxh/headless_cc.go; tui.go | cmd/sxh: TestHeadlessExitsAtOnceWithoutBackground |  |
+| PERF-GUARD-01 | P1 | TUI | Hook cost guard: every TUI hook at 5,000 items decodes nothing and allocates independently of session length. | done | internal/tui/app/perf_guard_test.go; internal/tui/transcript/perf_guard_test.go | TestHookCost, TestFrameDecodesNothing |  |
+| PERF-GUARD-02 | P1 | daemon | SQL counting guard: statements, write transactions and session reads per turn and per tool call; 0 statements… | done | internal/application/sqlguard | internal/application/sqlguard: TestSQLCountGuard |  |
+| PERF-GUARD-03 | P1 | TUI | RPC counting guard for TUI start-up and one turn. | done | internal/testutil/rpccount | internal/tui/app: TestTUIRPCCountGuard |  |
+| PERF-GUARD-04 | P1 | client | Stream flood text-loss bound (tightened to 0 in phase 2). | done | internal/tui/daemonlink/perf_guard_test.go | TestFloodTextLossBound |  |
+| PERF-GUARD-05 | P1 | daemon | Every route declares its lane (read, concurrent, ordered). | done | internal/server/lanes.go | internal/server: TestRouteLanesDeclared |  |
+| PERF-GUARD-06 | P1 | both | SXH_CPUPROFILE / SXH_TRACE for sxh and sxh-daemon; opt-in daemon profile socket; troubleshooting doc. | done | internal/devprof; cmd/sxh/tui.go; cmd/sxh-daemon/main.go; docs/troubleshooting.md | internal/devprof: TestStartWritesProfileAndTrace, TestServeOnUnixSocket |  |
+| PERF-GUARD-07 | P1 | TUI | Allocation budgets for one streamed delta and one composer key. | done | internal/tui/app; internal/tui/composer | TestAllocBudgetStreamDelta, TestAllocBudgetComposerKey |  |
+| PERF-GUARD-10 | P1 | both | Study benchmarks runnable with -bench only, reporting cpu-ns/op. | done | docs/perf/results/phase0-boot.md | benchmarks (-bench only) |  |
+| PERF-BOOT-08 | P2 | daemon | Pending migrations applied in one transaction (partial: no speed gain; a consolidated schema for empty databa… | partial | internal/storage/sqlite/migrate.go | TestMigrateFailureIsAtomic, TestMigrateOneRunSameSchema | CPU budget not met; needs a consolidated schema snapshot |
+| PERF-BOOT-09 | P2 | client | Lazy chroma lexer registration. | n.a. |  |  | Owner (2026-12-16): left out; needs a 47,000-line vendored copy of chroma's lexers for ~18 ms of init; commit kept on worktree-agent-p0-boot |
 
 ## STANCE
 

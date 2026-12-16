@@ -7055,5 +7055,209 @@
     "notes": "",
     "status": "done",
     "tests": "tests/tui: TestCodeModeScriptRows, TestCodeModeBackgroundLane"
+  },
+  "PERF-BOOT-01": {
+    "impl": "cmd/sxh/headless.go",
+    "notes": "",
+    "status": "done",
+    "tests": "cmd/sxh: TestHeadlessExitsAtOnceWithoutBackground, TestHeadlessGraceAfterBackgroundCommand, TestStartsBackground"
+  },
+  "PERF-BOOT-02": {
+    "impl": "cmd/sxh/versiongate.go; root.go; tui.go; launchflags.go; internal/tui/daemonlink/autostart.go",
+    "notes": "",
+    "status": "done",
+    "tests": "cmd/sxh: TestVersionPolicyFromDaemonSettings, TestVersionGate, TestPolicyFromSettingsOffUnderTest"
+  },
+  "PERF-BOOT-03": {
+    "impl": "internal/netx/tls.go; transport.go",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/netx: TestRootPoolLoadedOnFirstRequest, TestRootPoolWarningAndHTTPTransport"
+  },
+  "PERF-BOOT-04": {
+    "impl": "internal/tui/daemonlink/autostart.go; cmd/sxh-daemon/ready.go; main.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestAutostartReadinessPipe, TestAutostartWithoutReadinessSignal, TestReadyPipe"
+  },
+  "PERF-BOOT-07": {
+    "impl": "cmd/sxh/headless_cc.go; tui.go",
+    "notes": "",
+    "status": "done",
+    "tests": "cmd/sxh: TestHeadlessExitsAtOnceWithoutBackground"
+  },
+  "PERF-BOOT-08": {
+    "impl": "internal/storage/sqlite/migrate.go",
+    "notes": "CPU budget not met; needs a consolidated schema snapshot",
+    "status": "partial",
+    "tests": "TestMigrateFailureIsAtomic, TestMigrateOneRunSameSchema"
+  },
+  "PERF-BOOT-09": {
+    "impl": "",
+    "notes": "Owner (2026-12-16): left out; needs a 47,000-line vendored copy of chroma's lexers for ~18 ms of init; commit kept on worktree-agent-p0-boot",
+    "status": "n.a.",
+    "tests": ""
+  },
+  "PERF-DMN-01": {
+    "impl": "internal/storage/sqlite/stmtcache.go; db.go",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/storage/sqlite: TestStatementCache*"
+  },
+  "PERF-DMN-02": {
+    "impl": "internal/storage/sqlite/rowcache.go; sessions.go; internal/extensions/module",
+    "notes": "",
+    "status": "done",
+    "tests": "TestSessionCache*, TestSessionListCache, internal/extensions/module tests"
+  },
+  "PERF-DMN-03": {
+    "impl": "internal/events/dispatcher; internal/scheduler; internal/storage/sqlite",
+    "notes": "",
+    "status": "done",
+    "tests": "TestDispatcherIdleReadsNothing, TestDispatcherRestartRedelivers, TestScheduleDueCache, TestPendingListCaches, TestSQLCountGuard (idle)"
+  },
+  "PERF-DMN-04": {
+    "impl": "internal/application/tasklist.go; internal/history",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/application: TestTaskReminderIncrementalMatchesFullScan"
+  },
+  "PERF-DMN-05": {
+    "impl": "internal/workflow/discover_cache.go; internal/trust",
+    "notes": "",
+    "status": "done",
+    "tests": "TestDiscoverCacheFollowsEdits, TestTrustGlobalFileEdits, TestTrustCache"
+  },
+  "PERF-DMN-06": {
+    "impl": "internal/storage/sqlite/migrations/0056_items_session_type.sql",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/storage/sqlite: TestItemsTypeIndex"
+  },
+  "PERF-DMN-07": {
+    "impl": "internal/storage/sqlite/history.go; rowcache.go; internal/history",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/history: TestContextCachedEqualsFresh; internal/storage/sqlite: TestVisibleHistoryCache"
+  },
+  "PERF-GUARD-01": {
+    "impl": "internal/tui/app/perf_guard_test.go; internal/tui/transcript/perf_guard_test.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestHookCost, TestFrameDecodesNothing"
+  },
+  "PERF-GUARD-02": {
+    "impl": "internal/application/sqlguard",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/application/sqlguard: TestSQLCountGuard"
+  },
+  "PERF-GUARD-03": {
+    "impl": "internal/testutil/rpccount",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/tui/app: TestTUIRPCCountGuard"
+  },
+  "PERF-GUARD-04": {
+    "impl": "internal/tui/daemonlink/perf_guard_test.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestFloodTextLossBound"
+  },
+  "PERF-GUARD-05": {
+    "impl": "internal/server/lanes.go",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/server: TestRouteLanesDeclared"
+  },
+  "PERF-GUARD-06": {
+    "impl": "internal/devprof; cmd/sxh/tui.go; cmd/sxh-daemon/main.go; docs/troubleshooting.md",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/devprof: TestStartWritesProfileAndTrace, TestServeOnUnixSocket"
+  },
+  "PERF-GUARD-07": {
+    "impl": "internal/tui/app; internal/tui/composer",
+    "notes": "",
+    "status": "done",
+    "tests": "TestAllocBudgetStreamDelta, TestAllocBudgetComposerKey"
+  },
+  "PERF-GUARD-10": {
+    "impl": "docs/perf/results/phase0-boot.md",
+    "notes": "",
+    "status": "done",
+    "tests": "benchmarks (-bench only)"
+  },
+  "PERF-TUI-01": {
+    "impl": "internal/tui/app/push.go",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/tui/app: TestPushNotifyIncremental, TestHookCost"
+  },
+  "PERF-TUI-02": {
+    "impl": "internal/tui/transcript/decode.go; group.go",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/tui/transcript: TestFrameDecodesNothing"
+  },
+  "PERF-TUI-03": {
+    "impl": "internal/tui/transcript/model.go; group.go; internal/tui/app/view.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestFrameDecodesNothing, TestFitScreenMatchesFit, transcript goldens"
+  },
+  "PERF-TUI-04": {
+    "impl": "internal/tui/composer/{mention,menu,slashview,virtual,buffer,view,composer}.go; internal/tui/app/view.go",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/tui/composer: TestMentionTokenMatchesPattern, TestGraphemeBoundsASCII, TestAllocBudgetComposerKey"
+  },
+  "PERF-TUI-05": {
+    "impl": "internal/tui/transcript/search.go; model.go",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/tui/transcript: TestSearchIndexIncremental"
+  },
+  "PERF-WIRE-01": {
+    "impl": "internal/server/lanes.go; routes.go; dispatch.go; conn.go; unix.go",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/server: TestReadLaneAnswersBehindSlowRead, TestReadLaneKeepsReadAfterWrite, TestReadLaneNotBlockedByConcurrentCalls"
+  },
+  "PERF-WIRE-02": {
+    "impl": "pkg/client/client.go",
+    "notes": "",
+    "status": "done",
+    "tests": "pkg/client: TestFastResultCutsDaemonFrames, TestDoDecodesResultOnceIntoCallerType, TestDoBadResponseFrame, TestEncodeRequestMatchesMapEncoding, TestReadLoopRoutesNotifications"
+  },
+  "PERF-WIRE-03": {
+    "impl": "internal/tui/daemonlink/stream.go; client.go",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/tui/daemonlink: TestCoalesceMatchesLegacyMerge, TestCoalesceSealsOnDurableAndFlush, TestCoalesceMergesAdjacentDeltasOnly, TestStreamSendsBatchesWithoutHold"
+  },
+  "PERF-WIRE-04": {
+    "impl": "internal/application/agents.go (runTap, tapPayload)",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/application: TestTapPayloadMatchesMapLookups"
+  },
+  "PERF-WIRE-05": {
+    "impl": "internal/server/conn.go; unix.go; ws.go",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/tui/daemonlink: TestFloodTextLossBound"
+  },
+  "PERF-WIRE-06": {
+    "impl": "internal/tui/app/cmd_contextwarn.go",
+    "notes": "",
+    "status": "done",
+    "tests": "internal/tui/app: TestContextRefreshDebouncedPerModelCall, TestContextWarningRefresh, TestTUIRPCCountGuard"
+  },
+  "PERF-WIRE-07": {
+    "impl": "internal/storage/sqlite (items index); internal/history",
+    "notes": "",
+    "status": "done",
+    "tests": "existing snapshot tests; TestItemsTypeIndex"
   }
 }

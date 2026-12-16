@@ -15,7 +15,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REQ = os.path.join(ROOT, "docs/tui/research/requirements.md")
 STATUS = os.path.join(ROOT, "docs/tui/traceability.json")
 OUT = os.path.join(ROOT, "docs/tui/traceability.md")
-ROW = re.compile(r"^\|\s*((?:[A-Z0-9]+)-\d+[a-z]?)\s*\|(.*)\|\s*$")
+ROW = re.compile(r"^\|\s*((?:[A-Z0-9]+-)+\d+[a-z]?)\s*\|(.*)\|\s*$")
 
 def cells(line):
     parts, buf, tick = [], "", False

@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.1.96 — 2026-12-16 — Performance overhaul, phase 0: less lag while streaming, shorter pauses between tool calls, faster `-p`
+
+Phase 0 of the overhaul in docs/perf/ (OWN-070, OWN-071). No screen changed; numbers in docs/perf/results/.
+- **Typing while an answer streams** stays responsive: the desktop-notification check no longer re-reads the session on every message, decoded tool results and block layout are cached, the composer finds `@` and `/` tokens without a regexp, and search no longer rebuilds on every streamed word (PERF-TUI-01..05). In a 100-turn session the echo while streaming went from 115 ms (829 ms worst) to 35 ms (71 ms worst); one streamed word costs about 1 ms whatever the session length up to 2,000 items.
+- **Shorter pauses between tool calls:** prepared statements are reused, the session row is cached, notices read item metadata only, workflow and trust reads are cached, and new indexes back the history lookups (PERF-DMN-01..07). Daemon CPU per tool call is down about 64 % and SQL statements per call from about 550 to about 100.
+- **An idle daemon is idle:** the outbox dispatcher and the other background loops wait for work instead of polling the database (0 statements per second, about 0.2 % CPU).
+- **No request waits behind a slow read:** read-only methods run beside the ordered lane (owner decision D3; docs/protocol.md § Framing). The SDK decodes each answer once, streamed text is passed on without a 16 ms hold, and the per-connection queue for streamed frames holds 1,024 frames (PERF-WIRE-01..05).
+- **The context figures** refresh after each model call as before, with bursts merged (PERF-WIRE-06).
+- **`sxh -p` ends right after its answer** when the run started no background work, as Claude Code does (PERF-BOOT-01); the version policy is answered by the running daemon (PERF-BOOT-02), certificates load on first use (PERF-BOOT-03), and an autostarted daemon tells the client when it is ready (PERF-BOOT-04).
+- **Profiling for lag reports:** `SXH_CPUPROFILE`, `SXH_TRACE` and an opt-in daemon profile socket `SXH_PPROF_SOCKET` (docs/troubleshooting.md).
+- **Fixes:** a mod pane closed under load no longer comes back; a background subagent waiting on a Monitor no longer reports a second start when the monitor ends during a turn.
+- CI guards count hook cost, SQL statements, RPCs, allocations and route lanes, so these gains cannot quietly regress.
+
 ## v0.1.95 — 2026-12-15 — Skills rows under the prompt as in Claude Code; Code Mode subagent framing
 
 - **`⎿  N skills available` hangs under the prompt** (OWN-069, Claude Code 2.1.341). The skills and agent-types rows sit directly under the prompt that brought them, with no blank row above or between them (agent types first), also when the announcement comes late, under a wrapped prompt, in ctrl+o, in the plain-text dump and after a resume. `skills.announced` and `agents.announced` are now stored events (feature `announced_rows`), so a resumed session shows them again. Linear mode prints `system: 1 skill available`.

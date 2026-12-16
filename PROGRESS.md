@@ -4,6 +4,14 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-16 — OWN-071 overhaul phase 0 merged (v0.1.96)
+
+- Merged into dev: worktree-agent-p0-boot (without PERF-BOOT-09, left out by the owner), worktree-agent-p0-wire, worktree-agent-p0-dmn, worktree-agent-p0-tui, and two flake fixes found on the way: worktree-agent-modsflake (a late pane state reopened a closed mod pane) and worktree-agent-agentsflake (a monitor's queued end notice started a second subagent run).
+- Results against the PRD budgets: docs/perf/results/phase0-{tui,wire,dmn,boot}.md. Met: one delta ≤ 1.5 ms flat to 2,000 items; read behind slow read ≤ 20 ms; SDK decode 1.0×; `-p` tail ≤ 0.1 s; idle daemon 0 statements/s. Not met (later phases): 30 statements per tool call (about 100; homestore sync PERF-DMN-14 and batched writes PERF-DMN-13), new item and tool output at 5,000 items (PERF-TUI-11/12), cold search at 5,000 items (PERF-TUI-17), time to prompt (PERF-BOOT-10/11), first-run migrations (consolidated schema), session.context ≤ 5 ms on long sessions (PERF-DMN-12).
+- Owner decisions: PERF-BOOT-09 vendored chroma copy left out; context figures refresh per model call (PERF-WIRE-06); D3 protocol note added to docs/protocol.md § Framing.
+- Traceability: section 1.26 PERF in docs/tui/research/requirements.md; scripts/gen-traceability.py accepts multi-part IDs.
+- Checks: each merge ran gofmt, vet, build, the changed packages' tests and the related e2e scenarios; full suite in main's ci.
+
 ## 2026-12-16 — OWN-070 performance PRDs and overhaul plan written
 
 - Merged the four studies (perf-wire 8a4c61d0, perf-startup dfd65b89, perf-tui, perf-daemon) into dev; their benchmarks run only with -bench and their e2e probes only with SXH_PERF=1. Worktrees removed.

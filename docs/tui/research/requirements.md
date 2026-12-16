@@ -1423,6 +1423,47 @@ Owner instruction OWN-067 (2026-12-15), provisional decisions O1-O7.
 | CODEMODE-14 | Storage, resume, fork: Code Mode keys in the session configuration; resumed without Code Mode the session moves to the ordinary tools for good with the notice; inner items carry `parent_call_id` and stay out of the provider history and turn resume. | study docs/cc-parity/code-mode-2.1.346.md; owner OWN-067 (O1-O7) | binary | applicable | P1 | daemon |
 | CODEMODE-15 | Protocol: feature `code_mode`, `session.code_mode*` methods, `code_mode.script` events, `parent_call_id` on inner calls; documented in docs/protocol/code-mode.md. | study docs/cc-parity/code-mode-2.1.346.md; owner OWN-067 (O1-O7) | binary | applicable | P1 | daemon |
 
+### 1.26 PERF — Performance overhaul, phase 0 (docs/perf/)
+
+Owner instructions OWN-070 (study and PRDs) and OWN-071 (overhaul), decisions D1-D4 (docs/perf/README.md). Phases 1-3 add their rows as they land.
+
+| ID | Requirement | Evidence | Class | Applicability | Pri | Side |
+|---|---|---|---|---|---|---|
+| PERF-TUI-01 | Desktop-notification hook O(changed items): a change hook with per-call-id state, no whole-session scan per message. | docs/perf/prd-01.md; owner OWN-070/OWN-071 | sxh-design | applicable | P1 | TUI |
+| PERF-TUI-02 | Result decoders memoised per item revision; decode only the fields needed. | docs/perf/prd-01.md; owner OWN-070/OWN-071 | sxh-design | applicable | P1 | TUI |
+| PERF-TUI-03 | Per-View memo of block lines and gaps; finished turns never animate; fit measures only rows that may be too wide. | docs/perf/prd-01.md; owner OWN-070/OWN-071 | sxh-design | applicable | P1 | TUI |
+| PERF-TUI-04 | Composer: backward scan for the active @ token, per-frame memo of token, menu items and slash rows; ASCII fast paths. | docs/perf/prd-01.md; owner OWN-070/OWN-071 | sxh-design | applicable | P1 | TUI |
+| PERF-TUI-05 | Search index kept per block; stream deltas re-read only the live block; a longer query refines the previous results. | docs/perf/prd-01.md; owner OWN-070/OWN-071 | sxh-design | applicable | P1 | TUI |
+| PERF-WIRE-01 | Read-only routes the TUI waits on run on a per-connection read lane beside the ordered lane (D3); read-after-write kept. | docs/perf/prd-02.md; owner OWN-070/OWN-071 | sxh-design | applicable | P1 | daemon |
+| PERF-WIRE-02 | SDK decodes each result once into the caller's type; params marshalled once; public API unchanged. | docs/perf/prd-02.md; owner OWN-070/OWN-071 | sxh-design | applicable | P1 | client |
+| PERF-WIRE-03 | Delta coalescing with a typed text buffer, flushed as soon as the stream queue is empty (no 16 ms hold). | docs/perf/prd-02.md; owner OWN-070/OWN-071 | sxh-design | applicable | P1 | client |
+| PERF-WIRE-04 | AgentsModule.runTap decodes only the event types it reads. | docs/perf/prd-02.md; owner OWN-070/OWN-071 | sxh-design | applicable | P1 | daemon |
+| PERF-WIRE-05 | Ephemeral queue raised to 1,024 frames per connection (stop gap until lossless merging). | docs/perf/prd-02.md; owner OWN-070/OWN-071 | sxh-design | applicable | P1 | daemon |
+| PERF-WIRE-06 | Context figures refresh after each model call, bursts merged by a 150 ms debounce (owner: per model call, as Claude Code). | docs/perf/prd-02.md; owner OWN-070/OWN-071 | sxh-design | applicable | P1 | TUI |
+| PERF-WIRE-07 | session.snapshot finds the latest compaction through an index. | docs/perf/prd-02.md; owner OWN-070/OWN-071 | sxh-design | applicable | P1 | daemon |
+| PERF-DMN-01 | Bounded per-connection prepared-statement cache. | docs/perf/prd-03.md; owner OWN-070/OWN-071 | sxh-design | applicable | P1 | daemon |
+| PERF-DMN-02 | Session-row cache invalidated on every write and at transaction end; one settings read per extensions view. | docs/perf/prd-03.md; owner OWN-070/OWN-071 | sxh-design | applicable | P1 | daemon |
+| PERF-DMN-03 | Event-driven outbox dispatcher and SQL-free idle loops (scheduler, pending lists, stall check, skill watcher, trust). | docs/perf/prd-03.md; owner OWN-070/OWN-071 | sxh-design | applicable | P1 | daemon |
+| PERF-DMN-04 | Task reminder, restored-files notice and compaction lookup read metadata only, incrementally. | docs/perf/prd-03.md; owner OWN-070/OWN-071 | sxh-design | applicable | P1 | daemon |
+| PERF-DMN-05 | workflow.Discover and trust reads cached, invalidated by edits and trust writes. | docs/perf/prd-03.md; owner OWN-070/OWN-071 | sxh-design | applicable | P1 | daemon |
+| PERF-DMN-06 | Indexes conversation_items(session_id,type,seq) and events(session_id,type,sequence) (migration 0056). | docs/perf/prd-03.md; owner OWN-070/OWN-071 | sxh-design | applicable | P1 | daemon |
+| PERF-DMN-07 | session.context exact at every call: one preview per call over an incrementally read visible history. | docs/perf/prd-03.md; owner OWN-070/OWN-071 | sxh-design | applicable | P1 | daemon |
+| PERF-BOOT-01 | sxh -p exits right after its result when the run started no background work (as Claude Code 2.1.346). | docs/perf/prd-04.md; owner OWN-070/OWN-071 | sxh-design | applicable | P1 | client |
+| PERF-BOOT-02 | Required-version policy answered by the running daemon (settings.get), joined before any output; child process only when no daemon can answer. | docs/perf/prd-04.md; owner OWN-070/OWN-071 | sxh-design | applicable | P1 | client |
+| PERF-BOOT-03 | System CA pool loaded on first use, not at daemon boot. | docs/perf/prd-04.md; owner OWN-070/OWN-071 | sxh-design | applicable | P1 | daemon |
+| PERF-BOOT-04 | Autostart readiness pipe (SXH_DAEMON_READY_FD), polling only as fallback. | docs/perf/prd-04.md; owner OWN-070/OWN-071 | sxh-design | applicable | P1 | both |
+| PERF-BOOT-07 | -p builds the init message only when written; start-up counter recorded in the background. | docs/perf/prd-04.md; owner OWN-070/OWN-071 | sxh-design | applicable | P1 | client |
+| PERF-GUARD-01 | Hook cost guard: every TUI hook at 5,000 items decodes nothing and allocates independently of session length. | docs/perf/prd-06.md; owner OWN-070/OWN-071 | sxh-design | applicable | P1 | TUI |
+| PERF-GUARD-02 | SQL counting guard: statements, write transactions and session reads per turn and per tool call; 0 statements when idle. | docs/perf/prd-06.md; owner OWN-070/OWN-071 | sxh-design | applicable | P1 | daemon |
+| PERF-GUARD-03 | RPC counting guard for TUI start-up and one turn. | docs/perf/prd-06.md; owner OWN-070/OWN-071 | sxh-design | applicable | P1 | TUI |
+| PERF-GUARD-04 | Stream flood text-loss bound (tightened to 0 in phase 2). | docs/perf/prd-06.md; owner OWN-070/OWN-071 | sxh-design | applicable | P1 | client |
+| PERF-GUARD-05 | Every route declares its lane (read, concurrent, ordered). | docs/perf/prd-06.md; owner OWN-070/OWN-071 | sxh-design | applicable | P1 | daemon |
+| PERF-GUARD-06 | SXH_CPUPROFILE / SXH_TRACE for sxh and sxh-daemon; opt-in daemon profile socket; troubleshooting doc. | docs/perf/prd-06.md; owner OWN-070/OWN-071 | sxh-design | applicable | P1 | both |
+| PERF-GUARD-07 | Allocation budgets for one streamed delta and one composer key. | docs/perf/prd-06.md; owner OWN-070/OWN-071 | sxh-design | applicable | P1 | TUI |
+| PERF-GUARD-10 | Study benchmarks runnable with -bench only, reporting cpu-ns/op. | docs/perf/prd-06.md; owner OWN-070/OWN-071 | sxh-design | applicable | P1 | both |
+| PERF-BOOT-08 | Pending migrations applied in one transaction (partial: no speed gain; a consolidated schema for empty databases is a later phase). | docs/perf/prd-04.md; owner OWN-070/OWN-071 | sxh-design | applicable | P2 | daemon |
+| PERF-BOOT-09 | Lazy chroma lexer registration. | docs/perf/prd-04.md; owner OWN-070/OWN-071 | sxh-design | applicable | P2 | client |
+
 ## 2. Where sxh deliberately differs (matrix §3 stances as requirements)
 
 Each stance is a requirement in its own right and is also folded into the area row named in the last column but one. All come from `claude-code-parity.md` §3. Rows marked `adapted` above for other reasons (UX §15 differences, hub improvements) are not repeated here.

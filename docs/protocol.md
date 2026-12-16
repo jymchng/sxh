@@ -48,7 +48,17 @@ dropped. If the client stops reading and the queue stays full for the
 stall timeout (60 s), the server **closes the connection** (the client
 sees EOF / a WebSocket close) instead of dropping frames; reconnect and
 resubscribe from your cursor. Ephemeral notifications may be dropped
-under pressure.
+under pressure: each connection queues up to 1,024 of them.
+
+Answers may arrive in a different order from the requests. Mutating
+methods run one at a time in arrival order, and a request sent after one
+of them is read only once it has its answer, so a read sent after a
+write sees the write. The read-only methods `session.context`,
+`settings.get`, `conversation.history`, `conversation.list`,
+`session.overview`, `commands.list`, `model.list`, `workspace.files` and
+`runtime.health`, like the long calls (model calls, shell commands), run
+beside them, so their answers may come after the answers of requests
+sent later. Match answers by `id` (JSON-RPC 2.0).
 
 ## Errors
 
