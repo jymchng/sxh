@@ -524,7 +524,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 	if r.denyPrompts {
 		role = daemonlink.RoleApprover // it answers the prompts itself
 	}
-	snap, err := r.link.Attach(ctx, r.sid, role)
+	snap, err := daemonlink.AttachTail(ctx, r.link, r.sid, role, 0)
 	if err != nil {
 		fmt.Fprintln(r.errw, "sxh: attach:", err)
 		return exitError

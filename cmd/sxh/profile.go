@@ -217,7 +217,7 @@ func applySettingsFlags(ctx context.Context, link daemonlink.Link, caps daemonli
 		fmt.Fprintf(stderr, "sxh: %s: needs daemon support for profiles (sxh-daemon is too old)\n", what)
 		return fail()
 	}
-	if _, err = link.Attach(ctx, sid, daemonlink.RoleApprover); err == nil {
+	if err = daemonlink.AttachOnly(ctx, link, sid, daemonlink.RoleApprover); err == nil {
 		_, err = link.Configure(ctx, sid, changes)
 		if err != nil && o.settings != "" && invalidSettings(err) {
 			// A --settings object that fails validation is ignored whole,
@@ -255,7 +255,7 @@ func invalidSettings(err error) bool {
 // deleting need the admin role).
 func discardSession(ctx context.Context, link daemonlink.Link, sid string) {
 	ctx = context.WithoutCancel(ctx)
-	if _, err := link.Attach(ctx, sid, daemonlink.RoleAdmin); err != nil {
+	if err := daemonlink.AttachOnly(ctx, link, sid, daemonlink.RoleAdmin); err != nil {
 		return
 	}
 	if err := link.Call(ctx, "session.archive", map[string]any{"session_id": sid}, nil); err == nil {

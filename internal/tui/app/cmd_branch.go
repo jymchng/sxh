@@ -115,7 +115,7 @@ func (m *Model) enterFork(old, title, name, id, plugin string, failed func(*Mode
 		ctx = daemonlink.LoadMods(ctx)
 	}
 	return func() tea.Msg {
-		snap, aerr := link.Attach(ctx, id, role)
+		snap, aerr := daemonlink.AttachTail(ctx, link, id, role, 0)
 		return later(func(m *Model) tea.Cmd {
 			if aerr != nil {
 				return failed(m, errText(aerr))
@@ -232,7 +232,7 @@ func (m *Model) forkCopy(prompt string, p map[string]any, cwd string, edits int)
 		return func() tea.Msg {
 			// Submitting needs an attachment; the fork keeps running in
 			// sxh-daemon after the detach.
-			_, aerr := link.Attach(ctx, s.ID, daemonlink.RoleController)
+			aerr := daemonlink.AttachOnly(ctx, link, s.ID, daemonlink.RoleController)
 			serr := aerr
 			if aerr == nil {
 				_, serr = link.Submit(ctx, s.ID, prompt, daemonlink.SubmitOptions{IdempotencyKey: newIdemKey()})

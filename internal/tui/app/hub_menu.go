@@ -76,7 +76,7 @@ func (m *Model) hubMenuCommands() []hub.MenuCommand {
 // the conversation would (a skill's or command's prompt becomes the
 // session's turn; a local command records its output there).
 func runInSession(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabilities, sid, ws, name, args string) error {
-	snap, err := link.Attach(ctx, sid, daemonlink.RoleController)
+	snap, err := daemonlink.AttachTail(ctx, link, sid, daemonlink.RoleController, 0)
 	if err != nil {
 		return err
 	}

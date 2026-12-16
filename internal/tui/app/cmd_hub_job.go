@@ -50,7 +50,7 @@ func (m *Model) openJob(sid, shellID string) tea.Cmd {
 				// After a peek's short attachment ended: its detach
 				// would take this one away.
 				unlock := briefAttach(sid)
-				_, aerr := link.Attach(ctx, sid, daemonlink.RoleController)
+				aerr := daemonlink.AttachOnly(ctx, link, sid, daemonlink.RoleController)
 				unlock()
 				attached = aerr == nil
 			}
