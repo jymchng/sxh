@@ -41,8 +41,8 @@ type block struct {
 	// items of its turn (turnShowedInterrupt, lastStepOfTurn) is drawn
 	// again when one is added, changed or removed: a new or touched item
 	// raises trev (revisions only grow), a removed one lowers tn.
-	trev    int64
-	tn      int
+	trev int64
+	tn   int
 	// settled: an item or group block of a turn that ended, where
 	// nothing can animate any more (no blink, elapsed time or background
 	// hint; PERF-TUI-13). Set with the block list (finish, view), which

@@ -35,6 +35,8 @@ type streamCache struct {
 	fence   string   // open code fence marker ("" outside a fence)
 	htmlEnd string   // end marker of an open HTML block of types 1-5
 	blank   bool     // the last scanned line was blank
+
+	open *openCache // the open region in units (stream_open.go, PERF-TUI-16)
 }
 
 // streamKey is everything besides the text that changes the rendering.
@@ -44,13 +46,14 @@ type streamKey struct {
 	glyphs   string
 	links    bool
 	noSyntax bool
+	prose    int
 	// hl: the highlighting worker's generation (hl.go): the closed
 	// region is rendered again once its code blocks have their colours.
 	hl uint64
 }
 
 func streamKeyOf(c RenderCtx) streamKey {
-	return streamKey{w: c.W, gen: c.O.Theme.Gen(), glyphs: c.O.Glyphs.Name, links: c.O.Hyperlinks, noSyntax: c.O.NoSyntax, hl: hlGen.Load()}
+	return streamKey{w: c.W, gen: c.O.Theme.Gen(), glyphs: c.O.Glyphs.Name, links: c.O.Hyperlinks, noSyntax: c.O.NoSyntax, prose: c.O.MaxProseWidth, hl: hlGen.Load()}
 }
 
 // renderStream renders the active turn's streaming text as assistant
@@ -85,27 +88,41 @@ func (m *Model) renderStream(st *state.Stream, c RenderCtx) []string {
 		}
 		sc.closed = sc.split
 	}
-	lc := c
-	lc.live = true
-	open := bulletMD(raw[sc.closed:], lc)
-	if !strings.HasSuffix(raw, "\n") && m.streamOpen(st) {
-		// Hold back the row the newline has not finished.
-		open = trimBlankTail(open)
-		if len(open) > 0 {
-			open = trimBlankTail(open[:len(open)-1])
-		}
+	// Hold back the row the newline has not finished.
+	hold := !strings.HasSuffix(raw, "\n") && m.streamOpen(st)
+	if sc.open == nil || sc.open.base != sc.closed {
+		sc.open = &openCache{base: sc.closed, pos: sc.closed, ustart: sc.closed, first: len(sc.lines) == 0}
 	}
-	if len(sc.lines) > 0 && len(open) > 0 {
-		open = append([]sline{{}}, open...)
+	openRows, ok := sc.open.render(raw, c, hold)
+	if !ok {
+		openRows = wholeOpen(raw[sc.closed:], c, hold, len(sc.lines) == 0)
 	}
-	out := make([]string, 0, len(sc.lines)+len(open)+1)
+	out := make([]string, 0, len(sc.lines)+len(openRows))
 	out = append(out, sc.lines...)
-	out = append(out, bulletLines(open, len(sc.lines) == 0, c)...)
+	out = append(out, openRows...)
 	if len(out) == 0 {
 		// Nothing complete yet: the bullet alone.
 		return []string{c.O.Theme.Render(theme.TextStrong, c.O.Glyphs.Bullet)}
 	}
 	return out
+}
+
+// wholeOpen renders the open region whole (what the units do in parts):
+// after a blank row when closed regions come before it (not first).
+func wholeOpen(text string, c RenderCtx, hold, first bool) []string {
+	lc := c
+	lc.live = true
+	open := bulletMD(text, lc)
+	if hold {
+		open = trimBlankTail(open)
+		if len(open) > 0 {
+			open = trimBlankTail(open[:len(open)-1])
+		}
+	}
+	if !first && len(open) > 0 {
+		open = append([]sline{{}}, open...)
+	}
+	return bulletLines(open, first, c)
 }
 
 // trimBlankTail drops empty rows at the end.

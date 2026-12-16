@@ -61,10 +61,17 @@ func (r *mdRenderer) proseWidth(w int) int {
 // with one blank line between blocks and no leading or trailing blank.
 func renderMarkdown(src string, w int, th *theme.Theme, g *term.GlyphSet, o mdOpts) []sline {
 	w = max(w, 1)
+	r, doc := parseMarkdown(src, w, th, g, o)
+	return trimBlank(r.blocks(doc, w, false))
+}
+
+// parseMarkdown parses sanitised Markdown and returns its document and
+// a renderer for it at width w.
+func parseMarkdown(src string, w int, th *theme.Theme, g *term.GlyphSet, o mdOpts) (*mdRenderer, ast.Node) {
+	w = max(w, 1)
 	b := []byte(src)
 	doc := mdParser.Parse(text.NewReader(b))
-	r := &mdRenderer{th: th, g: g, src: b, o: o, top: w}
-	return trimBlank(r.blocks(doc, w, false))
+	return &mdRenderer{th: th, g: g, src: b, o: o, top: w}, doc
 }
 
 func trimBlank(ls []sline) []sline {
@@ -212,29 +219,41 @@ func (r *mdRenderer) list(n *ast.List, w int) []sline {
 	var out []sline
 	num := n.Start
 	for li := n.FirstChild(); li != nil; li = li.NextSibling() {
-		marker := "-"
-		if n.IsOrdered() {
-			marker = strconv.Itoa(num) + "."
-			num++
-		}
-		mw := term.Width(marker) + 1
-		inner := r.blocks(li, w-mw, n.IsTight)
-		if len(inner) == 0 {
-			inner = []sline{{}}
-		}
 		if len(out) > 0 && !n.IsTight {
 			out = append(out, sline{})
 		}
-		indent := plainSpan(strings.Repeat(" ", mw))
-		for i, l := range inner {
-			switch {
-			case i == 0:
-				out = append(out, l.prefixed(plainSpan(marker+" ")))
-			case len(l) == 0:
-				out = append(out, l)
-			default:
-				out = append(out, l.prefixed(indent))
-			}
+		out = append(out, r.listItem(li, listMarker(n.IsOrdered(), num), w, n.IsTight)...)
+		num++
+	}
+	return out
+}
+
+// listMarker is the marker drawn for the item numbered num ("-" for a
+// bullet list, "num." for an ordered one).
+func listMarker(ordered bool, num int) string {
+	if ordered {
+		return strconv.Itoa(num) + "."
+	}
+	return "-"
+}
+
+// listItem renders one item of a list (tight or loose) with its marker.
+func (r *mdRenderer) listItem(li ast.Node, marker string, w int, tight bool) []sline {
+	mw := term.Width(marker) + 1
+	inner := r.blocks(li, w-mw, tight)
+	if len(inner) == 0 {
+		inner = []sline{{}}
+	}
+	out := make([]sline, 0, len(inner))
+	indent := plainSpan(strings.Repeat(" ", mw))
+	for i, l := range inner {
+		switch {
+		case i == 0:
+			out = append(out, l.prefixed(plainSpan(marker+" ")))
+		case len(l) == 0:
+			out = append(out, l)
+		default:
+			out = append(out, l.prefixed(indent))
 		}
 	}
 	return out
