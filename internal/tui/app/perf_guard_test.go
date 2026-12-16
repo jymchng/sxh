@@ -2,12 +2,15 @@ package app
 
 import (
 	"fmt"
+	"math/rand"
+	"slices"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/layout"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/transcript"
@@ -262,5 +265,29 @@ func TestAllocBudgetComposerKey(t *testing.T) {
 		t.Fatalf("one key allocates %.0f times, budget %d", a, allocBudgetKey)
 	} else {
 		t.Logf("one key: %.0f allocations (budget %d)", a, allocBudgetKey)
+	}
+}
+
+// TestFitScreenMatchesFit (PERF-TUI-03): fitScreen's shortcut gives
+// layout.Fit's screen for styled rows with wide, combining and control
+// characters and escape sequences of every kind.
+func TestFitScreenMatchesFit(t *testing.T) {
+	pieces := []string{"a", "bc ", "●", "⎿", "日本", "😀", "e\u0301", "\t", "\x1b[1;38;5;12m", "\x1b[0m", "\x1b]8;;https://x.y\x1b\\", "\x1b]8;;\a",
+		"\x1b[", "\x1b]0;t", "\x1b7", "\xff", "\u200b", "🇫🇷", "|"}
+	rng := rand.New(rand.NewSource(3))
+	for i := 0; i < 30000; i++ {
+		lines := make([]string, rng.Intn(5))
+		for j := range lines {
+			var b strings.Builder
+			for k := rng.Intn(30); k > 0; k-- {
+				b.WriteString(pieces[rng.Intn(len(pieces))])
+			}
+			lines[j] = b.String()
+		}
+		w, h := 1+rng.Intn(40), rng.Intn(7)-1
+		got, want := fitScreen(lines, w, h), layout.Fit(lines, w, h)
+		if !slices.Equal(got, want) {
+			t.Fatalf("w=%d h=%d %q:\n got %q\nwant %q", w, h, lines, got, want)
+		}
 	}
 }

@@ -303,10 +303,11 @@ func (m *Model) memberKind(b *block) groupKind {
 			// group (Claude Code's popsOutOnError; captured from 2.1.339:
 			// "Called probe" / "⎿  Error: No such tool available: …" /
 			// "Called probe").
-			if k == gkMCP && noSuchTool(inspectTool(m.s, it)) {
+			v := inspectTool(m.s, it)
+			if k == gkMCP && noSuchTool(v) {
 				return gkNone
 			}
-			switch inspectTool(m.s, it).phase {
+			switch v.phase {
 			case phaseOK, phaseError, phaseRunning, phasePending, phaseApproval, phaseInterrupted:
 				return k
 			case phaseDenied:

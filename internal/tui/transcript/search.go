@@ -42,9 +42,11 @@ type searchEntry struct {
 	src   []string // the rendered lines the text is from
 	plain []string // the lines without escape sequences
 	lower []string // plain, lower-cased (made on the first folded query)
-	q     string   // the query ms are for
-	fold  bool
-	ms    []lineMatch
+	// asc[li]: 0 not known yet, 1 printable ASCII only, 2 other
+	asc  []uint8
+	q    string // the query ms are for
+	fold bool
+	ms   []lineMatch
 }
 
 // lineMatch is a match in a block: line li, cells lo to hi.
@@ -237,7 +239,12 @@ func (m *Model) blockMatches(i int, q string, fold bool) []lineMatch {
 				// Lower-casing changed byte lengths: map by runes.
 				a, b = foldedOffsets(plain, hay, a, b)
 			}
-			ms = append(ms, lineMatch{li: li, lo: term.Width(plain[:a]), hi: term.Width(plain[:b])})
+			if e.ascii(li) {
+				// One cell per byte: no need to measure the prefix.
+				ms = append(ms, lineMatch{li: li, lo: a, hi: b})
+			} else {
+				ms = append(ms, lineMatch{li: li, lo: term.Width(plain[:a]), hi: term.Width(plain[:b])})
+			}
 			from = from + k + max(len(q), 1)
 		}
 	}
@@ -252,6 +259,24 @@ func (m *Model) blockMatches(i int, q string, fold bool) []lineMatch {
 	}
 	e.q, e.fold, e.ms = q, fold, ms
 	return ms
+}
+
+// ascii reports whether plain line li is printable ASCII only (its
+// width in cells is its length in bytes).
+func (e *searchEntry) ascii(li int) bool {
+	if e.asc == nil {
+		e.asc = make([]uint8, len(e.plain))
+	}
+	if e.asc[li] == 0 {
+		e.asc[li] = 1
+		for i := 0; i < len(e.plain[li]); i++ {
+			if c := e.plain[li][i]; c < 0x20 || c >= 0x7f {
+				e.asc[li] = 2
+				break
+			}
+		}
+	}
+	return e.asc[li] == 1
 }
 
 // sameLines reports whether two renders are the same cached slice.
