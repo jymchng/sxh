@@ -51,7 +51,7 @@ type searchState struct {
 // index: a longer transcript is indexed a slice at a time (SearchWork) and
 // its matches come when complete. It is a count, not a time, so that what
 // a test sees does not depend on the machine.
-const searchColdSync = 16
+const searchColdSync = 64
 
 // searchEntry is one block's searchable text and matches.
 type searchEntry struct {
@@ -107,7 +107,7 @@ func (m *Model) placeSearch() {
 func (m *Model) SearchPending() bool { return m.search.pending }
 
 // searchColdSlice is how many blocks one SearchWork call renders.
-const searchColdSlice = 16
+const searchColdSlice = 32
 
 // SearchWork goes on with a pending search for one slice of blocks
 // (PERF-TUI-17): the app calls it on a message it sends itself, so keys

@@ -15,10 +15,17 @@ func freshMatches(f *fx, q string, w, h int, o Options) []match {
 	m := New()
 	m.Sync(f.s, state.Change{Reset: true})
 	m.View(f.s, w, h, o)
+	searchAll(m, q)
+	return slices.Clone(m.search.matches)
+}
+
+// searchAll is Search run to completion, as the app does with its
+// searchWorkMsg; it returns the number of matches.
+func searchAll(m *Model, q string) int {
 	m.Search(q)
 	for m.SearchWork() {
 	}
-	return slices.Clone(m.search.matches)
+	return len(m.search.matches)
 }
 
 // TestSearchIndexedInSlices (PERF-TUI-17): a search over a transcript
@@ -117,6 +124,8 @@ func TestSearchIndexIncremental(t *testing.T) {
 		t.Helper()
 		m.View(f.s, w, 40, o)
 		m.refreshSearch()
+		for m.SearchWork() {
+		}
 		got := m.search.matches
 		want := freshMatches(f, m.search.query, w, 40, o)
 		if len(got) != len(want) {
@@ -131,10 +140,10 @@ func TestSearchIndexIncremental(t *testing.T) {
 		}
 	}
 	for _, q := range []string{"z", "ze", "zer", "zero", "Zero", "zero", "ze", "calc", "calc.py", "CALC"} {
-		m.Search(q)
+		searchAll(m, q)
 		same("query " + q)
 	}
-	m.Search("zero")
+	searchAll(m, "zero")
 	f.startTurn("live", "say zero")
 	same("turn started")
 	for i := 0; i < 30; i++ {
@@ -145,7 +154,7 @@ func TestSearchIndexIncremental(t *testing.T) {
 	same("new item")
 	w = 80
 	same("width")
-	m.Search("zero a")
+	searchAll(m, "zero a")
 	same("grown query")
 }
 
