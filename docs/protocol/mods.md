@@ -98,6 +98,13 @@ Params `{session_id}`. Result:
 }
 ```
 
+- `mods.list` runs on the read lane: it may run beside a later request
+  of the same connection, such as the `turn.submit` that loads the
+  session's mods and runs `session.start`, so its answer can be older
+  than live `mods.changed`, `mods.status`, `mods.pane` or `mods.toast`
+  events the client received while it was on its way. The answer
+  replaces the client's statuses, panes and bar lines, so a client
+  drops such an answer and asks again (the TUI's `modsList`).
 - When the organization's guard is seated (managed settings, a managed
   MCP server file, or `allowManagedModsOnly`), `mods` starts with
   `{"name": "cc-plugin-sec-default", "tier": "prepend", "provenance":
