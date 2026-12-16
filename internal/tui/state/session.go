@@ -33,6 +33,13 @@ type Session struct {
 	ext       map[string]any
 	loaded    bool
 
+	// Older history (older.go, PERF-HIST-05): olderFrom is the sequence
+	// before which items are not loaded (0: everything is), older the
+	// unloaded items events brought, histGen the history generation.
+	olderFrom int64
+	older     map[string]*Item
+	histGen   int64
+
 	// journal records every change to items and turns (journal.go,
 	// PERF-TUI-11): readers such as the transcript update what they
 	// derive from the entries since their last read.
@@ -69,6 +76,8 @@ func (s *Session) reset() {
 	s.streams = map[string]*Stream{}
 	s.pending = map[int64]Event{}
 	s.usage = Usage{}
+	s.olderFrom, s.older = 0, nil
+	s.histGen++
 	if s.ext == nil {
 		s.ext = map[string]any{}
 	}
@@ -84,6 +93,10 @@ type Snapshot struct {
 	Approvals []Approval
 	Workers   []Worker
 	Cursor    int64
+	// HasMore: the items are a tail (session.snapshot {tail_items}) and
+	// older items exist before FirstSeq, not loaded (older.go).
+	HasMore  bool
+	FirstSeq int64
 }
 
 // Load replaces the mirror with a snapshot. Extension data survives.
@@ -94,6 +107,7 @@ func (s *Session) Load(snap Snapshot) Change {
 		s.info.Config = map[string]string{}
 	}
 	s.cursor = snap.Cursor
+	s.setOlder(snap.HasMore, snap.FirstSeq)
 	for i := range snap.Turns {
 		t := snap.Turns[i]
 		s.putTurn(&t)
@@ -529,6 +543,10 @@ func (s *Session) upsertItem(it *Item) bool {
 		}
 		s.linkItem(old)
 		return true
+	}
+	if s.stashOlder(it) {
+		// Older than the loaded range: kept for its page (older.go).
+		return false
 	}
 	it.Rev = s.nextRev()
 	it.decodeEager()
