@@ -231,7 +231,7 @@ func TestStreamWholeRows(t *testing.T) {
 var unitDocs = map[string]string{
 	"tight-list":  strings.Repeat("- item with `code` and **bold** words that wrap across the row\n", 30),
 	"loose-later": "- a\n- b\n- c\n\n- d loosens it\n- e\n",
-	"ordered":     "Steps:\n" + func() string {
+	"ordered": "Steps:\n" + func() string {
 		var b strings.Builder
 		for i := 1; i <= 14; i++ {
 			b.WriteString(itoa(i) + ". step " + itoa(i) + " does a thing\n")
@@ -250,11 +250,11 @@ var unitDocs = map[string]string{
 	"refs":        "- see [x][r]\n- [r]: https://example.com\n- after\n",
 	// A definition after a split point: the regions render apart, so
 	// only the comparison with the open region rendered whole holds.
-	"mix-refs": "- see [x][r]\n- more\n\n[r]: https://example.com\n- after\n",
-	"html-list":   "<div>\n- not\n- a list\n</div>\n\n- a list\n- here\n",
-	"table-list":  "| a | b |\n|---|---|\n| 1 | 2 |\n- after table\n- two\n",
-	"long-code":   "Here is the file:\n\n```go\n" + strings.Repeat("func f(a, b int) int { return a*2 + b }\n\n", 40) + "```\nAfter.\n",
-	"tabs":        "- a\tb\n-\tc\n\t- d\n```\n\tindented\n```\n",
+	"mix-refs":   "- see [x][r]\n- more\n\n[r]: https://example.com\n- after\n",
+	"html-list":  "<div>\n- not\n- a list\n</div>\n\n- a list\n- here\n",
+	"table-list": "| a | b |\n|---|---|\n| 1 | 2 |\n- after table\n- two\n",
+	"long-code":  "Here is the file:\n\n```go\n" + strings.Repeat("func f(a, b int) int { return a*2 + b }\n\n", 40) + "```\nAfter.\n",
+	"tabs":       "- a\tb\n-\tc\n\t- d\n```\n\tindented\n```\n",
 }
 
 // TestStreamUnitsMatchWholeRender: after every delta of every unit
