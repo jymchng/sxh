@@ -70,6 +70,9 @@ func (m *Module) nestedInPlay(ctx context.Context, sessionID, workspace, path st
 			joined = true
 		}
 	}
+	if joined {
+		m.promptChanged()
+	}
 	return joined
 }
 

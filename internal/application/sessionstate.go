@@ -43,6 +43,10 @@ type SessionState struct {
 	activatedLoaded bool
 	actGen          uint64
 
+	// prompt is the session's request preview and context report,
+	// with the key of the inputs they were built from (promptstate.go).
+	prompt *promptEntry
+
 	// cur is the call scope of the session's running model or tool
 	// call (nil between turns).
 	cur atomic.Pointer[callScope]
@@ -127,6 +131,11 @@ const maxSessionStates = 512
 type sessionStates struct {
 	mu sync.Mutex
 	m  map[string]*SessionState
+	// inputs are the modules' parts of the preview key; promptGen
+	// counts changes of in-memory state without a counter of its own
+	// (promptstate.go).
+	inputs    []PromptInput
+	promptGen atomic.Uint64
 }
 
 // sessionState returns the state of a session, creating it.

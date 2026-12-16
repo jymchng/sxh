@@ -191,6 +191,9 @@ func (s *Services) ModelSettings(ctx context.Context, sessionID string) (agent.M
 // would send (system prompt with attributed sections, offered tools,
 // history through the loop's history views) without calling the model or
 // running any per-call hook. Context accounting and side queries use it.
+//
+// The preview is kept in the session's SessionState and built again only
+// when one of its inputs changed (PERF-DMN-10, promptstate.go).
 func (s *Services) PreviewRequest(ctx context.Context, sessionID string) (*agent.Preview, error) {
 	// One preview is one call's worth of hooks (PERF-DMN-11).
 	ctx = withLocalScope(ctx, sessionID)
@@ -198,6 +201,38 @@ func (s *Services) PreviewRequest(ctx context.Context, sessionID string) (*agent
 	if err != nil {
 		return nil, err
 	}
+	if noPromptCache(ctx) {
+		return s.buildPreview(ctx, sess)
+	}
+	key, ok := s.promptKey(ctx, sess)
+	st := s.sessionState(sessionID)
+	if ok {
+		if p := st.cachedPreview(key); p != nil {
+			promptHits.Add(1)
+			if VerifyPromptState() {
+				fresh, err := s.buildPreview(ctx, sess)
+				if again, ok := s.promptKey(ctx, sess); err == nil && ok && again == key && !SamePreview(p, fresh) {
+					PromptStateMismatch("request preview", sessionID, previewView(p), previewView(fresh))
+				}
+			}
+			return clonePreview(p), nil
+		}
+	}
+	promptMisses.Add(1)
+	p, err := s.buildPreview(ctx, sess)
+	if err != nil || !ok {
+		return p, err
+	}
+	// Kept only when nothing changed while it was built.
+	if again, ok := s.promptKey(ctx, sess); ok && again == key {
+		st.storePreview(key, p)
+		return clonePreview(p), nil
+	}
+	return p, nil
+}
+
+// buildPreview assembles a session's request preview from scratch.
+func (s *Services) buildPreview(ctx context.Context, sess *session.Session) (*agent.Preview, error) {
 	initial, err := s.modelSettings(sess)
 	if err != nil {
 		return nil, err

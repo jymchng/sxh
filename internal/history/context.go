@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"sync"
 
+	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 )
 
@@ -176,7 +177,46 @@ type ContextSkill struct {
 // Context reports the session's context accounting: an estimate of the
 // next request split by origin, the last provider-reported input size and
 // the automatic compaction threshold.
+//
+// The report is kept in the session's SessionState under the key of the
+// request preview's inputs (application.PromptKey, PERF-DMN-10), which
+// covers every input of the report too (the session's events and items
+// carry its usage and compactions), and built again only when it
+// changes.
 func (m *Module) Context(ctx context.Context, sessionID string) (*ContextReport, error) {
+	ctx = application.WithPreviewScope(ctx, sessionID)
+	key, ok := m.svc.PromptKey(ctx, sessionID)
+	if ok {
+		if rep, _ := m.svc.CachedReport(sessionID, key).(*ContextReport); rep != nil {
+			if application.VerifyPromptState() {
+				fresh, err := m.contextReport(application.WithoutPromptCache(ctx), sessionID)
+				if again, ok := m.svc.PromptKey(ctx, sessionID); err == nil && ok && again == key && !sameJSON(rep, fresh) {
+					application.PromptStateMismatch("context report", sessionID, rep, fresh)
+				}
+			}
+			cp := *rep
+			return &cp, nil
+		}
+	}
+	rep, err := m.contextReport(ctx, sessionID)
+	if err != nil || !ok {
+		return rep, err
+	}
+	if again, ok := m.svc.PromptKey(ctx, sessionID); ok && again == key {
+		cp := *rep
+		m.svc.StoreReport(sessionID, key, &cp)
+	}
+	return rep, nil
+}
+
+func sameJSON(a, b any) bool {
+	x, _ := json.Marshal(a)
+	y, _ := json.Marshal(b)
+	return string(x) == string(y)
+}
+
+// contextReport builds a session's context report.
+func (m *Module) contextReport(ctx context.Context, sessionID string) (*ContextReport, error) {
 	sess, err := m.svc.SessionGet(ctx, sessionID)
 	if err != nil {
 		return nil, err

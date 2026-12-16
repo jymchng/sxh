@@ -36,7 +36,7 @@ func cpuNow() time.Duration {
 // longSession starts a daemon (shipped defaults) with a session of about
 // n items: rounds of a user message, an assistant message, three Read
 // calls and their 2 KB results, appended to one completed turn.
-func longSession(b *testing.B, n int) (*daemontest.Daemon, string) {
+func longSession(b *testing.B, n int) (*daemontest.Daemon, *client.Client, string) {
 	b.Helper()
 	d := daemontest.Start(b, daemontest.Options{})
 	ws := filepath.Join(d.Dir, "ws")
@@ -88,7 +88,7 @@ func longSession(b *testing.B, n int) (*daemontest.Daemon, string) {
 	}); err != nil {
 		b.Fatal(err)
 	}
-	return d, sid
+	return d, c, sid
 }
 
 func waitTurn(b *testing.B, d *daemontest.Daemon, sid, id string) {
@@ -106,8 +106,7 @@ func waitTurn(b *testing.B, d *daemontest.Daemon, sid, id string) {
 func BenchmarkSessionContext(b *testing.B) {
 	for _, n := range []int{300, 2000} {
 		b.Run(fmt.Sprintf("items=%d", n), func(b *testing.B) {
-			d, sid := longSession(b, n)
-			c := d.Client(b)
+			_, c, sid := longSession(b, n)
 			bg := context.Background()
 			var rep map[string]any
 			if err := c.Do(bg, "session.context", map[string]any{"session_id": sid}, &rep); err != nil {
@@ -132,8 +131,7 @@ func BenchmarkSessionContext(b *testing.B) {
 func BenchmarkFirstRequest(b *testing.B) {
 	for _, n := range []int{300, 2000} {
 		b.Run(fmt.Sprintf("items=%d", n), func(b *testing.B) {
-			d, sid := longSession(b, n)
-			c := d.Client(b)
+			d, c, sid := longSession(b, n)
 			bg := context.Background()
 			f := d.Fake()
 			var wall, cpu time.Duration

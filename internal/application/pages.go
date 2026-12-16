@@ -124,6 +124,9 @@ func (m *PagesModule) SetHTTPAddr(addr string) {
 	m.mu.Lock()
 	m.httpBase = "http://" + net.JoinHostPort(host, port)
 	m.mu.Unlock()
+	if m.s != nil {
+		m.s.BumpPromptState() // the Artifact skill is offered from now on
+	}
 }
 
 // PagesSettings is the artifacts setting of a session.

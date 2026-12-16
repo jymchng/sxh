@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -231,7 +232,20 @@ type Pool struct {
 	mu      sync.Mutex
 	entries map[poolKey]*entry
 	closed  bool
+
+	// gen counts the changes of the pool's servers (Generation).
+	gen atomic.Uint64
 }
+
+// Generation is a number that changes after every change of a server of
+// the pool: registered, replaced or removed, connecting, connected,
+// failed, stopped, signed in or out, or its tool, prompt or resource
+// list changed. What was derived from the pool's states under one
+// value is still valid while it is unchanged (the daemon's per-session
+// prompt state, PERF-DMN-10). It is bumped after the change.
+func (p *Pool) Generation() uint64 { return p.gen.Load() }
+
+func (p *Pool) bump() { p.gen.Add(1) }
 
 // NewPool creates an empty pool.
 func NewPool(opts PoolOptions) *Pool {
@@ -255,6 +269,7 @@ func (e *entry) snapshot() State {
 }
 
 func (p *Pool) changed(e *entry) {
+	p.bump()
 	if p.opts.OnChange != nil {
 		p.opts.OnChange(e.snapshot())
 	}
@@ -299,6 +314,7 @@ func (p *Pool) Register(workspace string, cfg ServerConfig) State {
 	e.cfg = cfg
 	e.state.Scope, e.state.Source, e.state.Plugin = cfg.Scope, cfg.Source, cfg.Plugin
 	e.mu.Unlock()
+	p.bump()
 	if old != nil {
 		_ = old.Close()
 	}
@@ -314,6 +330,7 @@ func (p *Pool) Register(workspace string, cfg ServerConfig) State {
 			inst.cfg = cfg
 			inst.state.Scope, inst.state.Source, inst.state.Plugin = cfg.Scope, cfg.Source, cfg.Plugin
 			inst.mu.Unlock()
+			p.bump()
 			continue
 		}
 		p.removeEntry(inst)
@@ -392,6 +409,7 @@ func (p *Pool) Remove(workspace, name string) {
 	e := p.entries[key]
 	delete(p.entries, key)
 	p.mu.Unlock()
+	p.bump()
 	if e != nil {
 		p.stop(e, true)
 	}
@@ -418,6 +436,7 @@ func (p *Pool) stop(e *entry, remove bool) {
 		e.log = nil
 	}
 	e.mu.Unlock()
+	p.bump()
 	if c != nil {
 		log.debug("Closing connection")
 		_ = c.Close()
@@ -457,6 +476,7 @@ func (p *Pool) entry(workspace, name string) *entry {
 		Status: StatusIdle, Transport: cfg.Transport(), Summary: cfg.Summary(),
 	}
 	p.entries[key] = e
+	p.bump()
 	return e
 }
 
@@ -624,6 +644,7 @@ func (p *Pool) connect(ctx context.Context, workspace, name string, force bool) 
 	e.mu.Lock()
 	e.state.Authenticated = auth != nil && auth.tok != nil
 	e.mu.Unlock()
+	p.bump()
 	handlers := Handlers{Notification: func(method string, params json.RawMessage) {
 		p.onNotification(e, gen, method)
 		if p.opts.OnNotification != nil {
@@ -729,6 +750,7 @@ func (p *Pool) connect(ctx context.Context, workspace, name string, force bool) 
 // failLocked records a failure and schedules an automatic retry. e.mu
 // must be held. A 401 is not retried: the server waits for a sign-in.
 func (p *Pool) failLocked(e *entry, gen int, err error) {
+	defer p.bump()
 	var challenge *AuthRequiredError
 	if errors.As(err, &challenge) {
 		c := e.client
