@@ -57,6 +57,12 @@ type modsUI struct {
 	pluginSwitched bool
 	// paneSeen is what was last reported of each pane (kind "pane").
 	paneSeen map[string]paneSeen
+	// live counts the live events that change what mods.list answers
+	// (mods.changed, mods.status, mods.pane, a bar toast). A list
+	// answer read before one of them (the read lane runs mods.list
+	// beside the turn.submit that loads the mods) is older than the
+	// screen: it is read again instead of applied.
+	live int
 }
 
 func modsOf(m *Model) *modsUI {
@@ -115,9 +121,18 @@ func init() {
 }
 
 // modsList reads the session's mods.
+//
+// The answer replaces the statuses, panes and bar lines the mirror
+// holds, so it is applied only when no live mods event came while it
+// was on its way: the daemon may have read it before the state that
+// event carries (a session's mods load and run session.start inside
+// turn.submit, and mods.list runs on the read lane beside it). Such an
+// answer is dropped and the list read again; the new read starts after
+// the event, so it holds the event's state.
 func (m *Model) modsList() tea.Cmd {
 	sid := m.sid()
 	link, ctx := m.o.Link, m.ctx
+	seen := modsOf(m).live
 	return func() tea.Msg {
 		c, err := daemonlink.ModsList(ctx, link, sid)
 		return later(func(m *Model) tea.Cmd {
@@ -125,6 +140,9 @@ func (m *Model) modsList() tea.Cmd {
 				return nil
 			}
 			u := modsOf(m)
+			if u.live != seen {
+				return m.modsList()
+			}
 			u.listed = true
 			u.st.Apply(c)
 			m.modsReseat()
@@ -148,6 +166,12 @@ func (m *Model) modsReseat() {
 // modsEvent applies one live mods.* event.
 func (m *Model) modsEvent(ev state.Event) tea.Cmd {
 	u := modsOf(m)
+	switch ev.Type {
+	case "mods.changed", "mods.status", "mods.pane", "mods.toast":
+		// What a list read before this event would undo (a toast only
+		// with place 'bar'; a needless read again is harmless).
+		u.live++
+	}
 	switch ev.Type {
 	case "mods.changed":
 		// The host's bare notice ({session_id}) comes besides the

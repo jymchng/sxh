@@ -237,6 +237,44 @@ func TestModsBareChangedRelists(t *testing.T) {
 	}
 }
 
+// MOD-102: a mods.list answer the daemon read before the session's mods
+// ran session.start (mods.list runs on the read lane beside the
+// turn.submit that loads them) comes after the mods.status that
+// session.start sent: the TUI drops that older answer and reads the
+// list again, so the status row stays (ci run 49875517232,
+// TestModsSamplesToastStatusBand).
+func TestModsStaleListKeepsLiveStatus(t *testing.T) {
+	hello := map[string]any{"name": "hello", "state": "loaded"}
+	f := modsFixture(t, 120, 40, map[string]any{"mods": []any{hello}}, nil)
+	// The daemon's state: hello loaded, then its status set.
+	status := []any{}
+	f.link.Handle("mods.list", func(any) (any, error) {
+		return map[string]any{"loaded": true, "mods": []any{hello}, "statuses": status}, nil
+	})
+	// The list is asked for, and read by the daemon before session.start.
+	read := f.m.modsList()
+	stale := read()
+	// session.start sets the status; its event reaches the TUI first.
+	status = []any{map[string]any{"plugin": "hello", "text": "hello status"}}
+	modsEvent(f, "mods.status", map[string]any{"session_id": "ses-1", "plugin": "hello", "text": "hello status"})
+	n := len(f.link.CallsTo("mods.list"))
+	_, next := f.m.Update(stale)
+	f.run(next, 0)
+	if !strings.Contains(f.screen(), "⚠ hello: hello status") {
+		t.Fatalf("an answer older than mods.status wiped the status row:\n%s", f.screen())
+	}
+	if len(f.link.CallsTo("mods.list")) != n+1 {
+		t.Fatalf("mods.list calls after the stale answer = %d, want one more read", len(f.link.CallsTo("mods.list"))-n)
+	}
+	// A later status change still applies, and a list answer that saw
+	// no newer event is applied as it is.
+	status = []any{map[string]any{"plugin": "hello", "text": "second"}}
+	f.run(f.m.modsList(), 0)
+	if !strings.Contains(f.screen(), "⚠ hello: second") {
+		t.Fatalf("a current answer was not applied:\n%s", f.screen())
+	}
+}
+
 func paneList() map[string]any {
 	return map[string]any{
 		"mods":  []any{map[string]any{"name": "tool-calls", "state": "loaded"}},
