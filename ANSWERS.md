@@ -3,6 +3,13 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-16 (performance study: the end goal)
+
+**Owner:** Study the sxh repository thoroughly and write PRDs to greatly increase its performance; it feels very laggy. Then: the end goal of these PRDs is to eventually devise a plan for an overhaul or refactor to make sxh run faster.
+
+- Four study agents are measuring sxh: TUI rendering and input latency; the daemon↔TUI wire; the daemon at runtime (SQLite, agent loop, hooks, extensions, watchers); start-up and attach. Findings go to docs/perf/research/.
+- The PRDs in docs/perf/ will be written as inputs to an overhaul/refactor plan: each names the architectural cause, not only the quick fix, with budgets and benchmarks to check them. The plan itself (phases, ownership, order, risks to Claude Code parity) follows the PRDs.
+
 ## 2026-12-15 (v0.1.95 released)
 
 - v0.1.95 is out: https://github.com/jymchng/sxh/releases/tag/v0.1.95 (10 files). CI passed on its first attempt before tagging.
