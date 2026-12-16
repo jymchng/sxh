@@ -1,0 +1,62 @@
+# Performance overhaul: summary for the owner
+
+A running summary of the overhaul (docs/perf/overhaul-plan.md), newest
+first. Each phase's detailed numbers are in `phase<N>-<stream>.md` in this
+folder. Numbers come from a shared, often heavily loaded 8-core machine:
+CPU time, counts and allocations are exact; wall times are ranges.
+
+Decisions taken while the owner was away follow the owner's rule of
+2026-12-16: "When in doubt, see what Claude Code does and follow it. Make
+decisions also to improve performance. If the two are in conflict, follow
+Claude Code." Each one is listed under "Decisions taken" with its evidence.
+
+---
+
+## Phase 2: streaming and history (OWN-073)
+
+Not started yet: it starts as soon as phase 1 is merged and released.
+
+---
+
+## Phase 1: the state model (OWN-072), in progress
+
+Goal: costs stop growing with session length. Owner decision O-DMN-1:
+every database write stays immediate (no batched writes).
+
+### Landed on dev
+
+| Stream | What it did | Key numbers (before → after) |
+|---|---|---|
+| Start-up (PERF-BOOT-11) | The daemon binds its socket and answers health and capabilities first; recovery, resumed turns and queued messages load in the background behind a gate. | Socket ready after launch: median ~0.3–0.85 s → ~0.2–0.4 s. Time to the prompt unchanged (the TUI needs a session, which waits for recovery: phase 3's `session.open` fixes that). |
+| Connection (PERF-WIRE-10..12) | Requests run in parallel, in order within each session; events carry their full records; tool events carry summary fields. | A request of session B behind a slow write of session A: waited → 1 ms. TUI start-up reads: 1.6–1.9 s each → 19–290 ms. TUI requests per turn: 12 → 4. |
+| Session state, part 1 (PERF-DMN-10 partial, -11, -12) | Per-session state object; hooks and notices read the call's state instead of the database; history mapped incrementally. | At 2,000 items: context % refresh 300–380 ms → 15–18 ms; Enter → request 789 → 488 ms; mapping a new round 175–650 ms → 2 ms. |
+| TUI (PERF-TUI-10..12, -15, PERF-GUARD-08) | Items decoded once; typed change events; the block list is rebuilt only for the changed turn. | At 5,000 items: new item 48.5 → 0.14 ms; command output chunk 43–45 → 0.06 ms (flat from 100 to 5,000). Typing while streaming at 1,000 items: echo 94 → 28 ms. |
+
+### Merging or in progress
+
+- **Workspace (PERF-DMN-14..17, PERF-GUARD-09), merging:** the `~/.sxh` mirror writes only what changed; a workspace fact cache kept exact by inotify; outbox and checkpoint pruning. Long session (~2,300 items): homestore ~50 % → ~5 % of daemon CPU; turn time 22–31 s → ~3.5 s; file-system calls per tool call ~870 → ~110.
+- **Session state, part 2:** tool list, system prompt parts and context estimate cached with change counters; modules read the call's state; usage hashing (now ~17 % of daemon CPU) made incremental; turn and approval records attached from memory.
+- **Stale "Interrupted"/"Error" label:** an older display bug, fixed only if that matches Claude Code (owner's answer).
+
+### Decisions taken
+
+- Migrations of the workspace stream renumbered 0060/0061 → 0057/0058 (unreleased; dev ended at 0056).
+- Two-phase start-up: module `Init` stays before the socket answers (capabilities must list the same modes as before); the pid file is written after recovery (`sxh daemon restart` relies on it); the readiness pipe sends a second byte after recovery so a failed start shows today's message.
+- The TUI does not use the daemon's new tool summary fields yet: it renders every tool item and needs the full decode anyway, now done once per item.
+
+---
+
+## Phase 0: guards and quick wins (OWN-071), released as v0.1.96
+
+| Where lag was felt | Before | v0.1.96 |
+|---|---|---|
+| Typing while an answer streams (100-turn session) | 115 ms typical, 829 ms worst | 35 ms typical, 71 ms worst |
+| One streamed word reaching the screen | 8–16 ms, growing with the session | about 1 ms, flat to 2,000 items |
+| Daemon CPU per tool call | 410–500 ms | 115–225 ms |
+| Database statements per tool call | about 550 | about 100 |
+| Enter to the request leaving the daemon | 0.6–1.1 s | 0.08–0.3 s |
+| A quick request behind a slow one | up to 1.5 s | under 2 ms |
+| `sxh -p` after its answer | about 2 s | about 0.1 s |
+| Idle daemon | 4–9 % CPU, 22 queries a second | about 0.2 % CPU, no queries |
+
+Owner decisions: the vendored chroma copy was left out; the context figures refresh after each model call.
