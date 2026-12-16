@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/domain/event"
@@ -83,6 +84,11 @@ type settingsModule struct {
 	// it accepts (Claude Code 2.1.337 keeps the previous settings).
 	last, frozen map[string]*settings.Snapshot
 	lastWS       map[string]string
+	// gen changes whenever what sessionSnapshot answers may change
+	// without a write of a session row or a trust record: the files
+	// reloaded or updated, a session held or released, the selection
+	// or the trust answers dropped (callScope, PERF-DMN-11).
+	gen atomic.Uint64
 }
 
 func (m *settingsModule) Name() string { return SettingsModuleName }
@@ -232,6 +238,7 @@ func (s *Services) WorkspaceTrustChanged() {
 	m.mu.Lock()
 	m.trustGen++
 	m.trustCache = map[string]trustAnswer{}
+	m.gen.Add(1)
 	m.mu.Unlock()
 }
 
@@ -365,6 +372,9 @@ func (m *settingsModule) tick() {
 	m.mu.Lock()
 	changes := m.store.Refresh()
 	held := m.holdLocked(changes)
+	if len(changes) > 0 {
+		m.gen.Add(1)
+	}
 	m.mu.Unlock()
 	handled := map[string]bool{}
 	for _, c := range changes {
@@ -384,6 +394,7 @@ func (m *settingsModule) tick() {
 	for id, snap := range held {
 		if !handled[id] && m.frozen[id] == snap {
 			delete(m.frozen, id)
+			m.gen.Add(1)
 		}
 	}
 	m.mu.Unlock()
@@ -403,6 +414,7 @@ func (m *settingsModule) tick() {
 		m.trust[ws] = now
 		m.mu.Unlock()
 		if seen && was != now {
+			m.gen.Add(1)
 			m.publish(ctx, ws, settingsChange{
 				Scopes: []string{string(settings.ScopeLocal), string(settings.ScopeProject)},
 				Files:  []string{settings.LocalPath(ws), settings.ProjectPath(ws)}, Reason: "trust",
@@ -445,6 +457,7 @@ func (m *settingsModule) holdLocked(changes []settings.Change) map[string]*setti
 		}
 		m.frozen[id] = snap
 		held[id] = snap
+		m.gen.Add(1)
 	}
 	return held
 }
@@ -521,6 +534,7 @@ func (m *settingsModule) publish(ctx context.Context, workspace string, c settin
 							m.frozen = map[string]*settings.Snapshot{}
 						}
 						m.frozen[sess.ID] = prior
+						m.gen.Add(1)
 					}
 				}
 				m.mu.Unlock()
@@ -535,6 +549,7 @@ func (m *settingsModule) publish(ctx context.Context, workspace string, c settin
 			}
 			m.mu.Lock()
 			delete(m.frozen, sess.ID)
+			m.gen.Add(1)
 			m.mu.Unlock()
 			m.s.events.Ephemeral(ctx, sess.ID, event.SettingsChanged, payload)
 			m.s.notifyConfigChange(cc)
@@ -645,6 +660,7 @@ func (s *Services) SettingsUpdate(ctx context.Context, req SettingsUpdateRequest
 			map[string]any{"reason": "blocked_by_hook", "hook_event": "ConfigChange", "message": reason})
 	}
 	res, err := m.store.Update(ws, scope, req.Key, op, req.Value)
+	m.gen.Add(1)
 	if err != nil {
 		switch {
 		case errors.Is(err, settings.ErrReadOnly):

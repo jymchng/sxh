@@ -192,6 +192,10 @@ func (s *Services) ModelSettings(ctx context.Context, sessionID string) (agent.M
 // history through the loop's history views) without calling the model or
 // running any per-call hook. Context accounting and side queries use it.
 func (s *Services) PreviewRequest(ctx context.Context, sessionID string) (*agent.Preview, error) {
+	if callScopeOf(ctx, sessionID) == nil {
+		// One preview is one call's worth of hooks (PERF-DMN-11).
+		ctx = withCallScope(ctx, sessionID)
+	}
 	sess, err := s.SessionGet(ctx, sessionID)
 	if err != nil {
 		return nil, err

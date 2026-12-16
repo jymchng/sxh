@@ -316,6 +316,9 @@ func (s *Services) newLoop(sess *session.Session, turnID string, initial agent.M
 		Hooks:         s.loopHooks(),
 		Resolve:       resolve,
 		Messages:      &s.sessionState(sessID).Messages,
+		CallScope: func(ctx context.Context, info agent.TurnInfo) context.Context {
+			return withCallScope(ctx, info.SessionID)
+		},
 	}, s.log), nil
 }
 

@@ -137,6 +137,7 @@ func (m *settingsModule) forget() {
 	m.mu.Lock()
 	m.sel = map[string]selAnswer{}
 	m.selGen++
+	m.gen.Add(1)
 	// The settings sessions last read may belong to the old selection:
 	// the poll must not hold a session at them (holdLocked).
 	m.last, m.lastWS = nil, nil
@@ -151,6 +152,11 @@ var sessionReadHook func(sessionID string)
 // its workspace plus its flag scope. sessionID "" gives the workspace's
 // files only.
 func (m *settingsModule) sessionSnapshot(ctx context.Context, sessionID, workspace string) *settings.Snapshot {
+	return m.scopedSettings(ctx, sessionID, workspace, func() *settings.Snapshot { return m.readSnapshot(ctx, sessionID, workspace) })
+}
+
+// readSnapshot is sessionSnapshot without the call scope.
+func (m *settingsModule) readSnapshot(ctx context.Context, sessionID, workspace string) *settings.Snapshot {
 	m.mu.Lock()
 	frozen := m.frozen[sessionID]
 	gen := m.selGen
