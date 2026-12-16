@@ -27,11 +27,11 @@ Started 2026-12-16 evening, while phase 1's last daemon stream finishes.
 
 ---
 
-## Phase 1: the state model (OWN-072), merged; release v0.1.97 held
+## Phase 1: the state model (OWN-072), released as v0.1.97
 
-All seven phase-1 branches are merged on dev and main. v0.1.97 is not tagged yet:
-- Run 49855389438 failed on two tests, both now fixed at their cause (branch p1-cifix, merged): the memory hook uses the path the tool already resolved (77 → 2 file-system calls per 20-tool turn), and a stop during the two-phase start is a clean stop (exit 0, the normal stop log).
-- Run 49875517232 then failed on `TestModsSamplesToastStatusBand` (tmux end-to-end): a plugin's status row sometimes never appears. It passed in the run before, so it depends on timing; being reproduced under load and fixed at its cause.
+Released 2026-12-16 (main ci 49892831863 green on attempt 1; release 49895398445, 10 assets). Main's ci failed twice before that, and each failure was fixed at its cause, not re-run:
+- Run 49855389438: (1) the memory hook re-resolved each written file through the fact cache, which the write had just invalidated (77 → 2 file-system calls per 20-tool turn; the hook now uses the path the tool resolved); (2) stopping the daemon during the two-phase start exited 1 as a failed start; it is now a clean stop.
+- Run 49875517232: `TestModsSamplesToastStatusBand` — a real race made possible by phase 1's parallel reads: the TUI's `mods.list` answer, built before a plugin set its status, arrived after the status event and erased the status row (3/30 failures under load). The TUI now drops a list answer overtaken by live events and reads again (30/30 on pty and tmux). I kept `mods.list` on the parallel lane: the ordered lane only narrowed the window and cost 1.7 s at start-up.
 
 The first two failures, for the record:
 - `TestFactCacheCallBudget`: file checks that the last session-state pass routed through the workspace fact cache still reach the disk on every tool call (about 77 per 20-tool turn); my merge check missed that package.

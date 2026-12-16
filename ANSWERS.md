@@ -3,6 +3,12 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-16 21:30 — Phase 1 done (status while the owner sleeps)
+
+**Owner:** "/goal Implement Phase 1 entirely." and "Continue with Phase 2 after you're done with Phase 1. Write summaries saved as markdown so I can review them when I wake up."
+
+**Answer:** Phase 1 is implemented and released as **v0.1.97** (10 assets). Targets met: context figure 2.1 ms of CPU at 2,000 items (≤ 5 ms), Enter → request 35–41 ms (≤ 80 ms), TUI per-event cost flat to 5,000 items, every write still immediate (O-DMN-1). Main's ci failed twice before the release; each failure was a real bug, fixed at its cause (memory hook file checks, a stop during start-up, a plugin status row lost to an overtaken read). Phase 2: the daemon side (no streamed text lost, compact frames, tail snapshot and paging: 5,000-item attach 12 ms in tail mode) and the TUI side (idle redraw ~0.1 µs, streamed lists 10.9 → 0.3–0.5 ms per word, search without a 1.1 s freeze) are merged on dev; the last stream (the TUI loads only the history tail, search worded as Claude Code) is running. Everything is in docs/perf/results/SUMMARY.md.
+
 ## 2026-12-16 — The rest of the phases; working while the owner sleeps
 
 Owner: "what are the rest of the phases about?" Phase 2 (streaming and history): no streamed text lost (merged instead of dropped), compact delta frames, resume/attach loads the last ~200 items and pages older ones in (attach at 5,000 items ≤ 50 ms), the TUI redraws only when something changed, long lists and code fences stream line by line, search indexes in the background; target publish→screen ≤ 5 ms p95. Phase 3 (one-shot start and pushed state): one `session.open` request instead of ~30 at start-up (prompt ≤ 0.5 s warm, ≤ 1 s autostart), `context.changed` events and etags instead of polling (≤ 3 non-delta requests per turn), start-up hooks after the first frame, a nightly perf workflow.
