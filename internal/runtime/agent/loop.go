@@ -71,6 +71,11 @@ type Config struct {
 	// every model call (see Resolver). Nil keeps the constructor provider
 	// and the TurnRequest values.
 	Resolve Resolver
+	// Messages, when set, is the session's mapped history kept between
+	// turns and previews (PERF-DMN-12): rebuilding the message list maps
+	// only the items appended since the last time. Nil maps the whole
+	// history every time (the same result).
+	Messages *MessageCache
 }
 
 // DefaultConfig matches the documented daemon defaults.
@@ -1113,7 +1118,8 @@ func (l *Loop) loadView(ctx context.Context, sessionID string) ([]providers.Mess
 	if history, err = l.cfg.Hooks.viewHistory(ctx, sessionID, history); err != nil {
 		return nil, nil, fmt.Errorf("agent: history view: %w", err)
 	}
-	return HistoryToMessagesWith(history, l.cfg.Hooks.mappers()), announcedSinceCompaction(history), nil
+	msgs, announced := l.cfg.Messages.Map(history, l.cfg.Hooks.mappers())
+	return msgs, announced, nil
 }
 
 // announce asks every Notice what to tell the model, stores each
@@ -1449,11 +1455,12 @@ func (l *Loop) Preview(ctx context.Context, tr TurnRequest) (*Preview, error) {
 	if history, err = l.cfg.Hooks.viewHistory(ctx, tr.SessionID, history); err != nil {
 		return nil, fmt.Errorf("agent: history view: %w", err)
 	}
+	msgs, _ := l.cfg.Messages.Map(history, l.cfg.Hooks.mappers())
 	return &Preview{
 		ProviderName: settings.ProviderName, Provider: settings.Provider, Model: settings.Model, Effort: settings.Effort,
 		System: asm.system, SystemParts: asm.parts, Tools: toProviderDefs(asm.defs),
 		SystemBlocks: asm.blocks, Cache: settings.Cache,
-		Messages: withDynamic(HistoryToMessagesWith(history, l.cfg.Hooks.mappers()), asm.dynamic), Items: history,
+		Messages: withDynamic(msgs, asm.dynamic), Items: history,
 	}, nil
 }
 

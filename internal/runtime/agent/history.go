@@ -54,265 +54,354 @@ func HistoryToMessages(items []conversation.Item) []providers.Message {
 //     one. Calls at the very end of the history are left alone (their
 //     turn may still be running).
 func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.ItemType]ItemMapper) []providers.Message {
-	out := make([]providers.Message, 0, len(items))
-	// openResp is the response id of the trailing assistant message when
-	// tool calls may still be appended to it ("" = adjacency only).
-	openAssistant := false
-	openResp := ""
-	closeAssistant := func() { openAssistant, openResp = false, "" }
-	// pending holds the calls of the open model response without a result
-	// yet, in call order; synthesized marks calls given a filler result.
-	var pending []string
-	synthesized := map[string]bool{}
-	flush := func() {
-		if len(pending) == 0 {
-			return
-		}
-		blocks := make([]providers.ContentBlock, 0, len(pending))
-		for _, id := range pending {
-			blocks = append(blocks, providers.ToolResultBlock{CallID: id, Content: MissingResultText, IsError: true})
-			synthesized[id] = true
-		}
-		pending = nil
-		if last := len(out) - 1; last >= 0 && out[last].Role == providers.RoleTool {
-			out[last].Blocks = append(out[last].Blocks, blocks...)
-		} else {
-			out = append(out, providers.Message{Role: providers.RoleTool, Blocks: blocks})
-		}
-	}
-
+	m := newHistoryMapper(mappers, len(items))
 	for _, it := range items {
-		if IsInnerItem(it) {
-			// A REPL script's inner call: the model reads the REPL
-			// call's result, not its calls (Code Mode).
-			continue
-		}
-		if m, ok := mappers[it.Type]; ok && m != nil {
-			msgs, keep := m(it)
-			if keep {
-				if len(msgs) > 0 {
-					flush()
-				}
-				out = append(out, msgs...)
-				closeAssistant()
-			}
-			continue
-		}
-		var content struct {
-			Text       string          `json:"text"`
-			CallID     string          `json:"call_id"`
-			Name       string          `json:"name"`
-			Arguments  json.RawMessage `json:"arguments"`
-			Output     json.RawMessage `json:"output"`
-			IsError    bool            `json:"is_error"`
-			ExitCode   *int            `json:"exit_code"`
-			TimedOut   bool            `json:"timed_out"`
-			TimeoutMs  int64           `json:"timeout_ms"`
-			ResponseID string          `json:"response_id"`
-			// ThinkingReplay: the response's signed thinking blocks,
-			// on its first item (agent.thinkingContent).
-			ThinkingReplay *providers.ThinkingReplay `json:"thinking_replay"`
-			Delivered      string                    `json:"delivered"`
-			Source         string                    `json:"source"`
-			Parts          []tools.Part              `json:"parts"`
-			Command        *CommandRef               `json:"slash_command"`
-			// Blocks: an input of several text blocks (turn.MetaInputBlocks).
-			Blocks []string `json:"blocks"`
-			// Attachments: what the prompt's "@" mentions name, read at
-			// the turn's start; each is a text block before the prompt.
-			Attachments []string `json:"attachments"`
-			// MentionImages: the images "@" mentions name (before the
-			// prompt); MentionNotes: the system notes after it.
-			MentionImages []struct {
-				MediaType string `json:"media_type"`
-				Data      string `json:"data"`
-				At        int    `json:"at"` // reminder blocks before it
-			} `json:"mention_images"`
-			MentionNotes []string `json:"mention_notes"`
-			// Images: the images sent with a prompt (turn.MetaInputImages).
-			Images []struct {
-				MediaType string `json:"media_type"`
-				Data      string `json:"data"`
-			} `json:"images"`
-		}
-		switch it.Type {
-		case conversation.UserMessage, conversation.AssistantMessage, conversation.ToolCall, conversation.ToolResult,
-			conversation.Context, conversation.APISystem:
-			if err := it.Decode(&content); err != nil {
-				continue
-			}
-		default:
-			continue // system, reasoning, unmapped extension types
-		}
-		switch it.Type {
-		case conversation.APISystem:
-			if strings.TrimSpace(content.Text) == "" {
-				continue
-			}
-			flush()
-			out = appendSystemText(out, content.Text)
-			closeAssistant()
-		case conversation.Context:
-			// Extra turn context joins the preceding user message (no
-			// back-to-back user messages); otherwise it stands alone.
-			if content.Text == "" {
-				continue
-			}
-			flush()
-			if last := len(out) - 1; last >= 0 && (out[last].Role == providers.RoleUser ||
-				(content.Source == ContextSourceInterrupt || content.Source == ContextSourceFollowup || content.Source == ContextSourceOutputLimit) && out[last].Role == providers.RoleTool) {
-				if content.Source == ContextSourceCommand {
-					// Claude Code joins the command message and its prompt
-					// message with a newline after the tags.
-					if n := len(out[last].Blocks) - 1; n >= 0 {
-						if tb, ok := out[last].Blocks[n].(providers.TextBlock); ok && !strings.HasSuffix(tb.Text, "\n") {
-							tb.Text += "\n"
-							out[last].Blocks[n] = tb
-						}
-					}
-				}
-				out[last].Blocks = append(out[last].Blocks, providers.TextBlock{Text: content.Text})
-			} else {
-				out = append(out, providers.Message{Role: providers.RoleUser,
-					Blocks: []providers.ContentBlock{providers.TextBlock{Text: content.Text}}})
-			}
-			closeAssistant()
-		case conversation.UserMessage:
-			flush()
-			images := func() {
-				// The images of the prompt follow its text, in the same
-				// user message.
-				for _, im := range content.Images {
-					if last := len(out) - 1; last >= 0 && im.Data != "" {
-						out[last].Blocks = append(out[last].Blocks, providers.ImageBlock{MediaType: im.MediaType, Data: im.Data})
-					}
-				}
-			}
-			// What the prompt's "@" mentions name comes before its text:
-			// the reminders, then the mentioned images; the notes follow
-			// it in a system message (folded prompts: reminders in the
-			// same user message).
-			// pre: the reminders with the mentioned images among them
-			// (mention order).
-			var pre []providers.ContentBlock
-			if content.Command == nil {
-				img := 0
-				for i := 0; i <= len(content.Attachments); i++ {
-					for ; img < len(content.MentionImages) && content.MentionImages[img].At <= i; img++ {
-						if im := content.MentionImages[img]; im.Data != "" {
-							pre = append(pre, providers.ImageBlock{MediaType: im.MediaType, Data: im.Data})
-						}
-					}
-					if i < len(content.Attachments) {
-						pre = append(pre, providers.TextBlock{Text: content.Attachments[i]})
-					}
-				}
-			}
-			folded := func() []providers.ContentBlock {
-				out := append([]providers.ContentBlock(nil), pre...)
-				if content.Command == nil {
-					for _, n := range content.MentionNotes {
-						out = append(out, providers.TextBlock{Text: "<system-reminder>\n" + n + "\n</system-reminder>"})
-					}
-				}
-				return out
-			}
-			notes := false
-			if content.Command != nil && content.Command.Name != "" {
-				out = append(out, providers.Message{Role: providers.RoleUser,
-					Blocks: []providers.ContentBlock{providers.TextBlock{Text: CommandText(content.Command.Name, content.Command.Args)}}})
-			} else if content.Delivered == DeliveredMidTurn && (content.Source == "" || content.Source == "user") {
-				mm := MidTurnMessage(content.Text)
-				mm.Blocks = append(folded(), mm.Blocks...)
-				out = append(out, mm)
-			} else if last := len(out) - 1; last >= 0 && (endsInterrupted(out[last]) ||
-				out[last].Role == providers.RoleTool && strings.HasPrefix(content.Text, "<fork-boilerplate>")) {
-				// The prompt after a refusal that ended the turn, and a
-				// fork's directive after the forking call's results, join
-				// the message before them, as in Claude Code's requests.
-				out[last].Blocks = append(append(out[last].Blocks, folded()...), userBlocks(content.Source, content.Text, content.Blocks)...)
-			} else if content.Delivered != "" {
-				out = append(out, providers.Message{Role: providers.RoleUser, Blocks: append(folded(), userBlocks(content.Source, content.Text, content.Blocks)...)})
-			} else {
-				// Claude Code 2.1.339: the first reminder is a user
-				// message of its own; the other reminders and the
-				// mentioned images follow in the next one, then the
-				// prompt, a reminder followed by text ending in a newline.
-				if len(pre) > 0 {
-					if _, ok := pre[0].(providers.TextBlock); ok {
-						out = append(out, providers.Message{Role: providers.RoleUser, Blocks: pre[:1]})
-						pre = pre[1:]
-					}
-				}
-				blocks := append(append([]providers.ContentBlock(nil), pre...), userBlocks(content.Source, content.Text, content.Blocks)...)
-				for i := 0; i < len(pre); i++ {
-					tb, ok := blocks[i].(providers.TextBlock)
-					if _, next := blocks[i+1].(providers.TextBlock); ok && next {
-						tb.Text += "\n"
-						blocks[i] = tb
-					}
-				}
-				out = append(out, providers.Message{Role: providers.RoleUser, Blocks: blocks})
-				notes = content.Command == nil && len(content.MentionNotes) > 0
-			}
-			images()
-			if notes {
-				out = appendSystemText(out, strings.Join(content.MentionNotes, "\n\n"))
-			}
-			closeAssistant()
-		case conversation.AssistantMessage:
-			flush()
-			out = append(out, providers.Message{Role: providers.RoleAssistant,
-				Blocks:   []providers.ContentBlock{providers.TextBlock{Text: content.Text}},
-				Thinking: content.ThinkingReplay})
-			openAssistant, openResp = true, it.ID
-		case conversation.ToolCall:
-			use := providers.ToolUseBlock{CallID: content.CallID, Name: toolnames.Current(content.Name), Input: toolnames.CurrentInput(content.Name, content.Arguments)}
-			last := len(out) - 1
-			sameResponse := openAssistant && last >= 0 && out[last].Role == providers.RoleAssistant &&
-				(content.ResponseID == "" || openResp == "" || content.ResponseID == openResp)
-			if sameResponse {
-				out[last].Blocks = append(out[last].Blocks, use)
-				if out[last].Thinking == nil {
-					out[last].Thinking = content.ThinkingReplay
-				}
-				if openResp == "" {
-					openResp = content.ResponseID
-				}
-			} else {
-				flush()
-				out = append(out, providers.Message{Role: providers.RoleAssistant, Blocks: []providers.ContentBlock{use}, Thinking: content.ThinkingReplay})
-				openAssistant, openResp = true, content.ResponseID
-			}
-			pending = append(pending, content.CallID)
-		case conversation.ToolResult:
-			if synthesized[content.CallID] {
-				continue // a late result for a call already closed above
-			}
-			for i, id := range pending {
-				if id == content.CallID {
-					pending = append(pending[:i], pending[i+1:]...)
-					break
-				}
-			}
-			block := providers.ToolResultBlock{CallID: content.CallID, Content: resultText(content.Output), IsError: content.IsError, Parts: resultParts(content.Parts)}
-			if block.IsError && strings.TrimSpace(block.Content) == "" && !block.HasMedia() && content.ExitCode != nil {
-				// A command that failed without output, stored before
-				// failed results carried their exit code in the text:
-				// the empty error result made every later request fail.
-				// Its text is rebuilt from the stored fields.
-				block.Content = tools.FailedCommandText(*content.ExitCode, content.TimedOut, content.TimeoutMs, "")
-			}
-			if last := len(out) - 1; last >= 0 && out[last].Role == providers.RoleTool {
-				out[last].Blocks = append(out[last].Blocks, block)
-			} else {
-				out = append(out, providers.Message{Role: providers.RoleTool, Blocks: []providers.ContentBlock{block}})
-			}
-			closeAssistant()
-		}
+		m.add(it)
 	}
 	// Pictures and documents the API refused stay out (mediastrip.go).
-	return applyMediaRemovals(items, out)
+	return applyRemovals(m.removed, m.out)
+}
+
+// historyMapper is the state of HistoryToMessagesWith between two items:
+// mapping an item depends only on the items before it through this
+// state, and changes no message but the last one, so a mapping can be
+// carried on when items are appended (MessageCache, PERF-DMN-12).
+type historyMapper struct {
+	mappers map[conversation.ItemType]ItemMapper
+	out     []providers.Message
+	// openResp is the response id of the trailing assistant message when
+	// tool calls may still be appended to it ("" = adjacency only).
+	openAssistant bool
+	openResp      string
+	// pending holds the calls of the open model response without a result
+	// yet, in call order; synthesized marks calls given a filler result.
+	pending     []string
+	synthesized map[string]bool
+	// removed are the pictures and documents the API refused, by hash
+	// (the "media_removed" of system items, mediastrip.go).
+	removed map[string]mediaRemoval
+	// notices are the announcements (api_system items with a kind) and
+	// compactions mapped so far, for announcedSinceCompaction.
+	notices []noticeMark
+}
+
+// noticeMark is an announcement (Kind set) or a compaction (Kind "")
+// of the mapped history, in item order.
+type noticeMark struct {
+	seq         int64
+	kind, state string
+	compaction  bool
+}
+
+func newHistoryMapper(mappers map[conversation.ItemType]ItemMapper, n int) *historyMapper {
+	return &historyMapper{mappers: mappers, out: make([]providers.Message, 0, n), synthesized: map[string]bool{}}
+}
+
+func (m *historyMapper) closeAssistant() { m.openAssistant, m.openResp = false, "" }
+
+func (m *historyMapper) flush() {
+	if len(m.pending) == 0 {
+		return
+	}
+	blocks := make([]providers.ContentBlock, 0, len(m.pending))
+	for _, id := range m.pending {
+		blocks = append(blocks, providers.ToolResultBlock{CallID: id, Content: MissingResultText, IsError: true})
+		m.synthesized[id] = true
+	}
+	m.pending = nil
+	if last := len(m.out) - 1; last >= 0 && m.out[last].Role == providers.RoleTool {
+		m.out[last].Blocks = append(m.out[last].Blocks, blocks...)
+	} else {
+		m.out = append(m.out, providers.Message{Role: providers.RoleTool, Blocks: blocks})
+	}
+}
+
+// appendSystem is appendSystemText on the mapper's own list (in place:
+// only the last message changes).
+func (m *historyMapper) appendSystem(text string) {
+	if n := len(m.out) - 1; n >= 0 && m.out[n].Role == providers.RoleSystem {
+		m.out[n].Blocks = append(m.out[n].Blocks, providers.TextBlock{Text: text})
+		return
+	}
+	m.out = append(m.out, providers.Message{Role: providers.RoleSystem, Blocks: []providers.ContentBlock{providers.TextBlock{Text: text}}})
+}
+
+// mark records what announcedSinceCompaction and the media removals
+// need from an item, before it is mapped.
+func (m *historyMapper) mark(it conversation.Item) {
+	switch it.Type {
+	case conversation.Compaction:
+		m.notices = append(m.notices, noticeMark{seq: it.Seq, compaction: true})
+	case conversation.APISystem:
+		var c struct {
+			Kind  string `json:"kind"`
+			State string `json:"state"`
+		}
+		if it.Decode(&c) == nil && c.Kind != "" {
+			m.notices = append(m.notices, noticeMark{seq: it.Seq, kind: c.Kind, state: c.State})
+		}
+	case conversation.System:
+		for _, r := range mediaRemovalsOf(it) {
+			if m.removed == nil {
+				m.removed = map[string]mediaRemoval{}
+			}
+			m.removed[r.SHA256] = r
+		}
+	}
+}
+
+// announced is announcedSinceCompaction of the items mapped so far.
+func (m *historyMapper) announced() map[string]string {
+	var comp int64 = -1
+	for _, n := range m.notices {
+		if n.compaction && n.seq > comp {
+			comp = n.seq
+		}
+	}
+	out := map[string]string{}
+	for _, n := range m.notices {
+		if n.compaction || comp >= 0 && n.seq <= comp {
+			continue
+		}
+		out[n.kind] = n.state
+	}
+	if comp >= 0 && len(out) == 0 {
+		out[afterCompactionKey] = "1"
+	}
+	return out
+}
+
+// add maps one more item.
+func (m *historyMapper) add(it conversation.Item) {
+	m.mark(it)
+	if IsInnerItem(it) {
+		// A REPL script's inner call: the model reads the REPL
+		// call's result, not its calls (Code Mode).
+		return
+	}
+	if f, ok := m.mappers[it.Type]; ok && f != nil {
+		msgs, keep := f(it)
+		if keep {
+			if len(msgs) > 0 {
+				m.flush()
+			}
+			m.out = append(m.out, msgs...)
+			m.closeAssistant()
+		}
+		return
+	}
+	var content struct {
+		Text       string          `json:"text"`
+		CallID     string          `json:"call_id"`
+		Name       string          `json:"name"`
+		Arguments  json.RawMessage `json:"arguments"`
+		Output     json.RawMessage `json:"output"`
+		IsError    bool            `json:"is_error"`
+		ExitCode   *int            `json:"exit_code"`
+		TimedOut   bool            `json:"timed_out"`
+		TimeoutMs  int64           `json:"timeout_ms"`
+		ResponseID string          `json:"response_id"`
+		// ThinkingReplay: the response's signed thinking blocks,
+		// on its first item (agent.thinkingContent).
+		ThinkingReplay *providers.ThinkingReplay `json:"thinking_replay"`
+		Delivered      string                    `json:"delivered"`
+		Source         string                    `json:"source"`
+		Parts          []tools.Part              `json:"parts"`
+		Command        *CommandRef               `json:"slash_command"`
+		// Blocks: an input of several text blocks (turn.MetaInputBlocks).
+		Blocks []string `json:"blocks"`
+		// Attachments: what the prompt's "@" mentions name, read at
+		// the turn's start; each is a text block before the prompt.
+		Attachments []string `json:"attachments"`
+		// MentionImages: the images "@" mentions name (before the
+		// prompt); MentionNotes: the system notes after it.
+		MentionImages []struct {
+			MediaType string `json:"media_type"`
+			Data      string `json:"data"`
+			At        int    `json:"at"` // reminder blocks before it
+		} `json:"mention_images"`
+		MentionNotes []string `json:"mention_notes"`
+		// Images: the images sent with a prompt (turn.MetaInputImages).
+		Images []struct {
+			MediaType string `json:"media_type"`
+			Data      string `json:"data"`
+		} `json:"images"`
+	}
+	switch it.Type {
+	case conversation.UserMessage, conversation.AssistantMessage, conversation.ToolCall, conversation.ToolResult,
+		conversation.Context, conversation.APISystem:
+		if err := it.Decode(&content); err != nil {
+			return
+		}
+	default:
+		return // system, reasoning, unmapped extension types
+	}
+	switch it.Type {
+	case conversation.APISystem:
+		if strings.TrimSpace(content.Text) == "" {
+			return
+		}
+		m.flush()
+		m.appendSystem(content.Text)
+		m.closeAssistant()
+	case conversation.Context:
+		// Extra turn context joins the preceding user message (no
+		// back-to-back user messages); otherwise it stands alone.
+		if content.Text == "" {
+			return
+		}
+		m.flush()
+		if last := len(m.out) - 1; last >= 0 && (m.out[last].Role == providers.RoleUser ||
+			(content.Source == ContextSourceInterrupt || content.Source == ContextSourceFollowup || content.Source == ContextSourceOutputLimit) && m.out[last].Role == providers.RoleTool) {
+			if content.Source == ContextSourceCommand {
+				// Claude Code joins the command message and its prompt
+				// message with a newline after the tags.
+				if n := len(m.out[last].Blocks) - 1; n >= 0 {
+					if tb, ok := m.out[last].Blocks[n].(providers.TextBlock); ok && !strings.HasSuffix(tb.Text, "\n") {
+						tb.Text += "\n"
+						m.out[last].Blocks[n] = tb
+					}
+				}
+			}
+			m.out[last].Blocks = append(m.out[last].Blocks, providers.TextBlock{Text: content.Text})
+		} else {
+			m.out = append(m.out, providers.Message{Role: providers.RoleUser,
+				Blocks: []providers.ContentBlock{providers.TextBlock{Text: content.Text}}})
+		}
+		m.closeAssistant()
+	case conversation.UserMessage:
+		m.flush()
+		images := func() {
+			// The images of the prompt follow its text, in the same
+			// user message.
+			for _, im := range content.Images {
+				if last := len(m.out) - 1; last >= 0 && im.Data != "" {
+					m.out[last].Blocks = append(m.out[last].Blocks, providers.ImageBlock{MediaType: im.MediaType, Data: im.Data})
+				}
+			}
+		}
+		// What the prompt's "@" mentions name comes before its text:
+		// the reminders, then the mentioned images; the notes follow
+		// it in a system message (folded prompts: reminders in the
+		// same user message).
+		// pre: the reminders with the mentioned images among them
+		// (mention order).
+		var pre []providers.ContentBlock
+		if content.Command == nil {
+			img := 0
+			for i := 0; i <= len(content.Attachments); i++ {
+				for ; img < len(content.MentionImages) && content.MentionImages[img].At <= i; img++ {
+					if im := content.MentionImages[img]; im.Data != "" {
+						pre = append(pre, providers.ImageBlock{MediaType: im.MediaType, Data: im.Data})
+					}
+				}
+				if i < len(content.Attachments) {
+					pre = append(pre, providers.TextBlock{Text: content.Attachments[i]})
+				}
+			}
+		}
+		folded := func() []providers.ContentBlock {
+			fo := append([]providers.ContentBlock(nil), pre...)
+			if content.Command == nil {
+				for _, n := range content.MentionNotes {
+					fo = append(fo, providers.TextBlock{Text: "<system-reminder>\n" + n + "\n</system-reminder>"})
+				}
+			}
+			return fo
+		}
+		notes := false
+		if content.Command != nil && content.Command.Name != "" {
+			m.out = append(m.out, providers.Message{Role: providers.RoleUser,
+				Blocks: []providers.ContentBlock{providers.TextBlock{Text: CommandText(content.Command.Name, content.Command.Args)}}})
+		} else if content.Delivered == DeliveredMidTurn && (content.Source == "" || content.Source == "user") {
+			mm := MidTurnMessage(content.Text)
+			mm.Blocks = append(folded(), mm.Blocks...)
+			m.out = append(m.out, mm)
+		} else if last := len(m.out) - 1; last >= 0 && (endsInterrupted(m.out[last]) ||
+			m.out[last].Role == providers.RoleTool && strings.HasPrefix(content.Text, "<fork-boilerplate>")) {
+			// The prompt after a refusal that ended the turn, and a
+			// fork's directive after the forking call's results, join
+			// the message before them, as in Claude Code's requests.
+			m.out[last].Blocks = append(append(m.out[last].Blocks, folded()...), userBlocks(content.Source, content.Text, content.Blocks)...)
+		} else if content.Delivered != "" {
+			m.out = append(m.out, providers.Message{Role: providers.RoleUser, Blocks: append(folded(), userBlocks(content.Source, content.Text, content.Blocks)...)})
+		} else {
+			// Claude Code 2.1.339: the first reminder is a user
+			// message of its own; the other reminders and the
+			// mentioned images follow in the next one, then the
+			// prompt, a reminder followed by text ending in a newline.
+			if len(pre) > 0 {
+				if _, ok := pre[0].(providers.TextBlock); ok {
+					m.out = append(m.out, providers.Message{Role: providers.RoleUser, Blocks: pre[:1]})
+					pre = pre[1:]
+				}
+			}
+			blocks := append(append([]providers.ContentBlock(nil), pre...), userBlocks(content.Source, content.Text, content.Blocks)...)
+			for i := 0; i < len(pre); i++ {
+				tb, ok := blocks[i].(providers.TextBlock)
+				if _, next := blocks[i+1].(providers.TextBlock); ok && next {
+					tb.Text += "\n"
+					blocks[i] = tb
+				}
+			}
+			m.out = append(m.out, providers.Message{Role: providers.RoleUser, Blocks: blocks})
+			notes = content.Command == nil && len(content.MentionNotes) > 0
+		}
+		images()
+		if notes {
+			m.appendSystem(strings.Join(content.MentionNotes, "\n\n"))
+		}
+		m.closeAssistant()
+	case conversation.AssistantMessage:
+		m.flush()
+		m.out = append(m.out, providers.Message{Role: providers.RoleAssistant,
+			Blocks:   []providers.ContentBlock{providers.TextBlock{Text: content.Text}},
+			Thinking: content.ThinkingReplay})
+		m.openAssistant, m.openResp = true, it.ID
+	case conversation.ToolCall:
+		use := providers.ToolUseBlock{CallID: content.CallID, Name: toolnames.Current(content.Name), Input: toolnames.CurrentInput(content.Name, content.Arguments)}
+		last := len(m.out) - 1
+		sameResponse := m.openAssistant && last >= 0 && m.out[last].Role == providers.RoleAssistant &&
+			(content.ResponseID == "" || m.openResp == "" || content.ResponseID == m.openResp)
+		if sameResponse {
+			m.out[last].Blocks = append(m.out[last].Blocks, use)
+			if m.out[last].Thinking == nil {
+				m.out[last].Thinking = content.ThinkingReplay
+			}
+			if m.openResp == "" {
+				m.openResp = content.ResponseID
+			}
+		} else {
+			m.flush()
+			m.out = append(m.out, providers.Message{Role: providers.RoleAssistant, Blocks: []providers.ContentBlock{use}, Thinking: content.ThinkingReplay})
+			m.openAssistant, m.openResp = true, content.ResponseID
+		}
+		m.pending = append(m.pending, content.CallID)
+	case conversation.ToolResult:
+		if m.synthesized[content.CallID] {
+			return // a late result for a call already closed above
+		}
+		for i, id := range m.pending {
+			if id == content.CallID {
+				m.pending = append(m.pending[:i], m.pending[i+1:]...)
+				break
+			}
+		}
+		block := providers.ToolResultBlock{CallID: content.CallID, Content: resultText(content.Output), IsError: content.IsError, Parts: resultParts(content.Parts)}
+		if block.IsError && strings.TrimSpace(block.Content) == "" && !block.HasMedia() && content.ExitCode != nil {
+			// A command that failed without output, stored before
+			// failed results carried their exit code in the text:
+			// the empty error result made every later request fail.
+			// Its text is rebuilt from the stored fields.
+			block.Content = tools.FailedCommandText(*content.ExitCode, content.TimedOut, content.TimeoutMs, "")
+		}
+		if last := len(m.out) - 1; last >= 0 && m.out[last].Role == providers.RoleTool {
+			m.out[last].Blocks = append(m.out[last].Blocks, block)
+		} else {
+			m.out = append(m.out, providers.Message{Role: providers.RoleTool, Blocks: []providers.ContentBlock{block}})
+		}
+		m.closeAssistant()
+	}
 }
 
 // MissingResultText is the error result given to a stored tool call that

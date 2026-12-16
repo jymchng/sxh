@@ -25,7 +25,7 @@ import (
 //
 // The removal is durable: the system item lists the removed blocks by
 // the hash of their data, and every later view of the conversation
-// leaves them out (applyMediaRemovals).
+// leaves them out (applyRemovals).
 
 // maxMediaStrips bounds the removals of one model call.
 const maxMediaStrips = 20
@@ -144,24 +144,24 @@ func (l *Loop) stripRefusedMedia(ctx context.Context, cs *CallState, tr TurnRequ
 	return true, nil
 }
 
-// applyMediaRemovals replaces, in messages, the pictures and documents
-// that the conversation's media_removed items name.
-func applyMediaRemovals(history []conversation.Item, messages []providers.Message) []providers.Message {
-	removed := map[string]mediaRemoval{}
-	for i := range history {
-		if history[i].Type != conversation.System {
-			continue
-		}
-		var c struct {
-			Removed []mediaRemoval `json:"media_removed"`
-		}
-		if history[i].Decode(&c) != nil {
-			continue
-		}
-		for _, r := range c.Removed {
-			removed[r.SHA256] = r
-		}
+// mediaRemovalsOf returns the media removals a system item records.
+func mediaRemovalsOf(it conversation.Item) []mediaRemoval {
+	if it.Type != conversation.System {
+		return nil
 	}
+	var c struct {
+		Removed []mediaRemoval `json:"media_removed"`
+	}
+	if it.Decode(&c) != nil {
+		return nil
+	}
+	return c.Removed
+}
+
+// applyRemovals replaces the removed pictures and documents in messages
+// (changed messages get new block slices; the blocks are not changed in
+// place).
+func applyRemovals(removed map[string]mediaRemoval, messages []providers.Message) []providers.Message {
 	if len(removed) == 0 {
 		return messages
 	}

@@ -32,6 +32,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -189,6 +190,10 @@ func main() {
 		every     = flag.Int("every", 1, "print one line every N turns")
 		noCompact = flag.Bool("nocompact", false, "turn automatic compaction off (long-session runs)")
 		wrap      = flag.String("wrap", "", "command prefix for the daemon, e.g. \"strace -f -c -o out.txt\" (CPU columns then show the wrapper)")
+		seedTurns = flag.Int("seedturns", 0, "turns run first, not measured, to grow the session (with -seedtools tool calls each)")
+		seedTools = flag.Int("seedtools", 20, "tool calls per seed turn")
+		reuse     = flag.String("session", "", "use this existing session (with -dir of an earlier run) instead of creating one")
+		ctxProbe  = flag.Int("ctxprobe", 0, "after each measured turn, time this many session.context calls (p50 printed at the end)")
 	)
 	flag.Parse()
 	if *daemon == "" {
@@ -327,16 +332,20 @@ func main() {
 		time.Sleep(20 * time.Millisecond)
 	}
 	fmt.Printf("# healthy after %s ms\n", ms(time.Since(t0)))
-	sess, err := c.SessionCreate(ctx, "perf", ws, "perf-1")
-	if err != nil {
-		panic(err)
-	}
-	id, _ := sess["id"].(string)
+	id := *reuse
 	if id == "" {
-		if s, ok := sess["session"].(map[string]any); ok {
-			id, _ = s["id"].(string)
+		sess, err := c.SessionCreate(ctx, "perf", ws, "perf-1")
+		if err != nil {
+			panic(err)
+		}
+		id, _ = sess["id"].(string)
+		if id == "" {
+			if s, ok := sess["session"].(map[string]any); ok {
+				id, _ = s["id"].(string)
+			}
 		}
 	}
+	fmt.Printf("# session %s\n", id)
 	if _, err := c.SessionAttach(ctx, id, "controller"); err != nil {
 		panic(err)
 	}
@@ -350,11 +359,20 @@ func main() {
 	done := make(chan time.Time, 16)
 	var firstDelta time.Time // first message.delta of the current turn
 	var started time.Time    // turn.started of the current turn
+	// replayed: the events read are the run's own (a reused session's
+	// stored events are replayed first and only counted).
+	var replayed atomic.Bool
+	var lastEvent atomic.Int64
+	replayed.Store(*reuse == "")
 	go func() {
 		for {
 			env, ok := stream.Next(ctx)
 			if !ok {
 				return
+			}
+			lastEvent.Store(time.Now().UnixNano())
+			if !replayed.Load() {
+				continue
 			}
 			evMu.Lock()
 			evCount[env.Type]++
@@ -374,6 +392,43 @@ func main() {
 		}
 	}()
 
+	for !replayed.Load() {
+		time.Sleep(200 * time.Millisecond)
+		if l := lastEvent.Load(); l != 0 && time.Since(time.Unix(0, l)) > 2*time.Second {
+			replayed.Store(true)
+		}
+	}
+	if *seedTurns > 0 {
+		st.mu.Lock()
+		st.tools = *seedTools
+		st.mu.Unlock()
+		t0 := time.Now()
+		for t := 1; t <= *seedTurns; t++ {
+			st.reset()
+			for {
+				_, err = c.TurnSubmit(ctx, id, fmt.Sprintf("seed turn %d", t), fmt.Sprintf("s%d", t))
+				if err == nil || !strings.Contains(err.Error(), "-32002") {
+					break
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
+			if err != nil {
+				panic(err)
+			}
+			select {
+			case <-done:
+			case <-time.After(300 * time.Second):
+				fmt.Fprintln(os.Stderr, "seed turn timed out")
+				return
+			}
+		}
+		st.mu.Lock()
+		st.tools = *ntools
+		st.mu.Unlock()
+		items, _ := c.ConversationHistory(ctx, id)
+		fmt.Printf("# seeded %d turns in %s s: %d items\n", *seedTurns, ms(time.Since(t0)/1000), len(items))
+	}
+	var ctxTimes []float64
 	fmt.Println("turn\tpre_ms\ttool_gap_p50_ms\ttool_gap_max_ms\ttail_ms\ttotal_ms\treq_kb_last\tcpu_ms\tcpu_us_per_tok\trss_mb\tgoroutines")
 	var pres []float64
 	sqlCount(*pprof)
@@ -441,6 +496,14 @@ func main() {
 		if *tokens > 0 {
 			perTok = cpuMs * 1000 / float64(*tokens+*ntools)
 		}
+		for i := 0; i < *ctxProbe; i++ {
+			c0 := time.Now()
+			if _, err := c.SessionContext(ctx, id); err != nil {
+				fmt.Fprintln(os.Stderr, "session.context:", err)
+				break
+			}
+			ctxTimes = append(ctxTimes, float64(time.Since(c0).Microseconds())/1000)
+		}
 		if t%*every == 0 || t == 1 || t == *turns {
 			fmt.Printf("%d\t%s\t%.1f\t%.1f\t%s\t%s\t%d\t%.0f\t%.0f\t%.1f\t%d\n", t, ms(pre), p50, mx, ms(tail), ms(end.Sub(start)),
 				bytesL[len(bytesL)-1]/1024, cpuMs, perTok, float64(rss)/1024, goroutines(*pprof))
@@ -449,6 +512,10 @@ func main() {
 	sort.Float64s(pres)
 	if len(pres) > 0 {
 		fmt.Printf("# pre-request ms: p50 %.1f p95 %.1f max %.1f\n", pres[len(pres)/2], pres[len(pres)*95/100], pres[len(pres)-1])
+	}
+	sort.Float64s(ctxTimes)
+	if len(ctxTimes) > 0 {
+		fmt.Printf("# session.context ms: p50 %.2f p90 %.2f max %.2f (n=%d)\n", ctxTimes[len(ctxTimes)/2], ctxTimes[len(ctxTimes)*9/10], ctxTimes[len(ctxTimes)-1], len(ctxTimes))
 	}
 	if lastSQL != "" {
 		fmt.Printf("# statements of the last turn:\n%s", lastSQL)
