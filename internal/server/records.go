@@ -5,11 +5,14 @@ import (
 	"context"
 	"encoding/json"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/domain/event"
+	"github.com/sxh-io/sxh/internal/domain/turn"
 	"github.com/sxh-io/sxh/internal/events"
+	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/protocol/dto"
 )
 
@@ -19,7 +22,8 @@ import (
 // conversation.get, turn.get and permission.get answer, so a client
 // needs no follow-up request. The record is attached once per event when
 // the dispatcher delivers it (from the commit's memory when the
-// committing code handed it over, else read by id), and on replayed
+// committing code handed it over: items, turns and approvals; else read
+// by id), and on replayed
 // frames, which come from the store without it. Stored events keep
 // their ids only.
 //
@@ -28,6 +32,17 @@ import (
 
 func init() {
 	RegisterFeatures("event_records_inline", "event_tool_summary")
+}
+
+// recordReads counts the records read back by id because the commit did
+// not hand them over (RecordReads).
+var recordReads struct{ items, turns, approvals atomic.Int64 }
+
+// RecordReads returns how many item, turn and approval records the
+// daemon read back by id to attach them to events since it started
+// (the guard of PERF-WIRE-11: the commit sites hand them over).
+func RecordReads() (items, turns, approvals int64) {
+	return recordReads.items.Load(), recordReads.turns.Load(), recordReads.approvals.Load()
 }
 
 // recordLookupTimeout bounds the reads of one record attach.
@@ -85,6 +100,7 @@ func (s *Server) withRecord(ctx context.Context, env events.Envelope) events.Env
 		if rec, ok := env.Record.(conversation.Item); ok && rec.ID == ids.ItemID && !rec.CreatedAt.IsZero() {
 			it = &rec
 		} else {
+			recordReads.items.Add(1)
 			got, err := s.app.ConversationGet(ctx, ids.ItemID)
 			if err != nil {
 				return env
@@ -98,9 +114,16 @@ func (s *Server) withRecord(ctx context.Context, env events.Envelope) events.Env
 		if ids.TurnID == "" {
 			return env
 		}
-		tr, err := s.app.TurnGet(ctx, env.SessionID, ids.TurnID)
-		if err != nil {
-			return env
+		var tr *turn.Turn
+		if rec, ok := env.Record.(turn.Turn); ok && rec.ID == ids.TurnID && !rec.CreatedAt.IsZero() {
+			tr = storedTurn(rec)
+		} else {
+			recordReads.turns.Add(1)
+			got, err := s.app.TurnGet(ctx, env.SessionID, ids.TurnID)
+			if err != nil {
+				return env
+			}
+			tr = got
 		}
 		if raw, err := json.Marshal(dto.FromTurn(tr)); err == nil {
 			env.InlineTurn = raw
@@ -109,15 +132,41 @@ func (s *Server) withRecord(ctx context.Context, env events.Envelope) events.Env
 		if ids.ApprovalID == "" {
 			return env
 		}
-		a, err := s.app.ApprovalGet(ctx, ids.ApprovalID)
-		if err != nil {
-			return env
+		var view *dto.ApprovalView
+		if rec, ok := env.Record.(permissions.ApprovalRecord); ok && rec.Request.ID == ids.ApprovalID {
+			view = approvalView(&rec.Request, &rec.Detail)
+		} else {
+			recordReads.approvals.Add(1)
+			a, err := s.app.ApprovalGet(ctx, ids.ApprovalID)
+			if err != nil {
+				return env
+			}
+			view = approvalView(a, s.app.ApprovalDetail(ctx, a.ID))
 		}
-		if raw, err := json.Marshal(approvalView(a, s.app.ApprovalDetail(ctx, a.ID))); err == nil {
+		if raw, err := json.Marshal(view); err == nil {
 			env.InlineApproval = raw
 		}
 	}
 	return env
+}
+
+// storedTurn is a turn handed over from memory in the form the store
+// returns it (UTC times without a monotonic reading, metadata never
+// nil).
+func storedTurn(t turn.Turn) *turn.Turn {
+	at := func(p *time.Time) *time.Time {
+		if p == nil {
+			return nil
+		}
+		v := p.UTC().Round(0)
+		return &v
+	}
+	t.StartedAt, t.CompletedAt = at(t.StartedAt), at(t.CompletedAt)
+	t.CreatedAt, t.UpdatedAt = t.CreatedAt.UTC().Round(0), t.UpdatedAt.UTC().Round(0)
+	if t.Metadata == nil {
+		t.Metadata = map[string]string{}
+	}
+	return &t
 }
 
 // inlineItem is the item a message event carries: conversation.get's

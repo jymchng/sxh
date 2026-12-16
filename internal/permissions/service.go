@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -146,6 +147,71 @@ func (s *Service) wake() {
 	if w, ok := s.broker.(interface{ Wake() }); ok {
 		w.Wake()
 	}
+}
+
+// handoff passes the envelopes the service committed itself to the
+// dispatcher with the record they announce (PERF-WIRE-11: the approval
+// as permission.get answers it, from memory), when the sink takes
+// envelopes; else it wakes the dispatcher, which reads them back.
+func (s *Service) handoff(sessionID string, envs []events.Envelope, rec any) {
+	h, ok := s.broker.(interface {
+		Handoff(sessionID string, envs []events.Envelope)
+	})
+	if !ok || len(envs) == 0 {
+		s.wake()
+		return
+	}
+	if rec != nil {
+		envs[0].Record = rec
+	}
+	h.Handoff(sessionID, envs)
+}
+
+func (s *Service) isAutoBlocking(id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.autoBlocking[id]
+}
+
+// ApprovalRecord is the record a permission.requested event announces,
+// as the commit held it: the approval and its details as the store
+// returns them (Service.Get, Service.Detail).
+type ApprovalRecord struct {
+	Request permission.Request
+	Detail  sqlite.ApprovalDetail
+}
+
+// newApprovalRecord copies a just stored approval and its details into
+// the form a read gives back (UTC times, the stored defaults).
+func newApprovalRecord(p *permission.Request, d *sqlite.ApprovalDetail, autoBlock bool) ApprovalRecord {
+	r := ApprovalRecord{Request: *p}
+	rq := &r.Request
+	rq.Input = append(json.RawMessage(nil), p.InputOrEmpty()...)
+	rq.CreatedAt = p.CreatedAt.UTC().Round(0)
+	rq.UpdatedAt = p.UpdatedAt.UTC().Round(0)
+	rq.ExpiresAt = p.ExpiresAt.UTC().Round(0)
+	if p.ResolvedAt != nil {
+		t := p.ResolvedAt.UTC().Round(0)
+		rq.ResolvedAt = &t
+	}
+	r.Detail = sqlite.ApprovalDetail{ApprovalID: p.ID, Effects: []string{}, GrantOptions: json.RawMessage("[]"), Applied: json.RawMessage("{}"), AutoBlock: autoBlock}
+	if d == nil {
+		return r
+	}
+	r.Detail.Title, r.Detail.Risk, r.Detail.Reason = d.Title, d.Risk, d.Reason
+	if d.Effects != nil {
+		r.Detail.Effects = slices.Clone(d.Effects)
+	}
+	if len(d.GrantOptions) > 0 && json.Valid(d.GrantOptions) {
+		r.Detail.GrantOptions = slices.Clone(d.GrantOptions)
+	}
+	if len(d.Applied) > 0 && json.Valid(d.Applied) {
+		r.Detail.Applied = slices.Clone(d.Applied)
+	}
+	if len(d.About) > 0 && json.Valid(d.About) {
+		r.Detail.About = slices.Clone(d.About)
+	}
+	return r
 }
 
 // Check implements tools.Gate: evaluate the policy, then either decide
@@ -376,6 +442,7 @@ func (s *Service) check(ctx context.Context, req tools.CheckRequest) (bool, stri
 		s.mu.Unlock()
 	}()
 
+	var appended []events.Envelope
 	if err := s.db.WithTx(ctx, func(tx *sqlite.Tx) error {
 		if err := s.repos.Approvals.InsertTx(ctx, tx, p); err != nil {
 			return err
@@ -383,7 +450,8 @@ func (s *Service) check(ctx context.Context, req tools.CheckRequest) (bool, stri
 		if err := (sqlite.ApprovalDetailRepo{}).PutTx(ctx, tx, detail); err != nil {
 			return err
 		}
-		_, err := s.repos.Events.AppendTx(ctx, tx, req.SessionID, events.NewEvent{
+		var err error
+		appended, err = s.repos.Events.AppendTx(ctx, tx, req.SessionID, events.NewEvent{
 			Type:    event.PermissionRequested,
 			Version: 1,
 			Payload: withEscalated(requestedPayload(p, detail), v.Escalated()),
@@ -392,7 +460,7 @@ func (s *Service) check(ctx context.Context, req tools.CheckRequest) (bool, stri
 	}); err != nil {
 		return false, "", fmt.Errorf("permissions: persist approval: %w", err)
 	}
-	s.wake()
+	s.handoff(req.SessionID, appended, newApprovalRecord(p, detail, s.isAutoBlocking(p.ID)))
 	if s.broker != nil {
 		s.broker.Ephemeral(ctx, req.SessionID, event.AgentProgress, map[string]any{
 			"phase": "awaiting_approval", "approval_id": p.ID, "tool": req.Tool,
@@ -490,6 +558,7 @@ func (s *Service) check(ctx context.Context, req tools.CheckRequest) (bool, stri
 // pending.
 func (s *Service) resolveSystem(ctx context.Context, approvalID string, to permission.State, note, typ string, extra map[string]any) (*permission.Request, bool, error) {
 	var p *permission.Request
+	var appended []events.Envelope
 	resolved := false
 	err := s.db.WithTx(ctx, func(tx *sqlite.Tx) (err error) {
 		p, err = s.repos.Approvals.GetTx(ctx, tx, approvalID)
@@ -505,7 +574,7 @@ func (s *Service) resolveSystem(ctx context.Context, approvalID string, to permi
 		if err := s.repos.Approvals.UpdateTx(ctx, tx, p); err != nil {
 			return err
 		}
-		_, err = s.repos.Events.AppendTx(ctx, tx, p.SessionID, events.NewEvent{
+		appended, err = s.repos.Events.AppendTx(ctx, tx, p.SessionID, events.NewEvent{
 			Type: typ, Version: 1, Payload: resolutionPayload(p, extra),
 		})
 		if err == nil {
@@ -517,7 +586,7 @@ func (s *Service) resolveSystem(ctx context.Context, approvalID string, to permi
 		return nil, false, err
 	}
 	if resolved {
-		s.wake()
+		s.handoff(p.SessionID, appended, nil)
 	}
 	return p, resolved, nil
 }
@@ -591,6 +660,7 @@ func (s *Service) DecideWith(ctx context.Context, approvalID, resolvedBy string,
 		return nil, fmt.Errorf("%w: a rule needs scope session", ErrInvalidDecision)
 	}
 	var p *permission.Request
+	var appended []events.Envelope
 	err := s.db.WithTx(ctx, func(tx *sqlite.Tx) (err error) {
 		p, err = s.repos.Approvals.GetTx(ctx, tx, approvalID)
 		if err != nil {
@@ -669,7 +739,7 @@ func (s *Service) DecideWith(ctx context.Context, approvalID, resolvedBy string,
 		if o.Approved {
 			typ = event.PermissionApproved
 		}
-		_, err = s.repos.Events.AppendTx(ctx, tx, p.SessionID, events.NewEvent{
+		appended, err = s.repos.Events.AppendTx(ctx, tx, p.SessionID, events.NewEvent{
 			Type: typ, Version: 1, Payload: resolutionPayload(p, map[string]any{"applied": appliedRaw}),
 		})
 		return err
@@ -680,7 +750,9 @@ func (s *Service) DecideWith(ctx context.Context, approvalID, resolvedBy string,
 		}
 		return nil, err
 	}
-	s.wake()
+	// The envelopes go to the dispatcher's lane (a wake would scan the
+	// outbox, racing the hand-off of the turn's next commit).
+	s.handoff(p.SessionID, appended, nil)
 
 	dec := decision{approved: o.Approved, reason: "decided by " + resolvedBy}
 	if len(o.UpdatedInput) > 0 {

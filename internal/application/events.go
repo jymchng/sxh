@@ -220,6 +220,17 @@ func (p permSink) Ephemeral(ctx context.Context, sessionID, typ string, payload 
 // events inside its own transaction (B16).
 func (p permSink) Wake() { p.svc.Wake() }
 
+// Handoff passes envelopes the permissions service committed itself
+// (with the records they announce) to the session's dispatcher lane, as
+// Commit does.
+func (p permSink) Handoff(sessionID string, envs []events.Envelope) {
+	if p.svc.dispatcher != nil {
+		p.svc.dispatcher.Handoff(sessionID, envs)
+		return
+	}
+	p.svc.Wake()
+}
+
 // PermSink returns the permissions adapter.
 func (e *EventService) PermSink() permSink { return permSink{svc: e} }
 

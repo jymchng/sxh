@@ -245,7 +245,7 @@ func (c cmdSubmit) run(ctx context.Context, a *sessionActor) (any, error) {
 			return putIdem(tx)
 		}, evm(event.TurnQueued, map[string]any{
 			"turn_id": tr.ID, "session_id": sess.ID, "position": position, "source": opts.Source,
-		})); err != nil {
+		}).WithRecord(turnRecord(tr))); err != nil {
 			return nil, err
 		}
 		if busy == nil {
