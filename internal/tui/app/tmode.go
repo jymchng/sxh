@@ -217,11 +217,11 @@ func (t *transcriptMode) HandleAction(env dialogs.Env, a keymap.Action, key stri
 	case keymap.TranscriptSearch:
 		t.searching, t.prevQuery, t.query = true, m.tr.Query(), nil
 	case keymap.TranscriptNextMatch:
-		if !m.tr.NextMatch() && m.tr.Query() != "" {
+		if !m.tr.NextMatch() && m.tr.Query() != "" && !m.tr.SearchPending() {
 			m.toasts.Show("No matches for "+m.tr.Query(), m.now, 2*time.Second)
 		}
 	case keymap.TranscriptPrevMatch:
-		if !m.tr.PrevMatch() && m.tr.Query() != "" {
+		if !m.tr.PrevMatch() && m.tr.Query() != "" && !m.tr.SearchPending() {
 			m.toasts.Show("No matches for "+m.tr.Query(), m.now, 2*time.Second)
 		}
 	case keymap.TranscriptPrint:
@@ -250,8 +250,13 @@ func (t *transcriptMode) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, 
 	switch msg.String() {
 	case "enter":
 		t.searching = false
+		m.ti.searchMiss = ""
 		if n := m.tr.Search(string(t.query)); n == 0 && len(t.query) > 0 {
-			m.toasts.Show("No matches for "+term.Sanitize(string(t.query), term.Inline), m.now, 3*time.Second)
+			if m.tr.SearchPending() {
+				m.ti.searchMiss = string(t.query) // told when complete
+			} else {
+				m.missToast(string(t.query))
+			}
 		}
 		return true, nil
 	case "esc", "ctrl+c", "ctrl+g":
@@ -347,7 +352,7 @@ func (t *transcriptMode) footer(w int) string {
 	q := m.tr.Query()
 	if q != "" {
 		cur, total = m.tr.Matches()
-		if total == 0 && status == "" {
+		if total == 0 && status == "" && !m.tr.SearchPending() {
 			status = "no matches"
 		}
 	}
@@ -421,7 +426,12 @@ func (t *transcriptMode) searchRow(w int) string {
 	right := ""
 	if len(t.query) > 0 {
 		right = fmt.Sprintf("%d/%d", cur, total)
-		if total == 0 {
+		switch {
+		case m.tr.SearchPending():
+			right = indexingText
+		case m.ti.indexedUntil.After(m.now):
+			right = fmt.Sprintf("indexed in %dms", m.ti.indexedMs)
+		case total == 0:
 			right = "no matches"
 		}
 	}
@@ -607,4 +617,75 @@ func handleTmodeMsg(m *Model, msg tea.Msg) tea.Cmd {
 		return tea.ClearScreen
 	}
 	return nil
+}
+
+// missToast tells that a search found nothing.
+func (m *Model) missToast(q string) {
+	m.toasts.Show("No matches for "+term.Sanitize(q, term.Inline), m.now, 3*time.Second)
+}
+
+// searchWorkMsg goes on with a transcript search whose matches are not
+// complete (PERF-TUI-17).
+type searchWorkMsg struct{}
+
+// armSearchWork sends a searchWorkMsg while a search is active and none
+// is on its way: a search whose blocks are not all rendered is indexed a
+// slice per message, so a key typed meanwhile waits for one slice, not
+// for the whole transcript. The View that follows an Update may be the
+// one that finds the index incomplete (a resize, new blocks), so after
+// any other message one searchWorkMsg looks; it changes nothing and
+// sends nothing more when the search is complete. No query, no message.
+func (m *Model) armSearchWork(msg tea.Msg) tea.Cmd {
+	if m.ti.searchWorking || m.tr.Query() == "" {
+		return nil
+	}
+	if _, again := msg.(searchWorkMsg); again && !m.tr.SearchPending() {
+		return nil
+	}
+	m.ti.searchWorking = true
+	return func() tea.Msg { return searchWorkMsg{} }
+}
+
+// searchClock measures the indexing work (a duration shown to the user,
+// not a time of the screen's clock).
+var searchClock = time.Now
+
+// Claude Code's search bar while the index is built and after (2.1.337
+// warmSearchIndex and the bar's status): `indexing…`, then `indexed in
+// Nms` for 2 s when the work took 20 ms or more.
+const (
+	indexingText    = "indexing…"
+	indexedShowMin  = 20 * time.Millisecond
+	indexedShowTime = 2 * time.Second
+)
+
+func init() {
+	RegisterDeadlineHook(func(m *Model) time.Time {
+		if m.ti.indexedUntil.After(m.now) {
+			return m.ti.indexedUntil
+		}
+		return time.Time{}
+	})
+}
+
+// searchWork runs one slice of a pending search and, once it completes,
+// the `indexed in` notice and the toast its enter deferred.
+func (m *Model) searchWork() {
+	m.ti.searchWorking = false
+	t0 := searchClock()
+	more := m.tr.SearchWork()
+	m.ti.indexWork += searchClock().Sub(t0)
+	if more {
+		return
+	}
+	if w := m.ti.indexWork; w >= indexedShowMin {
+		m.ti.indexedMs, m.ti.indexedUntil = w.Milliseconds(), m.now.Add(indexedShowTime)
+	}
+	m.ti.indexWork = 0
+	if q := m.ti.searchMiss; q != "" {
+		m.ti.searchMiss = ""
+		if _, total := m.tr.Matches(); total == 0 && q == m.tr.Query() {
+			m.missToast(q)
+		}
+	}
 }

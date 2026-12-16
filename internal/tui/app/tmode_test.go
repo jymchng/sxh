@@ -305,6 +305,7 @@ func TestTranscriptModeUnderPermissionPane(t *testing.T) {
 func TestTitleBadgeAndProgress(t *testing.T) {
 	f := newFixture(t, daemonlink.RoleApprover)
 	f.m.o.Title, f.m.o.Progress = true, true
+	f.m.dirty() // options set outside Update
 	if v := f.m.View(); v.WindowTitle != "sxh · calc-mod" || v.ProgressBar == nil || v.ProgressBar.State != tea.ProgressBarNone {
 		t.Fatalf("idle: %q %+v", v.WindowTitle, v.ProgressBar)
 	}
@@ -321,11 +322,13 @@ func TestTitleBadgeAndProgress(t *testing.T) {
 		t.Fatalf("waiting: %q %+v", v.WindowTitle, v.ProgressBar)
 	}
 	f.m.o.Progress = false
+	f.m.dirty()
 	if v := f.m.View(); v.ProgressBar != nil {
 		t.Fatal("progress off leaves OSC 9;4 alone")
 	}
 	// Hostile session names cannot inject sequences into the title.
 	f.m.s.Load(state.Snapshot{Session: state.SessionInfo{ID: "ses-1", Name: "x\x1b]0;pwned\x07y" + strings.Repeat("z", 100)}})
+	f.m.dirty()
 	if v := f.m.View(); strings.ContainsAny(v.WindowTitle, "\x1b\x07") || term.Width(v.WindowTitle) > 60 {
 		t.Fatalf("title %q", v.WindowTitle)
 	}
@@ -426,6 +429,7 @@ func TestTerminalTitleFromRename(t *testing.T) {
 		t.Fatalf("renamed (default): %q", v.WindowTitle)
 	}
 	f.m.prefs = f.m.prefs.With(prefs.TitleFromRename, false)
+	f.m.dirty()
 	if v := f.m.View(); v.WindowTitle != "sxh · fix-parser" {
 		t.Fatalf("renamed, terminalTitleFromRename false: %q", v.WindowTitle)
 	}
@@ -571,5 +575,79 @@ func TestDetailedTranscriptFooter(t *testing.T) {
 	}
 	if raw := f.m.dlg.Get(tmodeID).(*transcriptMode).footer(120); !strings.Contains(raw, f.m.th.Render(theme.Accent, "working")) {
 		t.Fatalf("`working` is in the accent colour: %q", raw)
+	}
+}
+
+// TestTranscriptSearchInSlices (PERF-TUI-17): a search over a long
+// transcript whose blocks were never rendered is indexed a slice per
+// searchWorkMsg, which the app sends itself until the search completes.
+// Meanwhile the search prompt says `indexing…`, and once done `indexed
+// in Nms` for 2 s when it took 20 ms or more (Claude Code 2.1.337's
+// warmSearchIndex); the footer shows no false "no matches", and the
+// toast of an enter that found nothing waits for the complete search.
+func TestTranscriptSearchInSlices(t *testing.T) {
+	// Each slice "takes" 5 ms.
+	clock := time.Unix(0, 0)
+	searchClock = func() time.Time { clock = clock.Add(5 * time.Millisecond); return clock }
+	defer func() { searchClock = time.Now }()
+	open := func() *fixture {
+		f := newFixture(t, daemonlink.RoleApprover)
+		conversation(f, 200)
+		f.screen()
+		f.key("ctrl+o")
+		f.screen()
+		return f
+	}
+	drain := func(f *fixture) {
+		for n := 0; f.m.tr.SearchPending(); n++ {
+			if n > 1000 {
+				t.Fatal("the search never completes")
+			}
+			f.send(searchWorkMsg{})
+		}
+	}
+
+	f := open()
+	f.key("/")
+	f.typeText("seco")
+	if !f.m.tr.SearchPending() {
+		t.Fatal("the search over 200 cold turns completed while typing: no slices to test")
+	}
+	if scr := f.screen(); !strings.Contains(scr, "/seco█") || !strings.Contains(scr, "indexing…") {
+		t.Fatalf("the search prompt says indexing… while the index is built (Claude Code):\n%s", scr)
+	}
+	drain(f)
+	if scr := f.screen(); !strings.Contains(scr, "indexed in ") {
+		t.Fatalf("the search prompt says how long indexing took (Claude Code: 20 ms or more):\n%s", scr)
+	}
+	f.clock.Advance(indexedShowTime)
+	f.typeText("nd")
+	if scr := f.screen(); strings.Contains(scr, "indexed in ") || !strings.Contains(scr, "/200") {
+		t.Fatalf("after 2 s the search prompt counts the matches again:\n%s", scr)
+	}
+	f.key("enter")
+	if cur, total := f.m.tr.Matches(); total != 200 || cur == 0 {
+		t.Fatalf("matches %d/%d", cur, total)
+	}
+	if scr := f.screen(); !strings.Contains(scr, " of 200") {
+		t.Fatalf("the footer shows the search badge:\n%s", scr)
+	}
+	if _, cmd := f.m.Update(searchWorkMsg{}); cmd != nil {
+		t.Fatal("a complete search sends more messages")
+	}
+
+	f = open()
+	f.key("/")
+	f.typeText("zzz")
+	f.key("enter")
+	if !f.m.tr.SearchPending() {
+		t.Fatal("the search over 200 cold turns completed on the spot: no slices to test")
+	}
+	if scr := f.screen(); strings.Contains(scr, "No matches") || strings.Contains(scr, "no matches") {
+		t.Fatalf("no matches told before the search completed:\n%s", scr)
+	}
+	drain(f)
+	if !strings.Contains(f.screen(), "No matches for zzz") {
+		t.Fatalf("no-match toast after the search completed:\n%s", f.screen())
 	}
 }

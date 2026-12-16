@@ -25,15 +25,11 @@ func goalContinues(s *state.Session, t *state.Turn) bool {
 	if s == nil || t == nil {
 		return false
 	}
-	ts := s.Turns()
-	i := len(ts) - 1
-	for i >= 0 && ts[i].ID != t.ID {
-		i--
-	}
-	if i < 0 {
+	next, ok := s.TurnAfter(t.ID)
+	if !ok {
 		return false
 	}
-	if i+1 < len(ts) && ts[i+1].Metadata["trigger"] == "goal_continue" {
+	if next != nil && next.Metadata["trigger"] == "goal_continue" {
 		return true
 	}
 	b := s.Background()
@@ -47,7 +43,7 @@ func goalContinues(s *state.Session, t *state.Turn) bool {
 	if last != state.MarkGoalNotMet {
 		return false
 	}
-	if i+1 < len(ts) {
+	if next != nil {
 		return true
 	}
 	g := b.Goal()

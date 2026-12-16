@@ -10,6 +10,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/sxh-io/sxh/internal/tui/anim"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/layout"
 	"github.com/sxh-io/sxh/internal/tui/state"
@@ -337,6 +338,7 @@ func TestAllocBudgetComposerKey(t *testing.T) {
 		}
 	}
 	m.comp.SetValue(s.String()[:2000])
+	m.dirty() // changed outside Update: the cached frame is stale
 	m.View()
 	i := 0
 	key := func() {
@@ -379,5 +381,51 @@ func TestFitScreenMatchesFit(t *testing.T) {
 		if !slices.Equal(got, want) {
 			t.Fatalf("w=%d h=%d %q:\n got %q\nwant %q", w, h, lines, got, want)
 		}
+	}
+}
+
+// TestFrameCacheGuard (PERF-TUI-14; PERF-GUARD-07 and -08 for the frame
+// cache): over a 2,000-item session, Views with no Update between them
+// draw once and allocate nothing; a stale animation frame leaves the
+// frame clean; every other message draws again. The app tests run with
+// verifyFrames, so each cached frame here is also compared with a fresh
+// draw.
+func TestFrameCacheGuard(t *testing.T) {
+	if !verifyFrames {
+		t.Fatal("the app tests run with verifyFrames on")
+	}
+	m, link := perfModel(t, bigSnapshot(2000))
+	now := fixedNow
+	ev := link.Event("turn.started", map[string]any{"turn_id": "live"})
+	ev.Turn = &state.Turn{ID: "live", SessionID: "ses-1", Input: "go", Status: state.TurnRunning, StartedAt: &now, CreatedAt: now}
+	m.Update(daemonlink.EventsMsg{SessionID: "ses-1", Events: []state.Event{ev}})
+	first := m.View()
+	r0 := m.frame.renders
+	for k := 0; k < 5; k++ {
+		if v := m.View(); v.Content != first.Content {
+			t.Fatal("a View with no Update between drew another frame")
+		}
+	}
+	if n := m.frame.renders - r0; n != 0 {
+		t.Fatalf("5 Views with no Update between drew %d frames", n)
+	}
+	verifyFrames = false
+	a := testing.AllocsPerRun(100, func() { m.View() })
+	verifyFrames = true
+	if a != 0 {
+		t.Fatalf("a View of the cached frame allocates %.0f times", a)
+	}
+	// A stale frame: the ticker's generation moved on.
+	m.Update(anim.FrameMsg{Gen: -1, At: now})
+	m.View()
+	if n := m.frame.renders - r0; n != 0 {
+		t.Fatalf("a stale animation frame drew %d frames", n)
+	}
+	m.Update(daemonlink.EventsMsg{SessionID: "ses-1", Events: []state.Event{
+		link.Ephemeral("message.delta", map[string]any{"turn_id": "live", "delta": "tok "})}})
+	m.View()
+	m.View()
+	if n := m.frame.renders - r0; n != 1 {
+		t.Fatalf("a delta and two Views drew %d frames, want 1", n)
 	}
 }

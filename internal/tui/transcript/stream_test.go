@@ -221,3 +221,167 @@ func TestStreamWholeRows(t *testing.T) {
 		t.Fatal("StreamShowsText")
 	}
 }
+
+// unitDocs cross the boundaries of the open region's units (PERF-TUI-16):
+// lists (tight, loose, ordered past 9, nested, with code, lazy lines,
+// ended by text, a heading, a fence, another marker or a thematic
+// break, empty items), fences (with and without a language, empty,
+// with trailing empty lines, unclosed, ~~~, closing lines that are not
+// closing), and what turns the units off (link reference definitions).
+var unitDocs = map[string]string{
+	"tight-list":  strings.Repeat("- item with `code` and **bold** words that wrap across the row\n", 30),
+	"loose-later": "- a\n- b\n- c\n\n- d loosens it\n- e\n",
+	"ordered": "Steps:\n" + func() string {
+		var b strings.Builder
+		for i := 1; i <= 14; i++ {
+			b.WriteString(itoa(i) + ". step " + itoa(i) + " does a thing\n")
+		}
+		return b.String()
+	}() + "\nDone.\n",
+	"nested":      "- top\n  - inner one\n  - inner two\n- next\n  continued here\n- with code\n\n  ```go\n  x := 1\n\n  y := 2\n  ```\n- after code\n",
+	"lazy":        "- first line\nlazy continuation\n- second\n===\n- third\n",
+	"list-ends":   "- a\n- b\n# Heading\n- c\n* other bullet\n* again\n+ plus\n1) paren\n2) two\n- - -\n- x\n---\n- y\n> quote\n- z\n| t |\n",
+	"list-fence":  "- a\n- b\n```\ncode after list\n```\n- c\nText right after.\n",
+	"empty-items": "-\n- b\n-\n\n  foo\n- c\n\n\n- d\n",
+	"sibling":     "- a\n - b\n  - c\n   - d\n- e\n",
+	"para-two":    "Intro text\n2. not a list\n1. a list\n2. two\n",
+	"fences":      "Before\n```python\nprint(1)\n\n\n```\n```\n```\nText\n~~~\nx\n\n~~~~\n~~~\n``` ```\nstill code\n   ```   \nafter\n```js\nlet a = 1;\n\n",
+	"fence-start": "```\n\nleading blank\n```\n\n```\n\n\n",
+	"refs":        "- see [x][r]\n- [r]: https://example.com\n- after\n",
+	// A definition after a split point: the regions render apart, so
+	// only the comparison with the open region rendered whole holds.
+	"mix-refs":   "- see [x][r]\n- more\n\n[r]: https://example.com\n- after\n",
+	"html-list":  "<div>\n- not\n- a list\n</div>\n\n- a list\n- here\n",
+	"table-list": "| a | b |\n|---|---|\n| 1 | 2 |\n- after table\n- two\n",
+	"long-code":  "Here is the file:\n\n```go\n" + strings.Repeat("func f(a, b int) int { return a*2 + b }\n\n", 40) + "```\nAfter.\n",
+	"tabs":       "- a\tb\n-\tc\n\t- d\n```\n\tindented\n```\n",
+}
+
+// TestStreamUnitsMatchWholeRender: after every delta of every unit
+// document (and of random mixes of their parts) the stream rendered in
+// units equals the stream with its open region rendered whole (the
+// rendering before PERF-TUI-16), and for the unit documents the whole
+// text rendered at once, at several widths, with and without links.
+func TestStreamUnitsMatchWholeRender(t *testing.T) {
+	r := rand.New(rand.NewSource(16))
+	var names []string
+	for n := range unitDocs {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	docs := map[string]string{}
+	for _, n := range names {
+		docs[n] = unitDocs[n]
+	}
+	// Random mixes: parts of the documents joined by a newline, a blank
+	// line or nothing.
+	var parts []string
+	for _, n := range names {
+		for _, p := range strings.SplitAfter(unitDocs[n], "\n") {
+			if p != "" {
+				parts = append(parts, p)
+			}
+		}
+	}
+	for k := 0; k < 40; k++ {
+		var b strings.Builder
+		for i := 0; i < 25; i++ {
+			b.WriteString(parts[r.Intn(len(parts))])
+			if r.Intn(5) == 0 {
+				b.WriteString("\n")
+			}
+		}
+		docs["mix"+itoa(k)] = b.String()
+	}
+	var all []string
+	for n := range docs {
+		all = append(all, n)
+	}
+	sort.Strings(all)
+	for _, name := range all {
+		doc := docs[name]
+		for _, w := range []int{18, 47, 120} {
+			m := New()
+			s := state.New()
+			m.s = s
+			c := streamCtx(m, s, w, w == 47)
+			text := ""
+			var ref *streamCache
+			for i, d := range cuts(doc, r, 7) {
+				text += d
+				st := &state.Stream{TurnID: "T1", Text: text}
+				got := m.renderStream(st, c)
+				want := wholeOpenStream(&ref, st, c)
+				if strings.Join(got, "\n") != strings.Join(want, "\n") {
+					t.Fatalf("%s w=%d delta %d (%q): incremental render differs\n--- open region rendered whole\n%s\n--- in units\n%s",
+						name, w, i, text, strings.Join(want, "\n"), strings.Join(got, "\n"))
+				}
+				if !strings.Contains(name, "mix") && strings.TrimSpace(text) != "" {
+					// These documents have no split point that renders
+					// apart differently: the units are also the whole.
+					if whole := streamWhole(text, c); strings.Join(got, "\n") != strings.Join(whole, "\n") {
+						t.Fatalf("%s w=%d delta %d (%q): differs from the whole render\n--- whole\n%s\n--- in units\n%s",
+							name, w, i, text, strings.Join(whole, "\n"), strings.Join(got, "\n"))
+					}
+				}
+			}
+		}
+	}
+}
+
+// PERF-TUI-16: a long list and a long code fence stream with the work of
+// the open item or line, not of the whole block: the bytes parsed per
+// delta stay bounded.
+func TestStreamUnitsRenderOnlyTheOpenPart(t *testing.T) {
+	for name, doc := range map[string]string{
+		"list":  strings.Repeat("- item with a few words in it, `code` and **bold**\n", 300),
+		"fence": "Code:\n\n```go\n" + strings.Repeat("x := compute(a, b) // a line of code\n", 300) + "```\n",
+		"after": "Intro:\n" + strings.Repeat("1. step with words\n", 300),
+	} {
+		m := New()
+		s := state.New()
+		m.s = s
+		c := streamCtx(m, s, 80, false)
+		text := ""
+		for _, d := range cuts(doc, rand.New(rand.NewSource(3)), 16) {
+			text += d
+			_ = m.renderStream(&state.Stream{TurnID: "T1", Text: text}, c)
+		}
+		oc := m.stream.open
+		if oc == nil || oc.off {
+			t.Fatalf("%s: the open region is rendered whole", name)
+		}
+		if n := len(text) - max(oc.ustart, oc.lopen); oc.unit == unitList && n > 200 || oc.unit == unitPlain && len(text)-oc.ustart > 200 {
+			t.Fatalf("%s: %d bytes are parsed per delta (unit %d)", name, n, oc.unit)
+		}
+	}
+}
+
+// wholeOpenStream is renderStream with the open region rendered whole on
+// every delta (before PERF-TUI-16), its closed regions kept in *ref.
+func wholeOpenStream(ref **streamCache, st *state.Stream, c RenderCtx) []string {
+	raw := st.Text
+	if strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	sc := *ref
+	if sc == nil || !strings.HasPrefix(raw, sc.seen) {
+		sc = &streamCache{turnID: st.TurnID, key: streamKeyOf(c)}
+		*ref = sc
+	}
+	sc.scan(raw)
+	if sc.split > sc.closed {
+		if md := bulletMD(raw[sc.closed:sc.split], c); len(md) > 0 {
+			if len(sc.lines) > 0 {
+				md = append([]sline{{}}, md...)
+			}
+			sc.lines = append(sc.lines, bulletLines(md, len(sc.lines) == 0, c)...)
+		}
+		sc.closed = sc.split
+	}
+	out := append(append([]string(nil), sc.lines...), wholeOpen(raw[sc.closed:], c, !strings.HasSuffix(raw, "\n"), len(sc.lines) == 0)...)
+	if len(out) == 0 {
+		return []string{c.O.Theme.Render(theme.TextStrong, c.O.Glyphs.Bullet)}
+	}
+	return out
+}

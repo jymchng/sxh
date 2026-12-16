@@ -27,6 +27,17 @@ func toast(text string, d time.Duration) tea.Cmd {
 
 // Update implements tea.Model.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if f, ok := msg.(anim.FrameMsg); ok && !m.ticker.Accept(f) {
+		// A stale frame (a newer one is armed) changes nothing, not even
+		// the clock, so the cached frame stands (PERF-TUI-14).
+		return m, nil
+	}
+	if _, ok := msg.(searchWorkMsg); ok && !m.tr.SearchPending() {
+		// Nothing left to index: the frame stands (PERF-TUI-17).
+		m.ti.searchWorking = false
+		return m, nil
+	}
+	m.dirty()
 	m.now = m.clock.Now()
 	var cmd tea.Cmd
 	switch msg := msg.(type) {
@@ -67,11 +78,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case dialogs.DecideIntent:
 		cmd = m.decide(msg)
-	case anim.FrameMsg:
-		if !m.ticker.Accept(msg) {
-			return m, nil
-		}
+	case anim.FrameMsg: // accepted above
 		cmd = m.runFrameHooks()
+	case searchWorkMsg:
+		m.searchWork()
 	case term.PanicMsg:
 		m.exit.Err = fmt.Errorf("panic: %v\n%s", msg.Value, msg.Stack)
 		return m, tea.Quit
@@ -122,7 +132,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.quiting {
 		return m, cmd
 	}
-	return m, tea.Batch(cmd, m.runUpdateHooks(msg), m.arm(), m.afterUpdate())
+	return m, tea.Batch(cmd, m.runUpdateHooks(msg), m.arm(), m.afterUpdate(), m.armSearchWork(msg))
 }
 
 // UpdateHook runs after every Update (extension seam: features that react

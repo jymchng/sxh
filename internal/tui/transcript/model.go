@@ -41,8 +41,13 @@ type block struct {
 	// items of its turn (turnShowedInterrupt, lastStepOfTurn) is drawn
 	// again when one is added, changed or removed: a new or touched item
 	// raises trev (revisions only grow), a removed one lowers tn.
-	trev    int64
-	tn      int
+	trev int64
+	tn   int
+	// settled: an item or group block of a turn that ended, where
+	// nothing can animate any more (no blink, elapsed time or background
+	// hint; PERF-TUI-13). Set with the block list (finish, view), which
+	// a turn's end derives again.
+	settled bool
 	thought *thought
 	members []block // group members
 	spawn   bool    // a group of Agent calls (the spawn block)
@@ -160,6 +165,9 @@ type Model struct {
 	stream *streamCache // incremental render of the live stream (stream.go)
 
 	memo viewMemo // per-View memo of block lines and gaps (PERF-TUI-03)
+	// sfacts: session facts the cache keys read, kept from the journal
+	// (facts.go, PERF-TUI-13).
+	sfacts sessionFacts
 	// open are the indexes of the item and group blocks whose turn had
 	// not ended at the last rebuild (HintDeadline looks only at them).
 	open []int
@@ -188,9 +196,6 @@ type viewMemo struct {
 	lines   [][]string
 	gapGen  []uint32
 	gaps    []int
-	// latest "!" item id (latestShell valid when shellGen == gen)
-	shellGen    uint32
-	latestShell string
 }
 
 // beginMemo starts a memo scope (scopes nest; the outermost one owns
@@ -201,7 +206,6 @@ func (m *Model) beginMemo() func() {
 		if m.memo.gen == 0 { // wrapped: stale stamps could match
 			clear(m.memo.lineGen)
 			clear(m.memo.gapGen)
-			m.memo.shellGen = 0
 			m.memo.gen = 1
 		}
 	}
@@ -478,7 +482,7 @@ func (m *Model) key(b *block) cacheKey {
 		if b.item.Type == state.ItemUserShell {
 			// Only the latest "!" output shows whole (app/shell.go): an
 			// older one is drawn again once a newer one arrives.
-			k.extra = m.latestUserShell()
+			k.extra = m.facts().shell
 		}
 		if t := m.s.Turn(b.item.TurnID); t != nil {
 			k.rev2 = t.Rev
@@ -498,6 +502,9 @@ func (m *Model) key(b *block) cacheKey {
 			}
 		}
 		k.flash = m.flashing(b.item)
+		if b.settled {
+			break // nothing of an ended turn animates
+		}
 		if blinks, ticks, start := m.animation(b.item); blinks || ticks {
 			e := o.Now.Sub(start)
 			if blinks {
@@ -519,7 +526,7 @@ func (m *Model) key(b *block) cacheKey {
 			// yields to "Waiting for N background agents" (REND-13).
 			if isLastTurn(m.s, t) {
 				still := ""
-				if !UserRecordAfter(m.s, t) {
+				if !m.userRecordAfter(t) {
 					still = stillRunning(m.s, t)
 				}
 				k.extra = still + "/" + itoa(m.s.Agents().RunningBackground())
@@ -540,6 +547,9 @@ func (m *Model) key(b *block) cacheKey {
 			k.trev, k.tn = stoppedTurnKey(b, t)
 		}
 		k.flash = m.groupFlashing(b)
+		if b.settled {
+			break // nothing of an ended turn animates
+		}
 		if at := m.hintAt(b, o); !at.IsZero() && !o.Now.Before(at) {
 			k.hint = true
 		}
@@ -1030,18 +1040,6 @@ func (m *Model) pill(base string) string {
 		right = ansi.TruncateLeft(base, col+ow, "")
 	}
 	return left + th.Render(theme.Suggestion, txt) + right
-}
-
-// latestUserShell is latestItemOf(s, ItemUserShell), once per memo
-// scope (a View): every "!" block's key asks for it.
-func (m *Model) latestUserShell() string {
-	if m.memo.depth == 0 {
-		return latestItemOf(m.s, state.ItemUserShell)
-	}
-	if m.memo.shellGen != m.memo.gen {
-		m.memo.shellGen, m.memo.latestShell = m.memo.gen, latestItemOf(m.s, state.ItemUserShell)
-	}
-	return m.memo.latestShell
 }
 
 // latestItemOf is the id of the session's latest item of the type.

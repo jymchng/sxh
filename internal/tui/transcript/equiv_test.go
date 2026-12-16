@@ -56,7 +56,7 @@ func (e *equivCaches) reset() {
 // renderer and the cache key read from it.
 func blockSig(b *block) string {
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "%d|%s|%s|%d|%d|%d|%v", b.kind, b.key, b.turnID, b.rev, b.trev, b.tn, b.spawn)
+	fmt.Fprintf(&sb, "%d|%s|%s|%d|%d|%d|%v|settled=%v", b.kind, b.key, b.turnID, b.rev, b.trev, b.tn, b.spawn, b.settled)
 	if b.item != nil {
 		fmt.Fprintf(&sb, "|item=%s@%p", b.item.ID, b.item)
 	}

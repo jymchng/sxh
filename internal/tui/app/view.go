@@ -20,8 +20,19 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/transcript"
 )
 
-// View implements tea.Model.
+// View implements tea.Model. It returns the cached frame while no
+// Update changed the model since it was drawn (frame.go, PERF-TUI-14).
 func (m *Model) View() tea.View {
+	if v, ok := m.cachedView(); ok {
+		return v
+	}
+	v := m.drawView()
+	m.keepView(v)
+	return v
+}
+
+// drawView draws the frame.
+func (m *Model) drawView() tea.View {
 	v := tea.View{AltScreen: true, ReportFocus: true}
 	if m.o.Term.Mouse {
 		v.MouseMode = tea.MouseModeCellMotion

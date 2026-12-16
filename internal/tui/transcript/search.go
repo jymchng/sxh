@@ -30,12 +30,29 @@ type searchState struct {
 	// the matches above its block stand (PERF-TUI-05).
 	streamDirty bool
 	byRow       map[[2]int][]int // (block, line) → match indexes
+	byRowN      int              // byRow covers matches[:byRowN]
 	// index keeps, per block key, the block's plain text and its matches
 	// for the query they were found for, so a refresh re-reads only
 	// the blocks whose rendering changed, and a query that grows only
 	// re-checks the lines that matched the shorter one.
 	index map[string]*searchEntry
+
+	// pending: the matches are not complete yet (PERF-TUI-17): blocks
+	// from resume on wait to be rendered for the index, which
+	// SearchWork does a slice at a time between messages. place: the search moves
+	// to its first match at or after the view's top once complete.
+	pending bool
+	resume  int
+	place   bool
+	// coldLeft is how many blocks the running refresh may still render.
+	coldLeft int
 }
+
+// searchColdSync is how many blocks a search renders on the spot for its
+// index: a longer transcript is indexed a slice at a time (SearchWork) and
+// its matches come when complete. It is a count, not a time, so that what
+// a test sees does not depend on the machine.
+const searchColdSync = 64
 
 // searchEntry is one block's searchable text and matches.
 type searchEntry struct {
@@ -53,14 +70,28 @@ type searchEntry struct {
 type lineMatch struct{ li, lo, hi int }
 
 // Search sets the query (empty clears it) and moves to the first match at
-// or after the top of the view. It returns the number of matches.
+// or after the top of the view. It returns the number of matches. In a
+// long transcript whose blocks are not all rendered yet the search
+// completes later (SearchPending, SearchWork), and moves then.
 func (m *Model) Search(q string) int {
 	m.search.query = q
 	m.search.dirty = true
+	m.search.pending = false
 	m.search.cur = 0
+	m.search.place = true
 	m.refreshSearch()
+	if m.search.pending {
+		return len(m.search.matches)
+	}
+	m.placeSearch()
+	return len(m.search.matches)
+}
+
+// placeSearch moves to the first match at or after the top of the view.
+func (m *Model) placeSearch() {
+	m.search.place = false
 	if len(m.search.matches) == 0 {
-		return 0
+		return
 	}
 	top := m.viewTop()
 	for i, mt := range m.search.matches {
@@ -70,7 +101,44 @@ func (m *Model) Search(q string) int {
 		}
 	}
 	m.showMatch()
-	return len(m.search.matches)
+}
+
+// SearchPending reports a search whose matches are not complete yet: the
+// app runs SearchWork until it is.
+func (m *Model) SearchPending() bool { return m.search.pending }
+
+// searchColdSlice is how many blocks one SearchWork call renders.
+const searchColdSlice = 32
+
+// SearchWork goes on with a pending search for one slice of blocks
+// (PERF-TUI-17): the app calls it on a message it sends itself, so keys
+// and stream events are handled between slices. When the search
+// completes it moves to its first match, as Search does. It reports
+// whether the search is still pending.
+func (m *Model) SearchWork() bool {
+	s := &m.search
+	if !s.pending {
+		return false
+	}
+	s.pending = false
+	s.coldLeft = searchColdSlice
+	defer func() { s.coldLeft = 0 }()
+	if s.dirty || s.resume >= len(m.blocks) {
+		// The blocks changed meanwhile: start over (what was rendered
+		// stays cached, so the scan goes on about where it was).
+		s.dirty = true
+		m.refreshSearch()
+	} else {
+		prev := match{i: -1}
+		if s.cur < len(s.matches) {
+			prev = s.matches[s.cur]
+		}
+		m.scanSearch(false, s.resume, prev)
+	}
+	if !s.pending && s.place {
+		m.placeSearch()
+	}
+	return s.pending
 }
 
 // Matches returns the current match number (1-based, 0 when none) and
@@ -119,8 +187,15 @@ func (m *Model) showMatch() {
 // the stream's block and those below it.
 func (m *Model) refreshSearch() {
 	s := &m.search
+	if s.pending {
+		return // SearchWork completes it
+	}
 	if !s.dirty && !s.streamDirty {
 		return
+	}
+	if s.coldLeft == 0 {
+		s.coldLeft = searchColdSync
+		defer func() { s.coldLeft = 0 }()
 	}
 	full := s.dirty
 	s.dirty, s.streamDirty = false, false
@@ -130,12 +205,30 @@ func (m *Model) refreshSearch() {
 	}
 	q := s.query
 	if q == "" || m.s == nil || m.w <= 0 {
-		s.matches, s.byRow, s.index = s.matches[:0], nil, nil
+		s.matches, s.byRow, s.byRowN, s.index = s.matches[:0], nil, 0, nil
 		return
 	}
+	m.scanSearch(full, 0, prev)
+}
+
+// scanSearch finds the matches in the blocks from the start (full), or
+// from the live stream's block, or from block resume (a pending search
+// going on), rendering the blocks the index lacks while the cold budget
+// lasts; past it the search is pending at the block it stopped at.
+func (m *Model) scanSearch(full bool, resume int, prev match) {
+	s := &m.search
+	q := s.query
 	defer m.beginMemo()()
-	from := 0
-	if !full {
+	from, kept := 0, -1
+	switch {
+	case resume > 0:
+		from = resume
+		k := 0
+		for k < len(s.matches) && s.matches[k].i < from {
+			k++
+		}
+		s.matches, kept = s.matches[:k], k
+	case !full:
 		from = len(m.blocks)
 		if t := m.s.ActiveTurn(); t != nil {
 			if i, ok := m.index["stream:"+t.ID]; ok {
@@ -147,7 +240,7 @@ func (m *Model) refreshSearch() {
 			k++
 		}
 		s.matches = s.matches[:k]
-	} else {
+	default:
 		s.matches = s.matches[:0]
 	}
 	if s.index == nil {
@@ -158,6 +251,16 @@ func (m *Model) refreshSearch() {
 		q = strings.ToLower(q)
 	}
 	for i := from; i < len(m.blocks); i++ {
+		if !m.indexed(i) {
+			if s.coldLeft == 0 {
+				s.pending, s.resume = true, i
+				m.indexMatches(prev, kept)
+				return
+			}
+			if s.coldLeft > 0 {
+				s.coldLeft--
+			}
+		}
 		ms := m.blockMatches(i, q, fold)
 		if len(ms) == 0 {
 			continue
@@ -174,18 +277,65 @@ func (m *Model) refreshSearch() {
 			}
 		}
 	}
-	s.cur = 0
-	for k, mt := range s.matches {
-		if mt.i == prev.i && mt.off == prev.off && mt.lo == prev.lo {
-			s.cur = k
-			break
+	m.indexMatches(prev, kept)
+}
+
+// indexMatches keeps the current match on prev when it is still one and
+// indexes the matches by row for the overlay. kept >= 0: the matches
+// before kept are those indexed by the last call (a pending search going
+// on), so only the new ones are added; a search over a long transcript
+// indexes each match once, not once per slice.
+func (m *Model) indexMatches(prev match, kept int) {
+	s := &m.search
+	if c := s.cur; kept >= 0 && c < kept && s.matches[c].i == prev.i && s.matches[c].off == prev.off && s.matches[c].lo == prev.lo {
+		// the current match stands
+	} else {
+		s.cur = 0
+		for k, mt := range s.matches {
+			if mt.i == prev.i && mt.off == prev.off && mt.lo == prev.lo {
+				s.cur = k
+				break
+			}
 		}
 	}
-	s.byRow = make(map[[2]int][]int, len(s.matches))
-	for k, mt := range s.matches {
+	from := 0
+	if kept < 0 || s.byRow == nil || s.byRowN != kept {
+		s.byRow = make(map[[2]int][]int, len(s.matches))
+	} else {
+		from = kept
+	}
+	for k := from; k < len(s.matches); k++ {
+		mt := s.matches[k]
 		key := [2]int{mt.i, mt.off}
 		s.byRow[key] = append(s.byRow[key], k)
 	}
+	s.byRowN = len(s.matches)
+}
+
+// indexed reports whether block i can be searched without rendering
+// it: its render is cached for its current key (the index entry, plain
+// text, is then at most a strip away), or it is the live stream.
+func (m *Model) indexed(i int) bool {
+	b := &m.blocks[i]
+	if b.kind == blockStream {
+		return true
+	}
+	memo := m.memo.depth > 0
+	if memo {
+		m.memo.size(len(m.blocks))
+		if m.memo.lineGen[i] == m.memo.gen {
+			return true
+		}
+	}
+	ce := m.cache[b.key]
+	if ce == nil || ce.k != m.key(b) {
+		return false
+	}
+	if memo {
+		// lines(i) right after reads it from the memo, not the key again.
+		m.memo.lineGen[i], m.memo.lines[i] = m.memo.gen, ce.lines
+	}
+	return true
 }
 
 // blockMatches returns block i's matches of q (lower-cased when fold),

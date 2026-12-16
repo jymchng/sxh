@@ -86,6 +86,17 @@ type termState struct {
 	// leaving must not land in the composer (TERM-08).
 	leftAt      time.Time
 	interceptor bool
+	// A transcript search still indexing (PERF-TUI-17): searchWorking
+	// while a searchWorkMsg is on its way; searchMiss is the query whose
+	// "No matches" toast waits for the search to complete.
+	searchWorking bool
+	searchMiss    string
+	// indexWork is the time the pending search's slices took; a search
+	// that took 20 ms or more says `indexed in Nms` until indexedUntil
+	// (Claude Code's warmSearchIndex notice).
+	indexWork    time.Duration
+	indexedMs    int64
+	indexedUntil time.Time
 
 	// Mouse (mouse.go).
 	drag dragState

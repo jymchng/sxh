@@ -177,6 +177,9 @@ type Model struct {
 	w, h   int
 	now    time.Time
 	ticker anim.Ticker
+	// frame: the last frame View drew, while no Update changed the
+	// model (frame.go, PERF-TUI-14).
+	frame frameCache
 
 	tr *transcript.Model
 	// autoRows: which "Allowed by auto mode" rows show (never nil after New).

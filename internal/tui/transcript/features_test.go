@@ -136,7 +136,7 @@ func TestSearchHighlightsAndCycles(t *testing.T) {
 	m.View(f.s, 60, 10, o)
 	m.Top() // search runs forward from the top of the view
 	m.View(f.s, 60, 10, o)
-	if n := m.Search("line two"); n != 12 {
+	if n := searchAll(m, "line two"); n != 12 {
 		t.Fatalf("matches = %d, want 12", n)
 	}
 	if cur, total := m.Matches(); cur != 1 || total != 12 {
@@ -161,13 +161,13 @@ func TestSearchHighlightsAndCycles(t *testing.T) {
 	if cur, _ := m.Matches(); cur != 2 {
 		t.Fatalf("n moves forward, got %d", cur)
 	}
-	if n := m.Search("LINE"); n != 0 {
+	if n := searchAll(m, "LINE"); n != 0 {
 		t.Fatalf("an upper-case query is case sensitive, got %d", n)
 	}
-	if n := m.Search("ANSWER 1 line"); n != 0 {
+	if n := searchAll(m, "ANSWER 1 line"); n != 0 {
 		t.Fatalf("got %d", n)
 	}
-	if n := m.Search("answer 1 line"); n != 2 {
+	if n := searchAll(m, "answer 1 line"); n != 2 {
 		t.Fatalf("smart case: %d", n)
 	}
 	m.Search("")
