@@ -84,6 +84,9 @@ func (s *Server) subscribe(ctx context.Context, ci *ConnInfo, sessionID string, 
 	ci.mu.Unlock()
 
 	forward := func(env events.Envelope) bool {
+		// Live events carry their record from the dispatcher; replayed
+		// and backfilled ones come from the store without it.
+		env = s.withRecord(pctx, env)
 		frame := dto.EventFrame{
 			SubscriptionID: subID,
 			SessionID:      sessionID,

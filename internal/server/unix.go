@@ -336,17 +336,16 @@ func (t *UnixTransport) serveConn(conn net.Conn) {
 			}
 			continue
 		}
-		// Ordered requests are handled in order on this goroutine;
-		// every handler returns quickly (long work is asynchronous by
-		// design, and turn.submit never waits for worker capacity).
-		// Read-only routes and Concurrent routes (model calls) run on
-		// their own goroutine (lanes.go).
+		// Every request runs on its own goroutine, ordered per session
+		// (PERF-WIRE-10, dispatch.go): this goroutine only reads.
 		if !t.srv.dispatch(ci, req, send) {
 			break
 		}
 	}
-	// Drain path: closing the outbound queue lets the writer flush and
-	// exit; closeConn then closes the socket.
+	// Drain path: the ordered requests already read get their answers,
+	// then closing the outbound queue lets the writer flush and exit;
+	// closeConn then closes the socket.
+	ci.drainOrdered()
 	ci.closeConn()
 	<-done
 }
