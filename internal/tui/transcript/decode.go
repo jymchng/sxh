@@ -90,10 +90,10 @@ const decodeCacheMax = 8192
 var decodes = struct {
 	sync.Mutex
 	calls   map[decodeKey]callDecode
-	results map[decodeKey]resultDecode
+	results map[decodeKey]*resultDecode
 	args    map[decodeKey]string
 	memory  map[decodeKey]groupKind
-}{calls: map[decodeKey]callDecode{}, results: map[decodeKey]resultDecode{}, args: map[decodeKey]string{}, memory: map[decodeKey]groupKind{}}
+}{calls: map[decodeKey]callDecode{}, results: map[decodeKey]*resultDecode{}, args: map[decodeKey]string{}, memory: map[decodeKey]groupKind{}}
 
 // decodeCount counts the item decodes done (memo misses): the hook and
 // frame cost tests (PERF-GUARD-01) read it to check that a path decodes
@@ -158,12 +158,16 @@ func toolResult(it *state.Item) (callID, output string, isErr bool) {
 // memoised with the result decode.
 func resultExitCode(it *state.Item) *int { return resultOf(it).exitCode }
 
-func resultOf(it *state.Item) resultDecode {
+// resultOf is a tool result's decode, memoised per revision. The cache
+// holds pointers: a hit copies nothing and allocates nothing (the decode
+// target escapes to the heap). Callers only read it.
+func resultOf(it *state.Item) *resultDecode {
 	k := keyOf(it)
 	decodes.Lock()
 	d, ok := decodes.results[k]
 	decodes.Unlock()
 	if !ok {
+		d = &resultDecode{}
 		decodeCount.Add(1)
 		d.callID, d.output, d.isErr = it.ToolResult()
 		if d.isErr {
