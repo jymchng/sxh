@@ -257,6 +257,34 @@ func continuesWaitingRun(t TurnStart) bool {
 	return t.Source != SourceUser && t.Source != SourceMessage
 }
 
+// continueWaitingRun binds the run of t's child to t: the notice of
+// the work the child waited on continues its run (no new run, no
+// second completion notice).
+func (m *AgentsModule) continueWaitingRun(ctx context.Context, t TurnStart) {
+	if err := m.s.db.WithTx(ctx, func(tx *sqlTx) error {
+		return m.runs.SetRunTurnTx(ctx, tx, t.SessionID, t.TurnID)
+	}); err != nil {
+		m.s.log.Warn("agents: continue waiting run", "child", t.SessionID, "err", err)
+	}
+	m.signalWaiters(t.SessionID) // a foreground wait follows the run to this turn
+}
+
+// noticePending reports whether childID has a turn other than turnID
+// that has not ended and continues a waiting run (a notice of its
+// background work, queued or starting).
+func (m *AgentsModule) noticePending(ctx context.Context, childID, turnID string) bool {
+	list, err := m.s.repos.Turns.ListBySessionTx(ctx, m.s.db.SQL(), childID, 0)
+	if err != nil {
+		return false
+	}
+	for _, tr := range list {
+		if tr.ID != turnID && !turnEnded(tr.Status) && continuesWaitingRun(TurnStart{Source: tr.Metadata["source"]}) {
+			return true
+		}
+	}
+	return false
+}
+
 // onChildProcessExited finishes a waiting run when its last shell ended
 // without an exit turn (stopped, or started without notify_on_exit):
 // nothing else would end it. When an exit turn follows, that turn's end

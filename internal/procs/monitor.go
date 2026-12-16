@@ -522,6 +522,13 @@ func (rt *monitorRT) end(reason, detail string, exitCode *int) {
 	rt.deliverMu.Lock()
 	defer rt.deliverMu.Unlock()
 	m := rt.m
+	// Out of the live set before its state changes: until the end
+	// notice is queued and the record committed, readers see the
+	// stored record, still active. A reader never sees the monitor
+	// ended while its end notice is not queued yet (an agent's run
+	// waiting on it would end without the notice and the notice
+	// would then start a new run).
+	m.dropMonitor(rt)
 
 	rt.mu.Lock()
 	if rt.ended {
@@ -560,7 +567,6 @@ func (rt *monitorRT) end(reason, detail string, exitCode *int) {
 	if unsub != nil {
 		unsub()
 	}
-	m.dropMonitor(rt)
 	if m.isClosing() {
 		return // the record stays active; Recover ends it as lost
 	}
