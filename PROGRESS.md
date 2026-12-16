@@ -4,6 +4,13 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-16 — OWN-070 performance PRDs and overhaul plan written
+
+- Merged the four studies (perf-wire 8a4c61d0, perf-startup dfd65b89, perf-tui, perf-daemon) into dev; their benchmarks run only with -bench and their e2e probes only with SXH_PERF=1. Worktrees removed.
+- D4 checked live: Claude Code 2.1.346 `claude -p hi` exits 0.02–0.10 s after the answer with no background work (knowledge 15).
+- Written: docs/perf/README.md (index, headline numbers, decisions D1–D4), PRD-01 TUI rendering, PRD-02 wire, PRD-03 daemon state, PRD-04 start-up, PRD-05 history paging, PRD-06 perf guards, overhaul-plan.md (phases 0–3 with streams, file ownership, risks, open decisions O-DMN-1, O-TUI-1, O-TUI-2, linear-mode resume).
+- No product code changed. Next: owner go-ahead for phase 0.
+
 ## 2026-12-16 — OWN-070 performance study started
 
 - Owner: sxh "is feeling very laggy"; study the repository and write PRDs to greatly increase its performance (OWN-070).

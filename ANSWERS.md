@@ -3,6 +3,16 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-16 (performance PRDs and overhaul plan)
+
+**Owner:** study sxh and write PRDs to greatly increase its performance (it feels very laggy); the end goal is a plan for an overhaul or refactor.
+
+- Written in docs/perf/: README (index and headline numbers), six PRDs (TUI rendering, wire, daemon state, start-up, history paging, perf guards in CI) and overhaul-plan.md; the four measured studies are in docs/perf/research/.
+- The cause in one line: every layer recomputes from scratch, on every step, things that rarely change, and the work grows with the session.
+- Biggest felt lags: typing while streaming into a long session (echo p50 ~100 ms, p95 up to 300 ms; the TUI decodes the whole session per message); 200–700 ms of daemon overhead per tool call (~550 SQL statements and ~400 session-row reads per call); any request stuck behind a slow one for up to 1.6 s; `sxh` taking 1.2–4.5 s to the prompt; `sxh -p` waiting 2 s after every answer (Claude Code exits at once; checked live).
+- Plan: phase 0 guards and quick wins (no interface change), phase 1 the state model (in-memory session state, parallel requests, incremental TUI blocks), phase 2 streaming and history paging, phase 3 one-request start-up and pushed state. Each phase is a release measured against the PRD budgets; screens and Claude Code parity stay unchanged.
+- Decisions still open: O-DMN-1 (batched writes change when, not what, is written), O-TUI-1 (dirty flag or Bubble Tea change), O-TUI-2 (dev-only profiling switches), linear-mode resume.
+
 ## 2026-12-16 (performance: decisions asked)
 
 **Owner** (answers to my questions on the wire and start-up studies):
