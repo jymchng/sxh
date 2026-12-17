@@ -226,7 +226,16 @@ func describe(pe *Error, chain error, display ModelDisplayFunc) APIErrorMessage 
 		// permission_error reads as the plain API error, where 2.1.345
 		// said "Failed to authenticate. API Error: 403 …" (probe
 		// 2026-12-13, captures/cc-2.1.346/api-refusals).
-		return APIErrorMessage{Text: APIErrorPrefix + ": " + httpDetail(pe, status, raw), Error: "unknown"}
+		m := APIErrorMessage{Text: APIErrorPrefix + ": " + httpDetail(pe, status, raw), Error: "unknown"}
+		if pe.Anthropic && pe.bodyErrorType() != "permission_error" {
+			// Claude Code 2.1.347 and later (D347-14; probe of 2.1.351,
+			// 2026-12-17): a plain-text 403 (a firewall's or proxy's
+			// page) or a body of another type gets no sign-in advice
+			// either; the result says authentication_failed with
+			// api_error request_forbidden.
+			m.Error, m.APIError = "authentication_failed", "request_forbidden"
+		}
+		return m
 	case status == http.StatusUnauthorized || status == http.StatusForbidden:
 		// Claude Code: "Please run /login · API Error: 401 …". sxh has
 		// no login: its key is external, so Claude Code's own remedy
@@ -291,17 +300,17 @@ var (
 var credentialsRe = regexp.MustCompile(`api[ _-]?key|auth|token|credential|log ?in|sign ?in|expired|revoked`)
 
 // aboutCredentials reports whether a 403 gets the advice to fix the
-// key. Claude Code 2.1.346 leaves it out for one kind of answer only, a
-// Messages API body of type permission_error (a blocked IP address, a
-// permission the key lacks); any other 403 of the Messages API, a plain
-// text one and a body of another type included, still reads "Failed to
-// authenticate. API Error: 403 …" (live,
-// captures/cc-2.1.346/api-refusals). Another vendor's API, which Claude
-// Code does not speak, is judged by its words.
+// key. Claude Code 2.1.346 left it out for a Messages API body of type
+// permission_error only (live, captures/cc-2.1.346/api-refusals);
+// 2.1.347 and later leave it out for a plain-text 403 and a body of
+// another type too (D347-14, probe of 2.1.351 2026-12-17: "API Error:
+// 403 Access denied by corporate proxy policy."). Another vendor's API,
+// which Claude Code does not speak, is judged by its words.
 func aboutCredentials(pe *Error, lower string) bool {
 	t := pe.bodyErrorType()
 	if pe.Anthropic {
-		return t != "permission_error"
+		// 2.1.347 and later: only an authentication_error body keeps it.
+		return t == "authentication_error"
 	}
 	if t != "" && strings.HasSuffix(t, "_error") {
 		return t == "authentication_error"

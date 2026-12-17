@@ -512,3 +512,37 @@ func TestNoOwnMetadataToAnthropicHost(t *testing.T) {
 		t.Fatalf("metadata sent to api.anthropic.com: %s", raw)
 	}
 }
+
+// D348-07: a gateway that refuses a beta header with a 403 naming it:
+// one retry without that beta, as for a 400 (probe of Claude Code
+// 2.1.351, 2026-12-17), and the beta stays off afterwards.
+func TestRefusedBetaWith403IsDropped(t *testing.T) {
+	var mu sync.Mutex
+	var betas []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.ReadAll(r.Body)
+		beta := r.Header.Get("anthropic-beta")
+		mu.Lock()
+		betas = append(betas, beta)
+		mu.Unlock()
+		if strings.Contains(beta, betaThinkingTokenCount) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = io.WriteString(w, `{"type":"error","error":{"type":"invalid_request_error","message":"Unexpected value(s) `+"`"+betaThinkingTokenCount+"`"+` for the `+"`anthropic-beta`"+` header. Please consult our documentation at docs.anthropic.com or try again without the header."}}`)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = io.WriteString(w, okSSE)
+	}))
+	defer srv.Close()
+	a := New(Options{BaseURL: srv.URL, Model: "claude-opus-5-5", Client: srv.Client()})
+	for i := 0; i < 2; i++ {
+		if err := drain(t, a, mainCall()); err != nil {
+			t.Fatalf("request %d: %v", i, err)
+		}
+	}
+	if len(betas) != 3 || !strings.Contains(betas[0], betaThinkingTokenCount) ||
+		strings.Contains(betas[1], betaThinkingTokenCount) || strings.Contains(betas[2], betaThinkingTokenCount) {
+		t.Fatalf("betas: %q", betas)
+	}
+}

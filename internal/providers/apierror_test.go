@@ -95,18 +95,18 @@ func TestDescribeAPIError(t *testing.T) {
 			class: "authentication_failed", status: 403, requestID: "req_011CXYZ",
 		},
 		{
-			// Claude Code 2.1.346 (live): only a permission_error body
-			// drops the advice; a gateway's plain 403 keeps it.
+			// Claude Code 2.1.347 and later (D347-14; probe of 2.1.351):
+			// a gateway's plain 403 gets no advice either.
 			name:  "plain 403 of a Messages API gateway",
 			err:   refusal(t, "https://gateway.example/v1/messages", 403, "Forbidden by the gateway", nil),
-			text:  "Fix external API key · API Error: 403 Forbidden by the gateway",
-			class: "authentication_failed", status: 403,
+			text:  "API Error: 403 Forbidden by the gateway",
+			class: "authentication_failed", apiError: "request_forbidden", status: 403,
 		},
 		{
 			name:  "403 of another type from a Messages API gateway",
 			err:   refusal(t, "https://gateway.example/v1/messages", 403, `{"error":{"message":"Your IP address is blocked by policy.","type":"forbidden","code":"ip_blocked"}}`, nil),
-			text:  "Fix external API key · API Error: 403 Your IP address is blocked by policy.",
-			class: "authentication_failed", status: 403,
+			text:  "API Error: 403 Your IP address is blocked by policy.",
+			class: "authentication_failed", apiError: "request_forbidden", status: 403,
 		},
 		{
 			name:  "another vendor's 403 about the key",

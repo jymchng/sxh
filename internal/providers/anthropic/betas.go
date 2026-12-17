@@ -54,7 +54,7 @@ import (
 // 2026-12-10 and 2026-12-13, OWN-031; providers.WithMetadata). The
 // "diagnostics" body field (telemetry) is never sent.
 //
-// A beta the endpoint refuses (HTTP 400 naming it) is dropped for the
+// A beta the endpoint refuses (HTTP 400 or 403 naming it) is dropped for the
 // rest of the process and the request is retried once, as Claude Code
 // heals a rejected beta.
 const (
@@ -334,11 +334,13 @@ func refusesSafeguards(status int, body []byte) bool {
 	return status == http.StatusBadRequest && strings.Contains(string(body), "safeguards")
 }
 
-// refuseBetas records the betas of ours an HTTP 400 names ("Unexpected
-// value(s) `x` for the `anthropic-beta` header") and reports whether
-// there was one, so the request is retried without them.
+// refuseBetas records the betas of ours an HTTP 400 or 403 names
+// ("Unexpected value(s) `x` for the `anthropic-beta` header") and
+// reports whether there was one, so the request is retried without
+// them. Claude Code 2.1.348 and later heal a 403 naming a beta as a 400
+// (D348-07; probe of 2.1.351, 2026-12-17: one retry without it).
 func (a *Adapter) refuseBetas(status int, body []byte) bool {
-	if status != http.StatusBadRequest {
+	if status != http.StatusBadRequest && status != http.StatusForbidden {
 		return false
 	}
 	t := string(body)
