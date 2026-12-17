@@ -43,8 +43,10 @@ func TestBashEnvVariables(t *testing.T) {
 	}
 
 	configure(map[string]any{"env": map[string]any{"BASH_DEFAULT_TIMEOUT_MS": "700", "BASH_MAX_TIMEOUT_MS": "100"}})
-	if out := e.run("sleep 5; echo late"); strings.Contains(out, "late") || !strings.Contains(out, "timed out") {
-		t.Fatalf("BASH_DEFAULT_TIMEOUT_MS=700 did not stop sleep 5: %q", out)
+	// Since Claude Code 2.1.349 a leading sleep is no longer stopped:
+	// it moves to the background at the timeout like any command.
+	if out := e.run("sleep 5; echo late"); strings.Contains(out, "late") || !strings.Contains(out, "did not complete within its 1s timeout and was moved to the background") {
+		t.Fatalf("BASH_DEFAULT_TIMEOUT_MS=700 did not end the wait for sleep 5: %q", out)
 	}
 
 	configure(map[string]any{"env": map[string]any{"CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR": "1"}})

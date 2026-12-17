@@ -256,14 +256,15 @@ func TestShellUserCommandsShareTheWorkingDirectory(t *testing.T) {
 }
 
 // BG-07: by default (Claude Code) a command still running at its timeout
-// moves to the background, while one that starts with sleep is stopped.
-func TestShellTimeoutBackgroundsByDefaultExceptSleep(t *testing.T) {
+// moves to the background; since 2.1.349 (D349-45/46) one that starts
+// with sleep does too.
+func TestShellTimeoutBackgroundsByDefaultSleepToo(t *testing.T) {
 	e := startE1(t, nil)
 	if out := e.shell(map[string]any{"command": "echo begun; sleep 30", "timeout": 300}); !strings.Contains(out, "Command did not complete within its 1s timeout and was moved to the background") {
 		t.Fatalf("default at the timeout: %q", out)
 	}
-	if out := e.shell(map[string]any{"command": "sleep 3; echo late", "timeout": 300}); out != "\nExit code 143\nCommand timed out after 300ms" {
-		t.Fatalf("sleep exempt: %q", out)
+	if out := e.shell(map[string]any{"command": "sleep 3; echo late", "timeout": 300}); strings.Contains(out, "late") || !strings.Contains(out, "Command did not complete within its 1s timeout and was moved to the background") {
+		t.Fatalf("sleep at the timeout: %q", out)
 	}
 }
 
