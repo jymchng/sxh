@@ -16,9 +16,12 @@ package state
 
 import (
 	"encoding/json"
-	"github.com/sxh-io/sxh/internal/ccprompt"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
+
+	"github.com/sxh-io/sxh/internal/ccprompt"
 )
 
 // Turn statuses (daemon strings).
@@ -448,6 +451,45 @@ func (it *Item) Text() string {
 		return ccprompt.UntagPastes(c.Text)
 	}
 	return c.Text
+}
+
+// PromptImage is an image a prompt was sent with: N is the number of
+// its `[Image #N]` chip, Path the file the daemon saved it to ("" when
+// not saved).
+type PromptImage struct {
+	N    int
+	Path string
+}
+
+var promptImageChip = regexp.MustCompile(`\[Image #(\d+)\]`)
+
+// PromptImages returns the images of a user item. The images are in the
+// order of the prompt's `[Image #N]` chips; an image without a chip is
+// numbered by its place.
+func (it *Item) PromptImages() []PromptImage {
+	if it.Type != ItemUser {
+		return nil
+	}
+	var c struct {
+		Text   string `json:"text"`
+		Images []struct {
+			Path string `json:"path"`
+		} `json:"images"`
+	}
+	if json.Unmarshal(it.Content, &c) != nil || len(c.Images) == 0 {
+		return nil
+	}
+	ms := promptImageChip.FindAllStringSubmatch(c.Text, -1)
+	out := make([]PromptImage, len(c.Images))
+	for i, im := range c.Images {
+		out[i] = PromptImage{N: i + 1, Path: im.Path}
+		if i < len(ms) {
+			if v, err := strconv.Atoi(ms[i][1]); err == nil {
+				out[i].N = v
+			}
+		}
+	}
+	return out
 }
 
 // ReasoningText returns a reasoning item's summary text.

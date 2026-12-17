@@ -159,3 +159,19 @@ func TestLinearResumeStartsAtTheLastCompaction(t *testing.T) {
 		t.Fatalf("resume without a compaction printed:\n%s", out.String())
 	}
 }
+
+// COMP-10, A11Y-03: as Claude Code 2.1.351's screen-reader mode (live
+// 2026-12-17), each image of a prompt is read on its own line under it.
+func TestLinearPromptImages(t *testing.T) {
+	s := state.New()
+	s.Load(state.Snapshot{Session: state.SessionInfo{ID: "s"}})
+	var out bytes.Buffer
+	p := New(&out)
+	s.Apply(created(1, state.Item{ID: "i1", TurnID: "t1", Type: state.ItemUser, Content: content(map[string]any{
+		"text": "[Image #1] what is this [Image #2]", "images": []map[string]string{{"media_type": "image/png", "data": "x"}, {"media_type": "image/png", "data": "y"}},
+	})}))
+	p.Sync(s)
+	if want := "you: [Image #1] what is this [Image #2]\n[Image #1]\n[Image #2]\n"; out.String() != want {
+		t.Fatalf("got:\n%q\nwant:\n%q", out.String(), want)
+	}
+}

@@ -2,6 +2,7 @@ package transcript
 
 import (
 	"encoding/json"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -175,7 +176,29 @@ func renderUser(it *state.Item, c RenderCtx) []string {
 		head := sline{tokSpan(o.Theme, theme.Subtle, o.Glyphs.Message+" from "+term.Sanitize(by, term.Inline))}
 		rows = append(fitLines([]sline{head}, c.W), rows...)
 	}
+	rows = append(rows, imageRows(it, c)...)
 	return append(rows, mentionRows(it, c)...)
+}
+
+// imageRows are the rows Claude Code 2.1.351 shows right under a prompt
+// sent with images (live, captures cc-2.1.351/r3-tui): one
+// "  ⎿  [Image #N]" row per image, the connector dim and the chip in
+// the text colour, a link to the file the image was saved to.
+func imageRows(it *state.Item, c RenderCtx) []string {
+	images := it.PromptImages()
+	if len(images) == 0 {
+		return nil
+	}
+	th := c.O.withDefaults().Theme
+	var lines []sline
+	for _, im := range images {
+		chip := span{text: "[Image #" + strconv.Itoa(im.N) + "]", sp: th.Spec(theme.Text)}
+		if c.O.Hyperlinks && strings.HasPrefix(im.Path, "/") {
+			chip.link = linkTarget((&url.URL{Scheme: "file", Path: im.Path}).String())
+		}
+		lines = append(lines, sline{chip}.prefixed(connector(c)...))
+	}
+	return fitLines(lines, c.W)
 }
 
 // mentionRows are the rows Claude Code 2.1.339 shows right under a prompt

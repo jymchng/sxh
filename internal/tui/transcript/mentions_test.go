@@ -73,3 +73,37 @@ func TestPromptIDESelectionRow(t *testing.T) {
 		t.Fatalf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
+
+// COMP-10: a prompt sent with images shows one "⎿  [Image #N]" row per
+// image right under it, before the mention rows, as Claude Code 2.1.351
+// (live 2026-12-17, captures cc-2.1.351/r3-tui), the chip a link to the
+// saved image file when links are on.
+func TestPromptImageRows(t *testing.T) {
+	raw, _ := json.Marshal(map[string]any{
+		"text":     "[Image #2] two [Image #3] end",
+		"images":   []map[string]string{{"media_type": "image/png", "data": "x", "path": "/tmp/sxh-1/p/s/images/2.png"}, {"media_type": "image/png", "data": "y"}},
+		"mentions": []map[string]string{{"type": "file", "path": "a.txt", "detail": "1 line"}},
+	})
+	it := &state.Item{ID: "i1", Type: state.ItemUser, Content: raw}
+	c := RenderCtx{W: 80, O: Options{Theme: theme.Default(), Glyphs: term.Unicode, Hyperlinks: true}}
+	out := renderUser(it, c)
+	var got []string
+	for _, l := range out {
+		got = append(got, strings.TrimRight(term.StripANSI(l), " "))
+	}
+	want := []string{
+		"❯ [Image #2] two [Image #3] end",
+		"  ⎿  [Image #2]",
+		"  ⎿  [Image #3]",
+		"  ⎿  Read a.txt (1 line)",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if !strings.Contains(out[1], "file:///tmp/sxh-1/p/s/images/2.png") {
+		t.Errorf("the chip does not link to the image file: %q", out[1])
+	}
+	if strings.Contains(out[2], "\x1b]8;;file") {
+		t.Errorf("an image without a file has a link: %q", out[2])
+	}
+}
