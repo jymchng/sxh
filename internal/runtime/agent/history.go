@@ -472,13 +472,13 @@ func toProviderDefs(defs []tools.Definition) []providers.ToolDef {
 }
 
 // endsInterrupted reports whether m ends with the record of a refusal
-// that ended the turn.
+// or a stop that ended the turn.
 func endsInterrupted(m providers.Message) bool {
 	if m.Role != providers.RoleTool && m.Role != providers.RoleUser || len(m.Blocks) == 0 {
 		return false
 	}
 	tb, ok := m.Blocks[len(m.Blocks)-1].(providers.TextBlock)
-	return ok && tb.Text == tools.InterruptedForToolUse
+	return ok && (tb.Text == tools.InterruptedForToolUse || tb.Text == tools.InterruptedByUser)
 }
 
 // userBlocks is a user message's content: one text block, or one per

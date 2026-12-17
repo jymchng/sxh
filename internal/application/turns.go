@@ -294,6 +294,11 @@ func (c cmdSubmit) run(ctx context.Context, a *sessionActor) (any, error) {
 // cancelled directly; running ones are stopped through the worker layer
 // and report CANCELLED shortly after.
 func (s *Services) TurnCancel(ctx context.Context, sessionID, turnID string) (*turn.Turn, error) {
+	return s.turnCancel(ctx, sessionID, turnID, nil)
+}
+
+// turnCancel is TurnCancel with the cancel cause of a running turn.
+func (s *Services) turnCancel(ctx context.Context, sessionID, turnID string, cause error) (*turn.Turn, error) {
 	tr, err := s.repos.Turns.GetTx(ctx, s.db.SQL(), turnID)
 	if err != nil || tr.SessionID != sessionID {
 		return nil, ErrNotFound
@@ -301,7 +306,7 @@ func (s *Services) TurnCancel(ctx context.Context, sessionID, turnID string) (*t
 	if tr.Status.Terminal() {
 		return tr, nil
 	}
-	if _, err := s.askActor(ctx, sessionID, msgCancelTurn{TurnID: turnID}); err != nil {
+	if _, err := s.askActor(ctx, sessionID, msgCancelTurn{TurnID: turnID, Cause: cause}); err != nil {
 		return nil, err
 	}
 	return s.repos.Turns.GetTx(ctx, s.db.SQL(), turnID)

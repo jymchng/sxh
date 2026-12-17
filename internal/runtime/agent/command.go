@@ -1,6 +1,10 @@
 package agent
 
-import "strings"
+import (
+	"context"
+	"errors"
+	"strings"
+)
 
 // A command turn runs a custom command, a skill or an MCP prompt the
 // user typed as "/name args" (turn.submit {command}). Claude Code
@@ -36,6 +40,17 @@ const ContextSourceReminder = "reminder"
 // it joins the tool results before it, and the next prompt joins it, as
 // in Claude Code's requests.
 const ContextSourceInterrupt = "interrupt"
+
+// ErrUserInterrupt is the cause of a turn the user stopped (turn.cancel
+// from a client, Esc): the loop then records what the model had written
+// and Claude Code's "[Request interrupted by user]" (or, while a tool
+// ran, the refusal and "[Request interrupted by user for tool use]").
+var ErrUserInterrupt = errors.New("interrupted by the user")
+
+// UserInterrupted reports whether ctx was cancelled by the user's stop.
+func UserInterrupted(ctx context.Context) bool {
+	return ctx.Err() != nil && errors.Is(context.Cause(ctx), ErrUserInterrupt)
+}
 
 // ContextSourceFollowup is the source of the context item carrying a
 // tool result's Followup: it joins the tool results before it.

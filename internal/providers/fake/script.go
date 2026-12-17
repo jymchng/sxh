@@ -500,7 +500,7 @@ func analyze(req providers.Request, defModel string) selection {
 func turnText(m providers.Message) string {
 	var typed []string
 	for _, b := range m.Blocks {
-		if t, ok := b.(providers.TextBlock); ok && !strings.HasPrefix(t.Text, "<system-reminder>") && t.Text != interruptedForToolUse {
+		if t, ok := b.(providers.TextBlock); ok && !strings.HasPrefix(t.Text, "<system-reminder>") && t.Text != interruptedForToolUse && t.Text != interruptedByUser {
 			typed = append(typed, t.Text)
 		}
 	}
@@ -515,7 +515,7 @@ func turnText(m providers.Message) string {
 // ended the turn.
 func holdsPrompt(m providers.Message) bool {
 	for _, b := range m.Blocks {
-		if t, ok := b.(providers.TextBlock); ok && (strings.HasPrefix(t.Text, "<fork-boilerplate>") || t.Text == interruptedForToolUse) {
+		if t, ok := b.(providers.TextBlock); ok && (strings.HasPrefix(t.Text, "<fork-boilerplate>") || t.Text == interruptedForToolUse || t.Text == interruptedByUser) {
 			return true
 		}
 	}
@@ -524,6 +524,9 @@ func holdsPrompt(m providers.Message) bool {
 
 // interruptedForToolUse is tools.InterruptedForToolUse.
 const interruptedForToolUse = "[Request interrupted by user for tool use]\n"
+
+// interruptedByUser is tools.InterruptedByUser.
+const interruptedByUser = "[Request interrupted by user]\n"
 
 func hasText(m providers.Message) bool {
 	for _, b := range m.Blocks {
