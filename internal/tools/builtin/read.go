@@ -220,6 +220,7 @@ func (t *readFile) Execute(ctx context.Context, input json.RawMessage) (tools.Re
 	}
 	r := &reader{t: t, ctx: ctx, a: a, abs: abs, statePath: statePath, shown: t.ws.DisplayPath(abs)}
 	res, err := r.read(st)
+	r.undoIfStopped()
 	if err == nil && !res.IsError {
 		res.Real = statePath
 	}
@@ -336,6 +337,10 @@ type reader struct {
 	abs       string // the path opened
 	statePath string // the symlink-free path of the read state
 	shown     string // the path as messages show it
+
+	// What record replaced, so that a stopped call can put it back.
+	recorded, hadPrev bool
+	prev              fileRead
 }
 
 func (r *reader) fail(msg string) (tools.Result, error) {
@@ -343,10 +348,38 @@ func (r *reader) fail(msg string) (tools.Result, error) {
 }
 
 // record remembers what the session saw of the file (filestate.go).
+// A call stopped while it reads records nothing: the model never sees
+// the content, so the write guard must not count the file as read
+// (Claude Code 2.1.348: "Fixed Claude being able to overwrite a notebook
+// that it hadn't seen, or any file on older models, after you stopped it
+// while it was reading that file").
 func (r *reader) record(data []byte, offset, limit int, partial bool) {
+	if r.ctx.Err() != nil {
+		return
+	}
 	if cc, _ := tools.CallFrom(r.ctx); cc.SessionID != "" && r.statePath != "" {
+		withSessionFiles(cc.SessionID, func(s *sessionFiles) {
+			r.prev, r.hadPrev = s.reads[r.statePath]
+		})
+		r.recorded = true
 		recordReadAs(cc.SessionID, r.statePath, data, offset, limit, partial, true)
 	}
+}
+
+// undoIfStopped puts back the read state record replaced when the call
+// was stopped before its result could reach the model.
+func (r *reader) undoIfStopped() {
+	if !r.recorded || r.ctx.Err() == nil {
+		return
+	}
+	cc, _ := tools.CallFrom(r.ctx)
+	withSessionFiles(cc.SessionID, func(s *sessionFiles) {
+		if r.hadPrev {
+			s.reads[r.statePath] = r.prev
+		} else {
+			s.unset(r.statePath)
+		}
+	})
 }
 
 // limits are the text limits of the call (raised by allow_large).
