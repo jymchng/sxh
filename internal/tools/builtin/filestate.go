@@ -82,6 +82,12 @@ type fileRead struct {
 	// only what Write, Edit or `cat` left is watched (live 2.1.346,
 	// capture cc-2.1.346/changed-files).
 	fromRead bool
+	// loaded: the session did not read the file with a tool; its text
+	// was loaded into the context (a MEMORY.md index of the automatic
+	// memory, Claude Code 2.1.347, D347-20). Write refuses it once it
+	// changed on disk (errLoadedChanged); Edit applies to it as to a
+	// file never read; the changed-files note does not watch it.
+	loaded bool
 }
 
 // fileStateKeepBytes is the largest text an entry keeps (Claude Code's
@@ -99,7 +105,7 @@ func newFileRead(t string, mtime int64) fileRead {
 
 // watched reports whether the changed-files check looks at the entry:
 // not a Read, and not a partial view.
-func (r *fileRead) watched() bool { return !r.fromRead && !r.partial }
+func (r *fileRead) watched() bool { return !r.fromRead && !r.partial && !r.loaded }
 
 // full reports whether the read showed the whole file (Claude Code KG:
 // no offset past the first line, not partial, and no limit or fewer
@@ -279,6 +285,29 @@ func NoteFileWritten(sessionID, path string, data []byte) {
 	recordRead(sessionID, path, data, 0, 0, false)
 }
 
+// NoteFileLoaded records that the text of the file at path (symlink-free,
+// absolute) was loaded into the session's context without a tool (the
+// automatic memory's MEMORY.md index): data is the file's text as read
+// for it, whole when the context holds all of it. A read through a tool
+// is kept: it says more.
+func NoteFileLoaded(sessionID, path string, data []byte, whole bool) {
+	if sessionID == "" || path == "" {
+		return
+	}
+	st, err := os.Stat(path)
+	if err != nil || !st.Mode().IsRegular() {
+		return
+	}
+	r := newFileRead(normText(data), mtimeMillis(st.ModTime()))
+	r.loaded, r.partial = true, !whole
+	withSessionFiles(sessionID, func(s *sessionFiles) {
+		if old, ok := s.get(path); ok && !old.loaded {
+			return
+		}
+		s.set(path, r)
+	})
+}
+
 // lastRead returns the session's last read of the file at path.
 func lastRead(sessionID, path string) (fileRead, bool) {
 	var r fileRead
@@ -308,6 +337,10 @@ func ForgetFileReads(sessionID string) {
 const (
 	errNotRead           = "File has not been read yet. Read it first before writing to it."
 	errModifiedSinceRead = "File has been modified since read, either by the user or by a linter. Read it again before attempting to write it."
+	// errLoadedChanged refuses a Write of a file loaded into the
+	// context (fileRead.loaded) that changed since: Claude Code 2.1.351
+	// (live, D347-20) answers it without the <tool_use_error> tags.
+	errLoadedChanged = "File content has changed since it was last read. This commonly happens when a linter or formatter run via Bash rewrites the file. Call Read on this file to refresh, then retry the edit."
 	// noteStaleRecovered ends an Edit result when the file had
 	// changed since it was read but the edit applied cleanly.
 	noteStaleRecovered = " (note: the file had been modified on disk since you last read it \u2014 the edit applied cleanly, but the file contains other changes not in your context. Read it before edits that depend on surrounding content.)"

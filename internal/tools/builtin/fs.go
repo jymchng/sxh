@@ -13,7 +13,12 @@ import (
 )
 
 // writeFile writes a file atomically.
-type writeFile struct{ ws *workspace.Workspace }
+type writeFile struct {
+	ws *workspace.Workspace
+	// memoryFile reports a file of the session's memory directories
+	// (SetMemoryFiles); nil: none.
+	memoryFile func(ctx context.Context, sessionID, path string) bool
+}
 
 func (t *writeFile) Definition() tools.Definition {
 	return tools.Definition{
@@ -49,7 +54,25 @@ func (t *writeFile) Validate(ctx context.Context, input json.RawMessage) string 
 	if err != nil || a.Path == "" {
 		return "" // Execute reports bad input
 	}
-	return t.refusal(ctx, t.ws.Locate(a.Path), a.Path)
+	if msg := t.refusal(ctx, t.ws.Locate(a.Path), a.Path); msg != errLoadedChanged {
+		return msg
+	}
+	return "" // Execute refuses it, without the tags (as Claude Code)
+}
+
+// SetMemoryFiles installs the lookup of a session's memory files on
+// reg's Write: Claude Code 2.1.347 (D347-20) refuses to overwrite a
+// memory file the session never read, where another file is written
+// without a read.
+func SetMemoryFiles(reg *tools.Registry, fn func(ctx context.Context, sessionID, path string) bool) {
+	if reg == nil {
+		return
+	}
+	if t, err := reg.Get("Write"); err == nil {
+		if wf, ok := t.(*writeFile); ok {
+			wf.memoryFile = fn
+		}
+	}
 }
 
 // refusal applies Claude Code 2.1.341's Write rules to the file at loc
@@ -71,8 +94,19 @@ func (t *writeFile) refusal(ctx context.Context, loc workspace.Location, shown s
 		return ""
 	}
 	r, ok := lastRead(cc.SessionID, loc.Real)
+	if !ok && t.memoryFile != nil && t.memoryFile(ctx, cc.SessionID, loc.Real) {
+		// Claude Code 2.1.347: a memory file is not overwritten unread.
+		return errNotRead
+	}
 	if !ok || r.unseen || r.shell {
 		return ""
+	}
+	if r.loaded && !r.partial && mtimeMillis(st.ModTime()) > r.mtime {
+		if cur, err := os.ReadFile(loc.Real); err == nil && r.sameText(cur) {
+			return ""
+		}
+		// Lines another session added to MEMORY.md since it was loaded.
+		return errLoadedChanged
 	}
 	if r.partial {
 		// A Read cut at the token cap (a partial view): Claude Code
@@ -139,6 +173,11 @@ const (
 	// the model's context.
 	noteStateCurrent = " (file state is current in your context \u2014 no need to Read it back)"
 )
+
+// NoteStateCurrent is the note that ends a successful Write: the daemon
+// takes it off when it changes the file after the write (a memory file's
+// frontmatter stamp), as Claude Code 2.1.351 does (live, D347-20).
+const NoteStateCurrent = noteStateCurrent
 
 // editFile performs exact string replacement inside a file.
 type editFile struct{ ws *workspace.Workspace }
@@ -264,6 +303,9 @@ func (t *editFile) plan(ctx context.Context, loc workspace.Location, a editArgs)
 			switch {
 			case r.shell:
 				p.current = true
+			case r.loaded:
+				// Loaded into the context, not read: edited as a file
+				// never read (Claude Code 2.1.351, live, D347-20).
 			case r.unseen:
 				p.current = bumped
 			case bumped && !(r.full() && r.sameText(data)):

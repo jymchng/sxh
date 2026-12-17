@@ -1513,6 +1513,7 @@ func (m *workspaceModule) autoMemoryText(ctx context.Context, info agent.TurnInf
 	var files []ccprompt.InstructionFile
 	for _, idx := range m.storeForSession(ctx, info.SessionID, info.WorkspacePath).Indexes() {
 		files = append(files, ccprompt.InstructionFile{Path: idx.Path, Kind: ccprompt.InstructionsAutoMem, Content: idx.Content})
+		noteIndexLoaded(info.SessionID, idx)
 	}
 	return ccprompt.AutoMemory(files)
 }

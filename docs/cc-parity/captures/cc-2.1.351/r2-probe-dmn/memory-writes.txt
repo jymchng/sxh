@@ -1,0 +1,79 @@
+# D347-20: Write and Edit of memory files, claude 2.1.351 -p vs sxh -p (stub replies, 2026-12-17)
+# CC memory dir: <config>/projects/<ws>/memory ; sxh: ~/.sxh/projects/<ws>/memory
+== o-runA.jsonl
+call ta1 Write {"file_path": "/home/user/.claude/projects/-work-project/memory/MEMORY.md", "content": "- [old](old.md) \u2014 rewritten A\n"}
+result ta1 is_error=None The file /home/user/.claude/projects/-work-project/memory/MEMORY.md has been updated successfully. (file state is current in your context — no need to Read it back)
+== o-runB.jsonl
+call tb1 Bash {"command": "echo '- [other](other.md) \u2014 from another session' >> /home/user/.claude/projects/-work-project/memory/MEMORY.md", "description": "append"}
+result tb1 is_error=False (Bash completed with no output)
+call tb2 Write {"file_path": "/home/user/.claude/projects/-work-project/memory/MEMORY.md", "content": "- [old](old.md) \u2014 rewritten B\n"}
+result tb2 is_error=True File content has changed since it was last read. This commonly happens when a linter or formatter run via Bash rewrites the file. Call Read on this file to refresh, then retry the edit.
+== o-runC.jsonl
+call tc1 Read {"file_path": "/work/project/plain.txt"}
+result tc1 is_error=None 1	plain old 2	
+call tc2 Bash {"command": "echo changed >> /work/project/plain.txt", "description": "append"}
+result tc2 is_error=False (Bash completed with no output)
+call tc3 Write {"file_path": "/work/project/plain.txt", "content": "rewritten C\n"}
+result tc3 is_error=True <tool_use_error>File has been modified since read, either by the user or by a linter. Read it again before attempting to write it.</tool_use_error>
+== o-runD.jsonl
+call td1 Bash {"command": "echo '- extra rule' >> /work/project/CLAUDE.md", "description": "append"}
+result td1 is_error=False (Bash completed with no output)
+call td2 Write {"file_path": "/work/project/CLAUDE.md", "content": "rewritten D\n"}
+result td2 is_error=None The file /work/project/CLAUDE.md has been updated successfully. (file state is current in your context — no need to Read it back)
+== o-runE.jsonl
+call te1 Edit {"replace_all": false, "file_path": "/home/user/.claude/projects/-work-project/memory/old.md", "old_string": "OLD MEMORY BODY", "new_string": "EDITED BODY"}
+result te1 is_error=None The file /home/user/.claude/projects/-work-project/memory/old.md has been updated successfully.
+== o-runF.jsonl
+call tf1 Bash {"command": "echo '- [other](other.md) \u2014 from another session' >> /home/user/.claude/projects/-work-project/memory/MEMORY.md", "description": "append"}
+result tf1 is_error=False (Bash completed with no output)
+call tf2 Edit {"replace_all": false, "file_path": "/home/user/.claude/projects/-work-project/memory/MEMORY.md", "old_string": "- [old](old.md) \u2014 old memory", "new_string": "- [old](
+result tf2 is_error=None The file /home/user/.claude/projects/-work-project/memory/MEMORY.md has been updated successfully.
+== o-runG.jsonl
+call tg1 Write {"file_path": "/home/user/.claude/projects/-work-project/memory/brandnew.md", "content": "---\nname: brandnew\ndescription: x\ntype: user\n---\nfresh\n"}
+result tg1 is_error=None File created successfully at: /home/user/.claude/projects/-work-project/memory/brandnew.md
+== o-new.jsonl
+call tn1 Write {"file_path": "/work/project/newfile.txt", "content": "new\n"}
+result tn1 is_error=None File created successfully at: /work/project/newfile.txt (file state is current in your context — no need to Read it back)
+== so-runA.jsonl
+call ta1 Write {"file_path": "/home/user/.sxh/projects/-work-project/memory/MEMORY.md", "content": "- [old](old.md) \u2014 rewritten A\n"}
+result ta1 is_error=None The file /home/user/.sxh/projects/-work-project/memory/MEMORY.md has been updated successfully. (file state is current in your context — no need to Read it back)
+== so-runB.jsonl
+call tb1 Bash {"command": "echo '- [other](other.md) \u2014 from another session' >> /home/user/.sxh/projects/-work-project/memory/MEMORY.md", "description": "append"}
+result tb1 is_error=True sxh requested permissions to edit /home/user/.sxh/projects/-work-project/memory/MEMORY.md which is a sensitive file.
+call tb2 Write {"file_path": "/home/user/.sxh/projects/-work-project/memory/MEMORY.md", "content": "- [old](old.md) \u2014 rewritten B\n"}
+result tb2 is_error=None The file /home/user/.sxh/projects/-work-project/memory/MEMORY.md has been updated successfully. (file state is current in your context — no need to Read it back)
+== so-runB2.jsonl
+call tb2 Write {"file_path": "/home/user/.sxh/projects/-work-project/memory/MEMORY.md", "content": "- [old](old.md) \u2014 rewritten B\n"}
+result tb2 is_error=True File content has changed since it was last read. This commonly happens when a linter or formatter run via Bash rewrites the file. Call Read on this file to refresh, then retry the edit.
+== so-runE.jsonl
+call te1 Edit {"file_path": "/home/user/.sxh/projects/-work-project/memory/old.md", "new_string": "EDITED BODY", "old_string": "OLD MEMORY BODY", "replace_all": false}
+result te1 is_error=None The file /home/user/.sxh/projects/-work-project/memory/old.md has been updated successfully.
+== so-runF.jsonl
+call tf1 Bash {"command": "echo '- [other](other.md) \u2014 from another session' >> /home/user/.sxh/projects/-work-project/memory/MEMORY.md", "description": "append"}
+result tf1 is_error=True sxh requested permissions to edit /home/user/.sxh/projects/-work-project/memory/MEMORY.md which is a sensitive file.
+call tf2 Edit {"file_path": "/home/user/.sxh/projects/-work-project/memory/MEMORY.md", "new_string": "- [old](old.md) \u2014 edited F", "old_string": "- [old](old.md) \u2014 old memory"
+result tf2 is_error=None The file /home/user/.sxh/projects/-work-project/memory/MEMORY.md has been updated successfully.
+== so-runG.jsonl
+call tg1 Write {"file_path": "/home/user/.sxh/projects/-work-project/memory/brandnew.md", "content": "---\nname: brandnew\ndescription: x\ntype: user\n---\nfresh\n"}
+result tg1 is_error=None File created successfully at: /home/user/.sxh/projects/-work-project/memory/brandnew.md
+== so-runW.jsonl
+call tw1 Write {"file_path": "/home/user/.sxh/projects/-work-project/memory/old.md", "content": "---\nname: old\ndescription: new\ntype: user\n---\nNEW BODY\n"}
+call tw2 Write {"file_path": "/work/project/plain.txt", "content": "plain new\n"}
+result tw1 is_error=True <tool_use_error>File has not been read yet. Read it first before writing to it.</tool_use_error>
+result tw2 is_error=None The file /work/project/plain.txt has been updated successfully. (file state is current in your context — no need to Read it back)
+call te1 Edit {"file_path": "/home/user/.sxh/projects/-work-project/memory/MEMORY.md", "new_string": "- [old](old.md) \u2014 edited", "old_string": "- [old](old.md) \u2014 old memory", 
+result te1 is_error=None The file /home/user/.sxh/projects/-work-project/memory/MEMORY.md has been updated successfully.
+== out.jsonl (claude: unread memory, plain file, MEMORY.md Edit)
+call tw1 Write {"file_path": "/home/user/.claude/projects/-work-project/memory/old.md", "content": "---\nname: old\ndescription: new\ntype: user\n---\nNEW BODY\n"}
+call tw2 Write {"file_path": "/work/project/plain.txt", "content": "plain new\n"}
+result tw1 is_error=True <tool_use_error>File has not been read yet. Read it first before writing to it.</tool_use_error>
+result tw2 is_error=None The file /work/project/plain.txt has been updated successfully. (file state is current in your context — no need to Read it back)
+call te1 Edit {"replace_all": false, "file_path": "/home/user/.claude/projects/-work-project/memory/MEMORY.md", "old_string": "- [old](old.md) \u2014 old memory", "new_string": "- [old](
+result te1 is_error=None The file /home/user/.claude/projects/-work-project/memory/MEMORY.md has been updated successfully.
+== sout.jsonl (sxh before the fix: same script)
+call tw1 Write {"file_path": "/home/user/.sxh/projects/-work-project/memory/old.md", "content": "---\nname: old\ndescription: new\ntype: user\n---\nNEW BODY\n"}
+call tw2 Write {"file_path": "/work/project/plain.txt", "content": "plain new\n"}
+result tw1 is_error=None The file /home/user/.sxh/projects/-work-project/memory/old.md has been updated successfully. (file state is current in your context — no need to Read it back)
+result tw2 is_error=None The file /work/project/plain.txt has been updated successfully. (file state is current in your context — no need to Read it back)
+call te1 Edit {"file_path": "/home/user/.sxh/projects/-work-project/memory/MEMORY.md", "new_string": "- [old](old.md) \u2014 edited", "old_string": "- [old](old.md) \u2014 old memory", 
+result te1 is_error=None The file /home/user/.sxh/projects/-work-project/memory/MEMORY.md has been updated successfully.
