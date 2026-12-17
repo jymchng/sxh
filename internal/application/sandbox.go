@@ -298,6 +298,20 @@ func (m *shellModule) sandboxCall(ctx context.Context, req tools.CheckRequest) p
 		return permissions.SandboxCall{Sandboxed: true, AutoAllow: cfg.AutoAllow}
 	case sbEscape:
 		return permissions.SandboxCall{Escape: true}
+	case sbExcluded:
+		// Claude Code 2.1.349: a command that sets a variable asks
+		// before it runs outside the sandbox (and is refused where
+		// nobody can answer) when the shell reads a startup file like
+		// .zshenv for every command.
+		if permissions.SetsVariable(in.Command) {
+			lookup := m.s.SessionEnvLookup(ctx, req.SessionID)
+			if lookup == nil {
+				lookup = os.LookupEnv
+			}
+			if f := m.shell.EveryCommandStartupFile(lookup); f != "" {
+				return permissions.SandboxCall{Escape: true, Reason: "sets a variable and runs outside the sandbox, and the shell reads " + f + " for every command"}
+			}
+		}
 	}
 	return permissions.SandboxCall{}
 }
