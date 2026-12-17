@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.1.100 — 2026-12-17 — Claude Code 2.1.351 parity, second part
+
+The rest of the Claude Code 2.1.347–2.1.351 changes (OWN-076; rows in docs/cc-parity/diff-2.1.346-2.1.351.md).
+- **Requests and prompts:** the cyber-verification beta to api.anthropic.com in 2.1.351's place; the title request retried after a turn when the answer was unusable (at most 3, prompts of 10+ characters); Claude Code's auto-mode notice ("While auto mode is active:", "## Exited Auto Mode"); MEMORY.md in its own quoted block; "Tool loaded." after ToolSearch; a 403 naming a beta drops it and retries once; up to 64 subagents at once (32 with ≤ 4 GiB of memory); NotebookEdit, Read (UTF-16LE), ScheduleWakeup and permission texts; the auto-mode classifier labels user messages, answers and approvals as `user`.
+- **Behaviour:** a long `sleep` runs and moves to the background at its timeout or on a new message; a manual `/compact` no longer tells the model to continue without asking; `$1`/`$2` skill placeholders; piped `!` lines in `-p`; hook `attachments`; `/code-review` second look, filter, mistyped flags and stack targets; rewind stops the subagents of removed messages and `--rewind-files` exits 1 when nothing was restored; a marketplace update keeps a clone with local changes in `plugins/.trash`; plugins in your own `enabledPlugins` load in place; `CLAUDE_CODE_WEB_SEARCH_MODEL`; config restore from backup in `-p`; `sxh mcp list --json`; a server whose tool list fails stays connected.
+- **Screens:** the trust dialog's warning and "No, exit" default; gray and light theme colours; keyboard selection (Shift+Left at an empty prompt; Ctrl+] opens the link under the cursor, otherwise the latest artifact as before); a stalled turn shown by the spinner's colour only (owner decision); the rewind confirm layout and backup-failure texts; pasted lines in question answers.
+- **New, layout inferred from Claude Code's texts (not captured):** an after-turn card for a command auto mode blocked (Ctrl+X O allow once, Ctrl+X Y always allow in this project); a sandbox network card after the turn instead of a question mid-command (feature `sandbox_network_card`, `sandbox.network.allow`); an MCP sign-in prompt when a tool call needs one (feature `mcp_sign_in_prompt`).
+- **Fixes:** Monitor hooks belong to each daemon (in tests, stale hooks of stopped daemons ran); a plugin's pane or status could be lost at launch (the plugin list is read once the event stream is live).
+
 ## v0.1.99 — 2026-12-17 — Performance overhaul, phase 3; Claude Code 2.1.351 parity, first part
 
 Phase 3 of the overhaul (OWN-075, OWN-076) and the first fixes from the Claude Code 2.1.351 comparison. Numbers in docs/perf/results/phase3-*.md.

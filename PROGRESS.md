@@ -4,6 +4,13 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-17 — v0.1.99 released; Claude Code 2.1.351 parity merged (v0.1.100)
+
+- v0.1.99 released (ci 50044328947, release 50046057533, 10 assets) after v099fix: Monitor hooks per daemon (TestSQLCountGuard), mods.list read after the stream is live (TestModsSamplesPane). Overhaul OWN-070 closed (phases 0–3, v0.1.96–v0.1.99).
+- Merged into dev: cc351-wire, cc351-behav (+ print-mode /compact text fix), cc351-tui (+ server tests updated to 2.1.349's sleep). Tests of every changed package and the scenarios of each stream pass locally (pty; tmux by the agents).
+- Owner decisions: cyber beta sent; title request repeated; Claude Code's auto-mode notice; trust dialog copied; Ctrl+] as Claude Code; stall by colour only (A11Y-04 exception); after-turn cards and MCP sign-in built from the bundle.
+- Open: 22 gaps, 12 partial, 37 unchecked rows of 2.1.347–2.1.351; side-by-side re-run after v0.1.100.
+
 ## 2026-12-17 — OWN-075/076: phase 3 merged; Claude Code 2.1.351 parity started (v0.1.99)
 
 - v0.1.98 released (phase 2) after three ci fixes at their cause: stophang (handover listener made blocking; bounded stop), sqlhook (marker rounds counted apart, budget 10 → 7; race hook budget 250 µs per owner), plus histslash on dev.
