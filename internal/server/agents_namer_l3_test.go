@@ -22,7 +22,7 @@ import (
 func titleRequests(reqs []providers.Request) []providers.Request {
 	var out []providers.Request
 	for _, r := range reqs {
-		if r.System == ccprompt.SessionTitleSystem {
+		if strings.HasSuffix(r.System, ccprompt.SessionTitleSystem) {
 			out = append(out, r)
 		}
 	}

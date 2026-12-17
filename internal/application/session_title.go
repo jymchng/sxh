@@ -185,8 +185,13 @@ func (m *AgentsModule) requestTitle(ctx context.Context, sess *session.Session, 
 	if snap := m.s.sessionSettings(ctx, sess.ID, sess.WorkspacePath); snap != nil {
 		lang = snap.Language()
 	}
+	// Claude Code 2.1.351 opens the title request's system with its
+	// identity line, a block of its own (parity harness plain.tui).
+	// Other providers get the two as one text, a line apart.
+	blocks := []providers.SystemBlock{{Text: ccprompt.IdentityInteractive, Kind: providers.SystemIdentity}, {Text: "\n", Kind: providers.SystemGap}, {Text: ccprompt.SessionTitleSystem}}
 	req := providers.Request{
-		System:       ccprompt.SessionTitleSystem,
+		System:       providers.JoinSystem(blocks),
+		SystemBlocks: blocks,
 		Messages:     []providers.Message{{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: ccprompt.SessionTitleUser(content, lang)}}}},
 		OutputSchema: json.RawMessage(ccprompt.SessionTitleSchema),
 		Thinking:     providers.ThinkingDisabled,
