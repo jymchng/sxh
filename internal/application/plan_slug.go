@@ -82,7 +82,9 @@ func (s *Services) PlanFileName(ctx context.Context, sessionID, dir, seed string
 			root = p
 		}
 		if root.ParentSessionID == "" {
-			return s.planSlugOf(ctx, root, dir, "") + "-agent-" + sessionID
+			if slug := s.planSlugOf(ctx, root, dir, ""); slug != "" {
+				return slug + "-agent-" + sessionID
+			}
 		}
 		return sessionID
 	}
@@ -105,7 +107,15 @@ func (s *Services) planSlugOf(ctx context.Context, sess *session.Session, dir, s
 		slug = sess.ID // a plan file from before the slugs
 	} else {
 		if seed == "" {
-			seed = s.latestPrompt(ctx, sess.ID)
+			var asked bool
+			seed, asked = s.latestPrompt(ctx, sess.ID)
+			if !asked {
+				// No prompt yet (a client asking for the plan file of a
+				// session started in plan mode): Claude Code draws the
+				// slug with the first prompt that plans, so nothing is
+				// drawn or kept before it.
+				return ""
+			}
 		}
 		for i := 0; i < planSlugTries; i++ {
 			slug = NewPlanSlug(seed)
@@ -128,16 +138,17 @@ func (s *Services) planSlugOf(ctx context.Context, sess *session.Session, dir, s
 }
 
 // latestPrompt is the input of the session's latest user turn: the
-// prompt that is planning (Claude Code's planSlugSeed).
-func (s *Services) latestPrompt(ctx context.Context, sessionID string) string {
+// prompt that is planning (Claude Code's planSlugSeed); ok is false when
+// the session has no user turn yet.
+func (s *Services) latestPrompt(ctx context.Context, sessionID string) (prompt string, ok bool) {
 	turns, err := s.TurnList(ctx, sessionID, 8)
 	if err != nil {
-		return ""
+		return "", false
 	}
 	for _, t := range turns {
 		if src := t.Metadata["source"]; src == "" || src == SourceUser {
-			return t.Input
+			return t.Input, true
 		}
 	}
-	return ""
+	return "", false
 }
