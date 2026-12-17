@@ -3,6 +3,12 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-17 — TUI hook-cost budget (v0.1.98 ci)
+
+**Owner:** "Can increase its 50 microseconds budget. I am okay as long as sxh is faster than before."
+
+**Answer:** Understood. The hook-cost guard (TestHookCost, PERF-TUI-15) gets a budget based on the measured values with a margin, and the fix shows that the hook is still faster than before the overhaul (v0.1.96). What made it grow since v0.1.97 is still identified and reported. The other two v0.1.98 failures (the daemon ignoring SIGTERM, SQL write transactions per tool call 11.2 against 10) are fixed at their cause.
+
 ## 2026-12-17 — Where are we on Claude Code parity?
 
 **Owner:** "where are we on claude code parity?"
