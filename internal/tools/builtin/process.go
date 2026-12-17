@@ -272,7 +272,7 @@ func backgroundedText(bg *BackgroundProcess, soFar string) string {
 		if lt := backgroundLimitText(bg.Limit, bg.ForMessage); lt != "" {
 			msg += " " + lt
 		}
-		msg += " It is running now: do not start a second copy while it runs. If it is no longer needed, stop it with TaskStop."
+		msg += " It is running now: do not start a second copy while it runs."
 		if bg.Auto && strings.TrimSpace(soFar) == "" {
 			msg += " No output had been read from it when it was moved. A program that buffers its output, or a pipe into one such as tail, can keep the output file empty until the command finishes."
 		}

@@ -557,7 +557,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	layoutTools := req.Tools
 	var undoDefer *deferUndo
 	if a.deferWire(req) {
-		layoutTools, undoDefer = applyDeferWire(&body, req, toolNames)
+		layoutTools, undoDefer = applyDeferWire(&body, req, toolNames, marked)
 	}
 	layout := a.systemLayout(firstParty, layoutTools)
 	applyPromptCache(&body, req, marked, layout)
@@ -594,7 +594,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 			head = slices.DeleteFunc(head, func(b string) bool { return b == betaThinkingTokenCount })
 		}
 		names := append(head, cacheBetas(req.Cache, f)...)
-		names = append(append(names, req.Betas...), tail...)
+		names = append(append(append(names, req.Betas...), tail...), lastBetas(f)...)
 		resp, err := providers.SendWithKey(ctx, hopts, a.key, apiKey, func(apiKey string) (*http.Request, error) {
 			httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+messagesPath, bytes.NewReader(payload))
 			if err != nil {

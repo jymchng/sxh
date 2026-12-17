@@ -88,6 +88,8 @@ type loadedNotebook struct {
 	nb    any
 	cells []*jsonObject
 	index int
+	// positional: the cell was named by its position ("cell-N").
+	positional bool
 }
 
 // check applies Claude Code's rules in its order: the file must be a
@@ -141,7 +143,47 @@ func (t *notebookEdit) check(ctx context.Context, loc workspace.Location, a note
 	if msg != "" {
 		return ln, msg
 	}
-	return loadedNotebook{raw: raw, nb: nb, cells: cells, index: idx}, ""
+	positional := positionalCell(cells, a.CellID)
+	if cc, _ := tools.CallFrom(ctx); cc.SessionID != "" && positional {
+		if r, ok := lastRead(cc.SessionID, loc.Real); ok && r.renumbered {
+			return ln, fmt.Sprintf(errNotebookRenumbered, a.CellID)
+		}
+	}
+	return loadedNotebook{raw: raw, nb: nb, cells: cells, index: idx, positional: positional}, ""
+}
+
+// errNotebookRenumbered is Claude Code 2.1.347's refusal of an edit by
+// a positional cell id ("cell-N", a notebook without ids) after an
+// insert or delete since the notebook was last read (D347-21).
+const errNotebookRenumbered = "The notebook was not changed by this call: it has changed since you last read it, so %s may now be another cell. Read the notebook again, then edit it in your next reply with the current cell IDs. To edit several cells in one reply, start with the last one."
+
+// noteRenumbered follows the result of an insert or delete that gave
+// the later cells of a notebook without ids new positional ids (Claude
+// Code 2.1.347, D347-21).
+const noteRenumbered = " (the cells after it have new IDs: read the notebook again before you edit one of them)"
+
+// positionalCell reports a cell id that names a cell by its position
+// ("cell-N"), no cell having it as its id.
+func positionalCell(cells []*jsonObject, id string) bool {
+	if !strings.HasPrefix(id, "cell-") {
+		return false
+	}
+	for _, c := range cells {
+		if strField(c, "id") == id {
+			return false
+		}
+	}
+	return true
+}
+
+// noCellIDs reports a notebook whose cells have no ids.
+func noCellIDs(cells []*jsonObject) bool {
+	for _, c := range cells {
+		if strField(c, "id") != "" {
+			return false
+		}
+	}
+	return true
 }
 
 // notTextKind is why a file's bytes are not plain UTF-8 text, as
@@ -259,7 +301,25 @@ func (t *notebookEdit) Execute(ctx context.Context, input json.RawMessage) (tool
 		return fail(err.Error())
 	}
 	cc, _ := tools.CallFrom(ctx)
+	// Positional ids move when a cell of a notebook without ids is
+	// inserted or deleted with cells after it.
+	renumbered := false
+	switch a.EditMode {
+	case "insert":
+		renumbered = newID == "" && ln.index < len(cellsAny)-1
+	case "delete":
+		renumbered = ln.positional && ln.index < len(cellsAny) && noCellIDs(ln.cells)
+	}
+	prev, _ := lastRead(cc.SessionID, loc.Real)
 	recordRead(cc.SessionID, loc.Real, []byte(text), 0, 0, false)
+	if renumbered || prev.renumbered {
+		withSessionFiles(cc.SessionID, func(s *sessionFiles) {
+			if r, ok := s.get(loc.Real); ok {
+				r.renumbered = true
+				s.set(loc.Real, r)
+			}
+		})
+	}
 
 	var out string
 	switch a.EditMode {
@@ -273,6 +333,9 @@ func (t *notebookEdit) Execute(ctx context.Context, input json.RawMessage) (tool
 		out = "Deleted cell " + a.CellID
 	default:
 		out = fmt.Sprintf("Updated cell %s with %s", a.CellID, *a.NewSource)
+	}
+	if renumbered {
+		out += noteRenumbered
 	}
 	cellType := a.CellType
 	if a.EditMode == "delete" {

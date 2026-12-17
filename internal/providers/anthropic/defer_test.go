@@ -89,6 +89,27 @@ Not found: nope`
 	if !strings.Contains(got[0].beta, betaAdvancedToolUse) {
 		t.Fatalf("beta %q", got[0].beta)
 	}
+	// W-11: "Tool loaded." follows the result in the same user message.
+	lastContent := func(b map[string]any) string {
+		msgs := b["messages"].([]any)
+		raw, _ := json.Marshal(msgs[len(msgs)-1].(map[string]any)["content"].([]any)[1:])
+		return string(raw)
+	}
+	if g := lastContent(got[0].body); g != `[{"text":"Tool loaded.","type":"text"}]` {
+		t.Fatalf("after the ToolSearch result: %s", g)
+	}
+	// With the cache on, the breakpoint is on "Tool loaded.", not on the
+	// result (captures/cc-2.1.351/requests/p-toolsearch-2.1.351.json).
+	cached := req
+	cached.Cache = providers.PromptCache{On: true}
+	got = nil
+	if err := drain(t, a, cached); err != nil {
+		t.Fatal(err)
+	}
+	if g := lastContent(got[0].body); g != `[{"cache_control":{"type":"ephemeral"},"text":"Tool loaded.","type":"text"}]` {
+		t.Fatalf("cache breakpoint after the ToolSearch result: %s", g)
+	}
+	got = got[:1]
 
 	// Without ToolSearch (nothing deferred), or with experimental betas
 	// off: sxh's shape.
@@ -124,6 +145,10 @@ Not found: nope`
 	for _, s := range got[1:] {
 		if g := strings.Join(names(s.body), ","); g != "Bash,ToolSearch,mcp__demo__echo,Write" || strings.Contains(s.beta, betaAdvancedToolUse) {
 			t.Fatalf("after refusal: tools %s beta %q", g, s.beta)
+		}
+		msgs := s.body["messages"].([]any)
+		if n := len(msgs[len(msgs)-1].(map[string]any)["content"].([]any)); n != 1 {
+			t.Fatalf("after refusal: %d blocks in the result message, want 1 (no \"Tool loaded.\")", n)
 		}
 	}
 }

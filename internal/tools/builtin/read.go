@@ -604,6 +604,18 @@ func readLines(src io.Reader, start, limit int, maxSelected int64) (textFile, er
 		}
 		return selectLines(&tf, decodeUTF16LE(data[2:]), start, limit, maxSelected)
 	}
+	if !utf32le && looksUTF16LE(head) {
+		// UTF-16LE without a byte-order mark: decoded, with the note on
+		// NUL bytes (Claude Code 2.1.348, D348-42; probe of 2.1.351:
+		// text whose characters are ASCII or Latin-1, every second byte
+		// NUL; UTF-16BE and other UTF-16 stay undecoded).
+		data, err := io.ReadAll(br)
+		if err != nil {
+			return tf, err
+		}
+		tf.notText = "nul"
+		return selectLines(&tf, decodeUTF16LE(data), start, limit, maxSelected)
+	}
 	switch {
 	case utf32le:
 		tf.notText = "utf32le"
@@ -677,6 +689,26 @@ func selectLines(tf *textFile, s string, start, limit int, maxSelected int64) (t
 	return *tf, nil
 }
 
+// looksUTF16LE reports text in UTF-16LE without a byte-order mark: an
+// even number of bytes (in the head read) whose odd bytes are nearly
+// all NUL and whose even bytes nearly never are.
+func looksUTF16LE(head []byte) bool {
+	pairs := len(head) / 2
+	if pairs == 0 || (head[0] == 0xFF && len(head) > 1 && head[1] == 0xFE) {
+		return false
+	}
+	odd, even := 0, 0
+	for i := 0; i+1 < len(head); i += 2 {
+		if head[i] == 0 {
+			even++
+		}
+		if head[i+1] == 0 {
+			odd++
+		}
+	}
+	return odd*10 >= pairs*9 && even*10 <= pairs
+}
+
 // decodeUTF16LE decodes little-endian UTF-16 (an odd last byte dropped).
 func decodeUTF16LE(b []byte) string {
 	u := make([]uint16, len(b)/2)
@@ -689,7 +721,7 @@ func decodeUTF16LE(b []byte) string {
 // notTexts are Claude Code's descriptions of text that is not plain
 // UTF-8.
 var notTexts = map[string]string{
-	"not_utf8":           "is not valid UTF-8: it uses a legacy encoding such as Windows-1252, Shift-JIS or GBK, or it is binary",
+	"not_utf8":           "is not valid UTF-8: it uses a legacy encoding such as Windows-1252, Shift-JIS or GBK, it is UTF-8 with damaged or cut-off characters, or it is binary",
 	"nul":                "has NUL bytes in its first 8 KB: binary data, UTF-32, UTF-16 without a byte-order mark, or text with embedded NULs",
 	"utf32le":            "is UTF-32 little-endian (it starts FF FE 00 00), which these tools cannot write",
 	"utf16be":            "is UTF-16 big-endian (it starts FE FF), which these tools cannot write",
@@ -705,7 +737,8 @@ func notTextNotice(kind string) string {
 	if kind == "not_utf8" {
 		extra = " Its undecodable bytes show above as U+FFFD."
 	}
-	return fmt.Sprintf("[This file %s.%s Edit and Write will refuse it: change it with a shell command that keeps its encoding, or ask the user whether to convert it to UTF-8.]", notTexts[kind], extra)
+	// Claude Code 2.1.351's wording (probe 2026-12-17).
+	return fmt.Sprintf("[This file %s.%s Edit and Write will refuse it: to change it, use a shell command that keeps its encoding and other bytes, or ask the user whether to convert it to UTF-8 or repair it.]", notTexts[kind], extra)
 }
 
 // readHead reads the first n bytes of a file.

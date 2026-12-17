@@ -30,8 +30,12 @@ import (
 // call). An interactive call without a thinking
 // display (the one-prompt helpers: title, namer, summary) sends
 // redact-thinking-2026-02-12 after interleaved-thinking. The first-party
-// API adds prompt-caching-scope, thinking-binding-controls,
-// cache-diagnosis and mid-conversation-system-clear-at. With CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS only
+// API adds prompt-caching-scope, thinking-binding-controls and
+// cache-diagnosis (last of all); Anthropic's own host also gets
+// mid-conversation-system-clear-at and
+// cyber-verification-status-2026-10-26 after advanced-tool-use (2.1.351,
+// parity harness plain/api*; the cyber beta by owner decision
+// 2026-12-17, docs/differences-from-cc.md). With CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS only
 // claude-code, interleaved-thinking and effort are left.
 //
 // A compaction (summary) request adds fallback-credit-2026-06-01 before
@@ -50,7 +54,7 @@ import (
 // 2026-12-10 and 2026-12-13, OWN-031; providers.WithMetadata). The
 // "diagnostics" body field (telemetry) is never sent.
 //
-// A beta the endpoint refuses (HTTP 400 naming it) is dropped for the
+// A beta the endpoint refuses (HTTP 400 or 403 naming it) is dropped for the
 // rest of the process and the request is retried once, as Claude Code
 // heals a rejected beta.
 const (
@@ -67,6 +71,8 @@ const (
 	betaThinkingDisplayUpdates  = "thinking-display-updates-2026-08-18"
 	betaThinkingBindingControls = "thinking-binding-controls-2026-08-01"
 	betaFallbackCredit          = "fallback-credit-2026-06-01"
+	// betaCyberVerification goes to api.anthropic.com only (2.1.351).
+	betaCyberVerification = "cyber-verification-status-2026-10-26"
 	// betaAFKMode goes with the safeguards body field (auto mode).
 	betaAFKMode = "afk-mode-2026-01-31"
 )
@@ -208,9 +214,6 @@ func requestBetas(req providers.Request, f wireFacts) (head, tail []string) {
 			if f.perTurn {
 				head = append(head, betaPerTurnControl)
 			}
-			if f.firstParty {
-				head = append(head, betaMidConvSystemClear)
-			}
 			head = append(head, betaMidConvToolChanges)
 			if f.inlineTools {
 				head = append(head, betaInlineTools)
@@ -220,14 +223,28 @@ func requestBetas(req providers.Request, f wireFacts) (head, tail []string) {
 		if f.toolSearch {
 			head = append(head, betaAdvancedToolUse)
 		}
+		// Anthropic's own API host only (2.1.351, parity harness
+		// plain/api*, 2026-12-17: not on a base URL taken as first party
+		// with _CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL):
+		// mid-conversation-system-clear-at and the cyber verification
+		// beta, after advanced-tool-use and before effort.
+		if f.anthropicHost && f.firstParty && f.midConversation {
+			head = append(head, betaMidConvSystemClear)
+		}
+		if f.anthropicHost {
+			// Owner decision 2026-12-17: sent as Claude Code sends it.
+			head = append(head, betaCyberVerification)
+		}
 	}
 	if f.effort {
 		head = append(head, betaEffort)
 	}
 	if f.experimental {
-		if req.AutoMode && !req.Subagent && len(req.Tools) > 0 {
+		if req.AutoMode && !req.Subagent && (len(req.Tools) > 0 || req.Helper) {
 			// Interactive and under -p (2.1.351, parity harness
-			// bash/auto.stream-json, 2026-12-17).
+			// bash/auto.stream-json, 2026-12-17); a side query (the
+			// title) after the session's first model call in auto mode
+			// too (probe 2026-12-17).
 			tail = append(tail, betaDangerousToolUse)
 		}
 		if req.Compaction && !f.anthropicHost {
@@ -277,6 +294,7 @@ var healableBetas = []string{
 	betaMidConvToolChanges, betaInlineTools, betaPerTurnControl, betaMidConvSystemClear,
 	betaThinkingTokenCount, betaEffort, betaDangerousToolUse,
 	betaThinkingDisplayUpdates, betaThinkingBindingControls, betaFallbackCredit, betaAFKMode,
+	betaCyberVerification,
 }
 
 // envSet reports a variable set to any non-empty value.
@@ -316,11 +334,13 @@ func refusesSafeguards(status int, body []byte) bool {
 	return status == http.StatusBadRequest && strings.Contains(string(body), "safeguards")
 }
 
-// refuseBetas records the betas of ours an HTTP 400 names ("Unexpected
-// value(s) `x` for the `anthropic-beta` header") and reports whether
-// there was one, so the request is retried without them.
+// refuseBetas records the betas of ours an HTTP 400 or 403 names
+// ("Unexpected value(s) `x` for the `anthropic-beta` header") and
+// reports whether there was one, so the request is retried without
+// them. Claude Code 2.1.348 and later heal a 403 naming a beta as a 400
+// (D348-07; probe of 2.1.351, 2026-12-17: one retry without it).
 func (a *Adapter) refuseBetas(status int, body []byte) bool {
-	if status != http.StatusBadRequest {
+	if status != http.StatusBadRequest && status != http.StatusForbidden {
 		return false
 	}
 	t := string(body)

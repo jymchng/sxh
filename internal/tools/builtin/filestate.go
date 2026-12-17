@@ -63,6 +63,11 @@ type fileRead struct {
 	// state is current" note, whatever changed on disk since, and no
 	// staleness check applies.
 	shell bool
+	// renumbered: a NotebookEdit inserted or deleted a cell of a
+	// notebook without cell ids since the last Read, so the positional
+	// ids ("cell-N") of the cells after it changed (Claude Code 2.1.347,
+	// D347-21).
+	renumbered bool
 	// noted is the modification time a Bash note last reported the file
 	// changed at (changedReadsNote): it is not named again until it
 	// changes again.

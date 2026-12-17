@@ -5,6 +5,7 @@ package server_test
 import (
 	"context"
 	"encoding/json"
+	"github.com/sxh-io/sxh/internal/providers"
 	"os"
 	"path/filepath"
 	"strings"
@@ -200,11 +201,23 @@ func TestUserMemoryShown(t *testing.T) {
 	submitAndWait(t, d, c, sid, "hello", "COMPLETED")
 	first := lastRequest(t, d).Messages[0].Text()
 	userMD := "Contents of " + filepath.Join(userDir, "CLAUDE.md") + " (user's private global instructions for all projects):\n\nUSER-CLAUDE-MARKER"
-	userIdx := "Contents of " + filepath.Join(d.Dir, "memory", "user", "MEMORY.md") + " (user's auto-memory, persists across conversations):\n\n- USER-INDEX-MARKER"
+	userIdx := "Contents of " + filepath.Join(d.Dir, "memory", "user", "MEMORY.md") + " (user's auto-memory, persists across conversations):\n\nEach line's leading \"> \" was added here: leave it out of edits to the file.\n\n> - USER-INDEX-MARKER"
 	if !strings.Contains(first, userMD) || !strings.Contains(first, userIdx) {
 		t.Fatalf("user instructions or memory missing:\n%s", first)
 	}
 	if strings.Index(first, "USER-INDEX-MARKER") > strings.Index(first, "PROJECT-INDEX-MARKER") {
 		t.Fatalf("the user index must come before the project's:\n%s", first)
+	}
+	// 2.1.348 and later (D348-59, W-07): the indexes are in their own
+	// block after the instructions, not under the instructions preamble.
+	var blocks []string
+	for _, b := range lastRequest(t, d).Messages[0].Blocks {
+		if tb, ok := b.(providers.TextBlock); ok {
+			blocks = append(blocks, tb.Text)
+		}
+	}
+	if len(blocks) < 2 || !strings.Contains(blocks[0], "USER-CLAUDE-MARKER") || strings.Contains(blocks[0], "INDEX-MARKER") ||
+		!strings.HasPrefix(blocks[1], "<system-reminder>\nAuto-memory is shown below.\n\nContents of ") {
+		t.Fatalf("the memory block is not the second block: %+v", blocks)
 	}
 }

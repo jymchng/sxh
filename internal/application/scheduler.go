@@ -7,6 +7,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/bundledskills"
 	"github.com/sxh-io/sxh/internal/domain/event"
+	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/domain/turn"
 	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/scheduler"
@@ -104,7 +105,7 @@ func (m *SchedulerModule) Init(s *Services) error {
 	}
 	m.svc = svc
 	s.RegisterToolProvider(func(_ *workspace.Workspace, info builtin.SessionInfo) ([]tools.Tool, error) {
-		return builtin.ScheduleTools(svc, info, builtin.ScheduleToolOptions{BackgroundAgents: s.runningBackgroundAgents, Disabled: s.cronDisabled}), nil
+		return builtin.ScheduleTools(svc, info, builtin.ScheduleToolOptions{BackgroundAgents: s.runningBackgroundAgents, Disabled: s.cronDisabled, Subagent: s.notMainConversation}), nil
 	})
 	for _, typ := range []string{event.SessionArchived, event.SessionTerminated} {
 		s.OnEvent(typ, func(ctx context.Context, env events.Envelope) {
@@ -240,4 +241,14 @@ const envDisableCron = "CLAUDE_CODE_DISABLE_CRON"
 // fires; CronList says so and CronDelete still removes jobs.
 func (s *Services) cronDisabled(ctx context.Context, sessionID string) bool {
 	return EnvTruthy(s.SessionEnvLookup(ctx, sessionID), envDisableCron)
+}
+
+// notMainConversation reports a subagent's or a teammate's session
+// (ScheduleWakeup is refused there, Claude Code 2.1.347 S347-07).
+func (s *Services) notMainConversation(ctx context.Context, sessionID string) bool {
+	sess, err := s.SessionGet(ctx, sessionID)
+	if err != nil {
+		return false
+	}
+	return sess.Kind == session.KindSubagent
 }
