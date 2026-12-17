@@ -570,6 +570,11 @@ var dockerReadOnly = map[string]bool{"ps": true, "images": true, "logs": true, "
 
 // readOnlySegment reports whether one simple command is read-only.
 func readOnlySegment(argv []string) bool {
+	if prog := xargsProgram(argv); len(prog) > 0 && strings.ContainsAny(prog[0], "*?[") {
+		// Claude Code 2.1.348: "Not a simple read-only command: xargs
+		// could run a different program" (a wildcard names it).
+		return false
+	}
 	argv = stripWrappers(argv)
 	if len(argv) == 0 {
 		return false

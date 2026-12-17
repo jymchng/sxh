@@ -26,6 +26,8 @@ type PrepareOptions struct {
 	// holds the report file (default os.TempDir()).
 	Track  bool
 	TmpDir string
+	// PathFirst is put first on PATH (WrapOptions.PathFirst).
+	PathFirst string
 }
 
 // Prepared is one command ready to run.
@@ -97,7 +99,7 @@ func Prepare(o PrepareOptions) (*Prepared, error) {
 			p.StartReset = true
 		}
 	}
-	w := WrapOptions{Command: o.Command, Snapshot: o.Snapshot, Export: o.Export}
+	w := WrapOptions{Command: o.Command, Snapshot: o.Snapshot, Export: o.Export, PathFirst: o.PathFirst}
 	if o.Track {
 		dir := o.TmpDir
 		if dir == "" {

@@ -672,7 +672,9 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 	}
 	finish := func(e Effect, src Source, id, reason string) Verdict {
 		if e == Allow && floor != "" {
-			if r := exactAllow(); r != nil {
+			// A critical removal "cannot be auto-allowed by permission
+			// rules" (Claude Code 2.1.348): no rule lifts it.
+			if r := exactAllow(); r != nil && criticalFloor(q) == "" {
 				return set(Allow, r.Source, r.ID, "allowed by "+ruleLabel(r))
 			}
 			e, src, id, reason = Ask, SourceProtected, "", floor

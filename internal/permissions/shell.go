@@ -710,8 +710,29 @@ func WorkspaceFileCommand(cmd, root string) bool {
 // of its ancestors, or a bare wildcard over one of them. It returns the
 // offending argument. The check is best effort over what can be parsed.
 func CriticalRemoval(cmd, root, home string) string {
+	arg, _ := criticalRemoval(cmd, root, "", home)
+	return arg
+}
+
+// The kinds of critical removal, each with Claude Code's text.
+const (
+	// removalWorkDir: the working directory, the start directory (the
+	// workspace root) or one of their parents (Claude Code 2.1.348).
+	removalWorkDir = "workdir"
+	// removalDrive: the whole disk or a file or folder at its top level.
+	removalDrive = "drive"
+	// removalHome: the home folder, when it holds neither directory.
+	removalHome = "home"
+)
+
+// criticalRemoval is CriticalRemoval with the shell's working directory
+// (cwd, "" = root) and the kind of the target.
+func criticalRemoval(cmd, root, cwd, home string) (arg, kind string) {
 	p := parseShell(cmd)
 	root = filepath.Clean(root)
+	if cwd != "" {
+		cwd = filepath.Clean(cwd)
+	}
 	for _, seg := range p.Segments {
 		argv := stripWrappers(seg)
 		for len(argv) > 1 && oneOf(argv[0], "sudo", "doas") {
@@ -720,19 +741,32 @@ func CriticalRemoval(cmd, root, home string) string {
 		if len(argv) < 2 || !oneOf(argv[0], "rm", "rmdir") {
 			continue
 		}
+		flags := true
 		for _, a := range argv[1:] {
-			if strings.HasPrefix(a, "-") {
+			if flags && a == "--" {
+				flags = false
 				continue
 			}
-			if criticalTarget(a, root, home) {
-				return a
+			if flags && strings.HasPrefix(a, "-") {
+				continue
+			}
+			if k := criticalTarget(a, root, cwd, home); k != "" {
+				return a, k
 			}
 		}
 	}
-	return ""
+	return "", ""
 }
 
-func criticalTarget(arg, root, home string) bool {
+// above reports whether dir is p or one of p's parents.
+func above(dir, p string) bool {
+	if dir == "" || p == "" || dir == "." || p == "." {
+		return false
+	}
+	return dir == p || strings.HasPrefix(p, strings.TrimSuffix(dir, "/")+"/")
+}
+
+func criticalTarget(arg, root, cwd, home string) string {
 	// A trailing wildcard over a directory is the directory itself.
 	t := arg
 	for strings.HasSuffix(t, "/*") || strings.HasSuffix(t, "/.*") {
@@ -742,33 +776,49 @@ func criticalTarget(arg, root, home string) bool {
 		}
 	}
 	switch t {
-	case "/", "~", "*", ".*", ".", "..", "$HOME", "${HOME}", "$PWD", "${PWD}":
-		return true
+	case "/":
+		return removalDrive
+	case "*", ".*", ".", "..", "$PWD", "${PWD}":
+		return removalWorkDir
+	case "~", "$HOME", "${HOME}":
+		t = home
+		if t == "" {
+			return removalHome
+		}
 	}
 	if strings.HasPrefix(t, "~/") || strings.HasPrefix(t, "$HOME/") {
 		if home == "" {
-			return false
+			return ""
 		}
 		t = filepath.Join(home, t[strings.IndexByte(t, '/')+1:])
 	}
 	clean := path.Clean(filepath.ToSlash(t))
 	if clean == "." || clean == ".." || strings.HasPrefix(clean, "../") {
-		return true // the workspace root or above it
+		return removalWorkDir // the working directory or above it
 	}
 	if !filepath.IsAbs(clean) {
-		return false
+		return ""
 	}
-	if clean == "/" || (home != "" && clean == filepath.Clean(home)) {
-		return true
-	}
-	if root != "" && root != "." {
-		// The root itself or any ancestor of it.
-		if clean == root || strings.HasPrefix(root, strings.TrimSuffix(clean, "/")+"/") {
-			return true
+	cands := []string{clean}
+	if strings.HasSuffix(arg, "/") && clean != "/" {
+		// With a trailing slash rm goes through a link to the folder it
+		// leads to; without one it removes the link alone.
+		if real := resolveLinks(clean); real != clean {
+			cands = append(cands, real)
 		}
 	}
-	// Top-level system directories.
-	return strings.Count(clean, "/") == 1
+	for _, c := range cands {
+		if c == "/" || strings.Count(c, "/") == 1 {
+			return removalDrive // the disk, or a top-level folder
+		}
+		if above(c, root) || above(c, cwd) {
+			return removalWorkDir
+		}
+		if home != "" && c == filepath.Clean(home) {
+			return removalHome
+		}
+	}
+	return ""
 }
 
 // dangerousShell reports whether a command line is high risk: privilege

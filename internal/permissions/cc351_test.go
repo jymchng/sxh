@@ -61,6 +61,10 @@ func TestXargsAllowedProgramText(t *testing.T) {
 	if v := Evaluate(q(ModeDontAsk, "Bash", shellFx, "ls | xargs shred"), rs); v.Effect != Deny || v.Reason != dontAskReason || v.XargsHint != "" {
 		t.Errorf("no rule: %+v", v)
 	}
+	// A wildcard as xargs's program could run anything.
+	if ReadOnlyShellCommand("ls | xargs ca*") || !ReadOnlyShellCommand("ls | xargs cat") {
+		t.Error("xargs with a wildcard program must not be read-only")
+	}
 	// A read-only program behind xargs needs no rule.
 	if v := Evaluate(q(ModeDontAsk, "Bash", shellFx, "find . -name x | xargs grep foo"), rs); v.Effect != Allow {
 		t.Errorf("read-only xargs: %+v", v)
@@ -107,5 +111,65 @@ func TestHeredocBodyNotMatched(t *testing.T) {
 	// A here-string is no here-document.
 	if p := parseShell("grep x <<< 'rm -rf y'"); !p.Opaque {
 		t.Errorf("here-string: %+v", p)
+	}
+}
+
+// S348-03 and D347-04: an rm of the working directory, the start
+// directory or a parent asks with Claude Code 2.1.348's text; one of the
+// disk or a top-level folder with its drive text; the home folder that
+// holds neither with the rm guard's. No allow rule lifts them.
+func TestCriticalRemovalTexts(t *testing.T) {
+	for cmd, want := range map[string]string{
+		"rm -rf .":                removalWorkDirText,
+		"rm -rf ..":               removalWorkDirText,
+		"rm -rf *":                removalWorkDirText,
+		"rm -rf /work/proj":       removalWorkDirText,
+		"rm -rf /work/proj/sub":   removalWorkDirText, // the shell's directory
+		"rm -rf /work":            removalDriveText,
+		"rm -rf /":                removalDriveText,
+		"rm -rf /usr":             removalDriveText,
+		"sudo rm -rf /etc/":       removalDriveText,
+		"rm -rf ~":                removalHomeText,
+		"rm -rf $HOME":            removalHomeText,
+		"rm -rf /home/u":          removalHomeText,
+		"rm -rf /work/proj/sub/x": "",
+		"rm -rf /home/u/notes":    "",
+		"rm -rf build":            "",
+		"echo rm -rf /":           "",
+		"rm -- -rf":               "",
+	} {
+		query := q(ModeDefault, "Bash", shellFx, cmd)
+		query.Cwd = "/work/proj/sub"
+		if got := criticalFloor(query); got != want {
+			t.Errorf("%q: floor %q, want %q", cmd, got, want)
+		}
+	}
+	// The home folder above the workspace is a parent of it.
+	home := q(ModeDefault, "Bash", shellFx, "rm -rf ~")
+	home.WorkspaceRoot = "/home/u/proj"
+	if got := criticalFloor(home); got != removalWorkDirText {
+		t.Errorf("home above the workspace: %q", got)
+	}
+	if !strings.HasPrefix(removalWorkDirText, "This command could remove the working directory, the directory sxh was started in, or one of their parent directories. This requires explicit approval and cannot be auto-allowed by permission rules.\n\nIf you meant") {
+		t.Error(removalWorkDirText)
+	}
+	// An allow rule naming the command exactly does not lift it, in any
+	// mode; bypass asks too; dontAsk refuses.
+	rs := RuleSet{Default: Ask, Settings: settingsRules(t, nil, nil, []string{"Bash(rm -rf .)", "Bash(rm *)"})}
+	for _, mode := range []Mode{ModeDefault, ModeAcceptEdits, ModeBypass} {
+		if v := Evaluate(q(mode, "Bash", shellFx, "rm -rf ."), rs); v.Effect != Ask || v.Reason != removalWorkDirText {
+			t.Errorf("%s: %+v", mode, v)
+		}
+	}
+	if v := Evaluate(q(ModeDontAsk, "Bash", shellFx, "rm -rf ."), rs); v.Effect != Deny || !strings.Contains(v.Reason, removalWorkDirText) {
+		t.Errorf("dontAsk: %+v", v)
+	}
+}
+
+// D347-04: the file tools do not write into the rm guard's folder.
+func TestRmGuardFolderProtected(t *testing.T) {
+	st := NewDaemonState([]string{"/data/sxh/rm-guard"}, nil)
+	if why := st.Reason("/data/sxh/rm-guard/rm", "/work", "/home/u"); !strings.Contains(why, "a script there can run in place of rm") {
+		t.Errorf("reason: %q", why)
 	}
 }

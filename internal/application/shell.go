@@ -61,6 +61,9 @@ type shellModule struct {
 	home    sxhhome.Layout
 	outMu   sync.Mutex
 	outDirs map[string]string
+	// rmGuard is the rm guard's folder, first on every command's PATH
+	// ("" = not installed; shellenv/rmguard.go, D347-04).
+	rmGuard string
 }
 
 func (m *shellModule) Name() string { return shellModuleName }
@@ -92,6 +95,11 @@ func (m *shellModule) Init(s *Services) error {
 	// Working-directory reports of commands a previous run did not see end.
 	_ = os.RemoveAll(m.tmpDir())
 	m.pruneOutput()
+	if dir, err := shellenv.InstallRmGuard(filepath.Join(s.cfg.DataDir, shellenv.RmGuardDir)); err != nil {
+		s.log.Warn("shell: rm guard not installed", "error", err)
+	} else {
+		m.rmGuard = dir
+	}
 	m.snap.Start()
 	m.initSandbox()
 	s.OnEvent(event.SessionArchived, func(_ context.Context, env events.Envelope) {
@@ -552,7 +560,7 @@ func (m *shellModule) prepare(ctx context.Context, sessionID, command string, tr
 	p, err := shellenv.Prepare(shellenv.PrepareOptions{
 		Shell: m.shell, Snapshot: m.snap.Path(ctx), Export: env, Command: command,
 		Cwd: sess.Config[ConfigShellCwd], Primary: sess.WorkspacePath, Roots: roots,
-		Track: track, TmpDir: cwdDir,
+		Track: track, TmpDir: cwdDir, PathFirst: m.rmGuard,
 	})
 	if err != nil {
 		return nil, err
@@ -794,10 +802,10 @@ func (s *Services) shellArgvFor(sessionID, command string) (argv, env []string) 
 	defer cancel()
 	sess, err := s.repos.Sessions.GetTx(ctx, s.db.SQL(), sessionID)
 	if err != nil {
-		return m.shell.Argv(shellenv.WrapOptions{Command: command, Snapshot: m.snap.Path(ctx)}), nil
+		return m.shell.Argv(shellenv.WrapOptions{Command: command, Snapshot: m.snap.Path(ctx), PathFirst: m.rmGuard}), nil
 	}
 	env = s.sessionShellEnv(ctx, sess)
-	return m.shell.Argv(shellenv.WrapOptions{Command: command, Snapshot: m.snap.Path(ctx), Export: env}), env
+	return m.shell.Argv(shellenv.WrapOptions{Command: command, Snapshot: m.snap.Path(ctx), Export: env, PathFirst: m.rmGuard}), env
 }
 
 // userShellCommand prepares a user "!" command: same shell, snapshot,
