@@ -256,10 +256,11 @@ func TestCompareScalesByMachineFactorAndFlags(t *testing.T) {
 		"probe:x | items":     {Value: 500, Kind: KindCount, Source: "probe"},                        // workload
 		"probe:x | echo [ms]": {Value: 30, Unit: "ms", Kind: KindWall, Source: "probe"},              // +20 %: under 50 %
 		"bench:new allocs/op": {Value: 1, Unit: "allocs/op", Kind: KindAllocs, Source: "bench"},
+		"bench:e MB/s":        {Value: 5, Unit: "MB/s", Kind: KindCount, Source: "bench"}, // throughput halved
 	}}
 	hist := []HistoryEntry{
 		{Profile: "quick", Factor: 1, Values: map[string]float64{"bench:b ns/op": 1}}, // other profile: ignored
-		{Profile: "full", Factor: 1000, Values: map[string]float64{"bench:a cpu-ns/op": 1_000_000, "bench:b ns/op": 1_000_000, "bench:c allocs/op": 200, "bench:d allocs/op": 2, "probe:x | items": 200, "probe:x | echo [ms]": 25}},
+		{Profile: "full", Factor: 1000, Values: map[string]float64{"bench:a cpu-ns/op": 1_000_000, "bench:b ns/op": 1_000_000, "bench:c allocs/op": 200, "bench:d allocs/op": 2, "probe:x | items": 200, "probe:x | echo [ms]": 25, "bench:e MB/s": 10}},
 	}
 	th := Thresholds{BenchTime: 0.25, BenchExact: 0.10, ProbeTime: 0.5, ProbeExact: 0.25}
 	rows := Compare(res, hist, 5, th)
@@ -269,7 +270,7 @@ func TestCompareScalesByMachineFactorAndFlags(t *testing.T) {
 	}
 	want := map[string]string{
 		"bench:a cpu-ns/op": "same", "bench:b ns/op": "regression", "bench:c allocs/op": "improvement",
-		"bench:d allocs/op": "same", "probe:x | items": "changed", "probe:x | echo [ms]": "same", "bench:new allocs/op": "new",
+		"bench:d allocs/op": "same", "probe:x | items": "changed", "probe:x | echo [ms]": "same", "bench:new allocs/op": "new", "bench:e MB/s": "regression",
 	}
 	for k, w := range want {
 		if got[k] != w {

@@ -132,6 +132,9 @@ func entryOf(r *Results) HistoryEntry {
 // items loaded, text received): a change is shown, never a regression.
 var neutral = regexp.MustCompile(`\| (n|items|items loaded|commands|turns)( \[|$)|text received|published on bus|EventsMsg batches|seeded|bench:.* commands$`)
 
+// higherIsBetter: a benchmark throughput (b.SetBytes gives MB/s).
+func higherIsBetter(m Metric) bool { return m.Source == "bench" && strings.HasSuffix(m.Unit, "/s") }
+
 // floor is the smallest absolute change worth reporting per unit, so a
 // 1 -> 2 allocation or a 0.3 -> 0.5 ms probe does not show as +100 %.
 func floor(unit, kind string) float64 {
@@ -204,7 +207,7 @@ func Compare(res *Results, hist []HistoryEntry, window int, th Thresholds) []Row
 				switch {
 				case neutral.MatchString(k):
 					r.Status = "changed"
-				case diff > 0:
+				case (diff > 0) != higherIsBetter(m):
 					r.Status = "regression"
 				default:
 					r.Status = "improvement"
