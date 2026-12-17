@@ -82,3 +82,16 @@ func TestAnthropicHostBetaOrder(t *testing.T) {
 		t.Errorf("assumed first party:\n got %s\nwant %s", got, probe)
 	}
 }
+
+// Claude Code 2.1.351's title request sent again after a turn in auto
+// mode carries dangerous-tool-use (probe 2026-12-17); the first one,
+// before any model call, does not (the caller leaves AutoMode off).
+func TestHelperDangerousToolUseInAutoMode(t *testing.T) {
+	f := wireFacts{model: "claude-haiku-5-5", experimental: true}
+	if _, tail := requestBetas(providers.Request{Helper: true, AutoMode: true}, f); !slices.Contains(tail, betaDangerousToolUse) {
+		t.Errorf("auto mode side query: %v", tail)
+	}
+	if _, tail := requestBetas(providers.Request{Helper: true}, f); slices.Contains(tail, betaDangerousToolUse) {
+		t.Errorf("side query outside auto mode: %v", tail)
+	}
+}

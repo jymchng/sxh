@@ -316,6 +316,7 @@ func (m *AgentsModule) Init(s *Services) error {
 
 	for _, typ := range []string{event.TurnCompleted, event.TurnFailed, event.TurnCancelled, event.TurnInterrupted} {
 		s.OnEvent(typ, m.onTurnEnded)
+		s.OnEvent(typ, m.onTurnEndedTitle)
 	}
 	for _, typ := range []string{
 		event.PermissionRequested, event.PermissionApproved, event.PermissionDenied,

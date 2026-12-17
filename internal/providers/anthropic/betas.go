@@ -240,9 +240,11 @@ func requestBetas(req providers.Request, f wireFacts) (head, tail []string) {
 		head = append(head, betaEffort)
 	}
 	if f.experimental {
-		if req.AutoMode && !req.Subagent && len(req.Tools) > 0 {
+		if req.AutoMode && !req.Subagent && (len(req.Tools) > 0 || req.Helper) {
 			// Interactive and under -p (2.1.351, parity harness
-			// bash/auto.stream-json, 2026-12-17).
+			// bash/auto.stream-json, 2026-12-17); a side query (the
+			// title) after the session's first model call in auto mode
+			// too (probe 2026-12-17).
 			tail = append(tail, betaDangerousToolUse)
 		}
 		if req.Compaction && !f.anthropicHost {
