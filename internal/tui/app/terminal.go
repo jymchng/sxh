@@ -57,6 +57,9 @@ const blurFreeze = 2 * time.Second
 
 // termState is the terminal integration state of the root model.
 type termState struct {
+	// tail drops the pieces of a mouse report split on a slow link
+	// (mousetail.go, D348-23).
+	tail    mouseTail
 	blurred bool
 	blurAt  time.Time
 

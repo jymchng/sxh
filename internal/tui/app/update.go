@@ -6,6 +6,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	uv "github.com/charmbracelet/ultraviolet"
 
 	"github.com/sxh-io/sxh/internal/tui/anim"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
@@ -27,6 +28,22 @@ func toast(text string, d time.Duration) tea.Cmd {
 
 // Update implements tea.Model.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg.(type) {
+	case tea.KeyPressMsg, uv.UnknownEvent:
+		// The pieces of a split mouse report are not keys (D348-23).
+		if out := m.filterMouseTail(msg); len(out) != 1 || out[0] != msg {
+			var cmds []tea.Cmd
+			for _, o := range out {
+				_, c := m.update(o)
+				cmds = append(cmds, c)
+			}
+			return m, tea.Batch(cmds...)
+		}
+	}
+	return m.update(msg)
+}
+
+func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if f, ok := msg.(anim.FrameMsg); ok && !m.ticker.Accept(f) {
 		// A stale frame (a newer one is armed) changes nothing, not even
 		// the clock, so the cached frame stands (PERF-TUI-14).
