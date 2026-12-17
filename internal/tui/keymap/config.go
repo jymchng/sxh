@@ -131,8 +131,8 @@ var contextActionAliases = map[Context]map[Action]Action{
 
 // inertActions are Claude Code's actions of things sxh does not have
 // (voice, the session strip, plugin panes, the feedback survey, fast
-// model fallback, the brief toggle, the proactivity menu, the selection
-// by keyboard, …). An entry that names one is read and dropped: binding
+// model fallback, the brief toggle, the proactivity menu, …).
+// An entry that names one is read and dropped: binding
 // it would only take the key away from what it does in sxh.
 var inertActions = map[Action]bool{}
 
@@ -155,8 +155,6 @@ func init() {
 		plugin:cycleMarketplace settings:search settings:retry settings:periodDay
 		settings:periodWeek settings:fixUsage settings:sortByTokens voice:pushToTalk
 		scroll:lineUp scroll:lineDown scroll:fullPageUp scroll:fullPageDown
-		selection:clear selection:extendLeft selection:extendRight selection:extendUp
-		selection:extendDown selection:extendLineStart selection:extendLineEnd
 		agents:switchView agents:togglePin agents:find agents:nextGroup
 		agents:previousGroup agents:rename agents:setGroup`) {
 		inertActions[Action(a)] = true

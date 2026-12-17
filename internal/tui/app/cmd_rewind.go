@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -99,15 +100,19 @@ func (m *Model) openRewind() tea.Cmd {
 func (m *Model) rewindMenu(c rewind.Chosen) tea.Cmd {
 	pts, _ := m.s.Ext("tui4.checkpoints").([]rewind.Checkpoint)
 	var files []string
-	var effects []string
+	var effects, nobackup []string
+	add := func(p rewind.Checkpoint) {
+		files = append(files, p.FilesChanged...)
+		effects = append(effects, rewind.Summaries(p.UnrestorableEffects())...)
+		nobackup = append(nobackup, p.NoBackupPaths()...)
+	}
 	for i := c.Index; i < len(pts); i++ {
-		files = append(files, pts[i].FilesChanged...)
-		effects = append(effects, pts[i].UnrestorableSummaries()...)
+		add(pts[i])
 	}
 	if len(pts) == 0 {
-		files = c.Point.FilesChanged
-		effects = c.Point.UnrestorableSummaries()
+		add(c.Point)
 	}
+	nobackup = uniq(nobackup)
 	files = uniq(files)
 	if r := c.Point.Restore; r != nil {
 		// The daemon measured what a restore changes now.
@@ -124,7 +129,7 @@ func (m *Model) rewindMenu(c rewind.Chosen) tea.Cmd {
 		warn = rewind.WarnCommands
 	}
 	return m.Push(&rewind.Confirm{Index: c.Index, Point: c.Point, Files: files,
-		Compact: m.o.Caps.Gate(daemonlink.GateCompaction), Warning: warn})
+		Compact: m.o.Caps.Gate(daemonlink.GateCompaction), Warning: warn, NoBackup: nobackup})
 }
 
 // rewindAction runs the chosen option. A running turn is interrupted
@@ -238,7 +243,17 @@ func rewindWarnings(r rewindResult) []string {
 	var out []string
 	var skipped []string
 	var reasons []string
+	var backups []string
 	for _, f := range r.Files {
+		switch {
+		case f.Action == "skipped" && strings.HasPrefix(f.Reason, "no snapshot was kept"):
+			// Claude Code 2.1.347's texts for a file whose backup failed.
+			backups = append(backups, kit.Clean(filepath.Base(f.Path))+rewind.WarnNoBackup)
+			continue
+		case f.Action == "failed" && (strings.HasPrefix(f.Reason, "read snapshot") || strings.HasPrefix(f.Reason, "snapshot content")):
+			backups = append(backups, kit.Clean(filepath.Base(f.Path))+rewind.WarnBackupFailed)
+			continue
+		}
 		switch f.Action {
 		case "conflict", "skipped", "failed":
 			skipped = append(skipped, kit.Clean(f.Path))
@@ -257,6 +272,7 @@ func rewindWarnings(r rewindResult) []string {
 		out = append(out, fmt.Sprintf("Restored the code, but skipped %d %s: %s. Skipped files were left untouched.", n, plural(n, "file"), reason))
 		out = append(out, skipped...)
 	}
+	out = append(out, backups...)
 	if eff := rewind.Summaries(r.NotRestorable); len(eff) > 0 {
 		out = append(out, "Not undone: "+strings.Join(eff, "; "))
 	}

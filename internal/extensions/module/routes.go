@@ -96,6 +96,10 @@ var Features = []string{
 	// URL-mode MCP elicitation (interaction payload mode "url") and the
 	// mcp.elicitation_complete event.
 	"mcp_elicitation_url",
+	// A tool call to a remote server that needs a sign-in asks the
+	// person to sign in (an elicitation of mode "url" and purpose
+	// "sign_in") and runs again once signed in (Claude Code 2.1.349).
+	"mcp_sign_in_prompt",
 	// hook_handler_types: http, prompt, agent and mcp_tool hooks, async
 	// and asyncRewake hooks, onFailure, if, once (HookInfo.type).
 	// hook_rows: the system items about hooks (subtype

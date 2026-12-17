@@ -15,7 +15,7 @@
   1. First numbered item
   2. Second numbered item
 
-  \e[38;5;246m▎\e[m \e[3mThis is a blockquote.\e[m
+  \e[38;5;248m▎\e[m \e[3mThis is a blockquote.\e[m
 
   Visit \e]8;;https://example.com\e[4;94mExample\e[m\e]8;; or \e]8;;https://sxh.dev/docs\e[4;94mhttps://sxh.dev/docs\e[m\e]8;;.
 
@@ -34,7 +34,7 @@
       \e[94mreturn\e[m a % b
   }
 
-  \e[38;5;246m[image: diagram]\e[m and <b>raw html</b> stay literal.
+  \e[38;5;248m[image: diagram]\e[m and <b>raw html</b> stay literal.
 
-\e[38;5;246m✻ Rigged for 13s · done 11:59 AM\e[m
+\e[38;5;248m✻ Rigged for 13s · done 11:59 AM\e[m
 

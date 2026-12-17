@@ -58,10 +58,15 @@ func renderElicitationItem(it *state.Item, c transcript.RenderCtx) []string {
 	}
 	th, g := c.O.Theme, c.O.Glyphs
 	var p struct {
-		Server string `json:"server"`
+		Server  string `json:"server"`
+		Purpose string `json:"purpose"`
 	}
 	_ = json.Unmarshal(in.Payload, &p)
 	title := "MCP server “" + p.Server + "” requested input"
+	if p.Purpose == "sign_in" {
+		// The sign-in prompt at a tool call (D349-03): its title.
+		title = `Sign in to "` + p.Server + `"`
+	}
 	out := []string{th.Render(theme.Subtle, g.Bullet) + " " + th.Render(theme.TextStrong, term.Truncate(term.Sanitize(title, term.Inline), max(c.W-2, 1)))}
 	var ans struct {
 		Action  string                     `json:"action"`
@@ -180,9 +185,13 @@ func questionCallAnswered(call, _ *state.Item, c transcript.RenderCtx) []string 
 			continue
 		}
 		row := g.Sep + " " + q.Question + " " + g.Right + " " + answerValue(v)
-		for _, l := range term.Wrap(term.Sanitize(row, term.Inline), max(c.W-5, 1)) {
-			out = append(out, th.Render(theme.Subtle, lead+l))
-			lead = "     "
+		// An answer of several lines (pasted) keeps them, each line
+		// under the first (Claude Code 2.1.349, live).
+		for _, line := range strings.Split(row, "\n") {
+			for _, l := range term.Wrap(term.Sanitize(line, term.Inline), max(c.W-5, 1)) {
+				out = append(out, th.Render(theme.Subtle, lead+l))
+				lead = "     "
+			}
 		}
 	}
 	return out

@@ -196,6 +196,8 @@ A key not bound in a context falls back to its parent context.
 | `messageSelector` | `select` | When the message selector (rewind) is open |
 | `diffPanel` | `global` | When the diff sidebar panel is open |
 | `attachments` | `global` | When navigating image attachments in a select dialog |
+| `selection` | `global` | While the keyboard cursor is shown (Shift+Left at an empty prompt) |
+| `afterCard` | `global` | While the card above the prompt asks about a blocked call or host |
 | `permissions` | `tabs` | When the permission rules dialog (/permissions) is open |
 | `btw` | `global` | When the side question panel (/btw) is open |
 | `tui4Input` | `global` | When a one-line input dialog is open |
@@ -345,6 +347,16 @@ Besides these, `"command:<name>"` runs the slash command `/<name>` (for example 
 | `attachments:previous` | `left` | `attachments` | Previous image |
 | `attachments:remove` | `backspace`, `delete` | `attachments` | Remove the image |
 | `attachments:exit` | `down`, `esc` | `attachments` | Back to the text |
+| `selection:openLink` | `ctrl+]` | `selection` | Open the link at the cursor |
+| `selection:clear` | `backspace`, `esc` | `selection` | Leave the keyboard cursor |
+| `selection:extendLeft` | `shift+left` | `selection` | Select a cell to the left |
+| `selection:extendRight` | `shift+right` | `selection` | Select a cell to the right |
+| `selection:extendUp` | `shift+up` | `selection` | Select a row up |
+| `selection:extendDown` | `shift+down` | `selection` | Select a row down |
+| `selection:extendLineStart` | `shift+home` | `selection` | Select to the start of the row |
+| `selection:extendLineEnd` | `shift+end` | `selection` | Select to the end of the row |
+| `afterCard:allowOnce` | `ctrl+x o` | `afterCard` | Allow what the card asks about once (a host: for this session) |
+| `afterCard:allowAlways` | `ctrl+x y` | `afterCard` | Always allow what the card asks about in this project |
 | `permissions:search` | `/` | `permissions` | Search permission rules |
 | `btw:copy` | `c` | `btw` | Copy the side answer |
 | `btw:fork` | `f` | `btw` | Fork the session with the side question |

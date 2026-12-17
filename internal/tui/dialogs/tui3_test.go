@@ -449,7 +449,7 @@ func TestTrustDialog(t *testing.T) {
 			" These will apply without asking. Only proceed if you trust this configuration.\n" +
 			" ⚠ This folder configures hooks that can run commands without asking, declared in .sxh/settings.json\n\n" +
 			" Trusting this folder loads .sxh/settings.json (runs commands) and .mcp.json here or above (MCP servers).\n" +
-			" Security guide\n\n ❯ No, exit",
+			" Files here can run code and change settings without asking. Security guide: https://code.claude.com/docs/en/security\n\n ❯ No, exit",
 		"   Yes, I trust this folder", "enter to confirm · esc to cancel",
 	} {
 		if !strings.Contains(got, want) {
@@ -1153,7 +1153,7 @@ func TestTrustDialogRepository(t *testing.T) {
 	got := plain(d.View(e, 120, 40))
 	for _, want := range []string{
 		"take a moment to review what's in this folder first.",
-		" Security guide\n\n This folder is part of the repository at:\n /w/r\n Saying yes trusts that whole repository, including anything added there later, and its settings can run commands.\n\n ❯ No, exit\n   Yes, I trust this folder and its repository",
+		" Files here can run code and change settings without asking. Security guide: https://code.claude.com/docs/en/security\n\n This folder is part of the repository at:\n /w/r\n Saying yes trusts that whole repository, including anything added there later, and its settings can run commands.\n\n ❯ No, exit\n   Yes, I trust this folder and its repository",
 	} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("missing %q in\n%s", want, got)
@@ -1250,11 +1250,11 @@ func TestPermissionsAllowIntroWithAutoMode(t *testing.T) {
 func TestTrustDialogPlainAsClaudeCode(t *testing.T) {
 	e := env(nil)
 	got := plain(NewTrust(TrustInfo{Path: "/w/p", Required: true, Disclosures: &TrustDisclosures{}}, "/home/dev").View(e, 120, 40))
-	if !strings.Contains(got, "execute files here.\n\n Security guide\n\n ❯ No, exit") {
+	if !strings.Contains(got, "execute files here.\n\n Files here can run code and change settings without asking. Security guide: https://code.claude.com/docs/en/security\n\n ❯ No, exit") {
 		t.Fatalf("plain:\n%s", got)
 	}
 	got = plain(NewTrust(TrustInfo{Path: "/w/p", Required: true, Disclosures: &TrustDisclosures{SettingsFiles: []string{".sxh/settings.json"}}}, "/home/dev").View(e, 120, 40))
-	if !strings.Contains(got, "execute files here.\n\n Trusting this folder loads .sxh/settings.json.\n Security guide\n\n ❯ No, exit") {
+	if !strings.Contains(got, "execute files here.\n\n Trusting this folder loads .sxh/settings.json.\n Files here can run code and change settings without asking. Security guide: https://code.claude.com/docs/en/security\n\n ❯ No, exit") {
 		t.Fatalf("settings:\n%s", got)
 	}
 	// cc-trust-hookenv and -twofiles: the suffixes, "a, b, and c".
@@ -1266,13 +1266,13 @@ func TestTrustDialogPlainAsClaudeCode(t *testing.T) {
 		EnvSources: []string{".sxh/settings.json"}, HelperSources: []string{".sxh/settings.local.json"},
 		SettingsFiles: []string{".sxh/settings.json", ".sxh/settings.local.json"}}}
 	got = plain(NewTrust(two, "/home/dev").View(e, 200, 40))
-	if !strings.Contains(got, " Trusting this folder loads .sxh/settings.json (sets environment variables), .sxh/settings.local.json (runs commands), and .mcp.json here or above (MCP servers).\n Security guide") ||
+	if !strings.Contains(got, " Trusting this folder loads .sxh/settings.json (sets environment variables), .sxh/settings.local.json (runs commands), and .mcp.json here or above (MCP servers).\n Files here can run code and change settings without asking. Security guide: https://code.claude.com/docs/en/security") ||
 		strings.Contains(got, "⚠") {
 		t.Fatalf("two files:\n%s", got)
 	}
 	// Narrow (cc-trust-hooks-60): the warning wraps to the margin.
 	got = plain(NewTrust(TrustInfo{Path: "/w/p", Required: true, Disclosures: &TrustDisclosures{HookSources: []string{".claude/settings.json"}, SettingsFiles: []string{".claude/settings.json"}}}, "/home/dev").View(e, 60, 40))
-	if !strings.Contains(got, " ⚠ This folder configures hooks that can run commands\n without asking, declared in .claude/settings.json\n\n Trusting this folder loads .claude/settings.json (runs\n commands).\n Security guide") {
+	if !strings.Contains(got, " ⚠ This folder configures hooks that can run commands\n without asking, declared in .claude/settings.json\n\n Trusting this folder loads .claude/settings.json (runs\n commands).\n Files here can run code and change settings without\n asking.\n Security guide") {
 		t.Fatalf("narrow:\n%s", got)
 	}
 }
@@ -1294,7 +1294,7 @@ func TestTrustDialogInheritedRules(t *testing.T) {
 	}
 	got := plain(NewTrust(info, "/home/dev").View(e, 120, 40))
 	want := "execute files here.\n\n ⚠ This folder pre-approves 1 tool permission in .sxh/settings.json:\n   Bash(rm:*)\n" +
-		" These will apply without asking. Only proceed if you trust this configuration.\n\n Security guide\n\n" +
+		" These will apply without asking. Only proceed if you trust this configuration.\n\n Files here can run code and change settings without asking. Security guide: https://code.claude.com/docs/en/security\n\n" +
 		" ❯ No, continue without these permissions\n   Yes, I trust this folder"
 	if !strings.Contains(got, want) || strings.Contains(got, "hooks") || strings.Contains(got, "Trusting this folder loads") {
 		t.Fatalf("want\n%s\nin\n%s", want, got)

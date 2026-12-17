@@ -41,7 +41,15 @@ func TestRewindFilesNothingRestored(t *testing.T) {
 	if code, _ := applyResumeAt(context.Background(), l, daemonlink.Capabilities{}, "s", o, &out, &errw); code != exitOK || out.String() != "Files rewound to state at message trn_1\n" {
 		t.Fatalf("%d %q %q", code, out.String(), errw.String())
 	}
-	if got := rewindNothingRestored(2); got != "Error: Failed to rewind: No files were restored: 2 files failed (backup missing, or the file could not be updated)" {
+	if got := rewindNothingRestored(2, 0); got != "Error: Failed to rewind: No files were restored: 2 files failed (backup missing, or the file could not be updated)" {
 		t.Fatal(got)
+	}
+	// Claude Code 2.1.351 (live, file-history unwritable at the edit).
+	out.Reset()
+	errw.Reset()
+	l.files = `[{"path":"a.txt","action":"skipped","reason":"no snapshot was kept: store"}]`
+	if code, _ := applyResumeAt(context.Background(), l, daemonlink.Capabilities{}, "s", o, &out, &errw); code != exitError ||
+		errw.String() != "Error: Failed to rewind: No files were restored: 1 file left unchanged because a backup failed. Run with --debug for the paths.\n" {
+		t.Fatalf("%d %q %q", code, out.String(), errw.String())
 	}
 }

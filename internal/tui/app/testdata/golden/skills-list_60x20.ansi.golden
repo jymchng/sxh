@@ -1,20 +1,20 @@
 
 [38;5;179m▄▀▀▀ ▀▄ ▄▀ █   [m  [38;5;231msxh v0.1.0 · sxh-daemon v0.1.0[m
-[38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;246mgpt-6-luna · API Usage Billing[m
-[38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m  [38;5;246m~/src/calc[m
+[38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;248mgpt-6-luna · API Usage Billing[m
+[38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m  [38;5;248m~/src/calc[m
 
 
 
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   [1mSkills[m
-  [38;5;246m3 skills[m
+  [38;5;248m3 skills[m
 
-  ⌕ [38;5;246mSearch skills…[m
+  ⌕ [38;5;248mSearch skills…[m
 
-    [38;5;114m✔[m toolkit:deploy-check  [38;5;246mplugin · < 20 tokens[m
-  [38;5;153m❯[m [38;5;114m✔[m [38;5;153mrelease-notes       [m  [38;5;246mproject · ~20 tokens[m
-    [38;5;114m✔[m pdf-tools             [38;5;246muser · < 20 tokens[m
+    [38;5;114m✔[m toolkit:deploy-check  [38;5;248mplugin · < 20 tokens[m
+  [38;5;153m❯[m [38;5;114m✔[m [38;5;153mrelease-notes       [m  [38;5;248mproject · ~20 tokens[m
+    [38;5;114m✔[m pdf-tools             [38;5;248muser · < 20 tokens[m
 
-  [38;5;246mPlugin skills are managed via /plugin[m
+  [38;5;248mPlugin skills are managed via /plugin[m
 
-  [38;5;246mspace to change · / to search · t to sort · esc to close[m
+  [38;5;248mspace to change · / to search · t to sort · esc to close[m

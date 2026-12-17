@@ -513,6 +513,27 @@ server it connects to.
   server later sends `notifications/elicitation/complete`, the daemon emits
   `mcp.elicitation_complete {server, elicitation_id}` and runs the
   `elicitation_complete` notification hooks.
+- **Sign-in prompt** (feature `mcp_sign_in_prompt`, Claude Code 2.1.349).
+  A tool call to a remote (HTTP or SSE) server that refuses it for want of
+  a sign-in (no grant, or a grant it no longer accepts and that could not
+  be refreshed) asks the person, in an interactive session, before the
+  call fails: the daemon starts the OAuth sign-in (as `mcp.authenticate`,
+  reusing one already under way) and raises an elicitation of its own,
+  payload `{server, message, mode: "url", url, tool, purpose: "sign_in"}`,
+  `message` `"<server>" needs you to sign in to use this tool. Sign in
+  now?` and `url` the server's sign-in page. A client that knows
+  `purpose` draws Claude Code's prompt (title `Sign in to "<server>"`, the
+  question, and `If it doesn't open, run /mcp to sign back in; its sign-in
+  screen shows the link.`; the address is not shown), opens the page on
+  accept and answers `{action: "accept"}`; another client sees a usual
+  URL request. Accepted, the call waits for the sign-in (at most 10
+  minutes) and runs once more; declined, cancelled, or a failed sign-in,
+  the call fails with Claude Code's `MCP server "<server>" needs you to
+  sign in again (run /mcp to re-authenticate)`. Non-interactive sessions
+  (`sxh -p`) and sessions under `permissions.denyInsteadOfPrompting` are
+  not asked. No Elicitation hook runs for it: it is not a server's
+  request. The prompt's layout is inferred from Claude Code 2.1.351's
+  string table, not captured.
 - **Answer.** `{action: "accept", content}` or `{action: "decline"}`. The
   daemon validates `content` (types, bounds, enums, required fields, no
   unknown fields) and returns `-32602` for an invalid form, leaving the

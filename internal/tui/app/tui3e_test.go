@@ -167,6 +167,22 @@ func TestAnsweredQuestionRow(t *testing.T) {
 	}
 }
 
+// An answer of pasted lines keeps them, each under the first (Claude
+// Code 2.1.349, live: captures cc-2.1.351/tui/question-paste-lines).
+func TestAnsweredQuestionRowLines(t *testing.T) {
+	f := afkFixture(t)
+	twoQuestions(f, "int-1", true)
+	f.emit(f.ev("interaction.answered", map[string]any{"interaction_id": "int-1", "kind": "question", "state": "ANSWERED",
+		"answered_by": f.link.ClientID(), "answer": map[string]any{"answers": map[string]any{"Which colour do you prefer?": map[string]any{"other": "first line\nsecond line"}}}}))
+	r := f.ev("message.created", map[string]any{"item_id": "res-1", "turn_id": "turn-1", "type": state.ItemToolResult})
+	r.Item = item("res-1", "turn-1", state.ItemToolResult, 22, map[string]any{"call_id": "cq-int-1",
+		"output": map[string]any{"output": "answered", "is_error": false}})
+	f.emit(r)
+	if s := f.screen(); !strings.Contains(s, "  ⎿  · Which colour do you prefer? → first line\n     second line\n") {
+		t.Fatalf("answered row:\n%s", s)
+	}
+}
+
 // Claude Code's Alt+O (Chat meta+o chat:fastMode) shows the /fast panel;
 // without fast mode the key is not taken.
 func TestAltOTogglesFastPanel(t *testing.T) {

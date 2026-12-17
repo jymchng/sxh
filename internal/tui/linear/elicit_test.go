@@ -100,6 +100,22 @@ func TestLinearElicitationDeclineAndURL(t *testing.T) {
 	if r == nil || !reflect.DeepEqual(r.Answer, map[string]any{"action": "accept"}) {
 		t.Fatalf("url accept: %#v", r)
 	}
+	// The sign-in prompt at a tool call (D349-03): Claude Code's words,
+	// and the page with its sentence for a page that does not open.
+	l = newLin(t)
+	l.event("interaction.requested", map[string]any{
+		"interaction_id": "e4", "kind": "elicitation", "state": "PENDING",
+		"payload": map[string]any{"server": "linear", "message": `"linear" needs you to sign in to use this tool. Sign in now?`,
+			"mode": "url", "url": "https://auth.example/authorize", "purpose": "sign_in"},
+	})
+	l.want(l.flush(),
+		`MCP input: Sign in to "linear"`,
+		`  "linear" needs you to sign in to use this tool. Sign in now?`,
+		"  If it doesn't open, use this link to the server's sign-in page: https://auth.example/authorize",
+		"  1. Accept (I am opening it)", "  2. Decline", "Type 1-2 and Enter.")
+	if r, _ := l.p.Input(l.s, "1"); r == nil || !reflect.DeepEqual(r.Answer, map[string]any{"action": "accept"}) {
+		t.Fatalf("sign-in accept: %#v", r)
+	}
 	// A number field takes 0 as a value.
 	l = newLin(t)
 	l.event("interaction.requested", map[string]any{

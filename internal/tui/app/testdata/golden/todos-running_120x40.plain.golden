@@ -29,7 +29,7 @@
 
 
 
-· Tailing… (12s · no response for 12s)
+· Tailing…
   ⎿  ✔ Read calc.py and the tests
      ◼ Add mod() under div()
      ◻ Run the suite with coverage

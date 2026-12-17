@@ -1,7 +1,7 @@
 
 [38;5;179m▄▀▀▀ ▀▄ ▄▀ █   [m  [38;5;231msxh v0.1.0 · sxh-daemon v0.1.0[m
-[38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;246mgpt-6-luna · API Usage Billing[m
-[38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m  [38;5;246m~/src/calc[m
+[38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;248mgpt-6-luna · API Usage Billing[m
+[38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m  [38;5;248m~/src/calc[m
 
 
 
@@ -10,15 +10,15 @@
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   [1mMemory[m
 
-  [38;5;246m❯[m Auto-memory  on
+  [38;5;248m❯[m Auto-memory  on
 
-    User instructions      [38;5;246mSaved in ~/.sxh/AGENTS.md[m
-  [38;5;153m❯[m [38;5;153mProject instructions[m   [38;5;246mChecked in at ./AGENTS.md[m
-    L ./docs/style.md      [38;5;246m@-imported[m
-    · L ./docs/naming.md   [38;5;246m@-imported[m
+    User instructions      [38;5;248mSaved in ~/.sxh/AGENTS.md[m
+  [38;5;153m❯[m [38;5;153mProject instructions[m   [38;5;248mChecked in at ./AGENTS.md[m
+    L ./docs/style.md      [38;5;248m@-imported[m
+    · L ./docs/naming.md   [38;5;248m@-imported[m
     ./CLAUDE.local.md
     Open auto-memory folder
 
-  [38;5;246mLearn more: https://github.com/jymchng/sxh/blob/main/docs/protocol/memory.md[m
+  [38;5;248mLearn more: https://github.com/jymchng/sxh/blob/main/docs/protocol/memory.md[m
 
-  [38;5;246m↑/↓ to navigate · enter to select · esc to close[m
+  [38;5;248m↑/↓ to navigate · enter to select · esc to close[m

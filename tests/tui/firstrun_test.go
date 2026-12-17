@@ -86,6 +86,12 @@ func TestFirstRunWithoutProvider(t *testing.T) {
 	if !trust.Contains("❯ No, exit") {
 		t.Errorf("trust dialog: \"No, exit\" is not the focused first option:\n%s", trust)
 	}
+	// Claude Code 2.1.351 (D348-49, captures cc-2.1.351/tui/trust-hooks-120):
+	// the warning line and the security guide's address.
+	if !trust.Contains("Files here can run code and change settings without asking.") ||
+		!trust.Contains("Security guide: https://code.claude.com/docs/en/security") {
+		t.Errorf("trust dialog: the 2.1.351 warning line is missing:\n%s", trust)
+	}
 	term.Send(harness.KeyDown, harness.KeyEnter)
 	term.WaitFor(harness.All(promptGlyph, "No model provider is configured"))
 	scr := term.Checkpoint("first-run")

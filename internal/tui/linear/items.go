@@ -416,6 +416,9 @@ func (p *Printer) elicitationOutcome(s *state.Session, it *state.Item) {
 	}
 	_ = json.Unmarshal(in.Answer, &ans)
 	head := "MCP server \"" + term.Sanitize(pl.Server, term.Inline) + "\" requested input: "
+	if pl.Purpose == "sign_in" {
+		head = "Sign in to \"" + term.Sanitize(pl.Server, term.Inline) + "\": "
+	}
 	switch {
 	case in.State == state.InteractionAnswered && ans.Action == "accept":
 		var parts []string

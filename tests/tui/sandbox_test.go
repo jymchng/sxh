@@ -31,80 +31,45 @@ func sandboxFixture(t *testing.T) *fixture {
 // the proxy start with it, which takes seconds on a loaded machine.
 const sandboxWait = 30 * time.Second
 
-// The sandbox proxy asks about a host off the allow list, as Claude Code
-// 2.1.339: "Network request outside of sandbox", the host, "Do you want
-// to allow this connection?" and three answers. A refusal (Esc or
-// "No") refuses the connection only: the command goes on with the
-// connection refused, the turn too, and the notice "⧈ Sandbox blocked
-// 1 operation · ctrl+o for details · /sandbox to disable" shows.
+// Claude Code 2.1.349 (D349-43; the card's layout is inferred from the
+// 2.1.351 string table, not captured): a sandboxed command that tries a
+// host nobody allowed fails at once, with no question mid-command; the
+// notice "⧈ Sandbox blocked 1 operation" shows, and after the turn a
+// card above the prompt asks "Allow network request" with the host and
+// "Do you want to allow this connection?". Ctrl+X O allows the host for
+// the session, Ctrl+X Y always (Claude Code's WebFetch(domain:<host>)
+// rule in the project's local settings); Claude is told and goes on.
 func TestSandboxHostPrompt(t *testing.T) {
 	if _, err := exec.LookPath("curl"); err != nil {
 		t.Skip("curl is not installed")
 	}
-	// ask runs the scenario up to the host prompt.
-	ask := func(t *testing.T) (*fixture, *harness.Term, string) {
+	run := func(t *testing.T, key rune, toast string) *fixture {
 		f := sandboxFixture(t)
-		// "Don't ask again" writes the project's local settings, which
-		// count in a trusted folder only.
+		// "Always" writes the project's local settings, which count in a
+		// trusted folder only.
 		f.do("workspace.trust.set", map[string]any{"path": f.workspace, "trusted": true})
 		term := f.start(normal)
 		submit(term, "e2e sandbox net")
-		s := term.WaitFor(harness.All("Network request outside of sandbox", "Host: 127.0.0.1", "Do you want to allow this connection?",
-			"❯ 1. Yes", "2. Yes, and don't ask again for 127.0.0.1", "3. No, and tell sxh what to do differently (esc)",
-			"enter to confirm · esc to cancel"), sandboxWait)
-		if s.Contains("SandboxNetworkAccess") || s.Contains("tab to amend") {
-			t.Fatalf("the prompt names the synthetic tool or offers a comment:\n%s", s.Framed())
-		}
-		id := f.sessionID()
-		f.pendingApproval(id)
-		return f, term, id
-	}
-	// finish waits for the turn to go on and complete.
-	finish := func(t *testing.T, f *fixture, term *harness.Term, id string) harness.Screen {
-		term.WaitFlat("Sandbox-net-follow-up-marker.", sandboxWait)
-		s := waitIdle(term)
-		if s.Contains("Did not run") || s.Contains("Interrupted") {
-			t.Fatalf("the answer stopped the command:\n%s", s.Framed())
-		}
-		eventually(t, "the turn to complete", func() bool {
-			st := f.turnStatuses(id)
-			return len(st) > 0 && st[len(st)-1] == "COMPLETED"
-		})
-		return s
-	}
-	// refuse answers with key (a harness.Key) or typed text.
-	refuse := func(t *testing.T, key any) {
-		f, term, id := ask(t)
-		term.Checkpoint("sandbox-host-prompt")
-		if k, ok := key.(harness.Key); ok {
-			term.Send(k)
-		} else {
-			term.Type(key.(string))
-		}
 		term.WaitFor("⧈ Sandbox blocked 1 operation · ctrl+o for details · /sandbox to disable", sandboxWait)
-		term.Checkpoint("sandbox-violation-notice")
-		f.waitApprovalState(id, "DENIED")
-		finish(t, f, term, id)
+		term.WaitFlat("Sandbox-net-follow-up-marker.", sandboxWait)
+		s := term.WaitFor(harness.All("Allow network request", "Host: 127.0.0.1", "Do you want to allow this connection?",
+			"ctrl+x o allow for this session · ctrl+x y always allow in this project"), sandboxWait)
+		if s.Contains("Network request outside of sandbox") {
+			t.Fatalf("asked mid-command:\n%s", s.Framed())
+		}
+		term.Checkpoint("sandbox-network-card")
+		term.Send(harness.KeyCtrlX)
+		term.Type(string(key))
+		term.WaitFor(toast, sandboxWait)
+		term.WaitFlat("Sandbox-net-retried-marker.", sandboxWait)
+		if s := waitIdle(term); s.Contains("Do you want to allow this connection?") {
+			t.Fatalf("the card stayed after the answer:\n%s", s.Framed())
+		}
+		return f
 	}
-	t.Run("esc", func(t *testing.T) { refuse(t, harness.KeyEsc) })
-	t.Run("no", func(t *testing.T) { refuse(t, "3") })
-	t.Run("yes", func(t *testing.T) {
-		f, term, id := ask(t)
-		term.Send(harness.KeyEnter) // "1. Yes" is preselected
-		f.waitApprovalState(id, "APPROVED")
-		if s := finish(t, f, term, id); s.Contains("Sandbox blocked") {
-			t.Fatalf("an approved host was reported as blocked:\n%s", s.Framed())
-		}
-	})
-	t.Run("dont-ask-again", func(t *testing.T) {
-		f, term, id := ask(t)
-		term.Type("2")
-		f.waitApprovalState(id, "APPROVED")
-		if s := finish(t, f, term, id); s.Contains("Sandbox blocked") {
-			t.Fatalf("an approved host was reported as blocked:\n%s", s.Framed())
-		}
-		// Saved as Claude Code's WebFetch(domain:<host>) rule in the
-		// project's local settings.
+	t.Run("session", func(t *testing.T) { run(t, 'o', "Allowed for this session.") })
+	t.Run("always", func(t *testing.T) {
+		f := run(t, 'y', "Saved a rule for this project.")
 		raw, err := os.ReadFile(filepath.Join(f.workspace, ".sxh", "settings.local.json"))
 		if err != nil || !strings.Contains(string(raw), `"WebFetch(domain:127.0.0.1)"`) {
 			t.Fatalf("settings.local.json: %s %v", raw, err)

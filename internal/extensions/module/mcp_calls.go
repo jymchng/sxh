@@ -378,6 +378,9 @@ func callResult(server, tool string, res mcp.CallResult, err error) tools.Result
 			out = rpc.Message
 		case errors.Is(err, mcp.ErrClosed):
 			out = "Connection closed"
+		case needsSignIn(err):
+			// Claude Code 2.1.351 (captured, D349-03).
+			out = `MCP server "` + server + `" needs you to sign in again (run /mcp to re-authenticate)`
 		}
 		return tools.Result{Output: out, IsError: true, Data: data}
 	}
@@ -435,7 +438,7 @@ func (t *mcpTool) execute(ctx context.Context, input json.RawMessage) (tools.Res
 	delay := m.backgroundDelayFor(ctx, cc.SessionID)
 	if delay <= 0 {
 		defer m.calls.end(ref)
-		res, err := m.pool.Call(ctx, t.spec(cc, input, 0))
+		res, err := m.callSignedIn(ctx, t, cc, ref, t.spec(cc, input, 0))
 		if err != nil && ctx.Err() != nil {
 			return tools.Result{}, ctx.Err()
 		}
@@ -448,7 +451,7 @@ func (t *mcpTool) execute(ctx context.Context, input json.RawMessage) (tools.Res
 	done := make(chan callOutcome, 1)
 	started := time.Now()
 	go func() {
-		r, err := m.pool.Call(callCtx, t.spec(cc, input, m.backgroundTimeout()))
+		r, err := m.callSignedIn(callCtx, t, cc, ref, t.spec(cc, input, m.backgroundTimeout()))
 		done <- callOutcome{r, err}
 	}()
 	timer := time.NewTimer(delay)

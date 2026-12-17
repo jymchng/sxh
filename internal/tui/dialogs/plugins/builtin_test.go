@@ -75,20 +75,20 @@ func TestBuiltinTabMatchesCapture(t *testing.T) {
 		t.Fatalf("Built-in tab:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(exp, "\n"))
 	}
 	// Colours: heading bold, ✔ 114, focused label 153 with its
-	// description in the text colour, other descriptions 246.
+	// description in the text colour, other descriptions 248.
 	s := strings.Join(lines, "\n")
 	for _, w := range []string{
 		"\x1b[1mInterface",
 		"\x1b[38;5;114m✔",
 		"\x1b[38;5;153mExample prompts",
-		"\x1b[38;5;246mThe tip line under the spinner",
-		"\x1b[38;5;246m2 mods active · turn-band, tool-calls",
+		"\x1b[38;5;248mThe tip line under the spinner",
+		"\x1b[38;5;248m2 mods active · turn-band, tool-calls",
 	} {
 		if !strings.Contains(s, w) {
 			t.Errorf("lacks %q in %q", w, s)
 		}
 	}
-	if strings.Contains(s, "\x1b[38;5;246mThe example in an empty prompt") {
+	if strings.Contains(s, "\x1b[38;5;248mThe example in an empty prompt") {
 		t.Error("the focused row's description is dim")
 	}
 }

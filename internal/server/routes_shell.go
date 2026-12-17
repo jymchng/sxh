@@ -21,7 +21,7 @@ import (
 func init() {
 	RegisterRoutes("shell", shellRoutes)
 	RegisterFeatures("shell_user", "shell_snapshot", "shell_cwd", "shell_call_timeout", "shell_description",
-		"shell_launch_env", "shell_output_file", "sandbox", "session_move", "sandbox_update", "cd_rules", "session_child_env")
+		"shell_launch_env", "shell_output_file", "sandbox", "session_move", "sandbox_update", "sandbox_network_card", "cd_rules", "session_child_env")
 	RegisterFeatures(FeatureShellOneStream)
 }
 
@@ -117,6 +117,23 @@ func shellRoutes(s *Server) []RouteSpec {
 				SessionID: p.SessionID, Enabled: p.Enabled, AutoAllow: p.AutoAllow,
 				AllowUnsandboxed: p.AllowUnsandboxed, Exclude: p.Exclude, By: clientOf(ctx),
 			})
+			if err != nil {
+				return nil, settingsErr(err)
+			}
+			return res, nil
+		}},
+		// Allowing a host is an approval-level change.
+		{Method: methods.SandboxNetworkAllow, Role: attachment.Approver, Session: SessionParam, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+			var p struct {
+				SessionID string `json:"session_id"`
+				Host      string `json:"host"`
+				Scope     string `json:"scope"`
+				Retry     bool   `json:"retry"`
+			}
+			if rerr := DecodeParams(params, &p); rerr != nil {
+				return nil, rerr
+			}
+			res, err := app.SandboxNetworkAllow(ctx, p.SessionID, p.Host, p.Scope, p.Retry, clientOf(ctx))
 			if err != nil {
 				return nil, settingsErr(err)
 			}

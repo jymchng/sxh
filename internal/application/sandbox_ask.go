@@ -30,6 +30,10 @@ import (
 // {line, command?, at, total}.
 const EventSandboxViolation = event.SandboxViolation
 
+// EventSandboxNetworkBlocked is the ephemeral event of a host refused at
+// once that a client may offer to allow after the turn.
+const EventSandboxNetworkBlocked = event.SandboxNetworkBlocked
+
 // maxSandboxViolations is the size of a session's violation list
 // (Claude Code: maxSize 100).
 const maxSandboxViolations = 100
@@ -174,12 +178,21 @@ func (m *shellModule) askSandboxHost(sessionID string) sandbox.AskFunc {
 		ss := m.sb.session(sessionID)
 		turnID, callID := ss.call()
 		input, _ := json.Marshal(map[string]any{"host": host, "port": port})
-		ok, _, err := m.s.perms.Check(ctx, tools.CheckRequest{
+		req := tools.CheckRequest{
 			SessionID: sessionID, TurnID: turnID, CallID: callID,
 			Tool: permissions.SandboxNetworkTool, Operation: "connect", Resource: host,
 			RequestedBy: "sandbox", Input: input, Summary: host,
 			Effects: []tools.Effect{tools.EffectNetwork},
-		})
+		}
+		if m.asksAfterTurn(ctx, sessionID, req) {
+			// Claude Code 2.1.349: the command fails at once and a card
+			// asks after the turn (sandbox.network_blocked, answered with
+			// sandbox.network.allow).
+			m.s.events.Ephemeral(context.Background(), sessionID, EventSandboxNetworkBlocked,
+				map[string]any{"host": host, "port": port, "turn_id": turnID, "call_id": callID})
+			return false, sandbox.WhyNotAllowed
+		}
+		ok, _, err := m.s.perms.Check(ctx, req)
 		switch {
 		case err != nil:
 			return false, sandbox.WhyPromptFailed
@@ -189,4 +202,22 @@ func (m *shellModule) askSandboxHost(sessionID string) sandbox.AskFunc {
 		ss.allowHost(host)
 		return true, ""
 	}
+}
+
+// asksAfterTurn reports whether a host off the lists is refused at once
+// and offered after the turn instead of asked about mid-command: where
+// a person would be asked (not the mode, not auto mode's classifier,
+// not a session that refuses instead of prompting). Claude Code 2.1.349:
+// "a command to an unallowed site fails at once; a card asks after the
+// turn".
+func (m *shellModule) asksAfterTurn(ctx context.Context, sessionID string, req tools.CheckRequest) bool {
+	if m.s.DenyInsteadOfPrompting(ctx, sessionID) {
+		return false
+	}
+	mode, _, err := m.s.PermissionMode(ctx, sessionID)
+	if err != nil || mode == permissions.ModeAuto {
+		return false
+	}
+	eff, err := m.s.perms.Peek(ctx, req)
+	return err == nil && eff == permissions.Ask
 }

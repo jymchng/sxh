@@ -205,7 +205,7 @@ where the service differs; nothing goes to Anthropic.
   capability; comments come from `_comments` or `page.comment.add`.
   `/artifacts` lists pages and has `open [n]` / `copy [n]` in place of
   the picker's o and c keys; ctrl+] (`app:openArtifact`) reopens the
-  session's most recent artifact, as in Claude Code. The /config Artifacts row
+  session's most recent artifact. The /config Artifacts row
   shows only when sxh can serve the session's pages, as Claude Code's
   shows only once the feature is available.
 - **DesignSync** reads and writes design-system projects in a local
@@ -1183,3 +1183,12 @@ These parts differ:
   Claude's, the header and the end of that message (the last 1,000
   characters, from a line break in their first half when there is one,
   after `…`) follow the "what the user asked" block, before the task.
+
+## The spinner row tells a silence by colour only (owner decision, 2026-12-17)
+
+sxh's own rule A11Y-04 says colour is never the only carrier of state.
+Claude Code 2.1.351 shows a stalled reply as `✢ Forming… (43s)` with the
+glyph and verb in the stall colour and no words for the silence; sxh
+used to add `no response for Ns`. The owner chose Claude Code's row: sxh
+dropped the words, an accepted exception to A11Y-04 (the row still shows
+the running time).

@@ -386,6 +386,7 @@ func (m *Model) overlay(rows []string) {
 		if lo, hi, ok := m.selectedCells(r); ok {
 			rows[y] = paintCells(rows[y], lo, hi, th.Spec(theme.SelectionBg))
 		}
+		rows[y] = m.paintKeyCursor(rows[y], r)
 	}
 }
 

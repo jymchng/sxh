@@ -420,9 +420,13 @@ func HelpUsage(name, argHint, description string, aliases []string, builtin bool
 // entries plus two cells, the second 35 cells, the third the rest;
 // an entry wider than its column wraps in it (2.1.339 at 160 columns:
 // `backslash (\) then enter to add a` / `line`).
+// Since 2.1.348 the first column is at most 24 cells (live 2.1.351 at
+// 120 columns, captures cc-2.1.351/tui/shortcuts-help: `ctrl+] to open
+// the` / `link at the cursor`).
 const (
-	shortcutsSecondW = 35
-	shortcutsThirdW  = 27
+	shortcutsFirstMaxW = 24
+	shortcutsSecondW   = 35
+	shortcutsThirdW    = 27
 )
 
 // shortcutColumns lays the ? panel out in Claude Code's three columns
@@ -438,7 +442,7 @@ func shortcutColumns(env Env, w int) []string {
 	}
 	firstW := 0
 	for _, e := range cols[0] {
-		firstW = max(firstW, term.Width(e)+2)
+		firstW = max(firstW, min(term.Width(e)+2, shortcutsFirstMaxW))
 	}
 	if w < 2+firstW+shortcutsSecondW+shortcutsThirdW {
 		return nil

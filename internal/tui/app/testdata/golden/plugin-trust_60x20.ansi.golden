@@ -1,5 +1,5 @@
-[38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;246mgpt-6-luna · API Usage Billing[m
-[38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m  [38;5;246m~/src/calc[m
+[38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;248mgpt-6-luna · API Usage Billing[m
+[38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m  [38;5;248m~/src/calc[m
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   [1mEnable plugin toolkit 1.2.0?[m
   [38;5;220mA plugin runs code with your rights: its hooks, MCP[m
@@ -9,12 +9,12 @@
   [38;5;220meverything listed here.[m
 
   [38;5;231mComponents (4)[m
-    command toolkit:deploy  [38;5;246mDeploy the app[m
-    hook PreToolUse  [38;5;246m./check.sh[m
-    MCP server plugin_toolkit_db  [38;5;246m./db-mcp[m
+    command toolkit:deploy  [38;5;248mDeploy the app[m
+    hook PreToolUse  [38;5;248m./check.sh[m
+    MCP server plugin_toolkit_db  [38;5;248m./db-mcp[m
     output style toolkit:terse
 
   [38;5;231mRuns with your rights (3)[m
-  [38;5;246m↓ 15 more[m
+  [38;5;248m↓ 15 more[m
 
-  [38;5;246menter to select · esc to go back[m
+  [38;5;248menter to select · esc to go back[m

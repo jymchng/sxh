@@ -544,6 +544,7 @@ func (m *Model) Do(action string) Result {
 		return m.submit(true)
 	case ActionNewline:
 		m.pushUndo(false)
+		m.dropChipSpace(m.cur)
 		m.insertRunes([]rune{'\n'})
 		return Result{Handled: true}
 	case ActionUndo:
@@ -981,6 +982,7 @@ func (m *Model) submit(queue bool) Result {
 	if m.cur > 0 && m.buf[m.cur-1] == '\\' && lineEnd(m.buf, m.cur) == m.cur {
 		m.pushUndo(false)
 		m.buf[m.cur-1] = '\n'
+		m.dropChipSpace(m.cur - 1)
 		m.changed()
 		return Result{Handled: true}
 	}

@@ -399,6 +399,9 @@ func init() {
 			return func(m *Model, msg tea.Msg) tea.Cmd {
 				d := msg.(dialogs.ElicitationOpenURLIntent)
 				openURL(d.URL)
+				if d.SignIn {
+					return nil
+				}
 				// Claude Code's waiting line of the url dialog.
 				m.addNotice("MCP server “" + d.Server + "” — waiting for completion")
 				return nil

@@ -20,7 +20,10 @@ import (
 // page.list. `/artifacts` lists them with their links; `open [n]` opens
 // one in the browser and `copy [n]` copies its link (n from the
 // listing, or an id; by default the most recent page of this session,
-// Claude Code's picker; ctrl+] opens this session's most recent one).
+// Claude Code's picker; ctrl+] opens this session's most recent one, as
+// Claude Code's app:openArtifact; while the keyboard cursor is shown,
+// ctrl+] opens the link under it instead, the Selection context's
+// binding).
 
 type artifactPage struct {
 	ID        string `json:"id"`

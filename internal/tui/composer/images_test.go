@@ -78,3 +78,37 @@ func TestTruncatedTextChip(t *testing.T) {
 		t.Fatal("a draft at the limit was cut")
 	}
 }
+
+// Claude Code 2.1.348 (#91929): a new line right after a pasted image
+// does not leave the chip's space at the end of the line.
+func TestNewlineAfterImageNoStraySpace(t *testing.T) {
+	m := newTest(t)
+	m.AddImage("image/png", []byte("PNG1"))
+	m.Do(ActionNewline)
+	typeText(m, "and this")
+	if m.Value() != "[Image #1]\nand this" {
+		t.Fatalf("draft %q", m.Value())
+	}
+	for i := 0; i < 5 && strings.Contains(m.Value(), "\n"); i++ {
+		m.Do(ActionUndo)
+	}
+	if v := m.Value(); v != "[Image #1] " {
+		t.Fatalf("after undo %q", v)
+	}
+	// "\" then Enter does the same.
+	m2 := newTest(t)
+	m2.AddImage("image/png", []byte("PNG1"))
+	typeText(m2, "\\")
+	m2.Do(ActionSubmit)
+	if m2.Value() != "[Image #1]\n" {
+		t.Fatalf("backslash newline %q", m2.Value())
+	}
+	// Text typed after the chip keeps its space.
+	m3 := newTest(t)
+	m3.AddImage("image/png", []byte("PNG1"))
+	typeText(m3, "x")
+	m3.Do(ActionNewline)
+	if m3.Value() != "[Image #1] x\n" {
+		t.Fatalf("typed %q", m3.Value())
+	}
+}

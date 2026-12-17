@@ -24,7 +24,10 @@ func darkSpecs() [numTokens]Spec {
 	s[AccentShimmer] = Spec{FG: c(222)}
 	s[Text] = Spec{}
 	s[TextStrong] = Spec{FG: c(231)}
-	s[Subtle] = Spec{FG: c(246)}
+	// Claude Code 2.1.348 raised the dark themes' gray text ("inactive")
+	// from rgb(153,153,153) to rgb(168,168,168), 248 (live 2.1.351,
+	// captures/cc-2.1.351/tui/theme-*).
+	s[Subtle] = Spec{FG: c(248)}
 	s[Rule] = Spec{FG: c(244)}
 	s[RuleDashed] = Spec{FG: c(239)}
 	s[Suggestion] = Spec{FG: c(153)}
@@ -35,7 +38,7 @@ func darkSpecs() [numTokens]Spec {
 	s[ModeAuto] = Spec{FG: c(220)}
 	s[ModeAcceptEdits] = Spec{FG: c(147)}
 	s[ModePlan] = Spec{FG: c(73)}
-	s[ModeManual] = Spec{FG: c(246)}
+	s[ModeManual] = Spec{FG: c(248)}
 	s[ShellBorder] = Spec{FG: c(211)}
 	s[DiffAddedBg] = Spec{BG: c(22)}
 	s[DiffAddedMarker] = Spec{FG: c(77)}
@@ -59,7 +62,7 @@ func darkSpecs() [numTokens]Spec {
 	s[BriefLabelClaude] = Spec{FG: c(173)}
 	s[SelectionBg] = Spec{BG: c(24)}
 	s[SearchCurrent] = Spec{FG: c(16), BG: c(220)}
-	s[Stall] = Spec{FG: c(210)}
+	s[Stall] = Spec{FG: c(204)} // Claude Code 2.1.351 rgb(255,107,128) after a long silence
 	// Thinking escalation 180 → 179 → 215 → 215 bold → 220 bold [O].
 	s[ThinkRamp1] = Spec{FG: c(180)}
 	s[ThinkRamp2] = Spec{FG: c(179)}
@@ -90,25 +93,32 @@ func agents(s *[numTokens]Spec, idx ...uint8) {
 	}
 }
 
+// lightSpecs: the coloured words and gray text are Claude Code 2.1.351's
+// light theme (live, captures/cc-2.1.351/tui/theme-*: 2.1.348 darkened
+// them for contrast), as their nearest 256-colour indexes: inactive
+// rgb(95,95,95) 59, suggestion and permission rgb(76,76,238) 63, success
+// rgb(25,122,59) 29, error rgb(171,0,63) 125, warning and auto mode
+// rgb(128,76,0) 94, accept edits rgb(135,0,255) 93, plan mode
+// rgb(0,76,76) 23, the "!" border rgb(225,0,128) 162.
 func lightSpecs() [numTokens]Spec {
 	var s [numTokens]Spec
 	s[Accent] = Spec{FG: c(136)}
 	s[AccentShimmer] = Spec{FG: c(172)}
 	s[Text] = Spec{}
 	s[TextStrong] = Spec{FG: c(235)}
-	s[Subtle] = Spec{FG: c(243)}
+	s[Subtle] = Spec{FG: c(59)}
 	s[Rule] = Spec{FG: c(247)}
 	s[RuleDashed] = Spec{FG: c(251)}
-	s[Suggestion] = Spec{FG: c(25)}
+	s[Suggestion] = Spec{FG: c(63)}
 	s[Link] = Spec{FG: c(26), Underline: true}
-	s[Success] = Spec{FG: c(28)}
-	s[Error] = Spec{FG: c(161)}
-	s[Warning] = Spec{FG: c(136)}
-	s[ModeAuto] = Spec{FG: c(136)}
-	s[ModeAcceptEdits] = Spec{FG: c(98)}
-	s[ModePlan] = Spec{FG: c(30)}
-	s[ModeManual] = Spec{FG: c(243)}
-	s[ShellBorder] = Spec{FG: c(161)}
+	s[Success] = Spec{FG: c(29)}
+	s[Error] = Spec{FG: c(125)}
+	s[Warning] = Spec{FG: c(94)}
+	s[ModeAuto] = Spec{FG: c(94)}
+	s[ModeAcceptEdits] = Spec{FG: c(93)}
+	s[ModePlan] = Spec{FG: c(23)}
+	s[ModeManual] = Spec{FG: c(59)}
+	s[ShellBorder] = Spec{FG: c(162)}
 	s[DiffAddedBg] = Spec{BG: c(194)}
 	s[DiffAddedMarker] = Spec{FG: c(28)}
 	s[DiffAddedWord] = Spec{BG: c(157)}
@@ -175,11 +185,26 @@ func daltonize(s [numTokens]Spec, dark bool) [numTokens]Spec {
 		// rgb(178,102,255), rgb(255,178,102), rgb(255,153,204),
 		// rgb(102,204,204).
 		agents(&s, 203, 75, 83, 227, 135, 215, 212, 80)
+		// Claude Code 2.1.351 (live): auto mode and warnings
+		// rgb(255,204,0), plan mode rgb(102,153,153), the "!" border
+		// rgb(51,153,255).
+		s[Warning] = Spec{FG: c(220)}
+		s[ModeAuto] = Spec{FG: c(220)}
+		s[ModePlan] = Spec{FG: c(66)}
+		s[ShellBorder] = Spec{FG: c(69)}
 		return s
 	}
-	s[Success] = Spec{FG: c(25)}
-	s[Error] = Spec{FG: c(166)}
-	s[ShellBorder] = Spec{FG: c(166)}
+	// Claude Code 2.1.351's light colorblind-friendly theme (live):
+	// success rgb(0,25,128) 18, suggestion rgb(25,76,248) 27, error
+	// rgb(133,0,0) 88, warning and auto mode rgb(178,76,0) 130, plan mode
+	// rgb(45,76,90) 23, the "!" border rgb(0,25,180) 19.
+	s[Success] = Spec{FG: c(18)}
+	s[Suggestion] = Spec{FG: c(27)}
+	s[Error] = Spec{FG: c(88)}
+	s[Warning] = Spec{FG: c(130)}
+	s[ModeAuto] = Spec{FG: c(130)}
+	s[ModePlan] = Spec{FG: c(23)}
+	s[ShellBorder] = Spec{FG: c(19)}
 	s[Stall] = Spec{FG: c(166)}
 	s[DiffAddedBg] = Spec{BG: c(153)}
 	s[DiffAddedMarker] = Spec{FG: c(25)}

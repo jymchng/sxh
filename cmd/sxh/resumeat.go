@@ -81,8 +81,8 @@ func applyResumeAt(ctx context.Context, link daemonlink.Link, caps daemonlink.Ca
 			return exitError, true
 		}
 		files, _ := res["files"].([]any)
-		restored, failed := 0, 0
-		var notes []string
+		restored, failed, nobackup := 0, 0, 0
+		var notes, paths []string
 		for _, f := range files {
 			fm, _ := f.(map[string]any)
 			switch fm["action"] {
@@ -91,16 +91,27 @@ func applyResumeAt(ctx context.Context, link daemonlink.Link, caps daemonlink.Ca
 			case "conflict", "failed":
 				failed++
 				notes = append(notes, fmt.Sprintf("%s: %v %v", term.Sanitize(fmt.Sprint(fm["path"]), term.Inline), fm["action"], fm["reason"]))
+			case "skipped":
+				// No pre-image was kept: the backup failed when the
+				// file was changed.
+				nobackup++
+				paths = append(paths, term.Sanitize(fmt.Sprint(fm["path"]), term.Inline))
 			}
 		}
-		if restored == 0 && failed > 0 {
+		for _, p := range paths {
+			o.debug.logf("rewind", "--rewind-files: %s left unchanged because a backup failed", p)
+		}
+		if restored == 0 && failed+nobackup > 0 {
 			// Claude Code 2.1.347 (D347-19; live 2.1.351): nothing
 			// restored is an error, exit 1.
-			fmt.Fprintln(errw, rewindNothingRestored(failed))
+			fmt.Fprintln(errw, rewindNothingRestored(failed, nobackup))
 			return exitError, true
 		}
 		for _, n := range notes {
 			fmt.Fprintln(errw, n)
+		}
+		if nobackup > 0 {
+			fmt.Fprintln(errw, rewindBackupFailed(nobackup))
 		}
 		// Claude Code 2.1.351's line (live).
 		fmt.Fprintf(out, "Files rewound to state at message %s\n", term.Sanitize(o.rewindFiles, term.Inline))
@@ -123,13 +134,29 @@ func applyResumeAt(ctx context.Context, link daemonlink.Link, caps daemonlink.Ca
 
 // rewindNothingRestored is Claude Code 2.1.351's error when
 // --rewind-files restored no file (live: one file whose folder was
-// read-only).
-func rewindNothingRestored(failed int) string {
-	files := "files"
-	if failed == 1 {
-		files = "file"
+// read-only; one file whose backup had failed, file-history unwritable).
+func rewindNothingRestored(failed, nobackup int) string {
+	var parts []string
+	if failed > 0 {
+		parts = append(parts, fmt.Sprintf("%d %s failed (backup missing, or the file could not be updated)", failed, plural(failed, "file", "files")))
 	}
-	return fmt.Sprintf("Error: Failed to rewind: No files were restored: %d %s failed (backup missing, or the file could not be updated)", failed, files)
+	if nobackup > 0 {
+		parts = append(parts, rewindBackupFailed(nobackup))
+	}
+	return "Error: Failed to rewind: No files were restored: " + strings.Join(parts, "; ")
+}
+
+// rewindBackupFailed is Claude Code 2.1.351's count of the files a
+// rewind leaves as they are because their backup failed (live).
+func rewindBackupFailed(n int) string {
+	return fmt.Sprintf("%d %s left unchanged because a backup failed. Run with --debug for the paths.", n, plural(n, "file", "files"))
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
 }
 
 // nothingToRewind: the message is in the last turn, so nothing follows.

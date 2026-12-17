@@ -297,3 +297,15 @@ func TestJSONRoundTrip(t *testing.T) {
 		t.Error("customised table did not reload")
 	}
 }
+
+// Claude Code 2.1.351: ctrl+] is app:openArtifact (Global) and, while
+// the keyboard cursor is shown, selection:openLink (Selection).
+func TestCtrlBracketArtifactAndLink(t *testing.T) {
+	k := Default()
+	if r := k.Resolve(stack(Global), key(t, "ctrl+]"), t0); r.Action != AppOpenArtifact {
+		t.Fatalf("global ctrl+] = %+v", r)
+	}
+	if r := k.Resolve(stack(Selection, Global), key(t, "ctrl+]"), t0); r.Action != SelectionOpenLink {
+		t.Fatalf("selection ctrl+] = %+v", r)
+	}
+}

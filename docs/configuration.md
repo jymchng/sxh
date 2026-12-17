@@ -640,7 +640,8 @@ asks nothing (pages start private); a database write, edits written
 back to the source file and saves outside the session's artifact folder
 ask as writes do. With the tool come Claude Code's `artifact-design`
 and `artifact-diagramming` skills, and ctrl+] opens the session's most
-recent artifact. Protocol: [protocol/cloudtools.md](protocol/cloudtools.md).
+recent artifact, as in Claude Code (while the keyboard cursor is shown,
+ctrl+] opens the link under it). Protocol: [protocol/cloudtools.md](protocol/cloudtools.md).
 
 ## DesignSync
 

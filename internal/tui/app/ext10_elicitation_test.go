@@ -123,3 +123,44 @@ func TestElicitationObserverIsInert(t *testing.T) {
 		t.Fatalf("observer answered (%d)", n)
 	}
 }
+
+// Claude Code 2.1.349 (D349-03; layout inferred from the 2.1.351 string
+// table, not captured): the sign-in prompt at a tool call: `Sign in to
+// "<server>"`, the question, the advice for a browser that does not
+// open, no address; Accept opens the sign-in page and answers.
+func signInRequested(f *fixture, id string) {
+	payload := map[string]any{"server": "linear", "message": `"linear" needs you to sign in to use this tool. Sign in now?`,
+		"mode": "url", "url": "https://auth.example/authorize?x=1", "purpose": "sign_in", "tool": "list_issues"}
+	f.emit(f.ev("interaction.requested", map[string]any{"interaction_id": id, "session_id": "ses-1", "turn_id": "turn-1",
+		"call_id": "c1", "kind": state.KindElicitation, "state": "PENDING", "payload": payload, "required_role": "controller"}))
+}
+
+func TestGoldenMCPSignInPrompt(t *testing.T) {
+	goldens(t, "mcp-sign-in-prompt", elicitFixture, func(f *fixture) {
+		runningTurn(f)
+		signInRequested(f, "int-s")
+	})
+}
+
+func TestMCPSignInPrompt(t *testing.T) {
+	var opened []string
+	old := openURL
+	openURL = func(u string) { opened = append(opened, u) }
+	t.Cleanup(func() { openURL = old })
+	f := elicitFixture(t)
+	runningTurn(f)
+	signInRequested(f, "int-s")
+	f.mustContain(`Sign in to "linear"`, `"linear" needs you to sign in to use this tool. Sign in now?`,
+		"If it doesn't open, run /mcp to sign back in; its sign-in screen shows the", "Accept", "Decline")
+	f.mustNotContain("auth.example", "wants to open a URL")
+	f.key("enter")
+	_ = f.screen()
+	if len(opened) != 1 || opened[0] != "https://auth.example/authorize?x=1" {
+		t.Fatalf("opened %v", opened)
+	}
+	calls := f.link.CallsTo("interaction.answer")
+	if len(calls) != 1 || !strings.Contains(string(mustMarshal(calls[0].Args)), `"action":"accept"`) {
+		t.Fatalf("answer %+v", calls)
+	}
+	f.mustNotContain("waiting for completion")
+}

@@ -1,5 +1,5 @@
-[38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;246mgpt-6-luna · API Usage Billing[m
-[38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m  [38;5;246m~/src/calc[m
+[38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;248mgpt-6-luna · API Usage Billing[m
+[38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m  [38;5;248m~/src/calc[m
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   [1mSettings[m  Status   Config  [1;38;5;16;48;5;153m Usage [m 
 
@@ -15,6 +15,6 @@
   from cache · 1 miss (last 1m 0s ago — likely cause: tool
   definitions changed (+2/-0), 4.2k tokens re-cached) ·
   warm (5m TTL, last activity 2m 0s ago)
-  [38;5;246m↓ 2 more[m
+  [38;5;248m↓ 2 more[m
 
-  [38;5;246m←/→ to switch · ↑/↓ to scroll · esc to close[m
+  [38;5;248m←/→ to switch · ↑/↓ to scroll · esc to close[m

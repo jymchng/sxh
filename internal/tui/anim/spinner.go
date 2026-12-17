@@ -37,8 +37,6 @@ const (
 	// recolour; StallFade is how long the fade to the stall colour takes.
 	StallAfter = 3 * time.Second
 	StallFade  = 2 * time.Second
-	// StallWords is the silence after which the row says so in words.
-	StallWords = 10 * time.Second
 	stallStep  = 500 * time.Millisecond
 )
 

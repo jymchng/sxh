@@ -25,6 +25,12 @@ import (
 	"github.com/sxh-io/sxh/pkg/client"
 )
 
+// Claude Code 2.1.349 (D349-43): a sandboxed command that tries a host
+// nobody allowed fails at once (no question mid-command); the clients
+// learn of it (sandbox.network_blocked) and offer a card after the
+// turn, answered with sandbox.network.allow: for the session, or always
+// (WebFetch(domain:<host>) in the project's local settings), and Claude
+// is told it may retry.
 func TestSandboxProxyAsksAboutHost(t *testing.T) {
 	needSandbox(t)
 	if _, err := exec.LookPath("curl"); err != nil {
@@ -47,11 +53,12 @@ func TestSandboxProxyAsksAboutHost(t *testing.T) {
 	if _, err := e.c.WorkspaceTrustSet(ctx, e.ws, true); err != nil {
 		t.Fatal(err)
 	}
+	sub := e.d.App.Bus().Subscribe(e.sid, subscription.Ephemeral, 4096)
+	defer sub.Unsubscribe()
 
 	seq := 0
-	// curl runs one Bash call fetching host; answer decides the proxy's
-	// question (nil: no question is expected).
-	curl := func(host string, answer func(a client.Approval)) string {
+	// curl runs one Bash call fetching host.
+	curl := func(host string) string {
 		t.Helper()
 		seq++
 		name := fmt.Sprintf("net%d", seq)
@@ -69,122 +76,94 @@ func TestSandboxProxyAsksAboutHost(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if answer != nil {
-			var pending []client.Approval
-			waitUntil(t, 20*time.Second, "the proxy's question of "+name, func() bool {
-				pending, _ = apr.PermissionList(ctx, client.ApprovalListOptions{SessionID: e.sid, State: "PENDING"})
-				return len(pending) == 1
-			})
-			answer(pending[0])
-		}
 		e.waitTurn(tr.ID, "COMPLETED")
 		return fmt.Sprint(e.lastShellResult()["output"])
 	}
-
-	// The question: the synthetic tool, the host, Claude Code's title
-	// and its "don't ask again" answer.
-	out := curl("127.0.0.1", func(a client.Approval) {
-		var in struct {
-			Host string `json:"host"`
-			Port int    `json:"port"`
+	// next waits for an ephemeral event of a type.
+	next := func(typ string) json.RawMessage {
+		t.Helper()
+		for {
+			sctx, stop := context.WithTimeout(ctx, 5*time.Second)
+			env, ok := sub.Next(sctx)
+			stop()
+			if !ok {
+				t.Fatalf("no %s event", typ)
+			}
+			if env.Type == typ {
+				return env.Payload
+			}
 		}
-		_ = json.Unmarshal(a.Input, &in)
-		if a.Tool != "SandboxNetworkAccess" || a.Resource != "127.0.0.1" || in.Host != "127.0.0.1" || fmt.Sprint(in.Port) != port ||
-			a.Title != "Network request outside of sandbox" || a.CallID != "call_net1" {
-			t.Errorf("approval: %+v input %s", a, a.Input)
-		}
-		var labels []string
-		for _, o := range a.GrantOptions {
-			labels = append(labels, o.Scope+":"+o.Label)
-		}
-		if strings.Join(labels, "|") != "once:Yes|local:Yes, and don't ask again for 127.0.0.1" {
-			t.Errorf("grant options: %q", labels)
-		}
-		if _, err := apr.PermissionApprove(ctx, a.ID, client.ApproveOptions{}); err != nil {
-			t.Fatal(err)
-		}
-	})
-	if !strings.Contains(out, "code=200") || strings.Contains(out, "sandbox_violations") {
-		t.Fatalf("approved host: %q", out)
 	}
-	// The approval holds for the session: no second question.
-	if out = curl("127.0.0.1", nil); !strings.Contains(out, "code=200") {
-		t.Fatalf("host approved for the session: %q", out)
+
+	// Refused at once: 403, the violation in the result, nobody asked,
+	// and the event the card is drawn from.
+	out := curl("127.0.0.1")
+	line := "deny network-outbound 127.0.0.1:" + port + " (" + sandbox.WhyNotAllowed + ")"
+	if !strings.Contains(out, "code=403") || !strings.Contains(out, "<sandbox_violations>\n"+line+"\n</sandbox_violations>") {
+		t.Fatalf("unlisted host: %q", out)
+	}
+	if pending, _ := apr.PermissionList(ctx, client.ApprovalListOptions{SessionID: e.sid, State: "PENDING"}); len(pending) != 0 {
+		t.Fatalf("asked mid-command: %+v", pending)
+	}
+	var blocked struct {
+		Host   string `json:"host"`
+		Port   int    `json:"port"`
+		TurnID string `json:"turn_id"`
+		CallID string `json:"call_id"`
+	}
+	_ = json.Unmarshal(next("sandbox.network_blocked"), &blocked)
+	if blocked.Host != "127.0.0.1" || fmt.Sprint(blocked.Port) != port || blocked.CallID != "call_net1" || blocked.TurnID == "" {
+		t.Fatalf("sandbox.network_blocked: %+v", blocked)
 	}
 	st, err := e.c.SandboxStatus(ctx, e.sid)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !st.Network.Asks || strings.Join(st.Network.SessionHosts, ",") != "127.0.0.1" {
-		t.Fatalf("sandbox.status network: %+v", st.Network)
-	}
-
-	// A refusal: 403, the violation in the result, in sandbox.status and
-	// as an event.
-	sub := e.d.App.Bus().Subscribe(e.sid, subscription.Ephemeral, 4096)
-	defer sub.Unsubscribe()
-	out = curl("localhost", func(a client.Approval) {
-		if _, err := apr.PermissionDeny(ctx, a.ID, ""); err != nil {
-			t.Fatal(err)
-		}
-	})
-	line := "deny network-outbound localhost:" + port + " (user denied)"
-	if !strings.Contains(out, "code=403") || !strings.Contains(out, "<sandbox_violations>\n"+line+"\n</sandbox_violations>") {
-		t.Fatalf("refused host: %q", out)
-	}
-	st, err = e.c.SandboxStatus(ctx, e.sid)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if st.ViolationsTotal != 1 || len(st.Violations) != 1 || st.Violations[0].Line != line || !strings.HasPrefix(st.Violations[0].Command, "curl ") {
 		t.Fatalf("sandbox.status violations: %d %+v", st.ViolationsTotal, st.Violations)
 	}
-	seen := false
-	for !seen {
-		sctx, stop := context.WithTimeout(ctx, 5*time.Second)
-		env, ok := sub.Next(sctx)
-		stop()
-		if !ok {
-			break
-		}
-		if env.Type == "sandbox.violation" {
-			var p struct {
-				Line  string `json:"line"`
-				Total int    `json:"total"`
-			}
-			_ = json.Unmarshal(env.Payload, &p)
-			seen = p.Line == line && p.Total == 1
-		}
+
+	// Ctrl+X O: for the session.
+	if err := apr.Do(ctx, "sandbox.network.allow", map[string]any{"session_id": e.sid, "host": "127.0.0.1", "scope": "session"}, nil); err != nil {
+		t.Fatal(err)
 	}
-	if !seen {
-		t.Fatal("no sandbox.violation event")
+	if out = curl("127.0.0.1"); !strings.Contains(out, "code=200") || strings.Contains(out, "sandbox_violations") {
+		t.Fatalf("host allowed for the session: %q", out)
+	}
+	if st, err = e.c.SandboxStatus(ctx, e.sid); err != nil || strings.Join(st.Network.SessionHosts, ",") != "127.0.0.1" {
+		t.Fatalf("sandbox.status network: %+v %v", st.Network, err)
 	}
 
-	// "Yes, and don't ask again for <host>": the rule lands in the
-	// project's local settings, as Claude Code's WebFetch(domain:<host>),
-	// and the host is allowed from then on.
-	out = curl("localhost", func(a client.Approval) {
-		if _, err := apr.PermissionApprove(ctx, a.ID, client.ApproveOptions{Scope: "local"}); err != nil {
-			t.Fatal(err)
-		}
-	})
-	if !strings.Contains(out, "code=200") {
-		t.Fatalf("saved host: %q", out)
+	// Ctrl+X Y: always, and Claude is told (a turn starts).
+	if out = curl("localhost"); !strings.Contains(out, "code=403") {
+		t.Fatalf("unlisted host: %q", out)
 	}
+	var res struct {
+		TurnID string `json:"turn_id"`
+	}
+	if err := apr.Do(ctx, "sandbox.network.allow", map[string]any{"session_id": e.sid, "host": "localhost", "scope": "local", "retry": true}, &res); err != nil {
+		t.Fatal(err)
+	}
+	if res.TurnID == "" {
+		t.Fatal("no turn told Claude")
+	}
+	e.waitTurn(res.TurnID, "COMPLETED")
 	raw, err := os.ReadFile(filepath.Join(e.ws, ".sxh", "settings.local.json"))
 	if err != nil || !strings.Contains(string(raw), `"WebFetch(domain:localhost)"`) {
 		t.Fatalf("settings.local.json: %s %v", raw, err)
 	}
+	if out = curl("localhost"); !strings.Contains(out, "code=200") {
+		t.Fatalf("saved host: %q", out)
+	}
 
-	// Plan mode answers no question by itself, bypass does: Claude
-	// Code's `Ako`.
+	// Bypass mode answers by itself: Claude Code's `Ako`.
 	bypass := "bypassPermissions"
 	if _, err := apr.SessionConfigure(ctx, e.sid, client.ConfigureOptions{PermissionMode: &bypass}); err != nil {
 		t.Fatalf("bypass mode: %v", err)
 	}
 	// Nothing listens on 127.0.0.2: the proxy lets the connection
 	// through and answers 502, not its refusal (403).
-	if out = curl("127.0.0.2", nil); !strings.Contains(out, "code=502") || strings.Contains(out, "sandbox_violations") {
+	if out = curl("127.0.0.2"); !strings.Contains(out, "code=502") || strings.Contains(out, "sandbox_violations") {
 		t.Fatalf("bypass mode: %q", out)
 	}
 }

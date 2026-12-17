@@ -1,8 +1,8 @@
- in .sxh/hooks.json
- Trusting this folder loads
  .sxh/permissions.json, .sxh/hooks.json
  (runs commands), and .mcp.json here or
  above (MCP servers).
+ Files here can run code and change
+ settings without asking.
  Security guide
 
  ❯ No, exit

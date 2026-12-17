@@ -110,6 +110,33 @@ func (c Checkpoint) UnrestorableSummaries() []string {
 	return Summaries(c.Unrestorable)
 }
 
+// NoBackupPaths are the checkpoint's changed files without a pre-image
+// (session.checkpoints "unrestorable" names them as strings): their
+// backup failed when they were changed.
+func (c Checkpoint) NoBackupPaths() []string {
+	var out []string
+	for _, r := range c.Unrestorable {
+		var s string
+		if json.Unmarshal(r, &s) == nil && s != "" {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// UnrestorableEffects are the checkpoint's other entries (side effects
+// such as commands, as {"tool","summary"}).
+func (c Checkpoint) UnrestorableEffects() []json.RawMessage {
+	var out []json.RawMessage
+	for _, r := range c.Unrestorable {
+		var s string
+		if json.Unmarshal(r, &s) != nil {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
 // Summaries formats not_restorable / unrestorable entries.
 func Summaries(raw []json.RawMessage) []string {
 	var out []string
@@ -228,7 +255,7 @@ func detail(c Checkpoint) string {
 	default:
 		parts = append(parts, fmt.Sprintf("%d files changed", n))
 	}
-	if u := c.UnrestorableSummaries(); len(u) > 0 {
+	if u := Summaries(c.UnrestorableEffects()); len(u) > 0 {
 		parts = append(parts, fmt.Sprintf("%d side effect(s) can't be undone", len(u)))
 	}
 	if st := strings.ToLower(c.Status); st != "" && st != "completed" {

@@ -344,6 +344,9 @@ const (
 	// drawn).
 	trustGuide    = "Security guide"
 	trustGuideURL = "https://code.claude.com/docs/en/security"
+	// trustFiles leads the guide's line (Claude Code 2.1.347 and later,
+	// live 2.1.351: captures/cc-2.1.351/behav/trust-dialog.txt).
+	trustFiles = "Files here can run code and change settings without asking."
 	// trustHome follows trustAble in the home folder (live 2026-12-07,
 	// HOME = the folder).
 	trustHome = " This is your home folder, so Yes lasts for this session only."
@@ -401,14 +404,53 @@ func TrustText(info TrustInfo, home string) []string {
 	if loads != "" {
 		out = append(out, loads)
 	}
-	out = append(out, trustGuide+": "+trustGuideURL)
+	out = append(out, trustFiles+" "+trustGuide+": "+trustGuideURL)
 	return append(out, trustRepoParagraph(info)...)
+}
+
+// SecurityGuide is the dim security guide link of the trust prompts in
+// a dialog w columns wide. Claude Code 2.1.348 and later (live 2.1.351,
+// captures/cc-2.1.351/tui/trust-*) write the address after the words,
+// "Security guide: https://…", also where the terminal draws no links;
+// below 64 columns only "Security guide" (the link alone).
+func SecurityGuide(env Env, w int) string {
+	return Link(env, theme.Subtle, securityGuideText(w), trustGuideURL)
+}
+
+func securityGuideText(w int) string {
+	long := trustGuide + ": " + trustGuideURL
+	if w >= ansi.StringWidth(long)+8 {
+		return long
+	}
+	return trustGuide
+}
+
+// trustFilesGuide is the folder trust dialog's last paragraph: "Files
+// here can run code and change settings without asking." and the guide
+// (live 2.1.351 at 58-120 columns).
+func trustFilesGuide(env Env, w int) []string {
+	var out []string
+	for _, l := range FilesGuide(env, w-2, w) {
+		out = append(out, " "+l)
+	}
+	return out
+}
+
+// FilesGuide is "Files here can run code and change settings without
+// asking." and the security guide link, wrapped at tw for a screen w
+// wide: one line when both fit in tw, the guide on its own line
+// otherwise (Claude Code 2.1.351, the folder trust dialog and /cd).
+func FilesGuide(env Env, tw, w int) []string {
+	guide := securityGuideText(w)
+	link := Link(env, theme.Subtle, guide, trustGuideURL)
+	if ansi.StringWidth(trustFiles)+1+ansi.StringWidth(guide) <= tw {
+		return []string{trustFiles + " " + link}
+	}
+	return append(term.Wrap(trustFiles, max(tw, 1)), link)
 }
 
 // Link renders text as an OSC 8 hyperlink to url in tok's colour, or as
 // the plain text when the terminal draws no links.
-// SecurityGuide is the dim "Security guide" link of the trust prompts.
-func SecurityGuide(env Env) string { return Link(env, theme.Subtle, trustGuide, trustGuideURL) }
 
 func Link(env Env, tok theme.Token, text, url string) string {
 	t := env.Theme.Render(tok, text)
@@ -464,7 +506,7 @@ func (t *Trust) View(env Env, w, h int) []string {
 	if loads != "" {
 		body = append(body, Indent(loads, w, 1)...)
 	}
-	body = append(body, " "+Link(env, theme.Subtle, trustGuide, trustGuideURL), "")
+	body = append(append(body, trustFilesGuide(env, w)...), "")
 	if rp := trustRepoParagraph(t.info); rp != nil {
 		body = append(body, Indent(rp[0], w, 1)...)
 		for _, l := range Indent(rp[1], w, 1) {

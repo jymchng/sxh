@@ -1,12 +1,12 @@
 
 [38;5;179m▄▀▀▀ ▀▄ ▄▀ █   [m  [38;5;231msxh v0.1.0 · sxh-daemon v0.1.0[m
-[38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;246m~/src/calc[m
+[38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;248m~/src/calc[m
 [38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m
 
 
 [38;5;252;48;5;235m❯ add a mod() function to calc.py next to div(), then run the tests                                                     [m
 
-  [38;5;246mRead [m[1;38;5;246m1[m[38;5;246m file[m
+  [38;5;248mRead [m[1;38;5;248m1[m[38;5;248m file[m
 
 
 
@@ -32,9 +32,9 @@
 [38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m
  sxh has written up a plan and is ready to execute. Would you like to proceed?
 
- [38;5;153m❯[m [38;5;246m1. [m[38;5;153mYes, auto-accept edits[m
-   [38;5;246m2. [mYes, manually approve edits
-   [38;5;246m3. [mTell sxh what to change
-      [38;5;246mshift+tab to approve with this feedback[m
+ [38;5;153m❯[m [38;5;248m1. [m[38;5;153mYes, auto-accept edits[m
+   [38;5;248m2. [mYes, manually approve edits
+   [38;5;248m3. [mTell sxh what to change
+      [38;5;248mshift+tab to approve with this feedback[m
 
- [38;5;246mctrl+g to edit in $EDITOR · ~/.local/share/sxh/plans/ses-1.md[m
+ [38;5;248mctrl+g to edit in $EDITOR · ~/.local/share/sxh/plans/ses-1.md[m

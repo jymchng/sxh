@@ -24,7 +24,7 @@ func plain(d *Drawing) string {
 }
 
 // MOD-100: the band's tree (turn-band): a dim Text and a Button in a row
-// Box, `[ Hide ]` bold, the Text in grey 246 (capture 14).
+// Box, `[ Hide ]` bold, the Text in grey 248 (capture 14; 246 before Claude Code 2.1.348).
 func TestDrawBandRow(t *testing.T) {
 	n := tree(t, `{"type":"Box","props":{},"children":[
 		{"type":"Text","props":{"dimColor":true},"children":["Last turn: ",0,"s, ",1," tool calls"," "]},
@@ -33,7 +33,7 @@ func TestDrawBandRow(t *testing.T) {
 	if got := plain(d); got != "Last turn: 0s, 1 tool calls [ Hide ]" {
 		t.Fatalf("band row %q", got)
 	}
-	if !strings.Contains(d.Lines[0], "\x1b[38;5;246mLast turn: 0s, 1 tool calls \x1b[m") {
+	if !strings.Contains(d.Lines[0], "\x1b[38;5;248mLast turn: 0s, 1 tool calls \x1b[m") {
 		t.Fatalf("the Text is not grey: %q", d.Lines[0])
 	}
 	if !strings.Contains(d.Lines[0], "\x1b[1m[ Hide ]") {
@@ -129,7 +129,7 @@ func TestDrawPaneFill(t *testing.T) {
 	if d.H != 5 || len(got) != 5 || strings.Join(got[:4], "|") != strings.Join(want, "|") {
 		t.Fatalf("fill drawing (H %d):\n%s", d.H, plain(d))
 	}
-	if !strings.Contains(d.Lines[3], "\x1b[38;5;246m↑ 1 more · ↓ 2 more") {
+	if !strings.Contains(d.Lines[3], "\x1b[38;5;248m↑ 1 more · ↓ 2 more") {
 		t.Fatalf("the count row is not grey: %q", d.Lines[3])
 	}
 	if d.FillContent != 5 || d.FillRows != 3 || d.FillScroll != 1 {

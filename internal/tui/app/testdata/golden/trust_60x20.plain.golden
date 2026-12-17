@@ -1,5 +1,3 @@
- project, or work from your team). If not, take a moment to
- review what's in this folder first.
  sxh'll be able to read, edit, and execute files here.
  ⚠ This folder pre-approves 3 tool permissions in
  .sxh/permissions.json:
@@ -11,6 +9,8 @@
  Trusting this folder loads .sxh/permissions.json,
  .sxh/hooks.json (runs commands), and .mcp.json here or
  above (MCP servers).
+ Files here can run code and change settings without
+ asking.
  Security guide
 
  ❯ No, exit

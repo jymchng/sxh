@@ -227,3 +227,30 @@ func TestWrapRunesAndCaret(t *testing.T) {
 		t.Fatalf("hard break rows = %v", rows)
 	}
 }
+
+// Claude Code 2.1.349 (live, captures cc-2.1.351/tui/question-paste-lines):
+// pasted lines stay lines, each on its own row under "3.", and the
+// answer keeps them.
+func TestQuestionOtherPasteKeepsLines(t *testing.T) {
+	q, e := otherPane(t, false, 1, "")
+	q.Paste("first line\r\nsecond line\nthird")
+	if q.other[0] != "first line\nsecond line\nthird" {
+		t.Fatalf("pasted %q", q.other[0])
+	}
+	lines := q.View(e, 120, 40)
+	at := lineOf(lines, "3. first line")
+	rows := strings.Split(plain(lines), "\n")
+	if at < 0 || at+2 >= len(rows) || strings.TrimRight(rows[at+1], " ") != "       second line" || strings.TrimRight(rows[at+2], " ") != "       third" {
+		t.Fatalf("rows:\n%s", plain(lines))
+	}
+	act(t, e, q, key("left"))
+	act(t, e, q, key("left"))
+	act(t, e, q, key("X"))
+	if q.other[0] != "first line\nsecond line\nthiXrd" {
+		t.Fatalf("typed %q", q.other[0])
+	}
+	a, ok := act(t, e, q, key("enter")).(QuestionAnswerIntent)
+	if o, _ := a.Answers[qText].(map[string]string); !ok || o["other"] != "first line\nsecond line\nthiXrd" {
+		t.Fatalf("answer = %#v", a)
+	}
+}
