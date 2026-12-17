@@ -666,6 +666,17 @@ func (m *AgentsModule) SessionDefinitions(ctx context.Context, sessionID, worksp
 			set = m.s.withPluginAgents(ctx, sessionID, workspaceRoot, set)
 		}
 	}
+	if nonInteractive {
+		// Claude Code 2.1.351 (W-16, live): a -p session lists no
+		// claude-code-guide; a terminal session lists it.
+		kept := set.Definitions[:0:0]
+		for _, d := range set.Definitions {
+			if d.Name != agents.Guide || d.Source != agents.SourceBuiltin {
+				kept = append(kept, d)
+			}
+		}
+		set.Definitions = kept
+	}
 	if reduced == ReducedSafe {
 		kept := set.Definitions[:0:0]
 		for _, d := range set.Definitions {
