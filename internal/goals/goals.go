@@ -18,9 +18,12 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/sxh-io/sxh/internal/domain/turn"
 )
 
 // Goal is the durable goal of one session (at most one per session).
@@ -236,7 +239,39 @@ const (
 	MetaKind         = "trigger" // not "kind": turn.MetaKind selects a turn runner (BE-B)
 	KindGoalStart    = "goal_start"
 	KindGoalContinue = "goal_continue"
+	// MetaCondition is the goal's condition on its first turn (the
+	// mid-turn delivery sends "Goal set: <condition>").
+	MetaCondition = "goal_condition"
 )
+
+// StartBlocks are the texts of a goal's first turn, as Claude Code
+// 2.1.351 sends them when /goal starts one (captures cc-2.1.351/r3-tui
+// 20): the /goal command, its output, and the session-scoped Stop hook's
+// note, one text block each in one user message.
+func StartBlocks(condition string) []string {
+	return []string{
+		"<command-name>/goal</command-name>\n" +
+			"            <command-message>goal</command-message>\n" +
+			"            <command-args>" + escapeTags(condition) + "</command-args>\n",
+		"<local-command-stdout>" + GoalSetText(condition) + "</local-command-stdout>\n",
+		"A session-scoped Stop hook is now active with condition: " + strconv.Quote(condition) +
+			". Briefly acknowledge the goal, then immediately start (or continue) working toward it \u2014 treat the condition itself as your directive and do not pause to ask the user what to do. The hook will block stopping until the condition holds. It auto-clears once the condition is met \u2014 do not tell the user to run `/goal clear` after success; that's only for clearing a goal early.",
+	}
+}
+
+// GoalSetText is /goal's output, and the prompt a goal set while a turn
+// runs queues into that turn (Claude Code 2.1.351).
+func GoalSetText(condition string) string { return "Goal set: " + condition }
+
+// escapeTags keeps a condition from closing the command's tags
+// (agent.EscapeHarnessTags reduced to the tags of the record).
+func escapeTags(s string) string {
+	for _, t := range []string{"command-name", "command-message", "command-args", "local-command-stdout"} {
+		s = strings.ReplaceAll(s, "</"+t, "&lt;/"+t)
+		s = strings.ReplaceAll(s, "<"+t, "&lt;"+t)
+	}
+	return s
+}
 
 // Service owns the goals of one daemon.
 type Service struct {
@@ -342,10 +377,10 @@ func (s *Service) Set(ctx context.Context, spec SetSpec) (*Goal, error) {
 	if spec.NoStart {
 		return g, nil
 	}
-	turnID, err := s.deps.Enqueue(ctx, g.SessionID,
-		"Work toward this goal and stop when it is met: "+g.Condition+
-			"\n(The goal was set with /goal. After each turn an evaluator checks the condition; while it is not met you will be asked to continue.)",
-		SourceSystem, map[string]string{MetaKind: KindGoalStart})
+	blocks := StartBlocks(g.Condition)
+	rawBlocks, _ := json.Marshal(blocks)
+	turnID, err := s.deps.Enqueue(ctx, g.SessionID, strings.Join(blocks, "\n\n"), SourceSystem,
+		map[string]string{MetaKind: KindGoalStart, MetaCondition: g.Condition, turn.MetaInputBlocks: string(rawBlocks)})
 	if err != nil {
 		// A goal nobody works on must not linger.
 		if derr := s.deps.Store.Delete(ctx, g.SessionID, clearedEvent(g, ClearedUndeliverable, err.Error())); derr != nil {

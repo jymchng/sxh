@@ -458,7 +458,10 @@ func (m *Model) queuedGoalStarts() []string {
 	var out []string
 	for _, t := range m.s.QueuedTurns() {
 		if t.Source() == "system" && t.Metadata["trigger"] == "goal_start" {
-			cond := strings.TrimSpace(strings.TrimPrefix(strings.SplitN(t.Input, "\n", 2)[0], "Work toward this goal and stop when it is met:"))
+			cond := t.Metadata["goal_condition"]
+			if cond == "" {
+				cond = state.GoalStartCondition(t.Input)
+			}
 			out = append(out, "Goal set: "+cond)
 		}
 	}

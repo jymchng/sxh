@@ -53,6 +53,12 @@ func goalStatusRows(t *state.Turn, c transcript.RenderCtx) []string {
 			rows = goalStatusRow(c, ev, true)
 		case state.MarkGoalFailed:
 			rows = goalFailedRow(c, ev)
+		case state.MarkGoalRetry:
+			// `∷ Goal still active · <cause> · retrying in N min (k/3) ·
+			// send a message to retry now`, a notice row above the
+			// summary row (Claude Code 2.1.351, captures
+			// cc-2.1.351/r3-tui 20).
+			rows = transcript.NoticeRow(clean(ev.Notice), c)
 		}
 		if len(rows) == 0 {
 			continue

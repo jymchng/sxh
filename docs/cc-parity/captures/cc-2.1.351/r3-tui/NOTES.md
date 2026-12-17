@@ -26,6 +26,9 @@ capture holds a home path, host name or key.
 | 16-cc-history-label.ansi | ↑ in the prompt: `─── History 9/9 ───…` on the left of the rule; the session name (`myname`, shown right-aligned otherwise) is not drawn while browsing |
 | 17-cc-split-at-escape-stops-turn.ansi, 18-sx-… | A mouse report cut right after its escape byte (`\e`, 0.2 s, `[<35;61;29M`) during a running turn: Claude Code takes the escape as Esc and stops the turn (the prompt goes back into the input); the rest is dropped. Same in sxh |
 | 19-cc-plan-names.txt | Plan file names of the first plan-mode prompt, and the rule |
+| 20-cc-goal-start.ansi, 20-sx-goal-start-after.ansi | `/goal <condition>` while idle: `❯ /goal …`, `⎿  Goal set: …`; the retry notice `∷ Goal still active …` above the summary row |
+| 21-cc-goal-set-mid-turn.ansi, 21-sx-…-after.ansi | `/goal` typed while a Bash call runs: `❯ Goal set: …` where the running turn took it |
+| 20-21-goal-requests.txt | What the model gets for both: the /goal command, its output and the Stop hook note as three blocks; mid-turn, "Goal set: <condition>" as a message sent while it worked |
 
 Findings (Claude Code 2.1.351 unless said):
 

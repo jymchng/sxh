@@ -19,7 +19,7 @@ Capability strings (`runtime.capabilities.features`):
 | `notice_mid_turn` | queued task notifications (process exit, monitor event/end, subagent completion) are taken at the next tool round too, unwrapped, with `source` on the item; queued ones start together as one turn (BG-29) |
 | `turn_send_now` | `turn.send_now`: the queued prompts go to the running turn at once (running shells and subagents move to the background, else the turn is interrupted); ephemeral `turn.send_now` |
 | `queue_batch_start` | queued user prompts still waiting when a turn starts join it as one turn (`delivered: "turn_start"`), as Claude Code's queue processor runs them |
-| `goal_mid_turn` | a goal set while a turn runs: its first prompt (`source: system`, `trigger: goal_start`) is taken by the running turn at its next tool round, unwrapped, and the goal is checked when that turn stops |
+| `goal_mid_turn` | a goal set while a turn runs: its `Goal set: <condition>` (`source: system`, `trigger: goal_start`) is taken by the running turn at its next tool round as a message from the user, and the goal is checked when that turn stops |
 | `send_now_held` | `turn.send_now {held: true}`: the client holds slash commands queued behind the turn, and send now pushes the turn to its end so that they run; a command turn submitted with `delivery: "mid_turn"` (a custom command or skill sent now) is delivered into the running turn and raised by send now |
 | `send_now_cut` | a turn that `turn.send_now` interrupted ends with `metadata.interrupted_by = "send_now"` and `interrupted_by` in `turn.cancelled` |
 | `cancel_drops_prompt` | `turn.cancel {restore_prompt: true}`: a user's turn cancelled before any output leaves the conversation; `session.rewound {reason: "cancelled_before_output"}` follows `turn.cancelled` (§9) |
@@ -179,7 +179,11 @@ to end: the running turn takes it at its next tool-round boundary.
   next tool round, and the goal is checked when that turn stops). The
   goal's first turn (`source: system`, metadata `trigger: goal_start`) is
   taken like a user prompt; its item carries `"source": "system",
-  "trigger": "goal_start"` and the model gets its text unwrapped. The goal
+  "trigger": "goal_start"` and the text `Goal set: <condition>`, which
+  the model gets wrapped as a message the user sent while it worked
+  (Claude Code 2.1.351; without the Stop hook note of a goal that starts
+  its own turn). Items of older sessions hold the older first prompt,
+  which the model gets unwrapped. The goal
   is then evaluated at the end of the running turn (the queued turn ended
   `CANCELLED`, so the goal service no longer waits for it). Clients show
   the item as the prompt `Goal set: <condition>`.

@@ -206,8 +206,10 @@ func (m *historyMapper) add(it conversation.Item) {
 		ThinkingReplay *providers.ThinkingReplay `json:"thinking_replay"`
 		Delivered      string                    `json:"delivered"`
 		Source         string                    `json:"source"`
-		Parts          []tools.Part              `json:"parts"`
-		Command        *CommandRef               `json:"slash_command"`
+		// Trigger: what started an automatic input ("goal_start").
+		Trigger string       `json:"trigger"`
+		Parts   []tools.Part `json:"parts"`
+		Command *CommandRef  `json:"slash_command"`
 		// Blocks: an input of several text blocks (turn.MetaInputBlocks).
 		Blocks []string `json:"blocks"`
 		// Attachments: what the prompt's "@" mentions name, read at
@@ -237,6 +239,14 @@ func (m *historyMapper) add(it conversation.Item) {
 		}
 	default:
 		return // system, reasoning, unmapped extension types
+	}
+	// fromUser: a message the user sent, which a running turn takes as
+	// one sent while the model worked. A goal's "Goal set: <condition>"
+	// taken mid-turn is one (Claude Code 2.1.351); an older goal start
+	// ("Work toward this goal …") went as its own text.
+	fromUser := func() bool {
+		return content.Source == "" || content.Source == "user" ||
+			content.Trigger == "goal_start" && strings.HasPrefix(content.Text, "Goal set: ")
 	}
 	switch it.Type {
 	case conversation.APISystem:
@@ -273,7 +283,7 @@ func (m *historyMapper) add(it conversation.Item) {
 		m.closeAssistant()
 	case conversation.UserMessage:
 		m.flush()
-		midTurn := content.Command == nil && content.Delivered == DeliveredMidTurn && (content.Source == "" || content.Source == "user")
+		midTurn := content.Command == nil && content.Delivered == DeliveredMidTurn && fromUser()
 		var savedNote string
 		images := func() {
 			// The images of the prompt follow its text, in the same
@@ -335,7 +345,7 @@ func (m *historyMapper) add(it conversation.Item) {
 		if content.Command != nil && content.Command.Name != "" {
 			m.out = append(m.out, providers.Message{Role: providers.RoleUser,
 				Blocks: []providers.ContentBlock{providers.TextBlock{Text: CommandText(content.Command.Name, content.Command.Args)}}})
-		} else if content.Delivered == DeliveredMidTurn && (content.Source == "" || content.Source == "user") {
+		} else if content.Delivered == DeliveredMidTurn && fromUser() {
 			mm := MidTurnMessage(content.Text)
 			mm.Blocks = append(folded(), mm.Blocks...)
 			m.out = append(m.out, mm)
