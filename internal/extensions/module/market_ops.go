@@ -29,7 +29,7 @@ func (m *Module) marketFor(workspace string, trusted bool) *market.Market {
 	if trusted {
 		project = workspace
 	}
-	return &market.Market{Dir: plugins.UserPluginsDir(m.userDir), Settings: market.NewFileSettings(project), Project: project}
+	return &market.Market{Dir: plugins.UserPluginsDir(m.userDir), Settings: market.NewFileSettings(project), Project: project, Secrets: plugins.DefaultSecrets()}
 }
 
 // PluginRootSettings is the settings.json one enabled plugin ships at

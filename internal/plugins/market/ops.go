@@ -195,6 +195,7 @@ func (m *Market) RemoveMarketplace(name string) (Removed, error) {
 		}
 		delete(installed, id)
 		_ = os.RemoveAll(m.DataDir(id))
+		m.deleteOptions(id)
 		res.Uninstalled = append(res.Uninstalled, id)
 	}
 	if len(res.Uninstalled) > 0 {
@@ -742,6 +743,7 @@ func (m *Market) UninstallReport(spec, scope string, keepData bool) (id, dataLef
 			if dir := m.DataDir(id); removeAll(dir) != nil {
 				dataLeft = dir
 			}
+			m.deleteOptions(id)
 		}
 	} else {
 		installed[id] = kept

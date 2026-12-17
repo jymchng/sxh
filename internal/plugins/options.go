@@ -308,6 +308,20 @@ func (f OptionField) IsSet(v any, ok bool) bool {
 	return true
 }
 
+// NumberHint is Claude Code's hint of a number field whose text is not
+// a number in its range: "It takes a number between 1 and 9."
+func (f OptionField) NumberHint() string {
+	switch {
+	case f.Min != nil && f.Max != nil:
+		return fmt.Sprintf("It takes a number between %s and %s.", OptionText(*f.Min), OptionText(*f.Max))
+	case f.Min != nil:
+		return fmt.Sprintf("It takes a number of at least %s.", OptionText(*f.Min))
+	case f.Max != nil:
+		return fmt.Sprintf("It takes a number of at most %s.", OptionText(*f.Max))
+	}
+	return "It takes a number."
+}
+
 // DefaultValue is the field's default (nil when none).
 func (f OptionField) DefaultValue() any {
 	var v any
@@ -397,7 +411,7 @@ type OptionStore struct {
 // NewOptionStore is the store over settings and the platform's
 // credential store.
 func NewOptionStore(settings SettingsFile) *OptionStore {
-	return &OptionStore{Settings: settings, Secrets: credstore.Open()}
+	return &OptionStore{Settings: settings, Secrets: DefaultSecrets()}
 }
 
 type pluginConfig struct {
@@ -686,3 +700,27 @@ func firstUnset(schema OptionSchema, unset map[string]bool) string {
 func UnsetOptionMessage(key string) string {
 	return fmt.Sprintf("Plugin option %q isn't set. Open /plugin manage to configure it, or check that the plugin's userConfig schema declares %q.", key, key)
 }
+
+// lazySecrets opens the platform's credential store at its first use
+// (opening it may run secret-tool).
+type lazySecrets struct {
+	once sync.Once
+	s    *credstore.Store
+}
+
+func (l *lazySecrets) store() *credstore.Store {
+	l.once.Do(func() { l.s = credstore.Open() })
+	return l.s
+}
+
+func (l *lazySecrets) PluginSecrets(ctx context.Context) (map[string]map[string]string, error) {
+	return l.store().PluginSecrets(ctx)
+}
+
+func (l *lazySecrets) SetPluginSecrets(ctx context.Context, all map[string]map[string]string) (string, error) {
+	return l.store().SetPluginSecrets(ctx, all)
+}
+
+// DefaultSecrets is the platform's credential store, opened when first
+// used.
+func DefaultSecrets() SecretStore { return &lazySecrets{} }

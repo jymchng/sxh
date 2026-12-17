@@ -273,9 +273,6 @@ func (c *cli) install(args []string) int {
 	}
 	spec := o.pos[0]
 	name, _ := market.SplitID(spec)
-	if len(o.multi["config"]) > 0 {
-		return c.fail("Failed to install plugin %q: --config: sxh plugins declare no userConfig options", name)
-	}
 	if src := o.vals["marketplace"]; src != "" {
 		// Claude Code: the marketplace at this source, added first (in
 		// user settings) when it is not known yet.
@@ -294,7 +291,9 @@ func (c *cli) install(args []string) int {
 	if err != nil {
 		return c.fail("Failed to install plugin %q: %v", name, err)
 	}
-	return c.ok("%s", res.Message())
+	status := c.ok("%s", res.Message())
+	c.applyInstallConfig(res.ID, o.multi["config"]) // options.go
+	return status
 }
 
 func (c *cli) uninstall(args []string) int {
@@ -729,27 +728,6 @@ func (c *cli) pruneAt(scope string, dry, yes bool) int {
 	}
 	c.mk.Prune(orphanRetentionMs)
 	return status
-}
-
-// configure is `sxh plugin configure <plugin>`. sxh plugins declare no
-// userConfig options, so an installed plugin has none to show or set.
-func (c *cli) configure(args []string) int {
-	o, err := parse(args, map[string]string{"--json": "json", "--values-stdin": "stdin"})
-	if err != nil {
-		fmt.Fprintln(c.err, err)
-		return 1
-	}
-	id := o.pos[0]
-	installed, err := c.mk.Installed()
-	if err != nil {
-		return c.fail("%v", err)
-	}
-	if _, ok := installed[id]; !ok {
-		fmt.Fprintf(c.err, "No installed plugin has the id %q. Use its full id (name@marketplace), as `sxh plugin list` shows it.\n", id)
-		return 1
-	}
-	fmt.Fprintf(c.out, "%s has no options to set.\n", id)
-	return 0
 }
 
 // restoreSetAside is `sxh plugin restore-set-aside <plugin>`: sxh sets

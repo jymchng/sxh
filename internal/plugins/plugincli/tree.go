@@ -174,7 +174,7 @@ func tree(run func(handler string, args []string) int) *cmdline.Command {
 				Summary: "Install a plugin from available marketplaces (use plugin@marketplace for specific marketplace)",
 				Options: []*cmdline.Option{
 					acceptCommand,
-					o("--config <key=value>", "Set a userConfig option declared in the plugin's manifest, or a bundled .mcpb server's own user_config field as <server>.<key>=<value> (a bare key works when only one bundled server declares it). Repeatable. Values are validated against the schema and stored via the same path as the interactive /plugin configure flow."),
+					{Flags: "--config <key=value>", Repeat: true, Desc: "Set a userConfig option declared in the plugin's manifest, or a bundled .mcpb server's own user_config field as <server>.<key>=<value> (a bare key works when only one bundled server declares it). Repeatable. Values are validated against the schema and stored via the same path as the interactive /plugin configure flow."},
 					o("--json", "Print one machine-readable result line on stdout instead of the human message (same exit codes; a marketplace-declared command is still shown and must be confirmed — pass -y when not interactive)"),
 					o("--marketplace <source>", "Install <plugin> (its bare name) from the marketplace at this source: owner/repo, a git or https URL, or a path. A marketplace not added yet is added first, in user settings, under the same checks as 'plugin marketplace add'"),
 					{Flags: "-s, --scope <scope>", Desc: "Installation scope: user, project, or local", Extra: `default: "user"`},
@@ -361,6 +361,6 @@ func (c *cli) setup() error {
 	if c.userDir == "" {
 		return fmt.Errorf("The user directory is unknown: set SXH_CONFIG_DIR or HOME")
 	}
-	c.mk = &market.Market{Dir: plugins.UserPluginsDir(c.userDir), Settings: market.NewFileSettings(cwd), Project: cwd}
+	c.mk = &market.Market{Dir: plugins.UserPluginsDir(c.userDir), Settings: market.NewFileSettings(cwd), Project: cwd, Secrets: plugins.DefaultSecrets()}
 	return nil
 }

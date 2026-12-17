@@ -105,6 +105,26 @@ type Market struct {
 	// Progress, when set, receives Claude Code's progress lines of a
 	// marketplace fetch ("Cloning via SSH: …").
 	Progress func(text string)
+	// Secrets is the credential store of the plugins' sensitive options
+	// (nil: the saved secrets are left alone). Uninstalling a plugin and
+	// removing its marketplace delete its saved options and secrets.
+	Secrets plugins.SecretStore
+}
+
+// Options is the store of the plugins' saved options (nil without
+// settings).
+func (m *Market) Options() *plugins.OptionStore {
+	if m.Settings == nil {
+		return nil
+	}
+	return &plugins.OptionStore{Settings: m.Settings, Secrets: m.Secrets}
+}
+
+// deleteOptions removes a plugin's saved options and secrets.
+func (m *Market) deleteOptions(id string) {
+	if o := m.Options(); o != nil {
+		_ = o.Delete(context.Background(), id)
+	}
 }
 
 func (m *Market) now() time.Time {
