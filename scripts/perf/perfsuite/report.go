@@ -139,10 +139,12 @@ func higherIsBetter(m Metric) bool { return m.Source == "bench" && strings.HasSu
 // 1 -> 2 allocation or a 0.3 -> 0.5 ms probe does not show as +100 %.
 func floor(unit, kind string) float64 {
 	switch {
-	case unit == "ms":
+	case unit == "ms" || strings.HasSuffix(unit, "-ms"):
 		return 1
 	case strings.Contains(unit, "ns"):
 		return 200
+	case strings.Contains(unit, "µs") || strings.HasSuffix(unit, "-us"):
+		return 50
 	case unit == "%":
 		return 0.5
 	case kind == KindBytes:

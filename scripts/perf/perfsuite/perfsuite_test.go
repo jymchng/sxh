@@ -53,6 +53,18 @@ ok  	github.com/sxh-io/sxh/internal/server	1.2s
 	}
 }
 
+func TestBenchKind(t *testing.T) {
+	for unit, want := range map[string]string{
+		"ns/op": KindTime, "ns/delta": KindTime, "slice-thread-ns": KindTime, "slice-thread-p50-ns": KindTime,
+		"bus-p99-µs": KindTime, "ms/op": KindTime, "cpu-ns/op": KindCPU, "cpu-ns/delta": KindCPU, "slice-cpu-ns": KindCPU,
+		"B/op": KindBytes, "B/frame": KindBytes, "allocs/op": KindAllocs, "MB/s": KindCount, "commands": KindCount, "slices/op": KindCount,
+	} {
+		if got := benchKind(unit); got != want {
+			t.Errorf("benchKind(%q) = %s, want %s", unit, got, want)
+		}
+	}
+}
+
 func keys(m map[string]Metric) []string {
 	var ks []string
 	for k := range m {

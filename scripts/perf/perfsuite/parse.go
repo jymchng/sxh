@@ -108,6 +108,10 @@ var (
 	benchValue = regexp.MustCompile(`([-+]?[0-9.]+(?:e[-+]?\d+)?)\s+(\S+)`)
 )
 
+// timeUnit matches the time units benchmarks report: ns/op, ns/delta,
+// slice-thread-ns, bus-p99-µs, ms/op.
+var timeUnit = regexp.MustCompile(`(^|[-/])(ns|µs|us|ms)($|[-/])`)
+
 // benchKind classifies a benchmark unit.
 func benchKind(unit string) string {
 	u := strings.ToLower(unit)
@@ -118,7 +122,7 @@ func benchKind(unit string) string {
 		return KindAllocs
 	case u == "b/op" || strings.HasPrefix(u, "b/") || u == "b" || strings.HasSuffix(u, "-b"):
 		return KindBytes
-	case strings.HasPrefix(u, "ns/") || strings.HasSuffix(u, "-ns") || strings.HasSuffix(u, "ns/op") || u == "ms/op" || u == "us/op":
+	case timeUnit.MatchString(u):
 		return KindTime
 	}
 	return KindCount
