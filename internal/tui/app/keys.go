@@ -30,6 +30,9 @@ func (m *Model) stack() []keymap.Context {
 		return d.Contexts()
 	}
 	var out []keymap.Context
+	if m.kcursorOn() {
+		out = append(out, keymap.Selection) // kcursor.go
+	}
 	for _, c := range m.comp.Contexts() {
 		out = append(out, keymap.Context(c))
 	}
@@ -292,6 +295,9 @@ func (m *Model) handlePaste(text string) tea.Cmd {
 // draft; stop a running "!" command; stop the background agents (and arm
 // exit); else arm exit (a second press within 800 ms exits). Design §5.1.
 func (m *Model) ctrlC() tea.Cmd {
+	if m.kcursorOn() && !m.tooSmall() {
+		return m.kcursorCopy() // the keyboard cursor (kcursor.go)
+	}
 	if !m.ctrlCAt.IsZero() && m.now.Sub(m.ctrlCAt) < doublePress {
 		return quit
 	}

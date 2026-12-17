@@ -69,6 +69,9 @@ const (
 	MessageSelector Context = "messageSelector"
 	DiffPanel       Context = "diffPanel"
 	Attachments     Context = "attachments"
+	// Selection: the keyboard cursor of the fullscreen view (Claude Code
+	// 2.1.348: Shift+Left at an empty prompt).
+	Selection Context = "selection"
 )
 
 // Action is a "<namespace>:<action>" name, or "command:<name>" to run a
@@ -103,7 +106,7 @@ const (
 	AppRedraw           Action = "app:redraw"           // ctrl+l
 	AppSuspend          Action = "app:suspend"          // ctrl+z
 	AppShortcuts        Action = "app:shortcuts"        // ? (the app honours it on an empty composer only)
-	AppOpenArtifact     Action = "app:openArtifact"     // ctrl+] (the session's most recent artifact)
+	AppOpenArtifact     Action = "app:openArtifact"     // ctrl+x ] (the session's most recent artifact; Claude Code: ctrl+])
 
 	AgentsStopAll   Action = "agents:stopAll"   // ctrl+x ctrl+k
 	ComposerSendNow Action = "composer:sendNow" // ctrl+x ctrl+s, alt+s (turn.send_now; turn.steer on older daemons)
@@ -113,7 +116,17 @@ const (
 	ScrollHalfPageUp   Action = "scroll:halfPageUp"   // pgup
 	ScrollHalfPageDown Action = "scroll:halfPageDown" // pgdown
 	SelectionCopy      Action = "selection:copy"      // ctrl+shift+c
-	FooterFocus        Action = "footer:focus"        // (no default key)
+
+	// The keyboard cursor (Selection context, Claude Code 2.1.348).
+	SelectionOpenLink        Action = "selection:openLink"        // ctrl+]
+	SelectionClear           Action = "selection:clear"           // backspace, esc
+	SelectionExtendLeft      Action = "selection:extendLeft"      // shift+left
+	SelectionExtendRight     Action = "selection:extendRight"     // shift+right
+	SelectionExtendUp        Action = "selection:extendUp"        // shift+up
+	SelectionExtendDown      Action = "selection:extendDown"      // shift+down
+	SelectionExtendLineStart Action = "selection:extendLineStart" // shift+home
+	SelectionExtendLineEnd   Action = "selection:extendLineEnd"   // shift+end
+	FooterFocus              Action = "footer:focus"              // (no default key)
 
 	ComposerSubmit         Action = "composer:submit"         // enter
 	ComposerNewline        Action = "composer:newline"        // ctrl+j, alt+enter, shift+enter

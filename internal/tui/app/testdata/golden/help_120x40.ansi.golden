@@ -29,11 +29,11 @@
   sxh understands your codebase, makes edits with your permission, and runs commands — right from your terminal.
 
   [38;5;231mShortcuts[m
-  / for commands  esc twice to clear input           ctrl+shift+_ to undo
-                  shift+tab to cycle modes           ctrl+z to suspend
-                  ctrl+o to see full transcript      ctrl+s to stash prompt
-                  backslash (\) then enter to add a  ctrl+g to edit in $EDITOR
-                  line                               /keybindings to customize
+  / for commands          esc twice to clear input           ctrl+shift+_ to undo
+  shift+← to select text  shift+tab to cycle modes           ctrl+z to suspend
+  ctrl+] to open the      ctrl+o to see full transcript      ctrl+s to stash prompt
+  link at the cursor      backslash (\) then enter to add a  ctrl+g to edit in $EDITOR
+                          line                               /keybindings to customize
 
   For more help: https://github.com/jymchng/sxh/tree/main/docs
 

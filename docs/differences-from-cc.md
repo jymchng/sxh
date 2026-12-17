@@ -204,8 +204,8 @@ where the service differs; nothing goes to Anthropic.
   database is reached at its relative `_db/` path instead of a runtime
   capability; comments come from `_comments` or `page.comment.add`.
   `/artifacts` lists pages and has `open [n]` / `copy [n]` in place of
-  the picker's o and c keys; ctrl+] (`app:openArtifact`) reopens the
-  session's most recent artifact, as in Claude Code. The /config Artifacts row
+  the picker's o and c keys; ctrl+x ] (`app:openArtifact`) reopens the
+  session's most recent artifact (Claude Code: ctrl+]; see "Ctrl+] opens links" at the end). The /config Artifacts row
   shows only when sxh can serve the session's pages, as Claude Code's
   shows only once the feature is available.
 - **DesignSync** reads and writes design-system projects in a local
@@ -1183,3 +1183,18 @@ These parts differ:
   Claude's, the header and the end of that message (the last 1,000
   characters, from a line break in their first half when there is one,
   after `…`) follow the "what the user asked" block, before the task.
+
+## Ctrl+] opens links; the latest artifact is Ctrl+X ] (owner decision, 2026-12-17)
+
+Claude Code 2.1.348 added a keyboard cursor to the fullscreen view:
+Shift+Left at an empty prompt shows it, and Ctrl+] (`selection:openLink`)
+opens the link under it. sxh has the same cursor and key. Claude Code
+2.1.351 also keeps Ctrl+] in its Global context for `app:openArtifact`
+(reopen the session's most recent artifact; the Artifact tool's text
+says "ctrl+] (by default)"), the cursor's Selection context taking the
+key only while the cursor is shown. The owner gave Ctrl+] to the link
+alone: in sxh `app:openArtifact` is **Ctrl+X ]** (a chord Claude Code
+leaves unbound; sxh's own actions use Ctrl+X chords), and the sxh text
+of the Artifact tool names that key. Ctrl+] at the prompt without the
+cursor does nothing. A `keybindings.json` entry can bind
+`app:openArtifact` back to `ctrl+]`.

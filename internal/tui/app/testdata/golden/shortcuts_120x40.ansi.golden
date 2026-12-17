@@ -33,8 +33,8 @@
 [38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m
 ❯ [7m [m
 [38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m
-  / for commands  esc twice to clear input           ctrl+shift+_ to undo
-                  shift+tab to cycle modes           ctrl+z to suspend
-                  ctrl+o to see full transcript      ctrl+s to stash prompt
-                  backslash (\) then enter to add a  ctrl+g to edit in $EDITOR
-                  line                               /keybindings to customize
+  / for commands          esc twice to clear input           ctrl+shift+_ to undo
+  shift+← to select text  shift+tab to cycle modes           ctrl+z to suspend
+  ctrl+] to open the      ctrl+o to see full transcript      ctrl+s to stash prompt
+  link at the cursor      backslash (\) then enter to add a  ctrl+g to edit in $EDITOR
+                          line                               /keybindings to customize

@@ -156,6 +156,7 @@ type Model struct {
 	rows     []rowRef              // what each row of the last View shows
 	search   searchState
 	sel      selection
+	kc       kcursor // keyboard cursor (KeyCursor*)
 
 	renders int // block render calls (tests)
 	// rebuilds counts full rebuilds and derived the items derived into

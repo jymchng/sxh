@@ -31,6 +31,7 @@ var defaultContexts = []struct{ ctx, parent Context }{
 	{MessageSelector, Select},
 	{DiffPanel, Global},
 	{Attachments, Global},
+	{Selection, Global},
 }
 
 // defaultBinding is one row of the default table: an action, its default
@@ -68,7 +69,9 @@ var defaultBindings = []defaultBinding{
 		help: "to suspend", order: 320},
 	{ctx: Global, action: CommandPrefix + "help", keys: []string{"f1"}, desc: "Open help"},
 	{ctx: Global, action: AppShortcuts, keys: []string{"?"}, desc: "Toggle the shortcuts panel (empty composer)"},
-	{ctx: Global, action: AppOpenArtifact, keys: []string{"ctrl+]"}, desc: "Open the most recent artifact from this session"},
+	// Claude Code binds app:openArtifact to ctrl+]; sxh gives ctrl+] to
+	// the keyboard cursor's links (owner, 2026-12-17; docs/differences-from-cc.md).
+	{ctx: Global, action: AppOpenArtifact, keys: []string{"ctrl+x ]"}, desc: "Open the most recent artifact from this session"},
 	{ctx: Global, action: AgentsStopAll, keys: []string{"ctrl+x ctrl+k"}, desc: "Stop background agents (press twice)"},
 	{ctx: Global, action: ComposerSendNow, keys: []string{"ctrl+x ctrl+s", "ctrl+enter", "alt+s"}, desc: "Send the queued messages (or the draft) to the running turn now"},
 	{ctx: Global, action: ScrollTop, keys: []string{"ctrl+home"}, desc: "Scroll to the top"},
@@ -193,6 +196,19 @@ var defaultBindings = []defaultBinding{
 	{ctx: Transcript, action: TranscriptTop, keys: []string{"home"}, desc: "Go to the top"},
 	{ctx: Transcript, action: TranscriptBottom, keys: []string{"end"}, desc: "Go to the bottom"},
 	{ctx: Confirm, action: ConfirmAmend, keys: []string{"tab"}, desc: "Amend the answer with feedback"},
+
+	// The keyboard cursor (Claude Code 2.1.348; live 2.1.351, captures
+	// cc-2.1.351/tui/sel-*): Shift+Left at an empty prompt starts it,
+	// arrows move it, Shift+arrows select from it.
+	{ctx: Selection, action: SelectionOpenLink, keys: []string{"ctrl+]"}, desc: "Open the link at the cursor",
+		help: "to open the link at the cursor", order: 150},
+	{ctx: Selection, action: SelectionClear, keys: []string{"backspace", "esc"}, desc: "Leave the keyboard cursor"},
+	{ctx: Selection, action: SelectionExtendLeft, keys: []string{"shift+left"}, desc: "Select a cell to the left"},
+	{ctx: Selection, action: SelectionExtendRight, keys: []string{"shift+right"}, desc: "Select a cell to the right"},
+	{ctx: Selection, action: SelectionExtendUp, keys: []string{"shift+up"}, desc: "Select a row up"},
+	{ctx: Selection, action: SelectionExtendDown, keys: []string{"shift+down"}, desc: "Select a row down"},
+	{ctx: Selection, action: SelectionExtendLineStart, keys: []string{"shift+home"}, desc: "Select to the start of the row"},
+	{ctx: Selection, action: SelectionExtendLineEnd, keys: []string{"shift+end"}, desc: "Select to the end of the row"},
 }
 
 // defaultHints are the static ? panel entries. The panel has Claude
@@ -204,14 +220,16 @@ var defaultBindings = []defaultBinding{
 //	/ for commands          shift+tab to cycle modes           ctrl+z to suspend
 //	@ for file paths        ctrl+o to see full transcript      ctrl+v to paste images
 //	/btw for side question  ctrl+t to toggle tasks             alt+p to switch model
-//	                        backslash (\) then enter to add a  ctrl+s to stash prompt
-//	                        line                               ctrl+g to edit in $EDITOR
-//	                                                           /keybindings to customize
+//	shift+← to select text  backslash (\) then enter to add a  ctrl+s to stash prompt
+//	ctrl+] to open the      line                               ctrl+g to edit in $EDITOR
+//	link at the cursor                                         /keybindings to customize
 var defaultHints = []Hint{
 	{Keys: "!", Text: "for shell mode", Feature: FeatureShellMode, Order: 105},
 	{Keys: "/", Text: "for commands", Order: 110},
 	{Keys: "@", Text: "for file paths", Feature: FeatureFileList, Order: 120},
 	{Keys: "/btw", Text: "for side question", Feature: FeatureSideQuestion, Order: 130},
+	// Claude Code 2.1.348 (live 2.1.351, captures cc-2.1.351/tui/shortcuts-help).
+	{Keys: "shift+←", Text: "to select text", Order: 140},
 	{Keys: "esc twice", Text: "to clear input", Order: 210},
 	{Keys: `backslash (\) then enter`, Text: "to add a line", Order: 290},
 	{Keys: "/keybindings", Text: "to customize", Feature: FeatureKeybindingsCommand, Order: 370},

@@ -1,0 +1,24 @@
+
+
+[38;2;255;255;255m●[39m Done editing.
+
+[38;2;168;168;168m✻[39m [38;2;168;168;168mSautéed for 0s · done 1:39 PM[39m
+[38;2;177;185;249m▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+[39m  [1m[38;2;177;185;249mRewind[0m
+
+  Restore to the point before you sent this message:
+
+  [2m│[0m [38;2;255;255;255mplease edit[39m
+  [2m│[0m [38;2;168;168;168m(8s ago)[39m
+
+  [38;2;168;168;168mMessages after this point will be summarized.[39m
+
+    [38;2;168;168;168m1. [39mRestore code and conversation
+    [38;2;168;168;168m2. [39mRestore conversation
+    [38;2;168;168;168m3. [39mRestore code
+  [38;2;177;185;249m❯[39m [38;2;168;168;168m4. [38;2;177;185;249mSummarize from here: [7m[39ma[0;2mdd context (optional)[0m
+  [38;2;168;168;168m↓[39m [38;2;168;168;168m5. [39mSummarize up to here
+
+  [38;2;168;168;168m⚠ Restored files go back whole, losing later changes by anyone. Bash changes[39m
+  [38;2;168;168;168mto other files are not undone.[39m
+  [38;2;168;168;168menter to confirm · esc to go back[39m

@@ -45,6 +45,7 @@ var contextDescriptions = map[keymap.Context]string{
 	keymap.MessageSelector: "When the message selector (rewind) is open",
 	keymap.DiffPanel:       "When the diff sidebar panel is open",
 	keymap.Attachments:     "When navigating image attachments in a select dialog",
+	keymap.Selection:       "While the keyboard cursor is shown (Shift+Left at an empty prompt)",
 	"permissions":          "When the permission rules dialog (/permissions) is open",
 	"btw":                  "When the side question panel (/btw) is open",
 	"tui4Input":            "When a one-line input dialog is open",

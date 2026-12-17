@@ -196,6 +196,7 @@ A key not bound in a context falls back to its parent context.
 | `messageSelector` | `select` | When the message selector (rewind) is open |
 | `diffPanel` | `global` | When the diff sidebar panel is open |
 | `attachments` | `global` | When navigating image attachments in a select dialog |
+| `selection` | `global` | While the keyboard cursor is shown (Shift+Left at an empty prompt) |
 | `permissions` | `tabs` | When the permission rules dialog (/permissions) is open |
 | `btw` | `global` | When the side question panel (/btw) is open |
 | `tui4Input` | `global` | When a one-line input dialog is open |
@@ -223,7 +224,7 @@ Besides these, `"command:<name>"` runs the slash command `/<name>` (for example 
 | `app:suspend` | `ctrl+z` | `global` | Suspend to the shell |
 | `command:help` | `f1` | `global` | Open help |
 | `app:shortcuts` | `?` | `global` | Toggle the shortcuts panel (empty composer) |
-| `app:openArtifact` | `ctrl+]` | `global` | Open the most recent artifact from this session |
+| `app:openArtifact` | `ctrl+x ]` | `global` | Open the most recent artifact from this session |
 | `agents:stopAll` | `ctrl+x ctrl+k` | `global` | Stop background agents (press twice) |
 | `composer:sendNow` | `ctrl+x ctrl+s`, `ctrl+enter`, `alt+s` | `global` | Send the queued messages (or the draft) to the running turn now |
 | `scroll:top` | `ctrl+home` | `global` | Scroll to the top |
@@ -345,6 +346,14 @@ Besides these, `"command:<name>"` runs the slash command `/<name>` (for example 
 | `attachments:previous` | `left` | `attachments` | Previous image |
 | `attachments:remove` | `backspace`, `delete` | `attachments` | Remove the image |
 | `attachments:exit` | `down`, `esc` | `attachments` | Back to the text |
+| `selection:openLink` | `ctrl+]` | `selection` | Open the link at the cursor |
+| `selection:clear` | `backspace`, `esc` | `selection` | Leave the keyboard cursor |
+| `selection:extendLeft` | `shift+left` | `selection` | Select a cell to the left |
+| `selection:extendRight` | `shift+right` | `selection` | Select a cell to the right |
+| `selection:extendUp` | `shift+up` | `selection` | Select a row up |
+| `selection:extendDown` | `shift+down` | `selection` | Select a row down |
+| `selection:extendLineStart` | `shift+home` | `selection` | Select to the start of the row |
+| `selection:extendLineEnd` | `shift+end` | `selection` | Select to the end of the row |
 | `permissions:search` | `/` | `permissions` | Search permission rules |
 | `btw:copy` | `c` | `btw` | Copy the side answer |
 | `btw:fork` | `f` | `btw` | Fork the session with the side question |

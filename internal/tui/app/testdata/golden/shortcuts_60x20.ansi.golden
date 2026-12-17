@@ -13,8 +13,8 @@
   / for commands
   [38;5;248m@ for file paths · needs workspace_files[m
   [38;5;248m/btw for side question · needs side_query[m
+  shift+← to select text
+  ctrl+] to open the link at the cursor
   esc twice to clear input
   shift+tab to cycle modes
   ctrl+o to see full transcript
-  [38;5;248mctrl+t to toggle tasks · needs todos[m
-  backslash (\) then enter to add a line

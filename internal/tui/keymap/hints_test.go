@@ -14,6 +14,8 @@ var designPanel = []string{
 	"/ for commands",
 	"@ for file paths",
 	"/btw for side question",
+	"shift+← to select text",
+	"ctrl+] to open the link at the cursor",
 	"esc twice to clear input",
 	"shift+tab to cycle modes",
 	"ctrl+o to see full transcript",

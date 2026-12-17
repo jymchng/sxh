@@ -166,7 +166,8 @@ func TestApplyJSONUnbindsBeforeBinds(t *testing.T) {
 	diags := k.ApplyJSON([]byte(`{"bindings": [{"context": "global", "bindings": {
 	  "ctrl+x": "app:redraw",
 	  "ctrl+x ctrl+k": null,
-	  "ctrl+x ctrl+s": null
+	  "ctrl+x ctrl+s": null,
+	  "ctrl+x ]": null
 	}}]}`))
 	if len(diags) != 0 {
 		t.Fatalf("diagnostics: %v", diags)

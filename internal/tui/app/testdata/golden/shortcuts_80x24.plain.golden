@@ -8,17 +8,17 @@
 
 
 
-
-
-
-
-
-
 ────────────────────────────────────────────────────────────────────────────────
 ❯
 ────────────────────────────────────────────────────────────────────────────────
-  / for commands  esc twice to clear input           ctrl+shift+_ to undo
-                  shift+tab to cycle modes           ctrl+z to suspend
-                  ctrl+o to see full transcript      ctrl+s to stash prompt
-                  backslash (\) then enter to add a  ctrl+g to edit in $EDITOR
-                  line                               /keybindings to customize
+  ! for shell mode · needs user_shell
+  / for commands
+  @ for file paths · needs workspace_files
+  /btw for side question · needs side_query
+  shift+← to select text
+  ctrl+] to open the link at the cursor
+  esc twice to clear input
+  shift+tab to cycle modes
+  ctrl+o to see full transcript
+  ctrl+t to toggle tasks · needs todos
+  backslash (\) then enter to add a line
