@@ -16,7 +16,17 @@ func TestReadyPipe(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer r.Close()
-	t.Setenv(readyFDEnv, strconv.Itoa(int(w.Fd())))
+	// takeReadyPipe owns the descriptor it is given and closes it. Give
+	// it a duplicate and close w now: left to the garbage collector, w's
+	// finalizer would close its number again later, by then another
+	// file's (a settings write in another test failed with "bad file
+	// descriptor").
+	fd, err := syscall.Dup(int(w.Fd()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = w.Close()
+	t.Setenv(readyFDEnv, strconv.Itoa(fd))
 	f := takeReadyPipe()
 	if f == nil {
 		t.Fatal("no readiness pipe")
