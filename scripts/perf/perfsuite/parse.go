@@ -275,11 +275,19 @@ func extractLine(set *sampleSet, scope, line, parent, step string) string {
 		})
 		label = strings.Join(strings.Fields(label), " ")
 		for _, c := range extra {
-			extractClause(set, scope+" | "+label, c, step)
+			extractClause(set, joinScope(scope, label), c, "", step)
+		}
+	}
+	// A label ending in a unit ("pre-request ms: p50 25.0 p95 30.0")
+	// gives that unit to the bare numbers of the line.
+	unit := ""
+	if f := strings.Fields(label); len(f) > 0 {
+		if _, ok := unitWord[f[len(f)-1]]; ok {
+			unit = f[len(f)-1]
 		}
 	}
 	for _, clause := range clauseSplit.Split(body, -1) {
-		extractClause(set, scope+" | "+label, clause, step)
+		extractClause(set, joinScope(scope, label), clause, unit, step)
 	}
 	return label
 }
@@ -288,7 +296,7 @@ func extractLine(set *sampleSet, scope, line, parent, step string) string {
 // (since the previous number), else by the words after it. A name made
 // only of statistics words (p95, max) takes the clause's first name
 // before them ("first byte p50 3ms p95 5ms" gives "first byte p95").
-func extractClause(set *sampleSet, scope, clause, step string) {
+func extractClause(set *sampleSet, scope, clause, defUnit, step string) {
 	toks := strings.Fields(clause)
 	var words []string
 	base := ""
@@ -304,16 +312,24 @@ func extractClause(set *sampleSet, scope, clause, step string) {
 			v, ok = parseValue(tok)
 		}
 		if !ok {
-			words = append(words, tok)
+			if strings.ContainsFunc(tok, isAlnum) { // "/" and "-" name nothing
+				words = append(words, tok)
+			}
 			continue
 		}
-		if i+1 < len(toks) && v.unit == "" {
-			if kind, isUnit := unitWord[toks[i+1]]; isUnit {
-				v.unit, v.kind = toks[i+1], kind
+		if v.unit == "" {
+			u := defUnit
+			if i+1 < len(toks) {
+				if _, isUnit := unitWord[toks[i+1]]; isUnit {
+					u = toks[i+1]
+					i++
+				}
+			}
+			if u != "" {
+				v.unit, v.kind = u, unitWord[u]
 				if v.unit == "s" {
 					v.v, v.unit = v.v*1000, "ms"
 				}
-				i++
 			}
 		}
 		pre := append(words, name)
@@ -336,6 +352,17 @@ func extractClause(set *sampleSet, scope, clause, step string) {
 		words = nil
 		emit(set, scope, strings.Join(pre, " "), v, step)
 	}
+}
+
+func isAlnum(r rune) bool {
+	return r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r > 127
+}
+
+func joinScope(scope, label string) string {
+	if label == "" {
+		return scope
+	}
+	return scope + " | " + label
 }
 
 func nonEmpty(ss []string) []string {
@@ -378,10 +405,14 @@ func emit(set *sampleSet, scope, name string, v value, step string) {
 	if (kind == KindWall || v.unit == "%") && (strings.Contains(ln, "cpu") || strings.Contains(ln, "core")) {
 		kind = KindCPU
 	}
-	key := scope + " | " + name
+	suffix := name
 	if v.unit != "" {
-		key += " [" + v.unit + "]"
+		suffix = strings.TrimSpace(name + " [" + v.unit + "]")
 	}
+	if suffix == "" {
+		suffix = "value"
+	}
+	key := scope + " | " + suffix
 	set.add(key, v.v, Metric{Unit: v.unit, Kind: kind, Source: "probe", Step: step})
 }
 
