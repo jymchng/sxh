@@ -73,7 +73,10 @@ func TestEscBeforeOutputRestoresPrompt(t *testing.T) {
 // The counter-case: once the turn has produced output, Esc keeps the
 // prompt where it is. The composer stays empty, the user row stays in
 // the transcript, nothing is rewound, and the next request carries the
-// prompt (rule after-interrupt fails the turn if it does not).
+// prompt (rule after-interrupt fails the turn if it does not). As in
+// Claude Code 2.1.351 (captures cc-2.1.351/r3-tui 09/12), the reply so far
+// stays on screen and in the conversation, followed by "[Request
+// interrupted by user]" (rule after-interrupt checks both).
 func TestEscAfterOutputKeepsPrompt(t *testing.T) {
 	atSizes(t, []size{normal, small}, func(t *testing.T, sz size) {
 		f := newFixture(t)
@@ -89,6 +92,9 @@ func TestEscAfterOutputKeepsPrompt(t *testing.T) {
 		term.WaitFor(turnInterrupted)
 		s := waitIdle(term)
 		term.Checkpoint("kept")
+		if !s.ContainsFlat("Interrupt-first-chunk.") {
+			t.Fatalf("the reply so far left the screen:\n%s", s.Framed())
+		}
 		if n := s.Count(marker); n != 1 || s.Row(marker) >= s.LastRow(promptGlyph) {
 			t.Fatalf("the prompt must stay a transcript row and not return to the composer (%d on screen, row %d, composer row %d):\n%s",
 				n, s.Row(marker), s.LastRow(promptGlyph), s.Framed())

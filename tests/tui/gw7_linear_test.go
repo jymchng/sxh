@@ -104,7 +104,9 @@ func TestLinearScreenReaderScenarios(t *testing.T) {
 	say("/")
 	seen("Built-in commands:", "/compact <optional custom summarization instructions>", "/greet-reader - Greet the reader of linear mode.")
 	say("/greet-reader")
-	seen("you: /greet-reader", "Linear-skill-answered.")
+	// Replies are read as "claude: …" (Claude Code 2.1.351, captures
+	// cc-2.1.351/r3-tui 01).
+	seen("you: /greet-reader", "claude: Linear-skill-answered.")
 	term.WaitFor(func(s harness.Screen) bool { return strings.Count(string(term.Output()), "status: done") >= 2 })
 	say("/model")
 	seen("dialog: /model", "Escape then Enter to go back or close.")
