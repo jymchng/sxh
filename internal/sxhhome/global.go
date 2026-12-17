@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/lockfile"
@@ -343,11 +344,19 @@ func (l Layout) UpdateGlobal(fn func(*Global) error) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
+	// A folder that cannot hold the lock file (read-only, as in a
+	// sandbox) leaves the file unlocked, as Claude Code 2.1.348 does
+	// ("Fixed ~/.claude.json not being saved, and first-run setup
+	// repeating, when the file is writable but its folder is
+	// read-only"): seen live, its lock fails with EACCES and the save
+	// goes on.
 	lock, err := acquireWait(path+".lock", 5*time.Second)
-	if err != nil {
+	switch {
+	case err == nil:
+		defer func() { _ = lock.Release() }()
+	case !readOnlyDir(err):
 		return err
 	}
-	defer func() { _ = lock.Release() }()
 
 	prev, rerr := os.ReadFile(path)
 	if rerr != nil && !errors.Is(rerr, os.ErrNotExist) {
@@ -373,7 +382,38 @@ func (l Layout) UpdateGlobal(fn func(*Global) error) error {
 	if len(prev) > 0 {
 		l.backupGlobal(prev)
 	}
-	return WriteFileAtomic(path, next, 0o600)
+	return writeGlobalFile(path, next)
+}
+
+// readOnlyDir reports an error of a folder that does not take new files.
+func readOnlyDir(err error) bool {
+	return errors.Is(err, syscall.EACCES) || errors.Is(err, syscall.EPERM) || errors.Is(err, syscall.EROFS)
+}
+
+// writeGlobalFile writes the global file through a temporary file and,
+// when its folder does not take one but the file itself is writable,
+// in place (Claude Code 2.1.351, traced live: the temporary file fails
+// with EACCES, then the file is opened read-write and rewritten).
+func writeGlobalFile(path string, data []byte) error {
+	err := WriteFileAtomic(path, data, 0o600)
+	if err == nil || !readOnlyDir(err) {
+		return err
+	}
+	f, oerr := os.OpenFile(path, os.O_RDWR, 0)
+	if oerr != nil {
+		return err
+	}
+	_, werr := f.WriteAt(data, 0)
+	if werr == nil {
+		werr = f.Truncate(int64(len(data)))
+	}
+	if werr == nil {
+		werr = f.Sync()
+	}
+	if cerr := f.Close(); werr == nil {
+		werr = cerr
+	}
+	return werr
 }
 
 // backupGlobal keeps the previous content of the global file.
