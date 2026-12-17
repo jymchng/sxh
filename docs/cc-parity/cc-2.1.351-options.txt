@@ -11,7 +11,7 @@
 # in `mcp --help` reads "list [options]"). 2.1.348 rewords the root
 # --allow-account-switch help ("your current sign-in" for "your claude.ai
 # account"). No option of 2.1.341 was removed; the 58 help pages of 2.1.346
-# and 2.1.351 list the same options. See parts-351/wire.md (O rows).
+# and 2.1.351 list the same options. See diff-2.1.346-2.1.351.md (O rows).
 sxh
 sxh	--add-dir
 sxh	--advisor

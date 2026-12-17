@@ -52,3 +52,9 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 - CC refused `sleep 25` in the foreground during a live test, with no hooks configured<br>source: [ANSWERS.md#2026-12-04 18:10](../../../ANSWERS.md)<br>sxh: matching
 - Classic vs fullscreen renderer: `(ctrl+o to expand)` on goal rows shows in classic and is hidden in fullscreen. "Config dialog dismissed" is dropped in fullscreen<br>source: [PROGRESS.md#2026-12-07 08:30](../../../PROGRESS.md); [internal/tui/app/cmd_config.go:L703](../../../internal/tui/app/cmd_config.go)<br>sxh: matching (sxh renders the fullscreen presentation: `(ctrl+o to expand)` hidden on goal rows and "Config dialog dismissed" dropped, internal/tui/app/cmd_config.go; the classic renderer is a deviation, owner plan A5 fullscreen only)
 - The `--settings`-tier "Profiles" in sxh have no CC counterpart<br>source: [PROGRESS.md#2026-12-03 07:15](../../../PROGRESS.md)<br>sxh: deviation (owner: profiles, differences-from-cc.md §4)
+
+## Changed in 2.1.347 to 2.1.351 (recorded 2026-12-17)
+
+Facts recorded while triaging the changelog rows (D347-xx, D348-xx, D349-xx), the string-table diff (S34x-xx, S351-xx) and the live request captures and option lists (W-xx, O-xx) of [../diff-2.1.346-2.1.351.md](../diff-2.1.346-2.1.351.md) against the 2.1.347, 2.1.348, 2.1.349 and 2.1.351 bundles and sxh dev 1eadb1b8.
+
+- 2.1.348: stopping a status line, hook or shell command no longer signals an unrelated process that reused the PID; a symlinked .git/hooks or settings file left by a sandboxed command is renamed (with a notice), not deleted<br>bundle: changelog only<br>source: [changelog 2.1.348](../changelog/2.1.347-2.1.351.md), D348-37, D348-36<br>sxh: partial (internal/execution/group.go numeric pgid kills; internal/sandbox/sandbox.go RemoveGuards os.Remove)

@@ -32,6 +32,13 @@ and explains how to research Claude Code again.
   `McpEvents` tool, a rewritten `/code-review` prompt, new auto-mode and
   sandbox texts), with sxh's status per row; the facts are in each area
   file's section "Changed in 2.1.345 and 2.1.346".
+- **2.1.346 to 2.1.351** (2026-12-17): every changelog item of 2.1.347,
+  2.1.348 and 2.1.349 triaged (189 rows), the string-table diff, live
+  request captures and the option lists, measured against sxh dev
+  1eadb1b8, with a prioritised gap list:
+  [diff-2.1.346-2.1.351.md](diff-2.1.346-2.1.351.md),
+  [strings-2.1.346-2.1.351.md](strings-2.1.346-2.1.351.md); the facts
+  are in each area file's section "Changed in 2.1.347 to 2.1.351".
 - **Gap wave 2026-12-13**: [gap-wave-2026-12-13.md](gap-wave-2026-12-13.md)
   has the current figures (re-measured on dev ee53e32e), the work packages
   and the owner questions; it supersedes remaining.md's figures.

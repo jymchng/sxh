@@ -1,6 +1,6 @@
 # Requests to the model, Claude Code 2.1.346 to 2.1.351, and sxh (2026-12-17)
 
-Rows: [../../../parts-351/wire.md](../../../parts-351/wire.md) (W-01 to W-20).
+Rows: [../../../diff-2.1.346-2.1.351.md](../../../diff-2.1.346-2.1.351.md#what-the-model-is-sent-live-request-captures) (W-01 to W-20).
 
 How they were made: the linux-x64 binary of the named version, `env -i`
 with HOME and CLAUDE_CONFIG_DIR on a fresh scratch home (onboarded
