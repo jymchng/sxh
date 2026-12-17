@@ -100,7 +100,9 @@ func validateMarketplace(file string, strict bool) marketReport {
 	r.Manifest.File, r.Manifest.Type = file, "marketplace"
 	r.Manifest.Errors, r.Manifest.Warnings = []marketIssue{}, []marketIssue{}
 	r.Runs.Entries = []marketEntryRuns{}
-	errorf := func(path, msg string) { r.Manifest.Errors = append(r.Manifest.Errors, marketIssue{Path: path, Message: msg}) }
+	errorf := func(path, msg string) {
+		r.Manifest.Errors = append(r.Manifest.Errors, marketIssue{Path: path, Message: msg})
+	}
 	warnf := func(path, msg string) {
 		r.Manifest.Warnings = append(r.Manifest.Warnings, marketIssue{Path: path, Message: msg})
 	}
