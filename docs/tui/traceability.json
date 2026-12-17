@@ -7261,10 +7261,10 @@
     "tests": "existing snapshot tests; TestItemsTypeIndex"
   },
   "PERF-DMN-10": {
-    "impl": "internal/application/sessionstate.go; promptstate.go; internal/extensions/module/promptstate.go; internal/mcp/pool.go",
+    "impl": "internal/application/sessionstate.go; promptstate.go; internal/extensions/module/promptstate.go; internal/mcp/pool.go; internal/storage/sqlite/schedules.go",
     "notes": "",
     "status": "done",
-    "tests": "TestContextCachedEqualsFresh, TestPreviewCachedEqualsFresh, TestSQLCountGuard"
+    "tests": "TestContextCachedEqualsFresh, TestPreviewCachedEqualsFresh, TestSQLCountGuard, TestTrustDecisionReachesExtensionsAtOnce, TestSchedulePruneKeepsRowsGen"
   },
   "PERF-DMN-11": {
     "impl": "internal/application/sessionstate.go; sessions.go; seams.go; internal/runtime/agent/loop.go",
