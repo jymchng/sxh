@@ -441,11 +441,19 @@ func (d *Dialog) body(env dialogs.Env, w int) []string {
 		out = append(out, ccdlg.List(env, items, ccdlg.ListCursor{Index: d.file, Focused: !d.toggles}, w, 2)...)
 		out = append(out, "")
 	}
-	link := "Learn more: " + Docs
-	if env.Hyperlinks {
-		link = "Learn more: " + ansi.SetHyperlink(Docs) + Docs + ansi.ResetHyperlink()
+	// Claude Code 2.1.351 (live, 30 and 40 columns): the link wraps at
+	// the cell within the margins ("Learn more: https://code.c" /
+	// "laude.com/docs/en/memory"), where 2.1.341 cut it.
+	for _, part := range term.WrapHard("Learn more: "+Docs, max(w-4, 8)) {
+		if env.Hyperlinks {
+			if before, url, ok := strings.Cut(part, "Learn more: "); ok && before == "" {
+				part = "Learn more: " + ansi.SetHyperlink(Docs) + url + ansi.ResetHyperlink()
+			} else {
+				part = ansi.SetHyperlink(Docs) + part + ansi.ResetHyperlink()
+			}
+		}
+		out = append(out, "  "+th.Render(theme.Subtle, part))
 	}
-	out = append(out, "  "+th.Render(theme.Subtle, link))
 	if d.flash != "" {
 		out = append(out, "", "  "+th.Render(d.flashTok, term.Truncate(kit.Clean(d.flash), max(w-2, 4))))
 	}
