@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"image"
 	"image/color"
 	"image/png"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -158,4 +160,109 @@ func TestTurnSubmitImages(t *testing.T) {
 		t.Fatalf("images alone: %q %v", tr.Input, err)
 	}
 	e.waitTurn(tr.ID, "COMPLETED")
+}
+
+// D347-24 (Claude Code 2.1.347; live 2.1.351): every image sent with a
+// prompt is saved to a file the model is told about, so tools and
+// subagents can open it. A prompt that starts a turn ends with one
+// "[Image: source: <path>]" block per image (the file
+// <temp dir>/sxh-<uid>/<project>/<session>/images/<N>.<ext>); one taken
+// while the model works is followed by a system message naming the
+// files (tool-results/image-<sha256>.<ext>).
+func TestTurnImagesSavedToFiles(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	e := startE1(t, nil)
+	ctx := context.Background()
+	small := testPNG(t, 8, 8)
+	b64 := base64.StdEncoding.EncodeToString(small)
+	f := e.d.Fake()
+	f.SetSteps(fake.TextStep{Chunks: []string{"seen"}})
+	var tr struct {
+		ID string `json:"id"`
+	}
+	if err := e.c.Do(ctx, "turn.submit", map[string]any{"session_id": e.sid, "input": []any{
+		map[string]any{"type": "text", "text": "[Image #3] [Image #4] two"},
+		map[string]any{"type": "image", "media_type": "image/png", "data": b64},
+		map[string]any{"type": "image", "media_type": "image/png", "data": b64},
+	}}, &tr); err != nil {
+		t.Fatal(err)
+	}
+	e.waitTurn(tr.ID, "COMPLETED")
+	reqs := f.Requests()
+	last := reqs[len(reqs)-1]
+	var user providers.Message
+	for _, m := range last.Messages {
+		if m.Role == providers.RoleUser {
+			user = m
+		}
+	}
+	var srcs []string
+	for _, b := range user.Blocks {
+		if tb, ok := b.(providers.TextBlock); ok && strings.HasPrefix(tb.Text, "[Image: source: ") {
+			srcs = append(srcs, strings.TrimSuffix(strings.TrimPrefix(tb.Text, "[Image: source: "), "]"))
+		}
+	}
+	if len(srcs) != 2 || !strings.HasSuffix(srcs[0], "/images/3.png") || !strings.HasSuffix(srcs[1], "/images/4.png") ||
+		!strings.HasPrefix(srcs[0], tmp) || !strings.Contains(srcs[0], e.sid) {
+		t.Fatalf("source blocks %q", srcs)
+	}
+	if _, ok := user.Blocks[len(user.Blocks)-1].(providers.TextBlock); !ok {
+		t.Fatal("the source blocks do not end the message")
+	}
+	for _, p := range srcs {
+		if b, err := os.ReadFile(p); err != nil || !bytes.Equal(b, small) {
+			t.Fatalf("image file %s: %v", p, err)
+		}
+	}
+
+	// Mid-turn: a prompt with an image queued while a tool runs.
+	f.SetSteps(
+		fake.ScriptStep{Hold: "g1", ToolCalls: []fake.ToolCall{{ID: "c1", Name: "Bash", Args: json.RawMessage(`{"command":"true"}`)}}},
+		fake.TextStep{Chunks: []string{"done"}},
+	)
+	if err := e.c.Do(ctx, "turn.submit", map[string]any{"session_id": e.sid, "input": "work"}, &tr); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.WaitHeld(ctx, "g1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.c.Do(ctx, "turn.submit", map[string]any{"session_id": e.sid, "queue": true, "input": []any{
+		map[string]any{"type": "text", "text": "[Image #5] look"},
+		map[string]any{"type": "image", "media_type": "image/png", "data": b64},
+	}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	f.Release("g1")
+	e.waitTurn(tr.ID, "COMPLETED")
+	check := func(req providers.Request, what string) {
+		t.Helper()
+		for i, m := range req.Messages {
+			if m.Role != providers.RoleSystem || !strings.HasPrefix(m.Text(), `The attached image is also saved at "`) {
+				continue
+			}
+			if i == 0 || req.Messages[i-1].Role != providers.RoleUser || !strings.Contains(req.Messages[i-1].Text(), "[Image #5] look") {
+				t.Fatalf("%s: the note does not follow the prompt", what)
+			}
+			p := strings.SplitN(strings.TrimPrefix(m.Text(), `The attached image is also saved at "`), `"`, 2)[0]
+			if !strings.Contains(p, "/tool-results/image-") || !strings.HasSuffix(p, ".png") {
+				t.Fatalf("%s: path %q", what, p)
+			}
+			if b, err := os.ReadFile(p); err != nil || !bytes.Equal(b, small) {
+				t.Fatalf("%s: image file %s: %v", what, p, err)
+			}
+			return
+		}
+		t.Fatalf("%s: no saved-image note", what)
+	}
+	reqs = f.Requests()
+	check(reqs[len(reqs)-1], "running turn")
+	// Rebuilt from the stored items, the next request says the same.
+	f.SetSteps(fake.TextStep{Chunks: []string{"ok"}})
+	if err := e.c.Do(ctx, "turn.submit", map[string]any{"session_id": e.sid, "input": "next"}, &tr); err != nil {
+		t.Fatal(err)
+	}
+	e.waitTurn(tr.ID, "COMPLETED")
+	reqs = f.Requests()
+	check(reqs[len(reqs)-1], "history")
 }

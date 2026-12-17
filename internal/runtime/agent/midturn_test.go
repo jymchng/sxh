@@ -13,7 +13,7 @@ import (
 // (composer-keys.md §9.3) with the product name changed.
 func TestMidTurnText(t *testing.T) {
 	got := MidTurnText("spawn 7 reviewers later")
-	want := "<system-reminder>\nThe user sent a new message while you were working:\nspawn 7 reviewers later\n" +
+	want := "<system-reminder>\nThe user sent a new message while you were working:\nspawn 7 reviewers later\n\n" +
 		"This is how sxh surfaces messages the user sends mid-turn — within the running turn, often alongside " +
 		"the next tool result, rather than as a separate conversation turn. Address the message above as you " +
 		"continue this turn.\n</system-reminder>"
@@ -64,5 +64,22 @@ func TestHistoryWrapsMidTurnPrompt(t *testing.T) {
 	}
 	if txt := last.Blocks[1].(providers.TextBlock).Text; !strings.Contains(txt, "hook context") {
 		t.Fatalf("context block = %q", txt)
+	}
+}
+
+func TestImagesSavedNote(t *testing.T) {
+	if ImagesSavedNote(nil) != "" {
+		t.Fatal("note without paths")
+	}
+	one := ImagesSavedNote([]string{"/a.png"})
+	if one != `The attached image is also saved at "/a.png". Use this file path only if a task needs the image file itself (for example, copying it into a file you are creating) — the image is already visible to you, so do not read the file just to view it.` {
+		t.Fatalf("one: %q", one)
+	}
+	two := ImagesSavedNote([]string{"/a.png", "/b.png"})
+	if two != `The 2 attached images, in display order, are also saved at "/a.png" "/b.png". Use these file paths only if a task needs the image files themselves (for example, copying them into a file you are creating) — the images are already visible to you, so do not read the files just to view them.` {
+		t.Fatalf("two: %q", two)
+	}
+	if ImageSourceText("/t/images/3.png") != "[Image: source: /t/images/3.png]" {
+		t.Fatal("source text")
 	}
 }

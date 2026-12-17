@@ -43,3 +43,21 @@ func TestSystemAsReminders(t *testing.T) {
 		t.Fatal("input modified")
 	}
 }
+
+// Claude Code 2.1.351 (live): a prompt sent mid-turn reaches a model that
+// takes mid-conversation system messages without the reminder tags.
+func TestPlaceSystemMessagesUnwrapsMidTurn(t *testing.T) {
+	wrapped := "<system-reminder>\nThe user sent a new message while you were working:\nhi\n\nThis is how … turn.\n</system-reminder>"
+	in := []Message{{Role: RoleUser, Blocks: []ContentBlock{ToolResultBlock{CallID: "c", Content: "done"}, TextBlock{Text: wrapped}}}}
+	out := PlaceSystemMessages(in)
+	if got := out[0].Blocks[1].(TextBlock).Text; got != "The user sent a new message while you were working:\nhi\n\nThis is how … turn." {
+		t.Fatalf("got %q", got)
+	}
+	if in[0].Blocks[1].(TextBlock).Text != wrapped {
+		t.Fatal("the input was modified")
+	}
+	other := []Message{{Role: RoleUser, Blocks: []ContentBlock{TextBlock{Text: "<system-reminder>\nother\n</system-reminder>"}}}}
+	if PlaceSystemMessages(other)[0].Blocks[0].(TextBlock).Text != "<system-reminder>\nother\n</system-reminder>" {
+		t.Fatal("another reminder was unwrapped")
+	}
+}

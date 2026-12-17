@@ -270,6 +270,9 @@ func PlaceSystemMessages(msgs []Message) []Message {
 	var out []Message
 	var carry []ContentBlock // reminders waiting for the next user message
 	for i, m := range msgs {
+		if m.Role == RoleUser {
+			m = unwrapMidTurn(m)
+		}
 		if m.Role != RoleSystem || !misplaced(i) {
 			if len(carry) > 0 && m.Role == RoleUser {
 				m.Blocks = append(append([]ContentBlock(nil), m.Blocks...), carry...)
@@ -292,4 +295,30 @@ func PlaceSystemMessages(msgs []Message) []Message {
 		carry = append(carry, block)
 	}
 	return out
+}
+
+// midTurnReminder starts the text of a prompt the user sent while the
+// model was working (agent.MidTurnText).
+const midTurnReminder = "<system-reminder>\nThe user sent a new message while you were working:\n"
+
+// unwrapMidTurn takes the <system-reminder> tags off the prompts the user
+// sent mid-turn: Claude Code 2.1.351 gives such a prompt to a model that
+// takes mid-conversation system messages as a plain text block (live
+// capture, 2026-12-17), and in the tags only to the older models
+// (LegacyReminders). m is not modified.
+func unwrapMidTurn(m Message) Message {
+	copied := false
+	for i, b := range m.Blocks {
+		tb, ok := b.(TextBlock)
+		if !ok || !strings.HasPrefix(tb.Text, midTurnReminder) || !strings.HasSuffix(tb.Text, "\n</system-reminder>") {
+			continue
+		}
+		if !copied {
+			m.Blocks = append([]ContentBlock(nil), m.Blocks...)
+			copied = true
+		}
+		tb.Text = strings.TrimSuffix(strings.TrimPrefix(tb.Text, "<system-reminder>\n"), "\n</system-reminder>")
+		m.Blocks[i] = tb
+	}
+	return m
 }

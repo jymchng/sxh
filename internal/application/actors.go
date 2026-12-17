@@ -300,6 +300,7 @@ func (a *sessionActor) startTurnWith(ctx context.Context, tr *turn.Turn, insert 
 		// starts a turn with the message itself: no input item.
 	default:
 		// What the prompt's "@" mentions name is read into it (mentions.go).
+		a.svc.saveInputImages(ctx, sess, tr, false)
 		if item, err = userItemWith(tr, a.svc.mentionAttachments(ctx, sess, tr)); err != nil {
 			return err
 		}
@@ -335,6 +336,7 @@ func (a *sessionActor) startTurnWith(ctx context.Context, tr *turn.Turn, insert 
 			if midTurnEligible(orig) {
 				delivered = DeliveryTurnStart
 			}
+			a.svc.saveInputImages(ctx, sess, &q, delivered == DeliveryMidTurn)
 			it, _, err := foldedItem(tr.SessionID, tr.ID, &q, delivered, a.svc.mentionAttachments(ctx, sess, &q))
 			if err != nil {
 				return err

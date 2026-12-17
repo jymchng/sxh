@@ -151,9 +151,18 @@ to end: the running turn takes it at its next tool-round boundary.
   <system-reminder>
   The user sent a new message while you were working:
   <text>
+
   This is how sxh surfaces messages the user sends mid-turn — within the running turn, often alongside the next tool result, rather than as a separate conversation turn. Address the message above as you continue this turn.
   </system-reminder>
   ```
+
+  As in Claude Code 2.1.351: a model that takes mid-conversation system
+  messages (Claude models from `claude-opus-4-8` on) gets the text
+  without the `<system-reminder>` tags, as its own block after the tool
+  results; an older Claude model gets it in the tags, added to the last
+  tool result after a blank line. Images sent with the prompt follow the
+  text, and a mid-conversation system message after it gives the files
+  they were saved to (see [§8.1](#81-image-blocks)).
 
   History rebuilt from storage (later turns, compaction, restart) wraps
   the item the same way.
