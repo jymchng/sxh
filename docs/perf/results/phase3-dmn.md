@@ -79,13 +79,14 @@ What P3-DMN cut (all writes still immediate, same rows, same order):
 | Processes started (`git`) | 3 (2 sweep + 1 git status of `session.context`) | 1 (the git status: Claude Code's per-session snapshot) |
 
 Where the 47 go (after): create 6 (idempotency read and write, session
-row, event, outbox, sequence), the two attaches 4 (detach-then-insert
-each: the attachment history rows are kept as they were), `env.set` 4,
-the attachment list after each attach 2, snapshot 13 (history 4, the
-hub's runs and messages 3, turns, approvals, steers, the session's
-contributions), messages 4, the home store's listener 13 (transcript
-state, facts, file history, jobs state file), the dispatcher's first
-lane read 2.
+row, event, outbox, sequence); `env.set` 4; the two attaches 4
+(detach-then-insert each: the attachment rows kept are the same as
+before); the attachment list after each attach 2 (authorization, then
+cached); snapshot 11 (history 3, cursor, steers, queued turns, turns,
+approvals, the hub's messages and runs 3); messages 4; the home store's
+listener 12 (transcript state read and write, facts, file history,
+the jobs state file's figures); the session socket's registry status 2;
+the dispatcher's first read of the new lane 2.
 
 ### The turn guard (PERF-GUARD-02) moves too
 
@@ -149,19 +150,20 @@ The 1 ms sleep loop run right after each round: p99 wake-up delay 1.4 ms,
   (O-DMN-1). The second attach (same client, same role) still detaches
   and inserts: skipping it would change the attachment rows kept.
 - **fsync / WAL**: WAL with `synchronous=NORMAL`, no fsync per commit;
-  commits took 0.1–1 ms outside the scheduling stalls. The same stalls
-  appear with the database on tmpfs. No checkpoint ran in a launch.
-- **Lock waits**: the write gate's wait was under 0.1 ms in every
-  instrumented transaction but one (72 ms, a gate held by a transaction
-  that was itself descheduled).
+  outside the scheduling stalls no launch transaction took 5 ms. The same
+  stalls appear with the database on tmpfs.
+- **Lock waits**: the write gate's wait was under 5 ms in every
+  instrumented transaction but one (72 ms, behind a transaction that was
+  itself descheduled).
 - **The home store** (13 statements, ~2 ms CPU, on its listener, after
   the answer): its writes are the transcript state row and the jobs
   state file, both needed; it already skips what its marks show done
   (PERF-DMN-14).
-- **`session.snapshot`** reads turns, approvals and items in
-  `history.Snapshot` and again in `history.Tail` (5 statements, ~1 ms):
-  `internal/history` is outside this stream (and another agent was
-  changing it); listed for its owner.
+- **`session.snapshot`** reads the session's items in
+  `history.Snapshot` and again in `history.Tail`, and its turns twice
+  (the queued ones, then all): two statements (~0.2 ms) could go, in
+  `internal/history`, which is outside this stream (and another agent
+  was changing it); listed for its owner.
 - **Probes**: the bwrap probe (3 `bwrap` runs and the seccomp helper,
   once per daemon) and the git status snapshot run for reads that are
   answered after the open (`sandbox.status`, `session.context`): they
@@ -178,8 +180,9 @@ The 1 ms sleep loop run right after each round: p99 wake-up delay 1.4 ms,
 ## Tests
 
 - `internal/application/sqlguard/open_test.go`:
-  `TestSessionOpenSQLGuard` (PERF-DMN-18; stable over 30 plain and
-  repeated `-race` runs), `TestSessionOpenStepTimes` (study, `SXH_PERF=1`).
+  `TestSessionOpenSQLGuard` (PERF-DMN-18; the same counts in 15 plain
+  and 8 `-race` runs: 47 statements, 4 write transactions, 2 events,
+  2–4 session-row reads), `TestSessionOpenStepTimes` (study, `SXH_PERF=1`).
 - `internal/storage/sqlite/dmn_open_test.go`:
   `TestNextSequenceOneStatement` (PERF-DMN-19),
   `TestActiveAttachmentsCached` (PERF-DMN-20: attach, re-attach,
@@ -187,8 +190,10 @@ The 1 ms sleep loop run right after each round: p99 wake-up delay 1.4 ms,
 - `internal/application/agents_sweep_test.go`:
   `TestSweepLooksAFolderUpOnce` (PERF-DMN-21).
 - Packages run: `internal/storage/sqlite`, `internal/application`,
-  `internal/application/sqlguard`, `internal/server -run` attach,
-  open and authorization tests.
+  `internal/application/sqlguard`; `internal/server -run` attach,
+  detach, open, authorization, role and session socket tests;
+  `tests/tui -run` launch, resume, continue, Code Mode resume and
+  profile scenarios (screens unchanged: no client change).
 
 ## How to reproduce
 
