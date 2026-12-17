@@ -5,7 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -228,5 +231,79 @@ func TestIdleLimitAndBaselineEnv(t *testing.T) {
 	got := BaselineEnv([]string{"HOME=/h", "SECRET=1", "PATH=/bin", "SHELL=() { :; }", "USER=u"})
 	if strings.Join(got, " ") != "HOME=/h PATH=/bin USER=u" {
 		t.Fatalf("baseline = %q", got)
+	}
+}
+
+// D348-40: while a person answers the server's form, a tool call does
+// not count as silent (Claude Code 2.1.348), and an HTTP request does not
+// time out (doWithin).
+func TestOpenFormPausesIdleLimit(t *testing.T) {
+	srv := mcptest.NewServer()
+	srv.Extended = true
+	c := pipeServer(t, srv, Handlers{Request: func(ctx context.Context, method string, params json.RawMessage) (any, error) {
+		time.Sleep(400 * time.Millisecond) // the person reads and answers
+		return map[string]any{"action": "accept", "content": map[string]any{"name": "Ada"}}, nil
+	}})
+	res, err := c.CallToolWith(ctxT(t), "ask", json.RawMessage(`{"message":"Who?"}`), CallOptions{Idle: 100 * time.Millisecond, Tick: 20 * time.Millisecond, Server: "probe"})
+	if err != nil || !strings.HasPrefix(ContentText(res.Content), "action=accept") {
+		t.Fatalf("call = %v, %v", res, err)
+	}
+}
+
+func TestOpenFormPausesRequestTimeout(t *testing.T) {
+	old := RequestTimeout
+	RequestTimeout = 50 * time.Millisecond
+	defer func() { RequestTimeout = old }()
+	var forms atomic.Int32
+	forms.Store(1)
+	hs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(250 * time.Millisecond)
+		w.WriteHeader(http.StatusAccepted)
+	}))
+	defer hs.Close()
+	req, _ := http.NewRequest(http.MethodPost, hs.URL, nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	resp, err := doWithin(hs.Client(), req.WithContext(ctx), cancel, &forms)
+	if err != nil {
+		t.Fatalf("with an open form: %v", err)
+	}
+	resp.Body.Close()
+	forms.Store(0)
+	ctx2, cancel2 := context.WithCancel(context.Background())
+	defer cancel2()
+	if _, err := doWithin(hs.Client(), req.WithContext(ctx2), cancel2, &forms); err == nil || !strings.Contains(err.Error(), "timed out") {
+		t.Fatalf("without a form: %v", err)
+	}
+}
+
+// D348-40: a form open when its connection closes for a reconnect or a
+// sign-in (the pool's HandOff) stays open; without one it is cancelled.
+func TestFormSurvivesHandOff(t *testing.T) {
+	for _, handoff := range []bool{true, false} {
+		srv := mcptest.NewServer()
+		srv.Extended = true
+		opened := make(chan context.Context, 1)
+		c := pipeServer(t, srv, Handlers{Request: func(ctx context.Context, method string, params json.RawMessage) (any, error) {
+			opened <- ctx
+			<-ctx.Done()
+			return nil, ctx.Err()
+		}})
+		go func() { _, _ = c.CallTool(context.Background(), "ask", json.RawMessage(`{"message":"Who?"}`)) }()
+		ctx := <-opened
+		if handoff {
+			c.HandOff(func() *Client { return nil })
+		}
+		_ = c.Close()
+		select {
+		case <-ctx.Done():
+			if handoff {
+				t.Fatal("the form was cancelled by a reconnect")
+			}
+		case <-time.After(300 * time.Millisecond):
+			if !handoff {
+				t.Fatal("the form stayed open after the connection ended")
+			}
+		}
 	}
 }
