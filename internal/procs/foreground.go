@@ -368,6 +368,14 @@ func (m *Manager) BackgroundVia(ctx context.Context, sessionID, callID, via stri
 	if p == nil {
 		return nil, fmt.Errorf("%w: no running shell execution for call %s", ErrNotFound, callID)
 	}
+	if forAgent(via) {
+		p.mu.Lock()
+		command := p.rec.Command
+		p.mu.Unlock()
+		if CommitsOrPushes(command) {
+			return nil, ErrKeepsForeground
+		}
+	}
 	if err := m.checkLimits(sessionID); err != nil {
 		return nil, err
 	}
