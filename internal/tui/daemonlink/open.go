@@ -369,6 +369,11 @@ func keepsPrimes(method string) bool {
 		method == "runtime.health" || method == "runtime.auth" || method == "events.subscribe" || method == "events.unsubscribe"
 }
 
+// IsRead reports a method the link counts as a read (a session.open may
+// ask it as a read, but session.tasks and session.messages, which the
+// daemon runs as steps).
+func IsRead(method string) bool { return readMethods[method] }
+
 // readMethods are routes that only read (the daemon's read lane,
 // internal/server/lanes.go, plus a few older reads).
 var readMethods = map[string]bool{

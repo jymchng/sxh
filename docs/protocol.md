@@ -718,3 +718,69 @@ from such a daemon: `b` when the sockets are bound, then `1` when the
 start is done; it closes without the `1` when the start fails. A client
 that reads one byte only takes the daemon as started at the first.
 Older daemons write `1` only and never answer `starting`.
+
+## Launch in one request (feature `session_open`)
+
+A daemon that advertises `session_open` in `runtime.capabilities`
+answers `session.open` (PERF-BOOT-10): the requests a client sends from
+its launch to its first frame, sent as one. Each call in it is run as
+if it had been sent on its own on the same connection: the same
+authorization, ready gate, scope checks and answer. Older daemons
+answer `method not found`; the client then sends the calls one by one,
+as before.
+
+Request:
+
+```json
+{"session_id": "ses_…",            // optional
+ "open_id": "o1",                   // required when reads are given
+ "steps": [ {"method": "session.create", "params": {…}},
+            {"method": "session.attach", "params": {"session_id": "$session", …}},
+            {"method": "session.snapshot", "params": {"session_id": "$session"}},
+            {"method": "settings.get", "params": {"session_id": "$session"}, "view": "values"},
+            {"method": "session.code_mode", "params": {…}, "stop_if": {"state": "opt_in"}},
+            {"method": "session.tasks", "params": {…}, "optional": true} ],
+ "reads": [ {"method": "model.list", "params": {"session_id": "$session"}}, … ]}
+```
+
+- `steps` run in order, each through the same dispatch as a request of
+  its own. They stop at the first step that fails, unless the step has
+  `optional: true` (its error is answered and the next step runs).
+  `stop_if` (an object) stops the steps after a step whose result has
+  every member it lists with the same value; the client acts on that
+  answer (a question to the user) before it sends what follows.
+- The string `"$session"` as a top-level member of `params` stands for
+  `session_id`, or for the id of the session a `session.create`,
+  `session.fork` or `session.create_worktree` step made. A step that
+  uses it before there is a session fails with `invalid params`.
+- `view: "values"` (only on `settings.get`) answers the settings view
+  without what does not change from launch to launch: each entry keeps
+  `key`, `set`, `value` (when set), `scope`, `by_scope` and `redacted`;
+  `type`, `description`, `default`, `enum` and the like are left out
+  (PERF-BOOT-06). The view has `"view": "values"`; every other member of
+  the settings view is the same.
+- `reads` are calls of the daemon's read lane only (any other method is
+  `invalid params`); they need a streaming connection. They start after
+  the steps, concurrently (at most `MaxReadsPerConn` at a time), and the
+  response does not wait for them. Each is answered with the
+  notification `session.open.read`:
+  `{"open_id": "o1", "index": 0, "method": "model.list", "result": …}`
+  or `… "error": {code, message, data}`.
+- `session.open` cannot be nested; at most 64 calls in all.
+
+Response:
+
+```json
+{"session_id": "ses_…",
+ "steps": [ {"method": "session.create", "result": {…}},
+            {"method": "session.get", "error": {"code": -32602, …}} ],
+ "stopped": true,        // when a step failed or stop_if matched
+ "reads": 17}            // how many session.open.read notifications follow
+```
+
+The answers are the ones the calls would have had when the open ran;
+reads are taken after the steps, so after the snapshot's cursor, and
+what changes later comes as events. The TUI keeps each answer for the
+first call of the launch that asks the same method and params (once,
+for 10 s); a call it did not plan that may change state drops the
+answers kept, and the calls after it go to the daemon.
