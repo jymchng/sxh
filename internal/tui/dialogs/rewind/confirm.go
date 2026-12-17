@@ -58,7 +58,7 @@ const (
 	// WarnBackupFailed follows a file a restore would put back or delete
 	// whose backup can no longer be read (Claude Code 2.1.347).
 	WarnBackupFailed = " won't be restored or deleted, because a backup failed."
-	placeholder  = "add context (optional)"
+	placeholder      = "add context (optional)"
 )
 
 // Action is the chosen option: Mode is "both", "conversation", "code",
@@ -84,8 +84,8 @@ type Confirm struct {
 	// (one "⚠ <file> won't be changed: no backup from then." each).
 	NoBackup []string
 	cur      int
-	from    string
-	upTo    string
+	from     string
+	upTo     string
 }
 
 type confOpt struct{ value, label string }
