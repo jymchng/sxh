@@ -23,7 +23,7 @@ func TestL3SendNowMovesShellToBackground(t *testing.T) {
 	}})
 	f := e.d.Fake()
 	f.SetSteps(
-		fake.ToolCallStep{CallID: "sh", Tool: "Bash", Args: json.RawMessage(`{"command":": ; sleep 60; echo sendnow-bg-done","timeout":120000}`)},
+		fake.ToolCallStep{CallID: "sh", Tool: "Bash", Args: json.RawMessage(`{"command":": ; timeout 60 tail -f /dev/null; echo sendnow-bg-done","timeout":120000}`)},
 		fake.TextStep{Chunks: []string{"read it"}},
 	)
 	turnID := e.submit(t, "run the long build")
@@ -170,7 +170,7 @@ func TestL3SendNowHeldEndsTurnAtBoundary(t *testing.T) {
 	}})
 	f := e.d.Fake()
 	f.SetSteps(
-		fake.ToolCallStep{CallID: "sh", Tool: "Bash", Args: json.RawMessage(`{"command":": ; sleep 60; echo held-bg-done","timeout":120000}`)},
+		fake.ToolCallStep{CallID: "sh", Tool: "Bash", Args: json.RawMessage(`{"command":": ; timeout 60 tail -f /dev/null; echo held-bg-done","timeout":120000}`)},
 		fake.TextStep{Chunks: []string{"must not be asked"}},
 	)
 	turnID := e.submit(t, "run the long build")
@@ -213,7 +213,7 @@ func TestL3SendNowHeldWithPromptGoesOn(t *testing.T) {
 	}})
 	f := e.d.Fake()
 	f.SetSteps(
-		fake.ToolCallStep{CallID: "sh", Tool: "Bash", Args: json.RawMessage(`{"command":": ; sleep 60; echo held-bg-done","timeout":120000}`)},
+		fake.ToolCallStep{CallID: "sh", Tool: "Bash", Args: json.RawMessage(`{"command":": ; timeout 60 tail -f /dev/null; echo held-bg-done","timeout":120000}`)},
 		fake.TextStep{Chunks: []string{"read it"}},
 	)
 	turnID := e.submit(t, "run the long build")
@@ -254,7 +254,7 @@ func TestL3SendNowCommandDeliveredMidTurn(t *testing.T) {
 	}})
 	f := e.d.Fake()
 	f.SetSteps(
-		fake.ToolCallStep{CallID: "sh", Tool: "Bash", Args: json.RawMessage(`{"command":": ; sleep 60; echo cmd-bg-done","timeout":120000}`)},
+		fake.ToolCallStep{CallID: "sh", Tool: "Bash", Args: json.RawMessage(`{"command":": ; timeout 60 tail -f /dev/null; echo cmd-bg-done","timeout":120000}`)},
 		fake.TextStep{Chunks: []string{"hello"}},
 		fake.TextStep{Chunks: []string{"hello later"}},
 	)

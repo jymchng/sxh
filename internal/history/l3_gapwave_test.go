@@ -134,12 +134,15 @@ func TestL3CallsAfterAQuestionDoNotRun(t *testing.T) {
 }
 
 // D345-16 (Claude Code 2.1.345): Stop and Esc (turn.cancel) end a
-// command that "Send now" moved to the background during the turn.
+// command that "Send now" moved to the background during the turn. The
+// command waits without sleeping: since 2.1.349 a queued message moves
+// a sleeping command to the background by itself (D349-45/46), which
+// would race Send now.
 func TestL3CancelEndsCommandMovedBySendNow(t *testing.T) {
 	e := setup(t, daemontest.Options{Configure: allowAll})
 	f := e.d.Fake()
 	f.SetSteps(
-		fake.ToolCallStep{CallID: "sh", Tool: "Bash", Args: json.RawMessage(`{"command":": ; sleep 60; echo never","timeout":120000}`)},
+		fake.ToolCallStep{CallID: "sh", Tool: "Bash", Args: json.RawMessage(`{"command":": ; timeout 60 tail -f /dev/null; echo never","timeout":120000}`)},
 		fake.ScriptStep{Hold: "g", Text: []string{"read it"}},
 		fake.TextStep{Chunks: []string{"next"}},
 	)
