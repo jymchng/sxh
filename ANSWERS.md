@@ -3,6 +3,12 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-17 — TUI stream: Ctrl+], stall words, flagged screens
+
+**Owner (asked):** (1) Ctrl+]: match Claude Code — the stream found that 2.1.351 keeps Ctrl+] on "open artifact" and opens a link with it only while the keyboard cursor is shown, so the earlier move to Ctrl+X ] is reverted; (2) a stalled turn is shown by colour only, as Claude Code (an owner exception to A11Y-04); (3) the after-turn permission cards (Ctrl+X O / Ctrl+X Y) and the MCP sign-in prompt, which 2.1.351 would not show offline, are built now from the bundle's strings and code.
+
+**Answer:** The TUI stream already finished the trust dialog (warning and "No, exit" default), the gray and light theme colours, keyboard selection with Ctrl+] links, the spinner row, the rewind backup-failure texts, pasted lines in question answers and the image-chip spacing, checked against 2.1.351 captures on pty and tmux. It now reverts the artifact key, records the A11Y-04 exception, and builds the two flagged screens from the bundle, marked as inferred, with capture steps for a later check with a login.
+
 ## 2026-12-17 — Visible TUI changes of Claude Code 2.1.347–2.1.351
 
 **Owner (asked):** (1) Ctrl+] opens the link under the keyboard selection, as Claude Code 2.1.348; sxh's "open the latest artifact" moves to a key Claude Code leaves free (a deviation recorded in docs/differences-from-cc.md); (2) the trust dialog copies both the 2.1.351 warning and "No, exit" as its default choice; (3) start the TUI stream now.
