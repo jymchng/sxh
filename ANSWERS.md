@@ -3,6 +3,12 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-17 — Is everything okay?
+
+**Owner:** "Is everything okay?"
+
+**Answer:** Yes. v0.1.100 is released (ci 50098227236 passed on the first attempt of its third run; release 50100662635, 10 assets). Its first two runs failed on tests, not on sxh: four tests left behind by the 2.1.351 changes in packages nobody had run, then a send-now test racing 2.1.349's "a queued message moves a sleeping command" rule; all fixed. The four round-2 parity agents are running; memory about 11 GB free.
+
 ## 2026-12-17 — Start on the next work (in the meantime)
 
 **Owner:** "Can you start on the next work?" … "In the meantime" (while v0.1.100's ci runs).
