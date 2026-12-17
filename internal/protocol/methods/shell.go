@@ -17,6 +17,10 @@ const (
 	// or the excluded commands (/sandbox), in the user settings and in
 	// force (approver).
 	SandboxUpdate = "sandbox.update"
+	// SandboxNetworkAllow answers the after-turn card of a host a
+	// sandboxed command could not reach (sandbox.network_blocked): for
+	// the session or always (approver).
+	SandboxNetworkAllow = "sandbox.network.allow"
 	// SessionCwdSet moves the working directory of the session's shell
 	// commands ("/cd").
 	SessionCwdSet = "session.cwd.set"

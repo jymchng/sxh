@@ -154,6 +154,7 @@ var routeLanes = map[string]server.Lane{
 	"runtime.usage":                      laneRead,
 	"sandbox.status":                     laneRead,
 	"sandbox.update":                     laneOrdered,
+	"sandbox.network.allow":              laneOrdered,
 	"schedule.create":                    laneOrdered,
 	"schedule.delete":                    laneOrdered,
 	"schedule.get":                       laneRead,
