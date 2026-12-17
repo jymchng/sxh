@@ -703,7 +703,16 @@ type marker struct {
 	signal chan struct{}
 	// wakes counts the marker's wake-ups (tests).
 	wakes atomic.Int64
+	// rounds counts the marker's write transactions (MarkRounds).
+	rounds atomic.Int64
 }
+
+// MarkRounds is the number of write transactions the delivered-marker
+// has run (one per round). Their number follows the wall time of the
+// activity (at most one round per MarkInterval, plus one per 4 x
+// BatchSize entries), not the number of events, so the database guard
+// (PERF-GUARD-02) counts them apart from the per-call transactions.
+func (d *Dispatcher) MarkRounds() int64 { return d.marks.rounds.Load() }
 
 func (m *marker) add(l *lane, ids []string) {
 	m.mu.Lock()
@@ -777,6 +786,7 @@ func (m *marker) flush(ctx context.Context) {
 	if len(ids) == 0 {
 		return
 	}
+	m.rounds.Add(1)
 	if err := m.d.store.MarkDelivered(ctx, ids, time.Now().UTC()); err != nil {
 		if ctx.Err() == nil {
 			m.d.logger.Error("outbox mark delivered failed", "count", len(ids), "err", err)
