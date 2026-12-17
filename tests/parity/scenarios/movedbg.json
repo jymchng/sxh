@@ -32,6 +32,38 @@
             }
           ]
         }
+      },
+      {
+        "name": "reply",
+        "match": {
+          "prompt": "parity movedbg",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "done"
+            }
+          ]
+        }
+      },
+      {
+        "name": "notified",
+        "match": {
+          "prompt": "parity movedbg",
+          "step": 2,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "done"
+            }
+          ]
+        }
       }
     ],
     "default": {

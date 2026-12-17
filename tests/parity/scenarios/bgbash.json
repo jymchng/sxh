@@ -46,6 +46,22 @@
             }
           ]
         }
+      },
+      {
+        "name": "notified",
+        "match": {
+          "prompt": "parity bgbash",
+          "step": 2,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "The job is done."
+            }
+          ]
+        }
       }
     ]
   },
