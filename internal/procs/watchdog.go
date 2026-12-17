@@ -79,6 +79,22 @@ func LooksLikePrompt(tail string) bool {
 // StalledHint is kSd.
 const StalledHint = "The command is likely blocked on an interactive prompt. Stop this task and re-run with piped input (e.g., `echo y | command`) or a non-interactive flag if one exists."
 
+// DeadlineAtMaxNote is Claude Code 2.1.349's <note> for a command
+// stopped at its background time limit when that limit was already the
+// longest allowed (D349-41: Claude may keep waiting for a long job that
+// is still making progress, or resume it, instead of never restarting).
+const DeadlineAtMaxNote = "It already had the longest `timeout` allowed, so do not restart it if it never ends by itself, like a server or a queue worker. Otherwise, restart it only to keep waiting for something that is still making progress or to carry on from where it stopped. Either way, report that it was stopped."
+
+// DeadlineNoteFor is the <note> of a command stopped at its background
+// limit: DeadlineAtMaxNote when the limit was the session's maximum,
+// DeadlineNote otherwise.
+func DeadlineNoteFor(limit, max time.Duration) string {
+	if max > 0 && limit >= max {
+		return DeadlineAtMaxNote
+	}
+	return DeadlineNote(max)
+}
+
 // DeadlineNote is nfo.deadline, the <note> of a command stopped at its
 // background time limit; with a session maximum under two hours it
 // names it (ySd).
@@ -114,11 +130,11 @@ func stalledNotification(rec Process, lastOutput string) TaskNotification {
 }
 
 // deadlineNotification is Khn's notice (u5o with stopCause deadline).
-func deadlineNotification(rec Process, max time.Duration) TaskNotification {
+func deadlineNotification(rec Process, limit, max time.Duration) TaskNotification {
 	return TaskNotification{
 		TaskID: rec.ID, ToolUseID: agentToolUse(rec), OutputFile: rec.LogPath, Status: TaskKilled,
 		Summary: xmlEscape(cutSummary("Background command " + quoteDesc(procDesc(rec)) + " was stopped after reaching its background time limit")),
-		Body:    "\n<note>" + xmlEscape(DeadlineNote(max)) + "</note>",
+		Body:    "\n<note>" + xmlEscape(DeadlineNoteFor(limit, max)) + "</note>",
 	}
 }
 
@@ -303,7 +319,7 @@ func (m *Manager) watchDeadline(p *proc, at time.Time, limit, max time.Duration)
 		return // it ended, or was stopped by someone else, first
 	}
 	m.log.Info(fmt.Sprintf("LocalShellTask %s: stopped at its %dms background deadline", id, limit.Milliseconds()), "session", rec.SessionID)
-	m.enqueue(rec.SessionID, deadlineNotification(*rec, max).XML(), SourceSystem, map[string]string{
+	m.enqueue(rec.SessionID, deadlineNotification(*rec, limit, max).XML(), SourceSystem, map[string]string{
 		MetaKind: KindProcessDeadline, MetaProcessID: rec.ID,
 	})
 }
