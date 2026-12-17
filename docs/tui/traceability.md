@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 110 | 0 | 0 | 0 | 0 | 110 |
-| P1 | 782 | 0 | 0 | 0 | 4 | 786 |
+| P1 | 794 | 0 | 0 | 0 | 4 | 798 |
 | P2 | 283 | 1 | 0 | 0 | 6 | 290 |
 | P3 | 71 | 0 | 0 | 0 | 22 | 93 |
-| all | 1246 | 1 | 0 | 0 | 32 | 1279 |
+| all | 1258 | 1 | 0 | 0 | 32 | 1291 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -1431,6 +1431,18 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | PERF-HIST-06 | P1 | TUI | Whole-history consumers page in what they need (whenHistory); linear resume starts at the last compaction as … | done | internal/tui/app/history_pages.go; internal/tui/linear | TestWhenHistoryRunsAfterThePages, TestTranscriptSearchInSlices, TestLinearResumeStartsAtTheLastCompaction |  |
 | PERF-HIST-07 | P1 | both | One decode of results in the SDK. | done | pkg/client/history.go; jsonscan.go | TestConversationListBefore |  |
 | PERF-HIST-08 | P1 | TUI | Old daemons get today's full attach; a page that ignored before_seq stops paging. | done | internal/tui/daemonlink; internal/tui/app/history_pages.go | TestAttachTailPagesToTheFullHistory |  |
+| PERF-BOOT-05 | P1 | TUI | Configuration steps attach without the snapshot; the snapshot is fetched once per launch. | done | cmd/sxh/startup_open.go (configSteps); internal/tui/daemonlink | TestTUIRPCCountGuard, TestOpenAnswersTheLaunchCalls |  |
+| PERF-BOOT-06 | P1 | both | Start-up settings reads use the values view (197 KB → 13 KB). | done | internal/server/routes_open.go (settingsValues) | TestSessionOpenHelpers, TestOpenAnswersTheLaunchCalls |  |
+| PERF-BOOT-10 | P1 | both | session.open: one request composes the launch's steps and concurrent reads (feature session_open); the client… | done | internal/server/routes_open.go; internal/protocol/methods/open.go; internal/tui/daemonlink/open.go; cmd/sxh/startup_open.go; internal/tui/app/startup_reads.go | TestOpenAnswersTheLaunchCalls, TestOpenUnplannedWriteDropsAnswers, TestOpenStepsStop, TestOpenOlderDaemon, TestOpenCanonicalParams, TestSessionOpenHelpers, TestTUIRPCCountGuard |  |
+| PERF-BOOT-12 | P1 | both | Start-up reads run concurrently on the daemon's read lane while the client draws. | done | internal/server/routes_open.go (openReads) | TestOpenAnswersTheLaunchCalls, TestStartupReadsAreReads |  |
+| PERF-BOOT-13 | P1 | TUI | Only what the first frame needs runs before it; the PR check starts after the first frame. | done | internal/tui/app/footerlinks.go; startup_reads.go | TestPRCheckWaitsForTheFirstFrame, TestTUIRPCCountGuard |  |
+| PERF-WIRE-15 | P1 | both | The daemon pushes the context level (context.changed, feature context_changed_event, opt-in per subscription,… | done | internal/history/context_push.go; internal/events/subscription/accept.go; internal/server/derived.go; internal/application/derived.go; pkg/client/derived.go; internal/tui/app/cmd_contextwarn.go | TestContextChangedPushEqualsSessionContext, TestOptionalEventReachesOnlyAcceptingSubscriptions, TestContextChangedPushReplacesRead, TestTUIRPCCountGuard |  |
+| PERF-WIRE-17 | P1 | both | A turn emits only real change events; no spurious model.list refetch. | done | internal/tui/app/cmd_model.go | TestTUIRPCCountGuard, TestContextChangedPushEqualsSessionContext |  |
+| PERF-GUARD-11 | P1 | CI | perf workflow, manual only (owner 2026-12-17), with a trend across runs and a machine factor. | done | .github/workflows/perf.yml; scripts/perf/perfsuite; scripts/perf/fetch-baseline.sh | TestPerfWorkflowShape, TestCompareScalesByMachineFactorAndFlags, TestCompareUsesTheMedianOfTheWindow, TestSummaryAndHistory, TestSuiteProfiles |  |
+| PERF-DMN-18 | P1 | daemon | Guard on a launch's session.open: statements, session-row reads, write transactions and events. | done | internal/application/sqlguard/open_test.go; internal/application/seams.go | TestSessionOpenSQLGuard |  |
+| PERF-DMN-19 | P1 | daemon | A sequence number costs one statement. | done | internal/storage/sqlite/conversation.go | TestNextSequenceOneStatement |  |
+| PERF-DMN-20 | P1 | daemon | Active attachments cached in the row cache with their own generation; session.attach returns the row written. | done | internal/storage/sqlite/approvals.go; rowcache.go; sessions.go; internal/application/sessions.go; actors.go | TestActiveAttachmentsCached |  |
+| PERF-DMN-21 | P1 | daemon | The stale-worktree sweep looks each folder up once and skips folders without .git. | done | internal/application/agents_sweep.go | TestSweepLooksAFolderUpOnce |  |
 
 ## STANCE
 

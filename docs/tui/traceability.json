@@ -7469,5 +7469,77 @@
     "notes": "",
     "status": "done",
     "tests": "TestAttachTailPagesToTheFullHistory"
+  },
+  "PERF-BOOT-05": {
+    "impl": "cmd/sxh/startup_open.go (configSteps); internal/tui/daemonlink",
+    "notes": "",
+    "status": "done",
+    "tests": "TestTUIRPCCountGuard, TestOpenAnswersTheLaunchCalls"
+  },
+  "PERF-BOOT-06": {
+    "impl": "internal/server/routes_open.go (settingsValues)",
+    "notes": "",
+    "status": "done",
+    "tests": "TestSessionOpenHelpers, TestOpenAnswersTheLaunchCalls"
+  },
+  "PERF-BOOT-10": {
+    "impl": "internal/server/routes_open.go; internal/protocol/methods/open.go; internal/tui/daemonlink/open.go; cmd/sxh/startup_open.go; internal/tui/app/startup_reads.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestOpenAnswersTheLaunchCalls, TestOpenUnplannedWriteDropsAnswers, TestOpenStepsStop, TestOpenOlderDaemon, TestOpenCanonicalParams, TestSessionOpenHelpers, TestTUIRPCCountGuard"
+  },
+  "PERF-BOOT-12": {
+    "impl": "internal/server/routes_open.go (openReads)",
+    "notes": "",
+    "status": "done",
+    "tests": "TestOpenAnswersTheLaunchCalls, TestStartupReadsAreReads"
+  },
+  "PERF-BOOT-13": {
+    "impl": "internal/tui/app/footerlinks.go; startup_reads.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestPRCheckWaitsForTheFirstFrame, TestTUIRPCCountGuard"
+  },
+  "PERF-WIRE-15": {
+    "impl": "internal/history/context_push.go; internal/events/subscription/accept.go; internal/server/derived.go; internal/application/derived.go; pkg/client/derived.go; internal/tui/app/cmd_contextwarn.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestContextChangedPushEqualsSessionContext, TestOptionalEventReachesOnlyAcceptingSubscriptions, TestContextChangedPushReplacesRead, TestTUIRPCCountGuard"
+  },
+  "PERF-WIRE-17": {
+    "impl": "internal/tui/app/cmd_model.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestTUIRPCCountGuard, TestContextChangedPushEqualsSessionContext"
+  },
+  "PERF-GUARD-11": {
+    "impl": ".github/workflows/perf.yml; scripts/perf/perfsuite; scripts/perf/fetch-baseline.sh",
+    "notes": "",
+    "status": "done",
+    "tests": "TestPerfWorkflowShape, TestCompareScalesByMachineFactorAndFlags, TestCompareUsesTheMedianOfTheWindow, TestSummaryAndHistory, TestSuiteProfiles"
+  },
+  "PERF-DMN-18": {
+    "impl": "internal/application/sqlguard/open_test.go; internal/application/seams.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestSessionOpenSQLGuard"
+  },
+  "PERF-DMN-19": {
+    "impl": "internal/storage/sqlite/conversation.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestNextSequenceOneStatement"
+  },
+  "PERF-DMN-20": {
+    "impl": "internal/storage/sqlite/approvals.go; rowcache.go; sessions.go; internal/application/sessions.go; actors.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestActiveAttachmentsCached"
+  },
+  "PERF-DMN-21": {
+    "impl": "internal/application/agents_sweep.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestSweepLooksAFolderUpOnce"
   }
 }

@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.1.99 — 2026-12-17 — Performance overhaul, phase 3; Claude Code 2.1.351 parity, first part
+
+Phase 3 of the overhaul (OWN-075, OWN-076) and the first fixes from the Claude Code 2.1.351 comparison. Numbers in docs/perf/results/phase3-*.md.
+- **Launch in two requests** (PERF-BOOT-05, -06, -10, -12, -13; feature `session_open`): the launch's steps and start-up reads go in `session.open`; the first screen is unchanged. Start-up requests 28 → 4, `sxh -p hello` 17 → 5, resume of a 5,000-item session 903 → 397 ms. Settings at start-up are read as values (197 KB → 13 KB). The GitHub PR check runs after the first screen.
+- **The context figure is pushed** (PERF-WIRE-15, -17; feature `context_changed_event`): requests per turn 4 → 2.
+- **Fewer daemon statements per launch and turn** (PERF-DMN-18..21): one statement per sequence number, cached attachments, no git processes for the worktree sweep after the first session in a folder. Every write is still immediate.
+- **`perf` workflow** (PERF-GUARD-11): benchmarks and end-to-end probes with a trend across runs; manual only.
+- **Claude Code 2.1.347–2.1.351 recorded** (docs/cc-parity/diff-2.1.346-2.1.351.md) and the side-by-side comparison re-run against 2.1.351. Fixed: the auto-mode beta in `-p`, safeguards provenance, the Read/Workflow/Monitor/ExitWorktree tool texts, the Monitor timeout cap (10 min), ExitWorktree keeping a branch it cannot delete, `tool_calls` counts in the stream-json result, the 400 recovery steps, subagent and teammate request metadata, and the title request's shape.
+- **Shell permissions as Claude Code 2.1.351**: an allow rule no longer covers a program run through `xargs` (with Claude Code's text); here-document bodies are not matched by deny/ask rules; with `blockReadsOutsideWorkingDirectories` the auto-mode classifier decides shell commands; `rm` of the working folder or a parent cannot be allowed by a rule; an `rm` guard refuses deleting the home folder, a top-level folder or a drive, even inside scripts; `git status`/`diff`/`log` ask first when only a subfolder of the repository is trusted.
+- **Fixes:** Up-arrow history walks past recalled `/` and `!` commands (a recalled entry shows no menu until edited, as Claude Code); withdrawing workspace trust takes effect at once for skills, hooks, MCP servers and plugins (it could take up to 3 s); a daemon restart could leave the old daemon stuck and ignoring SIGTERM (fixed in v0.1.98's tree, listed here for the record of the bug).
+
 ## v0.1.98 — 2026-12-17 — Performance overhaul, phase 2: streaming and history
 
 Phase 2 of the overhaul in docs/perf/ (OWN-074). Numbers in docs/perf/results/phase2-*.md; a summary in docs/perf/results/SUMMARY.md.

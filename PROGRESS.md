@@ -4,6 +4,13 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-17 — OWN-075/076: phase 3 merged; Claude Code 2.1.351 parity started (v0.1.99)
+
+- v0.1.98 released (phase 2) after three ci fixes at their cause: stophang (handover listener made blocking; bounded stop), sqlhook (marker rounds counted apart, budget 10 → 7; race hook budget 250 µs per owner), plus histslash on dev.
+- Merged into dev: p3-guard (perf workflow, manual only per owner), p3-wire, p3-boot, p3-dmn, ctxflake (trust invalidation at once; schedule prune no longer bumps RowsGen), cc351-diff (record), harness351 (re-run; nine wire fixes), cc351-perm.
+- Owner decisions: follow-up on daemon writes (found to be machine scheduling, not daemon work); chroma stays out; perf manual only; parity checks now; send the cyber-verification beta; send the title request twice; Claude Code's auto-mode notice.
+- Running: cc351-wire (prompts and requests), cc351-behav (sleep, compaction, skills, hooks, /code-review, rewind, plugins).
+
 ## 2026-12-17 — OWN-074 overhaul phase 2 merged (v0.1.98)
 
 - v0.1.97 (phase 1) released after two ci failures fixed at their cause (p1-cifix: memory hook path, stop during start; modsstatus: overtaken mods.list answer). Release run 49895398445, 10 assets.
