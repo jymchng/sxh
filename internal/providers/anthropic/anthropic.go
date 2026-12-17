@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -87,7 +88,24 @@ type Adapter struct {
 	// an unexplained refusal is no longer blamed on that thinking
 	// (thinkingProbe).
 	thinkAccepted sync.Map
+	// healed: the conversations (Request.Cache.Key, a new one after
+	// /clear) whose unexplained 400 a blind heal answered, and how far
+	// it went (healOptional, healFinal): their later requests go out
+	// healed (Claude Code 2.1.347: "Claude Code retries once, then turns
+	// off optional API features until /clear").
+	healed sync.Map
 }
+
+// Levels of a conversation's blind heal (Adapter.healed).
+const (
+	// healOptional: without context_management, the
+	// thinking-token-count beta and the thinking display.
+	healOptional = 1
+	// healFinal: the last heal's shape (finalHealRequest: experimental
+	// betas off, the deferred tools inline, the notices in the user
+	// message).
+	healFinal = 2
+)
 
 // New builds an adapter.
 func New(opts Options) *Adapter {
@@ -373,6 +391,16 @@ type safeguard struct {
 
 // CreateResponse implements providers.Provider.
 func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (providers.Stream, error) {
+	healLevel := 0
+	if req.Cache.Key != "" {
+		if v, ok := a.healed.Load(req.Cache.Key); ok {
+			healLevel = v.(int)
+		}
+	}
+	if healLevel == healFinal && ctx.Value(finalHealKey{}) == nil {
+		// The conversation stays in the last heal's shape until /clear.
+		return a.CreateResponse(context.WithValue(ctx, finalHealKey{}, true), finalHealRequest(req, a.deferWire(req)))
+	}
 	model := req.Model
 	if model == "" {
 		model = a.model
@@ -564,6 +592,11 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 
 	noTokenCount := false // a blind heal took thinking-token-count out
 	var heal blindHeal
+	if healLevel == healOptional && !final {
+		// The optional features stay off until /clear.
+		heal.preset(&body)
+		noTokenCount = true
+	}
 	send := func() (*http.Response, error) {
 		f := facts
 		f.safeguards = a.sendsSafeguards(req, experimental)
@@ -741,6 +774,15 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 			return nil, err
 		}
 	}
+	if key := req.Cache.Key; key != "" {
+		// A healed request was answered: the conversation keeps the heal.
+		switch {
+		case final:
+			a.healed.Store(key, healFinal)
+		case heal.noContext:
+			a.healed.Store(key, healOptional)
+		}
+	}
 	if probe.at == probeOut {
 		// Answered without the earlier thinking: the strip is recorded.
 		a.think.clear()
@@ -784,8 +826,11 @@ func setPerTurnEffort(body *anthropicRequest) {
 // the thinking display, then once with experimental betas off
 // (finalHealRequest: the notices as <system-reminder> blocks in the user
 // message, no per-turn effort, the deferred tools declared in full).
-// Nothing is remembered for later requests; the error of the last
-// attempt is returned. (2.1.339 sent six attempts: without
+// When a healed request is answered, the conversation's later requests
+// go out healed until /clear (Adapter.healed; measured on 2.1.351: the
+// next turn has no context_management, thinking-token-count or display,
+// or stays in the last heal's shape); when every attempt fails nothing
+// is remembered and the error of the last attempt is returned. (2.1.339 sent six attempts: without
 // thinking-token-count, without the display, with the tools inline,
 // then without each again.)
 type blindHeal struct {
@@ -809,14 +854,23 @@ func (h *blindHeal) next(body *anthropicRequest) bool {
 	case 1:
 		return true // the same request once more
 	case 2:
-		h.noTokenCount, h.noContext = true, true
-		body.ContextManagement = nil
-		if body.Thinking != nil {
-			body.Thinking.Display = ""
+		if h.noTokenCount && h.noContext {
+			return false // already without them (preset): the last heal
 		}
+		h.preset(body)
 		return true
 	}
 	return false
+}
+
+// preset takes the optional features out of the request: the second
+// heal, or a conversation whose earlier request needed it.
+func (h *blindHeal) preset(body *anthropicRequest) {
+	h.noTokenCount, h.noContext = true, true
+	body.ContextManagement = nil
+	if body.Thinking != nil {
+		body.Thinking.Display = ""
+	}
 }
 
 // finalHealRequest is the request of a blind heal's last attempt: when
@@ -890,10 +944,16 @@ func unrecognized400(status int, body []byte) bool {
 
 // refusesPerTurn reports whether an HTTP 400 refuses a per-turn
 // statement (an output_config inside messages).
+//
+// Claude Code 2.1.347's matcher: "messages.<n>.output_config: Extra
+// inputs" (a gateway that drops per-turn effort) or "requires a model
+// that supports per-turn effort" (a gateway such as LiteLLM that fell
+// back to an older model).
 func refusesPerTurn(status int, body []byte) bool {
-	t := string(body)
-	return status == http.StatusBadRequest && strings.Contains(t, "output_config") && strings.Contains(t, "messages")
+	return status == http.StatusBadRequest && perTurnRefusalRE.Match(body)
 }
+
+var perTurnRefusalRE = regexp.MustCompile(`messages\.\d+\.output_config: Extra inputs|requires a model that supports per-turn effort`)
 
 // messagesPath is the Messages endpoint as Claude Code calls it.
 const messagesPath = "/v1/messages?beta=true"
