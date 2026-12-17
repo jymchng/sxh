@@ -44,3 +44,9 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 From [diff-2.1.339-2.1.341.md](../diff-2.1.339-2.1.341.md) and the side-by-side captures in [captures/cc-2.1.341/](../captures/cc-2.1.341/).
 
 - 2.1.341 root options: new `--allow-account-switch` ("When resuming, let your claude.ai account continue a session that was started with another account or an API key (only works with --print)"); hidden `--args-from-env`, `--checkout-stand-in`, `--stand-in-rules-from-checkout`, `--host-keeps-route`, `--self-hosted-runner-wizard`. `--teleport` help: "optionally specify session ID or link". No 2.1.339 root option removed; the 57 subcommand help pages are unchanged<br>source: [help.diff](../captures/cc-2.1.341/help.diff), probes; [../cc-2.1.341-options.txt](../cc-2.1.341-options.txt)<br>sxh: matching (retarget 2026-12-10): API keys stand in for accounts (owner decision); `--teleport` help as 2.1.341
+
+## Changed in 2.1.347 to 2.1.351 (recorded 2026-12-17)
+
+Facts recorded while triaging the changelog rows (D347-xx, D348-xx, D349-xx), the string-table diff (S34x-xx, S351-xx) and the live request captures and option lists (W-xx, O-xx) of [../diff-2.1.346-2.1.351.md](../diff-2.1.346-2.1.351.md) against the 2.1.347, 2.1.348, 2.1.349 and 2.1.351 bundles and sxh dev 1eadb1b8.
+
+- Hidden root options new since 2.1.341: `--run-setup-script` (342-346), `--voice-call-helper` (347), `--lead-shell-folder <path>` (348)<br>source: [cc-2.1.351-options.txt](../cc-2.1.351-options.txt), O-01, O-02, O-06<br>sxh: n.a.
