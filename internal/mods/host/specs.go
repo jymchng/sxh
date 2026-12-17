@@ -180,7 +180,9 @@ func (w *Watcher) fire() {
 				if !known && w.h.Mod(s.Name) == nil {
 					w.h.Load(ctx, []ModSpec{s})
 					if m := w.h.Mod(s.Name); m != nil {
-						w.h.notice(m, newLoadedText(s))
+						// Debug log only: 2.1.347 keeps routine lines
+						// out of the transcript (D347-70).
+						w.h.debug(m.info.Name + ": " + newLoadedText(s))
 					}
 				}
 			}
