@@ -221,9 +221,10 @@ func TestScopeNotFirstParty(t *testing.T) {
 	}
 }
 
-// A persistent 400 that names nothing is sent six times, as Claude Code
-// 2.1.339 does: without thinking-token-count, without the display, with
-// the tools inline, then without each again.
+// A persistent 400 that names nothing is sent four times, as Claude
+// Code 2.1.351 does (parity harness errors/invalid, 2026-12-17): the same
+// request again, then without context_management, thinking-token-count
+// and the display, then with experimental betas off.
 func TestBlindHeal400(t *testing.T) {
 	var seen []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -238,18 +239,31 @@ func TestBlindHeal400(t *testing.T) {
 	if err := drain(t, a, mcpConversation("Bash")); err == nil {
 		t.Fatal("want the 400 as the error")
 	}
-	if len(seen) < 2 || len(seen) > 6 {
-		t.Fatalf("requests = %d, want 2..6", len(seen))
+	if len(seen) != 4 {
+		t.Fatalf("requests = %d, want 4", len(seen))
 	}
-	if strings.Contains(strings.SplitN(seen[1], "|", 2)[0], betaThinkingTokenCount) {
-		t.Fatalf("second attempt still sends %s: %s", betaThinkingTokenCount, seen[1][:200])
+	if seen[1] != seen[0] {
+		t.Fatalf("second attempt differs:\n%s\n%s", seen[0][:300], seen[1][:300])
+	}
+	betas := func(i int) string { return strings.SplitN(seen[i], "|", 2)[0] }
+	body := func(i int) string { return strings.SplitN(seen[i], "|", 2)[1] }
+	if b := betas(2); strings.Contains(b, betaThinkingTokenCount) || strings.Contains(b, betaContextManagement) || strings.Contains(body(2), "context_management") {
+		t.Fatalf("third attempt: %s", seen[2][:400])
+	}
+	for _, b := range strings.Split(betas(3), ",") {
+		if b != betaClaudeCode && b != betaInterleavedThinking && b != betaEffort {
+			t.Fatalf("fourth attempt betas = %s: only claude-code, interleaved-thinking and effort stay", betas(3))
+		}
+	}
+	if strings.Contains(body(3), `"role":"system"`) {
+		t.Fatalf("fourth attempt keeps a mid-conversation system message: %s", body(3))
 	}
 }
 
-// From the third attempt of a blind heal on, Claude Code 2.1.339
-// declares every deferred tool in full, without ToolSearch and the
-// placeholder, sorted by name, and ends its system message with the
-// inlined-tools note (parity harness errors/invalid, 2026-12-10).
+// The last attempt of a blind heal declares every deferred tool in full,
+// without ToolSearch and the placeholder, sorted by name, and ends the
+// notices before the prompt with the inlined-tools note, as Claude Code
+// 2.1.351 does (parity harness errors/invalid, 2026-12-17).
 func TestBlindHealInlinesDeferredTools(t *testing.T) {
 	var bodies []anthropicRequest
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -265,6 +279,7 @@ func TestBlindHealInlinesDeferredTools(t *testing.T) {
 	a := New(Options{BaseURL: srv.URL, Model: "claude-opus-5-5", Client: srv.Client()})
 	req := mcpConversation("Bash", "Read", "ToolSearch", "Write")
 	req.DeferredTools = []providers.ToolDef{{Name: "WebFetch", Description: "Fetches."}, {Name: "CronCreate", Description: "Cron."}}
+	req.Messages = append([]providers.Message{{Role: providers.RoleSystem, Blocks: []providers.ContentBlock{providers.TextBlock{Text: "# Environment"}}}}, req.Messages...)
 	if err := drain(t, a, req); err == nil {
 		t.Fatal("want the 400 as the error")
 	}
@@ -275,20 +290,35 @@ func TestBlindHealInlinesDeferredTools(t *testing.T) {
 		}
 		return strings.Join(out, ",")
 	}
-	if len(bodies) < 4 {
+	if len(bodies) != 4 {
 		t.Fatalf("requests = %d", len(bodies))
 	}
-	if got := names(bodies[1]); got != "Bash,Read,ToolSearch,DeferredToolPlaceholder,Write" {
-		t.Fatalf("second attempt tools = %s", got)
-	}
-	if got := names(bodies[2]); got != "Bash,CronCreate,Read,WebFetch,Write" {
+	if got := names(bodies[2]); got != "Bash,Read,ToolSearch,DeferredToolPlaceholder,Write" {
 		t.Fatalf("third attempt tools = %s", got)
 	}
-	sys := bodies[2].Messages[len(bodies[2].Messages)-1]
-	if sys.Role != "system" || !strings.HasSuffix(sys.Content[len(sys.Content)-1].Text, "\n\n"+InlinedToolsNote) {
-		t.Fatalf("third attempt system message: %+v", sys)
+	if got := names(bodies[3]); got != "Bash,CronCreate,Read,WebFetch,Write" {
+		t.Fatalf("last attempt tools = %s", got)
 	}
-	if strings.Contains(bodies[1].Messages[len(bodies[1].Messages)-1].Content[0].Text, InlinedToolsNote) {
-		t.Fatal("the note before the inline heal")
+	var texts []string
+	for _, m := range bodies[3].Messages {
+		if m.Role == "system" {
+			t.Fatalf("last attempt keeps a system message: %+v", m)
+		}
+		for _, c := range m.Content {
+			texts = append(texts, c.Text)
+		}
+	}
+	joined := strings.Join(texts, "\n|")
+	if !strings.Contains(joined, "<system-reminder>\n"+InlinedToolsNote+"\n</system-reminder>") {
+		t.Fatalf("last attempt: no note reminder in %q", joined)
+	}
+	for _, b := range bodies[:3] {
+		for _, m := range b.Messages {
+			for _, c := range m.Content {
+				if strings.Contains(c.Text, InlinedToolsNote) {
+					t.Fatal("the note before the last attempt")
+				}
+			}
+		}
 	}
 }

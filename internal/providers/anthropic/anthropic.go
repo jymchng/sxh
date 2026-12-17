@@ -263,6 +263,9 @@ type anthropicMessage struct {
 	// system message (Claude Code 2.1.339's per-turn-control: the effort
 	// rides inside the conversation, so changing it keeps the cache).
 	OutputConfig *outputConfig `json:"output_config,omitempty"`
+	// blocks: the content is an array even for one plain text (a helper
+	// request's prompt, Request.Helper).
+	blocks bool
 }
 
 // MarshalJSON writes a user or mid-conversation system message that is
@@ -270,7 +273,7 @@ type anthropicMessage struct {
 // sends a prompt (captures c8/req-008, c9); every other message has an
 // array of blocks.
 func (m anthropicMessage) MarshalJSON() ([]byte, error) {
-	if (m.Role == "system" || m.Role == "user") && len(m.Content) == 1 && m.Content[0].Type == "text" && m.Content[0].CacheControl == nil {
+	if !m.blocks && (m.Role == "system" || m.Role == "user") && len(m.Content) == 1 && m.Content[0].Type == "text" && m.Content[0].CacheControl == nil {
 		return json.Marshal(struct {
 			Role         string        `json:"role"`
 			Content      string        `json:"content"`
@@ -398,7 +401,10 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	lookup := netx.LookupFor(ctx)
 	firstParty := globalScope(baseURL, lookup)
 	msgs := req.Messages
-	if !providers.AcceptsMidConversationSystem(model, lookup) {
+	// final: the last attempt of a blind heal (finalHealRequest), sent
+	// with experimental betas off.
+	final := ctx.Value(finalHealKey{}) != nil
+	if final || !providers.AcceptsMidConversationSystem(model, lookup) {
 		msgs = providers.LegacyReminders(msgs)
 	} else {
 		msgs = providers.PlaceSystemMessages(msgs)
@@ -486,6 +492,11 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		}
 		body.Messages = append(body.Messages, am)
 	}
+	if req.Helper {
+		for i := range body.Messages {
+			body.Messages[i].blocks = true
+		}
+	}
 	for _, t := range req.Tools {
 		schema := t.InputSchema
 		if schema == nil {
@@ -494,12 +505,12 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		body.Tools = append(body.Tools, anthropicTool{Name: t.Name, Description: t.Description, InputSchema: schema})
 	}
 
-	experimental := !providers.EnvTruthy(lookup, envDisableExperimentalBetas)
+	experimental := !final && !providers.EnvTruthy(lookup, envDisableExperimentalBetas)
 	facts := wireFacts{
 		model: model, experimental: experimental, firstParty: firstParty, anthropicHost: anthropicHost(baseURL),
 		interleaved:       interleavedThinking(model) && !providers.EnvTruthy(lookup, envDisableInterleaved),
 		contextManagement: !strings.HasPrefix(strings.ToLower(model), "claude-3-"),
-		midConversation:   providers.AcceptsMidConversationSystem(model, lookup),
+		midConversation:   !final && providers.AcceptsMidConversationSystem(model, lookup),
 		inlineTools:       providers.EnvTruthy(lookup, envInlineTools),
 	}
 	if lookup != nil {
@@ -540,7 +551,9 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		}
 		req.Betas = append(append([]string(nil), req.Betas...), providers.BetaFastMode)
 	}
-	a.applyContextManagement(&body, model, lookup)
+	if !final {
+		a.applyContextManagement(&body, model, lookup)
+	}
 	layoutTools := req.Tools
 	var undoDefer *deferUndo
 	if a.deferWire(req) {
@@ -550,6 +563,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	applyPromptCache(&body, req, marked, layout)
 
 	noTokenCount := false // a blind heal took thinking-token-count out
+	var heal blindHeal
 	send := func() (*http.Response, error) {
 		f := facts
 		f.safeguards = a.sendsSafeguards(req, experimental)
@@ -562,10 +576,14 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		if err != nil {
 			return nil, fmt.Errorf("anthropic: encode request: %w", err)
 		}
+		if req.Helper && len(body.Tools) == 0 {
+			// Claude Code's side query sends an empty tools list.
+			payload = append(bytes.TrimSuffix(payload, []byte("}")), []byte(`,"tools":[]}`)...)
+		}
 		payload = providers.WithMetadata(payload, meta, lookup)
 		payload = providers.WithExtraBody(payload, lookup)
 		f.scopeBeta = !a.betaRefused.Load()
-		f.contextManagement = facts.contextManagement && !a.contextRefused.Load()
+		f.contextManagement = facts.contextManagement && !a.contextRefused.Load() && !heal.noContext
 		f.toolSearch = undoDefer != nil
 		f.effort = body.OutputConfig != nil && body.OutputConfig.Effort != ""
 		f.thinkingDisplayed = body.Thinking != nil && body.Thinking.Display != ""
@@ -603,7 +621,6 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	if err != nil {
 		return nil, err
 	}
-	var heal blindHeal
 	// The probe and its record follow Claude Code's first-party test
 	// (`ra`: no base URL, or Anthropic's API host).
 	ownAPI := anthropicHost(baseURL)
@@ -693,15 +710,13 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 			}
 			stripReplayedThinking(&body)
 			probe.at, probed = probeOut, true
-		case unrecognized400(resp.StatusCode, b) && heal.next(&body, &undoDefer, req):
+		case !final && unrecognized400(resp.StatusCode, b) && heal.next(&body):
 			// A 400 that names nothing: Claude Code's blind heals
-			// (blindHeal). The layout follows the restored tools.
-			if undoDefer == nil {
-				if l := a.systemLayout(firstParty, req.Tools); l != layout {
-					layout = l
-					body.System = systemBlocks(req, layout)
-				}
-			}
+			// (blindHeal).
+		case !final && unrecognized400(resp.StatusCode, b):
+			// The last heal: the request again with experimental betas
+			// off (blindHeal); its answer, or its error, is the call's.
+			return a.CreateResponse(context.WithValue(ctx, finalHealKey{}, true), finalHealRequest(req, undoDefer != nil))
 		default:
 			var err error = providers.ClassifyResponse(a.name, resp, b)
 			if probe.at == probeRepeating || resendRefused {
@@ -761,108 +776,95 @@ func setPerTurnEffort(body *anthropicRequest) {
 	}
 }
 
-// blindHeal is Claude Code 2.1.339's answer to an HTTP 400 that names
-// nothing it recognises (parity harness, 2026-12-09: a persistent
-// "messages: text content blocks must be non-empty" is sent six times):
-// the request is sent again without the thinking-token-count beta, then
-// also without the thinking display, then with the deferred tools
-// inline and both back, then again without each. Nothing is remembered
-// for later requests; the error of the last attempt is returned.
-//
-// "The deferred tools inline" (parity harness errors/invalid,
-// 2026-12-10): ToolSearch and the placeholder go, every deferred tool is
-// declared in full (Request.DeferredTools), the built-in tools sorted by
-// name and the MCP tools after them, and the last mid-conversation
-// system message ends with InlinedToolsNote.
+// blindHeal is Claude Code 2.1.351's answer to an HTTP 400 that names
+// nothing it recognises (parity harness errors/invalid, 2026-12-17: a
+// persistent "messages: text content blocks must be non-empty" is sent
+// four times): the same request once more, then without
+// context_management (field and beta), the thinking-token-count beta and
+// the thinking display, then once with experimental betas off
+// (finalHealRequest: the notices as <system-reminder> blocks in the user
+// message, no per-turn effort, the deferred tools declared in full).
+// Nothing is remembered for later requests; the error of the last
+// attempt is returned. (2.1.339 sent six attempts: without
+// thinking-token-count, without the display, with the tools inline,
+// then without each again.)
 type blindHeal struct {
 	step         int
 	noTokenCount bool
-	display      string // the display taken out, restored with the tools
+	noContext    bool
 }
+
+// finalHealKey marks the context of a blind heal's last attempt.
+type finalHealKey struct{}
 
 // InlinedToolsNote tells the model, on a blind heal, that the deferred
 // tools are declared in full (Claude Code 2.1.339's text).
 const InlinedToolsNote = "ToolSearch is no longer available. Tools listed earlier as deferred that are still available are declared in full: call them directly."
 
-// next applies the next heal and reports whether there was one.
-func (h *blindHeal) next(body *anthropicRequest, undo **deferUndo, req providers.Request) bool {
-	for {
-		h.step++
-		switch h.step {
-		case 1, 4:
-			if !h.noTokenCount {
-				h.noTokenCount = true
-				return true
-			}
-		case 2, 5:
-			if body.Thinking != nil && body.Thinking.Display != "" {
-				h.display, body.Thinking.Display = body.Thinking.Display, ""
-				return true
-			}
-		case 3:
-			if *undo == nil {
-				return false
-			}
-			(*undo).restore(body)
-			*undo = nil
-			inlineDeferred(body, req.DeferredTools)
-			h.noTokenCount = false
-			if body.Thinking != nil && h.display != "" {
-				body.Thinking.Display = h.display
-			}
-			return true
-		default:
-			return false
+// next applies the next heal of the request in place and reports whether
+// there was one; false: the last heal (finalHealRequest) is next.
+func (h *blindHeal) next(body *anthropicRequest) bool {
+	h.step++
+	switch h.step {
+	case 1:
+		return true // the same request once more
+	case 2:
+		h.noTokenCount, h.noContext = true, true
+		body.ContextManagement = nil
+		if body.Thinking != nil {
+			body.Thinking.Display = ""
 		}
+		return true
 	}
+	return false
 }
 
-// inlineDeferred declares every deferred tool in full in place of
-// ToolSearch, and tells the model so (blindHeal).
-func inlineDeferred(body *anthropicRequest, deferred []providers.ToolDef) {
-	var builtins, mcp []anthropicTool
-	add := func(t anthropicTool) {
+// finalHealRequest is the request of a blind heal's last attempt: when
+// the deferred tools went out deferred (inlined), ToolSearch and the
+// placeholder go, every deferred tool is declared in full
+// (Request.DeferredTools), the built-in tools sorted by name and the MCP
+// tools after them, and InlinedToolsNote is the last notice of the last
+// mid-conversation system message, so it becomes the last
+// <system-reminder> before the prompt (Claude Code 2.1.351, parity
+// harness errors/invalid).
+func finalHealRequest(req providers.Request, inlined bool) providers.Request {
+	if !inlined {
+		return req
+	}
+	var builtins, mcp []providers.ToolDef
+	seen := map[string]bool{}
+	add := func(t providers.ToolDef) {
+		if seen[t.Name] || t.Name == toolSearchName || t.Name == placeholderName {
+			return
+		}
+		seen[t.Name] = true
 		if strings.HasPrefix(t.Name, providers.MCPToolPrefix) {
 			mcp = append(mcp, t)
 		} else {
 			builtins = append(builtins, t)
 		}
 	}
-	seen := map[string]bool{}
-	for _, t := range body.Tools {
-		if t.Name == toolSearchName || t.Name == placeholderName {
-			continue
-		}
-		t.DeferLoading = false
-		seen[t.Name] = true
+	for _, t := range req.Tools {
 		add(t)
 	}
-	for _, d := range deferred {
-		if seen[d.Name] || d.Name == toolSearchName {
-			continue
-		}
-		seen[d.Name] = true
-		schema := d.InputSchema
-		if schema == nil {
-			schema = json.RawMessage(`{"type":"object"}`)
-		}
-		add(anthropicTool{Name: d.Name, Description: d.Description, InputSchema: schema})
+	for _, t := range req.DeferredTools {
+		add(t)
 	}
-	byName := func(a, b anthropicTool) int { return strings.Compare(a.Name, b.Name) }
+	byName := func(a, b providers.ToolDef) int { return strings.Compare(a.Name, b.Name) }
 	slices.SortStableFunc(builtins, byName)
 	slices.SortStableFunc(mcp, byName)
-	body.Tools = append(builtins, mcp...)
-	for i := len(body.Messages) - 1; i >= 0; i-- {
-		m := &body.Messages[i]
-		if m.Role != "system" || len(m.Content) == 0 {
-			continue
+	out := req
+	out.Tools, out.DeferredTools = append(builtins, mcp...), nil
+	out.Messages = slices.Clone(req.Messages)
+	for i := len(out.Messages) - 1; i >= 0; i-- {
+		if out.Messages[i].Role == providers.RoleSystem {
+			m := out.Messages[i]
+			m.Blocks = append(slices.Clone(m.Blocks), providers.TextBlock{Text: InlinedToolsNote})
+			out.Messages[i] = m
+			break
 		}
-		c := append([]block(nil), m.Content...)
-		last := &c[len(c)-1]
-		last.Text += "\n\n" + InlinedToolsNote
-		m.Content = c
-		return
 	}
+	return out
 }
 
 // unrecognized400 reports an HTTP 400 invalid request that no other

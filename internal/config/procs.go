@@ -66,7 +66,7 @@ type Processes struct {
 // Monitors configures monitors.
 type Monitors struct {
 	DefaultDeadline Duration `json:"default_deadline"` // default 5m
-	MaxDeadline     Duration `json:"max_deadline"`     // default 30m
+	MaxDeadline     Duration `json:"max_deadline"`     // default 10m (Claude Code 2.1.351)
 	BatchWindow     Duration `json:"batch_window"`     // default 200ms
 	MaxLines        int      `json:"max_lines"`        // lines per event, default 200
 	MaxPerSession   int      `json:"max_per_session"`  // active monitors, default 16
@@ -147,8 +147,8 @@ func validateProcsArea(c *Config) error {
 	if md, dd := c.Monitors.MaxDeadline.D(), c.Monitors.DefaultDeadline.D(); md > 0 && dd > md {
 		return fmt.Errorf("monitors.default_deadline (%s) exceeds monitors.max_deadline (%s)", dd, md)
 	}
-	if md := c.Monitors.MaxDeadline.D(); md == 0 && c.Monitors.DefaultDeadline.D() > 30*time.Minute {
-		return fmt.Errorf("monitors.default_deadline exceeds the default max_deadline (30m)")
+	if md := c.Monitors.MaxDeadline.D(); md == 0 && c.Monitors.DefaultDeadline.D() > 10*time.Minute {
+		return fmt.Errorf("monitors.default_deadline exceeds the default max_deadline (10m)")
 	}
 	return nil
 }

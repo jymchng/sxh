@@ -2057,7 +2057,7 @@
   },
   "PERM-23": {
     "impl": "internal/permissions/modes.go (ModeAuto), rules.go (Evaluate: auto fast paths, Verdict.Classify), outside_reads.go (PERM-33), automode.go (askRuleReason, BypassesClassifier, withoutClassifierBypass, explicitAsk), check.go (ModeOf: auto disabled evaluates as default), sandbox.go; internal/application/automode.go (module automode: classifier, settings, AutoModeInstructions); capability auto_mode (internal/server/routes_permissions.go); pkg/client ModeAuto; gap wave P5 (2026-12-13): hook approvals by origin in auto mode (D345-36, OWN-027: internal/permissions/hookdecision.go, tools.HookDecision.Frontmatter, internal/extensions/module/hooks_pretool.go); no sandbox auto-allow in auto mode (D345-37: internal/permissions/sandbox.go); edits of hook scripts go to the classifier (D346-34: internal/permissions/hookscripts.go, internal/application/automode_hooks.go)",
-    "notes": "docs/cc-parity/permission-modes.md §2.1, §4.2; docs/protocol/permissions.md (Auto mode). The start of a subagent is reviewed, and a tool-wide allow rule on the subagent tool is ignored in auto mode, as in Claude Code. Checked 2026-12-08: implementation and test names verified on main. | Gap wave P4 (2026-12-13): D345-31: the plan-mode reminder and the EnterPlanMode/ExitPlanMode descriptions are Claude Code 2.1.346's.",
+    "notes": "docs/cc-parity/permission-modes.md §2.1, §4.2; docs/protocol/permissions.md (Auto mode). The start of a subagent is reviewed, and a tool-wide allow rule on the subagent tool is ignored in auto mode, as in Claude Code. Checked 2026-12-08: implementation and test names verified on main. | Gap wave P4 (2026-12-13): D345-31: the plan-mode reminder and the EnterPlanMode/ExitPlanMode descriptions are Claude Code 2.1.346's. | 2026-12-17 (worktree-agent-harness351, Claude Code 2.1.351): auto-mode wire: dangerous-tool-use-2026-09-03 also in -p (TestWireBetas), classifier_context.text_provenance as 2.1.351 (unknown:\"headless\" in -p; typed ids interactively; the daemon's default Bash ask rule left out of rules.ask; TestClassifierContextProvenance351). Still different: the auto-mode reminder (parity known entry a-auto-mode-reminder).",
     "status": "done",
     "tests": "go test ./internal/permissions -run 'TestEvaluateAutoMode|TestBypassesClassifier|TestL3AutoModeClassifierDecides|TestL3AutoModeSections'; scripts/e2e-permission-modes.sh (steps 3 to 5); internal/permissions: TestPlanModeTextsMatchClaudeCode; internal/permissions: TestHookAllowInAutoMode, TestSandboxAutoAllowNotInAutoMode, TestAutoModeChecksHookScriptEdits; internal/extensions/module: TestPermissionRequestAllowInAutoMode (OWN-027, S346-16); internal/application: TestSettingsHookScripts"
   },
@@ -2970,7 +2970,7 @@
     "status": "done",
     "impl": "internal/tools/builtin/process.go (monitorTool timeout_ms, monitorStartedText); internal/tui/transcript/tool_more.go (MonitorBody)",
     "tests": "internal/server and internal/tui/transcript monitor tests (go test ./...)",
-    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md."
+    "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md. | 2026-12-17 (worktree-agent-harness351, Claude Code 2.1.351): timeout_ms is capped at 600000 (10m), as 2.1.351's schema says (internal/procs/manager.go MonitorMaxDeadline, internal/config/procs.go); Monitor description and schema from the 2.1.351 capture (internal/tools/ccdefs/tools.json; TestToolTexts351)."
   },
   "TOOL-34": {
     "status": "done",
@@ -3143,8 +3143,8 @@
   "TOOL-72": {
     "status": "done",
     "impl": "internal/application/worktree_session.go (runningTaskIn, otherSessionIn)",
-    "tests": "go test ./internal/agents -run 'TestExitWorktreeRefusesWhileTaskRuns|TestExitWorktreeRefusesWhileAnotherSessionIsThere'",
-    "notes": "docs/cc-parity/tool-audit.md §2.13a. Wave 3D (2026-12-09): `remove` is also refused, even with discard_changes, while another live session (a client attached, or a turn running or queued) works in the worktree: Claude Code 2.1.337 ExitWorktree error 8, `Another … session (…) is running in this worktree, though it may be idle, so this tool will not remove …, even with discard_changes.`"
+    "tests": "go test ./internal/agents -run 'TestExitWorktreeRefusesWhileTaskRuns|TestExitWorktreeRefusesWhileAnotherSessionIsThere'; go test ./internal/agents -run TestExitWorktreeAndTmuxSession",
+    "notes": "docs/cc-parity/tool-audit.md §2.13a. Wave 3D (2026-12-09): `remove` is also refused, even with discard_changes, while another live session (a client attached, or a turn running or queued) works in the worktree: Claude Code 2.1.337 ExitWorktree error 8, `Another … session (…) is running in this worktree, though it may be idle, so this tool will not remove …, even with discard_changes.` | 2026-12-17 (worktree-agent-harness351, Claude Code 2.1.351): `remove` whose branch delete fails keeps the branch and says so in 2.1.351's words (application.BranchNotDeletedText, data.branch_kept; TestExitWorktreeAndTmuxSession)."
   },
   "TOOL-73": {
     "status": "done",

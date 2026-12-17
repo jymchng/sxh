@@ -432,7 +432,8 @@ func (m *workspaceModule) ExitWorktree(ctx context.Context, ws *workspace.Worksp
 	if strings.HasPrefix(branch, "-") {
 		branch = ""
 	}
-	if _, err := workspace.RemoveWorktree(m.s.worktreeCtx(rctx, sess.ID, st.OriginalPath), st.RepoRoot, st.WorktreePath, branch); err != nil {
+	branchErr, err := workspace.RemoveWorktree(m.s.worktreeCtx(rctx, sess.ID, st.OriginalPath), st.RepoRoot, st.WorktreePath, branch)
+	if err != nil {
 		return tools.Result{Output: fmt.Sprintf("Exited worktree but could not remove it. It is kept at %s: %s. %s",
 			st.WorktreePath, strings.TrimSpace(err.Error()), backNote), Data: data}, nil
 	}
@@ -446,7 +447,21 @@ func (m *workspaceModule) ExitWorktree(ctx context.Context, ws *workspace.Worksp
 		// killed on remove.
 		killTmuxSession(rctx, tmuxName)
 	}
-	return tools.Result{Output: fmt.Sprintf("Exited and removed worktree at %s.%s %s", st.WorktreePath, discarded, backNote), Data: data}, nil
+	kept := ""
+	if branchErr != nil && branch != "" {
+		// Claude Code 2.1.351: the result says when the branch could
+		// not be deleted (the ExitWorktree text promises it).
+		kept = " " + BranchNotDeletedText(branch)
+		data["branch_kept"] = true
+	}
+	return tools.Result{Output: fmt.Sprintf("Exited and removed worktree at %s.%s %s%s", st.WorktreePath, discarded, backNote, kept), Data: data}, nil
+}
+
+// BranchNotDeletedText is what ExitWorktree says when git kept the
+// worktree's branch (Claude Code 2.1.351's sentence; sxh refuses no
+// branch delete as unsafe, so only git's failure is named).
+func BranchNotDeletedText(branch string) string {
+	return "Branch " + branch + " was not deleted: git failed. Its commits remain. Tell the user rather than deleting it yourself."
 }
 
 // workSummary is Claude Code's list of the work at stake: "N uncommitted

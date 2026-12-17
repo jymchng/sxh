@@ -83,11 +83,11 @@ func backgroundLimitText(limit time.Duration, forMessage bool) string {
 	return "If it is still running after " + procs.DurationText(limit) + " in the background" + plus + ", it will be stopped and you will be notified."
 }
 
-// BackgroundParamText is Claude Code 2.1.341's run_in_background
+// BackgroundParamText is Claude Code 2.1.351's run_in_background
 // parameter description in a session with a background time limit
-// (-p; captures/cc-2.1.341/p-main-request.diff).
+// (-p; parity harness 2026-12-17, 2.1.341's longer text before).
 func BackgroundParamText(limit, max time.Duration) string {
-	return fmt.Sprintf("Set to true to run this command in the background. With it, `timeout` limits how long the command may run in the background before it is stopped (default %d ms, max %d ms). A longer `timeout` is cut to the max. If a command needs longer, say so before starting it, or run it as steps that each fit. The user can raise the longest `timeout` allowed with BASH_MAX_TIMEOUT_MS in Claude Code's environment or settings; exporting it in a shell command has no effect.", limit.Milliseconds(), max.Milliseconds())
+	return fmt.Sprintf("Set to true to run this command in the background. With it, `timeout` limits how long the command may run in the background before it is stopped (default %d ms, max %d ms). If a command needs longer, split it or first tell the user, who can raise the max with BASH_MAX_TIMEOUT_MS.", limit.Milliseconds(), max.Milliseconds())
 }
 
 // BackgroundTimeoutText is what Claude Code 2.1.339's Bash description

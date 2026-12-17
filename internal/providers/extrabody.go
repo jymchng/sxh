@@ -343,8 +343,12 @@ const EnvAttributionHeader = "CLAUDE_CODE_ATTRIBUTION_HEADER"
 type Metadata struct {
 	// DeviceID is the installation's anonymous id (64 hex digits).
 	DeviceID string
-	// SessionID is the session's id.
+	// SessionID is the session's id: the main conversation's, for a
+	// subagent or a teammate (Claude Code's process session).
 	SessionID string
+	// ParentSessionID is the lead's session id in a teammate's requests
+	// (Claude Code 2.1.351, parity harness teams.tui); "" = left out.
+	ParentSessionID string
 	// Entrypoint is "cli" or "sdk-cli" ("" = left out).
 	Entrypoint string
 }
@@ -407,6 +411,9 @@ func MetadataUserID(m *Metadata, lookup netx.Lookup) string {
 	var own object
 	if m != nil {
 		own = object{{"device_id", str(m.DeviceID)}, {"account_uuid", str("")}, {"session_id", str(m.SessionID)}}
+		if m.ParentSessionID != "" {
+			own = append(own, member{"parent_session_id", str(m.ParentSessionID)})
+		}
 	}
 	extra := extraMetadata(lookup)
 	all := append(object(nil), extra...)

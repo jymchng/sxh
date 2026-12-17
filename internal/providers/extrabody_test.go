@@ -140,6 +140,13 @@ func TestMetadataUserID(t *testing.T) {
 	if got := MetadataUserID(nil, env(nil)); got != "" {
 		t.Errorf("no metadata: %q", got)
 	}
+	// A teammate's requests name the lead's session (Claude Code
+	// 2.1.351, parity harness teams.tui).
+	mate := *m
+	mate.ParentSessionID = m.SessionID
+	if got, want := MetadataUserID(&mate, env(nil)), `{`+dev+`,"parent_session_id":"`+m.SessionID+`","cc_entrypoint":"sdk-cli"}`; got != want {
+		t.Errorf("teammate:\n got %s\nwant %s", got, want)
+	}
 	body := []byte(`{"model":"m","messages":[],"tools":[],"max_tokens":1,"stream":true}`)
 	var got map[string]any
 	out := WithMetadata(body, m, env(nil))

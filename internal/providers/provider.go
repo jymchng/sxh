@@ -215,6 +215,12 @@ type Request struct {
 	// Subagent: the call belongs to a subagent, not to the main
 	// conversation.
 	Subagent bool
+	// Helper: a one-prompt helper request of Claude Code's (the session
+	// title, a name): the Anthropic adapter sends it as Claude Code
+	// 2.1.351 sends a side query: without the claude-code beta, the
+	// prompt as an array of blocks and an empty tools list (parity
+	// harness plain.tui, 2026-12-17).
+	Helper bool
 	// AutoMode: the session is in auto permission mode. Claude Code sends
 	// dangerous-tool-use-2026-09-03 only then (parity harness, 2026-12-10).
 	AutoMode bool

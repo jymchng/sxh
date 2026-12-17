@@ -54,6 +54,9 @@ type ccOut struct {
 	// calls: the tool calls seen (call id → name and input), for the
 	// denial records.
 	calls map[string]ccCall
+	// mainCalls: the ids of the main session's tool calls, in order
+	// (the result's tool_calls).
+	mainCalls []string
 	// denials are the turn's permission_denials.
 	denials []ccDenial
 	denied  map[string]bool
@@ -249,6 +252,52 @@ type ccPendingDenial struct{ tool, reason string }
 type ccCall struct {
 	name  string
 	input json.RawMessage
+}
+
+// ccToolCalls is Claude Code 2.1.351's tool_calls of a result, written
+// when the run refused a call (parity harness bash/denied and permtool,
+// 2026-12-17): the main conversation's calls, refused and not, by kind.
+type ccToolCalls struct {
+	Refused    ccToolCallKinds `json:"refused"`
+	NotRefused ccToolCallKinds `json:"not_refused"`
+}
+
+// ccToolCallKinds: read_only, calls of a tool that only reads; sent,
+// calls handed to the host to run (sxh has none); may_change, every
+// other call, whether it succeeded, failed or was cut short (a refused
+// call that may have run counts here).
+type ccToolCallKinds struct {
+	ReadOnly  int `json:"read_only"`
+	Sent      int `json:"sent"`
+	MayChange int `json:"may_change"`
+}
+
+// readOnlyTools are the tools whose calls only read (Claude Code's
+// isReadOnly; a shell command counts as may change).
+var readOnlyTools = map[string]bool{
+	"Read": true, "Glob": true, "Grep": true, "WebFetch": true, "WebSearch": true, "ToolSearch": true,
+	"TaskGet": true, "TaskList": true, "TaskOutput": true, "ListAgents": true, "LSP": true,
+	"ListMcpResourcesTool": true, "ReadMcpResourceTool": true, "NotebookRead": true,
+}
+
+// toolCallCounts is the result's tool_calls: nil when no call was refused.
+func (c *ccOut) toolCallCounts() *ccToolCalls {
+	if c == nil || len(c.denials) == 0 {
+		return nil
+	}
+	var tc ccToolCalls
+	for _, id := range c.mainCalls {
+		k := &tc.NotRefused
+		if c.denied[id] {
+			k = &tc.Refused
+		}
+		if readOnlyTools[c.calls[id].name] {
+			k.ReadOnly++
+		} else {
+			k.MayChange++
+		}
+	}
+	return &tc
 }
 
 // ccDenial is one entry of the result's permission_denials.
@@ -1105,6 +1154,9 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 		if name == "Edit" {
 			args = withDefault(args, "replace_all", false) // Claude Code's normalized Edit input
 		}
+		if _, seen := c.calls[id]; !seen && parent == nil {
+			c.mainCalls = append(c.mainCalls, id)
+		}
 		c.calls[id] = ccCall{name: name, input: args}
 		r.emit(assistant(resp.ResponseID, map[string]any{"type": "tool_use", "id": id, "name": name, "input": args}))
 		if parent == nil {
@@ -1241,7 +1293,10 @@ type ccResult struct {
 	Usage         headlessUsage           `json:"usage"`
 	ModelUsage    map[string]ccModelUsage `json:"modelUsage"`
 	Denials       []ccDenial              `json:"permission_denials"`
-	Terminal      string                  `json:"terminal_reason,omitempty"`
+	// ToolCalls counts the run's tool calls, refused or not, when one
+	// was refused (Claude Code 2.1.351).
+	ToolCalls *ccToolCalls `json:"tool_calls,omitempty"`
+	Terminal  string       `json:"terminal_reason,omitempty"`
 	// Claude Code 2.1.339's fast mode keys: "off" with the reason print
 	// mode gives, or "on".
 	FastModeState          string `json:"fast_mode_state"`

@@ -175,6 +175,12 @@ func TestWireShapeMatchesClaudeCode(t *testing.T) {
 		if _, betas, _ := wireOf(t, model, req); betas != without(want, betaDangerousToolUse) {
 			t.Fatalf("subagent betas %s", betas)
 		}
+		// Under -p too (Claude Code 2.1.351, parity harness
+		// bash/auto.stream-json, 2026-12-17).
+		req.Subagent, req.Interactive = false, false
+		if _, betas, _ := wireOf(t, model, req); !strings.Contains(betas, betaEffort+","+betaDangerousToolUse) {
+			t.Fatalf("headless auto mode betas %s", betas)
+		}
 	})
 
 	t.Run("interactive helper", func(t *testing.T) {
@@ -208,6 +214,36 @@ func TestWireShapeMatchesClaudeCode(t *testing.T) {
 		req.Interactive = false
 		if _, betas, _ := wireOf(t, model, req); strings.Contains(betas, betaRedactThinking) {
 			t.Fatalf("headless helper betas %s", betas)
+		}
+	})
+
+	t.Run("helper side query 2.1.351", func(t *testing.T) {
+		// Parity harness plain.tui (Claude Code 2.1.351, 2026-12-17): the
+		// title request has no claude-code beta, its prompt as an array
+		// of blocks and an empty tools list.
+		req := providers.Request{
+			Messages: []providers.Message{user("title this")}, Effort: providers.EffortMedium,
+			Thinking: providers.ThinkingDisabled, Interactive: true, Helper: true,
+			OutputSchema: json.RawMessage(`{"type":"object"}`),
+			System:       "You are sxh, a CLI for Claude.\nYou are naming a coding session.",
+			SystemBlocks: []providers.SystemBlock{{Text: "You are sxh, a CLI for Claude.", Kind: providers.SystemIdentity}, {Text: "\n", Kind: providers.SystemGap}, {Text: "You are naming a coding session."}},
+		}
+		_, betas, body := wireOf(t, model, req)
+		if want := "interleaved-thinking-2025-05-14,redact-thinking-2026-02-12,context-management-2025-06-27,per-turn-control-2026-07-01,mid-conversation-tool-changes-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24,structured-outputs-2025-12-15"; betas != want {
+			t.Fatalf("betas\n%s\nwant\n%s", betas, want)
+		}
+		// The identity line and the prompt, two blocks without breakpoints.
+		if sys, _ := json.Marshal(body["system"]); string(sys) != `[{"text":"You are sxh, a CLI for Claude.","type":"text"},{"text":"You are naming a coding session.","type":"text"}]` {
+			t.Fatalf("system = %s", sys)
+		}
+		if tools, ok := body["tools"].([]any); !ok || len(tools) != 0 {
+			t.Fatalf("tools = %v", body["tools"])
+		}
+		msgs, _ := body["messages"].([]any)
+		if m, _ := msgs[0].(map[string]any); m == nil {
+			t.Fatal("no message")
+		} else if _, isArray := m["content"].([]any); !isArray {
+			t.Fatalf("prompt content = %v", m["content"])
 		}
 	})
 

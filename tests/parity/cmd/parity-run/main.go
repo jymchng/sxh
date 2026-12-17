@@ -2,7 +2,7 @@
 // sxh, compares what they did and writes the report. scripts/parity/run.sh
 // is the usual way to call it.
 //
-//	parity-run -cc ~/.local/share/claude/versions/2.1.341 -sxh ./bin/sxh -out /tmp/parity \
+//	parity-run -cc ~/.local/share/claude/versions/2.1.351 -sxh ./bin/sxh -out /tmp/parity \
 //	    -report docs/cc-parity/harness-report.md -golden tests/parity/testdata/golden
 //
 // -compare-only rebuilds the report from the results of an earlier
@@ -35,6 +35,7 @@ func main() {
 	only := flag.String("run", "", "regular expression: only the runs whose id (scenario[/variant].mode) matches")
 	reportPath := flag.String("report", "", "markdown report to write")
 	jsonPath := flag.String("json", "", "JSON report to write")
+	diffsPath := flag.String("diffs", "", "JSON lines file to write every difference to (the report keeps one example per finding)")
 	golden := flag.String("golden", "", "directory to write Claude Code's normalized shapes of the CI runs to")
 	parallel := flag.Int("parallel", 3, "runs at a time")
 	compareOnly := flag.Bool("compare-only", false, "do not run anything: compare the results already in -out")
@@ -126,6 +127,16 @@ func main() {
 	if *jsonPath != "" {
 		writeJSON(*jsonPath, rep.Compact())
 	}
+	if *diffsPath != "" {
+		var b strings.Builder
+		for _, d := range rep.Diffs {
+			line, err := json.Marshal(d)
+			check(err)
+			b.Write(line)
+			b.WriteByte('\n')
+		}
+		check(os.WriteFile(*diffsPath, []byte(b.String()), 0o644))
+	}
 	if *reportPath != "" {
 		check(os.WriteFile(*reportPath, []byte(rep.Markdown(parity.Intro+parity.Findings)), 0o644))
 	}
@@ -186,7 +197,7 @@ func check(err error) {
 }
 
 // ccTarget is the Claude Code version sxh follows.
-const ccTarget = "2.1.341"
+const ccTarget = "2.1.351"
 
 // defaultCC is the first Claude Code binary of the target version found
 // where the auto-updater keeps it, or where it was installed beside the
