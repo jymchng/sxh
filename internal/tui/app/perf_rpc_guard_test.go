@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -60,13 +61,73 @@ var (
 	// 4 after PERF-WIRE-11 (2026-12-16): the events carry their item,
 	// turn and approval, so enrich asks nothing (conversation.get 7 → 0,
 	// turn.get 1 → 0).
+	// 2 after PERF-WIRE-15/-17 (2026-12-17): the daemon pushes the
+	// context level (context.changed) in place of the debounced
+	// session.context read, and /fast's model.list no longer follows
+	// the turn's first session change (the attach had just read it).
+	// session.presence is the keypress report (Claude Code's presence
+	// check), not a refetch.
 	turnRPCBudget = map[string]int{
-		"model.list":       1,
-		"session.context":  1,
 		"session.presence": 1,
 		"turn.submit":      1,
 	}
+	// PERF-WIRE-17: the events the TUI receives for the turn (every
+	// one of them is applied and may cause work), streamed text and
+	// output estimates aside (merged in flight). A turn that changes
+	// no settings and no extension gets no settings.changed and no
+	// extensions.reloaded; each session.updated changes the session
+	// (ACTIVE, the plan slug, IDLE).
+	turnEventBudget = map[string]int{
+		"agent.completed":  1,
+		"agent.started":    1,
+		"checkpoint.taken": 2,
+		"context.changed":  1,
+		"message.created":  7,
+		"session.updated":  3,
+		"skills.listed":    1,
+		"turn.completed":   1,
+		"turn.started":     1,
+		"usage.recorded":   1,
+	}
 )
+
+// guardSender counts the event types it forwards while counting.
+type guardSender struct {
+	next     daemonlink.Sender
+	mu       sync.Mutex
+	counting bool
+	counts   map[string]int
+}
+
+func (g *guardSender) Send(msg tea.Msg) {
+	if em, ok := msg.(daemonlink.EventsMsg); ok {
+		g.mu.Lock()
+		if g.counting {
+			for _, ev := range em.Events {
+				switch ev.Type {
+				case "message.delta", "agent.thinking", "usage.estimated":
+				default:
+					g.counts[ev.Type]++
+				}
+			}
+		}
+		g.mu.Unlock()
+	}
+	g.next.Send(msg)
+}
+
+func (g *guardSender) start() {
+	g.mu.Lock()
+	g.counting, g.counts = true, map[string]int{}
+	g.mu.Unlock()
+}
+
+func (g *guardSender) stop() map[string]int {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.counting = false
+	return g.counts
+}
 
 func TestTUIRPCCountGuard(t *testing.T) {
 	// Count what a person's terminal asks: the start-up API-key check
@@ -138,7 +199,8 @@ func TestTUIRPCCountGuard(t *testing.T) {
 	f := &daemonFixture{fixture: &fixture{t: t, m: m, clock: clock}, d: d, client: link, caps: caps, ws: ws, userDir: userDir, sid: info.ID}
 	sctx, stop := context.WithCancel(ctx)
 	t.Cleanup(stop)
-	go func() { _ = link.Stream(sctx, info.ID, snap.Cursor, f) }()
+	sink := &guardSender{next: f}
+	go func() { _ = link.Stream(sctx, info.ID, snap.Cursor, sink) }()
 	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
 	f.send(daemonlink.ConnMsg{SessionID: info.ID, State: state.ConnConnected})
 	f.run(m.Init(), 0)
@@ -151,6 +213,7 @@ func TestTUIRPCCountGuard(t *testing.T) {
 	// One turn: a streamed answer from one model call that reports its
 	// usage (as a real provider does: it marks the context level stale).
 	counter.Reset()
+	sink.start()
 	d.Fake().SetSteps(fake.ScriptStep{Text: []string{"The ", "answer ", "is ", "forty-two."}, Usage: &fake.UsageSpec{Input: 1200, Output: 8}})
 	f.typeText("what is the answer")
 	f.key("enter")
@@ -159,15 +222,22 @@ func TestTUIRPCCountGuard(t *testing.T) {
 		return lt != nil && lt.Status == state.TurnCompleted
 	})
 	settle(t, f)
-	// Let the debounced session.context read run (PERF-WIRE-06): the
-	// turn's usage marked the context level stale. Only the context
-	// frame hook runs (a full frame would start the hub feed's blocking
-	// wait on this synchronous fixture).
+	// The daemon pushes the context level the turn's usage changed
+	// (PERF-WIRE-15), 150 ms after the model call.
+	f.wait("the context level to be pushed", func() bool {
+		return feature[contextRefreshState](f.m, "context_refresh").pushes > 0
+	})
+	// A debounced session.context read (PERF-WIRE-06, the fallback for
+	// daemons without the push) would run now: the turn's usage would
+	// have marked the level stale. Only the context frame hook runs (a
+	// full frame would start the hub feed's blocking wait on this
+	// synchronous fixture).
 	clock.Advance(contextRefreshDebounce)
 	f.m.now = clock.Now()
 	f.run(f.m.contextRefreshDue(), 0)
 	settle(t, f)
 	turn := counter.Counts()
+	turnEvents := sink.stop()
 
 	t.Logf("RPCs before the first frame: %s", formatCounts(firstFrame))
 	t.Logf("start-up RPCs: %s", formatCounts(startup))
@@ -175,6 +245,12 @@ func TestTUIRPCCountGuard(t *testing.T) {
 	checkRPCBudget(t, "first frame", firstFrame, firstFrameRPCBudget)
 	checkRPCBudget(t, "start-up", startup, startupRPCBudget)
 	checkRPCBudget(t, "turn", turn, turnRPCBudget)
+	t.Logf("turn events: %s", formatCounts(turnEvents))
+	for typ, n := range turnEvents {
+		if n > turnEventBudget[typ] {
+			t.Errorf("turn: %d %s events, budget %d (PERF-WIRE-17): the turn emits change events it did not emit before", n, typ, turnEventBudget[typ])
+		}
+	}
 }
 
 // settle pumps the stream until the TUI has every durable event the

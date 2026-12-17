@@ -3,6 +3,24 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-17 — TUI hook-cost budget (v0.1.98 ci)
+
+**Owner:** "Can increase its 50 microseconds budget. I am okay as long as sxh is faster than before."
+
+**Answer:** Understood. The hook-cost guard (TestHookCost, PERF-TUI-15) gets a budget based on the measured values with a margin, and the fix shows that the hook is still faster than before the overhaul (v0.1.96). What made it grow since v0.1.97 is still identified and reported. The other two v0.1.98 failures (the daemon ignoring SIGTERM, SQL write transactions per tool call 11.2 against 10) are fixed at their cause.
+
+## 2026-12-17 — Where are we on Claude Code parity?
+
+**Owner:** "where are we on claude code parity?"
+
+**Answer:** On paper, complete against Claude Code 2.1.346; in practice, two checks are out of date.
+- Requirements: 1,211 parity requirements (performance rows excluded), 1,182 done and 29 not applicable, none partial or open.
+- Knowledge base (docs/cc-parity/knowledge): 2,220 recorded Claude Code facts: 2,067 matching, 145 adapted (owner-approved deviations, docs/differences-from-cc.md: providers and models, the daemon, names and places, profiles, sxh config…), 7 not applicable, 0 differing (the last one, `sxh -p` waiting 2 s after the answer, was fixed in v0.1.96; its entry was out of date and is now corrected).
+- Out of date (1): the study covers Claude Code up to 2.1.346. This machine has 2.1.347, 2.1.348, 2.1.349 and 2.1.351 installed, which have not been diffed.
+- Out of date (2): the side-by-side harness (scripts/parity/run.sh: both programs against the same API stub, request by request) last ran on 2026-12-10 against Claude Code 2.1.341 and sxh 0.1.78. It then found 17 groups of sxh bugs; most were fixed since, but it has not been re-run on v0.1.98.
+- The trackers are only as good as the tests: the Up-arrow history bug found today (`/effort` stopped history) was marked matching. Real use still finds differences.
+Recommended next: diff 2.1.346 → 2.1.351 and re-run the harness against 2.1.351 and v0.1.98.
+
 ## 2026-12-17 — Are we ready to start the next phase?
 
 **Owner:** "are we ready to start the next phase?"

@@ -184,8 +184,8 @@ func (c *Client) Subscribe(ctx context.Context, sessionID string, cursor int64, 
 		Cursor         int64  `json:"cursor"`
 	}
 	params := map[string]any{"session_id": sessionID, "cursor": cursor, "buffer": buffer}
-	if c.opts.CompactDeltas {
-		params["accept"] = AcceptCompactDelta
+	if accept := c.subscribeAccept(); accept != nil {
+		params["accept"] = accept
 	}
 	if err := c.Do(ctx, "events.subscribe", params, &out); err != nil {
 		return nil, err

@@ -646,7 +646,7 @@ func coreRoutes(s *Server) []RouteSpec {
 				}
 				return map[string]any{"subscription_id": uint64(0), "events": envs, "cursor": latest}, nil
 			}
-			subID, cursor, err := s.subscribe(ctx, ci, p.SessionID, p.Cursor, p.Buffer)
+			subID, cursor, err := s.subscribe(ctx, ci, p.SessionID, p.Cursor, p.Buffer, p.Accept...)
 			if err != nil {
 				return nil, appErr(err)
 			}

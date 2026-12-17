@@ -55,6 +55,14 @@ type Options struct {
 	// message.delta / agent.thinking events they stand for. A daemon
 	// without the feature ignores the request.
 	CompactDeltas bool
+	// ContextEvents asks the daemon to push the session's context level
+	// on every event stream (events.subscribe {accept:
+	// ["context.changed"]}, feature context_changed_event,
+	// PERF-WIRE-15): a context.changed event after each model call and
+	// compaction, carrying what session.context's level fields answer
+	// then (ContextLevel). A daemon without the feature ignores the
+	// request; check the feature before relying on the events.
+	ContextEvents bool
 }
 
 // ErrClosed is returned after the client is closed. Errors caused by a
