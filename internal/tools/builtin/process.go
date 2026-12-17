@@ -289,18 +289,19 @@ func backgroundedText(bg *BackgroundProcess, soFar string) string {
 // ProcessTools returns the agent's process and monitor tools for one
 // session: TaskStop and Monitor. They act only on processes and
 // monitors of that session.
-// stoppers are tried, in order, for an id that names no process or
-// monitor of the session.
-func ProcessTools(m *procs.Manager, ws *workspace.Workspace, info SessionInfo, stoppers ...TaskStopper) []tools.Tool {
+// mon are the daemon's additions to Monitor; stoppers are tried, in
+// order, for an id that names no process or monitor of the session.
+func ProcessTools(m *procs.Manager, ws *workspace.Workspace, info SessionInfo, mon MonitorHooks, stoppers ...TaskStopper) []tools.Tool {
 	if m == nil {
 		return nil
 	}
-	b := procTool{m: m, ws: ws, sessionID: info.SessionID, stoppers: stoppers}
+	b := procTool{m: m, ws: ws, sessionID: info.SessionID, mon: mon, stoppers: stoppers}
 	return []tools.Tool{&processStop{b}, &monitorTool{b}}
 }
 
 type procTool struct {
 	stoppers  []TaskStopper
+	mon       MonitorHooks
 	m         *procs.Manager
 	ws        *workspace.Workspace
 	sessionID string
@@ -480,7 +481,7 @@ type monitorTool struct{ procTool }
 func (t *monitorTool) Definition() tools.Definition {
 	return tools.Definition{
 		Name:        "Monitor",
-		Description: ClaudeCodeDescription("Monitor") + monitorPromptSuffix(t.sessionID),
+		Description: ClaudeCodeDescription("Monitor") + t.mon.promptSuffix(t.sessionID),
 		InputSchema: ClaudeCodeSchema("Monitor"),
 		Effects:     []tools.Effect{tools.EffectShell},
 		ResourceKey: "command",
@@ -559,7 +560,7 @@ func (t *monitorTool) Execute(ctx context.Context, input json.RawMessage) (tools
 		return tools.Result{Output: "could not start the monitor: " + msg, IsError: true}, nil
 	}
 	data := monitorStartedData(mon)
-	ends := mon.State == procs.MonitorActive && monitorEndsWithCaller(ctx, sid)
+	ends := mon.State == procs.MonitorActive && t.mon.endsWithCaller(ctx, sid)
 	if ends {
 		data["ends_with_final_response"] = true
 	}
