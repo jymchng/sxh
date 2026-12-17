@@ -3,6 +3,12 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-17 — Start on the next work (in the meantime)
+
+**Owner:** "Can you start on the next work?" … "In the meantime" (while v0.1.100's ci runs).
+
+**Answer:** Started round 2 of the Claude Code 2.1.351 parity work, four agents in parallel, each probing Claude Code 2.1.351 and sxh side by side and fixing what differs: the unchecked interactive rows (prompt, mouse, copy, IDE, undo, screen reader); the unchecked daemon, `-p` and subagent rows; the gaps in shell, processes, permissions, settings, purge and providers (including `pkill -f`/`pgrep -f` on Linux and gateway 400 recovery); the gaps in plugins, MCP, mods and tools (including `.mcpb` bundles and McpTaskCheck). Each agent now runs the whole test package of every package it changes, since v0.1.100's first ci run failed on tests in changed packages nobody ran. v0.1.100 is tagged once its second ci run passes; the side-by-side comparison is re-run after round 2.
+
 ## 2026-12-17 — Where are we on 100% parity? Are the performance phases finished?
 
 **Owner:** "where are we in terms of 100% parity with claude code?" and "have we finished the performance improvement phases?"
