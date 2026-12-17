@@ -143,3 +143,8 @@ Facts confirmed while measuring the changelog rows of [../diff-2.1.341-2.1.346.m
 Facts recorded while triaging the changelog rows (D347-xx, D348-xx, D349-xx), the string-table diff (S34x-xx, S351-xx) and the live request captures and option lists (W-xx, O-xx) of [../diff-2.1.346-2.1.351.md](../diff-2.1.346-2.1.351.md) against the 2.1.347, 2.1.348, 2.1.349 and 2.1.351 bundles and sxh dev 1eadb1b8.
 
 - `-p`: a background-task notice that arrives after the reply is sent as a second text block of the tool_result turn, the reply text moved before the tool_use<br>source: p-moved-to-background-2.1.351.json, W-14<br>sxh: gap (separate assistant and user messages)
+
+## Probed in 2.1.351 (r2-probe-dmn, 2026-12-17)
+
+- A subagent's refused call in -p: a `permission_denied` line with the subagent's `agent_id`, and the call in the result's `permission_denials`<br>source: live probe of 2.1.351 against the parity stub (r2-probe-dmn, 2026-12-17; docs/cc-parity/captures/cc-2.1.351/r2-probe-dmn/webfetch-agent.txt), D347-13<br>sxh: done (childDenials, ccChildDenied)
+- `-p "/goal <condition>"` sets the goal ("Goal set: …" and the session-scoped Stop hook text) and runs the turn<br>source: live probe of 2.1.351 (r2-probe-dmn, 2026-12-17), D349-24<br>sxh: open (-p answers "/goal isn't available in this environment.")

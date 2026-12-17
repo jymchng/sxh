@@ -80,3 +80,8 @@ Facts recorded while triaging the changelog rows (D347-xx, D348-xx, D349-xx), th
 
 - 2.1.347: `claude purge` warns about memory it leaves (a worktree's, autoMemoryDirectory, folders it could not check).<br>bundle: `Memory may stay in folders that purge couldn't check`, `Memory may stay for sessions in`, `Memory may stay in the autoMemoryDirectory set in`<br>source: [changelog 2.1.347](../changelog/2.1.347-2.1.351.md), D347-37<br>sxh: gap (internal/cli/purge.go)
 - 2.1.348: `claude purge` warns that transcripts may stay for git worktrees outside the project folder: `Transcripts may stay for any git worktrees outside the project folder, even removed ones. Run \`claude purge <path>\` for each.`<br>bundle: that text (347=0)<br>source: [changelog 2.1.348](../changelog/2.1.347-2.1.351.md), D348-45<br>sxh: gap (internal/cli/purge.go)
+
+## Probed in 2.1.351 (r2-probe-dmn, 2026-12-17)
+
+- A `--fork-session` copy of a session with a 1 MiB prompt keeps every message and gets a new id<br>source: live probe of 2.1.351 against the parity stub (r2-probe-dmn, 2026-12-17; docs/cc-parity/captures/cc-2.1.351/r2-probe-dmn/fork-long-message.txt), D349-12<br>sxh: done (32 MiB inbound limit; -p --fork-session; fork attaches first)
+- /branch copies the subagent transcripts with the conversation (see 06)<br>source: live probe of 2.1.351 against the parity stub (r2-probe-dmn, 2026-12-17; docs/cc-parity/captures/cc-2.1.351/r2-probe-dmn/branch-message-agent.txt), D348-32<br>sxh: done
