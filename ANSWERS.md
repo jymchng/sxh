@@ -3,6 +3,14 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-17 — Where are we on 100% parity? Are the performance phases finished?
+
+**Owner:** "where are we in terms of 100% parity with claude code?" and "have we finished the performance improvement phases?"
+
+**Answer (performance):** Yes. All four phases (0–3) are released, as v0.1.96–v0.1.99; v0.1.99 went out today and the overhaul (OWN-070) is closed. Start-up makes 2 requests before the first screen (was about 40); resuming a 5,000-item session takes 0.40 s (was 1.30 s); Enter to request 35–41 ms; the warm prompt is 0.19–0.30 s on a quiet machine (target 0.5 s). Short of target: about 2 s when sxh has to start the daemon (target 1.0 s), partly the syntax highlighter you chose to keep out of the overhaul.
+
+**Answer (parity):** Not 100%. Against Claude Code 2.1.346 it is complete on paper (1,182 of 1,211 requirements done, 29 not applicable). Claude Code 2.1.347–2.1.351 brought 216 changes: 99 done or already matching, 30 not applicable, 12 adapted, 6 off by default in Claude Code; open: 22 gaps, 12 partial, 1 differing, and 37 not yet checked. The side-by-side comparison last showed 17 groups of sxh bugs (1,139 differences), measured before today's behaviour and TUI work. 100% identical is not the goal where you decided otherwise (providers and models, the daemon, no Claude Code identity on the wire, linear screen-reader mode; docs/differences-from-cc.md). Next: release v0.1.100, re-run the comparison, then the 37 unchecked rows and the 34 gaps and partials.
+
 ## 2026-12-17 — TUI stream: Ctrl+], stall words, flagged screens
 
 **Owner (asked):** (1) Ctrl+]: match Claude Code — the stream found that 2.1.351 keeps Ctrl+] on "open artifact" and opens a link with it only while the keyboard cursor is shown, so the earlier move to Ctrl+X ] is reverted; (2) a stalled turn is shown by colour only, as Claude Code (an owner exception to A11Y-04); (3) the after-turn permission cards (Ctrl+X O / Ctrl+X Y) and the MCP sign-in prompt, which 2.1.351 would not show offline, are built now from the bundle's strings and code.
