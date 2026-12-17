@@ -18,6 +18,13 @@ type MonitorHooks struct {
 	// stopped at that subagent's final response (Claude Code 2.1.346:
 	// the result's endsWithFinalResponse, and another text).
 	EndsWithCaller []func(ctx context.Context, sessionID string) bool
+	// Shell prepares a Monitor command as a Bash command is prepared:
+	// the session's shell, environment and working directory, and the
+	// command sandbox when Bash's would run in it (Claude Code 2.1.349:
+	// sandboxed Monitor commands follow Bash's permission rules,
+	// sandbox.autoAllowBashIfSandboxed included). Nil runs the command
+	// in the configured shell in the workspace root.
+	Shell ShellEnv
 }
 
 func (h MonitorHooks) promptSuffix(sessionID string) string {

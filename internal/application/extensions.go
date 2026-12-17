@@ -616,7 +616,11 @@ func (s *Services) monitorHookList() builtin.MonitorHooks {
 	s.ext.mu.RLock()
 	defer s.ext.mu.RUnlock()
 	h := s.ext.monitorHooks
-	return builtin.MonitorHooks{Suffixes: slices.Clone(h.Suffixes), EndsWithCaller: slices.Clone(h.EndsWithCaller)}
+	out := builtin.MonitorHooks{Suffixes: slices.Clone(h.Suffixes), EndsWithCaller: slices.Clone(h.EndsWithCaller)}
+	if m := s.shellMod(); m != nil {
+		out.Shell = m // the model's Monitor commands run as Bash's (sandbox.go)
+	}
+	return out
 }
 
 func (s *Services) taskStopperList() []builtin.TaskStopper {

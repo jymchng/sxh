@@ -22,6 +22,13 @@ type MonitorSpec struct {
 	Command string
 	Cwd     string
 	Env     []string
+	// Argv, when set, runs instead of the configured shell running
+	// Command (StartSpec.Argv): the caller prepared it, in the command
+	// sandbox when it applies.
+	Argv []string
+	// OnExit, when set, is called once the command's process has ended
+	// (the caller releases what it prepared the command with).
+	OnExit func()
 	// ProcessID watches an existing running process of the same session.
 	// Only output written after the monitor started is delivered, and the
 	// process is left alone when the monitor ends.
@@ -212,7 +219,7 @@ func (m *Manager) StartMonitor(ctx context.Context, spec MonitorSpec) (*Monitor,
 		rt.ownsProc = true
 	} else if spec.Command != "" {
 		ss := StartSpec{
-			SessionID: spec.SessionID, TurnID: spec.TurnID, Command: spec.Command, Cwd: spec.Cwd, Env: spec.Env,
+			SessionID: spec.SessionID, TurnID: spec.TurnID, Command: spec.Command, Cwd: spec.Cwd, Env: spec.Env, Argv: spec.Argv,
 			Name: "monitor: " + spec.Description, StartedBy: StartedByMonitor,
 		}
 		if err := ss.validate(); err != nil {
@@ -226,6 +233,9 @@ func (m *Manager) StartMonitor(ctx context.Context, spec MonitorSpec) (*Monitor,
 		var err error
 		if p, err = m.spawn(ss, nil, true, func(p *proc) {
 			rt.unsub = p.subscribeLocked(rt.onLine, rt.onProcessExit)
+			if spec.OnExit != nil {
+				p.exitSubs = append(p.exitSubs, func(Process) { spec.OnExit() })
+			}
 		}); err != nil {
 			return nil, err
 		}
