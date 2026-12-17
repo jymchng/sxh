@@ -127,8 +127,8 @@ func TestContextCachedEqualsFresh(t *testing.T) {
 	cur = changed("CLAUDE.md removed", cur)
 	// reloaded runs edit and waits for the extensions module to apply
 	// it (extensions.reloaded with reason): the skill watcher applies a
-	// change after its debounce, the MCP files are polled. Read before,
-	// the change could land between the cached read and the second one.
+	// change after its debounce. Read before, the change could land
+	// between the cached read and the second one.
 	reloaded := func(reason string, edit func()) {
 		t.Helper()
 		sub := e.d.App.Bus().Subscribe(e.sid, subscription.Ephemeral, 256)
@@ -153,9 +153,27 @@ func TestContextCachedEqualsFresh(t *testing.T) {
 	cur = check("skill added")
 	// A project MCP server (waiting for the user's approval: not
 	// started, but part of the workspace's extensions view).
-	reloaded("mcp_config", func() {
-		write(filepath.Join(e.ws, ".mcp.json"), `{"mcpServers": {"notes": {"command": "notes-server", "args": ["--stdio"]}}}`)
-	})
+	// The MCP files are polled (extensions.reloaded "mcp_config" once a
+	// poll saw them before) and the workspace's view is read again
+	// every few seconds: the server counts once the view lists it.
+	write(filepath.Join(e.ws, ".mcp.json"), `{"mcpServers": {"notes": {"command": "notes-server", "args": ["--stdio"]}}}`)
+	listed := func() bool {
+		l, err := e.c.MCPList(ctx(t), e.sid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range l.Servers {
+			if s.Name == "notes" {
+				return true
+			}
+		}
+		return false
+	}
+	for deadline := time.Now().Add(15 * time.Second); !listed(); time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the project MCP server never showed in mcp.list")
+		}
+	}
 	cur = check("MCP server added")
 
 	// A settings file: the settings poll picks it up within a second or
