@@ -557,7 +557,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	layoutTools := req.Tools
 	var undoDefer *deferUndo
 	if a.deferWire(req) {
-		layoutTools, undoDefer = applyDeferWire(&body, req, toolNames)
+		layoutTools, undoDefer = applyDeferWire(&body, req, toolNames, marked)
 	}
 	layout := a.systemLayout(firstParty, layoutTools)
 	applyPromptCache(&body, req, marked, layout)

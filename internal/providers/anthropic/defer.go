@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/providers"
@@ -83,32 +84,53 @@ func toolReferences(text string) (names []string, rest string, ok bool) {
 	return names, strings.TrimSpace(text[end+len("</functions>"):]), len(names) > 0
 }
 
+// toolLoadedText follows a ToolSearch result in its user message, as
+// its own text block, and carries the message's cache breakpoint
+// (Claude Code <=2.1.341 to 2.1.351, W-11:
+// captures/cc-2.1.351/requests/p-toolsearch-2.1.351.json).
+const toolLoadedText = "Tool loaded."
+
 // deferUndo restores sxh's own shape when the deferred-loading shape is
 // refused.
 type deferUndo struct {
-	results []*block
-	tools   []anthropicTool
+	// msgs holds, per rewritten message, its content before the rewrite
+	// and where the "Tool loaded." blocks went (indexes in the new
+	// content).
+	msgs  map[int]deferredMessage
+	tools []anthropicTool
+}
+
+type deferredMessage struct {
+	orig     []block
+	inserted []int
 }
 
 // applyDeferWire rewrites a built body into the deferred-loading shape:
-// ToolSearch results become tool_reference blocks, the referenced
-// deferred tools get defer_loading, and the placeholder goes before the
-// last tool. It returns the tool list as the cache layout sees it and
-// the undo record.
-func applyDeferWire(body *anthropicRequest, req providers.Request, toolNames map[string]string) ([]providers.ToolDef, *deferUndo) {
-	undo := &deferUndo{tools: append([]anthropicTool(nil), body.Tools...)}
+// ToolSearch results become tool_reference blocks followed by a
+// "Tool loaded." text block, the referenced deferred tools get
+// defer_loading, and the placeholder goes before the last tool. marked
+// (the caller's cache breakpoints) is moved along with the inserted
+// blocks. It returns the tool list as the cache layout sees it and the
+// undo record.
+func applyDeferWire(body *anthropicRequest, req providers.Request, toolNames map[string]string, marked [][2]int) ([]providers.ToolDef, *deferUndo) {
+	undo := &deferUndo{tools: append([]anthropicTool(nil), body.Tools...), msgs: map[int]deferredMessage{}}
 	referenced := map[string]bool{}
 	for mi := range body.Messages {
-		content := body.Messages[mi].Content
-		for bi := range content {
-			b := &content[bi]
+		orig := body.Messages[mi].Content
+		var out []block
+		var inserted []int
+		changed := false
+		for _, b := range orig {
 			if b.Type != "tool_result" || b.IsError || len(b.Blocks) > 0 || toolNames[b.ToolUseID] != toolSearchName {
+				out = append(out, b)
 				continue
 			}
 			names, rest, ok := toolReferences(b.Content)
 			if !ok {
+				out = append(out, b)
 				continue
 			}
+			changed = true
 			for _, n := range names {
 				b.Blocks = append(b.Blocks, block{Type: "tool_reference", ToolName: n})
 				referenced[n] = true
@@ -116,7 +138,21 @@ func applyDeferWire(body *anthropicRequest, req providers.Request, toolNames map
 			if rest != "" {
 				b.Blocks = append(b.Blocks, block{Type: "text", Text: rest})
 			}
-			undo.results = append(undo.results, b)
+			out = append(out, b)
+			k := len(out) - 1 // the result's index in the new content
+			inserted = append(inserted, k+1)
+			out = append(out, block{Type: "text", Text: toolLoadedText})
+			// The blocks after the result move one place; a breakpoint
+			// on the result moves to "Tool loaded.".
+			for i := range marked {
+				if marked[i][0] == mi && marked[i][1] >= k {
+					marked[i][1]++
+				}
+			}
+		}
+		if changed {
+			undo.msgs[mi] = deferredMessage{orig: orig, inserted: inserted}
+			body.Messages[mi].Content = out
 		}
 	}
 	layout := make([]providers.ToolDef, 0, len(req.Tools))
@@ -135,10 +171,26 @@ func applyDeferWire(body *anthropicRequest, req providers.Request, toolNames map
 	return layout, undo
 }
 
-// restore puts the body back in sxh's own shape.
+// restore puts the body back in sxh's own shape. A cache breakpoint on
+// a "Tool loaded." block goes back to the ToolSearch result before it.
 func (u *deferUndo) restore(body *anthropicRequest) {
-	for _, b := range u.results {
-		b.Blocks = nil
+	for mi, dm := range u.msgs {
+		cur := body.Messages[mi].Content
+		orig := append([]block(nil), dm.orig...)
+		oi := 0
+		for ci := range cur {
+			if slices.Contains(dm.inserted, ci) {
+				if cur[ci].CacheControl != nil && oi > 0 {
+					orig[oi-1].CacheControl = cur[ci].CacheControl
+				}
+				continue
+			}
+			if oi < len(orig) {
+				orig[oi].CacheControl = cur[ci].CacheControl
+			}
+			oi++
+		}
+		body.Messages[mi].Content = orig
 	}
 	body.Tools = u.tools
 }
