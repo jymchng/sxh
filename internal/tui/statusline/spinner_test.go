@@ -65,15 +65,21 @@ func TestSpinnerRowThinkingPhraseAndRamp(t *testing.T) {
 	}
 }
 
+// Claude Code 2.1.351 tells a silence by colour only: "Forming… (43s)"
+// after 43 s without a byte (captures cc-2.1.351/tui/spinner-35.ansi).
 func TestSpinnerRowStall(t *testing.T) {
-	r := row(now, 14*time.Second)
+	r := row(now, 43*time.Second)
 	r.Anim.Stallable = true
-	r.Anim.LastActivity = now.Add(2 * time.Second) // 12 s of silence
-	if got := ansi.Strip(r.Render(80)); !strings.HasSuffix(got, "(14s · no response for 12s)") {
-		t.Fatalf("stall wording: %q", got)
+	r.Anim.LastActivity = now.Add(time.Second) // 42 s of silence
+	got := r.Render(80)
+	if !strings.HasSuffix(ansi.Strip(got), "Whittling… (43s)") {
+		t.Fatalf("stall row: %q", ansi.Strip(got))
+	}
+	if !strings.Contains(got, "38;5;204") {
+		t.Fatalf("stall colour missing: %q", got)
 	}
 	r.Anim.Stallable = false // waiting on the user: never a stall
-	if got := ansi.Strip(r.Render(80)); strings.Contains(got, "no response") {
+	if got := r.Render(80); strings.Contains(got, "38;5;204") {
 		t.Fatalf("not stallable: %q", got)
 	}
 }

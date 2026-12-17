@@ -98,7 +98,7 @@ func (r SpinnerRow) Render(w int) string {
 		phrase = anim.ThinkingPhrase(f.Thinking) + r.EffortSuffix
 	}
 	phrase = term.Sanitize(phrase, term.Inline)
-	// tail draws "(<elapsed> · ↓ N tokens · <stall> · <phrase>)"; the
+	// tail draws "(<elapsed> · ↓ N tokens · <phrase>)"; the
 	// token count and then the phrase are dropped when the row is too
 	// narrow for them (REND-14).
 	tail := func(tokens, withPhrase bool) string {
@@ -106,10 +106,10 @@ func (r SpinnerRow) Render(w int) string {
 		if tokens && r.TokensKnown && r.Tokens > 0 {
 			parts = append(parts, g.Tokens+" "+anim.FormatTokens(r.Tokens)+" tokens")
 		}
-		if f.StalledFor >= anim.StallWords && !thinking {
-			parts = append(parts, "no response for "+anim.FormatElapsed(f.StalledFor.Truncate(time.Second)))
-		}
-		if !(r.TokensKnown && r.Tokens > 0) && phrase == "" && f.StalledFor < anim.StallWords && f.Elapsed <= TimerAfter {
+		// No words for a silence: Claude Code 2.1.351 shows
+		// "Forming… (43s)" after 43 s without a byte, the stall told
+		// by the colour alone (captures cc-2.1.351/tui/spinner-*.ansi).
+		if !(r.TokensKnown && r.Tokens > 0) && phrase == "" && f.Elapsed <= TimerAfter {
 			// Nothing but the time: Claude Code 2.1.339 shows the
 			// parenthesis only once output came ("Swirling…", then
 			// "Swirling… (3s · ↓ 38 tokens)"), a phrase applies, or

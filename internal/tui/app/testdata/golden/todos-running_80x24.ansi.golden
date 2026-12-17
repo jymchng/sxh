@@ -13,7 +13,7 @@
 
 
 
-[38;5;210m· [m[38;5;210mTailing…[m [38;5;248m(12s · no response for 12s)[m
+[38;5;204m· [m[38;5;204mTailing…[m
   [38;5;248m⎿[m  [38;5;114m✔[m [9;38;5;248mRead calc.py and the tests[m
      [38;5;231m◼ Add mod() under div()[m
      ◻ Run the suite with coverage
