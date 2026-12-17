@@ -2,8 +2,13 @@ package extmodule
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -12,6 +17,7 @@ import (
 	"github.com/sxh-io/sxh/internal/codemode"
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/session"
+	"github.com/sxh-io/sxh/internal/domain/turn"
 	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/extensions"
@@ -709,6 +715,7 @@ func (m *Module) userPromptSubmit(ctx context.Context, snap *snapshot, t applica
 	var used []string
 	res := hooks.RunClassic(ctx, hooks.UserPromptSubmit, hooks.Payload{
 		SessionID: t.SessionID, TurnID: t.TurnID, Prompt: t.Input, Source: promptSource(t),
+		Attachments: m.promptAttachments(ctx, t),
 	}, func(ctx context.Context, payload hooks.Payload) hooks.Result {
 		return m.runner.DispatchObserved(ctx, snap.hooks, hooks.UserPromptSubmit, "", t.WorkspacePath, payload, hooks.Observer{
 			Start: func(_, _ int, h hooks.Hook) {
@@ -1219,6 +1226,44 @@ func monitorShellHooks(list []hooks.Hook, call *agent.ToolCallInfo) []hooks.Hook
 // promptSource is the UserPromptSubmit "source" of a turn: empty for a
 // typed prompt, otherwise the input's trigger (monitor_event,
 // monitor_ended, process_exit, schedule, …) or its source.
+// promptAttachments are the images of a prompt for its UserPromptSubmit
+// hooks (Claude Code 2.1.348, D348-01; live 2.1.351): each saved to the
+// session's tool-results folder as image-<sha256 of the bytes>.<ext>,
+// the hook given that path. sxh prompts carry no documents.
+func (m *Module) promptAttachments(ctx context.Context, t application.TurnStart) []hooks.PromptAttachment {
+	raw := t.Meta[turn.MetaInputImages]
+	if raw == "" || m.app == nil {
+		return nil
+	}
+	var images []turn.InputImage
+	if json.Unmarshal([]byte(raw), &images) != nil || len(images) == 0 {
+		return nil
+	}
+	dir := ""
+	if sess, err := m.app.SessionGet(ctx, t.SessionID); err == nil && sess != nil {
+		dir = m.app.NamedToolResultsDir(ctx, sess)
+	}
+	out := make([]hooks.PromptAttachment, 0, len(images))
+	for _, im := range images {
+		a := hooks.PromptAttachment{Type: "image", MediaType: im.MediaType}
+		if data, err := base64.StdEncoding.DecodeString(im.Data); err == nil && dir != "" {
+			sum := sha256.Sum256(data)
+			ext := strings.TrimPrefix(im.MediaType, "image/")
+			if ext == "jpeg" {
+				ext = "jpg"
+			}
+			path := filepath.Join(dir, "image-"+hex.EncodeToString(sum[:])+"."+ext)
+			if _, err := os.Stat(path); err == nil {
+				a.FilePath = path
+			} else if os.MkdirAll(dir, 0o700) == nil && os.WriteFile(path, data, 0o600) == nil {
+				a.FilePath = path
+			}
+		}
+		out = append(out, a)
+	}
+	return out
+}
+
 func promptSource(t application.TurnStart) string {
 	if t.Source == application.SourceUser || t.Source == "" {
 		return ""
