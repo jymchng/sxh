@@ -286,13 +286,17 @@ was an input the cache key missed:
   write. Test: `TestSchedulePruneKeepsRowsGen` (sqlite).
 - **"no hit" at "skill added" or "MCP server added"** (under `-race`:
   2 of 40 runs at the MCP step, 1 of 12 at the skill step, after the
-  two fixes above): the skill watcher applies a change after its
-  300 ms debounce and the MCP files are polled every 2 s, so the
-  reload landed between the check's two reads (logged: the poll's
-  invalidation 290 ms after a check). The key was right to change;
-  the test claimed these edits count at the very next call. It now
-  waits for `extensions.reloaded` (`files_changed`, `mcp_config`)
-  before comparing, as it waits for the settings poll.
+  two fixes above): the skill watcher applies a new skill folder after
+  its resync and 300 ms debounce, and its apply drops the held folders
+  (`dropHeld`), which bumps the prompt generation, a key of every
+  session's preview: the apply landed between the two reads of the
+  skill step's check or of the next one, the MCP step (logged: the
+  workspace is not trusted there, so `.mcp.json` does not join the
+  view and the snapshot's fingerprint stayed the same across the MCP
+  poll's reload). The key was right to change; the test claimed the
+  skill counts at the very next call. It now waits for the apply
+  (`extensions.reloaded` `files_changed`) before comparing, as it
+  waits for the settings poll.
 
 After: 40 of 40 runs pass, with and without `-race`, while other
 agents' test suites loaded the machine.
