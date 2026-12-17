@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
@@ -237,11 +239,86 @@ func TestAgentToolUseResult(t *testing.T) {
 	}
 	launched := ccToolUseResult("Agent", in, "Async agent launched successfully.\nagentId: ses-c2\noutput_file: /x/out").(map[string]any)
 	ccAgentResult(launched, &state.Subagent{ChildID: "ses-c2", Type: "Explore", Model: "claude-x", DurationMs: 9})
-	if launched["status"] != "async_launched" || launched["resolvedModel"] != "claude-x" || launched["totalDurationMs"] != nil {
+	// Claude Code 2.1.351: no agentType on the launch object.
+	if launched["status"] != "async_launched" || launched["resolvedModel"] != "claude-x" || launched["totalDurationMs"] != nil || launched["agentType"] != nil {
 		t.Errorf("async_launched: %v", launched)
 	}
 	remote := ccToolUseResult("Agent", in, "Remote agent launched. (internal)\ntaskId: ses_9\nsession_url: ws://127.0.0.1:7601/ws#session=ses_9 (session ses_9 on the remote sxh daemon \"box\")\noutput_file: /x/r.output (final results land here)").(map[string]any)
 	if remote["status"] != "remote_launched" || remote["taskId"] != "ses_9" || remote["sessionUrl"] != "ws://127.0.0.1:7601/ws#session=ses_9" || remote["prompt"] != "review it" {
 		t.Errorf("remote_launched: %v", remote)
+	}
+}
+
+// Claude Code 2.1.351 (parity harness bgbash, agent and todo
+// stream-json runs, 2026-12-17): a Bash call started in the background
+// has no stdout in its tool_use_result but backgroundTaskId and
+// backgroundOutputPath; the task_notification names the output file the
+// start result named (an agent's too); a failed call's tool_use_result
+// is its text without the <tool_use_error> wrapper.
+func TestCCBackgroundOutputFiles351(t *testing.T) {
+	start := "Command running in background with ID: prc_1. Output is being written to: /h/.sxh/procs/prc_1.log. You will be notified when it completes. To check interim output, use Read on that file path."
+	res := ccToolUseResult("Bash", json.RawMessage(`{"command":"sleep 3","run_in_background":true}`), start).(map[string]any)
+	if res["stdout"] != "" || res["backgroundTaskId"] != "prc_1" || res["backgroundOutputPath"] != "/h/.sxh/procs/prc_1.log" {
+		t.Fatalf("background Bash result: %v", res)
+	}
+	if res := ccToolUseResult("Bash", nil, "hello").(map[string]any); res["stdout"] != "hello" || res["backgroundTaskId"] != nil {
+		t.Fatalf("plain Bash result: %v", res)
+	}
+	if got := toolUseErrorText("<tool_use_error>Error: No such tool available: TodoWrite.</tool_use_error>"); got != "No such tool available: TodoWrite." {
+		t.Fatalf("error text %q", got)
+	}
+
+	var out bytes.Buffer
+	c := newCCOut("ses-1")
+	c.initDone = true
+	r := headlessRun{sid: "ses-1", out: &out, errw: &bytes.Buffer{}, format: formatStreamJSON, cc: c}
+	c.calls["call-2"] = ccCall{name: "Bash", input: json.RawMessage(`{"command":"sleep 3","run_in_background":true}`)}
+	r.ccItem(&state.Item{ID: "itm-2", Type: state.ItemToolResult, Content: json.RawMessage(`{"call_id":"call-2","output":` + strconv.Quote(start) + `}`)}, nil)
+	if c.outputFiles["call-2"] != "/h/.sxh/procs/prc_1.log" {
+		t.Fatalf("output file of call-2: %v", c.outputFiles)
+	}
+}
+
+// Claude Code 2.1.351 (parity harness permtool.stream-json,
+// 2026-12-17): the tool_result_meta of a call the
+// --permission-prompt-tool answered: allowed {accept, user_temporary};
+// denied permission-rule {reject, user_reject}; an unreadable answer
+// permission-rule {reject, config, reason_type other}.
+func TestCCPromptToolMeta351(t *testing.T) {
+	link := daemonlink.NewFake()
+	s := state.New()
+	var out bytes.Buffer
+	c := newCCOut("ses-1")
+	c.initDone = true
+	r := headlessRun{sid: "ses-1", out: &out, errw: &bytes.Buffer{}, format: formatStreamJSON, cc: c}
+	apply := func(typ string, payload any) {
+		e := link.Event(typ, payload)
+		s.Apply(e)
+		r.ccEvent(s, e, "")
+	}
+	apply("permission.denied", map[string]any{"call_id": "c1", "tool": "Bash", "resolved_by": "tool:mcp__perm__ask", "note": "The parity tool says no."})
+	apply("permission.denied", map[string]any{"call_id": "c2", "tool": "Bash", "resolved_by": "tool:mcp__perm__ask",
+		"note": "The permission prompt tool returned an invalid permission result. Expected {behavior: 'allow'}"})
+	apply("permission.approved", map[string]any{"call_id": "c3", "tool": "Bash", "resolved_by": "tool:mcp__perm__ask"})
+	for i, id := range []string{"c1", "c2", "c3"} {
+		c.calls[id] = ccCall{name: "Bash", input: json.RawMessage(`{"command":"x"}`)}
+		res := map[string]any{"call_id": id, "output": "no", "is_error": id != "c3"}
+		b, _ := json.Marshal(res)
+		r.ccItem(&state.Item{ID: "itm-" + strconv.Itoa(i), Type: state.ItemToolResult, Content: b}, nil)
+	}
+	want := []string{
+		`[{"id":"c1","non_execution_kind":"permission-rule","permission_decision":{"decision":"reject","source":"user_reject"}}]`,
+		`[{"id":"c2","non_execution_kind":"permission-rule","permission_decision":{"decision":"reject","reason_type":"other","source":"config"}}]`,
+		`[{"id":"c3","permission_decision":{"decision":"accept","source":"user_temporary"}}]`,
+	}
+	var got []string
+	for _, l := range ndjson(t, out.String()) {
+		if m, ok := l["tool_result_meta"]; ok {
+			b, _ := json.Marshal(m)
+			got = append(got, string(b))
+		}
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("metas:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }

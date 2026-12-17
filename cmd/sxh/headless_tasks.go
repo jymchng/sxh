@@ -263,7 +263,9 @@ func (r headlessRun) ccTask(s *state.Session, e state.Event) {
 			f["summary"], f["summary_is_report"], f["report_message_uuids"] = rep.text, true, []string{rep.uuid}
 		}
 		msg := r.taskMsg("task_notification", a.ChildID, e, f)
-		msg["output_file"] = "" // required by the schema, empty for an agent
+		// Claude Code 2.1.351: the agent's output file, as its launch
+		// result named it (2.1.337 left it empty).
+		msg["output_file"] = r.cc.outputFiles[a.CallID]
 		if u := a.Usage; u != nil {
 			msg["usage"] = map[string]any{"total_tokens": u.Total(), "tool_uses": a.ToolUseCount, "duration_ms": a.DurationMs}
 		}
@@ -376,7 +378,7 @@ func (r headlessRun) ccTask(s *state.Session, e state.Event) {
 		}
 		r.emit(r.taskMsg("task_updated", p.ProcessID, e, map[string]any{"patch": map[string]any{"status": task, "end_time": e.At().UnixMilli()}}))
 		msg := r.taskMsg("task_notification", p.ProcessID, e, map[string]any{"tool_use_id": proc.CallID, "status": notif, "summary": summary})
-		msg["output_file"] = ""
+		msg["output_file"] = r.cc.outputFiles[proc.CallID] // the command's output file, as its start result named it
 		if p.DurationMs > 0 {
 			msg["duration_ms"] = p.DurationMs
 		}
