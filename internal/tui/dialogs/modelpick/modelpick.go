@@ -614,41 +614,67 @@ func (p *Picker) body(env dialogs.Env, w int, compact bool) []string {
 		// suggestion colour when selected, the current model's label
 		// and ✔ in the success colour.
 		num := fmt.Sprintf("%d. ", r.num)
-		// Claude Code 2.1.341 (live, 40 columns): a label cut to its
-		// column keeps two cells before the detail and its ✔
-		// ("Default (reco… ✔  Use the").
-		label := r.label
-		if p.checked(r) {
-			label = term.Truncate(label, max(nameW-2-term.Width(num)-2, 1)) + " " + g.Check
+		// Claude Code 2.1.351 (live, 40 and 50 columns, D347-42): a
+		// label too long for its column wraps at words within it, and
+		// a current model's ✔ goes to the column's end
+		// ("1. Default        ✔  Use the" / "   (recommended)     default
+		// model"); 2.1.341 cut the label ("Default (reco… ✔").
+		room := max(nameW-2-term.Width(num), 1)
+		checked := p.checked(r)
+		var labels []string
+		if checked && term.Width(r.label)+2 > room {
+			labels = term.WrapWords(r.label, max(room-2, 1))
+		} else if !checked && term.Width(r.label) > room {
+			labels = term.WrapWords(r.label, room)
 		} else {
-			label = term.Truncate(label, max(nameW-2-term.Width(num), 1))
+			labels = []string{r.label}
 		}
-		padN := max(nameW-term.Width(num)-term.Width(label), 0)
-		switch {
-		case p.checked(r):
-			if l, ok := strings.CutSuffix(label, " "+g.Check); ok {
-				label = th.Render(theme.Success, l) + " " + th.Render(theme.Success, g.Check)
-			} else {
-				label = th.Render(theme.Success, label)
+		for k, l := range labels {
+			labels[k] = term.Truncate(l, room) // a word longer than the column
+		}
+		style := func(l string) string {
+			switch {
+			case checked:
+				return th.Render(theme.Success, l)
+			case i == p.cur:
+				return th.Render(theme.Suggestion, l)
 			}
-		case i == p.cur:
-			label = th.Render(theme.Suggestion, label)
+			return l
+		}
+		first := labels[0]
+		if checked {
+			if len(labels) > 1 {
+				first += strings.Repeat(" ", max(room-2-term.Width(first), 0))
+			}
+			first += " " + g.Check
+		}
+		padN := max(nameW-term.Width(num)-term.Width(first), 0)
+		label := style(first)
+		if checked {
+			l, _ := strings.CutSuffix(first, " "+g.Check)
+			label = style(l) + " " + th.Render(theme.Success, g.Check)
 		}
 		cell := th.Render(theme.Subtle, num) + label + strings.Repeat(" ", padN)
 		line := "  " + marker + cell
 		lead := term.Width(line)
+		var desc []string
 		if avail := w - lead - 1; avail > 8 && r.desc != "" {
-			for j, part := range term.Wrap(r.desc, avail) {
-				if j == 0 {
-					line += th.Render(theme.Subtle, part)
-					out = append(out, line)
-					continue
-				}
-				out = append(out, strings.Repeat(" ", lead)+th.Render(theme.Subtle, part))
-			}
-			continue
+			desc = term.Wrap(r.desc, avail)
 		}
-		out = append(out, line)
+		indent := strings.Repeat(" ", 4+term.Width(num))
+		for j := 0; j < max(len(labels), len(desc), 1); j++ {
+			row := line
+			if j > 0 {
+				row = strings.Repeat(" ", lead)
+				if j < len(labels) {
+					row = indent + style(labels[j]) + strings.Repeat(" ", max(lead-len(indent)-term.Width(labels[j]), 0))
+				}
+			}
+			if j < len(desc) {
+				row += th.Render(theme.Subtle, desc[j])
+			}
+			out = append(out, row)
+		}
 	}
 	// Providers whose models cannot be listed for lack of a key (or a
 	// refused one) and that have no group header to carry the reason.

@@ -846,13 +846,24 @@ func (p *Permission) View(env Env, w, h int) []string {
 		}
 		extra = append(extra, "")
 	}
-	if len(extra) == 0 {
+	narrow := narrowThisTool(sp, p.sel.Options, w)
+	if narrow >= 0 {
+		extra = append(extra, " "+theme.Spec{Faint: true}.Render(g.Bar)+" "+term.Truncate("This tool: "+sp.thisTool, max1(w-3)))
+	}
+	if len(extra) == 0 && !sp.tight {
 		// Claude Code leaves a blank row before the question.
 		extra = []string{""}
 	}
 	var ask []string
 	ask = append(ask, Indent(sp.question, w, 1)...)
-	ask = append(ask, p.sel.View(th, g, w)...)
+	if narrow >= 0 {
+		long := p.sel.Options[narrow].Label
+		p.sel.Options[narrow].Label = thisToolLabel
+		ask = append(ask, p.sel.View(th, g, w)...)
+		p.sel.Options[narrow].Label = long
+	} else {
+		ask = append(ask, p.sel.View(th, g, w)...)
+	}
 	if p.notice != "" {
 		ask = append(ask, Indent(th.Render(theme.Warning, p.notice), w, 1)...)
 	}
@@ -1106,6 +1117,41 @@ type spec struct {
 	// noBox: no subject between dashed rules (Code Mode's REPL prompt
 	// shows no code).
 	noBox bool
+	// thisTool names the tool for Claude Code 2.1.347's narrow form of
+	// the "don't ask again for <tool> commands in <dir>" option
+	// (D347-42): see narrowThisTool.
+	thisTool string
+	// tight: no blank row before the question when there is no reason
+	// line (Claude Code 2.1.351's WebSearch prompt, live).
+	tight bool
+}
+
+// thisToolLabel is Claude Code 2.1.347's narrow form of the option that
+// allows a tool in the project (D347-42).
+const thisToolLabel = "Yes, and don't ask again for this tool in this project"
+
+// thisToolRoom is how many columns Claude Code 2.1.351 keeps beside the
+// long option before it switches to thisToolLabel (live: a 72-column
+// label is kept at 86 columns and replaced at 85; an 88-column one at
+// 102 and 101).
+const thisToolRoom = 14
+
+// narrowThisTool returns the index of the option to show as
+// thisToolLabel at width w (-1: none): the "Yes, and don't ask again
+// for <tool> commands in <dir>" option, when it does not fit with
+// thisToolRoom columns to spare. Claude Code then names the tool in a
+// "│ This tool: <tool>" line above the question.
+func narrowThisTool(sp spec, opts []Option, w int) int {
+	if sp.thisTool == "" {
+		return -1
+	}
+	prefix := "Yes, and don't ask again for " + sp.thisTool + " commands in "
+	for i, o := range opts {
+		if strings.HasPrefix(o.Label, prefix) && term.Width(o.Label)+thisToolRoom > w {
+			return i
+		}
+	}
+	return -1
 }
 
 // The sandbox proxy's question about a host (the daemon's
@@ -1300,9 +1346,11 @@ func describeWeb(a *state.Approval, args json.RawMessage) (spec, bool) {
 		}
 		// Claude Code 2.1.339: "Tool use" / "│ Claude wants to search the
 		// web for: <query>" / `Web Search("<query>")`.
+		// 2.1.351 (live): no blank row before the question, and on a
+		// narrow screen the shorter "don't ask again" option (thisTool).
 		return spec{title: "Tool use", ownTitle: true, subject: "Web Search(" + strconv.Quote(in.Query) + ")",
 			intent: "sxh wants to search the web for: " + in.Query, barIntent: true,
-			question: "Do you want to proceed?", noun: "request"}, true
+			question: "Do you want to proceed?", noun: "request", thisTool: "Web Search", tight: true}, true
 	}
 	return spec{}, false
 }
