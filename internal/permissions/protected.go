@@ -4,6 +4,8 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+
+	"github.com/sxh-io/sxh/internal/shellenv"
 )
 
 // Protected paths ("sensitive" in Claude Code 2.1.346, its `Am`, with
@@ -323,8 +325,27 @@ func criticalFloor(q Query) string {
 	if !isShellTool(q.Effects) {
 		return ""
 	}
-	if arg := CriticalRemoval(q.Resource, q.WorkspaceRoot, q.Home); arg != "" {
-		return "removing " + arg + " is always confirmed (critical path)"
+	_, kind := criticalRemoval(q.Resource, q.WorkspaceRoot, q.Cwd, q.Home)
+	return criticalText(kind)
+}
+
+// Claude Code's texts for a removal that always asks. The working
+// directory's is 2.1.348's, the drive's 2.1.346's; the home folder's
+// first sentence is the 2.1.347 rm guard's (shellenv/rmguard.go).
+const (
+	removalWorkDirText = "This command could remove the working directory, the directory sxh was started in, or one of their parent directories. This requires explicit approval and cannot be auto-allowed by permission rules.\n\nIf you meant to remove only a link, run rm on the link with no trailing slash."
+	removalDriveText   = "This command would remove a mounted drive, the folder that holds mounted drives, or a file or folder at the top level of a drive. This requires explicit approval and cannot be auto-allowed by permission rules.\n\nIf you meant something deeper inside, name it by its full path."
+	removalHomeText    = shellenv.RmGuardRefusal + " This requires explicit approval and cannot be auto-allowed by permission rules."
+)
+
+func criticalText(kind string) string {
+	switch kind {
+	case removalWorkDir:
+		return removalWorkDirText
+	case removalDrive:
+		return removalDriveText
+	case removalHome:
+		return removalHomeText
 	}
 	return ""
 }

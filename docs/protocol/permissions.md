@@ -129,7 +129,9 @@ asking in `default`, `acceptEdits`, `plan` and `auto` mode (verdict source
 `mode`, reason `read-only command`; `auto` keeps its own reason), and plan
 mode never denies it. Each simple command (split on `;`, `&&`, `||`, `|`
 and newlines; `timeout`, `nohup`, `time`, `nice` and `xargs` wrappers
-stripped) must be one of Claude Code's read-only commands:
+stripped; a here-document body is data, not commands) must be one of
+Claude Code's read-only commands (`xargs` with a wildcard as its program
+is not read-only: "xargs could run a different program"):
 
 - with any arguments (none containing `<>()$`|{}&;`): `cal uptime cat head
   tail wc stat strings hexdump od nl id uname free df du locale groups nproc
@@ -161,7 +163,10 @@ environment assignment or an unbalanced quote, with more than one `cd`, or
 with `cd` and `git` together ("Compound commands with cd and git require
 approval to prevent bare repository attacks"); `git` also asks in a
 directory with bare-repo indicators (`HEAD`, `objects` and `refs` outside a
-`.git` folder). A read-only command that names a path outside the working
+`.git` folder). `git status`, `diff` and `log` ask (outside `auto`) when
+the repository's top folder is neither trusted nor inside a working
+directory, as when only a folder inside the repository is trusted (Claude
+Code 2.1.349). A read-only command that names a path outside the working
 directories, a matching ask rule, a deny rule, `dontAsk`'s refusal of
 what would ask and a `permissions.default` of `deny` keep their effect;
 an allow rule that also matches gives the verdict its own source. The
@@ -204,7 +209,7 @@ Three adjustments apply to the result:
   tool, allowed the call (steps 5 to 9).
 - **Protected and critical paths** (below) are never allowed without asking
   (outside `bypassPermissions`, which writes protected paths), unless an
-  allow rule names exactly that resource.
+  allow rule names exactly that resource; no rule lifts a critical path.
 - In `dontAsk`, a remaining "ask" becomes a denial.
 - In `auto`, a remaining "ask" goes to the classifier, with the exceptions
   listed under [Auto mode](#auto-mode).
@@ -225,7 +230,13 @@ A rule is `{tool_pattern, resource_pattern?, effect}`.
   `src/*` matches `/work/proj/src/a.go` in workspace `/work/proj`.
 - Shell commands are matched per simple command, wrappers stripped. An
   **allow** rule covers a compound command only when every part matches it and
-  nothing in the command is unreadable or redirected to a file. An **ask** or
+  nothing in the command is unreadable or redirected to a file. An allow
+  rule does not see through `xargs` (Claude Code 2.1.347): `Bash(rm *)`
+  does not cover `find . | xargs rm`, which asks; when nobody is asked
+  (`dontAsk`, `-p`) the refusal reads `Permission rules already allow rm,
+  but not through xargs. Run rm itself instead, with each file's path
+  written out (no wildcards, braces or $(...)).` (2.1.348). The body of a
+  here-document is not matched by any rule (2.1.349). An **ask** or
   **deny** rule applies when the whole command or any part matches. A pattern
   ending in ` *` also matches the bare command (`npm test *` matches `npm
   test`). A pattern without wildcards matches only that exact command.
@@ -469,11 +480,39 @@ answers: in a `.sxh` folder the folder answer below; elsewhere in
 protected path); outside the working directories the directory answers.
 A shell command writing a protected path is approved `once`.
 
-`rm` and `rmdir` on a critical path always ask, in every mode: the
-filesystem root, a top-level system directory, the home directory, the
-workspace root or one of its ancestors, or a bare wildcard over one of
-them. Such a request has `risk: "high"`, can only be approved once, and
-the classifier does not answer it. In `auto` and `bypassPermissions` that
+`rm` and `rmdir` on a critical path always ask, in every mode, and no
+allow rule lifts them ("cannot be auto-allowed by permission rules"). The
+reason is Claude Code's text for the kind of path:
+
+- the shell's working directory, the workspace root (the directory sxh
+  was started in) or a parent of either, or a bare wildcard over one of
+  them (Claude Code 2.1.348): `This command could remove the working
+  directory, the directory sxh was started in, or one of their parent
+  directories. This requires explicit approval and cannot be auto-allowed
+  by permission rules.` + blank line + `If you meant to remove only a
+  link, run rm on the link with no trailing slash.` (a trailing slash
+  follows a link to its folder);
+- the filesystem root or a top-level folder: `This command would remove a
+  mounted drive, the folder that holds mounted drives, or a file or folder
+  at the top level of a drive. …` + `If you meant something deeper inside,
+  name it by its full path.`;
+- the home directory when it holds neither: `This command could delete a
+  whole drive, your home folder, or a top-level folder. This requires
+  explicit approval and cannot be auto-allowed by permission rules.`
+
+Such a request has `risk: "high"`, can only be approved once, and
+the classifier does not answer it.
+
+**The rm guard** (Claude Code 2.1.347): every shell command the daemon
+runs (Bash, `!` commands, monitors, `process.start`) has
+`<data_dir>/rm-guard` first on `PATH`. Its `rm` refuses, with `This
+command could delete a whole drive, your home folder, or a top-level
+folder.` on stderr and exit status 1, to remove the home folder, a folder
+that holds it, the filesystem root, a mounted drive or a top-level folder,
+also from a script or `bash -c`; anything else runs the real `rm`. It is
+not installed when the data directory lies in the temporary directory
+(Claude Code: not with a temporary config folder). Tools never write into
+that folder. In `auto` and `bypassPermissions` that
 prompt answers itself ([Prompts that answer
 themselves](#prompts-that-answer-themselves)).
 
@@ -842,9 +881,10 @@ tools refuse a read outside the working directories in every mode
 (verdict source `settings`), unless an allow rule names the path: `The
 user chose to block reads outside the working directories
 (permissions.blockReadsOutsideWorkingDirectories). Ask the user to add
-the directory with /add-dir, or to remove that setting.` In auto mode a
-shell command that names a path outside then asks the user instead of
-going to the classifier.
+the directory with /add-dir, or to remove that setting.` Shell commands
+are not refused by the setting: in auto mode (and plan mode with the
+classifier) the classifier decides them, one that names a path outside
+included (Claude Code 2.1.349).
 
 While a session is in auto mode the daemon appends a short section to the
 system prompt of every model call: start working without waiting for

@@ -138,7 +138,10 @@ func Cleanup(cfg *config.Config) {
 func ProtectedPaths(cfg *config.Config) (dirs, files, open []string) {
 	data := cfg.DataDir
 	dirs = []string{filepath.Join(data, "run"), filepath.Join(data, "shell"), filepath.Join(data, "procs"),
-		filepath.Join(data, sxhhome.ShellSnapshotsDir), filepath.Join(data, sxhhome.SessionEnvDir)}
+		filepath.Join(data, sxhhome.ShellSnapshotsDir), filepath.Join(data, sxhhome.SessionEnvDir),
+		// The rm guard: a script there would run in place of rm
+		// (shellenv/rmguard.go, Claude Code 2.1.347).
+		filepath.Join(data, "rm-guard")}
 	if cfg.Runtime.Dir != "" && cfg.Runtime.Source != SourceExplicit {
 		dirs = append(dirs, cfg.Runtime.Dir)
 	}

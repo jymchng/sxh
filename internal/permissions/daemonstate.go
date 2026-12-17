@@ -5,6 +5,8 @@ import (
 	"io/fs"
 	"path/filepath"
 	"strings"
+
+	"github.com/sxh-io/sxh/internal/shellenv"
 )
 
 // DaemonState lists the daemon's own paths: the runtime directories that
@@ -84,6 +86,10 @@ func (st *DaemonState) Reason(p, root, home string) string {
 			// The directory itself counts: removing or replacing it
 			// takes the files with it.
 			if cand == dir || strings.HasPrefix(cand, dir+sep) {
+				if filepath.Base(dir) == shellenv.RmGuardDir {
+					// Claude Code 2.1.347's refusal, for its rm-guard folder.
+					return "sxh's file tools do not write to the rm-guard folder of the sxh home (~/.sxh), or through a link into it: a script there can run in place of rm. Write the file somewhere else."
+				}
 				return "this path is in, or leads into, the sxh daemon's folder " + dir +
 					". The daemon acts on the files there (its socket, shell snapshots and process records), so tools cannot write them. " +
 					"A person can check the daemon with `sxh daemon status`."

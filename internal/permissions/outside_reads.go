@@ -75,12 +75,6 @@ func blockedReadReason(q Query) string {
 	return fmt.Sprintf("%s is outside the working directories; the %s settings block reads outside the working directories (permissions.blockReadsOutsideWorkingDirectories). Ask the user to add the directory with /add-dir, or to remove that setting.", q.Path.Abs, by)
 }
 
-// blockedShellReadReason is the prompt reason of a command that names a
-// path outside the working directories while reads there are blocked.
-func blockedShellReadReason(why string) string {
-	return why + " The read block does not allow that without asking (permissions.blockReadsOutsideWorkingDirectories). Add the directory with /add-dir, or remove that setting."
-}
-
 // outsideReadsOptions are the grant options of the choice.
 func outsideReadsOptions() []GrantOption {
 	return []GrantOption{

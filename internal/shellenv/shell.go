@@ -136,6 +136,9 @@ type WrapOptions struct {
 	// CwdFile, when set, receives the shell's final working directory
 	// (pwd -P) when the shell exits.
 	CwdFile string
+	// PathFirst, when set, is put first on PATH after the exports: the
+	// rm guard's folder (rmguard.go).
+	PathFirst string
 }
 
 // Argv builds the argument vector that runs o.Command in the shell. The
@@ -168,6 +171,9 @@ func (s Shell) Argv(o WrapOptions) []string {
 			continue
 		}
 		b.WriteString("export " + k + "=" + quote(v) + "; ")
+	}
+	if o.PathFirst != "" {
+		b.WriteString("PATH=" + quote(o.PathFirst) + `"${PATH:+:$PATH}"; export PATH; `)
 	}
 	if o.CwdFile != "" {
 		redirect := ">|" // not stopped by noclobber
