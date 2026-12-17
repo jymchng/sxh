@@ -10,6 +10,7 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/domain/turn"
+	"github.com/sxh-io/sxh/internal/goals"
 	"github.com/sxh-io/sxh/internal/procs"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
@@ -267,6 +268,22 @@ func foldedItem(sessionID, turnID string, q *turn.Turn, delivered string, att *m
 	if len(images) > 0 {
 		content["images"] = images
 	}
+	if cond := q.Metadata[goals.MetaCondition]; isGoalStart(q) && delivered == DeliveryMidTurn && cond != "" {
+		// A goal set while a turn ran: the running turn takes its
+		// "Goal set: <condition>" as a message the user sent meanwhile
+		// (Claude Code 2.1.351, captures cc-2.1.351/r3-tui 21). The item
+		// keeps source and trigger for the transcript's row.
+		text := goals.GoalSetText(cond)
+		content["text"], content["source"], content["trigger"] = text, q.Metadata[turn.MetaSource], goalStartTrigger
+		raw, _ := json.Marshal(content)
+		item, err := conversation.New(sessionID, turnID, conversation.UserMessage, raw)
+		if err != nil {
+			return nil, providers.Message{}, err
+		}
+		msg := agent.MidTurnMessage(text)
+		msg.Blocks = append(pre, msg.Blocks...)
+		return item, msg, nil
+	}
 	notice := isTaskNotice(q) || isGoalStart(q)
 	if notice {
 		content["source"] = q.Metadata[turn.MetaSource]
@@ -284,7 +301,16 @@ func foldedItem(sessionID, turnID string, q *turn.Turn, delivered string, att *m
 		if isTaskNotice(q) && agent.IsTaskNotification(text) {
 			text = agent.TaskNotificationText(text)
 		}
-		blocks := append(append(pre, providers.TextBlock{Text: text}), imageBlocks(images)...)
+		blocks := append(pre, providers.TextBlock{Text: text})
+		if bs := q.InputBlocks(); len(bs) > 1 {
+			// A goal's first turn joining a starting turn: its blocks.
+			content["blocks"] = bs
+			blocks = pre
+			for _, b := range bs {
+				blocks = append(blocks, providers.TextBlock{Text: b})
+			}
+		}
+		blocks = append(blocks, imageBlocks(images)...)
 		if !notice {
 			for _, im := range images {
 				if im.Path != "" {

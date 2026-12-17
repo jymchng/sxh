@@ -29,6 +29,11 @@ type AmendGate interface {
 	CheckAmended(ctx context.Context, req CheckRequest) (bool, string, error)
 }
 
+// DataApprovalNote is the result data key of the note a person typed
+// with their "Yes" to the call's prompt (Claude Code's "Yes, <note>"):
+// the model gets it after the call's result.
+const DataApprovalNote = "approval_note"
+
 // CheckRequest identifies the execution a gate decision covers.
 type CheckRequest struct {
 	SessionID   string
@@ -252,6 +257,7 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 
 	autoAllowed := false // the auto mode classifier allowed the call
 	byPerson := false    // a person answered the call's prompt
+	approvalNote := ""   // the note they gave with their "Yes"
 	effects := def.Effects
 	if ce, ok := tool.(CallEffecter); ok {
 		effects = ce.CallEffects(c.Input)
@@ -300,6 +306,9 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 		}
 		autoAllowed = reason == AutoAllowReason
 		byPerson = strings.HasPrefix(reason, "decided by ")
+		if who, note, ok := strings.Cut(strings.TrimPrefix(reason, "decided by "), ": "); byPerson && ok && !strings.HasPrefix(who, "tool:") {
+			approvalNote = strings.TrimSpace(note)
+		}
 		if upd := held.get(); upd != nil {
 			// The approver replaced the input (updatedInput), written in
 			// the spelling of the tool the model called.
@@ -407,6 +416,9 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 	}
 	res.Data["tool"] = name
 	res.Data["duration_ms"] = res.Duration.Milliseconds()
+	if approvalNote != "" {
+		res.Data[DataApprovalNote] = approvalNote
+	}
 	if autoAllowed {
 		res.Data[DataAutoMode] = map[string]any{autoModeDecision: AutoModeAllowed}
 	}

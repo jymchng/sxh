@@ -10,6 +10,7 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/domain/turn"
 	"github.com/sxh-io/sxh/internal/events"
+	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/scheduler"
 	"github.com/sxh-io/sxh/internal/sxhhome"
 	"github.com/sxh-io/sxh/internal/tools"
@@ -222,7 +223,9 @@ func (s *Services) TurnInterrupt(ctx context.Context, sessionID, turnID string) 
 	if _, err := s.CancelWakeups(ctx, sessionID); err != nil {
 		s.log.Warn("scheduler: cancel wake-ups on interrupt", "session", sessionID, "err", err)
 	}
-	err = s.modsStop(ctx, sessionID, func() (err error) { tr, err = s.TurnCancel(ctx, sessionID, turnID); return err }) // mods: session.stop
+	// The user's stop: the loop records it as Claude Code does
+	// (agent.ErrUserInterrupt).
+	err = s.modsStop(ctx, sessionID, func() (err error) { tr, err = s.turnCancel(ctx, sessionID, turnID, agent.ErrUserInterrupt); return err }) // mods: session.stop
 	if err != nil {
 		return nil, err
 	}

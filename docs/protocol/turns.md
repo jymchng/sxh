@@ -19,10 +19,12 @@ Capability strings (`runtime.capabilities.features`):
 | `notice_mid_turn` | queued task notifications (process exit, monitor event/end, subagent completion) are taken at the next tool round too, unwrapped, with `source` on the item; queued ones start together as one turn (BG-29) |
 | `turn_send_now` | `turn.send_now`: the queued prompts go to the running turn at once (running shells and subagents move to the background, else the turn is interrupted); ephemeral `turn.send_now` |
 | `queue_batch_start` | queued user prompts still waiting when a turn starts join it as one turn (`delivered: "turn_start"`), as Claude Code's queue processor runs them |
-| `goal_mid_turn` | a goal set while a turn runs: its first prompt (`source: system`, `trigger: goal_start`) is taken by the running turn at its next tool round, unwrapped, and the goal is checked when that turn stops |
+| `goal_mid_turn` | a goal set while a turn runs: its `Goal set: <condition>` (`source: system`, `trigger: goal_start`) is taken by the running turn at its next tool round as a message from the user, and the goal is checked when that turn stops |
 | `send_now_held` | `turn.send_now {held: true}`: the client holds slash commands queued behind the turn, and send now pushes the turn to its end so that they run; a command turn submitted with `delivery: "mid_turn"` (a custom command or skill sent now) is delivered into the running turn and raised by send now |
 | `send_now_cut` | a turn that `turn.send_now` interrupted ends with `metadata.interrupted_by = "send_now"` and `interrupted_by` in `turn.cancelled` |
 | `cancel_drops_prompt` | `turn.cancel {restore_prompt: true}`: a user's turn cancelled before any output leaves the conversation; `session.rewound {reason: "cancelled_before_output"}` follows `turn.cancelled` (§9) |
+| `stop_records` | a user's stop (`turn.cancel`, `agent.cancel`) keeps the reply so far as an `assistant_message` and records `context {source: "interrupt"}`; a tool running then gets the refusal result (§9.1) |
+| `approval_notes` | the note given with a "Yes" to a tool call (`permission.approve {note}`) is a `context` item of source `approval_note` after the call's result; the model gets it after the result, clients show it as the user's prompt (§9.2) |
 | `tool_result_media` | `tool_result` items may carry `parts` (text, image and document blocks the model received), `read` (a `Read` summary) and `notebook` (a `NotebookEdit` summary) (§2, "Media and read summaries") |
 | `mention_attachments` | the files, folders, MCP resources and agents a prompt names with `@` are read into the turn; `user_message` items carry `attachments`, `mention_images`, `mention_notes` and `mentions` (§8.2) |
 | `image_input` | `turn.submit {input}` takes `{type: "image"}` blocks, inline or sent before with `input.image.upload`; the model gets them as image blocks of the user message (§8.1) |
@@ -177,7 +179,11 @@ to end: the running turn takes it at its next tool-round boundary.
   next tool round, and the goal is checked when that turn stops). The
   goal's first turn (`source: system`, metadata `trigger: goal_start`) is
   taken like a user prompt; its item carries `"source": "system",
-  "trigger": "goal_start"` and the model gets its text unwrapped. The goal
+  "trigger": "goal_start"` and the text `Goal set: <condition>`, which
+  the model gets wrapped as a message the user sent while it worked
+  (Claude Code 2.1.351; without the Stop hook note of a goal that starts
+  its own turn). Items of older sessions hold the older first prompt,
+  which the model gets unwrapped. The goal
   is then evaluated at the end of the running turn (the queued turn ended
   `CANCELLED`, so the goal service no longer waits for it). Clients show
   the item as the prompt `Goal set: <condition>`.
@@ -948,3 +954,35 @@ Without `restore_prompt`, or when one of the conditions fails, the
 cancelled turn keeps its items, as before. A client that does not put
 the prompt back (its input is not empty, or it has none: `-p`, the SDK)
 must not send the parameter: the prompt would be lost to the user.
+
+### 9.1 What a user's stop leaves (feature `stop_records`)
+
+A user's stop is `turn.cancel` (or `agent.cancel`) of a running turn.
+As in Claude Code 2.1.351 (captures cc-2.1.351/r3-tui), the turn's
+conversation keeps a record of it, which the next model request carries:
+
+- stopped while the model wrote its reply: what it wrote so far is
+  committed as an `assistant_message` (the id of the streamed item), then
+  `context {text: "[Request interrupted by user]\n", source: "interrupt"}`;
+- stopped while waiting for the model (after tool results, or before any
+  output): the same `context` item (dropped with the prompt under §9);
+- stopped while a tool ran, or before a call of the response ran: the
+  call's `tool_result` is Claude Code's refusal ("The user doesn't want to
+  proceed with this tool use. … STOP what you are doing and wait for the
+  user to tell you how to proceed.", `is_error`, `interrupted: true`), the
+  later calls of the response get the refused-sibling result, then
+  `context {text: "[Request interrupted by user for tool use]\n", source:
+  "interrupt"}`.
+
+The next prompt joins the interrupt record in one user message. Turns the
+daemon cancels for its own reasons (send now, a stopped parent, shutdown)
+record none of this.
+
+### 9.2 Notes given with a "Yes" (feature `approval_notes`)
+
+`permission.approve {approval_id, note}` (the terminal UI's Tab on
+"Yes") runs the call, then commits `context {text: <note>, source:
+"approval_note"}` after its result. The model gets the note as a text
+block after the `tool_result`, in the same user message (Claude Code
+2.1.351: `[tool_result, {type: "text", text: "<note>"}]`); clients draw it
+as the user's prompt (`❯ <note>`; linear mode `you: <note>`).

@@ -111,6 +111,12 @@ func (m *GoalsModule) onTurnEnd(ctx context.Context, env events.Envelope) {
 	if err != nil {
 		return // no goal: nothing to do
 	}
+	if !env.OccurredAt.IsZero() && env.OccurredAt.Before(g.SetAt) {
+		// The turn ended before the goal was set; its end event merely
+		// arrived late. Claude Code's goal is a Stop hook registered by
+		// /goal: a turn that had already stopped is never checked.
+		return
+	}
 	end := goals.TurnEnd{
 		SessionID: env.SessionID, TurnID: p.TurnID, Error: p.Error,
 		Failed: env.Type == event.TurnFailed, Cancelled: env.Type == event.TurnCancelled,

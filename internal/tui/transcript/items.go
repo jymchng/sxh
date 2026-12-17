@@ -2,6 +2,7 @@ package transcript
 
 import (
 	"encoding/json"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -26,6 +27,7 @@ func init() {
 	RegisterItemRenderer(state.ItemAPISystem, func(*state.Item, RenderCtx) []string { return nil })
 	RegisterItemOverride(ItemContext, hideModelOnlyContext)
 	RegisterItemOverride(ItemContext, renderRecalled)
+	RegisterItemOverride(ItemContext, renderApprovalNote)
 }
 
 // recalledPathRE finds the header of each memory of a recall item.
@@ -35,6 +37,20 @@ var recalledPathRE = regexp.MustCompile(`(?m)^Memory: (.+):$`)
 // item of source "relevant_memories"), as Claude Code shows its
 // relevant_memories attachment: "Recalled N memories", the count in
 // bold, and in the detailed transcript the files below.
+// renderApprovalNote draws the note a person gave with their "Yes" to a
+// tool call as their prompt ("❯ and be careful"), as Claude Code 2.1.351
+// does (live 2026-12-17, captures cc-2.1.351/r3-tui).
+func renderApprovalNote(it *state.Item, c RenderCtx) ([]string, bool) {
+	var v struct {
+		Text   string `json:"text"`
+		Source string `json:"source"`
+	}
+	if json.Unmarshal(it.Content, &v) != nil || v.Source != "approval_note" {
+		return nil, false
+	}
+	return UserPrompt(v.Text, c.W, c.O, UserPromptStyle{Glyph: true}), true
+}
+
 func renderRecalled(it *state.Item, c RenderCtx) ([]string, bool) {
 	var v struct {
 		Text   string `json:"text"`
@@ -175,7 +191,29 @@ func renderUser(it *state.Item, c RenderCtx) []string {
 		head := sline{tokSpan(o.Theme, theme.Subtle, o.Glyphs.Message+" from "+term.Sanitize(by, term.Inline))}
 		rows = append(fitLines([]sline{head}, c.W), rows...)
 	}
+	rows = append(rows, imageRows(it, c)...)
 	return append(rows, mentionRows(it, c)...)
+}
+
+// imageRows are the rows Claude Code 2.1.351 shows right under a prompt
+// sent with images (live, captures cc-2.1.351/r3-tui): one
+// "  ⎿  [Image #N]" row per image, the connector dim and the chip in
+// the text colour, a link to the file the image was saved to.
+func imageRows(it *state.Item, c RenderCtx) []string {
+	images := it.PromptImages()
+	if len(images) == 0 {
+		return nil
+	}
+	th := c.O.withDefaults().Theme
+	var lines []sline
+	for _, im := range images {
+		chip := span{text: "[Image #" + strconv.Itoa(im.N) + "]", sp: th.Spec(theme.Text)}
+		if c.O.Hyperlinks && strings.HasPrefix(im.Path, "/") {
+			chip.link = linkTarget((&url.URL{Scheme: "file", Path: im.Path}).String())
+		}
+		lines = append(lines, sline{chip}.prefixed(connector(c)...))
+	}
+	return fitLines(lines, c.W)
 }
 
 // mentionRows are the rows Claude Code 2.1.339 shows right under a prompt

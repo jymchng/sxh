@@ -52,6 +52,9 @@ func (msgFinishTurn) Type() string { return "session/finish-turn" }
 
 type msgCancelTurn struct {
 	TurnID string
+	// Cause is the running execution's cancel cause (nil: none), e.g.
+	// agent.ErrUserInterrupt for the user's stop.
+	Cause error
 }
 
 func (msgCancelTurn) Type() string { return "session/cancel-turn" }
@@ -607,7 +610,7 @@ func (a *sessionActor) cancelTurn(ctx context.Context, m msgCancelTurn) error {
 		// The commands "Send now" moved to the background during this
 		// turn end with it (Claude Code 2.1.345).
 		a.svc.stopSendNowMoved(ctx, tr.ID)
-		if !a.svc.workers.Cancel(tr.ID) {
+		if !a.svc.workers.CancelCause(tr.ID, m.Cause) {
 			return a.finishTurn(ctx, msgFinishTurn{TurnID: tr.ID, Status: turn.Cancelled, Err: "cancelled"})
 		}
 	}

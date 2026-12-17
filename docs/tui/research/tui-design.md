@@ -1680,7 +1680,7 @@ Claude Code's equivalent forces the classic renderer and prints its activation r
 
 - **Append-only.** Each line is written once. No cursor addressing, no `\r` rewrites, no alt
   screen, no mouse, no spinner.
-- **Labels.** Each item starts with a plain label: `you:`, `assistant:` (Claude Code: `claude:`),
+- **Labels.** Each item starts with a plain label: `you:`, `claude:` (as Claude Code),
   `thinking:`, `tool:`, `tool error:`, `error:`, `warning:`, `Permission Required:`.
   Tool rows read `tool: Bash(python -m pytest -q) → 24 passed in 0.31s` [I format].
 - **Streaming** is buffered to whole sentences or lines. At most one line is written per

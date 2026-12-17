@@ -1,0 +1,28 @@
+Claude Code 2.1.351, /goal while idle: the user message of the turn it starts
+(after the attribution reminder block), one text block each:
+
+[1] "<command-name>/goal</command-name>\n            <command-message>goal</command-message>\n            <command-args>the file done.txt exists</command-args>\n"
+[2] "<local-command-stdout>Goal set: the file done.txt exists</local-command-stdout>\n"
+[3] "A session-scoped Stop hook is now active with condition: \"the file done.txt exists\". Briefly acknowledge the goal, then immediately start (or continue) working toward it — treat the condition itself as your directive and do not pause to ask the user what to do. The hook will block stopping until the condition holds. It auto-clears once the condition is met — do not tell the user to run `/goal clear` after success; that's only for clearing a goal early."
+
+The screen: "❯ /goal the file done.txt exists", "  ⎿  Goal set: the file done.txt exists".
+The goal check is a Stop hook; the stub's non-JSON answer gave
+"∷ Ran 1 stop hook (ctrl+o to expand) / ⎿ Stop hook failed / JSON validation failed"
+and "∷ Goal still active · the goal check could not complete · retrying in 1 min (1/3) · send a message to retry now"
+above "✻ Churned for 0s".
+
+/goal typed while a Bash call runs (sleep 6): the running turn takes the
+queued prompt "Goal set: the file mid.txt exists" after the tool result, as
+a message the user sent meanwhile:
+
+"The user sent a new message while you were working:\nGoal set: the file mid.txt exists\n\nThis is how Claude Code surfaces messages the user sends mid-turn — within the running turn, often alongside the next tool result, rather than as a separate conversation turn. Address the message above as you continue this turn."
+
+(no Stop hook note); the screen shows "❯ Goal set: the file mid.txt exists".
+
+sxh before: one block "Work toward this goal and stop when it is met: <condition>\n(The goal
+was set with /goal. After each turn an evaluator checks the condition; while
+it is not met you will be asked to continue.)", in both cases (mid-turn as its
+own text, not as a message from the user). sxh after: the same blocks and
+mid-turn message as Claude Code ("sxh" for "Claude Code" in the mid-turn
+frame); the retry row is "∷ Goal still active …" above the summary row (was
+under it, without the glyph).

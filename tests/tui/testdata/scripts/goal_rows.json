@@ -19,7 +19,7 @@
     },
     {
       "name": "goal-work",
-      "match": "^Work toward this goal",
+      "match": "A session-scoped Stop hook is now active with condition:",
       "steps": [
         {"text": ["Goal-work-first-marker."], "usage": {"input": 800, "output": 150}}
       ],

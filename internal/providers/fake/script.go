@@ -64,7 +64,9 @@ type ScriptStep struct {
 	// the next unguarded (default) step forms ONE position, and the first
 	// guard matching the previous tool results wins. Special values:
 	// "denied" (a result contains "denied") and "is_error" (a result is an
-	// error); anything else is a regexp over each result's content.
+	// error); "note:<regexp>" matches a text block that follows the
+	// results in their message (a note given with a "Yes"); anything else
+	// is a regexp over each result's content.
 	MatchToolResult string `json:"match_tool_result,omitempty"`
 
 	Reasoning []string `json:"reasoning,omitempty"` // EventReasoningDelta chunks (first)
@@ -132,6 +134,9 @@ type Expect struct {
 	// conversation so far.
 	ConversationContains    string `json:"conversation_contains,omitempty"`
 	ConversationNotContains string `json:"conversation_not_contains,omitempty"`
+	// ConversationContainsAll: every one of these texts is in the
+	// conversation.
+	ConversationContainsAll []string `json:"conversation_contains_all,omitempty"`
 }
 
 var errorKinds = map[string]providers.ErrorKind{
@@ -316,6 +321,13 @@ func compileGuard(p string) (guard, error) {
 	case "denied", "is_error":
 		return guard{special: p}, nil
 	}
+	if n, ok := strings.CutPrefix(p, "note:"); ok {
+		re, err := regexp.Compile(n)
+		if err != nil {
+			return guard{}, err
+		}
+		return guard{special: "note", re: re}, nil
+	}
 	re, err := regexp.Compile(p)
 	if err != nil {
 		return guard{}, err
@@ -385,6 +397,12 @@ func (g guard) matches(m *providers.Message) bool {
 		return false
 	}
 	for _, b := range m.Blocks {
+		if g.special == "note" {
+			if tb, ok := b.(providers.TextBlock); ok && g.re.MatchString(tb.Text) {
+				return true
+			}
+			continue
+		}
 		tr, ok := b.(providers.ToolResultBlock)
 		if !ok {
 			continue
@@ -435,7 +453,7 @@ func (e *Expect) check(req providers.Request, sel selection) string {
 	if e.LastUserContains != "" && !strings.Contains(sel.input, e.LastUserContains) {
 		return fmt.Sprintf("turn input %q does not contain %q", sel.input, e.LastUserContains)
 	}
-	if e.ConversationContains != "" || e.ConversationNotContains != "" {
+	if e.ConversationContains != "" || e.ConversationNotContains != "" || len(e.ConversationContainsAll) > 0 {
 		var conv strings.Builder
 		for _, m := range req.Messages {
 			if m.Role == providers.RoleUser || m.Role == providers.RoleAssistant {
@@ -448,6 +466,11 @@ func (e *Expect) check(req providers.Request, sel selection) string {
 		}
 		if e.ConversationNotContains != "" && strings.Contains(conv.String(), e.ConversationNotContains) {
 			return fmt.Sprintf("the conversation contains %q", e.ConversationNotContains)
+		}
+		for _, want := range e.ConversationContainsAll {
+			if !strings.Contains(conv.String(), want) {
+				return fmt.Sprintf("the conversation does not contain %q", want)
+			}
 		}
 	}
 	return ""
@@ -500,7 +523,7 @@ func analyze(req providers.Request, defModel string) selection {
 func turnText(m providers.Message) string {
 	var typed []string
 	for _, b := range m.Blocks {
-		if t, ok := b.(providers.TextBlock); ok && !strings.HasPrefix(t.Text, "<system-reminder>") && t.Text != interruptedForToolUse {
+		if t, ok := b.(providers.TextBlock); ok && !strings.HasPrefix(t.Text, "<system-reminder>") && t.Text != interruptedForToolUse && t.Text != interruptedByUser {
 			typed = append(typed, t.Text)
 		}
 	}
@@ -515,7 +538,7 @@ func turnText(m providers.Message) string {
 // ended the turn.
 func holdsPrompt(m providers.Message) bool {
 	for _, b := range m.Blocks {
-		if t, ok := b.(providers.TextBlock); ok && (strings.HasPrefix(t.Text, "<fork-boilerplate>") || t.Text == interruptedForToolUse) {
+		if t, ok := b.(providers.TextBlock); ok && (strings.HasPrefix(t.Text, "<fork-boilerplate>") || t.Text == interruptedForToolUse || t.Text == interruptedByUser) {
 			return true
 		}
 	}
@@ -524,6 +547,9 @@ func holdsPrompt(m providers.Message) bool {
 
 // interruptedForToolUse is tools.InterruptedForToolUse.
 const interruptedForToolUse = "[Request interrupted by user for tool use]\n"
+
+// interruptedByUser is tools.InterruptedByUser.
+const interruptedByUser = "[Request interrupted by user]\n"
 
 func hasText(m providers.Message) bool {
 	for _, b := range m.Blocks {

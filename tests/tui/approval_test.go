@@ -248,6 +248,42 @@ func TestToolApprovalDenyWithNote(t *testing.T) {
 	})
 }
 
+// PERM-05 ("Yes" with a note): Tab on "Yes" takes a note, the call runs,
+// and the note reaches the model after the call's result (the script's
+// "note:" guard matches it there) and shows as the user's prompt, as in
+// Claude Code 2.1.351 (captures cc-2.1.351/r3-tui 05-07: "❯ and be
+// careful").
+func TestToolApprovalAllowWithNote(t *testing.T) {
+	atSizes(t, []size{normal, small}, func(t *testing.T, sz size) {
+		f := newFixture(t)
+		term := f.start(sz)
+		askDeny(t, term)
+		id := f.sessionID()
+		f.pendingApproval(id)
+
+		// "Yes" is selected: Tab opens the note field on it.
+		term.Send(harness.KeyTab)
+		term.WaitFor(regexp.MustCompile(`Yes, `))
+		term.Type("yes-note-marker")
+		term.WaitFor("yes-note-marker")
+		term.Checkpoint("note-typed")
+		term.Send(harness.KeyEnter)
+
+		term.WaitFlat("Yes-note-follow-up-marker.")
+		s := waitIdle(term)
+		term.Checkpoint("approved-with-note")
+		row := s.Row("❯ yes-note-marker")
+		if row < 0 || row >= s.Row("Yes-note-follow-up-marker") {
+			t.Errorf("the note is not a prompt row between the call and the reply:\n%s", s.Framed())
+		}
+		f.waitApprovalState(id, "APPROVED")
+		eventually(t, "the turn to complete", func() bool {
+			st := f.turnStatuses(id)
+			return len(st) == 1 && st[0] == "COMPLETED"
+		})
+	})
+}
+
 // Scenario 14: two TUIs on one session; the approval is decided by the
 // other client.
 func TestTwoClientsApprovalDecidedByOther(t *testing.T) {

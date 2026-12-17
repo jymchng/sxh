@@ -299,6 +299,14 @@ func rowFor(it *conversation.Item, parent *string, rc rowContext) Row {
 			row.Message = &Message{Role: "user", Content: []map[string]any{{"type": "text", "text": str("text")}}}
 			break
 		}
+		if src == agent.ContextSourceApprovalNote {
+			// The note given with a "Yes": the user's words after the
+			// call's result (Claude Code keeps it as a text block of the
+			// tool_result row).
+			row.Type = "user"
+			row.Message = &Message{Role: "user", Content: []map[string]any{{"type": "text", "text": str("text")}}}
+			break
+		}
 		if src != contextSourceInterrupt {
 			row.Type = "attachment"
 			att := map[string]any{"type": string(it.Type)}

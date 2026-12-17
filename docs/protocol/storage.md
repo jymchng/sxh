@@ -98,7 +98,8 @@ item has:
 | `reasoning` | `type: "assistant"`, `message.content: [{type: "thinking", thinking}]` |
 | `tool_call` | `type: "assistant"`, `message.content: [{type: "tool_use", id, name, input}]` |
 | `tool_result` | `type: "user"`, `message.content: [{type: "tool_result", tool_use_id, content, is_error}]`, `toolUseResult` |
-| `context` with `source: "interrupt"` | `type: "user"`, `rowSource: "harness"`, content `[{type: "text", text: "[Request interrupted by user for tool use]"}]` (the row Claude Code writes after a rejected call) |
+| `context` with `source: "interrupt"` | `type: "user"`, `rowSource: "harness"`, content `[{type: "text", text}]`: "[Request interrupted by user for tool use]" (the row Claude Code writes after a rejected call or a stop while a tool ran) or "[Request interrupted by user]" (after a stop while the model answered) |
+| `context` with `source: "approval_note"` | `type: "user"`, content `[{type: "text", text: <the note>}]` (the note given with a "Yes"; Claude Code keeps it as a text block of the tool_result row) |
 | `system` | `type: "system"`, `subtype: "informational"`, `level: "info"`, `content` |
 | `user_shell` | `type: "user"`, content `<bash-input>…</bash-input>` and `<bash-stdout>…</bash-stdout>` |
 | `compaction` | a `type: "system"`, `subtype: "compact_boundary"` row (`parentUuid: null`, `logicalParentUuid` the row before, `content: "Conversation compacted"`, `compactMetadata: {trigger: "manual" \| "auto", preTokens, postTokens, preservedSegment?: {headUuid, anchorUuid, tailUuid}}`), then under it `type: "user"`, `isCompactSummary: true`, `isVisibleInTranscriptOnly: true`, content the summary |

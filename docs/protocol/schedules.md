@@ -290,9 +290,17 @@ the calls as `CronCreate(<cron>: <prompt>)` with `⎿ Scheduled <id>
 
 - `session.goal.set` stores the goal (replacing an existing one) and
   **starts a turn at once** (`turn_id` in the result; queued if the
-  session is busy) with the input `Work toward this goal and stop when
-  it is met: <condition> …`, `source: "system"`, `metadata.trigger:
-  "goal_start"`. Conditions are 1 … 4000 bytes.
+  session is busy), `source: "system"`, `metadata.trigger:
+  "goal_start"`, `metadata.goal_condition: <condition>`. Its input is
+  Claude Code 2.1.351's, three text blocks in one user message
+  (`metadata.input_blocks`): the command
+  `<command-name>/goal</command-name>\n            <command-message>goal</command-message>\n            <command-args><condition></command-args>\n`,
+  its output `<local-command-stdout>Goal set: <condition></local-command-stdout>\n`,
+  and the note `A session-scoped Stop hook is now active with condition:
+  "<condition>". Briefly acknowledge the goal, then immediately start (or
+  continue) working toward it — …`. Sessions written before 2026-12-17
+  hold the older input `Work toward this goal and stop when it is met:
+  <condition> …`. Conditions are 1 … 4000 bytes.
 
 ### Evaluation loop
 
