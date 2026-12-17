@@ -190,6 +190,10 @@ type ModelUsage struct {
 	CostBasis string `json:"cost_basis"`
 	// Multiplier is the model's configured price multiplier (nil: 1).
 	Multiplier *float64 `json:"multiplier,omitempty"`
+	// DefaultMaxTokens is the model's default output limit, the
+	// max_tokens its calls send without CLAUDE_CODE_MAX_OUTPUT_TOKENS
+	// (feature usage_default_max_tokens; 0 from an older daemon).
+	DefaultMaxTokens int `json:"default_max_tokens,omitempty"`
 }
 
 // TurnUsage is one turn's aggregate.

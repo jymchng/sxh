@@ -15,6 +15,7 @@ import (
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/domain/session"
+	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/internal/testutil/daemontest"
 	"github.com/sxh-io/sxh/pkg/client"
@@ -638,6 +639,27 @@ func TestSessionUsageIncludesChildren(t *testing.T) {
 	}
 }
 
+// Claude Code 2.1.351 (parity harness, 2026-12-17): each by_model row
+// states the model's default output limit (default_max_tokens, feature
+// usage_default_max_tokens), which print mode reports as modelUsage
+// maxOutputTokens: Claude Code's table for Claude models, else the
+// assumed 32000.
+func TestSessionUsageDefaultMaxTokens(t *testing.T) {
+	e := start(t, nil)
+	ctx := context.Background()
+	e.d.Fake().SetScript(&fake.Script{Fallback: &fake.Rule{Steps: []fake.ScriptStep{
+		{Text: []string{"ok"}, Usage: &fake.UsageSpec{Input: 7, Output: 3}},
+	}, Then: "repeat_last"}})
+	e.runTurn(t, "hello", client.SubmitOptions{})
+	su, err := e.c.SessionUsage(ctx, e.sid, false)
+	if err != nil || len(su.ByModel) != 1 {
+		t.Fatalf("usage = %+v (%v)", su, err)
+	}
+	if got, want := su.ByModel[0].DefaultMaxTokens, providers.ModelOutputLimit(su.ByModel[0].Model, 0).Default; got != want || got == 0 {
+		t.Fatalf("default_max_tokens of %s = %d, want %d", su.ByModel[0].Model, got, want)
+	}
+}
+
 func TestCapabilitiesAdvertised(t *testing.T) {
 	e := start(t, nil)
 	var caps struct {
@@ -650,7 +672,7 @@ func TestCapabilitiesAdvertised(t *testing.T) {
 	for _, f := range caps.Features {
 		have[f] = true
 	}
-	for _, f := range []string{"model_list", "model_switch", "effort", "usage", "cost", "model_fallback", "model_refresh", "model_ref"} {
+	for _, f := range []string{"model_list", "model_switch", "effort", "usage", "cost", "model_fallback", "model_refresh", "model_ref", "usage_default_max_tokens"} {
 		if !have[f] {
 			t.Fatalf("feature %s missing from %v", f, caps.Features)
 		}

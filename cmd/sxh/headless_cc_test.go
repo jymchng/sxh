@@ -497,3 +497,22 @@ func TestResultToolCalls351(t *testing.T) {
 		t.Fatalf("tool_calls = %s, want %s", b, want)
 	}
 }
+
+// Claude Code 2.1.351 (parity harness, model/opus-4-6.json,
+// 2026-12-17): modelUsage maxOutputTokens is the model's default output
+// limit, which session.usage states per row (default_max_tokens); the
+// limit model.list knows is only the fallback of an older daemon.
+func TestModelUsageDefaultMaxTokens(t *testing.T) {
+	row := client.ModelUsage{Provider: "anthropic", Model: "claude-opus-4-6", DefaultMaxTokens: 64000,
+		UsageTotals: client.UsageTotals{Input: 100, Output: 10, Requests: 1}}
+	facts := map[string]modelFact{"anthropic/claude-opus-4-6": {maxOutput: 128000}}
+	mu := modelUsageSince(&client.SessionUsage{ByModel: []client.ModelUsage{row}}, nil, facts)
+	if got := mu["claude-opus-4-6"].MaxOutputTokens; got != 64000 {
+		t.Errorf("maxOutputTokens %d, want 64000", got)
+	}
+	row.DefaultMaxTokens = 0
+	mu = modelUsageSince(&client.SessionUsage{ByModel: []client.ModelUsage{row}}, nil, facts)
+	if got := mu["claude-opus-4-6"].MaxOutputTokens; got != 128000 {
+		t.Errorf("older daemon: maxOutputTokens %d, want 128000", got)
+	}
+}

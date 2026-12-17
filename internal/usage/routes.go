@@ -23,7 +23,7 @@ import (
 // Capability strings advertised in runtime.capabilities.features.
 var Features = []string{"model_list", "model_switch", "effort", "usage", "cost", "model_fallback", "model_default_effort", "effort_source",
 	"provider_base_url", "cost_basis", "usage_stats", "model_refresh", "model_ref", "model_picker", "prompt_cache", "api_key_fingerprint",
-	"api_system_items", "fast_mode", "prompt_cache_state", "rate_limits", "usage_attribution", "usage_web_search"}
+	"api_system_items", "fast_mode", "prompt_cache_state", "rate_limits", "usage_attribution", "usage_web_search", "usage_default_max_tokens"}
 
 // controllerRole is the role of the session-changing methods.
 const controllerRole = attachment.Controller
@@ -97,6 +97,7 @@ func routes(s *server.Server) []server.RouteSpec {
 			if err != nil {
 				return nil, server.MapError(err)
 			}
+			m.fillDefaultMaxTokens(ctx, res.ByModel)
 			res.PromptCache = m.PromptCache(p.SessionID)
 			prov, _ := m.app.ModelSelection(sess)
 			res.RateLimits = RateLimitWindows(m.defaultProvider(prov))

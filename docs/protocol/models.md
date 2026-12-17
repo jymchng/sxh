@@ -35,6 +35,7 @@ free. Line counts exist only for edits whose delta is derivable.
 | `cost_basis` | `by_model[].cost_basis` / `multiplier` in `session.usage` and `runtime.usage`; `pricing.multiplier` in `model.list` |
 | `prompt_cache_state` | `prompt_cache` in `usage.recorded` and `session.usage`: the conversation's prompt-cache state (below, "Prompt cache state") |
 | `rate_limits` | `rate_limits` in `usage.recorded`, `session.usage` and `runtime.usage`: the windows the providers report in their rate-limit headers |
+| `usage_default_max_tokens` | `by_model[].default_max_tokens` in `session.usage`: the model's default output limit |
 | `usage_attribution` | `runtime.usage {attribution: true, session_id?}` returns `attribution`: what contributed to the usage, by behaviour, skill, agent type, plugin, MCP server and schedule |
 
 `usage_events` (core) only says that `usage.recorded` is emitted.
@@ -289,6 +290,14 @@ table), `partial` (some requests were recorded while the model had no
 price) or `unpriced` (none: `cost_micro_usd` is omitted, never 0), and
 `multiplier` is the model's configured price multiplier when one applies
 (omitted when 1). The same rows appear in `runtime.usage`.
+
+In `session.usage` each `by_model[]` row also has `default_max_tokens`
+(feature `usage_default_max_tokens`): the model's default output limit,
+the `max_tokens` its calls send when `CLAUDE_CODE_MAX_OUTPUT_TOKENS` is
+unset (Claude Code's table for Claude models, cut to the limit the
+provider states; 32000 for a model nothing describes). It is what
+Claude Code 2.1.351 reports as `modelUsage[m].maxOutputTokens` in print
+mode, whatever the variable says.
 
 - `wall_ms` is the sum of the session's own turn wall times (start to
   completion; a running turn counts up to now).

@@ -229,6 +229,11 @@ type ModelUsage struct {
 	// Multiplier is the configured price multiplier of the model now,
 	// omitted when none applies (1).
 	Multiplier *float64 `json:"multiplier,omitempty"`
+	// DefaultMaxTokens is the model's default output limit, the
+	// max_tokens its calls send when CLAUDE_CODE_MAX_OUTPUT_TOKENS is
+	// unset (Claude Code's modelUsage maxOutputTokens; feature
+	// usage_default_max_tokens).
+	DefaultMaxTokens int `json:"default_max_tokens,omitempty"`
 }
 
 // TurnUsage is one turn's aggregate.
