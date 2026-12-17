@@ -59,6 +59,11 @@ type rowCaches struct {
 	// writes per table.
 	lists       map[string]map[string]any
 	listWriters map[string]int
+	// attGen is the generation of the attachments lists: bumped by the
+	// writes of that table alone, which change nothing a call scope
+	// derives (RowsGen), so they neither move gen nor keep the other
+	// caches from storing a read (PERF-DMN-20).
+	attGen uint64
 
 	// histGen counts changes of conversation items other than appends
 	// (rewind, unrewind, content rewrites, deleted or copied sessions),
@@ -199,13 +204,22 @@ const (
 
 // tablesWrite marks a write of whole tables (their cached lists).
 func tablesWrite(r Runner, tables ...string) func() {
+	bump := func(c *rowCaches) {
+		for _, t := range tables {
+			if t == tableAttachments {
+				c.attGen++
+			} else {
+				c.gen++
+			}
+		}
+	}
 	return writing(r, func(c *rowCaches) {
 		c.mu.Lock()
 		for _, t := range tables {
 			c.listWriters[t]++
 			delete(c.lists, t)
 		}
-		c.gen++
+		bump(c)
 		c.mu.Unlock()
 	}, func(c *rowCaches) {
 		c.mu.Lock()
@@ -215,9 +229,17 @@ func tablesWrite(r Runner, tables ...string) func() {
 			}
 			delete(c.lists, t)
 		}
-		c.gen++
+		bump(c)
 		c.mu.Unlock()
 	})
+}
+
+// listGen is the generation a cached list of table is checked against.
+func (c *rowCaches) listGen(table string) uint64 {
+	if table == tableAttachments {
+		return c.attGen
+	}
+	return c.gen
 }
 
 // maxCachedListRows and maxCachedLists bound the list cache: a list
@@ -238,7 +260,7 @@ func cachedList(r Runner, table, key string) (c *rowCaches, v any, gen uint64, o
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	v, ok = c.lists[table][key]
-	return c, v, c.gen, ok
+	return c, v, c.listGen(table), ok
 }
 
 // storeList keeps v for key in table, unless the table was written since
@@ -249,7 +271,7 @@ func (c *rowCaches) storeList(table, key string, rows int, v any, gen uint64) {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.gen != gen || c.listWriters[table] > 0 {
+	if c.listGen(table) != gen || c.listWriters[table] > 0 {
 		return
 	}
 	m := c.lists[table]
@@ -336,6 +358,7 @@ func (c *rowCaches) forget() {
 	c.hist = map[string]*histEntry{}
 	c.histGen++
 	c.gen++
+	c.attGen++
 	c.mu.Unlock()
 }
 

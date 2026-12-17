@@ -2,6 +2,7 @@ package sqlguard
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -96,10 +97,17 @@ func openLaunch(t *testing.T, c *client.Client, ws string, n int) {
 
 // settle waits until the event listeners have run for every event the
 // counted work committed (they read and write too: the home store
-// mirror, the hooks), so that the count holds the whole of the launch's
-// work and none of it falls out of the window.
+// mirror, the hooks) and the outbox marker has marked them all, so that
+// the count holds the whole of the launch's work, none of it falls out
+// of the window and no marker round straddles its ends. The outbox is
+// read through a connection of its own, which the observer does not see.
 func settle(t *testing.T, d *daemontest.Daemon, cnt *sqlCounter, delivered0 int64) {
 	t.Helper()
+	side, err := sql.Open("sqlite", "file:"+d.App.DB().Path()+"?mode=ro")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer side.Close()
 	deadline := time.Now().Add(60 * time.Second)
 	for {
 		cnt.mu.Lock()
@@ -111,20 +119,29 @@ func settle(t *testing.T, d *daemontest.Daemon, cnt *sqlCounter, delivered0 int6
 		}
 		cnt.mu.Unlock()
 		delivered, pending := d.App.ListenerCounts()
+		unmarked := -1
 		if delivered-delivered0 >= int64(evs) && pending == 0 {
-			return
+			if err := side.QueryRow(`SELECT COUNT(*) FROM outbox`).Scan(&unmarked); err != nil {
+				t.Fatal(err)
+			}
+			if unmarked == 0 {
+				return
+			}
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("the listeners did not run: %d of %d events delivered, %d calls pending", delivered-delivered0, evs, pending)
+			t.Fatalf("the launch did not settle: %d of %d events delivered, %d listener calls pending, %d outbox entries", delivered-delivered0,
+				evs, pending, unmarked)
 		}
 		time.Sleep(time.Millisecond)
 	}
 }
 
 // launchCount is the database work of one launch: every statement and
-// write transaction from the open until its listeners ended, but the
-// outbox dispatcher's (its marker's rounds follow the time and its
-// discovery is a periodic fallback: PERF-GUARD-02 bounds them apart).
+// write transaction from the open until its listeners ended, but those
+// of the loops that follow the time, not the launch (PERF-GUARD-02
+// bounds them apart): the outbox dispatcher's marker rounds and
+// discovery, the scheduler's tick (its first after the start, and then
+// hourly, prunes ended schedules).
 type launchCount struct {
 	// stmts: the statements but the session-row reads, which are
 	// counted apart (sessionReads): the row cache answers a read unless
@@ -141,21 +158,29 @@ func countLaunch(t *testing.T, d *daemontest.Daemon, c *client.Client, cnt *sqlC
 	openLaunch(t, c, ws, n)
 	settle(t, d, cnt, delivered0)
 	got, list := cnt.stop()
-	stmts := got.stmts
+	stmts, begins := got.stmts, got.begins
 	var kept []string
 	for _, line := range strings.Split(strings.TrimRight(list, "\n"), "\n") {
 		f := strings.Fields(line)
 		if len(f) < 2 {
 			continue
 		}
-		if strings.Contains(line, "SELECT o.session_id, MAX(e.sequence)") { // Dispatcher.discover
-			k, _ := strconv.Atoi(f[0])
+		k, _ := strconv.Atoi(f[0])
+		switch {
+		case strings.Contains(line, "SELECT o.session_id, MAX(e.sequence)"): // Dispatcher.discover
 			stmts -= k
+			continue
+		case strings.Contains(line, "SELECT MIN(CASE WHEN enabled=1 THEN next_run_at END)"): // scheduler tick (Due)
+			stmts -= k
+			continue
+		case strings.Contains(line, "DELETE FROM schedules WHERE end_reason<>''"): // scheduler tick (PruneEnded), its own transaction
+			stmts -= k
+			begins -= k
 			continue
 		}
 		kept = append(kept, line)
 	}
-	return launchCount{stmts: stmts - got.session, sessionReads: got.session, begins: got.begins, events: got.events,
+	return launchCount{stmts: stmts - got.session, sessionReads: got.session, begins: begins, events: got.events,
 		list: strings.Join(kept, "\n")}
 }
 
