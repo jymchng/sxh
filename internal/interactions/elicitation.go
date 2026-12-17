@@ -59,7 +59,16 @@ type ElicitationPayload struct {
 	ElicitationID string `json:"elicitation_id,omitempty"`
 	// Tool is the MCP tool whose call the request belongs to (display).
 	Tool string `json:"tool,omitempty"`
+	// Purpose "sign_in" marks sxh's own url-mode request to sign in to
+	// the server a tool call needs (Claude Code 2.1.349's "Sign in to"
+	// prompt, D349-03): URL is the server's sign-in page, the clients
+	// that know the purpose draw Claude Code's prompt, the others the
+	// usual url request. It is never a server's request.
+	Purpose string `json:"purpose,omitempty"`
 }
+
+// PurposeSignIn is the Purpose of a sign-in request.
+const PurposeSignIn = "sign_in"
 
 // FieldSchema is one property of a requested schema.
 type FieldSchema struct {
@@ -184,6 +193,9 @@ func (p ElicitationPayload) Validate() error {
 	}
 	if strings.TrimSpace(p.Message) == "" || len(p.Message) > maxElicitMessage {
 		return fmt.Errorf("%w: elicitation message is empty or longer than %d bytes", ErrInvalid, maxElicitMessage)
+	}
+	if p.Purpose != "" && (p.Purpose != PurposeSignIn || p.Mode != "url") {
+		return fmt.Errorf("%w: elicitation purpose %q is not supported (sign_in, in url mode)", ErrInvalid, p.Purpose)
 	}
 	switch p.Mode {
 	case "", "form":

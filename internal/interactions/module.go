@@ -502,6 +502,8 @@ type ElicitRequest struct {
 	// Mode "url" asks the user to open URL (ElicitationID names the
 	// request in the server's completion notification).
 	Mode, URL, ElicitationID string
+	// Purpose: PurposeSignIn for sxh's sign-in request (url mode).
+	Purpose string
 }
 
 // Elicit raises an elicitation interaction and waits for its outcome. It
@@ -521,6 +523,7 @@ func (m *Module) Elicit(ctx context.Context, req ElicitRequest) (map[string]any,
 	payload := ElicitationPayload{Server: req.Server, Message: req.Message, RequestedSchema: req.RequestedSchema, Mode: "form", Tool: req.Tool}
 	if req.Mode == "url" {
 		payload.Mode, payload.URL, payload.ElicitationID, payload.RequestedSchema = "url", req.URL, req.ElicitationID, nil // no form
+		payload.Purpose = req.Purpose
 	}
 	if len(payload.RequestedSchema) == 0 || string(payload.RequestedSchema) == "null" {
 		payload.RequestedSchema = json.RawMessage(`{"type":"object","properties":{}}`)
