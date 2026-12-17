@@ -899,4 +899,6 @@ func historyItems(rows []*sqlite.HistoryItem) []historyItem {
 // cancel_drops_prompt: turn.cancel {restore_prompt} takes a user's turn
 // that produced nothing out of the conversation (session.rewound with
 // reason "cancelled_before_output").
-func init() { RegisterFeatures(application.FeatureCancelDropsPrompt) }
+func init() {
+	RegisterFeatures(application.FeatureCancelDropsPrompt, application.FeatureStopRecords, application.FeatureApprovalNotes)
+}
