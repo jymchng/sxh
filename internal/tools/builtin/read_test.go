@@ -43,6 +43,10 @@ func TestReadFileTextLikeClaudeCode(t *testing.T) {
 	putFile(t, root, "noext", []byte("\x00\x01\x02abc\xff"))
 	putFile(t, root, "bom.txt", []byte("\ufeffhello\r\nworld\r\n"))
 	putFile(t, root, "u32.txt", []byte("\xff\xfe\x00\x00h\x00\x00\x00"))
+	// "hello world\nsecond line é\n" in UTF-16LE and UTF-16BE, no mark.
+	putFile(t, root, "u16le.txt", []byte("h\x00e\x00l\x00l\x00o\x00 \x00w\x00o\x00r\x00l\x00d\x00\n\x00s\x00e\x00c\x00o\x00n\x00d\x00 \x00l\x00i\x00n\x00e\x00 \x00\xe9\x00\n\x00"))
+	putFile(t, root, "u16be.txt", []byte("\x00h\x00i\x00\n"))
+	putFile(t, root, "latin1.txt", []byte("caf\xe9\n"))
 	if err := os.MkdirAll(filepath.Join(root, "sub"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -63,9 +67,15 @@ func TestReadFileTextLikeClaudeCode(t *testing.T) {
 		{`{"path":"missing.txt"}`, fmt.Sprintf("File does not exist. Note: your current working directory is %s.", root), true},
 		{`{"path":"short.md"}`, fmt.Sprintf("File does not exist. Note: your current working directory is %s. Did you mean short.txt?", root), true},
 		{`{"path":"bin.dat"}`, "This tool cannot read binary files. The file appears to be a binary .dat file. Use a skill for this file type if one is available, or a shell command or script that can read the format.", true},
-		{`{"path":"noext"}`, "1\t\x00\x01\x02abc\uFFFD\n\n[This file has NUL bytes in its first 8 KB: binary data, UTF-32, UTF-16 without a byte-order mark, or text with embedded NULs. Edit and Write will refuse it: change it with a shell command that keeps its encoding, or ask the user whether to convert it to UTF-8.]", false},
+		{`{"path":"noext"}`, "1\t\x00\x01\x02abc\uFFFD\n\n[This file has NUL bytes in its first 8 KB: binary data, UTF-32, UTF-16 without a byte-order mark, or text with embedded NULs. Edit and Write will refuse it: to change it, use a shell command that keeps its encoding and other bytes, or ask the user whether to convert it to UTF-8 or repair it.]", false},
+		// Claude Code 2.1.348 (D348-42; probe of 2.1.351): UTF-16LE
+		// without a byte-order mark is decoded, with the NUL note;
+		// UTF-16BE is not.
+		{`{"path":"u16le.txt"}`, "1\thello world\n2\tsecond line é\n3\t\n\n[This file has NUL bytes in its first 8 KB: binary data, UTF-32, UTF-16 without a byte-order mark, or text with embedded NULs. Edit and Write will refuse it: to change it, use a shell command that keeps its encoding and other bytes, or ask the user whether to convert it to UTF-8 or repair it.]", false},
+		{`{"path":"u16be.txt"}`, "1\t\x00h\x00i\x00\n2\t\n\n[This file has NUL bytes in its first 8 KB: binary data, UTF-32, UTF-16 without a byte-order mark, or text with embedded NULs. Edit and Write will refuse it: to change it, use a shell command that keeps its encoding and other bytes, or ask the user whether to convert it to UTF-8 or repair it.]", false},
+		{`{"path":"latin1.txt"}`, "1\tcaf\uFFFD\n2\t\n\n[This file is not valid UTF-8: it uses a legacy encoding such as Windows-1252, Shift-JIS or GBK, it is UTF-8 with damaged or cut-off characters, or it is binary. Its undecodable bytes show above as U+FFFD. Edit and Write will refuse it: to change it, use a shell command that keeps its encoding and other bytes, or ask the user whether to convert it to UTF-8 or repair it.]", false},
 		// Claude Code 2.1.341: UTF-32LE is named, not read as UTF-16LE.
-		{`{"path":"u32.txt"}`, "1\t\uFFFD\x00\x00h\x00\x00\x00\n\n[This file is UTF-32 little-endian (it starts FF FE 00 00), which these tools cannot write. Edit and Write will refuse it: change it with a shell command that keeps its encoding, or ask the user whether to convert it to UTF-8.]", false},
+		{`{"path":"u32.txt"}`, "1\t\uFFFD\x00\x00h\x00\x00\x00\n\n[This file is UTF-32 little-endian (it starts FF FE 00 00), which these tools cannot write. Edit and Write will refuse it: to change it, use a shell command that keeps its encoding and other bytes, or ask the user whether to convert it to UTF-8 or repair it.]", false},
 	}
 	for _, c := range cases {
 		res := run(t, reg, "Read", c.in)

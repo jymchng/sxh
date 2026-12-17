@@ -2,6 +2,7 @@ package builtin
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -17,5 +18,15 @@ func TestScheduleWakeupBackgroundWork(t *testing.T) {
 	res, err := w.Execute(context.Background(), []byte(`{"delay_seconds":60,"prompt":"check"}`))
 	if err != nil || !res.IsError || !strings.Contains(res.Output, "Not scheduled: 1 background subagent") {
 		t.Fatalf("short wake-up: %+v %v", res, err)
+	}
+}
+
+// S347-07: outside the main conversation ScheduleWakeup schedules
+// nothing and says so in Claude Code 2.1.347's words.
+func TestScheduleWakeupRefusedInSubagent(t *testing.T) {
+	w := &scheduleWakeup{sessionID: "ses_1", subagent: func(context.Context, string) bool { return true }}
+	res, err := w.Execute(context.Background(), json.RawMessage(`{"delaySeconds":120,"reason":"r","prompt":"p"}`))
+	if err != nil || !res.IsError || res.Output != wakeupSubagent {
+		t.Fatalf("got %+v %v", res, err)
 	}
 }
