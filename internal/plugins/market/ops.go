@@ -246,7 +246,10 @@ func (m *Market) UpdateMarketplace(ctx context.Context, name string) error {
 	}
 	switch k.Source.Source {
 	case SourceGitHub, SourceGit:
-		if _, err := os.Stat(filepath.Join(k.InstallLocation, ".git")); err != nil {
+		// Claude Code 2.1.348: the user's own changes in the folder go
+		// to plugins/.trash, not away (trash.go).
+		moved := m.keepLocalChanges(ctx, k.InstallLocation, name)
+		if _, err := os.Stat(filepath.Join(k.InstallLocation, ".git")); moved || err != nil {
 			_ = os.RemoveAll(k.InstallLocation)
 			if _, err := m.cloneSource(ctx, k.Source, k.InstallLocation); err != nil {
 				return err
@@ -1006,6 +1009,9 @@ func (m *Market) Active() ([]Listed, error) {
 	for _, p := range best {
 		out = append(out, p)
 	}
+	// The user's enabledPlugins also load plugins never installed here
+	// (Claude Code 2.1.347; userenabled.go).
+	out = append(out, m.userEnabledInPlace(best)...)
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out, nil
 }

@@ -706,10 +706,13 @@ func (m *AgentsModule) wakeRecipient(ctx context.Context, toID, messageID, fromI
 	if q, err := m.s.repos.Turns.QueuedBySessionTx(ctx, m.s.db.SQL(), toID); err != nil || len(q) > 0 {
 		return false, false, ""
 	}
+	meta := map[string]string{MetaTrigger: "message_wake"}
 	if run, err := m.runs.GetRunTx(ctx, m.s.db.SQL(), toID); err == nil && run.Status != sqlite.RunRunning {
 		resumed = true
+		if run.StoppedBy == StoppedByClient {
+			meta[MetaResumedAfterStop] = "1"
+		}
 	}
-	meta := map[string]string{MetaTrigger: "message_wake"}
 	if messageID != "" {
 		meta["message_id"] = messageID
 	}
@@ -1124,7 +1127,18 @@ type inboundContent struct {
 	// Round is the model call (1-based, within the turn) the message was
 	// delivered before.
 	Round int `json:"round,omitempty"`
+	// ResumedAfterStop: the message resumed an agent the user had
+	// stopped (Claude Code 2.1.349, ResumedAfterStopText).
+	ResumedAfterStop bool `json:"resumed_after_stop,omitempty"`
 }
+
+// MetaResumedAfterStop marks a message wake that resumes a subagent the
+// user stopped.
+const MetaResumedAfterStop = "resumed_after_stop"
+
+// ResumedAfterStopText is what Claude Code 2.1.349 tells a background
+// agent that the user stopped and that a message resumes (D349-18).
+const ResumedAfterStopText = "The user stopped the background agents, including you. You have now been resumed, so a line above that tells you to stop and wait no longer holds. A tool call that was running then may have run in part or in full, so check before you repeat it. Background commands and agents that you started may have ended, and their reports may be lost."
 
 // DeliverAtBoundary moves a session's pending messages to delivered, one
 // transaction each (compare-and-set on the row, the inbound_message item,
@@ -1142,11 +1156,18 @@ func (m *AgentsModule) DeliverAtBoundary(ctx context.Context, sessionID, turnID 
 		return nil, nil
 	}
 	var out []providers.Message
+	resumedAfterStop := false
+	if round <= 1 {
+		if tr, err := m.s.repos.Turns.GetTx(ctx, m.s.db.SQL(), turnID); err == nil && tr.Metadata[MetaResumedAfterStop] != "" {
+			resumedAfterStop = true
+		}
+	}
 	for i, msg := range pending {
 		content := inboundContent{
 			MessageID: msg.ID, FromSessionID: msg.FromSessionID, FromLabel: msg.FromLabel,
 			Relation: msg.Relation, Kind: msg.Kind, Text: msg.Body, Summary: msg.Summary, InReplyTo: msg.InReplyTo,
 			SentAt: msg.CreatedAt.Format(time.RFC3339Nano), Round: round,
+			ResumedAfterStop: resumedAfterStop && len(out) == 0,
 		}
 		raw, _ := json.Marshal(content)
 		item, err := conversation.New(sessionID, turnID, conversation.InboundMessage, raw)
@@ -1205,10 +1226,14 @@ func (m *AgentsModule) resetHops(sessionID string) {
 }
 
 func frameMessage(c inboundContent) providers.Message {
-	return providers.Message{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: messaging.Frame(messaging.Envelope{
+	blocks := []providers.ContentBlock{providers.TextBlock{Text: messaging.Frame(messaging.Envelope{
 		MessageID: c.MessageID, FromSessionID: c.FromSessionID, FromLabel: c.FromLabel, Relation: c.Relation, Body: c.Text,
 		Kind: c.Kind, InReplyTo: c.InReplyTo, MidTurn: c.Round > 1,
-	})}}}
+	})}}
+	if c.ResumedAfterStop {
+		blocks = append([]providers.ContentBlock{providers.TextBlock{Text: "<system-reminder>\n" + ResumedAfterStopText + "\n</system-reminder>"}}, blocks...)
+	}
+	return providers.Message{Role: providers.RoleUser, Blocks: blocks}
 }
 
 // mapInboundMessage renders a stored inbound_message item for the model.
