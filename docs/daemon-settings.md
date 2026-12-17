@@ -692,6 +692,7 @@ the source uses a Claude Code name that has no entry.
 | `SXH_USE_MANTLE` | `CLAUDE_CODE_USE_MANTLE` | reads | true turns off the holdsTools early send, as for a non-first-party provider in Claude Code |
 | `SXH_DISABLE_NONESSENTIAL_TRAFFIC` | `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` | reads | accepted; sxh sends no non-essential traffic; plugin installs leave the plugin's dependencies out, as Claude Code does |
 | `SXH_PLUGIN_CACHE_DIR` | `CLAUDE_CODE_PLUGIN_CACHE_DIR` | reads | the user's plugins folder (installed_plugins.json, known_marketplaces.json, cache/, marketplaces/, data/) instead of &lt;user dir&gt;/plugins |
+| `SXH_PLUGIN_MCPB_DIR` | `CLAUDE_CODE_PLUGIN_MCPB_DIR` | reads | the folder plugins' MCPB (.mcpb, .dxt) server bundles are unpacked in, instead of &lt;plugins folder&gt;/mcpb |
 | `SXH_HTTPS_PROXY` | `CLAUDE_CODE_HTTPS_PROXY` | reads | last-resort HTTPS proxy of the proxy variables derived for shell commands (npm, Yarn, JVM, ...) |
 | `SXH_HTTP_PROXY` | `CLAUDE_CODE_HTTP_PROXY` | reads | last-resort HTTP proxy of the proxy variables derived for shell commands |
 | `SXH_CERT_STORE` | `CLAUDE_CODE_CERT_STORE` | reads | trust sources ("bundled", "system"); both mean the system store |
