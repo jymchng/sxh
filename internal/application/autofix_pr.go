@@ -15,6 +15,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/agents"
 	"github.com/sxh-io/sxh/internal/autofixpr"
+	"github.com/sxh-io/sxh/internal/ghproc"
 	"github.com/sxh-io/sxh/internal/procs"
 	"github.com/sxh-io/sxh/internal/procwrap"
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
@@ -62,12 +63,11 @@ var (
 		return strings.TrimSpace(string(out)), err
 	}
 	autofixGH = func(ctx context.Context, dir string, args ...string) (stdout, stderr string, err error) {
-		cmd := exec.CommandContext(ctx, "gh", args...)
+		// Not killed when ctx ends: gh may be renewing its token (ghproc).
+		cmd := exec.Command("gh", args...)
 		cmd.Dir = dir
-		var so, se strings.Builder
-		cmd.Stdout, cmd.Stderr = &so, &se
-		err = cmd.Run()
-		return so.String(), se.String(), err
+		so, se, err := ghproc.Output(ctx, cmd)
+		return string(so), string(se), err
 	}
 	// autofixWatcherArgv is the watcher's command line.
 	autofixWatcherArgv = func(repo string, number int) ([]string, error) {

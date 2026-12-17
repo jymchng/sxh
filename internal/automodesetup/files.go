@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -14,6 +15,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/sxh-io/sxh/internal/ghproc"
 )
 
 const (
@@ -36,6 +39,9 @@ type Runner func(ctx context.Context, dir string, env []string, name string, arg
 
 // ExecRunner runs the program for real, with a cap on its output.
 func ExecRunner(ctx context.Context, dir string, env []string, name string, args ...string) (string, string, int) {
+	if name == "gh" {
+		return ghRun(ctx, dir, env, args...)
+	}
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = dir
 	cmd.Env = env
@@ -296,4 +302,31 @@ type gatherer struct {
 
 	filesOnce sync.Once
 	fileList  []string
+}
+
+// ghRun runs gh without killing it when ctx ends: gh may be renewing
+// its token (internal/ghproc).
+func ghRun(ctx context.Context, dir string, env []string, args ...string) (string, string, int) {
+	cmd := exec.Command("gh", args...)
+	cmd.Dir = dir
+	cmd.Env = env
+	so, se, err := ghproc.Output(ctx, cmd)
+	if len(so) > 8<<20 {
+		so = so[:8<<20]
+	}
+	if len(se) > 64<<10 {
+		se = se[:64<<10]
+	}
+	if err != nil {
+		var ee *exec.ExitError
+		if errors.As(err, &ee) && ee.Exited() {
+			return string(so), string(se), ee.ExitCode()
+		}
+		code := -1
+		if errors.Is(err, exec.ErrNotFound) {
+			code = 127
+		}
+		return string(so), string(se), code
+	}
+	return string(so), string(se), 0
 }
