@@ -459,7 +459,10 @@ func (l *Client) CreateStep(ctx context.Context, name, workspace string) OpenCal
 	if name == "" {
 		loose = append(loose, "name")
 	}
-	return OpenCall{Method: "session.create", Params: l.createParams(ctx, name, workspace, "open"), Loose: loose}
+	// A key of its own: the daemon's idempotency must not take it for
+	// another launch's create.
+	key := "open-" + strconv.FormatInt(time.Now().UnixNano(), 36) + "-" + strconv.FormatInt(l.primes.seq.Add(1), 36)
+	return OpenCall{Method: "session.create", Params: l.createParams(ctx, name, workspace, key), Loose: loose}
 }
 
 // AttachSteps are the requests AttachTail(ctx, link, sid, role, tail)
