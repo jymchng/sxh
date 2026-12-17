@@ -10,6 +10,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/providers/fake"
+	"github.com/sxh-io/sxh/pkg/client"
 )
 
 func mcpTaskConfig(c *config.Config) {
@@ -95,9 +96,22 @@ func TestMCPTasksInForks(t *testing.T) {
 	}
 	fork := child("fork")
 	waitFor(t, "the fork's MCP task", func() bool { return len(e.events(fork, "mcp.task_started")) == 1 })
-	if tr := e.run(e.c, sid, "delegate it"); tr.Status != "COMPLETED" {
-		t.Fatalf("turn = %s (%s)", tr.Status, tr.Error)
+	// The fork's report may start a notification turn at any moment:
+	// queue behind it instead of failing as busy.
+	q, err := e.c.TurnSubmitWith(context.Background(), sid, "delegate it", client.SubmitOptions{Queue: true})
+	if err != nil {
+		t.Fatal(err)
 	}
+	waitFor(t, "the delegate turn", func() bool {
+		var got client.Turn
+		if err := e.c.Do(context.Background(), "turn.get", map[string]any{"session_id": sid, "turn_id": q.ID}, &got); err != nil {
+			return false
+		}
+		if got.Status == "FAILED" || got.Status == "CANCELLED" {
+			t.Fatalf("turn = %s (%s)", got.Status, got.Error)
+		}
+		return got.Status == "COMPLETED"
+	})
 	gp := child("general-purpose")
 	if ev := e.events(gp, "mcp.task_started"); len(ev) != 0 {
 		t.Fatalf("a general-purpose subagent's call moved: %v", ev)
