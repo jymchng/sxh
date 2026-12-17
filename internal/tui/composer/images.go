@@ -42,6 +42,27 @@ func (m *Model) AddImage(mediaType string, data []byte) int {
 	return n
 }
 
+// dropChipSpace removes the space an image chip ends with when a new
+// line goes in at i right after it, so the line does not keep a stray
+// space (Claude Code 2.1.348, #91929).
+func (m *Model) dropChipSpace(i int) {
+	if i < 2 || i > len(m.buf) || m.buf[i-1] != ' ' || m.buf[i-2] != ']' {
+		return
+	}
+	j := i - 2
+	for j > 0 && m.buf[j] != '[' {
+		j--
+	}
+	var n int
+	if _, err := fmt.Sscanf(string(m.buf[j:i-1]), "[Image #%d]", &n); err != nil || string(m.buf[j:i-1]) != ImageChip(n) {
+		return
+	}
+	m.buf = append(m.buf[:i-1], m.buf[i:]...)
+	if m.cur >= i {
+		m.cur--
+	}
+}
+
 // NextImageNumber takes the next image number for an image kept outside
 // the draft (the question dialog's field).
 func (m *Model) NextImageNumber() int {

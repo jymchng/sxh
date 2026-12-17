@@ -598,7 +598,19 @@ func (p *QuestionPane) field() (*string, *int) {
 // insert puts text at the caret of the field being edited.
 func (p *QuestionPane) insert(text string) {
 	field, cur := p.field()
-	add := []rune(term.Sanitize(text, term.Inline))
+	var add []rune
+	if p.noting {
+		add = []rune(term.Sanitize(text, term.Inline))
+	} else {
+		// Pasted lines stay lines (Claude Code 2.1.349: each on its own
+		// row under the label, and the answer keeps them).
+		text = strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n")
+		lines := strings.Split(text, "\n")
+		for k, l := range lines {
+			lines[k] = term.Sanitize(l, term.Inline)
+		}
+		add = []rune(strings.Join(lines, "\n"))
+	}
 	rs := []rune(*field)
 	limit := maxNotesRunes
 	if !p.noting {
@@ -1161,7 +1173,7 @@ func wrapRunes(rs []rune, avail int) [][2]int {
 	start := 0
 	for start < len(rs) {
 		width, j, space := 0, start, -1
-		for j < len(rs) {
+		for j < len(rs) && rs[j] != '\n' {
 			rw := term.Width(string(rs[j]))
 			if width+rw > avail {
 				break
@@ -1176,6 +1188,14 @@ func wrapRunes(rs []rune, avail int) [][2]int {
 		case j == len(rs):
 			rows = append(rows, [2]int{start, j})
 			return rows
+		case rs[j] == '\n':
+			// A line break of pasted lines: the next row starts after it,
+			// an empty row for a break at the end.
+			rows = append(rows, [2]int{start, j})
+			start = j + 1
+			if start == len(rs) {
+				rows = append(rows, [2]int{start, start})
+			}
 		case rs[j] == ' ':
 			rows = append(rows, [2]int{start, j})
 			start = j + 1

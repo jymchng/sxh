@@ -180,9 +180,13 @@ func questionCallAnswered(call, _ *state.Item, c transcript.RenderCtx) []string 
 			continue
 		}
 		row := g.Sep + " " + q.Question + " " + g.Right + " " + answerValue(v)
-		for _, l := range term.Wrap(term.Sanitize(row, term.Inline), max(c.W-5, 1)) {
-			out = append(out, th.Render(theme.Subtle, lead+l))
-			lead = "     "
+		// An answer of several lines (pasted) keeps them, each line
+		// under the first (Claude Code 2.1.349, live).
+		for _, line := range strings.Split(row, "\n") {
+			for _, l := range term.Wrap(term.Sanitize(line, term.Inline), max(c.W-5, 1)) {
+				out = append(out, th.Render(theme.Subtle, lead+l))
+				lead = "     "
+			}
 		}
 	}
 	return out
