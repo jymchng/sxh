@@ -66,7 +66,7 @@ func TestTitleStackSavedAndRestored(t *testing.T) {
 
 // A11Y-03: the user setting sxhTui.screenReader turns on the linear
 // screen-reader output in a real terminal ("[Screen Reader Mode: on via
-// config]"); in a terminal each turn is framed by OSC 133 marks and a
+// settings]", Claude Code 2.1.351's words); in a terminal each turn is framed by OSC 133 marks and a
 // finished turn rings the bell.
 func TestScreenReaderUserSettingAndTurnMarks(t *testing.T) {
 	f := newFixture(t, harness.DaemonOptions{Rules: []harness.Rule{harness.Ask("Bash")},
@@ -78,7 +78,7 @@ func TestScreenReaderUserSettingAndTurnMarks(t *testing.T) {
 		},
 		Cols: classic.cols, Rows: classic.rows,
 	})
-	term.WaitFor("[Screen Reader Mode: on via config]")
+	term.WaitFor("[Screen Reader Mode: on via settings]")
 	term.WaitFor("type a prompt and Enter")
 	if m := term.Modes(); m.AltScreen {
 		t.Fatalf("screen-reader mode must not take the alternate screen: %s", m)

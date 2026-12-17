@@ -298,6 +298,11 @@ func sendReply(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabi
 	switch r.Kind {
 	case linear.ReplyDecide:
 		_, err := link.Decide(ctx, r.ID, daemonlink.Decision{Approve: r.Approve, Note: r.Note, Scope: r.Scope, Deny: r.Deny})
+		if err == nil && r.CancelTurn && r.SessionID != "" && r.TurnID != "" {
+			// A plain "No" stops the turn (Claude Code; the fullscreen
+			// dialog does the same).
+			_ = link.Cancel(ctx, r.SessionID, r.TurnID)
+		}
 		return err
 	case linear.ReplyAnswer, linear.ReplyCancel:
 		if !caps.Gate(daemonlink.GateInteractions) {

@@ -470,8 +470,9 @@ func launch(o *options) int {
 	tc := configFrom(pv, os.Getenv)
 	// CLAUDE_AX_SCREEN_READER, when set, replaces the axScreenReader
 	// setting (A11Y-03): a falsy value turns the settings' mode off.
-	if on, set := term.ScreenReaderEnv(term.OSEnv); set {
-		tc.ScreenReader = on
+	envSR, envSet := term.ScreenReaderEnv(term.OSEnv)
+	if envSet {
+		tc.ScreenReader = envSR
 	}
 
 	stdoutTTY := isatty.IsTerminal(os.Stdout.Fd()) || isatty.IsCygwinTerminal(os.Stdout.Fd())
@@ -480,7 +481,13 @@ func launch(o *options) int {
 		fmt.Fprintln(os.Stderr, n)
 	}
 	if !o.linear && tc.ScreenReader {
-		tcaps.LinearReason = "config"
+		// Claude Code 2.1.351 says where the mode comes from:
+		// "[Screen Reader Mode: on via env]" for the variable, "via
+		// settings" for axScreenReader (live capture, D347-43).
+		tcaps.LinearReason = "settings"
+		if envSet {
+			tcaps.LinearReason = "env"
+		}
 	}
 
 	// First run without a model provider: say so instead of running

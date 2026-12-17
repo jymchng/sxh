@@ -25,6 +25,12 @@ type Reply struct {
 	Scope   string // grant scope ("" = once)
 	Note    string
 	Deny    string // deny option of the approval ("" = the plain refusal)
+	// CancelTurn: a plain "No" without a note stops the turn, as in
+	// Claude Code ("Interrupted · What should Claude do instead?");
+	// SessionID and TurnID name it.
+	CancelTurn bool
+	SessionID  string
+	TurnID     string
 
 	// ReplyAnswer: the interaction.answer "answer" object.
 	Answer map[string]any
@@ -82,6 +88,7 @@ type asking struct {
 	other    bool           // the next line is free text for the current question
 	feedback bool           // plan: the next line is rejection feedback
 	elicit   *elicitation   // an MCP input request (elicit.go)
+	noteFor  int            // approval: the option whose note the next line is (D348-05)
 }
 
 // current returns the oldest pending prompt in s, or nil.
@@ -198,7 +205,7 @@ func (p *Printer) printPrompt(s *state.Session) {
 		}
 		opts = append(opts, "No")
 		p.menu(opts)
-		p.line("", fmt.Sprintf("Type 1-%d and Enter (y or n also work).", len(opts)))
+		p.line("", fmt.Sprintf("Type 1-%d and Enter (y or n also work). To add a note, type 1 or %d, then Tab.", len(opts), len(opts)))
 	case ask.in.Kind == itemPlan && strings.TrimSpace(ask.in.Plan) == "":
 		// Claude Code's prompt when no plan was written.
 		p.line("plan:", "Exit plan mode? sxh wants to exit plan mode")
@@ -284,9 +291,19 @@ func scopeLabel(scope, tool string) string {
 // prompt) and nothing is sent.
 func (p *Printer) Input(s *state.Session, line string) (r *Reply, handled bool) {
 	p.syncPrompt(s)
+	p.sessID = s.ID()
 	ask := p.ask
+	raw := line
 	line = strings.TrimSpace(line)
 	p.typed = line
+	if ask != nil && ask.approval != nil && !ask.approval.OutsideReadsChoice() && !strings.HasPrefix(line, "/") {
+		if ask.noteFor > 0 {
+			return p.inputNote(raw), true
+		}
+		if strings.Contains(raw, "\t") {
+			return p.inputNoteTab(raw), true
+		}
+	}
 	if ask == nil && p.diff != nil && !strings.HasPrefix(line, "/") {
 		return nil, p.inputDiff(line)
 	}
@@ -404,7 +421,7 @@ func (p *Printer) inputApproval(line string) *Reply {
 	case "y", "yes":
 		return &Reply{Kind: ReplyDecide, ID: id, Approve: true}
 	case "n", "no":
-		return &Reply{Kind: ReplyDecide, ID: id, Note: "denied in linear mode"}
+		return p.refuse("")
 	}
 	k, err := strconv.Atoi(line)
 	switch {
@@ -414,9 +431,93 @@ func (p *Printer) inputApproval(line string) *Reply {
 	case k == 1:
 		return &Reply{Kind: ReplyDecide, ID: id, Approve: true}
 	case k == n:
-		return &Reply{Kind: ReplyDecide, ID: id, Note: "denied in linear mode"}
+		return p.refuse("")
 	}
 	return &Reply{Kind: ReplyDecide, ID: id, Approve: true, Scope: ask.scopes[k-2]}
+}
+
+// refuse is the approval's "No": with a note the model reads it and the
+// turn goes on; without one the turn stops, as Claude Code's "No" does.
+func (p *Printer) refuse(note string) *Reply {
+	a := p.ask.approval
+	r := &Reply{Kind: ReplyDecide, ID: a.ID, Note: note}
+	// A subagent's request: "No" refuses that call only (as the
+	// fullscreen dialog does for a foreign request).
+	if note == "" && (a.SessionID == "" || a.SessionID == p.sessID) {
+		r.CancelTurn, r.SessionID, r.TurnID = true, p.sessID, a.TurnID
+	}
+	return r
+}
+
+// approvalOption is the label of approval option k (1-based).
+func (p *Printer) approvalOption(k int) string {
+	ask := p.ask
+	n := len(ask.scopes) + 2
+	switch {
+	case k == 1:
+		return "Yes"
+	case k == n:
+		return "No"
+	case k-2 < len(ask.labels) && ask.labels[k-2] != "":
+		return ask.labels[k-2]
+	}
+	return "Yes, and don't ask again " + scopeLabel(ask.scopes[k-2], ask.approval.Tool)
+}
+
+// inputNoteTab is a line with a Tab at a permission prompt: Claude Code
+// 2.1.348's note field in screen reader mode (D348-05), "select an
+// option, then press Tab". "4<Tab>" asks for the note on the next line;
+// "4<Tab>text" sends it at once. Only "Yes" (1) and "No" take a note.
+func (p *Printer) inputNoteTab(raw string) *Reply {
+	n := len(p.ask.scopes) + 2
+	sel, rest, _ := strings.Cut(raw, "\t")
+	sel, rest = strings.TrimSpace(sel), strings.TrimSpace(rest)
+	if sel == "" {
+		p.line("", fmt.Sprintf("To add a note, select 1 or %d, then Tab.", n))
+		return nil
+	}
+	k, err := strconv.Atoi(sel)
+	if err != nil || k < 1 || k > n {
+		p.typed = sel
+		p.invalid(n)
+		return nil
+	}
+	if k != 1 && k != n {
+		p.line("", fmt.Sprintf("Option %d doesn't take a note.", k))
+		return nil
+	}
+	if rest != "" {
+		return p.noteReply(k, rest)
+	}
+	p.ask.noteFor = k
+	p.line("", fmt.Sprintf("Enter text for option %d (%s), or Escape for the list.", k, p.approvalOption(k)))
+	return nil
+}
+
+// inputNote takes the note typed for option ask.noteFor; Escape goes back
+// to the list.
+func (p *Printer) inputNote(raw string) *Reply {
+	if strings.Contains(raw, "\x1b") {
+		p.ask.noteFor = 0
+		n := len(p.ask.scopes) + 2
+		p.line("", fmt.Sprintf("Type 1-%d and Enter (y or n also work). To add a note, type 1 or %d, then Tab.", n, n))
+		return nil
+	}
+	note := strings.TrimSpace(raw)
+	if note == "" {
+		p.line("warning:", "Enter some text, or Escape for the list.")
+		return nil
+	}
+	k := p.ask.noteFor
+	p.ask.noteFor = 0
+	return p.noteReply(k, note)
+}
+
+func (p *Printer) noteReply(k int, note string) *Reply {
+	if k == 1 {
+		return &Reply{Kind: ReplyDecide, ID: p.ask.approval.ID, Approve: true, Note: note}
+	}
+	return p.refuse(note)
 }
 
 func (p *Printer) inputPlan(line string) *Reply {

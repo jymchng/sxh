@@ -126,7 +126,7 @@ func TestLinearNumberedApprovalWithScopes(t *testing.T) {
 		"  2. Yes, and don't ask again for this command this session",
 		"  3. Yes, and don't ask again for this command in this workspace",
 		"  4. No",
-		"Type 1-4 and Enter (y or n also work).",
+		"Type 1-4 and Enter (y or n also work). To add a note, type 1 or 4, then Tab.",
 	)
 	if !l.p.Pending() {
 		t.Fatal("a prompt waits")
@@ -143,8 +143,9 @@ func TestLinearNumberedApprovalWithScopes(t *testing.T) {
 		"1": {Kind: ReplyDecide, ID: "a1", Approve: true},
 		"y": {Kind: ReplyDecide, ID: "a1", Approve: true},
 		"3": {Kind: ReplyDecide, ID: "a1", Approve: true, Scope: "workspace"},
-		"4": {Kind: ReplyDecide, ID: "a1", Note: "denied in linear mode"},
-		"N": {Kind: ReplyDecide, ID: "a1", Note: "denied in linear mode"},
+		// A plain "No" stops the turn, as Claude Code's does.
+		"4": {Kind: ReplyDecide, ID: "a1", CancelTurn: true, SessionID: l.s.ID(), TurnID: "t1"},
+		"N": {Kind: ReplyDecide, ID: "a1", CancelTurn: true, SessionID: l.s.ID(), TurnID: "t1"},
 	}
 	for in, want := range cases {
 		if r, ok := l.p.Input(l.s, in); !ok || r == nil || !reflect.DeepEqual(*r, want) {
@@ -364,5 +365,55 @@ func TestModeAnnouncementAsFooter(t *testing.T) {
 		if got := modeAnnouncement(mode, "default"); got != want {
 			t.Errorf("%s: got %q, want %q", mode, got, want)
 		}
+	}
+}
+
+// D348-05 (Claude Code 2.1.348; live 2.1.351 in screen reader mode): a
+// note on a permission prompt. Select an option, then Tab: Tab alone
+// says which options take one, another option says it takes none, "Yes"
+// and "No" ask for the text (Escape goes back), and the note goes with
+// the decision; a "No" with a note does not stop the turn.
+func TestLinearApprovalNote(t *testing.T) {
+	l := newLin(t)
+	l.p.Grants = true
+	l.add("c", state.ItemToolCall, map[string]any{"call_id": "c1", "name": "Bash", "arguments": map[string]any{"command": "npm test"}})
+	l.event("permission.requested", map[string]any{"approval_id": "a1", "turn_id": "t1", "call_id": "c1", "tool": "Bash", "state": "PENDING", "scopes": []string{"once", "session", "workspace"}})
+	l.flush()
+	l.out.Reset()
+	step := func(in, want string) *Reply {
+		t.Helper()
+		l.out.Reset()
+		r, ok := l.p.Input(l.s, in)
+		if !ok || !strings.Contains(l.out.String(), want) {
+			t.Fatalf("%q: %v %q, want %q", in, ok, l.out.String(), want)
+		}
+		return r
+	}
+	if r := step("\t", "To add a note, select 1 or 4, then Tab."); r != nil {
+		t.Fatal(r)
+	}
+	if r := step("2\t", "Option 2 doesn't take a note."); r != nil {
+		t.Fatal(r)
+	}
+	if r := step("9\t", `"9" isn't an option. Enter a number between 1 and 4.`); r != nil {
+		t.Fatal(r)
+	}
+	if r := step("4\t", "Enter text for option 4 (No), or Escape for the list."); r != nil {
+		t.Fatal(r)
+	}
+	if r := step("", "Enter some text, or Escape for the list."); r != nil {
+		t.Fatal(r)
+	}
+	if r := step("\x1b", "Type 1-4 and Enter"); r != nil {
+		t.Fatal(r)
+	}
+	step("4\t", "Enter text for option 4 (No)")
+	r := step("use a different name", "")
+	if r == nil || !reflect.DeepEqual(*r, Reply{Kind: ReplyDecide, ID: "a1", Note: "use a different name"}) {
+		t.Fatalf("note on No: %+v", r)
+	}
+	r = step("1\tand print it", "")
+	if r == nil || !reflect.DeepEqual(*r, Reply{Kind: ReplyDecide, ID: "a1", Approve: true, Note: "and print it"}) {
+		t.Fatalf("note on Yes: %+v", r)
 	}
 }
