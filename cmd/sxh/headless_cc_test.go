@@ -477,3 +477,23 @@ func TestModelUsageWebSearchRequests(t *testing.T) {
 		t.Errorf("server_tool_use %+v", u.ServerToolUse)
 	}
 }
+
+// Claude Code 2.1.351 (parity harness bash/denied and permtool,
+// 2026-12-17): a result counts the run's tool calls by kind, refused or
+// not, once a call was refused; none otherwise.
+func TestResultToolCalls351(t *testing.T) {
+	c := &ccOut{calls: map[string]ccCall{}, denied: map[string]bool{}}
+	if c.toolCallCounts() != nil {
+		t.Fatal("tool_calls without a refusal")
+	}
+	for _, x := range []struct{ id, name string }{{"a", "Bash"}, {"b", "Bash"}, {"c", "Read"}, {"d", "Bash"}} {
+		c.calls[x.id] = ccCall{name: x.name}
+		c.mainCalls = append(c.mainCalls, x.id)
+	}
+	c.denied["a"], c.denied["d"] = true, true
+	c.denials = []ccDenial{{ToolUseID: "a"}, {ToolUseID: "d"}}
+	b, _ := json.Marshal(c.toolCallCounts())
+	if want := `{"refused":{"read_only":0,"sent":0,"may_change":2},"not_refused":{"read_only":1,"sent":0,"may_change":1}}`; string(b) != want {
+		t.Fatalf("tool_calls = %s, want %s", b, want)
+	}
+}
