@@ -243,6 +243,12 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 	sel := selection{cont: o.cont, resume: o.resume.set, id: o.resume.val, name: o.name, workspace: workspace,
 		worktree: o.worktree.set, worktreeName: o.worktree.val, gate: caps.Gate,
 		untrustedOK: true} // -p shows no trust dialog (LAUNCH-07)
+	planned := false
+	if c, ok := link.(*daemonlink.Client); ok && caps.Features[featureSessionOpen] {
+		// The run's requests up to its attach in one session.open
+		// (startup_open.go, PERF-BOOT-10).
+		planned = openPrint(ctx, c, caps, o, workspace, streamIn, o.permPrompts != "host")
+	}
 	sid, code, err := selectSession(ctx, link, sel, nil, os.Stderr)
 	if untrusted(err) {
 		workspaceTrust(ctx, link, caps, workspace, term.Caps{}, false, true, os.Stderr)
@@ -296,6 +302,11 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 		suggest: o.promptSuggest != nil && *o.promptSuggest && o.outputFormat == formatStreamJSON && o.verbose,
 		verbose: o.verbose, sxhEvents: o.sxhEvents, noSlash: o.noSlash, resumed: o.cont || o.resume.set, workspace: workspace, socket: o.daemonSocket,
 		cc: newCCOut(sid), waitBackground: !streamIn}
+	if c, ok := link.(*daemonlink.Client); ok && !planned && !streamIn && o.promptTool == "" && caps.Features[featureSessionOpen] {
+		// The model check and the run's attach in one session.open
+		// (startup_open.go, PERF-BOOT-10).
+		openRun(ctx, c, r)
+	}
 	r.warnUnknownModel(ctx)
 	if msg := checkPromptTool(ctx, link, sid, o.promptTool); msg != "" {
 		fmt.Fprintln(os.Stderr, msg)

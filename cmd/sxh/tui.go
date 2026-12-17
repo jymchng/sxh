@@ -442,6 +442,9 @@ func launch(o *options) int {
 		return exitError
 	}
 	defer link.Close()
+	// The capabilities and the facts read before the session is picked
+	// come in one session.open (startup_open.go, PERF-BOOT-10).
+	opened := openFacts(ctx, link, o, workspace)
 	caps, err := link.Capabilities(ctx)
 	if err != nil {
 		if launchGate.refused() {
@@ -616,7 +619,20 @@ func launch(o *options) int {
 			fmt.Fprintln(os.Stderr, "sxh: warning: the answer was not saved:", err)
 		}
 	}
+	// The session's steps and the TUI's start-up reads in one
+	// session.open (startup_open.go): before the selection when it
+	// creates the session, after it when it picks one.
+	plan := sessionPlan{create: !sel.cont && !sel.resume && !sel.worktree, name: sel.name, workspace: workspace,
+		interactive: interactive, ask: interactive && !demoMode(), attach: !tcaps.Linear && !o.tmux, role: daemonlink.Role(o.role)}
+	fastOpen := opened && !hubStart && !sel.fork
+	if fastOpen && plan.create {
+		openSession(ctx, link, caps, o, plan)
+	}
 	sid, code, err := selectSession(ctx, link, sel, os.Stdin, os.Stderr)
+	if fastOpen && !plan.create && err == nil && !sel.worktree {
+		plan.sid = sid
+		openSession(ctx, link, caps, o, plan)
+	}
 	if hubStart && err != nil && code == exitNotFound && !o.cont {
 		// Nothing to continue: a new session sits behind the hub.
 		sel.cont = false
@@ -690,9 +706,18 @@ func launch(o *options) int {
 	}
 
 	if tcaps.Linear {
+		if opened && !hubStart {
+			// runLinear's attach and tail snapshot in one request.
+			_, _ = link.Open(ctx, daemonlink.OpenRequest{SessionID: sid, Steps: link.AttachSteps(daemonlink.LoadMods(ctx), sid, daemonlink.Role(o.role), 0)})
+		}
 		return runLinear(ctx, link, sid, daemonlink.Role(o.role), tcaps, os.Stdin, os.Stdout)
 	}
 
+	if opened && !hubStart && !pendingAttach(link) {
+		// The configuration went call by call: the attach, the snapshot
+		// and the start-up calls still come in one session.open.
+		openAttach(ctx, link, caps, o, sid)
+	}
 	snap, err := daemonlink.AttachTail(daemonlink.LoadMods(ctx), link, sid, daemonlink.Role(o.role), 0)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "sxh: attach:", err)

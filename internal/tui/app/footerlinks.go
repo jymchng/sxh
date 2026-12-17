@@ -67,6 +67,10 @@ type footLinksState struct {
 	prBusy  bool
 	prKnown bool
 	pr      prStatusMsg // the badge's pull request (prKnown)
+	// prDue: the attach asked for the check; it starts on the next
+	// frame, after the first one is out (PERF-BOOT-13: gh is a process
+	// of its own, which must not compete with the first frame).
+	prDue bool
 }
 
 type prStatusMsg struct {
@@ -85,6 +89,21 @@ func init() {
 	RegisterAttachHook(func(m *Model) tea.Cmd {
 		st := footLinks(m)
 		st.links = keyedOnly(st.links) // /clear removes the matched badges
+		st.prDue = true
+		return nil
+	})
+	RegisterDeadlineHook(func(m *Model) time.Time {
+		if footLinks(m).prDue {
+			return m.now
+		}
+		return time.Time{}
+	})
+	RegisterFrameHook(func(m *Model) tea.Cmd {
+		st := footLinks(m)
+		if !st.prDue {
+			return nil
+		}
+		st.prDue = false
 		return m.checkPR(true)
 	})
 	RegisterEventHook(func(m *Model, ev state.Event) tea.Cmd {

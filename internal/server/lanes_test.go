@@ -188,6 +188,7 @@ var routeLanes = map[string]server.Lane{
 	"session.goal.clear":                 laneOrdered,
 	"session.goal.get":                   laneRead,
 	"session.goal.set":                   laneOrdered,
+	"session.open":                       laneOrdered,
 	"session.list":                       laneRead,
 	"session.messages":                   laneOrdered,
 	"session.move":                       laneOrdered,

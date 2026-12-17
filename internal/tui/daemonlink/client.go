@@ -75,6 +75,8 @@ type Client struct {
 	// prefsChanged carries the keys of client.prefs.changed
 	// notifications (PrefsChanges).
 	prefsChanged chan string
+	// primes holds session.open's answers (open.go).
+	primes primeSet
 }
 
 // sessionConn is the connection to one session's socket.
@@ -173,6 +175,15 @@ func LongCall(ctx context.Context) context.Context {
 
 // do performs one RPC with the default timeout, translating SDK errors.
 func (l *Client) do(ctx context.Context, method string, params, result any) error {
+	if ok, err := l.fromPrimes(ctx, method, params, result); ok {
+		return err
+	}
+	return l.doWire(ctx, method, params, result)
+}
+
+// doWire performs one RPC on the control connection, never from kept
+// answers.
+func (l *Client) doWire(ctx context.Context, method string, params, result any) error {
 	c, err := l.await(ctx, l.conn)
 	if err != nil {
 		return err
@@ -312,6 +323,13 @@ func UserNamed(ctx context.Context, named bool) context.Context {
 // CreateSession creates a session. The daemon requires a name; an empty
 // one becomes DefaultSessionName(workspace).
 func (l *Client) CreateSession(ctx context.Context, name, workspace, idemKey string) (state.SessionInfo, error) {
+	var s state.SessionInfo
+	err := l.do(ctx, "session.create", l.createParams(ctx, name, workspace, idemKey), &s)
+	return s, err
+}
+
+// createParams are the params of CreateSession's session.create.
+func (l *Client) createParams(ctx context.Context, name, workspace, idemKey string) map[string]any {
 	userNamed := name != "" && ctx.Value(userNamedKey{}) != nil
 	if name == "" {
 		name = DefaultSessionName(workspace, time.Now())
@@ -331,9 +349,7 @@ func (l *Client) CreateSession(ctx context.Context, name, workspace, idemKey str
 		params["interactive"] = true
 	}
 	l.mu.Unlock()
-	var s state.SessionInfo
-	err := l.do(ctx, "session.create", params, &s)
-	return s, err
+	return params
 }
 
 // SetInteractive marks the client as one a person sits at: sessions it
@@ -369,17 +385,22 @@ func (l *Client) attach(ctx context.Context, sessionID string, role Role) error 
 // session socket the daemon offered, if any.
 func (l *Client) attachOn(ctx context.Context, c *client.Client, sessionID string, role Role) (client.SessionSocket, error) {
 	var out map[string]any
-	// Compact delta frames (PERF-WIRE-14): the SDK turns them back into
-	// the events they stand for; an older daemon ignores the request.
-	params := map[string]any{"session_id": sessionID, "client_id": l.opts.ClientID, "role": string(role), "accept": client.AcceptCompactDelta}
-	if load, _ := ctx.Value(loadModsKey{}).(bool); load {
-		params["load_mods"] = true
-	}
+	params := l.attachParams(ctx, sessionID, role)
 	if c == nil {
 		// Never await here: redialControl attaches through this.
 		var err error
 		if c, err = l.conn(); err != nil {
 			return client.SessionSocket{}, err
+		}
+	}
+	if ctl, _ := l.conn(); c == ctl {
+		// The launch's attach may come from session.open (open.go).
+		if ok, err := l.fromPrimes(ctx, "session.attach", params, &out); ok {
+			if err != nil {
+				return client.SessionSocket{}, err
+			}
+			ss, _ := client.SessionSocketFrom(out)
+			return ss, nil
 		}
 	}
 	rctx, cancel := context.WithTimeout(ctx, l.opts.RPCTimeout)
@@ -390,6 +411,17 @@ func (l *Client) attachOn(ctx context.Context, c *client.Client, sessionID strin
 	}
 	ss, _ := client.SessionSocketFrom(out)
 	return ss, nil
+}
+
+// attachParams are the params of the link's session.attach.
+func (l *Client) attachParams(ctx context.Context, sessionID string, role Role) map[string]any {
+	// Compact delta frames (PERF-WIRE-14): the SDK turns them back into
+	// the events they stand for; an older daemon ignores the request.
+	params := map[string]any{"session_id": sessionID, "client_id": l.opts.ClientID, "role": string(role), "accept": client.AcceptCompactDelta}
+	if load, _ := ctx.Value(loadModsKey{}).(bool); load {
+		params["load_mods"] = true
+	}
+	return params
 }
 
 // openSession connects to the session's socket and attaches there with
@@ -486,6 +518,9 @@ func (l *Client) connFor(sessionID string) (*client.Client, error) {
 
 // doFor performs one RPC on a session's connection.
 func (l *Client) doFor(ctx context.Context, sessionID, method string, params, result any) error {
+	if ok, err := l.fromPrimes(ctx, method, params, result); ok {
+		return err
+	}
 	c, err := l.await(ctx, func() (*client.Client, error) { return l.connFor(sessionID) })
 	if err != nil {
 		return err
@@ -851,6 +886,9 @@ func (l *Client) Close() error {
 
 // markDown drops the current connection.
 func (l *Client) markDown(c *client.Client) {
+	// Answers kept from session.open stand for calls on the lost
+	// connection only: after it, every call goes to the daemon.
+	l.DropPrimes()
 	l.mu.Lock()
 	if l.c == c && l.c != nil {
 		_ = l.c.Close()

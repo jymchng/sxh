@@ -27,6 +27,10 @@ func (l *Client) PrefsChanges() <-chan string { return l.prefsChanged }
 // notified receives the daemon's notifications outside event streams
 // (the SDK's read loop: never blocks).
 func (l *Client) notified(method string, params json.RawMessage) {
+	if method == "session.open.read" {
+		l.openRead(params)
+		return
+	}
 	if method != "client.prefs.changed" {
 		return
 	}

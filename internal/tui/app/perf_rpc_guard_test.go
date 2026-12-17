@@ -37,38 +37,22 @@ import (
 // is timed, not caused by the session) and the RPCs run on the test
 // goroutine.
 var (
+	// PERF-BOOT-10: before the first frame the launch sends two
+	// session.open (the capabilities; the session with its steps and
+	// start-up reads) and nothing else.
+	firstFrameRPCBudget = map[string]int{"session.open": 2}
 	// 31 calls when the guard landed (2026-12-16). 28 after PERF-WIRE-16
 	// (2026-12-16): the attach is one session.snapshot {tail_items},
 	// in place of events.latest, session.get, conversation.history,
-	// turn.list and permission.list.
+	// turn.list and permission.list. 4 after PERF-BOOT-10 (2026-12-17):
+	// the capabilities, the create, the attach, the snapshot and every
+	// read and report of the attach hooks come with two session.open;
+	// what is left is the event stream and config.rows (sent once
+	// commands.list's answer is in, after the first frame).
 	startupRPCBudget = map[string]int{
-		"agent.definitions.list": 1,
-		"commands.list":          1,
-		"config.rows":            1,
-		"events.replay":          2,
-		"events.subscribe":       1,
-		"interaction.list":       1,
-		"model.list":             1,
-		"mods.list":              1,
-		"monitor.list":           1,
-		"page.list":              1,
-		"process.list":           1,
-		"runtime.capabilities":   1,
-		"runtime.keys":           1,
-		"sandbox.status":         1,
-		"schedule.list":          1,
-		"session.attach":         1,
-		"session.context":        1,
-		"session.create":         1,
-		"session.goal.get":       1,
-		"session.messages":       1,
-		"session.presence":       1,
-		"session.snapshot":       1,
-		"session.tasks":          1,
-		"session.todos":          1,
-		"session.tree":           1,
-		"settings.get":           1,
-		"workflow.list":          1,
+		"session.open":     2,
+		"events.subscribe": 1,
+		"config.rows":      1,
 	}
 	// 14 calls when the guard landed: one conversation.get per item
 	// (enrich, W7), session.context per turn change (W2). 12 after
@@ -176,11 +160,24 @@ func TestTUIRPCCountGuard(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = link.Close() })
+	// As cmd/sxh: the capabilities in a first session.open, then one
+	// session.open with the create, the attach, the tail snapshot and the
+	// start-up reads; the launch code then takes their answers.
+	if _, err := link.Open(ctx, daemonlink.OpenRequest{Steps: []daemonlink.OpenCall{{Method: "runtime.capabilities", Params: map[string]any{}}}}); err != nil {
+		t.Fatal(err)
+	}
 	caps, err := link.Capabilities(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	delete(caps.Features, gateSidePurpose) // no prompt suggestions or recaps (they take scripted replies)
+	steps := append([]daemonlink.OpenCall{link.CreateStep(ctx, "rpc-guard", ws)},
+		link.AttachSteps(ctx, daemonlink.SessionPlaceholder, daemonlink.RoleApprover, 0)...)
+	steps = append(steps, StartupSteps(caps)...)
+	if _, err := link.Open(ctx, daemonlink.OpenRequest{Steps: steps, Reads: StartupReads(caps, daemonlink.RoleApprover, false)}); err != nil {
+		t.Fatal(err)
+	}
+	firstFrame := counter.Counts()
 	info, err := link.CreateSession(ctx, "rpc-guard", ws, newIdemKey())
 	if err != nil {
 		t.Fatal(err)
@@ -209,6 +206,9 @@ func TestTUIRPCCountGuard(t *testing.T) {
 	f.run(m.Init(), 0)
 	settle(t, f)
 	startup := counter.Counts()
+	if st, rd := link.PendingPrimes(); len(st)+len(rd) > 0 {
+		t.Errorf("start-up: session.open answers nobody asked for: steps %v, reads %v (StartupReads lists reads the hooks do not make)", st, rd)
+	}
 
 	// One turn: a streamed answer from one model call that reports its
 	// usage (as a real provider does: it marks the context level stale).
@@ -239,8 +239,10 @@ func TestTUIRPCCountGuard(t *testing.T) {
 	turn := counter.Counts()
 	turnEvents := sink.stop()
 
+	t.Logf("RPCs before the first frame: %s", formatCounts(firstFrame))
 	t.Logf("start-up RPCs: %s", formatCounts(startup))
 	t.Logf("turn RPCs: %s", formatCounts(turn))
+	checkRPCBudget(t, "first frame", firstFrame, firstFrameRPCBudget)
 	checkRPCBudget(t, "start-up", startup, startupRPCBudget)
 	checkRPCBudget(t, "turn", turn, turnRPCBudget)
 	t.Logf("turn events: %s", formatCounts(turnEvents))
