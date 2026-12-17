@@ -1,0 +1,132 @@
+[
+ {
+  "role": "user",
+  "content": [
+   {
+    "type": "text",
+    "text": "<system-reminder>\nAttribution for git commits and pull requests you create from here on (this replaces Claude Code's own …[cut]"
+   },
+   {
+    "type": "text",
+    "text": "RUNONE please"
+   }
+  ]
+ },
+ {
+  "role": "system",
+  "content": [
+   {
+    "type": "text",
+    "text": "# Environment\nYou have been invoked in the following environment: \n - Primary working directory: /var/tmp/r3t/cc1/proj\n  …[cut]"
+   }
+  ]
+ },
+ {
+  "role": "assistant",
+  "content": [
+   {
+    "text": "Running it.",
+    "type": "text"
+   },
+   {
+    "id": "toolu_stub0003",
+    "input": {
+     "command": "touch zz.txt",
+     "description": "Create zz"
+    },
+    "name": "Bash",
+    "type": "tool_use"
+   }
+  ]
+ },
+ {
+  "role": "user",
+  "content": [
+   {
+    "type": "tool_result",
+    "content": "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). To tell you how to proceed, the user said:\nuse the other folder",
+    "is_error": true,
+    "tool_use_id": "toolu_stub0003"
+   }
+  ]
+ },
+ {
+  "role": "assistant",
+  "content": [
+   {
+    "text": "OK.",
+    "type": "text"
+   }
+  ]
+ },
+ {
+  "role": "user",
+  "content": [
+   {
+    "type": "text",
+    "text": "hello again"
+   }
+  ]
+ },
+ {
+  "role": "assistant",
+  "content": [
+   {
+    "text": "OK.",
+    "type": "text"
+   }
+  ]
+ },
+ {
+  "role": "user",
+  "content": [
+   {
+    "type": "text",
+    "text": "hello again"
+   }
+  ]
+ },
+ {
+  "role": "assistant",
+  "content": [
+   {
+    "text": "OK.",
+    "type": "text"
+   }
+  ]
+ },
+ {
+  "role": "user",
+  "content": [
+   {
+    "type": "text",
+    "text": "RUNEDIT now"
+   }
+  ]
+ },
+ {
+  "role": "assistant",
+  "content": [
+   {
+    "id": "toolu_stub0002",
+    "input": {
+     "file_path": "/var/tmp/r3t/cc1/proj/w.txt",
+     "content": "hello\n"
+    },
+    "name": "Write",
+    "type": "tool_use"
+   }
+  ]
+ },
+ {
+  "role": "user",
+  "content": [
+   {
+    "type": "tool_result",
+    "content": "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). To tell you how to proceed, the user said:\nname it x.txt",
+    "is_error": true,
+    "tool_use_id": "toolu_stub0002"
+   }
+  ]
+ }
+]

@@ -554,14 +554,25 @@ func TestL3PlanFileWrittenInPlanMode(t *testing.T) {
 	if _, err := c.SessionConfigure(ctx, sid, client.ConfigureOptions{PermissionMode: client.String(client.ModePlan)}); err != nil {
 		t.Fatal(err)
 	}
+	// Before the first prompt no name is drawn (a client asking early,
+	// as the terminal UI does in plan mode, gets the session's own
+	// name): Claude Code seeds the name with the prompt that plans.
 	cur, err := c.PlanGet(ctx, sid)
+	if err != nil || filepath.Base(cur.Path) != sid+".md" {
+		t.Fatalf("plan path before a prompt = %q %v", cur.Path, err)
+	}
+	d.Fake().SetSteps(fake.TextStep{Chunks: []string{"thinking"}})
+	first, err := c.TurnSubmitWith(ctx, sid, "Plan the notes app", client.SubmitOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
+	waitTurn(t, d, sid, first.ID, "COMPLETED")
+	if cur, err = c.PlanGet(ctx, sid); err != nil {
+		t.Fatal(err)
+	}
 	planPath := cur.Path
-	// Without a prompt yet, the name is three random words (Claude
-	// Code's adjective-verb-noun).
-	if !regexp.MustCompile(`/plans/[a-z]+-[a-z]+-[a-z]+\.md$`).MatchString(planPath) {
+	// The first four words of the prompt, then an adjective and a noun.
+	if !regexp.MustCompile(`/plans/plan-the-notes-app-[a-z]+-[a-z]+\.md$`).MatchString(planPath) {
 		t.Fatalf("plan path %s", planPath)
 	}
 	write, _ := json.Marshal(map[string]string{"file_path": planPath, "content": "# Plan\n1. Do it"})

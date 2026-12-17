@@ -419,7 +419,7 @@ func renderNotice(it *state.Item, c transcript.RenderCtx) ([]string, bool) {
 	case src == "system" && kind == "goal_start":
 		// Claude Code: the /goal command as the user's prompt, then
 		// `⎿  Goal set: <condition>` wrapped in full.
-		cond := clean(goalCondition(text, "Work toward this goal and stop when it is met:"))
+		cond := clean(goalStartCondition(t, text))
 		return append(transcript.UserPrompt("/goal "+cond, c.W, c.O, transcript.UserPromptStyle{Glyph: true}),
 			elbowRows(c, "Goal set: "+cond)...), true
 	case src == "system" && kind == "goal_continue":
@@ -494,6 +494,15 @@ func noticeTurn(it *state.Item, s *state.Session) *state.Turn {
 	return nil
 }
 
+// goalStartCondition is the condition of a goal's first turn: the
+// turn's goal_condition, else what its prompt says.
+func goalStartCondition(t *state.Turn, text string) string {
+	if c := t.Metadata["goal_condition"]; c != "" {
+		return c
+	}
+	return state.GoalStartCondition(text)
+}
+
 // goalSetMidTurnRows renders a goal's first prompt that a running turn
 // took at a tool round (/goal typed while a turn ran): Claude Code shows
 // the prompt it queued, `❯ Goal set: <condition>`, where the turn took it
@@ -509,7 +518,7 @@ func goalSetMidTurnRows(it *state.Item, c transcript.RenderCtx) ([]string, bool)
 	if json.Unmarshal(it.Content, &ct) != nil || ct.Delivered != "mid_turn" || ct.Source != "system" || ct.Trigger != "goal_start" {
 		return nil, false
 	}
-	cond := clean(goalCondition(it.Text(), "Work toward this goal and stop when it is met:"))
+	cond := clean(state.GoalStartCondition(it.Text()))
 	return transcript.UserPrompt("Goal set: "+cond, c.W, c.O, transcript.UserPromptStyle{Glyph: true}), true
 }
 
@@ -524,15 +533,6 @@ func goalPausedLine(cause, reason string) string {
 		return "Goal paused · the last turn could not finish · send a message to continue"
 	}
 	return "Goal paused · send a message to continue, or run /goal clear"
-}
-
-func goalCondition(text, prefix string) string {
-	first := strings.SplitN(strings.TrimSpace(text), "\n", 2)[0]
-	first = strings.TrimSpace(strings.TrimPrefix(first, prefix))
-	if i := strings.Index(first, ". Evaluator:"); i >= 0 {
-		first = first[:i]
-	}
-	return strings.TrimSuffix(first, " …")
 }
 
 // A Claude Code <task-notification> (a monitor's event or end) gives
@@ -899,9 +899,7 @@ func summaryExtra(t *state.Turn, c transcript.RenderCtx) []string {
 			}
 			out = append(out, th.Render(theme.Subtle, term.TruncateWith(line, c.W, g.Ellipsis)))
 		case state.MarkGoalRetry:
-			// "Goal still active · <cause> · retrying in N min (k/3) ·
-			// send a message to retry now"
-			out = append(out, th.Render(theme.Subtle, term.TruncateWith(clean(ev.Notice), c.W, g.Ellipsis)))
+			// Drawn above the summary row (goalStatusRows, goalrows.go).
 		case state.MarkGoalCleared:
 			if ev.Notice != "" { // an unrecoverable error cleared the goal
 				for _, l := range term.Wrap(clean(ev.Notice), max(c.W, 1)) {

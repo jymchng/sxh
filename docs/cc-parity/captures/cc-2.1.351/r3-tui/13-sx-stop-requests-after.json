@@ -1,0 +1,109 @@
+[
+ {
+  "role": "user",
+  "content": [
+   {
+    "type": "text",
+    "text": "STREAMY one"
+   }
+  ]
+ },
+ {
+  "role": "system",
+  "content": [
+   {
+    "type": "text",
+    "text": "# Environment\nYou have been invoked in the following environment: \n - Primary working directory: /var/tmp/r3t/sx5/proj\n  …[cut]"
+   }
+  ]
+ },
+ {
+  "role": "assistant",
+  "content": [
+   {
+    "type": "text",
+    "text": "Partial words flowing slowly across "
+   }
+  ]
+ },
+ {
+  "role": "user",
+  "content": [
+   {
+    "type": "text",
+    "text": "[Request interrupted by user]\n"
+   },
+   {
+    "type": "text",
+    "text": "next"
+   }
+  ]
+ },
+ {
+  "role": "assistant",
+  "content": [
+   {
+    "type": "text",
+    "text": "OK."
+   }
+  ]
+ },
+ {
+  "role": "user",
+  "content": [
+   {
+    "type": "text",
+    "text": "READSLOW go"
+   }
+  ]
+ },
+ {
+  "role": "assistant",
+  "content": [
+   {
+    "type": "tool_use",
+    "id": "toolu_stub0005",
+    "name": "Read",
+    "input": {
+     "file_path": "/var/tmp/r3t/sx5/proj/f.txt"
+    }
+   }
+  ]
+ },
+ {
+  "role": "user",
+  "content": [
+   {
+    "tool_use_id": "toolu_stub0005",
+    "type": "tool_result",
+    "content": "1\tzebra-content\n2\t"
+   },
+   {
+    "type": "text",
+    "text": "[Request interrupted by user]\n"
+   },
+   {
+    "type": "text",
+    "text": "after"
+   }
+  ]
+ },
+ {
+  "role": "assistant",
+  "content": [
+   {
+    "type": "text",
+    "text": "Late"
+   }
+  ]
+ },
+ {
+  "role": "user",
+  "content": [
+   {
+    "type": "text",
+    "text": "last"
+   }
+  ]
+ }
+]

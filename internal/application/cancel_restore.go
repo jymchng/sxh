@@ -26,6 +26,16 @@ import (
 // FeatureCancelDropsPrompt advertises turn.cancel's restore_prompt.
 const FeatureCancelDropsPrompt = "cancel_drops_prompt"
 
+// FeatureStopRecords advertises what a user's stop leaves in the
+// conversation (Claude Code 2.1.351): the reply so far as an
+// assistant_message, the interrupt context item, and a running tool's
+// refusal (docs/protocol/turns.md §9.1).
+const FeatureStopRecords = "stop_records"
+
+// FeatureApprovalNotes advertises context items of source
+// approval_note: the note given with a "Yes" to a tool call.
+const FeatureApprovalNotes = "approval_notes"
+
 // ReasonCancelledBeforeOutput is the session.rewound reason of the drop.
 const ReasonCancelledBeforeOutput = "cancelled_before_output"
 

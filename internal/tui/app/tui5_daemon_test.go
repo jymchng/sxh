@@ -249,7 +249,7 @@ func TestLiveTUI5Goal(t *testing.T) {
 	l.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "judge", MatchSystem: "strict completion checker", Then: "repeat_last",
 			Steps: []fake.ScriptStep{{Text: []string{string(verdict)}, Usage: &fake.UsageSpec{Input: 40, Output: 9}}}},
-		{Name: "work", Match: "Work toward this goal", Then: "repeat_last",
+		{Name: "work", Match: "A session-scoped Stop hook is now active with condition:", Then: "repeat_last",
 			Steps: []fake.ScriptStep{{Text: []string{"Created notes.txt."}, Usage: &fake.UsageSpec{Input: 800, Output: 150}}}},
 	}})
 	l.typeText("/goal the file notes.txt exists")

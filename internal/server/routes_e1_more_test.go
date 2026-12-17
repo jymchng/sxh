@@ -565,7 +565,7 @@ func TestE1GoalDeferredWhileBackgroundWorkRuns(t *testing.T) {
 	e := startE1(t, nil)
 	ctx := context.Background()
 	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{judge(true, "bg-done is in the output"), {
-		Name: "goal", Match: "^Work toward this goal",
+		Name: "goal", Match: "A session-scoped Stop hook is now active with condition:",
 		Steps: []fake.ScriptStep{
 			{ToolCalls: []fake.ToolCall{toolCall("call_g1", "Bash", map[string]any{
 				"command": "sleep 2; echo bg-done", "description": "slow job", "run_in_background": true,
@@ -610,7 +610,7 @@ func TestE1GoalDeferredWhileBackgroundAgentRuns(t *testing.T) {
 		Name: "child", Match: "^Survey the repo",
 		Steps: []fake.ScriptStep{{Text: []string{"survey done"}, Hold: "child-turn"}},
 	}, {
-		Name: "goal", Match: "^Work toward this goal",
+		Name: "goal", Match: "A session-scoped Stop hook is now active with condition:",
 		Steps: []fake.ScriptStep{
 			{ToolCalls: []fake.ToolCall{toolCall("call_a1", "Agent", map[string]any{
 				"description": "Survey", "prompt": "Survey the repo", "run_in_background": true,

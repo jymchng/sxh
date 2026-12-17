@@ -84,9 +84,11 @@ func TestL3CancelBeforeOutputDropsPrompt(t *testing.T) {
 	if hidden != 1 {
 		t.Fatalf("hidden prompt items = %d, want 1", hidden)
 	}
+	// Hidden: the prompt and the "[Request interrupted by user]" record
+	// of the stop (docs/protocol/turns.md §9.1).
 	rw := e.rewound(t)
 	if len(rw) != 1 || rw[0]["reason"] != "cancelled_before_output" || rw[0]["to_turn_id"] != dropped ||
-		rw[0]["position"] != "before" || rw[0]["mode"] != "conversation" || rw[0]["items_hidden"] != float64(1) || rw[0]["by"] == "" {
+		rw[0]["position"] != "before" || rw[0]["mode"] != "conversation" || rw[0]["items_hidden"] != float64(2) || rw[0]["by"] == "" {
 		t.Fatalf("session.rewound = %v", rw)
 	}
 	// turn.cancelled comes first.

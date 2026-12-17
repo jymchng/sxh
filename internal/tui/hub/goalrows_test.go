@@ -29,7 +29,9 @@ func goalRun(f *fx) {
 	usage := map[string]any{"input_tokens": 900, "output_tokens": 53}
 	f.ev("goal.set", map[string]any{"condition": "tests pass"}, nil, nil)
 	f.timedTurn("t1", "goal_start", state.TurnRunning, t0.Add(-65*time.Second), time.Time{})
-	f.item("u1", "t1", state.ItemUser, map[string]any{"text": "Work toward this goal and stop when it is met: tests pass"})
+	// The first prompt as the daemon sends it now (Claude Code 2.1.351);
+	// TestGoalStatusRowsWithoutMarks keeps the older text.
+	f.item("u1", "t1", state.ItemUser, map[string]any{"text": "<command-name>/goal</command-name>\n            <command-message>goal</command-message>\n            <command-args>tests pass</command-args>\n\n\n<local-command-stdout>Goal set: tests pass</local-command-stdout>\n\n\nA session-scoped Stop hook is now active with condition: \"tests pass\". Briefly acknowledge the goal, then immediately start (or continue) working toward it."})
 	f.item("a1", "t1", state.ItemAssistant, map[string]any{"text": "Fixed one test."})
 	f.timedTurn("t1", "goal_start", state.TurnCompleted, t0.Add(-65*time.Second), t0.Add(-40*time.Second))
 	f.ev("goal.evaluated", map[string]any{"turn_id": "t1", "condition": "tests pass", "met": false, "reason": "2 tests fail", "iteration": 1}, nil, nil)
@@ -65,6 +67,9 @@ func TestGoalStatusRows(t *testing.T) {
 	goalRun(f)
 	out := f.render(100, false)
 	ls := screenLines(out)
+	if set := lineIndex(ls, "❯ /goal tests pass"); set < 0 || ls[set+1] != "  ⎿  Goal set: tests pass" || strings.Contains(out, "Stop hook") {
+		t.Fatalf("the goal's first prompt is not `❯ /goal tests pass` and `⎿  Goal set: tests pass`:\n%s", out)
+	}
 	notMet := lineIndex(ls, "◯ Goal not yet met… continuing")
 	met := lineIndex(ls, "✔ Goal achieved (1m · 2 turns)")
 	if notMet < 0 || met < 0 {
@@ -256,7 +261,7 @@ func TestGoalInterruptionAndImpossibleRows(t *testing.T) {
 	f.timedTurn("t1", "goal_start", state.TurnFailed, t0.Add(-20*time.Second), t0)
 	retry := "Goal still active · the server was overloaded · retrying in 1 min (1/3) · send a message to retry now"
 	f.ev("goal.retry", map[string]any{"turn_id": "t1", "condition": "tests pass", "cause": "overloaded", "notice": retry}, nil, nil)
-	if out := f.render(120, false); !strings.Contains(out, retry) || strings.Contains(out, "Goal paused") {
+	if out := f.render(120, false); !strings.Contains(out, "∷ "+retry) || strings.Contains(out, "Goal paused") {
 		t.Errorf("retry notice:\n%s", out)
 	}
 	paused := "Goal paused · retries exhausted · send a message to continue"
@@ -290,5 +295,25 @@ func TestGoalInterruptionAndImpossibleRows(t *testing.T) {
 	f.ev("goal.cleared", map[string]any{"turn_id": "t1", "condition": "tests pass", "reason": "error", "notice": "Goal cleared after an authentication error: tests pass"}, nil, nil)
 	if out := f.render(120, false); !strings.Contains(out, "Goal cleared after an authentication error: tests pass") {
 		t.Errorf("error clear:\n%s", out)
+	}
+}
+
+// The retry notice after a turn that completed but whose check could
+// not finish: `∷ Goal still active …` above the summary row, a blank row
+// apart (Claude Code 2.1.351, captures cc-2.1.351/r3-tui 20).
+func TestGoalRetryRowAboveTheSummary(t *testing.T) {
+	t0 := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
+	f := newFx(t)
+	f.ev("goal.set", map[string]any{"condition": "tests pass"}, nil, nil)
+	f.timedTurn("t1", "goal_start", state.TurnRunning, t0.Add(-20*time.Second), time.Time{})
+	f.item("a1", "t1", state.ItemAssistant, map[string]any{"text": "Working."})
+	f.timedTurn("t1", "goal_start", state.TurnCompleted, t0.Add(-20*time.Second), t0)
+	retry := "Goal still active · the goal check could not complete · retrying in 1 min (1/3) · send a message to retry now"
+	f.ev("goal.retry", map[string]any{"turn_id": "t1", "condition": "tests pass", "cause": "eval_failed", "notice": retry}, nil, nil)
+	out := f.render(140, false)
+	ls := screenLines(out)
+	row := lineIndex(ls, "∷ "+retry)
+	if row < 0 || ls[row+1] != "" || !strings.HasPrefix(ls[row+2], "✻ ") {
+		t.Fatalf("the retry row is not above the summary row:\n%s", out)
 	}
 }

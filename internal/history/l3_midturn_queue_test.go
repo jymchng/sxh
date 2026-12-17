@@ -103,10 +103,11 @@ func TestL3TurnEndPromptDoesNotJoin(t *testing.T) {
 	}
 }
 
-// /goal typed while a turn runs (Claude Code 2.1.336, observed): the
-// goal is set at once, its first prompt is taken by the running turn at
-// its next tool round (not run as a turn of its own), and the goal is
-// checked when that turn stops.
+// /goal typed while a turn runs (Claude Code 2.1.336, observed; text
+// 2.1.351): the goal is set at once, its "Goal set: <condition>" is taken
+// by the running turn at its next tool round as a message the user sent
+// meanwhile (not run as a turn of its own), and the goal is checked when
+// that turn stops.
 func TestL3GoalSetMidTurnFoldsIntoRunningTurn(t *testing.T) {
 	e := setup(t, daemontest.Options{})
 	f := e.d.Fake()
@@ -139,8 +140,10 @@ func TestL3GoalSetMidTurnFoldsIntoRunningTurn(t *testing.T) {
 		t.Fatalf("requests = %d", len(reqs))
 	}
 	second := requestText(reqs[1])
-	if !strings.Contains(second, "Work toward this goal and stop when it is met: the word two has been printed") ||
-		strings.Contains(second, "while you were working") {
+	// Claude Code 2.1.351 (captures cc-2.1.351/r3-tui 21): the queued
+	// "Goal set: <condition>" as a message the user sent meanwhile.
+	if !strings.Contains(second, "while you were working:\nGoal set: the word two has been printed") ||
+		strings.Contains(second, "Stop hook is now active") {
 		t.Fatalf("second request:\n%s", second)
 	}
 	// The goal is evaluated after the running turn (met): no turn of its

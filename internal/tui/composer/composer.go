@@ -404,9 +404,9 @@ func (m *Model) RuleLabel() string {
 	return m.vimLabel()
 }
 
-// RuleTitle is the right-aligned rule title the composer asks for:
-// `History N/M` while browsing history ("" otherwise, when the app shows
-// the session name).
+// RuleTitle is the rule title the composer asks for: `History N/M`
+// while browsing history ("" otherwise, when the app shows the session
+// name).
 func (m *Model) RuleTitle() string {
 	if m.histIdx < 0 {
 		return ""

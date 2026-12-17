@@ -14,6 +14,11 @@ const UserRejected = "The user doesn't want to proceed with this tool use. The t
 // refusal ends the turn.
 const InterruptedForToolUse = "[Request interrupted by user for tool use]\n"
 
+// InterruptedByUser is the user message Claude Code records when the
+// user stops a turn while the model answers (2.1.351, live): after what
+// the model wrote so far, and the next prompt joins it.
+const InterruptedByUser = "[Request interrupted by user]\n"
+
 const NoPromptPrefix = "Permission for this tool use was denied. It requires approval, and this session has no approval surface"
 
 // NoPromptMessage is what the model is told about such a call; ask is

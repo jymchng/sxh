@@ -61,7 +61,7 @@ type Manager struct {
 }
 
 type runHandle struct {
-	cancel   context.CancelFunc
+	cancel   context.CancelCauseFunc
 	workerID string
 	done     chan struct{}
 	// started is closed once the job holds a concurrency slot (or was
@@ -136,8 +136,9 @@ func (m *Manager) Submit(ctx context.Context, executionID string, job Job) error
 	}
 	lease := Lease{ExecutionID: executionID, WorkerID: w.ID, Token: token, TTL: m.cfg.LeaseTTL}
 
-	jobCtx, cancel := context.WithCancel(ctx)
-	handle := &runHandle{cancel: cancel, workerID: w.ID, done: make(chan struct{}), started: make(chan struct{})}
+	jobCtx, cancelCause := context.WithCancelCause(ctx)
+	cancel := func() { cancelCause(nil) }
+	handle := &runHandle{cancel: cancelCause, workerID: w.ID, done: make(chan struct{}), started: make(chan struct{})}
 	m.mu.Lock()
 	m.runs[executionID] = handle
 	select {
@@ -247,14 +248,18 @@ func (m *Manager) markWorker(ctx context.Context, w *worker.Worker, to worker.St
 }
 
 // Cancel cancels a running execution.
-func (m *Manager) Cancel(executionID string) bool {
+func (m *Manager) Cancel(executionID string) bool { return m.CancelCause(executionID, nil) }
+
+// CancelCause cancels a running execution with a cause, which the job
+// reads with context.Cause (nil: context.Canceled).
+func (m *Manager) CancelCause(executionID string, cause error) bool {
 	m.mu.Lock()
 	h, ok := m.runs[executionID]
 	m.mu.Unlock()
 	if !ok {
 		return false
 	}
-	h.cancel()
+	h.cancel(cause)
 	return true
 }
 
@@ -324,7 +329,7 @@ func (m *Manager) Stop(ctx context.Context) {
 	}
 	m.mu.Unlock()
 	for _, h := range handles {
-		h.cancel()
+		h.cancel(nil)
 	}
 	for _, h := range handles {
 		select {

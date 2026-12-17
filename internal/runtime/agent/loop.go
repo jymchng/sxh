@@ -403,6 +403,11 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			"iteration": iteration,
 		})
 		res, err := l.callProvider(ctx, cs, domain.NewItemID())
+		if err != nil && UserInterrupted(ctx) {
+			// The user stopped the turn while the model answered.
+			l.recordUserStop(ctx, tr, err)
+			return "", err
+		}
 		if errors.Is(err, errHeldResend) {
 			// The held hooks added context, blocked or stopped the turn
 			// while the reply came: it is dropped and the request is
@@ -605,7 +610,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		}
 
 		results := make([]providers.ContentBlock, 0, len(uses))
-		var followups, notes []string
+		var followups, notes, approvalNotes []string
 		// The tools count tokens with the provider and model of this
 		// call (Read sizes a large file with count_tokens).
 		toolCtx := tools.WithTokenCounter(ctx, tokenCounter(cs.Provider, cs.Request.Model))
@@ -661,8 +666,22 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 				continue
 			}
 			if err := ctx.Err(); err != nil {
-				l.abandonCalls(ctx, tr, uses[i:], "turn cancelled before the tool ran")
-				return "", err
+				if !UserInterrupted(ctx) {
+					l.abandonCalls(ctx, tr, uses[i:], "turn cancelled before the tool ran")
+					return "", err
+				}
+				// The user stopped the turn before the call ran: refused,
+				// as Claude Code records it.
+				out := tools.Result{Output: tools.UserRejected, IsError: true, Data: map[string]any{"interrupted": true}}
+				resultItem, _ := toolResultItem(tr, use.CallID, out.Output, out, nil)
+				if resultItem != nil {
+					if err := l.store.CommitMessage(context.WithoutCancel(ctx), tr.SessionID, tr.TurnID, resultItem); err != nil {
+						return "", fmt.Errorf("agent: persist tool result: %w", err)
+					}
+				}
+				results = append(results, providers.ToolResultBlock{CallID: use.CallID, Content: out.Output, IsError: true})
+				rejected = true
+				continue
 			}
 			_ = l.store.Checkpoint(ctx, tr.SessionID, tr.TurnID, string(agent.StageTools), map[string]any{
 				"iteration": iteration, "pending_call": use.CallID, "tool": use.Name,
@@ -682,11 +701,14 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			} else {
 				out, err = l.runTool(toolCtx, hooks, info, use, allowed)
 			}
+			if err != nil && UserInterrupted(ctx) {
+				err = nil // recorded as refused below
+			}
 			if err != nil {
 				l.abandonCalls(ctx, tr, uses[i:], "turn aborted: "+err.Error())
 				return fail(fmt.Errorf("agent: before tool call: %w", err))
 			}
-			if d, _ := out.Data[DataHookDeferred].(string); d != "" {
+			if d, _ := out.Data[DataHookDeferred].(string); d != "" && !UserInterrupted(ctx) {
 				if !deferred {
 					// A PreToolUse hook deferred the call (print mode):
 					// the turn ends, once the response's other calls
@@ -726,7 +748,14 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 				}
 				out.Data["interrupted"] = true
 			}
-			if out.IsError && ctx.Err() != nil {
+			if UserInterrupted(ctx) {
+				// The user stopped the turn while the call ran (or before
+				// it ran): Claude Code 2.1.351 records the refusal, then
+				// "[Request interrupted by user for tool use]" (live,
+				// captures cc-2.1.351/r3-tui).
+				out = tools.Result{Output: tools.UserRejected, IsError: true, Data: map[string]any{"interrupted": true}}
+				rejected = true
+			} else if out.IsError && ctx.Err() != nil {
 				// The turn was cancelled while the call ran: the result
 				// says so, and clients show it as interrupted instead of
 				// an error ("context canceled").
@@ -754,6 +783,9 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			if e, _ := out.Data[DataEndsTurn].(bool); e && !out.IsError {
 				endsTurn = true
 			}
+			if n, _ := out.Data[tools.DataApprovalNote].(string); n != "" {
+				approvalNotes = append(approvalNotes, n)
+			}
 			if out.Followup != "" {
 				followups = append(followups, out.Followup)
 			}
@@ -775,6 +807,21 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 					followups = append(followups, o.Message)
 				}
 			}
+		}
+		// The note a person gave with their "Yes" follows the results in
+		// the same message, the user's words (Claude Code 2.1.351, live:
+		// a text block after the tool_result, shown as their prompt).
+		for _, n := range approvalNotes {
+			item, err := conversation.New(tr.SessionID, tr.TurnID, conversation.Context, mustJSON(map[string]any{
+				"text": n, "source": ContextSourceApprovalNote,
+			}))
+			if err != nil {
+				continue
+			}
+			if err := l.store.CommitMessage(context.WithoutCancel(ctx), tr.SessionID, tr.TurnID, item); err != nil {
+				return "", fmt.Errorf("agent: persist approval note: %w", err)
+			}
+			results = append(results, providers.TextBlock{Text: n})
 		}
 		for _, f := range followups {
 			item, err := conversation.New(tr.SessionID, tr.TurnID, conversation.Context, mustJSON(map[string]any{
@@ -1532,6 +1579,46 @@ func (l *Loop) abandonCalls(ctx context.Context, tr TurnRequest, uses []provider
 	}
 }
 
+// stoppedReply is the failure of a model call cancelled while the model
+// wrote: text is what it had written.
+type stoppedReply struct {
+	itemID string // the item the text streamed as
+	text   string
+	err    error
+}
+
+func (e *stoppedReply) Error() string { return e.err.Error() }
+func (e *stoppedReply) Unwrap() error { return e.err }
+
+// recordUserStop records a model call the user stopped, as Claude Code
+// 2.1.351 does (live, captures cc-2.1.351/r3-tui): the text the model had
+// written stays as its message, then the user message "[Request
+// interrupted by user]" follows, which the next prompt joins. A turn
+// whose prompt got nothing is taken out of the conversation by the
+// daemon when the client puts the prompt back (cancel_restore.go), the
+// record with it.
+func (l *Loop) recordUserStop(ctx context.Context, tr TurnRequest, err error) {
+	keep := context.WithoutCancel(ctx)
+	var sr *stoppedReply
+	if errors.As(err, &sr) && strings.TrimSpace(sr.text) != "" {
+		msg := providers.Message{Role: providers.RoleAssistant, Blocks: []providers.ContentBlock{providers.TextBlock{Text: sr.text}}}
+		if item, ierr := assistantItem(tr, sr.text, msg); ierr == nil {
+			item.ID = sr.itemID
+			if cerr := l.store.CommitMessage(keep, tr.SessionID, tr.TurnID, item); cerr != nil {
+				l.logger.Warn("agent: record the stopped reply", "session", tr.SessionID, "err", cerr)
+			}
+		}
+	}
+	item, ierr := conversation.New(tr.SessionID, tr.TurnID, conversation.Context, mustJSON(map[string]any{
+		"text": tools.InterruptedByUser, "source": ContextSourceInterrupt,
+	}))
+	if ierr == nil {
+		if cerr := l.store.CommitMessage(keep, tr.SessionID, tr.TurnID, item); cerr != nil {
+			l.logger.Warn("agent: record the interruption", "session", tr.SessionID, "err", cerr)
+		}
+	}
+}
+
 // callProvider opens the stream, forwards text and reasoning deltas as
 // ephemeral events correlated by itemID, retries retryable failures and
 // returns the completed response.
@@ -1610,7 +1697,7 @@ func (l *Loop) callProvider(ctx context.Context, cs *CallState, itemID string) (
 		}
 
 		res := &ModelResult{ItemID: itemID, Attempts: attempt + 1}
-		var reasoning strings.Builder
+		var reasoning, written strings.Builder
 		textIdx, thinkIdx, toolIdx := 0, 0, 0
 		base := func(kind, delta string, index int) map[string]any {
 			return map[string]any{
@@ -1651,6 +1738,7 @@ func (l *Loop) callProvider(ctx context.Context, cs *CallState, itemID string) (
 				case providers.EventDelta:
 					d := base("text", ev.Delta, textIdx)
 					hold.publishDelta(event.MessageDelta, d, func() { l.store.Ephemeral(ctx, cs.SessionID, event.MessageDelta, d) })
+					written.WriteString(ev.Delta)
 					textIdx++
 					streamed += utf8.RuneCountInString(ev.Delta)
 					estimate(false)
@@ -1732,6 +1820,10 @@ func (l *Loop) callProvider(ctx context.Context, cs *CallState, itemID string) (
 			consumeErr = re.err
 		}
 		giveUp(consumeErr) // names the model in the failure
+		if ctx.Err() != nil && written.Len() > 0 {
+			// Stopped while the model wrote: what it wrote is kept.
+			return nil, &stoppedReply{itemID: itemID, text: written.String(), err: fmt.Errorf("agent: stream: %w", consumeErr)}
+		}
 		return nil, fmt.Errorf("agent: stream: %w", consumeErr)
 	}
 	return nil, fmt.Errorf("agent: provider %s exhausted retries: %w", name, lastErr)
