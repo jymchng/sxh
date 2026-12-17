@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"os"
+	"strconv"
 
 	"github.com/sxh-io/sxh/internal/shellenv"
 	"github.com/sxh-io/sxh/internal/tui/app"
@@ -34,7 +35,7 @@ func openFacts(ctx context.Context, link *daemonlink.Client, o *options, workspa
 		{Method: "settings.get", Params: map[string]any{"workspace_path": workspace}, View: "values"}, // prefStore(...).Load
 		{Method: "model.list", Params: map[string]any{}},                                              // firstRun
 		{Method: "workspace.trust.get", Params: map[string]any{"path": workspace}},                    // app.TrustNeeded
-		{Method: "shell.status", Params: map[string]any{}},                                            // daemonlink.ApplyLaunchEnv
+		{Method: "shell.status", Params: map[string]any{}, KeepOnWrite: true},                         // daemonlink.ApplyLaunchEnv
 	}
 	if o.cont || o.resume.set {
 		reads = append(reads, daemonlink.OpenCall{Method: "session.list", Params: map[string]any{"limit": 1000}}) // workspaceSessions, findSession
@@ -56,7 +57,6 @@ type sessionPlan struct {
 	create      bool   // a new session (CreateSession in chooseSession)
 	name        string
 	workspace   string
-	config      bool // the configuration steps make no calls but the launch environment's (configCallsNone)
 	interactive bool // codeModeStart's interactive
 	ask         bool // codeModeStart has a person to ask
 	attach      bool // the TUI attaches with AttachTail (not linear, not tmux)
@@ -76,13 +76,17 @@ func openSession(ctx context.Context, link *daemonlink.Client, caps daemonlink.C
 	if p.create {
 		steps = append(steps, link.CreateStep(daemonlink.UserNamed(ctx, p.name != ""), p.name, p.workspace))
 	}
-	planned := p.config
-	if planned {
-		env, ok := launchEnvSteps(ctx, link, caps, o, sid)
-		planned = ok
-		steps = append(steps, env...)
+	cfg, ok := configSteps(ctx, link, caps, o, sid, p.create)
+	if !ok {
+		if p.create {
+			// The configuration calls go one by one after the create;
+			// the attach and the rest come with openAttach.
+			_, _ = link.Open(ctx, daemonlink.OpenRequest{Steps: steps})
+		}
+		return
 	}
-	if planned && caps.Features["code_mode"] {
+	steps = append(steps, cfg...)
+	if caps.Features["code_mode"] {
 		c := daemonlink.OpenCall{Method: "session.code_mode", Params: map[string]any{
 			"session_id": sid, "env": codeModeEnv(), "interactive": p.interactive && p.ask, "background": false}}
 		if p.ask {
@@ -91,15 +95,13 @@ func openSession(ctx context.Context, link *daemonlink.Client, caps daemonlink.C
 		}
 		steps = append(steps, c)
 	}
-	if !planned && p.create {
-		// The configuration calls go one by one after the create: the
-		// rest waits for them (openAttach).
-		_, _ = link.Open(ctx, daemonlink.OpenRequest{Steps: steps})
-		return
-	}
-	if !p.attach {
+	if !p.attach || !resumeCallsNone(o) {
+		req := daemonlink.OpenRequest{Steps: steps}
+		if !p.create {
+			req.SessionID = sid
+		}
 		if len(steps) > 0 {
-			_, _ = link.Open(ctx, daemonlink.OpenRequest{SessionID: p.sid, Steps: steps})
+			_, _ = link.Open(ctx, req)
 		}
 		return
 	}
@@ -145,33 +147,122 @@ func launchEnvSteps(ctx context.Context, link *daemonlink.Client, caps daemonlin
 	}, true
 }
 
-// configCallsNone reports that the configuration steps of the launch
-// (applySettingsFlags, applySessionFlags but its launch environment,
-// applyResumeAt, the reply prompt) send nothing for these options, so
-// what follows them can be planned.
-func configCallsNone(o *options, caps daemonlink.Capabilities, newSession bool) bool {
+// configSteps are the calls the configuration steps of a launch send
+// (applySettingsFlags, applySessionFlags) for these options, worked out
+// with the same functions; ok is false when they cannot be known before
+// they run (a call whose params depend on an earlier answer, or one that
+// may fail over to another call).
+func configSteps(ctx context.Context, link *daemonlink.Client, caps daemonlink.Capabilities, o *options, sid string, newSession bool) ([]daemonlink.OpenCall, bool) {
+	var steps []daemonlink.OpenCall
+	held := daemonlink.Role("")
+	attachOnly := func(role daemonlink.Role) { // daemonlink.AttachOnly
+		if held != role {
+			steps = append(steps, link.AttachSteps(ctx, sid, role, 0)[0])
+			held = role
+		}
+	}
+	configure := func(changes map[string]any) { // link.Configure
+		params := map[string]any{"session_id": sid}
+		for k, v := range changes {
+			params[k] = v
+		}
+		steps = append(steps, daemonlink.OpenCall{Method: "session.configure", Params: params})
+	}
+	// applySettingsFlags.
 	f := &o.launchFlags
 	lf := *f
 	lf.cliRules = caps.Features["cli_permission_rules"]
-	if changes, err := o.settingsFlags.changesWith(&lf, newSession, os.Getenv); err != nil || len(changes) > 0 {
-		return false
+	changes, err := o.settingsFlags.changesWith(&lf, newSession, os.Getenv)
+	if err != nil {
+		return nil, false
 	}
+	if len(changes) > 0 {
+		if !caps.Gate(daemonlink.GateProfiles) || o.settings != "" {
+			return nil, false // refused, or --settings may be retried without itself
+		}
+		attachOnly(daemonlink.RoleApprover)
+		configure(changes)
+	}
+	// applySessionFlags.
 	if o.model != "" || o.permMode != "" || o.skipPerms || o.allowSkip || o.effort != "" {
-		return false
+		return nil, false
 	}
-	if len(f.needs()) > 0 || len(f.sessionConfig(0)) > 0 || f.autocompact != "" || f.inheritMode != "" {
-		return false
+	for _, feature := range f.needs() {
+		if !caps.Gate(daemonlink.Gate(feature)) {
+			return nil, false
+		}
+	}
+	if f.autocompact != "" || f.inheritMode != "" {
+		return nil, false
+	}
+	if lc := f.sessionConfig(0); len(lc) > 0 { // applyLaunchConfig
+		role := daemonlink.RoleController
+		if _, ok := lc["mcp_non_interactive"]; ok {
+			if o.role != "approver" {
+				delete(lc, "mcp_non_interactive")
+			} else {
+				role = daemonlink.RoleApprover
+			}
+		}
+		attachOnly(role)
+		configure(lc)
 	}
 	if len(o.addDirs) > 0 || f.init || f.initOnly || f.maintenance {
-		return false
+		return nil, false
 	}
+	env, ok := launchEnvSteps(ctx, link, caps, o, sid)
+	if !ok {
+		return nil, false
+	}
+	steps = append(steps, env...)
 	if o.name != "" && (o.cont || o.resume.set) {
+		return nil, false
+	}
+	return steps, true
+}
+
+// resumeCallsNone reports that applyResumeAt and the reply prompt send
+// nothing for these options.
+func resumeCallsNone(o *options) bool {
+	return o.rewindFiles == "" && o.resumeAt == "" && o.resumeDrops == "" && !(len(o.args) == 0 && o.replyOnResume && (o.resume.set || o.cont))
+}
+
+// openPrint sends the session.open of a print run that creates its
+// session (headless): the create, the configuration, Code Mode, the run's
+// limits, the model check and the run's attach with its tail snapshot,
+// in the order headless sends them. It reports whether it planned the
+// run's attach.
+func openPrint(ctx context.Context, link *daemonlink.Client, caps daemonlink.Capabilities, o *options, workspace string, streamIn bool, denyPrompts bool) bool {
+	if o.cont || o.resume.set || o.worktree.set || o.fromPR.set || streamIn || o.promptTool != "" || !resumeCallsNone(o) {
 		return false
 	}
-	if o.rewindFiles != "" || o.resumeAt != "" || o.resumeDrops != "" || (len(o.args) == 0 && o.replyOnResume && (o.resume.set || o.cont)) {
+	steps := []daemonlink.OpenCall{link.CreateStep(daemonlink.UserNamed(ctx, o.name != ""), o.name, workspace)}
+	sid := daemonlink.SessionPlaceholder
+	cfg, ok := configSteps(ctx, link, caps, o, sid, true)
+	if !ok {
+		_, _ = link.Open(ctx, daemonlink.OpenRequest{Steps: steps})
 		return false
 	}
-	return true
+	steps = append(steps, cfg...)
+	if caps.Features["code_mode"] {
+		steps = append(steps, daemonlink.OpenCall{Method: "session.code_mode", Params: map[string]any{
+			"session_id": sid, "env": codeModeEnv(), "interactive": false, "background": false}})
+	}
+	if o.maxBudget > 0 && caps.Features["agent_max_budget"] {
+		steps = append(steps, daemonlink.OpenCall{Method: "session.configure", Params: map[string]any{
+			"session_id": sid, "max_budget_usd": strconv.FormatFloat(o.maxBudget, 'f', -1, 64)}})
+	}
+	if caps.Features["process_deadline"] {
+		steps = append(steps, daemonlink.OpenCall{Method: "session.configure", Params: map[string]any{"session_id": sid, "print_single_shot": "true"}})
+	}
+	role := daemonlink.RoleController
+	if denyPrompts {
+		role = daemonlink.RoleApprover
+	}
+	steps = append(steps, daemonlink.OpenCall{Method: "model.list", Params: map[string]any{"session_id": sid}})
+	steps = append(steps, link.AttachSteps(ctx, sid, role, 0)...)
+	_, err := link.Open(ctx, daemonlink.OpenRequest{Steps: steps})
+	return err == nil
 }
 
 // pendingAttach reports that a session.open already holds the TUI's

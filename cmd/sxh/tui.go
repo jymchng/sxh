@@ -626,13 +626,11 @@ func launch(o *options) int {
 		interactive: interactive, ask: interactive && !demoMode(), attach: !tcaps.Linear && !o.tmux, role: daemonlink.Role(o.role)}
 	fastOpen := opened && !hubStart && !sel.fork
 	if fastOpen && plan.create {
-		plan.config = configCallsNone(o, caps, true)
 		openSession(ctx, link, caps, o, plan)
 	}
 	sid, code, err := selectSession(ctx, link, sel, os.Stdin, os.Stderr)
 	if fastOpen && !plan.create && err == nil && !sel.worktree {
 		plan.sid = sid
-		plan.config = configCallsNone(o, caps, false)
 		openSession(ctx, link, caps, o, plan)
 	}
 	if hubStart && err != nil && code == exitNotFound && !o.cont {
