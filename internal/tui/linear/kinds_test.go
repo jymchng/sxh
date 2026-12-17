@@ -85,9 +85,8 @@ func TestLinearLabelsEveryKind(t *testing.T) {
 		"you: go",
 		"thinking: Planning the change",
 		"assistant: Results:",
-		"  table, 2 rows:",
-		"  row 1: Name: a.go; Size: 10",
-		"  row 2: Name: b.go; Size: 20",
+		"  Name: a.go. Size: 10.",
+		"  Name: b.go. Size: 20.",
 		"  Done.",
 		"tool: Update(calc.py)",
 		"  removed line 2:     return 1",
@@ -349,8 +348,9 @@ func TestLinearHistoryInteractionsAndPrime(t *testing.T) {
 }
 
 func TestPlainMarkdownLeavesCodeAlone(t *testing.T) {
+	// The fences go (Claude Code 2.1.351 reads a code block's lines only).
 	md := "```\n| a | b |\n|---|---|\n```\nplain | pipe"
-	if got := plainMarkdown(md); got != md {
+	if got := plainMarkdown(md); got != "| a | b |\n|---|---|\nplain | pipe" {
 		t.Fatalf("fenced tables and lone pipes stay: %q", got)
 	}
 }
@@ -415,5 +415,29 @@ func TestLinearApprovalNote(t *testing.T) {
 	r = step("1\tand print it", "")
 	if r == nil || !reflect.DeepEqual(*r, Reply{Kind: ReplyDecide, ID: "a1", Approve: true, Note: "and print it"}) {
 		t.Fatalf("note on Yes: %+v", r)
+	}
+}
+
+// D347-54 (Claude Code 2.1.347; live 2.1.351 in screen reader mode): a
+// reply is read with what its parts are: headings and quotes say so,
+// links give their address, marks and fences go, table rows read
+// "Header: value."
+func TestPlainMarkdownAsScreenReader(t *testing.T) {
+	in := "# Title One\n\nSome text.\n## Sub Two\n> quoted line\n> > nested **bold**\n- item a\n1. first\n" +
+		"See [docs](https://example.com/docs) and `code` and *ital* and ~~gone~~.\n" +
+		"Visit <https://a.example/x> or [https://b.example](https://b.example).\n" +
+		"```go\nfmt.Println(1) // [x](y)\n```\n" +
+		"| Name | Size | Note |\n|:--|--:|---|\n| x.go | 10 | first |\n| y.go | 20 | |\n- [ ] todo\n---"
+	want := []string{
+		"heading level 1: Title One", "", "Some text.", "heading level 2: Sub Two",
+		"quoted: quoted line", "quoted: quoted: nested bold", "- item a", "1. first",
+		"See docs (https://example.com/docs) and code and ital and ~~gone~~.",
+		"Visit https://a.example/x or https://b.example.",
+		"fmt.Println(1) // [x](y)",
+		"Name: x.go. Size: 10. Note: first.", "Name: y.go. Size: 20. Note: .",
+		"- [ ] todo", "---",
+	}
+	if got := strings.Split(plainMarkdown(in), "\n"); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got\n%q\nwant\n%q", got, want)
 	}
 }
