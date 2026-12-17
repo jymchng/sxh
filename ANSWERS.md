@@ -3,6 +3,12 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-17 — Are we ready to start the next phase?
+
+**Owner:** "are we ready to start the next phase?"
+
+**Answer:** Yes. Phase 2 is merged and on main as v0.1.98, waiting for its ci run (49970161322) before the tag; the Up-history fix for recalled slash commands is on dev for v0.1.99; the machine has about 12.7 GB free after the clean-up. Phase 3 ("one-shot start and pushed state") is the last phase of the overhaul. Goal: the prompt in ≤ 0.5 s warm and ≤ 1.0 s with an autostarted daemon (today about 0.5–1.3 s), and ≤ 3 non-delta requests per turn and at start-up (today 28 at start-up). Three streams in parallel: P3-BOOT (one `session.open` request from launch to the first frame; configuration steps attach without a snapshot; settings values only; only what the first frame needs runs before it), P3-WIRE (derived state such as the context figure pushed by the daemon instead of re-asked; spurious change events checked), P3-GUARD (a manual and nightly `perf` workflow tracking the timings). No owner decision is pending for it; the overhaul (OWN-070) closes with the release that completes phase 3. One side item: three test daemons ignored SIGTERM during the memory clean-up (`TestDaemonRestartCarriesKeys`); to be investigated.
+
 ## 2026-12-16 21:30 — Phase 1 done (status while the owner sleeps)
 
 **Owner:** "/goal Implement Phase 1 entirely." and "Continue with Phase 2 after you're done with Phase 1. Write summaries saved as markdown so I can review them when I wake up."
