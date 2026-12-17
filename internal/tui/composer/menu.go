@@ -132,7 +132,7 @@ func (m *Model) activeToken() token {
 }
 
 func (m *Model) findToken() token {
-	if m.disabled != "" || len(m.buf) == 0 || m.shell || (m.vim != nil && m.vim.mode != vimInsert) {
+	if m.disabled != "" || len(m.buf) == 0 || m.shell || (m.vim != nil && m.vim.mode != vimInsert) || m.histSuppressed() {
 		return token{}
 	}
 	if q, ok := m.menuQuery(); ok {
