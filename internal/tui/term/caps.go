@@ -19,7 +19,7 @@ type Caps struct {
 	Glyphs       *GlyphSet
 	NoColor      bool   // NO_COLOR set: attributes only, no colour SGR
 	Linear       bool   // use linear (append-only) output instead of fullscreen
-	LinearReason string // "flag" | "env" | "config" | "TERM=dumb" | "pipe"
+	LinearReason string // "flag" | "env" | "settings" | "TERM=dumb" | "pipe"
 	Mouse        bool   // mouse reporting allowed (SXH_TUI_DISABLE_MOUSE unset)
 	// MouseClicks: clicks and drags are handled (SXH_TUI_DISABLE_MOUSE_CLICKS
 	// unset); with it off only the wheel scrolls.

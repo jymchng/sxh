@@ -58,10 +58,13 @@ type Done struct {
 
 // Dialog is the /autocompact dialog.
 type Dialog struct {
-	o       Options
-	slider  ccdlg.Slider
-	changed bool
-	sent    bool
+	o      Options
+	slider ccdlg.Slider
+	// sliderTop is the pane row of the slider's first row in the last
+	// View (-1: not drawn); sliderRows its height.
+	sliderTop, sliderRows int
+	changed               bool
+	sent                  bool
 }
 
 // New builds the dialog.
@@ -200,7 +203,9 @@ func (d *Dialog) body(env dialogs.Env, w, rows int) []string {
 		return append(out, ccdlg.Warning(env, "CLAUDE_CODE_AUTO_COMPACT_WINDOW is set and takes precedence. Unset it to change this setting here.", w)...)
 	}
 	d.slider.Reading = d.reading()
-	return append(out, d.slider.View(env, w, rows)...)
+	sl := d.slider.View(env, w, rows)
+	d.sliderRows = len(sl)
+	return append(out, sl...)
 }
 
 func (d *Dialog) Height(env dialogs.Env, w int) int {
@@ -215,7 +220,25 @@ func (d *Dialog) rows(h int) int {
 }
 
 func (d *Dialog) View(env dialogs.Env, w, h int) []string {
-	return ccdlg.Frame(env, "Auto-compact window", d.subtitle(), d.body(env, w, d.rows(h)), d.hint(), w, h)
+	body := d.body(env, w, d.rows(h))
+	out := ccdlg.Frame(env, "Auto-compact window", d.subtitle(), body, d.hint(), w, h)
+	d.sliderTop = -1
+	if !d.o.EnvSet && d.sliderRows > 0 {
+		d.sliderTop = ccdlg.RowOf(out, body[len(body)-d.sliderRows])
+	}
+	return out
+}
+
+// Click is a click at (x, y) of the pane (D347-53): on the slider, as
+// Claude Code 2.1.351's (scrollspeed.Dialog.Click).
+func (d *Dialog) Click(x, y int) tea.Cmd {
+	if d.sent || d.o.EnvSet || d.sliderTop < 0 {
+		return nil
+	}
+	if d.slider.Click(x, y-d.sliderTop) {
+		d.changed = true
+	}
+	return nil
 }
 
 func itoa(n int64) string {

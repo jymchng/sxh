@@ -102,13 +102,14 @@ func TestMentionTopLevel(t *testing.T) {
 }
 
 // Path completion: no hidden entries, directories first, then by name
-// without regard to case, at most 10; "./" is dropped from the paths.
+// without regard to case, at most 10; a leading "./" stays (Claude Code
+// 2.1.351, D347-40).
 func TestMentionPathCompletion(t *testing.T) {
 	w := mentionWorkspace(t)
-	if got, want := mentionPaths(t, w, ModePath, "./"), []string{"docs/", "src/", "doc.pdf", "huge.txt", "ignored.log", "long.txt", "mid.txt", "my notes.txt", "pic.png", "README.md"}; !reflect.DeepEqual(got, want) {
+	if got, want := mentionPaths(t, w, ModePath, "./"), []string{"./docs/", "./src/", "./doc.pdf", "./huge.txt", "./ignored.log", "./long.txt", "./mid.txt", "./my notes.txt", "./pic.png", "./README.md"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("@./: got %q, want %q", got, want)
 	}
-	if got, want := mentionPaths(t, w, ModePath, "./s"), []string{"src/", "small.txt"}; !reflect.DeepEqual(got, want) {
+	if got, want := mentionPaths(t, w, ModePath, "./s"), []string{"./src/", "./small.txt"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("@./s: got %q, want %q", got, want)
 	}
 	if got, want := mentionPaths(t, w, ModePath, "src/s"), []string{"src/sub/"}; !reflect.DeepEqual(got, want) {

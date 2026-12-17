@@ -1674,7 +1674,7 @@ bindings.
 
 Claude Code's equivalent forces the classic renderer and prints its activation reason first:
 `[Screen Reader Mode: on via flag]` [D]. sxh does the same, with
-`via flag | via env | via config | via TERM=dumb | via pipe`.
+`via flag | via env | via settings | via TERM=dumb | via pipe`.
 
 **Output rules** [D for the Claude Code behaviour; I where marked]:
 

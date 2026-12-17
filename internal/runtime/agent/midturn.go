@@ -1,6 +1,9 @@
 package agent
 
 import (
+	"fmt"
+	"strings"
+
 	"github.com/sxh-io/sxh/internal/providers"
 )
 
@@ -18,10 +21,15 @@ const DeliveredMidTurn = "mid_turn"
 
 // The wrapper of a prompt delivered mid-turn. Claude Code's text, with
 // the product name changed: `Vxt` ("The user sent a new message while you
-// were working:\n") + text + `Ynt`, inside `<system-reminder>` (`Hf`/`Ei`).
+// were working:\n") + text + a blank line + `Ynt`, inside
+// `<system-reminder>` (`Hf`/`Ei`). Claude Code 2.1.351 (live, 2026-12-17)
+// sends it so to a model that takes no mid-conversation system message
+// (folded into the last tool result); a model that takes them gets the
+// text without the reminder tags, as its own block
+// (providers.PlaceSystemMessages unwraps it).
 const (
 	midTurnPrefix = "<system-reminder>\nThe user sent a new message while you were working:\n"
-	midTurnSuffix = "\nThis is how sxh surfaces messages the user sends mid-turn — within the running turn, " +
+	midTurnSuffix = "\n\nThis is how sxh surfaces messages the user sends mid-turn — within the running turn, " +
 		"often alongside the next tool result, rather than as a separate conversation turn. " +
 		"Address the message above as you continue this turn.\n</system-reminder>"
 )
@@ -34,4 +42,30 @@ func MidTurnText(text string) string { return midTurnPrefix + text + midTurnSuff
 func MidTurnMessage(text string) providers.Message {
 	return providers.Message{Role: providers.RoleUser,
 		Blocks: []providers.ContentBlock{providers.TextBlock{Text: MidTurnText(text)}}}
+}
+
+// ImageSourceText is the text block that follows the images of a prompt
+// that starts a turn, one per image saved to a file: Claude Code 2.1.351's
+// "[Image: source: <path>]" (live capture, D347-24).
+func ImageSourceText(path string) string { return "[Image: source: " + path + "]" }
+
+// ImagesSavedNote is the mid-conversation system message that follows a
+// prompt with images taken while the model works: the files the images
+// were saved to (Claude Code 2.1.351, live capture, D347-24). "" without
+// paths.
+func ImagesSavedNote(paths []string) string {
+	switch len(paths) {
+	case 0:
+		return ""
+	case 1:
+		return `The attached image is also saved at "` + paths[0] + `". Use this file path only if a task needs the image file itself ` +
+			"(for example, copying it into a file you are creating) — the image is already visible to you, so do not read the file just to view it."
+	}
+	q := make([]string, len(paths))
+	for i, p := range paths {
+		q[i] = `"` + p + `"`
+	}
+	return fmt.Sprintf("The %d attached images, in display order, are also saved at %s. ", len(paths), strings.Join(q, " ")) +
+		"Use these file paths only if a task needs the image files themselves (for example, copying them into a file you are creating) — " +
+		"the images are already visible to you, so do not read the files just to view them."
 }

@@ -201,3 +201,36 @@ func TestBackgroundSessionCannotTurnAutoMemoryOn(t *testing.T) {
 		t.Fatalf("space: %#v", cmd())
 	}
 }
+
+// D347-42 (Claude Code 2.1.351 live, 30 and 40 columns): on a narrow
+// screen the file names keep their words, with the "Saved in" facts
+// under them, and the Learn more link wraps instead of being cut.
+func TestNarrowKeepsNamesAndLink(t *testing.T) {
+	e := env()
+	d := New(data(t))
+	lines := stripAll(d.View(e, 40, 40))
+	got := strings.Join(lines, "\n")
+	for _, want := range []string{"  ❯ User instructions\n    Saved in ~/.sxh/AGENTS.md", "    Project instructions\n    Checked in at ./AGENTS.md"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("no %q:\n%s", want, got)
+		}
+	}
+	var link string
+	for i, l := range lines {
+		if strings.HasPrefix(l, "  Learn more:") {
+			for _, n := range lines[i:] {
+				if n == "" {
+					break
+				}
+				if term.Width(n) > 38 {
+					t.Fatalf("link row %q is wider than 36 cells", n)
+				}
+				link += strings.TrimPrefix(n, "  ")
+			}
+			break
+		}
+	}
+	if link != "Learn more:"+Docs || strings.Contains(got, "…") {
+		t.Fatalf("link %q:\n%s", link, got)
+	}
+}

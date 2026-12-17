@@ -1,0 +1,30 @@
+  reply row 29
+
+  reply row 30
+
+  reply row 31
+
+  reply row 32
+
+  [48;5;24mreply row 33[49m
+
+[48;5;24m  reply row 34[49m
+
+[48;5;24m  reply row 35[49m
+
+[48;5;24m  reply row 36[49m
+
+[48;5;24m  reply row 37[49m
+
+[48;5;24m  reply row 38[49m
+
+
+  [38;5;153m❯ /add-dir[39m                    [38;5;153mAdd a working directory[39m
+  [38;5;248m  /approvals[39m                  [38;5;248mShow pending approvals and questions across[39m
+                                [38;5;248msessions[39m
+  [38;5;248m  /artifacts[39m                  [38;5;248mList the artifacts the model published, open[39m
+                                [38;5;248mone or copy its link[39m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────
+[39m❯ /[7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;220m⏵⏵ auto mode on[39m [38;5;248m(shift+tab to cycle)[39m

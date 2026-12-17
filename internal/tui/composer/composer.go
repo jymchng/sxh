@@ -148,6 +148,10 @@ type snapshot struct {
 	buf   []rune
 	cur   int
 	shell bool
+	// browse marks the draft that a history pick replaced: undoing it
+	// ends the browse and brings the draft back (Claude Code 2.1.348,
+	// D348-25).
+	browse bool
 }
 
 // Model is the composer state. It is owned by the bubbletea Update loop.
@@ -1049,6 +1053,12 @@ func (m *Model) submit(queue bool) Result {
 			display = "!" + display
 		}
 	}
+	// A recalled prompt sent in place of a draft: Ctrl+_ after the send
+	// brings the draft back (Claude Code 2.1.348, D348-25).
+	var replaced *stashed
+	if m.histIdx >= 0 && !m.histDraft.empty() {
+		replaced = m.histDraft
+	}
 	m.endBrowse()
 	m.clearedPending = false
 	_ = m.history.Append(HistoryEntry{TS: m.opts.Now().UTC(), Workspace: m.opts.Workspace, SessionID: m.opts.SessionID, Text: hist, Display: display, Pastes: pastes})
@@ -1058,6 +1068,13 @@ func (m *Model) submit(queue bool) Result {
 	m.pasteN, m.lastPaste = 0, 0
 	m.inline = nil
 	m.undo, m.redo = nil, nil
+	if replaced != nil {
+		m.undo = []snapshot{{buf: []rune(replaced.Text), cur: replaced.Cursor, shell: replaced.Shell}}
+		for n, c := range replaced.Pastes {
+			m.pastes[n] = c
+		}
+		m.pasteN = max(m.pasteN, replaced.PasteN)
+	}
 	m.lastWordInsert = false
 	m.scroll = 0
 	m.changed()
@@ -1372,11 +1389,26 @@ func (m *Model) breakGroup() { m.lastWordInsert = false }
 
 func (m *Model) doUndo() {
 	m.lastWordInsert = false
+	// Steps that changed nothing (an edit that was a no-op) are skipped,
+	// so Ctrl+_ always changes the draft when it can.
+	for len(m.undo) > 0 {
+		s := m.undo[len(m.undo)-1]
+		if s.browse || s.shell != m.shell || string(s.buf) != string(m.buf) {
+			break
+		}
+		m.undo = m.undo[:len(m.undo)-1]
+	}
 	if len(m.undo) == 0 {
 		return
 	}
 	s := m.undo[len(m.undo)-1]
 	m.undo = m.undo[:len(m.undo)-1]
+	if s.browse && m.histIdx >= 0 {
+		// Undoing a history pick: the draft it replaced comes back and
+		// the browse ends (the draft is shown again, so it is not kept
+		// with the cleared drafts).
+		m.histIdx, m.histDraft, m.histEdits = -1, nil, nil
+	}
 	m.redo = append(m.redo, snapshot{buf: append([]rune(nil), m.buf...), cur: m.cur, shell: m.shell})
 	m.buf, m.cur, m.shell = s.buf, s.cur, s.shell
 	m.changed()
@@ -1404,6 +1436,10 @@ func (m *Model) historyPrev() bool {
 			return false
 		}
 		m.browse = list
+		// The pick is its own undo step: Ctrl+_ brings back the draft
+		// it replaced, typed text included (Claude Code 2.1.348).
+		m.pushUndo(false)
+		m.undo[len(m.undo)-1].browse = true
 		m.histDraft = m.capture()
 		m.histEdits = map[int]string{}
 		m.histIdx = 0

@@ -57,6 +57,9 @@ const blurFreeze = 2 * time.Second
 
 // termState is the terminal integration state of the root model.
 type termState struct {
+	// tail drops the pieces of a mouse report split on a slow link
+	// (mousetail.go, D348-23).
+	tail    mouseTail
 	blurred bool
 	blurAt  time.Time
 
@@ -111,13 +114,17 @@ type termState struct {
 // screenLayout records where the last Render put the regions (for mouse
 // hit testing). Render is otherwise pure; these are plain numbers.
 type screenLayout struct {
-	transH  int // transcript rows from the top of the screen
-	compTop int // first composer row (-1: no composer)
-	compH   int // composer rows drawn
-	compMax int // composer row budget (the composer scrolls beyond it)
-	panelH  int // rows of the Panel dialog right above the composer rule
-	paneTop int // first row of a modal pane (0: none)
-	screen  bool
+	transH int // transcript rows from the top of the screen
+	// menuOver is how many of the transcript's last rows the "/" and
+	// "@" menu covers: they cannot be selected, so a copy never holds
+	// lines from behind the menu (Claude Code 2.1.347, D347-41).
+	menuOver int
+	compTop  int // first composer row (-1: no composer)
+	compH    int // composer rows drawn
+	compMax  int // composer row budget (the composer scrolls beyond it)
+	panelH   int // rows of the Panel dialog right above the composer rule
+	paneTop  int // first row of a modal pane (0: none)
+	screen   bool
 	// dockX and dockW place the side diff panel (dockW 0: none); dockH
 	// is how many rows it takes from the top.
 	dockX, dockW, dockH int

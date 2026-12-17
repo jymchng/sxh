@@ -41,10 +41,17 @@ const (
 // List renders items at width w with Claude Code's column rule: the
 // name column is as wide as the widest label of a row with facts
 // (at most 50), the facts take what is left after a 3-cell gap, and
-// both give way on a narrow screen. Rows are indented by margin.
+// both give way on a narrow screen. Rows are indented by margin, and
+// the same margin is kept on the right.
+//
+// Claude Code 2.1.347 (D347-42; live 2.1.351 at 41-70 columns): a row
+// whose label is wider than the name column keeps its whole label and
+// puts its facts on the next line, under the label, instead of cutting
+// the label; the name column then shrinks to the widest label that
+// still fits, and the facts beside it take the room this frees.
 func List(env dialogs.Env, items []Item, cur ListCursor, w, margin int) []string {
 	th, g := env.Theme, env.Glyphs
-	avail := w - margin - listPointerW
+	avail := w - 2*margin - listPointerW
 	l := avail - listGap
 	nameMax, factsMax := 0, 0
 	for _, it := range items {
@@ -69,6 +76,18 @@ func List(env dialogs.Env, items []Item, cur ListCursor, w, margin int) []string
 		factsW = min(h, factsW)
 	}
 	nameW := max(min(nameMax, l-factsW), 0)
+	if factsW > 0 {
+		fit := 0
+		for _, it := range items {
+			if lw := term.Width(kit.Clean(it.Label)); metaText(it.Meta) != "" && lw <= nameW {
+				fit = max(fit, lw)
+			}
+		}
+		if fit < nameW {
+			nameW = fit
+			factsW = l - nameW
+		}
+	}
 	pad := kit.Margin(margin)
 	var out []string
 	for i, it := range items {
@@ -82,15 +101,19 @@ func List(env dialogs.Env, items []Item, cur ListCursor, w, margin int) []string
 			ptr = th.Render(tok, g.Prompt) + " "
 		}
 		label := kit.Clean(it.Label)
-		facts := ""
+		facts, below := "", ""
 		if len(it.Meta) > 0 && factsW > 0 {
-			facts = fitFacts(it.Meta, factsW)
+			if term.Width(label) <= nameW {
+				facts = fitFacts(it.Meta, factsW)
+			} else {
+				below = metaText(it.Meta)
+			}
 		}
 		var line string
 		if facts != "" {
-			cell := term.PadRight(term.Truncate(label, nameW), nameW)
+			cell := term.PadRight(label, nameW)
 			if sel && cur.Focused {
-				cell = th.Render(theme.Suggestion, term.Truncate(label, nameW)) + strings.Repeat(" ", max(nameW-term.Width(term.Truncate(label, nameW)), 0))
+				cell = th.Render(theme.Suggestion, label) + strings.Repeat(" ", max(nameW-term.Width(label), 0))
 			}
 			line = cell + strings.Repeat(" ", listGap) + th.Render(theme.Subtle, term.Truncate(facts, factsW))
 		} else {
@@ -101,6 +124,9 @@ func List(env dialogs.Env, items []Item, cur ListCursor, w, margin int) []string
 			line = cell
 		}
 		out = append(out, pad+ptr+line)
+		if below != "" {
+			out = append(out, pad+"  "+th.Render(theme.Subtle, term.Truncate(below, max(avail, 1))))
+		}
 		if d := kit.FirstLine(it.Description); d != "" {
 			out = append(out, pad+"  "+th.Render(theme.Subtle, term.Truncate(d, max(avail, 1))))
 		}

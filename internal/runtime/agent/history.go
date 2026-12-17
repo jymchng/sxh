@@ -225,6 +225,8 @@ func (m *historyMapper) add(it conversation.Item) {
 		Images []struct {
 			MediaType string `json:"media_type"`
 			Data      string `json:"data"`
+			// Path: the file the image was saved to (D347-24).
+			Path string `json:"path"`
 		} `json:"images"`
 	}
 	switch it.Type {
@@ -271,13 +273,33 @@ func (m *historyMapper) add(it conversation.Item) {
 		m.closeAssistant()
 	case conversation.UserMessage:
 		m.flush()
+		midTurn := content.Command == nil && content.Delivered == DeliveredMidTurn && (content.Source == "" || content.Source == "user")
+		var savedNote string
 		images := func() {
 			// The images of the prompt follow its text, in the same
-			// user message.
+			// user message, then the files they were saved to: a
+			// "[Image: source: …]" block each, or, for a prompt taken
+			// mid-turn, a system message after it (Claude Code 2.1.351,
+			// D347-24).
+			last := len(m.out) - 1
+			if last < 0 {
+				return
+			}
+			var paths []string
 			for _, im := range content.Images {
-				if last := len(m.out) - 1; last >= 0 && im.Data != "" {
+				if im.Data != "" {
 					m.out[last].Blocks = append(m.out[last].Blocks, providers.ImageBlock{MediaType: im.MediaType, Data: im.Data})
+					if im.Path != "" {
+						paths = append(paths, im.Path)
+					}
 				}
+			}
+			if midTurn {
+				savedNote = ImagesSavedNote(paths)
+				return
+			}
+			for _, p := range paths {
+				m.out[last].Blocks = append(m.out[last].Blocks, providers.TextBlock{Text: ImageSourceText(p)})
 			}
 		}
 		// What the prompt's "@" mentions name comes before its text:
@@ -350,6 +372,9 @@ func (m *historyMapper) add(it conversation.Item) {
 		images()
 		if notes {
 			m.appendSystem(strings.Join(content.MentionNotes, "\n\n"))
+		}
+		if savedNote != "" {
+			m.appendSystem(savedNote)
 		}
 		m.closeAssistant()
 	case conversation.AssistantMessage:

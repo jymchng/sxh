@@ -1,0 +1,30 @@
+[38;5;179m▎[39m [38;5;248mactions and prompt injection before executing, runs the ones it assesses as lower-risk, and blocks
+[38;5;179m▎[39m [38;5;248mthe rest.[39m
+[38;5;179m▎[39m [38;5;248mhttps://code.claude.com/docs/en/permission-modes[39m
+
+[38;5;252m[48;5;235m❯ /model[39m
+[49m  [38;5;248m⎿[39m  Kept model as [38;5;153mclaude-opus-5-5 (default)[39m
+
+[38;5;252m[48;5;235m❯ /model[39m
+[49m  [38;5;248m⎿[39m  Kept model as [38;5;153mclaude-opus-5-5 (default)[39m
+
+[38;5;252m[48;5;235m❯ /memory[39m
+[49m  [38;5;248m⎿[39m  Closed memory
+
+[38;5;252m[48;5;235m❯ /memory[39m
+[49m  [38;5;248m⎿[39m  Closed memory
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mMemory[0m
+
+  [38;5;248m❯[39m Auto-memory  on
+
+  [38;5;153m❯[39m [38;5;153m~/.sxh/CLAUDE.md[39m       [38;5;248mSaved in ~/.sxh/CLAUDE.md[39m
+    ./CLAUDE.md
+    User instructions      [38;5;248mSaved in ~/.sxh/AGENTS.md[39m
+    Project instructions   [38;5;248mSaved in ./AGENTS.md[39m
+    Open auto-memory folder
+
+  [38;5;248mLearn more: https://github.com/jymchng/sxh/blob/main/docs/protocol/memory.md[39m
+
+  [38;5;248m↑/↓ to navigate · enter to select · esc to close

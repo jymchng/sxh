@@ -54,7 +54,7 @@ func TestLinearTranscriptIsAppendOnly(t *testing.T) {
 		"Permission Required: Bash(ls)",
 		"  1. Yes",
 		"  2. No",
-		"Type 1-2 and Enter (y or n also work).",
+		"Type 1-2 and Enter (y or n also work). To add a note, type 1 or 2, then Tab.",
 		"status: running",
 		"result: a (+2 lines)",
 		"assistant: three files",

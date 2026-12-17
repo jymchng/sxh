@@ -30,6 +30,19 @@ func Frame(env dialogs.Env, title, subtitle string, body []string, hint string, 
 	return f.Render(env, out, w, h)
 }
 
+// RowOf is the index of the row of out that shows line (escapes and
+// trailing spaces aside), -1 when none does: where a dialog's View put
+// its slider, for Slider.Click.
+func RowOf(out []string, line string) int {
+	want := strings.TrimRight(term.StripANSI(line), " ")
+	for i, l := range out {
+		if strings.TrimRight(term.StripANSI(l), " ") == want {
+			return i
+		}
+	}
+	return -1
+}
+
 // Height is the natural height of Frame.
 func Height(env dialogs.Env, subtitle string, body []string, hint string, w int) int {
 	n := 2 + len(body)
@@ -80,6 +93,47 @@ type Slider struct {
 	Index   int
 	Reading string // shown instead of the stop's label ("" = the label)
 	Note    string // dim " (note)" after the reading
+
+	// Where the last View put what a click acts on (D347-53): the
+	// folded form's arrows (-1: not drawn), the full form's marks.
+	full           bool
+	arrowL, arrowR int
+	marks          []int
+}
+
+// Click acts on a click at column x of row y of the slider's last View
+// (y 0 is its first row) and reports whether the selection changed. As
+// Claude Code 2.1.351 (live, /scroll-speed): in the folded form a click
+// on an arrow or the cell either side of it moves one stop; in the full
+// form a click on the track or the labels selects the nearest stop.
+func (s *Slider) Click(x, y int) bool {
+	if !s.full {
+		switch {
+		case y != 0:
+		case s.arrowL >= 0 && x >= s.arrowL-1 && x <= s.arrowL+1:
+			return s.Move(-1)
+		case s.arrowR >= 0 && x >= s.arrowR-1 && x <= s.arrowR+1:
+			return s.Move(1)
+		}
+		return false
+	}
+	if (y != 1 && y != 2) || len(s.marks) == 0 {
+		return false
+	}
+	best := 0
+	for i, c := range s.marks {
+		if abs(c-x) < abs(s.marks[best]-x) {
+			best = i
+		}
+	}
+	return s.Move(best - s.Index)
+}
+
+func abs(n int) int {
+	if n < 0 {
+		return -n
+	}
+	return n
 }
 
 // Move moves the selection by d stops and reports whether it changed.
@@ -152,13 +206,22 @@ func (s *Slider) View(env dialogs.Env, w, rows int) []string {
 		gap = max(gap, min(sliderMaxGap, (min(w, sliderMaxSpan)-span)/max(1, n)))
 	}
 	full := span+gap*n <= w && rows >= sliderMinRows
+	s.full, s.arrowL, s.arrowR, s.marks = full, -1, -1, s.marks[:0]
 	if !full {
 		l, r := " ", " "
+		at := Margin + term.Width(s.Label) + 2
 		if s.Index > 0 {
 			l = "‹"
+			s.arrowL = at
 		}
 		if s.Index < n {
 			r = "›"
+			s.arrowR = at + 2 + term.Width(s.reading()) + 1
+		}
+		// Claude Code 2.1.351 (live): two spaces between the right
+		// arrow's cell and the note ("‹ 9 lines per notch ›  (auto is 1)").
+		if note != "" {
+			note = " " + note
 		}
 		return []string{kit.Margin(Margin) + s.Label + ": " + th.Render(theme.Subtle, l) + " " + reading + " " + th.Render(theme.Subtle, r) + note}
 	}
@@ -182,6 +245,7 @@ func (s *Slider) View(env dialogs.Env, w, rows int) []string {
 				mark = "^"
 			}
 		}
+		s.marks = append(s.marks, Margin+col+lw)
 		track.WriteString(th.Render(theme.Subtle, strings.Repeat(env.Glyphs.Rule, lw)))
 		if sel {
 			track.WriteString(Bold(th, theme.Text, mark))

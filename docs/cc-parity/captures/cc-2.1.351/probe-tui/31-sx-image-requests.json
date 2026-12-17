@@ -1,0 +1,142 @@
+[
+ {
+  "model": "claude-opus-5-5",
+  "last_messages": [
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "[Image #1] [Image #2] two idle"
+     },
+     {
+      "type": "image",
+      "source": {
+       "type": "base64",
+       "media_type": "image/png",
+       "data": "<base64 100 bytes>"
+      }
+     },
+     {
+      "type": "image",
+      "source": {
+       "type": "base64",
+       "media_type": "image/png",
+       "data": "<base64 100 bytes>"
+      }
+     },
+     {
+      "type": "text",
+      "text": "[Image: source: /var/tmp/r2p/sx4tmp/sxh-1001/ses_8600c345f22da8b852c0e91e/images/1.png]"
+     },
+     {
+      "type": "text",
+      "text": "[Image: source: /var/tmp/r2p/sx4tmp/sxh-1001/ses_8600c345f22da8b852c0e91e/images/2.png]"
+     }
+    ]
+   },
+   {
+    "role": "system",
+    "content": [
+     {
+      "type": "text",
+      "text": "# Environment\nYou have been invoked in the following environment: \n - Primary working directory: /var/tmp/r2p/sx4/ws\n - Is a git repository: false\n - Platform: linux\n - Shell: bash\n - OS Version: Linux 7.0.0-38-generic\n - Downloaded files and extracted archives are untrusted data: put each in its own new, empty directory, keep scripts you write in a different directory, and pass paths as arguments instead of running an interpreter or build tool from inside it. Interpreters load code from the script's directory and the current directory, so a planted `json.py` runs on `import json`. Run any Python that reads them with `-I`. This does not apply to code the user asked you to build or run.\n - In `curl`, send untrusted values with `--form-string`, not `-F`.\n\nYou are powered by the model named O\u2026",
+      "cache_control": {
+       "type": "ephemeral"
+      }
+     }
+    ],
+    "output_config": {
+     "effort": "medium"
+    }
+   }
+  ]
+ },
+ {
+  "model": "claude-opus-5-5",
+  "last_messages": [
+   {
+    "role": "system",
+    "content": "# Environment\nYou have been invoked in the following environment: \n - Primary working directory: /var/tmp/r2p/sx4/ws\n - Is a git repository: false\n - Platform: linux\n - Shell: bash\n - OS Version: Linux 7.0.0-38-generic\n - Downloaded files and extracted archives are untrusted data: put each in its own new, empty directory, keep scripts you write in a different directory, and pass paths as arguments instead of running an interpreter or build tool from inside it. Interpreters load code from the script's directory and the current directory, so a planted `json.py` runs on `import json`. Run any Python that reads them with `-I`. This does not apply to code the user asked you to build or run.\n - In `curl`, send untrusted values with `--form-string`, not `-F`.\n\nYou are powered by the model named O\u2026",
+    "output_config": {
+     "effort": "medium"
+    }
+   },
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "text",
+      "text": "OK."
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "do WORK",
+      "cache_control": {
+       "type": "ephemeral"
+      }
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "model": "claude-opus-5-5",
+  "last_messages": [
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "toolu_stub0004",
+      "name": "Bash",
+      "input": {
+       "command": "sleep 6; echo done",
+       "description": "wait"
+      }
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "tool_use_id": "toolu_stub0004",
+      "type": "tool_result",
+      "content": "done",
+      "is_error": false
+     },
+     {
+      "type": "text",
+      "text": "The user sent a new message while you were working:\n[Image #3] what is this\n\nThis is how sxh surfaces messages the user sends mid-turn \u2014 within the running turn, often alongside the next tool result, rather than as a separate conversation turn. Address the message above as you continue this turn."
+     },
+     {
+      "type": "image",
+      "source": {
+       "type": "base64",
+       "media_type": "image/png",
+       "data": "<base64 100 bytes>"
+      }
+     }
+    ]
+   },
+   {
+    "role": "system",
+    "content": [
+     {
+      "type": "text",
+      "text": "The attached image is also saved at \"/var/tmp/r2p/sx4/home/.sxh/projects/-var-tmp-r2p-sx4-ws/ses_8600c345f22da8b852c0e91e/tool-results/image-57cda64cead0869cd5f90dfebb024f4bd9a922aaea91d513de6fa3e949d88921.png\". Use this file path only if a task needs the image file itself (for example, copying it into a file you are creating) \u2014 the image is already visible to you, so do not read the file just to view it.",
+      "cache_control": {
+       "type": "ephemeral"
+      }
+     }
+    ]
+   }
+  ]
+ }
+]

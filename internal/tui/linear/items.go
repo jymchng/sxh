@@ -304,7 +304,7 @@ func summarise(out string) string {
 
 // ---- tables ----
 
-var tableSep = regexp.MustCompile(`^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$`)
+var tableSep = regexp.MustCompile(`^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$`)
 
 func tableCells(l string) []string {
 	l = strings.TrimSpace(l)
@@ -317,8 +317,14 @@ func tableCells(l string) []string {
 	return cells
 }
 
-// plainMarkdown rewrites Markdown tables as "Header: value" lines per row
-// (design §6.1); everything else is kept as written.
+// plainMarkdown is a reply as Claude Code 2.1.351's screen reader mode
+// reads it (live capture cc-2.1.351/probe-tui, D347-54): a heading says
+// "heading level N: ", a quoted line "quoted: " (once per level), a link
+// gives its address after its text ("docs (https://…)", the address
+// alone when it is the text), inline code, bold and italic lose their
+// marks, a code block its fences, and a table row reads
+// "Header: value. Header: value." Lists, rules and the rest stay as
+// written.
 func plainMarkdown(md string) string {
 	lines := strings.Split(md, "\n")
 	var out []string
@@ -327,32 +333,85 @@ func plainMarkdown(md string) string {
 		l := lines[i]
 		if t := strings.TrimSpace(l); strings.HasPrefix(t, "```") || strings.HasPrefix(t, "~~~") {
 			fence = !fence
+			continue
 		}
-		if fence || !strings.Contains(l, "|") || i+1 >= len(lines) || !tableSep.MatchString(lines[i+1]) {
+		if fence {
 			out = append(out, l)
 			continue
 		}
+		if !strings.Contains(l, "|") || i+1 >= len(lines) || !tableSep.MatchString(lines[i+1]) {
+			out = append(out, readLine(l))
+			continue
+		}
 		head := tableCells(l)
-		var rows [][]string
 		j := i + 2
 		for ; j < len(lines) && strings.Contains(lines[j], "|") && strings.TrimSpace(lines[j]) != ""; j++ {
-			rows = append(rows, tableCells(lines[j]))
-		}
-		out = append(out, fmt.Sprintf("table, %d rows:", len(rows)))
-		for r, cells := range rows {
+			cells := tableCells(lines[j])
 			var parts []string
 			for c, v := range cells {
 				h := fmt.Sprintf("column %d", c+1)
 				if c < len(head) && head[c] != "" {
-					h = head[c]
+					h = inlineText(head[c])
 				}
-				parts = append(parts, h+": "+v)
+				parts = append(parts, h+": "+inlineText(v)+".")
 			}
-			out = append(out, fmt.Sprintf("row %d: %s", r+1, strings.Join(parts, "; ")))
+			out = append(out, strings.Join(parts, " "))
 		}
 		i = j - 1
 	}
 	return strings.Join(out, "\n")
+}
+
+var (
+	headingRE = regexp.MustCompile(`^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$`)
+	quoteRE   = regexp.MustCompile(`^ {0,3}>[ ]?`)
+	linkRE    = regexp.MustCompile(`\[([^\]]*)\]\(([^()\s]+)(?:\s+"[^"]*")?\)`)
+	autoRE    = regexp.MustCompile(`<((?:https?|mailto|ftp):[^<>\s]+)>`)
+	boldRE    = regexp.MustCompile(`\*\*([^*\n]+)\*\*|__([^_\n]+)__`)
+	italRE    = regexp.MustCompile(`(^|[^*\w])\*([^*\s][^*\n]*?)\*`)
+)
+
+// readLine is one line outside code blocks and tables.
+func readLine(l string) string {
+	prefix := ""
+	for {
+		loc := quoteRE.FindStringIndex(l)
+		if loc == nil {
+			break
+		}
+		prefix += "quoted: "
+		l = l[loc[1]:]
+	}
+	if m := headingRE.FindStringSubmatch(l); m != nil {
+		return prefix + fmt.Sprintf("heading level %d: ", len(m[1])) + inlineText(m[2])
+	}
+	return prefix + inlineText(l)
+}
+
+// inlineText takes the marks off inline code, bold, italic and links.
+// Code spans are kept as they are written.
+func inlineText(s string) string {
+	parts := strings.Split(s, "`")
+	if len(parts)%2 == 0 {
+		parts = []string{s} // an unclosed backtick: no code span
+	}
+	for i := range parts {
+		if i%2 == 1 && len(parts) > 1 {
+			continue // inside a code span
+		}
+		t := autoRE.ReplaceAllString(parts[i], "$1")
+		t = linkRE.ReplaceAllStringFunc(t, func(m string) string {
+			sub := linkRE.FindStringSubmatch(m)
+			if sub[1] == sub[2] || sub[1] == "" {
+				return sub[2]
+			}
+			return sub[1] + " (" + sub[2] + ")"
+		})
+		t = boldRE.ReplaceAllString(t, "$1$2")
+		t = italRE.ReplaceAllString(t, "$1$2")
+		parts[i] = t
+	}
+	return strings.Join(parts, "")
 }
 
 // ---- edits ----

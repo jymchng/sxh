@@ -461,8 +461,10 @@ func fiBoundary(r rune) bool {
 // pathCompletions is Claude Code's path completion of an "@" query (sZ):
 // the directory the query names, the entries whose name starts with its
 // last segment (any case), hidden ones left out, directories first then
-// by name; each path is the query's directory part (without a leading
-// "./") and the name.
+// by name; each path is the query's directory part as typed and the
+// name: Claude Code 2.1.351 keeps a leading "./" (live capture
+// cc-2.1.351/probe-tui, D347-40), so the inserted "@./dir/" stays a path
+// query and the list goes on with the directory's entries.
 func (w *Workspace) pathCompletions(opts ListOptions) ListResult {
 	limit := opts.Limit
 	if limit <= 0 || limit > pathLimit {
@@ -510,7 +512,6 @@ func (w *Workspace) pathCompletions(opts ListOptions) ListResult {
 	if i := strings.LastIndex(q, "/"); i >= 0 {
 		lead = q[:i+1]
 	}
-	lead = strings.TrimPrefix(lead, "./")
 	lp := strings.ToLower(prefix)
 	var out []FileEntry
 	for _, e := range es {

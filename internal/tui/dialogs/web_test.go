@@ -54,3 +54,43 @@ func TestPermissionWebPrompts(t *testing.T) {
 		}
 	}
 }
+
+// D347-42 (Claude Code 2.1.347; live 2.1.351 at 30-110 columns): the
+// WebSearch prompt has no blank row before its question; when the "don't
+// ask again for Web Search commands in <dir>" option has fewer than 14
+// columns to spare, it reads "… for this tool in this project" and a
+// "│ This tool: Web Search" line goes above the question.
+func TestPermissionWebSearchNarrow(t *testing.T) {
+	long := "Yes, and don't ask again for Web Search commands in /var/tmp/r2p/cc14/ws" // 72 columns
+	s := richSession(t, "WebSearch", map[string]any{"query": "golang release notes"},
+		state.Approval{Resource: "golang release notes", Summary: "search the web for: golang release notes",
+			ApprovalPrompt: state.ApprovalPrompt{Title: "Web Search", GrantOptions: []state.GrantOption{{Scope: "once", Label: "Yes"},
+				{Scope: "local", Label: long}}}})
+	e := env(s, GateGrantScopes)
+	p := NewPermission(e, s.PendingApprovals()[0], PermissionOptions{CanApprove: true})
+	tail := func(w int) string {
+		lines := strings.Split(plain(p.View(e, w, 40)), "\n")
+		for i, l := range lines {
+			if strings.HasPrefix(l, " Web Search(") {
+				var out []string
+				for _, l := range lines[i+2:] {
+					out = append(out, strings.TrimRight(l, " "))
+				}
+				return strings.Join(out, "\n")
+			}
+		}
+		return strings.Join(lines, "\n")
+	}
+	wide := " Do you want to proceed?\n ❯ 1. Yes\n   2. " + long + "\n   3. No\n\n tab to amend · esc to cancel"
+	if got := tail(86); !strings.HasPrefix(got, wide) {
+		t.Fatalf("86 columns:\n%s", got)
+	}
+	narrow := " │ This tool: Web Search\n Do you want to proceed?\n ❯ 1. Yes\n   2. Yes, and don't ask again for this tool in this project\n   3. No"
+	if got := tail(85); !strings.HasPrefix(got, narrow) {
+		t.Fatalf("85 columns:\n%s", got)
+	}
+	narrow40 := " │ This tool: Web Search\n Do you want to proceed?\n ❯ 1. Yes\n   2. Yes, and don't ask again for this\n      tool in this project\n   3. No"
+	if got := tail(40); !strings.HasPrefix(got, narrow40) {
+		t.Fatalf("40 columns:\n%s", got)
+	}
+}

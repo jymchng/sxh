@@ -24,6 +24,7 @@ import (
 // Printer writes new state as labelled lines.
 type Printer struct {
 	w        io.Writer
+	sessID   string          // the session the prompts are answered in (Input)
 	printed  map[string]bool // item ids, "status:<turn>:<status>", "approval:<id>:<state>"
 	results  map[string]bool // tool results printed under their call
 	SkipPast bool            // when set by Prime, history is not reprinted

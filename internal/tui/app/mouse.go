@@ -137,7 +137,11 @@ func handleMouseMsg(m *Model, msg tea.Msg) tea.Cmd {
 	return nil
 }
 
-func (m *Model) inTranscriptRows(y int) bool { return y >= 0 && y < m.ti.lay.transH }
+func (m *Model) inTranscriptRows(y int) bool { return y >= 0 && y < m.transRows() }
+
+// transRows is how many transcript rows from the top can be pointed at:
+// the rows the "/" or "@" menu covers are not.
+func (m *Model) transRows() int { return max(m.ti.lay.transH-m.ti.lay.menuOver, 0) }
 
 func (m *Model) mouseDown(x, y int) tea.Cmd {
 	d := &m.ti.drag
@@ -216,7 +220,7 @@ func (m *Model) mouseDrag(x, y int) tea.Cmd {
 	switch {
 	case y < 0:
 		dir = -1
-	case y >= m.ti.lay.transH:
+	case y >= m.transRows():
 		dir = 1
 	}
 	if dir != d.autoDir {
@@ -236,7 +240,7 @@ func (m *Model) mouseDrag(x, y int) tea.Cmd {
 // to the transcript's rows.
 func (m *Model) dragSelectTo(x, y int) {
 	d := &m.ti.drag
-	y = min(max(y, 0), m.ti.lay.transH-1)
+	y = min(max(y, 0), m.transRows()-1)
 	if p, ok := m.tr.DragPointAt(x, y); ok {
 		if d.extending {
 			m.tr.ExtendSelectionTo(d.from, p)

@@ -332,6 +332,9 @@ func (m *Model) SelectedText() string {
 		if p == a {
 			lo = min(ca, hi)
 		}
+		if g := m.copyGutter(p.i, l); lo < g {
+			lo = min(g, hi)
+		}
 		if p == b {
 			hi = min(cb, hi)
 		}
@@ -346,6 +349,22 @@ func (m *Model) SelectedText() string {
 		p = m.move(p, 1)
 	}
 	return strings.Trim(strings.Join(out, "\n"), "\n")
+}
+
+// copyGutter is how many cells at the start of line l of block i a copy
+// leaves out: Claude Code 2.1.351 (live, probe-tui captures) copies a
+// reply without its "● " mark and the two-cell indent of its other
+// lines ("❯ hi there" / "" / "OK."; "reply row 34", not "  reply row 34").
+func (m *Model) copyGutter(i int, l string) int {
+	b := m.blocks[i]
+	reply := b.kind == blockStream || (b.kind == blockItem && b.item != nil && b.item.Type == state.ItemAssistant)
+	if !reply {
+		return 0
+	}
+	if strings.HasPrefix(l, "  ") || strings.HasPrefix(l, m.o.Glyphs.Bullet+" ") {
+		return 2
+	}
+	return 0
 }
 
 // selectedCells returns the selected cell range of a viewport row.

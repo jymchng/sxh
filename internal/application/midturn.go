@@ -284,8 +284,15 @@ func foldedItem(sessionID, turnID string, q *turn.Turn, delivered string, att *m
 		if isTaskNotice(q) && agent.IsTaskNotification(text) {
 			text = agent.TaskNotificationText(text)
 		}
-		return item, providers.Message{Role: providers.RoleUser,
-			Blocks: append(append(pre, providers.TextBlock{Text: text}), imageBlocks(images)...)}, nil
+		blocks := append(append(pre, providers.TextBlock{Text: text}), imageBlocks(images)...)
+		if !notice {
+			for _, im := range images {
+				if im.Path != "" {
+					blocks = append(blocks, providers.TextBlock{Text: agent.ImageSourceText(im.Path)})
+				}
+			}
+		}
+		return item, providers.Message{Role: providers.RoleUser, Blocks: blocks}, nil
 	}
 	msg := agent.MidTurnMessage(q.Input)
 	msg.Blocks = append(append(pre, msg.Blocks...), imageBlocks(images)...)
@@ -421,8 +428,9 @@ func (c cmdMidTurn) run(ctx context.Context, a *sessionActor) (any, error) {
 			continue
 		}
 		var (
-			item *conversation.Item
-			msg  providers.Message
+			item  *conversation.Item
+			msg   providers.Message
+			saved string // the files of its images (D347-24)
 		)
 		if command {
 			// A command sent now: its line, prompt and allowedTools
@@ -445,6 +453,8 @@ func (c cmdMidTurn) run(ctx context.Context, a *sessionActor) (any, error) {
 			}
 		} else {
 			var err error
+			s.saveInputImages(ctx, sess, q, true)
+			saved = agent.ImagesSavedNote(inputImagePaths(q))
 			item, msg, err = foldedItem(a.sessID, tr.ID, q, DeliveryMidTurn, s.mentionAttachments(ctx, sess, q))
 			if err != nil {
 				return nil, err
@@ -464,6 +474,9 @@ func (c cmdMidTurn) run(ctx context.Context, a *sessionActor) (any, error) {
 		ended = append(ended, q)
 		evs = append(evs, foldDelivered(a.sessID, tr.ID, q, item, c.iteration, DeliveryMidTurn)...)
 		msgs = append(msgs, msg)
+		if saved != "" {
+			msgs = append(msgs, providers.Message{Role: providers.RoleSystem, Blocks: []providers.ContentBlock{providers.TextBlock{Text: saved}}})
+		}
 	}
 	if len(ended) > 0 {
 		if _, err := s.events.Commit(ctx, a.sessID, func(tx *sqlTx) error {
@@ -493,4 +506,15 @@ func (c cmdMidTurn) run(ctx context.Context, a *sessionActor) (any, error) {
 		}
 	}
 	return msgs, nil
+}
+
+// inputImagePaths are the files the images of t's input were saved to.
+func inputImagePaths(t *turn.Turn) []string {
+	var out []string
+	for _, im := range t.InputImages() {
+		if im.Path != "" && im.Data != "" {
+			out = append(out, im.Path)
+		}
+	}
+	return out
 }

@@ -1,4 +1,3 @@
-
 [38;5;179m▄▀▀▀ ▀▄ ▄▀ █   [m  [38;5;231msxh v0.1.0 · sxh-daemon v0.1.0[m
 [38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;248mgpt-6-luna · API Usage Billing[m
 [38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m  [38;5;248m~/src/calc[m
@@ -15,6 +14,7 @@
     ./CLAUDE.local.md
     Open auto-memory folder
 
-  [38;5;248mLearn more: https://github.com/jymchng/sxh/blob/main/docs/[m
+  [38;5;248mLearn more: https://github.com/jymchng/sxh/blob/main/doc[m
+  [38;5;248ms/protocol/memory.md[m
 
   [38;5;248m↑/↓ to navigate · enter to select · esc to close[m

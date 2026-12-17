@@ -5,8 +5,8 @@
 
   ❯ Auto-memory  on
 
-    User instructions   Saved in ~/.sxh…
-  ❯ Project instruct…   Checked in at .…
-    L ./docs/style.md   @-imported
-    · L ./docs/namin…   @-imported
-    ./CLAUDE.local.md
+    User instructions
+    Saved in ~/.sxh/AGENTS.md
+  ❯ Project instructions
+    Checked in at ./AGENTS.md
+    L ./docs/style.md

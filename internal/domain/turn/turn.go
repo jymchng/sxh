@@ -108,6 +108,10 @@ const MetaInputImages = "input_images"
 type InputImage struct {
 	MediaType string `json:"media_type"`
 	Data      string `json:"data"`
+	// Path is the file the daemon saved the image to when its turn
+	// started, so tools and subagents can open it (Claude Code 2.1.347,
+	// D347-24); empty when it could not be saved.
+	Path string `json:"path,omitempty"`
 }
 
 // InputImages returns the images of a turn's input (nil for none).
