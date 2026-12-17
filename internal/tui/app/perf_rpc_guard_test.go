@@ -43,36 +43,15 @@ var (
 	// 31 calls when the guard landed (2026-12-16). 28 after PERF-WIRE-16
 	// (2026-12-16): the attach is one session.snapshot {tail_items},
 	// in place of events.latest, session.get, conversation.history,
-	// turn.list and permission.list.
+	// turn.list and permission.list. 4 after PERF-BOOT-10 (2026-12-17):
+	// the capabilities, the create, the attach, the snapshot and every
+	// read and report of the attach hooks come with two session.open;
+	// what is left is the event stream and config.rows (sent once
+	// commands.list's answer is in, after the first frame).
 	startupRPCBudget = map[string]int{
-		"session.open":           2,
-		"agent.definitions.list": 1,
-		"commands.list":          1,
-		"config.rows":            1,
-		"events.replay":          2,
-		"events.subscribe":       1,
-		"interaction.list":       1,
-		"model.list":             1,
-		"mods.list":              1,
-		"monitor.list":           1,
-		"page.list":              1,
-		"process.list":           1,
-		"runtime.capabilities":   1,
-		"runtime.keys":           1,
-		"sandbox.status":         1,
-		"schedule.list":          1,
-		"session.attach":         1,
-		"session.context":        1,
-		"session.create":         1,
-		"session.goal.get":       1,
-		"session.messages":       1,
-		"session.presence":       1,
-		"session.snapshot":       1,
-		"session.tasks":          1,
-		"session.todos":          1,
-		"session.tree":           1,
-		"settings.get":           1,
-		"workflow.list":          1,
+		"session.open":     2,
+		"events.subscribe": 1,
+		"config.rows":      1,
 	}
 	// 14 calls when the guard landed: one conversation.get per item
 	// (enrich, W7), session.context per turn change (W2). 12 after

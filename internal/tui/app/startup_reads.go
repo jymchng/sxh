@@ -53,6 +53,13 @@ func StartupReads(caps daemonlink.Capabilities, role daemonlink.Role, withPrefs 
 	// daemon_keys.go: the API-key check, skipped inside another agent's
 	// session.
 	add(caps.HasMethod("runtime.keys") && role.CanSubmit() && !insideSessionEnv(), "runtime.keys", map[string]any{})
+	// The durable rows read back on every attach (model_fallback.go,
+	// cmd_skills.go).
+	replay := func(types ...string) map[string]any {
+		return map[string]any{"session_id": sid, "after": 0, "limit": fallbackPage, "types": types}
+	}
+	add(gate("model_fallback"), "events.replay", replay("model.fallback"))
+	add(gate(featureAnnouncedRows), "events.replay", replay(eventAgentsAnnounced, eventSkillsAnnounced))
 	add(gate(GateSandbox), "sandbox.status", bySession) // cmd_sandbox.go (the slowest: last)
 	return out
 }
@@ -64,6 +71,9 @@ func StartupReads(caps daemonlink.Capabilities, role daemonlink.Role, withPrefs 
 func StartupSteps(caps daemonlink.Capabilities) []daemonlink.OpenCall {
 	sid := daemonlink.SessionPlaceholder
 	var out []daemonlink.OpenCall
+	if caps.Gate(daemonlink.GatePush) { // push.go: the first presence report
+		out = append(out, daemonlink.OpenCall{Method: "session.presence", Params: map[string]any{"session_id": sid}, Optional: true})
+	}
 	if caps.Gate(daemonlink.GateTasks) { // tasklist.go
 		out = append(out, daemonlink.OpenCall{Method: "session.tasks", Params: map[string]any{"session_id": sid}, Optional: true})
 	}
