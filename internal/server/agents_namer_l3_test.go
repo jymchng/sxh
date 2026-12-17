@@ -182,6 +182,14 @@ func TestSessionAutoNameRefusesNonLabels(t *testing.T) {
 	if a, b := titleRequestText(reqs[0]), titleRequestText(reqs[1]); a != b || a != ccprompt.SessionTitleUser("tell me about the parser module", "") {
 		t.Fatalf("the second title request differs:\n%s\n%s", a, b)
 	}
+	// A turn that brings no new prompt (here a slash command line; in
+	// the parity harness bgbashtui, a task notification) asks nothing:
+	// the third request waits for the next prompt.
+	submitAndWait(t, d, c, sid, "/no-such-command at all", "COMPLETED")
+	time.Sleep(200 * time.Millisecond)
+	if n := len(titleRequests(d.Fake().Requests())); n != 2 {
+		t.Fatalf("%d title requests after a turn without a new prompt, want 2", n)
+	}
 	submitAndWait(t, d, c, sid, "and the lexer too", "COMPLETED")
 	waitFor(t, "the third title request", func() bool { return len(titleRequests(d.Fake().Requests())) == 3 })
 	reqs = titleRequests(d.Fake().Requests())

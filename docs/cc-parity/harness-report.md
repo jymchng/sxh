@@ -111,7 +111,14 @@ re-record the captures with `--golden` when Claude Code changed).
 3. **Fixed since the 2026-12-10 report:** the workspace trust is read
    from `projects[<dir>].hasTrustDialogAccepted` of `~/.sxh.json`
    (internal/trust), and sxh-daemon's start waits longer while its
-   process is alive (internal/tui/daemonlink/autostart.go).
+   process is alive (internal/tui/daemonlink/autostart.go). Fixed on
+   the second run of 2026-12-17: modelUsage maxOutputTokens (the
+   model's default output limit, session.usage default_max_tokens);
+   stream-json thinking (system/thinking_tokens and the signed thinking
+   message, from the item's thinking_replay); the -p start text of a
+   background Bash command; the auto-mode classifier context's rules
+   (cliArg source, each rule once, no bare Bash allow rule); no title
+   request after a turn a task notification started.
 4. **New in Claude Code 2.1.351, not followed yet** (class a, known
    entries): a new deferred tool, McpTaskCheck (MCP tasks,
    `a-attribution`). Followed since (owner decisions 2026-12-17): the
@@ -129,16 +136,16 @@ re-record the captures with `--golden` when Claude Code changed).
    interactively; `/context` in `-p` makes 25 `count_tokens` requests;
    the general-purpose subagent runs asynchronously in `-p` too.
 
-Generated 2026-12-17 11:05 UTC from Claude Code 2.1.351 and sxh 0.1.98 (sxh).
+Generated 2026-12-17 22:50 UTC from Claude Code 2.1.351 and sxh 0.1.101 (sxh).
 
 ## Summary
 
 | Class | Findings | Differences |
 |---|---|---|
-| sxh bugs (class a) | 17 | 1139 |
+| sxh bugs (class a) | 17 | 1019 |
 | Not yet classified | 0 | 0 |
-| Owner-approved deviations (class b, docs/differences-from-cc.md) | 13 | 947 |
-| Environment differences (class c) | 8 | 2166 |
+| Owner-approved deviations (class b, docs/differences-from-cc.md) | 13 | 989 |
+| Environment differences (class c) | 9 | 2314 |
 | Information: Claude Code facts the harness recorded (class i) | 0 | 0 |
 
 A finding groups the differences one cause explains (one entry of tests/parity/known.json, or one field when unclassified); the differences count every run and request it shows in.
@@ -147,19 +154,20 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 
 | Run | Claude Code exit | sxh exit | Requests (CC / sxh) | Differences |
 |---|---|---|---|---|
-| `agent.stream-json` | 0 | 0 | 4 / 4 | 145 |
-| `agentbg.tui` | - | - | 6 / 10 | 127 |
-| `bash/denied.stream-json` | 0 | 0 | 2 / 2 | 60 |
-| `bash/allowed.stream-json` | 0 | 0 | 2 / 2 | 60 |
+| `agent.stream-json` | 0 | 0 | 4 / 4 | 141 |
+| `agentbg.tui` | - | - | 6 / 9 | 127 |
+| `bash/denied.stream-json` | 0 | 0 | 2 / 2 | 58 |
+| `bash/allowed.stream-json` | 0 | 0 | 2 / 2 | 58 |
 | `bash/allowed.text` | 0 | 0 | 2 / 2 | 41 |
 | `bash/prompt.tui` | - | - | 4 / 4 | 80 |
-| `bash/auto.stream-json` | 0 | 0 | 2 / 2 | 60 |
+| `bash/auto.stream-json` | 0 | 0 | 2 / 2 | 58 |
 | `bash/mode-default.text` | 0 | 0 | 2 / 2 | 41 |
 | `bgbash.text` | 0 | 0 | 3 / 3 | 64 |
-| `bgbash.json` | 0 | 0 | 3 / 3 | 69 |
-| `bgbash.stream-json` | 0 | 0 | 3 / 3 | 115 |
-| `compact/plain.stream-json` | 0 | 0 | 2 / 2 | 61 |
-| `compact/instructions.stream-json` | 0 | 0 | 2 / 2 | 61 |
+| `bgbash.json` | 0 | 0 | 3 / 3 | 68 |
+| `bgbash.stream-json` | 0 | 0 | 3 / 3 | 110 |
+| `bgbashtui.tui` | - | - | 5 / 5 | 103 |
+| `compact/plain.stream-json` | 0 | 0 | 2 / 2 | 59 |
+| `compact/instructions.stream-json` | 0 | 0 | 2 / 2 | 59 |
 | `compact/text.text` | 0 | 0 | 2 / 2 | 41 |
 | `errors/credit.text` | 1 | 1 | 1 / 1 | 21 |
 | `errors/credit.stream-json` | 1 | 1 | 1 / 1 | 32 |
@@ -167,40 +175,41 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 | `errors/credit-api.text` | 1 | 1 | 6 / 2 | 32 |
 | `errors/auth.text` | 1 | 1 | 1 / 1 | 21 |
 | `errors/auth.stream-json` | 1 | 1 | 1 / 1 | 32 |
-| `errors/rate-recovers.stream-json` | 0 | 0 | 3 / 3 | 80 |
+| `errors/rate-recovers.stream-json` | 0 | 0 | 3 / 3 | 78 |
 | `errors/rate-persists.text` | 1 | 1 | 11 / 11 | 221 |
-| `errors/overloaded-recovers.stream-json` | 0 | 0 | 3 / 3 | 80 |
+| `errors/overloaded-recovers.stream-json` | 0 | 0 | 3 / 3 | 78 |
 | `errors/overloaded-persists.text` | 1 | 1 | 3 / 3 | 62 |
-| `errors/server-recovers.stream-json` | 0 | 0 | 2 / 2 | 59 |
+| `errors/server-recovers.stream-json` | 0 | 0 | 2 / 2 | 57 |
 | `errors/server-persists.text` | 1 | 1 | 11 / 11 | 222 |
 | `errors/stream-overloaded.text` | 0 | 0 | 2 / 2 | 41 |
 | `errors/invalid.text` | 1 | 1 | 4 / 4 | 91 |
-| `files.stream-json` | 0 | 0 | 4 / 4 | 103 |
-| `longoutput/bash.stream-json` | 0 | 0 | 2 / 2 | 64 |
+| `files.stream-json` | 0 | 0 | 4 / 4 | 101 |
+| `longoutput/bash.stream-json` | 0 | 0 | 2 / 2 | 62 |
 | `longoutput/text.text` | 0 | 0 | 1 / 1 | 21 |
-| `model/sonnet.json` | 0 | 0 | 1 / 1 | 25 |
-| `model/haiku.json` | 0 | 0 | 1 / 1 | 25 |
-| `model/opus.json` | 0 | 0 | 1 / 1 | 25 |
-| `model/id.json` | 0 | 0 | 1 / 1 | 27 |
-| `model/opus-4-6.json` | 0 | 0 | 1 / 1 | 27 |
-| `model/sonnet-4-5.json` | 0 | 0 | 1 / 1 | 27 |
-| `model/haiku-4-5.json` | 0 | 0 | 1 / 1 | 27 |
-| `model/id-tools.stream-json` | 0 | 0 | 2 / 2 | 63 |
+| `model/sonnet.json` | 0 | 0 | 1 / 1 | 24 |
+| `model/haiku.json` | 0 | 0 | 1 / 1 | 24 |
+| `model/opus.json` | 0 | 0 | 1 / 1 | 24 |
+| `model/id.json` | 0 | 0 | 1 / 1 | 26 |
+| `model/opus-4-6.json` | 0 | 0 | 1 / 1 | 26 |
+| `model/sonnet-4-5.json` | 0 | 0 | 1 / 1 | 26 |
+| `model/haiku-4-5.json` | 0 | 0 | 1 / 1 | 26 |
+| `model/id-tools.stream-json` | 0 | 0 | 2 / 2 | 61 |
 | `model/id-tui.tui` | - | - | 3 / 3 | 62 |
-| `model/fallback.json` | 0 | 0 | 4 / 4 | 85 |
+| `model/fallback.json` | 0 | 0 | 4 / 4 | 84 |
 | `model/switch.tui` | - | - | 3 / 3 | 61 |
-| `parallel.stream-json` | 0 | 0 | 2 / 2 | 69 |
+| `movedbg.text` | 0 | 0 | 3 / 3 | 64 |
+| `parallel.stream-json` | 0 | 0 | 2 / 2 | 59 |
 | `permtool.text` | 0 | 0 | 4 / 4 | 85 |
-| `permtool.stream-json` | 0 | 0 | 4 / 4 | 114 |
+| `permtool.stream-json` | 0 | 0 | 4 / 4 | 106 |
 | `plain.text` | 0 | 0 | 1 / 1 | 21 |
-| `plain.json` | 0 | 0 | 1 / 1 | 25 |
-| `plain.stream-json` | 0 | 0 | 1 / 1 | 38 |
+| `plain.json` | 0 | 0 | 1 / 1 | 24 |
+| `plain.stream-json` | 0 | 0 | 1 / 1 | 36 |
 | `plain.tui` | - | - | 3 / 3 | 58 |
-| `plain/api.json` | 0 | 0 | 6 / 2 | 36 |
-| `plain/api.stream-json` | 0 | 0 | 6 / 2 | 50 |
-| `plain/api-all-traffic.json` | 0 | 0 | 19 / 2 | 43 |
-| `plain/partial.stream-json` | 0 | 0 | 1 / 1 | 47 |
-| `quiet.stream-json` | 0 | 0 | 7 / 7 | 164 |
+| `plain/api.json` | 0 | 0 | 6 / 2 | 35 |
+| `plain/api.stream-json` | 0 | 0 | 6 / 2 | 48 |
+| `plain/api-all-traffic.json` | 0 | 0 | 19 / 2 | 42 |
+| `plain/partial.stream-json` | 0 | 0 | 1 / 1 | 45 |
+| `quiet.stream-json` | 0 | 0 | 7 / 7 | 162 |
 | `slash/context.text` | 0 | 0 | 25 / 0 | 3 |
 | `slash/compact-empty.text` | 0 | 0 | 0 / 0 | 1 |
 | `slash/model.text` | 0 | 0 | 0 / 0 | 2 |
@@ -208,18 +217,18 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 | `slash/unknown.text` | 0 | 0 | 1 / 1 | 21 |
 | `slash/clear.text` | 0 | 0 | 0 / 0 | 1 |
 | `slash/context-json.stream-json` | 0 | 0 | 25 / 0 | 23 |
-| `teams.stream-json` | 0 | 0 | 4 / 4 | 157 |
+| `teams.stream-json` | 0 | 0 | 4 / 4 | 148 |
 | `teams.tui` | - | - | 7 / 7 | 144 |
-| `thinking/default.stream-json` | 0 | 0 | 1 / 1 | 39 |
-| `thinking/low.stream-json` | 0 | 0 | 1 / 1 | 39 |
-| `thinking/medium.stream-json` | 0 | 0 | 1 / 1 | 39 |
-| `thinking/high.stream-json` | 0 | 0 | 1 / 1 | 39 |
-| `thinking/xhigh.stream-json` | 0 | 0 | 1 / 1 | 39 |
-| `thinking/max.stream-json` | 0 | 0 | 1 / 1 | 39 |
-| `thinking/off.stream-json` | 0 | 0 | 1 / 1 | 39 |
-| `thinking/budget.stream-json` | 0 | 0 | 1 / 1 | 39 |
+| `thinking/default.stream-json` | 0 | 0 | 1 / 1 | 37 |
+| `thinking/low.stream-json` | 0 | 0 | 1 / 1 | 37 |
+| `thinking/medium.stream-json` | 0 | 0 | 1 / 1 | 37 |
+| `thinking/high.stream-json` | 0 | 0 | 1 / 1 | 37 |
+| `thinking/xhigh.stream-json` | 0 | 0 | 1 / 1 | 37 |
+| `thinking/max.stream-json` | 0 | 0 | 1 / 1 | 37 |
+| `thinking/off.stream-json` | 0 | 0 | 1 / 1 | 37 |
+| `thinking/budget.stream-json` | 0 | 0 | 1 / 1 | 37 |
 | `thinking/tui.tui` | - | - | 3 / 3 | 58 |
-| `todo.stream-json` | 0 | 0 | 2 / 2 | 60 |
+| `todo.stream-json` | 0 | 0 | 2 / 2 | 57 |
 
 ## sxh bugs (class a)
 
@@ -227,8 +236,8 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 
 - Id: `a-attribution`
 - Location: internal/bundledskills (skill texts), internal/application/agents* (agent list)
-- The environment system message lists the same built-in skills in the same order as Claude Code 2.1.339 (keybindings-help, claude-api with its TRIGGER/SKIP lines, plugin-authoring, init since wire8); the texts differ only by the parity substitutions (~/.claude → ~/.sxh, .claude/ → .sxh/, "Claude Code" → "sxh", init's AGENTS.md). Like Claude Code 2.1.351, a -p session lists no claude-code-guide agent and a terminal session lists it (W-16). The attribution reminder is b-attribution; the cache breakpoints now match (one message breakpoint, wire7). Claude Code 2.1.351 also lists a new deferred tool, McpTaskCheck (MCP tasks; sxh has no MCP task support), and ExitPlanMode as deferred in interactive and --permission-prompt-tool runs; its claude-code-guide description has a fifth domain (`claude plugin eval`, /skill-doctor) that sxh leaves out by design (internal/ccprompt/agents_cc_adapt.go).
-- Runs (66): `agent.stream-json`, `agentbg.tui`, `bash/allowed.stream-json`, `bash/allowed.text`, `bash/auto.stream-json`, `bash/denied.stream-json`, `bash/mode-default.text`, `bash/prompt.tui`, `bgbash.json`, `bgbash.stream-json`, `bgbash.text`, `compact/instructions.stream-json`, and 54 more
+- The environment system message lists the same built-in skills in the same order as Claude Code 2.1.339 (keybindings-help, claude-api with its TRIGGER/SKIP lines, plugin-authoring, init since wire8); the texts differ only by the parity substitutions (~/.claude → ~/.sxh, .claude/ → .sxh/, "Claude Code" → "sxh", init's AGENTS.md). Like Claude Code 2.1.351, a -p session lists no claude-code-guide agent and a terminal session lists it (W-16). The attribution reminder is b-attribution; the cache breakpoints now match (one message breakpoint, wire7). Like Claude Code 2.1.351, sxh lists the deferred tool McpTaskCheck with its hint in interactive and --permission-prompt-tool runs (W-08); Claude Code also lists ExitPlanMode as deferred there; its claude-code-guide description has a fifth domain (`claude plugin eval`, /skill-doctor) that sxh leaves out by design (internal/ccprompt/agents_cc_adapt.go).
+- Runs (68): `agent.stream-json`, `agentbg.tui`, `bash/allowed.stream-json`, `bash/allowed.text`, `bash/auto.stream-json`, `bash/denied.stream-json`, `bash/mode-default.text`, `bash/prompt.tui`, `bgbash.json`, `bgbash.stream-json`, `bgbash.text`, `bgbashtui.tui`, and 56 more
 - Fields (9): `body.messages[0].content[0].text`, `body.messages[0].content[1].text`, `body.messages[0].content[2].text`, `body.messages[0].content[3].text`, `body.messages[0].content[4].text`, `body.messages[0].content[6].text`, `body.messages[0].content[7].text`, `body.messages[1].content`, and 1 more
 
   `body.messages[1].content[0].text` in `agent.stream-json` (POST /v1/messages call#1):
@@ -265,20 +274,13 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Location: internal/ccprompt (user context), internal/providers/anthropic (cache breakpoints), internal/skills (built-in list)
 - Same as a-attribution, on the requests of the teams and agentbg scenarios (a subagent's or teammate's first request, the lead's notification turns). Claude Code also opens a subagent's environment message with its deferred-tools list (EnterWorktree, ExitWorktree, Monitor, NotebookEdit, SendMessage, TaskStop, WebFetch, WebSearch); sxh sends that list elsewhere.
 - Runs (3): `agentbg.tui`, `teams.stream-json`, `teams.tui`
-- Fields (3): `body.messages[1].content`, `body.messages[1].content[0].text`, `body.messages[5].content[0].text`
+- Fields (2): `body.messages[1].content`, `body.messages[1].content[0].text`
 
   `body.messages[1].content` in `agentbg.tui` (POST /v1/messages notice#1):
 
   ```
-  5 line(s) only in Claude Code: "ExitPlanMode" | "McpTaskCheck: When the user asks how a background MCP task is going, whether it is done, or whether its stop worked, use it to find out, and not TaskGet; never to wait for a task or to poll it." | "- claude-code-guide: Use this agent when the user asks questions (\"Can Claude...\", \"Does Claude...\", \"How do I...\") about: (1) <product> (the CLI tool) - features, hooks, slash commands, MCP servers, settings, IDE integrations, keyboard shortcuts; (2) <product…" | "- code-review: Review the current diff, or a PR number/branch/path target, for correctness bugs (plus, from medium up on most models, broken CLAUDE.md rules; for cleanups, see /simplify) at the effort level given first, before any target (low|medium|high|xhigh…" | "- init: Initialize a new CLAUDE.md file with codebase documentation"
-  3 line(s) only in sxh: "- claude-code-guide: Use this agent when the user asks questions (\"Can Claude...\", \"Does Claude...\", \"How do I...\") about: (1) <product> (the CLI tool) - features, hooks, slash commands, MCP servers, settings, IDE integrations, keyboard shortcuts; (2) <product…" | "- code-review: Review the current diff, or a PR number/branch/path target, for correctness bugs (plus, from medium up on most models, broken CLAUDE.md rules; for cleanups, see /simplify) at the effort level given first, before any target (low|medium|high|xhigh…" | "- init: Initialize a new AGENTS.md file with codebase documentation"
-  ```
-
-  `body.messages[5].content[0].text` in `agentbg.tui` (POST /v1/messages notice#1):
-
-  ```
-  4 line(s) only in Claude Code: "<task-id>aa0315da7e936dfed</task-id>" | "<output-file>/tmp/claude-1001/<ws-slug>/<uuid>/tasks/aa0315da7e936dfed.output</output-file>" | "<result>Sub-agent report: nothing to see.</result>" | "<usage><subagent_tokens>110</subagent_tokens><tool_uses>0</tool_uses><duration_ms>486</duration_ms></usage>"
-  4 line(s) only in sxh: "<task-id><ses-id></task-id>" | "<output-file><home>/.<product>/projects/<ws-slug>/<ses-id>/subagents/agent-<ses-id>.jsonl</output-file>" | "<result>The subagent ended without delivering a report through SubagentHandback, so no report was delivered. If it has not messaged you since, send it a message (SendMessage with to: '<ses-id>') to ask it to deliver its report.</result>" | "<usage><subagent_tokens>440</subagent_tokens><tool_uses>0</tool_uses><duration_ms>774</duration_ms></usage>"
+  3 line(s) only in Claude Code: "ExitPlanMode" | "- claude-code-guide: Use this agent when the user asks questions (\"Can Claude...\", \"Does Claude...\", \"How do I...\") about: (1) <product> (the CLI tool) - features, hooks, slash commands, MCP servers, settings, IDE integrations, keyboard shortcuts; (2) <product…" | "- init: Initialize a new CLAUDE.md file with codebase documentation"
+  2 line(s) only in sxh: "- claude-code-guide: Use this agent when the user asks questions (\"Can Claude...\", \"Does Claude...\", \"How do I...\") about: (1) <product> (the CLI tool) - features, hooks, slash commands, MCP servers, settings, IDE integrations, keyboard shortcuts; (2) <product…" | "- init: Initialize a new AGENTS.md file with codebase documentation"
   ```
 
   `body.messages[1].content[0].text` in `teams.stream-json` (POST /v1/messages mate#1):
@@ -292,25 +294,28 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 
 - Id: `a-compact-print`
 - Location: internal/history/compact.go
-- The messages are Claude Code's (status compacting, status compact_result, init, compact_boundary, the continuation message, Compacted, the local_command result). Left: post_tokens is sxh's estimate (9625 vs 2598), the transcript path in the continuation message is sxh's, and modelUsage counts the summary request only (Claude Code 200/20, sxh 100/10).
+- The messages are Claude Code's (status compacting, status compact_result, init, compact_boundary, the continuation message, Compacted, the local_command result); maxOutputTokens matches since harness4. Left: post_tokens is sxh's estimate (about 9600 vs 2500), the transcript path in the continuation message is sxh's, and modelUsage counts the summary request only (Claude Code 200/20, sxh 100/10).
 - Runs (2): `compact/instructions.stream-json`, `compact/plain.stream-json`
-- Fields (6): `stdout[result/success#1].modelUsage.claude-opus-5-5.inputTokens`, `stdout[result/success#1].modelUsage.claude-opus-5-5.maxOutputTokens`, `stdout[result/success#1].modelUsage.claude-opus-5-5.outputTokens`, `stdout[result/success#1].model_usage_since_last_result.claude-opus-5-5.maxOutputTokens`, `stdout[system/compact_boundary#1].compact_metadata.post_tokens`, `stdout[user#1].message.content`
+- Fields (4): `stdout[result/success#1].modelUsage.claude-opus-5-5.inputTokens`, `stdout[result/success#1].modelUsage.claude-opus-5-5.outputTokens`, `stdout[system/compact_boundary#1].compact_metadata.post_tokens`, `stdout[user#1].message.content`
 
   `stdout[result/success#1].modelUsage.claude-opus-5-5.inputTokens` in `compact/instructions.stream-json` (output):
   - Claude Code: `200`
   - sxh: `100`
 
-  `stdout[result/success#1].modelUsage.claude-opus-5-5.maxOutputTokens` in `compact/instructions.stream-json` (output):
-  - Claude Code: `128000`
-  - sxh: (absent)
-
   `stdout[result/success#1].modelUsage.claude-opus-5-5.outputTokens` in `compact/instructions.stream-json` (output):
   - Claude Code: `20`
   - sxh: `10`
 
-  `stdout[result/success#1].model_usage_since_last_result.claude-opus-5-5.maxOutputTokens` in `compact/instructions.stream-json` (output):
-  - Claude Code: `128000`
-  - sxh: (absent)
+  `stdout[system/compact_boundary#1].compact_metadata.post_tokens` in `compact/instructions.stream-json` (output):
+  - Claude Code: `2527`
+  - sxh: `9616`
+
+  `stdout[user#1].message.content` in `compact/instructions.stream-json` (output):
+
+  ```
+  1 line(s) only in Claude Code: "If you need specific details from before compaction (like exact code snippets, error messages, or content you generated), read the full transcript at: <home>/.<product>/projects/<ws-slug>/<uuid>.jsonl"
+  2 line(s) only in sxh: "If you need specific details from before compaction (like exact code snippets, error messages, or content you generated), read the full transcript at: <home>/.<product>/projects/<ws-slug>/<ses-id>.jsonl" | ""
+  ```
 
 ### /context in -p: the figures differ
 
@@ -331,32 +336,12 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
   - only Claude Code: Skills, Messages; only sxh: Memory files
 
   `stdout[assistant(text)#1].context_usage.categories[System prompt].tokens` in `slash/context-json.stream-json` (output):
-  - Claude Code: `12001`
+  - Claude Code: `12000`
   - sxh: `1222`
 
   `stdout[assistant(text)#1].context_usage.categories[System tools].tokens` in `slash/context-json.stream-json` (output):
   - Claude Code: `6615`
   - sxh: `7671`
-
-### --fallback-model: the fallback model's modelUsage lacks Claude Code's fields
-
-- Id: `a-fallback`
-- Location: cmd/sxh (json result)
-- The requests match: after the third 529 both send claude-sonnet-5-5 with the same thinking, effort and context_management (wire7, 2026-12-10). The json result's modelUsage entry lacks contextWindow, maxOutputTokens, canonicalModel, costUSD and the cache creation fields (see a-stream-result).
-- Runs (1): `model/fallback.json`
-- Fields (3): `stdout.modelUsage.claude-sonnet-5-5.costBasis`, `stdout.modelUsage.claude-sonnet-5-5.costUSD`, `stdout.modelUsage.claude-sonnet-5-5.maxOutputTokens`
-
-  `stdout.modelUsage.claude-sonnet-5-5.costBasis` in `model/fallback.json` (output):
-  - Claude Code: `list`
-  - sxh: `unknown`
-
-  `stdout.modelUsage.claude-sonnet-5-5.costUSD` in `model/fallback.json` (output):
-  - Claude Code: `0.00030000000000000003`
-  - sxh: (absent)
-
-  `stdout.modelUsage.claude-sonnet-5-5.maxOutputTokens` in `model/fallback.json` (output):
-  - Claude Code: `128000`
-  - sxh: (absent)
 
 ### SubagentHandback: sxh's subagent is held to a report (best guess, owner question)
 
@@ -368,15 +353,30 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 
   `count[unmatched]` in `agentbg.tui` (requests):
   - Claude Code: `2`
-  - sxh: `6`
-  - cc:POST /v1/messages; cc:POST /v1/messages; sxh:POST /v1/messages; sxh:POST /v1/messages; sxh:POST /v1/messages; sxh:POST /v1/messages; sxh:POST /v1/messages; sxh:POST /v1/messages
+  - sxh: `5`
+  - cc:POST /v1/messages; cc:POST /v1/messages; sxh:POST /v1/messages; sxh:POST /v1/messages; sxh:POST /v1/messages; sxh:POST /v1/messages; sxh:POST /v1/messages
+
+### SubagentHandback: the agent's notification says no report was delivered (see a-handback)
+
+- Id: `a-handback-notice`
+- Location: internal/application/agents* (SubagentHandback)
+- The scripted subagent ends with plain text; sxh holds an interactive session's subagent to SubagentHandback (AGENT-36), so after its three reminders the lead's task-notification <result> says no report was delivered, and its usage counts the reminder requests (440 tokens, Claude Code 110). Claude Code 2.1.351 without a claude.ai login has the tool off and passes the text on. Same cause and owner question as a-handback.
+- Runs (1): `agentbg.tui`
+- Fields (1): `body.messages[5].content[0].text`
+
+  `body.messages[5].content[0].text` in `agentbg.tui` (POST /v1/messages notice#1):
+
+  ```
+  4 line(s) only in Claude Code: "<task-id>ab7303b55d231b4e8</task-id>" | "<output-file>/tmp/claude-1001/<ws-slug>/<uuid>/tasks/ab7303b55d231b4e8.output</output-file>" | "<result>Sub-agent report: nothing to see.</result>" | "<usage><subagent_tokens>110</subagent_tokens><tool_uses>0</tool_uses><duration_ms>314</duration_ms></usage>"
+  4 line(s) only in sxh: "<task-id><ses-id></task-id>" | "<output-file><home>/.<product>/projects/<ws-slug>/<ses-id>/subagents/agent-<ses-id>.jsonl</output-file>" | "<result>The subagent ended without delivering a report through SubagentHandback, so no report was delivered. If it has not messaged you since, send it a message (SendMessage with to: '<ses-id>') to ask it to deliver its report.</result>" | "<usage><subagent_tokens>440</subagent_tokens><tool_uses>0</tool_uses><duration_ms>317</duration_ms></usage>"
+  ```
 
 ### Claude Code's identification headers are not sent (owner decision needed)
 
 - Id: `a-identity-headers`
 - Location: internal/providers/anthropic
 - Claude Code sends x-app: cli and x-claude-code-session-id on every request, and on api.anthropic.com x-claude-code-prompt-id, x-claude-code-request-class: main, x-claude-1p-request-class: main, x-claude-code-sandy-plover: []; subagents add x-claude-code-agent-id. sxh sends none. They mark the request as Claude Code's, like the claude-code beta: given the credit-balance report, whether sxh should send them is an owner decision, not listed in differences-from-cc.md yet.
-- Runs (67): `agent.stream-json`, `agentbg.tui`, `bash/allowed.stream-json`, `bash/allowed.text`, `bash/auto.stream-json`, `bash/denied.stream-json`, `bash/mode-default.text`, `bash/prompt.tui`, `bgbash.json`, `bgbash.stream-json`, `bgbash.text`, `compact/instructions.stream-json`, and 55 more
+- Runs (69): `agent.stream-json`, `agentbg.tui`, `bash/allowed.stream-json`, `bash/allowed.text`, `bash/auto.stream-json`, `bash/denied.stream-json`, `bash/mode-default.text`, `bash/prompt.tui`, `bgbash.json`, `bgbash.stream-json`, `bgbash.text`, `bgbashtui.tui`, and 57 more
 - Fields (7): `header.x-app`, `header.x-claude-1p-request-class`, `header.x-claude-code-agent-id`, `header.x-claude-code-prompt-id`, `header.x-claude-code-request-class`, `header.x-claude-code-sandy-plover`, `header.x-claude-code-session-id`
 
   `header.x-app` in `agent.stream-json` (POST /v1/messages call#1):
@@ -388,7 +388,7 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
   - sxh: (absent)
 
   `header.x-claude-code-agent-id` in `agent.stream-json` (POST /v1/messages sub#1):
-  - Claude Code: `a616ea75bebe28f2a`
+  - Claude Code: `a202c072c1c15deaa`
   - sxh: (absent)
 
   `header.x-claude-1p-request-class` in `errors/credit-api.text` (POST /v1/messages error#1):
@@ -420,32 +420,25 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 
 - Id: `a-message-blocks`
 - Location: internal/application/agents*
-- The shapes match (is_error on Bash results, Agent results as text blocks, replace_all:false, wire7); the Bash print-mode denial, the unknown TodoWrite text and the persisted long output match since wire8. model/id-tools matches since misc9 (read-only shell commands run without asking in default mode, internal/permissions/readonly.go). Left: the async Agent launch text (agents). Claude Code orders parallel results by completion. model/haiku: the role of messages[1] follows a-messages-len.
-- Runs (10): `agent.stream-json`, `agentbg.tui`, `bgbash.json`, `bgbash.stream-json`, `bgbash.text`, `errors/invalid.text`, `longoutput/bash.stream-json`, `parallel.stream-json`, `teams.stream-json`, `teams.tui`
-- Fields (4): `body.messages[0].content[7].cache_control`, `body.messages[3].content[0].content`, `body.messages[3].content[0].content[0].text`, `body.messages[3].content[1].content`
-
-  `body.messages[3].content[0].content[0].text` in `agent.stream-json` (POST /v1/messages final#1):
-
-  ```
-  2 line(s) only in Claude Code: "agentId: a616ea75bebe28f2a (internal ID - do not mention to user. Use SendMessage with to: 'a616ea75bebe28f2a', summary: '<5-10 word recap>' to continue this agent.)" | "output_file: /tmp/claude-1001/<ws-slug>/<uuid>/tasks/a616ea75bebe28f2a.output"
-  2 line(s) only in sxh: "agentId: <ses-id> (internal ID - do not mention to user. Use SendMessage with to: '<ses-id>', summary: '<5-10 word recap>' to continue this agent.)" | "output_file: <home>/.<product>/projects/<ws-slug>/<ses-id>/subagents/agent-<ses-id>.jsonl"
-  ```
-
-  `body.messages[3].content[0].content` in `bgbash.json` (POST /v1/messages final#1):
-
-  ```
-  1 line(s) only in Claude Code: "Command running in background with ID: bohdz5joc. Output is being written to: /tmp/claude-1001/<ws-slug>/<uuid>/tasks/bohdz5joc.output. You will be notified when it completes. To check interim output, use Read on that file path."
-  1 line(s) only in sxh: "Command running in background with ID: prc_ff2c4f747025e06e697c92a5. Output is being written to: <home>/.<product>/procs/prc_ff2c4f747025e06e697c92a5.log. You will be notified when it completes — do not poll that file or sleep while waiting. Read the file on…"
-  ```
+- The shapes match (is_error on Bash results, Agent results as text blocks, replace_all:false, wire7); the Bash print-mode denial and the unknown TodoWrite text match since wire8; model/id-tools matches since misc9; the Agent launch text and the background start text differ only by ids and files since harness4 (c-task-ids). Left: the persisted long output's file (Claude Code <session>/tool-results/<b-id>.txt, sxh <session>/tool-results/<call id>.log); Claude Code orders parallel results by completion; errors/invalid.text's cache_control on the last block; model/haiku: the role of messages[1] follows a-messages-len.
+- Runs (3): `errors/invalid.text`, `longoutput/bash.stream-json`, `teams.tui`
+- Fields (3): `body.messages[0].content[7].cache_control`, `body.messages[3].content[0].content`, `body.messages[3].content[0].content[0].text`
 
   `body.messages[0].content[7].cache_control` in `errors/invalid.text` (POST /v1/messages error#4):
   - Claude Code: (absent)
   - sxh: `{"type":"ephemeral"}`
 
-  `body.messages[3].content[1].content` in `parallel.stream-json` (POST /v1/messages final#1):
-  - Claude Code: `1	file a⏎2	`
-  - sxh: `1	file b⏎2	`
-  - 1 line(s) only in Claude Code: "1\tfile a"; 1 line(s) only in sxh: "1\tfile b"
+  `body.messages[3].content[0].content` in `longoutput/bash.stream-json` (POST /v1/messages final#1):
+
+  ```
+  1 line(s) only in Claude Code: "…: <home>/.<product>/projects/<ws-slug>/<uuid>/tool-results/bior2dozz.txt"
+  1 line(s) only in sxh: "…: <home>/.<product>/projects/<ws-slug>/<ses-id>/tool-results/<toolu-id>.log"
+  ```
+
+  `body.messages[3].content[0].content[0].text` in `teams.tui` (POST /v1/messages final#1):
+  - Claude Code: `Spawned successfully. (This tool result is internal metadata — never quote or paste any part of it, including the ID below, into a user-facing reply.)⏎agent_id: amate-6c4fc4364204d807⏎name: mate⏎The agent is now running and will receive instructions via mailbox.`
+  - sxh: `Spawned successfully. (This tool result is internal metadata — never quote or paste any part of it, including the ID below, into a user-facing reply.)⏎agent_id: <ses-id>⏎name: mate⏎The agent is now running and will receive instructions via mailbox.`
+  - 1 line(s) only in Claude Code: "agent_id: amate-6c4fc4364204d807"; 1 line(s) only in sxh: "agent_id: <ses-id>"
 
 ### /model in -p names the model id and sxh's catalogue
 
@@ -474,7 +467,7 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
   - cc: [string,string,string,string,string,string,string,string,string,string,string,string,string,string,string,string,string,string,string,string,string,string,string,string,string,string,string,string,string,string]; sxh: []
 
   `stdout[system/init#1].messaging_socket_path` in `agent.stream-json` (output):
-  - Claude Code: `/tmp/cc-socks-1001/3282630.sock`
+  - Claude Code: `/tmp/cc-socks-1001/4123552.sock`
   - sxh: `<tmp>/d.sock`
 
   `stdout[system/init#1].per_turn_effort_active` in `agent.stream-json` (output):
@@ -490,17 +483,13 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 
 - Id: `a-stream-messages`
 - Location: internal/runtime/agent (message id on the stream events), internal/permissions (denial text), internal/tools/builtin (result texts), cmd/sxh/headless_cc.go
-- Left: stream_event message_start api_message_id is sxh's first item id (assistant message.id and request_id are the provider's since misc9; the stream events come before the durable item); usage.output_tokens of each message is the final count (Claude Code: 1 as streamed); stream_event message_start usage has no input_tokens; tool texts of sxh-daemon (the permission_denied text, an unavailable tool, persisted large outputs); Edit tool_use_result has no originalFile/structuredPatch; Agent tool_use_result outputFile/resolvedModel and the task run_id; a forwarded subagent message's usage is zero (Claude Code: the child's call); parallel tool results in call order (Claude Code: completion order).
+- Left: stream_event message_start api_message_id is sxh's first item id (assistant message.id and request_id are the provider's since misc9; the stream events come before the durable item); usage.output_tokens of each message is the final count (Claude Code: 1, the message_start figure); stream_event message_start usage has no input_tokens; a read-only command's permission_decision reason_type (Claude Code subcommandResults, sxh rule); the persisted output's tool_use_result (Claude Code: the full stdout, persistedOutputPath, persistedOutputSize; sxh's client has only the reference); Edit tool_use_result has no originalFile/structuredPatch; a forwarded subagent message's usage is zero (Claude Code: the child's call) and, when sxh's subagent ends after the main turn, its messages come after the first result; parallel tool results in call order (Claude Code: completion order). Fixed in harness4 (2026-12-17): background Bash backgroundTaskId/backgroundOutputPath, task_notification output_file, the Agent tool_result's text blocks, no agentType on async_launched, error tool_use_result without <tool_use_error>, --permission-prompt-tool decisions; task ids and output files are c-task-ids.
 - Runs (29): `agent.stream-json`, `bash/allowed.stream-json`, `bash/auto.stream-json`, `bash/denied.stream-json`, `bgbash.stream-json`, `errors/auth.stream-json`, `errors/credit.stream-json`, `errors/overloaded-recovers.stream-json`, `errors/rate-recovers.stream-json`, `errors/server-recovers.stream-json`, `files.stream-json`, `longoutput/bash.stream-json`, and 17 more
-- Fields (54): `stdout[assistant(text)#1].message.usage.output_tokens`, `stdout[assistant(text)#1].request_id`, `stdout[assistant(text)#2].agent_id`, `stdout[assistant(text)#2].message.usage.cache_creation_input_tokens`, `stdout[assistant(text)#2].message.usage.cache_read_input_tokens`, `stdout[assistant(text)#2].message.usage.input_tokens`, `stdout[assistant(text)#2].message.usage.output_tokens`, `stdout[assistant(text)#3].message.usage.output_tokens`, and 46 more
+- Fields (33): `stdout[assistant(text)#1].message.usage.output_tokens`, `stdout[assistant(text)#1].request_id`, `stdout[assistant(text)#2].message.usage.cache_creation_input_tokens`, `stdout[assistant(text)#2].message.usage.cache_read_input_tokens`, `stdout[assistant(text)#2].message.usage.input_tokens`, `stdout[assistant(text)#2].message.usage.output_tokens`, `stdout[assistant(text)#3].message.usage.output_tokens`, `stdout[assistant(text)#4].message.usage.output_tokens`, and 25 more
 
   `stdout[assistant(text)#1].message.usage.output_tokens` in `agent.stream-json` (output):
   - Claude Code: `1`
   - sxh: `10`
-
-  `stdout[assistant(text)#2].agent_id` in `agent.stream-json` (output):
-  - Claude Code: `a616ea75bebe28f2a`
-  - sxh: `<ses-id>`
 
   `stdout[assistant(text)#2].message.usage.cache_creation_input_tokens` in `agent.stream-json` (output):
   - Claude Code: `0`
@@ -510,21 +499,21 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
   - Claude Code: `0`
   - sxh: (absent)
 
+  `stdout[assistant(text)#2].message.usage.input_tokens` in `agent.stream-json` (output):
+  - Claude Code: `100`
+  - sxh: `0`
+
 ### stream-json/json result: fields missing or different
 
 - Id: `a-stream-result`
 - Location: internal/providers (model catalogue), the API message id through the daemon
-- The keys are Claude Code's. Left: modelUsage maxOutputTokens (sxh's catalogue has none for the stub's models) and contextWindow for claude-sonnet-4-6 (sxh 1m, Claude Code 200k); begun_message_ids carries sxh's item ids (the daemon does not pass the API message id).
-- Runs (38): `agent.stream-json`, `bash/allowed.stream-json`, `bash/auto.stream-json`, `bash/denied.stream-json`, `bgbash.json`, `bgbash.stream-json`, `errors/overloaded-recovers.stream-json`, `errors/rate-recovers.stream-json`, `errors/server-recovers.stream-json`, `files.stream-json`, `longoutput/bash.stream-json`, `model/haiku-4-5.json`, and 26 more
-- Fields (19): `stdout.modelUsage.claude-haiku-4-5.maxOutputTokens`, `stdout.modelUsage.claude-haiku-5-5.maxOutputTokens`, `stdout.modelUsage.claude-opus-4-6.maxOutputTokens`, `stdout.modelUsage.claude-opus-5-5.maxOutputTokens`, `stdout.modelUsage.claude-sonnet-4-5.maxOutputTokens`, `stdout.modelUsage.claude-sonnet-4-6.maxOutputTokens`, `stdout.modelUsage.claude-sonnet-5-5.maxOutputTokens`, `stdout[result/success#1].begun_message_ids`, and 11 more
+- The keys are Claude Code's; modelUsage maxOutputTokens matches since harness4 (session.usage default_max_tokens). Left: begun_message_ids carries sxh's item ids (the daemon does not pass the API message id to the stream events); agent.stream-json's first result counts the subagent's request in Claude Code only (its subagent ended first, c-agent-finish-time).
+- Runs (2): `agent.stream-json`, `plain/partial.stream-json`
+- Fields (6): `stdout[result/success#1].begun_message_ids`, `stdout[result/success#1].modelUsage.claude-opus-5-5.inputTokens`, `stdout[result/success#1].modelUsage.claude-opus-5-5.outputTokens`, `stdout[result/success#1].model_usage_since_last_result.claude-opus-5-5.inputTokens`, `stdout[result/success#1].model_usage_since_last_result.claude-opus-5-5.outputTokens`, `stdout[result/success#2].model_usage_since_last_result.claude-opus-5-5`
 
   `stdout[result/success#1].modelUsage.claude-opus-5-5.inputTokens` in `agent.stream-json` (output):
   - Claude Code: `400`
   - sxh: `300`
-
-  `stdout[result/success#1].modelUsage.claude-opus-5-5.maxOutputTokens` in `agent.stream-json` (output):
-  - Claude Code: `128000`
-  - sxh: (absent)
 
   `stdout[result/success#1].modelUsage.claude-opus-5-5.outputTokens` in `agent.stream-json` (output):
   - Claude Code: `40`
@@ -534,12 +523,16 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
   - Claude Code: `400`
   - sxh: `300`
 
+  `stdout[result/success#1].model_usage_since_last_result.claude-opus-5-5.outputTokens` in `agent.stream-json` (output):
+  - Claude Code: `40`
+  - sxh: `30`
+
 ### stream-json message sequence differs
 
 - Id: `a-stream-sequence`
 - Location: internal/runtime or internal/providers (reasoning items), cmd/sxh/headless_cc.go (thinking_tokens)
-- Thinking: Claude Code writes system/thinking_tokens and an assistant(thinking) message; sxh-daemon keeps no reasoning item for the stub's thinking block, so none is written. Otherwise the sequences match (subagents, retries, denials, partial messages, compaction, API errors).
-- Runs (10): `agent.stream-json`, `teams.stream-json`, `thinking/budget.stream-json`, `thinking/default.stream-json`, `thinking/high.stream-json`, `thinking/low.stream-json`, `thinking/max.stream-json`, `thinking/medium.stream-json`, `thinking/off.stream-json`, `thinking/xhigh.stream-json`
+- Thinking matches since harness4 (2026-12-17: system/thinking_tokens and the assistant thinking message, from the item's thinking_replay). Left: agent.stream-json and teams.stream-json, where the first result and the subagent's (or teammate's) messages come in another order: Claude Code's in-process subagent ends before its main turn does and writes both results at the end; sxh's subagent (a session of the daemon) ends a moment after, so the first result comes first (see c-agent-finish-time). Otherwise the sequences match (subagents, retries, denials, partial messages, compaction, API errors).
+- Runs (2): `agent.stream-json`, `teams.stream-json`
 - Fields (1): `stdout.sequence`
 
   `stdout.sequence` in `agent.stream-json` (output):
@@ -551,8 +544,8 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Id: `a-title-body`
 - Location: internal/ccprompt/title.go
 - Only sxh sends this request in -p; compared with Claude Code's interactive title request it has a different system prompt and output_config.format.
-- Runs (13): `agent.stream-json`, `agentbg.tui`, `bash/prompt.tui`, `bgbash.json`, `bgbash.stream-json`, `bgbash.text`, `errors/credit.tui`, `model/id-tui.tui`, `model/switch.tui`, `plain.tui`, `slash/unknown.text`, `teams.tui`, and 1 more
-- Fields (11): `body.<billing-header>`, `body.messages[0].content`, `body.messages[0].content[0].text`, `body.messages[1].content`, `body.messages[1].content[0].text`, `body.messages[3].content[0].content`, `body.messages[3].content[0].content[0].text`, `body.messages[5].content[0].text`, and 3 more
+- Runs (11): `agent.stream-json`, `agentbg.tui`, `bash/prompt.tui`, `bgbashtui.tui`, `errors/credit.tui`, `model/id-tui.tui`, `model/switch.tui`, `plain.tui`, `slash/unknown.text`, `teams.tui`, `thinking/tui.tui`
+- Fields (10): `body.<billing-header>`, `body.messages[0].content`, `body.messages[0].content[0].text`, `body.messages[1].content`, `body.messages[1].content[0].text`, `body.messages[3].content[0].content[0].text`, `body.messages[5].content[0].text`, `body.system[0].text`, and 2 more
 
   `body.<billing-header>` in `agent.stream-json` (POST /v1/messages unmatched#1):
   - Claude Code: `{"text":"x-anthropic-billing-header: cc_version=\u003cversion\u003e; cc_entrypoint=sdk-cli;","type":"text"}`
@@ -572,7 +565,7 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
   `body.messages[3].content[0].content[0].text` in `agent.stream-json` (POST /v1/messages unmatched#1):
 
   ```
-  2 line(s) only in Claude Code: "agentId: a616ea75bebe28f2a (internal ID - do not mention to user. Use SendMessage with to: 'a616ea75bebe28f2a', summary: '<5-10 word recap>' to continue this agent.)" | "output_file: /tmp/claude-1001/<ws-slug>/<uuid>/tasks/a616ea75bebe28f2a.output"
+  2 line(s) only in Claude Code: "agentId: a202c072c1c15deaa (internal ID - do not mention to user. Use SendMessage with to: 'a202c072c1c15deaa', summary: '<5-10 word recap>' to continue this agent.)" | "output_file: /tmp/claude-1001/<ws-slug>/<uuid>/tasks/a202c072c1c15deaa.output"
   2 line(s) only in sxh: "agentId: <ses-id> (internal ID - do not mention to user. Use SendMessage with to: '<ses-id>', summary: '<5-10 word recap>' to continue this agent.)" | "output_file: <home>/.<product>/projects/<ws-slug>/<ses-id>/subagents/agent-<ses-id>.jsonl"
   ```
 
@@ -613,8 +606,8 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Id: `a-tui`
 - Location: cmd/sxh (daemon start line), internal/tui (logo), the daemon's default effort
 - What remains after tui7 (2026-12-10): sxh's own logo and version line ("sxh vX · sxh-daemon vX"); "Starting sxh-daemon…" above the trust dialog (cmd/sxh, headless7); the default effort "● high" vs "◐ medium" (the daemon's default, wire7); the auto-mode notice says "sxh" where Claude Code says "Claude" (owner question); timing-dependent rows ("← for agents" for 10 s; the turn's seconds; Claude Code's notifications "◐ medium · /effort" and "1 teammate started" stay on screen past their 5–10 s timeouts in the slow runs, sxh's expire). agentbg.tui (tui7 2026-12-10) differs only in these. teams.tui, rerun 2026-12-13 after team mail was drawn as Claude Code draws it: the blank first row and the two blank rows above the teammate's mail row ("● Teammate @mate finished") now match; its screens differ only in the logo and version line, the daemon start line, and which notification is on screen when the capture is taken ("◐ medium · /effort" or "1 teammate started"). Fixed by tui7: Security guide, the auto-mode notice in the header, the model's display name and API Usage Billing, no session name on the divider, no Try placeholder, the error placeholder, the permission prompt's description and blank row, no expires-in or ctrl+e hint, the waiting tool row, no (ctrl+o to expand), the turn time without the permission wait; agent teams and background agents on the lead's screen (teammate call alone, Teammate @mate finished, idle panel row, no summary row, Backgrounded hint kept, finished row without tokens or report, Waiting for N background agents kept, /tasks hint).
-- Runs (8): `agentbg.tui`, `bash/prompt.tui`, `errors/credit.tui`, `model/id-tui.tui`, `model/switch.tui`, `plain.tui`, `teams.tui`, `thinking/tui.tui`
-- Fields (9): `screen.answered`, `screen.done`, `screen.error`, `screen.finished`, `screen.idle`, `screen.permission`, `screen.start`, `screen.switched`, and 1 more
+- Runs (9): `agentbg.tui`, `bash/prompt.tui`, `bgbashtui.tui`, `errors/credit.tui`, `model/id-tui.tui`, `model/switch.tui`, `plain.tui`, `teams.tui`, `thinking/tui.tui`
+- Fields (10): `screen.answered`, `screen.done`, `screen.error`, `screen.finished`, `screen.idle`, `screen.notified`, `screen.permission`, `screen.start`, and 2 more
 
   `screen.finished` in `agentbg.tui` (screen):
 
@@ -648,17 +641,17 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
   - sxh: `0`
   - cc:POST api.anthropic.com/api/eval/sdk-zAZezfDKGoZuXXKe
 
-  `count[GET /api/claude_code_penguin_mode]` in `plain/api-all-traffic.json` (requests):
+  `count[GET /api/claude_cli/bootstrap]` in `plain/api-all-traffic.json` (requests):
   - Claude Code: `1`
   - sxh: `0`
-  - cc:GET api.anthropic.com/api/claude_code_penguin_mode
+  - cc:GET api.anthropic.com/api/claude_cli/bootstrap
 
 ### No attribution reminder and no Bash attribution line (owner decision)
 
 - Id: `b-attribution`
 - Location: internal/ccprompt, internal/tools/builtin/shell.go
 - Claude Code sends the prompt as [<system-reminder>Attribution for git commits … Co-Authored-By: Claude …</system-reminder>, prompt] and its Bash description ends with "- End git commit messages and PR bodies with the attribution lines given in the conversation's system-reminder, when one is present." sxh adds no attribution (ANSWERS.md 2026-12-08, "Attribution: none"; docs/config.md), so the prompt is a plain string and the Bash line is left out.
-- Runs (66): `agent.stream-json`, `agentbg.tui`, `bash/allowed.stream-json`, `bash/allowed.text`, `bash/auto.stream-json`, `bash/denied.stream-json`, `bash/mode-default.text`, `bash/prompt.tui`, `bgbash.json`, `bgbash.stream-json`, `bgbash.text`, `compact/instructions.stream-json`, and 54 more
+- Runs (68): `agent.stream-json`, `agentbg.tui`, `bash/allowed.stream-json`, `bash/allowed.text`, `bash/auto.stream-json`, `bash/denied.stream-json`, `bash/mode-default.text`, `bash/prompt.tui`, `bgbash.json`, `bgbash.stream-json`, `bgbash.text`, `bgbashtui.tui`, and 56 more
 - Fields (2): `body.messages[0].content`, `body.tools[Bash].description`
 
   `body.messages[0].content` in `agent.stream-json` (POST /v1/messages call#1):
@@ -668,8 +661,8 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
   `body.tools[Bash].description` in `agent.stream-json` (POST /v1/messages call#1):
 
   ```
-  2 line(s) only in Claude Code: "- `run_in_background` runs the command detached: it keeps running across turns and re-invokes you when it exits. With it, `timeout` is how long the command may run in the background (default 600000, max 7200000); at that limit it is stopped and you are re-invo…" | "- End git commit messages and PR bodies with the attribution lines given in the conversation's system-reminder, when one is present."
-  1 line(s) only in sxh: "- `run_in_background` runs the command detached: it keeps running across turns and re-invokes you when it exits. With it, `timeout` is how long the command may run in the background (default 600000, max 7200000); at that limit it is stopped and you are re-invo…"
+  1 line(s) only in Claude Code: "- End git commit messages and PR bodies with the attribution lines given in the conversation's system-reminder, when one is present."
+  0 line(s) only in sxh: 
   ```
 
 ### Final blind-heal attempt: no attribution reminder block (owner decision)
@@ -733,7 +726,7 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Id: `b-billing`
 - Location: internal/ccprompt
 - Claude Code's first system block is "x-anthropic-billing-header: cc_version=2.1.351.<build>; cc_entrypoint=sdk-cli;" (Anthropic's billing attribution for Claude Code). sxh is not Claude Code and does not claim its billing. See the findings: this block may be what makes claude-code-20250219 acceptable on an API key.
-- Runs (66): `agent.stream-json`, `agentbg.tui`, `bash/allowed.stream-json`, `bash/allowed.text`, `bash/auto.stream-json`, `bash/denied.stream-json`, `bash/mode-default.text`, `bash/prompt.tui`, `bgbash.json`, `bgbash.stream-json`, `bgbash.text`, `compact/instructions.stream-json`, and 54 more
+- Runs (68): `agent.stream-json`, `agentbg.tui`, `bash/allowed.stream-json`, `bash/allowed.text`, `bash/auto.stream-json`, `bash/denied.stream-json`, `bash/mode-default.text`, `bash/prompt.tui`, `bgbash.json`, `bgbash.stream-json`, `bgbash.text`, `bgbashtui.tui`, and 56 more
 - Fields (1): `body.<billing-header>`
 
   `body.<billing-header>` in `agent.stream-json` (POST /v1/messages call#1):
@@ -759,7 +752,7 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Id: `b-daemon`
 - Location: cmd/sxh
 - "Starting sxh-daemon…" and "sxh: 1 agent keeps running in sxh-daemon": sxh runs sessions in a daemon (differences-from-cc.md §2).
-- Runs (62): `agent.stream-json`, `bash/allowed.stream-json`, `bash/allowed.text`, `bash/auto.stream-json`, `bash/denied.stream-json`, `bash/mode-default.text`, `bgbash.json`, `bgbash.stream-json`, `bgbash.text`, `errors/auth.stream-json`, `errors/auth.text`, `errors/credit-api.text`, and 50 more
+- Runs (63): `agent.stream-json`, `bash/allowed.stream-json`, `bash/allowed.text`, `bash/auto.stream-json`, `bash/denied.stream-json`, `bash/mode-default.text`, `bgbash.json`, `bgbash.stream-json`, `bgbash.text`, `errors/auth.stream-json`, `errors/auth.text`, `errors/credit-api.text`, and 51 more
 - Fields (1): `stderr`
 
   `stderr` in `agent.stream-json` (output):
@@ -827,7 +820,7 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Id: `b-product-adaptation`
 - Location: internal/ccprompt
 - " - Claude Code is available as a CLI in the terminal, desktop app (Mac/Windows), web app (claude.ai/code), and IDE extensions (VS Code, JetBrains)." is " - sxh is available as a CLI in the terminal." (internal/ccprompt/golden_test.go adaptations; differences-from-cc.md §6). The subagent identity "…, Anthropic's official CLI for Claude." is "…, a CLI for Claude." (interactively "You are sxh, a CLI for Claude.") (ANSWERS.md: keep "You are sxh, a CLI for Claude.").
-- Runs (66): `agent.stream-json`, `agentbg.tui`, `bash/allowed.stream-json`, `bash/allowed.text`, `bash/auto.stream-json`, `bash/denied.stream-json`, `bash/mode-default.text`, `bash/prompt.tui`, `bgbash.json`, `bgbash.stream-json`, `bgbash.text`, `compact/instructions.stream-json`, and 54 more
+- Runs (68): `agent.stream-json`, `agentbg.tui`, `bash/allowed.stream-json`, `bash/allowed.text`, `bash/auto.stream-json`, `bash/denied.stream-json`, `bash/mode-default.text`, `bash/prompt.tui`, `bgbash.json`, `bgbash.stream-json`, `bgbash.text`, `bgbashtui.tui`, and 56 more
 - Fields (3): `body.system[0].text`, `body.system[1].text`, `body.system[2].text`
 
   `body.system[1].text` in `agent.stream-json` (POST /v1/messages call#1):
@@ -858,19 +851,19 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 
   `stdout[system/init#1].claude_code_version` in `agent.stream-json` (output):
   - Claude Code: `2.1.351`
-  - sxh: `0.1.98`
+  - sxh: `0.1.101`
 
   `stdout[system/init#1].sxh_version` in `agent.stream-json` (output):
   - Claude Code: (absent)
-  - sxh: `0.1.98`
+  - sxh: `0.1.101`
 
   `stdout[system/init#2].claude_code_version` in `agent.stream-json` (output):
   - Claude Code: `2.1.351`
-  - sxh: `0.1.98`
+  - sxh: `0.1.101`
 
   `stdout[system/init#2].sxh_version` in `agent.stream-json` (output):
   - Claude Code: (absent)
-  - sxh: `0.1.98`
+  - sxh: `0.1.101`
 
 ## Environment differences (class c)
 
@@ -919,9 +912,9 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Fields (1): `stdout`
 
   `stdout` in `errors/overloaded-persists.text` (output):
-  - Claude Code: `API Error: Repeated 529 Overloaded errors. The API is at capacity — this is usually temporary. Try again in a moment. If it persists, check your inference gateway (127.0.0.1:37821).`
-  - sxh: `API Error: Repeated 529 Overloaded errors. The API is at capacity — this is usually temporary. Try again in a moment. If it persists, check your inference gateway (127.0.0.1:36635).`
-  - 1 line(s) only in Claude Code: "…heck your inference gateway (127.0.0.1:37821)."; 1 line(s) only in sxh: "…heck your inference gateway (127.0.0.1:36635)."
+  - Claude Code: `API Error: Repeated 529 Overloaded errors. The API is at capacity — this is usually temporary. Try again in a moment. If it persists, check your inference gateway (127.0.0.1:33689).`
+  - sxh: `API Error: Repeated 529 Overloaded errors. The API is at capacity — this is usually temporary. Try again in a moment. If it persists, check your inference gateway (127.0.0.1:32771).`
+  - 1 line(s) only in Claude Code: "…heck your inference gateway (127.0.0.1:33689)."; 1 line(s) only in sxh: "…heck your inference gateway (127.0.0.1:32771)."
 
 ### Retry delays (jitter)
 
@@ -930,18 +923,18 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Fields (2): `stdout[system/api_retry#1].retry_delay_ms`, `stdout[system/api_retry#2].retry_delay_ms`
 
   `stdout[system/api_retry#1].retry_delay_ms` in `errors/overloaded-recovers.stream-json` (output):
-  - Claude Code: `1027`
-  - sxh: `1028`
+  - Claude Code: `1006`
+  - sxh: `1025`
 
   `stdout[system/api_retry#2].retry_delay_ms` in `errors/overloaded-recovers.stream-json` (output):
-  - Claude Code: `1122`
-  - sxh: `1209`
+  - Claude Code: `1250`
+  - sxh: `1072`
 
 ### HTTP client headers (Anthropic's JS SDK vs Go's net/http)
 
 - Id: `c-sdk-headers`
 - Claude Code's requests come from Anthropic's TypeScript SDK (x-stainless-*, anthropic-dangerous-direct-browser-access, accept, accept-encoding with br/zstd); sxh uses Go's client (accept-encoding gzip, x-client-request-id).
-- Runs (67): `agent.stream-json`, `agentbg.tui`, `bash/allowed.stream-json`, `bash/allowed.text`, `bash/auto.stream-json`, `bash/denied.stream-json`, `bash/mode-default.text`, `bash/prompt.tui`, `bgbash.json`, `bgbash.stream-json`, `bgbash.text`, `compact/instructions.stream-json`, and 55 more
+- Runs (69): `agent.stream-json`, `agentbg.tui`, `bash/allowed.stream-json`, `bash/allowed.text`, `bash/auto.stream-json`, `bash/denied.stream-json`, `bash/mode-default.text`, `bash/prompt.tui`, `bgbash.json`, `bgbash.stream-json`, `bgbash.text`, `bgbashtui.tui`, and 57 more
 - Fields (13): `header.accept`, `header.accept-encoding`, `header.anthropic-dangerous-direct-browser-access`, `header.proxy-connection`, `header.x-client-request-id`, `header.x-stainless-arch`, `header.x-stainless-lang`, `header.x-stainless-os`, and 5 more
 
   `header.accept` in `agent.stream-json` (POST /v1/messages call#1):
@@ -960,6 +953,33 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
   - Claude Code: (absent)
   - sxh: `<uuid>`
 
+### Background task ids and output files
+
+- Id: `c-task-ids`
+- Location: internal/procs, internal/application/agents* (ids and files)
+- Each program names a background task and its output file its own way: Claude Code a shell task `b` and 8 base-36 characters (output /tmp/claude-<uid>/<project>/<session>/tasks/<id>.output) and an agent `a` and 16 hex digits (its transcript as the task's output); sxh-daemon a process prc_<hex> (~/.sxh/procs/<id>.log) and a subagent session ses_<hex> (its transcript under ~/.sxh/projects/…/subagents/). Checked on the 2026-12-17 full run (scripts: every difference this entry takes was compared with the ids and paths replaced): the texts around them are the same word for word, but for the duration_ms of an agent's task-notification usage (timing).
+- Runs (8): `agent.stream-json`, `agentbg.tui`, `bgbash.json`, `bgbash.stream-json`, `bgbash.text`, `bgbashtui.tui`, `movedbg.text`, `teams.stream-json`
+- Fields (13): `body.messages[3].content[0].content`, `body.messages[3].content[0].content[0].text`, `body.messages[5].content[0].text`, `stdout[assistant(text)#2].agent_id`, `stdout[system/background_tasks_changed#1].tasks[0].task_id`, `stdout[system/task_notification#1].output_file`, `stdout[system/task_notification#1].task_id`, `stdout[system/task_started#1].task_id`, and 5 more
+
+  `body.messages[3].content[0].content[0].text` in `agent.stream-json` (POST /v1/messages final#1):
+
+  ```
+  2 line(s) only in Claude Code: "agentId: a202c072c1c15deaa (internal ID - do not mention to user. Use SendMessage with to: 'a202c072c1c15deaa', summary: '<5-10 word recap>' to continue this agent.)" | "output_file: /tmp/claude-1001/<ws-slug>/<uuid>/tasks/a202c072c1c15deaa.output"
+  2 line(s) only in sxh: "agentId: <ses-id> (internal ID - do not mention to user. Use SendMessage with to: '<ses-id>', summary: '<5-10 word recap>' to continue this agent.)" | "output_file: <home>/.<product>/projects/<ws-slug>/<ses-id>/subagents/agent-<ses-id>.jsonl"
+  ```
+
+  `stdout[assistant(text)#2].agent_id` in `agent.stream-json` (output):
+  - Claude Code: `a202c072c1c15deaa`
+  - sxh: `<ses-id>`
+
+  `stdout[system/background_tasks_changed#1].tasks[0].task_id` in `agent.stream-json` (output):
+  - Claude Code: `a202c072c1c15deaa`
+  - sxh: `<ses-id>`
+
+  `stdout[system/task_notification#1].output_file` in `agent.stream-json` (output):
+  - Claude Code: `/tmp/claude-1001/<ws-slug>/<uuid>/tasks/a202c072c1c15deaa.output`
+  - sxh: `<home>/.<product>/projects/<ws-slug>/<ses-id>/subagents/agent-<ses-id>.jsonl`
+
 ### Task run ids
 
 - Id: `c-task-run-id`
@@ -968,26 +988,26 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Fields (6): `stdout.origin.runId`, `stdout[result/success#2].origin.runId`, `stdout[system/background_tasks_changed#1].tasks[0].run_id`, `stdout[system/task_notification#1].run_id`, `stdout[system/task_started#1].run_id`, `stdout[system/task_updated#1].run_id`
 
   `stdout[result/success#2].origin.runId` in `agent.stream-json` (output):
-  - Claude Code: `0mxrg91gc-1b306651`
+  - Claude Code: `0mxs5a4u0-d0d26d74`
   - sxh: `<ses-id>`
 
   `stdout[system/background_tasks_changed#1].tasks[0].run_id` in `agent.stream-json` (output):
-  - Claude Code: `0mxrg91gc-1b306651`
+  - Claude Code: `0mxs5a4u0-d0d26d74`
   - sxh: `<ses-id>`
 
   `stdout[system/task_notification#1].run_id` in `agent.stream-json` (output):
-  - Claude Code: `0mxrg91gc-1b306651`
+  - Claude Code: `0mxs5a4u0-d0d26d74`
   - sxh: `<ses-id>`
 
   `stdout[system/task_started#1].run_id` in `agent.stream-json` (output):
-  - Claude Code: `0mxrg91gc-1b306651`
+  - Claude Code: `0mxs5a4u0-d0d26d74`
   - sxh: `<ses-id>`
 
 ### User-Agent entry point
 
 - Id: `c-user-agent`
 - "claude-cli/2.1.351 (external, sdk-cli)" vs "sxh/<version> (external, daemon)": product names are normalized; the entry point is sxh's daemon.
-- Runs (67): `agent.stream-json`, `agentbg.tui`, `bash/allowed.stream-json`, `bash/allowed.text`, `bash/auto.stream-json`, `bash/denied.stream-json`, `bash/mode-default.text`, `bash/prompt.tui`, `bgbash.json`, `bgbash.stream-json`, `bgbash.text`, `compact/instructions.stream-json`, and 55 more
+- Runs (69): `agent.stream-json`, `agentbg.tui`, `bash/allowed.stream-json`, `bash/allowed.text`, `bash/auto.stream-json`, `bash/denied.stream-json`, `bash/mode-default.text`, `bash/prompt.tui`, `bgbash.json`, `bgbash.stream-json`, `bgbash.text`, `bgbashtui.tui`, and 57 more
 - Fields (1): `header.user-agent`
 
   `header.user-agent` in `agent.stream-json` (POST /v1/messages call#1):
@@ -1024,7 +1044,7 @@ Claude Code:
 
 ● Lead saw the agent finish.
 
-✻ <verb> for 1s · done <clock>
+✻ <verb> for 0s · done <clock>
 
 
 
@@ -1228,7 +1248,7 @@ Starting <product>-daemon…
 
  <product>'ll be able to read, edit, and execute files here.
 
- Security guide
+ Files here can run code and change settings without asking. Security guide: https://code.<product>.com/docs/en/security
 
  ❯ No, exit
    Yes, I trust this folder
@@ -1259,7 +1279,7 @@ Claude Code:
 
 ● The marker file is there.
 
-✻ <verb> for 1s · done <clock>
+✻ <verb> for 0s · done <clock>
 
 
 
@@ -1349,7 +1369,7 @@ Claude Code:
 
 ● I will create it.
 
-  Creating the marker file
+● Creating the marker file
   ⎿  $ touch parity-marker.txt && echo created
 
 
@@ -1408,6 +1428,7 @@ sxh:
 
 
 
+
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Bash command
  Create the marker file
@@ -1418,8 +1439,7 @@ sxh:
 
  Do you want to proceed?
  ❯ 1. Yes
-   2. Yes, and always allow access to <ws> from this
-      project
+   2. Yes, and always allow access to <ws> from this project
    3. Yes, and switch to auto mode · auto mode handles these prompts for you
    4. No
 
@@ -1562,7 +1582,247 @@ Starting <product>-daemon…
 
  <product>'ll be able to read, edit, and execute files here.
 
- Security guide
+ Files here can run code and change settings without asking. Security guide: https://code.<product>.com/docs/en/security
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel
+```
+
+</details>
+
+### `bgbashtui.tui`
+
+<details><summary>notified</summary>
+
+Claude Code:
+
+```
+
+ ▐▛███▛█   <product> <version>
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   <ws>
+
+▎ Auto mode is now <product>'s default permission mode.
+▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and
+▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.<product>.com/docs/en/permission-modes
+
+❯ parity bgbashtui: start the background job
+
+  Ran 1 shell command
+
+● The job is started.
+
+✻ <verb> for 0s · done <clock>
+
+● Background command "Background job" completed (exit code 0)
+
+● The job is done.
+
+✻ <verb> for 0s · done <clock>
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+```
+
+sxh:
+
+```
+
+▄▀▀▀ ▀▄ ▄▀ █     <product> <version> · <product>-daemon <version>
+ ▀▀▄   █   █▀▀▄  Opus 5.5 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  <ws>
+
+▎ Auto mode is now <product>'s default permission mode.
+▎ Auto mode lets <product> handle permission prompts automatically. <product> checks each tool call for risky actions and prompt
+▎ injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.<product>.com/docs/en/permission-modes
+
+❯ parity bgbashtui: start the background job
+
+  Ran 1 shell command
+
+● The job is started.
+
+✻ <verb> for 0s · done <clock>
+
+● Background command "Background job" completed (exit code 0)
+
+● The job is done.
+
+✻ <verb> for 0s · done <clock>
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents
+```
+
+</details>
+
+<details><summary>start</summary>
+
+Claude Code:
+
+```
+
+ ▐▛███▛█   <product> <version>
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   <ws>
+
+▎ Auto mode is now <product>'s default permission mode.
+▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and
+▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.<product>.com/docs/en/permission-modes
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents
+```
+
+sxh:
+
+```
+
+▄▀▀▀ ▀▄ ▄▀ █     <product> <version> · <product>-daemon <version>
+ ▀▀▄   █   █▀▀▄  Opus 5.5 · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  <ws>
+
+▎ Auto mode is now <product>'s default permission mode.
+▎ Auto mode lets <product> handle permission prompts automatically. <product> checks each tool call for risky actions and prompt
+▎ injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.<product>.com/docs/en/permission-modes
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents
+```
+
+</details>
+
+<details><summary>trust</summary>
+
+Claude Code:
+
+```
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Accessing workspace:
+
+ <ws>
+
+ Quick safety check: Is this a project you created or one you trust? (Like your own code, a well-known open source
+ project, or work from your team). If not, take a moment to review what's in this folder first.
+
+ <product>'ll be able to read, edit, and execute files here.
+
+ ⚠ This folder adds skills or plugins
+
+ Files here can run code and change settings without asking. Security guide: https://code.<product>.com/docs/en/security
+
+ ❯ No, exit
+   Yes, I trust this folder
+
+ enter to confirm · esc to cancel
+```
+
+sxh:
+
+```
+Starting <product>-daemon…
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Accessing workspace:
+
+ <ws>
+
+ Quick safety check: Is this a project you created or one you trust? (Like your own code, a well-known open source
+ project, or work from your team). If not, take a moment to review what's in this folder first.
+
+ <product>'ll be able to read, edit, and execute files here.
+
+ Files here can run code and change settings without asking. Security guide: https://code.<product>.com/docs/en/security
 
  ❯ No, exit
    Yes, I trust this folder
@@ -1802,7 +2062,7 @@ Starting <product>-daemon…
 
  <product>'ll be able to read, edit, and execute files here.
 
- Security guide
+ Files here can run code and change settings without asking. Security guide: https://code.<product>.com/docs/en/security
 
  ❯ No, exit
    Yes, I trust this folder
@@ -2042,7 +2302,7 @@ Starting <product>-daemon…
 
  <product>'ll be able to read, edit, and execute files here.
 
- Security guide
+ Files here can run code and change settings without asking. Security guide: https://code.<product>.com/docs/en/security
 
  ❯ No, exit
    Yes, I trust this folder
@@ -2076,7 +2336,7 @@ Claude Code:
 
 ● Model answer.
 
-✻ <verb> for 1s · done <clock>
+✻ <verb> for 0s · done <clock>
 
 
 
@@ -2094,11 +2354,11 @@ Claude Code:
 
 
 
-
+                                                                                                    ◐ medium · /effort
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ❯ 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  ⏵⏵ auto mode on (shift+tab to cycle)
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents
 ```
 
 sxh:
@@ -2376,7 +2636,7 @@ Starting <product>-daemon…
 
  <product>'ll be able to read, edit, and execute files here.
 
- Security guide
+ Files here can run code and change settings without asking. Security guide: https://code.<product>.com/docs/en/security
 
  ❯ No, exit
    Yes, I trust this folder
@@ -2616,7 +2876,7 @@ Starting <product>-daemon…
 
  <product>'ll be able to read, edit, and execute files here.
 
- Security guide
+ Files here can run code and change settings without asking. Security guide: https://code.<product>.com/docs/en/security
 
  ❯ No, exit
    Yes, I trust this folder
@@ -2665,11 +2925,11 @@ Claude Code:
 
 
 
-                                                                                                    1 teammate started
+                                                                                                    ◐ medium · /effort
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ❯ 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  ⏸ manual mode on · ? for shortcuts · ↓ to manage
+  ⏸ manual mode on · ? for shortcuts · ← for agents · ↓ to manage
 
   ● main
   ◯ mate  Look around                                                                                             idle
@@ -2856,7 +3116,7 @@ Starting <product>-daemon…
 
  <product>'ll be able to read, edit, and execute files here.
 
- Security guide
+ Files here can run code and change settings without asking. Security guide: https://code.<product>.com/docs/en/security
 
  ❯ No, exit
    Yes, I trust this folder
@@ -3096,7 +3356,7 @@ Starting <product>-daemon…
 
  <product>'ll be able to read, edit, and execute files here.
 
- Security guide
+ Files here can run code and change settings without asking. Security guide: https://code.<product>.com/docs/en/security
 
  ❯ No, exit
    Yes, I trust this folder

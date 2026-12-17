@@ -1,0 +1,89 @@
+{
+  "name": "bgbashtui",
+  "description": "Interactively, Bash with run_in_background: the start result the model is sent (Claude Code 2.1.351's interactive text) and the notification turn when the job ends.",
+  "prompt": "parity bgbashtui: start the background job",
+  "modes": [
+    "tui"
+  ],
+  "ci": false,
+  "script": {
+    "rules": [
+      {
+        "name": "call",
+        "match": {
+          "prompt": "parity bgbashtui",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "sleep 3; echo parity-bg-done",
+                "description": "Background job",
+                "run_in_background": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "final",
+        "match": {
+          "prompt": "parity bgbashtui",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "The job is started."
+            }
+          ]
+        }
+      },
+      {
+        "name": "notified",
+        "match": {
+          "prompt": "parity bgbashtui",
+          "step": 2,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "The job is done."
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "args": [
+    "--allowedTools",
+    "Bash"
+  ],
+  "tui": [
+    {
+      "preset": "start"
+    },
+    {
+      "preset": "ask"
+    },
+    {
+      "wait": "The job is done",
+      "timeout": 90
+    },
+    {
+      "settle": 2000
+    },
+    {
+      "capture": "notified"
+    }
+  ],
+  "timeout": 180
+}

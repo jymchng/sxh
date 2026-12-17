@@ -472,3 +472,22 @@ func (m *Module) recordLines(ctx context.Context, r sqlite.Runner, sessionID str
 func (m *Module) CacheWritePerMTok(ctx context.Context, provider, model string) float64 {
 	return m.usage.CacheWritePerMTok(ctx, provider, model)
 }
+
+// fillDefaultMaxTokens sets each row's default output limit: the
+// max_tokens the model's calls send when CLAUDE_CODE_MAX_OUTPUT_TOKENS
+// is unset (providers.ModelOutputLimit with the limit the catalog
+// states), which Claude Code 2.1.351 reports as modelUsage
+// maxOutputTokens whatever the variable says.
+func (m *Module) fillDefaultMaxTokens(ctx context.Context, rows []dto.ModelUsage) {
+	for i := range rows {
+		served := 0
+		if m.catalog != nil {
+			rctx, cancel := context.WithTimeout(ctx, resolveTimeout)
+			if info, known, _ := m.catalog.Resolve(rctx, rows[i].Provider, rows[i].Model); known {
+				served = info.MaxOutput
+			}
+			cancel()
+		}
+		rows[i].DefaultMaxTokens = providers.ModelOutputLimit(rows[i].Model, served).Default
+	}
+}

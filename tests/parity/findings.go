@@ -4,7 +4,8 @@ package parity
 // comparison does not express on its own (or that need a decision),
 // written by hand after the run of 2026-12-09 (Claude Code 2.1.339,
 // sxh 0.1.69), checked again on the runs of 2026-12-10 (Claude Code
-// 2.1.341) and 2026-12-17 (Claude Code 2.1.351, sxh 0.1.98).
+// 2.1.341) and 2026-12-17 (Claude Code 2.1.351, sxh 0.1.98; again
+// with sxh 0.1.101 and the harness4 fixes).
 const Findings = "\n## Findings that need the owner or a decision\n\n" +
 	"1. **The claude-code beta on api.anthropic.com.** In the proxy runs\n" +
 	"   (`plain/api`, `errors/credit-api`) Claude Code 2.1.351, with a plain\n" +
@@ -42,7 +43,14 @@ const Findings = "\n## Findings that need the owner or a decision\n\n" +
 	"3. **Fixed since the 2026-12-10 report:** the workspace trust is read\n" +
 	"   from `projects[<dir>].hasTrustDialogAccepted` of `~/.sxh.json`\n" +
 	"   (internal/trust), and sxh-daemon's start waits longer while its\n" +
-	"   process is alive (internal/tui/daemonlink/autostart.go).\n" +
+	"   process is alive (internal/tui/daemonlink/autostart.go). Fixed on\n" +
+	"   the second run of 2026-12-17: modelUsage maxOutputTokens (the\n" +
+	"   model's default output limit, session.usage default_max_tokens);\n" +
+	"   stream-json thinking (system/thinking_tokens and the signed thinking\n" +
+	"   message, from the item's thinking_replay); the -p start text of a\n" +
+	"   background Bash command; the auto-mode classifier context's rules\n" +
+	"   (cliArg source, each rule once, no bare Bash allow rule); no title\n" +
+	"   request after a turn a task notification started.\n" +
 	"4. **New in Claude Code 2.1.351, not followed yet** (class a, known\n" +
 	"   entries): a new deferred tool, McpTaskCheck (MCP tasks,\n" +
 	"   `a-attribution`). Followed since (owner decisions 2026-12-17): the\n" +

@@ -497,3 +497,55 @@ func TestResultToolCalls351(t *testing.T) {
 		t.Fatalf("tool_calls = %s, want %s", b, want)
 	}
 }
+
+// Claude Code 2.1.351 (parity harness, model/opus-4-6.json,
+// 2026-12-17): modelUsage maxOutputTokens is the model's default output
+// limit, which session.usage states per row (default_max_tokens); the
+// limit model.list knows is only the fallback of an older daemon.
+func TestModelUsageDefaultMaxTokens(t *testing.T) {
+	row := client.ModelUsage{Provider: "anthropic", Model: "claude-opus-4-6", DefaultMaxTokens: 64000,
+		UsageTotals: client.UsageTotals{Input: 100, Output: 10, Requests: 1}}
+	facts := map[string]modelFact{"anthropic/claude-opus-4-6": {maxOutput: 128000}}
+	mu := modelUsageSince(&client.SessionUsage{ByModel: []client.ModelUsage{row}}, nil, facts)
+	if got := mu["claude-opus-4-6"].MaxOutputTokens; got != 64000 {
+		t.Errorf("maxOutputTokens %d, want 64000", got)
+	}
+	row.DefaultMaxTokens = 0
+	mu = modelUsageSince(&client.SessionUsage{ByModel: []client.ModelUsage{row}}, nil, facts)
+	if got := mu["claude-opus-4-6"].MaxOutputTokens; got != 128000 {
+		t.Errorf("older daemon: maxOutputTokens %d, want 128000", got)
+	}
+}
+
+// Claude Code 2.1.351 (parity harness thinking/*.stream-json,
+// 2026-12-17): a response's thinking comes before its text as
+// system/thinking_tokens (four characters a token) and an assistant
+// message with the signed thinking block, thinking_duration_ms and
+// thinking_display; sxh reads the block from the item's thinking_replay.
+func TestStreamJSONThinkingMessage(t *testing.T) {
+	var out bytes.Buffer
+	c := newCCOut("ses-1")
+	c.initDone = true
+	r := headlessRun{sid: "ses-1", out: &out, errw: &bytes.Buffer{}, format: formatStreamJSON, cc: c}
+	it := &state.Item{ID: "itm-1", Type: state.ItemAssistant, Content: json.RawMessage(`{"text":"Thought about it.","message_id":"msg_1",` +
+		`"thinking_replay":{"model":"claude-opus-5-5","blocks":[{"type":"thinking","thinking":"Let me think about the parity check.","signature":"c2ln"}]}}`)}
+	r.ccItem(it, nil)
+	r.ccItem(it, nil) // message.updated: written once
+	lines := ndjson(t, out.String())
+	if len(lines) != 3 {
+		t.Fatalf("lines = %v", lines)
+	}
+	if lines[0]["subtype"] != "thinking_tokens" || lines[0]["estimated_tokens"] != float64(9) || lines[0]["estimated_tokens_delta"] != float64(9) {
+		t.Errorf("thinking_tokens = %v", lines[0])
+	}
+	msg, _ := lines[1]["message"].(map[string]any)
+	block, _ := msg["content"].([]any)[0].(map[string]any)
+	if lines[1]["type"] != "assistant" || msg["id"] != "msg_1" || block["type"] != "thinking" || block["signature"] != "c2ln" ||
+		block["thinking"] != "Let me think about the parity check." || lines[1]["thinking_display"] != "updates" || lines[1]["thinking_duration_ms"] == nil {
+		t.Errorf("thinking message = %v", lines[1])
+	}
+	msg, _ = lines[2]["message"].(map[string]any)
+	if block, _ := msg["content"].([]any)[0].(map[string]any); block["type"] != "text" {
+		t.Errorf("text message = %v", lines[2])
+	}
+}

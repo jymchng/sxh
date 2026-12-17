@@ -54,6 +54,12 @@ type ccOut struct {
 	// calls: the tool calls seen (call id → name and input), for the
 	// denial records.
 	calls map[string]ccCall
+	// outputFiles: the output file of a background task by the call that
+	// started it (its task_notification output_file).
+	outputFiles map[string]string
+	// promptTool: how the --permission-prompt-tool answered a call
+	// ("allow", "deny", or "invalid" for an answer it could not read).
+	promptTool map[string]string
 	// mainCalls: the ids of the main session's tool calls, in order
 	// (the result's tool_calls).
 	mainCalls []string
@@ -88,6 +94,12 @@ type ccOut struct {
 	// the daemon started its first model call and when the first
 	// content arrived.
 	turnStart, firstRequest, firstContent time.Time
+	// thinkStart and thinkEnd: the first and the last thinking delta
+	// of the model call being answered (thinking_duration_ms).
+	thinkStart, thinkEnd time.Time
+	// thoughtTokens is the main thread's thinking estimate written so
+	// far (system/thinking_tokens estimated_tokens).
+	thoughtTokens int
 	// stats are the run's subagent_stats.
 	stats ccSubagentStats
 	// subInfo: the subagent of an Agent call (by call id), for the
@@ -383,7 +395,7 @@ func uncheckedError(denials []ccDenial) string {
 
 func newCCOut(sid string) *ccOut {
 	return &ccOut{sid: sid, calls: map[string]ccCall{}, denied: map[string]bool{}, written: map[string]bool{},
-		pendingDenied: map[string]ccPendingDenial{}}
+		pendingDenied: map[string]ccPendingDenial{}, outputFiles: map[string]string{}, promptTool: map[string]string{}}
 }
 
 // ccUUID derives a stable UUID from an sxh id (item, event or turn id):
@@ -409,6 +421,7 @@ func (c *ccOut) newTurn(init func() any) {
 	c.denials, c.lastUsage, c.stopReason = nil, nil, ""
 	c.toolResults, c.goalTurns, c.begun = 0, 0, nil
 	c.turnStart, c.firstRequest, c.firstContent = time.Now(), time.Time{}, time.Time{}
+	c.thinkStart, c.thinkEnd, c.thoughtTokens = time.Time{}, time.Time{}, 0
 	c.denied = map[string]bool{}
 	c.pendingDenied = map[string]ccPendingDenial{}
 	if !c.initDone {
@@ -842,6 +855,27 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 			// the call in permission_denials but writes no
 			// permission_denied message.
 			delete(r.cc.pendingDenied, p.CallID)
+			if r.cc.promptTool != nil && p.CallID != "" {
+				r.cc.promptTool[p.CallID] = "deny"
+				if strings.Contains(p.Note, "returned an invalid permission result") {
+					r.cc.promptTool[p.CallID] = "invalid"
+				}
+			}
+		}
+	case "permission.approved":
+		var p struct {
+			ApprovalID string `json:"approval_id"`
+			CallID     string `json:"call_id"`
+			ResolvedBy string `json:"resolved_by"`
+		}
+		if e.Decode(&p) != nil || !strings.HasPrefix(p.ResolvedBy, "tool:") || r.cc.promptTool == nil {
+			return
+		}
+		if a := s.Approval(p.ApprovalID); a != nil && p.CallID == "" {
+			p.CallID = a.CallID
+		}
+		if p.CallID != "" {
+			r.cc.promptTool[p.CallID] = "allow"
 		}
 	case "permission.blocked":
 		var p struct {
@@ -917,6 +951,18 @@ func (c *ccOut) timings(e state.Event, turnID string) {
 		if c.firstRequest.IsZero() {
 			c.firstRequest = time.Now()
 		}
+	case "agent.thinking":
+		var p struct {
+			TurnID string `json:"turn_id"`
+		}
+		if e.Decode(&p) != nil || (turnID != "" && p.TurnID != turnID) {
+			return
+		}
+		now := time.Now()
+		if c.thinkStart.IsZero() {
+			c.thinkStart = now
+		}
+		c.thinkEnd = now
 	case "message.delta", "message.created":
 		if !c.firstContent.IsZero() {
 			return
@@ -1150,6 +1196,9 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 		}
 		return m
 	}
+	if it.Type == state.ItemAssistant || it.Type == state.ItemToolCall {
+		r.ccThinking(it, parent, assistant)
+	}
 	switch it.Type {
 	case state.ItemAssistant:
 		text := it.Text()
@@ -1201,6 +1250,12 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 		}
 		block := map[string]any{"type": "tool_result", "tool_use_id": id, "content": out}
 		call := c.calls[id]
+		if (call.name == "Agent" || call.name == "Task") && !isErr {
+			// The Agent result is a list of text blocks, as the model is
+			// sent it (Claude Code 2.1.351, parity harness
+			// agent.stream-json).
+			block["content"] = []any{map[string]any{"type": "text", "text": out}}
+		}
 		result := any(out)
 		meta := map[string]any{"id": id}
 		switch {
@@ -1209,9 +1264,23 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 			result = "Error: " + out
 			meta["non_execution_kind"] = "user-rejected"
 			meta["permission_decision"] = map[string]any{"decision": "reject", "source": "config"}
+			// Claude Code 2.1.351 (parity harness permtool): a refusal
+			// of the --permission-prompt-tool is a permission-rule
+			// non-execution, its source user_reject, or config with
+			// reason_type other for an answer it could not read.
+			switch c.promptTool[id] {
+			case "deny":
+				meta["non_execution_kind"] = "permission-rule"
+				meta["permission_decision"] = map[string]any{"decision": "reject", "source": "user_reject"}
+			case "invalid":
+				meta["non_execution_kind"] = "permission-rule"
+				meta["permission_decision"] = map[string]any{"decision": "reject", "source": "config", "reason_type": "other"}
+			}
 		case isErr:
 			block["is_error"] = true
-			result = "Error: " + out
+			// Claude Code 2.1.351: the text without its <tool_use_error>
+			// wrapper (parity harness todo.stream-json).
+			result = "Error: " + toolUseErrorText(out)
 			if strings.Contains(out, "not available") || strings.Contains(out, "No such tool") {
 				meta["call_ended"] = "target_unavailable"
 			}
@@ -1241,7 +1310,19 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 			if call.name == "Agent" || call.name == "Task" {
 				delete(decision, "reason_type") // allowed by the tool itself, no rule or mode
 			}
+			if c.promptTool[id] == "allow" {
+				// Allowed by the --permission-prompt-tool: Claude Code
+				// 2.1.351 records a temporary user decision.
+				decision = map[string]any{"decision": "accept", "source": "user_temporary"}
+			}
 			meta["permission_decision"] = decision
+		}
+		if res, ok := result.(map[string]any); ok {
+			for _, k := range []string{"backgroundOutputPath", "outputFile"} {
+				if f, _ := res[k].(string); f != "" && c.outputFiles != nil {
+					c.outputFiles[id] = f
+				}
+			}
 		}
 		msg := base("user", map[string]any{"role": "user", "content": []any{block}})
 		msg["tool_use_result"] = result
@@ -1257,6 +1338,62 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 		}
 		c.written[it.ID] = true
 		r.emit(base("user", map[string]any{"role": "user", "content": []any{map[string]any{"type": "text", "text": text}}}))
+	}
+}
+
+// ccThinking writes the signed thinking of a response before its first
+// item (whose content holds it as thinking_replay, feature
+// item_thinking_replay), as Claude Code 2.1.351's stream-json does: on
+// the main thread a system/thinking_tokens line with the estimate (four
+// characters a token), then an assistant message with the thinking
+// block, its thinking_duration_ms and thinking_display.
+func (r headlessRun) ccThinking(it *state.Item, parent any, assistant func(string, map[string]any) map[string]any) {
+	c := r.cc
+	key := "thinking\x00" + it.ID
+	if c.written[key] {
+		return
+	}
+	var content struct {
+		ThinkingReplay *struct {
+			Blocks []json.RawMessage `json:"blocks"`
+		} `json:"thinking_replay"`
+		ResponseID string `json:"response_id"`
+	}
+	if json.Unmarshal(it.Content, &content) != nil || content.ThinkingReplay == nil {
+		return
+	}
+	c.written[key] = true
+	for _, raw := range content.ThinkingReplay.Blocks {
+		var b struct {
+			Type      string `json:"type"`
+			Thinking  string `json:"thinking"`
+			Signature string `json:"signature"`
+		}
+		if json.Unmarshal(raw, &b) != nil || b.Type != "thinking" || strings.TrimSpace(b.Thinking) == "" {
+			continue
+		}
+		if parent == nil {
+			delta := (len(b.Thinking) + 3) / 4
+			c.thoughtTokens += delta
+			r.emit(map[string]any{"type": "system", "subtype": "thinking_tokens", "estimated_tokens": c.thoughtTokens,
+				"estimated_tokens_delta": delta, "session_id": r.sid, "uuid": ccUUID(it.ID, "thinking_tokens")})
+		}
+		id := ""
+		if it.Type == state.ItemToolCall {
+			id = content.ResponseID
+		}
+		m := assistant(id, map[string]any{"type": "thinking", "thinking": b.Thinking, "signature": b.Signature})
+		m["uuid"] = ccUUID(it.ID, "thinking")
+		dur := int64(0)
+		if parent == nil && !c.thinkStart.IsZero() {
+			dur = max(c.thinkEnd.Sub(c.thinkStart).Milliseconds(), 1)
+		}
+		m["thinking_duration_ms"] = dur
+		m["thinking_display"] = "updates"
+		r.emit(m)
+	}
+	if parent == nil {
+		c.thinkStart, c.thinkEnd = time.Time{}, time.Time{}
 	}
 }
 
@@ -1686,7 +1823,13 @@ func ccToolUseResult(name string, input json.RawMessage, out string) any {
 	}
 	switch name {
 	case "Bash":
-		return map[string]any{"stdout": out, "stderr": "", "interrupted": false, "isImage": false, "noOutputExpected": false}
+		res := map[string]any{"stdout": out, "stderr": "", "interrupted": false, "isImage": false, "noOutputExpected": false}
+		// Started with run_in_background: Claude Code 2.1.351 writes no
+		// stdout and names the task and its output file.
+		if id, file, ok := backgroundStart(out); ok {
+			res["stdout"], res["backgroundTaskId"], res["backgroundOutputPath"] = "", id, file
+		}
+		return res
 	case "Read":
 		content, start, n := numberedContent(out)
 		return map[string]any{"type": "text", "file": map[string]any{"filePath": path, "content": content, "numLines": n,
@@ -1722,6 +1865,39 @@ func ccToolUseResult(name string, input json.RawMessage, out string) any {
 	return out
 }
 
+// backgroundStart reads the task id and output file of a Bash
+// run_in_background start result (internal/tools/builtin
+// backgroundStartText).
+func backgroundStart(out string) (id, file string, ok bool) {
+	const lead, mid = "Command running in background with ID: ", ". Output is being written to: "
+	rest, found := strings.CutPrefix(out, lead)
+	if !found {
+		return "", "", false
+	}
+	i := strings.Index(rest, mid)
+	if i <= 0 {
+		return "", "", false
+	}
+	id, rest = rest[:i], rest[i+len(mid):]
+	j := strings.Index(rest, ". You will be notified")
+	if j <= 0 {
+		return "", "", false
+	}
+	return id, rest[:j], true
+}
+
+// toolUseErrorText is a failed call's text without the
+// <tool_use_error> wrapper the model is sent.
+func toolUseErrorText(out string) string {
+	t := strings.TrimSpace(out)
+	if inner, ok := strings.CutPrefix(t, "<tool_use_error>"); ok {
+		if inner, ok = strings.CutSuffix(inner, "</tool_use_error>"); ok {
+			return strings.TrimPrefix(inner, "Error: ")
+		}
+	}
+	return out
+}
+
 // ccAgentResult adds what the session knows of the Agent call's child
 // to its tool_use_result, with Claude Code 2.1.337's keys: agentType and
 // resolvedModel on both shapes; on a completed one totalDurationMs,
@@ -1731,7 +1907,9 @@ func ccAgentResult(res map[string]any, a *state.Subagent) {
 	if a == nil {
 		return
 	}
-	if a.Type != "" {
+	// Claude Code 2.1.351's async_launched object has no agentType
+	// (parity harness agent.stream-json).
+	if a.Type != "" && res["status"] != "async_launched" {
 		res["agentType"] = a.Type
 	}
 	if a.Model != "" {

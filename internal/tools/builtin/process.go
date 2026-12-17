@@ -158,7 +158,7 @@ func (t *executeShell) startBackground(ctx context.Context, cc tools.CallContext
 		time.Duration(a.Timeout)*time.Millisecond > t.cfg.BackgroundMax {
 		data["backgroundTimeoutCutToMs"] = t.cfg.BackgroundMax.Milliseconds()
 	}
-	return tools.Result{Output: backgroundStartText(bg) + backgroundCwdHint(a.Command, run.Dir), Data: data}, nil
+	return tools.Result{Output: backgroundStartText(bg, t.cfg.Unattended) + backgroundCwdHint(a.Command, run.Dir), Data: data}, nil
 }
 
 // backgroundCwdHint is Claude Code's note under the result of a
@@ -187,8 +187,13 @@ func backgroundCwdHint(command, dir string) string {
 // backgroundStartText is Claude Code 2.1.337's run_in_background result
 // in an interactive session (docs/cc-parity/background-wakeup.md §2.1),
 // with sxh tool names: the model is told that it will be notified and
-// that it must not poll the output file or sleep while it waits.
-func backgroundStartText(bg *BackgroundProcess) string {
+// that it must not poll the output file or sleep while it waits. A
+// session nobody watches (unattended: -p, the SDK) gets Claude Code
+// 2.1.351's print-mode text (parity harness bgbash, 2026-12-17).
+func backgroundStartText(bg *BackgroundProcess, unattended bool) string {
+	if unattended && bg.LogPath != "" {
+		return fmt.Sprintf("Command running in background with ID: %s. Output is being written to: %s. You will be notified when it completes. To check interim output, use Read on that file path.", bg.ID, bg.LogPath)
+	}
 	if bg.LogPath == "" {
 		return fmt.Sprintf("Command running in background with ID: %s. You will be notified when it completes \u2014 do not poll it or sleep while waiting.", bg.ID)
 	}

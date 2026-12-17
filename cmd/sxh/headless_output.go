@@ -316,6 +316,13 @@ func modelUsageSince(after, base *client.SessionUsage, facts map[string]modelFac
 		if f.providerType == "anthropic" {
 			provider = "firstParty" // Claude Code's name of the Anthropic API
 		}
+		// Claude Code's maxOutputTokens is the model's default output
+		// limit (CLAUDE_CODE_MAX_OUTPUT_TOKENS not applied), which the
+		// daemon states per row (usage_default_max_tokens); an older
+		// daemon: the limit model.list knows.
+		if m.DefaultMaxTokens > 0 {
+			f.maxOutput = m.DefaultMaxTokens
+		}
 		mu := ccModelUsage{InputTokens: d.Input, OutputTokens: d.Output, CacheReadInputTokens: d.CacheRead,
 			CacheCreationInputTokens: d.CacheWrite, CacheCreation5m: d.CacheWrite, ContextWindow: f.window,
 			MaxOutputTokens: f.maxOutput, CanonicalModel: m.Model, Provider: provider,
