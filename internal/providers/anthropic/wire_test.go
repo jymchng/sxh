@@ -175,6 +175,12 @@ func TestWireShapeMatchesClaudeCode(t *testing.T) {
 		if _, betas, _ := wireOf(t, model, req); betas != without(want, betaDangerousToolUse) {
 			t.Fatalf("subagent betas %s", betas)
 		}
+		// Under -p too (Claude Code 2.1.351, parity harness
+		// bash/auto.stream-json, 2026-12-17).
+		req.Subagent, req.Interactive = false, false
+		if _, betas, _ := wireOf(t, model, req); !strings.Contains(betas, betaEffort+","+betaDangerousToolUse) {
+			t.Fatalf("headless auto mode betas %s", betas)
+		}
 	})
 
 	t.Run("interactive helper", func(t *testing.T) {

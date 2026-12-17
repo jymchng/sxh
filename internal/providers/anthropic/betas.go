@@ -23,10 +23,11 @@ import (
 // (parity harness, 2026-12-09: 2.1.339 sends neither inline-tools nor
 // advisor-tool by default; inline-tools only with CLAUDE_CODE_INLINE_TOOLS
 // set). A call with thinking.display "updates" (stream-json and
-// interactive sessions) adds thinking-display-updates-2026-08-18 and an
-// interactive call on the main conversation in auto mode
-// dangerous-tool-use-2026-09-03 (2.1.339 sends it with afk-mode, which
-// sxh does not send; not outside auto mode, parity harness 2026-12-10). An interactive call without a thinking
+// interactive sessions) adds thinking-display-updates-2026-08-18 and a
+// call on the main conversation in auto mode
+// dangerous-tool-use-2026-09-03, interactively and under -p (2.1.351,
+// parity harness 2026-12-17; not outside auto mode, nor in a subagent's
+// call). An interactive call without a thinking
 // display (the one-prompt helpers: title, namer, summary) sends
 // redact-thinking-2026-02-12 after interleaved-thinking. The first-party
 // API adds prompt-caching-scope, thinking-binding-controls,
@@ -224,7 +225,9 @@ func requestBetas(req providers.Request, f wireFacts) (head, tail []string) {
 		head = append(head, betaEffort)
 	}
 	if f.experimental {
-		if req.Interactive && req.AutoMode && !req.Subagent && len(req.Tools) > 0 {
+		if req.AutoMode && !req.Subagent && len(req.Tools) > 0 {
+			// Interactive and under -p (2.1.351, parity harness
+			// bash/auto.stream-json, 2026-12-17).
 			tail = append(tail, betaDangerousToolUse)
 		}
 		if req.Compaction && !f.anthropicHost {

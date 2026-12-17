@@ -173,8 +173,8 @@ type classifierContext struct {
 	Truncated               bool              `json:"truncated,omitempty"`
 	GitState                json.RawMessage   `json:"git_state"`
 	ClassifierFacts         map[string]string `json:"classifier_facts"`
-	RefusedCalls            []string          `json:"refused_calls"`
 	TextProvenance          textProvenance    `json:"text_provenance"`
+	RefusedCalls            []string          `json:"refused_calls"`
 }
 
 type ruleRoots struct {
@@ -227,9 +227,23 @@ type textAuthor struct {
 	Author string `json:"author"`
 }
 
+// textProvenance is Claude Code 2.1.351's text_provenance: under -p
+// {unknown: "headless", instructions: [], authors: []}; interactively
+// the typed author's id under typed, no unknown, and the authors.
 type textProvenance struct {
-	Unknown string       `json:"unknown"`
-	Authors []textAuthor `json:"authors"`
+	Unknown      string       `json:"unknown,omitempty"`
+	Typed        []string     `json:"typed,omitempty"`
+	Instructions []string     `json:"instructions"`
+	Authors      []textAuthor `json:"authors"`
+}
+
+// provenance is the text_provenance of a session's classifier context.
+func (m *requestMetaModule) provenance(sess *session.Session) textProvenance {
+	if sess.Config[ConfigEntrypoint] == EntrypointHeadless {
+		return textProvenance{Unknown: "headless", Instructions: []string{}, Authors: []textAuthor{}}
+	}
+	id := m.author(sess.ID)
+	return textProvenance{Typed: []string{id}, Instructions: []string{}, Authors: []textAuthor{{ID: id, Author: "typed"}}}
 }
 
 // Claude Code's limits (2.1.337 `uyo`, `Et`, `bt`, `cyo`).
@@ -262,7 +276,7 @@ func (m *requestMetaModule) classifierContext(ctx context.Context, sess *session
 		CaseInsensitivePaths: runtime.GOOS == "windows",
 		ClassifierFacts:      map[string]string{"bashPrescreenRetry": "true"},
 		RefusedCalls:         []string{},
-		TextProvenance:       textProvenance{Unknown: "off", Authors: []textAuthor{{ID: m.author(sess.ID), Author: "typed"}}},
+		TextProvenance:       m.provenance(sess),
 	}
 	if home, err := os.UserHomeDir(); err == nil && home != "" {
 		c.HomeDir = clampPath(home)
@@ -276,10 +290,11 @@ func (m *requestMetaModule) classifierContext(ctx context.Context, sess *session
 	}
 	if rs, _, err := m.s.perms.RuleSetFor(ctx, m.s.db.SQL(), sess.ID, sess.WorkspacePath); err == nil {
 		for _, r := range rs.All() {
-			// Rules that are not in effect, and the daemon's rules by
-			// effect class (sxh's defaults: they name no tool), are
+			// Rules that are not in effect, and the daemon's own
+			// default rules (by effect class, and "ask" for Bash: Claude
+			// Code's default behaviour, which it lists as no rule), are
 			// left out.
-			if r.NotInEffect || len(r.ToolEffects) > 0 || r.ToolPattern == "*" && r.Text == "" {
+			if r.NotInEffect || len(r.ToolEffects) > 0 || r.ToolPattern == "*" && r.Text == "" || isDefaultConfigRule(r) {
 				continue
 			}
 			item := contextRule{Rule: ruleText(r), Source: ruleSource(r)}
@@ -320,6 +335,14 @@ func (m *requestMetaModule) classifierContext(ctx context.Context, sess *session
 		return nil
 	}
 	return out
+}
+
+// isDefaultConfigRule reports whether a rule is one of the daemon
+// configuration's defaults (config.DefaultPermissionRules) naming a
+// tool: {Tools: [Bash], Effect: ask}.
+func isDefaultConfigRule(r permissions.PolicyRule) bool {
+	return r.Source == permissions.SourceConfig && r.Text == "" && r.ToolPattern == "Bash" &&
+		(r.ResourcePattern == "" || r.ResourcePattern == "*") && r.Effect == permissions.Ask
 }
 
 func (m *requestMetaModule) author(sessionID string) string {

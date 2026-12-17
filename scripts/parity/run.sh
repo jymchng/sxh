@@ -64,4 +64,4 @@ if [ "$golden" = 1 ]; then
 	args+=(-golden tests/parity/testdata/golden)
 fi
 "$bin/parity-run" -cc "$claude" -sxh "$bin/sxh" -out "$out/runs" -parallel "$parallel" \
-	-report docs/cc-parity/harness-report.md -json docs/cc-parity/harness-report.json "${args[@]}"
+	-report docs/cc-parity/harness-report.md -json docs/cc-parity/harness-report.json -diffs "$out/diffs.jsonl" "${args[@]}"

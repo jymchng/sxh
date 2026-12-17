@@ -91,3 +91,41 @@ func TestRequestMetadataAndClassifierContext(t *testing.T) {
 		t.Fatalf("default mode: safeguards %s, metadata %+v", req.Safeguards, req.Metadata)
 	}
 }
+
+// Claude Code 2.1.351 (parity harness 2026-12-17, bash/auto and the tui
+// runs): text_provenance comes before refused_calls; interactively it is
+// {typed: [id], instructions: [], authors: [{id, typed}]}, under -p
+// {unknown: headless, instructions: [], authors: []}; the daemon's
+// default "ask" rule for Bash is not listed under rules.ask.
+func TestClassifierContextProvenance351(t *testing.T) {
+	app := newServicesWith(t, nil)
+	f := fakeOf(t, app)
+	f.SetSteps(fake.TextStep{Chunks: []string{"a"}}, fake.TextStep{Chunks: []string{"b"}})
+	ctx := context.Background()
+	ws := filepath.Join(t.TempDir(), "ws")
+	for _, tc := range []struct {
+		entry, want string
+	}{
+		{"cli", `"text_provenance":{"typed":["<id>"],"instructions":[],"authors":[{"id":"<id>","author":"typed"}]},"refused_calls":[]`},
+		{"sdk-cli", `"text_provenance":{"unknown":"headless","instructions":[],"authors":[]},"refused_calls":[]`},
+	} {
+		sess, err := app.SessionCreateWith(ctx, application.CreateOptions{Name: tc.entry, WorkspacePath: ws,
+			Config: map[string]string{"permission_mode": "auto", "entrypoint": tc.entry}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		tr, err := app.TurnSubmit(ctx, sess.ID, "hi", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		waitTurn(t, app, sess.ID, tr.ID)
+		reqs := f.Requests()
+		got := regexp.MustCompile(`[0-9a-f]{32}`).ReplaceAllString(string(reqs[len(reqs)-1].Safeguards), "<id>")
+		if !regexp.MustCompile(regexp.QuoteMeta(tc.want) + `}$`).MatchString(got) {
+			t.Errorf("%s: classifier context ends\n%s\nwant ...%s}", tc.entry, got[max(0, len(got)-200):], tc.want)
+		}
+		if !regexp.MustCompile(`"ask":\[\]`).MatchString(got) {
+			t.Errorf("%s: rules.ask is not empty: %s", tc.entry, got)
+		}
+	}
+}
