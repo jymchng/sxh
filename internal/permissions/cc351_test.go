@@ -1,6 +1,9 @@
 package permissions
 
 import (
+	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -171,5 +174,54 @@ func TestRmGuardFolderProtected(t *testing.T) {
 	st := NewDaemonState([]string{"/data/sxh/rm-guard"}, nil)
 	if why := st.Reason("/data/sxh/rm-guard/rm", "/work", "/home/u"); !strings.Contains(why, "a script there can run in place of rm") {
 		t.Errorf("reason: %q", why)
+	}
+}
+
+// D349-53 (Claude Code 2.1.349): git status, diff and log ask first,
+// except in auto mode, when only a folder inside the repository is
+// trusted; a trusted top folder, or one in the working directories, lets
+// them run as read-only commands.
+func TestGitReadsAskBelowUntrustedTop(t *testing.T) {
+	top := t.TempDir()
+	sub := filepath.Join(top, "pkg", "sub")
+	if err := os.MkdirAll(filepath.Join(top, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	trusted := map[string]bool{}
+	s := &Service{trustedDir: func(_ context.Context, dir string) bool { return trusted[dir] }}
+	rs := defaultRules()
+	eval := func(mode Mode, cmd, root string, dirs ...string) Verdict {
+		query := q(mode, "Bash", shellFx, cmd)
+		query.WorkspaceRoot, query.WorkingDirs = root, dirs
+		query.GitTopUntrusted = s.untrustedGitTop(context.Background(), query)
+		return Evaluate(query, rs)
+	}
+	for _, cmd := range []string{"git status", "git diff --stat", "git -C . log --oneline -3", "git status && ls"} {
+		if v := eval(ModeDefault, cmd, sub); v.Effect != Ask {
+			t.Errorf("%q below an untrusted top: %+v", cmd, v)
+		}
+		if v := eval(ModeAuto, cmd, sub); v.Effect != Allow {
+			t.Errorf("%q in auto mode: %+v", cmd, v)
+		}
+		if v := eval(ModeDefault, cmd, top); v.Effect != Allow {
+			t.Errorf("%q at the top: %+v", cmd, v)
+		}
+		if v := eval(ModeDefault, cmd, sub, sub, top); v.Effect != Allow {
+			t.Errorf("%q with the top a working directory: %+v", cmd, v)
+		}
+	}
+	// Other read-only git commands are not concerned.
+	if v := eval(ModeDefault, "git branch --show-current", sub); v.Effect != Allow {
+		t.Errorf("git branch: %+v", v)
+	}
+	if v := eval(ModeDontAsk, "git status", sub); v.Effect != Deny {
+		t.Errorf("dontAsk: %+v", v)
+	}
+	trusted[top] = true
+	if v := eval(ModeDefault, "git status", sub); v.Effect != Allow {
+		t.Errorf("trusted top: %+v", v)
 	}
 }

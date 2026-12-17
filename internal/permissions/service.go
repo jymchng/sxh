@@ -95,6 +95,8 @@ type Service struct {
 	refused         map[string]int
 	// autoWindow replaces AutoBlockWindow in tests (0: the constant).
 	autoWindow time.Duration
+	// trustedDir reports trust decisions (gittrust.go; nil: none).
+	trustedDir TrustedDirFunc
 }
 
 // EventSink publishes durable and ephemeral events (satisfied by the

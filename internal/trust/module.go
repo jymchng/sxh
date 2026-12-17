@@ -51,6 +51,18 @@ func (m *Module) Init(s *application.Services) error {
 	if m.required {
 		s.RegisterSessionCreateCheck(m.checkCreate)
 	}
+	if p := s.Perms(); p != nil {
+		// git status, diff and log ask when the repository's top folder
+		// is not trusted (Claude Code 2.1.349); without
+		// workspace.require_trust every folder counts as trusted.
+		p.SetTrustedDir(func(ctx context.Context, dir string) bool {
+			if !m.required {
+				return true
+			}
+			ok, err := m.svc.Trusted(ctx, dir)
+			return err == nil && ok
+		})
+	}
 	return nil
 }
 

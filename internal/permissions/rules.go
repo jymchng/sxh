@@ -278,6 +278,11 @@ type Query struct {
 	// NoLocalRules: the project's local settings file is not loaded for
 	// the session: no answer that saves a rule there is offered.
 	NoLocalRules bool
+	// GitTopUntrusted is the repository top folder of a git status,
+	// diff or log outside auto mode when only a folder inside the
+	// repository is trusted: the command is not run as read-only
+	// (gittrust.go, Claude Code 2.1.349).
+	GitTopUntrusted string
 	// AutoAvailable: the session may switch to auto mode (it is not
 	// disabled and a classifier is installed): a shell prompt offers
 	// "Yes, and switch to auto mode".

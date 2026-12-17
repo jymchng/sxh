@@ -683,6 +683,9 @@ func readOnlyShellCall(q Query, rs RuleSet, floor string) bool {
 	if runsGit(q.Resource) && bareRepoIndicators(shellCwd(q)) {
 		return false
 	}
+	if q.GitTopUntrusted != "" && q.Mode != ModeAuto && runsGitTopRead(q.Resource) {
+		return false
+	}
 	if bestMatch(rs.All(), q, func(r PolicyRule) bool { return explicitAsk(&r) }) != nil {
 		return false
 	}
