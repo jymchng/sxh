@@ -1,0 +1,59 @@
+# D348-32, claude 2.1.351 (stub, 2026-12-17)
+## -p run 1 (spawn a background agent), then claude -p -r <id> --fork-session 'msgagain' -> SendMessage to the agent id:
+c1.jsonl ta1 [{"type": "text", "text": "Async agent launched successfully. (This tool result is internal metadata \u2014 never quote or paste any part of it, including the agentId below, into a user-facing reply.)\nagentId: a4751b551664523e7 (internal ID - do not mention to user. Use SendMessage with to: 'a4751b551664523e7', summary: '<5-10 word recap>' to continue this agent.)\nThe agent is working in the background. You will be notified automatically when it completes. You know nothing about its results until that notification arrives \u2014 do not report, assume, or predict them; continue other work or respond to the user in the meantime.\nDo not duplicate this agent's work \u2014 avoid working with t
+c2.jsonl ts1 [{"type": "text", "text": "{\"success\":false,\"message\":\"Agent \\\"a4751b551664523e7\\\" could not be resumed: No transcript found for agent ID: a4751b551664523e7. If you read this id in a message from another Claude Code process (e.g. the lead's subagent, seen from a teammate pane), it never ran in this session \u2014 reply through \\\"team-lead\\\" or the session that sent it instead of the raw id.\"}"}]
+
+## interactive: claude -r <id>, /branch, then 'msgagain' (SendMessage to the same id); screen (ctrl+o):
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;248mv2.1.351[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;248mOpus 5.5 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m/work/project[39m
+
+
+[38;5;248m[48;5;236m❯ [38;5;231mspawn[39m
+
+[38;5;114m[49m●[39m [1mAgent[0m(do sub)
+[38;5;248m  ⎿  [39mBackgrounded agent
+[38;5;248m  ⎿  [1m[38;5;114mPrompt:[0m
+       SUBTASK please
+
+                                                                                                                                                                               [38;5;248m06:02 PM[39m [38;5;248mclaude-opus-5-5[39m
+[38;5;231m●[39m done
+
+[38;5;114m●[39m Agent "do sub" finished[38;5;248m · 0s[39m
+
+                                                                                                                                                                               [38;5;248m06:02 PM[39m [38;5;248mclaude-opus-5-5[39m
+[38;5;231m●[39m done
+
+[38;5;248m[48;5;236m❯[39m [38;5;231m/branch[39m [49m
+[38;5;248m  ⎿  [39mBranched session. You're now in the new one (0e3738ae-3825-42f6-ae75-e87cf6e12240). Back to the original: /resume 150a1d0a-c236-4301-aa2b-619b7bf32389, or [38;5;153mclaude -r [39m
+     [38;5;153m150a1d0a-c236-4301-aa2b-619b7bf32389[39m in a new terminal.
+
+[38;5;248m[48;5;236m❯ [38;5;231mmsgagain[39m
+[38;5;248m[49m  ⎿  [1m1[0m[38;5;248m agent type available[39m
+[38;5;248m  ⎿  [1m1[0m[38;5;248m skill available[39m
+[38;5;248m  ⎿  Resuming agent a4751b5[39m
+
+                                                                                                                                                                               [38;5;248m06:03 PM[39m [38;5;248mclaude-opus-5-5[39m
+[38;5;231m●[39m done
+
+[38;5;248m✻[39m [38;5;248mCrunched for 1s · done 6:03 PM[39m
+
+[38;5;114m●[39m Agent "do sub" finished[38;5;248m · 0s[39m
+
+                                                                                                                                                                               [38;5;248m06:03 PM[39m [38;5;248mclaude-opus-5-5[39m
+[38;5;231m●[39m done
+
+[38;5;248m✻[39m [38;5;248mCogitated for 1s · done 6:03 PM[39m
+
+
+
+
+
+
+
+[2m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[0m  [38;5;248mShowing detailed transcript · ctrl+o to toggle · ↑/↓ to scroll · v to open in vi · ? for shortcuts[39m                                                                                            [38;5;248mverbose
+
+## files after: <config>/projects/<ws>/<branch id>/subagents/agent-<id>.jsonl (20 lines, has 'sub second answer') and <orig id>/subagents/agent-<id>.jsonl (15 lines, unchanged)
+## stub rules hit: m1 end sub1 end | m2 end sub2 end (the branch got the notification)

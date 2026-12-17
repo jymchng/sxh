@@ -167,6 +167,7 @@ func (s *Services) planModeNotice(ctx context.Context, info agent.TurnInfo, anno
 		return "", announced, nil
 	}
 	sub := source == permissions.ModeSourceParent
+	exitOffered := s.exitPlanOffered(ctx, info.SessionID)
 	workflow := ""
 	if sess, err := s.SessionGet(ctx, info.SessionID); err == nil {
 		workflow = sess.Config[ConfigPlanModeInstructions]
@@ -179,7 +180,7 @@ func (s *Services) planModeNotice(ctx context.Context, info agent.TurnInfo, anno
 		case sub:
 			return permissions.PlanModeSubagentInstructions
 		}
-		return permissions.PlanModeInstructionsWith(path, exists, workflow)
+		return permissions.PlanModeInstructionsFor(path, exists, workflow, exitOffered)
 	}
 	if !planning {
 		text := full()
@@ -213,8 +214,35 @@ func (s *Services) planModeNotice(ctx context.Context, info agent.TurnInfo, anno
 	if n%planFullEvery == 1 || sub {
 		return full(), state, nil
 	}
-	return permissions.PlanModeSparse(path, workflow != ""), state, nil
+	return permissions.PlanModeSparseFor(path, exitOffered), state, nil
 }
+
+// exitPlanOffered reports whether the session is offered ExitPlanMode.
+// A non-interactive session ("sxh -p", or a subagent of one) is not,
+// unless a permission prompt tool answers it and there are no channels
+// (the extensions module's filterNobodyAnswers, Claude Code's qtr).
+// Claude Code 2.1.347 then tells the model to give its plan in the
+// reply rather than look for the tool (D347-36).
+func (s *Services) exitPlanOffered(ctx context.Context, sessionID string) bool {
+	nonInteractive, promptTool, channels := false, "", false
+	for depth, id := 0, sessionID; id != "" && depth < 16; depth++ {
+		sess, err := s.SessionGet(ctx, id)
+		if err != nil {
+			break
+		}
+		nonInteractive = nonInteractive || sess.Config[ConfigNonInteractive] == "true"
+		channels = channels || strings.Trim(sess.Config[configMCPChannels], " \n,") != ""
+		if promptTool == "" {
+			promptTool = sess.Config[configPermissionPromptTool]
+		}
+		id = sess.ParentSessionID
+	}
+	return !nonInteractive || (promptTool != "" && !channels)
+}
+
+// configMCPChannels is the extensions module's mcp_channels key
+// (--channels).
+const configMCPChannels = "mcp_channels"
 
 // Session configuration of Claude Code's plan-mode flags (feature
 // "plan_mode_flags").

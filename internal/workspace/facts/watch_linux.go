@@ -1,7 +1,9 @@
 package facts
 
 import (
+	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"unsafe"
@@ -12,6 +14,40 @@ import (
 // maxWatches bounds the folders watched; past it the cache stops adding
 // (answers needing another folder are read every time).
 const maxWatches = 4096
+
+// The system's file watches are shared by every program of the user:
+// a dev server that cannot add one stops with "No space left on device"
+// (ENOSPC). Claude Code 2.1.349 reads the limit
+// (/proc/sys/fs/inotify/max_user_watches) and its own use
+// (/proc/self/fdinfo) so it never takes them all (D349-38). The cache
+// takes at most an eighth of the limit (4096 at most, never under 64),
+// and stops adding when the system refuses one.
+const (
+	maxUserWatchesFile = "/proc/sys/fs/inotify/max_user_watches"
+	watchShare         = 8
+	minWatches         = 64
+)
+
+// watchBudget is the most watches the cache takes under a system limit
+// of limit watches per user (0: unknown).
+func watchBudget(limit int) int {
+	if limit <= 0 {
+		return maxWatches
+	}
+	return min(maxWatches, max(minWatches, limit/watchShare))
+}
+
+func readMaxUserWatches() int {
+	b, err := os.ReadFile(maxUserWatchesFile)
+	if err != nil {
+		return 0
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(string(b)))
+	if err != nil {
+		return 0
+	}
+	return n
+}
 
 // dirMask is every change of a folder's entries, of the files in it,
 // and of the folder itself; fileMask every change of a file (through any
@@ -54,6 +90,10 @@ type inotify struct {
 	// cached; cleared when that watch goes away).
 	alias map[string]bool
 	buf   []byte
+	// budget is watchBudget of the system's limit; full is set when the
+	// system refused a watch for want of room (ENOSPC).
+	budget int
+	full   bool
 }
 
 func newWatcher() watcher {
@@ -61,7 +101,8 @@ func newWatcher() watcher {
 	if err != nil {
 		return nil
 	}
-	return &inotify{fd: fd, byDir: map[string]int32{}, byWD: map[int32]string{}, alias: map[string]bool{}, buf: make([]byte, 64<<10)}
+	return &inotify{fd: fd, byDir: map[string]int32{}, byWD: map[int32]string{}, alias: map[string]bool{}, buf: make([]byte, 64<<10),
+		budget: watchBudget(readMaxUserWatches())}
 }
 
 func (w *inotify) add(dir string, isDir bool) bool {
@@ -76,7 +117,7 @@ func (w *inotify) add(dir string, isDir bool) bool {
 	if w.alias[dir] {
 		return false
 	}
-	if len(w.byDir)+len(w.alias) >= maxWatches {
+	if w.full || len(w.byDir)+len(w.alias) >= w.budget {
 		return false
 	}
 	var st unix.Statfs_t
@@ -89,6 +130,11 @@ func (w *inotify) add(dir string, isDir bool) bool {
 	}
 	wd, err := unix.InotifyAddWatch(w.fd, dir, mask)
 	if err != nil {
+		if err == unix.ENOSPC {
+			// The user's watches are used up: leave the rest to the
+			// programs that need them (answers are read every time).
+			w.full = true
+		}
 		return false
 	}
 	if old, ok := w.byWD[int32(wd)]; ok && old != dir {
@@ -186,6 +232,7 @@ func (w *inotify) close() {
 // unwatchLocked removes the watches of path and of everything below it.
 func (w *inotify) unwatchLocked(path string) {
 	clear(w.alias)
+	w.full = false // a watch given back: try again
 	prefix := path + string(filepath.Separator)
 	if path == string(filepath.Separator) {
 		prefix = path

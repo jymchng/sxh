@@ -352,3 +352,29 @@ func TestPrintModeRefusalIsTheReason(t *testing.T) {
 		t.Fatalf("generic refusal: %q", reason)
 	}
 }
+
+// D347-13 (Claude Code 2.1.351, live 2026-12-17, capture
+// cc-2.1.351/r2-probe-dmn/webfetch-agent.txt): in print mode an ask
+// rule's call is refused with the generic sentence, not the rule's own
+// "Rule … says to ask." line of the prompt.
+func TestPrintModeAskRuleRefusalIsGeneric(t *testing.T) {
+	ctx := context.Background()
+	rules := mustParse(t, "Bash(echo:*)", Ask)
+	for i := range rules {
+		rules[i].Scope = "user"
+	}
+	svc, newReq := settingsService(t, SettingsView{DenyInsteadOfPrompting: true, Rules: rules})
+	req := newReq(map[string]string{configEntrypoint: entrypointPrint})
+	req.Resource = "echo hi"
+	if _, reason, _ := svc.Check(ctx, req); reason != tools.BarePrefix+"sxh requested permissions to use Bash, but you haven't granted it yet." {
+		t.Fatalf("print-mode refusal: %q", reason)
+	}
+	for _, r := range []string{"Rule Bash(echo:*) from user settings says to ask.\n/permissions to update rules", "Rule Agent from user settings overrides auto mode.\n/permissions to let auto mode decide", "Rule Bash(rm:*) from enterprise managed settings says to ask."} {
+		if !askRuleText(r) {
+			t.Errorf("not an ask rule's text: %q", r)
+		}
+	}
+	if askRuleText("Rule-free reason") {
+		t.Error("a plain reason taken for a rule's")
+	}
+}

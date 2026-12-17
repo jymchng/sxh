@@ -2,6 +2,7 @@ package permissions
 
 import (
 	"os"
+	"strings"
 	"testing"
 )
 
@@ -28,5 +29,28 @@ func TestPlanModeTextsMatchClaudeCode(t *testing.T) {
 	}
 	if got, want := PlanModeSparse("P", false), "Plan mode still active (see full instructions earlier in conversation). Read-only except plan file (P). End turns with AskUserQuestion (for clarifications) or ExitPlanMode (for plan approval). Never ask about plan approval via text or AskUserQuestion."; got != want {
 		t.Errorf("sparse: %q", got)
+	}
+}
+
+// TestPlanModeTextsWithoutExitPlanMode: a session not offered
+// ExitPlanMode ("sxh -p" without a prompt tool) is told to give the plan
+// in its reply, as Claude Code 2.1.347 tells it (D347-36; golden: the
+// live 2.1.351 -p capture, docs/cc-parity/captures/cc-2.1.351/r2-probe-dmn/plan-p-cc.txt).
+func TestPlanModeTextsWithoutExitPlanMode(t *testing.T) {
+	b, err := os.ReadFile("testdata/plan-mode-enter-print.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := PlanModeInstructionsFor("PLANFILE", false, "", false); got != string(b) {
+		t.Errorf("-p plan text drifted from Claude Code:\n got: %q\nwant: %q", got, string(b))
+	}
+	if got := PlanModeInstructionsFor("PLANFILE", false, "", true); got != PlanModeInstructions("PLANFILE", false) {
+		t.Errorf("exitOffered must keep the ExitPlanMode text")
+	}
+	if got, want := PlanModeSparseFor("P", false), "Plan mode still active (see full instructions earlier in conversation). Read-only except plan file (P). When the plan is final, give it in your reply. Only the user can end plan mode, by changing the session's permission mode."; got != want {
+		t.Errorf("sparse: %q", got)
+	}
+	if got := PlanModeInstructionsFor("PLANFILE", false, "my steps", false); !strings.Contains(got, "my steps\n\n### End Your Turn\n") || strings.Contains(got, "ExitPlanMode") {
+		t.Errorf("custom workflow: %q", got)
 	}
 }

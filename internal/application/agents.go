@@ -2626,6 +2626,12 @@ func (m *AgentsModule) turnLimitOf(ctx context.Context, turnID string) uint64 {
 // name (the Agent tool's name parameter): what SendMessage's to takes.
 const MetaAgentName = "agent_name"
 
+// MetaForkedFromAgent is the session metadata of a fork's copy of a
+// subagent of the forked session (history's session.fork, D348-32): the
+// id of the agent it stands for, the first original through forks of
+// forks. SendMessage from the fork to that id reaches the copy.
+const MetaForkedFromAgent = "forked_from_agent"
+
 // RosterReminderText is Claude Code 2.1.346's reminder at the start of a
 // child that has named siblings (capture cc-2.1.346/roster): the last
 // text block of its first user message.

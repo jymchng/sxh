@@ -97,3 +97,7 @@ Facts recorded while triaging the changelog rows (D347-xx, D348-xx, D349-xx), th
 - 2.1.349: one malformed MCP tool no longer drops the whole server<br>bundle: changelog only<br>source: [changelog 2.1.349](../changelog/2.1.347-2.1.351.md), D349-25<br>sxh: matching (internal/mcp/pool.go:840 `Skipping tool …`)
 - 2.1.349: `claude mcp list --json` (hidden) prints one JSON object per server per line: name, type, displayUrl (remote), state (`pending-approval`, `not-checked`, `failed`, …); `claude mcp --help` shows `list [options]`<br>source: O-04, O-05<br>sxh: done (cc351-behav; internal/mcp/mcpcli/show.go; states connected, failed, tools-failed, disabled, pending-approval, not-checked seen live)
 - 2.1.351 (live, cc351-behav): a stdio server that answers tools/list with a JSON-RPC error stays connected: `mcp list` shows `! Connected · tools fetch failed — <message>`, `--json` state `tools-failed`; an HTTP server answering 401 to a client without credentials showed `failed` (Dynamic Client Registration rejected); `--json` prints no "Checking MCP server health…" line<br>source: captures/cc-2.1.351/behav/NOTES.md<br>sxh: done (internal/mcp/pool.go listTools, mcpcli/show.go)
+
+## Probed in 2.1.351 (r2-probe-dmn, 2026-12-17)
+
+- A channel message pushed before the client listed the server's tools is no longer lost (2.1.347 changelog; not observable offline: channels need a sign-in)<br>source: changelog 2.1.347 (r2-probe-dmn, 2026-12-17), D347-17<br>sxh: done (the pool records the server's capabilities from initialize on)

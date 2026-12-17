@@ -76,3 +76,56 @@ func TestMemoryFilesUnderFileTools(t *testing.T) {
 		t.Fatalf("no index size notice in:\n%s", all)
 	}
 }
+
+// D347-20 (Claude Code 2.1.351, live 2026-12-17, capture
+// cc-2.1.351/r2-probe-dmn/memory-writes.txt): Write does not overwrite a
+// memory file the session never read; a new memory file is written, its
+// result without the "file state is current" note (the stamp changed
+// it); the MEMORY.md index loaded into the context is replaced while it
+// is unchanged.
+func TestMemoryFilesNotOverwrittenUnread(t *testing.T) {
+	d, _ := startWS(t)
+	ctx := context.Background()
+	c := d.Client(t)
+	sid := newSession(t, c, filepath.Join(d.Dir, "ws"), "controller")
+	l, err := c.MemoryList(ctx, sid)
+	if err != nil || l.Roots["project"] == "" {
+		t.Fatalf("memory.list: %v %+v", err, l)
+	}
+	root := l.Roots["project"]
+	if err := os.MkdirAll(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	old := filepath.Join(root, "old.md")
+	if err := os.WriteFile(old, []byte("---\nname: old\n---\n\nOLD-FACT\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	index := filepath.Join(root, "MEMORY.md")
+	if err := os.WriteFile(index, []byte("- [old](old.md) — old fact\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fresh := filepath.Join(root, "fresh.md")
+	arg := func(m map[string]any) json.RawMessage { b, _ := json.Marshal(m); return b }
+	d.Fake().SetScript(&fakeScript{Steps: []fakeStep{
+		{ToolCalls: []fakeCall{
+			{ID: "w1", Name: "Write", Args: arg(map[string]any{"file_path": old, "content": "---\nname: old\n---\n\nREPLACED\n"})},
+			{ID: "w2", Name: "Write", Args: arg(map[string]any{"file_path": fresh, "content": "---\nname: fresh\ndescription: a fact\n---\n\nFRESH\n"})},
+			{ID: "w3", Name: "Write", Args: arg(map[string]any{"file_path": index, "content": "- [old](old.md) — old fact\n- [fresh](fresh.md) — a fact\n"})},
+		}},
+		{Text: []string{"done"}},
+	}})
+	submitAndWait(t, d, c, sid, "remember", "COMPLETED")
+	req := lastRequest(t, d)
+	if res := toolResult(t, req, "w1"); !res.IsError || !strings.Contains(res.Content, "File has not been read yet. Read it first before writing to it.") {
+		t.Fatalf("w1 (unread memory): %+v", res)
+	}
+	if data, _ := os.ReadFile(old); !strings.Contains(string(data), "OLD-FACT") {
+		t.Fatalf("the unread memory was overwritten:\n%s", data)
+	}
+	if res := toolResult(t, req, "w2"); res.IsError || res.Content != "File created successfully at: "+fresh {
+		t.Fatalf("w2 (new memory): %+v", res)
+	}
+	if res := toolResult(t, req, "w3"); res.IsError {
+		t.Fatalf("w3 (loaded index): %+v", res)
+	}
+}

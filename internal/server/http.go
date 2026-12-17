@@ -18,8 +18,14 @@ import (
 	"github.com/sxh-io/sxh/internal/protocol/jsonrpc"
 )
 
-// maxRequestBytes bounds every inbound protocol message.
-const maxRequestBytes = 1 << 20
+// maxRequestBytes bounds every inbound protocol message. It is Claude
+// Code's request ceiling (32 MB, "Request too large (max 32MB)"): a
+// prompt of a megabyte or more is accepted as Claude Code accepts it
+// (D349-12, live probe of 2.1.351 with a 1 MiB -p prompt); it was
+// 1 MiB, which closed the connection under such a prompt ("sxh-daemon
+// connection lost"). A connection's read buffer grows only as far as
+// the longest message it receives.
+const maxRequestBytes = 32 << 20
 
 // HTTPTransport serves POST /rpc, GET /healthz, GET /metrics and the
 // WebSocket endpoint (see ws.go). HTTP carries single request/response

@@ -241,9 +241,7 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 		fmt.Fprintln(os.Stderr, "Error: --resume requires a valid session ID or session title when used with --print. Usage: sxh -p --resume <session-id|title>")
 		return exitError
 	}
-	sel := selection{cont: o.cont, resume: o.resume.set, id: o.resume.val, name: o.name, workspace: workspace,
-		worktree: o.worktree.set, worktreeName: o.worktree.val, gate: caps.Gate,
-		untrustedOK: true} // -p shows no trust dialog (LAUNCH-07)
+	sel := printSelection(o, workspace, caps.Gate)
 	planned := false
 	if c, ok := link.(*daemonlink.Client); ok && caps.Features[featureSessionOpen] {
 		// The run's requests up to its attach in one session.open
@@ -450,6 +448,7 @@ func (r headlessRun) forwardChild(ctx context.Context, child, parent string) {
 	cs := state.New()
 	cs.Load(snap)
 	items := cs.Items()
+	denied := r.childDenials(ctx, child)
 	report := ""
 	for _, it := range items {
 		if it.Type == state.ItemAssistant && strings.TrimSpace(it.Text()) != "" {
@@ -459,6 +458,11 @@ func (r headlessRun) forwardChild(ctx context.Context, child, parent string) {
 	for _, it := range items {
 		switch it.Type {
 		case state.ItemToolCall, state.ItemToolResult:
+			if it.Type == state.ItemToolResult && r.cc != nil {
+				if id, out, _ := it.ToolResult(); denied[id].tool != "" {
+					r.ccChildDenied(cs, child, id, denied[id], out)
+				}
+			}
 			r.ccItem(it, parent)
 		case state.ItemUser, state.ItemReasoning:
 			if r.forwardSub || strings.HasPrefix(parent, "forked-command-") {
@@ -473,6 +477,38 @@ func (r headlessRun) forwardChild(ctx context.Context, child, parent string) {
 			}
 		}
 	}
+}
+
+// childDenials are a subagent's calls nobody allowed (its
+// permission.blocked events), by call id: Claude Code 2.1.351 lists them
+// in the result's permission_denials and writes their permission_denied
+// with the subagent's agent_id (live 2026-12-17, D347-13).
+func (r headlessRun) childDenials(ctx context.Context, child string) map[string]ccPendingDenial {
+	var page struct {
+		Events []struct {
+			Payload json.RawMessage `json:"payload"`
+		} `json:"events"`
+	}
+	if err := r.link.Call(ctx, "events.replay", map[string]any{"session_id": child, "after": 0, "types": []string{"permission.blocked"}}, &page); err != nil {
+		return nil
+	}
+	out := map[string]ccPendingDenial{}
+	for _, e := range page.Events {
+		var p struct {
+			CallID  string `json:"call_id"`
+			Tool    string `json:"tool"`
+			Reason  string `json:"reason"`
+			Message string `json:"message"`
+		}
+		if json.Unmarshal(e.Payload, &p) != nil || p.CallID == "" || p.Tool == "" {
+			continue
+		}
+		if p.Message == "" {
+			p.Message = p.Reason
+		}
+		out[p.CallID] = ccPendingDenial{tool: p.Tool, reason: p.Message}
+	}
+	return out
 }
 
 // runCost is what the run cost so far in USD, its subagents included
@@ -1312,4 +1348,14 @@ func managedHookWarning(e state.Event, seen map[string]bool) string {
 	}
 	seen[key] = true
 	return fmt.Sprintf("Warning: a managed %s hook (%s) %s; continuing without it.", p.Event, p.Command, why)
+}
+
+// printSelection is the session choice of a print run. --fork-session
+// forks the -c/-r session as it does interactively (it was left out
+// here, so "sxh -p -r <id> --fork-session" went on in the original
+// session; found by the D349-12/D349-24 probes of 2026-12-17).
+func printSelection(o *options, workspace string, gate func(daemonlink.Gate) bool) selection {
+	return selection{cont: o.cont, resume: o.resume.set, id: o.resume.val, name: o.name, workspace: workspace,
+		worktree: o.worktree.set, worktreeName: o.worktree.val, gate: gate, fork: o.forkSession,
+		untrustedOK: true} // -p shows no trust dialog (LAUNCH-07)
 }

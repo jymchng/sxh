@@ -215,3 +215,25 @@ func TestBackgroundDisabled(t *testing.T) {
 		t.Fatalf("the command did not finish in the foreground: %+v", res)
 	}
 }
+
+// TestBackgroundDeadlineAtMaximum: a command stopped at a limit that was
+// already the session's longest gets Claude Code 2.1.349's note (Claude
+// may keep waiting for a job still making progress, or resume it), not
+// the "start it again with a longer timeout" one (D349-41).
+func TestBackgroundDeadlineAtMaximum(t *testing.T) {
+	h := newHarness(t, nil)
+	h.m.deps.BackgroundDeadline = func(string, time.Duration) (time.Duration, time.Duration) {
+		return 150 * time.Millisecond, 150 * time.Millisecond
+	}
+	h.start("sleep 30", func(s *StartSpec) { s.NotifyOnExit, s.Name = true, "long job" })
+	d := h.waitInput(KindProcessDeadline)
+	if !strings.Contains(d.input, "<note>"+DeadlineAtMaxNote+"</note>") {
+		t.Fatalf("notice:\n%s", d.input)
+	}
+	if got := DeadlineNoteFor(time.Hour, 2*time.Hour); got != DeadlineNote(2*time.Hour) {
+		t.Errorf("under the maximum: %q", got)
+	}
+	if got := DeadlineNoteFor(2*time.Hour, 2*time.Hour); got != DeadlineAtMaxNote {
+		t.Errorf("at the maximum: %q", got)
+	}
+}

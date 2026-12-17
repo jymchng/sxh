@@ -105,6 +105,13 @@ This is critical - your turn should only end with either using the AskUserQuesti
 
 **Important:** Use AskUserQuestion ONLY to clarify requirements or choose between approaches. Use ExitPlanMode to request plan approval. Do NOT ask about plan approval in any other way - no text questions, no AskUserQuestion. Phrases like "Is this plan okay?", "Should I proceed?", "How does this plan look?", "Any changes before we start?", or similar MUST use ExitPlanMode.`
 	planModeEndSparse = "End turns with AskUserQuestion (for clarifications) or ExitPlanMode (for plan approval). Never ask about plan approval via text or AskUserQuestion."
+	// planModeEndNoExit is how a planning turn ends when the session is
+	// not offered ExitPlanMode ("sxh -p" without a prompt tool): Claude
+	// Code 2.1.347 gives the plan in the reply instead of having the
+	// model look for a tool that is not there (D347-36; live capture of
+	// 2.1.351 -p). planModeEndNoExitSparse is its short form.
+	planModeEndNoExit       = "### End Your Turn\nIf the user asked for something other than a plan or a change, such as an answer, a review or a text, give just that, in the form they asked for, and make no plan. Otherwise, when the plan is final, give it in your reply. Only the user can end plan mode, by changing the session's permission mode."
+	planModeEndNoExitSparse = "When the plan is final, give it in your reply. Only the user can end plan mode, by changing the session's permission mode."
 )
 
 // planModeNote and planModeChangeNow are the notes of Claude Code's plan
@@ -124,21 +131,18 @@ const (
 - Include a verification section describing how to test the changes end-to-end (run the code, use MCP tools, run tests)`
 )
 
-// planModeWorkflow is Claude Code 2.1.346's default plan workflow
+// planModeWorkflowBody is Claude Code 2.1.346's default plan workflow
 // (capture docs/cc-parity/captures/cc-2.1.346/planmode). 2.1.345 dropped
 // the five phases of 2.1.337 (Explore agents, Plan agents, Review, Final
 // Plan): the model decides itself whether to use Explore and Plan
 // agents.
-const planModeWorkflow = `Explore the code before you plan.
+const planModeWorkflowBody = `Explore the code before you plan.
 
 ` + planModeNote + `
 
 ` + planModeChangeNow + `
 
-` + planFileHolds + `
-
-### Call ExitPlanMode
-` + planModeEnd
+` + planFileHolds
 
 // PlanModeInstructions is Claude Code 2.1.346's full plan-mode reminder
 // (plan_mode, reminderType full) with the session's plan file. The
@@ -154,7 +158,20 @@ func PlanModeInstructions(planFile string, exists bool) string {
 // the default plan phases; the read-only preamble, the plan file
 // information and the ExitPlanMode footer stay. "" keeps the default.
 func PlanModeInstructionsWith(planFile string, exists bool, workflow string) string {
+	return PlanModeInstructionsFor(planFile, exists, workflow, true)
+}
+
+// PlanModeInstructionsFor is PlanModeInstructionsWith for a session
+// that may not be offered ExitPlanMode (exitOffered false: a
+// non-interactive session nobody answers): the ExitPlanMode footer is
+// then Claude Code 2.1.347's "End Your Turn" (give the plan in the
+// reply).
+func PlanModeInstructionsFor(planFile string, exists bool, workflow string, exitOffered bool) string {
 	workflow = strings.TrimSpace(workflow)
+	end, endHead := planModeEnd, "### Call ExitPlanMode\n"
+	if !exitOffered {
+		end, endHead = planModeEndNoExit, ""
+	}
 	if planFile == "" {
 		custom := ""
 		if workflow != "" {
@@ -165,7 +182,7 @@ func PlanModeInstructionsWith(planFile string, exists bool, workflow string) str
 ## Where Your Plan Goes:
 This session has no plan file. Give your plan to the user as text in your reply, and do not write it to a file.
 
-` + custom + planModeEnd
+` + custom + end
 	}
 	head := fmt.Sprintf(planModeActive, planModeException) + `
 
@@ -176,10 +193,10 @@ You should build your plan incrementally by writing to or editing this file. NOT
 ## Plan Workflow
 
 `
-	if workflow != "" {
-		return head + workflow + "\n\n### Call ExitPlanMode\n" + planModeEnd
+	if workflow == "" {
+		workflow = planModeWorkflowBody
 	}
-	return head + planModeWorkflow
+	return head + workflow + "\n\n" + endHead + end
 }
 
 func planFileInfo(planFile string, exists bool, tail string) string {
@@ -192,12 +209,22 @@ func planFileInfo(planFile string, exists bool, tail string) string {
 // PlanModeSparse is Claude Code's short plan-mode reminder, given
 // between the full ones (plan_mode, reminderType sparse).
 func PlanModeSparse(planFile string, _ bool) string {
+	return PlanModeSparseFor(planFile, true)
+}
+
+// PlanModeSparseFor is PlanModeSparse for a session that may not be
+// offered ExitPlanMode (see PlanModeInstructionsFor).
+func PlanModeSparseFor(planFile string, exitOffered bool) string {
 	// Claude Code 2.1.346 no longer says "Follow 5-phase workflow."
 	// (nor the custom-workflow variant): the phases are gone.
-	if planFile == "" {
-		return "Plan mode still active (see full instructions earlier in conversation). Read-only, and there is no plan file. " + planModeEndSparse
+	end := planModeEndSparse
+	if !exitOffered {
+		end = planModeEndNoExitSparse
 	}
-	return "Plan mode still active (see full instructions earlier in conversation). Read-only except plan file (" + planFile + "). " + planModeEndSparse
+	if planFile == "" {
+		return "Plan mode still active (see full instructions earlier in conversation). Read-only, and there is no plan file. " + end
+	}
+	return "Plan mode still active (see full instructions earlier in conversation). Read-only except plan file (" + planFile + "). " + end
 }
 
 // PlanModeSubagentFile is Claude Code's plan-mode reminder for a

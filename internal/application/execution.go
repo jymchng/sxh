@@ -393,6 +393,7 @@ func (s *Services) sessionExecutor(sess *session.Session, turnID string) (*tools
 		builtin.ConfigureShell(reg, func(c *builtin.ShellConfig) { c.OutputLimit = n })
 	}
 	builtin.SetSessionFiles(reg, s.sessionFile) // Read of background logs and saved output
+	builtin.SetMemoryFiles(reg, s.memoryFile)   // Write does not overwrite an unread memory (D347-20)
 	executor := tools.NewExecutor(reg, s.perms, s.toolTimeout, s.log, s.metrics)
 	executor.Audit = s.events.Audit
 	executor.Emit = func(sessionID, eventType string, payload map[string]any) {

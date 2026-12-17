@@ -244,6 +244,9 @@ func (m *AgentsModule) SendMessage(ctx context.Context, o SendOptions) (*SendRes
 	if from != nil && toID == from.ID {
 		return nil, messaging.Refuse(messaging.ReasonSelf, "a session cannot message itself")
 	}
+	if from != nil {
+		toID = m.forkCopyOf(ctx, from.ID, toID)
+	}
 	to, err := m.s.SessionGet(ctx, toID)
 	if err != nil {
 		if o.ViaTool {
@@ -756,6 +759,33 @@ func (m *AgentsModule) wakeIfPending(ctx context.Context, sessionID string) {
 }
 
 // relationOf returns the sender as seen by the recipient.
+// forkCopyOf is the session a message from fromID to toID goes to: a
+// fork's own copy of an earlier subagent (MetaForkedFromAgent) when
+// toID is that subagent, or the copy it was made from, and the copy is
+// a child of the sender (Claude Code 2.1.348, D348-32: after /branch the
+// branch messages its copy of the agent, the original stays as it was).
+// Otherwise toID.
+func (m *AgentsModule) forkCopyOf(ctx context.Context, fromID, toID string) string {
+	to, err := m.s.SessionGet(ctx, toID)
+	if err != nil || to.Kind != session.KindSubagent || to.ParentSessionID == fromID {
+		return toID
+	}
+	want := to.ID
+	if orig := to.Metadata[MetaForkedFromAgent]; orig != "" {
+		want = orig
+	}
+	children, err := m.s.repos.Sessions.ListFilteredTx(ctx, m.s.db.SQL(), sqlite.SessionFilter{Kind: string(session.KindSubagent), ParentSessionID: fromID})
+	if err != nil {
+		return toID
+	}
+	for _, c := range children {
+		if c.Metadata[MetaForkedFromAgent] == want && c.Status != session.Archived {
+			return c.ID
+		}
+	}
+	return toID
+}
+
 func (m *AgentsModule) relationOf(ctx context.Context, from, to *session.Session) string {
 	switch {
 	case to.Kind == session.KindSubagent && to.ParentSessionID == from.ID:

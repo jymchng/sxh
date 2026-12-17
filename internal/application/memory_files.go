@@ -58,6 +58,18 @@ func (m *workspaceModule) autoMemoryRoots(ctx context.Context, sessionID string)
 	return auto, real(st.Root(memory.ScopeAgent))
 }
 
+// memoryFile reports whether path (symlink-free) is a file of the
+// session's memory directories: the automatic memory's and the agent's
+// (builtin.SetMemoryFiles).
+func (s *Services) memoryFile(ctx context.Context, sessionID, path string) bool {
+	m, err := s.wsModule()
+	if err != nil {
+		return false
+	}
+	auto, agentRoot := m.autoMemoryRoots(ctx, sessionID)
+	return under(path, append(auto, agentRoot)...)
+}
+
 // under reports whether path is a file below one of the directories.
 func under(path string, dirs ...string) bool {
 	for _, d := range dirs {
@@ -71,20 +83,21 @@ func under(path string, dirs ...string) bool {
 // stampMemory stamps a memory file the model just wrote with Write or
 // Edit, and records the stamped text as read by the session (so its
 // next Edit applies).
-func (m *workspaceModule) stampMemory(sessionID, path string) {
+func (m *workspaceModule) stampMemory(sessionID, path string) bool {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return
+		return false
 	}
 	stamped := memory.Stamp(string(data), sessionID, time.Now())
 	if stamped == string(data) {
-		return
+		return false
 	}
 	if err := os.WriteFile(path, []byte(stamped), 0o600); err != nil {
 		m.s.log.Warn("memory: stamp", "path", path, "error", err.Error())
-		return
+		return false
 	}
 	builtin.NoteFileWritten(sessionID, path, []byte(stamped))
+	return true
 }
 
 // DataMemoryActivity marks (tools.Result.Data) a file tool call in a
@@ -145,8 +158,11 @@ func (m *workspaceModule) memoryFileHook(ctx context.Context, call *agent.ToolCa
 			res.Output = memory.AgeReminder(fi.ModTime(), time.Now()) + res.Output
 		}
 	default:
-		if strings.HasSuffix(path, ".md") && under(path, auto...) {
-			m.stampMemory(call.SessionID, path)
+		if strings.HasSuffix(path, ".md") && under(path, auto...) && m.stampMemory(call.SessionID, path) && call.Name == "Write" {
+			// The stamp changed the file after the write: Claude Code
+			// 2.1.351's result has no "file state is current" note then
+			// (live, D347-20: a new memory file).
+			res.Output = strings.TrimSuffix(res.Output, builtin.NoteStateCurrent)
 		}
 		// The index of the project's memory, or of an agent's.
 		if filepath.Base(path) != memory.IndexFile {
@@ -228,4 +244,20 @@ func (m *workspaceModule) autoMemoryNotice(ctx context.Context, info agent.TurnI
 		return memory.AutoMemoryOffNotice, cur, nil
 	}
 	return memory.AutoMemoryOnNotice, cur, nil
+}
+
+// noteIndexLoaded records a MEMORY.md index loaded into the context as
+// the session's view of the file: Write may then replace it while it is
+// unchanged on disk, and refuses once another session added lines to it
+// (Claude Code 2.1.347, D347-20). A cut index is a partial view.
+func noteIndexLoaded(sessionID string, idx memory.IndexEntry) {
+	real := idx.Path
+	if r, err := facts.Cached.EvalSymlinks(real); err == nil { // PERF-DMN-15
+		real = r
+	}
+	data, err := os.ReadFile(real)
+	if err != nil {
+		return
+	}
+	builtin.NoteFileLoaded(sessionID, real, data, idx.Content == strings.TrimSpace(string(data)))
 }

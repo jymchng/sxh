@@ -140,7 +140,16 @@ func forkSession(ctx context.Context, link daemonlink.Link, sel selection, id st
 	if sel.name != "" {
 		params["name"] = sel.name
 	}
-	if err := link.Call(ctx, "session.fork", params, &forked); err != nil {
+	// session.fork needs a controller attachment to the source: a
+	// launch is attached to no session yet, so it attaches for the fork
+	// and detaches after (without it the daemon answered
+	// "unauthorized"; D349-12/D349-24 probes, 2026-12-17).
+	if err := link.Call(ctx, "session.attach", map[string]any{"session_id": id, "client_id": link.ClientID(), "role": string(daemonlink.RoleController)}, nil); err != nil {
+		return "", exitError, fmt.Errorf("fork session %s: %w", id, err)
+	}
+	err := link.Call(ctx, "session.fork", params, &forked)
+	_ = link.Call(ctx, "session.detach", map[string]any{"session_id": id, "client_id": link.ClientID()}, nil)
+	if err != nil {
 		return "", exitError, fmt.Errorf("fork session %s: %w", id, err)
 	}
 	if forked.ID == "" {

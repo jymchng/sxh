@@ -1,0 +1,16 @@
+D349-28 probe (2026-12-17): a mod whose tests/long.test.ts holds 100 tests with 400-character
+names (every tenth fails), run as `<program> plugin test . | cat > out.txt`.
+
+claude plugin test (2.1.351): exit 1, 45063 bytes, ends
+   90 pass
+   10 fail
+  Ran 100 tests across 1 file. [0.44s]
+sxh plugin test: exit 1, 45155 bytes, ends
+   90 pass
+   10 fail
+  Ran 100 tests across 1 file. [1.63s]
+With the [..ms] / [..s] timings normalised the two outputs are identical (diff empty).
+
+Speed (not this row): 3000 one-line tests in one file: Claude Code 12.45 s for all;
+sxh 200-900 ms per test and growing with the file (each test re-evaluates the whole test
+file in a fresh host: internal/mods/host/testing.go RunTestFile/runOne), 220 tests in 120 s.

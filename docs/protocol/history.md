@@ -16,6 +16,7 @@ Capability strings (`runtime.capabilities.features`):
 | `session_fork` | `session.fork` (also `--fork-session`) |
 | `fork_at_item` | `session.fork {at_item_id}` |
 | `session_fork_briefing` | `session.fork {briefing}`: a note the fork's model reads after the copy |
+| `fork_subagents` | `session.fork` copies the finished subagents of the copied turns under the fork (session metadata `forked_from_agent`); `SendMessage` from the fork to an earlier agent's id reaches the fork's copy |
 | `context_auto_window` | `session.context` reports `auto_compact_auto_window` and `context_window_model_default` |
 | `context_load_raise` | `session.context` reports `load_raise {from_window, to_window}` while the auto-compact window is raised for load (`autoCompactRaisedForLoad`) |
 | `session_rewind` | `session.rewind`, `session.unrewind`, `session.checkpoints`, `conversation.list {include_rewound}` |
@@ -452,6 +453,18 @@ an `api_system` item (`kind: "fork_briefing"`): model context only, as
 Claude Code's note to a `/fork` of a session in the main checkout ("This
 conversation was forked from a session that is still working in this
 checkout (…)").
+
+The subagents the source started in the copied turns and that have
+finished are copied too (feature `fork_subagents`, Claude Code 2.1.348's
+`/branch`, D348-32): each copy is a `kind: "subagent"` session of the
+fork with the original's name, configuration, conversation and run
+record, and its metadata `forked_from_agent` names the agent it stands
+for (the first original, through forks of forks). A `SendMessage` from
+the fork to that agent's id (the one in the copied conversation)
+reaches the copy, so the agent resumes in the fork, its answer comes
+back to the fork, and the original agent and session stay as they were.
+A subagent still running is not copied: it goes on in the source. A
+copy that cannot be made is skipped.
 
 `session.forked {session_id, parent_session_id, fork_session_id, at_turn_id, position, through_seq, items_copied, turns_copied, name}`.
 

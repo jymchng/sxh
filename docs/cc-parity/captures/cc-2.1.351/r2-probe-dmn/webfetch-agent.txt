@@ -1,0 +1,15 @@
+# D347-13, claude 2.1.351 -p (stub, CLAUDE_CODE_WEB_FETCH_AGENT=1, trusted workspace, 2026-12-17)
+# main: Agent{subagent_type: web-fetch, prompt: 'Read https://example.com/docs …'} (fetchok) or https://other.example.org/x (fetchother); the subagent calls WebFetch on that URL
+## settings {allow: [WebFetch(domain:example.com)]}
+fetchok tw1 is_error=True "Unable to verify if domain example.com is safe to fetch. This may be due to network restrictions or enterprise security policies blocking claude.ai."  (the allow rule let the call run; the offline domain check failed)
+fetchok result permission_denials []
+fetchother system permission_denied {"tool_name": "WebFetch", "tool_use_id": "tw2", "agent_id": "a63207ab91ffdfb26", "message": "Claude requested permissions to use WebFetch, but you haven't granted it yet."}
+fetchother tw2 is_error=True "Claude requested permissions to use WebFetch, but you haven't granted it yet."
+fetchother result permission_denials ['WebFetch']
+## settings {allow: [WebFetch(domain:example.com)], ask: [Agent]} (project or user settings): Agent call refused, no subagent
+fetchok ta1 is_error=True "Claude requested permissions to use Agent, but you haven't granted it yet."  result permission_denials [Task]
+## settings {ask: [Bash(echo:*)]} (user), -p default and acceptEdits: Bash echo hi ->
+"Claude requested permissions to use Bash, but you haven't granted it yet."
+## sxh before: the same ask rule in -p -> "Rule Bash(echo:*) from user settings says to ask.\n/permissions to update rules"; a subagent's denied WebFetch was not in permission_denials and had no permission_denied line
+
+## settings {allow: [WebFetch(domain:example.com)], ask: [WebFetch]}: both fetches refused in the subagent ("Claude requested permissions to use WebFetch, …"), permission_denials [WebFetch]

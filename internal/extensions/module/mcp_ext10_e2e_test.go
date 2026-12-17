@@ -10,6 +10,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/mcp/mcptest"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/pkg/client"
@@ -597,5 +598,44 @@ func TestMCPReadOnlyCallsHonourConcurrencyLimit(t *testing.T) {
 	all := strings.Join(got, "\n")
 	if len(got) != 3 || strings.Contains(all, "(3 at once)") || !strings.Contains(all, "(2 at once)") {
 		t.Fatalf("results with a limit of 2:\n%s", all)
+	}
+}
+
+// D347-17 (Claude Code 2.1.347): a channel message the server pushes
+// before sxh has listed its tools (right after initialize) is
+// delivered, not dropped as from a server without claude/channel.
+func TestMCPChannelMessageBeforeToolsListed(t *testing.T) {
+	t.Parallel()
+	e := ext10Env(t, true, func(c *config.Config) {
+		srv := c.MCP.Servers["test"]
+		srv.Env[mcptest.EnvVar] += ",earlychannel"
+		c.MCP.Servers["test"] = srv
+		c.MCP.Channels = []string{"test"}
+	})
+	sid := e.session(e.c, "admin")
+	e.d.Fake().SetSteps(
+		fake.ToolCallStep{CallID: "c1", Tool: "mcp__test__echo", Args: json.RawMessage(`{"text":"warm"}`)},
+		fake.TextStep{Chunks: []string{"connected"}},
+		fake.TextStep{Chunks: []string{"read it"}},
+	)
+	if tr := e.run(e.c, sid, "connect"); tr.Status != "COMPLETED" {
+		t.Fatalf("turn = %s (%s)", tr.Status, tr.Error)
+	}
+	var txt string
+	waitFor(t, "the early channel message", func() bool {
+		for _, r := range e.d.Fake().Requests() {
+			for _, m := range r.Messages {
+				for _, b := range m.Blocks {
+					if tb, ok := b.(providers.TextBlock); ok && strings.Contains(tb.Text, "early message") {
+						txt = tb.Text
+						return true
+					}
+				}
+			}
+		}
+		return false
+	})
+	if txt != "<channel source=\"test\">\nearly message\n</channel>" {
+		t.Fatalf("channel input = %s", txt)
 	}
 }

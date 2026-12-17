@@ -2,6 +2,7 @@ package permissions
 
 import (
 	"context"
+	"strings"
 
 	"github.com/sxh-io/sxh/internal/tools"
 )
@@ -92,7 +93,11 @@ func askMessage(q Query, v Verdict) string {
 	if mcpSkillCall(q) && v.Reason != MCPSkillPlanReason(q.MCPSkill.Name) {
 		return MCPSkillNeedsApproval(q.MCPSkill)
 	}
-	if genericReason(v.Reason) {
+	// An ask rule's own words ("Rule … says to ask.") are the prompt's:
+	// Claude Code 2.1.351's print mode (-p) refuses such a call with its
+	// generic sentence (live 2026-12-17, D347-13: ask rules on Agent and
+	// on Bash(echo:*), in user and project settings).
+	if genericReason(v.Reason) || (q.PrintMode && askRuleText(v.Reason)) {
 		if isShellTool(q.Effects) {
 			if why := shellInsideWriteReason(q); why != "" {
 				return why
@@ -101,6 +106,15 @@ func askMessage(q Query, v Verdict) string {
 		return "sxh requested permissions to use " + q.Tool + ", but you haven't granted it yet."
 	}
 	return v.Reason
+}
+
+// askRuleText reports whether reason is an ask rule's (askRuleReason).
+func askRuleText(reason string) bool {
+	if !strings.HasPrefix(reason, "Rule ") {
+		return false
+	}
+	first, _, _ := strings.Cut(reason, "\n")
+	return strings.HasSuffix(first, " says to ask.") || strings.HasSuffix(first, " overrides auto mode.")
 }
 
 // refusedInARow counts a refusal and returns the session's streak; the
