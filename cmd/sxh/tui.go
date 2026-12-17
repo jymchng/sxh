@@ -706,6 +706,10 @@ func launch(o *options) int {
 	}
 
 	if tcaps.Linear {
+		if opened && !hubStart {
+			// runLinear's attach and tail snapshot in one request.
+			_, _ = link.Open(ctx, daemonlink.OpenRequest{SessionID: sid, Steps: link.AttachSteps(daemonlink.LoadMods(ctx), sid, daemonlink.Role(o.role), 0)})
+		}
 		return runLinear(ctx, link, sid, daemonlink.Role(o.role), tcaps, os.Stdin, os.Stdout)
 	}
 
