@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/sxh-io/sxh/internal/application"
+	"github.com/sxh-io/sxh/internal/events/dispatcher"
 	"github.com/sxh-io/sxh/internal/events/subscription"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/internal/testutil/daemontest"
@@ -27,6 +28,11 @@ type sqlCounter struct {
 	session int
 	byQuery map[string]int
 	state0  application.StateCounters
+	// marks reads the outbox marker's rounds (Dispatcher.MarkRounds);
+	// marks0 and at0 are its count and the time at start.
+	marks  func() int64
+	marks0 int64
+	at0    time.Time
 }
 
 func (c *sqlCounter) Statement(q string) {
@@ -55,7 +61,12 @@ func (c *sqlCounter) Begin() {
 }
 
 type sqlCount struct {
+	// begins: write transactions other than the outbox marker's rounds,
+	// which are counted in marks.
 	stmts, begins, session int
+	marks                  int
+	elapsed                time.Duration
+	events                 int
 	// state: the session rows and settings snapshots the daemon worked
 	// out (not answered from a call scope, PERF-DMN-11).
 	state application.StateCounters
@@ -66,6 +77,10 @@ func (c *sqlCounter) start() {
 	defer c.mu.Unlock()
 	c.on, c.stmts, c.begins, c.session, c.byQuery = true, 0, 0, 0, map[string]int{}
 	c.state0 = application.ReadStateCounters()
+	if c.marks != nil {
+		c.marks0 = c.marks()
+	}
+	c.at0 = time.Now()
 }
 
 func (c *sqlCounter) stop() (sqlCount, string) {
@@ -90,7 +105,18 @@ func (c *sqlCounter) stop() (sqlCount, string) {
 	st.SessionHits -= c.state0.SessionHits
 	st.Snapshots -= c.state0.Snapshots
 	st.SnapshotHits -= c.state0.SnapshotHits
-	return sqlCount{c.stmts, c.begins, c.session, st}, b.String()
+	marks := 0
+	if c.marks != nil {
+		marks = int(c.marks() - c.marks0)
+	}
+	events := 0
+	for q, n := range c.byQuery {
+		if strings.HasPrefix(q, "INSERT INTO events ") {
+			events += n
+		}
+	}
+	return sqlCount{stmts: c.stmts, begins: c.begins - marks, session: c.session, marks: marks,
+		elapsed: time.Since(c.at0), events: events, state: st}, b.String()
 }
 
 // PERF-GUARD-02: the database work of a turn, counted through the
@@ -106,6 +132,7 @@ func TestSQLCountGuard(t *testing.T) {
 	// load driver measures it.
 	d := daemontest.Start(t, daemontest.Options{})
 	app := d.App
+	c.marks = app.Dispatcher().MarkRounds
 	app.DB().SetObserver(&c)
 	ctx := context.Background()
 	ws := filepath.Join(t.TempDir(), "ws")
@@ -138,6 +165,16 @@ func TestSQLCountGuard(t *testing.T) {
 				t.Fatalf("turn %s: no turn.completed", tr.ID)
 			}
 			if ev.Type == "turn.completed" && strings.Contains(string(ev.Payload), tr.ID) {
+				// The turn's execution ends after turn.completed (the
+				// lease release and the worker's idle mark): wait for it,
+				// so that its writes count in this turn, never in the
+				// next window.
+				for app.Workers().ActiveCount() > 0 {
+					if wctx.Err() != nil {
+						t.Fatalf("turn %s: the execution did not end", tr.ID)
+					}
+					time.Sleep(time.Millisecond)
+				}
 				return
 			}
 		}
@@ -164,8 +201,10 @@ func TestSQLCountGuard(t *testing.T) {
 	turn("read every file")
 	tools, toolList := c.stop()
 	per := func(v, base int) float64 { return float64(v-base) / calls }
-	t.Logf("no-tool turn: %d statements, %d write tx, %d session reads", plain.stmts, plain.begins, plain.session)
-	t.Logf("20-tool turn: %d statements, %d write tx, %d session reads", tools.stmts, tools.begins, tools.session)
+	t.Logf("no-tool turn: %d statements, %d write tx, %d session reads; outbox marker: %d rounds in %v",
+		plain.stmts, plain.begins, plain.session, plain.marks, plain.elapsed.Round(time.Millisecond))
+	t.Logf("20-tool turn: %d statements, %d write tx, %d session reads; outbox marker: %d rounds in %v",
+		tools.stmts, tools.begins, tools.session, tools.marks, tools.elapsed.Round(time.Millisecond))
 	t.Logf("per tool call: %.1f statements, %.1f write tx, %.1f session reads",
 		per(tools.stmts, plain.stmts), per(tools.begins, plain.begins), per(tools.session, plain.session))
 	t.Logf("no-tool turn: session rows worked out %d (%d from a call scope), settings snapshots %d (%d from a call scope)",
@@ -189,6 +228,24 @@ func TestSQLCountGuard(t *testing.T) {
 	check("statements per tool call", per(tools.stmts, plain.stmts), guardCallStatements)
 	check("write tx per tool call", per(tools.begins, plain.begins), guardCallTx)
 	check("session reads per tool call", per(tools.session, plain.session), guardCallSessionReads)
+	// The outbox marker writes the delivered entries in one transaction
+	// per round, at most one round per MarkInterval (plus one per 4 x
+	// BatchSize entries): its count follows the wall time of the turn,
+	// not its tool calls (22 rounds in the 20-tool turn of a plain
+	// build, 83-90 under -race on the same machine), so it is bounded by
+	// the time instead of counted in the write transactions above. A
+	// marker that wrote per event or per delivery would exceed it on a
+	// fast machine.
+	cfg := dispatcher.DefaultConfig()
+	for _, r := range []struct {
+		name string
+		c    sqlCount
+	}{{"no-tool turn", plain}, {"20-tool turn", tools}} {
+		if limit := int(r.c.elapsed/cfg.MarkInterval) + 1 + r.c.events/(4*cfg.BatchSize); r.c.marks > limit {
+			t.Errorf("%s: %d outbox marker rounds in %v (%d events), at most %d (one per %v, PERF-GUARD-02)",
+				r.name, r.c.marks, r.c.elapsed, r.c.events, limit, cfg.MarkInterval)
+		}
+	}
 	// PERF-DMN-11: the hooks and notices of a call share one session
 	// row and one settings snapshot (call scope).
 	check("session rows worked out per tool call", perState(tools.state.SessionReads, plain.state.SessionReads), guardCallSessionRows)
@@ -231,8 +288,16 @@ func TestSQLCountGuard(t *testing.T) {
 // write transactions and 4–10 session-row reads in a no-tool turn, and
 // 79–81 statements, 7.5–8.1 write transactions and no session-row read
 // per tool call (before phase 0 the load driver measured about 830 / 17
-// / 480 per no-tool turn and 600 / 12 / 430 per tool call). The margins
-// absorb what timing changes (the outbox marker batches its updates).
+// / 480 per no-tool turn and 600 / 12 / 430 per tool call). The outbox
+// marker's rounds were counted in the write transactions then; they
+// follow the wall time of the turn (at most one per MarkInterval), not
+// its tool calls, so a slower build counted more of them: 7.0-7.5 write
+// transactions per tool call in a plain build against 9.2-10.1 under
+// -race, for the same code (v0.1.97 and v0.1.98 alike). They are now
+// bounded by the time, apart; without them a tool call costs exactly
+// 6.0 write transactions in either build (the checkpoint, the durable
+// event and the message commit: 42 + 42 + 41 in the 20-tool turn),
+// and a no-tool turn 11.
 // The PRD targets (30 statements and 2 write transactions per tool
 // call) need the session state and batched writes of PERF-DMN-10..13,
 // which lower these budgets.
@@ -241,7 +306,7 @@ const (
 	guardTurnTx           = 20
 	guardTurnSessionReads = 15
 	guardCallStatements   = 100
-	guardCallTx           = 10
+	guardCallTx           = 7
 	guardCallSessionReads = 1
 	// PERF-DMN-11: a live session's row is read once per write of the
 	// session rows (SessionState.row), by every reader, listeners
