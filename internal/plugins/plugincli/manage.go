@@ -311,13 +311,16 @@ func (c *cli) uninstall(args []string) int {
 		scope = market.ScopeUser
 	}
 	name, _ := market.SplitID(o.pos[0])
-	_, dataLeft, err := c.mk.UninstallReport(o.pos[0], scope, o.bools["keep"])
+	_, dataLeft, optionsLeft, err := c.mk.UninstallLeft(o.pos[0], scope, o.bools["keep"])
 	if err != nil {
 		return c.fail("Failed to uninstall plugin %q: %v", name, err)
 	}
 	c.ok("Successfully uninstalled plugin: %s (scope: %s)", name, scope)
 	if dataLeft != "" && !o.bools["json"] {
 		fmt.Fprintln(c.out, market.DataLeftMessage(dataLeft))
+	}
+	if optionsLeft && !o.bools["json"] {
+		fmt.Fprintln(c.out, market.OptionsLeftMessage)
 	}
 	if o.bools["prune"] {
 		return c.pruneAt(scope, false, o.bools["yes"])
@@ -716,7 +719,7 @@ func (c *cli) pruneAt(scope string, dry, yes bool) int {
 	}
 	status := 0
 	for _, id := range ids {
-		_, dataLeft, err := c.mk.UninstallReport(id, scope, false)
+		_, dataLeft, optionsLeft, err := c.mk.UninstallLeft(id, scope, false)
 		if err != nil {
 			status = c.fail("Failed to uninstall plugin %q: %v", id, err)
 			continue
@@ -724,6 +727,9 @@ func (c *cli) pruneAt(scope string, dry, yes bool) int {
 		c.ok("Successfully uninstalled plugin: %s (scope: %s)", id, scope)
 		if dataLeft != "" {
 			fmt.Fprintln(c.out, market.DataLeftMessage(dataLeft))
+		}
+		if optionsLeft {
+			fmt.Fprintln(c.out, market.OptionsLeftMessage)
 		}
 	}
 	c.mk.Prune(orphanRetentionMs)

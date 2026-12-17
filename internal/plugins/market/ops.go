@@ -195,7 +195,7 @@ func (m *Market) RemoveMarketplace(name string) (Removed, error) {
 		}
 		delete(installed, id)
 		_ = os.RemoveAll(m.DataDir(id))
-		m.deleteOptions(id)
+		_ = m.deleteOptions(id)
 		res.Uninstalled = append(res.Uninstalled, id)
 	}
 	if len(res.Uninstalled) > 0 {
@@ -703,19 +703,30 @@ var removeAll = os.RemoveAll
 // could not delete: dataLeft is that folder, or "" when it is gone,
 // was never there, or was kept on request.
 func (m *Market) UninstallReport(spec, scope string, keepData bool) (id, dataLeft string, err error) {
+	id, dataLeft, _, err = m.UninstallLeft(spec, scope, keepData)
+	return id, dataLeft, err
+}
+
+// OptionsLeftMessage is Claude Code's remark after an uninstall whose
+// saved options or secrets could not be deleted (2.1.346).
+const OptionsLeftMessage = "Its saved options and secrets may not have been deleted."
+
+// UninstallLeft is UninstallReport that also reports options and secrets
+// it could not delete (optionsLeft).
+func (m *Market) UninstallLeft(spec, scope string, keepData bool) (id, dataLeft string, optionsLeft bool, err error) {
 	if scope == "" {
 		scope = ScopeUser
 	}
 	if !ValidScope(scope) {
-		return "", "", fmt.Errorf("Unknown scope %q. Use one of: user, project, local", scope)
+		return "", "", false, fmt.Errorf("Unknown scope %q. Use one of: user, project, local", scope)
 	}
 	installed, err := m.Installed()
 	if err != nil {
-		return "", "", err
+		return "", "", false, err
 	}
 	id, ok := resolveInstalled(installed, spec)
 	if !ok {
-		return "", "", fmt.Errorf("Plugin %q not found in installed plugins", spec)
+		return "", "", false, fmt.Errorf("Plugin %q not found in installed plugins", spec)
 	}
 	name, _ := SplitID(id)
 	var kept []Install
@@ -728,7 +739,7 @@ func (m *Market) UninstallReport(spec, scope string, keepData bool) (id, dataLef
 		kept = append(kept, in)
 	}
 	if gone == nil {
-		return id, "", fmt.Errorf("Plugin %q is not installed in %s scope. Use --scope to specify the correct scope.", name, scope)
+		return id, "", false, fmt.Errorf("Plugin %q is not installed in %s scope. Use --scope to specify the correct scope.", name, scope)
 	}
 	stillUsed := false
 	for _, in := range kept {
@@ -743,22 +754,22 @@ func (m *Market) UninstallReport(spec, scope string, keepData bool) (id, dataLef
 			if dir := m.DataDir(id); removeAll(dir) != nil {
 				dataLeft = dir
 			}
-			m.deleteOptions(id)
+			optionsLeft = !m.deleteOptions(id)
 		}
 	} else {
 		installed[id] = kept
 	}
 	if err := m.saveInstalled(installed); err != nil {
-		return id, dataLeft, err
+		return id, dataLeft, optionsLeft, err
 	}
 	if m.Settings != nil {
 		if _, set := m.Settings.Record(scope, KeyEnabledPlugins)[id]; set {
 			if err := m.Settings.SetEntry(scope, KeyEnabledPlugins, id, nil); err != nil {
-				return id, dataLeft, err
+				return id, dataLeft, optionsLeft, err
 			}
 		}
 	}
-	return id, dataLeft, nil
+	return id, dataLeft, optionsLeft, nil
 }
 
 // SetEnabled turns an installed plugin on or off in a scope. With scope

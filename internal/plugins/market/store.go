@@ -120,11 +120,13 @@ func (m *Market) Options() *plugins.OptionStore {
 	return &plugins.OptionStore{Settings: m.Settings, Secrets: m.Secrets}
 }
 
-// deleteOptions removes a plugin's saved options and secrets.
-func (m *Market) deleteOptions(id string) {
+// deleteOptions removes a plugin's saved options and secrets; false
+// when some may be left.
+func (m *Market) deleteOptions(id string) bool {
 	if o := m.Options(); o != nil {
-		_ = o.Delete(context.Background(), id)
+		return o.Delete(context.Background(), id) == nil
 	}
+	return true
 }
 
 func (m *Market) now() time.Time {
