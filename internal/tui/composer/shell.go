@@ -77,7 +77,7 @@ func (m *Model) shellComplete() bool {
 
 // shellGhost is the dim rest of the newest matching earlier command.
 func (m *Model) shellGhost() string {
-	if !m.shell || len(m.buf) == 0 || m.cur != len(m.buf) {
+	if !m.shell || len(m.buf) == 0 || m.cur != len(m.buf) || m.histSuppressed() {
 		return ""
 	}
 	prefix := string(m.buf)

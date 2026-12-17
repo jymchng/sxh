@@ -165,6 +165,10 @@ type Model struct {
 	histIdx   int // -1 when not browsing
 	histDraft *stashed
 	histEdits map[int]string
+	// histShown is the text Up/Down last put in the composer (an entry
+	// or its kept edit): while the draft still equals it, completions
+	// are suppressed (histSuppressed).
+	histShown string
 	recalls   []HistoryEntry // drafts cleared with Ctrl+C / Esc Esc
 	// clearedPending: the newest cleared draft has not been restored yet
 	// (the next Up on the empty composer restores it first).
@@ -1463,8 +1467,20 @@ func (m *Model) showBrowsed(atEnd bool) {
 	if atEnd {
 		m.cur = len(m.buf)
 	}
+	m.histShown = m.currentText()
 	m.lastWordInsert = false
 	m.changed()
+}
+
+// histSuppressed reports a history entry shown as Up/Down left it: no
+// completion menu, argument hint or shell ghost text, so Up and Down keep
+// walking past "/effort", "/model x" or "!ls" (the owner's report). It is
+// Claude Code's useTypeahead `suppressSuggestions` from the prompt
+// input's `historyIndex>0 && !historyEdited` (historyEdited: the value
+// differs from the one history navigation set). Any edit brings the
+// completions back; reverting the edit suppresses them again.
+func (m *Model) histSuppressed() bool {
+	return m.histIdx >= 0 && m.currentText() == m.histShown
 }
 
 // ---- kill ring ----

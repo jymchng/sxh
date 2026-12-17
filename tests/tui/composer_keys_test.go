@@ -127,6 +127,58 @@ func TestComposerHistoryWalkAndDraftRestore(t *testing.T) {
 	term.WaitFor("Ydraft-oneX")
 }
 
+// COMP-05, the owner's report: Up walked history only as far as a
+// recalled "/effort", whose "/" menu then took the arrows. Claude Code
+// suppresses completions while an unedited history entry is shown
+// (useTypeahead suppressSuggestions), so Up walks past slash commands,
+// commands with arguments and "!" commands to the oldest prompt, and Down
+// walks back to the draft.
+func TestComposerHistoryWalksPastSlashCommands(t *testing.T) {
+	f := newFixture(t)
+	term := f.start(classic)
+	submit(term, "e2e hello")
+	term.WaitFlat(helloAnswerFragment)
+	waitIdle(term)
+	submit(term, "/effort")
+	term.WaitFlat("esc to cancel")
+	term.Send(harness.KeyEsc)
+	term.WaitFor(func(s harness.Screen) bool { return !s.Contains("esc to cancel") })
+	submit(term, "/color blue")
+	term.WaitFlat("Session color set to: blue")
+	submit(term, "!echo HIST-mark")
+	term.WaitFlat("⎿HIST-mark")
+	waitIdle(term)
+
+	term.Type("my-draft")
+	term.WaitFor("my-draft")
+	const effortDesc = "Set the model's effort level"
+	steps := []struct{ title, text string }{
+		{"History 4/4", "echo HIST-mark"},
+		{"History 3/4", "/color blue"},
+		{"History 2/4", "/effort"},
+		{"History 1/4", "e2e hello"},
+	}
+	for _, st := range steps {
+		term.Send(harness.KeyUp)
+		s := term.WaitFor(st.title)
+		if s.Contains("my-draft") || s.Contains(effortDesc) {
+			t.Fatalf("%s: want %q recalled with no menu:\n%s", st.title, st.text, s.Framed())
+		}
+		term.Checkpoint(st.title)
+	}
+	for i := len(steps) - 2; i >= 0; i-- {
+		term.Send(harness.KeyDown)
+		if s := term.WaitFor(steps[i].title); s.Contains(effortDesc) {
+			t.Fatalf("%s: a menu opened walking down:\n%s", steps[i].title, s.Framed())
+		}
+	}
+	term.Send(harness.KeyDown)
+	s := term.WaitGone("History ")
+	if !s.Contains("my-draft") || s.Contains(effortDesc) {
+		t.Fatalf("draft not restored:\n%s", s.Framed())
+	}
+}
+
 // Down on the last row focuses the footer pill of a background shell,
 // also with text in the composer (Claude Code 2.1.339 then shows no key
 // hint: the focus is the reversed pill, and Enter opens the tasks);
