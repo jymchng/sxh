@@ -1,12 +1,12 @@
 
-  [38;5;246mRead [m[1;38;5;246m1[m[38;5;246m file[m
+  [38;5;248mRead [m[1;38;5;248m1[m[38;5;248m file[m
 [38;5;153m────────────────────────────────────────[m
- [38;5;231mReady to code?[m[38;5;246m · sxh's plan:[m
+ [38;5;231mReady to code?[m[38;5;248m · sxh's plan:[m
  [1;3;4;38;5;231mPlan: Add mod()[m
- [38;5;246m… +3 lines · ctrl+g to see the whole pl[m
- [38;5;153m❯[m [38;5;246m1. [m[38;5;153mYes, auto-accept edits[m
-   [38;5;246m2. [mYes, manually approve edits
-   [38;5;246m3. [mTell sxh what to change
-      [38;5;246mshift+tab to approve with this fe…[m
+ [38;5;248m… +3 lines · ctrl+g to see the whole pl[m
+ [38;5;153m❯[m [38;5;248m1. [m[38;5;153mYes, auto-accept edits[m
+   [38;5;248m2. [mYes, manually approve edits
+   [38;5;248m3. [mTell sxh what to change
+      [38;5;248mshift+tab to approve with this fe…[m
 
- [38;5;246mctrl+g to edit in $EDITOR ·[m
+ [38;5;248mctrl+g to edit in $EDITOR ·[m

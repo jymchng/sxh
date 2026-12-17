@@ -52,12 +52,13 @@ func TestPermissionShortScreen(t *testing.T) {
 // TERM-11, Claude Code 2.1.341 (live, cc-2.1.341/small): the trust
 // dialog on a short screen shows its end, the empty rows between its
 // blocks gone, the options shrunk to the rows past eight, an empty row
-// under the key row.
+// under the key row. 2.1.351 adds "Files here can run code…" before the
+// guide (live at 60 columns: the guide alone, no address).
 func TestTrustDialogShortScreen(t *testing.T) {
 	e := env(nil)
 	d := NewTrust(TrustInfo{Path: "/w/p", Required: true, Disclosures: &TrustDisclosures{SettingsFiles: []string{".sxh/settings.json"}}}, "/home/dev")
 	got := strings.Split(plain(d.View(e, 60, 8)), "\n")
-	want := []string{" Trusting this folder loads .sxh/settings.json.", " Security guide", "", " ❯ No, exit", "", " enter to confirm · esc to cancel", ""}
+	want := []string{" asking.", " Security guide", "", " ❯ No, exit", "", " enter to confirm · esc to cancel", ""}
 	if len(got) != 8 || strings.Join(got[1:], "|") != strings.Join(want, "|") {
 		t.Fatalf("60x8:\n%s", strings.Join(got, "\n"))
 	}

@@ -212,7 +212,7 @@ func (m *Model) dirTrustMenu(t dirTrust) *kit.Menu {
 				for _, l := range term.Wrap("These apply to this session only if you trust it. Only proceed if you trust this configuration.", tw) {
 					out = append(out, "  "+th.Render(theme.Subtle, l))
 				}
-				return append(out, "  "+dialogs.SecurityGuide(env))
+				return append(out, "  "+dialogs.SecurityGuide(env, w))
 			}
 			if info.RepoRoot != "" {
 				para(plain, "This directory is part of the repository at "+term.Sanitize(kit.Clean(info.RepoRoot), term.Inline)+". Trusting it trusts that whole repository, including its other worktrees and subdirectories.")
@@ -261,7 +261,15 @@ func (m *Model) dirTrustMenu(t dirTrust) *kit.Menu {
 					out = append(out, "  "+l)
 				}
 			}
-			out = append(out, "  "+dialogs.SecurityGuide(env))
+			// Claude Code 2.1.351 (live, captures/cc-2.1.351/tui/cd-trust-*):
+			// /cd writes "Files here can run code…" before the guide;
+			// /add-dir only the guide.
+			if t.adding {
+				return append(out, "  "+dialogs.SecurityGuide(env, w))
+			}
+			for _, l := range dialogs.FilesGuide(env, tw, w) {
+				out = append(out, "  "+l)
+			}
 			return out
 		},
 		Sel:  sel,

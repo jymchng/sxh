@@ -153,7 +153,7 @@ func TestSendNowLeavesQueuedCommands(t *testing.T) {
 // COMP-28 (Claude Code 2.1.336): every queued prompt is drawn like a sent
 // one, with its own pointer, a blank row between them, and the Queued
 // row under the last. The glyph and the text are in the inactive grey
-// (the subtle colour, 246 in the dark theme), not faint (knowledge 14
+// (the subtle colour, 248 in the dark theme), not faint (knowledge 14
 // "Queued view", capture footer-parity/claude-code/auto-turn-queued.ansi).
 func TestQueueViewDrawsEachPrompt(t *testing.T) {
 	f, _ := queueFixture(t)

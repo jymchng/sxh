@@ -972,7 +972,7 @@ func (p *Permission) viewWorktreeTrust(env Env, a *state.Approval, w, h int) []s
 	}
 	out = append(out, Indent("You haven't trusted this repository. Is this a directory you created or one you trust?", w, 1)...)
 	out = append(out, Indent("sxh'll be able to read, edit, and execute files here. Its settings, hooks, and git config can run commands. A Yes is saved for later sessions.", w, 1)...)
-	out = append(out, "", " "+Link(env, theme.Subtle, trustGuide, trustGuideURL), "")
+	out = append(out, "", " "+SecurityGuide(env, w), "")
 	out = append(out, p.sel.View(th, g, w)...)
 	hint := hintConfirm
 	switch {

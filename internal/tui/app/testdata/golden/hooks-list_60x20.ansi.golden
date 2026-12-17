@@ -1,20 +1,20 @@
 [38;5;179m▄▀▀▀ ▀▄ ▄▀ █   [m  [38;5;231msxh v0.1.0 · sxh-daemon v0.1.0[m
-[38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;246mgpt-6-luna · API Usage Billing[m
-[38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m  [38;5;246m~/src/calc[m
+[38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;248mgpt-6-luna · API Usage Billing[m
+[38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m  [38;5;248m~/src/calc[m
 
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   [1mHooks[m
-  [38;5;246m3 hooks on 2 events[m
+  [38;5;248m3 hooks on 2 events[m
 
-  [38;5;246mThis menu is read-only. To add or change a hook, edit[m
-  [38;5;246msettings.json or ask the model. Learn more:[m
-  [38;5;246mhttps://github.com/jymchng/sxh/blob/main/docs/extensions[m
-  [38;5;246m.md#hooks[m
-    [38;5;231mPreToolUse[m  [38;5;246mbefore tool execution[m
-    [User]    ~/.config/sxh/hooks…   [38;5;246mBash · command[m
-  [38;5;153m❯[m [38;5;153m[Project] ./scripts/guard.sh …[m   [38;5;246mcommand[m
-    [38;5;231mUserPromptSubmit[m  [38;5;246mwhen the user submits a prompt[m
-    [Plugin]  echo prompt >> log.…   [38;5;246mcommand[m
+  [38;5;248mThis menu is read-only. To add or change a hook, edit[m
+  [38;5;248msettings.json or ask the model. Learn more:[m
+  [38;5;248mhttps://github.com/jymchng/sxh/blob/main/docs/extensions[m
+  [38;5;248m.md#hooks[m
+    [38;5;231mPreToolUse[m  [38;5;248mbefore tool execution[m
+    [User]    ~/.config/sxh/hooks…   [38;5;248mBash · command[m
+  [38;5;153m❯[m [38;5;153m[Project] ./scripts/guard.sh …[m   [38;5;248mcommand[m
+    [38;5;231mUserPromptSubmit[m  [38;5;248mwhen the user submits a prompt[m
+    [Plugin]  echo prompt >> log.…   [38;5;248mcommand[m
     All events
 
-  [38;5;246m↑/↓ to navigate · enter to view · esc to close[m
+  [38;5;248m↑/↓ to navigate · enter to view · esc to close[m

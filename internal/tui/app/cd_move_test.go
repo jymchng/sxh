@@ -184,7 +184,7 @@ func TestCdInheritedTrustAsksAfterTheMove(t *testing.T) {
 		"   is trusted through a parent directory so far).\n\n" +
 		"   ⚠ This directory pre-approves 1 tool permission in .sxh/settings.json: Bash(rm:*)\n" +
 		"   These apply to this session only if you trust it. Only proceed if you trust this configuration.\n" +
-		"   Security guide\n\n   ❯ No, keep them off\n     Yes, trust it and apply them")
+		"   Security guide: https://code.claude.com/docs/en/security\n\n   ❯ No, keep them off\n     Yes, trust it and apply them")
 	for _, no := range []string{"configures hooks", "Trusting it loads", "Moved to"} {
 		if strings.Contains(f.screen(), no) {
 			t.Fatalf("%q in:\n%s", no, f.screen())

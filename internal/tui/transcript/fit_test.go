@@ -71,7 +71,7 @@ func TestHugeLineRendersFast(t *testing.T) {
 // without its escape sequences: a 40-column line was cut at "Running in
 // th" when SGR parameters counted as cells.
 func TestFitPrefixSkipsEscapes(t *testing.T) {
-	line := "  \x1b[38;5;246m⎿\x1b[m  \x1b[38;5;246mRunning in the background (↓ to manage)\x1b[m"
+	line := "  \x1b[38;5;248m⎿\x1b[m  \x1b[38;5;248mRunning in the background (↓ to manage)\x1b[m"
 	samples := []string{
 		line,
 		"\x1b]8;;https://example.com\x07link\x1b]8;;\x07 after",

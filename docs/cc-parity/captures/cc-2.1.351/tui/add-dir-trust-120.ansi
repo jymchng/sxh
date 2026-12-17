@@ -1,0 +1,45 @@
+
+[38;2;215;119;87m ▐[48;2;0;0;0m▛███▛█[39m[49m   [1mClaude Code[0m [38;2;168;168;168mv2.1.351[39m
+[38;2;215;119;87m▝▜[48;2;0;0;0m█████[49m█▀[39m  [38;2;168;168;168mOpus 5.5 · API Usage Billing[39m
+[38;2;215;119;87m ▝▝   ▝▝ [39m  [38;2;168;168;168m/var/tmp/c351t/p3[39m
+
+[38;2;215;119;87m▎[39m [1mAuto mode is now Claude Code's default permission mode.[0m
+[38;2;215;119;87m▎[39m [38;2;168;168;168mAuto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and [39m
+[38;2;215;119;87m▎[39m [38;2;168;168;168mprompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.[39m
+[38;2;215;119;87m▎[39m [38;2;168;168;168m]8;id=awvmy8;https://code.claude.com/docs/en/permission-modes\https://code.claude.com/docs/en/permission-modes[39m]8;;\
+
+[38;2;168;168;168m[48;2;50;50;50m❯[39m [38;2;255;255;255m/cd /var/tmp/c351t/p2[39m
+[38;2;168;168;168m[49m  ⎿  [39mStaying in [1m/var/tmp/c351t/p3[0m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[38;2;255;193;7m▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+[39m   [1m[38;2;255;193;7mAdding a new directory:[0m
+
+   [1m/var/tmp/c351t/p2[0m
+
+   This session hasn't worked here before. Is this a directory you created or one you trust?
+   Claude Code'll be able to read, edit, and execute files here. Its skills, commands, and agents load and can run
+   commands, and so can the git settings of its repository. Your answer holds for this session. Starting Claude Code
+   in this directory and trusting it there lasts, and covers its whole repository or everything below it.
+
+   [38;2;168;168;168m]8;id=zaxmda;https://code.claude.com/docs/en/security\Security guide: https://code.claude.com/docs/en/security[39m]8;;\
+
+   [38;2;177;185;249m❯[39m [38;2;177;185;249mNo, leave it out[39m
+     Yes, add it
+
+   [38;2;168;168;168menter to confirm · esc to cancel[39m

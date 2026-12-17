@@ -27,7 +27,7 @@ func lastReplyJSON(t *testing.T, f *fixture) string {
 // MOD-100: $.prompt.fill's decorations and cursor, drawn as Claude Code
 // 2.1.341 draws them (capture 69-2.1.341-prompt-fill-decorations): each
 // run in its keys (warning 220 bold, italic underline, strikethrough on
-// blue 68, #ff00ff 201), the dim virtual text " VT" (246) before "big",
+// blue 68, #ff00ff 201), the dim virtual text " VT" (248) before "big",
 // the caret at UTF-16 offset 3; the next edit takes every run off.
 func TestModsPromptFillDecorations(t *testing.T) {
 	f := modsFixture(t, 120, 40, nil, nil)
@@ -47,7 +47,7 @@ func TestModsPromptFillDecorations(t *testing.T) {
 	if x != 5 || f.m.comp.Cursor() != 3 {
 		t.Fatalf("caret x=%d cur=%d, want 5 (capture)", x, f.m.comp.Cursor())
 	}
-	for _, want := range []string{"1;38;5;220mhello", "38;5;246m VT", "3;4mbig", "9;48;5;68mworld", "38;5;201mend"} {
+	for _, want := range []string{"1;38;5;220mhello", "38;5;248m VT", "3;4mbig", "9;48;5;68mworld", "38;5;201mend"} {
 		if !strings.Contains(row, want) {
 			t.Fatalf("missing %q in %q", want, row)
 		}

@@ -1,7 +1,7 @@
 
 [38;5;179m▄▀▀▀ ▀▄ ▄▀ █   [m  [38;5;231msxh v0.1.0 · sxh-daemon v0.1.0[m
-[38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;246mgpt-6-luna · API Usage Billing[m
-[38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m  [38;5;246m~/src/calc[m
+[38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;248mgpt-6-luna · API Usage Billing[m
+[38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m  [38;5;248m~/src/calc[m
 
 
 
@@ -24,17 +24,17 @@
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   [1mResume session[m
 
-  [38;5;246m⌕ type to search[m
-    [38;5;246mcalc[m
+  [38;5;248m⌕ type to search[m
+    [38;5;248mcalc[m
 
   [38;5;153m❯[m [38;5;153mfix flaky test[m
-    [38;5;246m2 hours ago · main · 23.1KB · running[m
+    [38;5;248m2 hours ago · main · 23.1KB · running[m
     explore parser
-    [38;5;246myesterday · HEAD · paused · fork[m
+    [38;5;248myesterday · HEAD · paused · fork[m
 
   [38;5;231mPreview · fix flaky test[m
   ❯ fix the flaky test in parser_test.go
   ● The test races on the shared map.
 
-  [38;5;246mspace to preview · enter to resume · ctrl+a to show all projects · ctrl+b to only show current branch · ctrl+r to[m
-  [38;5;246mrename · ctrl+e to archive · ctrl+s to show archived · esc to close[m
+  [38;5;248mspace to preview · enter to resume · ctrl+a to show all projects · ctrl+b to only show current branch · ctrl+r to[m
+  [38;5;248mrename · ctrl+e to archive · ctrl+s to show archived · esc to close[m

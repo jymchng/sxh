@@ -1,14 +1,14 @@
 
 [38;5;179m▄▀▀▀ ▀▄ ▄▀ █   [m  [38;5;231msxh v0.1.0 · sxh-daemon v0.1.0[m
-[38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;246mgpt-6-luna · API Usage Billing[m
-[38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m  [38;5;246m~/src/calc[m
+[38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;248mgpt-6-luna · API Usage Billing[m
+[38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m  [38;5;248m~/src/calc[m
 
 
 
 
 
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
-  [1m/btw [m[38;5;246mexplain Add[m
+  [1m/btw [m[38;5;248mexplain Add[m
 
     Add is defined in calc.go. Here is what each part does:
 
@@ -19,6 +19,6 @@
     - step 5 of the explanation
     - step 6 of the explanation
     - step 7 of the explanation
-    - step 8 of the explanation                                                [38;5;246m↓[m
+    - step 8 of the explanation                                                [38;5;248m↓[m
 
-  [38;5;246m↑/↓ to scroll · c to copy · f to fork · esc to close[m
+  [38;5;248m↑/↓ to scroll · c to copy · f to fork · esc to close[m

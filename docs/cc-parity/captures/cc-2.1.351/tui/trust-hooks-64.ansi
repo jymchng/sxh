@@ -1,0 +1,45 @@
+
+[38;2;255;193;7m────────────────────────────────────────────────────────────────
+[39m [1m[38;2;255;193;7mAccessing[0m [1m[38;2;255;193;7mworkspace:[0m
+
+ [1m/var/tmp/c351t/p2[0m
+
+ Quick safety check: Is this a project you created or one you
+ trust? (Like your own code, a well-known open source project,
+ or work from your team). If not, take a moment to review
+ what's in this folder first.
+
+ Claude Code'll be able to read, edit, and execute files here.
+
+ [1m[38;2;255;193;7m⚠[0m [1m[38;2;255;193;7mThis[0m [1m[38;2;255;193;7mfolder[0m [1m[38;2;255;193;7mpre-approves[0m [1m[38;2;255;193;7m1[0m [1m[38;2;255;193;7mtool[0m [1m[38;2;255;193;7mpermission[0m [1m[38;2;255;193;7min[0m
+ [1m[38;2;255;193;7m.claude/settings.json:[0m
+   Bash(ls:*)
+ [38;2;168;168;168mThese[39m [38;2;168;168;168mwill[39m [38;2;168;168;168mapply[39m [38;2;168;168;168mwithout[39m [38;2;168;168;168masking.[39m [38;2;168;168;168mOnly[39m [38;2;168;168;168mproceed[39m [38;2;168;168;168mif[39m [38;2;168;168;168myou[39m [38;2;168;168;168mtrust[39m
+ [38;2;168;168;168mthis[39m [38;2;168;168;168mconfiguration.[39m
+ [1m[38;2;255;193;7m⚠[0m [1m[38;2;255;193;7mThis[0m [1m[38;2;255;193;7mfolder[0m [1m[38;2;255;193;7mconfigures[0m [1m[38;2;255;193;7mhooks[0m [1m[38;2;255;193;7mthat[0m [1m[38;2;255;193;7mcan[0m [1m[38;2;255;193;7mrun[0m [1m[38;2;255;193;7mcommands[0m [1m[38;2;255;193;7mwithout[0m
+ [1m[38;2;255;193;7masking,[0m [1m[38;2;255;193;7mdeclared[0m [1m[38;2;255;193;7min[0m [1m[38;2;255;193;7m.claude/settings.json[0m
+
+ Trusting this folder loads .claude/settings.json (runs
+ commands).
+ Files here can run code and change settings without asking.
+ [38;2;168;168;168m]8;id=zaxmda;https://code.claude.com/docs/en/security\Security guide: https://code.claude.com/docs/en/security[39m]8;;\
+
+ [38;2;177;185;249m❯[39m [38;2;177;185;249mNo,[39m [38;2;177;185;249mexit[39m
+   Yes, I trust this folder
+
+ [38;2;168;168;168menter[39m [38;2;168;168;168mto[39m [38;2;168;168;168mconfirm[39m [38;2;168;168;168m·[39m [38;2;168;168;168mesc[39m [38;2;168;168;168mto[39m [38;2;168;168;168mcancel[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

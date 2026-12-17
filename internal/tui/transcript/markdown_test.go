@@ -40,7 +40,7 @@ func TestMarkdownHeadingsQuoteListsRule(t *testing.T) {
 	if !strings.HasPrefix(styled[0], "\x1b[1;3;4m") || !strings.HasPrefix(styled[2], "\x1b[1m") {
 		t.Errorf("heading styles: %q %q", styled[0], styled[2])
 	}
-	if !strings.Contains(styled[4], "\x1b[38;5;246m▎\x1b[m \x1b[3mq") {
+	if !strings.Contains(styled[4], "\x1b[38;5;248m▎\x1b[m \x1b[3mq") {
 		t.Errorf("quote bar and italic text: %q", styled[4])
 	}
 }
