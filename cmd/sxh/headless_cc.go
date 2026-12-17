@@ -88,6 +88,12 @@ type ccOut struct {
 	// the daemon started its first model call and when the first
 	// content arrived.
 	turnStart, firstRequest, firstContent time.Time
+	// thinkStart and thinkEnd: the first and the last thinking delta
+	// of the model call being answered (thinking_duration_ms).
+	thinkStart, thinkEnd time.Time
+	// thoughtTokens is the main thread's thinking estimate written so
+	// far (system/thinking_tokens estimated_tokens).
+	thoughtTokens int
 	// stats are the run's subagent_stats.
 	stats ccSubagentStats
 	// subInfo: the subagent of an Agent call (by call id), for the
@@ -409,6 +415,7 @@ func (c *ccOut) newTurn(init func() any) {
 	c.denials, c.lastUsage, c.stopReason = nil, nil, ""
 	c.toolResults, c.goalTurns, c.begun = 0, 0, nil
 	c.turnStart, c.firstRequest, c.firstContent = time.Now(), time.Time{}, time.Time{}
+	c.thinkStart, c.thinkEnd, c.thoughtTokens = time.Time{}, time.Time{}, 0
 	c.denied = map[string]bool{}
 	c.pendingDenied = map[string]ccPendingDenial{}
 	if !c.initDone {
@@ -917,6 +924,18 @@ func (c *ccOut) timings(e state.Event, turnID string) {
 		if c.firstRequest.IsZero() {
 			c.firstRequest = time.Now()
 		}
+	case "agent.thinking":
+		var p struct {
+			TurnID string `json:"turn_id"`
+		}
+		if e.Decode(&p) != nil || (turnID != "" && p.TurnID != turnID) {
+			return
+		}
+		now := time.Now()
+		if c.thinkStart.IsZero() {
+			c.thinkStart = now
+		}
+		c.thinkEnd = now
 	case "message.delta", "message.created":
 		if !c.firstContent.IsZero() {
 			return
@@ -1150,6 +1169,9 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 		}
 		return m
 	}
+	if it.Type == state.ItemAssistant || it.Type == state.ItemToolCall {
+		r.ccThinking(it, parent, assistant)
+	}
 	switch it.Type {
 	case state.ItemAssistant:
 		text := it.Text()
@@ -1257,6 +1279,62 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 		}
 		c.written[it.ID] = true
 		r.emit(base("user", map[string]any{"role": "user", "content": []any{map[string]any{"type": "text", "text": text}}}))
+	}
+}
+
+// ccThinking writes the signed thinking of a response before its first
+// item (whose content holds it as thinking_replay, feature
+// item_thinking_replay), as Claude Code 2.1.351's stream-json does: on
+// the main thread a system/thinking_tokens line with the estimate (four
+// characters a token), then an assistant message with the thinking
+// block, its thinking_duration_ms and thinking_display.
+func (r headlessRun) ccThinking(it *state.Item, parent any, assistant func(string, map[string]any) map[string]any) {
+	c := r.cc
+	key := "thinking\x00" + it.ID
+	if c.written[key] {
+		return
+	}
+	var content struct {
+		ThinkingReplay *struct {
+			Blocks []json.RawMessage `json:"blocks"`
+		} `json:"thinking_replay"`
+		ResponseID string `json:"response_id"`
+	}
+	if json.Unmarshal(it.Content, &content) != nil || content.ThinkingReplay == nil {
+		return
+	}
+	c.written[key] = true
+	for _, raw := range content.ThinkingReplay.Blocks {
+		var b struct {
+			Type      string `json:"type"`
+			Thinking  string `json:"thinking"`
+			Signature string `json:"signature"`
+		}
+		if json.Unmarshal(raw, &b) != nil || b.Type != "thinking" || strings.TrimSpace(b.Thinking) == "" {
+			continue
+		}
+		if parent == nil {
+			delta := (len(b.Thinking) + 3) / 4
+			c.thoughtTokens += delta
+			r.emit(map[string]any{"type": "system", "subtype": "thinking_tokens", "estimated_tokens": c.thoughtTokens,
+				"estimated_tokens_delta": delta, "session_id": r.sid, "uuid": ccUUID(it.ID, "thinking_tokens")})
+		}
+		id := ""
+		if it.Type == state.ItemToolCall {
+			id = content.ResponseID
+		}
+		m := assistant(id, map[string]any{"type": "thinking", "thinking": b.Thinking, "signature": b.Signature})
+		m["uuid"] = ccUUID(it.ID, "thinking")
+		dur := int64(0)
+		if parent == nil && !c.thinkStart.IsZero() {
+			dur = max(c.thinkEnd.Sub(c.thinkStart).Milliseconds(), 1)
+		}
+		m["thinking_duration_ms"] = dur
+		m["thinking_display"] = "updates"
+		r.emit(m)
+	}
+	if parent == nil {
+		c.thinkStart, c.thinkEnd = time.Time{}, time.Time{}
 	}
 }
 
