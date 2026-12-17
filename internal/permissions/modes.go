@@ -107,10 +107,13 @@ This is critical - your turn should only end with either using the AskUserQuesti
 	planModeEndSparse = "End turns with AskUserQuestion (for clarifications) or ExitPlanMode (for plan approval). Never ask about plan approval via text or AskUserQuestion."
 )
 
-// planModeNote and planModeChangeNow are the notes of Claude Code
-// 2.1.346's plan workflow; planFileHolds says what the plan file holds.
+// planModeNote and planModeChangeNow are the notes of Claude Code's plan
+// workflow; planFileHolds says what the plan file holds. 2.1.347 asks
+// more often before planning when the request is unclear: its note is
+// one sentence (live capture of 2.1.351, cc-2.1.351/probe-tui, D347-59)
+// in place of 2.1.346's "NOTE: At any point in time …".
 const (
-	planModeNote      = "NOTE: At any point in time through this workflow you should feel free to ask the user questions or clarifications using the AskUserQuestion tool. Don't make large assumptions about user intent. The goal is to present a well researched plan to the user, and tie any loose ends before implementation begins."
+	planModeNote      = "Ask the user with AskUserQuestion rather than assume what they want."
 	planModeChangeNow = "If the user asks you to change something now, even something small or unrelated, do not: plan mode is still on. Add it to the plan."
 	planFileHolds     = `What the plan file holds:
 - Begin with a **Context** section: explain why this change is being made — the problem or need it addresses, what prompted it, and the intended outcome
