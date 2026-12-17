@@ -785,7 +785,7 @@ func (m *AutoModeModule) transcript(ctx context.Context, sess *session.Session, 
 		out = append(out, automode.Entry{Role: automode.RoleMeta, Text: "the earlier part of the session was left out"})
 	}
 	callTools := map[string]string{} // call id -> tool name
-	delegated := false                // a subagent's task was seen
+	delegated := false               // a subagent's task was seen
 	for _, it := range items {
 		var c struct {
 			Text      string          `json:"text"`
