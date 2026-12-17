@@ -1,0 +1,11 @@
+D349-38 probe (2026-12-17): inotify watches held, counted from /proc/<pid>/fdinfo
+(lines starting "inotify"), in this repository (494 folders), max_user_watches 193978.
+
+Claude Code 2.1.351, interactive, after a turn with Bash (git status), Read and Edit:
+  main process: 1 inotify fd, 3 watches; its helper process: 3 watches
+sxh-daemon (before the change), after the same turn through sxh -p:
+  fd 11: 24 watches (workspace fact cache), fd 18: 0
+Bundle: 2.1.349 adds "inotify /proc/self/fdinfo/" beside "/proc/sys/fs/inotify/max_user_watches"
+(348: only the latter): Claude Code reads the limit and its own use.
+sxh now: the fact cache takes at most max_user_watches/8 (4096 at most, 64 at least) and stops
+adding after ENOSPC until a watch is given back.
