@@ -1,0 +1,95 @@
+name: perf
+
+# Timing benchmarks and SXH_PERF=1 probes, tracked over time
+# (PERF-GUARD-11, docs/perf/prd-06-perf-guards.md). Manual and nightly,
+# never on push: ci's runtime stays as it is, and timings never gate a
+# merge or a release (the deterministic PERF-GUARD count tests in ci do).
+# Each run uploads `perf-results` (results.json, summary.md,
+# comparison.json, history.json, logs/) and compares with the median of
+# the last runs carried in the previous run's history.json, time-like
+# metrics scaled by the machine factor (BenchmarkWireCalibrate).
+# Regressions are warnings in the job summary; a step that breaks (a
+# probe that fails or no longer measures) fails the job.
+#
+# A dedicated runner: set the repository variable SXH_PERF_RUNNER (for
+# example a self-hosted runner label) or pass `runner` when dispatching.
+
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: "full (nightly set) or quick (a few minutes, checks the workflow)"
+        type: choice
+        options: [full, quick]
+        default: full
+      only:
+        description: "Run only the steps matching this regexp (calibrate always runs)"
+        type: string
+        default: ""
+      baseline_branch:
+        description: "Branch whose last perf run is the baseline"
+        type: string
+        default: main
+      runner:
+        description: "runs-on label (default: vars.SXH_PERF_RUNNER or ubuntu-latest)"
+        type: string
+        default: ""
+  schedule:
+    - cron: "37 2 * * *"
+
+permissions:
+  contents: read
+  actions: read # gh run download of the previous run's artifact
+
+concurrency:
+  group: perf-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  perf:
+    name: benchmarks and probes (${{ inputs.profile || 'full' }})
+    runs-on: ${{ inputs.runner || vars.SXH_PERF_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 300
+    env:
+      PROFILE: ${{ inputs.profile || 'full' }}
+      ONLY: ${{ inputs.only || '' }}
+      BASELINE_BRANCH: ${{ inputs.baseline_branch || 'main' }}
+      GOFLAGS: -buildvcs=false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          check-latest: true
+      - name: Machine
+        run: |
+          uname -a
+          nproc
+          grep -m1 'model name' /proc/cpuinfo || true
+          cat /proc/loadavg
+          go version
+          python3 --version
+      - name: Previous results (baseline)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: sh scripts/perf/fetch-baseline.sh perf-prev "$BASELINE_BRANCH"
+      - name: Run the suite
+        id: run
+        run: go run ./scripts/perf/perfsuite run -profile "$PROFILE" -only "$ONLY" -out perf-out
+      - name: Compare and summarise
+        if: always()
+        run: |
+          if [ ! -f perf-out/results.json ]; then
+            echo "::error::the suite wrote no results.json"
+            exit 1
+          fi
+          go run ./scripts/perf/perfsuite report -results perf-out/results.json \
+            -history perf-prev/history.json -out perf-out -annotate
+          cat perf-out/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: perf-results
+          path: perf-out/
+          retention-days: 90
+          if-no-files-found: warn

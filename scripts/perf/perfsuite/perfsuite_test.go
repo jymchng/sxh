@@ -3,10 +3,15 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"testing"
 	"time"
+
+	"gopkg.in/yaml.v3"
 )
 
 // PERF-GUARD-11: the perf workflow's parsers and comparison. These are
@@ -332,5 +337,64 @@ func TestSuiteProfiles(t *testing.T) {
 	only := selectSteps(suite(profiles["full"]), profiles["full"], regexp.MustCompile("^probe-tui"))
 	if len(only) < 2 || only[0].Name != "calibrate" {
 		t.Fatalf("only = %v", only)
+	}
+}
+
+// TestPerfWorkflowShape: the perf workflow runs only on demand and
+// nightly (never on push or pull requests, so ci's time is unchanged),
+// with read-only permissions, and uploads its results.
+func TestPerfWorkflowShape(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", ".github", "workflows", "perf.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wf struct {
+		On          map[string]any    `yaml:"on"`
+		Permissions map[string]string `yaml:"permissions"`
+		Jobs        map[string]struct {
+			Steps []struct {
+				Uses string            `yaml:"uses"`
+				Run  string            `yaml:"run"`
+				With map[string]string `yaml:"with"`
+			} `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	if err := yaml.Unmarshal(raw, &wf); err != nil {
+		t.Fatal(err)
+	}
+	var triggers []string
+	for k := range wf.On {
+		triggers = append(triggers, k)
+	}
+	sort.Strings(triggers)
+	if strings.Join(triggers, ",") != "schedule,workflow_dispatch" {
+		t.Fatalf("triggers = %v, want schedule and workflow_dispatch only", triggers)
+	}
+	for k, v := range wf.Permissions {
+		if v != "read" {
+			t.Errorf("permission %s: %s, want read", k, v)
+		}
+	}
+	var runs, uploads []string
+	for _, j := range wf.Jobs {
+		for _, s := range j.Steps {
+			runs = append(runs, s.Run)
+			if strings.HasPrefix(s.Uses, "actions/upload-artifact") {
+				uploads = append(uploads, s.With["name"])
+			}
+		}
+	}
+	all := strings.Join(runs, "\n")
+	for _, want := range []string{"perfsuite run", "perfsuite report", "fetch-baseline.sh", "GITHUB_STEP_SUMMARY"} {
+		if !strings.Contains(all, want) {
+			t.Errorf("no step runs %q", want)
+		}
+	}
+	if len(uploads) != 1 || uploads[0] != "perf-results" {
+		t.Errorf("uploads = %v, want perf-results (fetch-baseline.sh downloads it)", uploads)
+	}
+	fb, err := os.ReadFile(filepath.Join("..", "fetch-baseline.sh"))
+	if err != nil || !strings.Contains(string(fb), "-n perf-results") || !strings.Contains(string(fb), "--workflow perf.yml") {
+		t.Errorf("fetch-baseline.sh does not download perf-results of perf.yml: %v", err)
 	}
 }
