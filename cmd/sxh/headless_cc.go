@@ -1296,7 +1296,7 @@ type ccResult struct {
 	// ToolCalls counts the run's tool calls, refused or not, when one
 	// was refused (Claude Code 2.1.351).
 	ToolCalls *ccToolCalls `json:"tool_calls,omitempty"`
-	Terminal      string                  `json:"terminal_reason,omitempty"`
+	Terminal  string       `json:"terminal_reason,omitempty"`
 	// Claude Code 2.1.339's fast mode keys: "off" with the reason print
 	// mode gives, or "on".
 	FastModeState          string `json:"fast_mode_state"`
