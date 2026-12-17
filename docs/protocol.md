@@ -82,6 +82,26 @@ event id or time. Clients that do not ask never receive them; daemons
 without the feature ignore `accept`. Each event is encoded once for every
 connection that delivers it (the subscription id is spliced in).
 
+**Pushed context level** (feature `context_changed_event`, opt-in per
+subscription, PERF-WIRE-15). A subscription opened with
+`events.subscribe {accept: ["context.changed"]}` receives the ephemeral
+event `context.changed` 150 ms after a model call reported its usage
+(`usage.recorded`) or a compaction was stored (`session.compacted`);
+events within those 150 ms make one push, as Claude Code refreshes its
+context figures after each model call. Its payload is the level part
+of `session.context`, each member with the value `session.context`
+answers when the event is sent:
+`{session_id, provider, model, context_window, effective_window,
+threshold, auto_compact, enforced, compact_disabled?, level,
+percent_left, warn_at, blocking_limit, context_tokens,
+last_input_tokens?}`. A client applies it in place of reading
+`session.context` after those events, and drops the answer of a
+`session.context` read sent before the latest push (it is older). Only
+subscriptions that ask receive it, and the daemon works the level out
+only while one does; daemons without the feature ignore `accept` (read
+`session.context` as before). Being ephemeral, it is not replayed: read
+`session.context` when a session is loaded or a stream reconnects.
+
 Answers may arrive in a different order from the requests; match them
 by `id` (JSON-RPC 2.0). On a Unix socket or WebSocket connection,
 requests run in parallel and are ordered per session (feature
@@ -481,7 +501,9 @@ hide it, and exports leave it out (feature `api_system_items`,
 
 ### events
 - `events.subscribe {session_id, cursor?, buffer?, accept?}` → `{subscription_id, cursor}`
-  — `accept: ["compact_delta"]` as on `session.attach`
+  — `accept: ["compact_delta"]` as on `session.attach`; `"context.changed"`
+  adds the pushed context level to this subscription (feature
+  `context_changed_event`, above)
   — Unix/WS: race-free replay-to-live pump pushing `event` notifications.
   HTTP: returns the current page + cursor for polling (no live push).
 - `events.unsubscribe {subscription_id}`
