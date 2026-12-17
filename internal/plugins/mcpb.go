@@ -255,3 +255,46 @@ func unpackMCPB(root, dest string, data []byte) error {
 	}
 	return nil
 }
+
+// BundleProblem is a bundle server left out of a plugin's set.
+type BundleProblem struct{ Path, Message string }
+
+// ResolveBundles is a plugin's MCP servers with each MCPB server's
+// definition generated from the saved option values (settings
+// pluginConfigs, as Claude Code 2.1.351 keeps them); a bundle whose
+// required option has no value is left out with a problem.
+func ResolveBundles(p *Plugin, pluginConfigs map[string]any) ([]mcp.ServerConfig, []BundleProblem) {
+	out := make([]mcp.ServerConfig, 0, len(p.MCPServers))
+	var probs []BundleProblem
+	for _, s := range p.MCPServers {
+		if s.Bundle != nil {
+			srv, missing := s.Bundle.Config(BundleOptions(pluginConfigs, p, s.Bundle.Server))
+			if len(missing) > 0 {
+				probs = append(probs, BundleProblem{s.Source, fmt.Sprintf("MCPB %s requires user configuration; MCP server %q not started. Configure via: /plugin → Installed → %s → Configure", s.Bundle.Source, s.Bundle.Server, p.Name)})
+				continue
+			}
+			s.MCPServer, s.Unexpanded = srv, srv
+		}
+		out = append(out, s)
+	}
+	return out, probs
+}
+
+// BundleOptions are the saved option values of a plugin's MCPB server:
+// settings pluginConfigs["<plugin id>"].mcpServers["<server>"] (a
+// --plugin-dir or folder plugin's id is <name>@inline), or under the
+// plugin's bare name.
+func BundleOptions(all map[string]any, p *Plugin, server string) map[string]any {
+	ids := []string{p.ID(), p.Name}
+	if p.Marketplace == "" {
+		ids = []string{p.Name + "@" + InlineMarketplace, p.Name}
+	}
+	for _, id := range ids {
+		c, _ := all[id].(map[string]any)
+		servers, _ := c["mcpServers"].(map[string]any)
+		if v, ok := servers[server].(map[string]any); ok {
+			return v
+		}
+	}
+	return nil
+}

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -139,7 +140,8 @@ func enabledPluginServers(cfg *config.Config, project string, trusted bool) []mc
 				continue
 			}
 			seen[p.Name] = true
-			out = append(out, p.MCPServers...)
+			servers, _ := plugins.ResolveBundles(p, userPluginConfigs())
+			out = append(out, servers...)
 		}
 	}
 	return out
@@ -193,4 +195,22 @@ func rawStdin() (func(), error) {
 		return nil, err
 	}
 	return func() { _ = unix.IoctlSetTermios(fd, ioctlSetTermios, old) }, nil
+}
+
+// userPluginConfigs is the user settings' pluginConfigs (the saved
+// options of plugins' MCPB servers).
+func userPluginConfigs() map[string]any {
+	f := settings.ResolvePaths().User
+	if f == "" {
+		return nil
+	}
+	b, err := os.ReadFile(f)
+	if err != nil {
+		return nil
+	}
+	var doc struct {
+		PluginConfigs map[string]any `json:"pluginConfigs"`
+	}
+	_ = json.Unmarshal(b, &doc)
+	return doc.PluginConfigs
 }

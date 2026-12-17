@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -449,20 +448,11 @@ func (m *Module) loadServers(ctx context.Context, snap *snapshot, sel mcpSel, en
 	}
 	for _, p := range enabled {
 		// Enabling the plugin (bound to its digest) is the approval.
-		for _, s := range p.MCPServers {
-			if s.Bundle != nil {
-				// An MCPB server: its definition with the saved options
-				// (settings pluginConfigs["<id>"].mcpServers["<server>"]);
-				// a required one without a value keeps it from starting.
-				srv, missing := s.Bundle.Config(bundleOptions(pluginConfigs, p, s.Bundle.Server))
-				if len(missing) > 0 {
-					problem(s.Source, fmt.Sprintf("MCPB %s requires user configuration; MCP server %q not started. Configure via: /plugin → Installed → %s → Configure", s.Bundle.Source, s.Bundle.Server, p.Name))
-					continue
-				}
-				s.MCPServer, s.Unexpanded = srv, srv
-			}
-			in.Plugin = append(in.Plugin, s)
+		servers, probs := plugins.ResolveBundles(p, pluginConfigs)
+		for _, pr := range probs {
+			problem(pr.Path, pr.Message)
 		}
+		in.Plugin = append(in.Plugin, servers...)
 	}
 	res := mcp.Resolve(in)
 	if gate := m.localMCPGate(ctx, workspace); gate != nil {
@@ -700,23 +690,4 @@ func (m *Module) dropSelection(_ context.Context, env events.Envelope) {
 	m.mu.Lock()
 	delete(m.sels, env.SessionID)
 	m.mu.Unlock()
-}
-
-// bundleOptions are the saved option values of a plugin's MCPB server:
-// settings pluginConfigs["<plugin id>"].mcpServers["<server>"] (Claude
-// Code 2.1.351; a --plugin-dir plugin's id is <name>@inline), or under
-// the plugin's bare name.
-func bundleOptions(all map[string]any, p *plugins.Plugin, server string) map[string]any {
-	ids := []string{p.ID(), p.Name}
-	if p.Marketplace == "" {
-		ids = []string{p.Name + "@" + plugins.InlineMarketplace, p.Name}
-	}
-	for _, id := range ids {
-		c, _ := all[id].(map[string]any)
-		servers, _ := c["mcpServers"].(map[string]any)
-		if v, ok := servers[server].(map[string]any); ok {
-			return v
-		}
-	}
-	return nil
 }
