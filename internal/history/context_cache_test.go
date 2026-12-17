@@ -25,11 +25,11 @@ import (
 // new, after turns, after a configuration change, after a settings
 // change, after a rewind, and after edits outside the session with no
 // session change in between (an instructions file edited, created and
-// removed, which count at the very next call; a skill added and a
-// project MCP server added, which count once the skill watcher's
-// debounce or the MCP files' poll applied them); then after a
-// compaction, a turn after it, and in a fork (PERF-DMN-10, -12: the
-// session's mapped history kept in memory is dropped too).
+// removed, which count at the very next call; a skill added, which
+// counts once the skill watcher applied it after its debounce; a
+// project MCP server added); then after a compaction, a turn after it,
+// and in a fork (PERF-DMN-10, -12: the session's mapped history kept
+// in memory is dropped too).
 //
 // PERF-DMN-10: the request preview (system prompt, tools, messages) and
 // the report are kept in SessionState between changes; at each step the
@@ -127,8 +127,10 @@ func TestContextCachedEqualsFresh(t *testing.T) {
 	cur = changed("CLAUDE.md removed", cur)
 	// reloaded runs edit and waits for the extensions module to apply
 	// it (extensions.reloaded with reason): the skill watcher applies a
-	// change after its debounce. Read before, the change could land
-	// between the cached read and the second one.
+	// change after its debounce, and its apply changes the prompt
+	// generation (the held folders are dropped). Read before, the apply
+	// could land between the cached read and the second one, of this
+	// step or of the next.
 	reloaded := func(reason string, edit func()) {
 		t.Helper()
 		sub := e.d.App.Bus().Subscribe(e.sid, subscription.Ephemeral, 256)
@@ -151,29 +153,10 @@ func TestContextCachedEqualsFresh(t *testing.T) {
 			"---\nname: deploy\ndescription: Deploy the service to the staging cluster and check its health.\n---\n\nRun make deploy.\n")
 	})
 	cur = check("skill added")
-	// A project MCP server (waiting for the user's approval: not
-	// started, but part of the workspace's extensions view).
-	// The MCP files are polled (extensions.reloaded "mcp_config" once a
-	// poll saw them before) and the workspace's view is read again
-	// every few seconds: the server counts once the view lists it.
+	// A project MCP server (not loaded while the workspace is not
+	// trusted: it joins the view at "workspace trusted" below, waiting
+	// for the user's approval).
 	write(filepath.Join(e.ws, ".mcp.json"), `{"mcpServers": {"notes": {"command": "notes-server", "args": ["--stdio"]}}}`)
-	listed := func() bool {
-		l, err := e.c.MCPList(ctx(t), e.sid)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, s := range l.Servers {
-			if s.Name == "notes" {
-				return true
-			}
-		}
-		return false
-	}
-	for deadline := time.Now().Add(15 * time.Second); !listed(); time.Sleep(50 * time.Millisecond) {
-		if time.Now().After(deadline) {
-			t.Fatal("the project MCP server never showed in mcp.list")
-		}
-	}
 	cur = check("MCP server added")
 
 	// A settings file: the settings poll picks it up within a second or
