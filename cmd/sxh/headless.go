@@ -336,6 +336,8 @@ type headlessRun struct {
 	out    io.Writer
 	errw   io.Writer
 	format string // text (""), json or stream-json
+	// hookWarned: the managed-hook failures already named on stderr.
+	hookWarned map[string]bool
 
 	// maxTurns stops the turn after that many model calls (--max-turns;
 	// 0 = no limit); maxBudget after that cost in USD (--max-budget-usd;
@@ -708,6 +710,14 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 					_ = r.link.Cancel(context.Background(), r.sid, turn.ID)
 					fmt.Fprintln(r.errw, msg)
 					return exitError
+				}
+				if e.Type == "hook.executed" {
+					if r.hookWarned == nil {
+						r.hookWarned = map[string]bool{}
+					}
+					if msg := managedHookWarning(e, r.hookWarned); msg != "" {
+						fmt.Fprintln(r.errw, msg)
+					}
 				}
 				if e.Type == "agent.budget_halt" {
 					// Claude Code's stderr line: "Budget limit reached ($X
@@ -1264,4 +1274,42 @@ func isTerminal(w io.Writer) bool {
 	}
 	st, err := f.Stat()
 	return err == nil && st.Mode()&os.ModeCharDevice != 0
+}
+
+// managedHookWarning is print mode's stderr line when a managed hook
+// could not run, timed out or answered invalid JSON and the run goes on
+// (Claude Code 2.1.348, D348-04; its text is not in the bundle's
+// strings, so sxh words it). Each hook and failure is named once.
+func managedHookWarning(e state.Event, seen map[string]bool) string {
+	var p struct {
+		Event       string `json:"event"`
+		Command     string `json:"command"`
+		Scope       string `json:"scope"`
+		Blocked     bool   `json:"blocked"`
+		TimedOut    bool   `json:"timed_out"`
+		Failed      bool   `json:"failed"`
+		InvalidJSON bool   `json:"invalid_json"`
+		ExitCode    int    `json:"exit_code"`
+	}
+	if e.Decode(&p) != nil || p.Scope != "managed" || p.Blocked {
+		return ""
+	}
+	var why string
+	switch {
+	case p.TimedOut:
+		why = "timed out"
+	case p.Failed, p.ExitCode == 126, p.ExitCode == 127:
+		// 126 and 127: the shell found no command it could run.
+		why = "could not run"
+	case p.InvalidJSON:
+		why = "returned invalid JSON"
+	default:
+		return ""
+	}
+	key := p.Event + "\x00" + p.Command + "\x00" + why
+	if seen[key] {
+		return ""
+	}
+	seen[key] = true
+	return fmt.Sprintf("Warning: a managed %s hook (%s) %s; continuing without it.", p.Event, p.Command, why)
 }

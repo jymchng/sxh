@@ -31,7 +31,8 @@ import (
 const (
 	// EventHookExecuted (durable) records one hook run. Payload: {event,
 	// matcher, command, scope, source, exit_code, blocked, timed_out,
-	// duration_ms, message?, turn_id?, tool?, call_id?}.
+	// duration_ms, failed?, invalid_json?, message?, turn_id?, tool?,
+	// call_id?}.
 	EventHookExecuted = "hook.executed"
 	// EventHookProgress (ephemeral) follows the hooks of one event while
 	// they run, for the activity line. Payload: {event, state:
@@ -96,6 +97,15 @@ func (m *Module) record(sessionID, turnID, tool, callID string, o hooks.Outcome)
 	}
 	if o.Message != "" {
 		payload["message"] = o.Message
+	}
+	// failed (could not run) and invalid_json (stdout looked like JSON
+	// and was not): `sxh -p` warns on stderr when a managed hook fails
+	// this way and the run goes on (Claude Code 2.1.348, D348-04).
+	if o.Failed && !o.TimedOut {
+		payload["failed"] = true
+	}
+	if o.Invalid {
+		payload["invalid_json"] = true
 	}
 	// stdout and stderr (clipped) for the hook_response message of
 	// `sxh -p --output-format stream-json`.

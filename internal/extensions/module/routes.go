@@ -117,6 +117,9 @@ var Features = []string{
 	// disable_slash_commands: session config slash_commands "off"
 	// (--disable-slash-commands).
 	"disable_slash_commands", "session_plugins", "permission_prompt_tool", "setup_hooks", "session_channels", "channel_permission_relay", "hook_terminal_sequence",
+	// hook_failure_kinds: hook.executed says failed and invalid_json
+	// (`sxh -p` warns about a managed hook that failed: D348-04).
+	"hook_failure_kinds",
 	// non_interactive_interactions: a -p session (mcp_non_interactive)
 	// is offered AskUserQuestion, EnterPlanMode and ExitPlanMode only
 	// with a permission prompt tool, which then answers them; its folder
