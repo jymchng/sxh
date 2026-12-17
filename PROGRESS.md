@@ -4,6 +4,13 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-17 — OWN-074 overhaul phase 2 merged (v0.1.98)
+
+- v0.1.97 (phase 1) released after two ci failures fixed at their cause (p1-cifix: memory hook path, stop during start; modsstatus: overtaken mods.list answer). Release run 49895398445, 10 assets.
+- Merged into dev: worktree-agent-p2-wire, -p2-tui, -p2-hist.
+- Decisions under the away rule (OWN-073): merged deltas for old clients too; first delta of a stream stays a full frame (turn id); O-TUI-1 app-side dirty flag; search in slices on the UI goroutine; linear resume from the last compaction (Claude Code classic renderer); search bar as Claude Code; page sizes 200 (scroll) and 1,000 (whole-history features).
+- Next: phase 3 (start-up and session open) per docs/perf/.
+
 ## 2026-12-16 — OWN-072 overhaul phase 1 merged (v0.1.97); phase 2 started
 
 - Merged into dev: worktree-agent-p1-boot, -p1-wire, -p1-state, -p1-tui, -p1-ws (migrations renumbered 0057/0058), -p1-stalelabel, -p1-state2.

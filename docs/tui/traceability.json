@@ -7144,7 +7144,7 @@
     "impl": "internal/tui/app/perf_guard_test.go; internal/tui/transcript/perf_guard_test.go",
     "notes": "",
     "status": "done",
-    "tests": "TestHookCost, TestFrameDecodesNothing"
+    "tests": "TestHookCost, TestFrameDecodesNothing, TestSessionFactsIncremental"
   },
   "PERF-GUARD-02": {
     "impl": "internal/application/sqlguard",
@@ -7162,7 +7162,7 @@
     "impl": "internal/tui/daemonlink/perf_guard_test.go",
     "notes": "",
     "status": "done",
-    "tests": "TestFloodTextLossBound"
+    "tests": "TestFloodTextLossBound, TestFloodTextLossBound (loss bound 0 %)"
   },
   "PERF-GUARD-05": {
     "impl": "internal/server/lanes.go",
@@ -7180,7 +7180,7 @@
     "impl": "internal/tui/app; internal/tui/composer",
     "notes": "",
     "status": "done",
-    "tests": "TestAllocBudgetStreamDelta, TestAllocBudgetComposerKey"
+    "tests": "TestAllocBudgetStreamDelta, TestAllocBudgetComposerKey, TestFrameCacheGuard"
   },
   "PERF-GUARD-10": {
     "impl": "docs/perf/results/phase0-boot.md",
@@ -7354,7 +7354,7 @@
     "impl": "internal/tui/transcript/equiv_test.go; fixtures_test.go",
     "notes": "",
     "status": "done",
-    "tests": "TestIncrementalMatchesRebuildScenarios, TestIncrementalMatchesRebuildRandom"
+    "tests": "TestIncrementalMatchesRebuildScenarios, TestIncrementalMatchesRebuildRandom, verifyFrames, TestStreamUnitsMatchWholeRender, TestSearchIndexedInSlices, TestPrependMatchesFullLoadScenarios"
   },
   "PERF-GUARD-09": {
     "impl": "internal/workspace/facts; internal/tools/tool.go (Result.Real); internal/application/memory_files.go",
@@ -7367,5 +7367,107 @@
     "notes": "Owner O-DMN-1 (2026-12-16): every write stays immediate.",
     "status": "n.a.",
     "tests": ""
+  },
+  "PERF-TUI-13": {
+    "impl": "internal/tui/transcript/facts.go; model.go; blocks.go; goalrun.go; internal/tui/state/session.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestSessionFactsIncremental, TestIncrementalMatchesRebuildScenarios, TestIncrementalMatchesRebuildRandom"
+  },
+  "PERF-TUI-14": {
+    "impl": "internal/tui/app/frame.go; view.go; update.go; app.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestFrameCacheGuard, verifyFrames (app TestMain)"
+  },
+  "PERF-TUI-16": {
+    "impl": "internal/tui/transcript/stream_open.go; stream.go; markdown.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestStreamUnitsMatchWholeRender, TestStreamUnitsRenderOnlyTheOpenPart"
+  },
+  "PERF-TUI-17": {
+    "impl": "internal/tui/transcript/search.go; internal/tui/app/tmode.go; update.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestSearchIndexedInSlices, TestTranscriptSearchInSlices, TestSearchIndexIncremental, TestTranscriptModeNavigationAndSearch"
+  },
+  "PERF-TUI-18": {
+    "impl": "",
+    "notes": "Measured: the summary saves no decode (every arriving tool item is drawn at once and grouping needs fields the summary lacks); docs/perf/results/phase2-tui.md.",
+    "status": "n.a.",
+    "tests": ""
+  },
+  "PERF-TUI-19": {
+    "impl": "internal/tui/state/older.go; internal/tui/transcript/blocks.go; scroll.go; internal/tui/app/history_pages.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestPrependMatchesFullLoadScenarios, TestPrependKeepsTheScreen, TestPrependAfterRewindIsDropped, TestOlderItemFromAnEventWaitsForItsPage, TestHistoryPagesInAtTheTop, TestHistoryPageKeepsTheScreen, TestHistoryPageDoesNotRing"
+  },
+  "PERF-WIRE-13": {
+    "impl": "internal/events/delta.go; internal/events/subscription/subscription.go; internal/server/conn.go; subscribe.go; internal/runtime/agent/earlysend.go; loop.go; pkg/client/stream.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestEphemeralOverflowMergesDeltas, TestOutboundMergesDeltas, TestHoldGateMergesWaitingDeltas, TestFloodTextLossBound"
+  },
+  "PERF-WIRE-14": {
+    "impl": "internal/server/frames.go; internal/events/events.go; pkg/client/compact.go; client.go; internal/tui/daemonlink",
+    "notes": "",
+    "status": "done",
+    "tests": "TestEventFrameBytes, TestCompactFrame, TestCompactDeltasDecodeAsFullEvents, BenchmarkDeltaFrame"
+  },
+  "PERF-WIRE-16": {
+    "impl": "internal/server/routes_snapshot.go; internal/history/page.go; pkg/client/history.go; internal/tui/daemonlink/client.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestSnapshotTail, TestAttachOneCallEqualsFiveCalls, TestTUIRPCCountGuard"
+  },
+  "PERF-HIST-01": {
+    "impl": "internal/history/page.go; internal/storage/sqlite/history_page.go; internal/server/routes_snapshot.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestSnapshotTail"
+  },
+  "PERF-HIST-02": {
+    "impl": "internal/server/routes_core.go; routes_snapshot.go; internal/history/page.go; pkg/client/history.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestConversationListBefore"
+  },
+  "PERF-HIST-03": {
+    "impl": "internal/storage/sqlite/history_page.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestWirePerfSnapshot"
+  },
+  "PERF-HIST-04": {
+    "impl": "internal/tui/daemonlink; cmd/sxh",
+    "notes": "",
+    "status": "done",
+    "tests": "TestAttachTailPagesToTheFullHistory, TestTUIRPCCountGuard"
+  },
+  "PERF-HIST-05": {
+    "impl": "internal/tui/state/older.go; internal/tui/app/history_pages.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestPrependMatchesFullLoadScenarios, TestHistoryPageKeepsTheScreen"
+  },
+  "PERF-HIST-06": {
+    "impl": "internal/tui/app/history_pages.go; internal/tui/linear",
+    "notes": "",
+    "status": "done",
+    "tests": "TestWhenHistoryRunsAfterThePages, TestTranscriptSearchInSlices, TestLinearResumeStartsAtTheLastCompaction"
+  },
+  "PERF-HIST-07": {
+    "impl": "pkg/client/history.go; jsonscan.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestConversationListBefore"
+  },
+  "PERF-HIST-08": {
+    "impl": "internal/tui/daemonlink; internal/tui/app/history_pages.go",
+    "notes": "",
+    "status": "done",
+    "tests": "TestAttachTailPagesToTheFullHistory"
   }
 }

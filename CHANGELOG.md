@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.1.98 — 2026-12-17 — Performance overhaul, phase 2: streaming and history
+
+Phase 2 of the overhaul in docs/perf/ (OWN-074). Numbers in docs/perf/results/phase2-*.md; a summary in docs/perf/results/SUMMARY.md.
+- **Resuming a long session loads only its latest history** (PERF-TUI-19, PERF-HIST-01..08, PERF-WIRE-16): the daemon answers the newest ~200 items in one call (feature `session_snapshot_tail`) and older ones page in as you scroll up, jump to the top or use a feature that needs the whole history (`conversation.list {before_seq}`, feature `conversation_list_before`). Resuming a 5,000-item session: ready in 0.48 s (1.30 s), 33 MB of memory (62 MB); attach and load 19 ms (909 ms). Old daemons get the full history as before.
+- **Linear mode resumes from the last compaction**, as Claude Code's classic renderer does.
+- **No streamed text is lost under load** (PERF-WIRE-13, feature `merged_deltas`): adjacent deltas are merged, never dropped (a stalled reader lost 65 % of a flood before, 0 % now). `sxh -p --include-partial-messages` writes merged deltas under backlog where some were missing.
+- **Compact delta frames, encoded once** (PERF-WIRE-14, feature `compact_delta`): about 98 bytes per streamed token on the TUI link (478); publish → TUI 0.45 ms p95.
+- **The TUI redraws only what changed** (PERF-TUI-13, -14, -16): an unchanged frame costs ~0.1 µs with no allocations; streamed lists 0.3–0.5 ms per word (10.9 ms), code blocks 0.2 ms (2.5 ms); the idle frame no longer grows with session length.
+- **Transcript search** (PERF-TUI-17) indexes in slices without freezing the screen (one 1.1 s freeze at 5,000 items before), and the search bar reads as Claude Code's: `indexing…`, `indexed in Nms`, `i of n`, `enter to keep` / `esc to cancel`; the query applies once the index is complete.
+- **Fix:** lists the TUI fetches (processes, monitors, schedules, goal, tree, workflows, preferences, extension dialogs) are read again when a live event overtook the answer, as for the plugin list in v0.1.97.
+- PERF-TUI-18 closed by measurement: the daemon's tool summaries would save no decoding.
+
 ## v0.1.97 — 2026-12-16 — Performance overhaul, phase 1: costs stop growing with session length
 
 Phase 1 of the overhaul in docs/perf/ (OWN-072). Every database write stays immediate (owner decision O-DMN-1). Numbers in docs/perf/results/phase1-*.md; a summary in docs/perf/results/SUMMARY.md.

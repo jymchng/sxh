@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 110 | 0 | 0 | 0 | 0 | 110 |
-| P1 | 766 | 0 | 0 | 0 | 3 | 769 |
+| P1 | 782 | 0 | 0 | 0 | 4 | 786 |
 | P2 | 283 | 1 | 0 | 0 | 6 | 290 |
 | P3 | 71 | 0 | 0 | 0 | 22 | 93 |
-| all | 1230 | 1 | 0 | 0 | 31 | 1262 |
+| all | 1246 | 1 | 0 | 0 | 32 | 1279 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -1386,13 +1386,13 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | PERF-BOOT-03 | P1 | daemon | System CA pool loaded on first use, not at daemon boot. | done | internal/netx/tls.go; transport.go | internal/netx: TestRootPoolLoadedOnFirstRequest, TestRootPoolWarningAndHTTPTransport |  |
 | PERF-BOOT-04 | P1 | both | Autostart readiness pipe (SXH_DAEMON_READY_FD), polling only as fallback. | done | internal/tui/daemonlink/autostart.go; cmd/sxh-daemon/ready.go; main.go | TestAutostartReadinessPipe, TestAutostartWithoutReadinessSignal, TestReadyPipe |  |
 | PERF-BOOT-07 | P1 | client | -p builds the init message only when written; start-up counter recorded in the background. | done | cmd/sxh/headless_cc.go; tui.go | cmd/sxh: TestHeadlessExitsAtOnceWithoutBackground |  |
-| PERF-GUARD-01 | P1 | TUI | Hook cost guard: every TUI hook at 5,000 items decodes nothing and allocates independently of session length. | done | internal/tui/app/perf_guard_test.go; internal/tui/transcript/perf_guard_test.go | TestHookCost, TestFrameDecodesNothing |  |
+| PERF-GUARD-01 | P1 | TUI | Hook cost guard: every TUI hook at 5,000 items decodes nothing and allocates independently of session length. | done | internal/tui/app/perf_guard_test.go; internal/tui/transcript/perf_guard_test.go | TestHookCost, TestFrameDecodesNothing, TestSessionFactsIncremental |  |
 | PERF-GUARD-02 | P1 | daemon | SQL counting guard: statements, write transactions and session reads per turn and per tool call; 0 statements… | done | internal/application/sqlguard | internal/application/sqlguard: TestSQLCountGuard |  |
 | PERF-GUARD-03 | P1 | TUI | RPC counting guard for TUI start-up and one turn. | done | internal/testutil/rpccount | internal/tui/app: TestTUIRPCCountGuard |  |
-| PERF-GUARD-04 | P1 | client | Stream flood text-loss bound (tightened to 0 in phase 2). | done | internal/tui/daemonlink/perf_guard_test.go | TestFloodTextLossBound |  |
+| PERF-GUARD-04 | P1 | client | Stream flood text-loss bound (tightened to 0 in phase 2). | done | internal/tui/daemonlink/perf_guard_test.go | TestFloodTextLossBound, TestFloodTextLossBound (loss bound 0 %) |  |
 | PERF-GUARD-05 | P1 | daemon | Every route declares its lane (read, concurrent, ordered). | done | internal/server/lanes.go | internal/server: TestRouteLanesDeclared |  |
 | PERF-GUARD-06 | P1 | both | SXH_CPUPROFILE / SXH_TRACE for sxh and sxh-daemon; opt-in daemon profile socket; troubleshooting doc. | done | internal/devprof; cmd/sxh/tui.go; cmd/sxh-daemon/main.go; docs/troubleshooting.md | internal/devprof: TestStartWritesProfileAndTrace, TestServeOnUnixSocket |  |
-| PERF-GUARD-07 | P1 | TUI | Allocation budgets for one streamed delta and one composer key. | done | internal/tui/app; internal/tui/composer | TestAllocBudgetStreamDelta, TestAllocBudgetComposerKey |  |
+| PERF-GUARD-07 | P1 | TUI | Allocation budgets for one streamed delta and one composer key. | done | internal/tui/app; internal/tui/composer | TestAllocBudgetStreamDelta, TestAllocBudgetComposerKey, TestFrameCacheGuard |  |
 | PERF-GUARD-10 | P1 | both | Study benchmarks runnable with -bench only, reporting cpu-ns/op. | done | docs/perf/results/phase0-boot.md | benchmarks (-bench only) |  |
 | PERF-BOOT-08 | P2 | daemon | Pending migrations applied in one transaction (partial: no speed gain; a consolidated schema for empty databa… | partial | internal/storage/sqlite/migrate.go | TestMigrateFailureIsAtomic, TestMigrateOneRunSameSchema | CPU budget not met; needs a consolidated schema snapshot |
 | PERF-BOOT-09 | P2 | client | Lazy chroma lexer registration. | n.a. |  |  | Owner (2026-12-16): left out; needs a 47,000-line vendored copy of chroma's lexers for ~18 ms of init; commit kept on worktree-agent-p0-boot |
@@ -1411,9 +1411,26 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | PERF-TUI-12 | P1 | TUI | Incremental block list: segments per turn, only the affected turn re-derived; full rebuild only on Load, rewi… | done | internal/tui/transcript/blocks.go; model.go; group.go; chat.go | TestIncrementalMatchesRebuildScenarios, TestIncrementalMatchesRebuildRandom, TestIncrementalCostFlat |  |
 | PERF-TUI-15 | P1 | TUI | Hook cost contract: every TUI hook ≤ 50 µs and not growing with session length. | done | internal/tui/app/perf_guard_test.go; internal/tui/state/session.go | TestHookCost |  |
 | PERF-BOOT-11 | P1 | both | Two-phase daemon boot: bind answers health and capabilities; recovery behind a ready gate; two-byte readiness… | done | internal/application/daemon.go; internal/server/readygate.go; cmd/sxh-daemon/main.go; internal/tui/daemonlink/autostart.go | TestReadyGateServesStartupMethodsAndHoldsTheRest, TestReadyGateReportsTheStartFailure, TestReadyFailureReportedAsStartFailure, TestAutostartTwoPhaseWaitsForReady, TestAutostartTwoPhaseFailureIsAFailedStart, TestStopDuringReadyIsAStop, TestStartStoppedDuringReady, TestReadyGateStoppedDuringStart |  |
-| PERF-GUARD-08 | P1 | TUI | Equivalence: the incremental block list and cached renders equal a full rebuild after every event. | done | internal/tui/transcript/equiv_test.go; fixtures_test.go | TestIncrementalMatchesRebuildScenarios, TestIncrementalMatchesRebuildRandom |  |
+| PERF-GUARD-08 | P1 | TUI | Equivalence: the incremental block list and cached renders equal a full rebuild after every event. | done | internal/tui/transcript/equiv_test.go; fixtures_test.go | TestIncrementalMatchesRebuildScenarios, TestIncrementalMatchesRebuildRandom, verifyFrames, TestStreamUnitsMatchWholeRender, TestSearchIndexedInSlices, TestPrependMatchesFullLoadScenarios |  |
 | PERF-GUARD-09 | P1 | daemon | File-system counting through the fact cache's seam per tool call, turn and attach. | done | internal/workspace/facts; internal/tools/tool.go (Result.Real); internal/application/memory_files.go | TestFactCacheCallBudget, TestFileToolsReportRealPath |  |
 | PERF-DMN-13 | P2 | daemon | Batched durable writes. | n.a. |  |  | Owner O-DMN-1 (2026-12-16): every write stays immediate. |
+| PERF-TUI-13 | P1 | TUI | Settled blocks never read the frame time; whole-session facts kept from the journal; idle View flat in sessio… | done | internal/tui/transcript/facts.go; model.go; blocks.go; goalrun.go; internal/tui/state/session.go | TestSessionFactsIncremental, TestIncrementalMatchesRebuildScenarios, TestIncrementalMatchesRebuildRandom |  |
+| PERF-TUI-14 | P1 | TUI | Frame cached while clean (O-TUI-1, app-side dirty flag): a clean View allocates nothing. | done | internal/tui/app/frame.go; view.go; update.go; app.go | TestFrameCacheGuard, verifyFrames (app TestMain) |  |
+| PERF-TUI-16 | P1 | TUI | Streamed lists and code fences drawn per closed unit; each delta parses only the open unit. | done | internal/tui/transcript/stream_open.go; stream.go; markdown.go | TestStreamUnitsMatchWholeRender, TestStreamUnitsRenderOnlyTheOpenPart |  |
+| PERF-TUI-17 | P1 | TUI | Search indexed in slices on the UI goroutine; bar reads indexing…/indexed in Nms as Claude Code. | done | internal/tui/transcript/search.go; internal/tui/app/tmode.go; update.go | TestSearchIndexedInSlices, TestTranscriptSearchInSlices, TestSearchIndexIncremental, TestTranscriptModeNavigationAndSearch |  |
+| PERF-TUI-18 | P1 | TUI | Use the daemon's tool summaries to skip decoding. | n.a. |  |  | Measured: the summary saves no decode (every arriving tool item is drawn at once and grouping needs fields the summary lacks); docs/perf/results/phase2-tui.md. |
+| PERF-TUI-19 | P1 | TUI | The TUI represents unloaded older history: attach loads the tail, older pages prepend with the screen kept st… | done | internal/tui/state/older.go; internal/tui/transcript/blocks.go; scroll.go; internal/tui/app/history_pages.go | TestPrependMatchesFullLoadScenarios, TestPrependKeepsTheScreen, TestPrependAfterRewindIsDropped, TestOlderItemFromAnEventWaitsForItsPage, TestHistoryPagesInAtTheTop, TestHistoryPageKeepsTheScreen, TestHistoryPageDoesNotRing |  |
+| PERF-WIRE-13 | P1 | both | Lossless merged deltas (owner D2): adjacent deltas of one stream merge at every queue, never dropped (feature… | done | internal/events/delta.go; internal/events/subscription/subscription.go; internal/server/conn.go; subscribe.go; internal/runtime/agent/earlysend.go; loop.go; pkg/client/stream.go | TestEphemeralOverflowMergesDeltas, TestOutboundMergesDeltas, TestHoldGateMergesWaitingDeltas, TestFloodTextLossBound |  |
+| PERF-WIRE-14 | P1 | both | Compact delta frames encoded once per event (feature compact_delta, opt-in via accept). | done | internal/server/frames.go; internal/events/events.go; pkg/client/compact.go; client.go; internal/tui/daemonlink | TestEventFrameBytes, TestCompactFrame, TestCompactDeltasDecodeAsFullEvents, BenchmarkDeltaFrame |  |
+| PERF-WIRE-16 | P1 | both | One attach call: session.snapshot {tail_items} answers session, items, turns and approvals (feature session_s… | done | internal/server/routes_snapshot.go; internal/history/page.go; pkg/client/history.go; internal/tui/daemonlink/client.go | TestSnapshotTail, TestAttachOneCallEqualsFiveCalls, TestTUIRPCCountGuard |  |
+| PERF-HIST-01 | P1 | daemon | Tail snapshot. | done | internal/history/page.go; internal/storage/sqlite/history_page.go; internal/server/routes_snapshot.go | TestSnapshotTail |  |
+| PERF-HIST-02 | P1 | daemon | Paging: conversation.list {before_seq, limit} (feature conversation_list_before). | done | internal/server/routes_core.go; routes_snapshot.go; internal/history/page.go; pkg/client/history.go | TestConversationListBefore |  |
+| PERF-HIST-03 | P1 | daemon | Indexed snapshot and pages (existing indexes; no whole-history scan). | done | internal/storage/sqlite/history_page.go | TestWirePerfSnapshot |  |
+| PERF-HIST-04 | P1 | TUI | One attach per launch; configuration steps attach without a snapshot. | done | internal/tui/daemonlink; cmd/sxh | TestAttachTailPagesToTheFullHistory, TestTUIRPCCountGuard |  |
+| PERF-HIST-05 | P1 | TUI | Unloaded history in the TUI (with PERF-TUI-19). | done | internal/tui/state/older.go; internal/tui/app/history_pages.go | TestPrependMatchesFullLoadScenarios, TestHistoryPageKeepsTheScreen |  |
+| PERF-HIST-06 | P1 | TUI | Whole-history consumers page in what they need (whenHistory); linear resume starts at the last compaction as … | done | internal/tui/app/history_pages.go; internal/tui/linear | TestWhenHistoryRunsAfterThePages, TestTranscriptSearchInSlices, TestLinearResumeStartsAtTheLastCompaction |  |
+| PERF-HIST-07 | P1 | both | One decode of results in the SDK. | done | pkg/client/history.go; jsonscan.go | TestConversationListBefore |  |
+| PERF-HIST-08 | P1 | TUI | Old daemons get today's full attach; a page that ignored before_seq stops paging. | done | internal/tui/daemonlink; internal/tui/app/history_pages.go | TestAttachTailPagesToTheFullHistory |  |
 
 ## STANCE
 

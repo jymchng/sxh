@@ -1481,6 +1481,23 @@ Owner instructions OWN-070 (study and PRDs) and OWN-071 (overhaul), decisions D1
 | PERF-GUARD-08 | Equivalence: the incremental block list and cached renders equal a full rebuild after every event. | docs/perf/prd-06.md; owner OWN-072 | sxh-design | applicable | P1 | TUI |
 | PERF-GUARD-09 | File-system counting through the fact cache's seam per tool call, turn and attach. | docs/perf/prd-06.md; owner OWN-072 | sxh-design | applicable | P1 | daemon |
 | PERF-DMN-13 | Batched durable writes. | docs/perf/prd-03.md; owner OWN-072 | sxh-design | applicable | P2 | daemon |
+| PERF-TUI-13 | Settled blocks never read the frame time; whole-session facts kept from the journal; idle View flat in session length. | docs/perf/prd-01.md; owner OWN-074 | sxh-design | applicable | P1 | TUI |
+| PERF-TUI-14 | Frame cached while clean (O-TUI-1, app-side dirty flag): a clean View allocates nothing. | docs/perf/prd-01.md; owner OWN-074 | sxh-design | applicable | P1 | TUI |
+| PERF-TUI-16 | Streamed lists and code fences drawn per closed unit; each delta parses only the open unit. | docs/perf/prd-01.md; owner OWN-074 | sxh-design | applicable | P1 | TUI |
+| PERF-TUI-17 | Search indexed in slices on the UI goroutine; bar reads indexing…/indexed in Nms as Claude Code. | docs/perf/prd-01.md; owner OWN-074 | sxh-design | applicable | P1 | TUI |
+| PERF-TUI-18 | Use the daemon's tool summaries to skip decoding. | docs/perf/prd-01.md; owner OWN-074 | sxh-design | applicable | P1 | TUI |
+| PERF-TUI-19 | The TUI represents unloaded older history: attach loads the tail, older pages prepend with the screen kept still; every cache equals a full load. | docs/perf/prd-01.md; owner OWN-074 | sxh-design | applicable | P1 | TUI |
+| PERF-WIRE-13 | Lossless merged deltas (owner D2): adjacent deltas of one stream merge at every queue, never dropped (feature merged_deltas). | docs/perf/prd-02.md; owner OWN-074 | sxh-design | applicable | P1 | both |
+| PERF-WIRE-14 | Compact delta frames encoded once per event (feature compact_delta, opt-in via accept). | docs/perf/prd-02.md; owner OWN-074 | sxh-design | applicable | P1 | both |
+| PERF-WIRE-16 | One attach call: session.snapshot {tail_items} answers session, items, turns and approvals (feature session_snapshot_tail). | docs/perf/prd-02.md; owner OWN-074 | sxh-design | applicable | P1 | both |
+| PERF-HIST-01 | Tail snapshot. | docs/perf/prd-05.md; owner OWN-074 | sxh-design | applicable | P1 | daemon |
+| PERF-HIST-02 | Paging: conversation.list {before_seq, limit} (feature conversation_list_before). | docs/perf/prd-05.md; owner OWN-074 | sxh-design | applicable | P1 | daemon |
+| PERF-HIST-03 | Indexed snapshot and pages (existing indexes; no whole-history scan). | docs/perf/prd-05.md; owner OWN-074 | sxh-design | applicable | P1 | daemon |
+| PERF-HIST-04 | One attach per launch; configuration steps attach without a snapshot. | docs/perf/prd-05.md; owner OWN-074 | sxh-design | applicable | P1 | TUI |
+| PERF-HIST-05 | Unloaded history in the TUI (with PERF-TUI-19). | docs/perf/prd-05.md; owner OWN-074 | sxh-design | applicable | P1 | TUI |
+| PERF-HIST-06 | Whole-history consumers page in what they need (whenHistory); linear resume starts at the last compaction as Claude Code's classic renderer. | docs/perf/prd-05.md; owner OWN-074 | sxh-design | applicable | P1 | TUI |
+| PERF-HIST-07 | One decode of results in the SDK. | docs/perf/prd-05.md; owner OWN-074 | sxh-design | applicable | P1 | both |
+| PERF-HIST-08 | Old daemons get today's full attach; a page that ignored before_seq stops paging. | docs/perf/prd-05.md; owner OWN-074 | sxh-design | applicable | P1 | TUI |
 
 ## 2. Where sxh deliberately differs (matrix §3 stances as requirements)
 
