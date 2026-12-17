@@ -179,7 +179,7 @@ type wireFacts struct {
 // before the ones of the cache (cacheBetas), of structured outputs and
 // fast mode, and the caller's own (Request.Betas).
 func requestBetas(req providers.Request, f wireFacts) (head, tail []string) {
-	if !f.anthropicHost {
+	if !f.anthropicHost && !req.Helper {
 		head = append(head, betaClaudeCode)
 	}
 	if f.interleaved {

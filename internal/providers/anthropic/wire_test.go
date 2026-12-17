@@ -217,6 +217,30 @@ func TestWireShapeMatchesClaudeCode(t *testing.T) {
 		}
 	})
 
+	t.Run("helper side query 2.1.351", func(t *testing.T) {
+		// Parity harness plain.tui (Claude Code 2.1.351, 2026-12-17): the
+		// title request has no claude-code beta, its prompt as an array
+		// of blocks and an empty tools list.
+		req := providers.Request{
+			Messages: []providers.Message{user("title this")}, Effort: providers.EffortMedium,
+			Thinking: providers.ThinkingDisabled, Interactive: true, Helper: true,
+			OutputSchema: json.RawMessage(`{"type":"object"}`),
+		}
+		_, betas, body := wireOf(t, model, req)
+		if want := "interleaved-thinking-2025-05-14,redact-thinking-2026-02-12,context-management-2025-06-27,per-turn-control-2026-07-01,mid-conversation-tool-changes-2026-07-01,thinking-token-count-2026-05-13,effort-2025-11-24,structured-outputs-2025-12-15"; betas != want {
+			t.Fatalf("betas\n%s\nwant\n%s", betas, want)
+		}
+		if tools, ok := body["tools"].([]any); !ok || len(tools) != 0 {
+			t.Fatalf("tools = %v", body["tools"])
+		}
+		msgs, _ := body["messages"].([]any)
+		if m, _ := msgs[0].(map[string]any); m == nil {
+			t.Fatal("no message")
+		} else if _, isArray := m["content"].([]any); !isArray {
+			t.Fatalf("prompt content = %v", m["content"])
+		}
+	})
+
 	t.Run("no experimental betas", func(t *testing.T) {
 		t.Setenv("CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS", "1")
 		_, want := captureBetas(t, "no-experimental-betas.txt", 0)

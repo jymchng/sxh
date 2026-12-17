@@ -211,6 +211,12 @@ func (s *Services) helperComplete(ctx context.Context, sess *session.Session, re
 	// adapter adds Claude Code's redact-thinking beta (fact 01:14).
 	req.Interactive = !ms.Headless
 	req.Metadata = s.RequestMetadata(sess)
+	// Claude Code's side query (2.1.351, parity harness plain.tui): no
+	// claude-code beta, the model's default effort.
+	req.Helper = true
+	if req.Effort == "" && strings.HasPrefix(providers.CanonicalClaude(req.Model), "claude-") {
+		req.Effort = providers.DefaultEffortFor(req.Model)
+	}
 	return completeText(ctx, ms.Provider, req)
 }
 

@@ -263,6 +263,9 @@ type anthropicMessage struct {
 	// system message (Claude Code 2.1.339's per-turn-control: the effort
 	// rides inside the conversation, so changing it keeps the cache).
 	OutputConfig *outputConfig `json:"output_config,omitempty"`
+	// blocks: the content is an array even for one plain text (a helper
+	// request's prompt, Request.Helper).
+	blocks bool
 }
 
 // MarshalJSON writes a user or mid-conversation system message that is
@@ -270,7 +273,7 @@ type anthropicMessage struct {
 // sends a prompt (captures c8/req-008, c9); every other message has an
 // array of blocks.
 func (m anthropicMessage) MarshalJSON() ([]byte, error) {
-	if (m.Role == "system" || m.Role == "user") && len(m.Content) == 1 && m.Content[0].Type == "text" && m.Content[0].CacheControl == nil {
+	if !m.blocks && (m.Role == "system" || m.Role == "user") && len(m.Content) == 1 && m.Content[0].Type == "text" && m.Content[0].CacheControl == nil {
 		return json.Marshal(struct {
 			Role         string        `json:"role"`
 			Content      string        `json:"content"`
@@ -489,6 +492,11 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		}
 		body.Messages = append(body.Messages, am)
 	}
+	if req.Helper {
+		for i := range body.Messages {
+			body.Messages[i].blocks = true
+		}
+	}
 	for _, t := range req.Tools {
 		schema := t.InputSchema
 		if schema == nil {
@@ -567,6 +575,10 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		payload, err := json.Marshal(body)
 		if err != nil {
 			return nil, fmt.Errorf("anthropic: encode request: %w", err)
+		}
+		if req.Helper && len(body.Tools) == 0 {
+			// Claude Code's side query sends an empty tools list.
+			payload = append(bytes.TrimSuffix(payload, []byte("}")), []byte(`,"tools":[]}`)...)
 		}
 		payload = providers.WithMetadata(payload, meta, lookup)
 		payload = providers.WithExtraBody(payload, lookup)
