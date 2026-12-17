@@ -81,7 +81,7 @@ func (m *PushModule) Init(s *Services) error {
 	m.presence = map[string]map[string]*clientPresence{}
 	m.sent = map[string]bool{}
 	s.RegisterToolProvider(m.toolProvider)
-	builtin.RegisterMonitorPromptSuffix(m.monitorSuffix)
+	s.RegisterMonitorPromptSuffix(m.monitorSuffix)
 	s.OnEvent(event.PermissionRequested, m.onPermissionRequested)
 	s.OnEvent(event.InteractionRequested, m.onInteractionRequested)
 	return nil

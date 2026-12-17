@@ -63,6 +63,16 @@ type modsUI struct {
 	// beside the turn.submit that loads the mods) is older than the
 	// screen: it is read again instead of applied.
 	live int
+	// streamSid is the session whose event stream is subscribed (its
+	// last ConnMsg said connected); listWait: the attach's mods.list
+	// waits for it. The mods' state reaches a client only as ephemeral
+	// events, which a subscription does not replay: what changed
+	// before the stream was live (the mods the attach loads and their
+	// session.start, which may open a pane) is only in a mods.list
+	// read after it, and every change after that read comes as an
+	// event.
+	streamSid string
+	listWait  bool
 }
 
 func modsOf(m *Model) *modsUI {
@@ -98,6 +108,11 @@ func init() {
 			u.st.Reset()
 			u.sid, u.listed = m.sid(), false
 		}
+		if u.streamSid != m.sid() {
+			u.listWait = true // read once the stream is live (below)
+			return nil
+		}
+		u.listWait = false
 		return m.modsList()
 	})
 	RegisterEventHook(func(m *Model, ev state.Event) tea.Cmd {
@@ -106,11 +121,15 @@ func init() {
 		}
 		return m.modsEvent(ev)
 	})
-	RegisterUpdateHook(func(m *Model, _ tea.Msg) tea.Cmd {
+	RegisterUpdateHook(func(m *Model, msg tea.Msg) tea.Cmd {
+		var list tea.Cmd
+		if c, ok := msg.(daemonlink.ConnMsg); ok {
+			list = m.modsStream(c)
+		}
 		if !m.modsOn() {
 			return nil
 		}
-		return m.modsFetch()
+		return tea.Batch(list, m.modsFetch())
 	})
 	RegisterDeadlineHook(func(m *Model) time.Time {
 		if !m.modsOn() {
@@ -118,6 +137,27 @@ func init() {
 		}
 		return modsOf(m).st.NextToastChange()
 	})
+}
+
+// modsStream follows the session's event stream: once it is subscribed
+// (a ConnMsg connected for the session, which the stream sends after
+// events.subscribe answered), the mods.list an attach left waiting is
+// read; a lost stream waits again (a reconnect runs the attach hooks).
+func (m *Model) modsStream(c daemonlink.ConnMsg) tea.Cmd {
+	u := modsOf(m)
+	if c.State != state.ConnConnected {
+		u.streamSid = ""
+		return nil
+	}
+	if c.SessionID != "" && c.SessionID != m.sid() {
+		return nil
+	}
+	u.streamSid = m.sid()
+	if !u.listWait || !m.modsOn() || m.sid() == "" {
+		return nil
+	}
+	u.listWait = false
+	return m.modsList()
 }
 
 // modsList reads the session's mods.

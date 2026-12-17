@@ -17,6 +17,14 @@ import (
 //
 // The order is the order of their weight on the screen: the footer and
 // the menus first.
+//
+// mods.list is not one of them: the mods' state changes only through
+// ephemeral events, which the event stream does not replay from the
+// snapshot's cursor, and the attach that loads the mods runs their
+// session.start (which may open a pane) right before the stream is
+// subscribed. A list read by the open would miss what happened between
+// it and the subscription, so mods_state.go reads it once the stream is
+// live (modsStream).
 func StartupReads(caps daemonlink.Capabilities, role daemonlink.Role, withPrefs bool) []daemonlink.OpenCall {
 	sid := daemonlink.SessionPlaceholder
 	gate := func(g daemonlink.Gate) bool { return caps.Gate(g) }
@@ -43,7 +51,6 @@ func StartupReads(caps daemonlink.Capabilities, role daemonlink.Role, withPrefs 
 	add(gate(daemonlink.GateTodos), "session.todos", bySession)                                                                      // todos.go
 	add(gate(daemonlink.GateInteractions), "interaction.list", map[string]any{"session_id": sid, "state": state.InteractionPending}) // interactions.go
 	add(gate(GateWorkflows), "workflow.list", bySession)                                                                             // workflows.go
-	add(gate(daemonlink.GateMods), "mods.list", bySession)                                                                           // mods_state.go
 	add(gate(daemonlink.GateArtifactPages), "page.list", bySession)                                                                  // cmd_artifacts.go
 	add(gate(daemonlink.GateProcesses), "process.list", bySession)                                                                   // cmd_tasks.go seedBackground
 	add(gate(daemonlink.GateMonitors), "monitor.list", bySession)
