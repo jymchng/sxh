@@ -49,9 +49,9 @@ func TestRewindRestoresAndPutsPromptBack(t *testing.T) {
 	f.key("enter")
 	f.mustContain("Restore to the point before you sent this message:", "│ fix the parser",
 		"1. Restore code and conversation", "2. Restore conversation", "3. Restore code",
-		"4. Summarize from here: add context (optional)", "5. Summarize up to here: add context (optional)", "6. Never mind",
+		"4. Summarize from here\n", "5. Summarize up to here\n", "6. Never mind",
 		"The conversation goes back to before this message.", "The code will be restored in parse.go.",
-		"Restored files go back whole, losing later changes by anyone.", "esc to go back")
+		"Restored files go back whole, losing later changes by anyone.", "enter to confirm · esc to go back")
 	f.key("down")
 	f.key("down")
 	f.mustContain("The conversation will be unchanged.")
@@ -271,4 +271,24 @@ func TestRewindRestoreCounts(t *testing.T) {
 	f.key("up")
 	f.key("enter") // write a calculator
 	f.mustContain("The code will be restored +40 -3 in calc.go and 2 other files.")
+}
+
+// Claude Code 2.1.351 (live, captures cc-2.1.351/tui/rewind-backup-failed-menu):
+// a file whose backup failed when it was changed is named under the
+// options, and the list says "Code changes unknown".
+func TestRewindNoBackupWarning(t *testing.T) {
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		l.Respond("session.checkpoints", map[string]any{"checkpoints": []map[string]any{{
+			"turn_id": "t1", "input": "please edit", "input_preview": "please edit", "has_prompt": true, "status": "COMPLETED",
+			"files_changed": []string{"a.txt"}, "unrestorable": []string{"a.txt"},
+			"restore": map[string]any{"files": []string{}, "unrestorable": 1},
+		}}})
+	}, "session_rewind", "file_snapshots", "compaction")
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	f.command("/rewind")
+	f.mustContain("please edit", "Code changes unknown")
+	f.mustNotContain("side effect")
+	f.key("enter")
+	f.mustContain("The code will be unchanged.", "⚠ a.txt won't be changed: no backup from then.")
+	f.mustNotContain("commands ran")
 }
