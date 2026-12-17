@@ -1,4 +1,4 @@
-package application_test
+package sqlguard
 
 import (
 	"context"
@@ -18,7 +18,9 @@ import (
 // hooks of every earlier one, closed or not, at every model call: each
 // read its session row outside any session state, which made
 // TestSQLCountGuard count 1-2 extra session rows per tool call once other
-// tests of its package had started daemons (PERF-GUARD-02).
+// tests of its package had started daemons (PERF-GUARD-02). (Here, not
+// in internal/application: importing daemontest there would load every
+// registered area into that package's own tests.)
 func TestMonitorHooksBelongToTheirDaemon(t *testing.T) {
 	ctx := context.Background()
 	var first, second atomic.Int64

@@ -7150,7 +7150,7 @@
     "impl": "internal/application/sqlguard",
     "notes": "",
     "status": "done",
-    "tests": "internal/application/sqlguard: TestSQLCountGuard; internal/application: TestMonitorHooksBelongToTheirDaemon"
+    "tests": "internal/application/sqlguard: TestSQLCountGuard; internal/application/sqlguard: TestMonitorHooksBelongToTheirDaemon"
   },
   "PERF-GUARD-03": {
     "impl": "internal/testutil/rpccount",
