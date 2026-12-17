@@ -18,6 +18,8 @@ var sxhAdditions = map[string]bool{
 	// Claude Code's usage "respawn <id>|--all" reads --all as a word;
 	// sxh declares it as the option it is.
 	"sxh respawn --all": true,
+	// Claude Code 2.1.347's hidden option (D347-05); the record is 2.1.341's.
+	"sxh auth login --organization-gateway": true,
 }
 
 // sxhCommands are sxh's own commands (with their subcommands). "config"
