@@ -224,7 +224,11 @@ func (s *SecretTool) Get(ctx context.Context, provider string) (string, bool, er
 // Set implements Backend: secret-tool store reads the secret from its
 // standard input.
 func (s *SecretTool) Set(ctx context.Context, provider, key string) error {
-	args := append([]string{"store", "--label", "sxh API key (" + provider + ")"}, s.attrs(provider)...)
+	label := "sxh API key (" + provider + ")"
+	if provider == pluginSecretsItem {
+		label = "sxh plugin secrets"
+	}
+	args := append([]string{"store", "--label", label}, s.attrs(provider)...)
 	_, errOut, code, err := s.tool(ctx, args, key)
 	switch {
 	case err != nil:
@@ -349,6 +353,10 @@ func (f *File) Get(_ context.Context, provider string) (string, bool, error) {
 	if err != nil {
 		return "", false, err
 	}
+	if provider == pluginSecretsItem {
+		raw := doc.Extra[filePluginSecrets]
+		return string(raw), len(raw) > 0, nil
+	}
 	k, ok := doc.APIKeys[provider]
 	return k, ok && k != "", nil
 }
@@ -360,6 +368,16 @@ func (f *File) Set(_ context.Context, provider, key string) error {
 	doc, err := f.read()
 	if err != nil {
 		return err
+	}
+	if provider == pluginSecretsItem {
+		if !json.Valid([]byte(key)) {
+			return errors.New("credentials file: plugin secrets are not JSON")
+		}
+		if doc.Extra == nil {
+			doc.Extra = map[string]json.RawMessage{}
+		}
+		doc.Extra[filePluginSecrets] = json.RawMessage(key)
+		return f.write(doc)
 	}
 	if doc.APIKeys == nil {
 		doc.APIKeys = map[string]string{}
@@ -375,6 +393,13 @@ func (f *File) Delete(_ context.Context, provider string) (bool, error) {
 	doc, err := f.read()
 	if err != nil {
 		return false, err
+	}
+	if provider == pluginSecretsItem {
+		if _, ok := doc.Extra[filePluginSecrets]; !ok {
+			return false, nil
+		}
+		delete(doc.Extra, filePluginSecrets)
+		return true, f.write(doc)
 	}
 	if _, ok := doc.APIKeys[provider]; !ok {
 		return false, nil

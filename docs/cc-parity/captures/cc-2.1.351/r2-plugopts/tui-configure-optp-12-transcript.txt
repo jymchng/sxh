@@ -1,0 +1,8 @@
+❯ /plugin
+  ⎿  Saved plugin options
+❯ /reload-plugins
+  ⎿  Reloaded: 2 plugins · 0 skills · 6 agents · 0 hooks · 4 plugin MCP servers · 0 plugin LSP servers
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

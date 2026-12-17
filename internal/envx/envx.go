@@ -250,6 +250,7 @@ var Aliases = []Alias{
 	{"SXH_PROJECT_DIR_NAME", "CLAUDE_CODE_PROJECT_DIR_NAME", Read, "folder name of the session's project under projects/ (transcripts, side files, memory) in place of the name made from its path; 1-64 letters, digits, _ or -; read from the session's environment, and only when SXH_CONFIG_DIR or CLAUDE_CONFIG_DIR is set there, as Claude Code"},
 	{"SXH_PROJECT_DIR", "CLAUDE_PROJECT_DIR", Set, "workspace root, in hook, stdio MCP server, statusLine and monitor environments (not in shell commands)"},
 	{"SXH_PLUGIN_ROOT", "CLAUDE_PLUGIN_ROOT", Set, "plugin directory, in plugin hook and monitor environments and ${...} substitution"},
+	{"SXH_PLUGIN_OPTION_<KEY>", "CLAUDE_PLUGIN_OPTION_<KEY>", Set, "a plugin's saved userConfig option KEY (upper case), in its hooks' environment"},
 	{"SXH_PLUGIN_DATA", "CLAUDE_PLUGIN_DATA", Set, "a plugin's data directory (<user dir>/plugins/data/<id>), in ${...} substitution of its skills and commands"},
 	{"SXH_SKILL_DIR", "CLAUDE_SKILL_DIR", Set, "the directory of a skill, in ${...} substitution of its text"},
 	{"SXH_ENV_FILE", "CLAUDE_ENV_FILE", Set, "file a SessionStart hook writes export statements to; the session's later shell commands run with what it exports"},

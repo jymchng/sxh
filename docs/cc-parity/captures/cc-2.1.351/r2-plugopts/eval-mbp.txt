@@ -1,0 +1,13 @@
+Ablation: defaulting to with-without — a plugin resolved from this path, so each case also runs a no-plugin baseline arm (2× runs) and reports Δ; graders marked with-only (including `tool_used: Skill`) become a plugin-fired indicator rather than part of the score. Pass --ablation none for the previous single-arm run and scoring.
+Plugin under test: "mbp" version "1.0.0" at "<scratch>/ev/mbp"
+Ablation: 2 arms × 1 case (2 runs)
+  hello: mocks: plugin mbp declares MCP servers through an MCPB bundle (./srv.mcpb); mocks can only shadow servers declared inline or in .mcp.json, and record mode cannot withhold a server it cannot enumerate — pass --allow-real-servers to run this plugin's real servers
+
+CASE   SCORE PASS% RUNS COST    NOTES
+hello  0.00  0%    1    $0.00   mocks: plugin mbp declares MCP servers through an MCPB bundle (./srv.mcpb); mocks can only shadow servers declared inline or in .mcp.json, and record mode cannot withhold a server it cannot enumerate — pass --allow-real-servers to run this plugin's real servers
+
+1 case(s) · 0s · $0.00
+
+Re-run with --keep-temp to preserve each run's sandbox (workspace + trace.jsonl) for debugging.
+Report: <scratch>/ev/mbp/evals/results/2026-12-17T18-09-30-411Z/report.html (kept local: this run appears to have been started by a Claude Code session rather than a person — add --publish-report to publish it, where publishing is available)
+exit=1

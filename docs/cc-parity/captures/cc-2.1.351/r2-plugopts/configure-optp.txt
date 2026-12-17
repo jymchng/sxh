@@ -1,0 +1,137 @@
+$ claude plugin configure optp@optm
+Options for optp (optp@optm):
+  > api_token — API token (required, sensitive, set)
+  > region — Region (required, set)
+  > level — Level (optional, not set)
+  > verbose — Verbose (optional, set)
+
+Set values with /plugin configure <plugin> in Claude Code, or pipe a JSON object to `claude plugin configure <plugin> --values-stdin`.
+exit=0
+$ claude plugin configure optp@optm --json
+{
+  "pluginId": "optp@optm",
+  "displayName": "optp",
+  "schema": {
+    "api_token": {
+      "type": "string",
+      "title": "API token",
+      "description": "The service token",
+      "required": true,
+      "sensitive": true
+    },
+    "region": {
+      "type": "string",
+      "title": "Region",
+      "description": "Service region",
+      "required": true
+    },
+    "level": {
+      "type": "number",
+      "title": "Level",
+      "description": "A number",
+      "default": 3,
+      "min": 1,
+      "max": 9
+    },
+    "verbose": {
+      "type": "boolean",
+      "title": "Verbose",
+      "description": "Talk more"
+    }
+  },
+  "inputs": {
+    "api_token": "",
+    "region": "us",
+    "level": "",
+    "verbose": "true"
+  },
+  "choices": {
+    "verbose": [
+      "true",
+      "false"
+    ]
+  },
+  "configured": [
+    "api_token",
+    "region",
+    "verbose"
+  ],
+  "unconfigured": [
+    "level"
+  ]
+}
+exit=0
+$ claude plugin configure optp
+No installed plugin has the id "optp". Use its full id (name@marketplace), as `claude plugin list` shows it.
+exit=1
+$ echo {"level":"5"} | claude plugin configure optp@optm --values-stdin
+Configuration saved. Restart Claude Code to apply it.
+exit=0
+$ (same again)
+Configuration saved. Restart Claude Code to apply it.
+exit=0
+$ echo {"level":5} | ... --values-stdin
+The input on stdin isn't a JSON object of strings. Example: claude plugin configure <plugin> --values-stdin < values.json
+exit=1
+$ echo {"zzz":"1"} | ... --values-stdin
+Failed to save configuration: This plugin has no option "zzz". Known options: api_token, region, level, verbose.
+exit=1
+$ echo {"api_token":"sekret2","region":""} | ... --values-stdin
+Failed to save configuration: Region is required but not provided
+exit=1
+$ echo "" | ... --values-stdin
+The input on stdin isn't a JSON object of strings. Example: claude plugin configure <plugin> --values-stdin < values.json
+exit=1
+$ claude plugin configure optp@optm --json
+{
+  "pluginId": "optp@optm",
+  "displayName": "optp",
+  "schema": {
+    "api_token": {
+      "type": "string",
+      "title": "API token",
+      "description": "The service token",
+      "required": true,
+      "sensitive": true
+    },
+    "region": {
+      "type": "string",
+      "title": "Region",
+      "description": "Service region",
+      "required": true
+    },
+    "level": {
+      "type": "number",
+      "title": "Level",
+      "description": "A number",
+      "default": 3,
+      "min": 1,
+      "max": 9
+    },
+    "verbose": {
+      "type": "boolean",
+      "title": "Verbose",
+      "description": "Talk more"
+    }
+  },
+  "inputs": {
+    "api_token": "",
+    "region": "us",
+    "level": "5",
+    "verbose": "true"
+  },
+  "choices": {
+    "verbose": [
+      "true",
+      "false"
+    ]
+  },
+  "configured": [
+    "api_token",
+    "region",
+    "level",
+    "verbose"
+  ],
+  "unconfigured": []
+}
+exit=0

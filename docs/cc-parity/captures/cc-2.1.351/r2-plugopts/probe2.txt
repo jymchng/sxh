@@ -1,0 +1,47 @@
+$ claude plugin install optp@optm   (stdout only; stderr to err file)
+Installing plugin "optp@optm"...√ Successfully installed plugin: optp@optm (scope: user)
+4 userConfig options not yet set (2 required) — run /plugin configure optp@optm in Claude Code, or pass --config KEY=VALUE.
+exit=0
+stderr:
+$ claude plugin install optp@optm --config bogus=1
+Installing plugin "optp@optm"...√ Plugin "optp@optm" is already installed (scope: user) — it loads in place from <scratch>/mk/plugins/optp, so edits there take effect at the next session start or /reload-plugins
+‼ Installed, but --config not applied: --config key "bogus" isn't declared in this plugin's userConfig. Known keys: api_token, region, level, verbose.
+exit=0
+stderr:
+$ claude plugin install plain@optm --config a=1
+Installing plugin "plain@optm"...√ Successfully installed plugin: plain@optm (scope: user)
+‼ Installed, but --config not applied: --config was given but plugin "plain@optm" declares no userConfig options.
+exit=0
+stderr:
+$ claude plugin install mbp@optm
+Installing plugin "mbp@optm"...√ Successfully installed plugin: mbp@optm (scope: user)
+MCP server "bunsrv" needs configuration before it can start: set bunsrv.greeting, bunsrv.secret with --config KEY=VALUE, or in Claude Code run /plugin, select "mbp" in the Installed tab, and choose Configure.
+exit=0
+stderr:
+$ claude plugin install optp@optm --config region=us   (already installed)
+Installing plugin "optp@optm"...√ Plugin "optp@optm" is already installed (scope: user) — it loads in place from <scratch>/mk/plugins/optp, so edits there take effect at the next session start or /reload-plugins
+3 userConfig options not yet set (1 required) — run /plugin configure optp@optm in Claude Code, or pass --config KEY=VALUE.
+exit=0
+$ claude plugin install optp@optm --config verbose=true   (merge?)
+Installing plugin "optp@optm"...√ Plugin "optp@optm" is already installed (scope: user) — it loads in place from <scratch>/mk/plugins/optp, so edits there take effect at the next session start or /reload-plugins
+2 userConfig options not yet set (1 required) — run /plugin configure optp@optm in Claude Code, or pass --config KEY=VALUE.
+exit=0
+pluginConfigs: {'optp@optm': {'options': {'region': 'us', 'verbose': True}}}
+$ claude plugin configure plain@optm
+plain (plain@optm) has no options to set.
+exit=0
+$ echo {} | claude plugin configure optp@optm --values-stdin
+No configuration changes.
+exit=0
+$ echo {"verbose":"maybe"} | claude plugin configure optp@optm --values-stdin
+Failed to save configuration: Verbose must be true or false (or 1/0, yes/no, on/off).
+exit=1
+$ echo {"level":"x"} | claude plugin configure optp@optm --values-stdin
+Failed to save configuration: Level: It takes a number between 1 and 9.
+exit=1
+$ echo {"region":"a\nb"} | claude plugin configure optp@optm --values-stdin
+Failed to save configuration: Region must be a single line.
+exit=1
+$ claude plugin configure optp@optm --values-stdin </dev/null
+The input on stdin isn't a JSON object of strings. Example: claude plugin configure <plugin> --values-stdin < values.json
+exit=1

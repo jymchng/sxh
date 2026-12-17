@@ -87,6 +87,9 @@ func ValidProvider(name string) error {
 // ServiceName is the Keychain and secret-service item of provider.
 func ServiceName(provider string) string {
 	s := "sxh-api-key-" + provider
+	if provider == pluginSecretsItem {
+		s = "sxh-plugin-secrets"
+	}
 	if sxhhome.Overridden() {
 		h := sha256.Sum256([]byte(sxhhome.Dir()))
 		s += "-" + hex.EncodeToString(h[:])[:8]
@@ -213,6 +216,11 @@ func (s *Store) Set(ctx context.Context, provider, key, host string) (backend, w
 	if key, err = CleanKey(key); err != nil {
 		return "", "", err
 	}
+	return s.set(ctx, provider, key, host)
+}
+
+// set is Set without the checks of the provider name and key.
+func (s *Store) set(ctx context.Context, provider, key, host string) (backend, warning string, err error) {
 	perr := s.Primary.Set(ctx, provider, key)
 	if perr == nil {
 		if s.File != nil {

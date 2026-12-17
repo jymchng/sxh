@@ -1,0 +1,44 @@
+# Plugin options in hooks, skills, agents, monitors (Claude Code 2.1.351, scratch HOME, stub provider)
+
+Settings: pluginConfigs["optp@optm"].options = {"region":"eu","verbose":true}; secret api_token=tok1; level (default 3) not saved.
+
+## hooks/hooks.json (UserPromptSubmit)
+
+1. shell form: `echo shellform region=${user_config.region} >> hooklog.txt`
+2. exec form: `{"command":"sh","args":["-c","echo execform region=$1 tok=$2 >> hooklog.txt","x","${user_config.region}","${user_config.api_token}"]}`
+3. `env | grep CLAUDE_PLUGIN_OPTION | sort >> hooklog.txt`
+
+### hooklog.txt
+
+execform region=eu tok=tok1
+CLAUDE_PLUGIN_OPTION_API_TOKEN=tok1
+CLAUDE_PLUGIN_OPTION_REGION=eu
+CLAUDE_PLUGIN_OPTION_VERBOSE=true
+
+(no CLAUDE_PLUGIN_OPTION_LEVEL: defaults are not exported)
+
+### debug log (shell form)
+
+[ERROR] Hook failed to run (UserPromptSubmit): Hook from plugin optp@optm references ${user_config.*} in a shell-form command. The substituted value would be re-parsed by the shell. Use exec form instead — {"command": "<executable>", "args": ["${user_config.KEY}", ...]} — or read $CLAUDE_PLUGIN_OPTION_<KEY> from the hook's environment. Command: echo shellform region=${user_config.region} >> <scratch>/hooklog.txt
+[ERROR] "Hook UserPromptSubmit (UserPromptSubmit) error: status code 1\nstderr:\nFailed to run: Hook from plugin optp@optm references ${user_config.*} in a shell-form command. The substituted value would be re-parsed by the shell. Use exec form instead — {\"command\": \"<executable>\", \"args\": [\"${user_config.KEY}\", ...]} — or read $CLAUDE_PLUGIN_OPTION_<KEY> from the hook's environment. Command: echo shellform region=${user_config.region} >> <scratch>/hooklog.txt"
+
+### exec form naming level (default only) and nope
+
+[ERROR] Hook failed to run (UserPromptSubmit): Plugin option "level" isn't set. Open /plugin manage to configure it, or check that the plugin's userConfig schema declares "level".
+[ERROR] "Hook UserPromptSubmit (UserPromptSubmit) error: status code 1\nstderr:\nFailed to run: Plugin option \"level\" isn't set. Open /plugin manage to configure it, or check that the plugin's userConfig schema declares \"level\"."
+
+## skills/show/SKILL.md body as the model got it (/optp:show)
+
+`SKILLBODY region=${user_config.region} level=${user_config.level} verbose=${user_config.verbose} tok=${user_config.api_token} nope=${user_config.nope}` →
+
+SKILLBODY region=eu level=3 verbose=true tok=[sensitive option 'api_token' not available in skill content] nope=${user_config.nope}
+
+## agents/optagent.md body (--agent optp:optagent)
+
+AGENTBODY region=eu tok=[sensitive option 'api_token' not available in skill content]
+
+## monitors/monitors.json `{"name":"regmon","command":"echo region ${user_config.region}; sleep 1"}` (interactive session)
+
+[ERROR] plugin optp: failed to resolve monitor "regmon": TelemetrySafeError: Monitor "regmon" from plugin optp references ${user_config.*} in its command. The substituted value would be passed to a shell. Monitor commands cannot safely reference ${user_config.*}; have the monitor script read the value from a config file or prompt instead.
+
+## MCP server `lv` with env LV=${user_config.level} (default 3, not saved): `claude mcp list` → `plugin:optp:lv: … √ Connected` (defaults apply to MCP servers)

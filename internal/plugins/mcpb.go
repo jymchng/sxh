@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/mcp"
 	"github.com/sxh-io/sxh/internal/sxhhome"
@@ -259,25 +260,110 @@ func unpackMCPB(root, dest string, data []byte) error {
 // BundleProblem is a bundle server left out of a plugin's set.
 type BundleProblem struct{ Path, Message string }
 
-// ResolveBundles is a plugin's MCP servers with each MCPB server's
-// definition generated from the saved option values (settings
-// pluginConfigs, as Claude Code 2.1.351 keeps them); a bundle whose
-// required option has no value is left out with a problem.
+// ResolveBundles is a plugin's MCP servers with the saved option values
+// filled in (settings pluginConfigs and the plugin secrets, as Claude
+// Code 2.1.351 keeps them): each MCPB server's definition is generated
+// from its user_config values, and ${user_config.KEY} in another server
+// is replaced by the plugin's userConfig value. An MCPB server whose
+// required option has no value, or a server that names an option
+// without one, is left out with a problem.
 func ResolveBundles(p *Plugin, pluginConfigs map[string]any) ([]mcp.ServerConfig, []BundleProblem) {
+	return ResolveServers(p, pluginConfigs, nil)
+}
+
+// ResolveServers is ResolveBundles with the plugin secrets given (nil:
+// StoredSecrets, read only when a server needs them).
+func ResolveServers(p *Plugin, pluginConfigs map[string]any, secrets map[string]map[string]string) ([]mcp.ServerConfig, []BundleProblem) {
 	out := make([]mcp.ServerConfig, 0, len(p.MCPServers))
 	var probs []BundleProblem
+	sec := func() map[string]map[string]string {
+		if secrets == nil {
+			secrets = StoredSecrets()
+		}
+		return secrets
+	}
+	var own map[string]any
 	for _, s := range p.MCPServers {
 		if s.Bundle != nil {
-			srv, missing := s.Bundle.Config(BundleOptions(pluginConfigs, p, s.Bundle.Server))
+			values := BundleOptions(pluginConfigs, p, s.Bundle.Server)
+			if hasSensitive(s.Bundle) {
+				merged := map[string]any{}
+				for k, v := range values {
+					merged[k] = v
+				}
+				for k, v := range sec()[ServerSecretsKey(OptionID(p), s.Bundle.Server)] {
+					merged[k] = v
+				}
+				values = merged
+			}
+			srv, missing := s.Bundle.Config(values)
 			if len(missing) > 0 {
 				probs = append(probs, BundleProblem{s.Source, fmt.Sprintf("MCPB %s requires user configuration; MCP server %q not started. Configure via: /plugin → Installed → %s → Configure", s.Bundle.Source, s.Bundle.Server, p.Name)})
 				continue
 			}
 			s.MCPServer, s.Unexpanded = srv, srv
+		} else if usesUserConfig(s.MCPServer) {
+			if own == nil {
+				own = SavedOptions(p, pluginConfigs, sec())
+			}
+			unset := map[string]bool{}
+			s.MCPServer = substServer(s.MCPServer, own, unset)
+			if len(unset) > 0 {
+				probs = append(probs, BundleProblem{s.Source, UnsetOptionMessage(firstUnset(PluginOptionSchema(p), unset))})
+				continue
+			}
+			kept := s.Missing[:0:0]
+			for _, m := range s.Missing {
+				if !strings.HasPrefix(m, "user_config.") {
+					kept = append(kept, m)
+				}
+			}
+			s.Missing = kept
 		}
 		out = append(out, s)
 	}
 	return out, probs
+}
+
+func hasSensitive(b *mcp.Bundle) bool {
+	for _, f := range b.Fields {
+		if f.Sensitive {
+			return true
+		}
+	}
+	return false
+}
+
+// usesUserConfig reports a ${user_config.KEY} reference in a server's
+// command, args, env, url, headers or cwd.
+func usesUserConfig(s config.MCPServer) bool {
+	b, _ := json.Marshal(s)
+	return userConfigRefRE.Match(b)
+}
+
+// substServer replaces ${user_config.KEY} in a server's definition.
+func substServer(s config.MCPServer, values map[string]any, unset map[string]bool) config.MCPServer {
+	f := func(v string) string { return substUserConfig(v, values, unset) }
+	s.Command, s.URL, s.Cwd = f(s.Command), f(s.URL), f(s.Cwd)
+	if s.Args != nil {
+		args := make([]string, len(s.Args))
+		for i, a := range s.Args {
+			args[i] = f(a)
+		}
+		s.Args = args
+	}
+	sub := func(m map[string]string) map[string]string {
+		if m == nil {
+			return nil
+		}
+		out := make(map[string]string, len(m))
+		for k, v := range m {
+			out[k] = f(v)
+		}
+		return out
+	}
+	s.Env, s.Headers = sub(s.Env), sub(s.Headers)
+	return s
 }
 
 // BundleOptions are the saved option values of a plugin's MCPB server:

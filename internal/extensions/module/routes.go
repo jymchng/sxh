@@ -44,6 +44,10 @@ var Features = []string{
 	// components (plugin_skills, plugin_hooks, plugin_mcp_servers,
 	// plugin_lsp_servers, plugin_errors) for /reload-plugins.
 	"reload_plugin_counts", "hooks_state", "plugin_uninstall",
+	// plugin_options: plugin.options.get/set (a plugin's userConfig and
+	// its MCPB servers' user_config, saved as Claude Code 2.1.351 does)
+	// and PluginInfo.options / option_servers.
+	"plugin_options",
 	// reload_cache_gate: extensions.reload takes hold_on_cache_impact
 	// and force, and answers held, cache_impact and warning (the
 	// prompt-cache gate of /reload-plugins).
@@ -452,6 +456,21 @@ func routes(s *server.Server) []server.RouteSpec {
 			Scope     string `json:"scope"`
 		}) (any, error) {
 			return m.PluginUninstall(ctx, p.SessionID, p.Name, p.Scope)
+		})},
+		{Method: methods.PluginOptionsGet, Transport: adm, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
+			SessionID string `json:"session_id"`
+			Plugin    string `json:"plugin"`
+			Server    string `json:"server"`
+		}) (any, error) {
+			return m.PluginOptionsGet(ctx, p.SessionID, p.Plugin, p.Server)
+		})},
+		{Method: methods.PluginOptionsSet, Transport: adm, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
+			SessionID string             `json:"session_id"`
+			Plugin    string             `json:"plugin"`
+			Server    string             `json:"server"`
+			Values    map[string]*string `json:"values"`
+		}) (any, error) {
+			return m.PluginOptionsSet(ctx, p.SessionID, p.Plugin, p.Server, p.Values)
 		})},
 		{Method: methods.PluginInstall, Transport: adm, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
 			SessionID string `json:"session_id"`

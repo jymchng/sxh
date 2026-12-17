@@ -1,0 +1,40 @@
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;248mv2.1.351[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;248mOpus 5.5 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m<scratch>/proj[39m
+
+[38;5;174m▎[39m [1mAuto mode is now Claude Code's default permission mode.[0m
+[38;5;174m▎[39m [38;5;248mAuto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and [39m
+[38;5;174m▎[39m [38;5;248mprompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.[39m
+[38;5;174m▎[39m [38;5;248m]8;id=awvmy8;https://code.claude.com/docs/en/permission-modes\https://code.claude.com/docs/en/permission-modes[39m]8;;\
+
+[38;5;248m[48;5;236m❯[39m [38;5;231m/plugin[39m
+[38;5;248m[49m  ⎿  [39mSaved plugin options
+
+[38;5;248m[48;5;236m❯[39m [38;5;231m/reload-plugins[39m
+[38;5;248m[49m  ⎿  [39mReloaded: 2 plugins · 0 skills · 6 agents · 0 hooks · 4 plugin MCP servers · 0 plugin LSP servers
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mPlugins[0m  Discover  [1;7m Installed [0m  Built-in   Marketplaces   Errors
+
+  [1mmbp[0m
+
+  [1mStatus:[0m       on · last used today
+  [1mMarketplace:[0m  optm
+  [1mScope:[0m        user
+  [1mVersion:[0m      1.0.0
+
+  mcpb probe
+
+  [1mInstalled components:[0m
+  ● [38;5;248mMCP servers: bunsrv[39m
+
+    Disable plugin
+    Add to favorites
+    Mark for update
+  [38;5;153m❯[39m [38;5;153mConfigure[39m
+    Update now
+    Uninstall
+    Back to plugin list
+
+  [38;5;248m↑/↓ to navigate · ←/→ to switch · enter to select · esc to go back[39m

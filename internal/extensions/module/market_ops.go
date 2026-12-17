@@ -29,7 +29,7 @@ func (m *Module) marketFor(workspace string, trusted bool) *market.Market {
 	if trusted {
 		project = workspace
 	}
-	return &market.Market{Dir: plugins.UserPluginsDir(m.userDir), Settings: market.NewFileSettings(project), Project: project}
+	return &market.Market{Dir: plugins.UserPluginsDir(m.userDir), Settings: market.NewFileSettings(project), Project: project, Secrets: plugins.DefaultSecrets()}
 }
 
 // PluginRootSettings is the settings.json one enabled plugin ships at
@@ -319,7 +319,7 @@ func (m *Module) marketUninstall(ctx context.Context, sessionID, id, scope strin
 			}
 		}
 	}
-	pid, dataLeft, err := mk.UninstallReport(id, scope, false)
+	pid, dataLeft, optionsLeft, err := mk.UninstallLeft(id, scope, false)
 	if err != nil {
 		return dto.PluginUninstallResult{}, marketErr(err)
 	}
@@ -327,6 +327,9 @@ func (m *Module) marketUninstall(ctx context.Context, sessionID, id, scope strin
 	res := dto.PluginUninstallResult{Name: pid, Scope: scope, Dir: dir, DataLeft: dataLeft}
 	if dataLeft != "" {
 		res.Warning = market.DataLeftMessage(dataLeft)
+	}
+	if optionsLeft {
+		res.Warning = strings.TrimSpace(res.Warning + " " + market.OptionsLeftMessage)
 	}
 	return res, nil
 }

@@ -121,14 +121,14 @@ the epilog "If the terminal is left in a bad state", not a command.
 | `claude mcp reset-project-choices` | `sxh mcp reset-project-choices` | same |  |
 | `claude mcp serve` | `sxh mcp serve` | same |  |
 | `claude plugin` | `sxh plugin` | fixed | commander tree with every 2.1.339 subcommand (see below) |
-| `claude plugin configure` | `sxh plugin configure` | differs | sxh plugins declare no userConfig options: "<id> has no options to set." |
+| `claude plugin configure` | `sxh plugin configure` | fixed | lists the plugin's userConfig options (`--json` as Claude Code's), `--values-stdin` saves a JSON object of strings (captures cc-2.1.351/r2-plugopts) |
 | `claude plugin details` | `sxh plugin details` | same |  |
 | `claude plugin disable` | `sxh plugin disable` | same |  |
 | `claude plugin enable` | `sxh plugin enable` | same |  |
 | `claude plugin eval` | `sxh plugin eval` | differs | --verbose, --no-publish and --publish-report: reports are never published |
 | `claude plugin eval init` | `sxh plugin eval init` | fixed | 2.1.339's message without a terminal |
 | `claude plugin init` | `sxh plugin init` | same |  |
-| `claude plugin install` | `sxh plugin install` | fixed | --marketplace adds the marketplace at user scope, then installs; --config is refused (no userConfig) |
+| `claude plugin install` | `sxh plugin install` | fixed | --marketplace adds the marketplace at user scope, then installs; --config KEY=VALUE (repeatable; `<server>.<key>` for an MCPB server's field) saves the plugin's options as Claude Code 2.1.351 does; a bad value only warns (`‼ Installed, but --config not applied: …`) |
 | `claude plugin list` | `sxh plugin list` | same | --data-size is accepted and ignored |
 | `claude plugin marketplace` | `sxh plugin marketplace` | same |  |
 | `claude plugin marketplace add` | `sxh plugin marketplace add` | same | --claudeai is refused (owner decision); --json lines carry no failureCode |
