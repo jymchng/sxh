@@ -3,16 +3,16 @@ package parity
 // Findings are the observations of the harness runs that the request
 // comparison does not express on its own (or that need a decision),
 // written by hand after the run of 2026-12-09 (Claude Code 2.1.339,
-// sxh 0.1.69) and checked again on the run of 2026-12-10 (Claude Code
-// 2.1.341).
+// sxh 0.1.69), checked again on the runs of 2026-12-10 (Claude Code
+// 2.1.341) and 2026-12-17 (Claude Code 2.1.351, sxh 0.1.98).
 const Findings = "\n## Findings that need the owner or a decision\n\n" +
 	"1. **The claude-code beta on api.anthropic.com.** In the proxy runs\n" +
-	"   (`plain/api`, `errors/credit-api`) Claude Code 2.1.341, with a plain\n" +
+	"   (`plain/api`, `errors/credit-api`) Claude Code 2.1.351, with a plain\n" +
 	"   `ANTHROPIC_API_KEY` and no login, sends `anthropic-beta:\n" +
 	"   claude-code-20250219,…` to api.anthropic.com itself, with\n" +
 	"   `x-app: cli`, `x-claude-code-session-id`, `x-claude-code-request-class:\n" +
 	"   main`, `metadata.user_id`, and a first system block\n" +
-	"   `x-anthropic-billing-header: cc_version=2.1.341.<build>;\n" +
+	"   `x-anthropic-billing-header: cc_version=2.1.351.<build>;\n" +
 	"   cc_entrypoint=sdk-cli;`. So the beta alone is not what Claude Code\n" +
 	"   avoids. sxh since v0.1.67 sends the beta only to other base URLs and\n" +
 	"   never sends the billing block, the identification headers or\n" +
@@ -22,7 +22,10 @@ const Findings = "\n## Findings that need the owner or a decision\n\n" +
 	"   refuses it without; sxh's current choice (no beta, no attribution) is\n" +
 	"   the safe one. Owner decision 2026-12-10, recorded in\n" +
 	"   differences-from-cc.md (known entries `b-claude-code-beta-api`,\n" +
-	"   `a-identity-headers`, `b-billing`).\n" +
+	"   `a-identity-headers`, `b-billing`). New in 2.1.351: to that host only,\n" +
+	"   Claude Code also sends `cyber-verification-status-2026-10-26`. sxh\n" +
+	"   does not; whether it should (it names a verification state of the\n" +
+	"   Anthropic account) is an owner question.\n" +
 	"2. **What Claude Code sends to Anthropic besides the model API.** Even\n" +
 	"   with `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` and only an API key,\n" +
 	"   Claude Code calls `api.anthropic.com/api/claude_code/settings` and\n" +
@@ -36,18 +39,15 @@ const Findings = "\n## Findings that need the owner or a decision\n\n" +
 	"   to Anthropic). Every request sxh made went to `/v1/messages`, which\n" +
 	"   Claude Code also calls with an API key; the harness has no claude.ai\n" +
 	"   login to compare the logged-in requests with.\n" +
-	"3. **The workspace trust is not read from `~/.sxh.json`.** Claude Code\n" +
-	"   skips its trust dialog when `projects[<dir>].hasTrustDialogAccepted`\n" +
-	"   is true in its global file; sxh keeps trust in sxh-daemon's database,\n" +
-	"   writes the flag to `~/.sxh.json` as a mirror and never reads it back,\n" +
-	"   so a seeded or copied global file still shows the dialog\n" +
-	"   (internal/homestore/sidefiles.go writes it; the trust module,\n" +
-	"   internal/server/routes_trust.go, does not read it). Class a.\n" +
-	"4. **sxh-daemon's 5 second start limit.** On the loaded machine one\n" +
-	"   interactive and one print run failed with \"sxh-daemon did not become\n" +
-	"   healthy within 5s\" (internal/tui/daemonlink/autostart.go:151); Claude Code has no\n" +
-	"   such failure. A longer limit, or waiting while the daemon's process is\n" +
-	"   alive, would avoid it. Class a.\n" +
+	"3. **Fixed since the 2026-12-10 report:** the workspace trust is read\n" +
+	"   from `projects[<dir>].hasTrustDialogAccepted` of `~/.sxh.json`\n" +
+	"   (internal/trust), and sxh-daemon's start waits longer while its\n" +
+	"   process is alive (internal/tui/daemonlink/autostart.go).\n" +
+	"4. **New in Claude Code 2.1.351, not followed yet** (class a, known\n" +
+	"   entries): the title request is sent twice in every interactive run\n" +
+	"   (`a-title-twice`); a new deferred tool, McpTaskCheck (MCP tasks,\n" +
+	"   `a-attribution`); the Bash paragraph of the auto-mode reminder\n" +
+	"   (`a-auto-mode-reminder`).\n" +
 	"5. **Claude Code facts the harness measured** (for the remaining\n" +
 	"   waves): default effort `medium` for the 5.5 models and `high` for\n" +
 	"   claude-sonnet-4-6 (max_tokens 32000); thinking `adaptive` always,\n" +
