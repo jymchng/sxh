@@ -1,0 +1,16 @@
+$ claude plugin uninstall optp@optm
+√ Successfully uninstalled plugin: optp (scope: user)
+exit=0
+pluginConfigs: {'mbp@optm': {'mcpServers': {'bunsrv': {'greeting': 'hi'}}}}
+credentials: {"pluginSecrets":{"mbp@optm/bunsrv":{"secret":"s3"}}}
+$ claude plugin install optp@optm --config verbose=false
+Installing plugin "optp@optm"...√ Successfully installed plugin: optp@optm (scope: user)
+3 userConfig options not yet set (2 required) — run /plugin configure optp@optm in Claude Code, or pass --config KEY=VALUE.
+exit=0
+pluginConfigs: {'mbp@optm': {'mcpServers': {'bunsrv': {'greeting': 'hi'}}}, 'optp@optm': {'options': {'verbose': False}}}
+$ claude plugin install optp@optm --config api_token=abc --config region=
+Installing plugin "optp@optm"...√ Plugin "optp@optm" is already installed (scope: user) — it loads in place from <scratch>/mk/plugins/optp, so edits there take effect at the next session start or /reload-plugins
+‼ Installed, but --config not applied: --config region: value is empty. Omit the flag to leave "region" unset.
+exit=0
+pluginConfigs: {'mbp@optm': {'mcpServers': {'bunsrv': {'greeting': 'hi'}}}, 'optp@optm': {'options': {'verbose': False}}}
+credentials: {"pluginSecrets":{"mbp@optm/bunsrv":{"secret":"s3"}}}

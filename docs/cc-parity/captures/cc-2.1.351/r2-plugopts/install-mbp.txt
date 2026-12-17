@@ -1,0 +1,25 @@
+$ claude plugin install mbp@optm --config greeting=hi
+Installing plugin "mbp@optm"...√ Successfully installed plugin: mbp@optm (scope: user)
+MCP server "bunsrv" needs configuration before it can start: set bunsrv.secret with --config KEY=VALUE, or in Claude Code run /plugin, select "mbp" in the Installed tab, and choose Configure.
+exit=0
+$ claude plugin install mbp@optm --config bunsrv.secret=s3 --config bunsrv.nope=1
+Installing plugin "mbp@optm"...√ Plugin "mbp@optm" is already installed (scope: user) — it loads in place from <scratch>/mk/plugins/mbp, so edits there take effect at the next session start or /reload-plugins
+‼ Installed, but --config not applied: --config key "bunsrv.nope" isn't declared in this plugin's userConfig or by its bundled MCP servers. Known keys: bunsrv.greeting, bunsrv.secret, bunsrv.opt.
+exit=0
+$ claude plugin install mbp@optm --config bunsrv.secret=s3
+Installing plugin "mbp@optm"...√ Plugin "mbp@optm" is already installed (scope: user) — it loads in place from <scratch>/mk/plugins/mbp, so edits there take effect at the next session start or /reload-plugins
+exit=0
+$ claude plugin configure mbp@optm
+mbp (mbp@optm) has no options to set.
+exit=0
+$ claude plugin configure mbp@optm --json
+{
+  "pluginId": "mbp@optm",
+  "displayName": "mbp",
+  "schema": {},
+  "inputs": {},
+  "choices": {},
+  "configured": [],
+  "unconfigured": []
+}
+exit=0
