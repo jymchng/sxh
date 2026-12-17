@@ -160,3 +160,41 @@ func TestRequestMetadataOfSubagents351(t *testing.T) {
 		t.Errorf("teammate metadata = %+v", mate)
 	}
 }
+
+// Claude Code 2.1.351 (parity harness bgbashtui and a probe with
+// --allowedTools Bash(sleep:*) --allowedTools Read, 2026-12-17): the
+// classifier context lists the command-line rules with source cliArg,
+// each written rule once, and leaves out the allow rules auto mode
+// ignores (a bare Bash rule).
+func TestClassifierContextCLIRules351(t *testing.T) {
+	app := newServicesWith(t, nil)
+	f := fakeOf(t, app)
+	f.SetSteps(fake.TextStep{Chunks: []string{"a"}})
+	ctx := context.Background()
+	ws := filepath.Join(t.TempDir(), "ws")
+	sess, err := app.SessionCreateWith(ctx, application.CreateOptions{Name: "auto", WorkspacePath: ws,
+		Config: map[string]string{"permission_mode": "auto", application.ConfigCLIPermissionRules: `{"allow":["Bash","Bash(sleep:*)","Read"]}`}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr, err := app.TurnSubmit(ctx, sess.ID, "hi", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitTurn(t, app, sess.ID, tr.ID)
+	reqs := f.Requests()
+	if len(reqs) == 0 || reqs[len(reqs)-1].Safeguards == nil {
+		t.Fatal("no safeguards")
+	}
+	var c struct {
+		Rules struct {
+			Allow json.RawMessage `json:"allow"`
+		} `json:"rules"`
+	}
+	if err := json.Unmarshal(reqs[len(reqs)-1].Safeguards, &c); err != nil {
+		t.Fatal(err)
+	}
+	if want := `[{"rule":"Bash(sleep:*)","source":"cliArg"},{"rule":"Read","source":"cliArg"}]`; string(c.Rules.Allow) != want {
+		t.Fatalf("rules.allow = %s, want %s", c.Rules.Allow, want)
+	}
+}

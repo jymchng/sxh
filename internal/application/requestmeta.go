@@ -306,15 +306,26 @@ func (m *requestMetaModule) classifierContext(ctx context.Context, sess *session
 		c.TrustedDirectories.Additional = append(c.TrustedDirectories.Additional, trustedDir{Path: clampPath(r), Resolved: spellings(r, clampPath), Source: "session"})
 	}
 	if rs, _, err := m.s.perms.RuleSetFor(ctx, m.s.db.SQL(), sess.ID, sess.WorkspacePath); err == nil {
+		seen := map[contextRule]bool{}
 		for _, r := range rs.All() {
 			// Rules that are not in effect, and the daemon's own
 			// default rules (by effect class, and "ask" for Bash: Claude
 			// Code's default behaviour, which it lists as no rule), are
-			// left out.
-			if r.NotInEffect || len(r.ToolEffects) > 0 || r.ToolPattern == "*" && r.Text == "" || isDefaultConfigRule(r) {
+			// left out. So are the allow rules auto mode ignores (a
+			// bare Bash or Agent rule, a wildcard on an interpreter):
+			// Claude Code 2.1.351 lists `--allowedTools Bash(sleep:*)`
+			// and not `--allowedTools Bash` (parity harness, 2026-12-17).
+			if r.NotInEffect || len(r.ToolEffects) > 0 || r.ToolPattern == "*" && r.Text == "" || isDefaultConfigRule(r) ||
+				permissions.OffInAutoMode(r, false) {
 				continue
 			}
 			item := contextRule{Rule: ruleText(r), Source: ruleSource(r)}
+			// One written rule can stand for several tools (Read):
+			// Claude Code lists it once.
+			if seen[item] {
+				continue
+			}
+			seen[item] = true
 			switch r.Effect {
 			case permissions.Allow:
 				if len(item.Rule) <= contextAllowRule && len(c.Rules.Allow) < contextAllowRules {
@@ -418,6 +429,8 @@ func ruleSource(r permissions.PolicyRule) string {
 		return "localSettings"
 	case "managed":
 		return "policySettings"
+	case permissions.CLIScope:
+		return "cliArg" // --allowedTools, --disallowedTools
 	}
 	switch r.Source {
 	case permissions.SourceSession:

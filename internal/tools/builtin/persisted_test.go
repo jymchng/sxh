@@ -53,10 +53,14 @@ func TestBackgroundTexts(t *testing.T) {
 	bg := &BackgroundProcess{ID: "prc_1", LogPath: "/d/prc_1.log"}
 	// Claude Code 2.1.337, interactive session (BG-33): the model is
 	// told to trust the notification and not to poll or sleep.
-	if got := backgroundStartText(bg); got != "Command running in background with ID: prc_1. Output is being written to: /d/prc_1.log. You will be notified when it completes \u2014 do not poll that file or sleep while waiting. Read the file only if the user asks for progress, or if you need a line it prints before you can go on, such as a server's ready line or port." {
+	if got := backgroundStartText(bg, false); got != "Command running in background with ID: prc_1. Output is being written to: /d/prc_1.log. You will be notified when it completes \u2014 do not poll that file or sleep while waiting. Read the file only if the user asks for progress, or if you need a line it prints before you can go on, such as a server's ready line or port." {
 		t.Fatal(got)
 	}
-	if got := backgroundStartText(&BackgroundProcess{ID: "prc_9"}); !strings.Contains(got, "You will be notified when it completes \u2014 do not poll it or sleep while waiting.") || strings.Contains(got, "To check interim output") {
+	// Claude Code 2.1.351 in -p (parity harness bgbash, 2026-12-17).
+	if got := backgroundStartText(bg, true); got != "Command running in background with ID: prc_1. Output is being written to: /d/prc_1.log. You will be notified when it completes. To check interim output, use Read on that file path." {
+		t.Fatal(got)
+	}
+	if got := backgroundStartText(&BackgroundProcess{ID: "prc_9"}, false); !strings.Contains(got, "You will be notified when it completes \u2014 do not poll it or sleep while waiting.") || strings.Contains(got, "To check interim output") {
 		t.Fatal(got)
 	}
 	if got := backgroundedText(bg, ""); got != "Command was manually backgrounded by user with ID: prc_1. Output is being written to: /d/prc_1.log." {
