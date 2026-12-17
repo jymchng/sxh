@@ -1,0 +1,27 @@
+# Claude Code 2.1.351 -p, offline (no flag service, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1), default model.
+# long2.pdf: 15 pages (pages 1-15 of a texgyre font manual), 3.2MB; short2.pdf: 2 pages, 69.6KB.
+# Read tool results (stub calls Read {file_path} without pages):
+--- tool_result
+  part text "PDF pages extracted: 10 page(s) from /home/dev-user1/r2b/ws2/long2.pdf (3.2MB). This PDF has 15 pages. These are pages 1-10. Use the pages parameter to read other pages (e.g., pages: \"11-15\")." 
+  part image "" image/jpeg
+  part image "" image/jpeg
+  part image "" image/jpeg
+  part image "" image/jpeg
+  part image "" image/jpeg
+  part image "" image/jpeg
+  part image "" image/jpeg
+  part image "" image/jpeg
+  part image "" image/jpeg
+  part image "" image/jpeg
+--- tool_result
+  part text "PDF file read: /home/dev-user1/r2b/ws2/short2.pdf (69.6KB)" 
+  part document "" application/pdf
+
+# @-mentions (-p "summarize @<file>"), first request, the attachment text:
+# short2.pdf (2 pages):
+<system-reminder>\nResult of calling the Read tool:\nPDF file: <ws>/short2.pdf (69.6KB). The content of this file is not shown here. Read the file to see it.\n</system-reminder>
+# (the same for a 1-page hand-made PDF, with --model claude-sonnet-4-5, and with DISABLE_TELEMETRY=1 instead of the nonessential-traffic switch)
+# long.pdf (15 pages), in the environment system message:
+PDF file: <ws>/long.pdf (15 pages, 5KB). This PDF is too large to read all at once. You MUST use the Read tool with the pages parameter to read specific page ranges (e.g., pages: "1-5"). Start by reading the first few pages to understand the structure, then read more as needed. Maximum 20 pages per request.
+# Interactive (tmux), `summarize @short2.pdf`: the transcript row is "⎿  Read short2.pdf (69.6KB)" (pdf-mention-interactive.ansi)
+# and the request carries the same "The content of this file is not shown here. Read the file to see it." text, no document block.

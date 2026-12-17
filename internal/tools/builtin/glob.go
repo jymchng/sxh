@@ -17,11 +17,12 @@ import (
 // Glob is Claude Code's Glob (2.1.336; docs/cc-parity/read-glob-notebook.md):
 // ripgrep's file list (rg --files --glob <pattern> --hidden --no-ignore,
 // symbolic links not followed) sorted by modification time, oldest
-// first (rg --sort=modified), at most 100 paths.
+// first (rg --sort=modified), at most 500 paths.
 
-// globMaxResults is the number of paths Glob returns (Claude
-// Code: 100).
-const globMaxResults = 100
+// globMaxResults is the number of paths Glob returns: Claude Code
+// 2.1.347 finds up to 500 files at once where no flag service sets the
+// limit (changelog; sxh has none), 100 before (D347-51).
+const globMaxResults = 500
 
 // searchFiles finds files by glob pattern.
 type searchFiles struct{ ws *workspace.Workspace }

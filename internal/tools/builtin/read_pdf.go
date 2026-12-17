@@ -105,7 +105,10 @@ func (r *reader) pdf() (tools.Result, error) {
 		return r.pdfPages(st.Size(), pr, 0)
 	}
 	if n, ok := pdfPageCount(r.ctx, r.abs); ok && n > pdfMaxPagesWhole {
-		return r.fail(fmt.Sprintf("This PDF has %d pages, which is too many to read at once. Use the pages parameter to read specific page ranges (e.g., pages: \"1-5\"). Maximum %d pages per request.", n, pdfMaxPagesPerRead))
+		// Claude Code 2.1.347 (D347-51; capture
+		// cc-2.1.351/r2-gaps-b/pdf-read-2.1.351.txt): a long PDF read
+		// without pages returns its first ten pages as pictures.
+		return r.pdfPages(st.Size(), pageRange{first: 1, last: pdfMaxPagesWhole}, n)
 	}
 	size := st.Size()
 	if size == 0 {

@@ -322,12 +322,19 @@ func tooLargeNote(abs string, size int64) string {
 }
 
 // pdfReferenceNote is Claude Code's pdf_reference attachment: the system
-// note for an @-mentioned PDF of more than ten pages (2.1.346, capture
-// cc-2.1.346/pdfref; the text for a model that takes PDF documents).
+// note for an @-mentioned PDF of more than ten pages (2.1.351, capture
+// cc-2.1.351/r2-gaps-b/pdf-read-2.1.351.txt: since a Read without pages
+// returns the first ten pages, the note no longer says it fails).
 func pdfReferenceNote(abs string, pages int, size int64) string {
 	return "PDF file: " + abs + " (" + strconv.Itoa(pages) + " pages, " + builtin.FormatFileSize(size) + "). " +
 		"This PDF is too large to read all at once. You MUST use the Read tool with the pages parameter to read specific page ranges (e.g., pages: \"1-5\"). " +
-		"Do NOT call Read without the pages parameter or it will fail. Start by reading the first few pages to understand the structure, then read more as needed. Maximum 20 pages per request."
+		"Start by reading the first few pages to understand the structure, then read more as needed. Maximum 20 pages per request."
+}
+
+// pdfNotShownNote is Claude Code 2.1.351's Read result for an
+// @-mentioned PDF it attaches no document for.
+func pdfNotShownNote(abs string, size int64) string {
+	return "PDF file: " + abs + " (" + builtin.FormatFileSize(size) + "). The content of this file is not shown here. Read the file to see it."
 }
 
 // displayPath is a path as the transcript rows show it: relative to the
@@ -413,6 +420,10 @@ func (s *Services) attachFile(ctx context.Context, ex *tools.Executor, sessionID
 				}
 			case "document":
 				media = true
+				// Claude Code 2.1.351 attaches no document for an
+				// @-mentioned PDF: the model is told to read it (D347-51,
+				// capture cc-2.1.351/r2-gaps-b/pdf-read-2.1.351.txt).
+				text = pdfNotShownNote(abs, size)
 			}
 		}
 	}

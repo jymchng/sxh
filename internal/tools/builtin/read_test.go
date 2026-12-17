@@ -233,7 +233,7 @@ func minimalPDF(pages int) []byte {
 }
 
 // TOOL-22: a PDF of up to 10 pages is a document block; a longer one
-// needs pages, which come as pictures.
+// comes as pictures: its first ten pages, or the pages asked for.
 func TestReadFilePDF(t *testing.T) {
 	ws, reg := testWorkspace(t)
 	root := ws.Root()
@@ -253,8 +253,11 @@ func TestReadFilePDF(t *testing.T) {
 	}
 	putFile(t, root, "long.pdf", minimalPDF(12))
 	res = run(t, reg, "Read", `{"path":"long.pdf"}`)
-	if !res.IsError || res.Output != `This PDF has 12 pages, which is too many to read at once. Use the pages parameter to read specific page ranges (e.g., pages: "1-5"). Maximum 20 pages per request.` {
-		t.Fatalf("long: %+v", res)
+	// Claude Code 2.1.347 (D347-51): its first ten pages, as pictures.
+	want := fmt.Sprintf(`PDF pages extracted: 10 page(s) from %s (%s). This PDF has 12 pages. These are pages 1-10. Use the pages parameter to read other pages (e.g., pages: "11-12").`,
+		filepath.Join(root, "long.pdf"), humanBytes(int64(len(minimalPDF(12)))))
+	if res.IsError || res.Output != want || len(res.Parts) != 11 || res.Parts[10].Type != tools.PartImage {
+		t.Fatalf("long: %q (%d parts)", res.Output, len(res.Parts))
 	}
 	res = run(t, reg, "Read", `{"path":"long.pdf","pages":"2-3"}`)
 	if res.IsError || len(res.Parts) != 3 || res.Parts[1].Type != tools.PartImage || res.Parts[1].MediaType != "image/jpeg" ||
@@ -342,12 +345,13 @@ func TestSearchFilesLikeGlob(t *testing.T) {
 			t.Errorf("%s:\n got %q\nwant %q", c.in, res.Output, c.out)
 		}
 	}
-	for i := 0; i < 105; i++ {
+	// Up to 500 paths (Claude Code 2.1.347 without a flag service).
+	for i := 0; i < 505; i++ {
 		putFile(t, root, fmt.Sprintf("many/f%03d.md", i), nil)
 	}
 	res := run(t, reg, "Glob", `{"pattern":"many/*.md"}`)
 	lines := strings.Split(res.Output, "\n")
-	if len(lines) != 101 || lines[100] != "(Showing 100 of 105 matching files; 5 more are not listed. Narrow the pattern or path to see the rest.)" {
+	if len(lines) != 501 || lines[500] != "(Showing 500 of 505 matching files; 5 more are not listed. Narrow the pattern or path to see the rest.)" {
 		t.Fatalf("truncated: %d %q", len(lines), lines[len(lines)-1])
 	}
 }
