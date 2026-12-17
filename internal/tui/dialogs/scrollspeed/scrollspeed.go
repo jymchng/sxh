@@ -58,8 +58,8 @@ type Dialog struct {
 	// sliderTop is the pane row of the slider's first row in the last
 	// View (-1: not drawn).
 	sliderTop int
-	set    bool
-	sent   bool
+	set       bool
+	sent      bool
 }
 
 // Snap is Claude Code's T: below 1 to a quarter, else to a whole line,

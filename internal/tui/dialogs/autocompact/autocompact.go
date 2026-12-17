@@ -58,13 +58,13 @@ type Done struct {
 
 // Dialog is the /autocompact dialog.
 type Dialog struct {
-	o       Options
-	slider  ccdlg.Slider
+	o      Options
+	slider ccdlg.Slider
 	// sliderTop is the pane row of the slider's first row in the last
 	// View (-1: not drawn); sliderRows its height.
 	sliderTop, sliderRows int
-	changed bool
-	sent    bool
+	changed               bool
+	sent                  bool
 }
 
 // New builds the dialog.
