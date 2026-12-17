@@ -521,6 +521,7 @@ func launch(o *options) int {
 		return background(ctx, link, caps, o, workspace, os.Stdout, os.Stderr)
 	}
 	if o.print {
+		restoreGlobalFromBackup(os.Stderr)
 		return headless(ctx, link, caps, o, workspace)
 	}
 	// A person sits at this client: the sessions it creates start in

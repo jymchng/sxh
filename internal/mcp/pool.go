@@ -859,6 +859,13 @@ func listTools(ctx context.Context, c *Client) (tools []Tool, left []LeftOutTool
 	for attempt := 0; ; attempt++ {
 		tools, err = c.ListTools(ctx)
 		var invalid *InvalidResultError
+		// A JSON-RPC error to tools/list leaves the server connected
+		// with no tools (Claude Code 2.1.351, live: "mcp list" shows
+		// "! Connected · tools fetch failed — <message>").
+		var rpcErr *RPCError
+		if errors.As(err, &rpcErr) {
+			return nil, nil, rpcErr.Message, append(logLines, [2]string{"error", "Failed to fetch tools: " + rpcErr.Message}), nil
+		}
 		if !errors.As(err, &invalid) {
 			if err != nil {
 				return nil, nil, "", logLines, err
