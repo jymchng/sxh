@@ -169,6 +169,13 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	// Every stop is bounded, in every phase (stopguard.go): from the
+	// signal on, or from the start of a stop for another reason below.
+	guard := newStopGuard(logger, cfg.ShutdownTimeout.D(), config.PIDPath(cfg.Socket.Path))
+	go func() {
+		<-ctx.Done()
+		guard.begin("signal")
+	}()
 
 	// The start has two phases (PERF-BOOT-11, application.Open and
 	// Start): Bind (lock, database, migrations, the modules' seams, then
@@ -313,6 +320,7 @@ func main() {
 	// always reported (the same message and exit status), after the
 	// held requests were answered with it and the sockets closed.
 	startFailed := func(err error) {
+		guard.begin("failed start")
 		why := err.Error()
 		srv.ReadyFailed(why)
 		shCtx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout.D())
@@ -348,6 +356,7 @@ func main() {
 	// close. runtime.shutdown and `sxh daemon stop` are requests the
 	// Ready phase holds: they stop the daemon once it is done.
 	stoppedStarting := func() {
+		guard.begin("signal")
 		logger.Info("shutting down", "reason", "signal")
 		app.Shutdown()
 		srv.StoppedStarting()
@@ -402,14 +411,17 @@ func main() {
 
 	// Stop on SIGINT/SIGTERM or on runtime.shutdown (B17: the RPC used to
 	// only flag the daemon, which then kept running).
+	// The stop is bounded (guard) from before its first log line.
 wait:
 	for {
 		var req restartRequest
 		select {
 		case <-ctx.Done():
+			guard.begin("signal")
 			logger.Info("shutting down", "reason", "signal")
 			break wait
 		case <-app.ShutdownRequested():
+			guard.begin("runtime.shutdown")
 			logger.Info("shutting down", "reason", "runtime.shutdown")
 			break wait
 		case <-hup:
@@ -423,6 +435,7 @@ wait:
 			continue
 		}
 		handedOver = true
+		guard.begin("restart")
 		// Running turns are suspended for the successor, which resumes
 		// them, and background shells are left running for it to adopt
 		// (ARCH-18, ARCH-19).

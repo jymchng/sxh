@@ -24,14 +24,32 @@ import (
 // (a stop); the variable names the file created once Recover is entered.
 const readyGateEnv = "SXH_TEST_READY_GATE"
 
+// stuckCloseEnv makes this test binary run as sxh-daemon with a module
+// whose Close never returns, whatever its deadline (a stop that hangs).
+const stuckCloseEnv = "SXH_TEST_STUCK_CLOSE"
+
 func TestMain(m *testing.M) {
-	if entered := os.Getenv(readyGateEnv); entered != "" {
-		application.RegisterModule("test_ready_gate", func() application.Module { return &readyGateModule{entered: entered} })
+	entered, stuck := os.Getenv(readyGateEnv), os.Getenv(stuckCloseEnv) != ""
+	if entered != "" || stuck {
+		if entered != "" {
+			application.RegisterModule("test_ready_gate", func() application.Module { return &readyGateModule{entered: entered} })
+		}
+		if stuck {
+			application.RegisterModule("test_stuck_close", func() application.Module { return stuckCloseModule{} })
+		}
 		main()
 		os.Exit(0)
 	}
 	os.Exit(m.Run())
 }
+
+// stuckCloseModule's Close blocks for good.
+type stuckCloseModule struct{}
+
+func (stuckCloseModule) Name() string                     { return "test_stuck_close" }
+func (stuckCloseModule) Init(*application.Services) error { return nil }
+func (stuckCloseModule) Recover(context.Context) error    { return nil }
+func (stuckCloseModule) Close(context.Context) error      { <-make(chan struct{}); return nil }
 
 // readyGateModule's Recover blocks until the Ready phase is cancelled.
 type readyGateModule struct{ entered string }
@@ -76,17 +94,69 @@ func (e *daemonEnv) command(bin string, env ...string) *exec.Cmd {
 	d := exec.Command(bin, "-settings", e.cfg)
 	d.Env = append(append([]string(nil), e.env...), env...)
 	d.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	// A daemon that exited while a process it started holds its output
+	// does not keep Wait (waitExit) waiting.
+	d.WaitDelay = 10 * time.Second
 	return d
 }
 
+// outputPipe names the pipe on the running daemon's standard error
+// ("pipe:[inode]", Linux), to find who else holds it (waitExit).
+func outputPipe(d *exec.Cmd) string {
+	link, _ := os.Readlink(fmt.Sprintf("/proc/%d/fd/2", d.Process.Pid))
+	return link
+}
+
+// waitExit waits up to limit for the daemon to exit and returns Wait's
+// error. A daemon still running then is asked for its goroutines'
+// stacks (SIGQUIT, into its log) and killed, and the test fails with
+// its log; so does a daemon that exited while another process still
+// holds its output (pipe, from outputPipe), which is named.
+func waitExit(t *testing.T, d *exec.Cmd, log func() string, pipe string, limit time.Duration) error {
+	t.Helper()
+	done := make(chan error, 1)
+	go func() { done <- d.Wait() }()
+	select {
+	case err := <-done:
+		if errors.Is(err, exec.ErrWaitDelay) {
+			t.Fatalf("the daemon exited but its output is still held open by %v\n%s", pipeHolders(pipe), log())
+		}
+		return err
+	case <-time.After(limit):
+	}
+	_ = d.Process.Signal(syscall.SIGQUIT)
+	time.Sleep(2 * time.Second)
+	_ = d.Process.Kill()
+	<-done // the log is complete once Wait returns
+	t.Fatalf("the daemon did not exit within %s; its goroutines (SIGQUIT) and log:\n%s", limit, log())
+	return nil
+}
+
+// pipeHolders lists the processes holding pipe open (Linux).
+func pipeHolders(pipe string) []string {
+	if pipe == "" {
+		return nil
+	}
+	var out []string
+	fds, _ := filepath.Glob("/proc/[0-9]*/fd/*")
+	for _, fd := range fds {
+		if link, err := os.Readlink(fd); err == nil && link == pipe {
+			proc := filepath.Dir(filepath.Dir(fd))
+			cmdline, _ := os.ReadFile(filepath.Join(proc, "cmdline"))
+			out = append(out, filepath.Base(proc)+": "+strings.ReplaceAll(strings.TrimRight(string(cmdline), "\x00"), "\x00", " "))
+		}
+	}
+	return out
+}
+
 // waitFor polls cond until it holds (60 s).
-func waitFor(t *testing.T, d *exec.Cmd, log *bytes.Buffer, what string, cond func() bool) {
+func waitFor(t *testing.T, d *exec.Cmd, log func() string, what string, cond func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(60 * time.Second)
 	for !cond() {
 		if time.Now().After(deadline) {
 			_ = d.Process.Kill()
-			t.Fatalf("%s: timed out\n%s", what, log.String())
+			t.Fatalf("%s: timed out\n%s", what, log())
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
@@ -118,9 +188,10 @@ func TestReadyFailureReportedAsStartFailure(t *testing.T) {
 	if err := d.Start(); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, d, &log1, "first daemon ready", func() bool { return exists(config.PIDPath(sock)) })
+	waitFor(t, d, log1.String, "first daemon ready", func() bool { return exists(config.PIDPath(sock)) })
+	pipe := outputPipe(d)
 	_ = d.Process.Signal(syscall.SIGTERM)
-	if err := d.Wait(); err != nil {
+	if err := waitExit(t, d, log1.String, pipe, 60*time.Second); err != nil {
 		t.Fatalf("first daemon: %v\n%s", err, log1.String())
 	}
 
@@ -138,17 +209,10 @@ func TestReadyFailureReportedAsStartFailure(t *testing.T) {
 	d = e.command(bin)
 	var stderr bytes.Buffer
 	d.Stderr = &stderr
-	done := make(chan error, 1)
 	if err := d.Start(); err != nil {
 		t.Fatal(err)
 	}
-	go func() { done <- d.Wait() }()
-	select {
-	case err = <-done:
-	case <-time.After(60 * time.Second):
-		_ = d.Process.Kill()
-		t.Fatal("the daemon did not exit")
-	}
+	err = waitExit(t, d, stderr.String, "", 60*time.Second)
 	var exit *exec.ExitError
 	if !errors.As(err, &exit) || exit.ExitCode() != 1 {
 		t.Fatalf("exit: %v", err)
@@ -177,18 +241,11 @@ func TestStopDuringReadyIsAStop(t *testing.T) {
 	if err := d.Start(); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, d, &log, "Ready phase held", func() bool { return exists(entered) && runtimedir.Live(e.sock) })
+	waitFor(t, d, log.String, "Ready phase held", func() bool { return exists(entered) && runtimedir.Live(e.sock) })
+	pipe := outputPipe(d)
 	_ = d.Process.Signal(syscall.SIGTERM)
-	done := make(chan error, 1)
-	go func() { done <- d.Wait() }()
-	select {
-	case err := <-done:
-		if err != nil {
-			t.Fatalf("exit: %v\n%s", err, log.String())
-		}
-	case <-time.After(60 * time.Second):
-		_ = d.Process.Kill()
-		t.Fatalf("the daemon did not stop\n%s", log.String())
+	if err := waitExit(t, d, log.String, pipe, 60*time.Second); err != nil {
+		t.Fatalf("exit: %v\n%s", err, log.String())
 	}
 	out := log.String()
 	stopAt := strings.Index(out, `"msg":"shutting down","reason":"signal"`)
