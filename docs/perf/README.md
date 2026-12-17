@@ -97,3 +97,62 @@ Each PRD's requirements use the area prefix `PERF-` plus the PRD:
 `PERF-TUI-nn`, `PERF-WIRE-nn`, `PERF-DMN-nn`, `PERF-BOOT-nn`,
 `PERF-HIST-nn`, `PERF-GUARD-nn`. They go into
 `docs/tui/traceability.json` as the work lands.
+
+## How to run the benchmarks and probes
+
+Timings are tracked, not gated (PRD-06): the deterministic PERF-GUARD
+count tests run in `ci`; the timing benchmarks and the `SXH_PERF=1`
+probes run in the **`perf` workflow** (`.github/workflows/perf.yml`,
+PERF-GUARD-11), nightly at 02:37 UTC on `main` and on demand (Actions →
+perf → Run workflow: profile `full` or `quick`, an optional `only`
+regexp, the baseline branch, and a `runner` label; the repository
+variable `SXH_PERF_RUNNER` sets a dedicated runner for the nightly run).
+It never runs on push and never touches `ci` or `release`.
+
+The runner is `scripts/perf/perfsuite` (Go, no new dependency):
+
+```sh
+export GOFLAGS=-buildvcs=false        # add -p=2 on a loaded machine
+go run ./scripts/perf/perfsuite list -profile full     # the steps and their commands
+go run ./scripts/perf/perfsuite run -profile quick -out perf-out          # ~15-30 min
+go run ./scripts/perf/perfsuite run -profile full -only 'probe-tui' -out perf-out
+go run ./scripts/perf/perfsuite report -results perf-out/results.json \
+    -history prev/history.json -out perf-out                              # summary.md
+```
+
+What a run measures (`perfsuite list` shows the exact commands):
+
+- **calibrate**: `BenchmarkWireCalibrate` (SHA-256 of 1 KiB), the
+  machine factor. Every time-like metric is divided by it before two runs
+  are compared, so a slower runner does not read as a regression.
+- **bench-\***: the study benchmarks of PERF-GUARD-10 with `-benchmem`
+  and `-count 5` (median kept, min-max recorded): transcript, app, wire,
+  server, pkg/client, sqlite, agent, history, daemon boot, dispatcher,
+  actor runtime, mods host. `cpu-ns/op`, `B/op`, `allocs/op` and every
+  custom metric (`B/frame`, `ns/delta`, `slice-thread-ns`, ...) are kept.
+- **probe-\***: the `SXH_PERF=1` scenarios (`go test -json`): every
+  number of their `t.Logf` lines becomes a metric named after the words
+  around it: wire flood and paced stream, snapshot and handler costs,
+  head-of-line, history attach, L2 key echo, and the real `sxh` in a pty
+  (stream and type, key echo, idle CPU, resume; with the pty baseline
+  probe's scheduling delay).
+- **tools**: `runbench.py` (`sxh --version`, `sxh -p hello` on a warm
+  daemon with the fake provider: wall and CPU min/median/p90, RSS),
+  `rpcprobe.py` (attach-path RPCs: median time and response bytes),
+  `daemonload` on the counting build of `build-daemon.sh` (pre-request,
+  tool-call gap, CPU per turn and per token, SQL statements per turn and
+  while idle, idle CPU), and the binary sizes.
+
+Outputs (the `perf-results` artifact, kept 90 days): `results.json`
+(every metric with kind, unit, median, min, max, n; steps with wall, CPU
+and load average; the machine), `summary.md` (also the job summary),
+`comparison.json`, `history.json` and `logs/`. The trend is the artifact
+chain: each run downloads the previous run's `history.json`
+(`scripts/perf/fetch-baseline.sh`, `gh run download`), compares with the
+median of the last five runs of the same profile, and uploads the
+history with itself appended (120 runs kept). Thresholds: benchmarks 25 %
+for time and CPU, 10 % for bytes, allocations and counts; probes and
+tools 50 % and 25 %; changes below a small absolute floor are ignored.
+A regression is a `::warning::` and a table in the job summary, never a
+failure; a step that fails, skips or stops printing metrics fails the job,
+because the suite itself is broken then.
