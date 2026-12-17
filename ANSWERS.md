@@ -3,6 +3,12 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-17 — Three Claude Code 2.1.351 wire decisions
+
+**Owner (asked):** (1) the new `cyber-verification-status-2026-10-26` beta that Claude Code 2.1.351 sends only to api.anthropic.com: **send it**; (2) the session-title request that 2.1.351 sends a second time, byte-identical, after the turn: **copy it**; (3) the auto-mode notice: **use Claude Code's** (its text at the end of the environment message, the system-reminder form for older models) and drop sxh's own AutoModeInstructions section.
+
+**Answer:** Implemented in the next parity stream (cc351-wire), each checked by the side-by-side harness. Note for (1): the other Claude Code-only betas on api.anthropic.com stay off (decision of 2026-12-10); only this one is sent.
+
 ## 2026-12-17 — Phase 3 shortfalls, chroma, perf runner, parity checks
 
 **Owner (asked to be asked):** four answers.
