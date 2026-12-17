@@ -62,7 +62,7 @@ type ccOut struct {
 	// subDenials are the denied calls of subagents (ccChildDenied), for
 	// the next result whichever turn it ends.
 	subDenials []ccDenial
-	denied  map[string]bool
+	denied     map[string]bool
 	// pendingDenied: denied calls whose permission_denied line waits for
 	// the call's error result.
 	pendingDenied map[string]ccPendingDenial
