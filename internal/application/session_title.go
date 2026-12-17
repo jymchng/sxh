@@ -50,6 +50,8 @@ type titleState struct {
 	// the requests made.
 	prompts map[string][]string
 	tries   map[string]int
+	// sent: how many prompts the last request held.
+	sent map[string]int
 	// again: a turn ended while a request was running; when its answer
 	// is no title, the request is made again at once.
 	again map[string]bool
@@ -63,6 +65,7 @@ func (t *titleState) init() {
 	if t.done == nil {
 		t.done, t.inFlight = map[string]bool{}, map[string]bool{}
 		t.prompts, t.tries, t.again = map[string][]string{}, map[string]int{}, map[string]bool{}
+		t.sent = map[string]int{}
 	}
 }
 
@@ -152,6 +155,7 @@ func (m *AgentsModule) onTurnStartedTitle(ctx context.Context, env events.Envelo
 		return
 	}
 	t.tries[env.SessionID]++
+	t.sent[env.SessionID] = len(t.prompts[env.SessionID])
 	t.inFlight[env.SessionID] = true
 	t.mu.Unlock()
 	go m.titleSession(sess, text, false)
@@ -159,14 +163,16 @@ func (m *AgentsModule) onTurnStartedTitle(ctx context.Context, env events.Envelo
 
 // onTurnEndedTitle asks for the title again at the end of a turn while
 // the session has none (Claude Code 2.1.351), up to titleMaxTries
-// requests in all.
+// requests in all: the second right after the first turn, a later one
+// only once the user sent another prompt (a turn a task notification
+// started asks nothing; parity harness bgbashtui, 2026-12-17).
 func (m *AgentsModule) onTurnEndedTitle(ctx context.Context, env events.Envelope) {
 	t := &m.titles
 	t.mu.Lock()
 	t.init()
 	sid := env.SessionID
 	n := t.tries[sid]
-	if t.done[sid] || n == 0 || n >= titleMaxTries || len(t.prompts[sid]) == 0 {
+	if t.done[sid] || n == 0 || n >= titleMaxTries || len(t.prompts[sid]) == 0 || !t.newPrompts(sid) {
 		t.mu.Unlock()
 		return
 	}
@@ -179,17 +185,25 @@ func (m *AgentsModule) onTurnEndedTitle(ctx context.Context, env events.Envelope
 	m.retryTitle(ctx, sid)
 }
 
+// newPrompts reports whether a further title request is due: the
+// second request repeats the first, a later one needs a prompt the last
+// request did not hold. Called with mu held.
+func (t *titleState) newPrompts(sid string) bool {
+	return t.tries[sid] < 2 || len(t.prompts[sid]) > t.sent[sid]
+}
+
 // retryTitle makes the title request again with the session's prompts
 // so far.
 func (m *AgentsModule) retryTitle(ctx context.Context, sid string) {
 	t := &m.titles
 	t.mu.Lock()
-	if t.done[sid] || t.inFlight[sid] || t.tries[sid] >= titleMaxTries || len(t.prompts[sid]) == 0 {
+	if t.done[sid] || t.inFlight[sid] || t.tries[sid] >= titleMaxTries || len(t.prompts[sid]) == 0 || !t.newPrompts(sid) {
 		t.mu.Unlock()
 		return
 	}
 	text := strings.Join(t.prompts[sid], "\n\n")
 	t.tries[sid]++
+	t.sent[sid] = len(t.prompts[sid])
 	t.inFlight[sid] = true
 	t.mu.Unlock()
 	sess, err := m.s.SessionGet(ctx, sid)
@@ -219,6 +233,7 @@ func (m *AgentsModule) titleSession(sess *session.Session, text string, afterTur
 		t.done[sess.ID] = true
 		delete(t.prompts, sess.ID)
 		delete(t.tries, sess.ID)
+		delete(t.sent, sess.ID)
 	} else if t.tries[sess.ID] >= titleMaxTries {
 		t.done[sess.ID] = true
 		delete(t.prompts, sess.ID)
