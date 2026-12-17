@@ -89,6 +89,7 @@ func (r *Runner) hookEnv(h Hook, dir string, payload Payload, n int) []string {
 	if root := h.root(); root != "" {
 		pair("CLAUDE_PLUGIN_ROOT", root)
 	}
+	env = append(env, optionEnv(h)...)
 	if r != nil {
 		env = append(env, r.Env...)
 		if r.EnvFile != nil && payload.SessionID != "" && h.Shell != "powershell" {
@@ -145,15 +146,19 @@ func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''
 // runCommand runs a command hook with input on stdin.
 func (r *Runner) runCommand(ctx context.Context, h Hook, dir string, payload Payload, input []byte, n int) raw {
 	out := raw{exitCode: -1}
+	if why := h.optionRefusal(); why != "" {
+		out.exitCode, out.stderr = 1, "Failed to run: "+why
+		return out
+	}
 	var cmd *exec.Cmd
 	if len(h.Args) > 0 {
 		// Exec form: no shell; the command is resolved as an executable
 		// and the path placeholders are substituted in each element.
 		args := make([]string, len(h.Args))
 		for i, a := range h.Args {
-			args[i] = substPaths(a, h, dir)
+			args[i] = substOptions(substPaths(a, h, dir), h)
 		}
-		cmd = exec.Command(substPaths(h.Command, h, dir), args...)
+		cmd = exec.Command(substOptions(substPaths(h.Command, h, dir), h), args...)
 	} else {
 		shell, err := r.shellPath(h)
 		if err != nil {

@@ -187,3 +187,36 @@ func TestPluginServersMergeAndUserConfig(t *testing.T) {
 		t.Fatalf("%v %+v", err, p.MCPServers)
 	}
 }
+
+// ${user_config.KEY} outside MCP servers, as Claude Code 2.1.351
+// (capture cc-2.1.351/r2-plugopts/hooks-skills.txt): skill and agent
+// content get plain values and defaults, a sensitive one a placeholder,
+// an unset one stays; hooks get the saved values only (sensitive ones
+// included); a monitor that names an option is not started.
+func TestOptionsInContentHooksAndMonitors(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "optp")
+	write(t, filepath.Join(dir, ".claude-plugin", "plugin.json"), `{"name":"optp","userConfig":`+optpSchema+`}`, 0o644)
+	write(t, filepath.Join(dir, "monitors", "monitors.json"), `[{"name":"regmon","command":"echo ${user_config.region}","description":"r"},{"name":"ok","command":"echo ok","description":"o"}]`, 0o644)
+	p, err := Load(dir, ScopeUser)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Marketplace = "optm"
+	if len(p.Monitors) != 1 || p.Monitors[0].Name != "ok" || len(p.Problems) != 1 ||
+		!strings.Contains(p.Problems[0], `failed to resolve monitor "regmon": Monitor "regmon" from plugin optp references ${user_config.*} in its command. The substituted value would be passed to a shell. Monitor commands cannot safely reference ${user_config.*}; have the monitor script read the value from a config file or prompt instead.`) {
+		t.Fatalf("monitors %+v problems %+v", p.Monitors, p.Problems)
+	}
+	cfgs := map[string]any{"optp@optm": map[string]any{"options": map[string]any{"region": "eu", "verbose": true}}}
+	got := SubstContent("region=${user_config.region} level=${user_config.level} verbose=${user_config.verbose} tok=${user_config.api_token} nope=${user_config.nope}", ContentOptions(p, cfgs))
+	if want := "region=eu level=3 verbose=true tok=[sensitive option 'api_token' not available in skill content] nope=${user_config.nope}"; got != want {
+		t.Fatalf("content = %q", got)
+	}
+	defer func(f func() map[string]map[string]string) { LoadSecrets = f; forgetSecrets() }(LoadSecrets)
+	LoadSecrets = func() map[string]map[string]string {
+		return map[string]map[string]string{"optp@optm": {"api_token": "tok1"}}
+	}
+	forgetSecrets()
+	if h := HookOptions(p, cfgs); !reflect.DeepEqual(h, map[string]string{"region": "eu", "verbose": "true", "api_token": "tok1"}) {
+		t.Fatalf("hook options = %v", h)
+	}
+}

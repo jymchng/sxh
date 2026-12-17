@@ -148,7 +148,7 @@ func (m *Module) readSessionPluginAgents(ctx context.Context, sessionID, workspa
 	var out []agents.Definition
 	for _, e := range snap.plugins {
 		if e.status == "enabled" && e.p.Scope == ScopeSession {
-			out = append(out, pluginAgentDefs(e.p)...)
+			out = append(out, pluginAgentDefs(e.p, plugins.ContentOptions(e.p, m.pluginConfigs(ctx, workspaceRoot)))...)
 		}
 	}
 	return out

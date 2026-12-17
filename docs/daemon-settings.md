@@ -921,6 +921,7 @@ the source uses a Claude Code name that has no entry.
 | `SXH_ANTHROPIC_DEFAULT_FABLE_MODEL_DESCRIPTION` | `ANTHROPIC_DEFAULT_FABLE_MODEL_DESCRIPTION` | reads | description of the model ANTHROPIC_DEFAULT_FABLE_MODEL pins, in the model picker |
 | `SXH_PROJECT_DIR` | `CLAUDE_PROJECT_DIR` | sets | workspace root, in hook, stdio MCP server, statusLine and monitor environments (not in shell commands) |
 | `SXH_PLUGIN_ROOT` | `CLAUDE_PLUGIN_ROOT` | sets | plugin directory, in plugin hook and monitor environments and ${...} substitution |
+| `SXH_PLUGIN_OPTION_<KEY>` | `CLAUDE_PLUGIN_OPTION_<KEY>` | sets | a plugin's saved userConfig option KEY (upper case), in its hooks' environment |
 | `SXH_PLUGIN_DATA` | `CLAUDE_PLUGIN_DATA` | sets | a plugin's data directory (<user dir>/plugins/data/<id>), in ${...} substitution of its skills and commands |
 | `SXH_SKILL_DIR` | `CLAUDE_SKILL_DIR` | sets | the directory of a skill, in ${...} substitution of its text |
 | `SXH_ENV_FILE` | `CLAUDE_ENV_FILE` | sets | file a SessionStart hook writes export statements to; the session's later shell commands run with what it exports |

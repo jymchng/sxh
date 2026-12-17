@@ -586,7 +586,17 @@ func Load(dir, scope string) (*Plugin, error) {
 		for _, pr := range probs {
 			problem("monitors: %s: %s", src, pr)
 		}
-		p.Monitors = decls
+		// Claude Code 2.1.351 (capture cc-2.1.351/r2-plugopts/hooks-
+		// skills.txt) does not start a monitor that names an option.
+		kept := decls[:0]
+		for _, d := range decls {
+			if strings.Contains(d.Command, "${user_config.") {
+				problem("monitors: %s: failed to resolve monitor %q: Monitor %q from plugin %s references ${user_config.*} in its command. The substituted value would be passed to a shell. Monitor commands cannot safely reference ${user_config.*}; have the monitor script read the value from a config file or prompt instead.", src, d.Name, d.Name, m.Name)
+				continue
+			}
+			kept = append(kept, d)
+		}
+		p.Monitors = kept
 	}
 
 	digest, err := digestDir(dir)

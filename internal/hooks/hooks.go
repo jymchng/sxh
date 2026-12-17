@@ -233,9 +233,13 @@ type Hook struct {
 	// plugin root replaced its placeholders ("" when nothing changed).
 	PluginMarketplace string
 	RawCommand        string
-	Skill             string
-	SkillRoot         string
-	Agent             string
+	// Options are the plugin hook's saved option values (nil: the
+	// plugin declares none): $CLAUDE_PLUGIN_OPTION_<KEY> in its
+	// environment and ${user_config.KEY} in an exec-form command.
+	Options   map[string]string
+	Skill     string
+	SkillRoot string
+	Agent     string
 	// ID identifies a session hook (frontmatter) for its removal.
 	ID string
 }

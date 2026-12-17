@@ -1022,10 +1022,19 @@ func (m *Module) load(ctx context.Context, workspace string, sel mcpSel) *snapsh
 		}
 		snap.hooks = append(snap.hooks, list...)
 	}
+	var pluginConfigs map[string]any
+	if len(enabled) > 0 && !bare {
+		pluginConfigs = m.pluginConfigs(ctx, workspace)
+	}
 	for _, p := range enabled {
 		if !bare {
+			var options map[string]string
+			if len(p.Hooks) > 0 {
+				options = plugins.HookOptions(p, pluginConfigs)
+			}
 			for _, h := range p.Hooks {
 				h.PluginMarketplace = p.Marketplace
+				h.Options = options
 				if holdsToolsHook(p, h) {
 					// OWN-032: plugin_holds_tools.go.
 					snap.heldHooks = append(snap.heldHooks, h)

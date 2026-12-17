@@ -35,7 +35,7 @@ func TestPluginAgentsRecursiveWithSubfolderIDs(t *testing.T) {
 	for _, c := range p.Agents {
 		comps = append(comps, c.Name)
 	}
-	for _, d := range pluginAgentDefs(p) {
+	for _, d := range pluginAgentDefs(p, nil) {
 		defs = append(defs, d.Name)
 	}
 	want := []string{"p:review:deep:perf", "p:review:security", "p:top"}

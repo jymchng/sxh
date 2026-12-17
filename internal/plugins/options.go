@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/hooks"
 	"math"
 	"os"
 	"regexp"
@@ -697,8 +698,75 @@ func firstUnset(schema OptionSchema, unset map[string]bool) string {
 
 // UnsetOptionMessage is Claude Code's error of a server that names an
 // option without a value.
-func UnsetOptionMessage(key string) string {
-	return fmt.Sprintf("Plugin option %q isn't set. Open /plugin manage to configure it, or check that the plugin's userConfig schema declares %q.", key, key)
+func UnsetOptionMessage(key string) string { return hooks.UnsetOptionMessage(key) }
+
+// HookOptions are the values a plugin's hooks get (Claude Code 2.1.351,
+// capture cc-2.1.351/r2-plugopts/hooks-skills.txt): the saved options
+// only, sensitive ones included, not the defaults. nil when the plugin
+// declares no options.
+func HookOptions(p *Plugin, pluginConfigs map[string]any) map[string]string {
+	schema := PluginOptionSchema(p)
+	if schema.Empty() {
+		return nil
+	}
+	out := map[string]string{}
+	id := OptionID(p)
+	for _, key := range []string{p.Name, id} {
+		c, _ := pluginConfigs[key].(map[string]any)
+		opts, _ := c["options"].(map[string]any)
+		for k, v := range opts {
+			if v != nil && v != "" {
+				out[k] = OptionText(v)
+			}
+		}
+	}
+	for _, k := range schema.Keys {
+		if schema.Fields[k].Sensitive {
+			for k, v := range StoredSecrets()[id] {
+				if v != "" {
+					out[k] = v
+				}
+			}
+			break
+		}
+	}
+	return out
+}
+
+// ContentOptions are the ${user_config.KEY} values of a plugin's skill,
+// command and agent content, as Claude Code 2.1.351 substitutes them:
+// a plain option's saved value or default; a sensitive option reads
+// "[sensitive option 'KEY' not available in skill content]"; an option
+// without a value is left as written. Keys are "user_config.KEY".
+func ContentOptions(p *Plugin, pluginConfigs map[string]any) map[string]string {
+	schema := PluginOptionSchema(p)
+	if schema.Empty() {
+		return nil
+	}
+	saved := SavedOptions(p, pluginConfigs, nil)
+	out := map[string]string{}
+	for _, k := range schema.Keys {
+		switch v, ok := saved[k]; {
+		case schema.Fields[k].Sensitive:
+			out["user_config."+k] = "[sensitive option '" + k + "' not available in skill content]"
+		case ok && v != nil && v != "":
+			out["user_config."+k] = OptionText(v)
+		}
+	}
+	return out
+}
+
+// SubstContent replaces the ${user_config.KEY} of ContentOptions in s.
+func SubstContent(s string, values map[string]string) string {
+	if len(values) == 0 {
+		return s
+	}
+	return userConfigRefRE.ReplaceAllStringFunc(s, func(m string) string {
+		if v, ok := values[m[2:len(m)-1]]; ok {
+			return v
+		}
+		return m
+	})
 }
 
 // lazySecrets opens the platform's credential store at its first use

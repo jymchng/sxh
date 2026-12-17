@@ -167,3 +167,14 @@ func (m *Module) PluginOptionsSet(ctx context.Context, sessionID, name, server s
 	out.Warning = warning
 	return out, nil
 }
+
+// pluginConfigs is the settings' pluginConfigs as a workspace sees them.
+func (m *Module) pluginConfigs(ctx context.Context, workspace string) map[string]any {
+	ss, err := m.app.Settings(ctx, workspace)
+	if err != nil || ss == nil {
+		return nil
+	}
+	v, _ := ss.Lookup("pluginConfigs")
+	out, _ := v.(map[string]any)
+	return out
+}
