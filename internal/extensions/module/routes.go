@@ -23,6 +23,9 @@ var Features = []string{
 	// hook_heartbeat: hook.progress {heartbeat, elapsed_ms} every
 	// CLAUDE_CODE_HOOK_HEARTBEAT_INTERVAL_MS while hooks run.
 	"hook_heartbeat",
+	// piped_arguments: commands.render {piped_arguments} and
+	// CommandRender.piped_not_run (Claude Code 2.1.348, D348-62).
+	"piped_arguments",
 	"plugin_policy", "hook_progress", "skill_shell", "skill_fork", "skill_fork_foreground", "skill_paths", "skill_effort",
 	// bundled_skills (the skills that ship with sxh: scope "bundled",
 	// CommandInfo.aliases, CommandsRenderResult.notice) is advertised by
@@ -255,8 +258,13 @@ func routes(s *server.Server) []server.RouteSpec {
 			// once the session's mods let it (command.run; feature
 			// mods_command_run).
 			Builtin bool `json:"builtin"`
+			// PipedArguments: the arguments came in on piped input
+			// (print mode); with run_shell an expansion that reads
+			// them runs only when they are one plain word (feature
+			// piped_arguments).
+			PipedArguments bool `json:"piped_arguments"`
 		}) (any, error) {
-			return m.CommandsRender(ctx, p.SessionID, p.Name, p.Arguments, RenderOptions{RunShell: p.RunShell, Invocation: p.Invocation, Stack: p.Stack, Builtin: p.Builtin})
+			return m.CommandsRender(ctx, p.SessionID, p.Name, p.Arguments, RenderOptions{RunShell: p.RunShell, Invocation: p.Invocation, Stack: p.Stack, Builtin: p.Builtin, Piped: p.PipedArguments})
 		})},
 		{Method: methods.SkillsRun, Role: ctl, Session: server.SessionParam, Concurrent: true, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
 			SessionID string `json:"session_id"`

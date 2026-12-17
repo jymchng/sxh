@@ -533,9 +533,10 @@ mirror).
 - **Background-work switches that Claude Code decides on its servers**
   are settings, off by default as in the bundle: the quiet check-in of a
   background command (`processes.quiet_checkin`), the move of a command
-  for an agent's report (`processes.move_for_agent_report`) and of a
-  sleeping command for a message (`processes.move_sleeping_for_message`),
-  and the `web-fetch` agent (`agents.web_fetch_agent`).
+  for an agent's report (`processes.move_for_agent_report`) and the
+  `web-fetch` agent (`agents.web_fetch_agent`). The move of a sleeping
+  command for a person's message (`processes.move_sleeping_for_message`)
+  is on by default since Claude Code 2.1.349 turned it on.
 - **Cron jitter** applies to the jobs of the cron tools, `/loop`'s
   included (the skill makes its job with `CronCreate`), also after
   `/clear`, which moves a loop with its id (`schedule.move`). A schedule

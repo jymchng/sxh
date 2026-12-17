@@ -62,9 +62,42 @@ type renderLink struct {
 	daemonlink.Link
 	mu     sync.Mutex
 	reason string
+	// piped: the run's input came in on piped stdin; commands.render is
+	// asked with piped_arguments, and pipedNotRun counts the shell
+	// expansions it left unrun for that (Claude Code 2.1.348).
+	piped       bool
+	pipedNotRun int
 }
 
 func (l *renderLink) Call(ctx context.Context, method string, params, out any) error {
+	if p, ok := params.(map[string]any); ok && l.piped && method == "commands.render" {
+		q := make(map[string]any, len(p)+1)
+		for k, v := range p {
+			q[k] = v
+		}
+		q["piped_arguments"] = true
+		params = q
+		var raw json.RawMessage
+		err := l.Link.Call(ctx, method, params, &raw)
+		if err == nil {
+			var n struct {
+				PipedNotRun int `json:"piped_not_run"`
+			}
+			if json.Unmarshal(raw, &n) == nil && n.PipedNotRun > 0 {
+				l.mu.Lock()
+				l.pipedNotRun += n.PipedNotRun
+				l.mu.Unlock()
+			}
+			if out != nil && len(raw) > 0 {
+				err = json.Unmarshal(raw, out)
+			}
+			return err
+		}
+		l.mu.Lock()
+		l.reason = renderFailure(err)
+		l.mu.Unlock()
+		return err
+	}
 	err := l.Link.Call(ctx, method, params, out)
 	if err != nil && (method == "commands.render" || method == "skills.run") {
 		l.mu.Lock()
@@ -197,7 +230,7 @@ func (r headlessRun) slashCommand(ctx context.Context, snap state.Snapshot, name
 			return slashOutcome{handled: true, text: text}
 		}
 	}
-	rl := &renderLink{Link: r.link}
+	rl := &renderLink{Link: r.link, piped: r.piped}
 	o := app.Options{Link: rl, Caps: r.caps, Role: daemonlink.RoleController, Snapshot: snap,
 		Term: term.Caps{Glyphs: term.Unicode}, Workspace: r.workspace, Version: version.String()}
 	if lname == "config" && !custom {
@@ -211,6 +244,9 @@ func (r headlessRun) slashCommand(ctx context.Context, snap state.Snapshot, name
 		}
 	}
 	out := app.RunPrintCommand(ctx, o, name, args)
+	if rl.pipedNotRun > 0 {
+		fmt.Fprintln(r.errw, pipedShellWarning(name))
+	}
 	switch {
 	case out.Turn != nil:
 		return slashOutcome{turn: out.Turn}
@@ -683,4 +719,11 @@ func contextUsage(c usageview.Context) map[string]any {
 	}
 	return map[string]any{"model": c.Model, "total_tokens": c.EstimatedTokens, "raw_max_tokens": c.ContextWindow, "percentage": pct,
 		"categories": cats, "mcp_tools": mcp, "memory_files": []any{}, "agents": agents, "skills": skills}
+}
+
+// pipedShellWarning is Claude Code 2.1.348's stderr line when a skill or
+// command left a shell expansion unrun because it reads piped
+// arguments (D348-62; captured live from 2.1.351, with sxh's name).
+func pipedShellWarning(name string) string {
+	return "Warning: /" + name + " didn't run a shell command that reads piped text. To run it, pipe nothing in and type only arguments you trust in the prompt: sxh -p \"/" + name + " <arguments>\""
 }

@@ -58,8 +58,9 @@ type Processes struct {
 	// rule; off by default, as its flag without its server).
 	MoveForAgentReport bool `json:"move_for_agent_report"`
 	// MoveSleepingForMessage does the same, at once, for a person's
-	// message behind a command that waits by sleeping (off by default,
-	// as Claude Code's flag without its server).
+	// message behind a command that waits by sleeping (on by default, as
+	// Claude Code 2.1.349, which runs a long sleep instead of refusing
+	// it and moves it "when you send a message").
 	MoveSleepingForMessage bool `json:"move_sleeping_for_message"`
 }
 

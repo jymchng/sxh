@@ -278,6 +278,11 @@ type RenderOptions struct {
 	Builtin bool
 	// Inner: command.run already fired for this render.
 	Inner bool
+	// Piped: the arguments came in on piped input (print mode): a
+	// shell expansion that reads them runs only when they are one plain
+	// word (Claude Code 2.1.348, D348-62); CommandRender.PipedNotRun
+	// counts the others.
+	Piped bool
 }
 
 // CommandsRender implements commands.render.
@@ -393,7 +398,8 @@ func (m *Module) renderOne(ctx context.Context, sessionID, name, arguments strin
 		if e.command.Untrusted != "" {
 			out.ShellExpansion = false // each expansion is UntrustedShellText
 		}
-		if out.Prompt, err = extensions.RenderWith(e.command.Body, arguments, extensions.RenderOptions{Run: run, Names: e.command.Arguments, Vars: m.renderVars(ctx, sessionID, snap, "", e.command.Source), Untrusted: e.command.Untrusted}); err != nil {
+		if out.Prompt, err = extensions.RenderWith(e.command.Body, arguments, extensions.RenderOptions{Run: run, Names: e.command.Arguments, Vars: m.renderVars(ctx, sessionID, snap, "", e.command.Source), Untrusted: e.command.Untrusted,
+			Piped: o.Piped && runShell && !snap.noShell, PipedSkipped: &out.PipedNotRun}); err != nil {
 			return dto.CommandRender{}, renderError(ctx, err)
 		}
 	case e.skill != nil && generated(*e.skill):
@@ -450,11 +456,12 @@ func (m *Module) renderOne(ctx context.Context, sessionID, name, arguments strin
 		if e.skill.Untrusted != "" {
 			out.ShellExpansion = false // each expansion is UntrustedShellText
 		}
-		render := extensions.SkillPromptWith
+		render := extensions.SkillPromptOpts
 		if o.Invocation {
-			render = extensions.SkillInvocationPrompt
+			render = extensions.SkillInvocationPromptOpts
 		}
-		if out.Prompt, err = render(m.withVars(ctx, sessionID, snap, *e.skill), arguments, run); err != nil {
+		ro := extensions.RenderOptions{Run: run, Piped: o.Piped && runShell && !snap.noShell, PipedSkipped: &out.PipedNotRun}
+		if out.Prompt, err = render(m.withVars(ctx, sessionID, snap, *e.skill), arguments, ro); err != nil {
 			return dto.CommandRender{}, renderError(ctx, err)
 		}
 		out.Prompt = extensions.SkillPromptForSession(ctx, sessionID, *e.skill, arguments, out.Prompt) // mods: skill.prompt

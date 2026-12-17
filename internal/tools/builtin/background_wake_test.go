@@ -13,8 +13,7 @@ import (
 )
 
 // stubRunner is a ShellRunner that only has to exist: with a process
-// manager the shell tool offers run_in_background and blocks a
-// foreground sleep.
+// manager the shell tool offers run_in_background.
 type stubRunner struct{}
 
 func (stubRunner) RunShell(context.Context, ShellRequest) (execution.Result, *BackgroundProcess, error) {
@@ -25,58 +24,29 @@ func (stubRunner) StartBackground(context.Context, ShellRequest) (*BackgroundPro
 	return &BackgroundProcess{ID: "prc_1", LogPath: "/l/prc_1.log"}, nil
 }
 
-// TestBlockedSleep: Claude Code 2.1.337 refuses a foreground command
-// whose first simple command is `sleep N` with N >= 25, whatever its
-// timeout (bundle: u8i, l8i, Ioi = 25; background-wakeup.md §2.3).
-func TestBlockedSleep(t *testing.T) {
-	for cmd, want := range map[string]string{
-		"sleep 30":                      "standalone sleep 30",
-		"  sleep 25  ":                  "standalone sleep 25",
-		"sleep 30.5":                    "standalone sleep 30.5",
-		"sleep 60 && make test":         "sleep 60 followed by: make test",
-		"sleep 90; echo a | grep a":     "sleep 90 followed by: echo a grep a",
-		"sleep 24":                      "",
-		"sleep 2; sleep 40":             "",
-		"sleep 30s":                     "",
-		"until test -f x; do sleep 30;": "",
-		"echo sleep 30":                 "",
-		"exec sleep 30":                 "",
-		"":                              "",
-	} {
-		if got := blockedSleep(cmd); got != want {
-			t.Errorf("blockedSleep(%q) = %q, want %q", cmd, got, want)
+// TestLongSleepRuns: Claude Code 2.1.349 runs a foreground command with
+// a long sleep instead of refusing it (D349-45, W-05: 2.1.351 answers
+// `sleep 30 && echo ok` with "ok"); it moves to the background at its
+// timeout or when a person writes, as any waiting command.
+func TestLongSleepRuns(t *testing.T) {
+	sh := &executeShell{cfg: ShellConfig{Runner: stubRunner{}}}
+	v, ok := any(sh).(tools.Validator)
+	if !ok {
+		return
+	}
+	in := func(v map[string]any) json.RawMessage { b, _ := json.Marshal(v); return b }
+	for _, cmd := range []string{"sleep 30", "sleep 30 && echo ok", "sleep 600"} {
+		if got := v.Validate(context.Background(), in(map[string]any{"command": cmd})); got != "" {
+			t.Fatalf("%q refused: %q", cmd, got)
 		}
 	}
 }
 
-func TestShellValidateBlocksForegroundSleep(t *testing.T) {
-	sh := &executeShell{cfg: ShellConfig{Runner: stubRunner{}}}
-	in := func(v map[string]any) json.RawMessage { b, _ := json.Marshal(v); return b }
-	want := "Blocked: standalone sleep 30. To wait for a condition, use Monitor with an until-loop (e.g. `until <check>; do sleep 2; done`). To wait for a command you started, use run_in_background: true. Do not chain shorter sleeps to work around this block."
-	if got := sh.Validate(context.Background(), in(map[string]any{"command": "sleep 30"})); got != want {
-		t.Fatalf("refusal = %q", got)
-	}
-	if got := sh.Validate(context.Background(), in(map[string]any{"command": "sleep 30", "timeout": 300})); got != want {
-		t.Fatalf("a timeout does not lift the block: %q", got)
-	}
-	if got := sh.Validate(context.Background(), in(map[string]any{"command": "sleep 30", "run_in_background": true})); got != "" {
-		t.Fatalf("a background sleep is not blocked: %q", got)
-	}
-	if got := sh.Validate(context.Background(), in(map[string]any{"command": "sleep 5"})); got != "" {
-		t.Fatalf("a short sleep is not blocked: %q", got)
-	}
-	// Without a process manager there is no background to use instead.
-	if got := (&executeShell{}).Validate(context.Background(), in(map[string]any{"command": "sleep 30"})); got != "" {
-		t.Fatalf("no runner: %q", got)
-	}
-	var _ tools.Validator = sh
-}
-
 // TestShellDescriptionBackground: the run_in_background bullet is Claude
-// Code 2.1.337's, and nothing in the description suggests polling (BG-34).
+// Code 2.1.349's (W-04), and nothing in the description suggests polling (BG-34).
 func TestShellDescriptionBackground(t *testing.T) {
 	def := (&executeShell{cfg: ShellConfig{Runner: stubRunner{}}}).Definition()
-	want := "`run_in_background` runs the command detached: it keeps running across turns and re-invokes you when it exits. No `&` needed. You will be notified when it exits — do not poll its output file while waiting. Foreground `sleep` is blocked; use Monitor with an until-loop to wait on a condition."
+	want := "`run_in_background` runs the command detached: it keeps running across turns and re-invokes you when it exits. No `&` needed. You will be notified when it exits — do not poll its output file while waiting. To wait on a condition, use Monitor with an until-loop, not a long foreground `sleep`."
 	if !strings.Contains(def.Description, want) {
 		t.Fatalf("description = %q", def.Description)
 	}

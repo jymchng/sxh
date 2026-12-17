@@ -185,16 +185,12 @@ func TestCronToolsDisabled(t *testing.T) {
 }
 
 // CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: Bash has no run_in_background,
-// runs a call that sends it in the foreground, and blocks no sleep.
+// runs a call that sends it in the foreground.
 func TestBashWithoutBackgroundTasks(t *testing.T) {
 	sh := &executeShell{cfg: ShellConfig{Runner: stubRunner{}, NoBackground: true}}
 	def := sh.Definition()
 	if strings.Contains(def.Description, "run_in_background") || strings.Contains(string(def.InputSchema), "run_in_background") {
 		t.Fatalf("run_in_background is still offered:\n%s\n%s", def.Description, def.InputSchema)
-	}
-	in, _ := json.Marshal(map[string]any{"command": "sleep 30"})
-	if got := sh.Validate(context.Background(), in); got != "" {
-		t.Fatalf("sleep blocked: %s", got)
 	}
 }
 

@@ -267,7 +267,10 @@ func Default() Config {
 		Workspace:   Workspace{RequireTrust: true}, // as Claude Code: no session in a folder nobody trusted
 		Artifacts:   Artifacts{Dir: filepath.Join(dataDir, "artifacts"), MaxBytes: 64 << 20},
 		Log:         Log{Level: "info", Format: "json"},
-		Auth:        Auth{Tokens: map[string]string{}},
+		// Claude Code 2.1.349 moves a command that waits by sleeping to the
+		// background when a person writes (D349-45).
+		Processes: Processes{MoveSleepingForMessage: true},
+		Auth:      Auth{Tokens: map[string]string{}},
 	}
 }
 

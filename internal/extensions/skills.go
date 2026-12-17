@@ -339,7 +339,13 @@ func SkillPrompt(s Skill, arguments string) string {
 // SkillPromptWith is SkillPrompt with the skill's shell expansions run
 // by run (see Render).
 func SkillPromptWith(s Skill, arguments string, run ShellFunc) (string, error) {
-	body, err := renderSkill(s, arguments, run)
+	return SkillPromptOpts(s, arguments, RenderOptions{Run: run})
+}
+
+// SkillPromptOpts is SkillPromptWith with render options (Run, Piped,
+// PipedSkipped; the skill gives the rest).
+func SkillPromptOpts(s Skill, arguments string, o RenderOptions) (string, error) {
+	body, err := renderSkill(s, arguments, o)
 	if err != nil {
 		return "", err
 	}
@@ -350,11 +356,12 @@ func SkillPromptWith(s Skill, arguments string, run ShellFunc) (string, error) {
 }
 
 // renderSkill is the skill's text: its own Prompt, or the rendered Body.
-func renderSkill(s Skill, arguments string, run ShellFunc) (string, error) {
+func renderSkill(s Skill, arguments string, o RenderOptions) (string, error) {
 	if s.Prompt != nil {
 		return s.Prompt(arguments), nil
 	}
-	return RenderWith(s.Body, arguments, RenderOptions{Run: run, Names: s.Arguments, Vars: s.Vars, Untrusted: s.Untrusted})
+	o.Names, o.Vars, o.Untrusted = s.Arguments, s.Vars, s.Untrusted
+	return RenderWith(s.Body, arguments, o)
 }
 
 // SkillInvocationPrompt is the prompt of a skill the user ran as
@@ -363,7 +370,13 @@ func renderSkill(s Skill, arguments string, run ShellFunc) (string, error) {
 // it reaches the model in the command tags of the turn (turn.submit
 // {command}).
 func SkillInvocationPrompt(s Skill, arguments string, run ShellFunc) (string, error) {
-	body, err := renderSkill(s, arguments, run)
+	return SkillInvocationPromptOpts(s, arguments, RenderOptions{Run: run})
+}
+
+// SkillInvocationPromptOpts is SkillInvocationPrompt with render
+// options (see SkillPromptOpts).
+func SkillInvocationPromptOpts(s Skill, arguments string, o RenderOptions) (string, error) {
+	body, err := renderSkill(s, arguments, o)
 	if err != nil {
 		return "", err
 	}

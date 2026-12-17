@@ -551,11 +551,9 @@ func (r procShellRunner) RunShell(ctx context.Context, req builtin.ShellRequest)
 	if r.disabled != nil && r.disabled(req.SessionID) {
 		autoAfter = 0 // background tasks are off in this session
 	}
-	if builtin.StartsWithSleep(req.Command) {
-		// Claude Code's exemption (the bundle's d8i): a command whose
-		// first word is sleep is stopped at its timeout, never moved.
-		autoAfter = 0
-	}
+	// Claude Code 2.1.349 dropped 2.1.337's exemption of a command that
+	// starts with sleep (the bundle's d8i): a long sleep runs and moves
+	// to the background at its timeout like any command (D349-45).
 	res, err := r.mgr.RunForeground(ctx, procs.ForegroundSpec{
 		SessionID: req.SessionID, TurnID: req.TurnID, CallID: req.CallID, Command: req.Command,
 		Name: req.Description, Argv: req.Argv,
