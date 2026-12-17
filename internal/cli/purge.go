@@ -160,6 +160,18 @@ func purge(ctx context.Context, p *cmdline.Parsed, stdin io.Reader, w io.Writer)
 		return "session " + what
 	}
 
+	// The project's subfolders (its worktrees inside it included) are
+	// purged with it, as Claude Code does.
+	var subDirs, subCwds []string
+	if !all {
+		subDirs, subCwds = subfolderProjects(layout, project)
+	}
+	var memLines []string
+	memElsewhere := false
+	if !all {
+		memLines, memElsewhere = memoryNotes(ctx, layout, project)
+	}
+
 	// The daemon's sessions of the project.
 	if c, err := purgeDial(ctx); err == nil {
 		defer c.Close()
@@ -167,8 +179,17 @@ func purge(ctx context.Context, p *cmdline.Parsed, stdin io.Reader, w io.Writer)
 		if err != nil {
 			warnings = append(warnings, "the sessions of sxh-daemon were not checked: "+err.Error())
 		}
+		for _, cwd := range subCwds {
+			more, err := c.SessionList(ctx, client.SessionListOptions{WorkspacePath: cwd})
+			if err == nil {
+				list = append(list, more...)
+			}
+		}
 		for _, s := range list {
-			if !all && filepath.Clean(s.WorkspacePath) != project {
+			if !all && !within(project, filepath.Clean(s.WorkspacePath)) {
+				continue
+			}
+			if sessions[s.ID] {
 				continue
 			}
 			id := s.ID
@@ -214,8 +235,11 @@ func purge(ctx context.Context, p *cmdline.Parsed, stdin io.Reader, w io.Writer)
 				projectDirs = append(projectDirs, filepath.Join(layout.Projects(), e.Name()))
 			}
 		}
-	} else if dir := layout.Project(project); exists(dir) {
-		projectDirs = append(projectDirs, dir)
+	} else {
+		if dir := layout.Project(project); exists(dir) {
+			projectDirs = append(projectDirs, dir)
+		}
+		projectDirs = append(projectDirs, subDirs...)
 	}
 	var transcripts []purgeItem
 	for _, dir := range projectDirs {
@@ -229,7 +253,11 @@ func purge(ctx context.Context, p *cmdline.Parsed, stdin io.Reader, w io.Writer)
 				sessions[id] = true
 			}
 		}
-		transcripts = append(transcripts, transcriptsItem(dir, all))
+		it := transcriptsItem(dir, all)
+		if memElsewhere && !all && dir == layout.Project(project) {
+			it.desc += "; any memory kept elsewhere stays"
+		}
+		transcripts = append(transcripts, it)
 	}
 	ids := make([]string, 0, len(sessions))
 	for id := range sessions {
@@ -316,7 +344,15 @@ func purge(ctx context.Context, p *cmdline.Parsed, stdin io.Reader, w io.Writer)
 			fmt.Fprintln(w, "Warning: "+m)
 		}
 	}
+	for _, l := range memLines {
+		fmt.Fprintln(w, l)
+	}
 	fmt.Fprintln(w, "\nPurging deletes data only on this computer.")
+	if !all {
+		for _, l := range worktreeLines(ctx, layout, project) {
+			fmt.Fprintln(w, l)
+		}
+	}
 	if p.Has("dry-run") {
 		fmt.Fprintf(w, "Dry run: %d item(s) would be deleted.\n", len(items))
 		return nil
