@@ -651,9 +651,12 @@ var ownExecutables = func() []string {
 }
 
 // sandboxPath is a path of the sandbox settings as written: ~ is the
-// home directory, and a relative path is taken from the workspace.
+// home directory, and a relative path is taken from the workspace. A
+// path that ends in a space names exactly that name: only leading
+// blanks are dropped (Claude Code 2.1.349: "allowRead and allowWrite
+// open only that exact name, so remove stray spaces from them").
 func sandboxPath(p, workspace string) string {
-	p = expandHome(strings.TrimSpace(p))
+	p = expandHome(strings.TrimLeft(p, " \t\r\n"))
 	if p == "~" {
 		if h, err := os.UserHomeDir(); err == nil {
 			p = h
