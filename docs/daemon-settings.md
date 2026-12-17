@@ -687,6 +687,24 @@ each request (kept 10 seconds). Details:
 |---|---|---|
 | `SXH_CREDENTIAL_STORE` | `keychain` on macOS; `secret-tool` on Linux when it is installed in a system directory (`/usr/bin`, `/bin`, `/usr/local/bin`, `/run/current-system/sw/bin`; never found through `PATH`) and a secret service answers; else `file` | the store of `sxh auth` and of the daemon's stored keys: `keychain`, `secret-tool` or `file`. Set it the same for `sxh` and sxh-daemon. With `keychain` or `secret-tool` a key the store refuses goes to the file; a key is read first from the store that took it (`credentials-meta.json`, which also keeps the salt of the key ids and the host each key is bound to) |
 
+### Plugin options
+
+A plugin's `userConfig` options and its MCPB servers' `user_config`
+fields ([plugin.json](extensions.md#plugins)) are kept as Claude Code
+2.1.351 keeps them:
+
+| What | Where |
+|---|---|
+| plain values | user settings `pluginConfigs["<plugin id>"].options` (an MCPB server's: `pluginConfigs["<plugin id>"].mcpServers["<server>"]`), typed (numbers and booleans as JSON numbers and booleans) |
+| sensitive values | the credential store of `SXH_CREDENTIAL_STORE`, one item for every plugin: Keychain service `sxh-plugin-secrets` (with the config folder's hash when `SXH_CONFIG_DIR` is set), secret service label `sxh plugin secrets`, or the `pluginSecrets` member of `<sxh dir>/credentials.json`; `{"<plugin id>": {key: value}, "<plugin id>/<server>": {…}}` |
+
+The daemon reads the secrets when it loads the plugins (kept 10 seconds).
+`sxh plugin uninstall` (of the last scope, without `--keep-data`) and
+`sxh plugin marketplace remove` delete a plugin's options and secrets;
+`Its saved options and secrets may not have been deleted.` says when
+the store refused. A `--plugin-dir` or folder plugin's id is
+`<name>@inline`.
+
 ## Environment variables shared with Claude Code
 
 Every variable sxh reads or sets under a Claude Code name (`CLAUDE_CODE_*`,
