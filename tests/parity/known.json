@@ -142,24 +142,6 @@
   "location": "internal/tui (slash commands), internal/application/requestmeta.go (provenance)"
  },
  {
-  "id": "a-title-twice",
-  "class": "a",
-  "run": "^(plain|bash/prompt|errors/credit|model/(id-tui|switch)|thinking/tui|teams)\\.tui$",
-  "field": "^count\\[unmatched\\]$",
-  "title": "Claude Code 2.1.351 sends the session title request twice",
-  "note": "In every TUI run Claude Code 2.1.351 sends the title request before the main request and again, byte-identical, right after the turn ends (plain.tui: requests 1 and 3 equal); sxh sends it once. Not in 2.1.341's captures; the changelog does not say why (2.1.35x: \"Fixed a session rename or automatic title sometimes reverting…\"). Not copied blind: listed for a later stream. The request's shape now matches Claude Code's (no claude-code beta, effort, block content, tools [], the identity line as its own system block: 2026-12-17).",
-  "location": "internal/application/session_title.go"
- },
- {
-  "id": "a-auto-mode-reminder",
-  "class": "a",
-  "field": "^body\\.(messages\\[\\d+\\]\\.content(\\[\\d+\\]\\.text)?|system\\[\\d+\\]\\.text)$",
-  "cc": "(While auto mode is active|## Auto Mode Active)",
-  "title": "Auto mode: Claude Code's reminder in the environment message, not sxh's own system-prompt section",
-  "note": "In auto mode Claude Code 2.1.351 ends the environment system message (after the skills list, before the date) with \"While auto mode is active:\\n\\nStop only the programs that you started, by their task or process id, unless the user asks you to stop another.\\n\\nYou can do much of your work through the Bash tool when it is the simpler route: … differ between GNU and BSD/macOS.\" (the Bash paragraph is new in 2.1.351, string table near flag bash_cheaper_tools_reminder); for the models without mid-conversation system messages it sends a <system-reminder> \"## Auto Mode Active\" (Bias toward working without stopping…, git status before discarding work, Stop only the programs…). sxh sends neither, and instead adds its own AutoModeInstructions section to the system prompt (internal/application/automode.go). Seen in plain.tui, bash/auto.stream-json, model/id-tui.tui (and every auto-mode run). Present since 2.1.341 (hidden under a-attribution until 2026-12-17). Fix: a notice (order between NoticeOrderSkills and NoticeOrderDate) with both texts, the system section removed, TestLaunchFlags' auto-mode checks updated.",
-  "location": "internal/application/automode.go, internal/application/notices.go"
- },
- {
   "id": "b-attribution-heal",
   "class": "b",
   "run": "^errors/invalid\\.",
