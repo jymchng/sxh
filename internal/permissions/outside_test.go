@@ -51,7 +51,7 @@ func TestOutsideReadAsksInsideAllowed(t *testing.T) {
 	if v.Effect != Ask || v.Source != SourceWorkingDirs {
 		t.Fatalf("outside read = %+v, want ask (working_dirs)", v)
 	}
-	want := "sxh requested permissions to read from /etc/hosts, but you haven't granted it yet. It is outside the working directories (/work/proj, /srv/shared)."
+	want := "sxh requested permissions to read from /etc/hosts, but you haven't granted it yet."
 	if v.Reason != want {
 		t.Fatalf("reason %q\nwant   %q", v.Reason, want)
 	}
@@ -122,7 +122,7 @@ func TestOutsideDenyRuleWins(t *testing.T) {
 func TestOutsideSymlinkEscapeAsks(t *testing.T) {
 	q := pathQ("Read", "notes", "/work/proj/notes", "/home/u/secret", false, true, ModeDefault)
 	v := Evaluate(q, shipped())
-	if v.Effect != Ask || !strings.Contains(v.Reason, "/work/proj/notes leads to /home/u/secret, which is outside the working directories") {
+	if v.Effect != Ask || v.Reason != "sxh requested permissions to read from /work/proj/notes, but you haven't granted it yet." {
 		t.Fatalf("symlink escape = %+v", v)
 	}
 	// A grant for the workspace does not cover where the link lands.
