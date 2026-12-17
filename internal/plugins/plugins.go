@@ -478,7 +478,9 @@ func Load(dir, scope string) (*Plugin, error) {
 		}
 	}
 
+	readFiles := map[string]bool{}
 	addServers := func(b []byte, src string) {
+		readFiles[src] = true
 		// The plugin-root placeholders must be resolved before the
 		// generic ${VAR} expansion of server files; the directory is
 		// JSON-escaped because it is substituted into raw JSON.
@@ -553,6 +555,30 @@ func Load(dir, scope string) (*Plugin, error) {
 		addBundle(ref)
 	} else if b, src := inlineOrFile("mcpServers", m.MCPServers, ".mcp.json"); b != nil {
 		addServers(b, src)
+	}
+
+	// plugin.json mcpServers is read in addition to .mcp.json (Claude
+	// Code 2.1.351, capture cc-2.1.351/r2-plugopts/mcp-list-optp-*.txt):
+	// a server of .mcp.json whose name plugin.json also declares is left
+	// out (plugin.json wins).
+	if len(m.MCPServers) > 0 && string(m.MCPServers) != "null" {
+		if abs, err := confine(dir, ".mcp.json"); err == nil && !readFiles[abs] {
+			if b, err := os.ReadFile(abs); err == nil {
+				n := len(p.MCPServers)
+				have := map[string]bool{}
+				for _, s := range p.MCPServers {
+					have[s.Name] = true
+				}
+				addServers(b, abs)
+				kept := p.MCPServers[:n]
+				for _, s := range p.MCPServers[n:] {
+					if !have[s.Name] {
+						kept = append(kept, s)
+					}
+				}
+				p.MCPServers = kept
+			}
+		}
 	}
 
 	if b, src := inlineOrFile("monitors", m.Monitors, "monitors/monitors.json"); b != nil {
