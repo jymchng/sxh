@@ -45,6 +45,10 @@ type ServerConfig struct {
 	// (a local or project server in a workspace without persisted
 	// trust); the connection fails with it.
 	HeadersHelperRefused string
+	// Bundle is the MCPB archive a plugin's server comes from (nil for
+	// a written definition); its definition is generated again with the
+	// saved option values when the server set is built.
+	Bundle *Bundle
 }
 
 // Transport names the transport: "stdio", "http" or "sse".

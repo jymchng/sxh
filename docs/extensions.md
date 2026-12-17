@@ -682,7 +682,7 @@ A plugin is a directory with a `plugin.json` manifest:
 | `version`, `description` | Shown in the plugin list. |
 | `commands`, `skills`, `agents`, `outputStyles`, `themes` | Optional path or list of paths (relative, inside the plugin) replacing the default directories `commands/`, `skills/`, `agents/`, `output-styles/`, `themes/`. |
 | `hooks` | Optional path to a hooks file or an inline hooks object. Default `hooks/hooks.json`. |
-| `mcpServers` | Optional path to a server file or an inline server map. Default `.mcp.json`. |
+| `mcpServers` | Optional path to a server file, an inline server map, an MCPB bundle (`.mcpb` or `.dxt`: a path inside the plugin or an `https` URL), or an array of those. Default `.mcp.json`. A bundle is unpacked once per content in `<plugins folder>/mcpb/<sha256[:20]>` (`SXH_PLUGIN_MCPB_DIR` / `CLAUDE_CODE_PLUGIN_MCPB_DIR` names another folder); its `manifest.json` `server.mcp_config` (`command`, optional `args`, `env`, `platform_overrides`) is the server, named by the manifest's `name`, run in the session's folder. `${__dirname}`, `${HOME}`, `${DESKTOP}`, `${DOCUMENTS}`, `${DOWNLOADS}`, `${/}` and `${user_config.KEY}` are replaced; an option's value comes from settings `pluginConfigs["<plugin id>"].mcpServers["<server>"]` (a `--plugin-dir` or folder plugin's id is `<name>@inline`) or its `default`. A bundle with a required option without a value is not started (the problem says so), as in Claude Code. |
 | `monitors` | Optional path to a monitors file or an inline array. Default `monitors/monitors.json`. |
 | `hosts` | Network hosts the plugin contacts. `plugin.validate` flags every other host it finds. |
 

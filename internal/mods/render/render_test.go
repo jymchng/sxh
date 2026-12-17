@@ -634,3 +634,38 @@ func TestBindAfterLoad(t *testing.T) {
 		t.Fatalf("mods.changed %s", j)
 	}
 }
+
+// D348-65: ui.offer fires before a prompt suggestion (place "prompt") as
+// before an offer toast; a hook answering {isShown: false} declines it,
+// and a matcher on place "toast" hears toasts only.
+func TestUIOffer(t *testing.T) {
+	src := `let quiet = false
+export const register = (on) => {
+  on('ui.offer', { place: 'toast' }, () => ({ isShown: false }))
+  on('ui.offer', { id: 'prompt-suggestion' }, ($, e, next) => quiet ? { isShown: false } : next(e))
+  on('command.run', () => { quiet = true; return { text: 'ok' } })
+}`
+	s, h, _ := open(t, writeMod(t, "offers", src))
+	ctx := context.Background()
+	offer := func(kind, place, id string) any {
+		t.Helper()
+		r, err := s.UIEvent(ctx, render.UIEventParams{Kind: "offer", Component: "prompt", Event: jsrt.NewObject("kind", kind, "place", place, "id", id)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		v, _ := jsrt.Field(r.Result, "isShown")
+		return v
+	}
+	if v := offer("upsell", "toast", "stash-hint"); v != false {
+		t.Fatalf("toast offer: %v", v)
+	}
+	if v := offer("hint", "prompt", "prompt-suggestion"); v != true {
+		t.Fatalf("suggestion before: %v", v)
+	}
+	if _, err := h.Dispatch(ctx, host.Event{Name: "command.run", Input: jsrt.NewObject("command", "quiet", "args", "")}); err != nil {
+		t.Fatal(err)
+	}
+	if v := offer("hint", "prompt", "prompt-suggestion"); v != false {
+		t.Fatalf("suggestion declined: %v", v)
+	}
+}

@@ -38,6 +38,19 @@ func runValidate(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	path, asJSON := o.pos[0], o.bools["json"]
+	if mf := marketplaceTarget(path); mf != "" {
+		r := validateMarketplace(mf, o.bools["strict"])
+		if asJSON {
+			b, _ := json.MarshalIndent(r, "", "  ")
+			fmt.Fprintln(stdout, string(b))
+		} else {
+			writeMarketValidation(stdout, r)
+		}
+		if !r.Success {
+			return 1
+		}
+		return 0
+	}
 	dir, manifest := pluginTarget(path)
 	r := plugins.Validate(dir)
 	if asJSON {

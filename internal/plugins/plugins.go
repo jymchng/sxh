@@ -478,7 +478,7 @@ func Load(dir, scope string) (*Plugin, error) {
 		}
 	}
 
-	if b, src := inlineOrFile("mcpServers", m.MCPServers, ".mcp.json"); b != nil {
+	addServers := func(b []byte, src string) {
 		// The plugin-root placeholders must be resolved before the
 		// generic ${VAR} expansion of server files; the directory is
 		// JSON-escaped because it is substituted into raw JSON.
@@ -511,6 +511,48 @@ func Load(dir, scope string) (*Plugin, error) {
 			}
 			p.MCPServers = append(p.MCPServers, s)
 		}
+	}
+	// addBundle loads an MCPB (.mcpb, .dxt) archive's server (mcpb.go).
+	addBundle := func(ref string) {
+		b, err := loadMCPB(dir, m.Name, ref)
+		if err != nil {
+			problem("mcpServers: %v", err)
+			return
+		}
+		name := MCPServerName(m.Name, b.Server)
+		if !config.ValidMCPServerName(name) {
+			problem("mcpServers: server name %q is too long or invalid", name)
+			return
+		}
+		srv, _ := b.Config(nil)
+		p.MCPServers = append(p.MCPServers, mcp.ServerConfig{
+			Name: name, Scope: mcp.ScopePlugin, Source: filepath.Join(b.Dir, "manifest.json"), Plugin: m.Name,
+			MCPServer: srv, Unexpanded: srv, Bundle: b,
+		})
+	}
+	// mcpServers: a path (a server file or an MCPB archive), an inline
+	// object, or an array of those; .mcp.json when absent.
+	var list []json.RawMessage
+	if json.Unmarshal(m.MCPServers, &list) == nil && len(m.MCPServers) > 0 && m.MCPServers[0] == '[' {
+		for i, e := range list {
+			var ref string
+			switch {
+			case json.Unmarshal(e, &ref) == nil && IsMCPBRef(ref):
+				addBundle(ref)
+			case json.Unmarshal(e, &ref) == nil:
+				if b, src := inlineOrFile("mcpServers", e, ".mcp.json"); b != nil {
+					addServers(b, src)
+				}
+			case len(e) > 0 && e[0] == '{':
+				addServers(e, mp)
+			default:
+				problem("mcpServers[%d]: must be a path, an MCPB file or an object", i)
+			}
+		}
+	} else if ref := ""; json.Unmarshal(m.MCPServers, &ref) == nil && IsMCPBRef(ref) {
+		addBundle(ref)
+	} else if b, src := inlineOrFile("mcpServers", m.MCPServers, ".mcp.json"); b != nil {
+		addServers(b, src)
 	}
 
 	if b, src := inlineOrFile("monitors", m.Monitors, "monitors/monitors.json"); b != nil {

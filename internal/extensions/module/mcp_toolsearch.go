@@ -79,7 +79,7 @@ var DeferredBuiltins = []string{
 	"CronCreate", "CronDelete", "CronList",
 	"EnterPlanMode", "ExitPlanMode",
 	"EnterWorktree", "ExitWorktree",
-	"DesignSync", ListMcpResourcesName, McpEventsName, "Monitor", "NotebookEdit", ReadMcpResourceDirName, ReadMcpResourceName, "PushNotification", "SendMessage", "TaskStop",
+	"DesignSync", ListMcpResourcesName, McpEventsName, McpTaskCheckName, "Monitor", "NotebookEdit", ReadMcpResourceDirName, ReadMcpResourceName, "PushNotification", "SendMessage", "TaskStop",
 	"TaskCreate", "TaskGet", "TaskList", "TaskUpdate", "TodoWrite",
 	"WebFetch", "WebSearch",
 }
@@ -606,7 +606,14 @@ func (m *Module) deferredNotice(_ context.Context, info agent.TurnInfo, announce
 	}
 	var parts []string
 	if len(added) > 0 {
-		parts = append(parts, deferredHeader+"\n"+strings.Join(added, "\n"))
+		lines := make([]string, len(added))
+		for i, n := range added {
+			lines[i] = n
+			if h := deferredHints[n]; h != "" {
+				lines[i] = n + ": " + h // Claude Code 2.1.347's hinted line
+			}
+		}
+		parts = append(parts, deferredHeader+"\n"+strings.Join(lines, "\n"))
 	}
 	parts = append(parts, deferredRemoved(removed)...)
 	return strings.Join(parts, "\n\n"), state, nil

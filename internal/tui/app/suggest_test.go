@@ -177,3 +177,46 @@ func TestAwayRecap(t *testing.T) {
 		t.Fatal("a second recap without new prompts")
 	}
 }
+
+// D348-65 (Claude Code 2.1.348): ui.offer fires before a prompt
+// suggestion is generated; a mod answering {isShown: false} declines
+// it, and none is asked for.
+func TestPromptSuggestionOffer(t *testing.T) {
+	link, asked := sideLink(t, map[string]string{"prompt_suggestion": "run the tests"})
+	shown := false
+	var offers []map[string]any
+	link.on("mods.list", func(map[string]any) (any, error) {
+		return map[string]any{"loaded": true, "mods": []any{map[string]any{"name": "quiet", "state": "loaded", "events": []any{"ui.offer"}}}}, nil
+	})
+	link.on("mods.ui_event", func(p map[string]any) (any, error) {
+		offers = append(offers, p)
+		return map[string]any{"result": map[string]any{"isShown": shown}}, nil
+	})
+	f := newFixtureWith(t, fixtureOpts{link: link})
+	for _, g := range []string{"mods", "mods_render", "mods_client"} {
+		f.m.o.Caps.Features[g] = true
+	}
+	f.run(f.m.modsList(), 0)
+	f.m.prefs = f.m.prefs.With(prefs.PromptSuggest, true)
+	f.assistantReply("a0", "t0", 5, 10)
+	f.turnStarted("t1", "fix the bug")
+	f.assistantReply("a1", "t1", 8, 10)
+	f.completeTurn("t1")
+	if len(offers) != 1 || offers[0]["kind"] != "offer" {
+		t.Fatalf("offers %v", offers)
+	}
+	ev, _ := offers[0]["event"].(map[string]any)
+	if ev["place"] != "prompt" || ev["id"] != "prompt-suggestion" || ev["kind"] != "hint" {
+		t.Fatalf("offer event %v", ev)
+	}
+	if len(*asked) != 0 || suggestUI(f.m).pending != "" {
+		t.Fatalf("a declined suggestion was asked for: %v", *asked)
+	}
+	shown = true
+	f.turnStarted("t2", "again")
+	f.assistantReply("a2", "t2", 11, 10)
+	f.completeTurn("t2")
+	if len(*asked) != 1 || !strings.Contains(f.screen(), "run the tests") {
+		t.Fatalf("asked %v:\n%s", *asked, f.screen())
+	}
+}

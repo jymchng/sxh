@@ -349,3 +349,30 @@ func TestNotAvailableActions(t *testing.T) {
 		t.Fatal(r.Output)
 	}
 }
+
+// D347-08: `search` lists the artifacts whose title has every word
+// (Claude Code 2.1.347's title search), with (mine) labels as scope
+// 'all'; an empty search and a page_token are refused.
+func TestListSearchByTitle(t *testing.T) {
+	f := newFixture(t)
+	f.write("a.html", "<title>Launch Plan Q3</title><p>a</p>")
+	f.write("b.html", "<title>Budget review</title><p>b</p>")
+	f.call(map[string]any{"file_path": "a.html"})
+	f.call(map[string]any{"file_path": "b.html"})
+	r := f.call(map[string]any{"action": "list", "search": "plan launch"})
+	if r.IsError || !strings.Contains(r.Output, "Launch Plan Q3 (mine)") || strings.Contains(r.Output, "Budget") {
+		t.Fatalf("search: %s", r.Output)
+	}
+	if r := f.call(map[string]any{"action": "list", "search": "nothing here"}); r.IsError || r.Output != `No artifacts match "nothing here".` {
+		t.Fatalf("no match: %s", r.Output)
+	}
+	if r := f.call(map[string]any{"action": "list", "search": "  "}); !r.IsError || r.Output != "`search` is empty — pass the words to look for." {
+		t.Fatalf("empty: %s", r.Output)
+	}
+	if r := f.call(map[string]any{"action": "list", "search": "plan", "page_token": "1"}); !r.IsError || r.Output != "A search has one page — remove `page_token`." {
+		t.Fatalf("page_token: %s", r.Output)
+	}
+	if !strings.Contains(string(Schema()), "list only: words to look for.") {
+		t.Fatal("schema lacks search")
+	}
+}

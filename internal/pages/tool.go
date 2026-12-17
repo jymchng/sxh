@@ -202,6 +202,7 @@ type toolInput struct {
 	Overwrite    []string        `json:"overwrite_unread"`
 	Limit        int             `json:"limit"`
 	PageToken    string          `json:"page_token"`
+	Search       *string         `json:"search"`
 	Scope        string          `json:"scope"`
 	Prompt       string          `json:"prompt"`
 	ThreadID     string          `json:"thread_id"`
@@ -659,6 +660,38 @@ func (t *Tool) list(in toolInput) (tools.Result, error) {
 	if err != nil {
 		return fail("list: %v", err)
 	}
+	if in.Search != nil {
+		// Claude Code 2.1.347 (D347-08): `search` finds artifacts by
+		// title; sxh's store has no text index, so titles only.
+		words := strings.Fields(strings.ToLower(*in.Search))
+		switch {
+		case len(words) == 0:
+			return fail("`search` is empty — pass the words to look for.")
+		case in.PageToken != "":
+			return fail("A search has one page — remove `page_token`.")
+		}
+		var hits []*Page
+		for _, pg := range all {
+			title := strings.ToLower(pg.Title)
+			match := true
+			for _, w := range words {
+				if !strings.Contains(title, w) {
+					match = false
+					break
+				}
+			}
+			if match {
+				hits = append(hits, pg)
+			}
+		}
+		if len(hits) == 0 {
+			return ok(fmt.Sprintf("No artifacts match %q.", *in.Search), map[string]any{"count": 0})
+		}
+		all = hits
+		if in.Scope == "" {
+			in.Scope = "all"
+		}
+	}
 	limit := in.Limit
 	if limit <= 0 {
 		limit = DefaultListLimit
@@ -683,7 +716,7 @@ func (t *Tool) list(in toolInput) (tools.Result, error) {
 		fmt.Fprintf(&b, "- %s%s — %s — updated %s\n", pg.Title, mine, t.url(pg.ID), pg.UpdatedAt.Format(time.RFC3339))
 	}
 	out := strings.TrimRight(b.String(), "\n")
-	if end < len(all) {
+	if end < len(all) && in.Search == nil {
 		out += fmt.Sprintf("\n(%d more; pass page_token %q to list them)", len(all)-end, fmt.Sprint(end))
 	}
 	return ok(out, map[string]any{"count": end - start})

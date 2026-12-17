@@ -6084,7 +6084,9 @@ declare module 'claude-code' {
       'ui.tip': UiTipInput;
       /**
        * Fires in the terminal before one of Claude Code's own upsell or hint
-       * toasts shows; `next(e)` resolves to `{ isShown: true }`.
+       * toasts shows, and before a prompt suggestion is generated (`place:
+       * 'prompt'`); `next(e)` resolves to `{ isShown: true }`. Match
+       * `place: 'toast'` to hear only toasts.
        *
        * Return `{ isShown: false }` to decline it. Warnings, results, pinned
        * notices and a plugin's own toast never raise it. The answer is kept per
@@ -22822,9 +22824,11 @@ declare module 'claude-code' {
        */
       kind: 'upsell' | 'hint';
       /**
-       * Where it would show: `toast`, the notification line by the prompt.
+       * Where it would show: `toast`, the notification line by the prompt;
+       * `prompt`, a prompt suggestion in the empty prompt box (id
+       * `prompt-suggestion`).
        */
-      place: 'toast';
+      place: 'toast' | 'prompt';
       /**
        * Names the offer (`stash-hint`), the same each time it is made; the key a
        * matcher narrows on. Its words and links are not passed.

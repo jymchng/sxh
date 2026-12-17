@@ -567,6 +567,18 @@ func (p *Pool) Restart(ctx context.Context, workspace, name string) (State, erro
 	if e == nil {
 		return State{}, fmt.Errorf("%w: %s", ErrUnknownServer, name)
 	}
+	// Forms open on the old connection stay open; their answers go to
+	// the new one (Claude Code 2.1.348, D348-40).
+	e.mu.Lock()
+	old := e.client
+	e.mu.Unlock()
+	if old != nil {
+		old.HandOff(func() *Client {
+			e.mu.Lock()
+			defer e.mu.Unlock()
+			return e.client
+		})
+	}
 	p.stop(e, false)
 	e.mu.Lock()
 	e.failures = 0

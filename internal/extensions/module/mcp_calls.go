@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/sxh-io/sxh/internal/agents"
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/domain"
@@ -298,7 +299,10 @@ func (c *mcpCalls) all() []*MCPTask {
 const (
 	envMCPAutoBackgroundMS = "CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS"
 	envAutoBackgroundTasks = "CLAUDE_AUTO_BACKGROUND_TASKS"
-	maxAutoBackgroundMS    = 2147483647
+	// envDisableMCPTasks: no MCP call moves to the background (Claude
+	// Code 2.1.347, D347-06).
+	envDisableMCPTasks  = "CLAUDE_CODE_DISABLE_MCP_TASKS"
+	maxAutoBackgroundMS = 2147483647
 )
 
 // autoBackgroundDelay is after how long a running MCP call of the
@@ -307,7 +311,8 @@ const (
 // (CLAUDE_CODE_DISABLE_BACKGROUND_TASKS); never in a session nobody
 // watches (-p, the SDK) unless CLAUDE_AUTO_BACKGROUND_TASKS is set;
 // CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS when set (0 = off); else
-// mcp.auto_background (2 minutes).
+// mcp.auto_background (2 minutes). CLAUDE_CODE_DISABLE_MCP_TASKS turns
+// it off (2.1.347).
 func (m *Module) autoBackgroundDelay(ctx context.Context, sessionID string) time.Duration {
 	if sessionID == "" || m.app == nil {
 		return m.cfg.MCP.AutoBackgroundDelay()
@@ -316,6 +321,9 @@ func (m *Module) autoBackgroundDelay(ctx context.Context, sessionID string) time
 		return 0
 	}
 	lookup := m.app.SessionEnvLookup(ctx, sessionID)
+	if application.EnvTruthy(lookup, envDisableMCPTasks) {
+		return 0
+	}
 	if m.app.Unattended(ctx, sessionID) && !application.EnvTruthy(lookup, envAutoBackgroundTasks) {
 		return 0
 	}
@@ -328,8 +336,9 @@ func (m *Module) autoBackgroundDelay(ctx context.Context, sessionID string) time
 }
 
 // backgroundDelayFor is the auto-background delay of a session's calls:
-// none for a subagent and for a print-mode session, whose calls stay
-// in the foreground (Claude Code: the main conversation only).
+// none for a subagent other than a fork and for a print-mode session,
+// whose calls stay in the foreground (Claude Code: the main
+// conversation, and since 2.1.347 forks too, D347-06).
 // CLAUDE_AUTO_BACKGROUND_TASKS lets a print-mode session's calls move
 // too, as autoBackgroundDelay's rule for unattended sessions.
 func (m *Module) backgroundDelayFor(ctx context.Context, sessionID string) time.Duration {
@@ -337,7 +346,7 @@ func (m *Module) backgroundDelayFor(ctx context.Context, sessionID string) time.
 	if delay <= 0 || sessionID == "" {
 		return 0
 	}
-	if _, _, sub := m.subagentOf(ctx, sessionID); sub {
+	if _, typ, sub := m.subagentOf(ctx, sessionID); sub && typ != agents.Fork {
 		return 0
 	}
 	if headless, _, _ := m.headlessOf(ctx, sessionID); headless &&

@@ -252,8 +252,9 @@ export const register = on => {
 }`
 
 // MOD-48: in auto mode the first write under the dev-mods folder turns
-// mods on without asking: the row, "This mod is now loaded.", and a turn
-// that tells the model; the mod then hears the next prompt.
+// mods on without asking: the row and a turn that tells the model; the
+// mod then hears the next prompt. Since 2.1.347 the routine "This mod is
+// now loaded." row stays out of the transcript (D347-70).
 func TestModsDevModsAutoMode(t *testing.T) {
 	user := t.TempDir()
 	app := newServicesWith(t, func(c *config.Config) { c.Extensions.UserDir = user })
@@ -279,7 +280,7 @@ func TestModsDevModsAutoMode(t *testing.T) {
 		return false
 	})
 	evs := modsEvents(t, app, sess.ID, "mods.notice")
-	if !hasNotice(evs, "Mods", "In this permission mode the mods Claude writes turn on without asking.") || !hasNotice(evs, "hello", "This mod is now loaded.") {
+	if !hasNotice(evs, "Mods", "In this permission mode the mods Claude writes turn on without asking.") || hasNotice(evs, "hello", "This mod is now loaded.") {
 		t.Fatalf("notices = %v", evs)
 	}
 	waitForApp(t, 10*time.Second, "session idle", func() bool {
@@ -330,7 +331,7 @@ func TestModsDevModsAskInDefaultMode(t *testing.T) {
 		}
 		return false
 	})
-	if evs := modsEvents(t, app, sess.ID, "mods.notice"); !hasNotice(evs, "Mods", "Turn on the mods Claude writes in this session? → Turn them on") || !hasNotice(evs, "hello", "This mod is now loaded.") {
+	if evs := modsEvents(t, app, sess.ID, "mods.notice"); !hasNotice(evs, "Mods", "Turn on the mods Claude writes in this session? → Turn them on") || hasNotice(evs, "hello", "This mod is now loaded.") {
 		t.Fatalf("notices = %v", evs)
 	}
 }

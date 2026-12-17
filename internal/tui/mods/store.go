@@ -322,6 +322,22 @@ func (s *Store) Guarded() bool {
 	return false
 }
 
+// HooksEvent reports whether a loaded mod hooks the event (mods.list
+// events), e.g. "ui.offer".
+func (s *Store) HooksEvent(name string) bool {
+	for _, m := range s.Mods {
+		if m.State != "" && m.State != "loaded" {
+			continue
+		}
+		for _, e := range m.Events {
+			if e == name {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // Hooked reports a hooked render site.
 func (s *Store) Hooked(component string) bool {
 	for _, h := range s.Sites {

@@ -1,0 +1,90 @@
+[
+ {
+  "role": "assistant",
+  "content": [
+   {
+    "text": "ok",
+    "type": "text"
+   }
+  ]
+ },
+ {
+  "role": "user",
+  "content": [
+   {
+    "type": "text",
+    "text": "probe check again",
+    "cache_control": {
+     "type": "ephemeral"
+    }
+   }
+  ]
+ }
+]
+[
+ {
+  "role": "assistant",
+  "content": [
+   {
+    "id": "toolu_stub0008",
+    "input": {
+     "query": "select:McpTaskCheck",
+     "max_results": 5
+    },
+    "name": "ToolSearch",
+    "type": "tool_use"
+   }
+  ]
+ },
+ {
+  "role": "user",
+  "content": [
+   {
+    "type": "tool_result",
+    "tool_use_id": "toolu_stub0008",
+    "content": [
+     {
+      "type": "tool_reference",
+      "tool_name": "McpTaskCheck"
+     }
+    ]
+   },
+   {
+    "type": "text",
+    "text": "Tool loaded.",
+    "cache_control": {
+     "type": "ephemeral"
+    }
+   }
+  ]
+ }
+]
+[
+ {
+  "role": "assistant",
+  "content": [
+   {
+    "id": "toolu_stub0010",
+    "input": {
+     "task_id": "bxyz12345"
+    },
+    "name": "McpTaskCheck",
+    "type": "tool_use"
+   }
+  ]
+ },
+ {
+  "role": "user",
+  "content": [
+   {
+    "tool_use_id": "toolu_stub0010",
+    "type": "tool_result",
+    "content": "Task bxyz12345 cannot be checked: this conversation does not hold a server's id for a background MCP task with that id.",
+    "is_error": true,
+    "cache_control": {
+     "type": "ephemeral"
+    }
+   }
+  ]
+ }
+]

@@ -1,0 +1,15 @@
+# Claude Code 2.1.351 -p, stub replies: step 0 = Bash `echo start; sleep 6; echo z` with timeout 2000 (no text);
+# every later call = text 'done'. The command ends ~4 s after the turn replied 'done'.
+# Messages after the system message, per recorded request:
+--- request 4
+  system ['text:# Environment\\nYou have been invoked in the following environment: \\n - Primary working directory: /home/dev-user1/r2b/ws\\n - Is a git repository: false\\n - Platform: linux\\n - Shell: bash\\n - OS Version: L']
+--- request 5
+  system ['text:# Environment\\nYou have been invoked in the following environment: \\n - Primary working directory: /home/dev-user1/r2b/ws\\n - Is a git repository: false\\n - Platform: linux\\n - Shell: bash\\n - OS Version: L']
+  assistant ['tool_use:toolu_stub0005']
+  user ['tool_result:toolu_stub0005']
+--- request 6
+  system ['text:# Environment\\nYou have been invoked in the following environment: \\n - Primary working directory: /home/dev-user1/r2b/ws\\n - Is a git repository: false\\n - Platform: linux\\n - Shell: bash\\n - OS Version: L']
+  assistant ['tool_use:toolu_stub0005']
+  user ['tool_result:toolu_stub0005']
+  assistant ['text:done']
+  user ['text:<system-reminder>\\n[SYSTEM NOTIFICATION - NOT USER INPUT]\\nThis is an automated background-task event, NOT a message from the user.\\nDo NOT interpret this as user acknowledgement, confirmation, or respon']

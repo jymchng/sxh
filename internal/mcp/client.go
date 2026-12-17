@@ -295,6 +295,14 @@ type Client struct {
 	// streams holds the handler of each open events/stream request, by
 	// its id (events.go).
 	streams sync.Map
+	// forms counts the server's forms (elicitation/create) being
+	// answered. While one is open no HTTP request times out and no
+	// tool call counts as silent (Claude Code 2.1.348, D348-40).
+	forms atomic.Int32
+	// handoff, set by the pool before a reconnect or sign-in closes
+	// this connection, returns the connection that replaces it: the
+	// open forms stay open and their answers go there (D348-40).
+	handoff atomic.Pointer[func() *Client]
 }
 
 // ClientInfo identifies sxh in initialize.
@@ -306,6 +314,12 @@ type ClientInfo struct {
 func newClient(t transport, h Handlers) (*Client, error) {
 	c := &Client{t: t, pending: map[string]chan rpcMessage{}, onNotification: h.Notification,
 		onRequest: h.Request, roots: h.Roots, inbound: map[string]context.CancelFunc{}}
+	switch x := t.(type) {
+	case *httpTransport:
+		x.forms = &c.forms
+	case *sseTransport:
+		x.forms = &c.forms
+	}
 	if err := t.start(c.handle); err != nil {
 		return nil, err
 	}
@@ -424,12 +438,17 @@ func (c *Client) answerRequest(msg rpcMessage) {
 	go func() {
 		select {
 		case <-c.t.done():
-			cancel()
+			// A reconnect or a sign-in keeps the form open (2.1.348).
+			if c.handoff.Load() == nil {
+				cancel()
+			}
 		case <-ctx.Done():
 		}
 	}()
+	c.forms.Add(1)
 	resp := rpcMessage{JSONRPC: "2.0", ID: msg.ID}
 	res, err := c.onRequest(ctx, msg.Method, msg.Params)
+	c.forms.Add(-1)
 	if err == nil {
 		var b []byte
 		if b, err = json.Marshal(res); err == nil {
@@ -446,11 +465,21 @@ func (c *Client) answerRequest(msg rpcMessage) {
 	}
 	select {
 	case <-c.t.done():
+		if h := c.handoff.Load(); h != nil {
+			if next := (*h)(); next != nil && next != c {
+				next.reply(resp)
+			}
+		}
 		return
 	default:
 	}
 	c.reply(resp)
 }
+
+// HandOff keeps this connection's open forms open when it closes for a
+// reconnect or a sign-in: next returns the connection that replaces it,
+// which their answers go to.
+func (c *Client) HandOff(next func() *Client) { c.handoff.Store(&next) }
 
 // call sends a request and waits for its response, ctx or the end of
 // the connection. On a 2026-07-28 connection the request carries the
@@ -647,7 +676,13 @@ func (c *Client) initialize(ctx context.Context, self ClientInfo) error {
 	// request, so it is sent synchronously.
 	b, _ := json.Marshal(rpcMessage{JSONRPC: "2.0", Method: "notifications/initialized"})
 	if err := c.t.send(ctx, b); err != nil {
-		return fmt.Errorf("mcp: send initialized: %w", err)
+		// Claude Code 2.1.348 (D348-38): a server that answers the
+		// notification with an error status still serves its tools; only
+		// a lost connection or a sign-in failure ends the setup.
+		var hs *httpStatusError
+		if !errors.As(err, &hs) || hs.Status == 401 || hs.Status == 403 {
+			return fmt.Errorf("mcp: send initialized: %w", err)
+		}
 	}
 	return nil
 }
@@ -900,6 +935,11 @@ func (c *Client) CallToolWith(ctx context.Context, name string, arguments json.R
 				case <-ctx.Done():
 					return
 				case <-tick.C:
+					if c.forms.Load() > 0 {
+						// A person is answering the server's form.
+						last.Store(time.Now().UnixNano())
+						continue
+					}
 					if silent := time.Since(time.Unix(0, last.Load())); silent >= o.Idle {
 						idleErr.Store(&IdleTimeoutError{Server: o.Server, Tool: name, Silent: silent})
 						cancel()

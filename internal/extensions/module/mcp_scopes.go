@@ -441,9 +441,18 @@ func (m *Module) loadServers(ctx context.Context, snap *snapshot, sel mcpSel, en
 		in.Dynamic, diags = mcp.ParseConfigDocument([]byte(sel.dynamic), mcp.ScopeDynamic, "command line")
 		report(diags)
 	}
+	var pluginConfigs map[string]any
+	if ss, err := m.app.Settings(ctx, workspace); err == nil && ss != nil {
+		v, _ := ss.Lookup("pluginConfigs")
+		pluginConfigs, _ = v.(map[string]any)
+	}
 	for _, p := range enabled {
 		// Enabling the plugin (bound to its digest) is the approval.
-		in.Plugin = append(in.Plugin, p.MCPServers...)
+		servers, probs := plugins.ResolveBundles(p, pluginConfigs)
+		for _, pr := range probs {
+			problem(pr.Path, pr.Message)
+		}
+		in.Plugin = append(in.Plugin, servers...)
 	}
 	res := mcp.Resolve(in)
 	if gate := m.localMCPGate(ctx, workspace); gate != nil {

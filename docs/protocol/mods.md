@@ -202,6 +202,7 @@ Params `{session_id, kind, surface?, plugin?, component, request_id?, …}`.
 | `message` | `ui.message` | `element`, `event: {module, data}` | `{surface, component, requestId, element, module, data}` |
 | `fault` | `ui.fault` | `element`, `event: {module, phase, reason}` | `{surface, component, requestId, element, module, phase, reason}` |
 | `tip` | `ui.tip` | `event: {candidates}` | `{candidates}`; result `{id, text?, label?}` or `null` (the engine's own pick: the first candidate) |
+| `offer` | `ui.offer` | `event: {kind, place, id}` | `{kind, place, id}`; result `{isShown}` (`true` when no hook declined; a hook that fails passes the offer). A client raises it before an offer toast (`place: "toast"`) and, as Claude Code 2.1.348 does, before it asks for a prompt suggestion (`{kind: "hint", place: "prompt", id: "prompt-suggestion"}`), only when a loaded mod's `events` (`mods.list`) name `ui.offer`; `isShown: false` declines it |
 | `close` | `ui.close` | `request_id` (the pane id) | `{id, origin: "person"}`: the person closed the pane (its `✕`, `ctrl+x x`, Esc with `closeOnEscape`); a hook answering without `next` keeps it |
 | `pane` | none | `request_id`, `is_placed?`, `is_shown?`, `is_focused?` | what the client seated; `$.ui.panes()` and `mods.list` report it, and `mods.pane` `op: "state"` tells the other clients |
 

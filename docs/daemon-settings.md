@@ -724,6 +724,7 @@ the source uses a Claude Code name that has no entry.
 | `SXH_USE_MANTLE` | `CLAUDE_CODE_USE_MANTLE` | reads | true turns off the holdsTools early send, as for a non-first-party provider in Claude Code |
 | `SXH_DISABLE_NONESSENTIAL_TRAFFIC` | `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` | reads | accepted; sxh sends no non-essential traffic; plugin installs leave the plugin's dependencies out, as Claude Code does |
 | `SXH_PLUGIN_CACHE_DIR` | `CLAUDE_CODE_PLUGIN_CACHE_DIR` | reads | the user's plugins folder (installed_plugins.json, known_marketplaces.json, cache/, marketplaces/, data/) instead of &lt;user dir&gt;/plugins |
+| `SXH_PLUGIN_MCPB_DIR` | `CLAUDE_CODE_PLUGIN_MCPB_DIR` | reads | the folder plugins' MCPB (.mcpb, .dxt) server bundles are unpacked in, instead of &lt;plugins folder&gt;/mcpb |
 | `SXH_HTTPS_PROXY` | `CLAUDE_CODE_HTTPS_PROXY` | reads | last-resort HTTPS proxy of the proxy variables derived for shell commands (npm, Yarn, JVM, ...) |
 | `SXH_HTTP_PROXY` | `CLAUDE_CODE_HTTP_PROXY` | reads | last-resort HTTP proxy of the proxy variables derived for shell commands |
 | `SXH_CERT_STORE` | `CLAUDE_CODE_CERT_STORE` | reads | trust sources ("bundled", "system"); both mean the system store |
@@ -746,7 +747,8 @@ the source uses a Claude Code name that has no entry.
 | `SXH_TMUX_PREFIX_CONFLICTS` | `CLAUDE_CODE_TMUX_PREFIX_CONFLICTS` | sets | 1 when the tmux prefix is a key the prompt uses too: the notice says to press the prefix twice |
 | `SXH_DISABLE_BACKGROUND_TASKS` | `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` | reads | nothing runs in the background: subagents run in the foreground, Bash has no run_in_background, Ctrl+B (tool.background) answers "Background tasks are disabled in this session.", and no command or MCP call is moved (agents.disable_background_tasks; also read from the session's settings env) |
 | `SXH_MAX_TOOL_USE_CONCURRENCY` | `CLAUDE_CODE_MAX_TOOL_USE_CONCURRENCY` | reads | how many tool calls of one turn run at the same time (1 to 10, default 10) |
-| `SXH_MCP_AUTO_BACKGROUND_MS` | `CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS` | reads | milliseconds after which a running MCP tool call of the main conversation moves to the background (0 = never; default 120000; wins over mcp.auto_background) |
+| `SXH_MCP_AUTO_BACKGROUND_MS` | `CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS` | reads | milliseconds after which a running MCP tool call of the main conversation or a fork moves to the background (0 = never; default 120000; wins over mcp.auto_background) |
+| `SXH_DISABLE_MCP_TASKS` | `CLAUDE_CODE_DISABLE_MCP_TASKS` | reads | 1 keeps every MCP tool call in the foreground: none moves to the background as an MCP task (also read from the session's settings env) |
 | `SXH_AUTO_BACKGROUND_TASKS` | `CLAUDE_AUTO_BACKGROUND_TASKS` | reads | lets MCP tool calls move to the background in a session nobody watches (-p, the SDK), where they otherwise never do |
 | `SXH_DISABLE_ATTACHMENTS` | `CLAUDE_CODE_DISABLE_ATTACHMENTS` | reads | any value turns attachments off, as bare mode does: an @ mention in a prompt is sent as the text typed, not read, and the SendMessage tool moves nothing a running background subagent is running; of the per-turn notices only the agent types, environment, model, output style and language are sent (no deferred tools, skill listing, MCP instructions, plan mode, task or token reminders) |
 | `SXH_DISABLE_CRON` | `CLAUDE_CODE_DISABLE_CRON` | reads | scheduled tasks are off: CronCreate is not offered, no schedule or wake-up of the session fires, CronList says so and CronDelete can still remove jobs |

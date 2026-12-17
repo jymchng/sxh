@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/netx"
@@ -26,6 +27,8 @@ type sseTransport struct {
 	auth    *authState
 	client  *http.Client
 	handle  func([]byte)
+	// forms: see httpTransport.forms.
+	forms *atomic.Int32
 
 	mu       sync.Mutex
 	endpoint string
@@ -174,7 +177,7 @@ func (t *sseTransport) send(ctx context.Context, msg []byte) error {
 	}
 	t.setHeaders(req)
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := doWithin(t.client, req, cancel)
+	resp, err := doWithin(t.client, req, cancel, t.forms)
 	if err != nil {
 		return err
 	}

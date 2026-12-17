@@ -243,6 +243,9 @@ func (m *Module) toolProvider(ws *workspace.Workspace, info builtin.SessionInfo)
 	// built-in or MCP tool is deferred); TaskStop stops MCP tasks
 	// (stopTask).
 	out = append(out, &toolSearchTool{m: m, tools: mcpTools})
+	// McpTaskCheck (Claude Code 2.1.347, deferred; left out of -p by
+	// the session's tool filter, application.toolMcpTaskCheck).
+	out = append(out, &mcpTaskCheckTool{m: m})
 	return out, nil
 }
 

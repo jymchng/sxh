@@ -28,6 +28,9 @@ type httpTransport struct {
 	auth    *authState
 	client  *http.Client
 	handle  func([]byte)
+	// forms counts the server's forms open on this connection: no
+	// request times out while one is (Claude Code 2.1.348, D348-40).
+	forms *atomic.Int32
 
 	mu        sync.Mutex
 	sessionID string
@@ -114,7 +117,7 @@ func (t *httpTransport) send(ctx context.Context, msg []byte) error {
 		}
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Accept", "application/json, text/event-stream")
-		return doWithin(t.client, req, cancel)
+		return doWithin(t.client, req, cancel, t.forms)
 	}
 	resp, err := post()
 	if err == nil && resp.StatusCode == http.StatusUnauthorized && t.auth.retryAfter401(ctx) {
@@ -305,16 +308,39 @@ func (t *httpTransport) err() error {
 var RequestTimeout = 60 * time.Second
 
 // doWithin sends a request and gives up, through cancel, when no
-// response has started within RequestTimeout.
-func doWithin(client *http.Client, req *http.Request, cancel context.CancelFunc) (*http.Response, error) {
-	var timedOut atomic.Bool
-	timer := time.AfterFunc(RequestTimeout, func() {
-		timedOut.Store(true)
+// response has started within RequestTimeout. While forms counts an
+// open form the limit waits: a person is answering the server.
+func doWithin(client *http.Client, req *http.Request, cancel context.CancelFunc, forms *atomic.Int32) (*http.Response, error) {
+	var (
+		mu       sync.Mutex
+		finished bool
+		timedOut bool
+		timer    *time.Timer
+	)
+	var fire func()
+	fire = func() {
+		mu.Lock()
+		defer mu.Unlock()
+		if finished {
+			return
+		}
+		if forms != nil && forms.Load() > 0 {
+			timer = time.AfterFunc(RequestTimeout, fire)
+			return
+		}
+		timedOut = true
 		cancel()
-	})
+	}
+	mu.Lock()
+	timer = time.AfterFunc(RequestTimeout, fire)
+	mu.Unlock()
 	resp, err := client.Do(req)
+	mu.Lock()
+	finished = true
 	timer.Stop()
-	if err != nil && timedOut.Load() {
+	late := timedOut
+	mu.Unlock()
+	if err != nil && late {
 		return nil, fmt.Errorf("request timed out after %s", RequestTimeout)
 	}
 	return resp, err

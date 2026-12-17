@@ -1,0 +1,32 @@
+# Claude Code 2.1.351, offline (parity stub), --plugin-dir with plugin.json {"name":"mbp","mcpServers":"./srv.mcpb"}
+# srv.mcpb: manifest.json {name bunsrv, server.mcp_config {command "${__dirname}/run.sh", env {GREETING "${user_config.greeting}"}} (no args)}, user_config.greeting {default hello-default}
+# The tool's description echoes GREETING, argv and cwd (read through ToolSearch select:).
+
+## 1. default option, no args
+[DEBUG] Loading MCP servers from MCPB: ./srv.mcpb
+[DEBUG] Loading MCPB from source: ./srv.mcpb
+[DEBUG] MCPB [mbp]: Loading ./srv.mcpb...
+[DEBUG] MCPB content hash: 37d843199485544efacf3135702ac37acb56a949962dc6a893bd7117c6827fd8
+[DEBUG] MCPB [mbp]: Extracting MCPB archive...
+[DEBUG] MCPB manifest: bunsrv v1.0.0 by x
+[DEBUG] MCPB [mbp]: Extracting files...
+[DEBUG] Extracted 3 files to /home/dev-user1/r2b/home/.claude/plugins/mcpb/t-0ebcf0d4
+[DEBUG] MCPB [mbp]: Extraction complete (3 files)
+[DEBUG] MCPB [mbp]: Generating MCP server configuration...
+[DEBUG] Loaded MCP server "bunsrv" from MCPB (extracted to /home/dev-user1/r2b/home/.claude/plugins/mcpb/37d843199485544efacf)
+[DEBUG] Loading MCP servers from MCPB: ./srv.mcpb
+[DEBUG] Loading MCP servers from MCPB: ./srv.mcpb
+[DEBUG] Loading MCPB from source: ./srv.mcpb
+tool: mcp__plugin_mbp_bunsrv__ping, description: ping hello-default argv= cwd=<session cwd>
+cache: <config>/plugins/mcpb/<sha256(file)[:20]>/ (manifest.json, run.sh mode 755, srv.py) and <16 hex>.metadata.json {source, contentHash, extractedPath, cachedAt, lastChecked, sourceIdentity, pluginIds ["mbp@inline"]}
+
+## 2. greeting required, no default, no saved value
+[DEBUG] MCPB ./srv.mcpb requires user configuration; MCP server "bunsrv" not started. Configure via: /plugin → Installed → mbp → Configure
+(no mcp__plugin_mbp_bunsrv tool)
+
+## 3. CLAUDE_CODE_PLUGIN_MCPB_DIR=<dir>
+[DEBUG] Extracted 3 files to /home/dev-user1/r2b/mb/mdir/t-ddf3d1d8
+[DEBUG] Using cached MCPB from /home/dev-user1/r2b/mb/mdir/4d0e8555d4a4984f86ac (hash: 4d0e8555d4a4984f86ac8d9c384ffb6348e2b112a1c7a15c5e3d7f72e00a2792)
+
+## 4. settings pluginConfigs {"mbp@inline":{"mcpServers":{"bunsrv":{"greeting":"from-settings"}}}}
+tool description: ping from-settings argv= cwd=<session cwd>
