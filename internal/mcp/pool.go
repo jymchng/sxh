@@ -683,6 +683,15 @@ func (p *Pool) connect(ctx context.Context, workspace, name string, force bool) 
 	var toolsLog [][2]string
 	var leftOut []LeftOutTool
 	if err == nil {
+		// The server's capabilities are known from initialize on: a
+		// channel message it pushes before its tools are listed is
+		// delivered, not dropped as from a server without
+		// claude/channel (Claude Code 2.1.347, D347-17).
+		e.mu.Lock()
+		if e.gen == gen && !e.removed {
+			e.state.Server = client.Info()
+		}
+		e.mu.Unlock()
 		tools, leftOut, prompts, resources, toolsErr, toolsLog, err = listEverything(startCtx, client)
 		if err != nil {
 			_ = client.Close()

@@ -37,6 +37,7 @@ func MaybeServeStdio() {
 	s.Extended = strings.Contains(mode, "extended")
 	s.Channel = strings.Contains(mode, "channel")
 	s.ChannelPermission = strings.Contains(mode, "channelperm")
+	s.EarlyChannel = strings.Contains(mode, "earlychannel")
 	s.NoListChanged = strings.Contains(mode, "nolistchanged")
 	s.Modern = strings.Contains(mode, "modern")
 	if strings.Contains(mode, "events") {
@@ -154,6 +155,10 @@ type Server struct {
 	// "deny", no answer when one holds "silent", "allow" otherwise. A
 	// preview holding "upper" is answered with the id in upper case.
 	ChannelPermission bool
+	// EarlyChannel makes the server push a channel message ("early
+	// message") when the first tools/list arrives, before it answers.
+	EarlyChannel bool
+	earlySent    bool
 	// NoListChanged makes the server declare "tools": {} (no
 	// listChanged); it still sends notifications/tools/list_changed.
 	NoListChanged bool
@@ -543,6 +548,13 @@ func (s *Server) handleLegacy(req request) *response {
 	case "ping":
 		resp.Result = map[string]any{}
 	case "tools/list":
+		s.mu.Lock()
+		early, n := s.EarlyChannel && !s.earlySent, s.notifyP
+		s.earlySent = true
+		s.mu.Unlock()
+		if early && n != nil {
+			n("notifications/claude/channel", map[string]any{"content": "early message"})
+		}
 		if msg := os.Getenv(ToolsErrorEnv); msg != "" {
 			resp.Error = &rpcError{Code: -32000, Message: msg}
 			break
