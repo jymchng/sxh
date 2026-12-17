@@ -187,6 +187,14 @@ func resolveProviders(c *Config) {
 		// variables (KeyEnvNames).
 		p.Detected = true
 		switch {
+		case c.GatewaySignIn.Usable():
+			// Company sign-in through device management: the gateway
+			// of the managed settings, with the sign-in's token.
+			p.Default = "anthropic"
+			p.Registry["anthropic"] = ProviderConfig{
+				Type: "anthropic", Model: DefaultAnthropicModel, BaseURL: c.GatewaySignIn.BaseURL,
+				Timeout: Duration(10 * time.Minute), GatewaySignIn: true,
+			}
 		case envx.Get(EnvAnthropicKey) != "" || envx.Get(EnvAnthropicAuthToken) != "" || (StoredKey != nil && StoredKey("anthropic")):
 			// ANTHROPIC_AUTH_TOKEN alone selects the Anthropic API too:
 			// the adapter sends it as a Bearer token (fact 16:36).
@@ -214,6 +222,7 @@ func resolveProviders(c *Config) {
 			p.Registry[UnconfiguredName] = ProviderConfig{Type: ProviderTypeUnconfigured, Model: UnconfiguredName}
 		}
 	}
+	markGatewaySignIn(c)
 	// The top-level apiKeyHelper serves the default provider when it
 	// names no helper of its own.
 	if c.APIKeyHelper != "" {

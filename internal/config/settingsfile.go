@@ -77,6 +77,8 @@ type Source struct {
 	Path string
 	// Doc is the settings object.
 	Doc json.RawMessage
+	// PolicyHelper marks the output of a managed policy helper.
+	PolicyHelper bool
 }
 
 func (s Source) name() string {
@@ -340,7 +342,7 @@ func applyPolicyHelper(out []Source, first int) ([]Source, error) {
 	if err != nil {
 		return out, nil
 	}
-	helper := Source{Label: SourceManaged, Path: res.From, Doc: raw}
+	helper := Source{Label: SourceManaged, Path: res.From, Doc: raw, PolicyHelper: true}
 	if !res.Merge {
 		out = out[:first]
 	}
@@ -402,6 +404,7 @@ func applySources(cfg *Config, sources []Source) error {
 		cfg.Sources = append(cfg.Sources, SourceInfo{Label: s.Label, Path: s.Path})
 	}
 	cfg.ProcessWrapper = processWrapperOf(sources)
+	cfg.GatewaySignIn = GatewaySignInFrom(sources)
 	if len(merged) > 0 {
 		if err := applyDocument(cfg, merged, false); err != nil {
 			return fmt.Errorf("config: %w", err)

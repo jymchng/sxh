@@ -35,6 +35,10 @@ import (
 // Key is the settings key.
 const Key = "inferenceIdpOidc"
 
+// StoreName is the stored credential's name: the token is kept like a
+// provider's key (Keychain, secret service or ~/.sxh/credentials.json).
+const StoreName = "gateway-sign-in"
+
 // CallbackPath is the path of the sign-in's redirect URI (not Claude
 // Desktop's address: the provider must allow it).
 const CallbackPath = "/gateway-sign-in/callback"
