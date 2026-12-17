@@ -461,3 +461,35 @@ func (l *Client) AttachSteps(ctx context.Context, sessionID string, role Role, t
 		{Method: "session.snapshot", Params: map[string]any{"session_id": sessionID, "tail_items": tail}},
 	}
 }
+
+// PeekRead reads a kept read's answer without using it up (the launch
+// plans its steps from it; the call it stands for still gets it). It
+// reports false when no such read is kept or it did not come in time.
+func (l *Client) PeekRead(ctx context.Context, method string, params map[string]any, result any) bool {
+	key := canonical(params, nil)
+	l.primes.mu.Lock()
+	var e *primeEntry
+	for _, r := range l.primes.reads {
+		if r.method == method && r.key == key {
+			e = r
+			break
+		}
+	}
+	l.primes.mu.Unlock()
+	if e == nil {
+		return false
+	}
+	wait := time.NewTimer(l.opts.RPCTimeout)
+	defer wait.Stop()
+	select {
+	case <-e.ready:
+	case <-ctx.Done():
+		return false
+	case <-wait.C:
+		return false
+	}
+	if e.err != nil {
+		return false
+	}
+	return result == nil || len(e.result) == 0 || json.Unmarshal(e.result, result) == nil
+}
