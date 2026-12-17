@@ -75,6 +75,8 @@ type Client struct {
 	// prefsChanged carries the keys of client.prefs.changed
 	// notifications (PrefsChanges).
 	prefsChanged chan string
+	// primes holds session.open's answers (open.go).
+	primes primeSet
 }
 
 // sessionConn is the connection to one session's socket.
@@ -173,6 +175,15 @@ func LongCall(ctx context.Context) context.Context {
 
 // do performs one RPC with the default timeout, translating SDK errors.
 func (l *Client) do(ctx context.Context, method string, params, result any) error {
+	if ok, err := l.fromPrimes(ctx, method, params, result); ok {
+		return err
+	}
+	return l.doWire(ctx, method, params, result)
+}
+
+// doWire performs one RPC on the control connection, never from kept
+// answers.
+func (l *Client) doWire(ctx context.Context, method string, params, result any) error {
 	c, err := l.await(ctx, l.conn)
 	if err != nil {
 		return err
@@ -382,6 +393,16 @@ func (l *Client) attachOn(ctx context.Context, c *client.Client, sessionID strin
 			return client.SessionSocket{}, err
 		}
 	}
+	if ctl, _ := l.conn(); c == ctl {
+		// The launch's attach may come from session.open (open.go).
+		if ok, err := l.fromPrimes(ctx, "session.attach", params, &out); ok {
+			if err != nil {
+				return client.SessionSocket{}, err
+			}
+			ss, _ := client.SessionSocketFrom(out)
+			return ss, nil
+		}
+	}
 	rctx, cancel := context.WithTimeout(ctx, l.opts.RPCTimeout)
 	err := translate("session.attach", c.Do(rctx, "session.attach", params, &out))
 	cancel()
@@ -486,6 +507,9 @@ func (l *Client) connFor(sessionID string) (*client.Client, error) {
 
 // doFor performs one RPC on a session's connection.
 func (l *Client) doFor(ctx context.Context, sessionID, method string, params, result any) error {
+	if ok, err := l.fromPrimes(ctx, method, params, result); ok {
+		return err
+	}
 	c, err := l.await(ctx, func() (*client.Client, error) { return l.connFor(sessionID) })
 	if err != nil {
 		return err
@@ -851,6 +875,9 @@ func (l *Client) Close() error {
 
 // markDown drops the current connection.
 func (l *Client) markDown(c *client.Client) {
+	// Answers kept from session.open stand for calls on the lost
+	// connection only: after it, every call goes to the daemon.
+	l.DropPrimes()
 	l.mu.Lock()
 	if l.c == c && l.c != nil {
 		_ = l.c.Close()
