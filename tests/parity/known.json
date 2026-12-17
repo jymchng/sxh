@@ -40,13 +40,23 @@
   "location": ""
  },
  {
+  "id": "a-handback-notice",
+  "field": "^body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.text$",
+  "sxh": "delivering a report through SubagentHandback",
+  "class": "a",
+  "title": "SubagentHandback: the agent's notification says no report was delivered (see a-handback)",
+  "run": "^agentbg\\.tui$",
+  "note": "The scripted subagent ends with plain text; sxh holds an interactive session's subagent to SubagentHandback (AGENT-36), so after its three reminders the lead's task-notification <result> says no report was delivered, and its usage counts the reminder requests (440 tokens, Claude Code 110). Claude Code 2.1.351 without a claude.ai login has the tool off and passes the text on. Same cause and owner question as a-handback.",
+  "location": "internal/application/agents* (SubagentHandback)"
+ },
+ {
   "id": "c-task-ids",
   "field": "^(body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.(text|content(\\[\\d+\\]\\.text)?)|stdout\\[[^\\]]*\\]\\.(task_id|output_file|agent_id|tasks\\[\\d+\\]\\.task_id|tool_use_result\\.(backgroundTaskId|backgroundOutputPath|agentId|outputFile)))$",
   "cc": "(^|ID: |agentId: |<task-id>|tasks/)(b[0-9a-z]{8}|a[0-9a-f]{16})\\b",
   "sxh": "\\b(prc|ses)_[0-9a-f]+\\b|<ses-id>",
   "class": "c",
   "title": "Background task ids and output files",
-  "note": "Each program names a background task and its output file its own way: Claude Code a shell task `b` and 8 base-36 characters (output /tmp/claude-<uid>/<project>/<session>/tasks/<id>.output) and an agent `a` and 16 hex digits (its transcript as the task's output); sxh-daemon a process prc_<hex> (~/.sxh/procs/<id>.log) and a subagent session ses_<hex> (its transcript under ~/.sxh/projects/…/subagents/). Checked on the 2026-12-17 full run (scripts: every difference this entry takes was compared with the ids and paths replaced): the texts around them are the same word for word.",
+  "note": "Each program names a background task and its output file its own way: Claude Code a shell task `b` and 8 base-36 characters (output /tmp/claude-<uid>/<project>/<session>/tasks/<id>.output) and an agent `a` and 16 hex digits (its transcript as the task's output); sxh-daemon a process prc_<hex> (~/.sxh/procs/<id>.log) and a subagent session ses_<hex> (its transcript under ~/.sxh/projects/…/subagents/). Checked on the 2026-12-17 full run (scripts: every difference this entry takes was compared with the ids and paths replaced): the texts around them are the same word for word, but for the duration_ms of an agent's task-notification usage (timing).",
   "location": "internal/procs, internal/application/agents* (ids and files)"
  },
  {
