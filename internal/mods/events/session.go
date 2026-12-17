@@ -152,6 +152,10 @@ type Message struct {
 	UUID        string
 	Name        string
 	Data        any
+	// Handle is the engine's token on a message it hands a
+	// session.compact hook, so a list handed back maps to its own
+	// messages; "" on any other read and on a message a hook built.
+	Handle string
 }
 
 // ToolUse summarizes a tool call (ToolUseSummary).
@@ -193,7 +197,47 @@ func (m Message) Value() *jsrt.Object {
 	if m.Data != nil {
 		o.Set("data", m.Data)
 	}
+	if m.Handle != "" {
+		o.Set("handle", m.Handle)
+	}
 	return o
+}
+
+// ReadMessages reads a list of SessionMessage values a hook handed up
+// (or passed to next): role, text, toolUses, toolResults and the
+// engine's handle. Entries that are not objects are left out.
+func ReadMessages(v any) []Message {
+	list, _ := v.([]any)
+	out := make([]Message, 0, len(list))
+	for _, x := range list {
+		switch x.(type) {
+		case *jsrt.Object, map[string]any:
+		default:
+			continue
+		}
+		m := Message{Role: jsrt.StringField(x, "role"), Text: jsrt.StringField(x, "text"), Handle: jsrt.StringField(x, "handle")}
+		if m.Role != "assistant" {
+			m.Role = "user"
+		}
+		uses, _ := jsrt.Field(x, "toolUses")
+		for _, u := range asList(uses) {
+			in, _ := jsrt.Field(u, "input")
+			m.ToolUses = append(m.ToolUses, ToolUse{ID: jsrt.StringField(u, "id"), Name: jsrt.StringField(u, "name"), Input: in})
+		}
+		results, _ := jsrt.Field(x, "toolResults")
+		for _, r := range asList(results) {
+			isErr, _ := jsrt.Field(r, "isError")
+			b, _ := isErr.(bool)
+			m.ToolResults = append(m.ToolResults, ToolResult{ToolUseID: jsrt.StringField(r, "tool_use_id"), Text: jsrt.StringField(r, "text"), IsError: b})
+		}
+		out = append(out, m)
+	}
+	return out
+}
+
+func asList(v any) []any {
+	l, _ := v.([]any)
+	return l
 }
 
 // Messages renders a transcript.
@@ -214,6 +258,20 @@ func SessionCompact(trigger, agentID, instructions string, msgs []Message) *jsrt
 	}
 	e.Set("messages", Messages(msgs))
 	return e
+}
+
+// CompactMessages reads the messages of session.compact's answer
+// (SessionCompacted.messages: what the transcript becomes); ok is false
+// when the answer has none.
+func CompactMessages(r host.Value) ([]Message, bool) {
+	v, ok := jsrt.Field(r, "messages")
+	if !ok {
+		return nil, false
+	}
+	if _, isList := v.([]any); !isList {
+		return nil, false
+	}
+	return ReadMessages(v), true
 }
 
 // CompactAnswer reads session.compact's answer: a skip reason, or the

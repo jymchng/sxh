@@ -1,0 +1,24 @@
+Testing the mod in /home/user/probe/pt/p3
+
+tests/p.test.ts:
+(fail) resolves on Error [4.80ms]
+  AssertionError: expect(received).resolves.toBe()
+  
+  Received promise rejected with TypeError: bad thing
+(fail) resolves on value [1.40ms]
+  AssertionError: expect(received).resolves.toBe()
+  
+  Received promise rejected with 42
+(fail) rejects on value [1.27ms]
+  AssertionError: expect(received).rejects.toThrow()
+  
+  Received promise resolved with 7
+(fail) not resolves [1.22ms]
+  AssertionError: expect(received).resolves.not.toBe()
+  
+  Expected: not 7
+  Received: 7
+
+ 0 pass
+ 4 fail
+Ran 4 tests across 1 file. [0.17s]

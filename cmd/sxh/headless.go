@@ -614,6 +614,9 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 	}
 	var turn state.Turn
 	compacting, compactArgs := false, ""
+	// goal: the condition /goal set; the run follows the goal's
+	// continuations (goalFollow).
+	goal := ""
 	if name, args, ok := slashLine(strings.TrimSpace(prompt)); ok && !r.noSlash {
 		out := r.slashCommand(ctx, snap, name, args)
 		switch {
@@ -622,8 +625,10 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 		case out.turn != nil:
 			turn = *out.turn
 			compacting, compactArgs = out.compact, args
+			goal = out.goal
 		}
 	}
+	gf := goalFollow{condition: goal}
 	if turn.ID == "" {
 		turn, err = r.link.Submit(ctx, r.sid, prompt, daemonlink.SubmitOptions{IdempotencyKey: newKey()})
 		if err != nil {
@@ -710,6 +715,33 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 			}
 			for _, e := range ev.Events {
 				s.Apply(e)
+				gf.event(e)
+				if gf.condition != "" && !wait.active {
+					// A continuation of the goal /goal set becomes the
+					// run's turn (Claude Code's Stop hook feedback), before
+					// its first event is written.
+					if t := s.Turn(turn.ID); t != nil && t.Status == state.TurnCompleted {
+						if next := gf.next(s, done, turn.ID); next != nil {
+							done[turn.ID] = true
+							if r.cc != nil {
+								r.cc.goalTurns++
+							}
+							if r.maxTurns > 0 && calls+1 > r.maxTurns {
+								// Claude Code counts the continuation as a
+								// turn of the run and stops at --max-turns;
+								// the goal stays.
+								_ = r.link.Cancel(context.Background(), r.sid, next.ID)
+								r.limitText(fmt.Sprintf("Error: Reached max turns (%d)", r.maxTurns))
+								finish("error_max_turns", nil, fmt.Sprintf("Reached maximum number of turns (%d)", r.maxTurns))
+								return exitError
+							}
+							turn = *next
+							if r.cc != nil && next.Metadata["trigger"] == "goal_continue" {
+								r.ccGoalFeedback(gf.condition, gf.reason)
+							}
+						}
+					}
+				}
 				if !bgStarted && startsBackground(s, e) {
 					bgStarted = true
 				}
@@ -778,7 +810,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 				}
 				if sub, msg, reason := r.limitHit(ctx, e, turn.ID, &calls, &cost, before); sub != "" {
 					_ = r.link.Cancel(context.Background(), r.sid, turn.ID)
-					fmt.Fprintln(r.errw, msg)
+					r.limitText(msg)
 					finish(sub, nil, reason)
 					return exitError
 				}
@@ -838,6 +870,12 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 			if compacting {
 				return r.compactDone(ctx, s, t, compactArgs, start, before)
 			}
+			if t.Status == state.TurnCompleted && gf.waiting(s) {
+				// The goal's evaluation decides: a continuation becomes
+				// the run's turn (above); a met or ended goal ends the
+				// run with this turn.
+				continue
+			}
 			switch t.Status {
 			case state.TurnCompleted:
 				if !structured {
@@ -892,6 +930,17 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 				return exitOK
 			}
 		}
+	}
+}
+
+// limitText writes the text of a run stopped by --max-turns or
+// --max-budget-usd as Claude Code 2.1.351 does (live, captures/
+// cc-2.1.351/r3-dmn/goal-p.txt): the text output is the error, on
+// stdout and without a newline (as "Execution error"); json and
+// stream-json have it in the result only.
+func (r headlessRun) limitText(msg string) {
+	if !r.structured() {
+		fmt.Fprint(r.out, msg)
 	}
 }
 

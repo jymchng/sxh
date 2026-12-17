@@ -211,59 +211,116 @@ func (m *Module) runCompaction(ctx context.Context, run application.TurnRun) (st
 // background summary of exactly items: its text and usage are used
 // instead of a new summary call.
 func (m *Module) summarizeAndCommit(ctx context.Context, sessionID, turnID string, iteration int, prov providers.Provider, provName, model string, c Compaction, items, seen []conversation.Item, pre *precomputed) (*conversation.Item, error) {
-	// PreCompact hooks (EXT-01) run before the summary call and may
-	// cancel the compaction; PostCompact hooks run once it is stored.
+	// The session.compact hooks of mods, then the PreCompact hooks
+	// (EXT-01), run before the summary call and may cancel the
+	// compaction; a session.compact hook may also hand up what the
+	// transcript becomes (application.CompactRewriter). PostCompact
+	// hooks run once it is stored.
 	trigger := "manual"
 	if c.Automatic {
 		trigger = "auto"
 	}
 	hooks := m.svc.CompactionHooks()
-	if hooks != nil {
-		instr, blocked, reason := hooks.RunPreCompact(ctx, sessionID, turnID, trigger, c.Instructions)
-		if blocked {
-			if pre != nil {
-				m.recordDropped(sessionID, pre)
-			}
-			return nil, errors.New(reason) // Claude Code's "Compaction blocked by PreCompact hook: …"
-		}
-		if instr != c.Instructions {
-			// The hooks' instructions change the summary: one made
-			// before them does not follow them.
+	var (
+		summary  string
+		usage    *providers.Usage
+		elapsed  time.Duration
+		coreDone bool
+	)
+	core := func(ctx context.Context, its []conversation.Item, instr string) (string, error) {
+		rewritten := !sameItems(its, items)
+		if instr != c.Instructions || rewritten {
+			// The hooks' instructions or messages change the summary:
+			// one made before them does not follow them.
 			c.Instructions = instr
 			if pre != nil {
 				m.recordDropped(sessionID, pre)
 				pre = nil
 			}
 		}
+		// A compaction changes what any other background summary covers.
+		m.dropPrecompute(sessionID)
+		start := time.Now()
+		if pre != nil {
+			summary, usage, elapsed = pre.summary, pre.usage, pre.elapsed
+			c.Precomputed = true
+			provName, model = pre.provider, pre.model
+		} else {
+			sn := seen
+			if rewritten {
+				sn = nil
+			}
+			s, u, covered, err := m.summarizeRange(ctx, sessionID, prov, model, c, its, sn)
+			if err != nil {
+				return "", err
+			}
+			if !rewritten && len(covered) < len(items) {
+				// The summary request read less (it was too long): the
+				// compaction replaces what it read.
+				items = covered
+				c.ThroughSeq = lastSeq(covered)
+			}
+			summary, usage, elapsed = s, u, time.Since(start)
+		}
+		coreDone = true
+		sc := c
+		sc.Summary = summary
+		return SummaryText(sc), nil
 	}
-	// A compaction changes what any other background summary covers.
-	m.dropPrecompute(sessionID)
-	start := time.Now()
-	var (
-		summary string
-		usage   *providers.Usage
-		elapsed time.Duration
-	)
-	if pre != nil {
-		summary, usage, elapsed = pre.summary, pre.usage, pre.elapsed
-		c.Precomputed = true
-		provName, model = pre.provider, pre.model
-	} else {
-		var (
-			err     error
-			covered []conversation.Item
-		)
-		summary, usage, covered, err = m.summarizeRange(ctx, sessionID, prov, model, c, items, seen)
+	var replaced []application.CompactMessage
+	if rw, ok := hooks.(application.CompactRewriter); ok {
+		out, err := rw.RunCompact(ctx, sessionID, turnID, trigger, c.Instructions, items, core)
 		if err != nil {
 			return nil, err
 		}
-		if len(covered) < len(items) {
-			// The summary request read less (it was too long): the
-			// compaction replaces what it read.
-			items = covered
-			c.ThroughSeq = lastSeq(covered)
+		if out.Skip != "" {
+			if pre != nil {
+				m.recordDropped(sessionID, pre)
+			}
+			return nil, errors.New(out.Skip) // Claude Code's "Compaction blocked by PreCompact hook: …"
 		}
-		elapsed = time.Since(start)
+		if out.Replaced {
+			replaced = out.Messages
+			if replaced == nil {
+				replaced = []application.CompactMessage{}
+			}
+		}
+	} else {
+		instr := c.Instructions
+		if hooks != nil {
+			var blocked bool
+			var reason string
+			instr, blocked, reason = hooks.RunPreCompact(ctx, sessionID, turnID, trigger, c.Instructions)
+			if blocked {
+				if pre != nil {
+					m.recordDropped(sessionID, pre)
+				}
+				return nil, errors.New(reason)
+			}
+		}
+		if _, err := core(ctx, items, instr); err != nil {
+			return nil, err
+		}
+	}
+	if replaced != nil {
+		// A hook handed up what the transcript becomes (D347-47): the
+		// compaction stores it; the summary stands only where the hook
+		// kept it.
+		if !coreDone {
+			m.dropPrecompute(sessionID)
+			if pre != nil {
+				m.recordDropped(sessionID, pre)
+				pre = nil
+			}
+		}
+		keepSummary := false
+		for _, cm := range replaced {
+			keepSummary = keepSummary || cm.Summary
+		}
+		if !keepSummary {
+			summary = ""
+		}
+		c.Replaced, c.Messages = true, replaced
 	}
 	c.Summary, c.Provider, c.Model = summary, provName, model
 	c.ToolsUsed = toolsUsed(items)
@@ -296,6 +353,7 @@ func (m *Module) summarizeAndCommit(ctx context.Context, sessionID, turnID strin
 	if c.Precomputed {
 		compacted["precomputed"] = true
 	}
+
 	if c.Trigger != "" {
 		compacted["trigger"] = c.Trigger
 	}
@@ -309,7 +367,7 @@ func (m *Module) summarizeAndCommit(ctx context.Context, sessionID, turnID strin
 		application.NewEvent(event.MessageCreated, map[string]any{"item_id": item.ID, "turn_id": turnID, "type": string(item.Type)}),
 		application.NewEvent(event.SessionCompacted, compacted),
 	}
-	if usage != nil {
+	if usage != nil && coreDone {
 		evs = append(evs, application.NewEvent(event.UsageRecorded, map[string]any{
 			"turn_id": turnID, "item_id": item.ID, "iteration": iteration, "provider": provName, "model": model,
 			"input_tokens": usage.InputTokens, "output_tokens": usage.OutputTokens,
@@ -334,6 +392,19 @@ func (m *Module) summarizeAndCommit(ctx context.Context, sessionID, turnID strin
 		hooks.RunPostCompact(context.WithoutCancel(ctx), sessionID, turnID, trigger, summary)
 	}
 	return item, nil
+}
+
+// sameItems reports whether two item lists are the same items in order.
+func sameItems(a, b []conversation.Item) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i].ID != b[i].ID {
+			return false
+		}
+	}
+	return true
 }
 
 // summarizeRange runs the summary request of a compaction of items: a

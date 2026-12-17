@@ -218,8 +218,17 @@ redirect to a file.
 With `allow_unsandboxed_commands: false` the parameter is ignored and not
 offered to the model; every non-excluded command runs sandboxed.
 
-User `!` commands (`session.shell`), monitors and `process.start` are not
-sandboxed: the user starts them, as in Claude Code.
+The model's `Monitor` command runs as a Bash command does: the same
+shell, environment and working directory, and the sandbox under the rules
+above (no `dangerously_disable_sandbox` parameter), so `sandbox.auto_allow`
+starts a sandboxed monitor without a question and its result data carries
+`sandboxed: true` (Claude Code 2.1.349, D349-30). A monitor of an existing
+process or a WebSocket runs no command.
+
+User `!` commands (`session.shell`), monitors started over the protocol or
+by a plugin, and `process.start` are not sandboxed: the user or the plugin
+starts them, as in Claude Code ("Background watch scripts the host arms as
+persistent Monitor tasks (unsandboxed, same trust tier as hooks)").
 
 ## Permissions
 

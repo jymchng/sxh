@@ -103,6 +103,9 @@ type ccOut struct {
 	// Code's num_turns is one more (each result is a loop turn, parallel
 	// calls included).
 	toolResults int64
+	// goalTurns counts the continuations of the goal the run set (/goal):
+	// each is one more of Claude Code's num_turns.
+	goalTurns int64
 	// report is each forwarded subagent's report message (its
 	// task_notification's summary).
 	report map[string]ccReport
@@ -404,7 +407,7 @@ func ccTime(t time.Time) string {
 // SessionStart or Setup hook line (Claude Code writes those first).
 func (c *ccOut) newTurn(init func() any) {
 	c.denials, c.lastUsage, c.stopReason = nil, nil, ""
-	c.toolResults, c.begun = 0, nil
+	c.toolResults, c.goalTurns, c.begun = 0, 0, nil
 	c.turnStart, c.firstRequest, c.firstContent = time.Now(), time.Time{}, time.Time{}
 	c.denied = map[string]bool{}
 	c.pendingDenied = map[string]ccPendingDenial{}

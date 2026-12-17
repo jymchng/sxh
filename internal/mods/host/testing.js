@@ -57,15 +57,17 @@
     return Object.keys(pat).every((k) => subset(obj[k], pat[k]));
   };
 
-  const fail = (name, isNot, lines) => {
-    const err = new AssertionError(`expect(received).${isNot ? 'not.' : ''}${name}()\n\n${lines.join('\n')}`);
+  // The matcher's name reads as Claude Code 2.1.351 writes it:
+  // `expect(received).resolves.not.toBe()`.
+  const fail = (name, isNot, lines, how) => {
+    const err = new AssertionError(`expect(received).${how ? how + '.' : ''}${isNot ? 'not.' : ''}${name}()\n\n${lines.join('\n')}`);
     failures.push(err);
     throw err;
   };
 
   const matchers = (received, isNot, how) => {
     const check = (name, pass, lines) => {
-      if (pass === isNot) fail(name, isNot, lines());
+      if (pass === isNot) fail(name, isNot, lines(), how);
     };
     const exp = (e) => () => [`Expected: ${isNot ? 'not ' : ''}${fmt(e)}`, `Received: ${fmt(received)}`];
     const m = {
@@ -122,11 +124,11 @@
       const wrap = (isNot) => new Proxy({}, {
         get: (_, name) => (...args) => Promise.resolve(received).then(
           (v) => {
-            if (how === 'rejects') fail(`rejects.${String(name)}`, isNot, ['Received promise resolved instead of rejected', `Resolved to value: ${fmt(v)}`]);
+            if (how === 'rejects') fail(String(name), isNot, [`Received promise resolved with ${fmt(v)}`], how);
             return matchers(v, isNot, how)[name](...args);
           },
           (err) => {
-            if (how === 'resolves') fail(`resolves.${String(name)}`, isNot, ['Received promise rejected instead of resolved', `Rejected to value: ${fmt(err)}`]);
+            if (how === 'resolves') fail(String(name), isNot, [`Received promise rejected with ${err instanceof Error ? err.name + ': ' + err.message : fmt(err)}`], how);
             return matchers(err, isNot, how)[name](...args);
           }),
       });
@@ -353,7 +355,9 @@
   return {
     tests: () => tests.map((t) => ({ name: t.name, timeoutMs: t.opts.timeoutMs, options: t.opts.options, plugins: t.plugins })),
     tier: () => tierName,
-    run: (i) => tests[i].fn(dollar, on),
+    // Each test starts afresh: no call on $ made yet, no failure kept
+    // (the file's own top level is evaluated once, as Bun's runner does).
+    run: (i) => { called = false; failures.length = 0; return tests[i].fn(dollar, on); },
     failures: () => failures.map((f) => f.name + ': ' + f.message),
   };
 });

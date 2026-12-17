@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/execution"
@@ -549,8 +550,30 @@ func (t *monitorTool) Execute(ctx context.Context, input json.RawMessage) (tools
 	if a.Command != "" || a.WS != nil {
 		spec.Cwd = t.ws.Root()
 	}
+	sandboxed := false
+	if a.Command != "" && t.mon.Shell != nil {
+		// The command runs as Bash's would: in the sandbox when the
+		// session's sandbox takes it (its permission check counted on
+		// that, sandbox.go sandboxCall).
+		run, err := t.mon.Shell.PrepareShell(ctx, ShellPrepare{
+			SessionID: sid, TurnID: cc.TurnID, CallID: cc.CallID, Command: a.Command,
+			Roots: append([]string{}, t.ws.ExtraRoots()...),
+		})
+		if err != nil {
+			return prepareFailed(err), nil
+		}
+		spec.Argv, spec.Env, spec.Cwd = run.Argv, run.Env, run.Dir
+		sandboxed = run.Sandboxed
+		if run.Cleanup != nil {
+			var once sync.Once
+			spec.OnExit = func() { once.Do(run.Cleanup) }
+		}
+	}
 	mon, err := t.m.StartMonitor(ctx, spec)
 	if err != nil {
+		if spec.OnExit != nil {
+			spec.OnExit()
+		}
 		msg := err.Error()
 		for _, e := range []error{procs.ErrInvalid, procs.ErrNotFound, procs.ErrConflict, procs.ErrLimit} {
 			if errors.Is(err, e) {
@@ -560,6 +583,9 @@ func (t *monitorTool) Execute(ctx context.Context, input json.RawMessage) (tools
 		return tools.Result{Output: "could not start the monitor: " + msg, IsError: true}, nil
 	}
 	data := monitorStartedData(mon)
+	if sandboxed {
+		data["sandboxed"] = true
+	}
 	ends := mon.State == procs.MonitorActive && t.mon.endsWithCaller(ctx, sid)
 	if ends {
 		data["ends_with_final_response"] = true

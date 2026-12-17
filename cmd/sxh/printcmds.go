@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf16"
 
 	"github.com/sxh-io/sxh/internal/tui/app"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
@@ -52,6 +53,10 @@ type slashOutcome struct {
 	// shell expansion failed or was not allowed); text is the reason.
 	// Claude Code 2.1.346 (live): text and json exit 1, stream-json 0.
 	failed bool
+	// goal: turn is the first turn of the goal /goal set; the run goes
+	// on through the goal's continuations until the goal is met or ends
+	// (Claude Code's goal is a Stop hook of the one print run).
+	goal string
 }
 
 // renderLink notes why sxh-daemon refused to build the prompt of a
@@ -225,6 +230,9 @@ func (r headlessRun) slashCommand(ctx context.Context, snap state.Snapshot, name
 	if lname == "compact" && !custom {
 		return r.printCompact(ctx, args)
 	}
+	if lname == "goal" && !custom {
+		return r.printGoal(ctx, args)
+	}
 	if fn := printLocal[lname]; fn != nil && !custom {
 		if text, ok := fn(r, ctx, args); ok {
 			return slashOutcome{handled: true, text: text}
@@ -359,6 +367,102 @@ func (r headlessRun) printCompact(ctx context.Context, args string) slashOutcome
 			"uuid": ccUUID(r.sid, "compacting", ccTime(time.Now())), "written_at": ccTime(time.Now())})
 	}
 	return slashOutcome{turn: &t, compact: true}
+}
+
+// goalClearWords are Claude Code's words that clear the goal.
+var goalClearWords = []string{"clear", "stop", "off", "reset", "none", "cancel"}
+
+// printGoal runs /goal in print mode, as Claude Code 2.1.351 (live,
+// captures/cc-2.1.351/r3-dmn/goal-p.txt): a condition sets the goal and
+// its first turn is the run's turn ("Goal set: <condition>" is the
+// local command's message); no argument tells the goal's state; a clear
+// word clears it.
+func (r headlessRun) printGoal(ctx context.Context, args string) slashOutcome {
+	cond := strings.TrimSpace(args)
+	if cond == "" {
+		var g struct {
+			Goal *struct {
+				Condition   string     `json:"condition"`
+				Evaluations int        `json:"evaluations"`
+				LastReason  string     `json:"last_reason"`
+				PausedAt    *time.Time `json:"paused_at"`
+			} `json:"goal"`
+		}
+		if err := r.link.Call(ctx, "session.goal.get", map[string]any{"session_id": r.sid}, &g); err != nil {
+			return slashOutcome{handled: true, text: err.Error(), failed: true}
+		}
+		if g.Goal == nil {
+			return slashOutcome{handled: true, text: "No goal set. Usage: `/goal <condition>`"}
+		}
+		return slashOutcome{handled: true, text: goalStatusText(g.Goal.Condition, g.Goal.Evaluations, g.Goal.LastReason, g.Goal.PausedAt != nil)}
+	}
+	for _, w := range goalClearWords {
+		if strings.EqualFold(cond, w) {
+			var g struct {
+				Goal *struct {
+					Condition string `json:"condition"`
+				} `json:"goal"`
+			}
+			_ = r.link.Call(ctx, "session.goal.get", map[string]any{"session_id": r.sid}, &g)
+			var c struct {
+				Cleared bool `json:"cleared"`
+			}
+			if err := r.link.Call(ctx, "session.goal.clear", map[string]any{"session_id": r.sid}, &c); err != nil {
+				return slashOutcome{handled: true, text: err.Error(), failed: true}
+			}
+			if !c.Cleared || g.Goal == nil {
+				return slashOutcome{handled: true, text: "No goal set"}
+			}
+			return slashOutcome{handled: true, text: "Goal cleared: " + g.Goal.Condition}
+		}
+	}
+	if n := len(utf16.Encode([]rune(cond))); n > 4000 {
+		return slashOutcome{handled: true, text: fmt.Sprintf("Goal condition is limited to 4000 characters (got %d)", n)}
+	}
+	var set struct {
+		Condition string `json:"condition"`
+		TurnID    string `json:"turn_id"`
+	}
+	if err := r.link.Call(ctx, "session.goal.set", map[string]any{"session_id": r.sid, "condition": cond}, &set); err != nil {
+		return slashOutcome{handled: true, text: err.Error(), failed: true}
+	}
+	if set.Condition != "" {
+		cond = set.Condition
+	}
+	if set.TurnID == "" {
+		return slashOutcome{handled: true, text: "Goal set: " + cond}
+	}
+	if r.structured() {
+		r.ccLocal("goal", args, "Goal set: "+cond)
+	}
+	return slashOutcome{turn: &state.Turn{ID: set.TurnID}, goal: cond}
+}
+
+// goalStatusText is Claude Code 2.1.351's answer to /goal without an
+// argument while a goal is active (live): "Goal active: <condition>
+// (<n> turns)" and "Last check: <reason>", or "(not yet evaluated)".
+// A paused goal's wording is read from the bundle's strings ("Goal
+// paused: ", "Send a message to continue, or run /goal clear.").
+func goalStatusText(cond string, evaluations int, reason string, paused bool) string {
+	state := "not yet evaluated"
+	switch {
+	case evaluations == 1:
+		state = "1 turn"
+	case evaluations > 1:
+		state = fmt.Sprintf("%d turns", evaluations)
+	}
+	head := "Goal active: "
+	if paused {
+		head = "Goal paused: "
+	}
+	text := head + cond + " (" + state + ")"
+	if reason != "" && evaluations > 0 {
+		text += "\nLast check: " + reason
+	}
+	if paused {
+		text += "\nSend a message to continue, or run /goal clear."
+	}
+	return text
 }
 
 // compactDone ends a /compact run once its turn ended, with Claude Code
