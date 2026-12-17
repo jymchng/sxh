@@ -14,6 +14,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/sxh-io/sxh/internal/execution"
 )
 
 // Snapshot states.
@@ -482,23 +484,26 @@ func (s *Snapshotter) runShell(mode string) (body string, env map[string]string,
 	if err := cmd.Start(); err != nil {
 		return "", nil, err
 	}
+	grp := execution.GroupOf(cmd.Process.Pid)
 	waited := make(chan error, 1)
 	go func() { waited <- cmd.Wait() }()
 	select {
 	case err = <-waited:
 	case <-ctx.Done():
-		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		_ = grp.Signal(syscall.SIGKILL)
 		_ = cmd.Process.Kill()
 		<-waited
 		return "", nil, fmt.Errorf("timed out after %s (an rc file hangs or waits for input)", s.opts.Timeout)
 	case <-s.stop:
-		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		_ = grp.Signal(syscall.SIGKILL)
 		_ = cmd.Process.Kill()
 		<-waited
 		return "", nil, errors.New("the daemon is stopping")
 	}
-	// Anything the rc files left running goes with the shell.
-	_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	// Anything the rc files left running goes with the shell; the
+	// group's id is checked, since the shell has been reaped
+	// (execution.Group).
+	_ = grp.Signal(syscall.SIGKILL)
 	raw, rerr := os.ReadFile(outFile)
 	if rerr != nil || !bytes.Contains(raw, []byte("#@aliases")) {
 		if err != nil {

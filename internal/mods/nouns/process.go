@@ -20,6 +20,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/sxh-io/sxh/internal/envx"
+	"github.com/sxh-io/sxh/internal/execution"
 	"github.com/sxh-io/sxh/internal/jsrt"
 	"github.com/sxh-io/sxh/internal/mods/host"
 	"github.com/sxh-io/sxh/internal/plugins"
@@ -190,6 +191,7 @@ func spawnInput(c *host.Call) (*jsrt.Object, []string, error) {
 // child is a started process whose output comes as pieces.
 type child struct {
 	cmd    *exec.Cmd
+	group  execution.Group // checked against a reused id (D348-37)
 	stdin  io.WriteCloser
 	pieces chan host.Value
 	done   chan struct{}
@@ -233,6 +235,7 @@ func startChild(c *host.Call, member string, e host.Value, input *string, keepIn
 		stop()
 		return nil, startFailed(member, argv, err)
 	}
+	ch.group = execution.GroupOf(cmd.Process.Pid)
 	var wg sync.WaitGroup
 	pump := func(name string, r io.Reader) {
 		defer wg.Done()
@@ -282,7 +285,7 @@ func startChild(c *host.Call, member string, e host.Value, input *string, keepIn
 
 func (ch *child) kill() {
 	if ch.cmd.Process != nil {
-		_ = syscall.Kill(-ch.cmd.Process.Pid, syscall.SIGKILL)
+		_ = ch.group.Signal(syscall.SIGKILL)
 	}
 	ch.stop()
 }

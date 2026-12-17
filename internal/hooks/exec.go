@@ -13,6 +13,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/envx"
+	"github.com/sxh-io/sxh/internal/execution"
 	"github.com/sxh-io/sxh/internal/version"
 )
 
@@ -188,14 +189,21 @@ func (r *Runner) runCommand(ctx context.Context, h Hook, dir string, payload Pay
 		out.failure = "hook could not start: " + err.Error()
 		return out
 	}
+	grp := execution.GroupOf(cmd.Process.Pid)
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
 	var waitErr error
 	select {
 	case waitErr = <-done:
 	case <-ctx.Done():
-		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-		waitErr = <-done
+		// A hook that has just exited is not killed after the fact, and
+		// a reused group id is left alone (execution.Group).
+		select {
+		case waitErr = <-done:
+		default:
+			_ = grp.Signal(syscall.SIGKILL)
+			waitErr = <-done
+		}
 	}
 	out.stdout, out.stderr = stdout.buf.String(), stderr.buf.String()
 	if ctx.Err() != nil {
