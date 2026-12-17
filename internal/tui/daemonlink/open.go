@@ -57,6 +57,10 @@ type OpenCall struct {
 	Loose []string
 	// Optional: as a step, an error does not end the steps.
 	Optional bool
+	// KeepOnWrite: as a read, its answer stays when a call that may
+	// change state goes to the daemon (a fact no session request
+	// changes: shell.status's allow-list).
+	KeepOnWrite bool
 }
 
 // OpenRequest is a session.open.
@@ -83,10 +87,17 @@ type primeEntry struct {
 	params  map[string]any // with the session filled in
 	key     string         // canonical params
 	loose   []string
+	keep    bool          // OpenCall.KeepOnWrite
 	ready   chan struct{} // closed once result/err are set
 	result  json.RawMessage
 	err     error
 	expires time.Time
+}
+
+// openReads are the reads of one session.open still to come.
+type openReads struct {
+	entries []*primeEntry // by index
+	left    int
 }
 
 // primeSet holds the kept answers of a link.
@@ -95,7 +106,7 @@ type primeSet struct {
 	mu     sync.Mutex
 	record []*primeEntry
 	reads  []*primeEntry
-	opens  map[string][]*primeEntry // open id → reads by index
+	opens  map[string]*openReads // open id → its reads still coming
 	seq    atomic.Int64
 	// used counts the calls answered from kept answers (tests).
 	used atomic.Int64
@@ -108,7 +119,14 @@ func (p *primeSet) count() {
 // dropAll forgets every kept answer (the reads still under way are
 // dropped as they come).
 func (p *primeSet) dropAll() {
-	p.record, p.reads = nil, nil
+	p.record = nil
+	kept := p.reads[:0]
+	for _, e := range p.reads {
+		if e.keep {
+			kept = append(kept, e)
+		}
+	}
+	p.reads = kept
 	p.count()
 }
 
@@ -129,10 +147,11 @@ func (l *Client) PendingPrimes() (steps, reads []string) {
 	return steps, reads
 }
 
-// DropPrimes forgets the kept answers.
+// DropPrimes forgets the kept answers, all of them.
 func (l *Client) DropPrimes() {
 	l.primes.mu.Lock()
-	l.primes.dropAll()
+	l.primes.record, l.primes.reads = nil, nil
+	l.primes.count()
 	l.primes.mu.Unlock()
 }
 
@@ -143,14 +162,14 @@ func (l *Client) Open(ctx context.Context, req OpenRequest) (OpenResult, error) 
 	openID := "o" + strconv.FormatInt(l.primes.seq.Add(1), 10)
 	reads := make([]*primeEntry, len(req.Reads))
 	for i, r := range req.Reads {
-		reads[i] = &primeEntry{method: r.Method, params: r.Params, ready: make(chan struct{})}
+		reads[i] = &primeEntry{method: r.Method, params: r.Params, keep: r.KeepOnWrite, ready: make(chan struct{})}
 	}
 	if len(reads) > 0 {
 		l.primes.mu.Lock()
 		if l.primes.opens == nil {
-			l.primes.opens = map[string][]*primeEntry{}
+			l.primes.opens = map[string]*openReads{}
 		}
-		l.primes.opens[openID] = reads
+		l.primes.opens[openID] = &openReads{entries: reads, left: len(reads)}
 		l.primes.mu.Unlock()
 	}
 	forget := func() {
@@ -261,30 +280,24 @@ func (l *Client) openRead(params json.RawMessage) {
 		return
 	}
 	l.primes.mu.Lock()
-	reads := l.primes.opens[n.OpenID]
 	var e *primeEntry
-	if n.Index >= 0 && n.Index < len(reads) {
-		e = reads[n.Index]
-		reads[n.Index] = nil
-	}
-	done := true
-	for _, r := range reads {
-		if r != nil {
-			done = false
+	if o := l.primes.opens[n.OpenID]; o != nil && n.Index >= 0 && n.Index < len(o.entries) {
+		e = o.entries[n.Index]
+		select {
+		case <-e.ready:
+			e = nil // answered twice: keep the first
+		default:
+			if o.left--; o.left == 0 {
+				delete(l.primes.opens, n.OpenID)
+			}
+			e.result = n.Result
+			if n.Error != nil {
+				e.err = n.Error.rpc(e.method)
+			}
+			close(e.ready)
 		}
 	}
-	if done {
-		delete(l.primes.opens, n.OpenID)
-	}
 	l.primes.mu.Unlock()
-	if e == nil {
-		return
-	}
-	e.result = n.Result
-	if n.Error != nil {
-		e.err = n.Error.rpc(e.method)
-	}
-	close(e.ready)
 }
 
 // fromPrimes answers a call from a kept answer: ok reports that it did

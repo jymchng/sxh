@@ -296,6 +296,11 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 		suggest: o.promptSuggest != nil && *o.promptSuggest && o.outputFormat == formatStreamJSON && o.verbose,
 		verbose: o.verbose, sxhEvents: o.sxhEvents, noSlash: o.noSlash, resumed: o.cont || o.resume.set, workspace: workspace, socket: o.daemonSocket,
 		cc: newCCOut(sid), waitBackground: !streamIn}
+	if c, ok := link.(*daemonlink.Client); ok && !streamIn && o.promptTool == "" && caps.Features[featureSessionOpen] {
+		// The model check and the run's attach in one session.open
+		// (startup_open.go, PERF-BOOT-10).
+		openRun(ctx, c, r)
+	}
 	r.warnUnknownModel(ctx)
 	if msg := checkPromptTool(ctx, link, sid, o.promptTool); msg != "" {
 		fmt.Fprintln(os.Stderr, msg)

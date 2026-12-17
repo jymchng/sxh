@@ -185,3 +185,19 @@ func pendingAttach(link *daemonlink.Client) bool {
 	}
 	return false
 }
+
+// featureSessionOpen is the daemon feature of session.open.
+const featureSessionOpen = "session_open"
+
+// openRun sends, before a print run's model check, the session.open of
+// what the run asks first: model.list (warnUnknownModel) and the attach
+// with the tail snapshot (headlessRun.run).
+func openRun(ctx context.Context, link *daemonlink.Client, r headlessRun) {
+	role := daemonlink.RoleController
+	if r.denyPrompts {
+		role = daemonlink.RoleApprover
+	}
+	steps := []daemonlink.OpenCall{{Method: "model.list", Params: map[string]any{"session_id": r.sid}}}
+	steps = append(steps, link.AttachSteps(ctx, r.sid, role, 0)...)
+	_, _ = link.Open(ctx, daemonlink.OpenRequest{SessionID: r.sid, Steps: steps})
+}
