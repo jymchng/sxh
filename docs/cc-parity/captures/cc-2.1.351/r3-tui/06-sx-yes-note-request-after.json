@@ -1,0 +1,53 @@
+[
+ {
+  "role": "user",
+  "content": [
+   {
+    "type": "text",
+    "text": "RUNONE please"
+   }
+  ]
+ },
+ {
+  "role": "system",
+  "content": [
+   {
+    "type": "text",
+    "text": "# Environment\nYou have been invoked in the following environment: \n - Primary working directory: /var/tmp/r3t/sx4/proj\n  …[cut]"
+   }
+  ]
+ },
+ {
+  "role": "assistant",
+  "content": [
+   {
+    "type": "text",
+    "text": "Running it."
+   },
+   {
+    "type": "tool_use",
+    "id": "toolu_stub0003",
+    "name": "Bash",
+    "input": {
+     "command": "touch zz.txt",
+     "description": "Create zz"
+    }
+   }
+  ]
+ },
+ {
+  "role": "user",
+  "content": [
+   {
+    "tool_use_id": "toolu_stub0003",
+    "type": "tool_result",
+    "content": "(Bash completed with no output)",
+    "is_error": false
+   },
+   {
+    "type": "text",
+    "text": "and be careful"
+   }
+  ]
+ }
+]

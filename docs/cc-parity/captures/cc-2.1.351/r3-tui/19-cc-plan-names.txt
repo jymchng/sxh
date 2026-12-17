@@ -1,0 +1,29 @@
+Claude Code 2.1.351, `--permission-mode plan`, first prompt of a new session
+(offline, parity stub; the plan file path read from the plan-mode reminder of
+the request). prompt -> plan file name:
+
+"Refactor the login handler to use sessions"  -> refactor-the-login-handler-majestic-glade.md
+"Hello there"                                  -> hello-there-bright-cosmos.md
+"Fix bug #123 in auth.go now!"                 -> fix-bug-123-in-curious-cake.md
+"please add a CLI flag --verbose to the tool"  -> please-add-a-cli-swirling-quiche.md
+"日本語のテスト です"                            -> cryptic-kindling-puzzle.md
+"a"                                            -> a-cached-bentley.md
+"Supercalifragilisticexpialidocious internationalization antidisestablishmentarianism pneumonoultramicroscopic words"
+                                               -> supercalifragilisticexpialidocious-inter-drifting-falcon.md
+"Café résumé naïve über"                       -> caf-r-sum-na-ve-ber-transient-orbit.md
+"  multi\nline prompt here"                    -> multi-line-prompt-here-enumerated-cherny.md
+"don't stop-me now_please ok"                  -> don-t-stop-me-now-please-ok-sorted-lemon.md
+"123 456"                                      -> 123-456-transient-lecun.md
+"ÀB x"                                         -> b-x-rosy-lampson.md
+"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bbbb" -> aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-hashed-flurry.md
+"/help me"                                     -> (a command: no plan-mode turn)
+
+Rule: the first four whitespace-separated words, lower-cased, every run of
+characters other than [a-z0-9] made one "-", cut to 40 characters, "-" trimmed
+at both ends; then "-<adjective>-<noun>"; when nothing is left, three random
+words (adjective-verb-noun). sxh's PlanSlugWords already had this rule; its
+first turn used three random words because the terminal UI asked for the plan
+file before the first prompt and the name drawn then (with no prompt) was kept.
+
+sxh after the fix (same probe): "Refactor the login handler to use sessions"
+-> refactor-the-login-handler-greedy-scone.md (before: moonlit-wandering-ullman.md).

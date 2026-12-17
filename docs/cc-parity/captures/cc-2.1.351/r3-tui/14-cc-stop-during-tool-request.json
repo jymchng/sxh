@@ -1,0 +1,11 @@
+[
+ {
+  "role": "user",
+  "content": [
+   {
+    "type": "text",
+    "text": "<tools-used-before-summary>unreadable-tools-used-before-summary</tools-used-before-summary>\n<session>\nRUNSLEEP go\n</sess …[cut]"
+   }
+  ]
+ }
+]

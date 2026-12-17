@@ -1,0 +1,57 @@
+[
+ {
+  "role": "user",
+  "content": [
+   {
+    "type": "text",
+    "text": "<system-reminder>\nAttribution for git commits and pull requests you create from here on (this replaces Claude Code's own …[cut]"
+   },
+   {
+    "type": "text",
+    "text": "RUNONE please"
+   }
+  ]
+ },
+ {
+  "role": "system",
+  "content": [
+   {
+    "type": "text",
+    "text": "# Environment\nYou have been invoked in the following environment: \n - Primary working directory: /var/tmp/r3t/cc13/proj\n …[cut]"
+   }
+  ]
+ },
+ {
+  "role": "assistant",
+  "content": [
+   {
+    "text": "Running it.",
+    "type": "text"
+   },
+   {
+    "id": "toolu_stub0003",
+    "input": {
+     "command": "touch zz.txt",
+     "description": "Create zz"
+    },
+    "name": "Bash",
+    "type": "tool_use"
+   }
+  ]
+ },
+ {
+  "role": "user",
+  "content": [
+   {
+    "tool_use_id": "toolu_stub0003",
+    "type": "tool_result",
+    "content": "(Bash completed with no output)",
+    "is_error": false
+   },
+   {
+    "type": "text",
+    "text": "and be careful"
+   }
+  ]
+ }
+]
