@@ -108,7 +108,8 @@ func (t *UnixTransport) serve(ln net.Listener) {
 }
 
 // ListenerFile returns a duplicate of the listening socket's descriptor,
-// for a successor daemon to inherit (handover.go).
+// for a successor daemon to inherit (handover.go). The listener stays
+// non-blocking whatever is done with the file (dupListener).
 func (t *UnixTransport) ListenerFile() (*os.File, error) {
 	t.mu.Lock()
 	ln := t.ln
@@ -117,7 +118,7 @@ func (t *UnixTransport) ListenerFile() (*os.File, error) {
 	if !ok || ul == nil {
 		return nil, fmt.Errorf("unix: %s is not listening", t.path)
 	}
-	return ul.File()
+	return dupListener(ul, t.path)
 }
 
 // removeStaleSocket deletes path when it is a Unix socket without a live

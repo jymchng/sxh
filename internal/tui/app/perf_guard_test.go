@@ -179,6 +179,25 @@ func hookBenchIdle(t *testing.T, n int) (*Model, daemonlink.EventsMsg) {
 // 5,000-item session (PRD-01 §3).
 const hookBudget = 50 * time.Microsecond
 
+// hookRaceBudget replaces hookBudget in a race build (go test -race, the
+// ci job "race detector"), which instruments every map access and
+// allocation: app/arm, which reads some forty preferences, capability
+// gates and feature states per call, measured 6-11 µs at 5,000 items in
+// a plain build and 41-81 µs under -race on the same machine (v0.1.97:
+// 8-13 and 53-92 µs, ci 57-73 µs; v0.1.95, before the overhaul: 26-52
+// µs and 0.3-1.5 ms), so the plain budget measured the race detector.
+// 250 µs is three times the worst race measurement. The growth check
+// (cost flat in session length) is the same in both builds.
+const hookRaceBudget = 250 * time.Microsecond
+
+// hookLimit is the CPU budget of one hook call in this build.
+func hookLimit() time.Duration {
+	if raceEnabled {
+		return hookRaceBudget
+	}
+	return hookBudget
+}
+
 // hookGrowthFloor: below it a hook's cost is not checked for growth (the
 // CPU clock counts microseconds; a scan of the 5,000 items' pointers
 // alone takes 15-20 µs).
@@ -206,9 +225,10 @@ func hookCPU(run func()) time.Duration {
 // steps, cost the same over a 5,000-item session as over a 100-item one,
 // with a turn running and idle: no item decode (decoder count), no
 // allocation that grows with the session, and no CPU time above the
-// budget (50 µs a call) that grows with it. A hook that scans or decodes
-// the session fails here; anything that looks at items is a change hook
-// over the changed ids (the change's typed events, PERF-TUI-11).
+// budget (50 µs a call, 250 µs in a race build) that grows with it. A
+// hook that scans or decodes the session fails here; anything that
+// looks at items is a change hook over the changed ids (the change's
+// typed events, PERF-TUI-11).
 //
 // The CPU check takes the least time of several rounds (the machine's
 // load only adds to it) at 5,000 items and at 100, back to back: a hook
@@ -282,8 +302,8 @@ func hookCostCheck(t *testing.T, small *Model, sd daemonlink.EventsMsg, big *Mod
 		switch {
 		case cb > hookGrowthFloor && cb > 8*max(cs, 250*time.Nanosecond):
 			t.Errorf("%s: %v CPU per call at 5,000 items, %v at 100: it grows with the session", s.name, cb, cs)
-		case cb > hookBudget:
-			t.Errorf("%s: %v CPU per call at 5,000 items, budget %v", s.name, cb, hookBudget)
+		case cb > hookLimit():
+			t.Errorf("%s: %v CPU per call at 5,000 items, budget %v", s.name, cb, hookLimit())
 		case testing.Verbose():
 			t.Logf("%s: %v CPU per call at 5,000 items, %v at 100", s.name, cb, cs)
 		}
