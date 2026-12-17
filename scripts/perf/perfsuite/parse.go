@@ -348,6 +348,12 @@ func extractClause(set *sampleSet, scope, clause, defUnit, step string) {
 				i++
 			}
 		}
+		if v.unit == "" && len(pre) > 0 {
+			// "total ms 3.5": a unit as the name's last word.
+			if kind, isUnit := unitWord[pre[len(pre)-1]]; isUnit && pre[len(pre)-1] != "%" && pre[len(pre)-1] != "s" {
+				v.unit, v.kind = pre[len(pre)-1], kind
+			}
+		}
 		if allStats(pre) && base != "" {
 			pre = append([]string{base}, pre...)
 		} else if b := nonStats(pre); b != "" {

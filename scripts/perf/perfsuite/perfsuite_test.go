@@ -237,6 +237,7 @@ total statements 0, total ms 0.0, tx begins 0, prepares 0
 		s + "pre-request ms | p95 [ms]":                      30,
 		s + "statements of the last turn | total statements": 40,
 		s + "statements of the last turn | tx begins":        5,
+		s + "statements of the last turn | total ms [ms]":    3.5,
 		s + "statements while idle | total statements":       0,
 		s + "events | turn.completed":                        3,
 		s + "idle 2s | cpu [ms]":                             10,
