@@ -10,7 +10,9 @@ import (
 )
 
 // memSettings is a settings file in memory (the user scope only).
-type memSettings struct{ rec map[string]map[string]json.RawMessage }
+type memSettings struct {
+	rec map[string]map[string]json.RawMessage
+}
 
 func (m *memSettings) Record(scope, key string) map[string]json.RawMessage {
 	if scope != "user" {
