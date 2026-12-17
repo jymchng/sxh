@@ -106,7 +106,7 @@ const (
 	AppRedraw           Action = "app:redraw"           // ctrl+l
 	AppSuspend          Action = "app:suspend"          // ctrl+z
 	AppShortcuts        Action = "app:shortcuts"        // ? (the app honours it on an empty composer only)
-	AppOpenArtifact     Action = "app:openArtifact"     // ctrl+x ] (the session's most recent artifact; Claude Code: ctrl+])
+	AppOpenArtifact     Action = "app:openArtifact"     // ctrl+] (the session's most recent artifact, Claude Code 2.1.351)
 
 	AgentsStopAll   Action = "agents:stopAll"   // ctrl+x ctrl+k
 	ComposerSendNow Action = "composer:sendNow" // ctrl+x ctrl+s, alt+s (turn.send_now; turn.steer on older daemons)

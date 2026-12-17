@@ -20,8 +20,10 @@ import (
 // page.list. `/artifacts` lists them with their links; `open [n]` opens
 // one in the browser and `copy [n]` copies its link (n from the
 // listing, or an id; by default the most recent page of this session,
-// Claude Code's picker; ctrl+x ] opens this session's most recent one:
-// Claude Code's ctrl+], which sxh gives to the keyboard cursor's links).
+// Claude Code's picker; ctrl+] opens this session's most recent one, as
+// Claude Code's app:openArtifact; while the keyboard cursor is shown,
+// ctrl+] opens the link under it instead, the Selection context's
+// binding).
 
 type artifactPage struct {
 	ID        string `json:"id"`
@@ -59,7 +61,7 @@ func (m *Model) checkArtifactsAvailable() tea.Cmd {
 
 func init() {
 	RegisterAttachHook(func(m *Model) tea.Cmd { return m.checkArtifactsAvailable() })
-	// ctrl+x ] (Claude Code's app:openArtifact, ctrl+] there): the most recent artifact
+	// ctrl+] (Claude Code's app:openArtifact): the most recent artifact
 	// from this session, in the browser.
 	RegisterActionHandler(keymap.AppOpenArtifact, func(m *Model, _ string) tea.Cmd {
 		if m.o.Link == nil || !m.gate(string(daemonlink.GateArtifactPages)) {

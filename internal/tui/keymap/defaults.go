@@ -71,7 +71,7 @@ var defaultBindings = []defaultBinding{
 	{ctx: Global, action: AppShortcuts, keys: []string{"?"}, desc: "Toggle the shortcuts panel (empty composer)"},
 	// Claude Code binds app:openArtifact to ctrl+]; sxh gives ctrl+] to
 	// the keyboard cursor's links (owner, 2026-12-17; docs/differences-from-cc.md).
-	{ctx: Global, action: AppOpenArtifact, keys: []string{"ctrl+x ]"}, desc: "Open the most recent artifact from this session"},
+	{ctx: Global, action: AppOpenArtifact, keys: []string{"ctrl+]"}, desc: "Open the most recent artifact from this session"},
 	{ctx: Global, action: AgentsStopAll, keys: []string{"ctrl+x ctrl+k"}, desc: "Stop background agents (press twice)"},
 	{ctx: Global, action: ComposerSendNow, keys: []string{"ctrl+x ctrl+s", "ctrl+enter", "alt+s"}, desc: "Send the queued messages (or the draft) to the running turn now"},
 	{ctx: Global, action: ScrollTop, keys: []string{"ctrl+home"}, desc: "Scroll to the top"},

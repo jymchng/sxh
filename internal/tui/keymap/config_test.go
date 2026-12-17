@@ -166,8 +166,7 @@ func TestApplyJSONUnbindsBeforeBinds(t *testing.T) {
 	diags := k.ApplyJSON([]byte(`{"bindings": [{"context": "global", "bindings": {
 	  "ctrl+x": "app:redraw",
 	  "ctrl+x ctrl+k": null,
-	  "ctrl+x ctrl+s": null,
-	  "ctrl+x ]": null
+	  "ctrl+x ctrl+s": null
 	}}]}`))
 	if len(diags) != 0 {
 		t.Fatalf("diagnostics: %v", diags)
@@ -296,5 +295,17 @@ func TestJSONRoundTrip(t *testing.T) {
 	}
 	if resolve(t, k4, Composer, "ctrl+s") != HistorySearchAction || resolve(t, k4, Composer, "alt+h") != "command:status" {
 		t.Error("customised table did not reload")
+	}
+}
+
+// Claude Code 2.1.351: ctrl+] is app:openArtifact (Global) and, while
+// the keyboard cursor is shown, selection:openLink (Selection).
+func TestCtrlBracketArtifactAndLink(t *testing.T) {
+	k := Default()
+	if r := k.Resolve(stack(Global), key(t, "ctrl+]"), t0); r.Action != AppOpenArtifact {
+		t.Fatalf("global ctrl+] = %+v", r)
+	}
+	if r := k.Resolve(stack(Selection, Global), key(t, "ctrl+]"), t0); r.Action != SelectionOpenLink {
+		t.Fatalf("selection ctrl+] = %+v", r)
 	}
 }

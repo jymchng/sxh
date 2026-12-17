@@ -19,7 +19,7 @@
   },
   "A11Y-04": {
     "impl": "internal/tui (TUI-6): every state has a word or glyph (Error: Exit code N, Not run · rejected, Waiting for approval…, Running… (Ns), Interrupted, no response for Ns); NO_COLOR and ansi16 keep bold/reverse cues",
-    "notes": "2026-12-17 (worktree-agent-cc351-tui, Claude Code 2.1.351): the spinner row no longer says `no response for Ns` (Claude Code 2.1.351 shows only the elapsed time; Claude Code wins the conflict); the stall is shown by colour, the row still shows the running time.",
+    "notes": "2026-12-17 (worktree-agent-cc351-tui, Claude Code 2.1.351): the spinner row no longer says `no response for Ns` (Claude Code 2.1.351 shows only the elapsed time). Owner decision 2026-12-17: an exception to A11Y-04, accepted to match Claude Code; recorded in docs/differences-from-cc.md; the stall is shown by colour, the row still shows the running time.",
     "status": "done",
     "tests": "TestNoColourOnlySignalsInGoldens (greps every ANSI golden with styles stripped), TestColourOnlyCheckCatchesColourOnlyState, TestNoColorKeepsCues, TestProbeNoColor, TestSpinnerRowMotionAndColour; TestSpinnerRowStall"
   },
@@ -2585,7 +2585,7 @@
   },
   "TERM-07": {
     "impl": "internal/tui (TUI-6): copy on release (tui.json copyOnSelect), Ctrl+Shift+C; clipboard chain: native tool (wl-copy, xclip/xsel, pbcopy), then the tmux buffer only when $TMUX is set, then OSC 52; PART-R: keyboard selection in transcript mode: Shift+Up/Down/Left/Right extend the selection (anchored at the start of the last row in view), Shift+Home/End go to the row's edges, the view follows the head, y/Ctrl+Shift+C copy, Esc drops the selection before leaving the mode (transcript/keysel.go, app/tmode.go; listed in the transcript-mode help) | Gap wave P7 (2026-12-13, worktree-agent-gw-p7): internal/tui/app/mouse.go: Shift+click extends the selection (D345-02); a drag held past the conversation's edge keeps scrolling 2 rows every 50 ms, at most 200 steps (D346-30, Claude Code 2.1.337 nK); the selection-copied notice uses Claude Code's text and time (14:278); internal/tui/transcript/navigate.go ExtendSelectionTo, SelectionAnchor, DragPointAt",
-    "notes": "Done. Sampled 2026-12-08: tests exist, still done. | 2026-12-17 (worktree-agent-cc351-tui, Claude Code 2.1.351): D348-02: Shift+Left at an empty prompt starts a keyboard cursor in the conversation; Shift+arrows select, Ctrl+C copies, Ctrl+] (selection:openLink) opens the link under the cursor (internal/tui/transcript/keysel.go, internal/tui/app/kcursor.go, keymap Selection context).",
+    "notes": "Done. Sampled 2026-12-08: tests exist, still done. | 2026-12-17 (worktree-agent-cc351-tui, Claude Code 2.1.351): D348-02: Shift+Left at an empty prompt starts a keyboard cursor in the conversation; Shift+arrows select, Ctrl+C copies, Ctrl+] (selection:openLink) opens the link under the cursor, and outside it ctrl+] stays app:openArtifact as in Claude Code (internal/tui/transcript/keysel.go, internal/tui/app/kcursor.go, keymap Selection context).",
     "status": "done",
     "tests": "TestDragSelectCopiesOnRelease, TestCopyFallsBackToOSC52, TestClipboardChain, TestCopyFallsThroughToOSC52, TestTerminalOptions, TestKeyboardSelectionInTranscriptMode | Gap wave P7 (2026-12-13, worktree-agent-gw-p7): internal/tui/app: TestShiftClickExtendsSelection, TestCopiedNoticeTextAndTime, TestDragPastEdgeScrollsAndCopiesEveryLine; e2e TestSelectionPastEdgeCopiesEveryLine; TestKeyboardCursorSelectAndCopy, TestKeyboardCursorLeaves, TestKeyboardCursorOpenLink (internal/tui/app); tests/tui TestKeyboardCursorSelectsAndCopies"
   },
@@ -5029,8 +5029,8 @@
   "ART-14": {
     "impl": "internal/tui/keymap (app:openArtifact ctrl+]), internal/tui/app/cmd_artifacts.go",
     "status": "done",
-    "tests": "internal/tui/keymap tests",
-    "notes": "2026-12-17 (worktree-agent-cc351-tui, Claude Code 2.1.351): the open-latest-artifact key moved from ctrl+] to ctrl+x ] (owner decision; ctrl+] opens the link at the keyboard cursor, docs/differences-from-cc.md)."
+    "tests": "internal/tui/keymap tests; TestCtrlBracketArtifactAndLink",
+    "notes": "2026-12-17 (worktree-agent-cc351-tui, Claude Code 2.1.351): ctrl+] stays app:openArtifact as in Claude Code 2.1.351 (owner decision 2026-12-17, after a short-lived move to ctrl+x ]); while the keyboard cursor is shown, the Selection context's ctrl+] opens the link under it."
   },
   "DSYNC-07": {
     "impl": "internal/bundledskills (design-sync and its files), internal/application/design.go (gate), internal/design/tool.go (get_project dir)",

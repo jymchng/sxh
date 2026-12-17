@@ -224,7 +224,7 @@ Besides these, `"command:<name>"` runs the slash command `/<name>` (for example 
 | `app:suspend` | `ctrl+z` | `global` | Suspend to the shell |
 | `command:help` | `f1` | `global` | Open help |
 | `app:shortcuts` | `?` | `global` | Toggle the shortcuts panel (empty composer) |
-| `app:openArtifact` | `ctrl+x ]` | `global` | Open the most recent artifact from this session |
+| `app:openArtifact` | `ctrl+]` | `global` | Open the most recent artifact from this session |
 | `agents:stopAll` | `ctrl+x ctrl+k` | `global` | Stop background agents (press twice) |
 | `composer:sendNow` | `ctrl+x ctrl+s`, `ctrl+enter`, `alt+s` | `global` | Send the queued messages (or the draft) to the running turn now |
 | `scroll:top` | `ctrl+home` | `global` | Scroll to the top |

@@ -639,9 +639,9 @@ relative `_db/` endpoints and takes comments at `_comments`. Publishing
 asks nothing (pages start private); a database write, edits written
 back to the source file and saves outside the session's artifact folder
 ask as writes do. With the tool come Claude Code's `artifact-design`
-and `artifact-diagramming` skills, and ctrl+x ] opens the session's most
-recent artifact (ctrl+] in Claude Code; in sxh ctrl+] opens the link
-at the keyboard cursor). Protocol: [protocol/cloudtools.md](protocol/cloudtools.md).
+and `artifact-diagramming` skills, and ctrl+] opens the session's most
+recent artifact, as in Claude Code (while the keyboard cursor is shown,
+ctrl+] opens the link under it). Protocol: [protocol/cloudtools.md](protocol/cloudtools.md).
 
 ## DesignSync
 
