@@ -93,7 +93,24 @@ func (m *requestMetaModule) metadata(sess *session.Session) *providers.Metadata 
 	if sess.Config[ConfigEntrypoint] == EntrypointHeadless {
 		entry = EntrypointHeadless
 	}
-	return &providers.Metadata{DeviceID: m.device(), SessionID: sess.ID, Entrypoint: entry}
+	md := &providers.Metadata{DeviceID: m.device(), SessionID: sess.ID, Entrypoint: entry}
+	if sess.Kind == session.KindSubagent {
+		// Claude Code runs subagents and teammates in the main
+		// conversation's process: their requests carry its session id,
+		// and a teammate's the lead's as parent_session_id (2.1.351,
+		// parity harness agent.stream-json and teams.tui).
+		root := m.s.rootSession(context.Background(), sess)
+		md.SessionID = root.ID
+		if sess.Config[ConfigTeammate] != "" {
+			md.ParentSessionID = root.ID
+		}
+		if root.Config[ConfigEntrypoint] == EntrypointHeadless {
+			md.Entrypoint = EntrypointHeadless
+		} else {
+			md.Entrypoint = EntrypointInteractive
+		}
+	}
+	return md
 }
 
 // device returns the installation id: the "userID" of the global file

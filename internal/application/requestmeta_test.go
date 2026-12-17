@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/sxh-io/sxh/internal/application"
+	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 )
 
@@ -127,5 +128,35 @@ func TestClassifierContextProvenance351(t *testing.T) {
 		if !regexp.MustCompile(`"ask":\[\]`).MatchString(got) {
 			t.Errorf("%s: rules.ask is not empty: %s", tc.entry, got)
 		}
+	}
+}
+
+// Claude Code 2.1.351 runs subagents and teammates in the main
+// conversation's process (parity harness agent.stream-json and
+// teams.tui): their metadata.user_id carries the main session's id, a
+// teammate's also parent_session_id, the lead's.
+func TestRequestMetadataOfSubagents351(t *testing.T) {
+	app := newServicesWith(t, nil)
+	ctx := context.Background()
+	ws := filepath.Join(t.TempDir(), "ws")
+	lead, err := app.SessionCreateWith(ctx, application.CreateOptions{Name: "lead", WorkspacePath: ws, Config: map[string]string{"entrypoint": "sdk-cli"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	child := func(name string, cfg map[string]string) *session.Session {
+		s, err := app.SessionCreateWith(ctx, application.CreateOptions{Name: name, WorkspacePath: ws, Config: cfg,
+			Lineage: session.Lineage{Kind: session.KindSubagent, ParentSessionID: lead.ID, ParentTurnID: "trn_p", ParentCallID: "call_" + name}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	sub := app.RequestMetadata(child("sub", nil))
+	if sub.SessionID != lead.ID || sub.ParentSessionID != "" || sub.Entrypoint != "sdk-cli" {
+		t.Errorf("subagent metadata = %+v", sub)
+	}
+	mate := app.RequestMetadata(child("mate", map[string]string{application.ConfigTeammate: "team/mate"}))
+	if mate.SessionID != lead.ID || mate.ParentSessionID != lead.ID {
+		t.Errorf("teammate metadata = %+v", mate)
 	}
 }
