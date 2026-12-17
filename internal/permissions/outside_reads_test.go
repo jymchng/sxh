@@ -70,15 +70,30 @@ func TestEvaluateOutsideReads(t *testing.T) {
 	if v := Evaluate(query, lifted); v.Effect != Allow {
 		t.Errorf("allow rule on the path with the block: %+v", v)
 	}
-	// With the block, auto mode asks about a command that reads outside
-	// instead of handing it to the classifier.
-	cat := q(ModeAuto, "Bash", shellFx, "cat /etc/hostname")
-	if v := Evaluate(cat, rs); !v.Classify {
-		t.Errorf("cat outside without the block: %+v", v)
-	}
-	cat.BlockOutsideReads = true
-	if v := Evaluate(cat, rs); v.Effect != Ask || v.Classify || !strings.Contains(v.Reason, "The read block does not allow that without asking (permissions.blockReadsOutsideWorkingDirectories).") {
-		t.Errorf("cat outside with the block: %+v", v)
+	// D349-07 (Claude Code 2.1.349): with the block, auto mode and plan
+	// mode with auto underneath hand a shell command to the classifier,
+	// one that names a path outside included; Read still refuses.
+	for _, mode := range []Mode{ModeAuto, ModePlan} {
+		for _, cmd := range []string{"cat /etc/hostname", "make test", "git status && cat ../x"} {
+			if mode == ModePlan && cmd == "make test" {
+				continue // plan mode refuses it before anything else
+			}
+			c := q(mode, "Bash", shellFx, cmd)
+			c.PlanAuto = mode == ModePlan
+			if v := Evaluate(c, rs); !v.Classify {
+				t.Errorf("%s %q without the block: %+v", mode, cmd, v)
+			}
+			c.BlockOutsideReads = true
+			if v := Evaluate(c, rs); v.Effect != Ask || !v.Classify {
+				t.Errorf("%s %q with the block: %+v", mode, cmd, v)
+			}
+		}
+		r := read(mode, "Read")
+		r.PlanAuto = mode == ModePlan
+		r.BlockOutsideReads = true
+		if v := Evaluate(r, rs); v.Effect != Deny {
+			t.Errorf("%s Read outside with the block: %+v", mode, v)
+		}
 	}
 }
 

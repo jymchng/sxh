@@ -57,6 +57,8 @@ func parseShell(cmd string) shellParse {
 		// hard: a construct that cannot be read; assign: a command
 		// starts with VAR=value.
 		hard, assign bool
+		// docs: the here-documents opened on the current line.
+		docs []heredoc
 	)
 	endWord := func() {
 		if !inWord {
@@ -143,17 +145,32 @@ func parseShell(cmd string) shellParse {
 			}
 		case ' ', '\t', '\r':
 			endWord()
-		case '\n', ';':
+		case '\n':
+			endSegment()
+			if len(docs) > 0 {
+				// The bodies of the line's here-documents are data, not
+				// commands: deny and ask rules do not match text in them
+				// (Claude Code 2.1.349, D349-05).
+				var ok bool
+				i, ok = skipHeredocBodies(rs, i+1, docs)
+				i--
+				docs = nil
+				if !ok {
+					hard = true // unterminated here-document
+				}
+			}
+		case ';':
 			endSegment()
 		case '#':
 			if inWord {
 				word.WriteRune(c)
 				break
 			}
-			for i < n && rs[i] != '\n' {
+			// The comment runs to the line's end; the newline itself
+			// ends the segment (and skips here-document bodies).
+			for i+1 < n && rs[i+1] != '\n' {
 				i++
 			}
-			endSegment()
 		case '$', '`', '(', ')':
 			hard = true
 			inWord = true
@@ -215,8 +232,22 @@ func parseShell(cmd string) shellParse {
 				inWord = false
 			}
 			endWord()
+			if i+2 < n && rs[i+1] == '<' && rs[i+2] != '<' {
+				// A here-document: its delimiter is no argument, and its
+				// body (the lines after this one) is skipped at the
+				// line's end.
+				hard = true
+				d, next, ok := heredocDelimiter(rs, i+2)
+				if !ok {
+					i++
+					break
+				}
+				docs = append(docs, d)
+				i = next - 1
+				break
+			}
 			if i+1 < n && (rs[i+1] == '<' || rs[i+1] == '(' || rs[i+1] == '>') {
-				hard = true // here-document, process substitution, read-write
+				hard = true // here-string, process substitution, read-write
 				i++
 				break
 			}
@@ -239,6 +270,86 @@ func parseShell(cmd string) shellParse {
 	return p
 }
 
+// heredoc is a here-document opened by << (or <<-, which strips leading
+// tabs from its lines).
+type heredoc struct {
+	delim    string
+	stripTab bool
+}
+
+// heredocDelimiter reads the delimiter word after "<<" (at i, an
+// optional "-" first). It returns the index after the word; ok is false
+// when there is no word.
+func heredocDelimiter(rs []rune, i int) (d heredoc, next int, ok bool) {
+	n := len(rs)
+	if i < n && rs[i] == '-' {
+		d.stripTab = true
+		i++
+	}
+	for i < n && (rs[i] == ' ' || rs[i] == '\t') {
+		i++
+	}
+	var w strings.Builder
+	for i < n {
+		c := rs[i]
+		switch {
+		case c == '\'' || c == '"':
+			j := i + 1
+			for j < n && rs[j] != c {
+				w.WriteRune(rs[j])
+				j++
+			}
+			if j >= n {
+				return d, i, false
+			}
+			i = j + 1
+			continue
+		case c == '\\' && i+1 < n:
+			w.WriteRune(rs[i+1])
+			i += 2
+			continue
+		case strings.ContainsRune(" \t\r\n;&|<>()", c):
+		default:
+			w.WriteRune(c)
+			i++
+			continue
+		}
+		break
+	}
+	d.delim = w.String()
+	return d, i, d.delim != ""
+}
+
+// skipHeredocBodies skips the bodies of docs, one after the other, from
+// the line that starts at i. It returns the index after the last
+// delimiter line; ok is false when a body has no delimiter line.
+func skipHeredocBodies(rs []rune, i int, docs []heredoc) (int, bool) {
+	n := len(rs)
+	for _, d := range docs {
+		for {
+			if i >= n {
+				return n, false
+			}
+			j := i
+			for j < n && rs[j] != '\n' {
+				j++
+			}
+			line := string(rs[i:j])
+			if d.stripTab {
+				line = strings.TrimLeft(line, "\t")
+			}
+			i = j + 1
+			if line == d.delim {
+				break
+			}
+		}
+	}
+	if i > n {
+		i = n
+	}
+	return i, true
+}
+
 // stripWrappers removes command wrappers that only change how the wrapped
 // command runs, so rules and allow-lists see the real command. The set and
 // the accepted option forms are Claude Code 2.1.339's (its wrapper
@@ -256,6 +367,37 @@ func stripWrappers(argv []string) []string {
 		argv = rest
 	}
 	return argv
+}
+
+// stripRuleWrappers is stripWrappers for allow rules: it stops at xargs.
+// Since Claude Code 2.1.347 an allow rule such as Bash(rm *) does not
+// cover a program that xargs runs (`find . | xargs rm`): the command is
+// matched with xargs in it, so it asks, or is refused in -p (D347-57).
+// Deny and ask rules still see the program behind xargs.
+func stripRuleWrappers(argv []string) []string {
+	for len(argv) > 1 && argv[0] != "xargs" {
+		rest, ok := stripOneWrapper(argv)
+		if !ok || len(rest) == 0 {
+			return argv
+		}
+		argv = rest
+	}
+	return argv
+}
+
+// xargsProgram returns the command xargs runs in one simple command
+// (wrappers before and after xargs stripped), or nil when the command
+// does not run a program through xargs.
+func xargsProgram(argv []string) []string {
+	argv = stripRuleWrappers(argv)
+	if len(argv) < 2 || argv[0] != "xargs" {
+		return nil
+	}
+	rest, ok := stripXargs(argv)
+	if !ok || len(rest) == 0 {
+		return nil
+	}
+	return stripWrappers(rest)
 }
 
 // timeoutValue matches the value of timeout's -k and -s options.

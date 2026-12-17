@@ -331,6 +331,10 @@ type Verdict struct {
 	OutsideReads bool
 	// UserAsk is set on an Ask verdict of an ask rule the user wrote.
 	UserAsk bool
+	// XargsHint is set on an Ask verdict of a shell command that runs,
+	// through xargs, a program an allow rule allows when run directly:
+	// what the model is told when nobody is asked (XargsNotCovered).
+	XargsHint string
 	// autoBlocked runs when the window ended without an answer.
 	autoBlocked func()
 }
@@ -373,7 +377,8 @@ func matchCommand(pattern, cmd string) bool {
 // ruleMatches reports whether r covers q.
 //
 // Shell commands are matched per simple command, with wrappers (timeout,
-// nohup, time, nice) stripped. An allow rule covers a compound command
+// nohup, time, nice) stripped; an allow rule does not see through xargs
+// (Claude Code 2.1.347, stripRuleWrappers). An allow rule covers a compound command
 // only when every part matches it and nothing in the command is
 // unreadable or redirected to a file; an ask or deny rule applies as soon
 // as the whole command or any part of it matches.
@@ -465,7 +470,7 @@ func ruleMatches(r PolicyRule, q Query) bool {
 		return false
 	}
 	for _, seg := range p.Segments {
-		if !matchCommand(r.ResourcePattern, strings.Join(stripWrappers(seg), " ")) {
+		if !matchCommand(r.ResourcePattern, strings.Join(stripRuleWrappers(seg), " ")) {
 			return false
 		}
 	}
@@ -840,14 +845,10 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 			}
 			switch {
 			case !readOutside:
-				if q.BlockOutsideReads && isShellTool(q.Effects) {
-					// The classifier does not answer for a command that
-					// reads where the file tools may not.
-					if why := shellOutsideReason(q, rs); why != "" {
-						v.Source, v.RuleID, v.Reason = SourceWorkingDirs, "", blockedShellReadReason(why)
-						return v
-					}
-				}
+				// With permissions.blockReadsOutsideWorkingDirectories
+				// too: the classifier decides shell commands, only the
+				// file tools refuse outside reads (Claude Code 2.1.349,
+				// D349-07).
 				v.Classify = true
 			case q.Mode == ModeAuto && outsideRead(q):
 				// Auto mode reads outside the working directories
@@ -901,7 +902,19 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 	if def == "" {
 		def = Ask
 	}
-	return decide(def, SourceDefault, nil, "default policy")
+	dv := decide(def, SourceDefault, nil, "default policy")
+	if dv.Effect != Allow && def == Ask && (dv.Effect == Ask || dv.Reason == dontAskReason) {
+		// A rule allows the program, but not through xargs (Claude
+		// Code 2.1.348): -p and dontAsk tell the model to run it
+		// directly.
+		if prog := xargsAllowedProgram(q, rs); prog != "" {
+			dv.XargsHint = XargsNotCovered(prog)
+			if dv.Effect == Deny {
+				dv.Reason = dv.XargsHint
+			}
+		}
+	}
+	return dv
 }
 
 // ConfigBypassStarted is the session config key ("true") of a session
