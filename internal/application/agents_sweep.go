@@ -29,10 +29,13 @@ var agentWorktreeNames = regexp.MustCompile(`^agent-(?:[0-9a-f]{8}|a[0-9a-f]{7}|
 // sweptRepos records the repositories swept in this daemon run, and
 // sweptDirs the session folders whose repository was looked up: a
 // session that opens again in a folder starts no git process
-// (PERF-DMN-19; a launch ran two). A folder that is in no repository
+// (PERF-DMN-21; a launch ran two). A folder that is in no repository
 // (no .git above it, through the workspace fact cache) starts none
 // either; it is looked up again once a .git appears.
 var sweptRepos, sweptDirs sync.Map
+
+// sweepTopLevel finds a folder's repository (a seam for tests).
+var sweepTopLevel = workspace.TopLevel
 
 // sweepStaleWorktrees starts the sweep of the repository dir belongs to,
 // once per daemon run.
@@ -48,7 +51,7 @@ func (m *AgentsModule) sweepStaleWorktrees(dir string) {
 		defer m.wg.Done()
 		ctx, cancel := context.WithTimeout(m.ctx, 2*time.Minute)
 		defer cancel()
-		top, err := workspace.TopLevel(ctx, dir)
+		top, err := sweepTopLevel(ctx, dir)
 		if err != nil {
 			return
 		}
