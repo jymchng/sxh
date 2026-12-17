@@ -1,0 +1,55 @@
+{
+ "tool_names_by_request": [
+  [
+   "Agent",
+   "AskUserQuestion",
+   "Bash",
+   "Edit",
+   "ListAgents",
+   "Read",
+   "ReportFindings",
+   "ScheduleWakeup",
+   "Skill",
+   "ToolSearch",
+   "Workflow",
+   "DeferredToolPlaceholder",
+   "Write"
+  ],
+  [
+   "Agent",
+   "AskUserQuestion",
+   "Bash",
+   "Edit",
+   "ListAgents",
+   "McpTaskCheck",
+   "Read",
+   "ReportFindings",
+   "ScheduleWakeup",
+   "Skill",
+   "ToolSearch",
+   "Workflow",
+   "DeferredToolPlaceholder",
+   "Write"
+  ]
+ ],
+ "deferred_list_line": "McpTaskCheck: When the user asks how a background MCP task is going, whether it is done, or whether its stop worked, use it to find out, and not TaskGet; never to wait for a task or to poll it.",
+ "McpTaskCheck": {
+  "name": "McpTaskCheck",
+  "description": "Asks the MCP server one time for the status of a background MCP task, also of one that was stopped. Use it only when the user asks about the task: how it is going, whether it has finished, or whether a stop worked. Never use it to wait for a task or to poll it: the result comes in a task notification.",
+  "input_schema": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "task_id": {
+     "description": "The id of the background task, the same as for TaskStop.",
+     "type": "string"
+    }
+   },
+   "required": [
+    "task_id"
+   ],
+   "additionalProperties": false
+  },
+  "defer_loading": true
+ }
+}
