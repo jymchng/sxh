@@ -336,7 +336,16 @@ func ultrathinkMarks(buf []rune) []composer.Mark {
 
 // loadModels fetches model.list for the session, stores the catalogue and
 // runs then with the result.
+//
+// The request is for the session's provider and model as they are now:
+// /fast's change hook asks again only when they change (PERF-WIRE-17;
+// before, the first session change after the attach, a turn's start,
+// fetched the list the attach had just read).
 func (m *Model) loadModels(then func(m *Model, l modelList) tea.Cmd) tea.Cmd {
+	if m.s != nil {
+		cfg := m.s.Info().Config
+		feature[fastState](m, "fast").seen = cfg["provider"] + "/" + cfg["model"]
+	}
 	return call(m, "model.list", map[string]any{"session_id": m.sid()}, func(m *Model, l modelList, err error) tea.Cmd {
 		if err != nil {
 			if then != nil {

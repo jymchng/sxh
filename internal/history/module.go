@@ -73,6 +73,8 @@ type Module struct {
 	// loads is what loads with every request of each session since its
 	// last compaction (loadraise.go).
 	loads map[string]loadTrack
+	// push is the pushed context level (context_push.go).
+	push *contextPusher
 }
 
 type pendingSnap struct {
@@ -128,6 +130,7 @@ func (m *Module) Init(s *application.Services) error {
 			{Kind: NoticeRestoredFiles, Order: agent.NoticeOrderRestoredFiles, Build: m.restoredFilesNotice},
 		},
 	})
+	m.initContextPush()
 	s.RegisterTurnRunner(KindCompaction, m.runCompaction)
 	s.SetAgentForker(m.copyForAgentFork)
 	s.SetSessionBrancher(func(ctx context.Context, sessionID, atItemID string) (string, error) {
@@ -180,6 +183,7 @@ func (m *Module) Recover(ctx context.Context) error {
 // Close cancels running side queries, background summaries and idle
 // compaction timers.
 func (m *Module) Close(context.Context) error {
+	m.closeContextPush()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.closed = true

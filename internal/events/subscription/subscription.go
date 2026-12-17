@@ -59,6 +59,10 @@ type Subscription struct {
 	ovLen  atomic.Int32
 	ovWake chan struct{}
 	merged atomic.Int64
+
+	// accept lists the optional event types the subscriber asked for
+	// (Accept; PERF-WIRE-15).
+	accept atomic.Pointer[[]string]
 }
 
 // overflowed is one event of the overflow; run is the merge in

@@ -31,3 +31,4 @@ Part of the [Claude Code knowledge base](../KNOWLEDGE.md). Facts are about Claud
 - A2 no model name on footer, `ctx N%` right status (2026-12-04); statusLine JSON stdin 300 ms debounce | adopts CC (no model) + adds ctx %<br>source: [tui/plan.md#A2](../../tui/plan.md)
 - A3 live area pinned; real cursor | deviates<br>source: [tui/plan.md#A3](../../tui/plan.md)
 - A5 fullscreen only + linear mode | deviates (CC has classic)<br>source: [tui/plan.md#A5](../../tui/plan.md)
+- PERF-WIRE-15 context figure: refreshed after each model call (and each compaction), debounced 150 ms; sxh-daemon pushes it as `context.changed` to subscriptions that accept it, the TUI stops reading `session.context` per turn | adopts CC (CC computes its token warning in-process from the last API usage, so it moves at each model call)<br>source: owner decision 2026-12-17 (OWN-075), [perf/prd-02-wire.md#PERF-WIRE-15](../../perf/prd-02-wire.md)
