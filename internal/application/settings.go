@@ -230,7 +230,16 @@ func (m *settingsModule) trustOf(ctx context.Context, workspace string) trustAns
 // follow at once: without it a session that evaluated its settings just
 // before the decision kept the old answer for trustCacheTTL, and a write
 // to the project scope right after trusting the workspace was refused.
+//
+// The trust observers (RegisterTrustObserver) are told before it
+// returns, so the extensions a workspace loads follow at once too.
 func (s *Services) WorkspaceTrustChanged() {
+	s.ext.mu.RLock()
+	obs := append([]func(){}, s.ext.trustObs...)
+	s.ext.mu.RUnlock()
+	for _, fn := range obs {
+		fn()
+	}
 	m := s.settingsMod()
 	if m == nil {
 		return
