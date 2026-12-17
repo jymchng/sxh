@@ -1,5 +1,7 @@
 # Phase 3, P3-GUARD: the `perf` workflow (PERF-GUARD-11)
 
+> **Owner decision (2026-12-17):** manual only. The nightly schedule was removed at merge; the workflow runs only from Actions → perf → Run workflow. "Nightly" below describes the original design.
+
 Stream P3-GUARD of the overhaul's phase 3 (OWN-075,
 docs/perf/overhaul-plan.md). Requirement **PERF-GUARD-11**
 (docs/perf/prd-06-perf-guards.md): a `perf` workflow, manual and

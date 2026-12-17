@@ -3,6 +3,16 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-17 — Phase 3 shortfalls, chroma, perf runner, parity checks
+
+**Owner (asked to be asked):** four answers.
+1. Start-up targets not met (prompt 782 ms warm against 0.5 s; 2.1 s with autostart against 1.0 s): **follow-up on the daemon's session-creation writes**, keeping every write immediate (O-DMN-1). Phase 3 is released meanwhile.
+2. Chroma (98–218 ms at every start): **keep the vendored copy left out** (PERF-BOOT-09 stays n.a.); the autostart target stays out of reach for that part.
+3. Perf workflow: **manual only, no nightly schedule** (schedule removed; run from Actions → perf → Run workflow).
+4. Parity: **both checks now**: diff Claude Code 2.1.346 → 2.1.351 and record every change; re-run the side-by-side comparison with 2.1.351 and current sxh; then fix what they find.
+
+**Answer:** Done as decided: the perf workflow is manual only; streams started for the session-creation writes (P3-DMN), the 2.1.351 diff and the side-by-side re-run.
+
 ## 2026-12-17 — TUI hook-cost budget (v0.1.98 ci)
 
 **Owner:** "Can increase its 50 microseconds budget. I am okay as long as sxh is faster than before."

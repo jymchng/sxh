@@ -354,8 +354,8 @@ func TestSuiteProfiles(t *testing.T) {
 	}
 }
 
-// TestPerfWorkflowShape: the perf workflow runs only on demand and
-// nightly (never on push or pull requests, so ci's time is unchanged),
+// TestPerfWorkflowShape: the perf workflow runs only on demand
+// (owner 2026-12-17: no nightly schedule; never on push or pull requests, so ci's time is unchanged),
 // with read-only permissions, and uploads its results.
 func TestPerfWorkflowShape(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join("..", "..", "..", ".github", "workflows", "perf.yml"))
@@ -381,8 +381,8 @@ func TestPerfWorkflowShape(t *testing.T) {
 		triggers = append(triggers, k)
 	}
 	sort.Strings(triggers)
-	if strings.Join(triggers, ",") != "schedule,workflow_dispatch" {
-		t.Fatalf("triggers = %v, want schedule and workflow_dispatch only", triggers)
+	if strings.Join(triggers, ",") != "workflow_dispatch" {
+		t.Fatalf("triggers = %v, want workflow_dispatch only", triggers)
 	}
 	for k, v := range wf.Permissions {
 		if v != "read" {

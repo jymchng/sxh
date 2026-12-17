@@ -37,7 +37,7 @@ type Step struct {
 	Daemon  bool // needs the warm daemon of the scratch HOME
 }
 
-// Profile scales the suite: the full one runs nightly, the quick one
+// Profile scales the suite: the full one runs every step, the quick one
 // checks the workflow and the parsers in a few minutes.
 type Profile struct {
 	Name      string

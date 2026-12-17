@@ -47,7 +47,7 @@ type Row struct {
 	Status   string  `json:"status"` // regression, improvement, changed, same, new
 }
 
-const historyKeep = 120 // runs kept in history.json (about four months nightly)
+const historyKeep = 120 // runs kept in history.json
 
 func cmdReport(args []string) error {
 	fs := flag.NewFlagSet("report", flag.ExitOnError)

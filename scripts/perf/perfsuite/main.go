@@ -1,7 +1,7 @@
 // Command perfsuite runs sxh's timing benchmarks and SXH_PERF=1 probes
 // and tracks them over time (PERF-GUARD-11, docs/perf/prd-06-perf-guards.md).
 // The `perf` GitHub Actions workflow (.github/workflows/perf.yml) runs
-// it nightly and on demand; it can run anywhere with Go, Python 3 and a
+// it on demand; it can run anywhere with Go, Python 3 and a
 // Linux /proc:
 //
 //	go run ./scripts/perf/perfsuite run -profile quick -out perf-out
@@ -87,7 +87,7 @@ func selectSteps(all []Step, p Profile, only *regexp.Regexp) []Step {
 
 func cmdRun(args []string) error {
 	fs := flag.NewFlagSet("run", flag.ExitOnError)
-	profile := fs.String("profile", "full", "full (nightly) or quick (a few minutes)")
+	profile := fs.String("profile", "full", "full (every step) or quick (a few minutes)")
 	outDir := fs.String("out", "perf-out", "output directory (results.json, logs/)")
 	onlyRe := fs.String("only", "", "run only the steps whose name matches this regexp (calibrate always runs)")
 	_ = fs.Parse(args)

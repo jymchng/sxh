@@ -103,10 +103,10 @@ Each PRD's requirements use the area prefix `PERF-` plus the PRD:
 Timings are tracked, not gated (PRD-06): the deterministic PERF-GUARD
 count tests run in `ci`; the timing benchmarks and the `SXH_PERF=1`
 probes run in the **`perf` workflow** (`.github/workflows/perf.yml`,
-PERF-GUARD-11), nightly at 02:37 UTC on `main` and on demand (Actions →
+PERF-GUARD-11), on demand only, no nightly schedule (owner, 2026-12-17) (Actions →
 perf → Run workflow: profile `full` or `quick`, an optional `only`
 regexp, the baseline branch, and a `runner` label; the repository
-variable `SXH_PERF_RUNNER` sets a dedicated runner for the nightly run).
+variable `SXH_PERF_RUNNER` sets a dedicated runner).
 It never runs on push and never touches `ci` or `release`.
 
 The runner is `scripts/perf/perfsuite` (Go, no new dependency):

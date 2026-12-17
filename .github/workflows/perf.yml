@@ -1,8 +1,8 @@
 name: perf
 
 # Timing benchmarks and SXH_PERF=1 probes, tracked over time
-# (PERF-GUARD-11, docs/perf/prd-06-perf-guards.md). Manual and nightly,
-# never on push: ci's runtime stays as it is, and timings never gate a
+# (PERF-GUARD-11, docs/perf/prd-06-perf-guards.md). Manual only (owner,
+# 2026-12-17: no nightly schedule), never on push: ci's runtime stays as it is, and timings never gate a
 # merge or a release (the deterministic PERF-GUARD count tests in ci do).
 # Each run uploads `perf-results` (results.json, summary.md,
 # comparison.json, history.json, logs/) and compares with the median of
@@ -18,7 +18,7 @@ on:
   workflow_dispatch:
     inputs:
       profile:
-        description: "full (nightly set) or quick (a few minutes, checks the workflow)"
+        description: "full (every step) or quick (a few minutes, checks the workflow)"
         type: choice
         options: [full, quick]
         default: full
@@ -34,8 +34,6 @@ on:
         description: "runs-on label (default: vars.SXH_PERF_RUNNER or ubuntu-latest)"
         type: string
         default: ""
-  schedule:
-    - cron: "37 2 * * *"
 
 permissions:
   contents: read
