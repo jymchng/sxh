@@ -561,7 +561,7 @@ func (m *Manager) spawn(spec StartSpec, fg *fgState, record bool, pre func(p *pr
 		if err != nil {
 			// No record: the process must not outlive the failed start.
 			// It ends as an unmanaged run (no log, no events).
-			_ = execution.SignalGroup(rec.PGID, syscall.SIGKILL)
+			_ = groupOf(rec).Signal(syscall.SIGKILL)
 			return nil, fmt.Errorf("procs: record process: %w", err)
 		}
 		p.managed = true
@@ -588,8 +588,8 @@ func (w procWriter) Write(b []byte) (int, error) {
 	if p.log.takeExceeded() {
 		// Claude Code's 5 GB output limit: the command is killed.
 		p.outputLocked(w.stream, off+int64(len(b)), []byte("\n"+OutputCapKilled+"\n"))
-		if pgid := p.rec.PGID; pgid > 1 {
-			go func() { _ = execution.SignalGroup(pgid, syscall.SIGKILL) }()
+		if g := groupOf(p.rec); g.ID > 1 {
+			go func() { _ = g.Signal(syscall.SIGKILL) }()
 		}
 	}
 	return len(b), nil
@@ -1021,7 +1021,7 @@ func (m *Manager) Stop(ctx context.Context, id, signal, detail string) (*Process
 			p.stopDetail = detail
 		}
 	}
-	pgid := p.rec.PGID
+	grp := groupOf(p.rec)
 	var gone chan struct{}
 	if first {
 		gone = make(chan struct{})
@@ -1033,7 +1033,7 @@ func (m *Manager) Stop(ctx context.Context, id, signal, detail string) (*Process
 		virt.cancel() // no process group: the source ends when cancelled
 	}
 
-	_ = execution.SignalGroup(pgid, sig)
+	_ = grp.Signal(sig)
 	if first {
 		// Escalation covers the whole group, not only the leader: a
 		// descendant that ignores the signal is killed after the grace
@@ -1043,9 +1043,9 @@ func (m *Manager) Stop(ctx context.Context, id, signal, detail string) (*Process
 			defer m.bg.Done()
 			defer close(gone)
 			deadline := time.Now().Add(m.cfg.StopGrace)
-			for execution.GroupAlive(pgid) {
+			for grp.Alive() {
 				if !time.Now().Before(deadline) {
-					_ = execution.SignalGroup(pgid, syscall.SIGKILL)
+					_ = grp.Signal(syscall.SIGKILL)
 					deadline = time.Now().Add(time.Hour) // signal once, keep polling
 				}
 				select {
@@ -1235,7 +1235,7 @@ func (m *Manager) Recover(ctx context.Context) error {
 		removeShimFiles(rec.LogPath)
 		killed := false
 		if !m.cfg.KeepOrphans && m.isOurOrphan(rec) {
-			killed = execution.TerminateGroup(rec.PGID, recoverKillGrace)
+			killed = groupOf(*rec).Terminate(recoverKillGrace)
 		}
 		rec.Status, rec.EndedAt = StatusLost, &now
 		rec.Detail = "daemon restart"
@@ -1363,10 +1363,10 @@ func (m *Manager) closeWith(ctx context.Context, handoff bool) error {
 		// only managed processes are left.
 		for _, p := range procs {
 			p.mu.Lock()
-			managed, pgid := p.managed, p.rec.PGID
+			managed, grp := p.managed, groupOf(p.rec)
 			p.mu.Unlock()
 			if !managed {
-				_ = execution.SignalGroup(pgid, syscall.SIGKILL)
+				_ = grp.Signal(syscall.SIGKILL)
 			}
 		}
 		return nil
@@ -1384,7 +1384,7 @@ func (m *Manager) closeWith(ctx context.Context, handoff bool) error {
 				"[process manager] Background process %s%s (%s) was stopped because the sxh daemon shut down. Its log is kept. Start it again if it is still needed.",
 				rec.ID, quotedName(rec.Name), oneLine(rec.Command, 200)))
 		}
-		_ = execution.SignalGroup(rec.PGID, syscall.SIGTERM)
+		_ = groupOf(rec).Signal(syscall.SIGTERM)
 	}
 	done := make(chan struct{})
 	go func() {
@@ -1414,8 +1414,8 @@ func (m *Manager) closeWith(ctx context.Context, handoff bool) error {
 		time.Sleep(20 * time.Millisecond)
 	}
 	for _, p := range procs {
-		if execution.GroupAlive(p.rec.PGID) {
-			_ = execution.SignalGroup(p.rec.PGID, syscall.SIGKILL)
+		if g := groupOf(p.rec); g.Alive() {
+			_ = g.Signal(syscall.SIGKILL)
 		}
 	}
 	select {
@@ -1439,4 +1439,16 @@ func (m *Manager) SessionLog(ctx context.Context, sessionID, path string) bool {
 	}
 	rec, err := m.Get(ctx, strings.TrimSuffix(base, ".log"))
 	return err == nil && rec.SessionID == sessionID && filepath.Clean(rec.LogPath) == filepath.Clean(path)
+}
+
+// groupOf is the process group of a record, checked against a reused id
+// (execution.Group; Claude Code 2.1.348 no longer kills an unrelated
+// process that got the same PID). The start time identifies the group's
+// leader only when the record's process leads it.
+func groupOf(rec Process) execution.Group {
+	g := execution.Group{ID: rec.PGID}
+	if rec.PID == rec.PGID {
+		g.Start = rec.StartTicks
+	}
+	return g
 }

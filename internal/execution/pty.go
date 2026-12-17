@@ -131,6 +131,7 @@ func RunPTY(ctx context.Context, name string, args []string, opts PTYOptions) (P
 		_ = f.Close()
 		return PTYResult{}, fmt.Errorf("execution: start %s on a terminal: %w", name, err)
 	}
+	grp := GroupOf(cmd.Process.Pid)
 	term := &PTY{f: f}
 	defer term.close()
 	if opts.OnStart != nil {
@@ -174,11 +175,11 @@ func RunPTY(ctx context.Context, name string, args []string, opts PTYOptions) (P
 	case waitErr = <-waited:
 	case <-ctx.Done():
 		cancelled = true
-		TerminateGroup(cmd.Process.Pid, opts.Grace)
+		grp.Terminate(opts.Grace)
 		waitErr = <-waited
 	case <-deadline:
 		timedOut = true
-		TerminateGroup(cmd.Process.Pid, opts.Grace)
+		grp.Terminate(opts.Grace)
 		waitErr = <-waited
 	}
 	// The rest of the output: the read ends when the last process left

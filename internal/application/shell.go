@@ -19,6 +19,7 @@ import (
 	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/netx"
 	"github.com/sxh-io/sxh/internal/permissions"
+	"github.com/sxh-io/sxh/internal/sandbox"
 	"github.com/sxh-io/sxh/internal/shellenv"
 	"github.com/sxh-io/sxh/internal/sxhhome"
 	"github.com/sxh-io/sxh/internal/tools/builtin"
@@ -746,9 +747,13 @@ func (m *shellModule) prepareSandboxed(ctx context.Context, req builtin.ShellPre
 	run := m.shellRun(req, c)
 	run.Sandboxed = true
 	var once sync.Once
+	var quarantined []string
 	run.Cleanup = func() {
 		once.Do(func() {
-			sb.releaseGuards(w.Guards)
+			quarantined = sb.releaseGuards(w.Guards)
+			for _, q := range quarantined {
+				m.s.log.Warn("sandbox: a guard entry was renamed, not deleted", "path", q)
+			}
 			if observe != nil {
 				// A background command's observer may still report:
 				// the run is forgotten once its connection is gone.
@@ -767,7 +772,23 @@ func (m *shellModule) prepareSandboxed(ctx context.Context, req builtin.ShellPre
 	// The violations of this run: the hosts its proxy refused and the
 	// file writes the sandbox refused (sandbox.ignoreViolations already
 	// left some out).
-	run.OutputNote = credentialWriteHint(spec.DenyRead)
+	// The guards are released as soon as the command has ended, so the
+	// model is told of an entry renamed instead of deleted (D348-36).
+	credHint := credentialWriteHint(spec.DenyRead)
+	cleanup := run.Cleanup
+	run.OutputNote = func(out string, failed bool) string {
+		cleanup()
+		var notes []string
+		if credHint != nil {
+			if n := credHint(out, failed); n != "" {
+				notes = append(notes, n)
+			}
+		}
+		if n := sandbox.QuarantineNote(quarantined); n != "" {
+			notes = append(notes, n)
+		}
+		return strings.Join(notes, "\n")
+	}
 	ss := sb.session(req.SessionID)
 	run.Violations = func() []string {
 		if observe != nil {

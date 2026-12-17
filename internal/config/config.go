@@ -105,6 +105,9 @@ type Config struct {
 	// lowest layer of every session's settings (internal/settings,
 	// ScopeSystem). Not part of the file format.
 	SystemSettings json.RawMessage `json:"-"`
+	// GatewaySignIn is the managed inferenceIdpOidc with its gateway
+	// (gatewaysignin.go); nil when the managed settings set none.
+	GatewaySignIn *GatewaySignIn `json:"-"`
 	// APIKeyHelper is the top-level "apiKeyHelper" of the settings
 	// (Claude Code's key): the helper of the default provider when that
 	// provider names none of its own.

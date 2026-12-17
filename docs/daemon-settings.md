@@ -402,6 +402,38 @@ The `openai` type speaks the OpenAI **Chat Completions** API
 compatible endpoint: OpenAI, LiteLLM and other gateways, OpenRouter,
 DeepSeek, vLLM, Ollama. The `anthropic` type speaks the Messages API.
 
+### Company sign-in (inferenceIdpOidc)
+
+Claude Code 2.1.347's company sign-in through device management. The
+managed settings (only them: user, project and flag files and a policy
+helper's output are not read for it) set `inferenceIdpOidc`, the
+identity provider, and `env.ANTHROPIC_BASE_URL`, the https address of
+the gateway:
+
+```json
+{ "inferenceIdpOidc": { "clientId": "sxh", "issuer": "https://idp.example.com",
+                        "scopes": ["email"], "bearerTokenType": "id_token" },
+  "env": { "ANTHROPIC_BASE_URL": "https://llm-gateway.example.com" } }
+```
+
+The object takes Claude Desktop's fields: `clientId`, `issuer` (or
+`authorizationUrl` and `tokenUrl`), and optional `scopes`,
+`bearerTokenType` (`id_token`, the default, or `access_token`),
+`appendOfflineAccess`, `resource`, `redirectHost` and `redirectPort`.
+`sxh auth login` signs in there (OpenID Connect code flow with PKCE;
+the identity provider must allow the redirect address
+`http://127.0.0.1:<port>/gateway-sign-in/callback`, with a fixed port
+when `redirectPort` is set) and stores the token like a key (`sxh auth
+logout` removes it). Every `anthropic` provider whose base URL is that
+gateway, or the default provider when none is configured, then sends
+`Authorization: Bearer <token>` as its only credential (no API key,
+auth token or apiKeyHelper), renewed with the refresh token when it
+expires or the gateway answers 401 or 403. Errors use Claude Code's
+texts: `inferenceIdpOidc needs clientId, and issuer or both
+authorizationUrl and tokenUrl`, `inferenceIdpOidc needs
+ANTHROPIC_BASE_URL beside it, in env, set to the https address of your
+gateway`.
+
 ### Custom request headers
 
 Some endpoints want extra headers, or the key in a header other than

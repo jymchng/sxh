@@ -160,6 +160,15 @@ func (s *sessionFiles) set(path string, r fileRead) {
 	}
 }
 
+// unset forgets what the session saw of path.
+func (s *sessionFiles) unset(path string) {
+	if el, ok := s.byKey[path]; ok {
+		s.order.Remove(el)
+		delete(s.byKey, path)
+	}
+	delete(s.reads, path)
+}
+
 // fileStates holds the read state of every session.
 var fileStates = struct {
 	mu       sync.Mutex

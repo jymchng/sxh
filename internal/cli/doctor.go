@@ -269,11 +269,14 @@ func authCommand() *cmdline.Command {
 	return &cmdline.Command{
 		Name: "auth", Summary: "Manage authentication", HelpCommand: true,
 		Commands: []*cmdline.Command{
-			unavailable(&cmdline.Command{Name: "login", Summary: "Not available in sxh: providers authenticate with apiKeyEnv or apiKeyHelper in ~/.sxh/settings.json",
+			{Name: "login", Summary: "Sign in to your organization's gateway when managed settings set inferenceIdpOidc; otherwise not available (providers authenticate with apiKeyEnv or apiKeyHelper in ~/.sxh/settings.json)",
 				Options: []*cmdline.Option{opt("--claudeai", "Accepted for Claude Code compatibility"), opt("--console", "Accepted for Claude Code compatibility"),
-					opt("--email <email>", "Accepted for Claude Code compatibility"), opt("--sso", "Accepted for Claude Code compatibility")}}, noSignIn),
-			unavailable(&cmdline.Command{Name: "logout", Summary: "Not available in sxh: providers authenticate with apiKeyEnv or apiKeyHelper in ~/.sxh/settings.json",
-				Options: []*cmdline.Option{{Flags: "--json", Desc: "Write the result as one JSON line", Hidden: true}}}, noSignIn),
+					opt("--email <email>", "Accepted for Claude Code compatibility"), opt("--sso", "Accepted for Claude Code compatibility"),
+					opt("--organization-gateway", "Sign in to the gateway that managed settings name (inferenceIdpOidc)")},
+				Run: authLoginRun},
+			{Name: "logout", Summary: "Sign out of your organization's gateway (managed inferenceIdpOidc); otherwise not available",
+				Options: []*cmdline.Option{{Flags: "--json", Desc: "Write the result as one JSON line", Hidden: true}},
+				Run:     authLogoutRun},
 			{Name: "status", Summary: "Show authentication status",
 				Options: []*cmdline.Option{opt("--json", "Output as JSON (default)"), opt("--text", "Output as plain text")},
 				Run:     authStatusRun},

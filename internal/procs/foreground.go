@@ -242,7 +242,7 @@ func (m *Manager) RunForeground(ctx context.Context, spec ForegroundSpec) (Foreg
 			p.mu.Unlock()
 			return true
 		}
-		pgid := p.rec.PGID
+		grp := groupOf(p.rec)
 		// Mark the run as ending so a late promotion is refused.
 		p.stopRequested = true
 		cut, ctl := p.stopCut, p.ctl
@@ -266,7 +266,7 @@ func (m *Manager) RunForeground(ctx context.Context, spec ForegroundSpec) (Foreg
 		p.mu.Lock()
 		fg.stopped = true
 		p.mu.Unlock()
-		execution.TerminateGroup(pgid, ForegroundKillGrace)
+		grp.Terminate(ForegroundKillGrace)
 		select {
 		case <-p.done:
 		case <-time.After(m.cfg.WaitDelay + shutdownExtraWait):
@@ -367,6 +367,14 @@ func (m *Manager) BackgroundVia(ctx context.Context, sessionID, callID, via stri
 	}
 	if p == nil {
 		return nil, fmt.Errorf("%w: no running shell execution for call %s", ErrNotFound, callID)
+	}
+	if forAgent(via) {
+		p.mu.Lock()
+		command := p.rec.Command
+		p.mu.Unlock()
+		if CommitsOrPushes(command) {
+			return nil, ErrKeepsForeground
+		}
 	}
 	if err := m.checkLimits(sessionID); err != nil {
 		return nil, err

@@ -25,6 +25,8 @@ type SandboxCall struct {
 	// Escape: the call asked to run outside the sandbox
 	// (dangerously_disable_sandbox) and the configuration lets it.
 	Escape bool
+	// Reason replaces the reason of an Escape's prompt.
+	Reason string
 }
 
 // SandboxNetworkTool is the name under which the sandbox's network proxy
@@ -94,10 +96,14 @@ func adjustForSandbox(q Query, rs RuleSet, v Verdict, c SandboxCall) Verdict {
 		return v
 	}
 	if c.Escape {
+		reason := sandboxEscapeReason
+		if c.Reason != "" {
+			reason = c.Reason
+		}
 		if v.Effect == Allow {
-			v.Effect, v.Source, v.RuleID, v.Reason = Ask, SourceSandbox, "", sandboxEscapeReason
+			v.Effect, v.Source, v.RuleID, v.Reason = Ask, SourceSandbox, "", reason
 			if q.Mode == ModeDontAsk {
-				v.Effect, v.Reason = Deny, dontAskReason+" ("+sandboxEscapeReason+")"
+				v.Effect, v.Reason = Deny, dontAskReason+" ("+reason+")"
 			}
 		}
 		if v.Risk == RiskLow {

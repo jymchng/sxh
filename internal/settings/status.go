@@ -234,6 +234,7 @@ var statusTable = map[string]keyStatus{
 	"forceLoginMethod":                      stored(whyAccount),
 	"forceLoginGatewayUrl":                  stored(whyAccount),
 	"gatewayInternalNetworks":               stored(whyAccount),
+	"inferenceIdpOidc":                      applied("Daemon-level, managed settings only: with ANTHROPIC_BASE_URL in the same managed env, `sxh auth login` signs in to the identity provider (OIDC, PKCE, http://127.0.0.1:<port>/gateway-sign-in/callback), and the token is the only credential sxh-daemon sends to that gateway (internal/gatewayidp)."),
 	"forceLoginOrgUUID":                     stored(whyAccount),
 	"allowNestedModelAccessUnderForceLogin": stored(whyAccount),
 	"allowedAdminConsoleOrgUUIDs":           stored(whyAccount),

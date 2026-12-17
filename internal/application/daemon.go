@@ -437,10 +437,22 @@ func buildProviders(cfg *config.Config, keys *keyStore) (*providers.Registry, er
 				return nil, fmt.Errorf("providers: %s: %w", name, err)
 			}
 			header, idle := providerTimeouts(cfg, pc)
-			reg.Register(anthropic.New(anthropic.Options{
+			opts := anthropic.Options{
 				Name: name, BaseURL: pc.BaseURL, APIKey: pc.APIKeyFrom(nil), Key: providerKey(name, pc, keys), Model: pc.Model,
 				Timeout: header, IdleTimeout: idle, Header: hdr, FromEnv: providerEnv(cfg, pc), HeaderHelper: providerHeaderHelper(pc),
-			}))
+			}
+			if g := newGatewayAuth(cfg, keys); g != nil && pc.GatewaySignIn {
+				// Company sign-in (inferenceIdpOidc): the identity
+				// provider's token is the only credential sent there.
+				opts.APIKey, opts.Key, opts.HeaderHelper = "", g.key(), g.headers
+				fromEnv := opts.FromEnv
+				opts.FromEnv = func(lookup netx.Lookup) (providers.EnvConfig, error) {
+					ec, err := fromEnv(lookup)
+					ec.APIKey = ""
+					return ec, err
+				}
+			}
+			reg.Register(anthropic.New(opts))
 		case config.ProviderTypeUnconfigured:
 			// First run without a provider: the daemon serves clients, and
 			// every model call fails with the explanation.

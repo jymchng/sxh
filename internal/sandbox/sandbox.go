@@ -2,9 +2,12 @@ package sandbox
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"net"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 )
@@ -273,8 +276,47 @@ func depth(p string) int { return strings.Count(strings.TrimRight(p, "/"), "/") 
 // RemoveGuards removes the empty directories a sandboxed command left
 // behind as mount points of its guard directories. A directory that is
 // not empty (someone created content there outside the sandbox) stays.
-func RemoveGuards(dirs []string) {
+// Anything else found there, a symbolic link (a linked .git/hooks or
+// settings file) or a file, is not deleted but renamed to
+// .<name>.sxh-sandbox-quarantine-<12 hex digits> beside it, so that
+// nothing outside the sandbox follows it (Claude Code 2.1.348: "Fixed a
+// symlinked .git/hooks or settings file sometimes being deleted after a
+// sandboxed command on macOS and Linux; it is now renamed, and Claude
+// tells you"). It returns the new names.
+func RemoveGuards(dirs []string) (renamed []string) {
 	for _, d := range dirs {
-		_ = os.Remove(d) // rmdir: fails on a non-empty directory
+		fi, err := os.Lstat(d)
+		if err != nil {
+			continue
+		}
+		if fi.IsDir() {
+			_ = os.Remove(d) // rmdir: fails on a non-empty directory
+			continue
+		}
+		to := QuarantineName(d)
+		if err := os.Rename(d, to); err == nil {
+			renamed = append(renamed, to)
+		}
 	}
+	return renamed
+}
+
+// QuarantineSuffix marks a guard entry RemoveGuards set aside (Claude
+// Code's ".claude-sandbox-quarantine-").
+const QuarantineSuffix = ".sxh-sandbox-quarantine-"
+
+// QuarantineName is the name RemoveGuards gives the entry at path.
+func QuarantineName(path string) string {
+	var b [6]byte
+	_, _ = rand.Read(b[:])
+	return filepath.Join(filepath.Dir(path), "."+filepath.Base(path)+QuarantineSuffix+hex.EncodeToString(b[:]))
+}
+
+// QuarantineNote is what the model is told after RemoveGuards renamed
+// entries (Claude Code's text, with sxh's name).
+func QuarantineNote(renamed []string) string {
+	if len(renamed) == 0 {
+		return ""
+	}
+	return "sxh renamed one or more entries in a .git folder, or links to settings or other protected files, so that nothing outside the sandbox follows them. Each now has a name like .<name>" + QuarantineSuffix + "<id>: " + strings.Join(renamed, ", ")
 }

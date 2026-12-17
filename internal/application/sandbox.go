@@ -298,6 +298,20 @@ func (m *shellModule) sandboxCall(ctx context.Context, req tools.CheckRequest) p
 		return permissions.SandboxCall{Sandboxed: true, AutoAllow: cfg.AutoAllow}
 	case sbEscape:
 		return permissions.SandboxCall{Escape: true}
+	case sbExcluded:
+		// Claude Code 2.1.349: a command that sets a variable asks
+		// before it runs outside the sandbox (and is refused where
+		// nobody can answer) when the shell reads a startup file like
+		// .zshenv for every command.
+		if permissions.SetsVariable(in.Command) {
+			lookup := m.s.SessionEnvLookup(ctx, req.SessionID)
+			if lookup == nil {
+				lookup = os.LookupEnv
+			}
+			if f := m.shell.EveryCommandStartupFile(lookup); f != "" {
+				return permissions.SandboxCall{Escape: true, Reason: "sets a variable and runs outside the sandbox, and the shell reads " + f + " for every command"}
+			}
+		}
 	}
 	return permissions.SandboxCall{}
 }
@@ -442,7 +456,8 @@ func (sb *sandboxState) holdGuards(dirs []string) {
 
 // releaseGuards removes the guard mount points no running command uses
 // any more.
-func (sb *sandboxState) releaseGuards(dirs []string) {
+// It returns what it renamed rather than deleted (sandbox.RemoveGuards).
+func (sb *sandboxState) releaseGuards(dirs []string) []string {
 	sb.mu.Lock()
 	defer sb.mu.Unlock()
 	var free []string
@@ -452,7 +467,7 @@ func (sb *sandboxState) releaseGuards(dirs []string) {
 			free = append(free, d)
 		}
 	}
-	sandbox.RemoveGuards(free)
+	return sandbox.RemoveGuards(free)
 }
 
 func realPath(p string) (string, bool) {
@@ -651,9 +666,12 @@ var ownExecutables = func() []string {
 }
 
 // sandboxPath is a path of the sandbox settings as written: ~ is the
-// home directory, and a relative path is taken from the workspace.
+// home directory, and a relative path is taken from the workspace. A
+// path that ends in a space names exactly that name: only leading
+// blanks are dropped (Claude Code 2.1.349: "allowRead and allowWrite
+// open only that exact name, so remove stray spaces from them").
 func sandboxPath(p, workspace string) string {
-	p = expandHome(strings.TrimSpace(p))
+	p = expandHome(strings.TrimLeft(p, " \t\r\n"))
 	if p == "~" {
 		if h, err := os.UserHomeDir(); err == nil {
 			p = h

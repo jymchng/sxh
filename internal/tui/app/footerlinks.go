@@ -16,6 +16,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/sxh-io/sxh/internal/ghproc"
 	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/statusline"
@@ -418,10 +419,11 @@ func (m *Model) checkPR(force bool) tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), prCheckTimeout)
 		defer cancel()
-		cmd := exec.CommandContext(ctx, gh, "pr", "view", "--json", "number,url,state,reviewDecision,isDraft")
+		// Not killed at the timeout: gh may be renewing its token (ghproc).
+		cmd := exec.Command(gh, "pr", "view", "--json", "number,url,state,reviewDecision,isDraft")
 		cmd.Dir = ws
 		cmd.Env = append(os.Environ(), "GH_PROMPT_DISABLED=1", "GIT_TERMINAL_PROMPT=0")
-		out, err := cmd.Output()
+		out, _, err := ghproc.Output(ctx, cmd)
 		if err != nil {
 			return prStatusMsg{}
 		}

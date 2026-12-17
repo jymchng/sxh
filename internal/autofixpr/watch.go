@@ -19,6 +19,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/sxh-io/sxh/internal/ghproc"
 )
 
 // Command is the sxh-daemon subcommand that runs the watcher.
@@ -178,11 +180,12 @@ type Runner func(ctx context.Context, args ...string) ([]byte, error)
 // GH runs the gh CLI in dir.
 func GH(dir string) Runner {
 	return func(ctx context.Context, args ...string) ([]byte, error) {
-		cmd := exec.CommandContext(ctx, "gh", args...)
+		// Not killed when ctx ends: gh may be renewing its token (ghproc).
+		cmd := exec.Command("gh", args...)
 		cmd.Dir = dir
-		out, err := cmd.Output()
-		if ee, ok := err.(*exec.ExitError); ok && len(ee.Stderr) > 0 {
-			err = fmt.Errorf("%s", strings.TrimSpace(string(ee.Stderr)))
+		out, stderr, err := ghproc.Output(ctx, cmd)
+		if _, ok := err.(*exec.ExitError); ok && len(stderr) > 0 {
+			err = fmt.Errorf("%s", strings.TrimSpace(string(stderr)))
 		}
 		return out, err
 	}

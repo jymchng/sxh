@@ -129,6 +129,7 @@ func Run(ctx context.Context, name string, args []string, opts Options) (Result,
 		out.Abort()
 		return Result{}, fmt.Errorf("execution: start %s: %w", name, err)
 	}
+	grp := GroupOf(cmd.Process.Pid)
 	out.Start()
 	defer out.Close()
 
@@ -141,7 +142,7 @@ func Run(ctx context.Context, name string, args []string, opts Options) (Result,
 		select {
 		case <-cctx.Done():
 			out.Stop()
-			TerminateGroup(cmd.Process.Pid, opts.Grace)
+			grp.Terminate(opts.Grace)
 		case <-kill:
 		}
 	}()

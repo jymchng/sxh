@@ -21,11 +21,15 @@ type Providers struct {
 // models/usage workstream after Phase 0 (add fields here, not in
 // config.go).
 type ProviderConfig struct {
-	Type      string   `json:"type"` // fake|openai|anthropic
-	Model     string   `json:"model"`
-	BaseURL   string   `json:"base_url"`
-	APIKeyEnv string   `json:"api_key_env"`
-	Timeout   Duration `json:"timeout"`
+	// GatewaySignIn: the provider sends to the gateway of the managed
+	// inferenceIdpOidc, with the sign-in's token as its only credential
+	// (config.GatewaySignIn).
+	GatewaySignIn bool     `json:"-"`
+	Type          string   `json:"type"` // fake|openai|anthropic
+	Model         string   `json:"model"`
+	BaseURL       string   `json:"base_url"`
+	APIKeyEnv     string   `json:"api_key_env"`
+	Timeout       Duration `json:"timeout"`
 	// ScriptPath (type fake only) loads a JSON fake-provider script; the
 	// file is re-read when it changes. The environment variable
 	// SXH_FAKE_SCRIPT supplies a path when this is empty.

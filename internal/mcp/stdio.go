@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/sxh-io/sxh/internal/envx"
+	"github.com/sxh-io/sxh/internal/execution"
 	"io"
 	"os/exec"
 	"strings"
@@ -56,6 +57,7 @@ func (t *tailBuffer) String() string {
 // stdioTransport speaks newline-delimited JSON-RPC with a child process.
 type stdioTransport struct {
 	cmd    *exec.Cmd
+	group  execution.Group // the server's process group (execution.Group)
 	stdin  io.WriteCloser
 	stdout io.ReadCloser
 	stderr *tailBuffer
@@ -109,6 +111,7 @@ func (t *stdioTransport) start(handle func([]byte)) error {
 	if err := t.cmd.Start(); err != nil {
 		return fmt.Errorf("mcp: start %s: %w", t.cmd.Path, err)
 	}
+	t.group = execution.GroupOf(t.cmd.Process.Pid)
 	go func() {
 		r := bufio.NewReaderSize(t.stdout, 64<<10)
 		var readErr error
@@ -195,7 +198,7 @@ func (t *stdioTransport) close() error {
 		return nil
 	case <-time.After(2 * time.Second):
 	}
-	_ = syscall.Kill(-t.cmd.Process.Pid, syscall.SIGKILL)
+	_ = t.group.Signal(syscall.SIGKILL)
 	_ = t.stdout.Close()
 	select {
 	case <-t.doneCh:
