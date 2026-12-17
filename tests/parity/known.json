@@ -93,7 +93,7 @@
   "class": "a",
   "title": "/compact in -p: the daemon's figures differ",
   "run": "^compact/",
-  "note": "The messages are Claude Code's (status compacting, status compact_result, init, compact_boundary, the continuation message, Compacted, the local_command result). Left: post_tokens is sxh's estimate (9625 vs 2598), the transcript path in the continuation message is sxh's, and modelUsage counts the summary request only (Claude Code 200/20, sxh 100/10).",
+  "note": "The messages are Claude Code's (status compacting, status compact_result, init, compact_boundary, the continuation message, Compacted, the local_command result); maxOutputTokens matches since harness4. Left: post_tokens is sxh's estimate (about 9600 vs 2500), the transcript path in the continuation message is sxh's, and modelUsage counts the summary request only (Claude Code 200/20, sxh 100/10).",
   "location": "internal/history/compact.go"
  },
  {
@@ -203,7 +203,7 @@
   "field": "^body\\.messages\\[\\d+\\]\\.(content\\[\\d+\\]\\.(is_error|content(\\[\\d+\\]\\.text)?|input\\.replace_all|cache_control)|content\\[[A-Za-z]+\\]\\.(cache_control|input\\.replace_all)|role)$",
   "class": "a",
   "title": "Tool result texts from other areas; parallel result order",
-  "note": "The shapes match (is_error on Bash results, Agent results as text blocks, replace_all:false, wire7); the Bash print-mode denial, the unknown TodoWrite text and the persisted long output match since wire8. model/id-tools matches since misc9 (read-only shell commands run without asking in default mode, internal/permissions/readonly.go). Left: the async Agent launch text (agents). Claude Code orders parallel results by completion. model/haiku: the role of messages[1] follows a-messages-len.",
+  "note": "The shapes match (is_error on Bash results, Agent results as text blocks, replace_all:false, wire7); the Bash print-mode denial and the unknown TodoWrite text match since wire8; model/id-tools matches since misc9; the Agent launch text and the background start text differ only by ids and files since harness4 (c-task-ids). Left: the persisted long output's file (Claude Code <session>/tool-results/<b-id>.txt, sxh <session>/tool-results/<call id>.log); Claude Code orders parallel results by completion; errors/invalid.text's cache_control on the last block; model/haiku: the role of messages[1] follows a-messages-len.",
   "location": "internal/application/agents*"
  },
  {
@@ -244,7 +244,7 @@
   "field": "^stdout\\.sequence$",
   "class": "a",
   "title": "stream-json message sequence differs",
-  "note": "Thinking: Claude Code writes system/thinking_tokens and an assistant(thinking) message; sxh-daemon keeps no reasoning item for the stub's thinking block, so none is written. Otherwise the sequences match (subagents, retries, denials, partial messages, compaction, API errors).",
+  "note": "Thinking matches since harness4 (2026-12-17: system/thinking_tokens and the assistant thinking message, from the item's thinking_replay). Left: agent.stream-json and teams.stream-json, where the first result and the subagent's (or teammate's) messages come in another order: Claude Code's in-process subagent ends before its main turn does and writes both results at the end; sxh's subagent (a session of the daemon) ends a moment after, so the first result comes first (see c-agent-finish-time). Otherwise the sequences match (subagents, retries, denials, partial messages, compaction, API errors).",
   "location": "internal/runtime or internal/providers (reasoning items), cmd/sxh/headless_cc.go (thinking_tokens)"
  },
  {
@@ -260,7 +260,7 @@
   "field": "^stdout(\\[result/success#\\d+\\])?\\.(usage.*|fast_mode.*|first_content_frame_ms|time_to_request_ms|ttft.*|written_at|queued_turn_count|result_index|safety_stops|subagent_stats|total_cost_usd|model_usage_since_last_result.*|turn_id|modelUsage.*|begun_message_ids|api_error_status|num_turns|terminal_reason|stop_reason|permission_denials.*|is_error|subtype|result|duration.*|errors)$",
   "class": "a",
   "title": "stream-json/json result: fields missing or different",
-  "note": "The keys are Claude Code's. Left: modelUsage maxOutputTokens (sxh's catalogue has none for the stub's models) and contextWindow for claude-sonnet-4-6 (sxh 1m, Claude Code 200k); begun_message_ids carries sxh's item ids (the daemon does not pass the API message id).",
+  "note": "The keys are Claude Code's; modelUsage maxOutputTokens matches since harness4 (session.usage default_max_tokens). Left: begun_message_ids carries sxh's item ids (the daemon does not pass the API message id to the stream events); agent.stream-json's first result counts the subagent's request in Claude Code only (its subagent ended first, c-agent-finish-time).",
   "location": "internal/providers (model catalogue), the API message id through the daemon"
  },
  {
@@ -268,7 +268,7 @@
   "field": "^stdout\\[(assistant|user|stream_event|system/(task_[a-z]+|background_tasks_changed|permission_denied|api_retry|status|compact_boundary|thinking_tokens))[^\\]]*\\]\\..*$",
   "class": "a",
   "title": "stream-json assistant, user, system and stream_event messages: fields differ",
-  "note": "Left: stream_event message_start api_message_id is sxh's first item id (assistant message.id and request_id are the provider's since misc9; the stream events come before the durable item); usage.output_tokens of each message is the final count (Claude Code: 1 as streamed); stream_event message_start usage has no input_tokens; tool texts of sxh-daemon (the permission_denied text, an unavailable tool, persisted large outputs); Edit tool_use_result has no originalFile/structuredPatch; Agent tool_use_result outputFile/resolvedModel and the task run_id; a forwarded subagent message's usage is zero (Claude Code: the child's call); parallel tool results in call order (Claude Code: completion order).",
+  "note": "Left: stream_event message_start api_message_id is sxh's first item id (assistant message.id and request_id are the provider's since misc9; the stream events come before the durable item); usage.output_tokens of each message is the final count (Claude Code: 1, the message_start figure); stream_event message_start usage has no input_tokens; a read-only command's permission_decision reason_type (Claude Code subcommandResults, sxh rule); the persisted output's tool_use_result (Claude Code: the full stdout, persistedOutputPath, persistedOutputSize; sxh's client has only the reference); Edit tool_use_result has no originalFile/structuredPatch; a forwarded subagent message's usage is zero (Claude Code: the child's call) and, when sxh's subagent ends after the main turn, its messages come after the first result; parallel tool results in call order (Claude Code: completion order). Fixed in harness4 (2026-12-17): background Bash backgroundTaskId/backgroundOutputPath, task_notification output_file, the Agent tool_result's text blocks, no agentType on async_launched, error tool_use_result without <tool_use_error>, --permission-prompt-tool decisions; task ids and output files are c-task-ids.",
   "location": "internal/runtime/agent (message id on the stream events), internal/permissions (denial text), internal/tools/builtin (result texts), cmd/sxh/headless_cc.go"
  },
  {
