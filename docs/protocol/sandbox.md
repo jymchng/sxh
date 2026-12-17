@@ -136,7 +136,22 @@ It is decided as any request:
 | `bypassPermissions`, or plan mode with bypass available (`permission_bypass_started`) | allowed |
 | `dontAsk`, or nobody can answer | refused |
 | `auto` | the classifier reviews `SandboxNetworkAccess {host, port}` |
-| otherwise | an approval: title `Network request outside of sandbox`, grant options `once` ("Yes") and `local` ("Yes, and don't ask again for <host>": the rule `WebFetch(domain:<host>)` goes to the project's local settings; not offered for a host that is not a plain name or address) |
+| otherwise, a person would be asked (feature `sandbox_network_card`) | refused at once, and the ephemeral event `sandbox.network_blocked {host, port, turn_id, call_id}`: the clients offer a card after the turn (below) |
+| otherwise, before `sandbox_network_card` (2.1.337 to 2.1.348) | an approval: title `Network request outside of sandbox`, grant options `once` ("Yes") and `local` ("Yes, and don't ask again for <host>": the rule `WebFetch(domain:<host>)` goes to the project's local settings; not offered for a host that is not a plain name or address) |
+
+**The card after the turn** (feature `sandbox_network_card`, Claude Code
+2.1.349): a command to a site nobody allowed fails at once instead of
+waiting for an answer mid-command; the violation line is `deny
+network-outbound <host>:<port> (host is not on the allow list)`. When the
+turn ends, the TUI shows a card above the prompt (`Allow network
+request`, `Host: <host>`, `Do you want to allow this connection?`,
+`ctrl+x o allow for this session · ctrl+x y always allow in this
+project`), answered with `sandbox.network.allow`; Claude is then told
+`The network filter now allows <host> for the rest of this session (in
+this project), so commands can reach this site. You may retry what it
+blocked. Part of a command may have run already.` and goes on. The
+card's layout and the joining of that sentence are inferred from Claude
+Code 2.1.351's string table, not captured.
 
 Permission rules for `SandboxNetworkAccess` do not exist in settings
 files; `WebFetch(domain:…)` rules are the allow and deny lists. An approval
@@ -270,6 +285,7 @@ is archived) and `SXH_SANDBOX=1`.
 |---|---|---|
 | `sandbox.status` | — | — (read) |
 | `sandbox.update` | — | approver |
+| `sandbox.network.allow` | — | approver |
 
 ### `sandbox.status`
 
@@ -348,6 +364,17 @@ the managed settings have a `sandbox` key (`sandbox.status` reports it as
 `managed: true`) or the managed or `--settings` scope sets the mode or the
 overrides (Claude Code's areSandboxSettingsLockedByPolicy); the errors of
 `settings.update` otherwise.
+
+### `sandbox.network.allow`
+
+Feature `sandbox_network_card`. Params `{session_id, host, scope,
+retry?}`: `host` a plain host name or address (no wildcard, port or
+path; lower-cased, a trailing dot dropped), `scope` `session` (the
+host joins `network.session_hosts` at once) or `local` (also the rule
+`WebFetch(domain:<host>)` in the project's local settings; a trusted
+folder only, `untrusted_workspace` otherwise). With `retry` a system
+turn tells Claude it may retry (trigger `sandbox_network_allow`; queued
+behind a running turn). Result `{host, scope, turn_id?}`.
 
 ### `runtime.capabilities`
 
