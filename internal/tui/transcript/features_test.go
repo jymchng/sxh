@@ -299,7 +299,9 @@ func TestSelectionText(t *testing.T) {
 		t.Fatal("points")
 	}
 	m.SetSelection(b, a) // backwards drag
-	if got := m.SelectedText(); got != "answer 2 line one\n\n  answer 2" {
+	// The reply's two-cell indent is not copied (Claude Code 2.1.351,
+	// D347-41 probe).
+	if got := m.SelectedText(); got != "answer 2 line one\n\nanswer 2" {
 		t.Fatalf("selection = %q", got)
 	}
 	raw := m.View(f.s, 60, 20, o)

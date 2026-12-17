@@ -55,6 +55,9 @@ type Done struct {
 type Dialog struct {
 	o      Options
 	slider ccdlg.Slider
+	// sliderTop is the pane row of the slider's first row in the last
+	// View (-1: not drawn).
+	sliderTop int
 	set    bool
 	sent   bool
 }
@@ -229,5 +232,24 @@ func (d *Dialog) Height(env dialogs.Env, w int) int {
 }
 
 func (d *Dialog) View(env dialogs.Env, w, h int) []string {
-	return ccdlg.Frame(env, "Scroll speed", "", d.body(env, w, d.rows(h)), d.hint(), w, h)
+	body := d.body(env, w, d.rows(h))
+	out := ccdlg.Frame(env, "Scroll speed", "", body, d.hint(), w, h)
+	d.sliderTop = ccdlg.RowOf(out, body[0])
+	return out
+}
+
+// Click is a click at (x, y) of the pane (D347-53): on the slider, as
+// Claude Code 2.1.351's (live): the arrows of the folded form, the track
+// and the labels of the full one.
+func (d *Dialog) Click(x, y int) tea.Cmd {
+	if d.sent || d.sliderTop < 0 {
+		return nil
+	}
+	if d.slider.Index < 0 {
+		d.selectSpeed(d.speed())
+	}
+	if d.slider.Click(x, y-d.sliderTop) {
+		return d.moved()
+	}
+	return nil
 }

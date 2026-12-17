@@ -230,3 +230,32 @@ func TestDragIntoSlashMenuCopiesNothingBehindIt(t *testing.T) {
 		t.Fatalf("copied %q, the hidden row %q", *copied, hidden)
 	}
 }
+
+// D347-41 (Claude Code 2.1.347): a drag that ends on the row under the
+// "Jump to bottom" label copies that row's words, not the label.
+func TestDragUnderJumpPillCopiesTheRow(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	f.m.o.Term.Mouse, f.m.o.Term.MouseClicks, f.m.o.CopyOnSelect = true, true, true
+	f.m.o.Term.Env = term.MapEnv(map[string]string{"WAYLAND_DISPLAY": "wayland-0"})
+	copied := fakeClipboard(t, true)
+	longToolTurn(f)
+	var lines []string
+	for i := 1; i <= 60; i++ {
+		lines = append(lines, fmt.Sprintf("reply row %02d", i))
+	}
+	a := f.ev("message.created", map[string]any{"item_id": "a-2", "turn_id": "turn-1", "type": state.ItemAssistant})
+	a.Item = item("a-2", "turn-1", state.ItemAssistant, 5, map[string]any{"text": strings.Join(lines, "\n")})
+	f.emit(a)
+	f.screen()
+	f.m.tr.ScrollBy(-20)
+	y := rowOf(f, "Jump to bottom (ctrl+End)")
+	if y < 1 || !strings.Contains(strings.Split(f.screen(), "\n")[y-1], "reply row") {
+		t.Fatalf("pill missing or not over the reply:\n%s", f.screen())
+	}
+	f.send(tea.MouseClickMsg{X: 0, Y: y - 1, Button: tea.MouseLeft})
+	f.send(tea.MouseMotionMsg{X: 79, Y: y, Button: tea.MouseLeft})
+	f.send(tea.MouseReleaseMsg{X: 79, Y: y, Button: tea.MouseLeft})
+	if len(*copied) != 1 || strings.Count((*copied)[0], "reply row") != 2 || strings.Contains((*copied)[0], "Jump") {
+		t.Fatalf("copied %q:\n%s", *copied, f.screen())
+	}
+}
