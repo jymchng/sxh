@@ -104,6 +104,13 @@ func init() {
 			}
 			meta := map[string]string{"error_message": p.ErrorMessage}
 			if t := m.s.Turn(p.TurnID); t != nil {
+				if src := t.Metadata["source"]; src != "" && src != "user" {
+					// A turn a background notice, a schedule or a
+					// message started: there is no message of the
+					// user's to resend, and Claude Code 2.1.351 leaves
+					// the prompt as it is (live capture, D348-09).
+					return nil
+				}
 				for k, v := range t.Metadata {
 					meta[k] = v
 				}

@@ -2,6 +2,8 @@ package app
 
 import (
 	"testing"
+
+	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
 // After an API error, Claude Code 2.1.339 says in the empty prompt what
@@ -40,5 +42,20 @@ func TestErrorPlaceholder(t *testing.T) {
 	f.emit(f.ev("turn.started", map[string]any{"turn_id": "t10"}))
 	if got := f.m.comp.Placeholder(); got != "" {
 		t.Fatalf("placeholder after the next turn %q", got)
+	}
+}
+
+// D348-09 (Claude Code 2.1.351, live): a turn a background notice
+// started that fails leaves the prompt as it is; there is no message to
+// resend.
+func TestErrorPlaceholderNotForNotices(t *testing.T) {
+	f := newTUI4Fixture(t, nil)
+	st := f.ev("turn.started", map[string]any{"turn_id": "t11"})
+	st.Turn = &state.Turn{ID: "t11", Status: state.TurnRunning, Metadata: map[string]string{"source": "task_notification"}}
+	f.emit(st)
+	f.emit(f.ev("turn.failed", map[string]any{"turn_id": "t11", "status": "FAILED", "error_code": "rate_limit",
+		"error_message": "API Error: Request rejected (429)", "error_class": "rate_limit", "error_status": 429}))
+	if got := f.m.comp.Placeholder(); got != "" {
+		t.Fatalf("placeholder %q after a notice's turn failed", got)
 	}
 }
