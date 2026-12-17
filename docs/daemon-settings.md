@@ -832,6 +832,8 @@ the source uses a Claude Code name that has no entry.
 | `SXH_DISABLE_AGENT_VIEW` | `CLAUDE_CODE_DISABLE_AGENT_VIEW` | reads | turn the agent view off (sxh agents, --bg, /hub), as the disableAgentView setting |
 | `SXH_AX_SCREEN_READER` | `CLAUDE_AX_SCREEN_READER` | reads | screen-reader output (the linear mode), over the axScreenReader setting; SXH_TUI_SCREEN_READER does the same |
 | `SXH_ACCESSIBILITY` | `CLAUDE_CODE_ACCESSIBILITY` | reads | screen-reader output (the linear mode) |
+| `SXH_WEB_SEARCH_MODEL` | `CLAUDE_CODE_WEB_SEARCH_MODEL` | reads | the model that runs web searches; the daemon's web.search.model wins |
+| `SXH_RESTORE_CONFIG_FROM_BACKUP` | `CLAUDE_CODE_RESTORE_CONFIG_FROM_BACKUP` | reads | sxh -p restores a damaged ~/.sxh.json from its newest good backup |
 | `SXH_SYNTAX_HIGHLIGHT` | `CLAUDE_CODE_SYNTAX_HIGHLIGHT` | reads | 0, false, no or off turns code highlighting off; the theme picker then reads Syntax highlighting disabled (via NAME=value) and Ctrl+T does nothing |
 | `SXH_IGNORE_PERSISTED_TRUST` | `CLAUDE_CODE_IGNORE_PERSISTED_TRUST` | reads | ignore the stored workspace trust, as --ignore-persisted-trust |
 | `SXH_DISABLE_TERMINAL_TITLE` | `CLAUDE_CODE_DISABLE_TERMINAL_TITLE` | reads | leave the terminal title alone and make no title request |

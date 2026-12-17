@@ -33,8 +33,8 @@ func TestFooterPillColour(t *testing.T) {
 			t.Fatalf("the pill has no padding: %q", ansi.Strip(s))
 		}
 	}
-	// The hints beside it are dim (Subtle, 246 on the dark theme).
-	if got := th.Spec(theme.Subtle).FG; got != ansi.IndexedColor(246) {
-		t.Fatalf("subtle = %v, want 246", got)
+	// The hints beside it are dim (Subtle, 248 on the dark theme since Claude Code 2.1.348).
+	if got := th.Spec(theme.Subtle).FG; got != ansi.IndexedColor(248) {
+		t.Fatalf("subtle = %v, want 248", got)
 	}
 }

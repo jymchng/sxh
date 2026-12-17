@@ -14,7 +14,7 @@
               "id": "call_cmdnow",
               "name": "Bash",
               "args": {
-                "command": ": ; sleep 90; echo cmdnow-bg-done",
+                "command": ": ; timeout 90 tail -f /dev/null; echo cmdnow-bg-done",
                 "timeout": 120000
               }
             }
@@ -52,7 +52,7 @@
               "id": "call_sendnow",
               "name": "Bash",
               "args": {
-                "command": ": ; sleep 90; echo sendnow-bg-done",
+                "command": ": ; timeout 90 tail -f /dev/null; echo sendnow-bg-done",
                 "timeout": 120000
               }
             }

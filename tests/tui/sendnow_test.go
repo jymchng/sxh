@@ -15,7 +15,9 @@ const sendnowScript = "testdata/scripts/sendnow.json"
 // sends the queued message at once. Like Claude Code, the turn is not
 // cancelled: the shell moves to the background without stopping, the
 // tool round ends, and the model reads the message inside the same turn.
-// The shell sleeps 90 s, so the ack marker can only come from send now;
+// The shell waits 90 s, so the ack marker can only come from send now;
+// it does not sleep, since a message moves a sleeping command to the
+// background at once (Claude Code 2.1.349, D349-45/46);
 // without it the turn would wait for the shell.
 func TestSendNowMovesRunningShell(t *testing.T) {
 	if !harness.FakeScriptsSupported() {
@@ -27,7 +29,7 @@ func TestSendNowMovesRunningShell(t *testing.T) {
 	})
 	term := f.start(classic)
 	submit(term, "e2e sendnow")
-	term.WaitFlat("sleep 90")
+	term.WaitFlat("tail -f /dev/null")
 	submit(term, "sendnow-queued-msg")
 	term.WaitFor(func(s harness.Screen) bool {
 		r := s.Row("sendnow-queued-msg")
@@ -70,7 +72,7 @@ func TestSendNowQueuedCommandEndsTurn(t *testing.T) {
 	})
 	term := f.start(classic)
 	submit(term, "e2e cmdnow")
-	term.WaitFlat("sleep 90")
+	term.WaitFlat("tail -f /dev/null")
 	term.Type("/context")
 	start := time.Now()
 	term.Send(harness.Ctrl('x'))
@@ -105,7 +107,7 @@ func TestSendNowCustomCommandDelivered(t *testing.T) {
 	}
 	term := f.start(classic)
 	submit(term, "e2e cmdnow")
-	term.WaitFlat("sleep 90")
+	term.WaitFlat("tail -f /dev/null")
 	submit(term, "/sayhi there")
 	term.WaitFor(func(s harness.Screen) bool { return s.LastRow(queuedRowMark) >= 0 })
 	term.Send(harness.Ctrl('x'))
