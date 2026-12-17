@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -15,6 +16,8 @@ import (
 	"sync"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/sxh-io/sxh/internal/plugins"
 )
 
 // Mock stand-ins for a plugin's MCP servers (docs plugin-evals,
@@ -374,34 +377,65 @@ func (cfg MockConfig) agentAnswer(ctx context.Context, t mockTool, input map[str
 	return ans, false, ""
 }
 
-// rawServers returns a plugin's MCP server configurations as written:
-// plugin.json's inline mcpServers, the file it names, or .mcp.json.
-func rawServers(dir string, manifest map[string]json.RawMessage) map[string]json.RawMessage {
-	var b []byte
+// rawServers are the MCP servers a plugin declares, by name: plugin.json
+// mcpServers (a file, an inline object or an array of those) and, in
+// addition, .mcp.json (plugin.json wins a name both declare), as the
+// plugin loader reads them. bundles are its MCPB (.mcpb, .dxt)
+// references, whose servers cannot be listed without unpacking them.
+func rawServers(dir string, manifest map[string]json.RawMessage) (servers map[string]json.RawMessage, bundles []string) {
+	servers = map[string]json.RawMessage{}
+	read := map[string]bool{}
+	add := func(b []byte) {
+		var obj map[string]json.RawMessage
+		if json.Unmarshal(b, &obj) != nil {
+			return
+		}
+		if inner, ok := obj["mcpServers"]; ok {
+			var m map[string]json.RawMessage
+			if json.Unmarshal(inner, &m) == nil {
+				obj = m
+			}
+		}
+		for k, v := range obj {
+			if _, ok := servers[k]; !ok {
+				servers[k] = v
+			}
+		}
+	}
+	file := func(path string) {
+		abs, err := inside(dir, path)
+		if err != nil || read[abs] {
+			return
+		}
+		read[abs] = true
+		if b, err := os.ReadFile(abs); err == nil {
+			add(b)
+		}
+	}
+	entry := func(raw json.RawMessage) {
+		var path string
+		switch {
+		case json.Unmarshal(raw, &path) == nil && plugins.IsMCPBRef(path):
+			bundles = append(bundles, path)
+		case json.Unmarshal(raw, &path) == nil:
+			file(path)
+		case len(raw) > 0 && raw[0] == '{':
+			add(raw)
+		}
+	}
 	raw := manifest["mcpServers"]
-	var path string
+	var list []json.RawMessage
 	switch {
-	case len(raw) > 0 && string(raw) != "null" && json.Unmarshal(raw, &path) != nil:
-		b = raw
+	case len(raw) == 0 || string(raw) == "null":
+	case raw[0] == '[' && json.Unmarshal(raw, &list) == nil:
+		for _, e := range list {
+			entry(e)
+		}
 	default:
-		if path == "" {
-			path = ".mcp.json"
-		}
-		if abs, err := inside(dir, path); err == nil {
-			b, _ = os.ReadFile(abs)
-		}
+		entry(raw)
 	}
-	var obj map[string]json.RawMessage
-	if json.Unmarshal(b, &obj) != nil {
-		return nil
-	}
-	if inner, ok := obj["mcpServers"]; ok {
-		var m map[string]json.RawMessage
-		if json.Unmarshal(inner, &m) == nil {
-			return m
-		}
-	}
-	return obj
+	file(".mcp.json")
+	return servers, bundles
 }
 
 // manifestPath is a plugin's plugin.json.
@@ -434,7 +468,12 @@ func preparePlugin(src, dst string, mockDirs func(server string) []string, cfgFo
 	if err := json.Unmarshal(b, &man); err != nil {
 		return nil, nil, fmt.Errorf("plugin eval: cannot read the plugin manifest (%v)", err)
 	}
-	servers := rawServers(dst, man)
+	servers, bundles := rawServers(dst, man)
+	if len(bundles) > 0 && !allowReal {
+		name := ""
+		_ = json.Unmarshal(man["name"], &name)
+		return nil, nil, fmt.Errorf("mocks: plugin %s declares MCP servers through an MCPB bundle (%s); mocks can only shadow servers declared inline or in .mcp.json, and record mode cannot withhold a server it cannot enumerate — pass --allow-real-servers to run this plugin's real servers", name, strings.Join(bundles, ", "))
+	}
 	if len(servers) == 0 {
 		return nil, nil, nil
 	}
@@ -461,6 +500,21 @@ func preparePlugin(src, dst string, mockDirs func(server string) []string, cfgFo
 		dropped = append(dropped, n)
 	}
 	man["mcpServers"], _ = json.Marshal(out)
+	if len(bundles) > 0 {
+		// --allow-real-servers: the bundles run as they are.
+		list := []any{}
+		for _, b := range bundles {
+			list = append(list, b)
+		}
+		man["mcpServers"], _ = json.Marshal(append(list, out))
+	}
+	// The servers of .mcp.json are in plugin.json now; the loader must
+	// not read the real ones again.
+	if abs, err := inside(dst, ".mcp.json"); err == nil {
+		if err := os.Remove(abs); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return nil, nil, err
+		}
+	}
 	nb, _ := json.MarshalIndent(man, "", "  ")
 	return mocked, dropped, os.WriteFile(mp, nb, 0o644)
 }
