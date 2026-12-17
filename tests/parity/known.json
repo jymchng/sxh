@@ -16,15 +16,6 @@
   "location": "internal/ccprompt/title.go"
  },
  {
-  "id": "a-fallback",
-  "field": "^stdout\\.modelUsage\\.(sonnet|claude-sonnet-5-5)\\..*$",
-  "class": "a",
-  "title": "--fallback-model: the fallback model's modelUsage lacks Claude Code's fields",
-  "run": "^model/fallback",
-  "note": "The requests match: after the third 529 both send claude-sonnet-5-5 with the same thinking, effort and context_management (wire7, 2026-12-10). The json result's modelUsage entry lacks contextWindow, maxOutputTokens, canonicalModel, costUSD and the cache creation fields (see a-stream-result).",
-  "location": "cmd/sxh (json result)"
- },
- {
   "id": "b-print-no-feedback",
   "field": "^stdout\\[system/init#\\d+\\]\\.product_feedback_disabled$",
   "class": "b",
@@ -47,6 +38,16 @@
   "title": "Task run ids",
   "note": "Each tool names a task's run its own way (Claude Code 0mx…-hex, sxh the task's id); the keys and where they appear match.",
   "location": ""
+ },
+ {
+  "id": "c-task-ids",
+  "field": "^(body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.(text|content)|stdout\\[[^\\]]*\\]\\.(task_id|output_file|tasks\\[\\d+\\]\\.task_id|tool_use_result\\.(backgroundTaskId|backgroundOutputPath)))$",
+  "cc": "\\bb[0-9a-z]{8}\\b",
+  "sxh": "\\bprc_[0-9a-f]+\\b",
+  "class": "c",
+  "title": "Background shell task ids and output files",
+  "note": "Each program names a background command's task and output file its own way: Claude Code `b` and 8 base-36 characters, written to /tmp/claude-<uid>/<project>/<session>/tasks/<id>.output; sxh-daemon a process id prc_<hex>, written to ~/.sxh/procs/<id>.log. Checked on the 2026-12-17 runs (bgbash, bgbashtui, movedbg): with the ids and paths replaced, the start, moved-to-background and notification texts are the same word for word.",
+  "location": "internal/procs (ids and log files)"
  },
  {
   "id": "c-agent-finish-time",
@@ -193,7 +194,7 @@
   "field": "^body\\.messages\\[\\d+\\]\\.content(\\[\\d+\\]\\.text)?$",
   "class": "a",
   "title": "Environment message: the agent list (claude-code-guide) and the substituted skill texts",
-  "where": "(main|sub|call|read|edit|write|final|first|error|init|unmatched|calls|overloaded|main-1|main-2|summary)#",
+  "where": "(main|sub|call|read|edit|write|final|first|error|init|unmatched|calls|overloaded|main-1|main-2|summary|reply|notified)#",
   "note": "The environment system message lists the same built-in skills in the same order as Claude Code 2.1.339 (keybindings-help, claude-api with its TRIGGER/SKIP lines, plugin-authoring, init since wire8); the texts differ only by the parity substitutions (~/.claude → ~/.sxh, .claude/ → .sxh/, \"Claude Code\" → \"sxh\", init's AGENTS.md). Like Claude Code 2.1.351, a -p session lists no claude-code-guide agent and a terminal session lists it (W-16). The attribution reminder is b-attribution; the cache breakpoints now match (one message breakpoint, wire7). Like Claude Code 2.1.351, sxh lists the deferred tool McpTaskCheck with its hint in interactive and --permission-prompt-tool runs (W-08); Claude Code also lists ExitPlanMode as deferred there; its claude-code-guide description has a fifth domain (`claude plugin eval`, /skill-doctor) that sxh leaves out by design (internal/ccprompt/agents_cc_adapt.go).",
   "location": "internal/bundledskills (skill texts), internal/application/agents* (agent list)"
  },
