@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -213,5 +214,115 @@ func TestPluginTestInlinePlugins(t *testing.T) {
 	}
 	if code != 1 {
 		t.Fatal("exit", code)
+	}
+}
+
+// isoPlugin counts its tool calls in a module variable and in $.state.
+const isoPlugin = `
+let calls = 0
+export function register(on) {
+  on('tool.call', async ($, e, next) => {
+    calls++
+    const prev = (await $.state.get({ plugin: 'iso', key: 'n' })).value ?? 0
+    await $.state.set({ plugin: 'iso', key: 'n' }, prev + 1)
+    const r = await next(e)
+    return { ...r, result: 'calls ' + calls + ' state ' + (prev + 1) }
+  })
+}
+`
+
+// D349-28 (found apart): the test file is evaluated once, as Claude Code
+// 2.1.351 does (live, captures/cc-2.1.351/r3-dmn/plugin-test.txt): its
+// top level is shared by its tests, while each test gets a freshly
+// loaded plugin, fresh $.state and none of the earlier tests' stubs; an
+// event no stub answers is Claude Code's HooksError.
+func TestPluginTestEvaluatesFileOnce(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "iso")
+	write(t, root, ".claude-plugin/plugin.json", `{"name":"iso","version":"0.1.0"}`)
+	write(t, root, "hooks/hooks.json", `{"modules":["./register.ts"]}`)
+	write(t, root, "hooks/register.ts", isoPlugin)
+	var b strings.Builder
+	b.WriteString("import { expect, test } from 'claude-code/testing'\nlet evaluated = 0\nevaluated++\nlet ran = 0\n")
+	const n = 200
+	for i := 0; i < n; i++ {
+		b.WriteString(`test('t` + strconv.Itoa(i) + `', async ($, on) => {
+  expect(evaluated).toBe(1)
+  expect(ran++).toBe(` + strconv.Itoa(i) + `)
+  on('tool.call', () => ({ result: 'ok' }))
+  const r = await $.tool.call({ tool: 'Bash', command: 'ls' })
+  expect(r.result).toBe('calls 1 state 1')
+})
+`)
+	}
+	b.WriteString(`test('no stub', async ($) => {
+  await expect($.tool.call({ tool: 'Bash', command: 'ls' })).resolves.toBeDefined()
+})
+`)
+	write(t, root, "tests/iso.test.ts", b.String())
+	var out, errb bytes.Buffer
+	code := Run(context.Background(), root, &out, &errb)
+	got := out.String()
+	if code != 1 || !strings.Contains(got, " "+strconv.Itoa(n)+" pass\n 1 fail\n") {
+		t.Fatalf("code %d\n%s\nstderr %s", code, got, errb.String())
+	}
+	want := "(fail) no stub [T]\n  AssertionError: expect(received).resolves.toBeDefined()\n  \n  Received promise rejected with HooksError: no implementation for tool.call\n  \n" +
+		"  nothing beneath the plugins answers tool.call: a test answers it with on('tool.call', ...): { value: ... } for a call on $, the event's own result otherwise, naming { plugin: '*' } where the event carries another plugin's name\n"
+	if g := regexp.MustCompile(`\[[0-9.]+m?s\]`).ReplaceAllString(got, "[T]"); !strings.Contains(g, want) {
+		t.Fatalf("no stub:\n%s", g[strings.Index(g, "(fail)"):])
+	}
+}
+
+// Claude Code 2.1.351's promise matcher texts (live).
+func TestPluginTestPromiseMatchers(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "prom")
+	write(t, root, ".claude-plugin/plugin.json", `{"name":"prom","version":"0.1.0"}`)
+	write(t, root, "hooks/hooks.json", `{"modules":["./register.ts"]}`)
+	write(t, root, "hooks/register.ts", `export function register(on) {}`)
+	write(t, root, "tests/p.test.ts", `import { expect, test } from 'claude-code/testing'
+test('resolves on Error', async () => { await expect(Promise.reject(new TypeError('bad thing'))).resolves.toBe(1) })
+test('resolves on value', async () => { await expect(Promise.reject(42)).resolves.toBe(1) })
+test('rejects on value', async () => { await expect(Promise.resolve(7)).rejects.toThrow('x') })
+test('not resolves', async () => { await expect(Promise.resolve(7)).resolves.not.toBe(7) })
+`)
+	var out, errb bytes.Buffer
+	Run(context.Background(), root, &out, &errb)
+	got := regexp.MustCompile(`\[[0-9.]+m?s\]`).ReplaceAllString(out.String(), "[T]")
+	for _, w := range []string{
+		"(fail) resolves on Error [T]\n  AssertionError: expect(received).resolves.toBe()\n  \n  Received promise rejected with TypeError: bad thing\n",
+		"(fail) resolves on value [T]\n  AssertionError: expect(received).resolves.toBe()\n  \n  Received promise rejected with 42\n",
+		"(fail) rejects on value [T]\n  AssertionError: expect(received).rejects.toThrow()\n  \n  Received promise resolved with 7\n",
+		"(fail) not resolves [T]\n  AssertionError: expect(received).resolves.not.toBe()\n  \n  Expected: not 7\n  Received: 7\n",
+	} {
+		if !strings.Contains(got, w) {
+			t.Fatalf("missing %q in\n%s", w, got)
+		}
+	}
+}
+
+// BenchmarkPluginTestFile runs a file of 100 tests: the file is
+// evaluated once, each test loads the plugin afresh (Claude Code 2.1.351
+// ran 3000 such tests in 110 s, sxh in 20 s).
+func BenchmarkPluginTestFile(b *testing.B) {
+	root := filepath.Join(b.TempDir(), "iso")
+	for p, s := range map[string]string{
+		".claude-plugin/plugin.json": `{"name":"iso","version":"0.1.0"}`, "hooks/hooks.json": `{"modules":["./register.ts"]}`,
+		"hooks/register.ts": isoPlugin,
+	} {
+		_ = os.MkdirAll(filepath.Dir(filepath.Join(root, p)), 0o755)
+		_ = os.WriteFile(filepath.Join(root, p), []byte(s), 0o644)
+	}
+	var src strings.Builder
+	src.WriteString("import { expect, test } from 'claude-code/testing'\n")
+	for i := 0; i < 100; i++ {
+		src.WriteString("test('t" + strconv.Itoa(i) + "', async ($, on) => { on('tool.call', () => ({ result: 'ok' })); expect((await $.tool.call({ tool: 'Bash', command: 'ls' })).result).toBe('calls 1 state 1') })\n")
+	}
+	_ = os.MkdirAll(filepath.Join(root, "tests"), 0o755)
+	_ = os.WriteFile(filepath.Join(root, "tests/b.test.ts"), []byte(src.String()), 0o644)
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		var out bytes.Buffer
+		if code := Run(context.Background(), root, &out, &out); code != 0 {
+			b.Fatal(out.String())
+		}
 	}
 }

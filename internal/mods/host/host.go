@@ -55,6 +55,10 @@ type ModSpec struct {
 	// (`test(name, { plugins }, body)`). It evaluates to a Promise of
 	// { register }. Nothing is scanned: there is no file.
 	InlineCode string
+	// prebuilt and prescan, when set, are the hooks module already built
+	// and scanned (sxh plugin test loads one copy per test).
+	prebuilt *modjs.Bundle
+	prescan  *modjs.Report
 }
 
 // Config configures a Host.
@@ -341,6 +345,8 @@ func (h *Host) prepare(spec ModSpec) (*Mod, error) {
 	h.mu.Unlock()
 	if spec.InlineCode != "" {
 		m.bundle = &modjs.Bundle{Code: spec.InlineCode, Entry: "<inline plugin " + spec.Name + ">"}
+	} else if spec.prebuilt != nil {
+		m.bundle, m.report = spec.prebuilt, spec.prescan
 	} else {
 		b, err := modjs.Build(modjs.Options{Root: spec.Root, Entry: spec.Module})
 		if err != nil {

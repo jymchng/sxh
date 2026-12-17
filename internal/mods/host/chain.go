@@ -239,6 +239,16 @@ func (d *dispatch) callHook(ctx context.Context, i int, e Value) (Value, error) 
 	if errors.Is(ctx.Err(), context.Canceled) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		return nil, ctx.Err()
 	}
+	run.mu.Lock()
+	var ni *noImplError
+	untested := run.called && run.settled && errors.As(run.lastErr, &ni) && !hk.hasCatch
+	run.mu.Unlock()
+	if untested {
+		// A test raised an event no stub answers: the hook only passed
+		// the rejection of its next(e) on, and the test gets it (Claude
+		// Code 2.1.351 names no skipped hook then).
+		return nil, run.lastErr
+	}
 	d.h.hookFailed(m, d.ev.Name, o.fail)
 	if hk.hasCatch {
 		grace := CatchGrace
