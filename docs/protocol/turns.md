@@ -26,6 +26,7 @@ Capability strings (`runtime.capabilities.features`):
 | `tool_result_media` | `tool_result` items may carry `parts` (text, image and document blocks the model received), `read` (a `Read` summary) and `notebook` (a `NotebookEdit` summary) (§2, "Media and read summaries") |
 | `mention_attachments` | the files, folders, MCP resources and agents a prompt names with `@` are read into the turn; `user_message` items carry `attachments`, `mention_images`, `mention_notes` and `mentions` (§8.2) |
 | `image_input` | `turn.submit {input}` takes `{type: "image"}` blocks, inline or sent before with `input.image.upload`; the model gets them as image blocks of the user message (§8.1) |
+| `image_files` | the images of a prompt are saved to files the model is told about (`[Image: source: <path>]`, or a system message for a mid-turn prompt), and the `user_message` item's images carry their `path` (§8.1) |
 | `input_blocks` | `turn.submit {input}` takes an array of text blocks; the turn's user message reaches the model as one text block each (§8) |
 | `turn_resume` | a turn whose execution a planned restart or a crash cut off is resumed by the next daemon: durable `turn.suspended` and `turn.resumed`; a crash loop ends with `turn.interrupted {interrupted_by: "daemon_crash"}` (§6) |
 
@@ -736,12 +737,30 @@ pasted images:
   `queue`, with mid-turn delivery and with `command`. Images alone are a
   prompt: its `input` is then `[Image #1] [Image #2] …`.
 - The `user_message` item is `{"text": "…", "images": [{"media_type",
-  "data"}]}`; the model gets the text block(s), then one image block per
+  "data", "path"}]}`; the model gets the text block(s), then one image block per
   image, in the same user message (Anthropic `image` blocks with a base64
   source; OpenAI-compatible `image_url` parts with a data URL). The
   public `Turn` never carries the images.
-- The text keeps the client's `[Image #N]` markers; the daemon does not
-  read them.
+- The text keeps the client's `[Image #N]` markers; the daemon reads
+  them only to number the saved files (below).
+- Saved files (feature `image_files`; Claude Code 2.1.347, D347-24: images sent while the model
+  works can be read by subagents and tools). The daemon writes each image
+  of a prompt to a file, so the model and its subagents can open it by
+  path:
+  - a prompt that starts a turn: `<tmp>/sxh-<uid>/<project folder>/<session>/images/<N>.<ext>`
+    (`<N>` from the prompt's `[Image #N]` markers in order, else 1, 2, …;
+    `<ext>` `png`, `jpg`, `gif` or `webp`). The user message gets one text
+    block per image after the images: `[Image: source: <path>]`;
+  - a prompt delivered mid-turn: `<session tool-results dir>/image-<sha256 of the bytes>.<ext>`.
+    After the user message comes a mid-conversation system message:
+    `The attached image is also saved at "<path>". …` (one image) or
+    `The 2 attached images, in display order, are also saved at "<p1>" "<p2>". …`,
+    Claude Code's texts (for a model that takes no mid-conversation
+    system message, a `<system-reminder>` block as for any such message).
+  - Each image of the `user_message` item keeps its file as `path`
+    (`{"media_type", "data", "path"}`), so the history rebuilt later says
+    the same; an image whose file cannot be written has no `path`, is
+    logged, and gets no line.
 
 ### 8.2 `@` mentions
 

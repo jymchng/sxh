@@ -58,7 +58,7 @@ func TestTurnSubmitImages(t *testing.T) {
 	e := startE1(t, nil)
 	ctx := context.Background()
 	caps, err := e.c.Capabilities(ctx)
-	if err != nil || !slices.Contains(caps.Features, "image_input") {
+	if err != nil || !slices.Contains(caps.Features, "image_input") || !slices.Contains(caps.Features, "image_files") {
 		t.Fatalf("image_input is not advertised: %v", err)
 	}
 	e.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{{

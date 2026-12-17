@@ -32,6 +32,11 @@ import (
 // FeatureImageInput is advertised in runtime.capabilities.
 const FeatureImageInput = "image_input"
 
+// FeatureImageFiles: the images of a prompt are saved to files the model
+// is told about, and the user_message item's images carry their "path"
+// (docs/protocol/turns.md §8.1; Claude Code 2.1.347, D347-24).
+const FeatureImageFiles = "image_files"
+
 const (
 	// maxInputImages is the most images of one prompt (the API's limit
 	// of a request).
@@ -238,5 +243,5 @@ func inputImageRoutes(_ *Server) []RouteSpec {
 
 func init() {
 	RegisterRoutes("input_images", inputImageRoutes)
-	RegisterFeatures("mention_attachments", FeatureImageInput, FeatureQuestionImages)
+	RegisterFeatures("mention_attachments", FeatureImageInput, FeatureImageFiles, FeatureQuestionImages)
 }
