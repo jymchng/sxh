@@ -98,14 +98,15 @@ func TestKeyboardSelectionInTranscriptMode(t *testing.T) {
 	if last == "" || !strings.Contains(scr, last) {
 		t.Fatalf("shift+end selects the last row in view: %q\n%s", last, scr)
 	}
-	// Up to the assistant text, then to the start of its row.
-	for i := 0; i < 8 && !strings.HasPrefix(f.m.tr.SelectedText(), "● Counted to nine"); i++ {
+	// Up to the assistant text, then to the start of its row (the
+	// reply's "● " is not copied, as Claude Code 2.1.351's; D347-41).
+	for i := 0; i < 8 && !strings.HasPrefix(f.m.tr.SelectedText(), "Counted to nine"); i++ {
 		f.key("shift+up")
 		f.key("shift+home")
 		f.screen()
 	}
 	got := f.m.tr.SelectedText()
-	if !strings.HasPrefix(got, "● Counted to nine without trouble.") {
+	if !strings.HasPrefix(got, "Counted to nine without trouble.") {
 		t.Fatalf("selection: %q", got)
 	}
 	f.key("shift+right")
