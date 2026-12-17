@@ -48,11 +48,18 @@ var (
 	// the capabilities, the create, the attach, the snapshot and every
 	// read and report of the attach hooks come with two session.open;
 	// what is left is the event stream and config.rows (sent once
-	// commands.list's answer is in, after the first frame).
+	// commands.list's answer is in, after the first frame). 5 after
+	// v0.1.99's fix of TestModsSamplesPane (2026-12-17): mods.list is
+	// read once the event stream is subscribed, not by the open (the
+	// mods' state comes only as ephemeral events, which the stream does
+	// not replay, and the attach that loads the mods runs their
+	// session.start before the stream is subscribed: an answer read by
+	// the open lost the pane session.start opened).
 	startupRPCBudget = map[string]int{
 		"session.open":     2,
 		"events.subscribe": 1,
 		"config.rows":      1,
+		"mods.list":        1,
 	}
 	// 14 calls when the guard landed: one conversation.get per item
 	// (enrich, W7), session.context per turn change (W2). 12 after
