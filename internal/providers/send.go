@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -233,11 +234,17 @@ func (o HTTPOptions) Send(req *http.Request) (*http.Response, error) {
 	ctx, cancel := context.WithCancelCause(req.Context())
 	req = req.WithContext(ctx)
 	var headerTimer, slowTimer *time.Timer
-	if d := o.HeaderTimeout; w.FirstByte > 0 && (d == 0 || w.FirstByte < d) {
+	headerWait, waitIsIdle := FirstResponseWait(o, req.URL, headerSet)
+	if d := headerWait; w.FirstByte > 0 && (d == 0 || w.FirstByte < d) {
 		d := w.FirstByte
 		headerTimer = time.AfterFunc(d, func() {
 			cancel(&TimeoutError{Msg: fmt.Sprintf("no response headers within %s (CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS). A proxy or gateway that buffers streaming responses can cause this · raise API_TIMEOUT_MS or CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS to wait longer", d),
 				Kind: TimeoutFirstByte, Limit: d, Configured: true})
+		})
+	} else if d > 0 && waitIsIdle {
+		headerTimer = time.AfterFunc(d, func() {
+			cancel(&TimeoutError{Msg: fmt.Sprintf("no response headers within %s (raise CLAUDE_STREAM_IDLE_TIMEOUT_MS to wait longer)", d),
+				Kind: TimeoutHeader, Limit: d, Configured: idleSet})
 		})
 	} else if d > 0 {
 		headerTimer = time.AfterFunc(d, func() {
@@ -282,6 +289,28 @@ func (o HTTPOptions) Send(req *http.Request) (*http.Response, error) {
 		resp.Body = newStreamWatch(ib, stream)
 	}
 	return resp, nil
+}
+
+// FirstResponseWait is how long an attempt waits for its response
+// headers. On a custom base URL (any host but api.anthropic.com: a
+// gateway, a proxy or another provider) the wait ends with the stream
+// idle timeout, 5 minutes unless CLAUDE_STREAM_IDLE_TIMEOUT_MS raises it,
+// when no timeout of its own was configured (Claude Code 2.1.347:
+// "Changed the wait for a first response on custom base URLs, gateways,
+// Bedrock, Vertex and Foundry to end at 5 minutes instead of 5 to 6. To
+// wait longer, raise CLAUDE_STREAM_IDLE_TIMEOUT_MS"). An explicit
+// API_TIMEOUT_MS, provider timeout or network.api_timeout keeps its
+// value, as does the first-party API. idle reports that the wait is the
+// idle timeout. headerSet: API_TIMEOUT_MS or SXH_API_TIMEOUT is set.
+func FirstResponseWait(o HTTPOptions, u *url.URL, headerSet bool) (wait time.Duration, idle bool) {
+	wait = o.HeaderTimeout
+	if headerSet || wait != DefaultHeaderTimeout || o.IdleTimeout <= 0 || u == nil {
+		return wait, false
+	}
+	if strings.EqualFold(u.Hostname(), "api.anthropic.com") {
+		return wait, false
+	}
+	return o.IdleTimeout, true
 }
 
 // ClientRequestID returns the X-Client-Request-Id Send set on req.
