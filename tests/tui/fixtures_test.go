@@ -353,10 +353,14 @@ func TestScenarioScriptCancelRewindRules(t *testing.T) {
 	if st := s.turnStatus(s.submit("e2e after-interrupt")); st != "FAILED" {
 		t.Fatalf("after-interrupt without the earlier prompt ended %s, want FAILED", st)
 	}
+	// The earlier prompt alone is not enough: since Claude Code 2.1.351's
+	// stop records, after-interrupt also wants the reply kept so far and
+	// "[Request interrupted by user]" (TestEscAfterOutputKeepsPrompt
+	// covers the run that has them).
 	s = newSDKSession(t, d)
 	s.submit("e2e hello kept-prompt-marker")
 	s.waitHistory("Hello from the scripted fake provider.")
-	if st := s.turnStatus(s.submit("e2e after-interrupt")); st != "COMPLETED" {
-		t.Fatalf("after-interrupt ended %s:\n%s", st, s.history())
+	if st := s.turnStatus(s.submit("e2e after-interrupt")); st != "FAILED" {
+		t.Fatalf("after-interrupt without the interrupt record ended %s, want FAILED:\n%s", st, s.history())
 	}
 }

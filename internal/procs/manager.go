@@ -1403,7 +1403,10 @@ func (m *Manager) closeWith(ctx context.Context, handoff bool) error {
 	// keep the group alive and get SIGKILL after the grace period.
 	anyAlive := func() bool {
 		for _, p := range procs {
-			if execution.GroupAlive(p.rec.PGID) {
+			p.mu.Lock()
+			pgid := p.rec.PGID
+			p.mu.Unlock()
+			if execution.GroupAlive(pgid) {
 				return true
 			}
 		}
@@ -1414,7 +1417,12 @@ func (m *Manager) closeWith(ctx context.Context, handoff bool) error {
 		time.Sleep(20 * time.Millisecond)
 	}
 	for _, p := range procs {
-		if g := groupOf(p.rec); g.Alive() {
+		// p.rec is written by finish when the process ends: read it
+		// under p.mu.
+		p.mu.Lock()
+		g := groupOf(p.rec)
+		p.mu.Unlock()
+		if g.Alive() {
 			_ = g.Signal(syscall.SIGKILL)
 		}
 	}
