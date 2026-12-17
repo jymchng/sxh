@@ -578,6 +578,8 @@ type bundledRun struct {
 	effort string // the run's reasoning effort ("" = the session's)
 	notice string // what the user is told (a reused level)
 	format bool   // a foreground fork's result is formatted (/code-review)
+	// review is a forked /code-review's second look and filter.
+	review *codereview.Review
 }
 
 // runBundled builds a bundled skill's run for a session. typed is true
@@ -598,6 +600,9 @@ func (m *Module) runBundled(ctx context.Context, sessionID string, sk extensions
 		}
 		if typed {
 			r.notice = codereview.Notice(arguments, env)
+		}
+		if rv, ok := codereview.ReviewOf(arguments, env); ok && r.fork {
+			r.review = &rv
 		}
 		return r
 	}
@@ -675,9 +680,15 @@ func (m *Module) runBundledFork(ctx context.Context, sessionID string, sk extens
 	if a := strings.TrimSpace(arguments); a != "" {
 		line += " " + a
 	}
+	if r.review != nil {
+		m.expectReview(sessionID, name, *r.review)
+	}
 	res, err := m.app.RunSubagent(tools.WithCall(ctx, tools.CallContext{SessionID: sessionID, Tool: builtin.SkillToolName}), builtin.TaskRequest{
 		Description: line, Name: name, Prompt: r.prompt, Effort: r.effort, Background: !skillForeground(ctx),
 	})
+	if err != nil || res.IsError {
+		m.dropExpectedReview(sessionID, name)
+	}
 	if err != nil {
 		return dto.SkillRun{}, err
 	}
@@ -693,7 +704,7 @@ func (m *Module) runBundledFork(ctx context.Context, sessionID string, sk extens
 		// formatForegroundForkResult).
 		out.Result = foregroundText(res.Output)
 		if r.format {
-			out.Result = codereview.FormatForkResult(out.Result, "")
+			out.Result = codereview.FormatReviewResult(out.Result, m.takeAllHidden(out.ChildSessionID))
 		}
 	}
 	if err := m.app.Events().Durable(context.WithoutCancel(ctx), sessionID, EventSkillLoaded, map[string]any{

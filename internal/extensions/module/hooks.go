@@ -341,7 +341,7 @@ func (m *Module) skillContext(ctx context.Context, info agent.TurnInfo) (string,
 	if snap == nil || snap.off {
 		return "", nil
 	}
-	skills := m.offeredSkills(ctx, info.SessionID, snap)
+	skills := m.withReviewDescription(ctx, info, m.offeredSkills(ctx, info.SessionID, snap))
 	o := listingOptions(m.sessionSettings(ctx, info.SessionID), m.contextWindow(ctx, info.ProviderName, info.Model))
 	o.Priority = m.skillPriority() // over budget: most used first (skills.go)
 	listing, over := extensions.SkillListing(skills, o)
@@ -503,6 +503,9 @@ func (m *Module) onTurnEnd(ctx context.Context, end agent.TurnEnd) {
 	active := false
 	last := clipText(end.FinalText, 64<<10)
 	if parent, agentType, ok := m.subagentOf(ctx, end.SessionID); ok {
+		if m.reviewSecondLook(ctx, end) {
+			return // /code-review's second look continues the run
+		}
 		if len(hooks.Select(snap.hooks, hooks.SubagentStop, agentType)) == 0 {
 			m.teammateIdle(ctx, snap, end)
 			return

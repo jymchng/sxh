@@ -78,12 +78,10 @@ type Args struct {
 	// MaxFindings is "" (not typed), "all", "default" or a number.
 	MaxFindings        string
 	MaxFindingsIgnored bool
-	// IncludeNits and IncludePreExisting are Claude Code 2.1.339's
-	// --include-nits and --include-pre-existing. They are read and taken
-	// out of the target. They change nothing else here: the filter they
-	// lift (nits and bugs that predate the change left out of a review)
-	// is switched on from Anthropic's server and is off in a Claude Code
-	// that asks no server, as captured from 2.1.339.
+	// IncludeNits and IncludePreExisting are --include-nits and
+	// --include-pre-existing: they lift the filter of a terminal
+	// session's review on Fable or Opus 5.5+ below max (Claude Code
+	// 2.1.349, secondlook.go).
 	IncludeNits, IncludePreExisting bool
 }
 
@@ -412,6 +410,12 @@ type Env struct {
 	// ReviewMD is the REVIEW.md section of the review (reviewmd.go), ""
 	// when there is none; willRunAsFork tells how the review reports.
 	ReviewMD func(target string, willRunAsFork bool) string
+	// Terminal is a session a terminal draws (not -p): Claude Code
+	// 2.1.349 names mistyped flags and filters findings there only.
+	Terminal bool
+	// Stack is the checked-out branch's stack (DetectStack), nil when it
+	// is no layer of one.
+	Stack *Stack
 }
 
 // lastLevel is Claude Code wt: the level typed last, when none is typed.
@@ -773,7 +777,13 @@ func Prompt(arguments string, env Env) string {
 		we = finderBudget(env, family, level, a.Target)
 	}
 	vn := ""
-	if a.Target != "" {
+	if st := env.Stack; st != nil && a.Target == "" && !a.Ultra {
+		// Claude Code 2.1.347 (D347-62): one layer of a stack.
+		if env.Terminal {
+			qn += st.notice(fork)
+		}
+		vn = st.target(env.Terminal)
+	} else if a.Target != "" {
 		vn = "Review target: `" + a.Target + "`\n\n"
 		if t, ok := targetOf(first, gitlab, env.RemoteHost); ok {
 			vn += t.section(a.Comment, a.Fix, fork)
@@ -782,8 +792,9 @@ func Prompt(arguments string, env Env) string {
 		}
 	}
 	var b strings.Builder
-	b.WriteString(se + qn + vn + we)
+	b.WriteString(a.unknownFlagsNote(env, fork) + se + qn + vn + we)
 	b.WriteString(cellText(cell.ID, out, env.Agent, tool, l.stated))
+	b.WriteString(a.filterSection(env))
 	b.WriteString(he + tt)
 	if a.Comment {
 		if gitlab {
@@ -813,17 +824,24 @@ func firstWord(s string) string {
 // the command); "" when a level was typed or none is remembered.
 func Notice(arguments string, env Env) string {
 	a := ParseArgs(arguments)
+	flags := ""
+	if env.Terminal {
+		flags = a.unknownFlagsText()
+	}
 	s := a.lastLevel(env)
 	if s == "" {
-		return ""
+		return flags
 	}
 	h := a.Level(env)
 	family := Family(env.Model)
 	l := a.findingsLimit(env, CellOf(family, h).ID, env.Mode == ModeSpawn)
 	g := l.notice(a.MaxFindingsIgnored, "you")
 	out := ""
+	if flags != "" {
+		out = flags + " "
+	}
 	if a.Unrecognized != "" {
-		out = `Ignoring unrecognized effort "` + a.Unrecognized + `"; valid: ` + strings.Join(Levels, ", ") + ". "
+		out += `Ignoring unrecognized effort "` + a.Unrecognized + `"; valid: ` + strings.Join(Levels, ", ") + ". "
 	}
 	out += "Reusing " + s + " effort, the level you typed last time"
 	if h != s {

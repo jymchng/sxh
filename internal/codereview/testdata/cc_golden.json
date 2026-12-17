@@ -53771,15 +53771,15 @@
   },
   {
    "in": "[{\"file\":\"a.go\",\"line\":3,\"summary\":\"x\",\"failure_scenario\":\"y\",\"severity\":\"important\"},{\"file\":\"b.go\",\"summary\":\"z\",\"severity\":\"Pre-existing\"},{\"file\":\"c.go\",\"line\":0,\"summary\":\"w\"}]",
-   "out": "3 findings (1 🔴 Important, 1 🟣 Pre-existing, 1 with no severity):\n\n1. 🔴 Important `a.go:3`: x\n\n   Failure scenario: y\n\n2. 🟣 Pre-existing `b.go`: z\n\n3. `c.go`: w"
+   "out": "3 findings (1 pre-existing, 1 ungraded):\n\n1. `a.go:3`: x\n\n   Failure scenario: y\n\n2. Pre-existing `b.go`: z\n\n3. Ungraded `c.go`: w"
   },
   {
    "in": "Intro\n\n```json\n[{\"file\":\"a.go\",\"line\":\"12\",\"summary\":\"s\\nmore\",\"severity\":\"nit\"}]\n```\nend",
-   "out": "Intro\n\n1 finding:\n\n1. 🟡 Nit `a.go:12`: s\n   more\nend"
+   "out": "Intro\n\n1 finding:\n\n1. Nit `a.go:12`: s\n   more\nend"
   },
   {
    "in": "[{\"file\":\"a.go\",\"summary\":\"only\"}]",
-   "out": "1 finding:\n\n1. `a.go`: only"
+   "out": "1 finding:\n\n1. Ungraded `a.go`: only"
   },
   {
    "in": "[{\"file\":1}]",
@@ -53791,7 +53791,7 @@
   },
   {
    "in": "```json\n[{\"file\":\"a.go\",\"line\":2,\"summary\":\"one\",\"failure_scenario\":\"f\"},{\"file\":\"b.go\",\"line\":4,\"summary\":\"two\"}]\n```",
-   "out": "2 findings, most severe first:\n\n1. `a.go:2`: one\n\n   Failure scenario: f\n\n2. `b.go:4`: two"
+   "out": "2 findings (2 ungraded):\n\n1. Ungraded `a.go:2`: one\n\n   Failure scenario: f\n\n2. Ungraded `b.go:4`: two"
   },
   {
    "in": "[{\"file\":\"a.go\",\"summary\":\"tab\tand\u0007bell​\"}]",

@@ -1,0 +1,4 @@
+a.go:3 — important — Bug one. Fix: x
+b.go:4 — pre_existing — Old bug. Fix: y
+c.go:5 — nit — Small nit. Fix: z
+d.go:6 — important [security] — Sec. Fix: w

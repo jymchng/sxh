@@ -1,0 +1,29 @@
+Second look didn't finish. Showing first-pass findings.
+
+```json
+[
+  {
+    "file": "a.go",
+    "line": 3,
+    "summary": "Bug one. Fix: x",
+    "failure_scenario": "s",
+    "severity": "important"
+  },
+  {
+    "file": "d.go",
+    "line": 6,
+    "summary": "Sec bug. Fix: w",
+    "failure_scenario": "s",
+    "severity": "important",
+    "category": "security"
+  },
+  {
+    "file": "e.go",
+    "line": 7,
+    "summary": "Rule broken. Fix: v",
+    "failure_scenario": "s",
+    "severity": "nit",
+    "category": "review-md"
+  }
+]
+```
