@@ -128,6 +128,7 @@ func (m *Module) Init(s *application.Services) error {
 		OnTurnEnd:       []func(context.Context, agent.TurnEnd){m.turnEnd, m.armIdle},
 		Notices: []agent.Notice{
 			{Kind: NoticeRestoredFiles, Order: agent.NoticeOrderRestoredFiles, Build: m.restoredFilesNotice},
+			{Kind: NoticeRapidRefill, Order: agent.NoticeOrderRapidRefill, Build: m.rapidRefillNotice},
 		},
 	})
 	m.initContextPush()

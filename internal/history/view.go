@@ -60,6 +60,15 @@ type Compaction struct {
 	// without copying it (MEM-16).
 	MemoriesChanged []string `json:"memories_changed,omitempty"`
 	Kept            bool     `json:"kept,omitempty"`
+	// NoResume: an automatic compaction that ran just before a new
+	// prompt (the first model call of a turn): its summary does not
+	// tell Claude to carry on without asking, as after a manual
+	// /compact (Claude Code 2.1.347, D347-11).
+	NoResume bool `json:"no_resume,omitempty"`
+	// Refill: the context filled up again within 3 model calls of the
+	// turn's previous compaction (Claude Code 2.1.347's rapid refill,
+	// S347-02); the next call carries RefillNotice.
+	Refill bool `json:"refill,omitempty"`
 	// RestoreFiles are the files the session had read, the most recently
 	// modified first: the next request attaches some of them again
 	// (Claude Code's post-compact file restoration).
@@ -154,6 +163,15 @@ const (
 	summaryKept       = "The messages after this summary are the most recent messages from before compaction, kept verbatim. The summary was written without seeing them, so something it says has not happened yet may already have happened in them."
 )
 
+// Resumes reports a compaction whose summary tells Claude to pick up
+// the last task without asking: since Claude Code 2.1.347 (D347-11;
+// live 2.1.351) only an automatic compaction in the middle of a turn,
+// not a manual /compact, nor one that runs just before a new prompt
+// (the first model call of a turn, or while the session was idle).
+func (c Compaction) Resumes() bool {
+	return c.Automatic && !c.NoResume && c.Trigger != TriggerIdle
+}
+
 // SummaryText is the model-visible text of a compaction, as Claude Code
 // words it: the preamble, the tools used before the summary, the summary
 // (its <analysis> block dropped, its <summary> tags turned into
@@ -167,7 +185,10 @@ func SummaryText(c Compaction) string {
 	if c.TranscriptPath != "" {
 		t += summaryTranscript + c.TranscriptPath
 	}
-	t += "\n" + summaryResume
+	t += "\n"
+	if c.Resumes() {
+		t += summaryResume
+	}
 	if c.Kept {
 		t += "\n\n" + summaryKept
 	}

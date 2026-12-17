@@ -49,7 +49,11 @@ const (
 // jad).
 const (
 	PromptTooLongText = "Prompt is too long"
-	thrashingText     = "Autocompact is thrashing: the context refilled to the limit within 3 turns of the previous compact, 3 times in a row. A file being read or a tool output is likely too large for the context window. Try reading in smaller chunks, or use /clear to start fresh."
+	// RefillNotice is Claude Code 2.1.347's note after a compaction that
+	// came within 3 model calls of the turn's previous one (S347-02;
+	// live 2.1.351, in the system message of the next calls).
+	RefillNotice  = "The context filled up again within 3 replies of the compaction before this one. If that came from a large file or a long output, read it in parts (with offset and limit, or a search) and keep outputs short. After 3 such refills in a row the turn is stopped."
+	thrashingText = "Autocompact is thrashing: the context refilled to the limit within 3 turns of the previous compact, 3 times in a row. A file being read or a tool output is likely too large for the context window. Try reading in smaller chunks, or use /clear to start fresh."
 )
 
 // ErrBlockingLimit is the error of a model call that is not made: the
@@ -172,6 +176,7 @@ func (m *Module) autoCompact(ctx context.Context, cs *agent.CallState) error {
 	c := Compaction{
 		FromSeq: plan.from, ThroughSeq: plan.through, TokensBefore: current, TokensEstimated: !calibrated,
 		Automatic: true, Scope: ScopeAll,
+		NoResume: cs.Iteration <= 1, Refill: refills > 0,
 	}
 	if _, err := m.summarizeAndCommit(ctx, cs.SessionID, cs.TurnID, cs.Iteration, cs.Provider, cs.ProviderName, cs.Request.Model, c, plan.items, plan.seen, pre); err != nil {
 		if ctx.Err() != nil {
@@ -287,7 +292,7 @@ func (m *Module) reactiveCompact(ctx context.Context, cs *agent.CallState, tl pr
 	})
 	c := Compaction{
 		FromSeq: plan.from, ThroughSeq: plan.through, TokensBefore: tl.Actual, TokensEstimated: tl.Actual == 0,
-		Automatic: true, Scope: ScopeAll, Trigger: TriggerReactive,
+		Automatic: true, Scope: ScopeAll, Trigger: TriggerReactive, NoResume: cs.Iteration <= 1,
 	}
 	if c.TokensBefore == 0 {
 		c.TokensBefore, _ = m.currentTokens(cs)
@@ -337,4 +342,28 @@ func (m *Module) reactivePlan(cs *agent.CallState, rounds [][]conversation.Item,
 		}
 	}
 	return keepLast(rounds, keep)
+}
+
+// NoticeRapidRefill is the kind of the rapid refill notice.
+const NoticeRapidRefill = "rapid_refill"
+
+// rapidRefillNotice gives RefillNotice once after a compaction marked
+// Refill (its state is the compaction's id).
+func (m *Module) rapidRefillNotice(ctx context.Context, info agent.TurnInfo, announced string) (string, string, error) {
+	if info.SessionID == "" {
+		return "", announced, nil
+	}
+	comps, err := m.hist.VisibleOfTypesTx(ctx, m.svc.DB().SQL(), info.SessionID, 0, string(ItemCompaction))
+	if err != nil || len(comps) == 0 {
+		return "", announced, nil
+	}
+	cview := View(comps)
+	if len(cview) == 0 || cview[len(cview)-1].ID == announced {
+		return "", announced, nil
+	}
+	latest := cview[len(cview)-1]
+	if c, err := DecodeCompaction(latest); err != nil || !c.Refill {
+		return "", latest.ID, nil
+	}
+	return RefillNotice, latest.ID, nil
 }

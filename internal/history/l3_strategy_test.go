@@ -88,11 +88,58 @@ func TestL3ThresholdKeepsLastRound(t *testing.T) {
 	}
 	after := requestText(reqs[3])
 	if hasLine(after, "first question") || hasLine(after, "second question") || !strings.Contains(after, "MID-SUMMARY") ||
-		!strings.Contains(after, "NOTES-CONTENT") || !strings.Contains(after, "kept verbatim") {
+		!strings.Contains(after, "NOTES-CONTENT") || !strings.Contains(after, "kept verbatim") ||
+		!strings.Contains(after, "Continue the conversation from where it left off") {
 		t.Fatalf("after the compaction:\n%s", after)
 	}
 	if c := e.compacted(t); len(c) != 1 || c[0]["automatic"] != true {
 		t.Fatalf("session.compacted = %v", c)
+	}
+}
+
+// D347-11, S347-02 (live 2.1.351): a compaction within 3 model calls of
+// the turn's previous one is a rapid refill: the calls after it carry
+// Claude Code 2.1.347's note. A compaction on the first call of a turn
+// (just before the new prompt) does not tell Claude to carry on.
+func TestL3RapidRefillNotice(t *testing.T) {
+	e := setup(t, daemontest.Options{Configure: func(c *config.Config) {
+		c.History.DefaultContextWindow = 50000
+	}})
+	f := e.d.Fake()
+	big := providers.Usage{InputTokens: 20000}
+	f.SetSteps(
+		fake.TextStep{Chunks: []string{"first answer"}, Usage: big},
+		fake.TextStep{Chunks: []string{"<summary>S0</summary>"}},
+		fake.ToolCallStep{CallID: "e1", Tool: "Bash", Args: json.RawMessage(`{"command":"echo one"}`), Usage: big},
+		fake.TextStep{Chunks: []string{"<summary>S1</summary>"}},
+		fake.ToolCallStep{CallID: "e2", Tool: "Bash", Args: json.RawMessage(`{"command":"echo two"}`), Usage: big},
+		fake.TextStep{Chunks: []string{"<summary>S2</summary>"}},
+		fake.TextStep{Chunks: []string{"done"}},
+	)
+	e.run(t, "first question")
+	e.run(t, "second question")
+	reqs := f.Requests()
+	var plain []string
+	for _, r := range reqs {
+		if txt := requestText(r); !strings.Contains(txt, history.ForkSummaryMarker) {
+			plain = append(plain, txt)
+		}
+	}
+	if len(plain) != 4 {
+		t.Fatalf("%d model calls, %d in all", len(plain), len(reqs))
+	}
+	// The second turn's first call follows a compaction made just
+	// before its prompt: no instruction to carry on.
+	if !strings.Contains(plain[1], "S0") || strings.Contains(plain[1], "Continue the conversation from where it left off") || strings.Contains(plain[1], history.RefillNotice) {
+		t.Fatalf("first call of the turn:\n%s", plain[1])
+	}
+	// Mid-turn: carry on (this one is already a refill: one call after
+	// the compaction before the prompt).
+	if !strings.Contains(plain[2], "S1") || !strings.Contains(plain[2], "Continue the conversation from where it left off") || !strings.Contains(plain[2], history.RefillNotice) {
+		t.Fatalf("after the first mid-turn compaction:\n%s", plain[2])
+	}
+	if !strings.Contains(plain[3], "S2") || !strings.Contains(plain[3], history.RefillNotice) {
+		t.Fatalf("after the refill:\n%s", plain[3])
 	}
 }
 
