@@ -32,8 +32,11 @@ func TestRmGuard(t *testing.T) {
 	if err := os.Symlink(home, filepath.Join(work, "homelink")); err != nil {
 		t.Fatal(err)
 	}
+	sh := Shell{Path: "/bin/sh", Kind: Posix}
+	if _, err := os.Stat("/bin/bash"); err == nil {
+		sh = Shell{Path: "/bin/bash", Kind: Bash}
+	}
 	run := func(cmd string) (string, bool) {
-		sh := Shell{Path: "/bin/sh", Kind: Posix}
 		argv := sh.Argv(WrapOptions{Command: cmd, PathFirst: guard})
 		c := exec.Command(argv[0], argv[1:]...)
 		c.Dir = work

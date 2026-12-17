@@ -29,6 +29,7 @@ func RmGuardScript(dir string) string {
 # sxh rm guard: refuses to remove the home folder, a folder that holds it,
 # the whole disk, a mounted drive or a top-level folder; else runs rm.
 _sxh_guard=` + Quote(dir) + `
+unset CDPATH
 _sxh_refuse() {
   echo ` + Quote(RmGuardRefusal) + ` >&2
   exit 1
@@ -61,8 +62,13 @@ for _sxh_a in "$@"; do
       "$_sxh_t"/*) _sxh_refuse ;;
     esac
   fi
-  _sxh_m=$(df -P -- "$_sxh_t" 2>/dev/null | awk 'NR==2 {print $NF}')
-  [ "$_sxh_m" = "$_sxh_t" ] && _sxh_refuse
+  # A mounted drive (/mnt/x, /media/u/x, /Volumes/x, /run/media/u/x):
+  # looked up only that close to the root, to keep large rms fast.
+  case $_sxh_t in
+    /*/*/*/*/*) ;;
+    *) _sxh_m=$(df -P -- "$_sxh_t" 2>/dev/null | awk 'NR==2 {print $NF}')
+       [ "$_sxh_m" = "$_sxh_t" ] && _sxh_refuse ;;
+  esac
 done
 # The real rm: the PATH without this folder.
 _sxh_p=
