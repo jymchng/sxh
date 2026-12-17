@@ -784,9 +784,13 @@ func (m *AutoModeModule) transcript(ctx context.Context, sess *session.Session, 
 	if after > 0 {
 		out = append(out, automode.Entry{Role: automode.RoleMeta, Text: "the earlier part of the session was left out"})
 	}
+	callTools := map[string]string{} // call id -> tool name
+	delegated := false                // a subagent's task was seen
 	for _, it := range items {
 		var c struct {
 			Text      string          `json:"text"`
+			Output    json.RawMessage `json:"output"`
+			IsError   bool            `json:"is_error"`
 			CallID    string          `json:"call_id"`
 			Name      string          `json:"name"`
 			Arguments json.RawMessage `json:"arguments"`
@@ -825,17 +829,39 @@ func (m *AutoModeModule) transcript(ctx context.Context, sess *session.Session, 
 			if src == "" {
 				src = sourceOf(it.TurnID)
 			}
+			sub := sess.ParentSessionID != "" && sess.Kind == session.KindSubagent
 			switch {
-			case src != "" && src != SourceUser:
+			case sub && !delegated && after == 0:
+				// The subagent's first message: the task the launching
+				// agent gave it.
+				delegated = true
+				out = append(out, automode.Entry{Role: automode.RoleDelegator, Text: text})
+			case src == SourceUser:
+				// Typed by the user, also into a running subagent
+				// (Claude Code 2.1.347, D347-12: labelled the user's,
+				// not the delegating agent's).
+				out = append(out, automode.Entry{Role: automode.RoleUser, Text: text})
+			case src != "":
 				// A monitor, a schedule, a message of another agent, a
 				// task notification: input nobody typed here.
 				out = append(out, automode.Entry{Role: automode.RoleMeta, Text: "input from " + src + ", not typed by the user: " + text})
-			case sess.ParentSessionID != "":
+			case sub:
 				out = append(out, automode.Entry{Role: automode.RoleDelegator, Text: text})
 			default:
 				out = append(out, automode.Entry{Role: automode.RoleUser, Text: text})
 			}
+		case conversation.ToolResult:
+			// What the user answered the agent (Claude Code 2.1.347 and
+			// 2.1.348, D347-12, D348-12): the words given with a
+			// declined call, the answers to its questions and the
+			// approval of its plan.
+			if t := userAnswer(callTools[c.CallID], resultText(c.Output), c.IsError); t != "" {
+				out = append(out, automode.Entry{Role: automode.RoleUser, Text: t})
+			}
 		case conversation.ToolCall:
+			if c.CallID != "" {
+				callTools[c.CallID] = c.Name
+			}
 			if c.Name == "" || (callID != "" && c.CallID == callID) {
 				continue
 			}
@@ -850,6 +876,37 @@ func (m *AutoModeModule) transcript(ctx context.Context, sess *session.Session, 
 		}
 	}
 	return out, toolsBefore, nil
+}
+
+// resultText is the text of a stored tool result: a JSON string, or
+// the "text" or "output" member of an object.
+func resultText(raw json.RawMessage) string {
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		return s
+	}
+	var o struct {
+		Text   string `json:"text"`
+		Output string `json:"output"`
+	}
+	if json.Unmarshal(raw, &o) == nil {
+		return cmp.Or(o.Text, o.Output)
+	}
+	return ""
+}
+
+// userAnswer is the part of a tool result that is the user's own word,
+// "" for any other result.
+func userAnswer(tool, text string, isError bool) string {
+	switch {
+	case strings.HasPrefix(text, permissions.UserRejectedSaid):
+		return "(declining the call) " + strings.TrimPrefix(text, permissions.UserRejectedSaid)
+	case tool == toolnames.AskUserQuestion && !isError && text != "":
+		return text
+	case tool == toolnames.ExitPlanMode && !isError && strings.HasPrefix(text, "User has approved"):
+		return text
+	}
+	return ""
 }
 
 // AutoModeCritiqueResult is the answer of AutoModeCritique.
