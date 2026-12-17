@@ -11,8 +11,8 @@
 #                                            # for the CI test (tests/parity/testdata/golden)
 #   scripts/parity/run.sh --compare-only     # rebuild the report from the last runs
 #
-# Environment: CLAUDE_BIN (default ~/.local/share/claude/versions/2.1.341,
-# else ~/.local/share/claude-versions/2.1.341),
+# Environment: CLAUDE_BIN (default ~/.local/share/claude/versions/2.1.351,
+# else ~/.local/share/claude-versions/2.1.351),
 # PARITY_OUT (default ~/.cache/sxh-parity: on disk, /tmp may be a small
 # tmpfs), PARITY_PARALLEL (default 3).
 #
@@ -33,8 +33,8 @@ mkdir -p "$GOTMPDIR"
 
 claude=${CLAUDE_BIN:-}
 if [ -z "$claude" ]; then
-	claude=$HOME/.local/share/claude/versions/2.1.341
-	[ -x "$claude" ] || [ ! -x "$HOME/.local/share/claude-versions/2.1.341" ] || claude=$HOME/.local/share/claude-versions/2.1.341
+	claude=$HOME/.local/share/claude/versions/2.1.351
+	[ -x "$claude" ] || [ ! -x "$HOME/.local/share/claude-versions/2.1.351" ] || claude=$HOME/.local/share/claude-versions/2.1.351
 fi
 out=${PARITY_OUT:-$HOME/.cache/sxh-parity}
 parallel=${PARITY_PARALLEL:-3}
