@@ -268,7 +268,9 @@ func (m *Model) openPendingApprovals() {
 // arm schedules the next frame from every visible animation deadline.
 func (m *Model) arm() tea.Cmd {
 	now := m.now
-	var ds []time.Time
+	// Sized for every deadline at once: arm runs after every message,
+	// and growing the slice cost five allocations a call (PERF-TUI-15).
+	ds := make([]time.Time, 0, 8+len(deadlineHooks))
 	if m.busy() && !m.frozen() && !m.inTranscriptMode() {
 		// The spinner row's next change (glyph, shimmer, pulse, ramp,
 		// stall, elapsed second), converted from server to local time.
@@ -277,10 +279,11 @@ func (m *Model) arm() tea.Cmd {
 			ds = append(ds, d.Add(now.Sub(sp.Now)))
 		}
 	}
-	if !m.frozen() && m.tr.Animating(m.s, m.trOptions()) {
+	o := m.trOptions() // once: it reads several preferences
+	if !m.frozen() && m.tr.Animating(m.s, o) {
 		ds = append(ds, anim.NextBoundary(time.Time{}, now, anim.BlinkPeriod/2))
 	}
-	ds = append(ds, m.tr.HintDeadline(m.s, m.trOptions()))
+	ds = append(ds, m.tr.HintDeadline(m.s, o))
 	if d := m.toasts.Deadline(); d.After(now) {
 		// An expired toast keeps its text: its past deadline would
 		// re-arm a frame every MinInterval for nothing.
