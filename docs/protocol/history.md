@@ -27,6 +27,7 @@ Capability strings (`runtime.capabilities.features`):
 | `side_query_purpose` | `session.side_query` accepts `purpose` (`prompt_suggestion`, `away_summary`) |
 | `side_query_retry` | a side query retries retryable failures; ephemeral `side_query.retrying` |
 | `compaction_memories` | `session.compacted` and the compaction record carry `memories_changed` |
+| `compaction_replaced` | a `compaction` item a mod's `session.compact` hook answered carries `replaced` and `messages` (the transcript the range becomes) |
 | `side_query_usage` | a side query's model usage is a durable `usage.recorded` with `purpose: "side_question"` (or the query's purpose) and `query_id` |
 | `session_snapshot` | `session.snapshot` |
 | `session_snapshot_tail` | `session.snapshot {tail_items}`: the newest items with their turns and approvals, `items_total`, `has_more`, `first_seq` (§7) |
@@ -134,6 +135,17 @@ Code turns `/compact` off with it). A failed model call ends the turn `FAILED` a
 `precomputed`, `trigger` and `notice` are present only for a compaction
 that used a background summary or ran while the session was idle (see
 below).
+
+A compaction a mod's `session.compact` hook answered with its own
+`messages` (Claude Code's `SessionCompacted`, D347-47) carries
+`"replaced": true` and `"messages": [...]`, the transcript the range
+becomes, oldest first: `{"summary": true}` (core's summary, where the hook
+kept it), `{"items": ["itm_…", …]}` (a message the hook kept by its
+`handle`: those items as they were) or a built message
+`{"role", "text", "tool_uses": [{"id", "name", "input"}], "tool_results":
+[{"tool_use_id", "text", "is_error"}]}`. `summary` is empty when the hook
+dropped core's summary. The range's other items stay out of the model
+context, also after a resume.
 
 The summary replaces the items with `from_seq <= seq <= through_seq` in
 the model context (a later compaction covering an earlier one replaces

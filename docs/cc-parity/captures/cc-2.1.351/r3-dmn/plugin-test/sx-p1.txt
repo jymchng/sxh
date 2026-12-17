@@ -1,0 +1,15 @@
+Testing the mod in /home/user/probe/pt/p1
+
+tests/iso.test.ts:
+(pass) first [5.46ms]
+(pass) second sees fresh plugin and shared top [5.99ms]
+(fail) third: stubs of earlier tests are gone [3.92ms]
+  AssertionError: expect(received).resolves.toBeDefined()
+  
+  Received promise rejected with HooksError: no implementation for tool.call
+  
+  nothing beneath the plugins answers tool.call: a test answers it with on('tool.call', ...): { value: ... } for a call on $, the event's own result otherwise, naming { plugin: '*' } where the event carries another plugin's name
+
+ 2 pass
+ 1 fail
+Ran 3 tests across 1 file. [0.05s]
