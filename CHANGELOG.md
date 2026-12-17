@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.1.101 — 2026-12-17 — Claude Code 2.1.351 parity, rounds 2 and 3
+
+Every open row of the Claude Code 2.1.347–2.1.351 comparison probed against 2.1.351 and sxh side by side (OWN-076; rows in docs/cc-parity/diff-2.1.346-2.1.351.md, captures in docs/cc-parity/captures/cc-2.1.351/).
+- **Shell and processes:** on Linux `pkill -f`/`pgrep -f` no longer match the command's own shell and never stop sxh; stopping a hook or command never signals a reused process id; `gh` is no longer killed mid-request (no sign-out); `git commit`/`push` stay in the foreground when a subagent messages; sandbox guard links are renamed aside, not deleted; an unsandboxed command that sets a variable asks when the shell reads a startup file; Monitor commands run in the sandbox and follow Bash's rules.
+- **Providers and settings:** gateway 400 recovery as 2.1.347 (retry, then drop optional fields, remembered until /clear); the 5-minute first-response wait on gateways; company sign-in with managed `inferenceIdpOidc` (`sxh auth login`); `~/.sxh.json` saves in read-only folders; `sxh purge` texts and worktrees.
+- **Plugins and MCP:** `.mcpb`/`.dxt` bundles; plugin options (`plugin install --config`, `plugin configure`, a Configure dialog, secrets in the credential store); plugin.json `mcpServers` read with `.mcp.json`; McpTaskCheck; Artifact search; MCP forms survive a reconnect; connectors keep their tools when a notification is refused; `plugin validate` checks marketplace hooks; `plugin test` evaluates each file once (identical output, much faster).
+- **Sessions and -p:** `-p "/goal …"` sets the goal and follows it; goals start with Claude Code's messages; plan mode in `-p` ends the turn as Claude Code; forks keep their own copies of earlier subagents and messages over 1 MiB; `--fork-session` in `-p`; memory files are not overwritten unread; far fewer file watches; a mod's compaction hook can replace messages; images of a prompt are saved to files the model can open; a stopped reply keeps what was written with "[Request interrupted by user]"; a note given with "Yes" reaches the model; send now moves a starting subagent at once.
+- **Screens:** `@./` completion; copying skips lines behind menus and the reply bullet; narrow `/model`, `/memory` and WebSearch prompts; slider clicks; split mouse reports no longer type stray text; undo through history; `⎿ [Image #N]` rows; plan files named after the first prompt; screen-reader mode reads markdown, labels replies `claude:` and takes a note on permission prompts.
+
 ## v0.1.100 — 2026-12-17 — Claude Code 2.1.351 parity, second part
 
 The rest of the Claude Code 2.1.347–2.1.351 changes (OWN-076; rows in docs/cc-parity/diff-2.1.346-2.1.351.md).

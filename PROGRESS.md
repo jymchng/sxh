@@ -4,6 +4,14 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-17 — Claude Code 2.1.351 parity rounds 2 and 3 merged (v0.1.101)
+
+- v0.1.100 released (ci 50098227236 on the third run after two test-only fixes; release 50100662635, 10 assets).
+- Merged into dev: r2-gaps-a, r2-gaps-b, r2-probe-tui, r2-probe-dmn, r2-plugopts, r3-dmn, r3-tui, sendnowflake (+ auth login flag hidden as Claude Code). Every changed package's whole test run passes locally.
+- Owner decisions: rm guard kept; @-mentioned PDFs named; plugin options added; plugin.json mcpServers probed and matched.
+- Not observable offline: "[Tool call refused by user]" marker, auto-mode subagent card, sandbox probes (socat missing), managed-hook wording.
+- Next: side-by-side comparison re-run against 2.1.351.
+
 ## 2026-12-17 — v0.1.99 released; Claude Code 2.1.351 parity merged (v0.1.100)
 
 - v0.1.99 released (ci 50044328947, release 50046057533, 10 assets) after v099fix: Monitor hooks per daemon (TestSQLCountGuard), mods.list read after the stream is live (TestModsSamplesPane). Overhaul OWN-070 closed (phases 0–3, v0.1.96–v0.1.99).
