@@ -366,6 +366,58 @@ func TestScheduleDueCache(t *testing.T) {
 	}
 }
 
+// The scheduler's prune of ended schedules changes no cached row: the
+// rows generation (a key of every session's request preview,
+// PERF-DMN-10) stays, and the due cache stays exact. It changed at
+// every prune before, the first scheduler tick included, so a session's
+// cached session.context was built again for nothing
+// (TestContextCachedEqualsFresh's "no hit" flake).
+func TestSchedulePruneKeepsRowsGen(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+	s := insertSession(t, db, "prune")
+	repo := ScheduleRepo{}
+	now := time.Now().UTC()
+	at := now.Add(time.Minute)
+	ended := now.Add(-time.Hour)
+	live := &scheduler.Schedule{ID: "sch_live", SessionID: s.ID, Prompt: "p", Kind: "interval", IntervalMS: 60000,
+		NextRunAt: &at, Enabled: true, CreatedAt: now, UpdatedAt: now}
+	old := &scheduler.Schedule{ID: "sch_old", SessionID: s.ID, Prompt: "p", Kind: "interval", IntervalMS: 60000,
+		Enabled: true, CreatedAt: now, UpdatedAt: now, EndReason: scheduler.EndExpired, EndedAt: &ended}
+	if err := db.WithTx(ctx, func(tx *Tx) error {
+		if err := repo.InsertTx(ctx, tx, live); err != nil {
+			return err
+		}
+		return repo.InsertTx(ctx, tx, old)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if due, err := repo.DueTx(ctx, db.SQL(), now); err != nil || len(due) != 0 {
+		t.Fatalf("before: %v %v", due, err)
+	}
+	gen := db.RowsGen()
+	for _, want := range []int{1, 0} { // one ended schedule, then none
+		var n int
+		err := db.WithTx(ctx, func(tx *Tx) error {
+			var err error
+			n, err = repo.PruneEndedTx(ctx, tx, now)
+			return err
+		})
+		if err != nil || n != want {
+			t.Fatalf("pruned %d (%v), want %d", n, err, want)
+		}
+		if g := db.RowsGen(); g != gen {
+			t.Fatalf("prune of %d ended schedules changed RowsGen %d -> %d", want, gen, g)
+		}
+	}
+	if list, _ := repo.ListTx(ctx, db.SQL(), s.ID); len(list) != 1 || list[0].ID != "sch_live" {
+		t.Fatalf("after the prune: %+v", list)
+	}
+	if due, _ := repo.DueTx(ctx, db.SQL(), at); len(due) != 1 || due[0].ID != "sch_live" {
+		t.Fatalf("due at its time after the prune: %+v", due)
+	}
+}
+
 // The session sockets' polled lists (pending approvals and interactions
 // of a session) are read once and follow every write, rollbacks and the
 // session's deletion included.

@@ -58,6 +58,7 @@ type extensions struct {
 	styleFolders      StyleFolderReader
 	sessionAgentProvs []SessionAgentProvider
 	configObs         []ConfigChangeObserver
+	trustObs          []func() // RegisterTrustObserver
 	configGates       []ConfigChangeGate
 	deleteObs         []SessionDeleteObserver // session_delete.go
 	detachObs         []DetachObserver        // sessions.go
@@ -120,6 +121,19 @@ func (s *Services) RegisterConfigChangeObserver(o ConfigChangeObserver) {
 	s.ext.mu.Lock()
 	defer s.ext.mu.Unlock()
 	s.ext.configObs = append(s.ext.configObs, o)
+}
+
+// RegisterTrustObserver adds a function called, on the caller's
+// goroutine, when a workspace trust decision is recorded
+// (WorkspaceTrustChanged): the extensions module drops the snapshots
+// read under the old decision.
+func (s *Services) RegisterTrustObserver(fn func()) {
+	if fn == nil {
+		return
+	}
+	s.ext.mu.Lock()
+	defer s.ext.mu.Unlock()
+	s.ext.trustObs = append(s.ext.trustObs, fn)
 }
 
 // notifyConfigChange hands a settings change to the observers, off the

@@ -150,6 +150,11 @@ type Module struct {
 
 	mu        sync.Mutex
 	snapshots map[string]*snapshot
+	// dropped counts the drops of snapshots (invalidate): a snapshot
+	// loaded across a drop is returned but not kept, so a load that
+	// read the folders or the trust decision before a change cannot
+	// outlive it.
+	dropped uint64
 	// sessions tracks which sessions use a workspace (for workspace
 	// level signals such as mcp.status_changed).
 	sessions map[string]map[string]bool
@@ -457,6 +462,10 @@ func (m *Module) Init(s *application.Services) error {
 	s.RegisterConfigValidator(application.ConfigModel, m.preModelSwitch)
 	s.RegisterConfigChangeObserver(m.onConfigChange)
 	s.RegisterConfigChangeGate(m.gateConfigChange)
+	// A trust decision changes which project extensions load (load):
+	// the snapshots read under the old decision are dropped at once,
+	// not after snapshotTTL.
+	s.RegisterTrustObserver(func() { m.invalidate("") })
 	return nil
 }
 
@@ -736,6 +745,7 @@ func (m *Module) view(ctx context.Context, sessionID string, force bool) (*snaps
 func (m *Module) invalidate(workspace string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.dropped++
 	if workspace == "" {
 		m.snapshots = map[string]*snapshot{}
 		return
@@ -780,18 +790,21 @@ func (m *Module) snapshotKeyed(ctx context.Context, wsPath, workspace string, se
 		// Code's /reload-skills.
 		m.dropHeld(wsPath)
 	}
+	m.mu.Lock()
+	dropped := m.dropped
+	m.mu.Unlock()
 	snap := m.load(ctx, wsPath, sel)
 	snap.key = workspace
 	m.holdPluginMCP(workspace, snap, force) // the /reload-plugins prompt-cache gate
 	snap.fp = snap.fingerprint()
 	m.mu.Lock()
-	closed := m.closed
-	if !closed {
+	kept := !m.closed && m.dropped == dropped
+	if kept {
 		m.snapshots[workspace] = snap
 	}
 	m.mu.Unlock()
-	if !closed {
-		m.syncPool(workspace, snap)
+	if kept {
+		m.syncPool(workspace, snap) // a dropped one: the next load syncs
 	}
 	return snap
 }

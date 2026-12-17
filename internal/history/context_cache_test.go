@@ -12,6 +12,7 @@ import (
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/events/subscription"
+	extmodule "github.com/sxh-io/sxh/internal/extensions/module"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/internal/testutil/daemontest"
@@ -24,10 +25,11 @@ import (
 // new, after turns, after a configuration change, after a settings
 // change, after a rewind, and after edits outside the session with no
 // session change in between (an instructions file edited, created and
-// removed, a skill added, a project MCP server added), which count at
-// the very next call; then after a compaction, a turn after it, and in
-// a fork (PERF-DMN-10, -12: the session's mapped history kept in memory
-// is dropped too).
+// removed, which count at the very next call; a skill added, which
+// counts once the skill watcher applied it after its debounce; a
+// project MCP server added); then after a compaction, a turn after it,
+// and in a fork (PERF-DMN-10, -12: the session's mapped history kept
+// in memory is dropped too).
 //
 // PERF-DMN-10: the request preview (system prompt, tools, messages) and
 // the report are kept in SessionState between changes; at each step the
@@ -123,11 +125,37 @@ func TestContextCachedEqualsFresh(t *testing.T) {
 		t.Fatal(err)
 	}
 	cur = changed("CLAUDE.md removed", cur)
-	write(filepath.Join(e.ws, ".claude", "skills", "deploy", "SKILL.md"),
-		"---\nname: deploy\ndescription: Deploy the service to the staging cluster and check its health.\n---\n\nRun make deploy.\n")
+	// reloaded runs edit and waits for the extensions module to apply
+	// it (extensions.reloaded with reason): the skill watcher applies a
+	// change after its debounce, and its apply changes the prompt
+	// generation (the held folders are dropped). Read before, the apply
+	// could land between the cached read and the second one, of this
+	// step or of the next.
+	reloaded := func(reason string, edit func()) {
+		t.Helper()
+		sub := e.d.App.Bus().Subscribe(e.sid, subscription.Ephemeral, 256)
+		defer sub.Unsubscribe()
+		edit()
+		wctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		for {
+			ev, ok := sub.Next(wctx)
+			if !ok {
+				t.Fatalf("no extensions.reloaded %q", reason)
+			}
+			if ev.Type == extmodule.EventExtensionsReloaded && strings.Contains(string(ev.Payload), `"`+reason+`"`) {
+				return
+			}
+		}
+	}
+	reloaded(extmodule.ReasonFilesChanged, func() {
+		write(filepath.Join(e.ws, ".claude", "skills", "deploy", "SKILL.md"),
+			"---\nname: deploy\ndescription: Deploy the service to the staging cluster and check its health.\n---\n\nRun make deploy.\n")
+	})
 	cur = check("skill added")
-	// A project MCP server (waiting for the user's approval: not
-	// started, but part of the workspace's extensions view).
+	// A project MCP server (not loaded while the workspace is not
+	// trusted: it joins the view at "workspace trusted" below, waiting
+	// for the user's approval).
 	write(filepath.Join(e.ws, ".mcp.json"), `{"mcpServers": {"notes": {"command": "notes-server", "args": ["--stdio"]}}}`)
 	cur = check("MCP server added")
 

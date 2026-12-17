@@ -256,3 +256,47 @@ Benchmarks: `go test ./internal/history -run '^$' -bench
   binary that starts several daemons, every Monitor description asks
   every daemon's push module (and the other daemons' databases).
   Harmless in production (one daemon), noisy in counting tests.
+
+### Flake fix (CTXFLAKE, 2026-12-17)
+
+`TestContextCachedEqualsFresh` failed in about a third of the runs
+(2 of 6 on 66af8c89, one of each of the first two causes below; with
+the first fix alone, the second still failed 4 of 32 runs). No cause
+was an input the cache key missed:
+
+- **"cached … differs from a fresh one", skill `source` `project`
+  then missing** (at "workspace untrusted" or "in a fork"): the
+  extensions module kept the workspace snapshot read under the old
+  trust decision for `snapshotTTL` (3 s) after `workspace.trust.set`.
+  The key was exact (the snapshot's fingerprint includes `trusted`),
+  but the cached and the fresh read straddled the snapshot's expiry;
+  a user saw the project's skills, hooks and MCP servers of a
+  withdrawn trust (and `session.context` reporting them) for up to
+  3 s. `WorkspaceTrustChanged` now tells trust observers
+  (`RegisterTrustObserver`); the extensions module drops its
+  snapshots at once, and a load that spans a drop is returned but not
+  kept. Test: `TestTrustDecisionReachesExtensionsAtOnce` (extensions
+  module).
+- **"the second read built the request again (no hit)"** (early
+  steps): the scheduler's first tick prunes ended schedules, and
+  `PruneEndedTx` marked a schedules write, which changed `RowsGen`, a
+  key of every session's preview: every session rebuilt its preview
+  and report then, and hourly. Ended schedules are in no cached value
+  (the due cache covers live ones), so the prune no longer marks a
+  write. Test: `TestSchedulePruneKeepsRowsGen` (sqlite).
+- **"no hit" at "skill added" or "MCP server added"** (under `-race`:
+  2 of 40 runs at the MCP step, 1 of 12 at the skill step, after the
+  two fixes above): the skill watcher applies a new skill folder after
+  its resync and 300 ms debounce, and its apply drops the held folders
+  (`dropHeld`), which bumps the prompt generation, a key of every
+  session's preview: the apply landed between the two reads of the
+  skill step's check or of the next one, the MCP step (logged: the
+  workspace is not trusted there, so `.mcp.json` does not join the
+  view and the snapshot's fingerprint stayed the same across the MCP
+  poll's reload). The key was right to change; the test claimed the
+  skill counts at the very next call. It now waits for the apply
+  (`extensions.reloaded` `files_changed`) before comparing, as it
+  waits for the settings poll.
+
+After: 40 of 40 runs pass, with and without `-race`, while other
+agents' test suites loaded the machine.
