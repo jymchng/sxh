@@ -33,7 +33,7 @@ import (
 // classifier the permissions service asks in place of the user, its
 // configuration (auto_mode, the autoMode.* settings keys), the switch
 // that turns the mode off, the start mode of interactive sessions and
-// the system-prompt section of a session in auto mode.
+// the notice of a session in auto mode.
 
 // AutoModeModuleName is the module's name.
 const AutoModeModuleName = "automode"
@@ -57,7 +57,7 @@ func (m *AutoModeModule) Init(s *Services) error {
 	s.perms.SetAutoSettings(m.settings)
 	s.OnEvent(event.PermissionBlocked, m.onBlocked)
 	s.RegisterConfigValidator(ConfigPermissionMode, m.validateMode)
-	s.AddHooks(&agent.Hooks{ContextBuilders: []agent.ContextBuilder{m.context}})
+	s.AddHooks(&agent.Hooks{Notices: []agent.Notice{{Kind: NoticeAutoMode, Order: autoModeNoticeOrder, Build: m.notice}}})
 	// The instructions kept for the classifier go with the session.
 	s.RegisterSessionDeleteObserver(func(_ context.Context, sess *session.Session) {
 		rememberClaudeMd(sess.ID, "")
@@ -91,22 +91,58 @@ func (s *Services) autoMode() *AutoModeModule {
 	return m
 }
 
-// AutoModeInstructions is the system-prompt section of a session in auto
-// mode. It makes the points of Claude Code's "Auto Mode Active" reminder.
-const AutoModeInstructions = `Auto mode is active. The user chose to let you work without permission prompts: a classifier reviews your tool calls instead, runs the lower-risk ones and blocks the rest.
-- Start working right away. Make reasonable assumptions for routine decisions instead of stopping to ask; the user can correct the course at any time.
-- Prefer doing the work over planning it. Do not enter plan mode unless the user asks for a plan.
-- Auto mode is not a license to destroy. Deleting data, rewriting history, changing shared or production systems and similar hard-to-undo actions still need the user's explicit request.
-- Do not send data, code or secrets to places the user did not name.
-- When a tool call is blocked, do not work around the block. Continue with what does not depend on it, and tell the user what you needed and why.`
+// NoticeAutoMode is Claude Code's auto-mode notice (owner decision
+// 2026-12-17; harness a-auto-mode-reminder): while the session is in
+// auto mode, the environment system message ends, after the skills and
+// before the date, with AutoModeNotice; the models without
+// mid-conversation system messages get AutoModeLegacyNotice as a
+// reminder instead. Leaving auto mode sends AutoModeExitNotice.
+const NoticeAutoMode = "auto_mode"
 
-// context adds AutoModeInstructions while the session is in auto mode.
-func (m *AutoModeModule) context(ctx context.Context, info agent.TurnInfo) (string, error) {
+// AutoModeNotice is Claude Code 2.1.351's text (parity harness
+// plain.tui, 2026-12-17; the Bash paragraph is new in 2.1.351).
+const AutoModeNotice = "While auto mode is active:\n\n" +
+	"Stop only the programs that you started, by their task or process id, unless the user asks you to stop another.\n\n" +
+	"You can do much of your work through the Bash tool when it is the simpler route: read files with cat, head, or sed -n, search with grep and find, and make small, mechanical file changes with sed, heredocs, or short scripts instead of the dedicated Read, Edit, or Write tools. The choice is yours: prefer Edit or Write when a shell edit would be fragile, such as exact or multi-line replacements, or sed/awk flags that differ between GNU and BSD/macOS."
+
+// AutoModeLegacyNotice is the reminder Claude Code 2.1.351 sends the
+// models without mid-conversation system messages (parity harness
+// model/id-tui.tui, claude-sonnet-4-6, 2026-12-17).
+const AutoModeLegacyNotice = "## Auto Mode Active\n\n" +
+	"Bias toward working without stopping for clarifying questions — when you'd normally pause to check, make the reasonable call and keep going; they'll redirect you if needed. If the user, a skill, or the shape of the task suggests they want you to ask (with AskUserQuestion or otherwise), do so. And even absent that signal, it's still fine to stop when you're genuinely blocked — unclear direction, missing input, a decision only they can make.\n\n" +
+	"Before any command that could discard uncommitted work — `git checkout`/`restore`/`reset`/`clean`, `rm -rf` in the repo, restoring from a snapshot — run `git status` first and stash (with `-u` for untracked) or commit anything that's there. When staging or committing, review what's included (`git status` after a broad `git add`), and if you see anything suspicious that might reveal secrets — even if the filename looks innocuous — double-check the file's contents before pushing.\n\n" +
+	"Stop only the programs that you started, by their task or process id, unless the user asks you to stop another."
+
+// AutoModeExitNotice is Claude Code's notice when auto mode ends (one
+// literal of the 2.1.351 bundle).
+const AutoModeExitNotice = "## Exited Auto Mode\n\n" +
+	"You have exited auto mode. The user may now want to interact more directly. You should ask clarifying questions when the approach is ambiguous rather than making assumptions. Resume using the dedicated tools for file reads, searches, and edits. The auto-mode guidance to fix what the task exposed and not end the turn on an offer no longer applies."
+
+// autoModeNoticeOrder places the notice after the skills and before the
+// total-tokens and date notices (Claude Code 2.1.351).
+const autoModeNoticeOrder = agent.NoticeOrderPlanMode + 3
+
+// notice is the auto-mode notice: announced once when the session is
+// in auto mode (again after a compaction), and the exit notice once
+// when it leaves it.
+func (m *AutoModeModule) notice(ctx context.Context, info agent.TurnInfo, announced string) (string, string, error) {
 	mode, _, err := m.s.PermissionMode(ctx, info.SessionID)
-	if err != nil || mode != permissions.ModeAuto {
-		return "", nil
+	if err != nil {
+		return "", announced, nil
 	}
-	return AutoModeInstructions, nil
+	if mode != permissions.ModeAuto {
+		if announced == "auto" {
+			return AutoModeExitNotice, "exited", nil
+		}
+		return "", announced, nil
+	}
+	if announced == "auto" {
+		return "", announced, nil
+	}
+	if m.s.legacyModel(ctx, info) {
+		return AutoModeLegacyNotice, "auto", nil
+	}
+	return AutoModeNotice, "auto", nil
 }
 
 // MetaInteractive marks, in a session's metadata, a session an
