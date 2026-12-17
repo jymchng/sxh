@@ -704,7 +704,7 @@ the source uses a Claude Code name that has no entry.
 | `SXH_SUBAGENT_NO_SMALL_MODELS` | `CLAUDE_CODE_SUBAGENT_NO_SMALL_MODELS` | reads | no subagent runs on a sonnet or haiku model: the provider's opus, else the parent's model, else the subagent is not started (agents.subagent_no_small_models; every provider in sxh) |
 | `SXH_SUBAGENT_MODEL_FORCE` | `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` | reads | the default subagent model wins over the Agent call's model and the agent definition's (agents.subagent_model_force) |
 | `SXH_MAX_SUBAGENT_SPAWN_DEPTH` | `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` | reads | how many levels of subagents may nest below the main session (agents.max_depth, default 3; 1 disables nesting; digits only) |
-| `SXH_MAX_CONCURRENT_SUBAGENTS` | `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` | reads | running subagents of one session tree (agents.max_parallel, default 20; digits only) |
+| `SXH_MAX_CONCURRENT_SUBAGENTS` | `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` | reads | running subagents of one session tree (agents.max_parallel, default 64, 32 with 4 GB of memory or less; digits only) |
 | `SXH_EXPERIMENTAL_AGENT_TEAMS` | `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS` | reads | 1 turns agent teams on for interactive sessions (agents.agent_teams; also read from the session's settings env, and the client's --agent-teams): the Agent tool's name spawns a teammate, team files under ~/.sxh/teams and ~/.sxh/tasks; never in -p |
 | `SXH_FORK_SUBAGENT` | `CLAUDE_CODE_FORK_SUBAGENT` | reads | 0 turns fork mode off: the model cannot start a fork and an interactive session offers run_in_background (agents.disable_fork); /subtask still forks |
 | `SXH_DISABLE_CLAUDE_API_SKILL` | `CLAUDE_CODE_DISABLE_CLAUDE_API_SKILL` | reads | no built-in claude-api skill |
