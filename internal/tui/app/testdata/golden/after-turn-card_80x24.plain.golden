@@ -1,0 +1,24 @@
+
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxh-daemon v0.1.0
+ ▀▀▄   █   █▀▀▄  gpt-6-luna · API Usage Billing
+▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
+
+
+
+
+
+
+
+
+
+
+
+  Allow sxh to run this command?
+  Blocked by auto mode: Uploads a file to an external site
+  $ curl -X POST https://example.com/up
+  ctrl+x o allow once · ctrl+x y always allow in this project
+  bash blocked by auto mode · /permissions · Auto mode: Uploads a file to an …
+────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────
+  ? for shortcuts

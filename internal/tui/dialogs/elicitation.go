@@ -100,12 +100,26 @@ type ElicitationPane struct {
 	bad     bool // the schema could not be shown
 	// url is the page of a url-mode request ("" in form mode).
 	url string
+	// signIn: sxh's request to sign in to the server a tool call needs
+	// (purpose sign_in, Claude Code 2.1.349 D349-03). Its words are
+	// Claude Code 2.1.351's; the layout is inferred from its string
+	// table, not captured: the title `Sign in to "<server>"`, the
+	// question, and the advice for a browser that does not open; the
+	// page's address is not shown (/mcp's sign-in screen shows it).
+	signIn bool
 }
+
+// SignInAdvice is the sign-in prompt's line for a browser that does not
+// open (Claude Code 2.1.351).
+const SignInAdvice = "If it doesn't open, run /mcp to sign back in; its sign-in screen shows the link."
 
 // ElicitationOpenURLIntent asks the app to open the page of a url-mode
 // elicitation the user accepted.
 type ElicitationOpenURLIntent struct {
 	Server, URL string
+	// SignIn: the page is the server's sign-in page (no waiting line:
+	// the prompt's own advice covers a browser that does not open).
+	SignIn bool
 }
 
 // NewElicitation builds the pane for a pending elicitation interaction.
@@ -116,11 +130,12 @@ func NewElicitation(in *state.Interaction, o ElicitationOptions) *ElicitationPan
 		RequestedSchema json.RawMessage `json:"requested_schema"`
 		Mode            string          `json:"mode"`
 		URL             string          `json:"url"`
+		Purpose         string          `json:"purpose"`
 	}
 	_ = json.Unmarshal(in.Payload, &p)
 	e := &ElicitationPane{id: ElicitationID(in.ID), iid: in.ID, o: o, server: p.Server, message: p.Message}
 	if p.Mode == "url" {
-		e.url = p.URL
+		e.url, e.signIn = p.URL, p.Purpose == "sign_in"
 		return e
 	}
 	fields, err := parseElicitSchema(p.RequestedSchema)
@@ -580,7 +595,7 @@ func (p *ElicitationPane) submit() tea.Cmd {
 	p.sent = true
 	if p.url != "" {
 		return tea.Batch(
-			intent(ElicitationOpenURLIntent{Server: p.server, URL: p.url}),
+			intent(ElicitationOpenURLIntent{Server: p.server, URL: p.url, SignIn: p.signIn}),
 			intent(ElicitationAnswerIntent{InteractionID: p.iid, Action: ElicitAccept}),
 		)
 	}
@@ -631,14 +646,22 @@ func (f *elicitField) display(g *term.GlyphSet) string {
 func (p *ElicitationPane) View(env Env, w, h int) []string {
 	th, g := env.Theme, env.Glyphs
 	title := "MCP server “" + term.Sanitize(p.server, term.Inline) + "” requests your input"
-	if p.url != "" {
+	switch {
+	case p.signIn:
+		title = `Sign in to "` + term.Sanitize(p.server, term.Inline) + `"`
+	case p.url != "":
 		title = "MCP server “" + term.Sanitize(p.server, term.Inline) + "” wants to open a URL"
 	}
 	head := []string{" " + th.RenderMerged(term.Truncate(title, w-2), theme.Suggestion, theme.TextStrong)}
 	if msg := strings.TrimSpace(term.Sanitize(p.message, term.Prose)); msg != "" {
 		head = append(head, Indent(msg, w, 1)...)
 	}
-	if p.url != "" {
+	if p.signIn {
+		head = append(head, "")
+		for _, l := range Indent(SignInAdvice, w, 1) {
+			head = append(head, th.Render(theme.Subtle, l))
+		}
+	} else if p.url != "" {
 		// The whole URL, wrapped: the user reviews it before accepting.
 		head = append(head, "")
 		head = append(head, Indent(term.Sanitize(p.url, term.Inline), w, 1)...)

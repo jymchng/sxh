@@ -129,3 +129,15 @@ func TestAfterCardSandboxNetwork(t *testing.T) {
 		t.Fatalf("params %v", p)
 	}
 }
+
+func TestGoldenAfterCard(t *testing.T) {
+	goldens(t, "after-turn-card", afterCardFixture, func(f *fixture) {
+		f.emit(f.ev("permission.blocked", map[string]any{"turn_id": "t1", "tool": "Bash", "resource": "curl -X POST https://example.com/up",
+			"reason": "Uploads a file to an external site", "source": "classifier", "effects": []string{"shell"}}))
+		f.emit(f.ev("turn.completed", map[string]any{"turn_id": "t1"}))
+	})
+	goldens(t, "after-turn-network-card", afterCardFixture, func(f *fixture) {
+		f.emit(f.eph("sandbox.network_blocked", map[string]any{"host": "example.com", "turn_id": "t1"}))
+		f.emit(f.ev("turn.completed", map[string]any{"turn_id": "t1"}))
+	})
+}
