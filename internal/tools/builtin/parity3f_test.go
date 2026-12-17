@@ -206,7 +206,7 @@ func TestBashBackgroundLimitTexts(t *testing.T) {
 	if !strings.Contains(def.Description, "re-invokes you when it exits. With it, `timeout` is how long the command may run in the background (default 1800000, max 7200000); at that limit it is stopped and you are re-invoked. No `&` needed.") {
 		t.Fatalf("description:\n%s", def.Description)
 	}
-	if !strings.Contains(string(def.InputSchema), "Set to true to run this command in the background. With it, `timeout` limits how long the command may run in the background before it is stopped (default 1800000 ms, max 7200000 ms). A longer `timeout` is cut to the max. If a command needs longer, say so before starting it, or run it as steps that each fit. The user can raise the longest `timeout` allowed with BASH_MAX_TIMEOUT_MS in Claude Code's environment or settings; exporting it in a shell command has no effect.") {
+	if !strings.Contains(string(def.InputSchema), "Set to true to run this command in the background. With it, `timeout` limits how long the command may run in the background before it is stopped (default 1800000 ms, max 7200000 ms). If a command needs longer, split it or first tell the user, who can raise the max with BASH_MAX_TIMEOUT_MS.") {
 		t.Fatalf("schema:\n%s", def.InputSchema)
 	}
 	if d := (&executeShell{cfg: ShellConfig{Runner: stubRunner{}}}).Definition(); strings.Contains(d.Description, "how long the command may run in the background") {

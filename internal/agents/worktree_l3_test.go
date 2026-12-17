@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 )
@@ -486,8 +487,15 @@ func TestExitWorktreeAndTmuxSession(t *testing.T) {
 	}
 
 	sid, wt = open("two")
+	// A lock on the branch's ref makes git refuse to delete it: the
+	// result says so (Claude Code 2.1.351's ExitWorktree text).
+	lock := filepath.Join(realPath(t, h.ws), ".git", "refs", "heads", "sxh", "two.lock")
+	if err := os.WriteFile(lock, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
 	h.waitTurn(sid, h.submit(sid, "remove"), "COMPLETED")
-	if res := allToolResults(h.d.Fake()); !strings.Contains(res, "Exited and removed worktree at "+wt+".") {
+	_ = os.Remove(lock)
+	if res := allToolResults(h.d.Fake()); !strings.Contains(res, "Exited and removed worktree at "+wt+".") || !strings.Contains(res, application.BranchNotDeletedText("sxh/two")) {
 		t.Fatalf("remove: %s", res)
 	}
 	if _, err := os.Stat(wt); err == nil {

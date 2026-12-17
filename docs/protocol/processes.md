@@ -211,7 +211,7 @@ All tools act only on processes and monitors of the calling session.
   approval request has `tool: "Bash"`, `operation: "monitor"`, `title: "Monitor"`,
   and a summary starting `Monitor: <description>`), so denying the shell
   tool also denies monitor commands.
-- `deadline_seconds` defaults to 5 minutes and is clamped to 30 minutes
+- `deadline_seconds` defaults to 5 minutes and is clamped to 10 minutes (Claude Code 2.1.351)
   (`monitors.default_deadline`, `monitors.max_deadline`).
 - `ws` (BG-19, Claude Code's `ws` source) opens a WebSocket from the
   daemon instead of running a command. `url` must be an ASCII `ws://` or
@@ -476,7 +476,7 @@ the daemon been up).
   },
   "monitors": {
     "default_deadline": "5m",
-    "max_deadline": "30m",
+    "max_deadline": "10m",
     "batch_window": "1s",
     "max_lines": 200,
     "max_per_session": 16,

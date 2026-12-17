@@ -60,7 +60,8 @@ type Config struct {
 	MaxMonitorsPerSession int
 	// MonitorDefaultDeadline applies when a monitor is started without a
 	// deadline (default 5m; negative = no default deadline).
-	// MonitorMaxDeadline clamps every deadline (default 30m; negative =
+	// MonitorMaxDeadline clamps every deadline (default 10m, Claude Code
+	// 2.1.351; negative =
 	// no maximum).
 	MonitorDefaultDeadline time.Duration
 	MonitorMaxDeadline     time.Duration
@@ -131,7 +132,7 @@ func (c Config) withDefaults() Config {
 		c.MonitorDefaultDeadline = 5 * time.Minute
 	}
 	if c.MonitorMaxDeadline == 0 {
-		c.MonitorMaxDeadline = 30 * time.Minute
+		c.MonitorMaxDeadline = 10 * time.Minute
 	}
 	if c.ExitTailLines <= 0 {
 		c.ExitTailLines = 20
