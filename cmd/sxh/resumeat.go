@@ -81,17 +81,29 @@ func applyResumeAt(ctx context.Context, link daemonlink.Link, caps daemonlink.Ca
 			return exitError, true
 		}
 		files, _ := res["files"].([]any)
-		restored := 0
+		restored, failed := 0, 0
+		var notes []string
 		for _, f := range files {
 			fm, _ := f.(map[string]any)
 			switch fm["action"] {
 			case "restored", "deleted":
 				restored++
 			case "conflict", "failed":
-				fmt.Fprintf(errw, "%s: %v %v\n", term.Sanitize(fmt.Sprint(fm["path"]), term.Inline), fm["action"], fm["reason"])
+				failed++
+				notes = append(notes, fmt.Sprintf("%s: %v %v", term.Sanitize(fmt.Sprint(fm["path"]), term.Inline), fm["action"], fm["reason"]))
 			}
 		}
-		fmt.Fprintf(out, "Files rewound to the state before message %s (%d changed).\n", term.Sanitize(o.rewindFiles, term.Inline), restored)
+		if restored == 0 && failed > 0 {
+			// Claude Code 2.1.347 (D347-19; live 2.1.351): nothing
+			// restored is an error, exit 1.
+			fmt.Fprintln(errw, rewindNothingRestored(failed))
+			return exitError, true
+		}
+		for _, n := range notes {
+			fmt.Fprintln(errw, n)
+		}
+		// Claude Code 2.1.351's line (live).
+		fmt.Fprintf(out, "Files rewound to state at message %s\n", term.Sanitize(o.rewindFiles, term.Inline))
 		return exitOK, true
 	}
 	if o.resumeAt != "" {
@@ -107,6 +119,17 @@ func applyResumeAt(ctx context.Context, link daemonlink.Link, caps daemonlink.Ca
 		}
 	}
 	return 0, false
+}
+
+// rewindNothingRestored is Claude Code 2.1.351's error when
+// --rewind-files restored no file (live: one file whose folder was
+// read-only).
+func rewindNothingRestored(failed int) string {
+	files := "files"
+	if failed == 1 {
+		files = "file"
+	}
+	return fmt.Sprintf("Error: Failed to rewind: No files were restored: %d %s failed (backup missing, or the file could not be updated)", failed, files)
 }
 
 // nothingToRewind: the message is in the last turn, so nothing follows.

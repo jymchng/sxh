@@ -76,6 +76,9 @@ type RewindResult struct {
 	NotRestorable []NotRestorable `json:"not_restorable"`
 	Forced        bool            `json:"forced"`
 	DryRun        bool            `json:"dry_run"`
+	// AgentsStopped are the subagents the removed messages started that
+	// were still running and were stopped (Claude Code 2.1.347).
+	AgentsStopped []string `json:"agents_stopped,omitempty"`
 }
 
 func normalizeRewind(o *RewindOptions) error {
@@ -326,6 +329,23 @@ func (m *Module) rewind(ctx context.Context, opts RewindOptions) (*RewindResult,
 	}, application.NewEvent(event.SessionRewound, payload))
 	if err != nil {
 		return nil, err
+	}
+	if conv {
+		// Claude Code 2.1.347 (D347-19): the agents that the removed
+		// messages started are stopped.
+		calls := map[string]bool{}
+		for _, it := range after {
+			if it.Type != conversation.ToolCall {
+				continue
+			}
+			var c struct {
+				CallID string `json:"call_id"`
+			}
+			if json.Unmarshal(it.Content, &c) == nil && c.CallID != "" {
+				calls[c.CallID] = true
+			}
+		}
+		out.AgentsStopped = m.svc.StopAgentsOfCalls(ctx, sess.ID, calls)
 	}
 	return out, nil
 }
