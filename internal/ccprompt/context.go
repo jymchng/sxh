@@ -59,6 +59,38 @@ func Instructions(files []InstructionFile) string {
 	return instructionsPreamble + "\n\n" + strings.Join(parts, "\n\n")
 }
 
+// autoMemoryHeading opens the auto-memory block (2.1.348 and later:
+// MEMORY.md is no longer under the instructions preamble, D348-59, W-07).
+const autoMemoryHeading = "Auto-memory is shown below."
+
+// autoMemoryQuoteNote follows each index's "Contents of" line.
+const autoMemoryQuoteNote = `Each line's leading "> " was added here: leave it out of edits to the file.`
+
+// AutoMemory is Claude Code's auto-memory user context (2.1.348 and
+// later, captures/cc-2.1.351/requests/p-memory-2.1.351.json and a probe
+// with a blank line, 2026-12-17): "Auto-memory is shown below.", then
+// each index under "Contents of <path> (user's auto-memory, persists
+// across conversations):", the quote note, and every line of the index
+// (blank ones too) prefixed "> ". "" when there is no index.
+func AutoMemory(files []InstructionFile) string {
+	var parts []string
+	for _, f := range files {
+		body := strings.TrimSpace(f.Content)
+		if body == "" {
+			continue
+		}
+		lines := strings.Split(body, "\n")
+		for i, l := range lines {
+			lines[i] = "> " + l
+		}
+		parts = append(parts, "Contents of "+f.Path+instructionLabel(InstructionsAutoMem)+":\n\n"+autoMemoryQuoteNote+"\n\n"+strings.Join(lines, "\n"))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return autoMemoryHeading + "\n\n" + strings.Join(parts, "\n\n")
+}
+
 // GitStatus is what Claude Code reads of the repository when the
 // conversation starts (bundle f2r).
 type GitStatus struct {

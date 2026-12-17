@@ -17,7 +17,7 @@ type Agents struct {
 	// effective values.
 	MaxDepth int `json:"max_depth"`
 	// MaxParallel bounds the running children of one session tree
-	// (0 = default 20, as Claude Code; env SXH_MAX_CONCURRENT_SUBAGENTS;
+	// (0 = default 64, or 32 with 4 GB of memory or less, as Claude Code 2.1.349; env SXH_MAX_CONCURRENT_SUBAGENTS;
 	// Claude Code CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS).
 	MaxParallel int `json:"max_parallel"`
 	// SubagentEffort is the default effort level of subagents whose

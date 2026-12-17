@@ -95,13 +95,9 @@ func outsideReason(q Query) string {
 	if q.Path.Write {
 		verb = "write to"
 	}
-	shown := q.Path.Abs
-	msg := fmt.Sprintf("sxh requested permissions to %s %s, but you haven't granted it yet.", verb, shown)
-	dirs := strings.Join(workingDirs(q), ", ")
-	if q.Path.Real != q.Path.Abs && inWorkingDirs(workingDirs(q), q.Path.Abs) {
-		return msg + fmt.Sprintf(" %s leads to %s, which is outside the working directories (%s).", shown, q.Path.Real, dirs)
-	}
-	return msg + fmt.Sprintf(" It is outside the working directories (%s).", dirs)
+	// Claude Code 2.1.351 (W-13) says no more: no second sentence about
+	// the working directories or the target of a link.
+	return fmt.Sprintf("sxh requested permissions to %s %s, but you haven't granted it yet.", verb, q.Path.Abs)
 }
 
 // liftsOutside reports whether the rule that allowed a call may also

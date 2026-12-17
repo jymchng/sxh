@@ -109,9 +109,9 @@
   "class": "b",
   "field": "^header\\.anthropic-beta$",
   "run": "^(plain/api|errors/credit-api)",
-  "cc": "(claude-code-20250219|cyber-verification-status-2026-10-26)",
+  "cc": "claude-code-20250219",
   "title": "claude-code-20250219 is not sent to api.anthropic.com (owner decision)",
-  "note": "Claude Code 2.1.351 sends claude-code-20250219 to api.anthropic.com with an API key, and, to that host only, cyber-verification-status-2026-10-26 (new in 2.1.351; Anthropic's cyber verification, owner question); sxh sends api.anthropic.com no Claude Code identity (differences-from-cc.md, owner decision 2026-12-10; TestClaudeCodeBetaNotSentToAnthropicHost). The rest of the list matches.",
+  "note": "Claude Code 2.1.351 sends claude-code-20250219 to api.anthropic.com with an API key; sxh sends api.anthropic.com no Claude Code identity (differences-from-cc.md, owner decision 2026-12-10; TestClaudeCodeBetaNotSentToAnthropicHost). The cyber-verification-status-2026-10-26 beta, which 2.1.351 sends to that host only, sxh sends too (owner decision 2026-12-17; TestAnthropicHostBetaOrder). The rest of the list matches.",
   "location": "internal/providers/anthropic/betas.go"
  },
  {
@@ -140,24 +140,6 @@
   "title": "A local slash command (/model) is not put into the conversation",
   "note": "Claude Code 2.1.351 sends the /model command that ran before the prompt as user blocks: <local-command-caveat>, <command-name>/model</command-name>…, <local-command-stdout>Set model to …</local-command-stdout>, then the prompt; its classifier_context.text_provenance lists them as authors app and other before the typed prompt. sxh sends only the prompt, so the authors list has one typed entry. Larger than a wire fix (the local-command transcript of the TUI's slash commands); listed for a later stream.",
   "location": "internal/tui (slash commands), internal/application/requestmeta.go (provenance)"
- },
- {
-  "id": "a-title-twice",
-  "class": "a",
-  "run": "^(plain|bash/prompt|errors/credit|model/(id-tui|switch)|thinking/tui|teams)\\.tui$",
-  "field": "^count\\[unmatched\\]$",
-  "title": "Claude Code 2.1.351 sends the session title request twice",
-  "note": "In every TUI run Claude Code 2.1.351 sends the title request before the main request and again, byte-identical, right after the turn ends (plain.tui: requests 1 and 3 equal); sxh sends it once. Not in 2.1.341's captures; the changelog does not say why (2.1.35x: \"Fixed a session rename or automatic title sometimes reverting…\"). Not copied blind: listed for a later stream. The request's shape now matches Claude Code's (no claude-code beta, effort, block content, tools [], the identity line as its own system block: 2026-12-17).",
-  "location": "internal/application/session_title.go"
- },
- {
-  "id": "a-auto-mode-reminder",
-  "class": "a",
-  "field": "^body\\.(messages\\[\\d+\\]\\.content(\\[\\d+\\]\\.text)?|system\\[\\d+\\]\\.text)$",
-  "cc": "(While auto mode is active|## Auto Mode Active)",
-  "title": "Auto mode: Claude Code's reminder in the environment message, not sxh's own system-prompt section",
-  "note": "In auto mode Claude Code 2.1.351 ends the environment system message (after the skills list, before the date) with \"While auto mode is active:\\n\\nStop only the programs that you started, by their task or process id, unless the user asks you to stop another.\\n\\nYou can do much of your work through the Bash tool when it is the simpler route: … differ between GNU and BSD/macOS.\" (the Bash paragraph is new in 2.1.351, string table near flag bash_cheaper_tools_reminder); for the models without mid-conversation system messages it sends a <system-reminder> \"## Auto Mode Active\" (Bias toward working without stopping…, git status before discarding work, Stop only the programs…). sxh sends neither, and instead adds its own AutoModeInstructions section to the system prompt (internal/application/automode.go). Seen in plain.tui, bash/auto.stream-json, model/id-tui.tui (and every auto-mode run). Present since 2.1.341 (hidden under a-attribution until 2026-12-17). Fix: a notice (order between NoticeOrderSkills and NoticeOrderDate) with both texts, the system section removed, TestLaunchFlags' auto-mode checks updated.",
-  "location": "internal/application/automode.go, internal/application/notices.go"
  },
  {
   "id": "b-attribution-heal",
@@ -212,7 +194,7 @@
   "class": "a",
   "title": "Environment message: the agent list (claude-code-guide) and the substituted skill texts",
   "where": "(main|sub|call|read|edit|write|final|first|error|init|unmatched|calls|overloaded|main-1|main-2|summary)#",
-  "note": "The environment system message lists the same built-in skills in the same order as Claude Code 2.1.339 (keybindings-help, claude-api with its TRIGGER/SKIP lines, plugin-authoring, init since wire8); the texts differ only by the parity substitutions (~/.claude → ~/.sxh, .claude/ → .sxh/, \"Claude Code\" → \"sxh\", init's AGENTS.md). sxh lists the claude-code-guide agent (built on purpose, owner decision), which Claude Code 2.1.339 does not. The attribution reminder is b-attribution; the cache breakpoints now match (one message breakpoint, wire7). Claude Code 2.1.351 also lists a new deferred tool, McpTaskCheck (MCP tasks; sxh has no MCP task support), and ExitPlanMode as deferred in interactive and --permission-prompt-tool runs; its claude-code-guide description has a fifth domain (`claude plugin eval`, /skill-doctor) that sxh leaves out by design (internal/ccprompt/agents_cc_adapt.go).",
+  "note": "The environment system message lists the same built-in skills in the same order as Claude Code 2.1.339 (keybindings-help, claude-api with its TRIGGER/SKIP lines, plugin-authoring, init since wire8); the texts differ only by the parity substitutions (~/.claude → ~/.sxh, .claude/ → .sxh/, \"Claude Code\" → \"sxh\", init's AGENTS.md). Like Claude Code 2.1.351, a -p session lists no claude-code-guide agent and a terminal session lists it (W-16). The attribution reminder is b-attribution; the cache breakpoints now match (one message breakpoint, wire7). Claude Code 2.1.351 also lists a new deferred tool, McpTaskCheck (MCP tasks; sxh has no MCP task support), and ExitPlanMode as deferred in interactive and --permission-prompt-tool runs; its claude-code-guide description has a fifth domain (`claude plugin eval`, /skill-doctor) that sxh leaves out by design (internal/ccprompt/agents_cc_adapt.go).",
   "location": "internal/bundledskills (skill texts), internal/application/agents* (agent list)"
  },
  {
@@ -269,7 +251,7 @@
   "field": "^stdout\\[system/init#\\d+\\]\\.(tools|skills|slash_commands|agents|plugins.*|capabilities.*|per_turn_effort_active|messaging_socket_path)$",
   "class": "a",
   "title": "stream-json init: fields and lists differ",
-  "note": "Every key is written. Left: the lists are sxh-daemon's (tools: GetGoal/SetGoal/PauseGoal, no ToolSearch/Workflow; skills: no claude-api, plugin-authoring, deep-research; agents: claude-code-guide; plugins: Claude Code's 4 built-in plugins), capabilities is empty (sxh has no SDK control protocol to advertise), per_turn_effort_active is false, messaging_socket_path is sxh-daemon's socket.",
+  "note": "Every key is written. Left: the lists are sxh-daemon's (tools: GetGoal/SetGoal/PauseGoal, no ToolSearch/Workflow; skills: no claude-api, plugin-authoring, deep-research; plugins: Claude Code's 4 built-in plugins), capabilities is empty (sxh has no SDK control protocol to advertise), per_turn_effort_active is false, messaging_socket_path is sxh-daemon's socket.",
   "location": "cmd/sxh/headless_cc.go (capabilities, per_turn_effort_active); the daemon's tool, skill, agent and plugin sets"
  },
  {

@@ -340,9 +340,8 @@ func TestSystemPromptSnapshot(t *testing.T) {
 
 // Claude Code 2.1.339 records the system prompt by default ("on (the
 // default, except under --bare ...)"): without the key the first
-// request's prompt is reused, "off" and bare mode render it fresh, and
-// the sections that follow the session's state (the auto mode
-// instructions) still follow it.
+// request's prompt is reused, "off" and bare mode render it fresh; the
+// auto mode notice is a message, not a section.
 func TestSystemPromptSnapshotDefault(t *testing.T) {
 	d, _ := startWS(t)
 	ctx := context.Background()
@@ -392,17 +391,27 @@ func TestSystemPromptSnapshotDefault(t *testing.T) {
 	if first, last := run(map[string]any{"reduced_mode": "bare", "system_prompt_snapshot": "on"}, nil); last != first {
 		t.Fatalf("bare with on: the recorded prompt was not reused:\n%s", last)
 	}
-	// A section that follows the session's state is not frozen: the auto
-	// mode instructions come and go with the mode, at their place.
+	// Auto mode is no longer a system-prompt section (owner decision
+	// 2026-12-17, harness a-auto-mode-reminder): the recorded prompt is
+	// reused across the switch, and Claude Code 2.1.351's notice goes
+	// into the conversation on entering, its exit notice on leaving.
 	toAuto := func(sid string) {
 		if err := c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "permission_mode": "auto"}, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
+	lastText := func() string {
+		reqs := d.Fake().Requests()
+		var b strings.Builder
+		for _, m := range reqs[len(reqs)-1].Messages {
+			b.WriteString(m.Text())
+			b.WriteString("\n")
+		}
+		return b.String()
+	}
 	first, last = run(map[string]any{}, toAuto)
-	if strings.Contains(first, "Auto mode is active") || !strings.Contains(last, "Auto mode is active") ||
-		strings.Contains(last, "SECOND-APPEND") || !strings.Contains(last, "FIRST-APPEND") {
-		t.Fatalf("entering auto mode:\nfirst: %s\nlast: %s", first, last)
+	if first != last || strings.Contains(last, "Auto mode is active") || !strings.Contains(lastText(), application.AutoModeNotice) {
+		t.Fatalf("entering auto mode:\nfirst: %s\nlast: %s\nmessages: %s", first, last, lastText())
 	}
 	fromAuto := func(sid string) {
 		if err := c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "permission_mode": "default"}, nil); err != nil {
@@ -410,9 +419,8 @@ func TestSystemPromptSnapshotDefault(t *testing.T) {
 		}
 	}
 	first, last = run(map[string]any{"permission_mode": "auto"}, fromAuto)
-	if !strings.Contains(first, "Auto mode is active") || strings.Contains(last, "Auto mode is active") ||
-		last != strings.Replace(first, "\n\n"+application.AutoModeInstructions, "", 1) && last != strings.Replace(first, application.AutoModeInstructions+"\n\n", "", 1) {
-		t.Fatalf("leaving auto mode:\nfirst: %s\nlast: %s", first, last)
+	if first != last || !strings.Contains(lastText(), application.AutoModeNotice) || !strings.Contains(lastText(), application.AutoModeExitNotice) {
+		t.Fatalf("leaving auto mode:\nfirst: %s\nlast: %s\nmessages: %s", first, last, lastText())
 	}
 }
 

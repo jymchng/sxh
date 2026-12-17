@@ -1,17 +1,24 @@
 package application
 
-// Session titles, as Claude Code 2.1.337 titles a session
-// (generate_session_title): at the first user prompt with enough text (10
-// characters), one tool-less request on the small, fast model
-// (smallFastModel) with Claude Code's system prompt, the prompt inside
-// <session> tags and a JSON schema for the answer {"title": "..."}. The
-// title becomes the session's name (name_source "auto") unless the user
-// has named it. A failed request is tried again at the next prompt, with
-// that prompt's text or the earlier one; a text whose answer is not a
-// title is given up after two tries. A slash command gives no text.
-// Only interactive sessions are titled (Claude Code 2.1.339 makes no
-// title request in -p). A teammate's message to the lead counts as a
-// prompt. agents.auto_name false turns it off.
+// Session titles, as Claude Code titles a session
+// (generate_session_title): one tool-less request on the small, fast
+// model (smallFastModel) with Claude Code's system prompt, the session's
+// prompts inside <session> tags and a JSON schema for the answer
+// {"title": "..."}. The title becomes the session's name (name_source
+// "auto") unless the user has named it. Only interactive sessions are
+// titled (Claude Code makes no title request in -p). A teammate's
+// message to the lead counts as a prompt. A slash command gives no text,
+// a skill the user ran its command line and description. agents.auto_name
+// false turns it off.
+//
+// When (Claude Code 2.1.351, probes of 2026-12-17 against a stub whose
+// title answers were unusable, then usable; harness a-title-twice): the
+// first request goes out at the first prompt with enough text (10
+// characters), before the turn's model call. Until a usable title comes
+// back, each turn's end sends it again, with the session's prompts so
+// far joined by a blank line: after the first turn that is the same
+// request, byte for byte; after the second, the two prompts. Three
+// requests in all, then no more. A usable first answer ends it.
 
 import (
 	"context"
@@ -24,6 +31,7 @@ import (
 	"github.com/sxh-io/sxh/internal/ccprompt"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/events"
+	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/providers"
 )
 
@@ -38,14 +46,24 @@ type titleState struct {
 	done map[string]bool
 	// inFlight: a request is running.
 	inFlight map[string]bool
-	// fallback is the text a failed request was for, with the unusable
-	// answers it may still get (Claude Code's fallback, two).
-	fallback map[string]titleText
+	// prompts are the texts of the session's prompts, in order; tries
+	// the requests made.
+	prompts map[string][]string
+	tries   map[string]int
+	// again: a turn ended while a request was running; when its answer
+	// is no title, the request is made again at once.
+	again map[string]bool
 }
 
-type titleText struct {
-	text string
-	left int
+// titleMaxTries is how many title requests Claude Code 2.1.351 makes in
+// a session at most.
+const titleMaxTries = 3
+
+func (t *titleState) init() {
+	if t.done == nil {
+		t.done, t.inFlight = map[string]bool{}, map[string]bool{}
+		t.prompts, t.tries, t.again = map[string][]string{}, map[string]int{}, map[string]bool{}
+	}
 }
 
 // titleProse is the text of a prompt a title is asked for (Claude Code's
@@ -71,10 +89,8 @@ func (m *AgentsModule) onTurnStartedTitle(ctx context.Context, env events.Envelo
 	}
 	t := &m.titles
 	t.mu.Lock()
-	if t.done == nil {
-		t.done, t.inFlight, t.fallback = map[string]bool{}, map[string]bool{}, map[string]titleText{}
-	}
-	skip := t.done[env.SessionID] || t.inFlight[env.SessionID]
+	t.init()
+	skip := t.done[env.SessionID]
 	t.mu.Unlock()
 	if skip {
 		return
@@ -128,43 +144,89 @@ func (m *AgentsModule) onTurnStartedTitle(ctx context.Context, env events.Envelo
 		return
 	}
 	t.mu.Lock()
-	text := titleText{text: prose, left: 2}
-	if len([]rune(prose)) < ccprompt.SessionTitleMinChars {
-		// Too short: the text of an earlier failed request, if any.
-		fb, ok := t.fallback[env.SessionID]
-		if !ok {
-			t.mu.Unlock()
-			return
-		}
-		text = fb
+	t.prompts[env.SessionID] = append(t.prompts[env.SessionID], prose)
+	first := t.tries[env.SessionID] == 0 && !t.inFlight[env.SessionID]
+	text := strings.Join(t.prompts[env.SessionID], "\n\n")
+	if !first || len([]rune(text)) < ccprompt.SessionTitleMinChars {
+		t.mu.Unlock()
+		return
 	}
+	t.tries[env.SessionID]++
 	t.inFlight[env.SessionID] = true
 	t.mu.Unlock()
-	go m.titleSession(sess, text)
+	go m.titleSession(sess, text, false)
 }
 
-// titleSession makes the title request and stores the title.
-func (m *AgentsModule) titleSession(sess *session.Session, text titleText) {
+// onTurnEndedTitle asks for the title again at the end of a turn while
+// the session has none (Claude Code 2.1.351), up to titleMaxTries
+// requests in all.
+func (m *AgentsModule) onTurnEndedTitle(ctx context.Context, env events.Envelope) {
+	t := &m.titles
+	t.mu.Lock()
+	t.init()
+	sid := env.SessionID
+	n := t.tries[sid]
+	if t.done[sid] || n == 0 || n >= titleMaxTries || len(t.prompts[sid]) == 0 {
+		t.mu.Unlock()
+		return
+	}
+	if t.inFlight[sid] {
+		t.again[sid] = true
+		t.mu.Unlock()
+		return
+	}
+	t.mu.Unlock()
+	m.retryTitle(ctx, sid)
+}
+
+// retryTitle makes the title request again with the session's prompts
+// so far.
+func (m *AgentsModule) retryTitle(ctx context.Context, sid string) {
+	t := &m.titles
+	t.mu.Lock()
+	if t.done[sid] || t.inFlight[sid] || t.tries[sid] >= titleMaxTries || len(t.prompts[sid]) == 0 {
+		t.mu.Unlock()
+		return
+	}
+	text := strings.Join(t.prompts[sid], "\n\n")
+	t.tries[sid]++
+	t.inFlight[sid] = true
+	t.mu.Unlock()
+	sess, err := m.s.SessionGet(ctx, sid)
+	if err != nil || session.Named(sess.Metadata) {
+		t.mu.Lock()
+		delete(t.inFlight, sid)
+		t.done[sid] = true
+		t.mu.Unlock()
+		return
+	}
+	go m.titleSession(sess, text, true)
+}
+
+// titleSession makes the title request and stores the title. afterTurn:
+// the request follows a model call of the session (it then carries the
+// session's auto mode, as Claude Code's does).
+func (m *AgentsModule) titleSession(sess *session.Session, text string, afterTurn bool) {
 	t := &m.titles
 	ctx, cancel := context.WithTimeout(m.ctx, titleTimeout)
 	defer cancel()
-	title, err := m.requestTitle(ctx, sess, text.text)
+	title, err := m.requestTitle(ctx, sess, text, afterTurn)
 	t.mu.Lock()
 	delete(t.inFlight, sess.ID)
-	switch {
-	case err != nil:
-		t.fallback[sess.ID] = text
-	case title == "":
-		if text.left > 1 {
-			t.fallback[sess.ID] = titleText{text: text.text, left: text.left - 1}
-		} else {
-			delete(t.fallback, sess.ID)
-		}
-	default:
+	again := t.again[sess.ID]
+	delete(t.again, sess.ID)
+	if err == nil && title != "" {
 		t.done[sess.ID] = true
-		delete(t.fallback, sess.ID)
+		delete(t.prompts, sess.ID)
+		delete(t.tries, sess.ID)
+	} else if t.tries[sess.ID] >= titleMaxTries {
+		t.done[sess.ID] = true
+		delete(t.prompts, sess.ID)
 	}
 	t.mu.Unlock()
+	if again && (err != nil || title == "") {
+		m.retryTitle(m.ctx, sess.ID)
+	}
 	if err != nil {
 		if ctx.Err() == nil {
 			m.s.log.Debug("agents: session title", "session", sess.ID, "error", err.Error())
@@ -180,7 +242,7 @@ func (m *AgentsModule) titleSession(sess *session.Session, text titleText) {
 
 // requestTitle is Claude Code's title request; "" when the answer is not
 // a title.
-func (m *AgentsModule) requestTitle(ctx context.Context, sess *session.Session, content string) (string, error) {
+func (m *AgentsModule) requestTitle(ctx context.Context, sess *session.Session, content string, afterTurn bool) (string, error) {
 	lang := ""
 	if snap := m.s.sessionSettings(ctx, sess.ID, sess.WorkspacePath); snap != nil {
 		lang = snap.Language()
@@ -195,6 +257,13 @@ func (m *AgentsModule) requestTitle(ctx context.Context, sess *session.Session, 
 		Messages:     []providers.Message{{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: ccprompt.SessionTitleUser(content, lang)}}}},
 		OutputSchema: json.RawMessage(ccprompt.SessionTitleSchema),
 		Thinking:     providers.ThinkingDisabled,
+	}
+	if afterTurn {
+		// After a model call in auto mode Claude Code's side queries
+		// carry the dangerous-tool-use beta too (probe 2026-12-17).
+		if mode, _, err := m.s.PermissionMode(ctx, sess.ID); err == nil && mode == permissions.ModeAuto {
+			req.AutoMode = true
+		}
 	}
 	answer, err := m.s.helperComplete(ctx, sess, req)
 	if err != nil {

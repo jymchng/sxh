@@ -90,6 +90,17 @@ func TestReminderTagsNoteReplacesSystemTurns(t *testing.T) {
 func TestUserContextMatchesClaudeCode(t *testing.T) {
 	got := Reminder(Instructions([]InstructionFile{{Path: "/root/.cache/sxhcap/proj/CLAUDE.md", Kind: InstructionsProject, Content: "# Test project\n\nUse tabs for indentation.\n"}}))
 	diff(t, "instructions", adapt(fixture(t, "user-context-claudemd.txt")), got)
+	// 2.1.348 and later: MEMORY.md in its own block, every line quoted
+	// (D348-59, W-07; captures/cc-2.1.351/requests/p-memory-2.1.351.json).
+	mem := Reminder(AutoMemory([]InstructionFile{{Path: "/tmp/cc351-wire/h/.claude/projects/-tmp-cc351-wire-proj/memory/MEMORY.md", Content: "- [Fact one](one.md) — first line\n- [Fact two](two.md) — second line\n"}}))
+	diff(t, "auto memory", fixture(t, "user-context-automemory.txt"), mem)
+	// A blank line is quoted too ("> "), as a probe of 2.1.351 showed.
+	if got := AutoMemory([]InstructionFile{{Path: "/m/MEMORY.md", Content: "- a\n\n  b\n"}}); !strings.HasSuffix(got, "\n\n> - a\n> \n>   b") {
+		t.Fatalf("blank line: %q", got)
+	}
+	if AutoMemory(nil) != "" || AutoMemory([]InstructionFile{{Path: "/m/MEMORY.md", Content: " \n"}}) != "" {
+		t.Fatal("an empty index makes no block")
+	}
 	g := GitStatus{Branch: "master", MainBranch: "main", Commits: "9a5f2ab setup\n826ade2 claude\ne375dab init"}
 	diff(t, "git status", adapt(fixture(t, "user-context-gitstatus.txt")), Reminder(SessionContext(g.Text())))
 }

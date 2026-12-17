@@ -1,6 +1,7 @@
 package builtin
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -134,5 +135,40 @@ func TestNotebookEditOldFormat(t *testing.T) {
 	data, _ := os.ReadFile(p)
 	if strings.Contains(string(data), `"id"`) || !strings.Contains(string(data), `"source": "c = 3"`) || strings.HasSuffix(string(data), "\n") {
 		t.Fatalf("old notebook:\n%s", data)
+	}
+}
+
+// D347-21 (Claude Code 2.1.347): in a notebook without cell ids, an
+// insert or delete with cells after it says that their positional ids
+// changed, and an edit by a positional id before the next Read is
+// refused instead of changing the wrong cell.
+func TestNotebookEditRenumberedCells(t *testing.T) {
+	ws, reg := testWorkspace(t)
+	call := sessionCaller(t, reg, "ses_nb_renum")
+	nb := `{"cells": [{"cell_type": "code", "metadata": {}, "source": ["a = 1\n"], "outputs": [], "execution_count": 1}, {"cell_type": "code", "metadata": {}, "source": ["b = 1\n"], "outputs": [], "execution_count": 2}, {"cell_type": "code", "metadata": {}, "source": ["c = 1\n"], "outputs": [], "execution_count": 3}], "metadata": {}, "nbformat": 4, "nbformat_minor": 2}`
+	putFile(t, ws.Root(), "r.ipynb", []byte(nb))
+	call("Read", map[string]any{"path": "r.ipynb"})
+	res := call("NotebookEdit", map[string]any{"path": "r.ipynb", "edit_mode": "insert", "cell_id": "cell-0", "cell_type": "code", "new_source": "x = 0"})
+	if res.IsError || res.Output != "Inserted a new cell with x = 0"+noteRenumbered {
+		t.Fatalf("insert: %+v", res)
+	}
+	res = call("NotebookEdit", map[string]any{"path": "r.ipynb", "cell_id": "cell-2", "new_source": "q"})
+	if !res.IsError || res.Output != tools.ToolUseError(fmt.Sprintf(errNotebookRenumbered, "cell-2")) {
+		t.Fatalf("stale positional edit: %+v", res)
+	}
+	call("Read", map[string]any{"path": "r.ipynb"})
+	res = call("NotebookEdit", map[string]any{"path": "r.ipynb", "cell_id": "cell-3", "new_source": "c = 2"})
+	if res.IsError || res.Output != "Updated cell cell-3 with c = 2" {
+		t.Fatalf("after a Read: %+v", res)
+	}
+	res = call("NotebookEdit", map[string]any{"path": "r.ipynb", "edit_mode": "delete", "cell_id": "cell-0", "new_source": ""})
+	if res.IsError || res.Output != "Deleted cell cell-0"+noteRenumbered {
+		t.Fatalf("delete: %+v", res)
+	}
+	// The last cell: none after it, no note.
+	call("Read", map[string]any{"path": "r.ipynb"})
+	res = call("NotebookEdit", map[string]any{"path": "r.ipynb", "edit_mode": "delete", "cell_id": "cell-2", "new_source": ""})
+	if res.IsError || res.Output != "Deleted cell cell-2" {
+		t.Fatalf("delete last: %+v", res)
 	}
 }

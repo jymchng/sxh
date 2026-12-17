@@ -137,7 +137,9 @@ func TestSessionAutoName(t *testing.T) {
 	if len(reqs) != 1 {
 		t.Fatalf("%d title requests, want 1", len(reqs))
 	}
-	if got, want := titleRequestText(reqs[0]), ccprompt.SessionTitleUser(prompt, ""); got != want {
+	// The session's prompts so far, a blank line apart (Claude Code
+	// 2.1.351's later title requests join them).
+	if got, want := titleRequestText(reqs[0]), ccprompt.SessionTitleUser("hi\n\n"+prompt, ""); got != want {
 		t.Fatalf("title request:\n%s\nwant:\n%s", got, want)
 	}
 	if string(reqs[0].OutputSchema) != ccprompt.SessionTitleSchema || len(reqs[0].Tools) != 0 || reqs[0].Thinking != providers.ThinkingDisabled {
@@ -162,28 +164,36 @@ func TestSessionAutoName(t *testing.T) {
 	}
 }
 
-// HUB-31, PROMPT-19: an answer that is not a title is tried again at the
-// next prompt with the same text, and given up after two.
+// HUB-31, PROMPT-19 (Claude Code 2.1.351, harness a-title-twice): an
+// answer that is not a title is asked again at the end of the turn, the
+// same request byte for byte; the next turn's end asks with both
+// prompts; three requests in all.
 func TestSessionAutoNameRefusesNonLabels(t *testing.T) {
 	d, _ := startWS(t, func(c *configT) { on := true; c.Agents.AutoName = &on })
 	c := d.Client(t)
 	d.Fake().SetScript(&fakeScript{Rules: []fake.Rule{
 		{Match: "<session>", Steps: []fakeStep{{Text: []string{"I'm sorry, I cannot do that."}}}, Then: "repeat_last"},
-		{Match: "ok", Steps: []fakeStep{{Text: []string{"pong"}}}, Then: "repeat_last"},
+		{Match: ".", Steps: []fakeStep{{Text: []string{"pong"}}}, Then: "repeat_last"},
 	}})
 	sid := newSession(t, c, filepath.Join(d.Dir, "ws"), "controller")
 	submitAndWait(t, d, c, sid, "tell me about the parser module", "COMPLETED")
-	waitFor(t, "the first title request", func() bool { return len(titleRequests(d.Fake().Requests())) == 1 })
-	// A short prompt reuses the earlier text once more, then no more.
-	for i := 0; i < 3; i++ {
-		submitAndWait(t, d, c, sid, "ok", "COMPLETED")
-		time.Sleep(50 * time.Millisecond)
-	}
-	waitFor(t, "the second title request", func() bool { return len(titleRequests(d.Fake().Requests())) == 2 })
-	time.Sleep(200 * time.Millisecond)
+	waitFor(t, "the title request again after the turn", func() bool { return len(titleRequests(d.Fake().Requests())) == 2 })
 	reqs := titleRequests(d.Fake().Requests())
-	if len(reqs) != 2 || !strings.Contains(titleRequestText(reqs[1]), "tell me about the parser module") {
-		t.Fatalf("%d title requests", len(reqs))
+	if a, b := titleRequestText(reqs[0]), titleRequestText(reqs[1]); a != b || a != ccprompt.SessionTitleUser("tell me about the parser module", "") {
+		t.Fatalf("the second title request differs:\n%s\n%s", a, b)
+	}
+	submitAndWait(t, d, c, sid, "and the lexer too", "COMPLETED")
+	waitFor(t, "the third title request", func() bool { return len(titleRequests(d.Fake().Requests())) == 3 })
+	reqs = titleRequests(d.Fake().Requests())
+	if got, want := titleRequestText(reqs[2]), ccprompt.SessionTitleUser("tell me about the parser module\n\nand the lexer too", ""); got != want {
+		t.Fatalf("third title request:\n%s\nwant:\n%s", got, want)
+	}
+	for i := 0; i < 2; i++ {
+		submitAndWait(t, d, c, sid, "one more prompt here", "COMPLETED")
+	}
+	time.Sleep(200 * time.Millisecond)
+	if n := len(titleRequests(d.Fake().Requests())); n != 3 {
+		t.Fatalf("%d title requests, want 3 at most", n)
 	}
 	if e := overviewOf(t, c, sid); e.Name != "l3" || e.NameSource != "" {
 		t.Fatalf("name %q (%s) after unusable answers", e.Name, e.NameSource)

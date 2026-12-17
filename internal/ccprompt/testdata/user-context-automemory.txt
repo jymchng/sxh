@@ -1,0 +1,10 @@
+<system-reminder>
+Auto-memory is shown below.
+
+Contents of /tmp/cc351-wire/h/.claude/projects/-tmp-cc351-wire-proj/memory/MEMORY.md (user's auto-memory, persists across conversations):
+
+Each line's leading "> " was added here: leave it out of edits to the file.
+
+> - [Fact one](one.md) — first line
+> - [Fact two](two.md) — second line
+</system-reminder>

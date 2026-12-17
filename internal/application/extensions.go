@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/sxh-io/sxh/internal/permissions"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -25,6 +26,7 @@ type extensions struct {
 	modules           []Module
 	toolProviders     []builtin.ToolProvider
 	taskStoppers      []builtin.TaskStopper
+	monitorHooks      builtin.MonitorHooks
 	planFiles         PlanFileFunc
 	guideSetup        GuideSetupFunc
 	agentForker       AgentForker
@@ -528,6 +530,37 @@ func (s *Services) planFileOf(sessionID string) (string, bool) {
 		return "", false
 	}
 	return f(sessionID)
+}
+
+// RegisterMonitorPromptSuffix adds a function whose text is appended to
+// the Monitor tool's description for a session ("" when its feature is
+// off for the session).
+func (s *Services) RegisterMonitorPromptSuffix(fn func(sessionID string) string) {
+	if fn == nil {
+		return
+	}
+	s.ext.mu.Lock()
+	defer s.ext.mu.Unlock()
+	s.ext.monitorHooks.Suffixes = append(s.ext.monitorHooks.Suffixes, fn)
+}
+
+// RegisterMonitorEndsWithCaller adds a check of whether a session's
+// monitors end with its final response.
+func (s *Services) RegisterMonitorEndsWithCaller(fn func(ctx context.Context, sessionID string) bool) {
+	if fn == nil {
+		return
+	}
+	s.ext.mu.Lock()
+	defer s.ext.mu.Unlock()
+	s.ext.monitorHooks.EndsWithCaller = append(s.ext.monitorHooks.EndsWithCaller, fn)
+}
+
+// monitorHookList returns the daemon's additions to the Monitor tool.
+func (s *Services) monitorHookList() builtin.MonitorHooks {
+	s.ext.mu.RLock()
+	defer s.ext.mu.RUnlock()
+	h := s.ext.monitorHooks
+	return builtin.MonitorHooks{Suffixes: slices.Clone(h.Suffixes), EndsWithCaller: slices.Clone(h.EndsWithCaller)}
 }
 
 func (s *Services) taskStopperList() []builtin.TaskStopper {

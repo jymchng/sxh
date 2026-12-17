@@ -535,3 +535,61 @@ func TestModsLoadRowsRewindAndBranch(t *testing.T) {
 	}
 	f.mustContain("lab: Branched session. You're now in the new one (ses-fork).", "/resume ses-1, or `sxh -r ses-1`")
 }
+
+// MOD-104: the attach's mods.list waits for the event stream. The mods'
+// state reaches the TUI only as ephemeral events, which a subscription
+// does not replay, and the attach that loads the mods runs their
+// session.start (which opens a pane) before the stream is subscribed:
+// a list read before the subscription (by the start-up session.open)
+// missed the pane, and no event brought it (ci run 50026709949,
+// TestModsSamplesPane). The list is read once the stream is live, and
+// again after a lost stream comes back; the open does not read it.
+func TestModsListWaitsForTheStream(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	for _, g := range []string{"mods", "mods_render", "mods_client"} {
+		f.m.o.Caps.Features[g] = true
+	}
+	list := paneList()
+	list["loaded"] = true
+	list["panes"] = []any{map[string]any{"plugin": "tool-calls", "id": "tool-calls", "title": "Tool calls"}}
+	f.link.Respond("mods.list", list)
+	f.link.Handle("mods.render", func(params any) (any, error) {
+		b, _ := json.Marshal(params)
+		var p map[string]any
+		_ = json.Unmarshal(b, &p)
+		if v := paneDraw(p); v != nil {
+			return map[string]any{"tree": v, "version": 1}, nil
+		}
+		return map[string]any{"engine": true}, nil
+	})
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	// No stream yet (as at Init, before events.subscribe answered).
+	f.send(daemonlink.ConnMsg{SessionID: "ses-1", State: state.ConnReconnecting})
+	n := len(f.link.CallsTo("mods.list"))
+	f.run(f.m.runAttachHooks(), 0)
+	if got := len(f.link.CallsTo("mods.list")) - n; got != 0 {
+		t.Fatalf("mods.list read %d times before the stream was subscribed", got)
+	}
+	// The stream is subscribed: the list is read, once.
+	f.send(daemonlink.ConnMsg{SessionID: "ses-1", State: state.ConnConnected})
+	if got := len(f.link.CallsTo("mods.list")) - n; got != 1 {
+		t.Fatalf("mods.list read %d times once the stream was subscribed, want 1", got)
+	}
+	f.send(nil)
+	if modsOf(f.m).st.Pane("tool-calls") == nil {
+		t.Fatal("the pane the list names is not known")
+	}
+	// The unasked pane seats once the terminal is 150 wide.
+	f.send(tea.WindowSizeMsg{Width: 150, Height: 40})
+	f.send(nil)
+	if !strings.Contains(f.screen(), "No tool calls yet.") {
+		t.Fatalf("the pane did not seat at 150 columns:\n%s", f.screen())
+	}
+	// The open's start-up reads leave mods.list to the stream.
+	caps := daemonlink.CapabilitiesFrom("0", nil, []string{string(daemonlink.GateMods)})
+	for _, c := range StartupReads(caps, daemonlink.RoleApprover, true) {
+		if c.Method == "mods.list" {
+			t.Fatal("StartupReads lists mods.list: its answer is older than the stream")
+		}
+	}
+}

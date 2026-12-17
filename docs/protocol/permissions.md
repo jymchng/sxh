@@ -391,11 +391,11 @@ it.
 The verdict of such an ask has `source: "working_dirs"` and the reason
 
 ```
-sxh requested permissions to read from /etc/hosts, but you haven't granted it yet. It is outside the working directories (/work/proj, /srv/shared).
+sxh requested permissions to read from /etc/hosts, but you haven't granted it yet.
 ```
 
-(`write to` for a write; for a link: `… /work/proj/notes leads to
-/home/u/secret, which is outside the working directories (…).`). The prompt
+(`write to` for a write; also for a link that leads outside: Claude Code
+2.1.351 adds no second sentence). The prompt
 title is the tool's (`Read file`, `Edit file`, …); a write has `risk:
 "medium"` and no `then_modes`. `grant_options` offers,
 besides `once`, a `session` and a `workspace` grant for the directory

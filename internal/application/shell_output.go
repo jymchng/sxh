@@ -179,14 +179,15 @@ func persistedOutputText(c shellContent) string {
 }
 
 // backgroundText is what Claude Code's Bash tool reports for a command
-// moved to the background, word for word: it names Claude Code's tools
-// (TaskStop, Read), which sxh's tool registry answers to as aliases of
-// TaskStop and Read (builtin.RegisterClaudeCodeAliases).
+// moved to the background, word for word: it names Claude Code's Read
+// tool, which sxh's tool registry answers to as an alias
+// (builtin.RegisterClaudeCodeAliases). Claude Code 2.1.351 (W-15, live
+// in -p and in a terminal) adds no TaskStop sentence.
 func backgroundText(reason, processID, logPath string, timeout time.Duration, soFar string) string {
 	if reason == shellBgUser {
 		return "Command was manually backgrounded by user with ID: " + processID + ". Output is being written to: " + logPath + "."
 	}
-	msg := fmt.Sprintf("Command did not complete within its %ss timeout and was moved to the background (ID: %s). Output is being written to: %s. You will be notified when it completes. It is running now: do not start a second copy while it runs. If it is no longer needed, stop it with TaskStop.",
+	msg := fmt.Sprintf("Command did not complete within its %ss timeout and was moved to the background (ID: %s). Output is being written to: %s. You will be notified when it completes. It is running now: do not start a second copy while it runs.",
 		strconv.FormatFloat(timeout.Seconds(), 'f', -1, 64), processID, logPath)
 	if strings.TrimSpace(soFar) == "" {
 		msg += " No output had been read from it when it was moved. A program that buffers its output, or a pipe into one such as tail, can keep the output file empty until the command finishes."

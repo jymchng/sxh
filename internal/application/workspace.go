@@ -114,7 +114,7 @@ func (m *workspaceModule) Init(s *Services) error {
 		// message; the output style and the language in notices.
 		Sections:            []agent.Section{{Kind: "memory", Build: agent.DynamicSection(m.memorySection)}},
 		ContextBuilders:     []agent.ContextBuilder{s.doneMeansMergedSection},
-		UserContext:         []agent.ContextBuilder{m.instructionsContext, m.gitStatusContext},
+		UserContext:         []agent.ContextBuilder{m.instructionsContext, m.autoMemoryContext, m.gitStatusContext},
 		Notices:             m.notices(),
 		AfterToolCall:       []func(context.Context, *agent.ToolCallInfo, *tools.Result){m.activateOnTouch, m.memoryFileHook},
 		AtToolRoundBoundary: []agent.RoundBoundaryHook{m.recallBoundary},
@@ -1480,22 +1480,52 @@ func (m *workspaceModule) instructionsContext(ctx context.Context, info agent.Tu
 			files = append(files, ccprompt.InstructionFile{Path: f.Path, Kind: instructions.ClaudeKind(f.Scope), Content: f.Content})
 		}
 	}
-	// With memory recall on, Claude Code leaves the index out: the
-	// selector brings the memories that matter.
-	recall := false
-	if sess, err := s.SessionGet(ctx, info.SessionID); err == nil {
-		recall = s.memoryRecallOn(ctx, sess)
-	}
-	if !recall && !s.cfg.Memory.Disabled && info.WorkspacePath != "" && s.autoMemoryEnabled(ctx, info.SessionID, info.WorkspacePath) {
-		for _, idx := range m.storeForSession(ctx, info.SessionID, info.WorkspacePath).Indexes() {
-			files = append(files, ccprompt.InstructionFile{Path: idx.Path, Kind: ccprompt.InstructionsAutoMem, Content: idx.Content})
-		}
-	}
 	claudeMd := ccprompt.Instructions(files)
-	rememberClaudeMd(info.SessionID, claudeMd)                 // the auto mode classifier reads it (automode_claudemd.go)
+	// The auto mode classifier reads the instructions and the memory
+	// index (automode_claudemd.go).
+	remembered := claudeMd
+	if mem := m.autoMemoryText(ctx, info); mem != "" {
+		remembered = strings.TrimPrefix(remembered+"\n\n"+mem, "\n\n")
+	}
+	rememberClaudeMd(info.SessionID, remembered)
 	text := s.modsPromptContext(ctx, info.SessionID, claudeMd) // mods: prompt.context
 	if text != "" {
 		return ccprompt.Reminder(text), nil
+	}
+	return "", nil
+}
+
+// autoMemoryText is the auto-memory block (ccprompt.AutoMemory) of the
+// session's MEMORY.md indexes, "" without one. With memory recall on,
+// Claude Code leaves the index out: the selector brings the memories
+// that matter.
+func (m *workspaceModule) autoMemoryText(ctx context.Context, info agent.TurnInfo) string {
+	s := m.s
+	if s.cfg.Memory.Disabled || info.WorkspacePath == "" {
+		return ""
+	}
+	if sess, err := s.SessionGet(ctx, info.SessionID); err == nil && s.memoryRecallOn(ctx, sess) {
+		return ""
+	}
+	if !s.autoMemoryEnabled(ctx, info.SessionID, info.WorkspacePath) {
+		return ""
+	}
+	var files []ccprompt.InstructionFile
+	for _, idx := range m.storeForSession(ctx, info.SessionID, info.WorkspacePath).Indexes() {
+		files = append(files, ccprompt.InstructionFile{Path: idx.Path, Kind: ccprompt.InstructionsAutoMem, Content: idx.Content})
+	}
+	return ccprompt.AutoMemory(files)
+}
+
+// autoMemoryContext is Claude Code's auto-memory user context (2.1.348
+// and later): the MEMORY.md indexes in their own block after the
+// instructions, not under the instructions preamble (D348-59, W-07).
+func (m *workspaceModule) autoMemoryContext(ctx context.Context, info agent.TurnInfo) (string, error) {
+	if _, err := m.s.repos.Sessions.GetTx(ctx, m.s.db.SQL(), info.SessionID); err != nil {
+		return "", nil
+	}
+	if mem := m.autoMemoryText(ctx, info); mem != "" {
+		return ccprompt.Reminder(mem), nil
 	}
 	return "", nil
 }

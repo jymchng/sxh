@@ -122,7 +122,7 @@ func (m *ProcsModule) Init(s *Services) error {
 	}
 	s.SetShellRunner(procShellRunner{mgr: mgr, autoAfter: autoAfter, defaultTimeout: c.Tools.ShellTimeout.D(), disabled: s.backgroundTasksDisabled})
 	s.RegisterToolProvider(func(ws *workspace.Workspace, info builtin.SessionInfo) ([]tools.Tool, error) {
-		return builtin.ProcessTools(mgr, ws, info, s.taskStopperList()...), nil
+		return builtin.ProcessTools(mgr, ws, info, s.monitorHookList(), s.taskStopperList()...), nil
 	})
 	s.RegisterConfigValidator(ConfigPrintSingleShot, func(_ context.Context, c ConfigCheck) error {
 		switch c.Value {

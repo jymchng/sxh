@@ -57,8 +57,11 @@ next:
 // as339 turns a 2.1.337 capture's beta list into the one 2.1.340 to
 // 2.1.346 send with default flags (parity harness, 2026-12-09; probes
 // 2026-12-13): no inline-tools or advisor-tool, per-turn-control before
-// mid-conversation-tool-changes, and on the first party
-// mid-conversation-system-clear-at between them.
+// mid-conversation-tool-changes, and (2.1.346) on the first party
+// mid-conversation-system-clear-at between them. 2.1.351 sends
+// mid-conversation-system-clear-at to api.anthropic.com only, not to a
+// base URL taken as first party (probe 2026-12-17;
+// TestAnthropicHostBetaOrder), so the wire tests pass firstParty false.
 func as339(betas string, firstParty bool) string {
 	var out []string
 	for _, b := range strings.Split(without(betas, betaInlineTools, "advisor-tool-2026-03-01"), ",") {
@@ -265,7 +268,7 @@ func TestWireShapeMatchesClaudeCode(t *testing.T) {
 	t.Run("first party", func(t *testing.T) {
 		t.Setenv("_CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL", "1")
 		_, want := captureBetas(t, "first-party.txt", 0)
-		want = as339(want, true)
+		want = as339(want, false)
 		if _, betas, _ := wireOf(t, model, mainCall()); betas != want {
 			t.Fatalf("betas\n%s\nwant\n%s", betas, want)
 		}
@@ -507,5 +510,39 @@ func TestNoOwnMetadataToAnthropicHost(t *testing.T) {
 	}
 	if raw == "" || strings.Contains(raw, `"metadata"`) || strings.Contains(raw, "device_id") {
 		t.Fatalf("metadata sent to api.anthropic.com: %s", raw)
+	}
+}
+
+// D348-07: a gateway that refuses a beta header with a 403 naming it:
+// one retry without that beta, as for a 400 (probe of Claude Code
+// 2.1.351, 2026-12-17), and the beta stays off afterwards.
+func TestRefusedBetaWith403IsDropped(t *testing.T) {
+	var mu sync.Mutex
+	var betas []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.ReadAll(r.Body)
+		beta := r.Header.Get("anthropic-beta")
+		mu.Lock()
+		betas = append(betas, beta)
+		mu.Unlock()
+		if strings.Contains(beta, betaThinkingTokenCount) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = io.WriteString(w, `{"type":"error","error":{"type":"invalid_request_error","message":"Unexpected value(s) `+"`"+betaThinkingTokenCount+"`"+` for the `+"`anthropic-beta`"+` header. Please consult our documentation at docs.anthropic.com or try again without the header."}}`)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = io.WriteString(w, okSSE)
+	}))
+	defer srv.Close()
+	a := New(Options{BaseURL: srv.URL, Model: "claude-opus-5-5", Client: srv.Client()})
+	for i := 0; i < 2; i++ {
+		if err := drain(t, a, mainCall()); err != nil {
+			t.Fatalf("request %d: %v", i, err)
+		}
+	}
+	if len(betas) != 3 || !strings.Contains(betas[0], betaThinkingTokenCount) ||
+		strings.Contains(betas[1], betaThinkingTokenCount) || strings.Contains(betas[2], betaThinkingTokenCount) {
+		t.Fatalf("betas: %q", betas)
 	}
 }

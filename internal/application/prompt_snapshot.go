@@ -145,10 +145,8 @@ func (m *promptSnapshotModule) load(sessionID string) (promptRecord, bool) {
 // the session's state, in a fixed order ("" for a section that is not
 // in the prompt now).
 func (m *promptSnapshotModule) stateSections(ctx context.Context, info agent.TurnInfo) []string {
+	// Slot 0 was the auto mode section, a notice since 2026-12-17.
 	builders := []agent.ContextBuilder{nil, m.s.briefContext, nil, nil}
-	if am := m.s.autoMode(); am != nil {
-		builders[0] = am.context
-	}
 	if tr, ok := m.s.Module(TokenReminderModuleName).(*tokenReminderModule); ok {
 		builders[3] = tr.section
 	}

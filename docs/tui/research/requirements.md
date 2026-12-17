@@ -1498,6 +1498,18 @@ Owner instructions OWN-070 (study and PRDs) and OWN-071 (overhaul), decisions D1
 | PERF-HIST-06 | Whole-history consumers page in what they need (whenHistory); linear resume starts at the last compaction as Claude Code's classic renderer. | docs/perf/prd-05.md; owner OWN-074 | sxh-design | applicable | P1 | TUI |
 | PERF-HIST-07 | One decode of results in the SDK. | docs/perf/prd-05.md; owner OWN-074 | sxh-design | applicable | P1 | both |
 | PERF-HIST-08 | Old daemons get today's full attach; a page that ignored before_seq stops paging. | docs/perf/prd-05.md; owner OWN-074 | sxh-design | applicable | P1 | TUI |
+| PERF-BOOT-05 | Configuration steps attach without the snapshot; the snapshot is fetched once per launch. | docs/perf/prd-04.md; owner OWN-075 | sxh-design | applicable | P1 | TUI |
+| PERF-BOOT-06 | Start-up settings reads use the values view (197 KB → 13 KB). | docs/perf/prd-04.md; owner OWN-075 | sxh-design | applicable | P1 | both |
+| PERF-BOOT-10 | session.open: one request composes the launch's steps and concurrent reads (feature session_open); the client keeps each answer for the launch's own call; old daemons use the old chain. | docs/perf/prd-04.md; owner OWN-075 | sxh-design | applicable | P1 | both |
+| PERF-BOOT-12 | Start-up reads run concurrently on the daemon's read lane while the client draws. | docs/perf/prd-04.md; owner OWN-075 | sxh-design | applicable | P1 | both |
+| PERF-BOOT-13 | Only what the first frame needs runs before it; the PR check starts after the first frame. | docs/perf/prd-04.md; owner OWN-075 | sxh-design | applicable | P1 | TUI |
+| PERF-WIRE-15 | The daemon pushes the context level (context.changed, feature context_changed_event, opt-in per subscription, 150 ms after a model call); the TUI stops asking. | docs/perf/prd-02.md; owner OWN-075 | sxh-design | applicable | P1 | both |
+| PERF-WIRE-17 | A turn emits only real change events; no spurious model.list refetch. | docs/perf/prd-02.md; owner OWN-075 | sxh-design | applicable | P1 | both |
+| PERF-GUARD-11 | perf workflow, manual only (owner 2026-12-17), with a trend across runs and a machine factor. | docs/perf/prd-06.md; owner OWN-075 | sxh-design | applicable | P1 | CI |
+| PERF-DMN-18 | Guard on a launch's session.open: statements, session-row reads, write transactions and events. | docs/perf/prd-03.md; owner OWN-076 | sxh-design | applicable | P1 | daemon |
+| PERF-DMN-19 | A sequence number costs one statement. | docs/perf/prd-03.md; owner OWN-076 | sxh-design | applicable | P1 | daemon |
+| PERF-DMN-20 | Active attachments cached in the row cache with their own generation; session.attach returns the row written. | docs/perf/prd-03.md; owner OWN-076 | sxh-design | applicable | P1 | daemon |
+| PERF-DMN-21 | The stale-worktree sweep looks each folder up once and skips folders without .git. | docs/perf/prd-03.md; owner OWN-076 | sxh-design | applicable | P1 | daemon |
 
 ## 2. Where sxh deliberately differs (matrix §3 stances as requirements)
 

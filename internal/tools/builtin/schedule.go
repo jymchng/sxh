@@ -26,6 +26,9 @@ type ScheduleToolOptions struct {
 	// Code's CLAUDE_CODE_DISABLE_CRON): CronCreate is not offered, and
 	// CronList and CronDelete only while the session still has jobs.
 	Disabled func(ctx context.Context, sessionID string) bool
+	// Subagent reports a session that is not a main conversation (a
+	// subagent or a teammate): ScheduleWakeup is refused there.
+	Subagent func(ctx context.Context, sessionID string) bool
 }
 
 // ScheduleTools returns the agent's scheduling tools for one session:
@@ -36,7 +39,7 @@ func ScheduleTools(svc *scheduler.Service, info SessionInfo, opts ScheduleToolOp
 		return nil
 	}
 	b := cronBase{svc: svc, sessionID: info.SessionID, disabled: opts.Disabled}
-	wake := &scheduleWakeup{svc: svc, sessionID: info.SessionID, agents: opts.BackgroundAgents, disabled: opts.Disabled}
+	wake := &scheduleWakeup{svc: svc, sessionID: info.SessionID, agents: opts.BackgroundAgents, disabled: opts.Disabled, subagent: opts.Subagent}
 	if b.off(context.Background(), info.SessionID) {
 		// Claude Code's LO() and _Jo(): no CronCreate; the other two
 		// stay while there is a job to list or remove.
@@ -61,7 +64,12 @@ type scheduleWakeup struct {
 	sessionID string
 	agents    func(ctx context.Context, sessionID string) int
 	disabled  func(ctx context.Context, sessionID string) bool
+	subagent  func(ctx context.Context, sessionID string) bool
 }
+
+// wakeupSubagent is Claude Code's refusal of ScheduleWakeup outside the
+// main conversation (2.1.347 and later, S347-07).
+const wakeupSubagent = "ScheduleWakeup refused: Only the main conversation can schedule a wakeup in this session. Nothing was scheduled. Put the delay and the prompt in your report."
 
 // wakeupOff is Claude Code 2.1.346's result of ScheduleWakeup in a
 // session whose scheduled tasks are off (CLAUDE_CODE_DISABLE_CRON): the
@@ -131,6 +139,9 @@ func (t *scheduleWakeup) Execute(ctx context.Context, input json.RawMessage) (to
 	}
 	if sid == "" {
 		return tools.Result{Output: "ScheduleWakeup needs a session", IsError: true}, nil
+	}
+	if t.subagent != nil && t.subagent(ctx, sid) {
+		return tools.Result{Output: wakeupSubagent, IsError: true, Data: map[string]any{"reason": "not_main_conversation"}}, nil
 	}
 	if a.Stop {
 		cancelled, err := t.svc.CancelWakeups(ctx, sid)

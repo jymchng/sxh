@@ -8,11 +8,13 @@ import (
 // Defaults of the agents area (applied when the field is 0).
 const (
 	// Claude Code 2.1.337: three levels below the main session
-	// (CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH) and 20 running subagents
-	// (CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS); owner decision 2026-12-09,
-	// question 13.
+	// (CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH); owner decision 2026-12-09,
+	// question 13. Running subagents (CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS):
+	// 64 since Claude Code 2.1.349, 32 on a machine with 4 GB of memory
+	// or less (D349-44; DefaultParallel).
 	DefaultAgentsMaxDepth        = 3
-	DefaultAgentsMaxParallel     = 20
+	DefaultAgentsMaxParallel     = 64
+	DefaultAgentsMaxParallelLow  = 32
 	DefaultAgentsMessageQueueCap = 50
 	DefaultAgentsMessageHopLimit = 20
 	DefaultAgentsMessageMaxBytes = 64 << 10
@@ -36,7 +38,7 @@ func (a Agents) Depth() int {
 // Parallel returns the effective limit of running children per tree.
 func (a Agents) Parallel() int {
 	if a.MaxParallel <= 0 {
-		return DefaultAgentsMaxParallel
+		return DefaultParallel()
 	}
 	return a.MaxParallel
 }
@@ -155,4 +157,20 @@ func init() {
 		}
 		return nil
 	})
+}
+
+// lowMemory is Claude Code 2.1.349's threshold for the smaller default
+// of running subagents.
+const lowMemory = 4 << 30
+
+// memoryTotal reads the machine's memory (tests replace it).
+var memoryTotal = systemMemory
+
+// DefaultParallel is the default limit of running subagents: 64, or 32
+// with 4 GB of memory or less (Claude Code 2.1.349, D349-44).
+func DefaultParallel() int {
+	if m := memoryTotal(); m > 0 && m <= lowMemory {
+		return DefaultAgentsMaxParallelLow
+	}
+	return DefaultAgentsMaxParallel
 }
