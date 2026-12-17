@@ -112,6 +112,10 @@ type termState struct {
 // hit testing). Render is otherwise pure; these are plain numbers.
 type screenLayout struct {
 	transH  int // transcript rows from the top of the screen
+	// menuOver is how many of the transcript's last rows the "/" and
+	// "@" menu covers: they cannot be selected, so a copy never holds
+	// lines from behind the menu (Claude Code 2.1.347, D347-41).
+	menuOver int
 	compTop int // first composer row (-1: no composer)
 	compH   int // composer rows drawn
 	compMax int // composer row budget (the composer scrolls beyond it)

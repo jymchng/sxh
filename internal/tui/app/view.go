@@ -305,6 +305,7 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 	if ov := m.comp.SlashMenuView(w); len(ov) > 0 && m.dlg.TopAt(dialogs.Below) == nil {
 		ov = ov[max(0, len(ov)-len(upper)):]
 		upper = append(upper[:len(upper)-len(ov):len(upper)-len(ov)], ov...)
+		m.ti.lay.menuOver = min(max(len(ov)-len(live), 0), len(top))
 	}
 	out := append(upper, bottom...)
 	// Claude Code hides the composer cursor while ↓ has moved the focus
