@@ -6133,10 +6133,10 @@
     "tests": "TestModsInlinePane"
   },
   "MOD-106": {
-    "impl": "internal/tui/mods/store.go Seat/Open/Reseat; internal/tui/app/mods_state.go modsPane (follows the daemon's is_placed and asked)",
+    "impl": "internal/tui/mods/store.go Seat/Open/Reseat; internal/tui/app/mods_state.go modsPane (follows the daemon's is_placed and asked); mods_state.go modsStream (the attach's mods.list is read once the event stream is subscribed, not by the start-up session.open)",
     "notes": "",
     "status": "done",
-    "tests": "TestModsUnaskedPaneWaits, TestModsDockedPane, TestModsSamplesPane"
+    "tests": "TestModsUnaskedPaneWaits, TestModsDockedPane, TestModsSamplesPane, TestModsListWaitsForTheStream"
   },
   "MOD-107": {
     "impl": "internal/tui/app/mods_state.go modNoticeReducer; mods_sites.go mod_notice renderer",
@@ -7150,7 +7150,7 @@
     "impl": "internal/application/sqlguard",
     "notes": "",
     "status": "done",
-    "tests": "internal/application/sqlguard: TestSQLCountGuard"
+    "tests": "internal/application/sqlguard: TestSQLCountGuard; internal/application/sqlguard: TestMonitorHooksBelongToTheirDaemon"
   },
   "PERF-GUARD-03": {
     "impl": "internal/testutil/rpccount",

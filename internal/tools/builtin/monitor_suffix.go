@@ -1,71 +1,44 @@
 package builtin
 
-import (
-	"context"
-	"sync"
-)
+import "context"
 
-// Monitor's description gains text when a session's settings turn a
-// feature on (Claude Code 2.1.337 appends its PushNotification paragraph
-// when push notifications are enabled). Modules register a suffix
-// function; each returns "" when its feature is off for the session.
-var (
-	monitorSuffixMu sync.RWMutex
-	monitorSuffixes []func(sessionID string) string
-)
-
-// RegisterMonitorPromptSuffix adds a function whose text is appended to
-// Monitor's description for a session.
-func RegisterMonitorPromptSuffix(fn func(sessionID string) string) {
-	if fn == nil {
-		return
-	}
-	monitorSuffixMu.Lock()
-	defer monitorSuffixMu.Unlock()
-	monitorSuffixes = append(monitorSuffixes, fn)
+// MonitorHooks are what a daemon's modules add to its Monitor tool. They
+// belong to one daemon (Services), never to the process: a process that
+// runs several daemons one after another (tests) must not call the hooks
+// of a closed one, which would read its sessions outside any session
+// state (PERF-GUARD-02).
+type MonitorHooks struct {
+	// Suffixes add text to Monitor's description for a session when its
+	// settings turn a feature on (Claude Code 2.1.337 appends its
+	// PushNotification paragraph when push notifications are enabled);
+	// each returns "" when its feature is off for the session.
+	Suffixes []func(sessionID string) string
+	// EndsWithCaller report whether a session's monitors end with its
+	// final response: a monitor that a synchronous subagent starts is
+	// stopped at that subagent's final response (Claude Code 2.1.346:
+	// the result's endsWithFinalResponse, and another text).
+	EndsWithCaller []func(ctx context.Context, sessionID string) bool
 }
 
-func monitorPromptSuffix(sessionID string) string {
+func (h MonitorHooks) promptSuffix(sessionID string) string {
 	if sessionID == "" {
 		return ""
 	}
-	monitorSuffixMu.RLock()
-	defer monitorSuffixMu.RUnlock()
 	out := ""
-	for _, fn := range monitorSuffixes {
-		out += fn(sessionID)
+	for _, fn := range h.Suffixes {
+		if fn != nil {
+			out += fn(sessionID)
+		}
 	}
 	return out
 }
 
-// A monitor that a synchronous subagent starts is stopped at that
-// subagent's final response (Claude Code 2.1.346: the result's
-// endsWithFinalResponse, and another text). The agents module registers
-// the check: whether sessionID is a subagent that its caller waits for.
-var (
-	monitorCallerMu     sync.RWMutex
-	monitorCallerChecks []func(ctx context.Context, sessionID string) bool
-)
-
-// RegisterMonitorEndsWithCaller adds a check of whether a session's
-// monitors end with its final response.
-func RegisterMonitorEndsWithCaller(fn func(ctx context.Context, sessionID string) bool) {
-	if fn == nil {
-		return
-	}
-	monitorCallerMu.Lock()
-	defer monitorCallerMu.Unlock()
-	monitorCallerChecks = append(monitorCallerChecks, fn)
-}
-
-func monitorEndsWithCaller(ctx context.Context, sessionID string) bool {
+func (h MonitorHooks) endsWithCaller(ctx context.Context, sessionID string) bool {
 	if sessionID == "" {
 		return false
 	}
-	monitorCallerMu.RLock()
-	defer monitorCallerMu.RUnlock()
-	for _, fn := range monitorCallerChecks {
-		if fn(ctx, sessionID) {
+	for _, fn := range h.EndsWithCaller {
+		if fn != nil && fn(ctx, sessionID) {
 			return true
 		}
 	}
