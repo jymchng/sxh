@@ -141,8 +141,14 @@ func dueSchedules(ctx context.Context, r Runner, n int64) ([]*scheduler.Schedule
 }
 
 // PruneEndedTx deletes ended schedules that ended before cutoff.
+//
+// It is not marked as a write of the cached rows (scheduleWrite): an
+// ended schedule is in no cached value (the due cache, schedNext, covers
+// live schedules only: no end_reason), and the mark changed RowsGen,
+// which keys every session's request preview and context report
+// (PERF-DMN-10), so the scheduler's first tick and its hourly prune
+// made every session build them again for nothing.
 func (ScheduleRepo) PruneEndedTx(ctx context.Context, r Runner, cutoff time.Time) (int, error) {
-	defer scheduleWrite(r)()
 	res, err := r.ExecContext(ctx, `DELETE FROM schedules WHERE end_reason<>'' AND ended_at IS NOT NULL AND ended_at<?`, nano(cutoff))
 	if err != nil {
 		return 0, fmt.Errorf("sqlite: prune schedules: %w", err)
