@@ -1074,6 +1074,10 @@ func (m *Module) pluginInfo(p *plugins.Plugin, st store.PluginState, known bool)
 		Executables: nonNil(r.Executables), Hosts: hosts, UndeclaredHosts: nonNil(r.UndeclaredHosts),
 		Problems:     nonNil(append(append([]string(nil), p.Problems...), r.Errors...)),
 		Dependencies: dependencyList(p),
+		Options:      !plugins.PluginOptionSchema(p).Empty(),
+	}
+	for _, b := range plugins.BundleServers(p) {
+		info.OptionServers = append(info.OptionServers, b.Server)
 	}
 	if known && st.Enabled {
 		info.EnabledDigest = st.Digest

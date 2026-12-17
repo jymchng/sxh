@@ -21,6 +21,7 @@ Methods, events, tools and capability strings of the extensions area
 | `mcp_resources` | `mcp.resources`, `mcp.read_resource` |
 | `plugins` | `plugin.list`, `plugin.enable`, `plugin.disable`, `plugin.validate` |
 | `plugin_uninstall` | `plugin.uninstall` |
+| `plugin_options` | `plugin.options.get`, `plugin.options.set`; `plugin.list` `options` and `option_servers` (see [Plugin options](#plugin-options)) |
 | `extensions_reload` | `extensions.reload` |
 | `plugin_policy` | managed plugin allow-list: `plugin.list` `policy`, status `blocked`, error `plugin_blocked_by_policy` |
 | `plugin_dependencies` | plugin.json `dependencies`: `plugin.install` `dependencies` / `unresolved`, `plugin.list` `dependencies`, `dependency_errors` and status `unsatisfied` (see [Plugin dependencies](#plugin-dependencies)) |
@@ -164,7 +165,7 @@ closes after a switch, as Claude Code does. Unreadable or shadowed files are rep
 | `commands.render`, `extensions.reload`, `mcp.restart`, `mcp.read_resource`, `mcp.task_stop` | observer | controller | `session_id` param |
 | `mcp.approve`, `mcp.set_enabled`, `mcp.authenticate`, `mcp.complete_auth`, `mcp.clear_auth` | observer | approver | `session_id` param |
 | `extensions.preview` | controller | — | `session_id` or `workspace_path` |
-| `plugin.enable`, `plugin.disable`, `plugin.uninstall`, `plugin.validate` | **admin** | — | optional `session_id` (project scope) |
+| `plugin.enable`, `plugin.disable`, `plugin.uninstall`, `plugin.validate`, `plugin.options.get`, `plugin.options.set` | **admin** | — | optional `session_id` (project scope) |
 
 Plugin enablement is an operator decision (a plugin runs code with the
 daemon user's rights), so it needs an **admin connection** rather than a
@@ -1610,6 +1611,59 @@ yourself.`, as Claude Code 2.1.346); the session gets `plugin.state_changed` wit
 `uninstalled: true` and the workspace `extensions.reloaded` (reason
 `plugin_uninstalled`). Errors: `-32602` invalid name or scope, `-32001`
 no such plugin in that scope.
+
+### Plugin options
+
+Feature `plugin_options`, as Claude Code 2.1.351 (captures
+`docs/cc-parity/captures/cc-2.1.351/r2-plugopts/`). A plugin declares
+options in plugin.json `userConfig`, and its MCPB (`.mcpb`, `.dxt`)
+servers in their manifest's `user_config`; each field has `type`
+(`string`, `number`, `boolean`, `directory`, `file`), `title`,
+`description`, `required`, `sensitive`, `multiple`, `default`, `min`,
+`max` and `options`. Saved values: non-sensitive ones in the user
+settings' `pluginConfigs["<id>"].options` (an MCPB server's under
+`.mcpServers["<server>"]`), sensitive ones in the credential store
+(Keychain or secret-service item `sxh-plugin-secrets`, or the
+`pluginSecrets` member of `<sxh dir>/credentials.json`) under `"<id>"`
+and `"<id>/<server>"`. `<id>` is `name@marketplace`, `name@inline` for a
+folder or `--plugin-dir` plugin. Sessions read them when the plugin's MCP
+servers load: `${user_config.KEY}` in a server's command, args, env, url,
+headers or cwd takes the value (a server naming an option without one is
+not started: `Plugin option "KEY" isn't set. Open /plugin manage to
+configure it, or check that the plugin's userConfig schema declares
+"KEY".`), an MCPB server gets its own values. Uninstalling a plugin (last
+scope) or removing its marketplace deletes its options and secrets.
+`plugin.list` marks a plugin with `options: true` when it declares
+userConfig and lists in `option_servers` its MCPB servers with fields.
+
+#### `plugin.options.get {plugin, server?, session_id?}`
+
+`plugin` is an id or a name of `plugin.list`; `server` an MCPB server of
+the plugin ("" = its own options). Result:
+
+```json
+{"plugin": "optp@optm", "name": "optp",
+ "fields": [{"key": "api_token", "type": "string", "title": "API token", "description": "The service token",
+             "required": true, "sensitive": true, "value": "", "saved": true},
+            {"key": "level", "type": "number", "title": "Level", "default": 3, "min": 1, "max": 9, "value": "5", "saved": true}],
+ "missing": []}
+```
+
+`value` is the saved value as text (never a sensitive one); `missing`
+lists the required options without a value or a default.
+
+#### `plugin.options.set {plugin, server?, values, session_id?}`
+
+`values` maps keys to text: a key left out or `null` keeps its saved
+value, `""` clears it; numbers and booleans (`true/false`, `1/0`,
+`yes/no`, `on/off`) are read from the text. The resulting set is checked
+before anything is saved. Result: as `plugin.options.get`, with
+`warning` when the credential store fell back to its file. Errors
+(`-32602`, the sentence in `data`): `This plugin has no option "K".
+Known options: …`, `<Title>: It takes a number between 1 and 9.`,
+`<Title> must be true or false (or 1/0, yes/no, on/off).`, `<Title> must
+be at most 9`, `<Title> is required but not provided`, `Plugin "P" has
+no options.`; `-32001` `Plugin "P" isn't installed in this project`.
 
 ### `plugin.validate {path}`
 
