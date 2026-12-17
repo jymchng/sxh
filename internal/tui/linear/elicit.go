@@ -36,6 +36,9 @@ type elicitPayload struct {
 	Mode   string          `json:"mode"`
 	URL    string          `json:"url"`
 	Schema json.RawMessage `json:"requested_schema"`
+	// Purpose "sign_in": sxh's sign-in prompt at a tool call (Claude
+	// Code 2.1.349, D349-03).
+	Purpose string `json:"purpose"`
 }
 
 // field is one property of the requested form.
@@ -215,6 +218,16 @@ func (f *field) show(v any) string {
 
 func (p *Printer) printElicitation() {
 	e := p.ask.elicit
+	if e.p.Purpose == "sign_in" {
+		// Claude Code 2.1.351's words; this mode prints the page, with
+		// its sentence for a page that does not open by itself.
+		p.line("MCP input:", "Sign in to \""+term.Sanitize(e.p.Server, term.Inline)+"\"")
+		p.line("", "  "+term.Sanitize(e.p.Msg, term.Inline))
+		p.line("", "  If it doesn't open, use this link to the server's sign-in page: "+term.Sanitize(e.p.URL, term.Inline))
+		p.menu([]string{"Accept (I am opening it)", "Decline"})
+		p.line("", "Type 1-2 and Enter.")
+		return
+	}
 	p.line("MCP input:", "MCP server \""+term.Sanitize(e.p.Server, term.Inline)+"\" requests your input")
 	for _, l := range strings.Split(strings.TrimSpace(term.Sanitize(e.p.Msg, term.Prose)), "\n") {
 		if l != "" {

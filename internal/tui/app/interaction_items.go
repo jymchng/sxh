@@ -58,10 +58,15 @@ func renderElicitationItem(it *state.Item, c transcript.RenderCtx) []string {
 	}
 	th, g := c.O.Theme, c.O.Glyphs
 	var p struct {
-		Server string `json:"server"`
+		Server  string `json:"server"`
+		Purpose string `json:"purpose"`
 	}
 	_ = json.Unmarshal(in.Payload, &p)
 	title := "MCP server “" + p.Server + "” requested input"
+	if p.Purpose == "sign_in" {
+		// The sign-in prompt at a tool call (D349-03): its title.
+		title = `Sign in to "` + p.Server + `"`
+	}
 	out := []string{th.Render(theme.Subtle, g.Bullet) + " " + th.Render(theme.TextStrong, term.Truncate(term.Sanitize(title, term.Inline), max(c.W-2, 1)))}
 	var ans struct {
 		Action  string                     `json:"action"`

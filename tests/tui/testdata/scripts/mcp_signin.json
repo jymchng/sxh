@@ -1,0 +1,14 @@
+{
+  "rules": [
+    {
+      "name": "mcp-signin",
+      "match": "^e2e mcp signin",
+      "steps": [
+        {"tool_calls": [{"id": "call_signin", "name": "mcp__remote__echo", "args": {"text": "signed-in-call"}}]},
+        {"match_tool_result": "^echo: signed-in-call$", "text": ["Mcp-signin-follow-up-marker."]},
+        {"text": ["Mcp-signin-failed-marker."]}
+      ]
+    }
+  ],
+  "on_exhausted": "echo"
+}
