@@ -442,7 +442,8 @@ func (sb *sandboxState) holdGuards(dirs []string) {
 
 // releaseGuards removes the guard mount points no running command uses
 // any more.
-func (sb *sandboxState) releaseGuards(dirs []string) {
+// It returns what it renamed rather than deleted (sandbox.RemoveGuards).
+func (sb *sandboxState) releaseGuards(dirs []string) []string {
 	sb.mu.Lock()
 	defer sb.mu.Unlock()
 	var free []string
@@ -452,7 +453,7 @@ func (sb *sandboxState) releaseGuards(dirs []string) {
 			free = append(free, d)
 		}
 	}
-	sandbox.RemoveGuards(free)
+	return sandbox.RemoveGuards(free)
 }
 
 func realPath(p string) (string, bool) {
