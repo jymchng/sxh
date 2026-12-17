@@ -314,7 +314,7 @@ func TestSelectionText(t *testing.T) {
 		t.Fatalf("double click selects a word: %q", got)
 	}
 	m.SelectLine(p)
-	if got := m.SelectedText(); got != "● answer 2 line one" {
+	if got := m.SelectedText(); got != "answer 2 line one" {
 		t.Fatalf("triple click selects the row: %q", got)
 	}
 	m.ClearSelection()
