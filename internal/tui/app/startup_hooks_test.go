@@ -11,6 +11,7 @@ import (
 // the next frame starts it once.
 func TestPRCheckWaitsForTheFirstFrame(t *testing.T) {
 	f := newFixture(t, daemonlink.RoleApprover)
+	_ = f.m.runAttachHooks() // Init
 	st := footLinks(f.m)
 	if !st.prDue || st.prBusy || !st.prAt.IsZero() {
 		t.Fatalf("after the attach: due %v busy %v at %v, want due and not started", st.prDue, st.prBusy, st.prAt)
