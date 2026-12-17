@@ -23,9 +23,9 @@ const Findings = "\n## Findings that need the owner or a decision\n\n" +
 	"   the safe one. Owner decision 2026-12-10, recorded in\n" +
 	"   differences-from-cc.md (known entries `b-claude-code-beta-api`,\n" +
 	"   `a-identity-headers`, `b-billing`). New in 2.1.351: to that host only,\n" +
-	"   Claude Code also sends `cyber-verification-status-2026-10-26`. sxh\n" +
-	"   does not; whether it should (it names a verification state of the\n" +
-	"   Anthropic account) is an owner question.\n" +
+	"   Claude Code also sends `cyber-verification-status-2026-10-26`; sxh\n" +
+	"   sends it too, in the same place of the list (owner decision\n" +
+	"   2026-12-17).\n" +
 	"2. **What Claude Code sends to Anthropic besides the model API.** Even\n" +
 	"   with `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` and only an API key,\n" +
 	"   Claude Code calls `api.anthropic.com/api/claude_code/settings` and\n" +
@@ -44,10 +44,10 @@ const Findings = "\n## Findings that need the owner or a decision\n\n" +
 	"   (internal/trust), and sxh-daemon's start waits longer while its\n" +
 	"   process is alive (internal/tui/daemonlink/autostart.go).\n" +
 	"4. **New in Claude Code 2.1.351, not followed yet** (class a, known\n" +
-	"   entries): the title request is sent twice in every interactive run\n" +
-	"   (`a-title-twice`); a new deferred tool, McpTaskCheck (MCP tasks,\n" +
-	"   `a-attribution`); the Bash paragraph of the auto-mode reminder\n" +
-	"   (`a-auto-mode-reminder`).\n" +
+	"   entries): a new deferred tool, McpTaskCheck (MCP tasks,\n" +
+	"   `a-attribution`). Followed since (owner decisions 2026-12-17): the\n" +
+	"   title request sent a second time after the turn, and Claude Code's\n" +
+	"   auto-mode notice in place of sxh's own section.\n" +
 	"5. **Claude Code facts the harness measured** (for the remaining\n" +
 	"   waves): default effort `medium` for the 5.5 models and `high` for\n" +
 	"   claude-sonnet-4-6 (max_tokens 32000); thinking `adaptive` always,\n" +

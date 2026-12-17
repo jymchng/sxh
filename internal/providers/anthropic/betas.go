@@ -30,8 +30,12 @@ import (
 // call). An interactive call without a thinking
 // display (the one-prompt helpers: title, namer, summary) sends
 // redact-thinking-2026-02-12 after interleaved-thinking. The first-party
-// API adds prompt-caching-scope, thinking-binding-controls,
-// cache-diagnosis and mid-conversation-system-clear-at. With CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS only
+// API adds prompt-caching-scope, thinking-binding-controls and
+// cache-diagnosis (last of all); Anthropic's own host also gets
+// mid-conversation-system-clear-at and
+// cyber-verification-status-2026-10-26 after advanced-tool-use (2.1.351,
+// parity harness plain/api*; the cyber beta by owner decision
+// 2026-12-17, docs/differences-from-cc.md). With CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS only
 // claude-code, interleaved-thinking and effort are left.
 //
 // A compaction (summary) request adds fallback-credit-2026-06-01 before
@@ -67,6 +71,8 @@ const (
 	betaThinkingDisplayUpdates  = "thinking-display-updates-2026-08-18"
 	betaThinkingBindingControls = "thinking-binding-controls-2026-08-01"
 	betaFallbackCredit          = "fallback-credit-2026-06-01"
+	// betaCyberVerification goes to api.anthropic.com only (2.1.351).
+	betaCyberVerification = "cyber-verification-status-2026-10-26"
 	// betaAFKMode goes with the safeguards body field (auto mode).
 	betaAFKMode = "afk-mode-2026-01-31"
 )
@@ -208,9 +214,6 @@ func requestBetas(req providers.Request, f wireFacts) (head, tail []string) {
 			if f.perTurn {
 				head = append(head, betaPerTurnControl)
 			}
-			if f.firstParty {
-				head = append(head, betaMidConvSystemClear)
-			}
 			head = append(head, betaMidConvToolChanges)
 			if f.inlineTools {
 				head = append(head, betaInlineTools)
@@ -219,6 +222,18 @@ func requestBetas(req providers.Request, f wireFacts) (head, tail []string) {
 		head = append(head, betaThinkingTokenCount)
 		if f.toolSearch {
 			head = append(head, betaAdvancedToolUse)
+		}
+		// Anthropic's own API host only (2.1.351, parity harness
+		// plain/api*, 2026-12-17: not on a base URL taken as first party
+		// with _CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL):
+		// mid-conversation-system-clear-at and the cyber verification
+		// beta, after advanced-tool-use and before effort.
+		if f.anthropicHost && f.firstParty && f.midConversation {
+			head = append(head, betaMidConvSystemClear)
+		}
+		if f.anthropicHost {
+			// Owner decision 2026-12-17: sent as Claude Code sends it.
+			head = append(head, betaCyberVerification)
 		}
 	}
 	if f.effort {
@@ -277,6 +292,7 @@ var healableBetas = []string{
 	betaMidConvToolChanges, betaInlineTools, betaPerTurnControl, betaMidConvSystemClear,
 	betaThinkingTokenCount, betaEffort, betaDangerousToolUse,
 	betaThinkingDisplayUpdates, betaThinkingBindingControls, betaFallbackCredit, betaAFKMode,
+	betaCyberVerification,
 }
 
 // envSet reports a variable set to any non-empty value.

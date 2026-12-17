@@ -594,7 +594,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 			head = slices.DeleteFunc(head, func(b string) bool { return b == betaThinkingTokenCount })
 		}
 		names := append(head, cacheBetas(req.Cache, f)...)
-		names = append(append(names, req.Betas...), tail...)
+		names = append(append(append(names, req.Betas...), tail...), lastBetas(f)...)
 		resp, err := providers.SendWithKey(ctx, hopts, a.key, apiKey, func(apiKey string) (*http.Request, error) {
 			httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+messagesPath, bytes.NewReader(payload))
 			if err != nil {

@@ -2,6 +2,7 @@ package anthropic
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/sxh-io/sxh/internal/providers"
@@ -44,5 +45,40 @@ func TestCompactionFallbackCredit(t *testing.T) {
 	f.anthropicHost = true
 	if _, tail := requestBetas(providers.Request{Compaction: true}, f); slices.Contains(tail, betaFallbackCredit) {
 		t.Errorf("fallback-credit sent to api.anthropic.com: %v", tail)
+	}
+}
+
+// Claude Code 2.1.351's beta list to api.anthropic.com (parity harness
+// plain/api.json and plain/api.stream-json, 2026-12-17), less
+// claude-code-20250219 (owner decision 2026-12-10): the cyber
+// verification beta (owner decision 2026-12-17) and
+// mid-conversation-system-clear-at after advanced-tool-use, and
+// cache-diagnosis last, after thinking-display-updates. A base URL
+// taken as first party gets neither of the two host-only betas.
+func TestAnthropicHostBetaOrder(t *testing.T) {
+	f := wireFacts{
+		model: "claude-opus-5-5", experimental: true, firstParty: true, anthropicHost: true, scopeBeta: true,
+		interleaved: true, contextManagement: true, midConversation: true, perTurn: true, toolSearch: true, effort: true,
+	}
+	names := func(f wireFacts) string {
+		head, tail := requestBetas(providers.Request{}, f)
+		all := append(append(head, cacheBetas(providers.PromptCache{}, f)...), tail...)
+		return strings.Join(append(all, lastBetas(f)...), ",")
+	}
+	cc := "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,prompt-caching-scope-2026-01-05,per-turn-control-2026-07-01,mid-conversation-tool-changes-2026-07-01,thinking-token-count-2026-05-13,advanced-tool-use-2025-11-20,mid-conversation-system-clear-at-2026-08-21,cyber-verification-status-2026-10-26,effort-2025-11-24,thinking-binding-controls-2026-08-01,cache-diagnosis-2026-04-07"
+	if got, want := names(f), without(cc, betaClaudeCode); got != want {
+		t.Errorf("api.anthropic.com -p json:\n got %s\nwant %s", got, want)
+	}
+	ccStream := "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,prompt-caching-scope-2026-01-05,per-turn-control-2026-07-01,mid-conversation-tool-changes-2026-07-01,thinking-token-count-2026-05-13,advanced-tool-use-2025-11-20,mid-conversation-system-clear-at-2026-08-21,cyber-verification-status-2026-10-26,effort-2025-11-24,thinking-binding-controls-2026-08-01,thinking-display-updates-2026-08-18,cache-diagnosis-2026-04-07"
+	f.updates = true
+	if got, want := names(f), without(ccStream, betaClaudeCode); got != want {
+		t.Errorf("api.anthropic.com stream-json:\n got %s\nwant %s", got, want)
+	}
+	// _CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL on a local stub (probe of
+	// 2.1.351, 2026-12-17).
+	f.updates, f.anthropicHost = false, false
+	probe := "claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,prompt-caching-scope-2026-01-05,per-turn-control-2026-07-01,mid-conversation-tool-changes-2026-07-01,thinking-token-count-2026-05-13,advanced-tool-use-2025-11-20,effort-2025-11-24,thinking-binding-controls-2026-08-01,cache-diagnosis-2026-04-07"
+	if got := names(f); got != probe {
+		t.Errorf("assumed first party:\n got %s\nwant %s", got, probe)
 	}
 }

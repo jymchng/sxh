@@ -236,7 +236,8 @@ func applyPromptCache(body *anthropicRequest, req providers.Request, marked [][2
 
 // cacheBetas lists the betas of the cache, in Claude Code's order
 // after the effort beta: extended-cache-ttl for one-hour breakpoints,
-// then the first-party thinking-binding-controls and cache-diagnosis
+// then the first-party thinking-binding-controls (cache-diagnosis comes
+// last: lastBetas)
 // (prompt-caching-scope sits earlier in the list: requestBetas).
 func cacheBetas(cache providers.PromptCache, f wireFacts) []string {
 	var out []string
@@ -244,7 +245,17 @@ func cacheBetas(cache providers.PromptCache, f wireFacts) []string {
 		out = append(out, providers.BetaExtendedCacheTTL)
 	}
 	if f.firstParty {
-		out = append(out, betaThinkingBindingControls, betaCacheDiagnosis)
+		out = append(out, betaThinkingBindingControls)
 	}
 	return out
+}
+
+// lastBetas is what Claude Code 2.1.351 lists after everything else:
+// cache-diagnosis on the first party, after thinking-display-updates
+// (parity harness plain/api.stream-json, 2026-12-17).
+func lastBetas(f wireFacts) []string {
+	if f.firstParty {
+		return []string{betaCacheDiagnosis}
+	}
+	return nil
 }

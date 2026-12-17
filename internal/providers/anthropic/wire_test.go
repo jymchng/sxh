@@ -57,8 +57,11 @@ next:
 // as339 turns a 2.1.337 capture's beta list into the one 2.1.340 to
 // 2.1.346 send with default flags (parity harness, 2026-12-09; probes
 // 2026-12-13): no inline-tools or advisor-tool, per-turn-control before
-// mid-conversation-tool-changes, and on the first party
-// mid-conversation-system-clear-at between them.
+// mid-conversation-tool-changes, and (2.1.346) on the first party
+// mid-conversation-system-clear-at between them. 2.1.351 sends
+// mid-conversation-system-clear-at to api.anthropic.com only, not to a
+// base URL taken as first party (probe 2026-12-17;
+// TestAnthropicHostBetaOrder), so the wire tests pass firstParty false.
 func as339(betas string, firstParty bool) string {
 	var out []string
 	for _, b := range strings.Split(without(betas, betaInlineTools, "advisor-tool-2026-03-01"), ",") {
@@ -265,7 +268,7 @@ func TestWireShapeMatchesClaudeCode(t *testing.T) {
 	t.Run("first party", func(t *testing.T) {
 		t.Setenv("_CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL", "1")
 		_, want := captureBetas(t, "first-party.txt", 0)
-		want = as339(want, true)
+		want = as339(want, false)
 		if _, betas, _ := wireOf(t, model, mainCall()); betas != want {
 			t.Fatalf("betas\n%s\nwant\n%s", betas, want)
 		}
