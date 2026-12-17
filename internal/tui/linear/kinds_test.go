@@ -84,7 +84,7 @@ func TestLinearLabelsEveryKind(t *testing.T) {
 	l.want(l.flush(),
 		"you: go",
 		"thinking: Planning the change",
-		"assistant: Results:",
+		"claude: Results:",
 		"  Name: a.go. Size: 10.",
 		"  Name: b.go. Size: 20.",
 		"  Done.",

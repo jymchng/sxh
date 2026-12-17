@@ -27,7 +27,7 @@ func (p *Printer) item(s *state.Session, it *state.Item) {
 		p.line("you:", it.Text())
 	case state.ItemAssistant:
 		if t := strings.TrimSpace(it.Text()); t != "" {
-			p.block("assistant:", plainMarkdown(t))
+			p.block("claude:", plainMarkdown(t))
 		}
 	case state.ItemReasoning:
 		if t := strings.TrimSpace(it.ReasoningText()); t != "" {

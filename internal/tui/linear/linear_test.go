@@ -57,7 +57,7 @@ func TestLinearTranscriptIsAppendOnly(t *testing.T) {
 		"Type 1-2 and Enter (y or n also work). To add a note, type 1 or 2, then Tab.",
 		"status: running",
 		"result: a (+2 lines)",
-		"assistant: three files",
+		"claude: three files",
 		"status: done in 41s\a",
 		"",
 	}, "\n")

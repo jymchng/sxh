@@ -142,7 +142,7 @@ func TestLinearPipe(t *testing.T) {
 		"Permission Required: Bash(ls | wc -l)\n  1. Yes\n  2. Yes, and don't ask again for this command this session\n  3. No\n",
 		"result: 42\n",
 		"  1. Yes\n  2. No\n  3. Type something else\n",
-		"assistant: There are 42 files.\n",
+		"claude: There are 42 files.\n",
 		"status: done in 41s\a\n",
 	} {
 		if !strings.Contains(got, want) {
