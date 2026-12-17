@@ -620,6 +620,7 @@ func (m *Module) Fork(ctx context.Context, opts ForkOptions) (*ForkResult, error
 		return nil, err
 	}
 	m.svc.Events().Wake()
+	m.copySubagentsForFork(ctx, src.ID, fork.ID, turnMap) // D348-32
 	got, err := m.svc.SessionGet(ctx, fork.ID)
 	if err != nil {
 		return nil, err
