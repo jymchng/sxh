@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/sxh-io/sxh/internal/agents"
+	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/outputstyles"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
@@ -164,6 +165,61 @@ type CompactionHooks interface {
 	RunPreCompact(ctx context.Context, sessionID, turnID, trigger, instructions string) (newInstructions string, blocked bool, reason string)
 	// RunPostCompact runs after the compaction item was stored.
 	RunPostCompact(ctx context.Context, sessionID, turnID, trigger, summary string)
+}
+
+// CompactCore is the engine's compaction beneath the session.compact
+// hooks: it summarizes items with the instructions and returns the
+// summary as the model reads it.
+type CompactCore func(ctx context.Context, items []conversation.Item, instructions string) (summary string, err error)
+
+// CompactMessage is one message of the transcript a session.compact hook
+// handed up (SessionCompacted.messages): the compaction's summary, the
+// engine's own message kept whole (the items it is made of), or a
+// message the hook built from its role, text and tool blocks.
+type CompactMessage struct {
+	Summary     bool                `json:"summary,omitempty"`
+	Items       []string            `json:"items,omitempty"`
+	Role        string              `json:"role,omitempty"`
+	Text        string              `json:"text,omitempty"`
+	ToolUses    []CompactToolUse    `json:"tool_uses,omitempty"`
+	ToolResults []CompactToolResult `json:"tool_results,omitempty"`
+}
+
+// CompactToolUse is a tool_use block of a message a hook built.
+type CompactToolUse struct {
+	ID    string          `json:"id"`
+	Name  string          `json:"name"`
+	Input json.RawMessage `json:"input,omitempty"`
+}
+
+// CompactToolResult is a tool_result block of a message a hook built.
+type CompactToolResult struct {
+	ToolUseID string `json:"tool_use_id"`
+	Text      string `json:"text"`
+	IsError   bool   `json:"is_error,omitempty"`
+}
+
+// CompactOutcome is what the compaction hooks decided.
+type CompactOutcome struct {
+	// Skip, when set, vetoes the compaction (the notice's reason).
+	Skip string
+	// Instructions are the summary instructions core ran with.
+	Instructions string
+	// CoreRan: core summarized (its summary and usage are the
+	// compaction's).
+	CoreRan bool
+	// Replaced: a hook handed up the transcript in core's place;
+	// Messages is what the compacted range becomes.
+	Replaced bool
+	Messages []CompactMessage
+}
+
+// CompactRewriter runs a compaction through the session.compact hooks
+// (Claude Code's contract, d.ts SessionCompactResult): core runs where
+// the hooks call next(e) (the PreCompact hooks, then the summary), and a
+// hook may skip the compaction or hand up what the transcript becomes.
+type CompactRewriter interface {
+	RunCompact(ctx context.Context, sessionID, turnID, trigger, instructions string, items []conversation.Item, core CompactCore) (CompactOutcome, error)
 }
 
 // CompactionHooks returns the registered compaction hooks (nil when no
