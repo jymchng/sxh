@@ -44,6 +44,7 @@ var contextDescriptions = map[keymap.Context]string{
 	keymap.Help:            "When the help overlay is open",
 	keymap.MessageSelector: "When the message selector (rewind) is open",
 	keymap.DiffPanel:       "When the diff sidebar panel is open",
+	keymap.AfterCard:       "While the card above the prompt asks about a blocked call or host",
 	keymap.Attachments:     "When navigating image attachments in a select dialog",
 	keymap.Selection:       "While the keyboard cursor is shown (Shift+Left at an empty prompt)",
 	"permissions":          "When the permission rules dialog (/permissions) is open",

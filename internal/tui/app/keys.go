@@ -33,6 +33,9 @@ func (m *Model) stack() []keymap.Context {
 	if m.kcursorOn() {
 		out = append(out, keymap.Selection) // kcursor.go
 	}
+	if m.afterCardOn() {
+		out = append(out, keymap.AfterCard) // aftercard.go
+	}
 	for _, c := range m.comp.Contexts() {
 		out = append(out, keymap.Context(c))
 	}

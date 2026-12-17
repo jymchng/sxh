@@ -72,6 +72,11 @@ const (
 	// Selection: the keyboard cursor of the fullscreen view (Claude Code
 	// 2.1.348: Shift+Left at an empty prompt).
 	Selection Context = "selection"
+	// AfterCard: the card above the prompt after a turn that ended
+	// without a call auto mode blocked or a host the sandbox refused
+	// (Claude Code 2.1.347/2.1.349: Ctrl+X O, Ctrl+X Y). The context and
+	// action names are sxh's: Claude Code's are not in its string table.
+	AfterCard Context = "afterCard"
 )
 
 // Action is a "<namespace>:<action>" name, or "command:<name>" to run a
@@ -119,6 +124,8 @@ const (
 
 	// The keyboard cursor (Selection context, Claude Code 2.1.348).
 	SelectionOpenLink        Action = "selection:openLink"        // ctrl+]
+	AfterCardAllowOnce       Action = "afterCard:allowOnce"       // ctrl+x o (once; a host: for the session)
+	AfterCardAllowAlways     Action = "afterCard:allowAlways"     // ctrl+x y (a rule in the project's local settings)
 	SelectionClear           Action = "selection:clear"           // backspace, esc
 	SelectionExtendLeft      Action = "selection:extendLeft"      // shift+left
 	SelectionExtendRight     Action = "selection:extendRight"     // shift+right

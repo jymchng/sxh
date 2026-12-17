@@ -187,6 +187,7 @@ type Model struct {
 	// autoToasts counts the auto mode notifications that fold
 	// (cmd_automode.go).
 	autoToasts *autoToasts
+	afterCard  *afterCardState // aftercard.go
 	comp       *composer.Model
 	dlg        dialogs.Stack
 	toasts     statusline.Toasts

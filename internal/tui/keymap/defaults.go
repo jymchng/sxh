@@ -32,6 +32,7 @@ var defaultContexts = []struct{ ctx, parent Context }{
 	{DiffPanel, Global},
 	{Attachments, Global},
 	{Selection, Global},
+	{AfterCard, Global},
 }
 
 // defaultBinding is one row of the default table: an action, its default
@@ -200,6 +201,8 @@ var defaultBindings = []defaultBinding{
 	// The keyboard cursor (Claude Code 2.1.348; live 2.1.351, captures
 	// cc-2.1.351/tui/sel-*): Shift+Left at an empty prompt starts it,
 	// arrows move it, Shift+arrows select from it.
+	{ctx: AfterCard, action: AfterCardAllowOnce, keys: []string{"ctrl+x o"}, desc: "Allow what the card asks about once (a host: for this session)"},
+	{ctx: AfterCard, action: AfterCardAllowAlways, keys: []string{"ctrl+x y"}, desc: "Always allow what the card asks about in this project"},
 	{ctx: Selection, action: SelectionOpenLink, keys: []string{"ctrl+]"}, desc: "Open the link at the cursor",
 		help: "to open the link at the cursor", order: 150},
 	{ctx: Selection, action: SelectionClear, keys: []string{"backspace", "esc"}, desc: "Leave the keyboard cursor"},
