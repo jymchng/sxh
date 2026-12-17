@@ -41,7 +41,10 @@ and the guard's counts are exact.
 | PERF-BOOT-02 | same, client CPU / daemon CPU (p50) | — | 403 ms / 370 ms | 337 ms / 210 ms | — |
 | PERF-BOOT-02 | `sxh` → prompt, warm daemon, tmux | ≤ 0.5 s | 1088–5279 ms, p50 1742 (load 36) | 791–1909 ms, p50 1006 (load 33) | no (load; tmux adds its start) |
 | PERF-BOOT-04 | `sxh` → prompt, autostart, pty | ≤ 1.0 s | 1280–4100 ms, p50 2914 (load 6) | 1483–3879 ms, p50 2082 (load 7) | no (daemon start, see below) |
-RESUME_ROWS
+| PERF-BOOT-02 | same, pty, low load (10 runs) | ≤ 0.5 s | 695–1300 ms, p50 880 (load 2.3); client CPU p50 283 ms | 680–909 ms, p50 782 (load 1.6); client CPU p50 366 ms | no (daemon steps, see below) |
+| PRD §3 | `sxh --resume` 5,000 items → prompt, pty, warm (8 runs) | ≤ 0.6 s | 570–2782 ms, p50 903 (load 3.6) | 248–584 ms, p50 **397** (load 2.8) | yes |
+| PRD §3 | `sxh --resume` 1,000 items → prompt, pty, warm (8 runs) | — | 336–508 ms, p50 472 (load 3.3) | 368–884 ms, p50 498 (load 2.7) | same within noise |
+| PERF-BOOT-10 | `--resume` 5,000 items: requests until 2 s after start (proxy) | — | 43 requests, 1,106 KB answers | 14 requests (3 before the first frame), 534 KB | yes |
 
 ## What was done
 
@@ -137,6 +140,15 @@ a start-up call.
   and bwrap probes) and the client's Go init, where chroma's lexer
   registry takes 98–218 ms under load (`GODEBUG=inittrace=1`).
   PERF-BOOT-09 (lazy lexers) was left out by the owner (2026-12-16).
+- **Warm `sxh` → prompt ≤ 0.5 s at low load**: the client now waits for
+  one round trip, but the second `session.open`'s steps take 250–400 ms
+  inside the daemon. Timed one by one (Python client, load 2):
+  `session.create` 15–193 ms, `session.env.set` 23–195 ms,
+  `session.code_mode` 3–97 ms, `session.snapshot` 7–80 ms,
+  `settings.get` 11–78 ms. These are durable writes and per-request
+  work in `internal/application`, which this stream does not own (O-DMN-1
+  keeps the writes immediate); the client's share is its Go init
+  (chroma, below) and one round trip.
 - **tmux wall ≥ 0.5 s**: at load 33 the tmux server's own start and the
   5 ms capture poll are in the figure; the pty measurement of the same
   binaries is the client's real time.
