@@ -1,8 +1,10 @@
 package mcp
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -277,5 +279,35 @@ func TestRemoteRequestTimeout(t *testing.T) {
 	_, err := Dial(ctxT(t), cfg, "", ClientInfo{Name: "sxh-test"}, hs.Client(), nil)
 	if err == nil || !strings.Contains(err.Error(), "request timed out after 150ms") || time.Since(start) > 5*time.Second {
 		t.Fatalf("Dial = %v after %s", err, time.Since(start))
+	}
+}
+
+// TestInitializedRefusedKeepsTools (D348-38): a server that answers the
+// notifications/initialized POST with an error status still serves its
+// tools (Claude Code 2.1.348: connectors no longer end up with no tools).
+func TestInitializedRefusedKeepsTools(t *testing.T) {
+	srv := mcptest.NewServer()
+	inner := srv.HTTPHandler()
+	hs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			b, _ := io.ReadAll(r.Body)
+			if strings.Contains(string(b), `"notifications/initialized"`) {
+				http.Error(w, `{"error":"unexpected notification"}`, http.StatusBadRequest)
+				return
+			}
+			r.Body = io.NopCloser(bytes.NewReader(b))
+		}
+		inner.ServeHTTP(w, r)
+	}))
+	defer hs.Close()
+	cfg := ServerConfig{Name: "strict", MCPServer: config.MCPServer{Type: "http", URL: hs.URL + "/mcp"}}
+	c, err := Dial(ctxT(t), cfg, "", ClientInfo{Name: "sxh-test"}, hs.Client(), nil)
+	if err != nil {
+		t.Fatalf("Dial = %v", err)
+	}
+	defer c.Close()
+	tools, err := c.ListTools(ctxT(t))
+	if err != nil || len(tools) == 0 {
+		t.Fatalf("tools = %v, %v", tools, err)
 	}
 }

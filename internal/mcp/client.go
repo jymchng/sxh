@@ -647,7 +647,13 @@ func (c *Client) initialize(ctx context.Context, self ClientInfo) error {
 	// request, so it is sent synchronously.
 	b, _ := json.Marshal(rpcMessage{JSONRPC: "2.0", Method: "notifications/initialized"})
 	if err := c.t.send(ctx, b); err != nil {
-		return fmt.Errorf("mcp: send initialized: %w", err)
+		// Claude Code 2.1.348 (D348-38): a server that answers the
+		// notification with an error status still serves its tools; only
+		// a lost connection or a sign-in failure ends the setup.
+		var hs *httpStatusError
+		if !errors.As(err, &hs) || hs.Status == 401 || hs.Status == 403 {
+			return fmt.Errorf("mcp: send initialized: %w", err)
+		}
 	}
 	return nil
 }
