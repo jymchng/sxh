@@ -323,6 +323,13 @@ func UserNamed(ctx context.Context, named bool) context.Context {
 // CreateSession creates a session. The daemon requires a name; an empty
 // one becomes DefaultSessionName(workspace).
 func (l *Client) CreateSession(ctx context.Context, name, workspace, idemKey string) (state.SessionInfo, error) {
+	var s state.SessionInfo
+	err := l.do(ctx, "session.create", l.createParams(ctx, name, workspace, idemKey), &s)
+	return s, err
+}
+
+// createParams are the params of CreateSession's session.create.
+func (l *Client) createParams(ctx context.Context, name, workspace, idemKey string) map[string]any {
 	userNamed := name != "" && ctx.Value(userNamedKey{}) != nil
 	if name == "" {
 		name = DefaultSessionName(workspace, time.Now())
@@ -342,9 +349,7 @@ func (l *Client) CreateSession(ctx context.Context, name, workspace, idemKey str
 		params["interactive"] = true
 	}
 	l.mu.Unlock()
-	var s state.SessionInfo
-	err := l.do(ctx, "session.create", params, &s)
-	return s, err
+	return params
 }
 
 // SetInteractive marks the client as one a person sits at: sessions it
@@ -380,12 +385,7 @@ func (l *Client) attach(ctx context.Context, sessionID string, role Role) error 
 // session socket the daemon offered, if any.
 func (l *Client) attachOn(ctx context.Context, c *client.Client, sessionID string, role Role) (client.SessionSocket, error) {
 	var out map[string]any
-	// Compact delta frames (PERF-WIRE-14): the SDK turns them back into
-	// the events they stand for; an older daemon ignores the request.
-	params := map[string]any{"session_id": sessionID, "client_id": l.opts.ClientID, "role": string(role), "accept": client.AcceptCompactDelta}
-	if load, _ := ctx.Value(loadModsKey{}).(bool); load {
-		params["load_mods"] = true
-	}
+	params := l.attachParams(ctx, sessionID, role)
 	if c == nil {
 		// Never await here: redialControl attaches through this.
 		var err error
@@ -411,6 +411,17 @@ func (l *Client) attachOn(ctx context.Context, c *client.Client, sessionID strin
 	}
 	ss, _ := client.SessionSocketFrom(out)
 	return ss, nil
+}
+
+// attachParams are the params of the link's session.attach.
+func (l *Client) attachParams(ctx context.Context, sessionID string, role Role) map[string]any {
+	// Compact delta frames (PERF-WIRE-14): the SDK turns them back into
+	// the events they stand for; an older daemon ignores the request.
+	params := map[string]any{"session_id": sessionID, "client_id": l.opts.ClientID, "role": string(role), "accept": client.AcceptCompactDelta}
+	if load, _ := ctx.Value(loadModsKey{}).(bool); load {
+		params["load_mods"] = true
+	}
+	return params
 }
 
 // openSession connects to the session's socket and attaches there with

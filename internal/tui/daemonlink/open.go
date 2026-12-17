@@ -23,8 +23,7 @@ import (
 //
 // Rules that keep the answers as fresh as the calls they replace:
 //
-//   - a step's answer is used once, by the first matching call, in
-//     order (steps before it that nobody asked for are dropped);
+//   - a step's answer is used once, by the first matching call;
 //   - a read's answer is used once per time it was asked, and only for
 //     primeTTL; the reads run after the steps, so they are at least as
 //     new as the snapshot's cursor (later changes come as events);
@@ -56,6 +55,8 @@ type OpenCall struct {
 	// (a session.create's idempotency key and default name are made
 	// again when the launch code sends it).
 	Loose []string
+	// Optional: as a step, an error does not end the steps.
+	Optional bool
 }
 
 // OpenRequest is a session.open.
@@ -169,6 +170,9 @@ func (l *Client) Open(ctx context.Context, req OpenRequest) (OpenResult, error) 
 			}
 			if len(c.StopIf) > 0 {
 				m["stop_if"] = c.StopIf
+			}
+			if c.Optional {
+				m["optional"] = true
 			}
 			out = append(out, m)
 		}
@@ -296,11 +300,10 @@ func (l *Client) fromPrimes(ctx context.Context, method string, params, result a
 	var e *primeEntry
 	for i, r := range l.primes.record {
 		if r.method == method && okParams && r.key == canonical(pm, r.loose) {
-			e = r
-			if now.After(r.expires) {
-				e = nil
+			if !now.After(r.expires) {
+				e = r
 			}
-			l.primes.record = l.primes.record[i+1:]
+			l.primes.record = append(l.primes.record[:i:i], l.primes.record[i+1:]...)
 			break
 		}
 	}
@@ -433,4 +436,28 @@ func canonical(params map[string]any, loose []string) string {
 	}
 	raw, _ = json.Marshal(v)
 	return string(raw)
+}
+
+// CreateStep is the session.create CreateSession(ctx, name, workspace,
+// key) sends, as a step: the key and a default name are loose (the
+// launch code makes them again).
+func (l *Client) CreateStep(ctx context.Context, name, workspace string) OpenCall {
+	loose := []string{"idempotency_key"}
+	if name == "" {
+		loose = append(loose, "name")
+	}
+	return OpenCall{Method: "session.create", Params: l.createParams(ctx, name, workspace, "open"), Loose: loose}
+}
+
+// AttachSteps are the requests AttachTail(ctx, link, sid, role, tail)
+// sends on a daemon with session_snapshot_tail, as steps of the open's
+// session: the attach and the tail snapshot.
+func (l *Client) AttachSteps(ctx context.Context, sessionID string, role Role, tail int) []OpenCall {
+	if tail == 0 {
+		tail = DefaultTailItems
+	}
+	return []OpenCall{
+		{Method: "session.attach", Params: l.attachParams(ctx, sessionID, role)},
+		{Method: "session.snapshot", Params: map[string]any{"session_id": sessionID, "tail_items": tail}},
+	}
 }

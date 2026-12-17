@@ -57,6 +57,10 @@ type openCall struct {
 	// has that value in the step's answer (Code Mode's "opt_in": the
 	// client asks first and opens again with the answer).
 	StopIf map[string]any `json:"stop_if,omitempty"`
+	// Optional: an error of this step does not end the steps (a
+	// start-up read that changes something, so it is no read: the
+	// client takes its answer, error or not).
+	Optional bool `json:"optional,omitempty"`
 }
 
 // openStepResult is the answer of one step.
@@ -115,6 +119,9 @@ func openRoutes(s *Server) []RouteSpec {
 				res, rerr := s.openCall(ctx, ci, c, sid)
 				steps = append(steps, openStepResult{Method: c.Method, Result: res, Error: rerr})
 				if rerr != nil {
+					if c.Optional {
+						continue
+					}
 					stopped = true
 					break
 				}
