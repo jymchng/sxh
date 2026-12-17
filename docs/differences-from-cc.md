@@ -1192,3 +1192,28 @@ glyph and verb in the stall colour and no words for the silence; sxh
 used to add `no response for Ns`. The owner chose Claude Code's row: sxh
 dropped the words, an accepted exception to A11Y-04 (the row still shows
 the running time).
+
+## Process and gateway best guesses of the 2.1.351 round (2026-12-17)
+
+These rows of docs/cc-parity/diff-2.1.346-2.1.351.md rest on Claude
+Code's changelog or on a few strings: the rule itself is bytecode.
+
+- **pgrep, pidwait and pkill shadows (D348-53, D349-39).** As Claude
+  Code's, they add `--ignore-ancestors` when procps offers it. sxh's
+  `pgrep` also leaves sxh's own processes out, and its `pkill` skips
+  them with Claude Code's message ("pkill: skipped PID N to keep sxh
+  running."): the command's shell runs under sxh-daemon, not under the
+  `sxh -p` client, so ancestors alone would not cover the daemon.
+- **gh calls (D348-21).** A stopped caller stops waiting and the `gh`
+  process finishes, so a token renewal is never cut. A `gh` still
+  running 5 minutes later gets SIGTERM, never SIGKILL (sxh's grace).
+- **Slow commit or push (D348-17).** A message to a running subagent or
+  a subagent's report never moves a running `git commit` or `git push`
+  to the background; other commands move as before.
+- **First-response wait (D347-66).** Off api.anthropic.com, with no
+  `API_TIMEOUT_MS` or provider timeout, the wait for response headers is
+  the stream idle timeout (5 minutes; `CLAUDE_STREAM_IDLE_TIMEOUT_MS`
+  raises it).
+- **Company sign-in (D347-05).** Built from Claude Code's setting text
+  and messages; not checked against a real identity provider. Claude
+  Code's device sign-in flow (`inferenceIdpAuthFlow`) is not built.
