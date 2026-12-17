@@ -241,9 +241,7 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 		fmt.Fprintln(os.Stderr, "Error: --resume requires a valid session ID or session title when used with --print. Usage: sxh -p --resume <session-id|title>")
 		return exitError
 	}
-	sel := selection{cont: o.cont, resume: o.resume.set, id: o.resume.val, name: o.name, workspace: workspace,
-		worktree: o.worktree.set, worktreeName: o.worktree.val, gate: caps.Gate,
-		untrustedOK: true} // -p shows no trust dialog (LAUNCH-07)
+	sel := printSelection(o, workspace, caps.Gate)
 	planned := false
 	if c, ok := link.(*daemonlink.Client); ok && caps.Features[featureSessionOpen] {
 		// The run's requests up to its attach in one session.open
@@ -1264,4 +1262,14 @@ func isTerminal(w io.Writer) bool {
 	}
 	st, err := f.Stat()
 	return err == nil && st.Mode()&os.ModeCharDevice != 0
+}
+
+// printSelection is the session choice of a print run. --fork-session
+// forks the -c/-r session as it does interactively (it was left out
+// here, so "sxh -p -r <id> --fork-session" went on in the original
+// session; found by the D349-12/D349-24 probes of 2026-12-17).
+func printSelection(o *options, workspace string, gate func(daemonlink.Gate) bool) selection {
+	return selection{cont: o.cont, resume: o.resume.set, id: o.resume.val, name: o.name, workspace: workspace,
+		worktree: o.worktree.set, worktreeName: o.worktree.val, gate: gate, fork: o.forkSession,
+		untrustedOK: true} // -p shows no trust dialog (LAUNCH-07)
 }

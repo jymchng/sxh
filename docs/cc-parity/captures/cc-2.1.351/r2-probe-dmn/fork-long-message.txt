@@ -1,0 +1,21 @@
+D349-12 probe (2026-12-17), stub requests: messages count, then whether the request
+holds MARKER1 (turn 1), BIGSTART/BIGEND (the 1 MiB turn-2 prompt, piped on stdin), MARKER3 (turn 3)
+
+  claude -p "first MARKER1"; claude -p --resume ID < 1MiB; claude -p --resume ID --fork-session "third MARKER3"
+
+Claude Code 2.1.351 (fork got a new session id):
+  2 True False False False 50444
+  4 True True True False 1099140
+  6 True True True True 1099255
+
+sxh before (same commands with sxh --socket):
+  turn 2: "sxh: submit: sxh-daemon connection lost" (inbound message limit 1 MiB)
+  turn 3: --fork-session ignored by -p (same session id ses_..., went on in the original)
+  2 True False False False 49380
+  4 True False False True 49495
+then, with -p forking: "sxh: fork session ses_...: unauthorized" (session.fork needs an attachment)
+
+sxh after (limit 32 MiB, -p forks, the launcher attaches for the fork):
+  2 True False False False 49380
+  4 True True True False 1098076
+  6 True True True True 1098191   (new session id)

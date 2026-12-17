@@ -715,7 +715,9 @@ pasted images:
   2000x2000 pixels and 5 MiB of base64, scaled down and re-encoded as
   JPEG when it is larger. Anything else is -32602. At most 100 images in
   one prompt.
-- An inbound message is at most 1 MiB, so a larger image is sent first,
+- An inbound message is at most 32 MiB (Claude Code's request ceiling;
+  it was 1 MiB before 2026-12-17, when a prompt of a megabyte closed the
+  connection). A large image may still be sent first,
   in chunks: `input.image.upload {session_id, data, image_id?, last?}` →
   `{image_id, complete, received?, media_type?, size?}` (controller).
   The first call omits `image_id`; each call appends the base64 `data`;

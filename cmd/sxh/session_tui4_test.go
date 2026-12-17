@@ -39,6 +39,8 @@ func TestSelectSessionPickerAndFork(t *testing.T) {
 	// --fork-session forks the chosen session.
 	f := fakeWithSessions()
 	f.Respond("session.fork", map[string]any{"id": "ses-fork", "name": "copy"})
+	f.Respond("session.attach", map[string]any{})
+	f.Respond("session.detach", map[string]any{})
 	got, code, err = selectSession(ctx, f, selection{resume: true, id: "ses-ccc1", fork: true, gate: func(daemonlink.Gate) bool { return true }}, nil, &out)
 	if got != "ses-fork" || code != exitOK || err != nil {
 		t.Fatalf("fork: %q %d %v", got, code, err)
@@ -49,6 +51,17 @@ func TestSelectSessionPickerAndFork(t *testing.T) {
 	calls := f.CallsTo("session.fork")
 	if len(calls) != 1 || daemonlink.Params(calls[0], &p) != nil || p.SessionID != "ses-ccc1" {
 		t.Fatalf("fork params %+v", calls)
+	}
+	// It attaches to the source as a controller for the fork (session.fork
+	// needs it), then detaches.
+	var order []string
+	for _, c := range f.Calls() {
+		if strings.HasPrefix(c.Method, "session.attach") || c.Method == "session.fork" || c.Method == "session.detach" {
+			order = append(order, c.Method)
+		}
+	}
+	if strings.Join(order, ",") != "session.attach,session.fork,session.detach" {
+		t.Fatalf("calls: %v", order)
 	}
 	// Gate closed: a clear error, nothing forked.
 	_, code, err = selectSession(ctx, fakeWithSessions(), selection{cont: true, workspace: "/w/calc", fork: true, gate: func(daemonlink.Gate) bool { return false }}, nil, &out)
@@ -99,6 +112,19 @@ func TestParseForkSessionFlag(t *testing.T) {
 	o, err := parseFlags([]string{"-c", "--fork-session"}, &bytes.Buffer{})
 	if err != nil || !o.cont || !o.forkSession {
 		t.Fatalf("%+v %v", o, err)
+	}
+}
+
+// "sxh -p -r <id> --fork-session" forks the session, as the terminal
+// does and as Claude Code's -p does (it went on in the original session;
+// D349-12/D349-24 probes, 2026-12-17).
+func TestPrintSelectionForks(t *testing.T) {
+	o, err := parseFlags([]string{"-p", "-r", "ses_x", "--fork-session", "hi"}, &bytes.Buffer{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sel := printSelection(o, "/w", nil); !sel.fork || !sel.resume || sel.id != "ses_x" || !sel.untrustedOK {
+		t.Fatalf("%+v", sel)
 	}
 }
 
