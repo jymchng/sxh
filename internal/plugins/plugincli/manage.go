@@ -210,6 +210,9 @@ func (c *cli) marketplace(args []string) int {
 			for _, id := range rm.Uninstalled {
 				fmt.Fprintf(c.out, "  %s\n", id)
 			}
+			// Claude Code 2.1.347+ (D347-09; capture
+			// cc-2.1.351/r2-gaps-b/marketplace-remove-data-kept.txt).
+			fmt.Fprintln(c.out, "The removal also deletes their saved options, secrets and data where it can.")
 			fmt.Fprintln(c.out, "To use a plugin again, add the marketplace back and reinstall the plugin.")
 		}
 		return 0

@@ -1,0 +1,14 @@
+# Claude Code 2.1.351, scratch HOME, local marketplace mk3 with plugin q1 installed;
+# plugins/data/q1-mk3/sub made read-only with a file inside (cannot be deleted).
+$ claude plugin marketplace remove mk3
+✔ Successfully removed marketplace: mk3
+Also uninstalled 1 plugin from this marketplace:
+  q1@mk3
+The removal also deletes their saved options, secrets and data where it can.
+To use a plugin again, add the marketplace back and reinstall the plugin.
+exit=0
+# plugins/data/q1-mk3/sub/f is still there; no warning is printed.
+$ claude plugin install q1@mk3 ; claude plugin uninstall q1@mk3   (same read-only data folder)
+✔ Successfully uninstalled plugin: q1 (scope: user)
+exit=0
+# the data folder is left and, here too, no warning is printed.

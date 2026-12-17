@@ -185,7 +185,7 @@ func TestPluginManageCLI(t *testing.T) {
 		{[]string{"uninstall", "nope"}, 1, "✘ Failed to uninstall plugin \"nope\": Plugin \"nope\" not found in installed plugins\n"},
 		{[]string{"install", "alpha", "--scope", "project"}, 0, "Installing plugin \"alpha\"...\n✔ Successfully installed plugin: alpha@local-mkt (scope: project)\n"},
 		{[]string{"uninstall", "alpha"}, 0, "✔ Successfully uninstalled plugin: alpha (scope: user)\n"},
-		{[]string{"marketplace", "remove", "local-mkt"}, 0, "✔ Successfully removed marketplace: local-mkt\nAlso uninstalled 1 plugin from this marketplace:\n  alpha@local-mkt\nTo use a plugin again, add the marketplace back and reinstall the plugin.\n"},
+		{[]string{"marketplace", "remove", "local-mkt"}, 0, "✔ Successfully removed marketplace: local-mkt\nAlso uninstalled 1 plugin from this marketplace:\n  alpha@local-mkt\nThe removal also deletes their saved options, secrets and data where it can.\nTo use a plugin again, add the marketplace back and reinstall the plugin.\n"},
 		{[]string{"marketplace", "rm", "local-mkt"}, 1, "✘ Failed to remove marketplace: Marketplace 'local-mkt' not found\n"},
 	}
 	for _, s := range steps {
