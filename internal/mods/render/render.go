@@ -488,8 +488,27 @@ func (s *Session) UIEvent(ctx context.Context, p UIEventParams) (*UIEventResult,
 			return nil, err
 		}
 		return &UIEventResult{Result: v}, nil
+	case "offer":
+		// ui.offer: before one of the engine's own offers shows (an upsell
+		// or hint toast) or, since Claude Code 2.1.348, before a prompt
+		// suggestion is generated; a hook answering {isShown: false}
+		// declines it (D348-65).
+		e := jsrt.NewObject("kind", field(p.Event, "kind"), "place", field(p.Event, "place"), "id", field(p.Event, "id"))
+		core := func(_ context.Context, _ host.Value) (host.Value, error) {
+			return jsrt.NewObject("isShown", true), nil
+		}
+		if h == nil || !h.Hooked("ui.offer") {
+			v, _ := core(ctx, e)
+			return &UIEventResult{Result: v}, nil
+		}
+		v, err := h.Dispatch(ctx, host.Event{Name: "ui.offer", Input: e, Core: core})
+		if err != nil {
+			// A hook that fails passes the offer through.
+			v, _ = core(ctx, e)
+		}
+		return &UIEventResult{Result: v}, nil
 	}
-	return nil, fmt.Errorf("kind %q is not one of press, input, select, focus, scroll, key, message, fault, tip, close, pane", p.Kind)
+	return nil, fmt.Errorf("kind %q is not one of press, input, select, focus, scroll, key, message, fault, tip, offer, close, pane", p.Kind)
 }
 
 func intOr(p *int) float64 {

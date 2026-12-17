@@ -9,6 +9,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/tui/composer"
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	cfgdlg "github.com/sxh-io/sxh/internal/tui/dialogs/config"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/tui/prefs"
@@ -153,6 +154,53 @@ func (m *Model) suggestAfterTurn() tea.Cmd {
 	seq, id := st.seq, newQueryID()
 	st.pending = id
 	params := map[string]any{"session_id": m.sid(), "query_id": id, "purpose": "prompt_suggestion"}
+	if modsOf(m).st.HooksEvent("ui.offer") {
+		// Claude Code 2.1.348 (D348-65): ui.offer fires before a prompt
+		// suggestion is generated; a mod answering {isShown: false}
+		// declines it.
+		link, ctx, sid := m.o.Link, m.ctx, m.sid()
+		return func() tea.Msg {
+			ev, _ := json.Marshal(suggestOffer)
+			res, err := daemonlink.ModsSendUIEvent(ctx, link, daemonlink.ModsUIEvent{SessionID: sid, Kind: "offer", Component: "prompt", Event: ev})
+			var v struct {
+				IsShown *bool `json:"isShown"`
+			}
+			shown := err != nil || json.Unmarshal(res.Result, &v) != nil || v.IsShown == nil || *v.IsShown
+			return suggestOfferMsg{seq: seq, id: id, params: params, shown: shown}
+		}
+	}
+	return m.askSuggestion(seq, params)
+}
+
+// suggestOffer is the ui.offer event of a prompt suggestion: a hint shown
+// in the prompt box (place "prompt"; a matcher on place "toast" hears
+// toasts only). Claude Code's own values are not in its strings, so sxh
+// names them.
+var suggestOffer = map[string]any{"kind": "hint", "place": "prompt", "id": "prompt-suggestion"}
+
+// suggestOfferMsg is the mods' answer to a prompt suggestion's ui.offer.
+type suggestOfferMsg struct {
+	seq    int
+	id     string
+	params map[string]any
+	shown  bool
+}
+
+// suggestOfferAnswered asks for the suggestion unless a mod declined it.
+func (m *Model) suggestOfferAnswered(msg suggestOfferMsg) tea.Cmd {
+	st := suggestUI(m)
+	if st.seq != msg.seq || st.pending != msg.id {
+		return nil
+	}
+	if !msg.shown {
+		st.pending = ""
+		return nil
+	}
+	return m.askSuggestion(msg.seq, msg.params)
+}
+
+// askSuggestion runs the side query of a prompt suggestion.
+func (m *Model) askSuggestion(seq int, params map[string]any) tea.Cmd {
 	return call(m, "session.side_query", params, func(m *Model, r sideAnswer, err error) tea.Cmd {
 		st := suggestUI(m)
 		if st.seq != seq {
@@ -357,6 +405,12 @@ func (m *Model) addRecap(text string) {
 
 func init() {
 	RegisterKeyHook(suggestKeys)
+	RegisterMsgHandler(func(msg tea.Msg) MsgHandler {
+		if _, ok := msg.(suggestOfferMsg); ok {
+			return func(m *Model, msg tea.Msg) tea.Cmd { return m.suggestOfferAnswered(msg.(suggestOfferMsg)) }
+		}
+		return nil
+	})
 	RegisterEventHook(func(m *Model, ev state.Event) tea.Cmd {
 		switch ev.Type {
 		case "turn.started":

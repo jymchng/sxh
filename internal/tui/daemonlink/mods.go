@@ -48,7 +48,8 @@ type ModsRenderRequest struct {
 }
 
 // ModsUIEvent is mods.ui_event's parameters (docs/protocol/mods.md):
-// kind press, input, select, focus, scroll, key, message or fault.
+// kind press, input, select, focus, scroll, key, message, fault, tip,
+// offer, close or pane.
 type ModsUIEvent struct {
 	SessionID string  `json:"session_id"`
 	Kind      string  `json:"kind"`
