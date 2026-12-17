@@ -55,7 +55,12 @@
 // shutdown_timeout: open client connections are closed, the HTTP and Unix
 // transports are stopped, the application is closed (draining workers,
 // actors, the event dispatcher and storage, in that order) and the PID
-// file is removed.
+// file is removed. The bound holds for every stop (a signal in any
+// phase of the start, runtime.shutdown, a restart's handover, a failed
+// start): a stop still under way shutdown_timeout + 5 s after it began,
+// or when a second SIGINT or SIGTERM arrives, ends with the error log
+// "shutdown did not finish; exiting" (reason, cause and the goroutines'
+// stacks) and exit status 1.
 //
 // # Single instance
 //
