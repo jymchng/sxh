@@ -59,6 +59,9 @@ type ccOut struct {
 	mainCalls []string
 	// denials are the turn's permission_denials.
 	denials []ccDenial
+	// subDenials are the denied calls of subagents (ccChildDenied), for
+	// the next result whichever turn it ends.
+	subDenials []ccDenial
 	denied  map[string]bool
 	// pendingDenied: denied calls whose permission_denied line waits for
 	// the call's error result.
@@ -1053,6 +1056,30 @@ func (r headlessRun) ccDenied(s *state.Session, callID, tool, message string, e 
 	// The message is what the model reads: the call's error result,
 	// which follows (ccItem writes the line before it).
 	c.pendingDenied[callID] = ccPendingDenial{tool: call.name, reason: message}
+}
+
+// ccChildDenied records a subagent's denied call (childDenials) in the
+// result's permission_denials and writes its permission_denied, with the
+// subagent's agent_id, before the call's result (message is the result's
+// text).
+func (r headlessRun) ccChildDenied(cs *state.Session, child, callID string, d ccPendingDenial, message string) {
+	c := r.cc
+	if c.denied[callID] {
+		return
+	}
+	c.denied[callID] = true
+	name, input := d.tool, json.RawMessage(`{}`)
+	if it := cs.ToolCallItem(callID); it != nil {
+		if _, n, in := it.ToolCall(); n != "" {
+			name, input = n, in
+		}
+	}
+	c.subDenials = append(c.subDenials, ccDenial{ToolName: name, ToolUseID: callID, ToolInput: input})
+	if message == "" {
+		message = d.reason
+	}
+	r.emit(map[string]any{"type": "system", "subtype": "permission_denied", "tool_name": name, "tool_use_id": callID, "agent_id": child,
+		"message": message, "uuid": ccUUID(r.sid, "denied", callID), "session_id": r.sid, "written_at": ccTime(time.Now())})
 }
 
 // ccFlushDenied writes permission_denied for a denied call: before its
