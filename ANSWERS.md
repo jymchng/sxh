@@ -3,6 +3,10 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-17 — v0.1.99 released: the performance overhaul is complete
+
+**Answer:** v0.1.99 is released (10 assets), with phase 3, the first Claude Code 2.1.351 parity fixes (wire, permissions), and two ci fixes found on the way (a plugin pane lost at launch by the new one-request start; Monitor hooks shared across daemons in tests). With it the overhaul (OWN-070) is closed: phases 0–3 released as v0.1.96–v0.1.99. Start-up: 2 requests before the first screen, resume of a 5,000-item session 0.40 s, warm prompt 0.19–0.30 s at low load (P3-DMN's measurement; the 0.78 s seen earlier was machine scheduling), autostart about 2 s (chroma left out). Next: the remaining 2.1.351 parity streams (behaviour stream running; the second part of the wire fixes is on dev).
+
 ## 2026-12-17 — Three Claude Code 2.1.351 wire decisions
 
 **Owner (asked):** (1) the new `cyber-verification-status-2026-10-26` beta that Claude Code 2.1.351 sends only to api.anthropic.com: **send it**; (2) the session-title request that 2.1.351 sends a second time, byte-identical, after the turn: **copy it**; (3) the auto-mode notice: **use Claude Code's** (its text at the end of the environment message, the system-reminder form for older models) and drop sxh's own AutoModeInstructions section.
