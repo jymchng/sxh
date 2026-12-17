@@ -595,7 +595,10 @@ func (m *Model) acceptMenu(tab bool) bool {
 	nb = append(nb, m.buf[:t.start]...)
 	nb = append(nb, ins...)
 	rest := m.buf[t.end:]
-	if len(ins) > 0 && ins[len(ins)-1] == ' ' && len(rest) > 0 && rest[0] == ' ' {
+	// The hub's box does not double a space. Claude Code's "@" list
+	// inserts its row with a space even before one (2.1.351, D347-40:
+	// "@alpha.txt  tail"), and keeps the text after the token.
+	if len(ins) > 0 && ins[len(ins)-1] == ' ' && len(rest) > 0 && rest[0] == ' ' && !(t.kind == menuMention && m.ccMentions()) {
 		rest = rest[1:]
 	}
 	nb = append(nb, rest...)

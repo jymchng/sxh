@@ -389,25 +389,61 @@ func TestMentionTokenOpens(t *testing.T) {
 func TestMentionPathCompletion(t *testing.T) {
 	m := newTest(t)
 	typeText(m, "@./s")
-	m.SetMentions(MentionResults{Query: "./s", SelectFirst: true, Items: []Mention{
-		{Kind: MentionPathDir, Value: "src"}, {Kind: MentionPath, Value: "small.txt"},
-	}})
+	// The daemon keeps the typed "./" (Claude Code 2.1.351, D347-40).
+	items := []Mention{{Kind: MentionPathDir, Value: "./src"}, {Kind: MentionPath, Value: "./small.txt"}}
+	m.SetMentions(MentionResults{Query: "./s", SelectFirst: true, Items: items})
 	got := stripAll(m.SlashMenuView(80))
-	want := []string{"", "  ❯ src/", "    small.txt"}
+	want := []string{"", "  ❯ ./src/", "    ./small.txt"}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("path rows:\n%q\nwant\n%q", got, want)
 	}
 	m.Do(ActionMenuAccept)
-	if m.Value() != "@src/" {
+	if m.Value() != "@./src/" {
 		t.Fatalf("dir = %q", m.Value())
 	}
+	if q, ok := m.MentionQuery(); !ok || q != "./src/" {
+		t.Fatalf("the list does not go on: %q %v", q, ok)
+	}
 	m.SetValue("@./s")
-	m.SetMentions(MentionResults{Query: "./s", SelectFirst: true, Items: []Mention{
-		{Kind: MentionPathDir, Value: "src"}, {Kind: MentionPath, Value: "small.txt"},
-	}})
+	m.SetMentions(MentionResults{Query: "./s", SelectFirst: true, Items: items})
 	m.Do(ActionMenuNext)
-	if r := m.Do(ActionSubmit); r.Submit != nil || m.Value() != "@small.txt " {
+	if r := m.Do(ActionSubmit); r.Submit != nil || m.Value() != "@./small.txt " {
 		t.Fatalf("file = %q", m.Value())
+	}
+}
+
+// D347-40 (Claude Code 2.1.347; live 2.1.351): a path list opened before
+// another word replaces only the "@" token; Enter and Tab keep the word,
+// the row's space added before it ("@./alpha.txt  tail").
+func TestMentionPathBeforeAnotherWord(t *testing.T) {
+	for _, key := range []string{ActionSubmit, ActionMenuAccept} {
+		m := newTest(t)
+		typeText(m, " tail")
+		press(m, "home")
+		typeText(m, "@./alpha")
+		m.SetMentions(MentionResults{Query: "./alpha", SelectFirst: true, Items: []Mention{
+			{Kind: MentionPath, Value: "./alpha.txt"}, {Kind: MentionPath, Value: "./alphabet.md"},
+		}})
+		if r := m.Do(key); r.Submit != nil {
+			t.Fatalf("%s submitted", key)
+		}
+		if m.Value() != "@./alpha.txt  tail" || caret(m) != "@./alpha.txt | tail" {
+			t.Fatalf("%s: %q", key, caret(m))
+		}
+	}
+	m := newTest(t)
+	typeText(m, " tail")
+	press(m, "home")
+	typeText(m, "@alp")
+	m.SetMentions(MentionResults{Query: "alp", Items: []Mention{{Kind: MentionFile, Value: "alpha.txt"}, {Kind: MentionFile, Value: "alphabet.md"}}})
+	m.Do(ActionMenuAccept) // the common prefix
+	if m.Value() != "@alpha tail" {
+		t.Fatalf("prefix: %q", m.Value())
+	}
+	m.SetMentions(MentionResults{Query: "alpha", Items: []Mention{{Kind: MentionFile, Value: "alpha.txt"}, {Kind: MentionFile, Value: "alphabet.md"}}})
+	m.Do(ActionMenuAccept)
+	if m.Value() != "@alpha.txt  tail" {
+		t.Fatalf("mention: %q", m.Value())
 	}
 }
 
