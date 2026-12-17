@@ -114,6 +114,14 @@ Acceptance for every workstream: code + tests merged, `gofmt`, `go vet`,
 methods/events, capabilities advertised, traceability rows reported with
 implementation file and test names.
 
+### Performance overhaul, phase 3 (OWN-075, docs/perf/overhaul-plan.md phase 3)
+
+| Stream | Requirements | Owns |
+|---|---|---|
+| P3-BOOT | PERF-BOOT-05, -06, -10, -12, -13 (PERF-HIST-04 done in P2-HIST) | `cmd/sxh` (tui.go, session.go, launchflags.go, profile.go, resumeat.go, headless.go, linear.go), `internal/server` (new `session.open` route file), `internal/tui/daemonlink`, `internal/tui/app` start-up hooks |
+| P3-WIRE | PERF-WIRE-15, -17 | `internal/server` (routes_settings, routes_core, event emitters), `internal/application` (derived-state push), `pkg/client`, `internal/tui/app` change hooks for `context.changed` |
+| P3-GUARD | PERF-GUARD-11 (manual and nightly `perf` workflow) | `.github/workflows/perf.yml`, `scripts/perf` |
+
 ### Performance overhaul, phase 2 (OWN-073/074, docs/perf/overhaul-plan.md phase 2)
 
 | Stream | Requirements | Owns |
