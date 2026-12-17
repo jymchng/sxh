@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/sxh-io/sxh/internal/agents"
+	"github.com/sxh-io/sxh/internal/envx"
 	"io"
 	"mime"
 	"net/http"
@@ -352,7 +353,11 @@ func (m *WebModule) searcher(sess *session.Session, lookup netx.Lookup) web.Sear
 
 func (m *WebModule) providerSearcher(sess *session.Session) web.Searcher {
 	c := m.s.cfg.Web.Search
-	prov, _, model, err := m.webModel(sess.ID, c.Provider, c.Model)
+	searchModel := c.Model
+	if searchModel == "" {
+		searchModel = m.envSearchModel(sess)
+	}
+	prov, _, model, err := m.webModel(sess.ID, c.Provider, searchModel)
 	if err != nil {
 		return nil
 	}
@@ -420,4 +425,25 @@ func (s *Services) sessionMetadata(ctx context.Context, sessionID string) *provi
 func (s *Services) sessionInteractive(ctx context.Context, sessionID string) bool {
 	sess, err := s.SessionGet(ctx, sessionID)
 	return err == nil && sess.Config[ConfigEntrypoint] != EntrypointHeadless
+}
+
+// EnvWebSearchModel chooses the model that runs web searches (Claude
+// Code 2.1.349, D349-04); the daemon's web.search.model wins.
+const EnvWebSearchModel = "CLAUDE_CODE_WEB_SEARCH_MODEL"
+
+// envSearchModel is CLAUDE_CODE_WEB_SEARCH_MODEL for a session, "" when
+// unset or not allowed (Claude Code's "Ignoring
+// CLAUDE_CODE_WEB_SEARCH_MODEL because …" warning is logged).
+func (m *WebModule) envSearchModel(sess *session.Session) string {
+	v := strings.TrimSpace(envx.Get(EnvWebSearchModel))
+	if v == "" {
+		return ""
+	}
+	provName, _ := m.s.ModelSelection(sess)
+	id := m.s.canonicalModel(context.Background(), provName, v)
+	if !m.s.settingsModelAllowed(sess, id, false) {
+		m.s.log.Warn("Ignoring " + EnvWebSearchModel + " because " + v + " isn't allowed by your organization's model settings")
+		return ""
+	}
+	return id
 }

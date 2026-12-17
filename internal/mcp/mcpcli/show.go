@@ -26,6 +26,8 @@ const (
 	statusPending    = "⏸ Pending approval (run `sxh` to approve)"
 	statusNotChecked = "- Not checked (folder not trusted; run `sxh` here)"
 	statusDisabled   = "⊘ Disabled for this project (re-enable via /mcp)"
+	// statusToolsFailed: connected, but tools/list failed (2.1.351).
+	statusToolsFailed = "! Connected · tools fetch failed"
 	// statusBlocked is a server the managed policy refuses (Claude
 	// Code's text).
 	statusBlocked = "✘ Blocked by enterprise managed policy"
@@ -71,6 +73,8 @@ func (e *Env) check(ctx context.Context, v *view, s mcp.Resolved) health {
 	pool.Register(ws, cfg)
 	st, err := pool.Ensure(ctx, ws, cfg.Name)
 	switch {
+	case err == nil && st.Status == mcp.StatusConnected && st.ToolsError != "":
+		return health{status: statusToolsFailed, issue: st.ToolsError}
 	case err == nil && st.Status == mcp.StatusConnected:
 		return health{status: statusConnected}
 	case st.Status == mcp.StatusNeedsAuth || mcp.IsAuthRequired(err):
@@ -176,7 +180,46 @@ func shownEntry(s mcp.Resolved) mcp.ServerConfig {
 	return c
 }
 
-func cmdList(ctx context.Context, e *Env) error {
+// stateOf is a status as "mcp list --json" names it (Claude Code
+// 2.1.349, live 2.1.351).
+func stateOf(status string) string {
+	switch status {
+	case statusConnected:
+		return "connected"
+	case statusToolsFailed:
+		return "tools-failed"
+	case statusNeedsAuth:
+		return "needs-auth"
+	case statusPending:
+		return "pending-approval"
+	case statusNotChecked:
+		return "not-checked"
+	case statusDisabled:
+		return "disabled"
+	case statusBlocked:
+		return "blocked"
+	}
+	return "failed"
+}
+
+// jsonLine is one server of "mcp list --json": one JSON object per line,
+// displayUrl for a remote server.
+func jsonLine(s mcp.Resolved, h health) string {
+	type line struct {
+		Name       string `json:"name"`
+		Type       string `json:"type"`
+		DisplayURL string `json:"displayUrl,omitempty"`
+		State      string `json:"state"`
+	}
+	l := line{Name: s.Name, Type: s.Transport(), State: stateOf(h.status)}
+	if s.URL != "" {
+		l.DisplayURL = shownEntry(s).URL
+	}
+	b, _ := json.Marshal(l)
+	return string(b)
+}
+
+func cmdList(ctx context.Context, e *Env, asJSON bool) error {
 	v := e.load()
 	var shown []mcp.Resolved
 	for _, s := range v.servers {
@@ -190,6 +233,10 @@ func cmdList(ctx context.Context, e *Env) error {
 		shown = append(shown, s)
 	}
 	if len(shown) == 0 {
+		if asJSON {
+			// Nothing is printed (Claude Code 2.1.351).
+			return nil
+		}
 		e.ink(e.Stdout, "No MCP servers configured. Use `sxh mcp add` to add a server.")
 		e.printDiagnostics(v)
 		return nil
@@ -200,7 +247,9 @@ func cmdList(ctx context.Context, e *Env) error {
 	if e.Term.StdoutTTY {
 		checking += "\n"
 	}
-	fmt.Fprint(e.Stdout, checking)
+	if !asJSON {
+		fmt.Fprint(e.Stdout, checking)
+	}
 	results := make([]health, len(shown))
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, batchSize(e))
@@ -222,6 +271,12 @@ func cmdList(ctx context.Context, e *Env) error {
 		}(i, s)
 	}
 	wg.Wait()
+	if asJSON {
+		for i, s := range shown {
+			fmt.Fprintln(e.Stdout, jsonLine(s, results[i]))
+		}
+		return nil
+	}
 	if e.Term.StdoutTTY {
 		fmt.Fprint(e.Stdout, "\r\x1b[3A\x1b[J")
 	}

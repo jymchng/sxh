@@ -113,10 +113,24 @@ const summaryChecks = "\nThe next context cannot see what happened here, so reco
 
 const summaryReminder = "\n\nREMINDER: Do NOT call any tools. Respond with plain text only \u2014 a <summary> block. Tool calls will be rejected and you will fail the task."
 
+// summaryReplaces goes before summaryChecks when the conversation being
+// summarized holds an earlier compaction summary (Claude Code 2.1.347,
+// S347-03; live 2.1.351, the second /compact of a session).
+const summaryReplaces = "\nThis summary takes the place of any such earlier summary, which the next context cannot see either: carry over what is still needed from it."
+
 // summaryGuide is the compaction prompt with the user's instructions
 // (Claude Code's "Additional Instructions").
 func summaryGuide(instructions string) string {
+	return summaryGuideFor(instructions, false)
+}
+
+// summaryGuideFor is summaryGuide; earlier says the conversation holds
+// an earlier summary.
+func summaryGuideFor(instructions string, earlier bool) string {
 	g := summaryPrompt + summaryChecks
+	if earlier {
+		g = summaryPrompt + summaryReplaces + " " + strings.TrimPrefix(summaryChecks, "\n")
+	}
 	if ins := strings.TrimSpace(instructions); ins != "" {
 		g += "\n\nAdditional Instructions:\n" + ins
 	}

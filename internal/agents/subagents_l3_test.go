@@ -298,10 +298,12 @@ func TestAgentCancelIsHumanStop(t *testing.T) {
 			payload(c[1])["status"] == "completed"
 	})
 	// PROMPT-23: the resumed child reads the parent's message as Claude
-	// Code's coordinator message, with no notice of sxh's own.
+	// Code's coordinator message, with no notice of sxh's own; D349-18
+	// (Claude Code 2.1.349): a child the user stopped is told it was
+	// stopped and is now resumed.
 	r := h.req("resumed", 0)
 	n := len(r.Messages)
-	if r.Messages[n-1].Text() != "The coordinator sent a message while you were working:\nkeep going\n\nAddress this before completing your current task." || strings.Contains(requestText(r), "sxh automated notice") {
+	if r.Messages[n-1].Text() != "<system-reminder>\n"+application.ResumedAfterStopText+"\n</system-reminder>\nThe coordinator sent a message while you were working:\nkeep going\n\nAddress this before completing your current task." || strings.Contains(requestText(r), "sxh automated notice") {
 		t.Fatalf("resumed request tail: %q", r.Messages[n-1].Text())
 	}
 }

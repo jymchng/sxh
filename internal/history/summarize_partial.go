@@ -3,6 +3,8 @@ package history
 import (
 	"encoding/json"
 	"strings"
+
+	"github.com/sxh-io/sxh/internal/providers"
 )
 
 // The prompts of Claude Code 2.1.341's partial compaction (captured live,
@@ -155,7 +157,19 @@ func guideFor(req SummaryRequest) string {
 	if req.Scope == ScopeFrom || req.Scope == ScopeUpTo {
 		return partialGuide(req.Scope, req.Instructions, req.FromText)
 	}
-	return summaryGuide(req.Instructions)
+	return summaryGuideFor(req.Instructions, hasEarlierSummary(req.Messages))
+}
+
+// hasEarlierSummary reports messages that hold a compaction summary.
+func hasEarlierSummary(msgs []providers.Message) bool {
+	for _, m := range msgs {
+		for _, b := range m.Blocks {
+			if tb, ok := b.(providers.TextBlock); ok && strings.HasPrefix(tb.Text, summaryPreamble) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // partialFromReplaces ends the paragraph that names the recent portion.

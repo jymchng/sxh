@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -309,7 +308,7 @@ func (t *executeShell) Definition() tools.Definition {
 	if !t.backgrounds() {
 		// No process manager, or background tasks are off: nothing runs
 		// in the background.
-		desc = ccReplace("Bash", desc, []string{"\n- `run_in_background` runs the command detached: it keeps running across turns and re-invokes you when it exits. No `&` needed. You will be notified when it exits \u2014 do not poll its output file while waiting. Foreground `sleep` is blocked; use Monitor with an until-loop to wait on a condition.", ""})
+		desc = ccReplace("Bash", desc, []string{"\n- `run_in_background` runs the command detached: it keeps running across turns and re-invokes you when it exits. No `&` needed. You will be notified when it exits \u2014 do not poll its output file while waiting. To wait on a condition, use Monitor with an until-loop, not a long foreground `sleep`.", ""})
 	}
 	bgLimit := t.backgrounds() && t.cfg.BackgroundLimit > 0 && t.cfg.BackgroundMax > 0
 	if bgLimit {
@@ -345,73 +344,8 @@ func (t *executeShell) Definition() tools.Definition {
 	}
 }
 
-// sleepBlockSeconds is the shortest leading `sleep` a foreground command
-// is refused for (Claude Code 2.1.337: 25).
-const sleepBlockSeconds = 25
-
-var (
-	leadingSleep    = regexp.MustCompile(`^sleep\s+(\d+(?:\.\d*)?)\s*$`)
-	shellSeparators = regexp.MustCompile(`\|\||&&|[;|&\n]`)
-)
-
-// StartsWithSleep reports whether the first simple command of a shell
-// command line is sleep (Claude Code's d8i): such a command is not moved
-// to the background at its timeout.
-func StartsWithSleep(command string) bool {
-	for _, p := range shellSeparators.Split(command, -1) {
-		if p = strings.TrimSpace(p); p != "" {
-			return strings.Fields(p)[0] == "sleep"
-		}
-	}
-	return false
-}
-
-// blockedSleep is Claude Code's check of a foreground command that
-// starts by sleeping (the bundle's l8i and u8i): the first simple
-// command is `sleep N` with N of at least 25 seconds. It returns what
-// is blocked ("standalone sleep 30", "sleep 30 followed by: make
-// test"), "" when the command may run.
-func blockedSleep(command string) string {
-	var parts []string
-	for _, p := range shellSeparators.Split(command, -1) {
-		if p = strings.TrimSpace(p); p != "" {
-			parts = append(parts, p)
-		}
-	}
-	if len(parts) == 0 {
-		return ""
-	}
-	m := leadingSleep.FindStringSubmatch(parts[0])
-	if m == nil {
-		return ""
-	}
-	secs, err := strconv.ParseFloat(m[1], 64)
-	if err != nil || secs < sleepBlockSeconds {
-		return ""
-	}
-	n := strconv.FormatFloat(secs, 'f', -1, 64)
-	if rest := strings.Join(parts[1:], " "); rest != "" {
-		return "sleep " + n + " followed by: " + rest
-	}
-	return "standalone sleep " + n
-}
-
-// Validate implements tools.Validator: a foreground command that starts
-// with a long sleep is refused with Claude Code's text, so the model
-// waits with a background command or a monitor (which wake it) instead
-// of holding the turn. Without a process manager there is no background
-// to send it to, and the command runs.
-func (t *executeShell) Validate(_ context.Context, input json.RawMessage) string {
-	var a shellArgs
-	if json.Unmarshal(input, &a) != nil || (a.RunInBackground && t.backgrounds()) || !t.backgrounds() {
-		return ""
-	}
-	what := blockedSleep(a.Command)
-	if what == "" {
-		return ""
-	}
-	return "Blocked: " + what + ". To wait for a condition, use Monitor with an until-loop (e.g. `until <check>; do sleep 2; done`). To wait for a command you started, use run_in_background: true. Do not chain shorter sleeps to work around this block."
-}
+// shellSeparators splits a command line into its simple commands.
+var shellSeparators = regexp.MustCompile(`\|\||&&|[;|&\n]`)
 
 // CallTimeout implements tools.CallTimeouter: the executor waits for the
 // call's own timeout plus a grace period.

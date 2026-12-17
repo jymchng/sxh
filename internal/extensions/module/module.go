@@ -75,6 +75,9 @@ func init() {
 
 // Module is the extensions application module.
 type Module struct {
+	// looks are the forked /code-review runs that take a second look
+	// (review_look.go).
+	looks reviewLooks
 	// checkedSkills keeps the version of the MCP skill each Skill
 	// call's permission check saw (mcp_skill_version.go).
 	checkedSkills checkedSkills

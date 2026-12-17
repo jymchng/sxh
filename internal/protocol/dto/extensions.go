@@ -96,6 +96,10 @@ type CommandRender struct {
 	// written.
 	ShellExpansion bool             `json:"shell_expansion,omitempty"`
 	ShellRan       []ShellExpansion `json:"shell_ran,omitempty"`
+	// PipedNotRun counts the shell expansions left unrun because they
+	// read piped arguments (commands.render piped_arguments); print mode
+	// then warns on stderr, as Claude Code 2.1.348 does.
+	PipedNotRun int `json:"piped_not_run,omitempty"`
 	// Notice is what the user is told when they run the command (a
 	// bundled skill's, as Claude Code's onUserTypedArgs: "/status checks your
 	// setup if the model can't be reached" for /doctor; /code-review

@@ -8,6 +8,17 @@ import (
 	"unicode"
 )
 
+// FormatReviewResult is FormatForkResult for a review whose filter hid
+// every finding (allHidden): Claude Code 2.1.351 says "No important
+// findings." in place of "Code review found no issues.".
+func FormatReviewResult(text string, allHidden bool) string {
+	out := FormatForkResult(text, "")
+	if allHidden {
+		out = strings.Replace(out, "Code review found no issues.", "No important findings.", 1)
+	}
+	return out
+}
+
 // FormatForkResult is Claude Code 2.1.337's formatForegroundForkResult of
 // /code-review (io, XKl): the result of a review run in the foreground in
 // a forked subagent is shown to the user, and the JSON array of findings
@@ -35,17 +46,23 @@ func FormatForkResult(text, printFormat string) string {
 // jsonFence is Claude Code qs: /^```json[ \t]*\r?\n([\s\S]*?)^```[ \t]*$/gim.
 var jsonFence = regexp.MustCompile("(?im)^```json[ \\t]*\\r?\\n((?s:.*?))^```[ \\t]*$")
 
-// Severity labels of the formatted list (Claude Code VZi).
+// Severity labels of the formatted list: Claude Code 2.1.351 (live,
+// docs/cc-parity/captures/cc-2.1.351/code-review) names no severity for
+// an important finding and uses no emoji.
 var severityLabels = map[string]string{
-	"important":    "\U0001F534 Important",
-	"pre_existing": "\U0001F7E3 Pre-existing",
-	"nit":          "\U0001F7E1 Nit",
+	"important":    "",
+	"pre_existing": "Pre-existing",
+	"nit":          "Nit",
 }
 
 var severityOrder = []string{"important", "pre_existing", "nit", ""}
 
+// categoryLabels label a finding's category (2.1.351): it comes before
+// the severity.
+var categoryLabels = map[string]string{"security": "Security", "review-md": "REVIEW.md"}
+
 type forkFinding struct {
-	file, line, summary, failure, severity string
+	file, line, summary, failure, severity, category string
 	// lineZero: the line is the number 0 (falsy, as no line).
 	lineZero bool
 }
@@ -94,6 +111,14 @@ func parseFindings(s string) ([]forkFinding, bool) {
 				}
 			}
 		}
+		if c, ok := o["category"]; ok {
+			var v string
+			if json.Unmarshal(c, &v) == nil {
+				if _, known := categoryLabels[v]; known {
+					f.category = v
+				}
+			}
+		}
 		out = append(out, f)
 	}
 	return out, true
@@ -112,31 +137,48 @@ func jsNumber(n json.Number) string {
 }
 
 func formatFindingsJSON(s string) (string, bool) {
+	return formatFindings(s, false)
+}
+
+// formatFindings formats a list of findings as Claude Code 2.1.351
+// does: most severe first, each labelled with its category and its
+// severity (none for an important one), counted by category, else by
+// severity. filtered is a list whose minor findings were hidden: when
+// none is left it says so.
+func formatFindings(s string, filtered bool) (string, bool) {
 	list, ok := parseFindings(s)
 	if !ok {
 		return "", false
 	}
 	if len(list) == 0 {
+		if filtered {
+			return "No important findings.", true
+		}
 		return "Code review found no issues.", true
 	}
 	var ordered []forkFinding
-	var counts []string
-	anySeverity := false
 	for _, sev := range severityOrder {
-		n := 0
 		for _, f := range list {
 			if f.severity == sev {
 				ordered = append(ordered, f)
-				n++
 			}
 		}
-		if n > 0 {
-			label := "with no severity"
-			if sev != "" {
-				label = severityLabels[sev]
-				anySeverity = true
-			}
-			counts = append(counts, fmt.Sprintf("%d %s", n, label))
+	}
+	count := map[string]int{}
+	for _, f := range ordered {
+		switch {
+		case f.category != "":
+			count[f.category]++
+		case f.severity == "":
+			count["ungraded"]++
+		case f.severity != "important":
+			count[f.severity]++
+		}
+	}
+	var counts []string
+	for _, k := range []string{"security", "review-md", "pre_existing", "nit", "ungraded"} {
+		if n := count[k]; n > 0 {
+			counts = append(counts, fmt.Sprintf("%d %s", n, countWords[k]))
 		}
 	}
 	items := make([]string, len(ordered))
@@ -150,21 +192,32 @@ func formatFindingsJSON(s string) (string, bool) {
 			y = "\n\nFailure scenario: " + f.failure
 		}
 		a := fmt.Sprintf("%d. ", i+1)
+		var labels []string
+		if c := categoryLabels[f.category]; c != "" {
+			labels = append(labels, c)
+		}
+		switch {
+		case f.severity == "":
+			labels = append(labels, "Ungraded")
+		case severityLabels[f.severity] != "":
+			labels = append(labels, severityLabels[f.severity])
+		}
 		h := ""
-		if f.severity != "" {
-			h = severityLabels[f.severity] + " "
+		if len(labels) > 0 {
+			h = strings.Join(labels, " · ") + " "
 		}
 		item := sanitize(a + h + "`" + p + "`: " + f.summary + y)
 		items[i] = indentLines(item, strings.Repeat(" ", len(a)))
 	}
-	m := ", most severe first"
-	switch {
-	case len(ordered) == 1:
-		m = ""
-	case anySeverity:
+	m := ""
+	if len(counts) > 0 && len(ordered) > 1 {
 		m = " (" + strings.Join(counts, ", ") + ")"
 	}
 	return fmt.Sprintf("%d %s%s:\n\n%s", len(ordered), plural(len(ordered), "finding", "findings"), m, strings.Join(items, "\n\n")), true
+}
+
+var countWords = map[string]string{
+	"security": "security", "review-md": "REVIEW.md", "pre_existing": "pre-existing", "nit": "nit", "ungraded": "ungraded",
 }
 
 // indentLines indents every line after a newline that is not empty

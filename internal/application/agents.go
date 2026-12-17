@@ -199,6 +199,9 @@ type AgentsModule struct {
 	// continuing maps a child whose run goes on past an ended turn (a
 	// blocking SubagentStop hook, ContinueRun) to that turn.
 	continuing map[string]string
+	// rewrites turn a child's report before its parent reads it
+	// (SetReportRewrite).
+	rewrites map[string]func(string) string
 	// followed maps such an ended turn to the turn that continued it,
 	// for the parent's foreground wait (removed when read; a link is
 	// rare: at most the Stop-hook block cap per chain).
@@ -270,6 +273,7 @@ func (m *AgentsModule) Init(s *Services) error {
 	m.wakeLocks = map[string]*sync.Mutex{}
 	m.waitNoticed = map[string]string{}
 	m.continuing = map[string]string{}
+	m.rewrites = map[string]func(string) string{}
 	m.followed = map[string]string{}
 	m.foreground = map[string]bool{}
 	m.fromForeground = map[string]bool{}
@@ -1734,7 +1738,7 @@ func (m *AgentsModule) foregroundResult(ctx context.Context, childID string, tr 
 	}
 	// Claude Code scans a subagent's report before its reader gets it
 	// (agents.SanitizeReport).
-	text := m.modelSwitchNote(ctx, childID, tr.ID) + m.s.modsForegroundReport(ctx, childID, agents.SanitizeReport(tr.Result)) // mods: agent.report
+	text := m.modelSwitchNote(ctx, childID, tr.ID) + m.s.modsForegroundReport(ctx, childID, agents.SanitizeReport(m.rewriteReport(childID, tr.Result, true))) // mods: agent.report
 	if hb, ok := m.handbackResult(ctx, childID); ok {
 		text = m.modelSwitchNote(ctx, childID, tr.ID) + hb
 	}
@@ -1812,7 +1816,10 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 	delete(m.fromForeground, childID)
 	m.mu.Unlock()
 	text := tr.Result
-	report := agents.SanitizeReport(strings.TrimSpace(tr.Result))
+	if status == agents.StatusCompleted {
+		text = m.rewriteReport(childID, text, run.Background)
+	}
+	report := agents.SanitizeReport(strings.TrimSpace(text))
 	if status == agents.StatusCompleted {
 		if hb, ok := m.handbackResult(ctx, childID); ok {
 			text, report = hb, hb

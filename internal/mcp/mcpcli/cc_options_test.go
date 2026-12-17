@@ -31,7 +31,9 @@ func TestOptionsMatchClaudeCode(t *testing.T) {
 		}
 		sx["sxh mcp "+c.name] = flags
 	}
-	for _, p := range cmdline.CompareOptions(cc, sx, "sxh mcp", func(string, string) bool { return false }) {
+	// "mcp list --json" came in 2.1.349, hidden from its help page (O-04).
+	hidden := func(path, flag string) bool { return path == "sxh mcp list" && flag == "--json" }
+	for _, p := range cmdline.CompareOptions(cc, sx, "sxh mcp", hidden) {
 		t.Error(p)
 	}
 }

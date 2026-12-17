@@ -163,6 +163,10 @@ func (p *Picker) Contexts() []keymap.Context {
 }
 
 func (p *Picker) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, tea.Cmd) {
+	if r := []rune(key); len(r) == 1 && (a == keymap.SelectPrev || a == keymap.SelectNext) {
+		// "j" and "k" are typed text (Claude Code 2.1.349, D349-14).
+		return true, typedThrough(tea.KeyPressMsg{Code: r[0], Text: key})
+	}
 	switch a {
 	case keymap.SelectPrev:
 		p.cur = max(p.cur-1, 0)
@@ -181,7 +185,18 @@ func (p *Picker) HandleAction(env dialogs.Env, a keymap.Action, key string) (boo
 }
 
 func (p *Picker) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
+	if msg.Text != "" && msg.Mod&(tea.ModCtrl|tea.ModAlt|tea.ModSuper) == 0 {
+		return true, typedThrough(msg)
+	}
 	return true, nil
+}
+
+// typedThrough closes the picker and gives the typed key to the prompt:
+// Claude Code 2.1.349 (D349-14) closes the rewind menu on typed text,
+// which goes into the prompt instead of being lost or moving the
+// selection.
+func typedThrough(msg tea.KeyPressMsg) tea.Cmd {
+	return dialogs.CloseTyped(ID, msg)
 }
 
 func (p *Picker) Sync(env dialogs.Env, ch state.Change) tea.Cmd { return nil }

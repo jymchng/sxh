@@ -76,6 +76,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if !took && msg.Toast != "" {
 			m.toasts.Show(msg.Toast, m.now, 4*time.Second)
 		}
+		if msg.Typed != nil {
+			cmd = tea.Batch(cmd, m.handleKey(*msg.Typed))
+		}
 	case dialogs.DecideIntent:
 		cmd = m.decide(msg)
 	case anim.FrameMsg: // accepted above

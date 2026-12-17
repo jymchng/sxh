@@ -340,7 +340,10 @@ Turn-scoped events add `prompt_id` and `permission_mode` (`default`,
 `duration_ms` and `tool_response`, the tool's own result object as
 Claude Code gives it (Bash `{stdout, stderr, interrupted, …}`, Read
 `{type, file}`, the text for other tools); `PermissionRequest` has
-`permission_suggestions`; `UserPromptSubmit` has `prompt`; `Stop` has
+`permission_suggestions`; `UserPromptSubmit` has `prompt` and, when the
+prompt has images, `attachments` (`[{type: "image", media_type,
+file_path}]`, each image saved as `image-<sha256>.<ext>` in the session's
+`tool-results` folder; Claude Code 2.1.348); `Stop` has
 `last_assistant_message`, `background_tasks` and `session_crons`;
 `SessionStart` has `source` (and, on resume,
 `seconds_since_last_response`, `context_tokens`,

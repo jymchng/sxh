@@ -723,7 +723,7 @@ func (m *Module) invokedSkillsNotice(ctx context.Context, info agent.TurnInfo, a
 		return "", announced, nil
 	}
 	seen := map[string]bool{}
-	var blocks []string
+	var blocks, short []string
 	total := 0
 	for i := len(evs) - 1; i >= 0; i-- {
 		ev := evs[i]
@@ -739,7 +739,11 @@ func (m *Module) invokedSkillsNotice(ctx context.Context, info agent.TurnInfo, a
 		// first, each cut to 5000 tokens, 25000 in all.
 		content := truncateSkill(p.Content)
 		if total+skillTokens(content) > skillsTotalTokens {
+			short = append([]string{p.Name}, short...)
 			continue
+		}
+		if content != p.Content {
+			short = append([]string{p.Name}, short...)
 		}
 		total += skillTokens(content)
 		blocks = append([]string{"### Skill: " + p.Name + "\nPath: " + p.Source + "\n\n" + content}, blocks...)
@@ -747,7 +751,17 @@ func (m *Module) invokedSkillsNotice(ctx context.Context, info agent.TurnInfo, a
 	if len(blocks) == 0 {
 		return "", id, nil
 	}
-	return ccprompt.InvokedSkills(blocks), id, nil
+	text := ccprompt.InvokedSkills(blocks)
+	if len(short) > 0 {
+		text += "\n\n" + skillsCutShort(short)
+	}
+	return text, id, nil
+}
+
+// skillsCutShort is Claude Code 2.1.347's note after the invoked skills
+// when some were cut short or left out (D347-52; live 2.1.351).
+func skillsCutShort(names []string) string {
+	return "The text of these skills was cut short or left out to save room: " + strings.Join(names, ", ") + ". The missing rules still apply, and you cannot see them until you reload. Before any tool call for work that one of them covers, a quick check included, call the Skill tool with its name, once. That call only brings the text back and runs nothing, so it is not the repeat run that you are told to avoid. Finished work needs no reload and no new check."
 }
 
 // Claude Code 2.1.337's budgets of the skills given after a compaction
@@ -755,7 +769,11 @@ func (m *Module) invokedSkillsNotice(ctx context.Context, info agent.TurnInfo, a
 const (
 	skillTokensEach   = 5000
 	skillsTotalTokens = 25000
-	skillTruncated    = "\n\n[... skill content truncated for compaction; use Read on the skill path if you need the full text]"
+	// skillTruncated is 2.1.347's marker (live 2.1.351). The cut is
+	// still where 2.1.337's 100-character marker put it: 19900
+	// characters of the skill are kept.
+	skillTruncated = "\n\n[... skill content truncated for compaction. Its Path is a label, not a file. Where the text above names the skill's base directory, the full text is normally in SKILL.md there]"
+	skillCutAt     = skillTokensEach*4 - 100
 )
 
 // skillTokens is Claude Code's rough token count (4 characters a token).
@@ -766,7 +784,7 @@ func truncateSkill(s string) string {
 	if skillTokens(s) <= skillTokensEach {
 		return s
 	}
-	n := skillTokensEach*4 - len(skillTruncated)
+	n := skillCutAt
 	for n > 0 && !utf8.RuneStart(s[n]) {
 		n--
 	}

@@ -493,6 +493,9 @@ Role: **controller**; rejected while a turn is active (`session_busy`).
 - Shell commands (effect `shell`) and other side effects cannot be
   undone; they are listed in `not_restorable`.
 - `dry_run` reports what would happen and changes nothing.
+- A conversation rewind stops the running subagents that the removed
+  messages' tool calls started (Claude Code 2.1.347); their ids are in
+  `agents_stopped` (left out when none).
 
 Result:
 
@@ -502,6 +505,7 @@ Result:
  "items_hidden": 12, "prompt": "fix the parser",
  "files": [{"path": "a.go", "action": "restored|deleted|unchanged|conflict|skipped|failed", "reason": "…"}],
  "not_restorable": [{"turn_id": "trn_…", "call_id": "c3", "tool": "Bash", "summary": "go test ./...", "reason": "…"}],
+ "agents_stopped": ["ses_…"],
  "forced": false, "dry_run": false}
 ```
 

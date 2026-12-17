@@ -154,6 +154,7 @@ func printInput(o *options, in *os.File, errw io.Writer) (prompt string, code in
 		if !ok {
 			return "", exitError, true
 		}
+		o.printPiped = o.printPiped || strings.TrimSpace(piped) != ""
 		// Claude Code 2.1.341 (live): the argument, a newline, then
 		// stdin as it came ("hello there\npiped words\n").
 		switch {
@@ -300,7 +301,7 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 		maxTurns: o.maxTurns, maxBudget: o.maxBudget, denyPrompts: o.permPrompts != "host",
 		partial: o.includePartial, hookEvents: o.includeHooks, forwardSub: o.forwardSub, schema: o.jsonSchema != "", promptTool: o.promptTool != "",
 		suggest: o.promptSuggest != nil && *o.promptSuggest && o.outputFormat == formatStreamJSON && o.verbose,
-		verbose: o.verbose, sxhEvents: o.sxhEvents, noSlash: o.noSlash, resumed: o.cont || o.resume.set, workspace: workspace, socket: o.daemonSocket,
+		verbose: o.verbose, sxhEvents: o.sxhEvents, noSlash: o.noSlash, piped: o.printPiped, resumed: o.cont || o.resume.set, workspace: workspace, socket: o.daemonSocket,
 		cc: newCCOut(sid), waitBackground: !streamIn}
 	if c, ok := link.(*daemonlink.Client); ok && !planned && !streamIn && o.promptTool == "" && caps.Features[featureSessionOpen] {
 		// The model check and the run's attach in one session.open
@@ -369,6 +370,9 @@ type headlessRun struct {
 	sxhEvents bool
 	// noSlash: --disable-slash-commands; a "/name" prompt is text.
 	noSlash bool
+	// piped: part of the prompt came from piped stdin, so a command's
+	// arguments are untrusted (commands.render piped_arguments).
+	piped bool
 	// waitBackground: after a completed turn the run waits for the
 	// session's background agents and commands and runs each
 	// notification turn, with its own result, as Claude Code 2.1.339's

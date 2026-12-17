@@ -468,6 +468,9 @@ type Payload struct {
 	PermissionSuggestions []PermissionSuggestion `json:"permission_suggestions,omitempty"`
 	// UserPromptSubmit.
 	Prompt string `json:"prompt,omitempty"`
+	// UserPromptSubmit: the images and documents sent with the prompt
+	// (Claude Code 2.1.348, D348-01; absent without any).
+	Attachments []PromptAttachment `json:"attachments,omitempty"`
 	// Stop.
 	StopHookActive *bool  `json:"stop_hook_active,omitempty"`
 	LastMessage    string `json:"last_assistant_message,omitempty"`
@@ -622,4 +625,14 @@ func (n NullableString) MarshalJSON() ([]byte, error) {
 		return []byte("null"), nil
 	}
 	return json.Marshal(string(n))
+}
+
+// PromptAttachment is one image or document of a UserPromptSubmit
+// prompt, as Claude Code 2.1.348 gives it (live 2.1.351): type "image"
+// or "document", the media type and, for an image, the file it was
+// saved to (<session>/tool-results/image-<sha256>.<ext>).
+type PromptAttachment struct {
+	Type      string `json:"type"`
+	MediaType string `json:"media_type"`
+	FilePath  string `json:"file_path,omitempty"`
 }

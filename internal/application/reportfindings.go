@@ -88,6 +88,7 @@ func (s *Services) CodeReviewEnv(ctx context.Context, sessionID string) coderevi
 		return env
 	}
 	hasReport := sess.Kind != session.KindSubagent
+	env.Terminal = sess.Config[ConfigEntrypoint] != EntrypointHeadless
 	if p, err := s.PreviewRequest(ctx, sessionID); err == nil && p != nil {
 		env.Model = p.Model
 		if p.Effort != "" {
@@ -132,6 +133,7 @@ func (s *Services) CodeReviewEnv(ctx context.Context, sessionID string) coderevi
 	ws := sess.WorkspacePath
 	env.RemoteHost = originHost(ctx, ws)
 	env.DiffLines = func(spec string) (int, bool) { return diffLines(ctx, ws, spec) }
+	env.Stack = codereview.DetectStack(ctx, ws)
 	env.ReadDenyPaths = s.readDenyPaths(ctx, sess)
 	rmd := s.reviewMDEnv(ctx, sess)
 	env.ReviewMD = func(target string, fork bool) string {

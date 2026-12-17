@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/providers"
 )
 
 // HTTPClient sends the requests of http hooks: no redirects, and a
@@ -241,6 +242,21 @@ type Verdict struct {
 // on PermissionRequest.
 const AgentPermissionRequestRefusal = "agent-type hooks are not supported for PermissionRequest events (an agent hook answers ok or not ok, and cannot return the allow / deny decision a permission request needs). Use a command- or http-type hook instead."
 
+// HookModelUnusable is Claude Code 2.1.348's refusal of a tool call a
+// PreToolUse prompt or agent hook could not check because its model
+// could not be used (S348-02).
+const HookModelUnusable = "This was not run, because the hook could not use its model to check it."
+
+// modelUnusable reports a model call refused for the model itself or
+// for the credentials (not found, no access, 401, 403).
+func modelUnusable(err error) bool {
+	if providers.IsModelUnavailable(err) {
+		return true
+	}
+	pe, ok := providers.AsError(err)
+	return ok && pe.Kind == providers.ErrAuth
+}
+
 // runModel runs a prompt or agent hook as Claude Code 2.1.337 does: ok
 // lets the action go ahead; ok false is a blocking error
 // "[<prompt>]: <reason>" (agent: "Agent hook condition was not met:
@@ -267,6 +283,11 @@ func (r *Runner) runModel(ctx context.Context, h Hook, p Payload, input []byte, 
 	if err != nil {
 		if ctx.Err() != nil {
 			return raw{exitCode: -1}
+		}
+		if h.Event == PreToolUse && modelUnusable(err) {
+			// Claude Code 2.1.348 (S348-02): a check that could not
+			// reach its model does not let the call through.
+			return raw{exitCode: 2, stderr: HookModelUnusable}
 		}
 		if agent {
 			return raw{exitCode: 1, stderr: "Error executing agent hook: " + err.Error()}

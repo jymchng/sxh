@@ -1,0 +1,4 @@
+Second look didn't finish. Showing first-pass findings.
+
+a.go:3 — important — Bug one. Fix: x
+d.go:6 — important [security] — Sec. Fix: w

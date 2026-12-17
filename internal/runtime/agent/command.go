@@ -45,6 +45,11 @@ const ContextSourceFollowup = "tool_followup"
 // a refused one in the same response (bundle rF).
 const RejectedSiblingText = "The user doesn't want to take this action right now. STOP what you are doing and wait for the user to tell you how to proceed."
 
+// DeferredSiblingText is Claude Code 2.1.349's result of a call a
+// PreToolUse hook deferred when an earlier call of the same response is
+// already deferred (D349-31, S349-09).
+const DeferredSiblingText = "<tool_use_error>Error: A PreToolUse hook deferred this call, but another call from the same response is already waiting. This call did not run. Make it again after that one finishes.</tool_use_error>"
+
 // SkippedSiblingText is Claude Code 2.1.346's result of a call that came
 // after an answered AskUserQuestion in the same response: the turn
 // paused for the question, the call did not run, and the model decides

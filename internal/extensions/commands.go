@@ -460,20 +460,15 @@ func substitute(text string, sub Substitution) (string, bool) {
 			used = true
 			continue
 		}
-		// "$N", not followed by a word character.
-		d := 0
-		for d < len(rest) && rest[d] >= '0' && rest[d] <= '9' {
-			d++
-		}
-		if d > 0 && d <= 6 && (d == len(rest) || !isWordByte(rest[d])) {
-			idx, _ := strconv.Atoi(rest[:d])
+		if numberedAt(text, i) {
+			idx := int(text[i+1] - '0')
 			if idx < len(args) {
 				b.WriteString(args[idx])
 				used = true
 			} else {
-				b.WriteString(text[i : i+1+d])
+				b.WriteString(text[i : i+2])
 			}
-			i += d
+			i++
 			continue
 		}
 		b.WriteByte('$')
@@ -498,6 +493,40 @@ func ArgumentNames(fm Frontmatter) []string {
 		}
 	}
 	return out
+}
+
+// numberedAt reports a "$N" placeholder at text[i] (the "$"), as Claude
+// Code 2.1.347 reads it (D347-25, D347-60): one digit, not followed by a
+// word character, by "." and a digit ("$1.50") or by "," and exactly
+// three digits ("$1,000"), and not after one or two capitals that start
+// a word ("ID$1"). Its regex is `\$(\d)(?!\w|\.\d|,\d{3}(?!\d))`, with
+// the capitals rule in the code (live 2.1.351: "ABC$1", "aB$1" and
+// "_ID$1" are replaced, "A$1", "ID$1" and "ÉA$1" are not).
+func numberedAt(text string, i int) bool {
+	if i+1 >= len(text) || text[i] != '$' || text[i+1] < '0' || text[i+1] > '9' {
+		return false
+	}
+	digit := func(j int) bool { return j < len(text) && text[j] >= '0' && text[j] <= '9' }
+	if n := i + 2; n < len(text) {
+		switch {
+		case isWordByte(text[n]):
+			return false
+		case text[n] == '.' && digit(n+1):
+			return false
+		case text[n] == ',' && digit(n+1) && digit(n+2) && digit(n+3) && !digit(n+4):
+			return false
+		}
+	}
+	k := 0
+	for k < 3 && i-k-1 >= 0 && text[i-k-1] >= 'A' && text[i-k-1] <= 'Z' {
+		k++
+	}
+	if k == 1 || k == 2 {
+		if j := i - k - 1; j < 0 || !isWordByte(text[j]) {
+			return false
+		}
+	}
+	return true
 }
 
 // bracketIndex parses "[N]" at the start of s: the index and the bytes
@@ -653,6 +682,66 @@ type RenderOptions struct {
 	Names     []string
 	Vars      map[string]string
 	Untrusted string
+	// Piped: the arguments came in on piped input (-p). A shell
+	// expansion that reads them runs only when they are one plain word;
+	// otherwise it becomes PipedShellText and PipedSkipped is counted
+	// (Claude Code 2.1.348, D348-62).
+	Piped        bool
+	PipedSkipped *int
+}
+
+// PipedShellText replaces a shell expansion that reads piped arguments
+// (Claude Code 2.1.348's text, captured live from 2.1.351): command is
+// the expansion before its arguments were filled in; numbered says it
+// has a "$N" placeholder.
+func PipedShellText(command string, numbered bool) string {
+	t := "[shell command not run: it reads arguments that were piped in, so someone else may have written them. If you need this output, run the command with the shell tool, with the arguments quoted as plain text. Where a placeholder stands outside quotes, keep each argument a separate shell word."
+	if numbered {
+		t += " Numbered placeholders count from $0, so $1 is the second argument."
+	}
+	return t + " The command, before its arguments were filled in: " + command + "]"
+}
+
+// PipedShellWarning is Claude Code 2.1.348's stderr line when a -p run
+// left such an expansion unrun (sxh's name for claude).
+func PipedShellWarning(name string) string {
+	return "Warning: /" + name + " didn't run a shell command that reads piped text. To run it, pipe nothing in and type only arguments you trust in the prompt: sxh -p \"/" + name + " <arguments>\""
+}
+
+// PlainPipedArguments reports piped arguments a shell expansion may
+// read: one word of letters, digits and "-_./~%@+:" (live 2.1.351:
+// "a/b.c", "~x", "a@b", "ünï" run; "a b", "a*", "a,b", "a=b", "$HOME",
+// "it's" and "a\\b" do not).
+func PlainPipedArguments(arguments string) bool {
+	a := strings.TrimSpace(arguments)
+	if a == "" {
+		return true
+	}
+	for _, r := range a {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) || strings.ContainsRune("-_./~%@+:", r) {
+			continue
+		}
+		return false
+	}
+	return true
+}
+
+// readsArguments reports a template piece with an argument placeholder
+// ($ARGUMENTS, $ARGUMENTS[N], $N, a declared name), and whether one is
+// numbered ($N).
+func readsArguments(text string, sub Substitution) (reads, numbered bool) {
+	probe := Substitution{Arguments: "\x00", Names: sub.Names}
+	for i := 0; i < 10; i++ {
+		probe.Args = append(probe.Args, "\x00")
+	}
+	out, _ := substitute(text, probe)
+	reads = out != text
+	for i := 0; i < len(text); i++ {
+		if numberedAt(text, i) && (i == 0 || text[i-1] != '\\') {
+			numbered = true
+		}
+	}
+	return reads, numbered
 }
 
 // UntrustedShellText replaces a shell expansion of a skill or command
@@ -682,6 +771,16 @@ func RenderWith(body, arguments string, o RenderOptions) (string, error) {
 			used = used || u
 			b.WriteString(t)
 			continue
+		}
+		if o.Piped && o.Untrusted == "" && !PlainPipedArguments(arguments) {
+			if reads, numbered := readsArguments(seg.Text, sub); reads {
+				b.WriteString(PipedShellText(seg.Text, numbered))
+				used = true
+				if o.PipedSkipped != nil {
+					*o.PipedSkipped++
+				}
+				continue
+			}
 		}
 		cmd, u := substitute(seg.Text, sub)
 		used = used || u

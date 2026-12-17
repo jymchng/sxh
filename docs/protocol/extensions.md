@@ -28,6 +28,7 @@ Methods, events, tools and capability strings of the extensions area
 | `hook_heartbeat` | `hook.progress` is sent again with `heartbeat: true` and `elapsed_ms` every `CLAUDE_CODE_HOOK_HEARTBEAT_INTERVAL_MS` while an event's hooks run |
 | `skill_shell` | `commands.render {run_shell}` and shell expansions in the `Skill` tool |
 | `skill_fork` | `context: fork` skills and `skills.run` |
+| `piped_arguments` | `commands.render {piped_arguments}`: with `run_shell`, a shell expansion that reads arguments that came in on piped input runs only when they are one plain word; otherwise it is left for the model with Claude Code 2.1.348's text and counted in `piped_not_run` |
 | `skill_fork_foreground` | `skills.run {foreground: true}`: the forked skill runs in the foreground (the call returns when its subagent ended, with the subagent's last text in `result`), as Claude Code runs a forked skill in print mode |
 | `command_allowed_tools` | `turn.submit {command: {allowed_tools}}`: the command's allowedTools rules allow matching calls while its turn runs, in the subagents it starts too |
 | `command_stack` | several commands in one message: `commands.render {stack}` (`stacked`, `arguments`, `stack_warnings`), `turn.submit {command: {stacked}}`; `context` items of source `command_stacked` |
@@ -242,7 +243,7 @@ model" for "Claude" (the slash-command substitution of
   `commands.render`/`skills.run` take either) and `menu_description`
   is the line the `/` menu shows in place of the description.
 
-### `commands.render {session_id, name, arguments, run_shell?, invocation?, stack?}`
+### `commands.render {session_id, name, arguments, run_shell?, invocation?, stack?, piped_arguments?}`
 
 Controller. `name` may carry a leading `/`. `arguments` is the raw text
 after the name. The method runs concurrently with other requests of the
@@ -296,6 +297,15 @@ connection decides). Result:
     `[shell command execution disabled by policy]` in `prompt`,
     `shell_expansion` is false and `shell_ran` empty. `skills.run` renders
     the same way.
+  - With `piped_arguments: true` (print mode with piped input; feature
+    `piped_arguments`, Claude Code 2.1.348) the arguments are untrusted:
+    unless they are one plain word (letters, digits and `-_./~%@+:`), an
+    expansion that reads them (`$ARGUMENTS`, `$N`, a declared name) does
+    not run and becomes `[shell command not run: it reads arguments that
+    were piped in, …. The command, before its arguments were filled in:
+    <command>]` (with "Numbered placeholders count from $0, so $1 is the
+    second argument." when it has a `$N`). `piped_not_run` counts them;
+    `sxh -p` then prints Claude Code's stderr warning.
 - `effort` is the skill's `effort` when this daemon accepts the level; the
   client submits the turn with it (`turn.submit {effort}`).
 - `fork: true` (only with `run_shell`): the skill has `context: fork`;

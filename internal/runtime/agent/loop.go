@@ -686,17 +686,22 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 				l.abandonCalls(ctx, tr, uses[i:], "turn aborted: "+err.Error())
 				return fail(fmt.Errorf("agent: before tool call: %w", err))
 			}
-			if d, _ := out.Data[DataHookDeferred].(string); d != "" && len(uses) == 1 {
-				// A PreToolUse hook deferred the call (print mode, a call
-				// alone in its response): the turn ends with the call
-				// still without a result, to be resumed later (Claude
-				// Code's hook_deferred_tool).
-				l.store.Ephemeral(keepCtx(ctx), tr.SessionID, event.AgentProgress, map[string]any{
-					"phase": "hook_deferred", "turn_id": tr.TurnID, "tool": use.Name, "call_id": use.CallID,
-					"message": d + " hook deferred " + use.Name, "reason": "Resume with -p --resume to continue.",
-				})
-				deferred = true
-				break
+			if d, _ := out.Data[DataHookDeferred].(string); d != "" {
+				if !deferred {
+					// A PreToolUse hook deferred the call (print mode):
+					// the turn ends, once the response's other calls
+					// ran, with this call still without a result, to be
+					// resumed later (Claude Code's hook_deferred_tool).
+					l.store.Ephemeral(keepCtx(ctx), tr.SessionID, event.AgentProgress, map[string]any{
+						"phase": "hook_deferred", "turn_id": tr.TurnID, "tool": use.Name, "call_id": use.CallID,
+						"message": d + " hook deferred " + use.Name, "reason": "Resume with -p --resume to continue.",
+					})
+					deferred = true
+					continue
+				}
+				// Another deferred call of the same response: Claude
+				// Code 2.1.349 (D349-31) tells Claude to make it again.
+				out = tools.Result{Output: DeferredSiblingText, IsError: true, NotRun: true}
 			}
 			// The call ran (or was denied): its result is recorded even when
 			// the turn is being cancelled, e.g. an approval answered "No, and

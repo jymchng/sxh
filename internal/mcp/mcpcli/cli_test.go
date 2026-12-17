@@ -489,3 +489,36 @@ func TestServe(t *testing.T) {
 		t.Fatalf("unknown method = %s", got["4"])
 	}
 }
+
+// O-04/O-05 (Claude Code 2.1.349, live 2.1.351): "mcp list --json" prints
+// one object per server; "list [options]" in the mcp help; a tools/list
+// error is "! Connected · tools fetch failed — <message>".
+func TestListJSON(t *testing.T) {
+	te := newTestEnv(t)
+	cmd, envArgs := stdioServer(t)
+	te.run(append(append([]string{"add", "okloc"}, envArgs...), "--", cmd)...)
+	te.run(append(append([]string{"add", "tf", "-e", mcptest.ToolsErrorEnv + "=nope"}, envArgs...), "--", cmd)...)
+	te.run("add", "-s", "project", "p1", "--", "echo", "proj")
+	te.run("add", "-t", "http", "h", "http://127.0.0.1:9/mcp")
+	out, _, code := te.run("list", "--json")
+	want := `{"name":"p1","type":"stdio","state":"pending-approval"}` + "\n" +
+		`{"name":"okloc","type":"stdio","state":"connected"}` + "\n" +
+		`{"name":"tf","type":"stdio","state":"tools-failed"}` + "\n" +
+		`{"name":"h","type":"http","displayUrl":"http://127.0.0.1:9/mcp","state":"failed"}` + "\n"
+	if code != 0 || out != want {
+		t.Fatalf("list --json:\n%s\nwant:\n%s", out, want)
+	}
+	out, _, _ = te.run("list")
+	if !strings.Contains(out, "tf: "+cmd+"  - ! Connected · tools fetch failed — nope\n") {
+		t.Fatalf("list:\n%s", out)
+	}
+	if out, _, _ := newTestEnv(t).run("list", "--json"); out != "" {
+		t.Fatalf("no servers: %q", out)
+	}
+	if out, _, _ := te.run("--help"); !strings.Contains(out, "\n  list [options]                        List configured MCP servers.") {
+		t.Fatalf("help:\n%s", out)
+	}
+	if out, _, _ := te.run("list", "--help"); strings.Contains(out, "--json") {
+		t.Fatalf("list help shows --json:\n%s", out)
+	}
+}

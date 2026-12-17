@@ -188,6 +188,10 @@ type Server struct {
 // NewServer creates a server.
 func NewServer() *Server { return &Server{OnCrash: func() { os.Exit(3) }} }
 
+// ToolsErrorEnv makes tools/list answer a JSON-RPC error with its value
+// as the message.
+const ToolsErrorEnv = "MCPTEST_TOOLS_ERROR"
+
 // BadSchemaEnv names the variable that makes the "fail" tool (index 2 of
 // tools/list) send an invalid inputSchema, to check how a client takes a
 // list Claude Code refuses. Its values are the keys of badSchemas.
@@ -539,6 +543,10 @@ func (s *Server) handleLegacy(req request) *response {
 	case "ping":
 		resp.Result = map[string]any{}
 	case "tools/list":
+		if msg := os.Getenv(ToolsErrorEnv); msg != "" {
+			resp.Error = &rpcError{Code: -32000, Message: msg}
+			break
+		}
 		s.mu.Lock()
 		list := s.tools()
 		s.mu.Unlock()

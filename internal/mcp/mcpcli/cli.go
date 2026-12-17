@@ -130,7 +130,8 @@ var commands = []*command{
 		{long: "--client-secret"},
 	}},
 	{name: "get", args: []string{"<name>"}, help: helpGet},
-	{name: "list", help: helpList},
+	// --json (Claude Code 2.1.349) is hidden: not on the help page.
+	{name: "list", help: helpList, opts: []opt{{long: "--json"}}},
 	{name: "login", args: []string{"<name>"}, help: helpLogin, opts: []opt{{long: "--no-browser"}}},
 	{name: "logout", args: []string{"<name>"}, help: helpLogout},
 	{name: "remove", args: []string{"<name>"}, help: helpRemove, opts: []opt{{short: "-s", long: "--scope", arg: "<scope>"}}},
@@ -223,7 +224,7 @@ func run(ctx context.Context, name string, p parsed, e *Env) error {
 	case "get":
 		return cmdGet(ctx, p, e)
 	case "list":
-		return cmdList(ctx, e)
+		return cmdList(ctx, e, p.set["json"])
 	case "login":
 		return cmdLogin(ctx, p, e)
 	case "logout":
@@ -269,7 +270,7 @@ Commands:
                                         plugin, and managed stdio servers are
                                         not started and show Not checked.
   help [command]                        display help for command
-  list                                  List configured MCP servers. Unapproved
+  list [options]                        List configured MCP servers. Unapproved
                                         .mcp.json servers are shown as ⏸ Pending
                                         approval and not connected to; approved
                                         servers are health-checked unless

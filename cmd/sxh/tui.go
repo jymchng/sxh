@@ -103,7 +103,9 @@ type options struct {
 	// reached (printInputRead): the prompt argument and piped stdin.
 	printPrompt    string
 	printInputRead bool
-	version        bool
+	// printPiped: print mode read part of its input from piped stdin.
+	printPiped bool
+	version    bool
 	// hub starts the terminal UI on the agent hub (`sxh agents`).
 	hub          bool
 	hubIfAllowed bool // --agents-view-if-allowed: the hub unless the agent view is off
@@ -519,6 +521,7 @@ func launch(o *options) int {
 		return background(ctx, link, caps, o, workspace, os.Stdout, os.Stderr)
 	}
 	if o.print {
+		restoreGlobalFromBackup(os.Stderr)
 		return headless(ctx, link, caps, o, workspace)
 	}
 	// A person sits at this client: the sessions it creates start in

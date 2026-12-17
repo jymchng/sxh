@@ -291,7 +291,10 @@ const (
 	NoticeOrderStyleReminder       = 80
 	NoticeOrderHookPrompt          = 85
 	NoticeOrderTotalTokens         = 88
-	NoticeOrderDate                = 90
+	// NoticeOrderRapidRefill: Claude Code 2.1.347 sends its rapid
+	// refill note after the model line, before the date.
+	NoticeOrderRapidRefill = 89
+	NoticeOrderDate        = 90
 )
 
 // ItemMapper converts a stored conversation item into provider messages
