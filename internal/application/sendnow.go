@@ -14,6 +14,7 @@ import (
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
 	"github.com/sxh-io/sxh/internal/tools"
+	"github.com/sxh-io/sxh/internal/tools/builtin"
 )
 
 // Send now (turn.send_now; COMP-30, docs/protocol/turns.md "Send now";
@@ -365,7 +366,7 @@ func (s *Services) sendNowStep(ctx context.Context, sessionID string, c *sendNow
 		if c.lastCall != ph.callID {
 			c.lastCall, c.unmovable = ph.callID, 0
 		}
-		if moved := s.moveHolder(ctx, sessionID, w.turnID, ph.callID); moved {
+		if moved := s.moveHolder(ctx, sessionID, w.turnID, ph.callID, ph.tool); moved {
 			w.moved[ph.callID], c.awaiting, c.unmovable = true, 0, 0
 			s.sendNowEvent(ctx, sessionID, w.turnID, SendNowMoved, map[string]any{
 				"moved": 1, "call_ids": []string{ph.callID}, "tool": ph.tool,
@@ -484,8 +485,18 @@ func (s *Services) takeSendNowCut(turnID string) bool {
 // stopping it: a foreground shell becomes a managed process (BG-06), a
 // foreground subagent a background one (agent.background). A moved
 // process is remembered for turnID: turn.cancel ends it (D345-16).
-func (s *Services) moveHolder(ctx context.Context, sessionID, turnID, callID string) bool {
-	if m := ProcsOf(s); m != nil {
+//
+// The subagent move is tried first: it only looks up the runs of the
+// call, where the shell move waits up to 3 s for a command to register
+// (a call that has not started its process yet). An Agent call (tool)
+// never registers one: it is not tried for the shell move at all, or
+// send now on a foreground subagent would move it only after that wait
+// (D347-22); a subagent not started yet moves at a later check.
+func (s *Services) moveHolder(ctx context.Context, sessionID, turnID, callID, tool string) bool {
+	if s.moveAgentHolder(ctx, sessionID, callID, procs.ViaSendNow) {
+		return true
+	}
+	if m := ProcsOf(s); m != nil && tool != agentTool {
 		p, err := m.BackgroundVia(ctx, sessionID, callID, procs.ViaSendNow)
 		if err == nil {
 			if p != nil && turnID != "" {
@@ -531,8 +542,11 @@ func (s *Services) stopSendNowMoved(ctx context.Context, turnID string) {
 }
 
 // moveHolderVia is moveHolder with the reason of the move.
-func (s *Services) moveHolderVia(ctx context.Context, sessionID, callID, via string) bool {
-	if m := ProcsOf(s); m != nil {
+func (s *Services) moveHolderVia(ctx context.Context, sessionID, callID, tool, via string) bool {
+	if s.moveAgentHolder(ctx, sessionID, callID, via) {
+		return true // a subagent's call: no wait for a shell (moveHolder)
+	}
+	if m := ProcsOf(s); m != nil && tool != agentTool {
 		_, err := m.BackgroundVia(ctx, sessionID, callID, via)
 		if err == nil {
 			return true
@@ -569,7 +583,10 @@ func (s *Services) moveAgentHolder(ctx context.Context, sessionID, callID, via s
 // movableTool reports whether calls of the tool can move to the
 // background once they run: Bash (a managed process) and task
 // (a background subagent).
-func movableTool(name string) bool { return name == "Bash" || name == "Agent" }
+func movableTool(name string) bool { return name == "Bash" || name == agentTool }
+
+// agentTool is the subagent tool's name (Agent).
+const agentTool = builtin.TaskToolName
 
 // ---- messages that move a running command (MSG-03) ----
 //
@@ -668,7 +685,7 @@ func (s *Services) forwardAgentMessage(ctx context.Context, fromID, toID string)
 			return 0, true
 		}
 	}
-	if s.moveHolderVia(ctx, toID, ph.callID, procs.ViaAgentMessage) {
+	if s.moveHolderVia(ctx, toID, ph.callID, ph.tool, procs.ViaAgentMessage) {
 		return 1, true
 	}
 	return 0, true

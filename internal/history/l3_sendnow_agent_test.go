@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/config"
@@ -19,9 +18,15 @@ import (
 // after a foreground Agent call starts moves the subagent to the
 // background; the turn is not interrupted, the subagent goes on and
 // reports, and the queued prompt reaches the turn.
+//
+// Fork mode is off: with it on (the default), an interactive session
+// starts every subagent in the background (subagentRunsInBackground, as
+// Claude Code), run_in_background false is ignored, the Agent call
+// returns at once and there is nothing for send now to move.
 func TestL3SendNowMovesStartingAgent(t *testing.T) {
 	e := setup(t, daemontest.Options{Configure: func(c *config.Config) {
 		c.Agents.UserDir = t.TempDir()
+		c.Agents.DisableFork = true
 	}})
 	f := e.d.Fake()
 	task, _ := json.Marshal(map[string]any{"description": "alpha", "prompt": "KID", "run_in_background": false})
@@ -47,6 +52,19 @@ func TestL3SendNowMovesStartingAgent(t *testing.T) {
 	}
 	e.wait(t, q.ID, "CANCELLED") // delivered inside the running turn
 	e.wait(t, turnID, "COMPLETED")
+	// Send now moved the foreground subagent (it did not start in the
+	// background, and it was not stopped).
+	page, err := e.c.EventsReplay(ctx(t), e.sid, 0, 0, "subagent.backgrounded")
+	if err != nil || len(page.Events) != 1 {
+		t.Fatalf("subagent.backgrounded = %+v, %v", page, err)
+	}
+	var bg struct {
+		ByClient string `json:"by_client"`
+		CallID   string `json:"call_id"`
+	}
+	if err := client.DecodePayload(page.Events[0], &bg); err != nil || bg.ByClient != "send_now" || bg.CallID != "c1" {
+		t.Fatalf("subagent.backgrounded = %+v, %v", bg, err)
+	}
 	if err := f.WaitHeld(ctx(t), "kid"); err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +81,6 @@ func TestL3SendNowMovesStartingAgent(t *testing.T) {
 	if len(kids) != 1 {
 		t.Fatalf("subagents = %+v", kids)
 	}
-	time.Sleep(100 * time.Millisecond)
 	got, err := e.c.TurnGet(ctx(t), e.sid, turnID)
 	if err != nil || got.Status != "COMPLETED" {
 		t.Fatalf("parent turn = %+v, %v", got, err)
