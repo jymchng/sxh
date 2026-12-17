@@ -610,7 +610,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		}
 
 		results := make([]providers.ContentBlock, 0, len(uses))
-		var followups, notes []string
+		var followups, notes, approvalNotes []string
 		// The tools count tokens with the provider and model of this
 		// call (Read sizes a large file with count_tokens).
 		toolCtx := tools.WithTokenCounter(ctx, tokenCounter(cs.Provider, cs.Request.Model))
@@ -783,6 +783,9 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			if e, _ := out.Data[DataEndsTurn].(bool); e && !out.IsError {
 				endsTurn = true
 			}
+			if n, _ := out.Data[tools.DataApprovalNote].(string); n != "" {
+				approvalNotes = append(approvalNotes, n)
+			}
 			if out.Followup != "" {
 				followups = append(followups, out.Followup)
 			}
@@ -804,6 +807,21 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 					followups = append(followups, o.Message)
 				}
 			}
+		}
+		// The note a person gave with their "Yes" follows the results in
+		// the same message, the user's words (Claude Code 2.1.351, live:
+		// a text block after the tool_result, shown as their prompt).
+		for _, n := range approvalNotes {
+			item, err := conversation.New(tr.SessionID, tr.TurnID, conversation.Context, mustJSON(map[string]any{
+				"text": n, "source": ContextSourceApprovalNote,
+			}))
+			if err != nil {
+				continue
+			}
+			if err := l.store.CommitMessage(context.WithoutCancel(ctx), tr.SessionID, tr.TurnID, item); err != nil {
+				return "", fmt.Errorf("agent: persist approval note: %w", err)
+			}
+			results = append(results, providers.TextBlock{Text: n})
 		}
 		for _, f := range followups {
 			item, err := conversation.New(tr.SessionID, tr.TurnID, conversation.Context, mustJSON(map[string]any{

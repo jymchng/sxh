@@ -122,3 +122,20 @@ func TestUserStopDuringToolIsARefusal(t *testing.T) {
 		t.Fatalf("last message %+v", last)
 	}
 }
+
+// PERM-05: the note given with a "Yes" follows the call's result in the
+// same user message, as Claude Code 2.1.351 sends it (live 2026-12-17).
+func TestApprovalNoteJoinsTheResults(t *testing.T) {
+	user, _ := conversation.NewUserMessage("s", "t", "go")
+	call, _ := conversation.NewToolCall("s", "t", "c1", "Bash", json.RawMessage(`{"command":"true"}`))
+	res, _ := conversation.NewToolResult("s", "t", "c1", json.RawMessage(`{"output":"ok"}`), false)
+	note, _ := conversation.New("s", "t", conversation.Context, json.RawMessage(`{"text":"and be careful","source":"approval_note"}`))
+	msgs := HistoryToMessages([]conversation.Item{*user, *call, *res, *note})
+	last := msgs[len(msgs)-1]
+	if len(msgs) != 3 || len(last.Blocks) != 2 {
+		t.Fatalf("messages %+v", msgs)
+	}
+	if tb, ok := last.Blocks[1].(providers.TextBlock); !ok || tb.Text != "and be careful" {
+		t.Fatalf("last message %+v", last)
+	}
+}

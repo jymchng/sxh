@@ -52,6 +52,12 @@ func UserInterrupted(ctx context.Context) bool {
 	return ctx.Err() != nil && errors.Is(context.Cause(ctx), ErrUserInterrupt)
 }
 
+// ContextSourceApprovalNote is the source of the context item carrying
+// the note a person typed with their "Yes" to a tool call (Claude Code's
+// "Yes, <note>"): it joins the tool results before it, and clients show
+// it as the user's prompt.
+const ContextSourceApprovalNote = "approval_note"
+
 // ContextSourceFollowup is the source of the context item carrying a
 // tool result's Followup: it joins the tool results before it.
 const ContextSourceFollowup = "tool_followup"

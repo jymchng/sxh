@@ -27,6 +27,7 @@ func init() {
 	RegisterItemRenderer(state.ItemAPISystem, func(*state.Item, RenderCtx) []string { return nil })
 	RegisterItemOverride(ItemContext, hideModelOnlyContext)
 	RegisterItemOverride(ItemContext, renderRecalled)
+	RegisterItemOverride(ItemContext, renderApprovalNote)
 }
 
 // recalledPathRE finds the header of each memory of a recall item.
@@ -36,6 +37,20 @@ var recalledPathRE = regexp.MustCompile(`(?m)^Memory: (.+):$`)
 // item of source "relevant_memories"), as Claude Code shows its
 // relevant_memories attachment: "Recalled N memories", the count in
 // bold, and in the detailed transcript the files below.
+// renderApprovalNote draws the note a person gave with their "Yes" to a
+// tool call as their prompt ("❯ and be careful"), as Claude Code 2.1.351
+// does (live 2026-12-17, captures cc-2.1.351/r3-tui).
+func renderApprovalNote(it *state.Item, c RenderCtx) ([]string, bool) {
+	var v struct {
+		Text   string `json:"text"`
+		Source string `json:"source"`
+	}
+	if json.Unmarshal(it.Content, &v) != nil || v.Source != "approval_note" {
+		return nil, false
+	}
+	return UserPrompt(v.Text, c.W, c.O, UserPromptStyle{Glyph: true}), true
+}
+
 func renderRecalled(it *state.Item, c RenderCtx) ([]string, bool) {
 	var v struct {
 		Text   string `json:"text"`

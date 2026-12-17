@@ -175,3 +175,18 @@ func TestLinearPromptImages(t *testing.T) {
 		t.Fatalf("got:\n%q\nwant:\n%q", out.String(), want)
 	}
 }
+
+// PERM-05: Claude Code 2.1.351's screen-reader mode reads the note given
+// with a "Yes" as the user's words; other model context stays silent.
+func TestLinearApprovalNoteLine(t *testing.T) {
+	s := state.New()
+	s.Load(state.Snapshot{Session: state.SessionInfo{ID: "s"}})
+	var out bytes.Buffer
+	p := New(&out)
+	s.Apply(created(1, state.Item{ID: "i1", TurnID: "t1", Type: "context", Content: content(map[string]any{"text": "and be careful", "source": "approval_note"})}))
+	s.Apply(created(2, state.Item{ID: "i2", TurnID: "t1", Type: "context", Content: content(map[string]any{"text": "[Request interrupted by user]\n", "source": "interrupt"})}))
+	p.Sync(s)
+	if want := "you: and be careful\n"; out.String() != want {
+		t.Fatalf("got %q, want %q", out.String(), want)
+	}
+}

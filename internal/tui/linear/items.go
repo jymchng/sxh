@@ -79,7 +79,16 @@ func (p *Printer) item(s *state.Session, it *state.Item) {
 	case itemLocalCmd:
 		p.localCommandItem(it)
 	case itemContext, state.ItemAPISystem:
-		// Extra model context: not part of the conversation people read.
+		// Extra model context: not part of the conversation people read,
+		// but for the note given with a "Yes", read as the user's words
+		// (Claude Code 2.1.351's screen-reader mode: "you: <note>").
+		var v struct {
+			Text   string `json:"text"`
+			Source string `json:"source"`
+		}
+		if it.Type == itemContext && json.Unmarshal(it.Content, &v) == nil && v.Source == "approval_note" {
+			p.line("you:", v.Text)
+		}
 	default:
 		switch {
 		case it.Missing:

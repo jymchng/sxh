@@ -107,3 +107,19 @@ func TestPromptImageRows(t *testing.T) {
 		t.Errorf("an image without a file has a link: %q", out[2])
 	}
 }
+
+// PERM-05: the note given with a "Yes" shows as the user's prompt after
+// the call, as Claude Code 2.1.351 draws it ("❯ and be careful").
+func TestApprovalNoteRow(t *testing.T) {
+	raw, _ := json.Marshal(map[string]any{"text": "and be careful", "source": "approval_note"})
+	it := &state.Item{ID: "i1", Type: ItemContext, Content: raw}
+	c := RenderCtx{W: 80, O: Options{Theme: theme.Default(), Glyphs: term.Unicode}}
+	out := renderItem(it, c)
+	if len(out) != 1 || strings.TrimRight(term.StripANSI(out[0]), " ") != "❯ and be careful" {
+		t.Fatalf("rows %q", out)
+	}
+	raw, _ = json.Marshal(map[string]any{"text": "[Request interrupted by user]\n", "source": "interrupt"})
+	if out := renderItem(&state.Item{ID: "i2", Type: ItemContext, Content: raw}, c); len(out) != 0 {
+		t.Fatalf("the stop record is drawn: %q", out)
+	}
+}
