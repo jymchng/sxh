@@ -42,7 +42,7 @@
  {
   "id": "c-task-ids",
   "field": "^(body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.(text|content(\\[\\d+\\]\\.text)?)|stdout\\[[^\\]]*\\]\\.(task_id|output_file|agent_id|tasks\\[\\d+\\]\\.task_id|tool_use_result\\.(backgroundTaskId|backgroundOutputPath|agentId|outputFile)))$",
-  "cc": "\\b(b[0-9a-z]{8}|a[0-9a-f]{16})\\b",
+  "cc": "(^|ID: |agentId: |<task-id>|tasks/)(b[0-9a-z]{8}|a[0-9a-f]{16})\\b",
   "sxh": "\\b(prc|ses)_[0-9a-f]+\\b|<ses-id>",
   "class": "c",
   "title": "Background task ids and output files",

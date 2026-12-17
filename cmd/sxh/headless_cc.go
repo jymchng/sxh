@@ -1250,6 +1250,12 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 		}
 		block := map[string]any{"type": "tool_result", "tool_use_id": id, "content": out}
 		call := c.calls[id]
+		if (call.name == "Agent" || call.name == "Task") && !isErr {
+			// The Agent result is a list of text blocks, as the model is
+			// sent it (Claude Code 2.1.351, parity harness
+			// agent.stream-json).
+			block["content"] = []any{map[string]any{"type": "text", "text": out}}
+		}
 		result := any(out)
 		meta := map[string]any{"id": id}
 		switch {

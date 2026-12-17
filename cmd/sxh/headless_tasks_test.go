@@ -277,6 +277,18 @@ func TestCCBackgroundOutputFiles351(t *testing.T) {
 	if c.outputFiles["call-2"] != "/h/.sxh/procs/prc_1.log" {
 		t.Fatalf("output file of call-2: %v", c.outputFiles)
 	}
+	// An Agent result: a list of text blocks, as the model is sent it.
+	out.Reset()
+	c.calls["call-3"] = ccCall{name: "Agent", input: json.RawMessage(`{"description":"d","prompt":"p"}`)}
+	r.ccItem(&state.Item{ID: "itm-3", Type: state.ItemToolResult, Content: json.RawMessage(`{"call_id":"call-3","output":"Async agent launched successfully.\nagentId: ses-c2\noutput_file: /x/out"}`)}, nil)
+	l := ndjson(t, out.String())[0]
+	block := l["message"].(map[string]any)["content"].([]any)[0].(map[string]any)
+	if parts, ok := block["content"].([]any); !ok || len(parts) != 1 || parts[0].(map[string]any)["type"] != "text" {
+		t.Fatalf("Agent tool_result content: %v", block)
+	}
+	if c.outputFiles["call-3"] != "/x/out" {
+		t.Fatalf("output file of call-3: %v", c.outputFiles)
+	}
 }
 
 // Claude Code 2.1.351 (parity harness permtool.stream-json,
