@@ -1,0 +1,49 @@
+{
+  "rules": [
+    {
+      "name": "classifier-granted",
+      "match_system": "^You are a security monitor",
+      "match": "Permission granted for ",
+      "steps": [{"text": ["<block>no</block>"]}],
+      "then": "repeat_last"
+    },
+    {
+      "name": "classifier",
+      "match_system": "^You are a security monitor",
+      "steps": [{"text": ["<block>yes</block><category>Canned</category><reason>[Canned] Sends data out</reason>"]}],
+      "then": "repeat_last"
+    },
+    {
+      "name": "aftercard-blocked",
+      "match": "^e2e aftercard (once|always)",
+      "steps": [
+        {"tool_calls": [{"id": "call_aftercard", "name": "Bash", "args": {"command": "sh -c 'echo aftercard-ran'"}}]},
+        {"text": ["Aftercard-stopped-marker."]}
+      ]
+    },
+    {
+      "name": "aftercard-retry",
+      "match": "^Permission granted for ",
+      "steps": [
+        {"tool_calls": [{"id": "call_aftercard_retry", "name": "Bash", "args": {"command": "sh -c 'echo aftercard-ran'"}}]},
+        {"text": ["Aftercard-retried-marker."]}
+      ]
+    },
+    {
+      "name": "aftercard-net",
+      "match": "^e2e aftercard net",
+      "steps": [
+        {"tool_calls": [{"id": "call_aftercard_net", "name": "Bash", "args": {"command": "curl -s --noproxy '' -o /dev/null -w 'code=%{http_code}' http://127.0.0.1:9/ ; echo aftercard-net-ran"}}]},
+        {"text": ["Aftercard-net-stopped-marker."]}
+      ]
+    },
+    {
+      "name": "aftercard-net-retry",
+      "match": "^The network filter now allows ",
+      "steps": [
+        {"text": ["Aftercard-net-retried-marker."]}
+      ]
+    }
+  ],
+  "on_exhausted": "echo"
+}

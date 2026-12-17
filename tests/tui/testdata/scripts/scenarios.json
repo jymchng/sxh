@@ -377,6 +377,15 @@
       ]
     },
     {
+      "name": "sandbox-net-retry",
+      "match": "^The network filter now allows ",
+      "steps": [
+        {
+          "text": ["Sandbox-net-retried-marker."]
+        }
+      ]
+    },
+    {
       "name": "sandbox-write",
       "match": "^e2e sandbox write",
       "steps": [
