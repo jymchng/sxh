@@ -1,0 +1,46 @@
+{
+  "name": "movedbg",
+  "description": "A foreground Bash command passes its timeout and moves to the background; the turn replies, and the command ends afterwards: the notification turn's request keeps the assistant tool_use, the user tool_result, the assistant reply and the user notification as four messages (W-14).",
+  "prompt": "parity movedbg: run the slow echo",
+  "modes": [
+    "text"
+  ],
+  "ci": false,
+  "args": [
+    "--allowedTools",
+    "Bash"
+  ],
+  "script": {
+    "rules": [
+      {
+        "name": "call",
+        "match": {
+          "prompt": "parity movedbg",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "echo start; sleep 6; echo z",
+                "description": "Slow echo",
+                "timeout": 2000
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "default": {
+      "content": [
+        {
+          "type": "text",
+          "text": "done"
+        }
+      ]
+    }
+  }
+}
