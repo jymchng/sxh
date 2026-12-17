@@ -1,0 +1,69 @@
+--- raw/346-mem/015.txt	2026-12-17 08:28:42.490388793 +0100
++++ raw/351-mem/016.txt	2026-12-17 08:28:44.226391100 +0100
+@@ -22,7 +22,7 @@
+ HDR x-app = cli
+ BODYKEYS ['model', 'messages', 'system', 'tools', 'metadata', 'max_tokens', 'thinking', 'context_management', 'output_config', 'stream']
+ KEY model = "claude-opus-5-5"
+-KEY metadata = {"user_id": "{\"device_id\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"account_uuid\":\"\",\"session_id\":\"<uuid>\",\"cc_entrypoint\":\"sdk-cli\"}"}
++KEY metadata = {"user_id": "{\"device_id\":\"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"account_uuid\":\"\",\"session_id\":\"<uuid>\",\"cc_entrypoint\":\"sdk-cli\"}"}
+ KEY max_tokens = 128000
+ KEY thinking = {"type": "adaptive", "display": "omitted"}
+ KEY context_management = {"edits": [{"type": "clear_thinking_20251015", "keep": "all"}]}
+@@ -97,13 +97,19 @@
+ 
+ # Project rules
+ Use tabs.
++</system-reminder>
++=== MSG 0 user 1 {'type': 'text'}
++<system-reminder>
++Auto-memory is shown below.
+ 
+ Contents of /tmp/cc351-wire/h/.claude/projects/-tmp-cc351-wire-proj/memory/MEMORY.md (user's auto-memory, persists across conversations):
+ 
+-- [Fact one](one.md) — first line
+-- [Fact two](two.md) — second line
++Each line's leading "> " was added here: leave it out of edits to the file.
++
++> - [Fact one](one.md) — first line
++> - [Fact two](two.md) — second line
+ </system-reminder>
+-=== MSG 0 user 1 {'type': 'text'}
++=== MSG 0 user 2 {'type': 'text'}
+ <system-reminder>
+ Attribution for git commits and pull requests you create from here on (this replaces Claude Code's own earlier attribution guidance, such as a previous copy of this reminder; the user's own instructions about these lines, such as a CLAUDE.md or memory rule, take precedence over this reminder, but do not add attribution lines this reminder leaves out):
+ - End git commit messages with:
+@@ -112,7 +118,7 @@
+ 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+ </system-reminder>
+ 
+-=== MSG 0 user 2 {'type': 'text'}
++=== MSG 0 user 3 {'type': 'text'}
+ say hi
+ === MSG 1 system 0 {'type': 'text', 'cache_control': {'type': 'ephemeral'}}
+ # Environment
+@@ -258,7 +264,7 @@
+ - IMPORTANT: Avoid using this tool to run `cat`, `head`, `tail`, `sed`, `awk`, or `echo` commands, unless explicitly instructed or after you have verified that a dedicated tool cannot accomplish your task. Instead, use the appropriate dedicated tool as this will provide a much better experience for the user.
+ - Command output is displayed to you, not reliably to the user.
+ - `timeout` is in milliseconds: default 120000, max 600000 for a foreground command.
+-- `run_in_background` runs the command detached: it keeps running across turns and re-invokes you when it exits. With it, `timeout` is how long the command may run in the background (default 600000, max 7200000); at that limit it is stopped and you are re-invoked. No `&` needed. Foreground `sleep` is blocked; use Monitor with an until-loop to wait on a condition.
++- `run_in_background` runs the command detached: it keeps running across turns and re-invokes you when it exits. With it, `timeout` is how long the command may run in the background (default 600000, max 7200000); at that limit it is stopped and you are re-invoked. No `&` needed. To wait on a condition, use Monitor with an until-loop, not a long foreground `sleep`.
+ 
+ # Git
+ - Interactive flags (`-i`, e.g. `git rebase -i`, `git add -i`) are not supported in this environment.
+@@ -366,7 +372,7 @@
+ - Reads up to 2000 lines by default.
+ - When you already know which part of the file you need, only read that part. This can be important for larger files.
+ - Results are returned using cat -n format, with line numbers starting at 1
+-- Reads images (PNG, JPG, …) and presents them visually. Reads PDFs via the `pages` parameter (e.g. "1-5", max 20 pages/request; required for PDFs over 10 pages). Reads Jupyter notebooks (.ipynb) as cells with outputs.
++- Reads images (PNG, JPG, …) and presents them visually. Reads PDFs via the `pages` parameter (e.g. "1-5", max 20 pages/request; not needed up to 10 pages). Reads Jupyter notebooks (.ipynb) as cells with outputs.
+ - Reading a directory, a missing file, or an empty file returns an error or system reminder rather than content.
+ - Do NOT re-read a file you just edited to verify — Edit/Write would have errored if the change failed, and the harness tracks file state for you.
+ --- schema
+@@ -644,6 +650,7 @@
+         .then(v => ({verdicts: v, findings}), e => ({error: e.message, findings}))
+   )
+   return results.filter(Boolean)
++  // parallel() takes functions, not promises: await parallel(items.map(x => () => agent(...)))
+ 
+ Before writing a script, load the `workflow-authoring` skill — the workflow authoring reference: script API and gotchas, resume, the **Ultracode** section, quality patterns, worked examples.
+ 
