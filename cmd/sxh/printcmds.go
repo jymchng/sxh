@@ -457,7 +457,10 @@ func (c compactionContent) text() string {
 	if c.TranscriptPath != "" {
 		t += "\n\nIf you need specific details from before compaction (like exact code snippets, error messages, or content you generated), read the full transcript at: " + c.TranscriptPath
 	}
-	t += "\nContinue the conversation from where it left off without asking the user any further questions. Resume directly \u2014 do not acknowledge the summary, do not recap what was happening, do not preface with \"I'll continue\" or similar. Pick up the last task as if the break never happened."
+	// A print-mode /compact is manual: since Claude Code 2.1.347 the
+	// instruction to resume follows only a compaction in the middle of a
+	// turn (D347-11, history.Compaction.Resumes).
+	t += "\n"
 	if c.Kept {
 		t += "\n\nThe messages after this summary are the most recent messages from before compaction, kept verbatim. The summary was written without seeing them, so something it says has not happened yet may already have happened in them."
 	}
