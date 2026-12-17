@@ -65,7 +65,10 @@ func (s *Server) replayPage(ctx context.Context, sessionID string, after int64, 
 // ends the subscription; any other abnormal end sends events.closed. A
 // subscription never stops silently. Durable frames apply backpressure
 // to the pump (see outbound); a connection that stays stalled is closed.
-func (s *Server) subscribe(ctx context.Context, ci *ConnInfo, sessionID string, after int64, buffer int) (uint64, int64, error) {
+//
+// accept is the client's events.subscribe {accept} list: the optional
+// events it names (OptionalEvents) are delivered on this subscription.
+func (s *Server) subscribe(ctx context.Context, ci *ConnInfo, sessionID string, after int64, buffer int, accept ...string) (uint64, int64, error) {
 	stream, err := s.app.EventsSubscribe(ctx, sessionID, after, buffer)
 	if err != nil {
 		return 0, 0, err
@@ -78,6 +81,7 @@ func (s *Server) subscribe(ctx context.Context, ci *ConnInfo, sessionID string, 
 	// durable stream remains the replayable, ordered authority (the two
 	// channels may interleave; they are distinguishable by kind).
 	ephSub := s.app.Bus().Subscribe(sessionID, subscription.Ephemeral, buffer)
+	ephSub.Accept(optionalEvents(accept)...)
 	pump := &subPump{id: subID, cancel: cancel, stream: stream, eph: ephSub}
 	ci.mu.Lock()
 	ci.subs[subID] = pump
