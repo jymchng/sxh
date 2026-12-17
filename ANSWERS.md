@@ -3,6 +3,10 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-17 — v0.1.101 released (Claude Code 2.1.351 parity, rounds 2 and 3)
+
+**Answer (status, no question):** v0.1.101 is released (ci 50174392762 on the fourth run, first attempt; 10 assets). Rounds 2 and 3 probed every open 2.1.347–2.1.351 row against 2.1.351 and sxh and fixed what differed (shell and processes, providers and settings, plugins and MCP including plugin options, sessions and -p including -p /goal, screens). The three failed ci runs before it found one real bug (a data race at daemon shutdown) and test faults (a stale fixture, an old test whose finalizer closed another test's file, two timing assumptions in new tests); all fixed at their cause. Still not observable offline: the "[Tool call refused by user]" marker, the auto-mode subagent card, live sandbox probes (socat missing). Running: the side-by-side comparison against 2.1.351.
+
 ## 2026-12-17 — Questions for the owner (rm guard, PDF mentions, plugin options, plugin MCP servers)
 
 **Owner:** "You have any questions to ask me?" Answers: (1) keep the `rm` guard wrapper in `<sxh data folder>/rm-guard/rm`, which also catches `rm` of the home folder, a top-level folder or a drive inside scripts; (2) an @-mentioned short PDF is named, not attached, as 2.1.351 does offline; (3) add plugin option storage (`plugin install --config`, secrets kept as Claude Code keeps them); (4) probe and match plugin.json `mcpServers` read together with `.mcp.json`.
