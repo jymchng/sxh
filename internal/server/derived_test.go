@@ -79,10 +79,15 @@ func TestContextChangedPushEqualsSessionContext(t *testing.T) {
 	e.waitTurn(tr.ID, "COMPLETED")
 
 	// The pushed level is what session.context answers.
-	var answer map[string]json.RawMessage
-	if err := cw.Do(ctx, "session.context", map[string]any{"session_id": e.sid}, &answer); err != nil {
+	var raw json.RawMessage
+	if err := cw.Do(ctx, "session.context", map[string]any{"session_id": e.sid}, &raw); err != nil {
 		t.Fatal(err)
 	}
+	var answer map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &answer); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("session.context answer %d B, context.changed payload %d B", len(raw), len(pushed.Payload))
 	var push map[string]json.RawMessage
 	if err := json.Unmarshal(pushed.Payload, &push); err != nil {
 		t.Fatal(err)
