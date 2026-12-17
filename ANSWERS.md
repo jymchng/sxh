@@ -3,6 +3,12 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-17 — Questions for the owner (rm guard, PDF mentions, plugin options, plugin MCP servers)
+
+**Owner:** "You have any questions to ask me?" Answers: (1) keep the `rm` guard wrapper in `<sxh data folder>/rm-guard/rm`, which also catches `rm` of the home folder, a top-level folder or a drive inside scripts; (2) an @-mentioned short PDF is named, not attached, as 2.1.351 does offline; (3) add plugin option storage (`plugin install --config`, secrets kept as Claude Code keeps them); (4) probe and match plugin.json `mcpServers` read together with `.mcp.json`.
+
+**Answer:** (1) and (2) stay as built. Agent r2-plugopts started for (3) and (4), probing Claude Code 2.1.351 with a plugin bundle that declares options. Round 2 so far: the shell/settings/providers gaps and the plugins/MCP/tools gaps are merged on dev; the unchecked screen rows and the unchecked daemon/-p rows are still running.
+
 ## 2026-12-17 — Is everything okay?
 
 **Owner:** "Is everything okay?"
