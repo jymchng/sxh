@@ -107,6 +107,29 @@ type Plugin struct {
 	UsageCount          int   `json:"usage_count"`
 	LastUsedAt          int64 `json:"last_used_at"`
 	LastUsedNumStartups int   `json:"last_used_num_startups"`
+	// Options: the plugin declares userConfig options; OptionServers are
+	// its MCPB servers with options (feature plugin_options).
+	Options       bool     `json:"options"`
+	OptionServers []string `json:"option_servers"`
+}
+
+// HeaderTabs is a copy of the dialog's tab header (drawn above the
+// options dialog).
+func (d *Dialog) HeaderTabs() *dialogs.Tabs {
+	if d.Tabs == nil {
+		return nil
+	}
+	t := *d.Tabs
+	t.Labels = append([]string(nil), d.Tabs.Labels...)
+	return &t
+}
+
+// OptionID is how plugin.options.get names the plugin.
+func (p Plugin) OptionID() string {
+	if p.ID != "" {
+		return p.ID
+	}
+	return p.Name
 }
 
 // Policy is the managed plugin policy of plugin.list (EXT-14).
@@ -165,6 +188,13 @@ type (
 	Disable struct{ Name, Scope string }
 	// Uninstall asks for plugin.uninstall.
 	Uninstall struct{ Name, Scope string }
+	// ConfigureOptions asks for the options dialog of a plugin (Servers
+	// empty: its userConfig options; else its MCPB servers', one after
+	// another).
+	ConfigureOptions struct {
+		Plugin  Plugin
+		Servers []string
+	}
 	// Refresh asks the app to read plugin.list again.
 	Refresh struct{}
 	// Install asks for plugin.install of the marketplace plugins IDs
@@ -886,7 +916,19 @@ func (d *Dialog) detail(env dialogs.Env, w int, k string) (kit.Doc, bool) {
 	if d.IsFavorite(PluginFavorite(p)) {
 		fav.Label = "Remove from favorites"
 	}
-	doc.Actions = append(doc.Actions, fav, dialogs.Option{Label: "Uninstall", Value: "ask-uninstall"}, kit.Back("Back to the plugin list"))
+	// Claude Code 2.1.351 (captures cc-2.1.351/r2-plugopts/tui-plugin-
+	// optp-detail, tui-mbp-detail): "Configure" for the MCPB servers'
+	// options before Uninstall, "Configure options" for the plugin's
+	// own after it.
+	doc.Actions = append(doc.Actions, fav)
+	if len(p.OptionServers) > 0 {
+		doc.Actions = append(doc.Actions, dialogs.Option{Label: "Configure", Value: "configure-servers"})
+	}
+	doc.Actions = append(doc.Actions, dialogs.Option{Label: "Uninstall", Value: "ask-uninstall"})
+	if p.Options {
+		doc.Actions = append(doc.Actions, dialogs.Option{Label: "Configure options", Value: "configure"})
+	}
+	doc.Actions = append(doc.Actions, kit.Back("Back to the plugin list"))
 	doc.Tail = p.review(env, w)
 	if len(p.Problems) > 0 {
 		doc.Tail = append(doc.Tail, "", kit.Section(env, "Problems", len(p.Problems)))
@@ -942,6 +984,10 @@ func (d *Dialog) choose(k string, o dialogs.Option) tea.Cmd {
 		return func() tea.Msg { return Disable{Name: p.Name, Scope: p.Scope} }
 	case "favorite":
 		return d.toggleFavorite(PluginFavorite(p))
+	case "configure":
+		return func() tea.Msg { return ConfigureOptions{Plugin: p} }
+	case "configure-servers":
+		return func() tea.Msg { return ConfigureOptions{Plugin: p, Servers: append([]string(nil), p.OptionServers...)} }
 	case "ask-uninstall":
 		d.AskUninstall(p)
 	case "uninstall":
