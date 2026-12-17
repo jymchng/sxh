@@ -8,6 +8,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/actor/message"
 	actorruntime "github.com/sxh-io/sxh/internal/actor/runtime"
+	"github.com/sxh-io/sxh/internal/domain/attachment"
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/session"
@@ -147,7 +148,7 @@ func (a *sessionActor) handleRequest(ctx context.Context, req *message.Request) 
 	case msgCancelTurn:
 		handlerErr = a.cancelTurn(ctx, m)
 	case msgAttach:
-		handlerErr = a.attach(ctx, m)
+		result, handlerErr = a.attach(ctx, m)
 	case msgDetach:
 		handlerErr = a.detach(ctx, m)
 	case msgUpdateSession:
@@ -611,7 +612,7 @@ func (a *sessionActor) cancelTurn(ctx context.Context, m msgCancelTurn) error {
 	return nil
 }
 
-func (a *sessionActor) attach(ctx context.Context, m msgAttach) error {
+func (a *sessionActor) attach(ctx context.Context, m msgAttach) (*attachment.Attachment, error) {
 	return a.svc.attachClient(ctx, a.sessID, m.ClientID, m.Role)
 }
 

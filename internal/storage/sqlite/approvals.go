@@ -200,6 +200,7 @@ type AttachmentRepo struct{}
 // AttachTx stores an active attachment (one role per client per session:
 // re-attaching replaces the previous role).
 func (AttachmentRepo) AttachTx(ctx context.Context, r Runner, a *attachment.Attachment) error {
+	defer tablesWrite(r, tableAttachments)()
 	repo := AttachmentRepo{}
 	if _, err := repo.DetachClientTx(ctx, r, a.SessionID, a.ClientID); err != nil {
 		return err
@@ -215,6 +216,7 @@ func (AttachmentRepo) AttachTx(ctx context.Context, r Runner, a *attachment.Atta
 // DetachClientTx deactivates all active attachments of the client on the
 // session; returns whether any row changed.
 func (AttachmentRepo) DetachClientTx(ctx context.Context, r Runner, sessionID, clientID string) (bool, error) {
+	defer tablesWrite(r, tableAttachments)()
 	res, err := r.ExecContext(ctx, `UPDATE attachments SET detached_at=? WHERE session_id=? AND client_id=? AND detached_at IS NULL`,
 		nano(now()), sessionID, clientID)
 	if err != nil {
@@ -225,9 +227,37 @@ func (AttachmentRepo) DetachClientTx(ctx context.Context, r Runner, sessionID, c
 }
 
 // ActiveBySessionTx lists the session's active attachments.
+//
+// A session's list read through the pool is kept in memory until the
+// next write of the table (PERF-DMN-20): every request that needs an
+// attachment (Server.authorize) reads it.
 func (AttachmentRepo) ActiveBySessionTx(ctx context.Context, r Runner, sessionID string) ([]*attachment.Attachment, error) {
-	return scanAttachments(ctx, r, `SELECT id, session_id, client_id, role, attached_at, detached_at
+	c, v, gen, ok := cachedList(r, tableAttachments, sessionID)
+	if ok {
+		return cloneAttachments(v.([]*attachment.Attachment)), nil
+	}
+	out, err := scanAttachments(ctx, r, `SELECT id, session_id, client_id, role, attached_at, detached_at
 		FROM attachments WHERE session_id=? AND detached_at IS NULL ORDER BY attached_at`, sessionID)
+	if err == nil && c != nil {
+		c.storeList(tableAttachments, sessionID, len(out), cloneAttachments(out), gen)
+	}
+	return out, err
+}
+
+func cloneAttachments(in []*attachment.Attachment) []*attachment.Attachment {
+	if in == nil {
+		return nil
+	}
+	out := make([]*attachment.Attachment, len(in))
+	for i, a := range in {
+		cp := *a
+		if a.DetachedAt != nil {
+			t := *a.DetachedAt
+			cp.DetachedAt = &t
+		}
+		out[i] = &cp
+	}
+	return out
 }
 
 // ActiveByClientTx lists a client's active attachments across sessions.

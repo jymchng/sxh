@@ -394,18 +394,23 @@ func (s *Services) SessionDelete(ctx context.Context, id string) error {
 }
 
 // attachClient (actor path) persists the attachment.
-func (s *Services) attachClient(ctx context.Context, sessionID, clientID, roleStr string) error {
+func (s *Services) attachClient(ctx context.Context, sessionID, clientID, roleStr string) (*attachment.Attachment, error) {
 	role, err := attachment.ParseRole(roleStr)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	a, err := attachment.New(sessionID, clientID, role)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return s.db.WithTx(ctx, func(tx *sqlTx) error {
+	if err := s.db.WithTx(ctx, func(tx *sqlTx) error {
 		return s.repos.Attachments.AttachTx(ctx, tx, a)
-	})
+	}); err != nil {
+		return nil, err
+	}
+	// As the row reads back (the time to the nanosecond, UTC).
+	a.AttachedAt = time.Unix(0, a.AttachedAt.UnixNano()).UTC()
+	return a, nil
 }
 
 // SessionAttach attaches a client with a role, enforcing transport-role
@@ -422,10 +427,16 @@ func (s *Services) SessionAttach(ctx context.Context, sessionID, clientID, roleS
 	if !transportRole.CanAdmin() && role.Level() > transportRole.Level() {
 		return nil, fmt.Errorf("%w: transport role %s cannot attach as %s", ErrConflict, transportRole, role)
 	}
-	if _, err := s.askActor(ctx, sessionID, msgAttach{ClientID: clientID, Role: roleStr}); err != nil {
+	res, err := s.askActor(ctx, sessionID, msgAttach{ClientID: clientID, Role: roleStr})
+	if err != nil {
 		return nil, err
 	}
 	s.modsAttached(ctx, sessionID, clientID, true) // mods: session.attach
+	if a, ok := res.(*attachment.Attachment); ok && a != nil {
+		// The attachment the actor wrote, without reading it back
+		// (PERF-DMN-20).
+		return a, nil
+	}
 	active, err := s.repos.Attachments.ActiveBySessionTx(ctx, s.db.SQL(), sessionID)
 	if err != nil {
 		return nil, err

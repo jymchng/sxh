@@ -185,9 +185,9 @@ func (SessionRepo) UpdateTx(ctx context.Context, r Runner, s *session.Session) e
 // clean dependent rows explicitly).
 func (SessionRepo) DeleteTx(ctx context.Context, r Runner, id string) error {
 	defer sessionWrite(r, id)()
-	// The session's approvals, interactions and schedules go with it
-	// (ON DELETE CASCADE, or deleted in the same transaction).
-	defer tablesWrite(r, tableApprovals, tableInteractions)()
+	// The session's approvals, interactions, attachments and schedules
+	// go with it (ON DELETE CASCADE, or deleted in the same transaction).
+	defer tablesWrite(r, tableApprovals, tableInteractions, tableAttachments)()
 	defer scheduleWrite(r)()
 	defer historyChange(r)()
 	res, err := r.ExecContext(ctx, `DELETE FROM sessions WHERE id=?`, id)

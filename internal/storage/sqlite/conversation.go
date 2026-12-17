@@ -88,21 +88,14 @@ func (ItemRepo) LatestSeqTx(ctx context.Context, r Runner, sessionID string) (in
 
 // nextSequence allocates the next value of a per-scope monotonic counter.
 // It must run inside the caller's transaction; SQLite's single-writer lock
-// plus the busy timeout make the check-then-insert safe under concurrency.
+// serialises the increment. One statement: the upsert creates the counter
+// at 1 or increments it, and returns the new value (PERF-DMN-19; it was an
+// update, an insert for a new scope and a read).
 func nextSequence(ctx context.Context, r Runner, scope string) (int64, error) {
-	res, err := r.ExecContext(ctx, `UPDATE sequences SET last = last + 1 WHERE scope=?`, scope)
-	if err != nil {
-		return 0, fmt.Errorf("sqlite: bump sequence %s: %w", scope, err)
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		if _, err := r.ExecContext(ctx, `INSERT INTO sequences(scope, last) VALUES(?, 1)
-			ON CONFLICT(scope) DO UPDATE SET last = last + 1`, scope); err != nil {
-			return 0, fmt.Errorf("sqlite: init sequence %s: %w", scope, err)
-		}
-	}
 	var seq int64
-	if err := r.QueryRowContext(ctx, `SELECT last FROM sequences WHERE scope=?`, scope).Scan(&seq); err != nil {
-		return 0, fmt.Errorf("sqlite: read sequence %s: %w", scope, err)
+	if err := r.QueryRowContext(ctx, `INSERT INTO sequences(scope, last) VALUES(?, 1)
+		ON CONFLICT(scope) DO UPDATE SET last = last + 1 RETURNING last`, scope).Scan(&seq); err != nil {
+		return 0, fmt.Errorf("sqlite: next sequence %s: %w", scope, err)
 	}
 	return seq, nil
 }

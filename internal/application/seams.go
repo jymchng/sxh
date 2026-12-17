@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/domain/attachment"
@@ -224,6 +225,10 @@ func (s *Services) listenerScope(sessionID string) *callScope {
 }
 
 type listenerSet struct {
+	// delivered counts the durable events handed to notify, pending the
+	// listener calls queued and not yet ended (ListenerCounts).
+	delivered, pending atomic.Int64
+
 	mu     sync.Mutex
 	byType map[string][]*listener
 	ctx    context.Context
@@ -269,6 +274,7 @@ func (e *EventService) OnEvent(eventType string, fn EventListener) {
 // notify queues env for every matching listener.
 func (e *EventService) notify(env events.Envelope) {
 	ls := &e.listeners
+	defer ls.delivered.Add(1)
 	ls.mu.Lock()
 	if ls.closed || len(ls.byType) == 0 {
 		ls.mu.Unlock()
@@ -284,6 +290,7 @@ func (e *EventService) notify(env events.Envelope) {
 			continue
 		}
 		l.queue = append(l.queue, env)
+		ls.pending.Add(1)
 		l.mu.Unlock()
 		select {
 		case l.wake <- struct{}{}:
@@ -325,10 +332,19 @@ func (e *EventService) runListener(ctx context.Context, l *listener) {
 						lctx = context.WithValue(ctx, callScopeKey{}, sc)
 					}
 				}
+				defer e.listeners.pending.Add(-1)
 				l.fn(lctx, env)
 			}()
 		}
 	}
+}
+
+// ListenerCounts returns the durable events delivered to the event
+// listeners so far and the listener calls not yet ended (measurement:
+// the SQL count guards wait for the listeners of what they ran).
+func (s *Services) ListenerCounts() (delivered, pending int64) {
+	ls := &s.events.listeners
+	return ls.delivered.Load(), ls.pending.Load()
 }
 
 // closeListeners stops listener goroutines (their ctx is cancelled) and
