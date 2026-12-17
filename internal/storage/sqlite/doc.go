@@ -69,7 +69,7 @@
 // [EventRepo.AppendTx] inserts an event row and its outbox row (status
 // pending) in the caller's transaction, so a state transition and its
 // durable event commit or roll back together. Sequences are allocated per
-// scope from the sequences table by an increment-then-read inside the
+// scope from the sequences table by one upsert ... RETURNING inside the
 // caller's transaction ("evt:<session>" for events, "itm:<session>" for
 // conversation items). SQLite's single-writer lock serialises writers, so
 // per-session event sequences are strictly monotonic and gap-free for

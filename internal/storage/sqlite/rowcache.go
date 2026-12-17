@@ -194,6 +194,7 @@ const (
 	tableSessions     = "sessions"
 	tableApprovals    = "approvals"
 	tableInteractions = "interactions"
+	tableAttachments  = "attachments"
 )
 
 // tablesWrite marks a write of whole tables (their cached lists).

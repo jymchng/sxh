@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -48,6 +49,23 @@ func (c *sqlCounter) Statement(q string) {
 	q = strings.Join(strings.Fields(q), " ")
 	if len(q) > 110 {
 		q = q[:110]
+	}
+	if os.Getenv("SXH_GUARD_STACKS") != "" {
+		pcs := make([]uintptr, 40)
+		n := runtime.Callers(2, pcs)
+		fr := runtime.CallersFrames(pcs[:n])
+		var where []string
+		for {
+			f, more := fr.Next()
+			if strings.Contains(f.Function, "sxh/internal/") && !strings.Contains(f.Function, "storage/sqlite") && !strings.Contains(f.Function, "sqlguard") && len(where) < 4 {
+				fn := f.Function[strings.LastIndex(f.Function, "/")+1:]
+				where = append(where, fn)
+			}
+			if !more {
+				break
+			}
+		}
+		q = q[:min(len(q), 60)] + " @ " + strings.Join(where, " < ")
 	}
 	c.byQuery[q]++
 }
