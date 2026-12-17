@@ -190,8 +190,13 @@ func (m *Mod) kitObject() *goja.Object {
 		}
 		p, resolve, reject := vm.NewPromise()
 		go func() {
-			v, err := m.host.Dispatch(m.ctx, Event{Name: name, Input: e, Origin: EngineOrigin})
+			v, err := m.host.Dispatch(m.ctx, Event{Name: name, Input: e, Origin: EngineOrigin, Core: noImplCore(name)})
 			m.post(func() {
+				var ni *noImplError
+				if errors.As(err, &ni) {
+					m.loop.Settle(reject, jsrt.NewError(vm, "HooksError", ni.text()))
+					return
+				}
 				if err != nil {
 					m.loop.Settle(reject, m.newError(fmt.Sprintf("$.%s: %v", name, err)))
 					return
@@ -264,6 +269,24 @@ func (m *Mod) kitObject() *goja.Object {
 		return vm.ToValue(p)
 	})
 	return o
+}
+
+// noImplError is an event a test raised that nothing beneath the
+// plugins answered: no stub of the test.
+type noImplError struct{ name string }
+
+func (e *noImplError) Error() string { return "no implementation for " + e.name }
+
+// text is Claude Code 2.1.351's error (live, captures/cc-2.1.351/
+// r3-dmn/plugin-test.txt).
+func (e *noImplError) text() string {
+	return "no implementation for " + e.name + "\n\nnothing beneath the plugins answers " + e.name + ": a test answers it with on('" + e.name +
+		"', ...): { value: ... } for a call on $, the event's own result otherwise, naming { plugin: '*' } where the event carries another plugin's name"
+}
+
+// noImplCore is the engine beneath the stubs of a test: there is none.
+func noImplCore(name string) func(context.Context, Value) (Value, error) {
+	return func(context.Context, Value) (Value, error) { return nil, &noImplError{name: name} }
 }
 
 // evaluate runs the test file (its top level declares the tests).
@@ -415,67 +438,137 @@ func (s *testSink) Debug(string)    {}
 func (s *testSink) Stderr(t string) { s.mu.Lock(); s.lines = append(s.lines, t); s.mu.Unlock() }
 
 // RunTestFile runs the tests of one file against the plugin spec loads.
-// Each test gets a freshly loaded module and fresh $.state.
+// The file is evaluated once, as Claude Code 2.1.351 (Bun's runner)
+// does: its top level is shared by its tests. Each test gets a freshly
+// loaded plugin (and inline plugins), fresh $.state and none of the
+// earlier tests' stubs (live, captures/cc-2.1.351/r3-dmn/plugin-test.txt).
 func RunTestFile(ctx context.Context, spec ModSpec, file string, report func(TestResult)) ([]TestResult, error) {
 	b, err := modjs.Build(modjs.Options{Root: spec.Root, Entry: file, Testing: true})
 	if err != nil {
 		return nil, err
 	}
-	newHost := func(sink Sink) (*Host, func(), error) {
-		dir, err := os.MkdirTemp("", "sxh-plugin-test-")
-		if err != nil {
-			return nil, nil, err
-		}
-		h := New(Config{Session: SessionInfo{ID: "test", Cwd: spec.Root, Surface: "terminal", ConfigDir: dir}, Sink: sink, Nouns: TestNouns()})
-		return h, func() { h.Close(); _ = os.RemoveAll(dir) }, nil
-	}
-	// Collect the tests.
-	h0, done0, err := newHost(&testSink{})
-	if err != nil {
+	sink := &testSink{}
+	r := &testRun{spec: spec, b: b, sink: sink}
+	if err := r.open(); err != nil {
 		return nil, err
 	}
-	hs, err := h0.addHarness(spec.Root, b)
-	if err != nil {
-		done0()
-		return nil, err
-	}
-	if err := hs.evaluate(); err != nil {
-		done0()
-		return nil, err
-	}
-	tests, tier := hs.tests()
-	done0()
+	defer r.close()
+	tests, tier := r.hs.tests()
 	if len(tests) == 0 {
 		return nil, ErrNoTests
 	}
 	if t, ok := ParseTier(tier); ok {
-		spec.Tier = t
+		r.spec.Tier = t
+	}
+	// The plugin under test is built once for the file; each test loads
+	// a fresh copy of it.
+	if r.spec.InlineCode == "" {
+		if pb, err := modjs.Build(modjs.Options{Root: spec.Root, Entry: spec.Module}); err == nil {
+			if rep := modjs.ScanFiles(spec.Root, pb.Entry, pb.Files); len(rep.Issues) == 0 {
+				r.spec.prebuilt, r.spec.prescan = pb, rep
+			}
+		}
 	}
 	var results []TestResult
 	for i, ti := range tests {
 		start := time.Now()
 		res := TestResult{Name: ti.Name}
-		res.Failure = runOne(ctx, spec, b, i, ti, newHost)
+		res.Failure = r.runOne(ctx, i, ti)
 		res.Pass = res.Failure == ""
 		res.Duration = time.Since(start)
 		results = append(results, res)
 		if report != nil {
 			report(res)
 		}
+		if r.hs.m.crashed.Load() || r.hs.m.ctx.Err() != nil {
+			// The file's runtime is gone (a runaway test): the next
+			// tests run in a new one.
+			r.close()
+			if err := r.open(); err != nil {
+				return results, err
+			}
+		}
 	}
 	return results, nil
 }
 
-func runOne(ctx context.Context, spec ModSpec, b *modjs.Bundle, i int, ti testInfo, newHost func(Sink) (*Host, func(), error)) string {
+// testRun is one test file's runtime: a host whose harness mod is the
+// file, evaluated once.
+type testRun struct {
+	spec  ModSpec
+	b     *modjs.Bundle
+	sink  *testSink
+	h     *Host
+	hs    *harness
+	dir   string
+	plugs []*Mod // the current test's plugins
+}
+
+func (r *testRun) open() error {
+	dir, err := os.MkdirTemp("", "sxh-plugin-test-")
+	if err != nil {
+		return err
+	}
+	r.dir = dir
+	r.h = New(Config{Session: SessionInfo{ID: "test", Cwd: r.spec.Root, Surface: "terminal", ConfigDir: dir}, Sink: r.sink, Nouns: TestNouns()})
+	hs, err := r.h.addHarness(r.spec.Root, r.b)
+	if err != nil {
+		r.close()
+		return err
+	}
+	r.hs = hs
+	if err := hs.evaluate(); err != nil {
+		r.close()
+		return err
+	}
+	return nil
+}
+
+func (r *testRun) close() {
+	if r.h != nil {
+		r.h.Close()
+		r.h = nil
+	}
+	if r.dir != "" {
+		_ = os.RemoveAll(r.dir)
+		r.dir = ""
+	}
+}
+
+// reset ends the previous test: its plugins leave, the stubs it
+// registered go, $.state is empty and the engine's rows are cleared.
+func (r *testRun) reset() {
+	h, hm := r.h, r.hs.m
+	for _, m := range r.plugs {
+		h.removeMod(m)
+		m.stop()
+		h.forget(m.info.Name)
+		h.idle.Delete(m.info.Name)
+	}
+	r.plugs = nil
+	for _, m := range h.Mods() {
+		if m != hm {
+			h.removeMod(m)
+			m.stop()
+		}
+	}
+	h.idle.Range(func(k, _ any) bool { h.idle.Delete(k); return true })
+	hm.mu.Lock()
+	hm.hooks = nil
+	hm.mu.Unlock()
+	h.hooksChanged()
+	h.ResetState()
+	r.sink.mu.Lock()
+	r.sink.lines = nil
+	r.sink.mu.Unlock()
+}
+
+func (r *testRun) runOne(ctx context.Context, i int, ti testInfo) string {
 	if ti.BadPlugins {
 		return "TypeError: test(name, { plugins }): each is { name, tier?, register(on) { ... } }"
 	}
-	sink := &testSink{}
-	h, done, err := newHost(sink)
-	if err != nil {
-		return "Error: " + err.Error()
-	}
-	defer done()
+	r.reset()
+	spec := r.spec
 	if o, ok := ti.Options.(*jsrt.Object); ok {
 		// The test's values over the manifest defaults.
 		merged := jsrt.NewObject()
@@ -509,28 +602,27 @@ func runOne(ctx context.Context, spec ModSpec, b *modjs.Bundle, i int, ti testIn
 		specs = append(specs, ModSpec{Name: p.Name, Root: spec.Root, Tier: tier, Source: spec.Source,
 			HotReload: true, InlineCode: inlineCode(p.Source)})
 	}
-	if fails := h.Load(ctx, specs); len(fails) > 0 {
+	fails := r.h.Load(ctx, specs)
+	for _, m := range r.h.Mods() {
+		if m != r.hs.m {
+			r.plugs = append(r.plugs, m)
+		}
+	}
+	if len(fails) > 0 {
 		return "Error: " + fails[0].Error()
-	}
-	hs, err := h.addHarness(spec.Root, b)
-	if err != nil {
-		return "Error: " + err.Error()
-	}
-	if err := hs.evaluate(); err != nil {
-		return "Error: " + err.Error()
 	}
 	timeout := DefaultTestTimeout
 	if ti.TimeoutMs > 0 {
 		timeout = time.Duration(ti.TimeoutMs * float64(time.Millisecond))
 	}
-	text := hs.run(i, timeout)
+	text := r.hs.run(i, timeout)
 	if text != "" {
-		sink.mu.Lock()
-		if len(sink.lines) > 0 {
+		r.sink.mu.Lock()
+		if len(r.sink.lines) > 0 {
 			// Each row two spaces in (Claude Code's `  ${row}`).
-			text += "\n\nthe engine reported:\n  " + strings.Join(sink.lines, "\n  ")
+			text += "\n\nthe engine reported:\n  " + strings.Join(r.sink.lines, "\n  ")
 		}
-		sink.mu.Unlock()
+		r.sink.mu.Unlock()
 	}
 	return text
 }

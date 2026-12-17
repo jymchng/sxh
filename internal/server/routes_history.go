@@ -31,7 +31,7 @@ func init() {
 		// record carry memories_changed; side_query_usage: a side
 		// question's usage is a durable usage.recorded (purpose
 		// side_question).
-		"compaction_memories", "side_query_usage",
+		"compaction_memories", "compaction_replaced", "side_query_usage",
 	)
 }
 

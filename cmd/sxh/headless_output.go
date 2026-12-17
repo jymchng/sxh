@@ -198,7 +198,7 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 	// Claude Code counts one turn and one more per tool result, whether
 	// or not a request succeeded.
 	if r.cc != nil {
-		res.NumTurns = 1 + r.cc.toolResults
+		res.NumTurns = 1 + r.cc.toolResults + r.cc.goalTurns
 	}
 	facts := r.modelFacts(ctx)
 	res.ModelUsage = modelUsageSince(after, runBase, facts)

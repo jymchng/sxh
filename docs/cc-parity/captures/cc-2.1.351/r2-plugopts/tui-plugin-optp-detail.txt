@@ -1,0 +1,40 @@
+
+ ▐▛███▛█   Claude Code v2.1.351
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   <scratch>/proj
+
+▎ Auto mode is now Claude Code's default permission mode.
+▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and
+▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Plugins  Discover   Installed   Built-in   Marketplaces   Errors
+
+  optp
+
+  Status:       on · last used today
+  Marketplace:  optm
+  Scope:        user
+  Version:      1.0.0
+
+  options probe
+
+  Installed components:
+  ● MCP servers: both, mj, pj
+
+  ❯ Disable plugin
+    Add to favorites
+    Mark for update
+    Update now
+    Uninstall
+    Configure options
+    Back to plugin list
+
+  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to go back

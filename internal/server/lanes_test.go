@@ -132,6 +132,8 @@ var routeLanes = map[string]server.Lane{
 	"plugin.marketplace.remove":          laneOrdered,
 	"plugin.marketplace.update":          laneOrdered,
 	"plugin.uninstall":                   laneOrdered,
+	"plugin.options.get":                 laneOrdered,
+	"plugin.options.set":                 laneOrdered,
 	"plugin.update":                      laneOrdered,
 	"plugin.validate":                    laneOrdered,
 	"process.get":                        laneRead,

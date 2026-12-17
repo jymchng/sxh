@@ -188,7 +188,7 @@ session resolved from the params with at least the listed role.
 | `commands.render`, `skills.run`, `extensions.reload`, `mcp.restart/read_resource` | — | controller (`session_id`) |
 | `mcp.approve/set_enabled/authenticate/complete_auth/clear_auth` | — | approver (`session_id`) |
 | `extensions.preview` | controller | — |
-| `plugin.enable/disable/validate` | admin | — |
+| `plugin.enable/disable/validate`, `plugin.options.get/set` | admin | — |
 | `session.context/checkpoints/changes/export/snapshot`, `tool.output_tail`, `artifact.get` ([turns](protocol/turns.md), [history](protocol/history.md)) | — | — (reads) |
 | `turn.steer` | — | controller (session of `turn_id`) |
 | `turn.send_now` ([turns](protocol/turns.md#send-now-turnsend_now)) | — | controller (`session_id`) |

@@ -530,6 +530,45 @@ type PluginInfo struct {
 	// "unsatisfied": the plugin does not load).
 	Dependencies     []PluginDependency      `json:"dependencies,omitempty"`
 	DependencyErrors []PluginDependencyError `json:"dependency_errors,omitempty"`
+	// Options: the plugin declares userConfig options; OptionServers
+	// are its MCPB servers that declare user_config fields (feature
+	// plugin_options: plugin.options.get/set).
+	Options       bool     `json:"options,omitempty"`
+	OptionServers []string `json:"option_servers,omitempty"`
+}
+
+// PluginOptionField is one option of plugin.options.get, in the
+// declared order.
+type PluginOptionField struct {
+	Key         string   `json:"key"`
+	Type        string   `json:"type"`
+	Title       string   `json:"title"`
+	Description string   `json:"description,omitempty"`
+	Required    bool     `json:"required,omitempty"`
+	Sensitive   bool     `json:"sensitive,omitempty"`
+	Multiple    bool     `json:"multiple,omitempty"`
+	Default     any      `json:"default,omitempty"`
+	Min         *float64 `json:"min,omitempty"`
+	Max         *float64 `json:"max,omitempty"`
+	Options     []string `json:"options,omitempty"`
+	// Value is the saved value as text ("" for a sensitive option);
+	// Saved: a value is saved.
+	Value string `json:"value"`
+	Saved bool   `json:"saved,omitempty"`
+}
+
+// PluginOptions is the result of plugin.options.get and .set.
+type PluginOptions struct {
+	// Plugin is the id the options are saved under; Name the plugin's.
+	Plugin string `json:"plugin"`
+	Name   string `json:"name"`
+	// Server is the MCPB server ("" = the plugin's own options).
+	Server string              `json:"server,omitempty"`
+	Fields []PluginOptionField `json:"fields"`
+	// Missing are the required options without a value or a default.
+	Missing []string `json:"missing"`
+	// Warning: the credential store fell back to its file.
+	Warning string `json:"warning,omitempty"`
 }
 
 // PluginDependency is one declared dependency of a plugin.

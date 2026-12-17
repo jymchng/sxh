@@ -1,0 +1,10 @@
+$ claude plugin marketplace remove optm
+√ Successfully removed marketplace: optm
+Also uninstalled 2 plugins from this marketplace:
+  mbp@optm
+  optp@optm
+The removal also deletes their saved options, secrets and data where it can.
+To use a plugin again, add the marketplace back and reinstall the plugin.
+exit=0
+pluginConfigs: {}
+credentials: {}

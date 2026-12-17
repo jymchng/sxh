@@ -393,6 +393,10 @@ type Plugin struct {
 	Hosts           []PluginHost      `json:"hosts"`
 	UndeclaredHosts []string          `json:"undeclared_hosts"`
 	Problems        []string          `json:"problems"`
+	// Options: the plugin declares userConfig options; OptionServers its
+	// MCPB servers with user_config fields (feature plugin_options).
+	Options       bool     `json:"options,omitempty"`
+	OptionServers []string `json:"option_servers,omitempty"`
 }
 
 // PluginPolicy is the managed plugin policy reported by plugin.list.
@@ -675,6 +679,62 @@ func (c *Client) PluginDisable(ctx context.Context, sessionID, name, scope strin
 		params["session_id"] = sessionID
 	}
 	if err := c.Do(ctx, "plugin.disable", params, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// PluginOptionField is one option of a plugin (plugin.options.get).
+type PluginOptionField struct {
+	Key         string   `json:"key"`
+	Type        string   `json:"type"`
+	Title       string   `json:"title"`
+	Description string   `json:"description,omitempty"`
+	Required    bool     `json:"required,omitempty"`
+	Sensitive   bool     `json:"sensitive,omitempty"`
+	Multiple    bool     `json:"multiple,omitempty"`
+	Default     any      `json:"default,omitempty"`
+	Min         *float64 `json:"min,omitempty"`
+	Max         *float64 `json:"max,omitempty"`
+	Options     []string `json:"options,omitempty"`
+	Value       string   `json:"value"`
+	Saved       bool     `json:"saved,omitempty"`
+}
+
+// PluginOptions are a plugin's options, or an MCPB server's (feature
+// plugin_options).
+type PluginOptions struct {
+	Plugin  string              `json:"plugin"`
+	Name    string              `json:"name"`
+	Server  string              `json:"server,omitempty"`
+	Fields  []PluginOptionField `json:"fields"`
+	Missing []string            `json:"missing"`
+	Warning string              `json:"warning,omitempty"`
+}
+
+// PluginOptionsGet reads a plugin's options (server "": its own; else an
+// MCPB server's) with their saved values (admin connection).
+func (c *Client) PluginOptionsGet(ctx context.Context, sessionID, plugin, server string) (*PluginOptions, error) {
+	var out PluginOptions
+	params := map[string]any{"plugin": plugin, "server": server}
+	if sessionID != "" {
+		params["session_id"] = sessionID
+	}
+	if err := c.Do(ctx, "plugin.options.get", params, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// PluginOptionsSet saves a plugin's options: values by key (nil keeps a
+// saved value, "" clears it).
+func (c *Client) PluginOptionsSet(ctx context.Context, sessionID, plugin, server string, values map[string]*string) (*PluginOptions, error) {
+	var out PluginOptions
+	params := map[string]any{"plugin": plugin, "server": server, "values": values}
+	if sessionID != "" {
+		params["session_id"] = sessionID
+	}
+	if err := c.Do(ctx, "plugin.options.set", params, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil

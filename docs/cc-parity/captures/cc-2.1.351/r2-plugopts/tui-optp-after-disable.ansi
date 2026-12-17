@@ -1,0 +1,40 @@
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;248mv2.1.351[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;248mOpus 5.5 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m<scratch>/proj[39m
+
+[38;5;174m▎[39m [1mAuto mode is now Claude Code's default permission mode.[0m
+[38;5;174m▎[39m [38;5;248mAuto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and [39m
+[38;5;174m▎[39m [38;5;248mprompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.[39m
+[38;5;174m▎[39m [38;5;248m]8;id=awvmy8;https://code.claude.com/docs/en/permission-modes\https://code.claude.com/docs/en/permission-modes[39m]8;;\
+
+[38;5;248m[48;5;236m❯[39m [38;5;231m/plugin[39m
+[38;5;248m[49m  ⎿  [39mSaved plugin options
+
+[38;5;248m[48;5;236m❯[39m [38;5;231m/reload-plugins[39m
+[38;5;248m[49m  ⎿  [39mReloaded: 2 plugins · 0 skills · 6 agents · 0 hooks · 4 plugin MCP servers · 0 plugin LSP servers
+
+[38;5;248m[48;5;236m❯[39m [38;5;231m/plugin[39m
+[49m
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mPlugins[0m  Discover  [1;7m Installed [0m  Built-in   Marketplaces   Errors
+
+  [38;5;248m⌕ Search installed items…[39m
+
+  [38;5;114m✔ Turned off optp. Applies when you close this menu.[39m
+
+    [1mUser[0m
+    [38;5;114m✔[39m mbp                   [38;5;248mPlugin[39m  [38;5;248moptm[39m
+    [38;5;114m✔[39m [38;5;248m└ [39mbunsrv              [38;5;248mMCP[39m
+  [38;5;153m❯[39m [38;5;248m◯[39m [38;5;153moptp[39m                  [38;5;248mPlugin[39m  off · optm
+
+    All 12 built-in plugins →
+
+  [38;5;248m↑/↓ to navigate · ←/→ to switch · space to toggle · f to favorite · / to search · enter to select · esc to close[39m

@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -31,8 +32,10 @@ type Bundle struct {
 	Command string
 	Args    []string
 	Env     map[string]string
-	// Fields are the manifest's user_config, by key.
+	// Fields are the manifest's user_config, by key; Order is their
+	// keys in the manifest's order (the configure dialog's rows).
 	Fields map[string]BundleField
+	Order  []string
 }
 
 // BundleField is one user_config field of an MCPB manifest.
@@ -44,6 +47,9 @@ type BundleField struct {
 	Sensitive   bool            `json:"sensitive"`
 	Multiple    bool            `json:"multiple"`
 	Default     json.RawMessage `json:"default"`
+	Min         *float64        `json:"min,omitempty"`
+	Max         *float64        `json:"max,omitempty"`
+	Options     []string        `json:"options,omitempty"`
 }
 
 // BundleManifest is the part of an MCPB manifest.json the loader reads.
@@ -103,7 +109,34 @@ func NewBundle(source, dir string, raw []byte) (*Bundle, error) {
 			c.Env = env
 		}
 	}
-	return &Bundle{Source: source, Dir: dir, Server: m.Name, Command: c.Command, Args: c.Args, Env: c.Env, Fields: m.UserConfig}, nil
+	var order struct {
+		UserConfig json.RawMessage `json:"user_config"`
+	}
+	_ = json.Unmarshal(raw, &order)
+	return &Bundle{Source: source, Dir: dir, Server: m.Name, Command: c.Command, Args: c.Args, Env: c.Env, Fields: m.UserConfig, Order: ObjectKeys(order.UserConfig)}, nil
+}
+
+// ObjectKeys is the keys of a JSON object in their order (nil when raw
+// is not an object).
+func ObjectKeys(raw []byte) []string {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return nil
+	}
+	var keys []string
+	for dec.More() {
+		t, err := dec.Token()
+		if err != nil {
+			return keys
+		}
+		k, _ := t.(string)
+		var skip json.RawMessage
+		if dec.Decode(&skip) != nil {
+			return keys
+		}
+		keys = append(keys, k)
+	}
+	return keys
 }
 
 // bundlePlatform is the platform_overrides key of this system (MCPB

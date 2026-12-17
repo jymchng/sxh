@@ -80,8 +80,26 @@ func (s *Services) modsMessages(ctx context.Context, sessionID, agentID string) 
 	if err != nil {
 		return nil, nil, err
 	}
+	out, ids := modsMessagesOf(items, false)
+	lasts := make([]string, len(ids))
+	for i, l := range ids {
+		if len(l) > 0 {
+			lasts[i] = l[len(l)-1]
+		}
+	}
+	return out, lasts, nil
+}
+
+// itemCompaction is the history module's compaction item type.
+const itemCompaction conversation.ItemType = "compaction"
+
+// modsMessagesOf groups conversation items into the transcript's
+// messages (SessionMessage), with the ids of the items each message is
+// made of. summaries: an earlier compaction's summary is a user message
+// of its own (the transcript a session.compact hook sees).
+func modsMessagesOf(items []*conversation.Item, summaries bool) ([]events.Message, [][]string) {
 	var out []events.Message
-	var lasts []string
+	var ids [][]string
 	last := func(role string) *events.Message {
 		if n := len(out); n > 0 && out[n-1].Role == role {
 			return &out[n-1]
@@ -90,11 +108,11 @@ func (s *Services) modsMessages(ctx context.Context, sessionID, agentID string) 
 		return &out[len(out)-1]
 	}
 	mark := func(itemID string) {
-		for len(lasts) < len(out) {
-			lasts = append(lasts, "")
+		for len(ids) < len(out) {
+			ids = append(ids, nil)
 		}
 		if len(out) > 0 {
-			lasts[len(out)-1] = itemID
+			ids[len(out)-1] = append(ids[len(out)-1], itemID)
 		}
 	}
 	for _, it := range items {
@@ -107,6 +125,11 @@ func (s *Services) modsMessages(ctx context.Context, sessionID, agentID string) 
 			continue
 		}
 		switch it.Type {
+		case itemCompaction:
+			if summaries {
+				sum, _ := c["summary"].(string)
+				out = append(out, events.Message{Role: "user", Text: sum, UUID: it.ID})
+			}
 		case conversation.UserMessage:
 			out = append(out, events.Message{Role: "user", Text: text, UUID: it.ID})
 		case conversation.AssistantMessage:
@@ -144,14 +167,17 @@ func (s *Services) modsMessages(ctx context.Context, sessionID, agentID string) 
 			}
 			m.ToolResults = append(m.ToolResults, events.ToolResult{ToolUseID: id, Text: out, IsError: isErr})
 		}
-		mark(it.ID)
+		mark(it.ID) // other items (reasoning, context) belong to the message before them
+	}
+	for len(ids) < len(out) {
+		ids = append(ids, nil)
 	}
 	for i := range out {
 		if out[i].ToolUses == nil {
 			out[i].ToolUses = []events.ToolUse{}
 		}
 	}
-	return out, lasts, nil
+	return out, ids
 }
 
 // ModsAbort answers $.turn.abort: the running turn is cancelled, its

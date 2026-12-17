@@ -441,11 +441,7 @@ func (m *Module) loadServers(ctx context.Context, snap *snapshot, sel mcpSel, en
 		in.Dynamic, diags = mcp.ParseConfigDocument([]byte(sel.dynamic), mcp.ScopeDynamic, "command line")
 		report(diags)
 	}
-	var pluginConfigs map[string]any
-	if ss, err := m.app.Settings(ctx, workspace); err == nil && ss != nil {
-		v, _ := ss.Lookup("pluginConfigs")
-		pluginConfigs, _ = v.(map[string]any)
-	}
+	pluginConfigs := m.pluginConfigs(ctx, workspace)
 	for _, p := range enabled {
 		// Enabling the plugin (bound to its digest) is the approval.
 		servers, probs := plugins.ResolveBundles(p, pluginConfigs)

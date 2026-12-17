@@ -1,0 +1,5 @@
+Checking MCP server health…
+
+plugin:mbp:bunsrv: python3 <scratch>/cfg/plugins/mcpb/688fe0c40f228aecbd66/srv.py bundle - - Not checked (folder not trusted; run `claude` here)
+plugin:optp:mj: python3 <scratch>/mk/plugins/optp/srv.py mj - - Not checked (folder not trusted; run `claude` here)
+plugin:optp:pj: python3 <scratch>/mk/plugins/optp/srv.py pj - - Not checked (folder not trusted; run `claude` here)

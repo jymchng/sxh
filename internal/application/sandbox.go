@@ -284,13 +284,20 @@ func (sb *sandboxState) classify(cfg config.Sandbox, command string, unsandboxed
 // sandboxCall is the permission hook (permissions.SandboxFunc): it tells
 // the permission service whether a shell call will run sandboxed.
 func (m *shellModule) sandboxCall(ctx context.Context, req tools.CheckRequest) permissions.SandboxCall {
-	if req.Tool != "Bash" {
+	// A Monitor command runs as Bash's would (builtin MonitorHooks.Shell),
+	// so it follows Bash's sandbox rules, sandbox.auto_allow included
+	// (Claude Code 2.1.349). A monitor of a process or a WebSocket runs
+	// no command.
+	if req.Tool != "Bash" && req.Tool != "Monitor" {
 		return permissions.SandboxCall{}
 	}
 	var in struct {
 		Command string `json:"command"`
 	}
 	_ = json.Unmarshal(req.Input, &in)
+	if req.Tool == "Monitor" && strings.TrimSpace(in.Command) == "" {
+		return permissions.SandboxCall{}
+	}
 	cfg := m.confFor(ctx, req.SessionID)
 	mode, _ := m.sb.classify(cfg, in.Command, builtin.ShellAsksUnsandboxed(req.Input))
 	switch mode {

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/providers"
 )
@@ -78,6 +79,13 @@ type Compaction struct {
 	// the home store's mirror): the summary message points to it, as
 	// Claude Code's does.
 	TranscriptPath string `json:"transcript_path,omitempty"`
+	// Replaced: a session.compact hook handed up what the transcript
+	// becomes (Claude Code's SessionCompacted.messages, D347-47);
+	// Messages is that transcript in place of the compacted range: the
+	// summary (where the hook kept it), items kept whole, and messages
+	// the hook built. What it left out stays out, on resume too.
+	Replaced bool                         `json:"replaced,omitempty"`
+	Messages []application.CompactMessage `json:"messages,omitempty"`
 }
 
 // DecodeCompaction reads a compaction item.
@@ -112,10 +120,6 @@ func View(items []conversation.Item) []conversation.Item {
 		// their own (every model call and preview views the history).
 		return append(make([]conversation.Item, 0, len(items)), items...)
 	}
-	type entry struct {
-		pos  int64
-		item conversation.Item
-	}
 	entries := make([]entry, 0, len(items))
 	for _, it := range items {
 		if it.Type != ItemCompaction {
@@ -131,25 +135,82 @@ func View(items []conversation.Item) []conversation.Item {
 			from = 1
 		}
 		kept := make([]entry, 0, len(entries)+1)
+		var removed map[string]conversation.Item
+		if c.Replaced {
+			removed = map[string]conversation.Item{}
+		}
 		inserted := false
+		var group []entry
+		insert := func() {
+			if group == nil {
+				group = replacement(it, c, from, removed)
+			}
+			kept = append(kept, group...)
+			inserted = true
+		}
 		for _, e := range entries {
 			if e.pos >= from && e.pos <= c.ThroughSeq {
+				if removed != nil {
+					removed[e.item.ID] = e.item
+				}
 				continue
 			}
 			if !inserted && e.pos > c.ThroughSeq {
-				kept = append(kept, entry{pos: from, item: it})
-				inserted = true
+				insert()
 			}
 			kept = append(kept, e)
 		}
 		if !inserted {
-			kept = append(kept, entry{pos: from, item: it})
+			insert()
 		}
 		entries = kept
 	}
 	out := make([]conversation.Item, 0, len(entries))
 	for _, e := range entries {
 		out = append(out, e.item)
+	}
+	return out
+}
+
+// entry is an item of View at the sequence position it takes.
+type entry struct {
+	pos  int64
+	item conversation.Item
+}
+
+// replacement is what a compaction puts in place of its range: the
+// compaction item (its summary), or, for a compaction a session.compact
+// hook answered (Replaced), the hook's transcript: the summary where it
+// kept it, the removed items it kept whole (removed holds them by id),
+// and the messages it built, as items of their own.
+func replacement(it conversation.Item, c Compaction, from int64, removed map[string]conversation.Item) []entry {
+	if !c.Replaced {
+		return []entry{{pos: from, item: it}}
+	}
+	var out []entry
+	summary := false
+	for i, m := range c.Messages {
+		switch {
+		case m.Summary:
+			summary = true
+			out = append(out, entry{pos: from, item: it})
+		case len(m.Items) > 0:
+			for _, id := range m.Items {
+				if k, ok := removed[id]; ok {
+					out = append(out, entry{pos: from, item: k})
+				}
+			}
+		default:
+			for _, b := range application.CompactMessageItems(it.SessionID, it.TurnID, fmt.Sprintf("%s/%d", it.ID, i), m) {
+				b.Seq, b.CreatedAt = it.Seq, it.CreatedAt
+				out = append(out, entry{pos: from, item: b})
+			}
+		}
+	}
+	if !summary {
+		// The compaction item still marks where the compaction is; with
+		// no summary it gives the model nothing (MapCompaction).
+		out = append([]entry{{pos: from, item: it}}, out...)
 	}
 	return out
 }

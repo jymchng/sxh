@@ -1,0 +1,24 @@
+$ claude plugin install optp@optm --config bogus=1
+Installing plugin "optp@optm"...√ Successfully installed plugin: optp@optm (scope: user)
+‼ Installed, but --config not applied: --config key "bogus" isn't declared in this plugin's userConfig. Known keys: api_token, region, level, verbose.
+exit=0
+$ claude plugin install optp@optm --config level=abc
+Installing plugin "optp@optm"...√ Plugin "optp@optm" is already installed (scope: user) — it loads in place from <scratch>/mk/plugins/optp, so edits there take effect at the next session start or /reload-plugins
+‼ Installed, but --config not applied: --config level: "abc" is not a number
+exit=0
+$ claude plugin install optp@optm --config level=12
+Installing plugin "optp@optm"...√ Plugin "optp@optm" is already installed (scope: user) — it loads in place from <scratch>/mk/plugins/optp, so edits there take effect at the next session start or /reload-plugins
+‼ Installed, but --config not applied: --config validation failed: Level must be at most 9
+exit=0
+$ claude plugin install optp@optm --config verbose=maybe
+Installing plugin "optp@optm"...√ Plugin "optp@optm" is already installed (scope: user) — it loads in place from <scratch>/mk/plugins/optp, so edits there take effect at the next session start or /reload-plugins
+‼ Installed, but --config not applied: --config verbose: "maybe" is not a boolean (use true/false, 1/0, yes/no, on/off)
+exit=0
+$ claude plugin install optp@optm --config noeq
+Installing plugin "optp@optm"...√ Plugin "optp@optm" is already installed (scope: user) — it loads in place from <scratch>/mk/plugins/optp, so edits there take effect at the next session start or /reload-plugins
+‼ Installed, but --config not applied: --config expects KEY=VALUE, got "noeq". Use --config key=value (repeatable).
+exit=0
+$ claude plugin install optp@optm --config region=us --config api_token=sekret1 --config verbose=true
+Installing plugin "optp@optm"...√ Plugin "optp@optm" is already installed (scope: user) — it loads in place from <scratch>/mk/plugins/optp, so edits there take effect at the next session start or /reload-plugins
+1 userConfig option not yet set — run /plugin configure optp@optm in Claude Code, or pass --config KEY=VALUE.
+exit=0

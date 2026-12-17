@@ -149,15 +149,16 @@ func (m *Module) readPluginAgents(ctx context.Context, workspaceRoot string) []a
 	var out []agents.Definition
 	for _, e := range snap.plugins {
 		if e.status == "enabled" {
-			out = append(out, pluginAgentDefs(e.p)...)
+			out = append(out, pluginAgentDefs(e.p, plugins.ContentOptions(e.p, m.pluginConfigs(ctx, workspaceRoot)))...)
 		}
 	}
 	return out
 }
 
 // pluginAgentDefs reads the agent definitions of a plugin, named
-// "<plugin>:<agent>".
-func pluginAgentDefs(p *plugins.Plugin) []agents.Definition {
+// "<plugin>:<agent>"; options are the ${user_config.KEY} values of their
+// prompts (plugins.ContentOptions).
+func pluginAgentDefs(p *plugins.Plugin, options map[string]string) []agents.Definition {
 	var out []agents.Definition
 	for _, c := range p.Agents {
 		data, err := os.ReadFile(c.Path)
@@ -194,6 +195,7 @@ func pluginAgentDefs(p *plugins.Plugin) []agents.Definition {
 			def.Warnings = append(def.Warnings, "Plugin agent file "+c.Path+" sets initialPrompt, which is ignored for plugin agents. Define the agent in .claude/agents/ to use initialPrompt.")
 		}
 		def.PermissionMode, def.Hooks, def.MCPServers, def.InitialPrompt = "", nil, nil, ""
+		def.SystemPrompt = plugins.SubstContent(def.SystemPrompt, options)
 		out = append(out, def)
 	}
 	return out
@@ -338,6 +340,10 @@ func (m *Module) renderVars(ctx context.Context, sessionID string, snap *snapsho
 			if e.p.Name == name && e.status == "enabled" {
 				vars["CLAUDE_PLUGIN_ROOT"] = e.p.Dir
 				vars["CLAUDE_PLUGIN_DATA"] = m.pluginDataDir(e.p)
+				// Claude Code 2.1.351: ${user_config.KEY} (plugin_options.go).
+				for k, v := range plugins.ContentOptions(e.p, m.pluginConfigs(ctx, snap.workspace)) {
+					vars[k] = v
+				}
 			}
 		}
 	}

@@ -190,11 +190,17 @@ func TestMarketplaceAndInstallFiles(t *testing.T) {
 	wantErr(t, err, `Plugin "beta" is not installed in user scope. Use --scope to specify the correct scope.`)
 	// A data folder that cannot be deleted is reported, and the
 	// uninstall still succeeds (Claude Code 2.1.346, D346-02).
+	// Options and secrets that may be left are reported too.
 	removeAll = func(string) error { return errors.New("busy") }
-	id, left, err := m.UninstallReport("beta", "project", false)
+	m.Secrets = brokenSecrets{}
+	id, left, optionsLeft, err := m.UninstallLeft("beta", "project", false)
 	removeAll = os.RemoveAll
-	if err != nil || id != "beta@local-mkt" || left != m.DataDir(id) {
-		t.Fatalf("uninstall = %s, %q, %v", id, left, err)
+	m.Secrets = nil
+	if err != nil || id != "beta@local-mkt" || left != m.DataDir(id) || !optionsLeft {
+		t.Fatalf("uninstall = %s, %q, %v, %v", id, left, optionsLeft, err)
+	}
+	if OptionsLeftMessage != "Its saved options and secrets may not have been deleted." {
+		t.Fatal(OptionsLeftMessage)
 	}
 	if got, want := DataLeftMessage(left), "Its data folder could not be deleted ("+left+"); you can delete it yourself."; got != want {
 		t.Fatalf("message = %q", got)
@@ -341,4 +347,15 @@ func TestBlockedMarketplacePathSpellings(t *testing.T) {
 	if err := m.CheckPolicy(Source{Source: SourceDirectory, Path: "/a/b"}); err != nil {
 		t.Error(err)
 	}
+}
+
+// brokenSecrets is a credential store that cannot be read.
+type brokenSecrets struct{}
+
+func (brokenSecrets) PluginSecrets(context.Context) (map[string]map[string]string, error) {
+	return nil, errors.New("locked")
+}
+
+func (brokenSecrets) SetPluginSecrets(context.Context, map[string]map[string]string) (string, error) {
+	return "", errors.New("locked")
 }

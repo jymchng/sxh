@@ -251,7 +251,12 @@ func (m *Model) pluginCommand(args string) tea.Cmd {
 			}
 			switch verb {
 			case "configure", "config":
-				return user(`Plugin "` + kit.Clean(p.Name) + `" has no options.`)
+				// Claude Code 2.1.351: the plugin's userConfig options
+				// (its MCPB servers' are set from the menu).
+				if !p.Options {
+					return user(`Plugin "` + kit.Clean(arg) + `" has no options.`)
+				}
+				return m.pluginConfigure(p.OptionID(), p.Name, nil, configureCommand, args)
 			case "enable":
 				if p.Policy == "blocked" {
 					return user(`Plugin "` + kit.Clean(p.Name) + `" is blocked by your organization's policy and cannot be enabled`)
@@ -438,7 +443,16 @@ func (m *Model) pluginIntent(msg tea.Msg) tea.Cmd {
 	case plugdlg.Enable:
 		p := m.pluginParams(v.Name, v.Scope)
 		p["digest"] = v.Digest
-		return call(m, "plugin.enable", p, done("plugin.enable", pluginSwitchText(v.Name, true)))
+		enabled := done("plugin.enable", pluginSwitchText(v.Name, true))
+		return call(m, "plugin.enable", p, func(m *Model, pl plugdlg.Plugin, err error) tea.Cmd {
+			cmd := enabled(m, pl, err)
+			if err != nil {
+				return cmd
+			}
+			// Claude Code 2.1.351 asks for the options a required one
+			// of which has no value (capture tui-optp-enable-prompt).
+			return tea.Batch(cmd, m.pluginConfigure(v.Name, v.Name, nil, configureEnable, ""))
+		})
 	case plugdlg.Disable:
 		return call(m, "plugin.disable", m.pluginParams(v.Name, v.Scope), done("plugin.disable", pluginSwitchText(v.Name, false)))
 	case plugdlg.Uninstall:

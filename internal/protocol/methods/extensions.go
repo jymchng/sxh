@@ -59,6 +59,11 @@ const (
 	// PluginUninstall removes a plugin's directory and its stored state
 	// (feature plugin_uninstall).
 	PluginUninstall = "plugin.uninstall"
+	// PluginOptionsGet and PluginOptionsSet read and save a plugin's
+	// options: its plugin.json userConfig, or an MCPB server's
+	// user_config (feature plugin_options).
+	PluginOptionsGet = "plugin.options.get"
+	PluginOptionsSet = "plugin.options.set"
 	// PluginInstall installs a plugin from a marketplace in a scope and
 	// turns it on there (feature plugin_marketplaces, as the methods
 	// below).
