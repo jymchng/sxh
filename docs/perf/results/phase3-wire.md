@@ -104,6 +104,13 @@ the read answered, applied by the same code path).
   (user prompt, 5 `api_system` items, answer), `checkpoint.taken` 2,
   `skills.listed` 1 (first turn only), `session.updated` 3.
 
+- `TestContextCachedEqualsFresh` (internal/history) fails about half
+  the time on this loaded machine at its last step ("in a fork": a
+  skill's `source` is `project` in the cached report and missing in the
+  fresh one): 2 of 4 runs fail on dev 94fe0319 without this stream's
+  change too (1 of 4 and 2 of 3 with it). Not caused here; it belongs to the
+  owner of the extension view's skill sources (P1-STATE / PERF-DMN-10).
+
 ## How each was measured
 
 ```sh
