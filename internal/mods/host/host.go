@@ -724,7 +724,7 @@ func (h *Host) Reload(ctx context.Context, spec ModSpec) bool {
 	return true
 }
 
-// reloaded shows the row for a copy that loaded.
+// reloaded logs the line for a copy that loaded (debug log only).
 func (h *Host) reloaded(spec ModSpec, m *Mod, had bool) {
 	var text string
 	switch {
@@ -741,9 +741,9 @@ func (h *Host) reloaded(spec ModSpec, m *Mod, had bool) {
 		text = "loaded"
 	}
 	h.debug(fmt.Sprintf("hooks module %s loaded (worker, environment %d, tier %s); events: %s", m.info.Provenance, m.seq, m.info.Tier, strings.Join(m.EventsHooked(), ",")))
-	if h.cfg.Sink != nil && (spec.HotReload || spec.Source == SourceDevMods || spec.Source == SourcePluginDir) {
-		h.cfg.Sink.Notice(spec.Name, text)
-	}
+	// Claude Code 2.1.347 keeps routine lines (loads, reloads) out of the
+	// transcript; failures still show (reloadFailed, loadFailed, Drop).
+	h.debug(spec.Name + ": " + text)
 }
 
 // reloadFailed shows the row for a copy that did not load.

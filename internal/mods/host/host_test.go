@@ -288,7 +288,8 @@ export const register = (on) => {
 	if !h.Reload(context.Background(), sp) {
 		t.Fatal(s.all())
 	}
-	if !strings.Contains(s.all(), "counter: reloaded (1 hook: command.run)") {
+	// 2.1.347: a routine reload stays out of the transcript (D347-70).
+	if strings.Contains(s.all(), "reloaded (") {
 		t.Fatalf("rows = %q", s.all())
 	}
 	if got := run(); got != "n=3 read=3 runs=3 v=3" {
@@ -439,14 +440,14 @@ func TestWatcherReloads(t *testing.T) {
 	for text() != "v2" && time.Now().Before(deadline) {
 		time.Sleep(30 * time.Millisecond)
 	}
-	if text() != "v2" || !strings.Contains(s.all(), "hello: reloaded (1 hook: command.run)") {
+	if text() != "v2" || strings.Contains(s.all(), "reloaded (") {
 		t.Fatalf("reload: %q %q", text(), s.all())
 	}
 	writeMod(t, dir, "w2", "register.ts", `export function register(on) { on('prompt.submit', ($, e, next) => next(e)) }`)
 	for h.Mod("w2") == nil && time.Now().Before(deadline) {
 		time.Sleep(30 * time.Millisecond)
 	}
-	if h.Mod("w2") == nil || !strings.Contains(s.all(), "w2: loaded (new in "+filepath.Base(dir)+"/)") {
+	if h.Mod("w2") == nil || strings.Contains(s.all(), "w2: loaded") {
 		t.Fatalf("new mod: %q", s.all())
 	}
 }

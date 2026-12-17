@@ -1,0 +1,110 @@
+$ claude plugin validate mk2  # marketplace.json:
+{"name":"mk2","owner":{"name":"x"},"plugins":[
+ {"name":"p1","source":"./plugins/p1","description":"d","hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"true"}]}]}},
+ {"name":"p5","source":{"source":"github","repo":"a/b"},"description":"d","hooks":"./x.json"}
+]}
+Validating marketplace manifest: /home/dev-user1/r2b/mk2/.claude-plugin/marketplace.json
+
+⚠ Found 2 warnings:
+
+  ❯ description: No marketplace description provided. Adding a description helps users understand what this marketplace offers
+  ❯ plugins[1].hooks: The file-path and array forms are not yet supported in a marketplace entry, so Claude Code loads no hooks from this field, reports a load error for the plugin, and can turn off its pre-approved tools. If the plugin has a plugin.json, remove this field and keep these hooks in that file or in hooks/hooks.json. If not, inline them here as an object mapping hook event names to matcher arrays, which replaces its hooks/hooks.json.
+
+Runs:
+
+  ❯ entries: p1 hooks PreToolUse Bash command true
+  ❯ entries: p5 pathsNotRead ./x.json
+
+✔ Validation passed with warnings
+exit=0
+{
+  "success": true,
+  "strict": false,
+  "target": "/home/dev-user1/r2b/mk2/.claude-plugin/marketplace.json",
+  "manifest": {
+    "file": "/home/dev-user1/r2b/mk2/.claude-plugin/marketplace.json",
+    "type": "marketplace",
+    "errors": [],
+    "warnings": [
+      {
+        "path": "description",
+        "message": "No marketplace description provided. Adding a description helps users understand what this marketplace offers",
+        "code": null
+      },
+      {
+        "path": "plugins[1].hooks",
+        "message": "The file-path and array forms are not yet supported in a marketplace entry, so Claude Code loads no hooks from this field, reports a load error for the plugin, and can turn off its pre-approved tools. If the plugin has a plugin.json, remove this field and keep these hooks in that file or in hooks/hooks.json. If not, inline them here as an object mapping hook event names to matcher arrays, which replaces its hooks/hooks.json.",
+        "code": null
+      }
+    ],
+    "notes": [],
+    "gatingHooks": [],
+    "wasm": [],
+    "modules": []
+  },
+  "contents": [],
+  "provides": null,
+  "hosts": null,
+  "runs": {
+    "mcpServerEnv": [],
+    "mcpHeadersHelpers": [],
+    "mcpBundlesNotListed": [],
+    "lspServerEnv": [],
+    "skillHooks": [],
+    "inlineShell": [],
+    "subagentStatusLine": [],
+    "optionDefaults": [],
+    "entries": [
+      {
+        "name": "p1",
+        "pathsNotRead": [],
+        "provides": {
+          "hooks": [
+            {
+              "event": "PreToolUse",
+              "matcher": "Bash",
+              "type": "command",
+              "command": "true"
+            }
+          ],
+          "mcpServers": [],
+          "lspServers": []
+        },
+        "runs": {
+          "mcpServerEnv": [],
+          "mcpHeadersHelpers": [],
+          "mcpBundlesNotListed": [],
+          "lspServerEnv": [],
+          "skillHooks": [],
+          "inlineShell": [],
+          "subagentStatusLine": [],
+          "optionDefaults": []
+        }
+      },
+      {
+        "name": "p5",
+        "pathsNotRead": [
+          "./x.json"
+        ],
+        "provides": {
+          "hooks": [],
+          "mcpServers": [],
+          "lspServers": []
+        },
+        "runs": {
+          "mcpServerEnv": [],
+          "mcpHeadersHelpers": [],
+          "mcpBundlesNotListed": [],
+          "lspServerEnv": [],
+          "skillHooks": [],
+          "inlineShell": [],
+          "subagentStatusLine": [],
+          "optionDefaults": []
+        }
+      }
+    ]
+  },
+  "advice": [],
+  "directory": null
+}
+exit=0

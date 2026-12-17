@@ -43,7 +43,6 @@ const (
 	modsOnSilentRow  = "In this permission mode the mods Claude writes turn on without asking."
 	modsOnByMode     = "The permission mode turned on mod hot-reloading for this session and the mods under %s loaded: they load and reload by themselves as their files change; the transcript names any mod that failed."
 	modsOnByPerson   = "The person enabled mod hot-reloading for this session and the mods under %s loaded: they load and reload by themselves as their files change; the transcript names any mod that failed."
-	modsLoadedRow    = "This mod is now loaded."
 	devWatchDebounce = 250 * time.Millisecond
 )
 
@@ -225,16 +224,12 @@ func (r *modRoot) syncDev(ctx context.Context) {
 		r.mu.Unlock()
 		switch {
 		case r.h.Mod(sp.Name) == nil:
-			if fails := r.h.Load(ctx, []host.ModSpec{sp}); len(fails) == 0 {
-				r.curUI().Notice(sp.Name, modsLoadedRow)
-			}
+			_ = r.h.Load(ctx, []host.ModSpec{sp})
 		case !known:
 			// A same-named plugin from another source: the dev copy
 			// takes its place.
 			r.h.Unload(ctx, sp.Name)
-			if fails := r.h.Load(ctx, []host.ModSpec{sp}); len(fails) == 0 {
-				r.curUI().Notice(sp.Name, modsLoadedRow)
-			}
+			_ = r.h.Load(ctx, []host.ModSpec{sp})
 		case changed:
 			r.h.Reload(ctx, sp)
 		}
