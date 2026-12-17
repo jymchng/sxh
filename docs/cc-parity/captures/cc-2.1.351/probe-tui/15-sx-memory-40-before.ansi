@@ -1,0 +1,30 @@
+[38;5;179m▎[39m [38;5;248mAuto mode lets sxh handle permission[39m
+[38;5;179m▎[39m [38;5;248mprompts automatically. sxh checks each
+[38;5;179m▎[39m [38;5;248mtool call for risky actions and prompt
+[38;5;179m▎[39m [38;5;248minjection before executing, runs the[39m
+[38;5;179m▎[39m [38;5;248mones it assesses as lower-risk, and[39m
+[38;5;179m▎[39m [38;5;248mblocks the rest.[39m
+[38;5;179m▎[39m [38;5;248mhttps://code.claude.com/docs/en/permis
+
+[38;5;252m[48;5;235m❯ /model[39m
+[49m  [38;5;248m⎿[39m  Kept model as [38;5;153mclaude-opus-5-5[39m
+    [38;5;153m (default)[39m
+
+[38;5;252m[48;5;235m❯ /model[39m
+[49m  [38;5;248m⎿[39m  Kept model as [38;5;153mclaude-opus-5-5[39m
+    [38;5;153m (default)[39m
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mMemory[0m
+
+  [38;5;248m❯[39m Auto-memory  on
+
+  [38;5;153m❯[39m [38;5;153m~/.sxh/CLAUDE.md[39m    [38;5;248mSaved in ~/.sxh…
+[39m    ./CLAUDE.md
+    User instructions   [38;5;248mSaved in ~/.sxh…
+[39m    Project instruct…   [38;5;248mSaved in ./AGEN…
+[39m    Open auto-memory folder
+
+  [38;5;248mLearn more: https://github.com/jymchng
+
+[39m  [38;5;248menter to select · esc to close[39m
