@@ -105,6 +105,12 @@ Params `{session_id}`. Result:
   events the client received while it was on its way. The answer
   replaces the client's statuses, panes and bar lines, so a client
   drops such an answer and asks again (the TUI's `modsList`).
+- The mods' events are ephemeral: a subscription does not replay them.
+  `session.attach {load_mods}` loads the mods and runs `session.start`
+  (which may open a pane) in the background, before the client's
+  `events.subscribe` in most cases, so a client reads `mods.list` once
+  its subscription is live (and again after a lost one comes back),
+  never from an answer read before it, such as a `session.open` read.
 - When the organization's guard is seated (managed settings, a managed
   MCP server file, or `allowManagedModsOnly`), `mods` starts with
   `{"name": "cc-plugin-sec-default", "tier": "prepend", "provenance":
