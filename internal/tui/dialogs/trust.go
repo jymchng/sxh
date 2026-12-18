@@ -102,6 +102,21 @@ type TrustDisclosures struct {
 	EnvSources            []string    `json:"env_sources"`
 	SettingsFiles         []string    `json:"settings_files"`
 	Unreadable            bool        `json:"unreadable"`
+	// Adds: what else the folder brings once trusted ("skills",
+	// "agents", "plugins", "mcp_servers", "memory"; feature trust_adds).
+	Adds []string `json:"adds"`
+}
+
+// trustAddsPhrases are Claude Code 2.1.351's words for disclosures.adds
+// ("⚠ This folder adds skills or plugins, adds agents, configures
+// plugins, pre-approves MCP servers, and changes where memory is saved";
+// live, captures/cc-2.1.351/screens/trust-adds-*).
+var trustAddsPhrases = map[string]string{
+	"skills":      "adds skills or plugins",
+	"agents":      "adds agents",
+	"plugins":     "configures plugins",
+	"mcp_servers": "pre-approves MCP servers",
+	"memory":      "changes where memory is saved",
 }
 
 // TrustDecisionMsg is the trust dialog's answer: Trusted false means
@@ -188,6 +203,9 @@ func (t *Trust) Height(env Env, w int) int                      { return len(t.V
 type trustLine struct {
 	text string
 	kind int // trustWarn (⚠, bold warning), trustItems (indented), trustNote (dim)
+	// grant: the folder's own permission grants (kept when the folder
+	// is trusted through one above it).
+	grant bool
 }
 
 const (
@@ -243,8 +261,8 @@ func trustBlock(info TrustInfo, home string) (block []trustLine, loads string) {
 				noun = many
 			}
 			block = append(block,
-				trustLine{fmt.Sprintf("This folder %s %d %s %s %s:", what, g.Count, noun, where, joinList(clean(g.Sources))), trustWarn},
-				trustLine{joinList(clean(g.Items)), trustItems})
+				trustLine{fmt.Sprintf("This folder %s %d %s %s %s:", what, g.Count, noun, where, joinList(clean(g.Sources))), trustWarn, true},
+				trustLine{joinList(clean(g.Items)), trustItems, true})
 			for _, f := range clean(g.Sources) {
 				addFile(f)
 			}
@@ -252,10 +270,19 @@ func trustBlock(info TrustInfo, home string) (block []trustLine, loads string) {
 		grant(d.AllowRules, "tool permission", "tool permissions", "pre-approves", "in")
 		grant(d.AdditionalDirectories, "directory", "directories", "adds", "to the workspace in")
 		if d.AllowRules.Count > 0 || d.AdditionalDirectories.Count > 0 {
-			block = append(block, trustLine{"These will apply without asking. Only proceed if you trust this configuration.", trustNote})
+			block = append(block, trustLine{"These will apply without asking. Only proceed if you trust this configuration.", trustNote, true})
 		}
 		if len(d.HookSources) > 0 {
-			block = append(block, trustLine{"This folder configures hooks that can run commands without asking, declared in " + joinList(clean(d.HookSources)), trustWarn})
+			block = append(block, trustLine{text: "This folder configures hooks that can run commands without asking, declared in " + joinList(clean(d.HookSources)), kind: trustWarn})
+		}
+		var adds []string
+		for _, k := range d.Adds {
+			if p, ok := trustAddsPhrases[k]; ok {
+				adds = append(adds, p)
+			}
+		}
+		if len(adds) > 0 {
+			block = append(block, trustLine{text: "This folder " + joinList(adds), kind: trustWarn})
 		}
 		for _, f := range append(clean(d.HookSources), clean(d.HelperSources)...) {
 			runs[f] = true
@@ -270,10 +297,10 @@ func trustBlock(info TrustInfo, home string) (block []trustLine, loads string) {
 			p := term.Sanitize(rel(l.Path), term.Inline)
 			switch l.Kind {
 			case "permissions":
-				block = append(block, trustLine{"This folder pre-approves tool permissions in " + p + ":", trustWarn})
+				block = append(block, trustLine{"This folder pre-approves tool permissions in " + p + ":", trustWarn, true})
 				addFile(p)
 			case "hooks":
-				block = append(block, trustLine{"This folder configures hooks that can run commands without asking, declared in " + p, trustWarn})
+				block = append(block, trustLine{text: "This folder configures hooks that can run commands without asking, declared in " + p, kind: trustWarn})
 				runs[p] = true
 				addFile(p)
 			case "settings":
@@ -312,7 +339,7 @@ func trustBlock(info TrustInfo, home string) (block []trustLine, loads string) {
 		// wait for the answer; no loads line (cc-start-subperms).
 		var grants []trustLine
 		for _, l := range block {
-			if !strings.HasPrefix(l.text, "This folder configures hooks") {
+			if l.grant {
 				grants = append(grants, l)
 			}
 		}
