@@ -34,6 +34,11 @@ func TestCanonicalModelResolvesAliases(t *testing.T) {
 		{"claude", "claude-sonnet-4-6", "claude-sonnet-4-6"}, // an id stays
 		{"gw", "opus", "gpt-6-terra"},
 		{"gw", "sonnet", "sonnet"}, // no alias there: the name as it is
+		{"claude", "best", "claude-opus-5-5"},
+		{"claude", "sonnet[1m]", "claude-sonnet-5-5"},            // 1M already: no tag
+		{"claude", "claude-opus-4-6[1m]", "claude-opus-4-6[1m]"}, // sent with the context-1m beta
+		{"claude", "opusplan", "claude-sonnet-5-5"},              // outside plan mode
+		{"gw", "best", "gpt-6-terra"}, // its own opus
 		{"claude", "", ""},
 	} {
 		if got := s.canonicalModel(ctx, c.prov, c.model); got != c.want {

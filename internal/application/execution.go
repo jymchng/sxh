@@ -172,10 +172,11 @@ func (s *Services) canonicalModel(ctx context.Context, provider, model string) s
 	if model == "" {
 		return model
 	}
-	// Claude Code's aliases (sonnet, opus, haiku, fable): the provider's
-	// own alias, else on an anthropic provider ANTHROPIC_DEFAULT_<ALIAS>_MODEL
-	// or Claude Code's table, as for a subagent's model (aliasModel).
-	if isAgentModelAlias(model) {
+	// Claude Code's aliases (sonnet, best, opusplan, sonnet[1m]…): the
+	// provider's own alias, else on an anthropic provider
+	// ANTHROPIC_DEFAULT_<FAMILY>_MODEL or Claude Code's table, as for a
+	// subagent's model (aliasModel). "default" is the provider's default.
+	if claudemodel.IsAlias(model) && !strings.EqualFold(strings.TrimSpace(model), "default") {
 		if id := s.aliasModel(ctx, provider, strings.ToLower(strings.TrimSpace(model))); id != "" {
 			return id
 		}

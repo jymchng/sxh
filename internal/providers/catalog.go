@@ -303,8 +303,8 @@ func (c *Catalog) Resolve(ctx context.Context, provider, model string) (info Mod
 // (ok false for another name, or a provider that offers no model for
 // it). The provider's own models[].aliases come first, by family: a
 // provider that names "opus" and "sonnet" serves opusplan, "best" and
-// the [1m] forms of the names it declares. On an anthropic provider the
-// rest is Claude Code's table (claudemodel.ResolveAlias), with
+// the [1m] forms of the names it declares. On an anthropic provider a
+// family it does not name is Claude Code's table (claudemodel.ResolveAlias), with
 // ANTHROPIC_DEFAULT_<FAMILY>_MODEL from ctx's environment. Other
 // providers keep their own model names.
 func (c *Catalog) ResolveAlias(ctx context.Context, provider, name string, plan bool) (string, bool) {
@@ -336,15 +336,16 @@ func (c *Catalog) claudeAlias(ctx context.Context, s *ProviderSpec, ms []ModelIn
 			}
 		}
 	}
-	if s.Type != "anthropic" || declaresFamily(ms) {
+	if s.Type != "anthropic" {
 		return "", false
 	}
 	return claudemodel.ResolveAlias(a, false, netx.LookupFor(ctx))
 }
 
 // declaresFamily reports a model list that names a Claude Code family
-// alias itself: the provider's own aliases then replace Claude Code's
-// table (a family it does not name has no model).
+// alias itself: its /model picker lists its own models, not Claude
+// Code's family rows (a family it does not name still resolves through
+// Claude Code's table on an anthropic provider).
 func declaresFamily(ms []ModelInfo) bool {
 	for _, m := range ms {
 		for _, a := range m.Aliases {

@@ -200,9 +200,8 @@ source that sets it wins whole) adds its rows:
 
 #### Claude Code's model aliases
 
-Feature `model_aliases`. On a provider of type `anthropic` whose models
-declare none of the family aliases (`models[].aliases`: `opus`,
-`sonnet`, `haiku`, `fable`), every place that names a model
+Feature `model_aliases`. On a provider of type `anthropic`, every
+place that names a model
 (`session.configure {model}`, `--model`, the `model` setting,
 `ANTHROPIC_MODEL`, `fallbackModel`, an agent's `model`) takes Claude
 Code 2.1.351's aliases, and the request names the model id:
@@ -221,12 +220,15 @@ Names are matched without regard to case. A model id with the `[1m]`
 tag (`claude-opus-4-6[1m]`, `x-opus[1m]`) is sent without it and with
 the `context-1m-2025-08-07` beta, unless the model's window is 1M
 already (the 5.5 models: `sonnet[1m]` sends `claude-sonnet-5-5` alone).
-A provider whose models declare the aliases keeps its own models: its
-`opus` and `sonnet` serve `best`, `opusplan` and the `[1m]` forms; a
-family it does not name has no model there. Other provider types keep
-their own model names.
+A family alias a provider's models declare (`models[].aliases`:
+`opus`, `sonnet`, `haiku`, `fable`) is that model, on any provider: its
+`opus` and `sonnet` serve `best`, `opusplan` and the `[1m]` forms (the
+id as declared, no tag). On an `anthropic` provider a family it does
+not declare is Claude Code's. Other provider types keep their own model
+names.
 
-`model.list` gives such a provider Claude Code's /model rows first, in
+`model.list` gives an `anthropic` provider whose models declare none
+of the family aliases Claude Code's /model rows first, in
 its order (Opus, Fable, Sonnet, Haiku), and leaves out the row of the
 default model they stand for:
 

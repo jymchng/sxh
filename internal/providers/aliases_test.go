@@ -6,9 +6,10 @@ import (
 	"testing"
 )
 
-// Claude Code 2.1.351's aliases resolve on an anthropic provider without
-// family aliases of its own (owner decision 2026-12-18); a provider that
-// declares them keeps its models; other providers keep their names.
+// Claude Code 2.1.351's aliases resolve on an anthropic provider (owner
+// decision 2026-12-18): a family the provider names itself is its own
+// model, the others Claude Code's table; other providers keep their
+// names.
 func TestCatalogClaudeAliases(t *testing.T) {
 	for _, k := range []string{"ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL", "SXH_ANTHROPIC_DEFAULT_OPUS_MODEL", "SXH_ANTHROPIC_DEFAULT_SONNET_MODEL"} {
 		t.Setenv(k, "")
@@ -32,7 +33,8 @@ func TestCatalogClaudeAliases(t *testing.T) {
 		{"claude", "", "claude-opus-5-5", true},
 		{"own", "best", "big", true},
 		{"own", "opusplan", "mid", true},
-		{"own", "haiku", "haiku", false}, // its own list names no haiku
+		{"own", "haiku", "claude-haiku-5-5", true},     // a family it does not name: Claude Code's
+		{"own", "haiku[1m]", "claude-haiku-5-5", true}, // 1M already
 		{"gw", "sonnet", "sonnet", false},
 	} {
 		info, known, _ := c.Resolve(ctx, tc.prov, tc.name)

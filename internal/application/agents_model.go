@@ -93,11 +93,16 @@ func (s *Services) agentModel(ctx context.Context, sess *session.Session, cfg ma
 // aliasModel is the model of a Claude Code alias on provider provName
 // ("" = none: inherit).
 func (s *Services) aliasModel(ctx context.Context, provName, alias string) string {
+	// The provider's own models: the alias as written, else its family
+	// ("opus" serves best and opus[1m]), as the catalogue resolves it.
+	family, _ := strings.CutSuffix(claudemodel.AliasFor(alias, false), claudemodel.Long)
 	if pc, ok := s.cfg.Providers.Registry[provName]; ok {
-		for _, mc := range pc.Models {
-			for _, a := range mc.Aliases {
-				if strings.EqualFold(a, alias) {
-					return mc.ID
+		for _, want := range []string{alias, family} {
+			for _, mc := range pc.Models {
+				for _, a := range mc.Aliases {
+					if want != "" && strings.EqualFold(a, want) {
+						return mc.ID
+					}
 				}
 			}
 		}
@@ -106,11 +111,10 @@ func (s *Services) aliasModel(ctx context.Context, provName, alias string) strin
 	if err != nil || providerKind(prov) != "anthropic" {
 		return ""
 	}
-	lookup := netx.LookupFor(ctx)
-	if v, ok := lookup("SXH_ANTHROPIC_DEFAULT_" + strings.ToUpper(alias) + "_MODEL"); ok && strings.TrimSpace(v) != "" {
-		return strings.TrimSpace(v)
-	}
-	return claudemodel.FamilyModel(alias)
+	// ANTHROPIC_DEFAULT_<FAMILY>_MODEL or Claude Code's table, plan mode
+	// aside (opusplan as outside it).
+	id, _ := claudemodel.ResolveAlias(alias, false, netx.LookupFor(ctx))
+	return id
 }
 
 // NoLargeModelText is Claude Code 2.1.337's refusal of a subagent under
