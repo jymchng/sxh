@@ -84,7 +84,7 @@ jobs:
           go run ./scripts/perf/perfsuite report -results perf-out/results.json \
             -history perf-prev/history.json -out perf-out -annotate
           cat perf-out/summary.md >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: perf-results
