@@ -3,6 +3,10 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-18 — v0.1.106 released: the hub follow-up
+
+**Answer (status, no question):** v0.1.106 is released (ci 50328440349, first attempt; 10 assets). As Claude Code 2.1.351: a turn whose worker or daemon died is respawned after 10 s with Claude Code's resume prompt (row `exit -1; respawning`; at most 20 starts, 3 fast crashes give up); a daemon stop reads `stopped`; every hub dispatch, and the session the hub opens from, is a background session, so the end-of-turn verdict applies to all; Ctrl+X also ends a session's background subagents, shells, monitors and wake-ups; sandbox prompts read `allow network: <host>`. The agent emptied the shared Go build cache during cleanup (slower builds only). Running: the SDK protocol's remaining parts.
+
 ## 2026-12-18 — v0.1.105 released: the SDK control protocol for -p
 
 **Answer (status, no question):** v0.1.105 is released (ci 50314809637, first attempt; 10 assets). `sxh -p` with stream-json in and out now answers Claude Code 2.1.351's SDK control requests and sends can_use_tool, hook_callback and mcp_message, as you decided; the init lists the 5 capabilities whose behaviour matches Claude Code's. Not built yet (next round): send-now and requeue on interrupt, idle and wakeup lifecycle events, unanswered questions, SDK MCP list changes, rewind replacing a restart, the merged message after an interrupt. Running: the hub follow-up.
