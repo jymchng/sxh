@@ -25,6 +25,7 @@ import (
 	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/tools"
+	"github.com/sxh-io/sxh/internal/tools/builtin"
 )
 
 // Event type names of this area.
@@ -349,6 +350,12 @@ const EventSkillsAnnounced = "skills.announced"
 func (m *Module) skillContext(ctx context.Context, info agent.TurnInfo) (string, error) {
 	snap := m.sessionView(ctx, info.SessionID)
 	if snap == nil || snap.off {
+		return "", nil
+	}
+	if ag := m.app.Agents(); ag != nil && !ag.ToolOffered(ctx, info.SessionID, builtin.SkillToolName) {
+		// No Skill tool, no listing: Claude Code 2.1.351's
+		// claude-code-guide (Bash, Read, WebFetch, WebSearch) gets none
+		// (parity guide.tui, 2026-12-18).
 		return "", nil
 	}
 	skills := m.withReviewDescription(ctx, info, m.offeredSkills(ctx, info.SessionID, snap))

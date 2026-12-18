@@ -23,13 +23,18 @@ import (
 // the reviewer is told to say it.
 
 // FilterDescription is the sentence 2.1.348 adds to the skill's
-// description in the skill listing of terminal sessions.
+// description in the skill listing of terminal sessions, whatever the
+// model (live 2.1.351, parity harness 2026-12-18: claude-sonnet-4-6,
+// claude-sonnet-5, claude-sonnet-5-5, claude-haiku-5-5, claude-opus-4-8,
+// claude-opus-5, claude-fable-5, claude-fable-5-2 and claude-mythos-5-2
+// list it as claude-opus-5-5 does; docs/cc-parity/captures/cc-2.1.351/
+// attrib/NOTES.md). The sentence names the models the filter applies to.
 const FilterDescription = " On Fable and on Opus 5.5 or later, at every level but max, nits and bugs that predate the change are left out unless you pass --include-nits or --include-pre-existing."
 
 // ListingDescription is the description of the skill listing: the
-// filter sentence in terminal sessions on a model that filters.
-func ListingDescription(model string, terminal bool) string {
-	if terminal && FiltersModel(model) {
+// filter sentence in terminal sessions.
+func ListingDescription(terminal bool) string {
+	if terminal {
 		return Description + FilterDescription
 	}
 	return Description

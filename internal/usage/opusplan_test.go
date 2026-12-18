@@ -2,6 +2,7 @@ package usage_test
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -45,6 +46,20 @@ func TestOpusPlanSplit(t *testing.T) {
 	e.runTurn(t, "plan", client.SubmitOptions{})
 	if m := last(); m != "fake-big" {
 		t.Fatalf("in plan mode the model is %q, want fake-big", m)
+	}
+	// The turn's prompt is built for the plan model too (Claude Code
+	// 2.1.351, parity model/opusplan-plan: "You are powered by the model
+	// named Opus 5.5" in plan mode).
+	reqs := e.d.Fake().Requests()
+	if b, _ := json.Marshal(reqs[len(reqs)-1]); !strings.Contains(string(b), "You are powered by the model fake-big.") {
+		t.Fatalf("the plan turn's environment does not name fake-big:\n%s", b)
+	}
+	if _, err := e.c.SessionConfigure(ctx, e.sid, client.ConfigureOptions{PermissionMode: client.String("default")}); err != nil {
+		t.Fatal(err)
+	}
+	e.runTurn(t, "work again", client.SubmitOptions{})
+	if m := last(); m != "fake-mid" {
+		t.Fatalf("after plan mode the model is %q, want fake-mid", m)
 	}
 }
 

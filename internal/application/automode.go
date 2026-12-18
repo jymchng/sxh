@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/ccprompt"
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/domain/event"
@@ -100,10 +101,20 @@ func (s *Services) autoMode() *AutoModeModule {
 const NoticeAutoMode = "auto_mode"
 
 // AutoModeNotice is Claude Code 2.1.351's text (parity harness
-// plain.tui, 2026-12-17; the Bash paragraph is new in 2.1.351).
+// plain.tui, 2026-12-17); AutoModeNoticeFor adds the model's Bash
+// paragraph.
 const AutoModeNotice = "While auto mode is active:\n\n" +
-	"Stop only the programs that you started, by their task or process id, unless the user asks you to stop another.\n\n" +
-	"You can do much of your work through the Bash tool when it is the simpler route: read files with cat, head, or sed -n, search with grep and find, and make small, mechanical file changes with sed, heredocs, or short scripts instead of the dedicated Read, Edit, or Write tools. The choice is yours: prefer Edit or Write when a shell edit would be fragile, such as exact or multi-line replacements, or sed/awk flags that differ between GNU and BSD/macOS."
+	"Stop only the programs that you started, by their task or process id, unless the user asks you to stop another."
+
+// AutoModeNoticeFor is the auto-mode notice for model: Claude Code
+// 2.1.351 follows AutoModeNotice with a paragraph on working through
+// Bash for some models only (ccprompt.AutoModeBashParagraph).
+func AutoModeNoticeFor(model string) string {
+	if p := ccprompt.AutoModeBashParagraph(model); p != "" {
+		return AutoModeNotice + "\n\n" + p
+	}
+	return AutoModeNotice
+}
 
 // AutoModeLegacyNotice is the reminder Claude Code 2.1.351 sends the
 // models without mid-conversation system messages (parity harness
@@ -142,7 +153,7 @@ func (m *AutoModeModule) notice(ctx context.Context, info agent.TurnInfo, announ
 	if m.s.legacyModel(ctx, info) {
 		return AutoModeLegacyNotice, "auto", nil
 	}
-	return AutoModeNotice, "auto", nil
+	return AutoModeNoticeFor(info.Model), "auto", nil
 }
 
 // MetaInteractive marks, in a session's metadata, a session an

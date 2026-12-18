@@ -425,7 +425,7 @@ Facts recorded while triaging the changelog rows (D347-xx, D348-xx, D349-xx), th
 
 ## Probed in 2.1.351 (cc351-wire, 2026-12-17)
 
-- Auto mode on a current model: "While auto mode is active: …" (three paragraphs, the Bash one included) at the end of the environment system message, after the skills and before the date; subagents get it too. On a legacy model (claude-sonnet-4-6) a "## Auto Mode Active" reminder after the skills and before total_tokens; leaving auto mode gives "## Exited Auto Mode"<br>source: live probe of 2.1.351 against the parity stub (cc351-wire, 2026-12-17)<br>sxh: done (cc351-wire; AutoModeInstructions removed)
+- Auto mode on a current model: "While auto mode is active: …" (the Bash paragraph only on claude-opus-5-5 "You can do much of your work through the Bash tool…", and "Do your work through the Bash tool wherever it can accomplish the job…" on claude-fable-5-1 and claude-mythos-5-1; none on the other models: live 2.1.351, 2026-12-18, captures/cc-2.1.351/attrib, sxh done in ccprompt.AutoModeBashParagraph) at the end of the environment system message, after the skills and before the date; subagents get it too. On a legacy model (claude-sonnet-4-6) a "## Auto Mode Active" reminder after the skills and before total_tokens; leaving auto mode gives "## Exited Auto Mode"<br>source: live probe of 2.1.351 against the parity stub (cc351-wire, 2026-12-17)<br>sxh: done (cc351-wire; AutoModeInstructions removed)
 - Outside-path ask reason has one sentence only, in -p and in a terminal<br>source: live probe of 2.1.351 against the parity stub (cc351-wire, 2026-12-17), W-13<br>sxh: done (cc351-wire)
 
 ## Probed in 2.1.351 (r2-probe-dmn, 2026-12-17)

@@ -885,6 +885,18 @@ func (m *AgentsModule) filterTools(ctx context.Context, info agent.TurnInfo, def
 	return out
 }
 
+// ToolOffered reports whether a session's tool restrictions (its agent
+// definition's tools and disallowedTools, the main-thread agent's, the
+// client's tools and disallowed tools, the tools no subagent gets)
+// leave the built-in tool name in its tool list.
+func (m *AgentsModule) ToolOffered(ctx context.Context, sessionID, name string) bool {
+	f := m.toolFilterOf(ctx, sessionID)
+	if f.builtin != nil && !f.builtin[name] {
+		return false
+	}
+	return (f.allow == nil || f.allow[name]) && !f.deny[name]
+}
+
 // toolFilter is a session's tool restriction: allow nil means no
 // allow-list. builtin is the session's own allow-list of built-in tools
 // (session.configure tools); MCP tools pass it.

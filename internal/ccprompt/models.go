@@ -91,7 +91,9 @@ func ModelNotice(model string) string {
 	if !ok {
 		return "You are powered by the model " + model + "."
 	}
-	s := "You are powered by the model named " + cm.Name + ". The exact model ID is " + model + "."
+	// The name as /model gives it: "Opus 4.6 (1M context)" for
+	// claude-opus-4-6[1m] (live 2.1.351, parity model/opus-4-6-1m).
+	s := "You are powered by the model named " + ModelName(model) + ". The exact model ID is " + model + "."
 	if cm.KnowledgeCutoff != "" {
 		s += " Assistant knowledge cutoff is " + cm.KnowledgeCutoff + "."
 	}
@@ -114,4 +116,31 @@ var silenceNudgeModels = map[string]bool{
 func SilenceNudge(model string) bool {
 	m, ok := LookupClaudeModel(model)
 	return ok && silenceNudgeModels[m.ID]
+}
+
+// autoModeBashParagraphs is the paragraph Claude Code 2.1.351 adds to
+// its auto-mode notice for some models (live, parity harness
+// 2026-12-18, docs/cc-parity/captures/cc-2.1.351/attrib/NOTES.md):
+// claude-opus-5-5 gets "You can do much of your work through the Bash
+// tool…", claude-fable-5-1 and claude-mythos-5-1 "Do your work through
+// the Bash tool…"; claude-sonnet-5-5, claude-haiku-5-5, claude-opus-5,
+// claude-opus-4-8, claude-fable-5, claude-fable-5-2 and
+// claude-mythos-5-2 get none.
+var autoModeBashParagraphs = map[string]string{
+	"claude-opus-5-5":   "You can do much of your work through the Bash tool when it is the simpler route: read files with cat, head, or sed -n, search with grep and find, and make small, mechanical file changes with sed, heredocs, or short scripts instead of the dedicated Read, Edit, or Write tools. The choice is yours: prefer Edit or Write when a shell edit would be fragile, such as exact or multi-line replacements, or sed/awk flags that differ between GNU and BSD/macOS.",
+	"claude-fable-5-1":  autoModeBashEverywhere,
+	"claude-mythos-5-1": autoModeBashEverywhere,
+}
+
+const autoModeBashEverywhere = "Do your work through the Bash tool wherever it can accomplish the job: read files with cat, head, or sed -n, search with grep and find, and make file changes with sed, heredocs, or short scripts, rather than using the dedicated Read, Edit, or Write tools. Fall back to a dedicated tool only when Bash genuinely cannot do the job."
+
+// AutoModeBashParagraph is the Bash paragraph of the auto-mode notice
+// for model ("" for none). A date, a [1m] tag or a cloud prefix does not
+// matter.
+func AutoModeBashParagraph(model string) string {
+	m, ok := LookupClaudeModel(model)
+	if !ok {
+		return ""
+	}
+	return autoModeBashParagraphs[m.ID]
 }

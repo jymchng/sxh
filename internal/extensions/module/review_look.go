@@ -137,7 +137,7 @@ func (m *Module) reviewSecondLook(ctx context.Context, end agent.TurnEnd) bool {
 
 // withReviewDescription gives the bundled /code-review its listing
 // description: Claude Code 2.1.348 adds the filter sentence in terminal
-// sessions on Fable and Opus 5.5+ (W-10; the -p listing has none).
+// sessions, on every model (W-10; the -p listing has none).
 func (m *Module) withReviewDescription(ctx context.Context, info agent.TurnInfo, skills []extensions.Skill) []extensions.Skill {
 	for i, sk := range skills {
 		if sk.Name != codereview.Name || !isBundled(sk) {
@@ -147,7 +147,7 @@ func (m *Module) withReviewDescription(ctx context.Context, info agent.TurnInfo,
 		if sess, err := m.app.SessionGet(ctx, info.SessionID); err == nil {
 			terminal = sess.Config[application.ConfigEntrypoint] != application.EntrypointHeadless
 		}
-		d := codereview.ListingDescription(info.Model, terminal)
+		d := codereview.ListingDescription(terminal)
 		if d == sk.Description {
 			return skills
 		}

@@ -220,7 +220,18 @@ func (s *Services) modelSettingsNoCache(sess *session.Session) (agent.ModelSetti
 	// model, effort and a system prompt that replaces the base one.
 	sess, agentPrompt := s.withMainAgent(sess)
 	provName, model := s.ModelSelection(sess)
+	raw := model
 	model = s.canonicalModel(context.Background(), provName, model)
+	if claudemodel.ModeDependent(raw) && s.inPlanMode(sess) {
+		// Claude Code 2.1.351 builds the turn's prompt for the model plan
+		// mode calls (opusplan: opus; haiku: sonnet): the environment's
+		// model line, the model's sections and reminders (parity
+		// model/opusplan-plan, model/haiku-plan). usage moves each call
+		// with the mode (planModel).
+		if id := s.aliasModelFor(context.Background(), provName, strings.ToLower(strings.TrimSpace(raw)), true); id != "" {
+			model = id
+		}
+	}
 	prov, err := s.provReg.Get(provName)
 	if err != nil {
 		return agent.ModelSettings{}, err
@@ -470,4 +481,13 @@ func (s *Services) autoModeOn(sess *session.Session) bool {
 	}
 	m, _ := s.perms.ModeOf(context.Background(), s.db.SQL(), sess)
 	return m == permissions.ModeAuto
+}
+
+// inPlanMode reports a session whose permission mode is plan.
+func (s *Services) inPlanMode(sess *session.Session) bool {
+	if s.perms == nil || s.db == nil {
+		return false
+	}
+	m, _ := s.perms.ModeOf(context.Background(), s.db.SQL(), sess)
+	return m == permissions.ModePlan
 }
