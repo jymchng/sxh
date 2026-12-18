@@ -125,6 +125,36 @@
   "location": "internal/history/context_count.go, internal/history/compact.go"
  },
  {
+  "id": "b-handback-requests",
+  "class": "b",
+  "run": "^agentbg\\.tui$",
+  "where": "unmatched#",
+  "field": "^(body\\..*|header\\..*)$",
+  "title": "SubagentHandback: the reminder requests of sxh's subagent and the tool itself (owner decision, see b-handback)",
+  "note": "sxh offers SubagentHandback to the interactive session's subagent (its tool list has it) and sends the scripted subagent, which ends with plain text, the three handback reminders: three requests Claude Code does not make. The stub has no rule for them, so the unmatched requests pair differently (Claude Code's second unmatched request is its title request, sxh's a reminder request): every difference of those pairs. Owner decision 2026-12-18 (docs/differences-from-cc.md).",
+  "location": "internal/application/agents_handback.go"
+ },
+ {
+  "id": "b-handback-tool",
+  "class": "b",
+  "run": "^agentbg\\.tui$",
+  "field": "^body\\.tools\\(names\\)$",
+  "sxh": "SubagentHandback",
+  "title": "SubagentHandback in the interactive subagent's tools (owner decision, see b-handback)",
+  "note": "The tool lists differ by SubagentHandback only. Owner decision 2026-12-18: SubagentHandback stays on.",
+  "location": "internal/application/agents_handback.go"
+ },
+ {
+  "id": "b-sub-reminders",
+  "class": "b",
+  "run": "^agentbg\\.tui$",
+  "where": "sub#",
+  "field": "^body\\.messages\\[0\\]\\.content\\[\\d+\\]\\.text$",
+  "title": "The interactive subagent's first message: Claude Code's attribution reminder, sxh's SubagentHandback reminder (owner decisions)",
+  "note": "Claude Code opens the subagent's prompt message with the attribution <system-reminder> (sxh adds none: b-attribution); sxh follows the prompt with the reminder that the report goes through SubagentHandback (b-handback). The prompt is content[1] in Claude Code and content[0] in sxh. Both owner decisions.",
+  "location": "internal/application/agents_handback.go"
+ },
+ {
   "id": "a-context-print",
   "field": "^(stdout|count\\[POST /v1/messages/count_tokens\\]|stdout\\[assistant.*\\]\\.(context_usage.*|local_command_source|message\\..*)|stdout\\[result/success#\\d+\\]\\.result)$",
   "class": "a",
@@ -312,6 +342,15 @@
   "location": "cmd/sxh/headless.go (holdResult)"
  },
  {
+  "id": "c-agent-race-teams",
+  "class": "c",
+  "run": "^teams\\.stream-json$",
+  "field": "^stdout\\[(result/success#\\d+\\]\\.(modelUsage|model_usage_since_last_result)|assistant\\(text\\)#\\d+\\]\\.(agent_id|message\\.content\\[0\\]\\.text|parent_tool_use_id|subagent_type|task_description))(\\..*)?$",
+  "title": "Whether the teammate or the lead's turn answers first (see c-agent-race)",
+  "note": "The stub answers the teammate's and the lead's requests at once. In Claude Code's runs the teammate's reply came first, so the lead's turn ended with no agent running and its result was written at once (300 input tokens: the lead's two requests and the teammate's); in sxh's the teammate was still running, so the result was held and written, as Claude Code builds a held result, with the run's usage when the next result came (400). The assistant messages come in the same two orders. Same rule in both programs (c-agent-race).",
+  "location": "cmd/sxh/headless.go (holdResult)"
+ },
+ {
   "id": "a-stream-sequence",
   "field": "^stdout\\.sequence$",
   "class": "a",
@@ -458,26 +497,6 @@
   "run": "^agentbg\\.tui$",
   "title": "SubagentHandback: sxh's subagent is held to a report (owner decision, 2026-12-18)",
   "note": "sxh offers SubagentHandback to an interactive session's subagents (AGENT-36, built from Claude Code 2.1.339's texts); the scripted subagent ends with plain text, so sxh sends it the 3 [handback-send-enforce] reminders. The isolated Claude Code has the tool off (gated, probably by a claude.ai login) and makes none of these requests. Owner decision 2026-12-18: SubagentHandback stays on (docs/differences-from-cc.md, \"SubagentHandback is on in interactive sessions\").",
-  "location": "internal/application/agents_handback.go"
- },
- {
-  "id": "b-handback-requests",
-  "class": "b",
-  "run": "^agentbg\\.tui$",
-  "where": "unmatched#",
-  "field": "^(body\\..*|header\\..*)$",
-  "title": "SubagentHandback: the reminder requests of sxh's subagent and the tool itself (owner decision, see b-handback)",
-  "note": "sxh offers SubagentHandback to the interactive session's subagent (its tool list has it) and sends the scripted subagent, which ends with plain text, the three handback reminders: three requests Claude Code does not make. The stub has no rule for them, so the unmatched requests pair differently (Claude Code's second unmatched request is its title request, sxh's a reminder request): every difference of those pairs. Owner decision 2026-12-18 (docs/differences-from-cc.md).",
-  "location": "internal/application/agents_handback.go"
- },
- {
-  "id": "b-handback-tool",
-  "class": "b",
-  "run": "^agentbg\\.tui$",
-  "field": "^body\\.tools\\(names\\)$",
-  "sxh": "SubagentHandback",
-  "title": "SubagentHandback in the interactive subagent's tools (owner decision, see b-handback)",
-  "note": "The tool lists differ by SubagentHandback only. Owner decision 2026-12-18: SubagentHandback stays on.",
   "location": "internal/application/agents_handback.go"
  },
  {

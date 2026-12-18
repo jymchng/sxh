@@ -1691,7 +1691,8 @@ func (r headlessRun) finishCC(res ccResult) {
 			// Claude Code 2.1.351 builds a held result when it writes it
 			// (parity harness agent.stream-json): its modelUsage is the
 			// run's so far and its model_usage_since_last_result takes in
-			// the requests since, which leaves the next result's empty.
+			// the requests since, which leaves the next result's empty
+			// ({}).
 			for i := range r.cc.held {
 				h := &r.cc.held[i]
 				h.ModelUsage = res.ModelUsage
@@ -1700,7 +1701,8 @@ func (r headlessRun) finishCC(res ccResult) {
 					h.ModelUsageSinceLast = &sum
 				}
 			}
-			res.ModelUsageSinceLast = nil
+			empty := map[string]ccModelUsage{}
+			res.ModelUsageSinceLast = &empty
 		}
 		r.flushHeld()
 		r.writeLine(res)

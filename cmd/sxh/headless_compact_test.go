@@ -169,7 +169,7 @@ func TestStreamJSONHeldResult(t *testing.T) {
 			if m["result"] == "first" {
 				want += `{"m":{"cacheCreationEphemeral1hInputTokens":0,"cacheCreationEphemeral5mInputTokens":0,"cacheCreationInputTokens":0,"cacheReadInputTokens":0,"costBasis":"","inputTokens":400,"outputTokens":0,"thinkingTokens":0,"webSearchRequests":0}}]`
 			} else {
-				want += `null]`
+				want += `{}]`
 			}
 			if string(b) != want {
 				t.Errorf("%v usage %s", m["result"], b)
