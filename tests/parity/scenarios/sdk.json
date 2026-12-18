@@ -174,6 +174,42 @@
   "script": {
     "rules": [
       {
+        "name": "fold0",
+        "match": {
+          "prompt": "parity sdk fold",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "sleep 3",
+                "description": "Sleep"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "fold1",
+        "match": {
+          "prompt": "parity sdk fold",
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Folded slow."
+            }
+          ],
+          "delay_ms": 6000
+        }
+      },
+      {
         "name": "fired",
         "match": {
           "last": "parity sdk fired",
@@ -727,21 +763,47 @@
       "name": "requeue",
       "sdk": [
         {
+          "answer": "can_use_tool",
+          "response": {
+            "behavior": "allow",
+            "updatedInput": "{{input}}"
+          }
+        },
+        {
           "send": {
             "type": "user",
             "message": {
               "role": "user",
-              "content": "parity sdk slow: answer slowly"
+              "content": "parity sdk fold: run"
             },
             "parent_tool_use_id": null,
             "session_id": "",
-            "uuid": "66666666-6666-4666-8666-666666666666",
+            "uuid": "66666666-6666-4666-8666-666666666666"
+          }
+        },
+        {
+          "wait": "sleep 3",
+          "timeout": 30
+        },
+        {
+          "sleep": 1000
+        },
+        {
+          "send": {
+            "type": "user",
+            "message": {
+              "role": "user",
+              "content": "parity sdk quick: second"
+            },
+            "parent_tool_use_id": null,
+            "session_id": "",
+            "uuid": "77777777-7777-4777-8777-777777777777",
             "requeue_if_interrupted_within_ms": 10000
           }
         },
         {
-          "wait": "\"subtype\":\"init\"",
-          "timeout": 60
+          "wait": "\"requesting\".*77777777",
+          "timeout": 30
         },
         {
           "sleep": 500
@@ -756,7 +818,7 @@
           }
         },
         {
-          "wait": "\"request_id\":\"int\""
+          "wait": "\"int\""
         },
         {
           "wait": "\"type\":\"result\"",
@@ -764,16 +826,16 @@
         },
         {
           "wait": "\"type\":\"result\"",
-          "timeout": 60
+          "timeout": 30
         },
         {
-          "wait": "\"state\":\"completed\"",
-          "timeout": 10
+          "sleep": 1000
         },
         {
           "close": true
         }
-      ]
+      ],
+      "description": "A message sent while a tool runs, with requeue_if_interrupted_within_ms, is folded into the running turn after the tool result (lifecycle started, status requesting both uuids); an interrupt then puts it back (put_back) and it runs as its own turn."
     },
     {
       "name": "idle",
@@ -1350,6 +1412,82 @@
         {
           "wait": "\"state\":\"completed\"",
           "timeout": 10
+        },
+        {
+          "close": true
+        }
+      ]
+    },
+    {
+      "name": "context",
+      "description": "get_context_usage (categories with colors, gridRows) and get_settings (sources, applied) after one turn, with flag settings.",
+      "sdk": [
+        {
+          "send": {
+            "type": "control_request",
+            "request_id": "init",
+            "request": {
+              "subtype": "initialize"
+            }
+          }
+        },
+        {
+          "wait": "\"request_id\":\"init\""
+        },
+        {
+          "send": {
+            "type": "control_request",
+            "request_id": "fs",
+            "request": {
+              "subtype": "apply_flag_settings",
+              "settings": {
+                "includeCoAuthoredBy": false
+              }
+            }
+          }
+        },
+        {
+          "wait": "\"request_id\":\"fs\""
+        },
+        {
+          "send": {
+            "type": "user",
+            "message": {
+              "role": "user",
+              "content": "parity sdk quick: one"
+            },
+            "parent_tool_use_id": null,
+            "session_id": "",
+            "uuid": "66666666-6666-4666-8666-666666666666"
+          }
+        },
+        {
+          "wait": "\"type\":\"result\"",
+          "timeout": 60
+        },
+        {
+          "send": {
+            "type": "control_request",
+            "request_id": "cu",
+            "request": {
+              "subtype": "get_context_usage"
+            }
+          }
+        },
+        {
+          "wait": "\"request_id\":\"cu\""
+        },
+        {
+          "send": {
+            "type": "control_request",
+            "request_id": "gs",
+            "request": {
+              "subtype": "get_settings"
+            }
+          }
+        },
+        {
+          "wait": "\"request_id\":\"gs\""
         },
         {
           "close": true
