@@ -266,8 +266,8 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 
 	autoAllowed := false // the auto mode classifier allowed the call
 	readOnlyAllowed := false
-	byPerson := false    // a person answered the call's prompt
-	approvalNote := ""   // the note they gave with their "Yes"
+	byPerson := false  // a person answered the call's prompt
+	approvalNote := "" // the note they gave with their "Yes"
 	effects := def.Effects
 	if ce, ok := tool.(CallEffecter); ok {
 		effects = ce.CallEffects(c.Input)
