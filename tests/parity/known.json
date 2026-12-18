@@ -257,13 +257,35 @@
   "cc": "^<system-reminder>\\nAttribution for git commits"
  },
  {
+  "id": "b-init-agents-md",
+  "field": "^body\\.(messages\\[\\d+\\]\\.content(\\[\\d+\\]\\.text)?|system\\[\\d+\\]\\.text)$",
+  "class": "b",
+  "title": "The init skill writes AGENTS.md (owner decision)",
+  "note": "The skill listing (and the claude-code-guide agent's list of the user's skills) says \"- init: Initialize a new AGENTS.md file with codebase documentation\" where Claude Code says CLAUDE.md: /init writes AGENTS.md (owner decision, docs/differences-from-cc.md \"Bundled skills\": init). The entry takes a text only when that line is all that differs (cc_only/sxh_only), so any other change in the same text stays unclassified.",
+  "location": "internal/bundledskills (init)",
+  "cc_only": "^-( /)? ?init: Initialize a new CLAUDE\\.md file with codebase documentation$",
+  "sxh_only": "^-( /)? ?init: Initialize a new AGENTS\\.md file with codebase documentation$"
+ },
+ {
+  "id": "b-attribution-heal-shift",
+  "field": "^body\\.messages\\[0\\]\\.content\\[[67]\\]\\.text$",
+  "class": "b",
+  "run": "^errors/invalid\\.",
+  "where": "error#4$",
+  "title": "Final blind-heal attempt: the blocks after the missing attribution reminder (owner decision, see b-attribution-heal)",
+  "note": "Claude Code's last heal attempt has its attribution reminder as content[6]; sxh adds none (b-attribution), so sxh's content[6] is Claude Code's content[7] (the ToolSearch reminder) and sxh's content[7] Claude Code's content[8] (the prompt). Checked on the 2026-12-18 run: content[0..5] are the same blocks on both sides and the shifted blocks are identical. The entry takes only the lines of those blocks.",
+  "location": "internal/application (blind heal)",
+  "cc_only": "^(<system-reminder>|</system-reminder>|Attribution for git commits and pull requests you create from here on .*|- End git commit messages with:|Co-Authored-By: Claude .* <noreply@anthropic\\.com>|- End pull request descriptions with:|🤖 Generated with \\[<product>\\]\\(https://claude\\.com/claude-code\\)|ToolSearch is no longer available\\. .*|)$",
+  "sxh_only": "^(ToolSearch is no longer available\\. .*|parity error: trigger the error)$"
+ },
+ {
   "id": "a-attribution",
   "field": "^body\\.messages\\[\\d+\\]\\.content(\\[\\d+\\]\\.text)?$",
   "class": "a",
-  "title": "Environment message: the agent list (claude-code-guide) and the substituted skill texts",
+  "title": "Environment message: the agent list, the skill listing and the model notices",
   "where": "(main|sub|call|read|edit|write|final|first|error|init|unmatched|calls|overloaded|main-1|main-2|summary|reply|notified)#",
-  "note": "The environment system message lists the same built-in skills in the same order as Claude Code 2.1.339 (keybindings-help, claude-api with its TRIGGER/SKIP lines, plugin-authoring, init since wire8); the texts differ only by the parity substitutions (~/.claude → ~/.sxh, .claude/ → .sxh/, \"Claude Code\" → \"sxh\", init's AGENTS.md). Like Claude Code 2.1.351, a -p session lists no claude-code-guide agent and a terminal session lists it (W-16). The attribution reminder is b-attribution; the cache breakpoints now match (one message breakpoint, wire7). Like Claude Code 2.1.351, sxh lists the deferred tool McpTaskCheck with its hint in interactive and --permission-prompt-tool runs (W-08); Claude Code also lists ExitPlanMode as deferred there; its claude-code-guide description has a fifth domain (`claude plugin eval`, /skill-doctor) that sxh leaves out by design (internal/ccprompt/agents_cc_adapt.go).",
-  "location": "internal/bundledskills (skill texts), internal/application/agents* (agent list)"
+  "note": "Fixed by attrib (2026-12-18), as Claude Code 2.1.351: claude-code-guide's description has its fifth domain (`claude plugin eval`, /skill-doctor) and its prompt the embedded plugin-eval reference; the code-review listing carries the filter sentence in every terminal session, whatever the model; the auto-mode notice's Bash paragraph only for claude-opus-5-5 (and its other wording for claude-fable-5-1 and claude-mythos-5-1); the model notice names the 1M context (\"Opus 4.6 (1M context)\"); in plan mode, opusplan's and haiku's prompt is built for the plan model. Classified elsewhere: the init skill's AGENTS.md line (b-init-agents-md), the attribution reminder (b-attribution*). Anything left here is a new difference of the environment message.",
+  "location": "internal/ccprompt (agents, model notices), internal/codereview (listing), internal/application (auto-mode notice, plan model)"
  },
  {
   "id": "a-message-blocks",
@@ -505,8 +527,8 @@
   "class": "b",
   "run": "^(teams|agentbg)\\.",
   "where": "(mate|idle|notice)#",
-  "title": "Agent and teammate requests: /init's AGENTS.md and the guide's four domains (owner decision and design)",
-  "note": "Since classa (2026-12-18) a subagent's and a teammate's first system message is Claude Code's (deferred tools first, no agent types listing, no Cron tools for a subagent that is not a teammate, no McpTaskCheck), and the listing shows claude-code-guide with Bash where Glob and Grep are off. Checked on the 2026-12-18 runs: what still differs in these texts is the init skill's \"Initialize a new AGENTS.md file\" (owner decision: /init writes AGENTS.md, docs/differences-from-cc.md) and claude-code-guide's description without the fifth domain (`claude plugin eval`, /skill-doctor: left out with the plugin-eval reference its prompt would read, internal/ccprompt/agents_cc_adapt.go). The entry takes only texts whose Claude Code side has the CLAUDE.md line.",
+  "title": "Agent and teammate requests: /init's AGENTS.md (owner decision)",
+  "note": "Since classa (2026-12-18) a subagent's and a teammate's first system message is Claude Code's (deferred tools first, no agent types listing, no Cron tools for a subagent that is not a teammate, no McpTaskCheck), and the listing shows claude-code-guide with Bash where Glob and Grep are off. Checked on the 2026-12-18 runs: what still differs in these texts is the init skill's \"Initialize a new AGENTS.md file\" (owner decision: /init writes AGENTS.md, docs/differences-from-cc.md) (the guide's fifth domain follows Claude Code since attrib, 2026-12-18). The entry takes only texts whose Claude Code side has the CLAUDE.md line.",
   "location": "internal/ccprompt (user context), internal/providers/anthropic (cache breakpoints), internal/skills (built-in list)",
   "cc": "Initialize a new CLAUDE\\.md file"
  }
