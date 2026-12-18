@@ -197,6 +197,12 @@ type Workers struct {
 	HeartbeatInterval   Duration `json:"heartbeat_interval"`
 	ApprovalWaitTimeout Duration `json:"approval_wait_timeout"`
 	MaxTurnIterations   uint64   `json:"max_turn_iterations"`
+	// RespawnDelay is how long a turn that sxh-daemon lost in a crash
+	// waits after the next start before it goes on (Claude Code 2.1.337
+	// respawns a background worker that exited unexpectedly after 10 s,
+	// `kt`); the agents view reads `exit -1; respawning` meanwhile. 0
+	// resumes at once.
+	RespawnDelay Duration `json:"respawn_delay"`
 }
 
 // Tools configures builtin tool execution limits.
@@ -257,6 +263,7 @@ func Default() Config {
 			LeaseTTL:            Duration(30 * time.Second),
 			HeartbeatInterval:   Duration(10 * time.Second),
 			ApprovalWaitTimeout: Duration(5 * time.Minute),
+			RespawnDelay:        Duration(10 * time.Second),
 			MaxTurnIterations:   0, // no limit
 		},
 		Providers: Providers{
@@ -369,6 +376,7 @@ func applyEnv(c *Config) {
 	envDur("SXH_HEARTBEAT_INTERVAL", &c.Workers.HeartbeatInterval)
 	envDur("SXH_APPROVAL_WAIT_TIMEOUT", &c.Workers.ApprovalWaitTimeout)
 	envUint64("SXH_MAX_TURN_ITERATIONS", &c.Workers.MaxTurnIterations)
+	envDur("SXH_RESPAWN_DELAY", &c.Workers.RespawnDelay)
 	envStr("SXH_PROVIDER_DEFAULT", &c.Providers.Default)
 	envDur("SXH_SHELL_TIMEOUT", &c.Tools.ShellTimeout)
 	envInt("SXH_MAX_OUTPUT_BYTES", &c.Tools.MaxOutputBytes)
@@ -539,6 +547,9 @@ func (c *Config) Validate() error {
 	}
 	if c.Workers.ApprovalWaitTimeout.D() <= 0 {
 		return fmt.Errorf("config: workers approval_wait_timeout must be positive")
+	}
+	if c.Workers.RespawnDelay.D() < 0 {
+		return fmt.Errorf("config: workers respawn_delay must not be negative")
 	}
 	// Providers and permissions run first (historical error order); the
 	// remaining area validators run after the core checks below.

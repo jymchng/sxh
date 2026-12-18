@@ -517,6 +517,14 @@ func coreRoutes(s *Server) []RouteSpec {
 				if err := app.MarkTurnStopped(ctx, p.SessionID, p.TurnID); err != nil {
 					return nil, appErr(err)
 				}
+				// A stop ends what the session runs besides its turn too:
+				// background agents, shells, monitors, wake-ups (Claude
+				// Code's Ctrl+X ends the worker; feature overview_stop_work).
+				if ag := app.Agents(); ag != nil {
+					if err := ag.StopSessionWork(ctx, p.SessionID); err != nil {
+						return nil, appErr(err)
+					}
+				}
 			}
 			// A client's cancel is the user's interrupt: the session's
 			// pending wake-ups are cancelled with the turn.

@@ -102,9 +102,13 @@ func InteractionNeeds(kind string, payload json.RawMessage) string {
 		return jobstate.QuestionNeeds(payload)
 	}
 	var p struct {
+		Server  string `json:"server"`
 		Message string `json:"message"`
 	}
 	_ = json.Unmarshal(payload, &p)
+	if kind == "elicitation" {
+		return jobstate.ElicitationNeeds(p.Server, p.Message)
+	}
 	return jobstate.InputNeeds(p.Message)
 }
 

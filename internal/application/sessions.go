@@ -88,6 +88,11 @@ type Services struct {
 	// resumeSessions their sessions (resume.go).
 	resumes        []resumeEntry
 	resumeSessions map[string]bool
+	// respawnDelay is daemon.workers.respawnDelay; respawning holds the
+	// sessions whose crashed turn waits for it (resume.go).
+	respawnDelay time.Duration
+	respawnMu    sync.Mutex
+	respawning   map[string]bool
 	// shutdownCh is closed (once) by Shutdown so the daemon main loop can
 	// stop gracefully on runtime.shutdown (B17).
 	shutdownCh   chan struct{}

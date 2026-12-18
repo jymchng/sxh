@@ -89,11 +89,13 @@ const ItemContext = "context"
 // attachment types its message list drops (bundle: $Ki over the OE
 // list, filtered out by Ii before rendering); "interrupt" is the
 // interruption a refused call records and "tool_followup" a tool's
-// follow-up text.
+// follow-up text; "resume" the meta prompt of a turn resumed after a
+// crash (Claude Code's isMeta "Continue from where you left off. …").
 var modelOnlySources = map[string]bool{
 	"total_tokens_reminder": true,
 	"interrupt":             true,
 	"tool_followup":         true,
+	"resume":                true,
 }
 
 // hideModelOnlyContext keeps the context items only the model reads out

@@ -851,6 +851,20 @@ table (Claude Code, sxh before, sxh after) and the captures are in
 [captures/cc-2.1.351/hubstate/NOTES.md](captures/cc-2.1.351/hubstate/NOTES.md);
 the knowledge entry is 06-agents-and-background.md ("Which group a job is
 in"). sxh-daemon reports it with feature `overview_working`
-(`docs/protocol/agents.md` §3.5). Left different: a turn lost by a daemon
-restart reads `interrupted` (Claude Code respawns the worker and goes on),
-an owner decision.
+(`docs/protocol/agents.md` §3.5). The turn lost by a daemon crash, the
+stop of a session with background agents, which sessions are classified
+and the sandbox network needs text were matched afterwards (§12).
+
+## 12. Respawn, stop and classification (hubfollow, 2026-12-18)
+
+Owner rule "follow what Claude Code does". The five cases, Claude Code
+2.1.351 against sxh before and after, are in
+[captures/cc-2.1.351/hubfollow/NOTES.md](captures/cc-2.1.351/hubfollow/NOTES.md):
+a turn lost in a crash is resumed after 10 s with Claude Code's resume
+prompt (`exit -1; respawning` meanwhile; features `overview_respawn`,
+`daemon.workers.respawnDelay`), a daemon stop reads `stopped`, every
+dispatch and the session the agents view was opened from are background
+sessions (feature `session_bg_isolation`), a stop also stops the
+session's background agents, shells, monitors and wake-ups (feature
+`overview_stop_work`), and the sandbox network prompt needs `allow
+network: <host>` (an elicitation `MCP input: <server>`).

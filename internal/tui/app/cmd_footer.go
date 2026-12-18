@@ -420,8 +420,7 @@ func (m *Model) leftFire(fromBtw bool) tea.Cmd {
 		m.dlg.Remove(btw.ID)
 	}
 	m.toasts.Clear()
-	m.openHub(false)
-	return cmd
+	return tea.Batch(cmd, m.openHub(false))
 }
 
 // noteKey numbers each key press and keeps when the last two came, for

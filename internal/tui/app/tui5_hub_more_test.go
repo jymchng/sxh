@@ -317,6 +317,79 @@ func TestTUI5HubDispatchDefaultWorktreeIsBackground(t *testing.T) {
 	}
 }
 
+// hubfollow: every dispatch from the agents view is a background
+// session, as Claude Code 2.1.351's (`claude --bg`): a shared one is
+// marked background too, with bg_isolation "none" so the
+// worktree.bgIsolation guard leaves it in the workspace (feature
+// session_bg_isolation); without the feature it stays a plain session.
+func TestTUI5HubSharedDispatchIsBackground(t *testing.T) {
+	for _, withFeature := range []bool{true, false} {
+		f := hubFixture(t)
+		f.m.o.Caps.Features["session_background"] = true
+		f.m.o.Caps.Features["session_bg_isolation"] = withFeature
+		f.m.o.Caps.Methods["session.configure"] = true
+		f.route(router{"session.overview": okv(map[string]any{"sessions": hubEntries()})})
+		f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+		f.m.openHub(false)
+		f.advance(0)
+		f.typeText("/isolate shared")
+		f.key("enter")
+		f.typeText("fix the parser")
+		f.key("enter")
+		if n := len(f.link.CallsTo("session.create_worktree")); n != 0 {
+			t.Fatalf("create_worktree called %d times", n)
+		}
+		cfg := f.link.CallsTo("session.configure")
+		if !withFeature {
+			for _, c := range cfg {
+				if ch, _ := c.Args[1].(map[string]any); ch["background"] != nil {
+					t.Fatalf("background without session_bg_isolation: %+v", ch)
+				}
+			}
+			continue
+		}
+		if len(cfg) != 1 {
+			t.Fatalf("configure %+v", cfg)
+		}
+		if ch, _ := cfg[0].Args[1].(map[string]any); ch["background"] != "true" || ch["bg_isolation"] != "none" {
+			t.Fatalf("configure changes %+v", ch)
+		}
+	}
+}
+
+// hubfollow: the session the agents view is opened from becomes a
+// background session, as Claude Code 2.1.351 makes the REPL it leaves a
+// background job with bgIsolation "none" (its turns are classified at
+// their end); a session without a conversation is left alone.
+func TestTUI5HubMovesTheOriginSessionToTheBackground(t *testing.T) {
+	for _, withTalk := range []bool{true, false} {
+		f := hubFixture(t)
+		f.m.o.Caps.Features["session_background"] = true
+		f.m.o.Caps.Features["session_bg_isolation"] = true
+		f.m.o.Caps.Methods["session.configure"] = true
+		f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+		if withTalk {
+			announcedUser(f, "turn-1", "hello")
+		}
+		if cmd := f.m.openHub(false); cmd != nil {
+			cmd()
+		}
+		cfg := f.link.CallsTo("session.configure")
+		if !withTalk {
+			if len(cfg) != 0 {
+				t.Fatalf("an empty session was configured: %+v", cfg)
+			}
+			continue
+		}
+		if len(cfg) != 1 {
+			t.Fatalf("configure %+v", cfg)
+		}
+		if ch, _ := cfg[0].Args[1].(map[string]any); ch["background"] != "true" || ch["bg_isolation"] != "none" {
+			t.Fatalf("configure changes %+v", ch)
+		}
+	}
+}
+
 func TestTUI5HubAtCompletion(t *testing.T) {
 	f := hubFixture(t)
 	entries := hubEntries()

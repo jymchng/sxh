@@ -81,7 +81,7 @@ func init() {
 	// overview_working: Claude Code's grouping of a session (status
 	// working, job_state, busy, background_shells, the needs texts) and
 	// turn.cancel {stop} (docs/protocol/agents.md §3.2b).
-	RegisterFeatures(FeatureOverviewWorking)
+	RegisterFeatures(FeatureOverviewWorking, FeatureOverviewStopWork, FeatureOverviewRespawn)
 }
 
 // Features of the agent hub's shell jobs (docs/protocol/workspace.md "Shell jobs", agents.md §3.5).
@@ -108,6 +108,15 @@ const (
 	// FeatureOverviewWorking: OverviewEntry status working, job_state,
 	// busy and background_shells, and turn.cancel {stop}.
 	FeatureOverviewWorking = "overview_working"
+	// FeatureOverviewStopWork: turn.cancel {stop} also stops the
+	// session's background agents, shells, monitors and wake-ups.
+	FeatureOverviewStopWork = "overview_stop_work"
+	// FeatureOverviewRespawn: a turn lost in a crash waits
+	// daemon.workers.respawnDelay (status working, activity `exit -1;
+	// respawning`), then goes on after Claude Code's resume prompt; a
+	// turn lost when the daemon stopped reads stopped, one a crash loop
+	// gave up failed with its detail.
+	FeatureOverviewRespawn = "overview_respawn"
 )
 
 // FeatureLocalCommands advertises session.record_local_command.

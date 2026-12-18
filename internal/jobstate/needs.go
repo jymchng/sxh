@@ -13,16 +13,32 @@ import (
 // docs/cc-parity/captures/cc-2.1.351/hubstate): `approve Bash: touch
 // perm.txt`, `answer: Which colour do you want? (Red · Blue)`.
 
+// SandboxNetworkTool is the tool name of the sandbox's network prompt
+// (permissions.SandboxNetworkTool).
+const SandboxNetworkTool = "SandboxNetworkAccess"
+
 // ApprovalNeeds is the needs of a pending permission prompt for tool
 // with input: `approve <tool>: <command|file_path|url>`, `approve <tool>`
 // when the input has none of them (or the name holds it), `approve plan`
-// for ExitPlanMode and the question of an AskUserQuestion.
+// for ExitPlanMode, the question of an AskUserQuestion, and `allow
+// network: <host>` for the sandbox's network prompt (Claude Code
+// 2.1.337 wKe, worker status "sandbox request": `allow network:
+// ${pendingSandboxRequest.host}`; the string is in 2.1.351).
 func ApprovalNeeds(tool string, input json.RawMessage) string {
 	switch tool {
 	case "AskUserQuestion":
 		return QuestionNeeds(input)
 	case "ExitPlanMode":
 		return "approve plan"
+	case SandboxNetworkTool:
+		var in struct {
+			Host any `json:"host"`
+		}
+		_ = json.Unmarshal(input, &in)
+		if h, ok := in.Host.(string); ok && strings.TrimSpace(h) != "" {
+			return OneLine("allow network: " + h)
+		}
+		return "allow network"
 	}
 	var in struct {
 		Command  any `json:"command"`
@@ -87,9 +103,20 @@ func QuestionNeeds(payload json.RawMessage) string {
 	return OneLine("answer: " + first)
 }
 
-// InputNeeds is the needs of a dialog other than a permission prompt (an
-// MCP server's elicitation): `awaiting input: <message>`, or `awaiting
-// input` without one.
+// ElicitationNeeds is the needs of an MCP server's elicitation: `MCP
+// input: <server>` (Claude Code 2.1.337 wKe, worker status "input
+// needed", and pKe: the server that asks; the string is in 2.1.351), or
+// InputNeeds of its message when the server is not known.
+func ElicitationNeeds(server, message string) string {
+	if s := OneLine(server); s != "" {
+		return OneLine("MCP input: " + s)
+	}
+	return InputNeeds(message)
+}
+
+// InputNeeds is the needs of a dialog other than a permission prompt:
+// `awaiting input: <message>`, or `awaiting input` without one (Claude
+// Code's text for a dialog of another kind).
 func InputNeeds(message string) string {
 	if m := OneLine(message); m != "" {
 		return OneLine("awaiting input: " + m)

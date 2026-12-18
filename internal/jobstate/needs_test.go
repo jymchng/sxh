@@ -21,6 +21,10 @@ func TestNeedsTextsLikeClaudeCode(t *testing.T) {
 		{"ExitPlanMode", `{"plan":"x"}`, "approve plan"},
 		{"AskUserQuestion", `{"questions":[{"question":"Which colour do you want?","options":[{"label":"Red"},{"label":"Blue"}]}]}`, "answer: Which colour do you want? (Red · Blue)"},
 		{"AskUserQuestion", `{}`, "answer question"},
+		// The sandbox's network prompt (Claude Code 2.1.337 wKe, "sandbox
+		// request": `allow network: <host>`).
+		{"SandboxNetworkAccess", `{"host":"example.com","port":443}`, "allow network: example.com"},
+		{"SandboxNetworkAccess", `{}`, "allow network"},
 	} {
 		if got := ApprovalNeeds(tc.tool, json.RawMessage(tc.input)); got != tc.want {
 			t.Errorf("%s %s: %q, want %q", tc.tool, tc.input, got, tc.want)
@@ -31,6 +35,14 @@ func TestNeedsTextsLikeClaudeCode(t *testing.T) {
 	}
 	if got := InputNeeds("Sign in to the server"); got != "awaiting input: Sign in to the server" {
 		t.Errorf("dialog: %q", got)
+	}
+	// An MCP server's elicitation names the server (Claude Code 2.1.337
+	// wKe, "input needed": `MCP input: <server>`).
+	if got := ElicitationNeeds("github", "Sign in"); got != "MCP input: github" {
+		t.Errorf("elicitation: %q", got)
+	}
+	if got := ElicitationNeeds("", "Sign in"); got != "awaiting input: Sign in" {
+		t.Errorf("elicitation without a server: %q", got)
 	}
 }
 

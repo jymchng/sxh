@@ -7,6 +7,19 @@ import (
 	"time"
 )
 
+// hubfollow: a crashed turn waits 10 s before it is resumed, as Claude
+// Code 2.1.351 respawns a worker after 10 s (`kt`).
+func TestDefaultRespawnDelay(t *testing.T) {
+	if d := Default().Workers.RespawnDelay.D(); d != 10*time.Second {
+		t.Fatalf("respawn delay %v", d)
+	}
+	c := Default()
+	c.Workers.RespawnDelay = Duration(-time.Second)
+	if c.Validate() == nil {
+		t.Fatal("a negative respawn delay is accepted")
+	}
+}
+
 func TestDefaultIsValid(t *testing.T) {
 	cfg := Default()
 	if err := cfg.Validate(); err != nil {
@@ -146,6 +159,7 @@ func TestEnvOverrides(t *testing.T) {
 	t.Setenv("SXH_PROVIDER_MODEL", "env-model")
 	t.Setenv("SXH_AUTH_TOKEN", "sekrit-token")
 	t.Setenv("SXH_WORKERS_EMBEDDED", "3")
+	t.Setenv("SXH_RESPAWN_DELAY", "2s")
 
 	cfg, err := Load("", nil)
 	if err != nil {
@@ -157,7 +171,7 @@ func TestEnvOverrides(t *testing.T) {
 	if cfg.Actor.MailboxCapacity != 8 || cfg.HTTP.Enabled {
 		t.Fatalf("env override not applied: %+v", cfg)
 	}
-	if cfg.Workers.LeaseTTL.D() != 7*time.Second || cfg.Workers.Embedded != 3 {
+	if cfg.Workers.LeaseTTL.D() != 7*time.Second || cfg.Workers.Embedded != 3 || cfg.Workers.RespawnDelay.D() != 2*time.Second {
 		t.Fatalf("worker env overrides not applied: %+v", cfg.Workers)
 	}
 	if cfg.Log.Level != "warn" {

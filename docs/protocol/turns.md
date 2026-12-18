@@ -650,16 +650,33 @@ ordinary event stream (they resume by sequence).
   Then the agent loop continues from the transcript: the next model
   call sees everything the turn committed. A turn whose last item is
   the model's final answer completes with it without a model call.
+- A **crash** resume follows Claude Code 2.1.351's respawn of a
+  background worker that exited unexpectedly (feature `overview_respawn`):
+  it waits `daemon.workers.respawnDelay` (default 10 s) after the start
+  (a planned restart's resume does not wait); a turn that had made
+  progress (tool calls) gets Claude Code's resume prompt after its tool
+  results, a context item of source `resume` only the model reads
+  ("Continue from where you left off. Note: this session was
+  automatically restarted after its process exited unexpectedly; the
+  user has not sent a new message since the restart. Re-verify anything
+  time-sensitive (branch state, running processes, prior partial work)
+  before continuing."); one that had made none runs its prompt again.
+  Metadata `resumed_at` is the time of the last crash resume.
 - A **crash** resume counts (`metadata.resume_count`); a planned
-  restart does not. After `2` crash resumes a third crash does not
-  resume the turn: it ends `INTERRUPTED` with `metadata.interrupted_by
-  = "daemon_crash"` and the error `Interrupted · sxh-daemon stopped
-  unexpectedly 3 times while this turn ran; it was resumed 2 times and
-  is not resumed again` (`turn.interrupted {error, interrupted_by}`),
-  so a crash loop ends.
+  restart does not. A turn started 20 times (Claude Code's 20 attempts:
+  `19` crash resumes) does not resume again, nor one lost within 5 s of
+  its start (or last resume) 3 times in a row (`metadata.fast_crashes`);
+  a turn that ran 5 minutes or more before a crash counts from 1 again.
+  It ends `INTERRUPTED` with `metadata.interrupted_by = "daemon_crash"`
+  and the error `Interrupted · sxh-daemon stopped unexpectedly 20 times
+  while this turn ran; it was resumed 19 times and is not resumed again`
+  (or `Interrupted · sxh-daemon stopped unexpectedly within 5s of
+  resuming this turn, 3 times in a row; it is not resumed again`)
+  (`turn.interrupted {error, interrupted_by}`), so a crash loop ends.
 - A stop (SIGTERM, `runtime.shutdown`, `sxh daemon stop`) still
   interrupts running turns (`turn.interrupted`, error `daemon
-  shutdown`).
+  shutdown`); `session.overview` reads such a session `stopped`, as
+  Claude Code's `claude daemon stop` stops its background sessions.
 
 | Event | Kind | Payload |
 |---|---|---|

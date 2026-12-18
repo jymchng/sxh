@@ -99,6 +99,9 @@ func (l *Loop) resumeTurn(ctx context.Context, hooks *Hooks, tr TurnRequest, set
 		return prog.FinalText, true, nil
 	}
 	if len(prog.Pending) == 0 {
+		if len(prog.Completed) > 0 {
+			return "", false, l.commitResumePrompt(ctx, tr)
+		}
 		return "", false, nil
 	}
 	info := TurnInfo{
@@ -145,7 +148,25 @@ func (l *Loop) resumeTurn(ctx context.Context, hooks *Hooks, tr TurnRequest, set
 			return "", false, err
 		}
 	}
-	return "", false, nil
+	return "", false, l.commitResumePrompt(ctx, tr)
+}
+
+// commitResumePrompt records tr.ResumePrompt after the turn's progress
+// (nothing without one).
+func (l *Loop) commitResumePrompt(ctx context.Context, tr TurnRequest) error {
+	if tr.ResumePrompt == "" {
+		return nil
+	}
+	item, err := conversation.New(tr.SessionID, tr.TurnID, conversation.Context, mustJSON(map[string]any{
+		"text": tr.ResumePrompt, "source": ContextSourceResume,
+	}))
+	if err != nil {
+		return err
+	}
+	if err := l.store.CommitMessage(context.WithoutCancel(ctx), tr.SessionID, tr.TurnID, item); err != nil {
+		return fmt.Errorf("agent: persist the resume prompt: %w", err)
+	}
+	return nil
 }
 
 // ToolInterruption is implemented by the cancellation cause of a turn

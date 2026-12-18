@@ -307,6 +307,15 @@ func rowFor(it *conversation.Item, parent *string, rc rowContext) Row {
 			row.Message = &Message{Role: "user", Content: []map[string]any{{"type": "text", "text": str("text")}}}
 			break
 		}
+		if src == agent.ContextSourceResume {
+			// The prompt of a turn resumed after a crash: Claude Code's
+			// meta user row (rowSource "harness", isMeta) with
+			// CLAUDE_CODE_RESUME_PROMPT.
+			row.Type, row.IsMeta, row.RowSource = "user", true, rowSourceHarness
+			row.Message = &Message{Role: "user", Content: []map[string]any{{"type": "text", "text": str("text")}}}
+			delete(c, "source")
+			break
+		}
 		if src != contextSourceInterrupt {
 			row.Type = "attachment"
 			att := map[string]any{"type": string(it.Type)}

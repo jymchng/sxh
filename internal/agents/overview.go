@@ -27,6 +27,15 @@ const (
 	OverviewWorking = "working"
 )
 
+// InterruptedByShutdown is the error of a turn sxh-daemon interrupted
+// when it stopped (not a planned restart, not a crash).
+const InterruptedByShutdown = "daemon shutdown"
+
+// RespawningText is the row text of a session whose turn waits to be
+// resumed after a crash (Claude Code's roster detail `exit -1;
+// respawning`; application.RespawningText).
+const RespawningText = "exit -1; respawning"
+
 // JobFacts is a session's job state (Claude Code's state.json: state,
 // tempo, needs, detail, output.result), decided when its latest turn
 // ended (application.JobStateSource; feature overview_working).
@@ -212,6 +221,11 @@ type Facts struct {
 	// Stopped: the user stopped the session from an agents view while
 	// its latest turn was its last run (turn.cancel {stop: true}).
 	Stopped bool
+	// Respawning: the session's turn, lost in a crash of sxh-daemon,
+	// waits to be resumed (daemon.workers.respawnDelay): Claude Code's
+	// worker that exited unexpectedly, `exit -1; respawning` under
+	// Working until its daemon respawns it.
+	Respawning bool
 }
 
 // Waiting is the background work a child waits on after its turn ended:
@@ -330,6 +344,8 @@ func (f Facts) OverviewStatus() string {
 		return OverviewArchived
 	case f.NeedsInput():
 		return OverviewNeedsInput
+	case f.ActiveTurn && f.Respawning:
+		return OverviewWorking
 	case f.ActiveTurn:
 		return OverviewRunning
 	case f.QueuedTurns > 0:
@@ -349,11 +365,16 @@ func (f Facts) OverviewStatus() string {
 			return OverviewStopped
 		}
 		return OverviewIdle
+	case f.TurnStatus == "INTERRUPTED" && f.TurnError == InterruptedByShutdown:
+		// sxh-daemon stopped (not a planned restart) while the turn ran:
+		// Claude Code's `claude daemon stop` ends its background
+		// sessions, which read `stopped` (probe 2026-12-18).
+		return OverviewStopped
 	case f.TurnStatus == "INTERRUPTED" || f.SessionStatus == "INTERRUPTED":
-		// sxh-daemon lost the turn (it stopped or crashed): Claude Code
-		// respawns such a worker and goes on; sxh does not (owner
-		// decision pending), so the row says so.
-		return OverviewInterrupted
+		// sxh-daemon lost the turn and did not resume it (a crash loop,
+		// a turn of another kind): Claude Code's crashed worker, under
+		// Completed in red with its detail.
+		return OverviewFailed
 	case f.Busy > 0:
 		// Background agents or teammates at work: Claude Code's busy
 		// worker, whatever the last turn concluded.
@@ -426,8 +447,11 @@ func (f Facts) Activity() string {
 		return f.Shell.Activity()
 	}
 	status := f.OverviewStatus()
+	if f.ActiveTurn && f.Respawning && !f.NeedsInput() {
+		return RespawningText
+	}
 	if j := f.Job; j != nil && !f.NeedsInput() && !f.ActiveTurn && f.QueuedTurns == 0 &&
-		status != OverviewInterrupted && !f.Stopped {
+		status != OverviewInterrupted && !f.Stopped && f.TurnStatus != "INTERRUPTED" {
 		// Claude Code's row: a finished job reads its result (else its
 		// detail), a blocked one what it needs, any other its detail.
 		switch {
@@ -472,6 +496,11 @@ func (f Facts) Activity() string {
 		if f.StartError != "" {
 			// Claude Code's agents view: the job's detail as it is.
 			return f.StartError
+		}
+		if f.TurnStatus == "INTERRUPTED" && f.TurnError != "" {
+			// A turn sxh-daemon lost and did not resume: the crashed
+			// worker's detail as it is.
+			return firstLine(f.TurnError)
 		}
 		msg := f.TurnError
 		if i := strings.IndexByte(msg, '\n'); i >= 0 {
@@ -693,4 +722,12 @@ func NodeOf(f Facts) *Node {
 		QueuedMessages: f.QueuedMessages,
 		CreatedAt:      f.CreatedAt, UpdatedAt: f.UpdatedAt,
 	}
+}
+
+// firstLine is s up to its first newline.
+func firstLine(s string) string {
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		return s[:i]
+	}
+	return s
 }

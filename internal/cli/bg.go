@@ -74,7 +74,8 @@ const (
 func jsonStatus(e client.OverviewEntry) (status, waitingFor string) {
 	switch {
 	case e.PendingApprovals > 0 && (strings.HasSuffix(e.Activity, ": "+sandboxNetworkTool) ||
-		e.Activity == "approve "+sandboxNetworkTool || strings.HasPrefix(e.Activity, "approve "+sandboxNetworkTool+": ")):
+		e.Activity == "approve "+sandboxNetworkTool || strings.HasPrefix(e.Activity, "approve "+sandboxNetworkTool+": ") ||
+		e.Activity == "allow network" || strings.HasPrefix(e.Activity, "allow network: ")):
 		// The sandbox proxy's question about a host.
 		return "waiting", waitingSandbox
 	case e.PendingApprovals > 0:

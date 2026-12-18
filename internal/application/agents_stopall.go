@@ -83,6 +83,12 @@ func (m *AgentsModule) takeGroupStopped(childID string) bool {
 // for the session's next turn; otherwise it is delivered like a task
 // notification (a turn starts when the session is idle).
 func (m *AgentsModule) CancelAll(ctx context.Context, sessionID string, passive bool) (*CancelAllResult, error) {
+	return m.cancelAll(ctx, sessionID, passive, true)
+}
+
+// cancelAll is CancelAll; row writes the `Background agents stopped`
+// row into the session's conversation.
+func (m *AgentsModule) cancelAll(ctx context.Context, sessionID string, passive, row bool) (*CancelAllResult, error) {
 	if _, err := m.s.SessionGet(ctx, sessionID); err != nil {
 		return nil, err
 	}
@@ -119,7 +125,7 @@ func (m *AgentsModule) CancelAll(ctx context.Context, sessionID string, passive 
 			descriptions = append(descriptions, run.Description)
 		}
 	}
-	if len(out.Stopped) > 0 {
+	if len(out.Stopped) > 0 && row {
 		// Claude Code's onAgentsKilled: one row, whatever was stopped.
 		if err := m.s.AppendHookRow(ctx, sessionID, "", map[string]any{
 			"text": AgentsKilledText, "level": "glyph_error", "subtype": "agents_killed",
@@ -150,4 +156,35 @@ func (m *AgentsModule) CancelAll(ctx context.Context, sessionID string, passive 
 		}
 	})
 	return out, nil
+}
+
+// StopSessionWork stops what a session runs besides its turn when the
+// user stops it from an agents view (turn.cancel {stop: true}): Claude
+// Code 2.1.351's Ctrl+X ends the session's worker process, and with it
+// the background agents, background shells, monitors and wake-ups that
+// ran in it (probe 2026-12-18: a session whose background agent ran
+// reads `∙ stopped`, its worker gone; docs/cc-parity/captures/
+// cc-2.1.351/hubfollow). Nothing starts a turn and nothing is written
+// into the conversation; the agent learns of the stopped tasks with the
+// user's next message (held notices).
+func (m *AgentsModule) StopSessionWork(ctx context.Context, sessionID string) error {
+	if _, err := m.cancelAll(ctx, sessionID, true, false); err != nil {
+		return err
+	}
+	if mgr := ProcsOf(m.s); mgr != nil {
+		for _, mon := range m.childMonitors(ctx, sessionID) {
+			if _, err := mgr.StopMonitorByUser(context.WithoutCancel(ctx), mon.ID); err != nil {
+				m.s.log.Warn("agents: stop a monitor with its session", "session", sessionID, "monitor", mon.ID, "err", err)
+			}
+		}
+		for _, p := range m.childShells(ctx, sessionID) {
+			if _, err := mgr.StopByUser(context.WithoutCancel(ctx), p.ID, ""); err != nil {
+				m.s.log.Warn("agents: stop a shell with its session", "session", sessionID, "process", p.ID, "err", err)
+			}
+		}
+	}
+	if _, err := m.s.CancelWakeups(ctx, sessionID); err != nil {
+		m.s.log.Warn("agents: cancel wake-ups with the session", "session", sessionID, "err", err)
+	}
+	return nil
 }

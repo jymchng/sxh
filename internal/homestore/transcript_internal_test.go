@@ -187,3 +187,22 @@ func TestSkillListingRowAsClaudeCode(t *testing.T) {
 		t.Fatalf("markDigits = %q", got)
 	}
 }
+
+// hubfollow: the prompt of a turn resumed after a crash is Claude Code
+// 2.1.351's meta user row (rowSource "harness", isMeta) with
+// CLAUDE_CODE_RESUME_PROMPT.
+func TestResumePromptRowAsClaudeCode(t *testing.T) {
+	it := &conversation.Item{ID: "it1", SessionID: "ses_1", TurnID: "t1", Type: conversation.Context,
+		Content: json.RawMessage(`{"text":"Continue from where you left off.","source":"resume"}`)}
+	raw, err := json.Marshal(rowFor(it, nil, rowContext{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]any
+	_ = json.Unmarshal(raw, &got)
+	msg, _ := got["message"].(map[string]any)
+	if got["type"] != "user" || got["isMeta"] != true || got["rowSource"] != "harness" || msg["role"] != "user" ||
+		!strings.Contains(string(raw), "Continue from where you left off.") {
+		t.Fatalf("resume row = %s", raw)
+	}
+}

@@ -349,6 +349,13 @@ func (s *Services) registerCoreValidators() {
 		}
 		return fmt.Errorf(`background must be "true" or "false"`)
 	})
+	s.RegisterConfigValidator(ConfigBgIsolation, func(_ context.Context, c ConfigCheck) error {
+		switch c.Value {
+		case "", "worktree", "none":
+			return nil
+		}
+		return fmt.Errorf(`bg_isolation must be "worktree" or "none"`)
+	})
 	s.RegisterConfigValidator(ConfigAPIKeyFingerprint, func(_ context.Context, c ConfigCheck) error {
 		// Clients may only clear it (--allow-account-switch); the
 		// next turn records the current key's.

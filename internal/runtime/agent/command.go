@@ -62,6 +62,17 @@ const ContextSourceApprovalNote = "approval_note"
 // tool result's Followup: it joins the tool results before it.
 const ContextSourceFollowup = "tool_followup"
 
+// ContextSourceResume is the source of the context item a turn resumed
+// after a crash gets (TurnRequest.ResumePrompt): it joins the tool
+// results before it, as Claude Code's meta "Continue from where you
+// left off." message joins them.
+const ContextSourceResume = "resume"
+
+// RespawnResumePrompt is Claude Code's prompt of a background session
+// its daemon restarted after the worker exited unexpectedly (bundle
+// 2.1.337 `ti`, CLAUDE_CODE_RESUME_PROMPT; the same text is in 2.1.351).
+const RespawnResumePrompt = "Continue from where you left off. Note: this session was automatically restarted after its process exited unexpectedly; the user has not sent a new message since the restart. Re-verify anything time-sensitive (branch state, running processes, prior partial work) before continuing."
+
 // RejectedSiblingText is Claude Code's result of a call that came after
 // a refused one in the same response (bundle rF).
 const RejectedSiblingText = "The user doesn't want to take this action right now. STOP what you are doing and wait for the user to tell you how to proceed."

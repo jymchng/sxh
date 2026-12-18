@@ -125,7 +125,7 @@ func submitLong(t *testing.T, c *client.Client, sid string) string {
 // the new daemon resumes it: the shell call the restart cut off is
 // reported to the model as interrupted, and the turn completes.
 func TestTurnSurvivesPlannedRestart(t *testing.T) {
-	d := newRealDaemonWith(t, allowAll, resumeScript(1, "4"))
+	d := newRealDaemonWith(t, allowAll+`,"workers":{"respawnDelay":"100ms"}`, resumeScript(1, "4"))
 	oldPID := d.start()
 	c := d.control(t)
 	sid, _ := d.session(t, c, "rs")
@@ -160,7 +160,7 @@ func TestTurnSurvivesPlannedRestart(t *testing.T) {
 // After kill -9 the next daemon resumes the running turn: the shell call
 // that was running is reported as interrupted and not run again.
 func TestTurnSurvivesCrash(t *testing.T) {
-	d := newRealDaemonWith(t, allowAll, resumeScript(1, "30"))
+	d := newRealDaemonWith(t, allowAll+`,"workers":{"respawnDelay":"100ms"}`, resumeScript(1, "30"))
 	pid := d.start()
 	c := d.control(t)
 	sid, _ := d.session(t, c, "cr")
@@ -190,10 +190,13 @@ func TestTurnSurvivesCrash(t *testing.T) {
 	}
 }
 
-// A crash loop ends: after two crash resumes a third crash interrupts
-// the turn with a notice instead of resuming it again.
+// A crash loop ends: as Claude Code 2.1.351 gives up on a worker that
+// crashed within 5 s of its start three times in a row, a turn lost
+// three times in a row within 5 s of its resume is interrupted with a
+// notice instead of being resumed again (hubfollow; the cap of 20
+// starts is tests/resilience TestCrashRecoveryInterruptsSafelyAndFlushesOutbox's).
 func TestTurnCrashLoopIsCapped(t *testing.T) {
-	d := newRealDaemonWith(t, allowAll, resumeScript(3, "30"))
+	d := newRealDaemonWith(t, allowAll+`,"workers":{"respawnDelay":"100ms"}`, resumeScript(3, "30"))
 	pid := d.start()
 	c := d.control(t)
 	sid, _ := d.session(t, c, "cl")
@@ -209,7 +212,7 @@ func TestTurnCrashLoopIsCapped(t *testing.T) {
 	}
 	tr := waitTurnStatus(t, d, sid, tid, 30*time.Second, "COMPLETED", "FAILED", "INTERRUPTED", "CANCELLED")
 	if tr.Status != "INTERRUPTED" || tr.Metadata["interrupted_by"] != "daemon_crash" ||
-		!strings.Contains(tr.Error, "Interrupted · sxh-daemon stopped unexpectedly 3 times") {
+		!strings.Contains(tr.Error, "Interrupted · sxh-daemon stopped unexpectedly within 5s of resuming this turn, 3 times in a row") {
 		t.Fatalf("turn after a crash loop = %+v", tr)
 	}
 	c2 := d.control(t)
