@@ -75,3 +75,30 @@ func TestStreamJSONComparedByMessageKind(t *testing.T) {
 }
 
 func mustRe(s string) *regexp.Regexp { return regexp.MustCompile(s) }
+
+// A known entry with cc_only/sxh_only classifies a text by the lines
+// only one side has: another changed line in the same text is left
+// unclassified.
+func TestKnownByDifferingLines(t *testing.T) {
+	k := &Known{ID: "init", Class: "b", Field: `^body\.x$`, CCOnly: `^- init: Initialize a new CLAUDE\.md file`, SxhOnly: `^- init: Initialize a new AGENTS\.md file`}
+	k.field, k.ccOnly, k.sxhOnly = mustRe(k.Field), mustRe(k.CCOnly), mustRe(k.SxhOnly)
+	cc := "a\n- init: Initialize a new CLAUDE.md file with codebase documentation\nb"
+	for _, c := range []struct {
+		sxh  string
+		want bool
+	}{
+		{"a\n- init: Initialize a new AGENTS.md file with codebase documentation\nb", true},
+		{"a\n- init: Initialize a new AGENTS.md file with codebase documentation\nB", false},
+		{"a\n- init: Initialize a new AGENTS.md file with codebase documentation\nb\nextra", false},
+		{"b\n- init: Initialize a new CLAUDE.md file with codebase documentation\na", false},
+	} {
+		if got := k.matches(Diff{Field: "body.x", CC: cc, Sxh: c.sxh}); got != c.want {
+			t.Errorf("%q: matches %v, want %v", c.sxh, got, c.want)
+		}
+	}
+	only := &Known{ID: "attr", Class: "b", CCOnly: `^Attribution`}
+	only.ccOnly = mustRe(only.CCOnly)
+	if !only.matches(Diff{CC: "Attribution x\nsame", Sxh: "same"}) || only.matches(Diff{CC: "Attribution x\nsame", Sxh: "same\nmore"}) {
+		t.Error("an empty sxh_only allows no line only sxh has")
+	}
+}

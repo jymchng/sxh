@@ -1,0 +1,102 @@
+{
+  "name": "guide",
+  "description": "Interactively the Agent tool starts the built-in claude-code-guide agent: its system prompt, tools and first message (Claude Code 2.1.351 lists the agent in terminal sessions).",
+  "prompt": "parity guide: ask the guide",
+  "modes": [
+    "tui"
+  ],
+  "args": [
+    "--permission-mode",
+    "manual"
+  ],
+  "tui": [
+    {
+      "preset": "start"
+    },
+    {
+      "preset": "ask"
+    },
+    {
+      "wait": "Lead saw the agent finish",
+      "timeout": 90
+    },
+    {
+      "settle": 2500
+    },
+    {
+      "capture": "finished"
+    }
+  ],
+  "timeout": 180,
+  "script": {
+    "rules": [
+      {
+        "name": "notice",
+        "match": {
+          "last": "<task-notification>",
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Lead saw the agent finish."
+            }
+          ]
+        }
+      },
+      {
+        "name": "sub",
+        "match": {
+          "prompt": "parity-sub",
+          "step": 0
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Sub-agent report: nothing to see."
+            }
+          ]
+        }
+      },
+      {
+        "name": "call",
+        "match": {
+          "prompt": "parity guide",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Agent",
+              "input": {
+                "description": "Ask the guide",
+                "prompt": "parity-sub: how do I write a plugin eval case?",
+                "subagent_type": "claude-code-guide"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "final",
+        "match": {
+          "prompt": "parity guide",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "The agent is running."
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

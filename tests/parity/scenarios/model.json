@@ -296,6 +296,90 @@
           "capture": "answered"
         }
       ]
+    },
+    {
+      "name": "sonnet-tui",
+      "args": [
+        "--model",
+        "sonnet"
+      ],
+      "modes": [
+        "tui"
+      ],
+      "tui": [
+        {
+          "preset": "start"
+        },
+        {
+          "preset": "ask"
+        },
+        {
+          "wait": "Model answer",
+          "timeout": 60
+        },
+        {
+          "settle": 2000
+        },
+        {
+          "capture": "answered"
+        }
+      ]
+    },
+    {
+      "name": "haiku-tui",
+      "args": [
+        "--model",
+        "haiku"
+      ],
+      "modes": [
+        "tui"
+      ],
+      "tui": [
+        {
+          "preset": "start"
+        },
+        {
+          "preset": "ask"
+        },
+        {
+          "wait": "Model answer",
+          "timeout": 60
+        },
+        {
+          "settle": 2000
+        },
+        {
+          "capture": "answered"
+        }
+      ]
+    },
+    {
+      "name": "fable-tui",
+      "args": [
+        "--model",
+        "fable"
+      ],
+      "modes": [
+        "tui"
+      ],
+      "tui": [
+        {
+          "preset": "start"
+        },
+        {
+          "preset": "ask"
+        },
+        {
+          "wait": "Model answer",
+          "timeout": 60
+        },
+        {
+          "settle": 2000
+        },
+        {
+          "capture": "answered"
+        }
+      ]
     }
   ]
 }

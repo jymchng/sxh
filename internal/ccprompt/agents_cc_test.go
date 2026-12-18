@@ -12,7 +12,7 @@ func TestBuiltinAgentTextsAsClaudeCode(t *testing.T) {
 		t.Fatalf("claude prompt:\n%s", ClaudeAgentPrompt)
 	}
 	d := GuideDescription(true)
-	if !strings.HasSuffix(d, "`/install-slack-app`. **IMPORTANT:** Before spawning a new agent, check if there is already a running or recently completed claude-code-guide agent that you can continue via SendMessage.") {
+	if !strings.HasSuffix(d, "`/install-slack-app`; (5) `claude plugin eval` (writing and running plugin eval suites, its JSON/report, sandbox, CI) and the `/skill-doctor` report. **IMPORTANT:** Before spawning a new agent, check if there is already a running or recently completed claude-code-guide agent that you can continue via SendMessage.") {
 		t.Fatalf("guide description: %s", d)
 	}
 	p := GuidePrompt(GuideContext{
@@ -21,9 +21,14 @@ func TestBuiltinAgentTextsAsClaudeCode(t *testing.T) {
 		SettingsKeys: []string{"model", "theme"}, SettingsFile: "~/.sxh/settings.json",
 	})
 	for _, want := range []string{
-		"**Your expertise spans four domains:**",
+		"**Your expertise spans five domains:**",
+		"\n\n5. **Plugin evaluation and skill diagnostics**: the `claude plugin eval` / `claude plugin eval init` CLI harness",
+		"- **Claude API docs** (https://platform.claude.com/docs/llms.txt): Fetch this",
+		"- `claude plugin eval` and `/skill-doctor` (both generally available) are newer than your training data.",
 		"Reference local project files (CLAUDE.md, .sxh/ and .claude/ directories) when relevant using Read, `find`, and `grep`",
-		"\n- When you cannot find an answer or the feature doesn't exist, direct the user to use /feedback to report a feature request or bug\n\n---\n\n# User's Current Configuration",
+		"\n- When you cannot find an answer or the feature doesn't exist, direct the user to use /feedback to report a feature request or bug\n\n---\n\n# Plugin eval and /skill-doctor (embedded offline reference)\n\nIn THIS session: `claude plugin eval` is available in this session",
+		"`/skill-doctor` is NOT available in this session.",
+		"\n\n**Style.** Verify availability first; give exact commands and keys; there is no docs URL to link yet - say so and suggest `/feedback` for gaps (or the public issues page when `/feedback` is disabled for the user).\n\n\n---\n\n# User's Current Configuration",
 		"**Available custom skills in this project:**\n- /deploy: Ship it\n- /mcp__s__p\n\n**Available custom agents configured:**\n- reviewer: Reviews code\n\n**Configured MCP servers:**\n- github",
 		"**Settings keys configured (values omitted):** model, theme. To see values, the user can run the in-session `/config` command or open `~/.sxh/settings.json`.",
 	} {
@@ -31,7 +36,7 @@ func TestBuiltinAgentTextsAsClaudeCode(t *testing.T) {
 			t.Fatalf("guide prompt lacks %q:\n%s", want, p)
 		}
 	}
-	if strings.Contains(p, "${") || strings.Contains(p, "plugin eval") {
+	if strings.Contains(p, "${") {
 		t.Fatalf("guide prompt:\n%s", p)
 	}
 	s := StatuslinePrompt("~/.sxh")

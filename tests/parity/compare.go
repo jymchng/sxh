@@ -502,13 +502,21 @@ type Known struct {
 	// Values: optional regular expressions on the two sides' values.
 	CC  string `json:"cc,omitempty"`
 	Sxh string `json:"sxh,omitempty"`
+	// CCOnly and SxhOnly, when either is set, classify a text by its
+	// lines: the entry matches when the two sides differ in lines only,
+	// every line only Claude Code has matches CCOnly and every line only
+	// sxh has matches SxhOnly (an empty one: that side has no such
+	// line). So a known text difference (an owner decision on one line)
+	// is classified without hiding another change in the same text.
+	CCOnly  string `json:"cc_only,omitempty"`
+	SxhOnly string `json:"sxh_only,omitempty"`
 	// Class: a (sxh bug), b (approved deviation), c (environment).
 	Class    string `json:"class"`
 	Title    string `json:"title"`
 	Note     string `json:"note,omitempty"`
 	Location string `json:"location,omitempty"`
 
-	field, run, where, cc, sxh *regexp.Regexp
+	field, run, where, cc, sxh, ccOnly, sxhOnly *regexp.Regexp
 }
 
 // LoadKnown reads known.json.
@@ -533,7 +541,7 @@ func LoadKnown(path string) ([]*Known, error) {
 		for _, p := range []struct {
 			src string
 			dst **regexp.Regexp
-		}{{k.Field, &k.field}, {k.Run, &k.run}, {k.Where, &k.where}, {k.CC, &k.cc}, {k.Sxh, &k.sxh}} {
+		}{{k.Field, &k.field}, {k.Run, &k.run}, {k.Where, &k.where}, {k.CC, &k.cc}, {k.Sxh, &k.sxh}, {k.CCOnly, &k.ccOnly}, {k.SxhOnly, &k.sxhOnly}} {
 			re, err := comp(p.src)
 			if err != nil {
 				return nil, fmt.Errorf("%s: %s: %w", path, k.ID, err)
@@ -546,7 +554,26 @@ func LoadKnown(path string) ([]*Known, error) {
 
 func (k *Known) matches(d Diff) bool {
 	m := func(re *regexp.Regexp, s string) bool { return re == nil || re.MatchString(s) }
-	return m(k.field, d.Field) && m(k.run, d.Run) && m(k.where, d.Where) && m(k.cc, d.CC) && m(k.sxh, d.Sxh)
+	if !(m(k.field, d.Field) && m(k.run, d.Run) && m(k.where, d.Where) && m(k.cc, d.CC) && m(k.sxh, d.Sxh)) {
+		return false
+	}
+	if k.ccOnly == nil && k.sxhOnly == nil {
+		return true
+	}
+	la, lb := strings.Split(d.CC, "\n"), strings.Split(d.Sxh, "\n")
+	onlyA, onlyB := minus(la, lb), minus(lb, la)
+	if len(onlyA) == 0 && len(onlyB) == 0 {
+		return false // the same lines in another order
+	}
+	all := func(re *regexp.Regexp, ls []string) bool {
+		for _, l := range ls {
+			if re == nil || !re.MatchString(l) {
+				return false
+			}
+		}
+		return true
+	}
+	return all(k.ccOnly, onlyA) && all(k.sxhOnly, onlyB)
 }
 
 // Classify gives every difference the class of the first known entry

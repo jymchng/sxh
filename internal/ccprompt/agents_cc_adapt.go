@@ -1,17 +1,20 @@
 package ccprompt
 
-import "strings"
+import (
+	_ "embed"
+	"strings"
+)
 
 // Claude Code 2.1.337's claude, claude-code-guide and statusline-setup
 // built-in agents (agents_cc.go), their slots filled for sxh. The
 // adaptations:
 //
 //   - claude-code-guide answers about Claude Code, its Agent SDK, the
-//     Claude API and Claude Tag from the same documentation Claude Code
-//     fetches (sxh follows Claude Code). Its fifth domain, `claude plugin
-//     eval` and /skill-doctor, is left out with the embedded reference it
-//     reads (sxh has neither); local files are CLAUDE.md, .sxh/ and
-//     .claude/; settings values are in sxh's user settings file.
+//     Claude API, Claude Tag, and `claude plugin eval` and /skill-doctor
+//     from the same documentation and embedded reference Claude Code
+//     2.1.351 gives it (sxh follows Claude Code); local files are
+//     CLAUDE.md, .sxh/ and .claude/; settings values are in sxh's user
+//     settings file.
 //   - statusline-setup writes sxh's user settings (~/.sxh, or
 //     $SXH_CONFIG_DIR) instead of ~/.claude; "Claude Code" names sxh.
 
@@ -32,19 +35,29 @@ const (
 // system prompt (appendSystemPrompt).
 var ClaudeAgentPrompt = strings.ReplaceAll(ccClaudeAgentPrompt, "${_t}", "Agent")
 
-// guideFifthDomain is the plugin eval part of the guide's description.
-const guideFifthDomain = "; (5) `claude plugin eval` (writing and running plugin eval suites, its JSON/report, sandbox, CI) and the `/skill-doctor` report."
-
-// GuideDescription is claude-code-guide's description; withSendMessage
-// adds Claude Code's note on continuing a guide agent (when SendMessage
-// is offered).
+// GuideDescription is claude-code-guide's description, with its five
+// domains (the fifth, `claude plugin eval` and /skill-doctor, since
+// Claude Code 2.1.351; harness a-attribution); withSendMessage adds
+// Claude Code's note on continuing a guide agent (when SendMessage is
+// offered).
 func GuideDescription(withSendMessage bool) string {
-	d := strings.Replace(ccGuideDescription, guideFifthDomain, ".", 1)
+	d := ccGuideDescription
 	if withSendMessage {
 		d += strings.ReplaceAll(ccGuideDescriptionContinue, "${kn}", "SendMessage")
 	}
 	return d
 }
+
+// guidePluginEvalReference is the "Plugin eval and /skill-doctor"
+// reference Claude Code 2.1.351 embeds at the end of the guide's prompt
+// (captured live from its request, parity scenario guide.tui,
+// docs/cc-parity/captures/cc-2.1.351/attrib). Its "In THIS session"
+// line is the one Claude Code writes without feature settings: plugin
+// eval available, /skill-doctor not (sxh: `sxh plugin eval` is always
+// there and /skill-doctor always says it is unavailable).
+//
+//go:embed guide_plugin_eval.md
+var guidePluginEvalReference string
 
 // GuideContext is what claude-code-guide's prompt lists of the user's
 // setup (Claude Code's getSystemPrompt of v7n).
@@ -80,18 +93,16 @@ func GuidePrompt(c GuideContext) string {
 	}
 	p := strings.NewReplacer(
 		"${R7n}", "https://code.claude.com/docs/en/claude_code_docs_map.md",
-		"${exs}", "https://platform.claude.com/llms.txt",
+		"${exs}", "https://platform.claude.com/docs/llms.txt",
 		"${txs}", "https://claude.com/docs/llms.txt",
 		"${nxs}", "https://claude.com/docs/claude-tag/overview.md",
 		"${jn}", "WebFetch", "${bd}", "WebSearch", "${o}", tools,
 	).Replace(ccGuidePrompt)
 	p = strings.NewReplacer(
-		"**Your expertise spans five domains:**", "**Your expertise spans four domains:**",
-		"\n\n5. **Plugin evaluation and skill diagnostics**: the `claude plugin eval` / `claude plugin eval init` CLI harness (writing eval cases and graders, running suites, the results JSON and HTML report, the eval sandbox, CI use, availability) and the `/skill-doctor` skill usage report. There is no public docs page for these yet: answer them from the \"Plugin eval and /skill-doctor\" reference embedded at the end of this prompt, not from memory and not from a guessed URL.\n", "\n",
-		"- `claude plugin eval` and `/skill-doctor` (both generally available) are newer than your training data. Answer them from the embedded reference below; if it says plugin eval is switched off in this session, lead with that rather than saying the command does not exist.\n", "",
 		"(CLAUDE.md, .claude/ directory)", "(CLAUDE.md, .sxh/ and .claude/ directories)",
 	).Replace(p)
-	z := p + "\n- When you cannot find an answer or the feature doesn't exist, direct the user to use /feedback to report a feature request or bug"
+	z := p + "\n- When you cannot find an answer or the feature doesn't exist, direct the user to use /feedback to report a feature request or bug" +
+		"\n\n---\n\n" + guidePluginEvalReference
 	var s []string
 	if len(c.Skills) > 0 {
 		var l []string
