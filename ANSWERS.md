@@ -3,6 +3,12 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-18 — Questions: next work, test races, a signed-in probe, the stray file
+
+**Owner (asked):** next work → "Follow what claude code does"; the test-only races → "Follow what claude code does."; a signed-in Claude Code probe → "Yes, a few runs"; 15-12-2026-2319.txt → "Delete it".
+
+**Answer:** Three agents start now. (1) Attribution wording (151 differences) and (2) screens (29), each fixed as Claude Code 2.1.351 does, then v0.1.103 and a comparison re-run. (3) Test races: each daemon gets its own setting instead of a package global (Claude Code runs one process per session, so it has no counterpart; I took the fix that leaves nothing shared), and the packages join CI's race job; the same agent makes at most 10 short `-p` runs of your signed-in Claude Code (harmless prompts, scratch folder, init and result messages only, account details scrubbed before commit) to replace the guessed stream-json init fields. The stray file is deleted.
+
 ## 2026-12-18 — v0.1.102 released
 
 **Answer (status, no question):** v0.1.102 is released (ci 50242702343, first attempt; 10 assets). It carries Claude Code's model aliases on Anthropic providers and the side-by-side comparison fixes: sxh-bug differences against 2.1.351 went from 1,139 to 184 of 4,772, all classified. Left in class a: the attribution line's wording (151) and screen differences (29). The first ci run failed on a timing fault in a new test (the race job), fixed. Test-only races where several daemons in one process write package globals are noted in PROGRESS.md; one fixed.
