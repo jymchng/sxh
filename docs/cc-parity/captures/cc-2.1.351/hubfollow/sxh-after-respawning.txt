@@ -1,0 +1,24 @@
+
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.104 · sxh-daemon v0.1.104
+ ▀▀▄   █   █▀▀▄  New sessions: sxh-fake-1
+▀▀▀  ▄▀ ▀▄ ▀  ▀  /…/g41/TestHubRespawnsACrashedTurnLikeClaudeCode4145147336/001
+                 1 awaiting input · 1 working · refreshing every 2s
+
+  Your session moved to the background · enter to open · esc to return ·
+  ctrl+c twice to exit and end it
+
+  Needs input
+  ✻ current session        send a prompt to start                   shared    1s
+
+  Working
+❯ ✻ e2e stream hubfollow…  exit -1; respawning                      shared    0s
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+❯ describe a task for a new session
+────────────────────────────────────────────────────────────────────────────────
+  2 sessions edit the same workspace (/…/001) · /isolate worktree keeps the nex…

@@ -18,10 +18,18 @@ bundle-2.1.351.js.
 | `cc-daemon-stopped.ansi` | `claude daemon stop` while a session was at work: after the daemon is back, Completed `∙ … stopped` |
 | `../hubstate/cc-04-killed.ansi` | the worker process killed (previous probe): `exit -1; respawning`, then `> Continue from where you left off. Note: …` |
 
-sxh screens of the same cases are the tests/tui checkpoints of
+sxh after the change (pty checkpoints of tests/tui
 `TestHubRespawnsACrashedTurnLikeClaudeCode`,
 `TestHubDaemonStopReadsStoppedLikeClaudeCode` and
-`TestHubStopEndsBackgroundAgentsLikeClaudeCode` (`SXH_E2E_ARTIFACTS`).
+`TestHubStopEndsBackgroundAgentsLikeClaudeCode`, 80x24):
+
+| File | What |
+|---|---|
+| `sxh-after-respawning.*` | the daemon killed mid-turn and started again: Working `✻ … exit -1; respawning` |
+| `sxh-after-respawned.*` | after the respawn delay the turn went on and finished: Completed with its answer |
+| `sxh-after-daemon-stopped.*` | the daemon stopped (SIGTERM) mid-turn: Completed `∙ … stopped` (was `interrupted`) |
+| `sxh-after-agents-working.*` | a session whose two background agents run: Working |
+| `sxh-after-agents-stopped.*` | Ctrl+X on it: Completed `∙ … stopped`, the agents' turns ended |
 
 ## Bundle evidence
 
