@@ -279,15 +279,6 @@
   "sxh_only": "^(ToolSearch is no longer available\\. .*|parity error: trigger the error)$"
  },
  {
-  "id": "a-attribution",
-  "field": "^body\\.messages\\[\\d+\\]\\.content(\\[\\d+\\]\\.text)?$",
-  "class": "a",
-  "title": "Environment message: the agent list, the skill listing and the model notices",
-  "where": "(main|sub|call|read|edit|write|final|first|error|init|unmatched|calls|overloaded|main-1|main-2|summary|reply|notified)#",
-  "note": "Fixed by attrib (2026-12-18), as Claude Code 2.1.351: claude-code-guide's description has its fifth domain (`claude plugin eval`, /skill-doctor) and its prompt the embedded plugin-eval reference; the code-review listing carries the filter sentence in every terminal session, whatever the model; the auto-mode notice's Bash paragraph only for claude-opus-5-5 (and its other wording for claude-fable-5-1 and claude-mythos-5-1); the model notice names the 1M context (\"Opus 4.6 (1M context)\"); in plan mode, opusplan's and haiku's prompt is built for the plan model. Classified elsewhere: the init skill's AGENTS.md line (b-init-agents-md), the attribution reminder (b-attribution*). Anything left here is a new difference of the environment message.",
-  "location": "internal/ccprompt (agents, model notices), internal/codereview (listing), internal/application (auto-mode notice, plan model)"
- },
- {
   "id": "a-guide-prompt",
   "field": "^body\\.system\\[\\d+\\]\\.text$",
   "class": "a",

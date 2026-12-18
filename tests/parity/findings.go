@@ -51,11 +51,19 @@ const Findings = "\n## Findings that need the owner or a decision\n\n" +
 	"   background Bash command; the auto-mode classifier context's rules\n" +
 	"   (cliArg source, each rule once, no bare Bash allow rule); no title\n" +
 	"   request after a turn a task notification started.\n" +
-	"4. **New in Claude Code 2.1.351, not followed yet** (class a, known\n" +
-	"   entries): a new deferred tool, McpTaskCheck (MCP tasks,\n" +
-	"   `a-attribution`). Followed since (owner decisions 2026-12-17): the\n" +
-	"   title request sent a second time after the turn, and Claude Code's\n" +
-	"   auto-mode notice in place of sxh's own section.\n" +
+	"4. **New in Claude Code 2.1.351, followed**: the deferred tool\n" +
+	"   McpTaskCheck (MCP tasks, W-08); the title request sent a second\n" +
+	"   time after the turn and Claude Code's auto-mode notice in place of\n" +
+	"   sxh's own section (owner decisions 2026-12-17); since attrib\n" +
+	"   (2026-12-18) the environment message as Claude Code writes it per\n" +
+	"   model and mode: claude-code-guide's fifth domain (plugin eval,\n" +
+	"   /skill-doctor) and its embedded reference, the code-review filter\n" +
+	"   sentence in every terminal listing, the auto-mode notice's Bash\n" +
+	"   paragraph for claude-opus-5-5 only (another for claude-fable-5-1\n" +
+	"   and claude-mythos-5-1), \"Opus 4.6 (1M context)\", the plan model's\n" +
+	"   prompt for opusplan and haiku in plan mode, and no skill listing\n" +
+	"   for an agent without the Skill tool (finding a-attribution, now\n" +
+	"   gone; init's AGENTS.md line is b-init-agents-md).\n" +
 	"5. **Claude Code facts the harness measured** (for the remaining\n" +
 	"   waves): default effort `medium` for the 5.5 models and `high` for\n" +
 	"   claude-sonnet-4-6 (max_tokens 32000); thinking `adaptive` always,\n" +
