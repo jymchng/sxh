@@ -28,3 +28,13 @@ func TestNarrowModeNeverWidens(t *testing.T) {
 		}
 	}
 }
+
+// Claude Code 2.1.351 (parity teams.tui): a teammate's message is
+// titled from on one line.
+func TestTeammateMessageTitleOneLine(t *testing.T) {
+	in := "Another Claude session sent a message:\n<teammate-message teammate_id=\"mate\">\n{\"type\":\"idle_notification\"}\n</teammate-message>\n\nThis came from another Claude session."
+	want := "Another Claude session sent a message: <teammate-message teammate_id=\"mate\"> {\"type\":\"idle_notification\"} </teammate-message> This came from another Claude session."
+	if got := titleOneLine(in); got != want {
+		t.Fatalf("got %q", got)
+	}
+}

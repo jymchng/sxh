@@ -509,13 +509,14 @@
   "location": "internal/ccprompt/title.go"
  },
  {
-  "id": "a-attribution-agents",
+  "id": "b-attribution-agents",
   "field": "^body\\.messages\\[\\d+\\]\\.content(\\(len\\)|\\[\\d+\\]\\.(text|cache_control))?$",
-  "class": "a",
+  "class": "b",
   "run": "^(teams|agentbg)\\.",
   "where": "(mate|idle|notice)#",
-  "title": "Agent and teammate requests: the a-attribution differences (attribution reminder, substituted skill texts) and the subagent's deferred-tools list",
-  "note": "Same as a-attribution, on the requests of the teams and agentbg scenarios (a subagent's or teammate's first request, the lead's notification turns). Since classa (2026-12-18) the subagent's first system message is Claude Code's: the deferred tools first, no agent types listing, no Cron tools for a subagent that is not a teammate. Left: the a-attribution differences (substituted skill texts such as init's AGENTS.md).",
-  "location": "internal/ccprompt (user context), internal/providers/anthropic (cache breakpoints), internal/skills (built-in list)"
+  "title": "Agent and teammate requests: /init's AGENTS.md and the guide's four domains (owner decision and design)",
+  "note": "Since classa (2026-12-18) a subagent's and a teammate's first system message is Claude Code's (deferred tools first, no agent types listing, no Cron tools for a subagent that is not a teammate, no McpTaskCheck), and the listing shows claude-code-guide with Bash where Glob and Grep are off. Checked on the 2026-12-18 runs: what still differs in these texts is the init skill's \"Initialize a new AGENTS.md file\" (owner decision: /init writes AGENTS.md, docs/differences-from-cc.md) and claude-code-guide's description without the fifth domain (`claude plugin eval`, /skill-doctor: left out with the plugin-eval reference its prompt would read, internal/ccprompt/agents_cc_adapt.go). The entry takes only texts whose Claude Code side has the CLAUDE.md line.",
+  "location": "internal/ccprompt (user context), internal/providers/anthropic (cache breakpoints), internal/skills (built-in list)",
+  "cc": "Initialize a new CLAUDE\\.md file"
  }
 ]
