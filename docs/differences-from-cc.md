@@ -31,7 +31,13 @@ key `providers`, which Claude Code does not have.
 What stays Claude Code's: `model` as the settings key, `--model`,
 `/model`, `ANTHROPIC_MODEL`, the precedence between them,
 `availableModels`, `fallbackModel`, `modelSettings`, the aliases a
-provider defines for its own models.
+provider defines for its own models. Claude Code's own aliases
+(`sonnet`, `opus`, `haiku`, `fable`, `best`, the `[1m]` forms,
+`opusplan`, `default`) resolve on an anthropic provider as Claude Code
+2.1.351 resolves them, with `ANTHROPIC_DEFAULT_<FAMILY>_MODEL`, and
+`/model` shows Claude Code's family rows there (owner decision
+2026-12-18, [protocol/models.md](protocol/models.md#claude-codes-model-aliases));
+other providers keep their own model names.
 
 A setup with only `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` in the
 environment and no `providers` key works as one provider, as before.
@@ -460,10 +466,13 @@ mirror).
   price list, and has two flags of its own: `--include-sxh-events`
   (sxh-daemon's events between Claude Code's messages) and
   `--permission-prompts host`.
-- **`opusplan`** is provider-neutral: the plan model is the provider's
-  model with the alias `opus`, the execution model the one with the
-  alias `sonnet` (`models[].aliases`). A provider without both refuses
-  the name.
+- **`opusplan`** is resolved per provider: on an anthropic provider
+  whose models declare no family alias it is Claude Code's (`opus[1m]`
+  in plan mode, `sonnet` otherwise, with `ANTHROPIC_DEFAULT_OPUS_MODEL`
+  and `_SONNET_MODEL`; owner decision 2026-12-18); on another provider
+  the plan model is the provider's model with the alias `opus`, the
+  execution model the one with the alias `sonnet` (`models[].aliases`).
+  A provider without both refuses the name.
 - **Interrupted turns resume by themselves.** sxh-daemon continues a
   turn that was running when it stopped, so
   `CLAUDE_CODE_RESUME_INTERRUPTED_TURN`, its `_MAX_AGE_MS` and

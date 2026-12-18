@@ -36,6 +36,7 @@ free. Line counts exist only for edits whose delta is derivable.
 | `prompt_cache_state` | `prompt_cache` in `usage.recorded` and `session.usage`: the conversation's prompt-cache state (below, "Prompt cache state") |
 | `rate_limits` | `rate_limits` in `usage.recorded`, `session.usage` and `runtime.usage`: the windows the providers report in their rate-limit headers |
 | `usage_default_max_tokens` | `by_model[].default_max_tokens` in `session.usage`: the model's default output limit |
+| `model_aliases` | Claude Code's model aliases (`sonnet`, `opus`, `haiku`, `fable`, `best`, `sonnet[1m]`, `opus[1m]`, `fable[1m]`, `haiku[1m]`, `opusplan`, `opusplan[1m]`, `default`) resolve on an anthropic provider as Claude Code 2.1.351 resolves them; `model.list` lists the family rows (`source: "alias"`, `resolved`) and reports `session.configured` for any chosen model (below, "Claude Code's model aliases") |
 | `usage_attribution` | `runtime.usage {attribution: true, session_id?}` returns `attribution`: what contributed to the usage, by behaviour, skill, agent type, plugin, MCP server and schedule |
 
 `usage_events` (core) only says that `usage.recorded` is emitted.
@@ -136,7 +137,8 @@ free. Line counts exist only for edits whose delta is derivable.
   own configuration, else the `model` of its settings files, else the
   daemon's default): `model` is
   the canonical id (aliases resolved; `configured` is the raw setting
-  when it was an alias), `effort` the configured session effort, and
+  when it was an alias or, feature `model_aliases`, whenever the model
+  was chosen rather than the provider's default), `effort` the configured session effort, and
   `effort_applies: false` means the model takes no effort (it is then
   not sent). It does not include a pending per-turn override.
   `effort_level` (feature `effort_source`) is the level the session's
@@ -195,6 +197,55 @@ source that sets it wins whole) adds its rows:
   (`replaceBuiltInOptions`) only the default model and the rows are
   listed.
 - `picker` is absent when the setting is not set.
+
+#### Claude Code's model aliases
+
+Feature `model_aliases`. On a provider of type `anthropic` whose models
+declare none of the family aliases (`models[].aliases`: `opus`,
+`sonnet`, `haiku`, `fable`), every place that names a model
+(`session.configure {model}`, `--model`, the `model` setting,
+`ANTHROPIC_MODEL`, `fallbackModel`, an agent's `model`) takes Claude
+Code 2.1.351's aliases, and the request names the model id:
+
+| Alias | Model |
+|---|---|
+| `opus`, `sonnet`, `haiku`, `fable` | `ANTHROPIC_DEFAULT_<FAMILY>_MODEL`, else `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-fable-5-2` |
+| `best` | `opus` |
+| `<family>[1m]` | the family's model with the 1M window (below) |
+| `default` | the provider's default model; for the provider sxh sets up from the environment, Claude Code's `opus[1m]` |
+| `opusplan` | `opus[1m]` in plan mode, `sonnet` otherwise |
+| `opusplan[1m]` | `opus[1m]` in plan mode, `sonnet[1m]` otherwise |
+| `haiku` in plan mode | `sonnet` (`haiku[1m]` stays) |
+
+Names are matched without regard to case. A model id with the `[1m]`
+tag (`claude-opus-4-6[1m]`, `x-opus[1m]`) is sent without it and with
+the `context-1m-2025-08-07` beta, unless the model's window is 1M
+already (the 5.5 models: `sonnet[1m]` sends `claude-sonnet-5-5` alone).
+A provider whose models declare the aliases keeps its own models: its
+`opus` and `sonnet` serve `best`, `opusplan` and the `[1m]` forms; a
+family it does not name has no model there. Other provider types keep
+their own model names.
+
+`model.list` gives such a provider Claude Code's /model rows first, in
+its order (Opus, Fable, Sonnet, Haiku), and leaves out the row of the
+default model they stand for:
+
+```json
+{"provider": "anthropic", "model": "sonnet", "resolved": "claude-sonnet-5-5",
+ "source": "alias", "display": "Sonnet",
+ "description": "Sonnet 5.5 · Most efficient for simpler tasks", "aliases": ["sonnet"], ...}
+```
+
+`model` is the alias (what a client sends to choose the row), `resolved`
+the id it stands for now, `display` and `description` the row's text:
+a model pinned by `ANTHROPIC_DEFAULT_<FAMILY>_MODEL` is named by its
+Claude name and "Custom Sonnet model (claude-sonnet-4-6)", or by its id
+and "Custom Opus model"; `ANTHROPIC_DEFAULT_<FAMILY>_MODEL_NAME` and
+`_DESCRIPTION` replace them. The capabilities are the resolved model's.
+`session.configured` is the raw model setting whenever the session's
+model was chosen (by the session, `ANTHROPIC_MODEL` or the settings),
+an alias or an id, and absent when the session runs the provider's
+default.
 
 ### `session.configure` keys
 
