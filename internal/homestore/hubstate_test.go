@@ -45,6 +45,10 @@ func TestJobStateOfAnInterruptedAndAStoppedTurn(t *testing.T) {
 		t.Fatalf("turn %s did not end", id)
 	}
 
+	// A background session from here (only its job states are events).
+	if err := e.c.Do(ctx(t), "session.configure", map[string]any{"session_id": e.sid, "background": "true"}, nil); err != nil {
+		t.Fatal(err)
+	}
 	id := held("slow one")
 	if _, err := e.c.TurnCancel(ctx(t), e.sid, id); err != nil {
 		t.Fatal(err)
@@ -62,7 +66,7 @@ func TestJobStateOfAnInterruptedAndAStoppedTurn(t *testing.T) {
 	ended(id)
 	e.jobIs(t, "a stop", map[string]string{"state": "stopped", "tempo": "idle", "detail": "stopped"})
 
-	// Each job state of an ended turn is on the session's log.
+	// Each job state of a background session's ended turn is on its log.
 	var states []string
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
@@ -80,7 +84,7 @@ func TestJobStateOfAnInterruptedAndAStoppedTurn(t *testing.T) {
 				states = append(states, p.State)
 			}
 		}
-		if len(states) >= 3 && states[len(states)-1] == "stopped" {
+		if len(states) >= 2 && states[len(states)-1] == "stopped" {
 			return
 		}
 		time.Sleep(20 * time.Millisecond)

@@ -1122,7 +1122,7 @@ workspace; archived sessions are left out unless `include_archived`.
   were recorded).
 - `session.job_state {turn_id, state, tempo, needs?, detail?, result?}`
   (durable, feature `overview_working`, on the global feed) is recorded
-  when the job state of a session's ended turn changes (the classifier
+  when the job state of a background session's ended turn changes (the classifier
   answered, a prompt opened or closed, a background agent ended): a hub
   re-reads `session.overview` on it. It does not count as activity
   (`last_activity_at`).

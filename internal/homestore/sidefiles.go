@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/sxh-io/sxh/internal/agents"
+	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/session"
@@ -383,8 +384,11 @@ func (m *Module) writeJobState(ctx context.Context, sessionID string, turnStarte
 			changed = t.written == nil || t.writtenTurn != lt.id || *t.written != w
 			t.written, t.writtenTurn = &w, lt.id
 		})
-		if changed {
-			// Hubs re-read session.overview on it (the global feed).
+		if changed && application.IsBackgroundSession(sess) {
+			// Hubs re-read session.overview on it (the global feed): a
+			// background job's state arrives after its turn ended (the
+			// classifier). A foreground turn's is known as it ends, and
+			// turn.completed already brings the hubs.
 			m.emitJobState(sessionID, lt.id, w)
 		}
 	}
