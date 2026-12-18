@@ -3,6 +3,12 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-18 — Questions: sandbox tools, new versions, hub check
+
+**Owner (asked):** install socat and bubblewrap → "Yes, install them"; later Claude Code versions → "Start each automatically"; tried the new hub → "Not tried yet".
+
+**Answer:** bubblewrap was already installed and works unprivileged; socat could not go in system-wide (no sudo for this user), so its Ubuntu package (1.8.1.1) is unpacked to ~/.local/bin/socat, which is enough to run Claude Code's sandbox here. An agent now compares the two sandboxes live. From 2.1.353 on, each new version's study starts without asking, once the current one is closed. The hub report stays open until you try it.
+
 ## 2026-12-18 — Questions: 2.1.352, signed-in runs
 
 **Owner (asked):** 2.1.352 parity → "After 2.1.351 is closed"; signed-in runs → "Yes, up to 20 more".
