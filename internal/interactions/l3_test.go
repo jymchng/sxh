@@ -632,13 +632,13 @@ func TestL3ExitPlanModeOutsidePlanMode(t *testing.T) {
 	if res := toolResult(t, d.Fake(), "p1"); !res.IsError || !strings.HasPrefix(res.Content, "You are not in plan mode.") {
 		t.Fatalf("result = %+v", res)
 	}
-	// Claude Code 2.1.351 offers ExitPlanMode in every mode.
-	offered := false
+	// Without tool search nothing is deferred: ExitPlanMode is not
+	// declared outside plan mode (Claude Code 2.1.351 lists it there
+	// only as a deferred tool).
 	for _, td := range d.Fake().Requests()[0].Tools {
-		offered = offered || td.Name == "ExitPlanMode"
-	}
-	if !offered {
-		t.Fatal("ExitPlanMode not offered outside plan mode")
+		if td.Name == "ExitPlanMode" {
+			t.Fatal("ExitPlanMode offered outside plan mode")
+		}
 	}
 	if list, _ := c.InteractionList(ctx, client.InteractionListOptions{SessionID: sid}); len(list) != 0 {
 		t.Fatalf("interactions = %+v", list)
@@ -756,8 +756,8 @@ func TestL3EnterPlanMode(t *testing.T) {
 		return false
 	}
 	reqs := d.Fake().Requests()
-	if !offered(0, "EnterPlanMode") || !offered(0, "ExitPlanMode") {
-		t.Fatal("tools offered outside plan mode (Claude Code 2.1.351: both)")
+	if !offered(0, "EnterPlanMode") || offered(0, "ExitPlanMode") {
+		t.Fatal("tools offered outside plan mode")
 	}
 	if last := len(reqs) - 1; offered(last, "EnterPlanMode") || !offered(last, "ExitPlanMode") {
 		t.Fatal("tools offered in plan mode")

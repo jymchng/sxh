@@ -49,8 +49,10 @@ func TestBuiltinDeferral(t *testing.T) {
 	}
 	if !strings.Contains(modelContext(reqs[0]), "The following deferred tools are now available via ToolSearch.") ||
 		!strings.Contains(modelContext(reqs[0]), "\nTaskStop\n") || !strings.Contains(modelContext(reqs[0]), "\nCronCreate\n") ||
-		strings.Contains(modelContext(reqs[0]), "\nExitPlanMode\n") {
-		t.Fatalf("deferred names not announced (ExitPlanMode is hidden outside plan mode): %q", modelContext(reqs[0]))
+		!strings.Contains(modelContext(reqs[0]), "\nEnterPlanMode\nExitPlanMode\n") {
+		// Claude Code 2.1.351 lists ExitPlanMode deferred in default
+		// mode too (parity harness agentbg.tui, teams.tui, permtool).
+		t.Fatalf("deferred names not announced: %q", modelContext(reqs[0]))
 	}
 	notLoaded := lastToolResult(reqs[1])
 	if !strings.HasPrefix(notLoaded, "InputValidationError: TaskStop failed due to the following issue:\nThe parameter `task_id` type is expected as `string` but provided as `number`\n\nThis tool's schema was not sent to the API") {
