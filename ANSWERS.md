@@ -3,6 +3,12 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-18 — Have we cut a release?
+
+**Owner:** "Have we cut a release?"
+
+**Answer:** Not since v0.1.102 (released earlier today, 10 assets). v0.1.103 is not cut yet: the attribution and screens fixes are merged into dev and the screens merge's tests are still running (the machine's load reached 32); then the races branch is merged and tested, and v0.1.103 is released once main's ci passes on the first attempt.
+
 ## 2026-12-18 — The SDK control protocol for -p
 
 **Owner (asked):** build Claude Code's SDK control protocol for `-p` → "Build it".
