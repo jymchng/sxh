@@ -129,6 +129,13 @@ var Features = []string{
 	// with a permission prompt tool, which then answers them; its folder
 	// reads as trusted (non_interactive_trust).
 	"non_interactive_interactions", "non_interactive_trust",
+	// permission_prompt_tool_stdio: permission_prompt_tool "stdio"
+	// (Claude Code's --permission-prompt-tool stdio) leaves the
+	// session's permission prompts, questions and plan approvals pending
+	// for its clients (the SDK host behind `sxh -p` answers them), and
+	// the session is offered AskUserQuestion, EnterPlanMode and
+	// ExitPlanMode as with a prompt tool.
+	"permission_prompt_tool_stdio",
 	// CONF-100..119, Claude Code's MCP configuration. mcp_scopes: the
 	// scopes local, user, project, enterprise (managed-mcp.json), managed
 	// (managedMcpServers), dynamic and plugin, with user and local

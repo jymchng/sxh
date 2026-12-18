@@ -797,6 +797,8 @@ func (f *launchFlags) sessionConfig(contextWindow int) map[string]any {
 		c["agents"] = f.agents
 	}
 	if f.promptTool != "" {
+		// "stdio": the SDK host answers with can_use_tool (headless_sdk.go);
+		// the daemon leaves those prompts to this client.
 		c["permission_prompt_tool"] = f.promptTool
 	}
 	if f.promptSnapshot != "" {

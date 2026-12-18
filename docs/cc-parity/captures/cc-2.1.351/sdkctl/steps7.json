@@ -1,0 +1,11 @@
+[
+ {"answer":"can_use_tool","response":{"behavior":"allow","updatedInput":"{{input}}"}},
+ {"answer":"mcp_message","response":"calc"},
+ {"send": {"type":"control_request","request_id":"i1","request":{"subtype":"initialize","sdkMcpServers":["calc"]}}},
+ {"wait": "\"request_id\":\"i1\"", "timeout": 30},
+ {"send": {"type":"control_request","request_id":"st","request":{"subtype":"mcp_status"}}},
+ {"wait": "\"request_id\":\"st\"", "timeout": 30},
+ {"send": {"type":"user","message":{"role":"user","content":"probe sdkmcp now"},"parent_tool_use_id":null,"session_id":""}},
+ {"wait": "\"type\":\"result\"", "timeout": 30},
+ {"close": true}
+]

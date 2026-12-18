@@ -37,7 +37,7 @@ var volatile = map[string]bool{
 	"total_cost_usd": true, "written_at": true, "timestamp": true, "costUSD": true,
 	"x-stainless-runtime-version": true, "x-stainless-package-version": true, "x-stainless-arch": true,
 	"x-stainless-os": true, "x-client-request-id": true, "x-claude-code-session-id": true,
-	"request_id": true, "id": true,
+	"request_id": true, "id": true, "request_sent_wall_ms": true, "pid": true,
 }
 
 // Compare lists the differences between two shapes of the same run.
@@ -251,6 +251,21 @@ func lineKind(l any) string {
 	k := fmt.Sprint(m["type"])
 	if st, ok := m["subtype"].(string); ok {
 		k += "/" + st
+	}
+	// The SDK protocol: a response by the request it answers (the
+	// host's ids are the scenario's), a request of the program by its
+	// subtype, a lifecycle message by its state.
+	switch k {
+	case "control_response":
+		if r, ok := m["response"].(map[string]any); ok {
+			k += "/" + fmt.Sprint(r["request_id"])
+		}
+	case "control_request":
+		if r, ok := m["request"].(map[string]any); ok {
+			k += "/" + fmt.Sprint(r["subtype"])
+		}
+	case "command_lifecycle":
+		k += "/" + fmt.Sprint(m["state"])
 	}
 	if msg, ok := m["message"].(map[string]any); ok {
 		if blocks, ok := msg["content"].([]any); ok {

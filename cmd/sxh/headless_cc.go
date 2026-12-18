@@ -37,6 +37,13 @@ import (
 // ccOut turns the session's events into Claude Code's messages. One
 // lives for a whole print run (every turn of --input-format stream-json).
 type ccOut struct {
+	// lastInterrupted: the last turn ended interrupted (the SDK
+	// protocol's command_lifecycle "cancelled").
+	lastInterrupted bool
+	// userUUID is the uuid of the stream-json user message whose turn
+	// runs: Claude Code adds user_message_uuid and user_message_uuids
+	// to its assistant and result messages (probe3).
+	userUUID string
 	// sess is the session mirror of the last event (the Agent results
 	// read its agents).
 	sess *state.Session
@@ -95,6 +102,9 @@ type ccOut struct {
 	// the daemon started its first model call and when the first
 	// content arrived.
 	turnStart, firstRequest, firstContent time.Time
+	// firstUsage: the turn's first response's input tokens (cache
+	// included) and cache reads.
+	firstUsage *[2]int64
 	// thinkStart and thinkEnd: the first and the last thinking delta
 	// of the model call being answered (thinking_duration_ms).
 	thinkStart, thinkEnd time.Time
@@ -432,7 +442,7 @@ func ccTime(t time.Time) string {
 func (c *ccOut) newTurn(init func() any) {
 	c.denials, c.lastUsage, c.stopReason = nil, nil, ""
 	c.toolResults, c.goalTurns, c.begun = 0, 0, nil
-	c.turnStart, c.firstRequest, c.firstContent = time.Now(), time.Time{}, time.Time{}
+	c.turnStart, c.firstRequest, c.firstContent, c.firstUsage = time.Now(), time.Time{}, time.Time{}, nil
 	c.thinkStart, c.thinkEnd, c.thoughtTokens = time.Time{}, time.Time{}, 0
 	c.denied = map[string]bool{}
 	c.pendingDenied = map[string]ccPendingDenial{}
@@ -472,6 +482,10 @@ func (r headlessRun) emit(v any) {
 		init := c.init()
 		c.init = nil
 		r.emit(init)
+	}
+	if m, ok := v.(map[string]any); ok && c.userUUID != "" && (m["type"] == "assistant" || m["type"] == "result") {
+		m["user_message_uuid"] = c.userUUID
+		m["user_message_uuids"] = []string{c.userUUID}
 	}
 	switch {
 	case r.format == formatStreamJSON:
@@ -554,6 +568,9 @@ func (r headlessRun) initMessage(ctx context.Context, s *state.Session) map[stri
 			if sv.Scope != "" {
 				e["source"] = sv.Scope
 			}
+			if r.sdk.isSDKServer(sv.Name) {
+				e["source"] = "sdk" // a server the SDK host serves (mcp_message)
+			}
 			servers = append(servers, e)
 		}
 		msg["mcp_servers"] = servers
@@ -562,53 +579,12 @@ func (r headlessRun) initMessage(ctx context.Context, s *state.Session) map[stri
 		msg["mcp_server_errors"] = r.mcpSkipped
 	}
 	var cmds struct {
-		Commands []struct {
-			Name     string `json:"name"`
-			Kind     string `json:"kind"`
-			Scope    string `json:"scope"`
-			Source   string `json:"source"`
-			Unlisted bool   `json:"unlisted"`
-		} `json:"commands"`
+		Commands []ccListedCommand `json:"commands"`
 	}
 	slash, skills := []string{}, []string{}
 	if r.link.Call(ctx, "commands.list", sid, &cmds) == nil {
-		for _, c := range cmds.Commands {
-			if c.Unlisted {
-				continue // bare mode: runs as /name, listed nowhere
-			}
-			slash = append(slash, c.Name)
-			// Claude Code 2.1.351 lists its bundled workflow
-			// (/deep-research) among the skills, and /init and
-			// /security-review among the built-in commands (captured).
-			bundledWorkflow := c.Source == "workflow" && c.Scope == "bundled"
-			if (c.Kind == "skill" && !containsString(ccPrintCommands, c.Name)) || bundledWorkflow {
-				skills = append(skills, c.Name)
-			}
-		}
+		slash, skills = ccSlashOrder(cmds.Commands)
 	}
-	// Claude Code 2.1.351's order: its front commands (built-ins and
-	// skills), the other skills, the custom commands, then the other
-	// built-in commands print mode runs.
-	skills = ccOrder(skills, ccSkillOrder)
-	builtin := printCommandNames(slash...)
-	var front, custom []string
-	for _, name := range ccFrontCommands {
-		if containsString(skills, name) || ccFrontBuiltin(name) {
-			front = append(front, name)
-		}
-	}
-	for _, name := range slash {
-		if !containsString(skills, name) && !containsString(builtin, name) && !containsString(front, name) {
-			custom = append(custom, name)
-		}
-	}
-	var rest []string
-	for _, name := range skills {
-		if !containsString(front, name) {
-			rest = append(rest, name)
-		}
-	}
-	slash = append(append(append(append([]string{}, front...), rest...), custom...), builtin...)
 	msg["slash_commands"], msg["skills"] = slash, skills
 	var defs struct {
 		Definitions []struct {
@@ -713,13 +689,18 @@ func (r headlessRun) initPlaces(ctx context.Context, msg map[string]any, cwd str
 	// Claude Code 2.1.339's SDK keys. capabilities: Claude Code 2.1.351
 	// lists the same 30 every time, signed in or not (captured
 	// 2026-12-18), and each names a behaviour of its SDK control
-	// protocol (control_request on stream-json input); sxh answers no
-	// control request, so it claims none. Fast mode in print mode needs the
+	// protocol (control_request on stream-json input); sxh lists those
+	// it honours as Claude Code does (sdkCapabilities, headless_sdk.go),
+	// in every run, as Claude Code. Fast mode in print mode needs the
 	// SDK's opt-in; per-turn effort is active when the
 	// session's calls state it (model.list per_turn_effort); the ultrathink keyword
 	// does not raise a print turn's effort; other sessions message this
 	// one through sxh-daemon's socket.
-	msg["capabilities"] = []string{}
+	msg["capabilities"] = sdkCapabilities
+	if r.cc != nil && r.cc.userUUID != "" {
+		// The SDK host's message the turn answers (probe3).
+		msg["user_message_uuids"] = []string{r.cc.userUUID}
+	}
 	msg["fast_mode_state"] = "off"
 	msg["fast_mode_disabled_reason"] = "sdk_opt_in_required"
 	msg["per_turn_effort_active"] = r.cc != nil && r.cc.perTurnEffort
@@ -901,6 +882,9 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 			Model      string `json:"model"`
 		}
 		if e.Decode(&p) == nil && (turnID == "" || p.TurnID == turnID) {
+			if c.firstUsage == nil {
+				c.firstUsage = &[2]int64{p.Input + p.CacheRead + p.CacheWrite, p.CacheRead}
+			}
 			r.ccStreamStop(e, p.StopReason, p.Output)
 			c.lastUsage = map[string]any{"input_tokens": p.Input, "output_tokens": p.Output,
 				"cache_read_input_tokens": p.CacheRead, "cache_creation_input_tokens": p.CacheWrite}
@@ -963,14 +947,14 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 			return
 		}
 		r.ccDenied(s, p.CallID, p.Tool, p.Note, e)
-		if strings.HasPrefix(p.ResolvedBy, "tool:") {
+		if strings.HasPrefix(p.ResolvedBy, "tool:") || r.sdk.decidedBy(p.CallID) != "" {
 			// Denied by the --permission-prompt-tool: Claude Code lists
 			// the call in permission_denials but writes no
 			// permission_denied message.
 			delete(r.cc.pendingDenied, p.CallID)
 			if r.cc.promptTool != nil && p.CallID != "" {
 				r.cc.promptTool[p.CallID] = "deny"
-				if strings.Contains(p.Note, "returned an invalid permission result") {
+				if strings.Contains(p.Note, "returned an invalid permission result") || strings.HasPrefix(p.Note, "Tool permission request failed: ") {
 					r.cc.promptTool[p.CallID] = "invalid"
 				}
 			}
@@ -981,11 +965,14 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 			CallID     string `json:"call_id"`
 			ResolvedBy string `json:"resolved_by"`
 		}
-		if e.Decode(&p) != nil || !strings.HasPrefix(p.ResolvedBy, "tool:") || r.cc.promptTool == nil {
+		if e.Decode(&p) != nil || r.cc.promptTool == nil {
 			return
 		}
 		if a := s.Approval(p.ApprovalID); a != nil && p.CallID == "" {
 			p.CallID = a.CallID
+		}
+		if !strings.HasPrefix(p.ResolvedBy, "tool:") && r.sdk.decidedBy(p.CallID) == "" {
+			return // a client's decision
 		}
 		if p.CallID != "" {
 			r.cc.promptTool[p.CallID] = "allow"
@@ -1023,6 +1010,9 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 			}
 		}
 	case "provider.retrying":
+		if r.sdk.interrupting() {
+			return // the request the interrupt cut off: no retry follows
+		}
 		var p struct {
 			Attempt int    `json:"attempt"`
 			Max     int    `json:"max_attempts"`
@@ -1580,6 +1570,10 @@ type ccResult struct {
 	Type    string `json:"type"`
 	Subtype string `json:"subtype"`
 	IsError bool   `json:"is_error"`
+	// UserMessageUUID(s): the uuid of the stream-json user message the
+	// turn answers (Claude Code's SDK protocol, probe3); absent without.
+	UserMessageUUID  string   `json:"user_message_uuid,omitempty"`
+	UserMessageUUIDs []string `json:"user_message_uuids,omitempty"`
 	// APIError is api_error_status: the HTTP status of a provider
 	// failure, null for a model turn, absent for a local command (as
 	// Claude Code 2.1.339 writes it).
@@ -1606,10 +1600,17 @@ type ccResult struct {
 	SubagentStats *ccSubagentStats `json:"subagent_stats,omitempty"`
 	// The turn's timings in milliseconds from its start: the first model
 	// call, the first streamed content (absent when none arrived).
-	TTFTMS              *int64 `json:"ttft_ms,omitempty"`
-	TTFTStreamMS        *int64 `json:"ttft_stream_ms,omitempty"`
-	TimeToRequestMS     *int64 `json:"time_to_request_ms,omitempty"`
-	FirstContentFrameMS *int64 `json:"first_content_frame_ms,omitempty"`
+	TTFTMS          *int64 `json:"ttft_ms,omitempty"`
+	TTFTStreamMS    *int64 `json:"ttft_stream_ms,omitempty"`
+	TimeToRequestMS *int64 `json:"time_to_request_ms,omitempty"`
+	// The SDK host's diagnostics (stdin stream-json, probe3): the
+	// input tokens of the turn's first model response (cache reads
+	// included, and their part), and when its request went out (Unix
+	// ms).
+	FirstRequestInputTokens     *int64 `json:"first_request_input_tokens,omitempty"`
+	FirstRequestCacheReadTokens *int64 `json:"first_request_cache_read_input_tokens,omitempty"`
+	RequestSentWallMS           *int64 `json:"request_sent_wall_ms,omitempty"`
+	FirstContentFrameMS         *int64 `json:"first_content_frame_ms,omitempty"`
 	// ModelUsageSinceLast is modelUsage since the previous result of
 	// the run.
 	// (stream-json only: Claude Code's json result has none).
@@ -1683,6 +1684,9 @@ var terminalReasons = map[string]string{
 // every message with `json --verbose`.
 func (r headlessRun) finishCC(res ccResult) {
 	r.ccStreamFlush(true)
+	if r.cc != nil && r.cc.userUUID != "" {
+		res.UserMessageUUID, res.UserMessageUUIDs = r.cc.userUUID, []string{r.cc.userUUID}
+	}
 	if r.cc != nil {
 		for _, id := range sortedKeys(r.cc.pendingDenied) {
 			r.ccFlushDenied(id, "")
@@ -2626,4 +2630,57 @@ func addModelUsage(a, b map[string]ccModelUsage) map[string]ccModelUsage {
 		out[k] = u
 	}
 	return out
+}
+
+// ccListedCommand is what the slash command order needs of a
+// commands.list entry.
+type ccListedCommand struct {
+	Name     string `json:"name"`
+	Kind     string `json:"kind"`
+	Scope    string `json:"scope"`
+	Source   string `json:"source"`
+	Unlisted bool   `json:"unlisted"`
+}
+
+// ccSlashOrder is the init's slash_commands and skills in Claude Code
+// 2.1.351's order (also initialize's commands).
+func ccSlashOrder(cmds []ccListedCommand) (slash, skills []string) {
+	slash, skills = []string{}, []string{}
+	for _, c := range cmds {
+		if c.Unlisted {
+			continue // bare mode: runs as /name, listed nowhere
+		}
+		slash = append(slash, c.Name)
+		// Claude Code 2.1.351 lists its bundled workflow
+		// (/deep-research) among the skills, and /init and
+		// /security-review among the built-in commands (captured).
+		bundledWorkflow := c.Source == "workflow" && c.Scope == "bundled"
+		if (c.Kind == "skill" && !containsString(ccPrintCommands, c.Name)) || bundledWorkflow {
+			skills = append(skills, c.Name)
+		}
+	}
+	// Claude Code 2.1.351's order: its front commands (built-ins and
+	// skills), the other skills, the custom commands, then the other
+	// built-in commands print mode runs.
+	skills = ccOrder(skills, ccSkillOrder)
+	builtin := printCommandNames(slash...)
+	var front, custom []string
+	for _, name := range ccFrontCommands {
+		if containsString(skills, name) || ccFrontBuiltin(name) {
+			front = append(front, name)
+		}
+	}
+	for _, name := range slash {
+		if !containsString(skills, name) && !containsString(builtin, name) && !containsString(front, name) {
+			custom = append(custom, name)
+		}
+	}
+	var rest []string
+	for _, name := range skills {
+		if !containsString(front, name) {
+			rest = append(rest, name)
+		}
+	}
+	slash = append(append(append(append([]string{}, front...), rest...), custom...), builtin...)
+	return slash, skills
 }

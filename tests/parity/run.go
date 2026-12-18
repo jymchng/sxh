@@ -135,6 +135,15 @@ func Exec(ctx context.Context, p Program, r Run, dir string) (*Result, error) {
 		if err != nil {
 			res.Error = err.Error()
 		}
+	} else if r.Mode == ModeSDK {
+		args := append(p.baseArgs(socket), "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose")
+		args = append(args, r.Args...)
+		args = append(args, p.ownArgs(r)...)
+		code, stdout, stderr, err := runSDK(ctx, p.Bin, args, env, ws, r.SDK, time.Duration(r.Timeout)*time.Second)
+		if err != nil {
+			res.Error = err.Error()
+		}
+		res.ExitCode, res.Stdout, res.Stderr = code, stdout, stderr
 	} else {
 		args := p.baseArgs(socket)
 		args = append(args, "-p", r.Prompt, "--output-format", r.Mode)

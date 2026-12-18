@@ -125,6 +125,12 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 		// diagnostic of the last message, the interruption.
 		res.Subtype = "error_during_execution"
 		res.Errors = []string{"[ede_diagnostic] result_type=user last_content_type=n/a stop_reason=null"}
+		if r.sdk != nil {
+			// The SDK host's interrupt (live, captures/cc-2.1.351/
+			// sdkctl/probe3.txt): the result has no api_error_status
+			// (and one more turn, below).
+			res.APIError = nil
+		}
 	}
 	if !res.IsError {
 		text := replyText(s, turnID)
@@ -149,11 +155,15 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 		if r.structured() {
 			r.ccAPIErrorMessage(t, msg, res.APIError, res.APIErrorType)
 		}
-	} else if t != nil && t.Error != "" {
+	} else if t != nil && t.Error != "" && len(res.Errors) == 0 {
 		res.Errors = []string{t.Error}
 	}
 	res.WrittenAt = ccTime(time.Now())
 	r.ccResultExtras(&res, s)
+	if r.sdk != nil && subtype == "error_interrupted" && res.Usage.OutputTokens == 0 {
+		// Interrupted before any content arrived: no timing (probe3).
+		res.TTFTMS, res.TTFTStreamMS, res.TimeToRequestMS, res.FirstContentFrameMS = nil, nil, nil, nil
+	}
 	if res.Terminal == "api_error" {
 		// No content arrived: Claude Code writes no timing.
 		res.TTFTMS, res.TTFTStreamMS, res.TimeToRequestMS, res.FirstContentFrameMS = nil, nil, nil, nil
@@ -201,6 +211,9 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 	// or not a request succeeded.
 	if r.cc != nil {
 		res.NumTurns = 1 + r.cc.toolResults + r.cc.goalTurns
+		if r.sdk != nil && subtype == "error_interrupted" {
+			res.NumTurns++ // the SDK host's interrupt counts as a turn (probe3)
+		}
 	}
 	facts := r.modelFacts(ctx)
 	res.ModelUsage = modelUsageSince(after, runBase, facts)
@@ -241,6 +254,10 @@ func (r headlessRun) ccResultExtras(res *ccResult, s *state.Session) {
 	}
 	res.TimeToRequestMS = ms(c.firstRequest)
 	res.TTFTMS, res.TTFTStreamMS, res.FirstContentFrameMS = ms(c.firstContent), ms(c.firstContent), ms(c.firstContent)
+	if r.sdk != nil && c.firstUsage != nil && !c.firstRequest.IsZero() {
+		in, read, sent := c.firstUsage[0], c.firstUsage[1], c.firstRequest.UnixMilli()
+		res.FirstRequestInputTokens, res.FirstRequestCacheReadTokens, res.RequestSentWallMS = &in, &read, &sent
+	}
 }
 
 // modelFact is what model.list says of a provider's model.

@@ -539,6 +539,7 @@ func (c cmdConfigure) run(ctx context.Context, a *sessionActor) (any, error) {
 	if mode, ok := changed[ConfigPermissionMode].(string); ok && mode != "" {
 		if parsed, err := permissions.ParseMode(mode); err == nil {
 			permissions.ModeSideEffects(sess.Config, parsed, c.by, changed)
+			permissions.NotePlanExit(sess.Config, current[ConfigPermissionMode], parsed, changed)
 		}
 	}
 	if len(changed) == 0 {

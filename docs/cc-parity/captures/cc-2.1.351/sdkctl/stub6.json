@@ -1,0 +1,6 @@
+{"rules":[
+ {"name":"t1","match":{"prompt":"probe sdkmcp","step":0,"tools":true},"reply":{"content":[{"type":"tool_use","id":"toolu_m1","name":"mcp__calc__add","input":{"a":2,"b":3}}]}},
+ {"name":"t2","match":{"prompt":"probe sdkmcp","step":1,"tools":true},"reply":{"content":[{"type":"text","text":"Sum done."}]}},
+ {"name":"d1","match":{"prompt":"probe deny","step":0,"tools":true},"reply":{"content":[{"type":"tool_use","id":"toolu_d1","name":"Bash","input":{"command":"touch x.txt","description":"Touch x"}}]}},
+ {"name":"d2","match":{"prompt":"probe deny","step":1,"tools":true},"reply":{"content":[{"type":"text","text":"Denied ok."}]}}
+]}

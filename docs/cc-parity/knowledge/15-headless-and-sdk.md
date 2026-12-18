@@ -151,3 +151,127 @@ Facts recorded while triaging the changelog rows (D347-xx, D348-xx, D349-xx), th
 - `-p "/goal <condition>"` sets the goal ("Goal set: …" and the session-scoped Stop hook text) and runs the turn<br>source: live probe of 2.1.351 (r2-probe-dmn, 2026-12-17), D349-24<br>sxh: done (2026-12-17, r3-dmn): `-p "/goal …"` sets the goal and follows its continuations in the same run: text prints the last answer; stream-json has `Goal set: …` (local_command_run goal), `Stop hook feedback:\n[<condition>]: <reason>` (isSynthetic) and one result; `num_turns` counts the continuations and `--max-turns` stops them with error_max_turns ("Error: Reached max turns (N)" on stdout in text mode, as for tool turns and the budget); `/goal`, `/goal clear` and the 4000-character limit answer locally (cmd/sxh/printcmds.go, headless.go, headless_goal.go; TestPrintGoalFollowsContinuations, TestPrintGoalMaxTurns, TestPrintGoalLocalAnswers; captures/cc-2.1.351/r3-dmn). Different: the goal turn's model text ("Work toward this goal and stop when it is met: …" against Claude Code's Stop hook text) and "(not yet evaluated)" after a resume
 - stream-json, measured by the parity harness against 2.1.351 (2026-12-17, harness4): a response's thinking comes before its text as `system/thinking_tokens` {estimated_tokens, estimated_tokens_delta} (four characters a token) and an assistant message with the signed thinking block, `thinking_duration_ms` and `thinking_display: "updates"`; a Bash call started with run_in_background has a tool_use_result without stdout and with `backgroundTaskId` and `backgroundOutputPath`; `task_notification.output_file` names the task's output file (a command's, and an agent's transcript; 2.1.337 left it empty for an agent); an `async_launched` Agent object has no `agentType`; an Agent tool_result's content is a list of text blocks; a failed call's tool_use_result is `Error: <text>` without the `<tool_use_error>` wrapper; a call the `--permission-prompt-tool` answered has tool_result_meta `{accept, user_temporary}`, `permission-rule` `{reject, user_reject}`, or `permission-rule` `{reject, config, reason_type: other}` for an unreadable answer<br>source: parity harness runs thinking/*, bgbash, agent, todo, permtool (docs/cc-parity/harness-report.md)<br>sxh: done (cmd/sxh/headless_cc.go ccThinking, backgroundStart, toolUseErrorText, outputFiles, promptTool; headless_tasks.go; TestStreamJSONThinkingMessage, TestCCBackgroundOutputFiles351, TestCCPromptToolMeta351). Left: the persisted output's tool_use_result (Claude Code: the full stdout, persistedOutputPath and persistedOutputSize; sxh's client has only the reference), a read-only command's reason_type `subcommandResults`, usage.output_tokens as streamed (1)
 - stream-json and /context, measured against 2.1.351 (2026-12-18, classa): each assistant message carries its message_start usage (output_tokens 1) and message_start the API message id and usage (api_message_id, begun_message_ids are msg ids); a persisted Bash output's tool_use_result has the first 30000 characters as stdout, persistedOutputPath and persistedOutputSize (file tool-results/<id>.txt); a read-only command allowed without a rule has reason_type `subcommandResults`; an Edit's tool_use_result has originalFile and a 3-line-context structuredPatch; a turn that ends while a background agent runs has its result held until the next result or the end of the run; the init lists tools from the session registry (Task first, the rest sorted), the skills and slash_commands in its own order, built-in plugins {name, path: builtin, source: <id>@builtin}, per_turn_effort_active; /context counts with 25 count_tokens requests (System prompt = the pieces, System tools = all loaded less Skills, deferred = each less 500, Skills = listing lines at 3 characters a token); a subagent's first system message starts with the deferred tools, has no agent types listing, and a non-teammate subagent has no Cron tools; ExitPlanMode is listed in default mode; McpTaskCheck is not listed under -p, prompt tool or not; AskUserQuestion keeps the option preview under -p<br>source: parity harness and probes (docs/cc-parity/captures/cc-2.1.351/classa/NOTES.md)<br>sxh: done (classa: cmd/sxh/headless*.go, internal/history/context_count.go, internal/application/agents.go, internal/interactions/module.go, internal/tools/executor.go); a held result is built when written (modelUsage of the run so far, model_usage_since_last_result including the requests since; the next result's is {}); the API error assistant message has the failed response's request_id; a teammate's message is titled from on one line; neither a subagent nor a teammate lists McpTaskCheck; the agent listing shows claude-code-guide with Bash, Read, WebFetch, WebSearch where Glob and Grep are off; /context counts ListAgents with its no-SendMessage text; a response's Read, Glob and Grep calls run at the same time and their results are recorded as they finish (internal/runtime/agent/loop.go nextFinished; TestLoopRecordsParallelResultsAsTheyFinish)
+
+## SDK control protocol (2.1.351, probed 2026-12-18)
+
+Source: live probes of 2.1.351 offline against the parity stub
+([captures/cc-2.1.351/sdkctl](../captures/cc-2.1.351/sdkctl), probe1 to
+probe7) and the bundle's schema texts (`Protocol capabilities this CLI
+supports, so SDK consumers can feature-detect`, `Result of an interrupt
+operation`, `interrupt_cancel_queued_v1`). sxh: `cmd/sxh/headless_sdk.go`,
+`headless_sdk_init.go` (tests `TestSDKControlRequests`, `TestSDKCanUseTool`,
+`TestSDKInterruptQueued`, `TestSDKHookAndMCP`, `TestSDKQuestion`,
+`TestSDKQuestionAnswers`, `TestCCSuggestionsAndGrants`; parity scenario
+`sdk` with the variants control, mcp, interrupt and question, goldens in
+tests/parity/testdata/golden/sdk_*.json). The protocol is sxh's too:
+[docs/protocol/sdk-control.md](../../protocol/sdk-control.md).
+
+### Envelope
+
+- With `-p --input-format stream-json --output-format stream-json`, stdin
+  carries `user` messages and `{"type":"control_request","request_id","request":{"subtype",…}}`;
+  the CLI answers each with `{"type":"control_response","response":{"subtype":"success","request_id","response"?}}`
+  (no `response` key for the requests that return nothing: set_max_thinking_tokens,
+  apply_flag_settings, seed_read_state, end_session, mcp_toggle,
+  remote_control, mcp_message) or `{"subtype":"error","request_id","error","error_code"?}`.
+  Requests are answered while a turn runs. A `control_request` without
+  `request` ends the run (`Error: Missing request on control_request` on
+  stderr). `keep_alive` and unknown message types are ignored. An unknown
+  subtype: `Unsupported control request subtype: <s>`, error_code
+  `unsupported_request` (also `elicitation`, which only the CLI sends).
+  A line that is not JSON: `Error parsing streaming input line
+  (type=unknown, <n> chars): SyntaxError` on stderr, status 1.<br>sxh: matching
+- The CLI's own requests (`can_use_tool`, `hook_callback`, `mcp_message`)
+  carry a uuid `request_id`; `hook_callback` and `mcp_message` add
+  `"flush": true`. A request still open when stdin closes fails
+  (`Tool permission request failed: AbortError: Stream closed`, probe6).<br>sxh: matching
+- Each turn of a stream-json input writes its own `system/init` as the
+  turn starts. A user message with a `uuid` gets `command_lifecycle`
+  messages `{command_uuid, state: queued|started|completed|cancelled,
+  uuid, session_id, written_at}`, and the turn's assistant and result
+  messages carry `user_message_uuid` and `user_message_uuids`. A message
+  sent during a turn is queued and runs after it. The init also carries
+  `user_message_uuids`; an SDK result carries `first_request_input_tokens`,
+  `first_request_cache_read_input_tokens` and `request_sent_wall_ms`; an
+  interrupted turn's result has `num_turns` one more, no
+  `api_error_status` and no timings.<br>sxh: matching
+
+### Requests from the host
+
+| Subtype | Fields | Response (probed) | sxh |
+|---|---|---|---|
+| `initialize` | `hooks {Event: [{matcher, hookCallbackIds, timeout?}]}`, `sdkMcpServers [name]`, `systemPrompt`, `appendSystemPrompt`, `jsonSchema`, `agents` | `{commands [{name, description, argumentHint, aliases?, builtin?, menuDescription?}], agents [{name, description, model?}], output_style, available_output_styles, user_output_styles_dir, models [{value, resolvedModel, displayName, description, supportsEffort, supportedEffortLevels, …}], account {tokenSource, apiKeySource, apiProvider}, pid, claude_code_version, current_permission_mode, hook_on_failure_supported, analytics_disabled, sandbox_enabled, fast_mode_state, fast_mode_disabled_reason, session_state, capabilities (its own list of 15), work_in_flight, remote_control_*}`. A second initialize answers again. With SDK MCP servers it answers once they connected (up to ~30 s) | done: the hooks become http hooks of the session's flag settings pointing at a local endpoint of `sxh -p`, the SDK servers http servers of the dynamic scope proxied to the host; the lists come from sxh's commands, agents, output styles and models. The commands are listed in the init's slash_commands order; `user_output_styles_dir`, `work_in_flight`, `feedback_mode` (`disabled`), the `remote_control_*` keys (`false`) and the top-level `pending_permission_requests`/`pending_user_dialog_requests` (`[]`) as Claude Code. Left: `hook_on_failure_supported`, `hooks_when_unanswered_kept`, `host_worded_asks`, `host_worded_ask_rules`, `other_hook_ask_outranks_host` (hook behaviours not built), `hostLineRunsOwn` on commands, the models' `supportsAutoMode`/`supportsFastMode`/`supportsThinkingOff` |
+| `interrupt` | `cancel_queued?` | `{still_queued: [uuid]}`; with cancel_queued `{still_queued: [], cancelled: [uuid]}`. The turn ends with `[Request interrupted by user]` and an `error_during_execution` result (`aborted_streaming`), its lifecycle `cancelled`; the queued messages run next | done |
+| `set_permission_mode` | `mode` | `{mode}` and a `system/status {status: null, permissionMode}`; leaving plan mode gives the next turn the `## Exited Plan Mode` reminder even when no turn ran in plan mode. Errors `Cannot set permission mode: must be one of acceptEdits, auto, bypassPermissions, default, dontAsk, plan` (`invalid_mode`), `Cannot set permission mode to bypassPermissions because the session was not launched with --dangerously-skip-permissions` (`bypass_not_launched`) | done |
+| `set_model` | `model` | `{model}`: the name as given, `default` (or none) the model it resolves to; an unknown name is accepted | done (sxh-daemon refuses a model no provider has) |
+| `set_max_thinking_tokens` | `max_thinking_tokens` | success, no response | done: 0 turns thinking off, any other value on |
+| `mcp_status` | — | `{mcpServers: [{name, status, serverInfo?, error?, config?, transport, scope, source, tools? [{name, annotations}]}]}`; an SDK server (transport and source `sdk`, scope `dynamic`, no config) only once the first turn started | done |
+| `mcp_message` | `server_name, message` | success, no response | done |
+| `mcp_reconnect`, `mcp_toggle`, `mcp_authenticate` | `serverName`, `enabled` | success; `Server not found: <name>` | done |
+| `mcp_set_servers` | `servers {name: config}` | `{added, removed, errors {name: text}}` after the added servers tried to connect | done |
+| `get_usage` | `skip_behaviors?` | `{session {total_cost_usd, total_api_duration_ms, total_duration_ms, total_lines_added, total_lines_removed, model_usage}, subscription_type, rate_limits_available, rate_limits, behaviors}` | done (API keys: no subscription or plan limits) |
+| `get_context_usage` | — | `{categories [{id, name, tokens, color, kind, isDeferred?}], totalTokens, maxTokens, rawMaxTokens, autocompactSource, percentage, gridRows, …}` | done in part: the categories, totals and percentage from session.context; left: colors and the grid of the /context picture |
+| `get_settings` | — | `{effective, sources [{source: flagSettings, settings}], served_settings_state, applied {model, effort, …}}` | done in part: flag settings, model, effort |
+| `apply_flag_settings` | `settings` | success, no response; get_settings then lists them under flagSettings | done |
+| `reload_plugins` | `refuse_if_busy?` | `{commands, agents, plugins, mcpServers, error_count}` | done |
+| `reload_skills` | — | `{skills [{name, description}]}` | done |
+| `stop_task` | `task_id` | `{}` (also for an unknown id); `stop_task: task_id must be a string` | done |
+| `get_task_output` | `task_id` | `get_task_output: no shell or Monitor task with that task_id in this session` | done |
+| `cancel_async_message` | `message_uuid` | `{cancelled: bool}` | done |
+| `rewind_files` | `user_message_id, dry_run?` | `{canRewind: false, error: "File rewinding is not enabled."}` without the SDK's file checkpointing | matching (sxh -p has no file checkpointing option) |
+| `rewind_conversation` | `target_message_uuid` (`replaces_restart?`) | `{rewound, prefillText, precedingAssistantUuid, error?, reason?}`; `target not found` / `target_not_found` | done (session.rewind of the message's turn); `replaces_restart` not honoured |
+| `generate_session_title` | `description` | `{title}` (null offline) | done (session.generate_name) |
+| `side_question` | `question` | `system/control_request_progress {request_id, status: started}`, then `{response, synthetic}` | done (session.side_query) |
+| `seed_read_state` | `path, mtime` | success, no response | done (no effect: sxh's read-before-edit check reads the file) |
+| `end_session` | — | success, then the process exits | done |
+| `remote_control` | `enabled` | success | done for `enabled: false`; sxh has no Remote Control |
+| `channel_enable` | `serverName` | `server <name> is not connected` | done |
+| `mcp_call` | `server, tool, arguments, check_permissions?` | `mcp_call: tool must be a string` | not done: an `@internal` call for a page a host renders (claude.ai apps) |
+| `elicitation` | — | unsupported (the CLI sends it to the host) | matching |
+
+### Requests from the CLI
+
+- `can_use_tool` (with `--permission-prompt-tool stdio`): `{tool_name,
+  display_name, input, description?, mcp_server? {name, source},
+  permission_suggestions [addRules {rules [{toolName, ruleContent?}],
+  behavior, destination} | addDirectories | setMode], blocked_path?,
+  tool_use_id}`; answer `{behavior: "allow", updatedInput,
+  updatedPermissions?}` or `{behavior: "deny", message, interrupt?}`. The
+  allowed call's tool_result_meta is `{accept, user_temporary}`.<br>sxh:
+  done (the daemon's approval is decided with the answer; updatedInput is
+  permission.approve updated_input, updatedPermissions a grant scope the
+  approval offers). Differences: the suggestions are sxh's grant options
+  (a local rule only in a trusted folder).
+- `hook_callback`: `{callback_id, input (the hook input), tool_use_id?}`;
+  the answer is the hook's JSON output.<br>sxh: done (as an http hook);
+  Claude Code asks after the assistant message is written, sxh may ask
+  before it reaches stdout.
+- `mcp_message`: `{server_name, message}` (JSON-RPC: initialize with
+  `capabilities: {}`, notifications/initialized, tools/list, tools/call);
+  answer `{mcp_response}`.<br>sxh: done; its clientInfo is sxh's.
+- `can_use_tool` for `AskUserQuestion` and `ExitPlanMode` (offered with
+  `--permission-prompt-tool stdio`): `{tool_name, display_name, input
+  ({questions [{question, header, options, multiSelect}]} or {plan,
+  planFilePath}), tool_use_id, requires_user_interaction: true}`, no
+  suggestions; allow with `updatedInput.answers {question: label}` answers
+  (tool result `Your questions have been answered: "<q>"="<a>". …`).<br>sxh:
+  done (the daemon's `permission_prompt_tool` `"stdio"` leaves the
+  interactions to sxh -p, which answers them with interaction.answer or
+  interaction.cancel).
+
+### The 30 capabilities of system/init
+
+| Capability | Promise | sxh |
+|---|---|---|
+| `interrupt_receipt_v1` | the interrupt response carries `still_queued` | listed |
+| `interrupt_cancel_queued_v1` | interrupt honours `cancel_queued` (`cancelled`) | listed |
+| `msg_lifecycle_v1` | `command_lifecycle` messages | listed |
+| `reload_plugins_refuse_if_busy_v1` | reload_plugins honours `refuse_if_busy` | listed |
+| `get_usage_detached_v1` | get_usage `skip_behaviors` does not hold later messages | listed (every request is answered on its own) |
+| `interrupt_send_now_v1`, `interrupt_requeue_taken_v1` | interrupt `send_now` / requeue of the message the turn took | not listed: not built |
+| `lifecycle_idle_v1`, `lifecycle_wakeup_source_v1` | lifecycle `idle` and the wakeup `source` | not listed: not built |
+| `request_marker_lists_v1`, `draft_activity_no_model_request_v1`, `withdrawn_files_note_v2`, `withdrawn_tools_v1`, `file_attachments_keep_existing_v1`, `comment_images_v1` | claude.ai and desktop host features | not applicable |
+| `ask_user_question_unanswered_v1` | AskUserQuestion answers may say `unanswered` | not listed |
+| `sdk_mcp_tools_list_changed`, `sdk_mcp_manifests` | SDK MCP list_changed and manifests | not listed |
+| `mcp_read_resource_v1`, `mcp_tool_ui_meta_v1`, `mcp_call_result_not_for_model_v1`, `mcp_call_soft_error_result_v1`, `mcp_call_check_permissions_v1` | mcp_call and MCP app pages | not applicable (mcp_call not served) |
+| `ui_surface_v1`, `ui_pane_widget_v1`, `voice_call_talk_line_v1`, `voice_call_talk_line_v1:next`, `ask_remote_control_permission_v1`, `rewind_replaces_restart_v1`, `rewind_replaces_restart_v2` | Remote Control surfaces, voice, rewind with restart | not applicable / not built |

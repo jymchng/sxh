@@ -161,8 +161,23 @@ func (s *Services) planModeNotice(ctx context.Context, info agent.TurnInfo, anno
 	planning := len(fields) == 3 && fields[0] == "plan"
 	path, exists := s.planFileOf(info.SessionID)
 	if mode != permissions.ModePlan {
-		if planning {
-			return permissions.PlanModeExit(path, exists), "exited", nil
+		// The exit text follows a turn in plan mode, or any change from
+		// plan mode since the last one (ConfigPlanExits; state
+		// "exited <count>").
+		exits := ""
+		if sess, err := s.SessionGet(ctx, info.SessionID); err == nil {
+			exits = sess.Config[permissions.ConfigPlanExits]
+		}
+		seen := ""
+		if len(fields) == 2 && fields[0] == "exited" {
+			seen = fields[1]
+		}
+		if planning || (exits != "" && exits != seen) {
+			state := "exited"
+			if exits != "" {
+				state += " " + exits
+			}
+			return permissions.PlanModeExit(path, exists), state, nil
 		}
 		return "", announced, nil
 	}
@@ -184,7 +199,7 @@ func (s *Services) planModeNotice(ctx context.Context, info agent.TurnInfo, anno
 	}
 	if !planning {
 		text := full()
-		if announced == "exited" && exists && !sub {
+		if len(fields) > 0 && fields[0] == "exited" && exists && !sub {
 			text = permissions.PlanModeReentry(path) + "\n\n" + text
 		}
 		return text, "plan 1 " + info.TurnID, nil
@@ -295,8 +310,10 @@ func (s *Services) SetPermissionModeTx(ctx context.Context, tx *sqlite.Tx, sessi
 	if sess.Config == nil {
 		sess.Config = map[string]string{}
 	}
+	prev := sess.Config[ConfigPermissionMode]
 	sess.Config[ConfigPermissionMode] = mode
 	changed := map[string]any{ConfigPermissionMode: mode}
+	permissions.NotePlanExit(sess.Config, prev, parsed, changed)
 	// Bypass makes plan mode run without prompts from here on; plan mode
 	// the model entered keeps its prompts (permissions.ModeSideEffects).
 	permissions.ModeSideEffects(sess.Config, parsed, by, changed)

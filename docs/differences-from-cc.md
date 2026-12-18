@@ -1246,11 +1246,18 @@ idle notices. Parity harness entry `b-w20-worktree-sendmessage`.
 Observed in two runs of the owner's signed-in Claude Code 2.1.351
 (docs/cc-parity/captures/cc-2.1.351/races).
 
-- **capabilities is empty.** Claude Code 2.1.351 lists the same 30
+- **capabilities lists 5 of 30.** Claude Code 2.1.351 lists the same 30
   capabilities signed in and offline; each names a behaviour of its SDK
-  control protocol (`control_request` on stream-json input). `sxh -p`
-  reads stream-json user messages but answers no control request, so it
-  claims none (harness entry `b-sdk-capabilities`).
+  control protocol (`control_request` on stream-json input). Since
+  2026-12-18 `sxh -p` answers that protocol
+  ([protocol/sdk-control.md](protocol/sdk-control.md)) and lists the
+  capabilities it honours: `interrupt_receipt_v1`,
+  `interrupt_cancel_queued_v1`, `msg_lifecycle_v1`,
+  `reload_plugins_refuse_if_busy_v1` and `get_usage_detached_v1` (the last
+  two also in the `initialize` answer). The rest name claude.ai host
+  features sxh does not have or behaviours not built; the table in
+  docs/cc-parity/knowledge/15-headless-and-sdk.md gives each (harness
+  entry `b-sdk-capabilities`).
 - **Built-in plugins.** Signed in, Claude Code lists `cc-plugin-agents-md`,
   `cc-plugin-telemetry`, `cc-plugin-privacy`,
   `cc-plugin-plugin-authoring`, `cc-plugin-flag-gate`, `cc-plugin-flag`,

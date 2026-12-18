@@ -1,0 +1,23 @@
+[
+ {"send": {"type":"control_request","request_id":"r1","request":{"subtype":"initialize"}}},
+ {"wait": "control_response", "timeout": 30},
+ {"send": {"type":"control_request","request_id":"r2","request":{"subtype":"set_permission_mode","mode":"acceptEdits"}}},
+ {"wait": "r2"},
+ {"send": {"type":"control_request","request_id":"r3","request":{"subtype":"set_model","model":"claude-sonnet-4-5"}}},
+ {"wait": "r3"},
+ {"send": {"type":"control_request","request_id":"r4","request":{"subtype":"mcp_status"}}},
+ {"wait": "r4"},
+ {"send": {"type":"control_request","request_id":"r5","request":{"subtype":"get_context_usage"}}},
+ {"wait": "r5"},
+ {"send": {"type":"control_request","request_id":"r6","request":{"subtype":"get_settings"}}},
+ {"wait": "r6"},
+ {"send": {"type":"control_request","request_id":"r7","request":{"subtype":"bogus_subtype"}}},
+ {"wait": "r7"},
+ {"send": {"type":"control_request","request_id":"r8","request":{"subtype":"interrupt"}}},
+ {"wait": "r8"},
+ {"send": {"type":"control_request","request_id":"r9","request":{"subtype":"set_max_thinking_tokens","max_thinking_tokens":1000}}},
+ {"wait": "r9"},
+ {"send": {"type":"control_request","request_id":"r10","request":{"subtype":"get_usage"}}},
+ {"wait": "r10"},
+ {"close": true}
+]
