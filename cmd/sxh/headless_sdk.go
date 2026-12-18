@@ -137,7 +137,10 @@ type sdkCtl struct {
 	lastSeq int64
 	ours    map[string]bool // turns this run submitted
 	history []sdkTurnLines  // the run's turns in order, with their lines
-	adopted map[string]bool // turns the daemon started that the run followed
+	// lastUsage is the usage of the last result (get_context_usage's
+	// apiUsage: input, output, cache creation and cache read tokens).
+	lastUsage map[string]any
+	adopted   map[string]bool // turns the daemon started that the run followed
 	// flags are the flag settings the host gave (--settings and
 	// apply_flag_settings), which get_settings reports: sxh's own
 	// launch flags also become flag settings, Claude Code's do not.
@@ -357,6 +360,17 @@ type sdkTurnLines struct {
 	adopted   bool     // a scheduled fire: no user message line
 	lines     []string // the assistant and user lines after it, in order
 	assistant []bool   // whether lines[i] is an assistant message
+}
+
+// noteUsage keeps the four token counts of a result's usage.
+func (c *sdkCtl) noteUsage(u map[string]any) {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	c.lastUsage = map[string]any{"input_tokens": u["input_tokens"], "output_tokens": u["output_tokens"],
+		"cache_creation_input_tokens": u["cache_creation_input_tokens"], "cache_read_input_tokens": u["cache_read_input_tokens"]}
+	c.mu.Unlock()
 }
 
 // noteLine records a main-thread message line of the running turn.
@@ -880,11 +894,21 @@ func (c *sdkCtl) getUsage(ctx context.Context, id string) {
 
 func (c *sdkCtl) getContextUsage(ctx context.Context, id string) {
 	var res usageview.Context
-	if err := c.link.Call(ctx, "session.context", map[string]any{"session_id": c.sid}, &res); err != nil {
-		c.fail(id, err.Error(), "")
-		return
+	// Counted as Claude Code counts /context (count_tokens per part,
+	// feature context_count_tokens), else estimated.
+	if err := c.link.Call(ctx, "session.context", map[string]any{"session_id": c.sid, "count": true}, &res); err != nil {
+		if err := c.link.Call(ctx, "session.context", map[string]any{"session_id": c.sid}, &res); err != nil {
+			c.fail(id, err.Error(), "")
+			return
+		}
 	}
-	c.success(id, ccContextUsage(res))
+	out := ccContextUsage(res)
+	c.mu.Lock()
+	if c.lastUsage != nil {
+		out["apiUsage"] = c.lastUsage
+	}
+	c.mu.Unlock()
+	c.success(id, out)
 }
 
 // ccCategory is a /context category's id and Claude Code 2.1.351
@@ -945,14 +969,27 @@ func ccContextUsage(res usageview.Context) map[string]any {
 	skills := []any{}
 	var skillTokens int64
 	for _, sk := range res.Skills {
-		skills = append(skills, map[string]any{"name": sk.Name, "source": sk.Source, "tokens": sk.Tokens})
+		src := sk.Source
+		if src == "bundled" {
+			src = "built-in" // Claude Code's name of its bundled skills
+		}
+		skills = append(skills, map[string]any{"name": sk.Name, "source": src, "tokens": sk.Tokens})
 		skillTokens += sk.Tokens
 	}
-	out := map[string]any{"categories": list, "totalTokens": used, "maxTokens": win, "rawMaxTokens": res.ContextWindow,
-		"autocompactSource": "auto", "percentage": pct, "gridRows": ccGridRows(cats, win), "model": res.Model,
+	// The report window: Claude Code's 400k auto window of a
+	// million-token model is its "experiment" source (autoWindow).
+	source := "auto"
+	if a := res.AutoCompactAutoWindow; a > 0 && a < res.ContextWindow && win == a {
+		source = "experiment"
+	}
+	out := map[string]any{"categories": list, "totalTokens": used, "maxTokens": win, "rawMaxTokens": win,
+		"autocompactSource": source, "percentage": pct, "gridRows": ccGridRows(cats, win), "model": res.Model,
 		"memoryFiles": []any{}, "mcpTools": mcpTools, "mcpInstructions": []any{}, "agents": agents,
 		"skills":               map[string]any{"totalSkills": len(skills), "includedSkills": len(skills), "tokens": skillTokens, "skillFrontmatter": skills},
 		"isAutoCompactEnabled": res.AutoCompact, "apiUsage": nil}
+	if source == "experiment" {
+		out["autoWindow"] = win
+	}
 	if res.ToolSearch {
 		out["toolSearch"] = map[string]any{"enabled": true, "mode": "tst", "reason": "tst_enabled"}
 	}
@@ -1091,8 +1128,9 @@ func (c *sdkCtl) getSettings(ctx context.Context, id string) {
 			Effort string `json:"effort"`
 		} `json:"session"`
 		Models []struct {
-			Model        string   `json:"model"`
-			EffortLevels []string `json:"effort_levels"`
+			Model         string   `json:"model"`
+			EffortLevels  []string `json:"effort_levels"`
+			DefaultEffort string   `json:"default_effort"`
 		} `json:"models"`
 	}
 	var effort any
@@ -1106,14 +1144,21 @@ func (c *sdkCtl) getSettings(ctx context.Context, id string) {
 		// the model has the xhigh effort level (as the TUI's effort
 		// picker decides its Ultracode row).
 		for _, m := range ml.Models {
-			if m.Model == model && slices.Contains(m.EffortLevels, "xhigh") {
+			if m.Model != model {
+				continue
+			}
+			if effort == nil && m.DefaultEffort != "" {
+				effort = m.DefaultEffort // the level the model reasons at
+			}
+			if slices.Contains(m.EffortLevels, "xhigh") {
 				ultra = c.caps.Gate("ultracode_toggle") && c.caps.Gate("workflows")
 			}
 		}
 	}
 	c.success(id, map[string]any{"effective": effective, "sources": sources, "served_settings_state": "ineligible",
 		"applied": map[string]any{"model": model, "effort": effort, "advisor": nil,
-			"ultracode": false, "ultracodeRequested": false, "ultracodeAvailable": ultra, "ultrathinkAvailable": false,
+			"ultracode": ultra && info.Config["ultracode"] == "true", "ultracodeRequested": info.Config["ultracode"] == "true",
+			"ultracodeAvailable": ultra, "ultrathinkAvailable": false,
 			"outsideFileToolReadsBlocked": false, "outsideFileToolWritesBlocked": false,
 			"outsideBlocksCountLaunchFoldersOnly": false, "launchEnvLeftOwnFilesInPlace": false,
 			"apiProvider": "firstParty"}})
@@ -1686,7 +1731,7 @@ func (c *sdkCtl) stopProcessesOf(ctx context.Context, removed []sdkTurnLines) {
 	}
 	for _, p := range list.Processes {
 		if turns[p.TurnID] {
-			_ = c.link.Call(ctx, "process.stop", map[string]any{"process_id": p.ID}, nil)
+			_ = c.link.Call(ctx, "process.stop", map[string]any{"process_id": p.ID, "notice": false}, nil)
 		}
 	}
 }

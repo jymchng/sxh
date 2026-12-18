@@ -834,8 +834,7 @@
         {
           "close": true
         }
-      ],
-      "description": "A message sent while a tool runs, with requeue_if_interrupted_within_ms, is folded into the running turn after the tool result (lifecycle started, status requesting both uuids); an interrupt then puts it back (put_back) and it runs as its own turn."
+      ]
     },
     {
       "name": "idle",
@@ -1420,7 +1419,6 @@
     },
     {
       "name": "context",
-      "description": "get_context_usage (categories with colors, gridRows) and get_settings (sources, applied) after one turn, with flag settings.",
       "sdk": [
         {
           "send": {
