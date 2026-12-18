@@ -102,15 +102,14 @@ func init() {
 		hubUI(m)
 		foot(m).showUntil = m.now.Add(agentsHintFor)
 		if m.o.Hub {
-			m.openHub(true)
+			return m.openHub(true)
 		}
 		return nil
 	})
 	commands.Register(&commands.Command{
 		Name: "hub", Description: "Open the agent hub (all sessions)",
 		Run: func(h commands.Host, args string) tea.Cmd {
-			h.(host).m.openHub(false)
-			return nil
+			return h.(host).m.openHub(false)
 		},
 	})
 	RegisterDeadlineHook(func(m *Model) time.Time {
@@ -187,14 +186,15 @@ func (m *Model) hub() *hub.Hub {
 }
 
 // openHub pushes the hub screen (root: it is the first screen and Esc
-// quits).
-func (m *Model) openHub(root bool) {
+// quits). Its command marks the session it was opened from a background
+// one (moveToBackground).
+func (m *Model) openHub(root bool) tea.Cmd {
 	if m.hub() != nil {
-		return
+		return nil
 	}
 	if why := m.agentViewOff(); why != "" {
 		m.toasts.Show("Agent view "+why, m.now, 6*time.Second)
-		return
+		return nil
 	}
 	m.unfocusFooter()
 	hubUI(m).held = true
@@ -233,6 +233,29 @@ func (m *Model) openHub(root bool) {
 	h := hub.New(o)
 	m.dlg.Push(h)
 	hubUI(m).pollAt = time.Time{}
+	if o.Moved {
+		return m.moveToBackground()
+	}
+	return nil
+}
+
+// moveToBackground marks the session the agents view was opened from a
+// background session, as Claude Code 2.1.351 makes the REPL it leaves a
+// background job ("Your session moved to the background"): its turns
+// are classified at their end (the job state its row follows), and with
+// bg_isolation "none" it keeps editing the checkout it was in (Claude
+// Code's `bgIsolation: "none"` for a session from the REPL). A session
+// without a conversation is left alone (Claude Code ends it).
+func (m *Model) moveToBackground() tea.Cmd {
+	sid := m.sid()
+	if sid == "" || !m.bgIsolates() || !m.gate("session_bg_isolation") || !bgSeed(m.s, "") || m.s.Config("background") == "true" {
+		return nil
+	}
+	link, ctx := m.o.Link, m.ctx
+	return func() tea.Msg {
+		_, _ = link.Configure(ctx, sid, map[string]any{"background": "true", "bg_isolation": "none"})
+		return nil
+	}
 }
 
 // pollHub reads the overview (or the session list fallback).

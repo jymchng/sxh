@@ -357,6 +357,39 @@ func TestTUI5HubSharedDispatchIsBackground(t *testing.T) {
 	}
 }
 
+// hubfollow: the session the agents view is opened from becomes a
+// background session, as Claude Code 2.1.351 makes the REPL it leaves a
+// background job with bgIsolation "none" (its turns are classified at
+// their end); a session without a conversation is left alone.
+func TestTUI5HubMovesTheOriginSessionToTheBackground(t *testing.T) {
+	for _, withTalk := range []bool{true, false} {
+		f := hubFixture(t)
+		f.m.o.Caps.Features["session_background"] = true
+		f.m.o.Caps.Features["session_bg_isolation"] = true
+		f.m.o.Caps.Methods["session.configure"] = true
+		f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+		if withTalk {
+			announcedUser(f, "turn-1", "hello")
+		}
+		if cmd := f.m.openHub(false); cmd != nil {
+			cmd()
+		}
+		cfg := f.link.CallsTo("session.configure")
+		if !withTalk {
+			if len(cfg) != 0 {
+				t.Fatalf("an empty session was configured: %+v", cfg)
+			}
+			continue
+		}
+		if len(cfg) != 1 {
+			t.Fatalf("configure %+v", cfg)
+		}
+		if ch, _ := cfg[0].Args[1].(map[string]any); ch["background"] != "true" || ch["bg_isolation"] != "none" {
+			t.Fatalf("configure changes %+v", ch)
+		}
+	}
+}
+
 func TestTUI5HubAtCompletion(t *testing.T) {
 	f := hubFixture(t)
 	entries := hubEntries()

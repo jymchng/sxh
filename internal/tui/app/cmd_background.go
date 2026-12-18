@@ -114,6 +114,8 @@ func (m *Model) backgrounded(prompt string) tea.Cmd {
 		return quit
 	}
 	rec := m.record("background", prompt, "", recUser, nil)
-	m.openHub(false)
+	// /background marked the session itself (the worktree.bgIsolation
+	// guard applies to it, as to `sxh --bg`).
+	_ = m.openHub(false)
 	return rec
 }

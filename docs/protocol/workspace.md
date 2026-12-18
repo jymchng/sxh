@@ -427,7 +427,11 @@ source folder's):
   and its subagents: an agents view marks every model session it
   dispatches background (Claude Code's agents view dispatches background
   jobs only), and one it starts in the shared workspace (`/isolate
-  shared`) also gets `bg_isolation: "none"`.
+  shared`) also gets `bg_isolation: "none"`. The session an agents view
+  is opened from (with a conversation) is marked `background: "true"`
+  and `bg_isolation: "none"` too, as Claude Code 2.1.351 makes the REPL
+  it leaves a background job with `bgIsolation: "none"`: its later turns
+  are classified at their end (`session.job_state`).
 - `worktree.location` is read only by Claude Code Desktop for SSH sessions;
   the CLI does not read it, and neither does sxh.
 
