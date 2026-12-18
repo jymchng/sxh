@@ -12,7 +12,7 @@ import (
 	"github.com/sxh-io/sxh/internal/workspace"
 )
 
-func registerVcs(*application.Services) {
+func registerVcs() {
 	application.ModsGitDiff = modsGitDiff
 	application.ModsGitStatus = modsGitStatus
 	application.ModsWorktreeHook = func(ctx context.Context, sessionID, _ string, inner workspace.WorktreeHook) workspace.WorktreeHook {

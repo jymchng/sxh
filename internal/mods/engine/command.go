@@ -42,9 +42,10 @@ func init() {
 	host.RegisterEvent(d)
 }
 
-// extModule is the extensions module, which lists and renders commands.
-func extModule() *extmodule.Module {
-	s := app.Load()
+// extModule is the extensions module of the session's daemon, which
+// lists and renders commands.
+func extModule(ctx context.Context, sessionID string) *extmodule.Module {
+	s := servicesFor(ctx, sessionID)
 	if s == nil {
 		return nil
 	}
@@ -55,7 +56,7 @@ func extModule() *extmodule.Module {
 func (g *engine) Commands(ctx context.Context, sessionID string) ([]host.Value, error) {
 	f := extensions.SessionCommands
 	if f == nil {
-		m := extModule()
+		m := extModule(ctx, sessionID)
 		if m == nil {
 			return nil, nil
 		}
@@ -120,7 +121,7 @@ func (g *engine) RunCommand(ctx context.Context, sessionID string, e host.Value)
 		}
 		return v, nil
 	}
-	m := extModule()
+	m := extModule(ctx, sessionID)
 	if m == nil {
 		return nil, fmt.Errorf("no command is named /%s in this session", name)
 	}
@@ -135,7 +136,11 @@ func (g *engine) RunCommand(ctx context.Context, sessionID string, e host.Value)
 	if args != "" {
 		line += " " + args
 	}
-	if _, err := g.s.TurnSubmitWith(ctx, application.SubmitOptions{SessionID: sessionID, Input: line, Queue: true, Source: "system",
+	s, err := g.services(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := s.TurnSubmitWith(ctx, application.SubmitOptions{SessionID: sessionID, Input: line, Queue: true, Source: "system",
 		Command: &application.CommandInvocation{Name: name, Args: args, Prompt: r.Prompt, AllowedTools: r.AllowedTools, Notice: r.Notice}}); err != nil {
 		return nil, err
 	}
@@ -269,7 +274,7 @@ func modsCommandRun(ctx context.Context, sessionID, name, args string, core func
 	if writer != "" && text != "" {
 		text = writer + ": " + text
 	}
-	if s := app.Load(); s != nil {
+	if s := servicesFor(ctx, sessionID); s != nil {
 		opts := application.LocalCommandOptions{SessionID: sessionID, Command: name, Args: args, Meta: notes}
 		if text != "" {
 			opts.Stdout = &text

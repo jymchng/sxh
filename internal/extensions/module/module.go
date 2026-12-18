@@ -78,6 +78,9 @@ type Module struct {
 	// looks are the forked /code-review runs that take a second look
 	// (review_look.go).
 	looks reviewLooks
+	// removeNotifier takes the module's Notification-hooks notifier off
+	// the mods' list when the daemon closes.
+	removeNotifier func()
 	// checkedSkills keeps the version of the MCP skill each Skill
 	// call's permission check saw (mcp_skill_version.go).
 	checkedSkills checkedSkills
@@ -290,7 +293,7 @@ func (m *Module) Init(s *application.Services) error {
 		return ""
 	}
 	m.wireRunner(s)
-	hooks.AddNotifier(m.notifyFromPlugin) // mods: $.ui.notify runs the Notification hooks
+	m.removeNotifier = hooks.AddNotifier(m.notifyFromPlugin) // mods: $.ui.notify runs the Notification hooks
 	if m.PolicyFile == "" {
 		if managed := settings.ResolvePaths().Managed; managed != "" {
 			m.PolicyFile = filepath.Join(filepath.Dir(managed), plugins.PolicyFileName)
@@ -485,6 +488,9 @@ func (m *Module) Close(context.Context) error {
 	m.mu.Lock()
 	m.closed = true
 	m.mu.Unlock()
+	if m.removeNotifier != nil {
+		m.removeNotifier()
+	}
 	m.closeSkillWatch()
 	m.stopAllTasks()
 	if m.stopWatch != nil {

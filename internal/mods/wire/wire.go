@@ -8,6 +8,7 @@ import (
 	"context"
 
 	"github.com/sxh-io/sxh/internal/application"
+	"github.com/sxh-io/sxh/internal/domain/attachment"
 	"github.com/sxh-io/sxh/internal/history"
 	"github.com/sxh-io/sxh/internal/mods/host"
 	"github.com/sxh-io/sxh/internal/mods/nouns"
@@ -17,7 +18,9 @@ import (
 func init() {
 	application.RegisterModsUI(func(id string, s *application.Services, debugf, errorf func(string)) application.ModsUI {
 		nouns.Bind(id, backend{s})
-		return ui{render.NewSession(id, s.Events(), debugf, errorf), id}
+		rs := render.NewSession(id, s.Events(), debugf, errorf)
+		rs.SetAttached(func(ctx context.Context, sessionID string) bool { return controllerAttached(ctx, s, sessionID) })
+		return ui{rs, id}
 	})
 }
 
@@ -46,4 +49,19 @@ func (b backend) ModsCompact(ctx context.Context, sessionID, instructions string
 	}
 	_, err := m.Compact(ctx, history.CompactOptions{SessionID: sessionID, Instructions: instructions})
 	return err
+}
+
+// controllerAttached reports whether a controller client is attached to
+// the session now, asked of the session's own daemon.
+func controllerAttached(ctx context.Context, s *application.Services, sessionID string) bool {
+	list, err := s.SessionAttachments(ctx, sessionID)
+	if err != nil {
+		return false
+	}
+	for _, a := range list {
+		if a.DetachedAt == nil && a.Role == attachment.Controller {
+			return true
+		}
+	}
+	return false
 }

@@ -61,21 +61,6 @@ func decodeValue(raw json.RawMessage) host.Value {
 
 func modsRoutes(s *Server) []RouteSpec {
 	ctl := attachment.Controller
-	if s.App() != nil {
-		app := s.App()
-		render.Attached = func(ctx context.Context, sessionID string) bool {
-			list, err := app.SessionAttachments(ctx, sessionID)
-			if err != nil {
-				return false
-			}
-			for _, a := range list {
-				if a.DetachedAt == nil && a.Role == attachment.Controller {
-					return true
-				}
-			}
-			return false
-		}
-	}
 	emptyList := func(id string) *dto.ModsList {
 		return &dto.ModsList{SessionID: id, Mods: []dto.ModInfo{}, Sites: []dto.ModSite{}, Keys: []dto.ModKey{},
 			PromptEvents: []string{}, Statuses: []dto.ModStatus{}, Panes: []dto.ModPane{}, Placed: []dto.ModPlaced{}, Bar: []dto.ModToast{}}

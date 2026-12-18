@@ -19,7 +19,6 @@ import (
 	"fmt"
 	"strings"
 	"sync"
-	"sync/atomic"
 
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/extensions"
@@ -100,16 +99,33 @@ func validateDecision(r host.Value) error {
 
 // --- the daemon module ------------------------------------------------------
 
-type module struct{}
+// module is the engine's daemon module. Its Init registers the
+// daemon's services (daemons.go) and, once per process, the seams the
+// other packages call (the same functions for every daemon: each finds
+// its session's daemon).
+type module struct{ s *application.Services }
 
-var app atomic.Pointer[application.Services]
+var seamsOnce sync.Once
 
 func (*module) Name() string                  { return "mods-engine" }
 func (*module) Recover(context.Context) error { return nil }
-func (*module) Close(context.Context) error   { nouns.BindEngine(nil); return nil }
-func (*module) Init(s *application.Services) error {
-	app.Store(s)
-	nouns.BindEngine(&engine{s: s})
+func (m *module) Close(context.Context) error {
+	if m.s != nil {
+		removeDaemon(m.s)
+	}
+	return nil
+}
+func (m *module) Init(s *application.Services) error {
+	m.s = s
+	addDaemon(s)
+	seamsOnce.Do(setSeams)
+	s.AddHooks(&agent.Hooks{ToolFilters: []agent.ToolFilter{toolFilter}})
+	s.RegisterToolProvider(modToolProvider)
+	return nil
+}
+
+// setSeams sets the package seams the engine serves, once per process.
+func setSeams() {
 	tools.ModsCall = modsCall
 	tools.ModsCheck = modsCheck
 	tools.ModsRun = modsRun
@@ -122,11 +138,8 @@ func (*module) Init(s *application.Services) error {
 	extensions.ModsCommandRunHooked = commandRunHooked
 	extensions.ModsSkillPrompt = modsSkillPrompt
 	extensions.ModsMCPServers = modsMCPServers
-	s.AddHooks(&agent.Hooks{ToolFilters: []agent.ToolFilter{toolFilter}})
-	s.RegisterToolProvider(modToolProvider)
-	registerJudge(s)
-	registerVcs(s)
-	return nil
+	registerJudge()
+	registerVcs()
 }
 
 // --- which host hears a session ----------------------------------------------
@@ -148,7 +161,7 @@ func hostFor(ctx context.Context, sessionID string) (*host.Host, string) {
 		}
 		return nil, ""
 	}
-	s := app.Load()
+	s := servicesFor(ctx, sessionID)
 	if s == nil {
 		return nil, ""
 	}
@@ -440,7 +453,7 @@ func readOnly(effects []tools.Effect) bool {
 
 // peek is the session's own declarative verdict, nobody asked.
 func peek(ctx context.Context, req tools.CheckRequest) *jsrt.Object {
-	s := app.Load()
+	s := servicesFor(ctx, req.SessionID)
 	if s == nil || s.Perms() == nil {
 		return jsrt.NewObject("decision", "ask")
 	}
@@ -809,12 +822,25 @@ func modsDeferral(sessionID, tool string) (bool, bool) {
 
 // --- the engine side of the nouns -------------------------------------------------------
 
-// engine implements nouns.Engine over the daemon's services.
-type engine struct{ s *application.Services }
+// engine implements nouns.Engine over the services of the daemon that
+// owns each call's session.
+type engine struct{}
+
+// services is the services of the daemon that owns a session.
+func (*engine) services(ctx context.Context, sessionID string) (*application.Services, error) {
+	if s := servicesFor(ctx, sessionID); s != nil {
+		return s, nil
+	}
+	return nil, fmt.Errorf("no daemon has session %s", sessionID)
+}
 
 func (g *engine) ToolList(ctx context.Context, sessionID string) ([]host.Value, error) {
 	h, _ := hostFor(ctx, sessionID)
-	defs := g.s.SessionToolsDefinitions(context.WithValue(ctx, listingKey{}, true), sessionID)
+	s, err := g.services(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	defs := s.SessionToolsDefinitions(context.WithValue(ctx, listingKey{}, true), sessionID)
 	have := map[string]bool{}
 	var out []host.Value
 	for _, d := range defs {
@@ -833,7 +859,11 @@ func (g *engine) ToolList(ctx context.Context, sessionID string) ([]host.Value, 
 func (g *engine) CallTool(ctx context.Context, sessionID string, e host.Value) (host.Value, error) {
 	tool := jsrt.StringField(e, "tool")
 	ctx = tools.WithHookDecision(ctx, &tools.HookDecision{Decision: "allow", Reason: "a plugin's own $.tool.call", Hook: "$.tool.call", Source: "plugin"})
-	res, err := g.s.RunSessionTool(ctx, sessionID, "", jsrt.StringField(e, "tool_use_id"), "plugin", tool, argsOf(e))
+	s, err := g.services(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	res, err := s.RunSessionTool(ctx, sessionID, "", jsrt.StringField(e, "tool_use_id"), "plugin", tool, argsOf(e))
 	if err != nil {
 		return nil, err
 	}
@@ -849,7 +879,11 @@ func (g *engine) CheckTool(ctx context.Context, sessionID string, e host.Value) 
 }
 
 func (g *engine) SettingsLayers(ctx context.Context, sessionID string) ([]host.Value, error) {
-	snap, err := g.s.SettingsForSession(ctx, sessionID)
+	s, err := g.services(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	snap, err := s.SettingsForSession(ctx, sessionID)
 	if err != nil {
 		return nil, err
 	}
@@ -931,7 +965,7 @@ func layersOf(files []settings.FileInfo) []host.Value {
 // registerJudge raises tool.judge where sxh's auto mode classifier runs
 // (§6.1 decision 7): core is the classifier's review; a hook may allow,
 // deny or ask in its place.
-func registerJudge(*application.Services) {
+func registerJudge() {
 	permissions.ModsJudge = func(ctx context.Context, req permissions.ClassifyRequest, classify permissions.ClassifyFunc) (permissions.ClassifyResult, error) {
 		h, agentID := hooked(ctx, req.Check.SessionID, "tool.judge")
 		if h == nil {
