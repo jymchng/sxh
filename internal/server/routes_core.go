@@ -497,6 +497,11 @@ func coreRoutes(s *Server) []RouteSpec {
 				// RestorePrompt: the client puts the prompt back into
 				// its input (feature cancel_drops_prompt).
 				RestorePrompt bool `json:"restore_prompt"`
+				// Stop: the user stopped the session from an agents view
+				// (Claude Code's Ctrl+X on a working row): it reads
+				// "stopped" afterwards, where a plain cancel (Esc) leaves
+				// it in the state it had (feature overview_working).
+				Stop bool `json:"stop"`
 			}
 			if err := json.Unmarshal(params, &p); err != nil {
 				return nil, jsonrpc.InvalidParams(err.Error())
@@ -507,6 +512,11 @@ func coreRoutes(s *Server) []RouteSpec {
 					return nil, rerr
 				}
 				p.SessionID = sid
+			}
+			if p.Stop {
+				if err := app.MarkTurnStopped(ctx, p.SessionID, p.TurnID); err != nil {
+					return nil, appErr(err)
+				}
 			}
 			// A client's cancel is the user's interrupt: the session's
 			// pending wake-ups are cancelled with the turn.

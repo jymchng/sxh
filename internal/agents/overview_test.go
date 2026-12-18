@@ -35,7 +35,7 @@ func TestBuildOverviewAggregatesTrees(t *testing.T) {
 		t.Fatalf("root %+v", r)
 	}
 	if k := by["kid1"]; k.Status != OverviewNeedsInput || !k.NeedsInput || k.RootSessionID != "root" || k.Depth != 1 ||
-		k.Activity != "waiting for approval: Bash" {
+		k.Activity != "approve Bash" {
 		t.Fatalf("kid1 %+v", k)
 	}
 	if g := by["grand"]; g.Depth != 2 || g.RootSessionID != "root" || g.Status != OverviewFailed {

@@ -155,6 +155,24 @@ type OverviewEntry struct {
 	// given.
 	StartError  string `json:"start_error,omitempty"`
 	StartPrompt string `json:"start_prompt,omitempty"`
+	// Job is the session's job state once its latest turn ended; Busy:
+	// its background agents or teammates are at work; BackgroundShells
+	// counts its running background shells and monitors (feature
+	// overview_working, with Status "working").
+	Job              *OverviewJobState `json:"job_state,omitempty"`
+	Busy             bool              `json:"busy,omitempty"`
+	BackgroundShells int               `json:"background_shells,omitempty"`
+}
+
+// OverviewJobState is a session's job state in session.overview (Claude
+// Code's state.json): State is working, blocked, done, failed or
+// stopped; Tempo active, idle or blocked.
+type OverviewJobState struct {
+	State  string `json:"state"`
+	Tempo  string `json:"tempo"`
+	Needs  string `json:"needs,omitempty"`
+	Detail string `json:"detail,omitempty"`
+	Result string `json:"result,omitempty"`
 }
 
 // OverviewShell is a session's shell job in session.overview: State is

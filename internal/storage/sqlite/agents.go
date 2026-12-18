@@ -282,7 +282,7 @@ func (AgentRepo) UsageByTurnTx(ctx context.Context, r Runner, sessionID, turnID 
 func (AgentRepo) LastEventTimesTx(ctx context.Context, r Runner) (map[string]time.Time, error) {
 	rows, err := r.QueryContext(ctx, `SELECT e.session_id, e.occurred_at FROM events e
 		JOIN (SELECT session_id, MAX(sequence) AS s FROM events
-		      WHERE type NOT IN ('session.stalled','session.unstalled') GROUP BY session_id) m
+		      WHERE type NOT IN ('session.stalled','session.unstalled','session.job_state') GROUP BY session_id) m
 		  ON m.session_id = e.session_id AND m.s = e.sequence`)
 	if err != nil {
 		return nil, fmt.Errorf("sqlite: last events: %w", err)
@@ -416,7 +416,7 @@ func (AgentRepo) LatestTurnsTx(ctx context.Context, r Runner) (map[string]TurnBr
 func (AgentRepo) LastEventTimeTx(ctx context.Context, r Runner, sessionID string) (time.Time, bool, error) {
 	var at int64
 	err := r.QueryRowContext(ctx, `SELECT occurred_at FROM events WHERE session_id=?
-		AND type NOT IN ('session.stalled','session.unstalled') ORDER BY sequence DESC LIMIT 1`, sessionID).Scan(&at)
+		AND type NOT IN ('session.stalled','session.unstalled','session.job_state') ORDER BY sequence DESC LIMIT 1`, sessionID).Scan(&at)
 	if errors.Is(err, sql.ErrNoRows) {
 		return time.Time{}, false, nil
 	}

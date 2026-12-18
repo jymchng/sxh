@@ -1,0 +1,36 @@
+{
+  "state": "working",
+  "detail": "OK.",
+  "tempo": "idle",
+  "inFlight": {
+    "tasks": 0,
+    "queued": 0,
+    "kinds": [],
+    "drainableMonitors": 0
+  },
+  "tokens": 10,
+  "output": null,
+  "children": null,
+  "linkScanOffset": 1044,
+  "linkScanPath": "/home/sxh-user1/hs/cc/home/.claude/projects/-home-sxh-user1-hs-cc-ws/87396436-e8a9-4a85-bf40-8bfc77b8897c.jsonl",
+  "template": "claude",
+  "respawnFlags": [
+    "--agent",
+    "claude"
+  ],
+  "intent": "zz unusable stuff",
+  "sessionId": "87396436-e8a9-4a85-bf40-8bfc77b8897c",
+  "resumeSessionId": "87396436-e8a9-4a85-bf40-8bfc77b8897c",
+  "daemonShort": "87396436",
+  "cliVersion": "2.1.351",
+  "cwd": "/home/sxh-user1/hs/cc/ws",
+  "originCwd": "/home/sxh-user1/hs/cc/ws",
+  "providerEnv": {
+    "CLAUDE_CONFIG_DIR": "/home/sxh-user1/hs/cc/home/.claude",
+    "CLAUDE_BG_SESSION_CREDENTIAL": "none"
+  },
+  "backend": "daemon",
+  "createdAt": "2026-12-18T11:22:59.409Z",
+  "updatedAt": "2026-12-18T11:23:00.191Z",
+  "firstTerminalAt": null
+}

@@ -599,3 +599,20 @@ func TestHubRoundTripKeepsCaretPastesAndScroll(t *testing.T) {
 		t.Fatal("the transcript (scroll, expansions) was rebuilt instead of restored")
 	}
 }
+
+// HUB-26 (hubstate): on a daemon with overview_working, Ctrl+X on a
+// working row sends turn.cancel {stop}, so the row reads stopped, where
+// Esc in a conversation leaves the session as it was (Claude Code
+// 2.1.351).
+func TestHubStopMarksTheTurnStopped(t *testing.T) {
+	f := hubFixture(t)
+	f.m.o.Caps.Features["overview_working"] = true
+	f.m.openHub(false)
+	f.advance(0)
+	f.selectRow("ses-3")
+	f.key("ctrl+x")
+	c := f.link.CallsTo("turn.cancel")
+	if len(c) != 1 || c[0].Args[0] != "ses-3" || c[0].Args[1] != "t-3" || len(c[0].Args) < 3 || c[0].Args[2] != "stop" {
+		t.Fatalf("cancel %+v", c)
+	}
+}

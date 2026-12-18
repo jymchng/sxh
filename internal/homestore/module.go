@@ -134,6 +134,7 @@ func (m *Module) Init(s *application.Services) error {
 	s.AddHooks(&agent.Hooks{AfterModelCall: []func(context.Context, *agent.CallState, *agent.ModelResult){m.afterModel}})
 	s.RegisterSessionDeleteObserver(m.sessionDeleted)
 	s.RegisterShellEnvProvider(m.sessionEnv)
+	s.SetJobStateSource(m.hubJobState)
 	return nil
 }
 

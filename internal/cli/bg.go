@@ -73,7 +73,8 @@ const (
 // or a question, plan or other dialog), else "idle".
 func jsonStatus(e client.OverviewEntry) (status, waitingFor string) {
 	switch {
-	case e.PendingApprovals > 0 && strings.HasSuffix(e.Activity, ": "+sandboxNetworkTool):
+	case e.PendingApprovals > 0 && (strings.HasSuffix(e.Activity, ": "+sandboxNetworkTool) ||
+		e.Activity == "approve "+sandboxNetworkTool || strings.HasPrefix(e.Activity, "approve "+sandboxNetworkTool+": ")):
 		// The sandbox proxy's question about a host.
 		return "waiting", waitingSandbox
 	case e.PendingApprovals > 0:
@@ -84,7 +85,7 @@ func jsonStatus(e client.OverviewEntry) (status, waitingFor string) {
 		return "waiting", waitingWorker
 	case e.Status == "needs_input" || e.NeedsInput:
 		return "waiting", waitingInput
-	case e.Status == "running" || e.Status == "queued":
+	case e.Status == "running" || e.Status == "queued" || e.Busy:
 		return "busy", ""
 	}
 	return "idle", ""
@@ -372,7 +373,9 @@ func stopCmd(ctx context.Context, c *client.Client, w io.Writer, p *cmdline.Pars
 		return err
 	}
 	if e.TurnID != "" && (e.Status == "running" || e.Status == "needs_input" || e.Status == "queued") {
-		if _, err := c.TurnCancel(ctx, e.SessionID, e.TurnID); err != nil {
+		// stop: the session reads stopped afterwards (Claude Code's
+		// `claude stop`; feature overview_working, ignored before).
+		if err := c.Do(ctx, "turn.cancel", map[string]any{"session_id": e.SessionID, "turn_id": e.TurnID, "stop": true}, nil); err != nil {
 			return err
 		}
 	}

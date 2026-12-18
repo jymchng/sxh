@@ -135,6 +135,12 @@ const (
 	// failed (feature session_start_error).
 	MetaStartError  = "start_error"
 	MetaStartPrompt = "start_prompt"
+	// MetaStoppedTurn names the turn the user stopped from an agents view
+	// (turn.cancel {stop: true}, Claude Code's Ctrl+X on a working row):
+	// the session is "stopped" until it runs another turn, where a plain
+	// interrupt (Esc) leaves it in the state it had (feature
+	// overview_working).
+	MetaStoppedTurn = "stopped_turn"
 )
 
 // Named reports whether the session's name is a real one: set by the

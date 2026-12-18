@@ -22,12 +22,14 @@ func TestFailedTurnCarriesErrorCodeAndRetryable(t *testing.T) {
 			{Error: &fake.ErrorSpec{Kind: "bad_request", Message: "malformed"}},
 		}},
 	}})
+	// Claude Code 2.1.351 (hubstate): an API error the user can do
+	// something about needs input; the error stays on the entry.
 	for _, tc := range []struct {
-		input, code string
-		retryable   bool
+		input, code, status string
+		retryable           bool
 	}{
-		{"limited", "rate_limit", true},
-		{"bad", "bad_request", false},
+		{"limited", "rate_limit", "needs_input", true},
+		{"bad", "bad_request", "failed", false}, // a 400: Claude Code's unknown class
 	} {
 		sid := h.session(tc.input, "controller")
 		tid := h.submit(sid, tc.input)
@@ -60,7 +62,7 @@ func TestFailedTurnCarriesErrorCodeAndRetryable(t *testing.T) {
 				continue
 			}
 			found = true
-			if e.Status != "failed" || e.ErrorCode != tc.code || e.Retryable != tc.retryable || e.Error == "" {
+			if e.Status != tc.status || e.ErrorCode != tc.code || e.Retryable != tc.retryable || e.Error == "" {
 				t.Fatalf("%s: overview %+v", tc.input, e)
 			}
 		}

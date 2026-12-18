@@ -804,6 +804,14 @@ func (l *Client) CancelRestoring(ctx context.Context, sessionID, turnID string) 
 	return l.doFor(ctx, sessionID, "turn.cancel", map[string]any{"session_id": sessionID, "turn_id": turnID, "restore_prompt": true}, nil)
 }
 
+// CancelStopping cancels a turn the user stopped from an agents view
+// (Claude Code's Ctrl+X on a working row): the session reads "stopped"
+// afterwards (turn.cancel {stop}, feature overview_working; an older
+// daemon ignores the parameter).
+func (l *Client) CancelStopping(ctx context.Context, sessionID, turnID string) error {
+	return l.doFor(ctx, sessionID, "turn.cancel", map[string]any{"session_id": sessionID, "turn_id": turnID, "stop": true}, nil)
+}
+
 // Decide approves or denies. A duplicate decision (-32002) becomes an
 // AlreadyDecidedError carrying the approval as decided by the other client.
 func (l *Client) Decide(ctx context.Context, approvalID string, d Decision) (state.Approval, error) {

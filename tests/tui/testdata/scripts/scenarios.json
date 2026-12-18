@@ -23,6 +23,23 @@
       "then": "repeat_last"
     },
     {
+      "name": "job-classifier-working",
+      "match_system": "HANDED OVER FOR THE USER'S OWN MERGE OR REVIEW",
+      "match": "hubstate-goes-on-marker",
+      "steps": [
+        {"text": ["{\"state\":\"working\",\"detail\":\"waiting on the deploy\",\"tempo\":\"idle\"}"]}
+      ],
+      "then": "repeat_last"
+    },
+    {
+      "name": "job-classifier",
+      "match_system": "HANDED OVER FOR THE USER'S OWN MERGE OR REVIEW",
+      "steps": [
+        {"text": ["{\"state\":\"done\",\"tempo\":\"idle\"}"]}
+      ],
+      "then": "repeat_last"
+    },
+    {
       "name": "automode_setup",
       "match": "^## Pre-gathered recon",
       "steps": [
@@ -403,6 +420,21 @@
           "text": ["Sandbox-write-follow-up-marker."]
         }
       ]
+    },
+    {
+      "name": "hubstate-deploy",
+      "match": "^e2e hubstate deploy",
+      "steps": [{"text": ["Deploy-started-marker hubstate-goes-on-marker"]}]
+    },
+    {
+      "name": "hubstate-finish",
+      "match": "^e2e hubstate finish",
+      "steps": [{"text": ["Shipped-it-marker."]}]
+    },
+    {
+      "name": "hubstate-ask",
+      "match": "^e2e hubstate ask",
+      "steps": [{"text": ["Which region should I use, eu or us?"]}]
     }
   ],
   "on_exhausted": "echo"

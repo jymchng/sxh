@@ -1,0 +1,46 @@
+{
+  "state": "done",
+  "detail": "sleep finished",
+  "tempo": "idle",
+  "inFlight": {
+    "tasks": 1,
+    "queued": 0,
+    "kinds": [
+      "session_cron"
+    ],
+    "drainableMonitors": 0,
+    "wake": {
+      "at": 1797593400000,
+      "reason": "check later",
+      "fires": 0
+    }
+  },
+  "tokens": 20,
+  "output": {
+    "result": "the sleep finished"
+  },
+  "children": null,
+  "linkScanOffset": 184502,
+  "linkScanPath": "/home/sxh-user1/hs/cc/home/.claude/projects/-home-sxh-user1-hs-cc-ws/bcf8b432-a564-4e14-a5af-4c47d661cff6.jsonl",
+  "template": "claude",
+  "respawnFlags": [
+    "--agent",
+    "claude"
+  ],
+  "intent": "case wakeup",
+  "sessionId": "bcf8b432-a564-4e14-a5af-4c47d661cff6",
+  "resumeSessionId": "bcf8b432-a564-4e14-a5af-4c47d661cff6",
+  "daemonShort": "bcf8b432",
+  "cliVersion": "2.1.351",
+  "cwd": "/home/sxh-user1/hs/cc/ws",
+  "originCwd": "/home/sxh-user1/hs/cc/ws",
+  "providerEnv": {
+    "CLAUDE_CONFIG_DIR": "/home/sxh-user1/hs/cc/home/.claude",
+    "CLAUDE_BG_SESSION_CREDENTIAL": "none"
+  },
+  "backend": "daemon",
+  "createdAt": "2026-12-18T11:18:58.301Z",
+  "updatedAt": "2026-12-18T11:19:04.214Z",
+  "firstTerminalAt": "2026-12-18T11:19:04.214Z",
+  "lastTerminalAt": "2026-12-18T11:19:04.214Z"
+}

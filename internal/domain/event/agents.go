@@ -54,6 +54,12 @@ const (
 	// for agents.stall_after_seconds, and later progressed again (HUB-03).
 	SessionStalled   = "session.stalled"
 	SessionUnstalled = "session.unstalled"
+	// SessionJobState reports the job state a session's ended turn was
+	// given (Claude Code's state.json after its end-of-turn classifier;
+	// feature overview_working), when it changes: session.overview
+	// groups the session by it. Payload: {turn_id, state, tempo, needs?,
+	// detail?, result?}.
+	SessionJobState = "session.job_state"
 	// SubagentForegrounded reports that a client brought a running
 	// background child to the foreground (agent.foreground). Payload:
 	// {child_session_id, call_id, description, by_client}.

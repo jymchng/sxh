@@ -36,9 +36,30 @@ const (
 	StatusArchived    = "archived"
 	// StatusStopped: the latest run was stopped by the user (feature
 	// overview_stopped; Claude Code's `stopped`).
-	StatusStopped  = "stopped"
+	StatusStopped = "stopped"
+	// StatusWorking: Claude Code's Working group without a running turn
+	// (feature overview_working): background agents at work, a turn that
+	// said it goes on, an interrupted turn, a schedule.
+	StatusWorking  = "working"
 	StatusStarting = "starting" // client-side: dispatched, first poll not back yet
 )
+
+// JobState is a session's job state once its latest turn ended
+// (session.overview job_state, feature overview_working): Claude Code's
+// state, tempo, needs, detail and output.result.
+type JobState struct {
+	State  string `json:"state"`
+	Tempo  string `json:"tempo"`
+	Needs  string `json:"needs,omitempty"`
+	Detail string `json:"detail,omitempty"`
+	Result string `json:"result,omitempty"`
+}
+
+// terminalJob reports a job state after which the session does nothing
+// more by itself: done, failed, stopped.
+func terminalJob(state string) bool {
+	return state == "done" || state == "failed" || state == "stopped"
+}
 
 // Shell job states (session.overview shell.state, feature overview_shell).
 const (
@@ -144,6 +165,18 @@ type Entry struct {
 	// job.
 	StartError  string `json:"start_error,omitempty"`
 	StartPrompt string `json:"start_prompt,omitempty"`
+	// Job is the session's job state (feature overview_working).
+	Job *JobState `json:"job_state,omitempty"`
+	// Busy: background agents or teammates of the session are at work
+	// (Claude Code's busy worker): the row spins.
+	Busy bool `json:"busy,omitempty"`
+	// BackgroundShells counts the session's running background shells
+	// and monitors (Claude Code's worker status shell): the row spins,
+	// whatever its group.
+	BackgroundShells int `json:"background_shells,omitempty"`
+	// working: the daemon groups as Claude Code does (Options.Working,
+	// set by SetOverview).
+	working bool
 	// fresh marks a session that never got a prompt (set by SetOverview
 	// on a daemon with overview_intent): Claude Code lists it under
 	// Needs input as `send a prompt to start`.
@@ -218,22 +251,30 @@ func (g Group) key() string {
 }
 
 // groupOf derives a row's group from the overview status (HUB-03), as
-// Claude Code does: a session that asks something or waits for a
-// decision needs input; a running, queued or starting one works; every
-// other one, failed and interrupted included, is completed (Claude Code
-// lists a failed session under Completed with a red ∙). A running turn
-// the daemon reports stalled needs input (an sxh signal).
+// Claude Code 2.1.351 does (bundle 2.1.337 `qs`; probes 2026-12-18): a
+// session that asks something, waits for a decision or whose last turn
+// ended on a question or an error the user can fix needs input; a
+// running, queued or starting one works, and so does one whose
+// background agents are at work, whose last turn said it goes on or was
+// interrupted, or that keeps a schedule (status working); every other
+// one, failed and stopped included, is completed (Claude Code lists a
+// failed session under Completed in red). A stalled turn stays under
+// Working: Claude Code has no such signal, its turn ends with an API
+// error once the stream times out.
 func groupOf(e *Entry) Group {
 	switch {
 	case e.NeedsInput || e.Status == StatusNeedsInput || e.ChildrenNeedingInput > 0 || e.fresh || e.awaiting:
 		return GroupNeedsYou
-	case e.Stalled && e.Status == StatusRunning:
-		return GroupNeedsYou
-	case e.Status == StatusRunning || e.Status == StatusQueued || e.Status == StatusStarting:
+	case e.Status == StatusRunning || e.Status == StatusQueued || e.Status == StatusStarting || e.Status == StatusWorking:
 		return GroupRunning
 	}
 	return GroupIdle
 }
+
+// turnRuns reports a row under Working whose turn runs (or is about
+// to): a reply steers it. A session at work without a turn (status
+// working) takes a reply as a new turn.
+func turnRuns(e *Entry) bool { return e.Status != StatusWorking }
 
 // named reports a row with a real name: the user's (a rename) or a
 // generated one. The name given at creation is a placeholder.
@@ -287,16 +328,18 @@ func shellRunning(e *Entry) bool { return e.Shell != nil && e.Shell.State == She
 
 // stopped reports a row whose latest run the user stopped: the daemon
 // says so (status stopped), or, on a daemon without that status, the
-// latest turn of an idle session was cancelled.
+// latest turn of an idle session was cancelled. A daemon with
+// overview_working tells a stop (Ctrl+X) from an interrupt (Esc, which
+// leaves the session as it was).
 func stopped(e *Entry) bool {
 	if e.Status == StatusStopped {
 		return true
 	}
-	return e.Status == StatusIdle && strings.EqualFold(e.TurnStatus, "CANCELLED") && e.Shell == nil
+	return !e.working && e.Status == StatusIdle && strings.EqualFold(e.TurnStatus, "CANCELLED") && e.Shell == nil
 }
 
 // reasonChip is the `Needs input` chip (HUB-03): approval ×N, question,
-// stalled, failed, interrupted.
+// failed, interrupted.
 func reasonChip(e *Entry) string {
 	switch {
 	case e.PendingApprovals > 0:
@@ -305,8 +348,6 @@ func reasonChip(e *Entry) string {
 		return "question"
 	case e.ChildrenNeedingInput > 0:
 		return "approval ×" + itoa(e.ChildrenNeedingInput) + " from a subagent"
-	case e.Stalled && e.Status == StatusRunning:
-		return "stalled"
 	case e.Status == StatusFailed:
 		return "failed"
 	case e.Status == StatusInterrupted:

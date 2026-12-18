@@ -1,0 +1,45 @@
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;248mv2.1.351[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;248mNew sessions: Opus 5.5 · medium effort · /home/sxh-user1/hs/cc/ws[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m6 awaiting input · 7 working · 10 completed[39m
+
+  [1mNeeds input[0m
+  [38;5;220m✻[38;5;248m case overload[39m        [38;5;248mAPI unavailable — retry · API Error: 529 Overloaded. This is a server-side issue, usually temporary — try again in a mo…[39m   [38;5;248m4m
+[39m  [38;5;220m✻[38;5;248m case subperm[39m         [38;5;248mapprove Bash: touch sub.txt[39m                                                                                                [38;5;248m4m
+[39m  [38;5;220m✻[38;5;248m case askq[39m            [38;5;248manswer: Which colour do you want? (Red · Blue)[39m                                                                             [38;5;248m4m
+[39m  [38;5;220m✻[38;5;248m case perm[39m            [38;5;248mapprove Bash: touch perm.txt[39m                                                                                               [38;5;248m4m
+[39m  [38;5;220m✻[38;5;248m case question[39m        [38;5;248mWhich option do you want, A or B?[39m                                                                                          [38;5;248m4m
+[39m  [38;5;220m✻[38;5;248m case blocked region[39m  [38;5;248mpick eu or us[39m                                                                                                              [38;5;248m5m
+[39m
+  [1mWorking[0m
+  [38;5;248m· case slow queueme[39m    [38;5;248mcase slow queueme[39m                                                                                                         [38;5;248m25s
+[39m  [38;5;248m· case slow escme[39m      [38;5;248mcase slow escme[39m                                                                                                           [38;5;248m28s
+[39m  [38;5;248m· case slow killme[39m     [38;5;248mcase slow killme[39m                                                                                                          [38;5;248m31s
+[39m  [38;5;248m· case stall[39m           [38;5;248mcase stall[39m                                                                                                                [38;5;248m38s
+[39m  [38;5;248m✻ zz unusable stuff[39m    [38;5;248mOK.[39m                                                                                                                       [38;5;248m41s
+[39m  [38;5;248m✻ case wakeup[39m          [38;5;248mthe sleep finished[39m                                                                                                         [38;5;248m4m
+[39m  [38;5;248m✻ case working deploy[39m  [38;5;248mwaiting on the deploy[39m                                                                                                      [38;5;248m5m
+[39m
+  [1mCompleted[0m
+[38;5;153m❯[39m [38;5;248m∙[38;5;153m case slow stopme[39m     [38;5;248mstopped[39m                                                                                                                   [38;5;248m32s
+[39m  [38;5;114m✻[38;5;248m Probe[39m                [38;5;248mthing done[39m                                                                                                                 [38;5;248m3s
+[39m  [38;5;114m✻[38;5;248m case bgbash two[39m      [38;5;248mthe sleep finished[39m                                                                                                         [38;5;248m2s
+[39m  [38;5;114m✻[38;5;248m case bgagent[39m         [38;5;248mthe sleep finished[39m                                                                                                        [38;5;248m51s
+[39m  [38;5;114m✻[38;5;248m case bgbash[39m          [38;5;248mthe sleep finished[39m                                                                                                         [38;5;248m3s
+[39m  [38;5;211m✻[38;5;248m case badreq[39m          [38;5;248mAPI Error: 400 something odd[39m                                                                                               [38;5;248m1s
+[39m  [38;5;114m✻[38;5;248m case unusable stuff[39m  [38;5;248mthing done[39m                                                                                                                 [38;5;248m1s
+[39m  [38;5;211m✻[38;5;248m case failedcls repo[39m  [38;5;248mno such repo[39m                                                                                                               [38;5;248m1s
+[39m  [38;5;114m✻[38;5;248m case noresult hi[39m     [38;5;248msaid hello back[39m                                                                                                            [38;5;248m0s
+[39m  [38;5;114m✻[38;5;248m say pong[39m             [38;5;248mpong[39m                                                                                                                       [38;5;248m0s
+
+
+
+
+
+[39m
+
+
+[2m──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[0m[38;5;248m❯[39m [7md[0m[38;5;248mescribe a task for a new session[39m
+[2m──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[0m  [38;5;248menter to resume · space to reply · ctrl+x to remove · ? for shortcuts[39m

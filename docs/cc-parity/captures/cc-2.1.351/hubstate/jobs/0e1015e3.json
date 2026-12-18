@@ -1,0 +1,36 @@
+{
+  "state": "working",
+  "detail": "Which colour do you want?",
+  "tempo": "idle",
+  "inFlight": {
+    "tasks": 0,
+    "queued": 0,
+    "kinds": [],
+    "drainableMonitors": 0
+  },
+  "tokens": 10,
+  "output": null,
+  "children": null,
+  "linkScanOffset": 108955,
+  "linkScanPath": "/home/sxh-user1/hs/cc/home/.claude/projects/-home-sxh-user1-hs-cc-ws/0e1015e3-e914-49dc-9c56-0c57c4862c8a.jsonl",
+  "template": "claude",
+  "respawnFlags": [
+    "--agent",
+    "claude"
+  ],
+  "providerEnv": {
+    "CLAUDE_CONFIG_DIR": "/home/sxh-user1/hs/cc/home/.claude",
+    "CLAUDE_BG_SESSION_CREDENTIAL": "none"
+  },
+  "intent": "case askq",
+  "sessionId": "0e1015e3-e914-49dc-9c56-0c57c4862c8a",
+  "resumeSessionId": "0e1015e3-e914-49dc-9c56-0c57c4862c8a",
+  "daemonShort": "0e1015e3",
+  "cliVersion": "2.1.351",
+  "cwd": "/home/sxh-user1/hs/cc/ws",
+  "createdAt": "2026-12-18T11:19:04.592Z",
+  "updatedAt": "2026-12-18T11:29:28.406Z",
+  "firstTerminalAt": null,
+  "originCwd": "/home/sxh-user1/hs/cc/ws",
+  "backend": "daemon"
+}

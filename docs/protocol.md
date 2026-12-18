@@ -427,7 +427,9 @@ with `kind ∈ primary | fork | subagent`.
   next tool-round boundary (feature `queue_mid_turn`; `delivery:
   "turn_end"` opts out; [turns](protocol/turns.md#mid-turn-delivery)).
   Submission never blocks on worker capacity.
-- `turn.cancel {session_id, turn_id, restore_prompt?}` → `Turn` — `PENDING`, `QUEUED` and `INTERRUPTED` turns are cancelled immediately.
+- `turn.cancel {session_id, turn_id, restore_prompt?, stop?}` → `Turn` — `PENDING`, `QUEUED` and `INTERRUPTED` turns are cancelled immediately.
+  `stop: true` (feature `overview_working`): the user stopped the session from an agents view (Ctrl+X, `sxh stop`); `session.overview`
+  reports it `stopped` until it runs another turn, where a plain cancel (Esc) leaves it as it was ([agents](protocol/agents.md)).
   `restore_prompt: true` (feature `cancel_drops_prompt`): the client puts the prompt back into its input, and a user's
   turn that produced nothing leaves the conversation ([turns](protocol/turns.md#9-cancel-before-output)).
   It is the user's interrupt: the session's pending wake-ups are cancelled with the turn

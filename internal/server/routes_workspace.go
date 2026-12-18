@@ -78,6 +78,10 @@ func init() {
 	// session's status is needs_input (Claude Code: a blocked job, under
 	// Needs input).
 	RegisterFeatures(FeatureOverviewShellWaiting)
+	// overview_working: Claude Code's grouping of a session (status
+	// working, job_state, busy, background_shells, the needs texts) and
+	// turn.cancel {stop} (docs/protocol/agents.md §3.2b).
+	RegisterFeatures(FeatureOverviewWorking)
 }
 
 // Features of the agent hub's shell jobs (docs/protocol/workspace.md "Shell jobs", agents.md §3.5).
@@ -101,6 +105,9 @@ const (
 	FeatureAgentProgressSummary = "agent_progress_summary"
 	// FeatureOverviewShellWaiting: OverviewEntry.shell.waiting.
 	FeatureOverviewShellWaiting = "overview_shell_waiting"
+	// FeatureOverviewWorking: OverviewEntry status working, job_state,
+	// busy and background_shells, and turn.cancel {stop}.
+	FeatureOverviewWorking = "overview_working"
 )
 
 // FeatureLocalCommands advertises session.record_local_command.

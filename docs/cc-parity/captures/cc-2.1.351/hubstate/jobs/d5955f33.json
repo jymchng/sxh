@@ -1,0 +1,37 @@
+{
+  "state": "failed",
+  "detail": "no such repo",
+  "tempo": "idle",
+  "inFlight": {
+    "tasks": 0,
+    "queued": 0,
+    "kinds": [],
+    "drainableMonitors": 0
+  },
+  "tokens": 10,
+  "output": null,
+  "children": null,
+  "linkScanOffset": 180913,
+  "linkScanPath": "/home/sxh-user1/hs/cc/home/.claude/projects/-home-sxh-user1-hs-cc-ws/d5955f33-116c-4455-b96b-4e3ac01f4ef7.jsonl",
+  "template": "claude",
+  "respawnFlags": [
+    "--agent",
+    "claude"
+  ],
+  "intent": "case failedcls repo",
+  "sessionId": "d5955f33-116c-4455-b96b-4e3ac01f4ef7",
+  "resumeSessionId": "d5955f33-116c-4455-b96b-4e3ac01f4ef7",
+  "daemonShort": "d5955f33",
+  "cliVersion": "2.1.351",
+  "cwd": "/home/sxh-user1/hs/cc/ws",
+  "originCwd": "/home/sxh-user1/hs/cc/ws",
+  "providerEnv": {
+    "CLAUDE_CONFIG_DIR": "/home/sxh-user1/hs/cc/home/.claude",
+    "CLAUDE_BG_SESSION_CREDENTIAL": "none"
+  },
+  "backend": "daemon",
+  "createdAt": "2026-12-18T11:18:42.405Z",
+  "updatedAt": "2026-12-18T11:18:43.699Z",
+  "firstTerminalAt": "2026-12-18T11:18:43.699Z",
+  "lastTerminalAt": "2026-12-18T11:18:43.699Z"
+}

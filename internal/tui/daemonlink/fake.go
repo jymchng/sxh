@@ -274,6 +274,17 @@ func (f *FakeLink) CancelRestoring(ctx context.Context, sessionID, turnID string
 	return nil
 }
 
+// CancelStopping records a turn.cancel with the extra argument "stop".
+func (f *FakeLink) CancelStopping(ctx context.Context, sessionID, turnID string) error {
+	if err := f.record("turn.cancel", sessionID, turnID, "stop"); err != nil {
+		return err
+	}
+	if f.CancelFn != nil {
+		return f.CancelFn(sessionID, turnID)
+	}
+	return nil
+}
+
 func (f *FakeLink) Cancel(ctx context.Context, sessionID, turnID string) error {
 	if err := f.record("turn.cancel", sessionID, turnID); err != nil {
 		return err

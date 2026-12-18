@@ -1,0 +1,34 @@
+{
+  "state": "working",
+  "detail": "case slow esc2",
+  "tempo": "idle",
+  "output": null,
+  "children": null,
+  "linkScanOffset": 106211,
+  "template": "claude",
+  "respawnFlags": [
+    "--agent",
+    "claude"
+  ],
+  "providerEnv": {
+    "CLAUDE_CONFIG_DIR": "/home/sxh-user1/hs/cc/home/.claude",
+    "CLAUDE_BG_SESSION_CREDENTIAL": "none"
+  },
+  "intent": "case slow esc2",
+  "sessionId": "a42940d2-958a-47ba-ac7d-75536d2bc4cc",
+  "resumeSessionId": "a42940d2-958a-47ba-ac7d-75536d2bc4cc",
+  "daemonShort": "a42940d2",
+  "cwd": "/home/sxh-user1/hs/cc/ws",
+  "createdAt": "2026-12-18T11:25:30.843Z",
+  "updatedAt": "2026-12-18T11:25:39.189Z",
+  "firstTerminalAt": null,
+  "originCwd": "/home/sxh-user1/hs/cc/ws",
+  "backend": "daemon",
+  "linkScanPath": "/home/sxh-user1/hs/cc/home/.claude/projects/-home-sxh-user1-hs-cc-ws/a42940d2-958a-47ba-ac7d-75536d2bc4cc.jsonl",
+  "inFlight": {
+    "tasks": 0,
+    "queued": 0,
+    "kinds": [],
+    "drainableMonitors": 0
+  }
+}

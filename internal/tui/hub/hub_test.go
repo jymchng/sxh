@@ -58,7 +58,13 @@ func TestGroupOf(t *testing.T) {
 		{Entry{Status: StatusFailed}, GroupIdle},
 		{Entry{Status: StatusInterrupted}, GroupIdle},
 		{Entry{Status: StatusIdle}, GroupIdle},
-		{Entry{Status: StatusRunning, Stalled: true}, GroupNeedsYou},
+		// Claude Code has no stalled signal: the turn stays at work.
+		{Entry{Status: StatusRunning, Stalled: true}, GroupRunning},
+		// overview_working: at work without a turn of its own.
+		{Entry{Status: StatusWorking}, GroupRunning},
+		{Entry{Status: StatusWorking, Busy: true}, GroupRunning},
+		{Entry{Status: StatusStopped}, GroupIdle},
+		{Entry{Status: StatusIdle, BackgroundShells: 1}, GroupIdle},
 	} {
 		if got := groupOf(&c.e); got != c.want {
 			t.Errorf("%+v: %v, want %v", c.e.Status, got, c.want)
@@ -76,8 +82,8 @@ func TestReasonChipsAndAge(t *testing.T) {
 	if got := reasonChip(&Entry{PendingInteractions: 1}); got != "question" {
 		t.Error(got)
 	}
-	if got := reasonChip(&Entry{Status: StatusRunning, Stalled: true}); got != "stalled" {
-		t.Error(got)
+	if got := reasonChip(&Entry{Status: StatusRunning, Stalled: true}); got != "" {
+		t.Error("a stalled chip:", got)
 	}
 	for d, want := range map[time.Duration]string{-time.Second: "0s", 41 * time.Second: "41s", 5 * time.Minute: "5m", 3 * time.Hour: "3h", 50 * time.Hour: "2d"} {
 		if got := FormatAge(d); got != want {
