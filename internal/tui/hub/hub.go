@@ -2668,7 +2668,9 @@ func (h *Hub) sendReply(withApprove bool) tea.Cmd {
 	mode := "submit"
 	switch groupOf(e) {
 	case GroupRunning:
-		mode = "steer"
+		if turnRuns(e) {
+			mode = "steer"
+		}
 	case GroupNeedsYou:
 		if h.peek != nil && len(h.peek.Approvals) > 0 || e.PendingApprovals > 0 || e.ChildrenNeedingInput > 0 {
 			h.result = "a reply never decides an approval: a, s or r decide; c adds a comment"
@@ -2931,7 +2933,9 @@ func (h *Hub) stop(now time.Time) tea.Cmd {
 		h.unsay()
 		return emit(DeleteIntent{SessionID: e.SessionID})
 	}
-	running := e.TurnID != "" && (e.Status == StatusRunning || e.Status == StatusNeedsInput || e.Status == StatusQueued)
+	// Claude Code's Ctrl+X stops a job under Needs input or Working
+	// (also one at work without a turn: status working).
+	running := e.TurnID != "" && (e.Status == StatusRunning || e.Status == StatusNeedsInput || e.Status == StatusQueued || e.Status == StatusWorking)
 	stopIt := StopIntent{SessionID: e.SessionID, TurnID: e.TurnID}
 	if shellRunning(e) {
 		// A running shell job is stopped as Claude Code stops a `!` job.
@@ -4803,7 +4807,7 @@ func (h *Hub) peekView(env dialogs.Env, w, maxH int) ([]string, int, int) {
 		ph = "comment for the agent"
 	case e != nil && h.jobRow(e):
 		// a job takes a reply as its input (HUB-30): Claude Code's `reply`
-	case e != nil && groupOf(e) == GroupRunning:
+	case e != nil && groupOf(e) == GroupRunning && turnRuns(e):
 		ph = "steer — the agent reads it at its next step"
 	case h.peek != nil && len(h.peek.Questions) > 0:
 		ph = "type an answer, or pick an option by its number"

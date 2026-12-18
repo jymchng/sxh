@@ -273,6 +273,9 @@ func (m *Module) writeJobState(ctx context.Context, sessionID string, turnStarte
 	// noOutput: the turn concluded nothing (interrupted, stopped): as
 	// Claude Code's markTurnActive cleared it, there is no output.result.
 	noOutput := false
+	// unclassified: a finished turn no classifier read (a foreground
+	// session, agents.job_state_detail false).
+	unclassified := false
 	switch sess.Status {
 	case session.Active:
 		st.State, st.Tempo = jobstate.Working, jobstate.TempoActive
@@ -318,6 +321,9 @@ func (m *Module) writeJobState(ctx context.Context, sessionID string, turnStarte
 				return // the model's answer writes the file (jobClassify)
 			}
 			st.State, st.Tempo, st.Detail, result = v.State, v.Tempo, v.Detail, v.Result
+			// Without the classifier the row reads the whole answer, not
+			// the heuristic's last line.
+			unclassified = v.Source == "foreground"
 			if st.Tempo == jobstate.TempoBlocked {
 				st.Needs = v.Needs
 			}
@@ -331,7 +337,7 @@ func (m *Module) writeJobState(ctx context.Context, sessionID string, turnStarte
 				// The turn is over: whatever goes on is waited for.
 				st.Tempo = jobstate.TempoIdle
 			}
-		case sess.Metadata[session.MetaStoppedTurn] == lt.id && lt.status == string(turn.Cancelled):
+		case sess.Metadata[session.MetaStoppedTurn] == lt.id:
 			// Stopped from an agents view (Claude Code's Ctrl+X on a
 			// working row): stopped.
 			st.State, st.Tempo, st.Detail = jobstate.Stopped, jobstate.TempoIdle, "stopped"
@@ -369,6 +375,9 @@ func (m *Module) writeJobState(ctx context.Context, sessionID string, turnStarte
 		// output.result only (Claude Code's row reads the detail when
 		// there is none; the file falls back to the last answer).
 		w := agents.JobFacts{State: st.State, Tempo: st.Tempo, Needs: st.Needs, Detail: st.Detail, Result: result}
+		if unclassified {
+			w.Detail = ""
+		}
 		m.jobs.with(sessionID, func(t *jobTrack) { t.written, t.writtenTurn = &w, lt.id })
 	}
 	m.jobs.with(sessionID, func(t *jobTrack) {

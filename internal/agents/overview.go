@@ -209,8 +209,8 @@ type Facts struct {
 	// Needs is what the oldest pending permission prompt or question
 	// needs, in Claude Code's words (`approve Bash: ls`).
 	Needs string
-	// Stopped: the latest turn was stopped from an agents view
-	// (turn.cancel {stop: true}).
+	// Stopped: the user stopped the session from an agents view while
+	// its latest turn was its last run (turn.cancel {stop: true}).
 	Stopped bool
 }
 
@@ -358,7 +358,8 @@ func (f Facts) OverviewStatus() string {
 		// Background agents or teammates at work: Claude Code's busy
 		// worker, whatever the last turn concluded.
 		return OverviewWorking
-	case f.TurnStatus == "CANCELLED" && f.Stopped:
+	case f.Stopped:
+		// The user stopped it from an agents view (turn.cancel {stop}).
 		return OverviewStopped
 	case f.Job != nil:
 		return f.Job.status(f.Loop)
@@ -426,7 +427,7 @@ func (f Facts) Activity() string {
 	}
 	status := f.OverviewStatus()
 	if j := f.Job; j != nil && !f.NeedsInput() && !f.ActiveTurn && f.QueuedTurns == 0 &&
-		status != OverviewInterrupted && !(f.TurnStatus == "CANCELLED" && f.Stopped) {
+		status != OverviewInterrupted && !f.Stopped {
 		// Claude Code's row: a finished job reads its result (else its
 		// detail), a blocked one what it needs, any other its detail.
 		switch {

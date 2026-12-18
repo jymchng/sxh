@@ -271,6 +271,11 @@ func groupOf(e *Entry) Group {
 	return GroupIdle
 }
 
+// turnRuns reports a row under Working whose turn runs (or is about
+// to): a reply steers it. A session at work without a turn (status
+// working) takes a reply as a new turn.
+func turnRuns(e *Entry) bool { return e.Status != StatusWorking }
+
 // named reports a row with a real name: the user's (a rename) or a
 // generated one. The name given at creation is a placeholder.
 func named(e *Entry) bool {
