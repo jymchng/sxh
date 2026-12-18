@@ -60,6 +60,16 @@
   "location": "internal/procs, internal/application/agents* (ids and files)"
  },
  {
+  "id": "c-persisted-file",
+  "class": "c",
+  "field": "^(body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.content|stdout\\[user\\(tool_result\\)#\\d+\\]\\.(message\\.content\\[\\d+\\]\\.content|tool_use_result\\.persistedOutputPath))$",
+  "cc": "/tool-results/b[0-9a-z]{8}\\.txt",
+  "sxh": "/<ses-id>/tool-results/<toolu-id>\\.txt",
+  "title": "The file a long output is saved to: each program's ids",
+  "note": "Both save a long Bash output to projects/<project>/<session>/tool-results/<id>.txt (sxh since classa, 2026-12-18): Claude Code names it after its shell task (b and 8 base-36 characters) under its session uuid, sxh after the tool call under its session id. The texts around the path are the same.",
+  "location": "internal/tools/builtin/shell.go (outputSpool)"
+ },
+ {
   "id": "c-agent-finish-time",
   "field": "^stdout\\[result/success#1\\]\\.subagent_stats\\.(completed|failed)$",
   "run": "^(agent|teams)\\.",
@@ -89,12 +99,21 @@
   "location": ""
  },
  {
+  "id": "b-context-figures",
+  "class": "b",
+  "field": "^(stdout|stdout\\[assistant.*\\]\\.(context_usage\\.(categories\\[[^]]+\\]\\.(tokens|percentage)|skills\\[[^]]+\\]\\.tokens|total_tokens|percentage)|local_command_source|message\\.content\\[0\\]\\.text)|stdout\\[result/success#\\d+\\]\\.result|stdout\\[system/compact_boundary#\\d+\\]\\.compact_metadata\\.post_tokens)$",
+  "run": "^(slash/context|compact/)",
+  "title": "/context and /compact figures: counted as Claude Code counts them, over sxh's adapted texts",
+  "note": "Since classa (2026-12-18) sxh counts /context as Claude Code 2.1.351 does (session.context count: the same 25 count_tokens requests, System prompt = the pieces' sum, System tools = the loaded tools less Skills, each deferred tool less 500, Skills per listing line at 3 characters a token) and estimates /compact's post_tokens over the same messages and attachments. The figures still differ by what the texts differ: the product line (b-product-adaptation), the W-20 SendMessage and worktree texts (b-w20-worktree-sendmessage), sxh's ListAgents, Cron and Monitor texts, and the .sxh paths of the skills. The stub counts 1000 + body length / 4, so every character shows.",
+  "location": "internal/history/context_count.go, internal/history/compact.go"
+ },
+ {
   "id": "a-context-print",
   "field": "^(stdout|count\\[POST /v1/messages/count_tokens\\]|stdout\\[assistant.*\\]\\.(context_usage.*|local_command_source|message\\..*)|stdout\\[result/success#\\d+\\]\\.result)$",
   "class": "a",
   "title": "/context in -p: the figures differ",
   "run": "^slash/context",
-  "note": "The report is Claude Code's markdown (## Context Usage, the category, Memory Files and Skills tables; stream-json context_usage). The figures differ: Claude Code counts each part with /v1/messages/count_tokens (25 requests) and sizes claude-opus-5-5 at 400k in this report; sxh estimates at 4 bytes per token from session.context with the 1m default window and has no Skills category for the built-in skills.",
+  "note": "Since classa (2026-12-18) the method is Claude Code 2.1.351's (count_tokens per part, its 400k report window, the skills before the first listing, in the listing's order); what the adapted texts change is b-context-figures. Left: any other difference in the report.",
   "location": "internal/history (session.context figures), internal/providers (model windows); count_tokens needs daemon support"
  },
  {
@@ -103,7 +122,7 @@
   "class": "a",
   "title": "/compact in -p: the daemon's figures differ",
   "run": "^compact/",
-  "note": "The messages are Claude Code's (status compacting, status compact_result, init, compact_boundary, the continuation message, Compacted, the local_command result); maxOutputTokens matches since harness4. Left: post_tokens is sxh's estimate (about 9600 vs 2500), the transcript path in the continuation message is sxh's, and modelUsage counts the summary request only (Claude Code 200/20, sxh 100/10).",
+  "note": "Since classa (2026-12-18): the continuation message has no trailing newline, a resumed run's modelUsage covers the session (Claude Code's cost-state; model_usage_since_last_result this process), post_tokens counts the messages after the summary and the attachments announced again (b-context-figures for what the adapted texts change), the transcript path is normalized. Left: any other difference.",
   "location": "internal/history/compact.go"
  },
  {
@@ -213,7 +232,7 @@
   "field": "^body\\.messages\\[\\d+\\]\\.(content\\[\\d+\\]\\.(is_error|content(\\[\\d+\\]\\.text)?|input\\.replace_all|cache_control)|content\\[[A-Za-z]+\\]\\.(cache_control|input\\.replace_all)|role)$",
   "class": "a",
   "title": "Tool result texts from other areas; parallel result order",
-  "note": "The shapes match (is_error on Bash results, Agent results as text blocks, replace_all:false, wire7); the Bash print-mode denial and the unknown TodoWrite text match since wire8; model/id-tools matches since misc9; the Agent launch text and the background start text differ only by ids and files since harness4 (c-task-ids). Left: the persisted long output's file (Claude Code <session>/tool-results/<b-id>.txt, sxh <session>/tool-results/<call id>.log); Claude Code orders parallel results by completion; errors/invalid.text's cache_control on the last block; model/haiku: the role of messages[1] follows a-messages-len.",
+  "note": "The shapes match (is_error on Bash results, Agent results as text blocks, replace_all:false, wire7); the Bash print-mode denial and the unknown TodoWrite text match since wire8; model/id-tools matches since misc9; the Agent launch text and the background start text differ only by ids and files since harness4 (c-task-ids). Since classa the persisted output's file is <session>/tool-results/<call id>.txt (Claude Code: a b-id, c-task-ids). Left: Claude Code orders parallel results by completion; errors/invalid.text's cache_control on the last block; model/haiku: the role of messages[1] follows a-messages-len.",
   "location": "internal/application/agents*"
  },
  {
@@ -223,6 +242,16 @@
   "title": "Number of messages differs",
   "note": "In the subagent requests (see a-subagent). model/haiku and model/id: sxh sends the first total_tokens reminder as a user message after the prompt; Claude Code puts it in the environment system message (before the date), so the per-turn effort lands on messages[1] there (a-per-turn-effort). The compaction request now has Claude Code's messages (v0.1.72).",
   "location": "internal/application (subagent messages), internal/application/tokenreminder.go"
+ },
+ {
+  "id": "b-product-adaptation-count",
+  "class": "b",
+  "field": "^body\\.messages\\[0\\]\\.content$",
+  "where": "count_tokens",
+  "sxh": "<product> is available as a CLI in the terminal\\.",
+  "title": "The product line of the counted environment section (see b-product-adaptation)",
+  "note": "/context counts each system prompt section with count_tokens: the environment section carries sxh's product line (owner decision, b-product-adaptation).",
+  "location": "internal/ccprompt"
  },
  {
   "id": "b-product-adaptation",

@@ -81,6 +81,16 @@ func (m *Module) ContextCounted(ctx context.Context, sessionID string) (*Context
 			skill = &s
 		}
 	}
+	// Claude Code renders the loaded tools for the count without the
+	// deferred ones: with SendMessage deferred, the Agent tool's text says
+	// a spawned agent cannot be continued (parity run slash/context-json).
+	if !hasTool(loaded, "SendMessage") {
+		for i := range loaded {
+			if loaded[i].Name == "Agent" {
+				loaded[i].Description = strings.Replace(loaded[i].Description, agentContinueLine, agentNoContinueLine, 1)
+			}
+		}
+	}
 	var allTools *job
 	if len(loaded) > 0 {
 		allTools = add(countPlaceholder, loaded)
@@ -195,6 +205,22 @@ func skillsInConversation(items []conversation.Item) bool {
 			Kind string `json:"kind"`
 		}
 		if json.Unmarshal(it.Content, &c) == nil && c.Kind == noticeKindSkills {
+			return true
+		}
+	}
+	return false
+}
+
+// The Agent tool's continuation line, with SendMessage and without it
+// (Claude Code 2.1.351).
+const (
+	agentContinueLine   = "- Use SendMessage with the agent's ID or name to continue a previously spawned agent with its context intact; a new Agent call starts fresh"
+	agentNoContinueLine = "- A previously spawned agent cannot be continued from here; every Agent call starts fresh"
+)
+
+func hasTool(defs []providers.ToolDef, name string) bool {
+	for _, d := range defs {
+		if d.Name == name {
 			return true
 		}
 	}

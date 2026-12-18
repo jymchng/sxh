@@ -164,6 +164,7 @@ func ShapeOf(res *Result, mode string) *Shape {
 	for _, rec := range res.Records {
 		sh.Requests = append(sh.Requests, n.request(rec, counts))
 	}
+	sortCountRequests(sh.Requests)
 	switch mode {
 	case ModeTUI:
 		sh.Screens = map[string]string{}
@@ -285,4 +286,32 @@ func splitBilling(body any) any {
 		m["system"] = sys[1:]
 	}
 	return m
+}
+
+// sortCountRequests puts the count_tokens requests in the order of their
+// bodies: Claude Code's /context (and sxh's) sends them concurrently, so
+// the order they arrive in is the scheduler's. The other requests keep
+// their places.
+func sortCountRequests(rs []ReqShape) {
+	var idx []int
+	for i, r := range rs {
+		if strings.HasSuffix(r.Path, "/count_tokens") {
+			idx = append(idx, i)
+		}
+	}
+	if len(idx) < 2 {
+		return
+	}
+	sorted := make([]ReqShape, len(idx))
+	for k, i := range idx {
+		sorted[k] = rs[i]
+	}
+	key := func(r ReqShape) string {
+		b, _ := json.Marshal(r.Body)
+		return string(b)
+	}
+	sort.SliceStable(sorted, func(a, b int) bool { return key(sorted[a]) < key(sorted[b]) })
+	for k, i := range idx {
+		rs[i] = sorted[k]
+	}
 }
