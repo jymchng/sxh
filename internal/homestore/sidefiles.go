@@ -378,7 +378,15 @@ func (m *Module) writeJobState(ctx context.Context, sessionID string, turnStarte
 		if unclassified {
 			w.Detail = ""
 		}
-		m.jobs.with(sessionID, func(t *jobTrack) { t.written, t.writtenTurn = &w, lt.id })
+		changed := false
+		m.jobs.with(sessionID, func(t *jobTrack) {
+			changed = t.written == nil || t.writtenTurn != lt.id || *t.written != w
+			t.written, t.writtenTurn = &w, lt.id
+		})
+		if changed {
+			// Hubs re-read session.overview on it (the global feed).
+			m.emitJobState(sessionID, lt.id, w)
+		}
 	}
 	m.jobs.with(sessionID, func(t *jobTrack) {
 		if t.prevState != st.State {

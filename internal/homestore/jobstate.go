@@ -12,6 +12,7 @@ import (
 	"github.com/sxh-io/sxh/internal/agents"
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/domain/conversation"
+	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/domain/turn"
 	"github.com/sxh-io/sxh/internal/jobstate"
@@ -493,4 +494,25 @@ func (m *Module) turnInput(ctx context.Context, turnID string) string {
 	var in string
 	_ = m.db.QueryRowContext(ctx, `SELECT substr(input, 1, 2000) FROM turns WHERE id=?`, turnID).Scan(&in)
 	return in
+}
+
+// emitJobState records session.job_state, the job state an ended turn
+// was given (feature overview_working), off the writer's locks.
+func (m *Module) emitJobState(sessionID, turnID string, j agents.JobFacts) {
+	if m.ctx.Err() != nil {
+		return
+	}
+	p := map[string]any{"turn_id": turnID, "state": j.State, "tempo": j.Tempo}
+	for k, v := range map[string]string{"needs": j.Needs, "detail": j.Detail, "result": j.Result} {
+		if v != "" {
+			p[k] = v
+		}
+	}
+	m.wg.Add(1)
+	go func() {
+		defer m.wg.Done()
+		if err := m.app.Events().Durable(m.ctx, sessionID, event.SessionJobState, p); err != nil && m.ctx.Err() == nil {
+			m.log.Warn("homestore: session.job_state", "session", sessionID, "err", err)
+		}
+	}()
 }

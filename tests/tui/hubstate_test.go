@@ -41,10 +41,12 @@ func TestHubGroupsByTheJobStateLikeClaudeCode(t *testing.T) {
 	term.WaitFor("❯ reply")
 	term.Type("e2e hubstate finish")
 	term.Send(harness.KeyEnter)
-	term.WaitFor("│ ❯ e2e hubstate finish")
+	// A session at work without a turn takes a reply as a new turn (a
+	// running one is steered).
+	term.WaitFor("sent · a new turn started")
 	term.Send(harness.KeyEsc)
 	s = term.WaitFor(harness.All(hubPlaceholder, "1 completed", "Shipped-it-marker."))
-	if !rowBetween(s, "Shipped-it-marker.", "  Completed", "") || s.Contains("1 working") {
+	if !rowBetween(s, "Shipped-it-marker.", "  Completed", hubPlaceholder) || s.Contains("1 working") {
 		t.Fatalf("the finished session is not under Completed:\n%s", s.Framed())
 	}
 	term.Checkpoint("hubstate-completed")

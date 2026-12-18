@@ -321,7 +321,7 @@ func (m *Model) pollHub() tea.Cmd {
 					// A turn that ended well since the last poll (never on
 					// the first one): `← N done` (HUB-14; Claude Code
 					// counts succeeded sessions only).
-					if prev, ok := fs.status[e.SessionID]; ok && (prev == hub.StatusRunning || prev == hub.StatusQueued) &&
+					if prev, ok := fs.status[e.SessionID]; ok && (prev == hub.StatusRunning || prev == hub.StatusQueued || prev == hub.StatusWorking) &&
 						e.Status == hub.StatusIdle {
 						done++
 					}

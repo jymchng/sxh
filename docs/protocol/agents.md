@@ -1115,9 +1115,17 @@ workspace; archived sessions are left out unless `include_archived`.
   the same turn progresses again (a turn that ends while stalled records
   only its end event). Neither event counts as activity
   (`last_activity_at`).
-- `error`, `error_code` and `retryable` are set only when `status` is
-  `failed`: the failed turn's message and classification (turns.md §5;
-  absent for turns that failed before codes were recorded).
+- `error`, `error_code` and `retryable` are set when `status` is
+  `failed`, and (feature `overview_working`) for any session whose latest
+  turn failed, also under `needs_input`: the failed turn's message and
+  classification (turns.md §5; absent for turns that failed before codes
+  were recorded).
+- `session.job_state {turn_id, state, tempo, needs?, detail?, result?}`
+  (durable, feature `overview_working`, on the global feed) is recorded
+  when the job state of a session's ended turn changes (the classifier
+  answered, a prompt opened or closed, a background agent ended): a hub
+  re-reads `session.overview` on it. It does not count as activity
+  (`last_activity_at`).
 
 ### 3.6 `events.subscribe_all` (global lifecycle feed)
 
@@ -1134,7 +1142,7 @@ queue (default 1024, max 65536).
 
 ```
 session.created  session.updated  session.archived  session.paused  session.resumed
-session.completed  session.failed  session.stalled  session.unstalled
+session.completed  session.failed  session.stalled  session.unstalled  session.job_state
 turn.started  turn.status_changed  turn.queued  turn.completed  turn.failed  turn.cancelled  turn.interrupted
 permission.requested  permission.approved  permission.denied  permission.expired  permission.cancelled
 interaction.*  subagent.*  message.received  message.delivered
