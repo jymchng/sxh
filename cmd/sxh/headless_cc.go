@@ -1398,6 +1398,9 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 				block["is_error"] = false // Claude Code marks a shell result
 			}
 			result = ccToolUseResult(call.name, call.input, out)
+			if res, ok := result.(map[string]any); ok && call.name == "Edit" {
+				ccEditPatch(res, it.Content)
+			}
 			if res, ok := result.(map[string]any); ok && (call.name == "Agent" || call.name == "Task") {
 				var a *state.Subagent
 				if c.sess != nil {
@@ -2444,4 +2447,109 @@ func (r headlessRun) flushDeferred() {
 		r.writeLine(*c.deferred)
 	}
 	c.deferred = nil
+}
+
+// ccEditPatch completes an Edit's tool_use_result as Claude Code 2.1.351
+// writes it (parity harness files.stream-json): originalFile, the file
+// before the edit, and structuredPatch, its hunks with up to 3 lines of
+// context ({oldStart, oldLines, newStart, newLines, lines}). The file
+// as it is now and the item's edit hunks (feature edit_hunks) give the
+// file before; without them the fields stay as they are.
+func ccEditPatch(res map[string]any, content json.RawMessage) {
+	var c struct {
+		Edit *struct {
+			Path  string `json:"path"`
+			Hunks []struct {
+				OldStart int      `json:"old_start"`
+				NewStart int      `json:"new_start"`
+				OldLines []string `json:"old_lines"`
+				NewLines []string `json:"new_lines"`
+			} `json:"hunks"`
+		} `json:"edit"`
+	}
+	if json.Unmarshal(content, &c) != nil || c.Edit == nil || len(c.Edit.Hunks) == 0 {
+		return
+	}
+	path, _ := res["filePath"].(string)
+	if path == "" {
+		path = c.Edit.Path
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	now := string(data)
+	trailing := strings.HasSuffix(now, "\n")
+	newLines := strings.Split(strings.TrimSuffix(now, "\n"), "\n")
+	if now == "" {
+		newLines = nil
+	}
+	// The file before: each hunk's new lines put back to its old ones,
+	// from the last hunk up.
+	oldLines := append([]string(nil), newLines...)
+	for i := len(c.Edit.Hunks) - 1; i >= 0; i-- {
+		h := c.Edit.Hunks[i]
+		at := h.NewStart - 1
+		if at < 0 || at+len(h.NewLines) > len(oldLines) {
+			return
+		}
+		for k, l := range h.NewLines {
+			if oldLines[at+k] != l {
+				return // the file changed since
+			}
+		}
+		oldLines = append(oldLines[:at], append(append([]string(nil), h.OldLines...), oldLines[at+len(h.NewLines):]...)...)
+	}
+	original := strings.Join(oldLines, "\n")
+	if trailing && len(oldLines) > 0 {
+		original += "\n"
+	}
+	res["originalFile"] = original
+	const ctxLines = 3
+	// A hunk: 0-based starts and ends (exclusive), context included.
+	type span struct{ oldStart, oldEnd, newStart, newEnd int }
+	var patch []any
+	var cur *span
+	var lines []string
+	closeHunk := func() {
+		if cur == nil {
+			return
+		}
+		after := min(ctxLines, len(oldLines)-cur.oldEnd)
+		for k := 0; k < after; k++ {
+			lines = append(lines, " "+oldLines[cur.oldEnd+k])
+		}
+		cur.oldEnd += after
+		cur.newEnd += after
+		patch = append(patch, map[string]any{"oldStart": cur.oldStart + 1, "oldLines": cur.oldEnd - cur.oldStart,
+			"newStart": cur.newStart + 1, "newLines": cur.newEnd - cur.newStart, "lines": lines})
+		cur, lines = nil, nil
+	}
+	for _, h := range c.Edit.Hunks {
+		o, n := h.OldStart-1, h.NewStart-1
+		if cur != nil && o-cur.oldEnd > 2*ctxLines {
+			closeHunk() // too far for the contexts to meet
+		}
+		if cur == nil {
+			before := min(ctxLines, o)
+			cur = &span{oldStart: o - before, oldEnd: o - before, newStart: n - before, newEnd: n - before}
+		}
+		for k := cur.oldEnd; k < o; k++ {
+			lines = append(lines, " "+oldLines[k])
+		}
+		cur.newEnd += o - cur.oldEnd
+		cur.oldEnd = o
+		for _, l := range h.OldLines {
+			lines = append(lines, "-"+l)
+		}
+		for _, l := range h.NewLines {
+			lines = append(lines, "+"+l)
+		}
+		cur.oldEnd += len(h.OldLines)
+		cur.newEnd += len(h.NewLines)
+	}
+	closeHunk()
+	if patch != nil {
+		res["structuredPatch"] = patch
+	}
 }

@@ -114,11 +114,13 @@ func (c committer) Commit(ctx context.Context, sessionID string, fn func(tx *sql
 	return err
 }
 
-// filterTools offers ExitPlanMode only while the session is in plan
-// mode, and EnterPlanMode only outside it.
+// filterTools offers EnterPlanMode only outside plan mode. ExitPlanMode
+// is offered in every mode, as Claude Code 2.1.351 lists it (parity
+// harness: agentbg.tui, teams.tui, permtool in default mode); outside
+// plan mode it answers notInPlanMode.
 func (m *Module) filterTools(ctx context.Context, info agent.TurnInfo, defs []tools.Definition) []tools.Definition {
 	mode, _, err := m.app.PermissionMode(ctx, info.SessionID)
-	hide := builtin.ToolExitPlanMode
+	hide := ""
 	if err == nil && mode == permissions.ModePlan {
 		hide = builtin.ToolEnterPlanMode
 	}

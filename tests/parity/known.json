@@ -50,8 +50,16 @@
   "location": "internal/application/agents* (SubagentHandback)"
  },
  {
+  "id": "c-wall-clock",
+  "class": "c",
+  "field": "^stdout\\[system/(background_tasks_changed|task_started|task_updated)#\\d+\\]\\.(tasks\\[\\d+\\]\\.start_time|patch\\.(start_time|end_time))$",
+  "title": "Background task start and end times (the clock of the run)",
+  "note": "Epoch milliseconds of the moment each program ran: the two programs run one after the other.",
+  "location": ""
+ },
+ {
   "id": "c-task-ids",
-  "field": "^(body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.(text|content(\\[\\d+\\]\\.text)?)|stdout\\[[^\\]]*\\]\\.(task_id|output_file|agent_id|tasks\\[\\d+\\]\\.task_id|tool_use_result\\.(backgroundTaskId|backgroundOutputPath|agentId|outputFile)))$",
+  "field": "^(stdout\\[user\\(tool_result\\)#\\d+\\]\\.message\\.content\\[\\d+\\]\\.content(\\[\\d+\\]\\.text)?|body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.(text|content(\\[\\d+\\]\\.text)?)|stdout\\[[^\\]]*\\]\\.(task_id|output_file|agent_id|tasks\\[\\d+\\]\\.task_id|tool_use_result\\.(backgroundTaskId|backgroundOutputPath|agentId|outputFile)))$",
   "cc": "(^|ID: |agentId: |<task-id>|tasks/)(b[0-9a-z]{8}|a[0-9a-f]{16})\\b",
   "sxh": "\\b(prc|ses)_[0-9a-f]+\\b|<ses-id>",
   "class": "c",
@@ -284,6 +292,15 @@
   "title": "Claude Code's identification headers are not sent (owner decision, 2026-12-10)",
   "note": "Claude Code sends x-app: cli and x-claude-code-session-id on every request, and on api.anthropic.com x-claude-code-prompt-id, x-claude-code-request-class: main, x-claude-1p-request-class: main, x-claude-code-sandy-plover: []; subagents add x-claude-code-agent-id. sxh sends none: owner decision 2026-12-10 (docs/differences-from-cc.md, \"Requests to api.anthropic.com: no Claude Code identity\"), with b-claude-code-beta-api and b-billing.",
   "location": "internal/providers/anthropic"
+ },
+ {
+  "id": "c-agent-race",
+  "class": "c",
+  "field": "^stdout\\.sequence$",
+  "run": "^(agent|teams)\\.stream-json$",
+  "title": "Whether the background agent or the main turn answers first",
+  "note": "The stub answers the subagent's and the main turn's requests at once, so which ends first is a race; the rule is the same since classa (2026-12-18): a turn that ends while a background agent runs has its result held and written before the next result or at the end of the run (Claude Code 2.1.351 probed with a subagent reply 2.5 s slow: main text, subagent text, task_updated, task_notification, init, the notification turn's text, then both results; captures cc-2.1.351/classa/held-result.jsonl). Each program's sequence in these runs is one of the two orders.",
+  "location": "cmd/sxh/headless.go (holdResult)"
  },
  {
   "id": "a-stream-sequence",
