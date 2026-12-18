@@ -7,15 +7,6 @@
   "run": "^errors/"
  },
  {
-  "id": "a-title-body",
-  "field": "^body\\..*$",
-  "class": "a",
-  "title": "Session title request body (sxh's own design)",
-  "where": "unmatched#",
-  "note": "Only sxh sends this request in -p; compared with Claude Code's interactive title request it has a different system prompt and output_config.format.",
-  "location": "internal/ccprompt/title.go"
- },
- {
   "id": "b-print-no-feedback",
   "field": "^stdout\\[system/init#\\d+\\]\\.product_feedback_disabled$",
   "class": "b",
@@ -452,13 +443,22 @@
   "location": "internal/application/agents_handback.go"
  },
  {
+  "id": "a-title-body",
+  "field": "^body\\..*$",
+  "class": "a",
+  "title": "Session title request body (sxh's own design)",
+  "where": "unmatched#",
+  "note": "Requests the stub has no rule for (the notification turns, sxh's -p title request where it sends one). Since classa (2026-12-18) the entry comes after the owner decisions, so their differences on these requests (billing block, attribution, product line, identity headers) are class b; left: what else differs on them.",
+  "location": "internal/ccprompt/title.go"
+ },
+ {
   "id": "a-attribution-agents",
   "field": "^body\\.messages\\[\\d+\\]\\.content(\\(len\\)|\\[\\d+\\]\\.(text|cache_control))?$",
   "class": "a",
   "run": "^(teams|agentbg)\\.",
   "where": "(mate|idle|notice)#",
   "title": "Agent and teammate requests: the a-attribution differences (attribution reminder, substituted skill texts) and the subagent's deferred-tools list",
-  "note": "Same as a-attribution, on the requests of the teams and agentbg scenarios (a subagent's or teammate's first request, the lead's notification turns). Claude Code also opens a subagent's environment message with its deferred-tools list (EnterWorktree, ExitWorktree, Monitor, NotebookEdit, SendMessage, TaskStop, WebFetch, WebSearch); sxh sends that list elsewhere.",
+  "note": "Same as a-attribution, on the requests of the teams and agentbg scenarios (a subagent's or teammate's first request, the lead's notification turns). Since classa (2026-12-18) the subagent's first system message is Claude Code's: the deferred tools first, no agent types listing, no Cron tools for a subagent that is not a teammate. Left: the a-attribution differences (substituted skill texts such as init's AGENTS.md).",
   "location": "internal/ccprompt (user context), internal/providers/anthropic (cache breakpoints), internal/skills (built-in list)"
  }
 ]
