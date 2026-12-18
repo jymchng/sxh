@@ -21,6 +21,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -100,6 +101,7 @@ type sdkCtl struct {
 	mcp      *sdkMCPProxy
 	served   map[string]bool   // SDK MCP servers registered with the daemon
 	turns    map[string]string // user message uuid -> its turn
+	started  bool              // a turn has started
 	inited   bool
 	start    time.Time
 	base     string // the local endpoint of hooks and SDK MCP servers
@@ -138,6 +140,13 @@ func (c *sdkCtl) success(id string, resp any) {
 	r := map[string]any{"subtype": "success", "request_id": id}
 	if resp != nil {
 		r["response"] = resp
+	}
+	if m, ok := resp.(map[string]any); ok && m["capabilities"] != nil && m["commands"] != nil {
+		// initialize: the prompts and dialogs already waiting for the
+		// host (Claude Code lists them beside the answer; sxh asks
+		// each again with can_use_tool, so none stays pending here).
+		r["pending_permission_requests"] = []any{}
+		r["pending_user_dialog_requests"] = []any{}
 	}
 	c.write(map[string]any{"type": "control_response", "response": r})
 }
@@ -194,7 +203,7 @@ func (c *sdkCtl) read(ctx context.Context, in io.Reader, newScanner func(io.Read
 		}
 		var msg map[string]any
 		if err := json.Unmarshal([]byte(line), &msg); err != nil {
-			fmt.Fprintf(c.errw, "Error parsing streaming input line: %s\n", line)
+			fmt.Fprintln(c.errw, streamLineError(line))
 			c.end(exitError)
 			return
 		}
@@ -283,6 +292,9 @@ func (c *sdkCtl) setTurn(id string) {
 	}
 	c.mu.Lock()
 	c.turn = id
+	if id != "" {
+		c.started = true
+	}
 	if c.running != nil && c.running.uuid != "" && id != "" {
 		if _, ok := c.turns[c.running.uuid]; !ok {
 			c.turns[c.running.uuid] = id
@@ -798,10 +810,13 @@ type sdkMCPServer struct {
 	Enabled   *bool           `json:"enabled"`
 	Config    json.RawMessage `json:"config"`
 	Tools     []struct {
-		Name        string `json:"name"`
-		ToolName    string `json:"tool_name"`
-		Description string `json:"description"`
+		Name         string `json:"name"`
+		ToolName     string `json:"tool_name"`
+		Description  string `json:"description"`
+		ReadOnlyHint bool   `json:"read_only_hint"`
 	} `json:"tools"`
+	ServerName    string `json:"server_name"`
+	ServerVersion string `json:"server_version"`
 }
 
 func (c *sdkCtl) mcpList(ctx context.Context) []sdkMCPServer {
@@ -818,25 +833,56 @@ func (c *sdkCtl) mcpStatus(ctx context.Context, id string) {
 	c.success(id, map[string]any{"mcpServers": c.ccMCPServers(ctx)})
 }
 
+// ccMCPServers is mcp_status's list as Claude Code 2.1.351 writes it
+// (live, probe5 and the parity scenario sdk/mcp): name, status,
+// serverInfo and tools once connected, error, config, transport, scope
+// and source. The host's own SDK servers have transport and source
+// "sdk", scope "dynamic" and no config, and are listed only once the
+// first turn started (Claude Code connects them then).
 func (c *sdkCtl) ccMCPServers(ctx context.Context) []any {
 	out := []any{}
+	c.mu.Lock()
+	started := c.started
+	c.mu.Unlock()
 	for _, s := range c.mcpList(ctx) {
 		if s.Scope == "plugin" && s.Transport == "sdk" {
 			continue // a mod's tools: not an MCP server of Claude Code's
 		}
-		e := map[string]any{"name": s.Name, "status": ccMCPStatus(s)}
+		sdk := c.isSDKServer(s.Name)
+		if sdk && !started {
+			continue
+		}
+		status := ccMCPStatus(s)
+		e := map[string]any{"name": s.Name, "status": status}
+		if status == "connected" && s.ServerName != "" {
+			e["serverInfo"] = map[string]any{"name": s.ServerName, "version": s.ServerVersion}
+		}
 		if s.Error != "" {
 			e["error"] = s.Error
 		}
-		scope := s.Scope
-		if c.isSDKServer(s.Name) {
-			scope = "sdk"
-			e["config"] = map[string]any{"type": "sdk", "name": s.Name}
+		scope, source, transport := s.Scope, s.Scope, s.Transport
+		if sdk {
+			scope, source, transport = "dynamic", "sdk", "sdk"
 		} else if len(s.Config) > 0 {
 			e["config"] = s.Config
 		}
+		if transport != "" {
+			e["transport"] = transport
+		}
 		if scope != "" {
 			e["scope"] = scope
+			e["source"] = source
+		}
+		if status == "connected" {
+			tools := []any{}
+			for _, t := range s.Tools {
+				ann := map[string]any{}
+				if t.ReadOnlyHint {
+					ann["readOnly"] = true
+				}
+				tools = append(tools, map[string]any{"name": t.Name, "annotations": ann})
+			}
+			e["tools"] = tools
 		}
 		out = append(out, e)
 	}
@@ -1239,4 +1285,11 @@ func (c *sdkCtl) channelEnable(ctx context.Context, id string, req map[string]an
 		return
 	}
 	c.success(id, nil)
+}
+
+// streamLineError is Claude Code 2.1.351's error for a stream-json
+// input line that is not JSON (parity sdk runs): the line itself is not
+// repeated, only its length.
+func streamLineError(line string) string {
+	return fmt.Sprintf("Error parsing streaming input line (type=unknown, %d chars): SyntaxError", utf8.RuneCountInString(line))
 }

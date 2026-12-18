@@ -100,7 +100,7 @@ func (m *Module) onInteractionRequested(ctx context.Context, env events.Envelope
 			m.notifyDialog(ctx, snap, im, env.SessionID, p.ID, p.TurnID, kind, notifyElicitation)
 		}
 	case interactions.KindPlan, interactions.KindQuestion:
-		if nonInteractive && promptTool != "" {
+		if nonInteractive && promptTool != "" && promptTool != PromptToolHost {
 			go m.answerInteraction(context.WithoutCancel(ctx), snap, im, promptTool, p.ID, interactions.Kind(p.Kind), p.CallID, p.Payload)
 			return
 		}

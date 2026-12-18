@@ -108,9 +108,15 @@ type sdkDriver struct {
 }
 
 func (d *sdkDriver) write(line []byte) {
+	var b bytes.Buffer
+	if json.Compact(&b, line) != nil {
+		b.Reset()
+		b.Write(bytes.TrimSpace(line))
+	}
+	b.WriteByte('\n')
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	_, _ = d.in.Write(append(bytes.TrimSpace(line), '\n'))
+	_, _ = d.in.Write(b.Bytes())
 }
 
 func (d *sdkDriver) wait(re *regexp.Regexp, timeout time.Duration) {

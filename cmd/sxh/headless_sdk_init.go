@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
@@ -143,7 +144,57 @@ func (c *sdkCtl) initializeBody(ctx context.Context) map[string]any {
 		body["session_state"] = "running"
 	}
 	body["capabilities"] = sdkInitCapabilities
+	// Claude Code 2.1.351's other answers that hold for sxh (live, the
+	// parity scenario sdk): no feedback reports, no Remote Control, the
+	// user's output styles folder and the work in flight.
+	body["feedback_mode"] = map[string]any{"kind": "disabled"}
+	body["remote_control_auto_enable"] = false
+	body["remote_control_auto_connect_default"] = false
+	body["remote_control_available"] = false
+	body["remote_control_auto_on_by_default"] = false
+	body["ide_rc_auto_enable_gate"] = false
+	body["user_output_styles_dir"] = filepath.Join(sxhConfigDir(), "output-styles")
+	body["work_in_flight"] = c.workInFlight(ctx, body["session_state"] != "idle")
 	return body
+}
+
+// workInFlight is initialize's work_in_flight: the background tasks
+// and the session's schedules (the lists a Stop hook's input carries:
+// running processes, session cron jobs and wake-ups) and whether the
+// session is busy.
+func (c *sdkCtl) workInFlight(ctx context.Context, busy bool) map[string]any {
+	var procs struct {
+		Processes []json.RawMessage `json:"processes"`
+	}
+	_ = c.link.Call(ctx, "process.list", map[string]any{"session_id": c.sid, "status": "running"}, &procs)
+	var sch struct {
+		Schedules []struct {
+			ID         string `json:"id"`
+			Kind       string `json:"kind"`
+			Cron       string `json:"cron"`
+			IntervalMS int64  `json:"interval_ms"`
+			Prompt     string `json:"prompt"`
+			Enabled    *bool  `json:"enabled"`
+			CreatedBy  string `json:"created_by"`
+		} `json:"schedules"`
+	}
+	_ = c.link.Call(ctx, "schedule.list", map[string]any{"session_id": c.sid}, &sch)
+	crons := []any{}
+	for _, s := range sch.Schedules {
+		if (s.Enabled != nil && !*s.Enabled) || s.CreatedBy == "agent_durable" {
+			continue
+		}
+		spec := s.Cron
+		if spec == "" && s.IntervalMS > 0 {
+			spec = "@every " + (time.Duration(s.IntervalMS) * time.Millisecond).String()
+		}
+		crons = append(crons, map[string]any{"id": s.ID, "schedule": spec, "recurring": s.Kind == "recurring", "prompt": s.Prompt})
+	}
+	c.mu.Lock()
+	busy = busy || len(c.queue) > 0
+	c.mu.Unlock()
+	return map[string]any{"background_tasks": len(procs.Processes), "session_crons": len(crons),
+		"session_cron_list": crons, "busy": busy}
 }
 
 // ccCommands is initialize's commands: the session's commands and
@@ -741,4 +792,119 @@ func (c *sdkCtl) server() (string, error) {
 	go func() { _ = srv.Serve(ln) }()
 	c.base = "http://" + ln.Addr().String() + "/" + key
 	return c.base, nil
+}
+
+// askInteractions has the SDK host answer the turn's questions
+// (AskUserQuestion) and plan approvals (ExitPlanMode) as Claude Code
+// asks them with --permission-prompt-tool stdio: a can_use_tool request
+// with the tool's input. "allow" approves the plan, or answers the
+// questions with updatedInput.answers ({question: label}, labels of a
+// multi-select question joined by ", ", any other text is the "Other"
+// answer); "deny" rejects the plan (its message is the feedback) or
+// declines the questions.
+func (c *sdkCtl) askInteractions(ctx context.Context, s *state.Session, turnID string) {
+	for _, in := range state.PendingInteractions(s) {
+		if in.TurnID != turnID || (in.Kind != "question" && in.Kind != "plan") {
+			continue
+		}
+		c.mu.Lock()
+		asked := c.asked[in.ID]
+		c.asked[in.ID] = true
+		c.mu.Unlock()
+		if !asked {
+			go c.askInteraction(ctx, *in)
+		}
+	}
+}
+
+func (c *sdkCtl) askInteraction(ctx context.Context, in state.Interaction) {
+	tool := "AskUserQuestion"
+	var input map[string]any
+	qs := in.Questions()
+	if in.Kind == "plan" {
+		tool = "ExitPlanMode"
+		plan, path := in.Plan()
+		input = map[string]any{"plan": plan, "planFilePath": path}
+	} else {
+		input = map[string]any{"questions": ccQuestionList(qs)}
+	}
+	req := map[string]any{"subtype": "can_use_tool", "tool_name": tool, "display_name": tool, "input": input,
+		"tool_use_id": in.CallID, "requires_user_interaction": true}
+	reply := c.request(ctx, req, false)
+	allow := reply.ok && reply.resp["behavior"] == "allow"
+	bg := context.WithoutCancel(ctx)
+	if in.Kind == "plan" {
+		answer := map[string]any{"approved": allow}
+		if msg, _ := reply.resp["message"].(string); !allow && msg != "" {
+			answer["feedback"] = msg
+		}
+		_ = c.link.Call(bg, "interaction.answer", map[string]any{"interaction_id": in.ID, "answer": answer}, nil)
+		return
+	}
+	var given map[string]any
+	if u, ok := reply.resp["updatedInput"].(map[string]any); ok {
+		given, _ = u["answers"].(map[string]any)
+	}
+	answers := sdkQuestionAnswers(qs, given)
+	if !allow || answers == nil {
+		_ = c.link.Call(bg, "interaction.cancel", map[string]any{"interaction_id": in.ID}, nil)
+		return
+	}
+	if c.link.Call(bg, "interaction.answer", map[string]any{"interaction_id": in.ID, "answer": map[string]any{"answers": answers}}, nil) != nil {
+		_ = c.link.Call(bg, "interaction.cancel", map[string]any{"interaction_id": in.ID}, nil)
+	}
+}
+
+// ccQuestionList is AskUserQuestion's input as Claude Code writes it.
+func ccQuestionList(qs []state.Question) []map[string]any {
+	out := []map[string]any{}
+	for _, q := range qs {
+		opts := []map[string]any{}
+		for _, o := range q.Options {
+			opt := map[string]any{"label": o.Label, "description": o.Description}
+			if o.Preview != "" {
+				opt["preview"] = o.Preview
+			}
+			opts = append(opts, opt)
+		}
+		out = append(out, map[string]any{"question": q.Question, "header": q.Header, "options": opts, "multiSelect": q.MultiSelect})
+	}
+	return out
+}
+
+// sdkQuestionAnswers maps the host's answers onto interaction.answer's
+// form; nil when a question has no answer.
+func sdkQuestionAnswers(qs []state.Question, given map[string]any) map[string]any {
+	if len(qs) == 0 || given == nil {
+		return nil
+	}
+	out := map[string]any{}
+	for _, q := range qs {
+		s, ok := given[q.Question].(string)
+		if !ok || s == "" {
+			return nil
+		}
+		labels := map[string]bool{}
+		for _, o := range q.Options {
+			labels[o.Label] = true
+		}
+		switch {
+		case labels[s] && !q.MultiSelect:
+			out[q.Question] = s
+		case q.MultiSelect && allLabels(strings.Split(s, ", "), labels):
+			out[q.Question] = strings.Split(s, ", ")
+		default:
+			out[q.Question] = map[string]any{"other": s}
+		}
+	}
+	return out
+}
+
+func allLabels(parts []string, labels map[string]bool) bool {
+	for _, p := range parts {
+		if !labels[p] {
+			return false
+		}
+	}
+	return len(parts) > 0
 }

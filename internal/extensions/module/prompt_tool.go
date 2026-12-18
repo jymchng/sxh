@@ -28,6 +28,14 @@ const PromptToolMissing = "Error: MCP tool %s (passed via --permission-prompt-to
 // ConfigPermissionPromptTool names the MCP tool.
 const ConfigPermissionPromptTool = "permission_prompt_tool"
 
+// PromptToolHost is the permission_prompt_tool value of Claude Code's
+// "--permission-prompt-tool stdio": the client that started the session
+// (an SDK host behind `sxh -p`) answers the prompts, questions and plan
+// approvals itself, so the daemon asks no tool and leaves them pending
+// for it; the session is offered AskUserQuestion, EnterPlanMode and
+// ExitPlanMode as with a prompt tool (docs/protocol/sdk-control.md).
+const PromptToolHost = "stdio"
+
 // promptToolAnswer is the tool's answer.
 type promptToolAnswer struct {
 	Behavior     string          `json:"behavior"`
@@ -46,7 +54,7 @@ func (m *Module) answerByPromptTool(ctx context.Context, snap *snapshot, session
 		return false
 	}
 	name := m.promptToolOf(ctx, sess.ID, sess.Config)
-	if name == "" {
+	if name == "" || name == PromptToolHost {
 		return false
 	}
 	if m.requiresUserInteraction(ctx, sessionID, tool) {

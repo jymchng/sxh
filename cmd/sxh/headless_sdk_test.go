@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/sxh-io/sxh/internal/providers/fake"
+	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
 // sdkHost drives runStream as an SDK host: it writes lines on the run's
@@ -336,11 +337,11 @@ func TestSDKHookAndMCP(t *testing.T) {
 	if r := h.response("i1"); r["subtype"] != "success" {
 		t.Fatalf("initialize: %v", r)
 	}
+	// Before the first turn Claude Code lists no SDK server (it connects
+	// them then; parity scenario sdk/mcp).
 	h.control("st", map[string]any{"subtype": "mcp_status"})
-	st := h.response("st")
-	b, _ := json.Marshal(st)
-	if !strings.Contains(string(b), `"name":"calc"`) || !strings.Contains(string(b), `"status":"connected"`) || !strings.Contains(string(b), `"scope":"sdk"`) {
-		t.Fatalf("mcp_status: %s", b)
+	if b, _ := json.Marshal(h.response("st")); !strings.Contains(string(b), `"mcpServers":[]`) {
+		t.Fatalf("mcp_status before the first turn: %s", b)
 	}
 	args, _ := json.Marshal(map[string]any{"a": 2})
 	fk.SetScript(&fake.Script{Rules: []fake.Rule{{Name: "main", Match: "^add$", Steps: []fake.ScriptStep{
@@ -367,6 +368,14 @@ func TestSDKHookAndMCP(t *testing.T) {
 	if !strings.Contains(string(out), "SUM-IS-5") {
 		t.Errorf("the tool result is not in the stream")
 	}
+	h.control("st2", map[string]any{"subtype": "mcp_status"})
+	b, _ := json.Marshal(h.response("st2"))
+	for _, want := range []string{`"name":"calc"`, `"status":"connected"`, `"transport":"sdk"`, `"scope":"dynamic"`, `"source":"sdk"`,
+		`"serverInfo":{"name":"calc","version":"1"}`, `"tools":[{"annotations":{},"name":"add"}]`} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("mcp_status after the turn: no %s in %s", want, b)
+		}
+	}
 	closeIn()
 	<-done
 }
@@ -391,5 +400,63 @@ func TestCCSuggestionsAndGrants(t *testing.T) {
 	}
 	if got := sdkMCPNames([]mcpSkip{{Name: "calc", Message: `Skipped — MCP server "calc" declares type "sdk", which only an SDK host application can register`}, {Name: "x", Message: "other"}}); len(got) != 1 || got[0] != "calc" {
 		t.Errorf("sdkMCPNames = %v", got)
+	}
+}
+
+// TestSDKQuestion: with --permission-prompt-tool stdio the session is
+// offered AskUserQuestion, and the host answers it with can_use_tool:
+// updatedInput.answers become the interaction's answers (parity
+// scenario sdk/question).
+func TestSDKQuestion(t *testing.T) {
+	var mu sync.Mutex
+	var asked map[string]any
+	h, done, fk, closeIn := startSDK(t, true, func(req map[string]any) (map[string]any, string) {
+		if req["subtype"] != "can_use_tool" {
+			return map[string]any{}, ""
+		}
+		mu.Lock()
+		asked = req
+		mu.Unlock()
+		in, _ := req["input"].(map[string]any)
+		return map[string]any{"behavior": "allow", "updatedInput": map[string]any{"questions": in["questions"],
+			"answers": map[string]any{"Which color?": "Blue"}}}, ""
+	})
+	args, _ := json.Marshal(map[string]any{"questions": []any{map[string]any{"question": "Which color?", "header": "Color",
+		"options": []any{map[string]any{"label": "Red", "description": "Warm"}, map[string]any{"label": "Blue", "description": "Cool"}}}}})
+	fk.SetScript(&fake.Script{Rules: []fake.Rule{{Name: "main", Match: "^ask$", Steps: []fake.ScriptStep{
+		{ToolCalls: []fake.ToolCall{{ID: "call_q", Name: "AskUserQuestion", Args: args}}},
+		{Text: []string{"ok"}},
+	}}}})
+	h.send(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": "ask"}})
+	if res := h.wait(isType("result", "")); res["subtype"] != "success" {
+		t.Fatalf("result: %v", res)
+	}
+	mu.Lock()
+	b, _ := json.Marshal(asked)
+	mu.Unlock()
+	for _, want := range []string{`"tool_name":"AskUserQuestion"`, `"requires_user_interaction":true`, `"tool_use_id":"call_q"`, `"multiSelect":false`} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("can_use_tool: no %s in %s", want, b)
+		}
+	}
+	h.mu.Lock()
+	out, _ := json.Marshal(h.lines)
+	h.mu.Unlock()
+	if !strings.Contains(string(out), `\"Which color?\"=\"Blue\"`) {
+		t.Errorf("the answer is not in the tool result: %s", out)
+	}
+	closeIn()
+	<-done
+}
+
+func TestSDKQuestionAnswers(t *testing.T) {
+	qs := []state.Question{{Question: "A?", Options: []state.QuestionOption{{Label: "x"}, {Label: "y"}}},
+		{Question: "B?", MultiSelect: true, Options: []state.QuestionOption{{Label: "p"}, {Label: "q"}}}, {Question: "C?"}}
+	got, _ := json.Marshal(sdkQuestionAnswers(qs, map[string]any{"A?": "y", "B?": "p, q", "C?": "free"}))
+	if want := `{"A?":"y","B?":["p","q"],"C?":{"other":"free"}}`; string(got) != want {
+		t.Errorf("answers = %s, want %s", got, want)
+	}
+	if sdkQuestionAnswers(qs, map[string]any{"A?": "y"}) != nil {
+		t.Errorf("a question without an answer must decline")
 	}
 }

@@ -735,6 +735,10 @@ func (r headlessRun) initPlaces(ctx context.Context, msg map[string]any, cwd str
 	// does not raise a print turn's effort; other sessions message this
 	// one through sxh-daemon's socket.
 	msg["capabilities"] = sdkCapabilities
+	if r.cc != nil && r.cc.userUUID != "" {
+		// The SDK host's message the turn answers (probe3).
+		msg["user_message_uuids"] = []string{r.cc.userUUID}
+	}
 	msg["fast_mode_state"] = "off"
 	msg["fast_mode_disabled_reason"] = "sdk_opt_in_required"
 	msg["per_turn_effort_active"] = r.cc != nil && r.cc.perTurnEffort

@@ -880,11 +880,14 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 			if len(pending) > 0 && r.promptTool {
 				continue // the permission prompt tool answers them
 			}
-			if len(pending) > 0 && r.sdk != nil && r.sdk.stdio {
+			if r.sdk != nil && r.sdk.stdio {
 				// --permission-prompt-tool stdio: the SDK host answers
-				// each prompt (can_use_tool).
-				r.sdk.askPending(ctx, s, turn.ID)
-				continue
+				// each prompt, question and plan approval (can_use_tool).
+				r.sdk.askInteractions(ctx, s, turn.ID)
+				if len(pending) > 0 {
+					r.sdk.askPending(ctx, s, turn.ID)
+					continue
+				}
 			}
 			if len(pending) > 0 && r.denyPrompts {
 				// Nobody answers: anything that would prompt is denied
@@ -1069,7 +1072,7 @@ func (r headlessRun) runStream(ctx context.Context, in io.Reader, first string, 
 		}
 		var msg map[string]any
 		if err := json.Unmarshal([]byte(line), &msg); err != nil {
-			fmt.Fprintf(r.errw, "Error parsing streaming input line: %s\n", line)
+			fmt.Fprintln(r.errw, streamLineError(line))
 			return exitError
 		}
 		if msg["type"] != "user" {

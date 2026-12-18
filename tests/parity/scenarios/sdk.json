@@ -1,6 +1,6 @@
 {
   "name": "sdk",
-  "description": "Claude Code's SDK control protocol on -p --input-format stream-json --output-format stream-json: initialize, the permission modes, refusals, an idle interrupt, can_use_tool (--permission-prompt-tool stdio), command_lifecycle; variants: an SDK MCP server (mcp_message), an interrupt with a queued message (still_queued).",
+  "description": "Claude Code's SDK control protocol on -p --input-format stream-json --output-format stream-json: initialize, the permission modes, refusals, an idle interrupt, can_use_tool (--permission-prompt-tool stdio), command_lifecycle; variants: an SDK MCP server (mcp_message), an interrupt with a queued message (still_queued), an AskUserQuestion answered through can_use_tool.",
   "args": [
     "--permission-prompt-tool",
     "stdio"
@@ -279,10 +279,64 @@
             }
           ]
         }
+      },
+      {
+        "name": "question",
+        "match": {
+          "prompt": "parity sdk question",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "AskUserQuestion",
+              "input": {
+                "questions": [
+                  {
+                    "question": "Which color?",
+                    "header": "Color",
+                    "options": [
+                      {
+                        "label": "Red",
+                        "description": "Warm"
+                      },
+                      {
+                        "label": "Blue",
+                        "description": "Cool"
+                      }
+                    ],
+                    "multiSelect": false
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "question-after",
+        "match": {
+          "prompt": "parity sdk question",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Blue it is."
+            }
+          ]
+        }
       }
     ]
   },
   "variants": [
+    {
+      "name": "control"
+    },
     {
       "name": "mcp",
       "args": [
@@ -349,6 +403,18 @@
           "timeout": 10
         },
         {
+          "send": {
+            "type": "control_request",
+            "request_id": "status-after",
+            "request": {
+              "subtype": "mcp_status"
+            }
+          }
+        },
+        {
+          "wait": "\"request_id\":\"status-after\""
+        },
+        {
           "close": true
         }
       ]
@@ -406,6 +472,62 @@
         {
           "wait": "\"type\":\"result\"",
           "timeout": 30
+        },
+        {
+          "wait": "\"type\":\"result\"",
+          "timeout": 60
+        },
+        {
+          "wait": "\"state\":\"completed\"",
+          "timeout": 10
+        },
+        {
+          "close": true
+        }
+      ]
+    },
+    {
+      "name": "question",
+      "sdk": [
+        {
+          "answer": "can_use_tool",
+          "response": {
+            "behavior": "allow",
+            "updatedInput": {
+              "questions": [
+                {
+                  "question": "Which color?",
+                  "header": "Color",
+                  "options": [
+                    {
+                      "label": "Red",
+                      "description": "Warm"
+                    },
+                    {
+                      "label": "Blue",
+                      "description": "Cool"
+                    }
+                  ],
+                  "multiSelect": false
+                }
+              ],
+              "answers": {
+                "Which color?": "Blue"
+              }
+            }
+          }
+        },
+        {
+          "send": {
+            "type": "user",
+            "message": {
+              "role": "user",
+              "content": "parity sdk question: ask me"
+            },
+            "parent_tool_use_id": null,
+            "session_id": "",
+            "uuid": "55555555-5555-4555-8555-555555555555"
+          }
         },
         {
           "wait": "\"type\":\"result\"",
