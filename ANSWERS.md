@@ -3,6 +3,12 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-18 — Logo and the auto-mode notice's word
+
+**Owner (asked):** welcome logo → "Keep sxh's logo"; auto-mode notice → "Keep \"sxh\"".
+
+**Answer:** Both stay as they are (decision A1; differences-from-cc.md §3), recorded as b-tui-logo and b-tui-product-name. The attribution and screens streams are merged into dev: on their runs, a-attribution 151 → 0 and a-tui 29 → 0. The races stream (with the signed-in probe) is still running; then v0.1.103 and a full comparison re-run.
+
 ## 2026-12-18 — Questions: next work, test races, a signed-in probe, the stray file
 
 **Owner (asked):** next work → "Follow what claude code does"; the test-only races → "Follow what claude code does."; a signed-in Claude Code probe → "Yes, a few runs"; 15-12-2026-2319.txt → "Delete it".
