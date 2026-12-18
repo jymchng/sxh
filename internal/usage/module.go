@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/claudemodel"
 	"sync"
 	"time"
 
@@ -177,8 +178,8 @@ func (m *Module) validateModel(ctx context.Context, c application.ConfigCheck) e
 	}
 	ctx, cancel := context.WithTimeout(ctx, resolveTimeout+time.Second)
 	defer cancel()
-	if c.Value == modelOpusPlan {
-		return m.validateOpusPlan(ctx, m.defaultProvider(c.Effective(application.ConfigProvider)))
+	if claudemodel.IsOpusPlan(c.Value) {
+		return m.validateOpusPlan(ctx, m.defaultProvider(c.Effective(application.ConfigProvider)), c.Value)
 	}
 	return m.catalog.Validate(ctx, m.defaultProvider(c.Effective(application.ConfigProvider)), c.Value)
 }
@@ -212,11 +213,8 @@ func (m *Module) SessionModel(ctx context.Context, cfg map[string]string) dto.Se
 	raw := cfg[application.ConfigModel]
 	rctx, cancel := context.WithTimeout(ctx, resolveTimeout)
 	defer cancel()
-	resolve := raw
-	if raw == modelOpusPlan {
-		resolve = opusPlanWorking // shown as the execution model
-	}
-	info, _, _ := m.catalog.Resolve(rctx, prov, resolve)
+	// An alias is shown as its model (opusplan as the execution model).
+	info, _, _ := m.catalog.Resolve(rctx, prov, raw)
 	out := dto.SessionModel{
 		Provider: prov, Model: info.ID, Effort: cfg[application.ConfigEffort],
 		EffortApplies: info.SupportsEffort, ContextWindow: info.ContextWindow,
@@ -329,11 +327,8 @@ func (m *Module) selection(ctx context.Context, cs *agent.CallState, turnEffort 
 		}
 	}
 	rctx, cancel := context.WithTimeout(ctx, resolveTimeout)
-	model := cs.Request.Model
-	if model == modelOpusPlan {
-		// The plan model in plan mode, the execution model otherwise.
-		model = m.opusPlanModel(ctx, cs.SessionID)
-	}
+	// The plan model of opusplan (and haiku's) in plan mode.
+	model := m.planModel(rctx, cs.SessionID, cs.ProviderName, cs.Request.Model)
 	info, _, _ := m.catalog.Resolve(rctx, cs.ProviderName, model)
 	cancel()
 	if !info.SupportsEffort && alwaysEffort(netx.LookupFor(ctx), info) {

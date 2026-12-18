@@ -23,7 +23,7 @@ import (
 // Capability strings advertised in runtime.capabilities.features.
 var Features = []string{"model_list", "model_switch", "effort", "usage", "cost", "model_fallback", "model_default_effort", "effort_source",
 	"provider_base_url", "cost_basis", "usage_stats", "model_refresh", "model_ref", "model_picker", "prompt_cache", "api_key_fingerprint",
-	"api_system_items", "fast_mode", "prompt_cache_state", "rate_limits", "usage_attribution", "usage_web_search", "usage_default_max_tokens"}
+	"api_system_items", "fast_mode", "prompt_cache_state", "rate_limits", "usage_attribution", "usage_web_search", "usage_default_max_tokens", "model_aliases"}
 
 // controllerRole is the role of the session-changing methods.
 const controllerRole = attachment.Controller
@@ -195,7 +195,7 @@ func (m *Module) modelList(ctx context.Context, sessionID string, refresh bool, 
 	ctx, cancel := context.WithTimeout(ctx, listTimeout)
 	defer cancel()
 	levels := m.app.EffortLevels()
-	defProv, defModel := m.catalog.Default()
+	defProv, defModel := m.catalog.DefaultFor(ctx)
 	out := &dto.ModelListResult{
 		Default:      dto.ModelRef{Provider: defProv, Model: defModel},
 		Models:       []dto.Model{},
@@ -206,7 +206,7 @@ func (m *Module) modelList(ctx context.Context, sessionID string, refresh bool, 
 		spec, _ := m.catalog.Spec(name)
 		ms, auth := m.catalog.Models(ctx, name)
 		pc := m.cfg.Providers.Registry[name]
-		def := spec.DefaultModel
+		def := m.catalog.EffectiveDefault(ctx, name)
 		if def == "" && len(ms) > 0 {
 			def = ms[0].ID // a provider that only discovers its models
 		}
@@ -225,6 +225,11 @@ func (m *Module) modelList(ctx context.Context, sessionID string, refresh bool, 
 			mp.FallbackModel = &dto.ModelRef{Provider: fp, Model: fi.ID}
 		}
 		out.Providers = append(out.Providers, mp)
+		if m.catalog.ClaudeFamilies(ctx, name) {
+			// Claude Code's family rows (feature model_aliases).
+			out.Models = append(out.Models, withFamilyRows(m.familyRows(ctx, name, def, levels), ms, def, levels)...)
+			continue
+		}
 		for _, mi := range ms {
 			out.Models = append(out.Models, modelDTO(mi, mi.ID == def || hasAlias(mi, def), levels))
 		}

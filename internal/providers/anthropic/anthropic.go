@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/claudemodel"
 	"io"
 	"net/http"
 	"regexp"
@@ -405,6 +406,11 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	if model == "" {
 		model = a.model
 	}
+	// A [1m] tag asks for the 1M context window: the id goes out
+	// without it, with the context-1m beta unless the model's window is
+	// 1M already (Claude Code 2.1.351: sonnet[1m] sends claude-sonnet-5-5
+	// alone, claude-opus-4-6[1m] claude-opus-4-6 and the beta).
+	model, long1m := claudemodel.StripLong(model)
 	maxTokens := req.MaxTokens
 	if maxTokens <= 0 {
 		// The model's default output limit (Claude Code's table), never
@@ -535,7 +541,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 
 	experimental := !final && !providers.EnvTruthy(lookup, envDisableExperimentalBetas)
 	facts := wireFacts{
-		model: model, experimental: experimental, firstParty: firstParty, anthropicHost: anthropicHost(baseURL),
+		model: model, long1m: long1m, experimental: experimental, firstParty: firstParty, anthropicHost: anthropicHost(baseURL),
 		interleaved:       interleavedThinking(model) && !providers.EnvTruthy(lookup, envDisableInterleaved),
 		contextManagement: !strings.HasPrefix(strings.ToLower(model), "claude-3-"),
 		midConversation:   !final && providers.AcceptsMidConversationSystem(model, lookup),

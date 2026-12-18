@@ -48,9 +48,14 @@ type Model struct {
 	Aliases          []string      `json:"aliases,omitempty"`
 	Priced           bool          `json:"priced"`
 	Pricing          *ModelPricing `json:"pricing,omitempty"`
-	// Source is config, discovery or default.
+	// Source is config, discovery, default, picker (a modelPicker row)
+	// or alias (a Claude Code family alias, feature model_aliases).
 	Source  string `json:"source,omitempty"`
 	Default bool   `json:"default,omitempty"`
+	// Description is a picker or alias row's text; Resolved the model
+	// id an alias row stands for (Model is the alias).
+	Description string `json:"description,omitempty"`
+	Resolved    string `json:"resolved,omitempty"`
 }
 
 // ModelProvider describes one configured provider.

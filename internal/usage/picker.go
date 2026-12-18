@@ -17,11 +17,15 @@ import (
 func (m *Module) applyPickerSettings(ctx context.Context, out *dto.ModelListResult, snap *settings.Snapshot) {
 	kept := out.Models[:0]
 	for _, mod := range out.Models {
+		id := mod.Model
+		if mod.Resolved != "" {
+			id = mod.Resolved // an alias row: its model
+		}
 		isDef := mod.Provider == out.Default.Provider && mod.Model == out.Default.Model
 		if mod.SupportsEffort {
-			mod.MaxEffort = snap.MaxEffort(mod.Model)
+			mod.MaxEffort = snap.MaxEffort(id)
 		}
-		if ok, _ := snap.ModelAllowed(mod.Model, isDef); ok {
+		if ok, _ := snap.ModelAllowed(id, isDef); ok {
 			kept = append(kept, mod)
 		}
 	}
