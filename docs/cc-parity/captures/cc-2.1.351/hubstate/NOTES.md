@@ -83,7 +83,7 @@ worktree-agent-hubstate.
 | Retry (reply after an error) | Working with the prompt, then the new verdict | Working, then failed | as Claude Code |
 | Esc on a running turn | Working `✻` dim, the prompt; a job that was `done` stays Completed | Completed `∙` dim, `stopped` | as Claude Code |
 | Ctrl+X on a working row | `stopped · ctrl+x again to remove`, then Completed `∙` dim `stopped` | same | same (`turn.cancel {stop}`) |
-| Worker or daemon killed | `exit -1; respawning`, then the job respawns and goes on | Completed `∙` dim, `interrupted` | unchanged: owner decision (no respawn) |
+| Worker or daemon killed | `exit -1; respawning`, then the job respawns and goes on | Completed `∙` dim, `interrupted` | unchanged here; matched by hubfollow (`../hubfollow/NOTES.md`) |
 | Queued reply while running | Working, the queued prompt | Working, the running turn's activity | as Claude Code |
 | `--bg` session before its first turn | Working (spinner, starting) | Working | same |
 | `--bg` session after its first turn | as any finished turn | Completed | follows the classifier |
@@ -121,7 +121,10 @@ worktree-agent-hubstate.
   came from, a dispatch into the shared workspace, an sxh option) take
   the preclassifier's markers (a trailing question still needs input)
   and are otherwise `done` with their last answer as the text.
-- A turn sxh-daemon lost (a restart) reads `interrupted`; Claude Code
-  respawns the worker and goes on. Respawning is left to the owner.
+- A turn sxh-daemon lost (a restart) read `interrupted`; Claude Code
+  respawns the worker and goes on. Superseded by hubfollow
+  (`../hubfollow/NOTES.md`): sxh now respawns as Claude Code does, and
+  every dispatch and the session the hub came from are background
+  sessions, so they ask the classifier.
 - `agents.job_state_detail: false` turns the classifier off: a finished
   turn then reads `done`, not the heuristic's `working`.
