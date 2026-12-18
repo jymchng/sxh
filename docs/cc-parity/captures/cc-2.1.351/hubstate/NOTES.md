@@ -96,13 +96,30 @@ worktree-agent-hubstate.
   `job_state`, `busy`, `background_shells`; Claude Code's needs texts;
   the newest queued prompt; a subagent's needs on its parent; the API
   error kept under `needs_input`. `turn.cancel {stop}` tells a stop from
-  an interrupt. `docs/protocol/agents.md` §3.5.
+  an interrupt (Ctrl+X also stops a session at work without a turn).
+  `session.job_state` (durable, on the global feed) is recorded when the
+  job state of an ended turn changes, so a hub re-reads the overview when
+  the classifier answers. `docs/protocol/agents.md` §3.5.
 - `jobs/<short>/state.json`: needs in Claude Code's words (`approve Bash:
   …`, `answer: …`), the API error's needs `<what to do> · <error>`, Esc
   keeps a finished state (tempo idle, detail the prompt, no output), a
   stop writes `stopped`; the classifier asks the session's model with
   `max_tokens` 3072 and no effort, two cached system blocks.
-- The hub: `working` under Working (steady `✻`, `✢` for `/loop`, spinner
+- The hub: a reply to a session at work without a turn starts a new
+  turn (it is not steered); `working` under Working (steady `✻`, `✢` for `/loop`, spinner
   when busy), the spinner in green for a finished session whose
   background shell runs, a failed live session `✻` red, no stalled
   group or chip, Ctrl+X sends `stop`.
+
+## Decisions
+
+- Only a background session (`sxh --bg`, a hub dispatch isolated in a
+  worktree: session config `background`) asks the classifier, as only
+  Claude Code's background jobs have one. Other sessions (the one the hub
+  came from, a dispatch into the shared workspace, an sxh option) take
+  the preclassifier's markers (a trailing question still needs input)
+  and are otherwise `done` with their last answer as the text.
+- A turn sxh-daemon lost (a restart) reads `interrupted`; Claude Code
+  respawns the worker and goes on. Respawning is left to the owner.
+- `agents.job_state_detail: false` turns the classifier off: a finished
+  turn then reads `done`, not the heuristic's `working`.
