@@ -1,0 +1,41 @@
+{
+  "state": "blocked",
+  "detail": "needs the region",
+  "tempo": "blocked",
+  "inFlight": {
+    "tasks": 0,
+    "queued": 0,
+    "kinds": [],
+    "drainableMonitors": 0
+  },
+  "tokens": 10,
+  "needs": "pick eu or us",
+  "needsAsk": {
+    "id": "01e69ccf-a0de-48c8-80e5-85fae8ef7d64",
+    "text": "pick eu or us"
+  },
+  "output": null,
+  "children": null,
+  "linkScanOffset": 500,
+  "linkScanPath": "/home/sxh-user1/hs/cc/home/.claude/projects/-home-sxh-user1-hs-cc-ws/369e0e7f-c1d9-42d2-87b9-48967bf53a3a.jsonl",
+  "template": "claude",
+  "respawnFlags": [
+    "--agent",
+    "claude"
+  ],
+  "intent": "case blocked region",
+  "sessionId": "369e0e7f-c1d9-42d2-87b9-48967bf53a3a",
+  "resumeSessionId": "369e0e7f-c1d9-42d2-87b9-48967bf53a3a",
+  "daemonShort": "369e0e7f",
+  "cliVersion": "2.1.351",
+  "cwd": "/home/sxh-user1/hs/cc/ws",
+  "originCwd": "/home/sxh-user1/hs/cc/ws",
+  "providerEnv": {
+    "CLAUDE_CONFIG_DIR": "/home/sxh-user1/hs/cc/home/.claude",
+    "CLAUDE_BG_SESSION_CREDENTIAL": "none"
+  },
+  "backend": "daemon",
+  "createdAt": "2026-12-18T11:18:39.317Z",
+  "updatedAt": "2026-12-18T11:18:40.309Z",
+  "firstTerminalAt": null
+}

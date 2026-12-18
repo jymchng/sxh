@@ -1,0 +1,28 @@
+{
+  "state": "stopped",
+  "detail": "stopped",
+  "tempo": "idle",
+  "output": null,
+  "children": null,
+  "linkScanOffset": 0,
+  "template": "claude",
+  "respawnFlags": [
+    "--agent",
+    "claude"
+  ],
+  "providerEnv": {
+    "CLAUDE_CONFIG_DIR": "/home/sxh-user1/hs/cc/home/.claude",
+    "CLAUDE_BG_SESSION_CREDENTIAL": "none"
+  },
+  "intent": "case slow stopme",
+  "sessionId": "d0e7f0a2-9cb0-4845-a976-cbb9a116dc4f",
+  "resumeSessionId": "d0e7f0a2-9cb0-4845-a976-cbb9a116dc4f",
+  "daemonShort": "d0e7f0a2",
+  "cwd": "/home/sxh-user1/hs/cc/ws",
+  "createdAt": "2026-12-18T11:23:05.590Z",
+  "updatedAt": "2026-12-18T11:23:38.499Z",
+  "firstTerminalAt": "2026-12-18T11:23:38.499Z",
+  "originCwd": "/home/sxh-user1/hs/cc/ws",
+  "backend": "daemon",
+  "lastTerminalAt": "2026-12-18T11:23:38.499Z"
+}

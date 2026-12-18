@@ -194,9 +194,10 @@ session (was item 6).
    user's there).
 3. **Ages of live rows** tick on sxh's coalesced schedule (2 s under a
    minute); Claude Code moves them only on data changes or every 30 s.
-4. **Stalled turns**: sxh lists a running turn that sxh-daemon reports
-   stalled under `Needs input` with a `stalled` chip; Claude Code has no
-   such signal.
+4. **Stalled turns** (closed 2026-12-18, hubstate): sxh listed a running
+   turn that sxh-daemon reports stalled under `Needs input` with a
+   `stalled` chip; Claude Code has no such signal, and sxh now keeps the
+   turn under `Working` (`docs/cc-parity/captures/cc-2.1.351/hubstate`).
 5. **Deleting a parent session** (closed 2026-12-05): sxh-daemon's
    session.delete removes the whole subagent tree (feature
    `session_delete_tree`), stopping still-running subagents first, as
@@ -837,3 +838,19 @@ a prompt stays under `Working`.
   `WITH_CLAUDE=1` the job rows, the output views, the peeks, the notices,
   the refusal lines, the waiting job, the cleared task and Ctrl+C in the
   peek are run in `claude agents` too and compared line by line.
+
+## 11. Grouping by the job state (hubstate, 2026-12-18)
+
+Owner report: sessions were not classified as Claude Code does. Claude
+Code 2.1.351's agents view groups a job by its worker (busy, waiting,
+shell) and then by the state its end-of-turn classifier writes; sxh
+grouped by the turn's status alone (a completed turn was always
+`Completed`, a failed one always `Completed` with `∙`, a cancelled one
+`stopped`, a stalled one `Needs input`). The rule, the probe, the case
+table (Claude Code, sxh before, sxh after) and the captures are in
+[captures/cc-2.1.351/hubstate/NOTES.md](captures/cc-2.1.351/hubstate/NOTES.md);
+the knowledge entry is 06-agents-and-background.md ("Which group a job is
+in"). sxh-daemon reports it with feature `overview_working`
+(`docs/protocol/agents.md` §3.5). Left different: a turn lost by a daemon
+restart reads `interrupted` (Claude Code respawns the worker and goes on),
+an owner decision.

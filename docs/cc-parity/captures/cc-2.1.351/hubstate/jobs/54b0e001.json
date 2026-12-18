@@ -1,0 +1,48 @@
+{
+  "state": "working",
+  "detail": "did the thing",
+  "tempo": "idle",
+  "inFlight": {
+    "tasks": 1,
+    "queued": 0,
+    "kinds": [
+      "local_agent"
+    ],
+    "drainableMonitors": 0
+  },
+  "fan": [
+    {
+      "id": "a9a3c43c63f74698d",
+      "kind": "agent",
+      "label": "perm helper",
+      "startedAt": 1797592748500
+    }
+  ],
+  "tokens": 20,
+  "output": {
+    "result": "thing done"
+  },
+  "children": null,
+  "linkScanOffset": 187553,
+  "linkScanPath": "/home/sxh-user1/hs/cc/home/.claude/projects/-home-sxh-user1-hs-cc-ws/54b0e001-dc50-4cf1-b0b1-9f53c19d9823.jsonl",
+  "template": "claude",
+  "respawnFlags": [
+    "--agent",
+    "claude"
+  ],
+  "providerEnv": {
+    "CLAUDE_CONFIG_DIR": "/home/sxh-user1/hs/cc/home/.claude",
+    "CLAUDE_BG_SESSION_CREDENTIAL": "none"
+  },
+  "intent": "case subperm",
+  "sessionId": "54b0e001-dc50-4cf1-b0b1-9f53c19d9823",
+  "resumeSessionId": "54b0e001-dc50-4cf1-b0b1-9f53c19d9823",
+  "daemonShort": "54b0e001",
+  "cliVersion": "2.1.351",
+  "cwd": "/home/sxh-user1/hs/cc/ws",
+  "createdAt": "2026-12-18T11:19:07.716Z",
+  "updatedAt": "2026-12-18T11:29:28.908Z",
+  "firstTerminalAt": null,
+  "originCwd": "/home/sxh-user1/hs/cc/ws",
+  "backend": "daemon"
+}

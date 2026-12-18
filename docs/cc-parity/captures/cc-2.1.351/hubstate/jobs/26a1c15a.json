@@ -1,0 +1,35 @@
+{
+  "state": "done",
+  "detail": "sleep finished",
+  "tempo": "idle",
+  "inFlight": {
+    "tasks": 0,
+    "queued": 0,
+    "kinds": [],
+    "drainableMonitors": 0
+  },
+  "tokens": 30,
+  "output": {
+    "result": "the sleep finished"
+  },
+  "children": null,
+  "linkScanOffset": 150027,
+  "linkScanPath": "/home/sxh-user1/hs/cc/home/.claude/projects/-home-sxh-user1-hs-cc-ws/26a1c15a-c1b2-4419-9677-ea073cb879fc.jsonl",
+  "template": "bg",
+  "respawnFlags": [],
+  "intent": "/goal case goalie finished",
+  "sessionId": "26a1c15a-c1b2-4419-9677-ea073cb879fc",
+  "resumeSessionId": "26a1c15a-c1b2-4419-9677-ea073cb879fc",
+  "daemonShort": "26a1c15a",
+  "cliVersion": "2.1.351",
+  "cwd": "/home/sxh-user1/hs/cc/ws",
+  "providerEnv": {
+    "CLAUDE_CONFIG_DIR": "/home/sxh-user1/hs/cc/home/.claude",
+    "CLAUDE_BG_SESSION_CREDENTIAL": "none"
+  },
+  "backend": "daemon",
+  "createdAt": "2026-12-18T11:27:34.595Z",
+  "updatedAt": "2026-12-18T11:28:49.196Z",
+  "firstTerminalAt": "2026-12-18T11:28:49.196Z",
+  "lastTerminalAt": "2026-12-18T11:28:49.196Z"
+}

@@ -1,0 +1,35 @@
+{
+  "state": "blocked",
+  "detail": "API Error: 529 Overloaded. This is a server-side issue, usually temporary — try again in a moment. If it persists, check your inference gateway (127.0.0.1:38987).",
+  "tempo": "blocked",
+  "inFlight": {
+    "tasks": 0,
+    "queued": 0,
+    "kinds": [],
+    "drainableMonitors": 0
+  },
+  "output": null,
+  "children": null,
+  "linkScanOffset": 111644,
+  "linkScanPath": "/home/sxh-user1/hs/cc/home/.claude/projects/-home-sxh-user1-hs-cc-ws/b879a1c2-3a1e-4dd0-9bfb-843d2324e658.jsonl",
+  "template": "claude",
+  "respawnFlags": [
+    "--agent",
+    "claude"
+  ],
+  "providerEnv": {
+    "CLAUDE_CONFIG_DIR": "/home/sxh-user1/hs/cc/home/.claude",
+    "CLAUDE_BG_SESSION_CREDENTIAL": "none"
+  },
+  "intent": "case overload",
+  "sessionId": "b879a1c2-3a1e-4dd0-9bfb-843d2324e658",
+  "resumeSessionId": "b879a1c2-3a1e-4dd0-9bfb-843d2324e658",
+  "daemonShort": "b879a1c2",
+  "cwd": "/home/sxh-user1/hs/cc/ws",
+  "createdAt": "2026-12-18T11:19:10.805Z",
+  "updatedAt": "2026-12-18T11:29:08.203Z",
+  "firstTerminalAt": null,
+  "originCwd": "/home/sxh-user1/hs/cc/ws",
+  "backend": "daemon",
+  "needs": "API unavailable — retry · API Error: 529 Overloaded. This is a server-side issue, usually temporary — try again in a moment. If it persists, check your inference gateway (127.0.0.1:38987)."
+}

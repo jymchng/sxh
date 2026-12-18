@@ -1,0 +1,35 @@
+{
+  "state": "blocked",
+  "detail": "Request timed out. No data arrived for more than 5 minutes. If a proxy or gateway on your network holds responses until they complete, set CLAUDE_STREAM_IDLE_TIMEOUT_MS above the limit in force (300000 by default, up to 1800000), and API_TIMEOUT_MS at least as high.",
+  "tempo": "blocked",
+  "output": null,
+  "children": null,
+  "linkScanOffset": 106195,
+  "template": "claude",
+  "respawnFlags": [
+    "--agent",
+    "claude"
+  ],
+  "providerEnv": {
+    "CLAUDE_CONFIG_DIR": "/home/sxh-user1/hs/cc/home/.claude",
+    "CLAUDE_BG_SESSION_CREDENTIAL": "none"
+  },
+  "intent": "case stall",
+  "sessionId": "0a166afe-6096-4724-a50e-d88430e8ca1d",
+  "resumeSessionId": "0a166afe-6096-4724-a50e-d88430e8ca1d",
+  "daemonShort": "0a166afe",
+  "cwd": "/home/sxh-user1/hs/cc/ws",
+  "createdAt": "2026-12-18T11:23:02.504Z",
+  "updatedAt": "2026-12-18T11:28:10.603Z",
+  "firstTerminalAt": null,
+  "originCwd": "/home/sxh-user1/hs/cc/ws",
+  "backend": "daemon",
+  "inFlight": {
+    "tasks": 0,
+    "queued": 0,
+    "kinds": [],
+    "drainableMonitors": 0
+  },
+  "needs": "API unavailable — retry · Request timed out. No data arrived for more than 5 minutes. If a proxy or gateway on your network holds responses until they complete, set CLAUDE_STREAM_IDLE_TIMEOUT_MS above the limit in force (300000 by default, up to 1800000), and API_TIMEOUT_MS at least as high.",
+  "linkScanPath": "/home/sxh-user1/hs/cc/home/.claude/projects/-home-sxh-user1-hs-cc-ws/0a166afe-6096-4724-a50e-d88430e8ca1d.jsonl"
+}
