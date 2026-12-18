@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -23,9 +24,17 @@ func TestLinearSlashCommands(t *testing.T) {
 	fake.Caps = daemonlink.CapabilitiesFrom("0.0.0-fake", nil, []string{"durable_events", "approvals", "tools", "interactions",
 		"commands", "compaction", "local_commands", "local_command_display"})
 	fake.Snap = state.Snapshot{Session: state.SessionInfo{ID: "ses-1", Name: "cmds", Status: "ACTIVE"}}
-	var submitted []string
+	var submittedMu sync.Mutex
+	var submittedList []string
+	submitted := func() []string {
+		submittedMu.Lock()
+		defer submittedMu.Unlock()
+		return append([]string(nil), submittedList...)
+	}
 	fake.SubmitFn = func(sid, input string, _ daemonlink.SubmitOptions) (state.Turn, error) {
-		submitted = append(submitted, input)
+		submittedMu.Lock()
+		submittedList = append(submittedList, input)
+		submittedMu.Unlock()
 		return state.Turn{ID: "t1", SessionID: sid, Status: state.TurnPending, Input: input}, nil
 	}
 	fake.Respond("commands.list", map[string]any{"commands": []map[string]any{
@@ -68,8 +77,8 @@ func TestLinearSlashCommands(t *testing.T) {
 	if r := fake.CallsTo("commands.render")[0].Args[0].(map[string]any); r["name"] != "greet" || r["arguments"] != "team" {
 		t.Fatalf("render params %v", r)
 	}
-	if submitted[0] != "Say hello to the team." {
-		t.Fatalf("submitted %q", submitted)
+	if submitted()[0] != "Say hello to the team." {
+		t.Fatalf("submitted %q", submitted())
 	}
 	done := fake.Event("turn.completed", map[string]any{"turn_id": "t1", "status": state.TurnCompleted})
 	done.Turn = &state.Turn{ID: "t1", Status: state.TurnCompleted}
@@ -124,11 +133,11 @@ func TestLinearSlashCommands(t *testing.T) {
 	// A path is a prompt.
 	say("/tmp/notes.txt says what")
 	waitFor(t, "path prompt", func() bool { return len(fake.CallsTo("turn.submit")) == 2 })
-	if submitted[1] != "/tmp/notes.txt says what" {
-		t.Fatalf("submitted %q", submitted)
+	if submitted()[1] != "/tmp/notes.txt says what" {
+		t.Fatalf("submitted %q", submitted())
 	}
-	if len(submitted) != 2 {
-		t.Fatalf("a command reached the model: %q", submitted)
+	if len(submitted()) != 2 {
+		t.Fatalf("a command reached the model: %q", submitted())
 	}
 	_ = typing.Close()
 	fake.Emit(func() state.Event {
