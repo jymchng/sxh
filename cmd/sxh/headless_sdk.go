@@ -12,11 +12,16 @@ package main
 // existing methods: nothing here needs a new daemon method.
 
 import (
+	tea "charm.land/bubbletea/v2"
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/claudemodel"
 	"io"
+	"math"
 	"os"
+	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -26,6 +31,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/dialogs/usageview"
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
@@ -37,9 +43,17 @@ import (
 var sdkCapabilities = []string{
 	"interrupt_receipt_v1",
 	"interrupt_cancel_queued_v1",
+	"interrupt_send_now_v1",
 	"msg_lifecycle_v1",
+	"ask_user_question_unanswered_v1",
+	"lifecycle_wakeup_source_v1",
+	"sdk_mcp_tools_list_changed",
+	"sdk_mcp_manifests",
 	"reload_plugins_refuse_if_busy_v1",
 	"get_usage_detached_v1",
+	"rewind_replaces_restart_v1",
+	"rewind_replaces_restart_v2",
+	"lifecycle_idle_v1",
 }
 
 // sdkInitCapabilities are those of the initialize response (Claude
@@ -47,6 +61,8 @@ var sdkCapabilities = []string{
 var sdkInitCapabilities = []string{
 	"reload_plugins_refuse_if_busy_v1",
 	"get_usage_detached_v1",
+	"rewind_replaces_restart_v1",
+	"rewind_replaces_restart_v2",
 }
 
 // lockedWriter writes each line in one piece: the control responses
@@ -62,11 +78,20 @@ func (l *lockedWriter) Write(p []byte) (int, error) {
 	return l.w.Write(p)
 }
 
-// sdkUser is a user message read from stdin and not yet started.
+// sdkUser is a user message read from stdin and not yet started, or a
+// turn the daemon started by itself that the run follows.
 type sdkUser struct {
 	msg  map[string]any
 	uuid string
 	line string
+	// adopt is a turn the daemon started by itself (a scheduled task's
+	// fire), followed as the run's next turn from the event cursor
+	// after; wakeup is its lifecycle wakeup_source (Claude Code 2.1.351:
+	// a fire gets a fresh command uuid and started/completed without
+	// queued).
+	adopt  string
+	after  int64
+	wakeup string
 }
 
 // sdkCtl serves the control protocol of one `sxh -p` run.
@@ -99,13 +124,25 @@ type sdkCtl struct {
 	asked    map[string]bool   // approval ids sent as can_use_tool
 	hooks    *sdkHooks
 	mcp      *sdkMCPProxy
-	served   map[string]bool   // SDK MCP servers registered with the daemon
-	turns    map[string]string // user message uuid -> its turn
-	started  bool              // a turn has started
-	inited   bool
-	start    time.Time
-	base     string // the local endpoint of hooks and SDK MCP servers
-	cutTurn  string // the turn an interrupt cancelled
+	served   map[string]bool // SDK MCP servers registered with the daemon
+	// mcpListen are the open GET streams of the SDK servers (the
+	// daemon's MCP client), which carry the host's notifications.
+	mcpListen map[string][]chan []byte
+	turns     map[string]string // user message uuid -> its turn
+	started   bool              // a turn has started
+	inited    bool
+	start     time.Time
+	base      string // the local endpoint of hooks and SDK MCP servers
+	cutTurn   string // the turn an interrupt cancelled
+	// lastSeq is the last session event a turn of the run saw: a turn
+	// the daemon starts by itself is followed from there.
+	lastSeq int64
+	ours    map[string]bool // turns this run submitted
+	history []sdkTurnLines  // the run's turns in order, with their lines
+	// lastUsage is the usage of the last result (get_context_usage's
+	// apiUsage: input, output, cache creation and cache read tokens).
+	lastUsage map[string]any
+	adopted   map[string]bool // turns the daemon started that the run followed
 	// flags are the flag settings the host gave (--settings and
 	// apply_flag_settings), which get_settings reports: sxh's own
 	// launch flags also become flag settings, Claude Code's do not.
@@ -123,7 +160,8 @@ func newSDKCtl(r headlessRun, stdio, bypass bool, sdkMCP []string) *sdkCtl {
 	return &sdkCtl{link: r.link, caps: r.caps, sid: r.sid, out: r.out, errw: r.errw, stdio: stdio,
 		bypassLaunched: bypass, sdkMCP: sdkMCP, wake: make(chan struct{}, 1),
 		pending: map[string]chan sdkReply{}, decided: map[string]string{}, asked: map[string]bool{},
-		served: map[string]bool{}, turns: map[string]string{}, start: time.Now()}
+		served: map[string]bool{}, turns: map[string]string{}, ours: map[string]bool{}, adopted: map[string]bool{},
+		start: time.Now()}
 }
 
 func (c *sdkCtl) write(v any) {
@@ -175,12 +213,23 @@ func (c *sdkCtl) system(subtype string, fields map[string]any) {
 // lifecycle writes Claude Code's command_lifecycle message of a user
 // message with a uuid (msg_lifecycle_v1: queued, started, completed,
 // cancelled).
-func (c *sdkCtl) lifecycle(cmdUUID, st string) {
+func (c *sdkCtl) lifecycle(cmdUUID, st string) { c.lifecycleWith(cmdUUID, st, nil) }
+
+// lifecycleWith writes a command_lifecycle message with extra keys
+// (idle on cancelled, wakeup_source on started), after state as in
+// Claude Code's frames.
+func (c *sdkCtl) lifecycleWith(cmdUUID, st string, extra map[string]any) {
 	if cmdUUID == "" {
 		return
 	}
-	c.write(map[string]any{"type": "command_lifecycle", "command_uuid": cmdUUID, "state": st,
-		"uuid": uuid.NewString(), "session_id": c.sid, "written_at": ccTime(time.Now())})
+	m := map[string]any{"type": "command_lifecycle", "command_uuid": cmdUUID, "state": st}
+	for k, v := range extra {
+		m[k] = v
+	}
+	m["uuid"] = uuid.NewString()
+	m["session_id"] = c.sid
+	m["written_at"] = ccTime(time.Now())
+	c.write(m)
 }
 
 // ---- input ----
@@ -294,24 +343,166 @@ func (c *sdkCtl) setTurn(id string) {
 	c.turn = id
 	if id != "" {
 		c.started = true
+		c.ours[id] = true
 	}
 	if c.running != nil && c.running.uuid != "" && id != "" {
 		if _, ok := c.turns[c.running.uuid]; !ok {
 			c.turns[c.running.uuid] = id
+			c.history = append(c.history, sdkTurnLines{user: c.running.uuid, turn: id, adopted: c.running.adopt != ""})
 		}
 	}
 	c.mu.Unlock()
 }
 
-// done ends the running message: completed or cancelled.
+// sdkTurnLines are the main-thread messages one turn of the run wrote,
+// by uuid: what rewind_conversation names as kept and removed.
+type sdkTurnLines struct {
+	user      string // the user message's uuid (a fire's command uuid)
+	turn      string
+	adopted   bool     // a scheduled fire: no user message line
+	lines     []string // the assistant and user lines after it, in order
+	assistant []bool   // whether lines[i] is an assistant message
+}
+
+// noteUsage keeps the four token counts of a result's usage.
+func (c *sdkCtl) noteUsage(u map[string]any) {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	c.lastUsage = map[string]any{"input_tokens": u["input_tokens"], "output_tokens": u["output_tokens"],
+		"cache_creation_input_tokens": u["cache_creation_input_tokens"], "cache_read_input_tokens": u["cache_read_input_tokens"]}
+	c.mu.Unlock()
+}
+
+// noteLine records a main-thread message line of the running turn.
+func (c *sdkCtl) noteLine(id string, assistant bool) {
+	if c == nil || id == "" {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if n := len(c.history); n > 0 && c.history[n-1].turn == c.turn && c.turn != "" {
+		h := &c.history[n-1]
+		h.lines = append(h.lines, id)
+		h.assistant = append(h.assistant, assistant)
+	}
+}
+
+// done ends the running message: completed or cancelled. A cancelled
+// one says idle when nothing waits to run after it (lifecycle_idle_v1:
+// no turn is under way and nothing that would start one is queued).
 func (c *sdkCtl) done(st string) {
 	c.mu.Lock()
 	u := c.running
 	c.running, c.turn = nil, ""
+	idle := len(c.queue) == 0 && !c.ended
 	c.mu.Unlock()
-	if u != nil {
-		c.lifecycle(u.uuid, st)
+	if u == nil {
+		return
 	}
+	var extra map[string]any
+	if st == "cancelled" && idle {
+		extra = map[string]any{"idle": true}
+	}
+	c.lifecycleWith(u.uuid, st, extra)
+}
+
+// seen records the last session event a turn of the run saw.
+func (c *sdkCtl) seen(seq int64) {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	if seq > c.lastSeq {
+		c.lastSeq = seq
+	}
+	c.mu.Unlock()
+}
+
+// adopting is the daemon's own turn the running entry follows, and the
+// event cursor to follow it from ("" for a user message).
+func (c *sdkCtl) adopting() (string, int64) {
+	if c == nil {
+		return "", 0
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.running == nil {
+		return "", 0
+	}
+	return c.running.adopt, c.running.after
+}
+
+// watchScheduled follows the turns the daemon starts by itself: a
+// scheduled task's fire (CronCreate, ScheduleWakeup) becomes the run's
+// next turn, as Claude Code 2.1.351 runs a fire in its -p session
+// (parity scenario sdk/cron: command_lifecycle started with
+// wakeup_source, then completed). It reads the session's events from
+// where the run's first turn attached (turn.started with source
+// "schedule").
+func (c *sdkCtl) watchScheduled(ctx context.Context) {
+	var from int64
+	for from == 0 {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(100 * time.Millisecond):
+		}
+		c.mu.Lock()
+		from = c.lastSeq
+		c.mu.Unlock()
+	}
+	_ = c.link.Stream(ctx, c.sid, from, daemonlink.SenderFunc(func(m tea.Msg) {
+		ev, ok := m.(daemonlink.EventsMsg)
+		if !ok {
+			return
+		}
+		for _, e := range ev.Events {
+			if e.Type != "turn.started" {
+				continue
+			}
+			var p struct {
+				TurnID string `json:"turn_id"`
+				Source string `json:"source"`
+			}
+			if e.Decode(&p) != nil || p.Source != "schedule" || p.TurnID == "" {
+				continue
+			}
+			c.adoptScheduled(ctx, p.TurnID, e.Sequence-1)
+		}
+	}))
+}
+
+// adoptScheduled queues a scheduled fire's turn as the run's next turn,
+// followed from the event cursor after.
+func (c *sdkCtl) adoptScheduled(ctx context.Context, id string, after int64) {
+	c.mu.Lock()
+	known := c.ours[id] || c.adopted[id] || c.ended
+	if !known {
+		c.adopted[id] = true
+	}
+	c.mu.Unlock()
+	if known {
+		return
+	}
+	var tr state.Turn
+	_ = c.link.Call(ctx, "turn.get", map[string]any{"session_id": c.sid, "turn_id": id}, &tr)
+	c.mu.Lock()
+	c.queue = append(c.queue, sdkUser{adopt: id, after: after, uuid: uuid.NewString(), wakeup: wakeupSource(tr)})
+	c.mu.Unlock()
+	c.signal()
+}
+
+// wakeupSource is the lifecycle wakeup_source of a scheduled turn
+// (Claude Code 2.1.351, the UserPromptSubmit hook's source):
+// loop_wakeup for a ScheduleWakeup (dynamic /loop) wake-up,
+// schedule_wakeup for any other scheduled fire.
+func wakeupSource(t state.Turn) string {
+	if t.Metadata["trigger"] == "ScheduleWakeup" {
+		return "loop_wakeup"
+	}
+	return "schedule_wakeup"
 }
 
 // userUUID is the uuid of the message whose turn runs ("" without).
@@ -321,8 +512,8 @@ func (c *sdkCtl) userUUID() string {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.running == nil {
-		return ""
+	if c.running == nil || c.running.adopt != "" {
+		return "" // a scheduled fire's turn names no user message
 	}
 	return c.running.uuid
 }
@@ -403,6 +594,7 @@ func (c *sdkCtl) handle(ctx context.Context, id string, req map[string]any) {
 	case "mcp_message":
 		// A message for one of the session's SDK servers from the host
 		// (a server notification): Claude Code answers with nothing.
+		c.mcpNotify(req)
 		c.success(id, nil)
 	case "mcp_reconnect":
 		c.mcpServerCall(ctx, id, req, "mcp.restart", nil)
@@ -472,6 +664,10 @@ func (c *sdkCtl) sessionInfo(ctx context.Context) state.SessionInfo {
 
 func (c *sdkCtl) interrupt(ctx context.Context, id string, req map[string]any) {
 	cancelQueued, _ := req["cancel_queued"].(bool)
+	if sendNow, _ := req["send_now"].(bool); sendNow && !cancelQueued {
+		c.sendNow(ctx, id, req)
+		return
+	}
 	c.mu.Lock()
 	turn := c.turn
 	var still, cancelled []string
@@ -504,6 +700,47 @@ func (c *sdkCtl) interrupt(ctx context.Context, id string, req map[string]any) {
 	for _, u := range cancelled {
 		c.lifecycle(u, "cancelled")
 	}
+}
+
+// sendNow is interrupt {send_now: true} (interrupt_send_now_v1): a
+// client's Send now on a waiting message, not a Stop. Claude Code
+// 2.1.351 (parity scenario sdk/sendnow): with no user message waiting
+// (or message_uuid naming none that waits) nothing is done and the
+// answer is send_now "nothing_waiting"; with one waiting behind a
+// running turn the turn is aborted as a plain interrupt does (the
+// interruption is recorded, the result is error_during_execution) and
+// the waiting messages run next ("stopped"); with no turn under way the
+// message runs when its place comes ("delivering"). Nothing queued is
+// cancelled. still_queued lists the waiting messages as for a plain
+// interrupt.
+func (c *sdkCtl) sendNow(ctx context.Context, id string, req map[string]any) {
+	named, _ := req["message_uuid"].(string)
+	c.mu.Lock()
+	turn := c.turn
+	var still []string
+	waiting := false
+	for _, u := range c.queue {
+		if u.uuid != "" {
+			still = append(still, u.uuid)
+		}
+		if u.adopt == "" && (named == "" || u.uuid == named) {
+			waiting = true
+		}
+	}
+	outcome := "nothing_waiting"
+	switch {
+	case !waiting:
+	case turn == "":
+		outcome = "delivering"
+	default:
+		outcome = "stopped"
+		c.cutTurn = turn
+	}
+	c.mu.Unlock()
+	if outcome == "stopped" {
+		_ = c.link.Cancel(context.WithoutCancel(ctx), c.sid, turn)
+	}
+	c.success(id, map[string]any{"still_queued": orEmpty(still), "send_now": outcome})
 }
 
 func orEmpty(s []string) []string {
@@ -662,85 +899,313 @@ func (c *sdkCtl) getUsage(ctx context.Context, id string) {
 }
 
 func (c *sdkCtl) getContextUsage(ctx context.Context, id string) {
-	var res map[string]any
-	if err := c.link.Call(ctx, "session.context", map[string]any{"session_id": c.sid}, &res); err != nil {
-		c.fail(id, err.Error(), "")
-		return
+	var res usageview.Context
+	// Counted as Claude Code counts /context (count_tokens per part,
+	// feature context_count_tokens), else estimated.
+	if err := c.link.Call(ctx, "session.context", map[string]any{"session_id": c.sid, "count": true}, &res); err != nil {
+		if err := c.link.Call(ctx, "session.context", map[string]any{"session_id": c.sid}, &res); err != nil {
+			c.fail(id, err.Error(), "")
+			return
+		}
 	}
-	c.success(id, ccContextUsage(res))
+	out := ccContextUsage(res)
+	c.mu.Lock()
+	if c.lastUsage != nil {
+		out["apiUsage"] = c.lastUsage
+	}
+	c.mu.Unlock()
+	c.success(id, out)
+}
+
+// ccCategory is a /context category's id and Claude Code 2.1.351
+// theme color in get_context_usage (probe1 and the 2026-12-18 probe
+// with a CLAUDE.md, a custom agent and an SDK MCP server, captures
+// sdkctl). The colors of MCP tools, MCP server instructions and the
+// compact buffer were not observed: they follow the TUI's /context
+// (internal/tui/dialogs/usageview).
+var ccCategory = map[string][2]string{
+	"System prompt":           {"system_prompt", "promptBorder"},
+	"System tools":            {"system_tools", "inactive"},
+	"MCP tools":               {"mcp_tools", "orange_FOR_SUBAGENTS_ONLY"},
+	"MCP server instructions": {"mcp_instructions", "green_FOR_SUBAGENTS_ONLY"},
+	"MCP tools (deferred)":    {"mcp_tools_deferred", "inactive"},
+	"System tools (deferred)": {"system_tools_deferred", "inactive"},
+	"Custom agents":           {"custom_agents", "permission"},
+	"Memory files":            {"memory_files", "claude"},
+	"Skills":                  {"skills", "warning"},
+	"Messages":                {"messages", "purple_FOR_SUBAGENTS_ONLY"},
+	"Autocompact buffer":      {"autocompact_buffer", "inactive"},
+	"Compact buffer":          {"compact_buffer", "inactive"},
+	"Free space":              {"free_space", "promptBorder"},
 }
 
 // ccContextUsage turns session.context into Claude Code's
-// get_context_usage answer: its categories (id, name, tokens), the
-// totals and the percentage used.
-func ccContextUsage(res map[string]any) map[string]any {
-	num := func(m map[string]any, k string) int64 {
-		f, _ := m[k].(float64)
-		return int64(f)
-	}
-	window := num(res, "context_window")
-	total := num(res, "context_tokens")
-	if total == 0 {
-		total = num(res, "estimated_tokens")
-	}
-	bd, _ := res["breakdown"].(map[string]any)
-	cats := []any{}
-	add := func(id, name string, keys ...string) {
-		var n int64
-		for _, k := range keys {
-			n += num(bd, k)
+// get_context_usage answer: the /context categories (id, name, tokens,
+// color, kind), the grid of squares (gridRows), the totals and the
+// lists behind them.
+func ccContextUsage(res usageview.Context) map[string]any {
+	win := res.Window()
+	cats := usageview.Categories(res)
+	var used int64
+	list := []any{}
+	for _, x := range cats {
+		meta := ccCategory[x.Name]
+		e := map[string]any{"id": meta[0], "name": x.Name, "tokens": x.Tokens, "color": meta[1]}
+		if x.Kind == "deferred" {
+			e["isDeferred"] = true
 		}
-		if n > 0 {
-			cats = append(cats, map[string]any{"id": id, "name": name, "tokens": n, "kind": "used"})
+		e["kind"] = x.Kind
+		list = append(list, e)
+		if x.Kind == "used" {
+			used += x.Tokens
 		}
-	}
-	add("system_prompt", "System prompt", "system", "instructions")
-	add("system_tools", "System tools", "tools")
-	add("mcp_tools", "MCP tools", "mcp_tools", "mcp_instructions")
-	add("custom_agents", "Custom agents", "custom_agents")
-	add("memory_files", "Memory files", "memory")
-	add("skills", "Skills", "skills")
-	add("messages", "Messages", "messages", "compaction_summary")
-	if free := window - total; window > 0 && free > 0 {
-		cats = append(cats, map[string]any{"id": "free_space", "name": "Free space", "tokens": free, "kind": "free"})
 	}
 	pct := int64(0)
-	if window > 0 {
-		pct = total * 100 / window
+	if win > 0 {
+		pct = int64(math.Round(float64(used) * 100 / float64(win)))
 	}
-	return map[string]any{"categories": cats, "totalTokens": total, "maxTokens": window, "rawMaxTokens": window, "percentage": pct}
+	mcpTools := []any{}
+	for _, t := range res.MCPTools {
+		mcpTools = append(mcpTools, map[string]any{"name": t.Name, "serverName": t.Server, "tokens": t.Tokens, "isLoaded": t.Loaded})
+	}
+	agents := []any{}
+	for _, a := range res.Agents {
+		agents = append(agents, map[string]any{"agentType": a.Name, "source": a.Source, "tokens": a.Tokens})
+	}
+	skills := []any{}
+	var skillTokens int64
+	for _, sk := range res.Skills {
+		src := sk.Source
+		if src == "bundled" {
+			src = "built-in" // Claude Code's name of its bundled skills
+		}
+		skills = append(skills, map[string]any{"name": sk.Name, "source": src, "tokens": sk.Tokens})
+		skillTokens += sk.Tokens
+	}
+	// The report window: Claude Code's 400k auto window of a
+	// million-token model is its "experiment" source (autoWindow).
+	source := "auto"
+	if a := res.AutoCompactAutoWindow; a > 0 && a < res.ContextWindow && win == a {
+		source = "experiment"
+	}
+	out := map[string]any{"categories": list, "totalTokens": used, "maxTokens": win, "rawMaxTokens": win,
+		"autocompactSource": source, "percentage": pct, "gridRows": ccGridRows(cats, win), "model": res.Model,
+		"memoryFiles": []any{}, "mcpTools": mcpTools, "mcpInstructions": []any{}, "agents": agents,
+		"skills":               map[string]any{"totalSkills": len(skills), "includedSkills": len(skills), "tokens": skillTokens, "skillFrontmatter": skills},
+		"isAutoCompactEnabled": res.AutoCompact, "apiUsage": nil}
+	if source == "experiment" {
+		out["autoWindow"] = win
+	}
+	if res.ToolSearch {
+		out["toolSearch"] = map[string]any{"enabled": true, "mode": "tst", "reason": "tst_enabled"}
+	}
+	if res.AutoCompact && res.Threshold > 0 {
+		out["autoCompactThreshold"] = res.Threshold
+	}
+	return out
+}
+
+// ccGridRows is get_context_usage's gridRows: Claude Code's /context
+// squares (10×10, 20×10 from a million tokens), each used category
+// with at least one, its last one partly full at the square its exact
+// share ends in, free space after them and the buffer last; every
+// square names its category, the category's tokens and share.
+func ccGridRows(cats []usageview.Category, win int64) [][]map[string]any {
+	if win <= 0 {
+		return [][]map[string]any{}
+	}
+	cols, rows := 10, 10
+	if win >= 1_000_000 {
+		cols = 20
+	}
+	total := cols * rows
+	square := func(x usageview.Category, full float64) map[string]any {
+		return map[string]any{"color": ccCategory[x.Name][1], "isFilled": true, "categoryName": x.Name, "tokens": x.Tokens,
+			"percentage": int64(math.Round(float64(x.Tokens) * 100 / float64(win))), "squareFullness": full}
+	}
+	fill := func(x usageview.Category) []map[string]any {
+		exact := float64(x.Tokens) / float64(win) * float64(total)
+		n := int(math.Round(exact))
+		if x.Kind != "free" {
+			n = max(n, 1)
+		}
+		whole := int(math.Floor(exact))
+		var out []map[string]any
+		for i := 0; i < n; i++ {
+			f := 1.0
+			if i == whole && exact > float64(whole) {
+				f = math.Round((exact-float64(whole))*1e4) / 1e4
+			}
+			out = append(out, square(x, f))
+		}
+		return out
+	}
+	var cells []map[string]any
+	var buf, free *usageview.Category
+	for i, x := range cats {
+		switch x.Kind {
+		case "used":
+			for _, sq := range fill(x) {
+				if len(cells) < total {
+					cells = append(cells, sq)
+				}
+			}
+		case "buffer":
+			buf = &cats[i]
+		case "free":
+			free = &cats[i]
+		}
+	}
+	var tail []map[string]any
+	if buf != nil {
+		tail = fill(*buf)
+	}
+	for len(cells) < total-len(tail) {
+		if free == nil {
+			free = &usageview.Category{Name: "Free space", Kind: "free"}
+		}
+		cells = append(cells, square(*free, 1))
+	}
+	for _, sq := range tail {
+		if len(cells) < total {
+			cells = append(cells, sq)
+		}
+	}
+	out := [][]map[string]any{}
+	for r := 0; r < rows; r++ {
+		out = append(out, cells[r*cols:(r+1)*cols])
+	}
+	return out
 }
 
 func (c *sdkCtl) getSettings(ctx context.Context, id string) {
 	info := c.sessionInfo(ctx)
+	// The settings files in force (settings.get's scopes), lowest
+	// precedence first as Claude Code 2.1.351 lists them: userSettings,
+	// projectSettings, localSettings, then flagSettings, then the
+	// managed policySettings; effective merges them (objects key by key,
+	// lists joined without repeats).
+	var sg struct {
+		Scopes []struct {
+			Scope  string `json:"scope"`
+			Path   string `json:"path"`
+			Exists bool   `json:"exists"`
+			Loaded bool   `json:"loaded"`
+		} `json:"scopes"`
+	}
+	files := map[string]map[string]any{}
+	if c.link.Call(ctx, "settings.get", map[string]any{"session_id": c.sid}, &sg) == nil {
+		for _, sc := range sg.Scopes {
+			if !sc.Exists || !sc.Loaded || sc.Path == "" {
+				continue
+			}
+			b, err := os.ReadFile(sc.Path)
+			var m map[string]any
+			if err != nil || json.Unmarshal(b, &m) != nil || len(m) == 0 {
+				continue
+			}
+			files[sc.Scope] = m
+		}
+	}
 	effective := map[string]any{}
 	sources := []any{}
-	c.mu.Lock()
-	if len(c.flags) > 0 {
-		flag := map[string]any{}
-		for k, v := range c.flags {
-			effective[k] = v
-			flag[k] = v
+	add := func(source string, m map[string]any) {
+		if len(m) == 0 {
+			return
 		}
-		sources = append(sources, map[string]any{"source": "flagSettings", "settings": flag})
+		sources = append(sources, map[string]any{"source": source, "settings": m})
+		mergeSettings(effective, m)
+	}
+	add("userSettings", files["user"])
+	add("projectSettings", files["project"])
+	add("localSettings", files["local"])
+	c.mu.Lock()
+	flag := map[string]any{}
+	for k, v := range c.flags {
+		flag[k] = v
 	}
 	c.mu.Unlock()
+	add("flagSettings", flag)
+	add("policySettings", files["managed"])
 	model := info.Config["model"]
 	var ml struct {
 		Session *struct {
 			Model  string `json:"model"`
 			Effort string `json:"effort"`
 		} `json:"session"`
+		Models []struct {
+			Model          string   `json:"model"`
+			Resolved       string   `json:"resolved"`
+			SupportsEffort bool     `json:"supports_effort"`
+			EffortLevels   []string `json:"effort_levels"`
+		} `json:"models"`
 	}
 	var effort any
+	ultra := false
 	if c.link.Call(ctx, "model.list", map[string]any{"session_id": c.sid}, &ml) == nil && ml.Session != nil {
 		model = ml.Session.Model
 		if ml.Session.Effort != "" {
 			effort = ml.Session.Effort
 		}
+		// Claude Code's ultracodeAvailable: dynamic workflows are on and
+		// the model has the xhigh effort level (as the TUI's effort
+		// picker decides its Ultracode row).
+		for _, m := range ml.Models {
+			if claudemodel.Canonical(m.Model) != claudemodel.Canonical(model) && claudemodel.Canonical(m.Resolved) != claudemodel.Canonical(model) {
+				continue
+			}
+			if effort == nil && (m.SupportsEffort || len(m.EffortLevels) > 0) {
+				// None set: the level the model's requests carry
+				// (Claude Code 2.1.351: medium for the 5.5 models).
+				effort = claudemodel.DefaultEffort(model)
+			}
+			if slices.Contains(m.EffortLevels, "xhigh") {
+				ultra = c.caps.Gate("ultracode_toggle") && c.caps.Gate("workflows")
+			}
+		}
 	}
 	c.success(id, map[string]any{"effective": effective, "sources": sources, "served_settings_state": "ineligible",
-		"applied": map[string]any{"model": model, "effort": effort}})
+		"applied": map[string]any{"model": model, "effort": effort, "advisor": nil,
+			"ultracode": ultra && info.Config["ultracode"] == "true", "ultracodeRequested": info.Config["ultracode"] == "true",
+			"ultracodeAvailable": ultra, "ultrathinkAvailable": false,
+			"outsideFileToolReadsBlocked": false, "outsideFileToolWritesBlocked": false,
+			"outsideBlocksCountLaunchFoldersOnly": false, "launchEnvLeftOwnFilesInPlace": false,
+			"apiProvider": "firstParty"}})
+}
+
+// mergeSettings merges a settings source into the effective settings
+// as Claude Code's get_settings shows them: objects key by key, lists
+// joined without repeats, any other value replaced.
+func mergeSettings(dst, src map[string]any) {
+	for k, v := range src {
+		switch sv := v.(type) {
+		case map[string]any:
+			dm, ok := dst[k].(map[string]any)
+			if !ok {
+				dm = map[string]any{}
+			}
+			mergeSettings(dm, sv)
+			dst[k] = dm
+		case []any:
+			dl, _ := dst[k].([]any)
+			out := append([]any(nil), dl...)
+			for _, x := range sv {
+				dup := false
+				for _, y := range out {
+					if reflect.DeepEqual(x, y) {
+						dup = true
+						break
+					}
+				}
+				if !dup {
+					out = append(out, x)
+				}
+			}
+			dst[k] = out
+		default:
+			dst[k] = v
+		}
+	}
 }
 
 // applyFlagSettings merges the object into the session's flag settings
@@ -1165,6 +1630,7 @@ func (c *sdkCtl) rewindConversation(ctx context.Context, id string, req map[stri
 		c.fail(id, "rewind_conversation: target_message_uuid must be a string", "")
 		return
 	}
+	restart, _ := req["replaces_restart"].(bool)
 	notFound := map[string]any{"rewound": false, "prefillText": nil, "precedingAssistantUuid": nil,
 		"error": "target not found", "reason": "target_not_found"}
 	turn := c.turnOfUUID(target)
@@ -1185,11 +1651,98 @@ func (c *sdkCtl) rewindConversation(ctx context.Context, id string, req map[stri
 			"error": err.Error(), "reason": "failed"})
 		return
 	}
+	kept, removed := c.cutHistory(target)
+	if restart {
+		// rewind_replaces_restart_v2: the background commands the
+		// removed messages started end (parity scenario sdk/rewind:
+		// Claude Code kills the removed turn's run_in_background Bash
+		// with replaces_restart, and keeps it running without).
+		c.stopProcessesOf(context.WithoutCancel(ctx), removed)
+	}
 	var prefill any
 	if res.Prompt != "" {
 		prefill = res.Prompt
 	}
-	c.success(id, map[string]any{"rewound": true, "prefillText": prefill, "precedingAssistantUuid": nil})
+	out := map[string]any{"rewound": true, "targetMessageUuid": target, "prefillText": prefill, "precedingAssistantUuid": nil}
+	var removedUsers, firstRemoved, lastKept []string
+	for _, h := range removed {
+		if !h.adopted {
+			removedUsers = append(removedUsers, h.user)
+		}
+	}
+	if len(removed) > 0 {
+		firstRemoved = removed[0].uuids()
+	}
+	if len(kept) > 0 {
+		last := kept[len(kept)-1]
+		lastKept = last.uuids()
+		for i := len(kept) - 1; i >= 0 && out["precedingAssistantUuid"] == nil; i-- {
+			for j := len(kept[i].lines) - 1; j >= 0; j-- {
+				if kept[i].assistant[j] {
+					out["precedingAssistantUuid"] = kept[i].lines[j]
+					break
+				}
+			}
+		}
+	}
+	out["removedUserMessageUuids"] = orEmpty(removedUsers)
+	out["firstRemovedUuids"] = orEmpty(firstRemoved)
+	out["lastKeptUuids"] = orEmpty(lastKept)
+	c.success(id, out)
+}
+
+// uuids are a turn's message uuids: its user message, then its lines.
+func (h sdkTurnLines) uuids() []string {
+	var out []string
+	if !h.adopted {
+		out = append(out, h.user)
+	}
+	return append(out, h.lines...)
+}
+
+// cutHistory splits the run's turns at the one target started, keeping
+// those before it, and forgets the removed ones.
+func (c *sdkCtl) cutHistory(target string) (kept, removed []sdkTurnLines) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for i, h := range c.history {
+		if h.user == target {
+			kept = append([]sdkTurnLines(nil), c.history[:i]...)
+			removed = append([]sdkTurnLines(nil), c.history[i:]...)
+			c.history = c.history[:i:i]
+			for _, r := range removed {
+				delete(c.turns, r.user)
+			}
+			return kept, removed
+		}
+	}
+	return c.history, nil
+}
+
+// stopProcessesOf stops the running background processes the removed
+// turns started.
+func (c *sdkCtl) stopProcessesOf(ctx context.Context, removed []sdkTurnLines) {
+	if len(removed) == 0 {
+		return
+	}
+	turns := map[string]bool{}
+	for _, h := range removed {
+		turns[h.turn] = true
+	}
+	var list struct {
+		Processes []struct {
+			ID     string `json:"id"`
+			TurnID string `json:"turn_id"`
+		} `json:"processes"`
+	}
+	if c.link.Call(ctx, "process.list", map[string]any{"session_id": c.sid, "status": "running"}, &list) != nil {
+		return
+	}
+	for _, p := range list.Processes {
+		if turns[p.TurnID] {
+			_ = c.link.Call(ctx, "process.stop", map[string]any{"process_id": p.ID, "notice": false}, nil)
+		}
+	}
 }
 
 // turnOfUUID finds the turn a user message with that uuid started.

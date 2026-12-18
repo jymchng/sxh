@@ -36,6 +36,9 @@ type raw struct {
 	// text of a block made by onFailure names the class, not the
 	// server's words.
 	mcpFailure string
+	// label names the hook in a failure's text in place of its
+	// command or URL (an SDK host's callback: "callback").
+	label string
 }
 
 // hookEnv is the environment of a command hook, as Claude Code 2.1.341

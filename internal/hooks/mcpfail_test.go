@@ -37,7 +37,7 @@ func TestMCPToolOnFailureBlockText(t *testing.T) {
 		}
 	}
 	// A command hook keeps the short text.
-	if got := failureBlockText(Hook{Command: "x"}, false, "broken", ""); got != "[x]: failed; blocking because onFailure is \"block\"\nbroken" {
+	if got := failureBlockText(Hook{Command: "x"}, "", false, "broken", ""); got != "[x]: failed; blocking because onFailure is \"block\"\nbroken" {
 		t.Errorf("command: %q", got)
 	}
 }

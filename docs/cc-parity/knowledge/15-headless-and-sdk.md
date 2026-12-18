@@ -200,8 +200,11 @@ tests/parity/testdata/golden/sdk_*.json). The protocol is sxh's too:
 
 | Subtype | Fields | Response (probed) | sxh |
 |---|---|---|---|
-| `initialize` | `hooks {Event: [{matcher, hookCallbackIds, timeout?}]}`, `sdkMcpServers [name]`, `systemPrompt`, `appendSystemPrompt`, `jsonSchema`, `agents` | `{commands [{name, description, argumentHint, aliases?, builtin?, menuDescription?}], agents [{name, description, model?}], output_style, available_output_styles, user_output_styles_dir, models [{value, resolvedModel, displayName, description, supportsEffort, supportedEffortLevels, …}], account {tokenSource, apiKeySource, apiProvider}, pid, claude_code_version, current_permission_mode, hook_on_failure_supported, analytics_disabled, sandbox_enabled, fast_mode_state, fast_mode_disabled_reason, session_state, capabilities (its own list of 15), work_in_flight, remote_control_*}`. A second initialize answers again. With SDK MCP servers it answers once they connected (up to ~30 s) | done: the hooks become http hooks of the session's flag settings pointing at a local endpoint of `sxh -p`, the SDK servers http servers of the dynamic scope proxied to the host; the lists come from sxh's commands, agents, output styles and models. The commands are listed in the init's slash_commands order; `user_output_styles_dir`, `work_in_flight`, `feedback_mode` (`disabled`), the `remote_control_*` keys (`false`) and the top-level `pending_permission_requests`/`pending_user_dialog_requests` (`[]`) as Claude Code. Left: `hook_on_failure_supported`, `hooks_when_unanswered_kept`, `host_worded_asks`, `host_worded_ask_rules`, `other_hook_ask_outranks_host` (hook behaviours not built), `hostLineRunsOwn` on commands, the models' `supportsAutoMode`/`supportsFastMode`/`supportsThinkingOff` |
-| `interrupt` | `cancel_queued?` | `{still_queued: [uuid]}`; with cancel_queued `{still_queued: [], cancelled: [uuid]}`. The turn ends with `[Request interrupted by user]` and an `error_during_execution` result (`aborted_streaming`), its lifecycle `cancelled`; the queued messages run next | done |
+| `initialize` | `hooks {Event: [{matcher, hookCallbackIds, timeout?}]}`, `sdkMcpServers [name]`, `systemPrompt`, `appendSystemPrompt`, `jsonSchema`, `agents` | `{commands [{name, description, argumentHint, aliases?, builtin?, menuDescription?}], agents [{name, description, model?}], output_style, available_output_styles, user_output_styles_dir, models [{value, resolvedModel, displayName, description, supportsEffort, supportedEffortLevels, …}], account {tokenSource, apiKeySource, apiProvider}, pid, claude_code_version, current_permission_mode, hook_on_failure_supported, analytics_disabled, sandbox_enabled, fast_mode_state, fast_mode_disabled_reason, session_state, capabilities (its own list of 15), work_in_flight, remote_control_*}`. A second initialize answers again. With SDK MCP servers it answers once they connected (up to ~30 s) | done: the hooks become http hooks of the session's flag settings pointing at a local endpoint of `sxh -p`, the SDK servers http servers of the dynamic scope proxied to the host; the lists come from sxh's commands, agents, output styles and models. The commands are listed in the init's slash_commands order; `user_output_styles_dir`, `work_in_flight`, `feedback_mode` (`disabled`), the `remote_control_*` keys (`false`) and the top-level `pending_permission_requests`/`pending_user_dialog_requests` (`[]`) as Claude Code. Since sdk2 (2026-12-18): the hook promises (`hooks_applied` with hooks, `hook_on_failure_supported`, `hooks_when_unanswered_kept: 0`, `other_hook_ask_outranks_host`, `host_worded_asks` and `host_worded_ask_rules` with hooks or stdio prompts; parity sdk/hookfail, sdk/hookask), `hostLineRunsOwn` on compact, auto-mode-setup and autocompact, the models' `supportsFastMode` (Opus 4.8+, Fable 5.2, Mythos 5.2), `supportsAutoMode` (all) and `supportsThinkingOff` (none of the catalog), and `sdk_mcp_manifests_parked` (`parked`, or `protocol_version_mismatch` when the manifest's protocol is not 2025-11-25; the servers still get the full handshake, as Claude Code offline). Left: the texts of some built-in commands and agents (a-sdk-init-lists) |
+| `interrupt` | `cancel_queued?` | `{still_queued: [uuid]}`; with cancel_queued `{still_queued: [], cancelled: [uuid]}`. The turn ends with `[Request interrupted by user]` and an `error_during_execution` result (`aborted_streaming`), its lifecycle `cancelled` (with `idle: true` when nothing waits); the queued messages run next; the next request joins the interrupted prompt, `[Request interrupted by user]` and the next prompt into one user message; with no next turn the process exits 1 | done (sdk2: idle, the joined message, the exit status) |
+| `interrupt` `send_now` | `send_now: true, message_uuid?` | nothing waiting (or message_uuid names no waiting message): `{still_queued, send_now: "nothing_waiting"}`, nothing done; a waiting message behind a running turn: `send_now: "stopped"`, the turn ends as an interrupt and the message runs (parity sdk/sendnow) | done (sdk2); `"delivering"` when nothing runs |
+| `user` `requeue_if_interrupted_within_ms` | — | ignored for the message that started the turn; a message folded into the running turn after a tool result ("The user sent a new message while you were working:", lifecycle started, `status requesting` both uuids) is put back by an interrupt within the window (lifecycle queued, `{still_queued, put_back}`) and runs as its own turn (parity sdk/requeue) | not done: sxh -p does not fold messages into the running turn (a-sdk-mid-turn-fold) |
+| scheduled fire | — | a CronCreate job or ScheduleWakeup firing while the run is idle runs as a turn of the run: `command_lifecycle started` with a fresh `command_uuid` and `wakeup_source` (`schedule_wakeup`, `loop_wakeup`), no queued, an init, the messages, a result without `user_message_uuid` or first-request fields, then `completed` (parity sdk/cron) | done (sdk2: the run follows the daemon's `turn.started` with source `schedule`) |
 | `set_permission_mode` | `mode` | `{mode}` and a `system/status {status: null, permissionMode}`; leaving plan mode gives the next turn the `## Exited Plan Mode` reminder even when no turn ran in plan mode. Errors `Cannot set permission mode: must be one of acceptEdits, auto, bypassPermissions, default, dontAsk, plan` (`invalid_mode`), `Cannot set permission mode to bypassPermissions because the session was not launched with --dangerously-skip-permissions` (`bypass_not_launched`) | done |
 | `set_model` | `model` | `{model}`: the name as given, `default` (or none) the model it resolves to; an unknown name is accepted | done (sxh-daemon refuses a model no provider has) |
 | `set_max_thinking_tokens` | `max_thinking_tokens` | success, no response | done: 0 turns thinking off, any other value on |
@@ -210,8 +213,8 @@ tests/parity/testdata/golden/sdk_*.json). The protocol is sxh's too:
 | `mcp_reconnect`, `mcp_toggle`, `mcp_authenticate` | `serverName`, `enabled` | success; `Server not found: <name>` | done |
 | `mcp_set_servers` | `servers {name: config}` | `{added, removed, errors {name: text}}` after the added servers tried to connect | done |
 | `get_usage` | `skip_behaviors?` | `{session {total_cost_usd, total_api_duration_ms, total_duration_ms, total_lines_added, total_lines_removed, model_usage}, subscription_type, rate_limits_available, rate_limits, behaviors}` | done (API keys: no subscription or plan limits) |
-| `get_context_usage` | — | `{categories [{id, name, tokens, color, kind, isDeferred?}], totalTokens, maxTokens, rawMaxTokens, autocompactSource, percentage, gridRows, …}` | done in part: the categories, totals and percentage from session.context; left: colors and the grid of the /context picture |
-| `get_settings` | — | `{effective, sources [{source: flagSettings, settings}], served_settings_state, applied {model, effort, …}}` | done in part: flag settings, model, effort |
+| `get_context_usage` | — | `{categories [{id, name, tokens, color, kind, isDeferred?}], totalTokens, maxTokens, rawMaxTokens, autocompactSource, autoWindow?, percentage, gridRows [[{color, isFilled, categoryName, tokens, percentage, squareFullness}]], model, memoryFiles, mcpTools, toolSearch, mcpInstructions, agents, slashCommands, skills, autoCompactThreshold, isAutoCompactEnabled, messageBreakdown, apiUsage}`; colors: system prompt and free space `promptBorder`, tools, deferred rows and the buffer `inactive`, custom agents `permission`, memory files `claude`, skills `warning`, messages `purple_FOR_SUBAGENTS_ONLY` | done (sdk2: counted as /context, ids, colors, the grid, the lists; MCP tools' and MCP instructions' colors not observed, as the TUI's); left: messageBreakdown, slashCommands (a-sdk-context-breakdown) |
+| `get_settings` | — | `{effective, sources [{source: userSettings|projectSettings|localSettings|flagSettings|policySettings, settings}], served_settings_state, applied {model, effort, advisor, ultracode, ultracodeRequested, ultracodeAvailable, ultrathinkAvailable, outsideFileTool*Blocked, outsideBlocksCountLaunchFoldersOnly, launchEnvLeftOwnFilesInPlace, apiProvider}}`; effective merges the sources, lists joined | done (sdk2: the files settings.get reports loaded, the applied keys) |
 | `apply_flag_settings` | `settings` | success, no response; get_settings then lists them under flagSettings | done |
 | `reload_plugins` | `refuse_if_busy?` | `{commands, agents, plugins, mcpServers, error_count}` | done |
 | `reload_skills` | — | `{skills [{name, description}]}` | done |
@@ -219,7 +222,7 @@ tests/parity/testdata/golden/sdk_*.json). The protocol is sxh's too:
 | `get_task_output` | `task_id` | `get_task_output: no shell or Monitor task with that task_id in this session` | done |
 | `cancel_async_message` | `message_uuid` | `{cancelled: bool}` | done |
 | `rewind_files` | `user_message_id, dry_run?` | `{canRewind: false, error: "File rewinding is not enabled."}` without the SDK's file checkpointing | matching (sxh -p has no file checkpointing option) |
-| `rewind_conversation` | `target_message_uuid` (`replaces_restart?`) | `{rewound, prefillText, precedingAssistantUuid, error?, reason?}`; `target not found` / `target_not_found` | done (session.rewind of the message's turn); `replaces_restart` not honoured |
+| `rewind_conversation` | `target_message_uuid` (`replaces_restart?`) | `{rewound, prefillText, precedingAssistantUuid, error?, reason?}`; `target not found` / `target_not_found` | done (session.rewind of the message's turn; sdk2: `targetMessageUuid`, `removedUserMessageUuids`, `firstRemovedUuids`, `lastKeptUuids`, `precedingAssistantUuid`, and `replaces_restart` stops the removed turns' background commands without a notice, as Claude Code; parity sdk/rewind) |
 | `generate_session_title` | `description` | `{title}` (null offline) | done (session.generate_name) |
 | `side_question` | `question` | `system/control_request_progress {request_id, status: started}`, then `{response, synthetic}` | done (session.side_query) |
 | `seed_read_state` | `path, mtime` | success, no response | done (no effect: sxh's read-before-edit check reads the file) |
@@ -240,10 +243,22 @@ tests/parity/testdata/golden/sdk_*.json). The protocol is sxh's too:
   allowed call's tool_result_meta is `{accept, user_temporary}`.<br>sxh:
   done (the daemon's approval is decided with the answer; updatedInput is
   permission.approve updated_input, updatedPermissions a grant scope the
-  approval offers). Differences: the suggestions are sxh's grant options
-  (a local rule only in a trusted folder).
+  approval offers). sdk2: `blocked_path` for a simple Bash write
+  command, `server_policy_ask_only` for an SDK server's tool only the
+  default prompt asked for, and a host hook's `permissionDisplay` ask
+  (`title`, `description`, `display_name`, `decision_reason_code:
+  host_worded`, `suppress_always_allow_rule`, `default_to_no`, no
+  suggestions). Differences: the suggestions are sxh's grant options
+  (a local rule only where the local allow entries load: not in an
+  undecided folder in print mode; a-sdk-permission-request).
 - `hook_callback`: `{callback_id, input (the hook input), tool_use_id?}`;
-  the answer is the hook's JSON output.<br>sxh: done (as an http hook);
+  the answer is the hook's JSON output. An error answer, or one that
+  fails validation, writes `system/informational` (`hook_callback_failed`,
+  "Hook callback <id> failed: the SDK host replied with an error or an
+  invalid answer." then "Its answer was treated as empty." or "onFailure
+  is \"block\", so this failure counts as a block.") and the error on
+  stderr; `onFailure: "block"` blocks the call (`[callback]: failed;
+  blocking because onFailure is "block"`).<br>sxh: done (as an http hook; sdk2: onFailure, validation, the warning);
   Claude Code asks after the assistant message is written, sxh may ask
   before it reaches stdout.
 - `mcp_message`: `{server_name, message}` (JSON-RPC: initialize with
@@ -254,7 +269,12 @@ tests/parity/testdata/golden/sdk_*.json). The protocol is sxh's too:
   ({questions [{question, header, options, multiSelect}]} or {plan,
   planFilePath}), tool_use_id, requires_user_interaction: true}`, no
   suggestions; allow with `updatedInput.answers {question: label}` answers
-  (tool result `Your questions have been answered: "<q>"="<a>". …`).<br>sxh:
+  (tool result `Your questions have been answered: "<q>"="<a>". …`);
+  `updatedInput.annotations[q].unanswered` (`skipped`: "The user skipped
+  question N; a skip is not a yes."; `dismissed`: not shown;
+  `replied_in_chat`: "[From the app, not the user: a chat message closed
+  these questions …]"; all unanswered: "The user did not answer the
+  questions.").<br>sxh:
   done (the daemon's `permission_prompt_tool` `"stdio"` leaves the
   interactions to sxh -p, which answers them with interaction.answer or
   interaction.cancel).
@@ -268,10 +288,12 @@ tests/parity/testdata/golden/sdk_*.json). The protocol is sxh's too:
 | `msg_lifecycle_v1` | `command_lifecycle` messages | listed |
 | `reload_plugins_refuse_if_busy_v1` | reload_plugins honours `refuse_if_busy` | listed |
 | `get_usage_detached_v1` | get_usage `skip_behaviors` does not hold later messages | listed (every request is answered on its own) |
-| `interrupt_send_now_v1`, `interrupt_requeue_taken_v1` | interrupt `send_now` / requeue of the message the turn took | not listed: not built |
-| `lifecycle_idle_v1`, `lifecycle_wakeup_source_v1` | lifecycle `idle` and the wakeup `source` | not listed: not built |
+| `interrupt_send_now_v1` | interrupt `send_now` | listed (sdk2) |
+| `interrupt_requeue_taken_v1` | requeue of the message the turn took | not listed: sxh -p does not fold messages into the running turn |
+| `lifecycle_idle_v1`, `lifecycle_wakeup_source_v1` | lifecycle `idle` and the wakeup `source` | listed (sdk2) |
 | `request_marker_lists_v1`, `draft_activity_no_model_request_v1`, `withdrawn_files_note_v2`, `withdrawn_tools_v1`, `file_attachments_keep_existing_v1`, `comment_images_v1` | claude.ai and desktop host features | not applicable |
-| `ask_user_question_unanswered_v1` | AskUserQuestion answers may say `unanswered` | not listed |
-| `sdk_mcp_tools_list_changed`, `sdk_mcp_manifests` | SDK MCP list_changed and manifests | not listed |
+| `ask_user_question_unanswered_v1` | AskUserQuestion answers may say `unanswered` | listed (sdk2) |
+| `sdk_mcp_tools_list_changed`, `sdk_mcp_manifests` | SDK MCP list_changed (the host's notification makes the CLI list the tools again) and manifests (`sdk_mcp_manifests_parked`) | listed (sdk2) |
 | `mcp_read_resource_v1`, `mcp_tool_ui_meta_v1`, `mcp_call_result_not_for_model_v1`, `mcp_call_soft_error_result_v1`, `mcp_call_check_permissions_v1` | mcp_call and MCP app pages | not applicable (mcp_call not served) |
-| `ui_surface_v1`, `ui_pane_widget_v1`, `voice_call_talk_line_v1`, `voice_call_talk_line_v1:next`, `ask_remote_control_permission_v1`, `rewind_replaces_restart_v1`, `rewind_replaces_restart_v2` | Remote Control surfaces, voice, rewind with restart | not applicable / not built |
+| `ui_surface_v1`, `ui_pane_widget_v1`, `voice_call_talk_line_v1`, `voice_call_talk_line_v1:next`, `ask_remote_control_permission_v1` | Remote Control surfaces, voice | not applicable |
+| `rewind_replaces_restart_v1`, `rewind_replaces_restart_v2` | rewind_conversation honours `replaces_restart`; it also ends the background commands the removed messages started | listed (sdk2), also in initialize's list |

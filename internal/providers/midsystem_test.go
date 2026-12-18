@@ -61,3 +61,45 @@ func TestPlaceSystemMessagesUnwrapsMidTurn(t *testing.T) {
 		t.Fatal("another reminder was unwrapped")
 	}
 }
+
+// Claude Code 2.1.351 (parity scenario sdk/interrupt): a prompt stopped
+// before the model answered, the record and the next prompt are one user
+// message; the system message after the stopped prompt follows it.
+func TestPlaceSystemMessagesJoinsInterrupted(t *testing.T) {
+	text := func(r Role, s ...string) Message {
+		m := Message{Role: r}
+		for _, x := range s {
+			m.Blocks = append(m.Blocks, TextBlock{Text: x})
+		}
+		return m
+	}
+	in := []Message{text(RoleUser, "slow"), text(RoleSystem, "# Environment"),
+		text(RoleUser, interruptedByUser, "quick")}
+	out := PlaceSystemMessages(in)
+	if len(out) != 2 || out[0].Role != RoleUser || out[1].Role != RoleSystem || out[1].Text() != "# Environment" {
+		t.Fatalf("layout: %+v", out)
+	}
+	var got []string
+	for _, b := range out[0].Blocks {
+		got = append(got, b.(TextBlock).Text)
+	}
+	if want := []string{"slow\n", interruptedByUser, "quick"}; len(got) != 3 || got[0] != want[0] || got[1] != want[1] || got[2] != want[2] {
+		t.Fatalf("blocks %q", got)
+	}
+	if in[0].Blocks[0].(TextBlock).Text != "slow" || len(in) != 3 {
+		t.Fatal("the input was modified")
+	}
+	// A record already joined to its prompt: the prompt ends in a newline.
+	joined := []Message{text(RoleAssistant, "ok"), text(RoleUser, "p2", interruptedByUser, "p3")}
+	if got := PlaceSystemMessages(joined)[1].Blocks[0].(TextBlock).Text; got != "p2\n" {
+		t.Fatalf("joined: %q", got)
+	}
+	if joined[1].Blocks[0].(TextBlock).Text != "p2" {
+		t.Fatal("the input was modified")
+	}
+	// After a partial answer the record stays after it.
+	partial := []Message{text(RoleUser, "p"), text(RoleAssistant, "half"), text(RoleUser, interruptedByUser, "next")}
+	if out := PlaceSystemMessages(partial); len(out) != 3 {
+		t.Fatalf("partial: %+v", out)
+	}
+}

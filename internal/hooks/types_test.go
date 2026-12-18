@@ -33,6 +33,9 @@ func TestHTTPHook(t *testing.T) {
 			_, _ = w.Write([]byte("hello"))
 		case "/500":
 			w.WriteHeader(500)
+		case "/callback":
+			w.Header().Set(CallbackFailureHeader, "Hook callback hk failed: the SDK host replied with an error or an invalid answer.")
+			w.WriteHeader(502)
 		}
 	}))
 	defer srv.Close()
@@ -63,6 +66,14 @@ func TestHTTPHook(t *testing.T) {
 	if o := (&Runner{}).Run(context.Background(), h, t.TempDir(), Payload{}); !o.Blocked ||
 		!strings.HasPrefix(o.Message, "["+h.URL+"]: failed; blocking because onFailure is \"block\"") {
 		t.Fatalf("500 with onFailure block = %+v", o)
+	}
+	// An SDK host's failed callback names the callback, as Claude Code
+	// 2.1.351 does (parity scenario sdk/hookfail).
+	cb := h
+	cb.URL = srv.URL + "/callback"
+	if o := (&Runner{}).Run(context.Background(), cb, t.TempDir(), Payload{}); !o.Blocked ||
+		o.Message != "[callback]: failed; blocking because onFailure is \"block\"\nHook callback hk failed: the SDK host replied with an error or an invalid answer." {
+		t.Fatalf("callback failure with onFailure block = %+v", o)
 	}
 	// A policy refusal.
 	r := &Runner{HTTPAllowed: func(string, Hook) (string, []string) { return "HTTP hook blocked: x", nil }}

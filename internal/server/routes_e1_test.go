@@ -455,6 +455,21 @@ func TestE1RunInBackgroundAndUserStopNotice(t *testing.T) {
 	if n := e.noticeItems(); n != 1 {
 		t.Fatalf("held notices delivered as %d context items, want 1", n)
 	}
+
+	// process.stop {notice: false} (feature process_stop_quiet) holds
+	// no notice.
+	e.submit("bg start")
+	list, err = e.c.ProcessList(ctx, client.ProcessListOptions{SessionID: e.sid, Status: "running"})
+	if err != nil || len(list) != 1 {
+		t.Fatalf("second background process: %+v %v", list, err)
+	}
+	if err := e.c.Do(ctx, "process.stop", map[string]any{"process_id": list[0].ID, "notice": false}, nil); err != nil {
+		t.Fatal(err)
+	}
+	e.submit("quiet now")
+	if got := e.lastRequest(); strings.Contains(got, "<task-id>"+list[0].ID+"</task-id>") {
+		t.Fatalf("a quiet stop held a notice: %q", got)
+	}
 }
 
 func TestE1AgentProcessToolsStayInTheirSession(t *testing.T) {

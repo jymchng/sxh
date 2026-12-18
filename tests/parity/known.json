@@ -384,7 +384,7 @@
   "field": "^stdout\\[(system/init#\\d+\\]|control_response/init#\\d+\\]\\.response\\.response)\\.capabilities(\\(len\\)|\\[\\d+\\])?$",
   "class": "b",
   "title": "SDK capabilities: sxh lists only the ones it honours",
-  "note": "Claude Code 2.1.351 lists 30 capabilities in its stream-json init and 30 in its initialize answer (observed 2026-12-18, docs/cc-parity/captures/cc-2.1.351/races and sdkctl). Since sdkctl (2026-12-18) sxh -p answers the SDK control protocol (cmd/sxh/headless_sdk.go, docs/protocol/sdk-control.md) and lists the capabilities whose behaviour it has: interrupt_receipt_v1, interrupt_cancel_queued_v1, msg_lifecycle_v1, reload_plugins_refuse_if_busy_v1 and get_usage_detached_v1 in the init, the last two in the initialize answer, as Claude Code splits them. The others name claude.ai host features sxh does not have (ui_surface_v1, mcp_call_*, voice, remote control, artifacts) or behaviours not built (rewind_replaces_restart, interrupt_send_now/requeue, lifecycle_idle, wakeup_source, sdk_mcp_tools_list_changed, ask_user_question_unanswered); the table in docs/cc-parity/knowledge/15-headless-and-sdk.md gives each. docs/differences-from-cc.md (\"stream-json init of sxh -p\").",
+  "note": "Claude Code 2.1.351 lists 30 capabilities in its stream-json init and 15 in its initialize answer (observed 2026-12-18, docs/cc-parity/captures/cc-2.1.351/races and sdkctl). sxh -p lists, in Claude Code's order, the ones whose behaviour it has (sdk2, 2026-12-18): interrupt_receipt_v1, interrupt_cancel_queued_v1, interrupt_send_now_v1, msg_lifecycle_v1, ask_user_question_unanswered_v1, lifecycle_wakeup_source_v1, sdk_mcp_tools_list_changed, sdk_mcp_manifests, reload_plugins_refuse_if_busy_v1, get_usage_detached_v1, rewind_replaces_restart_v1, rewind_replaces_restart_v2 and lifecycle_idle_v1 in the init; reload_plugins_refuse_if_busy_v1, get_usage_detached_v1 and rewind_replaces_restart_v1/_v2 in the initialize answer. Not listed: interrupt_requeue_taken_v1 (sxh -p does not fold a message into the running turn: a-sdk-mid-turn-fold) and the claude.ai host features sxh does not have (ui_surface_v1, mcp_read_resource_v1, mcp_tool_ui_meta_v1, mcp_call_*, voice_call_*, withdrawn_*, file_attachments_keep_existing_v1, ui_pane_widget_v1, ask_remote_control_permission_v1, draft_activity_no_model_request_v1, comment_images_v1, request_marker_lists_v1, side_question_*); the table in docs/cc-parity/knowledge/15-headless-and-sdk.md gives each. docs/differences-from-cc.md (\"stream-json init of sxh -p\").",
   "location": "cmd/sxh/headless_sdk.go (sdkCapabilities, sdkInitCapabilities)"
  },
  {
@@ -504,8 +504,8 @@
   "field": "^stderr$",
   "class": "b",
   "title": "sxh-daemon notices on stderr",
-  "sxh": "^Starting <product>-daemon…(\\n<product>: \\d+ agents? keeps? running.*)?$",
-  "note": "\"Starting sxh-daemon…\" and \"sxh: 1 agent keeps running in sxh-daemon\": sxh runs sessions in a daemon (differences-from-cc.md §2).",
+  "sxh": "^Starting <product>-daemon…(\\nError in hook callback .*)?(\\n<product>: \\d+ (agents?|process(es)?)( and \\d+ agents?)? keeps? running.*)?$",
+  "note": "\"Starting sxh-daemon…\" and \"sxh: 1 agent keeps running in sxh-daemon\" (or a process): sxh runs sessions in a daemon (differences-from-cc.md §2). The host's error of a failed SDK hook callback follows it as Claude Code writes it (sdk/hookfail).",
   "location": "cmd/sxh"
  },
  {
@@ -583,36 +583,74 @@
   "location": "internal/mcp"
  },
  {
-  "id": "a-sdk-init-hooks",
-  "field": "^stdout\\[control_response/init#\\d+\\]\\.response\\.response\\.(hook_on_failure_supported|hooks_when_unanswered_kept|host_worded_asks|host_worded_ask_rules|other_hook_ask_outranks_host)$",
-  "class": "a",
-  "title": "initialize: the hook promises are not made",
-  "note": "Claude Code's initialize answer promises hook behaviours of SDK hosts' hooks: on_failure answers, host-worded asks (an ask a hook words, shown on the permission card) and their rules, another hook's ask outranking the host's, kept unanswered hooks. sxh runs the host's hooks as callbacks (hook_callback) without those behaviours, so it does not claim them.",
-  "location": "cmd/sxh/headless_sdk_init.go (initializeBody), internal/extensions/module (hooks)"
- },
- {
   "id": "a-sdk-init-lists",
   "field": "^stdout\\[control_response/init#\\d+\\]\\.response\\.response\\.(commands|agents|models)(\\(len\\)|\\[[^\\]]+\\]\\.[A-Za-z]+.*)$",
   "class": "a",
   "title": "initialize: commands, agents and models differ in their texts and flags",
-  "note": "Same names and order as Claude Code (the init's slash_commands order). Left: sxh's own descriptions and argument hints of built-in commands (product names; /init writes AGENTS.md, owner decision), hostLineRunsOwn (commands a host line runs itself) not built, the Explore agent's description and model, the models' supportsAutoMode, supportsFastMode and supportsThinkingOff flags (model.list has no such facts) and the prices (b-print-unpriced-cost: no price for the stub's models).",
+  "note": "Same names and order as Claude Code (the init's slash_commands order). Since sdk2 (2026-12-18) hostLineRunsOwn (compact, auto-mode-setup, autocompact) and the models' supportsFastMode, supportsAutoMode and supportsThinkingOff follow Claude Code 2.1.351. Left: sxh's own descriptions and argument hints of built-in commands (product names; /init writes AGENTS.md, owner decision), the Explore and Plan agents' description and model, and the prices (b-print-unpriced-cost: no price for the stub's models).",
   "location": "cmd/sxh/headless_sdk_init.go (ccCommands, ccAgents, ccModelOptions)"
  },
  {
   "id": "a-sdk-permission-request",
-  "field": "^stdout\\[control_request/can_use_tool#\\d+\\]\\.request\\.(permission_suggestions.*|blocked_path|server_policy_ask_only)$",
+  "field": "^stdout\\[control_request/can_use_tool#\\d+\\]\\.request\\.permission_suggestions.*$",
   "class": "a",
-  "title": "can_use_tool: suggestions and policy flags differ",
-  "note": "permission_suggestions are sxh's grant options in Claude Code's form (a local rule only in a trusted folder, so the stub's untrusted workspace gets addDirectories and setMode where Claude Code offers addRules to localSettings); blocked_path is sent only when the approval names a path (Claude Code also names the file a Bash command writes); server_policy_ask_only (plan-mode policy of an SDK server's tool) is not built.",
-  "location": "cmd/sxh/headless_sdk_init.go (askTool, ccSuggestions), internal/permissions (grant options)"
+  "title": "can_use_tool: the permission suggestions differ in a folder nobody trusted",
+  "note": "Since sdk2 (2026-12-18) blocked_path (the file a simple Bash write command names) and server_policy_ask_only (a tool of the host's SDK server that only the default prompt asked for) follow Claude Code 2.1.351. Left: permission_suggestions. sxh offers its grant options in Claude Code's form, and a local rule only where the folder's local settings load with their allow entries: sxh's print mode reads an undecided folder's project and local files without their permissions.allow entries (internal/settings AllowUntrusted), so the stub's workspace gets addDirectories and setMode where Claude Code offers addRules to localSettings (Bash: the command; an MCP tool: its name).",
+  "location": "internal/application/settings.go (NoLocalRules), internal/settings/store.go (AllowUntrusted), cmd/sxh/headless_sdk_init.go (ccSuggestions)"
  },
  {
-  "id": "a-sdk-interrupt-history",
-  "run": "^sdk/interrupt\\.sdk$",
-  "field": "^body\\.messages\\[\\d+\\]\\.(content(\\(len\\)|\\[\\d+\\]\\.text)?|output_config)$",
+  "id": "b-sdk-interrupt-attribution",
+  "class": "b",
+  "run": "^sdk/(interrupt|sendnow)\\.sdk$",
+  "where": "slow#2",
+  "field": "^body\\.messages\\[0\\]\\.content(\\(len\\)|\\[\\d+\\]\\.text)$",
+  "title": "After an interrupt: the joined user message without Claude Code's attribution reminder (owner decision, see b-attribution)",
+  "note": "Since sdk2 (2026-12-18) sxh joins the interrupted prompt, \"[Request interrupted by user]\" and the next prompt into one user message as Claude Code 2.1.351 does (internal/providers/midsystem.go joinInterrupted; TestPlaceSystemMessagesJoinsInterrupted), the prompt's text ending in a newline and the environment system message after it. Claude Code's message starts with its attribution <system-reminder> (b-attribution, owner decision), so every block sits one place later there.",
+  "location": "internal/providers/midsystem.go"
+ },
+ {
+  "id": "b-sdk-context-figures",
+  "class": "b",
+  "run": "^sdk/context\\.sdk$",
+  "field": "^(count\\[POST /v1/messages/count_tokens\\]|stdout\\[control_response/cu#\\d+\\]\\.response\\.response\\.(categories(\\(names\\)|\\[[^]]+\\]\\.tokens)|gridRows\\[\\d+\\]\\[\\d+\\]\\.(tokens|squareFullness|categoryName|color|percentage)|percentage|totalTokens|skills\\.(tokens|skillFrontmatter\\[[^]]+\\]\\.tokens)))$",
+  "title": "get_context_usage: the figures, as /context's (see b-context-figures)",
+  "note": "Since sdk2 (2026-12-18) get_context_usage is /context counted as Claude Code 2.1.351 counts it (session.context count: count_tokens per part), with Claude Code's category ids, theme colors and grid (cmd/sxh/headless_sdk.go ccContextUsage, ccGridRows; TestCCContextUsageGrid). The figures differ by what the texts differ (b-context-figures); sxh counts the first exchange as a Messages category (one more count_tokens request) where Claude Code's are attachments outside the categories, so the squares after the skills shift.",
+  "location": "internal/history/context_count.go, cmd/sxh/headless_sdk.go"
+ },
+ {
+  "id": "a-sdk-context-breakdown",
   "class": "a",
-  "title": "After an interrupt the next request keeps two user messages",
-  "note": "Claude Code merges the interrupted prompt, \"[Request interrupted by user]\" and the next prompt into one user message (with its attribution reminder, b-attribution); sxh sends the interrupted prompt and the next one as two user messages (the API reads consecutive user messages as one) and no output_config on that request.",
-  "location": "internal/runtime/agent (history of a cancelled turn)"
+  "run": "^sdk/context\\.sdk$",
+  "field": "^stdout\\[control_response/cu#\\d+\\]\\.response\\.response\\.(messageBreakdown|slashCommands)$",
+  "title": "get_context_usage: no messageBreakdown and slashCommands",
+  "note": "Claude Code's answer also splits the messages by kind (tool calls, results, attachments by type: prompt_snapshot, skill_listing, …) and counts the slash commands' listing. sxh's session.context has neither breakdown; not built.",
+  "location": "internal/history (session.context), cmd/sxh/headless_sdk.go"
+ },
+ {
+  "id": "c-sdk-settings-theme",
+  "class": "c",
+  "run": "^sdk/context\\.sdk$",
+  "field": "^stdout\\[control_response/gs#\\d+\\]\\.response\\.response\\.(effective\\.theme|sources(\\(len\\)|\\[\\d+\\]\\.(source|settings\\.[A-Za-z]+)))$",
+  "title": "get_settings: the harness's user settings of sxh",
+  "note": "The harness writes \"theme\": \"dark\" in sxh's user settings file (sxh keeps the theme there; Claude Code keeps it in ~/.claude.json), so sxh's answer lists a userSettings source before the flagSettings one. The flag settings are the same.",
+  "location": "tests/parity (environment)"
+ },
+ {
+  "id": "b-sdk-hook-input",
+  "class": "b",
+  "run": "^sdk/hook(ask|fail)\\.sdk$",
+  "field": "^stdout\\[control_request/hook_callback#\\d+\\]\\.request\\.input\\.(prompt_id|turn_id)$",
+  "title": "hook_callback input: sxh's turn id",
+  "note": "A hook's input carries turn_id (sxh's turn, an sxh extra: internal/hooks Payload) and prompt_id is that turn's id where Claude Code's is a uuid of the prompt (names and places, differences-from-cc.md §3).",
+  "location": "internal/hooks (Payload), internal/extensions/module/hooks_runner.go"
+ },
+ {
+  "id": "a-sdk-mid-turn-fold",
+  "class": "a",
+  "run": "^sdk/requeue\\.sdk$",
+  "field": "^(count\\[fold1\\]|body\\.messages\\[\\d+\\]\\.content(\\(len\\)|\\[\\d+\\]\\..*)?|stdout\\[result/success#\\d+\\]\\.user_message_uuids)$",
+  "title": "A message sent while a tool runs is not folded into the running turn",
+  "note": "Claude Code 2.1.351 folds a user message that arrives during a turn into it after the next tool result (\"The user sent a new message while you were working:\", lifecycle started, status requesting both uuids, one result naming both) and, with requeue_if_interrupted_within_ms, an interrupt puts it back (put_back, interrupt_requeue_taken_v1). sxh -p runs each user message as its own turn: the message waits, so there is nothing to put back and interrupt_requeue_taken_v1 is not listed. Building it needs the daemon's mid-turn delivery (turn.submit queue, turn.queued_delivered) driven from sxh -p and a put-back that removes the delivered item.",
+  "location": "cmd/sxh/headless.go (runSDK), cmd/sxh/headless_sdk.go"
  }
 ]

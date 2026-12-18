@@ -85,7 +85,7 @@ for st in steps:
         send(st["send"])
     elif "answer" in st:
         with lock:
-            answers[st["answer"]] = st["response"]
+            answers[st["answer"]] = st["response"] if "response" in st else {"__error__": st["error"]}
     elif "sleep" in st:
         time.sleep(st["sleep"])
     elif "wait" in st:

@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/claudemodel"
 	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/state"
@@ -43,7 +44,11 @@ func (c *sdkCtl) initialize(ctx context.Context, id string, req map[string]any) 
 			return
 		}
 	}
-	c.success(id, c.initializeBody(ctx))
+	body := c.initializeBody(ctx)
+	if parked := manifestsParked(req); len(parked) > 0 && !again {
+		body["sdk_mcp_manifests_parked"] = parked
+	}
+	c.success(id, body)
 }
 
 func (c *sdkCtl) applyInitialize(ctx context.Context, req map[string]any) string {
@@ -130,6 +135,25 @@ func (c *sdkCtl) initializeBody(ctx context.Context) map[string]any {
 		mode = "default"
 	}
 	body["current_permission_mode"] = mode
+	// The hook promises of Claude Code 2.1.351's answer (parity
+	// scenarios sdk/hookfail and sdk/hookask): the host's hooks are in
+	// place, a callback's onFailure is honoured, no hook is kept waiting
+	// on an unanswered callback, another hook's ask outranks the host's
+	// allow (sxh's hooks merge deny > ask > allow), and a host hook's
+	// permissionDisplay words the can_use_tool card, ask rule or not.
+	c.mu.Lock()
+	hooked := c.hooks != nil
+	c.mu.Unlock()
+	if hooked {
+		body["hooks_applied"] = true
+	}
+	body["hook_on_failure_supported"] = true
+	body["hooks_when_unanswered_kept"] = 0
+	body["other_hook_ask_outranks_host"] = true
+	if hooked || c.stdio {
+		body["host_worded_asks"] = true
+		body["host_worded_ask_rules"] = true
+	}
 	body["analytics_disabled"] = true
 	var sb struct {
 		Enabled bool `json:"enabled"`
@@ -201,6 +225,12 @@ func (c *sdkCtl) workInFlight(ctx context.Context, busy bool) map[string]any {
 // ccCommands is initialize's commands: the session's commands and
 // skills, then the built-in commands print mode runs, each {name,
 // description, argumentHint, aliases?, builtin?}.
+// ccHostLineRunsOwn are the built-in commands Claude Code 2.1.351 marks
+// hostLineRunsOwn in its initialize answer (parity scenario sdk): a
+// host's user line with the command runs it in the CLI, as sxh -p does
+// (they are local commands of the daemon, not prompts).
+var ccHostLineRunsOwn = map[string]bool{"compact": true, "auto-mode-setup": true, "autocompact": true}
+
 func (c *sdkCtl) ccCommands(ctx context.Context) []any {
 	var cmds struct {
 		Commands []struct {
@@ -257,6 +287,9 @@ func (c *sdkCtl) ccCommands(ctx context.Context) []any {
 				}
 			}
 		}
+		if e["builtin"] == true && ccHostLineRunsOwn[name] {
+			e["hostLineRunsOwn"] = true
+		}
 		out = append(out, e)
 	}
 	return out
@@ -305,6 +338,14 @@ func ccModelOptions(ml client.ModelList) []any {
 			}
 			e["supportsAdaptiveThinking"] = m.SupportsThinking
 		}
+		// Claude Code 2.1.351's model flags (parity scenario sdk):
+		// fast output on the models that have it, auto mode on every
+		// model, thinking that can be turned off on none of its catalog.
+		if claudemodel.FastOutput(resolved) {
+			e["supportsFastMode"] = true
+		}
+		e["supportsAutoMode"] = true
+		e["supportsThinkingOff"] = !claudemodel.RejectsDisabledThinking(resolved)
 		return e
 	}
 	def := ml.Default.Model
@@ -433,11 +474,48 @@ func (c *sdkCtl) askTool(ctx context.Context, a state.Approval, name string, inp
 		}
 		req["mcp_server"] = map[string]any{"name": server, "source": src}
 	}
-	req["permission_suggestions"] = ccSuggestions(det)
-	if strings.HasPrefix(a.Resource, "/") {
-		req["blocked_path"] = a.Resource
+	if d := c.hostWorded(toolUseID); d != nil {
+		// A host-worded ask (host_worded_asks, Claude Code 2.1.351
+		// parity scenario sdk/hookask): the hook's permissionDisplay
+		// words the card, with no suggestions, no always-allow rule,
+		// and No as the default.
+		if v, ok := d["title"].(string); ok && v != "" {
+			req["title"] = v
+		}
+		if v, ok := d["displayName"].(string); ok && v != "" {
+			req["display_name"] = v
+		}
+		if v, ok := d["description"].(string); ok && v != "" {
+			req["description"] = v
+		}
+		req["decision_reason"] = ""
+		req["decision_reason_code"] = "host_worded"
+		req["tool_use_id"] = toolUseID
+		req["suppress_always_allow_rule"] = true
+		req["default_to_no"] = true
+		req["requires_user_interaction"] = true
+	} else {
+		req["permission_suggestions"] = ccSuggestions(det)
+		if strings.HasPrefix(a.Resource, "/") {
+			req["blocked_path"] = a.Resource
+		} else if cmd, _ := in["command"].(string); name == "Bash" && cmd != "" {
+			// Claude Code names the file a simple write command
+			// writes (parity scenario sdk/control: touch → the file).
+			info := c.sessionInfo(ctx)
+			if p := bashWritePath(cmd, info.Config[state.ConfigShellCwd], info.WorkspacePath); p != "" {
+				req["blocked_path"] = p
+			}
+		}
+		if server, ok := mcpServerOf(name); ok && c.isSDKServer(server) && !a.Escalated &&
+			c.sessionInfo(ctx).Config["permission_mode"] != "plan" {
+			// server_policy_ask_only: nothing but the default prompt of
+			// a tool no rule allows asked, for a tool of the host's own
+			// server, outside plan mode (Claude Code 2.1.351, parity
+			// scenarios sdk/mcp, sdk/listchanged and sdk/manifests).
+			req["server_policy_ask_only"] = true
+		}
+		req["tool_use_id"] = toolUseID
 	}
-	req["tool_use_id"] = toolUseID
 	reply := c.request(ctx, req, false)
 	approve := false
 	note := ""
@@ -610,6 +688,12 @@ func grantOf(v any, det approvalDetail) (scope, thenMode string) {
 // output.
 type sdkHooks struct {
 	ids map[string]bool
+	// block are the callbacks a matcher gave onFailure "block".
+	block map[string]bool
+	// display is the permissionDisplay of a host hook's PreToolUse ask,
+	// by tool_use_id: the words of the can_use_tool request that follows
+	// (Claude Code 2.1.351's host_worded_asks).
+	display map[string]map[string]any
 }
 
 // registerHooks adds the initialize hooks ({Event: [{matcher,
@@ -620,7 +704,7 @@ func (c *sdkCtl) registerHooks(ctx context.Context, hooks map[string]any) error 
 		return err
 	}
 	add := map[string][]any{}
-	ids := map[string]bool{}
+	ids, block := map[string]bool{}, map[string]bool{}
 	for event, v := range hooks {
 		list, _ := v.([]any)
 		for _, x := range list {
@@ -636,6 +720,12 @@ func (c *sdkCtl) registerHooks(ctx context.Context, hooks map[string]any) error 
 				h := map[string]any{"type": "http", "url": base + "/hook/" + cid}
 				if t, ok := m["timeout"].(float64); ok && t > 0 {
 					h["timeout"] = t
+				}
+				if m["onFailure"] == "block" {
+					// A failed callback (an error answer, or one that
+					// is not a hook's output) blocks.
+					h["onFailure"] = "block"
+					block[cid] = true
 				}
 				handlers = append(handlers, h)
 			}
@@ -653,7 +743,7 @@ func (c *sdkCtl) registerHooks(ctx context.Context, hooks map[string]any) error 
 		return nil
 	}
 	c.mu.Lock()
-	c.hooks = &sdkHooks{ids: ids}
+	c.hooks = &sdkHooks{ids: ids, block: block, display: map[string]map[string]any{}}
 	c.mu.Unlock()
 	return c.mergeFlagSettings(ctx, func(m map[string]any) {
 		h, _ := m["hooks"].(map[string]any)
@@ -684,16 +774,149 @@ func (c *sdkCtl) serveHook(w http.ResponseWriter, r *http.Request, cid string) {
 		req["tool_use_id"] = tu
 	}
 	reply := c.request(r.Context(), req, true)
-	if !reply.ok {
-		http.Error(w, reply.error, http.StatusBadGateway)
-		return
-	}
-	w.Header().Set("Content-Type", "application/json")
 	out := reply.resp
 	if out == nil {
 		out = map[string]any{}
 	}
+	event, _ := input["hook_event_name"].(string)
+	if !reply.ok || !validHookAnswer(out) {
+		// Claude Code 2.1.351 (parity scenario sdk/hookfail and its
+		// probes): a warning, the host's error on stderr, then the
+		// matcher's onFailure: "block" blocks, "continue" (the default)
+		// reads the answer as empty.
+		if !reply.ok {
+			fmt.Fprintf(c.errw, "Error in hook callback %s: %s\n", cid, reply.error)
+		} else {
+			fmt.Fprintf(c.errw, "Error in hook callback %s: the answer is not a hook's output\n", cid)
+		}
+		c.mu.Lock()
+		block := c.hooks.block[cid] && !hookFailureIgnored(event)
+		c.mu.Unlock()
+		failed := "Hook callback " + cid + " failed: the SDK host replied with an error or an invalid answer."
+		then := " Its answer was treated as empty."
+		if block {
+			then = " onFailure is \"block\", so this failure counts as a block."
+		}
+		c.system("informational", map[string]any{"content": event + ": " + failed + then, "level": "warning", "tag": "hook_callback_failed"})
+		if block {
+			w.Header().Set(hookCallbackFailureHeader, failed)
+			http.Error(w, failed, http.StatusBadGateway)
+			return
+		}
+		out = map[string]any{}
+	}
+	if tu, _ := input["tool_use_id"].(string); tu != "" && event == "PreToolUse" {
+		if hso, ok := out["hookSpecificOutput"].(map[string]any); ok && hso["permissionDecision"] == "ask" {
+			if d, ok := hso["permissionDisplay"].(map[string]any); ok {
+				c.mu.Lock()
+				c.hooks.display[tu] = d
+				c.mu.Unlock()
+			}
+		}
+	}
+	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(out)
+}
+
+// bashWriteCommands are the file commands whose target is the file a
+// Bash call writes (the first operand; cp and mv write their last).
+var bashWriteCommands = map[string]bool{"touch": true, "mkdir": true, "rm": true, "rmdir": true, "tee": true, "cp": true, "mv": true}
+
+// bashWritePath is the absolute path a simple Bash write command (one
+// command, no shell syntax) names, "" for any other command.
+func bashWritePath(cmd, cwd, workspace string) string {
+	if strings.ContainsAny(cmd, "|;&<>$`()'\"\\*?[]{}~\n") {
+		return ""
+	}
+	argv := strings.Fields(cmd)
+	if len(argv) < 2 || !bashWriteCommands[argv[0]] {
+		return ""
+	}
+	var ops []string
+	for _, a := range argv[1:] {
+		if !strings.HasPrefix(a, "-") {
+			ops = append(ops, a)
+		}
+	}
+	if len(ops) == 0 {
+		return ""
+	}
+	target := ops[0]
+	if argv[0] == "cp" || argv[0] == "mv" {
+		target = ops[len(ops)-1]
+	}
+	if filepath.IsAbs(target) {
+		return filepath.Clean(target)
+	}
+	if cwd == "" {
+		cwd = workspace
+	}
+	if cwd == "" {
+		return ""
+	}
+	return filepath.Join(cwd, target)
+}
+
+// hookCallbackFailureHeader is internal/hooks' CallbackFailureHeader
+// (the client does not link the daemon's packages): the daemon's http
+// hook reads the error response as a failed callback.
+const hookCallbackFailureHeader = "X-Sxh-Hook-Callback-Failure"
+
+// hookFailureIgnored lists the events where onFailure "block" does
+// nothing (Claude Code: "Ignored on Stop, SubagentStop, TaskCompleted
+// and TeammateIdle").
+func hookFailureIgnored(event string) bool {
+	switch event {
+	case "Stop", "SubagentStop", "TaskCompleted", "TeammateIdle":
+		return true
+	}
+	return false
+}
+
+// validHookAnswer checks the host's hook_callback answer as Claude
+// Code's schema does where a wrong value would change the outcome: an
+// async answer, or a sync one whose continue is a boolean, decision
+// approve or block, and hookSpecificOutput.permissionDecision allow,
+// deny, ask or defer.
+func validHookAnswer(m map[string]any) bool {
+	if m["async"] == true {
+		return true
+	}
+	if v, ok := m["continue"]; ok {
+		if _, b := v.(bool); !b {
+			return false
+		}
+	}
+	if v, ok := m["decision"]; ok && v != "approve" && v != "block" {
+		return false
+	}
+	if v, ok := m["hookSpecificOutput"]; ok {
+		hso, ok := v.(map[string]any)
+		if !ok {
+			return false
+		}
+		if d, ok := hso["permissionDecision"]; ok {
+			switch d {
+			case "allow", "deny", "ask", "defer":
+			default:
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// hostWorded is the permissionDisplay a host hook gave a tool call's
+// ask, taken once.
+func (c *sdkCtl) hostWorded(toolUseID string) map[string]any {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.hooks == nil || toolUseID == "" {
+		return nil
+	}
+	d := c.hooks.display[toolUseID]
+	delete(c.hooks.display, toolUseID)
+	return d
 }
 
 // ---- SDK MCP servers ----
@@ -759,6 +982,9 @@ func (c *sdkCtl) serveMCP(w http.ResponseWriter, r *http.Request, name string) {
 	}
 	switch r.Method {
 	case http.MethodPost:
+	case http.MethodGet:
+		c.listenMCP(w, r, name)
+		return
 	case http.MethodDelete:
 		w.WriteHeader(http.StatusOK)
 		return
@@ -804,6 +1030,120 @@ func (c *sdkCtl) serveMCP(w http.ResponseWriter, r *http.Request, name string) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(resp)
+}
+
+// listenMCP is the GET stream of an SDK server (Streamable HTTP): the
+// daemon's MCP client keeps it open for the server's own messages, and
+// each notification the host sends with mcp_message (sdk_mcp_tools_list_changed:
+// notifications/tools/list_changed) goes down it, so that the client
+// lists the tools again, as Claude Code's does (parity scenario
+// sdk/listchanged: one tools/list through mcp_message).
+func (c *sdkCtl) listenMCP(w http.ResponseWriter, r *http.Request, name string) {
+	fl, ok := w.(http.Flusher)
+	if !ok || !strings.Contains(r.Header.Get("Accept"), "text/event-stream") {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	ch := make(chan []byte, 16)
+	c.mu.Lock()
+	if c.mcpListen == nil {
+		c.mcpListen = map[string][]chan []byte{}
+	}
+	c.mcpListen[name] = append(c.mcpListen[name], ch)
+	c.mu.Unlock()
+	defer func() {
+		c.mu.Lock()
+		list := c.mcpListen[name]
+		for i, x := range list {
+			if x == ch {
+				c.mcpListen[name] = append(list[:i:i], list[i+1:]...)
+				break
+			}
+		}
+		c.mu.Unlock()
+	}()
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.WriteHeader(http.StatusOK)
+	fl.Flush()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case msg := <-ch:
+			if _, err := fmt.Fprintf(w, "event: message\ndata: %s\n\n", msg); err != nil {
+				return
+			}
+			fl.Flush()
+		}
+	}
+}
+
+// mcpNotify passes a message the host sent for one of its SDK servers
+// (mcp_message from the host) to the daemon's client of that server.
+func (c *sdkCtl) mcpNotify(req map[string]any) {
+	name, _ := req["server_name"].(string)
+	msg, ok := req["message"].(map[string]any)
+	if !ok || !c.isSDKServer(name) {
+		return
+	}
+	b, err := json.Marshal(msg)
+	if err != nil {
+		return
+	}
+	c.mu.Lock()
+	list := append([]chan []byte(nil), c.mcpListen[name]...)
+	c.mu.Unlock()
+	for _, ch := range list {
+		select {
+		case ch <- b:
+		default:
+		}
+	}
+}
+
+// mcpProtocolVersion is the MCP version sxh's client asks an SDK server
+// for (internal/mcp ProtocolVersion, Claude Code 2.1.351's too).
+const mcpProtocolVersion = "2025-11-25"
+
+// manifestsParked is initialize's sdk_mcp_manifests_parked: what became
+// of each sdkMcpServerManifests entry of a server initialize names.
+// Claude Code 2.1.351 answers "parked" for a usable entry and
+// "protocol_version_mismatch" for one whose initializeResult names
+// another protocol version, and connects every server with the full
+// handshake over mcp_message all the same (parity scenario
+// sdk/manifests, offline); sxh does the same. Entries of servers
+// initialize does not name are ignored.
+func manifestsParked(req map[string]any) map[string]any {
+	man, ok := req["sdkMcpServerManifests"].(map[string]any)
+	if !ok {
+		return nil
+	}
+	named := map[string]bool{}
+	if list, ok := req["sdkMcpServers"].([]any); ok {
+		for _, x := range list {
+			if n, ok := x.(string); ok {
+				named[n] = true
+			}
+		}
+	}
+	out := map[string]any{}
+	for name, v := range man {
+		if !named[name] {
+			continue
+		}
+		m, _ := v.(map[string]any)
+		ir, _ := m["initializeResult"].(map[string]any)
+		switch {
+		case ir == nil:
+			out[name] = "malformed"
+		case ir["protocolVersion"] != mcpProtocolVersion:
+			out[name] = "protocol_version_mismatch"
+		default:
+			out[name] = "parked"
+		}
+	}
+	return out
 }
 
 // ---- the local endpoint ----
@@ -885,16 +1225,22 @@ func (c *sdkCtl) askInteraction(ctx context.Context, in state.Interaction) {
 		_ = c.link.Call(bg, "interaction.answer", map[string]any{"interaction_id": in.ID, "answer": answer}, nil)
 		return
 	}
-	var given map[string]any
+	var given, notes map[string]any
 	if u, ok := reply.resp["updatedInput"].(map[string]any); ok {
 		given, _ = u["answers"].(map[string]any)
+		notes, _ = u["annotations"].(map[string]any)
 	}
-	answers := sdkQuestionAnswers(qs, given)
+	annotations := sdkAnnotations(qs, notes)
+	answers := sdkQuestionAnswers(qs, given, annotations)
 	if !allow || answers == nil {
 		_ = c.link.Call(bg, "interaction.cancel", map[string]any{"interaction_id": in.ID}, nil)
 		return
 	}
-	if c.link.Call(bg, "interaction.answer", map[string]any{"interaction_id": in.ID, "answer": map[string]any{"answers": answers}}, nil) != nil {
+	answer := map[string]any{"answers": answers}
+	if len(annotations) > 0 {
+		answer["annotations"] = annotations
+	}
+	if c.link.Call(bg, "interaction.answer", map[string]any{"interaction_id": in.ID, "answer": answer}, nil) != nil {
 		_ = c.link.Call(bg, "interaction.cancel", map[string]any{"interaction_id": in.ID}, nil)
 	}
 }
@@ -916,9 +1262,37 @@ func ccQuestionList(qs []state.Question) []map[string]any {
 	return out
 }
 
+// sdkAnnotations reads the host's annotations of the questions asked
+// (ask_user_question_unanswered_v1: annotations[question].unanswered is
+// skipped, replied_in_chat or dismissed; notes and preview as Claude
+// Code's). Any other unanswered value is read as absent.
+func sdkAnnotations(qs []state.Question, given map[string]any) map[string]any {
+	out := map[string]any{}
+	for _, q := range qs {
+		m, _ := given[q.Question].(map[string]any)
+		if m == nil {
+			continue
+		}
+		an := map[string]any{}
+		switch u, _ := m["unanswered"].(string); u {
+		case "skipped", "replied_in_chat", "dismissed":
+			an["unanswered"] = u
+		}
+		for _, k := range []string{"notes", "preview"} {
+			if v, _ := m[k].(string); v != "" {
+				an[k] = v
+			}
+		}
+		if len(an) > 0 {
+			out[q.Question] = an
+		}
+	}
+	return out
+}
+
 // sdkQuestionAnswers maps the host's answers onto interaction.answer's
-// form; nil when a question has no answer.
-func sdkQuestionAnswers(qs []state.Question, given map[string]any) map[string]any {
+// form; nil when a question has no answer and is not marked unanswered.
+func sdkQuestionAnswers(qs []state.Question, given map[string]any, annotations map[string]any) map[string]any {
 	if len(qs) == 0 || given == nil {
 		return nil
 	}
@@ -926,7 +1300,14 @@ func sdkQuestionAnswers(qs []state.Question, given map[string]any) map[string]an
 	for _, q := range qs {
 		s, ok := given[q.Question].(string)
 		if !ok || s == "" {
+			if an, _ := annotations[q.Question].(map[string]any); an["unanswered"] != nil {
+				continue // left unanswered: the annotation says how
+			}
 			return nil
+		}
+		if s == "[No preference]" {
+			out[q.Question] = s // the daemon reads it as a skip
+			continue
 		}
 		labels := map[string]bool{}
 		for _, o := range q.Options {

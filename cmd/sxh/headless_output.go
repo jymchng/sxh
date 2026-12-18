@@ -254,7 +254,9 @@ func (r headlessRun) ccResultExtras(res *ccResult, s *state.Session) {
 	}
 	res.TimeToRequestMS = ms(c.firstRequest)
 	res.TTFTMS, res.TTFTStreamMS, res.FirstContentFrameMS = ms(c.firstContent), ms(c.firstContent), ms(c.firstContent)
-	if r.sdk != nil && c.firstUsage != nil && !c.firstRequest.IsZero() {
+	if adopt, _ := r.sdk.adopting(); r.sdk != nil && adopt == "" && c.firstUsage != nil && !c.firstRequest.IsZero() {
+		// Not on a scheduled fire's result (Claude Code 2.1.351,
+		// parity scenario sdk/cron).
 		in, read, sent := c.firstUsage[0], c.firstUsage[1], c.firstRequest.UnixMilli()
 		res.FirstRequestInputTokens, res.FirstRequestCacheReadTokens, res.RequestSentWallMS = &in, &read, &sent
 	}
