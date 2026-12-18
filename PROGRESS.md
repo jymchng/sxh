@@ -4,6 +4,13 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-18 — Agents hub groups fixed (v0.1.104)
+
+- v0.1.103 released (ci 50294857806; the first run failed on an init field change from the signed-in probe, reverted for API keys).
+- Landed: worktree-agent-hubstate (owner report: hub classification). Root cause: the overview ignored the job-state classifier.
+- Tests: whole changed packages, tests/parity, hub/agents-view/clear e2e pass.
+- In flight: sdkctl (SDK control protocol for -p). Next: hub follow-up (respawn a killed worker's turn; every hub dispatch a background session), as Claude Code.
+
 ## 2026-12-18 — Attribution, screens, races merged (v0.1.103)
 
 - Landed on dev: worktree-agent-attrib, worktree-agent-screens, worktree-agent-races (with 2 signed-in Claude Code runs, of 10 allowed).

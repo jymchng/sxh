@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.104 — 2026-12-18 — The agents hub groups sessions as Claude Code 2.1.351
+
+- The hub groups by Claude Code's job state (the end-of-turn verdict): a finished turn whose job goes on stays Working, a blocked one or a trailing question needs input, a failed one is red under Completed; busy subagents and teammates, pending wakeups and crons, a finished /loop and queued prompts keep a session Working; retryable API errors need input with a retry.
+- Claude Code's waiting texts (`approve Bash: …`, `answer: … (A · B)`, `approve plan`), a subagent's prompt on its parent; no stalled group or chip.
+- Stop (Ctrl+X, `sxh stop`) vs interrupt (Esc): `turn.cancel {stop}`; Esc keeps the job's group.
+- Protocol: feature `overview_working`, overview `job_state`, `busy`, `background_shells`; durable event `session.job_state`.
+- The classifier request as Claude Code's (the session's model, 3072 max tokens).
+
 ## v0.1.103 — 2026-12-18 — Attribution and screens as Claude Code 2.1.351; per-daemon mods state
 
 - Attribution texts as Claude Code 2.1.351: claude-code-guide's fifth domain (plugin eval) and reference, the code-review sentence on every model, the auto-mode Bash paragraph per model, the model line for `[1m]` ids, the plan model's prompt under opusplan/haiku, no skill listing for an agent without the Skill tool.
