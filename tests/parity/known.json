@@ -34,7 +34,7 @@
  },
  {
   "id": "b-print-unpriced-cost",
-  "field": "^stdout(\\[result/success#\\d+\\])?\\.(total_cost_usd|(modelUsage|model_usage_since_last_result)\\.[^.]+\\.(costUSD|costBasis))$",
+  "field": "^stdout(\\[result/[a-z_]+#\\d+\\])?\\.(total_cost_usd|(modelUsage|model_usage_since_last_result)\\.[^.]+\\.(costUSD|costBasis))$",
   "class": "b",
   "title": "No cost for a model without a price",
   "note": "sxh has no price for the stub's models: total_cost_usd and costUSD are left out and costBasis is \"unknown\" (Claude Code: its list price, costBasis \"list\"). Owner decision, differences-from-cc.md \"Print mode output\".",
@@ -381,10 +381,11 @@
  },
  {
   "id": "b-sdk-capabilities",
-  "field": "^stdout\\[system/init#\\d+\\]\\.capabilities(\\(len\\)|\\[\\d+\\])?$",
+  "field": "^stdout\\[(system/init#\\d+\\]|control_response/init#\\d+\\]\\.response\\.response)\\.capabilities(\\(len\\)|\\[\\d+\\])?$",
   "class": "b",
-  "title": "stream-json init: capabilities is empty (no SDK control protocol)",
-  "note": "Claude Code 2.1.351 lists the same 30 capabilities signed in and offline (observed 2026-12-18, docs/cc-parity/captures/cc-2.1.351/races); each names a behaviour of its SDK control protocol (control_request on stream-json input). sxh -p reads stream-json user messages but answers no control request (cmd/sxh/headless.go), so it claims none. docs/differences-from-cc.md (\"stream-json init of sxh -p\")."
+  "title": "SDK capabilities: sxh lists only the ones it honours",
+  "note": "Claude Code 2.1.351 lists 30 capabilities in its stream-json init and 30 in its initialize answer (observed 2026-12-18, docs/cc-parity/captures/cc-2.1.351/races and sdkctl). Since sdkctl (2026-12-18) sxh -p answers the SDK control protocol (cmd/sxh/headless_sdk.go, docs/protocol/sdk-control.md) and lists the capabilities whose behaviour it has: interrupt_receipt_v1, interrupt_cancel_queued_v1, msg_lifecycle_v1, reload_plugins_refuse_if_busy_v1 and get_usage_detached_v1 in the init, the last two in the initialize answer, as Claude Code splits them. The others name claude.ai host features sxh does not have (ui_surface_v1, mcp_call_*, voice, remote control, artifacts) or behaviours not built (rewind_replaces_restart, interrupt_send_now/requeue, lifecycle_idle, wakeup_source, sdk_mcp_tools_list_changed, ask_user_question_unanswered); the table in docs/cc-parity/knowledge/15-headless-and-sdk.md gives each. docs/differences-from-cc.md (\"stream-json init of sxh -p\").",
+  "location": "cmd/sxh/headless_sdk.go (sdkCapabilities, sdkInitCapabilities)"
  },
  {
   "id": "b-flag-plugins",
@@ -509,7 +510,7 @@
  },
  {
   "id": "b-version-field",
-  "field": "^stdout\\[system/init#\\d+\\]\\.(claude_code_version|sxh_version)$",
+  "field": "^stdout\\[(system/init#\\d+\\]|control_response/init#\\d+\\]\\.response\\.response)\\.(claude_code_version|sxh_version)$",
   "class": "b",
   "title": "Version fields name sxh's version",
   "note": "differences-from-cc.md §3: names and places.",
@@ -564,5 +565,54 @@
   "note": "Since classa (2026-12-18) a subagent's and a teammate's first system message is Claude Code's (deferred tools first, no agent types listing, no Cron tools for a subagent that is not a teammate, no McpTaskCheck), and the listing shows claude-code-guide with Bash where Glob and Grep are off. Checked on the 2026-12-18 runs: what still differs in these texts is the init skill's \"Initialize a new AGENTS.md file\" (owner decision: /init writes AGENTS.md, docs/differences-from-cc.md) (the guide's fifth domain follows Claude Code since attrib, 2026-12-18). The entry takes only texts whose Claude Code side has the CLAUDE.md line.",
   "location": "internal/ccprompt (user context), internal/providers/anthropic (cache breakpoints), internal/skills (built-in list)",
   "cc": "Initialize a new CLAUDE\\.md file"
+ },
+ {
+  "id": "b-sdk-mcp-client-info",
+  "field": "^stdout\\[control_request/mcp_message#\\d+\\]\\.request\\.message\\.params\\.clientInfo\\.(name|version|title|description|websiteUrl)$",
+  "class": "b",
+  "title": "SDK MCP server: the client names sxh",
+  "note": "The initialize request sxh's MCP client sends an SDK host's server (through mcp_message) names sxh and its version, without Claude Code's title, description and websiteUrl. differences-from-cc.md §3: names and places.",
+  "location": "internal/mcp (client info)"
+ },
+ {
+  "id": "c-sdk-progress-token",
+  "field": "^stdout\\[control_request/mcp_message#\\d+\\]\\.request\\.message\\.params\\._meta\\.progressToken$",
+  "class": "c",
+  "title": "MCP progress tokens count the client's requests",
+  "note": "The token of a tools/call is the MCP client's request counter: Claude Code's client sent one more request before it (2 against 1). Any value is valid.",
+  "location": "internal/mcp"
+ },
+ {
+  "id": "a-sdk-init-hooks",
+  "field": "^stdout\\[control_response/init#\\d+\\]\\.response\\.response\\.(hook_on_failure_supported|hooks_when_unanswered_kept|host_worded_asks|host_worded_ask_rules|other_hook_ask_outranks_host)$",
+  "class": "a",
+  "title": "initialize: the hook promises are not made",
+  "note": "Claude Code's initialize answer promises hook behaviours of SDK hosts' hooks: on_failure answers, host-worded asks (an ask a hook words, shown on the permission card) and their rules, another hook's ask outranking the host's, kept unanswered hooks. sxh runs the host's hooks as callbacks (hook_callback) without those behaviours, so it does not claim them.",
+  "location": "cmd/sxh/headless_sdk_init.go (initializeBody), internal/extensions/module (hooks)"
+ },
+ {
+  "id": "a-sdk-init-lists",
+  "field": "^stdout\\[control_response/init#\\d+\\]\\.response\\.response\\.(commands|agents|models)(\\(len\\)|\\[[^\\]]+\\]\\.[A-Za-z]+.*)$",
+  "class": "a",
+  "title": "initialize: commands, agents and models differ in their texts and flags",
+  "note": "Same names and order as Claude Code (the init's slash_commands order). Left: sxh's own descriptions and argument hints of built-in commands (product names; /init writes AGENTS.md, owner decision), hostLineRunsOwn (commands a host line runs itself) not built, the Explore agent's description and model, the models' supportsAutoMode, supportsFastMode and supportsThinkingOff flags (model.list has no such facts) and the prices (b-print-unpriced-cost: no price for the stub's models).",
+  "location": "cmd/sxh/headless_sdk_init.go (ccCommands, ccAgents, ccModelOptions)"
+ },
+ {
+  "id": "a-sdk-permission-request",
+  "field": "^stdout\\[control_request/can_use_tool#\\d+\\]\\.request\\.(permission_suggestions.*|blocked_path|server_policy_ask_only)$",
+  "class": "a",
+  "title": "can_use_tool: suggestions and policy flags differ",
+  "note": "permission_suggestions are sxh's grant options in Claude Code's form (a local rule only in a trusted folder, so the stub's untrusted workspace gets addDirectories and setMode where Claude Code offers addRules to localSettings); blocked_path is sent only when the approval names a path (Claude Code also names the file a Bash command writes); server_policy_ask_only (plan-mode policy of an SDK server's tool) is not built.",
+  "location": "cmd/sxh/headless_sdk_init.go (askTool, ccSuggestions), internal/permissions (grant options)"
+ },
+ {
+  "id": "a-sdk-interrupt-history",
+  "run": "^sdk/interrupt\\.sdk$",
+  "field": "^body\\.messages\\[\\d+\\]\\.(content(\\(len\\)|\\[\\d+\\]\\.text)?|output_config)$",
+  "class": "a",
+  "title": "After an interrupt the next request keeps two user messages",
+  "note": "Claude Code merges the interrupted prompt, \"[Request interrupted by user]\" and the next prompt into one user message (with its attribution reminder, b-attribution); sxh sends the interrupted prompt and the next one as two user messages (the API reads consecutive user messages as one) and no output_config on that request.",
+  "location": "internal/runtime/agent (history of a cancelled turn)"
  }
 ]

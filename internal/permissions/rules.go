@@ -6,6 +6,7 @@ import (
 	"path"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/tools"
@@ -939,6 +940,24 @@ const ConfigBypassStarted = "permission_bypass_started"
 // false), so plan mode asks and denies as usual. Any other change of
 // the mode clears it.
 const ConfigPlanEnteredBy = "plan_entered_by"
+
+// ConfigPlanExits counts the session's changes from plan mode to another
+// mode. Claude Code 2.1.351 gives its plan_mode_exit reminder on the next
+// turn after any such change, also when no turn ran in plan mode (an SDK
+// host's set_permission_mode plan, then default; parity scenario
+// sdk/control).
+const ConfigPlanExits = "plan_exits"
+
+// NotePlanExit counts a change of the mode from plan to another one
+// (ConfigPlanExits); prev is the mode before the change.
+func NotePlanExit(config map[string]string, prev string, mode Mode, changed map[string]any) {
+	if prev != string(ModePlan) || mode == ModePlan {
+		return
+	}
+	n, _ := strconv.Atoi(config[ConfigPlanExits])
+	config[ConfigPlanExits] = strconv.Itoa(n + 1)
+	changed[ConfigPlanExits] = config[ConfigPlanExits]
+}
 
 // PlanWithoutPrompts reports whether plan mode runs without prompts in a
 // session with this configuration (Claude Code's `oR` after `qDt`).

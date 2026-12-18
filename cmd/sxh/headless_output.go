@@ -254,6 +254,10 @@ func (r headlessRun) ccResultExtras(res *ccResult, s *state.Session) {
 	}
 	res.TimeToRequestMS = ms(c.firstRequest)
 	res.TTFTMS, res.TTFTStreamMS, res.FirstContentFrameMS = ms(c.firstContent), ms(c.firstContent), ms(c.firstContent)
+	if r.sdk != nil && c.firstUsage != nil && !c.firstRequest.IsZero() {
+		in, read, sent := c.firstUsage[0], c.firstUsage[1], c.firstRequest.UnixMilli()
+		res.FirstRequestInputTokens, res.FirstRequestCacheReadTokens, res.RequestSentWallMS = &in, &read, &sent
+	}
 }
 
 // modelFact is what model.list says of a provider's model.

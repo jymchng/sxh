@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -203,25 +204,28 @@ func (c *sdkCtl) workInFlight(ctx context.Context, busy bool) map[string]any {
 func (c *sdkCtl) ccCommands(ctx context.Context) []any {
 	var cmds struct {
 		Commands []struct {
-			Name            string   `json:"name"`
+			ccListedCommand
 			Description     string   `json:"description"`
 			ArgumentHint    string   `json:"argument_hint"`
 			Aliases         []string `json:"aliases"`
 			MenuDescription string   `json:"menu_description"`
-			Scope           string   `json:"scope"`
-			Unlisted        bool     `json:"unlisted"`
 		} `json:"commands"`
 	}
-	out := []any{}
-	seen := map[string]bool{}
-	listed := []string{}
+	byName := map[string]map[string]any{}
+	listed := []ccListedCommand{}
 	if c.link.Call(ctx, "commands.list", map[string]any{"session_id": c.sid}, &cmds) == nil {
 		for _, x := range cmds.Commands {
 			if x.Unlisted {
 				continue
 			}
-			listed = append(listed, x.Name)
+			listed = append(listed, x.ccListedCommand)
 			e := map[string]any{"name": x.Name, "description": x.Description, "argumentHint": x.ArgumentHint}
+			if x.Source == "workflow" && x.Scope == "bundled" {
+				// Claude Code marks a bundled workflow's description
+				// (parity scenario sdk/control).
+				e["description"] = x.Description + " (dynamic workflow)"
+				e["descriptionEnding"] = " (dynamic workflow)"
+			}
 			if len(x.Aliases) > 0 {
 				e["aliases"] = x.Aliases
 			}
@@ -231,22 +235,26 @@ func (c *sdkCtl) ccCommands(ctx context.Context) []any {
 			if x.MenuDescription != "" {
 				e["menuDescription"] = x.MenuDescription
 			}
-			out = append(out, e)
-			seen[x.Name] = true
+			byName[x.Name] = e
 		}
 	}
-	names := append(append([]string{}, ccFrontCommands...), printCommandNames(listed...)...)
-	for _, name := range names {
-		if seen[name] || !ccFrontBuiltin(name) {
-			continue
-		}
-		seen[name] = true
-		e := map[string]any{"name": name, "description": "", "argumentHint": "", "builtin": true}
-		if cmd, ok := commands.Lookup(name); ok {
-			e["description"] = cmd.Description
-			e["argumentHint"] = cmd.ArgHint
-			if len(cmd.Aliases) > 0 {
-				e["aliases"] = cmd.Aliases
+	// The order is the init's slash_commands (Claude Code lists the same
+	// names in the same order in both).
+	slash, _ := ccSlashOrder(listed)
+	out := []any{}
+	for _, name := range slash {
+		e := byName[name]
+		if e == nil {
+			if !ccFrontBuiltin(name) && !containsString(printCommandNames(name), name) {
+				continue
+			}
+			e = map[string]any{"name": name, "description": "", "argumentHint": "", "builtin": true}
+			if cmd, ok := commands.Lookup(name); ok {
+				e["description"] = cmd.Description
+				e["argumentHint"] = cmd.ArgHint
+				if len(cmd.Aliases) > 0 {
+					e["aliases"] = cmd.Aliases
+				}
 			}
 		}
 		out = append(out, e)
@@ -266,7 +274,7 @@ func (c *sdkCtl) ccAgents(ctx context.Context) []any {
 	if c.link.Call(ctx, "agent.definitions.list", map[string]any{"session_id": c.sid}, &defs) == nil {
 		for _, d := range defs.Definitions {
 			e := map[string]any{"name": d.Name, "description": d.Description}
-			if d.Model != "" && d.Model != "inherit" {
+			if d.Model != "" {
 				e["model"] = d.Model
 			}
 			out = append(out, e)
@@ -286,6 +294,9 @@ func ccModelOptions(ml client.ModelList) []any {
 	}
 	out := []any{}
 	opt := func(value, resolved, display, desc string, m *client.Model) map[string]any {
+		if m != nil && m.Priced && m.Pricing != nil {
+			desc += " · " + ccPrice(m.Pricing.InputPerMTok) + "/" + ccPrice(m.Pricing.OutputPerMTok) + " per Mtok"
+		}
 		e := map[string]any{"value": value, "resolvedModel": resolved, "displayName": display, "description": desc}
 		if m != nil {
 			e["supportsEffort"] = m.SupportsEffort
@@ -297,8 +308,17 @@ func ccModelOptions(ml client.ModelList) []any {
 		return e
 	}
 	def := ml.Default.Model
-	if dm, ok := ml.Find(ml.Default.Provider, def); ok {
-		out = append(out, opt("default", def, "Default (recommended)", "Use the default model (currently "+displayOf(dm)+")", &dm))
+	dm, ok := ml.Find(ml.Default.Provider, def)
+	if !ok {
+		for _, m := range ml.Models {
+			if (m.Model == def || m.Resolved == def) && (m.Provider == provider || m.Provider == ml.Default.Provider) {
+				dm, ok = m, true
+				break
+			}
+		}
+	}
+	if ok {
+		out = append(out, opt("default", def, "Default (recommended)", "Use the default model (currently "+fullNameOf(dm)+")", &dm))
 	} else if def != "" {
 		out = append(out, opt("default", def, "Default (recommended)", "Use the default model (currently "+def+")", nil))
 	}
@@ -320,6 +340,24 @@ func ccModelOptions(ml client.ModelList) []any {
 		out = append(out, opt(m.Model, resolved, displayOf(m), desc, &m))
 	}
 	return out
+}
+
+// ccPrice is a price per million tokens as Claude Code writes it in a
+// model's description: "$4", "$0.10".
+func ccPrice(v float64) string {
+	if v == float64(int64(v)) {
+		return "$" + strconv.FormatInt(int64(v), 10)
+	}
+	return "$" + strconv.FormatFloat(v, 'f', 2, 64)
+}
+
+// fullNameOf is a model's name with its version ("Opus 5.5"): its
+// description's first part, else its display name.
+func fullNameOf(m client.Model) string {
+	if name, _, ok := strings.Cut(m.Description, " · "); ok && name != "" {
+		return name
+	}
+	return displayOf(m)
 }
 
 func displayOf(m client.Model) string {
@@ -741,6 +779,12 @@ func (c *sdkCtl) serveMCP(w http.ResponseWriter, r *http.Request, name string) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": msg["id"],
 			"error": map[string]any{"code": -32601, "message": "Method not found"}})
 		return
+	}
+	if params, ok := msg["params"].(map[string]any); ok && msg["method"] == "initialize" {
+		// Claude Code offers an SDK server no client capability (no
+		// roots, no elicitation; parity scenario sdk/mcp): the host's
+		// server then asks for neither.
+		params["capabilities"] = map[string]any{}
 	}
 	reply := c.request(r.Context(), map[string]any{"subtype": "mcp_message", "server_name": name, "message": msg}, true)
 	if _, hasID := msg["id"]; !hasID {

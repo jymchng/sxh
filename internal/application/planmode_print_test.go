@@ -53,3 +53,53 @@ func TestPlanModeNoticeWithoutExitPlanMode(t *testing.T) {
 		}
 	}
 }
+
+// Leaving plan mode gives the exit text on the next turn also when no
+// turn ran in plan mode (Claude Code 2.1.351: an SDK host's
+// set_permission_mode plan, then default; parity scenario sdk/control),
+// once per change.
+func TestPlanModeExitWithoutPlanTurn(t *testing.T) {
+	s := newPermissionSettingsServices(t)
+	ctx := context.Background()
+	sess, err := s.SessionCreateWith(ctx, CreateOptions{Name: "p", WorkspacePath: t.TempDir(), AllowUntrusted: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	turn := func(id, announced string) (string, string) {
+		text, state, err := s.planModeNotice(ctx, agent.TurnInfo{SessionID: sess.ID, TurnID: id, Iteration: 1}, announced)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return text, state
+	}
+	if text, _ := turn("t0", ""); text != "" {
+		t.Fatalf("no plan mode yet: %q", text)
+	}
+	for _, m := range []string{"plan", "default"} {
+		if _, err := s.SessionConfigure(ctx, sess.ID, map[string]string{ConfigPermissionMode: m}, "test"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	text, state := turn("t1", "")
+	if !strings.HasPrefix(text, "## Exited Plan Mode") || state != "exited 1" {
+		t.Fatalf("exit text = %q, state %q", text, state)
+	}
+	if text, _ := turn("t2", state); text != "" {
+		t.Errorf("the exit text is given once: %q", text)
+	}
+	// A plan turn, then the exit: one exit text.
+	if _, err := s.SessionConfigure(ctx, sess.ID, map[string]string{ConfigPermissionMode: "plan"}, "test"); err != nil {
+		t.Fatal(err)
+	}
+	_, state = turn("t3", state)
+	if _, err := s.SessionConfigure(ctx, sess.ID, map[string]string{ConfigPermissionMode: "default"}, "test"); err != nil {
+		t.Fatal(err)
+	}
+	text, state = turn("t4", state)
+	if !strings.HasPrefix(text, "## Exited Plan Mode") || state != "exited 2" {
+		t.Fatalf("exit after a plan turn = %q, state %q", text, state)
+	}
+	if text, _ := turn("t5", state); text != "" {
+		t.Errorf("the exit text is given once: %q", text)
+	}
+}

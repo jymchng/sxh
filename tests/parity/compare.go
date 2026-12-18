@@ -37,7 +37,7 @@ var volatile = map[string]bool{
 	"total_cost_usd": true, "written_at": true, "timestamp": true, "costUSD": true,
 	"x-stainless-runtime-version": true, "x-stainless-package-version": true, "x-stainless-arch": true,
 	"x-stainless-os": true, "x-client-request-id": true, "x-claude-code-session-id": true,
-	"request_id": true, "id": true,
+	"request_id": true, "id": true, "request_sent_wall_ms": true, "pid": true,
 }
 
 // Compare lists the differences between two shapes of the same run.

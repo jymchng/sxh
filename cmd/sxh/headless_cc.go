@@ -102,6 +102,9 @@ type ccOut struct {
 	// the daemon started its first model call and when the first
 	// content arrived.
 	turnStart, firstRequest, firstContent time.Time
+	// firstUsage: the turn's first response's input tokens (cache
+	// included) and cache reads.
+	firstUsage *[2]int64
 	// thinkStart and thinkEnd: the first and the last thinking delta
 	// of the model call being answered (thinking_duration_ms).
 	thinkStart, thinkEnd time.Time
@@ -439,7 +442,7 @@ func ccTime(t time.Time) string {
 func (c *ccOut) newTurn(init func() any) {
 	c.denials, c.lastUsage, c.stopReason = nil, nil, ""
 	c.toolResults, c.goalTurns, c.begun = 0, 0, nil
-	c.turnStart, c.firstRequest, c.firstContent = time.Now(), time.Time{}, time.Time{}
+	c.turnStart, c.firstRequest, c.firstContent, c.firstUsage = time.Now(), time.Time{}, time.Time{}, nil
 	c.thinkStart, c.thinkEnd, c.thoughtTokens = time.Time{}, time.Time{}, 0
 	c.denied = map[string]bool{}
 	c.pendingDenied = map[string]ccPendingDenial{}
@@ -576,53 +579,12 @@ func (r headlessRun) initMessage(ctx context.Context, s *state.Session) map[stri
 		msg["mcp_server_errors"] = r.mcpSkipped
 	}
 	var cmds struct {
-		Commands []struct {
-			Name     string `json:"name"`
-			Kind     string `json:"kind"`
-			Scope    string `json:"scope"`
-			Source   string `json:"source"`
-			Unlisted bool   `json:"unlisted"`
-		} `json:"commands"`
+		Commands []ccListedCommand `json:"commands"`
 	}
 	slash, skills := []string{}, []string{}
 	if r.link.Call(ctx, "commands.list", sid, &cmds) == nil {
-		for _, c := range cmds.Commands {
-			if c.Unlisted {
-				continue // bare mode: runs as /name, listed nowhere
-			}
-			slash = append(slash, c.Name)
-			// Claude Code 2.1.351 lists its bundled workflow
-			// (/deep-research) among the skills, and /init and
-			// /security-review among the built-in commands (captured).
-			bundledWorkflow := c.Source == "workflow" && c.Scope == "bundled"
-			if (c.Kind == "skill" && !containsString(ccPrintCommands, c.Name)) || bundledWorkflow {
-				skills = append(skills, c.Name)
-			}
-		}
+		slash, skills = ccSlashOrder(cmds.Commands)
 	}
-	// Claude Code 2.1.351's order: its front commands (built-ins and
-	// skills), the other skills, the custom commands, then the other
-	// built-in commands print mode runs.
-	skills = ccOrder(skills, ccSkillOrder)
-	builtin := printCommandNames(slash...)
-	var front, custom []string
-	for _, name := range ccFrontCommands {
-		if containsString(skills, name) || ccFrontBuiltin(name) {
-			front = append(front, name)
-		}
-	}
-	for _, name := range slash {
-		if !containsString(skills, name) && !containsString(builtin, name) && !containsString(front, name) {
-			custom = append(custom, name)
-		}
-	}
-	var rest []string
-	for _, name := range skills {
-		if !containsString(front, name) {
-			rest = append(rest, name)
-		}
-	}
-	slash = append(append(append(append([]string{}, front...), rest...), custom...), builtin...)
 	msg["slash_commands"], msg["skills"] = slash, skills
 	var defs struct {
 		Definitions []struct {
@@ -920,6 +882,9 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 			Model      string `json:"model"`
 		}
 		if e.Decode(&p) == nil && (turnID == "" || p.TurnID == turnID) {
+			if c.firstUsage == nil {
+				c.firstUsage = &[2]int64{p.Input + p.CacheRead + p.CacheWrite, p.CacheRead}
+			}
 			r.ccStreamStop(e, p.StopReason, p.Output)
 			c.lastUsage = map[string]any{"input_tokens": p.Input, "output_tokens": p.Output,
 				"cache_read_input_tokens": p.CacheRead, "cache_creation_input_tokens": p.CacheWrite}
@@ -1635,10 +1600,17 @@ type ccResult struct {
 	SubagentStats *ccSubagentStats `json:"subagent_stats,omitempty"`
 	// The turn's timings in milliseconds from its start: the first model
 	// call, the first streamed content (absent when none arrived).
-	TTFTMS              *int64 `json:"ttft_ms,omitempty"`
-	TTFTStreamMS        *int64 `json:"ttft_stream_ms,omitempty"`
-	TimeToRequestMS     *int64 `json:"time_to_request_ms,omitempty"`
-	FirstContentFrameMS *int64 `json:"first_content_frame_ms,omitempty"`
+	TTFTMS          *int64 `json:"ttft_ms,omitempty"`
+	TTFTStreamMS    *int64 `json:"ttft_stream_ms,omitempty"`
+	TimeToRequestMS *int64 `json:"time_to_request_ms,omitempty"`
+	// The SDK host's diagnostics (stdin stream-json, probe3): the
+	// input tokens of the turn's first model response (cache reads
+	// included, and their part), and when its request went out (Unix
+	// ms).
+	FirstRequestInputTokens     *int64 `json:"first_request_input_tokens,omitempty"`
+	FirstRequestCacheReadTokens *int64 `json:"first_request_cache_read_input_tokens,omitempty"`
+	RequestSentWallMS           *int64 `json:"request_sent_wall_ms,omitempty"`
+	FirstContentFrameMS         *int64 `json:"first_content_frame_ms,omitempty"`
 	// ModelUsageSinceLast is modelUsage since the previous result of
 	// the run.
 	// (stream-json only: Claude Code's json result has none).
@@ -2658,4 +2630,57 @@ func addModelUsage(a, b map[string]ccModelUsage) map[string]ccModelUsage {
 		out[k] = u
 	}
 	return out
+}
+
+// ccListedCommand is what the slash command order needs of a
+// commands.list entry.
+type ccListedCommand struct {
+	Name     string `json:"name"`
+	Kind     string `json:"kind"`
+	Scope    string `json:"scope"`
+	Source   string `json:"source"`
+	Unlisted bool   `json:"unlisted"`
+}
+
+// ccSlashOrder is the init's slash_commands and skills in Claude Code
+// 2.1.351's order (also initialize's commands).
+func ccSlashOrder(cmds []ccListedCommand) (slash, skills []string) {
+	slash, skills = []string{}, []string{}
+	for _, c := range cmds {
+		if c.Unlisted {
+			continue // bare mode: runs as /name, listed nowhere
+		}
+		slash = append(slash, c.Name)
+		// Claude Code 2.1.351 lists its bundled workflow
+		// (/deep-research) among the skills, and /init and
+		// /security-review among the built-in commands (captured).
+		bundledWorkflow := c.Source == "workflow" && c.Scope == "bundled"
+		if (c.Kind == "skill" && !containsString(ccPrintCommands, c.Name)) || bundledWorkflow {
+			skills = append(skills, c.Name)
+		}
+	}
+	// Claude Code 2.1.351's order: its front commands (built-ins and
+	// skills), the other skills, the custom commands, then the other
+	// built-in commands print mode runs.
+	skills = ccOrder(skills, ccSkillOrder)
+	builtin := printCommandNames(slash...)
+	var front, custom []string
+	for _, name := range ccFrontCommands {
+		if containsString(skills, name) || ccFrontBuiltin(name) {
+			front = append(front, name)
+		}
+	}
+	for _, name := range slash {
+		if !containsString(skills, name) && !containsString(builtin, name) && !containsString(front, name) {
+			custom = append(custom, name)
+		}
+	}
+	var rest []string
+	for _, name := range skills {
+		if !containsString(front, name) {
+			rest = append(rest, name)
+		}
+	}
+	slash = append(append(append(append([]string{}, front...), rest...), custom...), builtin...)
+	return slash, skills
 }
