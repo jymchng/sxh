@@ -324,21 +324,15 @@ func (c *Catalog) claudeAlias(ctx context.Context, s *ProviderSpec, ms []ModelIn
 	if a == "opus[1m]" && strings.EqualFold(strings.TrimSpace(name), "default") {
 		return c.defaultOf(ctx, s), c.defaultOf(ctx, s) != ""
 	}
-	family, long := strings.CutSuffix(a, claudemodel.Long)
-	for _, m := range ms {
-		for _, al := range m.Aliases {
-			if strings.EqualFold(al, a) {
-				return m.ID, true
-			}
-		}
-	}
-	for _, m := range ms {
-		for _, al := range m.Aliases {
-			if strings.EqualFold(al, family) {
-				if long && !claudemodel.NativeLong(m.ID) && s.Type == "anthropic" {
-					return m.ID + claudemodel.Long, true
+	// The provider's own models: the alias as written, else its family
+	// ("opus" serves opus[1m] and best), the model's id as it is.
+	family, _ := strings.CutSuffix(a, claudemodel.Long)
+	for _, want := range []string{a, family} {
+		for _, m := range ms {
+			for _, al := range m.Aliases {
+				if strings.EqualFold(al, want) {
+					return m.ID, true
 				}
-				return m.ID, true
 			}
 		}
 	}
