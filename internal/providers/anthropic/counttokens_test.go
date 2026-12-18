@@ -45,3 +45,26 @@ func TestCountTokensRequest(t *testing.T) {
 		t.Fatal("a refused count counted")
 	}
 }
+
+// Claude Code 2.1.351's /context counts with tools declared (parity run
+// slash/context-json): "foo" and each tool's name, description and input
+// schema, nothing else.
+func TestCountRequestTokensWithTools(t *testing.T) {
+	var body string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		body = string(b)
+		_, _ = io.WriteString(w, `{"input_tokens":1234}`)
+	}))
+	defer srv.Close()
+	a := New(Options{BaseURL: srv.URL, APIKey: "k", Model: "claude-opus-5-5"})
+	n, err := a.CountRequestTokens(context.Background(), "claude-opus-5-5", "foo",
+		[]providers.ToolDef{{Name: "CronList", Description: "List <jobs>", InputSchema: []byte(`{"type":"object","properties":{}}`), Deferred: true}, {Name: "X"}})
+	if err != nil || n != 1234 {
+		t.Fatalf("count = %d %v", n, err)
+	}
+	want := `{"model":"claude-opus-5-5","messages":[{"role":"user","content":"foo"}],"tools":[{"name":"CronList","description":"List <jobs>","input_schema":{"type":"object","properties":{}}},{"name":"X","input_schema":{"type":"object"}}]}`
+	if body != want {
+		t.Fatalf("body\n%s\nwant\n%s", body, want)
+	}
+}

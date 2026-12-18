@@ -839,9 +839,13 @@ func contextUsage(c usageview.Context) map[string]any {
 			total += x.Tokens
 		}
 	}
+	// The window the report is drawn against (the auto-compact window
+	// when it is the smaller one): Claude Code 2.1.351's raw_max_tokens
+	// and percentage are the text's "/ 400k (5%)" (captured).
+	win := c.Window()
 	pct := int64(0)
-	if c.ContextWindow > 0 {
-		pct = int64(math.Round(float64(c.EstimatedTokens) * 100 / float64(c.ContextWindow)))
+	if win > 0 {
+		pct = int64(math.Round(float64(c.EstimatedTokens) * 100 / float64(win)))
 	}
 	mcp := []any{}
 	for _, t := range c.MCPTools {
@@ -859,7 +863,7 @@ func contextUsage(c usageview.Context) map[string]any {
 		}
 		skills = append(skills, map[string]any{"name": k.Name, "source": src, "tokens": k.Tokens})
 	}
-	return map[string]any{"model": c.Model, "total_tokens": c.EstimatedTokens, "raw_max_tokens": c.ContextWindow, "percentage": pct,
+	return map[string]any{"model": c.Model, "total_tokens": c.EstimatedTokens, "raw_max_tokens": win, "percentage": pct,
 		"categories": cats, "mcp_tools": mcp, "memory_files": []any{}, "agents": agents, "skills": skills}
 }
 

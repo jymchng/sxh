@@ -3,6 +3,7 @@ package history
 import (
 	"context"
 	"encoding/json"
+	"math"
 	"slices"
 	"sort"
 	"strings"
@@ -71,11 +72,59 @@ func pendingSkills(listing string, b *Breakdown, ctxSkills *[]ContextSkill) {
 	if listing == "" {
 		return
 	}
-	tokens := listingLines(listing)
+	tokens := skillLines(listing)
 	for _, name := range listingNames(listing) {
 		b.Skills += tokens[name]
 		*ctxSkills = append(*ctxSkills, ContextSkill{Name: name, Tokens: tokens[name]})
 	}
+}
+
+// skillLines estimates each skill of a skills listing as Claude Code
+// 2.1.351's /context does (measured on its listing: its "- name:
+// description" line and the lines that continue it, such as
+// claude-api's TRIGGER and SKIP, at three UTF-16 units per token,
+// rounded).
+func skillLines(text string) map[string]int64 {
+	out := map[string]int64{}
+	var name string
+	var cur []string
+	flush := func() {
+		if name != "" {
+			out[name] = int64(math.Round(float64(utf16Len(strings.Join(cur, "\n"))) / 3))
+		}
+	}
+	for _, line := range strings.Split(text, "\n") {
+		if rest, ok := strings.CutPrefix(line, "- "); ok {
+			flush()
+			n, _, _ := strings.Cut(rest, ": ")
+			name, cur = strings.TrimSpace(n), []string{line}
+			continue
+		}
+		if name == "" {
+			continue
+		}
+		if strings.TrimSpace(line) == "" {
+			flush()
+			name, cur = "", nil
+			continue
+		}
+		cur = append(cur, line)
+	}
+	flush()
+	return out
+}
+
+// utf16Len is a text's length in UTF-16 units (JavaScript's length).
+func utf16Len(s string) int {
+	n := 0
+	for _, r := range s {
+		if r >= 0x10000 {
+			n += 2
+		} else {
+			n++
+		}
+	}
+	return n
 }
 
 // listingNames are the names of a listing's "- name: description"
@@ -151,8 +200,7 @@ func categorize(p *agent.Preview, deferred []tools.Definition, custom map[string
 		}
 		switch c.Kind {
 		case noticeKindSkills:
-			skills += EstimateText(c.Text)
-			for name, n := range listingLines(c.Text) {
+			for name, n := range skillLines(c.Text) {
 				skillTokens[name] = n // a later listing replaces an earlier one
 			}
 			for _, name := range listingNames(c.Text) {
@@ -172,6 +220,9 @@ func categorize(p *agent.Preview, deferred []tools.Definition, custom map[string
 	}
 	for _, n := range agentTokens {
 		agentTypes += n
+	}
+	for _, n := range skillTokens {
+		skills += n
 	}
 	take := func(n int64) int64 {
 		n = min(n, b.Messages)
