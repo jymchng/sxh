@@ -13,6 +13,7 @@ Capability strings (`runtime.capabilities.features`):
 | `artifacts_read` | `artifact.get` |
 | `edit_hunks` | ephemeral `tool.preview`; `edit` in `Edit` results (§2, "Edit hunks") |
 | `usage_estimates` | ephemeral `usage.estimated` while a response streams |
+| `tool_allowed_by` | a tool result's `allowed_by`: why the policy let the call run without a rule |
 | `message_started` | ephemeral `message.started` when a response starts streaming |
 | `item_start_usage` | an assistant item's `start_usage`: the usage its response's first event reported |
 | `provider_retry_events` | ephemeral `provider.retrying` before each retry of a model call |
@@ -375,6 +376,12 @@ it blocked, or `{"decision": "unavailable"}` on the error result of a
 call that did not run because the classifier gave no usable answer
 ([permissions.md](permissions.md#auto-mode)). A call a rule, a mode's
 fast path or a person decided has no `auto_mode`.
+
+With the feature `tool_allowed_by`, the result of a call the policy let
+run without a rule says why: `allowed_by: "read_only"` for a read-only
+shell command (outside auto mode). `sxh -p --output-format stream-json`
+writes such a call's `permission_decision.reason_type` as Claude Code's
+`subcommandResults`.
 
 A `usage.recorded` event with `purpose: "auto_mode"` (and `iteration: 0`)
 is a request of the auto mode classifier, not of the turn's model: its

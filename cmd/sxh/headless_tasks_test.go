@@ -3,6 +3,9 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -332,5 +335,25 @@ func TestCCPromptToolMeta351(t *testing.T) {
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("metas:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// Claude Code 2.1.351 (parity harness longoutput/bash): a Bash output
+// saved to a file has the start of the output as stdout (30000
+// characters), the file and its size in its tool_use_result.
+func TestBashPersistedToolUseResult(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "call_1.txt")
+	var all strings.Builder
+	for i := 1; all.Len() < 40000; i++ {
+		fmt.Fprintf(&all, "%d\n", i)
+	}
+	if err := os.WriteFile(file, []byte(all.String()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out := "<persisted-output>\nOutput too large (39.1KB). Full output saved to: " + file + "\n\nPreview (first 2KB):\n1\n2\n...\n</persisted-output>"
+	res := ccToolUseResult("Bash", json.RawMessage(`{"command":"seq 9000"}`), out).(map[string]any)
+	if res["stdout"] != all.String()[:30000] || res["persistedOutputPath"] != file || res["persistedOutputSize"] != int64(all.Len()) {
+		t.Fatalf("result: path %v size %v stdout %d", res["persistedOutputPath"], res["persistedOutputSize"], len(res["stdout"].(string)))
 	}
 }

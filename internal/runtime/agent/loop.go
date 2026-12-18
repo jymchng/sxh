@@ -1104,6 +1104,11 @@ func toolResultItem(tr TurnRequest, callID, output string, res tools.Result, art
 	if len(res.Parts) > 0 {
 		content["parts"] = res.Parts
 	}
+	if by, _ := res.Data[tools.DataAllowedBy].(string); by != "" {
+		// Why the policy let the call run without a rule (feature
+		// tool_allowed_by): "read_only" for a read-only command.
+		content[tools.DataAllowedBy] = by
+	}
 	if am, ok := res.Data[tools.DataAutoMode]; ok && am != nil {
 		// The auto mode classifier decided this call: {decision, reason?}
 		// (docs/protocol/permissions.md, Auto mode).

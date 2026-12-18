@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/sxh-io/sxh/internal/envx"
+	"io"
 	"net/url"
 	"os"
 	"sort"
@@ -1408,6 +1409,16 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 			reason := "rule"
 			if c.mode != "default" && c.mode != "" || readOnlyTool(call.name) {
 				reason = "mode"
+			} else {
+				// A read-only command no rule named: Claude Code 2.1.351
+				// decides it subcommand by subcommand (parity harness
+				// model/id-tools; feature tool_allowed_by).
+				var by struct {
+					AllowedBy string `json:"allowed_by"`
+				}
+				if json.Unmarshal(it.Content, &by) == nil && by.AllowedBy == "read_only" {
+					reason = "subcommandResults"
+				}
 			}
 			decision := map[string]any{"decision": "accept", "source": "config", "reason_type": reason}
 			if call.name == "Agent" || call.name == "Task" {
@@ -1932,6 +1943,15 @@ func ccToolUseResult(name string, input json.RawMessage, out string) any {
 		if id, file, ok := backgroundStart(out); ok {
 			res["stdout"], res["backgroundTaskId"], res["backgroundOutputPath"] = "", id, file
 		}
+		// An output saved to a file (the model got a <persisted-output>
+		// block): Claude Code 2.1.351 writes the start of the output as
+		// stdout (its 30000-character Bash limit), the file and its size
+		// (parity harness longoutput/bash).
+		if file, ok := persistedFile(out); ok {
+			if stdout, size, err := persistedStart(file, bashOutputChars); err == nil {
+				res["stdout"], res["persistedOutputPath"], res["persistedOutputSize"] = stdout, file, size
+			}
+		}
 		return res
 	case "Read":
 		content, start, n := numberedContent(out)
@@ -1987,6 +2007,58 @@ func backgroundStart(out string) (id, file string, ok bool) {
 		return "", "", false
 	}
 	return id, rest[:j], true
+}
+
+// bashOutputChars is Claude Code's Bash output limit
+// (BASH_MAX_OUTPUT_LENGTH's default): the stdout of a persisted
+// output's tool_use_result is its first 30000 characters.
+const bashOutputChars = 30000
+
+// persistedFile is the file a <persisted-output> block names.
+func persistedFile(out string) (string, bool) {
+	const lead = "<persisted-output>\nOutput too large ("
+	rest, ok := strings.CutPrefix(out, lead)
+	if !ok {
+		return "", false
+	}
+	_, rest, ok = strings.Cut(rest, "). Full output saved to: ")
+	if !ok {
+		return "", false
+	}
+	file, _, ok := strings.Cut(rest, "\n")
+	return file, ok && file != ""
+}
+
+// persistedStart reads the first n characters (UTF-16 units, as
+// JavaScript counts) of a saved output and the file's size.
+func persistedStart(file string, n int) (string, int64, error) {
+	f, err := os.Open(file)
+	if err != nil {
+		return "", 0, err
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return "", 0, err
+	}
+	b, err := io.ReadAll(io.LimitReader(f, int64(4*n)))
+	if err != nil {
+		return "", 0, err
+	}
+	s := strings.ToValidUTF8(string(b), "\uFFFD")
+	units := 0
+	for i, r := range s {
+		w := 1
+		if r >= 0x10000 {
+			w = 2
+		}
+		if units+w > n {
+			s = s[:i]
+			break
+		}
+		units += w
+	}
+	return s, st.Size(), nil
 }
 
 // toolUseErrorText is a failed call's text without the

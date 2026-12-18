@@ -34,6 +34,15 @@ type AmendGate interface {
 // the model gets it after the call's result.
 const DataApprovalNote = "approval_note"
 
+// ReadOnlyAllowReason is a gate's reason for a read-only command it let
+// run without a rule (outside auto mode).
+const ReadOnlyAllowReason = "read-only command"
+
+// DataAllowedBy is the result data key that says why the policy let a
+// call run when no rule named it: "read_only" for a read-only command
+// (Claude Code's permission_decision reason_type subcommandResults).
+const DataAllowedBy = "allowed_by"
+
 // CheckRequest identifies the execution a gate decision covers.
 type CheckRequest struct {
 	SessionID   string
@@ -256,6 +265,7 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 	}
 
 	autoAllowed := false // the auto mode classifier allowed the call
+	readOnlyAllowed := false
 	byPerson := false    // a person answered the call's prompt
 	approvalNote := ""   // the note they gave with their "Yes"
 	effects := def.Effects
@@ -305,6 +315,7 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 			return Result{Output: out, IsError: true, NotRun: true, Data: data}, nil
 		}
 		autoAllowed = reason == AutoAllowReason
+		readOnlyAllowed = reason == ReadOnlyAllowReason
 		byPerson = strings.HasPrefix(reason, "decided by ")
 		if who, note, ok := strings.Cut(strings.TrimPrefix(reason, "decided by "), ": "); byPerson && ok && !strings.HasPrefix(who, "tool:") {
 			approvalNote = strings.TrimSpace(note)
@@ -421,6 +432,9 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 	}
 	if autoAllowed {
 		res.Data[DataAutoMode] = map[string]any{autoModeDecision: AutoModeAllowed}
+	}
+	if readOnlyAllowed {
+		res.Data[DataAllowedBy] = "read_only"
 	}
 	// is_error and exit_code (tools that report one, such as the shell)
 	// ride on the durable completion events.
