@@ -517,8 +517,73 @@ func TestCrashResumeWaitsAndSendsClaudeCodesResumePrompt(t *testing.T) {
 	if resumeAt < 0 || resumeAt < lastResult {
 		t.Fatalf("resume prompt at %d, last tool result at %d", resumeAt, lastResult)
 	}
+	// The model reads it, after the tool results (in their user message,
+	// as Claude Code's meta user message follows them).
+	fk, _ := app.Providers().Get("fake")
+	reqs := fk.(*fake.Fake).Requests()
+	if len(reqs) == 0 {
+		t.Fatal("no model call after the resume")
+	}
+	var toolMsg string
+	for _, m := range reqs[len(reqs)-1].Messages {
+		if m.Role == "tool" {
+			toolMsg = fmt.Sprint(m.Blocks)
+		}
+	}
+	if i := strings.Index(toolMsg, "Continue from where you left off."); i < 0 || i < strings.Index(toolMsg, "remember the milk") {
+		t.Fatalf("the resume prompt does not follow the tool results: %s", toolMsg)
+	}
 	cur, _ := app.TurnGet(ctx, sid, tid)
 	if cur.Metadata[application.MetaResumedAt] == "" || cur.Metadata[application.MetaFastCrashes] != "0" {
 		t.Fatalf("turn metadata %+v", cur.Metadata)
+	}
+}
+
+// TestCrashLoopWithinSecondsIsNotResumedAgain (hubfollow): as Claude
+// Code 2.1.351 gives up on a worker that crashed within 5 s of its start
+// three times in a row, a turn lost within FastCrashWindow of its last
+// resume for the third time in a row ends INTERRUPTED with the
+// fast-crash notice.
+func TestCrashLoopWithinSecondsIsNotResumedAgain(t *testing.T) {
+	dir := t.TempDir()
+	ctx := context.Background()
+	ws := filepath.Join(dir, "ws")
+	if err := os.MkdirAll(ws, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	dbPath := filepath.Join(dir, "daemon.db")
+	sid, tid := seedCrashedTurn(t, dbPath, ws)
+
+	// Two fast crashes already; the turn resumed a moment ago and the
+	// session's last event came right after.
+	db, err := sqlite.Open(ctx, dbPath, time.Second, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repos := sqlite.NewRepos(db)
+	tr, err := repos.Turns.GetTx(ctx, db.SQL(), tid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	tr.Metadata[application.MetaResumeCount] = "2"
+	tr.Metadata[application.MetaFastCrashes] = strconv.Itoa(application.FastCrashLimit - 1)
+	tr.Metadata[application.MetaResumedAt] = now.Add(-time.Second).Format(time.RFC3339Nano)
+	if err := db.WithTx(ctx, func(tx *sqlite.Tx) error { return repos.Turns.UpdateTx(ctx, tx, tr) }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.SQL().ExecContext(ctx, `INSERT INTO events (id, session_id, type, sequence, occurred_at) VALUES ('ev-fast', ?, 'turn.status_changed', 999, ?)`, sid, now.UnixNano()); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+
+	app := startDaemon(t, dir)
+	defer app.Close(ctx)
+	got, err := app.TurnGet(ctx, sid, tid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != turn.Interrupted || !strings.Contains(got.Error, "within 5s of resuming this turn, 3 times in a row") {
+		t.Fatalf("turn %s %q", got.Status, got.Error)
 	}
 }

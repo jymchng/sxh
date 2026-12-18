@@ -373,9 +373,13 @@ func TestSettingsWorktreeBgIsolation(t *testing.T) {
 	}
 	h := startKeys(t, "")
 	gitInit(t, h.ws, "a.txt")
-	write := func(flag map[string]any) providers.Request {
+	write := func(flag map[string]any, extra ...string) providers.Request {
 		sid := h.session(flag)
-		if err := h.c.Do(context.Background(), "session.configure", map[string]any{"session_id": sid, "background": "true"}, nil); err != nil {
+		changes := map[string]any{"session_id": sid, "background": "true"}
+		for i := 0; i+1 < len(extra); i += 2 {
+			changes[extra[i]] = extra[i+1]
+		}
+		if err := h.c.Do(context.Background(), "session.configure", changes, nil); err != nil {
 			t.Fatal(err)
 		}
 		args, _ := json.Marshal(map[string]string{"file_path": filepath.Join(h.ws, "new.txt"), "content": "x"})
@@ -390,6 +394,16 @@ func TestSettingsWorktreeBgIsolation(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(h.ws, "new.txt")); err == nil {
 		t.Fatal("file written")
+	}
+	// hubfollow: a shared dispatch of an agents view is a background
+	// session with bg_isolation "none" (feature session_bg_isolation).
+	r = write(allow, "bg_isolation", "none")
+	if _, err := os.Stat(filepath.Join(h.ws, "new.txt")); err != nil {
+		t.Fatalf("bg_isolation none: write refused: %+v", r.Messages[len(r.Messages)-1])
+	}
+	_ = os.Remove(filepath.Join(h.ws, "new.txt"))
+	if err := h.c.Do(context.Background(), "session.configure", map[string]any{"session_id": h.session(allow), "bg_isolation": "elsewhere"}, nil); err == nil {
+		t.Fatal("bg_isolation accepted an unknown value")
 	}
 	r = write(map[string]any{"permissions": allow["permissions"], "worktree": map[string]any{"bgIsolation": "none"}})
 	if _, err := os.Stat(filepath.Join(h.ws, "new.txt")); err != nil {

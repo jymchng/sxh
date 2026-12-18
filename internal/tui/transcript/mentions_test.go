@@ -122,4 +122,10 @@ func TestApprovalNoteRow(t *testing.T) {
 	if out := renderItem(&state.Item{ID: "i2", Type: ItemContext, Content: raw}, c); len(out) != 0 {
 		t.Fatalf("the stop record is drawn: %q", out)
 	}
+	// hubfollow: the prompt of a turn resumed after a crash is Claude
+	// Code's isMeta message, which its transcript does not draw.
+	raw, _ = json.Marshal(map[string]any{"text": "Continue from where you left off. Note: …", "source": "resume"})
+	if out := renderItem(&state.Item{ID: "i3", Type: ItemContext, Content: raw}, c); len(out) != 0 {
+		t.Fatalf("the resume prompt is drawn: %q", out)
+	}
 }
