@@ -1,0 +1,8 @@
+[
+ {"answer":"can_use_tool","response":{"behavior":"deny","message":"SDK says no"}},
+ {"send": {"type":"control_request","request_id":"i1","request":{"subtype":"initialize","sdkMcpServers":["calc"]}}},
+ {"wait": "\"request_id\":\"i1\"", "timeout": 30},
+ {"send": {"type":"user","message":{"role":"user","content":"probe deny now"},"parent_tool_use_id":null,"session_id":""}},
+ {"wait": "\"type\":\"result\"", "timeout": 30},
+ {"close": true}
+]
