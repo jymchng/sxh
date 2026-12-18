@@ -319,7 +319,9 @@ func TestBurstAndDuplicateGuards(t *testing.T) {
 // MSG-02: session.cancel_message withdraws a queued message; undelivered
 // messages expire after agents.message_ttl_seconds.
 func TestCancelAndExpiry(t *testing.T) {
-	h := start(t, func(c *config.Config) { c.Agents.MessageTTLSeconds = 1 })
+	// 3 s: the cancels below must come before the first message expires,
+	// also on a slow machine (go test -race).
+	h := start(t, func(c *config.Config) { c.Agents.MessageTTLSeconds = 3 })
 	b := h.session("bee", "controller")
 	r1, err := h.c.SendMessage(h.ctx, b, "withdraw me", client.SendMessageOptions{})
 	if err != nil {
