@@ -626,3 +626,62 @@ func TestHistoryGroupingLegacyAndResponseIDs(t *testing.T) {
 		t.Fatalf("same response must merge: %+v", got)
 	}
 }
+
+// Claude Code 2.1.351 (parity harness parallel.stream-json): calls that
+// run at the same time have their results recorded in the order they
+// finish; the calls keep the response's order.
+func TestLoopRecordsParallelResultsAsTheyFinish(t *testing.T) {
+	env := newP0Env(t)
+	if err := env.ws.WriteFile("a.txt", []byte("A\n")); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.ws.WriteFile("b.txt", []byte("B\n")); err != nil {
+		t.Fatal(err)
+	}
+	f := fake.New("fake-1",
+		fake.MultiToolCallStep{Calls: []fake.ToolCall{
+			{ID: "slow", Name: "Read", Args: json.RawMessage(`{"file_path":"a.txt"}`)},
+			{ID: "fast", Name: "Read", Args: json.RawMessage(`{"file_path":"b.txt"}`)},
+		}},
+		fake.TextStep{Chunks: []string{"finished"}},
+	)
+	fastDone := make(chan struct{})
+	hooks := &Hooks{
+		BeforeToolCall: []func(context.Context, *ToolCallInfo) (*tools.Result, error){func(_ context.Context, c *ToolCallInfo) (*tools.Result, error) {
+			if c.CallID == "slow" {
+				select {
+				case <-fastDone:
+				case <-time.After(5 * time.Second): // not run at the same time
+				}
+			}
+			return nil, nil
+		}},
+		AfterToolCall: []func(context.Context, *ToolCallInfo, *tools.Result){func(_ context.Context, c *ToolCallInfo, _ *tools.Result) {
+			if c.CallID == "fast" {
+				close(fastDone)
+			}
+		}},
+	}
+	loop := env.loop(f, Config{Hooks: hooks})
+	env.store.addUser(t, "trn_p", "go")
+	if final, err := loop.Run(context.Background(), env.turn("trn_p")); err != nil || final != "finished" {
+		t.Fatalf("run: %q %v", final, err)
+	}
+	var order []string
+	for _, it := range env.store.snapshot() {
+		if it.Type == "tool_call" || it.Type == "tool_result" {
+			var c struct {
+				CallID string `json:"call_id"`
+			}
+			_ = json.Unmarshal(it.Content, &c)
+			order = append(order, string(it.Type)+":"+c.CallID)
+		}
+	}
+	if got := strings.Join(order, ","); got != "tool_call:slow,tool_call:fast,tool_result:fast,tool_result:slow" {
+		t.Fatalf("items = %s", got)
+	}
+	tool := f.Requests()[1].Messages[2]
+	if len(tool.Blocks) != 2 || tool.Blocks[0].(providers.ToolResultBlock).CallID != "fast" {
+		t.Fatalf("tool message = %+v", tool)
+	}
+}

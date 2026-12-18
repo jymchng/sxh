@@ -306,9 +306,35 @@ func sortCountRequests(rs []ReqShape) {
 	for k, i := range idx {
 		sorted[k] = rs[i]
 	}
+	// The key is what the request counts, not its wording: the start of
+	// its first message and the names of its tools (the texts differ
+	// between the products: the product line, the substituted names).
 	key := func(r ReqShape) string {
-		b, _ := json.Marshal(r.Body)
-		return string(b)
+		body, _ := r.Body.(map[string]any)
+		text := ""
+		if msgs, _ := body["messages"].([]any); len(msgs) > 0 {
+			if m, _ := msgs[0].(map[string]any); m != nil {
+				switch c := m["content"].(type) {
+				case string:
+					text = c
+				default:
+					b, _ := json.Marshal(c)
+					text = string(b)
+				}
+			}
+		}
+		if r := []rune(text); len(r) > 40 {
+			text = string(r[:40])
+		}
+		var names []string
+		tools, _ := body["tools"].([]any)
+		for _, t := range tools {
+			if tm, _ := t.(map[string]any); tm != nil {
+				n, _ := tm["name"].(string)
+				names = append(names, n)
+			}
+		}
+		return text + "\x00" + strings.Join(names, ",")
 	}
 	sort.SliceStable(sorted, func(a, b int) bool { return key(sorted[a]) < key(sorted[b]) })
 	for k, i := range idx {

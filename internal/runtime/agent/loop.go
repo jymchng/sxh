@@ -622,12 +622,17 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		endsTurn := false // a call ended the run (DataEndsTurn)
 		// Calls that stand next to each other and are all
 		// ConcurrencySafe run at the same time; their results are
-		// recorded in the order of the response.
+		// recorded in the order they finish, as Claude Code 2.1.351 does
+		// (parity harness parallel.stream-json: the stream's tool_result
+		// messages and the next request's tool_result blocks come in
+		// completion order; the calls stay in the response's order).
 		type toolOutcome struct {
 			out tools.Result
 			err error
 		}
+		uses = append([]providers.ToolUseBlock(nil), uses...) // reordered below
 		started := map[int]chan toolOutcome{}
+		finished := map[int]chan chan toolOutcome{} // a run's calls as they finish
 		startRun := func(from int) {
 			to := from
 			for to < len(uses) && allowed[uses[to].Name].ConcurrencySafe {
@@ -636,13 +641,31 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			if to-from < 2 {
 				return
 			}
+			done := make(chan chan toolOutcome, to-from)
 			for k := from; k < to; k++ {
 				ch := make(chan toolOutcome, 1)
 				started[k] = ch
+				finished[k] = done
 				go func(use providers.ToolUseBlock) {
 					out, err := l.runTool(toolCtx, hooks, info, use, allowed)
 					ch <- toolOutcome{out, err}
+					done <- ch
 				}(uses[k])
+			}
+		}
+		// nextFinished puts the run's next call to finish at position i.
+		nextFinished := func(i int) {
+			done := finished[i]
+			if done == nil {
+				return
+			}
+			ch := <-done
+			for j := i; j < len(uses); j++ {
+				if started[j] == ch {
+					uses[i], uses[j] = uses[j], uses[i]
+					started[i], started[j] = started[j], started[i]
+					return
+				}
 			}
 		}
 		paused := false // an AskUserQuestion of this response was answered
@@ -683,6 +706,11 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 				rejected = true
 				continue
 			}
+			if _, running := started[i]; !running {
+				startRun(i)
+			}
+			nextFinished(i)
+			use = uses[i]
 			_ = l.store.Checkpoint(ctx, tr.SessionID, tr.TurnID, string(agent.StageTools), map[string]any{
 				"iteration": iteration, "pending_call": use.CallID, "tool": use.Name,
 			})
@@ -690,9 +718,6 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 				"phase": agent.PhaseToolCall, "tool": use.Name, "call_id": use.CallID, "turn_id": tr.TurnID,
 				"summary": ToolUseSummary(use.Name, use.Input),
 			}))
-			if _, running := started[i]; !running {
-				startRun(i)
-			}
 			var out tools.Result
 			var err error
 			if ch, running := started[i]; running {
