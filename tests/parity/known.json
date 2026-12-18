@@ -384,15 +384,15 @@
   "field": "^stdout\\[system/init#\\d+\\]\\.capabilities(\\(len\\)|\\[\\d+\\])?$",
   "class": "b",
   "title": "stream-json init: capabilities is empty (no SDK control protocol)",
-  "note": "Claude Code 2.1.351 lists the 30 control requests of its SDK protocol (stream-json input control_request). sxh -p reads stream-json user messages but answers no control requests (cmd/sxh/headless.go), so it advertises none rather than claim them. Best guess recorded in docs/differences-from-cc.md (\"stream-json init of sxh -p\"), owner question."
+  "note": "Claude Code 2.1.351 lists the same 30 capabilities signed in and offline (observed 2026-12-18, docs/cc-parity/captures/cc-2.1.351/races); each names a behaviour of its SDK control protocol (control_request on stream-json input). sxh -p reads stream-json user messages but answers no control request (cmd/sxh/headless.go), so it claims none. docs/differences-from-cc.md (\"stream-json init of sxh -p\")."
  },
  {
   "id": "b-flag-plugins",
   "field": "^stdout\\[system/init#\\d+\\]\\.plugins(\\(names\\)|\\(len\\))?$",
-  "cc": "cc-plugin-(privacy|flag-gate|flag)\\b",
+  "cc": "cc-plugin-(privacy|flag-gate|flag|telemetry|easel)\\b",
   "class": "b",
-  "title": "stream-json init: the privacy and feature-flag built-in plugins are not listed",
-  "note": "Claude Code 2.1.351's init lists cc-plugin-privacy (\"Blocks your email as a client ID\", left out by owner decision 2026-12-10, docs/mods/sxh-plan.md), cc-plugin-flag-gate (\"Limits flags to official plugins\") and cc-plugin-flag (\"Keeps a flag the same all session\"), which govern Claude Code's remote feature flags; sxh fetches no feature flags (owner decision: nothing but the model API goes to Anthropic). The other built-ins (agents-md, plugin-authoring, verbs) are listed as Claude Code lists them. docs/differences-from-cc.md (\"stream-json init of sxh -p\")."
+  "title": "stream-json init: the privacy, telemetry, feature-flag and easel built-in plugins are not listed",
+  "note": "Claude Code 2.1.351 signed in (observed 2026-12-18, docs/cc-parity/captures/cc-2.1.351/races) lists agents-md, telemetry, privacy, plugin-authoring, flag-gate, flag, verbs and, in one run of two, easel. sxh leaves out cc-plugin-telemetry (sxh sends no telemetry), cc-plugin-privacy (owner decision 2026-12-10, docs/mods/sxh-plan.md), cc-plugin-flag-gate and cc-plugin-flag (they govern Claude Code's remote feature flags; sxh fetches none: nothing but the model API goes to Anthropic) and cc-plugin-easel (Claude Code's chart tool, not built). agents-md, plugin-authoring and verbs are listed as Claude Code lists them. docs/differences-from-cc.md (\"stream-json init of sxh -p\")."
  },
  {
   "id": "a-stream-init",

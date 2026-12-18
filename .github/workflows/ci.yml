@@ -98,6 +98,24 @@ jobs:
           [ -d internal/tui ] && pkgs="$pkgs ./internal/tui/..."
           go test -race -count=1 -timeout 2700s $pkgs
 
+  race-daemons:
+    # The packages whose tests start several daemons in one process (no
+    # package global may be written per daemon); a job of their own to
+    # keep each race job inside its time budget.
+    name: race detector (daemon packages)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          check-latest: true
+      - name: Race
+        run: |
+          go test -race -count=1 -timeout 2700s ./internal/extensions/... ./internal/agents/... ./internal/mods/... ./internal/hooks/... ./cmd/...
+
   coverage:
     name: coverage gate
     runs-on: ubuntu-latest

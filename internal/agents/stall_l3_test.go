@@ -74,8 +74,13 @@ func TestStalledRunningTurn(t *testing.T) {
 	if e := entry(); e.Stalled || e.StalledSince != nil {
 		t.Fatalf("finished turn still stalled: %+v", e)
 	}
-	if n := len(h.events(sid, "session.unstalled")); n != 1 {
-		t.Fatalf("turn end recorded session.unstalled (%d)", n)
+	// The turn's end records no session.unstalled. A second one may come
+	// from the final text's progress when the check loop runs before the
+	// turn ends (a slow machine, go test -race), never after the end.
+	un := h.events(sid, "session.unstalled")
+	ends := h.events(sid, "turn.completed")
+	if len(un) > 2 || len(ends) != 1 || un[len(un)-1].Sequence > ends[0].Sequence {
+		t.Fatalf("turn end recorded session.unstalled (%d)", len(un))
 	}
 	if caps, err := h.c.Capabilities(h.ctx); err != nil || !caps.Has("session_stall") {
 		t.Fatalf("runtime.capabilities lacks session_stall (%v)", err)

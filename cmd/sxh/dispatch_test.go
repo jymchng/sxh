@@ -125,7 +125,9 @@ func TestHelpListsCommandsAndFlags(t *testing.T) {
 // provider, and the daemon refuses prompts in that state.
 func TestFirstRunDetection(t *testing.T) {
 	t.Setenv("SXH_CONFIG_DIR", "/home/dev/.sxh")
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	// Several daemons start under this one deadline: room for a slow
+	// machine (go test -race).
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 
 	// A configured daemon (here: the explicitly configured fake): no notice.

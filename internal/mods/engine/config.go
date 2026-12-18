@@ -142,7 +142,9 @@ func (g *engine) SetConfig(ctx context.Context, sessionID, plugin, key string, v
 		if d := jsrt.StringField(r, "deny"); d != "" {
 			return &host.Refusal{Reason: d}
 		}
-	} else if _, _, err := g.s.SettingsUpdate(ctx, application.SettingsUpdateRequest{SessionID: sessionID, Scope: row.Scope, Key: row.Setting, Op: "set", Value: b, By: "plugin"}); err != nil {
+	} else if s, err := g.services(ctx, sessionID); err != nil {
+		return err
+	} else if _, _, err := s.SettingsUpdate(ctx, application.SettingsUpdateRequest{SessionID: sessionID, Scope: row.Scope, Key: row.Setting, Op: "set", Value: b, By: "plugin"}); err != nil {
 		return err
 	}
 	rowsMu.Lock()

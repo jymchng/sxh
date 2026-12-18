@@ -693,19 +693,23 @@ func (r headlessRun) initPlaces(ctx context.Context, msg map[string]any, cwd str
 		}
 	}
 	msg["terminal_slash_commands"] = terminal
+	// sxh sends no analytics and no product feedback anywhere: true
+	// even against Anthropic's own API (Claude Code 2.1.351 signed in
+	// says false there, docs/cc-parity/captures/cc-2.1.351/races).
 	msg["analytics_disabled"] = true
 	msg["product_feedback_disabled"] = true
-	if msg["served_by_anthropic"] == true {
-		// Claude Code 2.1.339 against api.anthropic.com itself
-		// (captured): no original_cwd or additional_directories.
-		delete(msg, "original_cwd")
-		delete(msg, "additional_directories")
-	} else {
+	// Claude Code 2.1.351 against api.anthropic.com, signed in, keeps
+	// original_cwd and additional_directories (captured 2026-12-18;
+	// 2.1.339 left them out).
+	if msg["served_by_anthropic"] != true {
 		msg["served_by_anthropic"] = false
 	}
 	msg["view_mode"] = "default"
-	// Claude Code 2.1.339's SDK keys: sxh answers no SDK control
-	// requests (no capabilities); fast mode in print mode needs the
+	// Claude Code 2.1.339's SDK keys. capabilities: Claude Code 2.1.351
+	// lists the same 30 every time, signed in or not (captured
+	// 2026-12-18), and each names a behaviour of its SDK control
+	// protocol (control_request on stream-json input); sxh answers no
+	// control request, so it claims none. Fast mode in print mode needs the
 	// SDK's opt-in; per-turn effort is active when the
 	// session's calls state it (model.list per_turn_effort); the ultrathink keyword
 	// does not raise a print turn's effort; other sessions message this
@@ -787,10 +791,13 @@ func ccToolNames(list []string) []string {
 }
 
 // ccInitBuiltins are the built-in plugins Claude Code 2.1.351's
-// print-mode init lists (captured: agents-md, privacy, plugin-authoring,
-// flag-gate, flag, verbs), in its order, less those sxh does not have
-// (Privacy, owner decision 2026-12-10; the two feature-flag plugins,
-// which keep Anthropic's server-side flags steady: sxh has none).
+// print-mode init lists signed in (captured 2026-12-18,
+// docs/cc-parity/captures/cc-2.1.351/races: agents-md, telemetry,
+// privacy, plugin-authoring, flag-gate, flag, verbs, and easel in one
+// run of two), in its order, less those sxh does not have: telemetry
+// (sxh sends none), privacy (owner decision 2026-12-10), the two
+// feature-flag plugins (they keep Anthropic's server-side flags steady:
+// sxh fetches none) and easel (Claude Code's chart tool, not built).
 var ccInitBuiltins = []string{"cc-plugin-agents-md@builtin", "cc-plugin-plugin-authoring@builtin", "cc-plugin-verbs@builtin"}
 
 // initBuiltinPlugins lists the built-in plugins of ccInitBuiltins the

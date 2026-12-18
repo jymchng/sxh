@@ -1241,22 +1241,32 @@ switching; SendMessage reaches the agents and sessions of this daemon
 other machines, Remote Control and cloud sessions or their delivery and
 idle notices. Parity harness entry `b-w20-worktree-sendmessage`.
 
-## stream-json init of sxh -p (best guesses, 2026-12-18)
+## stream-json init of sxh -p (observed 2026-12-18)
 
-- **capabilities is empty.** Claude Code 2.1.351 lists the 30 control
-  requests of its SDK protocol (`control_request` on stream-json
-  input). `sxh -p` reads stream-json user messages but answers no
-  control request, so it advertises none (harness entry
-  `b-sdk-capabilities`). Owner question: build the SDK control protocol.
-- **Built-in plugins.** The init lists Claude Code's built-in plugins
-  sxh has (`cc-plugin-agents-md`, `cc-plugin-plugin-authoring`,
+Observed in two runs of the owner's signed-in Claude Code 2.1.351
+(docs/cc-parity/captures/cc-2.1.351/races).
+
+- **capabilities is empty.** Claude Code 2.1.351 lists the same 30
+  capabilities signed in and offline; each names a behaviour of its SDK
+  control protocol (`control_request` on stream-json input). `sxh -p`
+  reads stream-json user messages but answers no control request, so it
+  claims none (harness entry `b-sdk-capabilities`).
+- **Built-in plugins.** Signed in, Claude Code lists `cc-plugin-agents-md`,
+  `cc-plugin-telemetry`, `cc-plugin-privacy`,
+  `cc-plugin-plugin-authoring`, `cc-plugin-flag-gate`, `cc-plugin-flag`,
+  `cc-plugin-verbs` and sometimes `cc-plugin-easel`. sxh lists the ones
+  it has (`cc-plugin-agents-md`, `cc-plugin-plugin-authoring`,
   `cc-plugin-verbs`, each `{name, path: "builtin", source:
   "<id>@builtin"}`, unless `enabledPlugins` turns one off). It leaves out
-  `cc-plugin-privacy` (owner decision 2026-12-10, docs/mods/sxh-plan.md)
-  and the 2.1.351 feature-flag plugins `cc-plugin-flag-gate` ("Limits
-  flags to official plugins") and `cc-plugin-flag` ("Keeps a flag the
-  same all session"): they govern Claude Code's remote feature flags,
-  which sxh does not fetch (harness entry `b-flag-plugins`).
+  telemetry (sxh sends none), privacy (owner decision 2026-12-10,
+  docs/mods/sxh-plan.md), the feature-flag plugins flag-gate ("Limits
+  flags to official plugins") and flag ("Keeps a flag the same all
+  session"), which govern Claude Code's remote feature flags sxh does not
+  fetch, and easel (Claude Code's chart tool, not built) (harness entry
+  `b-flag-plugins`).
+- **analytics_disabled and product_feedback_disabled** stay true against
+  Anthropic's API: signed-in Claude Code says false because it sends
+  analytics; sxh sends none.
 - **messaging_socket_path** names the daemon's socket (Claude Code: its
   own process's, `/tmp/cc-socks-<uid>/<pid>.sock`); class c in the
   harness (`c-messaging-socket`).

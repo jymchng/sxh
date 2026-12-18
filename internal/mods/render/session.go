@@ -21,9 +21,8 @@ type Emitter interface {
 	Ephemeral(ctx context.Context, sessionID, typ string, payload map[string]any)
 }
 
-// Attached reports whether a controller is attached to a session (a
-// client that draws and answers client calls). The server sets it; nil
-// means "unknown", taken as attached when the session has an emitter.
+// Attached, when set, replaces every session's own attachment check
+// (SetAttached; tests). Nil: each session asks its daemon.
 var Attached func(ctx context.Context, sessionID string) bool
 
 // Session is the UI record of one root session's mod host.
@@ -41,6 +40,11 @@ type Session struct {
 
 	emit           Emitter
 	debugf, errorf func(string)
+	// isAttached reports whether a controller is attached to the session
+	// (a client that draws and answers client calls), asked of the
+	// session's own daemon (SetAttached); nil means "unknown", taken as
+	// attached when the session has an emitter.
+	isAttached func(ctx context.Context, sessionID string) bool
 
 	// paneMu orders each change of s.panes with its mods.pane event
 	// (taken before mu): concurrent mods.ui_event calls (a client's pane
@@ -214,11 +218,18 @@ func (s *Session) attached(ctx context.Context) bool {
 	if s.emit == nil {
 		return false
 	}
-	if Attached == nil {
+	if f := Attached; f != nil {
+		return f(ctx, s.ID)
+	}
+	if s.isAttached == nil {
 		return true
 	}
-	return Attached(ctx, s.ID)
+	return s.isAttached(ctx, s.ID)
 }
+
+// SetAttached sets the session's check for an attached controller
+// (before the session is used).
+func (s *Session) SetAttached(f func(ctx context.Context, sessionID string) bool) { s.isAttached = f }
 
 // Notice sends a durable `∷ <plugin>: <text>` row (mods.notice).
 func (s *Session) Notice(plugin, text string) {

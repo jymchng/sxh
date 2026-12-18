@@ -238,8 +238,9 @@ export const register = (on) => {
 	if res.Output != "<tool_use_error>"+tools.NoSuchTool+"WebFetch</tool_use_error>" {
 		t.Fatalf("offer call: %+v", res)
 	}
-	registerJudge(nil)
-	t.Cleanup(func() { permissions.ModsJudge = nil })
+	prevJudge := permissions.ModsJudge // a daemon's (setSeams, once per process)
+	registerJudge()
+	t.Cleanup(func() { permissions.ModsJudge = prevJudge })
 	classify := func(context.Context, permissions.ClassifyRequest) (permissions.ClassifyResult, error) {
 		return permissions.ClassifyResult{Block: true, Reason: "classifier says no"}, nil
 	}
@@ -370,8 +371,9 @@ func TestJudgeOriginOfAgentCall(t *testing.T) {
 export const register = (on) => {
   on('tool.judge', ($, e, next) => next.origin.plugin === 'lab' ? { decision: 'allow' } : next(e))
 }`})
-	registerJudge(nil)
-	t.Cleanup(func() { permissions.ModsJudge = nil })
+	prevJudge := permissions.ModsJudge // a daemon's (setSeams, once per process)
+	registerJudge()
+	t.Cleanup(func() { permissions.ModsJudge = prevJudge })
 	classify := func(context.Context, permissions.ClassifyRequest) (permissions.ClassifyResult, error) {
 		return permissions.ClassifyResult{Block: true, Reason: "classifier says no"}, nil
 	}

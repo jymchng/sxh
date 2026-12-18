@@ -2,6 +2,7 @@ package hooks
 
 import (
 	"context"
+	"slices"
 	"sync"
 )
 
@@ -53,14 +54,24 @@ type Notifier func(ctx context.Context, sessionID, message, title, notificationT
 
 var (
 	notifyMu  sync.RWMutex
-	notifiers []Notifier
+	notifiers []*notifierEntry
 )
 
-// AddNotifier registers a notifier (the extensions module of a daemon).
-func AddNotifier(n Notifier) {
+// notifierEntry is a registered notifier; its pointer is its identity.
+type notifierEntry struct{ n Notifier }
+
+// AddNotifier registers a notifier (the extensions module of a daemon)
+// until remove is called (the daemon closes).
+func AddNotifier(n Notifier) (remove func()) {
+	e := &notifierEntry{n: n}
 	notifyMu.Lock()
-	defer notifyMu.Unlock()
-	notifiers = append(notifiers, n)
+	notifiers = append(notifiers, e)
+	notifyMu.Unlock()
+	return func() {
+		notifyMu.Lock()
+		defer notifyMu.Unlock()
+		notifiers = slices.DeleteFunc(notifiers, func(x *notifierEntry) bool { return x == e })
+	}
 }
 
 // RunNotification runs the Notification hooks of a mod's $.ui.notify,
@@ -68,9 +79,9 @@ func AddNotifier(n Notifier) {
 // type "plugin_notification", the mod's title.
 func RunNotification(ctx context.Context, sessionID, message, title string) {
 	notifyMu.RLock()
-	list := append([]Notifier(nil), notifiers...)
+	list := slices.Clone(notifiers)
 	notifyMu.RUnlock()
-	for _, n := range list {
-		n(ctx, sessionID, message, title, NotifyPlugin)
+	for _, e := range list {
+		e.n(ctx, sessionID, message, title, NotifyPlugin)
 	}
 }
