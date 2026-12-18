@@ -222,8 +222,11 @@ where the service differs; nothing goes to Anthropic.
 - **Bundled skills**: sxh ships Claude Code's `artifact-design`,
   `artifact-diagramming` (offered with Artifact) and `/design-sync`
   (offered with DesignSync, user-invoked only, with its converter
-  scripts), copied from Claude Code 2.1.337 and edited only where the
-  backend differs: the page database replaces the `artifact-capabilities`
+  scripts), copied from Claude Code 2.1.337 (design-sync's converter
+  scripts from 2.1.351, its texts from 2.1.348, the last version that
+  synced to claude.ai/design: from 2.1.349 Claude Code publishes to a
+  Design System artifact on claude.ai, which sxh does not have) and
+  edited only where the backend differs: the page database replaces the `artifact-capabilities`
   skill (a claude.ai capability roster sxh cannot serve, not shipped),
   and the local design store replaces claude.ai/design (no sign-in, no
   moved-project section, the project folder instead of its URL).
