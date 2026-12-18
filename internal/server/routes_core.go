@@ -756,7 +756,7 @@ func coreRoutes(s *Server) []RouteSpec {
 			}
 			_ = json.Unmarshal(params, &p)
 			if p.SessionID != "" {
-				return map[string]any{"tools": dto.FromToolDefs(app.SessionToolsDefinitions(ctx, p.SessionID))}, nil
+				return map[string]any{"tools": dto.FromToolDefs(app.SessionToolsListing(ctx, p.SessionID))}, nil
 			}
 			return map[string]any{"tools": dto.FromToolDefs(app.ToolsDefinitions())}, nil
 		}},

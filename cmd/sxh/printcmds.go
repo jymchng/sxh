@@ -194,14 +194,17 @@ var printLocal = map[string]func(r headlessRun, ctx context.Context, args string
 	"reset":        headlessRun.printNothing,
 	"new":          headlessRun.printNothing,
 	"context":      headlessRun.printContext,
+	// Claude Code's hidden command for remote workflows.
+	"__remote-workflow": headlessRun.printRemoteWorkflow,
 }
 
 // printCommandNames are the built-in commands print mode runs, for the
 // init message's slash_commands.
 //
-// They are Claude Code 2.1.339's built-in commands of its print-mode
+// They are Claude Code 2.1.351's built-in commands of its print-mode
 // init (captured), in its order, that sxh has: /cost runs (as in Claude
-// Code) without being listed.
+// Code) without being listed. ccFrontCommands come first in that list,
+// the skills among them included; printCommandNames leaves them out.
 func printCommandNames() []string {
 	var names []string
 	for _, name := range ccPrintCommands {
@@ -212,12 +215,34 @@ func printCommandNames() []string {
 	return names
 }
 
-// ccPrintCommands are the built-in commands of Claude Code 2.1.339's
-// print-mode init slash_commands, in its order.
-var ccPrintCommands = []string{"agents", "auto-mode-setup", "autocompact", "clear", "color", "compact", "config", "output-style",
-	"context", "effort", "fast", "focus", "heapdump", "init", "mcp", "model", "__remote-workflow", "workflow-launch-exec",
-	"reload-plugins", "reload-skills", "rename", "security-review", "usage", "insights", "recap", "goal", "list-agents",
-	"team-onboarding"}
+// ccFrontCommands open Claude Code 2.1.351's print-mode init
+// slash_commands (captured, every stream-json parity run), before the
+// skills: built-in commands and two bundled skills.
+var ccFrontCommands = []string{"compact", "clear", "goal", "usage", "code-review", "context", "loop", "reload-skills"}
+
+// ccPrintCommands are the other built-in commands of Claude Code
+// 2.1.351's print-mode init slash_commands, in its order, after the
+// skills. /init and /security-review are among them: Claude Code lists
+// them as commands, not skills.
+var ccPrintCommands = []string{"agents", "auto-mode-setup", "autocompact", "color", "config", "output-style",
+	"effort", "fast", "focus", "heapdump", "init", "mcp", "model", "__remote-workflow", "workflow-launch-exec",
+	"reload-plugins", "rename", "security-review", "insights", "recap", "list-agents", "team-onboarding"}
+
+// ccFrontBuiltin reports a front command that is a built-in command
+// print mode runs (not a skill).
+func ccFrontBuiltin(name string) bool {
+	return printLocal[name] != nil || app.PrintCommandKind(name) == "builtin"
+}
+
+// remoteWorkflowNotRemote is Claude Code 2.1.351's answer to
+// /__remote-workflow outside a remote session (live, exit 0).
+const remoteWorkflowNotRemote = "remote-workflow: error[not-remote-session]: this command only runs inside a remote (CCR) session (CLAUDE_CODE_REMOTE is not set). Use the Workflow tool locally."
+
+// printRemoteWorkflow is /__remote-workflow: sxh never runs as a remote
+// (CCR) session.
+func (r headlessRun) printRemoteWorkflow(context.Context, string) (string, bool) {
+	return remoteWorkflowNotRemote, true
+}
 
 // slashCommand runs "/name args" of a print run.
 func (r headlessRun) slashCommand(ctx context.Context, snap state.Snapshot, name, args string) slashOutcome {
@@ -563,10 +588,12 @@ func (c compactionContent) text() string {
 	}
 	// A print-mode /compact is manual: since Claude Code 2.1.347 the
 	// instruction to resume follows only a compaction in the middle of a
-	// turn (D347-11, history.Compaction.Resumes).
-	t += "\n"
+	// turn (D347-11, history.Compaction.Resumes). The message Claude
+	// Code 2.1.351 writes ends with the transcript line (captured); the
+	// newline the daemon's text has after it is the one every text block
+	// gets in a request when another block follows it.
 	if c.Kept {
-		t += "\n\nThe messages after this summary are the most recent messages from before compaction, kept verbatim. The summary was written without seeing them, so something it says has not happened yet may already have happened in them."
+		t += "\n\n\nThe messages after this summary are the most recent messages from before compaction, kept verbatim. The summary was written without seeing them, so something it says has not happened yet may already have happened in them."
 	}
 	return t
 }

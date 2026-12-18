@@ -151,7 +151,9 @@ The summary replaces the items with `from_seq <= seq <= through_seq` in
 the model context (a later compaction covering an earlier one replaces
 it too). `tokens_estimated` is false when `tokens_before` is the
 provider-reported input of the last model call; `tokens_after` is always
-an estimate (4 bytes per token) until the next call.
+an estimate (4 bytes per token) of the messages after the compaction (the
+summary and what is announced again after it, without the system prompt
+and the tools: Claude Code 2.1.351's `postTokens`).
 
 ### Automatic compaction
 

@@ -95,9 +95,12 @@ type SessionModel struct {
 	Configured    string `json:"configured,omitempty"`
 	Effort        string `json:"effort,omitempty"`
 	EffortApplies bool   `json:"effort_applies"`
-	ContextWindow int    `json:"context_window,omitempty"`
-	MaxOutput     int    `json:"max_output,omitempty"`
-	Priced        bool   `json:"priced"`
+	// PerTurnEffort: the session's calls state their effort per turn
+	// (feature per_turn_effort; Claude Code's per_turn_effort_active).
+	PerTurnEffort bool `json:"per_turn_effort,omitempty"`
+	ContextWindow int  `json:"context_window,omitempty"`
+	MaxOutput     int  `json:"max_output,omitempty"`
+	Priced        bool `json:"priced"`
 	// AssumedContextWindow is the context window sxh-daemon assumes for
 	// a model its provider's list does not describe (0: a known model,
 	// or an older daemon).

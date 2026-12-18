@@ -26,6 +26,7 @@ free. Line counts exist only for edits whose delta is derivable.
 | `model_default_effort` | `model.list` `models[].default_effort`: the level a call reasons at when no effort is chosen |
 | `effort_source` | `model.list {session_id}` `session.effort_level` and `session.effort_source` |
 | `api_key_fingerprint` | `model.list {session_id}` `session.key_fingerprint` and `session.key_fingerprint_at_start`; `session.configure {config: {api_key_fp: ""}}` clears the record |
+| `per_turn_effort` | `model.list {session_id}` `session.per_turn_effort`: the session's model calls state their effort per turn (an anthropic provider, a model that takes a mid-conversation system message, `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS` unset; Claude Code's per-turn-control). `sxh -p` writes it as system/init `per_turn_effort_active` |
 | `model_picker` | `model.list` with `session_id` applies the session's `availableModels`, `deniedModels` and `modelPicker` settings and returns `picker` |
 | `provider_base_url` | `model.list` `providers[].base_url` |
 | `usage_stats` | `runtime.usage {stats: true, timezone?}` returns the Stats tab aggregate |

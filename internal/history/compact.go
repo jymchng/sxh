@@ -497,12 +497,11 @@ func (m *Module) shapeFork(ctx context.Context, sessionID, provider string, r *p
 	}
 }
 
-// estimateAfter estimates the next request once c is stored.
+// estimateAfter estimates the conversation once c is stored: Claude
+// Code 2.1.351's postTokens (captured), the messages after the
+// compaction (the summary and what is announced again after it),
+// without the system prompt and the tools.
 func (m *Module) estimateAfter(ctx context.Context, sessionID string, c Compaction) int64 {
-	p, err := m.svc.PreviewRequest(ctx, sessionID)
-	if err != nil {
-		return 0
-	}
 	visible, err := m.hist.VisibleTx(ctx, m.svc.DB().SQL(), sessionID)
 	if err != nil {
 		return 0
@@ -517,7 +516,7 @@ func (m *Module) estimateAfter(ctx context.Context, sessionID string, c Compacti
 	}
 	fakeItem.Seq = last + 1
 	view := View(append(visible, *fakeItem))
-	return EstimateText(p.System) + EstimateTools(p.Tools) + EstimateMessages(m.svc.HistoryMessages(view))
+	return EstimateMessages(m.svc.HistoryMessages(view))
 }
 
 // contextSize returns the best figure for the session's current context:

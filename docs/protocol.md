@@ -647,7 +647,7 @@ key; `group_by` of the document counts only where that key is unset.
 - `worker.cancel {execution_id}` → `{cancelled}`
 
 ### tools
-- `tools.list` (`session_id` optional) → `{tools: [{name, description, input_schema, effects}]}`; with `session_id`, only the tools that session is offered (its `tools` / `disallowed_tools`, agent definition and permission deny rules), as Claude Code's `system/init` lists them — `effects ⊆ read, write, shell, network, agent`
+- `tools.list` (`session_id` optional) → `{tools: [{name, description, input_schema, effects}]}`; with `session_id`, the tools of that session's own registry (its per-session tools too: `Workflow`, `ToolSearch`, `Skill`, the connected MCP servers' tools; deferred tools included), narrowed to those it is offered (its `tools` / `disallowed_tools`, agent definition and permission deny rules), as Claude Code 2.1.351's `system/init` lists them — `effects ⊆ read, write, shell, network, agent`
 - `tools.get {name}` → tool descriptor
 
 Feature `claude_code_tools`: the tools are Claude Code 2.1.337's, with its

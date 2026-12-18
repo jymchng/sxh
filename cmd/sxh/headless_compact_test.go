@@ -19,7 +19,11 @@ func TestCompactionContentText(t *testing.T) {
 		{Summary: "<summary>\nA\n</summary>", ToolsUsed: []string{"Bash", "Read"}, Kept: true},
 	} {
 		got := compactionContent{Summary: c.Summary, ToolsUsed: c.ToolsUsed, Kept: c.Kept, TranscriptPath: c.TranscriptPath}.text()
-		if want := history.SummaryText(c); got != want {
+		// The daemon's text for the model ends with the newline a
+		// request puts after a text block another block follows; the
+		// message Claude Code 2.1.351 writes does not (captured, the
+		// compact/plain parity run).
+		if want := history.SummaryText(c); !c.Kept && got+"\n" != want || c.Kept && got != want {
 			t.Errorf("text:\n%q\nwant\n%q", got, want)
 		}
 	}

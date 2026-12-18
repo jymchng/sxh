@@ -611,6 +611,14 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 	}
 	if r.cc != nil && r.cc.runBefore == nil {
 		r.cc.runBefore = before
+		if r.resumed && before != nil {
+			// Claude Code 2.1.351 keeps the session's cost state in its
+			// transcript (cost-state records) and restores it when the
+			// session is continued or resumed: the result's modelUsage,
+			// cost and API time then cover the whole session (captured:
+			// /compact after -c counts the earlier turn too).
+			r.cc.runBefore = &client.SessionUsage{}
+		}
 	}
 	var turn state.Turn
 	compacting, compactArgs := false, ""

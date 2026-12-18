@@ -128,6 +128,9 @@ type ccOut struct {
 	// deferred is the json result written when the run ends
 	// (waitBackground).
 	deferred *ccResult
+	// perTurnEffort: the session's calls state their effort per turn
+	// (model.list session per_turn_effort; init per_turn_effort_active).
+	perTurnEffort bool
 	// begun lists the ids of the turn's streamed responses (the
 	// result's begun_message_ids with --include-partial-messages).
 	begun []string
@@ -513,6 +516,7 @@ func (r headlessRun) initMessage(ctx context.Context, s *state.Session) map[stri
 			r.cc.model = ml.Session.Model
 		}
 		msg["apiKeySource"] = apiKeySource(ml)
+		r.cc.perTurnEffort = ml.Session.PerTurnEffort
 		msg["served_by_anthropic"] = servedByAnthropic(ml)
 	}
 	var tools struct {
@@ -523,12 +527,9 @@ func (r headlessRun) initMessage(ctx context.Context, s *state.Session) map[stri
 	if r.link.Call(ctx, "tools.list", sid, &tools) == nil {
 		names := make([]string, 0, len(tools.Tools))
 		for _, t := range tools.Tools {
-			if t.Name == "Agent" {
-				t.Name = "Task" // the name Claude Code's SDK messages give the Agent tool
-			}
 			names = append(names, t.Name)
 		}
-		msg["tools"] = names
+		msg["tools"] = ccToolNames(names)
 	}
 	var mcp struct {
 		Servers []struct {
@@ -555,6 +556,8 @@ func (r headlessRun) initMessage(ctx context.Context, s *state.Session) map[stri
 		Commands []struct {
 			Name     string `json:"name"`
 			Kind     string `json:"kind"`
+			Scope    string `json:"scope"`
+			Source   string `json:"source"`
 			Unlisted bool   `json:"unlisted"`
 		} `json:"commands"`
 	}
@@ -565,21 +568,38 @@ func (r headlessRun) initMessage(ctx context.Context, s *state.Session) map[stri
 				continue // bare mode: runs as /name, listed nowhere
 			}
 			slash = append(slash, c.Name)
-			if c.Kind == "skill" {
+			// Claude Code 2.1.351 lists its bundled workflow
+			// (/deep-research) among the skills, and /init and
+			// /security-review among the built-in commands (captured).
+			bundledWorkflow := c.Source == "workflow" && c.Scope == "bundled"
+			if (c.Kind == "skill" && !containsString(ccPrintCommands, c.Name)) || bundledWorkflow {
 				skills = append(skills, c.Name)
 			}
 		}
 	}
-	// The built-in commands print mode runs, in Claude Code's order.
+	// Claude Code 2.1.351's order: its front commands (built-ins and
+	// skills), the other skills, the custom commands, then the other
+	// built-in commands print mode runs.
 	skills = ccOrder(skills, ccSkillOrder)
 	builtin := printCommandNames()
-	var custom []string
+	var front, custom []string
+	for _, name := range ccFrontCommands {
+		if containsString(skills, name) || ccFrontBuiltin(name) {
+			front = append(front, name)
+		}
+	}
 	for _, name := range slash {
-		if !containsString(skills, name) && !containsString(builtin, name) {
+		if !containsString(skills, name) && !containsString(builtin, name) && !containsString(front, name) {
 			custom = append(custom, name)
 		}
 	}
-	slash = append(append(append([]string{}, skills...), custom...), builtin...)
+	var rest []string
+	for _, name := range skills {
+		if !containsString(front, name) {
+			rest = append(rest, name)
+		}
+	}
+	slash = append(append(append(append([]string{}, front...), rest...), custom...), builtin...)
 	msg["slash_commands"], msg["skills"] = slash, skills
 	var defs struct {
 		Definitions []struct {
@@ -604,7 +624,7 @@ func (r headlessRun) initMessage(ctx context.Context, s *state.Session) map[stri
 		Problems []json.RawMessage `json:"problems"`
 	}
 	if r.link.Call(ctx, "plugin.list", sid, &plugins) == nil {
-		list := make([]any, 0, len(plugins.Plugins))
+		list := r.initBuiltinPlugins(ctx, sid)
 		for _, p := range plugins.Plugins {
 			if p.Status != "" && p.Status != "enabled" {
 				continue
@@ -677,13 +697,14 @@ func (r headlessRun) initPlaces(ctx context.Context, msg map[string]any, cwd str
 	msg["view_mode"] = "default"
 	// Claude Code 2.1.339's SDK keys: sxh answers no SDK control
 	// requests (no capabilities); fast mode in print mode needs the
-	// SDK's opt-in; per-turn effort is not sent; the ultrathink keyword
+	// SDK's opt-in; per-turn effort is active when the
+	// session's calls state it (model.list per_turn_effort); the ultrathink keyword
 	// does not raise a print turn's effort; other sessions message this
 	// one through sxh-daemon's socket.
 	msg["capabilities"] = []string{}
 	msg["fast_mode_state"] = "off"
 	msg["fast_mode_disabled_reason"] = "sdk_opt_in_required"
-	msg["per_turn_effort_active"] = false
+	msg["per_turn_effort_active"] = r.cc != nil && r.cc.perTurnEffort
 	msg["ultrathink_available"] = false
 	msg["ultrathink_typed_raises"] = false
 	if r.socket != "" {
@@ -730,6 +751,66 @@ func apiKeySource(ml client.ModelList) string {
 		}
 	}
 	return "none"
+}
+
+// ccToolNames are the init message's tools: the Agent tool under the
+// name Claude Code's SDK messages give it (Task), first, then the other
+// built-in tools by name and the MCP tools after them, as Claude Code
+// 2.1.351 lists them (captured).
+func ccToolNames(list []string) []string {
+	var names, mcp []string
+	agent := false
+	for _, name := range list {
+		switch {
+		case name == "Agent" || name == "Task":
+			agent = true
+		case strings.HasPrefix(name, "mcp__"):
+			mcp = append(mcp, name)
+		default:
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	if agent {
+		names = append([]string{"Task"}, names...)
+	}
+	return append(names, mcp...)
+}
+
+// ccInitBuiltins are the built-in plugins Claude Code 2.1.351's
+// print-mode init lists (captured: agents-md, privacy, plugin-authoring,
+// flag-gate, flag, verbs), in its order, less those sxh does not have
+// (Privacy, owner decision 2026-12-10; the two feature-flag plugins,
+// which keep Anthropic's server-side flags steady: sxh has none).
+var ccInitBuiltins = []string{"cc-plugin-agents-md@builtin", "cc-plugin-plugin-authoring@builtin", "cc-plugin-verbs@builtin"}
+
+// initBuiltinPlugins lists the built-in plugins of ccInitBuiltins the
+// session's enabledPlugins setting does not switch off, as Claude Code's
+// init entries ({name, path: "builtin", source: "<id>"}).
+func (r headlessRun) initBuiltinPlugins(ctx context.Context, sid map[string]any) []any {
+	var view struct {
+		Settings []struct {
+			Key   string          `json:"key"`
+			Value json.RawMessage `json:"value"`
+		} `json:"settings"`
+	}
+	enabled := map[string]any{}
+	if r.link.Call(ctx, "settings.get", sid, &view) == nil {
+		for _, s := range view.Settings {
+			if s.Key == "enabledPlugins" {
+				_ = json.Unmarshal(s.Value, &enabled)
+			}
+		}
+	}
+	out := []any{}
+	for _, id := range ccInitBuiltins {
+		if on, isBool := enabled[id].(bool); isBool && !on {
+			continue // enabledPlugins switches it off
+		}
+		name, _, _ := strings.Cut(id, "@")
+		out = append(out, map[string]any{"name": name, "path": "builtin", "source": id})
+	}
+	return out
 }
 
 // ccSkillOrder is the order of Claude Code 2.1.339's bundled skills in

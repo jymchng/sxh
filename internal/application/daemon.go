@@ -40,6 +40,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/tools/builtin"
 	"github.com/sxh-io/sxh/internal/workers"
+	"github.com/sxh-io/sxh/internal/workspace"
 )
 
 // Concrete aliases keep the Services struct signatures readable.
@@ -794,6 +795,42 @@ func (s *Services) SessionToolsDefinitions(ctx context.Context, sessionID string
 	defs := s.ToolsDefinitions()
 	if h := s.hooks(); h != nil {
 		info := agent.TurnInfo{SessionID: sessionID}
+		for _, f := range h.ToolFilters {
+			defs = f(ctx, info, defs)
+		}
+	}
+	return defs
+}
+
+// SessionToolsListing is tools.list with a session: the tools of the
+// session's own registry (the per-session tools too: Workflow, ToolSearch,
+// Skill, the connected MCP servers' tools), narrowed as
+// SessionToolsDefinitions narrows them, deferred tools included, as
+// Claude Code 2.1.351's system/init lists them (captured: ToolSearch and
+// Workflow are in its list). A session that cannot be read gets
+// SessionToolsDefinitions.
+func (s *Services) SessionToolsListing(ctx context.Context, sessionID string) []tools.Definition {
+	sess, err := s.SessionGet(ctx, sessionID)
+	if err != nil {
+		return s.SessionToolsDefinitions(ctx, sessionID)
+	}
+	ws, err := workspace.Wrap(sess.WorkspacePath)
+	if err != nil {
+		return s.SessionToolsDefinitions(ctx, sessionID)
+	}
+	ws.SetExtraRoots(ExtraRoots(sess))
+	cfg := builtin.DefaultShellConfig()
+	cfg.HideSearchTools = !s.searchToolsOn(sess)
+	cfg.Runner = s.shellRunner()
+	reg, err := builtin.RegistryForSession(ws, cfg, builtin.SessionInfo{
+		SessionID: sess.ID, WorkspacePath: sess.WorkspacePath, Config: sess.Config,
+	}, s.toolProviderList()...)
+	if err != nil {
+		return s.SessionToolsDefinitions(ctx, sessionID)
+	}
+	defs := reg.List()
+	if h := s.hooks(); h != nil {
+		info := agent.TurnInfo{SessionID: sessionID, WorkspacePath: sess.WorkspacePath}
 		for _, f := range h.ToolFilters {
 			defs = f(ctx, info, defs)
 		}
