@@ -796,7 +796,8 @@ func (f *launchFlags) sessionConfig(contextWindow int) map[string]any {
 	if f.agents != "" {
 		c["agents"] = f.agents
 	}
-	if f.promptTool != "" {
+	if f.promptTool != "" && f.promptTool != promptToolStdio {
+		// "stdio": the SDK host answers with can_use_tool (headless_sdk.go).
 		c["permission_prompt_tool"] = f.promptTool
 	}
 	if f.promptSnapshot != "" {
@@ -895,7 +896,7 @@ func (f *launchFlags) needs() map[string]string {
 	if len(f.pluginDirs) > 0 {
 		n["--plugin-dir"] = "session_plugins"
 	}
-	if f.promptTool != "" {
+	if f.promptTool != "" && f.promptTool != promptToolStdio {
 		n["--permission-prompt-tool"] = "permission_prompt_tool"
 	}
 	if f.promptSnapshot != "" {

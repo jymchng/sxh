@@ -37,6 +37,13 @@ import (
 // ccOut turns the session's events into Claude Code's messages. One
 // lives for a whole print run (every turn of --input-format stream-json).
 type ccOut struct {
+	// lastInterrupted: the last turn ended interrupted (the SDK
+	// protocol's command_lifecycle "cancelled").
+	lastInterrupted bool
+	// userUUID is the uuid of the stream-json user message whose turn
+	// runs: Claude Code adds user_message_uuid and user_message_uuids
+	// to its assistant and result messages (probe3).
+	userUUID string
 	// sess is the session mirror of the last event (the Agent results
 	// read its agents).
 	sess *state.Session
@@ -472,6 +479,10 @@ func (r headlessRun) emit(v any) {
 		init := c.init()
 		c.init = nil
 		r.emit(init)
+	}
+	if m, ok := v.(map[string]any); ok && c.userUUID != "" && (m["type"] == "assistant" || m["type"] == "result") {
+		m["user_message_uuid"] = c.userUUID
+		m["user_message_uuids"] = []string{c.userUUID}
 	}
 	switch {
 	case r.format == formatStreamJSON:
@@ -963,14 +974,14 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 			return
 		}
 		r.ccDenied(s, p.CallID, p.Tool, p.Note, e)
-		if strings.HasPrefix(p.ResolvedBy, "tool:") {
+		if strings.HasPrefix(p.ResolvedBy, "tool:") || r.sdk.decidedBy(p.CallID) != "" {
 			// Denied by the --permission-prompt-tool: Claude Code lists
 			// the call in permission_denials but writes no
 			// permission_denied message.
 			delete(r.cc.pendingDenied, p.CallID)
 			if r.cc.promptTool != nil && p.CallID != "" {
 				r.cc.promptTool[p.CallID] = "deny"
-				if strings.Contains(p.Note, "returned an invalid permission result") {
+				if strings.Contains(p.Note, "returned an invalid permission result") || strings.HasPrefix(p.Note, "Tool permission request failed: ") {
 					r.cc.promptTool[p.CallID] = "invalid"
 				}
 			}
@@ -981,11 +992,14 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 			CallID     string `json:"call_id"`
 			ResolvedBy string `json:"resolved_by"`
 		}
-		if e.Decode(&p) != nil || !strings.HasPrefix(p.ResolvedBy, "tool:") || r.cc.promptTool == nil {
+		if e.Decode(&p) != nil || r.cc.promptTool == nil {
 			return
 		}
 		if a := s.Approval(p.ApprovalID); a != nil && p.CallID == "" {
 			p.CallID = a.CallID
+		}
+		if !strings.HasPrefix(p.ResolvedBy, "tool:") && r.sdk.decidedBy(p.CallID) == "" {
+			return // a client's decision
 		}
 		if p.CallID != "" {
 			r.cc.promptTool[p.CallID] = "allow"

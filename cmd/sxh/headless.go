@@ -107,7 +107,7 @@ func promptToolMissing(promptTool bool, e state.Event) string {
 // have. A tool of a server not yet connected is checked when a prompt
 // is asked (the daemon's note, promptToolMissing). "" when it may exist.
 func checkPromptTool(ctx context.Context, link daemonlink.Link, sid, name string) string {
-	if name == "" {
+	if name == "" || name == promptToolStdio {
 		return ""
 	}
 	var l struct {
@@ -306,6 +306,13 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 		// (startup_open.go, PERF-BOOT-10).
 		openRun(ctx, c, r)
 	}
+	if streamIn && o.outputFormat == formatStreamJSON {
+		// Claude Code's SDK control protocol (headless_sdk.go): control
+		// responses are written while a turn writes its messages.
+		r.out = &lockedWriter{w: os.Stdout}
+		r.sdk = newSDKCtl(r, o.promptTool == promptToolStdio, wantsBypass(o), sdkMCPNames(o.launchFlags.mcpSkipped))
+		r.promptTool = r.promptTool && o.promptTool != promptToolStdio
+	}
 	r.warnUnknownModel(ctx)
 	if msg := checkPromptTool(ctx, link, sid, o.promptTool); msg != "" {
 		fmt.Fprintln(os.Stderr, msg)
@@ -389,6 +396,9 @@ type headlessRun struct {
 	// mcpSkipped: the --mcp-config entries left out (init
 	// mcp_server_errors; the key is omitted when there are none).
 	mcpSkipped []mcpSkip
+	// sdk serves Claude Code's SDK control protocol (stream-json input
+	// and output; nil otherwise).
+	sdk *sdkCtl
 }
 
 // startSource is the SessionStart source of this run's hooks.
@@ -574,7 +584,7 @@ func (r headlessRun) limitHit(ctx context.Context, e state.Event, turnID string,
 func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Signal) int {
 	defer r.flushDeferred()
 	role := daemonlink.RoleController
-	if r.denyPrompts {
+	if r.denyPrompts || (r.sdk != nil && r.sdk.stdio) {
 		role = daemonlink.RoleApprover // it answers the prompts itself
 	}
 	snap, err := daemonlink.AttachTail(ctx, r.link, r.sid, role, 0)
@@ -601,6 +611,8 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 		r.cc = newCCOut(r.sid)
 	}
 	if r.cc != nil {
+		r.cc.lastInterrupted = false
+		r.cc.userUUID = r.sdk.userUUID()
 		r.warnCwdGone(s)
 		r.cc.newTurn(func() any { return r.initMessage(ctx, s) })
 	}
@@ -644,6 +656,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 			return exitError
 		}
 	}
+	r.sdk.setTurn(turn.ID)
 	// unchecked: the turn's calls auto mode could not check (Claude Code
 	// 2.1.337: the result is marked an error, stderr gets the reason
 	// unless the output is stream-json, and the run exits 1).
@@ -753,6 +766,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 								return exitError
 							}
 							turn = *next
+							r.sdk.setTurn(turn.ID)
 							if r.cc != nil && next.Metadata["trigger"] == "goal_continue" {
 								r.ccGoalFeedback(gf.condition, gf.reason)
 							}
@@ -852,6 +866,12 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 			}
 			if len(pending) > 0 && r.promptTool {
 				continue // the permission prompt tool answers them
+			}
+			if len(pending) > 0 && r.sdk != nil && r.sdk.stdio {
+				// --permission-prompt-tool stdio: the SDK host answers
+				// each prompt (can_use_tool).
+				r.sdk.askPending(ctx, s, turn.ID)
+				continue
 			}
 			if len(pending) > 0 && r.denyPrompts {
 				// Nobody answers: anything that would prompt is denied
@@ -972,6 +992,7 @@ func (r headlessRun) interrupted(s *state.Session, turnID string, finish func(st
 		return
 	}
 	if r.cc != nil {
+		r.cc.lastInterrupted = true
 		r.emit(map[string]any{"type": "user", "message": map[string]any{"role": "user",
 			"content": []any{map[string]any{"type": "text", "text": "[Request interrupted by user]"}}},
 			"parent_tool_use_id": nil, "session_id": r.sid, "uuid": ccUUID(r.sid, turnID, "interrupted"), "timestamp": ccTime(time.Now())})
@@ -991,6 +1012,9 @@ func (r headlessRun) printReply(s *state.Session, turnID string) {
 // goes first). With --replay-user-messages each user message is written
 // back on stdout, with the session id, before its turn.
 func (r headlessRun) runStream(ctx context.Context, in io.Reader, first string, replay bool, sigs <-chan os.Signal) int {
+	if r.sdk != nil {
+		return r.runSDK(ctx, in, first, replay, sigs)
+	}
 	code := exitOK
 	if first != "" {
 		if code = r.run(ctx, first, sigs); code != exitOK {
@@ -1058,6 +1082,78 @@ func (r headlessRun) runStream(ctx context.Context, in io.Reader, first string, 
 		}
 		ran = true
 	}
+}
+
+// runSDK is runStream with Claude Code's SDK control protocol: stdin
+// is read while turns run, so control requests (interrupt,
+// set_permission_mode, ...) are answered at once, user messages queue
+// behind the running turn, and the turn's permission prompts and hooks
+// can ask the host (headless_sdk.go).
+func (r headlessRun) runSDK(ctx context.Context, in io.Reader, first string, replay bool, sigs <-chan os.Signal) int {
+	code := exitOK
+	c := r.sdk
+	go c.read(ctx, in, func(in io.Reader) lineScanner {
+		sc := bufio.NewScanner(in)
+		sc.Buffer(make([]byte, 0, 1<<20), 64<<20)
+		return sc
+	})
+	if first != "" {
+		c.mu.Lock()
+		c.running = &sdkUser{}
+		c.mu.Unlock()
+		code = r.run(ctx, first, sigs)
+		c.done("completed")
+		if code != exitOK {
+			return code
+		}
+	}
+	idle, ran := exitAfterStopDelay(), first != ""
+	for {
+		var wait <-chan time.Time
+		if idle > 0 && ran {
+			t := time.NewTimer(idle)
+			defer t.Stop()
+			wait = t.C
+		}
+		u, ok, _ := c.next(wait)
+		if !ok {
+			c.mu.Lock()
+			if c.ended {
+				code = c.exitCode
+			}
+			c.mu.Unlock()
+			return code
+		}
+		msg := u.msg
+		text := userText(msg["message"])
+		if replay {
+			msg["session_id"] = r.sid
+			if _, ok := msg["parent_tool_use_id"]; !ok {
+				msg["parent_tool_use_id"] = nil
+			}
+			if _, ok := msg["uuid"]; !ok {
+				msg["uuid"] = ccUUID(r.sid, "replay", u.line)
+			}
+			msg["isReplay"] = true
+			r.emitReplay(msg)
+		}
+		if text == "" {
+			c.done("completed")
+			continue
+		}
+		c.lifecycle(u.uuid, "started")
+		code = r.run(ctx, text, sigs)
+		c.done(map[bool]string{true: "cancelled", false: "completed"}[r.sdkInterrupted()])
+		if code != exitOK {
+			return code
+		}
+		ran = true
+	}
+}
+
+// sdkInterrupted reports whether the last turn was interrupted.
+func (r headlessRun) sdkInterrupted() bool {
+	return r.cc != nil && r.cc.lastInterrupted
 }
 
 // exitAfterStopDelay reads CLAUDE_CODE_EXIT_AFTER_STOP_DELAY.

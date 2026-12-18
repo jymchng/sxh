@@ -1,0 +1,1156 @@
+package main
+
+// Claude Code's SDK control protocol for `sxh -p --input-format
+// stream-json --output-format stream-json` (owner decision 2026-12-18;
+// spec: docs/cc-parity/knowledge/15-headless-and-sdk.md "SDK control
+// protocol", probes: docs/cc-parity/captures/cc-2.1.351/sdkctl).
+//
+// The host writes control_request lines on stdin and gets a
+// control_response for each; sxh writes its own control_request lines
+// (can_use_tool, hook_callback, mcp_message) and reads the host's
+// control_response. Every request is answered on top of sxh-daemon's
+// existing methods: nothing here needs a new daemon method.
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/state"
+)
+
+// sdkCapabilities are the capabilities of Claude Code 2.1.351's
+// system/init that sxh honours as Claude Code does. The rest of its 30
+// (docs/cc-parity/knowledge/15-headless-and-sdk.md) name behaviours of
+// requests sxh does not serve, or of hosts it does not have (Remote
+// Control, cloud sessions, voice, the desktop app's panes).
+var sdkCapabilities = []string{
+	"interrupt_receipt_v1",
+	"interrupt_cancel_queued_v1",
+	"msg_lifecycle_v1",
+	"reload_plugins_refuse_if_busy_v1",
+	"get_usage_detached_v1",
+}
+
+// sdkInitCapabilities are those of the initialize response (Claude
+// Code's list there is another one: probe1).
+var sdkInitCapabilities = []string{
+	"reload_plugins_refuse_if_busy_v1",
+	"get_usage_detached_v1",
+}
+
+// lockedWriter writes each line in one piece: the control responses
+// are written from the stdin reader while a turn writes its messages.
+type lockedWriter struct {
+	mu sync.Mutex
+	w  io.Writer
+}
+
+func (l *lockedWriter) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.w.Write(p)
+}
+
+// sdkUser is a user message read from stdin and not yet started.
+type sdkUser struct {
+	msg  map[string]any
+	uuid string
+	line string
+}
+
+// sdkCtl serves the control protocol of one `sxh -p` run.
+type sdkCtl struct {
+	link daemonlink.Link
+	caps daemonlink.Capabilities
+	sid  string
+	out  io.Writer
+	errw io.Writer
+	// stdio: --permission-prompt-tool stdio; the host answers the
+	// permission prompts with can_use_tool.
+	stdio bool
+	// bypassLaunched: --dangerously-skip-permissions (or its allow
+	// flag) was given, so bypassPermissions may be set.
+	bypassLaunched bool
+	// sdkMCP are the servers of type "sdk" of --mcp-config: the host
+	// serves them (mcp_message).
+	sdkMCP []string
+
+	mu       sync.Mutex
+	queue    []sdkUser
+	wake     chan struct{}
+	eof      bool
+	ended    bool // end_session, or a fatal input error
+	exitCode int
+	turn     string // the running turn
+	running  *sdkUser
+	pending  map[string]chan sdkReply
+	decided  map[string]string // call id -> "allow" | "deny" (can_use_tool)
+	asked    map[string]bool   // approval ids sent as can_use_tool
+	hooks    *sdkHooks
+	mcp      *sdkMCPProxy
+	served   map[string]bool // SDK MCP servers registered with the daemon
+	turns    map[string]string // user message uuid -> its turn
+	inited   bool
+	start    time.Time
+	base     string // the local endpoint of hooks and SDK MCP servers
+}
+
+// sdkReply is the host's control_response to one of sxh's requests.
+type sdkReply struct {
+	ok    bool
+	resp  map[string]any
+	error string
+}
+
+func newSDKCtl(r headlessRun, stdio, bypass bool, sdkMCP []string) *sdkCtl {
+	return &sdkCtl{link: r.link, caps: r.caps, sid: r.sid, out: r.out, errw: r.errw, stdio: stdio,
+		bypassLaunched: bypass, sdkMCP: sdkMCP, wake: make(chan struct{}, 1),
+		pending: map[string]chan sdkReply{}, decided: map[string]string{}, asked: map[string]bool{},
+		served: map[string]bool{}, turns: map[string]string{}, start: time.Now()}
+}
+
+func (c *sdkCtl) write(v any) {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return
+	}
+	_, _ = c.out.Write(append(b, '\n'))
+}
+
+// success answers a request; resp nil leaves the response key out, as
+// Claude Code does for the requests that return nothing.
+func (c *sdkCtl) success(id string, resp any) {
+	r := map[string]any{"subtype": "success", "request_id": id}
+	if resp != nil {
+		r["response"] = resp
+	}
+	c.write(map[string]any{"type": "control_response", "response": r})
+}
+
+// fail answers a request with an error; code "" leaves error_code out.
+func (c *sdkCtl) fail(id, msg, code string) {
+	r := map[string]any{"subtype": "error", "request_id": id, "error": msg}
+	if code != "" {
+		r["error_code"] = code
+	}
+	c.write(map[string]any{"type": "control_response", "response": r})
+}
+
+// system writes a system message with Claude Code's envelope.
+func (c *sdkCtl) system(subtype string, fields map[string]any) {
+	m := map[string]any{"type": "system", "subtype": subtype}
+	for k, v := range fields {
+		m[k] = v
+	}
+	m["uuid"] = uuid.NewString()
+	m["session_id"] = c.sid
+	m["written_at"] = ccTime(time.Now())
+	c.write(m)
+}
+
+// lifecycle writes Claude Code's command_lifecycle message of a user
+// message with a uuid (msg_lifecycle_v1: queued, started, completed,
+// cancelled).
+func (c *sdkCtl) lifecycle(cmdUUID, st string) {
+	if cmdUUID == "" {
+		return
+	}
+	c.write(map[string]any{"type": "command_lifecycle", "command_uuid": cmdUUID, "state": st,
+		"uuid": uuid.NewString(), "session_id": c.sid, "written_at": ccTime(time.Now())})
+}
+
+// ---- input ----
+
+// read reads stdin until it ends: control messages are served as they
+// come, user messages are queued for the turn loop.
+func (c *sdkCtl) read(ctx context.Context, in io.Reader, newScanner func(io.Reader) lineScanner) {
+	sc := newScanner(in)
+	defer func() {
+		c.mu.Lock()
+		c.eof = true
+		c.mu.Unlock()
+		c.cancelPending("Stream closed")
+		c.signal()
+	}()
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		if line == "" {
+			continue
+		}
+		var msg map[string]any
+		if err := json.Unmarshal([]byte(line), &msg); err != nil {
+			fmt.Fprintf(c.errw, "Error parsing streaming input line: %s\n", line)
+			c.end(exitError)
+			return
+		}
+		switch msg["type"] {
+		case "control_request":
+			req, ok := msg["request"].(map[string]any)
+			if !ok {
+				// Claude Code 2.1.351 (probe5): the run ends.
+				fmt.Fprintln(c.errw, "Error: Missing request on control_request")
+				c.end(exitError)
+				return
+			}
+			id, _ := msg["request_id"].(string)
+			go c.handle(ctx, id, req)
+		case "control_response":
+			c.deliver(msg)
+		case "user":
+			u := sdkUser{msg: msg, line: line}
+			u.uuid, _ = msg["uuid"].(string)
+			c.mu.Lock()
+			c.queue = append(c.queue, u)
+			c.mu.Unlock()
+			c.lifecycle(u.uuid, "queued")
+			c.signal()
+		default:
+			// keep_alive, control_cancel_request, update_environment_variables
+			// and other host messages: nothing to answer.
+		}
+	}
+}
+
+// lineScanner is bufio.Scanner's reading half.
+type lineScanner interface {
+	Scan() bool
+	Text() string
+}
+
+func (c *sdkCtl) signal() {
+	select {
+	case c.wake <- struct{}{}:
+	default:
+	}
+}
+
+func (c *sdkCtl) end(code int) {
+	c.mu.Lock()
+	if !c.ended {
+		c.ended, c.exitCode = true, code
+	}
+	c.mu.Unlock()
+	c.signal()
+}
+
+// next waits for the next user message. ok false: the input ended (or
+// end_session); idle fires when wait does.
+func (c *sdkCtl) next(wait <-chan time.Time) (u sdkUser, ok, idle bool) {
+	for {
+		c.mu.Lock()
+		switch {
+		case c.ended:
+			c.mu.Unlock()
+			return sdkUser{}, false, false
+		case len(c.queue) > 0:
+			u = c.queue[0]
+			c.queue = c.queue[1:]
+			c.running = &u
+			c.mu.Unlock()
+			return u, true, false
+		case c.eof:
+			c.mu.Unlock()
+			return sdkUser{}, false, false
+		}
+		c.mu.Unlock()
+		select {
+		case <-c.wake:
+		case <-wait:
+			return sdkUser{}, false, true
+		}
+	}
+}
+
+// setTurn records the running turn (interrupt cancels it).
+func (c *sdkCtl) setTurn(id string) {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	c.turn = id
+	if c.running != nil && c.running.uuid != "" && id != "" {
+		if _, ok := c.turns[c.running.uuid]; !ok {
+			c.turns[c.running.uuid] = id
+		}
+	}
+	c.mu.Unlock()
+}
+
+// done ends the running message: completed or cancelled.
+func (c *sdkCtl) done(st string) {
+	c.mu.Lock()
+	u := c.running
+	c.running, c.turn = nil, ""
+	c.mu.Unlock()
+	if u != nil {
+		c.lifecycle(u.uuid, st)
+	}
+}
+
+// userUUID is the uuid of the message whose turn runs ("" without).
+func (c *sdkCtl) userUUID() string {
+	if c == nil {
+		return ""
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.running == nil {
+		return ""
+	}
+	return c.running.uuid
+}
+
+// ---- sxh's own requests to the host ----
+
+// request sends a control_request to the host and waits for its
+// control_response (or the end of the input).
+func (c *sdkCtl) request(ctx context.Context, req map[string]any, flush bool) sdkReply {
+	id := uuid.NewString()
+	ch := make(chan sdkReply, 1)
+	c.mu.Lock()
+	if c.eof {
+		c.mu.Unlock()
+		return sdkReply{error: "Stream closed"}
+	}
+	c.pending[id] = ch
+	c.mu.Unlock()
+	m := map[string]any{"type": "control_request", "request_id": id, "request": req}
+	if flush {
+		m["flush"] = true
+	}
+	c.write(m)
+	select {
+	case r := <-ch:
+		return r
+	case <-ctx.Done():
+		c.mu.Lock()
+		delete(c.pending, id)
+		c.mu.Unlock()
+		return sdkReply{error: "The operation was aborted."}
+	}
+}
+
+func (c *sdkCtl) deliver(msg map[string]any) {
+	resp, _ := msg["response"].(map[string]any)
+	id, _ := resp["request_id"].(string)
+	c.mu.Lock()
+	ch := c.pending[id]
+	delete(c.pending, id)
+	c.mu.Unlock()
+	if ch == nil {
+		return
+	}
+	r := sdkReply{ok: resp["subtype"] == "success"}
+	r.resp, _ = resp["response"].(map[string]any)
+	r.error, _ = resp["error"].(string)
+	ch <- r
+}
+
+func (c *sdkCtl) cancelPending(why string) {
+	c.mu.Lock()
+	p := c.pending
+	c.pending = map[string]chan sdkReply{}
+	c.mu.Unlock()
+	for _, ch := range p {
+		ch <- sdkReply{error: why}
+	}
+}
+
+// ---- requests from the host ----
+
+func (c *sdkCtl) handle(ctx context.Context, id string, req map[string]any) {
+	sub, _ := req["subtype"].(string)
+	switch sub {
+	case "initialize":
+		c.initialize(ctx, id, req)
+	case "interrupt":
+		c.interrupt(ctx, id, req)
+	case "set_permission_mode":
+		c.setPermissionMode(ctx, id, req)
+	case "set_model":
+		c.setModel(ctx, id, req)
+	case "set_max_thinking_tokens":
+		c.setMaxThinking(ctx, id, req)
+	case "mcp_status":
+		c.mcpStatus(ctx, id)
+	case "mcp_message":
+		// A message for one of the session's SDK servers from the host
+		// (a server notification): Claude Code answers with nothing.
+		c.success(id, nil)
+	case "mcp_reconnect":
+		c.mcpServerCall(ctx, id, req, "mcp.restart", nil)
+	case "mcp_toggle":
+		enabled, _ := req["enabled"].(bool)
+		c.mcpServerCall(ctx, id, req, "mcp.set_enabled", map[string]any{"enabled": enabled})
+	case "mcp_set_servers":
+		c.mcpSetServers(ctx, id, req)
+	case "mcp_authenticate":
+		c.mcpServerCall(ctx, id, req, "mcp.authenticate", nil)
+	case "get_usage":
+		c.getUsage(ctx, id)
+	case "get_context_usage":
+		c.getContextUsage(ctx, id)
+	case "get_settings":
+		c.getSettings(ctx, id)
+	case "apply_flag_settings":
+		c.applyFlagSettings(ctx, id, req)
+	case "reload_plugins":
+		c.reloadPlugins(ctx, id, req)
+	case "reload_skills":
+		c.reloadSkills(ctx, id)
+	case "cancel_async_message":
+		c.cancelAsync(id, req)
+	case "stop_task":
+		c.stopTask(ctx, id, req)
+	case "get_task_output":
+		c.taskOutput(ctx, id, req)
+	case "rewind_files":
+		c.rewindFiles(ctx, id, req)
+	case "rewind_conversation":
+		c.rewindConversation(ctx, id, req)
+	case "generate_session_title":
+		c.sessionTitle(ctx, id, req)
+	case "side_question":
+		c.sideQuestion(ctx, id, req)
+	case "seed_read_state":
+		c.success(id, nil)
+	case "end_session":
+		c.endSession(ctx, id)
+	default:
+		c.fail(id, "Unsupported control request subtype: "+sub, "unsupported_request")
+	}
+}
+
+// attach makes this client an approver of the session (the turn loop
+// attaches per turn; the control requests also come between turns).
+func (c *sdkCtl) attach(ctx context.Context) error {
+	return daemonlink.AttachOnly(ctx, c.link, c.sid, daemonlink.RoleApprover)
+}
+
+func (c *sdkCtl) sessionInfo(ctx context.Context) state.SessionInfo {
+	info, _ := c.link.Session(ctx, c.sid)
+	return info
+}
+
+// ---- interrupt ----
+
+func (c *sdkCtl) interrupt(ctx context.Context, id string, req map[string]any) {
+	cancelQueued, _ := req["cancel_queued"].(bool)
+	c.mu.Lock()
+	turn := c.turn
+	var still, cancelled []string
+	if cancelQueued {
+		for _, u := range c.queue {
+			if u.uuid != "" {
+				cancelled = append(cancelled, u.uuid)
+			}
+		}
+		c.queue = nil
+	} else {
+		for _, u := range c.queue {
+			if u.uuid != "" {
+				still = append(still, u.uuid)
+			}
+		}
+	}
+	c.mu.Unlock()
+	if turn != "" {
+		_ = c.link.Cancel(context.WithoutCancel(ctx), c.sid, turn)
+	}
+	resp := map[string]any{"still_queued": orEmpty(still)}
+	if cancelQueued {
+		resp["cancelled"] = orEmpty(cancelled)
+	}
+	c.success(id, resp)
+	for _, u := range cancelled {
+		c.lifecycle(u, "cancelled")
+	}
+}
+
+func orEmpty(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
+}
+
+// cancelAsync drops a queued user message (cancel_async_message).
+func (c *sdkCtl) cancelAsync(id string, req map[string]any) {
+	target, ok := req["message_uuid"].(string)
+	if !ok {
+		c.fail(id, "cancel_async_message: message_uuid must be a string", "")
+		return
+	}
+	c.mu.Lock()
+	found := false
+	for i, u := range c.queue {
+		if u.uuid == target {
+			c.queue = append(c.queue[:i:i], c.queue[i+1:]...)
+			found = true
+			break
+		}
+	}
+	c.mu.Unlock()
+	c.success(id, map[string]any{"cancelled": found})
+	if found {
+		c.lifecycle(target, "cancelled")
+	}
+}
+
+// endSession answers and ends the run (probe4: the process exits).
+func (c *sdkCtl) endSession(ctx context.Context, id string) {
+	c.mu.Lock()
+	turn := c.turn
+	c.mu.Unlock()
+	if turn != "" {
+		_ = c.link.Cancel(context.WithoutCancel(ctx), c.sid, turn)
+	}
+	c.success(id, nil)
+	c.end(exitOK)
+	go func() {
+		// The turn loop ends the run when the running turn ends; a run
+		// waiting on the daemon ends here.
+		time.Sleep(2 * time.Second)
+		os.Exit(exitOK)
+	}()
+}
+
+// ---- permission mode and model ----
+
+var sdkModes = []string{"acceptEdits", "auto", "bypassPermissions", "default", "dontAsk", "plan"}
+
+func (c *sdkCtl) setPermissionMode(ctx context.Context, id string, req map[string]any) {
+	mode, _ := req["mode"].(string)
+	if !containsString(sdkModes, mode) {
+		c.fail(id, "Cannot set permission mode: must be one of "+strings.Join(sdkModes, ", "), "invalid_mode")
+		return
+	}
+	if mode == "bypassPermissions" && !c.bypassLaunched {
+		c.fail(id, "Cannot set permission mode to bypassPermissions because the session was not launched with --dangerously-skip-permissions", "bypass_not_launched")
+		return
+	}
+	if err := c.attach(ctx); err != nil {
+		c.fail(id, err.Error(), "")
+		return
+	}
+	if _, err := c.link.Configure(ctx, c.sid, map[string]any{"permission_mode": mode}); err != nil {
+		c.fail(id, err.Error(), "")
+		return
+	}
+	c.success(id, map[string]any{"mode": mode})
+	c.system("status", map[string]any{"status": nil, "permissionMode": mode})
+}
+
+func (c *sdkCtl) setModel(ctx context.Context, id string, req map[string]any) {
+	model, _ := req["model"].(string)
+	if err := c.attach(ctx); err != nil {
+		c.fail(id, err.Error(), "")
+		return
+	}
+	value := model
+	if model == "default" {
+		value = "" // the daemon's default model
+	}
+	if _, err := c.link.Configure(ctx, c.sid, map[string]any{"model": value}); err != nil {
+		c.fail(id, err.Error(), "")
+		return
+	}
+	if value == "" {
+		// Claude Code answers the model "default" resolves to (probe4).
+		var ml struct {
+			Session *struct {
+				Model string `json:"model"`
+			} `json:"session"`
+		}
+		if c.link.Call(ctx, "model.list", map[string]any{"session_id": c.sid}, &ml) == nil && ml.Session != nil {
+			model = ml.Session.Model
+		}
+	}
+	c.success(id, map[string]any{"model": model})
+}
+
+// setMaxThinking: 0 turns extended thinking off, anything else on
+// (sxh's thinking toggle; Claude Code's budget has no counterpart).
+func (c *sdkCtl) setMaxThinking(ctx context.Context, id string, req map[string]any) {
+	if c.caps.Features["thinking_toggle"] {
+		if err := c.attach(ctx); err == nil {
+			v := "on"
+			if n, ok := req["max_thinking_tokens"].(float64); ok && n == 0 {
+				v = "off"
+			}
+			_, _ = c.link.Configure(ctx, c.sid, map[string]any{"thinking": v})
+		}
+	}
+	c.success(id, nil)
+}
+
+// ---- usage and settings ----
+
+func (c *sdkCtl) getUsage(ctx context.Context, id string) {
+	var u struct {
+		Totals struct {
+			CostMicroUSD *int64 `json:"cost_micro_usd"`
+			APIMS        int64  `json:"api_ms"`
+		} `json:"totals"`
+		LinesAdded   *int64 `json:"lines_added"`
+		LinesRemoved *int64 `json:"lines_removed"`
+	}
+	_ = c.link.Call(ctx, "session.usage", map[string]any{"session_id": c.sid, "include_children": true}, &u)
+	cost := 0.0
+	if u.Totals.CostMicroUSD != nil {
+		cost = float64(*u.Totals.CostMicroUSD) / 1e6
+	}
+	deref := func(p *int64) int64 {
+		if p == nil {
+			return 0
+		}
+		return *p
+	}
+	r := headlessRun{link: c.link, sid: c.sid}
+	usage := modelUsageSince(r.usageSnap(ctx), nil, r.modelFacts(ctx))
+	c.success(id, map[string]any{
+		"session": map[string]any{"total_cost_usd": cost, "total_api_duration_ms": u.Totals.APIMS,
+			"total_duration_ms": time.Since(c.start).Milliseconds(), "total_lines_added": deref(u.LinesAdded),
+			"total_lines_removed": deref(u.LinesRemoved), "model_usage": usage},
+		// sxh uses API keys: no subscription and no plan limits.
+		"subscription_type": nil, "rate_limits_available": false, "rate_limits": nil, "behaviors": nil,
+	})
+}
+
+func (c *sdkCtl) getContextUsage(ctx context.Context, id string) {
+	var res map[string]any
+	if err := c.link.Call(ctx, "session.context", map[string]any{"session_id": c.sid}, &res); err != nil {
+		c.fail(id, err.Error(), "")
+		return
+	}
+	c.success(id, ccContextUsage(res))
+}
+
+// ccContextUsage turns session.context into Claude Code's
+// get_context_usage answer: its categories (id, name, tokens), the
+// totals and the percentage used.
+func ccContextUsage(res map[string]any) map[string]any {
+	num := func(m map[string]any, k string) int64 {
+		f, _ := m[k].(float64)
+		return int64(f)
+	}
+	window := num(res, "context_window")
+	total := num(res, "context_tokens")
+	if total == 0 {
+		total = num(res, "estimated_tokens")
+	}
+	bd, _ := res["breakdown"].(map[string]any)
+	cats := []any{}
+	add := func(id, name string, keys ...string) {
+		var n int64
+		for _, k := range keys {
+			n += num(bd, k)
+		}
+		if n > 0 {
+			cats = append(cats, map[string]any{"id": id, "name": name, "tokens": n, "kind": "used"})
+		}
+	}
+	add("system_prompt", "System prompt", "system", "instructions")
+	add("system_tools", "System tools", "tools")
+	add("mcp_tools", "MCP tools", "mcp_tools", "mcp_instructions")
+	add("custom_agents", "Custom agents", "custom_agents")
+	add("memory_files", "Memory files", "memory")
+	add("skills", "Skills", "skills")
+	add("messages", "Messages", "messages", "compaction_summary")
+	if free := window - total; window > 0 && free > 0 {
+		cats = append(cats, map[string]any{"id": "free_space", "name": "Free space", "tokens": free, "kind": "free"})
+	}
+	pct := int64(0)
+	if window > 0 {
+		pct = total * 100 / window
+	}
+	return map[string]any{"categories": cats, "totalTokens": total, "maxTokens": window, "rawMaxTokens": window, "percentage": pct}
+}
+
+func (c *sdkCtl) getSettings(ctx context.Context, id string) {
+	info := c.sessionInfo(ctx)
+	effective := map[string]any{}
+	sources := []any{}
+	if raw := info.Config["settings"]; raw != "" {
+		var flag map[string]any
+		if json.Unmarshal([]byte(raw), &flag) == nil && flag != nil {
+			for k, v := range flag {
+				effective[k] = v
+			}
+			sources = append(sources, map[string]any{"source": "flagSettings", "settings": flag})
+		}
+	}
+	model := info.Config["model"]
+	var ml struct {
+		Session *struct {
+			Model  string `json:"model"`
+			Effort string `json:"effort"`
+		} `json:"session"`
+	}
+	var effort any
+	if c.link.Call(ctx, "model.list", map[string]any{"session_id": c.sid}, &ml) == nil && ml.Session != nil {
+		model = ml.Session.Model
+		if ml.Session.Effort != "" {
+			effort = ml.Session.Effort
+		}
+	}
+	c.success(id, map[string]any{"effective": effective, "sources": sources, "served_settings_state": "ineligible",
+		"applied": map[string]any{"model": model, "effort": effort}})
+}
+
+// applyFlagSettings merges the object into the session's flag settings
+// (--settings), as Claude Code's flagSettings source.
+func (c *sdkCtl) applyFlagSettings(ctx context.Context, id string, req map[string]any) {
+	add, ok := req["settings"].(map[string]any)
+	if !ok {
+		c.fail(id, "apply_flag_settings: settings must be an object", "")
+		return
+	}
+	if err := c.mergeFlagSettings(ctx, func(m map[string]any) {
+		for k, v := range add {
+			if v == nil {
+				delete(m, k)
+				continue
+			}
+			m[k] = v
+		}
+	}); err != nil {
+		c.fail(id, err.Error(), "")
+		return
+	}
+	c.success(id, nil)
+}
+
+// mergeFlagSettings changes the session's flag settings object.
+func (c *sdkCtl) mergeFlagSettings(ctx context.Context, change func(map[string]any)) error {
+	if err := c.attach(ctx); err != nil {
+		return err
+	}
+	cur := map[string]any{}
+	if raw := c.sessionInfo(ctx).Config["settings"]; raw != "" {
+		_ = json.Unmarshal([]byte(raw), &cur)
+		if cur == nil {
+			cur = map[string]any{}
+		}
+	}
+	change(cur)
+	b, err := json.Marshal(cur)
+	if err != nil {
+		return err
+	}
+	_, err = c.link.Configure(ctx, c.sid, map[string]any{"settings": json.RawMessage(b)})
+	return err
+}
+
+// ---- MCP ----
+
+type sdkMCPServer struct {
+	Name      string          `json:"name"`
+	Status    string          `json:"status"`
+	Scope     string          `json:"scope"`
+	Transport string          `json:"transport"`
+	Error     string          `json:"error"`
+	Enabled   *bool           `json:"enabled"`
+	Config    json.RawMessage `json:"config"`
+	Tools     []struct {
+		Name        string `json:"name"`
+		ToolName    string `json:"tool_name"`
+		Description string `json:"description"`
+	} `json:"tools"`
+}
+
+func (c *sdkCtl) mcpList(ctx context.Context) []sdkMCPServer {
+	var res struct {
+		Servers []sdkMCPServer `json:"servers"`
+	}
+	_ = c.link.Call(ctx, "mcp.list", map[string]any{"session_id": c.sid}, &res)
+	return res.Servers
+}
+
+// mcpStatus answers Claude Code's mcp_status: {mcpServers: [{name,
+// status, error?, config?, scope}]}.
+func (c *sdkCtl) mcpStatus(ctx context.Context, id string) {
+	c.success(id, map[string]any{"mcpServers": c.ccMCPServers(ctx)})
+}
+
+func (c *sdkCtl) ccMCPServers(ctx context.Context) []any {
+	out := []any{}
+	for _, s := range c.mcpList(ctx) {
+		if s.Scope == "plugin" && s.Transport == "sdk" {
+			continue // a mod's tools: not an MCP server of Claude Code's
+		}
+		e := map[string]any{"name": s.Name, "status": ccMCPStatus(s)}
+		if s.Error != "" {
+			e["error"] = s.Error
+		}
+		scope := s.Scope
+		if c.isSDKServer(s.Name) {
+			scope = "sdk"
+			e["config"] = map[string]any{"type": "sdk", "name": s.Name}
+		} else if len(s.Config) > 0 {
+			e["config"] = s.Config
+		}
+		if scope != "" {
+			e["scope"] = scope
+		}
+		out = append(out, e)
+	}
+	return out
+}
+
+func ccMCPStatus(s sdkMCPServer) string {
+	if s.Enabled != nil && !*s.Enabled {
+		return "disabled"
+	}
+	switch s.Status {
+	case "connected", "failed", "pending", "needs-auth", "disabled":
+		return s.Status
+	case "error":
+		return "failed"
+	case "needs_auth":
+		return "needs-auth"
+	case "starting", "connecting":
+		return "pending"
+	}
+	return s.Status
+}
+
+func (c *sdkCtl) isSDKServer(name string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.served[name]
+}
+
+// mcpServerCall runs an mcp.* method on one named server; an unknown
+// server is Claude Code's "Server not found: <name>".
+func (c *sdkCtl) mcpServerCall(ctx context.Context, id string, req map[string]any, method string, extra map[string]any) {
+	name, _ := req["serverName"].(string)
+	found := false
+	for _, s := range c.mcpList(ctx) {
+		if s.Name == name {
+			found = true
+		}
+	}
+	if !found {
+		c.fail(id, "Server not found: "+name, "")
+		return
+	}
+	if err := c.attach(ctx); err != nil {
+		c.fail(id, err.Error(), "")
+		return
+	}
+	params := map[string]any{"session_id": c.sid, "name": name}
+	for k, v := range extra {
+		params[k] = v
+	}
+	if err := c.link.Call(ctx, method, params, nil); err != nil {
+		c.fail(id, err.Error(), "")
+		return
+	}
+	c.success(id, nil)
+}
+
+// mcpSetServers replaces the session's dynamic servers (--mcp-config's
+// scope) with the given ones: {added, removed, errors}.
+func (c *sdkCtl) mcpSetServers(ctx context.Context, id string, req map[string]any) {
+	servers, _ := req["servers"].(map[string]any)
+	if servers == nil {
+		servers = map[string]any{}
+	}
+	if err := c.attach(ctx); err != nil {
+		c.fail(id, err.Error(), "")
+		return
+	}
+	before := map[string]bool{}
+	cur := map[string]any{}
+	if raw := c.sessionInfo(ctx).Config["mcp_config"]; raw != "" {
+		var doc struct {
+			MCPServers map[string]any `json:"mcpServers"`
+		}
+		if json.Unmarshal([]byte(raw), &doc) == nil {
+			cur = doc.MCPServers
+		}
+	}
+	for name := range cur {
+		if !c.isSDKServer(name) {
+			before[name] = true
+		}
+	}
+	next := map[string]any{}
+	for name, v := range cur {
+		if c.isSDKServer(name) {
+			next[name] = v // the host's SDK servers stay
+		}
+	}
+	added, removed := []string{}, []string{}
+	errs := map[string]any{}
+	for name, v := range servers {
+		if m, ok := v.(map[string]any); ok && m["type"] == "sdk" {
+			continue
+		}
+		if skip, bad := checkMCPEntry(name, mustJSON(v)); bad {
+			errs[name] = skip.Message
+			continue
+		}
+		next[name] = v
+		if !before[name] {
+			added = append(added, name)
+		}
+	}
+	for name := range before {
+		if _, ok := next[name]; !ok {
+			removed = append(removed, name)
+		}
+	}
+	b, _ := json.Marshal(map[string]any{"mcpServers": next})
+	if _, err := c.link.Configure(ctx, c.sid, map[string]any{"mcp_config": string(b)}); err != nil {
+		c.fail(id, err.Error(), "")
+		return
+	}
+	sort.Strings(added)
+	sort.Strings(removed)
+	// Claude Code reports the connection errors of the added servers.
+	deadline := time.Now().Add(5 * time.Second)
+	for len(added) > 0 && time.Now().Before(deadline) {
+		settled := true
+		for _, s := range c.mcpList(ctx) {
+			if containsString(added, s.Name) && (s.Status == "pending" || s.Status == "starting" || s.Status == "connecting") {
+				settled = false
+			}
+		}
+		if settled {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	for _, s := range c.mcpList(ctx) {
+		if containsString(added, s.Name) && s.Error != "" {
+			errs[s.Name] = s.Error
+		}
+	}
+	c.success(id, map[string]any{"added": added, "removed": removed, "errors": errs})
+}
+
+func mustJSON(v any) json.RawMessage {
+	b, _ := json.Marshal(v)
+	return b
+}
+
+// ---- plugins, skills, tasks ----
+
+func (c *sdkCtl) reloadPlugins(ctx context.Context, id string, req map[string]any) {
+	if refuse, _ := req["refuse_if_busy"].(bool); refuse {
+		c.mu.Lock()
+		busy := c.turn != "" || c.running != nil
+		c.mu.Unlock()
+		if busy {
+			c.fail(id, "reload_plugins: a turn is running", "busy")
+			return
+		}
+	}
+	if err := c.attach(ctx); err != nil {
+		c.fail(id, err.Error(), "")
+		return
+	}
+	var res struct {
+		Problems []json.RawMessage `json:"problems"`
+	}
+	if err := c.link.Call(ctx, "extensions.reload", map[string]any{"session_id": c.sid}, &res); err != nil {
+		c.fail(id, err.Error(), "")
+		return
+	}
+	init := c.initializeBody(ctx)
+	c.success(id, map[string]any{"commands": init["commands"], "agents": init["agents"], "plugins": c.plugins(ctx),
+		"mcpServers": c.ccMCPServers(ctx), "error_count": len(res.Problems)})
+}
+
+func (c *sdkCtl) plugins(ctx context.Context) []any {
+	r := headlessRun{link: c.link, sid: c.sid}
+	list := r.initBuiltinPlugins(ctx, map[string]any{"session_id": c.sid})
+	var plugins struct {
+		Plugins []struct {
+			Name   string `json:"name"`
+			Path   string `json:"path"`
+			Source string `json:"source"`
+			Status string `json:"status"`
+		} `json:"plugins"`
+	}
+	if c.link.Call(ctx, "plugin.list", map[string]any{"session_id": c.sid}, &plugins) == nil {
+		for _, p := range plugins.Plugins {
+			if p.Status != "" && p.Status != "enabled" {
+				continue
+			}
+			list = append(list, map[string]any{"name": p.Name, "path": p.Path, "source": p.Source})
+		}
+	}
+	out := make([]any, 0, len(list))
+	for _, p := range list {
+		out = append(out, p)
+	}
+	return out
+}
+
+func (c *sdkCtl) reloadSkills(ctx context.Context, id string) {
+	if err := c.attach(ctx); err == nil {
+		_ = c.link.Call(ctx, "extensions.reload", map[string]any{"session_id": c.sid}, nil)
+	}
+	var res struct {
+		Skills []struct {
+			Name        string `json:"name"`
+			Description string `json:"description"`
+		} `json:"skills"`
+	}
+	if err := c.link.Call(ctx, "skills.list", map[string]any{"session_id": c.sid}, &res); err != nil {
+		c.fail(id, err.Error(), "")
+		return
+	}
+	skills := []any{}
+	for _, s := range res.Skills {
+		skills = append(skills, map[string]any{"name": s.Name, "description": s.Description})
+	}
+	c.success(id, map[string]any{"skills": skills})
+}
+
+// stopTask stops a background task: a command, a monitor or an agent
+// (Claude Code answers {} also for an id it does not know: probe4).
+func (c *sdkCtl) stopTask(ctx context.Context, id string, req map[string]any) {
+	task, ok := req["task_id"].(string)
+	if !ok {
+		c.fail(id, "stop_task: task_id must be a string", "")
+		return
+	}
+	if err := c.attach(ctx); err == nil {
+		if c.link.Call(ctx, "process.stop", map[string]any{"process_id": task}, nil) != nil {
+			_ = c.link.Call(ctx, "session.terminate", map[string]any{"session_id": task}, nil)
+		}
+	}
+	c.success(id, map[string]any{})
+}
+
+func (c *sdkCtl) taskOutput(ctx context.Context, id string, req map[string]any) {
+	task, ok := req["task_id"].(string)
+	if !ok {
+		c.fail(id, "get_task_output: task_id must be a string", "")
+		return
+	}
+	var p struct {
+		SessionID string `json:"session_id"`
+		Status    string `json:"status"`
+	}
+	var logs struct {
+		Chunk string `json:"chunk"`
+	}
+	if c.link.Call(ctx, "process.get", map[string]any{"process_id": task}, &p) != nil || p.SessionID != c.sid ||
+		c.link.Call(ctx, "process.logs", map[string]any{"process_id": task}, &logs) != nil {
+		c.fail(id, "get_task_output: no shell or Monitor task with that task_id in this session", "")
+		return
+	}
+	c.success(id, map[string]any{"task_id": task, "output": logs.Chunk, "status": strings.ToLower(p.Status)})
+}
+
+// ---- rewind, title, side question ----
+
+// rewindFiles: Claude Code restores files only with file checkpointing
+// turned on (enableFileCheckpointing, an SDK option); sxh's -p does
+// not take it, so the answer is Claude Code's refusal (probe4).
+func (c *sdkCtl) rewindFiles(_ context.Context, id string, _ map[string]any) {
+	c.success(id, map[string]any{"canRewind": false, "error": "File rewinding is not enabled."})
+}
+
+func (c *sdkCtl) rewindConversation(ctx context.Context, id string, req map[string]any) {
+	target, ok := req["target_message_uuid"].(string)
+	if !ok {
+		c.fail(id, "rewind_conversation: target_message_uuid must be a string", "")
+		return
+	}
+	notFound := map[string]any{"rewound": false, "prefillText": nil, "precedingAssistantUuid": nil,
+		"error": "target not found", "reason": "target_not_found"}
+	turn := c.turnOfUUID(target)
+	if turn == "" {
+		c.success(id, notFound)
+		return
+	}
+	if err := c.attach(ctx); err != nil {
+		c.fail(id, err.Error(), "")
+		return
+	}
+	var res struct {
+		Prompt string `json:"prompt"`
+	}
+	if err := c.link.Call(ctx, "session.rewind", map[string]any{"session_id": c.sid, "to_turn_id": turn,
+		"mode": "conversation", "position": "before"}, &res); err != nil {
+		c.success(id, map[string]any{"rewound": false, "prefillText": nil, "precedingAssistantUuid": nil,
+			"error": err.Error(), "reason": "failed"})
+		return
+	}
+	var prefill any
+	if res.Prompt != "" {
+		prefill = res.Prompt
+	}
+	c.success(id, map[string]any{"rewound": true, "prefillText": prefill, "precedingAssistantUuid": nil})
+}
+
+// turnOfUUID finds the turn a user message with that uuid started.
+func (c *sdkCtl) turnOfUUID(u string) string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.turns[u]
+}
+
+// sessionTitle names the session from its conversation (Claude Code
+// answers {title: null} when there is none: probe4).
+func (c *sdkCtl) sessionTitle(ctx context.Context, id string, _ map[string]any) {
+	var res struct {
+		Name string `json:"name"`
+	}
+	if err := c.link.Call(ctx, "session.generate_name", map[string]any{"session_id": c.sid}, &res); err != nil || res.Name == "" {
+		c.success(id, map[string]any{"title": nil})
+		return
+	}
+	c.success(id, map[string]any{"title": res.Name})
+}
+
+func (c *sdkCtl) sideQuestion(ctx context.Context, id string, req map[string]any) {
+	q, _ := req["question"].(string)
+	c.system("control_request_progress", map[string]any{"request_id": id, "status": "started"})
+	var res struct {
+		Answer string `json:"answer"`
+		Text   string `json:"text"`
+	}
+	if err := c.link.Call(ctx, "session.side_query", map[string]any{"session_id": c.sid, "question": q}, &res); err != nil {
+		c.fail(id, err.Error(), "")
+		return
+	}
+	a := res.Answer
+	if a == "" {
+		a = res.Text
+	}
+	c.success(id, map[string]any{"response": a, "synthetic": false})
+}
+
+// promptToolStdio is --permission-prompt-tool stdio: the SDK host
+// answers the permission prompts (can_use_tool).
+const promptToolStdio = "stdio"
+
+// sdkMCPNames are the --mcp-config servers of type "sdk" (left out of
+// the daemon's config: the host serves them once initialize names
+// them in sdkMcpServers).
+func sdkMCPNames(skipped []mcpSkip) []string {
+	var out []string
+	for _, s := range skipped {
+		if strings.Contains(s.Message, `declares type "sdk"`) {
+			out = append(out, s.Name)
+		}
+	}
+	return out
+}

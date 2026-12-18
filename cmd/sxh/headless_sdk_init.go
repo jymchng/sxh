@@ -1,0 +1,736 @@
+package main
+
+// The SDK control protocol's initialize, can_use_tool, hook callbacks
+// and SDK MCP servers (headless_sdk.go has the rest).
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/tui/commands"
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/version"
+	"github.com/sxh-io/sxh/pkg/client"
+)
+
+// ---- initialize ----
+
+// initialize applies the host's options (hooks, SDK MCP servers, system
+// prompt, structured output, agents) and answers what Claude Code's
+// initialize answers (probe1): the commands, agents, output styles,
+// models, account and session state.
+func (c *sdkCtl) initialize(ctx context.Context, id string, req map[string]any) {
+	c.mu.Lock()
+	again := c.inited
+	c.inited = true
+	c.mu.Unlock()
+	if !again {
+		if msg := c.applyInitialize(ctx, req); msg != "" {
+			c.fail(id, msg, "")
+			return
+		}
+	}
+	c.success(id, c.initializeBody(ctx))
+}
+
+func (c *sdkCtl) applyInitialize(ctx context.Context, req map[string]any) string {
+	changes := map[string]any{}
+	if sp, ok := req["systemPrompt"].(string); ok {
+		changes["system_prompt"] = sp
+		changes["system_prompt_replace"] = "true"
+	}
+	if ap, ok := req["appendSystemPrompt"].(string); ok {
+		changes["append_system_prompt"] = ap
+	}
+	if js, ok := req["jsonSchema"].(map[string]any); ok {
+		changes["json_schema"] = string(mustJSON(js))
+	}
+	if ag, ok := req["agents"].(map[string]any); ok && len(ag) > 0 {
+		changes["agents"] = string(mustJSON(ag))
+	}
+	if len(changes) > 0 {
+		if err := c.attach(ctx); err != nil {
+			return err.Error()
+		}
+		if _, err := c.link.Configure(ctx, c.sid, changes); err != nil {
+			return err.Error()
+		}
+	}
+	if hooks, ok := req["hooks"].(map[string]any); ok && len(hooks) > 0 {
+		if err := c.registerHooks(ctx, hooks); err != nil {
+			return err.Error()
+		}
+	}
+	var names []string
+	if list, ok := req["sdkMcpServers"].([]any); ok {
+		for _, x := range list {
+			if n, ok := x.(string); ok && n != "" {
+				names = append(names, n)
+			}
+		}
+	}
+	if len(names) > 0 {
+		if err := c.serveSDKMCP(ctx, names); err != nil {
+			return err.Error()
+		}
+	}
+	return ""
+}
+
+func (c *sdkCtl) initializeBody(ctx context.Context) map[string]any {
+	sid := map[string]any{"session_id": c.sid}
+	body := map[string]any{"commands": c.ccCommands(ctx), "agents": c.ccAgents(ctx)}
+	var styles struct {
+		Current string `json:"current"`
+		Styles  []struct {
+			Name string `json:"name"`
+		} `json:"styles"`
+	}
+	body["output_style"] = "default"
+	available := []string{}
+	if c.link.Call(ctx, "output_style.list", sid, &styles) == nil {
+		if styles.Current != "" {
+			body["output_style"] = styles.Current
+		}
+		for _, s := range styles.Styles {
+			available = append(available, s.Name)
+		}
+	}
+	body["available_output_styles"] = available
+	var ml client.ModelList
+	models := []any{}
+	account := map[string]any{"tokenSource": "none", "apiKeySource": "none", "apiProvider": "firstParty"}
+	if c.link.Call(ctx, "model.list", sid, &ml) == nil {
+		models = ccModelOptions(ml)
+		account["apiKeySource"] = apiKeySource(ml)
+		if src := apiKeySource(ml); src == "none" {
+			account["apiKeySource"] = "none"
+		}
+	}
+	body["models"] = models
+	body["account"] = account
+	body["pid"] = os.Getpid()
+	body["claude_code_version"] = version.String()
+	info := c.sessionInfo(ctx)
+	mode := info.Config["permission_mode"]
+	if mode == "" {
+		mode = "default"
+	}
+	body["current_permission_mode"] = mode
+	body["analytics_disabled"] = true
+	var sb struct {
+		Enabled bool `json:"enabled"`
+	}
+	body["sandbox_enabled"] = c.link.Call(ctx, "sandbox.status", sid, &sb) == nil && sb.Enabled
+	body["fast_mode_state"] = "off"
+	body["fast_mode_disabled_reason"] = "sdk_opt_in_required"
+	c.mu.Lock()
+	busy := c.turn != "" || c.running != nil
+	c.mu.Unlock()
+	body["session_state"] = "idle"
+	if busy {
+		body["session_state"] = "running"
+	}
+	body["capabilities"] = sdkInitCapabilities
+	return body
+}
+
+// ccCommands is initialize's commands: the session's commands and
+// skills, then the built-in commands print mode runs, each {name,
+// description, argumentHint, aliases?, builtin?}.
+func (c *sdkCtl) ccCommands(ctx context.Context) []any {
+	var cmds struct {
+		Commands []struct {
+			Name            string   `json:"name"`
+			Description     string   `json:"description"`
+			ArgumentHint    string   `json:"argument_hint"`
+			Aliases         []string `json:"aliases"`
+			MenuDescription string   `json:"menu_description"`
+			Scope           string   `json:"scope"`
+			Unlisted        bool     `json:"unlisted"`
+		} `json:"commands"`
+	}
+	out := []any{}
+	seen := map[string]bool{}
+	listed := []string{}
+	if c.link.Call(ctx, "commands.list", map[string]any{"session_id": c.sid}, &cmds) == nil {
+		for _, x := range cmds.Commands {
+			if x.Unlisted {
+				continue
+			}
+			listed = append(listed, x.Name)
+			e := map[string]any{"name": x.Name, "description": x.Description, "argumentHint": x.ArgumentHint}
+			if len(x.Aliases) > 0 {
+				e["aliases"] = x.Aliases
+			}
+			if x.Scope == "bundled" {
+				e["builtin"] = true
+			}
+			if x.MenuDescription != "" {
+				e["menuDescription"] = x.MenuDescription
+			}
+			out = append(out, e)
+			seen[x.Name] = true
+		}
+	}
+	names := append(append([]string{}, ccFrontCommands...), printCommandNames(listed...)...)
+	for _, name := range names {
+		if seen[name] || !ccFrontBuiltin(name) {
+			continue
+		}
+		seen[name] = true
+		e := map[string]any{"name": name, "description": "", "argumentHint": "", "builtin": true}
+		if cmd, ok := commands.Lookup(name); ok {
+			e["description"] = cmd.Description
+			e["argumentHint"] = cmd.ArgHint
+			if len(cmd.Aliases) > 0 {
+				e["aliases"] = cmd.Aliases
+			}
+		}
+		out = append(out, e)
+	}
+	return out
+}
+
+func (c *sdkCtl) ccAgents(ctx context.Context) []any {
+	var defs struct {
+		Definitions []struct {
+			Name        string `json:"name"`
+			Description string `json:"description"`
+			Model       string `json:"model"`
+		} `json:"definitions"`
+	}
+	out := []any{}
+	if c.link.Call(ctx, "agent.definitions.list", map[string]any{"session_id": c.sid}, &defs) == nil {
+		for _, d := range defs.Definitions {
+			e := map[string]any{"name": d.Name, "description": d.Description}
+			if d.Model != "" && d.Model != "inherit" {
+				e["model"] = d.Model
+			}
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// ccModelOptions is initialize's models: "default" first, then each
+// model the session may use, as Claude Code's /model options {value,
+// resolvedModel, displayName, description, supportsEffort,
+// supportedEffortLevels}.
+func ccModelOptions(ml client.ModelList) []any {
+	provider := ml.Default.Provider
+	if ml.Session != nil && ml.Session.Provider != "" {
+		provider = ml.Session.Provider
+	}
+	out := []any{}
+	opt := func(value, resolved, display, desc string, m *client.Model) map[string]any {
+		e := map[string]any{"value": value, "resolvedModel": resolved, "displayName": display, "description": desc}
+		if m != nil {
+			e["supportsEffort"] = m.SupportsEffort
+			if len(m.EffortLevels) > 0 {
+				e["supportedEffortLevels"] = m.EffortLevels
+			}
+			e["supportsAdaptiveThinking"] = m.SupportsThinking
+		}
+		return e
+	}
+	def := ml.Default.Model
+	if dm, ok := ml.Find(ml.Default.Provider, def); ok {
+		out = append(out, opt("default", def, "Default (recommended)", "Use the default model (currently "+displayOf(dm)+")", &dm))
+	} else if def != "" {
+		out = append(out, opt("default", def, "Default (recommended)", "Use the default model (currently "+def+")", nil))
+	}
+	seen := map[string]bool{}
+	for i := range ml.Models {
+		m := ml.Models[i]
+		if m.Provider != provider || seen[m.Model] {
+			continue
+		}
+		seen[m.Model] = true
+		resolved := m.Model
+		if m.Resolved != "" {
+			resolved = m.Resolved
+		}
+		desc := m.Description
+		if desc == "" {
+			desc = displayOf(m)
+		}
+		out = append(out, opt(m.Model, resolved, displayOf(m), desc, &m))
+	}
+	return out
+}
+
+func displayOf(m client.Model) string {
+	if m.Display != "" {
+		return m.Display
+	}
+	return m.Model
+}
+
+// ---- can_use_tool ----
+
+// askPending sends each new pending approval of the turn to the host as
+// can_use_tool (--permission-prompt-tool stdio) and decides it with the
+// host's answer.
+func (c *sdkCtl) askPending(ctx context.Context, s *state.Session, turnID string) {
+	for _, a := range s.PendingApprovals() {
+		if a.TurnID != turnID {
+			continue
+		}
+		c.mu.Lock()
+		asked := c.asked[a.ID]
+		c.asked[a.ID] = true
+		c.mu.Unlock()
+		if asked {
+			continue
+		}
+		call := s.ToolCallItem(a.CallID)
+		var name string
+		var input json.RawMessage
+		toolUseID := a.CallID
+		if call != nil {
+			toolUseID, name, input = call.ToolCall()
+		}
+		if name == "" {
+			name = a.Tool
+		}
+		if len(input) == 0 {
+			input = a.Input
+		}
+		if len(input) == 0 {
+			input = json.RawMessage(`{}`)
+		}
+		go c.askTool(ctx, *a, name, input, toolUseID)
+	}
+}
+
+// approvalDetail is what permission.get adds to the state's approval.
+type approvalDetail struct {
+	GrantOptions []struct {
+		Scope         string   `json:"scope"`
+		SettingsRules []string `json:"settings_rules"`
+		AddDir        string   `json:"add_dir"`
+		ThenMode      string   `json:"then_mode"`
+	} `json:"grant_options"`
+	About *struct {
+		Name string `json:"name"`
+	} `json:"about"`
+}
+
+func (c *sdkCtl) askTool(ctx context.Context, a state.Approval, name string, input json.RawMessage, toolUseID string) {
+	var det approvalDetail
+	_ = c.link.Call(ctx, "permission.get", map[string]any{"approval_id": a.ID}, &det)
+	req := map[string]any{"subtype": "can_use_tool", "tool_name": name, "display_name": ccDisplayName(name, det), "input": input}
+	var in map[string]any
+	_ = json.Unmarshal(input, &in)
+	if d, ok := in["description"].(string); ok && d != "" {
+		req["description"] = d
+	}
+	if server, ok := mcpServerOf(name); ok {
+		src := "dynamic"
+		if c.isSDKServer(server) {
+			src = "sdk"
+		}
+		req["mcp_server"] = map[string]any{"name": server, "source": src}
+	}
+	req["permission_suggestions"] = ccSuggestions(det)
+	if strings.HasPrefix(a.Resource, "/") {
+		req["blocked_path"] = a.Resource
+	}
+	req["tool_use_id"] = toolUseID
+	reply := c.request(ctx, req, false)
+	approve := false
+	note := ""
+	var updated json.RawMessage
+	scope, thenMode := "", ""
+	interrupt := false
+	switch {
+	case !reply.ok:
+		// Claude Code's tool result for a request the host failed or
+		// never answered (probe6).
+		e := reply.error
+		if e == "Stream closed" {
+			e = "AbortError: Stream closed"
+		} else if !strings.HasPrefix(e, "Error") {
+			e = "Error: " + e
+		}
+		note = "Tool permission request failed: " + e
+	case reply.resp["behavior"] == "allow":
+		approve = true
+		if u, ok := reply.resp["updatedInput"].(map[string]any); ok {
+			updated = mustJSON(u)
+		}
+		scope, thenMode = grantOf(reply.resp["updatedPermissions"], det)
+	case reply.resp["behavior"] == "deny":
+		note, _ = reply.resp["message"].(string)
+		interrupt, _ = reply.resp["interrupt"].(bool)
+	default:
+		note = "Tool permission request failed: Error: the host's answer has no valid behavior"
+	}
+	c.mu.Lock()
+	if approve {
+		c.decided[toolUseID] = "allow"
+	} else {
+		c.decided[toolUseID] = "deny"
+	}
+	c.mu.Unlock()
+	actx := context.WithoutCancel(ctx)
+	if approve {
+		params := map[string]any{"approval_id": a.ID}
+		if len(updated) > 0 {
+			params["updated_input"] = updated
+		}
+		if scope != "" {
+			params["scope"] = scope
+		}
+		if thenMode != "" {
+			params["then_mode"] = thenMode
+		}
+		if err := c.link.Call(actx, "permission.approve", params, nil); err != nil && (scope != "" || thenMode != "") {
+			delete(params, "scope")
+			delete(params, "then_mode")
+			_ = c.link.Call(actx, "permission.approve", params, nil)
+		}
+		return
+	}
+	_, _ = c.link.Decide(actx, a.ID, daemonlink.Decision{Note: note})
+	if interrupt {
+		c.mu.Lock()
+		turn := c.turn
+		c.mu.Unlock()
+		if turn != "" {
+			_ = c.link.Cancel(actx, c.sid, turn)
+		}
+	}
+}
+
+// decidedBy reports how the host answered a call's can_use_tool.
+func (c *sdkCtl) decidedBy(callID string) string {
+	if c == nil {
+		return ""
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.decided[callID]
+}
+
+func ccDisplayName(name string, det approvalDetail) string {
+	if det.About != nil && det.About.Name != "" {
+		if i := strings.LastIndex(det.About.Name, " — "); i >= 0 {
+			return det.About.Name[i+len(" — "):]
+		}
+		return det.About.Name
+	}
+	return name
+}
+
+// mcpServerOf splits mcp__<server>__<tool>.
+func mcpServerOf(name string) (string, bool) {
+	rest, ok := strings.CutPrefix(name, "mcp__")
+	if !ok {
+		return "", false
+	}
+	server, _, ok := strings.Cut(rest, "__")
+	return server, ok
+}
+
+// ccSuggestions turns the daemon's grant options into Claude Code's
+// permission_suggestions: addRules (localSettings), addDirectories and
+// setMode (session).
+func ccSuggestions(det approvalDetail) []any {
+	out := []any{}
+	for _, g := range det.GrantOptions {
+		if len(g.SettingsRules) > 0 && (g.Scope == "local" || g.Scope == "user") {
+			dest := "localSettings"
+			if g.Scope == "user" {
+				dest = "userSettings"
+			}
+			rules := []any{}
+			for _, r := range g.SettingsRules {
+				tool, content, hasContent := strings.Cut(r, "(")
+				e := map[string]any{"toolName": tool}
+				if hasContent {
+					e["ruleContent"] = strings.TrimSuffix(content, ")")
+				}
+				rules = append(rules, e)
+			}
+			out = append(out, map[string]any{"type": "addRules", "rules": rules, "behavior": "allow", "destination": dest})
+		}
+		if g.AddDir != "" {
+			out = append(out, map[string]any{"type": "addDirectories", "directories": []string{g.AddDir}, "destination": "session"})
+		}
+		if g.ThenMode != "" {
+			out = append(out, map[string]any{"type": "setMode", "mode": g.ThenMode, "destination": "session"})
+		}
+	}
+	return out
+}
+
+// grantOf reads an allow answer's updatedPermissions: a rule kept in
+// the local or user settings, or for the session, and a mode to switch
+// to; only what the approval offers.
+func grantOf(v any, det approvalDetail) (scope, thenMode string) {
+	list, _ := v.([]any)
+	offered := map[string]bool{}
+	for _, g := range det.GrantOptions {
+		offered[g.Scope] = true
+	}
+	for _, x := range list {
+		m, _ := x.(map[string]any)
+		switch m["type"] {
+		case "addRules", "replaceRules":
+			switch m["destination"] {
+			case "localSettings", "projectSettings":
+				if offered["local"] {
+					scope = "local"
+				}
+			case "userSettings":
+				if offered["user"] {
+					scope = "user"
+				}
+			case "session", "cliArg":
+				if offered["session"] {
+					scope = "session"
+				}
+			}
+		case "setMode":
+			if mode, _ := m["mode"].(string); mode == "acceptEdits" || mode == "auto" || mode == "default" {
+				thenMode = mode
+			}
+		}
+	}
+	return scope, thenMode
+}
+
+// ---- hook callbacks ----
+
+// sdkHooks serves the host's callback hooks: each is an http hook of
+// the session's flag settings whose URL points at this process, which
+// asks the host with hook_callback and returns its answer as the hook's
+// output.
+type sdkHooks struct {
+	ids map[string]bool
+}
+
+// registerHooks adds the initialize hooks ({Event: [{matcher,
+// hookCallbackIds, timeout}]}) to the session's flag settings.
+func (c *sdkCtl) registerHooks(ctx context.Context, hooks map[string]any) error {
+	base, err := c.server()
+	if err != nil {
+		return err
+	}
+	add := map[string][]any{}
+	ids := map[string]bool{}
+	for event, v := range hooks {
+		list, _ := v.([]any)
+		for _, x := range list {
+			m, _ := x.(map[string]any)
+			cbs, _ := m["hookCallbackIds"].([]any)
+			var handlers []any
+			for _, cb := range cbs {
+				cid, _ := cb.(string)
+				if cid == "" {
+					continue
+				}
+				ids[cid] = true
+				h := map[string]any{"type": "http", "url": base + "/hook/" + cid}
+				if t, ok := m["timeout"].(float64); ok && t > 0 {
+					h["timeout"] = t
+				}
+				handlers = append(handlers, h)
+			}
+			if len(handlers) == 0 {
+				continue
+			}
+			entry := map[string]any{"hooks": handlers}
+			if mt, ok := m["matcher"].(string); ok && mt != "" {
+				entry["matcher"] = mt
+			}
+			add[event] = append(add[event], entry)
+		}
+	}
+	if len(add) == 0 {
+		return nil
+	}
+	c.mu.Lock()
+	c.hooks = &sdkHooks{ids: ids}
+	c.mu.Unlock()
+	return c.mergeFlagSettings(ctx, func(m map[string]any) {
+		h, _ := m["hooks"].(map[string]any)
+		if h == nil {
+			h = map[string]any{}
+		}
+		for event, entries := range add {
+			cur, _ := h[event].([]any)
+			h[event] = append(cur, entries...)
+		}
+		m["hooks"] = h
+	})
+}
+
+func (c *sdkCtl) serveHook(w http.ResponseWriter, r *http.Request, cid string) {
+	c.mu.Lock()
+	known := c.hooks != nil && c.hooks.ids[cid]
+	c.mu.Unlock()
+	if !known || r.Method != http.MethodPost {
+		http.NotFound(w, r)
+		return
+	}
+	body, _ := io.ReadAll(io.LimitReader(r.Body, 64<<20))
+	var input map[string]any
+	_ = json.Unmarshal(body, &input)
+	req := map[string]any{"subtype": "hook_callback", "callback_id": cid, "input": input}
+	if tu, ok := input["tool_use_id"].(string); ok {
+		req["tool_use_id"] = tu
+	}
+	reply := c.request(r.Context(), req, true)
+	if !reply.ok {
+		http.Error(w, reply.error, http.StatusBadGateway)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	out := reply.resp
+	if out == nil {
+		out = map[string]any{}
+	}
+	_ = json.NewEncoder(w).Encode(out)
+}
+
+// ---- SDK MCP servers ----
+
+// sdkMCPProxy is the local Streamable HTTP endpoint of the host's SDK
+// MCP servers: each JSON-RPC message the daemon posts is sent to the
+// host as mcp_message and the host's mcp_response is the answer.
+type sdkMCPProxy struct{}
+
+// serveSDKMCP registers the host's SDK servers with the daemon as http
+// servers of the session's dynamic scope (--mcp-config).
+func (c *sdkCtl) serveSDKMCP(ctx context.Context, names []string) error {
+	base, err := c.server()
+	if err != nil {
+		return err
+	}
+	if err := c.attach(ctx); err != nil {
+		return err
+	}
+	cur := map[string]any{}
+	if raw := c.sessionInfo(ctx).Config["mcp_config"]; raw != "" {
+		var doc struct {
+			MCPServers map[string]any `json:"mcpServers"`
+		}
+		if json.Unmarshal([]byte(raw), &doc) == nil && doc.MCPServers != nil {
+			cur = doc.MCPServers
+		}
+	}
+	sort.Strings(names)
+	c.mu.Lock()
+	for _, n := range names {
+		c.served[n] = true
+		cur[n] = map[string]any{"type": "http", "url": base + "/mcp/" + n}
+	}
+	c.mcp = &sdkMCPProxy{}
+	c.mu.Unlock()
+	b, _ := json.Marshal(map[string]any{"mcpServers": cur})
+	if _, err := c.link.Configure(ctx, c.sid, map[string]any{"mcp_config": string(b)}); err != nil {
+		return err
+	}
+	// Claude Code answers initialize once its SDK servers connected
+	// (probe7): wait for them, at most as long as it does (30 s).
+	deadline := time.Now().Add(30 * time.Second)
+	for time.Now().Before(deadline) {
+		settled := true
+		for _, s := range c.mcpList(ctx) {
+			if c.isSDKServer(s.Name) && (s.Status == "pending" || s.Status == "starting" || s.Status == "connecting") {
+				settled = false
+			}
+		}
+		if settled {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	return nil
+}
+
+func (c *sdkCtl) serveMCP(w http.ResponseWriter, r *http.Request, name string) {
+	if !c.isSDKServer(name) {
+		http.NotFound(w, r)
+		return
+	}
+	switch r.Method {
+	case http.MethodPost:
+	case http.MethodDelete:
+		w.WriteHeader(http.StatusOK)
+		return
+	default:
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	body, _ := io.ReadAll(io.LimitReader(r.Body, 64<<20))
+	var msg map[string]any
+	if json.Unmarshal(bytes.TrimSpace(body), &msg) != nil {
+		http.Error(w, "invalid JSON-RPC message", http.StatusBadRequest)
+		return
+	}
+	reply := c.request(r.Context(), map[string]any{"subtype": "mcp_message", "server_name": name, "message": msg}, true)
+	if _, hasID := msg["id"]; !hasID {
+		w.WriteHeader(http.StatusAccepted) // a notification
+		return
+	}
+	var resp any
+	if reply.ok {
+		resp = reply.resp["mcp_response"]
+	}
+	if resp == nil {
+		e := reply.error
+		if e == "" {
+			e = "SDK MCP server " + name + " gave no response"
+		}
+		resp = map[string]any{"jsonrpc": "2.0", "id": msg["id"], "error": map[string]any{"code": -32603, "message": e}}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(resp)
+}
+
+// ---- the local endpoint ----
+
+var sdkServerOnce sync.Mutex
+
+// server starts the local HTTP endpoint of the hooks and SDK MCP
+// servers (127.0.0.1, a random port) and returns its base URL.
+func (c *sdkCtl) server() (string, error) {
+	sdkServerOnce.Lock()
+	defer sdkServerOnce.Unlock()
+	if c.base != "" {
+		return c.base, nil
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return "", fmt.Errorf("sdk endpoint: %w", err)
+	}
+	// A random path segment: only the daemon this process configured
+	// knows the URLs.
+	key := strings.ReplaceAll(newKey(), "-", "")
+	mux := http.NewServeMux()
+	mux.HandleFunc("/"+key+"/hook/", func(w http.ResponseWriter, r *http.Request) {
+		c.serveHook(w, r, strings.TrimPrefix(r.URL.Path, "/"+key+"/hook/"))
+	})
+	mux.HandleFunc("/"+key+"/mcp/", func(w http.ResponseWriter, r *http.Request) {
+		c.serveMCP(w, r, strings.TrimPrefix(r.URL.Path, "/"+key+"/mcp/"))
+	})
+	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	go func() { _ = srv.Serve(ln) }()
+	c.base = "http://" + ln.Addr().String() + "/" + key
+	return c.base, nil
+}
