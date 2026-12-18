@@ -3,6 +3,10 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-18 — v0.1.102 released
+
+**Answer (status, no question):** v0.1.102 is released (ci 50242702343, first attempt; 10 assets). It carries Claude Code's model aliases on Anthropic providers and the side-by-side comparison fixes: sxh-bug differences against 2.1.351 went from 1,139 to 184 of 4,772, all classified. Left in class a: the attribution line's wording (151) and screen differences (29). The first ci run failed on a timing fault in a new test (the race job), fixed. Test-only races where several daemons in one process write package globals are noted in PROGRESS.md; one fixed.
+
 ## 2026-12-18 — What's the update?
 
 **Owner:** "What's the update?"
