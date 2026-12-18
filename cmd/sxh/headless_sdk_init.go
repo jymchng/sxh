@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/claudemodel"
 	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/state"
@@ -224,6 +225,12 @@ func (c *sdkCtl) workInFlight(ctx context.Context, busy bool) map[string]any {
 // ccCommands is initialize's commands: the session's commands and
 // skills, then the built-in commands print mode runs, each {name,
 // description, argumentHint, aliases?, builtin?}.
+// ccHostLineRunsOwn are the built-in commands Claude Code 2.1.351 marks
+// hostLineRunsOwn in its initialize answer (parity scenario sdk): a
+// host's user line with the command runs it in the CLI, as sxh -p does
+// (they are local commands of the daemon, not prompts).
+var ccHostLineRunsOwn = map[string]bool{"compact": true, "auto-mode-setup": true, "autocompact": true}
+
 func (c *sdkCtl) ccCommands(ctx context.Context) []any {
 	var cmds struct {
 		Commands []struct {
@@ -254,6 +261,9 @@ func (c *sdkCtl) ccCommands(ctx context.Context) []any {
 			}
 			if x.Scope == "bundled" {
 				e["builtin"] = true
+				if ccHostLineRunsOwn[x.Name] {
+					e["hostLineRunsOwn"] = true
+				}
 			}
 			if x.MenuDescription != "" {
 				e["menuDescription"] = x.MenuDescription
@@ -328,6 +338,14 @@ func ccModelOptions(ml client.ModelList) []any {
 			}
 			e["supportsAdaptiveThinking"] = m.SupportsThinking
 		}
+		// Claude Code 2.1.351's model flags (parity scenario sdk):
+		// fast output on the models that have it, auto mode on every
+		// model, thinking that can be turned off on none of its catalog.
+		if claudemodel.FastOutput(resolved) {
+			e["supportsFastMode"] = true
+		}
+		e["supportsAutoMode"] = true
+		e["supportsThinkingOff"] = !claudemodel.RejectsDisabledThinking(resolved)
 		return e
 	}
 	def := ml.Default.Model
@@ -480,6 +498,20 @@ func (c *sdkCtl) askTool(ctx context.Context, a state.Approval, name string, inp
 		req["permission_suggestions"] = ccSuggestions(det)
 		if strings.HasPrefix(a.Resource, "/") {
 			req["blocked_path"] = a.Resource
+		} else if cmd, _ := in["command"].(string); name == "Bash" && cmd != "" {
+			// Claude Code names the file a simple write command
+			// writes (parity scenario sdk/control: touch → the file).
+			info := c.sessionInfo(ctx)
+			if p := bashWritePath(cmd, info.Config[state.ConfigShellCwd], info.WorkspacePath); p != "" {
+				req["blocked_path"] = p
+			}
+		}
+		if server, ok := mcpServerOf(name); ok && c.isSDKServer(server) && a.Reason == "default policy" {
+			// server_policy_ask_only: only the default prompt of a tool
+			// no rule allows asked, for a tool of the host's own server
+			// (Claude Code 2.1.351, parity scenarios sdk/listchanged and
+			// sdk/manifests).
+			req["server_policy_ask_only"] = true
 		}
 		req["tool_use_id"] = toolUseID
 	}
@@ -783,6 +815,45 @@ func (c *sdkCtl) serveHook(w http.ResponseWriter, r *http.Request, cid string) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(out)
+}
+
+// bashWriteCommands are the file commands whose target is the file a
+// Bash call writes (the first operand; cp and mv write their last).
+var bashWriteCommands = map[string]bool{"touch": true, "mkdir": true, "rm": true, "rmdir": true, "tee": true, "cp": true, "mv": true}
+
+// bashWritePath is the absolute path a simple Bash write command (one
+// command, no shell syntax) names, "" for any other command.
+func bashWritePath(cmd, cwd, workspace string) string {
+	if strings.ContainsAny(cmd, "|;&<>$`()'\"\\*?[]{}~\n") {
+		return ""
+	}
+	argv := strings.Fields(cmd)
+	if len(argv) < 2 || !bashWriteCommands[argv[0]] {
+		return ""
+	}
+	var ops []string
+	for _, a := range argv[1:] {
+		if !strings.HasPrefix(a, "-") {
+			ops = append(ops, a)
+		}
+	}
+	if len(ops) == 0 {
+		return ""
+	}
+	target := ops[0]
+	if argv[0] == "cp" || argv[0] == "mv" {
+		target = ops[len(ops)-1]
+	}
+	if filepath.IsAbs(target) {
+		return filepath.Clean(target)
+	}
+	if cwd == "" {
+		cwd = workspace
+	}
+	if cwd == "" {
+		return ""
+	}
+	return filepath.Join(cwd, target)
 }
 
 // hookCallbackFailureHeader is internal/hooks' CallbackFailureHeader

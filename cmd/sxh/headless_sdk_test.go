@@ -479,3 +479,23 @@ func TestSDKQuestionUnanswered(t *testing.T) {
 		t.Errorf("C? has neither an answer nor an unanswered mark")
 	}
 }
+
+func TestBashWritePath(t *testing.T) {
+	for cmd, want := range map[string]string{
+		"touch sdk-made.txt":      "/ws/sdk-made.txt",
+		"mkdir -p out/x":          "/ws/out/x",
+		"cp a.txt /tmp/b.txt":     "/tmp/b.txt",
+		"ls -la":                  "",
+		"touch a && rm b":         "",
+		"echo hi > f.txt":         "",
+		"rm -rf":                  "",
+		"tee \"quoted name.txt\"": "",
+	} {
+		if got := bashWritePath(cmd, "", "/ws"); got != want {
+			t.Errorf("%q: %q, want %q", cmd, got, want)
+		}
+	}
+	if got := bashWritePath("touch x", "/ws/sub", "/ws"); got != "/ws/sub/x" {
+		t.Errorf("the shell's cwd: %q", got)
+	}
+}
