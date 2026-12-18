@@ -3,6 +3,10 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-18 — v0.1.103 released
+
+**Answer (status, no question):** v0.1.103 is released (ci 50294857806, first attempt; 10 assets): attribution texts and screens as Claude Code 2.1.351, per-daemon mods state, a race-detector job for the daemon packages. The first ci run failed: a change from the signed-in probe kept two init fields that Claude Code with an API key leaves out; reverted for API keys (sxh never signs in), and merges now always run the comparison test. In flight: the agents hub's groups (your report). Next: the SDK control protocol for -p.
+
 ## 2026-12-18 — The agents hub classifies sessions wrongly
 
 **Owner:** "sxh agents hub do not classify the session as completed, etc. accurately, please investigate."
