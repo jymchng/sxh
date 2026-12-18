@@ -75,3 +75,29 @@ func TestStreamJSONComparedByMessageKind(t *testing.T) {
 }
 
 func mustRe(s string) *regexp.Regexp { return regexp.MustCompile(s) }
+
+// A screen difference is one per differing stretch of rows, so the
+// logo, a word and a timer are classified each on its own.
+func TestScreenHunks(t *testing.T) {
+	cc := "\n logo1\n logo2\nsame\n▎ lets Claude handle\nsame2\n◐ medium · /effort\nrule"
+	sx := "\nsxh1\nsxh2\nsame\n▎ lets sxh handle\nsame2\nrule\nextra"
+	got := screenHunks(cc, sx)
+	want := [][2]string{
+		{" logo1\n logo2", "sxh1\nsxh2"},
+		{"▎ lets Claude handle", "▎ lets sxh handle"},
+		{"◐ medium · /effort", ""},
+		{"", "extra"},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("hunks %q", got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("hunk %d: %q, want %q", i, got[i], want[i])
+		}
+	}
+	ds := Compare(&Shape{Run: "r.tui", Screens: map[string]string{"s": cc}}, &Shape{Run: "r.tui", Screens: map[string]string{"s": sx}})
+	if len(ds) != 4 || ds[0].Field != "screen.s" || ds[1].CC != "▎ lets Claude handle" {
+		t.Fatalf("diffs %+v", ds)
+	}
+}

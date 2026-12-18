@@ -18,6 +18,8 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
+
+	"github.com/sxh-io/sxh/internal/tui/transcript"
 )
 
 // Spinner tips, as Claude Code 2.1.337 shows them: while a turn runs, a
@@ -392,7 +394,7 @@ func (m *Model) tipLine(w int) string {
 	if label == "" {
 		label = tipDefaultLabel
 	}
-	line := "  " + m.g.Gutter + "  " + label + ": " + tip.Text
+	line := "  " + m.g.Gutter + " " + transcript.Gap(m.g) + label + ": " + tip.Text
 	return m.th.Render(theme.Subtle, term.Truncate(line, w))
 }
 

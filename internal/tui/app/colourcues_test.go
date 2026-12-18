@@ -162,12 +162,12 @@ func TestNoColourOnlySignalsInGoldens(t *testing.T) {
 // The check itself catches a state carried by colour alone: the same
 // row and result line, green in one screen and red in another.
 func TestColourOnlyCheckCatchesColourOnlyState(t *testing.T) {
-	ok := "\x1b[38;5;114m●\x1b[m \x1b[1mBash\x1b[m(make)\n  ⎿  done\n"
-	bad := "\x1b[38;5;211m●\x1b[m \x1b[1mBash\x1b[m(make)\n  ⎿  done\n"
+	ok := "\x1b[38;5;114m●\x1b[m \x1b[1mBash\x1b[m(make)\n  ⎿ \u00a0done\n"
+	bad := "\x1b[38;5;211m●\x1b[m \x1b[1mBash\x1b[m(make)\n  ⎿ \u00a0done\n"
 	if got, _ := colourOnly(map[string]string{"a": ok, "b": bad}); len(got) != 1 {
 		t.Fatalf("colour-only difference not caught: %v", got)
 	}
-	worded := "\x1b[38;5;211m●\x1b[m \x1b[1mBash\x1b[m(make)\n  ⎿  Error: Exit code 2\n"
+	worded := "\x1b[38;5;211m●\x1b[m \x1b[1mBash\x1b[m(make)\n  ⎿ \u00a0Error: Exit code 2\n"
 	if got, _ := colourOnly(map[string]string{"a": ok, "b": worded}); len(got) != 0 {
 		t.Fatalf("a worded state was flagged: %v", got)
 	}

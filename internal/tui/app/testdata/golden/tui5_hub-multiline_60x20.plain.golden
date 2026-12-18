@@ -13,7 +13,7 @@
   ∙ flaky test hunt  provider error: rate limited         1h
 
 ────────────────────────────────────────────────────────────
-❯ Fix the flaky parser test:
+❯ Fix the flaky parser test:
   - run it 50 times with -count
   - keep the fix minimal
 ────────────────────────────────────────────────────────────

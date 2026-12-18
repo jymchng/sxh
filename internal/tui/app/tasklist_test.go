@@ -37,12 +37,12 @@ func TestTaskPanelLive(t *testing.T) {
 	runningTurn(f)
 	f.emit(f.ev("tasks.updated", map[string]any{"task_list_id": "ses-1", "tasks": capTaskList("in_progress", "pending", "pending")}))
 	s := f.screen()
-	if !strings.Contains(s, "Writing alpha file…") || !strings.Contains(s, "  ⎿  ◼ Write alpha file\n     ◻ Write beta file\n     ◻ Write gamma file") ||
+	if !strings.Contains(s, "Writing alpha file…") || !strings.Contains(s, "  ⎿ \u00a0◼ Write alpha file\n     ◻ Write beta file\n     ◻ Write gamma file") ||
 		!strings.Contains(s, "ctrl+t to hide tasks") {
 		t.Fatalf("cap01:\n%s", s)
 	}
 	f.key("ctrl+t")
-	if s = f.screen(); strings.Contains(s, "◻ Write beta file") || !strings.Contains(s, "  ⎿  Next: Write beta file") || !strings.Contains(s, "ctrl+t to show tasks") {
+	if s = f.screen(); strings.Contains(s, "◻ Write beta file") || !strings.Contains(s, "  ⎿ \u00a0Next: Write beta file") || !strings.Contains(s, "ctrl+t to show tasks") {
 		t.Fatalf("cap02:\n%s", s)
 	}
 	f.emit(f.ev("tasks.updated", map[string]any{"task_list_id": "ses-1", "tasks": capTaskList("completed", "in_progress", "pending")}))

@@ -487,7 +487,7 @@ func TestUntrustedTextNeutralised(t *testing.T) {
 	for _, sz := range goldenSizes {
 		views = append(views, m.View(s, sz[0], sz[1], o), m.View(s, sz[0], sz[1], o2), m3.View(f.s, sz[0], sz[1], o))
 	}
-	if hint := strings.Join(strip(views[2]), "\n"); !strings.Contains(hint, "⎿ \u00a0$ echo") || !strings.Contains(hint, "evil") {
+	if hint := strings.Join(strip(views[2]), "\n"); !strings.Contains(hint, "⎿  $ echo") || !strings.Contains(hint, "evil") {
 		t.Fatalf("running group hint:\n%s", hint)
 	}
 	for _, v := range views {

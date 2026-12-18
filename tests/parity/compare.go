@@ -70,11 +70,65 @@ func Compare(cc, sx *Shape) []Diff {
 		if !bok {
 			b = absent
 		}
-		if a != b {
+		if a == b {
+			continue
+		}
+		if !aok || !bok {
 			c.add("screen."+name, a, b, lineDetail(a, b))
+			continue
+		}
+		// One difference per differing stretch of rows, so that each
+		// cause (the logo, a word, a timer) is classified on its own.
+		for _, h := range screenHunks(a, b) {
+			c.add("screen."+name, h[0], h[1], lineDetail(h[0], h[1]))
 		}
 	}
 	return c.diffs
+}
+
+// screenHunks splits two screens into their differing stretches of
+// rows (Claude Code's rows, sxh's rows), in screen order, around the
+// rows they have in common (longest common subsequence).
+func screenHunks(a, b string) [][2]string {
+	la, lb := strings.Split(a, "\n"), strings.Split(b, "\n")
+	n, m := len(la), len(lb)
+	lcs := make([][]int, n+1)
+	for i := range lcs {
+		lcs[i] = make([]int, m+1)
+	}
+	for i := n - 1; i >= 0; i-- {
+		for j := m - 1; j >= 0; j-- {
+			if la[i] == lb[j] {
+				lcs[i][j] = lcs[i+1][j+1] + 1
+			} else {
+				lcs[i][j] = max(lcs[i+1][j], lcs[i][j+1])
+			}
+		}
+	}
+	var out [][2]string
+	var ha, hb []string
+	flush := func() {
+		if len(ha) > 0 || len(hb) > 0 {
+			out = append(out, [2]string{strings.Join(ha, "\n"), strings.Join(hb, "\n")})
+		}
+		ha, hb = nil, nil
+	}
+	i, j := 0, 0
+	for i < n || j < m {
+		switch {
+		case i < n && j < m && la[i] == lb[j]:
+			flush()
+			i, j = i+1, j+1
+		case j < m && (i == n || lcs[i][j+1] >= lcs[i+1][j]):
+			hb = append(hb, lb[j])
+			j++
+		default:
+			ha = append(ha, la[i])
+			i++
+		}
+	}
+	flush()
+	return out
 }
 
 type comparer struct {

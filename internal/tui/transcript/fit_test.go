@@ -62,7 +62,7 @@ func TestHugeLineRendersFast(t *testing.T) {
 	if !strings.Contains(s, `run_script({"script":"AAA`) || !strings.Contains(s, "…") {
 		t.Fatalf("header and cut marker:\n%s", s)
 	}
-	if !strings.Contains(s, "⎿ \u00a0$ AAAA") {
+	if !strings.Contains(s, "⎿  $ AAAA") {
 		t.Fatalf("group hint:\n%s", s)
 	}
 }

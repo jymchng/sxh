@@ -215,7 +215,7 @@ func TestPlanCommandAsClaudeCode(t *testing.T) {
 	}
 	// The output shows under the command line, as Claude Code shows it.
 	commandTurn(h, "turn-1", "/plan add mod()", "plan", "add mod()", o.Command.Prompt, "Planning now.", 1)
-	h.mustContain("❯ /plan add mod()", "⎿  Turned on plan mode", "Planning now.")
+	h.mustContain("❯ /plan add mod()", "⎿ \u00a0Turned on plan mode", "Planning now.")
 	h.lacks("local-command-stdout")
 	k := planFixture(t, none)
 	k.configChanged("plan")

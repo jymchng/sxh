@@ -16,7 +16,7 @@ import (
 func TestSpinnerTips(t *testing.T) {
 	f := cfgFixture(t, map[string]string{"settings.json": `{"spinnerTipsOverride": {"tips": ["Read the runbook first"], "label": "Acme", "excludeDefault": true}}`}, nil)
 	f.turnStarted("turn-1", "go")
-	f.mustContain("⎿  Acme: Read the runbook first")
+	f.mustContain("⎿ \u00a0Acme: Read the runbook first")
 	g, err := sxhhome.At(f.prefs.Home).ReadGlobal()
 	if err != nil {
 		t.Fatal(err)
@@ -33,7 +33,7 @@ func TestSpinnerTips(t *testing.T) {
 
 	f = cfgFixture(t, nil, nil)
 	f.turnStarted("turn-1", "go")
-	f.mustContain("⎿  Tip: ")
+	f.mustContain("⎿ \u00a0Tip: ")
 }
 
 func TestTipChoiceAndSources(t *testing.T) {

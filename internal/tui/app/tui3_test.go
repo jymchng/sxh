@@ -216,7 +216,7 @@ func TestPlanInteractionFlow(t *testing.T) {
 		"answer": content["answer"], "answered_by": f.link.ClientID()}))
 	f.configChanged("acceptEdits")
 	s = f.screen()
-	if strings.Contains(s, "Ready to code?") || !strings.Contains(s, "● Approved sxh's plan\n  ⎿  Plan saved to: ") || !strings.Contains(s, "\n     Plan: Add mod()\n") {
+	if strings.Contains(s, "Ready to code?") || !strings.Contains(s, "● Approved sxh's plan\n  ⎿ \u00a0Plan saved to: ") || !strings.Contains(s, "\n     Plan: Add mod()\n") {
 		t.Fatalf("after approval:\n%s", s)
 	}
 }
@@ -442,7 +442,7 @@ func TestTodosSeedToggle(t *testing.T) {
 	f.emit(f.ev("todo.updated", map[string]any{"turn_id": "turn-1", "item_id": "it-t2", "todos": []map[string]any{
 		{"id": "1", "content": "Read README and message critic", "status": "completed"},
 		{"id": "2", "content": "Write the summary", "active_form": "Writing the summary", "status": "in_progress"}}}))
-	if s := f.screen(); !strings.Contains(s, "  ⎿  ✔ Read README and message critic\n     ◼ Write the summary") {
+	if s := f.screen(); !strings.Contains(s, "  ⎿ \u00a0✔ Read README and message critic\n     ◼ Write the summary") {
 		t.Fatalf("under spinner:\n%s", s)
 	}
 }

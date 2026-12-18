@@ -257,7 +257,7 @@ func pushResultBody(call, result *state.Item, c transcript.RenderCtx) []string {
 		line = "Mobile notification sent."
 	}
 	th, g := c.O.Theme, c.O.Glyphs
-	return []string{"  " + th.Render(theme.Subtle, g.Gutter) + "  " + line}
+	return []string{"  " + th.Render(theme.Subtle, g.Gutter) + " " + transcript.Gap(g) + line}
 }
 
 // pushSeedOlder records the items of a page of older history put in

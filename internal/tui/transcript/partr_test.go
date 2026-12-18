@@ -213,11 +213,11 @@ func TestBackgroundHintAfterThreeSeconds(t *testing.T) {
 	f.toolStarted("T1", "c1", "Bash")
 	collapsed := opts()
 	collapsed.BackgroundHint = "ctrl+b ctrl+b (twice) to run in background"
-	if scr := screenText(m, f.s, 80, 10, collapsed); strings.Contains(scr, "run in background") || !strings.Contains(scr, "  ⎿ \u00a0$ sleep 20 && echo finished (2s)") {
+	if scr := screenText(m, f.s, 80, 10, collapsed); strings.Contains(scr, "run in background") || !strings.Contains(scr, "  ⎿  $ sleep 20 && echo finished (2s)") {
 		t.Fatalf("collapsed, no hint before 3 s:\n%s", scr)
 	}
 	collapsed.Now = t0.Add(time.Second)
-	if scr := screenText(m, f.s, 80, 10, collapsed); !strings.Contains(scr, "Running sleep 20 && echo finished · 3s\n  ⎿ \u00a0$ sleep 20 && echo finished (3s)\n     (ctrl+b ctrl+b (twice) to run in background)") {
+	if scr := screenText(m, f.s, 80, 10, collapsed); !strings.Contains(scr, "Running sleep 20 && echo finished · 3s\n  ⎿  $ sleep 20 && echo finished (3s)\n     (ctrl+b ctrl+b (twice) to run in background)") {
 		t.Fatalf("collapsed tui/21 hint rows:\n%s", scr)
 	}
 	o := opts()
@@ -249,7 +249,7 @@ func TestBackgroundHintAfterThreeSeconds(t *testing.T) {
 		t.Fatalf("hint above the tail:\n%s", scr)
 	}
 	collapsed.BackgroundHint = o.BackgroundHint
-	if scr := screenText(m, f.s, 80, 10, collapsed); !strings.Contains(scr, "  ⎿ \u00a0$ sleep 20 && echo finished (3s · 1 line)\n     (ctrl+b to run in background)") || strings.Contains(scr, "tick 1") {
+	if scr := screenText(m, f.s, 80, 10, collapsed); !strings.Contains(scr, "  ⎿  $ sleep 20 && echo finished (3s · 1 line)\n     (ctrl+b to run in background)") || strings.Contains(scr, "tick 1") {
 		t.Fatalf("collapsed hint with output (the tail shows expanded):\n%s", scr)
 	}
 	f.result("T1", "c1", "finished", false)
@@ -309,7 +309,7 @@ func TestRunningCommandOutsideRootAndAppliedTimeout(t *testing.T) {
 	f.toolStarted("T1", "c1", "Bash")
 	f.sync(f.live("tool.output", map[string]any{"call_id": "c1", "stream": "stdout", "chunk": "", "started": true,
 		"timeout_ms": 600000, "cwd": "/home/dev/src/calc/sub"}))
-	if scr := screenText(m, f.s, 80, 10, opts()); !strings.Contains(scr, "  ⎿ \u00a0$ make (3s)\n     in /home/dev/src/calc/sub") {
+	if scr := screenText(m, f.s, 80, 10, opts()); !strings.Contains(scr, "  ⎿  $ make (3s)\n     in /home/dev/src/calc/sub") {
 		t.Fatalf("collapsed, running outside the root:\n%s", scr)
 	}
 	o := opts()

@@ -199,8 +199,8 @@ func TestAgentTypesAvailableRow(t *testing.T) {
 	f := rootsFixture(t)
 	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
 	f.emit(f.eph("agents.announced", map[string]any{"count": 1}), f.eph("skills.announced", map[string]any{"count": 2}))
-	f.mustContain("⎿  1 agent type available")
-	f.mustContain("⎿  2 skills available")
+	f.mustContain("⎿ \u00a01 agent type available")
+	f.mustContain("⎿ \u00a02 skills available")
 }
 
 // announcedUser adds the user row of a turn. Items carry their
@@ -257,7 +257,7 @@ func TestAnnouncedRowsHangUnderThePrompt(t *testing.T) {
 			f.emit(announcedReply(f, "turn-1", "Done."))
 		}
 		got := rowsAfter(t, f.screen(), "website", 4)
-		want := []string{"  ⎿  1 agent type available", "  ⎿  2 skills available", "", "● Done."}
+		want := []string{"  ⎿ \u00a01 agent type available", "  ⎿ \u00a02 skills available", "", "● Done."}
 		if strings.Join(got, "\n") != strings.Join(want, "\n") {
 			t.Fatalf("%+v: rows under the prompt %q, want %q\n%s", c, got, want, f.screen())
 		}
@@ -294,7 +294,7 @@ func TestAnnouncedRowSurvivesResume(t *testing.T) {
 	if n := strings.Count(f.screen(), "skill available"); n != 1 {
 		t.Fatalf("%d rows\n%s", n, f.screen())
 	}
-	want := []string{"  ⎿  1 skill available", "", "● Ahoy, Queued Quentin!"}
+	want := []string{"  ⎿ \u00a01 skill available", "", "● Ahoy, Queued Quentin!"}
 	if got := rowsAfter(t, f.screen(), "Queued Quentin", 3); strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("rows %q\n%s", got, f.screen())
 	}
@@ -303,7 +303,7 @@ func TestAnnouncedRowSurvivesResume(t *testing.T) {
 		t.Fatalf("events.replay %v", args)
 	}
 	f.key("ctrl+o")
-	if got := rowsAfter(t, f.screen(), "Queued Quentin", 1); len(got) != 1 || got[0] != "  ⎿  1 skill available" {
+	if got := rowsAfter(t, f.screen(), "Queued Quentin", 1); len(got) != 1 || got[0] != "  ⎿ \u00a01 skill available" {
 		t.Fatalf("ctrl+o: %q\n%s", got, f.screen())
 	}
 }

@@ -112,7 +112,7 @@ func TestGroupShellWording(t *testing.T) {
 	f.toolStarted("T1", "c2", "Grep")
 	o = opts()
 	scr = screenText(m, f.s, 80, 12, o)
-	if !strings.Contains(scr, "Searching for hay") || !strings.Contains(scr, `  ⎿  "hay"`) {
+	if !strings.Contains(scr, "Searching for hay") || !strings.Contains(scr, `  ⎿  "hay"`) {
 		t.Fatalf("running group under 2 s:\n%s", scr)
 	}
 	o.Now = t0.Add(3 * time.Second)
@@ -181,7 +181,7 @@ func TestGroupMCPWording(t *testing.T) {
 	f.call("T1", "c2", "mcp__github__get_issue", map[string]any{"id": 7})
 	f.toolStarted("T1", "c2", "mcp__github__get_issue")
 	scr = screenText(m, f.s, 80, 12, opts())
-	if !strings.Contains(scr, "Calling github 2 times…") || !strings.Contains(scr, `  ⎿  "flaky test"`) {
+	if !strings.Contains(scr, "Calling github 2 times…") || !strings.Contains(scr, `  ⎿  "flaky test"`) {
 		t.Fatalf("running MCP group:\n%s", scr)
 	}
 }
@@ -241,7 +241,7 @@ func TestGroupMemoryWording(t *testing.T) {
 	f.call("T1", "c2", "memory", map[string]any{"command": "view", "path": "/memories/user/prefs.md"})
 	f.toolStarted("T1", "c2", "memory")
 	scr = screenText(m, f.s, 80, 12, opts())
-	if !strings.Contains(scr, "Reading 1 file, recalling 1 memory…") || !strings.Contains(scr, "  ⎿ \u00a0notes.txt") {
+	if !strings.Contains(scr, "Reading 1 file, recalling 1 memory…") || !strings.Contains(scr, "  ⎿  notes.txt") {
 		t.Fatalf("running memory group (the hint stays on the last file read):\n%s", scr)
 	}
 }

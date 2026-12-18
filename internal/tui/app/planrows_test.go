@@ -58,7 +58,7 @@ func TestPlanRowsRejected(t *testing.T) {
 	f.configChanged("plan")
 	planDecided(f, tenLinePlan, map[string]any{"approved": false, "feedback": "make it shorter"}, "ANSWERED", true)
 	s := f.screen()
-	want := `  ⎿  Rejected sxh's plan:
+	want := `  ⎿  Rejected sxh's plan:
      ╭─────────────────────────────────────────╮
      │ Plan: add a greeting                    │
      │                                         │
@@ -82,7 +82,7 @@ func TestPlanRowsRejected(t *testing.T) {
 	// The title row is dim and the box has the plan colour.
 	lines, _ := f.m.Render(f.m.w, f.m.h)
 	raw := strings.Join(lines, "\n")
-	if !strings.Contains(raw, f.m.th.Render(theme.Subtle, "  ⎿  Rejected sxh's plan:")) {
+	if !strings.Contains(raw, f.m.th.Render(theme.Subtle, "  ⎿ \u00a0Rejected sxh's plan:")) {
 		t.Fatalf("the title row is not dim:\n%q", raw)
 	}
 	if !strings.Contains(raw, f.m.th.Render(theme.ModePlan, "╭"+strings.Repeat("─", 41)+"╮")) {
@@ -97,7 +97,7 @@ func TestPlanRowsRejectedNoPlan(t *testing.T) {
 	withCaps(f, tui3Features...)
 	f.configChanged("plan")
 	planDecided(f, "", map[string]any{"approved": false}, "ANSWERED", true)
-	want := "  ⎿  Rejected sxh's plan:\n     ╭──────────────────╮\n     │ No plan found    │\n     ╰──────────────────╯"
+	want := "  ⎿ \u00a0Rejected sxh's plan:\n     ╭──────────────────╮\n     │ No plan found    │\n     ╰──────────────────╯"
 	if s := f.screen(); !strings.Contains(s, want) {
 		t.Fatalf("no-plan rows:\n%s", s)
 	}
@@ -111,7 +111,7 @@ func TestPlanRowsInterrupted(t *testing.T) {
 		withCaps(f, tui3Features...)
 		f.configChanged("plan")
 		planDecided(f, "Do the thing.", nil, st, true)
-		want := "  ⎿  Interrupted · no decision saved on sxh's plan:\n     ╭────────────────────────────────────────────╮\n     │ Do the thing.                              │\n     ╰────────────────────────────────────────────╯"
+		want := "  ⎿ \u00a0Interrupted · no decision saved on sxh's plan:\n     ╭────────────────────────────────────────────╮\n     │ Do the thing.                              │\n     ╰────────────────────────────────────────────╯"
 		if s := f.screen(); !strings.Contains(s, want) {
 			t.Fatalf("%s rows:\n%s", st, s)
 		}
@@ -140,14 +140,14 @@ func TestPlanRowsExitedAndApprovedColour(t *testing.T) {
 	g.m.o.Term.Home = "/home/dev"
 	planDecided(g, tenLinePlan, map[string]any{"approved": true, "next_mode": "default"}, "ANSWERED", false)
 	s = g.screen()
-	want := "● Approved sxh's plan\n  ⎿  Plan saved to: ~/.local/share/sxh/plans/ses-1.md · /plan to edit\n     Plan: add a greeting\n\n     1. Create hello.txt with one line.\n"
+	want := "● Approved sxh's plan\n  ⎿ \u00a0Plan saved to: ~/.local/share/sxh/plans/ses-1.md · /plan to edit\n     Plan: add a greeting\n\n     1. Create hello.txt with one line.\n"
 	if !strings.Contains(s, want) || !strings.Contains(s, "\n     The change is small and has no risk.\n") {
 		t.Fatalf("approved rows:\n%s", s)
 	}
 	lines, _ = g.m.Render(g.m.w, g.m.h)
 	raw := strings.Join(lines, "\n")
 	if !strings.Contains(raw, g.m.th.Render(theme.ModePlan, "●")+" Approved sxh's plan") ||
-		!strings.Contains(raw, g.m.th.Render(theme.Subtle, "  ⎿  Plan saved to: ~/.local/share/sxh/plans/ses-1.md · /plan to edit")) {
+		!strings.Contains(raw, g.m.th.Render(theme.Subtle, "  ⎿ \u00a0Plan saved to: ~/.local/share/sxh/plans/ses-1.md · /plan to edit")) {
 		t.Fatalf("approved colours:\n%q", raw)
 	}
 }
@@ -174,7 +174,7 @@ func TestPlanRowsSubmittedToLead(t *testing.T) {
 		"plan_submitted": map[string]any{"request_id": "plan_approval-1@mate@session-1", "plan_path": "/home/dev/.sxh/plans/fix-a.md"}})
 	f.emit(res)
 	s := f.screen()
-	want := "● Plan submitted for team lead approval\n  ⎿  Plan file: ~/.sxh/plans/fix-a.md\n     Waiting for team lead approval…\n"
+	want := "● Plan submitted for team lead approval\n  ⎿ \u00a0Plan file: ~/.sxh/plans/fix-a.md\n     Waiting for team lead approval…\n"
 	if !strings.Contains(s, want) || strings.Contains(s, "Request ID") || strings.Contains(s, "has been submitted") {
 		t.Fatalf("submitted rows:\n%s", s)
 	}
@@ -184,7 +184,7 @@ func TestPlanRowsSubmittedToLead(t *testing.T) {
 	lines, _ := f.m.Render(f.m.w, f.m.h)
 	raw := strings.Join(lines, "\n")
 	if !strings.Contains(raw, f.m.th.Render(theme.ModePlan, "●")+" Plan submitted for team lead approval") ||
-		!strings.Contains(raw, f.m.th.Render(theme.Subtle, "  ⎿  Plan file: ~/.sxh/plans/fix-a.md")) ||
+		!strings.Contains(raw, f.m.th.Render(theme.Subtle, "  ⎿ \u00a0Plan file: ~/.sxh/plans/fix-a.md")) ||
 		!strings.Contains(raw, f.m.th.Render(theme.Subtle, "     Waiting for team lead approval…")) {
 		t.Fatalf("submitted colours:\n%q", raw)
 	}

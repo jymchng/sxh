@@ -155,7 +155,7 @@ func TestGroupLiveWhileAwaitingApproval(t *testing.T) {
 	f.call("T1", "c1", "Bash", map[string]any{"command": "touch marker.txt", "description": "Create the marker file"})
 	f.permission("permission.requested", "a1", "T1", "Bash", "c1", "")
 	scr := screenText(m, f.s, 80, 12, opts())
-	if !strings.Contains(scr, "● Creating the marker file\n  ⎿ \u00a0$ touch marker.txt") {
+	if !strings.Contains(scr, "● Creating the marker file\n  ⎿  $ touch marker.txt") {
 		t.Fatalf("live group while the prompt is open:\n%s", scr)
 	}
 	if strings.Contains(scr, "Waiting for approval") || strings.Contains(scr, "Bash(") {

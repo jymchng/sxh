@@ -1175,6 +1175,15 @@ const ResultIndent = 5
 // run build").
 const ConnectorGap = "\u00a0"
 
+// Gap is ConnectorGap for glyph set g (a plain space with ASCII
+// glyphs): what follows "⎿ " on a result row drawn outside this package.
+func Gap(g *term.GlyphSet) string {
+	if g != nil && g.ASCII {
+		return " "
+	}
+	return ConnectorGap
+}
+
 // connector is the "  ⎿ \u00a0" prefix of a result row.
 func connector(c RenderCtx) sline { return connectorWith(c, ConnectorGap) }
 

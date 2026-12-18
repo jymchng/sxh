@@ -332,7 +332,7 @@ func TestExportRecordedAsLocalCommand(t *testing.T) {
 		t.Fatalf("params %+v", p)
 	}
 	// Shown at once, before the item lands.
-	f.mustContain("❯ /export notes", "⎿  Conversation exported to")
+	f.mustContain("❯ /export notes", "⎿ \u00a0Conversation exported to")
 	if f.toastText() != "" {
 		t.Fatalf("toast %q", f.toastText())
 	}
@@ -371,5 +371,5 @@ func TestLocalCommandStderrRender(t *testing.T) {
 	ev := f.ev("message.created", map[string]any{"item_id": "itm-lc2", "turn_id": "", "type": ItemLocalCommand})
 	ev.Item = item("itm-lc2", "", ItemLocalCommand, 5, map[string]any{"command": "export", "args": "x", "stderr": "Couldn't export conversation: boom"})
 	f.emit(ev)
-	f.mustContain("❯ /export x", "⎿  Couldn't export conversation: boom")
+	f.mustContain("❯ /export x", "⎿ \u00a0Couldn't export conversation: boom")
 }

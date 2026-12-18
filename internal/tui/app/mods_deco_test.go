@@ -41,7 +41,7 @@ func TestModsPromptFillDecorations(t *testing.T) {
 			map[string]any{"start": 16, "end": 19, "color": "#ff00ff"},
 		}}})
 	row, x := promptRow(f)
-	if got := ansi.Strip(row); got != "❯ hello  VTbig world end" {
+	if got := ansi.Strip(row); got != "❯\u00a0hello  VTbig world end" {
 		t.Fatalf("row = %q", got)
 	}
 	if x != 5 || f.m.comp.Cursor() != 3 {
@@ -88,7 +88,7 @@ func TestModsPromptPaint(t *testing.T) {
 		t.Fatalf("paint reply = %s", r)
 	}
 	row, x := promptRow(f)
-	if got := ansi.Strip(row); got != "❯ abc def <v>ghi" || x != 16 {
+	if got := ansi.Strip(row); got != "❯\u00a0abc def <v>ghi" || x != 16 {
 		t.Fatalf("row = %q x=%d (capture: x=16)", got, x)
 	}
 	if !strings.Contains(row, "abc") || row == ansi.Strip(row) {
@@ -108,7 +108,7 @@ func TestModsPromptDecorationOffsets(t *testing.T) {
 	f.m.comp.SetValue("😀 a")
 	modsEvent(f, "mods.client_call", map[string]any{"session_id": "ses-1", "call_id": "c1", "plugin": "one", "kind": "prompt.fill",
 		"args": map[string]any{"text": " next", "mode": "append", "decorations": []any{map[string]any{"start": 1, "end": 5, "virtualText": "|"}}}})
-	if got := ansi.Strip(func() string { l, _, _ := f.m.comp.View(98, 5); return l[0] }()); got != "❯ 😀 a |next" {
+	if got := ansi.Strip(func() string { l, _, _ := f.m.comp.View(98, 5); return l[0] }()); got != "❯\u00a0😀 a |next" {
 		t.Fatalf("append row = %q", got)
 	}
 	if r := lastReplyJSON(t, f); !strings.Contains(r, `"cursor":9`) {

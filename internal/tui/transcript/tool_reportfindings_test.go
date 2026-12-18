@@ -60,8 +60,8 @@ func TestReportFindingsCardMatchesClaudeCode(t *testing.T) {
 					got = append(got, l)
 				}
 			}
-			// Claude Code's connector is "⎿ " and a no-break space.
-			w := strings.ReplaceAll(string(want), "\u00a0", " ")
+			// Claude Code's connector is "⎿ " and a no-break space, as sxh's.
+			w := string(want)
 			if g := strings.Join(got, "\n") + "\n"; g != w {
 				t.Errorf("card differs from Claude Code's:\n--- got\n%s--- want\n%s", g, w)
 			}

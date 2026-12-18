@@ -40,7 +40,7 @@ func TestToolApprovalForms341(t *testing.T) {
 			t.Errorf("%s waiting:\n%s", c.name, scr)
 		}
 	}
-	if scr := waiting("Read", map[string]any{"file_path": "/etc/hostname"}); !strings.Contains(scr, "Reading /etc/hostname\n  ⎿ \u00a0/etc/hostname") {
+	if scr := waiting("Read", map[string]any{"file_path": "/etc/hostname"}); !strings.Contains(scr, "Reading /etc/hostname\n  ⎿  /etc/hostname") {
 		t.Errorf("Read waiting:\n%s", scr)
 	}
 

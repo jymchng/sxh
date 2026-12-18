@@ -108,8 +108,15 @@ func TestHeaderLines(t *testing.T) {
 	}
 	c.O.Glyphs = term.ASCIIGlyphs
 	got = strip(renderHeader(testHeader, c))
-	if len(got) != 4 || got[0] != "" || got[1] != "sxh  sxh v0.1.0 - sxh-daemon v0.1.0" || got[3] != "     ~/src/calc" {
+	if len(got) != 4 || got[0] != "" || got[1] != "sxh  sxh v0.1.0" || got[3] != "     ~/src/calc" {
 		t.Errorf("ASCII logo is one row: %q", got)
+	}
+	// Claude Code names one version; the daemon's shows only when it is
+	// not the client's.
+	older := testHeader
+	older.DaemonVersion = "v0.0.9"
+	if got = strip(renderHeader(older, c)); got[1] != "sxh  sxh v0.1.0 - sxh-daemon v0.0.9" {
+		t.Errorf("another daemon version: %q", got)
 	}
 	c = RenderCtx{W: 30, O: opts().withDefaults()}
 	got = strip(renderHeader(Header{Cwd: "~/very/long/path/to/the/project"}, c))
@@ -121,7 +128,7 @@ func TestHeaderLines(t *testing.T) {
 	// header.
 	c = RenderCtx{W: 42, O: opts().withDefaults()}
 	got = strip(renderHeader(Header{Version: "v0.1.0", DaemonVersion: "v0.1.0", Model: "Opus 5.5", Provider: "API Usage Billing", Cwd: "/home/u/.cache/slashal/runs/m3/ws"}, c))
-	if strings.Join(got, "|") != "|                 sxh v0.1.0|▄▀▀▀ ▀▄ ▄▀ █     sxh-daemon v0.1.0| ▀▀▄   █   █▀▀▄  Opus 5.5|▀▀▀  ▄▀ ▀▄ ▀  ▀  API Usage Billing|                 /…/runs/m3/ws" {
+	if strings.Join(got, "|") != "|                 sxh v0.1.0|▄▀▀▀ ▀▄ ▄▀ █     Opus 5.5| ▀▀▄   █   █▀▀▄  API Usage Billing|▀▀▀  ▄▀ ▀▄ ▀  ▀  /…/runs/m3/ws" {
 		t.Errorf("42 columns: %q", got)
 	}
 	if got := renderHeader(Header{Version: "v0.1.0"}, RenderCtx{W: 13, O: opts().withDefaults()}); got != nil {

@@ -48,18 +48,18 @@ func TestBashEditDiffRows(t *testing.T) {
 	o.Now = f.at
 	scr := screenText(m, f.s, 100, 30, o)
 	want := `● Bash(printf x > tracked.txt && echo new > created.txt && rm gone.txt && echo done)
-  ⎿  done
-  ⎿  Created created.txt +1
+  ⎿  done
+  ⎿  Created created.txt +1
       1 +new
-  ⎿  Deleted gone.txt -1
+  ⎿  Deleted gone.txt -1
       1 -bye
-  ⎿  Updated tracked.txt +1 -1
+  ⎿  Updated tracked.txt +1 -1
       1  line one
       2 -line two
       2 +line 2 changed
       3  line three
       4  line four
-  ⎿  (files that changed while this command ran, by the command or by another process; a
+  ⎿  (files that changed while this command ran, by the command or by another process; a
      convenience view, not a review or audit of the command)`
 	if !strings.Contains(trimRows(scr), want) {
 		t.Fatalf("file-change view:\n%s\nwant:\n%s", scr, want)

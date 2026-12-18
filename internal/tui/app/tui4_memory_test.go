@@ -385,7 +385,7 @@ func TestRememberSavesToTheProjectByDefault(t *testing.T) {
 	if f.topID() != "notice" {
 		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
 	}
-	f.mustContain("⎿  Saved memory: MEMORY.md (project)", "- 2026-12-02: prefer tabs --user is not a flag here")
+	f.mustContain("⎿ \u00a0Saved memory: MEMORY.md (project)", "- 2026-12-02: prefer tabs --user is not a flag here")
 }
 
 // MEM-14: a leading type word is sent as type; a type word alone is the

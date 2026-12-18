@@ -108,7 +108,9 @@ func resultData(it *state.Item) map[string]any {
 
 func connector(c transcript.RenderCtx) string {
 	g := c.O.Glyphs.Gutter
-	return "  " + c.O.Theme.Render(theme.Subtle, g) + strings.Repeat(" ", max(transcript.ResultIndent-2-term.Width(g), 1))
+	// "⎿ " and a no-break space, as Claude Code 2.1.351's result rows
+	// ("⎿ \u00a0Backgrounded agent …"; transcript.ConnectorGap).
+	return "  " + c.O.Theme.Render(theme.Subtle, g) + strings.Repeat(" ", max(transcript.ResultIndent-3-term.Width(g), 0)) + transcript.Gap(c.O.Glyphs)
 }
 
 // elbowRows renders text under the row above as `  ⎿  <text>`, wrapped

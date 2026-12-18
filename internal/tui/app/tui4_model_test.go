@@ -314,7 +314,7 @@ func TestUltrathinkRainbowInComposer(t *testing.T) {
 	composerLine := func(f *fixture) string {
 		lines, _ := f.m.Render(f.m.w, f.m.h)
 		for _, l := range lines {
-			if strings.Contains(ansi.Strip(l), "❯ please ultrathink") {
+			if strings.Contains(ansi.Strip(l), "❯\u00a0please ultrathink") {
 				return l
 			}
 		}

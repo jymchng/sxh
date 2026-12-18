@@ -100,7 +100,7 @@ func todoRows(th *theme.Theme, g *term.GlyphSet, todos []state.Todo, w int) []st
 	for i, t := range todos {
 		lead := "     "
 		if i == 0 {
-			lead = "  " + th.Render(theme.Subtle, g.Gutter) + "  "
+			lead = "  " + th.Render(theme.Subtle, g.Gutter) + " " + transcript.Gap(g)
 		}
 		out = append(out, lead+dialogs.TodoItemLine(th, g, t, w-5))
 	}
@@ -197,7 +197,7 @@ func init() {
 			_, _, args := call.ToolCall()
 			todos := todoArgs(args)
 			if len(todos) == 0 {
-				return []string{"  " + c.O.Theme.Render(theme.Subtle, c.O.Glyphs.Gutter) + "  " + c.O.Theme.Render(theme.Subtle, "(empty list)")}
+				return []string{"  " + c.O.Theme.Render(theme.Subtle, c.O.Glyphs.Gutter) + " " + transcript.Gap(c.O.Glyphs) + c.O.Theme.Render(theme.Subtle, "(empty list)")}
 			}
 			return todoRows(c.O.Theme, c.O.Glyphs, todos, c.W)
 		},
@@ -212,7 +212,7 @@ func init() {
 		th, g := c.O.Theme, c.O.Glyphs
 		out := []string{th.Render(theme.Success, g.Bullet) + " " + th.Render(theme.TextStrong, "Update Todos")}
 		if len(todos) == 0 {
-			return append(out, "  "+th.Render(theme.Subtle, g.Gutter+"  (empty list)"))
+			return append(out, "  "+th.Render(theme.Subtle, g.Gutter+" "+transcript.Gap(g)+"(empty list)"))
 		}
 		return append(out, todoRows(th, g, todos, c.W)...)
 	})

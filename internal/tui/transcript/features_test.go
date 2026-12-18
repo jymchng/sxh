@@ -56,7 +56,7 @@ func TestGroupRunningShowsLatest(t *testing.T) {
 	f.call("T1", "c2", "Read", map[string]any{"path": "README.md"})
 	o := opts()
 	scr := screenText(m, f.s, 80, 12, o)
-	if !strings.Contains(scr, "● Reading 2 files…") || !strings.Contains(scr, "  ⎿ \u00a0README.md") {
+	if !strings.Contains(scr, "● Reading 2 files…") || !strings.Contains(scr, "  ⎿  README.md") {
 		t.Fatalf("running group (tui/08):\n%s", scr)
 	}
 	if !m.Animating(f.s, o) {
@@ -469,7 +469,7 @@ func TestRunningTailAndTimeout(t *testing.T) {
 	o := opts()
 	// Collapsed, a running command is a group naming it (REND-24).
 	scr := screenText(m, f.s, 80, 10, o)
-	if !strings.Contains(scr, "Running sleep 20 · 9s") || !strings.Contains(scr, "  ⎿ \u00a0$ sleep 20 (9s)") {
+	if !strings.Contains(scr, "Running sleep 20 · 9s") || !strings.Contains(scr, "  ⎿  $ sleep 20 (9s)") {
 		t.Fatalf("running group:\n%s", scr)
 	}
 	o.Detailed = true
@@ -487,7 +487,7 @@ func TestRunningTailAndTimeout(t *testing.T) {
 		}
 	}
 	o.Detailed = false
-	if scr = screenText(m, f.s, 80, 12, o); !strings.Contains(scr, "  ⎿ \u00a0$ sleep 20 (9s · 6 lines)") || strings.Contains(scr, "tick") {
+	if scr = screenText(m, f.s, 80, 12, o); !strings.Contains(scr, "  ⎿  $ sleep 20 (9s · 6 lines)") || strings.Contains(scr, "tick") {
 		t.Fatalf("collapsed, the tail is a line count:\n%s", scr)
 	}
 	f.result("T1", "c1", "done", false)
