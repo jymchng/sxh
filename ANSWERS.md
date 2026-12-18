@@ -3,6 +3,12 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-18 — The SDK control protocol for -p
+
+**Owner (asked):** build Claude Code's SDK control protocol for `-p` → "Build it".
+
+**Answer:** The signed-in probe (2 of the 10 allowed runs) showed the 30 stream-json capabilities are the same signed in or not: each names a behaviour of Claude Code's SDK control protocol, which sxh does not answer yet. An agent will build it for `sxh -p` as Claude Code 2.1.351 does, after the races branch is merged (it touches the same files); the list fills in as each part lands. Also from the probe: with `served_by_anthropic`, sxh now keeps `original_cwd` and `additional_directories`; the plugin list is explained by observation (sxh leaves out telemetry, privacy, feature-flag and chart plugins it does not have).
+
 ## 2026-12-18 — Logo and the auto-mode notice's word
 
 **Owner (asked):** welcome logo → "Keep sxh's logo"; auto-mode notice → "Keep \"sxh\"".
