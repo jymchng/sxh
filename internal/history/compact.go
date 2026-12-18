@@ -497,12 +497,11 @@ func (m *Module) shapeFork(ctx context.Context, sessionID, provider string, r *p
 	}
 }
 
-// estimateAfter estimates the next request once c is stored.
+// estimateAfter estimates the conversation once c is stored: Claude
+// Code 2.1.351's postTokens (captured), the messages after the
+// compaction (the summary and what is announced again after it),
+// without the system prompt and the tools.
 func (m *Module) estimateAfter(ctx context.Context, sessionID string, c Compaction) int64 {
-	p, err := m.svc.PreviewRequest(ctx, sessionID)
-	if err != nil {
-		return 0
-	}
 	visible, err := m.hist.VisibleTx(ctx, m.svc.DB().SQL(), sessionID)
 	if err != nil {
 		return 0
@@ -517,7 +516,34 @@ func (m *Module) estimateAfter(ctx context.Context, sessionID string, c Compacti
 	}
 	fakeItem.Seq = last + 1
 	view := View(append(visible, *fakeItem))
-	return EstimateText(p.System) + EstimateTools(p.Tools) + EstimateMessages(m.svc.HistoryMessages(view))
+	kept := map[int64]bool{}
+	for _, it := range view {
+		kept[it.Seq] = true
+	}
+	// The notices the compaction drops are announced again with the
+	// next request (sxh builds them then; Claude Code 2.1.351 stores its
+	// attachments right after the summary and counts them: the deferred
+	// tools, agent and skill listings, the environment and the model;
+	// the date comes with the next prompt).
+	notices := map[string]int64{}
+	for _, it := range visible {
+		if it.Type != conversation.APISystem || kept[it.Seq] {
+			continue
+		}
+		var n struct {
+			Kind string `json:"kind"`
+			Text string `json:"text"`
+		}
+		if json.Unmarshal(it.Content, &n) != nil || n.Text == "" || n.Kind == "date" {
+			continue
+		}
+		notices[n.Kind] = EstimateText(n.Text) // the latest of each kind
+	}
+	total := EstimateMessages(m.svc.HistoryMessages(view))
+	for _, n := range notices {
+		total += n
+	}
+	return total
 }
 
 // contextSize returns the best figure for the session's current context:

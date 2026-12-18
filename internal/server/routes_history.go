@@ -20,7 +20,7 @@ func init() {
 	RegisterFeatures(
 		"compaction", "auto_compaction", "context_accounting", "session_auto_compact_ratio",
 		"auto_compact_window", "precomputed_compaction", "idle_compaction", "total_tokens_reminder",
-		"reactive_compaction", "context_level", "context_categories", "post_compact_files",
+		"reactive_compaction", "context_level", "context_categories", "context_count_tokens", "post_compact_files",
 		"session_fork", "session_fork_briefing", "fork_subagents", "context_auto_window", "context_load_raise", "session_rewind", "rewind_to_item", "fork_at_item", "file_snapshots", "session_changes", "session_export",
 		"side_query",
 		"side_query_purpose",
@@ -73,7 +73,15 @@ func historyRoutes(s *Server) []RouteSpec {
 			if e != nil {
 				return nil, e
 			}
-			rep, err := m.Context(ctx, p.SessionID)
+			var opt struct {
+				Count bool `json:"count"`
+			}
+			_ = json.Unmarshal(params, &opt)
+			context := m.Context
+			if opt.Count {
+				context = m.ContextCounted // feature context_count_tokens
+			}
+			rep, err := context(ctx, p.SessionID)
 			if err != nil {
 				return nil, historyErr(err)
 			}

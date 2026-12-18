@@ -50,3 +50,29 @@ func (w *WithFallback) CountTokens(ctx context.Context, model, text string) (int
 	}
 	return tc.CountTokens(ctx, model, text)
 }
+
+// RequestTokenCounter is a provider that counts a text with tools
+// declared (Anthropic's count_tokens with a tools list): Claude Code's
+// /context counts each part of the context so (2.1.351).
+type RequestTokenCounter interface {
+	CountRequestTokens(ctx context.Context, model, text string, tools []ToolDef) (int, error)
+}
+
+// CountRequestTokens implements RequestTokenCounter with the provider
+// that answers the turn's requests now (see CountTokens).
+func (w *WithFallback) CountRequestTokens(ctx context.Context, model, text string, tools []ToolDef) (int, error) {
+	p := w.Primary
+	if w.State != nil && w.State.Active() {
+		p = w.Fallback
+		if w.Rewrite != nil {
+			req := Request{Model: model}
+			w.Rewrite(&req)
+			model = req.Model
+		}
+	}
+	tc, ok := p.(RequestTokenCounter)
+	if !ok {
+		return 0, ErrNoTokenCount
+	}
+	return tc.CountRequestTokens(ctx, model, text, tools)
+}

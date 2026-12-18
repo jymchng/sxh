@@ -122,6 +122,12 @@ func (m *AgentsModule) TeamsOn(ctx context.Context, sess *session.Session) bool 
 	if root.Config[ConfigEntrypoint] == EntrypointHeadless {
 		return false
 	}
+	return m.teamsAsked(ctx, root)
+}
+
+// teamsAsked reports whether agent teams are turned on for the session
+// tree of root, print mode included (where TeamsOn is false).
+func (m *AgentsModule) teamsAsked(ctx context.Context, root *session.Session) bool {
 	switch root.Config[ConfigAgentTeams] {
 	case "true":
 		return true
@@ -784,7 +790,24 @@ func (m *AgentsModule) callPending(ctx context.Context, tr *turn.Turn) bool {
 // protocol objects and names teammates.
 func (m *AgentsModule) teamToolDefs(ctx context.Context, info agent.TurnInfo, defs []tools.Definition) []tools.Definition {
 	sess, err := m.s.SessionGet(ctx, info.SessionID)
-	if err != nil || !m.TeamsOn(ctx, sess) {
+	if err != nil {
+		return defs
+	}
+	if !m.TeamsOn(ctx, sess) {
+		// Print mode with agent teams turned on: Claude Code 2.1.351's
+		// Agent tool still takes name, team_name and mode (the name
+		// names a background agent; parity harness teams.stream-json).
+		if root := m.s.rootSession(ctx, sess); root.Config[ConfigEntrypoint] == EntrypointHeadless && m.teamsAsked(ctx, root) {
+			out := make([]tools.Definition, len(defs))
+			for i, d := range defs {
+				if d.Name == builtin.TaskToolName {
+					d.InputSchema = insertBefore(d.InputSchema, `"isolation":`,
+						`"name":`+teams.SchemaName+`,"team_name":`+teams.SchemaTeamName+`,"mode":`+teams.SchemaMode+`,`)
+				}
+				out[i] = d
+			}
+			return out
+		}
 		return defs
 	}
 	teammate := sess.Config[ConfigTeammate] != ""

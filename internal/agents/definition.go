@@ -219,6 +219,14 @@ type Builtins struct {
 	WebFetchCacheMinutes int
 }
 
+// GuideWithoutSearchTools is claude-code-guide as listed to a session
+// without Glob and Grep: Claude Code 2.1.351 gives it Bash instead (the
+// spawned agent gets the same: application.builtinAgent).
+func GuideWithoutSearchTools(d Definition) Definition {
+	d.Tools = []string{"Bash", "Read", "WebFetch", "WebSearch"}
+	return d
+}
+
 // BuiltinFor returns the built-in agents the switches leave.
 func BuiltinFor(b Builtins) []Definition {
 	if b.None {

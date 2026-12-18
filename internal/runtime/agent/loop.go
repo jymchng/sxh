@@ -622,12 +622,17 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		endsTurn := false // a call ended the run (DataEndsTurn)
 		// Calls that stand next to each other and are all
 		// ConcurrencySafe run at the same time; their results are
-		// recorded in the order of the response.
+		// recorded in the order they finish, as Claude Code 2.1.351 does
+		// (parity harness parallel.stream-json: the stream's tool_result
+		// messages and the next request's tool_result blocks come in
+		// completion order; the calls stay in the response's order).
 		type toolOutcome struct {
 			out tools.Result
 			err error
 		}
+		uses = append([]providers.ToolUseBlock(nil), uses...) // reordered below
 		started := map[int]chan toolOutcome{}
+		finished := map[int]chan chan toolOutcome{} // a run's calls as they finish
 		startRun := func(from int) {
 			to := from
 			for to < len(uses) && allowed[uses[to].Name].ConcurrencySafe {
@@ -636,13 +641,31 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			if to-from < 2 {
 				return
 			}
+			done := make(chan chan toolOutcome, to-from)
 			for k := from; k < to; k++ {
 				ch := make(chan toolOutcome, 1)
 				started[k] = ch
+				finished[k] = done
 				go func(use providers.ToolUseBlock) {
 					out, err := l.runTool(toolCtx, hooks, info, use, allowed)
 					ch <- toolOutcome{out, err}
+					done <- ch
 				}(uses[k])
+			}
+		}
+		// nextFinished puts the run's next call to finish at position i.
+		nextFinished := func(i int) {
+			done := finished[i]
+			if done == nil {
+				return
+			}
+			ch := <-done
+			for j := i; j < len(uses); j++ {
+				if started[j] == ch {
+					uses[i], uses[j] = uses[j], uses[i]
+					started[i], started[j] = started[j], started[i]
+					return
+				}
 			}
 		}
 		paused := false // an AskUserQuestion of this response was answered
@@ -683,6 +706,11 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 				rejected = true
 				continue
 			}
+			if _, running := started[i]; !running {
+				startRun(i)
+			}
+			nextFinished(i)
+			use = uses[i]
 			_ = l.store.Checkpoint(ctx, tr.SessionID, tr.TurnID, string(agent.StageTools), map[string]any{
 				"iteration": iteration, "pending_call": use.CallID, "tool": use.Name,
 			})
@@ -690,9 +718,6 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 				"phase": agent.PhaseToolCall, "tool": use.Name, "call_id": use.CallID, "turn_id": tr.TurnID,
 				"summary": ToolUseSummary(use.Name, use.Input),
 			}))
-			if _, running := started[i]; !running {
-				startRun(i)
-			}
 			var out tools.Result
 			var err error
 			if ch, running := started[i]; running {
@@ -1104,6 +1129,11 @@ func toolResultItem(tr TurnRequest, callID, output string, res tools.Result, art
 	if len(res.Parts) > 0 {
 		content["parts"] = res.Parts
 	}
+	if by, _ := res.Data[tools.DataAllowedBy].(string); by != "" {
+		// Why the policy let the call run without a rule (feature
+		// tool_allowed_by): "read_only" for a read-only command.
+		content[tools.DataAllowedBy] = by
+	}
 	if am, ok := res.Data[tools.DataAutoMode]; ok && am != nil {
 		// The auto mode classifier decided this call: {decision, reason?}
 		// (docs/protocol/permissions.md, Auto mode).
@@ -1415,6 +1445,9 @@ type assembly struct {
 	system string
 	parts  []SystemPart
 	blocks []providers.SystemBlock
+	// sections are the system prompt's pieces /context counts one by
+	// one (countSections).
+	sections []string
 	// dynamic are the text blocks put at the start of the first user
 	// message: the user context (Hooks.UserContext), then the text moved
 	// out of the system prompt (ModelSettings.ExcludeDynamic).
@@ -1475,6 +1508,7 @@ func (l *Loop) assemble(ctx context.Context, info TurnInfo, settings ModelSettin
 		}
 	}
 	asm.system, asm.parts, asm.blocks = systemPrompt(spec, sections)
+	asm.sections = countSections(spec, sections)
 	return asm, nil
 }
 
@@ -1491,6 +1525,10 @@ type Preview struct {
 	// ("system" plus the Section kinds). Their texts add up to System.
 	System      string
 	SystemParts []SystemPart
+	// SystemSections are the pieces of the system prompt Claude Code's
+	// /context counts one by one (the static part and each section;
+	// nil for a bare, replaced or subagent prompt).
+	SystemSections []string
 	// SystemBlocks and Cache are the system blocks and the prompt cache
 	// use of the conversation's requests: a request that forks the
 	// conversation (compaction, a side question) sends them to share its
@@ -1527,7 +1565,7 @@ func (l *Loop) Preview(ctx context.Context, tr TurnRequest) (*Preview, error) {
 	msgs, _ := l.cfg.Messages.Map(history, l.cfg.Hooks.mappers())
 	return &Preview{
 		ProviderName: settings.ProviderName, Provider: settings.Provider, Model: settings.Model, Effort: settings.Effort,
-		System: asm.system, SystemParts: asm.parts, Tools: toProviderDefs(asm.defs),
+		System: asm.system, SystemParts: asm.parts, SystemSections: asm.sections, Tools: toProviderDefs(asm.defs),
 		SystemBlocks: asm.blocks, Cache: settings.Cache,
 		Messages: withDynamic(msgs, asm.dynamic), Items: history,
 	}, nil
@@ -1763,6 +1801,21 @@ func (l *Loop) callProvider(ctx context.Context, cs *CallState, itemID string) (
 					}
 					hold.publish(func() { l.store.Ephemeral(ctx, cs.SessionID, event.ToolStarted, started) })
 					toolIdx++
+				case providers.EventMessageStart:
+					// message.started (feature message_started): the
+					// response's id and first usage, which Claude Code's
+					// stream-json message_start carries.
+					started := map[string]any{
+						"turn_id": cs.TurnID, "iteration": cs.Iteration, "item_id": itemID, "attempt": attempt + 1,
+					}
+					if ev.Message != nil && ev.Message.ID != "" {
+						started["message_id"] = ev.Message.ID
+					}
+					if u := ev.Usage; u != nil {
+						started["usage"] = map[string]int64{"input_tokens": u.InputTokens, "output_tokens": u.OutputTokens,
+							"cache_read_input_tokens": u.CacheReadTokens, "cache_creation_input_tokens": u.CacheWriteTokens}
+					}
+					hold.publish(func() { l.store.Ephemeral(ctx, cs.SessionID, event.MessageStarted, started) })
 				case providers.EventMessageComplete:
 					if ev.Message != nil {
 						res.Message = *ev.Message
@@ -2109,6 +2162,13 @@ func apiIDs(content map[string]any, msg providers.Message) map[string]any {
 	}
 	if msg.RequestID != "" {
 		content["request_id"] = msg.RequestID
+	}
+	// The usage of the response's first event ("start_usage", feature
+	// item_start_usage): Claude Code writes each assistant message with
+	// it as streamed (output_tokens 1 on the Messages API).
+	if u := msg.StartUsage; u != nil {
+		content["start_usage"] = map[string]int64{"input_tokens": u.InputTokens, "output_tokens": u.OutputTokens,
+			"cache_read_input_tokens": u.CacheReadTokens, "cache_creation_input_tokens": u.CacheWriteTokens}
 	}
 	return content
 }

@@ -13,6 +13,9 @@ Capability strings (`runtime.capabilities.features`):
 | `artifacts_read` | `artifact.get` |
 | `edit_hunks` | ephemeral `tool.preview`; `edit` in `Edit` results (§2, "Edit hunks") |
 | `usage_estimates` | ephemeral `usage.estimated` while a response streams |
+| `tool_allowed_by` | a tool result's `allowed_by`: why the policy let the call run without a rule |
+| `message_started` | ephemeral `message.started` when a response starts streaming |
+| `item_start_usage` | an assistant item's `start_usage`: the usage its response's first event reported |
 | `provider_retry_events` | ephemeral `provider.retrying` before each retry of a model call |
 | `turn_error_messages` | a turn a provider failure ended carries Claude Code's text of it: `error_message` in `turn.failed` and `Turn`, `error_*` metadata (§5.1) |
 | `queue_mid_turn` | queued user prompts are delivered to the running turn at its next tool-round boundary (`turn.queued_delivered`); `turn.submit {delivery}` |
@@ -302,6 +305,7 @@ callers that steer with text that is not queued).
 
 | `tool.preview` | `{turn_id, call_id, tool, preview}` — what the call would do, sent **before** its permission check so a prompt can show it. `Edit`: `preview = {edit}` ("Edit hunks" below), computed from the file as it is then; absent when `old_string` does not occur |
 | `usage.estimated` | `{turn_id, iteration, item_id, attempt, output_tokens, approximate: true}` — the output of the model call that is streaming now, estimated as streamed characters ÷ 4 (text and reasoning deltas; tool-call input is added when the response completes). At most one every 250 ms per call, and only when the figure changed. `usage.recorded` for the same call replaces it: a client shows the turn's recorded output tokens plus the estimate of the call in flight, and drops the estimate when `usage.recorded` arrives or a later `attempt`/`iteration` starts |
+| `message.started` | `{turn_id, iteration, item_id, attempt, message_id?, usage?: {input_tokens, output_tokens, cache_read_input_tokens, cache_creation_input_tokens}}` — a model response's first event (Anthropic `message_start`): the provider's message id and the usage it reported then (output tokens so far, usually 1). Sent before the response's first `message.delta`. `sxh -p --include-partial-messages` writes them as Claude Code's `message_start` (`message.id`, `message.usage`), `api_message_id` and the result's `begun_message_ids` |
 | `provider.retrying` | `{turn_id, iteration, attempt, max_attempts, delay_ms, kind, error}` — a model call failed with a retryable error (`kind`: `rate_limit`, `overloaded`, `timeout`, `server`, `network`, …) and attempt `attempt` of `max_attempts` starts after `delay_ms`. Not sent for the first attempt. The turn's own failure, when the retries run out, is the durable `turn.failed` |
 | `turn.send_now` | progress of `turn.send_now` (§1, "Send now") |
 
@@ -372,6 +376,12 @@ it blocked, or `{"decision": "unavailable"}` on the error result of a
 call that did not run because the classifier gave no usable answer
 ([permissions.md](permissions.md#auto-mode)). A call a rule, a mode's
 fast path or a person decided has no `auto_mode`.
+
+With the feature `tool_allowed_by`, the result of a call the policy let
+run without a rule says why: `allowed_by: "read_only"` for a read-only
+shell command (outside auto mode). `sxh -p --output-format stream-json`
+writes such a call's `permission_decision.reason_type` as Claude Code's
+`subcommandResults`.
 
 A `usage.recorded` event with `purpose: "auto_mode"` (and `iteration: 0`)
 is a request of the auto mode classifier, not of the turn's model: its
@@ -516,7 +526,7 @@ the same connection.
 A turn that ends `FAILED` carries a classification (feature
 `turn_error_codes`, HUB-07):
 
-- `turn.failed {turn_id, session_id, status, error, error_code, retryable, error_message?, error_class?, error_api?, error_status?, error_type?}` (§5.1);
+- `turn.failed {turn_id, session_id, status, error, error_code, retryable, error_message?, error_class?, error_api?, error_status?, error_type?, error_request_id?}` (§5.1);
 - `Turn` (`turn.get`, `turn.list`, snapshots): `error_code` and
   `retryable` (also kept in `metadata` as `error_code` /
   `error_retryable`);
@@ -551,7 +561,7 @@ shows for it (feature `turn_error_messages`): its API error message, as
 Claude Code 2.1.339 words it for every provider
 (`providers.DescribeAPIError`).
 
-- `turn.failed {…, error_message, error_class?, error_api?, error_status?, error_type?}` (the last four as in the turn's metadata; `error_class` with feature `turn_error_class`);
+- `turn.failed {…, error_message, error_class?, error_api?, error_status?, error_type?, error_request_id?}` (the last five as in the turn's metadata; `error_class` with feature `turn_error_class`; `error_request_id`, the failed response's request id, with feature `turn_error_request_id`: `sxh -p` writes it as the API error message's `request_id`, as Claude Code 2.1.351 does);
 - `Turn` (`turn.get`, `turn.list`, snapshots): `error_message`;
 - `metadata` of the turn: `error_message`, `error_class` (Claude Code's
   `error`: `rate_limit`, `server_error`, `invalid_request`,

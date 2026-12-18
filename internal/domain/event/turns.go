@@ -53,6 +53,12 @@ const (
 	// streaming now (streamed characters / 4). Payload: {turn_id,
 	// iteration, item_id, attempt, output_tokens, approximate: true}.
 	UsageEstimated = "usage.estimated"
+	// MessageStarted reports a model response's first event (Anthropic
+	// message_start): its message id and the usage it reported. Payload:
+	// {turn_id, iteration, item_id, attempt, message_id?, usage?:
+	// {input_tokens, output_tokens, cache_read_input_tokens,
+	// cache_creation_input_tokens}} (feature message_started).
+	MessageStarted = "message.started"
 	// ProviderRetrying reports that a model call failed with a retryable
 	// error and will be tried again. Payload: {turn_id, iteration,
 	// attempt, max_attempts, delay_ms, kind, error, status?}.
@@ -76,5 +82,5 @@ const (
 )
 
 func init() {
-	RegisterEphemeral(ToolStarted, ToolPreview, UsageEstimated, ProviderRetrying, SessionCompacting, SideQueryDelta, SideQueryRetrying, TurnSendNow)
+	RegisterEphemeral(ToolStarted, ToolPreview, UsageEstimated, MessageStarted, ProviderRetrying, SessionCompacting, SideQueryDelta, SideQueryRetrying, TurnSendNow)
 }

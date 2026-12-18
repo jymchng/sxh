@@ -114,6 +114,7 @@ func reduceTurnFinished(s *Session, e Event) Change {
 		ErrorAPI     string `json:"error_api"`
 		ErrorStatus  string `json:"error_status"`
 		ErrorType    string `json:"error_type"`
+		RequestID    string `json:"error_request_id"`
 	}
 	_ = e.Decode(&p)
 	if p.TurnID == "" {
@@ -139,7 +140,7 @@ func reduceTurnFinished(s *Session, e Event) Change {
 	if p.ErrorMessage != "" {
 		t.ErrorMessage = p.ErrorMessage
 	}
-	for k, v := range map[string]string{"error_api": p.ErrorAPI, "error_status": p.ErrorStatus, "error_type": p.ErrorType} {
+	for k, v := range map[string]string{"error_api": p.ErrorAPI, "error_status": p.ErrorStatus, "error_type": p.ErrorType, "error_request_id": p.RequestID} {
 		if v != "" {
 			if t.Metadata == nil {
 				t.Metadata = map[string]string{}

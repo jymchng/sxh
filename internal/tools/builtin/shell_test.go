@@ -166,7 +166,7 @@ func TestShellLargeOutputGoesToAFile(t *testing.T) {
 	}
 	res := call("call_big", "seq 1 20000; echo warn >&2; echo END-OF-OUTPUT")
 	path, _ := res.Data["output_file"].(string)
-	if res.IsError || res.Data["truncated"] != true || path != filepath.Join(out, "call_big.log") {
+	if res.IsError || res.Data["truncated"] != true || path != filepath.Join(out, "call_big.txt") {
 		t.Fatalf("large output: %+v", res.Data)
 	}
 	if len(res.Output) > 2000+400 {
@@ -193,7 +193,7 @@ func TestShellLargeOutputGoesToAFile(t *testing.T) {
 	if res.Data["truncated"] != nil || res.Data["output_file"] != nil || res.Output != "1\n2\n3\n4\n5\n6\n7\n8\n9\n10" {
 		t.Fatalf("small output: %+v", res)
 	}
-	if _, err := os.Stat(filepath.Join(out, "call_small.log")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(out, "call_small.txt")); !os.IsNotExist(err) {
 		t.Fatal("a short output must not leave a file")
 	}
 	// One long line without newlines is cut on a rune boundary.

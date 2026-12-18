@@ -77,18 +77,22 @@ func configuredWindow(providerConfig any, model string) int64 {
 
 // ContextReport is the session.context result.
 type ContextReport struct {
-	SessionID           string  `json:"session_id"`
-	Provider            string  `json:"provider"`
-	Model               string  `json:"model"`
-	ContextWindow       int64   `json:"context_window"`
-	ContextWindowSource string  `json:"context_window_source"`
-	EstimatedTokens     int64   `json:"estimated_tokens"`
-	Estimated           bool    `json:"estimated"`
-	LastInputTokens     *int64  `json:"last_input_tokens,omitempty"`
-	LastInputTurnID     string  `json:"last_input_turn_id,omitempty"`
-	Threshold           int64   `json:"threshold"`
-	AutoCompact         bool    `json:"auto_compact"`
-	AutoCompactRatio    float64 `json:"auto_compact_ratio"`
+	SessionID           string `json:"session_id"`
+	Provider            string `json:"provider"`
+	Model               string `json:"model"`
+	ContextWindow       int64  `json:"context_window"`
+	ContextWindowSource string `json:"context_window_source"`
+	EstimatedTokens     int64  `json:"estimated_tokens"`
+	Estimated           bool   `json:"estimated"`
+	// Counted: the figures were counted with the provider's
+	// count_tokens (session.context count: true, feature
+	// context_count_tokens), as Claude Code 2.1.351's /context does.
+	Counted          bool    `json:"counted,omitempty"`
+	LastInputTokens  *int64  `json:"last_input_tokens,omitempty"`
+	LastInputTurnID  string  `json:"last_input_turn_id,omitempty"`
+	Threshold        int64   `json:"threshold"`
+	AutoCompact      bool    `json:"auto_compact"`
+	AutoCompactRatio float64 `json:"auto_compact_ratio"`
 	// AutoCompactWindow is the auto-compact window in force (absent when
 	// none is configured) and AutoCompactWindowSource where it comes
 	// from ("env" or "settings").
@@ -136,7 +140,8 @@ type ContextReport struct {
 	Compactions   int       `json:"compactions"`
 	// The details of Claude Code's /context sections (feature
 	// context_categories): the MCP tools (loaded and deferred), the
-	// custom agent types and the listed skills, largest first.
+	// custom agent types (largest first) and the listed skills (in the
+	// listing's order, as Claude Code 2.1.351's /context).
 	// ToolSearch: tool definitions are loaded on demand.
 	MCPTools   []ContextTool  `json:"mcp_tools,omitempty"`
 	Agents     []ContextAgent `json:"agents,omitempty"`

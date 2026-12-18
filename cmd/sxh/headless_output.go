@@ -171,10 +171,12 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 		if r.cc.runBefore != nil {
 			runBase = r.cc.runBefore
 		}
+		// The first result's model_usage_since_last_result starts at
+		// the run's own start, also when the run's totals start with
+		// the session's restored ones (a resumed session; captured on
+		// Claude Code 2.1.351).
 		if r.cc.lastAfter != nil {
 			lastBase = r.cc.lastAfter
-		} else {
-			lastBase = runBase
 		}
 		r.cc.lastAfter = after
 	}
@@ -429,6 +431,11 @@ func (r headlessRun) ccAPIErrorMessage(t *state.Turn, text string, status json.R
 			"inference_geo": nil, "iterations": nil, "speed": nil, "fallback_credit": nil}, "context_management": nil},
 		"parent_tool_use_id": nil, "session_id": r.sid, "uuid": ccUUID(r.sid, t.ID, "api-error-msg"), "timestamp": ccTime(time.Now()),
 		"error": ccAPIErrorCategory(t.Metadata["error_api"], st, text), "is_api_error_message": true}
+	// Claude Code 2.1.351 (parity harness errors/auth, errors/credit):
+	// the failed response's request id.
+	if id := t.Metadata["error_request_id"]; id != "" {
+		msg["request_id"] = id
+	}
 	if st > 0 {
 		msg["api_error_status"] = st
 	}

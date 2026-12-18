@@ -46,7 +46,13 @@ func Compare(cc, sx *Shape) []Diff {
 	if cc.Run == "" {
 		c.run = sx.Run
 	}
-	c.requests(cc.Requests, sx.Requests)
+	// Shapes stored before a change of the count_tokens order (golden
+	// captures) are put in the current order.
+	ccReqs := append([]ReqShape(nil), cc.Requests...)
+	sxReqs := append([]ReqShape(nil), sx.Requests...)
+	sortCountRequests(ccReqs)
+	sortCountRequests(sxReqs)
+	c.requests(ccReqs, sxReqs)
 	c.where = "output"
 	if cc.ExitCode != nil || sx.ExitCode != nil {
 		c.walk("exit_code", jsonValue(cc.ExitCode), jsonValue(sx.ExitCode))

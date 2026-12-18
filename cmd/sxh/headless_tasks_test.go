@@ -3,6 +3,9 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -332,5 +335,63 @@ func TestCCPromptToolMeta351(t *testing.T) {
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("metas:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// Claude Code 2.1.351 (parity harness longoutput/bash): a Bash output
+// saved to a file has the start of the output as stdout (30000
+// characters), the file and its size in its tool_use_result.
+func TestBashPersistedToolUseResult(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "call_1.txt")
+	var all strings.Builder
+	for i := 1; all.Len() < 40000; i++ {
+		fmt.Fprintf(&all, "%d\n", i)
+	}
+	if err := os.WriteFile(file, []byte(all.String()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out := "<persisted-output>\nOutput too large (39.1KB). Full output saved to: " + file + "\n\nPreview (first 2KB):\n1\n2\n...\n</persisted-output>"
+	res := ccToolUseResult("Bash", json.RawMessage(`{"command":"seq 9000"}`), out).(map[string]any)
+	if res["stdout"] != all.String()[:30000] || res["persistedOutputPath"] != file || res["persistedOutputSize"] != int64(all.Len()) {
+		t.Fatalf("result: path %v size %v stdout %d", res["persistedOutputPath"], res["persistedOutputSize"], len(res["stdout"].(string)))
+	}
+}
+
+// Claude Code 2.1.351 (parity harness files.stream-json): an Edit's
+// tool_use_result has the file before the edit and its hunks with 3
+// lines of context.
+func TestEditToolUseResultPatch(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "notes.txt")
+	if err := os.WriteFile(file, []byte("beta line\nsecond line\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res := ccToolUseResult("Edit", json.RawMessage(`{"file_path":"`+file+`","old_string":"alpha","new_string":"beta"}`), "ok").(map[string]any)
+	ccEditPatch(res, json.RawMessage(`{"edit":{"path":"`+file+`","hunks":[{"old_start":1,"new_start":1,"old_lines":["alpha line","second line"],"new_lines":["beta line","second line"]}]}}`))
+	got, _ := json.Marshal(res["structuredPatch"])
+	if res["originalFile"] != "alpha line\nsecond line\n" ||
+		string(got) != `[{"lines":["-alpha line","+beta line"," second line"],"newLines":2,"newStart":1,"oldLines":2,"oldStart":1}]` {
+		t.Fatalf("originalFile %q, structuredPatch %s", res["originalFile"], got)
+	}
+	// Two edits far apart: two hunks; the file changed since: nothing.
+	var lines []string
+	for i := 1; i <= 20; i++ {
+		lines = append(lines, strconv.Itoa(i))
+	}
+	lines[1], lines[16] = "B", "Q"
+	if err := os.WriteFile(file, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res = map[string]any{"filePath": file}
+	ccEditPatch(res, json.RawMessage(`{"edit":{"hunks":[{"old_start":2,"new_start":2,"old_lines":["2"],"new_lines":["B"]},{"old_start":17,"new_start":17,"old_lines":["17"],"new_lines":["Q"]}]}}`))
+	p, _ := res["structuredPatch"].([]any)
+	if len(p) != 2 || p[0].(map[string]any)["oldStart"] != 1 || p[0].(map[string]any)["oldLines"] != 5 || p[1].(map[string]any)["oldStart"] != 14 || p[1].(map[string]any)["oldLines"] != 7 {
+		t.Fatalf("two hunks: %v", p)
+	}
+	res = map[string]any{"filePath": file}
+	ccEditPatch(res, json.RawMessage(`{"edit":{"hunks":[{"old_start":2,"new_start":2,"old_lines":["2"],"new_lines":["X"]}]}}`))
+	if _, ok := res["originalFile"]; ok {
+		t.Fatal("a changed file was patched back")
 	}
 }

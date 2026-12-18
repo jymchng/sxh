@@ -632,6 +632,9 @@ func TestL3ExitPlanModeOutsidePlanMode(t *testing.T) {
 	if res := toolResult(t, d.Fake(), "p1"); !res.IsError || !strings.HasPrefix(res.Content, "You are not in plan mode.") {
 		t.Fatalf("result = %+v", res)
 	}
+	// Without tool search nothing is deferred: ExitPlanMode is not
+	// declared outside plan mode (Claude Code 2.1.351 lists it there
+	// only as a deferred tool).
 	for _, td := range d.Fake().Requests()[0].Tools {
 		if td.Name == "ExitPlanMode" {
 			t.Fatal("ExitPlanMode offered outside plan mode")

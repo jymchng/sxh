@@ -23,6 +23,13 @@ func TestAskUserQuestionPreviewOnlyWhenAsked(t *testing.T) {
 			t.Fatalf("%s: no previews", f)
 		}
 	}
+	// Claude Code 2.1.351's print mode (parity harness permtool): the
+	// schema keeps the options' preview, the description has no preview
+	// section.
+	sdk := NewAskUserQuestionWith(nil, AskOptions{SDK: true}).Definition()
+	if strings.Contains(sdk.Description, "Preview feature:") || !strings.Contains(string(sdk.InputSchema), optionPreview) {
+		t.Fatalf("print mode:\n%s\n%s", sdk.Description, sdk.InputSchema)
+	}
 	ext := NewAskUserQuestionWith(nil, AskOptions{Extended: true}).Definition()
 	if strings.Contains(string(ext.InputSchema), `"preview":{`) {
 		t.Fatalf("extended schema keeps preview: %s", ext.InputSchema)

@@ -33,7 +33,11 @@ func (t *searchFiles) Definition() tools.Definition {
 		Description: ClaudeCodeDescription("Glob"),
 		InputSchema: ClaudeCodeSchema("Glob"),
 		Effects:     []tools.Effect{tools.EffectRead},
-		ResourceKey: "pattern",
+		// Claude Code 2.1.351 runs a response's reads at the same time
+		// (parity harness parallel.stream-json: the second Read's result
+		// came first).
+		ConcurrencySafe: true,
+		ResourceKey:     "pattern",
 	}
 }
 

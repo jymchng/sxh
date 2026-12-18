@@ -106,3 +106,45 @@ func TestClientForkDirective(t *testing.T) {
 		t.Fatal("an empty directive was accepted")
 	}
 }
+
+// Claude Code 2.1.351 (parity harness agent.stream-json, agentbg.tui,
+// teams.stream-json): a subagent's first system message starts with the
+// deferred tools, before the environment, has no agent types listing,
+// and a subagent that is not a teammate has no scheduled-task tools.
+func TestSubagentFirstMessage351(t *testing.T) {
+	h := start(t)
+	args, _ := json.Marshal(map[string]any{"description": "look", "prompt": "SUBCHILD look", "subagent_type": "general-purpose"})
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "parent", Match: "^delegate$", Steps: []fake.ScriptStep{
+			calls(fake.ToolCall{ID: "s1", Name: "Agent", Args: args}), text("delegated"),
+		}},
+		{Name: "child", Match: "SUBCHILD look", Steps: []fake.ScriptStep{text("child report")}},
+		{Name: "notice", Match: "<summary>Agent \"", Steps: []fake.ScriptStep{text("noted")}},
+	}})
+	sid := h.session("p", "controller")
+	h.waitTurn(sid, h.submit(sid, "delegate"), "COMPLETED")
+	h.eventually("the child's request", func() bool { return len(h.d.Fake().RequestsFor("child")) == 1 })
+	creq := h.req("child", 0)
+	all := requestText(creq)
+	deferred, env := strings.Index(all, "The following deferred tools are now available"), strings.Index(all, "# Environment")
+	// (The fake provider has no tool search: no deferred listing here;
+	// the parity harness checks the order.)
+	if env < 0 || deferred > env {
+		t.Fatalf("deferred tools at %d, environment at %d:\n%s", deferred, env, all)
+	}
+	if strings.Contains(all, "Available agent types for the Agent tool:\n") {
+		t.Fatalf("a subagent got the agent types listing:\n%s", all)
+	}
+	for _, d := range creq.Tools {
+		if strings.HasPrefix(d.Name, "Cron") {
+			t.Fatalf("a subagent got %s", d.Name)
+		}
+	}
+	if deferred >= 0 && strings.Contains(all[deferred:env], "\nCronCreate\n") {
+		t.Fatalf("a subagent got the Cron tools deferred:\n%s", all[deferred:env])
+	}
+	preq := h.req("parent", 0)
+	if !strings.Contains(requestText(preq), "Available agent types for the Agent tool:\n") {
+		t.Fatal("the parent lost its agent types listing")
+	}
+}

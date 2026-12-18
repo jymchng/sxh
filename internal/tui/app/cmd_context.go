@@ -44,7 +44,10 @@ type contextData struct {
 
 func (m *Model) openContext(args string) tea.Cmd {
 	all := strings.EqualFold(args, "all")
-	return call(m, "session.context", map[string]any{"session_id": m.sid()}, func(m *Model, c usageview.Context, err error) tea.Cmd {
+	// count: the figures counted with the provider's count_tokens, as
+	// Claude Code 2.1.351's /context counts them (feature
+	// context_count_tokens; an older daemon ignores it and estimates).
+	return call(m, "session.context", map[string]any{"session_id": m.sid(), "count": true}, func(m *Model, c usageview.Context, err error) tea.Cmd {
 		if err != nil {
 			return m.failed("context", err)
 		}

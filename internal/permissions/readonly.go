@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/sxh-io/sxh/internal/tools"
 )
 
 // The read-only classifier: the shell commands Claude Code 2.1.339 runs
@@ -665,7 +667,7 @@ func runsGit(cmd string) bool {
 
 // readOnlyReason is the verdict reason of a read-only command allowed
 // outside auto mode.
-const readOnlyReason = "read-only command"
+const readOnlyReason = tools.ReadOnlyAllowReason
 
 // readOnlyShellCall reports whether q is a read-only shell command that
 // runs without asking: read-only as Claude Code classifies it, naming no

@@ -181,6 +181,10 @@ type SessionModel struct {
 	// EffortApplies is false when the model takes no effort setting
 	// (the configured effort is then not sent).
 	EffortApplies bool `json:"effort_applies"`
+	// PerTurnEffort: the session's model calls state their effort per
+	// turn (Claude Code's per-turn-control; its system/init
+	// per_turn_effort_active). Feature per_turn_effort.
+	PerTurnEffort bool `json:"per_turn_effort,omitempty"`
 	// ContextWindow and MaxOutput describe the selected model when
 	// known.
 	ContextWindow int `json:"context_window,omitempty"`

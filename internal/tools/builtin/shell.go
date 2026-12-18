@@ -651,7 +651,7 @@ func (s *outputSpool) open() {
 	var f *os.File
 	var err error
 	if s.name != "" && !strings.ContainsAny(s.name, "/\\\x00") {
-		f, err = os.OpenFile(filepath.Join(dir, s.name+".log"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+		f, err = os.OpenFile(filepath.Join(dir, s.name+".txt"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 	} else {
 		f, err = os.CreateTemp(dir, "output-*.log")
 	}

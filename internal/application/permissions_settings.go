@@ -169,7 +169,8 @@ func (s *Services) filterPermissionTools(ctx context.Context, info agent.TurnInf
 	out := make([]tools.Definition, 0, len(defs))
 	for _, d := range defs {
 		if (noPrompt && noPromptTools[d.Name]) || (writes && writeBlockTools[d.Name]) || d.Name == promptTool ||
-			(headless && promptTool == "" && (d.Name == builtin.ToolAskUserQuestion || d.Name == builtin.ToolEnterPlanMode || d.Name == toolMcpTaskCheck)) {
+			(headless && promptTool == "" && (d.Name == builtin.ToolAskUserQuestion || d.Name == builtin.ToolEnterPlanMode)) ||
+			(headless && d.Name == toolMcpTaskCheck) {
 			continue
 		}
 		if headless {
@@ -187,8 +188,9 @@ func (s *Services) filterPermissionTools(ctx context.Context, info agent.TurnInf
 }
 
 // toolMcpTaskCheck is Claude Code's McpTaskCheck, which its terminal
-// and --permission-prompt-tool sessions list and its plain -p sessions
-// do not (W-08, W-17; tests/parity known.json a-attribution).
+// sessions list and its -p sessions do not, with a
+// --permission-prompt-tool too (W-08, W-17; 2.1.351 parity harness
+// permtool).
 const toolMcpTaskCheck = "McpTaskCheck"
 
 // permissionSessionPaths implements permissions.SessionPathsFunc: the

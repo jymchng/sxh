@@ -775,8 +775,10 @@ func turnFinishedEvent(tr *turn.Turn) Event {
 		// What a print-mode result reports beside the text: Claude
 		// Code's apiError, the HTTP status and the body's error.type.
 		// error_class is Claude Code's error class (the TUI's
-		// placeholder reads it; feature turn_error_class).
-		for _, k := range []string{MetaErrorClass, MetaErrorAPI, MetaErrorStatus, MetaErrorType} {
+		// placeholder reads it; feature turn_error_class);
+		// error_request_id is the failed response's request id
+		// (feature turn_error_request_id: print mode's request_id).
+		for _, k := range []string{MetaErrorClass, MetaErrorAPI, MetaErrorStatus, MetaErrorType, MetaErrorRequestID} {
 			if v := tr.Metadata[k]; v != "" {
 				payload[k] = v
 			}

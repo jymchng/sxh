@@ -977,7 +977,7 @@ sxh ships these four of Claude Code 2.1.339's bundled skills, in its listing ord
 - **plugin-authoring** is Claude Code's text and files (about 1.5 MB), with `sxh plugin validate`, `sxh --debug` and `sxh -p`, and the mods folder `~/.sxh/dev-mods/<session>/`. sxh-daemon's mod engine (`internal/mods`) runs what the skill describes: hooks modules, `$.ui`, hot reloading of the dev-mods folder and `sxh plugin test`. Claude Code words one paragraph by the session's surface; sxh always uses its print-mode wording.
 - **init** is listed as "Initialize a new AGENTS.md file with codebase documentation" and its prompt writes AGENTS.md (owner decision). With `CLAUDE_CODE_NEW_INIT` (`SXH_NEW_INIT`) it is Claude Code's interactive variant, "Initialize new AGENTS.md file(s) and optional skills/hooks with codebase documentation", whose prompt (captured from 2.1.339) names AGENTS.md, CLAUDE.local.md and `.sxh/`. The TUI has no /init of its own: the skill is the command.
 
-## SubagentHandback is on in interactive sessions (best guess, 2026-12-10)
+## SubagentHandback is on in interactive sessions (best guess 2026-12-10; owner decision, 2026-12-18)
 
 Claude Code 2.1.339's SubagentHandback tool could not be captured from an
 isolated Claude Code (it stays off without a claude.ai login). sxh builds
@@ -988,6 +988,8 @@ remote agents, and off with `CLAUDE_CODE_DISABLE_SUBAGENT_HANDBACK`,
 The enforcement text, the 2-space indent of the report, the second-call
 refusal and the SendMessage hint after the no-report notice are
 reconstructed from bundle fragments (docs/protocol/agents.md §2.6).
+The owner decided on 2026-12-18 that it stays on (parity harness entries
+`b-handback`, `b-handback-notice`).
 
 ## Environment of the processes a session starts (owner decision, 2026-12-10)
 
@@ -1226,3 +1228,35 @@ Code's changelog or on a few strings: the rule itself is bytecode.
 - **Company sign-in (D347-05).** Built from Claude Code's setting text
   and messages; not checked against a real identity provider. Claude
   Code's device sign-in flow (`inferenceIdpAuthFlow`) is not built.
+
+## Worktree and cross-session tool texts (W-20, adapted)
+
+EnterWorktree, ExitWorktree and SendMessage keep Claude Code's structure,
+but their texts describe sxh (docs/cc-parity/diff-2.1.346-2.1.351.md
+W-20): worktrees in `.sxh-worktrees/` of the repository on branch
+`worktree-<name>` (setting `worktree.base_ref`), no WorktreeCreate or
+WorktreeRemove hooks, no refusal for running tasks, no pinned-agent
+switching; SendMessage reaches the agents and sessions of this daemon
+(`ses_…` ids, `<agent_message from_session="…">`), not Claude Code's
+other machines, Remote Control and cloud sessions or their delivery and
+idle notices. Parity harness entry `b-w20-worktree-sendmessage`.
+
+## stream-json init of sxh -p (best guesses, 2026-12-18)
+
+- **capabilities is empty.** Claude Code 2.1.351 lists the 30 control
+  requests of its SDK protocol (`control_request` on stream-json
+  input). `sxh -p` reads stream-json user messages but answers no
+  control request, so it advertises none (harness entry
+  `b-sdk-capabilities`). Owner question: build the SDK control protocol.
+- **Built-in plugins.** The init lists Claude Code's built-in plugins
+  sxh has (`cc-plugin-agents-md`, `cc-plugin-plugin-authoring`,
+  `cc-plugin-verbs`, each `{name, path: "builtin", source:
+  "<id>@builtin"}`, unless `enabledPlugins` turns one off). It leaves out
+  `cc-plugin-privacy` (owner decision 2026-12-10, docs/mods/sxh-plan.md)
+  and the 2.1.351 feature-flag plugins `cc-plugin-flag-gate` ("Limits
+  flags to official plugins") and `cc-plugin-flag` ("Keeps a flag the
+  same all session"): they govern Claude Code's remote feature flags,
+  which sxh does not fetch (harness entry `b-flag-plugins`).
+- **messaging_socket_path** names the daemon's socket (Claude Code: its
+  own process's, `/tmp/cc-socks-<uid>/<pid>.sock`); class c in the
+  harness (`c-messaging-socket`).

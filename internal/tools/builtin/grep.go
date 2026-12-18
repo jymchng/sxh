@@ -45,7 +45,11 @@ func (t *searchText) Definition() tools.Definition {
 		Description: ClaudeCodeDescription("Grep"),
 		InputSchema: ClaudeCodeSchema("Grep"),
 		Effects:     []tools.Effect{tools.EffectRead},
-		ResourceKey: "pattern",
+		// Claude Code 2.1.351 runs a response's reads at the same time
+		// (parity harness parallel.stream-json: the second Read's result
+		// came first).
+		ConcurrencySafe: true,
+		ResourceKey:     "pattern",
 	}
 }
 

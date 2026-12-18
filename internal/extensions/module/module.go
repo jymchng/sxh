@@ -368,6 +368,10 @@ func (m *Module) Init(s *application.Services) error {
 	s.RegisterPromptInput(m.promptInput) // promptstate.go
 	m.agentDefs.onChange = m.promptChanged
 	s.RegisterSkillSources(m.skillSources)
+	s.RegisterSkillListing(func(ctx context.Context, sessionID, provider, model string) string {
+		text, _ := m.skillContext(ctx, agent.TurnInfo{SessionID: sessionID, ProviderName: provider, Model: model})
+		return text
+	})
 	s.SetTurnRules(m.turnRules)
 	s.SetUserInteraction(m.needsUser)
 	// A deleted session's MCP event subscriptions end without a notice.

@@ -477,7 +477,11 @@ also carry the provider's `message_id` (the Messages API's `msg_…`, a chat
 completion's id) and `request_id` (the response's `request-id` or
 `x-request-id` header) when the provider gave them (feature `item_api_ids`):
 `sxh -p --output-format stream-json` writes them as Claude Code's
-`message.id` and `request_id`.
+`message.id` and `request_id`. With feature `item_start_usage` they also
+carry `start_usage` = `{input_tokens, output_tokens, cache_read_input_tokens,
+cache_creation_input_tokens}`, the usage of the response's first event
+(Anthropic `message_start`), which stream-json writes as each assistant
+message's `usage`, as Claude Code writes it while streaming.
 The first item of a model response (its `assistant_message`, else its first
 `tool_call`) also carries `thinking_replay: {model, blocks}` when the response
 had signed thinking (feature `item_thinking_replay`): the provider's own
@@ -647,7 +651,7 @@ key; `group_by` of the document counts only where that key is unset.
 - `worker.cancel {execution_id}` → `{cancelled}`
 
 ### tools
-- `tools.list` (`session_id` optional) → `{tools: [{name, description, input_schema, effects}]}`; with `session_id`, only the tools that session is offered (its `tools` / `disallowed_tools`, agent definition and permission deny rules), as Claude Code's `system/init` lists them — `effects ⊆ read, write, shell, network, agent`
+- `tools.list` (`session_id` optional) → `{tools: [{name, description, input_schema, effects}]}`; with `session_id`, the tools of that session's own registry (its per-session tools too: `Workflow`, `ToolSearch`, `Skill`, the connected MCP servers' tools; deferred tools included), narrowed to those it is offered (its `tools` / `disallowed_tools`, agent definition and permission deny rules), as Claude Code 2.1.351's `system/init` lists them — `effects ⊆ read, write, shell, network, agent`
 - `tools.get {name}` → tool descriptor
 
 Feature `claude_code_tools`: the tools are Claude Code 2.1.337's, with its

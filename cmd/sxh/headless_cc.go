@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/sxh-io/sxh/internal/envx"
+	"io"
 	"net/url"
 	"os"
 	"sort"
@@ -109,6 +110,9 @@ type ccOut struct {
 	mode string
 	// stream is the message being streamed (--include-partial-messages).
 	stream ccStream
+	// nextStart is the message.started of the response whose first chunk
+	// is next.
+	nextStart *ccStart
 	// contextUsage is /context's figures for its message (print mode).
 	contextUsage map[string]any
 	// toolResults counts the turn's main-thread tool results: Claude
@@ -128,6 +132,14 @@ type ccOut struct {
 	// deferred is the json result written when the run ends
 	// (waitBackground).
 	deferred *ccResult
+	// held: stream-json results written later (holdResult): Claude Code
+	// 2.1.351 holds a turn's result while a background agent runs and
+	// writes it before the next result or at the end of the run.
+	held       []ccResult
+	holdResult bool
+	// perTurnEffort: the session's calls state their effort per turn
+	// (model.list session per_turn_effort; init per_turn_effort_active).
+	perTurnEffort bool
 	// begun lists the ids of the turn's streamed responses (the
 	// result's begun_message_ids with --include-partial-messages).
 	begun []string
@@ -513,6 +525,7 @@ func (r headlessRun) initMessage(ctx context.Context, s *state.Session) map[stri
 			r.cc.model = ml.Session.Model
 		}
 		msg["apiKeySource"] = apiKeySource(ml)
+		r.cc.perTurnEffort = ml.Session.PerTurnEffort
 		msg["served_by_anthropic"] = servedByAnthropic(ml)
 	}
 	var tools struct {
@@ -523,12 +536,9 @@ func (r headlessRun) initMessage(ctx context.Context, s *state.Session) map[stri
 	if r.link.Call(ctx, "tools.list", sid, &tools) == nil {
 		names := make([]string, 0, len(tools.Tools))
 		for _, t := range tools.Tools {
-			if t.Name == "Agent" {
-				t.Name = "Task" // the name Claude Code's SDK messages give the Agent tool
-			}
 			names = append(names, t.Name)
 		}
-		msg["tools"] = names
+		msg["tools"] = ccToolNames(names)
 	}
 	var mcp struct {
 		Servers []struct {
@@ -555,6 +565,8 @@ func (r headlessRun) initMessage(ctx context.Context, s *state.Session) map[stri
 		Commands []struct {
 			Name     string `json:"name"`
 			Kind     string `json:"kind"`
+			Scope    string `json:"scope"`
+			Source   string `json:"source"`
 			Unlisted bool   `json:"unlisted"`
 		} `json:"commands"`
 	}
@@ -565,21 +577,38 @@ func (r headlessRun) initMessage(ctx context.Context, s *state.Session) map[stri
 				continue // bare mode: runs as /name, listed nowhere
 			}
 			slash = append(slash, c.Name)
-			if c.Kind == "skill" {
+			// Claude Code 2.1.351 lists its bundled workflow
+			// (/deep-research) among the skills, and /init and
+			// /security-review among the built-in commands (captured).
+			bundledWorkflow := c.Source == "workflow" && c.Scope == "bundled"
+			if (c.Kind == "skill" && !containsString(ccPrintCommands, c.Name)) || bundledWorkflow {
 				skills = append(skills, c.Name)
 			}
 		}
 	}
-	// The built-in commands print mode runs, in Claude Code's order.
+	// Claude Code 2.1.351's order: its front commands (built-ins and
+	// skills), the other skills, the custom commands, then the other
+	// built-in commands print mode runs.
 	skills = ccOrder(skills, ccSkillOrder)
-	builtin := printCommandNames()
-	var custom []string
+	builtin := printCommandNames(slash...)
+	var front, custom []string
+	for _, name := range ccFrontCommands {
+		if containsString(skills, name) || ccFrontBuiltin(name) {
+			front = append(front, name)
+		}
+	}
 	for _, name := range slash {
-		if !containsString(skills, name) && !containsString(builtin, name) {
+		if !containsString(skills, name) && !containsString(builtin, name) && !containsString(front, name) {
 			custom = append(custom, name)
 		}
 	}
-	slash = append(append(append([]string{}, skills...), custom...), builtin...)
+	var rest []string
+	for _, name := range skills {
+		if !containsString(front, name) {
+			rest = append(rest, name)
+		}
+	}
+	slash = append(append(append(append([]string{}, front...), rest...), custom...), builtin...)
 	msg["slash_commands"], msg["skills"] = slash, skills
 	var defs struct {
 		Definitions []struct {
@@ -604,7 +633,7 @@ func (r headlessRun) initMessage(ctx context.Context, s *state.Session) map[stri
 		Problems []json.RawMessage `json:"problems"`
 	}
 	if r.link.Call(ctx, "plugin.list", sid, &plugins) == nil {
-		list := make([]any, 0, len(plugins.Plugins))
+		list := r.initBuiltinPlugins(ctx, sid)
 		for _, p := range plugins.Plugins {
 			if p.Status != "" && p.Status != "enabled" {
 				continue
@@ -677,13 +706,14 @@ func (r headlessRun) initPlaces(ctx context.Context, msg map[string]any, cwd str
 	msg["view_mode"] = "default"
 	// Claude Code 2.1.339's SDK keys: sxh answers no SDK control
 	// requests (no capabilities); fast mode in print mode needs the
-	// SDK's opt-in; per-turn effort is not sent; the ultrathink keyword
+	// SDK's opt-in; per-turn effort is active when the
+	// session's calls state it (model.list per_turn_effort); the ultrathink keyword
 	// does not raise a print turn's effort; other sessions message this
 	// one through sxh-daemon's socket.
 	msg["capabilities"] = []string{}
 	msg["fast_mode_state"] = "off"
 	msg["fast_mode_disabled_reason"] = "sdk_opt_in_required"
-	msg["per_turn_effort_active"] = false
+	msg["per_turn_effort_active"] = r.cc != nil && r.cc.perTurnEffort
 	msg["ultrathink_available"] = false
 	msg["ultrathink_typed_raises"] = false
 	if r.socket != "" {
@@ -730,6 +760,66 @@ func apiKeySource(ml client.ModelList) string {
 		}
 	}
 	return "none"
+}
+
+// ccToolNames are the init message's tools: the Agent tool under the
+// name Claude Code's SDK messages give it (Task), first, then the other
+// built-in tools by name and the MCP tools after them, as Claude Code
+// 2.1.351 lists them (captured).
+func ccToolNames(list []string) []string {
+	var names, mcp []string
+	agent := false
+	for _, name := range list {
+		switch {
+		case name == "Agent" || name == "Task":
+			agent = true
+		case strings.HasPrefix(name, "mcp__"):
+			mcp = append(mcp, name)
+		default:
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	if agent {
+		names = append([]string{"Task"}, names...)
+	}
+	return append(names, mcp...)
+}
+
+// ccInitBuiltins are the built-in plugins Claude Code 2.1.351's
+// print-mode init lists (captured: agents-md, privacy, plugin-authoring,
+// flag-gate, flag, verbs), in its order, less those sxh does not have
+// (Privacy, owner decision 2026-12-10; the two feature-flag plugins,
+// which keep Anthropic's server-side flags steady: sxh has none).
+var ccInitBuiltins = []string{"cc-plugin-agents-md@builtin", "cc-plugin-plugin-authoring@builtin", "cc-plugin-verbs@builtin"}
+
+// initBuiltinPlugins lists the built-in plugins of ccInitBuiltins the
+// session's enabledPlugins setting does not switch off, as Claude Code's
+// init entries ({name, path: "builtin", source: "<id>"}).
+func (r headlessRun) initBuiltinPlugins(ctx context.Context, sid map[string]any) []any {
+	var view struct {
+		Settings []struct {
+			Key   string          `json:"key"`
+			Value json.RawMessage `json:"value"`
+		} `json:"settings"`
+	}
+	enabled := map[string]any{}
+	if r.link.Call(ctx, "settings.get", sid, &view) == nil {
+		for _, s := range view.Settings {
+			if s.Key == "enabledPlugins" {
+				_ = json.Unmarshal(s.Value, &enabled)
+			}
+		}
+	}
+	out := []any{}
+	for _, id := range ccInitBuiltins {
+		if on, isBool := enabled[id].(bool); isBool && !on {
+			continue // enabledPlugins switches it off
+		}
+		name, _, _ := strings.Cut(id, "@")
+		out = append(out, map[string]any{"name": name, "path": "builtin", "source": id})
+	}
+	return out
 }
 
 // ccSkillOrder is the order of Claude Code 2.1.339's bundled skills in
@@ -812,6 +902,17 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 	case "message.created", "message.updated":
 		if e.Item != nil && (turnID == "" || e.Item.TurnID == turnID) {
 			r.ccItem(e.Item, nil)
+		}
+	case "message.started":
+		// The response's message id and message_start usage (feature
+		// message_started): the next message_start carries them.
+		var p struct {
+			TurnID    string         `json:"turn_id"`
+			MessageID string         `json:"message_id"`
+			Usage     map[string]any `json:"usage"`
+		}
+		if r.partial && e.Decode(&p) == nil && (turnID == "" || p.TurnID == turnID) {
+			c.nextStart = &ccStart{id: p.MessageID, usage: p.Usage}
 		}
 	case "message.delta":
 		if !r.partial {
@@ -1182,12 +1283,20 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 		// The provider's message and request ids (item_api_ids): Claude
 		// Code's message.id and request_id.
 		var api struct {
-			MessageID string `json:"message_id"`
-			RequestID string `json:"request_id"`
+			MessageID  string           `json:"message_id"`
+			RequestID  string           `json:"request_id"`
+			StartUsage map[string]int64 `json:"start_usage"`
 		}
 		_ = json.Unmarshal(it.Content, &api)
 		if api.MessageID != "" {
 			id = api.MessageID
+		}
+		// Claude Code writes each assistant message, a subagent's too,
+		// with the usage of its message_start, as streamed (2.1.351
+		// parity runs: output_tokens 1; feature item_start_usage).
+		if u := api.StartUsage; u != nil {
+			usage = map[string]any{"input_tokens": u["input_tokens"], "output_tokens": u["output_tokens"],
+				"cache_creation_input_tokens": u["cache_creation_input_tokens"], "cache_read_input_tokens": u["cache_read_input_tokens"]}
 		}
 		m := base("assistant", map[string]any{"id": id, "type": "message", "role": "assistant", "model": c.model,
 			"content": []any{block}, "stop_reason": nil, "stop_sequence": nil, "usage": usage, "context_management": nil})
@@ -1289,6 +1398,9 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 				block["is_error"] = false // Claude Code marks a shell result
 			}
 			result = ccToolUseResult(call.name, call.input, out)
+			if res, ok := result.(map[string]any); ok && call.name == "Edit" {
+				ccEditPatch(res, it.Content)
+			}
 			if res, ok := result.(map[string]any); ok && (call.name == "Agent" || call.name == "Task") {
 				var a *state.Subagent
 				if c.sess != nil {
@@ -1305,6 +1417,16 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 			reason := "rule"
 			if c.mode != "default" && c.mode != "" || readOnlyTool(call.name) {
 				reason = "mode"
+			} else {
+				// A read-only command no rule named: Claude Code 2.1.351
+				// decides it subcommand by subcommand (parity harness
+				// model/id-tools; feature tool_allowed_by).
+				var by struct {
+					AllowedBy string `json:"allowed_by"`
+				}
+				if json.Unmarshal(it.Content, &by) == nil && by.AllowedBy == "read_only" {
+					reason = "subcommandResults"
+				}
 			}
 			decision := map[string]any{"decision": "accept", "source": "config", "reason_type": reason}
 			if call.name == "Agent" || call.name == "Task" {
@@ -1561,7 +1683,28 @@ func (r headlessRun) finishCC(res ccResult) {
 		r.emit(init)
 	}
 	switch {
+	case r.format == formatStreamJSON && r.cc != nil && r.cc.holdResult:
+		r.cc.holdResult = false
+		r.cc.held = append(r.cc.held, res)
 	case r.format == formatStreamJSON:
+		if r.cc != nil && len(r.cc.held) > 0 {
+			// Claude Code 2.1.351 builds a held result when it writes it
+			// (parity harness agent.stream-json): its modelUsage is the
+			// run's so far and its model_usage_since_last_result takes in
+			// the requests since, which leaves the next result's empty
+			// ({}).
+			for i := range r.cc.held {
+				h := &r.cc.held[i]
+				h.ModelUsage = res.ModelUsage
+				if h.ModelUsageSinceLast != nil && res.ModelUsageSinceLast != nil {
+					sum := addModelUsage(*h.ModelUsageSinceLast, *res.ModelUsageSinceLast)
+					h.ModelUsageSinceLast = &sum
+				}
+			}
+			empty := map[string]ccModelUsage{}
+			res.ModelUsageSinceLast = &empty
+		}
+		r.flushHeld()
 		r.writeLine(res)
 	case r.format == formatJSON && r.waitBackground && r.cc != nil:
 		// The run may go on with a notification turn: Claude Code prints
@@ -1829,6 +1972,15 @@ func ccToolUseResult(name string, input json.RawMessage, out string) any {
 		if id, file, ok := backgroundStart(out); ok {
 			res["stdout"], res["backgroundTaskId"], res["backgroundOutputPath"] = "", id, file
 		}
+		// An output saved to a file (the model got a <persisted-output>
+		// block): Claude Code 2.1.351 writes the start of the output as
+		// stdout (its 30000-character Bash limit), the file and its size
+		// (parity harness longoutput/bash).
+		if file, ok := persistedFile(out); ok {
+			if stdout, size, err := persistedStart(file, bashOutputChars); err == nil {
+				res["stdout"], res["persistedOutputPath"], res["persistedOutputSize"] = stdout, file, size
+			}
+		}
 		return res
 	case "Read":
 		content, start, n := numberedContent(out)
@@ -1884,6 +2036,58 @@ func backgroundStart(out string) (id, file string, ok bool) {
 		return "", "", false
 	}
 	return id, rest[:j], true
+}
+
+// bashOutputChars is Claude Code's Bash output limit
+// (BASH_MAX_OUTPUT_LENGTH's default): the stdout of a persisted
+// output's tool_use_result is its first 30000 characters.
+const bashOutputChars = 30000
+
+// persistedFile is the file a <persisted-output> block names.
+func persistedFile(out string) (string, bool) {
+	const lead = "<persisted-output>\nOutput too large ("
+	rest, ok := strings.CutPrefix(out, lead)
+	if !ok {
+		return "", false
+	}
+	_, rest, ok = strings.Cut(rest, "). Full output saved to: ")
+	if !ok {
+		return "", false
+	}
+	file, _, ok := strings.Cut(rest, "\n")
+	return file, ok && file != ""
+}
+
+// persistedStart reads the first n characters (UTF-16 units, as
+// JavaScript counts) of a saved output and the file's size.
+func persistedStart(file string, n int) (string, int64, error) {
+	f, err := os.Open(file)
+	if err != nil {
+		return "", 0, err
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return "", 0, err
+	}
+	b, err := io.ReadAll(io.LimitReader(f, int64(4*n)))
+	if err != nil {
+		return "", 0, err
+	}
+	s := strings.ToValidUTF8(string(b), "\uFFFD")
+	units := 0
+	for i, r := range s {
+		w := 1
+		if r >= 0x10000 {
+			w = 2
+		}
+		if units+w > n {
+			s = s[:i]
+			break
+		}
+		units += w
+	}
+	return s, st.Size(), nil
 }
 
 // toolUseErrorText is a failed call's text without the
@@ -2030,6 +2234,13 @@ func numberedContent(out string) (content string, start, n int) {
 	return b.String(), start, len(lines)
 }
 
+// ccStart is a response's message.started: Claude Code's message_start
+// carries its message id and usage.
+type ccStart struct {
+	id    string
+	usage map[string]any
+}
+
 // ccStream is the open streamed message of --include-partial-messages.
 type ccStream struct {
 	id        string // api_message_id: the first item of the response
@@ -2082,6 +2293,18 @@ func (r headlessRun) ccStreamDelta(s *state.Session, e state.Event, itemID, delt
 				id = resp.ResponseID
 			}
 		}
+		usage := map[string]any{"input_tokens": 0, "output_tokens": 0, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0}
+		// The provider's message id and message_start usage, as Claude
+		// Code writes them (api_message_id, begun_message_ids).
+		if ns := c.nextStart; ns != nil {
+			if ns.id != "" {
+				id = ns.id
+			}
+			for k, v := range ns.usage {
+				usage[k] = v
+			}
+			c.nextStart = nil
+		}
 		*st = ccStream{id: id, started: true, index: -1, pending: map[string]int{}}
 		c.begun = append(c.begun, id)
 		ttft := int64(0)
@@ -2090,7 +2313,7 @@ func (r headlessRun) ccStreamDelta(s *state.Session, e state.Event, itemID, delt
 		}
 		r.streamEvent(e, map[string]any{"type": "message_start", "message": map[string]any{"id": id, "type": "message",
 			"role": "assistant", "model": c.model, "content": []any{}, "stop_reason": nil, "stop_sequence": nil,
-			"usage": map[string]any{"input_tokens": 0, "output_tokens": 0, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0}}},
+			"usage": usage}},
 			map[string]any{"ttft_ms": ttft, "thinking_display": "updates"})
 	}
 	thinking := false
@@ -2214,8 +2437,22 @@ func (r headlessRun) ccReport(child string) (ccReport, bool) {
 	return rep, ok
 }
 
+// flushHeld writes the stream-json results held while a background
+// agent ran (ccOut.held).
+func (r headlessRun) flushHeld() {
+	c := r.cc
+	if c == nil {
+		return
+	}
+	for _, res := range c.held {
+		r.writeLine(res)
+	}
+	c.held = nil
+}
+
 // flushDeferred writes the json output held for the end of the run.
 func (r headlessRun) flushDeferred() {
+	r.flushHeld()
 	c := r.cc
 	if c == nil || c.deferred == nil {
 		return
@@ -2227,4 +2464,154 @@ func (r headlessRun) flushDeferred() {
 		r.writeLine(*c.deferred)
 	}
 	c.deferred = nil
+}
+
+// ccEditPatch completes an Edit's tool_use_result as Claude Code 2.1.351
+// writes it (parity harness files.stream-json): originalFile, the file
+// before the edit, and structuredPatch, its hunks with up to 3 lines of
+// context ({oldStart, oldLines, newStart, newLines, lines}). The file
+// as it is now and the item's edit hunks (feature edit_hunks) give the
+// file before; without them the fields stay as they are.
+func ccEditPatch(res map[string]any, content json.RawMessage) {
+	var c struct {
+		Edit *struct {
+			Path  string `json:"path"`
+			Hunks []struct {
+				OldStart int      `json:"old_start"`
+				NewStart int      `json:"new_start"`
+				OldLines []string `json:"old_lines"`
+				NewLines []string `json:"new_lines"`
+			} `json:"hunks"`
+		} `json:"edit"`
+	}
+	if json.Unmarshal(content, &c) != nil || c.Edit == nil || len(c.Edit.Hunks) == 0 {
+		return
+	}
+	path, _ := res["filePath"].(string)
+	if path == "" {
+		path = c.Edit.Path
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	now := string(data)
+	trailing := strings.HasSuffix(now, "\n")
+	newLines := strings.Split(strings.TrimSuffix(now, "\n"), "\n")
+	if now == "" {
+		newLines = nil
+	}
+	// The file before: each hunk's new lines put back to its old ones,
+	// from the last hunk up.
+	oldLines := append([]string(nil), newLines...)
+	for i := len(c.Edit.Hunks) - 1; i >= 0; i-- {
+		h := c.Edit.Hunks[i]
+		at := h.NewStart - 1
+		if at < 0 || at+len(h.NewLines) > len(oldLines) {
+			return
+		}
+		for k, l := range h.NewLines {
+			if oldLines[at+k] != l {
+				return // the file changed since
+			}
+		}
+		oldLines = append(oldLines[:at], append(append([]string(nil), h.OldLines...), oldLines[at+len(h.NewLines):]...)...)
+	}
+	original := strings.Join(oldLines, "\n")
+	if trailing && len(oldLines) > 0 {
+		original += "\n"
+	}
+	res["originalFile"] = original
+	const ctxLines = 3
+	// A hunk: 0-based starts and ends (exclusive), context included.
+	type span struct{ oldStart, oldEnd, newStart, newEnd int }
+	var patch []any
+	var cur *span
+	var lines []string
+	closeHunk := func() {
+		if cur == nil {
+			return
+		}
+		after := min(ctxLines, len(oldLines)-cur.oldEnd)
+		for k := 0; k < after; k++ {
+			lines = append(lines, " "+oldLines[cur.oldEnd+k])
+		}
+		cur.oldEnd += after
+		cur.newEnd += after
+		patch = append(patch, map[string]any{"oldStart": cur.oldStart + 1, "oldLines": cur.oldEnd - cur.oldStart,
+			"newStart": cur.newStart + 1, "newLines": cur.newEnd - cur.newStart, "lines": lines})
+		cur, lines = nil, nil
+	}
+	for _, h := range c.Edit.Hunks {
+		// The lines a hunk leaves as they were are context (Claude
+		// Code's line diff: "-alpha line", "+beta line", " second line").
+		for len(h.OldLines) > 0 && len(h.NewLines) > 0 && h.OldLines[0] == h.NewLines[0] {
+			h.OldLines, h.NewLines = h.OldLines[1:], h.NewLines[1:]
+			h.OldStart++
+			h.NewStart++
+		}
+		for len(h.OldLines) > 0 && len(h.NewLines) > 0 && h.OldLines[len(h.OldLines)-1] == h.NewLines[len(h.NewLines)-1] {
+			h.OldLines, h.NewLines = h.OldLines[:len(h.OldLines)-1], h.NewLines[:len(h.NewLines)-1]
+		}
+		o, n := h.OldStart-1, h.NewStart-1
+		if cur != nil && o-cur.oldEnd > 2*ctxLines {
+			closeHunk() // too far for the contexts to meet
+		}
+		if cur == nil {
+			before := min(ctxLines, o)
+			cur = &span{oldStart: o - before, oldEnd: o - before, newStart: n - before, newEnd: n - before}
+		}
+		for k := cur.oldEnd; k < o; k++ {
+			lines = append(lines, " "+oldLines[k])
+		}
+		cur.newEnd += o - cur.oldEnd
+		cur.oldEnd = o
+		for _, l := range h.OldLines {
+			lines = append(lines, "-"+l)
+		}
+		for _, l := range h.NewLines {
+			lines = append(lines, "+"+l)
+		}
+		cur.oldEnd += len(h.OldLines)
+		cur.newEnd += len(h.NewLines)
+	}
+	closeHunk()
+	if patch != nil {
+		res["structuredPatch"] = patch
+	}
+}
+
+// addModelUsage adds two modelUsage maps: the counts and costs add up,
+// the model's limits and name are b's.
+func addModelUsage(a, b map[string]ccModelUsage) map[string]ccModelUsage {
+	out := make(map[string]ccModelUsage, len(a)+len(b))
+	for k, v := range a {
+		out[k] = v
+	}
+	for k, v := range b {
+		u, ok := out[k]
+		if !ok {
+			out[k] = v
+			continue
+		}
+		u.InputTokens += v.InputTokens
+		u.OutputTokens += v.OutputTokens
+		u.CacheReadInputTokens += v.CacheReadInputTokens
+		u.CacheCreationInputTokens += v.CacheCreationInputTokens
+		u.WebSearchRequests += v.WebSearchRequests
+		u.ThinkingTokens += v.ThinkingTokens
+		u.CacheCreation5m += v.CacheCreation5m
+		u.CacheCreation1h += v.CacheCreation1h
+		if v.CostUSD != nil {
+			c := *v.CostUSD
+			if u.CostUSD != nil {
+				c += *u.CostUSD
+			}
+			u.CostUSD = &c
+		}
+		u.ContextWindow, u.MaxOutputTokens, u.CanonicalModel = v.ContextWindow, v.MaxOutputTokens, v.CanonicalModel
+		u.CostBasis, u.Provider = v.CostBasis, v.Provider
+		out[k] = u
+	}
+	return out
 }

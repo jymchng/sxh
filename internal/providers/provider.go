@@ -111,6 +111,11 @@ type Message struct {
 	// or x-request-id). Claude Code's stream-json carries both
 	// (message.id, request_id).
 	ID, RequestID string
+	// StartUsage is the usage the response's first event reported
+	// (Anthropic message_start: the input figures and the output tokens
+	// so far, usually 1), nil when none was. Claude Code's stream-json
+	// writes each assistant message with it, as streamed.
+	StartUsage *Usage
 	// Thinking holds the signed thinking blocks of a completed assistant
 	// message, for replay with it on later requests (nil = none). The
 	// session history stores them with the message, so they survive a
@@ -329,6 +334,10 @@ const (
 	// advisory: the authoritative calls are the ToolUseBlocks of the
 	// EventMessageComplete message. Consumers may ignore it.
 	EventToolUseStart
+	// EventMessageStart reports the response's first event (Anthropic
+	// message_start): StreamEvent.Message carries its ID, StreamEvent.Usage
+	// the usage it reported. Advisory; consumers may ignore it.
+	EventMessageStart
 )
 
 // StreamEvent is one streamed provider event.

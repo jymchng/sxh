@@ -39,6 +39,7 @@ func (s *stubTool) Execute(ctx context.Context, _ json.RawMessage) (Result, erro
 type stubGate struct {
 	approve bool
 	err     error
+	reason  string
 	calls   atomic.Int32
 }
 
@@ -47,7 +48,28 @@ func (g *stubGate) Check(_ context.Context, _ CheckRequest) (bool, string, error
 	if g.err != nil {
 		return false, "", g.err
 	}
+	if g.reason != "" {
+		return g.approve, g.reason, nil
+	}
 	return g.approve, "stub decision", nil
+}
+
+// A read-only command the policy let run without a rule says so in its
+// result (allowed_by: Claude Code's reason_type subcommandResults); a
+// rule's allow does not.
+func TestExecutorAllowedByReadOnly(t *testing.T) {
+	reg := NewRegistry()
+	_ = reg.Register(&stubTool{})
+	exec := NewExecutor(reg, &stubGate{approve: true, reason: ReadOnlyAllowReason}, time.Second, observability.NewNopLogger(), nil)
+	res, err := exec.Execute(context.Background(), "ses", "trn", "agent", "stub", json.RawMessage(`{}`))
+	if err != nil || res.Data[DataAllowedBy] != "read_only" {
+		t.Fatalf("read-only: %v %+v", err, res.Data)
+	}
+	exec.SetGate(&stubGate{approve: true})
+	res, _ = exec.Execute(context.Background(), "ses", "trn", "agent", "stub", json.RawMessage(`{}`))
+	if _, ok := res.Data[DataAllowedBy]; ok {
+		t.Fatalf("rule: %+v", res.Data)
+	}
 }
 
 func TestExecutorHappyPathAndAudit(t *testing.T) {

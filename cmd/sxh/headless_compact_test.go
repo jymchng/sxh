@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -19,7 +21,11 @@ func TestCompactionContentText(t *testing.T) {
 		{Summary: "<summary>\nA\n</summary>", ToolsUsed: []string{"Bash", "Read"}, Kept: true},
 	} {
 		got := compactionContent{Summary: c.Summary, ToolsUsed: c.ToolsUsed, Kept: c.Kept, TranscriptPath: c.TranscriptPath}.text()
-		if want := history.SummaryText(c); got != want {
+		// The daemon's text for the model ends with the newline a
+		// request puts after a text block another block follows; the
+		// message Claude Code 2.1.351 writes does not (captured, the
+		// compact/plain parity run).
+		if want := history.SummaryText(c); !c.Kept && got+"\n" != want || c.Kept && got != want {
 			t.Errorf("text:\n%q\nwant\n%q", got, want)
 		}
 	}
@@ -44,9 +50,12 @@ func TestStreamJSONPartialOrder(t *testing.T) {
 	r := headlessRun{sid: "ses-1", out: &out, errw: &bytes.Buffer{}, format: formatStreamJSON, cc: newCCOut("ses-1"), partial: true}
 	r.cc.newTurn(func() any { return map[string]any{"type": "system", "subtype": "init", "session_id": "ses-1"} })
 	created := link.Event("message.created", map[string]any{"item_id": "it-2", "turn_id": "turn-1", "type": state.ItemAssistant})
-	created.Item = &state.Item{ID: "it-2", SessionID: "ses-1", TurnID: "turn-1", Type: state.ItemAssistant, Content: []byte(`{"text":"hi"}`)}
+	created.Item = &state.Item{ID: "it-2", SessionID: "ses-1", TurnID: "turn-1", Type: state.ItemAssistant,
+		Content: []byte(`{"text":"hi","message_id":"msg_9","start_usage":{"input_tokens":100,"output_tokens":1,"cache_read_input_tokens":0,"cache_creation_input_tokens":0}}`)}
 	for _, e := range []state.Event{
 		link.Event("turn.started", map[string]any{"turn_id": "turn-1"}),
+		link.Event("message.started", map[string]any{"turn_id": "turn-1", "item_id": "it-2", "message_id": "msg_9",
+			"usage": map[string]any{"input_tokens": 100, "output_tokens": 1}}),
 		link.Event("message.delta", map[string]any{"item_id": "it-2", "turn_id": "turn-1", "delta": "hi"}),
 		link.Event("usage.recorded", map[string]any{"turn_id": "turn-1", "output_tokens": 3, "stop_reason": "end_turn"}),
 		created,
@@ -65,6 +74,33 @@ func TestStreamJSONPartialOrder(t *testing.T) {
 	want := "system/init system/status stream_event:message_start stream_event:content_block_start stream_event:content_block_delta assistant stream_event:content_block_stop stream_event:message_delta stream_event:message_stop"
 	if strings.Join(got, " ") != want {
 		t.Fatalf("order:\n%s\nwant\n%s", strings.Join(got, " "), want)
+	}
+	// Claude Code 2.1.351 (parity plain/partial and the stream-json
+	// runs): message_start carries the API message id and its usage,
+	// every stream event the id as api_message_id, and the assistant
+	// message the usage as streamed (output_tokens 1), not the final one.
+	for _, m := range ndjson(t, out.String()) {
+		if ev, ok := m["event"].(map[string]any); ok {
+			if m["api_message_id"] != "msg_9" {
+				t.Fatalf("api_message_id: %v", m)
+			}
+			if ev["type"] == "message_start" {
+				msg := ev["message"].(map[string]any)
+				u := msg["usage"].(map[string]any)
+				if msg["id"] != "msg_9" || u["input_tokens"] != float64(100) || u["output_tokens"] != float64(1) {
+					t.Fatalf("message_start: %v", msg)
+				}
+			}
+		}
+		if m["type"] == "assistant" {
+			u := m["message"].(map[string]any)["usage"].(map[string]any)
+			if u["output_tokens"] != float64(1) || u["input_tokens"] != float64(100) {
+				t.Fatalf("assistant usage: %v", u)
+			}
+		}
+	}
+	if len(r.cc.begun) != 1 || r.cc.begun[0] != "msg_9" {
+		t.Fatalf("begun: %v", r.cc.begun)
 	}
 }
 
@@ -103,5 +139,65 @@ func TestServedByAnthropic(t *testing.T) {
 		if got := servedByAnthropic(c.l); got != c.want {
 			t.Errorf("%+v: %v", c.l.Providers[0], got)
 		}
+	}
+}
+
+// Claude Code 2.1.351 (probed with a subagent slower than its main
+// turn): the result of a turn that ends while a background agent runs is
+// held, and written before the next result or at the end of the run.
+func TestStreamJSONHeldResult(t *testing.T) {
+	var out bytes.Buffer
+	r := headlessRun{sid: "ses-1", out: &out, errw: &bytes.Buffer{}, format: formatStreamJSON, cc: newCCOut("ses-1"), waitBackground: true}
+	r.cc.initDone = true
+	r.cc.holdResult = true
+	mu := func(in int64) map[string]ccModelUsage { return map[string]ccModelUsage{"m": {InputTokens: in}} }
+	since1, since2 := mu(300), mu(100)
+	r.finishCC(ccResult{Type: "result", Subtype: "success", Result: ptr("first"), ModelUsage: mu(300), ModelUsageSinceLast: &since1})
+	if out.Len() != 0 || r.cc.holdResult {
+		t.Fatalf("held result written: %q", out.String())
+	}
+	r.emit(map[string]any{"type": "assistant", "session_id": "ses-1"})
+	r.finishCC(ccResult{Type: "result", Subtype: "success", Result: ptr("second"), ModelUsage: mu(400), ModelUsageSinceLast: &since2})
+	var got []string
+	for _, m := range ndjson(t, out.String()) {
+		got = append(got, fmt.Sprint(m["type"], ":", m["result"]))
+		// The held result is built when written: the run's usage so far;
+		// the next result has nothing since (agent.stream-json).
+		if m["type"] == "result" {
+			b, _ := json.Marshal([]any{m["modelUsage"], m["model_usage_since_last_result"]})
+			want := `[{"m":{"cacheCreationEphemeral1hInputTokens":0,"cacheCreationEphemeral5mInputTokens":0,"cacheCreationInputTokens":0,"cacheReadInputTokens":0,"costBasis":"","inputTokens":400,"outputTokens":0,"thinkingTokens":0,"webSearchRequests":0}},`
+			if m["result"] == "first" {
+				want += `{"m":{"cacheCreationEphemeral1hInputTokens":0,"cacheCreationEphemeral5mInputTokens":0,"cacheCreationInputTokens":0,"cacheReadInputTokens":0,"costBasis":"","inputTokens":400,"outputTokens":0,"thinkingTokens":0,"webSearchRequests":0}}]`
+			} else {
+				want += `{}]`
+			}
+			if string(b) != want {
+				t.Errorf("%v usage %s", m["result"], b)
+			}
+		}
+	}
+	if want := "assistant:<nil> result:first result:second"; strings.Join(got, " ") != want {
+		t.Fatalf("order %q, want %q", strings.Join(got, " "), want)
+	}
+	r.cc.holdResult = true
+	r.finishCC(ccResult{Type: "result", Subtype: "success", Result: ptr("third")})
+	r.flushDeferred()
+	if !strings.Contains(out.String(), `"result":"third"`) {
+		t.Fatalf("end of run: %q", out.String())
+	}
+}
+
+func ptr(s string) *string { return &s }
+
+// Claude Code 2.1.351 (parity harness errors/auth.stream-json): the API
+// error message carries the failed response's request id.
+func TestAPIErrorMessageRequestID(t *testing.T) {
+	var out bytes.Buffer
+	r := headlessRun{sid: "ses-1", out: &out, errw: &bytes.Buffer{}, format: formatStreamJSON, cc: newCCOut("ses-1")}
+	r.cc.initDone = true
+	r.ccAPIErrorMessage(&state.Turn{ID: "t1", Metadata: map[string]string{"error_request_id": "req_stub"}}, "Invalid API key", json.RawMessage(`401`), "authentication_error")
+	m := ndjson(t, out.String())
+	if len(m) != 1 || m[0]["request_id"] != "req_stub" || m[0]["api_error_status"] != 401.0 {
+		t.Fatalf("message %s", out.String())
 	}
 }

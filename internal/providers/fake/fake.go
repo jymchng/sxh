@@ -93,6 +93,27 @@ type Fake struct {
 	scriptSize  int64
 	onExhausted string
 	attempts    map[string]int
+	counter     func(model, text string, tools []providers.ToolDef) (int, error)
+}
+
+// SetCounter makes the fake count tokens (providers.RequestTokenCounter)
+// with fn; without one a count fails with providers.ErrNoTokenCount.
+func (f *Fake) SetCounter(fn func(model, text string, tools []providers.ToolDef) (int, error)) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.counter = fn
+}
+
+// CountRequestTokens implements providers.RequestTokenCounter with the
+// counter SetCounter gave.
+func (f *Fake) CountRequestTokens(_ context.Context, model, text string, tools []providers.ToolDef) (int, error) {
+	f.mu.Lock()
+	fn := f.counter
+	f.mu.Unlock()
+	if fn == nil {
+		return 0, providers.ErrNoTokenCount
+	}
+	return fn(model, text, tools)
 }
 
 // New creates a fake provider named "fake" serving the given FIFO steps.

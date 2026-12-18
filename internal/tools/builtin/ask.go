@@ -94,6 +94,12 @@ const askExtendedSchema = `{"type":"object","properties":{` +
 type AskOptions struct {
 	Extended      bool
 	PreviewFormat string
+	// SDK: a print-mode session ("sxh -p"). Claude Code 2.1.351 keeps the
+	// options' preview field in the schema of its SDK sessions, without
+	// the description's preview section, while its terminal drops it
+	// (parity harness permtool.text and .stream-json against the TUI
+	// runs).
+	SDK bool
 }
 
 // askDescriptionFor is the description of the variant o.
@@ -244,7 +250,7 @@ func NewAskUserQuestionWith(h InteractionHandler, o AskOptions) tools.Tool {
 	if o.Extended {
 		schema = json.RawMessage(askExtendedSchema)
 	}
-	if o.PreviewFormat == "" {
+	if o.PreviewFormat == "" && !o.SDK {
 		schema = withoutOptionPreview(schema)
 	}
 	return &interactionTool{handle: h, def: tools.Definition{

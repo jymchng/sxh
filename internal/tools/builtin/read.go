@@ -68,7 +68,11 @@ func (t *readFile) Definition() tools.Definition {
 		Description: ClaudeCodeDescription("Read"),
 		InputSchema: ClaudeCodeSchema("Read"),
 		Effects:     []tools.Effect{tools.EffectRead},
-		ResourceKey: "file_path|path",
+		// Claude Code 2.1.351 runs a response's reads at the same time
+		// (parity harness parallel.stream-json: the second Read's result
+		// came first).
+		ConcurrencySafe: true,
+		ResourceKey:     "file_path|path",
 	}
 }
 

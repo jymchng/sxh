@@ -74,7 +74,10 @@ func TestHeadlessWaitsForBackground(t *testing.T) {
 			}
 		default:
 			got := kinds(ndjson(t, out.String()))
-			if strings.Count(got, "system/init") != 2 || strings.Count(got, "result/success") != 2 || !strings.HasSuffix(got, "assistant result/success") {
+			// Claude Code 2.1.351 holds the first turn's result while the
+			// agent runs: both results come at the end (captures
+			// cc-2.1.351/classa/held-result.jsonl).
+			if strings.Count(got, "system/init") != 2 || strings.Count(got, "result/success") != 2 || !strings.HasSuffix(got, "assistant result/success result/success") {
 				t.Errorf("stream-json: %s", got)
 			}
 		}

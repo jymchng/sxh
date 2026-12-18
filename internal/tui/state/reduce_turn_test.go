@@ -223,3 +223,15 @@ func TestTurnStatusHelpers(t *testing.T) {
 		}
 	}
 }
+
+// Feature turn_error_request_id: turn.failed carries the failed
+// response's request id into the turn's metadata (sxh -p writes it as
+// the API error message's request_id, as Claude Code 2.1.351).
+func TestTurnFailedRequestID(t *testing.T) {
+	s := loaded(t, 10)
+	s.Apply(durable(11, "turn.started", obj{"turn_id": "t1"}))
+	s.Apply(durable(12, "turn.failed", obj{"turn_id": "t1", "error": "x", "error_message": "Invalid API key", "error_status": "401", "error_request_id": "req_stub"}))
+	if md := s.Turn("t1").Metadata; md["error_request_id"] != "req_stub" || md["error_status"] != "401" {
+		t.Fatalf("metadata = %v", md)
+	}
+}

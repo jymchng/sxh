@@ -79,6 +79,11 @@ func titleProse(input string) string {
 	return s
 }
 
+// titleOneLine is a teammate's message as Claude Code 2.1.351 titles from
+// it: on one line, "sent a message: <teammate-message …> {…}
+// </teammate-message> This came from …" (parity teams.tui).
+func titleOneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
+
 // onTurnStartedTitle titles the session at a user prompt.
 func (m *AgentsModule) onTurnStartedTitle(ctx context.Context, env events.Envelope) {
 	if !m.s.cfg.Agents.AutoNameOn() {
@@ -129,6 +134,9 @@ func (m *AgentsModule) onTurnStartedTitle(ctx context.Context, env events.Envelo
 		return
 	}
 	prose := titleProse(tr.Input)
+	if tr.Metadata["source"] == SourceMessage {
+		prose = titleOneLine(prose)
+	}
 	if name := tr.Metadata[turn.MetaCommandName]; prose == "" && name != "" {
 		// A skill the user ran: Claude Code asks for a title from the
 		// command line and the skill's description

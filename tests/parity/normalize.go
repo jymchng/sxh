@@ -73,6 +73,9 @@ var textRules = []struct {
 	{regexp.MustCompile(`/tmp/px[A-Za-z0-9]+`), "<tmp>"},
 	{regexp.MustCompile(`\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b`), "<uuid>"},
 	{regexp.MustCompile(`\b(ses|itm|trn|msg|toolu|req|call|tsk|job|agt)_[A-Za-z0-9]{6,}`), "<$1-id>"},
+	// A session's transcript file: named after the session id, a uuid
+	// in Claude Code, sxh's ses_ id in sxh.
+	{regexp.MustCompile(`(/projects/<ws-slug>/)(<uuid>|<ses-id>)\.jsonl`), "${1}<session>.jsonl"},
 	{regexp.MustCompile(`\b[0-9a-f]{32,}\b`), "<hex>"},
 	{regexp.MustCompile(`\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z?`), "<time>"},
 	{regexp.MustCompile(`\b\d{4}-\d{2}-\d{2}\b`), "<date>"},
@@ -161,6 +164,7 @@ func ShapeOf(res *Result, mode string) *Shape {
 	for _, rec := range res.Records {
 		sh.Requests = append(sh.Requests, n.request(rec, counts))
 	}
+	sortCountRequests(sh.Requests)
 	switch mode {
 	case ModeTUI:
 		sh.Screens = map[string]string{}
@@ -282,4 +286,58 @@ func splitBilling(body any) any {
 		m["system"] = sys[1:]
 	}
 	return m
+}
+
+// sortCountRequests puts the count_tokens requests in the order of their
+// bodies: Claude Code's /context (and sxh's) sends them concurrently, so
+// the order they arrive in is the scheduler's. The other requests keep
+// their places.
+func sortCountRequests(rs []ReqShape) {
+	var idx []int
+	for i, r := range rs {
+		if strings.HasSuffix(r.Path, "/count_tokens") {
+			idx = append(idx, i)
+		}
+	}
+	if len(idx) < 2 {
+		return
+	}
+	sorted := make([]ReqShape, len(idx))
+	for k, i := range idx {
+		sorted[k] = rs[i]
+	}
+	// The key is what the request counts, not its wording: the start of
+	// its first message and the names of its tools (the texts differ
+	// between the products: the product line, the substituted names).
+	key := func(r ReqShape) string {
+		body, _ := r.Body.(map[string]any)
+		text := ""
+		if msgs, _ := body["messages"].([]any); len(msgs) > 0 {
+			if m, _ := msgs[0].(map[string]any); m != nil {
+				switch c := m["content"].(type) {
+				case string:
+					text = c
+				default:
+					b, _ := json.Marshal(c)
+					text = string(b)
+				}
+			}
+		}
+		if r := []rune(text); len(r) > 40 {
+			text = string(r[:40])
+		}
+		var names []string
+		tools, _ := body["tools"].([]any)
+		for _, t := range tools {
+			if tm, _ := t.(map[string]any); tm != nil {
+				n, _ := tm["name"].(string)
+				names = append(names, n)
+			}
+		}
+		return text + "\x00" + strings.Join(names, ",")
+	}
+	sort.SliceStable(sorted, func(a, b int) bool { return key(sorted[a]) < key(sorted[b]) })
+	for k, i := range idx {
+		rs[i] = sorted[k]
+	}
 }
