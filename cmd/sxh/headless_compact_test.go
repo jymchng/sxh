@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -139,3 +140,34 @@ func TestServedByAnthropic(t *testing.T) {
 		}
 	}
 }
+
+// Claude Code 2.1.351 (probed with a subagent slower than its main
+// turn): the result of a turn that ends while a background agent runs is
+// held, and written before the next result or at the end of the run.
+func TestStreamJSONHeldResult(t *testing.T) {
+	var out bytes.Buffer
+	r := headlessRun{sid: "ses-1", out: &out, errw: &bytes.Buffer{}, format: formatStreamJSON, cc: newCCOut("ses-1"), waitBackground: true}
+	r.cc.initDone = true
+	r.cc.holdResult = true
+	r.finishCC(ccResult{Type: "result", Subtype: "success", Result: ptr("first")})
+	if out.Len() != 0 || r.cc.holdResult {
+		t.Fatalf("held result written: %q", out.String())
+	}
+	r.emit(map[string]any{"type": "assistant", "session_id": "ses-1"})
+	r.finishCC(ccResult{Type: "result", Subtype: "success", Result: ptr("second")})
+	var got []string
+	for _, m := range ndjson(t, out.String()) {
+		got = append(got, fmt.Sprint(m["type"], ":", m["result"]))
+	}
+	if want := "assistant:<nil> result:first result:second"; strings.Join(got, " ") != want {
+		t.Fatalf("order %q, want %q", strings.Join(got, " "), want)
+	}
+	r.cc.holdResult = true
+	r.finishCC(ccResult{Type: "result", Subtype: "success", Result: ptr("third")})
+	r.flushDeferred()
+	if !strings.Contains(out.String(), `"result":"third"`) {
+		t.Fatalf("end of run: %q", out.String())
+	}
+}
+
+func ptr(s string) *string { return &s }

@@ -132,6 +132,11 @@ type ccOut struct {
 	// deferred is the json result written when the run ends
 	// (waitBackground).
 	deferred *ccResult
+	// held: stream-json results written later (holdResult): Claude Code
+	// 2.1.351 holds a turn's result while a background agent runs and
+	// writes it before the next result or at the end of the run.
+	held       []ccResult
+	holdResult bool
 	// perTurnEffort: the session's calls state their effort per turn
 	// (model.list session per_turn_effort; init per_turn_effort_active).
 	perTurnEffort bool
@@ -1675,7 +1680,11 @@ func (r headlessRun) finishCC(res ccResult) {
 		r.emit(init)
 	}
 	switch {
+	case r.format == formatStreamJSON && r.cc != nil && r.cc.holdResult:
+		r.cc.holdResult = false
+		r.cc.held = append(r.cc.held, res)
 	case r.format == formatStreamJSON:
+		r.flushHeld()
 		r.writeLine(res)
 	case r.format == formatJSON && r.waitBackground && r.cc != nil:
 		// The run may go on with a notification turn: Claude Code prints
@@ -2408,8 +2417,22 @@ func (r headlessRun) ccReport(child string) (ccReport, bool) {
 	return rep, ok
 }
 
+// flushHeld writes the stream-json results held while a background
+// agent ran (ccOut.held).
+func (r headlessRun) flushHeld() {
+	c := r.cc
+	if c == nil {
+		return
+	}
+	for _, res := range c.held {
+		r.writeLine(res)
+	}
+	c.held = nil
+}
+
 // flushDeferred writes the json output held for the end of the run.
 func (r headlessRun) flushDeferred() {
+	r.flushHeld()
 	c := r.cc
 	if c == nil || c.deferred == nil {
 		return

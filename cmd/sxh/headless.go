@@ -662,6 +662,15 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 				res.IsError = true
 				res.Errors = append(res.Errors, unchecked)
 			}
+			if r.cc != nil {
+				// Claude Code 2.1.351 holds the result of a turn that
+				// ends while a background agent runs, and writes it
+				// before the next result or at the end of the run
+				// (probed: a subagent slower than its main turn; a
+				// background command does not hold it, parity bgbash).
+				r.cc.holdResult = r.format == formatStreamJSON && r.waitBackground && subtype == "success" &&
+					unchecked == "" && liveBackgroundAgent(s)
+			}
 			r.finishCC(res)
 			if subtype == "success" {
 				r.promptSuggestion(ctx)
@@ -1297,6 +1306,17 @@ func (w *bgWait) over(s *state.Session, done map[string]bool) bool {
 		return false
 	}
 	return time.Since(w.quiet) >= bgWaitGrace
+}
+
+// liveBackgroundAgent reports a subagent of the session that still runs
+// in the background.
+func liveBackgroundAgent(s *state.Session) bool {
+	for _, a := range s.Agents().All() {
+		if a.Live() && a.Background {
+			return true
+		}
+	}
+	return false
 }
 
 // othersBusy reports a running process (the command a monitor watches
