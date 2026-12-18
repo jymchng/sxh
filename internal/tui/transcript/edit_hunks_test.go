@@ -52,7 +52,7 @@ func TestEditDiffFileLineNumbersAndContext(t *testing.T) {
 	f.resultWith("T1", "c1", "edited calc.py", false, editData("calc.py", hunk(10, 10, old, nw)))
 	f.toolEnded("T1", "c1", "Edit", false)
 	want := "● Update(calc.py)\n" +
-		"  ⎿  Added 4 lines\n" +
+		"  ⎿ \u00a0Added 4 lines\n" +
 		"      13      return a * b\n" +
 		"      14\n" +
 		"      15\n" +
@@ -86,7 +86,7 @@ func TestEditDiffReplacedLineAndHunkSeparator(t *testing.T) {
 		hunk(98, 99, []string{"p", "y = v1", "q"}, []string{"p", "y = v2", "extra", "q"}),
 	))
 	f.toolEnded("T1", "c1", "Edit", false)
-	want := "  ⎿  Added 4 lines, removed 2 lines\n" +
+	want := "  ⎿ \u00a0Added 4 lines, removed 2 lines\n" +
 		"        7  a\n" +
 		"        8  b\n" +
 		"        9  c\n" +
@@ -113,7 +113,7 @@ func TestEditDiffFallbackWithoutHunks(t *testing.T) {
 	f.at = t0.Add(-time.Minute)
 	f.startTurn("T1", "x")
 	f.runTool("T1", "c1", "Edit", map[string]any{"path": "a.txt", "old_string": "one\ntwo", "new_string": "one\n2"}, "edited a.txt", false)
-	want := "  ⎿  Added 1 line, removed 1 line\n      1  one\n      2 -two\n      2 +2\n"
+	want := "  ⎿ \u00a0Added 1 line, removed 1 line\n      1  one\n      2 -two\n      2 +2\n"
 	if got := bottomText(m, f, 80, 24); !strings.Contains(got+"\n", want) {
 		t.Errorf("fallback diff:\n%s\nwant:\n%s", got, want)
 	}
@@ -124,7 +124,7 @@ func TestEditDiffFallbackWithoutHunks(t *testing.T) {
 // preceded the prompt, and then from the denied result.
 func TestRejectedEditKeepsDiff(t *testing.T) {
 	want := "● Update(README.md)\n" +
-		"  ⎿  Rejected update to README.md\n" +
+		"  ⎿ \u00a0Rejected update to README.md\n" +
 		"      1 -# toybox\n" +
 		"      1 +# toybox demo\n" +
 		"      2\n" +
@@ -178,8 +178,8 @@ func TestRejectedEditNoteAndRejectedWrite(t *testing.T) {
 	f.result("T1", "c2", "denied by permission policy: user", true)
 	got := bottomText(m, f, 80, 24)
 	for _, want := range []string{
-		"  ⎿  Rejected update to a.go\n      1 -x\n      1 +y\n",
-		"● Write(n.txt)\n  ⎿  Rejected write to n.txt\n      1 one\n      2 two\n",
+		"  ⎿ \u00a0Rejected update to a.go\n      1 -x\n      1 +y\n",
+		"● Write(n.txt)\n  ⎿ \u00a0Rejected write to n.txt\n      1 one\n      2 two\n",
 	} {
 		if !strings.Contains(got+"\n", want) {
 			t.Errorf("missing %q in:\n%s", want, got)
@@ -193,7 +193,7 @@ func TestRejectedEditNoteAndRejectedWrite(t *testing.T) {
 	o := opts()
 	o.Detailed, o.Workspace = true, "/home/dev/src/calc"
 	m.Bottom()
-	if detailed := strings.Join(strip(m.View(f.s, 80, 24, o)), "\n"); !strings.Contains(detailed, "  ⎿  Rejected write to /home/dev/src/calc/n.txt\n") {
+	if detailed := strings.Join(strip(m.View(f.s, 80, 24, o)), "\n"); !strings.Contains(detailed, "  ⎿ \u00a0Rejected write to /home/dev/src/calc/n.txt\n") {
 		t.Errorf("detailed view:\n%s", detailed)
 	}
 	if strings.Contains(got, "use z instead") {
@@ -229,7 +229,7 @@ func TestInterruptedToolHidesCancellationText(t *testing.T) {
 			got := bottomText(m, f, 80, 24)
 			// Claude Code 2.1.337 (BG-32): the group row of a call
 			// interrupted while it ran, its command, the interrupted row.
-			if !strings.Contains(got, "  No result recorded for 1 call\n  ⎿  $ sleep 30 && echo finished\n  ⎿  Interrupted · What should sxh do instead?") {
+			if !strings.Contains(got, "  No result recorded for 1 call\n  ⎿ \u00a0$ sleep 30 && echo finished\n  ⎿ \u00a0Interrupted · What should sxh do instead?") {
 				t.Errorf("no interrupted row under the call:\n%s", got)
 			}
 			if strings.Contains(got, "Error") || strings.Contains(got, "context canceled") || strings.Contains(got, "killed") {
@@ -257,7 +257,7 @@ func TestInterruptedToolHidesCancellationText(t *testing.T) {
 	}
 	o := opts()
 	o.Detailed = true
-	if got := strings.Join(strip(m.View(f.s, 80, 24, o)), "\n"); !strings.Contains(got, "● Bash(false)\n  ⎿  Error: Exit code 1") {
+	if got := strings.Join(strip(m.View(f.s, 80, 24, o)), "\n"); !strings.Contains(got, "● Bash(false)\n  ⎿ \u00a0Error: Exit code 1") {
 		t.Errorf("a failed call of a cancelled turn keeps its error:\n%s", got)
 	}
 }

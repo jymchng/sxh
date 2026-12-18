@@ -1,12 +1,12 @@
-[38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;248mgpt-6-luna[m
-[38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m  [38;5;248mAPI Usage Billing[m
-                 [38;5;248m~/src/calc[m
+[38;5;179m▄▀▀▀ ▀▄ ▄▀ █   [m  [38;5;248mgpt-6-luna[m
+[38;5;179m ▀▀▄   █   █▀▀▄[m  [38;5;248mAPI Usage Billing[m
+[38;5;179m▀▀▀  ▄▀ ▀▄ ▀  ▀[m  [38;5;248m~/src/calc[m
 
 
   [1mAllow network request[m
   Host: example.com
   Do you want to allow this connection?
 [38;5;244m────────────────────────────────────────[m
-❯ [7m [m
+❯ [7m [m
 [38;5;244m────────────────────────────────────────[m
   [38;5;248m? for shortcuts[m

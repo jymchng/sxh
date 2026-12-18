@@ -29,9 +29,9 @@ func TestReadGlobNotebookRows(t *testing.T) {
 	o.Detailed = true
 	scr := screenText(m, f.s, 100, 60, o)
 	for _, want := range []string{
-		"⎿  Read image (3KB)", "⎿  Read 4 cells", "⎿  Read 3 pages (1.2MB)", "⎿  Read 2 lines",
-		`● Search(pattern: "**/*.go", path: "src")`, "⎿  Found 2 files",
-		"● Edit Notebook(nb.ipynb@c1)", "⎿  Updated cell c1:", "       print(2)",
+		"⎿ \u00a0Read image (3KB)", "⎿ \u00a0Read 4 cells", "⎿ \u00a0Read 3 pages (1.2MB)", "⎿ \u00a0Read 2 lines",
+		`● Search(pattern: "**/*.go", path: "src")`, "⎿ \u00a0Found 2 files",
+		"● Edit Notebook(nb.ipynb@c1)", "⎿ \u00a0Updated cell c1:", "       print(2)",
 	} {
 		if !strings.Contains(scr, want) {
 			t.Fatalf("missing %q:\n%s", want, scr)

@@ -1,12 +1,12 @@
 ❯ run the slow job                                                                                                      
 
   No result recorded for 1 call
-  ⎿  $ sleep 20 && echo finished
-  ⎿  Interrupted · What should sxh do instead?
+  ⎿  $ sleep 20 && echo finished
+  ⎿  Interrupted · What should sxh do instead?
 
 ❯ try again                                                                                                             
 
-  ⎿  Error: provider error: 429 Too Many Requests
+  ⎿  Error: provider error: 429 Too Many Requests
      retry after 30s
 ✻ Failed after 12s
 

@@ -24,6 +24,9 @@
       "settle": 2500
     },
     {
+      "since": 12
+    },
+    {
       "capture": "finished"
     }
   ],

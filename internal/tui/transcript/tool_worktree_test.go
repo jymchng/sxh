@@ -31,10 +31,10 @@ func TestWorktreeToolLines(t *testing.T) {
 	o.Detailed = true
 	scr := screenText(m, f.s, 200, 60, o)
 	for _, want := range []string{
-		"● EnterWorktree(feature-x)\n  ⎿  Created worktree at /r/.sxh-worktrees/feature-x",
-		"● ExitWorktree(remove, discard changes)\n  ⎿  Exited and removed worktree",
-		"● EnterWorktree(/r/.sxh-worktrees/other)\n  ⎿  Entered worktree at",
-		"● ExitWorktree(keep)\n  ⎿  Exited worktree. Your work is preserved",
+		"● EnterWorktree(feature-x)\n  ⎿ \u00a0Created worktree at /r/.sxh-worktrees/feature-x",
+		"● ExitWorktree(remove, discard changes)\n  ⎿ \u00a0Exited and removed worktree",
+		"● EnterWorktree(/r/.sxh-worktrees/other)\n  ⎿ \u00a0Entered worktree at",
+		"● ExitWorktree(keep)\n  ⎿ \u00a0Exited worktree. Your work is preserved",
 	} {
 		if !strings.Contains(scr, want) {
 			t.Fatalf("missing %q:\n%s", want, scr)

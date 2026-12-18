@@ -56,10 +56,10 @@ func TestToolApprovalForms341(t *testing.T) {
 		f.finish("T1", state.TurnCancelled, "cancelled")
 		return screenText(m, f.s, 80, 12, opts())
 	}
-	if scr := refused("Read", map[string]any{"file_path": "/etc/hostname"}); !strings.Contains(scr, "  Read 1 file\n  ⎿  Interrupted") || strings.Contains(scr, "Did not run") {
+	if scr := refused("Read", map[string]any{"file_path": "/etc/hostname"}); !strings.Contains(scr, "  Read 1 file\n  ⎿ \u00a0Interrupted") || strings.Contains(scr, "Did not run") {
 		t.Errorf("Read refused:\n%s", scr)
 	}
-	if scr := refused("mcp__demo__echo", map[string]any{"text": "hello"}); !strings.Contains(scr, "  Did not run 1 call\n  ⎿  demo - echo (MCP)(text: \"hello\")\n  ⎿  Interrupted") {
+	if scr := refused("mcp__demo__echo", map[string]any{"text": "hello"}); !strings.Contains(scr, "  Did not run 1 call\n  ⎿ \u00a0demo - echo (MCP)(text: \"hello\")\n  ⎿ \u00a0Interrupted") {
 		t.Errorf("MCP refused:\n%s", scr)
 	}
 	if scr := refused("Write", map[string]any{"file_path": ws + "note.txt", "content": "hi\n"}); !strings.Contains(scr, "Write(note.txt)") || !strings.Contains(scr, "Rejected write to note.txt") {

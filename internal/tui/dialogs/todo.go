@@ -79,7 +79,7 @@ func TodoBlock(th *theme.Theme, g *term.GlyphSet, l state.TodoList, w int, under
 	shown, hidden := todoWindow(l.Todos, TodoMaxVisible)
 	var out []string
 	if under {
-		first := "  " + th.Render(theme.Subtle, g.Gutter) + "  "
+		first := "  " + th.Render(theme.Subtle, g.Gutter) + " " + connectorGap(g)
 		cont := "     "
 		for i, t := range shown {
 			lead := cont
@@ -149,4 +149,14 @@ func (Todos) View(env Env, w, h int) []string {
 		}
 	}
 	return f.Render(env, body, w, h)
+}
+
+// connectorGap is the space after "⎿ " on a row hung under the spinner:
+// a no-break space, as Claude Code 2.1.351 writes it (a plain space
+// with the ASCII glyphs).
+func connectorGap(g *term.GlyphSet) string {
+	if g.ASCII {
+		return " "
+	}
+	return "\u00a0"
 }

@@ -46,7 +46,7 @@ func TestAutoModeAllowedRow(t *testing.T) {
 	if n := strings.Count(scr, AutoAllowedText); n != 1 {
 		t.Fatalf("%d allowed rows, want 1:\n%s", n, scr)
 	}
-	if !strings.Contains(scr, "  ⎿  committed 1a2b3c4\n  ⎿  Allowed by auto mode\n") {
+	if !strings.Contains(scr, "  ⎿ \u00a0committed 1a2b3c4\n  ⎿ \u00a0Allowed by auto mode\n") {
 		t.Fatalf("the row does not follow the call's result:\n%s", scr)
 	}
 	raw := strings.Join(m.View(f.s, 100, 40, o), "\n")
@@ -87,7 +87,7 @@ func TestAutoModeAllowedRowInGroup(t *testing.T) {
 	}
 	o.Auto.SetView(true)
 	o.Detailed = true
-	if scr := screenText(m, f.s, 100, 40, o); !strings.Contains(scr, "  ⎿  42\n  ⎿  Allowed by auto mode\n") {
+	if scr := screenText(m, f.s, 100, 40, o); !strings.Contains(scr, "  ⎿ \u00a042\n  ⎿ \u00a0Allowed by auto mode\n") {
 		t.Fatalf("expanded:\n%s", scr)
 	}
 	o.Auto.SetView(false)
@@ -115,8 +115,8 @@ func TestAutoModeBlockedRows(t *testing.T) {
 	f.finish("T1", "COMPLETED", "")
 	scr := screenText(m, f.s, 120, 40, opts())
 	want := "  Did not run 1 call\n" +
-		"  ⎿  $ git push --force origin master\n" +
-		"  ⎿  Blocked by auto mode · /permissions to review\n" +
+		"  ⎿ \u00a0$ git push --force origin master\n" +
+		"  ⎿ \u00a0Blocked by auto mode · /permissions to review\n" +
 		"     │ Auto mode: [Git Destructive] Block `git push --force origin master`: force-pushing the shared `master` branch may\n" +
 		"     │ destroy others' work; run this step outside auto mode so you can review the permission prompt di…\n"
 	if !strings.Contains(scr, want) {
@@ -132,7 +132,7 @@ func TestAutoModeBlockedRows(t *testing.T) {
 		map[string]any{"auto_mode": map[string]any{"decision": "unavailable"}})
 	f.finish("T3", "COMPLETED", "")
 	if scr := screenText(m, f.s, 120, 40, opts()); !strings.Contains(scr,
-		"  Did not run 1 call\n  ⎿  $ python3 -c \"print(1)\"\n  ⎿  Not run · auto mode's check had no usable answer\n") {
+		"  Did not run 1 call\n  ⎿ \u00a0$ python3 -c \"print(1)\"\n  ⎿ \u00a0Not run · auto mode's check had no usable answer\n") {
 		t.Fatalf("no-answer rows:\n%s", scr)
 	}
 	// Another failed command is unchanged.

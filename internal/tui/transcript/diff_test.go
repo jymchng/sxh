@@ -66,7 +66,7 @@ func TestEditErrorShowsError(t *testing.T) {
 	f.runTool("T1", "c1", "Edit", map[string]any{"path": "a.go", "old_string": "x", "new_string": "y"},
 		"old_string not found in a.go", true)
 	got := strings.Join(strip(m.View(f.s, 80, 24, opts())), "\n")
-	if !strings.Contains(got, "● Update(a.go)\n  ⎿  Error: old_string not found in a.go") || strings.Contains(got, "Added") {
+	if !strings.Contains(got, "● Update(a.go)\n  ⎿ \u00a0Error: old_string not found in a.go") || strings.Contains(got, "Added") {
 		t.Errorf("an edit error shows the error, not the diff:\n%s", got)
 	}
 }
@@ -78,7 +78,7 @@ func TestWriteBodyTruncates(t *testing.T) {
 	f.startTurn("T1", "x")
 	f.runTool("T1", "c1", "Write", map[string]any{"path": "n.txt", "content": numbers(14)}, "wrote", false)
 	got := strings.Join(strip(m.View(f.s, 80, 24, opts())), "\n")
-	for _, want := range []string{"  ⎿  Wrote 14 lines to n.txt\n       1 1\n", "      10 10\n     … +4 lines (ctrl+o to expand)"} {
+	for _, want := range []string{"  ⎿ \u00a0Wrote 14 lines to n.txt\n       1 1\n", "      10 10\n     … +4 lines (ctrl+o to expand)"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
 		}

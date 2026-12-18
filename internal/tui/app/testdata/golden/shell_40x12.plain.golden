@@ -1,9 +1,9 @@
- ▀▀▄   █   █▀▀▄  sxh-daemon v0.1.0
-▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
+ ▀▀▄   █   █▀▀▄  ~/src/calc
+▀▀▀  ▄▀ ▀▄ ▀  ▀
 
 
 ! git status --short
-  ⎿   M calc.py
+  ⎿   M calc.py
      ?? notes.txt
 
 ────────────────────────────────────────

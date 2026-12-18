@@ -98,7 +98,7 @@ func TestShellBlockPersistedOutput(t *testing.T) {
 	rows := shellBlock(userShell{Command: "seq 1 20000", Stdout: "1\n2\n3", OutputFile: "/x/out/shl_1.txt",
 		OutputSize: 108893, PreviewMore: true}, c, false)
 	got := trimRows(ansi.Strip(strings.Join(rows, "\n")))
-	for _, want := range []string{"  ⎿\n     Output too large (106.3KB). Full output saved to: /x/out/shl_1.txt\n\n     Preview (first 2KB):\n     1\n", "     3\n     ..."} {
+	for _, want := range []string{"  ⎿ \u00a0\n     Output too large (106.3KB). Full output saved to: /x/out/shl_1.txt\n\n     Preview (first 2KB):\n     1\n", "     3\n     ..."} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("persisted rows lack %q:\n%s", want, got)
 		}
@@ -129,7 +129,7 @@ func TestShellBlockCollapsesOlderOutput(t *testing.T) {
 	f, _ := bangBgFixture(t)
 	c := transcript.RenderCtx{S: f.m.s, W: 120, O: f.m.trOptions()}
 	got := trimRows(ansi.Strip(strings.Join(shellBlock(u, c, true), "\n")))
-	want := "  ⎿\n" +
+	want := "  ⎿ \u00a0\n" +
 		"     Output too large (106.3KB). Full output saved to: /home/ai-slave3/.claude/projects/-tmp-ccl/cdbdda82-b058-4c5a\n" +
 		"     -a188-5852c0048227/tool-results/br7lvz2g3.txt\n" +
 		"     … +529 lines"

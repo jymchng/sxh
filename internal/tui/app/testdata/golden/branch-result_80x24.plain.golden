@@ -1,5 +1,5 @@
 
-▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxh-daemon v0.1.0
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0
  ▀▀▄   █   █▀▀▄  ~/src/calc
 ▀▀▀  ▄▀ ▀▄ ▀  ▀
 
@@ -16,9 +16,9 @@
 
 
 
-  ⎿  Branched session "trybranch". You're now in the new one (ses-fork). Back to
+  ⎿  Branched session "trybranch". You're now in the new one (ses-fork). Back to
      the original: /resume ses-1, or `sxh -r ses-1` in a new terminal.
 ────────────────────────────────────────────────────────────────────────────────
-❯
+❯ 
 ────────────────────────────────────────────────────────────────────────────────
   ? for shortcuts

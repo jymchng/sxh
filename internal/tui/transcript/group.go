@@ -949,7 +949,7 @@ func (m *Model) renderGroupRows(b *block, c RenderCtx) []string {
 			rows = append(rows, shellWhereRows(*gs.shell, c)...)
 			rows = append(rows, backgroundHintRows(*gs.shell, c)...)
 		}
-		out = append(out, fitLines(resultBlock(rows, c), c.W)...)
+		out = append(out, fitLines(hintBlock(rows, c), c.W)...)
 	}
 	return out
 }

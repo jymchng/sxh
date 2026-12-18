@@ -22,8 +22,14 @@ const FeatureSessionCreateUntrusted = "session_create_untrusted"
 
 func init() {
 	RegisterRoutes("trust", trustRoutes)
-	RegisterFeatures(FeatureWorkspaceTrust, FeatureSessionCreateUntrusted, FeatureTrustDisclosures, FeatureRepositoryTrust, FeatureInheritedTrustRules)
+	RegisterFeatures(FeatureWorkspaceTrust, FeatureSessionCreateUntrusted, FeatureTrustDisclosures, FeatureRepositoryTrust, FeatureInheritedTrustRules, FeatureTrustAdds)
 }
+
+// FeatureTrustAdds: workspace.trust.get disclosures.adds lists what else
+// the folder brings once trusted (skills, agents, plugins, MCP servers,
+// the memory folder), Claude Code 2.1.351's "⚠ This folder adds skills
+// or plugins…" line.
+const FeatureTrustAdds = "trust_adds"
 
 // FeatureInheritedTrustRules: in a folder trusted only through the
 // decision of a folder above it (workspace.trust.get inherited: true),

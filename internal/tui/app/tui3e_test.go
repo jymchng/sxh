@@ -161,7 +161,7 @@ func TestAnsweredQuestionRow(t *testing.T) {
 		"output": map[string]any{"output": `Your questions have been answered: "Which colour do you prefer?"="Blue". You can now continue with these answers in mind.`, "is_error": false}})
 	f.emit(r)
 	s := f.screen()
-	if !strings.Contains(s, "● Answered sxh's questions:\n  ⎿  · Which colour do you prefer? → Blue\n") ||
+	if !strings.Contains(s, "● Answered sxh's questions:\n  ⎿ \u00a0· Which colour do you prefer? → Blue\n") ||
 		strings.Contains(s, "Which size") || strings.Contains(s, "Question(") {
 		t.Fatalf("answered row:\n%s", s)
 	}
@@ -178,7 +178,7 @@ func TestAnsweredQuestionRowLines(t *testing.T) {
 	r.Item = item("res-1", "turn-1", state.ItemToolResult, 22, map[string]any{"call_id": "cq-int-1",
 		"output": map[string]any{"output": "answered", "is_error": false}})
 	f.emit(r)
-	if s := f.screen(); !strings.Contains(s, "  ⎿  · Which colour do you prefer? → first line\n     second line\n") {
+	if s := f.screen(); !strings.Contains(s, "  ⎿ \u00a0· Which colour do you prefer? → first line\n     second line\n") {
 		t.Fatalf("answered row:\n%s", s)
 	}
 }

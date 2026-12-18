@@ -11,13 +11,12 @@ import (
 
 // Claude Code 2.1.339 notes a spawned teammate on the notifications row
 // for five seconds, "1 teammate started", folding the ones that follow
-// into "N teammates started" (XZt, key teammate-spawn).
+// into "N teammates started" (XZt, key teammate-spawn, priority low).
 
 const teammateNoticeFor = 5 * time.Second
 
 type teammateNoticeState struct {
-	n     int
-	until time.Time
+	n int // the starts the notice counts
 }
 
 func teammateStartedText(n int) string {
@@ -44,12 +43,16 @@ func init() {
 			return nil
 		}
 		st := feature[teammateNoticeState](m, "teammate_notice")
-		if m.now.After(st.until) {
-			st.n = 0
+		// The notice is "low" priority in Claude Code (key
+		// teammate-spawn): it waits for the notice on the row (the
+		// start's "◐ medium · /effort", 2.1.351 harness teams.tui) and
+		// folds the starts that follow while it is on the row or waiting.
+		if st.n > 0 && m.toasts.ReplaceQueued(teammateStartedText(st.n), teammateStartedText(st.n+1), m.now) {
+			st.n++
+			return nil
 		}
-		st.n++
-		st.until = m.now.Add(teammateNoticeFor)
-		m.toasts.Show(teammateStartedText(st.n), m.now, teammateNoticeFor)
+		st.n = 1
+		m.toasts.ShowQueued(teammateStartedText(st.n), m.now, teammateNoticeFor)
 		return nil
 	})
 }

@@ -539,7 +539,7 @@ func TestTodoBlock(t *testing.T) {
 		{ID: "3", Content: "Run the suite with coverage", Status: state.TodoPending},
 	}}
 	got := plain(TodoBlock(e.Theme, e.Glyphs, l, 80, true))
-	want := "  ⎿  ✔ Read calc.py and the tests\n     ◼ Add mod() under div()\n     ◻ Run the suite with coverage"
+	want := "  ⎿ \u00a0✔ Read calc.py and the tests\n     ◼ Add mod() under div()\n     ◻ Run the suite with coverage"
 	if got != want {
 		t.Fatalf("under spinner:\n%s\nwant\n%s", got, want)
 	}
@@ -1311,5 +1311,34 @@ func TestTrustDialogInheritedRules(t *testing.T) {
 	info.Disclosures.AllowRules = TrustGrants{}
 	if info.InheritedRules() {
 		t.Fatal("hooks alone asked")
+	}
+}
+
+// Claude Code 2.1.351 (live, captures/cc-2.1.351/screens/trust-adds-*):
+// one "⚠ This folder adds skills or plugins, adds agents, configures
+// plugins, pre-approves MCP servers, and changes where memory is saved"
+// line after the hooks line, wrapped to the margin, then the loads line.
+func TestTrustDialogAddsAsClaudeCode(t *testing.T) {
+	e := env(nil)
+	got := plain(NewTrust(TrustInfo{Path: "/w/p", Required: true, Disclosures: &TrustDisclosures{Adds: []string{"skills"}}}, "/home/dev").View(e, 120, 40))
+	if !strings.Contains(got, "execute files here.\n\n ⚠ This folder adds skills or plugins\n\n Files here can run code and change settings without asking.") {
+		t.Fatalf("skills (trust-adds-w1):\n%s", got)
+	}
+	got = plain(NewTrust(TrustInfo{Path: "/w/p", Required: true, Disclosures: &TrustDisclosures{Adds: []string{"skills", "agents"}}}, "/home/dev").View(e, 120, 40))
+	if !strings.Contains(got, "\n ⚠ This folder adds skills or plugins and adds agents\n") {
+		t.Fatalf("skills and agents (trust-adds-w6):\n%s", got)
+	}
+	all := TrustInfo{Path: "/w/p", Required: true, Disclosures: &TrustDisclosures{SettingsFiles: []string{".claude/settings.json"},
+		Adds: []string{"skills", "agents", "plugins", "mcp_servers", "memory"}}}
+	got = plain(NewTrust(all, "/home/dev").View(e, 120, 40))
+	if !strings.Contains(got, "execute files here.\n\n ⚠ This folder adds skills or plugins, adds agents, configures plugins, pre-approves MCP servers, and changes where\n memory is saved\n\n Trusting this folder loads .claude/settings.json.\n") {
+		t.Fatalf("all (trust-adds-wa):\n%s", got)
+	}
+	hooks := TrustInfo{Path: "/w/p", Required: true, Disclosures: &TrustDisclosures{
+		AllowRules:  TrustGrants{Count: 1, Items: []string{"Bash(ls:*)"}, Sources: []string{".claude/settings.json"}},
+		HookSources: []string{".claude/settings.json"}, SettingsFiles: []string{".claude/settings.json"}, Adds: []string{"skills"}}}
+	got = plain(NewTrust(hooks, "/home/dev").View(e, 120, 40))
+	if !strings.Contains(got, " These will apply without asking. Only proceed if you trust this configuration.\n ⚠ This folder configures hooks that can run commands without asking, declared in .claude/settings.json\n ⚠ This folder adds skills or plugins\n\n Trusting this folder loads .claude/settings.json (runs commands).\n") {
+		t.Fatalf("after the hooks (trust-adds-wb):\n%s", got)
 	}
 }

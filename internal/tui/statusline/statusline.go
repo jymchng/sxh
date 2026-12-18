@@ -577,6 +577,13 @@ type Toasts struct {
 	// lead is the prefix of text drawn in tone (ShowLead).
 	lead string
 	tone theme.Token
+	// queued are low-priority notices waiting for the row (ShowQueued).
+	queued []queuedToast
+}
+
+type queuedToast struct {
+	text string
+	d    time.Duration
 }
 
 // ShowLead is Show for a notice whose first words carry a colour of
@@ -594,6 +601,40 @@ func (t *Toasts) Lead() (string, theme.Token) { return t.lead, t.tone }
 // Show replaces the current toast; d <= 0 means "until the next key".
 func (t *Toasts) Show(text string, now time.Time, d time.Duration) {
 	t.show(text, now, d, false)
+}
+
+// ShowQueued is Show for a low-priority notice (Claude Code's priority
+// "low", such as "1 teammate started"): it waits until the notice on the
+// row expires, then shows for d. A notice of the same text already
+// waiting is replaced.
+func (t *Toasts) ShowQueued(text string, now time.Time, d time.Duration) {
+	if t.Current(now) == "" {
+		t.show(text, now, d, false)
+		return
+	}
+	for i, q := range t.queued {
+		if q.text == text {
+			t.queued[i].d = d
+			return
+		}
+	}
+	t.queued = append(t.queued, queuedToast{text, d})
+}
+
+// ReplaceQueued replaces the text of a notice on the row or waiting
+// (old to new), keeping its time; false when there is none.
+func (t *Toasts) ReplaceQueued(old, new string, now time.Time) bool {
+	if t.Current(now) == old {
+		t.text = new
+		return true
+	}
+	for i, q := range t.queued {
+		if q.text == old {
+			t.queued[i].text = new
+			return true
+		}
+	}
+	return false
 }
 
 // ShowFooter is Show for a message that replaces the footer row, as
@@ -614,15 +655,25 @@ func (t *Toasts) show(text string, now time.Time, d time.Duration, footer bool) 
 	}
 }
 
-// Current returns the visible toast at now.
+// Current returns the visible toast at now: a waiting notice takes the
+// row when the one on it expires.
 func (t *Toasts) Current(now time.Time) string {
-	if t.text == "" {
-		return ""
+	for {
+		if t.text != "" && (t.until.IsZero() || now.Before(t.until)) {
+			return t.text
+		}
+		if len(t.queued) == 0 {
+			return ""
+		}
+		q := t.queued[0]
+		t.queued = t.queued[1:]
+		from := t.until
+		if t.text == "" || from.IsZero() || from.After(now) {
+			from = now
+		}
+		t.text, t.footer, t.lead = q.text, false, ""
+		t.until = from.Add(q.d)
 	}
-	if !t.until.IsZero() && !now.Before(t.until) {
-		return ""
-	}
-	return t.text
 }
 
 // Deadline is when the toast expires (zero if none or keyed).
@@ -633,6 +684,12 @@ func (t *Toasts) Deadline() time.Time {
 	return t.until
 }
 
+// DeadlineAt is Deadline after a waiting notice took the row at now.
+func (t *Toasts) DeadlineAt(now time.Time) time.Time {
+	t.Current(now)
+	return t.Deadline()
+}
+
 // KeyPressed drops "until the next key" toasts.
 func (t *Toasts) KeyPressed() {
 	if t.until.IsZero() {
@@ -640,5 +697,5 @@ func (t *Toasts) KeyPressed() {
 	}
 }
 
-// Clear drops the toast.
-func (t *Toasts) Clear() { t.text = "" }
+// Clear drops the toast and the notices waiting.
+func (t *Toasts) Clear() { t.text, t.queued = "", nil }

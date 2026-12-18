@@ -220,7 +220,7 @@ func (x *l2) startTurn(input string) {
 func TestL2SubmitStreamToolApprove(t *testing.T) {
 	x := startL2(t, 100, 30)
 	x.emu.SendText("list the files here")
-	x.waitFor("❯ list the files here")
+	x.waitFor("❯\u00a0list the files here")
 	x.key(tea.KeyEnter, 0)
 	calls := x.waitCall("turn.submit", 1)
 	if calls[0].Args[1] != "list the files here" {
@@ -258,7 +258,7 @@ func TestL2SubmitStreamToolApprove(t *testing.T) {
 	x.waitFor("Listed 1 directory")
 	x.key('o', tea.ModCtrl)
 	scr = x.waitFor("main.go")
-	if !strings.Contains(scr, "⎿  go.mod") {
+	if !strings.Contains(scr, "⎿ \u00a0go.mod") {
 		t.Fatalf("tool result not rendered under the call:\n%s", scr)
 	}
 }

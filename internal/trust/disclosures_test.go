@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -80,5 +81,69 @@ func TestDiscloseStatusLineAndHomeAsClaudeCode(t *testing.T) {
 		if e.Kind == KindSettings || e.Kind == KindHooks || e.Kind == KindPermissions {
 			t.Fatalf("home listing: %+v", e)
 		}
+	}
+}
+
+// Claude Code 2.1.351 (live, captures/cc-2.1.351/screens/trust-adds-*):
+// a skills, commands or agents folder, even empty, in the folder or above
+// it up to the git root, and the settings keys that bring plugins, MCP
+// servers or a memory folder.
+func TestDiscloseAddsAsClaudeCode(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	mk := func(p string) {
+		if err := os.MkdirAll(p, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write := func(p, body string) {
+		mk(filepath.Dir(p))
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A git root stops the walk up (the machine's folders above stay out).
+	base := t.TempDir()
+	mk(filepath.Join(base, ".git"))
+	for _, c := range []struct {
+		name  string
+		setup func(dir string)
+		want  []string
+	}{
+		{"empty", func(string) {}, []string{}},
+		{"empty skills folder", func(d string) { mk(filepath.Join(d, ".claude", "skills")) }, []string{AddsSkills}},
+		{"commands", func(d string) { write(filepath.Join(d, ".sxh", "commands", "c.md"), "hi") }, []string{AddsSkills}},
+		{"agents above", func(d string) { mk(filepath.Join(filepath.Dir(d), ".claude", "agents")) }, []string{AddsAgents}},
+		{"all", func(d string) {
+			mk(filepath.Join(d, ".sxh", "agents"))
+			mk(filepath.Join(d, ".claude", "skills"))
+			write(filepath.Join(d, ".claude", "settings.json"), `{"enabledPlugins":{"a@b":false},"enableAllProjectMcpServers":true,"autoMemoryDirectory":""}`)
+		}, []string{AddsSkills, AddsAgents, AddsPlugins, AddsMCPServers, AddsMemory}},
+		{"empty values", func(d string) {
+			write(filepath.Join(d, ".claude", "settings.json"), `{"enabledPlugins":{},"enabledMcpjsonServers":[],"enableAllProjectMcpServers":false}`)
+		}, []string{}},
+		{"local settings", func(d string) {
+			write(filepath.Join(d, ".claude", "settings.local.json"), `{"extraKnownMarketplaces":{"m":{}},"enabledMcpjsonServers":["m"]}`)
+		}, []string{AddsPlugins, AddsMCPServers}},
+	} {
+		dir := filepath.Join(base, strings.ReplaceAll(c.name, " ", "-"), "ws")
+		mk(dir)
+		c.setup(dir)
+		if got := Disclose(dir).Adds; !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: adds %v, want %v", c.name, got, c.want)
+		}
+	}
+	// Above the git root, and the home folder's own, do not count.
+	repo := filepath.Join(base, "outer", "repo")
+	mk(filepath.Join(repo, ".git"))
+	mk(filepath.Join(base, "outer", ".claude", "skills"))
+	if got := Disclose(filepath.Join(repo)).Adds; len(got) != 0 {
+		t.Errorf("above the git root: %v", got)
+	}
+	mk(filepath.Join(home, ".claude", "skills"))
+	proj := filepath.Join(home, "proj")
+	mk(proj)
+	if got := Disclose(proj).Adds; len(got) != 0 {
+		t.Errorf("home's own folders: %v", got)
 	}
 }

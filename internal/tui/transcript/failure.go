@@ -171,7 +171,7 @@ const (
 	apiTextRequestTimeout = "Request timed out"
 	apiTextInvalidKey     = "Invalid API key · Fix external API key"
 	// apiCreditRow is Claude Code's row for the credit refusal.
-	apiCreditRow = "Credit balance too low · Add funds: https://platform.claude.com/settings/billing"
+	apiCreditRow = "Credit balance too low · Add funds: https://platform.claude.com/spending/billing"
 	// apiErrorMaxChars cuts the text outside the detailed transcript
 	// (Claude Code's RLt).
 	apiErrorMaxChars = 1000
@@ -181,7 +181,7 @@ const (
 // turn as Claude Code draws it:
 //
 //	⎿  Context limit reached · /compact or /clear to continue
-//	⎿  Credit balance too low · Add funds: https://platform.claude.com/settings/billing
+//	⎿  Credit balance too low · Add funds: https://platform.claude.com/spending/billing
 //	⎿  Request timed out
 //	∷ API Error: Request rejected (429) · …   (glyph red, text red italics)
 //

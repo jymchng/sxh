@@ -371,7 +371,7 @@ func TestFocusView(t *testing.T) {
 			t.Fatalf("focus view shows only the current turn's prompt, summary and answer (%q):\n%s", bad, scr)
 		}
 	}
-	for _, want := range []string{"❯ second", "⎿  3 tool calls · Read ×1 · Update ×1 (+2 −1) · Bash ×1", "● second answer"} {
+	for _, want := range []string{"❯ second", "⎿ \u00a03 tool calls · Read ×1 · Update ×1 (+2 −1) · Bash ×1", "● second answer"} {
 		if !strings.Contains(scr, want) {
 			t.Fatalf("focus view missing %q:\n%s", want, scr)
 		}
@@ -474,7 +474,7 @@ func TestRunningTailAndTimeout(t *testing.T) {
 	}
 	o.Detailed = true
 	scr = screenText(m, f.s, 80, 10, o)
-	if !strings.Contains(scr, "⎿  Running… (9s · timeout 30s)") {
+	if !strings.Contains(scr, "⎿ \u00a0Running… (9s · timeout 30s)") {
 		t.Fatalf("tui/21 running row:\n%s", scr)
 	}
 	for i := 1; i <= 6; i++ {
@@ -493,7 +493,7 @@ func TestRunningTailAndTimeout(t *testing.T) {
 	f.result("T1", "c1", "done", false)
 	f.toolEnded("T1", "c1", "Bash", false)
 	o.Detailed = true
-	if scr = screenText(m, f.s, 80, 12, o); !strings.Contains(scr, "⎿  (timeout 30s)") {
+	if scr = screenText(m, f.s, 80, 12, o); !strings.Contains(scr, "⎿ \u00a0(timeout 30s)") {
 		t.Fatalf("finished call keeps its timeout row (tui/20):\n%s", scr)
 	}
 }
@@ -514,7 +514,7 @@ func TestExitCodeAndReadLines(t *testing.T) {
 	}
 	o.Detailed = true
 	scr = screenText(m, f.s, 80, 20, o)
-	if !strings.Contains(scr, "⎿  Error: Exit code 2") || !strings.Contains(scr, "     boom") {
+	if !strings.Contains(scr, "⎿ \u00a0Error: Exit code 2") || !strings.Contains(scr, "     boom") {
 		t.Fatalf("exit code row (tui/17):\n%s", scr)
 	}
 	if !strings.Contains(scr, "a.go            file  10") || !strings.Contains(scr, "longer_name.go  file  2000") {
@@ -528,7 +528,7 @@ func TestExitCodeAndReadLines(t *testing.T) {
 	g.result("T1", "c1", strings.Repeat("line\n", 23), false)
 	g.call("T1", "c2", "Bash", map[string]any{"command": "true"}) // joins the group
 	o.Detailed = true
-	if scr = screenText(m2, g.s, 80, 20, o); !strings.Contains(scr, "⎿  Read 23 lines") || strings.Contains(scr, "     line") {
+	if scr = screenText(m2, g.s, 80, 20, o); !strings.Contains(scr, "⎿ \u00a0Read 23 lines") || strings.Contains(scr, "     line") {
 		t.Fatalf("detailed Read shows a line count (tui/12):\n%s", scr)
 	}
 	o.ShowAll = true

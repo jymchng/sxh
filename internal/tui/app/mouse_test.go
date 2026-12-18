@@ -89,7 +89,7 @@ func TestClickPillAndComposer(t *testing.T) {
 		t.Fatal("a click on the pill jumps to the bottom")
 	}
 	f.typeText("hello world")
-	y = rowOf(f, "❯ hello world")
+	y = rowOf(f, "❯\u00a0hello world")
 	click(f, 8, y) // between "hello" and " world"? x=8 is after "❯ hello"
 	if got := f.m.comp.Cursor(); got != 6 {
 		t.Fatalf("a click places the composer cursor: %d", got)

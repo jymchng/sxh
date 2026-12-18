@@ -35,7 +35,7 @@ func TestErrorPlaceholder(t *testing.T) {
 	}
 	f := newTUI4Fixture(t, nil)
 	f.emit(f.ev("turn.failed", map[string]any{"turn_id": "t9", "status": "FAILED", "error": "raw", "error_code": "billing",
-		"error_message": "Credit balance too low · Add funds: https://platform.claude.com/settings/billing", "error_class": "billing_error"}))
+		"error_message": "Credit balance too low · Add funds: https://platform.claude.com/spending/billing", "error_class": "billing_error"}))
 	if got := f.m.comp.Placeholder(); got != placeholderFixed {
 		t.Fatalf("placeholder %q", got)
 	}

@@ -217,7 +217,7 @@ func TestPlanResultFixedWording(t *testing.T) {
 	}
 	// Claude Code 2.1.341's rows (captures cc-2.1.341/plan-rows), "sxh"
 	// for "Claude": no call row, no status row, no box.
-	want := "● Approved sxh's plan\n  ⎿  Plan saved to: ~/.local/share/sxh/plans/ses-1.md · /plan to edit\n     Plan: Add mod()\n\n     Add mod(a, b) under div()"
+	want := "● Approved sxh's plan\n  ⎿ \u00a0Plan saved to: ~/.local/share/sxh/plans/ses-1.md · /plan to edit\n     Plan: Add mod()\n\n     Add mod(a, b) under div()"
 	if !strings.Contains(s, want) {
 		t.Fatalf("no approval rows:\n%s", s)
 	}
@@ -441,7 +441,7 @@ func TestComposerCapAndDraftKept(t *testing.T) {
 	f.key("esc")
 	f.key("ctrl+o")
 	f.key("ctrl+o")
-	if got := f.m.comp.Value(); got != "keep this draft" || !strings.Contains(f.screen(), "❯ keep this draft") {
+	if got := f.m.comp.Value(); got != "keep this draft" || !strings.Contains(f.screen(), "❯\u00a0keep this draft") {
 		t.Fatalf("draft after a dialog and transcript mode: %q\n%s", got, f.screen())
 	}
 }

@@ -1,5 +1,5 @@
 
-▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxh-daemon v0.1.0
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0
  ▀▀▄   █   █▀▀▄  ~/src/calc
 ▀▀▀  ▄▀ ▀▄ ▀  ▀
 
@@ -30,11 +30,11 @@
 
 
 · Tailing…
-  ⎿  ✔ Read calc.py and the tests
+  ⎿  ✔ Read calc.py and the tests
      ◼ Add mod() under div()
      ◻ Run the suite with coverage
 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-❯
+❯ 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   ⏵⏵ accept edits on (shift+tab to cycle) · esc to interrupt · ctrl+t to hide tasks

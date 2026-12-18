@@ -725,9 +725,12 @@ func renderHeader(h Header, c RenderCtx) []string {
 	if h.Version != "" {
 		ver = "sxh v" + strings.TrimPrefix(term.Sanitize(h.Version, term.Inline), "v")
 	}
+	// Claude Code names one version ("Claude Code v2.1.351"); the
+	// daemon's is added only when it is not the client's (a daemon left
+	// running across an upgrade).
 	dver := ""
-	if h.DaemonVersion != "" {
-		dver = "sxh-daemon v" + strings.TrimPrefix(term.Sanitize(h.DaemonVersion, term.Inline), "v")
+	if dv := strings.TrimPrefix(term.Sanitize(h.DaemonVersion, term.Inline), "v"); dv != "" && dv != strings.TrimPrefix(term.Sanitize(h.Version, term.Inline), "v") {
+		dver = "sxh-daemon v" + dv
 	}
 	model := term.Sanitize(h.Model, term.Inline)
 	if e := term.Sanitize(h.Effort, term.Inline); model != "" && e != "" {
@@ -1165,22 +1168,50 @@ func turnShowedInterrupt(t *state.Turn, s *state.Session) bool {
 // ResultIndent is the column where tool result text starts ("  ⎿  ").
 const ResultIndent = 5
 
-// connector is the "  ⎿  " prefix of a result row.
-func connector(c RenderCtx) sline {
+// ConnectorGap ends the result connector: Claude Code 2.1.351 writes
+// "  ⎿ " and a no-break space before a result (its MessageResponse; live,
+// captures/cc-2.1.351: "⎿ \u00a0Set model to…", "⎿ \u00a0Read f.txt…"),
+// plain spaces only before the hint of a call still running ("⎿  $ npm
+// run build").
+const ConnectorGap = "\u00a0"
+
+// Gap is ConnectorGap for glyph set g (a plain space with ASCII
+// glyphs): what follows "⎿ " on a result row drawn outside this package.
+func Gap(g *term.GlyphSet) string {
+	if g != nil && g.ASCII {
+		return " "
+	}
+	return ConnectorGap
+}
+
+// connector is the "  ⎿ \u00a0" prefix of a result row.
+func connector(c RenderCtx) sline { return connectorWith(c, ConnectorGap) }
+
+// connectorWith is the connector ending in gap.
+func connectorWith(c RenderCtx, gap string) sline {
 	g := c.O.Glyphs.Gutter
+	if c.O.Glyphs.ASCII {
+		gap = " " // ASCII-only output
+	}
 	pad := max(ResultIndent-2-term.Width(g), 1)
-	return sline{plainSpan("  "), tokSpan(c.O.Theme, theme.Subtle, g), plainSpan(strings.Repeat(" ", pad))}
+	return sline{plainSpan("  "), tokSpan(c.O.Theme, theme.Subtle, g), plainSpan(strings.Repeat(" ", pad-1) + gap)}
 }
 
 // resultBlock prefixes rows with the connector (first) or the result
 // indent (rest). Empty rows stay empty.
-func resultBlock(rows []sline, c RenderCtx) []sline {
+func resultBlock(rows []sline, c RenderCtx) []sline { return resultBlockWith(rows, c, ConnectorGap) }
+
+// hintBlock is resultBlock for the hint of a running call, whose
+// connector ends in plain spaces (Claude Code 2.1.351).
+func hintBlock(rows []sline, c RenderCtx) []sline { return resultBlockWith(rows, c, " ") }
+
+func resultBlockWith(rows []sline, c RenderCtx, gap string) []sline {
 	ind := plainSpan(strings.Repeat(" ", ResultIndent))
 	out := make([]sline, len(rows))
 	for i, r := range rows {
 		switch {
 		case i == 0:
-			out[i] = r.prefixed(connector(c)...)
+			out[i] = r.prefixed(connectorWith(c, gap)...)
 		case len(r) == 0:
 			out[i] = r
 		default:

@@ -36,7 +36,7 @@ func TestRegisterToolSeam(t *testing.T) {
 	f.runTool("T1", "c1", "deploy", map[string]any{"env": "staging"}, "v42", false)
 	f.runTool("T1", "c2", "deploy", map[string]any{"env": "prod"}, "boom", true)
 	got := viewText(m, f.s, opts())
-	for _, want := range []string{"● Deploy(staging)\n  ⎿  Deployed: v42", "● Deploy(prod)\n  ⎿  Error: boom"} {
+	for _, want := range []string{"● Deploy(staging)\n  ⎿ \u00a0Deployed: v42", "● Deploy(prod)\n  ⎿ \u00a0Error: boom"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
 		}
@@ -50,7 +50,7 @@ func TestUnknownToolFallsBackToRawNameAndJSON(t *testing.T) {
 	f.startTurn("T1", "x")
 	f.runTool("T1", "c1", "mcp__thing", map[string]any{"b": 2, "a": "x"}, "", false)
 	got := viewText(m, f.s, opts())
-	if !strings.Contains(got, `● mcp__thing({"a":"x","b":2})`+"\n  ⎿  (No output)") {
+	if !strings.Contains(got, `● mcp__thing({"a":"x","b":2})`+"\n  ⎿ \u00a0(No output)") {
 		t.Errorf("fallback header and empty output:\n%s", got)
 	}
 }
@@ -91,7 +91,7 @@ func TestMissingAndOrphanItems(t *testing.T) {
 		Payload: mustJSON(t, map[string]any{"item_id": "gone", "turn_id": "T1", "type": "assistant_message"})}})
 	f.result("T1", "nocall", "orphan output", false)
 	got := viewText(m, f.s, opts())
-	if !strings.Contains(got, "  ⎿  (content unavailable)") || !strings.Contains(got, "  ⎿  orphan output") {
+	if !strings.Contains(got, "  ⎿ \u00a0(content unavailable)") || !strings.Contains(got, "  ⎿ \u00a0orphan output") {
 		t.Errorf("missing item placeholder and orphan result:\n%s", got)
 	}
 }
@@ -108,8 +108,15 @@ func TestHeaderLines(t *testing.T) {
 	}
 	c.O.Glyphs = term.ASCIIGlyphs
 	got = strip(renderHeader(testHeader, c))
-	if len(got) != 4 || got[0] != "" || got[1] != "sxh  sxh v0.1.0 - sxh-daemon v0.1.0" || got[3] != "     ~/src/calc" {
+	if len(got) != 4 || got[0] != "" || got[1] != "sxh  sxh v0.1.0" || got[3] != "     ~/src/calc" {
 		t.Errorf("ASCII logo is one row: %q", got)
+	}
+	// Claude Code names one version; the daemon's shows only when it is
+	// not the client's.
+	older := testHeader
+	older.DaemonVersion = "v0.0.9"
+	if got = strip(renderHeader(older, c)); got[1] != "sxh  sxh v0.1.0 - sxh-daemon v0.0.9" {
+		t.Errorf("another daemon version: %q", got)
 	}
 	c = RenderCtx{W: 30, O: opts().withDefaults()}
 	got = strip(renderHeader(Header{Cwd: "~/very/long/path/to/the/project"}, c))
@@ -121,7 +128,7 @@ func TestHeaderLines(t *testing.T) {
 	// header.
 	c = RenderCtx{W: 42, O: opts().withDefaults()}
 	got = strip(renderHeader(Header{Version: "v0.1.0", DaemonVersion: "v0.1.0", Model: "Opus 5.5", Provider: "API Usage Billing", Cwd: "/home/u/.cache/slashal/runs/m3/ws"}, c))
-	if strings.Join(got, "|") != "|                 sxh v0.1.0|▄▀▀▀ ▀▄ ▄▀ █     sxh-daemon v0.1.0| ▀▀▄   █   █▀▀▄  Opus 5.5|▀▀▀  ▄▀ ▀▄ ▀  ▀  API Usage Billing|                 /…/runs/m3/ws" {
+	if strings.Join(got, "|") != "|                 sxh v0.1.0|▄▀▀▀ ▀▄ ▄▀ █     Opus 5.5| ▀▀▄   █   █▀▀▄  API Usage Billing|▀▀▀  ▄▀ ▀▄ ▀  ▀  /…/runs/m3/ws" {
 		t.Errorf("42 columns: %q", got)
 	}
 	if got := renderHeader(Header{Version: "v0.1.0"}, RenderCtx{W: 13, O: opts().withDefaults()}); got != nil {
@@ -143,7 +150,7 @@ func TestToolPhasesWithoutResult(t *testing.T) {
 	f.call("T1", "c2", "Bash", map[string]any{"command": "never ran"})
 	f.finish("T1", state.TurnFailed, "")
 	got := viewText(m, f.s, opts())
-	for _, want := range []string{"● Bash(deploy)\n  ⎿  Approval expired", "● Bash(never ran)\n  ⎿  (No result)", "✻ Failed after 0s"} {
+	for _, want := range []string{"● Bash(deploy)\n  ⎿ \u00a0Approval expired", "● Bash(never ran)\n  ⎿ \u00a0(No result)", "✻ Failed after 0s"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
 		}

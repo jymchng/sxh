@@ -208,7 +208,7 @@ func renderCompaction(it *state.Item, c transcript.RenderCtx) []string {
 	for i, l := range term.Wrap(term.Sanitize(cc.Summary, term.Prose), max(c.W-5, 10)) {
 		lead := "     "
 		if i == 0 {
-			lead = "  " + g.Gutter + "  "
+			lead = "  " + g.Gutter + " " + transcript.Gap(g)
 		}
 		out = append(out, th.Render(theme.Subtle, lead+l))
 	}

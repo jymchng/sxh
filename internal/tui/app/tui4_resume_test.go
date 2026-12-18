@@ -148,7 +148,7 @@ func TestRenameCommand(t *testing.T) {
 	if p.SessionID != "ses-1" || p.Name != "better name" {
 		t.Fatalf("params %+v", p)
 	}
-	f.mustContain("⎿  Session renamed to: better name")
+	f.mustContain("⎿ \u00a0Session renamed to: better name")
 	// Without an argument a daemon that cannot generate a name gets a
 	// name field.
 	f.command("/rename")

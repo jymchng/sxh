@@ -70,7 +70,7 @@ func TestThemeRecords(t *testing.T) {
 	f.command("/theme")
 	f.key("3")
 	wantRecord(t, f, "theme", "", "Theme set to light", "", false)
-	f.mustContain("❯ /theme", "⎿  Theme set to light")
+	f.mustContain("❯ /theme", "⎿ \u00a0Theme set to light")
 	// The ANSI theme's value is dark-ansi.
 	f.command("/theme")
 	f.key("6")

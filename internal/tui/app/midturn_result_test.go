@@ -32,7 +32,7 @@ func TestMidTurnCommandResultIsTransient(t *testing.T) {
 	if got := f.m.toasts.Current(f.m.now.Add(midTurnResultFor + 1)); got != "" {
 		t.Fatalf("notice still there after %s: %q", midTurnResultFor, got)
 	}
-	if strings.Contains(f.screen(), "⎿  Cancelled") {
+	if strings.Contains(f.screen(), "⎿ \u00a0Cancelled") {
 		t.Fatalf("the result is in the transcript:\n%s", f.screen())
 	}
 	endTurn(f, "t1")

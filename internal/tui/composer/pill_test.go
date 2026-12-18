@@ -13,18 +13,18 @@ func TestLeadingPill(t *testing.T) {
 	m := newTest(t)
 	m.SetLeadingPill("[⧉ 2 lines selected] ")
 	lines, x, _ := m.View(60, 3)
-	if got := stripAll(lines); len(got) != 1 || !strings.HasPrefix(got[0], "❯ [⧉ 2 lines selected] ") {
+	if got := stripAll(lines); len(got) != 1 || !strings.HasPrefix(got[0], "❯\u00a0[⧉ 2 lines selected] ") {
 		t.Fatalf("empty box %q", got)
 	}
-	if x != len([]rune("❯ [⧉ 2 lines selected] ")) {
+	if x != len([]rune("❯\u00a0[⧉ 2 lines selected] ")) {
 		t.Fatalf("caret column %d", x)
 	}
 	typeText(m, "explain")
 	lines, x, _ = m.View(60, 3)
-	if got := stripAll(lines); strings.TrimRight(got[0], " ") != "❯ [⧉ 2 lines selected] explain" {
+	if got := stripAll(lines); strings.TrimRight(got[0], " ") != "❯\u00a0[⧉ 2 lines selected] explain" {
 		t.Fatalf("draft %q", got)
 	}
-	if x != len([]rune("❯ [⧉ 2 lines selected] explain")) {
+	if x != len([]rune("❯\u00a0[⧉ 2 lines selected] explain")) {
 		t.Fatalf("caret column %d", x)
 	}
 	press(m, "home")

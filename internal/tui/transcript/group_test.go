@@ -259,7 +259,7 @@ func TestGroupUnknownMCPToolPopsOut(t *testing.T) {
 	f.assistant("T1", "done")
 	f.finish("T1", state.TurnCompleted, "")
 	scr := screenText(m, f.s, 120, 20, opts())
-	if strings.Count(scr, "  Called probe") != 2 || !strings.Contains(scr, "⎿  Error: No such tool available: mcp__ghost__thing") ||
+	if strings.Count(scr, "  Called probe") != 2 || !strings.Contains(scr, "⎿ \u00a0Error: No such tool available: mcp__ghost__thing") ||
 		strings.Contains(scr, "failed") || strings.Contains(scr, "ghost - thing") {
 		t.Fatalf("screen:\n%s", scr)
 	}

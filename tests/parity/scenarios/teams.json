@@ -28,6 +28,9 @@
       "settle": 2500
     },
     {
+      "since": 17
+    },
+    {
       "capture": "idle"
     }
   ],

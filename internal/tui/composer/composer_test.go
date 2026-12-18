@@ -710,7 +710,7 @@ func TestPlaceholderAndDisabled(t *testing.T) {
 	m := newTest(t)
 	m.SetPlaceholder(`Try "fix lint errors"`)
 	lines, x, y := m.View(40, 5)
-	if len(lines) != 1 || ansi.Strip(lines[0]) != `❯ Try "fix lint errors"` || x != 2 || y != 0 {
+	if len(lines) != 1 || ansi.Strip(lines[0]) != `❯ Try "fix lint errors"` || x != 2 || y != 0 {
 		t.Fatalf("%q %d %d", lines, x, y)
 	}
 	lines, _, _ = m.View(12, 5)
@@ -723,7 +723,7 @@ func TestPlaceholderAndDisabled(t *testing.T) {
 		t.Fatal("Disabled()")
 	}
 	lines, x, y = m.View(40, 5)
-	if ansi.Strip(lines[0]) != "❯ reconnecting…" || x != -1 || y != -1 {
+	if ansi.Strip(lines[0]) != "❯\u00a0reconnecting…" || x != -1 || y != -1 {
 		t.Fatalf("%q %d %d", lines, x, y)
 	}
 	if r := press(m, "a"); !r.Handled || !m.Empty() {
@@ -781,7 +781,7 @@ func TestMenuFilterNavigateAccept(t *testing.T) {
 	}
 	// The argument hint shows after "/compact ".
 	lines, x, _ := m.View(60, 3)
-	if ansi.Strip(lines[0]) != "❯ /compact [instructions]" || x != 11 {
+	if ansi.Strip(lines[0]) != "❯\u00a0/compact [instructions]" || x != 11 {
 		t.Fatalf("hint %q x=%d", lines[0], x)
 	}
 	// Typing changes the query and resets the selection.
@@ -1005,47 +1005,47 @@ func TestViewCursorCoordinates(t *testing.T) {
 		lines  []string
 		cx, cy int
 	}{
-		{"empty-40", "", -1, 40, []string{"❯ "}, 2, 0},
-		{"ascii-40", "hello", -1, 40, []string{"❯ hello"}, 7, 0},
-		{"ascii-mid-120", "hello", 2, 120, []string{"❯ hello"}, 4, 0},
-		{"cjk-40", "你好", -1, 40, []string{"❯ 你好"}, 6, 0},
-		{"emoji-120", "a👨‍👩‍👧b", 1 + len([]rune("👨‍👩‍👧")), 120, []string{"❯ a👨‍👩‍👧b"}, 5, 0},
-		{"multiline-40", "ab\ncd", -1, 40, []string{"❯ ab", "  cd"}, 4, 1},
-		{"multiline-start-of-2nd", "ab\ncd", 3, 40, []string{"❯ ab", "  cd"}, 2, 1},
-		{"empty-last-line", "ab\n", -1, 40, []string{"❯ ab", "  "}, 2, 1},
+		{"empty-40", "", -1, 40, []string{"❯\u00a0"}, 2, 0},
+		{"ascii-40", "hello", -1, 40, []string{"❯\u00a0hello"}, 7, 0},
+		{"ascii-mid-120", "hello", 2, 120, []string{"❯\u00a0hello"}, 4, 0},
+		{"cjk-40", "你好", -1, 40, []string{"❯\u00a0你好"}, 6, 0},
+		{"emoji-120", "a👨‍👩‍👧b", 1 + len([]rune("👨‍👩‍👧")), 120, []string{"❯\u00a0a👨‍👩‍👧b"}, 5, 0},
+		{"multiline-40", "ab\ncd", -1, 40, []string{"❯\u00a0ab", "  cd"}, 4, 1},
+		{"multiline-start-of-2nd", "ab\ncd", 3, 40, []string{"❯\u00a0ab", "  cd"}, 2, 1},
+		{"empty-last-line", "ab\n", -1, 40, []string{"❯\u00a0ab", "  "}, 2, 1},
 		{
 			"wrap-words-40",
 			"The quick brown fox jumps over the lazy dog again",
 			-1, 40,
-			[]string{"❯ The quick brown fox jumps over the ", "  lazy dog again"},
+			[]string{"❯\u00a0The quick brown fox jumps over the ", "  lazy dog again"},
 			16, 1,
 		},
 		{
 			"wrap-cjk-40",
 			strings.Repeat("你", 20),
 			-1, 40,
-			[]string{"❯ " + strings.Repeat("你", 18), "  你你"},
+			[]string{"❯\u00a0" + strings.Repeat("你", 18), "  你你"},
 			6, 1,
 		},
 		{
 			"exact-fill-40", // 36 columns fill the row: the caret stands in the margin
 			strings.Repeat("x", 36),
 			-1, 40,
-			[]string{"❯ " + strings.Repeat("x", 36)},
+			[]string{"❯\u00a0" + strings.Repeat("x", 36)},
 			38, 0,
 		},
 		{
 			"exact-fill-caret-before-last-40",
 			strings.Repeat("x", 36),
 			35, 40,
-			[]string{"❯ " + strings.Repeat("x", 36)},
+			[]string{"❯\u00a0" + strings.Repeat("x", 36)},
 			37, 0,
 		},
 		{
 			"wrap-120",
 			strings.Repeat("word ", 30),
 			-1, 120,
-			[]string{"❯ " + strings.TrimSpace(strings.Repeat("word ", 23)) + " ", "  " + strings.Repeat("word ", 7)},
+			[]string{"❯\u00a0" + strings.TrimSpace(strings.Repeat("word ", 23)) + " ", "  " + strings.Repeat("word ", 7)},
 			37, 1,
 		},
 		{
@@ -1054,21 +1054,21 @@ func TestViewCursorCoordinates(t *testing.T) {
 			"fill-96-at-100",
 			strings.Repeat("x", 96),
 			-1, 100,
-			[]string{"❯ " + strings.Repeat("x", 96)},
+			[]string{"❯\u00a0" + strings.Repeat("x", 96)},
 			98, 0,
 		},
 		{
 			"wrap-97-at-100",
 			strings.Repeat("x", 97),
 			-1, 100,
-			[]string{"❯ " + strings.Repeat("x", 96), "  x"},
+			[]string{"❯\u00a0" + strings.Repeat("x", 96), "  x"},
 			3, 1,
 		},
 		{
 			"hanging-space-40",
 			strings.Repeat("y", 36) + " z",
 			-1, 40,
-			[]string{"❯ " + strings.Repeat("y", 36), "  z"},
+			[]string{"❯\u00a0" + strings.Repeat("y", 36), "  z"},
 			3, 1,
 		},
 	}
@@ -1105,13 +1105,13 @@ func TestViewScrollKeepsCaretVisible(t *testing.T) {
 	}
 	m.SetCursor(0)
 	lines, x, y := m.View(40, 3)
-	if got := stripAll(lines); got[0] != "❯ line0" || x != 2 || y != 0 {
+	if got := stripAll(lines); got[0] != "❯\u00a0line0" || x != 2 || y != 0 {
 		t.Fatalf("top: %q (%d,%d)", got, x, y)
 	}
 	// Moving down one line inside the window does not scroll.
 	press(m, "down")
 	lines, _, y = m.View(40, 3)
-	if got := stripAll(lines); got[0] != "❯ line0" || y != 1 {
+	if got := stripAll(lines); got[0] != "❯\u00a0line0" || y != 1 {
 		t.Fatalf("no scroll: %q y=%d", got, y)
 	}
 	if m.Height(40, 3) != 3 || m.Height(40, 0) != 0 {
@@ -1317,5 +1317,21 @@ func TestPromptGlyphColour(t *testing.T) {
 	lines, _, _ = m.View(80, 3)
 	if strings.HasPrefix(lines[0], dim) || !strings.HasPrefix(lines[0], th.Render(theme.Text, "❯")) {
 		t.Fatalf("lit: %q", lines[0])
+	}
+}
+
+// TestPlainPromptGapAsAgentsView: the main prompt writes a no-break space
+// after "❯" (Claude Code 2.1.351); the agents view inputs a plain space.
+func TestPlainPromptGapAsAgentsView(t *testing.T) {
+	for _, tc := range []struct {
+		plain bool
+		want  string
+	}{{false, "❯ hi"}, {true, "❯ hi"}} {
+		m := New(Options{PlainPromptGap: tc.plain})
+		m.SetValue("hi")
+		lines, _, _ := m.View(40, 5)
+		if got := ansi.Strip(lines[0]); !strings.HasPrefix(got, tc.want) {
+			t.Errorf("plain=%v: row %q, want prefix %q", tc.plain, got, tc.want)
+		}
 	}
 }

@@ -98,7 +98,7 @@ func callShown(s *state.Session, in *state.Interaction) bool {
 
 func gutterRow(c transcript.RenderCtx, text string, tok theme.Token) []string {
 	th, g := c.O.Theme, c.O.Glyphs
-	lead := "  " + th.Render(theme.Subtle, g.Gutter) + "  "
+	lead := "  " + th.Render(theme.Subtle, g.Gutter) + " " + transcript.Gap(g)
 	var out []string
 	for i, l := range term.Wrap(text, max(c.W-5, 1)) {
 		if i > 0 {
@@ -178,7 +178,7 @@ func questionCallAnswered(call, _ *state.Item, c transcript.RenderCtx) []string 
 	}
 	_ = json.Unmarshal(in.Answer, &ans)
 	out := []string{th.Render(theme.Subtle, g.Bullet) + " Answered sxh's questions:"}
-	lead := "  " + g.Gutter + "  "
+	lead := "  " + g.Gutter + " " + transcript.Gap(g)
 	for _, q := range in.Questions() {
 		v, ok := ans.Answers[q.Question]
 		if !ok {
@@ -226,7 +226,7 @@ func afkRows(in *state.Interaction, c transcript.RenderCtx) []string {
 	}
 	rows = append(rows, g.Bullet+" "+dialogs.AFKNotice(in.AFKTimeoutMs(), answered, g))
 	var out []string
-	lead := "  " + th.Render(theme.Subtle, g.Gutter) + "  "
+	lead := "  " + th.Render(theme.Subtle, g.Gutter) + " " + transcript.Gap(g)
 	for _, r := range rows {
 		for _, l := range term.Wrap(term.Sanitize(r, term.Inline), max(c.W-5, 1)) {
 			out = append(out, lead+th.Render(theme.Subtle, l))
@@ -288,7 +288,7 @@ func planSubmittedRows(result *state.Item, c transcript.RenderCtx) []string {
 	data := r.Submitted
 	th, g := c.O.Theme, c.O.Glyphs
 	out := []string{th.Render(theme.ModePlan, g.Bullet) + " Plan submitted for team lead approval"}
-	lead := "  " + g.Gutter + "  "
+	lead := "  " + g.Gutter + " " + transcript.Gap(g)
 	var rows []string
 	if path := data.PlanPath; path != "" {
 		rows = term.Wrap("Plan file: "+term.Sanitize(term.HomeRel(path, c.O.Home), term.Inline), max(c.W-5, 1))
@@ -336,7 +336,7 @@ func planRows(in *state.Interaction, c transcript.RenderCtx) []string {
 			return []string{bullet + "Exited plan mode"} // Claude Code's line for "Exit plan mode?"
 		}
 		out := []string{bullet + "Approved sxh's plan"}
-		lead := "  " + g.Gutter + "  "
+		lead := "  " + g.Gutter + " " + transcript.Gap(g)
 		if path != "" {
 			saved := "Plan saved to: " + term.Sanitize(term.HomeRel(path, c.O.Home), term.Inline) + " " + g.Sep + " /plan to edit"
 			for _, l := range term.Wrap(saved, inner) {
@@ -357,7 +357,7 @@ func planRows(in *state.Interaction, c transcript.RenderCtx) []string {
 	if strings.TrimSpace(plan) == "" {
 		plan = "No plan found"
 	}
-	out := []string{th.Render(theme.Subtle, "  "+g.Gutter+"  "+term.Truncate(title, inner))}
+	out := []string{th.Render(theme.Subtle, "  "+g.Gutter+" "+transcript.Gap(g)+term.Truncate(title, inner))}
 	// The box: border and one column of padding on each side.
 	body := transcript.MarkdownLines(plan, max(inner-4, 1), c.W, c.O)
 	bw := term.Width(title) - 4

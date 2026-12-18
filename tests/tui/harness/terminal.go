@@ -331,7 +331,9 @@ func waitStable(screen func() Screen, quiet, timeout, poll time.Duration) Screen
 
 func padLines(lines []string, rows int) []string {
 	for i, l := range lines {
-		lines[i] = strings.TrimRight(l, " ")
+		// The plain text reads the no-break space Claude Code (and sxh)
+		// draws after "❯" and "⎿" as the space it shows.
+		lines[i] = strings.TrimRight(strings.ReplaceAll(l, "\u00a0", " "), " ")
 	}
 	for len(lines) < rows {
 		lines = append(lines, "")

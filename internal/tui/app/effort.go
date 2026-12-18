@@ -9,6 +9,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/sxh-io/sxh/internal/ccprompt"
+	"github.com/sxh-io/sxh/internal/claudemodel"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/dialogs"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/kit"
@@ -74,6 +76,14 @@ func effortState(m *Model) *effortUI { return feature[effortUI](m, "effort_ui") 
 func (m *Model) effortInfo() (levels []string, def string, supports, known bool) {
 	info, ok := m.currentModelInfo()
 	if !ok {
+		// A Claude model the provider's list leaves out: Claude Code
+		// knows its own models (2.1.351, harness model/id-tui:
+		// "● high · /effort" for --model claude-sonnet-4-6).
+		if _, name := state.EffectiveModel(m.s); name != "" {
+			if _, known := ccprompt.LookupClaudeModel(name); known {
+				return defaultEffortLevels, claudemodel.DefaultEffort(name), true, true
+			}
+		}
 		return defaultEffortLevels, "", true, false
 	}
 	levels = info.EffortLevels

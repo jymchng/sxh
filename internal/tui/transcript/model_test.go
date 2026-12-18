@@ -428,7 +428,7 @@ func TestToolHeaderWrapsAndCuts(t *testing.T) {
 	if !strings.HasPrefix(hdr[1], "      ") || !strings.HasSuffix(hdr[1], "…)") {
 		t.Errorf("second header row must hang at 6 columns and end in …): %q", hdr[1])
 	}
-	if !strings.HasPrefix(hdr[2], "  ⎿  ok") {
+	if !strings.HasPrefix(hdr[2], "  ⎿ \u00a0ok") {
 		t.Errorf("the header is cut to two rows, then the result: %q", hdr[2])
 	}
 }

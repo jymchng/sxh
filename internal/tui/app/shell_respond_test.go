@@ -146,7 +146,7 @@ func TestShellBlockRendering(t *testing.T) {
 	}
 	failed := shellBlock(userShell{Command: "exit 3", Stdout: "OUT-1\nERR-1\n", ExitCode: 3}, c, false)
 	plain := ansi.Strip(strings.Join(failed, "\n"))
-	if strings.Contains(plain, "exit code") || !strings.Contains(plain, "⎿  OUT-1") || !strings.Contains(plain, "ERR-1") {
+	if strings.Contains(plain, "exit code") || !strings.Contains(plain, "⎿ \u00a0OUT-1") || !strings.Contains(plain, "ERR-1") {
 		t.Fatalf("failed block: %q", plain)
 	}
 	if !strings.Contains(failed[1], "\x1b[") {

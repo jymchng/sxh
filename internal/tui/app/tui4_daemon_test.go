@@ -349,7 +349,7 @@ func TestDaemonOutputStyle(t *testing.T) {
 		"Explanatory", "Learning", "- Brief: Short answers only", "Usage: /output-style <style>")
 	f.command("/output-style explanatory")
 	f.pump()
-	f.mustContain("⎿  Output style set to Explanatory")
+	f.mustContain("⎿ \u00a0Output style set to Explanatory")
 	if got := current(); got != "Explanatory" {
 		t.Fatalf("daemon's current style %q", got)
 	}
@@ -360,7 +360,7 @@ func TestDaemonOutputStyle(t *testing.T) {
 	// With an argument, in any spelling the daemon accepts.
 	f.command("/output-style brief")
 	f.pump()
-	f.mustContain("❯ /output-style brief", "⎿  Output style set to Brief")
+	f.mustContain("❯ /output-style brief", "⎿ \u00a0Output style set to Brief")
 	if got := current(); !strings.EqualFold(got, "brief") {
 		t.Fatalf("daemon's current style %q", got)
 	}
@@ -373,7 +373,7 @@ func TestDaemonOutputStyle(t *testing.T) {
 	}
 	f.command("/output-style default")
 	f.pump()
-	f.mustContain("⎿  Output style set to default")
+	f.mustContain("⎿ \u00a0Output style set to default")
 	if got := current(); got != "default" && got != "" {
 		t.Fatalf("daemon's current style %q after clearing", got)
 	}
@@ -406,7 +406,7 @@ func TestDaemonAddDir(t *testing.T) {
 		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
 	}
 	// Kept in the conversation (local command record), as in Claude Code.
-	f.mustContain("❯ /add-dir "+extra, "⎿  Added "+extra+" as a working directory for this session")
+	f.mustContain("❯ /add-dir "+extra, "⎿ \u00a0Added "+extra+" as a working directory for this session")
 	if got := roots(); len(got) != 1 || got[0] != extra {
 		t.Fatalf("roots %v", got)
 	}
@@ -443,7 +443,7 @@ func TestDaemonAddDir(t *testing.T) {
 	f.mustContain("Path /nonexistent/tui4y was not found.")
 	f.key("esc")
 	f.pump()
-	f.mustContain("⎿  Did not add a working directory.")
+	f.mustContain("⎿ \u00a0Did not add a working directory.")
 	// With a path, the refusal is kept as the command's output.
 	f.command("/add-dir /nonexistent/tui4z")
 	f.pump()

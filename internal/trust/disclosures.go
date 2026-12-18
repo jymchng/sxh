@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/sxh-io/sxh/internal/extensions"
 	"github.com/sxh-io/sxh/internal/workspace/facts"
 )
 
@@ -29,7 +30,30 @@ type Disclosures struct {
 	// prompt cannot say what trusting would apply (Claude Code refuses
 	// the move: "its settings can't be checked from here").
 	Unreadable bool `json:"unreadable,omitempty"`
+	// Adds lists, in Claude Code 2.1.351's order, what else the folder
+	// brings once trusted (its "⚠ This folder adds skills or plugins,
+	// adds agents, configures plugins, pre-approves MCP servers, and
+	// changes where memory is saved"): AddsSkills, AddsAgents,
+	// AddsPlugins, AddsMCPServers, AddsMemory.
+	Adds []string `json:"adds"`
 }
+
+// The kinds of Disclosures.Adds.
+const (
+	// AddsSkills: a skills or commands folder (.sxh or .claude) in the
+	// folder or above it, up to its git root, the home folder excluded.
+	AddsSkills = "skills"
+	// AddsAgents: an agents folder there.
+	AddsAgents = "agents"
+	// AddsPlugins: project settings that set enabledPlugins or
+	// extraKnownMarketplaces.
+	AddsPlugins = "plugins"
+	// AddsMCPServers: project settings that set enableAllProjectMcpServers
+	// or enabledMcpjsonServers.
+	AddsMCPServers = "mcp_servers"
+	// AddsMemory: project settings that set autoMemoryDirectory.
+	AddsMemory = "memory"
+)
 
 // Grants are allow rules or directories, with the raw count (before
 // duplicates were removed) and the files declaring them.
@@ -44,10 +68,10 @@ type Grants struct {
 var helperKeys = []string{"apiKeyHelper", "awsAuthRefresh", "awsCredentialExport", "gcpAuthRefresh", "otelHeadersHelper"}
 
 // Disclose reads the project settings of dir (read-only, nothing runs).
-func Disclose(dir string) Disclosures {
-	d := Disclosures{
+func Disclose(dir string) (d Disclosures) {
+	d = Disclosures{
 		AllowRules: Grants{Items: []string{}, Sources: []string{}}, AdditionalDirectories: Grants{Items: []string{}, Sources: []string{}},
-		HookSources: []string{}, HelperSources: []string{}, EnvSources: []string{}, SettingsFiles: []string{},
+		HookSources: []string{}, HelperSources: []string{}, EnvSources: []string{}, SettingsFiles: []string{}, Adds: []string{},
 	}
 	root, err := Canonical(dir)
 	if err != nil {
@@ -57,6 +81,23 @@ func Disclose(dir string) Disclosures {
 		// The home folder's .sxh and .claude hold the user's own
 		// settings, not a project's: Claude Code lists nothing there.
 		return d
+	}
+	adds := map[string]bool{}
+	defer func() { d.Adds = addsInOrder(adds) }()
+	// Claude Code 2.1.351 (live, captures/cc-2.1.351/screens): a skills
+	// or commands folder, even empty, in the folder or one above it up
+	// to the git root (not the home folder's); the same for agents.
+	for _, kind := range []string{"skills", "commands", "agents"} {
+		for _, pd := range extensions.ProjectKindDirs(root, kind, false) {
+			if fi, err := os.Stat(pd.Dir); err == nil && fi.IsDir() {
+				if kind == "agents" {
+					adds[AddsAgents] = true
+				} else {
+					adds[AddsSkills] = true
+				}
+				break
+			}
+		}
 	}
 	seenRule, seenDir := map[string]bool{}, map[string]bool{}
 	grant := func(g *Grants, seen map[string]bool, src string, items []string) {
@@ -97,6 +138,28 @@ func Disclose(dir string) Disclosures {
 			}
 			if json.Unmarshal(raw, &s) != nil {
 				continue
+			}
+			var keys map[string]json.RawMessage
+			_ = json.Unmarshal(raw, &keys)
+			for k, v := range keys {
+				set := func(kind string, on bool) {
+					if on {
+						adds[kind] = true
+					}
+				}
+				switch k {
+				case "enabledPlugins", "extraKnownMarketplaces":
+					var m map[string]json.RawMessage
+					set(AddsPlugins, json.Unmarshal(v, &m) == nil && len(m) > 0)
+				case "enabledMcpjsonServers":
+					var l []json.RawMessage
+					set(AddsMCPServers, json.Unmarshal(v, &l) == nil && len(l) > 0)
+				case "enableAllProjectMcpServers":
+					set(AddsMCPServers, strings.TrimSpace(string(v)) == "true")
+				case "autoMemoryDirectory":
+					// Set at all, even to "" (live 2.1.351).
+					set(AddsMemory, strings.TrimSpace(string(v)) != "null")
+				}
 			}
 			grant(&d.AllowRules, seenRule, rel, s.Permissions.Allow)
 			grant(&d.AdditionalDirectories, seenDir, rel, s.Permissions.AdditionalDirectories)
@@ -150,6 +213,16 @@ func Disclose(dir string) Disclosures {
 		}
 	}
 	return d
+}
+
+func addsInOrder(set map[string]bool) []string {
+	out := []string{}
+	for _, k := range []string{AddsSkills, AddsAgents, AddsPlugins, AddsMCPServers, AddsMemory} {
+		if set[k] {
+			out = append(out, k)
+		}
+	}
+	return out
 }
 
 // RepoRoot is the git repository root that contains dir ("" when dir is

@@ -41,7 +41,7 @@ func TestDrawCaretEmptyAndEnd(t *testing.T) {
 	if !strings.HasSuffix(row, "abc\x1b[7m \x1b[m") || x != 5 {
 		t.Fatalf("end %q x=%d", row, x)
 	}
-	if got := ansi.Strip(row); got != "❯ abc " {
+	if got := ansi.Strip(row); got != "❯\u00a0abc " {
 		t.Fatalf("plain %q", got)
 	}
 }
@@ -79,7 +79,7 @@ func TestDrawCaretOnVirtualText(t *testing.T) {
 	m := caretModel("ab cd", 3, Mark{Start: 3, Virtual: "XY", Spec: &sp})
 	row, x := caretRowOf(t, m)
 	want := theme.Spec{FG: idx(211), Reverse: true}.Render("X") + sp.Render("Y")
-	if !strings.Contains(row, want) || ansi.Strip(row) != "❯ ab XYcd" || x != 5 {
+	if !strings.Contains(row, want) || ansi.Strip(row) != "❯\u00a0ab XYcd" || x != 5 {
 		t.Fatalf("%q x=%d", row, x)
 	}
 }

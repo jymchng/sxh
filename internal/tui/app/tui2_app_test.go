@@ -175,7 +175,7 @@ func TestShellRunLiveRowsAndItem(t *testing.T) {
 	})
 	f.emit(ev)
 	scr := f.screen()
-	for _, want := range []string{"! ls src", "⎿  main.go", "util.go", "warn"} {
+	for _, want := range []string{"! ls src", "⎿ \u00a0main.go", "util.go", "warn"} {
 		if !strings.Contains(scr, want) {
 			t.Fatalf("missing %q:\n%s", want, scr)
 		}

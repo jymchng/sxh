@@ -1,12 +1,12 @@
 
-▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0 · sxh-daemon v0.1.0
+▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0
  ▀▀▄   █   █▀▀▄  ~/src/calc
 ▀▀▀  ▄▀ ▀▄ ▀  ▀
 
 
 ❯ /goal the file counter.txt contains the number 3 (rule for the agent: raise the number by exactly 1 per turn, then end
   the turn at once)
-  ⎿  Goal set: the file counter.txt contains the number 3 (rule for the agent: raise the number by exactly 1 per turn,
+  ⎿  Goal set: the file counter.txt contains the number 3 (rule for the agent: raise the number by exactly 1 per turn,
      then end the turn at once)
 
                                                                                                                 12:00 PM

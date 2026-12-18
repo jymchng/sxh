@@ -308,9 +308,9 @@ func TestModeTracker(t *testing.T) {
 }
 
 func TestScreenHelpers(t *testing.T) {
-	s := Screen{Cols: 20, Rows: 6, Lines: padLines([]string{"● The quick brown  ", "  fox jumps over", "", "❯ hi", "  ? for shortcuts"}, 6)}
-	if len(s.Lines) != 6 || s.Lines[0] != "● The quick brown" {
-		t.Fatalf("padLines: %q", s.Lines)
+	s := Screen{Cols: 20, Rows: 6, Lines: padLines([]string{"● The quick brown  ", "  fox jumps over", "", "❯\u00a0hi", "  ? for shortcuts"}, 6)}
+	if len(s.Lines) != 6 || s.Lines[0] != "● The quick brown" || s.Lines[3] != "❯ hi" {
+		t.Fatalf("padLines (a no-break space reads as a space): %q", s.Lines)
 	}
 	if !s.Contains("fox jumps") || s.Contains("brown fox") {
 		t.Error("Contains must match within a row only")

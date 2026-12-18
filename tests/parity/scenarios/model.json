@@ -216,6 +216,9 @@
           "settle": 2000
         },
         {
+          "since": 12
+        },
+        {
           "capture": "answered"
         }
       ]
@@ -280,6 +283,9 @@
           "settle": 2000
         },
         {
+          "since": 12
+        },
+        {
           "capture": "switched"
         },
         {
@@ -291,6 +297,9 @@
         },
         {
           "settle": 2000
+        },
+        {
+          "since": 12
         },
         {
           "capture": "answered"

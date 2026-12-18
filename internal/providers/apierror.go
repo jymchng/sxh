@@ -31,7 +31,7 @@ const (
 	// <BillingURL>".
 	TextCreditBalance = "Credit balance is too low"
 	// BillingURL is where Anthropic API credits are bought.
-	BillingURL = "https://platform.claude.com/settings/billing"
+	BillingURL = "https://platform.claude.com/spending/billing"
 	// TextPromptTooLong is the message of a request whose prompt does not
 	// fit the context window; the TUI draws it as "Context limit reached
 	// · /compact or /clear to continue".

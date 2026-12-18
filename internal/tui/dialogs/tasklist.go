@@ -188,7 +188,9 @@ func TaskPanel(th *theme.Theme, g *term.GlyphSet, l state.TaskList, cols, rows i
 		for i, line := range body {
 			lead := "     "
 			if i == 0 {
-				lead = "  " + th.Render(theme.Subtle, g.Gutter) + "  "
+				// "⎿ " and a no-break space (2.1.351, live:
+				// captures/cc-2.1.351/screens/tasklist-running.ansi).
+				lead = "  " + th.Render(theme.Subtle, g.Gutter) + " " + connectorGap(g)
 			}
 			out = append(out, lead+term.Truncate(line, max(1, cols-5)))
 		}

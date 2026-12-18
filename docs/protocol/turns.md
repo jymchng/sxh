@@ -603,7 +603,7 @@ the request id. Examples:
 
 | Failure | `error_message` |
 |---|---|
-| credit balance too low (400) | `Credit balance is too low` (Claude Code's TUI draws `Credit balance too low · Add funds: https://platform.claude.com/settings/billing`) |
+| credit balance too low (400) | `Credit balance is too low` (Claude Code's TUI draws `Credit balance too low · Add funds: https://platform.claude.com/spending/billing`) |
 | prompt too long | `Prompt is too long` (drawn `Context limit reached · /compact or /clear to continue`) |
 | `x-api-key` refused (401) | `Invalid API key · Fix external API key` |
 | other 401/403 | `Fix external API key · API Error: 401 <message>` |

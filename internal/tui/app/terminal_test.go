@@ -91,7 +91,7 @@ func TestSmallTerminalKeepsDrawing(t *testing.T) {
 	f.typeText("draft")
 	f.send(tea.WindowSizeMsg{Width: 20, Height: 12})
 	scr := f.screen()
-	if strings.Contains(scr, "too small") || !strings.Contains(scr, "❯ draft") {
+	if strings.Contains(scr, "too small") || !strings.Contains(scr, "❯\u00a0draft") {
 		t.Fatalf("20x12:\n%s", scr)
 	}
 	f.checkFrame()
@@ -99,9 +99,9 @@ func TestSmallTerminalKeepsDrawing(t *testing.T) {
 		h    int
 		want []string // the last rows
 	}{
-		{10, []string{"─", "❯ draft", "─", ""}},
-		{8, []string{"─", "❯ draft", "─"}},
-		{6, []string{"─", "❯ draft"}},
+		{10, []string{"─", "❯\u00a0draft", "─", ""}},
+		{8, []string{"─", "❯\u00a0draft", "─"}},
+		{6, []string{"─", "❯\u00a0draft"}},
 		{4, []string{"─"}},
 	} {
 		f.send(tea.WindowSizeMsg{Width: 40, Height: c.h})
@@ -120,7 +120,7 @@ func TestSmallTerminalKeepsDrawing(t *testing.T) {
 	f.send(tea.WindowSizeMsg{Width: 40, Height: 3})
 	f.typeText("x") // keys still edit
 	f.send(tea.WindowSizeMsg{Width: 40, Height: 12})
-	if scr := f.screen(); !strings.Contains(scr, "❯ draftx") {
+	if scr := f.screen(); !strings.Contains(scr, "❯\u00a0draftx") {
 		t.Fatalf("enlarging keeps the draft:\n%s", scr)
 	}
 }

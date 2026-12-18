@@ -119,13 +119,13 @@ func TestGroupGitParts(t *testing.T) {
 	o.Hyperlinks = false
 	o.Detailed = true
 	scr = screenText(m, f.s, 120, 60, o)
-	if n := strings.Count(scr, "  ⎿  2 PostToolUse hooks ran\n"); n != 7 {
+	if n := strings.Count(scr, "  ⎿ \u00a02 PostToolUse hooks ran\n"); n != 7 {
 		t.Fatalf("%d PostToolUse rows, want 7:\n%s", n, scr)
 	}
 	if strings.Contains(scr, "PreToolUse") {
 		t.Fatalf("PreToolUse hooks have no row:\n%s", scr)
 	}
-	if !strings.Contains(scr, "create mode 100644 a.txt\n  ⎿  2 PostToolUse hooks ran\n\n● Bash(ls)") {
+	if !strings.Contains(scr, "create mode 100644 a.txt\n  ⎿ \u00a02 PostToolUse hooks ran\n\n● Bash(ls)") {
 		t.Fatalf("the hook row hangs under its call:\n%s", scr)
 	}
 }

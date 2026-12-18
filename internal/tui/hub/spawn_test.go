@@ -72,7 +72,7 @@ func TestLoadedInstructionRows(t *testing.T) {
 	f.item("r", "t1", state.ItemToolResult, map[string]any{"call_id": "k1", "output": map[string]any{"output": "ok"}})
 	f.ev("instructions.loaded", map[string]any{"turn_id": "t1", "call_id": "k1", "trigger": "path", "files": []map[string]any{{"path": "/w/.claude/rules/python.md"}, {"path": "/w/src/CLAUDE.md"}}}, nil, nil)
 	out := f.render(80, false)
-	for _, want := range []string{"  ⎿  Loaded .claude/rules/python.md", "  ⎿  Loaded src/CLAUDE.md"} {
+	for _, want := range []string{"  ⎿ \u00a0Loaded .claude/rules/python.md", "  ⎿ \u00a0Loaded src/CLAUDE.md"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("missing %q:\n%s", want, out)
 		}

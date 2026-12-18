@@ -25,13 +25,13 @@ func TestAPIErrorRows(t *testing.T) {
 		want          []string
 	}{
 		{"credit balance", providers.TextCreditBalance,
-			[]string{"  ⎿  Credit balance too low · Add funds: https://platform.claude.com/settings/billing"}},
+			[]string{"  ⎿ \u00a0Credit balance too low · Add funds: https://platform.claude.com/spending/billing"}},
 		{"prompt too long", providers.TextPromptTooLong,
-			[]string{"  ⎿  Context limit reached · /compact or /clear to continue"}},
+			[]string{"  ⎿ \u00a0Context limit reached · /compact or /clear to continue"}},
 		{"request timed out", providers.TextRequestTimedOut,
-			[]string{"  ⎿  Request timed out"}},
+			[]string{"  ⎿ \u00a0Request timed out"}},
 		{"invalid API key", providers.TextInvalidAPIKey,
-			[]string{"  ⎿  Invalid API key · Fix external API key"}},
+			[]string{"  ⎿ \u00a0Invalid API key · Fix external API key"}},
 		{"rate limit", "API Error: Request rejected (429) · This request would exceed the rate limit for your organization of 50 requests per minute.",
 			[]string{"∷ API Error: Request rejected (429) · This request would exceed the rate limit for your organization of 50", "  requests per minute."}},
 		{"repeated 529", "API Error: Repeated 529 Overloaded errors. The API is at capacity — this is usually temporary. Try again in a moment. If it persists, check https://status.claude.com.",
@@ -69,7 +69,7 @@ func TestAPIErrorRows(t *testing.T) {
 	failAPI(f, "raw", providers.TextPromptTooLong)
 	o := opts()
 	o.AutoCompactOff = true
-	if scr := screenText(m, f.s, 120, 30, o); !strings.Contains(scr, "  ⎿  Context limit reached · /compact or /clear to continue · auto-compact is off · /config to turn it on") {
+	if scr := screenText(m, f.s, 120, 30, o); !strings.Contains(scr, "  ⎿ \u00a0Context limit reached · /compact or /clear to continue · auto-compact is off · /config to turn it on") {
 		t.Errorf("auto-compact off:\n%s", scr)
 	}
 	// The detailed transcript (ctrl+o) shows a long text whole.
