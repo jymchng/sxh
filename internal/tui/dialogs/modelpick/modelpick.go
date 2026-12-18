@@ -330,7 +330,7 @@ func (p *Picker) isCurrent(m state.ModelInfo) bool {
 		// opusplan is (its own row).
 		return m.Resolved == p.o.Model && !claudemodel.IsOpusPlan(p.o.Setting)
 	}
-	if m.Model == p.o.Model {
+	if m.Model == p.o.Model || (p.o.Setting != "" && strings.EqualFold(m.Model, p.o.Setting)) {
 		return true
 	}
 	for _, a := range m.Aliases {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	"github.com/sxh-io/sxh/internal/claudemodel"
 	"github.com/sxh-io/sxh/internal/protocol/dto"
 	"github.com/sxh-io/sxh/internal/settings"
 )
@@ -74,6 +75,11 @@ func (m *Module) applyPickerSettings(ctx context.Context, out *dto.ModelListResu
 			md.Display = opt.Label
 		}
 		md.Description, md.BehavesAs, md.Source = opt.Description, opt.BehavesAs, "picker"
+		if claudemodel.ModeDependent(ref) {
+			// opusplan (and haiku) switch models with plan mode: the
+			// row keeps the alias, resolved names its model now.
+			md.Model, md.Resolved = ref, id
+		}
 		rows = append(rows, md)
 	}
 	out.Picker = picker
