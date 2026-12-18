@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.106 — 2026-12-18 — Agents hub: respawn, background dispatch, stop, as Claude Code 2.1.351
+
+- A turn whose worker or daemon died is respawned after 10 s (`daemon.workers.respawnDelay`, `SXH_RESPAWN_DELAY`) with Claude Code's resume prompt; the row reads `exit -1; respawning`; at most 20 starts, and 3 crashes within 5 s give up (failed). A daemon stop reads `stopped`.
+- Every hub dispatch is a background session (shared ones with `bg_isolation: none`), and the session the hub is opened from becomes one: the end-of-turn verdict applies to all.
+- Stopping a session from the hub ends its background subagents, shells, monitors and pending wake-ups.
+- Needs texts `allow network: <host>` and `MCP input: <server>`.
+- Protocol: features `overview_respawn`, `overview_stop_work`, `session_bg_isolation`; config key `bg_isolation`.
+
 ## v0.1.105 — 2026-12-18 — Claude Code's SDK control protocol for sxh -p
 
 - `sxh -p --input-format stream-json --output-format stream-json` answers Claude Code 2.1.351's control requests: initialize (SDK hooks and SDK MCP servers), interrupt, set_permission_mode, set_model, set_max_thinking_tokens, the MCP requests, get_usage, get_settings, apply_flag_settings, reload_plugins, reload_skills, stop_task, get_task_output, cancel_async_message, rewind_files, rewind_conversation, generate_session_title, side_question, get_context_usage (no grid yet), end_session, remote_control; and sends can_use_tool (tools, MCP tools, AskUserQuestion, ExitPlanMode), hook_callback and mcp_message.

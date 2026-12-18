@@ -4,6 +4,13 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-18 — Hub follow-up merged (v0.1.106)
+
+- v0.1.105 released (ci 50314809637, first attempt).
+- Landed: worktree-agent-hubfollow (respawn, background dispatch, stop, sandbox needs texts). The agent emptied the shared Go build cache during cleanup (slower builds only).
+- Tests: whole changed packages, tests/parity, -race on application and runtime/agent, hub e2e pass.
+- In flight: sdk2 (SDK protocol leftovers).
+
 ## 2026-12-18 — SDK control protocol merged (v0.1.105)
 
 - v0.1.104 released (ci 50308059863; the first run failed on a hub test that read the job state too early, fixed).
