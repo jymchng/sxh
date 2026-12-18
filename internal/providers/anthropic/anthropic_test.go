@@ -101,6 +101,7 @@ func TestAnthropicStreaming(t *testing.T) {
 	var deltas []string
 	var msg *providers.Message
 	var usage *providers.Usage
+	started := false
 	ctx := context.Background()
 	for {
 		ev, err := stream.Next(ctx)
@@ -111,11 +112,19 @@ func TestAnthropicStreaming(t *testing.T) {
 			t.Fatalf("next: %v", err)
 		}
 		switch ev.Kind {
+		case providers.EventMessageStart:
+			if len(deltas) > 0 || ev.Message == nil || ev.Message.ID != "msg_01abc" || ev.Usage == nil || ev.Usage.InputTokens != 21 {
+				t.Fatalf("message start: %+v %+v after %v", ev.Message, ev.Usage, deltas)
+			}
+			started = true
 		case providers.EventDelta:
 			deltas = append(deltas, ev.Delta)
 		case providers.EventMessageComplete:
 			msg, usage = ev.Message, ev.Usage
 		}
+	}
+	if !started {
+		t.Fatal("no message start")
 	}
 	if strings.Join(deltas, "") != "plan" {
 		t.Fatalf("deltas = %v", deltas)
@@ -137,6 +146,11 @@ func TestAnthropicStreaming(t *testing.T) {
 	// message.id and request_id).
 	if msg.ID != "msg_01abc" || msg.RequestID != "req_011x" {
 		t.Fatalf("ids: %q %q", msg.ID, msg.RequestID)
+	}
+	// message_start's usage, which Claude Code writes each assistant
+	// message with (feature item_start_usage).
+	if su := msg.StartUsage; su == nil || su.InputTokens != 21 || su.OutputTokens != 0 {
+		t.Fatalf("start usage: %+v", su)
 	}
 }
 

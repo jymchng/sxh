@@ -477,7 +477,11 @@ also carry the provider's `message_id` (the Messages API's `msg_…`, a chat
 completion's id) and `request_id` (the response's `request-id` or
 `x-request-id` header) when the provider gave them (feature `item_api_ids`):
 `sxh -p --output-format stream-json` writes them as Claude Code's
-`message.id` and `request_id`.
+`message.id` and `request_id`. With feature `item_start_usage` they also
+carry `start_usage` = `{input_tokens, output_tokens, cache_read_input_tokens,
+cache_creation_input_tokens}`, the usage of the response's first event
+(Anthropic `message_start`), which stream-json writes as each assistant
+message's `usage`, as Claude Code writes it while streaming.
 The first item of a model response (its `assistant_message`, else its first
 `tool_call`) also carries `thinking_replay: {model, blocks}` when the response
 had signed thinking (feature `item_thinking_replay`): the provider's own

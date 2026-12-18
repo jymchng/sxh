@@ -1771,6 +1771,21 @@ func (l *Loop) callProvider(ctx context.Context, cs *CallState, itemID string) (
 					}
 					hold.publish(func() { l.store.Ephemeral(ctx, cs.SessionID, event.ToolStarted, started) })
 					toolIdx++
+				case providers.EventMessageStart:
+					// message.started (feature message_started): the
+					// response's id and first usage, which Claude Code's
+					// stream-json message_start carries.
+					started := map[string]any{
+						"turn_id": cs.TurnID, "iteration": cs.Iteration, "item_id": itemID, "attempt": attempt + 1,
+					}
+					if ev.Message != nil && ev.Message.ID != "" {
+						started["message_id"] = ev.Message.ID
+					}
+					if u := ev.Usage; u != nil {
+						started["usage"] = map[string]int64{"input_tokens": u.InputTokens, "output_tokens": u.OutputTokens,
+							"cache_read_input_tokens": u.CacheReadTokens, "cache_creation_input_tokens": u.CacheWriteTokens}
+					}
+					hold.publish(func() { l.store.Ephemeral(ctx, cs.SessionID, event.MessageStarted, started) })
 				case providers.EventMessageComplete:
 					if ev.Message != nil {
 						res.Message = *ev.Message
@@ -2117,6 +2132,13 @@ func apiIDs(content map[string]any, msg providers.Message) map[string]any {
 	}
 	if msg.RequestID != "" {
 		content["request_id"] = msg.RequestID
+	}
+	// The usage of the response's first event ("start_usage", feature
+	// item_start_usage): Claude Code writes each assistant message with
+	// it as streamed (output_tokens 1 on the Messages API).
+	if u := msg.StartUsage; u != nil {
+		content["start_usage"] = map[string]int64{"input_tokens": u.InputTokens, "output_tokens": u.OutputTokens,
+			"cache_read_input_tokens": u.CacheReadTokens, "cache_creation_input_tokens": u.CacheWriteTokens}
 	}
 	return content
 }

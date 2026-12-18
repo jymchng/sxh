@@ -109,6 +109,9 @@ type ccOut struct {
 	mode string
 	// stream is the message being streamed (--include-partial-messages).
 	stream ccStream
+	// nextStart is the message.started of the response whose first chunk
+	// is next.
+	nextStart *ccStart
 	// contextUsage is /context's figures for its message (print mode).
 	contextUsage map[string]any
 	// toolResults counts the turn's main-thread tool results: Claude
@@ -894,6 +897,17 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 		if e.Item != nil && (turnID == "" || e.Item.TurnID == turnID) {
 			r.ccItem(e.Item, nil)
 		}
+	case "message.started":
+		// The response's message id and message_start usage (feature
+		// message_started): the next message_start carries them.
+		var p struct {
+			TurnID    string         `json:"turn_id"`
+			MessageID string         `json:"message_id"`
+			Usage     map[string]any `json:"usage"`
+		}
+		if r.partial && e.Decode(&p) == nil && (turnID == "" || p.TurnID == turnID) {
+			c.nextStart = &ccStart{id: p.MessageID, usage: p.Usage}
+		}
 	case "message.delta":
 		if !r.partial {
 			return
@@ -1263,12 +1277,20 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 		// The provider's message and request ids (item_api_ids): Claude
 		// Code's message.id and request_id.
 		var api struct {
-			MessageID string `json:"message_id"`
-			RequestID string `json:"request_id"`
+			MessageID  string           `json:"message_id"`
+			RequestID  string           `json:"request_id"`
+			StartUsage map[string]int64 `json:"start_usage"`
 		}
 		_ = json.Unmarshal(it.Content, &api)
 		if api.MessageID != "" {
 			id = api.MessageID
+		}
+		// Claude Code writes each assistant message, a subagent's too,
+		// with the usage of its message_start, as streamed (2.1.351
+		// parity runs: output_tokens 1; feature item_start_usage).
+		if u := api.StartUsage; u != nil {
+			usage = map[string]any{"input_tokens": u["input_tokens"], "output_tokens": u["output_tokens"],
+				"cache_creation_input_tokens": u["cache_creation_input_tokens"], "cache_read_input_tokens": u["cache_read_input_tokens"]}
 		}
 		m := base("assistant", map[string]any{"id": id, "type": "message", "role": "assistant", "model": c.model,
 			"content": []any{block}, "stop_reason": nil, "stop_sequence": nil, "usage": usage, "context_management": nil})
@@ -2111,6 +2133,13 @@ func numberedContent(out string) (content string, start, n int) {
 	return b.String(), start, len(lines)
 }
 
+// ccStart is a response's message.started: Claude Code's message_start
+// carries its message id and usage.
+type ccStart struct {
+	id    string
+	usage map[string]any
+}
+
 // ccStream is the open streamed message of --include-partial-messages.
 type ccStream struct {
 	id        string // api_message_id: the first item of the response
@@ -2163,6 +2192,18 @@ func (r headlessRun) ccStreamDelta(s *state.Session, e state.Event, itemID, delt
 				id = resp.ResponseID
 			}
 		}
+		usage := map[string]any{"input_tokens": 0, "output_tokens": 0, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0}
+		// The provider's message id and message_start usage, as Claude
+		// Code writes them (api_message_id, begun_message_ids).
+		if ns := c.nextStart; ns != nil {
+			if ns.id != "" {
+				id = ns.id
+			}
+			for k, v := range ns.usage {
+				usage[k] = v
+			}
+			c.nextStart = nil
+		}
 		*st = ccStream{id: id, started: true, index: -1, pending: map[string]int{}}
 		c.begun = append(c.begun, id)
 		ttft := int64(0)
@@ -2171,7 +2212,7 @@ func (r headlessRun) ccStreamDelta(s *state.Session, e state.Event, itemID, delt
 		}
 		r.streamEvent(e, map[string]any{"type": "message_start", "message": map[string]any{"id": id, "type": "message",
 			"role": "assistant", "model": c.model, "content": []any{}, "stop_reason": nil, "stop_sequence": nil,
-			"usage": map[string]any{"input_tokens": 0, "output_tokens": 0, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0}}},
+			"usage": usage}},
 			map[string]any{"ttft_ms": ttft, "thinking_display": "updates"})
 	}
 	thinking := false

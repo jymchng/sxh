@@ -1468,6 +1468,8 @@ type responseStream struct {
 	// messageID is message_start's message.id; requestID the response's
 	// request id header.
 	messageID, requestID string
+	// startUsage is message_start's usage (providers.Message.StartUsage).
+	startUsage *providers.Usage
 }
 
 func newResponseStream(name string, body io.ReadCloser) *responseStream {
@@ -1536,6 +1538,12 @@ func (s *responseStream) Next(ctx context.Context) (providers.StreamEvent, error
 			if d.Message.ID != "" {
 				s.messageID = d.Message.ID
 			}
+			if u := d.Message.Usage; u != nil {
+				s.startUsage = &providers.Usage{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens,
+					CacheReadTokens: u.CacheReadInputTokens, CacheWriteTokens: u.CacheCreationInputTokens}
+			}
+			s.pending = append(s.pending, providers.StreamEvent{Kind: providers.EventMessageStart,
+				Message: &providers.Message{Role: providers.RoleAssistant, ID: d.Message.ID}, Usage: s.startUsage})
 		case "content_block_start":
 			// thinking and redacted_thinking blocks carry no answer content;
 			// thinking text arrives as thinking_delta below.
@@ -1636,7 +1644,8 @@ func (s *responseStream) finish() {
 			Role: providers.RoleAssistant, Blocks: s.st.blocks,
 			StopReason: stopReason(s.st.stopReason),
 			ID:         s.messageID, RequestID: s.requestID,
-			Thinking: thinking,
+			StartUsage: s.startUsage,
+			Thinking:   thinking,
 		},
 		Usage: usage,
 	})

@@ -48,9 +48,12 @@ func TestStreamJSONPartialOrder(t *testing.T) {
 	r := headlessRun{sid: "ses-1", out: &out, errw: &bytes.Buffer{}, format: formatStreamJSON, cc: newCCOut("ses-1"), partial: true}
 	r.cc.newTurn(func() any { return map[string]any{"type": "system", "subtype": "init", "session_id": "ses-1"} })
 	created := link.Event("message.created", map[string]any{"item_id": "it-2", "turn_id": "turn-1", "type": state.ItemAssistant})
-	created.Item = &state.Item{ID: "it-2", SessionID: "ses-1", TurnID: "turn-1", Type: state.ItemAssistant, Content: []byte(`{"text":"hi"}`)}
+	created.Item = &state.Item{ID: "it-2", SessionID: "ses-1", TurnID: "turn-1", Type: state.ItemAssistant,
+		Content: []byte(`{"text":"hi","message_id":"msg_9","start_usage":{"input_tokens":100,"output_tokens":1,"cache_read_input_tokens":0,"cache_creation_input_tokens":0}}`)}
 	for _, e := range []state.Event{
 		link.Event("turn.started", map[string]any{"turn_id": "turn-1"}),
+		link.Event("message.started", map[string]any{"turn_id": "turn-1", "item_id": "it-2", "message_id": "msg_9",
+			"usage": map[string]any{"input_tokens": 100, "output_tokens": 1}}),
 		link.Event("message.delta", map[string]any{"item_id": "it-2", "turn_id": "turn-1", "delta": "hi"}),
 		link.Event("usage.recorded", map[string]any{"turn_id": "turn-1", "output_tokens": 3, "stop_reason": "end_turn"}),
 		created,
@@ -69,6 +72,33 @@ func TestStreamJSONPartialOrder(t *testing.T) {
 	want := "system/init system/status stream_event:message_start stream_event:content_block_start stream_event:content_block_delta assistant stream_event:content_block_stop stream_event:message_delta stream_event:message_stop"
 	if strings.Join(got, " ") != want {
 		t.Fatalf("order:\n%s\nwant\n%s", strings.Join(got, " "), want)
+	}
+	// Claude Code 2.1.351 (parity plain/partial and the stream-json
+	// runs): message_start carries the API message id and its usage,
+	// every stream event the id as api_message_id, and the assistant
+	// message the usage as streamed (output_tokens 1), not the final one.
+	for _, m := range ndjson(t, out.String()) {
+		if ev, ok := m["event"].(map[string]any); ok {
+			if m["api_message_id"] != "msg_9" {
+				t.Fatalf("api_message_id: %v", m)
+			}
+			if ev["type"] == "message_start" {
+				msg := ev["message"].(map[string]any)
+				u := msg["usage"].(map[string]any)
+				if msg["id"] != "msg_9" || u["input_tokens"] != float64(100) || u["output_tokens"] != float64(1) {
+					t.Fatalf("message_start: %v", msg)
+				}
+			}
+		}
+		if m["type"] == "assistant" {
+			u := m["message"].(map[string]any)["usage"].(map[string]any)
+			if u["output_tokens"] != float64(1) || u["input_tokens"] != float64(100) {
+				t.Fatalf("assistant usage: %v", u)
+			}
+		}
+	}
+	if len(r.cc.begun) != 1 || r.cc.begun[0] != "msg_9" {
+		t.Fatalf("begun: %v", r.cc.begun)
 	}
 }
 

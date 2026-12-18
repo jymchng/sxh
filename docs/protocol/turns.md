@@ -13,6 +13,8 @@ Capability strings (`runtime.capabilities.features`):
 | `artifacts_read` | `artifact.get` |
 | `edit_hunks` | ephemeral `tool.preview`; `edit` in `Edit` results (§2, "Edit hunks") |
 | `usage_estimates` | ephemeral `usage.estimated` while a response streams |
+| `message_started` | ephemeral `message.started` when a response starts streaming |
+| `item_start_usage` | an assistant item's `start_usage`: the usage its response's first event reported |
 | `provider_retry_events` | ephemeral `provider.retrying` before each retry of a model call |
 | `turn_error_messages` | a turn a provider failure ended carries Claude Code's text of it: `error_message` in `turn.failed` and `Turn`, `error_*` metadata (§5.1) |
 | `queue_mid_turn` | queued user prompts are delivered to the running turn at its next tool-round boundary (`turn.queued_delivered`); `turn.submit {delivery}` |
@@ -302,6 +304,7 @@ callers that steer with text that is not queued).
 
 | `tool.preview` | `{turn_id, call_id, tool, preview}` — what the call would do, sent **before** its permission check so a prompt can show it. `Edit`: `preview = {edit}` ("Edit hunks" below), computed from the file as it is then; absent when `old_string` does not occur |
 | `usage.estimated` | `{turn_id, iteration, item_id, attempt, output_tokens, approximate: true}` — the output of the model call that is streaming now, estimated as streamed characters ÷ 4 (text and reasoning deltas; tool-call input is added when the response completes). At most one every 250 ms per call, and only when the figure changed. `usage.recorded` for the same call replaces it: a client shows the turn's recorded output tokens plus the estimate of the call in flight, and drops the estimate when `usage.recorded` arrives or a later `attempt`/`iteration` starts |
+| `message.started` | `{turn_id, iteration, item_id, attempt, message_id?, usage?: {input_tokens, output_tokens, cache_read_input_tokens, cache_creation_input_tokens}}` — a model response's first event (Anthropic `message_start`): the provider's message id and the usage it reported then (output tokens so far, usually 1). Sent before the response's first `message.delta`. `sxh -p --include-partial-messages` writes them as Claude Code's `message_start` (`message.id`, `message.usage`), `api_message_id` and the result's `begun_message_ids` |
 | `provider.retrying` | `{turn_id, iteration, attempt, max_attempts, delay_ms, kind, error}` — a model call failed with a retryable error (`kind`: `rate_limit`, `overloaded`, `timeout`, `server`, `network`, …) and attempt `attempt` of `max_attempts` starts after `delay_ms`. Not sent for the first attempt. The turn's own failure, when the retries run out, is the durable `turn.failed` |
 | `turn.send_now` | progress of `turn.send_now` (§1, "Send now") |
 
