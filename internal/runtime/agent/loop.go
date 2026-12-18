@@ -1415,6 +1415,9 @@ type assembly struct {
 	system string
 	parts  []SystemPart
 	blocks []providers.SystemBlock
+	// sections are the system prompt's pieces /context counts one by
+	// one (countSections).
+	sections []string
 	// dynamic are the text blocks put at the start of the first user
 	// message: the user context (Hooks.UserContext), then the text moved
 	// out of the system prompt (ModelSettings.ExcludeDynamic).
@@ -1475,6 +1478,7 @@ func (l *Loop) assemble(ctx context.Context, info TurnInfo, settings ModelSettin
 		}
 	}
 	asm.system, asm.parts, asm.blocks = systemPrompt(spec, sections)
+	asm.sections = countSections(spec, sections)
 	return asm, nil
 }
 
@@ -1491,6 +1495,10 @@ type Preview struct {
 	// ("system" plus the Section kinds). Their texts add up to System.
 	System      string
 	SystemParts []SystemPart
+	// SystemSections are the pieces of the system prompt Claude Code's
+	// /context counts one by one (the static part and each section;
+	// nil for a bare, replaced or subagent prompt).
+	SystemSections []string
 	// SystemBlocks and Cache are the system blocks and the prompt cache
 	// use of the conversation's requests: a request that forks the
 	// conversation (compaction, a side question) sends them to share its
@@ -1527,7 +1535,7 @@ func (l *Loop) Preview(ctx context.Context, tr TurnRequest) (*Preview, error) {
 	msgs, _ := l.cfg.Messages.Map(history, l.cfg.Hooks.mappers())
 	return &Preview{
 		ProviderName: settings.ProviderName, Provider: settings.Provider, Model: settings.Model, Effort: settings.Effort,
-		System: asm.system, SystemParts: asm.parts, Tools: toProviderDefs(asm.defs),
+		System: asm.system, SystemParts: asm.parts, SystemSections: asm.sections, Tools: toProviderDefs(asm.defs),
 		SystemBlocks: asm.blocks, Cache: settings.Cache,
 		Messages: withDynamic(msgs, asm.dynamic), Items: history,
 	}, nil

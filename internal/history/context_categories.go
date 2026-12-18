@@ -3,6 +3,7 @@ package history
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"sort"
 	"strings"
 
@@ -57,6 +58,41 @@ func (m *Module) categorize(ctx context.Context, sess *session.Session, p *agent
 		}
 	}
 	categorize(p, deferred, custom, b, mcpTools, ctxAgents, ctxSkills)
+	if len(*ctxSkills) == 0 && sess != nil {
+		// No listing in the conversation yet: Claude Code's /context
+		// counts the skills the next request lists (2.1.351, captured:
+		// Skills in a session's first /context).
+		pendingSkills(m.svc.SkillListing(ctx, sess.ID, p.ProviderName, p.Model), b, ctxSkills)
+	}
+}
+
+// pendingSkills fills the Skills category from a listing not sent yet.
+func pendingSkills(listing string, b *Breakdown, ctxSkills *[]ContextSkill) {
+	if listing == "" {
+		return
+	}
+	tokens := listingLines(listing)
+	for _, name := range listingNames(listing) {
+		b.Skills += tokens[name]
+		*ctxSkills = append(*ctxSkills, ContextSkill{Name: name, Tokens: tokens[name]})
+	}
+}
+
+// listingNames are the names of a listing's "- name: description"
+// lines, in its order, each once.
+func listingNames(text string) []string {
+	var out []string
+	for _, line := range strings.Split(text, "\n") {
+		rest, ok := strings.CutPrefix(line, "- ")
+		if !ok {
+			continue
+		}
+		name, _, _ := strings.Cut(rest, ": ")
+		if name = strings.TrimSpace(name); name != "" && !slices.Contains(out, name) {
+			out = append(out, name)
+		}
+	}
+	return out
 }
 
 // categorize is the split itself; custom are the agent definitions that
@@ -100,6 +136,7 @@ func categorize(p *agent.Preview, deferred []tools.Definition, custom map[string
 	// Notices in the view, by kind.
 	var skills, agentTypes, mcpInstr int64
 	skillTokens := map[string]int64{}
+	var skillOrder []string // the listing's order (Claude Code 2.1.351's Skills table)
 	agentTokens := map[string]int64{}
 	for _, it := range p.Items {
 		if it.Type != conversation.APISystem {
@@ -117,6 +154,11 @@ func categorize(p *agent.Preview, deferred []tools.Definition, custom map[string
 			skills += EstimateText(c.Text)
 			for name, n := range listingLines(c.Text) {
 				skillTokens[name] = n // a later listing replaces an earlier one
+			}
+			for _, name := range listingNames(c.Text) {
+				if !slices.Contains(skillOrder, name) {
+					skillOrder = append(skillOrder, name)
+				}
 			}
 		case noticeKindMCPInstructions:
 			mcpInstr += EstimateText(c.Text)
@@ -139,16 +181,9 @@ func categorize(p *agent.Preview, deferred []tools.Definition, custom map[string
 	b.Skills = take(skills)
 	b.MCPInstructions = take(mcpInstr)
 	b.CustomAgents = take(agentTypes)
-	for name, n := range skillTokens {
-		*ctxSkills = append(*ctxSkills, ContextSkill{Name: name, Tokens: n})
+	for _, name := range skillOrder {
+		*ctxSkills = append(*ctxSkills, ContextSkill{Name: name, Tokens: skillTokens[name]})
 	}
-	sort.Slice(*ctxSkills, func(i, j int) bool {
-		a, c := (*ctxSkills)[i], (*ctxSkills)[j]
-		if a.Tokens != c.Tokens {
-			return a.Tokens > c.Tokens
-		}
-		return a.Name < c.Name
-	})
 	for name, n := range agentTokens {
 		*ctxAgents = append(*ctxAgents, ContextAgent{Name: name, Source: custom[name].Source, Tokens: n})
 	}

@@ -1,0 +1,202 @@
+package history
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"sync"
+
+	"github.com/sxh-io/sxh/internal/domain/conversation"
+	"github.com/sxh-io/sxh/internal/providers"
+)
+
+// Counted /context (feature context_count_tokens): Claude Code 2.1.351's
+// /context counts each part of the context with
+// POST /v1/messages/count_tokens rather than estimating it (captured,
+// parity run slash/context-json: 25 requests for an empty -p session):
+//
+//   - a baseline: "foo" as the one user message, no tools;
+//   - the loaded tools, declared together, with "foo";
+//   - each piece of the system prompt (the static part and each
+//     section) as the user message, no tools;
+//   - the Skill tool alone with "foo";
+//   - the conversation ("foo" while it is empty);
+//   - each deferred tool alone with "foo".
+//
+// Its figures are then: System prompt, the sum of the pieces; System
+// tools, the loaded tools' count less the Skills figure; System tools
+// (deferred), each deferred tool's count less 500 (the overhead of a
+// request that declares tools), summed; Skills, the listing's estimate
+// per skill; Messages, the conversation's count. The MCP tools, the
+// instruction files and the other categories keep their estimates.
+
+// toolCountOverhead is what Claude Code takes off each deferred tool's
+// count (2.1.351, measured: 11 deferred tools, 5500 tokens less than
+// their counts' sum).
+const toolCountOverhead = 500
+
+// countPlaceholder is the user message of a count that measures tools.
+const countPlaceholder = "foo"
+
+// countParallel bounds the counts in flight.
+const countParallel = 8
+
+// ContextCounted is session.context with count: true. A provider that
+// cannot count (or a count that fails) leaves the estimated report.
+func (m *Module) ContextCounted(ctx context.Context, sessionID string) (*ContextReport, error) {
+	rep, err := m.Context(ctx, sessionID)
+	if err != nil {
+		return rep, err
+	}
+	p, err := m.svc.PreviewRequest(ctx, sessionID)
+	if err != nil || p.Provider == nil {
+		return rep, nil
+	}
+	rc, ok := p.Provider.(providers.RequestTokenCounter)
+	if !ok {
+		return rep, nil
+	}
+	type job struct {
+		text  string
+		tools []providers.ToolDef
+		n     int
+		err   error
+	}
+	var jobs []*job
+	add := func(text string, tools []providers.ToolDef) *job {
+		j := &job{text: text, tools: tools}
+		jobs = append(jobs, j)
+		return j
+	}
+	add(countPlaceholder, nil) // Claude Code's baseline
+	var loaded []providers.ToolDef
+	var skill *providers.ToolDef
+	for _, d := range p.Tools {
+		if strings.HasPrefix(d.Name, mcpToolPrefix) {
+			continue // MCP tools keep their estimate
+		}
+		loaded = append(loaded, providers.ToolDef{Name: d.Name, Description: d.Description, InputSchema: d.InputSchema})
+		if d.Name == "Skill" {
+			s := loaded[len(loaded)-1]
+			skill = &s
+		}
+	}
+	var allTools *job
+	if len(loaded) > 0 {
+		allTools = add(countPlaceholder, loaded)
+	}
+	sections := p.SystemSections
+	if sections == nil {
+		for _, part := range p.SystemParts {
+			if part.Kind != "instructions" {
+				sections = append(sections, part.Text)
+			}
+		}
+	}
+	var sectionJobs []*job
+	for _, s := range sections {
+		if strings.TrimSpace(s) != "" {
+			sectionJobs = append(sectionJobs, add(s, nil))
+		}
+	}
+	if skill != nil {
+		add(countPlaceholder, []providers.ToolDef{*skill})
+	}
+	messages := add(conversationText(p.Messages), nil)
+	isLoaded := map[string]bool{}
+	for _, d := range p.Tools {
+		isLoaded[d.Name] = true
+	}
+	var deferredJobs []*job
+	for _, d := range m.svc.DeferredTools(sessionID) {
+		if isLoaded[d.Name] || strings.HasPrefix(d.Name, mcpToolPrefix) {
+			continue
+		}
+		deferredJobs = append(deferredJobs, add(countPlaceholder, []providers.ToolDef{{Name: d.Name, Description: d.Description, InputSchema: d.InputSchema}}))
+	}
+
+	sem := make(chan struct{}, countParallel)
+	var wg sync.WaitGroup
+	for _, j := range jobs {
+		wg.Add(1)
+		go func(j *job) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			j.n, j.err = rc.CountRequestTokens(ctx, p.Model, j.text, j.tools)
+		}(j)
+	}
+	wg.Wait()
+	for _, j := range jobs {
+		if j.err != nil {
+			return rep, nil // Claude Code falls back to its estimates
+		}
+	}
+
+	b := rep.Breakdown
+	b.System, b.Memory = 0, 0 // the "# Memory" section is one of the pieces
+	for _, j := range sectionJobs {
+		b.System += int64(j.n)
+	}
+	if allTools != nil {
+		b.Tools = max(int64(allTools.n)-b.Skills, 0)
+	}
+	b.SystemToolsDeferred = 0
+	for _, j := range deferredJobs {
+		b.SystemToolsDeferred += max(int64(j.n)-toolCountOverhead, 0)
+	}
+	// The notices categorize took out of the conversation stay out.
+	taken := b.MCPInstructions + b.CustomAgents
+	if listed := skillsInConversation(p.Items); listed {
+		taken += b.Skills
+	}
+	b.Messages = max(int64(messages.n)-taken, 0)
+	b.CompactionSummary = 0 // counted with the conversation
+	cp := *rep
+	cp.Breakdown = b
+	cp.EstimatedTokens = b.Total()
+	cp.Estimated = false
+	cp.Counted = true
+	return &cp, nil
+}
+
+// conversationText is the conversation as one text for a count: each
+// message's text, tool calls and results as their JSON ("foo" while the
+// conversation is empty, as Claude Code counts it).
+func conversationText(msgs []providers.Message) string {
+	var parts []string
+	for _, m := range msgs {
+		for _, blk := range m.Blocks {
+			switch x := blk.(type) {
+			case providers.TextBlock:
+				if x.Text != "" {
+					parts = append(parts, x.Text)
+				}
+			default:
+				if b, err := json.Marshal(x); err == nil {
+					parts = append(parts, string(b))
+				}
+			}
+		}
+	}
+	if len(parts) == 0 {
+		return countPlaceholder
+	}
+	return strings.Join(parts, "\n\n")
+}
+
+// skillsInConversation reports a skills listing among the items.
+func skillsInConversation(items []conversation.Item) bool {
+	for _, it := range items {
+		if it.Type != conversation.APISystem {
+			continue
+		}
+		var c struct {
+			Kind string `json:"kind"`
+		}
+		if json.Unmarshal(it.Content, &c) == nil && c.Kind == noticeKindSkills {
+			return true
+		}
+	}
+	return false
+}

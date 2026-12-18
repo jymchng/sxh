@@ -37,6 +37,7 @@ type extensions struct {
 	rewriters         []ConfigRewriter
 	deferredTools     func(sessionID string) []tools.Definition
 	skillSources      func(ctx context.Context, sessionID string) map[string]string
+	skillListing      func(ctx context.Context, sessionID, provider, model string) string
 	worktreeHooks     WorktreeHookProvider
 	modelRef          ModelRefResolver
 	modelCanon        ModelCanonicalizer
@@ -787,6 +788,27 @@ func (s *Services) RegisterSkillSources(fn func(ctx context.Context, sessionID s
 	s.ext.mu.Lock()
 	defer s.ext.mu.Unlock()
 	s.ext.skillSources = fn
+}
+
+// RegisterSkillListing sets the source of a session's skill listing:
+// the text of the "skills" notice its next request would announce in
+// full (session.context counts the skills before the first listing, as
+// Claude Code's /context does).
+func (s *Services) RegisterSkillListing(fn func(ctx context.Context, sessionID, provider, model string) string) {
+	s.ext.mu.Lock()
+	defer s.ext.mu.Unlock()
+	s.ext.skillListing = fn
+}
+
+// SkillListing returns the session's full skill listing ("" when none).
+func (s *Services) SkillListing(ctx context.Context, sessionID, provider, model string) string {
+	s.ext.mu.RLock()
+	fn := s.ext.skillListing
+	s.ext.mu.RUnlock()
+	if fn == nil {
+		return ""
+	}
+	return fn(ctx, sessionID, provider, model)
 }
 
 // SkillSources returns the scope of the session's skills by name.

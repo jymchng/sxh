@@ -43,6 +43,15 @@ type countTokensMessage struct {
 // endpoint without the route, an error status, a timeout) leaves the
 // caller to its estimate.
 func (a *Adapter) CountTokens(ctx context.Context, model, text string) (int, error) {
+	return a.CountRequestTokens(ctx, model, text, nil)
+}
+
+// CountRequestTokens implements providers.RequestTokenCounter: the
+// tokens of text as the one user message with tools declared (name,
+// description and input schema, as a request declares them). Claude
+// Code 2.1.351's /context counts so each part of the context (captured,
+// parity run slash/context-json).
+func (a *Adapter) CountRequestTokens(ctx context.Context, model, text string, defs []providers.ToolDef) (int, error) {
 	if model == "" {
 		model = a.model
 	}
@@ -63,8 +72,22 @@ func (a *Adapter) CountTokens(ctx context.Context, model, text string) (int, err
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
+	tools := []json.RawMessage{}
+	for _, t := range defs {
+		schema := t.InputSchema
+		if schema == nil {
+			schema = json.RawMessage(`{"type":"object"}`)
+		}
+		var tb bytes.Buffer
+		te := json.NewEncoder(&tb)
+		te.SetEscapeHTML(false)
+		if err := te.Encode(anthropicTool{Name: t.Name, Description: t.Description, InputSchema: schema}); err != nil {
+			return 0, err
+		}
+		tools = append(tools, json.RawMessage(bytes.TrimSuffix(tb.Bytes(), []byte("\n"))))
+	}
 	if err := enc.Encode(countTokensRequest{Model: model,
-		Messages: []countTokensMessage{{Role: "user", Content: text}}, Tools: []json.RawMessage{}}); err != nil {
+		Messages: []countTokensMessage{{Role: "user", Content: text}}, Tools: tools}); err != nil {
 		return 0, err
 	}
 	payload := bytes.TrimSuffix(buf.Bytes(), []byte("\n"))

@@ -805,7 +805,9 @@ func (r headlessRun) printFast(ctx context.Context, args string) (string, bool) 
 func (r headlessRun) printContext(ctx context.Context, _ string) (string, bool) {
 	sid := map[string]any{"session_id": r.sid}
 	var c usageview.Context
-	if err := r.link.Call(ctx, "session.context", sid, &c); err != nil {
+	// Counted with the provider's count_tokens, as Claude Code 2.1.351
+	// counts them (feature context_count_tokens).
+	if err := r.link.Call(ctx, "session.context", map[string]any{"session_id": r.sid, "count": true}, &c); err != nil {
 		return "Error: " + err.Error(), true
 	}
 	o := usageview.ContextOptions{ModelName: c.Model, ModelID: c.Model, Unbounded: true}
@@ -851,7 +853,11 @@ func contextUsage(c usageview.Context) map[string]any {
 	}
 	skills := []any{}
 	for _, k := range c.Skills {
-		skills = append(skills, map[string]any{"name": k.Name, "source": k.Source, "tokens": k.Tokens})
+		src := k.Source
+		if src == "bundled" || src == "builtin" {
+			src = "built-in" // Claude Code 2.1.351's name (captured)
+		}
+		skills = append(skills, map[string]any{"name": k.Name, "source": src, "tokens": k.Tokens})
 	}
 	return map[string]any{"model": c.Model, "total_tokens": c.EstimatedTokens, "raw_max_tokens": c.ContextWindow, "percentage": pct,
 		"categories": cats, "mcp_tools": mcp, "memory_files": []any{}, "agents": agents, "skills": skills}

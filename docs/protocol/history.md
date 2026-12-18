@@ -13,6 +13,7 @@ Capability strings (`runtime.capabilities.features`):
 | `auto_compaction` | automatic compaction at a ratio of the context window |
 | `context_accounting` | `session.context` |
 | `context_categories` | `session.context` splits its breakdown into Claude Code's `/context` categories and lists MCP tools, custom agents and skills |
+| `context_count_tokens` | `session.context {count: true}` counts each part with the provider's count_tokens (Claude Code 2.1.351's `/context`); the result says `counted` |
 | `session_fork` | `session.fork` (also `--fork-session`) |
 | `fork_at_item` | `session.fork {at_item_id}` |
 | `session_fork_briefing` | `session.fork {briefing}`: a note the fork's model reads after the copy |
@@ -403,8 +404,27 @@ conversation: they are taken out of `messages`. `mcp_tools_deferred` and
 unloaded in the session's last request; they are not part of
 `estimated_tokens`. `mcp_tools` lists the MCP tools (loaded first),
 `agents` the custom agent types with their source, `skills` the listed
-skills with their scope (`project`, `user`, `bundled`); `tool_search`
-says that definitions load on demand.
+skills, in the listing's order, with their scope (`project`, `user`,
+`bundled`); `tool_search` says that definitions load on demand. Before
+the first listing reaches the conversation, `skills` (category and list)
+is the listing the next request would send, as Claude Code's `/context`
+counts it.
+
+With feature `context_count_tokens`, `session.context {session_id,
+count: true}` counts the context with the provider's
+`/v1/messages/count_tokens` (Anthropic providers), as Claude Code
+2.1.351's `/context` does: a baseline (`"foo"`, no tools), the loaded
+built-in tools together, each piece of the system prompt (the static
+part and each section, the `# Memory` section included), the Skill tool
+alone, the conversation (`"foo"` while empty; otherwise its texts, tool
+calls and results as one text), and each deferred built-in tool alone.
+`system` is the sum of the pieces (`memory` 0), `tools` the loaded
+tools' count less `skills`, `system_tools_deferred` the deferred tools'
+counts less 500 each, `messages` the conversation's count less the
+notices taken out of it; MCP tools, instruction files and the other
+categories keep their estimates. The result says `counted: true` and
+`estimated: false`. A provider that cannot count, or any failed count,
+gives the estimated report.
 
 
 ### Total tokens reminder
