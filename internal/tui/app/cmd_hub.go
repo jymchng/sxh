@@ -217,6 +217,7 @@ func (m *Model) openHub(root bool) {
 		NameSource: m.gate(string(daemonlink.GateNameSource)),
 		Intent:     m.gate(string(daemonlink.GateOverview)) && m.gate(string(daemonlink.GateOverviewIntent)),
 		Terminal:   m.gate(string(daemonlink.GateShellTerminal)),
+		Working:    m.gate(string(daemonlink.GateOverview)) && m.gate(string(daemonlink.GateOverviewWorking)),
 		Moved:      !root && !m.o.Hub && !hubUI(m).viaHub[m.s.ID()],
 	}
 	o.DefaultToAgents = m.prefs.Bool(prefs.DefaultToAgents, false)
@@ -784,11 +785,19 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 			}
 			return nil
 		}
+		stopMarks := m.gate(string(daemonlink.GateOverviewWorking))
 		return async(func() func(*Model) tea.Cmd {
 			err := asAttached(ctx, link, own, r.SessionID, daemonlink.RoleController, func() error {
 				if r.ShellID != "" {
 					// A running shell job (HUB-25): session.shell_cancel.
 					return link.Call(ctx, "session.shell_cancel", map[string]any{"session_id": r.SessionID, "shell_id": r.ShellID}, nil)
+				}
+				if st, ok := link.(interface {
+					CancelStopping(ctx context.Context, sessionID, turnID string) error
+				}); ok && stopMarks {
+					// The row reads `stopped` afterwards, where Esc
+					// leaves the session as it was (overview_working).
+					return st.CancelStopping(ctx, r.SessionID, r.TurnID)
 				}
 				return link.Cancel(ctx, r.SessionID, r.TurnID)
 			})

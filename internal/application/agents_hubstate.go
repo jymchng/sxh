@@ -25,9 +25,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
 
 	"github.com/sxh-io/sxh/internal/agents"
 	"github.com/sxh-io/sxh/internal/domain/session"
+	"github.com/sxh-io/sxh/internal/domain/turn"
 	"github.com/sxh-io/sxh/internal/jobstate"
 )
 
@@ -156,4 +158,88 @@ func hubBusy(list []*session.Session, d *hubData) map[string]int {
 // monitors (Claude Code's worker status "shell": the row's glyph spins).
 func (m *AgentsModule) backgroundShells(ctx context.Context, sessionID string) int {
 	return len(m.childShells(ctx, sessionID)) + len(m.childMonitors(ctx, sessionID))
+}
+
+// loadHubState reads what session.overview's reading of the sessions
+// needs besides loadHubData.
+func (m *AgentsModule) loadHubState(ctx context.Context, list []*session.Session, d *hubData) error {
+	var err error
+	if d.needs, err = m.hubNeeds(ctx); err != nil {
+		return err
+	}
+	if d.crons, err = m.hubCrons(ctx); err != nil {
+		return err
+	}
+	if d.queuedIn, err = m.hubQueuedPrompts(ctx); err != nil {
+		return err
+	}
+	d.busy = hubBusy(list, d)
+	d.jobStates = m.s.jobStateSource()
+	return nil
+}
+
+// hubQueuedPrompts reads the prompt of each session's newest queued
+// turn, on one line: Claude Code's row reads the prompt the user sent
+// last (markTurnActive's detail).
+func (m *AgentsModule) hubQueuedPrompts(ctx context.Context) (map[string]string, error) {
+	rows, err := m.s.db.SQL().QueryContext(ctx, `SELECT session_id, substr(input, 1, 2000) FROM turns WHERE status = ? AND input <> '' ORDER BY created_at, id`, string(turn.Queued))
+	if err != nil {
+		return nil, fmt.Errorf("queued prompts: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var sid, in string
+		if err := rows.Scan(&sid, &in); err != nil {
+			return nil, err
+		}
+		out[sid] = oneLine(in, intentMax)
+	}
+	return out, rows.Err()
+}
+
+// loopIntent is Claude Code's V0n: a session started by /loop.
+var loopIntent = regexp.MustCompile(`(?i)^\s*/loop`)
+
+// hubStateOf completes the facts of a session with the agents view's
+// reading of it (feature overview_working).
+func (m *AgentsModule) hubStateOf(ctx context.Context, s *session.Session, d *hubData, f *agents.Facts) {
+	switch {
+	case f.PendingApprovals > 0:
+		f.Needs = d.approvalNeeds[s.ID]
+	case f.PendingInteractions > 0:
+		f.Needs = d.needs[s.ID]
+	}
+	f.Busy = d.busy[s.ID]
+	f.Loop = d.crons[s.ID] > 0 || loopIntent.MatchString(f.Intent)
+	if q := d.queuedIn[s.ID]; q != "" {
+		// The newest prompt the user sent is the row's text until the
+		// turn that runs it reports what it does.
+		f.Prompt = q
+		if f.ActiveTurn {
+			f.LiveActivity = ""
+		}
+	}
+	f.Stopped = f.TurnID != "" && s.Metadata[session.MetaStoppedTurn] == f.TurnID
+	if f.ActiveTurn || f.Shell != nil || f.StartError != "" || f.HubHolder || f.TurnID == "" {
+		return
+	}
+	f.BackgroundShells = m.backgroundShells(ctx, s.ID)
+	if f.QueuedTurns > 0 || s.Kind == session.KindSubagent || d.jobStates == nil {
+		return
+	}
+	switch turn.Status(f.TurnStatus) {
+	case turn.Completed, turn.Failed, turn.Cancelled:
+	default:
+		return
+	}
+	j, ok := d.jobStates(ctx, s.ID, f.TurnID)
+	if !ok {
+		return
+	}
+	if j.State == jobstate.Working && j.Detail == "" {
+		// Claude Code's detail from the turn's start: its prompt.
+		j.Detail = m.turnPrompt(ctx, f.TurnID)
+	}
+	f.Job = &j
 }

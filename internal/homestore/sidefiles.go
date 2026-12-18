@@ -364,15 +364,11 @@ func (m *Module) writeJobState(ctx context.Context, sessionID string, turnStarte
 		}
 	}
 	if lt != nil && sess.Status != session.Active {
-		w := agents.JobFacts{State: st.State, Tempo: st.Tempo, Needs: st.Needs, Detail: st.Detail}
+		// What session.overview groups the session by: the classifier's
+		// output.result only (Claude Code's row reads the detail when
+		// there is none; the file falls back to the last answer).
+		w := agents.JobFacts{State: st.State, Tempo: st.Tempo, Needs: st.Needs, Detail: st.Detail, Result: result}
 		m.jobs.with(sessionID, func(t *jobTrack) { t.written, t.writtenTurn = &w, lt.id })
-		defer func() {
-			m.jobs.with(sessionID, func(t *jobTrack) {
-				if t.written == &w && st.Output != nil {
-					w.Result = st.Output.Result
-				}
-			})
-		}()
 	}
 	m.jobs.with(sessionID, func(t *jobTrack) {
 		if t.prevState != st.State {

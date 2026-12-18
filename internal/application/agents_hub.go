@@ -21,6 +21,7 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/permission"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/domain/turn"
+	"github.com/sxh-io/sxh/internal/jobstate"
 	"github.com/sxh-io/sxh/internal/messaging"
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
 )
@@ -37,6 +38,7 @@ type hubData struct {
 	approvals     map[string]int
 	approvalTool  map[string]string
 	approvalSince map[string]time.Time
+	approvalNeeds map[string]string
 	attached      map[string][]string
 	connected     func(clientID string) bool
 	// shells: the latest user shell command of each session (shell_jobs.go).
@@ -47,6 +49,15 @@ type hubData struct {
 	// intents: the first prompt of each session, on one line
 	// (session.overview only).
 	intents map[string]string
+	// The agents view's reading of a session (session.overview only,
+	// agents_hubstate.go): what its oldest pending prompt needs, its
+	// live schedules, its busy background agents and teammates, the
+	// prompt of its newest queued turn, and the job state source.
+	needs     map[string]string
+	crons     map[string]int
+	busy      map[string]int
+	queuedIn  map[string]string
+	jobStates JobStateSource
 }
 
 // connectedClients counts the session's attached clients that are
@@ -64,7 +75,7 @@ func (d *hubData) connectedClients(sessionID string) int {
 func (m *AgentsModule) loadHubData(ctx context.Context) (*hubData, error) {
 	r := m.s.db.SQL()
 	d := &hubData{runs: map[string]*sqlite.SubagentRun{}, approvals: map[string]int{}, approvalTool: map[string]string{},
-		approvalSince: map[string]time.Time{}}
+		approvalSince: map[string]time.Time{}, approvalNeeds: map[string]string{}}
 	var err error
 	if d.latest, err = m.runs.LatestTurnsTx(ctx, r); err != nil {
 		return nil, err
@@ -110,6 +121,7 @@ func (m *AgentsModule) loadHubData(ctx context.Context) (*hubData, error) {
 			oldest[p.SessionID] = p.CreatedAt
 			d.approvalTool[p.SessionID] = p.Tool
 			d.approvalSince[p.SessionID] = p.CreatedAt
+			d.approvalNeeds[p.SessionID] = jobstate.ApprovalNeeds(p.Tool, p.InputOrEmpty())
 		}
 	}
 	return d, nil
@@ -206,6 +218,9 @@ func (m *AgentsModule) factsOf(ctx context.Context, s *session.Session, d *hubDa
 		if b := d.latest[s.ID]; turn.Status(b.Status) == turn.Running && f.PendingApprovals+f.PendingInteractions == 0 {
 			f.StalledSince = m.stalledSince(s.ID, f.LastEventAt, time.Now())
 		}
+	}
+	if d.results {
+		m.hubStateOf(ctx, s, d, &f)
 	}
 	return f
 }
@@ -374,6 +389,9 @@ func (m *AgentsModule) Overview(ctx context.Context, o OverviewOptions) ([]agent
 	}
 	d.connected, d.results = o.Connected, true
 	if d.intents, err = m.loadIntents(ctx); err != nil {
+		return nil, err
+	}
+	if err = m.loadHubState(ctx, list, d); err != nil {
 		return nil, err
 	}
 	facts := make([]agents.Facts, 0, len(list))

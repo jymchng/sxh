@@ -362,6 +362,10 @@ func (f Facts) OverviewStatus() string {
 		return OverviewStopped
 	case f.Job != nil:
 		return f.Job.status(f.Loop)
+	case f.Loop && f.TurnStatus == "COMPLETED":
+		// A finished turn of a session that keeps a schedule (Claude
+		// Code's wLe): it works on.
+		return OverviewWorking
 	case f.TurnStatus == "FAILED":
 		return OverviewFailed
 	case f.TurnStatus == "CANCELLED":
@@ -459,6 +463,9 @@ func (f Facts) Activity() string {
 		}
 		return "running"
 	case OverviewQueued:
+		if f.Prompt != "" {
+			return f.Prompt
+		}
 		return "queued"
 	case OverviewFailed:
 		if f.StartError != "" {
@@ -611,6 +618,30 @@ func BuildOverview(facts []Facts) []OverviewEntry {
 			}
 		}
 		out = append(out, e)
+	}
+	// A subagent waiting on its user makes its parent's row read what
+	// it needs (Claude Code 2.1.351: the parent job's needs, `approve
+	// Bash: touch sub.txt`).
+	at := make(map[string]int, len(out))
+	for i := range out {
+		at[out[i].SessionID] = i
+	}
+	asked := map[string]bool{}
+	for i := range facts {
+		f := &facts[i]
+		if !f.NeedsInput() || f.Needs == "" {
+			continue
+		}
+		seen := map[string]bool{f.SessionID: true}
+		for p := parentOf(f); p != "" && !seen[p]; p = parentOf(byID[p]) {
+			seen[p] = true
+			pe := &out[at[p]]
+			if pe.NeedsInput || asked[p] {
+				break
+			}
+			asked[p] = true
+			pe.Activity = f.Needs
+		}
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		if !out[i].LastActivityAt.Equal(out[j].LastActivityAt) {

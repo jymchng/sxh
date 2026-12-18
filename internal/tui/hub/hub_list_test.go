@@ -1034,6 +1034,16 @@ func TestRowGlyphLikeClaudeCode(t *testing.T) {
 		{"loop needs you", Entry{Status: StatusNeedsInput, PendingApprovals: 1, Intent: "/loop x"}, false, false, anim.MotionFull, "✢", theme.Warning},
 		{"loop spinning", Entry{Status: StatusRunning, LastActivityAt: fresh, Intent: "/loop x"}, true, false, anim.MotionFull, "", theme.Subtle},
 		{"not a loop", Entry{Status: StatusIdle, TurnID: "t", Intent: "run /loop later"}, false, false, anim.MotionFull, "✻", theme.Success},
+		// overview_working (Claude Code 2.1.351, hubstate probes): a
+		// failed session whose process is live keeps ✻ in red; one that
+		// failed to start has nothing left (∙).
+		{"failed, live", Entry{Status: StatusFailed, TurnID: "t", working: true}, false, false, anim.MotionFull, "✻", theme.Error},
+		{"failed to start", Entry{Status: StatusFailed, StartError: "exit 1 before init", working: true}, false, false, anim.MotionFull, "∙", theme.Error},
+		{"working, quiet", Entry{Status: StatusWorking, TurnID: "t", working: true}, false, false, anim.MotionFull, "✻", theme.Subtle},
+		{"working, busy", Entry{Status: StatusWorking, TurnID: "t", Busy: true, working: true}, true, false, anim.MotionFull, "", theme.Subtle},
+		{"loop working", Entry{Status: StatusWorking, TurnID: "t", Intent: "/loop 5m x", working: true}, false, false, anim.MotionFull, "✢", theme.Subtle},
+		{"done, background shell", Entry{Status: StatusIdle, TurnID: "t", BackgroundShells: 1, working: true}, true, false, anim.MotionFull, "", theme.Success},
+		{"done, then Esc", Entry{Status: StatusIdle, TurnID: "t", TurnStatus: "CANCELLED", working: true}, false, false, anim.MotionFull, "✻", theme.Success},
 	}
 	for _, c := range cases {
 		e := c.e

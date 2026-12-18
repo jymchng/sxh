@@ -403,7 +403,11 @@ func (m *Module) jobVerdict(ctx context.Context, sess *session.Session, lt *last
 		m.jobs.with(sess.ID, func(t *jobTrack) { t.verdict = &v })
 		return v, true
 	}
-	if pre := jobstate.Preclassify(tail); pre != nil || !application.IsBackgroundSession(sess) {
+	// Without the classifier (a foreground session, or
+	// agents.job_state_detail false) a turn that ends without a marker
+	// is done, as an answered prompt.
+	classify := application.IsBackgroundSession(sess) && m.app.Config().Agents.JobStateDetailOn()
+	if pre := jobstate.Preclassify(tail); pre != nil || !classify {
 		if pre != nil {
 			v = jobstate.Merge(jobstate.Answer{}, jobstate.Working, pre)
 			v.Source = "preclassify"

@@ -313,6 +313,11 @@ type Options struct {
 	// shell_terminal): Enter on a job opens its output, a reply is its
 	// input and an ended job refuses one.
 	Terminal bool
+	// Working: the daemon groups sessions as Claude Code's agents view
+	// does (feature overview_working): status working, job_state, busy,
+	// background_shells; a cancelled turn reads stopped only when the
+	// daemon says so (Ctrl+X sends turn.cancel {stop}, Esc does not).
+	Working bool
 	// Moved: the hub was opened from the session this client started in
 	// (not from one it opened from a hub): Claude Code's notice `Your
 	// session moved to the background` shows.
@@ -743,6 +748,7 @@ func (h *Hub) SetOverview(entries []Entry, err string, at time.Time, fallback bo
 		}
 		delete(h.starting, e.SessionID)
 		e.fresh = h.o.Intent && !fallback && neverPrompted(&e)
+		e.working = h.o.Working && !fallback
 		e.awaiting = h.o.Moved && !h.o.Root && e.SessionID == h.o.CameFrom && !e.fresh && e.Status == StatusIdle && e.TurnID != ""
 		if shellRunning(&e) {
 			// When the hub saw the job's output change (spinning): a
@@ -1314,6 +1320,12 @@ func spinning(e *Entry, now time.Time) bool {
 			at = e.LastActivityAt
 		}
 		return !at.IsZero() && now.Sub(at) < shellFreshFor
+	}
+	if e.Busy || e.BackgroundShells > 0 {
+		// Claude Code's worker status busy (background agents or
+		// teammates at work) or shell (background shells or monitors
+		// running): the row's glyph spins.
+		return e.Status != StatusFailed && e.Status != StatusInterrupted && !stopped(e)
 	}
 	return e.Status == StatusRunning && !e.LastActivityAt.IsZero() && now.Sub(e.LastActivityAt) < freshFor
 }
@@ -4201,13 +4213,17 @@ var spinFrames = []string{"·", "✢", "*", "✶", "✻", "✽", "✽", "✻", "
 var asciiSpinFrames = []string{"-", "\\", "|", "/"}
 
 // rowGlyph is the state glyph (HUB-05, HUB-15), Claude Code's agents
-// view (2.1.337, bundle `Zr`): the spinner while a turn or a shell job
-// shows activity, a steady ✻ for a live session that is quiet (dim),
-// needs you (warning) or finished its turn (success), ∙ for a run that
-// left nothing live: a finished shell job (success), a failure (error),
-// a stopped, interrupted or never-run session (dim); ● instead of the
-// spinner with reduced motion. A spinning or ● glyph takes the
-// selection colour on the selected row and is dim elsewhere.
+// view (2.1.337, bundle `Zr` and `yr`; 2.1.351 probed 2026-12-18): the
+// spinner while a turn, background agents, background shells or a shell
+// job are at work, a steady ✻ for a live session that is quiet or works
+// on without a turn (dim), needs you (warning), finished its turn
+// (success) or failed (error, its process is live), ∙ for a run that
+// left nothing live: a finished shell job (success), a job that failed
+// to start or a failed shell job (error), a stopped, interrupted or
+// never-run session (dim); ● instead of the spinner with reduced motion.
+// A spinning or ● glyph takes the selection colour on the selected row
+// and is dim elsewhere, except under Completed, where it keeps the
+// group's colour (a finished session whose background shell runs).
 func rowGlyph(e *Entry, grp Group, g *term.GlyphSet, motion anim.Motion, now time.Time, animate, selected bool) (string, theme.Token) {
 	moving := theme.Subtle
 	if selected {
@@ -4215,17 +4231,35 @@ func rowGlyph(e *Entry, grp Group, g *term.GlyphSet, motion anim.Motion, now tim
 	}
 	// ASCII keeps distinct shapes where colour may be missing: ! needs
 	// you, x failed.
-	star, dot, need, bad := "✻", "∙", "✻", "∙"
+	star, dot, need, bad, badStar := "✻", "∙", "✻", "∙", "✻"
 	if g.ASCII {
-		star, dot, need, bad = "*", ".", "!", "x"
+		star, dot, need, bad, badStar = "*", ".", "!", "x", "x"
 	} else if loopSession(e) {
 		// Claude Code 2.1.337 (bundle `Zr`): a scheduled /loop session
 		// takes the spinner's second frame ✢ where others take ✻.
-		star, need = "✢", "✢"
+		star, need, badStar = "✢", "✢", "✢"
+	}
+	spin := func(tok theme.Token) (string, theme.Token) {
+		if motion != anim.MotionFull {
+			if g.ASCII {
+				return "o", tok
+			}
+			return "●", tok
+		}
+		frames := spinFrames
+		if g.ASCII {
+			frames = asciiSpinFrames
+		}
+		i := int(now.UnixNano()/int64(spinStep)) % len(frames)
+		return frames[i], tok
 	}
 	switch {
+	case e.Status == StatusFailed && (e.StartError != "" || e.Shell != nil || !e.working):
+		return bad, theme.Error // nothing of the job is left
 	case e.Status == StatusFailed:
-		return bad, theme.Error
+		// Claude Code: a failed session whose process is live keeps ✻,
+		// in the error colour.
+		return badStar, theme.Error
 	case e.Status == StatusInterrupted || stopped(e):
 		return dot, theme.Subtle
 	case grp == GroupNeedsYou:
@@ -4234,24 +4268,19 @@ func rowGlyph(e *Entry, grp Group, g *term.GlyphSet, motion anim.Motion, now tim
 		if !animate && e.Status != StatusStarting && !jobStarting(e, now) {
 			return star, theme.Subtle
 		}
-		if motion != anim.MotionFull {
-			if g.ASCII {
-				return "o", moving
-			}
-			return "●", moving
-		}
-		frames := spinFrames
-		if g.ASCII {
-			frames = asciiSpinFrames
-		}
-		i := int(now.UnixNano()/int64(spinStep)) % len(frames)
-		return frames[i], moving
+		return spin(moving)
 	}
 	if e.Shell != nil {
 		return dot, theme.Success // a finished shell job: no process is left
 	}
 	if e.TurnID == "" || e.ForkedFrom != "" || e.Kind == "fork" {
 		return dot, theme.Subtle
+	}
+	if animate && e.BackgroundShells > 0 {
+		// Finished, with a background shell or a monitor still running
+		// (Claude Code's worker status shell): the spinner, in the
+		// finished row's colour.
+		return spin(theme.Success)
 	}
 	// A session whose turn completed stays resident in sxh-daemon and
 	// takes a reply at once: Claude Code's finished session with a live
@@ -4347,7 +4376,7 @@ func activityText(e *Entry, grp Group) string {
 		return "waiting for approval"
 	case e.Status == StatusNeedsInput:
 		return "waiting for an answer"
-	case e.Status == StatusRunning:
+	case e.Status == StatusRunning, e.Status == StatusWorking:
 		return "working"
 	}
 	return e.Status
@@ -4366,6 +4395,11 @@ func rowAge(e *Entry, grp Group, now time.Time) string {
 	}
 	end := now
 	if grp != GroupRunning && (grp != GroupNeedsYou || e.Status == StatusFailed || e.Status == StatusInterrupted) {
+		end = lastActive(e)
+	}
+	if e.Status == StatusWorking && !e.Busy && e.Job != nil && terminalJob(e.Job.State) {
+		// A finished job that works on (a /loop, a pending wake-up):
+		// Claude Code's age stops with the job's end.
 		end = lastActive(e)
 	}
 	return FormatAge(end.Sub(e.CreatedAt))

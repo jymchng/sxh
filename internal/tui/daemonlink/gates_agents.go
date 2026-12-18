@@ -45,6 +45,11 @@ const (
 	// marks the attached session removed from an agents view, and
 	// session.overview flags it removed (Ctrl+X twice on it, HUB-12).
 	GateOverviewRemoved Gate = "overview_removed" // feature overview_removed
+	// GateOverviewWorking: session.overview groups a session as Claude
+	// Code's agents view does (status working, job_state, busy,
+	// background_shells) and turn.cancel takes stop (Ctrl+X on a
+	// working row: the session reads stopped).
+	GateOverviewWorking Gate = "overview_working" // feature overview_working
 )
 
 func init() {
@@ -74,4 +79,5 @@ func init() {
 	RegisterGate(GateShellTerminal, []string{"session.shell_output", "session.shell_input"})
 	RegisterGate(GateOverviewIntent, nil)
 	RegisterGate(GateOverviewRemoved, []string{"session.update"})
+	RegisterGate(GateOverviewWorking, []string{"turn.cancel"})
 }
