@@ -348,8 +348,9 @@ func (m *Module) writeJobState(ctx context.Context, sessionID string, turnStarte
 					t.endedTurn, t.verdict, t.asking = lt.id, nil, ""
 					t.epoch++
 				}
-				switch t.startState {
-				case jobstate.Done, jobstate.Failed, jobstate.Stopped, jobstate.Blocked:
+				if jobstate.Terminal(t.startState) {
+					// A finished job stays finished (its group too); any
+					// other state reads working, idle.
 					st.State = t.startState
 				}
 				st.Detail = t.midDetail

@@ -205,10 +205,10 @@ var loopIntent = regexp.MustCompile(`(?i)^\s*/loop`)
 // reading of it (feature overview_working).
 func (m *AgentsModule) hubStateOf(ctx context.Context, s *session.Session, d *hubData, f *agents.Facts) {
 	switch {
-	case f.PendingApprovals > 0:
-		f.Needs = d.approvalNeeds[s.ID]
 	case f.PendingInteractions > 0:
 		f.Needs = d.needs[s.ID]
+	case f.PendingApprovals > 0:
+		f.Needs = d.approvalNeeds[s.ID]
 	}
 	f.Busy = d.busy[s.ID]
 	f.Loop = d.crons[s.ID] > 0 || loopIntent.MatchString(f.Intent)

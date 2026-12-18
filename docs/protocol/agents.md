@@ -14,7 +14,7 @@ Capability strings (`runtime.capabilities.features`): `subagents`,
 `approval_tool`, `approval_since`, `ended_at`), `agent_tool_counts`
 (`usage.tool_calls`, §3.1), `agent_background` and `agent_foreground`
 (§3.2a), `overview_shell`, `overview_stopped`, `overview_result`,
-`hub_holder`, `overview_intent`, `overview_shell_waiting`, `overview_cleared`, `overview_removed` (§3.5),
+`hub_holder`, `overview_intent`, `overview_shell_waiting`, `overview_cleared`, `overview_removed`, `overview_working` (§3.5),
 `session_auto_name` (§3.8), `subagent_shells` (`subagent.shells`, §4),
 `agent_model_aliases` (§2, the model enum), `agent_fork_directive` (§3.2b, `agent.fork`), `remote_agents` (§2.5, the
 Agent tool's `isolation: "remote"`) and `remote_agent_host` (§2.5,
@@ -995,7 +995,54 @@ workspace; archived sessions are left out unless `include_archived`.
 - `stopped` (feature `overview_stopped`, HUB-26): the user stopped the
   session's latest run, a cancelled turn or a stopped shell job. Its
   `activity` is `stopped`. Daemons without the feature report `idle` for a
-  cancelled turn; `turn_status: "CANCELLED"` tells it there.
+  cancelled turn; `turn_status: "CANCELLED"` tells it there. With
+  `overview_working` only a stop counts (`turn.cancel {stop: true}`, `sxh
+  stop`, Ctrl+X in a hub); a plain cancel (Esc) leaves the session in the
+  state it had before the turn (below).
+- **`overview_working`** (HUB-03; Claude Code 2.1.351's agents view,
+  `docs/cc-parity/captures/cc-2.1.351/hubstate`): a session is grouped by
+  its worker and then by the job state its end-of-turn classifier wrote
+  (`jobs/<short>/state.json`, OWN-036). The priority becomes: `archived`,
+  `needs_input` (a pending approval or interaction), `running`, `queued`,
+  a start error, the shell job, `interrupted` (the daemon lost the turn),
+  `working` when background subagents or teammates in a turn are at work
+  (`busy: true`), `stopped` (a stop), then the job state of the latest
+  ended turn: `failed` → `failed`; `stopped` → `stopped`; `done` →
+  `idle`, or `working` while the session keeps a live schedule or was
+  started by `/loop`; `blocked` with tempo `blocked` → `needs_input`
+  (a turn that ended on a question, an API error the user can fix);
+  anything else (`working`: the turn said it goes on, the classifier
+  could not tell, a cancel, or the classification still being asked for)
+  → `working`. Without a job state the earlier rules hold, except that a
+  completed turn of a session that keeps a schedule is `working`.
+  - `status: "working"`: Claude Code's `Working` group without a
+    running turn.
+  - `job_state` `{state, tempo, needs?, detail?, result?}`: the job
+    state the status follows (absent while a turn runs or for a session
+    without one: subagents, hub holders, shell jobs, start errors).
+    `result` is the classifier's `output.result` only.
+  - `busy`: background subagents or teammates in a turn are at work
+    (Claude Code's busy worker; clients spin the row).
+  - `background_shells`: running background shells and monitors of the
+    session (Claude Code's worker status `shell`; clients spin the row
+    whatever its group).
+  - `activity` is Claude Code's row text: a pending approval reads
+    `approve <tool>: <command|file_path|url>` (`approve <tool>` without
+    one, `approve plan` for ExitPlanMode), a question `answer: <first
+    question> (<labels joined by " · ">)` (`answer question` without
+    one), another dialog `awaiting input: <message>`; a subagent's pending
+    prompt is also its parent's `activity`; the newest queued prompt is
+    the `activity` of a session at work until its turn reports one; with
+    a job state, `done` reads its `result`, else its `detail`; a blocked
+    one its `needs` (an API error: `<what to do> · <error>`, as `API
+    unavailable — retry · API Error: 529 Overloaded. …`); any other its
+    `detail` (a cancelled turn: its prompt). `error`, `error_code` and
+    `retryable` stay set for a turn that failed, also under
+    `needs_input`.
+  - `stalled` no longer moves anything (Claude Code has no such signal).
+  - `turn.cancel` takes `stop` (boolean): the user stopped the session
+    from an agents view; the session reads `stopped` until it runs
+    another turn (session metadata `stopped_turn`).
 - `shell` (feature `overview_shell`, HUB-25) is the session's latest user
   shell command (`session.shell`, `workspace.md`), present when it is the
   session's latest run: it started after the latest turn was created and

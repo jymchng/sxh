@@ -608,7 +608,10 @@ func BuildOverview(facts []Facts) []OverviewEntry {
 		if f.StalledSince != nil && e.Status == OverviewRunning {
 			e.Stalled, e.StalledSince = true, f.StalledSince
 		}
-		if e.Status == OverviewFailed {
+		if e.Status == OverviewFailed || (f.TurnStatus == "FAILED" && !f.ActiveTurn && f.QueuedTurns == 0) {
+			// A turn that failed at the API keeps its error, also when
+			// the user can fix it (needs_input: Claude Code's `API
+			// unavailable — retry`).
 			e.Error, e.ErrorCode, e.Retryable = f.TurnError, f.TurnErrorCode, f.TurnRetryable
 			if f.Shell != nil && f.Shell.State == ShellFailed {
 				e.Error, e.ErrorCode, e.Retryable = f.Shell.Activity(), "", false

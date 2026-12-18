@@ -95,7 +95,7 @@ func TestJobStateOfASession(t *testing.T) {
 	e.turn(t, "again")
 	// Claude Code reads an API error it cannot place as something the
 	// user can look at: blocked, with the error as the detail.
-	e.jobIs(t, "a failed turn", map[string]string{"state": "blocked", "tempo": "blocked", "needs": "API error — see detail", "detail": "agent: stream: boom"})
+	e.jobIs(t, "a failed turn", map[string]string{"state": "blocked", "tempo": "blocked", "needs": "API error — see detail · agent: stream: boom", "detail": "agent: stream: boom"})
 
 	// The timeline has the states in order.
 	rows := readRows(t, filepath.Join(e.m.Layout().Job(runtimedir.SessionShort(e.sid)), "timeline.jsonl"))
@@ -123,7 +123,7 @@ func TestJobStateWaitingForAPermission(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.jobIs(t, "a pending permission", map[string]string{"state": "working", "tempo": "blocked", "needs": "sxh needs your permission to use Bash"})
+	e.jobIs(t, "a pending permission", map[string]string{"state": "working", "tempo": "blocked", "needs": "approve Bash: touch made.txt"})
 	if _, err := e.d.App.TurnCancel(context.Background(), e.sid, tr.ID); err != nil {
 		t.Fatal(err)
 	}

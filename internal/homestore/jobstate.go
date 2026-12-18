@@ -227,28 +227,15 @@ func (m *Module) pendingNeeds(ctx context.Context, sessionID string) (needs stri
 	var kind, payload string
 	if m.db.QueryRowContext(ctx, `SELECT kind, payload FROM interactions WHERE session_id=? AND state='PENDING' ORDER BY created_at LIMIT 1`,
 		sessionID).Scan(&kind, &payload) == nil {
-		var p struct {
-			Questions []struct {
-				Question string `json:"question"`
-			} `json:"questions"`
-			Message string `json:"message"`
-		}
-		_ = json.Unmarshal([]byte(payload), &p)
-		switch {
-		case len(p.Questions) > 0 && p.Questions[0].Question != "":
-			return jobstate.Clip(p.Questions[0].Question, jobstate.TextMax), true
-		case p.Message != "":
-			return jobstate.Clip(p.Message, jobstate.TextMax), true
-		case kind == "plan":
-			return "sxh needs your approval for the plan", true
-		}
-		return "sxh needs your attention", true
+		// Claude Code's needs: `answer: <question> (<options>)`,
+		// `approve plan`, `awaiting input: <message>`.
+		return application.InteractionNeeds(kind, json.RawMessage(payload)), true
 	}
-	var tool string
-	if m.db.QueryRowContext(ctx, `SELECT tool FROM approvals WHERE session_id=? AND state='PENDING' ORDER BY created_at LIMIT 1`,
-		sessionID).Scan(&tool) == nil {
-		// Claude Code's notification text for a permission prompt.
-		return "sxh needs your permission to use " + tool, true
+	var tool, input string
+	if m.db.QueryRowContext(ctx, `SELECT tool, input FROM approvals WHERE session_id=? AND state='PENDING' ORDER BY created_at LIMIT 1`,
+		sessionID).Scan(&tool, &input) == nil {
+		// Claude Code's needs of a permission prompt: `approve Bash: ls`.
+		return jobstate.ApprovalNeeds(tool, json.RawMessage(input)), true
 	}
 	return "", false
 }
