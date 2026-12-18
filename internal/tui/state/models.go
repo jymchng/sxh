@@ -52,7 +52,14 @@ type ModelInfo struct {
 	// "picker").
 	Description string `json:"description,omitempty"`
 	BehavesAs   string `json:"behaves_as,omitempty"`
+	// Resolved is the model id an alias row (Source "alias": one of
+	// Claude Code's family aliases, Model being the alias) stands for.
+	Resolved string `json:"resolved,omitempty"`
 }
+
+// SourceAlias is the Source of a model.list row that stands for one of
+// Claude Code's family aliases (feature model_aliases).
+const SourceAlias = "alias"
 
 // ModelPricing is a price list in USD per million tokens.
 type ModelPricing struct {

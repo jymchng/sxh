@@ -17,6 +17,7 @@ package modelpick
 import (
 	"fmt"
 	"github.com/sxh-io/sxh/internal/ccprompt"
+	"github.com/sxh-io/sxh/internal/claudemodel"
 	"regexp"
 	"slices"
 	"strings"
@@ -105,6 +106,10 @@ type Options struct {
 	// are available; a model with xhigh shows " · Ultracode on
 	// (/effort)" on its effort row.
 	Ultracode bool
+	// Setting is the model setting as chosen (model.list's
+	// session.configured: an alias such as "opusplan", or an id); Model
+	// is what it resolves to.
+	Setting string
 }
 
 type rowKind uint8
@@ -180,22 +185,34 @@ func (p *Picker) defaultInfo() state.ModelInfo {
 }
 
 // nameOf is a model as messages name it.
-func nameOf(m state.ModelInfo) string {
+func nameOf(m state.ModelInfo) string { return ModelName(m) }
+
+// ModelName names a model in messages as Claude Code does: an alias row
+// by the model it stands for ("Sonnet 5.5"), else the catalog's display
+// name, else Claude Code's name of a Claude model id, else the id.
+func ModelName(m state.ModelInfo) string {
+	if m.Source == state.SourceAlias && m.Resolved != "" {
+		return kit.Clean(ccprompt.ModelName(m.Resolved))
+	}
+	if strings.EqualFold(m.Model, "opusplan") {
+		return ccprompt.OpusPlanName
+	}
 	if m.Display != "" {
 		return kit.Clean(m.Display)
 	}
-	return kit.Clean(m.Model)
+	return kit.Clean(ccprompt.ModelName(m.Model))
 }
 
-// displayName is a model's display name: the catalog's, else Claude
-// Code's name of a Claude model id, else the id.
-func displayName(m state.ModelInfo) string {
-	if m.Display == "" {
-		if cm, ok := ccprompt.LookupClaudeModel(m.Model); ok {
-			return cm.Name
-		}
+// displayName is a model's display name (ModelName).
+func displayName(m state.ModelInfo) string { return ModelName(m) }
+
+// modelID is the id a row's model is called with (an alias row's
+// resolved id).
+func modelID(m state.ModelInfo) string {
+	if m.Source == state.SourceAlias && m.Resolved != "" {
+		return m.Resolved
 	}
-	return nameOf(m)
+	return m.Model
 }
 
 func (p *Picker) build() {
@@ -225,7 +242,9 @@ func (p *Picker) build() {
 			last = m.Provider
 		}
 		label, desc := kit.Clean(m.Model), describe(m)
-		if custom {
+		if custom || m.Source == state.SourceAlias {
+			// Claude Code's family rows: "Opus", "Opus 5.5 · For
+			// complex work and everyday tasks".
 			if m.Display != "" {
 				label = kit.Clean(m.Display)
 			}
@@ -239,10 +258,7 @@ func (p *Picker) build() {
 		}
 	}
 	if p.o.Configured && !found && p.o.Model != "" {
-		// A model the lists do not name (a provider that takes any name):
-		// Claude Code's "Custom model" row.
-		p.rows = append(p.rows, row{kind: rowCustom, info: state.ModelInfo{Provider: p.o.Provider, Model: p.o.Model},
-			label: kit.Clean(p.o.Model), desc: "Custom model"})
+		p.rows = append(p.rows, p.customRow())
 	}
 	n := 0
 	p.cur = 0
@@ -259,12 +275,44 @@ func (p *Picker) build() {
 	p.syncLevel()
 }
 
+// customRow is the row of a model in use that no row names, as Claude
+// Code 2.1.351 draws it: "Opus Plan Mode" for opusplan, an older Claude
+// model by its name with "Newer version available · select Sonnet for
+// Sonnet 5.5", any other model by its id with "Custom model".
+func (p *Picker) customRow() row {
+	info := state.ModelInfo{Provider: p.o.Provider, Model: p.o.Model}
+	if claudemodel.IsOpusPlan(p.o.Setting) {
+		info.Model = strings.ToLower(strings.TrimSpace(p.o.Setting))
+		return row{kind: rowCustom, info: info, label: "Opus Plan Mode", desc: "Use Opus in plan mode, Sonnet otherwise"}
+	}
+	r := row{kind: rowCustom, info: info, label: kit.Clean(p.o.Model), desc: "Custom model"}
+	if cm, ok := ccprompt.LookupClaudeModel(p.o.Model); ok {
+		r.label = kit.Clean(ccprompt.ModelName(p.o.Model))
+		canon := claudemodel.Canonical(cm.ID)
+		for _, m := range p.o.Models {
+			if m.Source != state.SourceAlias || (p.o.Provider != "" && m.Provider != p.o.Provider) {
+				continue
+			}
+			if strings.HasPrefix(canon, "claude-"+m.Model+"-") && claudemodel.Canonical(m.Resolved) != canon {
+				r.desc = "Newer version available · select " + kit.Clean(m.Display) + " for " + ModelName(m)
+				break
+			}
+		}
+	}
+	return r
+}
+
 func (p *Picker) isCurrent(m state.ModelInfo) bool {
 	if !p.o.Configured || p.o.Model == "" {
 		return false
 	}
 	if m.Provider != p.o.Provider && p.o.Provider != "" {
 		return false
+	}
+	if m.Source == state.SourceAlias {
+		// A family row is the model in use when its model is, unless
+		// opusplan is (its own row).
+		return m.Resolved == p.o.Model && !claudemodel.IsOpusPlan(p.o.Setting)
 	}
 	if m.Model == p.o.Model {
 		return true
@@ -442,8 +490,11 @@ func (p *Picker) choose(sessionOnly bool) tea.Cmd {
 	if !ok {
 		return dialogs.Close(ID, "")
 	}
-	c := Chosen{Provider: r.info.Provider, Model: r.info.Model, Name: nameOf(r.info), ID: r.info.Model,
+	c := Chosen{Provider: r.info.Provider, Model: r.info.Model, Name: nameOf(r.info), ID: modelID(r.info),
 		Effort: p.o.Effort, SessionOnly: sessionOnly}
+	if r.kind == rowCustom && claudemodel.IsOpusPlan(r.info.Model) {
+		c.Name = ccprompt.OpusPlanName
+	}
 	if r.kind == rowDefault {
 		c.Provider, c.Model, c.Default = "", "", true
 		c.Name = nameOf(p.defaultInfo()) + " (default)"

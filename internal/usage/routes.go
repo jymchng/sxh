@@ -171,6 +171,7 @@ const refreshTimeout = 15 * time.Second
 // first (of one provider, or of all when provider is "").
 func (m *Module) modelList(ctx context.Context, sessionID string, refresh bool, provider string) (*dto.ModelListResult, error) {
 	var sessCfg map[string]string
+	chosen := false
 	if sessionID != "" {
 		sess, err := m.app.SessionGet(ctx, sessionID)
 		if err != nil {
@@ -183,6 +184,10 @@ func (m *Module) modelList(ctx context.Context, sessionID string, refresh bool, 
 		if raw := sess.Config[application.ConfigModel]; raw != "" {
 			sessCfg[application.ConfigModel] = raw // keeps "configured" (an alias)
 		}
+		// A model the session, ANTHROPIC_MODEL or the settings chose,
+		// not the provider's default: reported as configured.
+		chosen = sess.Config[application.ConfigModel] != "" ||
+			sessCfg[application.ConfigModel] != m.catalog.EffectiveDefault(m.app.WithSessionEnv(ctx, sess), sessCfg[application.ConfigProvider])
 		// Discovery for a session goes through its project's settings
 		// env (proxy, key, base URL; NET-23).
 		ctx = m.app.WithSessionEnv(ctx, sess)
@@ -239,6 +244,9 @@ func (m *Module) modelList(ctx context.Context, sessionID string, refresh bool, 
 	}
 	if sessCfg != nil {
 		sm := m.SessionModel(ctx, sessCfg)
+		if sm.Configured == "" && chosen {
+			sm.Configured = sessCfg[application.ConfigModel]
+		}
 		sm.FastModel, sm.FastPreview = m.fastTarget(ctx, sm.Provider, sm.Model)
 		if sess, err := m.app.SessionGet(ctx, sessionID); err == nil && sess != nil {
 			sm.KeyFingerprint = m.app.KeyFingerprint(ctx, sess)
