@@ -4,7 +4,7 @@
 
 - Attribution texts as Claude Code 2.1.351: claude-code-guide's fifth domain (plugin eval) and reference, the code-review sentence on every model, the auto-mode Bash paragraph per model, the model line for `[1m]` ids, the plan model's prompt under opusplan/haiku, no skill listing for an agent without the Skill tool.
 - Screens as Claude Code 2.1.351: the trust dialog (blank first row, progress row erased, the "adds skills, agents, plugins, MCP servers, memory" warning; feature `trust_adds`), one version in the header, no-break spaces where Claude Code has them, the teammate notice waiting behind the effort notice, the credit-balance link, `--model claude-sonnet-4-6` without a warning.
-- stream-json init checked against a signed-in Claude Code: `original_cwd` and `additional_directories` kept when served by Anthropic.
+- stream-json init checked against a signed-in Claude Code: the capabilities and built-in plugin lists explained by observation.
 - Mods state per daemon instead of package globals; a shutdown race in agents fixed; a race-detector CI job for the daemon packages.
 - Side-by-side comparison: a-attribution 151 → 0, a-tui 29 → 0 on their runs.
 

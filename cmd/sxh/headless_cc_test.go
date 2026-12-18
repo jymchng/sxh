@@ -554,17 +554,20 @@ func TestStreamJSONThinkingMessage(t *testing.T) {
 // original_cwd and additional_directories in its init (captured
 // 2026-12-18, docs/cc-parity/captures/cc-2.1.351/races) and lists no
 // capabilities sxh would have to answer: sxh claims none.
-func TestInitServedByAnthropicKeepsPlaces(t *testing.T) {
+// Against Anthropic's API with an API key (sxh never signs in to
+// claude.ai), Claude Code 2.1.351 leaves out original_cwd and
+// additional_directories.
+func TestInitServedByAnthropicDropsPlaces(t *testing.T) {
 	_, link, caps, sid, ws := printDaemon(t)
 	r := headlessRun{link: link, caps: caps, sid: sid, out: &bytes.Buffer{}, errw: &bytes.Buffer{}, format: formatStreamJSON,
 		workspace: ws, cc: newCCOut(sid)}
 	msg := map[string]any{"served_by_anthropic": true}
 	r.initPlaces(context.Background(), msg, ws)
-	if msg["original_cwd"] != ws {
-		t.Errorf("original_cwd = %v, want %s", msg["original_cwd"], ws)
+	if _, ok := msg["original_cwd"]; ok {
+		t.Errorf("original_cwd = %v, want none", msg["original_cwd"])
 	}
-	if _, ok := msg["additional_directories"]; !ok {
-		t.Errorf("no additional_directories: %v", msg)
+	if _, ok := msg["additional_directories"]; ok {
+		t.Errorf("additional_directories: %v", msg)
 	}
 	if msg["served_by_anthropic"] != true || msg["analytics_disabled"] != true {
 		t.Errorf("served_by_anthropic/analytics_disabled: %v", msg)

@@ -698,10 +698,15 @@ func (r headlessRun) initPlaces(ctx context.Context, msg map[string]any, cwd str
 	// says false there, docs/cc-parity/captures/cc-2.1.351/races).
 	msg["analytics_disabled"] = true
 	msg["product_feedback_disabled"] = true
-	// Claude Code 2.1.351 against api.anthropic.com, signed in, keeps
-	// original_cwd and additional_directories (captured 2026-12-18;
-	// 2.1.339 left them out).
-	if msg["served_by_anthropic"] != true {
+	if msg["served_by_anthropic"] == true {
+		// Claude Code 2.1.351 against api.anthropic.com with an API key
+		// leaves out original_cwd and additional_directories (parity
+		// golden plain/api.stream-json; 2.1.339 the same). Signed in
+		// to claude.ai it keeps them (captured 2026-12-18,
+		// docs/cc-parity/captures/cc-2.1.351/races): sxh never signs in.
+		delete(msg, "original_cwd")
+		delete(msg, "additional_directories")
+	} else {
 		msg["served_by_anthropic"] = false
 	}
 	msg["view_mode"] = "default"

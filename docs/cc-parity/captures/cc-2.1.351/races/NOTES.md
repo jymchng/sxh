@@ -32,8 +32,10 @@ socket's uid and pid are placeholders.
   offline probes list neither telemetry, verbs nor easel. sxh lists
   agents-md, plugin-authoring and verbs in this order.
 - **served_by_anthropic** is true, and `original_cwd` and
-  `additional_directories` are still written (2.1.339 left them out
-  there): sxh now keeps them too.
+  `additional_directories` are written signed in. With an API key
+  against api.anthropic.com, 2.1.351 leaves them out (parity golden
+  plain/api.stream-json, as 2.1.339): sxh, which never signs in, leaves
+  them out there.
 - **analytics_disabled** and **product_feedback_disabled** are false
   (Claude Code sends analytics when signed in); sxh sends none and keeps
   true.
