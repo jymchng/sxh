@@ -487,11 +487,6 @@ func (r headlessRun) emit(v any) {
 		m["user_message_uuid"] = c.userUUID
 		m["user_message_uuids"] = []string{c.userUUID}
 	}
-	if m, ok := v.(map[string]any); ok && m["type"] == "result" {
-		if u, ok := m["usage"].(map[string]any); ok {
-			r.sdk.noteUsage(u)
-		}
-	}
 	if m, ok := v.(map[string]any); ok && m["parent_tool_use_id"] == nil {
 		if t, _ := m["type"].(string); t == "assistant" || t == "user" {
 			id, _ := m["uuid"].(string)
@@ -1732,6 +1727,8 @@ func (r headlessRun) finishCC(res ccResult) {
 			res.ModelUsageSinceLast = &empty
 		}
 		r.flushHeld()
+		r.sdk.noteUsage(map[string]any{"input_tokens": res.Usage.InputTokens, "output_tokens": res.Usage.OutputTokens,
+			"cache_creation_input_tokens": res.Usage.CacheCreationInputTokens, "cache_read_input_tokens": res.Usage.CacheReadInputTokens})
 		r.writeLine(res)
 	case r.format == formatJSON && r.waitBackground && r.cc != nil:
 		// The run may go on with a notification turn: Claude Code prints

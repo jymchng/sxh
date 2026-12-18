@@ -18,8 +18,8 @@ import (
 
 // HookEffort is the effort level hooks receive (effort.level and
 // CLAUDE_EFFORT) as Claude Code 2.1.337 computes it: the session's
-// effective effort, "high" when none is set, and nothing for a model
-// that takes no effort.
+// effective effort, the model's default when none is set, and nothing
+// for a model that takes no effort.
 func (s *Services) HookEffort(ctx context.Context, sessionID string) string {
 	sess, err := s.SessionGet(ctx, sessionID)
 	if err != nil {
@@ -35,7 +35,10 @@ func (s *Services) HookEffort(ctx context.Context, sessionID string) string {
 	if e := s.settingsEffort(sess, model); e != "" {
 		return e
 	}
-	return "high"
+	// None set: the level the model's requests carry (Claude Code
+	// 2.1.351: "medium" for the 5.5 models, parity scenarios sdk/hookask
+	// and sdk/hookfail; "high" for the others).
+	return providers.DefaultEffortFor(model)
 }
 
 // TriggerAsyncHookRewake marks (turn metadata "trigger") the turn an

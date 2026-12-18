@@ -12,9 +12,11 @@ package main
 // existing methods: nothing here needs a new daemon method.
 
 import (
+	tea "charm.land/bubbletea/v2"
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/claudemodel"
 	"io"
 	"math"
 	"os"
@@ -432,60 +434,64 @@ func (c *sdkCtl) adopting() (string, int64) {
 	return c.running.adopt, c.running.after
 }
 
-// sdkPollEvery is how often an idle run looks for a turn the daemon
-// started by itself.
-const sdkPollEvery = 300 * time.Millisecond
-
-// watchScheduled follows the turns the daemon starts by itself while
-// the run is idle: a scheduled task's fire (CronCreate, ScheduleWakeup)
-// becomes the run's next turn, as Claude Code 2.1.351 runs a fire in
-// its -p session (parity scenario sdk/cron: command_lifecycle started
-// with wakeup_source, then completed).
+// watchScheduled follows the turns the daemon starts by itself: a
+// scheduled task's fire (CronCreate, ScheduleWakeup) becomes the run's
+// next turn, as Claude Code 2.1.351 runs a fire in its -p session
+// (parity scenario sdk/cron: command_lifecycle started with
+// wakeup_source, then completed). It reads the session's events from
+// where the run's first turn attached (turn.started with source
+// "schedule").
 func (c *sdkCtl) watchScheduled(ctx context.Context) {
-	t := time.NewTicker(sdkPollEvery)
-	defer t.Stop()
-	for {
+	var from int64
+	for from == 0 {
 		select {
 		case <-ctx.Done():
 			return
-		case <-t.C:
+		case <-time.After(100 * time.Millisecond):
 		}
 		c.mu.Lock()
-		stop := c.ended || c.eof
-		idle := c.running == nil && c.turn == "" && len(c.queue) == 0
+		from = c.lastSeq
 		c.mu.Unlock()
-		if stop {
+	}
+	_ = c.link.Stream(ctx, c.sid, from, daemonlink.SenderFunc(func(m tea.Msg) {
+		ev, ok := m.(daemonlink.EventsMsg)
+		if !ok {
 			return
 		}
-		if !idle {
-			continue
+		for _, e := range ev.Events {
+			if e.Type != "turn.started" {
+				continue
+			}
+			var p struct {
+				TurnID string `json:"turn_id"`
+				Source string `json:"source"`
+			}
+			if e.Decode(&p) != nil || p.Source != "schedule" || p.TurnID == "" {
+				continue
+			}
+			c.adoptScheduled(ctx, p.TurnID, e.Sequence-1)
 		}
-		info, err := c.link.Session(ctx, c.sid)
-		if err != nil || info.CurrentTurnID == "" {
-			continue
-		}
-		id := info.CurrentTurnID
-		c.mu.Lock()
-		known := c.ours[id] || c.adopted[id]
-		c.mu.Unlock()
-		if known {
-			continue
-		}
-		var tr state.Turn
-		if c.link.Call(ctx, "turn.get", map[string]any{"turn_id": id}, &tr) != nil ||
-			tr.Metadata["source"] != "schedule" || !state.IsActiveTurn(tr.Status) {
-			continue
-		}
-		c.mu.Lock()
-		if c.adopted[id] || c.ours[id] || c.running != nil || len(c.queue) > 0 {
-			c.mu.Unlock()
-			continue
-		}
+	}))
+}
+
+// adoptScheduled queues a scheduled fire's turn as the run's next turn,
+// followed from the event cursor after.
+func (c *sdkCtl) adoptScheduled(ctx context.Context, id string, after int64) {
+	c.mu.Lock()
+	known := c.ours[id] || c.adopted[id] || c.ended
+	if !known {
 		c.adopted[id] = true
-		c.queue = append(c.queue, sdkUser{adopt: id, after: c.lastSeq, uuid: uuid.NewString(), wakeup: wakeupSource(tr)})
-		c.mu.Unlock()
-		c.signal()
 	}
+	c.mu.Unlock()
+	if known {
+		return
+	}
+	var tr state.Turn
+	_ = c.link.Call(ctx, "turn.get", map[string]any{"session_id": c.sid, "turn_id": id}, &tr)
+	c.mu.Lock()
+	c.queue = append(c.queue, sdkUser{adopt: id, after: after, uuid: uuid.NewString(), wakeup: wakeupSource(tr)})
+	c.mu.Unlock()
+	c.signal()
 }
 
 // wakeupSource is the lifecycle wakeup_source of a scheduled turn
@@ -1147,8 +1153,10 @@ func (c *sdkCtl) getSettings(ctx context.Context, id string) {
 			if m.Model != model {
 				continue
 			}
-			if effort == nil && m.DefaultEffort != "" {
-				effort = m.DefaultEffort // the level the model reasons at
+			if effort == nil && len(m.EffortLevels) > 0 {
+				// None set: the level the model's requests carry
+				// (Claude Code 2.1.351: medium for the 5.5 models).
+				effort = claudemodel.DefaultEffort(model)
 			}
 			if slices.Contains(m.EffortLevels, "xhigh") {
 				ultra = c.caps.Gate("ultracode_toggle") && c.caps.Gate("workflows")

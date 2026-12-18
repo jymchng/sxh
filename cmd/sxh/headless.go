@@ -1156,6 +1156,11 @@ func (r headlessRun) runSDK(ctx context.Context, in io.Reader, first string, rep
 			c.mu.Lock()
 			if c.ended {
 				code = c.exitCode
+			} else if code == exitOK && ran && r.sdkInterrupted() {
+				// Claude Code 2.1.351 ends with status 1 when the last
+				// turn was interrupted (its result an
+				// error_during_execution; parity scenario sdk/idle).
+				code = exitError
 			}
 			c.mu.Unlock()
 			return code
