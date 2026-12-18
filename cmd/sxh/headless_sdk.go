@@ -45,6 +45,8 @@ var sdkCapabilities = []string{
 	"sdk_mcp_manifests",
 	"reload_plugins_refuse_if_busy_v1",
 	"get_usage_detached_v1",
+	"rewind_replaces_restart_v1",
+	"rewind_replaces_restart_v2",
 	"lifecycle_idle_v1",
 }
 
@@ -53,6 +55,8 @@ var sdkCapabilities = []string{
 var sdkInitCapabilities = []string{
 	"reload_plugins_refuse_if_busy_v1",
 	"get_usage_detached_v1",
+	"rewind_replaces_restart_v1",
+	"rewind_replaces_restart_v2",
 }
 
 // lockedWriter writes each line in one piece: the control responses
@@ -128,6 +132,7 @@ type sdkCtl struct {
 	// the daemon starts by itself is followed from there.
 	lastSeq int64
 	ours    map[string]bool // turns this run submitted
+	history []sdkTurnLines  // the run's turns in order, with their lines
 	adopted map[string]bool // turns the daemon started that the run followed
 	// flags are the flag settings the host gave (--settings and
 	// apply_flag_settings), which get_settings reports: sxh's own
@@ -334,9 +339,34 @@ func (c *sdkCtl) setTurn(id string) {
 	if c.running != nil && c.running.uuid != "" && id != "" {
 		if _, ok := c.turns[c.running.uuid]; !ok {
 			c.turns[c.running.uuid] = id
+			c.history = append(c.history, sdkTurnLines{user: c.running.uuid, turn: id, adopted: c.running.adopt != ""})
 		}
 	}
 	c.mu.Unlock()
+}
+
+// sdkTurnLines are the main-thread messages one turn of the run wrote,
+// by uuid: what rewind_conversation names as kept and removed.
+type sdkTurnLines struct {
+	user      string // the user message's uuid (a fire's command uuid)
+	turn      string
+	adopted   bool     // a scheduled fire: no user message line
+	lines     []string // the assistant and user lines after it, in order
+	assistant []bool   // whether lines[i] is an assistant message
+}
+
+// noteLine records a main-thread message line of the running turn.
+func (c *sdkCtl) noteLine(id string, assistant bool) {
+	if c == nil || id == "" {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if n := len(c.history); n > 0 && c.history[n-1].turn == c.turn && c.turn != "" {
+		h := &c.history[n-1]
+		h.lines = append(h.lines, id)
+		h.assistant = append(h.assistant, assistant)
+	}
 }
 
 // done ends the running message: completed or cancelled. A cancelled
@@ -1348,6 +1378,7 @@ func (c *sdkCtl) rewindConversation(ctx context.Context, id string, req map[stri
 		c.fail(id, "rewind_conversation: target_message_uuid must be a string", "")
 		return
 	}
+	restart, _ := req["replaces_restart"].(bool)
 	notFound := map[string]any{"rewound": false, "prefillText": nil, "precedingAssistantUuid": nil,
 		"error": "target not found", "reason": "target_not_found"}
 	turn := c.turnOfUUID(target)
@@ -1368,11 +1399,98 @@ func (c *sdkCtl) rewindConversation(ctx context.Context, id string, req map[stri
 			"error": err.Error(), "reason": "failed"})
 		return
 	}
+	kept, removed := c.cutHistory(target)
+	if restart {
+		// rewind_replaces_restart_v2: the background commands the
+		// removed messages started end (parity scenario sdk/rewind:
+		// Claude Code kills the removed turn's run_in_background Bash
+		// with replaces_restart, and keeps it running without).
+		c.stopProcessesOf(context.WithoutCancel(ctx), removed)
+	}
 	var prefill any
 	if res.Prompt != "" {
 		prefill = res.Prompt
 	}
-	c.success(id, map[string]any{"rewound": true, "prefillText": prefill, "precedingAssistantUuid": nil})
+	out := map[string]any{"rewound": true, "targetMessageUuid": target, "prefillText": prefill, "precedingAssistantUuid": nil}
+	var removedUsers, firstRemoved, lastKept []string
+	for _, h := range removed {
+		if !h.adopted {
+			removedUsers = append(removedUsers, h.user)
+		}
+	}
+	if len(removed) > 0 {
+		firstRemoved = removed[0].uuids()
+	}
+	if len(kept) > 0 {
+		last := kept[len(kept)-1]
+		lastKept = last.uuids()
+		for i := len(kept) - 1; i >= 0 && out["precedingAssistantUuid"] == nil; i-- {
+			for j := len(kept[i].lines) - 1; j >= 0; j-- {
+				if kept[i].assistant[j] {
+					out["precedingAssistantUuid"] = kept[i].lines[j]
+					break
+				}
+			}
+		}
+	}
+	out["removedUserMessageUuids"] = orEmpty(removedUsers)
+	out["firstRemovedUuids"] = orEmpty(firstRemoved)
+	out["lastKeptUuids"] = orEmpty(lastKept)
+	c.success(id, out)
+}
+
+// uuids are a turn's message uuids: its user message, then its lines.
+func (h sdkTurnLines) uuids() []string {
+	var out []string
+	if !h.adopted {
+		out = append(out, h.user)
+	}
+	return append(out, h.lines...)
+}
+
+// cutHistory splits the run's turns at the one target started, keeping
+// those before it, and forgets the removed ones.
+func (c *sdkCtl) cutHistory(target string) (kept, removed []sdkTurnLines) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for i, h := range c.history {
+		if h.user == target {
+			kept = append([]sdkTurnLines(nil), c.history[:i]...)
+			removed = append([]sdkTurnLines(nil), c.history[i:]...)
+			c.history = c.history[:i:i]
+			for _, r := range removed {
+				delete(c.turns, r.user)
+			}
+			return kept, removed
+		}
+	}
+	return c.history, nil
+}
+
+// stopProcessesOf stops the running background processes the removed
+// turns started.
+func (c *sdkCtl) stopProcessesOf(ctx context.Context, removed []sdkTurnLines) {
+	if len(removed) == 0 {
+		return
+	}
+	turns := map[string]bool{}
+	for _, h := range removed {
+		turns[h.turn] = true
+	}
+	var list struct {
+		Processes []struct {
+			ID     string `json:"id"`
+			TurnID string `json:"turn_id"`
+		} `json:"processes"`
+	}
+	if c.link.Call(ctx, "process.list", map[string]any{"session_id": c.sid, "status": "running"}, &list) != nil {
+		return
+	}
+	for _, p := range list.Processes {
+		if turns[p.TurnID] {
+			_ = c.link.Call(ctx, "process.stop", map[string]any{"process_id": p.ID}, nil)
+		}
+	}
 }
 
 // turnOfUUID finds the turn a user message with that uuid started.

@@ -487,6 +487,12 @@ func (r headlessRun) emit(v any) {
 		m["user_message_uuid"] = c.userUUID
 		m["user_message_uuids"] = []string{c.userUUID}
 	}
+	if m, ok := v.(map[string]any); ok && m["parent_tool_use_id"] == nil {
+		if t, _ := m["type"].(string); t == "assistant" || t == "user" {
+			id, _ := m["uuid"].(string)
+			r.sdk.noteLine(id, t == "assistant")
+		}
+	}
 	switch {
 	case r.format == formatStreamJSON:
 		r.writeLine(v)
