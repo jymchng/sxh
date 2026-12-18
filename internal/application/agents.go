@@ -141,6 +141,11 @@ type AgentsModule struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
+	// asyncMu orders goAsync's wg.Add with Close's wg.Wait (a WaitGroup
+	// must not be added to while a Wait may have begun at zero);
+	// asyncClosed: Close began, no new work starts.
+	asyncMu     sync.Mutex
+	asyncClosed bool
 
 	// spawnMu serialises the depth/parallelism checks with the run insert.
 	spawnMu sync.Mutex
@@ -395,6 +400,9 @@ func (m *AgentsModule) Close(ctx context.Context) error {
 	if m.cancel != nil {
 		m.cancel()
 	}
+	m.asyncMu.Lock()
+	m.asyncClosed = true
+	m.asyncMu.Unlock()
 	done := make(chan struct{})
 	go func() { m.wg.Wait(); close(done) }()
 	select {
@@ -2053,7 +2061,13 @@ func (m *AgentsModule) finishOrphanRun(ctx context.Context, run *sqlite.Subagent
 
 // goAsync runs fn on a module goroutine with a bounded context.
 func (m *AgentsModule) goAsync(fn func(ctx context.Context)) {
+	m.asyncMu.Lock()
+	if m.asyncClosed {
+		m.asyncMu.Unlock()
+		return // the daemon is closing: its context is cancelled anyway
+	}
 	m.wg.Add(1)
+	m.asyncMu.Unlock()
 	go func() {
 		defer m.wg.Done()
 		ctx, cancel := context.WithTimeout(m.ctx, 30*time.Second)
