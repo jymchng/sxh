@@ -4,6 +4,13 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-18 — SDK control protocol merged (v0.1.105)
+
+- v0.1.104 released (ci 50308059863; the first run failed on a hub test that read the job state too early, fixed).
+- Landed: worktree-agent-sdkctl. 26 host request subtypes answered (mcp_call is claude.ai-internal), 5 of 30 capabilities listed; left as class a: send-now/requeue, lifecycle idle/wakeup, unanswered questions, SDK MCP list changes, rewind replaces restart, init hook promises, the merged user message after an interrupt.
+- Tests: whole changed packages, tests/parity, -race on the SDK tests pass.
+- In flight: hubfollow.
+
 ## 2026-12-18 — Agents hub groups fixed (v0.1.104)
 
 - v0.1.103 released (ci 50294857806; the first run failed on an init field change from the signed-in probe, reverted for API keys).

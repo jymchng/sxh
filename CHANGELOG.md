@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.105 — 2026-12-18 — Claude Code's SDK control protocol for sxh -p
+
+- `sxh -p --input-format stream-json --output-format stream-json` answers Claude Code 2.1.351's control requests: initialize (SDK hooks and SDK MCP servers), interrupt, set_permission_mode, set_model, set_max_thinking_tokens, the MCP requests, get_usage, get_settings, apply_flag_settings, reload_plugins, reload_skills, stop_task, get_task_output, cancel_async_message, rewind_files, rewind_conversation, generate_session_title, side_question, get_context_usage (no grid yet), end_session, remote_control; and sends can_use_tool (tools, MCP tools, AskUserQuestion, ExitPlanMode), hook_callback and mcp_message.
+- The init lists the 5 capabilities whose behaviour matches Claude Code's; the rest are not built yet or are claude.ai, desktop or Remote Control features.
+- Daemon: `permission_prompt_tool` "stdio" (feature `permission_prompt_tool_stdio`). Leaving plan mode gives the "Exited Plan Mode" reminder on the next turn even when no turn ran in plan mode, as Claude Code.
+- Parity scenarios drive the protocol on both programs.
+
 ## v0.1.104 — 2026-12-18 — The agents hub groups sessions as Claude Code 2.1.351
 
 - The hub groups by Claude Code's job state (the end-of-turn verdict): a finished turn whose job goes on stays Working, a blocked one or a trailing question needs input, a failed one is red under Completed; busy subagents and teammates, pending wakeups and crons, a finished /loop and queued prompts keep a session Working; retryable API errors need input with a retry.
