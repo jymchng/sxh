@@ -759,6 +759,12 @@ func modelNotAvailable(name string) string {
 func (m *Model) switchModel(args string, l modelList) tea.Cmd {
 	f := strings.Fields(args)
 	name := f[0]
+	if strings.EqualFold(name, "haiku[1m]") {
+		// Claude Code 2.1.351 refuses the 1M form of haiku typed here
+		// (--model takes it).
+		text := "'" + name + "' isn't available: the haiku setting switches models in plan mode and has no 1M form. Run /model haiku, or /model sonnet[1m] for a 1M context window."
+		return m.record("model", args, text, recSystem, toastFallback(text, 6*time.Second))
+	}
 	allow := m.availableModels()
 	if name != "default" && !allow.allowsName(name, l) {
 		text := modelNotAvailable(name)
@@ -791,7 +797,7 @@ func (m *Model) typedModelTarget(name string, l modelList) (string, bool) {
 	}
 	info, ok := findModelRef(l, name)
 	if !ok {
-		return name, name != curM
+		return ccprompt.ModelName(name), name != curM
 	}
 	return displayName(info), info.Model != curM || (info.Provider != "" && curP != "" && info.Provider != curP)
 }
@@ -820,7 +826,7 @@ func (m *Model) switchModelNow(args string, l modelList) tea.Cmd {
 		changes["effort"] = effort
 	}
 	return m.configureThen(changes, func(m *Model) tea.Cmd {
-		shown := name
+		shown := ccprompt.ModelName(name) // "Sonnet 4.6 (1M context)"
 		if info, ok := findModelRef(l, name); ok {
 			shown = displayName(info)
 		}
@@ -1337,6 +1343,9 @@ func (m *Model) warnUnknownModel(l modelList, provider, model string) {
 		// which Claude Code recognizes.
 		return
 	}
+	if info, ok := l.claudeAliasModel(model); ok && (info.Provider == provider || provider == "") {
+		return // one of Claude Code's aliases on a provider that serves them
+	}
 	listed := false
 	for _, mi := range l.Models {
 		if mi.Provider != provider && provider != "" {
@@ -1345,6 +1354,13 @@ func (m *Model) warnUnknownModel(l modelList, provider, model string) {
 		listed = true
 		if mi.Model == model {
 			return
+		}
+		if mi.Source == state.SourceAlias {
+			// Claude Code's table: it knows its own models.
+			base, _ := strings.CutSuffix(model, claudemodel.Long)
+			if _, known := ccprompt.LookupClaudeModel(model); known || mi.Resolved == model || mi.Resolved == base {
+				return
+			}
 		}
 		for _, a := range mi.Aliases {
 			if strings.EqualFold(a, model) {
@@ -1371,7 +1387,7 @@ func (m *Model) warnUnknownModel(l modelList, provider, model string) {
 	// `⚠ Model "<model>" isn't recognized · did you mean "<suggestion>"?`).
 	best, bestD := "", 3
 	for _, mi := range l.Models {
-		if mi.Provider == provider {
+		if mi.Provider == provider && mi.Source != state.SourceAlias {
 			if d := modelDistance(strings.ToLower(model), strings.ToLower(mi.Model)); d < bestD {
 				best, bestD = mi.Model, d
 			}

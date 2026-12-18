@@ -570,7 +570,11 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		body.OutputConfig.Format = &outputFormat{Type: "json_schema", Schema: req.OutputSchema}
 		req.Betas = append(append([]string(nil), req.Betas...), providers.BetaStructuredOutputs)
 	}
-	perTurn := experimental && facts.midConversation && !a.refused.has(betaPerTurnControl)
+	// Not for a model Claude Code does not know (2.1.351 sends an
+	// ANTHROPIC_DEFAULT_OPUS_MODEL=x-opus call without per-turn-control,
+	// its effort in the body's output_config).
+	perTurn := experimental && facts.midConversation && !a.refused.has(betaPerTurnControl) &&
+		strings.HasPrefix(claudemodel.Canonical(model), "claude-")
 	if perTurn {
 		setPerTurnEffort(&body)
 	}

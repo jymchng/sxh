@@ -181,6 +181,14 @@ func (p *Picker) defaultInfo() state.ModelInfo {
 			return m
 		}
 	}
+	// The default is a family row's model (Claude Code's "default" is
+	// opus[1m]): the row's capabilities, named by the model.
+	for _, m := range p.o.Models {
+		if m.Provider == p.o.DefaultProvider && m.Source == state.SourceAlias && m.Default {
+			m.Model, m.Source, m.Resolved, m.Display, m.Description, m.Aliases = p.o.DefaultModel, "", "", "", "", nil
+			return m
+		}
+	}
 	return state.ModelInfo{Provider: p.o.DefaultProvider, Model: p.o.DefaultModel}
 }
 
@@ -281,6 +289,14 @@ func (p *Picker) build() {
 // Sonnet 5.5", any other model by its id with "Custom model".
 func (p *Picker) customRow() row {
 	info := state.ModelInfo{Provider: p.o.Provider, Model: p.o.Model}
+	for _, m := range p.o.Models {
+		// opusplan reasons as its model now (a family row's).
+		if m.Source == state.SourceAlias && m.Resolved == p.o.Model && (p.o.Provider == "" || m.Provider == p.o.Provider) {
+			info = m
+			info.Model, info.Source, info.Resolved, info.Display, info.Description, info.Aliases = p.o.Model, "", "", "", "", nil
+			break
+		}
+	}
 	if claudemodel.IsOpusPlan(p.o.Setting) {
 		info.Model = strings.ToLower(strings.TrimSpace(p.o.Setting))
 		return row{kind: rowCustom, info: info, label: "Opus Plan Mode", desc: "Use Opus in plan mode, Sonnet otherwise"}
@@ -642,10 +658,17 @@ func (p *Picker) body(env dialogs.Env, w int, compact bool) []string {
 		}
 	}
 	out = append(out, "")
+	// The column fits the widest label, with its ✔ only on the row of
+	// the model in use (Claude Code 2.1.351: "1. Default (recommended)
+	// Use…" two spaces after the label when Sonnet has the ✔).
 	nameW := 0
 	for _, r := range p.rows {
 		if r.kind != rowHeader {
-			nameW = max(nameW, term.Width(fmt.Sprintf("%d. %s %s", r.num, r.label, g.Check)))
+			cell := fmt.Sprintf("%d. %s", r.num, r.label)
+			if p.checked(r) {
+				cell += " " + g.Check
+			}
+			nameW = max(nameW, term.Width(cell))
 		}
 	}
 	nameW = min(nameW+2, max((w+2)/2, 16))
