@@ -1,5 +1,23 @@
 [
  {
+  "id": "c-parallel-order",
+  "class": "c",
+  "run": "^parallel\\.",
+  "field": "^(stdout\\[user\\(tool_result\\)#\\d+\\]\\.(message\\.content\\[\\d+\\]\\.content|tool_use_result\\.file\\.(content|filePath))|body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.content)$",
+  "title": "Which of two reads that run at the same time finishes first",
+  "note": "Claude Code 2.1.351 and sxh (since classa, 2026-12-18) run a response's Read, Glob and Grep calls at the same time and record their results in the order they finish (internal/runtime/agent/loop.go nextFinished; TestLoopRecordsParallelResultsAsTheyFinish). Both reads of the scenario take well under a millisecond: Claude Code's second Read finished first in every run (it starts the first while the response still streams), sxh's first. The order is the scheduler's, not a rule either program follows.",
+  "location": "internal/runtime/agent/loop.go"
+ },
+ {
+  "id": "b-attribution-shift",
+  "class": "b",
+  "run": "^errors/invalid\\.text$",
+  "field": "^body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.cache_control$",
+  "title": "Block positions shifted by Claude Code's attribution reminder (owner decision, see b-attribution)",
+  "note": "Claude Code's first message has one more block, the attribution <system-reminder>, so the prompt block that carries cache_control is content[8] there and content[7] in sxh. Same cause as b-attribution.",
+  "location": "internal/application (prompt blocks)"
+ },
+ {
   "id": "c-retry-timing",
   "field": "^stdout\\[system/api_retry#\\d+\\]\\.(retry_delay_ms|written_at)$",
   "class": "c",
@@ -51,11 +69,11 @@
  {
   "id": "c-task-ids",
   "field": "^(stdout\\[user\\(tool_result\\)#\\d+\\]\\.message\\.content\\[\\d+\\]\\.content(\\[\\d+\\]\\.text)?|body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.(text|content(\\[\\d+\\]\\.text)?)|stdout\\[[^\\]]*\\]\\.(task_id|output_file|agent_id|tasks\\[\\d+\\]\\.task_id|tool_use_result\\.(backgroundTaskId|backgroundOutputPath|agentId|outputFile)))$",
-  "cc": "(^|ID: |agentId: |<task-id>|tasks/)(b[0-9a-z]{8}|a[0-9a-f]{16})\\b",
+  "cc": "(^|ID: |agentId: |agent_id: |<task-id>|tasks/)(b[0-9a-z]{8}|a[0-9a-f]{16}|a[a-z0-9]+-[0-9a-f]{16})\\b",
   "sxh": "\\b(prc|ses)_[0-9a-f]+\\b|<ses-id>",
   "class": "c",
   "title": "Background task ids and output files",
-  "note": "Each program names a background task and its output file its own way: Claude Code a shell task `b` and 8 base-36 characters (output /tmp/claude-<uid>/<project>/<session>/tasks/<id>.output) and an agent `a` and 16 hex digits (its transcript as the task's output); sxh-daemon a process prc_<hex> (~/.sxh/procs/<id>.log) and a subagent session ses_<hex> (its transcript under ~/.sxh/projects/…/subagents/). Checked on the 2026-12-17 full run (scripts: every difference this entry takes was compared with the ids and paths replaced): the texts around them are the same word for word, but for the duration_ms of an agent's task-notification usage (timing).",
+  "note": "Each program names a background task and its output file its own way: Claude Code a shell task `b` and 8 base-36 characters (output /tmp/claude-<uid>/<project>/<session>/tasks/<id>.output) and an agent `a` and 16 hex digits (its transcript as the task's output); sxh-daemon a process prc_<hex> (~/.sxh/procs/<id>.log) and a subagent session ses_<hex> (its transcript under ~/.sxh/projects/…/subagents/). Checked on the 2026-12-17 full run (scripts: every difference this entry takes was compared with the ids and paths replaced): the texts around them are the same word for word, but for the duration_ms of an agent's task-notification usage (timing). A teammate's agent_id in the spawn result: Claude Code a<name>-<16 hex>, sxh its session id.",
   "location": "internal/procs, internal/application/agents* (ids and files)"
  },
  {
@@ -440,6 +458,26 @@
   "run": "^agentbg\\.tui$",
   "title": "SubagentHandback: sxh's subagent is held to a report (owner decision, 2026-12-18)",
   "note": "sxh offers SubagentHandback to an interactive session's subagents (AGENT-36, built from Claude Code 2.1.339's texts); the scripted subagent ends with plain text, so sxh sends it the 3 [handback-send-enforce] reminders. The isolated Claude Code has the tool off (gated, probably by a claude.ai login) and makes none of these requests. Owner decision 2026-12-18: SubagentHandback stays on (docs/differences-from-cc.md, \"SubagentHandback is on in interactive sessions\").",
+  "location": "internal/application/agents_handback.go"
+ },
+ {
+  "id": "b-handback-requests",
+  "class": "b",
+  "run": "^agentbg\\.tui$",
+  "where": "unmatched#",
+  "field": "^(body\\..*|header\\..*)$",
+  "title": "SubagentHandback: the reminder requests of sxh's subagent and the tool itself (owner decision, see b-handback)",
+  "note": "sxh offers SubagentHandback to the interactive session's subagent (its tool list has it) and sends the scripted subagent, which ends with plain text, the three handback reminders: three requests Claude Code does not make. The stub has no rule for them, so the unmatched requests pair differently (Claude Code's second unmatched request is its title request, sxh's a reminder request): every difference of those pairs. Owner decision 2026-12-18 (docs/differences-from-cc.md).",
+  "location": "internal/application/agents_handback.go"
+ },
+ {
+  "id": "b-handback-tool",
+  "class": "b",
+  "run": "^agentbg\\.tui$",
+  "field": "^body\\.tools\\(names\\)$",
+  "sxh": "SubagentHandback",
+  "title": "SubagentHandback in the interactive subagent's tools (owner decision, see b-handback)",
+  "note": "The tool lists differ by SubagentHandback only. Owner decision 2026-12-18: SubagentHandback stays on.",
   "location": "internal/application/agents_handback.go"
  },
  {

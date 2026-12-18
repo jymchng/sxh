@@ -431,6 +431,11 @@ func (r headlessRun) ccAPIErrorMessage(t *state.Turn, text string, status json.R
 			"inference_geo": nil, "iterations": nil, "speed": nil, "fallback_credit": nil}, "context_management": nil},
 		"parent_tool_use_id": nil, "session_id": r.sid, "uuid": ccUUID(r.sid, t.ID, "api-error-msg"), "timestamp": ccTime(time.Now()),
 		"error": ccAPIErrorCategory(t.Metadata["error_api"], st, text), "is_api_error_message": true}
+	// Claude Code 2.1.351 (parity harness errors/auth, errors/credit):
+	// the failed response's request id.
+	if id := t.Metadata["error_request_id"]; id != "" {
+		msg["request_id"] = id
+	}
 	if st > 0 {
 		msg["api_error_status"] = st
 	}

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -149,15 +150,31 @@ func TestStreamJSONHeldResult(t *testing.T) {
 	r := headlessRun{sid: "ses-1", out: &out, errw: &bytes.Buffer{}, format: formatStreamJSON, cc: newCCOut("ses-1"), waitBackground: true}
 	r.cc.initDone = true
 	r.cc.holdResult = true
-	r.finishCC(ccResult{Type: "result", Subtype: "success", Result: ptr("first")})
+	mu := func(in int64) map[string]ccModelUsage { return map[string]ccModelUsage{"m": {InputTokens: in}} }
+	since1, since2 := mu(300), mu(100)
+	r.finishCC(ccResult{Type: "result", Subtype: "success", Result: ptr("first"), ModelUsage: mu(300), ModelUsageSinceLast: &since1})
 	if out.Len() != 0 || r.cc.holdResult {
 		t.Fatalf("held result written: %q", out.String())
 	}
 	r.emit(map[string]any{"type": "assistant", "session_id": "ses-1"})
-	r.finishCC(ccResult{Type: "result", Subtype: "success", Result: ptr("second")})
+	r.finishCC(ccResult{Type: "result", Subtype: "success", Result: ptr("second"), ModelUsage: mu(400), ModelUsageSinceLast: &since2})
 	var got []string
 	for _, m := range ndjson(t, out.String()) {
 		got = append(got, fmt.Sprint(m["type"], ":", m["result"]))
+		// The held result is built when written: the run's usage so far;
+		// the next result has nothing since (agent.stream-json).
+		if m["type"] == "result" {
+			b, _ := json.Marshal([]any{m["modelUsage"], m["model_usage_since_last_result"]})
+			want := `[{"m":{"cacheCreationEphemeral1hInputTokens":0,"cacheCreationEphemeral5mInputTokens":0,"cacheCreationInputTokens":0,"cacheReadInputTokens":0,"costBasis":"","inputTokens":400,"outputTokens":0,"thinkingTokens":0,"webSearchRequests":0}},`
+			if m["result"] == "first" {
+				want += `{"m":{"cacheCreationEphemeral1hInputTokens":0,"cacheCreationEphemeral5mInputTokens":0,"cacheCreationInputTokens":0,"cacheReadInputTokens":0,"costBasis":"","inputTokens":400,"outputTokens":0,"thinkingTokens":0,"webSearchRequests":0}}]`
+			} else {
+				want += `null]`
+			}
+			if string(b) != want {
+				t.Errorf("%v usage %s", m["result"], b)
+			}
+		}
 	}
 	if want := "assistant:<nil> result:first result:second"; strings.Join(got, " ") != want {
 		t.Fatalf("order %q, want %q", strings.Join(got, " "), want)
@@ -171,3 +188,16 @@ func TestStreamJSONHeldResult(t *testing.T) {
 }
 
 func ptr(s string) *string { return &s }
+
+// Claude Code 2.1.351 (parity harness errors/auth.stream-json): the API
+// error message carries the failed response's request id.
+func TestAPIErrorMessageRequestID(t *testing.T) {
+	var out bytes.Buffer
+	r := headlessRun{sid: "ses-1", out: &out, errw: &bytes.Buffer{}, format: formatStreamJSON, cc: newCCOut("ses-1")}
+	r.cc.initDone = true
+	r.ccAPIErrorMessage(&state.Turn{ID: "t1", Metadata: map[string]string{"error_request_id": "req_stub"}}, "Invalid API key", json.RawMessage(`401`), "authentication_error")
+	m := ndjson(t, out.String())
+	if len(m) != 1 || m[0]["request_id"] != "req_stub" || m[0]["api_error_status"] != 401.0 {
+		t.Fatalf("message %s", out.String())
+	}
+}

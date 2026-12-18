@@ -1687,6 +1687,21 @@ func (r headlessRun) finishCC(res ccResult) {
 		r.cc.holdResult = false
 		r.cc.held = append(r.cc.held, res)
 	case r.format == formatStreamJSON:
+		if r.cc != nil && len(r.cc.held) > 0 {
+			// Claude Code 2.1.351 builds a held result when it writes it
+			// (parity harness agent.stream-json): its modelUsage is the
+			// run's so far and its model_usage_since_last_result takes in
+			// the requests since, which leaves the next result's empty.
+			for i := range r.cc.held {
+				h := &r.cc.held[i]
+				h.ModelUsage = res.ModelUsage
+				if h.ModelUsageSinceLast != nil && res.ModelUsageSinceLast != nil {
+					sum := addModelUsage(*h.ModelUsageSinceLast, *res.ModelUsageSinceLast)
+					h.ModelUsageSinceLast = &sum
+				}
+			}
+			res.ModelUsageSinceLast = nil
+		}
 		r.flushHeld()
 		r.writeLine(res)
 	case r.format == formatJSON && r.waitBackground && r.cc != nil:
@@ -2526,6 +2541,16 @@ func ccEditPatch(res map[string]any, content json.RawMessage) {
 		cur, lines = nil, nil
 	}
 	for _, h := range c.Edit.Hunks {
+		// The lines a hunk leaves as they were are context (Claude
+		// Code's line diff: "-alpha line", "+beta line", " second line").
+		for len(h.OldLines) > 0 && len(h.NewLines) > 0 && h.OldLines[0] == h.NewLines[0] {
+			h.OldLines, h.NewLines = h.OldLines[1:], h.NewLines[1:]
+			h.OldStart++
+			h.NewStart++
+		}
+		for len(h.OldLines) > 0 && len(h.NewLines) > 0 && h.OldLines[len(h.OldLines)-1] == h.NewLines[len(h.NewLines)-1] {
+			h.OldLines, h.NewLines = h.OldLines[:len(h.OldLines)-1], h.NewLines[:len(h.NewLines)-1]
+		}
 		o, n := h.OldStart-1, h.NewStart-1
 		if cur != nil && o-cur.oldEnd > 2*ctxLines {
 			closeHunk() // too far for the contexts to meet
@@ -2552,4 +2577,39 @@ func ccEditPatch(res map[string]any, content json.RawMessage) {
 	if patch != nil {
 		res["structuredPatch"] = patch
 	}
+}
+
+// addModelUsage adds two modelUsage maps: the counts and costs add up,
+// the model's limits and name are b's.
+func addModelUsage(a, b map[string]ccModelUsage) map[string]ccModelUsage {
+	out := make(map[string]ccModelUsage, len(a)+len(b))
+	for k, v := range a {
+		out[k] = v
+	}
+	for k, v := range b {
+		u, ok := out[k]
+		if !ok {
+			out[k] = v
+			continue
+		}
+		u.InputTokens += v.InputTokens
+		u.OutputTokens += v.OutputTokens
+		u.CacheReadInputTokens += v.CacheReadInputTokens
+		u.CacheCreationInputTokens += v.CacheCreationInputTokens
+		u.WebSearchRequests += v.WebSearchRequests
+		u.ThinkingTokens += v.ThinkingTokens
+		u.CacheCreation5m += v.CacheCreation5m
+		u.CacheCreation1h += v.CacheCreation1h
+		if v.CostUSD != nil {
+			c := *v.CostUSD
+			if u.CostUSD != nil {
+				c += *u.CostUSD
+			}
+			u.CostUSD = &c
+		}
+		u.ContextWindow, u.MaxOutputTokens, u.CanonicalModel = v.ContextWindow, v.MaxOutputTokens, v.CanonicalModel
+		u.CostBasis, u.Provider = v.CostBasis, v.Provider
+		out[k] = u
+	}
+	return out
 }

@@ -671,6 +671,16 @@ func (m *AgentsModule) SessionDefinitions(ctx context.Context, sessionID, worksp
 			set = m.s.withPluginAgents(ctx, sessionID, workspaceRoot, set)
 		}
 	}
+	if sess, err := m.s.repos.Sessions.GetTx(ctx, m.s.db.SQL(), sessionID); err == nil && !m.s.searchToolsOn(sess) {
+		// Claude Code 2.1.351 (parity harness, every .tui run): without
+		// Glob and Grep the listing shows claude-code-guide with Bash
+		// (Tools: Bash, Read, WebFetch, WebSearch), the tools it gets.
+		for i, d := range set.Definitions {
+			if d.Name == agents.Guide && d.Source == agents.SourceBuiltin {
+				set.Definitions[i] = agents.GuideWithoutSearchTools(d)
+			}
+		}
+	}
 	if nonInteractive {
 		// Claude Code 2.1.351 (W-16, live): a -p session lists no
 		// claude-code-guide; a terminal session lists it.
@@ -1023,6 +1033,10 @@ func (m *AgentsModule) toolFilterOf(ctx context.Context, sessionID string) toolF
 		for _, n := range SubagentWithheldTools {
 			f.deny[n] = true
 		}
+		// Claude Code 2.1.351 lists McpTaskCheck to the main session
+		// only: neither a subagent's nor a teammate's deferred tools
+		// have it (parity harness agentbg.tui, teams.tui).
+		f.deny[toolMcpTaskCheck] = true
 		if sess.Config[ConfigTeammate] == "" {
 			// Claude Code 2.1.351's subagents have no scheduled tasks;
 			// its teammates do (parity harness agent.stream-json,

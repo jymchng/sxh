@@ -368,7 +368,7 @@ func TestEditToolUseResultPatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	res := ccToolUseResult("Edit", json.RawMessage(`{"file_path":"`+file+`","old_string":"alpha","new_string":"beta"}`), "ok").(map[string]any)
-	ccEditPatch(res, json.RawMessage(`{"edit":{"path":"`+file+`","hunks":[{"old_start":1,"new_start":1,"old_lines":["alpha line"],"new_lines":["beta line"]}]}}`))
+	ccEditPatch(res, json.RawMessage(`{"edit":{"path":"`+file+`","hunks":[{"old_start":1,"new_start":1,"old_lines":["alpha line","second line"],"new_lines":["beta line","second line"]}]}}`))
 	got, _ := json.Marshal(res["structuredPatch"])
 	if res["originalFile"] != "alpha line\nsecond line\n" ||
 		string(got) != `[{"lines":["-alpha line","+beta line"," second line"],"newLines":2,"newStart":1,"oldLines":2,"oldStart":1}]` {
