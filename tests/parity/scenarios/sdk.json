@@ -1054,7 +1054,7 @@
               "sdkMcpServerManifests": {
                 "calc": {
                   "initializeResult": {
-                    "protocolVersion": "2025-06-18",
+                    "protocolVersion": "2025-11-25",
                     "capabilities": {
                       "tools": {}
                     },

@@ -39,7 +39,10 @@ var sdkCapabilities = []string{
 	"interrupt_cancel_queued_v1",
 	"interrupt_send_now_v1",
 	"msg_lifecycle_v1",
+	"ask_user_question_unanswered_v1",
 	"lifecycle_wakeup_source_v1",
+	"sdk_mcp_tools_list_changed",
+	"sdk_mcp_manifests",
 	"reload_plugins_refuse_if_busy_v1",
 	"get_usage_detached_v1",
 	"lifecycle_idle_v1",
@@ -111,13 +114,16 @@ type sdkCtl struct {
 	asked    map[string]bool   // approval ids sent as can_use_tool
 	hooks    *sdkHooks
 	mcp      *sdkMCPProxy
-	served   map[string]bool   // SDK MCP servers registered with the daemon
-	turns    map[string]string // user message uuid -> its turn
-	started  bool              // a turn has started
-	inited   bool
-	start    time.Time
-	base     string // the local endpoint of hooks and SDK MCP servers
-	cutTurn  string // the turn an interrupt cancelled
+	served   map[string]bool // SDK MCP servers registered with the daemon
+	// mcpListen are the open GET streams of the SDK servers (the
+	// daemon's MCP client), which carry the host's notifications.
+	mcpListen map[string][]chan []byte
+	turns     map[string]string // user message uuid -> its turn
+	started   bool              // a turn has started
+	inited    bool
+	start     time.Time
+	base      string // the local endpoint of hooks and SDK MCP servers
+	cutTurn   string // the turn an interrupt cancelled
 	// lastSeq is the last session event a turn of the run saw: a turn
 	// the daemon starts by itself is followed from there.
 	lastSeq int64
@@ -534,6 +540,7 @@ func (c *sdkCtl) handle(ctx context.Context, id string, req map[string]any) {
 	case "mcp_message":
 		// A message for one of the session's SDK servers from the host
 		// (a server notification): Claude Code answers with nothing.
+		c.mcpNotify(req)
 		c.success(id, nil)
 	case "mcp_reconnect":
 		c.mcpServerCall(ctx, id, req, "mcp.restart", nil)

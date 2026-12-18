@@ -43,7 +43,11 @@ func (c *sdkCtl) initialize(ctx context.Context, id string, req map[string]any) 
 			return
 		}
 	}
-	c.success(id, c.initializeBody(ctx))
+	body := c.initializeBody(ctx)
+	if parked := manifestsParked(req); len(parked) > 0 && !again {
+		body["sdk_mcp_manifests_parked"] = parked
+	}
+	c.success(id, body)
 }
 
 func (c *sdkCtl) applyInitialize(ctx context.Context, req map[string]any) string {
@@ -759,6 +763,9 @@ func (c *sdkCtl) serveMCP(w http.ResponseWriter, r *http.Request, name string) {
 	}
 	switch r.Method {
 	case http.MethodPost:
+	case http.MethodGet:
+		c.listenMCP(w, r, name)
+		return
 	case http.MethodDelete:
 		w.WriteHeader(http.StatusOK)
 		return
@@ -804,6 +811,120 @@ func (c *sdkCtl) serveMCP(w http.ResponseWriter, r *http.Request, name string) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(resp)
+}
+
+// listenMCP is the GET stream of an SDK server (Streamable HTTP): the
+// daemon's MCP client keeps it open for the server's own messages, and
+// each notification the host sends with mcp_message (sdk_mcp_tools_list_changed:
+// notifications/tools/list_changed) goes down it, so that the client
+// lists the tools again, as Claude Code's does (parity scenario
+// sdk/listchanged: one tools/list through mcp_message).
+func (c *sdkCtl) listenMCP(w http.ResponseWriter, r *http.Request, name string) {
+	fl, ok := w.(http.Flusher)
+	if !ok || !strings.Contains(r.Header.Get("Accept"), "text/event-stream") {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	ch := make(chan []byte, 16)
+	c.mu.Lock()
+	if c.mcpListen == nil {
+		c.mcpListen = map[string][]chan []byte{}
+	}
+	c.mcpListen[name] = append(c.mcpListen[name], ch)
+	c.mu.Unlock()
+	defer func() {
+		c.mu.Lock()
+		list := c.mcpListen[name]
+		for i, x := range list {
+			if x == ch {
+				c.mcpListen[name] = append(list[:i:i], list[i+1:]...)
+				break
+			}
+		}
+		c.mu.Unlock()
+	}()
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.WriteHeader(http.StatusOK)
+	fl.Flush()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case msg := <-ch:
+			if _, err := fmt.Fprintf(w, "event: message\ndata: %s\n\n", msg); err != nil {
+				return
+			}
+			fl.Flush()
+		}
+	}
+}
+
+// mcpNotify passes a message the host sent for one of its SDK servers
+// (mcp_message from the host) to the daemon's client of that server.
+func (c *sdkCtl) mcpNotify(req map[string]any) {
+	name, _ := req["server_name"].(string)
+	msg, ok := req["message"].(map[string]any)
+	if !ok || !c.isSDKServer(name) {
+		return
+	}
+	b, err := json.Marshal(msg)
+	if err != nil {
+		return
+	}
+	c.mu.Lock()
+	list := append([]chan []byte(nil), c.mcpListen[name]...)
+	c.mu.Unlock()
+	for _, ch := range list {
+		select {
+		case ch <- b:
+		default:
+		}
+	}
+}
+
+// mcpProtocolVersion is the MCP version sxh's client asks an SDK server
+// for (internal/mcp ProtocolVersion, Claude Code 2.1.351's too).
+const mcpProtocolVersion = "2025-11-25"
+
+// manifestsParked is initialize's sdk_mcp_manifests_parked: what became
+// of each sdkMcpServerManifests entry of a server initialize names.
+// Claude Code 2.1.351 answers "parked" for a usable entry and
+// "protocol_version_mismatch" for one whose initializeResult names
+// another protocol version, and connects every server with the full
+// handshake over mcp_message all the same (parity scenario
+// sdk/manifests, offline); sxh does the same. Entries of servers
+// initialize does not name are ignored.
+func manifestsParked(req map[string]any) map[string]any {
+	man, ok := req["sdkMcpServerManifests"].(map[string]any)
+	if !ok {
+		return nil
+	}
+	named := map[string]bool{}
+	if list, ok := req["sdkMcpServers"].([]any); ok {
+		for _, x := range list {
+			if n, ok := x.(string); ok {
+				named[n] = true
+			}
+		}
+	}
+	out := map[string]any{}
+	for name, v := range man {
+		if !named[name] {
+			continue
+		}
+		m, _ := v.(map[string]any)
+		ir, _ := m["initializeResult"].(map[string]any)
+		switch {
+		case ir == nil:
+			out[name] = "malformed"
+		case ir["protocolVersion"] != mcpProtocolVersion:
+			out[name] = "protocol_version_mismatch"
+		default:
+			out[name] = "parked"
+		}
+	}
+	return out
 }
 
 // ---- the local endpoint ----
