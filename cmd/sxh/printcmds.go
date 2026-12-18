@@ -205,10 +205,12 @@ var printLocal = map[string]func(r headlessRun, ctx context.Context, args string
 // init (captured), in its order, that sxh has: /cost runs (as in Claude
 // Code) without being listed. ccFrontCommands come first in that list,
 // the skills among them included; printCommandNames leaves them out.
-func printCommandNames() []string {
+func printCommandNames(listed ...string) []string {
 	var names []string
 	for _, name := range ccPrintCommands {
-		if printLocal[name] != nil || app.PrintCommandKind(name) == "builtin" {
+		// listed: the daemon's commands (/init and /security-review are
+		// skills there, commands in Claude Code's list).
+		if printLocal[name] != nil || app.PrintCommandKind(name) == "builtin" || containsString(listed, name) {
 			names = append(names, name)
 		}
 	}

@@ -73,6 +73,9 @@ var textRules = []struct {
 	{regexp.MustCompile(`/tmp/px[A-Za-z0-9]+`), "<tmp>"},
 	{regexp.MustCompile(`\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b`), "<uuid>"},
 	{regexp.MustCompile(`\b(ses|itm|trn|msg|toolu|req|call|tsk|job|agt)_[A-Za-z0-9]{6,}`), "<$1-id>"},
+	// A session's transcript file: named after the session id, a uuid
+	// in Claude Code, sxh's ses_ id in sxh.
+	{regexp.MustCompile(`(/projects/<ws-slug>/)(<uuid>|<ses-id>)\.jsonl`), "${1}<session>.jsonl"},
 	{regexp.MustCompile(`\b[0-9a-f]{32,}\b`), "<hex>"},
 	{regexp.MustCompile(`\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z?`), "<time>"},
 	{regexp.MustCompile(`\b\d{4}-\d{2}-\d{2}\b`), "<date>"},

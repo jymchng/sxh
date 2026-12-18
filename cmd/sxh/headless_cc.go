@@ -581,7 +581,7 @@ func (r headlessRun) initMessage(ctx context.Context, s *state.Session) map[stri
 	// skills), the other skills, the custom commands, then the other
 	// built-in commands print mode runs.
 	skills = ccOrder(skills, ccSkillOrder)
-	builtin := printCommandNames()
+	builtin := printCommandNames(slash...)
 	var front, custom []string
 	for _, name := range ccFrontCommands {
 		if containsString(skills, name) || ccFrontBuiltin(name) {

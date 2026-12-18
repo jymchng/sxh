@@ -171,10 +171,12 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 		if r.cc.runBefore != nil {
 			runBase = r.cc.runBefore
 		}
+		// The first result's model_usage_since_last_result starts at
+		// the run's own start, also when the run's totals start with
+		// the session's restored ones (a resumed session; captured on
+		// Claude Code 2.1.351).
 		if r.cc.lastAfter != nil {
 			lastBase = r.cc.lastAfter
-		} else {
-			lastBase = runBase
 		}
 		r.cc.lastAfter = after
 	}
