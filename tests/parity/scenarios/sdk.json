@@ -1,6 +1,6 @@
 {
   "name": "sdk",
-  "description": "Claude Code's SDK control protocol on -p --input-format stream-json --output-format stream-json: initialize, the permission modes, refusals, an idle interrupt, can_use_tool (--permission-prompt-tool stdio), command_lifecycle; variants: an SDK MCP server (mcp_message), an interrupt with a queued message (still_queued), an AskUserQuestion answered through can_use_tool.",
+  "description": "Claude Code's SDK control protocol on -p --input-format stream-json --output-format stream-json: initialize, the permission modes, refusals, an idle interrupt, can_use_tool (--permission-prompt-tool stdio), command_lifecycle; variants: an SDK MCP server (mcp_message), an interrupt with a queued message (still_queued), an AskUserQuestion answered through can_use_tool; an interrupt's send_now and requeue_if_interrupted_within_ms, the idle lifecycle, an unanswered question, a cron fire's lifecycle source, an SDK server's tools/list_changed and manifests, rewind_conversation with replaces_restart, a failing hook callback with onFailure block, and a host-worded ask.",
   "args": [
     "--permission-prompt-tool",
     "stdio"
@@ -173,6 +173,78 @@
   ],
   "script": {
     "rules": [
+      {
+        "name": "fired",
+        "match": {
+          "last": "parity sdk fired",
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Fired."
+            }
+          ]
+        }
+      },
+      {
+        "name": "cron",
+        "match": {
+          "prompt": "parity sdk cron",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "CronCreate",
+              "input": {
+                "cron": "* * * * *",
+                "prompt": "parity sdk fired: the reminder",
+                "recurring": false
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "cron-after",
+        "match": {
+          "prompt": "parity sdk cron",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Scheduled."
+            }
+          ]
+        }
+      },
+      {
+        "name": "bg",
+        "match": {
+          "last": "parity sdk bg",
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "sleep 30",
+                "description": "Sleep in the background",
+                "run_in_background": true
+              }
+            }
+          ]
+        }
+      },
       {
         "name": "tool",
         "match": {
@@ -527,6 +599,748 @@
             "parent_tool_use_id": null,
             "session_id": "",
             "uuid": "55555555-5555-4555-8555-555555555555"
+          }
+        },
+        {
+          "wait": "\"type\":\"result\"",
+          "timeout": 60
+        },
+        {
+          "wait": "\"state\":\"completed\"",
+          "timeout": 10
+        },
+        {
+          "close": true
+        }
+      ]
+    },
+    {
+      "name": "sendnow",
+      "sdk": [
+        {
+          "send": {
+            "type": "user",
+            "message": {
+              "role": "user",
+              "content": "parity sdk slow: answer slowly"
+            },
+            "parent_tool_use_id": null,
+            "session_id": "",
+            "uuid": "66666666-6666-4666-8666-666666666666"
+          }
+        },
+        {
+          "wait": "\"subtype\":\"init\"",
+          "timeout": 60
+        },
+        {
+          "sleep": 1000
+        },
+        {
+          "send": {
+            "type": "control_request",
+            "request_id": "sn-none",
+            "request": {
+              "subtype": "interrupt",
+              "send_now": true
+            }
+          }
+        },
+        {
+          "wait": "\"request_id\":\"sn-none\""
+        },
+        {
+          "send": {
+            "type": "user",
+            "message": {
+              "role": "user",
+              "content": "parity sdk quick: answer"
+            },
+            "parent_tool_use_id": null,
+            "session_id": "",
+            "uuid": "77777777-7777-4777-8777-777777777777"
+          }
+        },
+        {
+          "wait": "\"state\":\"queued\"",
+          "timeout": 10
+        },
+        {
+          "send": {
+            "type": "control_request",
+            "request_id": "sn-other",
+            "request": {
+              "subtype": "interrupt",
+              "send_now": true,
+              "message_uuid": "88888888-8888-4888-8888-888888888888"
+            }
+          }
+        },
+        {
+          "wait": "\"request_id\":\"sn-other\""
+        },
+        {
+          "send": {
+            "type": "control_request",
+            "request_id": "sn",
+            "request": {
+              "subtype": "interrupt",
+              "send_now": true,
+              "message_uuid": "77777777-7777-4777-8777-777777777777"
+            }
+          }
+        },
+        {
+          "wait": "\"request_id\":\"sn\""
+        },
+        {
+          "wait": "\"type\":\"result\"",
+          "timeout": 30
+        },
+        {
+          "wait": "\"type\":\"result\"",
+          "timeout": 60
+        },
+        {
+          "wait": "77777777-7777-4777-8777-777777777777\",\"state\":\"completed\"",
+          "timeout": 10
+        },
+        {
+          "send": {
+            "type": "control_request",
+            "request_id": "sn-idle",
+            "request": {
+              "subtype": "interrupt",
+              "send_now": true
+            }
+          }
+        },
+        {
+          "wait": "\"request_id\":\"sn-idle\""
+        },
+        {
+          "close": true
+        }
+      ]
+    },
+    {
+      "name": "requeue",
+      "sdk": [
+        {
+          "send": {
+            "type": "user",
+            "message": {
+              "role": "user",
+              "content": "parity sdk slow: answer slowly"
+            },
+            "parent_tool_use_id": null,
+            "session_id": "",
+            "uuid": "66666666-6666-4666-8666-666666666666",
+            "requeue_if_interrupted_within_ms": 10000
+          }
+        },
+        {
+          "wait": "\"subtype\":\"init\"",
+          "timeout": 60
+        },
+        {
+          "sleep": 500
+        },
+        {
+          "send": {
+            "type": "control_request",
+            "request_id": "int",
+            "request": {
+              "subtype": "interrupt"
+            }
+          }
+        },
+        {
+          "wait": "\"request_id\":\"int\""
+        },
+        {
+          "wait": "\"type\":\"result\"",
+          "timeout": 30
+        },
+        {
+          "wait": "\"type\":\"result\"",
+          "timeout": 60
+        },
+        {
+          "wait": "\"state\":\"completed\"",
+          "timeout": 10
+        },
+        {
+          "close": true
+        }
+      ]
+    },
+    {
+      "name": "idle",
+      "sdk": [
+        {
+          "send": {
+            "type": "user",
+            "message": {
+              "role": "user",
+              "content": "parity sdk slow: answer slowly"
+            },
+            "parent_tool_use_id": null,
+            "session_id": "",
+            "uuid": "66666666-6666-4666-8666-666666666666"
+          }
+        },
+        {
+          "wait": "\"subtype\":\"init\"",
+          "timeout": 60
+        },
+        {
+          "sleep": 1000
+        },
+        {
+          "send": {
+            "type": "control_request",
+            "request_id": "int",
+            "request": {
+              "subtype": "interrupt"
+            }
+          }
+        },
+        {
+          "wait": "\"request_id\":\"int\""
+        },
+        {
+          "wait": "\"type\":\"result\"",
+          "timeout": 30
+        },
+        {
+          "wait": "\"state\":\"cancelled\"",
+          "timeout": 10
+        },
+        {
+          "sleep": 500
+        },
+        {
+          "close": true
+        }
+      ]
+    },
+    {
+      "name": "unanswered",
+      "sdk": [
+        {
+          "answer": "can_use_tool",
+          "response": {
+            "behavior": "allow",
+            "updatedInput": {
+              "questions": [
+                {
+                  "question": "Which color?",
+                  "header": "Color",
+                  "options": [
+                    {
+                      "label": "Red",
+                      "description": "Warm"
+                    },
+                    {
+                      "label": "Blue",
+                      "description": "Cool"
+                    }
+                  ],
+                  "multiSelect": false
+                }
+              ],
+              "answers": {},
+              "annotations": {
+                "Which color?": {
+                  "unanswered": "skipped"
+                }
+              }
+            }
+          }
+        },
+        {
+          "send": {
+            "type": "user",
+            "message": {
+              "role": "user",
+              "content": "parity sdk question: ask me"
+            },
+            "parent_tool_use_id": null,
+            "session_id": "",
+            "uuid": "99999999-9999-4999-8999-999999999999"
+          }
+        },
+        {
+          "wait": "\"type\":\"result\"",
+          "timeout": 60
+        },
+        {
+          "wait": "\"state\":\"completed\"",
+          "timeout": 10
+        },
+        {
+          "close": true
+        }
+      ]
+    },
+    {
+      "name": "cron",
+      "sdk": [
+        {
+          "answer": "can_use_tool",
+          "response": {
+            "behavior": "allow",
+            "updatedInput": "{{input}}"
+          }
+        },
+        {
+          "send": {
+            "type": "user",
+            "message": {
+              "role": "user",
+              "content": "parity sdk cron: remind me"
+            },
+            "parent_tool_use_id": null,
+            "session_id": "",
+            "uuid": "66666666-6666-4666-8666-666666666666"
+          }
+        },
+        {
+          "wait": "\"type\":\"result\"",
+          "timeout": 60
+        },
+        {
+          "wait": "\"state\":\"completed\"",
+          "timeout": 10
+        },
+        {
+          "wait": "\"state\":\"started\"",
+          "timeout": 150
+        },
+        {
+          "wait": "\"type\":\"result\"",
+          "timeout": 60
+        },
+        {
+          "wait": "\"state\":\"completed\"",
+          "timeout": 10
+        },
+        {
+          "sleep": 500
+        },
+        {
+          "close": true
+        }
+      ]
+    },
+    {
+      "name": "listchanged",
+      "args": [
+        "--mcp-config",
+        "sdk-mcp.json"
+      ],
+      "sdk": [
+        {
+          "answer": "can_use_tool",
+          "response": {
+            "behavior": "allow",
+            "updatedInput": "{{input}}"
+          }
+        },
+        {
+          "answer": "mcp_message",
+          "response": "calc2"
+        },
+        {
+          "send": {
+            "type": "control_request",
+            "request_id": "init",
+            "request": {
+              "subtype": "initialize",
+              "sdkMcpServers": [
+                "calc"
+              ]
+            }
+          }
+        },
+        {
+          "wait": "\"request_id\":\"init\""
+        },
+        {
+          "send": {
+            "type": "user",
+            "message": {
+              "role": "user",
+              "content": "parity sdk mcp: add two numbers"
+            },
+            "parent_tool_use_id": null,
+            "session_id": "",
+            "uuid": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+          }
+        },
+        {
+          "wait": "\"type\":\"result\"",
+          "timeout": 60
+        },
+        {
+          "wait": "\"state\":\"completed\"",
+          "timeout": 10
+        },
+        {
+          "send": {
+            "type": "control_request",
+            "request_id": "notify",
+            "request": {
+              "subtype": "mcp_message",
+              "server_name": "calc",
+              "message": {
+                "jsonrpc": "2.0",
+                "method": "notifications/tools/list_changed"
+              }
+            }
+          }
+        },
+        {
+          "wait": "\"request_id\":\"notify\""
+        },
+        {
+          "sleep": 2000
+        },
+        {
+          "send": {
+            "type": "control_request",
+            "request_id": "status",
+            "request": {
+              "subtype": "mcp_status"
+            }
+          }
+        },
+        {
+          "wait": "\"request_id\":\"status\""
+        },
+        {
+          "close": true
+        }
+      ]
+    },
+    {
+      "name": "manifests",
+      "args": [
+        "--mcp-config",
+        "sdk-mcp.json"
+      ],
+      "sdk": [
+        {
+          "answer": "can_use_tool",
+          "response": {
+            "behavior": "allow",
+            "updatedInput": "{{input}}"
+          }
+        },
+        {
+          "answer": "mcp_message",
+          "response": "calc"
+        },
+        {
+          "send": {
+            "type": "control_request",
+            "request_id": "init",
+            "request": {
+              "subtype": "initialize",
+              "sdkMcpServers": [
+                "calc"
+              ],
+              "sdkMcpServerManifests": {
+                "calc": {
+                  "initializeResult": {
+                    "protocolVersion": "2025-06-18",
+                    "capabilities": {
+                      "tools": {}
+                    },
+                    "serverInfo": {
+                      "name": "calc",
+                      "version": "1.0.0"
+                    }
+                  },
+                  "toolsListResult": {
+                    "tools": [
+                      {
+                        "name": "add",
+                        "description": "Add two numbers",
+                        "inputSchema": {
+                          "type": "object",
+                          "properties": {
+                            "a": {
+                              "type": "number"
+                            },
+                            "b": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "a",
+                            "b"
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "wait": "\"request_id\":\"init\""
+        },
+        {
+          "send": {
+            "type": "user",
+            "message": {
+              "role": "user",
+              "content": "parity sdk mcp: add two numbers"
+            },
+            "parent_tool_use_id": null,
+            "session_id": "",
+            "uuid": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+          }
+        },
+        {
+          "wait": "\"type\":\"result\"",
+          "timeout": 60
+        },
+        {
+          "wait": "\"state\":\"completed\"",
+          "timeout": 10
+        },
+        {
+          "send": {
+            "type": "control_request",
+            "request_id": "status",
+            "request": {
+              "subtype": "mcp_status"
+            }
+          }
+        },
+        {
+          "wait": "\"request_id\":\"status\""
+        },
+        {
+          "close": true
+        }
+      ]
+    },
+    {
+      "name": "rewind",
+      "sdk": [
+        {
+          "answer": "can_use_tool",
+          "response": {
+            "behavior": "allow",
+            "updatedInput": "{{input}}"
+          }
+        },
+        {
+          "send": {
+            "type": "user",
+            "message": {
+              "role": "user",
+              "content": "parity sdk quick: one"
+            },
+            "parent_tool_use_id": null,
+            "session_id": "",
+            "uuid": "66666666-6666-4666-8666-666666666666"
+          }
+        },
+        {
+          "wait": "\"type\":\"result\"",
+          "timeout": 60
+        },
+        {
+          "wait": "66666666-6666-4666-8666-666666666666\",\"state\":\"completed\"",
+          "timeout": 10
+        },
+        {
+          "send": {
+            "type": "user",
+            "message": {
+              "role": "user",
+              "content": "parity sdk bg: start a sleeper"
+            },
+            "parent_tool_use_id": null,
+            "session_id": "",
+            "uuid": "77777777-7777-4777-8777-777777777777"
+          }
+        },
+        {
+          "wait": "\"type\":\"result\"",
+          "timeout": 60
+        },
+        {
+          "wait": "77777777-7777-4777-8777-777777777777\",\"state\":\"completed\"",
+          "timeout": 10
+        },
+        {
+          "send": {
+            "type": "control_request",
+            "request_id": "rw",
+            "request": {
+              "subtype": "rewind_conversation",
+              "target_message_uuid": "77777777-7777-4777-8777-777777777777",
+              "replaces_restart": true
+            }
+          }
+        },
+        {
+          "wait": "\"request_id\":\"rw\""
+        },
+        {
+          "sleep": 1500
+        },
+        {
+          "send": {
+            "type": "user",
+            "message": {
+              "role": "user",
+              "content": "parity sdk quick: three"
+            },
+            "parent_tool_use_id": null,
+            "session_id": "",
+            "uuid": "88888888-8888-4888-8888-888888888888"
+          }
+        },
+        {
+          "wait": "\"type\":\"result\"",
+          "timeout": 60
+        },
+        {
+          "wait": "88888888-8888-4888-8888-888888888888\",\"state\":\"completed\"",
+          "timeout": 10
+        },
+        {
+          "close": true
+        }
+      ]
+    },
+    {
+      "name": "hookfail",
+      "sdk": [
+        {
+          "answer": "can_use_tool",
+          "response": {
+            "behavior": "allow",
+            "updatedInput": "{{input}}"
+          }
+        },
+        {
+          "answer": "hook_callback",
+          "error": "host broke"
+        },
+        {
+          "send": {
+            "type": "control_request",
+            "request_id": "init",
+            "request": {
+              "subtype": "initialize",
+              "hooks": {
+                "PreToolUse": [
+                  {
+                    "matcher": "Bash",
+                    "hookCallbackIds": [
+                      "hk_fail"
+                    ],
+                    "onFailure": "block"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "wait": "\"request_id\":\"init\""
+        },
+        {
+          "send": {
+            "type": "user",
+            "message": {
+              "role": "user",
+              "content": "parity sdk: touch a file"
+            },
+            "parent_tool_use_id": null,
+            "session_id": "",
+            "uuid": "66666666-6666-4666-8666-666666666666"
+          }
+        },
+        {
+          "wait": "\"type\":\"result\"",
+          "timeout": 60
+        },
+        {
+          "wait": "\"state\":\"completed\"",
+          "timeout": 10
+        },
+        {
+          "close": true
+        }
+      ]
+    },
+    {
+      "name": "hookask",
+      "sdk": [
+        {
+          "answer": "can_use_tool",
+          "response": {
+            "behavior": "allow",
+            "updatedInput": "{{input}}"
+          }
+        },
+        {
+          "answer": "hook_callback",
+          "response": {
+            "hookSpecificOutput": {
+              "hookEventName": "PreToolUse",
+              "permissionDecision": "ask",
+              "permissionDisplay": {
+                "title": "Host title",
+                "description": "Host words",
+                "displayName": "Host tool"
+              }
+            }
+          }
+        },
+        {
+          "send": {
+            "type": "control_request",
+            "request_id": "init",
+            "request": {
+              "subtype": "initialize",
+              "hooks": {
+                "PreToolUse": [
+                  {
+                    "matcher": "Bash",
+                    "hookCallbackIds": [
+                      "hk_ask"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "wait": "\"request_id\":\"init\""
+        },
+        {
+          "send": {
+            "type": "user",
+            "message": {
+              "role": "user",
+              "content": "parity sdk: touch a file"
+            },
+            "parent_tool_use_id": null,
+            "session_id": "",
+            "uuid": "66666666-6666-4666-8666-666666666666"
           }
         },
         {

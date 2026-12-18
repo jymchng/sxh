@@ -452,11 +452,30 @@ func TestSDKQuestion(t *testing.T) {
 func TestSDKQuestionAnswers(t *testing.T) {
 	qs := []state.Question{{Question: "A?", Options: []state.QuestionOption{{Label: "x"}, {Label: "y"}}},
 		{Question: "B?", MultiSelect: true, Options: []state.QuestionOption{{Label: "p"}, {Label: "q"}}}, {Question: "C?"}}
-	got, _ := json.Marshal(sdkQuestionAnswers(qs, map[string]any{"A?": "y", "B?": "p, q", "C?": "free"}))
+	got, _ := json.Marshal(sdkQuestionAnswers(qs, map[string]any{"A?": "y", "B?": "p, q", "C?": "free"}, nil))
 	if want := `{"A?":"y","B?":["p","q"],"C?":{"other":"free"}}`; string(got) != want {
 		t.Errorf("answers = %s, want %s", got, want)
 	}
-	if sdkQuestionAnswers(qs, map[string]any{"A?": "y"}) != nil {
+	if sdkQuestionAnswers(qs, map[string]any{"A?": "y"}, nil) != nil {
 		t.Errorf("a question without an answer must decline")
+	}
+}
+
+// ask_user_question_unanswered_v1: a question annotated unanswered needs
+// no answer; the annotation goes to the daemon, other values are absent.
+func TestSDKQuestionUnanswered(t *testing.T) {
+	qs := []state.Question{{Question: "A?", Options: []state.QuestionOption{{Label: "x"}}}, {Question: "B?"}, {Question: "C?"}}
+	notes := sdkAnnotations(qs, map[string]any{"B?": map[string]any{"unanswered": "skipped"},
+		"C?": map[string]any{"unanswered": "later", "notes": "n"}})
+	got, _ := json.Marshal(notes)
+	if want := `{"B?":{"unanswered":"skipped"},"C?":{"notes":"n"}}`; string(got) != want {
+		t.Errorf("annotations = %s, want %s", got, want)
+	}
+	ans, _ := json.Marshal(sdkQuestionAnswers(qs, map[string]any{"A?": "x", "C?": "[No preference]"}, notes))
+	if want := `{"A?":"x","C?":"[No preference]"}`; string(ans) != want {
+		t.Errorf("answers = %s, want %s", ans, want)
+	}
+	if sdkQuestionAnswers(qs, map[string]any{"A?": "x"}, notes) != nil {
+		t.Errorf("C? has neither an answer nor an unanswered mark")
 	}
 }

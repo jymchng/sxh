@@ -885,16 +885,22 @@ func (c *sdkCtl) askInteraction(ctx context.Context, in state.Interaction) {
 		_ = c.link.Call(bg, "interaction.answer", map[string]any{"interaction_id": in.ID, "answer": answer}, nil)
 		return
 	}
-	var given map[string]any
+	var given, notes map[string]any
 	if u, ok := reply.resp["updatedInput"].(map[string]any); ok {
 		given, _ = u["answers"].(map[string]any)
+		notes, _ = u["annotations"].(map[string]any)
 	}
-	answers := sdkQuestionAnswers(qs, given)
+	annotations := sdkAnnotations(qs, notes)
+	answers := sdkQuestionAnswers(qs, given, annotations)
 	if !allow || answers == nil {
 		_ = c.link.Call(bg, "interaction.cancel", map[string]any{"interaction_id": in.ID}, nil)
 		return
 	}
-	if c.link.Call(bg, "interaction.answer", map[string]any{"interaction_id": in.ID, "answer": map[string]any{"answers": answers}}, nil) != nil {
+	answer := map[string]any{"answers": answers}
+	if len(annotations) > 0 {
+		answer["annotations"] = annotations
+	}
+	if c.link.Call(bg, "interaction.answer", map[string]any{"interaction_id": in.ID, "answer": answer}, nil) != nil {
 		_ = c.link.Call(bg, "interaction.cancel", map[string]any{"interaction_id": in.ID}, nil)
 	}
 }
@@ -916,9 +922,37 @@ func ccQuestionList(qs []state.Question) []map[string]any {
 	return out
 }
 
+// sdkAnnotations reads the host's annotations of the questions asked
+// (ask_user_question_unanswered_v1: annotations[question].unanswered is
+// skipped, replied_in_chat or dismissed; notes and preview as Claude
+// Code's). Any other unanswered value is read as absent.
+func sdkAnnotations(qs []state.Question, given map[string]any) map[string]any {
+	out := map[string]any{}
+	for _, q := range qs {
+		m, _ := given[q.Question].(map[string]any)
+		if m == nil {
+			continue
+		}
+		an := map[string]any{}
+		switch u, _ := m["unanswered"].(string); u {
+		case "skipped", "replied_in_chat", "dismissed":
+			an["unanswered"] = u
+		}
+		for _, k := range []string{"notes", "preview"} {
+			if v, _ := m[k].(string); v != "" {
+				an[k] = v
+			}
+		}
+		if len(an) > 0 {
+			out[q.Question] = an
+		}
+	}
+	return out
+}
+
 // sdkQuestionAnswers maps the host's answers onto interaction.answer's
-// form; nil when a question has no answer.
-func sdkQuestionAnswers(qs []state.Question, given map[string]any) map[string]any {
+// form; nil when a question has no answer and is not marked unanswered.
+func sdkQuestionAnswers(qs []state.Question, given map[string]any, annotations map[string]any) map[string]any {
 	if len(qs) == 0 || given == nil {
 		return nil
 	}
@@ -926,7 +960,14 @@ func sdkQuestionAnswers(qs []state.Question, given map[string]any) map[string]an
 	for _, q := range qs {
 		s, ok := given[q.Question].(string)
 		if !ok || s == "" {
+			if an, _ := annotations[q.Question].(map[string]any); an["unanswered"] != nil {
+				continue // left unanswered: the annotation says how
+			}
 			return nil
+		}
+		if s == "[No preference]" {
+			out[q.Question] = s // the daemon reads it as a skip
+			continue
 		}
 		labels := map[string]bool{}
 		for _, o := range q.Options {

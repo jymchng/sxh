@@ -37,9 +37,12 @@ import (
 var sdkCapabilities = []string{
 	"interrupt_receipt_v1",
 	"interrupt_cancel_queued_v1",
+	"interrupt_send_now_v1",
 	"msg_lifecycle_v1",
+	"lifecycle_wakeup_source_v1",
 	"reload_plugins_refuse_if_busy_v1",
 	"get_usage_detached_v1",
+	"lifecycle_idle_v1",
 }
 
 // sdkInitCapabilities are those of the initialize response (Claude
@@ -62,11 +65,20 @@ func (l *lockedWriter) Write(p []byte) (int, error) {
 	return l.w.Write(p)
 }
 
-// sdkUser is a user message read from stdin and not yet started.
+// sdkUser is a user message read from stdin and not yet started, or a
+// turn the daemon started by itself that the run follows.
 type sdkUser struct {
 	msg  map[string]any
 	uuid string
 	line string
+	// adopt is a turn the daemon started by itself (a scheduled task's
+	// fire), followed as the run's next turn from the event cursor
+	// after; wakeup is its lifecycle wakeup_source (Claude Code 2.1.351:
+	// a fire gets a fresh command uuid and started/completed without
+	// queued).
+	adopt  string
+	after  int64
+	wakeup string
 }
 
 // sdkCtl serves the control protocol of one `sxh -p` run.
@@ -106,6 +118,11 @@ type sdkCtl struct {
 	start    time.Time
 	base     string // the local endpoint of hooks and SDK MCP servers
 	cutTurn  string // the turn an interrupt cancelled
+	// lastSeq is the last session event a turn of the run saw: a turn
+	// the daemon starts by itself is followed from there.
+	lastSeq int64
+	ours    map[string]bool // turns this run submitted
+	adopted map[string]bool // turns the daemon started that the run followed
 	// flags are the flag settings the host gave (--settings and
 	// apply_flag_settings), which get_settings reports: sxh's own
 	// launch flags also become flag settings, Claude Code's do not.
@@ -123,7 +140,8 @@ func newSDKCtl(r headlessRun, stdio, bypass bool, sdkMCP []string) *sdkCtl {
 	return &sdkCtl{link: r.link, caps: r.caps, sid: r.sid, out: r.out, errw: r.errw, stdio: stdio,
 		bypassLaunched: bypass, sdkMCP: sdkMCP, wake: make(chan struct{}, 1),
 		pending: map[string]chan sdkReply{}, decided: map[string]string{}, asked: map[string]bool{},
-		served: map[string]bool{}, turns: map[string]string{}, start: time.Now()}
+		served: map[string]bool{}, turns: map[string]string{}, ours: map[string]bool{}, adopted: map[string]bool{},
+		start: time.Now()}
 }
 
 func (c *sdkCtl) write(v any) {
@@ -175,12 +193,23 @@ func (c *sdkCtl) system(subtype string, fields map[string]any) {
 // lifecycle writes Claude Code's command_lifecycle message of a user
 // message with a uuid (msg_lifecycle_v1: queued, started, completed,
 // cancelled).
-func (c *sdkCtl) lifecycle(cmdUUID, st string) {
+func (c *sdkCtl) lifecycle(cmdUUID, st string) { c.lifecycleWith(cmdUUID, st, nil) }
+
+// lifecycleWith writes a command_lifecycle message with extra keys
+// (idle on cancelled, wakeup_source on started), after state as in
+// Claude Code's frames.
+func (c *sdkCtl) lifecycleWith(cmdUUID, st string, extra map[string]any) {
 	if cmdUUID == "" {
 		return
 	}
-	c.write(map[string]any{"type": "command_lifecycle", "command_uuid": cmdUUID, "state": st,
-		"uuid": uuid.NewString(), "session_id": c.sid, "written_at": ccTime(time.Now())})
+	m := map[string]any{"type": "command_lifecycle", "command_uuid": cmdUUID, "state": st}
+	for k, v := range extra {
+		m[k] = v
+	}
+	m["uuid"] = uuid.NewString()
+	m["session_id"] = c.sid
+	m["written_at"] = ccTime(time.Now())
+	c.write(m)
 }
 
 // ---- input ----
@@ -294,6 +323,7 @@ func (c *sdkCtl) setTurn(id string) {
 	c.turn = id
 	if id != "" {
 		c.started = true
+		c.ours[id] = true
 	}
 	if c.running != nil && c.running.uuid != "" && id != "" {
 		if _, ok := c.turns[c.running.uuid]; !ok {
@@ -303,15 +333,116 @@ func (c *sdkCtl) setTurn(id string) {
 	c.mu.Unlock()
 }
 
-// done ends the running message: completed or cancelled.
+// done ends the running message: completed or cancelled. A cancelled
+// one says idle when nothing waits to run after it (lifecycle_idle_v1:
+// no turn is under way and nothing that would start one is queued).
 func (c *sdkCtl) done(st string) {
 	c.mu.Lock()
 	u := c.running
 	c.running, c.turn = nil, ""
+	idle := len(c.queue) == 0 && !c.ended
 	c.mu.Unlock()
-	if u != nil {
-		c.lifecycle(u.uuid, st)
+	if u == nil {
+		return
 	}
+	var extra map[string]any
+	if st == "cancelled" && idle {
+		extra = map[string]any{"idle": true}
+	}
+	c.lifecycleWith(u.uuid, st, extra)
+}
+
+// seen records the last session event a turn of the run saw.
+func (c *sdkCtl) seen(seq int64) {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	if seq > c.lastSeq {
+		c.lastSeq = seq
+	}
+	c.mu.Unlock()
+}
+
+// adopting is the daemon's own turn the running entry follows, and the
+// event cursor to follow it from ("" for a user message).
+func (c *sdkCtl) adopting() (string, int64) {
+	if c == nil {
+		return "", 0
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.running == nil {
+		return "", 0
+	}
+	return c.running.adopt, c.running.after
+}
+
+// sdkPollEvery is how often an idle run looks for a turn the daemon
+// started by itself.
+const sdkPollEvery = 300 * time.Millisecond
+
+// watchScheduled follows the turns the daemon starts by itself while
+// the run is idle: a scheduled task's fire (CronCreate, ScheduleWakeup)
+// becomes the run's next turn, as Claude Code 2.1.351 runs a fire in
+// its -p session (parity scenario sdk/cron: command_lifecycle started
+// with wakeup_source, then completed).
+func (c *sdkCtl) watchScheduled(ctx context.Context) {
+	t := time.NewTicker(sdkPollEvery)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		c.mu.Lock()
+		stop := c.ended || c.eof
+		idle := c.running == nil && c.turn == "" && len(c.queue) == 0
+		c.mu.Unlock()
+		if stop {
+			return
+		}
+		if !idle {
+			continue
+		}
+		info, err := c.link.Session(ctx, c.sid)
+		if err != nil || info.CurrentTurnID == "" {
+			continue
+		}
+		id := info.CurrentTurnID
+		c.mu.Lock()
+		known := c.ours[id] || c.adopted[id]
+		c.mu.Unlock()
+		if known {
+			continue
+		}
+		var tr state.Turn
+		if c.link.Call(ctx, "turn.get", map[string]any{"turn_id": id}, &tr) != nil ||
+			tr.Metadata["source"] != "schedule" || !state.IsActiveTurn(tr.Status) {
+			continue
+		}
+		c.mu.Lock()
+		if c.adopted[id] || c.ours[id] || c.running != nil || len(c.queue) > 0 {
+			c.mu.Unlock()
+			continue
+		}
+		c.adopted[id] = true
+		c.queue = append(c.queue, sdkUser{adopt: id, after: c.lastSeq, uuid: uuid.NewString(), wakeup: wakeupSource(tr)})
+		c.mu.Unlock()
+		c.signal()
+	}
+}
+
+// wakeupSource is the lifecycle wakeup_source of a scheduled turn
+// (Claude Code 2.1.351, the UserPromptSubmit hook's source):
+// loop_wakeup for a ScheduleWakeup (dynamic /loop) wake-up,
+// schedule_wakeup for any other scheduled fire.
+func wakeupSource(t state.Turn) string {
+	if t.Metadata["trigger"] == "ScheduleWakeup" {
+		return "loop_wakeup"
+	}
+	return "schedule_wakeup"
 }
 
 // userUUID is the uuid of the message whose turn runs ("" without).
@@ -321,8 +452,8 @@ func (c *sdkCtl) userUUID() string {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.running == nil {
-		return ""
+	if c.running == nil || c.running.adopt != "" {
+		return "" // a scheduled fire's turn names no user message
 	}
 	return c.running.uuid
 }
@@ -472,6 +603,10 @@ func (c *sdkCtl) sessionInfo(ctx context.Context) state.SessionInfo {
 
 func (c *sdkCtl) interrupt(ctx context.Context, id string, req map[string]any) {
 	cancelQueued, _ := req["cancel_queued"].(bool)
+	if sendNow, _ := req["send_now"].(bool); sendNow && !cancelQueued {
+		c.sendNow(ctx, id, req)
+		return
+	}
 	c.mu.Lock()
 	turn := c.turn
 	var still, cancelled []string
@@ -504,6 +639,47 @@ func (c *sdkCtl) interrupt(ctx context.Context, id string, req map[string]any) {
 	for _, u := range cancelled {
 		c.lifecycle(u, "cancelled")
 	}
+}
+
+// sendNow is interrupt {send_now: true} (interrupt_send_now_v1): a
+// client's Send now on a waiting message, not a Stop. Claude Code
+// 2.1.351 (parity scenario sdk/sendnow): with no user message waiting
+// (or message_uuid naming none that waits) nothing is done and the
+// answer is send_now "nothing_waiting"; with one waiting behind a
+// running turn the turn is aborted as a plain interrupt does (the
+// interruption is recorded, the result is error_during_execution) and
+// the waiting messages run next ("stopped"); with no turn under way the
+// message runs when its place comes ("delivering"). Nothing queued is
+// cancelled. still_queued lists the waiting messages as for a plain
+// interrupt.
+func (c *sdkCtl) sendNow(ctx context.Context, id string, req map[string]any) {
+	named, _ := req["message_uuid"].(string)
+	c.mu.Lock()
+	turn := c.turn
+	var still []string
+	waiting := false
+	for _, u := range c.queue {
+		if u.uuid != "" {
+			still = append(still, u.uuid)
+		}
+		if u.adopt == "" && (named == "" || u.uuid == named) {
+			waiting = true
+		}
+	}
+	outcome := "nothing_waiting"
+	switch {
+	case !waiting:
+	case turn == "":
+		outcome = "delivering"
+	default:
+		outcome = "stopped"
+		c.cutTurn = turn
+	}
+	c.mu.Unlock()
+	if outcome == "stopped" {
+		_ = c.link.Cancel(context.WithoutCancel(ctx), c.sid, turn)
+	}
+	c.success(id, map[string]any{"still_queued": orEmpty(still), "send_now": outcome})
 }
 
 func orEmpty(s []string) []string {
