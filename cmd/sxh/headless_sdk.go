@@ -98,11 +98,16 @@ type sdkCtl struct {
 	asked    map[string]bool   // approval ids sent as can_use_tool
 	hooks    *sdkHooks
 	mcp      *sdkMCPProxy
-	served   map[string]bool // SDK MCP servers registered with the daemon
+	served   map[string]bool   // SDK MCP servers registered with the daemon
 	turns    map[string]string // user message uuid -> its turn
 	inited   bool
 	start    time.Time
 	base     string // the local endpoint of hooks and SDK MCP servers
+	cutTurn  string // the turn an interrupt cancelled
+	// flags are the flag settings the host gave (--settings and
+	// apply_flag_settings), which get_settings reports: sxh's own
+	// launch flags also become flag settings, Claude Code's do not.
+	flags map[string]any
 }
 
 // sdkReply is the host's control_response to one of sxh's requests.
@@ -422,6 +427,15 @@ func (c *sdkCtl) handle(ctx context.Context, id string, req map[string]any) {
 		c.sessionTitle(ctx, id, req)
 	case "side_question":
 		c.sideQuestion(ctx, id, req)
+	case "remote_control":
+		// sxh has no Remote Control: turning it off is already done.
+		if on, _ := req["enabled"].(bool); on {
+			c.fail(id, "Remote Control is not available in sxh", "")
+			return
+		}
+		c.success(id, nil)
+	case "channel_enable":
+		c.channelEnable(ctx, id, req)
 	case "seed_read_state":
 		c.success(id, nil)
 	case "end_session":
@@ -465,6 +479,9 @@ func (c *sdkCtl) interrupt(ctx context.Context, id string, req map[string]any) {
 	}
 	c.mu.Unlock()
 	if turn != "" {
+		c.mu.Lock()
+		c.cutTurn = turn
+		c.mu.Unlock()
 		_ = c.link.Cancel(context.WithoutCancel(ctx), c.sid, turn)
 	}
 	resp := map[string]any{"still_queued": orEmpty(still)}
@@ -681,15 +698,16 @@ func (c *sdkCtl) getSettings(ctx context.Context, id string) {
 	info := c.sessionInfo(ctx)
 	effective := map[string]any{}
 	sources := []any{}
-	if raw := info.Config["settings"]; raw != "" {
-		var flag map[string]any
-		if json.Unmarshal([]byte(raw), &flag) == nil && flag != nil {
-			for k, v := range flag {
-				effective[k] = v
-			}
-			sources = append(sources, map[string]any{"source": "flagSettings", "settings": flag})
+	c.mu.Lock()
+	if len(c.flags) > 0 {
+		flag := map[string]any{}
+		for k, v := range c.flags {
+			effective[k] = v
+			flag[k] = v
 		}
+		sources = append(sources, map[string]any{"source": "flagSettings", "settings": flag})
 	}
+	c.mu.Unlock()
 	model := info.Config["model"]
 	var ml struct {
 		Session *struct {
@@ -728,6 +746,18 @@ func (c *sdkCtl) applyFlagSettings(ctx context.Context, id string, req map[strin
 		c.fail(id, err.Error(), "")
 		return
 	}
+	c.mu.Lock()
+	if c.flags == nil {
+		c.flags = map[string]any{}
+	}
+	for k, v := range add {
+		if v == nil {
+			delete(c.flags, k)
+			continue
+		}
+		c.flags[k] = v
+	}
+	c.mu.Unlock()
 	c.success(id, nil)
 }
 
@@ -826,6 +856,9 @@ func ccMCPStatus(s sdkMCPServer) string {
 }
 
 func (c *sdkCtl) isSDKServer(name string) bool {
+	if c == nil {
+		return false
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.served[name]
@@ -922,11 +955,19 @@ func (c *sdkCtl) mcpSetServers(ctx context.Context, id string, req map[string]an
 	// Claude Code reports the connection errors of the added servers.
 	deadline := time.Now().Add(5 * time.Second)
 	for len(added) > 0 && time.Now().Before(deadline) {
+		seen := 0
 		settled := true
 		for _, s := range c.mcpList(ctx) {
-			if containsString(added, s.Name) && (s.Status == "pending" || s.Status == "starting" || s.Status == "connecting") {
+			if !containsString(added, s.Name) {
+				continue
+			}
+			seen++
+			if s.Status == "pending" || s.Status == "starting" || s.Status == "connecting" || s.Status == "" {
 				settled = false
 			}
+		}
+		if seen < len(added) {
+			settled = false
 		}
 		if settled {
 			break
@@ -1153,4 +1194,44 @@ func sdkMCPNames(skipped []mcpSkip) []string {
 		}
 	}
 	return out
+}
+
+// interrupting reports that the running turn was interrupted.
+func (c *sdkCtl) interrupting() bool {
+	if c == nil {
+		return false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.turn != "" && c.cutTurn == c.turn
+}
+
+// channelEnable turns on a connected MCP server's channel (Claude
+// Code's --channels for one server).
+func (c *sdkCtl) channelEnable(ctx context.Context, id string, req map[string]any) {
+	name, _ := req["serverName"].(string)
+	connected := false
+	for _, s := range c.mcpList(ctx) {
+		if s.Name == name && s.Status == "connected" {
+			connected = true
+		}
+	}
+	if !connected {
+		c.fail(id, "server "+name+" is not connected", "")
+		return
+	}
+	if err := c.attach(ctx); err != nil {
+		c.fail(id, err.Error(), "")
+		return
+	}
+	cur := c.sessionInfo(ctx).Config["mcp_channels"]
+	list := strings.FieldsFunc(cur, func(r rune) bool { return r == ',' || r == '\n' })
+	if !containsString(list, "server:"+name) {
+		list = append(list, "server:"+name)
+	}
+	if _, err := c.link.Configure(ctx, c.sid, map[string]any{"mcp_channels": strings.Join(list, ",")}); err != nil {
+		c.fail(id, err.Error(), "")
+		return
+	}
+	c.success(id, nil)
 }

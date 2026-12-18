@@ -683,6 +683,14 @@ func (c *sdkCtl) serveMCP(w http.ResponseWriter, r *http.Request, name string) {
 		http.Error(w, "invalid JSON-RPC message", http.StatusBadRequest)
 		return
 	}
+	if msg["method"] == "server/discover" {
+		// sxh's MCP client asks a server for the 2026 protocol first;
+		// Claude Code never sends it, so the host does not see it.
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": msg["id"],
+			"error": map[string]any{"code": -32601, "message": "Method not found"}})
+		return
+	}
 	reply := c.request(r.Context(), map[string]any{"subtype": "mcp_message", "server_name": name, "message": msg}, true)
 	if _, hasID := msg["id"]; !hasID {
 		w.WriteHeader(http.StatusAccepted) // a notification

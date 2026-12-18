@@ -565,6 +565,9 @@ func (r headlessRun) initMessage(ctx context.Context, s *state.Session) map[stri
 			if sv.Scope != "" {
 				e["source"] = sv.Scope
 			}
+			if r.sdk.isSDKServer(sv.Name) {
+				e["source"] = "sdk" // a server the SDK host serves (mcp_message)
+			}
 			servers = append(servers, e)
 		}
 		msg["mcp_servers"] = servers
@@ -1037,6 +1040,9 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 			}
 		}
 	case "provider.retrying":
+		if r.sdk.interrupting() {
+			return // the request the interrupt cut off: no retry follows
+		}
 		var p struct {
 			Attempt int    `json:"attempt"`
 			Max     int    `json:"max_attempts"`
@@ -1594,6 +1600,10 @@ type ccResult struct {
 	Type    string `json:"type"`
 	Subtype string `json:"subtype"`
 	IsError bool   `json:"is_error"`
+	// UserMessageUUID(s): the uuid of the stream-json user message the
+	// turn answers (Claude Code's SDK protocol, probe3); absent without.
+	UserMessageUUID  string   `json:"user_message_uuid,omitempty"`
+	UserMessageUUIDs []string `json:"user_message_uuids,omitempty"`
 	// APIError is api_error_status: the HTTP status of a provider
 	// failure, null for a model turn, absent for a local command (as
 	// Claude Code 2.1.339 writes it).
@@ -1697,6 +1707,9 @@ var terminalReasons = map[string]string{
 // every message with `json --verbose`.
 func (r headlessRun) finishCC(res ccResult) {
 	r.ccStreamFlush(true)
+	if r.cc != nil && r.cc.userUUID != "" {
+		res.UserMessageUUID, res.UserMessageUUIDs = r.cc.userUUID, []string{r.cc.userUUID}
+	}
 	if r.cc != nil {
 		for _, id := range sortedKeys(r.cc.pendingDenied) {
 			r.ccFlushDenied(id, "")

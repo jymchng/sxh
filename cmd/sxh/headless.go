@@ -312,6 +312,11 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 		r.out = &lockedWriter{w: os.Stdout}
 		r.sdk = newSDKCtl(r, o.promptTool == promptToolStdio, wantsBypass(o), sdkMCPNames(o.launchFlags.mcpSkipped))
 		r.promptTool = r.promptTool && o.promptTool != promptToolStdio
+		if o.settings != "" {
+			if obj, err := resolveSettings(o.settings); err == nil {
+				_ = json.Unmarshal(obj, &r.sdk.flags)
+			}
+		}
 	}
 	r.warnUnknownModel(ctx)
 	if msg := checkPromptTool(ctx, link, sid, o.promptTool); msg != "" {
@@ -657,6 +662,14 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 		}
 	}
 	r.sdk.setTurn(turn.ID)
+	if r.sdk != nil && r.cc != nil && !r.cc.initDone && r.cc.init != nil {
+		// Claude Code writes the init as it takes the message (probe3):
+		// the host sees the turn start.
+		r.cc.initDone = true
+		init := r.cc.init()
+		r.cc.init = nil
+		r.emit(init)
+	}
 	// unchecked: the turn's calls auto mode could not check (Claude Code
 	// 2.1.337: the result is marked an error, stderr gets the reason
 	// unless the output is stream-json, and the run exits 1).
@@ -1142,6 +1155,11 @@ func (r headlessRun) runSDK(ctx context.Context, in io.Reader, first string, rep
 			continue
 		}
 		c.lifecycle(u.uuid, "started")
+		if r.cc != nil {
+			// Claude Code 2.1.351 writes an init before each turn of a
+			// stream-json input (probe3).
+			r.cc.initDone = false
+		}
 		code = r.run(ctx, text, sigs)
 		c.done(map[bool]string{true: "cancelled", false: "completed"}[r.sdkInterrupted()])
 		if code != exitOK {
