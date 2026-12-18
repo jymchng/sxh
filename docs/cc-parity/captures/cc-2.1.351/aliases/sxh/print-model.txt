@@ -1,0 +1,72 @@
+sxh (this branch), offline against the parity stub, 2026-12-18: sxh -p '/model …' [--model X] (stdout)
+== [] [/model] 
+   Current model: `Opus 5.5 (default)`
+   Usage: /model <name>. Available: sonnet, opus, haiku, fable, best, sonnet[1m], opus[1m], fable[1m], opusplan, default, or a full model ID.
+== [] [/model] --model sonnet
+   Current model: `Sonnet 5.5`
+   Usage: /model <name>. Available: sonnet, opus, haiku, fable, best, sonnet[1m], opus[1m], fable[1m], opusplan, default, or a full model ID.
+== [] [/model] --model opus
+   Current model: `Opus 5.5`
+   Usage: /model <name>. Available: sonnet, opus, haiku, fable, best, sonnet[1m], opus[1m], fable[1m], opusplan, default, or a full model ID.
+== [] [/model] --model haiku
+   Current model: `Haiku 5.5`
+   Usage: /model <name>. Available: sonnet, opus, haiku, fable, best, sonnet[1m], opus[1m], fable[1m], opusplan, default, or a full model ID.
+== [] [/model] --model fable
+   Current model: `Fable 5.2`
+   Usage: /model <name>. Available: sonnet, opus, haiku, fable, best, sonnet[1m], opus[1m], fable[1m], opusplan, default, or a full model ID.
+== [] [/model] --model best
+   Current model: `Opus 5.5`
+   Usage: /model <name>. Available: sonnet, opus, haiku, fable, best, sonnet[1m], opus[1m], fable[1m], opusplan, default, or a full model ID.
+== [] [/model] --model sonnet[1m]
+   Current model: `Sonnet 5.5`
+   Usage: /model <name>. Available: sonnet, opus, haiku, fable, best, sonnet[1m], opus[1m], fable[1m], opusplan, default, or a full model ID.
+== [] [/model] --model opus[1m]
+   Current model: `Opus 5.5`
+   Usage: /model <name>. Available: sonnet, opus, haiku, fable, best, sonnet[1m], opus[1m], fable[1m], opusplan, default, or a full model ID.
+== [] [/model] --model haiku[1m]
+   Current model: `Haiku 5.5`
+   Usage: /model <name>. Available: sonnet, opus, haiku, fable, best, sonnet[1m], opus[1m], fable[1m], opusplan, default, or a full model ID.
+== [] [/model] --model opusplan
+   Current model: `Opus in plan mode, else Sonnet`
+   Usage: /model <name>. Available: sonnet, opus, haiku, fable, best, sonnet[1m], opus[1m], fable[1m], opusplan, default, or a full model ID.
+== [] [/model] --model opusplan[1m]
+   Current model: `Sonnet 5.5`
+   Usage: /model <name>. Available: sonnet, opus, haiku, fable, best, sonnet[1m], opus[1m], fable[1m], opusplan, default, or a full model ID.
+== [] [/model] --model default
+   Current model: `Opus 5.5`
+   Usage: /model <name>. Available: sonnet, opus, haiku, fable, best, sonnet[1m], opus[1m], fable[1m], opusplan, default, or a full model ID.
+== [] [/model] --model claude-sonnet-4-6
+   Current model: `Sonnet 4.6`
+   Usage: /model <name>. Available: sonnet, opus, haiku, fable, best, sonnet[1m], opus[1m], fable[1m], opusplan, default, or a full model ID.
+== [] [/model] --model claude-sonnet-4-6[1m]
+   Current model: `Sonnet 4.6 (1M context)`
+   Usage: /model <name>. Available: sonnet, opus, haiku, fable, best, sonnet[1m], opus[1m], fable[1m], opusplan, default, or a full model ID.
+== [] [/model] --model claude-opus-5-5
+   Current model: `Opus 5.5`
+   Usage: /model <name>. Available: sonnet, opus, haiku, fable, best, sonnet[1m], opus[1m], fable[1m], opusplan, default, or a full model ID.
+== [] [/model] --model bogus
+   Current model: `bogus`
+   Usage: /model <name>. Available: sonnet, opus, haiku, fable, best, sonnet[1m], opus[1m], fable[1m], opusplan, default, or a full model ID.
+== [ANTHROPIC_DEFAULT_OPUS_MODEL=x-opus] [/model] 
+   Current model: `x-opus[1m] (default)`
+   Usage: /model <name>. Available: sonnet, opus, haiku, fable, best, sonnet[1m], opus[1m], fable[1m], opusplan, default, or a full model ID.
+== [ANTHROPIC_DEFAULT_SONNET_MODEL=x-sonnet] [/model] --model sonnet
+   Current model: `x-sonnet`
+   Usage: /model <name>. Available: sonnet, opus, haiku, fable, best, sonnet[1m], opus[1m], fable[1m], opusplan, default, or a full model ID.
+== [ANTHROPIC_MODEL=sonnet] [/model] 
+   Current model: `Sonnet 5.5`
+   Usage: /model <name>. Available: sonnet, opus, haiku, fable, best, sonnet[1m], opus[1m], fable[1m], opusplan, default, or a full model ID.
+== [] [/model] --model opusplan --permission-mode plan
+   Current model: `Opus in plan mode, else Sonnet`
+   Usage: /model <name>. Available: sonnet, opus, haiku, fable, best, sonnet[1m], opus[1m], fable[1m], opusplan, default, or a full model ID.
+== [] [/model] --model haiku --permission-mode plan
+   Current model: `Haiku 5.5`
+   Usage: /model <name>. Available: sonnet, opus, haiku, fable, best, sonnet[1m], opus[1m], fable[1m], opusplan, default, or a full model ID.
+== [] [/model sonnet] 
+   Set model to `Sonnet 5.5` for this session only
+== [] [/model best] 
+   Set model to `Opus 5.5` for this session only
+== [] [/model opusplan] 
+   Set model to `Opus in plan mode, else Sonnet` for this session only
+== [] [/model default] --model sonnet
+   Set model to `Opus 5.5 (default)` for this session only

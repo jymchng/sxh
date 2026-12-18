@@ -71,6 +71,14 @@ func headerModelName(catalog []state.ModelInfo, provider, model string) string {
 	if strings.EqualFold(model, "opusplan") {
 		return "Opus Plan"
 	}
+	if strings.EqualFold(model, "default") {
+		// The provider's default model ("Opus 5.5").
+		for _, m := range catalog {
+			if m.Default && (provider == "" || m.Provider == provider) {
+				return modelpick.ModelName(m)
+			}
+		}
+	}
 	if claudemodel.IsAlias(model) && !strings.EqualFold(model, "default") && slices.Contains(claudemodel.Aliases, strings.ToLower(model)) {
 		l := modelList{Models: catalog}
 		l.Default.Provider = provider
