@@ -55,7 +55,11 @@ func extModule() *extmodule.Module {
 func (g *engine) Commands(ctx context.Context, sessionID string) ([]host.Value, error) {
 	f := extensions.SessionCommands
 	if f == nil {
-		return nil, nil
+		m := extModule()
+		if m == nil {
+			return nil, nil
+		}
+		f = m.SessionCommands
 	}
 	list, err := f(ctx, sessionID)
 	if err != nil {

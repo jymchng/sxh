@@ -191,8 +191,9 @@ func (m *Module) invocables(snap *snapshot) ([]invocable, []extensions.Problem) 
 	return out, problems
 }
 
-// sessionCommands is extensions.SessionCommands.
-func (m *Module) sessionCommands(ctx context.Context, sessionID string) ([]extensions.CommandDescription, error) {
+// SessionCommands lists a session's commands for the mods'
+// $.command.list, as commands.list does.
+func (m *Module) SessionCommands(ctx context.Context, sessionID string) ([]extensions.CommandDescription, error) {
 	res, err := m.CommandsList(ctx, sessionID)
 	if err != nil {
 		return nil, err

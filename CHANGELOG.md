@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.1.102 — 2026-12-18 — Side-by-side comparison with Claude Code 2.1.351: model aliases and the remaining sxh bugs
+
+- Claude Code's model aliases on Anthropic providers (`default`, `best`, `sonnet`, `opus`, `haiku`, `fable`, `<family>[1m]`, `opusplan`), with `ANTHROPIC_DEFAULT_*_MODEL` overrides, in /model, --model, settings, ANTHROPIC_MODEL, the fallback model and subagents; the `[1m]` beta; `/model` picker rows, `-p /model` and the header as Claude Code (feature `model_aliases`).
+- `/context` counted with count_tokens as Claude Code (feature `context_count_tokens`); compaction figures; stream-json init lists, message usage and ids, held results, persisted outputs, Edit patches, `subcommandResults`, `request_id` (features `message_started`, `item_start_usage`, `tool_allowed_by`, `turn_error_request_id`).
+- Print-mode `modelUsage.maxOutputTokens`, thinking messages and background-task fields in stream-json; the `-p` background-command text; the auto-mode classifier's rule list; no title request after a task notification.
+- Read, Glob and Grep run in parallel, results recorded as they finish; a subagent's first message and tools as Claude Code.
+- Side-by-side comparison: sxh-bug differences 1,139 → 184 (of 4,772, all classified); the rest are owner decisions and adaptations.
+- Fixes: data races in tests (a test's list; a package global written by every daemon start).
+
 ## v0.1.101 — 2026-12-17 — Claude Code 2.1.351 parity, rounds 2 and 3
 
 Every open row of the Claude Code 2.1.347–2.1.351 comparison probed against 2.1.351 and sxh side by side (OWN-076; rows in docs/cc-parity/diff-2.1.346-2.1.351.md, captures in docs/cc-parity/captures/cc-2.1.351/).

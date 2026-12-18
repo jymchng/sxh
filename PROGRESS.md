@@ -4,6 +4,14 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-18 — Side-by-side comparison fixes merged (v0.1.102)
+
+- Landed on dev: worktree-agent-harness4 (comparison re-run and fixes), worktree-agent-aliases (model aliases, owner decision 2026-12-18), worktree-agent-classa (remaining class-a findings).
+- Comparison against 2.1.351: class a 1,139 → 184 of 4,772 differences, 0 unclassified. Left in class a: a-attribution 151, a-tui 29, a-local-command-transcript 3, a-slash-print 1 (the last two after the aliases merge, to re-check).
+- Owner decisions: model aliases added; SubagentHandback stays on (b-handback).
+- Tests: whole changed packages pass; -race finds test-only races where several daemons in one process write package globals (render.Attached in internal/server/routes_mods.go and others); one fixed, the rest noted (CI's race job does not cover those packages).
+- Open owner questions from classa: confirm the init's SDK capabilities and flag plugins against a logged-in Claude Code; claude-code-guide's fifth domain now that `sxh plugin eval` exists.
+
 ## 2026-12-17 — Claude Code 2.1.351 parity rounds 2 and 3 merged (v0.1.101)
 
 - v0.1.100 released (ci 50098227236 on the third run after two test-only fixes; release 50100662635, 10 assets).

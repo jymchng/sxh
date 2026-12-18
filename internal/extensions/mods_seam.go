@@ -49,8 +49,10 @@ var (
 	// ModsMCPServers lists the in-process MCP servers that serve the
 	// tools a session's mods registered ("<mod> MCP" in /plugin).
 	ModsMCPServers func(ctx context.Context, sessionID string) []ModServer
-	// SessionCommands lists a session's commands as commands.list does
-	// (set by the extensions module, read by the mods' $.command.list).
+	// SessionCommands, when set, replaces the extensions module's list of
+	// a session's commands in the mods' $.command.list (tests). The
+	// module is not written here: every daemon of a process would race
+	// on it.
 	SessionCommands func(ctx context.Context, sessionID string) ([]CommandDescription, error)
 	// ModsSkillPrompt runs skill.prompt over an expanded skill prompt.
 	ModsSkillPrompt func(ctx context.Context, sessionID string, s Skill, args, text string) string
