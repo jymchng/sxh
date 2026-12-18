@@ -2,6 +2,7 @@ package agents_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/pkg/client"
@@ -52,19 +53,25 @@ func TestFailedTurnCarriesErrorCodeAndRetryable(t *testing.T) {
 			t.Fatalf("%s: turn.get %+v", tc.input, tr)
 		}
 
-		ov, err := h.c.SessionOverview(h.ctx, client.OverviewOptions{WorkspacePath: h.ws})
-		if err != nil {
-			t.Fatal(err)
+		// The job state is written after the turn ends (homestore, then
+		// session.job_state): read the overview until it has it.
+		var last client.OverviewEntry
+		found, matched := false, false
+		for deadline := time.Now().Add(15 * time.Second); !matched && time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+			ov, err := h.c.SessionOverview(h.ctx, client.OverviewOptions{WorkspacePath: h.ws})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, e := range ov.Sessions {
+				if e.SessionID != sid {
+					continue
+				}
+				found, last = true, e
+				matched = e.Status == tc.status && e.ErrorCode == tc.code && e.Retryable == tc.retryable && e.Error != ""
+			}
 		}
-		found := false
-		for _, e := range ov.Sessions {
-			if e.SessionID != sid {
-				continue
-			}
-			found = true
-			if e.Status != tc.status || e.ErrorCode != tc.code || e.Retryable != tc.retryable || e.Error == "" {
-				t.Fatalf("%s: overview %+v", tc.input, e)
-			}
+		if found && !matched {
+			t.Fatalf("%s: overview %+v", tc.input, last)
 		}
 		if !found {
 			t.Fatalf("%s: session missing from the overview", tc.input)
