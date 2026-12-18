@@ -3,6 +3,10 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-18 — v0.1.104 released: the agents hub's groups
+
+**Answer (status, no question):** v0.1.104 is released (ci 50308059863, first attempt; 10 assets) with the fix for your hub report. Cause: the hub grouped sessions only by whether a turn ran and ignored the end-of-turn job verdict sxh already computed, and did not refresh when that verdict came in. Now, as Claude Code 2.1.351: a finished turn whose job goes on, busy subagents or teammates, pending wakeups and a finished /loop stay Working; a blocked job, a trailing question or a retryable API error needs input; failures show red; Esc keeps the group, Ctrl+X stops; Claude Code's waiting texts; no stalled group. The verdict request now uses the session's model with 3,072 max tokens, as Claude Code (costs more per finished background turn). The first ci run failed on a test that read the status before it was written; fixed. Running: a hub follow-up (restart a killed turn, every hub dispatch a background session, stop and background agents, the sandbox prompt's text) and the SDK control protocol for -p.
+
 ## 2026-12-18 — v0.1.103 released
 
 **Answer (status, no question):** v0.1.103 is released (ci 50294857806, first attempt; 10 assets): attribution texts and screens as Claude Code 2.1.351, per-daemon mods state, a race-detector job for the daemon packages. The first ci run failed: a change from the signed-in probe kept two init fields that Claude Code with an API key leaves out; reverted for API keys (sxh never signs in), and merges now always run the comparison test. In flight: the agents hub's groups (your report). Next: the SDK control protocol for -p.
