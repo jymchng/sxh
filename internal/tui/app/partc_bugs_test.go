@@ -441,7 +441,7 @@ func TestComposerCapAndDraftKept(t *testing.T) {
 	f.key("esc")
 	f.key("ctrl+o")
 	f.key("ctrl+o")
-	if got := f.m.comp.Value(); got != "keep this draft" || !strings.Contains(f.screen(), "❯ keep this draft") {
+	if got := f.m.comp.Value(); got != "keep this draft" || !strings.Contains(f.screen(), "❯\u00a0keep this draft") {
 		t.Fatalf("draft after a dialog and transcript mode: %q\n%s", got, f.screen())
 	}
 }

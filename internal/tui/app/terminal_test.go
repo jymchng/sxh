@@ -120,7 +120,7 @@ func TestSmallTerminalKeepsDrawing(t *testing.T) {
 	f.send(tea.WindowSizeMsg{Width: 40, Height: 3})
 	f.typeText("x") // keys still edit
 	f.send(tea.WindowSizeMsg{Width: 40, Height: 12})
-	if scr := f.screen(); !strings.Contains(scr, "❯ draftx") {
+	if scr := f.screen(); !strings.Contains(scr, "❯\u00a0draftx") {
 		t.Fatalf("enlarging keeps the draft:\n%s", scr)
 	}
 }

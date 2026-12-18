@@ -96,8 +96,8 @@ func TestTeamMailAsClaudeCode(t *testing.T) {
 		{
 			name:      "task completed",
 			mail:      lead(tmBlock("mate", "blue", "", `{"type":"task_completed","from":"mate","taskId":"3","taskSubject":"Fix the parser","timestamp":"2026-12-13T10:00:00.000Z"}`)),
-			collapsed: []string{"", "@ mate❯", "  ⎿  ✔ Completed task #3 (Fix the parser)"},
-			detailed:  []string{"", "@ mate❯", "  ⎿  ✔ Completed task #3 (Fix the parser)"},
+			collapsed: []string{"", "@ mate❯", "  ⎿ \u00a0✔ Completed task #3 (Fix the parser)"},
+			detailed:  []string{"", "@ mate❯", "  ⎿ \u00a0✔ Completed task #3 (Fix the parser)"},
 		},
 		{
 			name:      "teammate stopped",

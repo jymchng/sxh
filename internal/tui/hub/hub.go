@@ -529,6 +529,7 @@ func New(o Options) *Hub {
 	h.def = Defaults{Isolate: "worktree"}
 	h.in = composer.New(composer.Options{
 		DrawCaret:          true, // the caret is a reverse cell, as Claude Code 2.1.341 draws it (plan A3)
+		PlainPromptGap:     true, // "❯ describe a task…" (2.1.351, live)
 		MentionSelectFirst: true,
 		Commands:           func() []composer.MenuItem { return h.menuItems() },
 		SlashByName:        true,
@@ -635,7 +636,7 @@ type confirmation struct {
 // newInput builds a hub input: the composer with no history file, no
 // slash or mention sources, and "!" refused (HUB-19).
 func newInput() *composer.Model {
-	return composer.New(composer.Options{DrawCaret: true, ShellUnavailable: func() string { return "! shell jobs are not available in the hub yet" }})
+	return composer.New(composer.Options{DrawCaret: true, PlainPromptGap: true, ShellUnavailable: func() string { return "! shell jobs are not available in the hub yet" }})
 }
 
 // input returns the focused input: the title being renamed, the filter,

@@ -107,6 +107,10 @@ type Options struct {
 	CommandArgs func(draft string) ArgList
 	// DrawCaret has View draw the caret (SetDrawCaret).
 	DrawCaret bool
+	// PlainPromptGap puts a plain space after the prompt glyph instead of
+	// the main prompt's no-break space: Claude Code 2.1.351's agents view
+	// inputs ("❯ describe a task for a new session", "❯ hi").
+	PlainPromptGap bool
 }
 
 // Result is what a key, action or paste did.

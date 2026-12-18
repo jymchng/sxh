@@ -67,7 +67,7 @@ func TestGoalStatusRows(t *testing.T) {
 	goalRun(f)
 	out := f.render(100, false)
 	ls := screenLines(out)
-	if set := lineIndex(ls, "❯ /goal tests pass"); set < 0 || ls[set+1] != "  ⎿  Goal set: tests pass" || strings.Contains(out, "Stop hook") {
+	if set := lineIndex(ls, "❯ /goal tests pass"); set < 0 || ls[set+1] != "  ⎿ \u00a0Goal set: tests pass" || strings.Contains(out, "Stop hook") {
 		t.Fatalf("the goal's first prompt is not `❯ /goal tests pass` and `⎿  Goal set: tests pass`:\n%s", out)
 	}
 	notMet := lineIndex(ls, "◯ Goal not yet met… continuing")

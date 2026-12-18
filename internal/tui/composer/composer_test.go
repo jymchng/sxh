@@ -1319,3 +1319,19 @@ func TestPromptGlyphColour(t *testing.T) {
 		t.Fatalf("lit: %q", lines[0])
 	}
 }
+
+// TestPlainPromptGapAsAgentsView: the main prompt writes a no-break space
+// after "❯" (Claude Code 2.1.351); the agents view inputs a plain space.
+func TestPlainPromptGapAsAgentsView(t *testing.T) {
+	for _, tc := range []struct {
+		plain bool
+		want  string
+	}{{false, "❯ hi"}, {true, "❯ hi"}} {
+		m := New(Options{PlainPromptGap: tc.plain})
+		m.SetValue("hi")
+		lines, _, _ := m.View(40, 5)
+		if got := ansi.Strip(lines[0]); !strings.HasPrefix(got, tc.want) {
+			t.Errorf("plain=%v: row %q, want prefix %q", tc.plain, got, tc.want)
+		}
+	}
+}

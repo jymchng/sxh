@@ -200,7 +200,7 @@ func (m *Model) View(w, maxH int) (lines []string, cursorX, cursorY int) {
 			// glyph (live, captures/cc-2.1.351: "❯\u00a0" at every
 			// prompt row, typed text or placeholder).
 			gap := promptGap
-			if m.glyphs().ASCII {
+			if m.glyphs().ASCII || m.opts.PlainPromptGap {
 				gap = " "
 			}
 			prompt = th.Render(tok, m.glyphs().Prompt) + gap
