@@ -245,7 +245,8 @@ listening (connections are refused). The next daemon reads the key files
 at the same path with the same token; files of sessions that are gone or
 archived are reaped. The TUI starts the daemon again itself when its
 socket refuses connections and autostart is on. Turns that were running
-are resumed (at most twice per turn after crashes) and background
+are resumed (after a crash once `daemon.workers.respawnDelay` has passed,
+at most 19 times per turn, [turns](turns.md#6-turns-across-daemon-restarts)) and background
 shells are adopted, as after a planned restart.
 
 **Connections** do not survive a restart: their state (subscriptions,

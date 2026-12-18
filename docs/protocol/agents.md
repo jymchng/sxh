@@ -14,7 +14,7 @@ Capability strings (`runtime.capabilities.features`): `subagents`,
 `approval_tool`, `approval_since`, `ended_at`), `agent_tool_counts`
 (`usage.tool_calls`, §3.1), `agent_background` and `agent_foreground`
 (§3.2a), `overview_shell`, `overview_stopped`, `overview_result`,
-`hub_holder`, `overview_intent`, `overview_shell_waiting`, `overview_cleared`, `overview_removed`, `overview_working` (§3.5),
+`hub_holder`, `overview_intent`, `overview_shell_waiting`, `overview_cleared`, `overview_removed`, `overview_working`, `overview_stop_work`, `overview_respawn` (§3.5),
 `session_auto_name` (§3.8), `subagent_shells` (`subagent.shells`, §4),
 `agent_model_aliases` (§2, the model enum), `agent_fork_directive` (§3.2b, `agent.fork`), `remote_agents` (§2.5, the
 Agent tool's `isolation: "remote"`) and `remote_agent_host` (§2.5,
@@ -1030,7 +1030,9 @@ workspace; archived sessions are left out unless `include_archived`.
     `approve <tool>: <command|file_path|url>` (`approve <tool>` without
     one, `approve plan` for ExitPlanMode), a question `answer: <first
     question> (<labels joined by " · ">)` (`answer question` without
-    one), another dialog `awaiting input: <message>`; a subagent's pending
+    one), the sandbox's network prompt `allow network: <host>`, an MCP
+    server's elicitation `MCP input: <server>`, another dialog `awaiting
+    input: <message>`; a subagent's pending
     prompt is also its parent's `activity`; the newest queued prompt is
     the `activity` of a session at work until its turn reports one; with
     a job state, `done` reads its `result`, else its `detail`; a blocked
@@ -1043,6 +1045,28 @@ workspace; archived sessions are left out unless `include_archived`.
   - `turn.cancel` takes `stop` (boolean): the user stopped the session
     from an agents view; the session reads `stopped` until it runs
     another turn (session metadata `stopped_turn`).
+- **`overview_stop_work`** (hubfollow; Claude Code 2.1.351's Ctrl+X ends
+  the session's worker process): `turn.cancel {stop: true}` also stops
+  the session's running background subagents (their grouped notice is
+  held for the next user message; no conversation row, no turn), its
+  agent-started background shells and monitors (held notices) and its
+  pending wake-ups. A session whose background agent ran is then
+  `stopped`, not `working`.
+- **`overview_respawn`** (hubfollow; Claude Code 2.1.351 respawns a
+  background worker that exited unexpectedly): a turn sxh-daemon lost in
+  a crash waits `daemon.workers.respawnDelay` (10 s) after the next start;
+  meanwhile its session's `status` is `working` and its `activity` `exit
+  -1; respawning`. The turn then goes on (durable `turn.resumed`); one
+  that had made progress gets Claude Code's resume prompt after its tool
+  results (a context item of source `resume`, only the model reads it:
+  "Continue from where you left off. Note: this session was
+  automatically restarted after its process exited unexpectedly; …").
+  A turn started 20 times, or lost within 5 s of its start 3 times in a
+  row, is not resumed again: `INTERRUPTED`, and the session's `status`
+  is `failed` with the turn's error as `activity`. A turn lost when the
+  daemon stopped (not a planned restart) reads `stopped`, as Claude
+  Code's `claude daemon stop` stops its background sessions. With this
+  feature the daemon no longer reports `interrupted` for a session.
 - `shell` (feature `overview_shell`, HUB-25) is the session's latest user
   shell command (`session.shell`, `workspace.md`), present when it is the
   session's latest run: it started after the latest turn was created and

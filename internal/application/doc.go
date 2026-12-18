@@ -99,8 +99,9 @@
 //     pending;
 //  2. agent turns that are RUNNING or WAITING_FOR_APPROVAL are kept for
 //     resumption (ARCH-18, resume.go): a turn crashes have already
-//     resumed MaxTurnResumes times becomes INTERRUPTED (interrupted_by
-//     "daemon_crash") instead; other RUNNING or PENDING turns become
+//     resumed MaxTurnResumes times, or lost FastCrashLimit times in a row
+//     within FastCrashWindow of its start, becomes INTERRUPTED
+//     (interrupted_by "daemon_crash") instead; other RUNNING or PENDING turns become
 //     INTERRUPTED with the matching durable turn event;
 //  3. workers recorded as BUSY are marked FAILED with the error
 //     "daemon restart";
