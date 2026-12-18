@@ -261,9 +261,6 @@ func (c *sdkCtl) ccCommands(ctx context.Context) []any {
 			}
 			if x.Scope == "bundled" {
 				e["builtin"] = true
-				if ccHostLineRunsOwn[x.Name] {
-					e["hostLineRunsOwn"] = true
-				}
 			}
 			if x.MenuDescription != "" {
 				e["menuDescription"] = x.MenuDescription
@@ -289,6 +286,9 @@ func (c *sdkCtl) ccCommands(ctx context.Context) []any {
 					e["aliases"] = cmd.Aliases
 				}
 			}
+		}
+		if e["builtin"] == true && ccHostLineRunsOwn[name] {
+			e["hostLineRunsOwn"] = true
 		}
 		out = append(out, e)
 	}
@@ -506,11 +506,12 @@ func (c *sdkCtl) askTool(ctx context.Context, a state.Approval, name string, inp
 				req["blocked_path"] = p
 			}
 		}
-		if server, ok := mcpServerOf(name); ok && c.isSDKServer(server) && a.Reason == "default policy" {
-			// server_policy_ask_only: only the default prompt of a tool
-			// no rule allows asked, for a tool of the host's own server
-			// (Claude Code 2.1.351, parity scenarios sdk/listchanged and
-			// sdk/manifests).
+		if server, ok := mcpServerOf(name); ok && c.isSDKServer(server) && !a.Escalated &&
+			c.sessionInfo(ctx).Config["permission_mode"] != "plan" {
+			// server_policy_ask_only: nothing but the default prompt of
+			// a tool no rule allows asked, for a tool of the host's own
+			// server, outside plan mode (Claude Code 2.1.351, parity
+			// scenarios sdk/mcp, sdk/listchanged and sdk/manifests).
 			req["server_policy_ask_only"] = true
 		}
 		req["tool_use_id"] = toolUseID

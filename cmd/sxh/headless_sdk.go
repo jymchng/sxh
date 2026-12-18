@@ -1134,9 +1134,10 @@ func (c *sdkCtl) getSettings(ctx context.Context, id string) {
 			Effort string `json:"effort"`
 		} `json:"session"`
 		Models []struct {
-			Model         string   `json:"model"`
-			EffortLevels  []string `json:"effort_levels"`
-			DefaultEffort string   `json:"default_effort"`
+			Model          string   `json:"model"`
+			Resolved       string   `json:"resolved"`
+			SupportsEffort bool     `json:"supports_effort"`
+			EffortLevels   []string `json:"effort_levels"`
 		} `json:"models"`
 	}
 	var effort any
@@ -1150,10 +1151,10 @@ func (c *sdkCtl) getSettings(ctx context.Context, id string) {
 		// the model has the xhigh effort level (as the TUI's effort
 		// picker decides its Ultracode row).
 		for _, m := range ml.Models {
-			if m.Model != model {
+			if claudemodel.Canonical(m.Model) != claudemodel.Canonical(model) && claudemodel.Canonical(m.Resolved) != claudemodel.Canonical(model) {
 				continue
 			}
-			if effort == nil && len(m.EffortLevels) > 0 {
+			if effort == nil && (m.SupportsEffort || len(m.EffortLevels) > 0) {
 				// None set: the level the model's requests carry
 				// (Claude Code 2.1.351: medium for the 5.5 models).
 				effort = claudemodel.DefaultEffort(model)
