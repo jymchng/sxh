@@ -632,6 +632,16 @@ func TestHistoryGroupingLegacyAndResponseIDs(t *testing.T) {
 // Claude Code 2.1.351 (parity harness parallel.stream-json): calls that
 // run at the same time have their results recorded in the order they
 // finish; the calls keep the response's order.
+// fastRecorded reports whether the "fast" call's result is stored.
+func fastRecorded(env *p0env) bool {
+	for _, it := range env.store.snapshot() {
+		if it.Type == "tool_result" && strings.Contains(string(it.Content), `"call_id":"fast"`) {
+			return true
+		}
+	}
+	return false
+}
+
 func TestLoopRecordsParallelResultsAsTheyFinish(t *testing.T) {
 	env := newP0Env(t)
 	if err := env.ws.WriteFile("a.txt", []byte("A\n")); err != nil {
@@ -654,6 +664,13 @@ func TestLoopRecordsParallelResultsAsTheyFinish(t *testing.T) {
 				select {
 				case <-fastDone:
 				case <-time.After(5 * time.Second): // not run at the same time
+				}
+				// AfterToolCall runs before the result is recorded: wait
+				// for the fast result to be in the store.
+				for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+					if fastRecorded(env) {
+						break
+					}
 				}
 			}
 			return nil, nil
