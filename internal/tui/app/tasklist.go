@@ -58,7 +58,7 @@ func (m *Model) taskSpinnerVerb() string {
 }
 
 // nextTaskLine is the row under the spinner when the panel is hidden:
-// "  ⎿  Next: <subject>".
+// "  ⎿ " and a no-break space, "Next: <subject>" (2.1.351, live).
 func (m *Model) nextTaskLine(w int) string {
 	if !m.gate(string(daemonlink.GateTasks)) || m.todoPanelOff() {
 		return ""
@@ -68,7 +68,7 @@ func (m *Model) nextTaskLine(w int) string {
 		return ""
 	}
 	subj := term.Sanitize(strings.Join(strings.Fields(t.Subject), " "), term.Inline)
-	return m.th.Render(theme.Subtle, term.Truncate("  "+m.g.Gutter+"  Next: "+subj, w))
+	return m.th.Render(theme.Subtle, term.Truncate("  "+m.g.Gutter+" "+transcript.Gap(m.g)+"Next: "+subj, w))
 }
 
 // tasksSeedMsg carries session.tasks.

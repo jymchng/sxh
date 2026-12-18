@@ -24,7 +24,7 @@ func TestTaskPanelAsClaudeCode(t *testing.T) {
 	now := time.Unix(1000, 0)
 	// cap01: under the spinner.
 	l := capTasks(state.TaskInProgress, state.TaskPending, state.TaskPending)
-	if got := plain(TaskPanel(e.Theme, e.Glyphs, l, 120, 40, true, now)); got != "  ⎿  ◼ Write alpha file\n     ◻ Write beta file\n     ◻ Write gamma file" {
+	if got := plain(TaskPanel(e.Theme, e.Glyphs, l, 120, 40, true, now)); got != "  ⎿ \u00a0◼ Write alpha file\n     ◻ Write beta file\n     ◻ Write gamma file" {
 		t.Fatalf("cap01:\n%s", got)
 	}
 	// cap04: idle, with its header.

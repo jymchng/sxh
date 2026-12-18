@@ -49,3 +49,16 @@ internal/trust/disclosures.go (`Disclosures.Adds`, sent as
 internal/tui/dialogs/trust.go draw the same line; `.sxh/` folders count as
 `.claude/` does. Tests: TestDiscloseAddsAsClaudeCode,
 TestTrustDialogAddsAsClaudeCode.
+
+## Connector rows and the agents view (`tasklist-*.ansi`, `agents-view-*.ansi`)
+
+Same setup. `tasklist-running.ansi`, `tasklist-running-hint.ansi`: with
+`--model claude-sonnet-4-6` (the task tools are on), the stub has the
+model create two tasks, start the first and run `sleep 12`: the task list
+under the spinner is `  ⎿ ` and a no-break space before `◼ Write alpha
+file`, while the running call's hint keeps plain spaces (`  ⎿  $ sleep
+12`). `tasklist-hidden-next.ansi`: after Ctrl+T the row is `  ⎿ ` and a
+no-break space before `Next: Write beta file`. `agents-view-input.ansi`
+and `agents-view-typed.ansi` (`claude agents`): the input row is `❯ ` with
+a plain space (`❯ describe a task for a new session`, `❯ hi`), unlike the
+main prompt's `❯` and a no-break space.

@@ -539,7 +539,7 @@ func TestTodoBlock(t *testing.T) {
 		{ID: "3", Content: "Run the suite with coverage", Status: state.TodoPending},
 	}}
 	got := plain(TodoBlock(e.Theme, e.Glyphs, l, 80, true))
-	want := "  ⎿  ✔ Read calc.py and the tests\n     ◼ Add mod() under div()\n     ◻ Run the suite with coverage"
+	want := "  ⎿ \u00a0✔ Read calc.py and the tests\n     ◼ Add mod() under div()\n     ◻ Run the suite with coverage"
 	if got != want {
 		t.Fatalf("under spinner:\n%s\nwant\n%s", got, want)
 	}

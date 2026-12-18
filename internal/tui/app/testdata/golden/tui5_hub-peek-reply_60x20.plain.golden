@@ -14,7 +14,7 @@
 │ ❯ split the parser into lexer and parser files           │
 │ ● Split done. Running the parser tests now.              │
 │                                                          │
-│ ❯ Now add a test for division by zero                    │
+│ ❯ Now add a test for division by zero                    │
 │   and run the suite.                                     │
 ╰──────────────────────────────────────────────────────────╯
   enter to send · esc to close · ctrl+x to remove
