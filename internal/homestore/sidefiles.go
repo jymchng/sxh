@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/agents"
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/session"
@@ -269,6 +270,9 @@ func (m *Module) writeJobState(ctx context.Context, sessionID string, turnStarte
 	}
 	lt := m.lastTurnOf(ctx, sessionID)
 	result := ""
+	// noOutput: the turn concluded nothing (interrupted, stopped): as
+	// Claude Code's markTurnActive cleared it, there is no output.result.
+	noOutput := false
 	switch sess.Status {
 	case session.Active:
 		st.State, st.Tempo = jobstate.Working, jobstate.TempoActive
@@ -295,14 +299,13 @@ func (m *Module) writeJobState(ctx context.Context, sessionID string, turnStarte
 			// No prompt yet: the session waits for its user.
 			st.State, st.Tempo = jobstate.Blocked, jobstate.TempoBlocked
 		case lt.status == string(turn.Failed):
-			// Claude Code's reading of an API error: what the user can
-			// do about it, or failed.
-			st.State, st.Needs = jobstate.APIErrorNeeds(lt.errClass, lt.errMessage)
+			// Claude Code's reading of an API error (markApiFailure): what
+			// the user can do about it, with the error's text, or failed.
+			st.State, st.Needs, st.Detail = jobstate.APIErrorState(lt.errClass, lt.errMessage)
 			st.Tempo = jobstate.TempoIdle
 			if st.State == jobstate.Blocked {
 				st.Tempo = jobstate.TempoBlocked
 			}
-			st.Detail = jobstate.Clip(strings.Join(strings.Fields(lt.errMessage), " "), jobstate.TextMax)
 			m.jobs.with(sessionID, func(t *jobTrack) {
 				if t.endedTurn != lt.id {
 					t.endedTurn, t.verdict, t.asking, t.midDetail = lt.id, nil, "", ""
@@ -328,19 +331,48 @@ func (m *Module) writeJobState(ctx context.Context, sessionID string, turnStarte
 				// The turn is over: whatever goes on is waited for.
 				st.Tempo = jobstate.TempoIdle
 			}
+		case sess.Metadata[session.MetaStoppedTurn] == lt.id && lt.status == string(turn.Cancelled):
+			// Stopped from an agents view (Claude Code's Ctrl+X on a
+			// working row): stopped.
+			st.State, st.Tempo, st.Detail = jobstate.Stopped, jobstate.TempoIdle, "stopped"
+			noOutput = true
+			m.jobEnded(sessionID, lt.id)
 		default:
-			// Cancelled or interrupted: nothing was concluded.
+			// Cancelled (Esc) or interrupted: nothing was concluded. As
+			// Claude Code's markTurnAborted, the state stays what it was
+			// before the turn, the tempo goes idle, and the detail is
+			// what the turn was last doing (its prompt at first).
 			st.State, st.Tempo = jobstate.Working, jobstate.TempoIdle
-			if onDisk != nil {
-				st.Detail = onDisk.Detail
-			}
 			m.jobs.with(sessionID, func(t *jobTrack) {
 				if t.endedTurn != lt.id {
-					t.endedTurn, t.verdict, t.asking, t.midDetail = lt.id, nil, "", ""
+					t.endedTurn, t.verdict, t.asking = lt.id, nil, ""
 					t.epoch++
 				}
+				switch t.startState {
+				case jobstate.Done, jobstate.Failed, jobstate.Stopped, jobstate.Blocked:
+					st.State = t.startState
+				}
+				st.Detail = t.midDetail
 			})
+			if st.Detail == "" {
+				st.Detail = jobstate.OneLine(m.turnInput(ctx, lt.id))
+			}
+			if st.Detail == "" && onDisk != nil {
+				st.Detail = onDisk.Detail
+			}
+			noOutput = true
 		}
+	}
+	if lt != nil && sess.Status != session.Active {
+		w := agents.JobFacts{State: st.State, Tempo: st.Tempo, Needs: st.Needs, Detail: st.Detail}
+		m.jobs.with(sessionID, func(t *jobTrack) { t.written, t.writtenTurn = &w, lt.id })
+		defer func() {
+			m.jobs.with(sessionID, func(t *jobTrack) {
+				if t.written == &w && st.Output != nil {
+					w.Result = st.Output.Result
+				}
+			})
+		}()
 	}
 	m.jobs.with(sessionID, func(t *jobTrack) {
 		if t.prevState != st.State {
@@ -372,7 +404,7 @@ func (m *Module) writeJobState(ctx context.Context, sessionID string, turnStarte
 		}
 	}
 	var answer string
-	if st.State != jobstate.Working {
+	if st.State != jobstate.Working && !noOutput {
 		answer = m.lastAnswer(ctx, sessionID)
 		if result == "" {
 			// No one-sentence result from the classifier: the answer.

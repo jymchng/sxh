@@ -23,13 +23,15 @@ import (
 // extensions holds the per-daemon extension registrations made by
 // modules during Init. Everything here is safe for concurrent use.
 type extensions struct {
-	mu                sync.RWMutex
-	modules           []Module
-	toolProviders     []builtin.ToolProvider
-	taskStoppers      []builtin.TaskStopper
-	monitorHooks      builtin.MonitorHooks
-	planFiles         PlanFileFunc
-	guideSetup        GuideSetupFunc
+	mu            sync.RWMutex
+	modules       []Module
+	toolProviders []builtin.ToolProvider
+	taskStoppers  []builtin.TaskStopper
+	monitorHooks  builtin.MonitorHooks
+	planFiles     PlanFileFunc
+	guideSetup    GuideSetupFunc
+	// jobStates reads a session's job state (agents_hubstate.go).
+	jobStates         JobStateSource
 	agentForker       AgentForker
 	sessionBrancher   SessionBrancher
 	compactionLookup  CompactionLookup

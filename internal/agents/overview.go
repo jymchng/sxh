@@ -19,7 +19,24 @@ const (
 	// OverviewStopped: the latest run was stopped by the user (a
 	// cancelled turn, a stopped shell job); feature overview_stopped.
 	OverviewStopped = "stopped"
+	// OverviewWorking: Claude Code's Working group without a turn
+	// running (feature overview_working): the session's background
+	// agents or teammates are at work, its last turn said it goes on (or
+	// the classifier could not tell), the user interrupted it, or it
+	// keeps a schedule (/loop, a pending wake-up).
+	OverviewWorking = "working"
 )
+
+// JobFacts is a session's job state (Claude Code's state.json: state,
+// tempo, needs, detail, output.result), decided when its latest turn
+// ended (application.JobStateSource; feature overview_working).
+type JobFacts struct {
+	State  string `json:"state"`
+	Tempo  string `json:"tempo"`
+	Needs  string `json:"needs,omitempty"`
+	Detail string `json:"detail,omitempty"`
+	Result string `json:"result,omitempty"`
+}
 
 // Shell job states (OverviewEntry.Shell.State).
 const (
@@ -176,6 +193,25 @@ type Facts struct {
 	// activity of a turn that has reported none yet, as Claude Code's
 	// row reads the prompt until the first tool call.
 	Prompt string
+	// Job is the job state of a session whose latest turn ended (nil: the
+	// overview's own rules decide).
+	Job *JobFacts
+	// Busy counts the session's running background agents and its
+	// teammates in a turn: Claude Code's busy worker (Working, spinner).
+	Busy int
+	// BackgroundShells counts its running background shells and
+	// monitors: Claude Code's worker status "shell" (the glyph spins).
+	BackgroundShells int
+	// Loop: the session keeps a live schedule or was started by /loop
+	// (Claude Code's session_cron in flight): a finished turn stays
+	// under Working.
+	Loop bool
+	// Needs is what the oldest pending permission prompt or question
+	// needs, in Claude Code's words (`approve Bash: ls`).
+	Needs string
+	// Stopped: the latest turn was stopped from an agents view
+	// (turn.cancel {stop: true}).
+	Stopped bool
 }
 
 // Waiting is the background work a child waits on after its turn ended:
@@ -268,12 +304,26 @@ type OverviewEntry struct {
 	// prompt it was given, which a resume from an agents view runs.
 	StartError  string `json:"start_error,omitempty"`
 	StartPrompt string `json:"start_prompt,omitempty"`
+	// Job is the session's job state once its latest turn ended (feature
+	// overview_working): what the status and the activity follow.
+	Job *JobFacts `json:"job_state,omitempty"`
+	// Busy: background agents or teammates of the session are at work
+	// (Claude Code's busy worker: Working, the spinner).
+	Busy bool `json:"busy,omitempty"`
+	// BackgroundShells counts the session's running background shells
+	// and monitors (Claude Code's worker status "shell": the row's glyph
+	// spins whatever its group).
+	BackgroundShells int `json:"background_shells,omitempty"`
 }
 
 // NeedsInput reports a pending approval or interaction.
 func (f Facts) NeedsInput() bool { return f.PendingApprovals+f.PendingInteractions > 0 }
 
-// OverviewStatus derives the hub status of a session.
+// OverviewStatus derives the hub status of a session, as Claude Code
+// 2.1.351's agents view groups a background session (bundle 2.1.337 qs:
+// a busy worker is Working, a waiting one Needs input, then the job
+// state its classifier wrote; probes 2026-12-18,
+// docs/cc-parity/captures/cc-2.1.351/hubstate).
 func (f Facts) OverviewStatus() string {
 	switch {
 	case f.SessionStatus == "ARCHIVED":
@@ -299,14 +349,47 @@ func (f Facts) OverviewStatus() string {
 			return OverviewStopped
 		}
 		return OverviewIdle
+	case f.TurnStatus == "INTERRUPTED" || f.SessionStatus == "INTERRUPTED":
+		// sxh-daemon lost the turn (it stopped or crashed): Claude Code
+		// respawns such a worker and goes on; sxh does not (owner
+		// decision pending), so the row says so.
+		return OverviewInterrupted
+	case f.Busy > 0:
+		// Background agents or teammates at work: Claude Code's busy
+		// worker, whatever the last turn concluded.
+		return OverviewWorking
+	case f.TurnStatus == "CANCELLED" && f.Stopped:
+		return OverviewStopped
+	case f.Job != nil:
+		return f.Job.status(f.Loop)
 	case f.TurnStatus == "FAILED":
 		return OverviewFailed
-	case f.TurnStatus == "INTERRUPTED" || f.SessionStatus == "INTERRUPTED":
-		return OverviewInterrupted
 	case f.TurnStatus == "CANCELLED":
 		return OverviewStopped
 	}
 	return OverviewIdle
+}
+
+// status is Claude Code's group of a job state (qs): failed and stopped
+// are Completed, done too unless the session keeps a schedule (then it
+// works on), blocked with something to ask needs input, and anything
+// else is still at work.
+func (j *JobFacts) status(loop bool) string {
+	switch j.State {
+	case "failed":
+		return OverviewFailed
+	case "stopped":
+		return OverviewStopped
+	case "done":
+		if loop {
+			return OverviewWorking
+		}
+		return OverviewIdle
+	}
+	if j.Tempo == "blocked" {
+		return OverviewNeedsInput
+	}
+	return OverviewWorking
 }
 
 // AgentStatus derives the agent status of a tree node: running while a
@@ -328,7 +411,8 @@ func (f Facts) AgentStatus() string {
 	return StatusIdle
 }
 
-// Activity is the short activity text of a session ("" when idle).
+// Activity is the short activity text of a session ("" when idle): the
+// text of Claude Code's agents-view row.
 func (f Facts) Activity() string {
 	if w := f.Waiting; w != nil && !f.ActiveTurn && f.QueuedTurns == 0 {
 		return w.Text()
@@ -336,15 +420,34 @@ func (f Facts) Activity() string {
 	if f.Shell != nil && !f.NeedsInput() && !f.ActiveTurn && f.QueuedTurns == 0 && f.SessionStatus != "ARCHIVED" {
 		return f.Shell.Activity()
 	}
-	switch f.OverviewStatus() {
+	status := f.OverviewStatus()
+	if j := f.Job; j != nil && !f.NeedsInput() && !f.ActiveTurn && f.QueuedTurns == 0 &&
+		status != OverviewInterrupted && !(f.TurnStatus == "CANCELLED" && f.Stopped) {
+		// Claude Code's row: a finished job reads its result (else its
+		// detail), a blocked one what it needs, any other its detail.
+		switch {
+		case j.State == "done" && j.Result != "":
+			return j.Result
+		case j.Tempo == "blocked" && j.Needs != "":
+			return j.Needs
+		case j.Detail != "":
+			return j.Detail
+		case j.State == "done":
+			return f.Result
+		}
+	}
+	switch status {
 	case OverviewNeedsInput:
+		if f.Needs != "" {
+			return f.Needs
+		}
 		if f.PendingApprovals > 0 {
 			if f.ApprovalTool != "" {
-				return "waiting for approval: " + f.ApprovalTool
+				return "approve " + f.ApprovalTool
 			}
 			return "waiting for approval"
 		}
-		return "waiting for an answer"
+		return "answer question"
 	case OverviewRunning:
 		if f.LiveActivity != "" {
 			return f.LiveActivity
@@ -378,7 +481,7 @@ func (f Facts) Activity() string {
 	case OverviewStopped:
 		// Claude Code's agents view: a stopped session reads `stopped`.
 		return "stopped"
-	case OverviewIdle:
+	case OverviewIdle, OverviewWorking:
 		// A finished session reads its result (Claude Code's agents
 		// view: the last assistant message); feature overview_result.
 		return f.Result
@@ -487,7 +590,7 @@ func BuildOverview(facts []Facts) []OverviewEntry {
 			LastActivityAt: f.lastActivity(), CreatedAt: f.CreatedAt, UpdatedAt: f.UpdatedAt,
 			Shell: f.Shell, HubHolder: f.HubHolder, ShellJob: f.ShellJob, Intent: f.Intent,
 			Cleared: f.Cleared, ClearedFrom: f.ClearedFrom, Removed: f.Removed,
-			StartError: f.StartError,
+			StartError: f.StartError, Job: f.Job, Busy: f.Busy > 0, BackgroundShells: f.BackgroundShells,
 		}
 		if f.StartError != "" {
 			e.StartPrompt = f.StartPrompt

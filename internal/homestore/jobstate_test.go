@@ -133,9 +133,9 @@ func TestJobStateWaitingForAPermission(t *testing.T) {
 	}
 }
 
-// OWN-036: the detail of a background session is written by the small,
-// fast model, with Claude Code's request: its two system blocks, its
-// user prompt, 1024 output tokens, no thinking. During a long turn the
+// OWN-036: the detail of a background session is written by the
+// session's model, with Claude Code 2.1.351's request: its two system
+// blocks, its user prompt, 3072 output tokens, no thinking, no effort. During a long turn the
 // model is asked for the detail alone.
 func TestJobStateOfABackgroundSessionIsWrittenByTheModel(t *testing.T) {
 	defer homestore.SetJobTimings(30*time.Millisecond, 200*time.Millisecond, time.Hour)()
@@ -191,8 +191,11 @@ func TestJobStateOfABackgroundSessionIsWrittenByTheModel(t *testing.T) {
 		t.Fatalf("%d end-of-turn requests, want 1", len(end))
 	}
 	r := end[0]
-	if r.System != strings.Join(jobstate.SystemPrompt(false), "\n\n") || r.MaxTokens != jobstate.MaxTokens || r.Thinking != providers.ThinkingDisabled || len(r.Tools) != 0 {
-		t.Fatalf("end request: max %d thinking %v tools %d system %.80q", r.MaxTokens, r.Thinking, len(r.Tools), r.System)
+	if r.System != strings.Join(jobstate.SystemPrompt(false), "") || len(r.SystemBlocks) != 2 || r.MaxTokens != 3072 || r.Thinking != providers.ThinkingDisabled || r.Effort != "" || r.Helper || len(r.Tools) != 0 {
+		t.Fatalf("end request: max %d thinking %v effort %q helper %v tools %d blocks %d system %.80q", r.MaxTokens, r.Thinking, r.Effort, r.Helper, len(r.Tools), len(r.SystemBlocks), r.System)
+	}
+	if turnReqs := e.d.Fake().RequestsFor("turn"); len(turnReqs) == 0 || r.Model != turnReqs[0].Model {
+		t.Fatalf("end request model %q, want the session's model", r.Model)
 	}
 	want := "Current state: working (for 0m)\nTool calls so far: Bash\nUser's most recent ask: \"fix the tests\"\n\nAssistant message tail (last 121 chars):\nThree cases in the parser package are red.\nI changed the fixture and ran the suite again; everything is green on my side."
 	if got := text(r); got != want {

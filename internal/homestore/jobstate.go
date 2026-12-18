@@ -3,16 +3,20 @@ package homestore
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/agents"
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/domain/turn"
 	"github.com/sxh-io/sxh/internal/jobstate"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
+	"github.com/sxh-io/sxh/internal/runtimedir"
 )
 
 // The state of a session in jobs/<short>/state.json is decided as
@@ -63,6 +67,14 @@ type jobTrack struct {
 	// prevState is the state last written, since prevSince.
 	prevState string
 	prevSince time.Time
+	// startState is the state written before the running (or last) turn
+	// started: an interrupted turn leaves it as it was (Claude Code's
+	// markTurnAborted keeps the state, the tempo goes idle).
+	startState string
+	// written is the job state written for the ended turn writtenTurn:
+	// what session.overview groups the session by (hubJobState).
+	written     *agents.JobFacts
+	writtenTurn string
 }
 
 type jobTracker struct {
@@ -248,6 +260,7 @@ func (m *Module) jobTurnStarted(sess *session.Session) {
 	m.jobs.with(sess.ID, func(t *jobTrack) {
 		t.epoch++
 		t.midDetail, t.verdict, t.asking = "", nil, ""
+		t.startState = t.prevState
 		epoch = t.epoch
 	})
 	if !application.IsBackgroundSession(sess) || m.ctx.Err() != nil {
@@ -434,4 +447,59 @@ func (m *Module) jobClassify(sessionID, turnID string, epoch int, tail string) {
 		return
 	}
 	m.writeJobState(m.ctx, sessionID, false)
+}
+
+// hubJobState is session.overview's job state of a background session
+// whose latest turn, turnID, ended (application.JobStateSource): the
+// state last written for that turn, working while the classifier is
+// asked, else what the file says when this daemon wrote nothing yet (a
+// restart).
+func (m *Module) hubJobState(ctx context.Context, sessionID, turnID string) (agents.JobFacts, bool) {
+	var out agents.JobFacts
+	known, ok := false, false
+	m.jobs.mu.Lock()
+	if t := m.jobs.m[sessionID]; t != nil {
+		known = t.written != nil || t.asking != "" || t.endedTurn != ""
+		switch {
+		case t.asking == turnID && turnID != "":
+			out, ok = agents.JobFacts{State: jobstate.Working, Tempo: jobstate.TempoActive}, true
+		case t.written != nil && t.writtenTurn == turnID:
+			out, ok = *t.written, true
+		}
+	}
+	m.jobs.mu.Unlock()
+	if ok || known || !m.layout.Valid() {
+		return out, ok
+	}
+	b, err := os.ReadFile(filepath.Join(m.layout.Job(runtimedir.SessionShort(sessionID)), "state.json"))
+	if err != nil {
+		return out, false
+	}
+	var st jobState
+	if json.Unmarshal(b, &st) != nil || st.State == "" || (st.State == jobstate.Working && st.Tempo == jobstate.TempoActive) {
+		return out, false
+	}
+	out = agents.JobFacts{State: st.State, Tempo: st.Tempo, Needs: st.Needs, Detail: st.Detail}
+	if st.Output != nil {
+		out.Result = st.Output.Result
+	}
+	return out, true
+}
+
+// jobEnded notes the end of turnID: a mid-turn result or a
+// classification asked for an earlier epoch is dropped.
+func (m *Module) jobEnded(sessionID, turnID string) {
+	m.jobs.with(sessionID, func(t *jobTrack) {
+		if t.endedTurn != turnID {
+			t.endedTurn, t.verdict, t.asking, t.midDetail = turnID, nil, "", ""
+			t.epoch++
+		}
+	})
+}
+
+// turnInput is the prompt of a turn ("" when it has none).
+func (m *Module) turnInput(ctx context.Context, turnID string) string {
+	var in string
+	_ = m.db.QueryRowContext(ctx, `SELECT substr(input, 1, 2000) FROM turns WHERE id=?`, turnID).Scan(&in)
+	return in
 }
