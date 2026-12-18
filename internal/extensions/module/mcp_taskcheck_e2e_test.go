@@ -26,7 +26,7 @@ func TestMcpTaskCheck(t *testing.T) {
 	e.d.Fake().SetSteps(
 		fake.ToolCallStep{CallID: "s1", Tool: "ToolSearch", Args: json.RawMessage(`{"query":"select:McpTaskCheck"}`)},
 		fake.ToolCallStep{CallID: "k1", Tool: "McpTaskCheck", Args: json.RawMessage(`{"task_id":"bxyz12345"}`)},
-		fake.ToolCallStep{CallID: "c1", Tool: "mcp__test__slow", Args: json.RawMessage(`{"ms":3000}`)},
+		fake.ToolCallStep{CallID: "c1", Tool: "mcp__test__slow", Args: json.RawMessage(`{"ms":60000}`)}, // still running at the second turn, also on a slow machine
 		fake.TextStep{Chunks: []string{"started"}},
 	)
 	if tr := e.run(e.c, sid, "check it"); tr.Status != "COMPLETED" {
