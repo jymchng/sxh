@@ -134,6 +134,25 @@ func (c *sdkCtl) initializeBody(ctx context.Context) map[string]any {
 		mode = "default"
 	}
 	body["current_permission_mode"] = mode
+	// The hook promises of Claude Code 2.1.351's answer (parity
+	// scenarios sdk/hookfail and sdk/hookask): the host's hooks are in
+	// place, a callback's onFailure is honoured, no hook is kept waiting
+	// on an unanswered callback, another hook's ask outranks the host's
+	// allow (sxh's hooks merge deny > ask > allow), and a host hook's
+	// permissionDisplay words the can_use_tool card, ask rule or not.
+	c.mu.Lock()
+	hooked := c.hooks != nil
+	c.mu.Unlock()
+	if hooked {
+		body["hooks_applied"] = true
+	}
+	body["hook_on_failure_supported"] = true
+	body["hooks_when_unanswered_kept"] = 0
+	body["other_hook_ask_outranks_host"] = true
+	if hooked || c.stdio {
+		body["host_worded_asks"] = true
+		body["host_worded_ask_rules"] = true
+	}
 	body["analytics_disabled"] = true
 	var sb struct {
 		Enabled bool `json:"enabled"`
@@ -437,11 +456,33 @@ func (c *sdkCtl) askTool(ctx context.Context, a state.Approval, name string, inp
 		}
 		req["mcp_server"] = map[string]any{"name": server, "source": src}
 	}
-	req["permission_suggestions"] = ccSuggestions(det)
-	if strings.HasPrefix(a.Resource, "/") {
-		req["blocked_path"] = a.Resource
+	if d := c.hostWorded(toolUseID); d != nil {
+		// A host-worded ask (host_worded_asks, Claude Code 2.1.351
+		// parity scenario sdk/hookask): the hook's permissionDisplay
+		// words the card, with no suggestions, no always-allow rule,
+		// and No as the default.
+		if v, ok := d["title"].(string); ok && v != "" {
+			req["title"] = v
+		}
+		if v, ok := d["displayName"].(string); ok && v != "" {
+			req["display_name"] = v
+		}
+		if v, ok := d["description"].(string); ok && v != "" {
+			req["description"] = v
+		}
+		req["decision_reason"] = ""
+		req["decision_reason_code"] = "host_worded"
+		req["tool_use_id"] = toolUseID
+		req["suppress_always_allow_rule"] = true
+		req["default_to_no"] = true
+		req["requires_user_interaction"] = true
+	} else {
+		req["permission_suggestions"] = ccSuggestions(det)
+		if strings.HasPrefix(a.Resource, "/") {
+			req["blocked_path"] = a.Resource
+		}
+		req["tool_use_id"] = toolUseID
 	}
-	req["tool_use_id"] = toolUseID
 	reply := c.request(ctx, req, false)
 	approve := false
 	note := ""
@@ -614,6 +655,12 @@ func grantOf(v any, det approvalDetail) (scope, thenMode string) {
 // output.
 type sdkHooks struct {
 	ids map[string]bool
+	// block are the callbacks a matcher gave onFailure "block".
+	block map[string]bool
+	// display is the permissionDisplay of a host hook's PreToolUse ask,
+	// by tool_use_id: the words of the can_use_tool request that follows
+	// (Claude Code 2.1.351's host_worded_asks).
+	display map[string]map[string]any
 }
 
 // registerHooks adds the initialize hooks ({Event: [{matcher,
@@ -624,7 +671,7 @@ func (c *sdkCtl) registerHooks(ctx context.Context, hooks map[string]any) error 
 		return err
 	}
 	add := map[string][]any{}
-	ids := map[string]bool{}
+	ids, block := map[string]bool{}, map[string]bool{}
 	for event, v := range hooks {
 		list, _ := v.([]any)
 		for _, x := range list {
@@ -640,6 +687,12 @@ func (c *sdkCtl) registerHooks(ctx context.Context, hooks map[string]any) error 
 				h := map[string]any{"type": "http", "url": base + "/hook/" + cid}
 				if t, ok := m["timeout"].(float64); ok && t > 0 {
 					h["timeout"] = t
+				}
+				if m["onFailure"] == "block" {
+					// A failed callback (an error answer, or one that
+					// is not a hook's output) blocks.
+					h["onFailure"] = "block"
+					block[cid] = true
 				}
 				handlers = append(handlers, h)
 			}
@@ -657,7 +710,7 @@ func (c *sdkCtl) registerHooks(ctx context.Context, hooks map[string]any) error 
 		return nil
 	}
 	c.mu.Lock()
-	c.hooks = &sdkHooks{ids: ids}
+	c.hooks = &sdkHooks{ids: ids, block: block, display: map[string]map[string]any{}}
 	c.mu.Unlock()
 	return c.mergeFlagSettings(ctx, func(m map[string]any) {
 		h, _ := m["hooks"].(map[string]any)
@@ -688,16 +741,110 @@ func (c *sdkCtl) serveHook(w http.ResponseWriter, r *http.Request, cid string) {
 		req["tool_use_id"] = tu
 	}
 	reply := c.request(r.Context(), req, true)
-	if !reply.ok {
-		http.Error(w, reply.error, http.StatusBadGateway)
-		return
-	}
-	w.Header().Set("Content-Type", "application/json")
 	out := reply.resp
 	if out == nil {
 		out = map[string]any{}
 	}
+	event, _ := input["hook_event_name"].(string)
+	if !reply.ok || !validHookAnswer(out) {
+		// Claude Code 2.1.351 (parity scenario sdk/hookfail and its
+		// probes): a warning, the host's error on stderr, then the
+		// matcher's onFailure: "block" blocks, "continue" (the default)
+		// reads the answer as empty.
+		if !reply.ok {
+			fmt.Fprintf(c.errw, "Error in hook callback %s: %s\n", cid, reply.error)
+		} else {
+			fmt.Fprintf(c.errw, "Error in hook callback %s: the answer is not a hook's output\n", cid)
+		}
+		c.mu.Lock()
+		block := c.hooks.block[cid] && !hookFailureIgnored(event)
+		c.mu.Unlock()
+		failed := "Hook callback " + cid + " failed: the SDK host replied with an error or an invalid answer."
+		then := " Its answer was treated as empty."
+		if block {
+			then = " onFailure is \"block\", so this failure counts as a block."
+		}
+		c.system("informational", map[string]any{"content": event + ": " + failed + then, "level": "warning", "tag": "hook_callback_failed"})
+		if block {
+			w.Header().Set(hookCallbackFailureHeader, failed)
+			http.Error(w, failed, http.StatusBadGateway)
+			return
+		}
+		out = map[string]any{}
+	}
+	if tu, _ := input["tool_use_id"].(string); tu != "" && event == "PreToolUse" {
+		if hso, ok := out["hookSpecificOutput"].(map[string]any); ok && hso["permissionDecision"] == "ask" {
+			if d, ok := hso["permissionDisplay"].(map[string]any); ok {
+				c.mu.Lock()
+				c.hooks.display[tu] = d
+				c.mu.Unlock()
+			}
+		}
+	}
+	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(out)
+}
+
+// hookCallbackFailureHeader is internal/hooks' CallbackFailureHeader
+// (the client does not link the daemon's packages): the daemon's http
+// hook reads the error response as a failed callback.
+const hookCallbackFailureHeader = "X-Sxh-Hook-Callback-Failure"
+
+// hookFailureIgnored lists the events where onFailure "block" does
+// nothing (Claude Code: "Ignored on Stop, SubagentStop, TaskCompleted
+// and TeammateIdle").
+func hookFailureIgnored(event string) bool {
+	switch event {
+	case "Stop", "SubagentStop", "TaskCompleted", "TeammateIdle":
+		return true
+	}
+	return false
+}
+
+// validHookAnswer checks the host's hook_callback answer as Claude
+// Code's schema does where a wrong value would change the outcome: an
+// async answer, or a sync one whose continue is a boolean, decision
+// approve or block, and hookSpecificOutput.permissionDecision allow,
+// deny, ask or defer.
+func validHookAnswer(m map[string]any) bool {
+	if m["async"] == true {
+		return true
+	}
+	if v, ok := m["continue"]; ok {
+		if _, b := v.(bool); !b {
+			return false
+		}
+	}
+	if v, ok := m["decision"]; ok && v != "approve" && v != "block" {
+		return false
+	}
+	if v, ok := m["hookSpecificOutput"]; ok {
+		hso, ok := v.(map[string]any)
+		if !ok {
+			return false
+		}
+		if d, ok := hso["permissionDecision"]; ok {
+			switch d {
+			case "allow", "deny", "ask", "defer":
+			default:
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// hostWorded is the permissionDisplay a host hook gave a tool call's
+// ask, taken once.
+func (c *sdkCtl) hostWorded(toolUseID string) map[string]any {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.hooks == nil || toolUseID == "" {
+		return nil
+	}
+	d := c.hooks.display[toolUseID]
+	delete(c.hooks.display, toolUseID)
+	return d
 }
 
 // ---- SDK MCP servers ----

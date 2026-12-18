@@ -365,7 +365,10 @@ func failBlocks(h Hook) bool {
 // onFailure is \"block\"", then the stderr. An mcp_tool hook's says
 // that its server gave no usable answer, and names the failure's class
 // in place of the server's words (class: raw.mcpFailure).
-func failureBlockText(h Hook, timedOut bool, detail, class string) string {
+func failureBlockText(h Hook, label string, timedOut bool, detail, class string) string {
+	if label == "" {
+		label = h.Label()
+	}
 	what := "failed"
 	if timedOut {
 		what = "timed out"
@@ -380,7 +383,7 @@ func failureBlockText(h Hook, timedOut bool, detail, class string) string {
 		}
 		return msg
 	}
-	msg := "[" + h.Label() + "]: " + what + "; blocking because onFailure is \"block\""
+	msg := "[" + label + "]: " + what + "; blocking because onFailure is \"block\""
 	if d := strings.TrimSpace(detail); d != "" {
 		msg += "\n" + d
 	}
@@ -400,7 +403,7 @@ func (r *Runner) outcome(h Hook, p Payload, rw raw) Outcome {
 			if h.TypeOf() == config.HookMCPTool {
 				detail = rw.failure
 			}
-			out.Message = failureBlockText(h, rw.timedOut, detail, rw.mcpFailure)
+			out.Message = failureBlockText(h, rw.label, rw.timedOut, detail, rw.mcpFailure)
 		}
 		return out
 	}
@@ -439,7 +442,7 @@ func (r *Runner) outcome(h Hook, p Payload, rw raw) Outcome {
 			out.Invalid = true
 			if failBlocks(h) {
 				out.Blocked, out.Failed = true, true
-				out.Message = failureBlockText(h, false, out.Message, mcpFailInvalid)
+				out.Message = failureBlockText(h, "", false, out.Message, mcpFailInvalid)
 			}
 			return out
 		}
@@ -462,7 +465,7 @@ func (r *Runner) outcome(h Hook, p Payload, rw raw) Outcome {
 		}
 		if failBlocks(h) {
 			out.Blocked, out.Failed = true, true
-			out.Message = failureBlockText(h, false, out.Stderr, rw.mcpFailure)
+			out.Message = failureBlockText(h, "", false, out.Stderr, rw.mcpFailure)
 		}
 	}
 	return out
