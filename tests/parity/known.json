@@ -583,22 +583,6 @@
   "location": "internal/mcp"
  },
  {
-  "id": "a-sdk-init-lists",
-  "field": "^stdout\\[control_response/init#\\d+\\]\\.response\\.response\\.(commands|agents|models)(\\(len\\)|\\[[^\\]]+\\]\\.[A-Za-z]+.*)$",
-  "class": "a",
-  "title": "initialize: commands, agents and models differ in their texts and flags",
-  "note": "Same names and order as Claude Code (the init's slash_commands order). Since sdk2 (2026-12-18) hostLineRunsOwn (compact, auto-mode-setup, autocompact) and the models' supportsFastMode, supportsAutoMode and supportsThinkingOff follow Claude Code 2.1.351. Left: sxh's own descriptions and argument hints of built-in commands (product names; /init writes AGENTS.md, owner decision), the Explore and Plan agents' description and model, and the prices (b-print-unpriced-cost: no price for the stub's models).",
-  "location": "cmd/sxh/headless_sdk_init.go (ccCommands, ccAgents, ccModelOptions)"
- },
- {
-  "id": "a-sdk-permission-request",
-  "field": "^stdout\\[control_request/can_use_tool#\\d+\\]\\.request\\.permission_suggestions.*$",
-  "class": "a",
-  "title": "can_use_tool: the permission suggestions differ in a folder nobody trusted",
-  "note": "Since sdk2 (2026-12-18) blocked_path (the file a simple Bash write command names) and server_policy_ask_only (a tool of the host's SDK server that only the default prompt asked for) follow Claude Code 2.1.351. Left: permission_suggestions. sxh offers its grant options in Claude Code's form, and a local rule only where the folder's local settings load with their allow entries: sxh's print mode reads an undecided folder's project and local files without their permissions.allow entries (internal/settings AllowUntrusted), so the stub's workspace gets addDirectories and setMode where Claude Code offers addRules to localSettings (Bash: the command; an MCP tool: its name).",
-  "location": "internal/application/settings.go (NoLocalRules), internal/settings/store.go (AllowUntrusted), cmd/sxh/headless_sdk_init.go (ccSuggestions)"
- },
- {
   "id": "b-sdk-interrupt-attribution",
   "class": "b",
   "run": "^sdk/(interrupt|sendnow)\\.sdk$",
@@ -618,15 +602,6 @@
   "location": "internal/history/context_count.go, cmd/sxh/headless_sdk.go"
  },
  {
-  "id": "a-sdk-context-breakdown",
-  "class": "a",
-  "run": "^sdk/context\\.sdk$",
-  "field": "^stdout\\[control_response/cu#\\d+\\]\\.response\\.response\\.(messageBreakdown|slashCommands)$",
-  "title": "get_context_usage: no messageBreakdown and slashCommands",
-  "note": "Claude Code's answer also splits the messages by kind (tool calls, results, attachments by type: prompt_snapshot, skill_listing, …) and counts the slash commands' listing. sxh's session.context has neither breakdown; not built.",
-  "location": "internal/history (session.context), cmd/sxh/headless_sdk.go"
- },
- {
   "id": "c-sdk-settings-theme",
   "class": "c",
   "run": "^sdk/context\\.sdk$",
@@ -643,14 +618,5 @@
   "title": "hook_callback input: sxh's turn id",
   "note": "A hook's input carries turn_id (sxh's turn, an sxh extra: internal/hooks Payload) and prompt_id is that turn's id where Claude Code's is a uuid of the prompt (names and places, differences-from-cc.md §3).",
   "location": "internal/hooks (Payload), internal/extensions/module/hooks_runner.go"
- },
- {
-  "id": "a-sdk-mid-turn-fold",
-  "class": "a",
-  "run": "^sdk/requeue\\.sdk$",
-  "field": "^(count\\[fold1\\]|body\\.messages\\[\\d+\\]\\.content(\\(len\\)|\\[\\d+\\]\\..*)?|stdout\\[result/success#\\d+\\]\\.user_message_uuids)$",
-  "title": "A message sent while a tool runs is not folded into the running turn",
-  "note": "Claude Code 2.1.351 folds a user message that arrives during a turn into it after the next tool result (\"The user sent a new message while you were working:\", lifecycle started, status requesting both uuids, one result naming both) and, with requeue_if_interrupted_within_ms, an interrupt puts it back (put_back, interrupt_requeue_taken_v1). sxh -p runs each user message as its own turn: the message waits, so there is nothing to put back and interrupt_requeue_taken_v1 is not listed. Building it needs the daemon's mid-turn delivery (turn.submit queue, turn.queued_delivered) driven from sxh -p and a put-back that removes the delivered item.",
-  "location": "cmd/sxh/headless.go (runSDK), cmd/sxh/headless_sdk.go"
  }
 ]

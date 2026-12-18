@@ -898,8 +898,37 @@ func (c *sdkCtl) getUsage(ctx context.Context, id string) {
 	})
 }
 
+// sdkContext is session.context with the conversation's split and the
+// commands' listing (feature context_messages).
+type sdkContext struct {
+	usageview.Context
+	MessageBreakdown *struct {
+		ToolCall        int64 `json:"tool_call_tokens"`
+		ToolResult      int64 `json:"tool_result_tokens"`
+		Attachment      int64 `json:"attachment_tokens"`
+		Assistant       int64 `json:"assistant_message_tokens"`
+		User            int64 `json:"user_message_tokens"`
+		Redirected      int64 `json:"redirected_context_tokens"`
+		Unattributed    int64 `json:"unattributed_tokens"`
+		ToolCallsByType []struct {
+			Name   string `json:"name"`
+			Call   int64  `json:"call_tokens"`
+			Result int64  `json:"result_tokens"`
+		} `json:"tool_calls_by_type"`
+		AttachmentsByType []struct {
+			Name   string `json:"name"`
+			Tokens int64  `json:"tokens"`
+		} `json:"attachments_by_type"`
+	} `json:"message_breakdown"`
+	SlashCommands *struct {
+		Total    int   `json:"total_commands"`
+		Included int   `json:"included_commands"`
+		Tokens   int64 `json:"tokens"`
+	} `json:"slash_commands"`
+}
+
 func (c *sdkCtl) getContextUsage(ctx context.Context, id string) {
-	var res usageview.Context
+	var res sdkContext
 	// Counted as Claude Code counts /context (count_tokens per part,
 	// feature context_count_tokens), else estimated.
 	if err := c.link.Call(ctx, "session.context", map[string]any{"session_id": c.sid, "count": true}, &res); err != nil {
@@ -908,13 +937,39 @@ func (c *sdkCtl) getContextUsage(ctx context.Context, id string) {
 			return
 		}
 	}
-	out := ccContextUsage(res)
+	out := ccContextUsage(res.Context)
+	ccContextLists(out, res)
 	c.mu.Lock()
 	if c.lastUsage != nil {
 		out["apiUsage"] = c.lastUsage
 	}
 	c.mu.Unlock()
 	c.success(id, out)
+}
+
+// ccContextLists adds get_context_usage's slashCommands and
+// messageBreakdown (Claude Code 2.1.351, captures sdkctl sdk2-ctx):
+// the commands the model can run and the conversation split by kind.
+func ccContextLists(out map[string]any, res sdkContext) {
+	if sc := res.SlashCommands; sc != nil {
+		out["slashCommands"] = map[string]any{"totalCommands": sc.Total, "includedCommands": sc.Included, "tokens": sc.Tokens}
+	}
+	mb := res.MessageBreakdown
+	if mb == nil {
+		return
+	}
+	calls := []any{}
+	for _, t := range mb.ToolCallsByType {
+		calls = append(calls, map[string]any{"name": t.Name, "callTokens": t.Call, "resultTokens": t.Result})
+	}
+	atts := []any{}
+	for _, a := range mb.AttachmentsByType {
+		atts = append(atts, map[string]any{"name": a.Name, "tokens": a.Tokens})
+	}
+	out["messageBreakdown"] = map[string]any{"toolCallTokens": mb.ToolCall, "toolResultTokens": mb.ToolResult,
+		"attachmentTokens": mb.Attachment, "assistantMessageTokens": mb.Assistant, "userMessageTokens": mb.User,
+		"redirectedContextTokens": mb.Redirected, "unattributedTokens": mb.Unattributed,
+		"toolCallsByType": calls, "attachmentsByType": atts}
 }
 
 // ccCategory is a /context category's id and Claude Code 2.1.351
