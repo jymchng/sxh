@@ -3,6 +3,12 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-18 — Questions: 2.1.352, signed-in runs
+
+**Owner (asked):** 2.1.352 parity → "After 2.1.351 is closed"; signed-in runs → "Yes, up to 20 more".
+
+**Answer:** Two agents start now to close 2.1.351. (1) close351: narrow the two too-broad comparison categories so hidden differences show and fix them, /design-sync re-copied from 2.1.351, `/mcp` "Clear authentication" revoking the token, and the remaining sxh-bug differences (stream-json message details, /model in the conversation, the help agent's prompt). (2) signedin: at most 20 more runs of your signed-in Claude Code (harmless prompts, empty scratch folder, account details scrubbed before commit) to observe what only shows signed in (the refused-tool marker, auto mode's subagent card, managed-hook wording, the changelog items marked unknown), then match sxh where it applies. The SDK leftovers agent continues. 2.1.352 starts when these land.
+
 ## 2026-12-18 — v0.1.106 released: the hub follow-up
 
 **Answer (status, no question):** v0.1.106 is released (ci 50328440349, first attempt; 10 assets). As Claude Code 2.1.351: a turn whose worker or daemon died is respawned after 10 s with Claude Code's resume prompt (row `exit -1; respawning`; at most 20 starts, 3 fast crashes give up); a daemon stop reads `stopped`; every hub dispatch, and the session the hub opens from, is a background session, so the end-of-turn verdict applies to all; Ctrl+X also ends a session's background subagents, shells, monitors and wake-ups; sandbox prompts read `allow network: <host>`. The agent emptied the shared Go build cache during cleanup (slower builds only). Running: the SDK protocol's remaining parts.
