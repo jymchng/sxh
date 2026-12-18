@@ -3,6 +3,17 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-18 — Status for 100% parity
+
+**Owner:** "What is the status for 100% parity?"
+
+**Answer:** Not at 100% yet; what is left is listed and has owners.
+- Side-by-side comparison against 2.1.351: sxh-bug differences went 1,139 → 60 on the last full run (5,304 differences, all classified); the screens fixes merged since remove the 41 screen ones, leaving about 19: stream-json message and result details (15), `/model` recorded in the conversation (3), the help agent's prompt (1). To confirm with a full re-run after v0.1.103.
+- Hidden by two too-broad "deliberate" categories: older Bash tool text and some prompt sections; to be narrowed so they show.
+- Not built: Claude Code's SDK control protocol for `-p` (you chose to build it; starts after the races merge).
+- 2.1.347–2.1.351 changelog rows: all but two settled. Open: D347-44 (`/design-sync` skill is still the 2.1.337 copy) and the revocation half of D347-15 (`/mcp` "Clear authentication"). 6 rows cannot be checked offline.
+- Deliberate differences you decided (logo, the word "sxh", no identity headers, SubagentHandback on, no prices, AGENTS.md, …) stay and are not counted as gaps.
+
 ## 2026-12-18 — Have we cut a release?
 
 **Owner:** "Have we cut a release?"
