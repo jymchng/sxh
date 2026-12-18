@@ -306,6 +306,7 @@ func (m *AgentsModule) Init(s *Services) error {
 
 	hooks := &agent.Hooks{
 		Notices:        []agent.Notice{{Kind: NoticeAgentTypes, Order: agent.NoticeOrderAgents, Build: m.typesNotice}},
+		NoticeGates:    []agent.NoticeGate{m.subagentNotices},
 		ToolFilters:    []agent.ToolFilter{m.filterTools, m.teamToolDefs},
 		ItemMappers:    map[conversation.ItemType]agent.ItemMapper{conversation.InboundMessage: mapInboundMessage},
 		AfterToolCall:  []func(context.Context, *agent.ToolCallInfo, *tools.Result){neutralizeToolOutput},
@@ -885,6 +886,34 @@ type toolFilter struct {
 	subagent bool
 }
 
+// subagentNotices is the first system message of a subagent (a
+// teammate's too) as Claude Code 2.1.351 writes it (parity harness:
+// agent.stream-json, agentbg.tui, teams.stream-json, teams.tui): the
+// deferred tools come first, before the environment, and there is no
+// agent types listing (the Agent tool's own text lists them).
+func (m *AgentsModule) subagentNotices(ctx context.Context, info agent.TurnInfo, afterCompaction bool) func(string, int) (int, bool) {
+	if afterCompaction {
+		return nil
+	}
+	sess, err := m.s.SessionGet(ctx, info.SessionID)
+	if err != nil || sess.Kind != session.KindSubagent {
+		return nil
+	}
+	return func(kind string, order int) (int, bool) {
+		switch kind {
+		case NoticeAgentTypes:
+			return order, false
+		case noticeDeferredTools:
+			return agent.NoticeOrderEnvironment - 1, true
+		}
+		return order, true
+	}
+}
+
+// noticeDeferredTools is the extensions module's notice kind of the
+// deferred tools listing.
+const noticeDeferredTools = "deferred_tools"
+
 // SubagentWithheldTools are the tools Claude Code never gives a
 // subagent (its subagent documentation, 2.1.333: "AskUserQuestion,
 // EndConversation, EnterPlanMode, ExitPlanMode (unless plan mode),
@@ -896,6 +925,10 @@ var SubagentWithheldTools = []string{
 	builtin.ToolAskUserQuestion, "EndConversation", builtin.ToolEnterPlanMode, "propose_skills",
 	"ScheduleWakeup", "WaitForMcpServers", "Workflow", builtin.ListAgentsToolName,
 }
+
+// subagentCronTools are the scheduled-task tools a subagent that is not
+// a teammate goes without.
+var subagentCronTools = []string{"CronCreate", "CronDelete", "CronList"}
 
 // validateToolList checks session.configure tools / disallowed_tools.
 func (m *AgentsModule) validateToolList(_ context.Context, c ConfigCheck) error {
@@ -989,6 +1022,14 @@ func (m *AgentsModule) toolFilterOf(ctx context.Context, sessionID string) toolF
 		}
 		for _, n := range SubagentWithheldTools {
 			f.deny[n] = true
+		}
+		if sess.Config[ConfigTeammate] == "" {
+			// Claude Code 2.1.351's subagents have no scheduled tasks;
+			// its teammates do (parity harness agent.stream-json,
+			// agentbg.tui, teams.stream-json against teams.tui).
+			for _, n := range subagentCronTools {
+				f.deny[n] = true
+			}
 		}
 		f.subagent = true
 	}
