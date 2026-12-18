@@ -18,6 +18,8 @@ are scrubbed (`/home/sxh-user1`, `host-xxxxx`).
 | `cc-07-loop-goal-monitor.ansi` | `/loop` (✢, Working), `/goal`, a Monitor running after the turn |
 | `cc-08-retry.ansi` | 529 then a reply (retry): Working with the prompt, then Needs input again |
 | `jobs/*.json` | the job state files (`state.json`) of the probed jobs |
+| `sxh-before-0N-*.txt/.ansi` | sxh at 7d268db4, the same three steps as tests/tui TestHubGroupsByTheJobStateLikeClaudeCode (fake provider, pty, 80x24): a turn that goes on, under Completed with its last answer; after the reply, Completed; a trailing question, under Completed |
+| `sxh-after-0N-*.txt/.ansi` | sxh on worktree-agent-hubstate, the same steps: Working `waiting on the deploy`; Completed `Shipped-it-marker.`; Needs input with the question |
 
 ## Claude Code's rule
 
