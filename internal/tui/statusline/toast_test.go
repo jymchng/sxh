@@ -3,6 +3,7 @@ package statusline
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/charmbracelet/x/ansi"
 )
@@ -118,5 +119,40 @@ func TestFooterRowsWrapLongToast(t *testing.T) {
 		if strings.Contains(r, "\x1b]") || strings.Contains(r, "\x1b[2J") {
 			t.Fatalf("escape leaked: %q", r)
 		}
+	}
+}
+
+// Claude Code's low-priority notices ("1 teammate started") wait for the
+// notice on the row and then show for their own time; a key-replaced
+// notice keeps its place in the queue.
+func TestToastsShowQueuedWaitsForTheRow(t *testing.T) {
+	t0 := time.Unix(1000, 0)
+	var ts Toasts
+	ts.ShowQueued("alone", t0, 5*time.Second)
+	if got := ts.Current(t0); got != "alone" {
+		t.Fatalf("empty row: %q", got)
+	}
+	ts.Show("◐ medium · /effort", t0, 10*time.Second)
+	ts.ShowQueued("1 teammate started", t0.Add(2*time.Second), 5*time.Second)
+	if got := ts.Current(t0.Add(3 * time.Second)); got != "◐ medium · /effort" {
+		t.Fatalf("while the effort notice shows: %q", got)
+	}
+	if !ts.ReplaceQueued("1 teammate started", "2 teammates started", t0.Add(4*time.Second)) {
+		t.Fatal("waiting notice not replaced")
+	}
+	if d := ts.DeadlineAt(t0.Add(10 * time.Second)); !d.Equal(t0.Add(15 * time.Second)) {
+		t.Fatalf("deadline %v", d.Sub(t0))
+	}
+	if got := ts.Current(t0.Add(12 * time.Second)); got != "2 teammates started" {
+		t.Fatalf("after the effort notice: %q", got)
+	}
+	if got := ts.Current(t0.Add(15 * time.Second)); got != "" {
+		t.Fatalf("after its 5 s: %q", got)
+	}
+	ts.Show("x", t0, 10*time.Second)
+	ts.ShowQueued("y", t0, time.Second)
+	ts.Clear()
+	if got := ts.Current(t0.Add(20 * time.Second)); got != "" {
+		t.Fatalf("cleared: %q", got)
 	}
 }

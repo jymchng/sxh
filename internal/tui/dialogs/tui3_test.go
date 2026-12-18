@@ -1335,7 +1335,7 @@ func TestTrustDialogAddsAsClaudeCode(t *testing.T) {
 		t.Fatalf("all (trust-adds-wa):\n%s", got)
 	}
 	hooks := TrustInfo{Path: "/w/p", Required: true, Disclosures: &TrustDisclosures{
-		AllowRules: TrustGrants{Count: 1, Items: []string{"Bash(ls:*)"}, Sources: []string{".claude/settings.json"}},
+		AllowRules:  TrustGrants{Count: 1, Items: []string{"Bash(ls:*)"}, Sources: []string{".claude/settings.json"}},
 		HookSources: []string{".claude/settings.json"}, SettingsFiles: []string{".claude/settings.json"}, Adds: []string{"skills"}}}
 	got = plain(NewTrust(hooks, "/home/dev").View(e, 120, 40))
 	if !strings.Contains(got, " These will apply without asking. Only proceed if you trust this configuration.\n ⚠ This folder configures hooks that can run commands without asking, declared in .claude/settings.json\n ⚠ This folder adds skills or plugins\n\n Trusting this folder loads .claude/settings.json (runs commands).\n") {

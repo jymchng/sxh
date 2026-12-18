@@ -1,21 +1,21 @@
 \e[38;5;252;48;5;235m❯ run the checks, then clean up                                                                                         \e[m
 
 \e[38;5;114m●\e[m \e[1mBash\e[m(make test)
-  \e[38;5;248m⎿\e[m  python3 calc.py
+  \e[38;5;248m⎿\e[m  python3 calc.py
      5 4 16 3.0
 
 \e[38;5;211m●\e[m \e[1mBash\e[m(make fail)
-  \e[38;5;248m⎿\e[m  \e[38;5;211mError: Exit code 2\e[m
+  \e[38;5;248m⎿\e[m  \e[38;5;211mError: Exit code 2\e[m
      \e[38;5;211mabout to fail\e[m
      \e[38;5;211mmake: *** [Makefile:8: fail] Error 3\e[m
 
 \e[38;5;211m●\e[m \e[1mBash\e[m(rm scratch.txt)
-  \e[38;5;248m⎿\e[m  \e[38;5;248mNot run · rejected\e[m
+  \e[38;5;248m⎿\e[m  \e[38;5;248mNot run · rejected\e[m
 
 \e[38;5;248m●\e[m \e[1mGitCommit\e[m(add mod())
 
 \e[38;5;248m●\e[m \e[1mBash\e[m(make slow)
-  \e[38;5;248m⎿\e[m  \e[38;5;248mRunning… (12s)\e[m
+  \e[38;5;248m⎿\e[m  \e[38;5;248mRunning… (12s)\e[m
      for i in 1 2 3 4 5 6 7 8; do echo tick $i; sleep 1; done
      tick 1
      tick 2
@@ -23,7 +23,7 @@
      tick 4
 
 \e[38;5;248m●\e[m \e[1mRead\e[m(calc.py)
-  \e[38;5;248m⎿\e[m  \e[38;5;248mWaiting…\e[m
+  \e[38;5;248m⎿\e[m  \e[38;5;248mWaiting…\e[m
 
 
 

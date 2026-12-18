@@ -134,7 +134,7 @@ func TestVimVisualHighlightAndLabel(t *testing.T) {
 	m := vimModel(t, "abcdef")
 	vim(m, "0vl")
 	lines, _, _ := m.View(40, 3)
-	if !strings.Contains(lines[0], "ab") || ansi.Strip(lines[0]) != "❯ abcdef" {
+	if !strings.Contains(lines[0], "ab") || ansi.Strip(lines[0]) != "❯\u00a0abcdef" {
 		t.Fatalf("visual line %q", ansi.Strip(lines[0]))
 	}
 	marks := m.marks()

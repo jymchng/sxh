@@ -33,13 +33,13 @@ func TestPromptMentionRows(t *testing.T) {
 	}
 	want := []string{
 		"❯ look @README.md",
-		"  ⎿  Read README.md (5 lines)",
-		"  ⎿  Read pic.png (73 bytes)",
-		"  ⎿  Listed directory src/sub/",
-		"  ⎿  Referenced huge.txt (not read: too large, 394.5KB)",
-		"  ⎿  Read ../outside.txt (1 line)",
-		"  ⎿  Read MCP resource todo from docs",
-		"  ⎿  Did not read MCP resource todo from docs (blocked by permission settings)",
+		"  ⎿ \u00a0Read README.md (5 lines)",
+		"  ⎿ \u00a0Read pic.png (73 bytes)",
+		"  ⎿ \u00a0Listed directory src/sub/",
+		"  ⎿ \u00a0Referenced huge.txt (not read: too large, 394.5KB)",
+		"  ⎿ \u00a0Read ../outside.txt (1 line)",
+		"  ⎿ \u00a0Read MCP resource todo from docs",
+		"  ⎿ \u00a0Did not read MCP resource todo from docs (blocked by permission settings)",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -66,8 +66,8 @@ func TestPromptIDESelectionRow(t *testing.T) {
 	}
 	want := []string{
 		"❯ explain",
-		"  ⎿  ⧉ Selected 2 lines from a.txt in Visual Studio Code",
-		"  ⎿  ⧉ Selected 1 line from b.go in IDE",
+		"  ⎿ \u00a0⧉ Selected 2 lines from a.txt in Visual Studio Code",
+		"  ⎿ \u00a0⧉ Selected 1 line from b.go in IDE",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -93,9 +93,9 @@ func TestPromptImageRows(t *testing.T) {
 	}
 	want := []string{
 		"❯ [Image #2] two [Image #3] end",
-		"  ⎿  [Image #2]",
-		"  ⎿  [Image #3]",
-		"  ⎿  Read a.txt (1 line)",
+		"  ⎿ \u00a0[Image #2]",
+		"  ⎿ \u00a0[Image #3]",
+		"  ⎿ \u00a0Read a.txt (1 line)",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

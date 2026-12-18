@@ -30,8 +30,9 @@ import (
 )
 
 // Header is the welcome header, the first block of the transcript (design
-// M1): the logo in the accent colour, then "sxh v<Version> · sxh-daemon
-// v<DaemonVersion>", "<Model> · <Provider>" and "<Cwd>". Cwd is already
+// M1): the logo in the accent colour, then "sxh v<Version>" (with
+// " · sxh-daemon v<DaemonVersion>" when the daemon's version is not the
+// client's), "<Model> · <Provider>" and "<Cwd>". Cwd is already
 // home-relative; it is elided to fit. Lines whose values are all empty are
 // omitted. A zero Header renders no header block.
 //

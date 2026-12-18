@@ -78,7 +78,7 @@ func TestBashEditDiffRows(t *testing.T) {
 	}
 	// The detailed view names the files by their full paths.
 	o.Detailed = true
-	if scr = screenText(m, f.s, 100, 40, o); !strings.Contains(scr, "⎿  Updated /home/dev/src/calc/tracked.txt +1 -1") {
+	if scr = screenText(m, f.s, 100, 40, o); !strings.Contains(scr, "⎿ \u00a0Updated /home/dev/src/calc/tracked.txt +1 -1") {
 		t.Fatalf("detailed view:\n%s", scr)
 	}
 }
@@ -126,13 +126,13 @@ func TestBashEditDiffMoreFilesAndGitStep(t *testing.T) {
 	scr := trimRows(screenText(m, f.s, 100, 90, o))
 	for _, want := range []string{
 		// No `(No output)` above the files; 40 lines of a file, then the rest behind ctrl+o.
-		"● Bash(for i in 1 2; do seq 1 45 > many$i.txt; done)\n  ⎿  Created many1.txt +45\n       1 +1\n",
-		"      40 +40\n     … +5 lines (ctrl+o to expand)\n  ⎿  … +5 files changed\n     many6.txt\n     many7.txt (deleted)\n     many8.txt\n     +2 more\n  ⎿  (files that changed while this command ran,",
+		"● Bash(for i in 1 2; do seq 1 45 > many$i.txt; done)\n  ⎿ \u00a0Created many1.txt +45\n       1 +1\n",
+		"      40 +40\n     … +5 lines (ctrl+o to expand)\n  ⎿ \u00a0… +5 files changed\n     many6.txt\n     many7.txt (deleted)\n     many8.txt\n     +2 more\n  ⎿ \u00a0(files that changed while this command ran,",
 		// A git step: the header alone, the note, and no second explanation.
-		"  ⎿  ok\n  ⎿  Updated tracked.txt +1\n  ⎿  (a git step in this command can move the working tree, so these may be its changes, not\n     edits)\n\n",
-		"● Bash(git stash)\n  ⎿  (file diff skipped for this git command)\n",
-		"  ⎿  (file diff unavailable for this command; 2 files changed)\n",
-		"  ⎿  1 file changed (binary, mode only, too large, or hidden by a Read rule)\n",
+		"  ⎿ \u00a0ok\n  ⎿ \u00a0Updated tracked.txt +1\n  ⎿ \u00a0(a git step in this command can move the working tree, so these may be its changes, not\n     edits)\n\n",
+		"● Bash(git stash)\n  ⎿ \u00a0(file diff skipped for this git command)\n",
+		"  ⎿ \u00a0(file diff unavailable for this command; 2 files changed)\n",
+		"  ⎿ \u00a01 file changed (binary, mode only, too large, or hidden by a Read rule)\n",
 	} {
 		if !strings.Contains(scr, want) {
 			t.Fatalf("missing %q in:\n%s", want, scr)
@@ -145,8 +145,8 @@ func TestBashEditDiffMoreFilesAndGitStep(t *testing.T) {
 	// explanation under each view.
 	o.Detailed = true
 	scr = trimRows(screenText(m, f.s, 100, 200, o))
-	for _, want := range []string{"      45 +45\n  ⎿  … +5 files changed\n", "/home/dev/src/calc/many10.txt\n  ⎿  (files that changed",
-		"  ⎿  Updated /home/dev/src/calc/tracked.txt +1\n      2  line two\n      3  line three\n      4  line four\n      5 +more\n  ⎿  (a git step"} {
+	for _, want := range []string{"      45 +45\n  ⎿ \u00a0… +5 files changed\n", "/home/dev/src/calc/many10.txt\n  ⎿ \u00a0(files that changed",
+		"  ⎿ \u00a0Updated /home/dev/src/calc/tracked.txt +1\n      2  line two\n      3  line three\n      4  line four\n      5 +more\n  ⎿ \u00a0(a git step"} {
 		if !strings.Contains(scr, want) {
 			t.Fatalf("detailed: missing %q in:\n%s", want, scr)
 		}
@@ -194,11 +194,11 @@ func TestBashEditDiffDaemonSharedSkipped(t *testing.T) {
 	o := opts()
 	o.Now = f.at
 	scr := trimRows(screenText(m, f.s, 100, 60, o))
-	const note = "  ⎿  (another command ran in this repository at the same time; a change made by either may\n     show under either result)\n"
+	const note = "  ⎿ \u00a0(another command ran in this repository at the same time; a change made by either may\n     show under either result)\n"
 	for _, want := range []string{
-		"● Bash(git checkout .)\n  ⎿  Updated 1 path from the index\n  ⎿  (file diff skipped for this git command)\n",
+		"● Bash(git checkout .)\n  ⎿ \u00a0Updated 1 path from the index\n  ⎿ \u00a0(file diff skipped for this git command)\n",
 		"● Bash(sleep 1)\n" + note,
-		"● Bash(echo new > b.txt)\n  ⎿  Created b.txt +1\n      1 +new\n" + note,
+		"● Bash(echo new > b.txt)\n  ⎿ \u00a0Created b.txt +1\n      1 +new\n" + note,
 	} {
 		if !strings.Contains(scr, want) {
 			t.Fatalf("missing %q in:\n%s", want, scr)

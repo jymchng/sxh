@@ -244,7 +244,10 @@ var (
 		{regexp.MustCompile(`\bv?\d+\.\d+\.\d+\b`), "<version>"},
 		// Spinner verbs are picked at random, clocks and session names
 		// change.
-		{regexp.MustCompile(`([✻✽✶✳✢·*]) [A-Z][a-z]+(in'|ing|ed)?( for \d+[smh]( \d+s)?)?`), "$1 <verb>$3"},
+		// The verbs may hold accented letters ("Sautéed"); the turn's
+		// time after them ("for 1s · done") is a timer too.
+		{regexp.MustCompile(`([✻✽✶✳✢·*]) [A-Z]\p{Ll}+(in'|ing|ed)?( for \d+[smh]( \d+s)?)?`), "$1 <verb>$3"},
+		{regexp.MustCompile(`(<verb> for )\d+[smh]( \d+s)?`), "${1}<elapsed>"},
 		{regexp.MustCompile(`\b\d{1,2}:\d{2}( ?[AP]M)?\b`), "<clock>"},
 		{regexp.MustCompile(`\bws-\d{4}-\d{4}\b`), "<session-name>"},
 	}

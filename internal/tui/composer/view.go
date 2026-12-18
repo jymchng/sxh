@@ -20,6 +20,9 @@ type vrow struct {
 
 // prefixWidth is the width of the "❯ " gutter; continuation rows are
 // indented by the same amount.
+// promptGap is the no-break space between the prompt glyph and the draft.
+const promptGap = "\u00a0"
+
 func (m *Model) prefixWidth() int { return term.Width(m.glyphs().Prompt) + 1 }
 
 // gutter returns the prompt gutter width and the text width at w; below
@@ -193,7 +196,14 @@ func (m *Model) View(w, maxH int) (lines []string, cursorX, cursorY int) {
 				// cc-2.1.341/slash-a-l/prompt-glyph.txt).
 				tok = theme.Text
 			}
-			prompt = th.Render(tok, m.glyphs().Prompt) + " "
+			// Claude Code 2.1.351 writes a no-break space after the
+			// glyph (live, captures/cc-2.1.351: "❯\u00a0" at every
+			// prompt row, typed text or placeholder).
+			gap := promptGap
+			if m.glyphs().ASCII {
+				gap = " "
+			}
+			prompt = th.Render(tok, m.glyphs().Prompt) + gap
 		}
 		indent = strings.Repeat(" ", pw)
 	}

@@ -1346,6 +1346,12 @@ func (m *Model) warnUnknownModel(l modelList, provider, model string) {
 	if info, ok := l.claudeAliasModel(model); ok && (info.Provider == provider || provider == "") {
 		return // one of Claude Code's aliases on a provider that serves them
 	}
+	if _, known := ccprompt.LookupClaudeModel(model); known && l.anthropicProvider(provider) {
+		// One of Claude Code's own models, which it knows without the
+		// provider's list (2.1.351, harness model/id-tui: no warning for
+		// --model claude-sonnet-4-6).
+		return
+	}
 	listed := false
 	for _, mi := range l.Models {
 		if mi.Provider != provider && provider != "" {

@@ -3,14 +3,14 @@
       9      if b == 0:
 
 ● Update(README.md)
-  ⎿  Added 1 line, removed 1 line
+  ⎿  Added 1 line, removed 1 line
       1 -# toybox
       1 +# toybox demo
       2
       3  A tiny sandbox project.
 
 ● Write(scratch.txt)
-  ⎿  Wrote 3 lines to scratch.txt
+  ⎿  Wrote 3 lines to scratch.txt
       1 Placeholder line one.
       2 Placeholder line two.
       3 Placeholder line three.

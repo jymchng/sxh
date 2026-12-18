@@ -3,7 +3,7 @@
 \e[38;5;248m∴\e[m \e[2mUse seq to print them; the output is long.\e[m
 
 \e[38;5;114m●\e[m \e[1mBash\e[m(seq 1 12)
-  \e[38;5;248m⎿\e[m  1
+  \e[38;5;248m⎿\e[m  1
      2
      3
      4

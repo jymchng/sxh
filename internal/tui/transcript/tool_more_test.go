@@ -41,13 +41,13 @@ func TestOtherToolLines(t *testing.T) {
 	o.Clock = anim.Clock24()
 	scr := screenText(m, f.s, 100, 40, o)
 	for _, want := range []string{
-		"● Skill(review)\n  ⎿  Loaded skill",
-		"● Monitor(build log)\n  ⎿  Monitor started · task mon_1 · timeout 5m",
-		"● Monitor(test log)\n  ⎿  Monitor started · task mon_2 · timeout 10m",
+		"● Skill(review)\n  ⎿ \u00a0Loaded skill",
+		"● Monitor(build log)\n  ⎿ \u00a0Monitor started · task mon_1 · timeout 5m",
+		"● Monitor(test log)\n  ⎿ \u00a0Monitor started · task mon_2 · timeout 10m",
 		// Claude Code 2.1.337's result text (BG-36); the row is as before.
-		"● Monitor(tick watcher)\n  ⎿  Monitor started · task mon_3 · timeout 20s",
-		"● Monitor(ci)\n  ⎿  Monitor started · task mon_4 · timeout 1m 30s",
-		"● EnterPlanMode\n  ⎿  Entered plan mode",
+		"● Monitor(tick watcher)\n  ⎿ \u00a0Monitor started · task mon_3 · timeout 20s",
+		"● Monitor(ci)\n  ⎿ \u00a0Monitor started · task mon_4 · timeout 1m 30s",
+		"● EnterPlanMode\n  ⎿ \u00a0Entered plan mode",
 		// An MCP call folds into the activity group (REND-24, Claude
 		// Code's "Called <server>"); its own row shows expanded.
 		"  Called github",
@@ -65,7 +65,7 @@ func TestOtherToolLines(t *testing.T) {
 	if scr := screenText(m, f.s, 100, 40, o); strings.Contains(scr, "ScheduleWakeup") || strings.Contains(scr, "sch_1") {
 		t.Fatalf("the ScheduleWakeup call is drawn in the detailed view:\n%s", scr)
 	}
-	if scr := screenText(m, f.s, 100, 40, o); !strings.Contains(scr, `● github - create_issue (MCP)(labels: ["bug"], title: "Crash")`+"\n  ⎿  created #12") {
+	if scr := screenText(m, f.s, 100, 40, o); !strings.Contains(scr, `● github - create_issue (MCP)(labels: ["bug"], title: "Crash")`+"\n  ⎿ \u00a0created #12") {
 		t.Fatalf("expanded MCP row:\n%s", scr)
 	}
 	if ToolDisplayName("mcp__github__create_issue") != "github - create_issue (MCP)" {

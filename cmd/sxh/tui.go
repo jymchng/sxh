@@ -401,6 +401,7 @@ func launch(o *options) int {
 	autostart := autostartPref(cfgDir)
 	ectx, ecancel := context.WithCancel(ctx)
 	defer ecancel()
+	progressRows := 0
 	start := daemonlink.AutostartOptions{
 		Socket: socket, DataDir: dataDir, ConfigPath: o.config, ClientID: clientID,
 		Disabled: o.noAutostart || !autostart,
@@ -410,6 +411,7 @@ func launch(o *options) int {
 				return
 			}
 			fmt.Fprintln(os.Stderr, msg)
+			progressRows++
 		},
 		// A daemon older than this sxh restarts in place on its new
 		// binary, keeping its sockets (attached clients carry on).
@@ -425,6 +427,9 @@ func launch(o *options) int {
 		fmt.Fprintln(os.Stderr, "sxh:", err)
 		return exitError
 	}
+	// Started: the "Starting sxh-daemon…" rows go, so the first screen
+	// is Claude Code's (which has no daemon to wait for).
+	eraseProgressRows(os.Stderr, progressRows)
 	lo := daemonlink.Options{Socket: socket, ClientID: clientID}
 	if !start.Disabled {
 		// A daemon that dies under the TUI (a crash, kill -9) is started
@@ -1120,4 +1125,13 @@ func onboardingDone() bool {
 // conversation as before; the disableAgentView setting still wins.
 func defaultToAgentsView(o *options, pv *prefs.Values, tty bool) bool {
 	return o.bare && tty && !o.print && !o.background && !o.hub && pv.Bool(prefs.DefaultToAgents, false)
+}
+
+// eraseProgressRows clears the last n rows written to f, a terminal, and
+// leaves the cursor at the first of them.
+func eraseProgressRows(f *os.File, n int) {
+	if n <= 0 || !isatty.IsTerminal(f.Fd()) {
+		return
+	}
+	fmt.Fprint(f, strings.Repeat("\x1b[1A\r\x1b[2K", n))
 }

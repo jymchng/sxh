@@ -1,12 +1,12 @@
 \e[38;5;252;48;5;235m❯ run the slow job                                                                                                      \e[m
 
   \e[38;5;248mNo result recorded for \e[m\e[1;38;5;248m1\e[m\e[38;5;248m call\e[m
-  \e[38;5;248m⎿\e[m  \e[38;5;248m$ sleep 20 && echo finished\e[m
-  \e[38;5;248m⎿\e[m  \e[38;5;248mInterrupted · What should sxh do instead?\e[m
+  \e[38;5;248m⎿\e[m  \e[38;5;248m$ sleep 20 && echo finished\e[m
+  \e[38;5;248m⎿\e[m  \e[38;5;248mInterrupted · What should sxh do instead?\e[m
 
 \e[38;5;252;48;5;235m❯ try again                                                                                                             \e[m
 
-  \e[38;5;248m⎿\e[m  \e[38;5;211mError: provider error: 429 Too Many Requests\e[m
+  \e[38;5;248m⎿\e[m  \e[38;5;211mError: provider error: 429 Too Many Requests\e[m
      \e[38;5;211mretry after 30s\e[m
 \e[38;5;248m✻ Failed after 12s\e[m
 

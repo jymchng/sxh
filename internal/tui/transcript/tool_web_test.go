@@ -27,9 +27,9 @@ func TestWebToolRows(t *testing.T) {
 		map[string]any{"web": map[string]any{"kind": "search", "search_count": 0, "duration_seconds": 0.4}})
 	scr := screenText(m, f.s, 100, 40, opts())
 	for _, want := range []string{
-		"● Fetch(https://go.dev/doc/)\n  ⎿  Received 12.3KB (200 OK)",
-		"● Web Search(\"go 1.25 release\")\n  ⎿  Did 2 searches in 1m 5s",
-		"● Web Search(\"nothing\")\n  ⎿  Did no searches",
+		"● Fetch(https://go.dev/doc/)\n  ⎿ \u00a0Received 12.3KB (200 OK)",
+		"● Web Search(\"go 1.25 release\")\n  ⎿ \u00a0Did 2 searches in 1m 5s",
+		"● Web Search(\"nothing\")\n  ⎿ \u00a0Did no searches",
 	} {
 		if !strings.Contains(scr, want) {
 			t.Fatalf("missing %q:\n%s", want, scr)

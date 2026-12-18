@@ -22,7 +22,7 @@ func TestVirtualTextCaretAndControls(t *testing.T) {
 	m := virtualModel("ab cd", 3,
 		Mark{Start: 3, Virtual: "XY"}, Mark{Start: 5, Virtual: "<end>"}, Mark{Start: 0, Virtual: "\tT\a"})
 	lines, x, y := m.View(98, 5)
-	if got := ansi.Strip(lines[0]); got != "❯     Tab XYcd<end>" || x != 10 || y != 0 {
+	if got := ansi.Strip(lines[0]); got != "❯\u00a0    Tab XYcd<end>" || x != 10 || y != 0 {
 		t.Fatalf("row %q caret %d,%d (capture: x=10)", got, x, y)
 	}
 }
@@ -33,7 +33,7 @@ func TestVirtualTextNewline(t *testing.T) {
 	m := virtualModel("aaaa bbbb", 9, Mark{Start: 5, Virtual: "L1\nL2"})
 	lines, x, y := m.View(98, 5)
 	got := ansi.Strip(strings.Join(lines, "\n"))
-	if got != "❯ aaaa L1\n  L2bbbb" || x != 8 || y != 1 {
+	if got != "❯\u00a0aaaa L1\n  L2bbbb" || x != 8 || y != 1 {
 		t.Fatalf("rows %q caret %d,%d (capture: 8, second row)", got, x, y)
 	}
 }

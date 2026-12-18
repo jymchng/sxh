@@ -1,8 +1,8 @@
 \e[38;5;252;48;5;235m❯ run the checks, then clean up                                                                                         \e[m
 
   \e[38;5;248mRan \e[m\e[1;38;5;248m2\e[m\e[38;5;248m shell commands, did not run \e[m\e[1;38;5;248m1\e[m\e[38;5;248m other call · \e[m\e[38;5;211m1 failed\e[m
-  \e[38;5;248m⎿\e[m  \e[38;5;248m$ rm scratch.txt\e[m
-  \e[38;5;248m⎿\e[m  \e[38;5;248m1 action not run · rejected\e[m
+  \e[38;5;248m⎿\e[m  \e[38;5;248m$ rm scratch.txt\e[m
+  \e[38;5;248m⎿\e[m  \e[38;5;248m1 action not run · rejected\e[m
 
 \e[38;5;248m●\e[m \e[1mGitCommit\e[m(add mod())
 

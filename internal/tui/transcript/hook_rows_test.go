@@ -42,14 +42,14 @@ func TestHookRows(t *testing.T) {
 		{"timed out", false, map[string]any{"subtype": "hook_cancelled", "hook_name": "UserPromptSubmit", "command": "slow.sh", "timeout_ms": 5000},
 			"∷ UserPromptSubmit hook [slow.sh] timed out after 5s\n  Its output was discarded. Raise the hook's \"timeout\" to allow more time."},
 		{"says", false, map[string]any{"subtype": "hook_system_message", "hook_name": "SessionStart:startup", "content": "heads up"},
-			"  ⎿  SessionStart:startup says: heads up"},
+			"  ⎿ \u00a0SessionStart:startup says: heads up"},
 		{"summary", false, map[string]any{"subtype": "stop_hook_summary", "hook_count": 2, "hook_errors": []string{"[check.sh]: tests fail"},
 			"hook_additional_context": []string{"remember the changelog"}},
 			"∷ Ran 2 stop hooks\n  Stop hook error: [check.sh]: tests fail\n  Stop hook feedback: remember the changelog"},
 		{"summary, stopped", false, map[string]any{"subtype": "stop_hook_summary", "hook_count": 1, "prevented_continuation": true, "stop_reason": "enough"},
 			"∷ Ran 1 stop hook\n  enough"},
 		{"async, detailed", true, map[string]any{"subtype": "async_hook_response", "hook_event": "PostToolUse", "text": ""},
-			"  ⎿  Async hook PostToolUse completed"},
+			"  ⎿ \u00a0Async hook PostToolUse completed"},
 		{"async", false, map[string]any{"subtype": "async_hook_response", "hook_event": "PostToolUse", "text": ""}, ""},
 		// D345-08: a failed background hook's row (async: true) has the
 		// longer headline in the ordinary transcript (live 2.1.346,
@@ -95,7 +95,7 @@ func TestHookRanRowsAndStamp(t *testing.T) {
 	}
 	o.Detailed = true
 	scr := screenText(m, f.s, 100, 30, o)
-	if !strings.Contains(scr, "  ⎿  Read 1 line\n  ⎿  2 PostToolUse hooks ran\n") || strings.Count(scr, "hooks ran") != 1 {
+	if !strings.Contains(scr, "  ⎿ \u00a0Read 1 line\n  ⎿ \u00a02 PostToolUse hooks ran\n") || strings.Count(scr, "hooks ran") != 1 {
 		t.Fatalf("hook count:\n%s", scr)
 	}
 	if !regexp.MustCompile(`\d+:\d\d [AP]M claude-sonnet-4-5\n● It says`).MatchString(scr) {

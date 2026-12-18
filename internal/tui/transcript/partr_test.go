@@ -134,36 +134,36 @@ func TestFailureNotices(t *testing.T) {
 	}{
 		{"rate limit after retries",
 			"agent: provider openai exhausted retries: provider openai: rate_limit: 429 Too Many Requests",
-			[]string{"⎿  Rate limited by provider openai: 429 Too Many Requests", "Retries ran out · press up then enter to send the prompt again", "✻ Failed"},
+			[]string{"⎿ \u00a0Rate limited by provider openai: 429 Too Many Requests", "Retries ran out · press up then enter to send the prompt again", "✻ Failed"},
 			[]string{"Error:", "agent:", "done"}},
 		{"overloaded",
 			"agent: stream: provider anthropic: overloaded: Overloaded",
-			[]string{"⎿  Provider anthropic is overloaded: Overloaded", "Press up then enter to send the prompt again"},
+			[]string{"⎿ \u00a0Provider anthropic is overloaded: Overloaded", "Press up then enter to send the prompt again"},
 			[]string{"Retries ran out"}},
 		{"network",
 			"agent: provider local exhausted retries: provider local: network: dial tcp 127.0.0.1:4000: connect: connection refused",
-			[]string{"⎿  Could not reach provider local: dial tcp 127.0.0.1:4000: connect: connection refused", "Retries ran out"}, nil},
+			[]string{"⎿ \u00a0Could not reach provider local: dial tcp 127.0.0.1:4000: connect: connection refused", "Retries ran out"}, nil},
 		{"timeout", "agent: provider p: provider p: timeout: request timed out",
-			[]string{"⎿  Provider p timed out: request timed out", "Press up then enter"}, nil},
+			[]string{"⎿ \u00a0Provider p timed out: request timed out", "Press up then enter"}, nil},
 		{"server", "agent: provider p: provider p: server: 500 internal",
-			[]string{"⎿  Provider p failed: 500 internal"}, nil},
+			[]string{"⎿ \u00a0Provider p failed: 500 internal"}, nil},
 		{"auth",
 			"agent: provider openai: provider openai: auth: 401 invalid api key",
-			[]string{"⎿  Authentication failed for provider openai: 401 invalid api key", "Check the provider's API key (/doctor), then send the prompt again"},
+			[]string{"⎿ \u00a0Authentication failed for provider openai: 401 invalid api key", "Check the provider's API key (/doctor), then send the prompt again"},
 			[]string{"press up"}},
 		{"bad request",
 			"agent: provider openai: provider openai: bad_request: 400 unknown parameter",
-			[]string{"⎿  Provider openai rejected the request: 400 unknown parameter"},
+			[]string{"⎿ \u00a0Provider openai rejected the request: 400 unknown parameter"},
 			[]string{"send the prompt again"}},
 		{"context limit",
 			"agent: provider openai: provider openai: bad_request: 400 This model's maximum context length is 128000 tokens",
-			[]string{"⎿  Context limit reached · /compact or /clear to continue"},
+			[]string{"⎿ \u00a0Context limit reached · /compact or /clear to continue"},
 			[]string{"rejected the request", "maximum context length"}},
 		{"context limit, anthropic wording",
 			"agent: provider anthropic: provider anthropic: bad_request: prompt is too long: 210000 tokens > 200000 maximum",
-			[]string{"⎿  Context limit reached · /compact or /clear to continue"}, nil},
+			[]string{"⎿ \u00a0Context limit reached · /compact or /clear to continue"}, nil},
 		{"other", "agent: max iterations (25) reached",
-			[]string{"⎿  Error: agent: max iterations (25) reached", "✻ Failed"}, []string{"provider"}},
+			[]string{"⎿ \u00a0Error: agent: max iterations (25) reached", "✻ Failed"}, []string{"provider"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -213,11 +213,11 @@ func TestBackgroundHintAfterThreeSeconds(t *testing.T) {
 	f.toolStarted("T1", "c1", "Bash")
 	collapsed := opts()
 	collapsed.BackgroundHint = "ctrl+b ctrl+b (twice) to run in background"
-	if scr := screenText(m, f.s, 80, 10, collapsed); strings.Contains(scr, "run in background") || !strings.Contains(scr, "  ⎿  $ sleep 20 && echo finished (2s)") {
+	if scr := screenText(m, f.s, 80, 10, collapsed); strings.Contains(scr, "run in background") || !strings.Contains(scr, "  ⎿ \u00a0$ sleep 20 && echo finished (2s)") {
 		t.Fatalf("collapsed, no hint before 3 s:\n%s", scr)
 	}
 	collapsed.Now = t0.Add(time.Second)
-	if scr := screenText(m, f.s, 80, 10, collapsed); !strings.Contains(scr, "Running sleep 20 && echo finished · 3s\n  ⎿  $ sleep 20 && echo finished (3s)\n     (ctrl+b ctrl+b (twice) to run in background)") {
+	if scr := screenText(m, f.s, 80, 10, collapsed); !strings.Contains(scr, "Running sleep 20 && echo finished · 3s\n  ⎿ \u00a0$ sleep 20 && echo finished (3s)\n     (ctrl+b ctrl+b (twice) to run in background)") {
 		t.Fatalf("collapsed tui/21 hint rows:\n%s", scr)
 	}
 	o := opts()
@@ -228,7 +228,7 @@ func TestBackgroundHintAfterThreeSeconds(t *testing.T) {
 	}
 	o.Now = t0.Add(time.Second) // 3 s after the start
 	scr := screenText(m, f.s, 80, 10, o)
-	if !strings.Contains(scr, "  ⎿  Running… (3s · timeout 30s)\n     (ctrl+b ctrl+b (twice) to run in background)") {
+	if !strings.Contains(scr, "  ⎿ \u00a0Running… (3s · timeout 30s)\n     (ctrl+b ctrl+b (twice) to run in background)") {
 		t.Fatalf("tui/21 hint rows:\n%s", scr)
 	}
 	// Another key, outside tmux.
@@ -249,7 +249,7 @@ func TestBackgroundHintAfterThreeSeconds(t *testing.T) {
 		t.Fatalf("hint above the tail:\n%s", scr)
 	}
 	collapsed.BackgroundHint = o.BackgroundHint
-	if scr := screenText(m, f.s, 80, 10, collapsed); !strings.Contains(scr, "  ⎿  $ sleep 20 && echo finished (3s · 1 line)\n     (ctrl+b to run in background)") || strings.Contains(scr, "tick 1") {
+	if scr := screenText(m, f.s, 80, 10, collapsed); !strings.Contains(scr, "  ⎿ \u00a0$ sleep 20 && echo finished (3s · 1 line)\n     (ctrl+b to run in background)") || strings.Contains(scr, "tick 1") {
 		t.Fatalf("collapsed hint with output (the tail shows expanded):\n%s", scr)
 	}
 	f.result("T1", "c1", "finished", false)
@@ -289,7 +289,7 @@ func TestRunningCommandDescriptionAndCwd(t *testing.T) {
 		t.Fatalf("collapsed view stays as Claude Code's:\n%s", scr)
 	}
 	o.Detailed = true
-	if scr := screenText(m, f.s, 80, 10, o); !strings.Contains(scr, "  ⎿  Running… (3s)\n     Run the tests · in /home/dev/src/calc") {
+	if scr := screenText(m, f.s, 80, 10, o); !strings.Contains(scr, "  ⎿ \u00a0Running… (3s)\n     Run the tests · in /home/dev/src/calc") {
 		t.Fatalf("detailed running row:\n%s", scr)
 	}
 }
@@ -309,12 +309,12 @@ func TestRunningCommandOutsideRootAndAppliedTimeout(t *testing.T) {
 	f.toolStarted("T1", "c1", "Bash")
 	f.sync(f.live("tool.output", map[string]any{"call_id": "c1", "stream": "stdout", "chunk": "", "started": true,
 		"timeout_ms": 600000, "cwd": "/home/dev/src/calc/sub"}))
-	if scr := screenText(m, f.s, 80, 10, opts()); !strings.Contains(scr, "  ⎿  $ make (3s)\n     in /home/dev/src/calc/sub") {
+	if scr := screenText(m, f.s, 80, 10, opts()); !strings.Contains(scr, "  ⎿ \u00a0$ make (3s)\n     in /home/dev/src/calc/sub") {
 		t.Fatalf("collapsed, running outside the root:\n%s", scr)
 	}
 	o := opts()
 	o.Detailed = true
-	if scr := screenText(m, f.s, 80, 10, o); !strings.Contains(scr, "  ⎿  Running… (3s · timeout 10m)\n     in /home/dev/src/calc/sub") {
+	if scr := screenText(m, f.s, 80, 10, o); !strings.Contains(scr, "  ⎿ \u00a0Running… (3s · timeout 10m)\n     in /home/dev/src/calc/sub") {
 		t.Fatalf("running outside the root:\n%s", scr)
 	}
 	// Inside the root, collapsed: no directory row.
@@ -347,14 +347,14 @@ func TestShellResultNotes(t *testing.T) {
 	o.Detailed = true
 	scr := screenText(m, f.s, 100, 30, o)
 	for _, want := range []string{
-		"  ⎿  Error: Exit code 124\n     hi\n",
-		"  ⎿  (timeout 10m)\n",
-		"  ⎿  Timed out after 10m\n",
-		"  ⎿  Timeout reduced to the maximum of 10m\n",
-		"  ⎿  … 2 MiB, full output in /tmp/out.txt\n",
-		"  ⎿  Network access to example.com blocked by the sandbox\n",
-		"  ⎿  Not sandboxed: bubblewrap is not installed\n",
-		"  ⎿  Shell cwd was reset to /home/dev/src/calc",
+		"  ⎿ \u00a0Error: Exit code 124\n     hi\n",
+		"  ⎿ \u00a0(timeout 10m)\n",
+		"  ⎿ \u00a0Timed out after 10m\n",
+		"  ⎿ \u00a0Timeout reduced to the maximum of 10m\n",
+		"  ⎿ \u00a0… 2 MiB, full output in /tmp/out.txt\n",
+		"  ⎿ \u00a0Network access to example.com blocked by the sandbox\n",
+		"  ⎿ \u00a0Not sandboxed: bubblewrap is not installed\n",
+		"  ⎿ \u00a0Shell cwd was reset to /home/dev/src/calc",
 	} {
 		if !strings.Contains(scr, want) {
 			t.Fatalf("missing %q:\n%s", want, scr)
@@ -383,9 +383,9 @@ func TestShellResultClaudeCodeNotes(t *testing.T) {
 	o.Detailed = true
 	scr := screenText(m, f.s, 100, 30, o)
 	for _, want := range []string{
-		"  ⎿  hi\n",
-		"  ⎿  Network access to example.com:80 blocked by the sandbox\n",
-		"  ⎿  Shell cwd was reset to /home/dev/src/calc",
+		"  ⎿ \u00a0hi\n",
+		"  ⎿ \u00a0Network access to example.com:80 blocked by the sandbox\n",
+		"  ⎿ \u00a0Shell cwd was reset to /home/dev/src/calc",
 	} {
 		if !strings.Contains(scr, want) {
 			t.Fatalf("missing %q:\n%s", want, scr)
@@ -435,10 +435,10 @@ func TestShellResultExitCodeLines(t *testing.T) {
 	o.Detailed = true
 	scr := screenText(m, f.s, 100, 40, o)
 	for _, want := range []string{
-		"  ⎿  Error: Exit code 137\n     Command timed out after 1m 30s\n     begun\n  ⎿  (timeout 1m 30s)\n",
-		"  ⎿  Error: Exit code 143\n",
-		"  ⎿  No matches found\n",
-		"  ⎿  1c1\n     < a\n",
+		"  ⎿ \u00a0Error: Exit code 137\n     Command timed out after 1m 30s\n     begun\n  ⎿ \u00a0(timeout 1m 30s)\n",
+		"  ⎿ \u00a0Error: Exit code 143\n",
+		"  ⎿ \u00a0No matches found\n",
+		"  ⎿ \u00a01c1\n     < a\n",
 	} {
 		if !strings.Contains(scr, want) {
 			t.Fatalf("missing %q:\n%s", want, scr)

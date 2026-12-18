@@ -141,6 +141,12 @@ func (t *trustModel) View() tea.View {
 		h = 24
 	}
 	lines := t.d.View(t.env(), w, h)
+	if len(lines) < h {
+		// Claude Code 2.1.351 (live, harness screen "trust"): an empty
+		// first row above the dialog's rule, as above its welcome
+		// header; a dialog cut to the screen shows its end.
+		lines = append([]string{""}, lines...)
+	}
 	return tea.View{Content: strings.Join(lines, "\n")}
 }
 
