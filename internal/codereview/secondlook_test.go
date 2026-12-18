@@ -143,3 +143,15 @@ func TestFormatFindingsCC351(t *testing.T) {
 		t.Errorf("all hidden result %q %v", out, all)
 	}
 }
+
+// W-10 (live 2.1.351, 2026-12-18): the listing of a terminal session
+// carries the filter sentence on every model (it names the models the
+// filter applies to); a -p session's listing has none.
+func TestListingDescriptionTerminalOnly(t *testing.T) {
+	if got := ListingDescription(true); got != Description+FilterDescription {
+		t.Errorf("terminal listing: %q", got)
+	}
+	if got := ListingDescription(false); got != Description {
+		t.Errorf("-p listing: %q", got)
+	}
+}

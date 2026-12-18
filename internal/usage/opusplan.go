@@ -38,15 +38,22 @@ func (m *Module) planModel(ctx context.Context, sessionID, provider, model strin
 		return model
 	}
 	// Only the session's own model moves, not a fallback's or a side
-	// request's.
-	if working, ok := m.catalog.ResolveAlias(ctx, provider, raw, false); !ok || (working != model && raw != model) {
+	// request's. The turn's model is the plan model when the turn
+	// started in plan mode (application's modelSettings), the working
+	// model otherwise.
+	working, ok := m.catalog.ResolveAlias(ctx, provider, raw, false)
+	if !ok {
+		return model
+	}
+	plan, planOK := m.catalog.ResolveAlias(ctx, provider, raw, true)
+	if working != model && raw != model && (!planOK || plan != model) {
 		return model
 	}
 	if mode, _, err := m.app.PermissionMode(ctx, sessionID); err != nil || mode != permissions.ModePlan {
-		return model
+		return working
 	}
-	if id, ok := m.catalog.ResolveAlias(ctx, provider, raw, true); ok {
-		return id
+	if planOK {
+		return plan
 	}
 	return model
 }

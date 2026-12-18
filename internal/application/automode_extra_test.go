@@ -217,3 +217,21 @@ func TestSandboxCredentialWriteHint(t *testing.T) {
 		t.Error("a command that succeeded gets no hint")
 	}
 }
+
+// Claude Code 2.1.351 (live, 2026-12-18): the auto-mode notice carries a
+// Bash paragraph for claude-opus-5-5 (and another for claude-fable-5-1
+// and claude-mythos-5-1), none for the other models.
+func TestAutoModeNoticeForModel(t *testing.T) {
+	opus := AutoModeNoticeFor("claude-opus-5-5")
+	if !strings.HasPrefix(opus, AutoModeNotice+"\n\nYou can do much of your work through the Bash tool when it is the simpler route:") {
+		t.Errorf("opus 5.5: %q", opus)
+	}
+	if f := AutoModeNoticeFor("claude-fable-5-1"); !strings.HasPrefix(f, AutoModeNotice+"\n\nDo your work through the Bash tool wherever it can accomplish the job:") {
+		t.Errorf("fable 5.1: %q", f)
+	}
+	for _, m := range []string{"claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2", "sxh-fake-1"} {
+		if got := AutoModeNoticeFor(m); got != AutoModeNotice {
+			t.Errorf("%s: %q", m, got)
+		}
+	}
+}

@@ -111,8 +111,34 @@ func TestModelNotice(t *testing.T) {
 		"claude-opus-5-5":           "You are powered by the model named Opus 5.5. The exact model ID is claude-opus-5-5. Assistant knowledge cutoff is June 2026.",
 		"claude-opus-4-1-20250805":  "You are powered by the model named Opus 4.1. The exact model ID is claude-opus-4-1-20250805. Assistant knowledge cutoff is January 2025.",
 		"claude-3-5-haiku-20241022": "You are powered by the model named Haiku 3.5. The exact model ID is claude-3-5-haiku-20241022.",
+		// Live 2.1.351 (parity model/opus-4-6-1m): the 1M tag is named.
+		"claude-opus-4-6[1m]": "You are powered by the model named Opus 4.6 (1M context). The exact model ID is claude-opus-4-6[1m]. Assistant knowledge cutoff is May 2025.",
 	} {
 		if got := ModelNotice(model); got != want {
+			t.Errorf("%s: %q", model, got)
+		}
+	}
+}
+
+// The auto-mode notice's Bash paragraph by model (live 2.1.351,
+// 2026-12-18, docs/cc-parity/captures/cc-2.1.351/attrib/NOTES.md).
+func TestAutoModeBashParagraph(t *testing.T) {
+	for model, want := range map[string]string{
+		"claude-opus-5-5":          "You can do much of your work through the Bash tool when it is the simpler route:",
+		"claude-opus-5-5-20261101": "You can do much of your work through the Bash tool when it is the simpler route:",
+		"claude-fable-5-1":         "Do your work through the Bash tool wherever it can accomplish the job:",
+		"claude-mythos-5-1":        "Do your work through the Bash tool wherever it can accomplish the job:",
+		"claude-sonnet-5-5":        "",
+		"claude-haiku-5-5":         "",
+		"claude-fable-5-2":         "",
+		"claude-fable-5":           "",
+		"claude-mythos-5-2":        "",
+		"claude-opus-5":            "",
+		"claude-opus-4-8":          "",
+		"gpt-6-luna":               "",
+	} {
+		got := AutoModeBashParagraph(model)
+		if want == "" && got != "" || !strings.HasPrefix(got, want) {
 			t.Errorf("%s: %q", model, got)
 		}
 	}
