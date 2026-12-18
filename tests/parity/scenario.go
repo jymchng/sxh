@@ -112,13 +112,20 @@ type TUIStep struct {
 	// Capture stores the screen under this name.
 	Capture string `json:"capture,omitempty"`
 	Timeout int    `json:"timeout,omitempty"`
+	// Since waits until this many seconds have passed since the folder
+	// was trusted (the start preset's Enter), so that both programs'
+	// timed notices (the effort notice and "← for agents" for 10 s,
+	// "1 teammate started" for 5 s after it) are gone on both sides.
+	Since int `json:"since,omitempty"`
+	// mark records the moment Since counts from.
+	mark bool
 }
 
 // presets are the standard TUI sequences.
 var presets = map[string][]TUIStep{
 	"start": {
 		{Wait: "Yes, I trust this folder", Timeout: 60}, {Settle: 800}, {Capture: "trust"},
-		{Key: "Down"}, {Key: "Enter"},
+		{Key: "Down"}, {Key: "Enter", mark: true},
 		{Wait: `shift\+tab to cycle|for shortcuts`, Timeout: 60}, {Settle: 2500, Timeout: 40}, {Capture: "start"},
 	},
 	"ask": {{Type: "{{prompt}}"}, {Key: "Enter"}},

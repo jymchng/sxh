@@ -396,12 +396,44 @@
   "location": "internal/runtime/agent (message id on the stream events), internal/permissions (denial text), internal/tools/builtin (result texts), cmd/sxh/headless_cc.go"
  },
  {
-  "id": "a-tui",
+  "id": "b-tui-logo",
   "field": "^screen\\..*$",
-  "class": "a",
-  "title": "Interactive screens differ (see the findings and the appendix)",
-  "note": "What remains after tui7 (2026-12-10): sxh's own logo and version line (\"sxh vX · sxh-daemon vX\"); \"Starting sxh-daemon…\" above the trust dialog (cmd/sxh, headless7); the default effort \"● high\" vs \"◐ medium\" (the daemon's default, wire7); the auto-mode notice says \"sxh\" where Claude Code says \"Claude\" (owner question); timing-dependent rows (\"← for agents\" for 10 s; the turn's seconds; Claude Code's notifications \"◐ medium · /effort\" and \"1 teammate started\" stay on screen past their 5–10 s timeouts in the slow runs, sxh's expire). agentbg.tui (tui7 2026-12-10) differs only in these. teams.tui, rerun 2026-12-13 after team mail was drawn as Claude Code draws it: the blank first row and the two blank rows above the teammate's mail row (\"● Teammate @mate finished\") now match; its screens differ only in the logo and version line, the daemon start line, and which notification is on screen when the capture is taken (\"◐ medium · /effort\" or \"1 teammate started\"). Fixed by tui7: Security guide, the auto-mode notice in the header, the model's display name and API Usage Billing, no session name on the divider, no Try placeholder, the error placeholder, the permission prompt's description and blank row, no expires-in or ctrl+e hint, the waiting tool row, no (ctrl+o to expand), the turn time without the permission wait; agent teams and background agents on the lead's screen (teammate call alone, Teammate @mate finished, idle panel row, no summary row, Backgrounded hint kept, finished row without tokens or report, Waiting for N background agents kept, /tasks hint).",
-  "location": "cmd/sxh (daemon start line), internal/tui (logo), the daemon's default effort"
+  "cc": "▐▛███▛█",
+  "sxh": "▄▀▀▀ ▀▄ ▄▀ █",
+  "class": "b",
+  "title": "The welcome header's logo: sxh's block wordmark in place of Claude Code's mascot",
+  "note": "Owner decision A1 (docs/tui/plan.md, Identity): structure, glyphs and motion follow Claude Code; the brand differs: name sxh, own block wordmark, accent amber. The header's text rows match (\"<product> <version>\", the model and billing line, the folder): since 2026-12-18 sxh writes one version, as Claude Code does, and adds \"· sxh-daemon vX\" only when the daemon's version differs from the client's.",
+  "location": "internal/tui/transcript/items.go (Header)"
+ },
+ {
+  "id": "b-tui-product-name",
+  "field": "^screen\\..*$",
+  "cc": "Auto mode lets Claude handle permission prompts",
+  "sxh": "Auto mode lets <product> handle permission prompts",
+  "class": "b",
+  "title": "The auto-mode notice names sxh where Claude Code says Claude",
+  "note": "Texts that name the program say sxh (docs/differences-from-cc.md §3 \"Names and places\", and \"Claude\" reads \"sxh\" in the copied notices, e.g. the MCP events section, OWN-043). The rest of the notice is Claude Code's, word for word and wrapped the same way.",
+  "location": "internal/tui/app (auto-mode notice)"
+ },
+ {
+  "id": "c-tui-blink",
+  "field": "^screen\\.permission$",
+  "cc": "^  [A-Z]",
+  "sxh": "^● [A-Z]",
+  "class": "c",
+  "title": "The waiting tool row's dot blinks: the capture catches it on or off",
+  "note": "While a call waits for approval both programs blink the row's ● (Claude Code 2.1.351 and sxh, internal/tui/anim BlinkOn); the same row is \"● Creating…\" or \"  Creating…\" depending on the moment of the capture.",
+  "location": "tests/parity (capture timing)"
+ },
+ {
+  "id": "c-tui-path-length",
+  "field": "^screen\\.permission$",
+  "cc": "always allow access to <ws>",
+  "sxh": "always allow access to <ws>",
+  "class": "c",
+  "title": "\"always allow access to <ws> from this project\" wraps at a different word: the two workspaces' paths differ in length",
+  "note": "The runs' workspaces are runs/claude-code/… and runs/sxh/…, 8 characters apart; the option is the same text and wraps at the same margin.",
+  "location": "tests/parity (workspace paths)"
  },
  {
   "id": "b-metadata",

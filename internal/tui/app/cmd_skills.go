@@ -85,7 +85,7 @@ func announcedRow(s *state.Session, e state.Event) state.Change {
 	if id == "" { // an older daemon's ephemeral event
 		id = fmt.Sprintf("%s-%s-%d-%d", e.Type, p.TurnID, seq, len(s.Items()))
 	}
-	content, _ := json.Marshal(map[string]string{"text": fmt.Sprintf("⎿  %d %s available", p.Count, noun), "level": transcript.LevelAttached})
+	content, _ := json.Marshal(map[string]string{"text": fmt.Sprintf("⎿ %s%d %s available", transcript.ConnectorGap, p.Count, noun), "level": transcript.LevelAttached})
 	it := state.Item{ID: "announced-" + id, SessionID: s.Info().ID, TurnID: p.TurnID,
 		Type: state.ItemSystem, Content: content, Seq: seq, CreatedAt: e.OccurredAt}
 	return s.PutLocalItem(&it)

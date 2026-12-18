@@ -248,6 +248,8 @@ var (
 		// time after them ("for 1s · done") is a timer too.
 		{regexp.MustCompile(`([✻✽✶✳✢·*]) [A-Z]\p{Ll}+(in'|ing|ed)?( for \d+[smh]( \d+s)?)?`), "$1 <verb>$3"},
 		{regexp.MustCompile(`(<verb> for )\d+[smh]( \d+s)?`), "${1}<elapsed>"},
+		// A background agent's run time ("● Agent "x" finished · 1s").
+		{regexp.MustCompile(`(" finished · )\d+[smh]( \d+s)?`), "${1}<elapsed>"},
 		{regexp.MustCompile(`\b\d{1,2}:\d{2}( ?[AP]M)?\b`), "<clock>"},
 		{regexp.MustCompile(`\bws-\d{4}-\d{4}\b`), "<session-name>"},
 	}

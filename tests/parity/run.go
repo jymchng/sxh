@@ -362,7 +362,11 @@ func runTUI(ctx context.Context, p Program, r Run, env []string, ws, short, sock
 			}
 		}
 	}
+	marked := time.Now()
 	for _, st := range expandSteps(r.TUI) {
+		if st.mark {
+			marked = time.Now()
+		}
 		timeout := st.Timeout
 		if timeout == 0 {
 			timeout = 30
@@ -385,6 +389,8 @@ func runTUI(ctx context.Context, p Program, r Run, env []string, ws, short, sock
 			}
 		case st.Settle > 0:
 			settle(st.Settle, timeout)
+		case st.Since > 0:
+			time.Sleep(time.Until(marked.Add(time.Duration(st.Since) * time.Second)))
 		case st.Capture != "":
 			screens[st.Capture] = capture()
 		}

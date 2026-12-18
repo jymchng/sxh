@@ -101,3 +101,17 @@ func TestScreenHunks(t *testing.T) {
 		t.Fatalf("diffs %+v", ds)
 	}
 }
+
+// TestNormalizeScreenTimers: spinner verbs (accented ones too), the turn's
+// time after them and a background agent's run time are timers.
+func TestNormalizeScreenTimers(t *testing.T) {
+	for in, want := range map[string]string{
+		"✻ Sautéed for 3s":                      "✻ <verb> for <elapsed>",
+		"✻ Worked for 1m 5s":                    "✻ <verb> for <elapsed>",
+		"● Agent \"Look around\" finished · 1s": "● Agent \"Look around\" finished · <elapsed>",
+	} {
+		if got := normalizeScreen(in); got != want {
+			t.Errorf("normalizeScreen(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

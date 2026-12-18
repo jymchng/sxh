@@ -427,7 +427,13 @@ func (n *Notice) Height(env dialogs.Env, w int) int { return len(n.View(env, w, 
 func (n *Notice) View(env dialogs.Env, w, h int) []string {
 	var out []string
 	for i, t := range n.Text {
-		first := "  " + env.Glyphs.Gutter + "  "
+		// "  ⎿ " and a no-break space, as Claude Code 2.1.351's result
+		// rows ("⎿ \u00a0Session renamed to: …", cc-2.1.341/slash-mz).
+		gap := "\u00a0"
+		if env.Glyphs.ASCII {
+			gap = " "
+		}
+		first := "  " + env.Glyphs.Gutter + " " + gap
 		if i > 0 {
 			first = "     "
 		}
