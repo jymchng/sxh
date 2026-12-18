@@ -95,7 +95,9 @@ and what sxh leaves out are in
 - `can_use_tool` also carries `blocked_path` for a simple Bash write
   command (`touch`, `mkdir`, `rm`, `rmdir`, `tee`: the first operand;
   `cp`, `mv`: the last) and `server_policy_ask_only: true` for a tool of
-  the host's SDK server that only the default policy asked for.
+  the host's SDK server whose ask is not escalated (no ask rule, protected
+  path or other reason beyond the default question: the
+  `permission.requested` payload has no `escalated`), outside plan mode.
 - AskUserQuestion: `updatedInput.annotations[question]` (`unanswered`
   `skipped`, `replied_in_chat` or `dismissed`, `notes`, `preview`) goes to
   `interaction.answer`'s `annotations`; a question marked unanswered needs
