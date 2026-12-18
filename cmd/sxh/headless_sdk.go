@@ -16,7 +16,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"os"
+	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -26,6 +29,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/dialogs/usageview"
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
@@ -875,7 +879,7 @@ func (c *sdkCtl) getUsage(ctx context.Context, id string) {
 }
 
 func (c *sdkCtl) getContextUsage(ctx context.Context, id string) {
-	var res map[string]any
+	var res usageview.Context
 	if err := c.link.Call(ctx, "session.context", map[string]any{"session_id": c.sid}, &res); err != nil {
 		c.fail(id, err.Error(), "")
 		return
@@ -883,77 +887,271 @@ func (c *sdkCtl) getContextUsage(ctx context.Context, id string) {
 	c.success(id, ccContextUsage(res))
 }
 
+// ccCategory is a /context category's id and Claude Code 2.1.351
+// theme color in get_context_usage (probe1 and the 2026-12-18 probe
+// with a CLAUDE.md, a custom agent and an SDK MCP server, captures
+// sdkctl). The colors of MCP tools, MCP server instructions and the
+// compact buffer were not observed: they follow the TUI's /context
+// (internal/tui/dialogs/usageview).
+var ccCategory = map[string][2]string{
+	"System prompt":           {"system_prompt", "promptBorder"},
+	"System tools":            {"system_tools", "inactive"},
+	"MCP tools":               {"mcp_tools", "orange_FOR_SUBAGENTS_ONLY"},
+	"MCP server instructions": {"mcp_instructions", "green_FOR_SUBAGENTS_ONLY"},
+	"MCP tools (deferred)":    {"mcp_tools_deferred", "inactive"},
+	"System tools (deferred)": {"system_tools_deferred", "inactive"},
+	"Custom agents":           {"custom_agents", "permission"},
+	"Memory files":            {"memory_files", "claude"},
+	"Skills":                  {"skills", "warning"},
+	"Messages":                {"messages", "purple_FOR_SUBAGENTS_ONLY"},
+	"Autocompact buffer":      {"autocompact_buffer", "inactive"},
+	"Compact buffer":          {"compact_buffer", "inactive"},
+	"Free space":              {"free_space", "promptBorder"},
+}
+
 // ccContextUsage turns session.context into Claude Code's
-// get_context_usage answer: its categories (id, name, tokens), the
-// totals and the percentage used.
-func ccContextUsage(res map[string]any) map[string]any {
-	num := func(m map[string]any, k string) int64 {
-		f, _ := m[k].(float64)
-		return int64(f)
-	}
-	window := num(res, "context_window")
-	total := num(res, "context_tokens")
-	if total == 0 {
-		total = num(res, "estimated_tokens")
-	}
-	bd, _ := res["breakdown"].(map[string]any)
-	cats := []any{}
-	add := func(id, name string, keys ...string) {
-		var n int64
-		for _, k := range keys {
-			n += num(bd, k)
+// get_context_usage answer: the /context categories (id, name, tokens,
+// color, kind), the grid of squares (gridRows), the totals and the
+// lists behind them.
+func ccContextUsage(res usageview.Context) map[string]any {
+	win := res.Window()
+	cats := usageview.Categories(res)
+	var used int64
+	list := []any{}
+	for _, x := range cats {
+		meta := ccCategory[x.Name]
+		e := map[string]any{"id": meta[0], "name": x.Name, "tokens": x.Tokens, "color": meta[1]}
+		if x.Kind == "deferred" {
+			e["isDeferred"] = true
 		}
-		if n > 0 {
-			cats = append(cats, map[string]any{"id": id, "name": name, "tokens": n, "kind": "used"})
+		e["kind"] = x.Kind
+		list = append(list, e)
+		if x.Kind == "used" {
+			used += x.Tokens
 		}
-	}
-	add("system_prompt", "System prompt", "system", "instructions")
-	add("system_tools", "System tools", "tools")
-	add("mcp_tools", "MCP tools", "mcp_tools", "mcp_instructions")
-	add("custom_agents", "Custom agents", "custom_agents")
-	add("memory_files", "Memory files", "memory")
-	add("skills", "Skills", "skills")
-	add("messages", "Messages", "messages", "compaction_summary")
-	if free := window - total; window > 0 && free > 0 {
-		cats = append(cats, map[string]any{"id": "free_space", "name": "Free space", "tokens": free, "kind": "free"})
 	}
 	pct := int64(0)
-	if window > 0 {
-		pct = total * 100 / window
+	if win > 0 {
+		pct = int64(math.Round(float64(used) * 100 / float64(win)))
 	}
-	return map[string]any{"categories": cats, "totalTokens": total, "maxTokens": window, "rawMaxTokens": window, "percentage": pct}
+	mcpTools := []any{}
+	for _, t := range res.MCPTools {
+		mcpTools = append(mcpTools, map[string]any{"name": t.Name, "serverName": t.Server, "tokens": t.Tokens, "isLoaded": t.Loaded})
+	}
+	agents := []any{}
+	for _, a := range res.Agents {
+		agents = append(agents, map[string]any{"agentType": a.Name, "source": a.Source, "tokens": a.Tokens})
+	}
+	skills := []any{}
+	var skillTokens int64
+	for _, sk := range res.Skills {
+		skills = append(skills, map[string]any{"name": sk.Name, "source": sk.Source, "tokens": sk.Tokens})
+		skillTokens += sk.Tokens
+	}
+	out := map[string]any{"categories": list, "totalTokens": used, "maxTokens": win, "rawMaxTokens": res.ContextWindow,
+		"autocompactSource": "auto", "percentage": pct, "gridRows": ccGridRows(cats, win), "model": res.Model,
+		"memoryFiles": []any{}, "mcpTools": mcpTools, "mcpInstructions": []any{}, "agents": agents,
+		"skills":               map[string]any{"totalSkills": len(skills), "includedSkills": len(skills), "tokens": skillTokens, "skillFrontmatter": skills},
+		"isAutoCompactEnabled": res.AutoCompact, "apiUsage": nil}
+	if res.ToolSearch {
+		out["toolSearch"] = map[string]any{"enabled": true, "mode": "tst", "reason": "tst_enabled"}
+	}
+	if res.AutoCompact && res.Threshold > 0 {
+		out["autoCompactThreshold"] = res.Threshold
+	}
+	return out
+}
+
+// ccGridRows is get_context_usage's gridRows: Claude Code's /context
+// squares (10×10, 20×10 from a million tokens), each used category
+// with at least one, its last one partly full at the square its exact
+// share ends in, free space after them and the buffer last; every
+// square names its category, the category's tokens and share.
+func ccGridRows(cats []usageview.Category, win int64) [][]map[string]any {
+	if win <= 0 {
+		return [][]map[string]any{}
+	}
+	cols, rows := 10, 10
+	if win >= 1_000_000 {
+		cols = 20
+	}
+	total := cols * rows
+	square := func(x usageview.Category, full float64) map[string]any {
+		return map[string]any{"color": ccCategory[x.Name][1], "isFilled": true, "categoryName": x.Name, "tokens": x.Tokens,
+			"percentage": int64(math.Round(float64(x.Tokens) * 100 / float64(win))), "squareFullness": full}
+	}
+	fill := func(x usageview.Category) []map[string]any {
+		exact := float64(x.Tokens) / float64(win) * float64(total)
+		n := int(math.Round(exact))
+		if x.Kind != "free" {
+			n = max(n, 1)
+		}
+		whole := int(math.Floor(exact))
+		var out []map[string]any
+		for i := 0; i < n; i++ {
+			f := 1.0
+			if i == whole && exact > float64(whole) {
+				f = math.Round((exact-float64(whole))*1e4) / 1e4
+			}
+			out = append(out, square(x, f))
+		}
+		return out
+	}
+	var cells []map[string]any
+	var buf, free *usageview.Category
+	for i, x := range cats {
+		switch x.Kind {
+		case "used":
+			for _, sq := range fill(x) {
+				if len(cells) < total {
+					cells = append(cells, sq)
+				}
+			}
+		case "buffer":
+			buf = &cats[i]
+		case "free":
+			free = &cats[i]
+		}
+	}
+	var tail []map[string]any
+	if buf != nil {
+		tail = fill(*buf)
+	}
+	for len(cells) < total-len(tail) {
+		if free == nil {
+			free = &usageview.Category{Name: "Free space", Kind: "free"}
+		}
+		cells = append(cells, square(*free, 1))
+	}
+	for _, sq := range tail {
+		if len(cells) < total {
+			cells = append(cells, sq)
+		}
+	}
+	out := [][]map[string]any{}
+	for r := 0; r < rows; r++ {
+		out = append(out, cells[r*cols:(r+1)*cols])
+	}
+	return out
 }
 
 func (c *sdkCtl) getSettings(ctx context.Context, id string) {
 	info := c.sessionInfo(ctx)
+	// The settings files in force (settings.get's scopes), lowest
+	// precedence first as Claude Code 2.1.351 lists them: userSettings,
+	// projectSettings, localSettings, then flagSettings, then the
+	// managed policySettings; effective merges them (objects key by key,
+	// lists joined without repeats).
+	var sg struct {
+		Scopes []struct {
+			Scope  string `json:"scope"`
+			Path   string `json:"path"`
+			Exists bool   `json:"exists"`
+			Loaded bool   `json:"loaded"`
+		} `json:"scopes"`
+	}
+	files := map[string]map[string]any{}
+	if c.link.Call(ctx, "settings.get", map[string]any{"session_id": c.sid}, &sg) == nil {
+		for _, sc := range sg.Scopes {
+			if !sc.Exists || !sc.Loaded || sc.Path == "" {
+				continue
+			}
+			b, err := os.ReadFile(sc.Path)
+			var m map[string]any
+			if err != nil || json.Unmarshal(b, &m) != nil || len(m) == 0 {
+				continue
+			}
+			files[sc.Scope] = m
+		}
+	}
 	effective := map[string]any{}
 	sources := []any{}
-	c.mu.Lock()
-	if len(c.flags) > 0 {
-		flag := map[string]any{}
-		for k, v := range c.flags {
-			effective[k] = v
-			flag[k] = v
+	add := func(source string, m map[string]any) {
+		if len(m) == 0 {
+			return
 		}
-		sources = append(sources, map[string]any{"source": "flagSettings", "settings": flag})
+		sources = append(sources, map[string]any{"source": source, "settings": m})
+		mergeSettings(effective, m)
+	}
+	add("userSettings", files["user"])
+	add("projectSettings", files["project"])
+	add("localSettings", files["local"])
+	c.mu.Lock()
+	flag := map[string]any{}
+	for k, v := range c.flags {
+		flag[k] = v
 	}
 	c.mu.Unlock()
+	add("flagSettings", flag)
+	add("policySettings", files["managed"])
 	model := info.Config["model"]
 	var ml struct {
 		Session *struct {
 			Model  string `json:"model"`
 			Effort string `json:"effort"`
 		} `json:"session"`
+		Models []struct {
+			Model        string   `json:"model"`
+			EffortLevels []string `json:"effort_levels"`
+		} `json:"models"`
 	}
 	var effort any
+	ultra := false
 	if c.link.Call(ctx, "model.list", map[string]any{"session_id": c.sid}, &ml) == nil && ml.Session != nil {
 		model = ml.Session.Model
 		if ml.Session.Effort != "" {
 			effort = ml.Session.Effort
 		}
+		// Claude Code's ultracodeAvailable: dynamic workflows are on and
+		// the model has the xhigh effort level (as the TUI's effort
+		// picker decides its Ultracode row).
+		for _, m := range ml.Models {
+			if m.Model == model && slices.Contains(m.EffortLevels, "xhigh") {
+				ultra = c.caps.Gate("ultracode_toggle") && c.caps.Gate("workflows")
+			}
+		}
 	}
 	c.success(id, map[string]any{"effective": effective, "sources": sources, "served_settings_state": "ineligible",
-		"applied": map[string]any{"model": model, "effort": effort}})
+		"applied": map[string]any{"model": model, "effort": effort, "advisor": nil,
+			"ultracode": false, "ultracodeRequested": false, "ultracodeAvailable": ultra, "ultrathinkAvailable": false,
+			"outsideFileToolReadsBlocked": false, "outsideFileToolWritesBlocked": false,
+			"outsideBlocksCountLaunchFoldersOnly": false, "launchEnvLeftOwnFilesInPlace": false,
+			"apiProvider": "firstParty"}})
+}
+
+// mergeSettings merges a settings source into the effective settings
+// as Claude Code's get_settings shows them: objects key by key, lists
+// joined without repeats, any other value replaced.
+func mergeSettings(dst, src map[string]any) {
+	for k, v := range src {
+		switch sv := v.(type) {
+		case map[string]any:
+			dm, ok := dst[k].(map[string]any)
+			if !ok {
+				dm = map[string]any{}
+			}
+			mergeSettings(dm, sv)
+			dst[k] = dm
+		case []any:
+			dl, _ := dst[k].([]any)
+			out := append([]any(nil), dl...)
+			for _, x := range sv {
+				dup := false
+				for _, y := range out {
+					if reflect.DeepEqual(x, y) {
+						dup = true
+						break
+					}
+				}
+				if !dup {
+					out = append(out, x)
+				}
+			}
+			dst[k] = out
+		default:
+			dst[k] = v
+		}
+	}
 }
 
 // applyFlagSettings merges the object into the session's flag settings
