@@ -727,13 +727,14 @@ func (r headlessRun) initPlaces(ctx context.Context, msg map[string]any, cwd str
 	// Claude Code 2.1.339's SDK keys. capabilities: Claude Code 2.1.351
 	// lists the same 30 every time, signed in or not (captured
 	// 2026-12-18), and each names a behaviour of its SDK control
-	// protocol (control_request on stream-json input); sxh answers no
-	// control request, so it claims none. Fast mode in print mode needs the
+	// protocol (control_request on stream-json input); sxh lists those
+	// it honours as Claude Code does (sdkCapabilities, headless_sdk.go),
+	// in every run, as Claude Code. Fast mode in print mode needs the
 	// SDK's opt-in; per-turn effort is active when the
 	// session's calls state it (model.list per_turn_effort); the ultrathink keyword
 	// does not raise a print turn's effort; other sessions message this
 	// one through sxh-daemon's socket.
-	msg["capabilities"] = []string{}
+	msg["capabilities"] = sdkCapabilities
 	msg["fast_mode_state"] = "off"
 	msg["fast_mode_disabled_reason"] = "sdk_opt_in_required"
 	msg["per_turn_effort_active"] = r.cc != nil && r.cc.perTurnEffort

@@ -219,7 +219,7 @@ func (n *normalizer) stdout(out, mode string) any {
 		if json.Unmarshal([]byte(out), &v) == nil {
 			return n.value(v)
 		}
-	case ModeStreamJSON:
+	case ModeStreamJSON, ModeSDK:
 		var lines []any
 		for _, l := range strings.Split(out, "\n") {
 			l = strings.TrimSpace(l)

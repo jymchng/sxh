@@ -252,6 +252,21 @@ func lineKind(l any) string {
 	if st, ok := m["subtype"].(string); ok {
 		k += "/" + st
 	}
+	// The SDK protocol: a response by the request it answers (the
+	// host's ids are the scenario's), a request of the program by its
+	// subtype, a lifecycle message by its state.
+	switch k {
+	case "control_response":
+		if r, ok := m["response"].(map[string]any); ok {
+			k += "/" + fmt.Sprint(r["request_id"])
+		}
+	case "control_request":
+		if r, ok := m["request"].(map[string]any); ok {
+			k += "/" + fmt.Sprint(r["subtype"])
+		}
+	case "command_lifecycle":
+		k += "/" + fmt.Sprint(m["state"])
+	}
 	if msg, ok := m["message"].(map[string]any); ok {
 		if blocks, ok := msg["content"].([]any); ok {
 			var ts []string

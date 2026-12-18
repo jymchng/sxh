@@ -27,6 +27,10 @@ const (
 	ModeJSON       = "json"        // -p, --output-format json
 	ModeStreamJSON = "stream-json" // -p, --output-format stream-json --verbose
 	ModeTUI        = "tui"         // interactive, in tmux
+	// ModeSDK: -p --input-format stream-json --output-format
+	// stream-json --verbose, driven by the scenario's SDK steps (Claude
+	// Code's SDK control protocol).
+	ModeSDK = "sdk"
 )
 
 // Networks a scenario runs on.
@@ -66,6 +70,9 @@ type Scenario struct {
 	Script stub.Script `json:"script"`
 	// TUI drives the interactive run.
 	TUI []TUIStep `json:"tui,omitempty"`
+	// SDK drives the sdk runs: lines written on stdin, and the answers
+	// to the program's own control requests.
+	SDK []SDKStep `json:"sdk,omitempty"`
 	// Timeout of one program run, in seconds (default 120).
 	Timeout  int       `json:"timeout,omitempty"`
 	Variants []Variant `json:"variants,omitempty"`
@@ -90,6 +97,28 @@ type Variant struct {
 	CI       *bool             `json:"ci,omitempty"`
 	Before   []Step            `json:"before,omitempty"`
 	TUI      []TUIStep         `json:"tui,omitempty"`
+	SDK      []SDKStep         `json:"sdk,omitempty"`
+}
+
+// SDKStep is one action of an sdk run.
+type SDKStep struct {
+	// Send writes one JSON line on the program's stdin.
+	Send json.RawMessage `json:"send,omitempty"`
+	// Wait waits for a stdout line matching this regular expression
+	// (Timeout seconds, default 30); the run goes on when it times out.
+	Wait string `json:"wait,omitempty"`
+	// Answer registers the answer to the program's control requests of
+	// that subtype (can_use_tool, hook_callback, mcp_message): the
+	// success response, with "{{input}}" (a JSON string) replaced by
+	// the request's input. Subtype "mcp_message" with the response
+	// "calc" serves a small MCP server (one tool, add).
+	Answer   string          `json:"answer,omitempty"`
+	Response json.RawMessage `json:"response,omitempty"`
+	// Sleep waits this many milliseconds.
+	Sleep int `json:"sleep,omitempty"`
+	// Close closes stdin.
+	Close   bool `json:"close,omitempty"`
+	Timeout int  `json:"timeout,omitempty"`
 }
 
 // TUIStep is one action of an interactive run.
@@ -162,6 +191,7 @@ type Run struct {
 	Before   []Step
 	Script   stub.Script
 	TUI      []TUIStep
+	SDK      []SDKStep
 	Timeout  int
 }
 
@@ -212,7 +242,7 @@ func (s Scenario) Runs() []Run {
 		Scenario: s.Name, Desc: s.Description, Prompt: s.Prompt,
 		Args: s.Args, CCArgs: s.CCArgs, SxhArgs: s.SxhArgs, Env: s.Env, Settings: s.Settings,
 		Files: s.Files, Network: s.Network, CI: s.CI, Before: s.Before, Script: s.Script,
-		TUI: s.TUI, Timeout: s.Timeout,
+		TUI: s.TUI, SDK: s.SDK, Timeout: s.Timeout,
 	}
 	if base.Network == "" {
 		base.Network = NetBaseURL
@@ -250,6 +280,9 @@ func (s Scenario) Runs() []Run {
 		}
 		if v.TUI != nil {
 			r.TUI = v.TUI
+		}
+		if v.SDK != nil {
+			r.SDK = v.SDK
 		}
 		modes := s.Modes
 		if len(v.Modes) > 0 {

@@ -596,14 +596,19 @@ func (c *sdkCtl) setModel(ctx context.Context, id string, req map[string]any) {
 	c.success(id, map[string]any{"model": model})
 }
 
-// setMaxThinking: 0 turns extended thinking off, anything else on
-// (sxh's thinking toggle; Claude Code's budget has no counterpart).
+// setMaxThinking: 0 turns extended thinking off, a number on, null
+// back to the settings (sxh's thinking switch, Claude Code's Alt+T;
+// the budget itself has no counterpart).
 func (c *sdkCtl) setMaxThinking(ctx context.Context, id string, req map[string]any) {
 	if c.caps.Features["thinking_toggle"] {
 		if err := c.attach(ctx); err == nil {
-			v := "on"
-			if n, ok := req["max_thinking_tokens"].(float64); ok && n == 0 {
-				v = "off"
+			// null: back to the settings ("" follows them); 0: off.
+			v := ""
+			if n, ok := req["max_thinking_tokens"].(float64); ok {
+				v = "on"
+				if n == 0 {
+					v = "off"
+				}
 			}
 			_, _ = c.link.Configure(ctx, c.sid, map[string]any{"thinking": v})
 		}

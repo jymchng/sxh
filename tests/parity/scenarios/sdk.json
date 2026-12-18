@@ -1,0 +1,424 @@
+{
+  "name": "sdk",
+  "description": "Claude Code's SDK control protocol on -p --input-format stream-json --output-format stream-json: initialize, the permission modes, refusals, an idle interrupt, can_use_tool (--permission-prompt-tool stdio), command_lifecycle; variants: an SDK MCP server (mcp_message), an interrupt with a queued message (still_queued).",
+  "args": [
+    "--permission-prompt-tool",
+    "stdio"
+  ],
+  "files": {
+    "sdk-mcp.json": "{\"mcpServers\": {\"calc\": {\"type\": \"sdk\", \"name\": \"calc\"}}}"
+  },
+  "modes": [
+    "sdk"
+  ],
+  "ci": true,
+  "sdk": [
+    {
+      "answer": "can_use_tool",
+      "response": {
+        "behavior": "allow",
+        "updatedInput": "{{input}}"
+      }
+    },
+    {
+      "send": {
+        "type": "control_request",
+        "request_id": "init",
+        "request": {
+          "subtype": "initialize"
+        }
+      }
+    },
+    {
+      "wait": "\"request_id\":\"init\""
+    },
+    {
+      "send": {
+        "type": "control_request",
+        "request_id": "mode-bad",
+        "request": {
+          "subtype": "set_permission_mode",
+          "mode": "nonsense"
+        }
+      }
+    },
+    {
+      "wait": "\"request_id\":\"mode-bad\""
+    },
+    {
+      "send": {
+        "type": "control_request",
+        "request_id": "mode-bypass",
+        "request": {
+          "subtype": "set_permission_mode",
+          "mode": "bypassPermissions"
+        }
+      }
+    },
+    {
+      "wait": "\"request_id\":\"mode-bypass\""
+    },
+    {
+      "send": {
+        "type": "control_request",
+        "request_id": "mode-plan",
+        "request": {
+          "subtype": "set_permission_mode",
+          "mode": "plan"
+        }
+      }
+    },
+    {
+      "wait": "\"request_id\":\"mode-plan\""
+    },
+    {
+      "send": {
+        "type": "control_request",
+        "request_id": "mode-default",
+        "request": {
+          "subtype": "set_permission_mode",
+          "mode": "default"
+        }
+      }
+    },
+    {
+      "wait": "\"request_id\":\"mode-default\""
+    },
+    {
+      "send": {
+        "type": "control_request",
+        "request_id": "unknown",
+        "request": {
+          "subtype": "no_such_request"
+        }
+      }
+    },
+    {
+      "wait": "\"request_id\":\"unknown\""
+    },
+    {
+      "send": {
+        "type": "control_request",
+        "request_id": "int-idle",
+        "request": {
+          "subtype": "interrupt"
+        }
+      }
+    },
+    {
+      "wait": "\"request_id\":\"int-idle\""
+    },
+    {
+      "send": {
+        "type": "control_request",
+        "request_id": "cancel-bad",
+        "request": {
+          "subtype": "cancel_async_message"
+        }
+      }
+    },
+    {
+      "wait": "\"request_id\":\"cancel-bad\""
+    },
+    {
+      "send": {
+        "type": "control_request",
+        "request_id": "rewind",
+        "request": {
+          "subtype": "rewind_files",
+          "user_message_id": "11111111-1111-4111-8111-111111111111",
+          "dry_run": true
+        }
+      }
+    },
+    {
+      "wait": "\"request_id\":\"rewind\""
+    },
+    {
+      "send": {
+        "type": "control_request",
+        "request_id": "reconnect",
+        "request": {
+          "subtype": "mcp_reconnect",
+          "serverName": "nope"
+        }
+      }
+    },
+    {
+      "wait": "\"request_id\":\"reconnect\""
+    },
+    {
+      "send": {
+        "type": "user",
+        "message": {
+          "role": "user",
+          "content": "parity sdk: touch a file"
+        },
+        "parent_tool_use_id": null,
+        "session_id": "",
+        "uuid": "11111111-1111-4111-8111-111111111111"
+      }
+    },
+    {
+      "wait": "\"type\":\"result\"",
+      "timeout": 60
+    },
+    {
+      "wait": "\"state\":\"completed\"",
+      "timeout": 10
+    },
+    {
+      "close": true
+    }
+  ],
+  "script": {
+    "rules": [
+      {
+        "name": "tool",
+        "match": {
+          "prompt": "parity sdk: touch",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Touching."
+            },
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "touch sdk-made.txt",
+                "description": "Create sdk-made.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "after",
+        "match": {
+          "prompt": "parity sdk: touch",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Touched."
+            }
+          ]
+        }
+      },
+      {
+        "name": "mcp",
+        "match": {
+          "prompt": "parity sdk mcp",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__calc__add",
+              "input": {
+                "a": 2,
+                "b": 3
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "mcp-after",
+        "match": {
+          "prompt": "parity sdk mcp",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Sum done."
+            }
+          ]
+        }
+      },
+      {
+        "name": "slow",
+        "match": {
+          "prompt": "parity sdk slow",
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Slow answer."
+            }
+          ],
+          "delay_ms": 8000
+        }
+      },
+      {
+        "name": "quick",
+        "match": {
+          "prompt": "parity sdk quick",
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Quick answer."
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "variants": [
+    {
+      "name": "mcp",
+      "args": [
+        "--mcp-config",
+        "sdk-mcp.json"
+      ],
+      "sdk": [
+        {
+          "answer": "can_use_tool",
+          "response": {
+            "behavior": "allow",
+            "updatedInput": "{{input}}"
+          }
+        },
+        {
+          "answer": "mcp_message",
+          "response": "calc"
+        },
+        {
+          "send": {
+            "type": "control_request",
+            "request_id": "init",
+            "request": {
+              "subtype": "initialize",
+              "sdkMcpServers": [
+                "calc"
+              ]
+            }
+          }
+        },
+        {
+          "wait": "\"request_id\":\"init\""
+        },
+        {
+          "send": {
+            "type": "control_request",
+            "request_id": "status",
+            "request": {
+              "subtype": "mcp_status"
+            }
+          }
+        },
+        {
+          "wait": "\"request_id\":\"status\""
+        },
+        {
+          "send": {
+            "type": "user",
+            "message": {
+              "role": "user",
+              "content": "parity sdk mcp: add two numbers"
+            },
+            "parent_tool_use_id": null,
+            "session_id": "",
+            "uuid": "22222222-2222-4222-8222-222222222222"
+          }
+        },
+        {
+          "wait": "\"type\":\"result\"",
+          "timeout": 60
+        },
+        {
+          "wait": "\"state\":\"completed\"",
+          "timeout": 10
+        },
+        {
+          "close": true
+        }
+      ]
+    },
+    {
+      "name": "interrupt",
+      "sdk": [
+        {
+          "send": {
+            "type": "user",
+            "message": {
+              "role": "user",
+              "content": "parity sdk slow: answer slowly"
+            },
+            "parent_tool_use_id": null,
+            "session_id": "",
+            "uuid": "33333333-3333-4333-8333-333333333333"
+          }
+        },
+        {
+          "wait": "\"subtype\":\"init\"",
+          "timeout": 60
+        },
+        {
+          "sleep": 1000
+        },
+        {
+          "send": {
+            "type": "user",
+            "message": {
+              "role": "user",
+              "content": "parity sdk quick: answer"
+            },
+            "parent_tool_use_id": null,
+            "session_id": "",
+            "uuid": "44444444-4444-4444-8444-444444444444"
+          }
+        },
+        {
+          "wait": "\"state\":\"queued\"",
+          "timeout": 10
+        },
+        {
+          "send": {
+            "type": "control_request",
+            "request_id": "int",
+            "request": {
+              "subtype": "interrupt"
+            }
+          }
+        },
+        {
+          "wait": "\"request_id\":\"int\""
+        },
+        {
+          "wait": "\"type\":\"result\"",
+          "timeout": 30
+        },
+        {
+          "wait": "\"type\":\"result\"",
+          "timeout": 60
+        },
+        {
+          "wait": "\"state\":\"completed\"",
+          "timeout": 10
+        },
+        {
+          "close": true
+        }
+      ]
+    }
+  ]
+}

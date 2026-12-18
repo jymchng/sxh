@@ -1,0 +1,395 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/providers/fake"
+)
+
+// sdkHost drives runStream as an SDK host: it writes lines on the run's
+// stdin and reads the run's stdout lines.
+type sdkHost struct {
+	t     *testing.T
+	in    *io.PipeWriter
+	mu    sync.Mutex
+	buf   strings.Builder
+	lines []map[string]any
+	seen  int
+	// answer, when set, answers the run's own control requests.
+	answer func(req map[string]any) (map[string]any, string)
+}
+
+func (h *sdkHost) Write(p []byte) (int, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.buf.Write(p)
+	for {
+		s := h.buf.String()
+		i := strings.IndexByte(s, '\n')
+		if i < 0 {
+			break
+		}
+		line := s[:i]
+		h.buf.Reset()
+		h.buf.WriteString(s[i+1:])
+		var m map[string]any
+		if json.Unmarshal([]byte(line), &m) != nil {
+			h.t.Errorf("not JSON: %q", line)
+			continue
+		}
+		h.lines = append(h.lines, m)
+		if m["type"] == "control_request" && h.answer != nil {
+			req, _ := m["request"].(map[string]any)
+			resp, errText := h.answer(req)
+			r := map[string]any{"subtype": "success", "request_id": m["request_id"], "response": resp}
+			if errText != "" {
+				r = map[string]any{"subtype": "error", "request_id": m["request_id"], "error": errText}
+			}
+			go h.send(map[string]any{"type": "control_response", "response": r})
+		}
+	}
+	return len(p), nil
+}
+
+func (h *sdkHost) send(v any) {
+	b, _ := json.Marshal(v)
+	_, _ = h.in.Write(append(b, '\n'))
+}
+
+func (h *sdkHost) control(id string, req map[string]any) {
+	h.send(map[string]any{"type": "control_request", "request_id": id, "request": req})
+}
+
+// wait returns the first line from the last wait on that matches.
+func (h *sdkHost) wait(match func(map[string]any) bool) map[string]any {
+	h.t.Helper()
+	deadline := time.Now().Add(20 * time.Second)
+	for time.Now().Before(deadline) {
+		h.mu.Lock()
+		for i := h.seen; i < len(h.lines); i++ {
+			if match(h.lines[i]) {
+				h.seen = i + 1
+				m := h.lines[i]
+				h.mu.Unlock()
+				return m
+			}
+		}
+		h.mu.Unlock()
+		time.Sleep(10 * time.Millisecond)
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	b, _ := json.Marshal(h.lines)
+	h.t.Fatalf("no matching line; got %s", b)
+	return nil
+}
+
+func (h *sdkHost) response(id string) map[string]any {
+	h.t.Helper()
+	m := h.wait(func(m map[string]any) bool {
+		r, _ := m["response"].(map[string]any)
+		return m["type"] == "control_response" && r["request_id"] == id
+	})
+	return m["response"].(map[string]any)
+}
+
+func isType(t, sub string) func(map[string]any) bool {
+	return func(m map[string]any) bool { return m["type"] == t && (sub == "" || m["subtype"] == sub) }
+}
+
+// startSDK starts a stream-json run with the control protocol.
+func startSDK(t *testing.T, stdio bool, answer func(map[string]any) (map[string]any, string)) (*sdkHost, chan int, *fake.Fake, func()) {
+	t.Helper()
+	d, link, caps, sid, ws := printDaemon(t)
+	pr, pw := io.Pipe()
+	h := &sdkHost{t: t, in: pw, answer: answer}
+	r := headlessRun{link: link, caps: caps, sid: sid, out: &lockedWriter{w: h}, errw: io.Discard, format: formatStreamJSON,
+		denyPrompts: !stdio, workspace: ws, cc: newCCOut(sid), verbose: true}
+	r.sdk = newSDKCtl(r, stdio, false, nil)
+	done := make(chan int, 1)
+	go func() { done <- r.runStream(context.Background(), pr, "", false, make(chan os.Signal)) }()
+	return h, done, d.Fake(), func() { _ = pw.Close() }
+}
+
+// TestSDKControlRequests: initialize, the permission modes, set_model,
+// an unknown subtype and an idle interrupt answer as Claude Code
+// 2.1.351's (docs/cc-parity/captures/cc-2.1.351/sdkctl probe1, probe4).
+func TestSDKControlRequests(t *testing.T) {
+	h, done, _, closeIn := startSDK(t, false, nil)
+	h.control("i1", map[string]any{"subtype": "initialize"})
+	init := h.response("i1")
+	if init["subtype"] != "success" {
+		t.Fatalf("initialize: %v", init)
+	}
+	body := init["response"].(map[string]any)
+	for _, k := range []string{"commands", "agents", "output_style", "available_output_styles", "models", "account", "pid",
+		"claude_code_version", "current_permission_mode", "capabilities", "session_state"} {
+		if _, ok := body[k]; !ok {
+			t.Errorf("initialize has no %s", k)
+		}
+	}
+	if body["current_permission_mode"] != "default" || body["session_state"] != "idle" {
+		t.Errorf("initialize state: %v %v", body["current_permission_mode"], body["session_state"])
+	}
+	h.control("m1", map[string]any{"subtype": "set_permission_mode", "mode": "nonsense"})
+	if r := h.response("m1"); r["subtype"] != "error" || r["error_code"] != "invalid_mode" ||
+		r["error"] != "Cannot set permission mode: must be one of acceptEdits, auto, bypassPermissions, default, dontAsk, plan" {
+		t.Errorf("invalid mode: %v", r)
+	}
+	h.control("m2", map[string]any{"subtype": "set_permission_mode", "mode": "bypassPermissions"})
+	if r := h.response("m2"); r["error_code"] != "bypass_not_launched" {
+		t.Errorf("bypass: %v", r)
+	}
+	h.control("m3", map[string]any{"subtype": "set_permission_mode", "mode": "plan"})
+	if r := h.response("m3"); r["subtype"] != "success" || r["response"].(map[string]any)["mode"] != "plan" {
+		t.Errorf("plan: %v", r)
+	}
+	if st := h.wait(isType("system", "status")); st["permissionMode"] != "plan" || st["status"] != nil {
+		t.Errorf("status: %v", st)
+	}
+	h.control("x1", map[string]any{"subtype": "no_such_thing"})
+	if r := h.response("x1"); r["error"] != "Unsupported control request subtype: no_such_thing" || r["error_code"] != "unsupported_request" {
+		t.Errorf("unknown subtype: %v", r)
+	}
+	h.control("x2", map[string]any{"subtype": "interrupt"})
+	if r := h.response("x2"); r["subtype"] != "success" || len(r["response"].(map[string]any)["still_queued"].([]any)) != 0 {
+		t.Errorf("idle interrupt: %v", r)
+	}
+	h.control("x3", map[string]any{"subtype": "cancel_async_message"})
+	if r := h.response("x3"); r["error"] != "cancel_async_message: message_uuid must be a string" {
+		t.Errorf("cancel_async_message: %v", r)
+	}
+	h.control("x4", map[string]any{"subtype": "rewind_files", "user_message_id": "u", "dry_run": true})
+	if r := h.response("x4"); r["response"].(map[string]any)["error"] != "File rewinding is not enabled." {
+		t.Errorf("rewind_files: %v", r)
+	}
+	h.control("x5", map[string]any{"subtype": "mcp_reconnect", "serverName": "nope"})
+	if r := h.response("x5"); r["error"] != "Server not found: nope" {
+		t.Errorf("mcp_reconnect: %v", r)
+	}
+	h.control("x6", map[string]any{"subtype": "get_usage"})
+	if r := h.response("x6"); r["response"].(map[string]any)["rate_limits_available"] != false {
+		t.Errorf("get_usage: %v", r)
+	}
+	closeIn()
+	if code := <-done; code != exitOK {
+		t.Errorf("exit %d", code)
+	}
+}
+
+// TestSDKCanUseTool: with --permission-prompt-tool stdio a call that
+// needs approval is sent to the host as can_use_tool; the host's allow
+// (with updatedInput) runs it and its deny refuses it (probe2).
+func TestSDKCanUseTool(t *testing.T) {
+	var asked []map[string]any
+	var mu sync.Mutex
+	h, done, fk, closeIn := startSDK(t, true, func(req map[string]any) (map[string]any, string) {
+		mu.Lock()
+		asked = append(asked, req)
+		mu.Unlock()
+		in, _ := req["input"].(map[string]any)
+		if strings.Contains(in["command"].(string), "deny-me") {
+			return map[string]any{"behavior": "deny", "message": "The host says no."}, ""
+		}
+		return map[string]any{"behavior": "allow", "updatedInput": in}, ""
+	})
+	allow, _ := json.Marshal(map[string]any{"command": "touch made.txt", "description": "Make a file"})
+	deny, _ := json.Marshal(map[string]any{"command": "touch deny-me.txt", "description": "Make another"})
+	fk.SetScript(&fake.Script{Rules: []fake.Rule{{Name: "main", Match: "^go$", Steps: []fake.ScriptStep{
+		{ToolCalls: []fake.ToolCall{{ID: "call_a", Name: "Bash", Args: allow}}},
+		{ToolCalls: []fake.ToolCall{{ID: "call_d", Name: "Bash", Args: deny}}},
+		{Text: []string{"done"}},
+	}}}})
+	h.send(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": "go"}, "parent_tool_use_id": nil})
+	res := h.wait(isType("result", ""))
+	if res["subtype"] != "success" {
+		t.Fatalf("result: %v", res)
+	}
+	mu.Lock()
+	n := len(asked)
+	first := map[string]any{}
+	if n > 0 {
+		first = asked[0]
+	}
+	mu.Unlock()
+	if n != 2 {
+		t.Fatalf("can_use_tool asked %d times", n)
+	}
+	if first["subtype"] != "can_use_tool" || first["tool_name"] != "Bash" || first["tool_use_id"] != "call_a" ||
+		first["description"] != "Make a file" || first["display_name"] != "Bash" {
+		t.Errorf("can_use_tool: %v", first)
+	}
+	if _, ok := first["permission_suggestions"].([]any); !ok {
+		t.Errorf("no permission_suggestions: %v", first)
+	}
+	h.mu.Lock()
+	var metas []any
+	var denied string
+	for _, l := range h.lines {
+		if l["type"] == "user" {
+			if m, ok := l["tool_result_meta"].([]any); ok {
+				metas = append(metas, m...)
+			}
+			if c, ok := l["message"].(map[string]any)["content"].([]any); ok {
+				for _, b := range c {
+					if bm, _ := b.(map[string]any); bm["tool_use_id"] == "call_d" {
+						denied, _ = bm["content"].(string)
+					}
+				}
+			}
+		}
+	}
+	h.mu.Unlock()
+	b, _ := json.Marshal(metas)
+	if !strings.Contains(string(b), `"decision":"accept","source":"user_temporary"`) || !strings.Contains(string(b), `"decision":"reject","source":"user_reject"`) {
+		t.Errorf("tool_result_meta: %s", b)
+	}
+	if !strings.Contains(denied, "The host says no.") {
+		t.Errorf("denied result: %q", denied)
+	}
+	closeIn()
+	<-done
+}
+
+// TestSDKInterruptQueued: a message sent while a turn runs is queued
+// (command_lifecycle queued); interrupt cancels the running turn and
+// answers still_queued with the queued uuid, which then runs (probe3).
+func TestSDKInterruptQueued(t *testing.T) {
+	h, done, fk, closeIn := startSDK(t, false, nil)
+	fk.SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "slow", Match: "^slow$", Steps: []fake.ScriptStep{{Text: []string{"never"}, FirstTokenDelayMS: 20000}}},
+		{Name: "quick", Match: "^quick$", Steps: []fake.ScriptStep{{Text: []string{"quick answer"}}}},
+	}})
+	u1, u2 := "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"
+	h.send(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": "slow"}, "uuid": u1})
+	h.wait(func(m map[string]any) bool { return m["type"] == "command_lifecycle" && m["state"] == "started" })
+	h.wait(isType("system", "init"))
+	h.send(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": "quick"}, "uuid": u2})
+	h.wait(func(m map[string]any) bool { return m["type"] == "command_lifecycle" && m["command_uuid"] == u2 })
+	h.control("int", map[string]any{"subtype": "interrupt"})
+	r := h.response("int")
+	if q := r["response"].(map[string]any)["still_queued"].([]any); len(q) != 1 || q[0] != u2 {
+		t.Errorf("still_queued: %v", r)
+	}
+	res := h.wait(isType("result", ""))
+	if res["subtype"] != "error_during_execution" || res["user_message_uuid"] != u1 {
+		t.Errorf("interrupted result: %v", res)
+	}
+	h.wait(func(m map[string]any) bool {
+		return m["type"] == "command_lifecycle" && m["command_uuid"] == u1 && m["state"] == "cancelled"
+	})
+	res = h.wait(isType("result", ""))
+	if res["subtype"] != "success" || res["result"] != "quick answer" || res["user_message_uuid"] != u2 {
+		t.Errorf("queued turn's result: %v", res)
+	}
+	h.wait(func(m map[string]any) bool {
+		return m["type"] == "command_lifecycle" && m["command_uuid"] == u2 && m["state"] == "completed"
+	})
+	closeIn()
+	<-done
+}
+
+// TestSDKHookAndMCP: a PreToolUse callback hook of initialize is asked
+// with hook_callback, and an SDK MCP server named in sdkMcpServers is
+// served by the host through mcp_message (probe2, probe7).
+func TestSDKHookAndMCP(t *testing.T) {
+	var mu sync.Mutex
+	var hooks, methods []string
+	h, done, fk, closeIn := startSDK(t, true, func(req map[string]any) (map[string]any, string) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch req["subtype"] {
+		case "hook_callback":
+			in, _ := req["input"].(map[string]any)
+			hooks = append(hooks, req["callback_id"].(string)+":"+in["hook_event_name"].(string)+":"+in["tool_name"].(string))
+			return map[string]any{"continue": true}, ""
+		case "can_use_tool":
+			return map[string]any{"behavior": "allow", "updatedInput": req["input"]}, ""
+		case "mcp_message":
+			msg := req["message"].(map[string]any)
+			meth, _ := msg["method"].(string)
+			methods = append(methods, meth)
+			var res any = map[string]any{}
+			switch meth {
+			case "initialize":
+				res = map[string]any{"protocolVersion": msg["params"].(map[string]any)["protocolVersion"],
+					"capabilities": map[string]any{"tools": map[string]any{}}, "serverInfo": map[string]any{"name": "calc", "version": "1"}}
+			case "tools/list":
+				res = map[string]any{"tools": []any{map[string]any{"name": "add", "description": "Add",
+					"inputSchema": map[string]any{"type": "object", "properties": map[string]any{"a": map[string]any{"type": "number"}}}}}}
+			case "tools/call":
+				res = map[string]any{"content": []any{map[string]any{"type": "text", "text": "SUM-IS-5"}}}
+			}
+			return map[string]any{"mcp_response": map[string]any{"jsonrpc": "2.0", "id": msg["id"], "result": res}}, ""
+		}
+		return map[string]any{}, ""
+	})
+	h.control("i1", map[string]any{"subtype": "initialize", "sdkMcpServers": []any{"calc"},
+		"hooks": map[string]any{"PreToolUse": []any{map[string]any{"matcher": "mcp__calc__add", "hookCallbackIds": []any{"hk1"}}}}})
+	if r := h.response("i1"); r["subtype"] != "success" {
+		t.Fatalf("initialize: %v", r)
+	}
+	h.control("st", map[string]any{"subtype": "mcp_status"})
+	st := h.response("st")
+	b, _ := json.Marshal(st)
+	if !strings.Contains(string(b), `"name":"calc"`) || !strings.Contains(string(b), `"status":"connected"`) || !strings.Contains(string(b), `"scope":"sdk"`) {
+		t.Fatalf("mcp_status: %s", b)
+	}
+	args, _ := json.Marshal(map[string]any{"a": 2})
+	fk.SetScript(&fake.Script{Rules: []fake.Rule{{Name: "main", Match: "^add$", Steps: []fake.ScriptStep{
+		{ToolCalls: []fake.ToolCall{{ID: "call_m", Name: "mcp__calc__add", Args: args}}},
+		{Text: []string{"added"}},
+	}}}})
+	h.send(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": "add"}})
+	res := h.wait(isType("result", ""))
+	if res["subtype"] != "success" {
+		t.Fatalf("result: %v", res)
+	}
+	mu.Lock()
+	gotHooks, gotMethods := strings.Join(hooks, ","), strings.Join(methods, ",")
+	mu.Unlock()
+	if gotHooks != "hk1:PreToolUse:mcp__calc__add" {
+		t.Errorf("hook callbacks: %s", gotHooks)
+	}
+	if !strings.Contains(gotMethods, "initialize") || !strings.Contains(gotMethods, "tools/call") || strings.Contains(gotMethods, "server/discover") {
+		t.Errorf("mcp messages: %s", gotMethods)
+	}
+	h.mu.Lock()
+	out, _ := json.Marshal(h.lines)
+	h.mu.Unlock()
+	if !strings.Contains(string(out), "SUM-IS-5") {
+		t.Errorf("the tool result is not in the stream")
+	}
+	closeIn()
+	<-done
+}
+
+func TestCCSuggestionsAndGrants(t *testing.T) {
+	var det approvalDetail
+	_ = json.Unmarshal([]byte(`{"grant_options":[{"scope":"once"},{"scope":"local","settings_rules":["Bash(touch x)","Read"]},
+		{"scope":"once","add_dir":"/w"},{"scope":"once","then_mode":"acceptEdits"}]}`), &det)
+	b, _ := json.Marshal(ccSuggestions(det))
+	want := `[{"behavior":"allow","destination":"localSettings","rules":[{"ruleContent":"touch x","toolName":"Bash"},{"toolName":"Read"}],"type":"addRules"},` +
+		`{"destination":"session","directories":["/w"],"type":"addDirectories"},{"destination":"session","mode":"acceptEdits","type":"setMode"}]`
+	if string(b) != want {
+		t.Errorf("suggestions:\n%s\nwant\n%s", b, want)
+	}
+	var perms any
+	_ = json.Unmarshal([]byte(`[{"type":"addRules","destination":"localSettings"},{"type":"setMode","mode":"acceptEdits"}]`), &perms)
+	if s, m := grantOf(perms, det); s != "local" || m != "acceptEdits" {
+		t.Errorf("grantOf = %q %q", s, m)
+	}
+	if s, _ := grantOf([]any{map[string]any{"type": "addRules", "destination": "userSettings"}}, det); s != "" {
+		t.Errorf("a scope the approval does not offer: %q", s)
+	}
+	if got := sdkMCPNames([]mcpSkip{{Name: "calc", Message: `Skipped — MCP server "calc" declares type "sdk", which only an SDK host application can register`}, {Name: "x", Message: "other"}}); len(got) != 1 || got[0] != "calc" {
+		t.Errorf("sdkMCPNames = %v", got)
+	}
+}

@@ -572,7 +572,8 @@ func TestInitServedByAnthropicDropsPlaces(t *testing.T) {
 	if msg["served_by_anthropic"] != true || msg["analytics_disabled"] != true {
 		t.Errorf("served_by_anthropic/analytics_disabled: %v", msg)
 	}
-	if c, _ := msg["capabilities"].([]string); c == nil || len(c) != 0 {
-		t.Errorf("capabilities = %#v, want []", msg["capabilities"])
+	// The SDK protocol's capabilities sxh honours (headless_sdk.go).
+	if c, _ := msg["capabilities"].([]string); strings.Join(c, ",") != strings.Join(sdkCapabilities, ",") || !containsString(c, "interrupt_receipt_v1") {
+		t.Errorf("capabilities = %#v, want %v", msg["capabilities"], sdkCapabilities)
 	}
 }
