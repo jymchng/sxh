@@ -3,6 +3,12 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-18 — What's the update?
+
+**Owner:** "What's the update?"
+
+**Answer:** v0.1.101 is released; on dev since then: the side-by-side comparison against 2.1.351 and its fixes (sxh-bug differences 1,139 → 990 on the same runs). Two agents running, both committing as they go: model aliases (aliases resolved on Anthropic providers, plan-mode models for `opusplan`/`haiku`, `[1m]` with the 1M-context beta, `/model` rows, names in messages and the header; 3 commits) and the remaining comparison findings (`stream-json` init lists, `/context` counted with count_tokens as Claude Code, `-p` usage on resume, compaction figures; 4 commits). Next: merge both, release v0.1.102, re-run the comparison. Machine: about 11 GB of memory free, load 3–5.
+
 ## 2026-12-18 — Side-by-side comparison against 2.1.351; model aliases; SubagentHandback
 
 **Owner (asked):** (1) add Claude Code's model aliases (`sonnet`, `opus`, `haiku`, `opusplan`, …) to sxh's Anthropic provider; (2) keep SubagentHandback on in interactive sessions (Claude Code without a claude.ai login has it off): **keep it on**.
