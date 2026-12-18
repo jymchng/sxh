@@ -543,7 +543,9 @@ func TestCancelledTurnKeepsHistoryWellFormed(t *testing.T) {
 			results[c.CallID] = string(it.Content)
 		}
 	}
-	if len(results) != 2 || !strings.Contains(results["c2"], "not executed") {
+	// The two Reads run at the same time: the one recorded second is
+	// the one left without a run result.
+	if len(results) != 2 || strings.Contains(results["c1"], "not executed") == strings.Contains(results["c2"], "not executed") {
 		t.Fatalf("results = %+v", results)
 	}
 	if len(env.store.durableOf(event.AgentFailed)) != 0 {
