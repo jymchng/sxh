@@ -3,6 +3,12 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-18 — The agents hub classifies sessions wrongly
+
+**Owner:** "sxh agents hub do not classify the session as completed, etc. accurately, please investigate."
+
+**Answer:** Investigating. The group comes from the daemon's session overview (internal/agents/overview.go: needs input on a pending approval or question; working while a turn runs or is queued, or a shell job runs; everything else completed) and the hub's groupOf. A likely cause: once a turn ends, a session whose background command, subagent, Monitor or teammate is still running, or that waits on a wakeup or /goal, is put under Completed; that rule was never checked against Claude Code. An agent compares every case with Claude Code 2.1.351's agents view side by side (just finished, background work still running, waiting on a prompt or question, stalled, failed, interrupted, stopped, queued, background start, shell job, and the moves between groups) and fixes each to match, with tests.
+
 ## 2026-12-18 — Status for 100% parity
 
 **Owner:** "What is the status for 100% parity?"
