@@ -4,6 +4,13 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-18 — Attribution, screens, races merged (v0.1.103)
+
+- Landed on dev: worktree-agent-attrib, worktree-agent-screens, worktree-agent-races (with 2 signed-in Claude Code runs, of 10 allowed).
+- Owner decisions: keep sxh's logo and the word "sxh" in the auto-mode notice; build the SDK control protocol for -p.
+- Tests: whole changed packages pass; -race on mods, hooks and server passes (one server test failed once under load average 30, passed twice re-run).
+- In flight: hubstate (the agents hub's groups against Claude Code, owner report). Next: SDK control protocol; narrow b-attribution and b-product-adaptation; D347-44 design-sync, D347-15 revocation; full comparison re-run.
+
 ## 2026-12-18 — Side-by-side comparison fixes merged (v0.1.102)
 
 - Landed on dev: worktree-agent-harness4 (comparison re-run and fixes), worktree-agent-aliases (model aliases, owner decision 2026-12-18), worktree-agent-classa (remaining class-a findings).

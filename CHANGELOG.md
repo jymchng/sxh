@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.103 — 2026-12-18 — Attribution and screens as Claude Code 2.1.351; per-daemon mods state
+
+- Attribution texts as Claude Code 2.1.351: claude-code-guide's fifth domain (plugin eval) and reference, the code-review sentence on every model, the auto-mode Bash paragraph per model, the model line for `[1m]` ids, the plan model's prompt under opusplan/haiku, no skill listing for an agent without the Skill tool.
+- Screens as Claude Code 2.1.351: the trust dialog (blank first row, progress row erased, the "adds skills, agents, plugins, MCP servers, memory" warning; feature `trust_adds`), one version in the header, no-break spaces where Claude Code has them, the teammate notice waiting behind the effort notice, the credit-balance link, `--model claude-sonnet-4-6` without a warning.
+- stream-json init checked against a signed-in Claude Code: `original_cwd` and `additional_directories` kept when served by Anthropic.
+- Mods state per daemon instead of package globals; a shutdown race in agents fixed; a race-detector CI job for the daemon packages.
+- Side-by-side comparison: a-attribution 151 → 0, a-tui 29 → 0 on their runs.
+
 ## v0.1.102 — 2026-12-18 — Side-by-side comparison with Claude Code 2.1.351: model aliases and the remaining sxh bugs
 
 - Claude Code's model aliases on Anthropic providers (`default`, `best`, `sonnet`, `opus`, `haiku`, `fable`, `<family>[1m]`, `opusplan`), with `ANTHROPIC_DEFAULT_*_MODEL` overrides, in /model, --model, settings, ANTHROPIC_MODEL, the fallback model and subagents; the `[1m]` beta; `/model` picker rows, `-p /model` and the header as Claude Code (feature `model_aliases`).
