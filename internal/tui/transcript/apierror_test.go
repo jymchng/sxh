@@ -25,7 +25,7 @@ func TestAPIErrorRows(t *testing.T) {
 		want          []string
 	}{
 		{"credit balance", providers.TextCreditBalance,
-			[]string{"  ⎿  Credit balance too low · Add funds: https://platform.claude.com/settings/billing"}},
+			[]string{"  ⎿  Credit balance too low · Add funds: https://platform.claude.com/spending/billing"}},
 		{"prompt too long", providers.TextPromptTooLong,
 			[]string{"  ⎿  Context limit reached · /compact or /clear to continue"}},
 		{"request timed out", providers.TextRequestTimedOut,
