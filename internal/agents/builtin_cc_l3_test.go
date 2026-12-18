@@ -48,6 +48,17 @@ func TestClaudeCodeBuiltinAgents(t *testing.T) {
 	if !strings.Contains(g.System, "\nYou are the Claude guide agent.") || !strings.Contains(g.System, "**Available custom agents configured:**\n- reviewer: Reviews diffs.") {
 		t.Fatalf("guide system prompt:\n%s", g.System)
 	}
+	if !strings.Contains(g.System, "# Plugin eval and /skill-doctor (embedded offline reference)") {
+		t.Fatalf("the guide prompt lacks Claude Code 2.1.351's plugin-eval reference:\n%s", g.System)
+	}
+	// No Skill tool, no skill listing (Claude Code 2.1.351, parity
+	// guide.tui); the parent, which has the tool, gets its listing.
+	if b, _ := json.Marshal(g.Messages); strings.Contains(string(b), "The following skills are available for use with the Skill tool") {
+		t.Fatalf("the guide, which has no Skill tool, got the skill listing:\n%s", b)
+	}
+	if b, _ := json.Marshal(h.d.Fake().RequestsFor("parent")[0].Messages); !strings.Contains(string(b), "The following skills are available for use with the Skill tool") {
+		t.Fatalf("the parent lacks the skill listing:\n%s", b)
+	}
 	got := toolNames(g)
 	slices.Sort(got)
 	// Claude Code's list (WebSearch is offered only with a search

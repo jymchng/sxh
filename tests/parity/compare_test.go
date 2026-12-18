@@ -102,3 +102,17 @@ func TestKnownByDifferingLines(t *testing.T) {
 		t.Error("an empty sxh_only allows no line only sxh has")
 	}
 }
+
+// A plan file's two random words are not compared; the prompt's words
+// in its name are.
+func TestPlanFileWordsNormalized(t *testing.T) {
+	n := &normalizer{}
+	a := n.text("create your plan at <home>/.claude/plans/parity-model-which-model-vivid-shore.md using the Write tool.")
+	b := n.text("create your plan at <home>/.sxh/plans/parity-model-which-model-foamy-pebble.md using the Write tool.")
+	if a != b || !strings.Contains(a, "/plans/parity-model-which-model-<words>.md") {
+		t.Fatalf("%q / %q", a, b)
+	}
+	if c := n.text("<home>/.sxh/plans/other-words-foamy-pebble.md"); c == a {
+		t.Fatal("the prompt's words are compared")
+	}
+}

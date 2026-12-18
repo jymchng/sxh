@@ -88,6 +88,10 @@ var textRules = []struct {
 	{regexp.MustCompile(`\bsxh\b`), "<product>"},
 	{regexp.MustCompile(`\.claude\b`), ".<product>"},
 	{regexp.MustCompile(`cc_version=[0-9a-z.]+`), "cc_version=<version>"},
+	// A plan file's name ends with two random words
+	// (parity-model-which-model-vivid-shore.md): the prompt's words are
+	// compared, the random ones not.
+	{regexp.MustCompile(`(/\.<product>/plans/[a-z0-9-]+?)-[a-z]+-[a-z]+\.md\b`), "${1}-<words>.md"},
 }
 
 func (n *normalizer) text(s string) string {

@@ -127,7 +127,7 @@
  {
   "id": "b-handback-requests",
   "class": "b",
-  "run": "^agentbg\\.tui$",
+  "run": "^(agentbg|guide)\\.tui$",
   "where": "unmatched#",
   "field": "^(body\\..*|header\\..*)$",
   "title": "SubagentHandback: the reminder requests of sxh's subagent and the tool itself (owner decision, see b-handback)",
@@ -137,7 +137,7 @@
  {
   "id": "b-handback-tool",
   "class": "b",
-  "run": "^agentbg\\.tui$",
+  "run": "^(agentbg|guide)\\.tui$",
   "field": "^body\\.tools\\(names\\)$",
   "sxh": "SubagentHandback",
   "title": "SubagentHandback in the interactive subagent's tools (owner decision, see b-handback)",
@@ -147,7 +147,7 @@
  {
   "id": "b-sub-reminders",
   "class": "b",
-  "run": "^agentbg\\.tui$",
+  "run": "^(agentbg|guide)\\.tui$",
   "where": "sub#",
   "field": "^body\\.messages\\[0\\]\\.content\\[\\d+\\]\\.text$",
   "title": "The interactive subagent's first message: Claude Code's attribution reminder, sxh's SubagentHandback reminder (owner decisions)",
@@ -286,6 +286,16 @@
   "where": "(main|sub|call|read|edit|write|final|first|error|init|unmatched|calls|overloaded|main-1|main-2|summary|reply|notified)#",
   "note": "Fixed by attrib (2026-12-18), as Claude Code 2.1.351: claude-code-guide's description has its fifth domain (`claude plugin eval`, /skill-doctor) and its prompt the embedded plugin-eval reference; the code-review listing carries the filter sentence in every terminal session, whatever the model; the auto-mode notice's Bash paragraph only for claude-opus-5-5 (and its other wording for claude-fable-5-1 and claude-mythos-5-1); the model notice names the 1M context (\"Opus 4.6 (1M context)\"); in plan mode, opusplan's and haiku's prompt is built for the plan model. Classified elsewhere: the init skill's AGENTS.md line (b-init-agents-md), the attribution reminder (b-attribution*). Anything left here is a new difference of the environment message.",
   "location": "internal/ccprompt (agents, model notices), internal/codereview (listing), internal/application (auto-mode notice, plan model)"
+ },
+ {
+  "id": "a-guide-prompt",
+  "field": "^body\\.system\\[\\d+\\]\\.text$",
+  "class": "a",
+  "run": "^guide\\.tui$",
+  "where": "sub#",
+  "title": "claude-code-guide's system prompt: what is left after attrib",
+  "note": "Since attrib (2026-12-18) the guide's prompt has Claude Code 2.1.351's five domains, the plugin-eval guideline and the embedded \"Plugin eval and /skill-doctor\" reference, and the Claude API index https://platform.claude.com/docs/llms.txt. Left: (1) sxh's second system block of every subagent starts with a newline (providers.IdentityBlocks cuts the prompt after the identity line; Claude Code's subagent block has none, its main prompt's static block has one; elsewhere b-product-adaptation takes these texts whole); (2) \"(CLAUDE.md, .sxh/ and .claude/ directories)\" (sxh reads both folders, an adaptation); (3) the last guideline: Claude Code, with /feedback off (no claude.ai login, non-essential traffic off), points to the GitHub issues page, sxh to /feedback; (4) the \"Available custom skills\" list of the user's setup: the order of /code-review and /plugin-authoring, init's AGENTS.md (owner decision), `claude doctor` named `sxh doctor`, Claude Code's /statusline, /insights and /team-onboarding commands that sxh does not have, and sxh's \"Settings keys configured\" line (theme, from the seeded settings). Not in scope of a-attribution; listed for a later stream.",
+  "location": "internal/ccprompt/agents_cc_adapt.go (GuidePrompt), internal/application/agents_builtin.go (guideContext), internal/providers/cache.go (IdentityBlocks)"
  },
  {
   "id": "a-message-blocks",
@@ -507,7 +517,7 @@
   "id": "b-handback",
   "class": "b",
   "field": "^count\\[unmatched\\]$",
-  "run": "^agentbg\\.tui$",
+  "run": "^(agentbg|guide)\\.tui$",
   "title": "SubagentHandback: sxh's subagent is held to a report (owner decision, 2026-12-18)",
   "note": "sxh offers SubagentHandback to an interactive session's subagents (AGENT-36, built from Claude Code 2.1.339's texts); the scripted subagent ends with plain text, so sxh sends it the 3 [handback-send-enforce] reminders. The isolated Claude Code has the tool off (gated, probably by a claude.ai login) and makes none of these requests. Owner decision 2026-12-18: SubagentHandback stays on (docs/differences-from-cc.md, \"SubagentHandback is on in interactive sessions\").",
   "location": "internal/application/agents_handback.go"
