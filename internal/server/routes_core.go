@@ -425,6 +425,10 @@ func coreRoutes(s *Server) []RouteSpec {
 				// client shows with the prompt (feature ide_selection,
 				// docs/protocol/ide.md).
 				IDESelection *application.IDESelection `json:"ide_selection"`
+				// UnknownCommand: the prompt starts with a slash command
+				// the client has no command for (feature
+				// unknown_command, docs/protocol/turns.md).
+				UnknownCommand *application.UnknownCommand `json:"unknown_command"`
 			}
 			if err := json.Unmarshal(params, &p); err != nil {
 				return nil, jsonrpc.InvalidParams(err.Error())
@@ -458,6 +462,16 @@ func coreRoutes(s *Server) []RouteSpec {
 				}
 				raw, _ := json.Marshal(p.IDESelection)
 				meta[application.MetaIDESelection] = string(raw)
+			}
+			if p.UnknownCommand != nil {
+				if !p.UnknownCommand.Valid() {
+					return nil, jsonrpc.InvalidParams("unknown_command needs a command name without spaces or angle brackets and at most 4096 available commands")
+				}
+				if meta == nil {
+					meta = map[string]string{}
+				}
+				raw, _ := json.Marshal(p.UnknownCommand)
+				meta[application.MetaUnknownCommand] = string(raw)
 			}
 			if p.WorkflowKeywordIgnored {
 				if meta == nil {

@@ -3,6 +3,7 @@ package agent
 import (
 	"encoding/json"
 	"strings"
+	"sync"
 
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/providers"
@@ -62,6 +63,30 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 	return applyRemovals(m.removed, m.out)
 }
 
+// joiningTypes are the item types whose mapped user message joins the
+// user message that follows it (RegisterJoiningType).
+var (
+	joiningMu    sync.RWMutex
+	joiningTypes = map[conversation.ItemType]bool{}
+)
+
+// RegisterJoiningType makes the user message an item of type t maps to
+// join the next user message (another such item's or a prompt), each
+// of its text blocks ending in a newline: Claude Code 2.1.351 sends a
+// local command record (its caveat, command and output messages) and
+// the prompt after it as one user message (parity model/switch.tui).
+func RegisterJoiningType(t conversation.ItemType) {
+	joiningMu.Lock()
+	defer joiningMu.Unlock()
+	joiningTypes[t] = true
+}
+
+func isJoiningType(t conversation.ItemType) bool {
+	joiningMu.RLock()
+	defer joiningMu.RUnlock()
+	return joiningTypes[t]
+}
+
 // historyMapper is the state of HistoryToMessagesWith between two items:
 // mapping an item depends only on the items before it through this
 // state, and changes no message but the last one, so a mapping can be
@@ -83,6 +108,26 @@ type historyMapper struct {
 	// notices are the announcements (api_system items with a kind) and
 	// compactions mapped so far, for announcedSinceCompaction.
 	notices []noticeMark
+	// joinNext: the last message is a joining item's user message
+	// (RegisterJoiningType), which the next user message joins.
+	joinNext bool
+}
+
+// joinable reports whether the next user message joins the last one,
+// and readies the last one for it: each of its text blocks ends in a
+// newline.
+func (m *historyMapper) joinable() bool {
+	last := len(m.out) - 1
+	if !m.joinNext || last < 0 || m.out[last].Role != providers.RoleUser {
+		return false
+	}
+	for i, b := range m.out[last].Blocks {
+		if tb, ok := b.(providers.TextBlock); ok && !strings.HasSuffix(tb.Text, "\n") {
+			tb.Text += "\n"
+			m.out[last].Blocks[i] = tb
+		}
+	}
+	return true
 }
 
 // noticeMark is an announcement (Kind set) or a compaction (Kind "")
@@ -185,11 +230,20 @@ func (m *historyMapper) add(it conversation.Item) {
 			if len(msgs) > 0 {
 				m.flush()
 			}
-			m.out = append(m.out, msgs...)
+			joins := isJoiningType(it.Type) && len(msgs) == 1 && msgs[0].Role == providers.RoleUser
+			if joins && m.joinable() {
+				last := len(m.out) - 1
+				m.out[last].Blocks = append(m.out[last].Blocks, msgs[0].Blocks...)
+			} else {
+				m.out = append(m.out, msgs...)
+			}
+			m.joinNext = joins
 			m.closeAssistant()
 		}
 		return
 	}
+	joinNext := m.joinNext
+	m.joinNext = false
 	var content struct {
 		Text       string          `json:"text"`
 		CallID     string          `json:"call_id"`
@@ -215,6 +269,9 @@ func (m *historyMapper) add(it conversation.Item) {
 		// Attachments: what the prompt's "@" mentions name, read at
 		// the turn's start; each is a text block before the prompt.
 		Attachments []string `json:"attachments"`
+		// LeadReminders open the prompt's own user message (the unknown
+		// slash command note).
+		LeadReminders []string `json:"lead_reminders"`
 		// MentionImages: the images "@" mentions name (before the
 		// prompt); MentionNotes: the system notes after it.
 		MentionImages []struct {
@@ -362,7 +419,7 @@ func (m *historyMapper) add(it conversation.Item) {
 			// message of its own; the other reminders and the
 			// mentioned images follow in the next one, then the
 			// prompt, a reminder followed by text ending in a newline.
-			if len(pre) > 0 {
+			if len(pre) > 0 && !joinNext {
 				if _, ok := pre[0].(providers.TextBlock); ok {
 					m.out = append(m.out, providers.Message{Role: providers.RoleUser, Blocks: pre[:1]})
 					pre = pre[1:]
@@ -376,7 +433,23 @@ func (m *historyMapper) add(it conversation.Item) {
 					blocks[i] = tb
 				}
 			}
-			m.out = append(m.out, providers.Message{Role: providers.RoleUser, Blocks: blocks})
+			if content.Command == nil && len(content.LeadReminders) > 0 {
+				lead := make([]providers.ContentBlock, 0, len(content.LeadReminders)+len(blocks))
+				for _, t := range content.LeadReminders {
+					lead = append(lead, providers.TextBlock{Text: t})
+				}
+				blocks = append(lead, blocks...)
+			}
+			m.joinNext = joinNext
+			if m.joinable() {
+				// The prompt after a local command record joins its
+				// message (Claude Code 2.1.351).
+				last := len(m.out) - 1
+				m.out[last].Blocks = append(m.out[last].Blocks, blocks...)
+			} else {
+				m.out = append(m.out, providers.Message{Role: providers.RoleUser, Blocks: blocks})
+			}
+			m.joinNext = false
 			notes = content.Command == nil && len(content.MentionNotes) > 0
 		}
 		images()

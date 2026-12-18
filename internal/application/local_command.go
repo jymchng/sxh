@@ -42,7 +42,12 @@ import (
 // ItemLocalCommand is the item type of a local command record.
 const ItemLocalCommand conversation.ItemType = "local_command"
 
-func init() { conversation.RegisterItemType(ItemLocalCommand) }
+func init() {
+	conversation.RegisterItemType(ItemLocalCommand)
+	// Claude Code 2.1.351 sends a record and the prompt after it as one
+	// user message, every block of the record ending in a newline.
+	agent.RegisterJoiningType(ItemLocalCommand)
+}
 
 // Limits of a record.
 const (
@@ -307,22 +312,6 @@ func (s *Services) SessionRecordLocalCommand(ctx context.Context, opts LocalComm
 		return nil, err
 	}
 	return res, nil
-}
-
-// leadingLocalCommandsView leaves out of the model's context the local
-// command records that open the conversation, before any prompt: Claude
-// Code 2.1.339 keeps them in the transcript but sends the first request
-// without them (a /model before the first prompt; the same command
-// after it is sent). A record after a compaction summary is sent.
-func leadingLocalCommandsView(_ context.Context, _ string, items []conversation.Item) ([]conversation.Item, error) {
-	n := 0
-	for n < len(items) && items[n].Type == ItemLocalCommand {
-		n++
-	}
-	if n == 0 {
-		return items, nil
-	}
-	return items[n:], nil
 }
 
 // mapLocalCommand renders a local_command item for the model as one user

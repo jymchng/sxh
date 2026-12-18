@@ -757,6 +757,9 @@ func (l *Client) Submit(ctx context.Context, sessionID, input string, o SubmitOp
 	if o.IDESelection != nil {
 		params["ide_selection"] = o.IDESelection
 	}
+	if o.UnknownCommand != nil {
+		params["unknown_command"] = o.UnknownCommand
+	}
 	var t state.Turn
 	err := l.doFor(ctx, sessionID, "turn.submit", params, &t)
 	return t, err
