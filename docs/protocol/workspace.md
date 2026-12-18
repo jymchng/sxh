@@ -23,6 +23,7 @@ Conventions used below:
 | Feature | Covers |
 |---|---|
 | `session_background` | session config key `background` and the `worktree.bgIsolation` guard |
+| `session_bg_isolation` | session config key `bg_isolation` (`worktree` \| `none`): `none` turns the `worktree.bgIsolation` guard off for one background session (an agents view dispatch into the shared workspace) |
 | `workspace_files` | `workspace.files` |
 | `workspace_files_ignored` | `workspace.files` accepts `respect_gitignore` |
 | `workspace_files_mention` | `workspace.files` accepts `mode` (`mention`, `path`): Claude Code's `@` listings |
@@ -421,7 +422,12 @@ source folder's):
   changes yet. Call EnterWorktree first ..."; for a subagent "This
   subagent's parent bg session hasn't isolated yet ..."). A path in a linked
   worktree or outside the repository is accepted. `none` turns the guard
-  off; `worktree` is the default.
+  off; `worktree` is the default. The session config key `bg_isolation:
+  "none"` (feature `session_bg_isolation`) turns it off for one session
+  and its subagents: an agents view marks every model session it
+  dispatches background (Claude Code's agents view dispatches background
+  jobs only), and one it starts in the shared workspace (`/isolate
+  shared`) also gets `bg_isolation: "none"`.
 - `worktree.location` is read only by Claude Code Desktop for SSH sessions;
   the CLI does not read it, and neither does sxh.
 

@@ -629,9 +629,16 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 		// .claude/worktrees/ before its first edit (the
 		// worktree.bgIsolation guard of a background session; nothing in
 		// a folder outside git). A daemon without it makes the worktree
-		// at once.
-		if r.Worktree && m.bgIsolates() {
+		// at once. Every session Claude Code 2.1.351's agents view
+		// dispatches is a background job (its end-of-turn classifier
+		// groups it): one in the shared workspace (sxh's /isolate
+		// shared) is background too, with the guard off.
+		switch {
+		case r.Shell:
+		case r.Worktree && m.bgIsolates():
 			changes["background"] = "true"
+		case !r.Worktree && m.bgIsolates() && m.gate("session_bg_isolation"):
+			changes["background"], changes["bg_isolation"] = "true", "none"
 		}
 		eager := r.Worktree && changes["background"] == nil
 		caps, environ := m.o.Caps, m.launchEnviron()

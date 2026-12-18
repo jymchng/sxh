@@ -17,6 +17,14 @@ import (
 // worktree.bgIsolation guard below.
 const ConfigBackground = "background"
 
+// ConfigBgIsolation ("none") turns the worktree.bgIsolation guard off
+// for one background session and its subagents, as the setting's
+// "none" does for a repository: an agents view dispatch into the shared
+// workspace (sxh's /isolate shared) is a background session, as every
+// dispatch of Claude Code's agents view is, that may edit the shared
+// checkout. "" (or "worktree") follows the setting.
+const ConfigBgIsolation = "bg_isolation"
+
 // Background isolation (setting worktree.bgIsolation, Claude Code
 // 2.1.337): in a background session, and in its subagents, a file tool
 // that writes (Edit, Write) is refused while its path is in the shared
@@ -50,7 +58,7 @@ func (m *workspaceModule) bgIsolationGuard(ctx context.Context, c *agent.ToolCal
 		}
 		root = parent
 	}
-	if root.Config[ConfigBackground] != "true" {
+	if root.Config[ConfigBackground] != "true" || root.Config[ConfigBgIsolation] == "none" {
 		return nil, nil
 	}
 	if v, _ := s.sessionSettings(ctx, sess.ID, sess.WorkspacePath).String("worktree.bgIsolation"); v == "none" {

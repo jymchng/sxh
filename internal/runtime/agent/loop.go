@@ -108,6 +108,12 @@ type TurnRequest struct {
 	// assistant message without tool calls completes with that text
 	// without a model call.
 	Resume bool
+	// ResumePrompt, on a Resume, is the message the model gets after
+	// the turn's progress when the turn had made some (Claude Code's
+	// CLAUDE_CODE_RESUME_PROMPT of a respawned background worker): a
+	// context item of source ContextSourceResume. A turn that had made
+	// none runs its prompt again, as Claude Code resubmits it.
+	ResumePrompt string
 }
 
 // Loop executes agent turns.

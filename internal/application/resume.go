@@ -2,11 +2,13 @@ package application
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"strconv"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/agents"
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/turn"
@@ -31,9 +33,26 @@ import (
 // interrupted (they may have run, partly or fully) unless running them
 // again is safe (a read-only tool, or a call still waiting for its
 // approval, which never started), then the agent loop continues from
-// the transcript (durable turn.resumed). A crash resume counts: a turn
-// resumed MaxTurnResumes times after crashes is not resumed again but
-// INTERRUPTED with a notice, so a crash loop ends.
+// the transcript (durable turn.resumed).
+//
+// A crash resume follows Claude Code 2.1.337's respawn of a background
+// worker that exited unexpectedly (bundle: onExit, scheduleRespawn,
+// doSpawnUnlessSettledOnDisk; probed on 2.1.351, docs/cc-parity/
+// captures/cc-2.1.351/hubfollow):
+//
+//   - it waits daemon.workers.respawnDelay (10 s, Claude Code's `kt`)
+//     after the start; the agents view reads `exit -1; respawning`
+//     under Working meanwhile (Claude Code's roster detail `<exit>;
+//     respawning`, the exit code unknown: -1);
+//   - a turn that had made progress gets Claude Code's resume prompt
+//     after it (agent.RespawnResumePrompt, a meta user message); one
+//     that had not runs its prompt again;
+//   - it counts: a turn started MaxTurnResumes+1 times (Claude Code's
+//     20 attempts, `nt`) or lost within FastCrashWindow of its start
+//     FastCrashLimit times in a row (`ct`, the fast-crash streak) is not
+//     resumed again but INTERRUPTED with a notice, so a crash loop ends;
+//     a turn that ran CrashUptimeReset or more before the crash starts
+//     counting again (`si`).
 
 // Turn metadata of resumed turns.
 const (
@@ -42,6 +61,12 @@ const (
 	MetaSuspended = "suspended"
 	// MetaResumeCount counts the resumes after a crash.
 	MetaResumeCount = "resume_count"
+	// MetaResumedAt is when the turn was last resumed after a crash
+	// (RFC 3339): its start for the fast-crash rule.
+	MetaResumedAt = "resumed_at"
+	// MetaFastCrashes counts the crashes in a row that came within
+	// FastCrashWindow of the turn's start.
+	MetaFastCrashes = "fast_crashes"
 	// InterruptedByCrash is the interrupted_by of a turn given up after
 	// MaxTurnResumes crash resumes.
 	InterruptedByCrash = "daemon_crash"
@@ -53,8 +78,23 @@ const (
 	ResumeCrash   = "crash"
 )
 
-// MaxTurnResumes bounds the resumes of one turn after crashes.
-const MaxTurnResumes = 2
+// MaxTurnResumes bounds the resumes of one turn after crashes: Claude
+// Code starts a worker 20 times at most (`nt`), the first start and 19
+// respawns.
+const MaxTurnResumes = 19
+
+// The fast-crash rule (Claude Code's `ct`, a streak of 3) and the reset
+// of the count after a long run (`si`).
+const (
+	FastCrashWindow  = 5 * time.Second
+	FastCrashLimit   = 3
+	CrashUptimeReset = 5 * time.Minute
+)
+
+// RespawningText is the agents view's text of a session whose turn
+// waits to be resumed after a crash (Claude Code's `exit -1;
+// respawning`).
+const RespawningText = agents.RespawningText
 
 // resumeEntry is a turn Recover kept for resumeTurns.
 type resumeEntry struct {
@@ -118,17 +158,40 @@ func (s *Services) recoverResumable(ctx context.Context, tr *turn.Turn, waiting 
 	}
 	reason := ResumeRestart
 	count, _ := strconv.Atoi(tr.Metadata[MetaResumeCount])
+	fast, _ := strconv.Atoi(tr.Metadata[MetaFastCrashes])
 	if tr.Metadata[MetaSuspended] == "" {
 		reason = ResumeCrash
+		// How long the turn ran before the crash: from its start (or
+		// its last resume) to the session's last event.
+		start := tr.StartedAt
+		if t, err := time.Parse(time.RFC3339Nano, tr.Metadata[MetaResumedAt]); err == nil {
+			start = &t
+		}
+		if start != nil {
+			if last, ok := s.lastEventAt(ctx, tr.SessionID); ok {
+				up := last.Sub(*start)
+				if up >= CrashUptimeReset {
+					count = 0
+				}
+				if up < FastCrashWindow {
+					fast++
+				} else {
+					fast = 0
+				}
+			}
+		}
 		count++
 	}
 	delete(tr.Metadata, MetaSuspended)
-	if count > MaxTurnResumes {
+	if count > MaxTurnResumes || fast >= FastCrashLimit {
 		if err := tr.Transition(turn.Interrupted); err != nil {
 			return false, nil
 		}
 		tr.Metadata[MetaInterruptedBy] = InterruptedByCrash
 		tr.Error = fmt.Sprintf("Interrupted · sxh-daemon stopped unexpectedly %d times while this turn ran; it was resumed %d times and is not resumed again", count, count-1)
+		if fast >= FastCrashLimit {
+			tr.Error = fmt.Sprintf("Interrupted · sxh-daemon stopped unexpectedly within %ds of resuming this turn, %d times in a row; it is not resumed again", int(FastCrashWindow/time.Second), fast)
+		}
 		s.log.Warn("recovery: turn interrupted after repeated crashes", "turn", tr.ID, "session", tr.SessionID, "crashes", count)
 		_, err := s.events.Commit(ctx, tr.SessionID, func(tx *sqlTx) error {
 			return s.repos.Turns.UpdateTx(ctx, tx, tr)
@@ -136,6 +199,9 @@ func (s *Services) recoverResumable(ctx context.Context, tr *turn.Turn, waiting 
 		return true, err
 	}
 	tr.Metadata[MetaResumeCount] = strconv.Itoa(count)
+	if reason == ResumeCrash {
+		tr.Metadata[MetaFastCrashes] = strconv.Itoa(fast)
+	}
 	var evs []Event
 	if tr.Status == turn.WaitingForApproval {
 		from := tr.Status
@@ -168,16 +234,71 @@ func (s *Services) recoverResumable(ctx context.Context, tr *turn.Turn, waiting 
 // resuming reports whether Recover kept a turn of the session to resume.
 func (s *Services) resuming(sessionID string) bool { return s.resumeSessions[sessionID] }
 
+// lastEventAt is the time of the session's newest durable event.
+func (s *Services) lastEventAt(ctx context.Context, sessionID string) (time.Time, bool) {
+	var at sql.NullInt64
+	if err := s.db.SQL().QueryRowContext(ctx, `SELECT MAX(occurred_at) FROM events WHERE session_id = ?`, sessionID).Scan(&at); err != nil || !at.Valid {
+		return time.Time{}, false
+	}
+	return time.Unix(0, at.Int64).UTC(), true
+}
+
+// Respawning reports whether the session's turn waits to be resumed
+// after a crash (daemon.workers.respawnDelay): the agents view reads
+// RespawningText meanwhile.
+func (s *Services) Respawning(sessionID string) bool {
+	s.respawnMu.Lock()
+	defer s.respawnMu.Unlock()
+	return s.respawning[sessionID]
+}
+
+func (s *Services) setRespawning(sessionID string, on bool) {
+	s.respawnMu.Lock()
+	defer s.respawnMu.Unlock()
+	if on {
+		if s.respawning == nil {
+			s.respawning = map[string]bool{}
+		}
+		s.respawning[sessionID] = true
+		return
+	}
+	delete(s.respawning, sessionID)
+}
+
 // resumeTurns continues the turns Recover kept (startup, after module
-// recovery). A turn that cannot be resumed is interrupted.
+// recovery): a planned restart's at once, a crash's after the respawn
+// delay. A turn that cannot be resumed is interrupted.
 func (s *Services) resumeTurns(ctx context.Context) {
 	list := s.resumes
 	s.resumes = nil
+	delay := s.respawnDelay
 	for _, r := range list {
-		if _, err := s.askActorWithin(ctx, r.sessionID, cmdResumeTurn{r}, s.turnStartAskTimeout()); err != nil {
-			s.log.Warn("recovery: resume turn", "turn", r.turnID, "session", r.sessionID, "err", err)
-			_, _ = s.askActor(ctx, r.sessionID, cmdInterruptLost{turnID: r.turnID, reason: "daemon restart: " + err.Error()})
+		if r.reason != ResumeCrash || delay <= 0 {
+			s.resumeOne(ctx, r)
+			continue
 		}
+		r := r
+		s.setRespawning(r.sessionID, true)
+		s.log.Info("recovery: turn resumes after the respawn delay", "turn", r.turnID, "session", r.sessionID, "delay", delay)
+		go func() {
+			t := time.NewTimer(delay)
+			defer t.Stop()
+			select {
+			case <-t.C:
+			case <-s.execCtx.Done():
+				s.setRespawning(r.sessionID, false)
+				return
+			}
+			s.resumeOne(s.execCtx, r)
+			s.setRespawning(r.sessionID, false)
+		}()
+	}
+}
+
+func (s *Services) resumeOne(ctx context.Context, r resumeEntry) {
+	if _, err := s.askActorWithin(ctx, r.sessionID, cmdResumeTurn{r}, s.turnStartAskTimeout()); err != nil {
+		s.log.Warn("recovery: resume turn", "turn", r.turnID, "session", r.sessionID, "err", err)
+		_, _ = s.askActor(ctx, r.sessionID, cmdInterruptLost{turnID: r.turnID, reason: "daemon restart: " + err.Error()})
 	}
 }
 
@@ -252,7 +373,21 @@ func (c cmdResumeTurn) run(ctx context.Context, a *sessionActor) (any, error) {
 	}
 	s.log.Info("turn resumed", "turn", tr.ID, "session", sess.ID, "reason", r.reason,
 		"interrupted_calls", len(interrupted), "rerun_calls", len(rerun))
-	if err := s.startExecutionWith(ctx, sess, tr, true); err != nil {
+	prompt := ""
+	if r.reason == ResumeCrash {
+		// Claude Code's respawned worker: the turn goes on after
+		// CLAUDE_CODE_RESUME_PROMPT (when it had made progress).
+		prompt = agent.RespawnResumePrompt
+		if tr.Metadata == nil {
+			tr.Metadata = map[string]string{}
+		}
+		tr.Metadata[MetaResumedAt] = time.Now().UTC().Format(time.RFC3339Nano)
+		tr.UpdatedAt = time.Now().UTC()
+		if err := s.db.WithTx(ctx, func(tx *sqlTx) error { return s.repos.Turns.UpdateTx(ctx, tx, tr) }); err != nil {
+			s.log.Warn("recovery: record the resume time", "turn", tr.ID, "err", err)
+		}
+	}
+	if err := s.startExecutionWith(ctx, sess, tr, true, prompt); err != nil {
 		_ = a.finishTurn(ctx, msgFinishTurn{TurnID: tr.ID, Status: turn.Interrupted, Err: "daemon restart: " + err.Error()})
 		return nil, nil
 	}

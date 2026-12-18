@@ -985,10 +985,11 @@ func renderHeldNotices(it *state.Item, c transcript.RenderCtx) ([]string, bool) 
 		return nil, false
 	}
 	switch v.Source {
-	case "interrupt", "tool_followup":
+	case "interrupt", "tool_followup", "resume":
 		// Model-only context: the interruption of a refused call (the
-		// call row already says so) and a skill's content after its
-		// "Launching skill" result.
+		// call row already says so), a skill's content after its
+		// "Launching skill" result and the meta prompt of a turn resumed
+		// after a crash.
 		return nil, true
 	case "turn_start_hook":
 	default:

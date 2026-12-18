@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/agents"
 	"os"
 	"strconv"
 	"strings"
@@ -270,12 +271,13 @@ func (s *Services) modelSettingsNoCache(sess *session.Session) (agent.ModelSetti
 // ...). It returns as soon as the execution is registered (worker
 // submission never blocks on capacity, B15).
 func (s *Services) startExecution(ctx context.Context, sess *session.Session, tr *turn.Turn) error {
-	return s.startExecutionWith(ctx, sess, tr, false)
+	return s.startExecutionWith(ctx, sess, tr, false, "")
 }
 
 // startExecutionWith is startExecution; resume continues a turn whose
-// execution was lost (resume.go, agent.TurnRequest.Resume).
-func (s *Services) startExecutionWith(ctx context.Context, sess *session.Session, tr *turn.Turn, resume bool) error {
+// execution was lost (resume.go, agent.TurnRequest.Resume), with
+// resumePrompt after its progress (agent.TurnRequest.ResumePrompt).
+func (s *Services) startExecutionWith(ctx context.Context, sess *session.Session, tr *turn.Turn, resume bool, resumePrompt string) error {
 	initial, err := s.modelSettings(sess) // fail fast on a bad provider
 	if err != nil {
 		return err
@@ -315,6 +317,7 @@ func (s *Services) startExecutionWith(ctx context.Context, sess *session.Session
 			SystemPrompt:  initial.System,
 			Effort:        initial.Effort,
 			Resume:        resume,
+			ResumePrompt:  resumePrompt,
 		})
 		s.reportTurnEnd(jobCtx, sessID, tr.ID, final, runErr)
 		return nil
@@ -379,7 +382,7 @@ func (s *Services) reportTurnEnd(jobCtx context.Context, sessID, turnID, final s
 		if s.handover.Load() && s.suspendTurn(sessID, turnID) {
 			return
 		}
-		status, errMsg = turn.Interrupted, "daemon shutdown"
+		status, errMsg = turn.Interrupted, agents.InterruptedByShutdown
 	case jobCtx.Err() != nil || errors.Is(runErr, agent.ErrInterrupted):
 		status, errMsg = turn.Cancelled, "cancelled"
 	default:

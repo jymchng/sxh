@@ -77,17 +77,29 @@ func TestOverviewBusySessionWorks(t *testing.T) {
 }
 
 // A user's stop from an agents view (turn.cancel {stop}) reads stopped,
-// whatever the job state; a daemon restart that lost the turn reads
-// interrupted.
+// whatever the job state. A turn lost when sxh-daemon stopped reads
+// stopped (Claude Code's `claude daemon stop` ends its background
+// sessions: `stopped`); one a crash loop gave up is Completed in red
+// with its detail (Claude Code's crashed worker); one that waits to be
+// resumed after a crash reads `exit -1; respawning` under Working
+// (hubfollow probes 2026-12-18).
 func TestOverviewStopAndInterrupt(t *testing.T) {
 	f := Facts{SessionID: "s", SessionStatus: "IDLE", TurnID: "t", TurnStatus: "CANCELLED", Stopped: true,
 		Job: &JobFacts{State: "working", Tempo: "idle", Detail: "x"}}
 	if f.OverviewStatus() != OverviewStopped || f.Activity() != "stopped" {
 		t.Fatalf("stopped: %q %q", f.OverviewStatus(), f.Activity())
 	}
-	f = Facts{SessionID: "s", SessionStatus: "IDLE", TurnID: "t", TurnStatus: "INTERRUPTED", Job: &JobFacts{State: "working", Tempo: "idle", Detail: "x"}}
-	if f.OverviewStatus() != OverviewInterrupted || f.Activity() != "interrupted" {
-		t.Fatalf("interrupted: %q %q", f.OverviewStatus(), f.Activity())
+	f = Facts{SessionID: "s", SessionStatus: "IDLE", TurnID: "t", TurnStatus: "INTERRUPTED", TurnError: InterruptedByShutdown, Job: &JobFacts{State: "working", Tempo: "idle", Detail: "x"}}
+	if f.OverviewStatus() != OverviewStopped || f.Activity() != "stopped" {
+		t.Fatalf("daemon stopped: %q %q", f.OverviewStatus(), f.Activity())
+	}
+	f = Facts{SessionID: "s", SessionStatus: "IDLE", TurnID: "t", TurnStatus: "INTERRUPTED", TurnError: "Interrupted · sxh-daemon stopped unexpectedly 20 times while this turn ran\nmore"}
+	if f.OverviewStatus() != OverviewFailed || f.Activity() != "Interrupted · sxh-daemon stopped unexpectedly 20 times while this turn ran" {
+		t.Fatalf("crash loop: %q %q", f.OverviewStatus(), f.Activity())
+	}
+	f = Facts{SessionID: "s", SessionStatus: "ACTIVE", TurnID: "t", TurnStatus: "RUNNING", ActiveTurn: true, Respawning: true, LiveActivity: "responding", Prompt: "go"}
+	if f.OverviewStatus() != OverviewWorking || f.Activity() != RespawningText {
+		t.Fatalf("respawning: %q %q", f.OverviewStatus(), f.Activity())
 	}
 }
 

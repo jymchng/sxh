@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -26,6 +27,7 @@ import (
 	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/observability"
 	"github.com/sxh-io/sxh/internal/providers/fake"
+	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/storage/sqlite"
 )
 
@@ -54,7 +56,7 @@ func seedCrashedState(t *testing.T, dir string) *sqlite.Repos {
 	// Crashes already made this turn resume MaxTurnResumes times: this
 	// crash interrupts it (a fresh turn is resumed, see
 	// TestCrashResumesTurnAndReportsInterruptedCalls).
-	tr.Metadata[application.MetaResumeCount] = "2"
+	tr.Metadata[application.MetaResumeCount] = strconv.Itoa(application.MaxTurnResumes)
 	w := worker.New("embedded")
 	_ = w.Transition(worker.Busy)
 	w.CurrentExecution = tr.ID
@@ -129,7 +131,7 @@ func TestCrashRecoveryInterruptsSafelyAndFlushesOutbox(t *testing.T) {
 		return got.Status == turn.Interrupted
 	})
 	if got == nil || got.Metadata[application.MetaInterruptedBy] != application.InterruptedByCrash ||
-		!strings.HasPrefix(got.Error, "Interrupted · sxh-daemon stopped unexpectedly 3 times") {
+		!strings.HasPrefix(got.Error, fmt.Sprintf("Interrupted · sxh-daemon stopped unexpectedly %d times", application.MaxTurnResumes+1)) {
 		t.Fatalf("crash-loop interruption = %+v", got)
 	}
 
@@ -206,7 +208,7 @@ func waitFor(t *testing.T, timeout time.Duration, what string, fn func() bool) {
 	t.Fatalf("timeout waiting for %s", what)
 }
 
-func startDaemon(t *testing.T, dir string) *application.Services {
+func startDaemon(t *testing.T, dir string, opts ...func(*config.Config)) *application.Services {
 	t.Helper()
 	cfg := config.Default()
 	noTitle := false // no session title request taking a scripted step (daemontest does the same)
@@ -218,6 +220,10 @@ func startDaemon(t *testing.T, dir string) *application.Services {
 	cfg.HTTP.Enabled = false
 	cfg.Artifacts.Dir = filepath.Join(dir, "artifacts")
 	cfg.Log.Level = "error"
+	cfg.Workers.RespawnDelay = 0 // resume at once (the 10 s respawn delay has its own test)
+	for _, o := range opts {
+		o(&cfg)
+	}
 	app, err := application.New(context.Background(), &cfg, observability.NewNopLogger())
 	if err != nil {
 		t.Fatal(err)
@@ -449,5 +455,70 @@ func TestCrashResumesTurnAndReportsInterruptedCalls(t *testing.T) {
 	sess, err := app.SessionGet(ctx, sid)
 	if err != nil || sess.CurrentTurnID != "" || sess.Status != session.Idle {
 		t.Fatalf("session after the resumed turn: %v %+v", err, sess)
+	}
+}
+
+// TestCrashResumeWaitsAndSendsClaudeCodesResumePrompt (hubfollow): as
+// Claude Code 2.1.351 respawns a background worker that exited
+// unexpectedly after 10 s with CLAUDE_CODE_RESUME_PROMPT, a turn the
+// crash cut off waits daemon.workers.respawnDelay (its row reads `exit
+// -1; respawning` under Working meanwhile: tests/tui
+// TestHubRespawnsACrashedTurnLikeClaudeCode), then goes on; having made
+// progress, it gets Claude Code's resume prompt after its tool results,
+// a context item only the model reads.
+func TestCrashResumeWaitsAndSendsClaudeCodesResumePrompt(t *testing.T) {
+	dir := t.TempDir()
+	ctx := context.Background()
+	ws := filepath.Join(dir, "ws")
+	if err := os.MkdirAll(ws, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(ws, "notes.txt"), []byte("remember the milk\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sid, tid := seedCrashedTurn(t, filepath.Join(dir, "daemon.db"), ws)
+
+	start := time.Now()
+	app := startDaemon(t, dir, func(c *config.Config) { c.Workers.RespawnDelay = config.Duration(1500 * time.Millisecond) })
+	defer app.Close(ctx)
+	if !app.Respawning(sid) {
+		t.Fatal("the crashed turn does not wait for the respawn delay")
+	}
+	waitFor(t, 15*time.Second, "resumed turn completed", func() bool {
+		cur, err := app.TurnGet(ctx, sid, tid)
+		return err == nil && cur.Status == turn.Completed
+	})
+	if d := time.Since(start); d < 1500*time.Millisecond {
+		t.Fatalf("resumed after %v, before the respawn delay", d)
+	}
+	if app.Respawning(sid) {
+		t.Fatal("still respawning after the resume")
+	}
+	items, err := app.ConversationList(ctx, sid, 0, 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lastResult, resumeAt := -1, -1
+	for i, it := range items {
+		switch it.Type {
+		case conversation.ToolResult:
+			lastResult = i
+		case conversation.Context:
+			var c struct{ Text, Source string }
+			_ = it.Decode(&c)
+			if c.Source == agent.ContextSourceResume {
+				if c.Text != agent.RespawnResumePrompt {
+					t.Fatalf("resume prompt %q", c.Text)
+				}
+				resumeAt = i
+			}
+		}
+	}
+	if resumeAt < 0 || resumeAt < lastResult {
+		t.Fatalf("resume prompt at %d, last tool result at %d", resumeAt, lastResult)
+	}
+	cur, _ := app.TurnGet(ctx, sid, tid)
+	if cur.Metadata[application.MetaResumedAt] == "" || cur.Metadata[application.MetaFastCrashes] != "0" {
+		t.Fatalf("turn metadata %+v", cur.Metadata)
 	}
 }

@@ -220,6 +220,7 @@ func Open(ctx context.Context, cfg *config.Config, logger *slog.Logger, opts Opt
 		shellTimeout:   cfg.Tools.ShellTimeout.D(),
 		maxOutputBytes: cfg.Tools.MaxOutputBytes,
 		maxIterations:  cfg.Workers.MaxTurnIterations,
+		respawnDelay:   cfg.Workers.RespawnDelay.D(),
 		retryPolicy:    retryPolicy(cfg),
 		netEnvs:        newNetEnvs(cfg, logger),
 		keys:           keys,

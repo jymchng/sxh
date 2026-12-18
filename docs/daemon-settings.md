@@ -230,6 +230,13 @@ redacted in logs/errors.
 | `daemon.workers.heartbeatInterval` | `SXH_HEARTBEAT_INTERVAL` | `10s` |
 | `daemon.workers.approvalWaitTimeout` | `SXH_APPROVAL_WAIT_TIMEOUT` | `5m` |
 | `daemon.workers.maxTurnIterations` | `SXH_MAX_TURN_ITERATIONS` | `0` (no limit) |
+| `daemon.workers.respawnDelay` | `SXH_RESPAWN_DELAY` | `10s` |
+
+`daemon.workers.respawnDelay` is how long a turn that sxh-daemon lost in a
+crash waits after the next start before it goes on, as Claude Code 2.1.337
+respawns a background worker that exited unexpectedly after 10 seconds; the
+agents view reads `exit -1; respawning` meanwhile. `0` resumes at once. A
+planned restart (`sxh respawn`, `sxh daemon restart`) resumes at once.
 
 `daemon.workers.maxTurnIterations` caps the model calls of one turn (each tool
 round is one call). `0`, the default, means no limit, as in Claude Code's

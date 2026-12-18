@@ -148,6 +148,7 @@ func (m *AgentsModule) factsOf(ctx context.Context, s *session.Session, d *hubDa
 		f.TurnErrorCode, f.TurnRetryable = b.ErrorCode, b.Retryable
 		st := turn.Status(b.Status)
 		f.ActiveTurn = st.Active() && s.CurrentTurnID == b.TurnID
+		f.Respawning = f.ActiveTurn && m.s.Respawning(s.ID)
 	}
 	if b, ok := d.latest[s.ID]; ok && d.results && b.Status == string(turn.Completed) && !f.ActiveTurn {
 		f.Result = m.turnResult(ctx, b.TurnID)
