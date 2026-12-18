@@ -160,8 +160,10 @@ probe7) and the bundle's schema texts (`Protocol capabilities this CLI
 supports, so SDK consumers can feature-detect`, `Result of an interrupt
 operation`, `interrupt_cancel_queued_v1`). sxh: `cmd/sxh/headless_sdk.go`,
 `headless_sdk_init.go` (tests `TestSDKControlRequests`, `TestSDKCanUseTool`,
-`TestSDKInterruptQueued`, `TestSDKHookAndMCP`, `TestCCSuggestionsAndGrants`;
-parity scenario `sdk`). The protocol is sxh's too:
+`TestSDKInterruptQueued`, `TestSDKHookAndMCP`, `TestSDKQuestion`,
+`TestSDKQuestionAnswers`, `TestCCSuggestionsAndGrants`; parity scenario
+`sdk` with the variants control, mcp, interrupt and question, goldens in
+tests/parity/testdata/golden/sdk_*.json). The protocol is sxh's too:
 [docs/protocol/sdk-control.md](../../protocol/sdk-control.md).
 
 ### Envelope
@@ -176,7 +178,9 @@ parity scenario `sdk`). The protocol is sxh's too:
   `request` ends the run (`Error: Missing request on control_request` on
   stderr). `keep_alive` and unknown message types are ignored. An unknown
   subtype: `Unsupported control request subtype: <s>`, error_code
-  `unsupported_request` (also `elicitation`, which only the CLI sends).<br>sxh: matching
+  `unsupported_request` (also `elicitation`, which only the CLI sends).
+  A line that is not JSON: `Error parsing streaming input line
+  (type=unknown, <n> chars): SyntaxError` on stderr, status 1.<br>sxh: matching
 - The CLI's own requests (`can_use_tool`, `hook_callback`, `mcp_message`)
   carry a uuid `request_id`; `hook_callback` and `mcp_message` add
   `"flush": true`. A request still open when stdin closes fails
@@ -186,18 +190,22 @@ parity scenario `sdk`). The protocol is sxh's too:
   messages `{command_uuid, state: queued|started|completed|cancelled,
   uuid, session_id, written_at}`, and the turn's assistant and result
   messages carry `user_message_uuid` and `user_message_uuids`. A message
-  sent during a turn is queued and runs after it.<br>sxh: matching
+  sent during a turn is queued and runs after it. The init also carries
+  `user_message_uuids`; an SDK result carries `first_request_input_tokens`,
+  `first_request_cache_read_input_tokens` and `request_sent_wall_ms`; an
+  interrupted turn's result has `num_turns` one more, no
+  `api_error_status` and no timings.<br>sxh: matching
 
 ### Requests from the host
 
 | Subtype | Fields | Response (probed) | sxh |
 |---|---|---|---|
-| `initialize` | `hooks {Event: [{matcher, hookCallbackIds, timeout?}]}`, `sdkMcpServers [name]`, `systemPrompt`, `appendSystemPrompt`, `jsonSchema`, `agents` | `{commands [{name, description, argumentHint, aliases?, builtin?, menuDescription?}], agents [{name, description, model?}], output_style, available_output_styles, user_output_styles_dir, models [{value, resolvedModel, displayName, description, supportsEffort, supportedEffortLevels, …}], account {tokenSource, apiKeySource, apiProvider}, pid, claude_code_version, current_permission_mode, hook_on_failure_supported, analytics_disabled, sandbox_enabled, fast_mode_state, fast_mode_disabled_reason, session_state, capabilities (its own list of 15), work_in_flight, remote_control_*}`. A second initialize answers again. With SDK MCP servers it answers once they connected (up to ~30 s) | done: the hooks become http hooks of the session's flag settings pointing at a local endpoint of `sxh -p`, the SDK servers http servers of the dynamic scope proxied to the host; the lists come from sxh's commands, agents, output styles and models. Left: `user_output_styles_dir`, `work_in_flight`, `hook_on_failure_supported` and the `remote_control_*` keys (no Remote Control) |
+| `initialize` | `hooks {Event: [{matcher, hookCallbackIds, timeout?}]}`, `sdkMcpServers [name]`, `systemPrompt`, `appendSystemPrompt`, `jsonSchema`, `agents` | `{commands [{name, description, argumentHint, aliases?, builtin?, menuDescription?}], agents [{name, description, model?}], output_style, available_output_styles, user_output_styles_dir, models [{value, resolvedModel, displayName, description, supportsEffort, supportedEffortLevels, …}], account {tokenSource, apiKeySource, apiProvider}, pid, claude_code_version, current_permission_mode, hook_on_failure_supported, analytics_disabled, sandbox_enabled, fast_mode_state, fast_mode_disabled_reason, session_state, capabilities (its own list of 15), work_in_flight, remote_control_*}`. A second initialize answers again. With SDK MCP servers it answers once they connected (up to ~30 s) | done: the hooks become http hooks of the session's flag settings pointing at a local endpoint of `sxh -p`, the SDK servers http servers of the dynamic scope proxied to the host; the lists come from sxh's commands, agents, output styles and models. The commands are listed in the init's slash_commands order; `user_output_styles_dir`, `work_in_flight`, `feedback_mode` (`disabled`), the `remote_control_*` keys (`false`) and the top-level `pending_permission_requests`/`pending_user_dialog_requests` (`[]`) as Claude Code. Left: `hook_on_failure_supported`, `hooks_when_unanswered_kept`, `host_worded_asks`, `host_worded_ask_rules`, `other_hook_ask_outranks_host` (hook behaviours not built), `hostLineRunsOwn` on commands, the models' `supportsAutoMode`/`supportsFastMode`/`supportsThinkingOff` |
 | `interrupt` | `cancel_queued?` | `{still_queued: [uuid]}`; with cancel_queued `{still_queued: [], cancelled: [uuid]}`. The turn ends with `[Request interrupted by user]` and an `error_during_execution` result (`aborted_streaming`), its lifecycle `cancelled`; the queued messages run next | done |
-| `set_permission_mode` | `mode` | `{mode}` and a `system/status {status: null, permissionMode}`. Errors `Cannot set permission mode: must be one of acceptEdits, auto, bypassPermissions, default, dontAsk, plan` (`invalid_mode`), `Cannot set permission mode to bypassPermissions because the session was not launched with --dangerously-skip-permissions` (`bypass_not_launched`) | done |
+| `set_permission_mode` | `mode` | `{mode}` and a `system/status {status: null, permissionMode}`; leaving plan mode gives the next turn the `## Exited Plan Mode` reminder even when no turn ran in plan mode. Errors `Cannot set permission mode: must be one of acceptEdits, auto, bypassPermissions, default, dontAsk, plan` (`invalid_mode`), `Cannot set permission mode to bypassPermissions because the session was not launched with --dangerously-skip-permissions` (`bypass_not_launched`) | done |
 | `set_model` | `model` | `{model}`: the name as given, `default` (or none) the model it resolves to; an unknown name is accepted | done (sxh-daemon refuses a model no provider has) |
 | `set_max_thinking_tokens` | `max_thinking_tokens` | success, no response | done: 0 turns thinking off, any other value on |
-| `mcp_status` | — | `{mcpServers: [{name, status, error?, config, transport?, scope, source?}]}` | done |
+| `mcp_status` | — | `{mcpServers: [{name, status, serverInfo?, error?, config?, transport, scope, source, tools? [{name, annotations}]}]}`; an SDK server (transport and source `sdk`, scope `dynamic`, no config) only once the first turn started | done |
 | `mcp_message` | `server_name, message` | success, no response | done |
 | `mcp_reconnect`, `mcp_toggle`, `mcp_authenticate` | `serverName`, `enabled` | success; `Server not found: <name>` | done |
 | `mcp_set_servers` | `servers {name: config}` | `{added, removed, errors {name: text}}` after the added servers tried to connect | done |
@@ -238,9 +246,18 @@ parity scenario `sdk`). The protocol is sxh's too:
   the answer is the hook's JSON output.<br>sxh: done (as an http hook);
   Claude Code asks after the assistant message is written, sxh may ask
   before it reaches stdout.
-- `mcp_message`: `{server_name, message}` (JSON-RPC: initialize,
-  notifications/initialized, tools/list, tools/call); answer
-  `{mcp_response}`.<br>sxh: done; its clientInfo is sxh's.
+- `mcp_message`: `{server_name, message}` (JSON-RPC: initialize with
+  `capabilities: {}`, notifications/initialized, tools/list, tools/call);
+  answer `{mcp_response}`.<br>sxh: done; its clientInfo is sxh's.
+- `can_use_tool` for `AskUserQuestion` and `ExitPlanMode` (offered with
+  `--permission-prompt-tool stdio`): `{tool_name, display_name, input
+  ({questions [{question, header, options, multiSelect}]} or {plan,
+  planFilePath}), tool_use_id, requires_user_interaction: true}`, no
+  suggestions; allow with `updatedInput.answers {question: label}` answers
+  (tool result `Your questions have been answered: "<q>"="<a>". …`).<br>sxh:
+  done (the daemon's `permission_prompt_tool` `"stdio"` leaves the
+  interactions to sxh -p, which answers them with interaction.answer or
+  interaction.cancel).
 
 ### The 30 capabilities of system/init
 

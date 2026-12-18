@@ -24,3 +24,27 @@ the CLI, `<<` = written by it, `!!` = stderr). Scrubbed: the home folder is
 
 The spec drawn from these probes and the bundle's schema texts is in
 docs/cc-parity/knowledge/15-headless-and-sdk.md ("SDK control protocol").
+
+## Parity scenario `sdk` (tests/parity/scenarios/sdk.json)
+
+The harness drives both programs with the same stdin steps (`sdk` mode,
+tests/parity/sdk.go); Claude Code's normalized shapes are the goldens
+tests/parity/testdata/golden/sdk_*.json. Findings of its runs:
+
+- A non-JSON stdin line: `Error parsing streaming input line
+  (type=unknown, 1 chars): SyntaxError`, exit 1 (the driver now sends
+  compact JSON lines).
+- `mcp_status` before the first turn lists no SDK server; after it the
+  entry is `{name, status, serverInfo, transport: "sdk", scope:
+  "dynamic", source: "sdk", tools: [{name, annotations: {}}]}`.
+- The MCP initialize sent to an SDK server has `capabilities: {}`.
+- `set_permission_mode` plan then default, before any turn: the first
+  turn still gets `## Exited Plan Mode`.
+- AskUserQuestion with stdio: `can_use_tool` with
+  `requires_user_interaction: true` and no `permission_suggestions`.
+- An MCP tool's `can_use_tool` carries `server_policy_ask_only: true`
+  (an SDK server's tool; sxh does not send it).
+- The interrupted turn's result: `num_turns` 2, no `api_error_status`,
+  no timings, `total_cost_usd` 0.
+- The initialize answer has top-level `pending_permission_requests` and
+  `pending_user_dialog_requests` (`[]`).
