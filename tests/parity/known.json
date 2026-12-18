@@ -40,13 +40,13 @@
   "location": ""
  },
  {
-  "id": "a-handback-notice",
+  "id": "b-handback-notice",
   "field": "^body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.text$",
   "sxh": "delivering a report through SubagentHandback",
-  "class": "a",
-  "title": "SubagentHandback: the agent's notification says no report was delivered (see a-handback)",
+  "class": "b",
+  "title": "SubagentHandback: the agent's notification says no report was delivered (owner decision, see b-handback)",
   "run": "^agentbg\\.tui$",
-  "note": "The scripted subagent ends with plain text; sxh holds an interactive session's subagent to SubagentHandback (AGENT-36), so after its three reminders the lead's task-notification <result> says no report was delivered, and its usage counts the reminder requests (440 tokens, Claude Code 110). Claude Code 2.1.351 without a claude.ai login has the tool off and passes the text on. Same cause and owner question as a-handback.",
+  "note": "The scripted subagent ends with plain text; sxh holds an interactive session's subagent to SubagentHandback (AGENT-36), so after its three reminders the lead's task-notification <result> says no report was delivered, and its usage counts the reminder requests (440 tokens, Claude Code 110). Claude Code 2.1.351 without a claude.ai login has the tool off and passes the text on. Same cause as b-handback: owner decision 2026-12-18, SubagentHandback stays on.",
   "location": "internal/application/agents* (SubagentHandback)"
  },
  {
@@ -234,19 +234,26 @@
   "location": "internal/ccprompt"
  },
  {
+  "id": "b-w20-worktree-sendmessage",
+  "field": "^body\\.tools\\[(EnterWorktree|ExitWorktree|SendMessage)\\]\\.(description|input_schema\\.properties\\.(action|discard_changes|notify_when_idle|to)\\.description)$",
+  "class": "b",
+  "title": "EnterWorktree, ExitWorktree and SendMessage texts are sxh's (W-20, adapted)",
+  "note": "docs/cc-parity/diff-2.1.346-2.1.351.md W-20 is adapted: sxh's worktrees live in .sxh-worktrees/ of the repository on branch worktree-<name> (setting worktree.base_ref), without WorktreeCreate/WorktreeRemove hooks, task checks or pinned-agent switching; SendMessage reaches agents and sessions of this daemon (ses_… ids, <agent_message from_session=…>), not Claude Code's cross-machine, Remote Control and cloud sessions, its delivery and idle notices. docs/differences-from-cc.md (\"Worktree and cross-session tool texts (W-20)\")."
+ },
+ {
   "id": "a-tool-text",
   "field": "^body\\.tools(\\(names\\)|\\[[A-Za-z]+\\]\\..*)?$",
   "class": "a",
   "title": "Tool lists and texts: ListAgents in the subagent, the goal tools in the TUI, the deferred tools' sxh texts",
-  "note": "The general-purpose subagent has ListAgents in sxh only. The TUI offers sxh's GetGoal, SetGoal and PauseGoal. Since wire8 the blind heal declares every deferred tool inline as Claude Code does; their texts differ where sxh's tools differ (CronCreate without durable jobs, Monitor's 30-minute limit, SendMessage without teammates by name). The older models' long descriptions match since wire8 (PROMPT-30).",
+  "note": "Since classa (2026-12-18): print mode keeps AskUserQuestion's option preview (Claude Code's SDK schema) and the Agent tool takes name, team_name and mode when agent teams are turned on under -p; the W-20 texts are b-w20-worktree-sendmessage. Left: the general-purpose subagent has ListAgents in sxh only; the TUI offers sxh's GetGoal, SetGoal and PauseGoal; the deferred tools' texts differ where sxh's tools differ (CronCreate without durable jobs, Monitor's 30-minute limit).",
   "location": "internal/application/agents* (subagent tools), internal/tools/builtin (Cron, Monitor, SendMessage texts), goal tools"
  },
  {
-  "id": "a-identity-headers",
+  "id": "b-identity-headers",
   "field": "^header\\.(x-app|x-claude-code-session-id|x-claude-code-agent-id|x-claude-code-prompt-id|x-claude-code-request-class|x-claude-1p-request-class|x-claude-code-sandy-plover)$",
-  "class": "a",
-  "title": "Claude Code's identification headers are not sent (owner decision needed)",
-  "note": "Claude Code sends x-app: cli and x-claude-code-session-id on every request, and on api.anthropic.com x-claude-code-prompt-id, x-claude-code-request-class: main, x-claude-1p-request-class: main, x-claude-code-sandy-plover: []; subagents add x-claude-code-agent-id. sxh sends none. They mark the request as Claude Code's, like the claude-code beta: given the credit-balance report, whether sxh should send them is an owner decision, not listed in differences-from-cc.md yet.",
+  "class": "b",
+  "title": "Claude Code's identification headers are not sent (owner decision, 2026-12-10)",
+  "note": "Claude Code sends x-app: cli and x-claude-code-session-id on every request, and on api.anthropic.com x-claude-code-prompt-id, x-claude-code-request-class: main, x-claude-1p-request-class: main, x-claude-code-sandy-plover: []; subagents add x-claude-code-agent-id. sxh sends none: owner decision 2026-12-10 (docs/differences-from-cc.md, \"Requests to api.anthropic.com: no Claude Code identity\"), with b-claude-code-beta-api and b-billing.",
   "location": "internal/providers/anthropic"
  },
  {
@@ -258,11 +265,33 @@
   "location": "internal/runtime or internal/providers (reasoning items), cmd/sxh/headless_cc.go (thinking_tokens)"
  },
  {
+  "id": "c-messaging-socket",
+  "field": "^stdout\\[system/init#\\d+\\]\\.messaging_socket_path$",
+  "class": "c",
+  "title": "stream-json init: messaging_socket_path is the process's own socket",
+  "note": "Claude Code names its own socket, /tmp/cc-socks-<uid>/<pid>.sock (the pid changes every run); sxh names the daemon's socket. Environment, not behaviour."
+ },
+ {
+  "id": "b-sdk-capabilities",
+  "field": "^stdout\\[system/init#\\d+\\]\\.capabilities(\\(len\\)|\\[\\d+\\])?$",
+  "class": "b",
+  "title": "stream-json init: capabilities is empty (no SDK control protocol)",
+  "note": "Claude Code 2.1.351 lists the 30 control requests of its SDK protocol (stream-json input control_request). sxh -p reads stream-json user messages but answers no control requests (cmd/sxh/headless.go), so it advertises none rather than claim them. Best guess recorded in docs/differences-from-cc.md (\"stream-json init of sxh -p\"), owner question."
+ },
+ {
+  "id": "b-flag-plugins",
+  "field": "^stdout\\[system/init#\\d+\\]\\.plugins(\\(names\\)|\\(len\\))?$",
+  "cc": "cc-plugin-(privacy|flag-gate|flag)\\b",
+  "class": "b",
+  "title": "stream-json init: the privacy and feature-flag built-in plugins are not listed",
+  "note": "Claude Code 2.1.351's init lists cc-plugin-privacy (\"Blocks your email as a client ID\", left out by owner decision 2026-12-10, docs/mods/sxh-plan.md), cc-plugin-flag-gate (\"Limits flags to official plugins\") and cc-plugin-flag (\"Keeps a flag the same all session\"), which govern Claude Code's remote feature flags; sxh fetches no feature flags (owner decision: nothing but the model API goes to Anthropic). The other built-ins (agents-md, plugin-authoring, verbs) are listed as Claude Code lists them. docs/differences-from-cc.md (\"stream-json init of sxh -p\")."
+ },
+ {
   "id": "a-stream-init",
   "field": "^stdout\\[system/init#\\d+\\]\\.(tools|skills|slash_commands|agents|plugins.*|capabilities.*|per_turn_effort_active|messaging_socket_path)$",
   "class": "a",
-  "title": "stream-json init: fields and lists differ",
-  "note": "Every key is written. Left: the lists are sxh-daemon's (tools: GetGoal/SetGoal/PauseGoal, no ToolSearch/Workflow; skills: no claude-api, plugin-authoring, deep-research; plugins: Claude Code's 4 built-in plugins), capabilities is empty (sxh has no SDK control protocol to advertise), per_turn_effort_active is false, messaging_socket_path is sxh-daemon's socket.",
+  "title": "stream-json init: lists differ",
+  "note": "Since classa (2026-12-18) the lists are Claude Code 2.1.351's: tools from the session's own registry (Task first, the rest sorted, ToolSearch and Workflow included), skills and slash_commands in Claude Code's order (its front group, the skills, then the built-in commands), the built-in plugins, per_turn_effort_active from model.list (feature per_turn_effort). capabilities, the flag plugins and messaging_socket_path are b-sdk-capabilities, b-flag-plugins and c-messaging-socket. Left: what remains of the lists where sxh's daemon has other tools, skills or agents.",
   "location": "cmd/sxh/headless_cc.go (capabilities, per_turn_effort_active); the daemon's tool, skill, agent and plugin sets"
  },
  {
@@ -368,12 +397,12 @@
   "note": "Claude Code opens a tunnel per service client; sxh reuses one connection."
  },
  {
-  "id": "a-handback",
-  "class": "a",
+  "id": "b-handback",
+  "class": "b",
   "field": "^count\\[unmatched\\]$",
   "run": "^agentbg\\.tui$",
-  "title": "SubagentHandback: sxh's subagent is held to a report (best guess, owner question)",
-  "note": "sxh offers SubagentHandback to an interactive session's subagents (AGENT-36, built from Claude Code 2.1.339's texts); the scripted subagent ends with plain text, so sxh sends it the 3 [handback-send-enforce] reminders. The isolated Claude Code has the tool off (gated, probably by a claude.ai login) and makes none of these requests.",
+  "title": "SubagentHandback: sxh's subagent is held to a report (owner decision, 2026-12-18)",
+  "note": "sxh offers SubagentHandback to an interactive session's subagents (AGENT-36, built from Claude Code 2.1.339's texts); the scripted subagent ends with plain text, so sxh sends it the 3 [handback-send-enforce] reminders. The isolated Claude Code has the tool off (gated, probably by a claude.ai login) and makes none of these requests. Owner decision 2026-12-18: SubagentHandback stays on (docs/differences-from-cc.md, \"SubagentHandback is on in interactive sessions\").",
   "location": "internal/application/agents_handback.go"
  },
  {

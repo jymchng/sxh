@@ -58,10 +58,12 @@ func (m *Module) Init(s *application.Services) error {
 	m.svc.SetTurnHook(s.SetTurnWaiting)
 	m.svc.SetShutdownProbe(s.ShuttingDown)
 	s.SetGoalApprover(m.approveGoal)
-	s.RegisterToolProvider(func(*workspace.Workspace, builtin.SessionInfo) ([]tools.Tool, error) {
+	s.RegisterToolProvider(func(_ *workspace.Workspace, info builtin.SessionInfo) ([]tools.Tool, error) {
 		return []tools.Tool{
 			builtin.NewAskUserQuestionWith(m.askQuestion, builtin.AskOptions{
 				Extended: cfg.Tools.AskUserQuestion.Extended, PreviewFormat: cfg.Tools.AskUserQuestion.PreviewFormat,
+				// A print-mode session (application.ConfigNonInteractive).
+				SDK: info.Config["mcp_non_interactive"] == "true",
 			}),
 			builtin.NewExitPlanMode(m.exitPlanMode),
 			builtin.NewEnterPlanMode(m.enterPlanMode, m.validateEnterPlanMode),

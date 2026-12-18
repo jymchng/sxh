@@ -23,7 +23,7 @@ const Findings = "\n## Findings that need the owner or a decision\n\n" +
 	"   refuses it without; sxh's current choice (no beta, no attribution) is\n" +
 	"   the safe one. Owner decision 2026-12-10, recorded in\n" +
 	"   differences-from-cc.md (known entries `b-claude-code-beta-api`,\n" +
-	"   `a-identity-headers`, `b-billing`). New in 2.1.351: to that host only,\n" +
+	"   `b-identity-headers`, `b-billing`). New in 2.1.351: to that host only,\n" +
 	"   Claude Code also sends `cyber-verification-status-2026-10-26`; sxh\n" +
 	"   sends it too, in the same place of the list (owner decision\n" +
 	"   2026-12-17).\n" +
