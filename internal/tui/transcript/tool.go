@@ -414,7 +414,12 @@ func autoBlockedRows(v toolView, c RenderCtx) []sline {
 		// Claude Code: "Not run · auto mode's check had no usable answer".
 		return append(out, resultBlock([]sline{{{text: "Not run " + g.Sep + " auto mode's check had no usable answer", sp: sub}}}, c)...)
 	}
-	out = append(out, resultBlock([]sline{{{text: "Blocked by auto mode " + g.Sep + " /permissions to review", sp: sub}}}, c)...)
+	blockedRow := "Blocked by auto mode " + g.Sep + " /permissions to review"
+	if c.O.Auto.isAnswered(v.callID) {
+		// Answered on the after-turn card (Claude Code 2.1.351).
+		blockedRow = "Blocked by auto mode"
+	}
+	out = append(out, resultBlock([]sline{{{text: blockedRow, sp: sub}}}, c)...)
 	reason := strings.TrimSpace(term.Sanitize(v.auto.Reason, term.Inline))
 	if reason == "" {
 		return out

@@ -25,6 +25,11 @@ const (
 	// FeaturePermissionBlockedRetry: permission.blocked.retry (approve
 	// calls auto mode blocked for a retry, as Claude Code's /permissions).
 	FeaturePermissionBlockedRetry = "permission_blocked_retry"
+	// FeaturePermissionBlockedCard: permission.blocked carries
+	// after_turn_card for a shell command the after-turn card asks about,
+	// and permission.blocked.retry takes scope (once, session, always):
+	// the card's answers (Claude Code 2.1.351).
+	FeaturePermissionBlockedCard = "permission_blocked_card"
 	// FeatureAutoMode: the "auto" permission mode (a classifier answers
 	// in place of the permission prompt), session.create {interactive},
 	// permission.rules.list {auto_mode} and permission.blocked source
@@ -76,7 +81,7 @@ const (
 
 func init() {
 	RegisterRoutes("permissions", permissionRoutes)
-	RegisterFeatures(FeaturePermissionModes, FeaturePermissionGrants, FeaturePermissionRules, FeaturePermissionBlocked, FeaturePermissionBlockedRetry, FeatureAutoMode, FeatureAutoModeUnchecked, FeatureAutoModeRules, FeatureAutoDefaultNudge, FeatureOutsideReadsChoice, FeatureSettingsPolicy, FeatureToolPathsOutside, FeatureToolReadBeforeWrite, FeatureToolGrep, FeatureToolRead, FeatureToolGlob, FeatureToolNotebookEdit)
+	RegisterFeatures(FeaturePermissionModes, FeaturePermissionGrants, FeaturePermissionRules, FeaturePermissionBlocked, FeaturePermissionBlockedRetry, FeaturePermissionBlockedCard, FeatureAutoMode, FeatureAutoModeUnchecked, FeatureAutoModeRules, FeatureAutoDefaultNudge, FeatureOutsideReadsChoice, FeatureSettingsPolicy, FeatureToolPathsOutside, FeatureToolReadBeforeWrite, FeatureToolGrep, FeatureToolRead, FeatureToolGlob, FeatureToolNotebookEdit)
 }
 
 // permissionRoutes declares approvals (permission.list/get/approve/deny),
@@ -294,6 +299,7 @@ func permissionRoutes(s *Server) []RouteSpec {
 				SessionID      string  `json:"session_id"`
 				Sequences      []int64 `json:"sequences"`
 				Retry          bool    `json:"retry"`
+				Scope          string  `json:"scope"`
 				IdempotencyKey string  `json:"idempotency_key"`
 			}
 			if err := DecodeParams(params, &p); err != nil {
@@ -301,6 +307,18 @@ func permissionRoutes(s *Server) []RouteSpec {
 			}
 			if p.SessionID == "" {
 				return nil, jsonrpc.InvalidParams("session_id is required")
+			}
+			if p.Scope != "" {
+				// An answer of the after-turn card (feature
+				// permission_blocked_card): one command.
+				if len(p.Sequences) != 1 {
+					return nil, jsonrpc.InvalidParams("an after-turn card answer (scope) takes exactly one sequence")
+				}
+				res, err := app.PermissionBlockedRetryCard(ctx, p.SessionID, p.Sequences[0], p.Scope, p.IdempotencyKey)
+				if err != nil {
+					return nil, appErr(err)
+				}
+				return res, nil
 			}
 			res, err := app.PermissionBlockedRetry(ctx, p.SessionID, p.Sequences, p.Retry, p.IdempotencyKey)
 			if err != nil {

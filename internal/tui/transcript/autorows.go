@@ -15,11 +15,15 @@ type AutoRows struct {
 	detailed bool
 	live     map[string]bool
 	shown    map[string]int // call id → generation of its first drawing
+	// answered: blocked calls the user answered on the after-turn card;
+	// their row drops "· /permissions to review" (Claude Code 2.1.351).
+	answered map[string]bool
+	nAnswer  int
 }
 
 // NewAutoRows returns an empty tracker.
 func NewAutoRows() *AutoRows {
-	return &AutoRows{gen: 1, live: map[string]bool{}, shown: map[string]int{}}
+	return &AutoRows{gen: 1, live: map[string]bool{}, shown: map[string]int{}, answered: map[string]bool{}}
 }
 
 // Live records a call that ran while this client watched (not one read
@@ -44,7 +48,7 @@ func (a *AutoRows) Gen() int {
 	if a == nil {
 		return 0
 	}
-	return a.gen
+	return a.gen + a.nAnswer<<24
 }
 
 // show reports whether the call's row shows in the current view, and
@@ -60,3 +64,15 @@ func (a *AutoRows) show(callID string) bool {
 	}
 	return g == a.gen
 }
+
+// Answered records a blocked call the user answered on the after-turn
+// card (a change of the rows: Gen moves).
+func (a *AutoRows) Answered(callID string) {
+	if a != nil && callID != "" && !a.answered[callID] {
+		a.answered[callID] = true
+		a.nAnswer++
+	}
+}
+
+// isAnswered reports a call answered on the card.
+func (a *AutoRows) isAnswered(callID string) bool { return a != nil && a.answered[callID] }

@@ -183,6 +183,103 @@ func (s *Services) PermissionBlockedRetry(ctx context.Context, sessionID string,
 	return res, nil
 }
 
+// PermissionBlockedRetryCard answers the after-turn card about one
+// shell command auto mode blocked (Claude Code 2.1.351, signed in,
+// docs/cc-parity/captures/cc-2.1.351/signedin): scope "once" (ctrl+x o:
+// the notice "Told sxh it may retry …", the grant ends "This covers one
+// run."), "session" (ctrl+x y on a compound command: the notice
+// "Allowed for this session.") or "always" (ctrl+x y on a single command,
+// after the client saved the rule: "Saved a rule for this project."); the
+// last two end the grant with "It covers the rest of this session, in
+// this folder (…)". Claude Code records no /permissions command here: the
+// notice row, then a turn whose input is the grant. The classifier
+// reviews the retry like any call (a saved rule lets it through); a later
+// block of the same command gets no card.
+func (s *Services) PermissionBlockedRetryCard(ctx context.Context, sessionID string, sequence int64, scope, idemKey string) (*BlockedRetryResult, error) {
+	switch scope {
+	case tools.CardOnce, tools.CardSession, tools.CardAlways:
+	default:
+		return nil, invalidParams("scope must be once, session or always")
+	}
+	sess, err := s.SessionGet(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	if sess.Status.Terminal() || sess.Closed() {
+		return nil, fmt.Errorf("%w: session %s is %s", ErrConflict, sess.ID, sess.Status)
+	}
+	recent, err := s.perms.RecentBlocked(ctx, sessionID, 200)
+	if err != nil {
+		return nil, err
+	}
+	var raw json.RawMessage
+	for _, b := range recent {
+		if b.Sequence == sequence {
+			raw = b.Payload
+		}
+	}
+	if raw == nil {
+		return nil, fmt.Errorf("%w: blocked call %d", ErrNotFound, sequence)
+	}
+	var p struct {
+		Resource string   `json:"resource"`
+		Source   string   `json:"source"`
+		Effects  []string `json:"effects"`
+	}
+	_ = json.Unmarshal(raw, &p)
+	call := strings.TrimSpace(p.Resource)
+	shell := false
+	for _, e := range p.Effects {
+		shell = shell || e == string(tools.EffectShell)
+	}
+	if p.Source != "classifier" || !shell || call == "" {
+		return nil, invalidParams("blocked call %d is not a shell command auto mode blocked", sequence)
+	}
+	s.perms.MarkCardAnswered(sessionID, call)
+	grant := tools.CardGrantText(call, scope, SessionCwd(sess))
+	var one int
+	busy := s.db.SQL().QueryRowContext(ctx, `SELECT 1 FROM turns WHERE session_id=? AND status IN (?,?,?,?) LIMIT 1`,
+		sessionID, turn.Queued, turn.Pending, turn.Running, turn.WaitingForApproval).Scan(&one) == nil
+	res := &BlockedRetryResult{Calls: []string{call}, AtNextPrompt: busy}
+	key := func(part string) string {
+		if idemKey == "" {
+			return ""
+		}
+		return idemKey + ":" + part
+	}
+	notice := tools.CardNotice(scope)
+	g := &RetryGrant{Calls: []string{call}, AtNextPrompt: busy, Notice: notice, Scope: scope}
+	if scope == tools.CardOnce {
+		lead, tail := tools.RetryNotice(1, busy)
+		notice = lead + " " + call + ". " + tail
+		g.Notice = ""
+	}
+	rec, err := s.SessionRecordLocalCommand(ctx, LocalCommandOptions{
+		SessionID: sessionID, Command: "permissions", Stdout: &notice, Display: LocalCommandDisplayOnly, Immediate: true,
+		IdempotencyKey: key("notice"), Retry: g,
+	})
+	if err != nil {
+		return nil, err
+	}
+	res.ItemID = rec.ItemID
+	if busy {
+		empty := ""
+		_, err := s.SessionRecordLocalCommand(ctx, LocalCommandOptions{
+			SessionID: sessionID, Command: "permissions", Stdout: &empty, Display: LocalCommandDisplaySystem,
+			IdempotencyKey: key("grant"), Retry: &RetryGrant{Calls: []string{call}, Text: grant, AtNextPrompt: true, Hidden: true},
+		})
+		return res, err
+	}
+	calls, _ := json.Marshal([]string{call})
+	tr, err := s.TurnSubmitWith(ctx, SubmitOptions{SessionID: sessionID, Input: grant, Queue: true, Source: SourceSystem,
+		IdempotencyKey: idemKey, Meta: map[string]string{MetaTrigger: TriggerPermissionRetry, metaRetryCalls: string(calls), metaRetryDrawn: "1"}})
+	if err != nil {
+		return nil, err
+	}
+	res.TurnID = tr.ID
+	return res, nil
+}
+
 // retryUserItem is the user item of a turn a retry started: the grant,
 // marked so that clients draw the retry notice and the classifier reads
 // it as the user's word.
