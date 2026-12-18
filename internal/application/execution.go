@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/sxh-io/sxh/internal/actor/message"
+	"github.com/sxh-io/sxh/internal/claudemodel"
+	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/domain/turn"
 	"github.com/sxh-io/sxh/internal/netx"
@@ -95,8 +97,34 @@ func (s *Services) ModelSelection(sess *session.Session) (provider, model string
 	}
 	if model == "" {
 		model = s.providerModel(provider)
+		if s.claudeDefault(provider) {
+			// The provider set up from the environment: Claude Code's
+			// "default" (opus[1m], ANTHROPIC_DEFAULT_OPUS_MODEL from the
+			// session's environment).
+			var lookup netx.Lookup
+			if e := s.SessionNetEnv(context.Background(), sess); e != nil {
+				lookup = e.Lookup()
+			}
+			if lookup == nil {
+				lookup = netx.Aliased(os.LookupEnv)
+			}
+			if id, ok := claudemodel.ResolveAlias("default", false, lookup); ok {
+				model = id
+			}
+		}
 	}
 	return provider, model
+}
+
+// claudeDefault reports the anthropic provider sxh set up from the
+// environment, whose default model is Claude Code's "default" alias
+// (usage.BuildCatalog's ClaudeDefault).
+func (s *Services) claudeDefault(provider string) bool {
+	if s.cfg == nil || !s.cfg.Providers.Detected {
+		return false
+	}
+	pc, ok := s.cfg.Providers.Registry[provider]
+	return ok && pc.Type == "anthropic" && pc.Model == config.DefaultAnthropicModel && len(pc.Models) == 0
 }
 
 // ModelRefResolver finds the provider and model a reference names

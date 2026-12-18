@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/sxh-io/sxh/internal/claudemodel"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/netx"
 )
@@ -23,7 +24,7 @@ import (
 //     declares the alias (any provider kind);
 //  2. on an anthropic provider, ANTHROPIC_DEFAULT_<ALIAS>_MODEL
 //     (SXH_ANTHROPIC_DEFAULT_<ALIAS>_MODEL), else Claude Code's alias
-//     table (claudeCodeAliases);
+//     table (claudemodel.FamilyModel);
 //  3. on any other provider, nothing: the child inherits the parent's
 //     model.
 //
@@ -33,21 +34,10 @@ import (
 // AgentModelAliases are the values of the Agent tool's model enum.
 var AgentModelAliases = []string{"sonnet", "opus", "haiku", "fable"}
 
-// claudeCodeAliases is Claude Code 2.1.337's model catalog alias table
-// (aliases.<alias>.default: the Anthropic API's model of each alias).
-var claudeCodeAliases = map[string]string{
-	"opus":   "claude-opus-5-5",
-	"sonnet": "claude-sonnet-5-5",
-	"haiku":  firstPartyHaiku,
-	"fable":  "claude-fable-5-2",
-}
-
 // isAgentModelAlias reports whether name is one of the Agent tool's
-// aliases (any case).
-func isAgentModelAlias(name string) bool {
-	_, ok := claudeCodeAliases[strings.ToLower(strings.TrimSpace(name))]
-	return ok
-}
+// aliases (any case): Claude Code's family aliases, whose models are
+// claudemodel.FamilyModel.
+func isAgentModelAlias(name string) bool { return claudemodel.IsFamily(name) }
 
 // inheritsModel reports a model choice that means the parent's model.
 func inheritsModel(name string) bool {
@@ -120,7 +110,7 @@ func (s *Services) aliasModel(ctx context.Context, provName, alias string) strin
 	if v, ok := lookup("SXH_ANTHROPIC_DEFAULT_" + strings.ToUpper(alias) + "_MODEL"); ok && strings.TrimSpace(v) != "" {
 		return strings.TrimSpace(v)
 	}
-	return claudeCodeAliases[alias]
+	return claudemodel.FamilyModel(alias)
 }
 
 // NoLargeModelText is Claude Code 2.1.337's refusal of a subagent under

@@ -35,6 +35,10 @@ func BuildCatalogWithKeys(cfg *config.Config, hc *http.Client, addKey AddKeyFunc
 	for name, pc := range cfg.Providers.Registry {
 		spec := providers.ProviderSpec{
 			Name: name, Type: pc.Type, DefaultModel: pc.Model, FallbackModel: pc.FallbackModel,
+			// The provider set up from the environment defaults as
+			// Claude Code does: its "default" alias (opus[1m], moved
+			// by ANTHROPIC_DEFAULT_OPUS_MODEL).
+			ClaudeDefault: cfg.Providers.Detected && pc.Type == "anthropic" && pc.Model == config.DefaultAnthropicModel && len(pc.Models) == 0,
 		}
 		for _, mc := range pc.Models {
 			spec.Models = append(spec.Models, modelInfo(name, pc.Type, priceClass(pc, mc), mc))

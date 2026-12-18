@@ -909,7 +909,7 @@ func findModelRef(l modelList, ref string) (state.ModelInfo, bool) {
 
 // ccFamilyModels is Claude Code 2.1.339's alias table on the Anthropic
 // API (aliases.<alias>.default), as sxh-daemon resolves the aliases on
-// an anthropic provider without its own (application.claudeCodeAliases).
+// an anthropic provider without its own (claudemodel.FamilyModel).
 var ccFamilyModels = map[string]string{
 	"opus": "claude-opus-5-5", "sonnet": "claude-sonnet-5-5",
 	"haiku": "claude-haiku-5-5", "fable": "claude-fable-5-2",
