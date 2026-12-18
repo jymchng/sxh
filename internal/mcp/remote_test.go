@@ -200,7 +200,7 @@ func TestPoolOAuthSignInRefreshAndClear(t *testing.T) {
 		t.Fatalf("after pasted sign-in: %+v, %v", st, err)
 	}
 
-	st, err = p.ClearAuth("/ws", "remote")
+	st, err = p.ClearAuth(ctxT(t), "/ws", "remote")
 	if err != nil || st.Authenticated || p.HasGrant(cfg) {
 		t.Fatalf("ClearAuth: %+v, %v", st, err)
 	}
@@ -309,5 +309,118 @@ func TestInitializedRefusedKeepsTools(t *testing.T) {
 	tools, err := c.ListTools(ctxT(t))
 	if err != nil || len(tools) == 0 {
 		t.Fatalf("tools = %v, %v", tools, err)
+	}
+}
+
+// TestClearAuthRevokesTheGrant (D347-15): Clear authentication revokes
+// the stored grant at the authorization server's revocation_endpoint
+// (RFC 7009) before forgetting it, as Claude Code 2.1.351 does: the
+// refresh token first, then the access token, each with its
+// token_type_hint and the public client's client_id; a 401 is retried
+// with the access token as Bearer authorization; a server without the
+// endpoint is not asked, and the grant is forgotten either way.
+func TestClearAuthRevokesTheGrant(t *testing.T) {
+	for _, tc := range []struct {
+		name               string
+		revocation, bearer bool
+	}{{"revokes", true, false}, {"bearer retry", true, true}, {"no endpoint", false, false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			inner := mcptest.NewServer()
+			as := mcptest.NewOAuth(inner.HTTPHandler())
+			as.Revocation, as.RevokeNeedsBearer = tc.revocation, tc.bearer
+			hs := httptest.NewServer(as)
+			defer hs.Close()
+			as.Base = hs.URL
+			store := &FileTokenStore{Path: filepath.Join(t.TempDir(), "mcp-oauth.json")}
+			p := NewPool(PoolOptions{Tokens: store})
+			defer p.Close()
+			cfg := ServerConfig{Name: "remote", Scope: ScopeUser, MCPServer: config.MCPServer{URL: hs.URL + "/mcp"}}
+			p.Register("/ws", cfg)
+			f, err := p.Authenticate(ctxT(t), "/ws", "remote")
+			if err != nil {
+				t.Fatal(err)
+			}
+			followAuthorize(t, f.AuthorizeURL)
+			tok, err := f.Wait(ctxT(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := p.SaveGrant(ctxT(t), "/ws", "remote", tok); err != nil {
+				t.Fatal(err)
+			}
+			st, err := p.ClearAuth(ctxT(t), "/ws", "remote")
+			if err != nil || st.Authenticated || p.HasGrant(cfg) {
+				t.Fatalf("ClearAuth: %+v, %v", st, err)
+			}
+			got := as.Revocations
+			switch {
+			case !tc.revocation:
+				if len(got) != 0 {
+					t.Fatalf("revoked without an endpoint: %+v", got)
+				}
+			case !tc.bearer:
+				want := []mcptest.Revocation{{tok.RefreshToken, "refresh_token", tok.ClientID, ""}, {tok.AccessToken, "access_token", tok.ClientID, ""}}
+				if len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
+					t.Fatalf("revocations = %+v, want %+v", got, want)
+				}
+			default:
+				bearer := "Bearer " + tok.AccessToken
+				want := []mcptest.Revocation{
+					{tok.RefreshToken, "refresh_token", tok.ClientID, ""}, {tok.RefreshToken, "refresh_token", "", bearer},
+					{tok.AccessToken, "access_token", tok.ClientID, ""}, {tok.AccessToken, "access_token", "", bearer},
+				}
+				if len(got) != 4 {
+					t.Fatalf("revocations = %+v, want %+v", got, want)
+				}
+				for i := range want {
+					if got[i] != want[i] {
+						t.Fatalf("revocation %d = %+v, want %+v", i, got[i], want[i])
+					}
+				}
+			}
+			if tc.revocation {
+				// The revoked refresh token no longer mints access tokens.
+				hc := hs.Client()
+				resp, err := hc.PostForm(hs.URL+"/token", map[string][]string{"grant_type": {"refresh_token"}, "refresh_token": {tok.RefreshToken}})
+				if err != nil {
+					t.Fatal(err)
+				}
+				resp.Body.Close()
+				if resp.StatusCode != 400 {
+					t.Fatalf("refresh after clear: HTTP %d", resp.StatusCode)
+				}
+			}
+		})
+	}
+}
+
+// A confidential client authenticates the revocation with HTTP Basic,
+// or in the form when the server takes only client_secret_post.
+func TestRevokeTokenClientAuth(t *testing.T) {
+	var auth, form []string
+	hs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		auth = append(auth, r.Header.Get("Authorization"))
+		form = append(form, r.PostForm.Encode())
+	}))
+	defer hs.Close()
+	tok := &Token{AccessToken: "at", ClientID: "cid", ClientSecret: "sec"}
+	nolog := func(string) {}
+	if err := revokeToken(ctxT(t), hs.Client(), hs.URL, nil, tok, "at", "access_token", nolog); err != nil {
+		t.Fatal(err)
+	}
+	if err := revokeToken(ctxT(t), hs.Client(), hs.URL, []string{"client_secret_post"}, tok, "at", "access_token", nolog); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(auth[0], "Basic ") || form[0] != "token=at&token_type_hint=access_token" {
+		t.Fatalf("basic: %q %q", auth[0], form[0])
+	}
+	if auth[1] != "" || form[1] != "client_id=cid&client_secret=sec&token=at&token_type_hint=access_token" {
+		t.Fatalf("post: %q %q", auth[1], form[1])
+	}
+	var lines []string
+	revokeGrant(ctxT(t), hs.Client(), AuthServerMetadata{RevocationEndpoint: "file:///x"}, tok, func(s string) { lines = append(lines, s) })
+	if len(lines) != 1 || lines[0] != "The revocation endpoint is not http(s), so no token is revoked there" {
+		t.Fatalf("non-web endpoint: %q", lines)
 	}
 }

@@ -211,7 +211,7 @@ func (m *Module) MCPClearAuth(ctx context.Context, sessionID, name string) (dto.
 	}
 	delete(m.auth.failed, k)
 	m.auth.mu.Unlock()
-	if _, err := m.pool.ClearAuth(snap.key, name); err != nil {
+	if _, err := m.pool.ClearAuth(ctx, snap.key, name); err != nil {
 		return dto.MCPServerInfo{}, err
 	}
 	return m.serverInfo(snap.key, e), nil
