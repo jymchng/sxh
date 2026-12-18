@@ -5,14 +5,14 @@
   Your pick is the default for new sessions. For other
   models, use --model.
 
-    1. Default (recommended)    Use the default model
-                                (currently gpt-6-luna)
+    1. Default (recommended)  Use the default model
+                              (currently gpt-6-luna)
 
   gateway · default provider
-    2. gpt-6-luna ✔             1m context
+    2. gpt-6-luna ✔           1m context
 
   anthropic
-  ❯ 3. claude-opus-5-5          Opus 5.5 · 200k context ·
+  ❯ 3. claude-opus-5-5        Opus 5.5 · 200k context ·
     ↓ 1 more
 
   ● High effort ←/→ to adjust

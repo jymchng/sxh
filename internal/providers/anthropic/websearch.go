@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/claudemodel"
 	"io"
 	"net/http"
 	"strings"
@@ -38,6 +39,7 @@ func (a *Adapter) WebSearch(ctx context.Context, req providers.WebSearchRequest)
 	if model == "" {
 		model = a.model
 	}
+	model, _ = claudemodel.StripLong(model)
 	maxTokens := req.MaxTokens
 	if maxTokens <= 0 {
 		maxTokens = 4096

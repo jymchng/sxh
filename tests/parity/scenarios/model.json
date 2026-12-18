@@ -76,6 +76,69 @@
       ]
     },
     {
+      "name": "best",
+      "args": [
+        "--model",
+        "best"
+      ]
+    },
+    {
+      "name": "sonnet-1m",
+      "args": [
+        "--model",
+        "sonnet[1m]"
+      ]
+    },
+    {
+      "name": "opus-4-6-1m",
+      "args": [
+        "--model",
+        "claude-opus-4-6[1m]"
+      ]
+    },
+    {
+      "name": "opusplan",
+      "args": [
+        "--model",
+        "opusplan"
+      ]
+    },
+    {
+      "name": "opusplan-plan",
+      "args": [
+        "--model",
+        "opusplan",
+        "--permission-mode",
+        "plan"
+      ]
+    },
+    {
+      "name": "haiku-plan",
+      "args": [
+        "--model",
+        "haiku",
+        "--permission-mode",
+        "plan"
+      ]
+    },
+    {
+      "name": "pinned",
+      "env": {
+        "ANTHROPIC_DEFAULT_OPUS_MODEL": "x-opus",
+        "ANTHROPIC_DEFAULT_SONNET_MODEL": "x-sonnet"
+      }
+    },
+    {
+      "name": "pinned-sonnet",
+      "args": [
+        "--model",
+        "sonnet[1m]"
+      ],
+      "env": {
+        "ANTHROPIC_DEFAULT_SONNET_MODEL": "x-sonnet"
+      }
+    },
+    {
       "name": "id-tools",
       "args": [
         "--model",

@@ -5,6 +5,9 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+
+	"github.com/sxh-io/sxh/internal/claudemodel"
+	"github.com/sxh-io/sxh/internal/netx"
 )
 
 // ProviderSpec describes the model sources of one configured provider.
@@ -25,6 +28,11 @@ type ProviderSpec struct {
 	// Allowed is the provider's allow list: when set, only the models
 	// it admits (configured or discovered) are listed and accepted.
 	Allowed func(id string) bool
+	// ClaudeDefault: the provider's default model is Claude Code's
+	// "default" alias (opus[1m], ANTHROPIC_DEFAULT_OPUS_MODEL), not
+	// DefaultModel: the anthropic provider sxh sets up from the
+	// environment when no settings file configures one.
+	ClaudeDefault bool
 }
 
 // Catalog answers "which models exist, what can they do and what do they
@@ -62,9 +70,30 @@ func (c *Catalog) DefaultProvider() string { return c.defaultProvider }
 // Default returns the daemon default provider and its default model.
 func (c *Catalog) Default() (provider, model string) {
 	if s, ok := c.specs[c.defaultProvider]; ok {
-		return s.Name, s.DefaultModel
+		return s.Name, c.defaultOf(context.Background(), s)
 	}
 	return c.defaultProvider, ""
+}
+
+// DefaultFor is Default with the environment of ctx's requests (a
+// session's settings env): ANTHROPIC_DEFAULT_OPUS_MODEL moves the
+// default of a ClaudeDefault provider.
+func (c *Catalog) DefaultFor(ctx context.Context) (provider, model string) {
+	if s, ok := c.specs[c.defaultProvider]; ok {
+		return s.Name, c.defaultOf(ctx, s)
+	}
+	return c.defaultProvider, ""
+}
+
+// defaultOf is a provider's default model: Claude Code's "default"
+// alias for a ClaudeDefault provider, else its configured model.
+func (c *Catalog) defaultOf(ctx context.Context, s *ProviderSpec) string {
+	if s.ClaudeDefault {
+		if id, ok := claudemodel.ResolveAlias("default", false, netx.LookupFor(ctx)); ok {
+			return id
+		}
+	}
+	return s.DefaultModel
 }
 
 // Providers lists the provider names, sorted.
@@ -83,7 +112,7 @@ func (c *Catalog) Spec(provider string) (ProviderSpec, bool) {
 // provider is unknown or names none).
 func (c *Catalog) DefaultModel(provider string) string {
 	if s, ok := c.specs[provider]; ok {
-		return s.DefaultModel
+		return c.defaultOf(context.Background(), s)
 	}
 	return ""
 }
@@ -96,8 +125,8 @@ func (c *Catalog) EffectiveDefault(ctx context.Context, provider string) string 
 	if !ok {
 		return ""
 	}
-	if s.DefaultModel != "" {
-		return s.DefaultModel
+	if d := c.defaultOf(ctx, s); d != "" {
+		return d
 	}
 	if ms, _ := c.Models(ctx, provider); len(ms) > 0 {
 		return ms[0].ID
@@ -183,9 +212,9 @@ func (c *Catalog) Models(ctx context.Context, provider string) (models []ModelIn
 			}
 		}
 	}
-	if s.DefaultModel != "" {
-		if _, ok := index[s.DefaultModel]; !ok && !aliasOf(out, s.DefaultModel) {
-			out = append(out, c.synth(s, s.DefaultModel, SourceDefault))
+	if def := c.defaultOf(ctx, s); def != "" {
+		if _, ok := index[def]; !ok && !aliasOf(out, def) {
+			out = append(out, c.synth(s, def, SourceDefault))
 		}
 	}
 	return out, authoritative
@@ -237,8 +266,10 @@ func (c *Catalog) Resolve(ctx context.Context, provider, model string) (info Mod
 		return ModelInfo{Provider: provider, ID: model}, false, true
 	}
 	ms, auth := c.Models(ctx, provider)
-	if model == "" {
-		model = s.DefaultModel
+	if model == "" || strings.EqualFold(strings.TrimSpace(model), "default") && !aliasOf(ms, model) {
+		// "default" is the provider's default model, as Claude Code's
+		// "default" (opus[1m]) is on the Anthropic API.
+		model = c.defaultOf(ctx, s)
 	}
 	if model == "" && len(ms) > 0 {
 		// A provider that only discovers its models: the first listed.
@@ -256,7 +287,87 @@ func (c *Catalog) Resolve(ctx context.Context, provider, model string) (info Mod
 			}
 		}
 	}
+	if id, ok := c.claudeAlias(ctx, s, ms, model, false); ok {
+		for _, m := range ms {
+			if m.ID == id {
+				return m, true, auth
+			}
+		}
+		return c.synth(s, id, ""), true, auth
+	}
 	return c.synth(s, model, ""), false, auth
+}
+
+// ResolveAlias is the model id a Claude Code alias (sonnet, best,
+// opus[1m], opusplan, …) stands for on provider, in plan mode or not
+// (ok false for another name, or a provider that offers no model for
+// it). The provider's own models[].aliases come first, by family: a
+// provider that names "opus" and "sonnet" serves opusplan, "best" and
+// the [1m] forms of the names it declares. On an anthropic provider a
+// family it does not name is Claude Code's table (claudemodel.ResolveAlias), with
+// ANTHROPIC_DEFAULT_<FAMILY>_MODEL from ctx's environment. Other
+// providers keep their own model names.
+func (c *Catalog) ResolveAlias(ctx context.Context, provider, name string, plan bool) (string, bool) {
+	s, ok := c.specs[provider]
+	if !ok {
+		return "", false
+	}
+	ms, _ := c.Models(ctx, provider)
+	return c.claudeAlias(ctx, s, ms, name, plan)
+}
+
+func (c *Catalog) claudeAlias(ctx context.Context, s *ProviderSpec, ms []ModelInfo, name string, plan bool) (string, bool) {
+	if !claudemodel.IsAlias(name) {
+		return "", false
+	}
+	a := claudemodel.AliasFor(name, plan)
+	if a == "opus[1m]" && strings.EqualFold(strings.TrimSpace(name), "default") {
+		return c.defaultOf(ctx, s), c.defaultOf(ctx, s) != ""
+	}
+	// The provider's own models: the alias as written, else its family
+	// ("opus" serves opus[1m] and best), the model's id as it is.
+	family, _ := strings.CutSuffix(a, claudemodel.Long)
+	for _, want := range []string{a, family} {
+		for _, m := range ms {
+			for _, al := range m.Aliases {
+				if strings.EqualFold(al, want) {
+					return m.ID, true
+				}
+			}
+		}
+	}
+	if s.Type != "anthropic" {
+		return "", false
+	}
+	return claudemodel.ResolveAlias(a, false, netx.LookupFor(ctx))
+}
+
+// declaresFamily reports a model list that names a Claude Code family
+// alias itself: its /model picker lists its own models, not Claude
+// Code's family rows (a family it does not name still resolves through
+// Claude Code's table on an anthropic provider).
+func declaresFamily(ms []ModelInfo) bool {
+	for _, m := range ms {
+		for _, a := range m.Aliases {
+			if claudemodel.IsFamily(a) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// ClaudeFamilies reports whether provider serves Claude Code's family
+// aliases from Claude Code's own table: an anthropic provider whose
+// models declare none of them. Its /model picker lists Claude Code's
+// family rows.
+func (c *Catalog) ClaudeFamilies(ctx context.Context, provider string) bool {
+	s, ok := c.specs[provider]
+	if !ok || s.Type != "anthropic" {
+		return false
+	}
+	ms, _ := c.Models(ctx, provider)
+	return !declaresFamily(ms)
 }
 
 // SplitRef splits a "provider/model" reference. Model ids may contain

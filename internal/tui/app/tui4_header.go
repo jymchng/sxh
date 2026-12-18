@@ -1,11 +1,14 @@
 package app
 
 import (
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/sxh-io/sxh/internal/ccprompt"
+	"github.com/sxh-io/sxh/internal/claudemodel"
+	"github.com/sxh-io/sxh/internal/tui/dialogs/modelpick"
 	"github.com/sxh-io/sxh/internal/tui/prefs"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
@@ -62,8 +65,29 @@ func (m *Model) syncHeader() {
 // alias ("Opus 5.5" for claude-opus-5-5 or opus, as Claude Code 2.1.339
 // draws it), else the id.
 func headerModelName(catalog []state.ModelInfo, provider, model string) string {
-	if info, ok := state.FindModel(catalog, provider, model); ok && info.Display != "" {
-		return info.Display
+	// Claude Code 2.1.351 names opusplan "Opus Plan" and an alias by its
+	// model ("best" is "Opus 5.5"); haiku[1m] and opusplan[1m], which
+	// its alias list leaves out, by the name itself.
+	if strings.EqualFold(model, "opusplan") {
+		return "Opus Plan"
+	}
+	if strings.EqualFold(model, "default") {
+		// The provider's default model ("Opus 5.5").
+		for _, m := range catalog {
+			if m.Default && (provider == "" || m.Provider == provider) {
+				return modelpick.ModelName(m)
+			}
+		}
+	}
+	if claudemodel.IsAlias(model) && !strings.EqualFold(model, "default") && slices.Contains(claudemodel.Aliases, strings.ToLower(model)) {
+		l := modelList{Models: catalog}
+		l.Default.Provider = provider
+		if info, ok := l.claudeAliasModel(model); ok && info.Display != "" {
+			return info.Display
+		}
+	}
+	if info, ok := state.FindModel(catalog, provider, model); ok && (info.Display != "" || info.Source == state.SourceAlias) {
+		return modelpick.ModelName(info)
 	}
 	id := model
 	if full, ok := ccFamilyModels[strings.ToLower(model)]; ok {

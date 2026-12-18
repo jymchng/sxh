@@ -59,6 +59,7 @@ import (
 // heals a rejected beta.
 const (
 	betaClaudeCode              = "claude-code-20250219"
+	betaContext1M               = "context-1m-2025-08-07"
 	betaInterleavedThinking     = "interleaved-thinking-2025-05-14"
 	betaRedactThinking          = "redact-thinking-2026-02-12"
 	betaMidConvToolChanges      = "mid-conversation-tool-changes-2026-07-01"
@@ -143,6 +144,9 @@ func envFalse(lookup func(string) (string, bool), name string) bool {
 // wireFacts are the facts of one request its betas depend on.
 type wireFacts struct {
 	model string
+	// long1m: the model was named with the [1m] tag and its window is
+	// not 1M already (context-1m-2025-08-07, after claude-code).
+	long1m bool
 	// experimental: CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS is not set.
 	experimental bool
 	// firstParty: the first-party API with experimental betas.
@@ -187,6 +191,9 @@ type wireFacts struct {
 func requestBetas(req providers.Request, f wireFacts) (head, tail []string) {
 	if !f.anthropicHost && !req.Helper {
 		head = append(head, betaClaudeCode)
+	}
+	if f.long1m {
+		head = append(head, betaContext1M)
 	}
 	if f.interleaved {
 		head = append(head, betaInterleavedThinking)

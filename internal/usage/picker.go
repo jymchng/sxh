@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	"github.com/sxh-io/sxh/internal/claudemodel"
 	"github.com/sxh-io/sxh/internal/protocol/dto"
 	"github.com/sxh-io/sxh/internal/settings"
 )
@@ -17,11 +18,15 @@ import (
 func (m *Module) applyPickerSettings(ctx context.Context, out *dto.ModelListResult, snap *settings.Snapshot) {
 	kept := out.Models[:0]
 	for _, mod := range out.Models {
+		id := mod.Model
+		if mod.Resolved != "" {
+			id = mod.Resolved // an alias row: its model
+		}
 		isDef := mod.Provider == out.Default.Provider && mod.Model == out.Default.Model
 		if mod.SupportsEffort {
-			mod.MaxEffort = snap.MaxEffort(mod.Model)
+			mod.MaxEffort = snap.MaxEffort(id)
 		}
-		if ok, _ := snap.ModelAllowed(mod.Model, isDef); ok {
+		if ok, _ := snap.ModelAllowed(id, isDef); ok {
 			kept = append(kept, mod)
 		}
 	}
@@ -70,6 +75,11 @@ func (m *Module) applyPickerSettings(ctx context.Context, out *dto.ModelListResu
 			md.Display = opt.Label
 		}
 		md.Description, md.BehavesAs, md.Source = opt.Description, opt.BehavesAs, "picker"
+		if claudemodel.ModeDependent(ref) {
+			// opusplan (and haiku) switch models with plan mode: the
+			// row keeps the alias, resolved names its model now.
+			md.Model, md.Resolved = ref, id
+		}
 		rows = append(rows, md)
 	}
 	out.Picker = picker

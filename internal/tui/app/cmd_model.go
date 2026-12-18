@@ -12,6 +12,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/sxh-io/sxh/internal/ccprompt"
+	"github.com/sxh-io/sxh/internal/claudemodel"
 	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/tui/commands"
 	"github.com/sxh-io/sxh/internal/tui/composer"
@@ -256,10 +257,13 @@ func (m *Model) currentModelText(l modelList) string {
 		}
 		effort = l.Session.Effort
 	}
-	name := mod
+	name := modelpick.ModelName(state.ModelInfo{Model: mod})
 	info, known := state.FindModel(l.Models, p, mod)
 	if known {
 		name = displayName(info)
+	}
+	if l.Session != nil && strings.EqualFold(l.Session.Configured, "opusplan") {
+		name = ccprompt.OpusPlanName
 	}
 	eff := ""
 	if !known || info.SupportsEffort {
@@ -400,6 +404,10 @@ func (m *Model) pickerOptions(l modelList) modelpick.Options {
 		// model row when no list names it.
 		configured = true
 	}
+	setting := ""
+	if l.Session != nil {
+		setting = l.Session.Configured
+	}
 	allow := m.availableModels()
 	var models []state.ModelInfo
 	for _, mi := range l.Models {
@@ -419,7 +427,7 @@ func (m *Model) pickerOptions(l modelList) modelpick.Options {
 		SessionModel: sessionModel, BaseModel: base,
 		Models: models, Providers: l.pickerProviders(),
 		DefaultProvider: l.Default.Provider, DefaultModel: l.Default.Model,
-		Provider: provider, Model: model, Configured: configured,
+		Provider: provider, Model: model, Configured: configured, Setting: setting,
 		Effort: effort, Levels: l.EffortLevels,
 		FromConfig: feature[modelPickState](m, "modelpick").from == pickFromConfig,
 		CanRefresh: m.gate(string(daemonlink.GateModelRefresh)),
@@ -751,6 +759,12 @@ func modelNotAvailable(name string) string {
 func (m *Model) switchModel(args string, l modelList) tea.Cmd {
 	f := strings.Fields(args)
 	name := f[0]
+	if strings.EqualFold(name, "haiku[1m]") {
+		// Claude Code 2.1.351 refuses the 1M form of haiku typed here
+		// (--model takes it).
+		text := "'" + name + "' isn't available: the haiku setting switches models in plan mode and has no 1M form. Run /model haiku, or /model sonnet[1m] for a 1M context window."
+		return m.record("model", args, text, recSystem, toastFallback(text, 6*time.Second))
+	}
 	allow := m.availableModels()
 	if name != "default" && !allow.allowsName(name, l) {
 		text := modelNotAvailable(name)
@@ -783,7 +797,7 @@ func (m *Model) typedModelTarget(name string, l modelList) (string, bool) {
 	}
 	info, ok := findModelRef(l, name)
 	if !ok {
-		return name, name != curM
+		return ccprompt.ModelName(name), name != curM
 	}
 	return displayName(info), info.Model != curM || (info.Provider != "" && curP != "" && info.Provider != curP)
 }
@@ -812,7 +826,7 @@ func (m *Model) switchModelNow(args string, l modelList) tea.Cmd {
 		changes["effort"] = effort
 	}
 	return m.configureThen(changes, func(m *Model) tea.Cmd {
-		shown := name
+		shown := ccprompt.ModelName(name) // "Sonnet 4.6 (1M context)"
 		if info, ok := findModelRef(l, name); ok {
 			shown = displayName(info)
 		}
@@ -891,6 +905,9 @@ func (m *Model) resetModel(args string, l modelList) tea.Cmd {
 // it (Claude Code's alias table), named as Claude Code names it
 // ("Sonnet 5.5").
 func findModelRef(l modelList, ref string) (state.ModelInfo, bool) {
+	if info, ok := l.claudeAliasModel(ref); ok {
+		return info, true
+	}
 	if p, mod, ok := strings.Cut(ref, "/"); ok && l.isProvider(p) {
 		if mod == "" {
 			for _, x := range l.Providers {
@@ -907,12 +924,12 @@ func findModelRef(l modelList, ref string) (state.ModelInfo, bool) {
 	return l.familyAliasModel(ref)
 }
 
-// ccFamilyModels is Claude Code 2.1.339's alias table on the Anthropic
-// API (aliases.<alias>.default), as sxh-daemon resolves the aliases on
-// an anthropic provider without its own (application.claudeCodeAliases).
+// ccFamilyModels is Claude Code's family alias table on the Anthropic
+// API (claudemodel.FamilyModel), for the names of a catalogue that has
+// no alias rows yet.
 var ccFamilyModels = map[string]string{
-	"opus": "claude-opus-5-5", "sonnet": "claude-sonnet-5-5",
-	"haiku": "claude-haiku-5-5", "fable": "claude-fable-5-2",
+	"opus": claudemodel.FamilyModel("opus"), "sonnet": claudemodel.FamilyModel("sonnet"),
+	"haiku": claudemodel.FamilyModel("haiku"), "fable": claudemodel.FamilyModel("fable"),
 }
 
 // sessionProvider is the provider of the session's model: the session's,
@@ -938,20 +955,47 @@ func (l modelList) anthropicProvider(name string) bool {
 // familyAliasModel is the model a Claude Code family alias names on the
 // session's anthropic provider (false for any other name or provider).
 func (l modelList) familyAliasModel(alias string) (state.ModelInfo, bool) {
-	id, ok := ccFamilyModels[strings.ToLower(strings.TrimSpace(alias))]
-	prov := l.sessionProvider()
-	if !ok || !l.anthropicProvider(prov) {
+	if !claudemodel.IsFamily(alias) {
 		return state.ModelInfo{}, false
 	}
-	info, found := state.FindModel(l.Models, prov, id)
-	if !found {
-		info = state.ModelInfo{Provider: prov, Model: id, Aliases: []string{strings.ToLower(alias)}}
+	return l.claudeAliasModel(alias)
+}
+
+// claudeAliasModel is the model one of Claude Code's aliases (sonnet,
+// best, opus[1m], opusplan, …) names on the session's provider, when
+// that provider serves them (its alias rows, or an anthropic provider):
+// Model is the id it resolves to outside plan mode ("opusplan" stays
+// itself), Display Claude Code's name of it ("Sonnet 5.5", "Opus in
+// plan mode, else Sonnet").
+func (l modelList) claudeAliasModel(name string) (state.ModelInfo, bool) {
+	if !claudemodel.IsAlias(name) || strings.EqualFold(strings.TrimSpace(name), "default") {
+		return state.ModelInfo{}, false
 	}
-	if info.Display == "" {
-		if cm, ok := ccprompt.LookupClaudeModel(id); ok {
-			info.Display = cm.Name
+	prov := l.sessionProvider()
+	rows := map[string]state.ModelInfo{}
+	for _, m := range l.Models {
+		if (prov == "" || m.Provider == prov) && m.Source == state.SourceAlias {
+			rows[m.Model] = m
 		}
 	}
+	if len(rows) == 0 && !l.anthropicProvider(prov) {
+		return state.ModelInfo{}, false
+	}
+	if strings.EqualFold(strings.TrimSpace(name), "opusplan") {
+		return state.ModelInfo{Provider: prov, Model: "opusplan", Display: ccprompt.OpusPlanName}, true
+	}
+	family, long := strings.CutSuffix(claudemodel.AliasFor(name, false), claudemodel.Long)
+	info, ok := rows[family]
+	id := info.Resolved
+	if !ok || id == "" {
+		info, id = state.ModelInfo{Provider: prov}, claudemodel.FamilyModel(family)
+	}
+	if long && !claudemodel.NativeLong(id) {
+		id += claudemodel.Long
+	}
+	info.Model, info.Resolved, info.Source = id, "", ""
+	info.Aliases, info.Description = nil, ""
+	info.Display = ccprompt.ModelName(id)
 	return info, true
 }
 
@@ -979,13 +1023,10 @@ func (m *Model) currentEffortLevels() []string {
 	return nil
 }
 
-// displayName names a model in messages: its display name, else its id.
-func displayName(m state.ModelInfo) string {
-	if m.Display != "" {
-		return m.Display
-	}
-	return m.Model
-}
+// displayName names a model in messages (modelpick.ModelName): an
+// alias row by its model, else its display name, else Claude Code's
+// name of a Claude model, else its id.
+func displayName(m state.ModelInfo) string { return modelpick.ModelName(m) }
 
 // effortChange writes (or, for the default, removes) the effort of a
 // model: modelSettings.<model id>.effortLevel.
@@ -1302,6 +1343,9 @@ func (m *Model) warnUnknownModel(l modelList, provider, model string) {
 		// which Claude Code recognizes.
 		return
 	}
+	if info, ok := l.claudeAliasModel(model); ok && (info.Provider == provider || provider == "") {
+		return // one of Claude Code's aliases on a provider that serves them
+	}
 	listed := false
 	for _, mi := range l.Models {
 		if mi.Provider != provider && provider != "" {
@@ -1310,6 +1354,13 @@ func (m *Model) warnUnknownModel(l modelList, provider, model string) {
 		listed = true
 		if mi.Model == model {
 			return
+		}
+		if mi.Source == state.SourceAlias {
+			// Claude Code's table: it knows its own models.
+			base, _ := strings.CutSuffix(model, claudemodel.Long)
+			if _, known := ccprompt.LookupClaudeModel(model); known || mi.Resolved == model || mi.Resolved == base {
+				return
+			}
 		}
 		for _, a := range mi.Aliases {
 			if strings.EqualFold(a, model) {
@@ -1336,7 +1387,7 @@ func (m *Model) warnUnknownModel(l modelList, provider, model string) {
 	// `⚠ Model "<model>" isn't recognized · did you mean "<suggestion>"?`).
 	best, bestD := "", 3
 	for _, mi := range l.Models {
-		if mi.Provider == provider {
+		if mi.Provider == provider && mi.Source != state.SourceAlias {
 			if d := modelDistance(strings.ToLower(model), strings.ToLower(mi.Model)); d < bestD {
 				best, bestD = mi.Model, d
 			}

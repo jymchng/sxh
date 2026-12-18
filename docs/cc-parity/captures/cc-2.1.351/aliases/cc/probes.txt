@@ -1,0 +1,96 @@
+Claude Code 2.1.351, offline against tests/parity stub (2026-12-18).
+Scratch HOME and CLAUDE_CONFIG_DIR, ANTHROPIC_API_KEY dummy, ANTHROPIC_BASE_URL = stub,
+HTTPS_PROXY = dead port, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1.
+
+== 1. `claude -p hi --model <name>`: the model of POST /v1/messages ==
+default            claude-opus-5-5
+sonnet             claude-sonnet-5-5
+opus               claude-opus-5-5
+haiku              claude-haiku-5-5
+fable              claude-fable-5-2
+best               claude-opus-5-5
+sonnet[1m]         claude-sonnet-5-5        (no context-1m beta)
+opus[1m]           claude-opus-5-5
+fable[1m]          claude-fable-5-2
+haiku[1m]          claude-haiku-5-5
+opusplan           claude-sonnet-5-5
+opusplan[1m]       claude-sonnet-5-5
+Sonnet / OPUS      claude-sonnet-5-5 / claude-opus-5-5
+claude-opus-4-6    claude-opus-4-6
+claude-opus-4-6[1m]    claude-opus-4-6 + anthropic-beta context-1m-2025-08-07 (right after claude-code-20250219)
+claude-sonnet-4-6[1m]  claude-sonnet-4-6 + context-1m beta; modelUsage key "claude-sonnet-4-6[1m]"
+bogus              bogus   (stderr: [claude-code:unrecognized_model] {"model":"bogus","query_source":"sdk"})
+modelUsage key of sonnet[1m] / opusplan: "claude-sonnet-5-5" (contextWindow 1000000)
+
+With ANTHROPIC_DEFAULT_SONNET_MODEL=x-sonnet ANTHROPIC_DEFAULT_OPUS_MODEL=x-opus
+ANTHROPIC_DEFAULT_HAIKU_MODEL=x-haiku ANTHROPIC_DEFAULT_FABLE_MODEL=x-fable:
+(no --model)       x-opus + context-1m beta      (default = opus[1m])
+default            x-opus + context-1m beta
+sonnet             x-sonnet
+opus               x-opus
+haiku              x-haiku
+fable              x-fable
+best               x-opus (no beta)
+sonnet[1m]         x-sonnet + context-1m beta
+opus[1m]           x-opus + context-1m beta
+haiku[1m]          x-haiku + context-1m beta
+fable[1m]          x-fable + context-1m beta
+opusplan           x-sonnet
+opusplan[1m]       x-sonnet + context-1m beta
+x-opus calls: output_config {"effort":"high"}, thinking {"type":"adaptive","display":"omitted"},
+  betas claude-code-20250219,interleaved-thinking-2025-05-14,context-management-2025-06-27,
+  mid-conversation-tool-changes-2026-07-01,thinking-token-count-2026-05-13,advanced-tool-use-2025-11-20,effort-2025-11-24
+  (no per-turn-control-2026-07-01)
+ANTHROPIC_MODEL=sonnet               claude-sonnet-5-5
+ANTHROPIC_MODEL=sonnet --model haiku claude-haiku-5-5
+ANTHROPIC_SMALL_FAST_MODEL=x-small --model haiku   claude-haiku-5-5 (the main call keeps haiku)
+
+--permission-mode plan:
+opusplan           claude-opus-5-5    (pinned: x-opus + context-1m beta, modelUsage "x-opus[1m]")
+opusplan[1m]       claude-opus-5-5    (pinned: x-opus + context-1m beta)
+haiku              claude-sonnet-5-5  (pinned: x-sonnet)
+haiku[1m]          claude-haiku-5-5
+claude-haiku-5-5   claude-haiku-5-5
+claude-haiku-4-5   claude-haiku-4-5
+sonnet / fable / best / default   unchanged
+
+== 2. `claude -p /model [--model <name>]` (stdout) ==
+(none)        Current model: `Opus 5.5 (default)`
+sonnet        Current model: `Sonnet 5.5`
+opus / best / opus[1m] / default / claude-opus-5-5   Current model: `Opus 5.5`
+haiku / haiku[1m]   Current model: `Haiku 5.5`
+fable         Current model: `Fable 5.2`
+sonnet[1m] / opusplan[1m]   Current model: `Sonnet 5.5`
+opusplan      Current model: `Opus in plan mode, else Sonnet`   (also with --permission-mode plan)
+haiku --permission-mode plan   Current model: `Haiku 5.5`
+claude-sonnet-4-6        Current model: `Sonnet 4.6`
+claude-sonnet-4-6[1m]    Current model: `Sonnet 4.6 (1M context)`
+bogus         Current model: `bogus`   (after "Claude Code doesn't recognize the model "bogus", so it assumes a context window of 1m tokens. …")
+ANTHROPIC_DEFAULT_OPUS_MODEL=x-opus (+ _NAME=XOpus)   Current model: `x-opus[1m] (default)`
+ANTHROPIC_DEFAULT_SONNET_MODEL=x-sonnet --model sonnet   Current model: `x-sonnet`
+ANTHROPIC_MODEL=sonnet   Current model: `Sonnet 5.5`
+Second line, every case:
+Usage: /model <name>. Available: sonnet, opus, haiku, fable, best, sonnet[1m], opus[1m], fable[1m], opusplan, default, or a full model ID.
+
+`claude -p "/model sonnet"`   Set model to `Sonnet 5.5` for this session only
+`claude -p "/model best"`     Set model to `Opus 5.5` for this session only
+`claude -p "/model opusplan"` Set model to `Opus in plan mode, else Sonnet` for this session only
+`claude -p "/model default" --model sonnet`   Set model to `Opus 5.5 (default)` for this session only
+
+== 3. Interactive typed /model (tmux) ==
+picker Enter on Sonnet   ⎿  Set model to Sonnet 5.5 and saved as your default for new sessions   settings {"model": "sonnet"}
+/model opusplan          ⎿  Set model to Opus in plan mode, else Sonnet and saved as …          {"model": "opusplan"}
+/model sonnet[1m]        ⎿  Set model to Sonnet 5.5 and saved as …                             {"model": "sonnet[1m]"}
+/model best              ⎿  Set model to Opus 5.5 and saved as …                               {"model": "best"}
+/model opusplan[1m]      ⎿  Set model to Sonnet 5.5 and saved as …                             {"model": "opusplan[1m]"}
+/model default           ⎿  Set model to Opus 5.5 (default) and saved as …                     {} (key removed)
+/model claude-sonnet-4-6[1m]   ⎿  Set model to Sonnet 4.6 (1M context) and saved as …       {"model": "claude-sonnet-4-6[1m]"}
+/model claude-haiku-4-5[1m]    ⎿  Set model to Haiku 4.5 (1M context) and saved as …
+/model x-foo[1m]               ⎿  Set model to x-foo[1m] and saved as …
+/model haiku[1m] (also HAIKU[1m], haiku[1M])   ⎿  'haiku[1m]' isn't available: the haiku setting switches models in plan mode and has no 1M form. Run /model haiku,
+                                                  or /model sonnet[1m] for a 1M context window.   (settings unchanged)
+
+== 4. Header line (welcome banner, second line) ==
+see picker-*.txt line 3: "Opus 5.5" (default, best, opus[1m], default), "Sonnet 5.5" (sonnet, sonnet[1m],
+ANTHROPIC_MODEL=sonnet), "Opus Plan" (opusplan), "opusplan[1m]" and "haiku[1m]" as written,
+"Sonnet 4.6" (claude-sonnet-4-6, or sonnet pinned to it), "bogus", "x-opus[1m]" (pinned default).

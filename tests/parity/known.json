@@ -107,15 +107,6 @@
   "location": "internal/history/compact.go"
  },
  {
-  "id": "a-slash-print",
-  "field": "^stdout$",
-  "class": "a",
-  "title": "/model in -p names the model id and sxh's catalogue",
-  "run": "^slash/model",
-  "note": "Claude Code prints \"Current model: `Opus 5.5 (default)`\" and its aliases (sonnet, opus, haiku, fable, best, sonnet[1m], opus[1m], fable[1m], opusplan, default); sxh's model.list has no display name or aliases for the stub's claude-opus-5-5, so it prints the id and anthropic/claude-opus-5-5. cmd/sxh/printcmds.go uses the display name and aliases when the catalogue has them.",
-  "location": "internal/providers (model catalogue: display names, aliases)"
- },
- {
   "id": "b-claude-code-beta-api",
   "class": "b",
   "field": "^header\\.anthropic-beta$",

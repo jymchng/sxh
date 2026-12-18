@@ -58,6 +58,9 @@ type Model struct {
 	// row stands for.
 	Description string `json:"description,omitempty"`
 	BehavesAs   string `json:"behaves_as,omitempty"`
+	// Resolved is the model id an alias row (Source "alias", feature
+	// model_aliases) stands for now: Model is the alias ("opus").
+	Resolved string `json:"resolved,omitempty"`
 }
 
 // ModelPicker is the session's modelPicker setting with its rows resolved

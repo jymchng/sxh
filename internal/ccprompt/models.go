@@ -3,6 +3,8 @@ package ccprompt
 import (
 	"regexp"
 	"strings"
+
+	"github.com/sxh-io/sxh/internal/claudemodel"
 )
 
 // claudeModels is Claude Code 2.1.337's model catalog: the model id, its
@@ -61,6 +63,26 @@ func LookupClaudeModel(model string) (ClaudeModel, bool) {
 	}
 	return ClaudeModel{}, false
 }
+
+// ModelName names a model id as Claude Code 2.1.351's /model does: the
+// catalog's name ("Sonnet 4.6"), with " (1M context)" when the [1m] tag
+// asks for a window the model does not have by itself ("Sonnet 4.6 (1M
+// context)"; sonnet[1m] is plain "Sonnet 5.5"), else the id as it is
+// ("x-opus[1m]").
+func ModelName(id string) string {
+	cm, ok := LookupClaudeModel(id)
+	if !ok {
+		return id
+	}
+	if _, long := claudemodel.StripLong(id); long {
+		return cm.Name + " (1M context)"
+	}
+	return cm.Name
+}
+
+// OpusPlanName is how Claude Code 2.1.351 names the opusplan setting in
+// /model's messages ("Set model to Opus in plan mode, else Sonnet").
+const OpusPlanName = "Opus in plan mode, else Sonnet"
 
 // ModelNotice is the model attachment (bundle z7t): the model's name and
 // id, and its knowledge cutoff when known.

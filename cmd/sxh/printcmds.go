@@ -11,6 +11,8 @@ import (
 	"time"
 	"unicode/utf16"
 
+	"github.com/sxh-io/sxh/internal/ccprompt"
+	"github.com/sxh-io/sxh/internal/claudemodel"
 	"github.com/sxh-io/sxh/internal/tui/app"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/usageview"
@@ -585,22 +587,38 @@ func (r headlessRun) printModel(ctx context.Context, args string) (string, bool)
 	if l.Session != nil {
 		cur, provider = l.Session.Model, l.Session.Provider
 		// Claude Code: the display name, "(default)" when no model was
-		// chosen.
-		if m, ok := l.Find(l.Session.Provider, l.Session.Model); ok && m.Display != "" {
-			cur = m.Display
+		// chosen; opusplan by what it does.
+		switch {
+		case strings.EqualFold(l.Session.Configured, "opusplan"):
+			cur = ccprompt.OpusPlanName
+		default:
+			if m, ok := l.Find(l.Session.Provider, l.Session.Model); ok && m.Display != "" && m.Source != "alias" {
+				cur = m.Display
+			} else {
+				cur = ccprompt.ModelName(l.Session.Model)
+			}
 		}
 		if l.Session.Configured == "" {
 			cur += " (default)"
 		}
 	}
-	// The names /model takes: the aliases of the session's provider (in
-	// its order), else its models' ids, then "default".
+	// The names /model takes: Claude Code's aliases on a provider that
+	// serves them (its alias rows), else the aliases of the session's
+	// provider (in its order), else its models' ids; then "default".
 	var names []string
 	seen := map[string]bool{}
 	add := func(n string) {
 		if !seen[n] {
 			seen[n] = true
 			names = append(names, n)
+		}
+	}
+	for _, m := range l.Models {
+		if m.Provider == provider && m.Source == "alias" {
+			for _, a := range claudemodel.Aliases {
+				add(a)
+			}
+			break
 		}
 	}
 	for _, m := range l.Models {

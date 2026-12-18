@@ -247,8 +247,15 @@ func GuessCapabilities(providerType, id string) (effort, thinking bool, mode str
 	}
 	switch providerType {
 	case "anthropic":
+		if i := strings.Index(l, "claude"); i > 0 {
+			l = l[i:] // a cloud spelling: us.anthropic.claude-…
+		}
 		if !strings.HasPrefix(l, "claude") {
-			return false, false, ThinkingNone
+			// A model Claude Code does not know (a gateway's name, an
+			// ANTHROPIC_DEFAULT_OPUS_MODEL=x-opus pin): Claude Code
+			// 2.1.351 calls it as its newest models, with an effort and
+			// adaptive thinking (probe 2026-12-18).
+			return true, true, ThinkingAdaptive
 		}
 		// Models before the 3.7 generation have no reasoning at all.
 		for _, old := range []string{"claude-2", "claude-instant", "claude-3-opus", "claude-3-sonnet", "claude-3-haiku", "claude-3-5"} {

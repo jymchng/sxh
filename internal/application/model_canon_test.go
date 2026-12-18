@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/domain/session"
 )
 
 // A session (or main-thread agent) whose model is a Claude Code alias
@@ -33,6 +34,11 @@ func TestCanonicalModelResolvesAliases(t *testing.T) {
 		{"claude", "claude-sonnet-4-6", "claude-sonnet-4-6"}, // an id stays
 		{"gw", "opus", "gpt-6-terra"},
 		{"gw", "sonnet", "sonnet"}, // no alias there: the name as it is
+		{"claude", "best", "claude-opus-5-5"},
+		{"claude", "sonnet[1m]", "claude-sonnet-5-5"},            // 1M already: no tag
+		{"claude", "claude-opus-4-6[1m]", "claude-opus-4-6[1m]"}, // sent with the context-1m beta
+		{"claude", "opusplan", "claude-sonnet-5-5"},              // outside plan mode
+		{"gw", "best", "gpt-6-terra"},                            // its own opus
 		{"claude", "", ""},
 	} {
 		if got := s.canonicalModel(ctx, c.prov, c.model); got != c.want {
@@ -42,5 +48,39 @@ func TestCanonicalModelResolvesAliases(t *testing.T) {
 	t.Setenv("ANTHROPIC_DEFAULT_SONNET_MODEL", "my-sonnet")
 	if got := s.canonicalModel(ctx, "claude", "sonnet"); got != "my-sonnet" {
 		t.Errorf("ANTHROPIC_DEFAULT_SONNET_MODEL: %q", got)
+	}
+}
+
+// The provider sxh sets up from the environment defaults as Claude Code
+// 2.1.351 does: its "default" alias, opus[1m], which
+// ANTHROPIC_DEFAULT_OPUS_MODEL moves ("x-opus[1m]": sent as x-opus with
+// the context-1m beta). A configured provider keeps its own model.
+func TestDetectedProviderDefaultsAsClaudeCode(t *testing.T) {
+	for _, k := range []string{"ANTHROPIC_MODEL", "SXH_ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_MODEL", "SXH_ANTHROPIC_DEFAULT_MODEL", "SXH_ANTHROPIC_DEFAULT_OPUS_MODEL"} {
+		t.Setenv(k, "")
+	}
+	t.Setenv("ANTHROPIC_DEFAULT_OPUS_MODEL", "")
+	cfg := config.Default()
+	cfg.Providers.Default = "anthropic"
+	cfg.Providers.Detected = true
+	cfg.Providers.Registry = map[string]config.ProviderConfig{
+		"anthropic": {Type: "anthropic", Model: config.DefaultAnthropicModel, BaseURL: "http://127.0.0.1:1", APIKeyEnv: "SXH_TEST_NO_KEY"},
+	}
+	reg, err := buildProviders(&cfg, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &Services{cfg: &cfg, provReg: reg}
+	sess := &session.Session{ID: "s", Config: map[string]string{}}
+	if p, m := s.ModelSelection(sess); p != "anthropic" || m != "claude-opus-5-5" {
+		t.Fatalf("default: %s %s", p, m)
+	}
+	t.Setenv("ANTHROPIC_DEFAULT_OPUS_MODEL", "x-opus")
+	if _, m := s.ModelSelection(sess); m != "x-opus[1m]" {
+		t.Fatalf("pinned default: %s", m)
+	}
+	cfg.Providers.Detected = false
+	if _, m := s.ModelSelection(sess); m != "claude-opus-5-5" {
+		t.Fatalf("configured provider: %s", m)
 	}
 }

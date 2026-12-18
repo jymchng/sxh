@@ -325,7 +325,7 @@ func modelUsageSince(after, base *client.SessionUsage, facts map[string]modelFac
 		}
 		mu := ccModelUsage{InputTokens: d.Input, OutputTokens: d.Output, CacheReadInputTokens: d.CacheRead,
 			CacheCreationInputTokens: d.CacheWrite, CacheCreation5m: d.CacheWrite, ContextWindow: f.window,
-			MaxOutputTokens: f.maxOutput, CanonicalModel: m.Model, Provider: provider,
+			MaxOutputTokens: f.maxOutput, CanonicalModel: canonicalUsageModel(m.Model), Provider: provider,
 			WebSearchRequests: d.WebSearchRequests}
 		// Claude Code's costBasis: "list" for list prices, "unknown"
 		// for a model without a price.
@@ -455,4 +455,14 @@ func ccAPIErrorCategory(kind string, status int, text string) string {
 		return "invalid_request"
 	}
 	return "unknown"
+}
+
+// canonicalUsageModel is Claude Code's canonicalModel of a modelUsage
+// row: the model without the 1M tag ("claude-opus-4-6[1m]" is keyed as
+// written, canonical "claude-opus-4-6").
+func canonicalUsageModel(model string) string {
+	if n := len(model) - len("[1m]"); n > 0 && strings.EqualFold(model[n:], "[1m]") {
+		return model[:n]
+	}
+	return model
 }
