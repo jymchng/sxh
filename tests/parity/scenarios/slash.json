@@ -21,6 +21,33 @@
       "prompt": "/model"
     },
     {
+      "name": "model-opusplan",
+      "prompt": "/model",
+      "args": [
+        "--model",
+        "opusplan"
+      ]
+    },
+    {
+      "name": "model-1m",
+      "prompt": "/model",
+      "args": [
+        "--model",
+        "claude-sonnet-4-6[1m]"
+      ]
+    },
+    {
+      "name": "model-pinned",
+      "prompt": "/model",
+      "env": {
+        "ANTHROPIC_DEFAULT_OPUS_MODEL": "x-opus"
+      }
+    },
+    {
+      "name": "model-set",
+      "prompt": "/model best"
+    },
+    {
       "name": "cost",
       "prompt": "/cost"
     },
