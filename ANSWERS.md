@@ -3,6 +3,16 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-19 03:55 CET — Command Code session_id_required and OpenCode's session ID, by configuration only
+
+**Owner:** Study how sxh can support Command Code's `session_id_required` and OpenCode's session ID with configuration only, no code changes. Can it be just a `~/.sxh/settings.json` change?
+
+- **What Command Code wants (enforced from 2026-12-23 00:00 UTC):** a `CommandCode-Session-Id` header with one value per conversation (printable ASCII, up to 256 characters). Fallback headers are accepted, including OpenCode's `x-session-id` and Claude Code's `X-Claude-Code-Session-Id`. The docs say some body fields are read too, but name none.
+- **settings.json alone: yes, but only with one fixed value.** Tested on 0.1.106: a provider in `~/.sxh/settings.json` with `"headers": {"CommandCode-Session-Id": "<value>", "X-Session-Id": "<value>"}` sends both headers and avoids the 400. Every conversation then shares that value, so Command Code cannot tell conversations apart. settings.json has no variable expansion, and `customHeadersHelper` runs once per daemon and is cached by its command text, so neither can give a per-conversation value.
+- **settings.json + `"promptCacheKey": true`:** sends `prompt_cache_key` = the sxh session ID (`ses_…`), one per conversation and kept on `--continue`. Command Code does not document reading this field (only hinted by its DeepSeek Harness note); untested against the real API.
+- **Per conversation, with no code change:** settings.json `"headerEnv": {"CommandCode-Session-Id": "SXH_CONVERSATION_ID", "X-Session-Id": "SXH_CONVERSATION_ID"}`, plus a value for each session through `sxh --settings '{"env":{"SXH_CONVERSATION_ID":"<uuid>"}}'` (a shell wrapper or alias). Tested: each session sends its own value. On 0.1.106 the same `--settings` must be given again on `--resume`/`--continue`; otherwise the header is dropped. On 0.1.27 the stored value was kept. `sxh --resume <uuid>` after `--session-id <uuid>` failed with "session not found".
+- **Recommendation:** an exact match (one header per conversation, set automatically) needs a small code change: send the sxh session ID as a header, as Claude Code sends `X-Claude-Code-Session-Id`. Until then, use the settings.json `headers` plus `promptCacheKey` setup above.
+
 ## 2026-12-18 — v0.1.105 released: the SDK control protocol for -p
 
 **Answer (status, no question):** v0.1.105 is released (ci 50314809637, first attempt; 10 assets). `sxh -p` with stream-json in and out now answers Claude Code 2.1.351's SDK control requests and sends can_use_tool, hook_callback and mcp_message, as you decided; the init lists the 5 capabilities whose behaviour matches Claude Code's. Not built yet (next round): send-now and requeue on interrupt, idle and wakeup lifecycle events, unanswered questions, SDK MCP list changes, rewind replacing a restart, the merged message after an interrupt. Running: the hub follow-up.
