@@ -3,6 +3,13 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-19 06:05 CET — onlybash's session id headers; fix the gap and release
+
+**Owner:** Ask the onlybash session to fix the gap and cut a release.
+
+- onlybash reported PR jymchng/onlybash#112 (into dev, open, mergeable): X-OnlyBash-Session-Id, X-Session-Id and X-Claude-Code-Session-Id (not to api.anthropic.com), the main conversation's id for subagents and teammates, all three adapters. Gap: a teammate messaged directly from the agents hub sends its own id.
+- Relayed: fix that path (the main conversation's id, with a test), then merge and release under onlybash's release rules, and reply with the version, release link and run results.
+
 ## 2026-12-19 05:50 CET — Asking onlybash to send the session id too
 
 **Owner:** Send a message to the "onlybash Main" session asking it to implement the same for onlybash. (Then gave its socket address.)
