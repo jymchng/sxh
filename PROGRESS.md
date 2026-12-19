@@ -4,6 +4,15 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-19 05:35 CET — v0.1.107 tagged (ci 50443033562)
+
+- ci on main failed twice before passing, both on flakes unrelated to the session id change, each fixed at its cause:
+  - TestHubDaemonStopReadsStoppedLikeClaudeCode (ci 50436733739, ~1 in 15 locally under load): a stop could lose a worker's turn-end report; the turn stayed RUNNING and the next daemon resumed it as a crash. Close now interrupts leftover turns after the actors drain, except on a planned restart (c2b42cf8c, TestStopInterruptsLeftoverTurns).
+  - TestContextCachedEqualsFresh (ci 50441160782, coverage job): a late watcher invalidation between two reads; one of up to three reads must hit (fbbf7d19a).
+  - Earlier: TestOverviewIntentAndPrompt race (7e6e05b1b).
+- Tag v0.1.107 on fbbf7d19a; release workflow 50444005516.
+- Knowledge: Claude Code 2.1.353 does not expand variables in ANTHROPIC_CUSTOM_HEADERS; its header helper gets no session id (42c9a995f).
+
 ## 2026-12-19 04:40 CET — Session id headers merged (v0.1.107)
 
 - Landed: worktree-agent-sessid (8a6c917fb, c299c72e8, cd2821fd0), implemented by the integration owner itself at the owner's request: X-Claude-Code-Session-Id (not to api.anthropic.com), X-SXH-Session-Id and X-Session-Id on every model request (OWN-078, NET-31). Claude Code 2.1.353 captured live (docs/cc-parity/captures/cc-2.1.353/session-id).

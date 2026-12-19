@@ -3,6 +3,14 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-19 05:35 CET — What v0.1.107 releases; variable expansion in Claude Code's custom headers
+
+**Owner:** "So can you summarize what are we releasing." / "Does claude code allows for environment variables expansions for custom headers?"
+
+- **Release:** every model request carries the conversation's session id: `X-Claude-Code-Session-Id` (every endpoint except api.anthropic.com), `X-SXH-Session-Id` and `X-Session-Id` (every endpoint); the main conversation's id for subagents and teammates; the same across `--resume`/`--continue`; a custom header of the same name wins. Command Code's `session_id_required` needs no setting. Also three fixes found by ci: a daemon stop could leave a turn RUNNING (resumed as a crash; now interrupted, the hub reads `stopped`), and two test races (TestOverviewIntentAndPrompt, TestContextCachedEqualsFresh).
+- **Expansion (live probe, 2.1.353):** no. `ANTHROPIC_CUSTOM_HEADERS` is sent as written (`${FOO}`, `$FOO`, `${NOPE:-dflt}` literal) from the process environment and from settings.json `env`. `customHeadersHelper` runs in a shell, so the shell expands variables, but it gets no `CLAUDE_CODE_SESSION_ID`. Only MCP server configs expand `${VAR}` / `${VAR:-default}`. sxh behaves the same. Recorded in docs/cc-parity/knowledge/16-env-vars.md.
+- **Open question:** should `X-Claude-Code-Session-Id` also go to api.anthropic.com (currently not, per the 2026-12-10 decision)?
+
 ## 2026-12-19 04:40 CET — Session id headers (v0.1.107)
 
 **Owner:** Implement the code change, following AGENTS.md: send X-Claude-Code-Session-Id and X-SXH-Session-Id; find out what Claude Code sends for the session id. "You implement yourself." "Send X-Session-Id also." "Continue to send x-claude-code-session-id."
