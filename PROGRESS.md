@@ -4,6 +4,19 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-19 08:20 CET — WebSearch any search engine merged (v0.1.108)
+
+- Landed: study/searxng-web-search, PR #14 (merge 9f41967ca), done by the integration owner at the owner's request (OWN-081..088):
+  - WebSearch backends `http` (any JSON API from settings: URL/body templates, `${NAME}` headers, result paths, site filter), `command` (a helper program, daemon settings only) and `mcp` (a tool of the session's MCP server). `brave`, `tavily` and `searxng` are now presets of `http`, with unchanged requests and errors. A deliberate difference from Claude Code (OWN-088, docs/differences-from-cc.md).
+  - Claude Code's refill budget: about 100 searches an hour come back in an interactive session (`SXH_WEB_SEARCH_REFILLS_PER_HOUR`, `web.search.refills_per_hour`).
+  - `US-only.` is left out unless Anthropic's search runs.
+  - The web-search keys are now in the subprocess scrub.
+  - Requirements TOOL-123..127.
+- Study: docs/cc-parity/web-search-searxng.md (the owner's SearXNG instance, Claude Code 2.1.353 WebSearch); knowledge in docs/cc-parity/knowledge/03-tools.md.
+- Owner setup: ~/.sxh/settings.json searches the owner's SearXNG (Bearer token from `env`); live `sxh -p` searches pass through the preset and through a hand-written `http` description.
+- Tests: gofmt, vet, build clean; internal/web, internal/config, internal/envx whole; application and extensions/module web/MCP tests, including the new TestWebSearchMCPBackend (real daemon and mcptest server).
+- In flight: nothing of this owner; other worktrees untouched.
+
 ## 2026-12-19 05:35 CET — v0.1.107 tagged (ci 50443033562)
 
 - ci on main failed twice before passing, both on flakes unrelated to the session id change, each fixed at its cause:

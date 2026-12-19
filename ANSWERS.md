@@ -3,6 +3,46 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-19 08:20 CET — Any search engine implemented and released (v0.1.108)
+
+**Owner:** Implement the "any search engine" design, then PR -> dev ->
+main -> release, and update PROGRESS.md (OWN-087). Note it in the
+disparity file as a difference from Claude Code where sxh is more
+flexible (OWN-088).
+
+**Answer:** Done in PR #14, merged into dev, released as v0.1.108.
+`daemon.web.search.backend` now also takes:
+
+- `http`: any JSON search API described in settings. It has a URL (or
+  POST body) template with `{query}`, `{count}`, `{url}`, `{api_key}`,
+  and headers whose `${NAME}` values come from the environment or the
+  settings `env` block, so no key is written in the file. Dotted paths
+  give the hits and each hit's title, URL and snippet. `siteFilter`
+  handles `allowed_domains`, and the hits are always filtered by
+  domain. `brave`, `tavily` and `searxng` are now presets of it, and an
+  `http` block overrides preset fields.
+- `command`: a helper program that gets the query as JSON on stdin and
+  prints `{"results":[...]}`. It has a timeout and an output cap, and
+  only user or managed settings can set it.
+- `mcp`: a tool of one of the session's MCP servers runs behind
+  WebSearch.
+
+All three are checked when the daemon starts, and their errors say
+what failed (for example HTTP status and body, a missing `${NAME}`, or
+exit status and stderr). WebSearch keeps Claude Code's name, input,
+result text, budget and permission rules. The gaps are fixed too:
+
+- The budget refills about 100 searches an hour in interactive
+  sessions, as Claude Code does. `SXH_WEB_SEARCH_REFILLS_PER_HOUR` and
+  `web.search.refills_per_hour` override the rate.
+- "US-only." is left out for other engines.
+- The web-search keys are covered by `SXH_SUBPROCESS_ENV_SCRUB`.
+
+The difference is recorded in `docs/differences-from-cc.md`. Reference:
+`docs/daemon-settings.md#web`. A live check through a hand-written
+`http` description of your SearXNG (token from `${SEARX_TOKEN}`) found
+the asyncio docs page.
+
 ## 2026-12-19 08:10 CET — SearXNG Bearer token in settings.json
 
 **Owner:** SearXNG now uses Bearer token authentication; adjust the
