@@ -129,7 +129,7 @@ func (m *WebModule) interactive(sessionID string) bool {
 			return false
 		}
 		if sess.ParentSessionID == "" {
-			return sess.Metadata["interactive"] == "true"
+			return sess.Metadata[MetaInteractive] == "true"
 		}
 		id = sess.ParentSessionID
 	}

@@ -224,15 +224,12 @@ func (b *Budget) limit() int {
 	return DefaultSearchBudget
 }
 
-// refresh gives back the searches refilled since the last look.
-func (b *Budget) refresh(session string) *budgetState {
+// refresh gives back the searches refilled since the last look; rate
+// is the session's refill rate now.
+func (b *Budget) refresh(session string, rate int) *budgetState {
 	now := time.Now()
 	if b.Now != nil {
 		now = b.Now()
-	}
-	rate := 0
-	if b.Refills != nil {
-		rate = max(0, b.Refills(session))
 	}
 	st := b.state[session]
 	if st == nil {
@@ -266,12 +263,16 @@ func (b *Budget) refresh(session string) *budgetState {
 // limit and the refill rate for the refusal text.
 func (b *Budget) TryConsume(session string) (ok bool, limit, refillsPerHour int) {
 	limit = b.limit()
+	rate := 0
+	if b.Refills != nil {
+		rate = max(0, b.Refills(session)) // outside the lock: it may read the session
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.state == nil {
 		b.state = map[string]*budgetState{}
 	}
-	st := b.refresh(session)
+	st := b.refresh(session, rate)
 	if st.used >= limit {
 		return false, limit, st.rate
 	}
