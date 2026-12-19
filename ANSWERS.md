@@ -3,6 +3,25 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-19 10:25 CET — Outstanding work for v0.1.108
+
+**Owner:** Is there any outstanding work for v0.1.108? Then: add the
+changelog and the OWN row and push (OWN-090).
+
+**Answer:** The release itself was done: `ci` passed on both pushes of
+main (f2929f9c1 tagged, 693efe2c3), v0.1.108 is published, OWN-087 and
+OWN-088 are done, and the worktree is removed. Two gaps of mine were
+open, and both are now fixed:
+
+- CHANGELOG.md had no v0.1.108 entry; it now has one.
+- The screenshot instruction had no REQUIREMENTS row; it is now OWN-089,
+  open, paused at the owner's "wait".
+
+On the owner's side, the installed sxh and the running daemon are still
+0.1.98. The SearXNG preset works there, but the new `http`, `command`
+and `mcp` backends and the budget refill need v0.1.108 and
+`sxh daemon restart`.
+
 ## 2026-12-19 10:25 CET — Was WebSearch tested with a real sxh run and screenshots?
 
 **Owner:** Did you test WebSearch with a real run of sxh and take
