@@ -3,6 +3,57 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-19 07:45 CET — SearXNG through settings.json; how Claude Code searches; any search engine
+
+**Owner:** Study how sxh can support the SearXNG instance at
+https://8888-agrizbdbepgw6qpjzqphgv4fz4.instabox.tech/ just via its
+settings.json, and how Claude Code supports web search (OWN-081). Then:
+study AGENTS.md (OWN-082); JSON output is now on in SearXNG; report what
+sxh must do to enable any search engine (OWN-083).
+
+**Answer:** sxh already has a SearXNG backend
+(`GET <url>/search?q=…&format=json`). At first the instance returned 403
+for `format=json`, because SearXNG serves only `html` by default. Once
+JSON was turned on, this in `~/.sxh/settings.json`, then
+`sxh daemon stop`, is all it takes:
+
+```json
+{ "daemon": { "web": { "search": {
+  "backend": "searxng",
+  "url": "https://8888-agrizbdbepgw6qpjzqphgv4fz4.instabox.tech" } } } }
+```
+
+Verified end to end: a `sxh -p` run on the gateway model searched through
+the instance and answered from it. The model loaded WebSearch through
+ToolSearch and the hits came back in Claude Code's format. Domain
+filters work. On an anthropic provider set `backend` explicitly, because
+`auto` keeps Anthropic's server search there.
+
+Claude Code 2.1.353 has no setting for a search engine of your own.
+WebSearch is a side request with Anthropic's `web_search_20250305` server
+tool. It is gated by the `allow_web_search` policy and the provider:
+first party on, the Claude apps gateway off, Bedrock and Mantle only with
+`CLAUDE_CODE_ENDPOINT_SERVES_WEB_SEARCH`. Its alternatives are host or
+cloud services. A custom engine reaches it only as an MCP tool, with
+`WebSearch` denied in settings, or behind an `ANTHROPIC_BASE_URL` gateway
+that implements the server tool.
+
+To support any search engine, sxh must turn its closed backend list into
+settings. An `http` backend (URL/body template with `{query}`, headers
+with `${ENV}` keys, dotted paths to results, title, URL and snippet, with
+brave, tavily and searxng as presets) covers every JSON API. A `command`
+backend (a helper program, JSON in and JSON out, user or managed settings
+only) covers everything else. Optionally an `mcp` backend maps WebSearch
+onto an MCP server's search tool, which is Claude Code's route. Also:
+validation, drop `US-only.` from the description for non-Anthropic
+backends, docs and tests.
+
+Gaps found: sxh's search budget does not refill, while Claude Code's
+interactive sessions refill 100 calls an hour. The description says
+`US-only.` for every backend. Details:
+`docs/cc-parity/web-search-searxng.md` (§5 for any engine), facts in
+`docs/cc-parity/knowledge/03-tools.md`, branch `study/searxng-web-search`.
+
 ## 2026-12-19 07:00 CET — onlybash released the session id headers
 
 **Answer (status, no question):** onlybash v0.8.110 (headers: X-OnlyBash-Session-Id, X-Session-Id, X-Claude-Code-Session-Id not to api.anthropic.com) and v0.8.111 (a hub turn to a subagent or teammate sends the main conversation's id; TestHubTurnToSubagentSendsMainID) are released, 7 assets each; main CI run 50451148635 succeeded (checked from here). The owner approved v0.8.111 in the onlybash session.
