@@ -4,20 +4,15 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
-## 2026-12-19 09:51 CET — Handoff note for future agents: WebSearch engines, v0.1.108 release in progress
+## 2026-12-19 09:51 CET — Handoff note for future agents: WebSearch engines, v0.1.108 released
 
 Read this before touching WebSearch, the daemon's stop path, or the v0.1.108 release.
 
-- **State when written:**
-  - v0.1.108 is NOT tagged yet.
-  - The first `ci` run on main (50459026221, release commit eacf81ef1) failed on two pre-existing flakes, both now fixed at their cause (below).
-  - `main` and `dev` are at f2929f9c1, and `ci` run 50467254722 is checking it.
-  - Next steps:
-    1. If that run passes, tag `v0.1.108` on f2929f9c1 (`git tag v0.1.108 f2929f9c1 && git push origin v0.1.108`).
-    2. Check that release.yml publishes the release.
-    3. Push this PROGRESS/ANSWERS to main after the tag.
-    4. Remove the worktree `.claude/worktrees/searxng-study` (branch `study/searxng-web-search`, fully merged into origin/dev).
-  - If that run fails, fix the cause on main and tag the same version on the fixed commit.
+- **Release state: v0.1.108 released.**
+  - The first `ci` run on main (50459026221, release commit eacf81ef1) failed on two pre-existing flakes, both fixed at their cause (below).
+  - `ci` 50467254722 on f2929f9c1 passed on its first attempt.
+  - Tag `v0.1.108` is on f2929f9c1. Release workflow 50468304979 succeeded and published 10 assets.
+  - The worktree `.claude/worktrees/searxng-study` (branch `study/searxng-web-search`, fully merged into origin/dev) has been removed; the remote branch stays as history.
 - **What the WebSearch work is** (OWN-081..088, PR #14):
   - Where the code is:
     - `internal/web/searchapi.go`: HTTPSearcher, the brave/tavily/searxng `Presets`, CommandSearcher, MCPSearcher, LinksIn.

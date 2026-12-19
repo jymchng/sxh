@@ -43,6 +43,17 @@ The difference is recorded in `docs/differences-from-cc.md`. Reference:
 `http` description of your SearXNG (token from `${SEARX_TOKEN}`) found
 the asyncio docs page.
 
+Release: the first `ci` run failed on two flaky tests that predate this
+work, and both are fixed at their cause:
+
+- When the daemon's job runner stopped, a queued job could start with a
+  context that was not cancelled.
+- SIGTERM cancelled running turns before the daemon marked itself as
+  shutting down, so the agents view did not show them as stopped.
+
+`ci` then passed on its first attempt, and v0.1.108 (tagged on
+f2929f9c1) is published with 10 assets.
+
 ## 2026-12-19 08:10 CET — SearXNG Bearer token in settings.json
 
 **Owner:** SearXNG now uses Bearer token authentication; adjust the
