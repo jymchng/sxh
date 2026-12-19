@@ -10,7 +10,7 @@ Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
   - TestHubDaemonStopReadsStoppedLikeClaudeCode (ci 50436733739, ~1 in 15 locally under load): a stop could lose a worker's turn-end report; the turn stayed RUNNING and the next daemon resumed it as a crash. Close now interrupts leftover turns after the actors drain, except on a planned restart (c2b42cf8c, TestStopInterruptsLeftoverTurns).
   - TestContextCachedEqualsFresh (ci 50441160782, coverage job): a late watcher invalidation between two reads; one of up to three reads must hit (fbbf7d19a).
   - Earlier: TestOverviewIntentAndPrompt race (7e6e05b1b).
-- Tag v0.1.107 on fbbf7d19a; release workflow 50444005516.
+- Tag v0.1.107 on fbbf7d19a; release workflow 50444005516 succeeded: v0.1.107 published (10 assets).
 - Knowledge: Claude Code 2.1.353 does not expand variables in ANTHROPIC_CUSTOM_HEADERS; its header helper gets no session id (42c9a995f).
 
 ## 2026-12-19 04:40 CET — Session id headers merged (v0.1.107)
