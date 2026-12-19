@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"testing"
 	"time"
@@ -77,5 +78,36 @@ func TestStopInterruptsLeftoverTurns(t *testing.T) {
 		if q.Status == turn.Interrupted {
 			t.Errorf("handover=%v: the queued turn was interrupted (%q)", handover, q.Error)
 		}
+	}
+}
+
+// HUB-03: the end of the daemon's context (its signal context: SIGTERM)
+// does not cancel the running executions; Close does, after it marks
+// the shutdown, so their turns read INTERRUPTED by the daemon's
+// shutdown, not CANCELLED (ci 50459026221: the signal cancelled them
+// before Close ran).
+func TestSignalLeavesExecutionsToClose(t *testing.T) {
+	dir := t.TempDir()
+	cfg := config.Default()
+	cfg.DataDir = dir
+	cfg.Database.Path = filepath.Join(dir, "wb.db")
+	cfg.Socket.Path = filepath.Join(dir, "wb.sock")
+	cfg.HTTP.Enabled = false
+	cfg.Artifacts.Dir = filepath.Join(dir, "art")
+	cfg.Log.Level = "error"
+	sig, cancel := context.WithCancelCause(context.Background())
+	s, err := New(sig, &cfg, observability.NewNopLogger())
+	if err != nil {
+		t.Fatal(err)
+	}
+	cancel(errors.New("terminated signal received"))
+	if err := s.execCtx.Err(); err != nil {
+		t.Fatalf("the signal cancelled the executions before Close: %v", context.Cause(s.execCtx))
+	}
+	if err := s.Close(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if s.execCtx.Err() == nil || !s.ShuttingDown() {
+		t.Fatal("Close did not cancel the executions")
 	}
 }

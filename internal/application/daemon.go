@@ -202,7 +202,14 @@ func Open(ctx context.Context, cfg *config.Config, logger *slog.Logger, opts Opt
 	}
 	workerMgr := workers.NewManager(db, repos, workerCfg, logger, metrics)
 
-	execCtx, execCancel := context.WithCancelCause(ctx)
+	// Executions end when Close cancels them, after Shutdown, with the
+	// cause it chooses (a stop interrupts, a planned restart hands the
+	// turn over): not when the caller's context ends. The daemon's
+	// context is its signal context, and SIGTERM ended the running turns
+	// before Close marked the shutdown, so they read CANCELLED instead
+	// of `daemon shutdown` (HUB-03; TestHubDaemonStopReadsStoppedLikeClaudeCode,
+	// ci 50459026221).
+	execCtx, execCancel := context.WithCancelCause(context.WithoutCancel(ctx))
 	s := &Services{
 		cfg:            cfg,
 		log:            logger,
