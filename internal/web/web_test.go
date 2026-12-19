@@ -318,7 +318,13 @@ func TestSearchTool(t *testing.T) {
 	if strings.Contains(res.Output, "other.org") || !strings.Contains(res.Output, "1 result left out by allowed_domains or blocked_domains.") {
 		t.Fatalf("filter: %q", res.Output)
 	}
-	if tool.Definition().Description != ccdefs.Description("WebSearch") {
+	// Claude Code's description, without Anthropic's "US-only." for a
+	// backend other than Anthropic's server search (OWN-087).
+	if tool.Definition().Description != strings.Replace(ccdefs.Description("WebSearch"), " US-only.", "", 1) {
+		t.Fatal("description is not Claude Code's minus US-only")
+	}
+	anthropicTool := &SearchTool{Searcher: &ProviderSearcher{Backend: "anthropic", S: fakeSearcher{resp}}}
+	if anthropicTool.Definition().Description != ccdefs.Description("WebSearch") {
 		t.Fatal("description is not Claude Code's")
 	}
 }

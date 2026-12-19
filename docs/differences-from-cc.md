@@ -347,6 +347,23 @@ mirror).
 - **Glob and Grep are off by default on every provider** (owner
   decision, 2026-12-08), as in Claude Code 2.1.337 (its embedded search
   replaces them); `--tools` or `--allowedTools` naming them turns them on.
+- **WebSearch backends: any search engine** (owner decision,
+  2026-12-19: "a disparity from Claude Code due to sxh being more
+  flexible than Claude Code"; OWN-087). Claude Code searches only
+  through Anthropic's `web_search_20250305` server tool (or a search its
+  host supplies) and has no setting for a search engine of your own; its
+  route for one is an MCP tool with `WebSearch` denied. sxh's
+  `daemon.web.search.backend` also takes `provider` (an
+  OpenAI-compatible endpoint's `web_search_options`), `http` (any JSON
+  search API described in settings: URL or body template, `${ENV}`
+  headers, result paths), `command` (a helper program, JSON in and out),
+  `mcp` (an MCP server's search tool behind `WebSearch`), and the
+  presets `brave`, `tavily` and `searxng`. On an anthropic provider
+  `auto` keeps Claude Code's way. The tool keeps Claude Code's name,
+  input, result text, permission rules and budget whichever backend
+  runs; its description leaves out Anthropic's `US-only.` for the other
+  backends ([daemon-settings.md](daemon-settings.md#web),
+  [cc-parity/web-search-searxng.md](cc-parity/web-search-searxng.md)).
 - **The task list's in-progress mark is amber** (owner decision,
   2026-12-08: a deliberate deviation). Claude Code draws the `◼` of the
   task in progress in its orange; sxh uses its accent colour (plan A1),

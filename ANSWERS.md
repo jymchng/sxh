@@ -3,6 +3,104 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-19 08:10 CET — SearXNG Bearer token in settings.json
+
+**Owner:** SearXNG now uses Bearer token authentication; adjust the
+settings.json (OWN-086).
+
+**Answer:** Done. sxh's `searxng` backend already sends
+`Authorization: Bearer` from `SXH_SEARXNG_API_KEY`. `~/.sxh/settings.json`
+now has `"env": {"SXH_SEARXNG_API_KEY": "<token>"}`, and
+`daemon.web.search.url` is the plain instance URL (the old password is
+removed). The file stays `chmod 600`. The two pastes of the token in the
+chat were cut short (63 and 61 characters, both 401); the 32+32 split
+gave the full 64-character token (200, 20 results). After
+`sxh daemon restart` a live search through the instance answered from its
+hits. Caution: the token is visible to commands the model runs
+(`printenv`), and `SXH_SUBPROCESS_ENV_SCRUB` does not strip it. The fix
+is to add the web-search key to the scrub list (not done). A new token
+needs no daemon restart; edit the `env` value only.
+
+## 2026-12-19 07:55 CET — Claude Code parity of the search backends; SearXNG password; web search turned on
+
+**Owner:** Are these patterns supported by Claude Code too? I want 100%
+Claude Code parity (OWN-084). SearXNG now has a password: how must
+settings.json change, and make the change to `~/.sxh/settings.json` to
+turn web search on now (OWN-085).
+
+**Answer:** Not supported by Claude Code. None of sxh's search backends
+exist there, neither the shipped `provider`/`brave`/`tavily`/`searxng`
+nor the proposed `http`/`command`/`mcp`. Claude Code's WebSearch only
+runs Anthropic's `web_search_20250305` server tool or a search its host
+supplies. A custom engine is an ordinary MCP tool, with `WebSearch`
+denied (2.1.353 managed policy can also turn it off:
+`disabledBuiltinTools`, `builtinToolPolicy`). Strict parity for SearXNG
+means a SearXNG MCP server in `mcpServers` plus
+`"permissions": {"deny": ["WebSearch"]}`, and no sxh search backend. The
+backends are listed as a deliberate difference. Keeping or removing them
+is the owner's call.
+
+Password: the backend has no username/password setting, but credentials
+in the URL work (Go sends Basic auth from `user:password@`). Done in
+`~/.sxh/settings.json`: `daemon.web.search` = `backend: searxng`,
+`url: https://searxng:<password>@8888-agrizbdbepgw6qpjzqphgv4fz4.instabox.tech`.
+The file is now `chmod 600`; the backup (no password) is
+`~/.sxh/backups/settings.json.before-searxng-20261219`. The daemon was
+restarted (its 28 sessions were idle; its environment and sockets were
+kept). A live `sxh -p` on `local/gpt-6-luna` searched the instance and
+answered from it. Without credentials the instance answers 401.
+
+## 2026-12-19 07:45 CET — SearXNG through settings.json; how Claude Code searches; any search engine
+
+**Owner:** Study how sxh can support the SearXNG instance at
+https://8888-agrizbdbepgw6qpjzqphgv4fz4.instabox.tech/ just via its
+settings.json, and how Claude Code supports web search (OWN-081). Then:
+study AGENTS.md (OWN-082); JSON output is now on in SearXNG; report what
+sxh must do to enable any search engine (OWN-083).
+
+**Answer:** sxh already has a SearXNG backend
+(`GET <url>/search?q=…&format=json`). At first the instance returned 403
+for `format=json`, because SearXNG serves only `html` by default. Once
+JSON was turned on, this in `~/.sxh/settings.json`, then
+`sxh daemon stop`, is all it takes:
+
+```json
+{ "daemon": { "web": { "search": {
+  "backend": "searxng",
+  "url": "https://8888-agrizbdbepgw6qpjzqphgv4fz4.instabox.tech" } } } }
+```
+
+Verified end to end: a `sxh -p` run on the gateway model searched through
+the instance and answered from it. The model loaded WebSearch through
+ToolSearch and the hits came back in Claude Code's format. Domain
+filters work. On an anthropic provider set `backend` explicitly, because
+`auto` keeps Anthropic's server search there.
+
+Claude Code 2.1.353 has no setting for a search engine of your own.
+WebSearch is a side request with Anthropic's `web_search_20250305` server
+tool. It is gated by the `allow_web_search` policy and the provider:
+first party on, the Claude apps gateway off, Bedrock and Mantle only with
+`CLAUDE_CODE_ENDPOINT_SERVES_WEB_SEARCH`. Its alternatives are host or
+cloud services. A custom engine reaches it only as an MCP tool, with
+`WebSearch` denied in settings, or behind an `ANTHROPIC_BASE_URL` gateway
+that implements the server tool.
+
+To support any search engine, sxh must turn its closed backend list into
+settings. An `http` backend (URL/body template with `{query}`, headers
+with `${ENV}` keys, dotted paths to results, title, URL and snippet, with
+brave, tavily and searxng as presets) covers every JSON API. A `command`
+backend (a helper program, JSON in and JSON out, user or managed settings
+only) covers everything else. Optionally an `mcp` backend maps WebSearch
+onto an MCP server's search tool, which is Claude Code's route. Also:
+validation, drop `US-only.` from the description for non-Anthropic
+backends, docs and tests.
+
+Gaps found: sxh's search budget does not refill, while Claude Code's
+interactive sessions refill 100 calls an hour. The description says
+`US-only.` for every backend. Details:
+`docs/cc-parity/web-search-searxng.md` (§5 for any engine), facts in
+`docs/cc-parity/knowledge/03-tools.md`, branch `study/searxng-web-search`.
+
 ## 2026-12-19 07:00 CET — onlybash released the session id headers
 
 **Answer (status, no question):** onlybash v0.8.110 (headers: X-OnlyBash-Session-Id, X-Session-Id, X-Claude-Code-Session-Id not to api.anthropic.com) and v0.8.111 (a hub turn to a subagent or teammate sends the main conversation's id; TestHubTurnToSubagentSendsMainID) are released, 7 assets each; main CI run 50451148635 succeeded (checked from here). The owner approved v0.8.111 in the onlybash session.
