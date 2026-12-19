@@ -19,6 +19,7 @@ the status in the same commit as the work that changes it.
 
 | ID | Date | Instruction | Status | Where |
 |---|---|---|---|---|
+| OWN-086 | 2026-12-19 | SearXNG now takes a Bearer token instead of the password: "Adjust the settings.json". | done (`env.SXH_SEARXNG_API_KEY` plus a plain `daemon.web.search.url`; file 600; daemon restarted; live search verified; finding: the token reaches the model's shell commands) | owner's `~/.sxh/settings.json`; `docs/cc-parity/web-search-searxng.md` §2d |
 | OWN-085 | 2026-12-19 | SearXNG now needs a password (user `searxng`): "how must settings.json change? also, make the change to ~/.sxh/settings.json to enable web search for sxh now". | done (credentials in `daemon.web.search.url`; file 600; backup `~/.sxh/backups/settings.json.before-searxng-20261219`; daemon restarted; live search verified) | owner's `~/.sxh/settings.json`; `docs/cc-parity/web-search-searxng.md` §2c |
 | OWN-084 | 2026-12-19 | "Are these patterns supported by claude code too? I want 100% claude code parity." | answered (no: every sxh search backend is sxh-only; keep as a deviation or remove for strict parity awaits the owner) | `docs/cc-parity/web-search-searxng.md` §6 |
 | OWN-083 | 2026-12-19 | "Report to me what must sxh do to enable any arbitrary search engine." | done (report; implementation awaits an owner decision) | `docs/cc-parity/web-search-searxng.md` §5, ANSWERS.md 2026-12-19 07:45 |

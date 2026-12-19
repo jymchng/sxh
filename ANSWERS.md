@@ -3,6 +3,24 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-19 08:10 CET — SearXNG Bearer token in settings.json
+
+**Owner:** SearXNG now uses Bearer token authentication; adjust the
+settings.json (OWN-086).
+
+**Answer:** Done. sxh's `searxng` backend already sends
+`Authorization: Bearer` from `SXH_SEARXNG_API_KEY`. `~/.sxh/settings.json`
+now has `"env": {"SXH_SEARXNG_API_KEY": "<token>"}`, and
+`daemon.web.search.url` is the plain instance URL (the old password is
+removed). The file stays `chmod 600`. The two pastes of the token in the
+chat were cut short (63 and 61 characters, both 401); the 32+32 split
+gave the full 64-character token (200, 20 results). After
+`sxh daemon restart` a live search through the instance answered from its
+hits. Caution: the token is visible to commands the model runs
+(`printenv`), and `SXH_SUBPROCESS_ENV_SCRUB` does not strip it. The fix
+is to add the web-search key to the scrub list (not done). A new token
+needs no daemon restart; edit the `env` value only.
+
 ## 2026-12-19 07:55 CET — Claude Code parity of the search backends; SearXNG password; web search turned on
 
 **Owner:** Are these patterns supported by Claude Code too? I want 100%

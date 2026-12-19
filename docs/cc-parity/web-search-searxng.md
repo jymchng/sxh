@@ -128,7 +128,7 @@ Claude Code) and neither `BRAVE_API_KEY` nor `TAVILY_API_KEY` is set
   SearXNG backend it is untrue. A wording fix to consider: drop it
   when the backend is not `anthropic`.
 
-### 2c. With HTTP Basic auth (07:30 CET)
+### 2c. With HTTP Basic auth (07:30 CET; superseded by 2d)
 
 The operator then put the instance behind HTTP Basic auth (user
 `searxng`, password given to the owner; not recorded here). Without
@@ -159,6 +159,52 @@ restart`, a `sxh -p` run on `local/gpt-6-luna` searched through it with
 cleaner form (a `usernameEnv`/`passwordEnv` pair, or reading the
 password from the environment, so no secret is written in the file) is a
 small backend change, not done.
+
+### 2d. With a Bearer token (07:40 CET; replaces 2c)
+
+The operator replaced Basic auth with a Bearer token (64 hex characters;
+not recorded here). No credentials, the old Basic auth and a wrong token
+each answer 401 with `WWW-Authenticate: Bearer realm="SearXNG"`; the
+right token answers 200 with 20 results. (Two pastes of the token were
+cut short in the chat, 63 and 61 characters, and got 401; splitting it
+into two halves of 32 got it through.)
+
+sxh supports this as it stands. The `searxng` backend sends
+`Authorization: Bearer <value>` of the variable named by
+`web.search.apiKeyEnv`, `SXH_SEARXNG_API_KEY` by default, read from the
+session's environment. The owner's `~/.sxh/settings.json` (OWN-086):
+
+```json
+{
+  "env": { "SXH_SEARXNG_API_KEY": "<token>" },
+  "daemon": { "web": { "search": {
+    "backend": "searxng",
+    "url": "https://8888-agrizbdbepgw6qpjzqphgv4fz4.instabox.tech" } } }
+}
+```
+
+The `env` block is re-read by each new session, so a new token needs no
+daemon restart. The `url` sits in the `daemon` block, read at daemon
+start. Verified: a scratch daemon against a local fake SearXNG got
+`Authorization: Bearer <token>` from the settings `env` block. After
+`sxh daemon restart`, the owner's daemon searched the real instance in a
+`sxh -p --allowedTools WebSearch` run and answered from the hits.
+Without the allow rule, `-p` cannot ask and the model reported that
+permission was not granted; the interactive TUI asks as usual.
+
+**The token is visible to the model's shell commands.** The settings
+`env` block is also the environment of the session's commands, so a
+`printenv SXH_SEARXNG_API_KEY` run by the Bash tool printed it (measured
+in a scratch home). A token set in the daemon's own environment instead
+reaches Bash too (measured). `SXH_SUBPROCESS_ENV_SCRUB` (Claude Code's
+`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`) would not help, because it strips
+only the providers' key variables (`envx.AddScrubbed(pc.APIKeyEnv)` in
+`internal/application/daemon.go` `buildProviders`), not the web-search
+key. Fix to consider: scrub the web-search key variable as well (it is
+already a `KeyRoleWebSearch` name in `internal/config/keyenv.go`), or
+keep it out of the session `env` layer for commands. The Basic-auth URL
+of §2c did not have this problem, since `daemon.web.search.url` is not
+passed to commands.
 
 ### 2b. Before JSON was turned on
 
