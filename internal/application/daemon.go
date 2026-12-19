@@ -15,6 +15,7 @@ import (
 	"github.com/sxh-io/sxh/internal/actor/lifecycle"
 	"github.com/sxh-io/sxh/internal/actor/mailbox"
 	actorruntime "github.com/sxh-io/sxh/internal/actor/runtime"
+	"github.com/sxh-io/sxh/internal/agents"
 	"github.com/sxh-io/sxh/internal/artifacts"
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/domain/attachment"
@@ -498,6 +499,13 @@ func (s *Services) Close(ctx context.Context) error {
 	s.workers.Stop(ctx)
 	// Stop the actor engine (session actors drain their mailboxes).
 	record(s.engine.Shutdown(ctx))
+	// A stop (not a planned restart) interrupts the turns that ran: each
+	// worker reports it through its session actor, and a report that
+	// did not land before the actors stopped would leave the turn
+	// RUNNING, which the next daemon takes for a crash and resumes.
+	if !s.handover.Load() {
+		record(s.interruptLeftoverTurns(ctx))
+	}
 	// Give the dispatcher a moment to flush pending outbox rows.
 	if s.dispatch.Running() {
 		deadline := time.Now().Add(2 * time.Second)
@@ -529,6 +537,35 @@ func (s *Services) Close(ctx context.Context) error {
 	s.bus.Close()
 	record(s.db.Close())
 	return firstErr
+}
+
+// interruptLeftoverTurns marks the agent turns still RUNNING or
+// WAITING_FOR_APPROVAL when a stop has drained the session actors as
+// INTERRUPTED by the daemon's shutdown, as reportTurnEnd would have:
+// the agents view then reads them `stopped`, as Claude Code's
+// `claude daemon stop` ends its background sessions (HUB-03). The next
+// daemon frees their sessions (recoverSessions).
+func (s *Services) interruptLeftoverTurns(ctx context.Context) error {
+	active, err := s.repos.Turns.ActiveTx(ctx, s.db.SQL())
+	if err != nil {
+		return fmt.Errorf("stop: active turns: %w", err)
+	}
+	for _, tr := range active {
+		if tr.Kind() != turn.KindAgent || (tr.Status != turn.Running && tr.Status != turn.WaitingForApproval) {
+			continue
+		}
+		if err := tr.Transition(turn.Interrupted); err != nil {
+			continue
+		}
+		tr.Error = agents.InterruptedByShutdown
+		if _, err := s.events.Commit(ctx, tr.SessionID, func(tx *sqlTx) error {
+			return s.repos.Turns.UpdateTx(ctx, tx, tr)
+		}, turnFinishedEvent(tr)); err != nil {
+			return fmt.Errorf("stop: interrupt turn %s: %w", tr.ID, err)
+		}
+		s.log.Info("stop: turn interrupted", "turn", tr.ID, "session", tr.SessionID)
+	}
+	return nil
 }
 
 // Recover restores durable consistency after a restart:
