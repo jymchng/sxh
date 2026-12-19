@@ -3,6 +3,35 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-19 07:55 CET — Claude Code parity of the search backends; SearXNG password; web search turned on
+
+**Owner:** Are these patterns supported by Claude Code too? I want 100%
+Claude Code parity (OWN-084). SearXNG now has a password: how must
+settings.json change, and make the change to `~/.sxh/settings.json` to
+turn web search on now (OWN-085).
+
+**Answer:** Not supported by Claude Code. None of sxh's search backends
+exist there, neither the shipped `provider`/`brave`/`tavily`/`searxng`
+nor the proposed `http`/`command`/`mcp`. Claude Code's WebSearch only
+runs Anthropic's `web_search_20250305` server tool or a search its host
+supplies. A custom engine is an ordinary MCP tool, with `WebSearch`
+denied (2.1.353 managed policy can also turn it off:
+`disabledBuiltinTools`, `builtinToolPolicy`). Strict parity for SearXNG
+means a SearXNG MCP server in `mcpServers` plus
+`"permissions": {"deny": ["WebSearch"]}`, and no sxh search backend. The
+backends are listed as a deliberate difference. Keeping or removing them
+is the owner's call.
+
+Password: the backend has no username/password setting, but credentials
+in the URL work (Go sends Basic auth from `user:password@`). Done in
+`~/.sxh/settings.json`: `daemon.web.search` = `backend: searxng`,
+`url: https://searxng:<password>@8888-agrizbdbepgw6qpjzqphgv4fz4.instabox.tech`.
+The file is now `chmod 600`; the backup (no password) is
+`~/.sxh/backups/settings.json.before-searxng-20261219`. The daemon was
+restarted (its 28 sessions were idle; its environment and sockets were
+kept). A live `sxh -p` on `local/gpt-6-luna` searched the instance and
+answered from it. Without credentials the instance answers 401.
+
 ## 2026-12-19 07:45 CET — SearXNG through settings.json; how Claude Code searches; any search engine
 
 **Owner:** Study how sxh can support the SearXNG instance at

@@ -128,6 +128,38 @@ Claude Code) and neither `BRAVE_API_KEY` nor `TAVILY_API_KEY` is set
   SearXNG backend it is untrue. A wording fix to consider: drop it
   when the backend is not `anthropic`.
 
+### 2c. With HTTP Basic auth (07:30 CET)
+
+The operator then put the instance behind HTTP Basic auth (user
+`searxng`, password given to the owner; not recorded here). Without
+credentials `/search?format=json` answers 401 `Authentication required`;
+`curl -u user:password` answers 200 with 20 results.
+
+sxh's backend has no username/password setting: it sends only
+`Authorization: Bearer $SXH_SEARXNG_API_KEY`, the wrong scheme. It works
+anyway with the credentials in the URL, because Go's `net/http` sends
+Basic auth for a request URL with userinfo when no `Authorization`
+header is set, and the backend keeps the userinfo
+(`url + "/search?…"` is parsed by `http.NewRequestWithContext`). Measured
+through the real code path: without them `searxng search API returned
+HTTP 401: Authentication required`, with them 10 hits.
+
+```json
+{ "daemon": { "web": { "search": {
+  "backend": "searxng",
+  "url": "https://searxng:<password>@8888-agrizbdbepgw6qpjzqphgv4fz4.instabox.tech" } } } }
+```
+
+The password then sits in the settings file in plain text, as with the
+settings `env` block: keep the file `chmod 600`. A password with `@`,
+`:`, `/` or `%` must be percent-encoded in the URL. Applied to the owner's
+`~/.sxh/settings.json` on 2026-12-19 (OWN-085). After `sxh daemon
+restart`, a `sxh -p` run on `local/gpt-6-luna` searched through it with
+`allowed_domains: ["docs.python.org"]` and answered from the hits. A
+cleaner form (a `usernameEnv`/`passwordEnv` pair, or reading the
+password from the environment, so no secret is written in the file) is a
+small backend change, not done.
+
 ### 2b. Before JSON was turned on
 
 **Against the instance as first deployed it failed.** Run through the real code path
@@ -398,3 +430,38 @@ whole MCP ecosystem of search servers.
 The minimum that serves "any engine" is 5.1 plus 5.2: settings-described
 JSON APIs, and a helper program for everything else. 5.3 is the
 Claude Code-compatible extra.
+
+## 6. Parity: does Claude Code support these patterns? (OWN-084)
+
+No. None of sxh's search backends exist in Claude Code 2.1.353: not the
+ones shipped (`provider`, `brave`, `tavily`, `searxng`), and not the
+proposed `http`, `command` and `mcp` (§5). Claude Code's `WebSearch` only
+runs Anthropic's server tool or a search supplied by its host (§3). For
+an engine of your own it offers no setting. The engine becomes an
+ordinary MCP tool (`mcp__<server>__<tool>`, with its own name, prompt
+and output, outside WebSearch's budget and format), usually with
+`permissions.deny: ["WebSearch"]`. In 2.1.353 the bare `WebSearch` name
+can also be turned off by managed policy (`disabledBuiltinTools`,
+`builtinToolPolicy`: "To turn web search off entirely, or to require
+approval for each search, list the bare `WebSearch` name in
+`disabledBuiltinTools` or `builtinToolPolicy`; it takes no per-host
+scope.").
+
+What 100% parity would mean for a SearXNG instance in sxh, with no
+sxh-only setting:
+
+- an MCP server for SearXNG in `mcpServers` (`~/.sxh.json`, `.mcp.json`,
+  or `managedMcpServers` in managed settings; sxh already matches
+  Claude Code's MCP scopes, knowledge/08-mcp.md) that supports Basic
+  auth, and `"permissions": {"deny": ["WebSearch"]}`;
+- on a non-Anthropic provider, Claude Code's `WebSearch` would be
+  offered on a custom `ANTHROPIC_BASE_URL` (first party) and fail unless
+  the endpoint implements `web_search_20250305`. sxh instead hides it
+  unless a backend resolves, which is already a deviation;
+- not yet checked in sxh: the 2.1.35x fix "Claude not using an MCP web
+  search or fetch tool in auto mode when settings deny the built-in
+  `WebSearch`". It concerns the auto-mode classifier; to be verified.
+
+So the backends are a deliberate difference, now listed in
+`docs/differences-from-cc.md`. Whether to keep them as an owner-approved
+deviation, or to remove them for strict parity, is an owner decision.
