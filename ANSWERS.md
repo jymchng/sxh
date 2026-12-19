@@ -3,6 +3,31 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-19 10:25 CET — Was WebSearch tested with a real sxh run and screenshots?
+
+**Owner:** Did you test WebSearch with a real run of sxh and take
+screenshots?
+
+**Answer:** Real runs, yes. Screenshots, no. Each check was a
+non-interactive `sxh -p --output-format stream-json` run against the live
+SearXNG instance, through a real sxh-daemon (a scratch home, and your own
+daemon earlier in the day). The tool call and the result the model saw
+were read from the JSON events:
+
+- the `searxng` preset with the Bearer token from `env` (your setup);
+- a hand-written `http` description with `${SEARX_TOKEN}`, `siteFilter`
+  and `allowed_domains: ["docs.python.org"]`, which found
+  `https://docs.python.org/3/library/asyncio.html`.
+
+Not done: no interactive TUI session, so no screenshots of the
+`Web Search("…")` row, the `Did N searches in Ns` line or the permission
+prompt with the new backends. That rendering is unchanged and covered by
+the existing TUI tests (TOOL-17), but it was not looked at live. The
+`command` and `mcp` backends were tested only in Go tests (the `mcp` one
+end to end against a real daemon and a test MCP server), not against a
+real engine. Offered: a TUI run in tmux with captured screens of a
+search through your SearXNG.
+
 ## 2026-12-19 08:20 CET — Any search engine implemented and released (v0.1.108)
 
 **Owner:** Implement the "any search engine" design, then PR -> dev ->
