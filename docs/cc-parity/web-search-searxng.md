@@ -336,7 +336,14 @@ one settings key and no extra program.
 ## 5. What sxh must do to support any search engine
 
 Owner question 2026-12-19 (OWN-083): "what must sxh do to enable any
-arbitrary search engine". Design only; nothing implemented.
+arbitrary search engine". **Implemented 2026-12-19 (OWN-087), all of
+5.1 to 5.3 and the gaps** (refill budget, `US-only.`, key scrub); the
+owner decided the backends are a deliberate difference from Claude Code
+(OWN-088). Reference: [daemon-settings.md#web](../daemon-settings.md#web);
+requirements TOOL-123 to TOOL-127. Where the build differs from the
+design below: `command` is a shell string (as `apiKeyHelper`), not an
+argument list; the Links line stays title and URL, snippets go to the
+result data; `${NAME}` works in the URL and body too, not only headers.
 
 **Today** the backends are a closed list. `web.search.backend` must be
 `auto`, `provider`, `brave`, `tavily`, `searxng` or `off`
