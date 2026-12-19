@@ -170,6 +170,19 @@ const MaxSearchUses = 8
 type Hit struct {
 	Title string `json:"title"`
 	URL   string `json:"url"`
+	// Snippet is the search API's summary of the page. It is kept in the
+	// tool result's data for clients; the model's Links line carries
+	// title and URL only, as Claude Code's.
+	Snippet string `json:"snippet,omitempty"`
+}
+
+// linkHits is the Links line's view of hits: title and URL.
+func linkHits(hits []Hit) []map[string]string {
+	out := make([]map[string]string, 0, len(hits))
+	for _, h := range hits {
+		out = append(out, map[string]string{"title": h.Title, "url": h.URL})
+	}
+	return out
 }
 
 // SearchItem is one entry of a search outcome: a set of hits (Hits
@@ -205,7 +218,7 @@ func SearchResultText(o SearchOutcome) string {
 		case !it.IsHits:
 			b.WriteString(it.Text + "\n\n")
 		case len(it.Hits) > 0:
-			b.WriteString("Links: " + jsonNoEscape(it.Hits) + "\n\n")
+			b.WriteString("Links: " + jsonNoEscape(linkHits(it.Hits)) + "\n\n")
 		default:
 			b.WriteString("No links found.\n\n")
 		}
