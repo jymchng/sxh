@@ -3,6 +3,10 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-19 07:00 CET — onlybash released the session id headers
+
+**Answer (status, no question):** onlybash v0.8.110 (headers: X-OnlyBash-Session-Id, X-Session-Id, X-Claude-Code-Session-Id not to api.anthropic.com) and v0.8.111 (a hub turn to a subagent or teammate sends the main conversation's id; TestHubTurnToSubagentSendsMainID) are released, 7 assets each; main CI run 50451148635 succeeded (checked from here). The owner approved v0.8.111 in the onlybash session.
+
 ## 2026-12-19 06:05 CET — onlybash's session id headers; fix the gap and release
 
 **Owner:** Ask the onlybash session to fix the gap and cut a release.
