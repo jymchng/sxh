@@ -3,6 +3,12 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-19 05:50 CET — Asking onlybash to send the session id too
+
+**Owner:** Send a message to the "onlybash Main" session asking it to implement the same for onlybash. (Then gave its socket address.)
+
+- The session was not in the list of reachable sessions; with the address the owner gave, the request was delivered to its inbox. It describes the three headers and their rules, what Claude Code 2.1.353 sends, Command Code's `session_id_required` (from 2026-12-23), and sxh's implementation (internal/providers/sessionid.go) for reference. It asks that session to reply when done.
+
 ## 2026-12-19 05:35 CET — What v0.1.107 releases; variable expansion in Claude Code's custom headers
 
 **Owner:** "So can you summarize what are we releasing." / "Does claude code allows for environment variables expansions for custom headers?"

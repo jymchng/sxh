@@ -19,6 +19,7 @@ the status in the same commit as the work that changes it.
 
 | ID | Date | Instruction | Status | Where |
 |---|---|---|---|---|
+| OWN-079 | 2026-12-19 | Send a message to the "onlybash Main" session asking it to implement the session id headers (OWN-078) for onlybash. | done (message delivered; the work is onlybash's) | cross-session message to the session at the socket the owner gave |
 | OWN-078 | 2026-12-19 | Implement the code change: send `X-Claude-Code-Session-Id` and `X-SXH-Session-Id` (the session id, one per conversation) on model requests, following AGENTS.md; find out what Claude Code sends for the session id. "You implement yourself" (no implementation subagent). Kept: the 2026-12-10 decision (no Claude Code identity to api.anthropic.com), so `X-Claude-Code-Session-Id` is not sent there. Then: "send X-Session-Id also"; "Continue to send x-claude-code-session-id". | done (v0.1.107) | `worktree-agent-sessid`, NET-31 |
 | OWN-077 | 2026-12-19 | Study how sxh can support Command Code's `session_id_required` and OpenCode's session id by configuration only; "can it be just a ~/.sxh/settings.json change?" | done | ANSWERS.md 2026-12-19 03:55 |
 | OWN-076 | 2026-12-17 | Owner answers: phase-3 follow-up on the daemon's session-creation writes (writes stay immediate); chroma vendoring stays out (PERF-BOOT-09 n.a.); perf workflow manual only (no nightly); parity checks now: Claude Code 2.1.346 → 2.1.351 diff and side-by-side harness re-run, then fixes. | in progress | `worktree-agent-p3-dmn`, `-cc351-diff`, `-harness351` |
