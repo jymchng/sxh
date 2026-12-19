@@ -4,6 +4,49 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-19 09:51 CET — Handoff note for future agents: WebSearch engines, v0.1.108 release in progress
+
+Read this before touching WebSearch, the daemon's stop path, or the v0.1.108 release.
+
+- **State when written:**
+  - v0.1.108 is NOT tagged yet.
+  - The first `ci` run on main (50459026221, release commit eacf81ef1) failed on two pre-existing flakes, both now fixed at their cause (below).
+  - `main` and `dev` are at f2929f9c1, and `ci` run 50467254722 is checking it.
+  - Next steps:
+    1. If that run passes, tag `v0.1.108` on f2929f9c1 (`git tag v0.1.108 f2929f9c1 && git push origin v0.1.108`).
+    2. Check that release.yml publishes the release.
+    3. Push this PROGRESS/ANSWERS to main after the tag.
+    4. Remove the worktree `.claude/worktrees/searxng-study` (branch `study/searxng-web-search`, fully merged into origin/dev).
+  - If that run fails, fix the cause on main and tag the same version on the fixed commit.
+- **What the WebSearch work is** (OWN-081..088, PR #14):
+  - Where the code is:
+    - `internal/web/searchapi.go`: HTTPSearcher, the brave/tavily/searxng `Presets`, CommandSearcher, MCPSearcher, LinksIn.
+    - `internal/config/web.go`: settings types and validation, `ParseJSONPath`, `EnvRefs`.
+    - `internal/application/web.go`: picks the backend; refill rate (`refillRate`, `interactive`); scrub registration.
+    - `internal/extensions/module/mcp_calls.go`: `CallSessionMCPTool`, the bridge for the `mcp` backend, behind `application.MCPToolCaller`.
+    - `internal/web/tools.go`: `Budget`, a leaky bucket as in Claude Code 2.1.337.
+  - User docs: `docs/daemon-settings.md#web`. Requirements: TOOL-123..127.
+  - The backends are a deliberate difference from Claude Code (OWN-088, `docs/differences-from-cc.md`). Claude Code has no search-engine setting; its route to a custom engine is an MCP tool plus `permissions.deny ["WebSearch"]`.
+  - Study and Claude Code facts: `docs/cc-parity/web-search-searxng.md`, `docs/cc-parity/knowledge/03-tools.md`.
+  - Things that trip people up:
+    - The `daemon` block is read only at daemon start (`sxh daemon restart` after editing it). The settings `env` block is read again by each session.
+    - `${NAME}` keys from `env` reach the model's Bash commands unless `SXH_SUBPROCESS_ENV_SCRUB` is set; they are now registered for the scrub.
+    - Test harnesses built with `NoRegisteredModules` (internal/extensions/module) must add `&application.WebModule{}` themselves, and need a client attached as `approver` to answer the WebSearch prompt (see `websearch_mcp_e2e_test.go`).
+  - The owner's `~/.sxh/settings.json` uses the `searxng` preset with the Bearer token in `env.SXH_SEARXNG_API_KEY` (file mode 600, backup in `~/.sxh/backups/`). Never copy that token into the repository.
+- **Flake 1, `TestStopHandlesQueuedJobs`** (race job; fixed in de4e3a4d6, `internal/workers/manager.go`):
+  - `Stop` cancels handles in map order. A running job cancelled first freed its slot, and the queued job got the slot before its own cancel landed, so it ran with a live context.
+  - A job that gets its slot after `Stop` began now cancels itself first.
+- **Flake 2, `TestHubDaemonStopReadsStoppedLikeClaudeCode`** (coverage job; fixed in f2929f9c1, `internal/application/daemon.go`):
+  - Cause: the executions' context (`execCtx`) derived from the daemon's signal context. SIGTERM cancelled running turns before `Close` called `Shutdown()`, so `reportTurnEnd` recorded CANCELLED instead of INTERRUPTED with "daemon shutdown", and the hub showed the row as Working or cancelled instead of stopped.
+  - Fix: `execCtx` now uses `context.WithoutCancel(ctx)`, so only `Close` cancels executions, with its cause (stop or handover). Test: `TestSignalLeavesExecutionsToClose`.
+  - c2b42cf8c (v0.1.107) had only covered a lost end report; this was the remaining cause.
+  - How it was found, for the next flake of this kind:
+    - It failed about once in 50 runs, only under load: five parallel loops of a `-coverpkg` test binary.
+    - A `t.Cleanup` that dumps `turn.list` and `session.overview` only when the test failed (the timing stays untouched) showed the turn CANCELLED.
+    - Temporary `DEBUGCANCEL` logging in `turnCancel` and `reportTurnEnd` showed `cause="terminated signal received" shutdown=false`.
+    - Ruled out on the way: a lost end report, stale primes or the hub feed (rows always come from `session.overview` polls, at least every 10 s), terminate and detach paths, `ErrInterrupted`.
+  - After the fix: 180 runs under the same load passed.
+
 ## 2026-12-19 08:20 CET — WebSearch any search engine merged (v0.1.108)
 
 - Landed: study/searxng-web-search, PR #14 (merge 9f41967ca), done by the integration owner at the owner's request (OWN-081..088):
