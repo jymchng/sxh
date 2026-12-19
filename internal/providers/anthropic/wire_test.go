@@ -549,7 +549,8 @@ func TestRefusedBetaWith403IsDropped(t *testing.T) {
 
 // The session id headers (OWN-078): a gateway gets X-Claude-Code-Session-Id
 // (as Claude Code 2.1.353 sends it) and X-SXH-Session-Id; Anthropic's
-// own API host gets X-SXH-Session-Id only (owner decision 2026-12-10).
+// own API host gets X-SXH-Session-Id and X-Session-Id, not Claude Code's
+// header (owner decision 2026-12-10).
 func TestSessionIDHeadersByHost(t *testing.T) {
 	var got http.Header
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -566,7 +567,7 @@ func TestSessionIDHeadersByHost(t *testing.T) {
 	if err := drain(t, gw, req); err != nil {
 		t.Fatal(err)
 	}
-	if got.Get("X-Claude-Code-Session-Id") != "ses_gw" || got.Get("X-SXH-Session-Id") != "ses_gw" {
+	if got.Get("X-Claude-Code-Session-Id") != "ses_gw" || got.Get("X-SXH-Session-Id") != "ses_gw" || got.Get("X-Session-Id") != "ses_gw" {
 		t.Fatalf("gateway headers: %v", got)
 	}
 
@@ -574,7 +575,7 @@ func TestSessionIDHeadersByHost(t *testing.T) {
 	if err := drain(t, first, req); err != nil {
 		t.Fatal(err)
 	}
-	if got.Get("X-Claude-Code-Session-Id") != "" || got.Get("X-SXH-Session-Id") != "ses_gw" {
+	if got.Get("X-Claude-Code-Session-Id") != "" || got.Get("X-SXH-Session-Id") != "ses_gw" || got.Get("X-Session-Id") != "ses_gw" {
 		t.Fatalf("api.anthropic.com headers: %v", got)
 	}
 }

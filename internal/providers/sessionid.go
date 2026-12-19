@@ -21,7 +21,9 @@ import (
 // sxh sends the conversation's sxh session id (the root session's for a
 // subagent or a teammate, as Request.Metadata) as:
 //
-//   - X-SXH-Session-Id, on every model request;
+//   - X-SXH-Session-Id and X-Session-Id (the header OpenCode, Kilo Code
+//     and Crush send, which gateways such as Command Code also read), on
+//     every model request;
 //   - X-Claude-Code-Session-Id, on every model request except those to
 //     api.anthropic.com, which get no Claude Code identity (owner
 //     decision 2026-12-10, docs/differences-from-cc.md).
@@ -32,6 +34,8 @@ import (
 const (
 	// HeaderSXHSessionID carries sxh's session id.
 	HeaderSXHSessionID = "X-SXH-Session-Id"
+	// HeaderSessionID is the generic session id header (OpenCode's).
+	HeaderSessionID = "X-Session-Id"
 	// HeaderClaudeCodeSessionID is Claude Code's session id header.
 	HeaderClaudeCodeSessionID = "X-Claude-Code-Session-Id"
 	// AnthropicAPIHost is Anthropic's own API host.
@@ -73,8 +77,10 @@ func setSessionHeaders(req *http.Request) {
 	if id == "" || !validSessionID(id) {
 		return
 	}
-	if req.Header.Get(HeaderSXHSessionID) == "" {
-		req.Header.Set(HeaderSXHSessionID, id)
+	for _, h := range []string{HeaderSXHSessionID, HeaderSessionID} {
+		if req.Header.Get(h) == "" {
+			req.Header.Set(h, id)
+		}
 	}
 	if req.URL != nil && strings.EqualFold(req.URL.Hostname(), AnthropicAPIHost) {
 		return

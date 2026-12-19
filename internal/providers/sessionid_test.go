@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// The session id headers (OWN-078): X-SXH-Session-Id always,
+// The session id headers (OWN-078): X-SXH-Session-Id and X-Session-Id always,
 // X-Claude-Code-Session-Id except to api.anthropic.com, a configured
 // header of the same name wins, nothing without a session id.
 func TestSessionIDHeaders(t *testing.T) {
@@ -35,6 +35,9 @@ func TestSessionIDHeaders(t *testing.T) {
 			setSessionHeaders(req)
 			if got := req.Header.Get(HeaderSXHSessionID); got != c.sxh {
 				t.Errorf("%s = %q, want %q", HeaderSXHSessionID, got, c.sxh)
+			}
+			if got, want := req.Header.Get(HeaderSessionID), c.sxh; c.preset == nil && got != want {
+				t.Errorf("%s = %q, want %q", HeaderSessionID, got, want)
 			}
 			if got := req.Header.Get(HeaderClaudeCodeSessionID); got != c.cc {
 				t.Errorf("%s = %q, want %q", HeaderClaudeCodeSessionID, got, c.cc)

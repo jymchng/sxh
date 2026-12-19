@@ -949,12 +949,14 @@ Nothing here sends anything to Anthropic.
 
 Claude Code 2.1.339, with a plain API key, sends api.anthropic.com the `claude-code-20250219` beta together with its billing attribution:
 - a first system block `x-anthropic-billing-header: cc_version=…; cc_entrypoint=sdk-cli`;
-- `x-app: cli`, `x-claude-code-session-id` and the request-class headers;
+- `x-app: cli`, `x-claude-code-session-id` and the request-class headers (`x-claude-code-session-id` is sent to other hosts since OWN-078, below);
 - `metadata.user_id`.
 
 The parity harness recorded these (docs/cc-parity/harness-report.md). **sxh sends none of them to api.anthropic.com.** sxh identifies as sxh, and its requests are billed as plain API use. History: v0.1.57–v0.1.66 sent the beta alone, and Anthropic refused API keys with "Your credit balance is too low" (owner's report, 2026-12-09). The harness classes `b-claude-code-beta-api`, `a-identity-headers` and `b-billing` are this deviation.
 
 **The cyber verification beta is sent** (owner decision 2026-12-17). Claude Code 2.1.351 sends `cyber-verification-status-2026-10-26` to api.anthropic.com only (not to a gateway, not to a base URL taken as first party with `_CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL`), after `advanced-tool-use` and `mid-conversation-system-clear-at`; sxh sends it the same way, in the same place of the list, unless `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS` is set, and drops it for the rest of the process when the endpoint refuses it. It is the only one of Claude Code's api.anthropic.com-only betas sxh adopts: `claude-code-20250219` stays off there, as above. sxh also follows 2.1.351's order on that host: `mid-conversation-system-clear-at` after `advanced-tool-use`, `cache-diagnosis` last (`TestAnthropicHostBetaOrder`).
+
+**The session id headers** (owner instructions 2026-12-19, OWN-078): sxh sends `x-claude-code-session-id` as Claude Code does (the conversation's id on every request) to every host except api.anthropic.com, which keeps the rule above. It also sends the same id as `X-SXH-Session-Id` and `X-Session-Id` (OpenCode's header) to every host, which Claude Code does not. The id is sxh's session id (`ses_…`), not a UUID. Harness class `b-sxh-session-id`.
 
 **Through an LLM gateway** (an anthropic provider whose host is not api.anthropic.com) sxh sends `metadata.user_id` as Claude Code 2.1.346 writes it (owner decision 2026-12-13, OWN-031, D346-03): a JSON string with `device_id` (the installation id of `~/.sxh.json`, made on first use), `account_uuid` (empty: sxh has no account), `session_id` (sxh's session id) and `cc_entrypoint` (`cli`, or `sdk-cli` under `-p`), after the members of `CLAUDE_CODE_EXTRA_METADATA`. `CLAUDE_CODE_ATTRIBUTION_HEADER=0` (`SXH_ATTRIBUTION_HEADER`) leaves `cc_entrypoint` out, as in Claude Code. The rule above is unchanged: api.anthropic.com gets no `metadata.user_id` of sxh's own (only what the user puts in `CLAUDE_CODE_EXTRA_METADATA`), and the billing header block and the `diagnostics` field are sent to no host. Harness class `b-metadata`.
 
