@@ -91,7 +91,18 @@ func (s *Services) WorkspaceNetEnv(ctx context.Context, workspace string) *netx.
 // model and discovery requests made under it use the session's network
 // and variables.
 func (s *Services) WithSessionEnv(ctx context.Context, sess *session.Session) context.Context {
-	return netx.WithEnv(ctx, s.SessionNetEnv(ctx, sess))
+	return s.withConversationID(netx.WithEnv(ctx, s.SessionNetEnv(ctx, sess)), sess)
+}
+
+// withConversationID returns ctx carrying the id of the conversation a
+// session belongs to (its root session's for a subagent or a teammate),
+// which the model requests made under it send as the session id headers
+// (providers/sessionid.go, OWN-078).
+func (s *Services) withConversationID(ctx context.Context, sess *session.Session) context.Context {
+	if sess == nil {
+		return ctx
+	}
+	return providers.WithSessionID(ctx, s.rootSession(ctx, sess).ID)
 }
 
 // WorkspaceNetwork is the network of a workspace's requests (the

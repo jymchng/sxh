@@ -546,3 +546,35 @@ func TestRefusedBetaWith403IsDropped(t *testing.T) {
 		t.Fatalf("betas: %q", betas)
 	}
 }
+
+// The session id headers (OWN-078): a gateway gets X-Claude-Code-Session-Id
+// (as Claude Code 2.1.353 sends it) and X-SXH-Session-Id; Anthropic's
+// own API host gets X-SXH-Session-Id only (owner decision 2026-12-10).
+func TestSessionIDHeadersByHost(t *testing.T) {
+	var got http.Header
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.ReadAll(r.Body)
+		got = r.Header.Clone()
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = io.WriteString(w, okSSE)
+	}))
+	defer srv.Close()
+	req := mainCall()
+	req.Metadata = &providers.Metadata{DeviceID: strings.Repeat("0f", 32), SessionID: "ses_gw", Entrypoint: "cli"}
+
+	gw := New(Options{BaseURL: srv.URL, Model: "claude-opus-5-5", Client: srv.Client()})
+	if err := drain(t, gw, req); err != nil {
+		t.Fatal(err)
+	}
+	if got.Get("X-Claude-Code-Session-Id") != "ses_gw" || got.Get("X-SXH-Session-Id") != "ses_gw" {
+		t.Fatalf("gateway headers: %v", got)
+	}
+
+	first := New(Options{BaseURL: "https://api.anthropic.com", Model: "claude-opus-5-5", Client: &http.Client{Transport: rewriteHost{srv.URL}}})
+	if err := drain(t, first, req); err != nil {
+		t.Fatal(err)
+	}
+	if got.Get("X-Claude-Code-Session-Id") != "" || got.Get("X-SXH-Session-Id") != "ses_gw" {
+		t.Fatalf("api.anthropic.com headers: %v", got)
+	}
+}
