@@ -441,6 +441,25 @@ authorizationUrl and tokenUrl`, `inferenceIdpOidc needs
 ANTHROPIC_BASE_URL beside it, in env, set to the https address of your
 gateway`.
 
+### Session id headers
+
+Every model request carries the id of the conversation it belongs to
+(the sxh session id; a subagent's or teammate's requests carry the main
+conversation's), the same on every turn, after `--resume` and
+`--continue`, and new for a new or forked session:
+
+| Header | Sent to |
+|---|---|
+| `X-Claude-Code-Session-Id` | every endpoint except api.anthropic.com, as Claude Code sends it |
+| `X-SXH-Session-Id` | every endpoint |
+| `X-Session-Id` | every endpoint (the header OpenCode sends) |
+
+LLM gateways key on these. Command Code's Provider API, for one, refuses
+a request without a session id (`session_id_required`) and accepts
+`X-Claude-Code-Session-Id` or `X-Session-Id` in place of its own
+`CommandCode-Session-Id`, so a Command Code provider needs no extra
+setting. A custom header of the same name (below) replaces sxh's value.
+
 ### Custom request headers
 
 Some endpoints want extra headers, or the key in a header other than

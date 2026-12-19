@@ -7546,5 +7546,11 @@
     "notes": "",
     "status": "done",
     "tests": "TestSweepLooksAFolderUpOnce"
+  },
+  "NET-31": {
+    "impl": "internal/providers/sessionid.go (setSessionHeaders, WithSessionID, RequestContext), internal/providers/send.go (Send); internal/application/netenv.go (withConversationID), internal/application/execution.go",
+    "notes": "2026-12-19 (worktree-agent-sessid, OWN-078): live capture docs/cc-parity/captures/cc-2.1.353/session-id; parity class b-sxh-session-id; x-claude-code-session-id stays in b-identity-headers for api.anthropic.com only.",
+    "status": "done",
+    "tests": "internal/providers: TestSessionIDHeaders, TestRequestContextSessionID; internal/providers/openai: TestOpenAISessionIDHeaders; internal/providers/anthropic: TestSessionIDHeadersByHost; tests/parity: TestRequestShapes"
   }
 }
