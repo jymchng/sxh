@@ -4,6 +4,13 @@ Running log of the sxh-tui build (Claude Code parity terminal client for sxh).
 Newest entry first. Plan and ownership: `docs/tui/plan.md`. Requirement status:
 `docs/tui/traceability.md`. Working rules: `AGENTS.md` / `CLAUDE.md`.
 
+## 2026-12-19 04:40 CET — Session id headers merged (v0.1.107)
+
+- Landed: worktree-agent-sessid (8a6c917fb, c299c72e8, cd2821fd0), implemented by the integration owner itself at the owner's request: X-Claude-Code-Session-Id (not to api.anthropic.com), X-SXH-Session-Id and X-Session-Id on every model request (OWN-078, NET-31). Claude Code 2.1.353 captured live (docs/cc-parity/captures/cc-2.1.353/session-id).
+- Also: main and dev had diverged (an ANSWERS.md commit pushed to main directly on 2026-12-19); merged back into dev (d17290470).
+- Tests: internal/providers/..., internal/application (metadata, session env), tests/parity plain and agent runs; live sxh run against a recording stub (main, --continue, subagent).
+- In flight: nothing of this owner; other worktrees (close351, sandbox, sdk2, sdk3, signedin) untouched.
+
 ## 2026-12-18 — Hub follow-up merged (v0.1.106)
 
 - v0.1.105 released (ci 50314809637, first attempt).

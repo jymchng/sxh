@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.1.107 — 2026-12-19 — The session id on every model request
+
+- Every model request carries the conversation's session id (the main conversation's for a subagent or teammate; the same after `--resume` and `--continue`): `X-Claude-Code-Session-Id`, as Claude Code 2.1.353 sends it, to every endpoint except api.anthropic.com, and `X-SXH-Session-Id` and `X-Session-Id` (OpenCode's header) to every endpoint. LLM gateways key on it: Command Code's `session_id_required` (from 2026-12-23) needs no setting. A custom header of the same name wins.
+
 ## v0.1.106 — 2026-12-18 — Agents hub: respawn, background dispatch, stop, as Claude Code 2.1.351
 
 - A turn whose worker or daemon died is respawned after 10 s (`daemon.workers.respawnDelay`, `SXH_RESPAWN_DELAY`) with Claude Code's resume prompt; the row reads `exit -1; respawning`; at most 20 starts, and 3 crashes within 5 s give up (failed). A daemon stop reads `stopped`.

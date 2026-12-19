@@ -3,6 +3,15 @@
 Every answer given to the project owner in the chat is also recorded here,
 newest first (rule in `CLAUDE.md` and `AGENTS.md`, "Answers to the owner").
 
+## 2026-12-19 04:40 CET — Session id headers (v0.1.107)
+
+**Owner:** Implement the code change, following AGENTS.md: send X-Claude-Code-Session-Id and X-SXH-Session-Id; find out what Claude Code sends for the session id. "You implement yourself." "Send X-Session-Id also." "Continue to send x-claude-code-session-id."
+
+- **What Claude Code 2.1.353 sends (live capture):** `X-Claude-Code-Session-Id: <session UUID>` on every request, the `--session-id` value when given; the same on `--resume` and `--continue`; new after `--fork-session` and for a new session; a subagent's requests carry the main conversation's id; the value equals `metadata.user_id`'s `session_id`. Also `x-app: cli`. Notes: docs/cc-parity/captures/cc-2.1.353/session-id/NOTES.md.
+- **What sxh sends now:** the conversation's session id (`ses_…`; the main conversation's for subagents and teammates) on every model request, helpers and web search included, as `X-Claude-Code-Session-Id` (every host except api.anthropic.com, owner decision 2026-12-10 kept), `X-SXH-Session-Id` and `X-Session-Id` (every host). A configured header of the same name wins. Command Code then needs no setting.
+- **Verified:** unit and wire tests, the parity harness (new class `b-sxh-session-id`), and a live sxh run (main turn, `--continue`, subagent: one id throughout).
+- **Open question:** should `X-Claude-Code-Session-Id` also go to api.anthropic.com? It currently does not, under the 2026-12-10 decision.
+
 ## 2026-12-19 03:55 CET — Command Code session_id_required and OpenCode's session ID, by configuration only
 
 **Owner:** Study how sxh can support Command Code's `session_id_required` and OpenCode's session ID with configuration only, no code changes. Can it be just a `~/.sxh/settings.json` change?
