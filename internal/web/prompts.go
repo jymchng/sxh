@@ -237,14 +237,28 @@ func jsonNoEscape(v any) string {
 }
 
 // BudgetText is the result of a search refused because the session's
-// budget is used up.
-func BudgetText(limit int) string {
-	calls := "calls"
-	if limit == 1 {
-		calls = "call"
+// budget is used up: Claude Code's text, the refill variant when the
+// budget refills (2.1.290+).
+func BudgetText(limit, refillsPerHour int) string {
+	plural := func(n int) string {
+		if n == 1 {
+			return "call"
+		}
+		return "calls"
 	}
-	return fmt.Sprintf("Web search was not performed: this session's web search budget is used up (limit: %d WebSearch %s, shared by every agent in this session; it does not refill). Continue with the information already gathered instead of searching again, and say so in your answer; do not work around the limit by querying search engines with curl or wget from Bash, by querying them in a browser or through a computer-use tool, or by searching or fetching through a third-party reader, proxy or archive service. If more searches are genuinely needed, ask the user to raise SXH_MAX_WEB_SEARCHES_PER_SESSION.", limit, calls)
+	what := fmt.Sprintf("%d WebSearch %s", limit, plural(limit))
+	state := "limit: " + what + ", shared by every agent in this session; it does not refill"
+	next := "Continue with the information already gathered instead of searching again, and say so in your answer"
+	if refillsPerHour > 0 {
+		state = fmt.Sprintf("limit: %s shared by every agent in this session; the budget refills at about %d %s per hour, so searching becomes possible again later in the session", what, refillsPerHour, plural(refillsPerHour))
+		next = "Do not pause or wait for the refill: continue with the information already gathered and say so in your answer"
+	}
+	return fmt.Sprintf("Web search was not performed: this session's web search budget is used up (%s). %s; do not work around the limit by querying search engines with curl or wget from Bash, by querying them in a browser or through a computer-use tool, or by searching or fetching through a third-party reader, proxy or archive service. If more searches are genuinely needed, ask the user to raise SXH_MAX_WEB_SEARCHES_PER_SESSION.", state, next)
 }
+
+// DefaultRefillsPerHour is the refill rate of an interactive session
+// (Claude Code 2.1.290+; CLAUDE_CODE_WEB_SEARCH_REFILLS_PER_HOUR).
+const DefaultRefillsPerHour = 100
 
 // DefaultSearchBudget is the number of searches a session may make
 // (Claude Code: 200, CLAUDE_CODE_MAX_WEB_SEARCHES_PER_SESSION).
