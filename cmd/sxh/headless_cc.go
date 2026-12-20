@@ -662,10 +662,10 @@ func (r headlessRun) initPlaces(ctx context.Context, msg map[string]any, cwd str
 	if r.link.Call(ctx, "memory.list", sid, &mem) == nil && mem.Roots["project"] != "" {
 		msg["memory_paths"] = map[string]string{"auto": strings.TrimSuffix(mem.Roots["project"], "/") + "/"}
 	}
-	var sb struct {
-		Enabled bool `json:"enabled"`
-	}
-	msg["sandbox_enabled"] = r.link.Call(ctx, "sandbox.status", sid, &sb) == nil && sb.Enabled
+	// Claude Code 2.1.351 (live): false where the sandbox is enabled
+	// but cannot start.
+	var sb sandboxStatus
+	msg["sandbox_enabled"] = r.link.Call(ctx, "sandbox.status", sid, &sb) == nil && sb.Enabled && sb.Active
 	terminal := []string{}
 	if slash, ok := msg["slash_commands"].([]string); ok {
 		for _, name := range []string{"doctor", "color", "focus", "reload-plugins"} {

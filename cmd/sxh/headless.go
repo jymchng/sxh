@@ -319,6 +319,12 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 		}
 	}
 	r.warnUnknownModel(ctx)
+	if msg, fatal := sandboxStartNotice(ctx, link, sid); msg != "" {
+		fmt.Fprint(os.Stderr, msg)
+		if fatal {
+			return exitError
+		}
+	}
 	if msg := checkPromptTool(ctx, link, sid, o.promptTool); msg != "" {
 		fmt.Fprintln(os.Stderr, msg)
 		return exitError

@@ -72,7 +72,7 @@ func SandboxSection(s Sandbox) string {
 	} else {
 		type read struct {
 			DenyOnly        []string `json:"denyOnly"`
-			AllowWithinDeny []string `json:"allowWithinDeny,omitempty"`
+			AllowWithinDeny []string `json:"allowWithinDeny"`
 		}
 		type write struct {
 			AllowOnly       []string `json:"allowOnly"`
@@ -85,8 +85,13 @@ func SandboxSection(s Sandbox) string {
 			read{sandboxList(s.ReadDeny), s.ReadAllow},
 			write{sandboxList(s.WriteAllow), sandboxList(s.WriteDeny)},
 		}
+		// Claude Code always writes the list, empty included
+		// ("allowWithinDeny":[], live with credentials.preset "none").
 		if len(fs.Read.AllowWithinDeny) > sandboxListCap {
 			fs.Read.AllowWithinDeny = sandboxList(fs.Read.AllowWithinDeny)
+		}
+		if fs.Read.AllowWithinDeny == nil {
+			fs.Read.AllowWithinDeny = []string{}
 		}
 		lines = append(lines, "Filesystem: "+sandboxJSON(fs))
 	}
@@ -140,5 +145,5 @@ func SandboxSection(s Sandbox) string {
 	} else {
 		lines = append(lines, sbxTmpOff)
 	}
-	return strings.Join(lines, "\n") + "\n"
+	return strings.Join(lines, "\n")
 }

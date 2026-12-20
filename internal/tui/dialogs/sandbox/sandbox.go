@@ -340,7 +340,7 @@ func (d *Dialog) overridesBody(env dialogs.Env, w int) []string {
 	var out []string
 	out = append(out, d.list(env, d.over, w)...)
 	out = append(out, "")
-	out = append(out, dim(env, "Allow unsandboxed fallback:", "When a command fails due to sandbox restrictions, the model can retry with dangerouslyDisableSandbox to run outside the sandbox (falling back to default permissions).", w)...)
+	out = append(out, dim(env, "Allow unsandboxed fallback:", "When a command fails due to sandbox restrictions, sxh can retry with dangerouslyDisableSandbox to run outside the sandbox (falling back to default permissions).", w)...)
 	out = append(out, "")
 	out = append(out, dim(env, "Strict sandbox mode:", "All commands invoked by the model must run in the sandbox unless they are explicitly listed in excludedCommands.", w)...)
 	out = append(out, "", learnMore(env, "https://code.claude.com/docs/en/sandboxing#configure-sandboxing"))

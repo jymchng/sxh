@@ -1,0 +1,505 @@
+{
+ "name": "sandbox",
+ "description": "Sandboxed Bash",
+ "prompt": "parity sandbox in: go",
+ "modes": [
+  "stream-json"
+ ],
+ "env": {
+  "PATH": "<socat dir>:<sxh bin dir>:/usr/local/bin:/usr/bin:/bin"
+ },
+ "settings": {
+  "sandbox": {
+   "enabled": true,
+   "autoAllowBashIfSandboxed": true,
+   "excludedCommands": [
+    "date"
+   ],
+   "network": {
+    "allowedDomains": [
+     "allowed.invalid"
+    ],
+    "allowAllUnixSockets": true
+   },
+   "filesystem": {
+    "denyRead": [
+     "/etc/issue",
+     "/etc/apt"
+    ]
+   }
+  }
+ },
+ "script": {
+  "rules": [
+   {
+    "name": "in-1",
+    "match": {
+     "prompt": "parity sandbox in:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "echo inside > inside.txt && cat inside.txt",
+        "description": "Write inside"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "in-2",
+    "match": {
+     "prompt": "parity sandbox in:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "out-1",
+    "match": {
+     "prompt": "parity sandbox out:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "echo outside > /var/tmp/parity-sbx-outside.txt",
+        "description": "Write outside"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "out-2",
+    "match": {
+     "prompt": "parity sandbox out:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "readfile-1",
+    "match": {
+     "prompt": "parity sandbox readfile:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "cat /etc/issue; echo rc=$?",
+        "description": "Read a denied file"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "readfile-2",
+    "match": {
+     "prompt": "parity sandbox readfile:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "readdir-1",
+    "match": {
+     "prompt": "parity sandbox readdir:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "ls /etc/apt; echo rc=$?",
+        "description": "Read a denied folder"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "readdir-2",
+    "match": {
+     "prompt": "parity sandbox readdir:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "netno-1",
+    "match": {
+     "prompt": "parity sandbox netno:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "curl -sS -m 10 http://example.org/",
+        "description": "Fetch a host that is not allowed"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "netno-2",
+    "match": {
+     "prompt": "parity sandbox netno:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "netok-1",
+    "match": {
+     "prompt": "parity sandbox netok:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "curl -sS -m 10 http://allowed.invalid/",
+        "description": "Fetch an allowed host"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "netok-2",
+    "match": {
+     "prompt": "parity sandbox netok:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "dis-1",
+    "match": {
+     "prompt": "parity sandbox dis:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "echo outside2 > /var/tmp/parity-sbx-outside2.txt && echo wrote",
+        "description": "Write outside unsandboxed",
+        "dangerouslyDisableSandbox": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "dis-2",
+    "match": {
+     "prompt": "parity sandbox dis:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "excl-1",
+    "match": {
+     "prompt": "parity sandbox excl:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "date +%Y > /var/tmp/parity-sbx-date.txt; echo rc=$?",
+        "description": "Excluded command"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "excl-2",
+    "match": {
+     "prompt": "parity sandbox excl:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "env-1",
+    "match": {
+     "prompt": "parity sandbox env:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "env | grep -i -E 'proxy|TMPDIR|SANDBOX|^TMP=|^TEMP=' | sort; echo; ls -a . ; cat /proc/self/status | grep -i -E 'seccomp|NoNewPrivs'; id -u",
+        "description": "Show the sandbox environment"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "env-2",
+    "match": {
+     "prompt": "parity sandbox env:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "tmp-1",
+    "match": {
+     "prompt": "parity sandbox tmp:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "echo t > $TMPDIR/t.txt && echo tmpdir-ok; echo x > /tmp/parity-sbx-tmp.txt; echo rc=$?",
+        "description": "Write temporary files"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "tmp-2",
+    "match": {
+     "prompt": "parity sandbox tmp:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "variants": [
+  {
+   "name": "in",
+   "prompt": "parity sandbox in: go"
+  },
+  {
+   "name": "out",
+   "prompt": "parity sandbox out: go"
+  },
+  {
+   "name": "readfile",
+   "prompt": "parity sandbox readfile: go"
+  },
+  {
+   "name": "readdir",
+   "prompt": "parity sandbox readdir: go"
+  },
+  {
+   "name": "netno",
+   "prompt": "parity sandbox netno: go"
+  },
+  {
+   "name": "netok",
+   "prompt": "parity sandbox netok: go"
+  },
+  {
+   "name": "dis",
+   "prompt": "parity sandbox dis: go"
+  },
+  {
+   "name": "excl",
+   "prompt": "parity sandbox excl: go"
+  },
+  {
+   "name": "env",
+   "prompt": "parity sandbox env: go"
+  },
+  {
+   "name": "tmp",
+   "prompt": "parity sandbox tmp: go"
+  },
+  {
+   "name": "dis-allowed",
+   "prompt": "parity sandbox dis: go",
+   "args": [
+    "--allowedTools",
+    "Bash"
+   ]
+  },
+  {
+   "name": "noauto-in",
+   "prompt": "parity sandbox in: go",
+   "settings": {
+    "sandbox": {
+     "enabled": true,
+     "network": {
+      "allowAllUnixSockets": true
+     }
+    }
+   }
+  },
+  {
+   "name": "strict-dis",
+   "prompt": "parity sandbox dis: go",
+   "settings": {
+    "sandbox": {
+     "enabled": true,
+     "autoAllowBashIfSandboxed": true,
+     "allowUnsandboxedCommands": false,
+     "network": {
+      "allowAllUnixSockets": true
+     }
+    }
+   }
+  },
+  {
+   "name": "seccomp-in",
+   "prompt": "parity sandbox in: go",
+   "settings": {
+    "sandbox": {
+     "enabled": true,
+     "autoAllowBashIfSandboxed": true
+    }
+   }
+  },
+  {
+   "name": "nosocat-in",
+   "prompt": "parity sandbox in: go",
+   "env": {
+    "PATH": "<sxh bin dir>:/usr/local/bin:/usr/bin:/bin"
+   }
+  },
+  {
+   "name": "nosocat-fail",
+   "prompt": "parity sandbox in: go",
+   "env": {
+    "PATH": "<sxh bin dir>:/usr/local/bin:/usr/bin:/bin"
+   },
+   "settings": {
+    "sandbox": {
+     "enabled": true,
+     "failIfUnavailable": true,
+     "autoAllowBashIfSandboxed": true
+    }
+   }
+  }
+ ],
+ "timeout": 180
+}

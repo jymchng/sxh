@@ -20,8 +20,8 @@ const NoticeSandbox = "sandbox"
 // sandboxCredentialNames are the credential stores of
 // config.CredentialStores as Claude Code's section names them. sxh's
 // own sign-in tokens are in its data directory, which is hidden as a
-// whole, so "Claude Code sign-in tokens" has no counterpart here.
-var sandboxCredentialNames = []string{"SSH", "AWS", "Google Cloud", "Azure", "Okta", "Vault", "Terraform", "GnuPG"}
+// whole: Claude Code's "Claude Code sign-in tokens" under sxh's name.
+var sandboxCredentialNames = []string{"SSH", "AWS", "Google Cloud", "Azure", "Okta", "Vault", "Terraform", "GnuPG", "sxh sign-in tokens"}
 
 func (m *shellModule) sandboxNotice(ctx context.Context, info agent.TurnInfo, announced string) (string, string, error) {
 	if announced != "" || m.sb == nil {
@@ -74,7 +74,21 @@ func (m *shellModule) sandboxSpecLists(cfg config.Sandbox, roots []string, tmp s
 	// The session's own directories, as Claude Code names them.
 	l.writeAllow = append(l.writeAllow, ".", "$TMPDIR")
 	l.writeDeny = append(append(l.writeDeny, spec.ReadOnly...), spec.GuardDirs...)
+	l.readDeny, l.writeDeny = uniqueStrings(l.readDeny), uniqueStrings(l.writeDeny)
 	return l
+}
+
+// uniqueStrings is in without its repeated entries, in order.
+func uniqueStrings(in []string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, s := range in {
+		if !seen[s] {
+			seen[s] = true
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 func sandboxPromptOf(cfg config.Sandbox, l sandboxLists) ccprompt.Sandbox {

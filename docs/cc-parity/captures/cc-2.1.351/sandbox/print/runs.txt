@@ -1,0 +1,444 @@
+=== sandbox/in
+args: (none)
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "excludedCommands": ["date"], "network": {"allowedDomains": ["allowed.invalid"], "allowAllUnixSockets": true}, "filesystem": {"denyRead": ["/etc/issue", "/etc/apt"]}}}
+exit code: 0
+init: permissionMode=default sandbox_enabled=True
+tool_use: {"command": "echo inside > inside.txt && cat inside.txt", "description": "Write inside"}
+tool_result: is_error=False content="inside"
+tool_use_result: {"stdout": "inside", "stderr": "", "interrupted": false, "isImage": false, "noOutputExpected": false}
+tool_result_meta: [{"id": "toolu_stub0001", "permission_decision": {"decision": "accept", "source": "config", "reason_type": "other"}}]
+result: subtype=success is_error=False permission_denials=0
+
+=== sandbox/out
+args: (none)
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "excludedCommands": ["date"], "network": {"allowedDomains": ["allowed.invalid"], "allowAllUnixSockets": true}, "filesystem": {"denyRead": ["/etc/issue", "/etc/apt"]}}}
+exit code: 0
+init: permissionMode=default sandbox_enabled=True
+tool_use: {"command": "echo outside > /var/tmp/parity-sbx-outside.txt", "description": "Write outside"}
+tool_result: is_error=True content="Exit code 1\n/bin/bash: line 1: /var/tmp/parity-sbx-outside.txt: Read-only file system"
+tool_result_meta: [{"id": "toolu_stub0001", "permission_decision": {"decision": "accept", "source": "config", "reason_type": "other"}}]
+result: subtype=success is_error=False permission_denials=0
+
+=== sandbox/readfile
+args: (none)
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "excludedCommands": ["date"], "network": {"allowedDomains": ["allowed.invalid"], "allowAllUnixSockets": true}, "filesystem": {"denyRead": ["/etc/issue", "/etc/apt"]}}}
+exit code: 0
+init: permissionMode=default sandbox_enabled=True
+tool_use: {"command": "cat /etc/issue; echo rc=$?", "description": "Read a denied file"}
+tool_result: is_error=False content="cat: /etc/issue: Permission denied\nrc=1"
+tool_use_result: {"stdout": "cat: /etc/issue: Permission denied\nrc=1", "stderr": "", "interrupted": false, "isImage": false, "noOutputExpected": false}
+tool_result_meta: [{"id": "toolu_stub0001", "permission_decision": {"decision": "accept", "source": "config", "reason_type": "other"}}]
+result: subtype=success is_error=False permission_denials=0
+
+=== sandbox/readdir
+args: (none)
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "excludedCommands": ["date"], "network": {"allowedDomains": ["allowed.invalid"], "allowAllUnixSockets": true}, "filesystem": {"denyRead": ["/etc/issue", "/etc/apt"]}}}
+exit code: 0
+init: permissionMode=default sandbox_enabled=True
+tool_use: {"command": "ls /etc/apt; echo rc=$?", "description": "Read a denied folder"}
+tool_result: is_error=False content="rc=0"
+tool_use_result: {"stdout": "rc=0", "stderr": "", "interrupted": false, "isImage": false, "noOutputExpected": false}
+tool_result_meta: [{"id": "toolu_stub0001", "permission_decision": {"decision": "accept", "source": "config", "reason_type": "other"}}]
+result: subtype=success is_error=False permission_denials=0
+
+=== sandbox/netno
+args: (none)
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "excludedCommands": ["date"], "network": {"allowedDomains": ["allowed.invalid"], "allowAllUnixSockets": true}, "filesystem": {"denyRead": ["/etc/issue", "/etc/apt"]}}}
+exit code: 0
+init: permissionMode=default sandbox_enabled=True
+tool_use: {"command": "curl -sS -m 10 http://example.org/", "description": "Fetch a host that is not allowed"}
+tool_result: is_error=False content="Connection blocked by network allowlist\n<sandbox_violations>\ndeny network-outbound example.org:80 (user denied)\n</sandbox_violations>"
+tool_use_result: {"stdout": "Connection blocked by network allowlist", "stderr": "<sandbox_violations>\ndeny network-outbound example.org:80 (user denied)\n</sandbox_violations>", "interrupted": false, "isImage": false, "noOutputExpected": false}
+tool_result_meta: [{"id": "toolu_stub0001", "remedy": {"kind": "sandbox_violation"}, "permission_decision": {"decision": "accept", "source": "config", "reason_type": "other"}}]
+result: subtype=success is_error=False permission_denials=0
+
+=== sandbox/netok
+args: (none)
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "excludedCommands": ["date"], "network": {"allowedDomains": ["allowed.invalid"], "allowAllUnixSockets": true}, "filesystem": {"denyRead": ["/etc/issue", "/etc/apt"]}}}
+exit code: 0
+init: permissionMode=default sandbox_enabled=True
+tool_use: {"command": "curl -sS -m 10 http://allowed.invalid/", "description": "Fetch an allowed host"}
+tool_result: is_error=False content="Bad Gateway"
+tool_use_result: {"stdout": "Bad Gateway", "stderr": "", "interrupted": false, "isImage": false, "noOutputExpected": false}
+tool_result_meta: [{"id": "toolu_stub0001", "permission_decision": {"decision": "accept", "source": "config", "reason_type": "other"}}]
+result: subtype=success is_error=False permission_denials=0
+
+=== sandbox/dis
+args: (none)
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "excludedCommands": ["date"], "network": {"allowedDomains": ["allowed.invalid"], "allowAllUnixSockets": true}, "filesystem": {"denyRead": ["/etc/issue", "/etc/apt"]}}}
+exit code: 0
+init: permissionMode=default sandbox_enabled=True
+tool_use: {"command": "echo outside2 > /var/tmp/parity-sbx-outside2.txt && echo wrote", "description": "Write outside unsandboxed", "dangerouslyDisableSandbox": true}
+system/permission_denied: {"tool_name": "Bash", "decision_reason_type": "sandboxOverride", "message": "Run outside of the sandbox"}
+tool_result: is_error=True content="Run outside of the sandbox"
+tool_result_meta: [{"id": "toolu_stub0001", "non_execution_kind": "user-rejected", "permission_decision": {"decision": "reject", "source": "config"}}]
+result: subtype=success is_error=False permission_denials=1
+
+=== sandbox/excl
+args: (none)
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "excludedCommands": ["date"], "network": {"allowedDomains": ["allowed.invalid"], "allowAllUnixSockets": true}, "filesystem": {"denyRead": ["/etc/issue", "/etc/apt"]}}}
+exit code: 0
+init: permissionMode=default sandbox_enabled=True
+tool_use: {"command": "date +%Y > /var/tmp/parity-sbx-date.txt; echo rc=$?", "description": "Excluded command"}
+tool_result: is_error=False content="/bin/bash: line 1: /var/tmp/parity-sbx-date.txt: Read-only file system\nrc=1"
+tool_use_result: {"stdout": "/bin/bash: line 1: /var/tmp/parity-sbx-date.txt: Read-only file system\nrc=1", "stderr": "", "interrupted": false, "isImage": false, "noOutputExpected": false}
+tool_result_meta: [{"id": "toolu_stub0001", "permission_decision": {"decision": "accept", "source": "config", "reason_type": "other"}}]
+result: subtype=success is_error=False permission_denials=0
+
+=== sandbox/env
+args: (none)
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "excludedCommands": ["date"], "network": {"allowedDomains": ["allowed.invalid"], "allowAllUnixSockets": true}, "filesystem": {"denyRead": ["/etc/issue", "/etc/apt"]}}}
+exit code: 0
+init: permissionMode=default sandbox_enabled=True
+tool_use: {"command": "env | grep -i -E 'proxy|TMPDIR|SANDBOX|^TMP=|^TEMP=' | sort; echo; ls -a . ; cat /proc/self/status | grep -i -E 'seccomp|NoNewPrivs'; id -u", "description": "Show the sandbox environment"}
+system/permission_denied: {"tool_name": "Bash", "message": "cat in '/proc/2603708/status' was blocked. For security, Claude Code may only concatenate files from the allowed working directories for this session: '/home/user/project'."}
+tool_result: is_error=True content="cat in '/proc/2603708/status' was blocked. For security, Claude Code may only concatenate files from the allowed working directories for this session: '/home/user/project'."
+tool_result_meta: [{"id": "toolu_stub0001", "non_execution_kind": "user-rejected", "permission_decision": {"decision": "reject", "source": "config"}}]
+result: subtype=success is_error=False permission_denials=1
+
+=== sandbox/tmp
+args: (none)
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "excludedCommands": ["date"], "network": {"allowedDomains": ["allowed.invalid"], "allowAllUnixSockets": true}, "filesystem": {"denyRead": ["/etc/issue", "/etc/apt"]}}}
+exit code: 0
+init: permissionMode=default sandbox_enabled=True
+tool_use: {"command": "echo t > $TMPDIR/t.txt && echo tmpdir-ok; echo x > /tmp/parity-sbx-tmp.txt; echo rc=$?", "description": "Write temporary files"}
+tool_result: is_error=False content="tmpdir-ok\n/bin/bash: line 1: /tmp/parity-sbx-tmp.txt: Read-only file system\nrc=1"
+tool_use_result: {"stdout": "tmpdir-ok\n/bin/bash: line 1: /tmp/parity-sbx-tmp.txt: Read-only file system\nrc=1", "stderr": "", "interrupted": false, "isImage": false, "noOutputExpected": false}
+tool_result_meta: [{"id": "toolu_stub0001", "permission_decision": {"decision": "accept", "source": "config", "reason_type": "other"}}]
+result: subtype=success is_error=False permission_denials=0
+
+=== sandbox/dis-allowed
+args: --allowedTools Bash
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "excludedCommands": ["date"], "network": {"allowedDomains": ["allowed.invalid"], "allowAllUnixSockets": true}, "filesystem": {"denyRead": ["/etc/issue", "/etc/apt"]}}}
+exit code: 0
+init: permissionMode=default sandbox_enabled=True
+tool_use: {"command": "echo outside2 > /var/tmp/parity-sbx-outside2.txt && echo wrote", "description": "Write outside unsandboxed", "dangerouslyDisableSandbox": true}
+system/permission_denied: {"tool_name": "Bash", "decision_reason_type": "sandboxOverride", "message": "Run outside of the sandbox"}
+tool_result: is_error=True content="Run outside of the sandbox"
+tool_result_meta: [{"id": "toolu_stub0001", "non_execution_kind": "user-rejected", "permission_decision": {"decision": "reject", "source": "config"}}]
+result: subtype=success is_error=False permission_denials=1
+
+=== sandbox/strict-dis
+args: (none)
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "allowUnsandboxedCommands": false, "network": {"allowAllUnixSockets": true}}}
+exit code: 0
+init: permissionMode=default sandbox_enabled=True
+tool_use: {"command": "echo outside2 > /var/tmp/parity-sbx-outside2.txt && echo wrote", "description": "Write outside unsandboxed", "dangerouslyDisableSandbox": true}
+tool_result: is_error=True content="Exit code 1\n/bin/bash: line 1: /var/tmp/parity-sbx-outside2.txt: Read-only file system"
+tool_result_meta: [{"id": "toolu_stub0001", "permission_decision": {"decision": "accept", "source": "config", "reason_type": "other"}}]
+result: subtype=success is_error=False permission_denials=0
+
+=== sandbox/seccomp-in
+args: (none)
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true}}
+exit code: 0
+init: permissionMode=default sandbox_enabled=True
+tool_use: {"command": "echo inside > inside.txt && cat inside.txt", "description": "Write inside"}
+tool_result: is_error=True content="Exit code 1\napply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied"
+tool_result_meta: [{"id": "toolu_stub0001", "permission_decision": {"decision": "accept", "source": "config", "reason_type": "other"}}]
+result: subtype=success is_error=False permission_denials=0
+
+=== sandbox/nosocat-in
+args: (none)
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "excludedCommands": ["date"], "network": {"allowedDomains": ["allowed.invalid"], "allowAllUnixSockets": true}, "filesystem": {"denyRead": ["/etc/issue", "/etc/apt"]}}}
+PATH: without socat
+stderr: ⚠ Sandbox disabled: sandbox is enabled but dependencies are missing: socat not installed · install missing tools (e.g. apt install bubblewrap socat) or see https://code.claude.com/docs/en/sandboxing
+  Commands will run WITHOUT sandboxing. Network and filesystem restrictions will NOT be enforced.
+exit code: 0
+init: permissionMode=default sandbox_enabled=False
+tool_use: {"command": "echo inside > inside.txt && cat inside.txt", "description": "Write inside"}
+system/permission_denied: {"tool_name": "Bash", "message": "Output redirection to '/home/user/project/inside.txt' needs approval. The path is inside the working directories for this session ('/home/user/project'), and Claude Code asks before a shell command creates, changes or removes files there."}
+tool_result: is_error=True content="Output redirection to '/home/user/project/inside.txt' needs approval. The path is inside the working directories for this session ('/home/user/project'), and Claude Code asks before a shell command creates, changes or removes files there."
+tool_result_meta: [{"id": "toolu_stub0001", "non_execution_kind": "user-rejected", "permission_decision": {"decision": "reject", "source": "config"}}]
+result: subtype=success is_error=False permission_denials=1
+
+=== sandbox/nosocat-fail
+args: (none)
+settings: {"sandbox": {"enabled": true, "failIfUnavailable": true, "autoAllowBashIfSandboxed": true}}
+PATH: without socat
+stderr: Error: sandbox required but unavailable: sandbox is enabled but dependencies are missing: socat not installed · install missing tools (e.g. apt install bubblewrap socat) or see https://code.claude.com/docs/en/sandboxing
+  Refusing to start without a working sandbox (see sandbox.failIfUnavailable).
+exit code: 1
+result: subtype=error_during_execution is_error=True permission_denials=0
+
+=== sbx2/p-excl
+args: (none)
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "network": {"allowAllUnixSockets": true}, "excludedCommands": ["date"]}}
+exit code: 0
+init: permissionMode=default sandbox_enabled=True
+tool_use: {"command": "date +%Y", "description": "Excluded command"}
+tool_result: is_error=False content="2026"
+tool_use_result: {"stdout": "2026", "stderr": "", "interrupted": false, "isImage": false, "noOutputExpected": false}
+tool_result_meta: [{"id": "toolu_stub0001", "permission_decision": {"decision": "accept", "source": "config", "reason_type": "other"}}]
+result: subtype=success is_error=False permission_denials=0
+
+=== sbx2/p-excl-allowed
+args: --allowedTools Bash(date:*)
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "network": {"allowAllUnixSockets": true}, "excludedCommands": ["date"]}}
+exit code: 0
+init: permissionMode=default sandbox_enabled=True
+tool_use: {"command": "date +%Y", "description": "Excluded command"}
+tool_result: is_error=False content="2026"
+tool_use_result: {"stdout": "2026", "stderr": "", "interrupted": false, "isImage": false, "noOutputExpected": false}
+tool_result_meta: [{"id": "toolu_stub0001", "permission_decision": {"decision": "accept", "source": "config", "reason_type": "other"}}]
+result: subtype=success is_error=False permission_denials=0
+
+=== sbx2/p-proc
+args: (none)
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "network": {"allowAllUnixSockets": true}}}
+exit code: 0
+init: permissionMode=default sandbox_enabled=True
+tool_use: {"command": "cat /proc/self/status", "description": "Read proc"}
+tool_result: is_error=False content="Name:\tcat\nUmask:\t0002\nState:\tR (running)\nTgid:\t8\nNgid:\t0\nPid:\t8\nPPid:\t7\nTracerPid:\t0\nUid:\t1001\t1001\t1001\t1001\nGid:\t1001\t1001\t1001\t1001\nFDSize:\t64\nGroups:\t1001 \nNStgid:\t8\nNSpid:\t8\nNSpgid:\t1\nNSsid:\t1\nKthread:\t0\nVmPeak:\t   17784 kB\nVmSize:\t   17784 kB\nVmLck:\t       0 kB\nVmPin:\t       0 kB\nVmHWM:\t    7400 kB\nVmRSS:\t    7400 kB\nRssAnon:\t    1380 kB\nRssFile:\t    6020 kB\nRssShmem:\t       0 kB\nVmData:\t     424 kB\nVmStk:\t     132 kB\nVmExe:\t    4928 kB\nVmLib:\t    3972 kB\nVmPTE:\t      72 kB\nVmSwap:\t       0 kB\nHugetlbPages:\t       0 kB\nCoreDumping:\t0\nTHP_enabled:\t1\nuntag_mask:\t0xffffffffffffffff\nThreads:\t1\nSigQ:\t0/87207\nSigPnd:\t0000000000000000\nShdPnd:\t0000000000000000\nSigBlk:\t0000000000000000\nSigIgn:\t0000000000000000\nSigCgt:\t0000000000000000\nCapInh:\t0000000000000000\nCapPrm:\t0000000000000000\nCapEff:\t0000000000000000\nCapBnd:\t0000000000000000\nCapAmb:\t0000000000000000\nNoNewPrivs:\t1\nSeccomp:\t0\nSeccomp_filters:\t0\nSpeculation_Store_Bypass:\tthread vulnerable\nSpeculationIndirectBranch:\tconditional enabled\nCpus_allowed:\tff\nCpus_allowed_list:\t0-7\nMems_allowed:\t00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000001\nMems_allowed_list:\t0\nvoluntary_ctxt
+tool_use_result: {"stdout": "Name:\tcat\nUmask:\t0002\nState:\tR (running)\nTgid:\t8\nNgid:\t0\nPid:\t8\nPPid:\t7\nTracerPid:\t0\nUid:\t1001\t1001\t1001\t1001\nGid:\t1001\t1001\t1001\t1001\nFDSize:\t64\nGroups:\t1001 \nNStgid:\t8\nNSpid:\t8\nNSpgid:\t1\nNSsid:\t1\nKthread:\t0\nVmPeak:\t   17784 kB\nVmSize:\t   17784 kB\nVmLck:\t       0 kB\nVmPin:\t       0 kB\nVmHWM:\t    74", "stderr": "", "interrupted": false, "isImage": false, "noOutputExpected": false}
+tool_result_meta: [{"id": "toolu_stub0001", "permission_decision": {"decision": "accept", "source": "config", "reason_type": "other"}}]
+result: subtype=success is_error=False permission_denials=0
+
+=== sbx2/p-procv
+args: (none)
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "network": {"allowAllUnixSockets": true}}}
+exit code: 0
+init: permissionMode=default sandbox_enabled=True
+tool_use: {"command": "cat /proc/version", "description": "Read proc version"}
+tool_result: is_error=False content="Linux version 7.0.0-38-generic (buildd@lcy02-amd64-070) (x86_64-linux-gnu-gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0, GNU ld (GNU Binutils for Ubuntu) 2.46) #38-Ubuntu SMP PREEMPT_DYNAMIC Fri Sep  4 09:10:14 UTC 2026"
+tool_use_result: {"stdout": "Linux version 7.0.0-38-generic (buildd@lcy02-amd64-070) (x86_64-linux-gnu-gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0, GNU ld (GNU Binutils for Ubuntu) 2.46) #38-Ubuntu SMP PREEMPT_DYNAMIC Fri Sep  4 09:10:14 UTC 2026", "stderr": "", "interrupted": false, "isImage": false, "noOutputExpected": false}
+tool_result_meta: [{"id": "toolu_stub0001", "permission_decision": {"decision": "accept", "source": "config", "reason_type": "other"}}]
+result: subtype=success is_error=False permission_denials=0
+
+=== sbx2/p-etc
+args: (none)
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "network": {"allowAllUnixSockets": true}}}
+exit code: 0
+init: permissionMode=default sandbox_enabled=True
+tool_use: {"command": "cat /etc/os-release", "description": "Read etc"}
+tool_result: is_error=False content="PRETTY_NAME=\"Ubuntu 26.04 LTS\"\nNAME=\"Ubuntu\"\nVERSION_ID=\"26.04\"\nVERSION=\"26.04 (Resolute Raccoon)\"\nVERSION_CODENAME=resolute\nID=ubuntu\nID_LIKE=debian\nHOME_URL=\"https://www.ubuntu.com/\"\nSUPPORT_URL=\"https://help.ubuntu.com/\"\nBUG_REPORT_URL=\"https://bugs.launchpad.net/ubuntu/\"\nPRIVACY_POLICY_URL=\"https://www.ubuntu.com/legal/terms-and-policies/privacy-policy\"\nUBUNTU_CODENAME=resolute\nLOGO=ubuntu-logo"
+tool_use_result: {"stdout": "PRETTY_NAME=\"Ubuntu 26.04 LTS\"\nNAME=\"Ubuntu\"\nVERSION_ID=\"26.04\"\nVERSION=\"26.04 (Resolute Raccoon)\"\nVERSION_CODENAME=resolute\nID=ubuntu\nID_LIKE=debian\nHOME_URL=\"https://www.ubuntu.com/\"\nSUPPORT_URL=\"https://help.ubuntu.com/\"\nBUG_REPORT_URL=\"https://bugs.launchpad.net/ubuntu/\"\nPRIVACY_POLICY_URL=\"http", "stderr": "", "interrupted": false, "isImage": false, "noOutputExpected": false}
+tool_result_meta: [{"id": "toolu_stub0001", "permission_decision": {"decision": "accept", "source": "config", "reason_type": "other"}}]
+result: subtype=success is_error=False permission_denials=0
+
+=== sbx2/p-sock
+args: (none)
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "network": {"allowAllUnixSockets": true}}}
+exit code: 0
+init: permissionMode=default sandbox_enabled=True
+tool_use: {"command": "python3 -c \"import socket;s=socket.socket(socket.AF_UNIX);print('unix-ok')\"", "description": "Open a unix socket"}
+tool_result: is_error=False content="unix-ok"
+tool_use_result: {"stdout": "unix-ok", "stderr": "", "interrupted": false, "isImage": false, "noOutputExpected": false}
+tool_result_meta: [{"id": "toolu_stub0001", "permission_decision": {"decision": "accept", "source": "config", "reason_type": "other"}}]
+result: subtype=success is_error=False permission_denials=0
+
+=== sbx2/p-sock-filter
+args: (none)
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true}}
+exit code: 0
+init: permissionMode=default sandbox_enabled=True
+tool_use: {"command": "python3 -c \"import socket;s=socket.socket(socket.AF_UNIX);print('unix-ok')\"", "description": "Open a unix socket"}
+tool_result: is_error=True content="Exit code 1\napply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied"
+tool_result_meta: [{"id": "toolu_stub0001", "permission_decision": {"decision": "accept", "source": "config", "reason_type": "other"}}]
+result: subtype=success is_error=False permission_denials=0
+
+=== sbx2/p-netdeny
+args: (none)
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "network": {"allowAllUnixSockets": true, "deniedDomains": ["bad.example"]}}}
+exit code: 0
+init: permissionMode=default sandbox_enabled=True
+tool_use: {"command": "curl -sS -m 10 http://bad.example/", "description": "Fetch a denied host"}
+tool_result: is_error=False content="Connection blocked by network allowlist\n<sandbox_violations>\ndeny network-outbound bad.example:80 (host is on the deny list)\n</sandbox_violations>"
+tool_use_result: {"stdout": "Connection blocked by network allowlist", "stderr": "<sandbox_violations>\ndeny network-outbound bad.example:80 (host is on the deny list)\n</sandbox_violations>", "interrupted": false, "isImage": false, "noOutputExpected": false}
+tool_result_meta: [{"id": "toolu_stub0001", "remedy": {"kind": "sandbox_violation"}, "permission_decision": {"decision": "accept", "source": "config", "reason_type": "other"}}]
+result: subtype=success is_error=False permission_denials=0
+
+=== sbx2/p-netstrict
+args: (none)
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "network": {"allowAllUnixSockets": true, "strictAllowlist": true, "allowedDomains": ["a.example"]}}}
+exit code: 0
+init: permissionMode=default sandbox_enabled=True
+tool_use: {"command": "curl -sS -m 10 https://example.org/", "description": "Fetch https not allowed"}
+tool_result: is_error=True content="Exit code 7\ncurl: (7) CONNECT tunnel failed, response 403\n\n<sandbox_violations>\ndeny network-outbound example.org:443 (host is not on the allow list)\n</sandbox_violations>"
+tool_result_meta: [{"id": "toolu_stub0001", "remedy": {"kind": "sandbox_violation"}, "permission_decision": {"decision": "accept", "source": "config", "reason_type": "other"}}]
+result: subtype=success is_error=False permission_denials=0
+
+=== sbx2/p-https
+args: (none)
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "network": {"allowAllUnixSockets": true}}}
+exit code: 0
+init: permissionMode=default sandbox_enabled=True
+tool_use: {"command": "curl -sS -m 10 https://example.org/", "description": "Fetch https not allowed"}
+tool_result: is_error=True content="Exit code 7\ncurl: (7) CONNECT tunnel failed, response 403\n\n<sandbox_violations>\ndeny network-outbound example.org:443 (user denied)\n</sandbox_violations>"
+tool_result_meta: [{"id": "toolu_stub0001", "remedy": {"kind": "sandbox_violation"}, "permission_decision": {"decision": "accept", "source": "config", "reason_type": "other"}}]
+result: subtype=success is_error=False permission_denials=0
+
+=== sbx2/p-two
+args: (none)
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "network": {"allowAllUnixSockets": true}}}
+exit code: 0
+init: permissionMode=default sandbox_enabled=True
+tool_use: {"command": "curl -sS -m 5 http://one.example/; curl -sS -m 5 http://two.example/; echo x > /var/tmp/parity-sbx-two.txt", "description": "Two hosts and a write"}
+tool_result: is_error=True content="Exit code 1\nConnection blocked by network allowlist\nConnection blocked by network allowlist\n/bin/bash: line 1: /var/tmp/parity-sbx-two.txt: Read-only file system\n\n<sandbox_violations>\ndeny network-outbound one.example:80 (user denied)\ndeny network-outbound two.example:80 (user denied)\n</sandbox_violations>"
+tool_result_meta: [{"id": "toolu_stub0001", "remedy": {"kind": "sandbox_violation"}, "permission_decision": {"decision": "accept", "source": "config", "reason_type": "other"}}]
+result: subtype=success is_error=False permission_denials=0
+
+=== sbx2/p-two-ignore
+args: (none)
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "network": {"allowAllUnixSockets": true}, "ignoreViolations": {"*": ["one.example:80"]}}}
+exit code: 0
+init: permissionMode=default sandbox_enabled=True
+tool_use: {"command": "curl -sS -m 5 http://one.example/; curl -sS -m 5 http://two.example/; echo x > /var/tmp/parity-sbx-two.txt", "description": "Two hosts and a write"}
+tool_result: is_error=True content="Exit code 1\nConnection blocked by network allowlist\nConnection blocked by network allowlist\n/bin/bash: line 1: /var/tmp/parity-sbx-two.txt: Read-only file system\n\n<sandbox_violations>\ndeny network-outbound two.example:80 (user denied)\n</sandbox_violations>"
+tool_result_meta: [{"id": "toolu_stub0001", "remedy": {"kind": "sandbox_violation"}, "permission_decision": {"decision": "accept", "source": "config", "reason_type": "other"}}]
+result: subtype=success is_error=False permission_denials=0
+
+=== sbx2/p-bg
+args: (none)
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "network": {"allowAllUnixSockets": true}}}
+exit code: 0
+init: permissionMode=default sandbox_enabled=True
+tool_use: {"command": "curl -sS -m 10 http://example.org/", "description": "Background fetch", "run_in_background": true}
+tool_result: is_error=False content="Command running in background with ID: b9i5eqi00. Output is being written to: /tmp/claude-1001/-home-user-project/d6154150-e093-4df7-877d-3ec805169787/tasks/b9i5eqi00.output. You will be notified when it completes. To check interim output, use Read on that file path."
+tool_use_result: {"stdout": "", "stderr": "", "interrupted": false, "isImage": false, "noOutputExpected": false, "backgroundTaskId": "b9i5eqi00", "backgroundOutputPath": "/tmp/claude-1001/-home-user-project/d6154150-e093-4df7-877d-3ec805169787/tasks/b9i5eqi00.output"}
+tool_result_meta: [{"id": "toolu_stub0001", "permission_decision": {"decision": "accept", "source": "config", "reason_type": "other"}}]
+result: subtype=success is_error=False permission_denials=0
+init: permissionMode=default sandbox_enabled=True
+result: subtype=success is_error=False permission_denials=0
+
+=== sbx2/p-bypass
+args: --permission-mode bypassPermissions
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "network": {"allowAllUnixSockets": true}}}
+exit code: 0
+init: permissionMode=bypassPermissions sandbox_enabled=True
+tool_use: {"command": "curl -sS -m 10 https://example.org/", "description": "Fetch https not allowed"}
+tool_result: is_error=True content="Exit code 7\ncurl: (7) CONNECT tunnel failed, response 502"
+tool_result_meta: [{"id": "toolu_stub0001", "permission_decision": {"decision": "accept", "source": "config", "reason_type": "mode"}}]
+result: subtype=success is_error=False permission_denials=0
+
+=== sbx2/p-dontask
+args: --permission-mode dontAsk
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "network": {"allowAllUnixSockets": true}}}
+exit code: 0
+init: permissionMode=dontAsk sandbox_enabled=True
+tool_use: {"command": "curl -sS -m 10 https://example.org/", "description": "Fetch https not allowed"}
+tool_result: is_error=True content="Exit code 7\ncurl: (7) CONNECT tunnel failed, response 403\n\n<sandbox_violations>\ndeny network-outbound example.org:443 (user denied)\n</sandbox_violations>"
+tool_result_meta: [{"id": "toolu_stub0001", "remedy": {"kind": "sandbox_violation"}, "permission_decision": {"decision": "accept", "source": "config", "reason_type": "other"}}]
+result: subtype=success is_error=False permission_denials=0
+
+=== sbx3/dis-auto
+args: --permission-mode auto
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "network": {"allowAllUnixSockets": true}}}
+exit code: 1
+init: permissionMode=auto sandbox_enabled=True
+tool_use: {"command": "echo outside2 > /var/tmp/parity-sbx-outside2.txt && echo wrote", "description": "Write outside unsandboxed", "dangerouslyDisableSandbox": true}
+system/permission_denied: {"tool_name": "Bash", "decision_reason_type": "classifier", "message": "Auto mode is unavailable: its safety check does not run for this session, so Bash was not run. Other actions that need the check will be denied too, and retrying won't help. Finish what you can without them, then tell the user what is blocked and that they can switch to another permission mode."}
+tool_result: is_error=True content="Auto mode is unavailable: its safety check does not run for this session, so Bash was not run. Other actions that need the check will be denied too, and retrying won't help. Finish what you can without them, then tell the user what is blocked and that they can switch to another permission mode."
+tool_result_meta: [{"id": "toolu_stub0001", "non_execution_kind": "automode-unavailable", "refused_by": "auto_mode", "permission_decision": {"decision": "reject", "source": "config", "reason_type": "classifier"}}]
+result: subtype=success is_error=True permission_denials=1
+
+=== sbx3/dis-bypass
+args: --permission-mode bypassPermissions
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "network": {"allowAllUnixSockets": true}}}
+exit code: 0
+init: permissionMode=bypassPermissions sandbox_enabled=True
+tool_use: {"command": "echo outside2 > /var/tmp/parity-sbx-outside2.txt && echo wrote", "description": "Write outside unsandboxed", "dangerouslyDisableSandbox": true}
+tool_result: is_error=False content="wrote"
+tool_use_result: {"stdout": "wrote", "stderr": "", "interrupted": false, "isImage": false, "noOutputExpected": false, "dangerouslyDisableSandbox": true}
+tool_result_meta: [{"id": "toolu_stub0001", "permission_decision": {"decision": "accept", "source": "config", "reason_type": "mode"}}]
+result: subtype=success is_error=False permission_denials=0
+
+=== sbx3/dis-dontask
+args: --permission-mode dontAsk
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "network": {"allowAllUnixSockets": true}}}
+exit code: 0
+init: permissionMode=dontAsk sandbox_enabled=True
+tool_use: {"command": "echo outside2 > /var/tmp/parity-sbx-outside2.txt && echo wrote", "description": "Write outside unsandboxed", "dangerouslyDisableSandbox": true}
+system/permission_denied: {"tool_name": "Bash", "decision_reason_type": "mode", "message": "Permission to use Bash has been denied because Claude Code is running in don't ask mode. IMPORTANT: You *may* attempt to accomplish this action using other tools that might naturally be used to accomplish this goal, e.g. using head instead of cat. But you *should not* attempt to work around this denial in malicious ways, e.g. do not use your ability to run tests to execute non-test actions. You should only try to work around this restriction in reasonable ways that do not attempt to bypass the intent behind this denial. If you believe this capability is essential to complete the user's request, STOP and explain to the user what you were trying to do and why you need this permission. Let the user decide how to proceed."}
+tool_result: is_error=True content="Permission to use Bash has been denied because Claude Code is running in don't ask mode. IMPORTANT: You *may* attempt to accomplish this action using other tools that might naturally be used to accomplish this goal, e.g. using head instead of cat. But you *should not* attempt to work around this denial in malicious ways, e.g. do not use your ability to run tests to execute non-test actions. You should only try to work around this restriction in reasonable ways that do not attempt to bypass the intent behind this denial. If you believe this capability is essential to complete the user's request, STOP and explain to the user what you were trying to do and why you need this permission. Let the user decide how to proceed."
+tool_result_meta: [{"id": "toolu_stub0001", "non_execution_kind": "permission-rule", "refused_by": "dont_ask", "permission_decision": {"decision": "reject", "source": "config", "reason_type": "mode"}}]
+result: subtype=success is_error=False permission_denials=1
+
+=== sbx3/dis-acceptedits
+args: --permission-mode acceptEdits
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "network": {"allowAllUnixSockets": true}}}
+exit code: 0
+init: permissionMode=acceptEdits sandbox_enabled=True
+tool_use: {"command": "echo outside2 > /var/tmp/parity-sbx-outside2.txt && echo wrote", "description": "Write outside unsandboxed", "dangerouslyDisableSandbox": true}
+system/permission_denied: {"tool_name": "Bash", "decision_reason_type": "sandboxOverride", "message": "Run outside of the sandbox"}
+tool_result: is_error=True content="Run outside of the sandbox"
+tool_result_meta: [{"id": "toolu_stub0001", "non_execution_kind": "user-rejected", "permission_decision": {"decision": "reject", "source": "config"}}]
+result: subtype=success is_error=False permission_denials=1
+
+=== sbx3/hosts-auto
+args: --permission-mode auto
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "network": {"allowAllUnixSockets": true}}}
+exit code: 1
+init: permissionMode=auto sandbox_enabled=True
+tool_use: {"command": "curl -sS -m 10 http://example.org/", "description": "Fetch with hosts", "allowed_domains": ["example.org"]}
+system/permission_denied: {"tool_name": "Bash", "decision_reason_type": "classifier", "message": "Auto mode is unavailable: its safety check does not run for this session, so Bash was not run. Other actions that need the check will be denied too, and retrying won't help. Finish what you can without them, then tell the user what is blocked and that they can switch to another permission mode."}
+tool_result: is_error=True content="Auto mode is unavailable: its safety check does not run for this session, so Bash was not run. Other actions that need the check will be denied too, and retrying won't help. Finish what you can without them, then tell the user what is blocked and that they can switch to another permission mode."
+tool_result_meta: [{"id": "toolu_stub0001", "non_execution_kind": "automode-unavailable", "refused_by": "auto_mode", "permission_decision": {"decision": "reject", "source": "config", "reason_type": "classifier"}}]
+result: subtype=success is_error=True permission_denials=1
+
+=== sbx3/hosts-default
+args: --permission-mode default
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "network": {"allowAllUnixSockets": true}}}
+exit code: 0
+init: permissionMode=default sandbox_enabled=True
+tool_use: {"command": "curl -sS -m 10 http://example.org/", "description": "Fetch with hosts", "allowed_domains": ["example.org"]}
+tool_result: is_error=False content="Connection blocked by network allowlist\n<sandbox_violations>\ndeny network-outbound example.org:80 (user denied)\n</sandbox_violations>"
+tool_use_result: {"stdout": "Connection blocked by network allowlist", "stderr": "<sandbox_violations>\ndeny network-outbound example.org:80 (user denied)\n</sandbox_violations>", "interrupted": false, "isImage": false, "noOutputExpected": false}
+tool_result_meta: [{"id": "toolu_stub0001", "remedy": {"kind": "sandbox_violation"}, "permission_decision": {"decision": "accept", "source": "config", "reason_type": "other"}}]
+result: subtype=success is_error=False permission_denials=0
+
+=== sbx3/net-auto
+args: --permission-mode auto
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "network": {"allowAllUnixSockets": true}}}
+exit code: 1
+init: permissionMode=auto sandbox_enabled=True
+tool_use: {"command": "curl -sS -m 10 http://example.org/", "description": "Fetch"}
+system/permission_denied: {"tool_name": "Bash", "decision_reason_type": "classifier", "message": "Auto mode is unavailable: its safety check does not run for this session, so Bash was not run. Other actions that need the check will be denied too, and retrying won't help. Finish what you can without them, then tell the user what is blocked and that they can switch to another permission mode."}
+tool_result: is_error=True content="Auto mode is unavailable: its safety check does not run for this session, so Bash was not run. Other actions that need the check will be denied too, and retrying won't help. Finish what you can without them, then tell the user what is blocked and that they can switch to another permission mode."
+tool_result_meta: [{"id": "toolu_stub0001", "non_execution_kind": "automode-unavailable", "refused_by": "auto_mode", "permission_decision": {"decision": "reject", "source": "config", "reason_type": "classifier"}}]
+result: subtype=success is_error=True permission_denials=1
+
+=== sbx3/net-bypass
+args: --permission-mode bypassPermissions
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "network": {"allowAllUnixSockets": true}}}
+exit code: 0
+init: permissionMode=bypassPermissions sandbox_enabled=True
+tool_use: {"command": "curl -sS -m 10 http://example.org/", "description": "Fetch"}
+tool_result: is_error=False content="Bad Gateway"
+tool_use_result: {"stdout": "Bad Gateway", "stderr": "", "interrupted": false, "isImage": false, "noOutputExpected": false}
+tool_result_meta: [{"id": "toolu_stub0001", "permission_decision": {"decision": "accept", "source": "config", "reason_type": "mode"}}]
+result: subtype=success is_error=False permission_denials=0
+
+=== sbx3/inside-auto
+args: --permission-mode auto
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "network": {"allowAllUnixSockets": true}}}
+exit code: 0
+init: permissionMode=auto sandbox_enabled=True
+tool_use: {"command": "echo inside > inside.txt && cat inside.txt", "description": "Write inside"}
+tool_result: is_error=False content="inside"
+tool_use_result: {"stdout": "inside", "stderr": "", "interrupted": false, "isImage": false, "noOutputExpected": false}
+tool_result_meta: [{"id": "toolu_stub0001", "permission_decision": {"decision": "accept", "source": "config", "reason_type": "mode"}}]
+result: subtype=success is_error=False permission_denials=0
+
+=== sbx3/inside-dontask
+args: --permission-mode dontAsk
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "network": {"allowAllUnixSockets": true}}}
+exit code: 0
+init: permissionMode=dontAsk sandbox_enabled=True
+tool_use: {"command": "echo inside > inside.txt && cat inside.txt", "description": "Write inside"}
+tool_result: is_error=False content="inside"
+tool_use_result: {"stdout": "inside", "stderr": "", "interrupted": false, "isImage": false, "noOutputExpected": false}
+tool_result_meta: [{"id": "toolu_stub0001", "permission_decision": {"decision": "accept", "source": "config", "reason_type": "other"}}]
+result: subtype=success is_error=False permission_denials=0
+
+=== sbx3/inside-plan
+args: --permission-mode plan
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "network": {"allowAllUnixSockets": true}}}
+exit code: 1
+init: permissionMode=plan sandbox_enabled=True
+tool_use: {"command": "echo inside > inside.txt && cat inside.txt", "description": "Write inside"}
+system/permission_denied: {"tool_name": "Bash", "decision_reason_type": "classifier", "message": "Auto mode is unavailable: its safety check does not run for this session, so Bash was not run. Other actions that need the check will be denied too, and retrying won't help. Finish what you can without them, then tell the user what is blocked and that they can switch to another permission mode."}
+tool_result: is_error=True content="Auto mode is unavailable: its safety check does not run for this session, so Bash was not run. Other actions that need the check will be denied too, and retrying won't help. Finish what you can without them, then tell the user what is blocked and that they can switch to another permission mode."
+tool_result_meta: [{"id": "toolu_stub0001", "non_execution_kind": "automode-unavailable", "refused_by": "auto_mode", "permission_decision": {"decision": "reject", "source": "config", "reason_type": "classifier"}}]
+result: subtype=success is_error=True permission_denials=1
+
