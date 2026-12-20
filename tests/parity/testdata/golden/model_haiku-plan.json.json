@@ -627,11 +627,11 @@
  "exit_code": 0,
  "stdout": {
   "api_error_status": null,
-  "duration_api_ms": 101,
-  "duration_ms": 505,
+  "duration_api_ms": 19,
+  "duration_ms": 314,
   "fast_mode_disabled_reason": "sdk_opt_in_required",
   "fast_mode_state": "off",
-  "first_content_frame_ms": 491,
+  "first_content_frame_ms": 308,
   "is_error": false,
   "modelUsage": {
    "claude-sonnet-5-5": {
@@ -685,10 +685,10 @@
   },
   "subtype": "success",
   "terminal_reason": "completed",
-  "time_to_request_ms": 406,
+  "time_to_request_ms": 297,
   "total_cost_usd": 0.00030000000000000003,
-  "ttft_ms": 492,
-  "ttft_stream_ms": 490,
+  "ttft_ms": 309,
+  "ttft_stream_ms": 308,
   "type": "result",
   "usage": {
    "cache_creation": {

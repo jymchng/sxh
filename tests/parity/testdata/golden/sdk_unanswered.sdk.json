@@ -1426,7 +1426,7 @@
    "memory_paths": {
     "auto": "\u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/memory/"
    },
-   "messaging_socket_path": "/tmp/cc-socks-1001/1039900.sock",
+   "messaging_socket_path": "/tmp/cc-socks-1001/2923420.sock",
    "model": "claude-opus-5-5",
    "original_cwd": "\u003cws\u003e",
    "output_style": "default",
@@ -1741,11 +1741,11 @@
   },
   {
    "api_error_status": null,
-   "duration_api_ms": 56,
-   "duration_ms": 174,
+   "duration_api_ms": 128,
+   "duration_ms": 511,
    "fast_mode_disabled_reason": "sdk_opt_in_required",
    "fast_mode_state": "off",
-   "first_content_frame_ms": 113,
+   "first_content_frame_ms": 387,
    "first_request_cache_read_input_tokens": 0,
    "first_request_input_tokens": 100,
    "is_error": false,
@@ -1788,7 +1788,7 @@
    "num_turns": 2,
    "permission_denials": [],
    "queued_turn_count": 0,
-   "request_sent_wall_ms": 1797609163629,
+   "request_sent_wall_ms": 1797791668406,
    "result": "Blue it is.",
    "result_index": 0,
    "safety_stops": 0,
@@ -1820,10 +1820,10 @@
    },
    "subtype": "success",
    "terminal_reason": "completed",
-   "time_to_request_ms": 103,
+   "time_to_request_ms": 303,
    "total_cost_usd": 0.0012000000000000001,
-   "ttft_ms": 114,
-   "ttft_stream_ms": 112,
+   "ttft_ms": 388,
+   "ttft_stream_ms": 386,
    "type": "result",
    "usage": {
     "cache_creation": {

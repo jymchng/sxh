@@ -250,7 +250,7 @@
   "location": "internal/tools/builtin/shell.go, internal/tools/ccdefs/legacy.json"
  },
  {
-  "id": "b-attribution-shift",
+  "id": "b-attribution-shift-records",
   "class": "b",
   "run": "^(model/switch\\.tui|slash/unknown\\.text)$",
   "field": "^body\\.messages\\[0\\]\\.content(\\(len\\)|\\[\\d+\\]\\.text)$",
@@ -314,11 +314,20 @@
   "location": "internal/ccprompt/agents_cc_adapt.go (GuidePrompt), internal/extensions/module/guide_setup.go"
  },
  {
+  "id": "a-sdk-message-blocks",
+  "field": "^body\\.messages\\[\\d+\\]\\.(content\\[\\d+\\]\\.(is_error|content(\\[\\d+\\]\\.text)?|input\\.replace_all|cache_control)|content\\[[A-Za-z]+\\]\\.(cache_control|input\\.replace_all)|role)$",
+  "class": "a",
+  "title": "SDK runs: tool result texts (cron task ids and times)",
+  "note": "The generic entry's fields in the sdk/* runs only (close351, 2026-12-20: outside them it matches nothing in the full run). Seen: sdk/cron.sdk, the CronCreate result's task id and next run time. The SDK control protocol work (sdk3) owns these runs.",
+  "location": "internal/application/agents*",
+  "run": "^sdk/"
+ },
+ {
   "id": "a-message-blocks",
   "field": "^body\\.messages\\[\\d+\\]\\.(content\\[\\d+\\]\\.(is_error|content(\\[\\d+\\]\\.text)?|input\\.replace_all|cache_control)|content\\[[A-Za-z]+\\]\\.(cache_control|input\\.replace_all)|role)$",
   "class": "a",
   "title": "Tool result texts from other areas; parallel result order",
-  "note": "The shapes match (is_error on Bash results, Agent results as text blocks, replace_all:false, wire7); the Bash print-mode denial and the unknown TodoWrite text match since wire8; model/id-tools matches since misc9; the Agent launch text and the background start text differ only by ids and files since harness4 (c-task-ids). Since classa the persisted output's file is <session>/tool-results/<call id>.txt (Claude Code: a b-id, c-task-ids). Left: Claude Code orders parallel results by completion; errors/invalid.text's cache_control on the last block; model/haiku: the role of messages[1] follows a-messages-len.",
+  "note": "Matches nothing outside the sdk/* runs in the full run of 2026-12-20 (close351); those are a-sdk-message-blocks. History: the shapes match (is_error on Bash results, Agent results as text blocks, replace_all:false, wire7); the Bash print-mode denial and the unknown TodoWrite text match since wire8; model/id-tools since misc9; persisted output files are c-task-ids. Known and not in a scenario: Claude Code runs the read-only Bash calls of one response side by side, so their results come in completion order (docs/cc-parity/knowledge/03-tools.md).",
   "location": "internal/application/agents*"
  },
  {
@@ -357,11 +366,20 @@
   "note": "docs/cc-parity/diff-2.1.346-2.1.351.md W-20 is adapted: sxh's worktrees live in .sxh-worktrees/ of the repository on branch worktree-<name> (setting worktree.base_ref), without WorktreeCreate/WorktreeRemove hooks, task checks or pinned-agent switching; SendMessage reaches agents and sessions of this daemon (ses_… ids, <agent_message from_session=…>), not Claude Code's cross-machine, Remote Control and cloud sessions, its delivery and idle notices. docs/differences-from-cc.md (\"Worktree and cross-session tool texts (W-20)\")."
  },
  {
+  "id": "a-sdk-tool-text",
+  "field": "^body\\.tools(\\(names\\)|\\[[A-Za-z]+\\]\\..*)?$",
+  "class": "a",
+  "title": "SDK runs: tool texts in count_tokens requests",
+  "note": "The generic entry's fields in the sdk/* runs only (close351, 2026-12-20). Seen: sdk/context.sdk, whose count_tokens requests have the Agent and ListAgents texts without SendMessage and Monitor's limit. The SDK control protocol work (sdk3) owns these runs.",
+  "location": "internal/application/agents* (subagent tools), internal/tools/builtin (Cron, Monitor, SendMessage texts), goal tools",
+  "run": "^sdk/"
+ },
+ {
   "id": "a-tool-text",
   "field": "^body\\.tools(\\(names\\)|\\[[A-Za-z]+\\]\\..*)?$",
   "class": "a",
   "title": "Tool lists and texts: ListAgents in the subagent, the goal tools in the TUI, the deferred tools' sxh texts",
-  "note": "Since classa (2026-12-18): print mode keeps AskUserQuestion's option preview (Claude Code's SDK schema) and the Agent tool takes name, team_name and mode when agent teams are turned on under -p; the W-20 texts are b-w20-worktree-sendmessage. Left: the general-purpose subagent has ListAgents in sxh only; the TUI offers sxh's GetGoal, SetGoal and PauseGoal; the deferred tools' texts differ where sxh's tools differ (CronCreate without durable jobs, Monitor's 30-minute limit).",
+  "note": "Matches nothing outside the sdk/* runs in the full run of 2026-12-20 (close351); those are a-sdk-tool-text. Closed by close351: the Bash text in auto mode on claude-opus-5-5 has no \"IMPORTANT: Avoid …\" bullet, and the older Bash text is 2.1.351's.",
   "location": "internal/application/agents* (subagent tools), internal/tools/builtin (Cron, Monitor, SendMessage texts), goal tools"
  },
  {
@@ -399,11 +417,20 @@
   "location": "cmd/sxh/headless.go (holdResult)"
  },
  {
+  "id": "a-sdk-stream-sequence",
+  "field": "^stdout\\.sequence$",
+  "class": "a",
+  "title": "SDK runs: message sequence",
+  "note": "The generic entry's field in the sdk/* runs only (close351, 2026-12-20: outside them the sequences match in the full run, agent.stream-json and teams.stream-json included since the scenarios make the order certain). The SDK control protocol work (sdk3) owns these runs.",
+  "location": "internal/runtime or internal/providers (reasoning items), cmd/sxh/headless_cc.go (thinking_tokens)",
+  "run": "^sdk/"
+ },
+ {
   "id": "a-stream-sequence",
   "field": "^stdout\\.sequence$",
   "class": "a",
   "title": "stream-json message sequence differs",
-  "note": "Thinking matches since harness4 (2026-12-17: system/thinking_tokens and the assistant thinking message, from the item's thinking_replay). Left: agent.stream-json and teams.stream-json, where the first result and the subagent's (or teammate's) messages come in another order: Claude Code's in-process subagent ends before its main turn does and writes both results at the end; sxh's subagent (a session of the daemon) ends a moment after, so the first result comes first (see c-agent-finish-time). Otherwise the sequences match (subagents, retries, denials, partial messages, compaction, API errors).",
+  "note": "Matches nothing outside the sdk/* runs in the full run of 2026-12-20 (close351); those are a-sdk-stream-sequence. agent.stream-json and teams.stream-json match since the scenarios hold the main turn's last reply until the subagent has ended (agent, teams: delay_ms 1500) and agent/slow-sub covers the other order.",
   "location": "internal/runtime or internal/providers (reasoning items), cmd/sxh/headless_cc.go (thinking_tokens)"
  },
  {
@@ -446,11 +473,20 @@
   "location": "internal/providers (model catalogue), the API message id through the daemon"
  },
  {
+  "id": "a-sdk-stream-messages",
+  "field": "^stdout\\[(assistant|user|stream_event|system/(task_[a-z]+|background_tasks_changed|permission_denied|api_retry|status|compact_boundary|thinking_tokens))[^\\]]*\\]\\..*$",
+  "class": "a",
+  "title": "SDK runs: stream-json message fields",
+  "note": "The generic entry's fields in the sdk/* runs only (close351, 2026-12-20: outside them it matches nothing in the full run). Seen: user_message_uuid on assistant messages and the other fields of the SDK scenarios. The SDK control protocol work (sdk3) owns these runs.",
+  "location": "internal/runtime/agent (message id on the stream events), internal/permissions (denial text), internal/tools/builtin (result texts), cmd/sxh/headless_cc.go",
+  "run": "^sdk/"
+ },
+ {
   "id": "a-stream-messages",
   "field": "^stdout\\[(assistant|user|stream_event|system/(task_[a-z]+|background_tasks_changed|permission_denied|api_retry|status|compact_boundary|thinking_tokens))[^\\]]*\\]\\..*$",
   "class": "a",
   "title": "stream-json assistant, user, system and stream_event messages: fields differ",
-  "note": "Left: stream_event message_start api_message_id is sxh's first item id (assistant message.id and request_id are the provider's since misc9; the stream events come before the durable item); usage.output_tokens of each message is the final count (Claude Code: 1, the message_start figure); stream_event message_start usage has no input_tokens; a read-only command's permission_decision reason_type (Claude Code subcommandResults, sxh rule); the persisted output's tool_use_result (Claude Code: the full stdout, persistedOutputPath, persistedOutputSize; sxh's client has only the reference); Edit tool_use_result has no originalFile/structuredPatch; a forwarded subagent message's usage is zero (Claude Code: the child's call) and, when sxh's subagent ends after the main turn, its messages come after the first result; parallel tool results in call order (Claude Code: completion order). Fixed in harness4 (2026-12-17): background Bash backgroundTaskId/backgroundOutputPath, task_notification output_file, the Agent tool_result's text blocks, no agentType on async_launched, error tool_use_result without <tool_use_error>, --permission-prompt-tool decisions; task ids and output files are c-task-ids.",
+  "note": "Matches nothing outside the sdk/* runs in the full run of 2026-12-20 (close351); those are a-sdk-stream-messages. Closed by close351: a result written while the next turn runs counts no call of that turn, a held result's subagent_stats, thinking_duration_ms is a timing (volatile). Known and not in a scenario: the permission_decision reason_type of a Read that an allow rule names (Claude Code rule, sxh mode; docs/cc-parity/knowledge/03-tools.md).",
   "location": "internal/runtime/agent (message id on the stream events), internal/permissions (denial text), internal/tools/builtin (result texts), cmd/sxh/headless_cc.go"
  },
  {

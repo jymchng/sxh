@@ -565,11 +565,11 @@
  "exit_code": 0,
  "stdout": {
   "api_error_status": null,
-  "duration_api_ms": 17,
-  "duration_ms": 204,
+  "duration_api_ms": 89,
+  "duration_ms": 501,
   "fast_mode_disabled_reason": "sdk_opt_in_required",
   "fast_mode_state": "off",
-  "first_content_frame_ms": 198,
+  "first_content_frame_ms": 496,
   "is_error": false,
   "modelUsage": {
    "claude-haiku-4-5": {
@@ -623,10 +623,10 @@
   },
   "subtype": "success",
   "terminal_reason": "completed",
-  "time_to_request_ms": 188,
+  "time_to_request_ms": 486,
   "total_cost_usd": 0.00015000000000000001,
-  "ttft_ms": 198,
-  "ttft_stream_ms": 197,
+  "ttft_ms": 497,
+  "ttft_stream_ms": 496,
   "type": "result",
   "usage": {
    "cache_creation": {

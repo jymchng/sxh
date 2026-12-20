@@ -77,6 +77,19 @@ const Findings = "\n## Findings that need the owner or a decision\n\n" +
 	"   call of that turn, and a held result has the subagent_stats at\n" +
 	"   writing (scenarios agent and agent/slow-sub make both orders\n" +
 	"   certain).\n" +
+	"   Probes beyond the scenarios (close351, 2026-12-20; captures\n" +
+	"   cc-2.1.351/close351/models and after-tool-results.txt) gave\n" +
+	"   claude-fable-5, claude-fable-5-1, claude-mythos-5-1 and\n" +
+	"   claude-mythos-5-2 their prompt sections, claude-sonnet-5 its mix\n" +
+	"   (system message with <system-reminder> tags, the older prompt and\n" +
+	"   texts), claude-opus-4-8 its tool wording, claude-opus-5 its agent\n" +
+	"   listing, per-turn-control only where Claude Code sends it, the\n" +
+	"   total tokens reminder in the system message after tool results,\n" +
+	"   and the request-only note of claude-fable-5-1 and\n" +
+	"   claude-mythos-5-1. Two differences found there are open: read-only\n" +
+	"   Bash calls of one response do not run side by side in sxh, and a\n" +
+	"   Read that an allow rule names has reason_type \"mode\"\n" +
+	"   (docs/cc-parity/knowledge/03-tools.md).\n" +
 	"5. **Claude Code facts the harness measured** (for the remaining\n" +
 	"   waves): default effort `medium` for the 5.5 models and `high` for\n" +
 	"   claude-sonnet-4-6 (max_tokens 32000); thinking `adaptive` always,\n" +

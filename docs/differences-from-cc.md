@@ -984,7 +984,7 @@ The parity harness recorded these (docs/cc-parity/harness-report.md). **sxh send
 
 ## Prompt adaptations (owner decisions)
 
-The prompts are Claude Code 2.1.339's word for word, with these exceptions (harness classes `b-attribution`, `b-attribution-bash`, `b-attribution-shift` and `b-product-adaptation`, each taking only the lines named here):
+The prompts are Claude Code 2.1.351's word for word, with these exceptions (harness classes `b-attribution`, `b-attribution-bash`, `b-attribution-shift`, `b-attribution-shift-records` and `b-product-adaptation`, each taking only the lines named here):
 - **No attribution** (ANSWERS.md 2026-12-08). Claude Code sends the first prompt with an attribution reminder ("Attribution for git commits and pull requests …", with its own Co-Authored-By line). Its Bash description ends with "- End git commit messages and PR bodies with the attribution lines given in the conversation's system-reminder, when one is present." sxh sends the prompt as plain text and leaves out the Bash line.
 - **The product line** is " - sxh is available as a CLI in the terminal." Claude Code's line also names the desktop app, the web app and the IDE extensions, which sxh does not have (§6).
 - **The identity** stays "a CLI for Claude", for example "You are an agent for sxh, a CLI for Claude." Claude Code says "Anthropic's official CLI for Claude".

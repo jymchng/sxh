@@ -1,16 +1,26 @@
 {
- "generated": "2026-12-18 09:17 UTC",
+ "generated": "2026-12-20 18:49 UTC",
  "cc_version": "2.1.351",
- "sxh_version": "0.1.102 (sxh)",
+ "sxh_version": "0.1.108 (sxh)",
  "runs": [
   {
    "run": "agent.stream-json",
-   "description": "The Agent tool starts a general-purpose subagent, which answers with text.",
+   "description": "The Agent tool starts a general-purpose subagent, which answers with text. The main turn's last answer is held 1.5 s, so the subagent ends first in both programs; in agent/slow-sub the subagent's answer is held 2.5 s, so it ends after the main turn.",
    "cc_exit": 0,
    "sxh_exit": 0,
    "cc_requests": 4,
    "sxh_requests": 4,
-   "diffs": 135,
+   "diffs": 125,
+   "mode": "stream-json"
+  },
+  {
+   "run": "agent/slow-sub.stream-json",
+   "description": "The Agent tool starts a general-purpose subagent, which answers with text. The main turn's last answer is held 1.5 s, so the subagent ends first in both programs; in agent/slow-sub the subagent's answer is held 2.5 s, so it ends after the main turn.",
+   "cc_exit": 0,
+   "sxh_exit": 0,
+   "cc_requests": 4,
+   "sxh_requests": 4,
+   "diffs": 123,
    "mode": "stream-json"
   },
   {
@@ -20,7 +30,7 @@
    "sxh_exit": 0,
    "cc_requests": 6,
    "sxh_requests": 9,
-   "diffs": 127,
+   "diffs": 132,
    "mode": "tui"
   },
   {
@@ -30,7 +40,7 @@
    "sxh_exit": 0,
    "cc_requests": 2,
    "sxh_requests": 2,
-   "diffs": 51,
+   "diffs": 53,
    "mode": "stream-json"
   },
   {
@@ -40,7 +50,7 @@
    "sxh_exit": 0,
    "cc_requests": 2,
    "sxh_requests": 2,
-   "diffs": 51,
+   "diffs": 53,
    "mode": "stream-json"
   },
   {
@@ -50,7 +60,7 @@
    "sxh_exit": 0,
    "cc_requests": 2,
    "sxh_requests": 2,
-   "diffs": 41,
+   "diffs": 43,
    "mode": "text"
   },
   {
@@ -60,7 +70,7 @@
    "sxh_exit": 0,
    "cc_requests": 4,
    "sxh_requests": 4,
-   "diffs": 80,
+   "diffs": 84,
    "mode": "tui"
   },
   {
@@ -70,7 +80,7 @@
    "sxh_exit": 0,
    "cc_requests": 2,
    "sxh_requests": 2,
-   "diffs": 51,
+   "diffs": 53,
    "mode": "stream-json"
   },
   {
@@ -80,7 +90,7 @@
    "sxh_exit": 0,
    "cc_requests": 2,
    "sxh_requests": 2,
-   "diffs": 41,
+   "diffs": 43,
    "mode": "text"
   },
   {
@@ -90,7 +100,7 @@
    "sxh_exit": 0,
    "cc_requests": 3,
    "sxh_requests": 3,
-   "diffs": 64,
+   "diffs": 67,
    "mode": "text"
   },
   {
@@ -100,7 +110,7 @@
    "sxh_exit": 0,
    "cc_requests": 3,
    "sxh_requests": 3,
-   "diffs": 68,
+   "diffs": 71,
    "mode": "json"
   },
   {
@@ -110,7 +120,7 @@
    "sxh_exit": 0,
    "cc_requests": 3,
    "sxh_requests": 3,
-   "diffs": 99,
+   "diffs": 102,
    "mode": "stream-json"
   },
   {
@@ -120,7 +130,7 @@
    "sxh_exit": 0,
    "cc_requests": 5,
    "sxh_requests": 5,
-   "diffs": 103,
+   "diffs": 109,
    "mode": "tui"
   },
   {
@@ -130,7 +140,7 @@
    "sxh_exit": 0,
    "cc_requests": 2,
    "sxh_requests": 2,
-   "diffs": 52,
+   "diffs": 54,
    "mode": "stream-json"
   },
   {
@@ -140,7 +150,7 @@
    "sxh_exit": 0,
    "cc_requests": 2,
    "sxh_requests": 2,
-   "diffs": 52,
+   "diffs": 54,
    "mode": "stream-json"
   },
   {
@@ -150,7 +160,7 @@
    "sxh_exit": 0,
    "cc_requests": 2,
    "sxh_requests": 2,
-   "diffs": 41,
+   "diffs": 43,
    "mode": "text"
   },
   {
@@ -160,7 +170,7 @@
    "sxh_exit": 1,
    "cc_requests": 1,
    "sxh_requests": 1,
-   "diffs": 21,
+   "diffs": 22,
    "mode": "text"
   },
   {
@@ -170,7 +180,7 @@
    "sxh_exit": 1,
    "cc_requests": 1,
    "sxh_requests": 1,
-   "diffs": 27,
+   "diffs": 28,
    "mode": "stream-json"
   },
   {
@@ -180,7 +190,7 @@
    "sxh_exit": 0,
    "cc_requests": 3,
    "sxh_requests": 3,
-   "diffs": 58,
+   "diffs": 62,
    "mode": "tui"
   },
   {
@@ -190,7 +200,7 @@
    "sxh_exit": 1,
    "cc_requests": 6,
    "sxh_requests": 2,
-   "diffs": 32,
+   "diffs": 34,
    "mode": "text"
   },
   {
@@ -200,7 +210,7 @@
    "sxh_exit": 1,
    "cc_requests": 1,
    "sxh_requests": 1,
-   "diffs": 21,
+   "diffs": 22,
    "mode": "text"
   },
   {
@@ -210,7 +220,7 @@
    "sxh_exit": 1,
    "cc_requests": 1,
    "sxh_requests": 1,
-   "diffs": 27,
+   "diffs": 28,
    "mode": "stream-json"
   },
   {
@@ -220,7 +230,7 @@
    "sxh_exit": 0,
    "cc_requests": 3,
    "sxh_requests": 3,
-   "diffs": 73,
+   "diffs": 76,
    "mode": "stream-json"
   },
   {
@@ -230,7 +240,7 @@
    "sxh_exit": 1,
    "cc_requests": 11,
    "sxh_requests": 11,
-   "diffs": 221,
+   "diffs": 232,
    "mode": "text"
   },
   {
@@ -240,7 +250,7 @@
    "sxh_exit": 0,
    "cc_requests": 3,
    "sxh_requests": 3,
-   "diffs": 73,
+   "diffs": 76,
    "mode": "stream-json"
   },
   {
@@ -250,7 +260,7 @@
    "sxh_exit": 1,
    "cc_requests": 3,
    "sxh_requests": 3,
-   "diffs": 62,
+   "diffs": 65,
    "mode": "text"
   },
   {
@@ -260,7 +270,7 @@
    "sxh_exit": 0,
    "cc_requests": 2,
    "sxh_requests": 2,
-   "diffs": 52,
+   "diffs": 54,
    "mode": "stream-json"
   },
   {
@@ -270,7 +280,7 @@
    "sxh_exit": 1,
    "cc_requests": 11,
    "sxh_requests": 11,
-   "diffs": 222,
+   "diffs": 233,
    "mode": "text"
   },
   {
@@ -280,7 +290,7 @@
    "sxh_exit": 0,
    "cc_requests": 2,
    "sxh_requests": 2,
-   "diffs": 41,
+   "diffs": 43,
    "mode": "text"
   },
   {
@@ -290,7 +300,7 @@
    "sxh_exit": 1,
    "cc_requests": 4,
    "sxh_requests": 4,
-   "diffs": 91,
+   "diffs": 95,
    "mode": "text"
   },
   {
@@ -300,7 +310,7 @@
    "sxh_exit": 0,
    "cc_requests": 4,
    "sxh_requests": 4,
-   "diffs": 91,
+   "diffs": 95,
    "mode": "stream-json"
   },
   {
@@ -310,7 +320,7 @@
    "sxh_exit": 0,
    "cc_requests": 6,
    "sxh_requests": 9,
-   "diffs": 137,
+   "diffs": 131,
    "mode": "tui"
   },
   {
@@ -320,7 +330,7 @@
    "sxh_exit": 0,
    "cc_requests": 2,
    "sxh_requests": 2,
-   "diffs": 54,
+   "diffs": 56,
    "mode": "stream-json"
   },
   {
@@ -330,7 +340,7 @@
    "sxh_exit": 0,
    "cc_requests": 1,
    "sxh_requests": 1,
-   "diffs": 21,
+   "diffs": 22,
    "mode": "text"
   },
   {
@@ -340,7 +350,7 @@
    "sxh_exit": 0,
    "cc_requests": 1,
    "sxh_requests": 1,
-   "diffs": 24,
+   "diffs": 25,
    "mode": "json"
   },
   {
@@ -350,7 +360,7 @@
    "sxh_exit": 0,
    "cc_requests": 1,
    "sxh_requests": 1,
-   "diffs": 24,
+   "diffs": 25,
    "mode": "json"
   },
   {
@@ -360,7 +370,7 @@
    "sxh_exit": 0,
    "cc_requests": 1,
    "sxh_requests": 1,
-   "diffs": 24,
+   "diffs": 25,
    "mode": "json"
   },
   {
@@ -370,7 +380,7 @@
    "sxh_exit": 0,
    "cc_requests": 1,
    "sxh_requests": 1,
-   "diffs": 26,
+   "diffs": 27,
    "mode": "json"
   },
   {
@@ -380,7 +390,7 @@
    "sxh_exit": 0,
    "cc_requests": 1,
    "sxh_requests": 1,
-   "diffs": 26,
+   "diffs": 27,
    "mode": "json"
   },
   {
@@ -390,7 +400,7 @@
    "sxh_exit": 0,
    "cc_requests": 1,
    "sxh_requests": 1,
-   "diffs": 26,
+   "diffs": 27,
    "mode": "json"
   },
   {
@@ -400,7 +410,7 @@
    "sxh_exit": 0,
    "cc_requests": 1,
    "sxh_requests": 1,
-   "diffs": 26,
+   "diffs": 27,
    "mode": "json"
   },
   {
@@ -410,7 +420,7 @@
    "sxh_exit": 0,
    "cc_requests": 1,
    "sxh_requests": 1,
-   "diffs": 24,
+   "diffs": 25,
    "mode": "json"
   },
   {
@@ -420,7 +430,7 @@
    "sxh_exit": 0,
    "cc_requests": 1,
    "sxh_requests": 1,
-   "diffs": 24,
+   "diffs": 25,
    "mode": "json"
   },
   {
@@ -430,7 +440,7 @@
    "sxh_exit": 0,
    "cc_requests": 1,
    "sxh_requests": 1,
-   "diffs": 26,
+   "diffs": 27,
    "mode": "json"
   },
   {
@@ -440,7 +450,7 @@
    "sxh_exit": 0,
    "cc_requests": 1,
    "sxh_requests": 1,
-   "diffs": 24,
+   "diffs": 25,
    "mode": "json"
   },
   {
@@ -450,7 +460,7 @@
    "sxh_exit": 0,
    "cc_requests": 1,
    "sxh_requests": 1,
-   "diffs": 26,
+   "diffs": 27,
    "mode": "json"
   },
   {
@@ -460,7 +470,7 @@
    "sxh_exit": 0,
    "cc_requests": 1,
    "sxh_requests": 1,
-   "diffs": 26,
+   "diffs": 27,
    "mode": "json"
   },
   {
@@ -470,7 +480,7 @@
    "sxh_exit": 0,
    "cc_requests": 1,
    "sxh_requests": 1,
-   "diffs": 23,
+   "diffs": 24,
    "mode": "json"
   },
   {
@@ -480,7 +490,7 @@
    "sxh_exit": 0,
    "cc_requests": 1,
    "sxh_requests": 1,
-   "diffs": 23,
+   "diffs": 24,
    "mode": "json"
   },
   {
@@ -490,7 +500,7 @@
    "sxh_exit": 0,
    "cc_requests": 2,
    "sxh_requests": 2,
-   "diffs": 54,
+   "diffs": 56,
    "mode": "stream-json"
   },
   {
@@ -500,7 +510,7 @@
    "sxh_exit": 0,
    "cc_requests": 3,
    "sxh_requests": 3,
-   "diffs": 60,
+   "diffs": 64,
    "mode": "tui"
   },
   {
@@ -510,7 +520,7 @@
    "sxh_exit": 0,
    "cc_requests": 4,
    "sxh_requests": 4,
-   "diffs": 84,
+   "diffs": 88,
    "mode": "json"
   },
   {
@@ -520,7 +530,7 @@
    "sxh_exit": 0,
    "cc_requests": 3,
    "sxh_requests": 3,
-   "diffs": 61,
+   "diffs": 68,
    "mode": "tui"
   },
   {
@@ -530,7 +540,7 @@
    "sxh_exit": 0,
    "cc_requests": 3,
    "sxh_requests": 3,
-   "diffs": 58,
+   "diffs": 62,
    "mode": "tui"
   },
   {
@@ -540,7 +550,7 @@
    "sxh_exit": 0,
    "cc_requests": 3,
    "sxh_requests": 3,
-   "diffs": 58,
+   "diffs": 62,
    "mode": "tui"
   },
   {
@@ -550,7 +560,7 @@
    "sxh_exit": 0,
    "cc_requests": 3,
    "sxh_requests": 3,
-   "diffs": 58,
+   "diffs": 62,
    "mode": "tui"
   },
   {
@@ -560,7 +570,7 @@
    "sxh_exit": 0,
    "cc_requests": 3,
    "sxh_requests": 3,
-   "diffs": 64,
+   "diffs": 67,
    "mode": "text"
   },
   {
@@ -570,7 +580,7 @@
    "sxh_exit": 0,
    "cc_requests": 2,
    "sxh_requests": 2,
-   "diffs": 59,
+   "diffs": 53,
    "mode": "stream-json"
   },
   {
@@ -580,7 +590,7 @@
    "sxh_exit": 0,
    "cc_requests": 4,
    "sxh_requests": 4,
-   "diffs": 81,
+   "diffs": 85,
    "mode": "text"
   },
   {
@@ -590,7 +600,7 @@
    "sxh_exit": 0,
    "cc_requests": 4,
    "sxh_requests": 4,
-   "diffs": 91,
+   "diffs": 95,
    "mode": "stream-json"
   },
   {
@@ -600,7 +610,7 @@
    "sxh_exit": 0,
    "cc_requests": 1,
    "sxh_requests": 1,
-   "diffs": 21,
+   "diffs": 22,
    "mode": "text"
   },
   {
@@ -610,7 +620,7 @@
    "sxh_exit": 0,
    "cc_requests": 1,
    "sxh_requests": 1,
-   "diffs": 24,
+   "diffs": 25,
    "mode": "json"
   },
   {
@@ -620,7 +630,7 @@
    "sxh_exit": 0,
    "cc_requests": 1,
    "sxh_requests": 1,
-   "diffs": 31,
+   "diffs": 32,
    "mode": "stream-json"
   },
   {
@@ -630,7 +640,7 @@
    "sxh_exit": 0,
    "cc_requests": 3,
    "sxh_requests": 3,
-   "diffs": 58,
+   "diffs": 62,
    "mode": "tui"
   },
   {
@@ -640,7 +650,7 @@
    "sxh_exit": 0,
    "cc_requests": 6,
    "sxh_requests": 2,
-   "diffs": 35,
+   "diffs": 37,
    "mode": "json"
   },
   {
@@ -650,7 +660,7 @@
    "sxh_exit": 0,
    "cc_requests": 6,
    "sxh_requests": 2,
-   "diffs": 43,
+   "diffs": 45,
    "mode": "stream-json"
   },
   {
@@ -660,7 +670,7 @@
    "sxh_exit": 0,
    "cc_requests": 19,
    "sxh_requests": 2,
-   "diffs": 42,
+   "diffs": 44,
    "mode": "json"
   },
   {
@@ -670,7 +680,7 @@
    "sxh_exit": 0,
    "cc_requests": 1,
    "sxh_requests": 1,
-   "diffs": 31,
+   "diffs": 32,
    "mode": "stream-json"
   },
   {
@@ -680,8 +690,158 @@
    "sxh_exit": 0,
    "cc_requests": 7,
    "sxh_requests": 7,
-   "diffs": 151,
+   "diffs": 158,
    "mode": "stream-json"
+  },
+  {
+   "run": "sdk/control.sdk",
+   "description": "Claude Code's SDK control protocol on -p --input-format stream-json --output-format stream-json: initialize, the permission modes, refusals, an idle interrupt, can_use_tool (--permission-prompt-tool stdio), command_lifecycle; variants: an SDK MCP server (mcp_message), an interrupt with a queued message (still_queued), an AskUserQuestion answered through can_use_tool; an interrupt's send_now and requeue_if_interrupted_within_ms, the idle lifecycle, an unanswered question, a cron fire's lifecycle source, an SDK server's tools/list_changed and manifests, rewind_conversation with replaces_restart, a failing hook callback with onFailure block, and a host-worded ask.",
+   "cc_exit": 0,
+   "sxh_exit": 0,
+   "cc_requests": 2,
+   "sxh_requests": 2,
+   "diffs": 100,
+   "mode": "sdk"
+  },
+  {
+   "run": "sdk/mcp.sdk",
+   "description": "Claude Code's SDK control protocol on -p --input-format stream-json --output-format stream-json: initialize, the permission modes, refusals, an idle interrupt, can_use_tool (--permission-prompt-tool stdio), command_lifecycle; variants: an SDK MCP server (mcp_message), an interrupt with a queued message (still_queued), an AskUserQuestion answered through can_use_tool; an interrupt's send_now and requeue_if_interrupted_within_ms, the idle lifecycle, an unanswered question, a cron fire's lifecycle source, an SDK server's tools/list_changed and manifests, rewind_conversation with replaces_restart, a failing hook callback with onFailure block, and a host-worded ask.",
+   "cc_exit": 0,
+   "sxh_exit": 0,
+   "cc_requests": 2,
+   "sxh_requests": 2,
+   "diffs": 99,
+   "mode": "sdk"
+  },
+  {
+   "run": "sdk/interrupt.sdk",
+   "description": "Claude Code's SDK control protocol on -p --input-format stream-json --output-format stream-json: initialize, the permission modes, refusals, an idle interrupt, can_use_tool (--permission-prompt-tool stdio), command_lifecycle; variants: an SDK MCP server (mcp_message), an interrupt with a queued message (still_queued), an AskUserQuestion answered through can_use_tool; an interrupt's send_now and requeue_if_interrupted_within_ms, the idle lifecycle, an unanswered question, a cron fire's lifecycle source, an SDK server's tools/list_changed and manifests, rewind_conversation with replaces_restart, a failing hook callback with onFailure block, and a host-worded ask.",
+   "cc_exit": 0,
+   "sxh_exit": 0,
+   "cc_requests": 2,
+   "sxh_requests": 2,
+   "diffs": 62,
+   "mode": "sdk"
+  },
+  {
+   "run": "sdk/question.sdk",
+   "description": "Claude Code's SDK control protocol on -p --input-format stream-json --output-format stream-json: initialize, the permission modes, refusals, an idle interrupt, can_use_tool (--permission-prompt-tool stdio), command_lifecycle; variants: an SDK MCP server (mcp_message), an interrupt with a queued message (still_queued), an AskUserQuestion answered through can_use_tool; an interrupt's send_now and requeue_if_interrupted_within_ms, the idle lifecycle, an unanswered question, a cron fire's lifecycle source, an SDK server's tools/list_changed and manifests, rewind_conversation with replaces_restart, a failing hook callback with onFailure block, and a host-worded ask.",
+   "cc_exit": 0,
+   "sxh_exit": 0,
+   "cc_requests": 2,
+   "sxh_requests": 2,
+   "diffs": 58,
+   "mode": "sdk"
+  },
+  {
+   "run": "sdk/sendnow.sdk",
+   "description": "Claude Code's SDK control protocol on -p --input-format stream-json --output-format stream-json: initialize, the permission modes, refusals, an idle interrupt, can_use_tool (--permission-prompt-tool stdio), command_lifecycle; variants: an SDK MCP server (mcp_message), an interrupt with a queued message (still_queued), an AskUserQuestion answered through can_use_tool; an interrupt's send_now and requeue_if_interrupted_within_ms, the idle lifecycle, an unanswered question, a cron fire's lifecycle source, an SDK server's tools/list_changed and manifests, rewind_conversation with replaces_restart, a failing hook callback with onFailure block, and a host-worded ask.",
+   "cc_exit": 0,
+   "sxh_exit": 0,
+   "cc_requests": 2,
+   "sxh_requests": 2,
+   "diffs": 62,
+   "mode": "sdk"
+  },
+  {
+   "run": "sdk/requeue.sdk",
+   "description": "Claude Code's SDK control protocol on -p --input-format stream-json --output-format stream-json: initialize, the permission modes, refusals, an idle interrupt, can_use_tool (--permission-prompt-tool stdio), command_lifecycle; variants: an SDK MCP server (mcp_message), an interrupt with a queued message (still_queued), an AskUserQuestion answered through can_use_tool; an interrupt's send_now and requeue_if_interrupted_within_ms, the idle lifecycle, an unanswered question, a cron fire's lifecycle source, an SDK server's tools/list_changed and manifests, rewind_conversation with replaces_restart, a failing hook callback with onFailure block, and a host-worded ask.",
+   "cc_exit": 0,
+   "sxh_exit": 0,
+   "cc_requests": 2,
+   "sxh_requests": 3,
+   "diffs": 61,
+   "mode": "sdk"
+  },
+  {
+   "run": "sdk/idle.sdk",
+   "description": "Claude Code's SDK control protocol on -p --input-format stream-json --output-format stream-json: initialize, the permission modes, refusals, an idle interrupt, can_use_tool (--permission-prompt-tool stdio), command_lifecycle; variants: an SDK MCP server (mcp_message), an interrupt with a queued message (still_queued), an AskUserQuestion answered through can_use_tool; an interrupt's send_now and requeue_if_interrupted_within_ms, the idle lifecycle, an unanswered question, a cron fire's lifecycle source, an SDK server's tools/list_changed and manifests, rewind_conversation with replaces_restart, a failing hook callback with onFailure block, and a host-worded ask.",
+   "cc_exit": 1,
+   "sxh_exit": 1,
+   "cc_requests": 0,
+   "sxh_requests": 0,
+   "diffs": 7,
+   "mode": "sdk"
+  },
+  {
+   "run": "sdk/unanswered.sdk",
+   "description": "Claude Code's SDK control protocol on -p --input-format stream-json --output-format stream-json: initialize, the permission modes, refusals, an idle interrupt, can_use_tool (--permission-prompt-tool stdio), command_lifecycle; variants: an SDK MCP server (mcp_message), an interrupt with a queued message (still_queued), an AskUserQuestion answered through can_use_tool; an interrupt's send_now and requeue_if_interrupted_within_ms, the idle lifecycle, an unanswered question, a cron fire's lifecycle source, an SDK server's tools/list_changed and manifests, rewind_conversation with replaces_restart, a failing hook callback with onFailure block, and a host-worded ask.",
+   "cc_exit": 0,
+   "sxh_exit": 0,
+   "cc_requests": 2,
+   "sxh_requests": 2,
+   "diffs": 58,
+   "mode": "sdk"
+  },
+  {
+   "run": "sdk/cron.sdk",
+   "description": "Claude Code's SDK control protocol on -p --input-format stream-json --output-format stream-json: initialize, the permission modes, refusals, an idle interrupt, can_use_tool (--permission-prompt-tool stdio), command_lifecycle; variants: an SDK MCP server (mcp_message), an interrupt with a queued message (still_queued), an AskUserQuestion answered through can_use_tool; an interrupt's send_now and requeue_if_interrupted_within_ms, the idle lifecycle, an unanswered question, a cron fire's lifecycle source, an SDK server's tools/list_changed and manifests, rewind_conversation with replaces_restart, a failing hook callback with onFailure block, and a host-worded ask.",
+   "cc_exit": 0,
+   "sxh_exit": 0,
+   "cc_requests": 3,
+   "sxh_requests": 3,
+   "diffs": 91,
+   "mode": "sdk"
+  },
+  {
+   "run": "sdk/listchanged.sdk",
+   "description": "Claude Code's SDK control protocol on -p --input-format stream-json --output-format stream-json: initialize, the permission modes, refusals, an idle interrupt, can_use_tool (--permission-prompt-tool stdio), command_lifecycle; variants: an SDK MCP server (mcp_message), an interrupt with a queued message (still_queued), an AskUserQuestion answered through can_use_tool; an interrupt's send_now and requeue_if_interrupted_within_ms, the idle lifecycle, an unanswered question, a cron fire's lifecycle source, an SDK server's tools/list_changed and manifests, rewind_conversation with replaces_restart, a failing hook callback with onFailure block, and a host-worded ask.",
+   "cc_exit": 0,
+   "sxh_exit": 0,
+   "cc_requests": 2,
+   "sxh_requests": 2,
+   "diffs": 99,
+   "mode": "sdk"
+  },
+  {
+   "run": "sdk/manifests.sdk",
+   "description": "Claude Code's SDK control protocol on -p --input-format stream-json --output-format stream-json: initialize, the permission modes, refusals, an idle interrupt, can_use_tool (--permission-prompt-tool stdio), command_lifecycle; variants: an SDK MCP server (mcp_message), an interrupt with a queued message (still_queued), an AskUserQuestion answered through can_use_tool; an interrupt's send_now and requeue_if_interrupted_within_ms, the idle lifecycle, an unanswered question, a cron fire's lifecycle source, an SDK server's tools/list_changed and manifests, rewind_conversation with replaces_restart, a failing hook callback with onFailure block, and a host-worded ask.",
+   "cc_exit": 0,
+   "sxh_exit": 0,
+   "cc_requests": 2,
+   "sxh_requests": 2,
+   "diffs": 99,
+   "mode": "sdk"
+  },
+  {
+   "run": "sdk/rewind.sdk",
+   "description": "Claude Code's SDK control protocol on -p --input-format stream-json --output-format stream-json: initialize, the permission modes, refusals, an idle interrupt, can_use_tool (--permission-prompt-tool stdio), command_lifecycle; variants: an SDK MCP server (mcp_message), an interrupt with a queued message (still_queued), an AskUserQuestion answered through can_use_tool; an interrupt's send_now and requeue_if_interrupted_within_ms, the idle lifecycle, an unanswered question, a cron fire's lifecycle source, an SDK server's tools/list_changed and manifests, rewind_conversation with replaces_restart, a failing hook callback with onFailure block, and a host-worded ask.",
+   "cc_exit": 0,
+   "sxh_exit": 0,
+   "cc_requests": 4,
+   "sxh_requests": 4,
+   "diffs": 127,
+   "mode": "sdk"
+  },
+  {
+   "run": "sdk/hookfail.sdk",
+   "description": "Claude Code's SDK control protocol on -p --input-format stream-json --output-format stream-json: initialize, the permission modes, refusals, an idle interrupt, can_use_tool (--permission-prompt-tool stdio), command_lifecycle; variants: an SDK MCP server (mcp_message), an interrupt with a queued message (still_queued), an AskUserQuestion answered through can_use_tool; an interrupt's send_now and requeue_if_interrupted_within_ms, the idle lifecycle, an unanswered question, a cron fire's lifecycle source, an SDK server's tools/list_changed and manifests, rewind_conversation with replaces_restart, a failing hook callback with onFailure block, and a host-worded ask.",
+   "cc_exit": 0,
+   "sxh_exit": 0,
+   "cc_requests": 2,
+   "sxh_requests": 2,
+   "diffs": 96,
+   "mode": "sdk"
+  },
+  {
+   "run": "sdk/hookask.sdk",
+   "description": "Claude Code's SDK control protocol on -p --input-format stream-json --output-format stream-json: initialize, the permission modes, refusals, an idle interrupt, can_use_tool (--permission-prompt-tool stdio), command_lifecycle; variants: an SDK MCP server (mcp_message), an interrupt with a queued message (still_queued), an AskUserQuestion answered through can_use_tool; an interrupt's send_now and requeue_if_interrupted_within_ms, the idle lifecycle, an unanswered question, a cron fire's lifecycle source, an SDK server's tools/list_changed and manifests, rewind_conversation with replaces_restart, a failing hook callback with onFailure block, and a host-worded ask.",
+   "cc_exit": 0,
+   "sxh_exit": 0,
+   "cc_requests": 2,
+   "sxh_requests": 2,
+   "diffs": 93,
+   "mode": "sdk"
+  },
+  {
+   "run": "sdk/context.sdk",
+   "description": "Claude Code's SDK control protocol on -p --input-format stream-json --output-format stream-json: initialize, the permission modes, refusals, an idle interrupt, can_use_tool (--permission-prompt-tool stdio), command_lifecycle; variants: an SDK MCP server (mcp_message), an interrupt with a queued message (still_queued), an AskUserQuestion answered through can_use_tool; an interrupt's send_now and requeue_if_interrupted_within_ms, the idle lifecycle, an unanswered question, a cron fire's lifecycle source, an SDK server's tools/list_changed and manifests, rewind_conversation with replaces_restart, a failing hook callback with onFailure block, and a host-worded ask.",
+   "cc_exit": 0,
+   "sxh_exit": 0,
+   "cc_requests": 27,
+   "sxh_requests": 28,
+   "diffs": 559,
+   "mode": "sdk"
   },
   {
    "run": "slash/context.text",
@@ -760,7 +920,7 @@
    "sxh_exit": 0,
    "cc_requests": 0,
    "sxh_requests": 0,
-   "diffs": 2,
+   "diffs": 1,
    "mode": "text"
   },
   {
@@ -770,7 +930,7 @@
    "sxh_exit": 0,
    "cc_requests": 1,
    "sxh_requests": 1,
-   "diffs": 21,
+   "diffs": 23,
    "mode": "text"
   },
   {
@@ -800,7 +960,7 @@
    "sxh_exit": 0,
    "cc_requests": 4,
    "sxh_requests": 4,
-   "diffs": 120,
+   "diffs": 125,
    "mode": "stream-json"
   },
   {
@@ -810,7 +970,7 @@
    "sxh_exit": 0,
    "cc_requests": 7,
    "sxh_requests": 7,
-   "diffs": 143,
+   "diffs": 149,
    "mode": "tui"
   },
   {
@@ -820,7 +980,7 @@
    "sxh_exit": 0,
    "cc_requests": 1,
    "sxh_requests": 1,
-   "diffs": 31,
+   "diffs": 32,
    "mode": "stream-json"
   },
   {
@@ -830,7 +990,7 @@
    "sxh_exit": 0,
    "cc_requests": 1,
    "sxh_requests": 1,
-   "diffs": 31,
+   "diffs": 32,
    "mode": "stream-json"
   },
   {
@@ -840,7 +1000,7 @@
    "sxh_exit": 0,
    "cc_requests": 1,
    "sxh_requests": 1,
-   "diffs": 31,
+   "diffs": 32,
    "mode": "stream-json"
   },
   {
@@ -850,7 +1010,7 @@
    "sxh_exit": 0,
    "cc_requests": 1,
    "sxh_requests": 1,
-   "diffs": 31,
+   "diffs": 32,
    "mode": "stream-json"
   },
   {
@@ -860,7 +1020,7 @@
    "sxh_exit": 0,
    "cc_requests": 1,
    "sxh_requests": 1,
-   "diffs": 31,
+   "diffs": 32,
    "mode": "stream-json"
   },
   {
@@ -870,7 +1030,7 @@
    "sxh_exit": 0,
    "cc_requests": 1,
    "sxh_requests": 1,
-   "diffs": 31,
+   "diffs": 32,
    "mode": "stream-json"
   },
   {
@@ -880,7 +1040,7 @@
    "sxh_exit": 0,
    "cc_requests": 1,
    "sxh_requests": 1,
-   "diffs": 31,
+   "diffs": 32,
    "mode": "stream-json"
   },
   {
@@ -890,7 +1050,7 @@
    "sxh_exit": 0,
    "cc_requests": 1,
    "sxh_requests": 1,
-   "diffs": 31,
+   "diffs": 32,
    "mode": "stream-json"
   },
   {
@@ -900,7 +1060,7 @@
    "sxh_exit": 0,
    "cc_requests": 3,
    "sxh_requests": 3,
-   "diffs": 58,
+   "diffs": 62,
    "mode": "tui"
   },
   {
@@ -910,172 +1070,299 @@
    "sxh_exit": 0,
    "cc_requests": 2,
    "sxh_requests": 2,
-   "diffs": 51,
+   "diffs": 53,
    "mode": "stream-json"
   }
  ],
  "findings": [
   {
    "class": "a",
-   "known": "a-guide-prompt",
-   "title": "claude-code-guide's system prompt: what is left after attrib",
-   "location": "internal/ccprompt/agents_cc_adapt.go (GuidePrompt), internal/application/agents_builtin.go (guideContext), internal/providers/cache.go (IdentityBlocks)",
-   "note": "Since attrib (2026-12-18) the guide's prompt has Claude Code 2.1.351's five domains, the plugin-eval guideline and the embedded \"Plugin eval and /skill-doctor\" reference, and the Claude API index https://platform.claude.com/docs/llms.txt. Left: (1) sxh's second system block of every subagent starts with a newline (providers.IdentityBlocks cuts the prompt after the identity line; Claude Code's subagent block has none, its main prompt's static block has one; elsewhere b-product-adaptation takes these texts whole); (2) \"(CLAUDE.md, .sxh/ and .claude/ directories)\" (sxh reads both folders, an adaptation); (3) the last guideline: Claude Code, with /feedback off (no claude.ai login, non-essential traffic off), points to the GitHub issues page, sxh to /feedback; (4) the \"Available custom skills\" list of the user's setup: the order of /code-review and /plugin-authoring, init's AGENTS.md (owner decision), `claude doctor` named `sxh doctor`, Claude Code's /statusline, /insights and /team-onboarding commands that sxh does not have, and sxh's \"Settings keys configured\" line (theme, from the seeded settings). Not in scope of a-attribution; listed for a later stream.",
-   "count": 1,
+   "known": "a-sdk-context-breakdown",
+   "title": "get_context_usage: no messageBreakdown and slashCommands",
+   "location": "internal/history (session.context), cmd/sxh/headless_sdk.go",
+   "note": "Claude Code's answer also splits the messages by kind (tool calls, results, attachments by type: prompt_snapshot, skill_listing, …) and counts the slash commands' listing. sxh's session.context has neither breakdown; not built.",
+   "count": 2,
    "runs": [
-    "guide.tui"
+    "sdk/context.sdk"
    ],
    "fields": [
-    "body.system[1].text"
+    "stdout[control_response/cu#1].response.response.messageBreakdown",
+    "stdout[control_response/cu#1].response.response.slashCommands"
    ],
    "example": {
-    "run": "guide.tui",
-    "where": "POST /v1/messages sub#1",
-    "field": "body.system[1].text",
-    "cc": "You are the Claude guide agent. Your primary responsibility is helping users understand and use \u003cproduct\u003e, the \u003cproduct\u003e, and the Claude API (formerly the Anthropic API) effectively.\n\n**Your expertise spans five domains:**\n\n1. **\u003cproduct\u003e** (the CLI tool): Installation, configuration, hooks, skills, MCP servers, keyboard shortcuts, IDE integrations, settings, and workflows.\n\n2. **\u003cproduct\u003e**: \u003cproduct\u003e packaged as a library (`claude-agent-sdk` for Python, `@anthropic-ai/claude-agent-sdk` for TypeScript) for building custom agents on your own infrastructure. It ships the full \u003cproduct\u003e harness …",
-    "sxh": "\nYou are the Claude guide agent. Your primary responsibility is helping users understand and use \u003cproduct\u003e, the \u003cproduct\u003e, and the Claude API (formerly the Anthropic API) effectively.\n\n**Your expertise spans five domains:**\n\n1. **\u003cproduct\u003e** (the CLI tool): Installation, configuration, hooks, skills, MCP servers, keyboard shortcuts, IDE integrations, settings, and workflows.\n\n2. **\u003cproduct\u003e**: \u003cproduct\u003e packaged as a library (`claude-agent-sdk` for Python, `@anthropic-ai/claude-agent-sdk` for TypeScript) for building custom agents on your own infrastructure. It ships the full \u003cproduct\u003e harness…",
-    "detail": "8 line(s) only in Claude Code: \"7. Reference local project files (CLAUDE.md, .\u003cproduct\u003e/ directory) when relevant using Read, `find`, and `grep`\" | \"- When you cannot find an answer or the feature doesn't exist, direct the user to report the issue at https://github.com/anthropics/claude-code/issues\" | \"- /code-review: Review the current diff, or a PR number/branch/path target, for correctness bugs (plus, from medium up on most models, broken CLAUDE.md rules; for cleanups, see /simplify) at the effort level given first, before any target (low|medium|high|xhig…\" | \"- /doctor: Health-check the user's \u003cproduct\u003e setup and fix issues: diagnose installation health — what the `claude doctor` terminal diagnostics cover — from local data (duplicate or leftover installs, PATH, unparseable settings files, broken or colliding a…\" | \"- /init: Initialize a new CLAUDE.md file with codebase documentation\" | \"- /statusline: Set up the status line\" | … 2 more\n8 line(s) only in sxh: \"7. Reference local project files (CLAUDE.md, .\u003cproduct\u003e/ and .\u003cproduct\u003e/ directories) when relevant using Read, `find`, and `grep`\" | \"- When you cannot find an answer or the feature doesn't exist, direct the user to use /feedback to report a feature request or bug\" | \"- /code-review: Review the current diff, or a PR number/branch/path target, for correctness bugs (plus, from medium up on most models, broken CLAUDE.md rules; for cleanups, see /simplify) at the effort level given first, before any target (l…",
-    "class": "a",
-    "known": "a-guide-prompt",
-    "note": "claude-code-guide's system prompt: what is left after attrib",
-    "location": "internal/ccprompt/agents_cc_adapt.go (GuidePrompt), internal/application/agents_builtin.go (guideContext), internal/providers/cache.go (IdentityBlocks)"
-   }
-  },
-  {
-   "class": "a",
-   "known": "a-local-command-transcript",
-   "title": "A local slash command (/model) is not put into the conversation",
-   "location": "internal/tui (slash commands), internal/application/requestmeta.go (provenance)",
-   "note": "Claude Code 2.1.351 sends the /model command that ran before the prompt as user blocks: \u003clocal-command-caveat\u003e, \u003ccommand-name\u003e/model\u003c/command-name\u003e…, \u003clocal-command-stdout\u003eSet model to …\u003c/local-command-stdout\u003e, then the prompt; its classifier_context.text_provenance lists them as authors app and other before the typed prompt. sxh sends only the prompt, so the authors list has one typed entry. Larger than a wire fix (the local-command transcript of the TUI's slash commands); listed for a later stream.",
-   "count": 3,
-   "runs": [
-    "model/switch.tui"
-   ],
-   "fields": [
-    "body.messages[0].content",
-    "body.safeguards[0].classifier_context.text_provenance.authors(len)",
-    "body.safeguards[0].classifier_context.text_provenance.authors[0].author"
-   ],
-   "example": {
-    "run": "model/switch.tui",
-    "where": "POST /v1/messages main#1",
-    "field": "body.messages[0].content",
-    "cc": "[{\"text\":\"\\u003csystem-reminder\\u003e\\nAttribution for git commits and pull requests you create from here on (this replaces \\u003cproduct\\u003e's own earlier attribution guidance, such as a previous copy of this reminder; the user's own instructions about these lines, such as a CLAUDE.md or memory rule, take precedence over this reminder, but do not add attribution lines this reminder leaves out):\\n- End git commit messages with:\\nCo-Authored-By: Claude Sonnet 5.5 \\u003cnoreply@anthropic.com\\u003e\\n- End pull request descriptions with:\\n🤖 Generated with [\\u003cproduct\\u003e](https://claude.…",
-    "sxh": "parity model: which model",
-    "class": "a",
-    "known": "a-local-command-transcript",
-    "note": "A local slash command (/model) is not put into the conversation",
-    "location": "internal/tui (slash commands), internal/application/requestmeta.go (provenance)"
-   }
-  },
-  {
-   "class": "a",
-   "known": "a-stream-messages",
-   "title": "stream-json assistant, user, system and stream_event messages: fields differ",
-   "location": "internal/runtime/agent (message id on the stream events), internal/permissions (denial text), internal/tools/builtin (result texts), cmd/sxh/headless_cc.go",
-   "note": "Left: stream_event message_start api_message_id is sxh's first item id (assistant message.id and request_id are the provider's since misc9; the stream events come before the durable item); usage.output_tokens of each message is the final count (Claude Code: 1, the message_start figure); stream_event message_start usage has no input_tokens; a read-only command's permission_decision reason_type (Claude Code subcommandResults, sxh rule); the persisted output's tool_use_result (Claude Code: the full stdout, persistedOutputPath, persistedOutputSize; sxh's client has only the reference); Edit tool_use_result has no originalFile/structuredPatch; a forwarded subagent message's usage is zero (Claude Code: the child's call) and, when sxh's subagent ends after the main turn, its messages come after the first result; parallel tool results in call order (Claude Code: completion order). Fixed in harness4 (2026-12-17): background Bash backgroundTaskId/backgroundOutputPath, task_notification output_file, the Agent tool_result's text blocks, no agentType on async_launched, error tool_use_result without \u003ctool_use_error\u003e, --permission-prompt-tool decisions; task ids and output files are c-task-ids.",
-   "count": 10,
-   "runs": [
-    "agent.stream-json"
-   ],
-   "fields": [
-    "stdout[assistant(text)#1].agent_id",
-    "stdout[assistant(text)#1].message.content[0].text",
-    "stdout[assistant(text)#1].parent_tool_use_id",
-    "stdout[assistant(text)#1].subagent_type",
-    "stdout[assistant(text)#1].task_description",
-    "stdout[assistant(text)#2].agent_id",
-    "stdout[assistant(text)#2].message.content[0].text",
-    "stdout[assistant(text)#2].parent_tool_use_id",
-    "stdout[assistant(text)#2].subagent_type",
-    "stdout[assistant(text)#2].task_description"
-   ],
-   "example": {
-    "run": "agent.stream-json",
+    "run": "sdk/context.sdk",
     "where": "output",
-    "field": "stdout[assistant(text)#1].agent_id",
-    "cc": "a430e588dac0c84ea",
+    "field": "stdout[control_response/cu#1].response.response.messageBreakdown",
+    "cc": "{\"assistantMessageTokens\":10,\"attachmentTokens\":20100,\"attachmentsByType\":[{\"name\":\"prompt_snapshot\",\"tokens\":17667},{\"name\":\"skill_listing\",\"tokens\":1709},{\"name\":\"agent_listing_delta\",\"tokens\":441},{\"name\":\"deferred_tools_delta\",\"tokens\":133},{\"name\":\"environment\",\"tokens\":69},{\"name\":\"model\",\"tokens\":62},{\"name\":\"session_context\",\"tokens\":10},{\"name\":\"date\",\"tokens\":9}],\"redirectedContextTokens\":0,\"toolCallTokens\":0,\"toolCallsByType\":[],\"toolResultTokens\":0,\"unattributedTokens\":0,\"userMessageTokens\":5}",
     "sxh": "\u003cabsent\u003e",
     "class": "a",
-    "known": "a-stream-messages",
-    "note": "stream-json assistant, user, system and stream_event messages: fields differ",
+    "known": "a-sdk-context-breakdown",
+    "note": "get_context_usage: no messageBreakdown and slashCommands",
+    "location": "internal/history (session.context), cmd/sxh/headless_sdk.go"
+   }
+  },
+  {
+   "class": "a",
+   "known": "a-sdk-init-lists",
+   "title": "initialize: commands, agents and models differ in their texts and flags",
+   "location": "cmd/sxh/headless_sdk_init.go (ccCommands, ccAgents, ccModelOptions)",
+   "note": "Same names and order as Claude Code (the init's slash_commands order). Since sdk2 (2026-12-18) hostLineRunsOwn (compact, auto-mode-setup, autocompact) and the models' supportsFastMode, supportsAutoMode and supportsThinkingOff follow Claude Code 2.1.351. Left: sxh's own descriptions and argument hints of built-in commands (product names; /init writes AGENTS.md, owner decision), the Explore and Plan agents' description and model, and the prices (b-print-unpriced-cost: no price for the stub's models).",
+   "count": 210,
+   "runs": [
+    "sdk/context.sdk",
+    "sdk/control.sdk",
+    "sdk/hookask.sdk",
+    "sdk/hookfail.sdk",
+    "sdk/listchanged.sdk",
+    "sdk/manifests.sdk",
+    "sdk/mcp.sdk"
+   ],
+   "fields": [
+    "stdout[control_response/init#1].response.response.agents[Explore].description",
+    "stdout[control_response/init#1].response.response.agents[Explore].model",
+    "stdout[control_response/init#1].response.response.agents[Plan].model",
+    "stdout[control_response/init#1].response.response.commands[__remote-workflow].description",
+    "stdout[control_response/init#1].response.response.commands[agents].description",
+    "stdout[control_response/init#1].response.response.commands[auto-mode-setup].argumentHint",
+    "stdout[control_response/init#1].response.response.commands[auto-mode-setup].description",
+    "stdout[control_response/init#1].response.response.commands[config].argumentHint",
+    "stdout[control_response/init#1].response.response.commands[config].description",
+    "stdout[control_response/init#1].response.response.commands[context].argumentHint",
+    "stdout[control_response/init#1].response.response.commands[context].description",
+    "stdout[control_response/init#1].response.response.commands[doctor].description",
+    "stdout[control_response/init#1].response.response.commands[effort].argumentHint",
+    "stdout[control_response/init#1].response.response.commands[fast].description",
+    "stdout[control_response/init#1].response.response.commands[focus].argumentHint",
+    "stdout[control_response/init#1].response.response.commands[goal].argumentHint",
+    "stdout[control_response/init#1].response.response.commands[goal].description",
+    "stdout[control_response/init#1].response.response.commands[heapdump].description",
+    "stdout[control_response/init#1].response.response.commands[init].description",
+    "stdout[control_response/init#1].response.response.commands[init].menuDescription",
+    "stdout[control_response/init#1].response.response.commands[list-agents].description",
+    "stdout[control_response/init#1].response.response.commands[mcp].argumentHint",
+    "stdout[control_response/init#1].response.response.commands[model].argumentHint",
+    "stdout[control_response/init#1].response.response.commands[model].description",
+    "stdout[control_response/init#1].response.response.commands[usage].description",
+    "stdout[control_response/init#1].response.response.models[0].description",
+    "stdout[control_response/init#1].response.response.models[1].description",
+    "stdout[control_response/init#1].response.response.models[2].description",
+    "stdout[control_response/init#1].response.response.models[3].description",
+    "stdout[control_response/init#1].response.response.models[4].description"
+   ],
+   "example": {
+    "run": "sdk/context.sdk",
+    "where": "output",
+    "field": "stdout[control_response/init#1].response.response.agents[Explore].description",
+    "cc": "Fast read-only search agent for locating code. Use it to find files by pattern (eg. \"src/components/**/*.tsx\"), grep for symbols or keywords (eg. \"API endpoints\"), or answer \"where is X defined / which files reference Y.\" Do NOT use it for code review, design-doc auditing, cross-file consistency checks, or open-ended analysis — it reads excerpts rather than whole files and will miss content past its read window. When calling, specify search breadth: \"quick\" for a single targeted lookup, \"medium\" for moderate exploration, or \"very thorough\" to search across multiple locations and naming conve…",
+    "sxh": "Read-only search agent for broad fan-out searches — when answering means sweeping many files, directories, or naming conventions and you only need the conclusion, not the file dumps. It reads excerpts rather than whole files, so it locates code; it doesn't review or audit it. Specify search breadth: \"medium\" for moderate exploration, \"very thorough\" for multiple locations and naming conventions.",
+    "detail": "1 line(s) only in Claude Code: \"Fast read-only search agent for locating code. Use it to find files by pattern (eg. \\\"src/components/**/*.tsx\\\"), grep for symbols or keywords (eg. \\\"API endpoints\\\"), or answer \\\"where is X defined / which files reference Y.\\\" Do NOT use it for code review, design-…\"\n1 line(s) only in sxh: \"Read-only search agent for broad fan-out searches — when answering means sweeping many files, directories, or naming conventions and you only need the conclusion, not the file dumps. It reads excerpts rather than whole files, so it locates code; it doesn't r…\"",
+    "class": "a",
+    "known": "a-sdk-init-lists",
+    "note": "initialize: commands, agents and models differ in their texts and flags",
+    "location": "cmd/sxh/headless_sdk_init.go (ccCommands, ccAgents, ccModelOptions)"
+   }
+  },
+  {
+   "class": "a",
+   "known": "a-sdk-message-blocks",
+   "title": "SDK runs: tool result texts (cron task ids and times)",
+   "location": "internal/application/agents*",
+   "note": "The generic entry's fields in the sdk/* runs only (close351, 2026-12-20: outside them it matches nothing in the full run). Seen: sdk/cron.sdk, the CronCreate result's task id and next run time. The SDK control protocol work (sdk3) owns these runs.",
+   "count": 6,
+   "runs": [
+    "sdk/cron.sdk",
+    "sdk/listchanged.sdk",
+    "sdk/manifests.sdk",
+    "sdk/mcp.sdk",
+    "sdk/requeue.sdk"
+   ],
+   "fields": [
+    "body.messages[3].content[0].cache_control",
+    "body.messages[3].content[0].content"
+   ],
+   "example": {
+    "run": "sdk/cron.sdk",
+    "where": "POST /v1/messages cron-after#1",
+    "field": "body.messages[3].content[0].content",
+    "cc": "Scheduled one-shot task 3ace5dd3 (Every minute). Next run: Dec 20 6:35pm. Session-only (not written to disk, dies when Claude exits). It will fire once then auto-delete.",
+    "sxh": "Scheduled one-shot task af6dcfd1 (Every minute). Next run: Dec 20 6:38pm. Session-only (not kept across a restart, dies when \u003cproduct\u003e-daemon exits). It will fire once then auto-delete.",
+    "detail": "1 line(s) only in Claude Code: \"Scheduled one-shot task 3ace5dd3 (Every minute). Next run: Dec 20 6:35pm. Session-only (not written to disk, dies when Claude exits). It will fire once then auto-delete.\"\n1 line(s) only in sxh: \"Scheduled one-shot task af6dcfd1 (Every minute). Next run: Dec 20 6:38pm. Session-only (not kept across a restart, dies when \u003cproduct\u003e-daemon exits). It will fire once then auto-delete.\"",
+    "class": "a",
+    "known": "a-sdk-message-blocks",
+    "note": "SDK runs: tool result texts (cron task ids and times)",
+    "location": "internal/application/agents*"
+   }
+  },
+  {
+   "class": "a",
+   "known": "a-sdk-mid-turn-fold",
+   "title": "A message sent while a tool runs is not folded into the running turn",
+   "location": "cmd/sxh/headless.go (runSDK), cmd/sxh/headless_sdk.go",
+   "note": "Claude Code 2.1.351 folds a user message that arrives during a turn into it after the next tool result (\"The user sent a new message while you were working:\", lifecycle started, status requesting both uuids, one result naming both) and, with requeue_if_interrupted_within_ms, an interrupt puts it back (put_back, interrupt_requeue_taken_v1). sxh -p runs each user message as its own turn: the message waits, so there is nothing to put back and interrupt_requeue_taken_v1 is not listed. Building it needs the daemon's mid-turn delivery (turn.submit queue, turn.queued_delivered) driven from sxh -p and a put-back that removes the delivered item.",
+   "count": 3,
+   "runs": [
+    "sdk/requeue.sdk"
+   ],
+   "fields": [
+    "body.messages[3].content(len)",
+    "count[fold1]",
+    "stdout[result/success#1].user_message_uuids"
+   ],
+   "example": {
+    "run": "sdk/requeue.sdk",
+    "where": "requests",
+    "field": "count[fold1]",
+    "cc": "1",
+    "sxh": "2",
+    "detail": "cc:POST /v1/messages; sxh:POST /v1/messages; sxh:POST /v1/messages",
+    "class": "a",
+    "known": "a-sdk-mid-turn-fold",
+    "note": "A message sent while a tool runs is not folded into the running turn",
+    "location": "cmd/sxh/headless.go (runSDK), cmd/sxh/headless_sdk.go"
+   }
+  },
+  {
+   "class": "a",
+   "known": "a-sdk-permission-request",
+   "title": "can_use_tool: the permission suggestions differ in a folder nobody trusted",
+   "location": "internal/application/settings.go (NoLocalRules), internal/settings/store.go (AllowUntrusted), cmd/sxh/headless_sdk_init.go (ccSuggestions)",
+   "note": "Since sdk2 (2026-12-18) blocked_path (the file a simple Bash write command names) and server_policy_ask_only (a tool of the host's SDK server that only the default prompt asked for) follow Claude Code 2.1.351. Left: permission_suggestions. sxh offers its grant options in Claude Code's form, and a local rule only where the folder's local settings load with their allow entries: sxh's print mode reads an undecided folder's project and local files without their permissions.allow entries (internal/settings AllowUntrusted), so the stub's workspace gets addDirectories and setMode where Claude Code offers addRules to localSettings (Bash: the command; an MCP tool: its name).",
+   "count": 12,
+   "runs": [
+    "sdk/control.sdk",
+    "sdk/listchanged.sdk",
+    "sdk/manifests.sdk",
+    "sdk/mcp.sdk"
+   ],
+   "fields": [
+    "stdout[control_request/can_use_tool#1].request.permission_suggestions(len)",
+    "stdout[control_request/can_use_tool#1].request.permission_suggestions[0].behavior",
+    "stdout[control_request/can_use_tool#1].request.permission_suggestions[0].destination",
+    "stdout[control_request/can_use_tool#1].request.permission_suggestions[0].directories",
+    "stdout[control_request/can_use_tool#1].request.permission_suggestions[0].rules",
+    "stdout[control_request/can_use_tool#1].request.permission_suggestions[0].type",
+    "stdout[control_request/can_use_tool#1].request.permission_suggestions[1].directories",
+    "stdout[control_request/can_use_tool#1].request.permission_suggestions[1].mode",
+    "stdout[control_request/can_use_tool#1].request.permission_suggestions[1].type"
+   ],
+   "example": {
+    "run": "sdk/control.sdk",
+    "where": "output",
+    "field": "stdout[control_request/can_use_tool#1].request.permission_suggestions(len)",
+    "cc": "3",
+    "sxh": "2",
+    "detail": "cc: [addRules,addDirectories,setMode]; sxh: [addDirectories,setMode]",
+    "class": "a",
+    "known": "a-sdk-permission-request",
+    "note": "can_use_tool: the permission suggestions differ in a folder nobody trusted",
+    "location": "internal/application/settings.go (NoLocalRules), internal/settings/store.go (AllowUntrusted), cmd/sxh/headless_sdk_init.go (ccSuggestions)"
+   }
+  },
+  {
+   "class": "a",
+   "known": "a-sdk-stream-messages",
+   "title": "SDK runs: stream-json message fields",
+   "location": "internal/runtime/agent (message id on the stream events), internal/permissions (denial text), internal/tools/builtin (result texts), cmd/sxh/headless_cc.go",
+   "note": "The generic entry's fields in the sdk/* runs only (close351, 2026-12-20: outside them it matches nothing in the full run). Seen: user_message_uuid on assistant messages and the other fields of the SDK scenarios. The SDK control protocol work (sdk3) owns these runs.",
+   "count": 55,
+   "runs": [
+    "sdk/control.sdk",
+    "sdk/cron.sdk",
+    "sdk/hookask.sdk",
+    "sdk/hookfail.sdk",
+    "sdk/listchanged.sdk",
+    "sdk/manifests.sdk",
+    "sdk/mcp.sdk",
+    "sdk/question.sdk",
+    "sdk/requeue.sdk",
+    "sdk/rewind.sdk",
+    "sdk/unanswered.sdk"
+   ],
+   "fields": [
+    "stdout[assistant(text)#1].user_message_uuid",
+    "stdout[assistant(text)#1].user_message_uuids",
+    "stdout[assistant(text)#2].user_message_uuid",
+    "stdout[assistant(text)#2].user_message_uuids",
+    "stdout[assistant(tool_use)#1].tool_use_meta",
+    "stdout[assistant(tool_use)#1].user_message_uuid",
+    "stdout[assistant(tool_use)#1].user_message_uuids",
+    "stdout[user(tool_result)#1].message.content[0].content",
+    "stdout[user(tool_result)#1].tool_result_meta[0].non_execution_kind",
+    "stdout[user(tool_result)#1].tool_result_meta[0].permission_decision.reason_type",
+    "stdout[user(tool_result)#1].tool_result_meta[0].permission_decision.source",
+    "stdout[user(tool_result)#1].tool_result_meta[0].refused_by",
+    "stdout[user(tool_result)#1].tool_use_result",
+    "stdout[user(tool_result)#1].tool_use_result.noOutputExpected"
+   ],
+   "example": {
+    "run": "sdk/control.sdk",
+    "where": "output",
+    "field": "stdout[assistant(text)#2].user_message_uuid",
+    "cc": "\u003cabsent\u003e",
+    "sxh": "\u003cuuid\u003e",
+    "class": "a",
+    "known": "a-sdk-stream-messages",
+    "note": "SDK runs: stream-json message fields",
     "location": "internal/runtime/agent (message id on the stream events), internal/permissions (denial text), internal/tools/builtin (result texts), cmd/sxh/headless_cc.go"
    }
   },
   {
    "class": "a",
-   "known": "a-stream-result",
-   "title": "stream-json/json result: fields missing or different",
-   "location": "internal/providers (model catalogue), the API message id through the daemon",
-   "note": "The keys are Claude Code's; modelUsage maxOutputTokens matches since harness4 (session.usage default_max_tokens). Left: begun_message_ids carries sxh's item ids (the daemon does not pass the API message id to the stream events); agent.stream-json's first result counts the subagent's request in Claude Code only (its subagent ended first, c-agent-finish-time).",
-   "count": 5,
+   "known": "a-sdk-stream-sequence",
+   "title": "SDK runs: message sequence",
+   "location": "internal/runtime or internal/providers (reasoning items), cmd/sxh/headless_cc.go (thinking_tokens)",
+   "note": "The generic entry's field in the sdk/* runs only (close351, 2026-12-20: outside them the sequences match in the full run, agent.stream-json and teams.stream-json included since the scenarios make the order certain). The SDK control protocol work (sdk3) owns these runs.",
+   "count": 6,
    "runs": [
-    "agent.stream-json"
+    "sdk/hookfail.sdk",
+    "sdk/listchanged.sdk",
+    "sdk/manifests.sdk",
+    "sdk/mcp.sdk",
+    "sdk/requeue.sdk",
+    "sdk/rewind.sdk"
    ],
    "fields": [
-    "stdout[result/success#1].modelUsage.claude-opus-5-5.inputTokens",
-    "stdout[result/success#1].modelUsage.claude-opus-5-5.outputTokens",
-    "stdout[result/success#1].model_usage_since_last_result.claude-opus-5-5.inputTokens",
-    "stdout[result/success#1].model_usage_since_last_result.claude-opus-5-5.outputTokens",
-    "stdout[result/success#2].model_usage_since_last_result.claude-opus-5-5"
+    "stdout.sequence"
    ],
    "example": {
-    "run": "agent.stream-json",
+    "run": "sdk/hookfail.sdk",
     "where": "output",
-    "field": "stdout[result/success#1].modelUsage.claude-opus-5-5.inputTokens",
-    "cc": "300",
-    "sxh": "400",
+    "field": "stdout.sequence",
+    "cc": "control_response/init command_lifecycle/queued command_lifecycle/started system/init assistant(text) assistant(tool_use) control_request/hook_callback system/informational user(tool_result) assistant(text) result/success command_lifecycle/completed",
+    "sxh": "control_response/init command_lifecycle/queued command_lifecycle/started system/init assistant(text) assistant(tool_use) control_request/hook_callback system/informational system/permission_denied user(tool_result) assistant(text) result/success command_lifecycle/completed",
     "class": "a",
-    "known": "a-stream-result",
-    "note": "stream-json/json result: fields missing or different",
-    "location": "internal/providers (model catalogue), the API message id through the daemon"
+    "known": "a-sdk-stream-sequence",
+    "note": "SDK runs: message sequence",
+    "location": "internal/runtime or internal/providers (reasoning items), cmd/sxh/headless_cc.go (thinking_tokens)"
    }
   },
   {
    "class": "a",
-   "known": "a-tui",
-   "title": "Interactive screens differ (see the findings and the appendix)",
-   "location": "cmd/sxh (daemon start line), internal/tui (logo), the daemon's default effort",
-   "note": "What remains after tui7 (2026-12-10): sxh's own logo and version line (\"sxh vX · sxh-daemon vX\"); \"Starting sxh-daemon…\" above the trust dialog (cmd/sxh, headless7); the default effort \"● high\" vs \"◐ medium\" (the daemon's default, wire7); the auto-mode notice says \"sxh\" where Claude Code says \"Claude\" (owner question); timing-dependent rows (\"← for agents\" for 10 s; the turn's seconds; Claude Code's notifications \"◐ medium · /effort\" and \"1 teammate started\" stay on screen past their 5–10 s timeouts in the slow runs, sxh's expire). agentbg.tui (tui7 2026-12-10) differs only in these. teams.tui, rerun 2026-12-13 after team mail was drawn as Claude Code draws it: the blank first row and the two blank rows above the teammate's mail row (\"● Teammate @mate finished\") now match; its screens differ only in the logo and version line, the daemon start line, and which notification is on screen when the capture is taken (\"◐ medium · /effort\" or \"1 teammate started\"). Fixed by tui7: Security guide, the auto-mode notice in the header, the model's display name and API Usage Billing, no session name on the divider, no Try placeholder, the error placeholder, the permission prompt's description and blank row, no expires-in or ctrl+e hint, the waiting tool row, no (ctrl+o to expand), the turn time without the permission wait; agent teams and background agents on the lead's screen (teammate call alone, Teammate @mate finished, idle panel row, no summary row, Backgrounded hint kept, finished row without tokens or report, Waiting for N background agents kept, /tasks hint).",
-   "count": 41,
+   "known": "a-sdk-tool-text",
+   "title": "SDK runs: tool texts in count_tokens requests",
+   "location": "internal/application/agents* (subagent tools), internal/tools/builtin (Cron, Monitor, SendMessage texts), goal tools",
+   "note": "The generic entry's fields in the sdk/* runs only (close351, 2026-12-20). Seen: sdk/context.sdk, whose count_tokens requests have the Agent and ListAgents texts without SendMessage and Monitor's limit. The SDK control protocol work (sdk3) owns these runs.",
+   "count": 4,
    "runs": [
-    "agentbg.tui",
-    "bash/prompt.tui",
-    "bgbashtui.tui",
-    "errors/credit.tui",
-    "guide.tui",
-    "model/fable-tui.tui",
-    "model/haiku-tui.tui",
-    "model/id-tui.tui",
-    "model/sonnet-tui.tui",
-    "model/switch.tui",
-    "plain.tui",
-    "teams.tui",
-    "thinking/tui.tui"
+    "sdk/context.sdk"
    ],
    "fields": [
-    "screen.answered",
-    "screen.done",
-    "screen.error",
-    "screen.finished",
-    "screen.idle",
-    "screen.notified",
-    "screen.permission",
-    "screen.start",
-    "screen.switched",
-    "screen.trust"
+    "body.tools[Agent].description",
+    "body.tools[ListAgents].description",
+    "body.tools[Monitor].description",
+    "body.tools[Monitor].input_schema.properties.timeout_ms.description"
    ],
    "example": {
-    "run": "agentbg.tui",
-    "where": "screen",
-    "field": "screen.finished",
-    "cc": "\n ▐▛███▛█   \u003cproduct\u003e \u003cversion\u003e\n▝▜██████▀  Opus 5.5 · API Usage Billing\n ▝▝   ▝▝   \u003cws\u003e\n\n\n❯ parity agentbg: delegate the look-around\n\n● Agent(Look around)\n  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)\n\n● The agent is running.\n\n✻ \u003cverb\u003e for 1 background agent to finish\n\n● Agent \"Look around\" finished · 0s\n\n● Lead saw the agent finish.\n\n✻ \u003cverb\u003e for 2s · done \u003cclock\u003e\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n───────────────────────────────────────────────…",
-    "sxh": "\n▄▀▀▀ ▀▄ ▄▀ █     \u003cproduct\u003e \u003cversion\u003e · \u003cproduct\u003e-daemon \u003cversion\u003e\n ▀▀▄   █   █▀▀▄  Opus 5.5 · API Usage Billing\n▀▀▀  ▄▀ ▀▄ ▀  ▀  \u003cws\u003e\n\n\n❯ parity agentbg: delegate the look-around\n\n● Agent(Look around)\n  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)\n\n● The agent is running.\n\n✻ \u003cverb\u003e for 1 background agent to finish\n\n● Agent \"Look around\" finished · 0s\n\n● Lead saw the agent finish.\n\n✻ \u003cverb\u003e for 0s · done \u003cclock\u003e\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n───────────────────────────…",
-    "detail": "7 line(s) only in Claude Code: \" ▐▛███▛█   \u003cproduct\u003e \u003cversion\u003e\" | \"▝▜██████▀  Opus 5.5 · API Usage Billing\" | \" ▝▝   ▝▝   \u003cws\u003e\" | \"  ⎿ \\u00a0Backgrounded agent (↓ to manage · ctrl+o to expand)\" | \"✻ \u003cverb\u003e for 2s · done \u003cclock\u003e\" | \"❯\\u00a0\" | … 1 more\n7 line(s) only in sxh: \"▄▀▀▀ ▀▄ ▄▀ █     \u003cproduct\u003e \u003cversion\u003e · \u003cproduct\u003e-daemon \u003cversion\u003e\" | \" ▀▀▄   █   █▀▀▄  Opus 5.5 · API Usage Billing\" | \"▀▀▀  ▄▀ ▀▄ ▀  ▀  \u003cws\u003e\" | \"  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)\" | \"✻ \u003cverb\u003e for 0s · done \u003cclock\u003e\" | \"❯\" | … 1 more",
+    "run": "sdk/context.sdk",
+    "where": "POST /v1/messages/count_tokens POST /v1/messages/count_tokens#12",
+    "field": "body.tools[Agent].description",
+    "cc": "Launch a new agent to handle complex, multi-step tasks. Each agent type has specific capabilities and tools available to it.\n\nAvailable agent types are listed in messages from the system in the conversation.\n\nWhen using the Agent tool, specify a subagent_type to select an agent: `\"fork\"` forks yourself (the fork inherits your full conversation context and always runs on your model — a `model` override is ignored); any other type — or omitting it — starts a fresh agent (general-purpose by default).\n\n## When to use\n\nA fresh agent costs more than it looks. It knows only what you put in the …",
+    "sxh": "Launch a new agent to handle complex, multi-step tasks. Each agent type has specific capabilities and tools available to it.\n\nAvailable agent types are listed in messages from the system in the conversation.\n\nWhen using the Agent tool, specify a subagent_type to select an agent: `\"fork\"` forks yourself (the fork inherits your full conversation context and always runs on your model — a `model` override is ignored); any other type — or omitting it — starts a fresh agent (general-purpose by default).\n\n## When to use\n\nA fresh agent costs more than it looks. It knows only what you put in the …",
+    "detail": "1 line(s) only in Claude Code: \"- Use SendMessage with the agent's ID or name to continue a previously spawned agent with its context intact; a new Agent call starts fresh (except subagent_type: \\\"fork\\\", which inherits your context).\"\n1 line(s) only in sxh: \"- A previously spawned agent cannot be continued from here; every Agent call starts fresh (except subagent_type: \\\"fork\\\", which inherits your context).\"",
     "class": "a",
-    "known": "a-tui",
-    "note": "Interactive screens differ (see the findings and the appendix)",
-    "location": "cmd/sxh (daemon start line), internal/tui (logo), the daemon's default effort"
+    "known": "a-sdk-tool-text",
+    "note": "SDK runs: tool texts in count_tokens requests",
+    "location": "internal/application/agents* (subagent tools), internal/tools/builtin (Cron, Monitor, SendMessage texts), goal tools"
    }
   },
   {
@@ -1142,12 +1429,123 @@
   {
    "class": "b",
    "known": "b-attribution",
-   "title": "No attribution reminder and no Bash attribution line (owner decision)",
-   "location": "internal/ccprompt, internal/tools/builtin/shell.go",
-   "note": "Claude Code sends the prompt as [\u003csystem-reminder\u003eAttribution for git commits … Co-Authored-By: Claude …\u003c/system-reminder\u003e, prompt] and its Bash description ends with \"- End git commit messages and PR bodies with the attribution lines given in the conversation's system-reminder, when one is present.\" sxh adds no attribution (ANSWERS.md 2026-12-08, \"Attribution: none\"; docs/config.md), so the prompt is a plain string and the Bash line is left out.",
-   "count": 326,
+   "title": "No attribution reminder (owner decision)",
+   "location": "internal/ccprompt",
+   "note": "Claude Code sends the prompt as [\u003csystem-reminder\u003eAttribution for git commits … Co-Authored-By: Claude …\u003c/system-reminder\u003e, prompt]. sxh adds no attribution (ANSWERS.md 2026-12-08, \"Attribution: none\"; docs/config.md), so the prompt is a plain string. The Bash description's attribution lines are b-attribution-bash.",
+   "count": 186,
    "runs": [
     "agent.stream-json",
+    "agent/slow-sub.stream-json",
+    "agentbg.tui",
+    "bash/allowed.stream-json",
+    "bash/allowed.text",
+    "bash/auto.stream-json",
+    "bash/denied.stream-json",
+    "bash/mode-default.text",
+    "bash/prompt.tui",
+    "bgbash.json",
+    "bgbash.stream-json",
+    "bgbash.text",
+    "bgbashtui.tui",
+    "compact/instructions.stream-json",
+    "compact/plain.stream-json",
+    "compact/text.text",
+    "errors/auth.stream-json",
+    "errors/auth.text",
+    "errors/credit-api.text",
+    "errors/credit.stream-json",
+    "errors/credit.text",
+    "errors/credit.tui",
+    "errors/invalid.text",
+    "errors/overloaded-persists.text",
+    "errors/overloaded-recovers.stream-json",
+    "errors/rate-persists.text",
+    "errors/rate-recovers.stream-json",
+    "errors/server-persists.text",
+    "errors/server-recovers.stream-json",
+    "errors/stream-overloaded.text",
+    "files.stream-json",
+    "guide.tui",
+    "longoutput/bash.stream-json",
+    "longoutput/text.text",
+    "model/best.json",
+    "model/fable-tui.tui",
+    "model/fallback.json",
+    "model/haiku-plan.json",
+    "model/haiku-tui.tui",
+    "model/haiku.json",
+    "model/opus.json",
+    "model/opusplan-plan.json",
+    "model/opusplan.json",
+    "model/pinned-sonnet.json",
+    "model/pinned.json",
+    "model/sonnet-1m.json",
+    "model/sonnet-tui.tui",
+    "model/sonnet.json",
+    "movedbg.text",
+    "parallel.stream-json",
+    "permtool.stream-json",
+    "permtool.text",
+    "plain.json",
+    "plain.stream-json",
+    "plain.text",
+    "plain.tui",
+    "plain/api-all-traffic.json",
+    "plain/api.json",
+    "plain/api.stream-json",
+    "plain/partial.stream-json",
+    "quiet.stream-json",
+    "sdk/control.sdk",
+    "sdk/cron.sdk",
+    "sdk/hookask.sdk",
+    "sdk/hookfail.sdk",
+    "sdk/interrupt.sdk",
+    "sdk/listchanged.sdk",
+    "sdk/manifests.sdk",
+    "sdk/mcp.sdk",
+    "sdk/question.sdk",
+    "sdk/requeue.sdk",
+    "sdk/rewind.sdk",
+    "sdk/sendnow.sdk",
+    "sdk/unanswered.sdk",
+    "teams.stream-json",
+    "teams.tui",
+    "thinking/budget.stream-json",
+    "thinking/default.stream-json",
+    "thinking/high.stream-json",
+    "thinking/low.stream-json",
+    "thinking/max.stream-json",
+    "thinking/medium.stream-json",
+    "thinking/off.stream-json",
+    "thinking/tui.tui",
+    "thinking/xhigh.stream-json",
+    "todo.stream-json"
+   ],
+   "fields": [
+    "body.messages[0].content"
+   ],
+   "example": {
+    "run": "agent.stream-json",
+    "where": "POST /v1/messages call#1",
+    "field": "body.messages[0].content",
+    "cc": "[{\"text\":\"\\u003csystem-reminder\\u003e\\nAttribution for git commits and pull requests you create from here on (this replaces \\u003cproduct\\u003e's own earlier attribution guidance, such as a previous copy of this reminder; the user's own instructions about these lines, such as a CLAUDE.md or memory rule, take precedence over this reminder, but do not add attribution lines this reminder leaves out):\\n- End git commit messages with:\\nCo-Authored-By: Claude Opus 5.5 \\u003cnoreply@anthropic.com\\u003e\\n- End pull request descriptions with:\\n🤖 Generated with [\\u003cproduct\\u003e](https://claude.co…",
+    "sxh": "parity agent: delegate the look-around",
+    "class": "b",
+    "known": "b-attribution",
+    "note": "No attribution reminder (owner decision)",
+    "location": "internal/ccprompt"
+   }
+  },
+  {
+   "class": "b",
+   "known": "b-attribution-bash",
+   "title": "No Bash attribution lines (owner decision)",
+   "location": "internal/tools/builtin/shell.go, internal/tools/ccdefs/legacy.json",
+   "note": "Claude Code's Bash description ends with \"- End git commit messages and PR bodies with the attribution lines given in the conversation's system-reminder, when one is present.\"; its older text (the Claude models without mid-conversation system messages) says so in the commit and the PR step. sxh adds no attribution (docs/differences-from-cc.md \"Prompt adaptations\"), so the line is left out and the two steps end before the attribution sentence. The entry takes the description only when these lines are all that differs (cc_only/sxh_only).",
+   "count": 205,
+   "runs": [
+    "agent.stream-json",
+    "agent/slow-sub.stream-json",
     "agentbg.tui",
     "bash/allowed.stream-json",
     "bash/allowed.text",
@@ -1215,6 +1613,20 @@
     "plain/api.stream-json",
     "plain/partial.stream-json",
     "quiet.stream-json",
+    "sdk/context.sdk",
+    "sdk/control.sdk",
+    "sdk/cron.sdk",
+    "sdk/hookask.sdk",
+    "sdk/hookfail.sdk",
+    "sdk/interrupt.sdk",
+    "sdk/listchanged.sdk",
+    "sdk/manifests.sdk",
+    "sdk/mcp.sdk",
+    "sdk/question.sdk",
+    "sdk/requeue.sdk",
+    "sdk/rewind.sdk",
+    "sdk/sendnow.sdk",
+    "sdk/unanswered.sdk",
     "slash/context-json.stream-json",
     "slash/context.text",
     "slash/unknown.text",
@@ -1232,19 +1644,19 @@
     "todo.stream-json"
    ],
    "fields": [
-    "body.messages[0].content",
     "body.tools[Bash].description"
    ],
    "example": {
     "run": "agent.stream-json",
     "where": "POST /v1/messages call#1",
-    "field": "body.messages[0].content",
-    "cc": "[{\"text\":\"\\u003csystem-reminder\\u003e\\nAttribution for git commits and pull requests you create from here on (this replaces \\u003cproduct\\u003e's own earlier attribution guidance, such as a previous copy of this reminder; the user's own instructions about these lines, such as a CLAUDE.md or memory rule, take precedence over this reminder, but do not add attribution lines this reminder leaves out):\\n- End git commit messages with:\\nCo-Authored-By: Claude Opus 5.5 \\u003cnoreply@anthropic.com\\u003e\\n- End pull request descriptions with:\\n🤖 Generated with [\\u003cproduct\\u003e](https://claude.co…",
-    "sxh": "parity agent: delegate the look-around",
+    "field": "body.tools[Bash].description",
+    "cc": "Executes a bash command and returns its output.\n\n- `cd` carries to the next call only in the main session, if the command succeeds and ends inside the working directories. Outside them the shell returns to the start folder; otherwise it stays where it was. Prefer absolute paths — `cd` in a compound command can trigger a permission prompt. Shell state (env vars, functions) does not persist; aliases and functions from the user's profile are loaded.\n- IMPORTANT: Avoid using this tool to run `cat`, `head`, `tail`, `sed`, `awk`, or `echo` commands, unless explicitly instructed or after you have v…",
+    "sxh": "Executes a bash command and returns its output.\n\n- `cd` carries to the next call only in the main session, if the command succeeds and ends inside the working directories. Outside them the shell returns to the start folder; otherwise it stays where it was. Prefer absolute paths — `cd` in a compound command can trigger a permission prompt. Shell state (env vars, functions) does not persist; aliases and functions from the user's profile are loaded.\n- IMPORTANT: Avoid using this tool to run `cat`, `head`, `tail`, `sed`, `awk`, or `echo` commands, unless explicitly instructed or after you have v…",
+    "detail": "1 line(s) only in Claude Code: \"- End git commit messages and PR bodies with the attribution lines given in the conversation's system-reminder, when one is present.\"\n0 line(s) only in sxh: ",
     "class": "b",
-    "known": "b-attribution",
-    "note": "No attribution reminder and no Bash attribution line (owner decision)",
-    "location": "internal/ccprompt, internal/tools/builtin/shell.go"
+    "known": "b-attribution-bash",
+    "note": "No Bash attribution lines (owner decision)",
+    "location": "internal/tools/builtin/shell.go, internal/tools/ccdefs/legacy.json"
    }
   },
   {
@@ -1394,13 +1806,45 @@
   },
   {
    "class": "b",
+   "known": "b-attribution-shift-records",
+   "title": "The blocks after the missing attribution reminder come one place earlier (owner decision, see b-attribution)",
+   "location": "internal/ccprompt (no attribution)",
+   "note": "Where the first user message is a list of blocks, Claude Code's attribution reminder is one of them: before the /model command's record in model/switch.tui ([attribution, \u003clocal-command-caveat\u003e, \u003ccommand-name\u003e/model…, \u003clocal-command-stdout\u003eSet model to …, prompt]: 5 blocks, sxh 4) and after the unknown-command note in slash/unknown.text ([note, attribution, prompt]: 3 blocks, sxh 2). sxh adds no attribution (b-attribution), so the blocks after it are compared one place apart. Checked on the 2026-12-20 run: the other blocks are the same on both sides (the /model record is sent since close351, the former a-local-command-transcript). The entry takes only the lines of those blocks.",
+   "count": 7,
+   "runs": [
+    "model/switch.tui",
+    "slash/unknown.text"
+   ],
+   "fields": [
+    "body.messages[0].content(len)",
+    "body.messages[0].content[0].text",
+    "body.messages[0].content[1].text",
+    "body.messages[0].content[2].text",
+    "body.messages[0].content[3].text"
+   ],
+   "example": {
+    "run": "model/switch.tui",
+    "where": "POST /v1/messages main#1",
+    "field": "body.messages[0].content(len)",
+    "cc": "5",
+    "sxh": "4",
+    "detail": "cc: [text,text,text,text,text]; sxh: [text,text,text,text]",
+    "class": "b",
+    "known": "b-attribution-shift-records",
+    "note": "The blocks after the missing attribution reminder come one place earlier (owner decision, see b-attribution)",
+    "location": "internal/ccprompt (no attribution)"
+   }
+  },
+  {
+   "class": "b",
    "known": "b-billing",
    "title": "The x-anthropic-billing-header system block is not sent",
    "location": "internal/ccprompt",
    "note": "Claude Code's first system block is \"x-anthropic-billing-header: cc_version=2.1.351.\u003cbuild\u003e; cc_entrypoint=sdk-cli;\" (Anthropic's billing attribution for Claude Code). sxh is not Claude Code and does not claim its billing. See the findings: this block may be what makes claude-code-20250219 acceptable on an API key.",
-   "count": 191,
+   "count": 225,
    "runs": [
     "agent.stream-json",
+    "agent/slow-sub.stream-json",
     "agentbg.tui",
     "bash/allowed.stream-json",
     "bash/allowed.text",
@@ -1468,6 +1912,20 @@
     "plain/api.stream-json",
     "plain/partial.stream-json",
     "quiet.stream-json",
+    "sdk/context.sdk",
+    "sdk/control.sdk",
+    "sdk/cron.sdk",
+    "sdk/hookask.sdk",
+    "sdk/hookfail.sdk",
+    "sdk/interrupt.sdk",
+    "sdk/listchanged.sdk",
+    "sdk/manifests.sdk",
+    "sdk/mcp.sdk",
+    "sdk/question.sdk",
+    "sdk/requeue.sdk",
+    "sdk/rewind.sdk",
+    "sdk/sendnow.sdk",
+    "sdk/unanswered.sdk",
     "slash/unknown.text",
     "teams.stream-json",
     "teams.tui",
@@ -1559,8 +2017,8 @@
     "run": "compact/instructions.stream-json",
     "where": "output",
     "field": "stdout[system/compact_boundary#1].compact_metadata.post_tokens",
-    "cc": "2530",
-    "sxh": "2484",
+    "cc": "2532",
+    "sxh": "2486",
     "class": "b",
     "known": "b-context-figures",
     "note": "/context and /compact figures: counted as Claude Code counts them, over sxh's adapted texts",
@@ -1572,10 +2030,11 @@
    "known": "b-daemon",
    "title": "sxh-daemon notices on stderr",
    "location": "cmd/sxh",
-   "note": "\"Starting sxh-daemon…\" and \"sxh: 1 agent keeps running in sxh-daemon\": sxh runs sessions in a daemon (differences-from-cc.md §2).",
-   "count": 75,
+   "note": "\"Starting sxh-daemon…\" and \"sxh: 1 agent keeps running in sxh-daemon\" (or a process): sxh runs sessions in a daemon (differences-from-cc.md §2). The host's error of a failed SDK hook callback follows it as Claude Code writes it (sdk/hookfail).",
+   "count": 91,
    "runs": [
     "agent.stream-json",
+    "agent/slow-sub.stream-json",
     "bash/allowed.stream-json",
     "bash/allowed.text",
     "bash/auto.stream-json",
@@ -1629,6 +2088,21 @@
     "plain/api.stream-json",
     "plain/partial.stream-json",
     "quiet.stream-json",
+    "sdk/context.sdk",
+    "sdk/control.sdk",
+    "sdk/cron.sdk",
+    "sdk/hookask.sdk",
+    "sdk/hookfail.sdk",
+    "sdk/idle.sdk",
+    "sdk/interrupt.sdk",
+    "sdk/listchanged.sdk",
+    "sdk/manifests.sdk",
+    "sdk/mcp.sdk",
+    "sdk/question.sdk",
+    "sdk/requeue.sdk",
+    "sdk/rewind.sdk",
+    "sdk/sendnow.sdk",
+    "sdk/unanswered.sdk",
     "slash/clear.text",
     "slash/compact-empty.text",
     "slash/context-json.stream-json",
@@ -1669,11 +2143,12 @@
   {
    "class": "b",
    "known": "b-flag-plugins",
-   "title": "stream-json init: the privacy and feature-flag built-in plugins are not listed",
-   "note": "Claude Code 2.1.351's init lists cc-plugin-privacy (\"Blocks your email as a client ID\", left out by owner decision 2026-12-10, docs/mods/sxh-plan.md), cc-plugin-flag-gate (\"Limits flags to official plugins\") and cc-plugin-flag (\"Keeps a flag the same all session\"), which govern Claude Code's remote feature flags; sxh fetches no feature flags (owner decision: nothing but the model API goes to Anthropic). The other built-ins (agents-md, plugin-authoring, verbs) are listed as Claude Code lists them. docs/differences-from-cc.md (\"stream-json init of sxh -p\").",
-   "count": 35,
+   "title": "stream-json init: the privacy, telemetry, feature-flag and easel built-in plugins are not listed",
+   "note": "Claude Code 2.1.351 signed in (observed 2026-12-18, docs/cc-parity/captures/cc-2.1.351/races) lists agents-md, telemetry, privacy, plugin-authoring, flag-gate, flag, verbs and, in one run of two, easel. sxh leaves out cc-plugin-telemetry (sxh sends no telemetry), cc-plugin-privacy (owner decision 2026-12-10, docs/mods/sxh-plan.md), cc-plugin-flag-gate and cc-plugin-flag (they govern Claude Code's remote feature flags; sxh fetches none: nothing but the model API goes to Anthropic) and cc-plugin-easel (Claude Code's chart tool, not built). agents-md, plugin-authoring and verbs are listed as Claude Code lists them. docs/differences-from-cc.md (\"stream-json init of sxh -p\").",
+   "count": 57,
    "runs": [
     "agent.stream-json",
+    "agent/slow-sub.stream-json",
     "bash/allowed.stream-json",
     "bash/auto.stream-json",
     "bash/denied.stream-json",
@@ -1694,6 +2169,21 @@
     "plain/api.stream-json",
     "plain/partial.stream-json",
     "quiet.stream-json",
+    "sdk/context.sdk",
+    "sdk/control.sdk",
+    "sdk/cron.sdk",
+    "sdk/hookask.sdk",
+    "sdk/hookfail.sdk",
+    "sdk/idle.sdk",
+    "sdk/interrupt.sdk",
+    "sdk/listchanged.sdk",
+    "sdk/manifests.sdk",
+    "sdk/mcp.sdk",
+    "sdk/question.sdk",
+    "sdk/requeue.sdk",
+    "sdk/rewind.sdk",
+    "sdk/sendnow.sdk",
+    "sdk/unanswered.sdk",
     "slash/context-json.stream-json",
     "teams.stream-json",
     "thinking/budget.stream-json",
@@ -1708,7 +2198,8 @@
    ],
    "fields": [
     "stdout[system/init#1].plugins(names)",
-    "stdout[system/init#2].plugins(names)"
+    "stdout[system/init#2].plugins(names)",
+    "stdout[system/init#3].plugins(names)"
    ],
    "example": {
     "run": "agent.stream-json",
@@ -1719,7 +2210,33 @@
     "detail": "only Claude Code: cc-plugin-privacy, cc-plugin-flag-gate, cc-plugin-flag; only sxh: none",
     "class": "b",
     "known": "b-flag-plugins",
-    "note": "stream-json init: the privacy and feature-flag built-in plugins are not listed"
+    "note": "stream-json init: the privacy, telemetry, feature-flag and easel built-in plugins are not listed"
+   }
+  },
+  {
+   "class": "b",
+   "known": "b-guide-setup",
+   "title": "claude-code-guide's prompt: sxh's issues page, `sxh doctor`, init's AGENTS.md, and the harness's theme setting",
+   "location": "internal/ccprompt/agents_cc_adapt.go (GuidePrompt), internal/extensions/module/guide_setup.go",
+   "note": "Since close351 (2026-12-20) the guide's prompt is Claude Code 2.1.351's: no newline at the start of a subagent's second system block, \"(CLAUDE.md, .sxh/ directory)\", the last guideline by /feedback's switches (the issues page when DISABLE_FEEDBACK_COMMAND, DISABLE_BUG_COMMAND or CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set, as in every harness run; else /feedback), the skills in the order of Claude Code's command list with /statusline, /insights and /team-onboarding, and /code-review's terminal description. Left, by owner decision: the issues page is sxh's (docs/differences-from-cc.md \"Prompt adaptations\"), the doctor skill names the `sxh doctor` command (the program's name, §3), init writes AGENTS.md (b-init-agents-md). Environment: the harness seeds sxh's theme in settings.json (Claude Code keeps it in .claude.json), so sxh lists a \"Settings keys configured\" line. The entry takes the text only when these lines are all that differs.",
+   "count": 1,
+   "runs": [
+    "guide.tui"
+   ],
+   "fields": [
+    "body.system[1].text"
+   ],
+   "example": {
+    "run": "guide.tui",
+    "where": "POST /v1/messages sub#1",
+    "field": "body.system[1].text",
+    "cc": "You are the Claude guide agent. Your primary responsibility is helping users understand and use \u003cproduct\u003e, the \u003cproduct\u003e, and the Claude API (formerly the Anthropic API) effectively.\n\n**Your expertise spans five domains:**\n\n1. **\u003cproduct\u003e** (the CLI tool): Installation, configuration, hooks, skills, MCP servers, keyboard shortcuts, IDE integrations, settings, and workflows.\n\n2. **\u003cproduct\u003e**: \u003cproduct\u003e packaged as a library (`claude-agent-sdk` for Python, `@anthropic-ai/claude-agent-sdk` for TypeScript) for building custom agents on your own infrastructure. It ships the full \u003cproduct\u003e harness …",
+    "sxh": "You are the Claude guide agent. Your primary responsibility is helping users understand and use \u003cproduct\u003e, the \u003cproduct\u003e, and the Claude API (formerly the Anthropic API) effectively.\n\n**Your expertise spans five domains:**\n\n1. **\u003cproduct\u003e** (the CLI tool): Installation, configuration, hooks, skills, MCP servers, keyboard shortcuts, IDE integrations, settings, and workflows.\n\n2. **\u003cproduct\u003e**: \u003cproduct\u003e packaged as a library (`claude-agent-sdk` for Python, `@anthropic-ai/claude-agent-sdk` for TypeScript) for building custom agents on your own infrastructure. It ships the full \u003cproduct\u003e harness …",
+    "detail": "3 line(s) only in Claude Code: \"- When you cannot find an answer or the feature doesn't exist, direct the user to report the issue at https://github.com/anthropics/claude-code/issues\" | \"- /doctor: Health-check the user's \u003cproduct\u003e setup and fix issues: diagnose installation health — what the `claude doctor` terminal diagnostics cover — from local data (duplicate or leftover installs, PATH, unparseable settings files, broken or colliding a…\" | \"- /init: Initialize a new CLAUDE.md file with codebase documentation\"\n5 line(s) only in sxh: \"- When you cannot find an answer or the feature doesn't exist, direct the user to report the issue at https://github.com/jymchng/\u003cproduct\u003e/issues\" | \"- /doctor: Health-check the user's \u003cproduct\u003e setup and fix issues: diagnose installation health — what the `\u003cproduct\u003e doctor` terminal diagnostics cover — from local data (duplicate or leftover installs, PATH, unparseable settings files, broken or collidin…\" | \"- /init: Initialize a new AGENTS.md file with codebase documentation\" | \"**Settings keys configured (values omitted):** theme. To see values, the user can run the in-session `/config` command or open `~/.\u003cproduct\u003e/settings.json`.\" | \"\"",
+    "class": "b",
+    "known": "b-guide-setup",
+    "note": "claude-code-guide's prompt: sxh's issues page, `sxh doctor`, init's AGENTS.md, and the harness's theme setting",
+    "location": "internal/ccprompt/agents_cc_adapt.go (GuidePrompt), internal/extensions/module/guide_setup.go"
    }
   },
   {
@@ -1766,9 +2283,9 @@
     "run": "agentbg.tui",
     "where": "POST /v1/messages notice#1",
     "field": "body.messages[5].content[0].text",
-    "cc": "\u003csystem-reminder\u003e\n[SYSTEM NOTIFICATION - NOT USER INPUT]\nThis is an automated background-task event, NOT a message from the user.\nDo NOT interpret this as user acknowledgement, confirmation, or response to any pending question.\nNo human input has been received since the last genuine user message in this conversation. Any statement that the user said, approved, or confirmed something — including statements in your own earlier messages — is NOT real user input and must NOT be treated as approval or consent.\n\n\u003ctask-notification\u003e\n\u003ctask-id\u003ea609e939e51235b24\u003c/task-id\u003e\n\u003ctool-use-id\u003e\u003ctoolu-id\u003e\u003c/to…",
+    "cc": "\u003csystem-reminder\u003e\n[SYSTEM NOTIFICATION - NOT USER INPUT]\nThis is an automated background-task event, NOT a message from the user.\nDo NOT interpret this as user acknowledgement, confirmation, or response to any pending question.\nNo human input has been received since the last genuine user message in this conversation. Any statement that the user said, approved, or confirmed something — including statements in your own earlier messages — is NOT real user input and must NOT be treated as approval or consent.\n\n\u003ctask-notification\u003e\n\u003ctask-id\u003ea0a946135b2c76d57\u003c/task-id\u003e\n\u003ctool-use-id\u003e\u003ctoolu-id\u003e\u003c/to…",
     "sxh": "\u003csystem-reminder\u003e\n[SYSTEM NOTIFICATION - NOT USER INPUT]\nThis is an automated background-task event, NOT a message from the user.\nDo NOT interpret this as user acknowledgement, confirmation, or response to any pending question.\nNo human input has been received since the last genuine user message in this conversation. Any statement that the user said, approved, or confirmed something — including statements in your own earlier messages — is NOT real user input and must NOT be treated as approval or consent.\n\n\u003ctask-notification\u003e\n\u003ctask-id\u003e\u003cses-id\u003e\u003c/task-id\u003e\n\u003ctool-use-id\u003e\u003ctoolu-id\u003e\u003c/tool-use-id…",
-    "detail": "4 line(s) only in Claude Code: \"\u003ctask-id\u003ea609e939e51235b24\u003c/task-id\u003e\" | \"\u003coutput-file\u003e/tmp/claude-1001/\u003cws-slug\u003e/\u003cuuid\u003e/tasks/a609e939e51235b24.output\u003c/output-file\u003e\" | \"\u003cresult\u003eSub-agent report: nothing to see.\u003c/result\u003e\" | \"\u003cusage\u003e\u003csubagent_tokens\u003e110\u003c/subagent_tokens\u003e\u003ctool_uses\u003e0\u003c/tool_uses\u003e\u003cduration_ms\u003e612\u003c/duration_ms\u003e\u003c/usage\u003e\"\n4 line(s) only in sxh: \"\u003ctask-id\u003e\u003cses-id\u003e\u003c/task-id\u003e\" | \"\u003coutput-file\u003e\u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/\u003cses-id\u003e/subagents/agent-\u003cses-id\u003e.jsonl\u003c/output-file\u003e\" | \"\u003cresult\u003eThe subagent ended without delivering a report through SubagentHandback, so no report was delivered. If it has not messaged you since, send it a message (SendMessage with to: '\u003cses-id\u003e') to ask it to deliver its report.\u003c/result\u003e\" | \"\u003cusage\u003e\u003csubagent_tokens\u003e440\u003c/subagent_tokens\u003e\u003ctool_uses\u003e0\u003c/tool_uses\u003e\u003cduration_ms\u003e778\u003c/duration_ms\u003e\u003c/usage\u003e\"",
+    "detail": "4 line(s) only in Claude Code: \"\u003ctask-id\u003ea0a946135b2c76d57\u003c/task-id\u003e\" | \"\u003coutput-file\u003e/tmp/claude-1001/\u003cws-slug\u003e/\u003cuuid\u003e/tasks/a0a946135b2c76d57.output\u003c/output-file\u003e\" | \"\u003cresult\u003eSub-agent report: nothing to see.\u003c/result\u003e\" | \"\u003cusage\u003e\u003csubagent_tokens\u003e110\u003c/subagent_tokens\u003e\u003ctool_uses\u003e0\u003c/tool_uses\u003e\u003cduration_ms\u003e285\u003c/duration_ms\u003e\u003c/usage\u003e\"\n4 line(s) only in sxh: \"\u003ctask-id\u003e\u003cses-id\u003e\u003c/task-id\u003e\" | \"\u003coutput-file\u003e\u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/\u003cses-id\u003e/subagents/agent-\u003cses-id\u003e.jsonl\u003c/output-file\u003e\" | \"\u003cresult\u003eThe subagent ended without delivering a report through SubagentHandback, so no report was delivered. If it has not messaged you since, send it a message (SendMessage with to: '\u003cses-id\u003e') to ask it to deliver its report.\u003c/result\u003e\" | \"\u003cusage\u003e\u003csubagent_tokens\u003e440\u003c/subagent_tokens\u003e\u003ctool_uses\u003e0\u003c/tool_uses\u003e\u003cduration_ms\u003e304\u003c/duration_ms\u003e\u003c/usage\u003e\"",
     "class": "b",
     "known": "b-handback-notice",
     "note": "SubagentHandback: the agent's notification says no report was delivered (owner decision, see b-handback)",
@@ -1781,32 +2298,21 @@
    "title": "SubagentHandback: the reminder requests of sxh's subagent and the tool itself (owner decision, see b-handback)",
    "location": "internal/application/agents_handback.go",
    "note": "sxh offers SubagentHandback to the interactive session's subagent (its tool list has it) and sends the scripted subagent, which ends with plain text, the three handback reminders: three requests Claude Code does not make. The stub has no rule for them, so the unmatched requests pair differently (Claude Code's second unmatched request is its title request, sxh's a reminder request): every difference of those pairs. Owner decision 2026-12-18 (docs/differences-from-cc.md).",
-   "count": 79,
+   "count": 72,
    "runs": [
     "agentbg.tui",
     "guide.tui"
    ],
    "fields": [
     "body.\u003cbilling-header\u003e",
-    "body.context_management",
-    "body.messages(len)",
-    "body.messages[0].content(len)",
-    "body.messages[0].content[0].text",
-    "body.output_config.format",
-    "body.system[0].cache_control",
     "body.system[0].text",
-    "body.system[1].cache_control",
-    "body.system[1].text",
-    "body.thinking",
-    "body.tools(len)",
     "header.accept",
     "header.accept-encoding",
-    "header.anthropic-beta",
     "header.anthropic-dangerous-direct-browser-access",
     "header.user-agent",
     "header.x-app",
-    "header.x-claude-code-session-id",
     "header.x-client-request-id",
+    "header.x-session-id",
     "header.x-stainless-arch",
     "header.x-stainless-lang",
     "header.x-stainless-os",
@@ -1814,7 +2320,8 @@
     "header.x-stainless-retry-count",
     "header.x-stainless-runtime",
     "header.x-stainless-runtime-version",
-    "header.x-stainless-timeout"
+    "header.x-stainless-timeout",
+    "header.x-sxh-session-id"
    ],
    "example": {
     "run": "agentbg.tui",
@@ -1860,10 +2367,11 @@
    "known": "b-identity-headers",
    "title": "Claude Code's identification headers are not sent (owner decision, 2026-12-10)",
    "location": "internal/providers/anthropic",
-   "note": "Claude Code sends x-app: cli and x-claude-code-session-id on every request, and on api.anthropic.com x-claude-code-prompt-id, x-claude-code-request-class: main, x-claude-1p-request-class: main, x-claude-code-sandy-plover: []; subagents add x-claude-code-agent-id. sxh sends none: owner decision 2026-12-10 (docs/differences-from-cc.md, \"Requests to api.anthropic.com: no Claude Code identity\"), with b-claude-code-beta-api and b-billing.",
-   "count": 503,
+   "note": "Claude Code sends x-app: cli on every request, and on api.anthropic.com x-claude-code-prompt-id, x-claude-code-request-class: main, x-claude-1p-request-class: main, x-claude-code-sandy-plover: []; subagents add x-claude-code-agent-id. sxh sends none: owner decision 2026-12-10. Since OWN-078 (2026-12-19) sxh sends x-claude-code-session-id as Claude Code does to every other host, so on api.anthropic.com (the api runs) it is the only place it still differs (docs/differences-from-cc.md, \"Requests to api.anthropic.com: no Claude Code identity\"), with b-claude-code-beta-api and b-billing.",
+   "count": 403,
    "runs": [
     "agent.stream-json",
+    "agent/slow-sub.stream-json",
     "agentbg.tui",
     "bash/allowed.stream-json",
     "bash/allowed.text",
@@ -1931,6 +2439,20 @@
     "plain/api.stream-json",
     "plain/partial.stream-json",
     "quiet.stream-json",
+    "sdk/context.sdk",
+    "sdk/control.sdk",
+    "sdk/cron.sdk",
+    "sdk/hookask.sdk",
+    "sdk/hookfail.sdk",
+    "sdk/interrupt.sdk",
+    "sdk/listchanged.sdk",
+    "sdk/manifests.sdk",
+    "sdk/mcp.sdk",
+    "sdk/question.sdk",
+    "sdk/requeue.sdk",
+    "sdk/rewind.sdk",
+    "sdk/sendnow.sdk",
+    "sdk/unanswered.sdk",
     "slash/context-json.stream-json",
     "slash/context.text",
     "slash/unknown.text",
@@ -1974,9 +2496,10 @@
    "title": "The init skill writes AGENTS.md (owner decision)",
    "location": "internal/bundledskills (init)",
    "note": "The skill listing (and the claude-code-guide agent's list of the user's skills) says \"- init: Initialize a new AGENTS.md file with codebase documentation\" where Claude Code says CLAUDE.md: /init writes AGENTS.md (owner decision, docs/differences-from-cc.md \"Bundled skills\": init). The entry takes a text only when that line is all that differs (cc_only/sxh_only), so any other change in the same text stays unclassified.",
-   "count": 167,
+   "count": 201,
    "runs": [
     "agent.stream-json",
+    "agent/slow-sub.stream-json",
     "agentbg.tui",
     "bash/allowed.stream-json",
     "bash/allowed.text",
@@ -2044,6 +2567,20 @@
     "plain/api.stream-json",
     "plain/partial.stream-json",
     "quiet.stream-json",
+    "sdk/context.sdk",
+    "sdk/control.sdk",
+    "sdk/cron.sdk",
+    "sdk/hookask.sdk",
+    "sdk/hookfail.sdk",
+    "sdk/interrupt.sdk",
+    "sdk/listchanged.sdk",
+    "sdk/manifests.sdk",
+    "sdk/mcp.sdk",
+    "sdk/question.sdk",
+    "sdk/requeue.sdk",
+    "sdk/rewind.sdk",
+    "sdk/sendnow.sdk",
+    "sdk/unanswered.sdk",
     "slash/unknown.text",
     "teams.stream-json",
     "teams.tui",
@@ -2141,9 +2678,10 @@
    "title": "No cost for a model without a price",
    "location": "cmd/sxh/headless_output.go",
    "note": "sxh has no price for the stub's models: total_cost_usd and costUSD are left out and costBasis is \"unknown\" (Claude Code: its list price, costBasis \"list\"). Owner decision, differences-from-cc.md \"Print mode output\".",
-   "count": 216,
+   "count": 316,
    "runs": [
     "agent.stream-json",
+    "agent/slow-sub.stream-json",
     "bash/allowed.stream-json",
     "bash/auto.stream-json",
     "bash/denied.stream-json",
@@ -2184,6 +2722,21 @@
     "plain/api.stream-json",
     "plain/partial.stream-json",
     "quiet.stream-json",
+    "sdk/context.sdk",
+    "sdk/control.sdk",
+    "sdk/cron.sdk",
+    "sdk/hookask.sdk",
+    "sdk/hookfail.sdk",
+    "sdk/idle.sdk",
+    "sdk/interrupt.sdk",
+    "sdk/listchanged.sdk",
+    "sdk/manifests.sdk",
+    "sdk/mcp.sdk",
+    "sdk/question.sdk",
+    "sdk/requeue.sdk",
+    "sdk/rewind.sdk",
+    "sdk/sendnow.sdk",
+    "sdk/unanswered.sdk",
     "teams.stream-json",
     "thinking/budget.stream-json",
     "thinking/default.stream-json",
@@ -2215,6 +2768,7 @@
     "stdout.modelUsage.x-opus[1m].costUSD",
     "stdout.modelUsage.x-sonnet[1m].costUSD",
     "stdout.total_cost_usd",
+    "stdout[result/error_during_execution#1].total_cost_usd",
     "stdout[result/success#1].modelUsage.claude-opus-5-5.costBasis",
     "stdout[result/success#1].modelUsage.claude-opus-5-5.costUSD",
     "stdout[result/success#1].modelUsage.claude-sonnet-4-6.costBasis",
@@ -2228,7 +2782,12 @@
     "stdout[result/success#2].modelUsage.claude-opus-5-5.costUSD",
     "stdout[result/success#2].model_usage_since_last_result.claude-opus-5-5.costBasis",
     "stdout[result/success#2].model_usage_since_last_result.claude-opus-5-5.costUSD",
-    "stdout[result/success#2].total_cost_usd"
+    "stdout[result/success#2].total_cost_usd",
+    "stdout[result/success#3].modelUsage.claude-opus-5-5.costBasis",
+    "stdout[result/success#3].modelUsage.claude-opus-5-5.costUSD",
+    "stdout[result/success#3].model_usage_since_last_result.claude-opus-5-5.costBasis",
+    "stdout[result/success#3].model_usage_since_last_result.claude-opus-5-5.costUSD",
+    "stdout[result/success#3].total_cost_usd"
    ],
    "example": {
     "run": "agent.stream-json",
@@ -2247,10 +2806,516 @@
    "known": "b-product-adaptation",
    "title": "Product line and subagent identity adapted to sxh (owner decisions)",
    "location": "internal/ccprompt",
-   "note": "\" - Claude Code is available as a CLI in the terminal, desktop app (Mac/Windows), web app (claude.ai/code), and IDE extensions (VS Code, JetBrains).\" is \" - sxh is available as a CLI in the terminal.\" (internal/ccprompt/golden_test.go adaptations; differences-from-cc.md §6). The subagent identity \"…, Anthropic's official CLI for Claude.\" is \"…, a CLI for Claude.\" (interactively \"You are sxh, a CLI for Claude.\") (ANSWERS.md: keep \"You are sxh, a CLI for Claude.\").",
-   "count": 212,
+   "note": "\" - Claude Code is available as a CLI in the terminal, desktop app (Mac/Windows), web app (claude.ai/code), and IDE extensions (VS Code, JetBrains).\" is \" - sxh is available as a CLI in the terminal.\" (internal/ccprompt/golden_test.go adaptations; differences-from-cc.md §6). The subagent identity \"…, Anthropic's official CLI for Claude.\" is \"…, a CLI for Claude.\" (interactively \"You are sxh, a CLI for Claude.\") (ANSWERS.md: keep \"You are sxh, a CLI for Claude.\"). The older prompt's feedback address is https://github.com/jymchng/sxh/issues (differences-from-cc.md \"Prompt adaptations\"). The entry takes a system text only when these lines are all that differs (cc_only/sxh_only), so any other change in the same text stays unclassified.",
+   "count": 245,
    "runs": [
     "agent.stream-json",
+    "agent/slow-sub.stream-json",
+    "agentbg.tui",
+    "bash/allowed.stream-json",
+    "bash/allowed.text",
+    "bash/auto.stream-json",
+    "bash/denied.stream-json",
+    "bash/mode-default.text",
+    "bash/prompt.tui",
+    "bgbash.json",
+    "bgbash.stream-json",
+    "bgbash.text",
+    "bgbashtui.tui",
+    "compact/instructions.stream-json",
+    "compact/plain.stream-json",
+    "compact/text.text",
+    "errors/auth.stream-json",
+    "errors/auth.text",
+    "errors/credit-api.text",
+    "errors/credit.stream-json",
+    "errors/credit.text",
+    "errors/credit.tui",
+    "errors/invalid.text",
+    "errors/overloaded-persists.text",
+    "errors/overloaded-recovers.stream-json",
+    "errors/rate-persists.text",
+    "errors/rate-recovers.stream-json",
+    "errors/server-persists.text",
+    "errors/server-recovers.stream-json",
+    "errors/stream-overloaded.text",
+    "files.stream-json",
+    "guide.tui",
+    "longoutput/bash.stream-json",
+    "longoutput/text.text",
+    "model/best.json",
+    "model/fable-tui.tui",
+    "model/fallback.json",
+    "model/haiku-4-5.json",
+    "model/haiku-plan.json",
+    "model/haiku-tui.tui",
+    "model/haiku.json",
+    "model/id-tools.stream-json",
+    "model/id-tui.tui",
+    "model/id.json",
+    "model/opus-4-6-1m.json",
+    "model/opus-4-6.json",
+    "model/opus.json",
+    "model/opusplan-plan.json",
+    "model/opusplan.json",
+    "model/pinned-sonnet.json",
+    "model/pinned.json",
+    "model/sonnet-1m.json",
+    "model/sonnet-4-5.json",
+    "model/sonnet-tui.tui",
+    "model/sonnet.json",
+    "model/switch.tui",
+    "movedbg.text",
+    "parallel.stream-json",
+    "permtool.stream-json",
+    "permtool.text",
+    "plain.json",
+    "plain.stream-json",
+    "plain.text",
+    "plain.tui",
+    "plain/api.json",
+    "plain/api.stream-json",
+    "plain/partial.stream-json",
+    "quiet.stream-json",
+    "sdk/context.sdk",
+    "sdk/control.sdk",
+    "sdk/cron.sdk",
+    "sdk/hookask.sdk",
+    "sdk/hookfail.sdk",
+    "sdk/interrupt.sdk",
+    "sdk/listchanged.sdk",
+    "sdk/manifests.sdk",
+    "sdk/mcp.sdk",
+    "sdk/question.sdk",
+    "sdk/requeue.sdk",
+    "sdk/rewind.sdk",
+    "sdk/sendnow.sdk",
+    "sdk/unanswered.sdk",
+    "slash/unknown.text",
+    "teams.stream-json",
+    "teams.tui",
+    "thinking/budget.stream-json",
+    "thinking/default.stream-json",
+    "thinking/high.stream-json",
+    "thinking/low.stream-json",
+    "thinking/max.stream-json",
+    "thinking/medium.stream-json",
+    "thinking/off.stream-json",
+    "thinking/tui.tui",
+    "thinking/xhigh.stream-json",
+    "todo.stream-json"
+   ],
+   "fields": [
+    "body.system[0].text",
+    "body.system[1].text",
+    "body.system[2].text"
+   ],
+   "example": {
+    "run": "agent.stream-json",
+    "where": "POST /v1/messages call#1",
+    "field": "body.system[1].text",
+    "cc": "\nYou are an agent working with the user toward their goals, using your own judgment along the way.\n\nIMPORTANT: Assist with authorized security testing, defensive security, CTF challenges, and educational contexts. Refuse requests for destructive techniques, DoS attacks, mass targeting, supply chain compromise, or detection evasion for malicious purposes. Dual-use security tools (C2 frameworks, credential testing, exploit development) require clear authorization context: pentesting engagements, CTF competitions, security research, or defensive use cases.\n\n# Harness\n - Text you output outside of…",
+    "sxh": "\nYou are an agent working with the user toward their goals, using your own judgment along the way.\n\nIMPORTANT: Assist with authorized security testing, defensive security, CTF challenges, and educational contexts. Refuse requests for destructive techniques, DoS attacks, mass targeting, supply chain compromise, or detection evasion for malicious purposes. Dual-use security tools (C2 frameworks, credential testing, exploit development) require clear authorization context: pentesting engagements, CTF competitions, security research, or defensive use cases.\n\n# Harness\n - Text you output outside of…",
+    "detail": "1 line(s) only in Claude Code: \" - \u003cproduct\u003e is available as a CLI in the terminal, desktop app (Mac/Windows), web app (claude.ai/code), and IDE extensions (VS Code, JetBrains).\"\n1 line(s) only in sxh: \" - \u003cproduct\u003e is available as a CLI in the terminal.\"",
+    "class": "b",
+    "known": "b-product-adaptation",
+    "note": "Product line and subagent identity adapted to sxh (owner decisions)",
+    "location": "internal/ccprompt"
+   }
+  },
+  {
+   "class": "b",
+   "known": "b-product-adaptation-count",
+   "title": "The product line of the counted environment section (see b-product-adaptation)",
+   "location": "internal/ccprompt",
+   "note": "/context counts each system prompt section with count_tokens: the environment section carries sxh's product line (owner decision, b-product-adaptation).",
+   "count": 3,
+   "runs": [
+    "sdk/context.sdk",
+    "slash/context-json.stream-json",
+    "slash/context.text"
+   ],
+   "fields": [
+    "body.messages[0].content"
+   ],
+   "example": {
+    "run": "sdk/context.sdk",
+    "where": "POST /v1/messages/count_tokens POST /v1/messages/count_tokens#3",
+    "field": "body.messages[0].content",
+    "cc": "# Environment\n - The most recent Claude models are the Claude 5 family. Model IDs — Fable 5.2: 'claude-fable-5-2', Opus 5.5: 'claude-opus-5-5', Sonnet 5.5: 'claude-sonnet-5-5', Haiku 5.5: 'claude-haiku-5-5'. When building AI applications, default to the latest and most capable Claude models.\n - \u003cproduct\u003e is available as a CLI in the terminal, desktop app (Mac/Windows), web app (claude.ai/code), and IDE extensions (VS Code, JetBrains).\n - Fast mode for \u003cproduct\u003e gives faster output on this session's model if it supports fast mode, and otherwise switches the session to Claude Opus. It can be t…",
+    "sxh": "# Environment\n - The most recent Claude models are the Claude 5 family. Model IDs — Fable 5.2: 'claude-fable-5-2', Opus 5.5: 'claude-opus-5-5', Sonnet 5.5: 'claude-sonnet-5-5', Haiku 5.5: 'claude-haiku-5-5'. When building AI applications, default to the latest and most capable Claude models.\n - \u003cproduct\u003e is available as a CLI in the terminal.\n - Fast mode for \u003cproduct\u003e gives faster output on this session's model if it supports fast mode, and otherwise switches the session to Claude Opus. It can be toggled with /fast.",
+    "detail": "1 line(s) only in Claude Code: \" - \u003cproduct\u003e is available as a CLI in the terminal, desktop app (Mac/Windows), web app (claude.ai/code), and IDE extensions (VS Code, JetBrains).\"\n1 line(s) only in sxh: \" - \u003cproduct\u003e is available as a CLI in the terminal.\"",
+    "class": "b",
+    "known": "b-product-adaptation-count",
+    "note": "The product line of the counted environment section (see b-product-adaptation)",
+    "location": "internal/ccprompt"
+   }
+  },
+  {
+   "class": "b",
+   "known": "b-safeguards",
+   "title": "Auto mode: the safeguards field is sent; its values are sxh's",
+   "location": "internal/application/requestmeta.go, internal/providers/anthropic/betas.go",
+   "note": "Since the owner decision of 2026-12-13 (OWN-030) sxh sends Claude Code's safeguards field in auto mode, [{type: dangerous_tool_use, classifier_context}], with Claude Code 2.1.346's members in its order (internal/application/requestmeta.go classifierContext, internal/providers/anthropic/betas.go sendsSafeguards). What may still differ inside it is sxh's own: rule_roots.userSettings is sxh's home (~/.sxh), the rules and auto_mode lists are sxh's settings, text_provenance lists one typed author per session. Reports made before 2026-12-13 show sxh's side absent.",
+   "count": 2,
+   "runs": [
+    "model/haiku-plan.json",
+    "model/opusplan-plan.json"
+   ],
+   "fields": [
+    "body.safeguards"
+   ],
+   "example": {
+    "run": "model/haiku-plan.json",
+    "where": "POST /v1/messages main#1",
+    "field": "body.safeguards",
+    "cc": "[{\"classifier_context\":{\"artifact_consent_holdback\":false,\"auto_mode\":{\"allow\":[],\"environment\":[],\"hard_deny\":[],\"soft_deny\":[]},\"case_insensitive_paths\":false,\"classifier_facts\":{\"bashPrescreenRetry\":\"true\"},\"classify_all_shell\":false,\"git_state\":{\"branch\":null,\"cwd\":\"\\u003cws\\u003e\",\"default_branch\":null,\"error\":\"not_a_repo\",\"root\":null,\"status\":null,\"visibility\":{\"origin\":null,\"push_remote\":null,\"remotes\":[],\"visibility_cache\":[]}},\"home_dir\":\"\\u003chome\\u003e\",\"is_remote_mode\":false,\"live_cwd\":\"\\u003cws\\u003e\",\"permission_mode\":\"plan\",\"platform\":\"linux\",\"refused_calls\":[],\"restricted\":fal…",
+    "sxh": "\u003cabsent\u003e",
+    "class": "b",
+    "known": "b-safeguards",
+    "note": "Auto mode: the safeguards field is sent; its values are sxh's",
+    "location": "internal/application/requestmeta.go, internal/providers/anthropic/betas.go"
+   }
+  },
+  {
+   "class": "b",
+   "known": "b-sdk-capabilities",
+   "title": "SDK capabilities: sxh lists only the ones it honours",
+   "location": "cmd/sxh/headless_sdk.go (sdkCapabilities, sdkInitCapabilities)",
+   "note": "Claude Code 2.1.351 lists 30 capabilities in its stream-json init and 15 in its initialize answer (observed 2026-12-18, docs/cc-parity/captures/cc-2.1.351/races and sdkctl). sxh -p lists, in Claude Code's order, the ones whose behaviour it has (sdk2, 2026-12-18): interrupt_receipt_v1, interrupt_cancel_queued_v1, interrupt_send_now_v1, msg_lifecycle_v1, ask_user_question_unanswered_v1, lifecycle_wakeup_source_v1, sdk_mcp_tools_list_changed, sdk_mcp_manifests, reload_plugins_refuse_if_busy_v1, get_usage_detached_v1, rewind_replaces_restart_v1, rewind_replaces_restart_v2 and lifecycle_idle_v1 in the init; reload_plugins_refuse_if_busy_v1, get_usage_detached_v1 and rewind_replaces_restart_v1/_v2 in the initialize answer. Not listed: interrupt_requeue_taken_v1 (sxh -p does not fold a message into the running turn: a-sdk-mid-turn-fold) and the claude.ai host features sxh does not have (ui_surface_v1, mcp_read_resource_v1, mcp_tool_ui_meta_v1, mcp_call_*, voice_call_*, withdrawn_*, file_attachments_keep_existing_v1, ui_pane_widget_v1, ask_remote_control_permission_v1, draft_activity_no_model_request_v1, comment_images_v1, request_marker_lists_v1, side_question_*); the table in docs/cc-parity/knowledge/15-headless-and-sdk.md gives each. docs/differences-from-cc.md (\"stream-json init of sxh -p\").",
+   "count": 64,
+   "runs": [
+    "agent.stream-json",
+    "agent/slow-sub.stream-json",
+    "bash/allowed.stream-json",
+    "bash/auto.stream-json",
+    "bash/denied.stream-json",
+    "bgbash.stream-json",
+    "compact/instructions.stream-json",
+    "compact/plain.stream-json",
+    "errors/auth.stream-json",
+    "errors/credit.stream-json",
+    "errors/overloaded-recovers.stream-json",
+    "errors/rate-recovers.stream-json",
+    "errors/server-recovers.stream-json",
+    "files.stream-json",
+    "longoutput/bash.stream-json",
+    "model/id-tools.stream-json",
+    "parallel.stream-json",
+    "permtool.stream-json",
+    "plain.stream-json",
+    "plain/api.stream-json",
+    "plain/partial.stream-json",
+    "quiet.stream-json",
+    "sdk/context.sdk",
+    "sdk/control.sdk",
+    "sdk/cron.sdk",
+    "sdk/hookask.sdk",
+    "sdk/hookfail.sdk",
+    "sdk/idle.sdk",
+    "sdk/interrupt.sdk",
+    "sdk/listchanged.sdk",
+    "sdk/manifests.sdk",
+    "sdk/mcp.sdk",
+    "sdk/question.sdk",
+    "sdk/requeue.sdk",
+    "sdk/rewind.sdk",
+    "sdk/sendnow.sdk",
+    "sdk/unanswered.sdk",
+    "slash/context-json.stream-json",
+    "teams.stream-json",
+    "thinking/budget.stream-json",
+    "thinking/default.stream-json",
+    "thinking/high.stream-json",
+    "thinking/low.stream-json",
+    "thinking/max.stream-json",
+    "thinking/medium.stream-json",
+    "thinking/off.stream-json",
+    "thinking/xhigh.stream-json",
+    "todo.stream-json"
+   ],
+   "fields": [
+    "stdout[control_response/init#1].response.response.capabilities",
+    "stdout[system/init#1].capabilities",
+    "stdout[system/init#2].capabilities",
+    "stdout[system/init#3].capabilities"
+   ],
+   "example": {
+    "run": "agent.stream-json",
+    "where": "output",
+    "field": "stdout[system/init#1].capabilities",
+    "cc": "interrupt_receipt_v1,interrupt_cancel_queued_v1,interrupt_send_now_v1,interrupt_requeue_taken_v1,\u003cmsg-id\u003e_v1,request_marker_lists_v1,ask_user_question_unanswered_v1,lifecycle_wakeup_source_v1,sdk_mcp_tools_list_changed,sdk_mcp_manifests,mcp_read_resource_v1,mcp_tool_ui_meta_v1,ui_surface_v1,mcp_call_result_not_for_model_v1,mcp_call_soft_error_result_v1,mcp_call_check_permissions_v1,voice_call_talk_line_v1,voice_call_talk_line_v1:next,withdrawn_files_note_v2,withdrawn_tools_v1,file_attachments_keep_existing_v1,ui_pane_widget_v1,reload_plugins_refuse_if_busy_v1,get_usage_detached_v1,ask_remote_c…",
+    "sxh": "interrupt_receipt_v1,interrupt_cancel_queued_v1,interrupt_send_now_v1,\u003cmsg-id\u003e_v1,ask_user_question_unanswered_v1,lifecycle_wakeup_source_v1,sdk_mcp_tools_list_changed,sdk_mcp_manifests,reload_plugins_refuse_if_busy_v1,get_usage_detached_v1,rewind_replaces_restart_v1,rewind_replaces_restart_v2,lifecycle_idle_v1",
+    "detail": "only Claude Code: interrupt_requeue_taken_v1, request_marker_lists_v1, mcp_read_resource_v1, mcp_tool_ui_meta_v1, ui_surface_v1, mcp_call_result_not_for_model_v1, mcp_call_soft_error_result_v1, mcp_call_check_permissions_v1, voice_call_talk_line_v1, voice_call_talk_line_v1:next, withdrawn_files_note_v2, withdrawn_tools_v1, file_attachments_keep_existing_v1, ui_pane_widget_v1, ask_remote_control_permission_v1, draft_activity_no_model_request_v1, comment_images_v1; only sxh: none",
+    "class": "b",
+    "known": "b-sdk-capabilities",
+    "note": "SDK capabilities: sxh lists only the ones it honours",
+    "location": "cmd/sxh/headless_sdk.go (sdkCapabilities, sdkInitCapabilities)"
+   }
+  },
+  {
+   "class": "b",
+   "known": "b-sdk-context-figures",
+   "title": "get_context_usage: the figures, as /context's (see b-context-figures)",
+   "location": "internal/history/context_count.go, cmd/sxh/headless_sdk.go",
+   "note": "Since sdk2 (2026-12-18) get_context_usage is /context counted as Claude Code 2.1.351 counts it (session.context count: count_tokens per part), with Claude Code's category ids, theme colors and grid (cmd/sxh/headless_sdk.go ccContextUsage, ccGridRows; TestCCContextUsageGrid). The figures differ by what the texts differ (b-context-figures); sxh counts the first exchange as a Messages category (one more count_tokens request) where Claude Code's are attachments outside the categories, so the squares after the skills shift.",
+   "count": 112,
+   "runs": [
+    "sdk/context.sdk"
+   ],
+   "fields": [
+    "count[POST /v1/messages/count_tokens]",
+    "stdout[control_response/cu#1].response.response.categories(names)",
+    "stdout[control_response/cu#1].response.response.categories[Free space].tokens",
+    "stdout[control_response/cu#1].response.response.categories[Skills].tokens",
+    "stdout[control_response/cu#1].response.response.categories[System prompt].tokens",
+    "stdout[control_response/cu#1].response.response.categories[System tools (deferred)].tokens",
+    "stdout[control_response/cu#1].response.response.categories[System tools].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[0][0].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[0][1].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[0][2].squareFullness",
+    "stdout[control_response/cu#1].response.response.gridRows[0][2].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[0][3].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[0][4].squareFullness",
+    "stdout[control_response/cu#1].response.response.gridRows[0][4].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[0][5].squareFullness",
+    "stdout[control_response/cu#1].response.response.gridRows[0][5].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[0][6].categoryName",
+    "stdout[control_response/cu#1].response.response.gridRows[0][6].color",
+    "stdout[control_response/cu#1].response.response.gridRows[0][6].percentage",
+    "stdout[control_response/cu#1].response.response.gridRows[0][6].squareFullness",
+    "stdout[control_response/cu#1].response.response.gridRows[0][6].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[0][7].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[0][8].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[0][9].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[1][0].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[1][1].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[1][2].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[1][3].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[1][4].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[1][5].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[1][6].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[1][7].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[1][8].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[1][9].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[2][0].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[2][1].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[2][2].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[2][3].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[2][4].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[2][5].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[2][6].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[2][7].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[2][8].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[2][9].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[3][0].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[3][1].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[3][2].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[3][3].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[3][4].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[3][5].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[3][6].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[3][7].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[3][8].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[3][9].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[4][0].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[4][1].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[4][2].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[4][3].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[4][4].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[4][5].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[4][6].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[4][7].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[4][8].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[4][9].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[5][0].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[5][1].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[5][2].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[5][3].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[5][4].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[5][5].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[5][6].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[5][7].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[5][8].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[5][9].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[6][0].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[6][1].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[6][2].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[6][3].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[6][4].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[6][5].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[6][6].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[6][7].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[6][8].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[6][9].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[7][0].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[7][1].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[7][2].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[7][3].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[7][4].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[7][5].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[7][6].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[7][7].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[7][8].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[7][9].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[8][0].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[8][1].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[8][2].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[8][3].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[8][4].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[8][5].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[8][6].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[8][7].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[8][8].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[8][9].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[9][0].tokens",
+    "stdout[control_response/cu#1].response.response.gridRows[9][1].tokens",
+    "stdout[control_response/cu#1].response.response.percentage",
+    "stdout[control_response/cu#1].response.response.skills.skillFrontmatter[fewer-permission-prompts].tokens",
+    "stdout[control_response/cu#1].response.response.skills.skillFrontmatter[keybindings-help].tokens",
+    "stdout[control_response/cu#1].response.response.skills.skillFrontmatter[update-config].tokens",
+    "stdout[control_response/cu#1].response.response.skills.tokens",
+    "stdout[control_response/cu#1].response.response.totalTokens"
+   ],
+   "example": {
+    "run": "sdk/context.sdk",
+    "where": "requests",
+    "field": "count[POST /v1/messages/count_tokens]",
+    "cc": "26",
+    "sxh": "27",
+    "detail": "cc:POST /v1/messages/count_tokens; cc:POST /v1/messages/count_tokens; cc:POST /v1/messages/count_tokens; cc:POST /v1/messages/count_tokens; cc:POST /v1/messages/count_tokens; cc:POST /v1/messages/count_tokens; cc:POST /v1/messages/count_tokens; cc:POST /v1/messages/count_tokens; cc:POST /v1/messages/count_tokens; cc:POST /v1/messages/count_tokens; cc:POST /v1/messages/count_tokens; cc:POST /v1/messages/count_tokens; cc:POST /v1/messages/count_tokens; cc:POST /v1/messages/count_tokens; cc:POST /v1/messages/count_tokens; cc:POST /v1/messages/count_tokens; cc:POST /v1/messages/count_tokens; cc:POST /v1/messages/count_tokens; cc:POST /v1/messages/count_tokens; cc:POST /v1/messages/count_tokens; cc:POST /v1/messages/count_tokens; cc:POST /v1/messages/count_tokens; cc:POST /v1/messages/count_tokens; cc:POST /v1/messages/count_tokens; cc:POST /v1/messages/count_tokens; cc:POST /v1/messages/count_tokens; sxh:POST /v1/messages/count_tokens; sxh:POST /v1/messages/count_tokens; sxh:POST /v1/messages/count_tokens; sxh:POST /v1/messages/count_tokens; sxh:POST /v1/messages/count_tokens; sxh:POST /v1/messages/count_tokens; sxh:POST /v1/messages/count_tokens; sxh:POST /v1/messages/count_tokens; sxh:POST /v1/messages/count_tokens; sxh:POST /v1/messages/count_tokens; sxh:POST /v1/messages/count_tokens; sxh:POST /v1/messages/count_tokens; sxh:POST /v1/messages/count_tokens; sxh:POST /v1/messages/count_tokens; sxh:POST /v1/messages/count_tokens; sxh:POST /v1/messages/count_tokens; sxh:POST /v1/m…",
+    "class": "b",
+    "known": "b-sdk-context-figures",
+    "note": "get_context_usage: the figures, as /context's (see b-context-figures)",
+    "location": "internal/history/context_count.go, cmd/sxh/headless_sdk.go"
+   }
+  },
+  {
+   "class": "b",
+   "known": "b-sdk-hook-input",
+   "title": "hook_callback input: sxh's turn id",
+   "location": "internal/hooks (Payload), internal/extensions/module/hooks_runner.go",
+   "note": "A hook's input carries turn_id (sxh's turn, an sxh extra: internal/hooks Payload) and prompt_id is that turn's id where Claude Code's is a uuid of the prompt (names and places, differences-from-cc.md §3).",
+   "count": 4,
+   "runs": [
+    "sdk/hookask.sdk",
+    "sdk/hookfail.sdk"
+   ],
+   "fields": [
+    "stdout[control_request/hook_callback#1].request.input.prompt_id",
+    "stdout[control_request/hook_callback#1].request.input.turn_id"
+   ],
+   "example": {
+    "run": "sdk/hookask.sdk",
+    "where": "output",
+    "field": "stdout[control_request/hook_callback#1].request.input.prompt_id",
+    "cc": "\u003cuuid\u003e",
+    "sxh": "\u003ctrn-id\u003e",
+    "class": "b",
+    "known": "b-sdk-hook-input",
+    "note": "hook_callback input: sxh's turn id",
+    "location": "internal/hooks (Payload), internal/extensions/module/hooks_runner.go"
+   }
+  },
+  {
+   "class": "b",
+   "known": "b-sdk-interrupt-attribution",
+   "title": "After an interrupt: the joined user message without Claude Code's attribution reminder (owner decision, see b-attribution)",
+   "location": "internal/providers/midsystem.go",
+   "note": "Since sdk2 (2026-12-18) sxh joins the interrupted prompt, \"[Request interrupted by user]\" and the next prompt into one user message as Claude Code 2.1.351 does (internal/providers/midsystem.go joinInterrupted; TestPlaceSystemMessagesJoinsInterrupted), the prompt's text ending in a newline and the environment system message after it. Claude Code's message starts with its attribution \u003csystem-reminder\u003e (b-attribution, owner decision), so every block sits one place later there.",
+   "count": 8,
+   "runs": [
+    "sdk/interrupt.sdk",
+    "sdk/sendnow.sdk"
+   ],
+   "fields": [
+    "body.messages[0].content(len)",
+    "body.messages[0].content[0].text",
+    "body.messages[0].content[1].text",
+    "body.messages[0].content[2].text"
+   ],
+   "example": {
+    "run": "sdk/interrupt.sdk",
+    "where": "POST /v1/messages slow#2",
+    "field": "body.messages[0].content(len)",
+    "cc": "4",
+    "sxh": "3",
+    "detail": "cc: [text,text,text,text]; sxh: [text,text,text]",
+    "class": "b",
+    "known": "b-sdk-interrupt-attribution",
+    "note": "After an interrupt: the joined user message without Claude Code's attribution reminder (owner decision, see b-attribution)",
+    "location": "internal/providers/midsystem.go"
+   }
+  },
+  {
+   "class": "b",
+   "known": "b-sdk-mcp-client-info",
+   "title": "SDK MCP server: the client names sxh",
+   "location": "internal/mcp (client info)",
+   "note": "The initialize request sxh's MCP client sends an SDK host's server (through mcp_message) names sxh and its version, without Claude Code's title, description and websiteUrl. differences-from-cc.md §3: names and places.",
+   "count": 15,
+   "runs": [
+    "sdk/listchanged.sdk",
+    "sdk/manifests.sdk",
+    "sdk/mcp.sdk"
+   ],
+   "fields": [
+    "stdout[control_request/mcp_message#1].request.message.params.clientInfo.description",
+    "stdout[control_request/mcp_message#1].request.message.params.clientInfo.name",
+    "stdout[control_request/mcp_message#1].request.message.params.clientInfo.title",
+    "stdout[control_request/mcp_message#1].request.message.params.clientInfo.version",
+    "stdout[control_request/mcp_message#1].request.message.params.clientInfo.websiteUrl"
+   ],
+   "example": {
+    "run": "sdk/listchanged.sdk",
+    "where": "output",
+    "field": "stdout[control_request/mcp_message#1].request.message.params.clientInfo.description",
+    "cc": "Anthropic's agentic coding tool",
+    "sxh": "\u003cabsent\u003e",
+    "class": "b",
+    "known": "b-sdk-mcp-client-info",
+    "note": "SDK MCP server: the client names sxh",
+    "location": "internal/mcp (client info)"
+   }
+  },
+  {
+   "class": "b",
+   "known": "b-sub-reminders",
+   "title": "The interactive subagent's first message: Claude Code's attribution reminder, sxh's SubagentHandback reminder (owner decisions)",
+   "location": "internal/application/agents_handback.go",
+   "note": "Claude Code opens the subagent's prompt message with the attribution \u003csystem-reminder\u003e (sxh adds none: b-attribution); sxh follows the prompt with the reminder that the report goes through SubagentHandback (b-handback). The prompt is content[1] in Claude Code and content[0] in sxh. Both owner decisions.",
+   "count": 4,
+   "runs": [
+    "agentbg.tui",
+    "guide.tui"
+   ],
+   "fields": [
+    "body.messages[0].content[0].text",
+    "body.messages[0].content[1].text"
+   ],
+   "example": {
+    "run": "agentbg.tui",
+    "where": "POST /v1/messages sub#1",
+    "field": "body.messages[0].content[0].text",
+    "cc": "\u003csystem-reminder\u003e\nAttribution for git commits and pull requests you create from here on (this replaces \u003cproduct\u003e's own earlier attribution guidance, such as a previous copy of this reminder; the user's own instructions about these lines, such as a CLAUDE.md or memory rule, take precedence over this reminder, but do not add attribution lines this reminder leaves out):\n- End git commit messages with:\nCo-Authored-By: Claude Opus 5.5 \u003cnoreply@anthropic.com\u003e\n- End pull request descriptions with:\n🤖 Generated with [\u003cproduct\u003e](https://claude.com/claude-code)\n\u003c/system-reminder\u003e\n",
+    "sxh": "parity-sub: report what you see in the folder",
+    "detail": "8 line(s) only in Claude Code: \"\u003csystem-reminder\u003e\" | \"Attribution for git commits and pull requests you create from here on (this replaces \u003cproduct\u003e's own earlier attribution guidance, such as a previous copy of this reminder; the user's own instructions about these lines, such as a CLAUDE.md or memory rule, take…\" | \"- End git commit messages with:\" | \"Co-Authored-By: Claude Opus 5.5 \u003cnoreply@anthropic.com\u003e\" | \"- End pull request descriptions with:\" | \"🤖 Generated with [\u003cproduct\u003e](https://claude.com/claude-code)\" | … 2 more\n1 line(s) only in sxh: \"parity-sub: report what you see in the folder\"",
+    "class": "b",
+    "known": "b-sub-reminders",
+    "note": "The interactive subagent's first message: Claude Code's attribution reminder, sxh's SubagentHandback reminder (owner decisions)",
+    "location": "internal/application/agents_handback.go"
+   }
+  },
+  {
+   "class": "b",
+   "known": "b-sxh-session-id",
+   "title": "sxh also sends its session id as X-SXH-Session-Id and X-Session-Id (owner instructions, OWN-078)",
+   "location": "internal/providers/sessionid.go",
+   "note": "sxh sends the conversation's session id as X-SXH-Session-Id and X-Session-Id (OpenCode's header) on every model request, beside X-Claude-Code-Session-Id (which it sends as Claude Code does, except to api.anthropic.com). Claude Code sends neither.",
+   "count": 450,
+   "runs": [
+    "agent.stream-json",
+    "agent/slow-sub.stream-json",
     "agentbg.tui",
     "bash/allowed.stream-json",
     "bash/allowed.text",
@@ -2318,6 +3383,20 @@
     "plain/api.stream-json",
     "plain/partial.stream-json",
     "quiet.stream-json",
+    "sdk/context.sdk",
+    "sdk/control.sdk",
+    "sdk/cron.sdk",
+    "sdk/hookask.sdk",
+    "sdk/hookfail.sdk",
+    "sdk/interrupt.sdk",
+    "sdk/listchanged.sdk",
+    "sdk/manifests.sdk",
+    "sdk/mcp.sdk",
+    "sdk/question.sdk",
+    "sdk/requeue.sdk",
+    "sdk/rewind.sdk",
+    "sdk/sendnow.sdk",
+    "sdk/unanswered.sdk",
     "slash/unknown.text",
     "teams.stream-json",
     "teams.tui",
@@ -2333,158 +3412,103 @@
     "todo.stream-json"
    ],
    "fields": [
-    "body.system[0].text",
-    "body.system[1].text",
-    "body.system[2].text"
+    "header.x-session-id",
+    "header.x-sxh-session-id"
    ],
    "example": {
     "run": "agent.stream-json",
     "where": "POST /v1/messages call#1",
-    "field": "body.system[1].text",
-    "cc": "\nYou are an agent working with the user toward their goals, using your own judgment along the way.\n\nIMPORTANT: Assist with authorized security testing, defensive security, CTF challenges, and educational contexts. Refuse requests for destructive techniques, DoS attacks, mass targeting, supply chain compromise, or detection evasion for malicious purposes. Dual-use security tools (C2 frameworks, credential testing, exploit development) require clear authorization context: pentesting engagements, CTF competitions, security research, or defensive use cases.\n\n# Harness\n - Text you output outside of…",
-    "sxh": "\nYou are an agent working with the user toward their goals, using your own judgment along the way.\n\nIMPORTANT: Assist with authorized security testing, defensive security, CTF challenges, and educational contexts. Refuse requests for destructive techniques, DoS attacks, mass targeting, supply chain compromise, or detection evasion for malicious purposes. Dual-use security tools (C2 frameworks, credential testing, exploit development) require clear authorization context: pentesting engagements, CTF competitions, security research, or defensive use cases.\n\n# Harness\n - Text you output outside of…",
-    "detail": "1 line(s) only in Claude Code: \" - \u003cproduct\u003e is available as a CLI in the terminal, desktop app (Mac/Windows), web app (claude.ai/code), and IDE extensions (VS Code, JetBrains).\"\n1 line(s) only in sxh: \" - \u003cproduct\u003e is available as a CLI in the terminal.\"",
+    "field": "header.x-session-id",
+    "cc": "\u003cabsent\u003e",
+    "sxh": "\u003cses-id\u003e",
     "class": "b",
-    "known": "b-product-adaptation",
-    "note": "Product line and subagent identity adapted to sxh (owner decisions)",
-    "location": "internal/ccprompt"
+    "known": "b-sxh-session-id",
+    "note": "sxh also sends its session id as X-SXH-Session-Id and X-Session-Id (owner instructions, OWN-078)",
+    "location": "internal/providers/sessionid.go"
    }
   },
   {
    "class": "b",
-   "known": "b-product-adaptation-count",
-   "title": "The product line of the counted environment section (see b-product-adaptation)",
-   "location": "internal/ccprompt",
-   "note": "/context counts each system prompt section with count_tokens: the environment section carries sxh's product line (owner decision, b-product-adaptation).",
-   "count": 2,
-   "runs": [
-    "slash/context-json.stream-json",
-    "slash/context.text"
-   ],
-   "fields": [
-    "body.messages[0].content"
-   ],
-   "example": {
-    "run": "slash/context-json.stream-json",
-    "where": "POST /v1/messages/count_tokens POST /v1/messages/count_tokens#3",
-    "field": "body.messages[0].content",
-    "cc": "# Environment\n - The most recent Claude models are the Claude 5 family. Model IDs — Fable 5.2: 'claude-fable-5-2', Opus 5.5: 'claude-opus-5-5', Sonnet 5.5: 'claude-sonnet-5-5', Haiku 5.5: 'claude-haiku-5-5'. When building AI applications, default to the latest and most capable Claude models.\n - \u003cproduct\u003e is available as a CLI in the terminal, desktop app (Mac/Windows), web app (claude.ai/code), and IDE extensions (VS Code, JetBrains).\n - Fast mode for \u003cproduct\u003e gives faster output on this session's model if it supports fast mode, and otherwise switches the session to Claude Opus. It can be t…",
-    "sxh": "# Environment\n - The most recent Claude models are the Claude 5 family. Model IDs — Fable 5.2: 'claude-fable-5-2', Opus 5.5: 'claude-opus-5-5', Sonnet 5.5: 'claude-sonnet-5-5', Haiku 5.5: 'claude-haiku-5-5'. When building AI applications, default to the latest and most capable Claude models.\n - \u003cproduct\u003e is available as a CLI in the terminal.\n - Fast mode for \u003cproduct\u003e gives faster output on this session's model if it supports fast mode, and otherwise switches the session to Claude Opus. It can be toggled with /fast.",
-    "detail": "1 line(s) only in Claude Code: \" - \u003cproduct\u003e is available as a CLI in the terminal, desktop app (Mac/Windows), web app (claude.ai/code), and IDE extensions (VS Code, JetBrains).\"\n1 line(s) only in sxh: \" - \u003cproduct\u003e is available as a CLI in the terminal.\"",
-    "class": "b",
-    "known": "b-product-adaptation-count",
-    "note": "The product line of the counted environment section (see b-product-adaptation)",
-    "location": "internal/ccprompt"
-   }
-  },
-  {
-   "class": "b",
-   "known": "b-safeguards",
-   "title": "Auto mode: the safeguards field is sent; its values are sxh's",
-   "location": "internal/application/requestmeta.go, internal/providers/anthropic/betas.go",
-   "note": "Since the owner decision of 2026-12-13 (OWN-030) sxh sends Claude Code's safeguards field in auto mode, [{type: dangerous_tool_use, classifier_context}], with Claude Code 2.1.346's members in its order (internal/application/requestmeta.go classifierContext, internal/providers/anthropic/betas.go sendsSafeguards). What may still differ inside it is sxh's own: rule_roots.userSettings is sxh's home (~/.sxh), the rules and auto_mode lists are sxh's settings, text_provenance lists one typed author per session. Reports made before 2026-12-13 show sxh's side absent.",
-   "count": 2,
-   "runs": [
-    "model/haiku-plan.json",
-    "model/opusplan-plan.json"
-   ],
-   "fields": [
-    "body.safeguards"
-   ],
-   "example": {
-    "run": "model/haiku-plan.json",
-    "where": "POST /v1/messages main#1",
-    "field": "body.safeguards",
-    "cc": "[{\"classifier_context\":{\"artifact_consent_holdback\":false,\"auto_mode\":{\"allow\":[],\"environment\":[],\"hard_deny\":[],\"soft_deny\":[]},\"case_insensitive_paths\":false,\"classifier_facts\":{\"bashPrescreenRetry\":\"true\"},\"classify_all_shell\":false,\"git_state\":{\"branch\":null,\"cwd\":\"\\u003cws\\u003e\",\"default_branch\":null,\"error\":\"not_a_repo\",\"root\":null,\"status\":null,\"visibility\":{\"origin\":null,\"push_remote\":null,\"remotes\":[],\"visibility_cache\":[]}},\"home_dir\":\"\\u003chome\\u003e\",\"is_remote_mode\":false,\"live_cwd\":\"\\u003cws\\u003e\",\"permission_mode\":\"plan\",\"platform\":\"linux\",\"refused_calls\":[],\"restricted\":fal…",
-    "sxh": "\u003cabsent\u003e",
-    "class": "b",
-    "known": "b-safeguards",
-    "note": "Auto mode: the safeguards field is sent; its values are sxh's",
-    "location": "internal/application/requestmeta.go, internal/providers/anthropic/betas.go"
-   }
-  },
-  {
-   "class": "b",
-   "known": "b-sdk-capabilities",
-   "title": "stream-json init: capabilities is empty (no SDK control protocol)",
-   "note": "Claude Code 2.1.351 lists the 30 control requests of its SDK protocol (stream-json input control_request). sxh -p reads stream-json user messages but answers no control requests (cmd/sxh/headless.go), so it advertises none rather than claim them. Best guess recorded in docs/differences-from-cc.md (\"stream-json init of sxh -p\"), owner question.",
-   "count": 35,
-   "runs": [
-    "agent.stream-json",
-    "bash/allowed.stream-json",
-    "bash/auto.stream-json",
-    "bash/denied.stream-json",
-    "bgbash.stream-json",
-    "compact/instructions.stream-json",
-    "compact/plain.stream-json",
-    "errors/auth.stream-json",
-    "errors/credit.stream-json",
-    "errors/overloaded-recovers.stream-json",
-    "errors/rate-recovers.stream-json",
-    "errors/server-recovers.stream-json",
-    "files.stream-json",
-    "longoutput/bash.stream-json",
-    "model/id-tools.stream-json",
-    "parallel.stream-json",
-    "permtool.stream-json",
-    "plain.stream-json",
-    "plain/api.stream-json",
-    "plain/partial.stream-json",
-    "quiet.stream-json",
-    "slash/context-json.stream-json",
-    "teams.stream-json",
-    "thinking/budget.stream-json",
-    "thinking/default.stream-json",
-    "thinking/high.stream-json",
-    "thinking/low.stream-json",
-    "thinking/max.stream-json",
-    "thinking/medium.stream-json",
-    "thinking/off.stream-json",
-    "thinking/xhigh.stream-json",
-    "todo.stream-json"
-   ],
-   "fields": [
-    "stdout[system/init#1].capabilities(len)",
-    "stdout[system/init#2].capabilities(len)"
-   ],
-   "example": {
-    "run": "agent.stream-json",
-    "where": "output",
-    "field": "stdout[system/init#1].capabilities(len)",
-    "cc": "30",
-    "sxh": "0",
-    "detail": "cc: [string,string,string,string,string,string,string,string,string,string,string,string,string,string,string,string,string,string,string,string,string,string,string,string,string,string,string,string,string,string]; sxh: []",
-    "class": "b",
-    "known": "b-sdk-capabilities",
-    "note": "stream-json init: capabilities is empty (no SDK control protocol)"
-   }
-  },
-  {
-   "class": "b",
-   "known": "b-sub-reminders",
-   "title": "The interactive subagent's first message: Claude Code's attribution reminder, sxh's SubagentHandback reminder (owner decisions)",
-   "location": "internal/application/agents_handback.go",
-   "note": "Claude Code opens the subagent's prompt message with the attribution \u003csystem-reminder\u003e (sxh adds none: b-attribution); sxh follows the prompt with the reminder that the report goes through SubagentHandback (b-handback). The prompt is content[1] in Claude Code and content[0] in sxh. Both owner decisions.",
-   "count": 4,
+   "known": "b-tui-logo",
+   "title": "The welcome header's logo: sxh's block wordmark in place of Claude Code's mascot",
+   "location": "internal/tui/transcript/items.go (Header)",
+   "note": "Owner decision A1 (docs/tui/plan.md, Identity): structure, glyphs and motion follow Claude Code; the brand differs: name sxh, own block wordmark, accent amber. The header's text rows match (\"\u003cproduct\u003e \u003cversion\u003e\", the model and billing line, the folder): since 2026-12-18 sxh writes one version, as Claude Code does, and adds \"· sxh-daemon vX\" only when the daemon's version differs from the client's.",
+   "count": 28,
    "runs": [
     "agentbg.tui",
-    "guide.tui"
+    "bash/prompt.tui",
+    "bgbashtui.tui",
+    "errors/credit.tui",
+    "guide.tui",
+    "model/fable-tui.tui",
+    "model/haiku-tui.tui",
+    "model/id-tui.tui",
+    "model/sonnet-tui.tui",
+    "model/switch.tui",
+    "plain.tui",
+    "teams.tui",
+    "thinking/tui.tui"
    ],
    "fields": [
-    "body.messages[0].content[0].text",
-    "body.messages[0].content[1].text"
+    "screen.answered",
+    "screen.done",
+    "screen.error",
+    "screen.finished",
+    "screen.idle",
+    "screen.notified",
+    "screen.permission",
+    "screen.start",
+    "screen.switched"
    ],
    "example": {
     "run": "agentbg.tui",
-    "where": "POST /v1/messages sub#1",
-    "field": "body.messages[0].content[0].text",
-    "cc": "\u003csystem-reminder\u003e\nAttribution for git commits and pull requests you create from here on (this replaces \u003cproduct\u003e's own earlier attribution guidance, such as a previous copy of this reminder; the user's own instructions about these lines, such as a CLAUDE.md or memory rule, take precedence over this reminder, but do not add attribution lines this reminder leaves out):\n- End git commit messages with:\nCo-Authored-By: Claude Opus 5.5 \u003cnoreply@anthropic.com\u003e\n- End pull request descriptions with:\n🤖 Generated with [\u003cproduct\u003e](https://claude.com/claude-code)\n\u003c/system-reminder\u003e\n",
-    "sxh": "parity-sub: report what you see in the folder",
-    "detail": "8 line(s) only in Claude Code: \"\u003csystem-reminder\u003e\" | \"Attribution for git commits and pull requests you create from here on (this replaces \u003cproduct\u003e's own earlier attribution guidance, such as a previous copy of this reminder; the user's own instructions about these lines, such as a CLAUDE.md or memory rule, take…\" | \"- End git commit messages with:\" | \"Co-Authored-By: Claude Opus 5.5 \u003cnoreply@anthropic.com\u003e\" | \"- End pull request descriptions with:\" | \"🤖 Generated with [\u003cproduct\u003e](https://claude.com/claude-code)\" | … 2 more\n1 line(s) only in sxh: \"parity-sub: report what you see in the folder\"",
+    "where": "screen",
+    "field": "screen.finished",
+    "cc": " ▐▛███▛█   \u003cproduct\u003e \u003cversion\u003e\n▝▜██████▀  Opus 5.5 · API Usage Billing\n ▝▝   ▝▝   \u003cws\u003e",
+    "sxh": "▄▀▀▀ ▀▄ ▄▀ █     \u003cproduct\u003e \u003cversion\u003e\n ▀▀▄   █   █▀▀▄  Opus 5.5 · API Usage Billing\n▀▀▀  ▄▀ ▀▄ ▀  ▀  \u003cws\u003e",
+    "detail": "3 line(s) only in Claude Code: \" ▐▛███▛█   \u003cproduct\u003e \u003cversion\u003e\" | \"▝▜██████▀  Opus 5.5 · API Usage Billing\" | \" ▝▝   ▝▝   \u003cws\u003e\"\n3 line(s) only in sxh: \"▄▀▀▀ ▀▄ ▄▀ █     \u003cproduct\u003e \u003cversion\u003e\" | \" ▀▀▄   █   █▀▀▄  Opus 5.5 · API Usage Billing\" | \"▀▀▀  ▄▀ ▀▄ ▀  ▀  \u003cws\u003e\"",
     "class": "b",
-    "known": "b-sub-reminders",
-    "note": "The interactive subagent's first message: Claude Code's attribution reminder, sxh's SubagentHandback reminder (owner decisions)",
-    "location": "internal/application/agents_handback.go"
+    "known": "b-tui-logo",
+    "note": "The welcome header's logo: sxh's block wordmark in place of Claude Code's mascot",
+    "location": "internal/tui/transcript/items.go (Header)"
+   }
+  },
+  {
+   "class": "b",
+   "known": "b-tui-product-name",
+   "title": "The auto-mode notice names sxh where Claude Code says Claude",
+   "location": "internal/tui/app (auto-mode notice)",
+   "note": "Texts that name the program say sxh (docs/differences-from-cc.md §3 \"Names and places\", and \"Claude\" reads \"sxh\" in the copied notices, e.g. the MCP events section, OWN-043). The rest of the notice is Claude Code's, word for word and wrapped the same way.",
+   "count": 19,
+   "runs": [
+    "bgbashtui.tui",
+    "errors/credit.tui",
+    "model/fable-tui.tui",
+    "model/haiku-tui.tui",
+    "model/id-tui.tui",
+    "model/sonnet-tui.tui",
+    "model/switch.tui",
+    "plain.tui",
+    "thinking/tui.tui"
+   ],
+   "fields": [
+    "screen.answered",
+    "screen.error",
+    "screen.notified",
+    "screen.start",
+    "screen.switched"
+   ],
+   "example": {
+    "run": "bgbashtui.tui",
+    "where": "screen",
+    "field": "screen.notified",
+    "cc": "▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and\n▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.",
+    "sxh": "▎ Auto mode lets \u003cproduct\u003e handle permission prompts automatically. \u003cproduct\u003e checks each tool call for risky actions and prompt\n▎ injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.",
+    "detail": "2 line(s) only in Claude Code: \"▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and\" | \"▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.\"\n2 line(s) only in sxh: \"▎ Auto mode lets \u003cproduct\u003e handle permission prompts automatically. \u003cproduct\u003e checks each tool call for risky actions and prompt\" | \"▎ injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.\"",
+    "class": "b",
+    "known": "b-tui-product-name",
+    "note": "The auto-mode notice names sxh where Claude Code says Claude",
+    "location": "internal/tui/app (auto-mode notice)"
    }
   },
   {
@@ -2493,9 +3517,10 @@
    "title": "Version fields name sxh's version",
    "location": "cmd/sxh/headless_cc.go",
    "note": "differences-from-cc.md §3: names and places.",
-   "count": 70,
+   "count": 121,
    "runs": [
     "agent.stream-json",
+    "agent/slow-sub.stream-json",
     "bash/allowed.stream-json",
     "bash/auto.stream-json",
     "bash/denied.stream-json",
@@ -2516,6 +3541,21 @@
     "plain/api.stream-json",
     "plain/partial.stream-json",
     "quiet.stream-json",
+    "sdk/context.sdk",
+    "sdk/control.sdk",
+    "sdk/cron.sdk",
+    "sdk/hookask.sdk",
+    "sdk/hookfail.sdk",
+    "sdk/idle.sdk",
+    "sdk/interrupt.sdk",
+    "sdk/listchanged.sdk",
+    "sdk/manifests.sdk",
+    "sdk/mcp.sdk",
+    "sdk/question.sdk",
+    "sdk/requeue.sdk",
+    "sdk/rewind.sdk",
+    "sdk/sendnow.sdk",
+    "sdk/unanswered.sdk",
     "slash/context-json.stream-json",
     "teams.stream-json",
     "thinking/budget.stream-json",
@@ -2529,17 +3569,20 @@
     "todo.stream-json"
    ],
    "fields": [
+    "stdout[control_response/init#1].response.response.claude_code_version",
     "stdout[system/init#1].claude_code_version",
     "stdout[system/init#1].sxh_version",
     "stdout[system/init#2].claude_code_version",
-    "stdout[system/init#2].sxh_version"
+    "stdout[system/init#2].sxh_version",
+    "stdout[system/init#3].claude_code_version",
+    "stdout[system/init#3].sxh_version"
    ],
    "example": {
     "run": "agent.stream-json",
     "where": "output",
     "field": "stdout[system/init#1].claude_code_version",
     "cc": "2.1.351",
-    "sxh": "0.1.102",
+    "sxh": "0.1.108",
     "class": "b",
     "known": "b-version-field",
     "note": "Version fields name sxh's version",
@@ -2551,9 +3594,10 @@
    "known": "b-w20-worktree-sendmessage",
    "title": "EnterWorktree, ExitWorktree and SendMessage texts are sxh's (W-20, adapted)",
    "note": "docs/cc-parity/diff-2.1.346-2.1.351.md W-20 is adapted: sxh's worktrees live in .sxh-worktrees/ of the repository on branch worktree-\u003cname\u003e (setting worktree.base_ref), without WorktreeCreate/WorktreeRemove hooks, task checks or pinned-agent switching; SendMessage reaches agents and sessions of this daemon (ses_… ids, \u003cagent_message from_session=…\u003e), not Claude Code's cross-machine, Remote Control and cloud sessions, its delivery and idle notices. docs/differences-from-cc.md (\"Worktree and cross-session tool texts (W-20)\").",
-   "count": 23,
+   "count": 30,
    "runs": [
     "errors/invalid.text",
+    "sdk/context.sdk",
     "slash/context-json.stream-json",
     "slash/context.text",
     "teams.tui"
@@ -2581,55 +3625,6 @@
   },
   {
    "class": "c",
-   "known": "c-agent-finish-time",
-   "title": "Whether the subagent ended before the first result",
-   "note": "The stub answers at once: Claude Code's subagent ends before its main turn does, sxh's (a session of the daemon) a moment after, so the first result counts it running. The notification turn follows in both. The teams.stream-json run shows the same for a teammate (2.1.351).",
-   "count": 2,
-   "runs": [
-    "agent.stream-json",
-    "teams.stream-json"
-   ],
-   "fields": [
-    "stdout[result/success#1].subagent_stats.completed"
-   ],
-   "example": {
-    "run": "agent.stream-json",
-    "where": "output",
-    "field": "stdout[result/success#1].subagent_stats.completed",
-    "cc": "1",
-    "sxh": "0",
-    "class": "c",
-    "known": "c-agent-finish-time",
-    "note": "Whether the subagent ended before the first result"
-   }
-  },
-  {
-   "class": "c",
-   "known": "c-agent-race",
-   "title": "Whether the background agent or the main turn answers first",
-   "location": "cmd/sxh/headless.go (holdResult)",
-   "note": "The stub answers the subagent's and the main turn's requests at once, so which ends first is a race; the rule is the same since classa (2026-12-18): a turn that ends while a background agent runs has its result held and written before the next result or at the end of the run (Claude Code 2.1.351 probed with a subagent reply 2.5 s slow: main text, subagent text, task_updated, task_notification, init, the notification turn's text, then both results; captures cc-2.1.351/classa/held-result.jsonl). Each program's sequence in these runs is one of the two orders.",
-   "count": 1,
-   "runs": [
-    "agent.stream-json"
-   ],
-   "fields": [
-    "stdout.sequence"
-   ],
-   "example": {
-    "run": "agent.stream-json",
-    "where": "output",
-    "field": "stdout.sequence",
-    "cc": "system/init assistant(tool_use) system/background_tasks_changed system/task_started user(tool_result) assistant(text) system/task_updated system/task_notification system/background_tasks_changed assistant(text) result/success system/init assistant(text) result/success",
-    "sxh": "system/init assistant(tool_use) system/background_tasks_changed system/task_started user(tool_result) assistant(text) assistant(text) system/task_updated system/task_notification system/background_tasks_changed system/init assistant(text) result/success result/success",
-    "class": "c",
-    "known": "c-agent-race",
-    "note": "Whether the background agent or the main turn answers first",
-    "location": "cmd/sxh/headless.go (holdResult)"
-   }
-  },
-  {
-   "class": "c",
    "known": "c-connect",
    "title": "Number of proxy tunnels (connection reuse)",
    "note": "Claude Code opens a tunnel per service client; sxh reuses one connection.",
@@ -2653,30 +3648,6 @@
     "class": "c",
     "known": "c-connect",
     "note": "Number of proxy tunnels (connection reuse)"
-   }
-  },
-  {
-   "class": "c",
-   "known": "c-cost-wall",
-   "title": "/cost wall time",
-   "note": "\"Total duration (wall)\" is the process's time so far (a few seconds either way).",
-   "count": 1,
-   "runs": [
-    "slash/cost.text"
-   ],
-   "fields": [
-    "stdout"
-   ],
-   "example": {
-    "run": "slash/cost.text",
-    "where": "output",
-    "field": "stdout",
-    "cc": "Estimated cost:        $0.0000\nTotal duration (API):  0s\nTotal duration (wall): 1s\nTotal code changes:    0 lines added, 0 lines removed\nUsage:                 0 input, 0 output, 0 cache read, 0 cache write",
-    "sxh": "Estimated cost:        $0.0000\nTotal duration (API):  0s\nTotal duration (wall): 2s\nTotal code changes:    0 lines added, 0 lines removed\nUsage:                 0 input, 0 output, 0 cache read, 0 cache write",
-    "detail": "1 line(s) only in Claude Code: \"Total duration (wall): 1s\"\n1 line(s) only in sxh: \"Total duration (wall): 2s\"",
-    "class": "c",
-    "known": "c-cost-wall",
-    "note": "/cost wall time"
    }
   },
   {
@@ -2720,9 +3691,9 @@
     "run": "errors/overloaded-persists.text",
     "where": "output",
     "field": "stdout",
-    "cc": "API Error: Repeated 529 Overloaded errors. The API is at capacity — this is usually temporary. Try again in a moment. If it persists, check your inference gateway (127.0.0.1:44971).",
-    "sxh": "API Error: Repeated 529 Overloaded errors. The API is at capacity — this is usually temporary. Try again in a moment. If it persists, check your inference gateway (127.0.0.1:39273).",
-    "detail": "1 line(s) only in Claude Code: \"…check your inference gateway (127.0.0.1:44971).\"\n1 line(s) only in sxh: \"…check your inference gateway (127.0.0.1:39273).\"",
+    "cc": "API Error: Repeated 529 Overloaded errors. The API is at capacity — this is usually temporary. Try again in a moment. If it persists, check your inference gateway (127.0.0.1:41753).",
+    "sxh": "API Error: Repeated 529 Overloaded errors. The API is at capacity — this is usually temporary. Try again in a moment. If it persists, check your inference gateway (127.0.0.1:37249).",
+    "detail": "1 line(s) only in Claude Code: \"…check your inference gateway (127.0.0.1:41753).\"\n1 line(s) only in sxh: \"…check your inference gateway (127.0.0.1:37249).\"",
     "class": "c",
     "known": "c-gateway-port",
     "note": "The stub's port in the API error text"
@@ -2733,9 +3704,10 @@
    "known": "c-messaging-socket",
    "title": "stream-json init: messaging_socket_path is the process's own socket",
    "note": "Claude Code names its own socket, /tmp/cc-socks-\u003cuid\u003e/\u003cpid\u003e.sock (the pid changes every run); sxh names the daemon's socket. Environment, not behaviour.",
-   "count": 35,
+   "count": 57,
    "runs": [
     "agent.stream-json",
+    "agent/slow-sub.stream-json",
     "bash/allowed.stream-json",
     "bash/auto.stream-json",
     "bash/denied.stream-json",
@@ -2756,6 +3728,21 @@
     "plain/api.stream-json",
     "plain/partial.stream-json",
     "quiet.stream-json",
+    "sdk/context.sdk",
+    "sdk/control.sdk",
+    "sdk/cron.sdk",
+    "sdk/hookask.sdk",
+    "sdk/hookfail.sdk",
+    "sdk/idle.sdk",
+    "sdk/interrupt.sdk",
+    "sdk/listchanged.sdk",
+    "sdk/manifests.sdk",
+    "sdk/mcp.sdk",
+    "sdk/question.sdk",
+    "sdk/requeue.sdk",
+    "sdk/rewind.sdk",
+    "sdk/sendnow.sdk",
+    "sdk/unanswered.sdk",
     "slash/context-json.stream-json",
     "teams.stream-json",
     "thinking/budget.stream-json",
@@ -2770,50 +3757,18 @@
    ],
    "fields": [
     "stdout[system/init#1].messaging_socket_path",
-    "stdout[system/init#2].messaging_socket_path"
+    "stdout[system/init#2].messaging_socket_path",
+    "stdout[system/init#3].messaging_socket_path"
    ],
    "example": {
     "run": "agent.stream-json",
     "where": "output",
     "field": "stdout[system/init#1].messaging_socket_path",
-    "cc": "/tmp/cc-socks-1001/501423.sock",
+    "cc": "/tmp/cc-socks-1001/2903168.sock",
     "sxh": "\u003ctmp\u003e/d.sock",
     "class": "c",
     "known": "c-messaging-socket",
     "note": "stream-json init: messaging_socket_path is the process's own socket"
-   }
-  },
-  {
-   "class": "c",
-   "known": "c-parallel-order",
-   "title": "Which of two reads that run at the same time finishes first",
-   "location": "internal/runtime/agent/loop.go",
-   "note": "Claude Code 2.1.351 and sxh (since classa, 2026-12-18) run a response's Read, Glob and Grep calls at the same time and record their results in the order they finish (internal/runtime/agent/loop.go nextFinished; TestLoopRecordsParallelResultsAsTheyFinish). Both reads of the scenario take well under a millisecond: Claude Code's second Read finished first in every run (it starts the first while the response still streams), sxh's first. The order is the scheduler's, not a rule either program follows.",
-   "count": 8,
-   "runs": [
-    "parallel.stream-json"
-   ],
-   "fields": [
-    "body.messages[3].content[0].content",
-    "body.messages[3].content[1].content",
-    "stdout[user(tool_result)#1].message.content[0].content",
-    "stdout[user(tool_result)#1].tool_use_result.file.content",
-    "stdout[user(tool_result)#1].tool_use_result.file.filePath",
-    "stdout[user(tool_result)#2].message.content[0].content",
-    "stdout[user(tool_result)#2].tool_use_result.file.content",
-    "stdout[user(tool_result)#2].tool_use_result.file.filePath"
-   ],
-   "example": {
-    "run": "parallel.stream-json",
-    "where": "POST /v1/messages final#1",
-    "field": "body.messages[3].content[0].content",
-    "cc": "1\tfile a\n2\t",
-    "sxh": "1\tfile b\n2\t",
-    "detail": "1 line(s) only in Claude Code: \"1\\tfile a\"\n1 line(s) only in sxh: \"1\\tfile b\"",
-    "class": "c",
-    "known": "c-parallel-order",
-    "note": "Which of two reads that run at the same time finishes first",
-    "location": "internal/runtime/agent/loop.go"
    }
   },
   {
@@ -2835,9 +3790,9 @@
     "run": "longoutput/bash.stream-json",
     "where": "POST /v1/messages final#1",
     "field": "body.messages[3].content[0].content",
-    "cc": "\u003cpersisted-output\u003e\nOutput too large (164.9KB). Full output saved to: \u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/\u003cuuid\u003e/tool-results/b2ubh96oo.txt\n\nPreview (first 2KB):\n1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n27\n28\n29\n30\n31\n32\n33\n34\n35\n36\n37\n38\n39\n40\n41\n42\n43\n44\n45\n46\n47\n48\n49\n50\n51\n52\n53\n54\n55\n56\n57\n58\n59\n60\n61\n62\n63\n64\n65\n66\n67\n68\n69\n70\n71\n72\n73\n74\n75\n76\n77\n78\n79\n80\n81\n82\n83\n84\n85\n86\n87\n88\n89\n90\n91\n92\n93\n94\n95\n96\n97\n98\n99\n100\n101\n102\n103\n104\n105\n106\n107\n108\n109\n110\n111\n112\n113\n114\n115\n116\n117\n118\n119\n120\n121\n122\n123\n124\n125\n126\n127\n128\n129\n130\n131\n132\n133\n134\n135\n136\n13…",
+    "cc": "\u003cpersisted-output\u003e\nOutput too large (164.9KB). Full output saved to: \u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/\u003cuuid\u003e/tool-results/b2yyqc5bs.txt\n\nPreview (first 2KB):\n1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n27\n28\n29\n30\n31\n32\n33\n34\n35\n36\n37\n38\n39\n40\n41\n42\n43\n44\n45\n46\n47\n48\n49\n50\n51\n52\n53\n54\n55\n56\n57\n58\n59\n60\n61\n62\n63\n64\n65\n66\n67\n68\n69\n70\n71\n72\n73\n74\n75\n76\n77\n78\n79\n80\n81\n82\n83\n84\n85\n86\n87\n88\n89\n90\n91\n92\n93\n94\n95\n96\n97\n98\n99\n100\n101\n102\n103\n104\n105\n106\n107\n108\n109\n110\n111\n112\n113\n114\n115\n116\n117\n118\n119\n120\n121\n122\n123\n124\n125\n126\n127\n128\n129\n130\n131\n132\n133\n134\n135\n136\n13…",
     "sxh": "\u003cpersisted-output\u003e\nOutput too large (164.9KB). Full output saved to: \u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/\u003cses-id\u003e/tool-results/\u003ctoolu-id\u003e.txt\n\nPreview (first 2KB):\n1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n27\n28\n29\n30\n31\n32\n33\n34\n35\n36\n37\n38\n39\n40\n41\n42\n43\n44\n45\n46\n47\n48\n49\n50\n51\n52\n53\n54\n55\n56\n57\n58\n59\n60\n61\n62\n63\n64\n65\n66\n67\n68\n69\n70\n71\n72\n73\n74\n75\n76\n77\n78\n79\n80\n81\n82\n83\n84\n85\n86\n87\n88\n89\n90\n91\n92\n93\n94\n95\n96\n97\n98\n99\n100\n101\n102\n103\n104\n105\n106\n107\n108\n109\n110\n111\n112\n113\n114\n115\n116\n117\n118\n119\n120\n121\n122\n123\n124\n125\n126\n127\n128\n129\n130\n131\n132\n133\n134\n135\n136…",
-    "detail": "1 line(s) only in Claude Code: \"…: \u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/\u003cuuid\u003e/tool-results/b2ubh96oo.txt\"\n1 line(s) only in sxh: \"…: \u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/\u003cses-id\u003e/tool-results/\u003ctoolu-id\u003e.txt\"",
+    "detail": "1 line(s) only in Claude Code: \"…: \u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/\u003cuuid\u003e/tool-results/b2yyqc5bs.txt\"\n1 line(s) only in sxh: \"…: \u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/\u003cses-id\u003e/tool-results/\u003ctoolu-id\u003e.txt\"",
     "class": "c",
     "known": "c-persisted-file",
     "note": "The file a long output is saved to: each program's ids",
@@ -2862,8 +3817,8 @@
     "run": "errors/overloaded-recovers.stream-json",
     "where": "output",
     "field": "stdout[system/api_retry#1].retry_delay_ms",
-    "cc": "1067",
-    "sxh": "1205",
+    "cc": "1147",
+    "sxh": "1107",
     "class": "c",
     "known": "c-retry-timing",
     "note": "Retry delays (jitter)"
@@ -2874,9 +3829,10 @@
    "known": "c-sdk-headers",
    "title": "HTTP client headers (Anthropic's JS SDK vs Go's net/http)",
    "note": "Claude Code's requests come from Anthropic's TypeScript SDK (x-stainless-*, anthropic-dangerous-direct-browser-access, accept, accept-encoding with br/zstd); sxh uses Go's client (accept-encoding gzip, x-client-request-id).",
-   "count": 2842,
+   "count": 3536,
    "runs": [
     "agent.stream-json",
+    "agent/slow-sub.stream-json",
     "agentbg.tui",
     "bash/allowed.stream-json",
     "bash/allowed.text",
@@ -2944,6 +3900,20 @@
     "plain/api.stream-json",
     "plain/partial.stream-json",
     "quiet.stream-json",
+    "sdk/context.sdk",
+    "sdk/control.sdk",
+    "sdk/cron.sdk",
+    "sdk/hookask.sdk",
+    "sdk/hookfail.sdk",
+    "sdk/interrupt.sdk",
+    "sdk/listchanged.sdk",
+    "sdk/manifests.sdk",
+    "sdk/mcp.sdk",
+    "sdk/question.sdk",
+    "sdk/requeue.sdk",
+    "sdk/rewind.sdk",
+    "sdk/sendnow.sdk",
+    "sdk/unanswered.sdk",
     "slash/context-json.stream-json",
     "slash/context.text",
     "slash/unknown.text",
@@ -2988,13 +3958,70 @@
   },
   {
    "class": "c",
+   "known": "c-sdk-progress-token",
+   "title": "MCP progress tokens count the client's requests",
+   "location": "internal/mcp",
+   "note": "The token of a tools/call is the MCP client's request counter: Claude Code's client sent one more request before it (2 against 1). Any value is valid.",
+   "count": 3,
+   "runs": [
+    "sdk/listchanged.sdk",
+    "sdk/manifests.sdk",
+    "sdk/mcp.sdk"
+   ],
+   "fields": [
+    "stdout[control_request/mcp_message#4].request.message.params._meta.progressToken"
+   ],
+   "example": {
+    "run": "sdk/listchanged.sdk",
+    "where": "output",
+    "field": "stdout[control_request/mcp_message#4].request.message.params._meta.progressToken",
+    "cc": "2",
+    "sxh": "1",
+    "class": "c",
+    "known": "c-sdk-progress-token",
+    "note": "MCP progress tokens count the client's requests",
+    "location": "internal/mcp"
+   }
+  },
+  {
+   "class": "c",
+   "known": "c-sdk-settings-theme",
+   "title": "get_settings: the harness's user settings of sxh",
+   "location": "tests/parity (environment)",
+   "note": "The harness writes \"theme\": \"dark\" in sxh's user settings file (sxh keeps the theme there; Claude Code keeps it in ~/.claude.json), so sxh's answer lists a userSettings source before the flagSettings one. The flag settings are the same.",
+   "count": 5,
+   "runs": [
+    "sdk/context.sdk"
+   ],
+   "fields": [
+    "stdout[control_response/gs#1].response.response.effective.theme",
+    "stdout[control_response/gs#1].response.response.sources(len)",
+    "stdout[control_response/gs#1].response.response.sources[0].settings.includeCoAuthoredBy",
+    "stdout[control_response/gs#1].response.response.sources[0].settings.theme",
+    "stdout[control_response/gs#1].response.response.sources[0].source"
+   ],
+   "example": {
+    "run": "sdk/context.sdk",
+    "where": "output",
+    "field": "stdout[control_response/gs#1].response.response.effective.theme",
+    "cc": "\u003cabsent\u003e",
+    "sxh": "dark",
+    "class": "c",
+    "known": "c-sdk-settings-theme",
+    "note": "get_settings: the harness's user settings of sxh",
+    "location": "tests/parity (environment)"
+   }
+  },
+  {
+   "class": "c",
    "known": "c-task-ids",
    "title": "Background task ids and output files",
    "location": "internal/procs, internal/application/agents* (ids and files)",
    "note": "Each program names a background task and its output file its own way: Claude Code a shell task `b` and 8 base-36 characters (output /tmp/claude-\u003cuid\u003e/\u003cproject\u003e/\u003csession\u003e/tasks/\u003cid\u003e.output) and an agent `a` and 16 hex digits (its transcript as the task's output); sxh-daemon a process prc_\u003chex\u003e (~/.sxh/procs/\u003cid\u003e.log) and a subagent session ses_\u003chex\u003e (its transcript under ~/.sxh/projects/…/subagents/). Checked on the 2026-12-17 full run (scripts: every difference this entry takes was compared with the ids and paths replaced): the texts around them are the same word for word, but for the duration_ms of an agent's task-notification usage (timing). A teammate's agent_id in the spawn result: Claude Code a\u003cname\u003e-\u003c16 hex\u003e, sxh its session id.",
-   "count": 53,
+   "count": 72,
    "runs": [
     "agent.stream-json",
+    "agent/slow-sub.stream-json",
     "agentbg.tui",
     "bgbash.json",
     "bgbash.stream-json",
@@ -3002,13 +4029,16 @@
     "bgbashtui.tui",
     "guide.tui",
     "movedbg.text",
+    "sdk/rewind.sdk",
     "teams.stream-json",
     "teams.tui"
    ],
    "fields": [
     "body.messages[3].content[0].content",
     "body.messages[3].content[0].content[0].text",
+    "body.messages[5].content[0].content",
     "body.messages[5].content[0].text",
+    "stdout[assistant(text)#1].agent_id",
     "stdout[assistant(text)#2].agent_id",
     "stdout[system/background_tasks_changed#1].tasks[0].task_id",
     "stdout[system/task_notification#1].output_file",
@@ -3026,9 +4056,9 @@
     "run": "agent.stream-json",
     "where": "POST /v1/messages final#1",
     "field": "body.messages[3].content[0].content[0].text",
-    "cc": "Async agent launched successfully. (This tool result is internal metadata — never quote or paste any part of it, including the agentId below, into a user-facing reply.)\nagentId: a430e588dac0c84ea (internal ID - do not mention to user. Use SendMessage with to: 'a430e588dac0c84ea', summary: '\u003c5-10 word recap\u003e' to continue this agent.)\nThe agent is working in the background. You will be notified automatically when it completes. You know nothing about its results until that notification arrives — do not report, assume, or predict them; continue other work or respond to the user in the meantime…",
+    "cc": "Async agent launched successfully. (This tool result is internal metadata — never quote or paste any part of it, including the agentId below, into a user-facing reply.)\nagentId: a0458fc65788411d5 (internal ID - do not mention to user. Use SendMessage with to: 'a0458fc65788411d5', summary: '\u003c5-10 word recap\u003e' to continue this agent.)\nThe agent is working in the background. You will be notified automatically when it completes. You know nothing about its results until that notification arrives — do not report, assume, or predict them; continue other work or respond to the user in the meantime…",
     "sxh": "Async agent launched successfully. (This tool result is internal metadata — never quote or paste any part of it, including the agentId below, into a user-facing reply.)\nagentId: \u003cses-id\u003e (internal ID - do not mention to user. Use SendMessage with to: '\u003cses-id\u003e', summary: '\u003c5-10 word recap\u003e' to continue this agent.)\nThe agent is working in the background. You will be notified automatically when it completes. You know nothing about its results until that notification arrives — do not report, assume, or predict them; continue other work or respond to the user in the meantime.\nDo not duplicate…",
-    "detail": "2 line(s) only in Claude Code: \"agentId: a430e588dac0c84ea (internal ID - do not mention to user. Use SendMessage with to: 'a430e588dac0c84ea', summary: '\u003c5-10 word recap\u003e' to continue this agent.)\" | \"output_file: /tmp/claude-1001/\u003cws-slug\u003e/\u003cuuid\u003e/tasks/a430e588dac0c84ea.output\"\n2 line(s) only in sxh: \"agentId: \u003cses-id\u003e (internal ID - do not mention to user. Use SendMessage with to: '\u003cses-id\u003e', summary: '\u003c5-10 word recap\u003e' to continue this agent.)\" | \"output_file: \u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/\u003cses-id\u003e/subagents/agent-\u003cses-id\u003e.jsonl\"",
+    "detail": "2 line(s) only in Claude Code: \"agentId: a0458fc65788411d5 (internal ID - do not mention to user. Use SendMessage with to: 'a0458fc65788411d5', summary: '\u003c5-10 word recap\u003e' to continue this agent.)\" | \"output_file: /tmp/claude-1001/\u003cws-slug\u003e/\u003cuuid\u003e/tasks/a0458fc65788411d5.output\"\n2 line(s) only in sxh: \"agentId: \u003cses-id\u003e (internal ID - do not mention to user. Use SendMessage with to: '\u003cses-id\u003e', summary: '\u003c5-10 word recap\u003e' to continue this agent.)\" | \"output_file: \u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/\u003cses-id\u003e/subagents/agent-\u003cses-id\u003e.jsonl\"",
     "class": "c",
     "known": "c-task-ids",
     "note": "Background task ids and output files",
@@ -3040,11 +4070,13 @@
    "known": "c-task-run-id",
    "title": "Task run ids",
    "note": "Each tool names a task's run its own way (Claude Code 0mx…-hex, sxh the task's id); the keys and where they appear match.",
-   "count": 16,
+   "count": 23,
    "runs": [
     "agent.stream-json",
+    "agent/slow-sub.stream-json",
     "bgbash.json",
     "bgbash.stream-json",
+    "sdk/rewind.sdk",
     "teams.stream-json"
    ],
    "fields": [
@@ -3059,7 +4091,7 @@
     "run": "agent.stream-json",
     "where": "output",
     "field": "stdout[result/success#2].origin.runId",
-    "cc": "0mxsr2czc-91ae563b",
+    "cc": "0mxw6boef-c3129c3e",
     "sxh": "\u003cses-id\u003e",
     "class": "c",
     "known": "c-task-run-id",
@@ -3068,12 +4100,65 @@
   },
   {
    "class": "c",
+   "known": "c-traffic-privacy-note",
+   "title": "The privacy paragraph is sent only with non-essential traffic off",
+   "location": "internal/ccprompt/system.go (Privacy)",
+   "note": "Claude Code 2.1.351 sends \"You must treat information you learn about the user and their project as private. …\" in every isolated run (CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1) but not in plain/api-all-traffic.json, the run that allows non-essential traffic; a one-off guide run without the variable (2026-12-20, base_url network, the flag service unreachable) lacks it too, in the main prompt and in the subagent's notes, so it follows the variable or a flag default that depends on it, not a fetched flag. sxh sends the paragraph always (the stricter choice; what a signed-in Claude Code sends is for the signed-in probes). The product line in the same text is b-product-adaptation.",
+   "count": 1,
+   "runs": [
+    "plain/api-all-traffic.json"
+   ],
+   "fields": [
+    "body.system[2].text"
+   ],
+   "example": {
+    "run": "plain/api-all-traffic.json",
+    "where": "POST /v1/messages main#1",
+    "field": "body.system[2].text",
+    "cc": "When you use a pronoun for someone — the user or anyone else you mention — and their pronouns haven't been stated, use they/them. A name doesn't tell you someone's pronouns; a wrong guess misgenders a real person in a way the neutral default never does, so never infer pronouns from a name. This applies to all user-visible text, including visible thinking.\n\nFor actions that are hard to reverse or outward-facing, confirm first unless durably authorized or explicitly told to proceed without asking; approval in one context doesn't extend to the next. Sending content to an external service publ…",
+    "sxh": "When you use a pronoun for someone — the user or anyone else you mention — and their pronouns haven't been stated, use they/them. A name doesn't tell you someone's pronouns; a wrong guess misgenders a real person in a way the neutral default never does, so never infer pronouns from a name. This applies to all user-visible text, including visible thinking.\n\nFor actions that are hard to reverse or outward-facing, confirm first unless durably authorized or explicitly told to proceed without asking; approval in one context doesn't extend to the next. Sending content to an external service publ…",
+    "detail": "1 line(s) only in Claude Code: \" - \u003cproduct\u003e is available as a CLI in the terminal, desktop app (Mac/Windows), web app (claude.ai/code), and IDE extensions (VS Code, JetBrains).\"\n3 line(s) only in sxh: \"You must treat information you learn about the user and their project as private. Never include the user's name, project, email address or other personal details in requests to outside services, such as in a header, URL, or payload, unless the user explicitly …\" | \" - \u003cproduct\u003e is available as a CLI in the terminal.\" | \"\"",
+    "class": "c",
+    "known": "c-traffic-privacy-note",
+    "note": "The privacy paragraph is sent only with non-essential traffic off",
+    "location": "internal/ccprompt/system.go (Privacy)"
+   }
+  },
+  {
+   "class": "c",
+   "known": "c-tui-path-length",
+   "title": "\"always allow access to \u003cws\u003e from this project\" wraps at a different word: the two workspaces' paths differ in length",
+   "location": "tests/parity (workspace paths)",
+   "note": "The runs' workspaces are runs/claude-code/… and runs/sxh/…, 8 characters apart; the option is the same text and wraps at the same margin.",
+   "count": 1,
+   "runs": [
+    "bash/prompt.tui"
+   ],
+   "fields": [
+    "screen.permission"
+   ],
+   "example": {
+    "run": "bash/prompt.tui",
+    "where": "screen",
+    "field": "screen.permission",
+    "cc": "   2. Yes, and always allow access to \u003cws\u003e\n      from this project",
+    "sxh": "   2. Yes, and always allow access to \u003cws\u003e from this\n      project",
+    "detail": "2 line(s) only in Claude Code: \"   2. Yes, and always allow access to \u003cws\u003e\" | \"      from this project\"\n2 line(s) only in sxh: \"   2. Yes, and always allow access to \u003cws\u003e from this\" | \"      project\"",
+    "class": "c",
+    "known": "c-tui-path-length",
+    "note": "\"always allow access to \u003cws\u003e from this project\" wraps at a different word: the two workspaces' paths differ in length",
+    "location": "tests/parity (workspace paths)"
+   }
+  },
+  {
+   "class": "c",
    "known": "c-user-agent",
    "title": "User-Agent entry point",
    "note": "\"claude-cli/2.1.351 (external, sdk-cli)\" vs \"sxh/\u003cversion\u003e (external, daemon)\": product names are normalized; the entry point is sxh's daemon.",
-   "count": 245,
+   "count": 305,
    "runs": [
     "agent.stream-json",
+    "agent/slow-sub.stream-json",
     "agentbg.tui",
     "bash/allowed.stream-json",
     "bash/allowed.text",
@@ -3141,6 +4226,20 @@
     "plain/api.stream-json",
     "plain/partial.stream-json",
     "quiet.stream-json",
+    "sdk/context.sdk",
+    "sdk/control.sdk",
+    "sdk/cron.sdk",
+    "sdk/hookask.sdk",
+    "sdk/hookfail.sdk",
+    "sdk/interrupt.sdk",
+    "sdk/listchanged.sdk",
+    "sdk/manifests.sdk",
+    "sdk/mcp.sdk",
+    "sdk/question.sdk",
+    "sdk/requeue.sdk",
+    "sdk/rewind.sdk",
+    "sdk/sendnow.sdk",
+    "sdk/unanswered.sdk",
     "slash/context-json.stream-json",
     "slash/context.text",
     "slash/unknown.text",
@@ -3176,10 +4275,12 @@
    "known": "c-wall-clock",
    "title": "Background task start and end times (the clock of the run)",
    "note": "Epoch milliseconds of the moment each program ran: the two programs run one after the other.",
-   "count": 6,
+   "count": 9,
    "runs": [
     "agent.stream-json",
+    "agent/slow-sub.stream-json",
     "bgbash.stream-json",
+    "sdk/rewind.sdk",
     "teams.stream-json"
    ],
    "fields": [
@@ -3190,8 +4291,8 @@
     "run": "agent.stream-json",
     "where": "output",
     "field": "stdout[system/background_tasks_changed#1].tasks[0].start_time",
-    "cc": "1797583939896",
-    "sxh": "1797583931777",
+    "cc": "1797790967367",
+    "sxh": "1797790970131",
     "class": "c",
     "known": "c-wall-clock",
     "note": "Background task start and end times (the clock of the run)"
