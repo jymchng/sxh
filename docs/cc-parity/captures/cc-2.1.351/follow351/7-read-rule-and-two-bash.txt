@@ -1,0 +1,28 @@
+2026-12-20, `-p "<prompt>" --output-format stream-json --verbose
+--allowedTools <list>`, the stub answering with the calls named.
+Each row: tool_use id, permission_decision, start of the result.
+Working directory holds in.txt; /var/tmp/f351/p/outside-read.txt is
+outside it.
+
+Two Bash calls in one response (`sleep 1; echo two-a`, then `echo two-b`),
+--allowedTools Bash,Read: results in completion order.
+ Claude Code 2.1.351
+   toolu_stub0002 accept config rule | two-b
+   toolu_stub0001 accept config rule | two-a
+ sxh after the change
+   toolu_stub0002 accept config rule | two-b
+   toolu_stub0001 accept config rule | two-a
+
+Read of the file outside, --allowedTools Bash,Read
+ Claude Code   accept config rule
+ sxh before    accept config mode
+ sxh after     accept config rule
+Read of the file outside, --allowedTools Bash
+ Claude Code   reject config   "Claude requested permissions to read from /var/tmp/…"
+ sxh           reject config   "sxh requested permissions to read from /var/tmp/…"
+Read of in.txt (inside), --allowedTools Bash,Read
+ Claude Code   accept config rule
+ sxh after     accept config rule
+Read of in.txt (inside), --allowedTools Bash
+ Claude Code   accept config mode
+ sxh           accept config mode

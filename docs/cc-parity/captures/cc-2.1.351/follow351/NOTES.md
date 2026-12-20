@@ -63,3 +63,26 @@ interactive session and `/resume`. 120x24 unless named.
   Not measured: whether Claude Code shortens a folder under the home
   directory in the all-projects row (the scratch folder was outside it);
   sxh shows `~/…`.
+
+## Item 6: what acceptEdits accepts, and auto mode runs by the mode
+
+- `6-cc-accept-edits-and-auto-table.txt`: Claude Code 2.1.351 only,
+  offline (scratch HOME and CLAUDE_CONFIG_DIR, dummy key, the parity
+  stub as ANTHROPIC_BASE_URL, HTTPS_PROXY on a dead port). One print run
+  per command and mode; the stub's rule answers the prompt with one Bash
+  call. No sandbox was needed: auto mode's fast path is what acceptEdits
+  accepts, and the stub saw no classifier request for those commands.
+  sxh before: acceptEdits asked for, and auto mode sent to its
+  classifier ("Auto mode could not evaluate this action…" offline), every
+  output redirection and every `sed -i`; touch, mkdir, cp, rm and rmdir
+  were already accepted.
+- Left as it was: in acceptEdits mode Claude Code's
+  `permission_decision.reason_type` of such a command is
+  `subcommandResults`; sxh writes `mode` (stream-json meta is close351's
+  area; reported).
+
+## Added items: read-only Bash calls side by side; a Read a rule names
+
+- `7-read-rule-and-two-bash.txt`: both programs on the same stub script,
+  the rows as printed by a small filter over the stream (id, decision,
+  result start).
