@@ -500,3 +500,22 @@ func must(t *testing.T, err error) {
 		t.Fatal(err)
 	}
 }
+
+// How long past its deadline a spinning script runs, on each engine.
+func TestStopLatency(t *testing.T) {
+	const d = 20 * time.Millisecond
+	var ek, gj []time.Duration
+	for range 5 {
+		e := New(context.Background())
+		start := time.Now()
+		_, _ = e.Run("spin.js", `let i = 0; for (;;) { i++ }`, d)
+		ek = append(ek, time.Since(start)-d)
+		vm := goja.New()
+		start = time.Now()
+		tm := time.AfterFunc(d, func() { vm.Interrupt("time") })
+		_, _ = vm.RunString(`let i = 0; for (;;) { i++ }`)
+		tm.Stop()
+		gj = append(gj, time.Since(start)-d)
+	}
+	t.Logf("overshoot past a %v deadline: ekuma %v, goja %v", d, ek, gj)
+}
