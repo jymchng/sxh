@@ -47,13 +47,13 @@ const (
 func (m *workspaceModule) notices() []agent.Notice {
 	return []agent.Notice{
 		{Kind: NoticeEnvironment, Order: agent.NoticeOrderEnvironment, Build: m.environmentNotice},
-		{Kind: NoticeModel, Order: agent.NoticeOrderModel, Build: modelNotice},
+		{Kind: NoticeModel, Order: agent.NoticeOrderModel, Build: m.modelNotice},
 		{Kind: NoticeOutputStyle, Order: agent.NoticeOrderOutputStyle, Build: m.outputStyleNotice},
 		{Kind: NoticeLanguage, Order: agent.NoticeOrderLanguage, Build: m.languageNotice},
 		{Kind: NoticeStyleReminder, Order: agent.NoticeOrderStyleReminder, Build: m.styleReminderNotice},
 		{Kind: NoticeChangedFiles, Order: agent.NoticeOrderNestedMemory - 1, Build: m.changedFilesNotice},
 		{Kind: NoticeNestedMemory, Order: agent.NoticeOrderNestedMemory, Build: m.nestedNotice},
-		{Kind: NoticeDate, Order: agent.NoticeOrderDate, Build: dateNotice},
+		{Kind: NoticeDate, Order: agent.NoticeOrderDate, Build: m.dateNotice},
 		{Kind: NoticeAutoMemory, Order: agent.NoticeOrderDate + 2, Build: m.autoMemoryNotice},
 		{Kind: NoticePastedContent, Order: agent.NoticeOrderHookPrompt - 1, Build: m.pastedContentNotice},
 	}
@@ -80,10 +80,48 @@ func (m *workspaceModule) pastedContentNotice(ctx context.Context, info agent.Tu
 	return ccprompt.PastedContentNote, "1", nil
 }
 
+// Claude Code 2.1.353's switches for the environment texts (not in its
+// changelog; strings-2.1.351-2.1.353.md S353-09, live in -p): with
+// CLAUDE_CODE_DISABLE_ENVIRONMENT_INFO the "# Environment" block and the
+// model line are not sent, with CLAUDE_CODE_DISABLE_CURRENT_DATE the
+// date is not. Both are read from the session's environment.
+const (
+	envDisableEnvironmentInfo = "CLAUDE_CODE_DISABLE_ENVIRONMENT_INFO"
+	envDisableCurrentDate     = "CLAUDE_CODE_DISABLE_CURRENT_DATE"
+)
+
+// EnvNoTools is the last line of the environment of a session whose
+// request has no tools (`--tools ""`; Claude Code 2.1.353, S353-03).
+const EnvNoTools = "You have no tools that can run commands or read or write files. The only exception is a tool that your instructions describe together with the text to write to call it."
+
+// envSwitch reports whether a switch of the session's environment is on.
+func (m *workspaceModule) envSwitch(ctx context.Context, sessionID, name string) bool {
+	return EnvTruthy(m.s.SessionEnvLookup(ctx, sessionID), name)
+}
+
+// modelNotice is the model line, unless the environment texts are off.
+func (m *workspaceModule) modelNotice(ctx context.Context, info agent.TurnInfo, announced string) (string, string, error) {
+	if m.envSwitch(ctx, info.SessionID, envDisableEnvironmentInfo) {
+		return "", announced, nil
+	}
+	return modelNotice(ctx, info, announced)
+}
+
+// dateNotice is the date notice, unless the date is off.
+func (m *workspaceModule) dateNotice(ctx context.Context, info agent.TurnInfo, announced string) (string, string, error) {
+	if m.envSwitch(ctx, info.SessionID, envDisableCurrentDate) {
+		return "", announced, nil
+	}
+	return dateNotice(ctx, info, announced)
+}
+
 // environmentNotice is Claude Code's "# Environment" attachment: the
 // working directories, whether it is a git repository, the platform, the
 // shell and the OS version.
 func (m *workspaceModule) environmentNotice(ctx context.Context, info agent.TurnInfo, announced string) (string, string, error) {
+	if m.envSwitch(ctx, info.SessionID, envDisableEnvironmentInfo) {
+		return "", announced, nil
+	}
 	var roots []string
 	if r, err := m.s.WorkspaceRoots(ctx, info.SessionID); err == nil {
 		roots = r.Roots
@@ -91,6 +129,9 @@ func (m *workspaceModule) environmentNotice(ctx context.Context, info agent.Turn
 	sh := shellenv.Detect(m.s.cfg.Tools.Shell, os.Getenv("SHELL"))
 	shell := sh.EnvironmentName(os.Getenv("SHELL"))
 	body := EnvironmentText(info.WorkspacePath, roots, shell)
+	if len(m.s.SessionToolsDefinitions(ctx, info.SessionID)) == 0 {
+		body += "\n - " + EnvNoTools
+	}
 	if body == announced {
 		return "", announced, nil
 	}

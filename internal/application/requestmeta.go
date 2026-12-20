@@ -337,7 +337,7 @@ func (m *requestMetaModule) classifierContext(ctx context.Context, sess *session
 		TrustedDirectories:   trustedDirs{Primary: trustedDir{Path: ws, Resolved: spellings(sess.WorkspacePath, clampPath)}, Additional: []trustedDir{}, Network: []string{}},
 		Rules:                contextRules{Allow: []contextRule{}, Deny: []contextRule{}, Ask: []contextRule{}},
 		CaseInsensitivePaths: runtime.GOOS == "windows",
-		ClassifierFacts:      map[string]string{"bashPrescreenRetry": "true"},
+		ClassifierFacts:      map[string]string{"bashPrescreenRetry": "true", "restoresDroppedCd": "true"},
 		RefusedCalls:         []string{},
 		TextProvenance:       m.provenance(sess, msgs),
 	}
