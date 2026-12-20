@@ -508,6 +508,21 @@ func TestCommandSwitchVariables(t *testing.T) {
 
 }
 
+// Claude Code 2.1.351 (live, 2026-12-20): non-essential traffic off
+// also turns /feedback and /bug off, and names the variable; of several
+// switches the first of DISABLE_FEEDBACK_COMMAND, DISABLE_BUG_COMMAND
+// and CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is named.
+func TestFeedbackOffWithoutNonessentialTraffic(t *testing.T) {
+	t.Setenv("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1")
+	f := newTUI4Fixture(t, withRecords(nil), recFeatures...)
+	f.command("/bug")
+	wantRecord(t, f, "bug", "", "/bug has been disabled via the CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC environment variable", "", false)
+	t.Setenv("DISABLE_BUG_COMMAND", "1")
+	g := newTUI4Fixture(t, withRecords(nil), recFeatures...)
+	g.command("/feedback")
+	wantRecord(t, g, "feedback", "", "/feedback has been disabled via the DISABLE_BUG_COMMAND environment variable", "", false)
+}
+
 // "Env variables of the TUI": CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT draws
 // the whole screen again after a key.
 func TestAltScreenFullRepaint(t *testing.T) {

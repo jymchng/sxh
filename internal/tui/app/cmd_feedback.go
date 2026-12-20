@@ -58,6 +58,10 @@ const (
 	feedbackSend = "Attach this file to your issue at " + issuesURL + "."
 )
 
+// feedbackOffVars turn /feedback and /bug off, in the order Claude
+// Code names them.
+var feedbackOffVars = []string{"DISABLE_FEEDBACK_COMMAND", "DISABLE_BUG_COMMAND", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"}
+
 // feedbackScopes are the history choices (Claude Code's Kt and Ee).
 var feedbackScopes = []struct{ value, label, consent string }{
 	{"session", "This session only", "this session only"},
@@ -81,8 +85,11 @@ func init() {
 				// Claude Code 2.1.339: "/feedback has been disabled via
 				// the DISABLE_FEEDBACK_COMMAND environment variable"
 				// (the command stays listed; /bug the same, and
-				// DISABLE_BUG_COMMAND too).
-				for _, n := range []string{"DISABLE_FEEDBACK_COMMAND", "DISABLE_BUG_COMMAND"} {
+				// DISABLE_BUG_COMMAND too). 2.1.351 (live, 2026-12-20,
+				// captures/cc-2.1.351/close351): then
+				// CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC, the first
+				// that is set being the one named.
+				for _, n := range feedbackOffVars {
 					if m.ccEnvTrue(n) {
 						text := "/" + c.name + " has been disabled via the " + n + " environment variable"
 						return m.record(c.name, args, text, recUser, toastFallback(text, 6*time.Second))

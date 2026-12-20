@@ -27,6 +27,7 @@ import (
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/settings"
 	"github.com/sxh-io/sxh/internal/toolnames"
+	"github.com/sxh-io/sxh/internal/tools"
 )
 
 // The auto mode module wires the "auto" permission mode
@@ -58,7 +59,10 @@ func (m *AutoModeModule) Init(s *Services) error {
 	s.perms.SetAutoSettings(m.settings)
 	s.OnEvent(event.PermissionBlocked, m.onBlocked)
 	s.RegisterConfigValidator(ConfigPermissionMode, m.validateMode)
-	s.AddHooks(&agent.Hooks{Notices: []agent.Notice{{Kind: NoticeAutoMode, Order: autoModeNoticeOrder, Build: m.notice}}})
+	s.AddHooks(&agent.Hooks{
+		Notices:          []agent.Notice{{Kind: NoticeAutoMode, Order: autoModeNoticeOrder, Build: m.notice}},
+		FinalToolFilters: []agent.ToolFilter{m.bashText},
+	})
 	// The instructions kept for the classifier go with the session.
 	s.RegisterSessionDeleteObserver(func(_ context.Context, sess *session.Session) {
 		rememberClaudeMd(sess.ID, "")
@@ -154,6 +158,40 @@ func (m *AutoModeModule) notice(ctx context.Context, info agent.TurnInfo, announ
 		return AutoModeLegacyNotice, "auto", nil
 	}
 	return AutoModeNoticeFor(info.Model), "auto", nil
+}
+
+// bashAvoidLine is the Bash text's bullet that sends the model to the
+// dedicated tools.
+const bashAvoidLine = "\n- IMPORTANT: Avoid using this tool to run `cat`, `head`, `tail`, `sed`, `awk`, or `echo` commands, unless explicitly instructed or after you have verified that a dedicated tool cannot accomplish your task. Instead, use the appropriate dedicated tool as this will provide a much better experience for the user."
+
+// bashText drops bashAvoidLine from the Bash tool's text while the
+// session is in auto mode on a model whose auto-mode notice has the Bash
+// paragraph (ccprompt.AutoModeBashParagraph: "You can do much of your
+// work through the Bash tool …"). Claude Code 2.1.351 does so in every
+// such request and in no other (parity harness 2026-12-20: plain.tui,
+// thinking/tui.tui, errors/credit.tui, bgbashtui.tui and
+// bash/auto.stream-json on claude-opus-5-5 lack the bullet; the auto
+// mode runs on claude-sonnet-5-5, claude-haiku-5-5 and claude-fable-5-2
+// and every run in another mode have it).
+func (m *AutoModeModule) bashText(ctx context.Context, info agent.TurnInfo, defs []tools.Definition) []tools.Definition {
+	if info.SessionID == "" || ccprompt.AutoModeBashParagraph(info.Model) == "" {
+		return defs
+	}
+	if mode, _, err := m.s.PermissionMode(ctx, info.SessionID); err != nil || mode != permissions.ModeAuto || m.s.legacyModel(ctx, info) {
+		return defs
+	}
+	return withoutBashAvoidLine(defs)
+}
+
+func withoutBashAvoidLine(defs []tools.Definition) []tools.Definition {
+	out := make([]tools.Definition, len(defs))
+	copy(out, defs)
+	for i := range out {
+		if out[i].Name == "Bash" {
+			out[i].Description = strings.Replace(out[i].Description, bashAvoidLine, "", 1)
+		}
+	}
+	return out
 }
 
 // MetaInteractive marks, in a session's metadata, a session an

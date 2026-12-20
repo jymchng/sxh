@@ -9,6 +9,10 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/sxh-io/sxh/internal/runtime/agent"
+	"github.com/sxh-io/sxh/internal/tools"
+	"github.com/sxh-io/sxh/internal/tools/ccdefs"
 )
 
 // 04:69: a command that publishes to a repository gets a repoVisibility
@@ -233,5 +237,51 @@ func TestAutoModeNoticeForModel(t *testing.T) {
 		if got := AutoModeNoticeFor(m); got != AutoModeNotice {
 			t.Errorf("%s: %q", m, got)
 		}
+	}
+}
+
+// Claude Code 2.1.351 (parity harness, 2026-12-20): in auto mode on a
+// model whose notice has the Bash paragraph, the Bash text has no
+// "IMPORTANT: Avoid using this tool to run `cat` …" bullet; the rest of
+// the text and the other tools stay.
+func TestAutoModeBashTextWithoutAvoidLine(t *testing.T) {
+	desc := ccdefs.Description("Bash")
+	if strings.Count(desc, bashAvoidLine) != 1 {
+		t.Fatalf("Claude Code's Bash text does not hold the bullet once:\n%s", desc)
+	}
+	in := []tools.Definition{{Name: "Read", Description: "r" + bashAvoidLine}, {Name: "Bash", Description: desc}}
+	out := withoutBashAvoidLine(in)
+	if out[0].Description != in[0].Description || in[1].Description != desc {
+		t.Fatal("another tool or the input changed")
+	}
+	if got := out[1].Description; strings.Contains(got, "IMPORTANT: Avoid using this tool") || len(got) != len(desc)-len(bashAvoidLine) ||
+		!strings.Contains(got, "are loaded.\n- Command output is displayed to you, not reliably to the user.") {
+		t.Fatalf("Bash text:\n%s", got)
+	}
+	// Not in auto mode, or on a model without the paragraph: untouched.
+	m := &AutoModeModule{}
+	if got := m.bashText(context.Background(), agent.TurnInfo{SessionID: "s", Model: "claude-sonnet-5-5"}, in); got[1].Description != desc {
+		t.Fatal("claude-sonnet-5-5 lost the bullet")
+	}
+}
+
+// The guide's last guideline follows /feedback's switches (Claude Code
+// 2.1.351, live 2026-12-20): any of the three variables, in the
+// settings' env or the process environment.
+func TestGuideFeedbackOff(t *testing.T) {
+	for _, n := range []string{"DISABLE_FEEDBACK_COMMAND", "DISABLE_BUG_COMMAND", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "SXH_DISABLE_NONESSENTIAL_TRAFFIC"} {
+		t.Setenv(n, "")
+	}
+	if feedbackOff(nil) || feedbackOff(map[string]string{"DISABLE_BUG_COMMAND": "0"}) {
+		t.Fatal("off with no switch set")
+	}
+	for _, n := range []string{"DISABLE_FEEDBACK_COMMAND", "DISABLE_BUG_COMMAND", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"} {
+		if !feedbackOff(map[string]string{n: "1"}) {
+			t.Errorf("settings env %s=1: on", n)
+		}
+	}
+	t.Setenv("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "true")
+	if !feedbackOff(nil) {
+		t.Fatal("process environment: on")
 	}
 }

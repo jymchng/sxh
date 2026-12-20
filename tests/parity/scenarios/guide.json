@@ -98,5 +98,16 @@
         }
       }
     ]
-  }
+  },
+  "variants": [
+    {
+      "name": ""
+    },
+    {
+      "name": "fbprobe",
+      "env": {
+        "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": ""
+      }
+    }
+  ]
 }
