@@ -17,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/dop251/goja"
+	"github.com/dop251/goja/parser"
 	"github.com/hajimehoshi/ekuma"
 )
 
@@ -518,4 +519,36 @@ func TestStopLatency(t *testing.T) {
 		gj = append(gj, time.Since(start)-d)
 	}
 	t.Logf("overshoot past a %v deadline: ekuma %v, goja %v", d, ek, gj)
+}
+
+// sxh's static passes (workflow/syntax.go, modjs/scan.go,
+// codemode/repl/rewrite.go) parse with goja's parser, which ekuma does
+// not replace (its parser and AST are internal). This logs which of the
+// probes goja's parser accepts.
+func TestGojaParserFrontEnd(t *testing.T) {
+	for _, p := range featureProbes {
+		_, err := parser.ParseFile(nil, "", p.src, parser.IgnoreRegExpErrors)
+		res := "parses"
+		if err != nil {
+			res = "rejects: " + strings.SplitN(err.Error(), "\n", 2)[0]
+		}
+		t.Logf("| %s | %s |", p.name, res)
+	}
+}
+
+// Engine error texts reach the model (workflow errors, REPL output,
+// mod "hook skipped" rows); Claude Code runs on Bun (JavaScriptCore).
+func TestErrorMessages(t *testing.T) {
+	for _, src := range []string{
+		`let a; a.x`,
+		`undefinedName`,
+		`let f = 1; f()`,
+		`null.x = 1`,
+		`JSON.parse("{")`,
+		`new Array(-1)`,
+		`Object.freeze({a:1}).a = 2; "no throw (sloppy)"`,
+		`"use strict"; Object.freeze({a:1}).a = 2`,
+	} {
+		t.Logf("| `%s` | %s | %s |", src, probeEkuma(src), probeGoja(src))
+	}
 }
