@@ -28,6 +28,7 @@ const (
 	KeyManagedServers  = "managedMcpServers"
 	KeyManagedOnly     = "allowManagedMcpServersOnly"
 	KeyStrictPlugin    = "strictPluginOnlyCustomization"
+	KeyNoDirectSkills  = "disableDirectMcpSkills"
 	ManagedSourceLabel = "managed settings (managedMcpServers)"
 )
 
@@ -55,6 +56,12 @@ type Values struct {
 	// organization provide servers; the user, project and local scopes
 	// are left out and "mcp add" refuses.
 	Locked bool
+	// DirectSkillsOff is disableDirectMcpSkills true in the managed
+	// settings: no skill of an MCP server is listed, loaded or read.
+	// In a user, project or local file the key has no effect. sxh has
+	// no plans, so the skills are on unless the managed settings say
+	// so (generally available in Claude Code 2.1.353).
+	DirectSkillsOff bool
 }
 
 // lockedValue reads strictPluginOnlyCustomization as Claude Code does:
@@ -175,6 +182,9 @@ func Read(snap *settings.Snapshot) Values {
 			managedDoc = doc
 			if raw, ok := doc.Get(KeyManagedOnly); ok {
 				_ = json.Unmarshal(raw, &managedOnly)
+			}
+			if raw, ok := doc.Get(KeyNoDirectSkills); ok {
+				_ = json.Unmarshal(raw, &v.DirectSkillsOff)
 			}
 		}
 	}

@@ -194,7 +194,7 @@ func rootOptions() []*cmdline.Option {
 		opt("--session-id <uuid>", "Use a specific session ID for the conversation (must be a valid UUID)"),
 		opt("--setting-sources <sources>", "Comma-separated list of setting sources to load (user, project, local)."),
 		opt("--settings <file-or-json>", "Settings file or JSON string to load more settings from"),
-		opt("--strict-mcp-config", "Only use MCP servers from --mcp-config, ignoring all other MCP configurations"),
+		opt("--strict-mcp-config", "Only use built-in MCP servers and those from --mcp-config, ignoring all other MCP configurations"),
 		opt("--system-prompt <prompt>", "System prompt to use for the session"),
 		choice("--system-prompt-snapshot <on|off>", "Record the system prompt once per conversation and reuse it verbatim on every request and resume. on (the default, except under --bare outside cloud and background sessions): the prompt is rendered on the conversation's first request — a --system-prompt or --append-system-prompt included — sent, and recorded; every later request and resume sends the record as-is, even when a later launch passes different text, until the conversation is compacted. off: never record; the prompt is rendered fresh every request (for iterating on prompt text).", "on", "off"),
 		opt("--teleport [session]", "Not available in sxh (there are no teleport sessions to resume by session ID or link; resume with --resume)"),

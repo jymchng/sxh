@@ -155,6 +155,18 @@ func (t *httpTransport) send(ctx context.Context, msg []byte) error {
 		return &httpStatusError{Status: 404, Body: string(body), text: fmt.Sprintf("HTTP 404 from %s", t.url)}
 	case resp.StatusCode < 200 || resp.StatusCode > 299:
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		t.mu.Lock()
+		had := t.sessionID != ""
+		t.mu.Unlock()
+		if had && sessionGone(string(body)) {
+			// A server that restarted no longer knows the session and
+			// may say so with another status than 404 (400 "Invalid
+			// session ID"): the connection is over and the pool
+			// connects again (Claude Code 2.1.353).
+			err := fmt.Errorf("server ended the session (HTTP %d: %s)", resp.StatusCode, firstLineOf(string(body), 200))
+			t.fail(err)
+			return err
+		}
 		snippet := body
 		if len(snippet) > 512 {
 			snippet = snippet[:512]
@@ -183,6 +195,37 @@ func (t *httpTransport) send(ctx context.Context, msg []byte) error {
 		t.handle(body)
 	}
 	return nil
+}
+
+// sessionGone reports an error body that says the server does not know
+// the session the request named: "Invalid session ID", "Session not
+// found", "Unknown session", "Session expired", "No valid session ID
+// provided" and the like. A body that only asks for the header
+// ("Mcp-Session-Id header is required") does not count.
+func sessionGone(body string) bool {
+	b := strings.ToLower(body)
+	if !strings.Contains(b, "session") {
+		return false
+	}
+	for _, w := range []string{"invalid session", "session not found", "unknown session", "session expired", "expired session",
+		"no valid session", "session id not found", "session does not exist", "session not initialized", "session terminated", "session has been terminated"} {
+		if strings.Contains(b, w) {
+			return true
+		}
+	}
+	return false
+}
+
+// firstLineOf is the first line of s, cut to max bytes.
+func firstLineOf(s string, max int) string {
+	s = strings.TrimSpace(s)
+	if i := strings.IndexAny(s, "\r\n"); i >= 0 {
+		s = s[:i]
+	}
+	if len(s) > max {
+		s = s[:max]
+	}
+	return s
 }
 
 // readSSE parses a server-sent event stream and passes the data of each

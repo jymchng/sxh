@@ -138,8 +138,22 @@ func TestAddOutputsAndErrors(t *testing.T) {
 		t.Fatalf("multi = %s", got)
 	}
 	_, errOut, _ = te.run("add", "cs", "--client-id", "x", "--", "echo")
-	if errOut != "Warning: --client-id, --client-secret, --callback-port, and --xaa only work with HTTP/SSE servers and are ignored for stdio.\n" {
+	// D352-61: Claude Code 2.1.352 dropped XAA from the warning, the
+	// option and the entry's oauth object.
+	if errOut != "Warning: --client-id, --client-secret, and --callback-port only work with HTTP/SSE servers and are ignored for stdio.\n" {
 		t.Fatalf("%q", errOut)
+	}
+	if _, errOut, code := te.run("add", "--xaa", "x2", "--", "echo"); code != 1 || errOut != "error: unknown option '--xaa'\n" {
+		t.Fatalf("--xaa: %d %q", code, errOut)
+	}
+	if out, errOut, code := te.run("add-json", "xs", `{"type":"http","url":"https://example.invalid/mcp","oauth":{"clientId":"a","xaa":"no"}}`); code != 0 {
+		t.Fatalf("add-json with oauth.xaa: %d %q %q", code, out, errOut)
+	}
+	data, _ = os.ReadFile(global)
+	g.Projects = nil
+	_ = json.Unmarshal(data, &g)
+	if got := string(g.Projects[te.proj].MCPServers["xs"]); strings.Contains(got, "xaa") || !strings.Contains(got, "clientId") {
+		t.Fatalf("xs = %s", got)
 	}
 }
 

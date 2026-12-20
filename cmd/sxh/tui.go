@@ -847,6 +847,10 @@ func launch(o *options) int {
 	if n := tmuxSessionNotice(envx.Get); n != "" {
 		warnings = append(warnings, n)
 	}
+	// D352-07: a config directory variable that still holds "~".
+	if n, _ := sxhhome.TildeNotice(); n != "" {
+		warnings = append(warnings, n)
+	}
 	if tc.Mouse != nil {
 		tcaps.Mouse = tcaps.Mouse && *tc.Mouse
 	}

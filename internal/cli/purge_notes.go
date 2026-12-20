@@ -30,36 +30,122 @@ func realOrSelf(path string) string {
 	return path
 }
 
-// transcriptCwd returns the cwd the first records of a folder's
-// transcripts name ("" when none says).
-func transcriptCwd(dir string) string {
-	files, _ := filepath.Glob(filepath.Join(dir, "*.jsonl"))
-	sort.Strings(files)
-	for _, f := range files {
-		fh, err := os.Open(f)
-		if err != nil {
-			continue
+// fileCwd returns the cwd the first records of one transcript name
+// ("" when none says): a session belongs to the folder its
+// transcript's first cwd names.
+func fileCwd(file string) string {
+	fh, err := os.Open(file)
+	if err != nil {
+		return ""
+	}
+	defer fh.Close()
+	sc := bufio.NewScanner(fh)
+	sc.Buffer(make([]byte, 0, 64<<10), 8<<20)
+	for n := 0; n < 20 && sc.Scan(); n++ {
+		var r struct {
+			Cwd string `json:"cwd"`
 		}
-		sc := bufio.NewScanner(fh)
-		sc.Buffer(make([]byte, 0, 64<<10), 8<<20)
-		for n := 0; n < 20 && sc.Scan(); n++ {
-			var r struct {
-				Cwd string `json:"cwd"`
-			}
-			if json.Unmarshal(sc.Bytes(), &r) == nil && r.Cwd != "" {
-				fh.Close()
-				return filepath.Clean(r.Cwd)
-			}
+		if json.Unmarshal(sc.Bytes(), &r) == nil && r.Cwd != "" {
+			return filepath.Clean(r.Cwd)
 		}
-		fh.Close()
 	}
 	return ""
+}
+
+// transcriptCwds returns the cwds a folder's transcripts name, each
+// once, in the order of the transcripts' names.
+func transcriptCwds(dir string) []string {
+	files, _ := filepath.Glob(filepath.Join(dir, "*.jsonl"))
+	sort.Strings(files)
+	var cwds []string
+	seen := map[string]bool{}
+	for _, f := range files {
+		if cwd := fileCwd(f); cwd != "" && !seen[cwd] {
+			seen[cwd] = true
+			cwds = append(cwds, cwd)
+		}
+	}
+	return cwds
+}
+
+// sharedFolder is what purge leaves in a project folder that the
+// project shares with similarly named ones: their paths, and the
+// memory and other files that may be theirs.
+type sharedFolder struct {
+	others []string
+	stay   []string
+}
+
+// splitSharedFolder looks at one project folder for sessions of a
+// folder that is not the project or below it. Two paths that differ
+// only in characters the folder name replaces (`my-app`, `my_app`)
+// share one folder. When there are such sessions, mine is non-nil and
+// lists the sessions of the project (a transcript that names no cwd
+// counts as the project's), and shared says what stays; otherwise the
+// folder is the project's alone and mine is nil.
+func splitSharedFolder(dir, project string, files []os.DirEntry) (mine []string, shared sharedFolder) {
+	ids := map[string]bool{}
+	seen := map[string]bool{}
+	mine = []string{}
+	for _, f := range files {
+		id, ok := strings.CutSuffix(f.Name(), ".jsonl")
+		if !ok {
+			continue
+		}
+		ids[id] = true
+		cwd := fileCwd(filepath.Join(dir, f.Name()))
+		if cwd == "" || within(project, cwd) {
+			mine = append(mine, id)
+			continue
+		}
+		if !seen[cwd] {
+			seen[cwd] = true
+			shared.others = append(shared.others, cwd)
+		}
+	}
+	if len(shared.others) == 0 {
+		return nil, sharedFolder{}
+	}
+	sort.Strings(shared.others)
+	for _, f := range files {
+		name := f.Name()
+		if id, ok := strings.CutSuffix(name, ".jsonl"); ok && ids[id] || ids[name] {
+			continue
+		}
+		shared.stay = append(shared.stay, filepath.Join(dir, name))
+	}
+	return mine, shared
+}
+
+// similarLines words what stays in shared project folders, as Claude
+// Code 2.1.353 does (docs/cc-parity/captures/cc-2.1.353/purge-shared/).
+func similarLines(shared []sharedFolder) []string {
+	var out []string
+	for _, s := range shared {
+		for _, o := range s.others {
+			out = append(out, "Sessions stay for a folder with a similar name: "+o,
+				"  If that's this project's old path, run `sxh purge <path>` for it too.")
+		}
+	}
+	for _, s := range shared {
+		if len(s.stay) == 0 {
+			continue
+		}
+		out = append(out, "These stay, because they may belong to "+strings.Join(s.others, ", ")+":")
+		for _, p := range s.stay {
+			out = append(out, "  "+p)
+		}
+		out = append(out, "  If no other project needs them, delete them by hand.")
+	}
+	return out
 }
 
 // subfolderProjects lists the project folders of the project's
 // subfolders (its worktrees inside it included): Claude Code purges
 // them with the project. A folder counts when its name extends the
-// project's and its transcripts were written in the project.
+// project's and a transcript in it was written below the project (any
+// of them: Claude Code 2.1.353 no longer skips a subfolder whose first
+// transcript is another folder's).
 func subfolderProjects(layout sxhhome.Layout, project string) (dirs, cwds []string) {
 	prefix := sxhhome.ProjectSlug(project) + "-"
 	entries, err := os.ReadDir(layout.Projects())
@@ -71,12 +157,17 @@ func subfolderProjects(layout sxhhome.Layout, project string) (dirs, cwds []stri
 			continue
 		}
 		dir := filepath.Join(layout.Projects(), e.Name())
-		cwd := transcriptCwd(dir)
-		if cwd == "" || cwd == project || !within(project, cwd) {
-			continue
+		found := false
+		for _, cwd := range transcriptCwds(dir) {
+			if cwd == project || !within(project, cwd) {
+				continue
+			}
+			found = true
+			cwds = append(cwds, cwd)
 		}
-		dirs = append(dirs, dir)
-		cwds = append(cwds, cwd)
+		if found {
+			dirs = append(dirs, dir)
+		}
 	}
 	return dirs, cwds
 }

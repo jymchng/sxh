@@ -203,8 +203,18 @@ func doctor(ctx context.Context, w io.Writer) int {
 			fmt.Fprintf(w, "- %s: %s · %s\n", s.Scope, s.Path, state)
 		}
 		invalid = append(invalid, view.Lines...)
+		warnings = append(warnings, sandboxWarnings(view)...)
 	} else {
 		warnings = append(warnings, "the settings files were not checked: "+err.Error())
+	}
+
+	// Checks of the machine itself (Claude Code 2.1.352).
+	if lines := machineLines(ctx, cwd); len(lines) > 0 {
+		fmt.Fprintln(w)
+		fmt.Fprintln(w, "This machine")
+		for _, l := range lines {
+			fmt.Fprintln(w, l)
+		}
 	}
 
 	// The terminal client's keybindings.json.

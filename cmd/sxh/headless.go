@@ -17,12 +17,22 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/mattn/go-isatty"
 
+	"github.com/sxh-io/sxh/internal/sxhhome"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/linear"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/pkg/client"
 )
+
+// configDirWarning names a config directory variable that still holds
+// "~" (D352-07): Claude Code 2.1.352 says so on standard error in print
+// mode and goes on.
+func configDirWarning(errw io.Writer) {
+	if _, n := sxhhome.TildeNotice(); n != "" {
+		fmt.Fprintln(errw, n)
+	}
+}
 
 // maxStdin is Claude Code's cap on piped stdin in print mode.
 const maxStdin = 10 << 20
@@ -200,6 +210,7 @@ func readPrintInput(o *options, in *os.File, errw io.Writer) (code int, done boo
 // --permission-prompts host leaves it pending in the daemon so another
 // client can decide it.
 func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabilities, o *options, workspace string) int {
+	configDirWarning(os.Stderr)
 	streamIn := o.inputFormat == formatStreamJSON
 	prompt := strings.Join(o.args, " ")
 	if o.printInputRead {
