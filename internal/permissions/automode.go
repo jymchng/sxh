@@ -445,7 +445,9 @@ func (s *Service) autoCheck(ctx context.Context, req tools.CheckRequest, q Query
 	extra := map[string]any{
 		"classifier": map[string]any{"category": res.Category, "stage": res.Stage, "model": res.Model},
 	}
-	toModel := AutoDenialMessage(TitleFor(q), why)
+	// Claude Code names the tool in the closing sentence ("… a
+	// permission rule for Bash to their settings.").
+	toModel := AutoDenialMessage(req.Tool, why)
 	if scope := s.cardScope(ctx, req, q); scope != "" {
 		// The after-turn card will ask the user about this command:
 		// the model is told to end its turn on it (Claude Code 2.1.351).

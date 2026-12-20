@@ -29,9 +29,9 @@ func callParams(t *testing.T, c daemonlink.FakeCall) map[string]any {
 // docs/cc-parity/captures/cc-2.1.351/signedin 01, 07, 10): a turn that
 // ends on a command the daemon said the card asks about leaves
 //
-//	• Blocked by auto mode: <reason>
-//	  <command>
-//	  ctrl+x y to always allow and retry · ctrl+x o to allow once
+//   - Blocked by auto mode: <reason>
+//     <command>
+//     ctrl+x y to always allow and retry · ctrl+x o to allow once
 //
 // above the prompt. Ctrl+X O retries once (scope "once"); Ctrl+X Y saves
 // the Bash rule, then retries (scope "always"); for a compound command
@@ -125,13 +125,112 @@ func TestAfterCardGoesAway(t *testing.T) {
 	}
 }
 
+// The card asks about the turn's last call only (the model's denial:
+// "Claude Code shows them the last call you made, if it was blocked"):
+// a call of the turn after the blocked one drops it.
+func TestAfterCardLastCallOnly(t *testing.T) {
+	f := afterCardFixture(t)
+	f.emit(f.ev("permission.blocked", map[string]any{"turn_id": "t1", "call_id": "c1", "tool": "Bash", "resource": "rm -rf prod",
+		"reason": "[Destructive or Unwanted Actions]", "source": "classifier", "effects": []string{"shell"}, "after_turn_card": "always"}))
+	// The blocked call's own events keep it.
+	f.emit(f.ev("tool.started", map[string]any{"turn_id": "t1", "call_id": "c1", "tool": "Bash"}))
+	f.emit(f.ev("tool.started", map[string]any{"turn_id": "t1", "call_id": "c2", "tool": "Bash"}))
+	f.emit(f.ev("turn.completed", map[string]any{"turn_id": "t1"}))
+	f.mustNotContain("• Blocked by auto mode")
+	f.emit(f.ev("permission.blocked", map[string]any{"turn_id": "t2", "call_id": "c3", "tool": "Bash", "resource": "rm -rf prod",
+		"reason": "[Destructive or Unwanted Actions]", "source": "classifier", "effects": []string{"shell"}, "after_turn_card": "always"}))
+	f.emit(f.ev("tool.started", map[string]any{"turn_id": "t2", "call_id": "c3", "tool": "Bash"}))
+	f.emit(f.ev("turn.completed", map[string]any{"turn_id": "t2"}))
+	f.mustContain("• Blocked by auto mode: Destructive or Unwanted Actions")
+}
+
+// Claude Code 2.1.351, signed in (capture 19): a blocked call that is
+// not a shell command leaves one row and no keys.
+func TestAfterCardReviewRow(t *testing.T) {
+	f := afterCardFixture(t)
+	f.emit(f.ev("permission.blocked", map[string]any{"turn_id": "t1", "call_id": "c1", "tool": "Write", "resource": "/vault/note.txt",
+		"reason": "[Destructive or Unwanted Actions]", "source": "classifier", "effects": []string{"write"}, "after_turn_card": "review"}))
+	f.emit(f.ev("turn.completed", map[string]any{"turn_id": "t1"}))
+	f.mustContain("• Blocked by auto mode: Destructive or Unwanted Actions · /permissions to review\n")
+	f.mustNotContain("ctrl+x y", "ctrl+x o", "/vault/note.txt\n")
+	f.key("ctrl+x")
+	f.key("o")
+	_ = f.screen()
+	if n := len(f.link.CallsTo("permission.blocked.retry")); n != 0 {
+		t.Fatalf("the one-row card took an answer: %d calls", n)
+	}
+	f.mustContain("• Blocked by auto mode: Destructive or Unwanted Actions · /permissions to review")
+	f.emit(f.ev("turn.started", map[string]any{"turn_id": "t2"}))
+	f.mustNotContain("• Blocked by auto mode")
+}
+
+// Claude Code 2.1.351, signed in (D349-40, captures 14, 15, 18): a
+// command a subagent was blocked on gets the card in the session that
+// started it, when a turn ends after the subagent has finished; the
+// answer names the subagent's session.
+func TestAfterCardSubagentCommand(t *testing.T) {
+	f := afterCardFixture(t)
+	blocked := map[string]any{"child_session_id": "child1", "sequence": 41, "turn_id": "ct1", "call_id": "k1", "tool": "Bash",
+		"resource": "rm -rf prod", "reason": "[Destructive or Unwanted Actions]", "source": "classifier",
+		"effects": []string{"shell"}, "after_turn_card": "always"}
+	f.emit(f.eph("subagent.blocked", blocked))
+	// The subagent still runs: a turn that ends shows no card.
+	f.emit(f.ev("turn.completed", map[string]any{"turn_id": "t1"}))
+	f.mustNotContain("• Blocked by auto mode")
+	f.emit(f.ev("subagent.completed", map[string]any{"child_session_id": "child1", "status": "completed"}))
+	f.mustNotContain("• Blocked by auto mode")
+	f.emit(f.ev("turn.started", map[string]any{"turn_id": "t2"}))
+	f.emit(f.ev("turn.completed", map[string]any{"turn_id": "t2"}))
+	f.mustContain("• Blocked by auto mode: Destructive or Unwanted Actions", "\n  rm -rf prod",
+		"ctrl+x y to always allow and retry · ctrl+x o to allow once")
+	f.key("ctrl+x")
+	f.key("o")
+	_ = f.screen()
+	calls := f.link.CallsTo("permission.blocked.retry")
+	if len(calls) != 1 {
+		t.Fatalf("retry calls %d", len(calls))
+	}
+	p := callParams(t, calls[0])
+	if seqs, _ := p["sequences"].([]any); len(seqs) != 1 || seqs[0].(float64) != 41 || p["scope"] != "once" || p["child_session_id"] != "child1" {
+		t.Fatalf("retry params %v", p)
+	}
+	// Answered: the next turn's end shows nothing more of that subagent.
+	f.emit(f.ev("turn.started", map[string]any{"turn_id": "t3"}))
+	f.emit(f.ev("turn.completed", map[string]any{"turn_id": "t3"}))
+	f.mustNotContain("• Blocked by auto mode")
+
+	// A blocked call of the session itself comes first; the subagent's
+	// command waits for the next turn's end. Ctrl+X Y saves the rule.
+	blocked["child_session_id"], blocked["sequence"] = "child2", 57
+	f.emit(f.eph("subagent.blocked", blocked))
+	f.emit(f.ev("subagent.completed", map[string]any{"child_session_id": "child2", "status": "completed"}))
+	f.emit(f.ev("turn.started", map[string]any{"turn_id": "t4"}))
+	f.emit(f.ev("permission.blocked", map[string]any{"turn_id": "t4", "call_id": "c9", "tool": "Bash", "resource": "rm -rf build",
+		"reason": "Deletes files", "source": "classifier", "effects": []string{"shell"}, "after_turn_card": "always"}))
+	f.emit(f.ev("turn.completed", map[string]any{"turn_id": "t4"}))
+	f.mustContain("\n  rm -rf build")
+	f.emit(f.ev("turn.started", map[string]any{"turn_id": "t5"}))
+	f.emit(f.ev("turn.completed", map[string]any{"turn_id": "t5"}))
+	f.mustContain("\n  rm -rf prod")
+	f.key("ctrl+x")
+	f.key("y")
+	_ = f.screen()
+	if up := f.link.CallsTo("settings.update"); len(up) != 1 || !strings.Contains(string(mustMarshal(callParams(t, up[0])["value"])), `"Bash(rm -rf prod)"`) {
+		t.Fatalf("settings.update calls %d", len(up))
+	}
+	calls = f.link.CallsTo("permission.blocked.retry")
+	if p := callParams(t, calls[len(calls)-1]); len(calls) != 2 || p["scope"] != "always" || p["child_session_id"] != "child2" {
+		t.Fatalf("always: %d calls, %v", len(calls), p)
+	}
+}
+
 // A command wider than the screen wraps under a dim bar, its spaces kept
 // (Claude Code 2.1.351 at 80 columns, capture 03).
 func TestAfterCardLongCommandWraps(t *testing.T) {
 	f := afterCardFixture(t)
 	f.emit(f.ev("permission.blocked", map[string]any{"turn_id": "t1", "tool": "Bash",
 		"resource": "find /home/sxh-user1/ccsi/s1 -mindepth 1 -maxdepth 1 -type d -exec rm -rf -- {} +",
-		"reason": "[Destructive or Unwanted Actions]", "source": "classifier", "effects": []string{"shell"}, "after_turn_card": "always"}))
+		"reason":   "[Destructive or Unwanted Actions]", "source": "classifier", "effects": []string{"shell"}, "after_turn_card": "always"}))
 	f.emit(f.ev("turn.completed", map[string]any{"turn_id": "t1"}))
 	f.mustContain("  │ find /home/sxh-user1/ccsi/s1 -mindepth 1 -maxdepth 1 -type d -exec rm -rf --\n  │  {} +")
 }
@@ -172,6 +271,11 @@ func TestGoldenAfterCard(t *testing.T) {
 	goldens(t, "after-turn-card", afterCardFixture, func(f *fixture) {
 		f.emit(f.ev("permission.blocked", map[string]any{"turn_id": "t1", "tool": "Bash", "resource": "rm -rf prod",
 			"reason": "[Destructive or Unwanted Actions]", "source": "classifier", "effects": []string{"shell"}, "after_turn_card": "always"}))
+		f.emit(f.ev("turn.completed", map[string]any{"turn_id": "t1"}))
+	})
+	goldens(t, "after-turn-review-card", afterCardFixture, func(f *fixture) {
+		f.emit(f.ev("permission.blocked", map[string]any{"turn_id": "t1", "tool": "Write", "resource": "/vault/note.txt",
+			"reason": "[Destructive or Unwanted Actions]", "source": "classifier", "effects": []string{"write"}, "after_turn_card": "review"}))
 		f.emit(f.ev("turn.completed", map[string]any{"turn_id": "t1"}))
 	})
 	goldens(t, "after-turn-network-card", afterCardFixture, func(f *fixture) {

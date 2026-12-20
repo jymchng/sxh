@@ -36,6 +36,20 @@ import (
 // allows it for the session; the daemon writes the notice row and starts
 // the retry (permission.blocked.retry with scope).
 //
+// The card asks about the turn's last call only ("when your turn ends,
+// Claude Code shows them the last call you made, if it was blocked", the
+// model's denial text): a later call of the turn drops it. A blocked
+// call that is not a shell command gets one row and no keys (scope
+// "review", capture 19):
+//
+//   - Blocked by auto mode: <reason> · /permissions to review
+//
+// A command a subagent was blocked on (subagent.blocked with
+// after_turn_card, D349-40, captures 14-18) gets the same card in the
+// session that started it, when a turn of that session ends after the
+// subagent has finished; the answer names the subagent's session
+// (child_session_id) and this session runs the command.
+//
 // INFERRED, NOT CAPTURED: the network card (the sandbox does not start
 // on the probe machine); its words are 2.1.351's string table's.
 // afterCard is one card's subject.
@@ -48,6 +62,9 @@ type afterCard struct {
 	// scope is the card's lasting answer: "always" or "session".
 	scope  string
 	callID string
+	// child is the subagent's session whose call was blocked ("" for a
+	// call of this session).
+	child string
 	// A host the sandbox refused.
 	host string
 }
@@ -55,6 +72,10 @@ type afterCard struct {
 type afterCardState struct {
 	// pending are the candidates of the running turns, newest last.
 	pending []afterCard
+	// subPending are the commands subagents were blocked on, newest
+	// last; subDone the subagents that have finished.
+	subPending []afterCard
+	subDone    map[string]bool
 	// shown is the card on screen (nil: none).
 	shown *afterCard
 }
@@ -66,8 +87,12 @@ func afterCardOf(m *Model) *afterCardState {
 	return m.afterCard
 }
 
-// afterCardOn reports a card on screen (its keys are in the stack).
-func (m *Model) afterCardOn() bool { return m.afterCard != nil && m.afterCard.shown != nil }
+// afterCardOn reports a card with keys on screen (they are in the
+// stack); the one-row card of a call that is not a shell command has
+// none.
+func (m *Model) afterCardOn() bool {
+	return m.afterCard != nil && m.afterCard.shown != nil && m.afterCard.shown.scope != "review"
+}
 
 func init() {
 	RegisterEventHook(func(m *Model, ev state.Event) tea.Cmd {
@@ -95,13 +120,61 @@ func init() {
 				shell = shell || e == "shell"
 			}
 			cmd := strings.TrimSpace(p.Resource)
-			// "For a command in the terminal" (the changelog): shell
-			// calls the daemon said the card asks about.
-			if !shell || cmd == "" || p.Card == "" || !m.gate(string(daemonlink.GatePermissionBlockedCard)) {
+			// The calls the daemon said the card asks about: a shell
+			// command (the keys) or another tool's call (one row).
+			if p.Card == "" || !m.gate(string(daemonlink.GatePermissionBlockedCard)) {
+				return nil
+			}
+			if p.Card != "review" && (!shell || cmd == "") {
 				return nil
 			}
 			st.pending = append(st.pending, afterCard{turnID: p.TurnID, seq: ev.Sequence, command: cmd, reason: p.Reason,
 				scope: p.Card, callID: p.CallID})
+		case "subagent.blocked":
+			var p struct {
+				Child    string `json:"child_session_id"`
+				Sequence int64  `json:"sequence"`
+				Card     string `json:"after_turn_card"`
+				Resource string `json:"resource"`
+				Reason   string `json:"reason"`
+				Source   string `json:"source"`
+			}
+			cmd := ""
+			if ev.Decode(&p) == nil {
+				cmd = strings.TrimSpace(p.Resource)
+			}
+			if p.Source != "classifier" || p.Child == "" || p.Sequence == 0 || cmd == "" || (p.Card != "always" && p.Card != "session") ||
+				!m.gate(string(daemonlink.GatePermissionBlockedCard)) {
+				return nil
+			}
+			st.subPending = append(st.subPending, afterCard{seq: p.Sequence, command: cmd, reason: p.Reason, scope: p.Card, child: p.Child})
+		case "subagent.completed":
+			var p struct {
+				Child string `json:"child_session_id"`
+			}
+			if ev.Decode(&p) == nil && p.Child != "" {
+				if st.subDone == nil {
+					st.subDone = map[string]bool{}
+				}
+				st.subDone[p.Child] = true
+			}
+		case "tool.started", "tool.execution.started":
+			// The card asks about the turn's last call: a call after
+			// the blocked one drops it.
+			var p struct {
+				TurnID string `json:"turn_id"`
+				CallID string `json:"call_id"`
+			}
+			if ev.Decode(&p) != nil || p.CallID == "" {
+				return nil
+			}
+			keep := st.pending[:0]
+			for _, c := range st.pending {
+				if c.network || c.turnID != p.TurnID || c.callID == "" || c.callID == p.CallID {
+					keep = append(keep, c)
+				}
+			}
+			st.pending = keep
 		case "sandbox.network_blocked":
 			var p struct {
 				Host   string `json:"host"`
@@ -138,7 +211,28 @@ func init() {
 				keep = append(keep, c)
 			}
 			st.pending = keep
-			if last != nil && ev.Type == "turn.completed" {
+			if ev.Type != "turn.completed" {
+				return nil
+			}
+			if last == nil {
+				// No call of this session to ask about: the newest
+				// command a finished subagent was blocked on.
+				for i := len(st.subPending) - 1; i >= 0 && last == nil; i-- {
+					if c := st.subPending[i]; st.subDone[c.child] {
+						last = &c
+					}
+				}
+				if last != nil {
+					rest := st.subPending[:0]
+					for _, c := range st.subPending {
+						if c.child != last.child {
+							rest = append(rest, c)
+						}
+					}
+					st.subPending = rest
+				}
+			}
+			if last != nil {
 				st.shown = last
 			}
 		}
@@ -183,7 +277,7 @@ func (m *Model) blockedCardKeys(scope string) string {
 // afterCardRows draws the card: a blank row, the question in bold, what
 // was blocked, and the keys, dim.
 func (m *Model) afterCardRows(w int) []string {
-	if !m.afterCardOn() {
+	if m.afterCard == nil || m.afterCard.shown == nil {
 		return nil
 	}
 	c := m.afterCard.shown
@@ -201,8 +295,17 @@ func (m *Model) afterCardRows(w int) []string {
 		return out
 	}
 	head := "• Blocked by auto mode"
-	if r := strings.Trim(strings.TrimSpace(term.Sanitize(c.reason, term.Inline)), "[]"); r != "" {
+	if r := strings.TrimSpace(term.Sanitize(c.reason, term.Inline)); r != "" {
+		// Claude Code's reason is the category in brackets, shown
+		// without them.
+		if strings.HasPrefix(r, "[") && strings.HasSuffix(r, "]") && strings.Count(r, "[") == 1 && len(r) > 2 {
+			r = r[1 : len(r)-1]
+		}
 		head += ": " + r
+	}
+	if c.scope == "review" {
+		// A call that is not a shell command: one row, no keys.
+		return append(out, term.Truncate(m.th.Render(theme.Warning, head+" ")+m.th.Render(theme.Subtle, m.g.Sep+" /permissions to review"), w))
 	}
 	out = append(out, term.Truncate(m.th.Render(theme.Warning, head), w))
 	cmd := term.Sanitize(c.command, term.Inline)
@@ -254,11 +357,22 @@ func afterCardKey(m *Model, _ tea.KeyPressMsg, a keymap.Action) (tea.Cmd, bool) 
 	}
 	m.blockedAnswered(c.callID)
 	retry := func(m *Model) tea.Cmd {
-		return call(m, "permission.blocked.retry", map[string]any{
-			"session_id": m.sid(), "sequences": []int64{c.seq}, "scope": scope, "idempotency_key": newIdemKey()},
-			func(m *Model, _ json.RawMessage, err error) tea.Cmd {
+		params := map[string]any{"session_id": m.sid(), "sequences": []int64{c.seq}, "scope": scope, "idempotency_key": newIdemKey()}
+		if c.child != "" {
+			params["child_session_id"] = c.child
+		}
+		return call(m, "permission.blocked.retry", params,
+			func(m *Model, raw json.RawMessage, err error) tea.Cmd {
 				if err != nil {
 					return m.failed("permission.blocked.retry", err)
+				}
+				// The folder of the block is gone, or the shell cannot
+				// go back to it: nothing ran, and the daemon says why.
+				var res struct {
+					NotRun string `json:"not_run"`
+				}
+				if json.Unmarshal(raw, &res) == nil && res.NotRun != "" {
+					m.toast(res.NotRun, 8*time.Second)
 				}
 				return nil
 			})

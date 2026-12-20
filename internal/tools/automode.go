@@ -165,17 +165,51 @@ const (
 	CardOnce    = "once"
 	CardSession = "session"
 	CardAlways  = "always"
+	// CardReview: the card of a blocked call that is not a shell
+	// command has no answer: one row naming /permissions.
+	CardReview = "review"
 )
 
+// CardSubagentSuffix ends the grant for a command a subagent's call was
+// blocked on: the main session runs it (Claude Code 2.1.351, D349-40).
+const CardSubagentSuffix = " A subagent made this call. Run it yourself, not through a subagent."
+
 // CardGrantText is the grant the model reads after a card answer: the
-// /permissions grant with the scope's sentence after it.
-func CardGrantText(command, scope, cwd string) string {
+// /permissions grant with the scope's sentence after it. folder is where
+// the command was blocked.
+func CardGrantText(command, scope, folder string) string {
+	return CardGrantTextIn(command, scope, folder, "")
+}
+
+// CardGrantTextIn is CardGrantText when the session's shell was not in
+// folder as the card was answered (shell: where it was, "" when it was
+// in folder). INFERRED from Claude Code 2.1.351's string table (the
+// texts sit next to the captured ones; no run reached them): a one-run
+// answer moves the shell back and says so; a lasting one leaves the
+// shell and names both folders.
+func CardGrantTextIn(command, scope, folder, shell string) string {
 	g := RetryGrantText([]string{command}, true)
 	if scope == CardOnce {
-		return g + " This covers one run."
+		g += " This covers one run."
+		if shell != "" {
+			g += CardShellBack
+		}
+		return g
 	}
-	return g + " It covers the rest of this session, in this folder (" + strconv.Quote(cwd) + "), but never another person's pull request or code from one."
+	where := strconv.Quote(folder)
+	if shell != "" {
+		where += ", where it was blocked. The shell is now in " + strconv.Quote(shell)
+	}
+	return g + " It covers the rest of this session, in this folder (" + where + "), but never another person's pull request or code from one."
 }
+
+// Texts of a card answer whose folder is not the shell's (Claude Code
+// 2.1.351's string table).
+const (
+	CardShellBack    = " The shell is back where the call was blocked."
+	CardFolderGone   = "The call that auto mode blocked was not run: the folder where it was blocked is gone, or outside this session's worktree."
+	CardCannotGoBack = "The call that auto mode blocked was not run: the shell can't go back to the folder where it was blocked."
+)
 
 // CardNotice is the transcript row of a card answer that is not a
 // one-run retry (Claude Code's informational row).

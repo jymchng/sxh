@@ -257,10 +257,11 @@ func TestAutoModeTooLongAndTooLarge(t *testing.T) {
 	}
 }
 
-// S346-14: the denial the model reads is Claude Code 2.1.346's.
+// S346-14: the denial the model reads is Claude Code 2.1.346's, with
+// 2.1.351's sentence on how to ask (captures/cc-2.1.351/signedin).
 func TestAutoDenialText346(t *testing.T) {
 	got := tools.AutoDenialMessage("Bash", "[X] runs a script")
-	want := "Permission for this action was denied by the sxh auto mode classifier. Reason: [X] runs a script. If you have other tasks that don't depend on this action, continue working on those. IMPORTANT: If another way does not do what was denied, take it. But do not get the denied action itself done with a different tool, in smaller steps or with a script. You can still ask the user to approve it, and still stop work that they asked you to stop. If you believe this capability is essential to complete the user's request, first try a safer method. Get as much of the rest of the task done as you can, then STOP and explain to the user what you were trying to do and why you need this permission. Let the user decide how to proceed. To allow this type of action in the future, the user can add a permission rule for Bash to their settings."
+	want := "Permission for this action was denied by the sxh auto mode classifier. Reason: [X] runs a script. If you have other tasks that don't depend on this action, continue working on those. IMPORTANT: If another way does not do what was denied, take it. But do not get the denied action itself done with a different tool, in smaller steps or with a script. You can still ask the user to approve it, and still stop work that they asked you to stop. When you ask, say plainly that auto mode blocked the action and why, and show exactly what it would do and where. If you believe this capability is essential to complete the user's request, first try a safer method. Get as much of the rest of the task done as you can, then STOP and explain to the user what you were trying to do and why you need this permission. Let the user decide how to proceed. To allow this type of action in the future, the user can add a permission rule for Bash to their settings."
 	if got != want {
 		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
 	}

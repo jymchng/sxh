@@ -608,6 +608,11 @@ func (s *Service) recordBlockedWith(ctx context.Context, req tools.CheckRequest,
 		"mode": string(q.Mode), "risk": string(v.Risk), "title": TitleFor(q),
 		"effects": q.Effects,
 	}
+	if q.Cwd != "" {
+		// Where the call was made: the after-turn card's answer is for
+		// this folder.
+		payload["cwd"] = q.Cwd
+	}
 	for k, x := range extra {
 		payload[k] = x
 	}

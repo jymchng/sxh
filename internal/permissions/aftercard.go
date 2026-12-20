@@ -20,15 +20,26 @@ import (
 // card followed).
 
 // cardScope returns what the after-turn card will offer for a blocked
-// call ("" when no card asks): a shell command of a main session where a
-// person can be asked, not answered on a card before. A single command
+// call ("" when no card asks): a call of a main session where a person
+// can be asked, not answered on a card before. A single shell command
 // is offered "always" (a rule for the exact command); a compound one (a
 // pipe, &&, ;, or anything no rule is offered for) "session", as in
-// Claude Code 2.1.351 (D348-56).
+// Claude Code 2.1.351 (D348-56). Any other tool's call gets the card
+// with no answer ("review": one row that names /permissions; a blocked
+// Write, capture 19). A call that starts a subagent gets no card
+// (captures 09, 10), and neither does a subagent's own call: its
+// ancestors are told (subagent.blocked) and their card asks once the
+// subagent has finished (D349-40, capture 14).
 func (s *Service) cardScope(ctx context.Context, req tools.CheckRequest, q Query) string {
 	cmd := strings.TrimSpace(req.Resource)
-	if cmd == "" || req.SessionID == "" || !isShellTool(q.Effects) || q.Subagent || q.PrintMode ||
+	if req.SessionID == "" || req.Tool == SubagentTool || q.Subagent || q.PrintMode ||
 		q.DenyInsteadOfPrompting || withoutPrompt(ctx) {
+		return ""
+	}
+	if !isShellTool(q.Effects) {
+		return tools.CardReview
+	}
+	if cmd == "" {
 		return ""
 	}
 	s.mu.Lock()

@@ -22,6 +22,14 @@
       ]
     },
     {
+      "name": "aftercard-compound",
+      "match": "^e2e aftercard session",
+      "steps": [
+        {"tool_calls": [{"id": "call_aftercard_c", "name": "Bash", "args": {"command": "echo sizes | cat && sh -c 'echo aftercard-ran'"}}]},
+        {"text": ["Aftercard-stopped-marker."]}
+      ]
+    },
+    {
       "name": "aftercard-retry",
       "match": "^Permission granted for ",
       "steps": [

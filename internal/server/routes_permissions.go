@@ -300,6 +300,7 @@ func permissionRoutes(s *Server) []RouteSpec {
 				Sequences      []int64 `json:"sequences"`
 				Retry          bool    `json:"retry"`
 				Scope          string  `json:"scope"`
+				ChildSessionID string  `json:"child_session_id"`
 				IdempotencyKey string  `json:"idempotency_key"`
 			}
 			if err := DecodeParams(params, &p); err != nil {
@@ -314,7 +315,7 @@ func permissionRoutes(s *Server) []RouteSpec {
 				if len(p.Sequences) != 1 {
 					return nil, jsonrpc.InvalidParams("an after-turn card answer (scope) takes exactly one sequence")
 				}
-				res, err := app.PermissionBlockedRetryCard(ctx, p.SessionID, p.Sequences[0], p.Scope, p.IdempotencyKey)
+				res, err := app.PermissionBlockedRetryCard(ctx, p.SessionID, p.Sequences[0], p.Scope, p.ChildSessionID, p.IdempotencyKey)
 				if err != nil {
 					return nil, appErr(err)
 				}

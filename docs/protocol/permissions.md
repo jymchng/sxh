@@ -24,6 +24,7 @@ shows what the daemon asks, and sends the decision of an authorised human.
 | `auto_mode` | The `auto` permission mode exists ([Auto mode](#auto-mode)): `session.create` takes `interactive`, `permission.rules.list` returns `auto_mode`, tool results carry `auto_mode`, `permission.blocked` has the source `classifier`, and a plan may be approved with `next_mode: "auto"`. |
 | `auto_default_nudge` | An interactive session whose permission mode comes from the user's settings (`permissions.defaultMode` `default`, `acceptEdits` or `plan`, or a top-level `"defaultMode": "default"`) while auto mode is available carries `metadata.auto_default_nudge` (that mode). A client asks once, as Claude Code 2.1.341, "Make auto mode your default permission mode?": Yes writes `permissions.defaultMode: "auto"` to the user settings (`settings.update`) and switches the session to `auto`; the client records `hasSeenAutoDefaultNudge` in `~/.sxh.json` either way. A project's default mode does not ask. |
 | `auto_mode_unchecked` | `permission.blocked` carries `auto_mode_unchecked` for a call auto mode refused without a safety check, so it was not judged unsafe (Claude Code's `permission_denials[].auto_mode_unchecked`): `"no_check_in_session"` when the check does not run for the session (no classifier, or deny rules and `autoMode` lists too large to send), `"no_verdict"` when it gave no verdict on this call, as in an outage. A call refused because the conversation is too long for the check has no such field. |
+| `permission_blocked_card` | `permission.blocked` and `subagent.blocked` carry `after_turn_card`, and `permission.blocked.retry` takes `scope` and `child_session_id`: the answers of the after-turn card about a call auto mode blocked ([The after-turn card](#the-after-turn-card-scope)). |
 | `permission_blocked_retry` | `permission.blocked.retry` exists: the user approves calls the auto mode classifier blocked, for a retry, without adding a rule ([`permission.blocked.retry`](#permissionblockedretry)). |
 | `auto_mode_rules` | `permission.rules.list` returns `auto_mode.sections` (the classifier's rule lists with their sources), rules carry `auto_off`, and `permission.auto_mode.critique`, `permission.auto_mode.rules` and `permission.auto_mode.reset` exist. |
 | `permission_outside_reads_choice` | Auto mode's one-time choice about reads outside the working directories: approvals carry `deny_options`, `permission.approve` takes `scope: "outside_reads"`, `permission.deny` takes `block_outside_reads`; approvals the daemon answers by itself carry `auto_block` ([Prompts that answer themselves](#prompts-that-answer-themselves)). |
@@ -628,9 +629,9 @@ in M:SS, to avoid holding up an unattended session`.
 | `permission.cancelled` | yes | `reason`: the requesting execution went away (turn cancelled, daemon restart) |
 | `permission.grant_added` | yes | `{grant_id, scope, session_id, workspace_path, tool_pattern, resource_pattern, effect, created_by, source_approval_id, created_at}` |
 | `permission.grant_removed` | yes | the same plus `removed_by` |
-| `permission.blocked` | yes | a call denied without asking (deny rule, `plan`, `dontAsk`, the auto mode classifier): `{session_id, turn_id, call_id, tool, resource, summary, title, reason, source, rule_id, mode, risk, effects}`. A classifier block has `source: "classifier"`, the classifier's reason in `reason`, and `classifier: {category, stage, model}`; a call blocked because the classifier gave no usable answer has `classifier: {unavailable: true, …}`. A call refused without a safety check also has `auto_mode_unchecked`: `"no_check_in_session"` or `"no_verdict"` (feature `auto_mode_unchecked`). |
+| `permission.blocked` | yes | a call denied without asking (deny rule, `plan`, `dontAsk`, the auto mode classifier): `{session_id, turn_id, call_id, tool, resource, summary, title, reason, source, rule_id, mode, risk, effects}`. A classifier block has `source: "classifier"`, the classifier's reason in `reason`, and `classifier: {category, stage, model}`; a call blocked because the classifier gave no usable answer has `classifier: {unavailable: true, …}`. A block the after-turn card asks about has `after_turn_card` (`"always"`, `"session"`, `"review"`; feature `permission_blocked_card`). A call refused without a safety check also has `auto_mode_unchecked`: `"no_check_in_session"` or `"no_verdict"` (feature `auto_mode_unchecked`). |
 | `permission.blocked.approved` | yes | `{session_id, sequences, calls, retry}`: blocked calls the user approved for a retry (`permission.blocked.retry`); they leave `permission.blocked.list`. |
-| `subagent.blocked` | no | on every ancestor of a subagent session: the child's `permission.blocked` payload of a classifier block plus `child_session_id` ([agents.md](agents.md)). |
+| `subagent.blocked` | no | on every ancestor of a subagent session: the child's `permission.blocked` payload of a classifier block plus `child_session_id`, `sequence` (the block in the child's log) and, for a shell command, `after_turn_card` ([agents.md](agents.md)). |
 
 While an approval waits, the owning turn is `WAITING_FOR_APPROVAL`
 (`turn.status_changed {reason: "approval"}`), and an ephemeral
@@ -745,6 +746,72 @@ Result `{calls: [string], at_next_prompt: bool, turn_id?, item_id?}`, and
 the durable event `permission.blocked.approved`. Errors: `-32602` without
 `sequences`, or for a call that was not blocked by auto mode; `-32001`
 unknown session or sequence; `-32002` a closed session.
+
+#### The after-turn card (`scope`)
+
+Feature `permission_blocked_card` (Claude Code 2.1.351, captured signed
+in: docs/cc-parity/captures/cc-2.1.351/signedin). When a turn of a main
+session ends on a call auto mode blocked, a terminal client shows a card
+above the prompt. The daemon decides at the block whether the card asks:
+
+- `permission.blocked` carries `after_turn_card`: `"always"` for a
+  single shell command (the card offers a rule for the exact command),
+  `"session"` for a compound one (a pipe, `&&`, `;`, or a construct no
+  rule is offered for), `"review"` for a call that is not a shell command
+  (one row naming `/permissions`, no answer). It is absent for a call
+  that starts a subagent, a subagent's own call, a session nobody can be
+  asked in (`-p`, `dontAsk`), and a command already answered on a card in
+  the session. The model's denial then is the card's text (it is told to
+  end its turn on that call, and not to ask the user itself); without the
+  field it is the usual denial.
+- `subagent.blocked` (on the ancestors of a subagent) carries `sequence`
+  (the block in the subagent's log) and, for a shell command,
+  `after_turn_card` (`"always"` or `"session"`): the ancestor's card asks
+  when one of its turns ends after the subagent has finished.
+- The client shows the card for the turn's last call only.
+
+The answer is `permission.blocked.retry` with `scope` and exactly one
+sequence: `{session_id, sequences: [int], scope: "once" | "session" |
+"always", child_session_id?, idempotency_key?}`. `child_session_id` names
+the subagent whose log holds the sequence (it must be a descendant of
+`session_id`). The daemon:
+
+- appends the notice row (a `local_command` item of command
+  `permissions`, `display: "displayOnly"`, `retry: {calls, scope,
+  notice?}`): `∷ Told sxh it may retry <command>. Auto mode checks it
+  again; this adds no rule.` for `once`; `retry.notice` `Allowed for this
+  session.` for `session` and `Saved a rule for this project.` for
+  `always` (the client saves `Bash(<command>)` with `settings.update`
+  before it answers `always`);
+- starts a turn (source `system`, trigger `permission_retry`) whose input
+  is the grant: the `/permissions` grant followed by ` This covers one
+  run.` (`once`) or ` It covers the rest of this session, in this folder
+  ("<cwd>"), but never another person's pull request or code from one.`
+  (`session`, `always`), and for a subagent's command ` A subagent made
+  this call. Run it yourself, not through a subagent.`; while a turn
+  runs the grant waits for the next prompt (`at_next_prompt`);
+- takes the block off `permission.blocked.list`
+  (`permission.blocked.approved`), and gives a later block of the same
+  command in the session no card.
+
+The answer is for the folder of the block (`permission.blocked` carries
+`cwd`, the folder the session's shell was in). When the answering
+session's shell is elsewhere (a subagent's folder), `once` moves the
+shell back and the grant adds ` The shell is back where the call was
+blocked.`; `session` and `always` leave the shell and the grant reads `…
+in this folder ("<folder>", where it was blocked. The shell is now in
+"<shell folder>"), but never …`. When that folder is gone or outside the
+session's roots, or the shell cannot go back, nothing is recorded and
+the result is `{calls, not_run}` with Claude Code's sentence (`The call
+that auto mode blocked was not run: …`), which the client shows. These
+folder cases follow Claude Code 2.1.351's texts; their joining is
+inferred (no capture reached them).
+
+No `/permissions` record is written. The classifier reviews the retry
+like any call (the user's grant is in the transcript; a saved rule lets
+the exact command through). Errors: `-32602` for another `scope`, more
+than one sequence, a call that is not a shell command auto mode blocked,
+or a `child_session_id` that is not a subagent of the session.
 
 ### `permission.rules.remove`
 
