@@ -320,12 +320,9 @@ func init() {
 				// (Claude Code 2.1.351, captures/cc-2.1.351/
 				// hooks-session-start).
 				rec := m.record("clear", strings.TrimSpace(r.opts.clearArgs), "", recUser, nil)
-				if start := m.sessionStartHooks(); start != nil {
-					rec = tea.Sequence(start, rec)
-				}
-				cmd = tea.Batch(cmd, rec)
+				cmd = tea.Batch(cmd, m.sessionStartHooks(rec))
 			} else {
-				cmd = tea.Batch(cmd, m.sessionStartHooks())
+				cmd = tea.Batch(cmd, m.sessionStartHooks(nil))
 			}
 			if r.prompt != "" {
 				cmd = tea.Batch(cmd, m.sendPrompt(r.prompt, false))

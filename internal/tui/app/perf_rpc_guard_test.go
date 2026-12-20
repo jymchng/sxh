@@ -60,6 +60,11 @@ var (
 		"events.subscribe": 1,
 		"config.rows":      1,
 		"mods.list":        1,
+		// 2026-12-20 (D347-29): the SessionStart hooks run when the
+		// session opens, as Claude Code 2.1.351 runs them, not with the
+		// first prompt. One call after the first frame; it is no step
+		// of the open, which would hold the first frame for the hooks.
+		"hooks.session_start": 1,
 	}
 	// 14 calls when the guard landed: one conversation.get per item
 	// (enrich, W7), session.context per turn change (W2). 12 after
