@@ -413,51 +413,82 @@ func TestGlobalsJS(t *testing.T) {
 
 // Language features sxh's mods and scripts hit; goja's results are
 // logged for the study's table, ekuma must pass all.
-var featureProbes = []struct{ name, src string }{
-	{"async generators", `(async () => { async function* g() { yield 1; yield 2 } let s = 0; for await (const x of g()) s += x; return s })()`},
-	{"optional chaining / nullish", `({a:{b:null}}).a?.b ?? 7`},
-	{"class private fields and static blocks", `class A { #x = 1; static y; static { A.y = 2 } get x() { return this.#x } } new A().x + A.y`},
-	{"regexp lookbehind and named groups", `"$42".match(/(?<=\$)(?<n>\d+)/).groups.n`},
-	{"regexp v flag", `/[\p{L}--[a-z]]/v.test("A")`},
-	{"regexp d flag (indices)", `/b/d.exec("abc").indices[0][0]`},
-	{"BigInt", `(2n ** 64n).toString()`},
-	{"Proxy and Reflect", `new Proxy({}, { get: (t, k) => k }).hello + Reflect.ownKeys({a:1}).length`},
-	{"Array findLast / at / toSorted", `[3,1,2].toSorted().at(-1) + [1,2,3].findLast(x => x < 3)`},
-	{"Object.groupBy", `Object.keys(Object.groupBy([1,2,3], x => x % 2 ? "odd" : "even")).join()`},
-	{"Promise.withResolvers", `typeof Promise.withResolvers`},
-	{"Error cause", `new Error("a", { cause: 1 }).cause`},
-	{"WeakRef / FinalizationRegistry", `typeof WeakRef + typeof FinalizationRegistry`},
-	{"structuredClone-free Array.fromAsync", `typeof Array.fromAsync`},
-	{"Set methods", `new Set([1,2]).union(new Set([3])).size`},
-	{"Iterator helpers", `[1,2,3].values().map(x => x * 2).toArray().join()`},
-	{"String.isWellFormed", `"a".isWellFormed()`},
-	{"logical assignment", `let q = null; q ??= 5; q`},
-	{"Intl (without the intl import)", `typeof Intl`},
-	{"Temporal", `typeof Temporal`},
-	{"using (explicit resource management)", `(() => { let n = 0; { using r = { [Symbol.dispose]() { n++ } } } return n })()`},
+var featureProbes = []struct{ name, src, want string }{
+	{"async generators / for await", `(async () => { async function* g() { yield 1; yield 2 } let s = 0; for await (const x of g()) s += x; return s })()`, "3"},
+	{"optional chaining / nullish", `({a:{b:null}}).a?.b ?? 7`, "7"},
+	{"class private fields and static blocks", `class A { #x = 1; static y; static { A.y = 2 } get x() { return this.#x } } new A().x + A.y`, "3"},
+	{"regexp lookbehind and named groups", `"$42".match(/(?<=\$)(?<n>\d+)/).groups.n`, "42"},
+	{"regexp v flag", `/[\p{L}--[a-z]]/v.test("A")`, "true"},
+	{"regexp d flag (indices)", `/b/d.exec("abc").indices[0][0]`, "1"},
+	{"regexp modifiers (?i:)", `/a(?i:b)c/.test("aBc")`, "true"},
+	{"BigInt", `(2n ** 64n).toString()`, "18446744073709551616"},
+	{"Proxy and Reflect", `new Proxy({}, { get: (t, k) => k }).hello + Reflect.ownKeys({a:1}).length`, "hello1"},
+	{"Array findLast / at / toSorted", `[3,1,2].toSorted().at(-1) + [1,2,3].findLast(x => x < 3)`, "5"},
+	{"Object.groupBy", `Object.keys(Object.groupBy([1,2,3], x => x % 2 ? "odd" : "even")).join()`, "odd,even"},
+	{"Promise.withResolvers", `Promise.withResolvers().promise instanceof Promise`, "true"},
+	{"Error cause", `new Error("a", { cause: 1 }).cause`, "1"},
+	{"WeakRef / FinalizationRegistry", `new WeakRef({}) instanceof WeakRef && typeof new FinalizationRegistry(() => {}).register`, "function"},
+	{"Array.fromAsync", `(async () => (await Array.fromAsync([Promise.resolve(1), 2])).join())()`, "1,2"},
+	{"Set methods", `new Set([1,2]).union(new Set([3])).size`, "3"},
+	{"Iterator helpers", `[1,2,3].values().map(x => x * 2).toArray().join()`, "2,4,6"},
+	{"String.isWellFormed", `"a\uD800".isWellFormed()`, "false"},
+	{"logical assignment", `let q = null; q ??= 5; q`, "5"},
+	{"JSON.rawJSON", `JSON.stringify({ n: JSON.rawJSON("1e1000") })`, `{"n":1e1000}`},
+	{"Error.captureStackTrace (V8 only)", `typeof Error.captureStackTrace`, "function"},
+	{"Intl.NumberFormat (without the intl import)", `new Intl.NumberFormat("en").format(1234.5)`, "1,234.5"},
+	{"Temporal", `Temporal.PlainDate.from("2026-12-20").add({ days: 1 }).toString()`, "2026-12-21"},
+	{"using (explicit resource management)", `(() => { let n = 0; { using r = { [Symbol.dispose]() { n++ } } } return n })()`, "1"},
+	{"decorators", `function d(v, c) { c.addInitializer(function () { this.t = 1 }) } class C { @d m() {} } new C().t`, "1"},
+	{"Math.sumPrecise", `Math.sumPrecise([0.1, 0.2])`, "0.30000000000000004"},
+	{"Uint8Array.fromBase64", `Uint8Array.fromBase64("aGk=").length`, "2"},
+	{"Atomics / SharedArrayBuffer", `Atomics.add(new Int32Array(new SharedArrayBuffer(4)), 0, 1)`, "0"},
+}
+
+// probeResult runs one probe on ekuma.
+func probeEkuma(src string) string {
+	e := New(context.Background())
+	v, err := e.Run("probe.js", src, time.Second)
+	if err != nil {
+		return "throws " + strings.SplitN(e.Describe(context.Background(), err), "\n", 2)[0]
+	}
+	if v.IsPromise() {
+		st, r, err := e.Await(v, time.Second)
+		if err != nil || st != ekuma.PromiseFulfilled {
+			return fmt.Sprintf("promise %v %v", st, err)
+		}
+		v = r
+	}
+	var s string
+	_ = e.Guard(time.Second, func(ctx context.Context) (err error) { s, err = e.ToString(ctx, v); return })
+	return s
+}
+
+func probeGoja(src string) string {
+	vm := goja.New()
+	v, err := vm.RunString(src)
+	if err != nil {
+		return "throws " + strings.SplitN(err.Error(), "\n", 2)[0]
+	}
+	if pr, ok := v.Export().(*goja.Promise); ok {
+		if pr.State() != goja.PromiseStateFulfilled {
+			return fmt.Sprintf("promise %v", pr.Result())
+		}
+		v = pr.Result()
+	}
+	return v.String()
 }
 
 func TestFeatureProbes(t *testing.T) {
 	for _, p := range featureProbes {
-		e := New(context.Background())
-		v, err := e.Run("probe.js", p.src, time.Second)
-		ek := "ok"
-		if err != nil {
-			ek = "FAIL " + e.Describe(context.Background(), err)
-		} else if v.IsPromise() {
-			if st, _, err := e.Await(v, time.Second); err != nil || st != ekuma.PromiseFulfilled {
-				ek = fmt.Sprintf("FAIL %v %v", st, err)
+		ek, gj := probeEkuma(p.src), probeGoja(p.src)
+		mark := func(s string) string {
+			if s == p.want {
+				return "yes"
 			}
+			return "no (" + s + ")"
 		}
-		gj := "ok"
-		vm := goja.New()
-		if gv, err := vm.RunString(p.src); err != nil {
-			gj = "FAIL " + strings.SplitN(err.Error(), "\n", 2)[0]
-		} else if pr, ok := gv.Export().(*goja.Promise); ok && pr.State() != goja.PromiseStateFulfilled {
-			gj = "FAIL promise " + fmt.Sprint(pr.Result())
-		}
-		t.Logf("%-40s ekuma: %-6s goja: %s", p.name, ek, gj)
-		if ek != "ok" && p.name != "Intl (without the intl import)" {
+		t.Logf("| %s | %s | %s |", p.name, mark(ek), mark(gj))
+		if ek != p.want && !strings.HasPrefix(p.name, "Intl") && !strings.Contains(p.name, "V8 only") {
 			t.Errorf("ekuma fails %s: %s", p.name, ek)
 		}
 	}
