@@ -43,11 +43,16 @@ const ReadOnlyAllowReason = "read-only command"
 const SandboxAllowReason = "runs inside the sandbox (sandbox.auto_allow)"
 
 // DataAllowedBy is the result data key that says why the policy let a
-// call run when no rule named it: "read_only" for a read-only command
-// (Claude Code's permission_decision reason_type subcommandResults),
-// "sandbox" for a sandboxed command under sandbox.auto_allow (reason_type
-// other).
+// call run: "read_only" for a read-only command (Claude Code's
+// permission_decision reason_type subcommandResults), "sandbox" for a
+// sandboxed command under sandbox.auto_allow (reason_type other), "rule"
+// for a call an allow rule names (reason_type rule; feature
+// tool_allowed_by_rule).
 const DataAllowedBy = "allowed_by"
+
+// RuleAllowPrefix starts a gate's reason for a call an allow rule let
+// run ("allowed by <rule>").
+const RuleAllowPrefix = "allowed by "
 
 // CheckRequest identifies the execution a gate decision covers.
 type CheckRequest struct {
@@ -294,7 +299,7 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 	}
 
 	autoAllowed := false // the auto mode classifier allowed the call
-	readOnlyAllowed, sandboxAllowed := false, false
+	readOnlyAllowed, sandboxAllowed, ruleAllowed := false, false, false
 	byPerson := false  // a person answered the call's prompt
 	approvalNote := "" // the note they gave with their "Yes"
 	effects := def.Effects
@@ -346,6 +351,7 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 		autoAllowed = reason == AutoAllowReason
 		readOnlyAllowed = reason == ReadOnlyAllowReason
 		sandboxAllowed = reason == SandboxAllowReason
+		ruleAllowed = strings.HasPrefix(reason, RuleAllowPrefix) && reason != "allowed by PreToolUse hook"
 		byPerson = strings.HasPrefix(reason, "decided by ")
 		if who, note, ok := strings.Cut(strings.TrimPrefix(reason, "decided by "), ": "); byPerson && ok && !strings.HasPrefix(who, "tool:") {
 			approvalNote = strings.TrimSpace(note)
@@ -468,6 +474,9 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 	}
 	if sandboxAllowed {
 		res.Data[DataAllowedBy] = "sandbox"
+	}
+	if ruleAllowed {
+		res.Data[DataAllowedBy] = "rule"
 	}
 	// is_error and exit_code (tools that report one, such as the shell)
 	// ride on the durable completion events.

@@ -68,7 +68,19 @@ func TestExecutorAllowedByReadOnly(t *testing.T) {
 	exec.SetGate(&stubGate{approve: true})
 	res, _ = exec.Execute(context.Background(), "ses", "trn", "agent", "stub", json.RawMessage(`{}`))
 	if _, ok := res.Data[DataAllowedBy]; ok {
+		t.Fatalf("no reason to name: %+v", res.Data)
+	}
+	// An allow rule's allow says "rule" (feature tool_allowed_by_rule:
+	// Claude Code's reason_type rule); a hook's allow is no rule.
+	exec.SetGate(&stubGate{approve: true, reason: RuleAllowPrefix + "rule Read(//etc/**) (cli)"})
+	res, _ = exec.Execute(context.Background(), "ses", "trn", "agent", "stub", json.RawMessage(`{}`))
+	if res.Data[DataAllowedBy] != "rule" {
 		t.Fatalf("rule: %+v", res.Data)
+	}
+	exec.SetGate(&stubGate{approve: true, reason: "allowed by PreToolUse hook"})
+	res, _ = exec.Execute(context.Background(), "ses", "trn", "agent", "stub", json.RawMessage(`{}`))
+	if _, ok := res.Data[DataAllowedBy]; ok {
+		t.Fatalf("hook: %+v", res.Data)
 	}
 }
 

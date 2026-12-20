@@ -14,6 +14,7 @@ Capability strings (`runtime.capabilities.features`):
 | `edit_hunks` | ephemeral `tool.preview`; `edit` in `Edit` results (§2, "Edit hunks") |
 | `usage_estimates` | ephemeral `usage.estimated` while a response streams |
 | `tool_allowed_by` | a tool result's `allowed_by`: why the policy let the call run without a rule |
+| `tool_allowed_by_rule` | `allowed_by: "rule"` on the result of a call an allow rule let run |
 | `message_started` | ephemeral `message.started` when a response starts streaming |
 | `item_start_usage` | an assistant item's `start_usage`: the usage its response's first event reported |
 | `provider_retry_events` | ephemeral `provider.retrying` before each retry of a model call |
@@ -392,7 +393,11 @@ With the feature `tool_allowed_by`, the result of a call the policy let
 run without a rule says why: `allowed_by: "read_only"` for a read-only
 shell command (outside auto mode). `sxh -p --output-format stream-json`
 writes such a call's `permission_decision.reason_type` as Claude Code's
-`subcommandResults`.
+`subcommandResults`. With the feature `tool_allowed_by_rule`, a call an
+allow rule let run has `allowed_by: "rule"`; print mode writes
+`reason_type: "rule"` for a read-only tool's call so allowed (a Read
+outside the working directory that `--allowedTools Read` names), where a
+read the mode lets run has `"mode"`.
 
 A `usage.recorded` event with `purpose: "auto_mode"` (and `iteration: 0`)
 is a request of the auto mode classifier, not of the turn's model: its
