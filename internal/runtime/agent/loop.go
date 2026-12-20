@@ -2014,7 +2014,7 @@ func systemPrompt(spec promptSpec, sections []SystemPart) (string, []SystemPart,
 			system += text
 			parts = addPart(parts, s.Kind, text)
 		}
-		return system, parts, providers.IdentityBlocks(system)
+		return system, parts, providers.SubagentBlocks(spec.identity, strings.TrimPrefix(system, spec.identity+"\n"))
 	}
 	var memory []SystemPart
 	var rest []SystemPart

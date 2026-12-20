@@ -231,11 +231,21 @@
  {
   "id": "b-attribution",
   "class": "b",
-  "field": "^body\\.(messages\\[\\d+\\]\\.content|tools\\[Bash\\]\\.description)$",
-  "cc": "(Attribution for git commits|attribution lines given in the conversation's system-reminder)",
-  "title": "No attribution reminder and no Bash attribution line (owner decision)",
-  "note": "Claude Code sends the prompt as [<system-reminder>Attribution for git commits … Co-Authored-By: Claude …</system-reminder>, prompt] and its Bash description ends with \"- End git commit messages and PR bodies with the attribution lines given in the conversation's system-reminder, when one is present.\" sxh adds no attribution (ANSWERS.md 2026-12-08, \"Attribution: none\"; docs/config.md), so the prompt is a plain string and the Bash line is left out.",
-  "location": "internal/ccprompt, internal/tools/builtin/shell.go"
+  "field": "^body\\.messages\\[\\d+\\]\\.content$",
+  "cc": "Attribution for git commits",
+  "title": "No attribution reminder (owner decision)",
+  "note": "Claude Code sends the prompt as [<system-reminder>Attribution for git commits … Co-Authored-By: Claude …</system-reminder>, prompt]. sxh adds no attribution (ANSWERS.md 2026-12-08, \"Attribution: none\"; docs/config.md), so the prompt is a plain string. The Bash description's attribution lines are b-attribution-bash.",
+  "location": "internal/ccprompt"
+ },
+ {
+  "id": "b-attribution-bash",
+  "class": "b",
+  "field": "^body\\.tools\\[Bash\\]\\.description$",
+  "cc_only": "^(- End git commit messages and PR bodies with the attribution lines given in the conversation's system-reminder, when one is present\\.|   - Create the commit with a message, ending with the attribution lines given in the conversation's system-reminder, when one is present\\.|   - Create PR using gh pr create with the format below\\. Use a HEREDOC to pass the body to ensure correct formatting\\. End the body with the attribution lines given in the conversation's system-reminder, when one is present\\.)$",
+  "sxh_only": "^(   - Create the commit with a message\\.|   - Create PR using gh pr create with the format below\\. Use a HEREDOC to pass the body to ensure correct formatting\\.)$",
+  "title": "No Bash attribution lines (owner decision)",
+  "note": "Claude Code's Bash description ends with \"- End git commit messages and PR bodies with the attribution lines given in the conversation's system-reminder, when one is present.\"; its older text (the Claude models without mid-conversation system messages) says so in the commit and the PR step. sxh adds no attribution (docs/differences-from-cc.md \"Prompt adaptations\"), so the line is left out and the two steps end before the attribution sentence. The entry takes the description only when these lines are all that differs (cc_only/sxh_only).",
+  "location": "internal/tools/builtin/shell.go, internal/tools/ccdefs/legacy.json"
  },
  {
   "id": "b-attribution-legacy",
@@ -318,10 +328,11 @@
   "id": "b-product-adaptation",
   "class": "b",
   "field": "^body\\.system\\[\\d+\\]\\.text$",
-  "sxh": "(<product> is available as a CLI in the terminal\\.|You are (an agent for )?<product>, a CLI for Claude\\.)",
   "title": "Product line and subagent identity adapted to sxh (owner decisions)",
-  "note": "\" - Claude Code is available as a CLI in the terminal, desktop app (Mac/Windows), web app (claude.ai/code), and IDE extensions (VS Code, JetBrains).\" is \" - sxh is available as a CLI in the terminal.\" (internal/ccprompt/golden_test.go adaptations; differences-from-cc.md §6). The subagent identity \"…, Anthropic's official CLI for Claude.\" is \"…, a CLI for Claude.\" (interactively \"You are sxh, a CLI for Claude.\") (ANSWERS.md: keep \"You are sxh, a CLI for Claude.\").",
-  "location": "internal/ccprompt"
+  "note": "\" - Claude Code is available as a CLI in the terminal, desktop app (Mac/Windows), web app (claude.ai/code), and IDE extensions (VS Code, JetBrains).\" is \" - sxh is available as a CLI in the terminal.\" (internal/ccprompt/golden_test.go adaptations; differences-from-cc.md §6). The subagent identity \"…, Anthropic's official CLI for Claude.\" is \"…, a CLI for Claude.\" (interactively \"You are sxh, a CLI for Claude.\") (ANSWERS.md: keep \"You are sxh, a CLI for Claude.\"). The older prompt's feedback address is https://github.com/jymchng/sxh/issues (differences-from-cc.md \"Prompt adaptations\"). The entry takes a system text only when these lines are all that differs (cc_only/sxh_only), so any other change in the same text stays unclassified.",
+  "location": "internal/ccprompt",
+  "cc_only": "^( - <product> is available as a CLI in the terminal, desktop app \\(Mac/Windows\\), web app \\(claude\\.ai/code\\), and IDE extensions \\(VS Code, JetBrains\\)\\.|You are <product>, Anthropic's official CLI for Claude\\.|You are an agent for <product>, Anthropic's official CLI for Claude\\. Given the user's message, you should use the tools available to complete the task\\. Complete the task fully—don't gold-plate, but don't leave it half-done\\. When you complete the task, respond with a concise report covering what was done and any key findings — the caller will relay this to the user, so it only needs the essentials\\.|  - To give feedback, users should report the issue at https://github\\.com/anthropics/claude-code/issues)$",
+  "sxh_only": "^( - <product> is available as a CLI in the terminal\\.|You are <product>, a CLI for Claude\\.|You are an agent for <product>, a CLI for Claude\\. Given the user's message, you should use the tools available to complete the task\\. Complete the task fully—don't gold-plate, but don't leave it half-done\\. When you complete the task, respond with a concise report covering what was done and any key findings — the caller will relay this to the user, so it only needs the essentials\\.|  - To give feedback, users should report the issue at https://github\\.com/jymchng/<product>/issues)$"
  },
  {
   "id": "b-w20-worktree-sendmessage",

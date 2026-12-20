@@ -4,6 +4,8 @@ import (
 	"context"
 	"strings"
 	"testing"
+
+	"github.com/sxh-io/sxh/internal/providers"
 )
 
 // OWN-022: a NoticeGate leaves notices out before they are built and
@@ -97,5 +99,23 @@ func TestBareSystemPrompt(t *testing.T) {
 	}
 	if system, _, _ = systemPrompt(promptSpec{identity: "ID", bare: true, place: place, subagent: true, user: "AGENT"}, nil); strings.Contains(system, "CWD:") {
 		t.Fatalf("subagent prompt: %q", system)
+	}
+}
+
+// A subagent's system blocks: the identity line and its prompt, the
+// second without a newline at its start (Claude Code 2.1.351).
+func TestSubagentSystemBlocks(t *testing.T) {
+	system, _, blocks := systemPrompt(promptSpec{identity: "ID", subagent: true, user: "AGENT"}, []SystemPart{{Kind: "env", Text: "ENV\n"}})
+	if providers.JoinSystem(blocks) != system {
+		t.Fatalf("blocks add up to %q, system %q", providers.JoinSystem(blocks), system)
+	}
+	var sent []string
+	for _, b := range blocks {
+		if b.Kind != providers.SystemGap {
+			sent = append(sent, b.Text)
+		}
+	}
+	if len(sent) != 2 || sent[0] != "ID" || !strings.HasPrefix(sent[1], "AGENT") || !strings.HasSuffix(sent[1], "\n\nENV") {
+		t.Fatalf("sent blocks %q", sent)
 	}
 }
