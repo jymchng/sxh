@@ -11,7 +11,7 @@ import (
 	"github.com/sxh-io/sxh/internal/testutil/daemontest"
 )
 
-// CMD-93 (Claude Code 2.1.353, live:
+// CMD-130 (Claude Code 2.1.353, live:
 // docs/cc-parity/captures/cc-2.1.353/btw/cc-btw-request.json): the side
 // question's user message is the instruction block, ending in a blank
 // line, then the question as typed; the request is marked as a fork of
@@ -52,7 +52,7 @@ func TestL3SideQueryRequestAsClaudeCode353(t *testing.T) {
 	}
 }
 
-// CMD-93: a reply that is a tool call is not run; the answer is Claude
+// CMD-130: a reply that is a tool call is not run; the answer is Claude
 // Code 2.1.352's text (2.1.351: "(The model tried to call …"), marked
 // synthetic.
 func TestL3SideQueryToolCallAnswer(t *testing.T) {
@@ -80,7 +80,7 @@ func TestL3SideQueryToolCallAnswer(t *testing.T) {
 	}
 }
 
-// CMD-93: a failed request answers "(API error: <status> <message>)",
+// CMD-130: a failed request answers "(API error: <status> <message>)",
 // Claude Code's "API Error: …" in brackets, marked synthetic.
 func TestL3SideQueryErrorAnswer(t *testing.T) {
 	e := setup(t, daemontest.Options{})

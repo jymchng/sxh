@@ -101,7 +101,7 @@ func TestBtwPaneIdleAndMidTurn(t *testing.T) {
 	term.WaitFlat(streamCompleteMark)
 }
 
-// CMD-93 (Claude Code 2.1.353, live:
+// CMD-130 (Claude Code 2.1.353, live:
 // docs/cc-parity/captures/cc-2.1.353/btw): the answer is drawn as the
 // transcript draws Markdown (bold without its stars, a table as a box);
 // a reply that is a tool call answers Claude Code's text, which can be
@@ -114,8 +114,10 @@ func TestBtwMarkdownToolCallAndFork(t *testing.T) {
 	f := newFixture(t, harness.DaemonOptions{Provider: harness.FakeScript(btwScript)})
 	term := f.start(normal)
 
-	submit(term, "hi there")
-	term.WaitFlat("(fake) hi there")
+	// A local command's record is conversation enough to fork from, as
+	// in Claude Code.
+	submit(term, "/btw")
+	term.WaitFlat("Usage: /btw <your question>")
 
 	submit(term, "/btw e2e btw markdown")
 	s := term.WaitFor(func(s harness.Screen) bool {

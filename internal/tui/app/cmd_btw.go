@@ -24,7 +24,8 @@ import (
 // /btw <question> (CMD-26, docs/cc-parity/research/btw.md):
 // session.side_query answers from the session's context without storing
 // anything; the answer streams as ephemeral side_query.delta events for
-// our query_id. Esc cancels a running query (session.side_query.cancel).
+// our query_id, and the pane shows `Answering…` until it is whole, as
+// Claude Code 2.1.353 does (CMD-130). Esc cancels a running query (session.side_query.cancel).
 // The daemon keeps no side-question history, so the TUI keeps this run's
 // answered exchanges per session (tab browses, as [ ] and ⇧←/→; x clears);
 // /btw alone reopens the last one.
@@ -340,7 +341,7 @@ func (m *Model) btwFork(q, a string, midTurn bool) tea.Cmd {
 		}
 		return m.record("btw", q, text, o, toastFallback(text, 6*time.Second))
 	}
-	if !m.hasConversation() {
+	if !m.hasConversation() && !m.hasCommandRecord() {
 		closePanel(m)
 		return sys(m, "Nothing to fork yet. Send a message first.", recSystem)
 	}
@@ -381,4 +382,17 @@ func (m *Model) btwFork(q, a string, midTurn bool) tea.Cmd {
 		}
 		return sys(m, m.g.Fork+" forked "+r.Name+" ("+id4+")", recSystem)
 	})
+}
+
+// hasCommandRecord reports a local command's record in the conversation:
+// Claude Code 2.1.353 forks a side question from a session that holds
+// nothing else (live: `/btw` → `Usage: …`, then `/btw <question>`, `f` →
+// `⑂ forked what-is-the (1a3f)`; captures cc-2.1.353/btw/NOTES.md).
+func (m *Model) hasCommandRecord() bool {
+	for _, it := range m.s.Items() {
+		if it.Type == ItemLocalCommand {
+			return true
+		}
+	}
+	return false
 }

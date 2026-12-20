@@ -264,7 +264,7 @@ func TestBtwPaneMidTurnSpinnerAndWaitingRequest(t *testing.T) {
 	}
 }
 
-// CMD-93 (Claude Code 2.1.351 to 2.1.353, live: captures
+// CMD-130 (Claude Code 2.1.351 to 2.1.353, live: captures
 // cc-2.1.353/btw/cc-120-fork-midturn-*): a side question asked while a
 // turn ran reports its fork on the notifications row and records
 // nothing, also when the turn has ended by then.
@@ -296,7 +296,7 @@ func TestBtwForkAskedMidTurnIsANotice(t *testing.T) {
 	}
 }
 
-// CMD-93 (2.1.353, live: cc-120-error.ansi, cc-120-tool-call.ansi,
+// CMD-130 (2.1.353, live: cc-120-error.ansi, cc-120-tool-call.ansi,
 // cc-120-empty.ansi): a synthetic answer (a failed request, a tool
 // call) is plain text that can be copied but not forked and is not kept
 // in the history; an empty reply is `✘ No response received`.
@@ -324,7 +324,7 @@ func TestBtwSyntheticAndEmptyAnswers(t *testing.T) {
 	}
 }
 
-// CMD-93 (2.1.353, live: cc-120-idle-answer.ansi): the answer is drawn
+// CMD-130 (2.1.353, live: cc-120-idle-answer.ansi): the answer is drawn
 // as an assistant message's text is: bold, italic and a boxed table.
 func TestBtwAnswerIsFullMarkdown(t *testing.T) {
 	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {

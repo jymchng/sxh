@@ -197,7 +197,7 @@ func TestBtwForkShowsForking(t *testing.T) {
 	}
 }
 
-// CMD-93 (Claude Code 2.1.353, live: captures
+// CMD-130 (Claude Code 2.1.353, live: captures
 // cc-2.1.353/btw/cc-120-long-top.ansi, cc-120-model-pane-rule.ansi): when
 // the conversation is longer than the screen, a pane's `▔` rule sits
 // right under its last row, with no blank row between them.
@@ -213,7 +213,7 @@ func TestPaneRuleFollowsLastRow(t *testing.T) {
 			break
 		}
 	}
-	if rule < 2 || strings.TrimSpace(rows[rule-1]) == "" || strings.TrimSpace(rows[0]) == "" {
-		t.Fatalf("rule at row %d, the row above it %q, the first row %q:\n%s", rule, rows[max(rule-1, 0)], rows[0], f.screen())
+	if rule < 2 || strings.TrimSpace(rows[rule-1]) == "" || strings.Contains(f.screen(), "answer 1 first") {
+		t.Fatalf("rule at row %d, the row above it %q (the conversation must be longer than the screen):\n%s", rule, rows[max(rule-1, 0)], f.screen())
 	}
 }

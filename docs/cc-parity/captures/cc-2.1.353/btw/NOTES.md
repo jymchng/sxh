@@ -62,8 +62,8 @@ Findings (Claude Code 2.1.353 unless said; the same in 2.1.351 and
   matter` → `internationalization-con`, `a` → `a`); its description is
   the question.
 - A session whose only content is a local command's record (`/btw` →
-  `Usage: …`) can fork a side question in Claude Code; sxh answers
-  `Nothing to fork yet. Send a message first.` until there is a prompt
+  `Usage: …`) can fork a side question in Claude Code; sxh answered
+  `Nothing to fork yet. Send a message first.` until there was a prompt
   or a reply.
 - 2.1.352 and 2.1.353 hold a second instruction text ("You are a
   separate instance, answering beside the conversation above … you can
@@ -74,3 +74,22 @@ Findings (Claude Code 2.1.353 unless said; the same in 2.1.351 and
 - Not part of `/btw`, seen on the way: 2.1.353's folder trust dialog
   says `Trust this folder?` / `Files here can run code without asking.`
   (2.1.351 and 2.1.352: `Accessing workspace:` …).
+
+## After the change (2026-12-20)
+
+`sx-after-*.ansi` are sxh built from this branch, driven by the same
+keys as the `cc-*` captures of the same name (120×40: answer, err,
+empty, tool, st1 = 2.5 s into a slow answer, forkidle, midfork; 80×24:
+answer, fork). The plain text of each equals Claude Code's, except:
+the spinner's frame and verb, the tip, the fork's id, `finished · 1s`
+against `0s`, and one word of wrapping in the auto-mode notice above
+the pane (not /btw). In colour, one difference is left in the answer:
+the fenced Go block's `Println` is yellow in sxh and uncoloured in
+Claude Code (the transcript's highlighter, the same as in the
+conversation, not the pane).
+The `/btw` request of that build has the same `anthropic-beta` header,
+the same top-level keys (`context_management`, `max_tokens`, `messages`,
+`metadata`, `model`, `output_config`, `safeguards`, `stream`, `system`,
+`thinking`, `tools`), the same values of `thinking`, `output_config`,
+`context_management` and `max_tokens`, 13 tools, and the same two text
+blocks in the last user message as `cc-btw-request.json`.

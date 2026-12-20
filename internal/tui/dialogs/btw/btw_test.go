@@ -365,7 +365,7 @@ func TestAgentsHint(t *testing.T) {
 	}
 }
 
-// CMD-93 (Claude Code 2.1.353, live:
+// CMD-130 (Claude Code 2.1.353, live:
 // docs/cc-parity/captures/cc-2.1.353/btw): `Answering…` stays while the
 // answer streams, its glyph in the text colour and its label in the
 // terminal's; an empty reply is `✘ No response received` in the error

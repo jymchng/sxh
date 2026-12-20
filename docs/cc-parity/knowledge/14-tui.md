@@ -439,7 +439,7 @@ Checked live in Claude Code 2.1.353 side by side with sxh at 120×40 and
 2.1.352 ran the same script. Everything in the 2.1.341 table above still
 holds in 2.1.353 (placement, keys, browsing, footer, widths, box,
 scrolling, mid-turn rows, the waiting note) and sxh matched it at both
-sizes; the rows below are what the probe added. Requirement CMD-93.
+sizes; the rows below are what the probe added. Requirement CMD-130.
 
 | Behaviour | Claude Code 2.1.353 | Source | sxh |
 |---|---|---|---|
@@ -456,7 +456,7 @@ sizes; the rows below are what the probe added. Requirement CMD-93.
 | Tools | The request lists the conversation's tools (the cached prefix) and tells the model it has none; the newer instruction text of the bundle ("You are a separate instance … you can read and search files in the working folders", 2.1.347+) is not what 2.1.353 sends offline, so it is behind a switch that is off here. | [live] cc-btw-request.json; bundle strings | matching (no tool runs; the 2.1.347 text is not adopted: it cannot be observed) |
 | Read-only session | `Side questions aren't available when viewing a session read-only`. | bundle string (351 to 353) | fixed (the toast of an observer attachment said "Side questions need a controller or approver attachment") |
 | Menu row | `/btw  Ask a side question without interrupting Claude`. | [live] cc-80-slash-menu.ansi | "…interrupting the model" (the product-name rule of commands-audit.md) |
-| Fork with only a command record | A session that holds only a local command's record can fork a side question. | [live] cc-80 session of NOTES.md | different: sxh says `Nothing to fork yet. Send a message first.` until the session has a prompt or a reply (hasConversation, shared with /branch) |
+| Fork with only a command record | A session that holds only a local command's record can fork a side question. | [live] cc-80 session of NOTES.md | fixed (before: `Nothing to fork yet. Send a message first.` until the session had a prompt or a reply; internal/tui/app/cmd_btw.go hasCommandRecord; tests/tui TestBtwMarkdownToolCallAndFork) |
 | Fork's own request | The fork's first request has the parent's 13 tools and no hand-back reminder. | [live] cc-btw-fork-request.json | different, not changed here (the agents' area): sxh's fork has 9 tools, `SubagentHandback` and its reminder (sx-before-btw-fork-request.json) |
 
 ### TUI: /btw panel (2.1.335 code)

@@ -1835,7 +1835,7 @@ and was checked live.
 - sxh before: `/btw ` in colour 231. Now bold. Pane behaviour: CMD-81.
   Tests: internal/tui/app `TestBtwHistoryBrowseClearAndReopen`,
   `TestBtwForkAndGates`.
-- 2.1.353, live side by side 2026-12-20 (OWN-092, CMD-93; captures and
+- 2.1.353, live side by side 2026-12-20 (OWN-092, CMD-130; captures and
   method in captures/cc-2.1.353/btw/NOTES.md; the per-row table is in
   knowledge/14-tui.md, "The /btw pane (2.1.353 …)"). Unchanged from
   2.1.351 to 2.1.353 except one text: a reply that is a tool call
@@ -1875,9 +1875,10 @@ and was checked live.
   `TestBtwAnswerIsFullMarkdown`, `TestPaneRuleFollowsLastRow`, goldens
   `btw-*`; tests/tui `TestBtwPanelScrolls`, `TestBtwPaneIdleAndMidTurn`,
   `TestBtwMarkdownToolCallAndFork`.
-  Left as they are: the menu row says "the model" (product name); a
-  session with only a command record cannot fork a side question yet;
-  the fork's own request (tools, hand-back) belongs to the agents' area.
+  Also: a session that holds only a local command's record can fork a
+  side question (sxh said `Nothing to fork yet. Send a message first.`).
+  Left as they are: the menu row says "the model" (product name); the
+  fork's own request (tools, hand-back) belongs to the agents' area.
 
 ### /bug and /feedback
 - Menu: `/feedback  Send feedback to Anthropic or report a bug`, hint
