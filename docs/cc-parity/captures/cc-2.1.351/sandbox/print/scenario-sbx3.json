@@ -1,0 +1,263 @@
+{
+ "name": "sbx3",
+ "description": "Sandbox and permission modes",
+ "prompt": "x",
+ "modes": [
+  "stream-json"
+ ],
+ "env": {
+  "PATH": "<socat dir>:<sxh bin dir>:/usr/local/bin:/usr/bin:/bin"
+ },
+ "settings": {
+  "sandbox": {
+   "enabled": true,
+   "autoAllowBashIfSandboxed": true,
+   "network": {
+    "allowAllUnixSockets": true
+   }
+  }
+ },
+ "script": {
+  "rules": [
+   {
+    "name": "dis-1",
+    "match": {
+     "prompt": "parity sbx dis:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "echo outside2 > /var/tmp/parity-sbx-outside2.txt && echo wrote",
+        "description": "Write outside unsandboxed",
+        "dangerouslyDisableSandbox": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "dis-2",
+    "match": {
+     "prompt": "parity sbx dis:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "hosts-1",
+    "match": {
+     "prompt": "parity sbx hosts:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "curl -sS -m 10 http://example.org/",
+        "description": "Fetch with hosts",
+        "allowed_domains": [
+         "example.org"
+        ]
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "hosts-2",
+    "match": {
+     "prompt": "parity sbx hosts:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "net-1",
+    "match": {
+     "prompt": "parity sbx net:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "curl -sS -m 10 http://example.org/",
+        "description": "Fetch"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "net-2",
+    "match": {
+     "prompt": "parity sbx net:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "inside-1",
+    "match": {
+     "prompt": "parity sbx inside:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "echo inside > inside.txt && cat inside.txt",
+        "description": "Write inside"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "inside-2",
+    "match": {
+     "prompt": "parity sbx inside:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "variants": [
+  {
+   "name": "dis-auto",
+   "prompt": "parity sbx dis: go",
+   "args": [
+    "--permission-mode",
+    "auto"
+   ]
+  },
+  {
+   "name": "dis-bypass",
+   "prompt": "parity sbx dis: go",
+   "args": [
+    "--permission-mode",
+    "bypassPermissions"
+   ]
+  },
+  {
+   "name": "dis-dontask",
+   "prompt": "parity sbx dis: go",
+   "args": [
+    "--permission-mode",
+    "dontAsk"
+   ]
+  },
+  {
+   "name": "dis-acceptedits",
+   "prompt": "parity sbx dis: go",
+   "args": [
+    "--permission-mode",
+    "acceptEdits"
+   ]
+  },
+  {
+   "name": "hosts-auto",
+   "prompt": "parity sbx hosts: go",
+   "args": [
+    "--permission-mode",
+    "auto"
+   ]
+  },
+  {
+   "name": "hosts-default",
+   "prompt": "parity sbx hosts: go",
+   "args": [
+    "--permission-mode",
+    "default"
+   ]
+  },
+  {
+   "name": "net-auto",
+   "prompt": "parity sbx net: go",
+   "args": [
+    "--permission-mode",
+    "auto"
+   ]
+  },
+  {
+   "name": "net-bypass",
+   "prompt": "parity sbx net: go",
+   "args": [
+    "--permission-mode",
+    "bypassPermissions"
+   ]
+  },
+  {
+   "name": "inside-auto",
+   "prompt": "parity sbx inside: go",
+   "args": [
+    "--permission-mode",
+    "auto"
+   ]
+  },
+  {
+   "name": "inside-dontask",
+   "prompt": "parity sbx inside: go",
+   "args": [
+    "--permission-mode",
+    "dontAsk"
+   ]
+  },
+  {
+   "name": "inside-plan",
+   "prompt": "parity sbx inside: go",
+   "args": [
+    "--permission-mode",
+    "plan"
+   ]
+  }
+ ],
+ "timeout": 120
+}

@@ -370,3 +370,47 @@ func jsonString(s string) string {
 	b, _ := json.Marshal(s)
 	return string(b)
 }
+
+// TestShellSandboxSchema: with the sandbox on the Bash tool is Claude
+// Code 2.1.351's (live, docs/cc-parity/captures/cc-2.1.351/sandbox/
+// bash-tool.json): nothing about the sandbox in the description (the
+// "## Bash command sandbox" section of the system message says it),
+// dangerouslyDisableSandbox always in the schema, allowed_domains only
+// while the sandbox is on.
+func TestShellSandboxSchema(t *testing.T) {
+	off := (&executeShell{cfg: ShellConfig{Runner: stubRunner{}}}).Definition()
+	for name, sb := range map[string]ShellSandbox{"escape": {Enabled: true, AllowEscape: true}, "strict": {Enabled: true}} {
+		on := (&executeShell{cfg: ShellConfig{Runner: stubRunner{}, Sandbox: sb}}).Definition()
+		if on.Description != off.Description {
+			t.Fatalf("%s: the sandbox changes the description", name)
+		}
+		if strings.Contains(on.Description, "# Sandbox") {
+			t.Fatalf("%s: the description has a sandbox section", name)
+		}
+		var schema struct {
+			Properties map[string]struct {
+				Description string `json:"description"`
+				MaxItems    int    `json:"maxItems"`
+				Items       struct {
+					MaxLength int `json:"maxLength"`
+				} `json:"items"`
+			} `json:"properties"`
+		}
+		if err := json.Unmarshal(on.InputSchema, &schema); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := schema.Properties["dangerouslyDisableSandbox"]; !ok {
+			t.Fatalf("%s: dangerouslyDisableSandbox left the schema: %s", name, on.InputSchema)
+		}
+		ad, ok := schema.Properties["allowed_domains"]
+		if !ok || ad.MaxItems != 100 || ad.Items.MaxLength != 260 || !strings.HasPrefix(ad.Description, "Hosts this sandboxed command needs to reach that the sandbox's network allowlist does not already cover") {
+			t.Fatalf("%s: allowed_domains = %+v", name, ad)
+		}
+	}
+	if strings.Contains(string(off.InputSchema), "allowed_domains") {
+		t.Fatalf("allowed_domains without a sandbox: %s", off.InputSchema)
+	}
+	if !strings.Contains(string(off.InputSchema), "dangerouslyDisableSandbox") {
+		t.Fatalf("dangerouslyDisableSandbox missing without a sandbox: %s", off.InputSchema)
+	}
+}

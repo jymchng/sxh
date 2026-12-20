@@ -1,0 +1,496 @@
+{
+ "name": "sbx10",
+ "description": "excluded commands 2",
+ "prompt": "parity sbx10 pure: go",
+ "modes": [
+  "stream-json"
+ ],
+ "env": {
+  "PATH": "<socat dir>:<sxh bin dir>:/usr/local/bin:/usr/bin:/bin"
+ },
+ "settings": {
+  "sandbox": {
+   "enabled": true,
+   "autoAllowBashIfSandboxed": true,
+   "network": {
+    "allowAllUnixSockets": true
+   }
+  }
+ },
+ "script": {
+  "rules": [
+   {
+    "name": "pure-1",
+    "match": {
+     "prompt": "parity sbx10 pure:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "touch /var/tmp/parity-sbx-y1.txt",
+        "description": "Probe pure"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "pure-2",
+    "match": {
+     "prompt": "parity sbx10 pure:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "redir-1",
+    "match": {
+     "prompt": "parity sbx10 redir:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "echo hi > /var/tmp/parity-sbx-y2.txt",
+        "description": "Probe redir"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "redir-2",
+    "match": {
+     "prompt": "parity sbx10 redir:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "var-1",
+    "match": {
+     "prompt": "parity sbx10 var:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "echo $HOME",
+        "description": "Probe var"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "var-2",
+    "match": {
+     "prompt": "parity sbx10 var:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "subst-1",
+    "match": {
+     "prompt": "parity sbx10 subst:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "echo $(id -u)",
+        "description": "Probe subst"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "subst-2",
+    "match": {
+     "prompt": "parity sbx10 subst:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "cd-1",
+    "match": {
+     "prompt": "parity sbx10 cd:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "cd /tmp && echo hi",
+        "description": "Probe cd"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "cd-2",
+    "match": {
+     "prompt": "parity sbx10 cd:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "status-1",
+    "match": {
+     "prompt": "parity sbx10 status:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "echo rc=$?",
+        "description": "Probe status"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "status-2",
+    "match": {
+     "prompt": "parity sbx10 status:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "pipe-1",
+    "match": {
+     "prompt": "parity sbx10 pipe:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "echo hi | cat",
+        "description": "Probe pipe"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "pipe-2",
+    "match": {
+     "prompt": "parity sbx10 pipe:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "pipe1-1",
+    "match": {
+     "prompt": "parity sbx10 pipe1:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "echo hi | cat",
+        "description": "Probe pipe1"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "pipe1-2",
+    "match": {
+     "prompt": "parity sbx10 pipe1:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "redirin-1",
+    "match": {
+     "prompt": "parity sbx10 redirin:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "echo hi > y9.txt",
+        "description": "Probe redirin"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "redirin-2",
+    "match": {
+     "prompt": "parity sbx10 redirin:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "variants": [
+  {
+   "name": "pure",
+   "prompt": "parity sbx10 pure: go",
+   "settings": {
+    "sandbox": {
+     "enabled": true,
+     "autoAllowBashIfSandboxed": true,
+     "network": {
+      "allowAllUnixSockets": true
+     },
+     "excludedCommands": [
+      "touch *"
+     ]
+    }
+   }
+  },
+  {
+   "name": "redir",
+   "prompt": "parity sbx10 redir: go",
+   "settings": {
+    "sandbox": {
+     "enabled": true,
+     "autoAllowBashIfSandboxed": true,
+     "network": {
+      "allowAllUnixSockets": true
+     },
+     "excludedCommands": [
+      "echo *"
+     ]
+    }
+   }
+  },
+  {
+   "name": "var",
+   "prompt": "parity sbx10 var: go",
+   "settings": {
+    "sandbox": {
+     "enabled": true,
+     "autoAllowBashIfSandboxed": true,
+     "network": {
+      "allowAllUnixSockets": true
+     },
+     "excludedCommands": [
+      "echo *"
+     ]
+    }
+   }
+  },
+  {
+   "name": "subst",
+   "prompt": "parity sbx10 subst: go",
+   "settings": {
+    "sandbox": {
+     "enabled": true,
+     "autoAllowBashIfSandboxed": true,
+     "network": {
+      "allowAllUnixSockets": true
+     },
+     "excludedCommands": [
+      "echo *"
+     ]
+    }
+   }
+  },
+  {
+   "name": "cd",
+   "prompt": "parity sbx10 cd: go",
+   "settings": {
+    "sandbox": {
+     "enabled": true,
+     "autoAllowBashIfSandboxed": true,
+     "network": {
+      "allowAllUnixSockets": true
+     },
+     "excludedCommands": [
+      "echo *"
+     ]
+    }
+   }
+  },
+  {
+   "name": "status",
+   "prompt": "parity sbx10 status: go",
+   "settings": {
+    "sandbox": {
+     "enabled": true,
+     "autoAllowBashIfSandboxed": true,
+     "network": {
+      "allowAllUnixSockets": true
+     },
+     "excludedCommands": [
+      "echo *"
+     ]
+    }
+   }
+  },
+  {
+   "name": "pipe",
+   "prompt": "parity sbx10 pipe: go",
+   "settings": {
+    "sandbox": {
+     "enabled": true,
+     "autoAllowBashIfSandboxed": true,
+     "network": {
+      "allowAllUnixSockets": true
+     },
+     "excludedCommands": [
+      "echo *",
+      "cat"
+     ]
+    }
+   }
+  },
+  {
+   "name": "pipe1",
+   "prompt": "parity sbx10 pipe1: go",
+   "settings": {
+    "sandbox": {
+     "enabled": true,
+     "autoAllowBashIfSandboxed": true,
+     "network": {
+      "allowAllUnixSockets": true
+     },
+     "excludedCommands": [
+      "echo *"
+     ]
+    }
+   }
+  },
+  {
+   "name": "redirin",
+   "prompt": "parity sbx10 redirin: go",
+   "settings": {
+    "sandbox": {
+     "enabled": true,
+     "autoAllowBashIfSandboxed": true,
+     "network": {
+      "allowAllUnixSockets": true
+     },
+     "excludedCommands": [
+      "echo *"
+     ]
+    }
+   }
+  }
+ ],
+ "timeout": 120
+}

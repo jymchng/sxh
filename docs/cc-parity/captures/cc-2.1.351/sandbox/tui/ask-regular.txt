@@ -1,0 +1,45 @@
+
+
+  Did not run 1 call
+  ⎿  $ touch plain-escape.txt
+  ⎿  Interrupted · What should Claude do instead?
+
+❯ sbx-out
+
+  Ran 1 shell command · 1 failed
+
+● Done.
+
+✻ Worked for 6s · done 5:17 PM
+
+❯ sbx-netno
+
+  Ran 1 shell command
+
+● Done.
+
+✻ Baked for 10s · done 5:18 PM
+
+❯ /sandbox
+  ⎿  ✓ Sandbox enabled with regular bash permissions
+
+❯ sbx-ask
+
+● Touching a file
+  ⎿  $ touch plain-ask.txt
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Bash command
+ Touch a file
+
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ touch plain-ask.txt
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and always allow access to /home/user/project from this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ tab to amend · esc to cancel

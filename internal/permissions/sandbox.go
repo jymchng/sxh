@@ -73,8 +73,15 @@ func (s *Service) SetSandbox(f SandboxFunc) { s.sandbox = f }
 
 // Reasons shown with sandbox verdicts.
 const (
-	sandboxAllowReason  = "runs inside the sandbox (sandbox.auto_allow)"
-	sandboxEscapeReason = "asks to run outside the sandbox (dangerously_disable_sandbox)"
+	sandboxAllowReason = tools.SandboxAllowReason
+	// sandboxEscapeReason is Claude Code's decision reason of a call that
+	// sets dangerouslyDisableSandbox (decision_reason_type
+	// "sandboxOverride"; 2.1.351 -p, live: the refused call's result and
+	// its permission_denied message are these words).
+	sandboxEscapeReason = "Run outside of the sandbox"
+	// UnsandboxedTitle follows the title of such a call's prompt
+	// (2.1.351 TUI, live: "Bash command · unsandboxed").
+	UnsandboxedTitle = " · unsandboxed"
 )
 
 // adjustForSandbox applies the two sandbox adjustments to a verdict:
@@ -92,7 +99,15 @@ const (
 // resource pattern); a blanket "Bash asks" rule and the default
 // policy are what auto-allow replaces.
 func adjustForSandbox(q Query, rs RuleSet, v Verdict, c SandboxCall) Verdict {
-	if v.Effect == Deny || !isShellTool(q.Effects) {
+	if !isShellTool(q.Effects) {
+		return v
+	}
+	// dontAsk refuses what would ask; a sandboxed call that auto-allow
+	// covers would not have asked (Claude Code 2.1.351, live: -p
+	// --permission-mode dontAsk runs a sandboxed command under
+	// autoAllowBashIfSandboxed, permission_decision accept).
+	dontAsk := v.Effect == Deny && q.Mode == ModeDontAsk && v.Source == SourceMode && v.Reason == dontAskReason
+	if v.Effect == Deny && !(dontAsk && !c.Escape && c.Sandboxed && c.AutoAllow) {
 		return v
 	}
 	if c.Escape {
@@ -100,18 +115,45 @@ func adjustForSandbox(q Query, rs RuleSet, v Verdict, c SandboxCall) Verdict {
 		if c.Reason != "" {
 			reason = c.Reason
 		}
+		if v.Effect == Allow && q.Mode == ModeBypass {
+			// Claude Code 2.1.351 (live, -p --permission-mode
+			// bypassPermissions): the call runs unsandboxed, accepted
+			// by the mode like any other.
+			return v
+		}
 		if v.Effect == Allow {
 			v.Effect, v.Source, v.RuleID, v.Reason = Ask, SourceSandbox, "", reason
 			if q.Mode == ModeDontAsk {
 				v.Effect, v.Reason = Deny, dontAskReason+" ("+reason+")"
 			}
+		} else if v.Floor == "" && genericReason(v.Reason) {
+			// The question is about leaving the sandbox, whatever else
+			// would have asked.
+			v.Source, v.Reason = SourceSandbox, reason
 		}
 		if v.Risk == RiskLow {
 			v.Risk = RiskMedium
 		}
+		v.Unsandboxed = v.Effect == Ask
 		return v
 	}
-	if !c.Sandboxed || !c.AutoAllow || v.Effect != Ask || v.Floor != "" {
+	if c.Sandboxed && c.AutoAllow && v.Effect == Allow && v.Source == SourceMode && v.Reason == readOnlyReason {
+		// Claude Code 2.1.351 (live, -p): auto-allow answers before
+		// the read-only check does, so `ls; id -u` in the sandbox is
+		// accepted with reason_type "other", not "subcommandResults".
+		v.Source, v.Reason = SourceSandbox, sandboxAllowReason
+		return v
+	}
+	if c.Sandboxed && c.AutoAllow && v.Effect == Allow && v.Source == SourceDefault && q.Tool == "Monitor" &&
+		q.Mode != ModeAuto && !(q.Mode == ModePlan && q.PlanAuto) {
+		// A Monitor command is authorized under Bash's rules before the
+		// call (application monitorGate), where auto-allow answered;
+		// the call's own check says so too (Claude Code 2.1.351, live,
+		// -p: a sandboxed Monitor is accepted with reason_type "other").
+		v.Source, v.Reason = SourceSandbox, sandboxAllowReason
+		return v
+	}
+	if !c.Sandboxed || !c.AutoAllow || (v.Effect != Ask && !dontAsk) || v.Floor != "" {
 		return v
 	}
 	// Claude Code 2.1.345: "Changed auto mode to check sandboxed Bash
@@ -132,14 +174,23 @@ func adjustForSandbox(q Query, rs RuleSet, v Verdict, c SandboxCall) Verdict {
 }
 
 func (s *Service) applySandbox(ctx context.Context, req tools.CheckRequest, q Query, rs RuleSet, v Verdict) Verdict {
-	if s.sandbox == nil || v.Effect == Deny || !isShellTool(q.Effects) {
+	if s.sandbox == nil || !isShellTool(q.Effects) {
+		return v
+	}
+	if v.Effect == Deny && !(q.Mode == ModeDontAsk && v.Reason == dontAskReason) {
 		return v
 	}
 	c := s.sandbox(ctx, req)
 	v = adjustForSandbox(q, rs, v, c)
-	if c.Escape || v.Effect != Ask {
-		// Leaving the sandbox is the user's decision, in auto mode too.
+	switch {
+	case v.Effect != Ask:
 		v.Classify = false
+	case c.Escape && (q.Mode == ModeAuto || (q.Mode == ModePlan && q.PlanAuto)):
+		// Claude Code 2.1.351: "the retry itself goes through the
+		// permission gate (a user prompt, or the auto-mode classifier
+		// when auto mode is active)"; live, -p --permission-mode auto
+		// sends a dangerouslyDisableSandbox call to the classifier.
+		v.Classify = true
 	}
 	return v
 }
@@ -149,14 +200,17 @@ func (s *Service) applySandbox(ctx context.Context, req tools.CheckRequest, q Qu
 // example "docker *" or "npm run build"). As with allow rules, every
 // simple command of a pipe or chain needs its own match, and a command
 // that cannot be read in full stays sandboxed: one with a cd, a command
-// or variable substitution, a here-document, or a redirect to a file.
+// substitution, a here-document, or a redirect to a file.
 func CommandExcluded(patterns []string, cmd string) bool {
 	cmd = strings.TrimSpace(cmd)
 	if len(patterns) == 0 || cmd == "" {
 		return false
 	}
 	p := parseShell(cmd)
-	if p.Opaque || len(p.Redirects) > 0 || len(p.Segments) == 0 {
+	// A plain variable reference does not keep a command in the sandbox
+	// (Claude Code 2.1.351, live: with "echo *" excluded, `echo $HOME`
+	// and `echo rc=$?` run outside; `echo $(id -u)` stays sandboxed).
+	if (p.Opaque && !p.VarOnly) || len(p.Redirects) > 0 || len(p.Segments) == 0 {
 		return false
 	}
 	for _, seg := range p.Segments {

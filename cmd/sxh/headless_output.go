@@ -57,7 +57,18 @@ type headlessApproval struct {
 	ApprovalID string `json:"approval_id"`
 	Tool       string `json:"tool"`
 	Subject    string `json:"subject,omitempty"`
+	// Reason is the daemon's reason for asking.
+	Reason string `json:"-"`
 }
+
+// sandboxOverrideReason is the daemon's reason for asking about a Bash
+// call that sets dangerouslyDisableSandbox (Claude Code's decision
+// reason of type "sandboxOverride"), and sandboxNetworkTool the tool
+// name under which the sandbox's proxy asks about a host.
+const (
+	sandboxOverrideReason = "Run outside of the sandbox"
+	sandboxNetworkTool    = "SandboxNetworkAccess"
+)
 
 // usageSnap reads session.usage with children; nil when unavailable.
 func (r headlessRun) usageSnap(ctx context.Context) *client.SessionUsage {

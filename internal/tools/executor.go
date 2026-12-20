@@ -38,9 +38,15 @@ const DataApprovalNote = "approval_note"
 // run without a rule (outside auto mode).
 const ReadOnlyAllowReason = "read-only command"
 
+// SandboxAllowReason is a gate's reason for a sandboxed command that
+// sandbox.auto_allow let run without a rule.
+const SandboxAllowReason = "runs inside the sandbox (sandbox.auto_allow)"
+
 // DataAllowedBy is the result data key that says why the policy let a
 // call run when no rule named it: "read_only" for a read-only command
-// (Claude Code's permission_decision reason_type subcommandResults).
+// (Claude Code's permission_decision reason_type subcommandResults),
+// "sandbox" for a sandboxed command under sandbox.auto_allow (reason_type
+// other).
 const DataAllowedBy = "allowed_by"
 
 // CheckRequest identifies the execution a gate decision covers.
@@ -265,7 +271,7 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 	}
 
 	autoAllowed := false // the auto mode classifier allowed the call
-	readOnlyAllowed := false
+	readOnlyAllowed, sandboxAllowed := false, false
 	byPerson := false  // a person answered the call's prompt
 	approvalNote := "" // the note they gave with their "Yes"
 	effects := def.Effects
@@ -316,6 +322,7 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 		}
 		autoAllowed = reason == AutoAllowReason
 		readOnlyAllowed = reason == ReadOnlyAllowReason
+		sandboxAllowed = reason == SandboxAllowReason
 		byPerson = strings.HasPrefix(reason, "decided by ")
 		if who, note, ok := strings.Cut(strings.TrimPrefix(reason, "decided by "), ": "); byPerson && ok && !strings.HasPrefix(who, "tool:") {
 			approvalNote = strings.TrimSpace(note)
@@ -435,6 +442,9 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 	}
 	if readOnlyAllowed {
 		res.Data[DataAllowedBy] = "read_only"
+	}
+	if sandboxAllowed {
+		res.Data[DataAllowedBy] = "sandbox"
 	}
 	// is_error and exit_code (tools that report one, such as the shell)
 	// ride on the durable completion events.

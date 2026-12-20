@@ -107,14 +107,25 @@ type sandboxProxy struct {
 
 	mu           sync.Mutex
 	command, tag string
+	// hosts are the entries the current command may reach beyond the
+	// allow list (the Bash call's allowed_domains, auto mode).
+	hosts []string
 }
 
 // run names the command a proxy's refusals are counted to: the one
-// started last through it.
-func (px *sandboxProxy) run(command, tag string) {
+// started last through it. hosts are that command's own allowed
+// domains.
+func (px *sandboxProxy) run(command, tag string, hosts []string) {
 	px.mu.Lock()
-	px.command, px.tag = command, tag
+	px.command, px.tag, px.hosts = command, tag, hosts
 	px.mu.Unlock()
+}
+
+// commandHosts returns the current command's own allowed domains.
+func (px *sandboxProxy) commandHosts() []string {
+	px.mu.Lock()
+	defer px.mu.Unlock()
+	return append([]string(nil), px.hosts...)
 }
 
 func (px *sandboxProxy) current() (command, tag string) {
@@ -407,8 +418,9 @@ func (m *shellModule) proxyFor(sessionID string, network config.SandboxNetwork, 
 		denied := append([]string(nil), network.DeniedDomains...)
 		px.p = sandbox.NewProxy(func() ([]string, []string) {
 			// The hosts the user allowed for the session count as
-			// entries of the allow list.
-			return append(ss.allowedHosts(), allowed...), denied
+			// entries of the allow list, and so do the ones the
+			// running command named (allowed_domains, auto mode).
+			return append(append(ss.allowedHosts(), px.commandHosts()...), allowed...), denied
 		})
 		if network.Asks() {
 			px.p.SetAsk(m.askSandboxHost(sessionID))
@@ -854,6 +866,12 @@ type SandboxStatus struct {
 		DenyRead  []string `json:"deny_read,omitempty"`
 		AllowRead []string `json:"allow_read,omitempty"`
 		Disabled  bool     `json:"disabled,omitempty"`
+		// CredentialStores are the credential stores hidden from
+		// sandboxed commands (sandbox.credentials.preset "standard")
+		// and CredentialReadable the files inside them that stay
+		// readable (~/.ssh/known_hosts, allowed_signers, *.pub).
+		CredentialStores   []string `json:"credential_stores,omitempty"`
+		CredentialReadable []string `json:"credential_readable,omitempty"`
 		// Protected are the paths inside a session root that stay
 		// read-only; Hidden the daemon's own paths a command cannot see.
 		Protected []string `json:"protected"`
@@ -919,6 +937,10 @@ func (s *Services) SandboxStatus(ctx context.Context, sessionID string) (Sandbox
 	out.Network.AllowLocalBinding, out.Network.AllowMachLookup = n.AllowLocalBinding, n.AllowMachLookup
 	out.Filesystem.DenyWrite, out.Filesystem.DenyRead, out.Filesystem.AllowRead = f.DenyWrite, f.DenyRead, f.AllowRead
 	out.Filesystem.Disabled = f.Disabled
+	if cfg.Credentials.HidesStores() && !f.Disabled {
+		home, _ := os.UserHomeDir()
+		out.Filesystem.CredentialStores, out.Filesystem.CredentialReadable = config.CredentialStores(home)
+	}
 	out.CredentialFiles, out.CredentialEnv = cfg.Credentials.Paths(), cfg.Credentials.Names()
 	for name, on := range map[string]bool{
 		"enableWeakerNestedSandbox": cfg.EnableWeakerNestedSandbox, "allowNestedUserNamespaces": cfg.AllowNestedUserNamespaces,

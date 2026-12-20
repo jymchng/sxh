@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -103,6 +105,9 @@ func (m *shellModule) Init(s *Services) error {
 	}
 	m.snap.Start()
 	m.initSandbox()
+	// Claude Code 2.1.351's "## Bash command sandbox" section, ahead of
+	// the environment in the first system message.
+	s.AddHooks(&agent.Hooks{Notices: []agent.Notice{{Kind: NoticeSandbox, Order: agent.NoticeOrderEnvironment - 1, Build: m.sandboxNotice}}})
 	s.OnEvent(event.SessionArchived, func(_ context.Context, env events.Envelope) {
 		_ = os.RemoveAll(m.outputDir(env.SessionID))
 		_ = os.RemoveAll(m.plainOutputDir(env.SessionID))
@@ -682,6 +687,38 @@ func (m *shellModule) shellRun(req builtin.ShellPrepare, c *shellCommand) *built
 // prepareSandboxed prepares a command that runs inside the sandbox: a
 // private TMPDIR, the proxy variables when domains are allowed, and the
 // wrapped argument vector.
+// commandHosts are the hosts a Bash call named in allowed_domains, where
+// they count: Claude Code 2.1.351, "Auto mode only: the list is reviewed
+// together with the command and, if approved, applies to this one
+// command; in any other mode it is ignored." The classifier saw the list
+// in the call's input. Not with network.strictAllowlist or
+// allowManagedDomainsOnly, where nothing extends the lists, and never a
+// bare "*".
+func (m *shellModule) commandHosts(ctx context.Context, req builtin.ShellPrepare, cfg config.Sandbox) []string {
+	if len(req.AllowedDomains) == 0 {
+		return nil
+	}
+	mode, _, err := m.s.PermissionMode(ctx, req.SessionID)
+	if err != nil {
+		return nil
+	}
+	return commandHostsFor(mode, req.AllowedDomains, cfg)
+}
+
+// commandHostsFor is commandHosts for a session in mode.
+func commandHostsFor(mode permissions.Mode, hosts []string, cfg config.Sandbox) []string {
+	if mode != permissions.ModeAuto || !cfg.Network.Asks() || cfg.Network.AllowManagedDomainsOnly {
+		return nil
+	}
+	var out []string
+	for _, h := range hosts {
+		if h = strings.TrimSpace(h); h != "" && h != "*" && len(h) <= 260 && len(out) < 100 {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
 func (m *shellModule) prepareSandboxed(ctx context.Context, req builtin.ShellPrepare, cfg config.Sandbox) (*builtin.ShellRun, error) {
 	sb := m.sb
 	tmp, err := sb.sessionTmp(req.SessionID)
@@ -699,7 +736,7 @@ func (m *shellModule) prepareSandboxed(ctx context.Context, req builtin.ShellPre
 	tag := newSandboxTag()
 	sb.session(req.SessionID).setCall(req.TurnID, req.CallID)
 	if px != nil {
-		px.run(req.Command, tag)
+		px.run(req.Command, tag, m.commandHosts(ctx, req, cfg))
 	}
 	sess, err := m.s.repos.Sessions.GetTx(ctx, m.s.db.SQL(), req.SessionID)
 	if err != nil {
@@ -795,7 +832,23 @@ func (m *shellModule) prepareSandboxed(ctx context.Context, req builtin.ShellPre
 		if observe != nil {
 			observe.wait(tag)
 		}
-		return ss.forTag(tag)
+		lines := ss.forTag(tag)
+		if runtime.GOOS != "linux" {
+			return lines
+		}
+		// Claude Code 2.1.351's Linux sandbox reports refused
+		// connections only (live: a write the read-only mounts refuse
+		// ends in the command's own "Read-only file system" and no
+		// <sandbox_violations> block; its file lines come from the macOS
+		// log). sxh's observer still records the refused writes for
+		// sandbox.status; the model's text is Claude Code's.
+		var out []string
+		for _, l := range lines {
+			if strings.HasPrefix(l, "deny network-outbound ") {
+				out = append(out, l)
+			}
+		}
+		return out
 	}
 	return run, nil
 }

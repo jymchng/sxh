@@ -149,11 +149,20 @@ func (ss *sandboxSession) list(n int) ([]SandboxViolation, int) {
 // recordViolation keeps a violation of a session and announces it,
 // unless sandbox.ignoreViolations leaves it out.
 func (m *shellModule) recordViolation(sessionID, line, command, tag string, ignore map[string][]string) {
+	m.recordViolationAs(sessionID, line, command, tag, ignore, true)
+}
+
+// recordViolationAs is recordViolation; announce false keeps the
+// violation for sandbox.status without the sandbox.violation event.
+func (m *shellModule) recordViolationAs(sessionID, line, command, tag string, ignore map[string][]string, announce bool) {
 	if sandboxViolationIgnored(line, command, ignore) {
 		return
 	}
 	v := SandboxViolation{Line: line, Command: command, At: time.Now().UTC(), tag: tag}
 	total := m.sb.session(sessionID).add(v)
+	if !announce {
+		return
+	}
 	payload := map[string]any{"line": v.Line, "at": v.At, "total": total}
 	if command != "" {
 		payload["command"] = command

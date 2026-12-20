@@ -1,0 +1,45 @@
+▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Sandbox  Mode   Overrides   Config
+
+  Excluded commands:     date
+  Reads denied:          /home/user/.claude/seed-admin, /home/user/.claude/daemon,
+                         /home/user/.claude/file-history, /tmp/cc-daemon-1001,
+                         /home/user/.claude/bridge-spawn, /home/user/.claude/remote/run,
+                         /tmp/claude-1001/bash-edit-diff, /home/user/.claude/ide,
+                         /home/user/secret, /home/user/.ssh, /home/user/.aws,
+                         /home/user/.config/gcloud, /home/user/.azure, /home/user/.okta,
+                         /home/user/.vault-token, /home/user/.terraform.d/credentials.tfrc.json,
+                         /home/user/.terraformrc, /home/user/.gnupg,
+                         /home/user/.claude/.credentials.json,
+                         /home/user/.claude/.device-keys.json
+  Reads allowed anyway:  /home/user/.ssh/known_hosts, /home/user/.ssh/allowed_signers
+  Writes allowed:        /dev/stdout, /dev/stderr, /dev/null, /dev/tty, /dev/dtracehelper, /dev/autofs_nowait,
+                         /tmp/claude, /private/tmp/claude, /home/user/.npm/_logs,
+                         /home/user/.claude/debug, ., /tmp/claude-1001/
+  Writes denied:         /home/user/.claude/settings.json, /home/user/project/.claude/settings.json,
+                         /home/user/project/.claude/settings.local.json, /etc/claude-code/managed-settings.json,
+                         /etc/claude-desktop/managed-settings.json, /etc/claude-code/managed-settings.d,
+                         /home/user/project/.claude/skills, /home/user/project/.claude/hooks,
+                         /home/user/.claude/local, /home/user/project/.claude/.cc-writes,
+                         /home/user/.claude/.cc-writes, /home/user/.claude/jobs,
+                         /home/user/.claude/seed-admin, /home/user/.claude/daemon,
+                         /home/user/.claude/file-history, /tmp/cc-daemon-1001,
+                         /home/user/.claude/bridge-spawn, /home/user/.claude/child-logs,
+                         /home/user/.cache/claude-cli-nodejs, /home/user/.claude/debug,
+                         /home/user/.claude/telemetry, /tmp/claude-1001/bash-edit-diff,
+                         /home/user/.claude/shell-snapshots, /home/user/.claude/session-env,
+                         /home/user/.claude/plugins, /home/user/.claude/hooks,
+                         /home/user/.claude/skills, /home/user/.claude/workflows,
+                         /home/user/.claude/commands, /home/user/.claude/agents,
+                         /home/user/.claude/routines, /home/user/.claude/rules,
+                         /home/user/.claude/output-styles,
+                         /home/user/.claude/scheduled_tasks.json, /home/user/.claude/launch.json,
+                         /home/user/.claude/CLAUDE.md, /home/user/.claude/projects,
+                         /home/user/.claude/daemon.json, /home/user/.claude/policy-limits.json,
+                         /home/user/.claude/policy-limits.json.signature.json,
+                         /home/user/.claude/policy-limits.json.signature-iat.json,
+                         /home/user/.claude/policy-limits.json.stamp.json,
+                         /home/user/.claude/backups, /home/user/.claude/loop.md,
+                         /home/user/.claude/cowork_plugins, /home/user/.claude/sessions,           ↓

@@ -270,6 +270,19 @@ func promptDetail(approvalID string, q Query, v Verdict, rs RuleSet, about *tool
 	if v.OutsideReads {
 		offered, title = outsideReadsOptions(), OutsideReadsTitle
 	}
+	if v.Unsandboxed && !v.OutsideReads {
+		// Claude Code 2.1.351 (live, TUI): "Bash command · unsandboxed"
+		// with Yes, the switch to auto mode and No: no rule and no
+		// directory is offered for a command that leaves the sandbox.
+		title += UnsandboxedTitle
+		once := offered[:0:0]
+		for _, o := range offered {
+			if o.Scope == ScopeOnce {
+				once = append(once, o)
+			}
+		}
+		offered = once
+	}
 	opts, err := json.Marshal(offered)
 	if err != nil {
 		opts = []byte("[]")
@@ -282,6 +295,20 @@ func promptDetail(approvalID string, q Query, v Verdict, rs RuleSet, about *tool
 	if isShellTool(q.Effects) && genericReason(reason) {
 		if r := variableReason(q.Resource); r != "" {
 			reason = r
+		}
+	}
+	if v.Unsandboxed && reason == sandboxEscapeReason {
+		// Claude Code 2.1.351's unsandboxed prompt says, behind a bar,
+		// why the command needs approval where it names a path (live,
+		// TUI: "│ touch in '<p>' needs approval. The path is inside the
+		// working directories…"). It follows the decision reason on a
+		// line of its own.
+		why := shellOutsideReason(q, rs)
+		if why == "" {
+			why = shellInsideWriteReason(q)
+		}
+		if why != "" {
+			reason += "\n" + why
 		}
 	}
 	d := &sqlite.ApprovalDetail{
@@ -394,7 +421,9 @@ func variableReason(cmd string) string {
 			switch {
 			case n == '{':
 				return braceVariableReason
-			case n >= '1' && n <= '9':
+			case n >= '1' && n <= '9', n == '?':
+				// $? too (Claude Code 2.1.351 -p, live: `echo rc=$?`
+				// refused with these words, sandbox run sbx10/status).
 				return VariableReason
 			case n == '_' || (n >= 'a' && n <= 'z') || (n >= 'A' && n <= 'Z'):
 				j := i + 1

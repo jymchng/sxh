@@ -212,6 +212,12 @@ func Env(p Program, r Run, home, short, stubURL, caPath string) []string {
 		m["NO_PROXY"] = "127.0.0.1,localhost"
 		m["no_proxy"] = "127.0.0.1,localhost"
 	}
+	// PARITY_EXTRA_PATH: directories put first on PATH for both programs,
+	// for tools that are not in the system directories (the sandbox
+	// scenario needs socat for Claude Code).
+	if extra := os.Getenv("PARITY_EXTRA_PATH"); extra != "" {
+		m["PATH"] = extra + ":" + m["PATH"]
+	}
 	if p.Name == ClaudeCode {
 		m["CLAUDE_CONFIG_DIR"] = filepath.Join(home, ".claude")
 	} else {

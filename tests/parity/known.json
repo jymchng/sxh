@@ -660,5 +660,16 @@
   "title": "A message sent while a tool runs is not folded into the running turn",
   "note": "Claude Code 2.1.351 folds a user message that arrives during a turn into it after the next tool result (\"The user sent a new message while you were working:\", lifecycle started, status requesting both uuids, one result naming both) and, with requeue_if_interrupted_within_ms, an interrupt puts it back (put_back, interrupt_requeue_taken_v1). sxh -p runs each user message as its own turn: the message waits, so there is nothing to put back and interrupt_requeue_taken_v1 is not listed. Building it needs the daemon's mid-turn delivery (turn.submit queue, turn.queued_delivered) driven from sxh -p and a put-back that removes the delivered item.",
   "location": "cmd/sxh/headless.go (runSDK), cmd/sxh/headless_sdk.go"
+ },
+ {
+  "id": "c-sandbox-paths",
+  "class": "c",
+  "run": "^sandbox/",
+  "field": "^body\\.messages\\[\\d+\\]\\.content(\\[\\d+\\]\\.text)?$",
+  "cc_only": "^(Filesystem: \\{\"read\":|- init: Initialize a new CLAUDE\\.md file with codebase documentation$)",
+  "sxh_only": "^(Filesystem: \\{\"read\":|- init: Initialize a new AGENTS\\.md file with codebase documentation$)",
+  "title": "The paths of the sandbox section",
+  "note": "The \"## Bash command sandbox\" section lists each program's own protected and hidden paths (Claude Code's under ~/.claude, sxh's under ~/.sxh and its daemon's state); the words around the lists are the same (internal/ccprompt TestSandboxSection compares them with the captures). The /init line is the owner decision of b-init-agents-md (AGENTS.md), in the same text.",
+  "location": "internal/application/sandbox_prompt.go"
  }
 ]

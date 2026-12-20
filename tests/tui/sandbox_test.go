@@ -77,17 +77,21 @@ func TestSandboxHostPrompt(t *testing.T) {
 	})
 }
 
-// A file write the sandbox refuses is reported in the footer (the Linux
-// monitor of refused writes).
+// A file write the sandbox refuses shows the command's own error, and no
+// "Sandbox blocked" notice: Claude Code 2.1.351's Linux sandbox reports
+// no refused file operation (live, TUI: docs/cc-parity/captures/
+// cc-2.1.351/sandbox/NOTES.md). The monitor of refused writes keeps
+// them for sandbox.status.
 func TestSandboxRefusedWriteNotice(t *testing.T) {
-	if !sandbox.ObserveSupported() {
-		t.Skip("no monitor of refused writes on this machine")
-	}
 	f := sandboxFixture(t)
 	term := f.start(normal)
 	submit(term, "e2e sandbox write")
-	term.WaitFor("⧈ Sandbox blocked 1 operation · ctrl+o for details · /sandbox to disable", sandboxWait)
-	term.Checkpoint("sandbox-write-notice")
-	term.WaitFlat("Sandbox-write-follow-up-marker.", sandboxWait)
+	s := term.WaitFlat("Sandbox-write-follow-up-marker.", sandboxWait)
+	if s.Contains("Sandbox blocked") {
+		t.Fatalf("a refused write is announced:\n%s", s.Framed())
+	}
 	waitIdle(term)
+	if s := term.Screen(); s.Contains("Sandbox blocked") {
+		t.Fatalf("a refused write is announced:\n%s", s.Framed())
+	}
 }

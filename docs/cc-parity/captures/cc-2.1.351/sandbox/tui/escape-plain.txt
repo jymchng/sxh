@@ -1,0 +1,45 @@
+
+
+  Ran 1 shell command
+
+● Done.
+
+✻ Cooked for 3s · done 4:34 PM
+
+❯ sbx-out
+
+  Ran 1 shell command · 1 failed
+
+● Done.
+
+✻ Cooked for 5s · done 4:35 PM
+
+❯ sbx-out
+
+● Done.
+
+✻ Cogitated for 0s · done 5:02 PM
+
+❯ sbx-plain-dis
+
+  Touching a file unsandboxed
+  ⎿  $ touch plain-escape.txt
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Bash command · unsandboxed
+ Touch a file unsandboxed
+
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ touch plain-escape.txt
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+ │ touch in '/home/user/project/plain-escape.txt' needs approval. The path is inside the working directories for
+ │ this session ('/home/user/project'), and Claude Code asks before a shell command creates, changes or removes
+ │ files there.
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ tab to amend · esc to cancel

@@ -227,9 +227,17 @@ func TestSandboxCommand(t *testing.T) {
 
 	f.command("/sandbox")
 	f.mustContain("Sandbox", "Mode", "Overrides", "Config", "Sandbox commands, with auto-allow", "No sandbox", "Auto-allow mode:")
+	// The focus starts on the tab row (Claude Code 2.1.351): Enter does
+	// nothing there, Down enters the list on the current mode.
+	f.mustContain("↓ to navigate · ←/→ to switch · esc to close", "✔ No sandbox", "Learn more: https://code.claude.com/docs/en/sandboxing")
+	f.key("enter")
+	f.mustContain("Auto-allow mode:")
+	f.key("down")
+	f.mustContain("↑/↓ to navigate · ←/→ to switch · enter to select · esc to close")
 	f.key("enter") // the cursor is on the current mode: No sandbox
 	wantRecord(t, f, "sandbox", "", "○ Sandbox disabled", "", false)
 	f.command("/sandbox")
+	f.key("down")
 	f.key("up")
 	f.key("up")
 	f.key("enter")
@@ -237,19 +245,21 @@ func TestSandboxCommand(t *testing.T) {
 	if u := (*updates)[len(*updates)-1]; u["enabled"] != true || u["auto_allow"] != true {
 		t.Fatalf("update %v", u)
 	}
-	if d := sandboxDescription(sandboxCache(f.m)); d != "✓ sandbox enabled (auto-allow), fallback allowed (⏎ to configure)" {
+	if d := sandboxDescription(sandboxCache(f.m)); d != "✔ sandbox enabled (auto-allow), fallback allowed (⏎ to configure)" {
 		t.Fatalf("description %q", d)
 	}
 	f.command("/sandbox")
 	f.key("right")
-	f.mustContain("Allow unsandboxed fallback", "Strict sandbox mode:", "the model can retry with dangerouslyDisableSandbox")
+	f.mustContain("✔ Allow unsandboxed fallback", "Strict sandbox mode:", "sxh can retry with dangerouslyDisableSandbox",
+		"Learn more: https://code.claude.com/docs/en/sandboxing#configure-sandboxing")
+	f.key("down")
 	f.key("down")
 	f.key("enter")
 	wantRecord(t, f, "sandbox", "", "✓ Strict sandbox mode - all commands must run in sandbox or be excluded via the `excludedCommands` option", "", false)
 	f.command("/sandbox")
 	f.key("right")
 	f.key("right")
-	f.mustContain("Excluded commands", "npm run test:*")
+	f.mustContain("Excluded commands:", "npm run test:*", "←/→ to switch · esc to close")
 	f.key("esc")
 }
 
