@@ -91,7 +91,7 @@ func TestL3RetryNoticeAsClaudeCode(t *testing.T) {
 	name := indexOf(texts, "<command-name>/permissions</command-name>", max(cav, 0))
 	out := indexOf(texts, "<local-command-stdout>(no content)</local-command-stdout>", max(name, 0))
 	g := indexOf(texts, grant1, max(out, 0))
-	if cav < 0 || name < 0 || out < 0 || g < 0 || texts[g] != grant1 || indexOf(texts, "may retry", 0) >= 0 {
+	if cav < 0 || name < 0 || out < 0 || g < 0 || strings.TrimSuffix(texts[g], "\n") != grant1 || indexOf(texts, "may retry", 0) >= 0 {
 		t.Fatalf("idle approval, the model reads:\n%s", strings.Join(texts, "\n---\n"))
 	}
 
@@ -148,7 +148,9 @@ func TestL3RetryNoticeAsClaudeCode(t *testing.T) {
 	all := userText(reqs[len(reqs)-1])
 	texts = lastTexts(reqs[len(reqs)-1])
 	grant2 := tools.RetryGrantText([]string{cmd2}, true)
-	if g := indexOf(texts, grant2, 0); g < 0 || texts[g] != grant2 {
+	// A block before the prompt in its message ends in a newline (the
+	// records join the next prompt: Claude Code 2.1.351).
+	if g := indexOf(texts, grant2, 0); g < 0 || strings.TrimSuffix(texts[g], "\n") != grant2 {
 		t.Fatalf("the next prompt does not carry the grant alone:\n%s", strings.Join(texts, "\n---\n"))
 	}
 	if n := strings.Count(all, "<command-name>/permissions</command-name>"); n != 1 || strings.Count(all, grant2) != 1 || strings.Contains(all, "may retry") {

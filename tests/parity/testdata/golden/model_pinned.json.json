@@ -548,11 +548,11 @@
  "exit_code": 0,
  "stdout": {
   "api_error_status": null,
-  "duration_api_ms": 93,
-  "duration_ms": 414,
+  "duration_api_ms": 18,
+  "duration_ms": 177,
   "fast_mode_disabled_reason": "sdk_opt_in_required",
   "fast_mode_state": "off",
-  "first_content_frame_ms": 408,
+  "first_content_frame_ms": 169,
   "is_error": false,
   "modelUsage": {
    "x-opus[1m]": {
@@ -606,10 +606,10 @@
   },
   "subtype": "success",
   "terminal_reason": "completed",
-  "time_to_request_ms": 321,
+  "time_to_request_ms": 160,
   "total_cost_usd": 0.00075,
-  "ttft_ms": 408,
-  "ttft_stream_ms": 407,
+  "ttft_ms": 170,
+  "ttft_stream_ms": 168,
   "type": "result",
   "usage": {
    "cache_creation": {

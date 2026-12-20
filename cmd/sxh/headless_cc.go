@@ -1351,10 +1351,20 @@ func ccDeniedReasonType(message string) string {
 	switch {
 	case message == sandboxOverrideReason:
 		return "sandboxOverride"
+	case dontAskRefusal(message):
+		return "mode" // refused by dontAsk mode (live, sandbox/dis-dontask)
 	case strings.HasPrefix(message, "A variable ") && strings.HasSuffix(message, "in this command can't be checked before it runs"):
 		return "other"
 	}
 	return ""
+}
+
+// dontAskRefusal reports whether message is the refusal of a call that
+// dontAsk mode would have asked about ("Permission to use Bash has been
+// denied because sxh is running in don't ask mode. IMPORTANT: …",
+// permissions.DontAskDenied).
+func dontAskRefusal(message string) bool {
+	return strings.HasPrefix(message, "Permission to use ") && strings.Contains(message, " is running in don't ask mode. IMPORTANT: ")
 }
 
 // ccAcceptDecision is the permission_decision of a Bash call that ran:
@@ -1507,6 +1517,13 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 			// of the --permission-prompt-tool is a permission-rule
 			// non-execution, its source user_reject, or config with
 			// reason_type other for an answer it could not read.
+			if dontAskRefusal(out) {
+				// Refused by dontAsk mode (Claude Code 2.1.351, live:
+				// parity harness sandbox/dis-dontask).
+				meta["non_execution_kind"] = "permission-rule"
+				meta["refused_by"] = "dont_ask"
+				meta["permission_decision"] = map[string]any{"decision": "reject", "source": "config", "reason_type": "mode"}
+			}
 			switch c.promptTool[id] {
 			case "deny":
 				meta["non_execution_kind"] = "permission-rule"

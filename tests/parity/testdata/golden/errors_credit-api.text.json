@@ -99,7 +99,7 @@
    },
    "body": {
     "\u003cbilling-header\u003e": {
-     "text": "x-anthropic-billing-header: cc_version=\u003cversion\u003e; cc_entrypoint=sdk-cli; cch=957c8; cc_prompt_id=\u003cuuid\u003e; cc_turn_origin=sdk; cc_prompt_index=0; cc_turn_index=1;",
+     "text": "x-anthropic-billing-header: cc_version=\u003cversion\u003e; cc_entrypoint=sdk-cli; cch=fa4f6; cc_prompt_id=\u003cuuid\u003e; cc_turn_origin=sdk; cc_prompt_index=0; cc_turn_index=1;",
      "type": "text"
     },
     "context_management": {

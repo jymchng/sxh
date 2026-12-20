@@ -746,7 +746,7 @@
         "cache_control": {
          "type": "ephemeral"
         },
-        "content": "Scheduled one-shot task 3ace5dd3 (Every minute). Next run: Dec 20 6:35pm. Session-only (not written to disk, dies when Claude exits). It will fire once then auto-delete.",
+        "content": "Scheduled one-shot task b9fbff85 (Every minute). Next run: Dec 20 7:13pm. Session-only (not written to disk, dies when Claude exits). It will fire once then auto-delete.",
         "tool_use_id": "\u003ctoolu-id\u003e",
         "type": "tool_result"
        }
@@ -1423,7 +1423,7 @@
      {
       "content": [
        {
-        "content": "Scheduled one-shot task 3ace5dd3 (Every minute). Next run: Dec 20 6:35pm. Session-only (not written to disk, dies when Claude exits). It will fire once then auto-delete.",
+        "content": "Scheduled one-shot task b9fbff85 (Every minute). Next run: Dec 20 7:13pm. Session-only (not written to disk, dies when Claude exits). It will fire once then auto-delete.",
         "tool_use_id": "\u003ctoolu-id\u003e",
         "type": "tool_result"
        }
@@ -2110,7 +2110,7 @@
    "memory_paths": {
     "auto": "\u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/memory/"
    },
-   "messaging_socket_path": "/tmp/cc-socks-1001/2923804.sock",
+   "messaging_socket_path": "/tmp/cc-socks-1001/2990224.sock",
    "model": "claude-opus-5-5",
    "original_cwd": "\u003cws\u003e",
    "output_style": "default",
@@ -2303,7 +2303,7 @@
    "message": {
     "content": [
      {
-      "content": "Scheduled one-shot task 3ace5dd3 (Every minute). Next run: Dec 20 6:35pm. Session-only (not written to disk, dies when Claude exits). It will fire once then auto-delete.",
+      "content": "Scheduled one-shot task b9fbff85 (Every minute). Next run: Dec 20 7:13pm. Session-only (not written to disk, dies when Claude exits). It will fire once then auto-delete.",
       "tool_use_id": "\u003ctoolu-id\u003e",
       "type": "tool_result"
      }
@@ -2325,8 +2325,8 @@
    "tool_use_result": {
     "durable": false,
     "humanSchedule": "Every minute",
-    "id": "3ace5dd3",
-    "nextFireAt": 1797791700000,
+    "id": "b9fbff85",
+    "nextFireAt": 1797793980000,
     "recurring": false
    },
    "type": "user",
@@ -2363,11 +2363,11 @@
   },
   {
    "api_error_status": null,
-   "duration_api_ms": 152,
-   "duration_ms": 472,
+   "duration_api_ms": 116,
+   "duration_ms": 612,
    "fast_mode_disabled_reason": "sdk_opt_in_required",
    "fast_mode_state": "off",
-   "first_content_frame_ms": 265,
+   "first_content_frame_ms": 481,
    "first_request_cache_read_input_tokens": 0,
    "first_request_input_tokens": 100,
    "is_error": false,
@@ -2410,7 +2410,7 @@
    "num_turns": 2,
    "permission_denials": [],
    "queued_turn_count": 0,
-   "request_sent_wall_ms": 1797791673939,
+   "request_sent_wall_ms": 1797793936015,
    "result": "Scheduled.",
    "result_index": 0,
    "safety_stops": 0,
@@ -2442,10 +2442,10 @@
    },
    "subtype": "success",
    "terminal_reason": "completed",
-   "time_to_request_ms": 211,
+   "time_to_request_ms": 406,
    "total_cost_usd": 0.0012000000000000001,
-   "ttft_ms": 268,
-   "ttft_stream_ms": 265,
+   "ttft_ms": 484,
+   "ttft_stream_ms": 481,
    "type": "result",
    "usage": {
     "cache_creation": {
@@ -2544,7 +2544,7 @@
    "memory_paths": {
     "auto": "\u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/memory/"
    },
-   "messaging_socket_path": "/tmp/cc-socks-1001/2923804.sock",
+   "messaging_socket_path": "/tmp/cc-socks-1001/2990224.sock",
    "model": "claude-opus-5-5",
    "original_cwd": "\u003cws\u003e",
    "output_style": "default",
@@ -2722,11 +2722,11 @@
   },
   {
    "api_error_status": null,
-   "duration_api_ms": 169,
-   "duration_ms": 106,
+   "duration_api_ms": 130,
+   "duration_ms": 116,
    "fast_mode_disabled_reason": "sdk_opt_in_required",
    "fast_mode_state": "off",
-   "first_content_frame_ms": 98,
+   "first_content_frame_ms": 112,
    "is_error": false,
    "modelUsage": {
     "claude-opus-5-5": {
@@ -2798,10 +2798,10 @@
    },
    "subtype": "success",
    "terminal_reason": "completed",
-   "time_to_request_ms": 90,
+   "time_to_request_ms": 104,
    "total_cost_usd": 0.0018000000000000002,
-   "ttft_ms": 99,
-   "ttft_stream_ms": 98,
+   "ttft_ms": 112,
+   "ttft_stream_ms": 111,
    "type": "result",
    "usage": {
     "cache_creation": {
