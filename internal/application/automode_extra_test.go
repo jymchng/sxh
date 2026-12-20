@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sxh-io/sxh/internal/agents"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/tools/ccdefs"
@@ -283,5 +284,29 @@ func TestGuideFeedbackOff(t *testing.T) {
 	t.Setenv("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "true")
 	if !feedbackOff(nil) {
 		t.Fatal("process environment: on")
+	}
+}
+
+// claude-opus-5's agent types listing has no sentence on parallel
+// agents, and claude-opus-4-8's tool texts speak of <system-reminder>
+// (Claude Code 2.1.351, live 2026-12-20).
+func TestOpus5AgentListing(t *testing.T) {
+	listing, _ := agents.TypesDelta("", []agents.Definition{{Name: "Explore", Description: "search"}})
+	if !strings.HasSuffix(listing, agents.ParallelAgentsNote) {
+		t.Fatalf("listing: %q", listing)
+	}
+	if got := agentListingFor("claude-opus-5", listing); got != strings.TrimSuffix(listing, agents.ParallelAgentsNote) || strings.HasSuffix(got, "\n") {
+		t.Fatalf("claude-opus-5: %q", got)
+	}
+	for _, m := range []string{"claude-opus-5-5", "claude-opus-4-8", "claude-fable-5", "gpt-6-luna", ""} {
+		if agentListingFor(m, listing) != listing {
+			t.Errorf("%s lost the sentence", m)
+		}
+	}
+	defs := []tools.Definition{{Name: "ToolSearch", Description: ccdefs.Description("ToolSearch")}}
+	s := &Services{}
+	got := s.legacyToolTexts(context.Background(), agent.TurnInfo{SessionID: "s", Model: "claude-opus-4-8"}, defs)
+	if !strings.Contains(got[0].Description, "Deferred tools appear by name in <system-reminder> messages.") || defs[0].Description != ccdefs.Description("ToolSearch") {
+		t.Fatalf("claude-opus-4-8 ToolSearch text: %q", got[0].Description)
 	}
 }

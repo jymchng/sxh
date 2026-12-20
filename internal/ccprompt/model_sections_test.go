@@ -40,3 +40,43 @@ func TestModelSections5(t *testing.T) {
 		t.Fatal("claude-opus-4-8 is told about reminder tags, the others about system turns")
 	}
 }
+
+// claude-fable-5, claude-fable-5-1, claude-mythos-5-1 and
+// claude-mythos-5-2 as Claude Code 2.1.351 prompts them (live,
+// 2026-12-20: docs/cc-parity/captures/cc-2.1.351/close351/models/).
+func TestModelSections351(t *testing.T) {
+	static := func(m string) string { return Static(Main{Model: m, SystemTurns: true}) }
+	session := func(m string) string { _, s := MainPrompt(Main{Model: m, SystemTurns: true}); return s }
+	for _, m := range []string{"claude-fable-5-1", "claude-mythos-5-1"} {
+		s := session(m)
+		if !strings.HasPrefix(s, startBrief+"\n\n"+Pronouns+"\n\n") ||
+			!strings.HasSuffix(s, ActDontRederive+"\n\n"+deliveringWork+"\n\n"+writingForUser+"\n\n"+autonomousClosing) {
+			t.Fatalf("%s: %q", m, s)
+		}
+		if strings.Contains(static(m), startBrief) {
+			t.Fatalf("%s: the static part is every model's", m)
+		}
+	}
+	if s := session("claude-fable-5-1"); !strings.Contains(s, Privacy+"\n\n"+fable51Intro+"\n\n") {
+		t.Fatal("claude-fable-5-1 is introduced after the privacy paragraph")
+	}
+	if s := session("claude-mythos-5-1"); strings.Contains(s, "This iteration of Claude") {
+		t.Fatal("claude-mythos-5-1 has no introduction")
+	}
+	s := session("claude-fable-5")
+	if !strings.HasPrefix(s, fable5Communicating+"\n\n"+Pronouns) || !strings.Contains(s, Privacy+"\n\n"+fable5Intro+"\n\n") ||
+		!strings.HasSuffix(s, ActDontRederive+"\n\n"+autonomousClosing) {
+		t.Fatalf("claude-fable-5: %q", s)
+	}
+	s = session("claude-mythos-5-2")
+	if !strings.Contains(s, Privacy+"\n\n"+fable52Training+"\n\n") || strings.Contains(s, "This iteration of Claude") ||
+		!strings.HasSuffix(s, ActDontRederive+"\n\n"+GamesNote+"\n\n"+fableClosing) {
+		t.Fatalf("claude-mythos-5-2: %q", s)
+	}
+	if !strings.HasSuffix(FableIntro, "\n\n"+fable52Training) || !strings.HasPrefix(opus5Closing, deliveringWork+"\n\n# Corrections\n") {
+		t.Fatal("the shared paragraphs differ from the ones they are part of")
+	}
+	if strings.HasPrefix(session("claude-opus-5-5"), startBrief) || ModelLead("claude-fable-5-2") != "" {
+		t.Fatal("other models have no paragraph before the pronouns one")
+	}
+}

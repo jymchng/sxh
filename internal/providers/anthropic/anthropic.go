@@ -442,6 +442,9 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	if final || !providers.AcceptsMidConversationSystem(model, lookup) {
 		msgs = providers.LegacyReminders(msgs)
 	} else {
+		if providers.ReminderSystemMessages(model) {
+			msgs = providers.WrapSystemMessages(msgs)
+		}
 		msgs = providers.PlaceSystemMessages(msgs)
 	}
 	budgetMode := req.Thinking == providers.ThinkingBudget && (req.Effort != "" || req.ThinkingBudget > 0 || req.ThinkingAlways)
@@ -545,7 +548,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		model: model, long1m: long1m, experimental: experimental, firstParty: firstParty, anthropicHost: anthropicHost(baseURL),
 		interleaved:       interleavedThinking(model) && !providers.EnvTruthy(lookup, envDisableInterleaved),
 		contextManagement: !strings.HasPrefix(strings.ToLower(model), "claude-3-"),
-		midConversation:   !final && providers.AcceptsMidConversationSystem(model, lookup),
+		midConversation:   !final && providers.AcceptsMidConversationSystem(model, lookup) && !providers.ReminderSystemMessages(model),
 		inlineTools:       providers.EnvTruthy(lookup, envInlineTools),
 	}
 	if lookup != nil {
@@ -574,8 +577,10 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	// Not for a model Claude Code does not know (2.1.351 sends an
 	// ANTHROPIC_DEFAULT_OPUS_MODEL=x-opus call without per-turn-control,
 	// its effort in the body's output_config).
+	// Nor for the models Claude Code leaves it out for
+	// (providers.PerTurnControl).
 	perTurn := experimental && facts.midConversation && !a.refused.has(betaPerTurnControl) &&
-		strings.HasPrefix(claudemodel.Canonical(model), "claude-")
+		providers.PerTurnControl(model, lookup)
 	if perTurn {
 		setPerTurnEffort(&body)
 	}

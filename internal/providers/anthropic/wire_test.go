@@ -114,7 +114,10 @@ func mainCall() providers.Request {
 // (unchanged in 2.1.339). afk-mode and fallback-credit, which go with
 // Anthropic's server classifier and claude.ai credits, are never sent.
 func TestWireShapeMatchesClaudeCode(t *testing.T) {
-	const model = "claude-opus-4-8"
+	// A model whose calls carry per-turn-control and whose default
+	// effort is high (claude-opus-4-8's have no per-turn-control in
+	// Claude Code 2.1.351: providers.PerTurnControl).
+	const model = "claude-fable-5-1"
 	thinking := func(body map[string]any) string {
 		raw, _ := json.Marshal(body["thinking"])
 		return string(raw)
@@ -406,7 +409,7 @@ func TestAutoModeSafeguardsMetadataAndEnv(t *testing.T) {
 	auto.Safeguards = json.RawMessage(`{"v":1,"permission_mode":"auto"}`)
 	auto.Metadata = &providers.Metadata{DeviceID: strings.Repeat("0f", 32), SessionID: "s-1", Entrypoint: "cli"}
 
-	a := New(Options{BaseURL: srv.URL, Model: "claude-opus-4-8", APIKey: "sk-own", Client: srv.Client(), FromEnv: func(netx.Lookup) (providers.EnvConfig, error) {
+	a := New(Options{BaseURL: srv.URL, Model: "claude-fable-5-1", APIKey: "sk-own", Client: srv.Client(), FromEnv: func(netx.Lookup) (providers.EnvConfig, error) {
 		return providers.EnvConfig{APIKey: "sk-own"}, nil
 	}})
 	w := send(a, auto)

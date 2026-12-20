@@ -77,7 +77,11 @@ func Sections(m Main) []string {
 	if m.Legacy {
 		return legacySections(m)
 	}
-	out := []string{Pronouns, ActionCaution, Privacy}
+	var out []string
+	if lead := ModelLead(m.Model); lead != "" {
+		out = append(out, lead)
+	}
+	out = append(out, Pronouns, ActionCaution, Privacy)
 	if intro := ModelIntro(m.Model); intro != "" {
 		out = append(out, intro)
 	}

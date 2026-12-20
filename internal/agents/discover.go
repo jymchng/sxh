@@ -366,6 +366,9 @@ func typeLine(d Definition) string {
 // ambientNote closes a notice of things gone (Claude Code's gW).
 const ambientNote = ccprompt.AmbientNote
 
+// ParallelAgentsNote ends the first listing of the agent types.
+const ParallelAgentsNote = "\n\nWhen you launch multiple agents for independent work, send them in a single message with multiple tool uses so they run concurrently."
+
 // TypesDelta is Claude Code's agent_listing_delta: the whole listing
 // the first time (announced ""), then the agent types added and removed
 // since the listing announced (its state, the lines). It returns the
@@ -383,8 +386,7 @@ func TypesDelta(announced string, defs []Definition) (string, string) {
 		if len(lines) == 0 {
 			return "", ""
 		}
-		return "Available agent types for the Agent tool:\n" + state +
-			"\n\nWhen you launch multiple agents for independent work, send them in a single message with multiple tool uses so they run concurrently.", state
+		return "Available agent types for the Agent tool:\n" + state + ParallelAgentsNote, state
 	}
 	had := map[string]string{} // line -> name
 	for _, l := range strings.Split(announced, "\n") {

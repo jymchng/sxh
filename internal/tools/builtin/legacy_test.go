@@ -39,3 +39,27 @@ func TestLegacyDefinition(t *testing.T) {
 		t.Error("the headless Agent text is not the older one")
 	}
 }
+
+// claude-opus-4-8 gets the current texts in the older words (Claude
+// Code 2.1.351, live 2026-12-20).
+func TestReminderWording(t *testing.T) {
+	for name, want := range map[string]string{
+		TaskToolName: "Available agent types are listed in <system-reminder> messages in the conversation.",
+		"ToolSearch": "Deferred tools appear by name in <system-reminder> messages.",
+		"Skill":      "Available skills appear in a system-reminder listing with one-line descriptions",
+		"Workflow":   "(you'll see a system-reminder confirming it)",
+	} {
+		cur := ccdefs.Description(name)
+		if cur == "" {
+			t.Fatalf("no text of %s", name)
+		}
+		got := ReminderWording(tools.Definition{Name: name, Description: cur}).Description
+		if !strings.Contains(got, want) || strings.Contains(got, "from the system") {
+			t.Errorf("%s: %q not in the text, or the current words are left:\n%s", name, want, got)
+		}
+	}
+	bash := ccdefs.Description("Bash")
+	if got := ReminderWording(tools.Definition{Name: "Bash", Description: bash}).Description; got != bash {
+		t.Error("the Bash text keeps the current text")
+	}
+}
