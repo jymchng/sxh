@@ -1,0 +1,1 @@
+{"rules":[{"name":"s0","match":{"prompt":"probe"},"reply":{"content":[{"type":"text","text":"開発サーバーはhttp://localhost:3000で起動します。\n\nSee http://localhost:3000を開く and https://example.com/docsです and http://localhost:8080/path한국어 and http://127.0.0.1:5173，然后 and https://example.com/a?b=c。次"}]}}]}

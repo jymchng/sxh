@@ -1,0 +1,6 @@
+2026-12-20T22:31:17.803Z toolu_stub0001 '(Bash completed with no output)'
+2026-12-20T22:31:17.902Z toolu_stub0002 '1797805877.851953982'
+2026-12-20T22:31:17.935Z toolu_stub0003 '1\tm\n2\t'
+2026-12-20T22:31:18.103Z toolu_stub0005 'a'
+2026-12-20T22:31:20.098Z toolu_stub0006 '(Bash completed with no output)'
+2026-12-20T22:31:20.131Z toolu_stub0007 'a.txt\nmarker.txt\nt2.txt'

@@ -1,0 +1,10 @@
+
+❯ runwrite
+
+  No result recorded for 1 call
+  ⎿  $ echo started > started.txt; sleep 25; echo end > end.txt
+  ⎿  Interrupted · What should Claude do instead?
+
+❯ next
+
+● done

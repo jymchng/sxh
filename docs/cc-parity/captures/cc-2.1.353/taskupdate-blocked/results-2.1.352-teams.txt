@@ -1,0 +1,16 @@
+CALL TaskCreate {"subject": "First", "description": "do first"}
+CALL TaskCreate {"subject": "Second", "description": "do second"}
+CALL TaskCreate {"subject": "Third", "description": "do third"}
+RESULT 'Task #1 created successfully: First'
+RESULT 'Task #2 created successfully: Second'
+RESULT 'Task #3 created successfully: Third\n\n<system-reminder>\n<total_tokens>14999890 tokens left</total_tokens>\n</system-reminder>'
+CALL TaskUpdate {"taskId": "3", "addBlockedBy": ["1", "2"]}
+RESULT 'Updated task #3 blockedBy\n\n<system-reminder>\n<total_tokens>14999890 tokens left</total_tokens>\n</system-reminder>'
+CALL TaskUpdate {"taskId": "3", "status": "in_progress"}
+RESULT 'Updated task #3 status\n\n<system-reminder>\n<total_tokens>14999890 tokens left</total_tokens>\n</system-reminder>'
+CALL TaskUpdate {"taskId": "3", "owner": "team-lead"}
+RESULT 'Updated task #3 owner\n\n<system-reminder>\n<total_tokens>14999890 tokens left</total_tokens>\n</system-reminder>'
+CALL TaskUpdate {"taskId": "1", "status": "completed"}
+RESULT 'Updated task #1 status\n\n<system-reminder>\n<total_tokens>14999890 tokens left</total_tokens>\n</system-reminder>'
+CALL TaskUpdate {"taskId": "3", "owner": "someone"}
+RESULT 'Updated task #3 owner\n\n<system-reminder>\n<total_tokens>14999890 tokens left</total_tokens>\n</system-reminder>'

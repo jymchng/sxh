@@ -1,0 +1,25 @@
+353 alpha threshold between 4193 and 4250 bytes; 353 alpha 4193 requests 3 compact False result_chars 4193
+353 json threshold between 5206 and 5262 bytes; 353 json 5206 requests 3 compact False result_chars 5206
+353 hello0 threshold between 4193 and 4250 bytes; 353 hello0 4193 requests 3 compact False result_chars 4193
+353 hangul threshold between 6837 and 6893 bytes; 353 hangul 6893 requests 4 compact True result_chars 2297
+353 sent threshold between 9537 and 9593 bytes; 353 sent 9593 requests 4 compact True result_chars 9593
+353 cyrl threshold between 14206 and 14262 bytes; 353 cyrl 14206 requests 3 compact False result_chars 7103
+353 sp4 threshold between 17356 and 17412 bytes; 353 sp4 17356 requests 3 compact False result_chars 17356
+353 es threshold between 8525 and 8581 bytes; 353 es 8581 requests 4 compact True result_chars 8274
+353 rare threshold between 11393 and 11450 bytes; 353 rare 11393 requests 3 compact False result_chars 11393
+353 hellonl threshold between 6612 and 6668 bytes; 353 hellonl 6668 requests 4 compact True result_chars 6668
+353 abc threshold between 8412 and 8468 bytes; 353 abc 8468 requests 4 compact True result_chars 8467
+353 word threshold between 11843 and 11900 bytes; 353 word 11843 requests 3 compact False result_chars 11843
+353 the threshold between 10718 and 10775 bytes; 353 the 10718 requests 3 compact False result_chars 10718
+353 sym threshold between 28943 and 29000 bytes; 353 sym 28943 requests 3 compact False result_chars 28943
+353 a5 threshold between 11843 and 11900 bytes; 353 a5 11843 requests 3 compact False result_chars 11843
+353 path threshold between 5543 and 5600 bytes; 353 path 5543 requests 3 compact False result_chars 5543
+353 go threshold between 6387 and 6443 bytes; 353 go 6443 requests 4 compact True result_chars 6442
+352 a threshold between 8954 and 8992 bytes; 352 a 8992 requests 4 compact True result_chars 8992
+353 a threshold between 4193 and 4250 bytes; 353 a 4193 requests 3 compact False result_chars 4193
+353 ind threshold between 10156 and 10212 bytes; 353 ind 10156 requests 3 compact False result_chars 10152
+353 dig threshold between 9031 and 9087 bytes; 353 dig 9031 requests 3 compact False result_chars 9031
+353 Hello threshold between 6612 and 6668 bytes; 353 Hello 6668 requests 4 compact True result_chars 6668
+352 sent threshold between 8954 and 8992 bytes; 352 sent 8992 requests 4 compact True result_chars 8992
+
+[exited with code 0]

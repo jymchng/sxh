@@ -1,0 +1,14 @@
+$ claude plugin disable --all            (fresh config folder, nothing installed)
+2.1.352: ✔ Disabled 6 plugins
+         settings.json: {"enabledPlugins": {"cc-plugin-agents-md@builtin": false, "cc-plugin-privacy@builtin": false, "cc-plugin-plugin-authoring@builtin": false, "cc-plugin-flag-gate@builtin": false, "cc-plugin-flag@builtin": false, "cc-plugin-verbs@builtin": false}}
+         plugin list: each of the six "Status: ✘ disabled"
+2.1.353: ✔ No enabled plugins to disable (6 default built-in plugins stay on)
+         no settings.json written; plugin list: each "Status: ✔ enabled"
+
+$ claude plugin disable --all --json     (second run in the same folders)
+2.1.352: {"command":"disable","outcome":"ok","all":true,"message":"No enabled plugins to disable"}
+2.1.353: {"command":"disable","outcome":"ok","all":true,"message":"No enabled plugins to disable (6 default built-in plugins stay on)","builtinsLeftOn":["cc-plugin-agents-md@builtin","cc-plugin-privacy@builtin","cc-plugin-plugin-authoring@builtin","cc-plugin-flag-gate@builtin","cc-plugin-flag@builtin","cc-plugin-verbs@builtin"]}
+
+$ claude plugin disable --help | grep -- --all
+2.1.352:   -a, --all            Disable all enabled plugins
+2.1.353:   -a, --all            Disable all enabled plugins, except built-ins that are on by default   (wrapped over two lines at 80 columns)

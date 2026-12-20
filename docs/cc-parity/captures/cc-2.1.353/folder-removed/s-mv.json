@@ -1,0 +1,15 @@
+{"rules":[
+ {"name":"sub","match":{"prompt":"subprobe","step":0,"tools":true},"reply":{"content":[
+   {"type":"tool_use","name":"Bash","input":{"command":"pwd; ls -la | head -5","description":"pwd"}}]}},
+ {"name":"sub1","match":{"prompt":"subprobe","step":1},"reply":{"content":[{"type":"text","text":"sub done"}]}},
+ {"name":"c0","match":{"prompt":"probe","step":0,"tools":true},"reply":{"content":[
+   {"type":"tool_use","name":"Bash","input":{"command":"mv \"$PWD\" \"$PWD.moved\"","description":"mv"}}
+ ]}},
+ {"name":"c1","match":{"prompt":"probe","step":1,"tools":true},"reply":{"content":[
+   {"type":"tool_use","name":"Grep","input":{"pattern":"zzz"}},
+   {"type":"tool_use","name":"Glob","input":{"pattern":"*.txt"}},
+   {"type":"tool_use","name":"Bash","input":{"command":"pwd; ls","description":"pwd"}},
+   {"type":"tool_use","name":"Agent","input":{"description":"sub","prompt":"subprobe: run pwd","subagent_type":"general-purpose"}}
+ ]}},
+ {"name":"c2","match":{"prompt":"probe","step":2},"reply":{"content":[{"type":"text","text":"done"}]}}
+]}

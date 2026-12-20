@@ -1,0 +1,10 @@
+Prompt text (starts at screen column 2): abc日本語def ひらがなカタカナ漢字한글xyz
+Vim mode on (/config editor mode vim), Esc, 0, then the key repeated; cursor column read with tmux display -p '#{cursor_x}'.
+
+2.1.352  w: 2, 15, 41                      (the Latin and CJK text up to the space is one word)
+2.1.353  w: 2, 5, 11, 15, 23, 31, 35, 39, 41
+2.1.353  b (from the end): 39, 35, 31, 23, 15, 11, 5, 2
+2.1.353  e: 4, 9, 13, 21, 29, 33, 37, 41
+
+Columns of the text: abc 2-4, 日本語 5-10, def 11-13, space 14, ひらがな 15-22, カタカナ 23-30, 漢字 31-34, 한글 35-38, xyz 39-41.
+So Latin, Han, Hiragana, Katakana and Hangul are each their own word class in 2.1.353.

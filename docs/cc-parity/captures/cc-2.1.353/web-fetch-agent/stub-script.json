@@ -1,0 +1,6 @@
+{"rules":[
+{"name":"sub0","match":{"prompt":"wfsub","step":0,"tools":true},"reply":{"delay_ms":2500,"content":[{"type":"tool_use","name":"WebFetch","input":{"url":"http://127.0.0.1:18473/x.html","prompt":"What is the answer?"}}]}},
+{"name":"sub1","match":{"prompt":"wfsub","step":1,"tools":true},"reply":{"delay_ms":1500,"content":[{"type":"text","text":"The page says the answer is 42."}]}},
+{"name":"m0","match":{"prompt":"probe","step":0,"tools":true},"reply":{"content":[{"type":"tool_use","name":"Agent","input":{"description":"Read probe page","subagent_type":"web-fetch","prompt":"wfsub read http://127.0.0.1:18473/x.html and tell me the answer"}}]}},
+{"name":"m1","match":{"prompt":"probe","step":1,"tools":true},"reply":{"content":[{"type":"text","text":"It is 42."}]}}
+]}

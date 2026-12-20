@@ -1,0 +1,11 @@
+{"rules":[
+ {"name":"c0","match":{"prompt":"probe","step":0,"tools":true},"reply":{"content":[
+   {"type":"tool_use","name":"Bash","input":{"command":"find . -name keep -prune -o -name '*.tmp' -delete","description":"find"}},
+   {"type":"tool_use","name":"Bash","input":{"command":"find . -path ./keep -prune -o -type f -name '*.tmp' -print -delete","description":"find2"}},
+   {"type":"tool_use","name":"Grep","input":{"pattern":"zzz","path":"/var/tmp/cc353/t353a/nonexistent-dir"}},
+   {"type":"tool_use","name":"Glob","input":{"pattern":"*.go","path":"/var/tmp/cc353/t353a/nonexistent-dir"}},
+   {"type":"tool_use","name":"Grep","input":{"pattern":"zzz"}},
+   {"type":"tool_use","name":"Glob","input":{"pattern":"*.zzz"}}
+ ]}},
+ {"name":"c1","match":{"prompt":"probe","step":1},"reply":{"content":[{"type":"text","text":"done"}]}}
+]}

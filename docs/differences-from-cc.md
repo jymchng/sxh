@@ -178,8 +178,8 @@ the user guide has a "coming from" section:
 Flags and commands of Claude Code that need a service operated by
 Anthropic are accepted by name and answer with one line that says so
 (exit code 1). The list, with what to use instead, is in
-[cli.md](cli.md). For MCP this means `sxh mcp add --web` and `--xaa`
-(claude.ai connectors and cross-app access) are not offered, and
+[cli.md](cli.md). For MCP this means `sxh mcp add --web`
+(claude.ai connectors) is not offered, and
 `sxh mcp serve` serves sxh's own tools under sxh's names.
 
 ### Self-hosted backends for claude.ai tools (owner decision, 2026-12-08)

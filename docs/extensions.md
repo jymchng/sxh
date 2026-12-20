@@ -557,8 +557,7 @@ dialog (↑/↓, Space, Enter, Esc).
 
 #### Differences from Claude Code
 
-- `sxh mcp add --web` and `--xaa` (claude.ai connectors, cross-app
-  access) do not exist; neither do claude.ai connectors in `sxh mcp list`.
+- `sxh mcp add --web` (claude.ai connectors) does not exist; neither do claude.ai connectors in `sxh mcp list`.
 - `sxh mcp serve` offers sxh's built-in tools, under sxh's names.
 - When standard input is not a terminal, `sxh mcp add-from-claude-desktop`
   imports the servers whose names are free (Claude Code waits for keys

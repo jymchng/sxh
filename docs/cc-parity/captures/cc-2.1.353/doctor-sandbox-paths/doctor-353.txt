@@ -1,0 +1,68 @@
+Claude Code doctor
+
+Running: native (2.1.353)
+Commit: c527e08953da
+Platform: linux-x64
+Path: /home/xxxxxxxxx/.local/share/claude/versions/2.1.353
+Config install method: not set
+Search: OK (bundled)
+Auto-updates: disabled (set by env: DISABLE_AUTOUPDATER)
+Auto-update channel: latest
+Last update attempt: none recorded
+Managed settings (remote): not fetched — no usable credentials for the settings fetch
+Organization policy: not fetched: no API key or claude.ai sign-in for the policy lookup (apiKeyHelper keys are not used for it)
+
+API connectivity
+- Not tested: CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set
+
+Remote Control
+Remote Control requires a claude.ai subscription. Run claude auth login to sign in with your claude.ai account.
+- Not signed in to claude.ai
+- claude.ai subscription auth not active
+- Sign-in is missing the user:profile scope
+- Organization not found
+- Feature-flag evaluation disabled (disabled by CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC)
+- Remote Control availability could not be verified (no server response this session)
+
+This machine
+- Shell start: not timed. To time it, run claude doctor in a project folder you've trusted
+
+⚠ 5 warnings found
+- Native installation exists but ~/.local/bin is not in your PATH
+  Fix: Run: echo 'export PATH="$HOME/.local/bin:$PATH"' >> your shell config file then open a new terminal or run: source your shell config file
+- Running native installation but config install method is 'not set'
+  Fix: Run claude install to update configuration
+- claude command at <home>/.local/bin/claude missing or broken (<home>/.local/bin does not exist)
+  Fix: Run claude install to repair the installation.
+- claude command at <home>/.local/bin/claude missing or broken
+  Fix: Run claude install to repair the installation.
+- Sandbox paths written for Windows name no folder on this computer: D:/secret (sandbox.filesystem.denyRead, user settings)
+  Fix: Here each is read as a relative path, so a deny protects nothing and an allow opens nothing, and on Linux a write deny can leave an empty folder of that name while a command runs. To cover this computer too, add the path as it is spelled here to the same list. A list that holds a path spelled for this computer is taken as shared across systems and is not named here.
+
+For a full setup checkup that can also fix issues, run /doctor in a Claude Code session on this machine.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

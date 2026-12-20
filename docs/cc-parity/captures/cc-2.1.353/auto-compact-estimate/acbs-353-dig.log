@@ -1,0 +1,9 @@
+353 dig 14600 requests 4 compact True result_chars 14600
+353 dig 7400 requests 3 compact False result_chars 7400
+353 dig 11000 requests 4 compact True result_chars 11000
+353 dig 9200 requests 4 compact True result_chars 9200
+353 dig 8300 requests 3 compact False result_chars 8300
+353 dig 8750 requests 3 compact False result_chars 8750
+353 dig 8975 requests 3 compact False result_chars 8975
+353 dig 9087 requests 4 compact True result_chars 9087
+353 dig 9031 requests 3 compact False result_chars 9031

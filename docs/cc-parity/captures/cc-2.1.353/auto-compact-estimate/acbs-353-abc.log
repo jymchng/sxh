@@ -1,0 +1,9 @@
+353 abc 14600 requests 4 compact True result_chars 14599
+353 abc 7400 requests 3 compact False result_chars 7399
+353 abc 11000 requests 4 compact True result_chars 10999
+353 abc 9200 requests 4 compact True result_chars 9199
+353 abc 8300 requests 3 compact False result_chars 8299
+353 abc 8750 requests 4 compact True result_chars 8749
+353 abc 8525 requests 4 compact True result_chars 8525
+353 abc 8412 requests 3 compact False result_chars 8411
+353 abc 8468 requests 4 compact True result_chars 8467

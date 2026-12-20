@@ -1,0 +1,7 @@
+--- seq 2 msgs 5 tools 6 effort medium
+  text: # Environment update
+ - Primary working directory: / (was /var/tmp/cc353/t353a/p/rm-353/proj)
+--- seq 3 msgs 2 tools 6 effort medium
+  text: # Environment
+You have been invoked in the following environment: 
+ - Primary working directory: /

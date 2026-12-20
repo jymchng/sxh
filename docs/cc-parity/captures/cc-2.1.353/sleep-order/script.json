@@ -1,0 +1,13 @@
+{"rules":[
+ {"name":"c0","match":{"prompt":"probe","step":0,"tools":true},"reply":{"content":[
+   {"type":"tool_use","name":"Bash","input":{"command":"sleep 2","description":"wait"}},
+   {"type":"tool_use","name":"Bash","input":{"command":"date +%s.%N > t2.txt; cat t2.txt","description":"two"}},
+   {"type":"tool_use","name":"Read","input":{"file_path":"/var/tmp/cc353/t353a/seed-sleep/marker.txt"}}
+ ]}},
+ {"name":"c1","match":{"prompt":"probe","step":1,"tools":true},"reply":{"content":[
+   {"type":"tool_use","name":"Bash","input":{"command":"cat a.txt","description":"cat"}},
+   {"type":"tool_use","name":"Bash","input":{"command":"sleep 2","description":"wait"}},
+   {"type":"tool_use","name":"Bash","input":{"command":"ls","description":"ls"}}
+ ]}},
+ {"name":"c2","match":{"prompt":"probe","step":2},"reply":{"content":[{"type":"text","text":"done"}]}}
+]}

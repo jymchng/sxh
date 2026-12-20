@@ -1,0 +1,5 @@
+$ claude plugin install pc@localmk --config endpoint=b   (2.1.353, plugin already installed)
+Installing plugin "pc@localmk"...✔ Plugin "pc@localmk" is already installed (scope: user) — it loads in place from <dir>/mk/plugins/pc, so edits there take effect at the next session start or /reload-plugins
+Configuration saved.
+
+2.1.352 prints the first line only. 2.1.353 also prints "Configuration saved." after "✔ Successfully installed plugin: pc@localmk (scope: user)" on a first install with --config.

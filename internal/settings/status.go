@@ -45,7 +45,6 @@ var statusTable = map[string]keyStatus{
 	"processWrapper":             applied("The corporate launcher: an argv prefix for the processes sxh starts of itself (sxh-daemon and its restart, the pull-request watcher, teammate panes); CLAUDE_CODE_PROCESS_WRAPPER wins when set. Read when sxh-daemon starts."),
 	"policyHelper":               applied("Run by sxh-daemon from the managed settings at start and every refreshIntervalMs; its output's managedSettings replace the managed tier (best guess of the helper's exchange, docs/differences-from-cc.md)."),
 	"policyHelpers":              applied("Per-OS policy helpers (path, or an inline sh script), with retries, onFailure, outputBehavior and static defaultSettings / default payloads, run by sxh-daemon from the managed settings (best guess of the helper's exchange, docs/differences-from-cc.md)."),
-	"xaaIdp":                     stored("sxh's MCP client has no cross-app access (XAA) sign-in."),
 	"wslInheritsWindowsSettings": stored(whyPolicy),
 	"parentSettingsBehavior":     applied("How a session's inline managed settings (--managed-settings) meet the managed files: first-wins (default) drops them, merge puts their restrictions under the files'."),
 	"managedSourcesBehavior":     stored(whyPolicy),
@@ -131,7 +130,7 @@ var statusTable = map[string]keyStatus{
 	// Skills, hooks, tools.
 	"skillOverrides":                  applied("Per user or project skill: name-only lists it without its description; user-invocable-only hides it from the model but keeps /name; off hides it from both (skills.list reports the override)."),
 	"disableBundledSkills":            applied("true removes the bundled skills (dataviz, update-config, verify, debug, simplify, batch, fewer-permission-prompts, loop, run, run-skill-generator, code-review, artifact-design, artifact-diagramming, design-sync) from the \"/\" menu and the model's listing; /doctor stays, /security-review stays typable but hidden from the model. CLAUDE_CODE_DISABLE_BUNDLED_SKILLS does the same."),
-	"disableDirectMcpSkills":          stored("sxh loads no skills from MCP servers (only their tools, prompts and resources), so there is nothing to turn off."),
+	"disableDirectMcpSkills":          applied("true in the managed settings lists and loads no skill of an MCP server and reads none of a connected one; each server keeps its tools. sxh has no plans, so these skills are on unless the managed settings set it. In a user, project or local settings file it has no effect."),
 	"disableMcpEvents":                applied("true in the managed settings refuses McpEvents (listing and subscribing) and stops every running MCP event subscription with a notice. sxh has no plans, so MCP events are on unless the managed settings set it."),
 	"hooks":                           applied("Hooks by event (command, http, prompt, agent and mcp_tool handlers); the hooks of every source run."),
 	"disableAllHooks":                 applied("true in the managed settings runs no hook; true in another file runs only the managed settings' hooks (hooks.list lists the hooks that run). The TUI's status line command does not honour it yet."),

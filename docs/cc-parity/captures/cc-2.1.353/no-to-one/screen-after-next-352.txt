@@ -1,0 +1,40 @@
+
+ ▐▛███▛█   Claude Code v2.1.352
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /var/tmp/cc353/t353a/p/no-352/proj
+
+
+❯ probe no
+
+  Did not run 2 calls
+  ⎿  $ touch one.txt
+  ⎿  Interrupted · What should Claude do instead?
+
+● Write(three.txt)
+  ⎿  Rejected write to three.txt
+      1 x
+
+❯ next step
+
+● done
+
+✻ Cooked for 0s · done 11:30 PM
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts

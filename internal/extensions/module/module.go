@@ -326,6 +326,11 @@ func (m *Module) Init(s *application.Services) error {
 		OnRequest:      m.onMCPRequest,
 		OnNotification: m.onMCPNotification,
 		LogDir:         m.mcpLogDir(),
+		// disableDirectMcpSkills of the managed settings (2.1.353).
+		SkillsOff: func(ws string) bool {
+			v, _ := m.mcpSettings(context.Background(), mcp.WorkspaceDir(ws))
+			return v.DirectSkillsOff
+		},
 		// Each session's stdio servers run with its variables.
 		SessionEnv: func(sessionID string) []string {
 			if sessionID != "" {

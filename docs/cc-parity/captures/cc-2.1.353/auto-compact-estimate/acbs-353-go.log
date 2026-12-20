@@ -1,0 +1,9 @@
+353 go 14600 requests 4 compact True result_chars 14600
+353 go 7400 requests 4 compact True result_chars 7400
+353 go 3800 requests 3 compact False result_chars 3800
+353 go 5600 requests 3 compact False result_chars 5599
+353 go 6500 requests 4 compact True result_chars 6500
+353 go 6050 requests 3 compact False result_chars 6050
+353 go 6275 requests 3 compact False result_chars 6274
+353 go 6387 requests 3 compact False result_chars 6385
+353 go 6443 requests 4 compact True result_chars 6442
