@@ -63,6 +63,7 @@ var routeLanes = map[string]server.Lane{
 	"hooks.list":                         laneOrdered,
 	"hooks.notify":                       laneOrdered,
 	"hooks.run_setup":                    laneOrdered,
+	"hooks.session_start":                laneOrdered,
 	"input.image.upload":                 laneOrdered,
 	"instructions.init_prompt":           laneOrdered,
 	"instructions.list":                  laneRead,
