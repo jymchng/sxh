@@ -701,7 +701,10 @@ func ccSuggestions(det approvalDetail) []any {
 		if g.AddDir != "" {
 			out = append(out, map[string]any{"type": "addDirectories", "directories": []string{g.AddDir}, "destination": "session"})
 		}
-		if g.ThenMode != "" {
+		if g.ThenMode != "" && (g.ThenMode != "auto" || g.AddDir != "") {
+			// The switch to auto mode is a dialog's answer: Claude Code
+			// 2.1.351 suggests no setMode auto (auto mode available,
+			// probe2 and probe5).
 			out = append(out, map[string]any{"type": "setMode", "mode": g.ThenMode, "destination": "session"})
 		}
 	}
@@ -735,6 +738,11 @@ func grantOf(v any, det approvalDetail) (scope, thenMode string) {
 					scope = "session"
 				}
 			}
+		case "addDirectories":
+			// The directory answer of the approval (a session grant).
+			if scope == "" && addDirOffered(det) {
+				scope = "session"
+			}
 		case "setMode":
 			if mode, _ := m["mode"].(string); mode == "acceptEdits" || mode == "auto" || mode == "default" {
 				thenMode = mode
@@ -742,6 +750,17 @@ func grantOf(v any, det approvalDetail) (scope, thenMode string) {
 		}
 	}
 	return scope, thenMode
+}
+
+// addDirOffered reports an approval whose session answer adds a
+// directory.
+func addDirOffered(det approvalDetail) bool {
+	for _, g := range det.GrantOptions {
+		if g.Scope == "session" && g.AddDir != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // ---- hook callbacks ----

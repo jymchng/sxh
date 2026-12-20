@@ -168,6 +168,21 @@ func (HistoryRepo) RewindTx(ctx context.Context, r Runner, sessionID string, aft
 	return res.RowsAffected()
 }
 
+// HideItemTx soft-hides one item under rewindID and reports whether it
+// was visible: a prompt a running turn had taken that goes back to the
+// queue (turn.cancel put_back) leaves the conversation alone, the items
+// after it stay.
+func (HistoryRepo) HideItemTx(ctx context.Context, r Runner, sessionID, itemID, rewindID string, at time.Time) (bool, error) {
+	defer historyChange(r)()
+	res, err := r.ExecContext(ctx, `UPDATE conversation_items SET rewound_at=?, rewind_id=?
+		WHERE session_id=? AND id=? AND rewound_at IS NULL`, nano(at), rewindID, sessionID, itemID)
+	if err != nil {
+		return false, fmt.Errorf("sqlite: hide item: %w", err)
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
 // UnrewindTx makes the items hidden by one rewind operation visible again
 // and returns how many rows were restored.
 func (HistoryRepo) UnrewindTx(ctx context.Context, r Runner, sessionID, rewindID string) (int64, error) {

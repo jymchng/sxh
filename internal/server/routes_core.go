@@ -502,6 +502,9 @@ func coreRoutes(s *Server) []RouteSpec {
 				// "stopped" afterwards, where a plain cancel (Esc) leaves
 				// it in the state it had (feature overview_working).
 				Stop bool `json:"stop"`
+				// PutBack: a queued turn the turn took mid-turn, whose
+				// prompt goes back to the queue (feature cancel_put_back).
+				PutBack string `json:"put_back"`
 			}
 			if err := json.Unmarshal(params, &p); err != nil {
 				return nil, jsonrpc.InvalidParams(err.Error())
@@ -528,7 +531,7 @@ func coreRoutes(s *Server) []RouteSpec {
 			}
 			// A client's cancel is the user's interrupt: the session's
 			// pending wake-ups are cancelled with the turn.
-			tr, err := app.TurnInterruptWith(ctx, p.SessionID, p.TurnID, application.CancelOptions{RestorePrompt: p.RestorePrompt, By: ClientIDFrom(ctx)})
+			tr, err := app.TurnInterruptWith(ctx, p.SessionID, p.TurnID, application.CancelOptions{RestorePrompt: p.RestorePrompt, By: ClientIDFrom(ctx), PutBack: p.PutBack})
 			if err != nil {
 				return nil, appErr(err)
 			}
@@ -918,5 +921,6 @@ func historyItems(rows []*sqlite.HistoryItem) []historyItem {
 // that produced nothing out of the conversation (session.rewound with
 // reason "cancelled_before_output").
 func init() {
-	RegisterFeatures(application.FeatureCancelDropsPrompt, application.FeatureStopRecords, application.FeatureApprovalNotes)
+	RegisterFeatures(application.FeatureCancelDropsPrompt, application.FeatureStopRecords, application.FeatureApprovalNotes,
+		application.FeatureCancelPutBack, application.FeatureModelRequesting)
 }

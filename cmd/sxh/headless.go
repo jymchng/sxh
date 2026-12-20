@@ -626,6 +626,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 	if r.cc != nil {
 		r.cc.lastInterrupted = false
 		r.cc.userUUID = r.sdk.userUUID()
+		r.cc.userUUIDs = nil
 		r.warnCwdGone(s)
 		r.cc.newTurn(func() any { return r.initMessage(ctx, s) })
 	}
@@ -694,6 +695,8 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 		if subtype == "success" && r.cc != nil {
 			unchecked = uncheckedError(r.cc.denials)
 		}
+		// The messages the turn took in mid-turn end before its result.
+		r.sdk.endFolds(r.cc != nil && r.cc.lastInterrupted)
 		if structured {
 			res := r.result(context.Background(), s, turn.ID, subtype, start, before)
 			res.PendingApprovals = pending
@@ -775,6 +778,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 			for _, e := range ev.Events {
 				s.Apply(e)
 				r.sdk.seen(e.Sequence)
+				r.sdkEvent(e, turn.ID)
 				gf.event(e)
 				if gf.condition != "" && !wait.active {
 					// A continuation of the goal /goal set becomes the
@@ -808,6 +812,15 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 				}
 				if wait.active {
 					wait.activity()
+					if next := s.ActiveTurn(); next != nil && !done[next.ID] && r.sdk.carries(next.ID) {
+						// A message of the SDK host that waited in the
+						// daemon's queue: the run's next turn
+						// (headless_sdk_fold.go), followed by the turn loop.
+						if wait.ticker != nil {
+							wait.ticker.Stop()
+						}
+						return exitOK
+					}
 					if next := s.ActiveTurn(); next != nil && !done[next.ID] {
 						// The notification turn: the run's next turn,
 						// with its own init and result.
@@ -966,6 +979,9 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 					return exitOK
 				}
 				done[turn.ID] = true
+				// The SDK host's messages in the daemon's queue are the
+				// turn loop's to follow, not this turn's to wait for.
+				r.sdk.turnOver(done)
 				if !bgStarted && !sessionBusy(s, done, time.Now()) {
 					return wait.end(r, s) // nothing to wait for: no grace
 				}
@@ -1125,6 +1141,7 @@ func (r headlessRun) runStream(ctx context.Context, in io.Reader, first string, 
 func (r headlessRun) runSDK(ctx context.Context, in io.Reader, first string, replay bool, sigs <-chan os.Signal) int {
 	code := exitOK
 	c := r.sdk
+	c.replay = replay
 	go c.read(ctx, in, func(in io.Reader) lineScanner {
 		sc := bufio.NewScanner(in)
 		sc.Buffer(make([]byte, 0, 1<<20), 64<<20)
@@ -1144,6 +1161,9 @@ func (r headlessRun) runSDK(ctx context.Context, in io.Reader, first string, rep
 	wctx, stopWatch := context.WithCancel(ctx)
 	defer stopWatch()
 	go c.watchScheduled(wctx)
+	// What still waits in the daemon's queue when the run ends does not
+	// run without it.
+	defer c.dropQueued(context.WithoutCancel(ctx))
 	for {
 		var wait <-chan time.Time
 		if idle > 0 && ran {
@@ -1181,21 +1201,18 @@ func (r headlessRun) runSDK(ctx context.Context, in io.Reader, first string, rep
 			continue
 		}
 		msg := u.msg
-		text := userText(msg["message"])
-		if replay {
-			msg["session_id"] = r.sid
-			if _, ok := msg["parent_tool_use_id"]; !ok {
-				msg["parent_tool_use_id"] = nil
-			}
-			if _, ok := msg["uuid"]; !ok {
-				msg["uuid"] = ccUUID(r.sid, "replay", u.line)
-			}
-			msg["isReplay"] = true
-			r.emitReplay(msg)
+		text := u.text
+		if replay && msg != nil {
+			r.emitReplay(c.replayOf(u))
 		}
 		if text == "" {
 			c.done("completed")
 			continue
+		}
+		if u.turnID != "" {
+			// The daemon's queue carried it: the run follows its turn
+			// (headless_sdk_fold.go).
+			text = ""
 		}
 		c.lifecycle(u.uuid, "started")
 		if r.cc != nil {

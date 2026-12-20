@@ -397,6 +397,16 @@ func TestCCSuggestionsAndGrants(t *testing.T) {
 	if s, m := grantOf(perms, det); s != "local" || m != "acceptEdits" {
 		t.Errorf("grantOf = %q %q", s, m)
 	}
+	// The switch to auto mode is not suggested (Claude Code 2.1.351);
+	// an echoed addDirectories is the session answer when no rule is kept.
+	_ = json.Unmarshal([]byte(`{"grant_options":[{"scope":"once"},{"scope":"session","add_dir":"/w","then_mode":"acceptEdits"},{"scope":"once","then_mode":"auto"}]}`), &det)
+	if b, _ := json.Marshal(ccSuggestions(det)); string(b) != `[{"destination":"session","directories":["/w"],"type":"addDirectories"},{"destination":"session","mode":"acceptEdits","type":"setMode"}]` {
+		t.Errorf("suggestions without auto: %s", b)
+	}
+	_ = json.Unmarshal([]byte(`[{"type":"addDirectories","directories":["/w"],"destination":"session"},{"type":"setMode","mode":"acceptEdits","destination":"session"}]`), &perms)
+	if s, m := grantOf(perms, det); s != "session" || m != "acceptEdits" {
+		t.Errorf("grantOf addDirectories = %q %q", s, m)
+	}
 	if s, _ := grantOf([]any{map[string]any{"type": "addRules", "destination": "userSettings"}}, det); s != "" {
 		t.Errorf("a scope the approval does not offer: %q", s)
 	}

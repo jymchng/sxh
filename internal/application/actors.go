@@ -509,6 +509,9 @@ func (a *sessionActor) finish(ctx context.Context, m msgFinishTurn) error {
 	// A user's turn cancelled before any output, by a client that puts
 	// its prompt back, leaves the conversation (cancel_restore.go).
 	drop := a.planCancelRestore(ctx, tr, m.Status)
+	// A prompt the turn took mid-turn goes back to the queue when the
+	// cancelling client asked for it (cancel_putback.go).
+	back := a.planPutBack(ctx, tr, m.Status)
 	sessChanged := false
 	if sess.CurrentTurnID == tr.ID {
 		sess.CurrentTurnID = ""
@@ -523,12 +526,20 @@ func (a *sessionActor) finish(ctx context.Context, m msgFinishTurn) error {
 	if drop != nil {
 		evs = append(evs, drop.event(sess.ID, tr.ID))
 	}
+	if back != nil {
+		evs = append(evs, back.events(sess.ID, tr.ID)...)
+	}
 	if _, err = a.svc.events.Commit(ctx, sess.ID, func(tx *sqlTx) error {
 		if err := a.svc.repos.Turns.UpdateTx(ctx, tx, tr); err != nil {
 			return err
 		}
 		if drop != nil {
 			if err := drop.applyTx(ctx, tx, sess.ID); err != nil {
+				return err
+			}
+		}
+		if back != nil {
+			if err := back.applyTx(ctx, a, tx); err != nil {
 				return err
 			}
 		}
@@ -573,6 +584,9 @@ func (a *sessionActor) drainQueue(ctx context.Context) {
 					fold = append(fold, q)
 				}
 			}
+		case wasPutBack(next):
+			// A prompt put back runs in a turn of its own
+			// (cancel_putback.go).
 		case midTurnEligible(next):
 			// So does every other queued user prompt (midturn.go).
 			for _, q := range queued {

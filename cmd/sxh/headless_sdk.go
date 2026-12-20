@@ -92,6 +92,19 @@ type sdkUser struct {
 	adopt  string
 	after  int64
 	wakeup string
+	// n numbers the message; text is its prompt; local: a slash command
+	// (or an empty message), which runs here at its turn; held: the
+	// daemon's queue did not take it.
+	n     int
+	text  string
+	local bool
+	held  bool
+	// turnID is the daemon's queued turn that carries the message while
+	// a turn works (headless_sdk_fold.go); the run follows it from the
+	// event cursor after.
+	turnID string
+	// requeueMS is requeue_if_interrupted_within_ms (0 without).
+	requeueMS int
 }
 
 // sdkCtl serves the control protocol of one `sxh -p` run.
@@ -147,6 +160,24 @@ type sdkCtl struct {
 	// apply_flag_settings), which get_settings reports: sxh's own
 	// launch flags also become flag settings, Claude Code's do not.
 	flags map[string]any
+	// The messages the daemon's queue carries (headless_sdk_fold.go):
+	// submitMu orders the handing over against the turn loop taking the
+	// next message; folded are the messages the running turn took in;
+	// intWait is an interrupt whose answer waits for a put-back; noSlash
+	// is --disable-slash-commands.
+	submitMu sync.Mutex
+	nextN    int
+	folded   []sdkFold
+	intWait  *sdkInterruptWait
+	noSlash  bool
+	// live: the running turn has not ended (a message that arrives
+	// during the wait for background work runs at its turn, as before);
+	// replay is --replay-user-messages.
+	live   bool
+	replay bool
+	// reqIter is the last model request the running turn announced
+	// (model.requesting's iteration).
+	reqIter int
 }
 
 // sdkReply is the host's control_response to one of sxh's requests.
@@ -161,7 +192,7 @@ func newSDKCtl(r headlessRun, stdio, bypass bool, sdkMCP []string) *sdkCtl {
 		bypassLaunched: bypass, sdkMCP: sdkMCP, wake: make(chan struct{}, 1),
 		pending: map[string]chan sdkReply{}, decided: map[string]string{}, asked: map[string]bool{},
 		served: map[string]bool{}, turns: map[string]string{}, ours: map[string]bool{}, adopted: map[string]bool{},
-		start: time.Now()}
+		start: time.Now(), noSlash: r.noSlash}
 }
 
 func (c *sdkCtl) write(v any) {
@@ -270,12 +301,18 @@ func (c *sdkCtl) read(ctx context.Context, in io.Reader, newScanner func(io.Read
 		case "control_response":
 			c.deliver(msg)
 		case "user":
-			u := sdkUser{msg: msg, line: line}
+			u := sdkUser{msg: msg, line: line, text: userText(msg["message"]), requeueMS: requeueOf(msg)}
 			u.uuid, _ = msg["uuid"].(string)
+			u.local = !plainPrompt(u.text, c.noSlash)
 			c.mu.Lock()
+			c.nextN++
+			u.n = c.nextN
 			c.queue = append(c.queue, u)
 			c.mu.Unlock()
 			c.lifecycle(u.uuid, "queued")
+			// Behind a running turn it waits in the daemon's queue,
+			// where the turn can take it in (headless_sdk_fold.go).
+			c.presubmit(ctx)
 			c.signal()
 		default:
 			// keep_alive, control_cancel_request, update_environment_variables
@@ -310,22 +347,32 @@ func (c *sdkCtl) end(code int) {
 // end_session); idle fires when wait does.
 func (c *sdkCtl) next(wait <-chan time.Time) (u sdkUser, ok, idle bool) {
 	for {
+		// A message being handed to the daemon's queue is taken once
+		// the daemon answered (presubmit).
+		c.submitMu.Lock()
 		c.mu.Lock()
 		switch {
 		case c.ended:
 			c.mu.Unlock()
+			c.submitMu.Unlock()
 			return sdkUser{}, false, false
 		case len(c.queue) > 0:
 			u = c.queue[0]
 			c.queue = c.queue[1:]
+			if u.turnID != "" && u.after == 0 {
+				u.after = c.lastSeq
+			}
 			c.running = &u
 			c.mu.Unlock()
+			c.submitMu.Unlock()
 			return u, true, false
 		case c.eof:
 			c.mu.Unlock()
+			c.submitMu.Unlock()
 			return sdkUser{}, false, false
 		}
 		c.mu.Unlock()
+		c.submitMu.Unlock()
 		select {
 		case <-c.wake:
 		case <-wait:
@@ -340,7 +387,11 @@ func (c *sdkCtl) setTurn(id string) {
 		return
 	}
 	c.mu.Lock()
+	if id != c.turn {
+		c.reqIter = 0
+	}
 	c.turn = id
+	c.live = id != ""
 	if id != "" {
 		c.started = true
 		c.ours[id] = true
@@ -352,6 +403,11 @@ func (c *sdkCtl) setTurn(id string) {
 		}
 	}
 	c.mu.Unlock()
+	if id != "" {
+		// What arrived before the turn had its id waits in the daemon's
+		// queue from now on.
+		go c.presubmit(context.Background())
+	}
 }
 
 // sdkTurnLines are the main-thread messages one turn of the run wrote,
@@ -397,6 +453,8 @@ func (c *sdkCtl) done(st string) {
 	u := c.running
 	c.running, c.turn = nil, ""
 	idle := len(c.queue) == 0 && !c.ended
+	joined := c.folded
+	c.folded = nil
 	c.mu.Unlock()
 	if u == nil {
 		return
@@ -405,7 +463,20 @@ func (c *sdkCtl) done(st string) {
 	if st == "cancelled" && idle {
 		extra = map[string]any{"idle": true}
 	}
-	c.lifecycleWith(u.uuid, st, extra)
+	if len(joined) == 0 {
+		c.lifecycleWith(u.uuid, st, extra)
+		return
+	}
+	// The prompts that started the turn together end in their order;
+	// the last one says idle.
+	c.lifecycle(u.uuid, st)
+	for i, f := range joined {
+		if i == len(joined)-1 {
+			c.lifecycleWith(f.uuid, st, extra)
+		} else {
+			c.lifecycle(f.uuid, st)
+		}
+	}
 }
 
 // seen records the last session event a turn of the run saw.
@@ -430,6 +501,9 @@ func (c *sdkCtl) adopting() (string, int64) {
 	defer c.mu.Unlock()
 	if c.running == nil {
 		return "", 0
+	}
+	if c.running.turnID != "" {
+		return c.running.turnID, c.running.after // a message the daemon's queue carried
 	}
 	return c.running.adopt, c.running.after
 }
@@ -668,28 +742,68 @@ func (c *sdkCtl) interrupt(ctx context.Context, id string, req map[string]any) {
 		c.sendNow(ctx, id, req)
 		return
 	}
+	c.submitMu.Lock()
 	c.mu.Lock()
 	turn := c.turn
 	var still, cancelled []string
+	var dropped []sdkUser
+	var back *sdkFold
 	if cancelQueued {
 		for _, u := range c.queue {
 			if u.uuid != "" {
 				cancelled = append(cancelled, u.uuid)
 			}
 		}
-		c.queue = nil
+		dropped, c.queue = c.queue, nil
 	} else {
 		for _, u := range c.queue {
 			if u.uuid != "" {
 				still = append(still, u.uuid)
 			}
 		}
+		// A message the turn just took in, sent with
+		// requeue_if_interrupted_within_ms, goes back to the queue
+		// (interrupt_requeue_taken_v1); with cancel_queued it stays
+		// with the stopped turn.
+		if turn != "" && c.caps.Features["cancel_put_back"] && (c.intWait == nil || c.intWait.done) {
+			if f := c.putBackCandidate(time.Now()); f != nil {
+				cp := *f
+				back = &cp
+				f.requeueMS = 0 // at most once
+				c.intWait = &sdkInterruptWait{id: id, uuid: cp.uuid, still: still}
+			}
+		}
 	}
-	c.mu.Unlock()
 	if turn != "" {
-		c.mu.Lock()
 		c.cutTurn = turn
-		c.mu.Unlock()
+	}
+	wait := c.intWait
+	c.mu.Unlock()
+	c.submitMu.Unlock()
+	c.cancelQueuedTurns(ctx, dropped)
+	if back != nil {
+		// The daemon decides (turn.cancel put_back): the turn's event
+		// stream answers with turn.queued_put_back, or the turn ends
+		// without it (sdkEvent, endFolds).
+		err := c.link.Call(context.WithoutCancel(ctx), "turn.cancel", map[string]any{"session_id": c.sid, "turn_id": turn, "put_back": back.queued}, nil)
+		if err != nil {
+			_ = c.link.Cancel(context.WithoutCancel(ctx), c.sid, turn)
+		}
+		go func() {
+			if err == nil {
+				time.Sleep(10 * time.Second) // a turn that never reports its end
+			}
+			c.mu.Lock()
+			late := !wait.done
+			wait.done = true
+			c.mu.Unlock()
+			if late {
+				c.success(id, map[string]any{"still_queued": orEmpty(still)})
+			}
+		}()
+		return
+	}
+	if turn != "" {
 		_ = c.link.Cancel(context.WithoutCancel(ctx), c.sid, turn)
 	}
 	resp := map[string]any{"still_queued": orEmpty(still)}
@@ -757,16 +871,21 @@ func (c *sdkCtl) cancelAsync(id string, req map[string]any) {
 		c.fail(id, "cancel_async_message: message_uuid must be a string", "")
 		return
 	}
+	c.submitMu.Lock()
 	c.mu.Lock()
 	found := false
+	var dropped []sdkUser
 	for i, u := range c.queue {
 		if u.uuid == target {
 			c.queue = append(c.queue[:i:i], c.queue[i+1:]...)
+			dropped = append(dropped, u)
 			found = true
 			break
 		}
 	}
 	c.mu.Unlock()
+	c.submitMu.Unlock()
+	c.cancelQueuedTurns(context.Background(), dropped)
 	c.success(id, map[string]any{"cancelled": found})
 	if found {
 		c.lifecycle(target, "cancelled")
@@ -778,6 +897,7 @@ func (c *sdkCtl) endSession(ctx context.Context, id string) {
 	c.mu.Lock()
 	turn := c.turn
 	c.mu.Unlock()
+	c.dropQueued(ctx)
 	if turn != "" {
 		_ = c.link.Cancel(context.WithoutCancel(ctx), c.sid, turn)
 	}
