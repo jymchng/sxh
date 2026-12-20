@@ -392,7 +392,7 @@
   "field": "^stdout\\[(system/init#\\d+\\]|control_response/init#\\d+\\]\\.response\\.response)\\.capabilities(\\(len\\)|\\[\\d+\\])?$",
   "class": "b",
   "title": "SDK capabilities: sxh lists only the ones it honours",
-  "note": "Claude Code 2.1.351 lists 30 capabilities in its stream-json init and 15 in its initialize answer (observed 2026-12-18, docs/cc-parity/captures/cc-2.1.351/races and sdkctl). sxh -p lists, in Claude Code's order, the ones whose behaviour it has (sdk2, 2026-12-18): interrupt_receipt_v1, interrupt_cancel_queued_v1, interrupt_send_now_v1, msg_lifecycle_v1, ask_user_question_unanswered_v1, lifecycle_wakeup_source_v1, sdk_mcp_tools_list_changed, sdk_mcp_manifests, reload_plugins_refuse_if_busy_v1, get_usage_detached_v1, rewind_replaces_restart_v1, rewind_replaces_restart_v2 and lifecycle_idle_v1 in the init; reload_plugins_refuse_if_busy_v1, get_usage_detached_v1 and rewind_replaces_restart_v1/_v2 in the initialize answer. Not listed: interrupt_requeue_taken_v1 (sxh -p does not fold a message into the running turn: a-sdk-mid-turn-fold) and the claude.ai host features sxh does not have (ui_surface_v1, mcp_read_resource_v1, mcp_tool_ui_meta_v1, mcp_call_*, voice_call_*, withdrawn_*, file_attachments_keep_existing_v1, ui_pane_widget_v1, ask_remote_control_permission_v1, draft_activity_no_model_request_v1, comment_images_v1, request_marker_lists_v1, side_question_*); the table in docs/cc-parity/knowledge/15-headless-and-sdk.md gives each. docs/differences-from-cc.md (\"stream-json init of sxh -p\").",
+  "note": "Claude Code 2.1.351 lists 30 capabilities in its stream-json init and 15 in its initialize answer (observed 2026-12-18, docs/cc-parity/captures/cc-2.1.351/races and sdkctl). sxh -p lists, in Claude Code's order, the ones whose behaviour it has (sdk2, 2026-12-18): interrupt_receipt_v1, interrupt_cancel_queued_v1, interrupt_send_now_v1, interrupt_requeue_taken_v1 (sdk3, 2026-12-20: parity sdk/requeue), msg_lifecycle_v1, ask_user_question_unanswered_v1, lifecycle_wakeup_source_v1, sdk_mcp_tools_list_changed, sdk_mcp_manifests, reload_plugins_refuse_if_busy_v1, get_usage_detached_v1, rewind_replaces_restart_v1, rewind_replaces_restart_v2 and lifecycle_idle_v1 in the init; reload_plugins_refuse_if_busy_v1, get_usage_detached_v1 and rewind_replaces_restart_v1/_v2 in the initialize answer. Not listed: the claude.ai host features sxh does not have (ui_surface_v1, mcp_read_resource_v1, mcp_tool_ui_meta_v1, mcp_call_*, voice_call_*, withdrawn_*, file_attachments_keep_existing_v1, ui_pane_widget_v1, ask_remote_control_permission_v1, draft_activity_no_model_request_v1, comment_images_v1, request_marker_lists_v1, side_question_*); the table in docs/cc-parity/knowledge/15-headless-and-sdk.md gives each. docs/differences-from-cc.md (\"stream-json init of sxh -p\").",
   "location": "cmd/sxh/headless_sdk.go (sdkCapabilities, sdkInitCapabilities)"
  },
  {
@@ -608,6 +608,17 @@
   "title": "get_context_usage: the figures, as /context's (see b-context-figures)",
   "note": "Since sdk2 (2026-12-18) get_context_usage is /context counted as Claude Code 2.1.351 counts it (session.context count: count_tokens per part), with Claude Code's category ids, theme colors and grid (cmd/sxh/headless_sdk.go ccContextUsage, ccGridRows; TestCCContextUsageGrid). The figures differ by what the texts differ (b-context-figures); sxh counts the first exchange as a Messages category (one more count_tokens request) where Claude Code's are attachments outside the categories, so the squares after the skills shift. Since sdk3 (2026-12-20) the answer also has messageBreakdown and slashCommands with Claude Code's keys and attachment type names (prompt_snapshot and session_context included; internal/history/context_messages.go, TestMessageBreakdown): their token figures are estimates of sxh's own texts (the system prompt record, the notices, the skill listing), which differ as the texts do; the names, the keys and the counts (totalCommands, includedCommands) are compared.",
   "location": "internal/history/context_count.go, cmd/sxh/headless_sdk.go"
+ },
+ {
+  "id": "b-sdk-context-attachment-order",
+  "class": "b",
+  "run": "^sdk/context\\.sdk$",
+  "field": "^stdout\\[control_response/cu#\\d+\\]\\.response\\.response\\.messageBreakdown\\.attachmentsByType\\(names\\)$",
+  "cc": "^prompt_snapshot,skill_listing,agent_listing_delta,deferred_tools_delta,environment,model,session_context,date$",
+  "sxh": "^prompt_snapshot,skill_listing,agent_listing_delta,environment,deferred_tools_delta,model,session_context,date$",
+  "title": "get_context_usage: the attachments are listed largest first, and sxh's environment notice is larger (see b-sdk-context-figures)",
+  "note": "Both programs list messageBreakdown.attachmentsByType largest first. The names are the same eight; sxh's environment notice (202 tokens: the whole environment section) is larger than its deferred tools notice (99), Claude Code's environment record (67) smaller than its deferred_tools_delta (133), so the two change places. The entry pins both orders: another name, or a name missing, is not classified.",
+  "location": "internal/history/context_messages.go"
  },
  {
   "id": "b-sdk-init-doctor",

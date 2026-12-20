@@ -345,6 +345,13 @@ func (a *sessionActor) startTurnWith(ctx context.Context, tr *turn.Turn, insert 
 			if err != nil {
 				return err
 			}
+			if delivered == DeliveryTurnStart && sess.Config[ConfigNonInteractive] == "true" {
+				// Claude Code's print mode starts a turn with its queued
+				// prompts as one text, a line each (2.1.351, captures
+				// cc-2.1.351/sdkctl sdk3-join); its terminal UI sends
+				// them as consecutive messages.
+				it.Content = joinedAsLine(it.Content)
+			}
 			foldItems, foldTurns = append(foldItems, it), append(foldTurns, &q)
 			if delivered == DeliveryTurnStart {
 				joined = append(joined, q.ID)

@@ -31,6 +31,11 @@ import (
 // it at its start (they may be taken mid-turn as by any turn). A prompt
 // is put back at most once.
 
+// FeatureQueueJoinedNamed advertises turn.started's joined (the queued
+// turns whose prompts start the turn with it) and the one-text join of
+// a print session's queued prompts (item field joined: "line").
+const FeatureQueueJoinedNamed = "queue_joined_named"
+
 // FeatureCancelPutBack advertises turn.cancel's put_back and the
 // turn.queued_put_back event.
 const FeatureCancelPutBack = "cancel_put_back"

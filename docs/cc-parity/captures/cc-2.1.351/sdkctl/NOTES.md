@@ -74,3 +74,27 @@ The parity variants of tests/parity/scenarios/sdk.json (control, mcp,
 interrupt, question, sendnow, requeue, idle, unanswered, cron,
 listchanged, manifests, rewind, hookfail, hookask, context) repeat these
 against both programs; their goldens are tests/parity/testdata/golden/sdk_*.json.
+
+## sdk3 probes (2026-12-20)
+
+Claude Code 2.1.351 offline as above (scratch HOME and CLAUDE_CONFIG_DIR,
+dummy key, the parity stub as ANTHROPIC_BASE_URL with `sdk3-stub.json`,
+HTTPS_PROXY on a dead port), driven by drive.py with `-p --input-format
+stream-json --output-format stream-json --verbose
+--permission-prompt-tool stdio --include-partial-messages`.
+`sdk3-<name>.steps.json` is the stdin script (`sleep` in seconds),
+`sdk3-<name>.txt` the output: `>>` a line sent, `<<` a line read, `!!`
+stderr, with the seconds since the start. The home folder is scrubbed to
+`/home/<user-nm>`, the host name to `<hostname>`.
+
+| Probe | What it shows |
+|---|---|
+| fold | a user message sent while a tool runs is taken into the turn after the tool result: `command_lifecycle` `started` for it, `system/status` `requesting` with both uuids before the next request, its `completed` BEFORE the turn's result, the starter's `completed` after; the result's `user_message_uuid` is the starter's, `user_message_uuids` both. Only the first assistant line of the turn carries `user_message_uuid`. `status requesting` is written before every model request of a turn (with `--include-partial-messages` only) |
+| rq3 | the same with `requeue_if_interrupted_within_ms: 10000` on the second message and an `interrupt` 0.5 s after the `requesting` status that names it: `command_lifecycle` `queued` for it again, the answer `{"still_queued":[uuid],"put_back":[uuid]}`, "[Request interrupted by user]", the result `error_during_execution` (`user_message_uuids` the starter only, `num_turns` 3, `terminal_reason` `aborted_streaming`, `begun_message_ids` the first response, no `first_request_*`, errors `[ede_diagnostic] … stop_reason=tool_use`), the starter `cancelled` (no `idle`), then the message's own turn: `started`, init, `requesting` with its uuid alone, a request whose last user message is `[tool_result, "[Request interrupted by user]\n", the prompt]` (the "while you were working" text is gone), result `success`, `completed`, exit 0. sdk2's rq2 never showed `put_back`: without `--include-partial-messages` there is no `requesting` status, so its script's wait timed out and the interrupt came after the answer |
+| foldint | the same without the requeue field: the answer is `{"still_queued":[]}`, the taken message is `cancelled` BEFORE the result, the result names both uuids, then the starter is `cancelled` with `idle: true`; exit 1 |
+| join | two messages sent while a turn without tools works: both `queued`; when the turn ends they start ONE turn: `started`, `started`, an init whose `user_message_uuids` names both, `requesting` both, one request whose user text is `"probe b two\nprobe c three"` (one text block), a result whose `user_message_uuid` is the last and `user_message_uuids` both, then `completed` for each after the result |
+| allow-local, allow-project | print mode in a folder whose trust was never decided, a Bash call the default mode asks for. With `permissions.allow` `Bash(touch made-by-probe.txt)` in `.claude/settings.local.json` the call runs without a `can_use_tool` request (the local file's allow entries load). With the same entry in `.claude/settings.json` stderr says "Ignoring 1 permissions.allow entry from .claude/settings.json: this workspace has not been trusted. …" and the host is asked, with `permission_suggestions` `[addRules {rules [{toolName: "Bash", ruleContent: "touch made-by-probe.txt"}], behavior: "allow", destination: "localSettings"}, addDirectories [the workspace] session, setMode acceptEdits session]` and `blocked_path`; no `setMode auto` although auto mode is available |
+
+Parity variants sdk/requeue (now with partial messages), sdk/foldint and
+sdk/join repeat rq3, foldint and join against both programs; sdk/control
+checks the suggestions.

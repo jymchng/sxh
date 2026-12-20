@@ -44,6 +44,7 @@ var sdkCapabilities = []string{
 	"interrupt_receipt_v1",
 	"interrupt_cancel_queued_v1",
 	"interrupt_send_now_v1",
+	"interrupt_requeue_taken_v1",
 	"msg_lifecycle_v1",
 	"ask_user_question_unanswered_v1",
 	"lifecycle_wakeup_source_v1",
@@ -513,7 +514,7 @@ func (c *sdkCtl) carried() bool {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.running != nil && c.running.turnID != "" && c.caps.Features["queue_batch_start"]
+	return c.running != nil && c.running.turnID != "" && c.caps.Features["queue_joined_named"]
 }
 
 func (c *sdkCtl) adopting() (string, int64) {

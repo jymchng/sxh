@@ -811,7 +811,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 				}
 				if wait.active {
 					wait.activity()
-					if next := s.ActiveTurn(); next != nil && !done[next.ID] && r.sdk.carries(next.ID) {
+					if next := s.ActiveTurn(); next != nil && r.sdk.carries(next.ID) {
 						// A message of the SDK host that waited in the
 						// daemon's queue: the run's next turn
 						// (headless_sdk_fold.go), followed by the turn loop.

@@ -1,0 +1,346 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/sxh-io/sxh/internal/providers"
+	"github.com/sxh-io/sxh/internal/providers/fake"
+)
+
+// foldSDK starts a stream-json run with the control protocol and
+// --include-partial-messages; queued reports how many turns wait in the
+// daemon's queue.
+func foldSDK(t *testing.T) (h *sdkHost, done chan int, fk *fake.Fake, queued func() int, closeIn func()) {
+	t.Helper()
+	d, link, caps, sid, ws := printDaemon(t)
+	pr, pw := io.Pipe()
+	h = &sdkHost{t: t, in: pw}
+	r := headlessRun{link: link, caps: caps, sid: sid, out: &lockedWriter{w: h}, errw: io.Discard, format: formatStreamJSON,
+		denyPrompts: true, workspace: ws, cc: newCCOut(sid), verbose: true, partial: true}
+	r.sdk = newSDKCtl(r, false, false, nil)
+	done = make(chan int, 1)
+	go func() { done <- r.runStream(context.Background(), pr, "", false, make(chan os.Signal)) }()
+	queued = func() int {
+		var out struct {
+			Turns []json.RawMessage `json:"turns"`
+		}
+		if err := link.Call(context.Background(), "turn.queue.list", map[string]any{"session_id": sid}, &out); err != nil {
+			t.Fatal(err)
+		}
+		return len(out.Turns)
+	}
+	return h, done, d.Fake(), queued, func() { _ = pw.Close() }
+}
+
+func foldUser(text, uuid string, extra map[string]any) map[string]any {
+	m := map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": text}, "uuid": uuid}
+	for k, v := range extra {
+		m[k] = v
+	}
+	return m
+}
+
+func lifecycleOf(uuid, st string) func(map[string]any) bool {
+	return func(m map[string]any) bool {
+		return m["type"] == "command_lifecycle" && m["command_uuid"] == uuid && m["state"] == st
+	}
+}
+
+func uuidsOf(m map[string]any) string {
+	list, _ := m["user_message_uuids"].([]any)
+	var out []string
+	for _, x := range list {
+		s, _ := x.(string)
+		out = append(out, s[:4])
+	}
+	return strings.Join(out, ",")
+}
+
+func waitFor(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		if ok() {
+			return
+		}
+	}
+	t.Fatalf("timed out waiting for %s", what)
+}
+
+const (
+	foldU1 = "66666666-6666-4666-8666-666666666666"
+	foldU2 = "77777777-7777-4777-8777-777777777777"
+	foldU3 = "88888888-8888-4888-8888-888888888888"
+)
+
+// foldStart runs the first message to its tool call (held at g1), sends
+// the second while the tool round is open, and lets the turn take it:
+// the second request (held at g2) carries it.
+func foldStart(t *testing.T, h *sdkHost, fk *fake.Fake, queued func() int, second map[string]any) {
+	t.Helper()
+	ctx := context.Background()
+	h.send(foldUser("start the work", foldU1, nil))
+	h.wait(lifecycleOf(foldU1, "started"))
+	h.wait(isType("system", "init"))
+	if err := fk.WaitHeld(ctx, "g1"); err != nil {
+		t.Fatal(err)
+	}
+	h.send(second)
+	h.wait(lifecycleOf(foldU2, "queued"))
+	waitFor(t, "the daemon's queue to hold the message", func() bool { return queued() == 1 })
+	fk.Release("g1")
+	h.wait(lifecycleOf(foldU2, "started"))
+	st := h.wait(func(m map[string]any) bool { return m["type"] == "system" && m["status"] == "requesting" })
+	if got := uuidsOf(st); got != "6666,7777" {
+		t.Fatalf("requesting names %q, want both messages", got)
+	}
+	if err := fk.WaitHeld(ctx, "g2"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func foldSteps(fk *fake.Fake, rest ...fake.Step) {
+	read := json.RawMessage(`{"file_path":"nope.txt"}`)
+	fk.SetSteps(append([]fake.Step{
+		fake.ScriptStep{Hold: "g1", ToolCalls: []fake.ToolCall{{ID: "r1", Name: "Read", Args: read}}},
+	}, rest...)...)
+}
+
+// A message sent while a turn works is taken into the turn after its
+// tool result, as Claude Code 2.1.351 (captures cc-2.1.351/sdkctl
+// sdk3-fold): started, the requesting status names both, its completed
+// comes before the turn's result and the starter's after; the result
+// names both, and is the starter's.
+func TestSDKFoldMidTurn(t *testing.T) {
+	h, done, fk, queued, closeIn := foldSDK(t)
+	foldSteps(fk, fake.ScriptStep{Hold: "g2", Text: []string{"both done"}})
+	foldStart(t, h, fk, queued, foldUser("second thought", foldU2, nil))
+	fk.Release("g2")
+	h.wait(lifecycleOf(foldU2, "completed"))
+	res := h.wait(isType("result", ""))
+	if res["subtype"] != "success" || res["result"] != "both done" || res["user_message_uuid"] != foldU1 || uuidsOf(res) != "6666,7777" {
+		t.Errorf("result: %v", res)
+	}
+	h.wait(lifecycleOf(foldU1, "completed"))
+	reqs := fk.Requests()
+	if len(reqs) != 2 || !strings.Contains(sdkRequestText(reqs[1]), "The user sent a new message while you were working:\nsecond thought\n") {
+		t.Errorf("requests: %d", len(reqs))
+	}
+	closeIn()
+	if code := <-done; code != exitOK {
+		t.Errorf("exit %d", code)
+	}
+}
+
+// An interrupt after a message was taken, without
+// requeue_if_interrupted_within_ms (sdk3-foldint): nothing is put back,
+// the taken message is cancelled before the result, the starter after
+// it with idle, and the run ends with status 1.
+func TestSDKFoldInterrupted(t *testing.T) {
+	h, done, fk, queued, closeIn := foldSDK(t)
+	foldSteps(fk, fake.ScriptStep{Hold: "g2", Text: []string{"never"}})
+	foldStart(t, h, fk, queued, foldUser("second thought", foldU2, nil))
+	h.control("int", map[string]any{"subtype": "interrupt"})
+	r := h.response("int")["response"].(map[string]any)
+	if q, _ := r["still_queued"].([]any); len(q) != 0 || r["put_back"] != nil {
+		t.Errorf("interrupt answer: %v", r)
+	}
+	h.wait(lifecycleOf(foldU2, "cancelled"))
+	res := h.wait(isType("result", ""))
+	if res["subtype"] != "error_during_execution" || res["user_message_uuid"] != foldU1 || uuidsOf(res) != "6666,7777" {
+		t.Errorf("result: %v", res)
+	}
+	if errs, _ := res["errors"].([]any); len(errs) != 1 || !strings.HasSuffix(errs[0].(string), "stop_reason=tool_use") {
+		t.Errorf("errors: %v", res["errors"])
+	}
+	if _, has := res["first_request_input_tokens"]; has {
+		t.Errorf("an interrupted turn's result has first_request_input_tokens: %v", res)
+	}
+	last := h.wait(lifecycleOf(foldU1, "cancelled"))
+	if last["idle"] != true {
+		t.Errorf("the starter's cancelled is not idle: %v", last)
+	}
+	fk.ReleaseAll()
+	closeIn()
+	if code := <-done; code != exitError {
+		t.Errorf("exit %d, want 1", code)
+	}
+}
+
+// interrupt_requeue_taken_v1 (sdk3-rq3): an interrupt that crosses with
+// the taking of a message sent with requeue_if_interrupted_within_ms
+// puts it back. Lifecycle queued again, the answer's still_queued and
+// put_back, the interrupted result without it, and its own turn, whose
+// request has the prompt once, unwrapped.
+func TestSDKFoldPutBack(t *testing.T) {
+	h, done, fk, queued, closeIn := foldSDK(t)
+	foldSteps(fk, fake.ScriptStep{Hold: "g2", Text: []string{"never"}}, fake.TextStep{Chunks: []string{"second answer"}})
+	foldStart(t, h, fk, queued, foldUser("second thought", foldU2, map[string]any{"requeue_if_interrupted_within_ms": 10000}))
+	h.control("int", map[string]any{"subtype": "interrupt"})
+	h.wait(lifecycleOf(foldU2, "queued"))
+	r := h.response("int")["response"].(map[string]any)
+	still, _ := r["still_queued"].([]any)
+	back, _ := r["put_back"].([]any)
+	if len(still) != 1 || still[0] != foldU2 || len(back) != 1 || back[0] != foldU2 {
+		t.Fatalf("interrupt answer: %v", r)
+	}
+	res := h.wait(isType("result", ""))
+	if res["subtype"] != "error_during_execution" || res["user_message_uuid"] != foldU1 || uuidsOf(res) != "6666" {
+		t.Errorf("interrupted result: %v", res)
+	}
+	first := h.wait(lifecycleOf(foldU1, "cancelled"))
+	if first["idle"] != nil {
+		t.Errorf("the starter's cancelled says idle with a message waiting: %v", first)
+	}
+	fk.ReleaseAll()
+	h.wait(lifecycleOf(foldU2, "started"))
+	if init := h.wait(isType("system", "init")); uuidsOf(init) != "7777" {
+		t.Errorf("init of the message's own turn: %v", init["user_message_uuids"])
+	}
+	res = h.wait(isType("result", ""))
+	if res["subtype"] != "success" || res["result"] != "second answer" || res["user_message_uuid"] != foldU2 || uuidsOf(res) != "7777" {
+		t.Errorf("the result of the message put back: %v", res)
+	}
+	h.wait(lifecycleOf(foldU2, "completed"))
+	reqs := fk.Requests()
+	if len(reqs) != 3 {
+		t.Fatalf("requests = %d, want 3", len(reqs))
+	}
+	if text := sdkRequestText(reqs[2]); strings.Count(text, "second thought") != 1 || strings.Contains(text, "while you were working") ||
+		!strings.Contains(text, "[Request interrupted by user]") {
+		t.Errorf("the request of the message put back:\n%s", text)
+	}
+	// A second interrupt, idle now, has nothing to put back.
+	h.control("int2", map[string]any{"subtype": "interrupt"})
+	if r := h.response("int2")["response"].(map[string]any); r["put_back"] != nil {
+		t.Errorf("idle interrupt: %v", r)
+	}
+	closeIn()
+	if code := <-done; code != exitOK {
+		t.Errorf("exit %d", code)
+	}
+}
+
+// Messages queued behind a turn that calls no tool start one turn
+// together (sdk3-join): started for each, an init that names both, one
+// request with the prompts as one text, a result that is the last
+// message's, and completed for each after it. A message cancelled
+// with cancel_async_message leaves the daemon's queue too.
+func TestSDKQueuedStartTogether(t *testing.T) {
+	h, done, fk, queued, closeIn := foldSDK(t)
+	fk.SetSteps(
+		fake.ScriptStep{Hold: "g1", HoldAt: 1, Text: []string{"slow", " answer"}},
+		fake.TextStep{Chunks: []string{"two and three"}},
+	)
+	h.send(foldUser("first", foldU1, nil))
+	h.wait(isType("system", "init"))
+	if err := fk.WaitHeld(context.Background(), "g1"); err != nil {
+		t.Fatal(err)
+	}
+	gone := "99999999-9999-4999-8999-999999999999"
+	h.send(foldUser("withdrawn", gone, nil))
+	h.wait(lifecycleOf(gone, "queued"))
+	waitFor(t, "the daemon's queue to hold the message", func() bool { return queued() == 1 })
+	h.control("drop", map[string]any{"subtype": "cancel_async_message", "message_uuid": gone})
+	if r := h.response("drop")["response"].(map[string]any); r["cancelled"] != true {
+		t.Fatalf("cancel_async_message: %v", r)
+	}
+	waitFor(t, "the withdrawn message to leave the daemon's queue", func() bool { return queued() == 0 })
+	h.send(foldUser("say two", foldU2, nil))
+	h.send(foldUser("say three", foldU3, nil))
+	h.wait(lifecycleOf(foldU3, "queued"))
+	waitFor(t, "the daemon's queue to hold both messages", func() bool { return queued() == 2 })
+	fk.Release("g1")
+	res := h.wait(isType("result", ""))
+	if res["result"] != "slow answer" || uuidsOf(res) != "6666" {
+		t.Errorf("first result: %v", res)
+	}
+	h.wait(lifecycleOf(foldU1, "completed"))
+	h.wait(lifecycleOf(foldU2, "started"))
+	h.wait(lifecycleOf(foldU3, "started"))
+	if init := h.wait(isType("system", "init")); uuidsOf(init) != "7777,8888" {
+		t.Errorf("init names %q, want both", uuidsOf(init))
+	}
+	res = h.wait(isType("result", ""))
+	if res["result"] != "two and three" || res["user_message_uuid"] != foldU3 || uuidsOf(res) != "7777,8888" {
+		t.Errorf("joined result: %v", res)
+	}
+	h.wait(lifecycleOf(foldU2, "completed"))
+	h.wait(lifecycleOf(foldU3, "completed"))
+	reqs := fk.Requests()
+	if len(reqs) != 2 {
+		t.Fatalf("requests = %d, want 2 (one turn for both messages)", len(reqs))
+	}
+	if text := sdkRequestText(reqs[1]); !strings.Contains(text, "say two\nsay three") || strings.Contains(text, "withdrawn") {
+		t.Errorf("the joined request:\n%s", text)
+	}
+	closeIn()
+	if code := <-done; code != exitOK {
+		t.Errorf("exit %d", code)
+	}
+}
+
+// requeue_if_interrupted_within_ms: a whole number from 1, at most
+// 10000; nothing without a uuid.
+func TestRequeueOf(t *testing.T) {
+	for _, c := range []struct {
+		msg  string
+		want int
+	}{
+		{`{"uuid":"u","requeue_if_interrupted_within_ms":250}`, 250},
+		{`{"uuid":"u","requeue_if_interrupted_within_ms":99999}`, 10000},
+		{`{"uuid":"u","requeue_if_interrupted_within_ms":0}`, 0},
+		{`{"uuid":"u","requeue_if_interrupted_within_ms":1.5}`, 0},
+		{`{"uuid":"u","requeue_if_interrupted_within_ms":"250"}`, 0},
+		{`{"requeue_if_interrupted_within_ms":250}`, 0},
+		{`{"uuid":"u"}`, 0},
+	} {
+		var m map[string]any
+		_ = json.Unmarshal([]byte(c.msg), &m)
+		if got := requeueOf(m); got != c.want {
+			t.Errorf("requeueOf(%s) = %d, want %d", c.msg, got, c.want)
+		}
+	}
+	// The window runs from the requesting status; an answered message
+	// and one that joined at the turn's start do not go back.
+	now := time.Now()
+	c := &sdkCtl{folded: []sdkFold{{uuid: "u", queued: "q", requeueMS: 500, requestAt: now.Add(-400 * time.Millisecond)}}}
+	if c.putBackCandidate(now) == nil {
+		t.Error("inside the window: no candidate")
+	}
+	if c.putBackCandidate(now.Add(200*time.Millisecond)) != nil {
+		t.Error("after the window: a candidate")
+	}
+	c.folded[0].requestAt = time.Time{}
+	if c.putBackCandidate(now.Add(time.Hour)) == nil {
+		t.Error("before the requesting status: no candidate")
+	}
+	c.folded[0].answered = true
+	if c.putBackCandidate(now) != nil {
+		t.Error("answered: a candidate")
+	}
+	c.folded[0].answered, c.folded[0].atStart = false, true
+	if c.putBackCandidate(now) != nil {
+		t.Error("joined at the start: a candidate")
+	}
+}
+
+func sdkRequestText(req providers.Request) string {
+	var b strings.Builder
+	for _, m := range req.Messages {
+		for _, blk := range m.Blocks {
+			switch v := blk.(type) {
+			case providers.TextBlock:
+				b.WriteString(v.Text + "\n")
+			case providers.ToolResultBlock:
+				b.WriteString(v.Content + "\n")
+			}
+		}
+	}
+	return b.String()
+}

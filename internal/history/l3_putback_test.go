@@ -195,3 +195,56 @@ func TestL3PutBackNeedsAnUnansweredDelivery(t *testing.T) {
 		t.Fatalf("a prompt of another turn was put back: %v", back)
 	}
 }
+
+// In a print session (sxh -p) the queued prompts that start a turn
+// together reach the model as one text, a line each, as Claude Code
+// 2.1.351's print mode sends them (captures cc-2.1.351/sdkctl sdk3-join:
+// "probe b two\nprobe c three"); turn.started names the joined turns.
+func TestL3PrintQueuedPromptsStartAsOneText(t *testing.T) {
+	e := setup(t, daemontest.Options{})
+	f := e.d.Fake()
+	if err := e.c.Do(ctx(t), "session.configure", map[string]any{"session_id": e.sid, "mcp_non_interactive": "true"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	f.SetSteps(
+		fake.ScriptStep{Hold: "g1", HoldAt: 1, Text: []string{"thinking", " more"}},
+		fake.TextStep{Chunks: []string{"C and D"}},
+	)
+	turnID := e.submit(t, "first")
+	if err := f.WaitHeld(ctx(t), "g1"); err != nil {
+		t.Fatal(err)
+	}
+	q1, err := e.c.TurnSubmitWith(ctx(t), e.sid, "queued one: say C", client.SubmitOptions{Queue: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	q2, err := e.c.TurnSubmitWith(ctx(t), e.sid, "queued two: say D", client.SubmitOptions{Queue: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Release("g1")
+	e.wait(t, turnID, "COMPLETED")
+	e.wait(t, q1.ID, "COMPLETED")
+	e.wait(t, q2.ID, "CANCELLED")
+
+	reqs := f.Requests()
+	if len(reqs) != 2 {
+		t.Fatalf("requests = %d, want 2", len(reqs))
+	}
+	if text := requestText(reqs[1]); !strings.Contains(text, "queued one: say C\nqueued two: say D") {
+		t.Fatalf("second request:\n%s", text)
+	}
+	last := reqs[1].Messages[len(reqs[1].Messages)-1]
+	if len(last.Blocks) != 1 {
+		t.Fatalf("the joined prompts are %d blocks, want one text", len(last.Blocks))
+	}
+	var joined []any
+	for _, p := range e.payloads(t, "turn.started") {
+		if p["turn_id"] == q1.ID {
+			joined, _ = p["joined"].([]any)
+		}
+	}
+	if len(joined) != 1 || joined[0] != q2.ID {
+		t.Fatalf("turn.started joined = %v", joined)
+	}
+}

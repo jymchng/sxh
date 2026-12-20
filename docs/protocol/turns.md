@@ -26,6 +26,7 @@ Capability strings (`runtime.capabilities.features`):
 | `send_now_held` | `turn.send_now {held: true}`: the client holds slash commands queued behind the turn, and send now pushes the turn to its end so that they run; a command turn submitted with `delivery: "mid_turn"` (a custom command or skill sent now) is delivered into the running turn and raised by send now |
 | `send_now_cut` | a turn that `turn.send_now` interrupted ends with `metadata.interrupted_by = "send_now"` and `interrupted_by` in `turn.cancelled` |
 | `cancel_drops_prompt` | `turn.cancel {restore_prompt: true}`: a user's turn cancelled before any output leaves the conversation; `session.rewound {reason: "cancelled_before_output"}` follows `turn.cancelled` (§9) |
+| `queue_joined_named` | `turn.started {joined}` names the queued turns whose prompts start the turn with it; in a print session (`mcp_non_interactive`) those prompts reach the model as one text, a line each (item field `joined: "line"`) |
 | `cancel_put_back` | `turn.cancel {put_back: <queued turn id>}`: a prompt the cancelled turn took mid-turn goes back to the queue when the model has not answered it; `turn.queued` and `turn.queued_put_back` precede `turn.cancelled` (§9.3) |
 | `model_requesting` | ephemeral `model.requesting` right before each model request of a turn (§2) |
 | `stop_records` | a user's stop (`turn.cancel`, `agent.cancel`) keeps the reply so far as an `assistant_message` and records `context {source: "interrupt"}`; a tool running then gets the refusal result (§9.1) |
@@ -201,9 +202,14 @@ to end: the running turn takes it at its next tool-round boundary.
   gets a `user_message` item `{"text", "delivered": "turn_start",
   "queued_turn_id"}` (and `turn.queued_delivered` with `delivered:
   "turn_start"`). The starting turn's `turn.started` names them in
-  `joined` (the queued turn ids, in order), so a client knows the turn's
-  prompts from its first event. The model gets the text unwrapped, as
-  consecutive user messages. Queued task notifications start together the same way
+  `joined` (the queued turn ids, in order; feature
+  `queue_joined_named`), so a client knows the turn's prompts from its
+  first event. The model gets the text unwrapped, as consecutive user
+  messages (Claude Code's terminal UI). In a print session
+  (`mcp_non_interactive`: `sxh -p`) a joined plain prompt continues the
+  prompt before it on a new line of the same text block, as Claude
+  Code's print mode sends its queued prompts (`"two\nthree"`); its item
+  says `"joined": "line"`. Queued task notifications start together the same way
   (BG-29); prompts with `delivery: "turn_end"` and the daemon's own other
   inputs never join.
 - A `turn.queue.remove` racing a delivery is decided by the session actor:

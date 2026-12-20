@@ -922,5 +922,5 @@ func historyItems(rows []*sqlite.HistoryItem) []historyItem {
 // reason "cancelled_before_output").
 func init() {
 	RegisterFeatures(application.FeatureCancelDropsPrompt, application.FeatureStopRecords, application.FeatureApprovalNotes,
-		application.FeatureCancelPutBack, application.FeatureModelRequesting)
+		application.FeatureCancelPutBack, application.FeatureModelRequesting, application.FeatureQueueJoinedNamed)
 }
