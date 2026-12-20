@@ -493,6 +493,29 @@ func (c *sdkCtl) seen(seq int64) {
 
 // adopting is the daemon's own turn the running entry follows, and the
 // event cursor to follow it from ("" for a user message).
+// scheduledFire reports that the running turn is one the daemon
+// started by itself (a scheduled fire), not a message of the SDK host.
+func (c *sdkCtl) scheduledFire() bool {
+	if c == nil {
+		return false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.running != nil && c.running.adopt != ""
+}
+
+// carried reports that the running turn is a message the daemon's
+// queue carried (headless_sdk_fold.go), on a daemon that says which
+// prompts start a turn together.
+func (c *sdkCtl) carried() bool {
+	if c == nil {
+		return false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.running != nil && c.running.turnID != "" && c.caps.Features["queue_batch_start"]
+}
+
 func (c *sdkCtl) adopting() (string, int64) {
 	if c == nil {
 		return "", 0

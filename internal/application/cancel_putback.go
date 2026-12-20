@@ -26,7 +26,7 @@ import (
 // turn CANCELLED and the model has not answered since the delivery, the
 // transaction that ends the turn hides the prompt's user_message item
 // and inserts a new QUEUED turn with the prompt's input, ahead of the
-// queue; turn.queued and turn.queued_put_back follow turn.cancelled.
+// queue; turn.queued and turn.queued_put_back precede turn.cancelled.
 // The new turn starts alone: the prompts queued behind it do not join
 // it at its start (they may be taken mid-turn as by any turn). A prompt
 // is put back at most once.

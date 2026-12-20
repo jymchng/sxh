@@ -151,7 +151,8 @@ func (r headlessRun) sdkEvent(e state.Event, turnID string) {
 	switch e.Type {
 	case "turn.started":
 		var p struct {
-			TurnID string `json:"turn_id"`
+			TurnID string   `json:"turn_id"`
+			Joined []string `json:"joined"`
 		}
 		if e.Decode(&p) != nil || p.TurnID == "" {
 			return
@@ -163,6 +164,16 @@ func (r headlessRun) sdkEvent(e state.Event, turnID string) {
 			}
 		}
 		c.mu.Unlock()
+		if p.TurnID != turnID {
+			return
+		}
+		// The queued prompts that start the turn with it, then the
+		// turn's init (Claude Code 2.1.351, sdk3-join: started,
+		// started, then the init that names both).
+		for _, id := range p.Joined {
+			r.sdkTake(id, turnID, true)
+		}
+		r.sdkInit()
 	case "turn.queued_delivered":
 		var p struct {
 			TurnID    string `json:"turn_id"`
@@ -173,37 +184,15 @@ func (r headlessRun) sdkEvent(e state.Event, turnID string) {
 		if e.Decode(&p) != nil || p.TurnID != turnID || turnID == "" {
 			return
 		}
-		c.mu.Lock()
-		u, ok := c.takeQueued(p.Queued)
+		if !r.sdkTake(p.Queued, turnID, p.Delivered != "mid_turn") {
+			return
+		}
 		// The request that carries it may have been announced already:
 		// the daemon's live events are not ordered against its stored
 		// ones (docs/protocol/turns.md §2).
-		late := ok && p.Delivered == "mid_turn" && p.Iteration > 0 && c.reqIter >= p.Iteration
-		if ok {
-			c.folded = append(c.folded, sdkFold{uuid: u.uuid, queued: p.Queued, atStart: p.Delivered != "mid_turn", requeueMS: u.requeueMS})
-			if u.uuid != "" {
-				c.turns[u.uuid] = turnID
-			}
-		}
+		c.mu.Lock()
+		late := p.Delivered == "mid_turn" && p.Iteration > 0 && c.reqIter >= p.Iteration
 		c.mu.Unlock()
-		if !ok {
-			return
-		}
-		if c.replay && u.msg != nil {
-			r.emitReplay(c.replayOf(u))
-		}
-		c.lifecycle(u.uuid, "started")
-		if r.cc != nil && u.uuid != "" {
-			if len(r.cc.userUUIDs) == 0 && r.cc.userUUID != "" {
-				r.cc.userUUIDs = []string{r.cc.userUUID}
-			}
-			r.cc.userUUIDs = append(r.cc.userUUIDs, u.uuid)
-			if p.Delivered != "mid_turn" {
-				// The prompts that start a turn together: the result
-				// names the last (Claude Code 2.1.351, sdk3-join).
-				r.cc.userUUID = u.uuid
-			}
-		}
 		if late {
 			c.requesting(p.Iteration)
 			r.ccRequesting(e)
@@ -430,4 +419,52 @@ func (c *sdkCtl) turnOver(done map[string]bool) {
 			done[u.turnID] = true
 		}
 	}
+}
+
+// sdkTake notes that the running turn took the waiting message the
+// daemon's queued turn id carried (atStart: as one of the prompts that
+// start it): it leaves the queue, its lifecycle says started, and the
+// turn's lines name its uuid. False when the run has no such message.
+func (r headlessRun) sdkTake(queued, turnID string, atStart bool) bool {
+	c := r.sdk
+	c.mu.Lock()
+	u, ok := c.takeQueued(queued)
+	if ok {
+		c.folded = append(c.folded, sdkFold{uuid: u.uuid, queued: queued, atStart: atStart, requeueMS: u.requeueMS})
+		if u.uuid != "" {
+			c.turns[u.uuid] = turnID
+		}
+	}
+	c.mu.Unlock()
+	if !ok {
+		return false
+	}
+	if c.replay && u.msg != nil {
+		r.emitReplay(c.replayOf(u))
+	}
+	c.lifecycle(u.uuid, "started")
+	if r.cc != nil && u.uuid != "" {
+		if len(r.cc.userUUIDs) == 0 && r.cc.userUUID != "" {
+			r.cc.userUUIDs = []string{r.cc.userUUID}
+		}
+		r.cc.userUUIDs = append(r.cc.userUUIDs, u.uuid)
+		if atStart {
+			// The prompts that start a turn together: the result
+			// names the last (Claude Code 2.1.351, sdk3-join).
+			r.cc.userUUID = u.uuid
+		}
+	}
+	return true
+}
+
+// sdkInit writes the turn's init when it is still due (Claude Code
+// writes it as it takes the message, probe3).
+func (r headlessRun) sdkInit() {
+	if r.sdk == nil || r.cc == nil || r.cc.initDone || r.cc.init == nil {
+		return
+	}
+	r.cc.initDone = true
+	init := r.cc.init()
+	r.cc.init = nil
+	r.emit(init)
 }

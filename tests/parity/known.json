@@ -604,10 +604,60 @@
   "id": "b-sdk-context-figures",
   "class": "b",
   "run": "^sdk/context\\.sdk$",
-  "field": "^(count\\[POST /v1/messages/count_tokens\\]|stdout\\[control_response/cu#\\d+\\]\\.response\\.response\\.(categories(\\(names\\)|\\[[^]]+\\]\\.tokens)|gridRows\\[\\d+\\]\\[\\d+\\]\\.(tokens|squareFullness|categoryName|color|percentage)|percentage|totalTokens|skills\\.(tokens|skillFrontmatter\\[[^]]+\\]\\.tokens)))$",
+  "field": "^(count\\[POST /v1/messages/count_tokens\\]|stdout\\[control_response/cu#\\d+\\]\\.response\\.response\\.(categories(\\(names\\)|\\[[^]]+\\]\\.tokens)|gridRows\\[\\d+\\]\\[\\d+\\]\\.(tokens|squareFullness|categoryName|color|percentage)|percentage|totalTokens|skills\\.(tokens|skillFrontmatter\\[[^]]+\\]\\.tokens)|messageBreakdown\\.((toolCall|toolResult|attachment|assistantMessage|userMessage)Tokens|attachmentsByType\\[[^]]+\\]\\.tokens|toolCallsByType\\[[^]]+\\]\\.(call|result)Tokens)|slashCommands\\.tokens))$",
   "title": "get_context_usage: the figures, as /context's (see b-context-figures)",
-  "note": "Since sdk2 (2026-12-18) get_context_usage is /context counted as Claude Code 2.1.351 counts it (session.context count: count_tokens per part), with Claude Code's category ids, theme colors and grid (cmd/sxh/headless_sdk.go ccContextUsage, ccGridRows; TestCCContextUsageGrid). The figures differ by what the texts differ (b-context-figures); sxh counts the first exchange as a Messages category (one more count_tokens request) where Claude Code's are attachments outside the categories, so the squares after the skills shift.",
+  "note": "Since sdk2 (2026-12-18) get_context_usage is /context counted as Claude Code 2.1.351 counts it (session.context count: count_tokens per part), with Claude Code's category ids, theme colors and grid (cmd/sxh/headless_sdk.go ccContextUsage, ccGridRows; TestCCContextUsageGrid). The figures differ by what the texts differ (b-context-figures); sxh counts the first exchange as a Messages category (one more count_tokens request) where Claude Code's are attachments outside the categories, so the squares after the skills shift. Since sdk3 (2026-12-20) the answer also has messageBreakdown and slashCommands with Claude Code's keys and attachment type names (prompt_snapshot and session_context included; internal/history/context_messages.go, TestMessageBreakdown): their token figures are estimates of sxh's own texts (the system prompt record, the notices, the skill listing), which differ as the texts do; the names, the keys and the counts (totalCommands, includedCommands) are compared.",
   "location": "internal/history/context_count.go, cmd/sxh/headless_sdk.go"
+ },
+ {
+  "id": "b-sdk-init-doctor",
+  "class": "b",
+  "field": "^stdout\\[control_response/[^\\]]+\\]\\.response\\.response\\.commands\\[doctor\\]\\.description$",
+  "cc_only": "^Health\\-check the user's <product> setup and fix issues: diagnose installation health — what the `claude doctor` terminal diagnostics cover — from local data \\(duplicate or leftover installs, PATH, unparseable settings files, broken or colliding agent definitions, skills whose frontmatter fails to parse\\); find unused skills, MCP servers, and plugins versus their context cost and disable dead weight; deduplicate local CLAUDE\\.md files against checked\\-in ones; trim checked\\-in CLAUDE\\.md files by cutting content a session could derive from the codebase \\(directory layouts, tech\\-stack lists, architecture overviews\\) while keeping gotchas, rationale, and non\\-standard conventions; migrate always\\-loaded CLAUDE\\.md guidance into lazy skills and nested CLAUDE\\.md files; flag slow hooks and context\\-heavy extensions; check the installed version is current; make auto mode the default permission mode; and pre\\-approve frequently denied read\\-only commands\\. Use when the user asks for a doctor run, checkup, audit, tune\\-up, or cleanup of their <product> setup or configuration\\.$",
+  "sxh_only": "^Health\\-check the user's <product> setup and fix issues: diagnose installation health — what the `<product> doctor` terminal diagnostics cover — from local data \\(duplicate or leftover installs, PATH, unparseable settings files, broken or colliding agent definitions, skills whose frontmatter fails to parse\\); find unused skills, MCP servers, and plugins versus their context cost and disable dead weight; deduplicate local CLAUDE\\.md files against checked\\-in ones; trim checked\\-in CLAUDE\\.md files by cutting content a session could derive from the codebase \\(directory layouts, tech\\-stack lists, architecture overviews\\) while keeping gotchas, rationale, and non\\-standard conventions; migrate always\\-loaded CLAUDE\\.md guidance into lazy skills and nested CLAUDE\\.md files; flag slow hooks and context\\-heavy extensions; check the installed version is current; make auto mode the default permission mode; and pre\\-approve frequently denied read\\-only commands\\. Use when the user asks for a doctor run, checkup, audit, tune\\-up, or cleanup of their <product> setup or configuration\\.$",
+  "title": "initialize: the doctor skill names the program's own doctor command (owner decision)",
+  "note": "Claude Code's /doctor skill description says \"what the `claude doctor` terminal diagnostics cover\"; sxh's says \"what the `sxh doctor` terminal diagnostics cover\": texts that name the program say sxh (docs/differences-from-cc.md §3 \"Names and places\", §9 \"Slash commands\"). The entry takes the description only when the rest of it is Claude Code's 2.1.351 text, word for word (cc_only/sxh_only are the whole lines).",
+  "location": "internal/bundledskills (doctor)"
+ },
+ {
+  "id": "b-sdk-init-agents",
+  "class": "b",
+  "field": "^stdout\\[control_response/[^\\]]+\\]\\.response\\.response\\.commands\\[agents\\]\\.description$",
+  "cc": "^\\(removed\\) Ask Claude to create/manage subagents, or edit \\.<product>/agents/$",
+  "sxh": "^\\(removed\\) Ask the model to create/manage subagents, or edit \\.<product>/agents/$",
+  "title": "initialize: /agents says \"the model\" where Claude Code says \"Claude\" (owner decision)",
+  "note": "\"Claude\" (the assistant) reads \"the model\" in sxh's command texts: sxh runs any provider's model (docs/differences-from-cc.md §9 \"Slash commands\", wording substitutions). The rest of the description is Claude Code 2.1.351's.",
+  "location": "internal/tui/app/cmd_agents.go"
+ },
+ {
+  "id": "b-sdk-init-list-agents",
+  "class": "b",
+  "field": "^stdout\\[control_response/[^\\]]+\\]\\.response\\.response\\.commands\\[list-agents\\]\\.description$",
+  "cc": "^List subagents, teammates, and other Claude sessions you can message$",
+  "sxh": "^List subagents, teammates, and other <product> sessions you can message$",
+  "title": "initialize: /list-agents says \"sxh sessions\" where Claude Code says \"Claude sessions\" (owner decision)",
+  "note": "\"Claude sessions\" reads \"sxh sessions\" (docs/differences-from-cc.md §9 \"Slash commands\", wording substitutions). The rest of the description is Claude Code 2.1.351's.",
+  "location": "internal/bundledskills (list-agents)"
+ },
+ {
+  "id": "b-sdk-init-agents-md",
+  "class": "b",
+  "field": "^stdout\\[control_response/[^\\]]+\\]\\.response\\.response\\.commands\\[init\\]\\.description$",
+  "cc": "^Initialize a new CLAUDE\\.md file with codebase documentation$",
+  "sxh": "^Initialize a new AGENTS\\.md file with codebase documentation$",
+  "title": "initialize: /init writes AGENTS.md (owner decision, see b-init-agents-md)",
+  "note": "The init skill is listed as \"Initialize a new AGENTS.md file with codebase documentation\": /init writes AGENTS.md (owner decision, docs/differences-from-cc.md \"Bundled skills\": init).",
+  "location": "internal/bundledskills (init)"
+ },
+ {
+  "id": "b-sdk-init-unpriced",
+  "class": "b",
+  "field": "^stdout\\[control_response/[^\\]]+\\]\\.response\\.response\\.models\\[\\d+\\]\\.description$",
+  "cc": " · \\$[\\d.]+/\\$[\\d.]+ per Mtok( \\(\\$[\\d.]+/\\$[\\d.]+ for prompts over 100k\\))?$",
+  "sxh": "^(Use the default model \\(currently [^)]+\\)|[A-Z][A-Za-z]+ [\\d.]+ · [^·$]+[^·$ ])$",
+  "title": "initialize: no price in the description of a model without a price (see b-print-unpriced-cost)",
+  "note": "Claude Code ends each model's description with its list price (\" · $4/$20 per Mtok\"). sxh writes the same suffix from the provider's price list (cmd/sxh/headless_sdk_init.go ccModelInfos, TestCCModelInfos) and has no price for the stub's models, so the description ends before it (owner decision, differences-from-cc.md \"Print mode output\": no cost for a model without a price). The entry takes a description only when Claude Code's ends with the price and sxh's is the text before it.",
+  "location": "cmd/sxh/headless_sdk_init.go"
  },
  {
   "id": "c-sdk-settings-theme",

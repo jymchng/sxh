@@ -928,6 +928,10 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 		}
 		if r.partial && e.Decode(&p) == nil && (turnID == "" || p.TurnID == turnID) {
 			c.nextStart = &ccStart{id: p.MessageID, usage: p.Usage}
+			// A response that began counts in begun_message_ids even
+			// when none of its text streamed (a tool call; Claude Code
+			// 2.1.351, parity scenario sdk/foldint).
+			c.noteBegun(p.MessageID)
 		}
 	case "message.delta":
 		if !r.partial {
@@ -1110,6 +1114,20 @@ func (c *ccOut) uuids() []string {
 		return nil
 	}
 	return []string{c.userUUID}
+}
+
+// noteBegun adds a response's message id to the turn's
+// begun_message_ids, once.
+func (c *ccOut) noteBegun(id string) {
+	if id == "" {
+		return
+	}
+	for _, have := range c.begun {
+		if have == id {
+			return
+		}
+	}
+	c.begun = append(c.begun, id)
 }
 
 // requestingOf reads a model.requesting event: its iteration, and
@@ -2387,7 +2405,7 @@ func (r headlessRun) ccStreamDelta(s *state.Session, e state.Event, itemID, delt
 			c.nextStart = nil
 		}
 		*st = ccStream{id: id, started: true, index: -1, pending: map[string]int{}}
-		c.begun = append(c.begun, id)
+		c.noteBegun(id)
 		ttft := int64(0)
 		if !c.turnStart.IsZero() {
 			ttft = max(time.Since(c.turnStart).Milliseconds(), 0)

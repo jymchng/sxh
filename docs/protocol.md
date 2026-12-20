@@ -682,7 +682,7 @@ Durable:
 | Type | Payload |
 |---|---|
 | `turn.queued` | `{turn_id, session_id, position, source}` |
-| `turn.started` | `{turn_id, session_id, from, source?}` |
+| `turn.started` | `{turn_id, session_id, from, source?, joined?}` — `joined`: the queued turns whose prompts start the turn with it ([turns](protocol/turns.md#mid-turn-delivery)) |
 | `turn.suspended` | `{turn_id, session_id, reason}` — feature `turn_resume` ([turns](protocol/turns.md#6-turns-across-daemon-restarts)) |
 | `turn.resumed` | `{turn_id, session_id, reason, resume_count, max_resumes, completed_calls, interrupted_calls, rerun_calls}` — feature `turn_resume` |
 | `turn.status_changed` | `{turn_id, session_id, from, to, reason?}` — approval window enter/leave |

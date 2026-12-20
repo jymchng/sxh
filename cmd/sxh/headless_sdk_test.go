@@ -399,6 +399,7 @@ func TestCCSuggestionsAndGrants(t *testing.T) {
 	}
 	// The switch to auto mode is not suggested (Claude Code 2.1.351);
 	// an echoed addDirectories is the session answer when no rule is kept.
+	det = approvalDetail{}
 	_ = json.Unmarshal([]byte(`{"grant_options":[{"scope":"once"},{"scope":"session","add_dir":"/w","then_mode":"acceptEdits"},{"scope":"once","then_mode":"auto"}]}`), &det)
 	if b, _ := json.Marshal(ccSuggestions(det)); string(b) != `[{"destination":"session","directories":["/w"],"type":"addDirectories"},{"destination":"session","mode":"acceptEdits","type":"setMode"}]` {
 		t.Errorf("suggestions without auto: %s", b)

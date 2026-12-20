@@ -679,13 +679,12 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 		}
 	}
 	r.sdk.setTurn(turn.ID)
-	if r.sdk != nil && r.cc != nil && !r.cc.initDone && r.cc.init != nil {
+	if !r.sdk.carried() {
 		// Claude Code writes the init as it takes the message (probe3):
-		// the host sees the turn start.
-		r.cc.initDone = true
-		init := r.cc.init()
-		r.cc.init = nil
-		r.emit(init)
+		// the host sees the turn start. A turn the daemon's queue
+		// carried says with its start which prompts start it together
+		// (sdkEvent): its init follows that.
+		r.sdkInit()
 	}
 	// unchecked: the turn's calls auto mode could not check (Claude Code
 	// 2.1.337: the result is marked an error, stderr gets the reason

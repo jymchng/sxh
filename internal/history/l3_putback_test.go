@@ -84,14 +84,14 @@ func TestL3PutBackOnInterrupt(t *testing.T) {
 	e.wait(t, next, "COMPLETED")
 	e.wait(t, later.ID, "COMPLETED")
 
-	// turn.cancelled, then the new turn's turn.queued and the move.
+	// The new turn's turn.queued and the move, then turn.cancelled.
 	var order []string
 	for _, typ := range e.events(t, e.sid) {
 		if typ == "turn.cancelled" || typ == "turn.queued" || typ == "turn.queued_put_back" {
 			order = append(order, typ)
 		}
 	}
-	if n := len(order); n < 3 || strings.Join(order[n-3:], ",") != "turn.cancelled,turn.queued,turn.queued_put_back" {
+	if n := len(order); n < 3 || strings.Join(order[n-3:], ",") != "turn.queued,turn.queued_put_back,turn.cancelled" {
 		t.Fatalf("event order %v", order)
 	}
 	got, err := e.c.TurnGet(ctx(t), e.sid, next)

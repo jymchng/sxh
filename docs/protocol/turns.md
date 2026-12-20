@@ -26,7 +26,7 @@ Capability strings (`runtime.capabilities.features`):
 | `send_now_held` | `turn.send_now {held: true}`: the client holds slash commands queued behind the turn, and send now pushes the turn to its end so that they run; a command turn submitted with `delivery: "mid_turn"` (a custom command or skill sent now) is delivered into the running turn and raised by send now |
 | `send_now_cut` | a turn that `turn.send_now` interrupted ends with `metadata.interrupted_by = "send_now"` and `interrupted_by` in `turn.cancelled` |
 | `cancel_drops_prompt` | `turn.cancel {restore_prompt: true}`: a user's turn cancelled before any output leaves the conversation; `session.rewound {reason: "cancelled_before_output"}` follows `turn.cancelled` (§9) |
-| `cancel_put_back` | `turn.cancel {put_back: <queued turn id>}`: a prompt the cancelled turn took mid-turn goes back to the queue when the model has not answered it; `turn.queued` and `turn.queued_put_back` follow `turn.cancelled` (§9.3) |
+| `cancel_put_back` | `turn.cancel {put_back: <queued turn id>}`: a prompt the cancelled turn took mid-turn goes back to the queue when the model has not answered it; `turn.queued` and `turn.queued_put_back` precede `turn.cancelled` (§9.3) |
 | `model_requesting` | ephemeral `model.requesting` right before each model request of a turn (§2) |
 | `stop_records` | a user's stop (`turn.cancel`, `agent.cancel`) keeps the reply so far as an `assistant_message` and records `context {source: "interrupt"}`; a tool running then gets the refusal result (§9.1) |
 | `approval_notes` | the note given with a "Yes" to a tool call (`permission.approve {note}`) is a `context` item of source `approval_note` after the call's result; the model gets it after the result, clients show it as the user's prompt (§9.2) |
@@ -200,8 +200,10 @@ to end: the running turn takes it at its next tool-round boundary.
   `delivered_mid_turn` with `metadata.delivered_to`, and the starting turn
   gets a `user_message` item `{"text", "delivered": "turn_start",
   "queued_turn_id"}` (and `turn.queued_delivered` with `delivered:
-  "turn_start"`). The model gets the text unwrapped, as consecutive user
-  messages. Queued task notifications start together the same way
+  "turn_start"`). The starting turn's `turn.started` names them in
+  `joined` (the queued turn ids, in order), so a client knows the turn's
+  prompts from its first event. The model gets the text unwrapped, as
+  consecutive user messages. Queued task notifications start together the same way
   (BG-29); prompts with `delivery: "turn_end"` and the daemon's own other
   inputs never join.
 - A `turn.queue.remove` racing a delivery is decided by the session actor:
@@ -1049,8 +1051,9 @@ item (alone: what a hook added with it and the interrupt record stay)
 and inserts a new `QUEUED` turn with the prompt's input and metadata
 (`put_back_from: <the delivered turn>`; the delivered turn gets
 `put_back_to`), created at the delivered turn's time, so it is ahead of
-the prompts queued since. The events, after `turn.cancelled` and the
-session's status:
+the prompts queued since. The events, in the same commit and right
+before `turn.cancelled` (a client that follows the turn knows of the
+prompt put back when it sees the turn end):
 
 ```
 turn.queued          {turn_id: <new>, session_id, position: 1, source, put_back_from}
