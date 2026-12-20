@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/sxh-io/sxh/internal/envx"
+	"github.com/sxh-io/sxh/internal/netx"
 	"net/http"
 	"os"
 	"sort"
@@ -1352,9 +1353,11 @@ func (p *Pool) SaveGrant(ctx context.Context, workspace, name string, t *Token) 
 	return p.Restart(ctx, workspace, name)
 }
 
-// ClearAuth deletes a server's stored grant and disconnects it; the
-// next connection asks for a sign-in again if the server requires one.
-func (p *Pool) ClearAuth(workspace, name string) (State, error) {
+// ClearAuth revokes a server's stored grant at its authorization
+// server (RFC 7009, best effort, as Claude Code's Clear authentication),
+// deletes it and disconnects the server; the next connection asks for a
+// sign-in again if the server requires one.
+func (p *Pool) ClearAuth(ctx context.Context, workspace, name string) (State, error) {
 	e := p.entry(workspace, name)
 	if e == nil {
 		return State{}, fmt.Errorf("%w: %s", ErrUnknownServer, name)
@@ -1363,8 +1366,24 @@ func (p *Pool) ClearAuth(workspace, name string) (State, error) {
 		return e.snapshot(), nil
 	}
 	e.mu.Lock()
-	cfg := e.cfg
+	cfg, log := e.cfg, e.log
 	e.mu.Unlock()
+	if t, err := p.opts.Tokens.Load(TokenKey(cfg)); err == nil && t != nil && cfg.IsHTTP() {
+		hc := p.httpClient(workspace)
+		if hc == nil {
+			hc = netx.Client(30 * time.Second)
+		} else if p.opts.HTTPClient == nil && hc.Timeout == 0 {
+			c := *hc
+			c.Timeout = 30 * time.Second
+			hc = &c
+		}
+		logf := func(msg string) { log.debug(msg) }
+		if meta, ok := revocationMetadata(ctx, hc, cfg.URL, cfg.AuthServerMetadataURL); !ok {
+			logf("No OAuth metadata found")
+		} else {
+			revokeGrant(ctx, hc, meta, t, logf)
+		}
+	}
 	if err := p.opts.Tokens.Delete(TokenKey(cfg)); err != nil {
 		return e.snapshot(), err
 	}

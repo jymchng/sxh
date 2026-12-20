@@ -25,7 +25,7 @@ func TestBuiltinAgentTextsAsClaudeCode(t *testing.T) {
 		"\n\n5. **Plugin evaluation and skill diagnostics**: the `claude plugin eval` / `claude plugin eval init` CLI harness",
 		"- **Claude API docs** (https://platform.claude.com/docs/llms.txt): Fetch this",
 		"- `claude plugin eval` and `/skill-doctor` (both generally available) are newer than your training data.",
-		"Reference local project files (CLAUDE.md, .sxh/ and .claude/ directories) when relevant using Read, `find`, and `grep`",
+		"7. Reference local project files (CLAUDE.md, .sxh/ directory) when relevant using Read, `find`, and `grep`\n",
 		"\n- When you cannot find an answer or the feature doesn't exist, direct the user to use /feedback to report a feature request or bug\n\n---\n\n# Plugin eval and /skill-doctor (embedded offline reference)\n\nIn THIS session: `claude plugin eval` is available in this session",
 		"`/skill-doctor` is NOT available in this session.",
 		"\n\n**Style.** Verify availability first; give exact commands and keys; there is no docs URL to link yet - say so and suggest `/feedback` for gaps (or the public issues page when `/feedback` is disabled for the user).\n\n\n---\n\n# User's Current Configuration",
@@ -35,6 +35,13 @@ func TestBuiltinAgentTextsAsClaudeCode(t *testing.T) {
 		if !strings.Contains(p, want) {
 			t.Fatalf("guide prompt lacks %q:\n%s", want, p)
 		}
+	}
+	// /feedback switched off: the issues page (Claude Code 2.1.351, with
+	// sxh's address).
+	off := GuidePrompt(GuideContext{FeedbackOff: true})
+	if !strings.Contains(off, "\n- When you cannot find an answer or the feature doesn't exist, direct the user to report the issue at https://github.com/jymchng/sxh/issues\n\n---\n\n# Plugin eval") ||
+		strings.Contains(off, "direct the user to use /feedback") {
+		t.Fatalf("guide prompt without /feedback:\n%s", off)
 	}
 	if strings.Contains(p, "${") {
 		t.Fatalf("guide prompt:\n%s", p)

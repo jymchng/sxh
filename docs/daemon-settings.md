@@ -604,10 +604,16 @@ Also read from the environment:
 - `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` (`SXH_DISABLE_NONESSENTIAL_TRAFFIC`), `DISABLE_TELEMETRY`,
   `DO_NOT_TRACK`, `DISABLE_ERROR_REPORTING`, `DISABLE_AUTOUPDATER` are
   accepted. sxh sends no telemetry, error reports or update checks, so
-  they change nothing.
-- `DISABLE_FEEDBACK_COMMAND` and `DISABLE_BUG_COMMAND` (a true value):
+  they change nothing, except that
+  `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` also turns `/feedback` and
+  `/bug` off (next item).
+- `DISABLE_FEEDBACK_COMMAND`, `DISABLE_BUG_COMMAND` and
+  `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` (a true value):
   `/feedback` and `/bug` stay listed and answer `/feedback has been
-  disabled via the DISABLE_FEEDBACK_COMMAND environment variable`.
+  disabled via the DISABLE_FEEDBACK_COMMAND environment variable`,
+  naming the first of the three that is set (Claude Code 2.1.351).
+  The claude-code-guide agent's prompt then points to the issues page
+  instead of `/feedback`.
   Read by the TUI from the user settings' `env`, then its own
   environment. `DISABLE_DOCTOR_COMMAND` removes `/doctor` from the
   session's commands (`Unknown command: /doctor`); read from the
@@ -766,7 +772,7 @@ the source uses a Claude Code name that has no entry.
 | `SXH_USE_ANTHROPIC_AWS` | `CLAUDE_CODE_USE_ANTHROPIC_AWS` | reads | true turns off the holdsTools early send, as for a non-first-party provider in Claude Code |
 | `SXH_USE_ANTHROPIC_GOOGLE_CLOUD` | `CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD` | reads | true turns off the holdsTools early send, as for a non-first-party provider in Claude Code |
 | `SXH_USE_MANTLE` | `CLAUDE_CODE_USE_MANTLE` | reads | true turns off the holdsTools early send, as for a non-first-party provider in Claude Code |
-| `SXH_DISABLE_NONESSENTIAL_TRAFFIC` | `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` | reads | accepted; sxh sends no non-essential traffic; plugin installs leave the plugin's dependencies out, as Claude Code does |
+| `SXH_DISABLE_NONESSENTIAL_TRAFFIC` | `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` | reads | accepted; sxh sends no non-essential traffic; a true value turns `/feedback` and `/bug` off, as Claude Code 2.1.351; plugin installs leave the plugin's dependencies out, as Claude Code does |
 | `SXH_PLUGIN_CACHE_DIR` | `CLAUDE_CODE_PLUGIN_CACHE_DIR` | reads | the user's plugins folder (installed_plugins.json, known_marketplaces.json, cache/, marketplaces/, data/) instead of &lt;user dir&gt;/plugins |
 | `SXH_PLUGIN_MCPB_DIR` | `CLAUDE_CODE_PLUGIN_MCPB_DIR` | reads | the folder plugins' MCPB (.mcpb, .dxt) server bundles are unpacked in, instead of &lt;plugins folder&gt;/mcpb |
 | `SXH_HTTPS_PROXY` | `CLAUDE_CODE_HTTPS_PROXY` | reads | last-resort HTTPS proxy of the proxy variables derived for shell commands (npm, Yarn, JVM, ...) |

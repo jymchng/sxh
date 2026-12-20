@@ -103,6 +103,10 @@ func (s *Services) RegisterMentionResourceReader(fn MentionResourceReader) {
 
 // mentionRead is what the mentions of a prompt gave.
 type mentionRead struct {
+	// lead: <system-reminder> blocks that open the prompt's own user
+	// message (the unknown slash command note), item field
+	// "lead_reminders".
+	lead   []string
 	texts  []string       // <system-reminder> blocks before the prompt
 	images []mentionImage // mentioned images, before the prompt
 	// notes: the system notes after the prompt (too-large files,
@@ -136,7 +140,7 @@ type MentionRow struct {
 }
 
 func (r *mentionRead) empty() bool {
-	return len(r.texts) == 0 && len(r.images) == 0 && len(r.notes) == 0 && len(r.rows) == 0
+	return len(r.lead) == 0 && len(r.texts) == 0 && len(r.images) == 0 && len(r.notes) == 0 && len(r.rows) == 0
 }
 
 type mentionRef struct {
@@ -205,7 +209,8 @@ func (s *Services) mentionAttachments(ctx context.Context, sess *session.Session
 		return nil
 	}
 	// A plugin's waiting user rows ($.session.append) go first.
-	return withModNotes(sess.ID, s.ideAttachments(ctx, sess, tr, s.mentionReads(ctx, sess, tr)))
+	// The unknown slash command note goes first (Claude Code 2.1.351).
+	return s.unknownCommandAttachment(ctx, sess, tr, withModNotes(sess.ID, s.ideAttachments(ctx, sess, tr, s.mentionReads(ctx, sess, tr))))
 }
 
 func (s *Services) mentionReads(ctx context.Context, sess *session.Session, tr *turn.Turn) *mentionRead {
@@ -538,6 +543,9 @@ func (r *mentionRead) store(content map[string]any) {
 	if r == nil {
 		return
 	}
+	if len(r.lead) > 0 {
+		content["lead_reminders"] = r.lead
+	}
 	if len(r.texts) > 0 {
 		content["attachments"] = r.texts
 	}
@@ -559,6 +567,9 @@ func (r *mentionRead) foldedBlocks() []providers.ContentBlock {
 		return nil
 	}
 	var out []providers.ContentBlock
+	for _, t := range r.lead {
+		out = append(out, providers.TextBlock{Text: t})
+	}
 	img := 0
 	for i := 0; i <= len(r.texts); i++ {
 		for ; img < len(r.images) && r.images[img].At <= i; img++ {

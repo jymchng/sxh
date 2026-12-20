@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"errors"
+	"github.com/sxh-io/sxh/internal/claudemodel"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -99,6 +100,14 @@ func (s *Services) wirePermissionSettings() {
 func (s *Services) legacyToolTexts(ctx context.Context, info agent.TurnInfo, defs []tools.Definition) []tools.Definition {
 	if info.SessionID == "" || info.Model == "" {
 		return defs
+	}
+	if claudemodel.Canonical(info.Model) == "claude-opus-4-8" {
+		// The current texts in the older words (builtin.ReminderWording).
+		out := make([]tools.Definition, len(defs))
+		for i, d := range defs {
+			out[i] = builtin.ReminderWording(d)
+		}
+		return out
 	}
 	sess, err := s.SessionGet(ctx, info.SessionID)
 	if err != nil || !s.legacyModel(ctx, info) {

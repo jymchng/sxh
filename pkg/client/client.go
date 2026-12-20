@@ -63,6 +63,12 @@ type Options struct {
 	// then (ContextLevel). A daemon without the feature ignores the
 	// request; check the feature before relying on the events.
 	ContextEvents bool
+	// ModelRequestingEvents asks the daemon for the model.requesting
+	// event before each model request of a turn (events.subscribe
+	// {accept: ["model.requesting"]}, feature model_requesting). Only a
+	// client that writes Claude Code's system/status "requesting" (sxh
+	// -p) needs it; others never receive it.
+	ModelRequestingEvents bool
 }
 
 // ErrClosed is returned after the client is closed. Errors caused by a

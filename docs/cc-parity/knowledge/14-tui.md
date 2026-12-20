@@ -179,7 +179,7 @@ dialog over the running turn.
 | /sandbox | (e) | Esc: nothing | [live] | matching |
 | /workflows | (e) | Esc: `Dynamic workflows dialog dismissed` | [live] | matching |
 | /autocompact | (e) slider | Esc: `Auto-compact window for <model> unchanged: auto (400k tokens)` | [live] | matching (sxh names the model and its window) |
-| /feedback, /bug | (a)/(d) disabled by `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`: `/feedback has been disabled via …` | notice | [live] | matching (sxh's form opens when not disabled; Esc `Feedback cancelled`) |
+| /feedback, /bug | (a)/(d) disabled by `DISABLE_FEEDBACK_COMMAND`, `DISABLE_BUG_COMMAND` or `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` (each turns both commands off; the first set, in this order, is named): `/feedback has been disabled via the <NAME> environment variable` | notice | [live 2.1.351, 2026-12-20, captures/cc-2.1.351/close351/feedback-*.txt] | done (close351: internal/tui/app/cmd_feedback.go `feedbackOffVars`; before, the traffic variable did not turn them off. sxh's form opens when not disabled; Esc `Feedback cancelled`. Test: `TestFeedbackOffWithoutNonessentialTraffic`) |
 | /fast | (e) | Esc: `Fast mode OFF` (fast mode unavailable here) | [live] | matching (sxh's state differs: `Kept Fast mode OFF`) |
 | /focus | (a) | `Focus view enabled` | [live] | matching |
 | /skills | (e) | Esc: `No changes` | [live] | matching |

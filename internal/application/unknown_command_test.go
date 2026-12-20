@@ -1,0 +1,51 @@
+package application
+
+import (
+	"testing"
+
+	"github.com/sxh-io/sxh/internal/domain/session"
+	"github.com/sxh-io/sxh/internal/providers"
+)
+
+// Claude Code 2.1.351's note before a prompt that starts with a slash
+// command it has no command for (live probes 2026-12-18: the default
+// session, without the bundled skills, with --disable-slash-commands).
+func TestUnknownCommandNote(t *testing.T) {
+	tail := " Treat the message as a plain request and do the task with the tools you have. If the task needs that command, tell the user it is not installed in this session. The user can add it as an organization plugin or a project skill. Do not give installation steps you are not sure of. Do not say the command ran."
+	head := "The user's message starts with the slash command /no-such-command, but no command with that name is available in this session, so it did not run."
+	for _, tc := range []struct {
+		named []string
+		more  int
+		want  string
+	}{
+		{[]string{"dataviz", "update-config", "code-review", "simplify", "fewer-permission-prompts", "loop", "claude-api", "workflow-authoring", "run", "plugin-authoring", "init", "security-review"}, 28,
+			" Slash commands available in this session: /dataviz, /update-config, /code-review, /simplify, /fewer-permission-prompts, /loop, /claude-api, /workflow-authoring, /run, /plugin-authoring, /init, /security-review, and 28 more."},
+		{[]string{"plugin-authoring", "init", "security-review"}, 23, " Slash commands available in this session: /plugin-authoring, /init, /security-review, and 23 more."},
+		{nil, 0, " No slash commands are available in this session."},
+	} {
+		if got := UnknownCommandNote("no-such-command", tc.named, tc.more); got != head+tc.want+tail {
+			t.Errorf("got  %q\nwant %q", got, head+tc.want+tail)
+		}
+	}
+	if got := skillListingNames("intro\n- dataviz: charts\n  more\n- init: Initialize\n- dataviz: again"); len(got) != 2 || got[0] != "dataviz" || got[1] != "init" {
+		t.Errorf("listing names = %q", got)
+	}
+}
+
+// text_provenance after a local command record: the authors app and
+// other before the typed one (Claude Code 2.1.351 after /model).
+func TestProvenanceWithLocalCommandRecord(t *testing.T) {
+	m := &requestMetaModule{authors: map[string]string{}}
+	sess := &session.Session{ID: "s1", Config: map[string]string{}}
+	plain := []providers.Message{{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: "hi"}}}}
+	if p := m.provenance(sess, plain); len(p.Authors) != 1 || p.Authors[0].Author != "typed" {
+		t.Fatalf("plain: %+v", p)
+	}
+	rec := []providers.Message{{Role: providers.RoleUser, Blocks: []providers.ContentBlock{
+		providers.TextBlock{Text: localCommandCaveat + "\n"}, providers.TextBlock{Text: "hi"}}}}
+	p := m.provenance(sess, rec)
+	if len(p.Authors) != 3 || p.Authors[0].Author != "app" || p.Authors[1].Author != "other" || p.Authors[2].Author != "typed" ||
+		p.Typed[0] != p.Authors[2].ID || p.Authors[0].ID == p.Authors[1].ID || p.Authors[0].ID == p.Typed[0] {
+		t.Fatalf("after a record: %+v", p)
+	}
+}

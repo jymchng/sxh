@@ -71,6 +71,8 @@ func TestSandboxPrintShapes(t *testing.T) {
 		"A variable in this command can't be checked before it runs":             "other",
 		"A variable in braces in this command can't be checked before it runs":   "other",
 		"sxh requested permissions to use Bash, but you haven't granted it yet.": "",
+		// dontAsk mode's refusal (Claude Code 2.1.351, sandbox/dis-dontask).
+		"Permission to use Bash has been denied because sxh is running in don't ask mode. IMPORTANT: You *may* attempt …": "mode",
 	} {
 		if got := ccDeniedReasonType(msg); got != want {
 			t.Errorf("%q: decision_reason_type %q, want %q", msg, got, want)

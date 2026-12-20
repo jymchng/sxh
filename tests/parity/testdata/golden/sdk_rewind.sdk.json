@@ -1432,7 +1432,7 @@
         "cache_control": {
          "type": "ephemeral"
         },
-        "content": "Command running in background with ID: bmo79wsb4. Output is being written to: /tmp/claude-1001/\u003cws-slug\u003e/\u003cuuid\u003e/tasks/bmo79wsb4.output. You will be notified when it completes. To check interim output, use Read on that file path.",
+        "content": "Command running in background with ID: bxxu9qzuk. Output is being written to: /tmp/claude-1001/\u003cws-slug\u003e/\u003cuuid\u003e/tasks/bxxu9qzuk.output. You will be notified when it completes. To check interim output, use Read on that file path.",
         "is_error": false,
         "tool_use_id": "\u003ctoolu-id\u003e",
         "type": "tool_result"
@@ -2772,7 +2772,7 @@
    "memory_paths": {
     "auto": "\u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/memory/"
    },
-   "messaging_socket_path": "/tmp/cc-socks-1001/1040456.sock",
+   "messaging_socket_path": "/tmp/cc-socks-1001/2994274.sock",
    "model": "claude-opus-5-5",
    "original_cwd": "\u003cws\u003e",
    "output_style": "default",
@@ -2957,11 +2957,11 @@
   },
   {
    "api_error_status": null,
-   "duration_api_ms": 15,
-   "duration_ms": 152,
+   "duration_api_ms": 172,
+   "duration_ms": 475,
    "fast_mode_disabled_reason": "sdk_opt_in_required",
    "fast_mode_state": "off",
-   "first_content_frame_ms": 146,
+   "first_content_frame_ms": 391,
    "first_request_cache_read_input_tokens": 0,
    "first_request_input_tokens": 100,
    "is_error": false,
@@ -3004,7 +3004,7 @@
    "num_turns": 1,
    "permission_denials": [],
    "queued_turn_count": 0,
-   "request_sent_wall_ms": 1797609245097,
+   "request_sent_wall_ms": 1797794035195,
    "result": "Quick answer.",
    "result_index": 0,
    "safety_stops": 0,
@@ -3036,10 +3036,10 @@
    },
    "subtype": "success",
    "terminal_reason": "completed",
-   "time_to_request_ms": 138,
+   "time_to_request_ms": 378,
    "total_cost_usd": 0.0006000000000000001,
-   "ttft_ms": 147,
-   "ttft_stream_ms": 146,
+   "ttft_ms": 395,
+   "ttft_stream_ms": 391,
    "type": "result",
    "usage": {
     "cache_creation": {
@@ -3145,7 +3145,7 @@
    "memory_paths": {
     "auto": "\u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/memory/"
    },
-   "messaging_socket_path": "/tmp/cc-socks-1001/1040456.sock",
+   "messaging_socket_path": "/tmp/cc-socks-1001/2994274.sock",
    "model": "claude-opus-5-5",
    "original_cwd": "\u003cws\u003e",
    "output_style": "default",
@@ -3340,9 +3340,9 @@
    "tasks": [
     {
      "description": "Sleep in the background",
-     "run_id": "0mxt64quf-7d99a2c9",
-     "start_time": 1797609245415,
-     "task_id": "bmo79wsb4",
+     "run_id": "0mxw85g16-56678a5f",
+     "start_time": 1797794035818,
+     "task_id": "bxxu9qzuk",
      "task_type": "local_bash"
     }
    ],
@@ -3353,10 +3353,10 @@
   {
    "description": "Sleep in the background",
    "is_backgrounded": true,
-   "run_id": "0mxt64quf-7d99a2c9",
+   "run_id": "0mxw85g16-56678a5f",
    "session_id": "\u003cuuid\u003e",
    "subtype": "task_started",
-   "task_id": "bmo79wsb4",
+   "task_id": "bxxu9qzuk",
    "task_type": "local_bash",
    "tool_use_id": "\u003ctoolu-id\u003e",
    "type": "system",
@@ -3367,7 +3367,7 @@
    "message": {
     "content": [
      {
-      "content": "Command running in background with ID: bmo79wsb4. Output is being written to: /tmp/claude-1001/\u003cws-slug\u003e/\u003cuuid\u003e/tasks/bmo79wsb4.output. You will be notified when it completes. To check interim output, use Read on that file path.",
+      "content": "Command running in background with ID: bxxu9qzuk. Output is being written to: /tmp/claude-1001/\u003cws-slug\u003e/\u003cuuid\u003e/tasks/bxxu9qzuk.output. You will be notified when it completes. To check interim output, use Read on that file path.",
       "is_error": false,
       "tool_use_id": "\u003ctoolu-id\u003e",
       "type": "tool_result"
@@ -3389,8 +3389,8 @@
     }
    ],
    "tool_use_result": {
-    "backgroundOutputPath": "/tmp/claude-1001/\u003cws-slug\u003e/\u003cuuid\u003e/tasks/bmo79wsb4.output",
-    "backgroundTaskId": "bmo79wsb4",
+    "backgroundOutputPath": "/tmp/claude-1001/\u003cws-slug\u003e/\u003cuuid\u003e/tasks/bxxu9qzuk.output",
+    "backgroundTaskId": "bxxu9qzuk",
     "interrupted": false,
     "isImage": false,
     "noOutputExpected": false,
@@ -3431,11 +3431,11 @@
   },
   {
    "api_error_status": null,
-   "duration_api_ms": 103,
-   "duration_ms": 383,
+   "duration_api_ms": 287,
+   "duration_ms": 600,
    "fast_mode_disabled_reason": "sdk_opt_in_required",
    "fast_mode_state": "off",
-   "first_content_frame_ms": 62,
+   "first_content_frame_ms": 168,
    "first_request_cache_read_input_tokens": 0,
    "first_request_input_tokens": 100,
    "is_error": false,
@@ -3478,7 +3478,7 @@
    "num_turns": 2,
    "permission_denials": [],
    "queued_turn_count": 0,
-   "request_sent_wall_ms": 1797609245145,
+   "request_sent_wall_ms": 1797794035406,
    "result": "Quick answer.",
    "result_index": 1,
    "safety_stops": 0,
@@ -3510,10 +3510,10 @@
    },
    "subtype": "success",
    "terminal_reason": "completed",
-   "time_to_request_ms": 17,
+   "time_to_request_ms": 86,
    "total_cost_usd": 0.0018000000000000002,
-   "ttft_ms": 66,
-   "ttft_stream_ms": 62,
+   "ttft_ms": 171,
+   "ttft_stream_ms": 168,
    "type": "result",
    "usage": {
     "cache_creation": {
@@ -3554,26 +3554,26 @@
   },
   {
    "patch": {
-    "end_time": 1797609245586,
+    "end_time": 1797794035996,
     "status": "killed"
    },
-   "run_id": "0mxt64quf-7d99a2c9",
+   "run_id": "0mxw85g16-56678a5f",
    "session_id": "\u003cuuid\u003e",
    "subtype": "task_updated",
-   "task_id": "bmo79wsb4",
+   "task_id": "bxxu9qzuk",
    "type": "system",
    "uuid": "\u003cuuid\u003e",
    "written_at": "\u003ctime\u003e"
   },
   {
-   "duration_ms": 107,
-   "output_file": "/tmp/claude-1001/\u003cws-slug\u003e/\u003cuuid\u003e/tasks/bmo79wsb4.output",
-   "run_id": "0mxt64quf-7d99a2c9",
+   "duration_ms": 183,
+   "output_file": "/tmp/claude-1001/\u003cws-slug\u003e/\u003cuuid\u003e/tasks/bxxu9qzuk.output",
+   "run_id": "0mxw85g16-56678a5f",
    "session_id": "\u003cuuid\u003e",
    "status": "stopped",
    "subtype": "task_notification",
    "summary": "Sleep in the background",
-   "task_id": "bmo79wsb4",
+   "task_id": "bxxu9qzuk",
    "tool_use_id": "\u003ctoolu-id\u003e",
    "type": "system",
    "uuid": "\u003cuuid\u003e",
@@ -3680,7 +3680,7 @@
    "memory_paths": {
     "auto": "\u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/memory/"
    },
-   "messaging_socket_path": "/tmp/cc-socks-1001/1040456.sock",
+   "messaging_socket_path": "/tmp/cc-socks-1001/2994274.sock",
    "model": "claude-opus-5-5",
    "original_cwd": "\u003cws\u003e",
    "output_style": "default",
@@ -3865,11 +3865,11 @@
   },
   {
    "api_error_status": null,
-   "duration_api_ms": 174,
-   "duration_ms": 188,
+   "duration_api_ms": 377,
+   "duration_ms": 210,
    "fast_mode_disabled_reason": "sdk_opt_in_required",
    "fast_mode_state": "off",
-   "first_content_frame_ms": 186,
+   "first_content_frame_ms": 204,
    "first_request_cache_read_input_tokens": 0,
    "first_request_input_tokens": 100,
    "is_error": false,
@@ -3912,7 +3912,7 @@
    "num_turns": 1,
    "permission_denials": [],
    "queued_turn_count": 0,
-   "request_sent_wall_ms": 1797609247224,
+   "request_sent_wall_ms": 1797794037790,
    "result": "Quick answer.",
    "result_index": 2,
    "safety_stops": 0,
@@ -3944,10 +3944,10 @@
    },
    "subtype": "success",
    "terminal_reason": "completed",
-   "time_to_request_ms": 120,
+   "time_to_request_ms": 192,
    "total_cost_usd": 0.0024000000000000002,
-   "ttft_ms": 186,
-   "ttft_stream_ms": 185,
+   "ttft_ms": 204,
+   "ttft_stream_ms": 203,
    "type": "result",
    "usage": {
     "cache_creation": {

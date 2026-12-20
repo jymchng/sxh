@@ -82,3 +82,7 @@ const (
 	LegacyGuidanceForkHeadless    = "Calling Agent with subagent_type: \"fork\" creates a fork — it inherits your full conversation context and keeps its tool output out of your context. Reach for it when research or multi-step implementation work would otherwise fill your context with raw output you won't need again. Other subagent_type values start fresh agents with no context. **If you ARE the fork** — execute directly; do not re-delegate."
 	LegacyGuidanceForkInteractive = "Calling Agent with subagent_type: \"fork\" creates a fork — it inherits your full conversation context, runs in the background, and keeps its tool output out of your context — so you can keep chatting with the user while it works. Reach for it when research or multi-step implementation work would otherwise fill your context with raw output you won't need again. Other subagent_type values start fresh agents with no context. **If you ARE the fork** — execute directly; do not re-delegate."
 )
+
+// legacyTaskCreateBullet is the bullet of legacyBody that
+// claude-sonnet-5's prompt does not have.
+const legacyTaskCreateBullet = " - Use TaskCreate to plan and track work. Mark each task completed as soon as it's done; don't batch.\n"

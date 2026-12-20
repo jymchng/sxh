@@ -24,7 +24,7 @@ func printDaemon(t *testing.T) (*daemontest.Daemon, daemonlink.Link, daemonlink.
 	t.Helper()
 	d := daemontest.Start(t, daemontest.Options{})
 	ctx := context.Background()
-	link, err := daemonlink.Dial(ctx, daemonlink.Options{Socket: d.Socket, ClientID: "print-" + t.Name(), Heartbeat: 200 * time.Millisecond})
+	link, err := daemonlink.Dial(ctx, daemonlink.Options{Socket: d.Socket, ClientID: "print-" + t.Name(), Heartbeat: 200 * time.Millisecond, ModelRequesting: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,7 +167,10 @@ func TestPrintSlashCommands(t *testing.T) {
 	d, link, caps, sid, ws := printDaemon(t)
 	d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
 		{Name: "custom", Match: "CUSTOMCMD zed", Steps: []fake.ScriptStep{{Text: []string{"custom ran"}}}},
-		{Name: "unknown", Match: "^/nosuchcmd arg$", Steps: []fake.ScriptStep{{Text: []string{"no such command"}}}},
+		// The records of the local commands run before it are in the
+		// same user message (Claude Code 2.1.351), so not anchored to
+		// the text's start.
+		{Name: "unknown", Match: "(?m)^/nosuchcmd arg$", Steps: []fake.ScriptStep{{Text: []string{"no such command"}}}},
 	}})
 	run := func(format, prompt string) string {
 		t.Helper()

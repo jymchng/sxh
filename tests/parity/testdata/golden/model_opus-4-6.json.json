@@ -567,11 +567,11 @@
  "exit_code": 0,
  "stdout": {
   "api_error_status": null,
-  "duration_api_ms": 16,
-  "duration_ms": 309,
+  "duration_api_ms": 117,
+  "duration_ms": 899,
   "fast_mode_disabled_reason": "sdk_opt_in_required",
   "fast_mode_state": "off",
-  "first_content_frame_ms": 304,
+  "first_content_frame_ms": 893,
   "is_error": false,
   "modelUsage": {
    "claude-opus-4-6": {
@@ -625,10 +625,10 @@
   },
   "subtype": "success",
   "terminal_reason": "completed",
-  "time_to_request_ms": 296,
+  "time_to_request_ms": 881,
   "total_cost_usd": 0.00075,
-  "ttft_ms": 305,
-  "ttft_stream_ms": 304,
+  "ttft_ms": 893,
+  "ttft_stream_ms": 892,
   "type": "result",
   "usage": {
    "cache_creation": {

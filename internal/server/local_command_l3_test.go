@@ -76,23 +76,27 @@ func TestRecordLocalCommandItemModelContextAndAuthorization(t *testing.T) {
 	// text blocks: the caveat, the command, the output.
 	submitAndWait(t, d, c, sid, "what happened?", "COMPLETED")
 	req := withoutUserContext(lastRequest(t, d))
-	var recMsgs []providers.Message
-	for _, m := range req.Messages {
-		if m.Role == providers.RoleUser && len(m.Blocks) == 3 {
+	// Claude Code 2.1.351: the two records and the prompt after them
+	// are one user message, each record text ending in a newline.
+	var rec *providers.Message
+	for i, m := range req.Messages {
+		if m.Role == providers.RoleUser && len(m.Blocks) == 7 {
 			if tb, ok := m.Blocks[1].(providers.TextBlock); ok && strings.HasPrefix(tb.Text, "<command-name>") {
-				recMsgs = append(recMsgs, m)
+				rec = &req.Messages[i]
 			}
 		}
 	}
-	if len(recMsgs) != 2 {
-		t.Fatalf("record messages: %d\n%s", len(recMsgs), strings.Join(userTexts(req), "\n"))
+	if rec == nil {
+		t.Fatalf("no message with the two records and the prompt\n%s", strings.Join(userTexts(req), "\n"))
 	}
-	text := func(m providers.Message, i int) string { return m.Blocks[i].(providers.TextBlock).Text }
-	if !strings.HasPrefix(text(recMsgs[0], 0), "<local-command-caveat>The command below was run directly in sxh,") ||
-		text(recMsgs[0], 1) != wantLocalRecord ||
-		text(recMsgs[0], 2) != "<local-command-stdout>Conversation exported to /tmp/notes.txt</local-command-stdout>" ||
-		text(recMsgs[1], 2) != "<local-command-stdout>Couldn't export conversation: the file already exists · run /export to overwrite it</local-command-stdout>" {
-		t.Fatalf("record texts: %+v", recMsgs)
+	text := func(i int) string { return rec.Blocks[i].(providers.TextBlock).Text }
+	if !strings.HasPrefix(text(0), "<local-command-caveat>The command below was run directly in sxh,") ||
+		text(1) != wantLocalRecord+"\n" ||
+		text(2) != "<local-command-stdout>Conversation exported to /tmp/notes.txt</local-command-stdout>\n" ||
+		!strings.HasPrefix(text(3), "<local-command-caveat>") ||
+		text(5) != "<local-command-stdout>Couldn't export conversation: the file already exists · run /export to overwrite it</local-command-stdout>\n" ||
+		text(6) != "what happened?" {
+		t.Fatalf("record texts: %+v", rec.Blocks)
 	}
 
 	// stderr, empty output, escaping.
@@ -221,11 +225,19 @@ func TestRecordLocalCommandSystemDisplay(t *testing.T) {
 	if sys == nil || user == nil {
 		t.Fatalf("records missing:\n%s", strings.Join(userTexts(req), "\n"))
 	}
-	if len(sys.Blocks) != 2 || sys.Blocks[1].(providers.TextBlock).Text != "<local-command-stdout>Kept model as gpt-6-luna</local-command-stdout>" {
+	// Claude Code 2.1.351 sends the records and the prompt after them
+	// as one user message, each record text ending in a newline: the
+	// /model record without a caveat, the /theme record with one, then
+	// the prompt.
+	if sys != user || len(sys.Blocks) != 6 {
+		t.Fatalf("the records and the prompt are not one message: %+v", sys.Blocks)
+	}
+	text := func(i int) string { return sys.Blocks[i].(providers.TextBlock).Text }
+	if text(1) != "<local-command-stdout>Kept model as gpt-6-luna</local-command-stdout>\n" {
 		t.Fatalf("system record: %+v", sys.Blocks)
 	}
-	if len(user.Blocks) != 3 || !strings.HasPrefix(user.Blocks[0].(providers.TextBlock).Text, "<local-command-caveat>") {
-		t.Fatalf("user record: %+v", user.Blocks)
+	if !strings.HasPrefix(text(2), "<local-command-caveat>") || !strings.HasPrefix(text(3), "<command-name>/theme<") || text(5) != "go on" {
+		t.Fatalf("user record: %+v", sys.Blocks)
 	}
 }
 
@@ -320,7 +332,9 @@ func TestRecordLocalCommandMeta(t *testing.T) {
 	req := withoutUserContext(lastRequest(t, d))
 	for _, m := range req.Messages {
 		if tb, ok := m.Blocks[0].(providers.TextBlock); ok && strings.HasPrefix(tb.Text, "<command-name>/cd<") {
-			if len(m.Blocks) != 3 || m.Blocks[2].(providers.TextBlock).Text != "<system-reminder>\n"+meta+"\n</system-reminder>" {
+			// The record, its note and the prompt after them are one
+			// user message (Claude Code 2.1.351).
+			if len(m.Blocks) != 4 || m.Blocks[2].(providers.TextBlock).Text != "<system-reminder>\n"+meta+"\n</system-reminder>\n" || m.Blocks[3].(providers.TextBlock).Text != "go on" {
 				t.Fatalf("blocks: %+v", m.Blocks)
 			}
 			return

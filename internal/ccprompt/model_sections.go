@@ -33,11 +33,31 @@ const fableClosing = "# Finishing work\nEnding your turn means your work stops t
 // the privacy paragraph.
 const FableIntro = "This iteration of Claude is Claude Fable 5.2, the newest model in Anthropic's Claude 5 family and part of the Mythos-class model tier that sits above Claude Opus in capability. Claude Fable 5.2 and Claude Mythos 5.2 share the same underlying model. Claude Fable 5.2 is our most intelligent generally available model, and includes additional safety measures for dual-use capabilities, while Claude Mythos 5.2 is available without those measures to only approved organizations. Fable 5.2 is the most advanced generally available Claude model. If the person asks about the differences between the two, Claude can direct them to https://www.anthropic.com/claude/fable for more information.\n\nThe training of Fable 5.2 and Mythos 5.2 included measures to limit advances in a narrow set of capabilities that could most directly accelerate AI development, like accelerator kernel optimization. When working in these areas, Claude should have less confidence in its preconceptions and should probably look up documentation more often than it otherwise would. Claude can otherwise help in these areas as usual. These training changes do not affect traditional ML. These changes are not, on their own, a reason to suggest a different model."
 
-// ModelIntro is the model's introduction, placed after the privacy
+// ModelLead is what follows "# Harness" for model, before the pronouns
 // paragraph ("" for most models).
+func ModelLead(model string) string {
+	switch claudemodel.Canonical(model) {
+	case "claude-fable-5-1", "claude-mythos-5-1":
+		return startBrief
+	case "claude-fable-5":
+		return fable5Communicating
+	}
+	return ""
+}
+
+// ModelIntro is the model's introduction, placed after the privacy
+// paragraph ("" for most models). claude-mythos-5-1 has none;
+// claude-mythos-5-2 has only the paragraph on its training.
 func ModelIntro(model string) string {
-	if claudemodel.Canonical(model) == "claude-fable-5-2" {
+	switch claudemodel.Canonical(model) {
+	case "claude-fable-5-2":
 		return FableIntro
+	case "claude-mythos-5-2":
+		return fable52Training
+	case "claude-fable-5-1":
+		return fable51Intro
+	case "claude-fable-5":
+		return fable5Intro
 	}
 	return ""
 }
@@ -51,8 +71,12 @@ func ModelSections(model string) []string {
 		return haikuAutonomy
 	case "claude-opus-5":
 		return []string{opus5Closing}
-	case "claude-fable-5-2":
+	case "claude-fable-5-2", "claude-mythos-5-2":
 		return []string{GamesNote, fableClosing}
+	case "claude-fable-5-1", "claude-mythos-5-1":
+		return []string{deliveringWork, writingForUser, autonomousClosing}
+	case "claude-fable-5":
+		return []string{autonomousClosing}
 	}
 	return nil
 }

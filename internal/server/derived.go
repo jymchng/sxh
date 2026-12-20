@@ -20,7 +20,7 @@ const FeatureContextChangedEvent = "context_changed_event"
 func init() { RegisterFeatures(FeatureContextChangedEvent) }
 
 // optionalEventNames are the accept names that select optional events.
-var optionalEventNames = []string{event.ContextChanged}
+var optionalEventNames = []string{event.ContextChanged, event.ModelRequesting}
 
 // optionalEvents keeps the optional event names of an accept list.
 func optionalEvents(accept []string) []string {

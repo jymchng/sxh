@@ -152,14 +152,19 @@ func TestStreamJSONHeldResult(t *testing.T) {
 	r.cc.holdResult = true
 	mu := func(in int64) map[string]ccModelUsage { return map[string]ccModelUsage{"m": {InputTokens: in}} }
 	since1, since2 := mu(300), mu(100)
-	r.finishCC(ccResult{Type: "result", Subtype: "success", Result: ptr("first"), ModelUsage: mu(300), ModelUsageSinceLast: &since1})
+	r.finishCC(ccResult{Type: "result", Subtype: "success", Result: ptr("first"), ModelUsage: mu(300), ModelUsageSinceLast: &since1, SubagentStats: &ccSubagentStats{Spawned: 1}})
 	if out.Len() != 0 || r.cc.holdResult {
 		t.Fatalf("held result written: %q", out.String())
 	}
 	r.emit(map[string]any{"type": "assistant", "session_id": "ses-1"})
-	r.finishCC(ccResult{Type: "result", Subtype: "success", Result: ptr("second"), ModelUsage: mu(400), ModelUsageSinceLast: &since2})
+	r.finishCC(ccResult{Type: "result", Subtype: "success", Result: ptr("second"), ModelUsage: mu(400), ModelUsageSinceLast: &since2, SubagentStats: &ccSubagentStats{Spawned: 1, Completed: 1}})
 	var got []string
 	for _, m := range ndjson(t, out.String()) {
+		// The held result's subagent_stats are those at writing: the
+		// agent it waited for has completed (agent/slow-sub.stream-json).
+		if st, _ := m["subagent_stats"].(map[string]any); m["type"] == "result" && st["completed"] != 1.0 {
+			t.Errorf("%v subagent_stats %v", m["result"], m["subagent_stats"])
+		}
 		got = append(got, fmt.Sprint(m["type"], ":", m["result"]))
 		// The held result is built when written: the run's usage so far;
 		// the next result has nothing since (agent.stream-json).

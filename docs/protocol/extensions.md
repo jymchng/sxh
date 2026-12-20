@@ -1165,7 +1165,12 @@ a URL whose `state` does not match: `invalid params`.
 
 ### `mcp.clear_auth {session_id, name}`
 
-Approver. Forgets the stored grant and disconnects the server. Result:
+Approver. Revokes the stored grant at the authorization server's
+`revocation_endpoint` (RFC 7009, as Claude Code's Clear authentication:
+the refresh token, then the access token, each with its
+`token_type_hint`; a 401 is retried with the access token as Bearer
+authorization; best effort, failures go to the server's log only),
+then forgets the grant and disconnects the server. Result:
 `MCPServerInfo`.
 
 ### `mcp.approve {session_id, name, approved, all?}`

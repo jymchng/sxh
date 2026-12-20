@@ -35,10 +35,12 @@ func Canonical(model string) string {
 // when no effort is chosen (parity harness, 2026-12-09: claude-opus-5-5,
 // claude-sonnet-5-5 and claude-haiku-5-5 get "medium", claude-sonnet-4-6
 // "high"; 2026-12-10: claude-fable-5-2 "medium", claude-opus-5 and
-// claude-opus-4-8 "high"). Canonical names.
+// claude-opus-4-8 "high"; 2.1.351, 2026-12-20: claude-mythos-5-2 "medium",
+// claude-fable-5, claude-fable-5-1, claude-mythos-5-1 and
+// claude-sonnet-5 "high"). Canonical names.
 var mediumDefaultEffort = map[string]bool{
 	"claude-opus-5-5": true, "claude-sonnet-5-5": true, "claude-haiku-5-5": true,
-	"claude-fable-5-2": true,
+	"claude-fable-5-2": true, "claude-mythos-5-2": true,
 }
 
 // DefaultEffort is the effort Claude Code sends for model when none is

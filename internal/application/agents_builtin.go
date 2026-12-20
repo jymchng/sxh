@@ -10,6 +10,7 @@ import (
 	"github.com/sxh-io/sxh/internal/agents"
 	"github.com/sxh-io/sxh/internal/ccprompt"
 	"github.com/sxh-io/sxh/internal/domain/session"
+	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/settings"
 )
 
@@ -85,8 +86,32 @@ func (m *AgentsModule) guideContext(ctx context.Context, parent *session.Session
 			c.SettingsKeys = append(c.SettingsKeys, k)
 		}
 		sort.Strings(c.SettingsKeys)
+		c.FeedbackOff = feedbackOff(snap.Map(settings.KeyEnv))
+	} else {
+		c.FeedbackOff = feedbackOff(nil)
 	}
 	return c
+}
+
+// feedbackOff reports whether /feedback is switched off, as Claude Code
+// 2.1.351 switches it off (live, 2026-12-20): DISABLE_FEEDBACK_COMMAND,
+// DISABLE_BUG_COMMAND or CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC set to
+// a true value, in the settings' env or the process environment (the
+// TUI's /feedback reads the same three, internal/tui/app
+// feedbackOffVars).
+func feedbackOff(settingsEnv map[string]string) bool {
+	fromSettings := envx.Aliased(envx.Map(settingsEnv))
+	for _, n := range []string{"DISABLE_FEEDBACK_COMMAND", "DISABLE_BUG_COMMAND", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"} {
+		v, _ := fromSettings(n)
+		if v == "" {
+			v = envx.Get(n)
+		}
+		switch v {
+		case "1", "true", "TRUE", "True", "yes", "on":
+			return true
+		}
+	}
+	return false
 }
 
 // shownDir writes a folder as Claude Code shows its configuration

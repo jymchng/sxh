@@ -29,6 +29,64 @@ var olderThanOpus48 = map[string]bool{
 	"claude-opus-4-7": true,
 }
 
+// reminderSystemModels take a role "system" message, but Claude Code
+// 2.1.351 treats them as older models in everything else (live,
+// 2026-12-20, docs/cc-parity/captures/cc-2.1.351/close351/models/):
+// claude-sonnet-5 gets the older system prompt and tool texts, each
+// notice of its system message inside <system-reminder> tags, and
+// neither the mid-conversation-tool-changes nor the per-turn-control
+// beta.
+var reminderSystemModels = map[string]bool{"claude-sonnet-5": true}
+
+// ReminderSystemMessages reports whether model is one of those.
+func ReminderSystemMessages(model string) bool { return reminderSystemModels[canonicalClaude(model)] }
+
+// WrapSystemMessages puts each text of the RoleSystem messages of msgs
+// inside <system-reminder> tags (ReminderSystemMessages). msgs is not
+// modified.
+func WrapSystemMessages(msgs []Message) []Message {
+	out := make([]Message, len(msgs))
+	for i, m := range msgs {
+		if m.Role == RoleSystem {
+			blocks := make([]ContentBlock, len(m.Blocks))
+			for j, b := range m.Blocks {
+				if tb, ok := b.(TextBlock); ok && strings.TrimSpace(tb.Text) != "" && !strings.HasPrefix(tb.Text, "<system-reminder>") {
+					tb.Text = SystemReminder(tb.Text)
+					b = tb
+				}
+				blocks[j] = b
+			}
+			m.Blocks = blocks
+		}
+		out[i] = m
+	}
+	return out
+}
+
+// noPerTurnControl are the models that take mid-conversation system
+// messages but whose calls Claude Code 2.1.351 sends without the
+// per-turn-control beta: the effort is in the body's output_config
+// only (live, 2026-12-20, same captures). claude-opus-5-5,
+// claude-sonnet-5-5, claude-haiku-5-5, claude-fable-5-1,
+// claude-fable-5-2 and claude-mythos-5-2 state it per turn.
+var noPerTurnControl = map[string]bool{
+	"claude-opus-4-8": true, "claude-opus-5": true, "claude-fable-5": true, "claude-mythos-5-1": true,
+}
+
+// NoPerTurnControl reports whether model is one of those.
+func NoPerTurnControl(model string) bool {
+	m := canonicalClaude(model)
+	return noPerTurnControl[m] || reminderSystemModels[m]
+}
+
+// PerTurnControl reports whether model's calls state the effort per
+// turn (Claude Code's per-turn-control beta): a Claude model that
+// takes mid-conversation system messages, except noPerTurnControl.
+func PerTurnControl(model string, lookup func(string) (string, bool)) bool {
+	m := canonicalClaude(model)
+	return strings.HasPrefix(m, "claude-") && AcceptsMidConversationSystem(model, lookup) && !noPerTurnControl[m] && !reminderSystemModels[m]
+}
+
 var ()
 
 // canonicalClaude reduces a model id to Claude Code's canonical name:
@@ -50,9 +108,11 @@ func AcceptsMidConversationSystem(model string, lookup func(string) (string, boo
 // LegacyClaude reports whether model is a Claude model that takes no
 // mid-conversation system message: Claude Code 2.1.339 gives such a
 // model its older system prompt and tool texts, and its notices as
-// <system-reminder> blocks (LegacyReminders).
+// <system-reminder> blocks (LegacyReminders); or one of
+// reminderSystemModels.
 func LegacyClaude(model string, lookup func(string) (string, bool)) bool {
-	return strings.HasPrefix(canonicalClaude(model), "claude-") && !AcceptsMidConversationSystem(model, lookup)
+	m := canonicalClaude(model)
+	return strings.HasPrefix(m, "claude-") && (!AcceptsMidConversationSystem(model, lookup) || reminderSystemModels[m])
 }
 
 // SystemSeparator joins the announcements (text blocks) of a
@@ -287,6 +347,9 @@ func PlaceSystemMessages(msgs []Message) []Message {
 			continue
 		}
 		block := TextBlock{Text: SystemReminder(text)}
+		if strings.HasPrefix(text, "<system-reminder>\n") && strings.HasSuffix(text, "\n</system-reminder>") {
+			block.Text = text // wrapped already (WrapSystemMessages)
+		}
 		if n := len(out) - 1; n >= 0 && out[n].Role == RoleUser {
 			prev := out[n]
 			prev.Blocks = append(append([]ContentBlock(nil), prev.Blocks...), block)

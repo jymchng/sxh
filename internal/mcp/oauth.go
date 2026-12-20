@@ -17,6 +17,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -386,6 +387,116 @@ type AuthServerMetadata struct {
 	RegistrationEndpoint  string   `json:"registration_endpoint,omitempty"`
 	ScopesSupported       []string `json:"scopes_supported,omitempty"`
 	CodeChallengeMethods  []string `json:"code_challenge_methods_supported,omitempty"`
+	// RevocationEndpoint (RFC 7009) and the client authentication it
+	// takes: Clear authentication revokes the grant there.
+	RevocationEndpoint          string   `json:"revocation_endpoint,omitempty"`
+	RevocationEndpointAuthMeths []string `json:"revocation_endpoint_auth_methods_supported,omitempty"`
+}
+
+// revocationMetadata reads the authorization server metadata of a
+// server for Clear authentication: from its oauth.authServerMetadataUrl,
+// else by discovery. ok is false when no metadata was found (the
+// discovery's default endpoints do not count).
+func revocationMetadata(ctx context.Context, client *http.Client, serverURL, metadataURL string) (AuthServerMetadata, bool) {
+	var meta AuthServerMetadata
+	if metadataURL != "" {
+		return meta, getJSON(ctx, client, metadataURL, &meta) == nil
+	}
+	meta, _, _, err := discover(ctx, client, serverURL, "")
+	if err != nil {
+		return AuthServerMetadata{}, false
+	}
+	// discover's fallback (no metadata document) names no revocation
+	// endpoint, which reads as a server that does not revoke.
+	return meta, true
+}
+
+// revokeGrant asks the authorization server to revoke a stored grant
+// (RFC 7009), as Claude Code's Clear authentication does: the refresh
+// token first (it would mint new access tokens), then the access token,
+// each with its token_type_hint; best effort, every failure is only
+// logged. logf receives Claude Code's debug lines.
+func revokeGrant(ctx context.Context, client *http.Client, meta AuthServerMetadata, t *Token, logf func(string)) {
+	if t == nil || (t.AccessToken == "" && t.RefreshToken == "") {
+		logf("No tokens to revoke")
+		return
+	}
+	endpoint := meta.RevocationEndpoint
+	if endpoint == "" {
+		logf("Server does not support token revocation")
+		return
+	}
+	if u, err := url.Parse(endpoint); err != nil || (!strings.EqualFold(u.Scheme, "https") && !strings.EqualFold(u.Scheme, "http")) {
+		logf("The revocation endpoint is not http(s), so no token is revoked there")
+		return
+	}
+	logf("Revoking tokens via " + endpoint)
+	if t.RefreshToken != "" {
+		if err := revokeToken(ctx, client, endpoint, meta.RevocationEndpointAuthMeths, t, t.RefreshToken, "refresh_token", logf); err != nil {
+			logf("Failed to revoke refresh token: " + err.Error())
+		}
+	}
+	if t.AccessToken != "" {
+		if err := revokeToken(ctx, client, endpoint, meta.RevocationEndpointAuthMeths, t, t.AccessToken, "access_token", logf); err != nil {
+			logf("Failed to revoke access token: " + err.Error())
+		}
+	}
+}
+
+// revokeToken posts one RFC 7009 revocation. A confidential client
+// authenticates with HTTP Basic (or in the form, when the server takes
+// only client_secret_post); a public client sends its client_id. A 401
+// is retried once with the access token as Bearer authorization.
+func revokeToken(ctx context.Context, client *http.Client, endpoint string, methods []string, t *Token, token, hint string, logf func(string)) error {
+	form := url.Values{"token": {token}, "token_type_hint": {hint}}
+	basic := false
+	switch {
+	case t.ClientID != "" && t.ClientSecret != "":
+		if !slices.Contains(methods, "client_secret_basic") && slices.Contains(methods, "client_secret_post") {
+			form.Set("client_id", t.ClientID)
+			form.Set("client_secret", t.ClientSecret)
+		} else {
+			basic = true
+		}
+	case t.ClientID != "":
+		form.Set("client_id", t.ClientID)
+	default:
+		logf("No client_id available for " + hint + " revocation - server may reject")
+	}
+	post := func(form url.Values, auth func(*http.Request)) (int, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(form.Encode()))
+		if err != nil {
+			return 0, err
+		}
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		auth(req)
+		resp, err := client.Do(req)
+		if err != nil {
+			return 0, err
+		}
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
+		resp.Body.Close()
+		if resp.StatusCode/100 != 2 {
+			return resp.StatusCode, fmt.Errorf("HTTP %d", resp.StatusCode)
+		}
+		return resp.StatusCode, nil
+	}
+	status, err := post(form, func(req *http.Request) {
+		if basic {
+			req.SetBasicAuth(url.QueryEscape(t.ClientID), url.QueryEscape(t.ClientSecret))
+		}
+	})
+	if status == http.StatusUnauthorized && t.AccessToken != "" {
+		logf("Got 401, retrying " + hint + " revocation with Bearer auth")
+		form.Del("client_id")
+		form.Del("client_secret")
+		_, err = post(form, func(req *http.Request) { req.Header.Set("Authorization", "Bearer "+t.AccessToken) })
+	}
+	if err != nil {
+		return err
+	}
+	logf("Successfully revoked " + hint)
+	return nil
 }
 
 func getJSON(ctx context.Context, client *http.Client, u string, out any) error {

@@ -180,7 +180,7 @@ func (s *Services) sendNowHooks() (head, tail *agent.Hooks) {
 				s.setPhase(cs.TurnInfo, func(p *livePhase) { p.sampling, p.callID, p.tool = true, "", "" })
 				// The request is about to go out (Claude Code's
 				// system/status "requesting" before every model request).
-				s.events.Ephemeral(context.Background(), cs.SessionID, event.ModelRequesting, map[string]any{
+				s.events.Optional(context.Background(), cs.SessionID, event.ModelRequesting, map[string]any{
 					"session_id": cs.SessionID, "turn_id": cs.TurnID, "iteration": cs.Iteration,
 				})
 				return nil

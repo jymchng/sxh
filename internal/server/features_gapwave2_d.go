@@ -13,4 +13,8 @@ package server
 //     Code's selected_lines_in_ide and opened_file_in_ide.
 func init() {
 	RegisterFeatures("session_start_error", "ide_selection")
+	// unknown_command: turn.submit's unknown_command, Claude Code
+	// 2.1.351's note before a prompt that starts with a slash command
+	// the client has no command for (print mode).
+	RegisterFeatures("unknown_command") // application.FeatureUnknownCommand
 }

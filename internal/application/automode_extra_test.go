@@ -9,6 +9,11 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/sxh-io/sxh/internal/agents"
+	"github.com/sxh-io/sxh/internal/runtime/agent"
+	"github.com/sxh-io/sxh/internal/tools"
+	"github.com/sxh-io/sxh/internal/tools/ccdefs"
 )
 
 // 04:69: a command that publishes to a repository gets a repoVisibility
@@ -233,5 +238,75 @@ func TestAutoModeNoticeForModel(t *testing.T) {
 		if got := AutoModeNoticeFor(m); got != AutoModeNotice {
 			t.Errorf("%s: %q", m, got)
 		}
+	}
+}
+
+// Claude Code 2.1.351 (parity harness, 2026-12-20): in auto mode on a
+// model whose notice has the Bash paragraph, the Bash text has no
+// "IMPORTANT: Avoid using this tool to run `cat` …" bullet; the rest of
+// the text and the other tools stay.
+func TestAutoModeBashTextWithoutAvoidLine(t *testing.T) {
+	desc := ccdefs.Description("Bash")
+	if strings.Count(desc, bashAvoidLine) != 1 {
+		t.Fatalf("Claude Code's Bash text does not hold the bullet once:\n%s", desc)
+	}
+	in := []tools.Definition{{Name: "Read", Description: "r" + bashAvoidLine}, {Name: "Bash", Description: desc}}
+	out := withoutBashAvoidLine(in)
+	if out[0].Description != in[0].Description || in[1].Description != desc {
+		t.Fatal("another tool or the input changed")
+	}
+	if got := out[1].Description; strings.Contains(got, "IMPORTANT: Avoid using this tool") || len(got) != len(desc)-len(bashAvoidLine) ||
+		!strings.Contains(got, "are loaded.\n- Command output is displayed to you, not reliably to the user.") {
+		t.Fatalf("Bash text:\n%s", got)
+	}
+	// Not in auto mode, or on a model without the paragraph: untouched.
+	m := &AutoModeModule{}
+	if got := m.bashText(context.Background(), agent.TurnInfo{SessionID: "s", Model: "claude-sonnet-5-5"}, in); got[1].Description != desc {
+		t.Fatal("claude-sonnet-5-5 lost the bullet")
+	}
+}
+
+// The guide's last guideline follows /feedback's switches (Claude Code
+// 2.1.351, live 2026-12-20): any of the three variables, in the
+// settings' env or the process environment.
+func TestGuideFeedbackOff(t *testing.T) {
+	for _, n := range []string{"DISABLE_FEEDBACK_COMMAND", "DISABLE_BUG_COMMAND", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "SXH_DISABLE_NONESSENTIAL_TRAFFIC"} {
+		t.Setenv(n, "")
+	}
+	if feedbackOff(nil) || feedbackOff(map[string]string{"DISABLE_BUG_COMMAND": "0"}) {
+		t.Fatal("off with no switch set")
+	}
+	for _, n := range []string{"DISABLE_FEEDBACK_COMMAND", "DISABLE_BUG_COMMAND", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"} {
+		if !feedbackOff(map[string]string{n: "1"}) {
+			t.Errorf("settings env %s=1: on", n)
+		}
+	}
+	t.Setenv("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "true")
+	if !feedbackOff(nil) {
+		t.Fatal("process environment: on")
+	}
+}
+
+// claude-opus-5's agent types listing has no sentence on parallel
+// agents, and claude-opus-4-8's tool texts speak of <system-reminder>
+// (Claude Code 2.1.351, live 2026-12-20).
+func TestOpus5AgentListing(t *testing.T) {
+	listing, _ := agents.TypesDelta("", []agents.Definition{{Name: "Explore", Description: "search"}})
+	if !strings.HasSuffix(listing, agents.ParallelAgentsNote) {
+		t.Fatalf("listing: %q", listing)
+	}
+	if got := agentListingFor("claude-opus-5", listing); got != strings.TrimSuffix(listing, agents.ParallelAgentsNote) || strings.HasSuffix(got, "\n") {
+		t.Fatalf("claude-opus-5: %q", got)
+	}
+	for _, m := range []string{"claude-opus-5-5", "claude-opus-4-8", "claude-fable-5", "gpt-6-luna", ""} {
+		if agentListingFor(m, listing) != listing {
+			t.Errorf("%s lost the sentence", m)
+		}
+	}
+	defs := []tools.Definition{{Name: "ToolSearch", Description: ccdefs.Description("ToolSearch")}}
+	s := &Services{}
+	got := s.legacyToolTexts(context.Background(), agent.TurnInfo{SessionID: "s", Model: "claude-opus-4-8"}, defs)
+	if !strings.Contains(got[0].Description, "Deferred tools appear by name in <system-reminder> messages.") || defs[0].Description != ccdefs.Description("ToolSearch") {
+		t.Fatalf("claude-opus-4-8 ToolSearch text: %q", got[0].Description)
 	}
 }

@@ -114,6 +114,25 @@ func IdentityBlocks(system string) []SystemBlock {
 	return []SystemBlock{{Text: system[:i], Cache: true, Kind: SystemIdentity}, {Text: system[i:], Cache: true}}
 }
 
+// SubagentBlocks cuts a subagent's system prompt as Claude Code 2.1.351
+// sends it: the identity line and the agent's prompt, each a block
+// ending a breakpoint, with no newline at the start of the second
+// (parity harness guide.tui, agent.stream-json and teams.stream-json:
+// "You are the Claude guide agent. …", "You are an agent for Claude
+// Code, …"; only the main prompt's second block starts with one). The
+// newline between them is a SystemGap, so the blocks still add up to
+// identity + "\n" + rest.
+func SubagentBlocks(identity, rest string) []SystemBlock {
+	if identity == "" || rest == "" {
+		return IdentityBlocks(identity + rest)
+	}
+	return []SystemBlock{
+		{Text: identity, Cache: true, Kind: SystemIdentity},
+		{Text: "\n", Kind: SystemGap},
+		{Text: rest, Cache: true},
+	}
+}
+
 // ConversationBlocks is the system prompt of a conversation cut as
 // Claude Code 2.1.337 cuts its own at its dynamic boundary
 // (__SYSTEM_PROMPT_DYNAMIC_BOUNDARY__): the identity line; the static

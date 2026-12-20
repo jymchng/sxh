@@ -135,6 +135,10 @@ func (a *Adapter) Models() []string { return []string{a.model} }
 type block struct {
 	Type string `json:"type"`
 
+	// apart: a note after a system message's text that is sent with
+	// this request only; the cache breakpoint goes before it.
+	apart bool
+
 	// text block
 	Text string `json:"text,omitempty"`
 
@@ -442,6 +446,9 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	if final || !providers.AcceptsMidConversationSystem(model, lookup) {
 		msgs = providers.LegacyReminders(msgs)
 	} else {
+		if providers.ReminderSystemMessages(model) {
+			msgs = providers.WrapSystemMessages(msgs)
+		}
 		msgs = providers.PlaceSystemMessages(msgs)
 	}
 	budgetMode := req.Thinking == providers.ThinkingBudget && (req.Effort != "" || req.ThinkingBudget > 0 || req.ThinkingAlways)
@@ -471,8 +478,26 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		if am.Role == "system" {
 			// A mid-conversation system message (Claude Code's
 			// api_system): its text in one block.
-			if text := m.Text(); strings.TrimSpace(text) != "" {
+			// A note sent with this request only (TextBlock.Apart) is a
+			// block of its own after it.
+			kept, apart := m, []string(nil)
+			kept.Blocks = nil
+			for _, b := range m.Blocks {
+				if tb, ok := b.(providers.TextBlock); ok && tb.Apart {
+					if strings.TrimSpace(tb.Text) != "" {
+						apart = append(apart, tb.Text)
+					}
+					continue
+				}
+				kept.Blocks = append(kept.Blocks, b)
+			}
+			if text := kept.Text(); strings.TrimSpace(text) != "" {
 				am.Content = []block{{Type: "text", Text: text}}
+			}
+			for _, t := range apart {
+				am.Content = append(am.Content, block{Type: "text", Text: t, apart: len(am.Content) > 0})
+			}
+			if len(am.Content) > 0 {
 				body.Messages = append(body.Messages, am)
 			}
 			continue
@@ -545,7 +570,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		model: model, long1m: long1m, experimental: experimental, firstParty: firstParty, anthropicHost: anthropicHost(baseURL),
 		interleaved:       interleavedThinking(model) && !providers.EnvTruthy(lookup, envDisableInterleaved),
 		contextManagement: !strings.HasPrefix(strings.ToLower(model), "claude-3-"),
-		midConversation:   !final && providers.AcceptsMidConversationSystem(model, lookup),
+		midConversation:   !final && providers.AcceptsMidConversationSystem(model, lookup) && !providers.ReminderSystemMessages(model),
 		inlineTools:       providers.EnvTruthy(lookup, envInlineTools),
 	}
 	if lookup != nil {
@@ -574,8 +599,10 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	// Not for a model Claude Code does not know (2.1.351 sends an
 	// ANTHROPIC_DEFAULT_OPUS_MODEL=x-opus call without per-turn-control,
 	// its effort in the body's output_config).
+	// Nor for the models Claude Code leaves it out for
+	// (providers.PerTurnControl).
 	perTurn := experimental && facts.midConversation && !a.refused.has(betaPerTurnControl) &&
-		strings.HasPrefix(claudemodel.Canonical(model), "claude-")
+		providers.PerTurnControl(model, lookup)
 	if perTurn {
 		setPerTurnEffort(&body)
 	}

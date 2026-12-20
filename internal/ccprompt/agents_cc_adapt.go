@@ -13,8 +13,8 @@ import (
 //     Claude API, Claude Tag, and `claude plugin eval` and /skill-doctor
 //     from the same documentation and embedded reference Claude Code
 //     2.1.351 gives it (sxh follows Claude Code); local files are
-//     CLAUDE.md, .sxh/ and .claude/; settings values are in sxh's user
-//     settings file.
+//     CLAUDE.md and .sxh/ (Claude Code: .claude/); settings values are
+//     in sxh's user settings file; the issues page is sxh's.
 //   - statusline-setup writes sxh's user settings (~/.sxh, or
 //     $SXH_CONFIG_DIR) instead of ~/.claude; "Claude Code" names sxh.
 
@@ -77,7 +77,20 @@ type GuideContext struct {
 	SettingsKeys []string
 	// SettingsFile is the user settings file as shown (~/.sxh/settings.json).
 	SettingsFile string
+	// FeedbackOff: /feedback is switched off (DISABLE_FEEDBACK_COMMAND,
+	// DISABLE_BUG_COMMAND, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC), so
+	// the last guideline names the issues page.
+	FeedbackOff bool
 }
+
+// The guide's last guideline (Claude Code 2.1.351: two literals of its
+// string table; the parity harness, whose runs set
+// CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC, sees the second). The issues
+// page is sxh's (docs/differences-from-cc.md "Prompt adaptations").
+const (
+	guideFeedbackLine = "- When you cannot find an answer or the feature doesn't exist, direct the user to use /feedback to report a feature request or bug"
+	guideIssuesLine   = "- When you cannot find an answer or the feature doesn't exist, direct the user to report the issue at https://github.com/jymchng/sxh/issues"
+)
 
 // GuideCommand is one command or skill of GuideContext.
 type GuideCommand struct {
@@ -99,10 +112,13 @@ func GuidePrompt(c GuideContext) string {
 		"${jn}", "WebFetch", "${bd}", "WebSearch", "${o}", tools,
 	).Replace(ccGuidePrompt)
 	p = strings.NewReplacer(
-		"(CLAUDE.md, .claude/ directory)", "(CLAUDE.md, .sxh/ and .claude/ directories)",
+		"(CLAUDE.md, .claude/ directory)", "(CLAUDE.md, .sxh/ directory)",
 	).Replace(p)
-	z := p + "\n- When you cannot find an answer or the feature doesn't exist, direct the user to use /feedback to report a feature request or bug" +
-		"\n\n---\n\n" + guidePluginEvalReference
+	last := guideFeedbackLine
+	if c.FeedbackOff {
+		last = guideIssuesLine
+	}
+	z := p + "\n" + last + "\n\n---\n\n" + guidePluginEvalReference
 	var s []string
 	if len(c.Skills) > 0 {
 		var l []string

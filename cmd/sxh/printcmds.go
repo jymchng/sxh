@@ -302,6 +302,41 @@ func (r headlessRun) slashCommand(ctx context.Context, snap state.Snapshot, name
 	return slashOutcome{handled: true, text: "/" + lname + " isn't available in this environment."}
 }
 
+// ccHiddenCommands are the commands Claude Code 2.1.351's print-mode
+// init lists that its unknown-command note does not count (probed with
+// and without the bundled skills: four fewer than the init's list).
+var ccHiddenCommands = []string{"agents", "heapdump", "__remote-workflow", "workflow-launch-exec"}
+
+// unknownCommand is turn.submit's unknown_command for a prompt that
+// starts with /name, which the session has no command for: the commands
+// the init lists, without the hidden ones (none under
+// --disable-slash-commands). nil when the daemon lacks the feature.
+func (r headlessRun) unknownCommand(ctx context.Context, name string) *daemonlink.UnknownCommand {
+	if !r.caps.Gate(gateUnknownCommand) {
+		return nil
+	}
+	u := &daemonlink.UnknownCommand{Name: name, Available: []string{}}
+	if r.noSlash {
+		return u
+	}
+	var cmds struct {
+		Commands []ccListedCommand `json:"commands"`
+	}
+	if r.link.Call(ctx, "commands.list", map[string]any{"session_id": r.sid}, &cmds) != nil {
+		return u
+	}
+	slash, _ := ccSlashOrder(cmds.Commands)
+	for _, n := range slash {
+		if !containsString(ccHiddenCommands, n) {
+			u.Available = append(u.Available, n)
+		}
+	}
+	return u
+}
+
+// gateUnknownCommand opens turn.submit unknown_command.
+const gateUnknownCommand daemonlink.Gate = "unknown_command"
+
 // customCommand reports whether name is a custom command, a skill or an
 // MCP prompt of the session (commands.list), by name or alias.
 func (r headlessRun) customCommand(ctx context.Context, name string) bool {

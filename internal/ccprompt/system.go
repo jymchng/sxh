@@ -60,7 +60,14 @@ func Static(m Main) string {
 		opening = OpeningOutputStyle
 	}
 	if m.Legacy {
-		return opening + LegacyOpeningSuffix + "\n\n" + Security + "\n" + LegacyURLWarning + "\n\n" + legacyBody
+		body := legacyBody
+		if claudemodel.Canonical(m.Model) == "claude-sonnet-5" {
+			// Claude Code 2.1.351's older prompt for claude-sonnet-5 has
+			// no TaskCreate bullet under "# Using your tools" (live,
+			// 2026-12-20; claude-sonnet-4-6 and claude-haiku-4-5 have it).
+			body = strings.Replace(body, legacyTaskCreateBullet, "", 1)
+		}
+		return opening + LegacyOpeningSuffix + "\n\n" + Security + "\n" + LegacyURLWarning + "\n\n" + body
 	}
 	turns := ReminderTagsNote
 	// Claude Code 2.1.339 describes reminder tags to claude-opus-4-8
@@ -77,7 +84,11 @@ func Sections(m Main) []string {
 	if m.Legacy {
 		return legacySections(m)
 	}
-	out := []string{Pronouns, ActionCaution, Privacy}
+	var out []string
+	if lead := ModelLead(m.Model); lead != "" {
+		out = append(out, lead)
+	}
+	out = append(out, Pronouns, ActionCaution, Privacy)
 	if intro := ModelIntro(m.Model); intro != "" {
 		out = append(out, intro)
 	}
