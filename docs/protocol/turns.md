@@ -461,7 +461,12 @@ the summary a client draws (Claude Code's `Received 12.3KB (200 OK)` and
 size for an unfollowed redirect); `code` is the HTTP status (`code_text`
 its reason phrase). A search's `results` are hit sets and texts in the
 order the search produced them; `search_count` is the number of searches
-run (0 when the session's search budget was used up).
+run (0 when the session's search budget was used up). `backend` names
+what searched: `anthropic`, `openai`, `brave`, `tavily`, `searxng`,
+`http`, `command` or `mcp` (`daemon.web.search.backend`). A hit from a
+search API, a helper program or an MCP tool may carry `snippet`, the
+engine's summary of the page; the model's `Links:` line holds title and
+URL only, as Claude Code's.
 
 `output` is a JSON **string**. Rows written before this change hold
 `{"output": "<text>", "is_error": bool}` in that field; readers accept

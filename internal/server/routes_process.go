@@ -21,7 +21,7 @@ import (
 // Background processes and tool.background (docs/protocol/processes.md).
 func init() {
 	RegisterRoutes("process", processRoutes)
-	RegisterFeatures("processes", "process_logs", "tool_background", "process_exit_trigger", "idle_reaping", "process_prompt_warning", "process_deadline", "process_checkin", "background_tasks_disable", "message_moves", "task_notification_xml", "task_notification_monitor", "task_notification_agent", "task_notification_human_turn", "tool_aliases")
+	RegisterFeatures("processes", "process_logs", "tool_background", "process_exit_trigger", "idle_reaping", "process_prompt_warning", "process_deadline", "process_checkin", "background_tasks_disable", "message_moves", "task_notification_xml", "task_notification_monitor", "task_notification_agent", "task_notification_human_turn", "tool_aliases", "process_stop_quiet")
 }
 
 // e1Err maps BE-E1 area errors (procs, scheduler, goals) onto protocol
@@ -203,6 +203,10 @@ func processRoutes(s *Server) []RouteSpec {
 			var p struct {
 				ProcessID string `json:"process_id"`
 				Signal    string `json:"signal"`
+				// Notice false: no notice of the stop is held for the
+				// agent (feature process_stop_quiet; a rewind that
+				// removed the call that started it).
+				Notice *bool `json:"notice"`
 			}
 			if err := DecodeParams(params, &p); err != nil {
 				return nil, err
@@ -210,6 +214,13 @@ func processRoutes(s *Server) []RouteSpec {
 			m, rerr := procsMgr(s)
 			if rerr != nil {
 				return nil, rerr
+			}
+			if p.Notice != nil && !*p.Notice {
+				rec, err := m.Stop(ctx, p.ProcessID, p.Signal, "stopped by user")
+				if err != nil {
+					return nil, e1Err(err)
+				}
+				return dto.FromProcess(rec, time.Now()), nil
 			}
 			rec, err := m.StopByUser(ctx, p.ProcessID, p.Signal)
 			if err != nil {

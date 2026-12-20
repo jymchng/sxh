@@ -259,6 +259,7 @@ func CanonicalClaude(model string) string { return canonicalClaude(model) }
 // user prompt, becomes a system reminder: appended to the user message
 // before it, or else to the user message after it. msgs is not modified.
 func PlaceSystemMessages(msgs []Message) []Message {
+	msgs = joinInterrupted(msgs)
 	misplaced := func(i int) bool {
 		for j := i + 1; j < len(msgs); j++ {
 			if msgs[j].Role != RoleSystem {
@@ -293,6 +294,79 @@ func PlaceSystemMessages(msgs []Message) []Message {
 			continue
 		}
 		carry = append(carry, block)
+	}
+	return out
+}
+
+// interruptedByUser is tools.InterruptedByUser, the record of a turn the
+// user stopped.
+const interruptedByUser = "[Request interrupted by user]\n"
+
+// joinInterrupted gives a turn stopped before the model answered Claude
+// Code 2.1.351's layout (parity scenario sdk/interrupt, 2026-12-18): the
+// stopped prompt, "[Request interrupted by user]" and the next prompt
+// are one user message, the prompt's text ending in a newline, and the
+// system messages that came after the stopped prompt follow that
+// message. sxh's history has them as the prompt's message, its system
+// message, then the record and the next prompt's message. msgs is not
+// modified.
+func joinInterrupted(msgs []Message) []Message {
+	var out []Message
+	for i := 0; i < len(msgs); i++ {
+		m := msgs[i]
+		if m.Role != RoleUser || len(m.Blocks) == 0 {
+			if out != nil {
+				out = append(out, m)
+			}
+			continue
+		}
+		if tb, ok := m.Blocks[0].(TextBlock); !ok || tb.Text != interruptedByUser {
+			// A record the history already joined to its prompt: the
+			// prompt's text ends in a newline all the same.
+			for b := 1; b < len(m.Blocks); b++ {
+				tb, ok := m.Blocks[b].(TextBlock)
+				pb, pok := m.Blocks[b-1].(TextBlock)
+				if !ok || !pok || tb.Text != interruptedByUser || strings.HasSuffix(pb.Text, "\n") {
+					continue
+				}
+				if out == nil {
+					out = append(make([]Message, 0, len(msgs)), msgs[:i]...)
+				}
+				m.Blocks = append([]ContentBlock(nil), m.Blocks...)
+				pb.Text += "\n"
+				m.Blocks[b-1] = pb
+			}
+			if out != nil {
+				out = append(out, m)
+			}
+			continue
+		}
+		if out == nil {
+			out = append(make([]Message, 0, len(msgs)), msgs[:i]...)
+		}
+		// The user message before the record, past system messages.
+		k := len(out) - 1
+		for k >= 0 && out[k].Role == RoleSystem {
+			k--
+		}
+		if k < 0 || out[k].Role != RoleUser {
+			out = append(out, m)
+			continue
+		}
+		prev := out[k]
+		blocks := append([]ContentBlock(nil), prev.Blocks...)
+		if n := len(blocks) - 1; n >= 0 {
+			if tb, ok := blocks[n].(TextBlock); ok && !strings.HasSuffix(tb.Text, "\n") {
+				tb.Text += "\n"
+				blocks[n] = tb
+			}
+		}
+		prev.Blocks = append(blocks, m.Blocks...)
+		systems := append([]Message(nil), out[k+1:]...)
+		out = append(append(out[:k], prev), systems...)
+	}
+	if out == nil {
+		return msgs
 	}
 	return out
 }

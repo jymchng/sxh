@@ -1,0 +1,6 @@
+[{"send":{"type":"control_request","request_id":"init","request":{"subtype":"initialize"}}},
+ {"wait":"\"request_id\":\"init\""},
+ {"send":{"type":"control_request","request_id":"fs","request":{"subtype":"apply_flag_settings","settings":{"includeCoAuthoredBy":false}}}},
+ {"wait":"\"request_id\":\"fs\""},
+ {"send":{"type":"control_request","request_id":"gs","request":{"subtype":"get_settings"}}},
+ {"wait":"\"request_id\":\"gs\""},{"close":true}]

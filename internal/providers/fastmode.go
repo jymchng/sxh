@@ -1,6 +1,6 @@
 package providers
 
-import "strings"
+import "github.com/sxh-io/sxh/internal/claudemodel"
 
 // Fast mode (Claude Code 2.1.337's /fast): faster output on the session's
 // model when its provider offers it, otherwise a switch to a model that
@@ -35,11 +35,5 @@ func FastModeSupported(providerType, model string) bool {
 	if providerType != "anthropic" {
 		return true
 	}
-	m := strings.ToLower(model)
-	for _, s := range []string{"opus-4-8", "opus-5", "fable-5-2", "mythos-5-2"} {
-		if strings.Contains(m, s) {
-			return true
-		}
-	}
-	return false
+	return claudemodel.FastOutput(model)
 }

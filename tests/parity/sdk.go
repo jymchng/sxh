@@ -40,7 +40,7 @@ func runSDK(ctx context.Context, bin string, args, env []string, dir string, ste
 	if err := cmd.Start(); err != nil {
 		return -1, "", "", err
 	}
-	d := &sdkDriver{in: stdin, answers: map[string]json.RawMessage{}, lines: make(chan string, 1024)}
+	d := &sdkDriver{in: stdin, answers: map[string]json.RawMessage{}, errors: map[string]string{}, lines: make(chan string, 1024)}
 	var stdout bytes.Buffer
 	readDone := make(chan struct{})
 	go func() {
@@ -61,10 +61,21 @@ func runSDK(ctx context.Context, bin string, args, env []string, dir string, ste
 	for _, st := range steps {
 		switch {
 		case len(st.Send) > 0:
+			if bytes.Contains(st.Send, []byte("notifications/tools/list_changed")) {
+				d.mu.Lock()
+				d.grown = true
+				d.mu.Unlock()
+			}
 			d.write(st.Send)
 		case st.Answer != "":
 			d.mu.Lock()
-			d.answers[st.Answer] = st.Response
+			if st.Error != "" {
+				d.errors[st.Answer] = st.Error
+				delete(d.answers, st.Answer)
+			} else {
+				d.answers[st.Answer] = st.Response
+				delete(d.errors, st.Answer)
+			}
 			d.mu.Unlock()
 		case st.Wait != "":
 			re, err := regexp.Compile(st.Wait)
@@ -104,7 +115,10 @@ type sdkDriver struct {
 	mu      sync.Mutex
 	in      io.Writer
 	answers map[string]json.RawMessage
+	errors  map[string]string
 	lines   chan string
+	// grown: the host sent calc2 notifications/tools/list_changed.
+	grown bool
 }
 
 func (d *sdkDriver) write(line []byte) {
@@ -148,13 +162,23 @@ func (d *sdkDriver) answer(line string) {
 	sub, _ := m.Request["subtype"].(string)
 	d.mu.Lock()
 	resp, ok := d.answers[sub]
+	fail, failing := d.errors[sub]
+	grown := d.grown
 	d.mu.Unlock()
+	if failing {
+		b, _ := json.Marshal(map[string]any{"type": "control_response", "response": map[string]any{
+			"subtype": "error", "request_id": m.RequestID, "error": fail}})
+		go d.write(b)
+		return
+	}
 	if !ok {
 		return
 	}
 	var body any
 	if sub == "mcp_message" && string(resp) == `"calc"` {
-		body = calcServer(m.Request)
+		body = calcServer(m.Request, false, false)
+	} else if sub == "mcp_message" && string(resp) == `"calc2"` {
+		body = calcServer(m.Request, true, grown)
 	} else {
 		in, _ := json.Marshal(m.Request["input"])
 		_ = json.Unmarshal([]byte(strings.ReplaceAll(string(resp), `"{{input}}"`, string(in))), &body)
@@ -164,20 +188,29 @@ func (d *sdkDriver) answer(line string) {
 	go d.write(b)
 }
 
-// calcServer is a small SDK MCP server with one tool, add.
-func calcServer(req map[string]any) any {
+// calcServer is a small SDK MCP server with one tool, add; listChanged
+// advertises tools.listChanged, and grown lists mul too.
+func calcServer(req map[string]any, listChanged, grown bool) any {
 	msg, _ := req["message"].(map[string]any)
 	id, hasID := msg["id"]
 	var res any = map[string]any{}
 	switch msg["method"] {
 	case "initialize":
 		params, _ := msg["params"].(map[string]any)
-		res = map[string]any{"protocolVersion": params["protocolVersion"], "capabilities": map[string]any{"tools": map[string]any{}},
+		tools := map[string]any{}
+		if listChanged {
+			tools["listChanged"] = true
+		}
+		res = map[string]any{"protocolVersion": params["protocolVersion"], "capabilities": map[string]any{"tools": tools},
 			"serverInfo": map[string]any{"name": "calc", "version": "1.0.0"}}
 	case "tools/list":
-		res = map[string]any{"tools": []any{map[string]any{"name": "add", "description": "Add two numbers",
-			"inputSchema": map[string]any{"type": "object", "properties": map[string]any{"a": map[string]any{"type": "number"},
-				"b": map[string]any{"type": "number"}}, "required": []any{"a", "b"}}}}}
+		schema := map[string]any{"type": "object", "properties": map[string]any{"a": map[string]any{"type": "number"},
+			"b": map[string]any{"type": "number"}}, "required": []any{"a", "b"}}
+		list := []any{map[string]any{"name": "add", "description": "Add two numbers", "inputSchema": schema}}
+		if grown {
+			list = append(list, map[string]any{"name": "mul", "description": "Multiply two numbers", "inputSchema": schema})
+		}
+		res = map[string]any{"tools": list}
 	case "tools/call":
 		params, _ := msg["params"].(map[string]any)
 		args, _ := params["arguments"].(map[string]any)

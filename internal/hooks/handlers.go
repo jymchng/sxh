@@ -152,6 +152,13 @@ func globMatch(pattern, s string) bool {
 // runHTTP POSTs the hook input as JSON; the response body is read like a
 // command's JSON stdout. A status other than 2xx, or a body that is not
 // JSON, is a non-blocking error.
+// CallbackFailureHeader marks an http hook's error response as an SDK
+// host's failed hook callback (sxh -p in SDK mode serves the host's
+// hooks over http): the hook failed, with the header's text, and its
+// onFailure decides, as for Claude Code's callback hooks ("[callback]:
+// failed; blocking because onFailure is \"block\"").
+const CallbackFailureHeader = "X-Sxh-Hook-Callback-Failure"
+
 func (r *Runner) runHTTP(ctx context.Context, h Hook, p Payload, input []byte) raw {
 	allowed := h.AllowedEnvVars
 	if r != nil && r.HTTPAllowed != nil {
@@ -195,6 +202,9 @@ func (r *Runner) runHTTP(ctx context.Context, h Hook, p Payload, input []byte) r
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, maxOutput))
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		if f := resp.Header.Get(CallbackFailureHeader); f != "" {
+			return raw{exitCode: -1, failure: f, label: "callback"}
+		}
 		return raw{exitCode: 1, stderr: fmt.Sprintf("HTTP %d from %s", resp.StatusCode, h.URL)}
 	}
 	text := strings.TrimSpace(string(body))

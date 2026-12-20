@@ -1,16 +1,14 @@
 package web
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
+	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/providers"
 )
 
@@ -173,7 +171,9 @@ func LeftOutText(n int) string {
 	return fmt.Sprintf("%d results left out by allowed_domains or blocked_domains.", n)
 }
 
-// APISearcher searches through a search API (Brave, Tavily, SearXNG).
+// APISearcher searches through a preset search API (Brave, Tavily,
+// SearXNG): a preset of HTTPSearcher, with settings overriding its
+// fields.
 type APISearcher struct {
 	Backend string // brave | tavily | searxng
 	// URL is the endpoint (defaults per backend; required for searxng:
@@ -181,8 +181,12 @@ type APISearcher struct {
 	URL    string
 	APIKey string
 	// Count is the number of results asked for (default 10).
-	Count  int
-	Client func(ctx context.Context) *http.Client
+	Count int
+	// HTTP overrides fields of the preset (web.search.http).
+	HTTP    *config.WebSearchHTTP
+	Lookup  func(string) (string, bool)
+	Timeout time.Duration
+	Client  func(ctx context.Context) *http.Client
 }
 
 // Name implements Searcher.
@@ -190,145 +194,18 @@ func (a *APISearcher) Name() string { return a.Backend }
 
 // Search implements Searcher.
 func (a *APISearcher) Search(ctx context.Context, req SearchRequest) (SearchOutcome, error) {
-	count := a.Count
-	if count <= 0 {
-		count = 10
+	p, ok := Presets[a.Backend]
+	if !ok {
+		return SearchOutcome{}, fmt.Errorf("unknown search backend %q", a.Backend)
 	}
-	var hits []Hit
-	var err error
-	switch a.Backend {
-	case "brave":
-		hits, err = a.brave(ctx, req.Query, count)
-	case "tavily":
-		hits, err = a.tavily(ctx, req, count)
-	case "searxng":
-		hits, err = a.searxng(ctx, req.Query, count)
-	default:
-		err = fmt.Errorf("unknown search backend %q", a.Backend)
+	base := a.URL
+	if base == "" {
+		base = p.DefaultURL
 	}
-	if err != nil {
-		return SearchOutcome{}, err
-	}
-	if hits == nil {
-		hits = []Hit{}
-	}
-	out := SearchOutcome{Query: req.Query, SearchCount: 1,
-		Items: []SearchItem{{ToolUseID: "search-service-1", Hits: hits, IsHits: true}}}
-	return filterOutcome(out, req), nil
-}
-
-func (a *APISearcher) client(ctx context.Context) *http.Client {
-	if a.Client != nil {
-		if c := a.Client(ctx); c != nil {
-			return c
-		}
-	}
-	return http.DefaultClient
-}
-
-func (a *APISearcher) do(req *http.Request, dst any) error {
-	resp, err := a.client(req.Context()).Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
-	if err != nil {
-		return err
-	}
-	if resp.StatusCode != http.StatusOK {
-		msg := strings.TrimSpace(string(body))
-		if len(msg) > 300 {
-			msg = msg[:300]
-		}
-		return fmt.Errorf("%s search API returned HTTP %d: %s", a.Backend, resp.StatusCode, msg)
-	}
-	if err := json.Unmarshal(body, dst); err != nil {
-		return fmt.Errorf("%s search API: bad response: %w", a.Backend, err)
-	}
-	return nil
-}
-
-func (a *APISearcher) brave(ctx context.Context, q string, count int) ([]Hit, error) {
-	endpoint := a.URL
-	if endpoint == "" {
-		endpoint = "https://api.search.brave.com/res/v1/web/search"
-	}
-	if a.APIKey == "" {
-		return nil, errors.New("brave search needs an API key (web.search.api_key_env, default BRAVE_API_KEY)")
-	}
-	u := endpoint + "?" + url.Values{"q": {q}, "count": {fmt.Sprint(min(count, 20))}}.Encode()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Accept", "application/json")
-	req.Header.Set("X-Subscription-Token", a.APIKey)
-	var r struct {
-		Web struct {
-			Results []Hit `json:"results"`
-		} `json:"web"`
-	}
-	if err := a.do(req, &r); err != nil {
-		return nil, err
-	}
-	return r.Web.Results, nil
-}
-
-func (a *APISearcher) tavily(ctx context.Context, sr SearchRequest, count int) ([]Hit, error) {
-	endpoint := a.URL
-	if endpoint == "" {
-		endpoint = "https://api.tavily.com/search"
-	}
-	if a.APIKey == "" {
-		return nil, errors.New("tavily search needs an API key (web.search.api_key_env, default TAVILY_API_KEY)")
-	}
-	body := map[string]any{"query": sr.Query, "max_results": count}
-	if len(sr.AllowedDomains) > 0 {
-		body["include_domains"] = sr.AllowedDomains
-	}
-	if len(sr.BlockedDomains) > 0 {
-		body["exclude_domains"] = sr.BlockedDomains
-	}
-	payload, _ := json.Marshal(body)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+a.APIKey)
-	var r struct {
-		Results []Hit `json:"results"`
-	}
-	if err := a.do(req, &r); err != nil {
-		return nil, err
-	}
-	return r.Results, nil
-}
-
-func (a *APISearcher) searxng(ctx context.Context, q string, count int) ([]Hit, error) {
-	if a.URL == "" {
-		return nil, errors.New("searxng search needs the instance URL (web.search.url or SXH_SEARXNG_URL)")
-	}
-	u := strings.TrimSuffix(a.URL, "/") + "/search?" + url.Values{"q": {q}, "format": {"json"}}.Encode()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Accept", "application/json")
-	if a.APIKey != "" {
-		req.Header.Set("Authorization", "Bearer "+a.APIKey)
-	}
-	var r struct {
-		Results []Hit `json:"results"`
-	}
-	if err := a.do(req, &r); err != nil {
-		return nil, err
-	}
-	if len(r.Results) > count {
-		r.Results = r.Results[:count]
-	}
-	return r.Results, nil
+	h := &HTTPSearcher{Backend: a.Backend, Spec: SpecFromConfig(p.Spec, a.HTTP), BaseURL: base, APIKey: a.APIKey,
+		NeedKey: p.NeedKey, NeedURL: p.NeedURL, MaxCount: p.MaxCount, Count: a.Count,
+		Lookup: a.Lookup, Timeout: a.Timeout, Client: a.Client}
+	return h.Search(ctx, req)
 }
 
 func parseHTTPURL(raw string) (*url.URL, error) {

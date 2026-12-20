@@ -392,6 +392,7 @@ type safeguard struct {
 
 // CreateResponse implements providers.Provider.
 func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (providers.Stream, error) {
+	ctx = providers.RequestContext(ctx, req) // the session id headers (sessionid.go)
 	healLevel := 0
 	if req.Cache.Key != "" {
 		if v, ok := a.healed.Load(req.Cache.Key); ok {

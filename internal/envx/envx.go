@@ -173,6 +173,7 @@ var Aliases = []Alias{
 	{"SXH_WEBFETCH_CACHE_TTL_MS", "CLAUDE_CODE_WEBFETCH_CACHE_TTL_MS", Read, "how long WebFetch reuses a fetched page, milliseconds (default 900000)"},
 	{"SXH_WEBFETCH_DEADLINE_MS", "CLAUDE_CODE_WEBFETCH_DEADLINE_MS", Read, "deadline of one WebFetch download, redirects included, milliseconds (default 300000)"},
 	{"SXH_MAX_WEB_SEARCHES_PER_SESSION", "CLAUDE_CODE_MAX_WEB_SEARCHES_PER_SESSION", Read, "WebSearch calls a session may make (default 200)"},
+	{"SXH_WEB_SEARCH_REFILLS_PER_HOUR", "CLAUDE_CODE_WEB_SEARCH_REFILLS_PER_HOUR", Read, "WebSearch calls that come back each hour (default 100 in an interactive session, 0 otherwise; 0 turns refilling off)"},
 	{"SXH_ANTHROPIC_DEFAULT_HAIKU_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL", Read, "the model of Claude Code's haiku alias on an anthropic provider (haiku, haiku[1m]; default claude-haiku-5-5); Claude Code's small, fast model there too (session titles, plan names, WebFetch reading, used when ANTHROPIC_SMALL_FAST_MODEL is unset; default claude-haiku-5-5 on api.anthropic.com and behind ANTHROPIC_BASE_URL alike); the haiku model DISABLE_PROMPT_CACHING_HAIKU names"},
 	{"SXH_ANTHROPIC_SMALL_FAST_MODEL", "ANTHROPIC_SMALL_FAST_MODEL", Read, "small, fast model of the helper requests on an anthropic provider (session titles, plan names, WebFetch reading); wins over ANTHROPIC_DEFAULT_HAIKU_MODEL"},
 	// Prompt caching (anthropic provider, docs/cc-parity/prompt-caching.md).

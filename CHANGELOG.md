@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.1.108 — 2026-12-19 — WebSearch on any search engine
+
+- `daemon.web.search.backend` takes three new backends, so WebSearch can use any search engine described in settings (a deliberate difference from Claude Code, which has no search engine setting):
+  - `http`: any JSON search API. Give the URL (or a POST body) with `{query}`, `{count}`, `{url}` and `{api_key}` placeholders, headers whose `${NAME}` values come from the environment or the settings `env` block, dotted paths to the results and to each result's title, URL and snippet, and an optional `siteFilter` for `allowed_domains`.
+  - `command`: a helper program that gets the query as JSON on stdin and prints `{"results":[...]}`, with a timeout (`web.search.timeout`). Only user, managed or flag settings can set it.
+  - `mcp`: a tool of one of the session's MCP servers runs the search.
+- `brave`, `tavily` and `searxng` now run on the `http` backend, with the same requests and errors as before; an `http` block overrides a preset's fields.
+- Results are always filtered by the call's domains. Settings are checked when the daemon starts, and errors say what failed (HTTP status and body, a missing `${NAME}`, exit status and stderr, output that is not JSON).
+- The WebSearch budget refills as Claude Code 2.1.290+'s: about 100 searches an hour come back in an interactive session, none in others. `SXH_WEB_SEARCH_REFILLS_PER_HOUR` (or `CLAUDE_CODE_WEB_SEARCH_REFILLS_PER_HOUR`) and `web.search.refills_per_hour` set the rate.
+- The WebSearch description leaves out "US-only." unless Anthropic's server search runs.
+- Web-search key variables are removed from the model's shell commands under `SXH_SUBPROCESS_ENV_SCRUB`, and `sxh daemon restart` carries them.
+- `sxh daemon stop` reads `stopped` in the agents view every time: SIGTERM no longer cancels the running turns before the daemon marks its shutdown (they read cancelled).
+- A job queued when the daemon's job runner stops always runs cancelled.
+
+## v0.1.107 — 2026-12-19 — The session id on every model request
+
+- Every model request carries the conversation's session id (the main conversation's for a subagent or teammate; the same after `--resume` and `--continue`): `X-Claude-Code-Session-Id`, as Claude Code 2.1.353 sends it, to every endpoint except api.anthropic.com, and `X-SXH-Session-Id` and `X-Session-Id` (OpenCode's header) to every endpoint. LLM gateways key on it: Command Code's `session_id_required` (from 2026-12-23) needs no setting. A custom header of the same name wins.
+- `sxh daemon stop` always leaves the turns that ran interrupted (the agents view reads `stopped`): a turn whose end did not reach its session before the daemon stopped was taken for a crash and resumed by the next daemon.
+
 ## v0.1.106 — 2026-12-18 — Agents hub: respawn, background dispatch, stop, as Claude Code 2.1.351
 
 - A turn whose worker or daemon died is respawned after 10 s (`daemon.workers.respawnDelay`, `SXH_RESPAWN_DELAY`) with Claude Code's resume prompt; the row reads `exit -1; respawning`; at most 20 starts, and 3 crashes within 5 s give up (failed). A daemon stop reads `stopped`.

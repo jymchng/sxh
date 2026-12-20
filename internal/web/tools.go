@@ -187,36 +187,104 @@ func (t *FetchTool) Execute(ctx context.Context, input json.RawMessage) (tools.R
 	return result(answer, p.Bytes, p.Code, p.CodeText), nil
 }
 
-// Budget counts a session's searches.
+// Budget counts a session's searches as Claude Code's budget does
+// (2.1.337 `v({refillsByDefault})`): at most Limit() searches in use; when
+// Refills gives a rate, one comes back every hour/rate, so searching
+// becomes possible again later in the session. The rate used is the
+// smaller of the current and the previous one.
 type Budget struct {
 	mu    sync.Mutex
-	used  map[string]int
+	state map[string]*budgetState
 	Limit func() int
+	// Refills is a session's refill rate per hour (nil = never).
+	Refills func(session string) int
+	// Now is the clock (nil = time.Now).
+	Now func() time.Time
+}
+
+type budgetState struct {
+	used int
+	acc  float64 // accrued milliseconds x rate
+	last time.Time
+	rate int
+	init bool
 }
 
 // NewBudget returns a budget of limit() searches per session.
-func NewBudget(limit func() int) *Budget { return &Budget{used: map[string]int{}, Limit: limit} }
+func NewBudget(limit func() int) *Budget {
+	return &Budget{state: map[string]*budgetState{}, Limit: limit}
+}
 
-// TryConsume takes one search of the session's budget.
-func (b *Budget) TryConsume(session string) (ok bool, limit int) {
-	limit = DefaultSearchBudget
+const hourMS = 3600000.0
+
+func (b *Budget) limit() int {
 	if b.Limit != nil {
-		limit = b.Limit()
+		return b.Limit()
+	}
+	return DefaultSearchBudget
+}
+
+// refresh gives back the searches refilled since the last look; rate
+// is the session's refill rate now.
+func (b *Budget) refresh(session string, rate int) *budgetState {
+	now := time.Now()
+	if b.Now != nil {
+		now = b.Now()
+	}
+	st := b.state[session]
+	if st == nil {
+		st = &budgetState{}
+		b.state[session] = st
+	}
+	if !st.init {
+		st.init, st.last, st.rate = true, now, rate
+		return st
+	}
+	use := min(rate, st.rate)
+	st.rate = rate
+	elapsed := max(0, float64(now.Sub(st.last).Milliseconds()))
+	st.last = now
+	if st.used == 0 {
+		st.acc = 0
+		return st
+	}
+	st.acc += elapsed * float64(use)
+	back := int(st.acc / hourMS)
+	if back >= st.used {
+		st.used, st.acc = 0, 0
+		return st
+	}
+	st.used -= back
+	st.acc -= float64(back) * hourMS
+	return st
+}
+
+// TryConsume takes one search of the session's budget. It reports the
+// limit and the refill rate for the refusal text.
+func (b *Budget) TryConsume(session string) (ok bool, limit, refillsPerHour int) {
+	limit = b.limit()
+	rate := 0
+	if b.Refills != nil {
+		rate = max(0, b.Refills(session)) // outside the lock: it may read the session
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.used[session] >= limit {
-		return false, limit
+	if b.state == nil {
+		b.state = map[string]*budgetState{}
 	}
-	b.used[session]++
-	return true, limit
+	st := b.refresh(session, rate)
+	if st.used >= limit {
+		return false, limit, st.rate
+	}
+	st.used++
+	return true, limit, st.rate
 }
 
 // Forget drops a session's count.
 func (b *Budget) Forget(session string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	delete(b.used, session)
+	delete(b.state, session)
 }
 
 // SearchTool is WebSearch.
@@ -240,11 +308,22 @@ type searchInput struct {
 func (t *SearchTool) Definition() tools.Definition {
 	return tools.Definition{
 		Name:        ToolSearch,
-		Description: SearchDescription(),
+		Description: t.description(),
 		InputSchema: SearchSchema(),
 		Effects:     []tools.Effect{tools.EffectRead, tools.EffectNetwork},
 		ResourceKey: "query",
 	}
+}
+
+// description is Claude Code's WebSearch description; "US-only." (a
+// limit of Anthropic's server search) is left out when another backend
+// searches.
+func (t *SearchTool) description() string {
+	d := SearchDescription()
+	if t.Searcher != nil && t.Searcher.Name() != "anthropic" {
+		d = strings.Replace(d, " US-only.", "", 1)
+	}
+	return d
 }
 
 // Summary implements tools.Summarizer (Claude Code's permission text).
@@ -286,8 +365,8 @@ func (t *SearchTool) Execute(ctx context.Context, input json.RawMessage) (tools.
 	}
 	start := now()
 	if t.Budget != nil {
-		if ok, limit := t.Budget.TryConsume(t.SessionID); !ok {
-			o := SearchOutcome{Query: in.Query, Items: []SearchItem{{Text: BudgetText(limit)}}}
+		if ok, limit, refills := t.Budget.TryConsume(t.SessionID); !ok {
+			o := SearchOutcome{Query: in.Query, Items: []SearchItem{{Text: BudgetText(limit, refills)}}}
 			return t.result(o), nil
 		}
 	}

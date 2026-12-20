@@ -48,3 +48,29 @@ tests/parity/testdata/golden/sdk_*.json. Findings of its runs:
   no timings, `total_cost_usd` 0.
 - The initialize answer has top-level `pending_permission_requests` and
   `pending_user_dialog_requests` (`[]`).
+
+## sdk2 probes (2026-12-18)
+
+Claude Code 2.1.351 offline (scratch HOME and CLAUDE_CONFIG_DIR, dummy key,
+the parity stub as ANTHROPIC_BASE_URL, HTTPS_PROXY on a dead port), driven
+by drive.py with `--permission-prompt-tool stdio` (ctx and man also
+`--mcp-config` with an SDK server `calc`). `sdk2-<name>.steps.json` is the
+stdin script, `sdk2-<name>.txt` the output (the home folder scrubbed to
+`/home/<username>/<probe-d>`, the user name to `<user-n>`).
+
+| Probe | What it shows |
+|---|---|
+| q2a | AskUserQuestion answered with `annotations[q].unanswered: "skipped"` for one of two questions: the result names it "The user skipped question 2; a skip is not a yes." |
+| q2b | the same with `replied_in_chat`: "[From the app, not the user: a chat message closed these questions …]" with the choices made so far |
+| rw0 | rewind_conversation without `replaces_restart`: the removed turn's background command keeps running; the answer's `targetMessageUuid`, `removedUserMessageUuids`, `firstRemovedUuids`, `lastKeptUuids`, `precedingAssistantUuid` |
+| hf0 | a hook_callback answered with an error: `system/informational` `hook_callback_failed` "… Its answer was treated as empty.", the error on stderr, the call runs |
+| hf1 | an invalid answer (`permissionDecision: "bogus"`) with `onFailure: "block"`: the warning says the failure counts as a block and the call is blocked |
+| gs | get_settings after apply_flag_settings: sources in the order user, project, local, flag, policy; effective merged; the applied keys |
+| ctx | get_context_usage with an SDK MCP server: ids, colors, gridRows, autocompactSource, messageBreakdown, apiUsage |
+| man | initialize with `sdkMcpServerManifests`: `sdk_mcp_manifests_parked` and the full MCP handshake still run |
+| rq2 | a user message sent while a tool runs is folded into the turn after the tool result; with `requeue_if_interrupted_within_ms` an interrupt puts it back (`put_back`) and it runs as its own turn (not built in sxh: a-sdk-mid-turn-fold) |
+
+The parity variants of tests/parity/scenarios/sdk.json (control, mcp,
+interrupt, question, sendnow, requeue, idle, unanswered, cron,
+listchanged, manifests, rewind, hookfail, hookask, context) repeat these
+against both programs; their goldens are tests/parity/testdata/golden/sdk_*.json.

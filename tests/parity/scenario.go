@@ -111,9 +111,14 @@ type SDKStep struct {
 	// that subtype (can_use_tool, hook_callback, mcp_message): the
 	// success response, with "{{input}}" (a JSON string) replaced by
 	// the request's input. Subtype "mcp_message" with the response
-	// "calc" serves a small MCP server (one tool, add).
+	// "calc" serves a small MCP server (one tool, add); "calc2" the same
+	// server with tools.listChanged, which also lists mul once the host
+	// sent it notifications/tools/list_changed.
 	Answer   string          `json:"answer,omitempty"`
 	Response json.RawMessage `json:"response,omitempty"`
+	// Error answers the program's requests of the Answer subtype with an
+	// error response carrying this text.
+	Error string `json:"error,omitempty"`
 	// Sleep waits this many milliseconds.
 	Sleep int `json:"sleep,omitempty"`
 	// Close closes stdin.

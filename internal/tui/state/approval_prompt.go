@@ -21,6 +21,10 @@ type ApprovalPrompt struct {
 	DenyOptions []DenyOption `json:"deny_options,omitempty"`
 	// AutoBlock: sxh-daemon blocks the request by itself at ExpiresAt.
 	AutoBlock bool `json:"auto_block,omitempty"`
+	// Escalated: the ask is more than the default question (an ask
+	// rule the user wrote, a protected path, a path outside the working
+	// directories, a sandbox escape); permission.requested only.
+	Escalated bool `json:"escalated,omitempty"`
 	// About introduces a tool that is not sxh's own (an MCP tool).
 	About *ToolAbout `json:"about,omitempty"`
 }
@@ -116,6 +120,7 @@ func (p ApprovalPrompt) merge(n ApprovalPrompt) ApprovalPrompt {
 		p.DenyOptions = n.DenyOptions
 	}
 	p.AutoBlock = p.AutoBlock || n.AutoBlock
+	p.Escalated = p.Escalated || n.Escalated
 	if n.About != nil {
 		p.About = n.About
 	}
