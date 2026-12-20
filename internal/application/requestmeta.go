@@ -95,7 +95,7 @@ func (s *Services) ShapeSideRequest(ctx context.Context, sessionID string, req *
 	}
 	req.AutoMode = s.autoModeOn(sess)
 	if req.AutoMode && !req.Subagent && len(req.Tools) > 0 && req.Safeguards == nil {
-		req.Safeguards = m.classifierContext(ctx, sess)
+		req.Safeguards = m.classifierContext(ctx, sess, req.Messages)
 	}
 }
 
