@@ -66,6 +66,22 @@ type Header struct {
 	// two-space hanging indent, above the other start-up notices.
 	CodeMode        string
 	CodeModeWarning bool
+	// Channels are the entries of --channels and
+	// --dangerously-load-development-channels of this launch, and
+	// ChannelsFlag the flag the notice names (Claude Code 2.1.351,
+	// signed in, captures/cc-2.1.351/signedin 27): behind a dim ▎ bar,
+	// dimmed,
+	//
+	//	▎ Channels (experimental) messages from server:chan inject directly in this session · restart without
+	//	▎ --dangerously-load-development-channels to stop
+	// (Channels: the entries joined with ", ".)
+	Channels     string
+	ChannelsFlag string
+	// ChannelsMissing are the "server:<name>" entries that name no
+	// configured MCP server: one warning row each under the notice,
+	// "<entry> · no MCP server configured with that name".
+	// (One entry per line.)
+	ChannelsMissing string
 	// AutoModeNotice adds Claude Code 2.1.339's auto-mode notice under
 	// the header (shown once per install; AutoModeNoticeLines).
 	AutoModeNotice bool

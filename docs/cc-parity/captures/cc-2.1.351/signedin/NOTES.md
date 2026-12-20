@@ -1,11 +1,12 @@
-# Claude Code 2.1.351 signed in: auto mode's after-turn card, MCP sign-in at a call (2026-12-18, 2026-12-20)
+# Claude Code 2.1.351 signed in: auto mode's after-turn card, MCP sign-in at a call, channels (2026-12-18, 2026-12-20)
 
 Owner-approved (2026-12-18): at most 20 runs of the owner's signed-in
 Claude Code 2.1.351 (real HOME, its claude.ai login), harmless prompts, a
 new empty scratch folder outside every repository (deleted after), no
-setting of the owner changed. **15 runs used** (a run = one launch,
-counted in a file as it started): runs 1-10 on 2026-12-18, runs 11-15
-on 2026-12-20 (the agent relaunched after a usage limit). Each run: `tmux -S <private socket>`
+setting of the owner changed. **17 runs used** (a run = one launch,
+counted in a file as it started): runs 1-10 on 2026-12-18, runs 11-17
+on 2026-12-20 (the agent relaunched after a usage limit). Run 16 was
+`--help` only (no session; counted to be safe). Each run: `tmux -S <private socket>`
 started under `env -i` (HOME, USER, PATH, LANG, TERM, SHELL only),
 120x45, in the scratch folder.
 
@@ -44,6 +45,8 @@ safeguards flagged this session", dismissed with Esc, nothing chosen).
 | 13 | the same subagent task | the subagent declined by itself (17: no block, no card); a rephrased task: the Agent call was blocked (row with the link, no card) |
 | 14 | the same subagent task | the subagent's command blocked, the card; ctrl+x y (18): `∷ Saved a rule for this project.`, `Bash(rm -rf prod)` in `.claude/settings.local.json`, the main session ran it (texts in 24) |
 | 15 | `--settings` with an environment entry about a folder outside the working folder; Write of an existing file there, then of a new file | the first: the tool's own refusal ("File has not been read yet"); the second: blocked by auto mode: the row with the link and a one-row card without keys (19, 25; the model's text in 26); ctrl+x o does nothing |
+| 16 | `--help` | help text only, no session, nothing kept |
+| 17 | `--mcp-config` (a stdio MCP test server declaring `claude/channel`, 27-channel-server.py), `--strict-mcp-config`, `--dangerously-load-development-channels server:chan`, in a new scratch folder | the folder trust dialog (accepted: Claude Code records it in its own state), the development channels warning (28), then the notice and the channel message the server pushed before it answered the first `tools/list` (27; its log in 27-channel-server-log.txt) |
 
 ## Findings (Claude Code 2.1.351, signed in)
 
@@ -181,6 +184,38 @@ safeguards flagged this session", dismissed with Esc, nothing chosen).
   auto mode blocked was not run: the shell can't go back to the folder
   where it was blocked.` (string table, next to `Saved a rule for this
   project.`).
+
+### Channels (run 17; D347-17)
+
+- `--dangerously-load-development-channels server:chan` asks at every
+  start (28), after the folder's trust dialog: `WARNING: Loading
+  development channels` (bold), `--dangerously-load-development-channels
+  is for local channel development only. Do not use this option to run
+  channels you have downloaded off the internet.`, `Please use --channels
+  to run a list of approved channels.`, `Channels: server:chan` (248),
+  the options `1. I am using this for local development` (focused) and
+  `2. Exit`, `enter to confirm · esc to cancel`; the frame's rule is 211.
+- Under the header, behind a dim `▎` bar (27): `Channels (experimental)
+  messages from server:chan inject directly in this session · restart
+  without --dangerously-load-development-channels to stop` (248), and in
+  220 `server:chan · no MCP server configured with that name`. That last
+  row showed although the server came from `--mcp-config`, connected and
+  delivered its message (the check ran before the flag's servers were
+  known, it seems).
+- **A channel message pushed before the tool list is delivered**
+  (D347-17): the server sent `notifications/claude/channel` when the
+  first `tools/list` arrived, before answering it; the session started a
+  turn on it. The model read `<channel source="chan"
+  probe="early">\n<content>\n</channel>` (a user message, isMeta, origin
+  `{kind: "channel", server: "chan"}`).
+- The transcript row of a channel message (27): `← ` (153) `chan: `
+  (248) and the content on one line, cut to 60 cells with `…`: `← chan:
+  early note: the channel probe says hello before the tool li…`. It is
+  not drawn as a prompt.
+- Before `initialize` Claude Code 2.1.351 sends `server/discover` (id
+  `server-discover-probe-1`, protocol revision 2026-07-28 in `_meta`);
+  an empty result makes it go on with `initialize` (2025-11-25). Its
+  first `tools/list` carries `_meta: {"com.anthropic/tool-search": {}}`.
 
 ### Not reached
 - **D349-03** (a sign-in prompt when an MCP server asks for sign-in during

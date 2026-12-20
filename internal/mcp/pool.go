@@ -212,9 +212,13 @@ type entry struct {
 	// connMu serializes connection attempts for this server.
 	connMu sync.Mutex
 
-	mu       sync.Mutex
-	cfg      ServerConfig
-	client   *Client
+	mu     sync.Mutex
+	cfg    ServerConfig
+	client *Client
+	// loading: connect is loading the first lists; early holds the
+	// list_changed notifications that came meanwhile.
+	loading  bool
+	early    map[string]bool
 	state    State
 	failures int
 	timer    *time.Timer
@@ -702,9 +706,36 @@ func (p *Pool) connect(ctx context.Context, workspace, name string, force bool) 
 		e.mu.Lock()
 		if e.gen == gen && !e.removed {
 			e.state.Server = client.Info()
+			e.loading, e.early = true, nil
 		}
 		e.mu.Unlock()
 		tools, leftOut, prompts, resources, toolsErr, toolsLog, err = listEverything(startCtx, client)
+		// A list_changed that came while the lists were loading: that
+		// kind is listed once more, and the newer list is the one kept
+		// (Claude Code 2.1.347, D347-16).
+		e.mu.Lock()
+		early := e.early
+		if e.gen == gen {
+			e.loading, e.early = false, nil
+		}
+		e.mu.Unlock()
+		if err == nil && client.Info().HasTools && early["notifications/tools/list_changed"] {
+			log.debug("Refreshing tools for a tools/list_changed notification received while the first list was loading")
+			if t2, l2, e2, log2, err2 := listTools(startCtx, client); err2 == nil {
+				tools, leftOut, toolsErr = t2, l2, e2
+				toolsLog = append(toolsLog, log2...)
+			}
+		}
+		if err == nil && client.Info().HasPrompts && early["notifications/prompts/list_changed"] {
+			if p2, err2 := client.ListPrompts(startCtx); err2 == nil {
+				prompts = p2
+			}
+		}
+		if err == nil && client.Info().HasResources && early["notifications/resources/list_changed"] {
+			if r2, err2 := client.ListResources(startCtx); err2 == nil {
+				resources = r2
+			}
+		}
 		if err != nil {
 			_ = client.Close()
 		} else if info := client.Info(); info.Modern && info.HasSkills {
@@ -871,14 +902,49 @@ func keepTools(tools []Tool) (kept []Tool, left []LeftOutTool, logLines [][2]str
 // 1000ms, then "Failed to fetch tools: ...").
 var toolsRetryDelays = []time.Duration{250 * time.Millisecond, 500 * time.Millisecond, time.Second}
 
+// toolsTransportDelays are the waits before a tools/list that failed in
+// transport is asked again, and toolsCutOffDelay the wait after a list
+// whose event stream ended without the answer (Claude Code 2.1.351,
+// measured: 250 ms, 500 ms; about 1 s).
+var (
+	toolsTransportDelays = []time.Duration{250 * time.Millisecond, 500 * time.Millisecond}
+	toolsCutOffDelay     = time.Second
+)
+
 // listTools is tools/list with Claude Code's retries of an invalid
 // result, then keepTools. An invalid list after the retries is not an
 // error: it comes back as toolsErr (the server stays connected, with no
 // tools), and logLines are the server-log lines to write (level,
 // message).
+//
+// Claude Code 2.1.351 also asks again for a first list that did not
+// arrive (D347-16, docs/cc-parity/captures/cc-2.1.351/mcp-first-list):
+// when the event stream answering it ended without the answer
+// ("tools/list was cut off; asking again", once, a second later, the
+// first request cancelled), and when the request failed in transport
+// ("tools/list failed (<error>); retrying in 250ms", then 500ms: three
+// attempts before the connection fails).
 func listTools(ctx context.Context, c *Client) (tools []Tool, left []LeftOutTool, toolsErr string, logLines [][2]string, err error) {
+	transportFailures := 0
+	askedAgain := false
 	for attempt := 0; ; attempt++ {
-		tools, err = c.ListTools(ctx)
+		if askedAgain {
+			tools, err = c.ListTools(ctx)
+		} else {
+			tools, err = c.ListTools(withCutOff(ctx))
+		}
+		var cut *CutOffError
+		if errors.As(err, &cut) && !askedAgain {
+			askedAgain = true
+			logLines = append(logLines, [2]string{"debug", "tools/list was cut off; asking again"})
+			select {
+			case <-ctx.Done():
+				return nil, nil, "", logLines, ctx.Err()
+			case <-time.After(toolsCutOffDelay):
+			}
+			tools, err = c.ListTools(ctx)
+			c.notify("notifications/cancelled", map[string]any{"requestId": cut.ID, "reason": "AbortError: The operation was aborted."})
+		}
 		var invalid *InvalidResultError
 		// A JSON-RPC error to tools/list leaves the server connected
 		// with no tools (Claude Code 2.1.351, live: "mcp list" shows
@@ -888,6 +954,18 @@ func listTools(ctx context.Context, c *Client) (tools []Tool, left []LeftOutTool
 			return nil, nil, rpcErr.Message, append(logLines, [2]string{"error", "Failed to fetch tools: " + rpcErr.Message}), nil
 		}
 		if !errors.As(err, &invalid) {
+			if err != nil && ctx.Err() == nil && !errors.Is(err, ErrClosed) && transportFailures < len(toolsTransportDelays) {
+				d := toolsTransportDelays[transportFailures]
+				transportFailures++
+				logLines = append(logLines, [2]string{"debug", fmt.Sprintf("tools/list failed (%s); retrying in %dms", err.Error(), d.Milliseconds())})
+				select {
+				case <-ctx.Done():
+					return nil, nil, "", logLines, ctx.Err()
+				case <-time.After(d):
+				}
+				attempt--
+				continue
+			}
 			if err != nil {
 				return nil, nil, "", logLines, err
 			}
@@ -941,6 +1019,20 @@ func (p *Pool) onNotification(e *entry, gen int, method string) {
 	default:
 		return
 	}
+	e.mu.Lock()
+	if e.gen == gen && e.client == nil && e.loading {
+		// The first lists are being loaded: connect asks again for
+		// this kind once they are in (Claude Code 2.1.347: "Refreshing
+		// tools for a tools/list_changed notification received before
+		// this handler was registered").
+		if e.early == nil {
+			e.early = map[string]bool{}
+		}
+		e.early[method] = true
+		e.mu.Unlock()
+		return
+	}
+	e.mu.Unlock()
 	go func() {
 		e.mu.Lock()
 		c := e.client

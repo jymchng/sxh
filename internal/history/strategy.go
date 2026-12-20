@@ -224,6 +224,18 @@ func (m *Module) viewRounds(ctx context.Context, sessionID string) ([][]conversa
 	return Rounds(View(visible)), nil
 }
 
+// hasAssistant reports whether a range holds anything the model wrote
+// (text, a tool call or reasoning).
+func hasAssistant(items []conversation.Item) bool {
+	for _, it := range items {
+		switch it.Type {
+		case conversation.AssistantMessage, conversation.ToolCall, conversation.Reasoning:
+			return true
+		}
+	}
+	return false
+}
+
 // keepLast plans a compaction of every round but the last keep ones.
 func keepLast(rounds [][]conversation.Item, keep int) compactPlan {
 	if keep < 1 {
@@ -245,6 +257,15 @@ func (m *Module) thresholdPlan(ctx context.Context, sessionID string) (compactPl
 		return compactPlan{}, err
 	}
 	p := keepLast(rounds, 1)
+	if !hasAssistant(p.items) {
+		// Only the starting prompt (a subagent's very large one, say)
+		// would be summarized: Claude Code 2.1.351 does not compact
+		// then ("no assistant messages in summarize set, bailing";
+		// D349-19, docs/cc-parity/captures/cc-2.1.351/
+		// subagent-large-prompt), and the prompt goes whole with the
+		// next request too.
+		return compactPlan{}, nil
+	}
 	if len(p.items) > 0 {
 		p.seen = flatten(rounds)
 	}
@@ -282,7 +303,7 @@ func (m *Module) reactiveCompact(ctx context.Context, cs *agent.CallState, tl pr
 		m.recordDropped(cs.SessionID, pre)
 		pre = nil
 	}
-	if !substantive(plan.items) {
+	if !substantive(plan.items) || !hasAssistant(plan.items) {
 		return false
 	}
 	ev := m.svc.Events()

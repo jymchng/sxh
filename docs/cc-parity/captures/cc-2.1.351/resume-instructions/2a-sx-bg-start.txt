@@ -1,0 +1,5 @@
+backgrounded · 1c820163
+  sxh agents             list sessions
+  sxh attach 1c820163    open in this terminal
+  sxh logs 1c820163      show recent output
+  sxh stop 1c820163      stop this session

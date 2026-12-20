@@ -1,0 +1,45 @@
+
+[38;5;211m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [1mWARNING: Loading development channels[0m
+
+[1m[38;5;211m  [0m--dangerously-load-development-channels is for local channel development only. Do not use this option to run
+  channels you have downloaded off the internet.
+
+  Please use --channels to run a list of approved channels.
+
+  [38;5;248mChannels: server:chan[39m
+
+[38;5;248m  [38;5;153m❯ [38;5;248m1. [38;5;153mI am using this for local development[39m
+[38;5;153m    [38;5;248m2. [39mExit
+
+  [38;5;248menter to confirm · esc to cancel[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

@@ -315,7 +315,17 @@ func init() {
 			if r.opts.clear {
 				// Claude Code records /clear in the new session: "❯ /clear"
 				// heads it, and the model reads the command (2.1.341).
-				cmd = tea.Batch(cmd, m.record("clear", strings.TrimSpace(r.opts.clearArgs), "", recUser, nil))
+				// Its SessionStart hooks run first, at once (source
+				// "clear"): their rows are above the "/clear" row
+				// (Claude Code 2.1.351, captures/cc-2.1.351/
+				// hooks-session-start).
+				rec := m.record("clear", strings.TrimSpace(r.opts.clearArgs), "", recUser, nil)
+				if start := m.sessionStartHooks(); start != nil {
+					rec = tea.Sequence(start, rec)
+				}
+				cmd = tea.Batch(cmd, rec)
+			} else {
+				cmd = tea.Batch(cmd, m.sessionStartHooks())
 			}
 			if r.prompt != "" {
 				cmd = tea.Batch(cmd, m.sendPrompt(r.prompt, false))

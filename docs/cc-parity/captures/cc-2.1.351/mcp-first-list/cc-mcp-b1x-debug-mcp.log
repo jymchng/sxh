@@ -1,0 +1,74 @@
+2026-12-20T15:41:53.510Z [DEBUG] --mcp-config provenance: undeclared
+2026-12-20T15:41:54.003Z [DEBUG] [STARTUP] Loading MCP configs...
+2026-12-20T15:41:54.696Z [DEBUG] [STARTUP] MCP configs resolved in 0ms (awaited at +693ms)
+2026-12-20T15:41:54.697Z [DEBUG] Artifacts MCP server not added: managed_or_strict_mcp_config (strict_mcp_config)
+2026-12-20T15:41:54.701Z [DEBUG] [MCP] --mcp-config servers running fully async (nonblocking)
+2026-12-20T15:41:54.701Z [DEBUG] [MCP] claude.ai connectors running fully async (nonblocking)
+2026-12-20T15:41:54.717Z [DEBUG] mcp runtime arm: v2 (source: default)
+2026-12-20T15:41:56.413Z [DEBUG] [claudeai-mcp] Disabled: API-key auth precedence active
+2026-12-20T15:41:56.990Z [DEBUG] MCP server "probe": Initializing HTTP transport to http://127.0.0.1:46769/mcp
+2026-12-20T15:41:56.990Z [DEBUG] MCP server "probe": Node version: v26.12.1, Platform: linux
+2026-12-20T15:41:56.991Z [DEBUG] MCP server "probe": Environment: {"NODE_OPTIONS":"not set","UV_THREADPOOL_SIZE":"default","HTTP_PROXY":"http://127.0.0.1:9","HTTPS_PROXY":"http://127.0.0.1:9","NO_PROXY":"127.0.0.1,localhost"}
+2026-12-20T15:41:56.991Z [DEBUG] MCP server "probe": HTTP transport options: {"url":"http://127.0.0.1:46769/mcp","headers":{"User-Agent":"claude-code/2.1.351 (sdk-cli)","Accept-Encoding":"identity"},"hasAuthProvider":true,"timeoutMs":60000}
+2026-12-20T15:41:56.991Z [DEBUG] MCP server "probe": HTTP transport created successfully
+2026-12-20T15:41:56.994Z [DEBUG] MCP server "probe": Starting connection with timeout of 30000ms
+2026-12-20T15:41:56.995Z [DEBUG] MCP server "probe": Testing basic HTTP connectivity to http://127.0.0.1:46769/mcp
+2026-12-20T15:41:56.995Z [DEBUG] MCP server "probe": Parsed URL: host=127.0.0.1, port=46769, protocol=http:
+2026-12-20T15:41:56.995Z [DEBUG] MCP server "probe": Using loopback address: 127.0.0.1
+2026-12-20T15:41:56.996Z [DEBUG] MCP server "probe": No token data found
+2026-12-20T15:41:57.414Z [DEBUG] MCP server "probe": No token data found
+2026-12-20T15:41:57.792Z [DEBUG] [fs.watch probe] verdict: delivers
+2026-12-20T15:41:57.797Z [DEBUG] MCP server "probe": No token data found
+2026-12-20T15:41:57.799Z [DEBUG] MCP server "probe": Successfully connected (transport: http) in 809ms
+2026-12-20T15:41:57.799Z [DEBUG] MCP server "probe": Connection established with capabilities: {"hasTools":true,"hasPrompts":false,"hasResources":false,"hasResourceSubscribe":false,"serverVersion":{"name":"probe","version":"1"},"protocolEra":"legacy","negotiatedProtocolVersion":"2025-11-25"}
+2026-12-20T15:41:57.799Z [DEBUG] [MCP] Server "probe" connected with subscribe=false
+2026-12-20T15:41:57.800Z [DEBUG] [3P telemetry] Event dropped (no event logger initialized): mcp_server_connection
+2026-12-20T15:41:57.801Z [DEBUG] MCP server "probe": No token data found
+2026-12-20T15:41:57.813Z [DEBUG] MCP server "probe": No token data found
+2026-12-20T15:41:57.992Z [DEBUG] MCP server "probe": HTTP connection dropped after 0s uptime
+2026-12-20T15:41:57.992Z [DEBUG] MCP server "probe": Connection reset - server may have crashed or restarted
+2026-12-20T15:41:57.992Z [DEBUG] MCP server "probe": Terminal connection error 1/3
+2026-12-20T15:41:57.993Z [DEBUG] MCP server "probe": tools/list failed (ECONNRESET: The socket connection was closed unexpectedly. For more information, pass `verbose: true` in the second argument to fetch()); retrying in 250ms
+2026-12-20T15:41:58.293Z [DEBUG] MCP server "probe": No token data found
+2026-12-20T15:41:58.298Z [DEBUG] MCP server "probe": HTTP connection dropped after 0s uptime
+2026-12-20T15:41:58.298Z [DEBUG] MCP server "probe": Connection reset - server may have crashed or restarted
+2026-12-20T15:41:58.298Z [DEBUG] MCP server "probe": Terminal connection error 2/3
+2026-12-20T15:41:58.298Z [DEBUG] MCP server "probe": tools/list failed (ECONNRESET: The socket connection was closed unexpectedly. For more information, pass `verbose: true` in the second argument to fetch()); retrying in 500ms
+2026-12-20T15:41:58.802Z [DEBUG] MCP server "probe": No token data found
+2026-12-20T15:41:58.812Z [DEBUG] MCP server "probe": HTTP connection dropped after 1s uptime
+2026-12-20T15:41:58.812Z [DEBUG] MCP server "probe": Connection reset - server may have crashed or restarted
+2026-12-20T15:41:58.813Z [DEBUG] MCP server "probe": Terminal connection error 3/3
+2026-12-20T15:41:58.813Z [DEBUG] MCP server "probe": Closing transport (max consecutive terminal errors)
+2026-12-20T15:41:58.813Z [DEBUG] MCP server "probe": HTTP connection closed after 1s (with errors)
+2026-12-20T15:41:58.814Z [DEBUG] MCP server "probe": Cleared connection cache for reconnection
+2026-12-20T15:41:58.887Z [ERROR] MCP server "probe" Failed to fetch tools: Connection closed
+2026-12-20T15:41:58.910Z [DEBUG] MCP server "probe": http transport had already closed when wired — reconnecting (attempt 1/5)
+2026-12-20T15:41:58.913Z [DEBUG] MCP server "probe": Initializing HTTP transport to http://127.0.0.1:46769/mcp
+2026-12-20T15:41:58.913Z [DEBUG] MCP server "probe": Node version: v26.12.1, Platform: linux
+2026-12-20T15:41:58.913Z [DEBUG] MCP server "probe": Environment: {"NODE_OPTIONS":"not set","UV_THREADPOOL_SIZE":"default","HTTP_PROXY":"http://127.0.0.1:9","HTTPS_PROXY":"http://127.0.0.1:9","NO_PROXY":"127.0.0.1,localhost"}
+2026-12-20T15:41:58.913Z [DEBUG] MCP server "probe": HTTP transport options: {"url":"http://127.0.0.1:46769/mcp","headers":{"User-Agent":"claude-code/2.1.351 (sdk-cli)","Accept-Encoding":"identity"},"hasAuthProvider":true,"timeoutMs":60000}
+2026-12-20T15:41:58.913Z [DEBUG] MCP server "probe": HTTP transport created successfully
+2026-12-20T15:41:58.913Z [DEBUG] MCP server "probe": Starting connection with timeout of 30000ms
+2026-12-20T15:41:58.913Z [DEBUG] MCP server "probe": Testing basic HTTP connectivity to http://127.0.0.1:46769/mcp
+2026-12-20T15:41:58.913Z [DEBUG] MCP server "probe": Parsed URL: host=127.0.0.1, port=46769, protocol=http:
+2026-12-20T15:41:58.913Z [DEBUG] MCP server "probe": Using loopback address: 127.0.0.1
+2026-12-20T15:41:59.093Z [DEBUG] MCP server "probe": No token data found
+2026-12-20T15:41:59.188Z [DEBUG] MCP server "probe": No token data found
+2026-12-20T15:41:59.696Z [DEBUG] MCP server "probe": No token data found
+2026-12-20T15:41:59.702Z [DEBUG] MCP server "probe": Successfully connected (transport: http) in 790ms
+2026-12-20T15:41:59.702Z [DEBUG] MCP server "probe": Connection established with capabilities: {"hasTools":true,"hasPrompts":false,"hasResources":false,"hasResourceSubscribe":false,"serverVersion":{"name":"probe","version":"1"},"protocolEra":"legacy","negotiatedProtocolVersion":"2025-11-25"}
+2026-12-20T15:41:59.702Z [DEBUG] [MCP] Server "probe" connected with subscribe=false
+2026-12-20T15:41:59.797Z [DEBUG] MCP server "probe": No token data found
+2026-12-20T15:41:59.894Z [DEBUG] MCP server "probe": No token data found
+2026-12-20T15:41:59.898Z [DEBUG] MCP server "probe": HTTP connection dropped after 0s uptime
+2026-12-20T15:41:59.899Z [DEBUG] MCP server "probe": Connection reset - server may have crashed or restarted
+2026-12-20T15:41:59.899Z [DEBUG] MCP server "probe": Terminal connection error 1/3
+2026-12-20T15:41:59.899Z [DEBUG] MCP server "probe": tools/list failed (ECONNRESET: The socket connection was closed unexpectedly. For more information, pass `verbose: true` in the second argument to fetch()); retrying in 250ms
+2026-12-20T15:42:00.295Z [DEBUG] MCP server "probe": No token data found
+2026-12-20T15:42:00.491Z [DEBUG] MCP server "probe": HTTP connection dropped after 0s uptime
+2026-12-20T15:42:00.491Z [DEBUG] MCP server "probe": Connection reset - server may have crashed or restarted
+2026-12-20T15:42:00.491Z [DEBUG] MCP server "probe": Terminal connection error 2/3
+2026-12-20T15:42:00.491Z [DEBUG] MCP server "probe": tools/list failed (ECONNRESET: The socket connection was closed unexpectedly. For more information, pass `verbose: true` in the second argument to fetch()); retrying in 500ms
+2026-12-20T15:42:01.707Z [DEBUG] MCP server "probe": HTTP connection closed after 2s (with errors)
+2026-12-20T15:42:01.707Z [DEBUG] MCP server "probe": Cleared connection cache for reconnection
+2026-12-20T15:42:02.007Z [ERROR] MCP server "probe" Failed to fetch tools: ECONNRESET: The socket connection was closed unexpectedly. For more information, pass `verbose: true` in the second argument to fetch()

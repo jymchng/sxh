@@ -1,0 +1,2 @@
+--- seq 1 claude-opus-5-5
+ msg[1] role=system block.type=text: "act or multi-line replacements, or sed/awk flags that differ between GNU and BSD/macOS.\n\nUserPromptSubmit hook success: SGN-MCP plain text for the prompt\n\nToday's date is 2026-12-20."

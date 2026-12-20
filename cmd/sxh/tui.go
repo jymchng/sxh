@@ -634,6 +634,21 @@ func launch(o *options) int {
 			fmt.Fprintln(os.Stderr, "sxh: warning: the answer was not saved:", err)
 		}
 	}
+	// Development channels are confirmed at every launch (Claude Code
+	// 2.1.351, captures/cc-2.1.351/signedin 28): "Exit" and Esc end the
+	// program.
+	if len(o.devChannels) > 0 && interactive && !demoMode() {
+		ans, err := app.RunDevChannelsWarning(ctx, app.TrustOptions{Term: tcaps}, o.devChannels)
+		switch {
+		case err != nil:
+			fmt.Fprintln(os.Stderr, "sxh: development channels warning:", err)
+			return exitError
+		case ans == app.BypassDeclined:
+			return exitError
+		case ans == app.BypassCancelled:
+			return exitOK
+		}
+	}
 	// The session's steps and the TUI's start-up reads in one
 	// session.open (startup_open.go): before the selection when it
 	// creates the session, after it when it picks one.
@@ -840,6 +855,12 @@ func launch(o *options) int {
 	header.CodeMode, header.CodeModeWarning = codeMode.Line, codeMode.Warning
 	if codeMode.Notice != "" {
 		header.CodeMode = codeMode.Notice
+	}
+	if len(o.channels) > 0 {
+		header.Channels, header.ChannelsFlag = strings.Join(o.channels, ", "), "--channels"
+		if len(o.devChannels) > 0 {
+			header.ChannelsFlag = "--dangerously-load-development-channels"
+		}
 	}
 	safeExit := ""
 	if safe {

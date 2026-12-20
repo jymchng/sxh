@@ -250,6 +250,12 @@ func routes(s *server.Server) []server.RouteSpec {
 			}
 			return m.RunSetup(ctx, p.SessionID, p.Trigger, p.SessionStart)
 		})},
+		{Method: MethodHooksSessionStart, Role: ctl, Session: server.SessionParam, Handler: handler(s, func(ctx context.Context, m *Module, p sessionP) (any, error) {
+			if err := requireSession(p.SessionID); err != nil {
+				return nil, err
+			}
+			return m.RunSessionStart(ctx, p.SessionID)
+		})},
 		{Method: methods.CommandsList, Handler: handler(s, func(ctx context.Context, m *Module, p sessionP) (any, error) {
 			if err := requireSession(p.SessionID); err != nil {
 				return nil, err

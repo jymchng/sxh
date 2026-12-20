@@ -1,0 +1,48 @@
+Probe of 2026-12-20 (research agent for "signedin", OWN-076/OWN-092): rows D347-29 and D347-18.
+Claude Code 2.1.351 (~/.local/share/claude/versions/2.1.351) and sxh v0.1.108 (prebuilt sgnbin/sxh, sxh-daemon),
+both offline: scratch HOME (and CLAUDE_CONFIG_DIR=$HOME/.claude for Claude Code), dummy ANTHROPIC_API_KEY, the
+parity stub (tests/parity/cmd/parity-stub, no script: every request answered "OK.") as ANTHROPIC_BASE_URL,
+HTTPS_PROXY/HTTP_PROXY=http://127.0.0.1:9, NO_PROXY=127.0.0.1,localhost, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1,
+started under `env -i`. Interactive runs in `tmux -S <scratch>/t.s`, 120x40, screens by `capture-pane -e -p`.
+sxh: `sxh --socket <run>/d.sock` (its own daemon, XDG_RUNTIME_DIR=<run>), settings in $HOME/.sxh/settings.json.
+Scrubbed afterwards: home path -> /home/sxh-user1 (same length), host name -> hostname00 (same length).
+lib.sh (mkrun, startstub, envfor), ext.py and showsgn.py (cut the recorded requests) are the helpers used.
+Run folder of a probe: <scratch>/<run>/{h = HOME, w = working folder, req.jsonl = stub record, hook.log}.
+
+1a SessionStart message after /clear  (runs a1cc, a1sx)
+  settings: 1a-*-settings.json: two SessionStart command hooks, hooks/ss-json.sh ({"systemMessage":"SGN-SYSMSG source=<source>"})
+  and hooks/ss-plain.sh (plain stdout "SGN-PLAIN stdout line"); both log their stdin to $HOOKLOG.
+  tmux: start; capture (01); type "hello one" Enter; capture (02); "/clear" Enter; capture (03); "hello two" Enter; capture (04).
+  files: 1a-cc-0[1-4]-*.ansi, 1a-sx-0[1-4]-*.ansi, 1a-*-hook-stdin.log, 1a-*-requests.json
+1b mcp_tool hook on UserPromptSubmit  (runs b1cc b2cc b3cc b4cc, b1sx)
+  hooks/mcpsrv.py: stdio MCP server, tool "note" answers the text "SGN-MCP plain text for the prompt"
+  (MCPMODE=json: a hook JSON with additionalContext; MCPDELAY=<s>: slow initialize).
+  settings: {"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"mcp_tool","server":"sgn","tool":"note","input":{"q":"${prompt}"}}]}]}}
+  Claude Code: `claude -p "hello mcp" --mcp-config mcp.json --strict-mcp-config` (1b-cc-p-plain.txt);
+    with MCPMODE=json and a second, command hook (hooks/ups-plain.sh) (1b-cc-p-json-and-command.txt);
+    TUI with the same flags (1b-cc-tui.ansi, 1b-cc-tui-plain.txt); -p with MCPDELAY=4 and stream-json
+    (1b-cc-p-slow-server*.{txt,jsonl}); TUI with MCPDELAY=20, prompt sent 9 s after start (1b-cc-tui-slow-server.ansi).
+  sxh: `sxh -p "hello mcp" --mcp-config mcp.json --strict-mcp-config` (three times), then the server added with
+    `sxh mcp add-json -s user sgn '{...}'` and `sxh -p ... --output-format stream-json --verbose --include-hook-events`
+    (1b-sx-p-stream-json.jsonl), and the TUI (1b-sx-tui.ansi); 1b-sx-requests-summary.txt lists where SGN-MCP is in each request.
+    Interactive `sxh --mcp-config mcp.json [--strict-mcp-config]` exited with "sxh: --mcp-config: denied" (not followed up).
+1c plugin InstructionsLoaded under -p  (runs c1cc, c1sx)
+  plugin/sgnplug (.claude-plugin/plugin.json, hooks/hooks.json with InstructionsLoaded and SessionStart -> hooks/il.sh,
+  which logs its stdin); the settings file has an InstructionsLoaded command hook too (prefix "settings-hook:").
+  Folder: CLAUDE.md, .claude/rules/r.md; user CLAUDE.md in the config folder.
+  `claude -p hi --plugin-dir <plugin>` and `sxh -p hi --plugin-dir <plugin>`; files 1c-*-hook-stdin.log.
+2a stopped background session in /resume  (runs e1cc, e1sx)
+  `claude --bg "background prompt one"` (2a-cc-bg-start.txt), 8 s, `claude stop <id>`, `claude agents --json --all`
+  (2a-cc-agents-json-after-stop.json, 2a-cc-job-state.json); then the TUI in the same folder: /resume (2a-cc-resume-picker.ansi),
+  ctrl+a (…-all-projects.ansi), ctrl+a, Enter (2a-cc-after-resume-enter.ansi), /exit, new TUI, /resume (…-after-fg-resume.ansi).
+  The Claude Code supervisor (`claude daemon run --origin transient`) left by itself 5 s after the stop.
+  sxh the same (`sxh --bg` needs the folder trusted first: one TUI start, "Yes, I trust this folder", /exit); files 2a-sx-*.
+  2a-bg-requests-summary.txt: the requests each made.
+2b CLAUDE.md after a resume  (runs d1cc d2cc, d1sx)
+  CLAUDE.md = MARKER-CLAUDE-MD-A; `-p "first prompt"`; B; `-p "second prompt" --continue`; C; `-p "third prompt" --resume <id>`;
+  unchanged: `-p "fourth prompt unchanged" --continue`; file removed: `-p "fifth prompt removed" --continue`.
+  files 2b-cc-p-requests.json, 2b-sx-p-requests.json (the conversation of every request), 2b-cc-transcript-instructions-attachments.txt.
+  TUI: Claude Code: session with "first tui prompt", /exit, CLAUDE.md = B, new TUI, /resume (2b-cc-resume-picker.ansi), Enter
+  (2b-cc-after-resume.ansi), "second tui prompt" (2b-cc-tui-requests.json). sxh: CLAUDE.md = D, TUI in the folder of the -p runs,
+  /resume (2b-sx-resume-picker-after-p-sessions.ansi), Enter, "sixth prompt after slash resume" (2b-sx-after-slash-resume.ansi; last
+  request of 2b-sx-p-requests.json).

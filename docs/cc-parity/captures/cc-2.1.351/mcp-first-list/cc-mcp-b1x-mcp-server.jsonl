@@ -1,0 +1,19 @@
+{"ev": "POST", "method": "server/discover", "id": "server-discover-probe-1", "proto": "2026-07-28", "params": null, "ms": 12396}
+{"ev": "POST", "method": "initialize", "id": 0, "proto": null, "params": {"protocolVersion": "2025-11-25", "capabilities": {"roots": {"listChanged": true}, "elicitation": {"form": {}, "url": {}}}, "clientInfo": {"name": "claude-code", "title": "Claude Code", "version": "2.1.351", "description": "Anthropic's agentic coding tool", "websiteUrl": "https://claude.com/claude-code"}}, "ms": 12901}
+{"ev": "POST", "method": "notifications/initialized", "id": null, "proto": "2025-11-25", "params": null, "ms": 12905}
+{"ev": "GET", "accept": "text/event-stream", "last_event_id": null, "ms": 12909}
+{"ev": "POST", "method": "tools/list", "id": 1, "proto": "2025-11-25", "params": null, "ms": 13097}
+{"ev": "cut_off_list", "n": 1, "ms": 13097}
+{"ev": "POST", "method": "tools/list", "id": 2, "proto": "2025-11-25", "params": null, "ms": 13403}
+{"ev": "cut_off_list", "n": 2, "ms": 13403}
+{"ev": "POST", "method": "tools/list", "id": 3, "proto": "2025-11-25", "params": null, "ms": 13918}
+{"ev": "cut_off_list", "n": 3, "ms": 13918}
+{"ev": "POST", "method": "server/discover", "id": "server-discover-probe-1", "proto": "2026-07-28", "params": null, "ms": 14211}
+{"ev": "POST", "method": "initialize", "id": 0, "proto": null, "params": {"protocolVersion": "2025-11-25", "capabilities": {"roots": {"listChanged": true}, "elicitation": {"form": {}, "url": {}}}, "clientInfo": {"name": "claude-code", "title": "Claude Code", "version": "2.1.351", "description": "Anthropic's agentic coding tool", "websiteUrl": "https://claude.com/claude-code"}}, "ms": 14304}
+{"ev": "POST", "method": "notifications/initialized", "id": null, "proto": "2025-11-25", "params": null, "ms": 14804}
+{"ev": "POST", "method": "tools/list", "id": 1, "proto": "2025-11-25", "params": null, "ms": 15004}
+{"ev": "cut_off_list", "n": 4, "ms": 15005}
+{"ev": "GET", "accept": "text/event-stream", "last_event_id": null, "ms": 15014}
+{"ev": "POST", "method": "tools/list", "id": 2, "proto": "2025-11-25", "params": null, "ms": 15416}
+{"ev": "cut_off_list", "n": 5, "ms": 15417}
+{"ev": "GET_closed", "ms": 17911}
