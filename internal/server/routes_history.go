@@ -32,6 +32,10 @@ func init() {
 		// question's usage is a durable usage.recorded (purpose
 		// side_question).
 		"compaction_memories", "compaction_replaced", "side_query_usage",
+		// side_query_synthetic: a side question whose request failed, or
+		// whose reply was a tool call, answers with Claude Code's
+		// bracketed text and synthetic: true instead of an error.
+		"side_query_synthetic",
 	)
 }
 

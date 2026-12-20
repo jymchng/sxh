@@ -1,0 +1,179 @@
+{
+ "rules": [
+  {
+   "name": "spawn",
+   "match": {
+    "last": "spawnagent",
+    "tools": true
+   },
+   "times": 1,
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "Agent",
+      "input": {
+       "description": "say hi",
+       "prompt": "reply with hi-from-child",
+       "subagent_type": "general-purpose"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "tool-then",
+   "match": {
+    "last": "TOOLRESULT-MARK"
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "The file says zebra."
+     }
+    ]
+   }
+  },
+  {
+   "name": "usetool",
+   "match": {
+    "last": "usetool"
+   },
+   "times": 1,
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "Read",
+      "input": {
+       "file_path": "/var/tmp/btwp/ws/notes.txt"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "usebash",
+   "match": {
+    "last": "usebash"
+   },
+   "times": 1,
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "Bash",
+      "input": {
+       "command": "touch /var/tmp/btwp/ws/made-by-btw"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "codeword",
+   "match": {
+    "last": "codeword"
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "## Answer\n\nThe codeword is **marmalade**, see `notes.txt`.\n\n- first item\n- second item with *emphasis*\n\n```go\nfmt.Println(\"hi\")\n```\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\nDone."
+     }
+    ]
+   }
+  },
+  {
+   "name": "longlist",
+   "match": {
+    "last": "longlist"
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "line of the long answer, numbered for scrolling tests\n\n",
+      "repeat": 40
+     }
+    ]
+   }
+  },
+  {
+   "name": "failme",
+   "match": {
+    "last": "failme"
+   },
+   "reply": {
+    "status": 400,
+    "error_type": "invalid_request_error",
+    "message": "stub says no"
+   }
+  },
+  {
+   "name": "overload",
+   "match": {
+    "last": "overload"
+   },
+   "times": 3,
+   "reply": {
+    "status": 529
+   }
+  },
+  {
+   "name": "emptyq",
+   "match": {
+    "last": "emptyq"
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": ""
+     }
+    ]
+   }
+  },
+  {
+   "name": "slowq",
+   "match": {
+    "last": "slowq"
+   },
+   "reply": {
+    "delay_ms": 1500,
+    "chunk_delay_ms": 1500,
+    "chunk_chars": 30,
+    "content": [
+     {
+      "type": "text",
+      "text": "This is a slowly streamed answer. It has several sentences so the streaming can be seen on screen. Third sentence here. And a fourth one to finish it."
+     }
+    ]
+   }
+  },
+  {
+   "name": "slowmain",
+   "match": {
+    "last": "slowmain"
+   },
+   "reply": {
+    "delay_ms": 25000,
+    "content": [
+     {
+      "type": "text",
+      "text": "Main turn finished."
+     }
+    ]
+   }
+  }
+ ],
+ "default": {
+  "content": [
+   {
+    "type": "text",
+    "text": "OK."
+   }
+  ]
+ }
+}

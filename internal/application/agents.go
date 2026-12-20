@@ -2654,10 +2654,19 @@ func (m *AgentsModule) ForkDirective(ctx context.Context, sessionID, directive s
 			return nil, fmt.Errorf("%w: extra_messages role must be user or assistant", errInvalid)
 		}
 	}
-	name := strings.Join(strings.Fields(directive), " ")
-	if r := []rune(name); len(r) > 60 {
-		name = string(r[:59]) + "…"
+	// Claude Code names the fork as /subtask does (2.1.353, live: "what
+	// is the codeword" → `⑂ forked what-is-the (5bb7)`, a second one
+	// what-is-the-2; the agent row and its notification say the
+	// question).
+	name := SubtaskName(directive)
+	taken := map[string]bool{}
+	if tree, err := m.Tree(ctx, sessionID); err == nil {
+		subtaskTaken(tree, taken)
 	}
+	for i, base := 2, name; taken[name]; i++ {
+		name = fmt.Sprintf("%s-%d", base, i)
+	}
+	desc := SubtaskDescription(directive)
 	if n := len(extras); n >= 2 && extras[n-2].Role == "user" && extras[n-1].Role == "assistant" &&
 		strings.TrimSpace(extras[n-2].Text) == directive {
 		// /btw's f: the side question is the directive and its answer is
@@ -2670,7 +2679,7 @@ func (m *AgentsModule) ForkDirective(ctx context.Context, sessionID, directive s
 		ctx = context.WithValue(ctx, forkInputKey{}, BtwForkReminder)
 	}
 	cctx := tools.WithCall(WithForkExtras(ctx, extras), tools.CallContext{SessionID: sessionID})
-	res, err := m.runTask(cctx, builtin.TaskRequest{Description: name, Prompt: directive, SubagentType: agents.Fork, Background: true})
+	res, err := m.runTask(cctx, builtin.TaskRequest{Description: desc, Prompt: directive, SubagentType: agents.Fork, Background: true, Name: name})
 	if err != nil {
 		return nil, err
 	}

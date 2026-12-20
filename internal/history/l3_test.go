@@ -741,7 +741,7 @@ func TestL3SideQueryNotPersisted(t *testing.T) {
 		t.Fatalf("side query = %+v", res)
 	}
 	req := lastRequest(t, f)
-	if !strings.Contains(requestText(req), "main question") || !strings.Contains(requestText(req), "what file was that?") || !strings.Contains(requestText(req), "side question") ||
+	if !strings.Contains(requestText(req), "main question") || !strings.Contains(requestText(req), "what file was that?") || !strings.Contains(requestText(req), "This is a side question from the user.") ||
 		!req.Cache.SkipWrite {
 		t.Fatalf("side request = %s / %s", req.System, requestText(req))
 	}

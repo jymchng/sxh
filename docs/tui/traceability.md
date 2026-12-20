@@ -12,10 +12,10 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | Priority | done | partial | gap | planned | n.a. | total |
 |---|---|---|---|---|---|---|
 | P0 | 110 | 0 | 0 | 0 | 0 | 110 |
-| P1 | 798 | 0 | 0 | 0 | 4 | 802 |
+| P1 | 799 | 0 | 0 | 0 | 4 | 803 |
 | P2 | 285 | 1 | 0 | 0 | 6 | 292 |
 | P3 | 71 | 0 | 0 | 0 | 22 | 93 |
-| all | 1264 | 1 | 0 | 0 | 32 | 1297 |
+| all | 1265 | 1 | 0 | 0 | 32 | 1298 |
 
 ## 1.1 ARCH — cross-cutting rules
 
@@ -283,6 +283,7 @@ applicable to sxh (reason in Notes) · `planned` not yet started.
 | CMD-117 | P2 | TUI, daemon | The user's and the project's commands are listed to the model with the skills (after the skill folders' skill… | done | internal/extensions/module/skills.go (offeredSkills, commandSkills); internal/agents/discover.go (typeLine: All tools) | internal/extensions/module: TestAddDirInsideLoadsSkillsCommandsAgents; internal/agents: TestTypesNotice | Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-a-l/add-dir-skills.txt) |
 | CMD-120 | P1 | TUI | The directory trust prompts of `/cd` and `/add-dir` as Claude Code 2.1.341: the rule and the heading (`Moving… | done | internal/tui/app/cmd_cd.go (dirTrustMenu: warning rule, blank lines, full path, Security guide link, /add-dir without settings, dirGrantWarnings, NoDigits); internal/tui/dialogs/select.go (NoDigits); internal/tui/dialogs/trust.go (SecurityGuide) | internal/tui/app: TestCdMovesSession, TestCdPromptDisclosesAndTellsTheModel, TestAddDirAsksForTrust | Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-mz/cc-cd-*, cc-add-dir-*, sx-cd-*, sx-add-dir-*) |
 | CMD-121 | P1 | daemon, TUI | A folder trusted only through the decision of a folder above it, whose own settings pre-approve tools or add … | done | internal/settings/store.go, merge.go (Request.Inherited, FileInfo.RulesOff, withoutRules); internal/trust/module.go (TrustedHow); internal/application/settings.go, profiles.go, automode.go (trustOf, inherited); internal/server/routes_trust.go (feature inherited_trust_rules); internal/tui/dialogs/trust.go (Inherited, InheritedRules, Continues); internal/tui/app/trust.go (TrustNeeded); internal/tui/app/cmd_cd.go (cdMoveThen, Now in a new directory); cmd/sxh/trust.go | internal/settings: TestInheritedTrustDropsProjectRules; internal/tui/dialogs: TestTrustDialogInheritedRules; internal/tui/app: TestCdInheritedTrustAsksAfterTheMove | Claude Code 2.1.341 live (cc-start-subperms, cc-cd-subperms, cc-cd-yes-subperms, cc-cd-subhooks); docs/protocol/permissions.md |
+| CMD-130 | P1 | daemon, TUI | `/btw` as Claude Code 2.1.353 (OWN-092). The pane draws the answer with the transcript's Markdown (bold, ital… | done | internal/history/sidequery.go; internal/application/requestmeta.go (ShapeSideRequest); internal/application/agents.go (ForkDirective naming); internal/providers/provider.go (Request.Fork); internal/providers/anthropic/betas.go; internal/tui/dialogs/btw/btw.go; internal/tui/app/cmd_btw.go; internal/tui/app/view.go (paneLive) | internal/history: TestL3SideQueryRequestAsClaudeCode353, TestL3SideQueryToolCallAnswer, TestL3SideQueryErrorAnswer, TestL3BtwForkAsksOnce; internal/providers/anthropic: TestSideQuestionBetas; internal/agents: TestClientForkDirective; internal/tui/dialogs/btw: TestWaitingEmptyAndSynthetic353; internal/tui/app: TestPaneRuleFollowsLastRow, TestBtwForkAskedMidTurnIsANotice, TestBtwSyntheticAndEmptyAnswers, TestBtwAnswerIsFullMarkdown; tests/tui: TestBtwMarkdownToolCallAndFork | Claude Code 2.1.351/2.1.352/2.1.353 live (docs/cc-parity/captures/cc-2.1.353/btw/); OWN-092 |
 
 ## 1.7 KEY — keybindings
 

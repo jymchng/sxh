@@ -104,6 +104,10 @@ type Exchange struct {
 	Answer   string
 }
 
+// Markdown renders an answer as the transcript renders an assistant
+// message's text: lines of at most w cells, without indent.
+type Markdown func(text string, w int) []string
+
 // Intents for the app.
 type (
 	// Copy asks the app to copy the answer.
@@ -111,7 +115,11 @@ type (
 	// Fork asks the app to fork the session with the question and its
 	// answer as context (Claude Code's forked subagent, forkOrigin
 	// "btw"); the app closes the panel when the fork is done.
-	Fork struct{ Question, Answer string }
+	Fork struct {
+		Question, Answer string
+		// MidTurn: the question was asked while a turn ran.
+		MidTurn bool
+	}
 	// Closed reports that the panel closed (cancel a running query);
 	// AbortFork: it closed while a fork ran (Esc or Ctrl+C abort the
 	// fork, as in Claude Code).
@@ -143,6 +151,17 @@ type Panel struct {
 	Err      string
 	Model    string
 	CanFork  bool
+	// Synthetic: the answer is not the model's (Claude Code's "(API
+	// error: …)" of a failed request and "(Side questions can't run
+	// tools. …)" of a tool call): it can be copied but not forked.
+	Synthetic bool
+	// Markdown renders the answer (set by the app: the transcript's
+	// renderer, as Claude Code's pane uses its Markdown component: bold,
+	// italic, highlighted code, tables). Nil: the panes' subset.
+	Markdown Markdown
+	// MidTurn: the question was asked while a turn ran (the app reports
+	// the fork's outcome as a notice then, as Claude Code does).
+	MidTurn bool
 	// Waiting is set by the app while a request (a permission, a
 	// question) waits under the pane: Claude Code shows WaitingNote.
 	Waiting bool
@@ -213,7 +232,8 @@ func (p *Panel) StaysOnTop() bool { return true }
 
 func (p *Panel) Contexts() []keymap.Context { return []keymap.Context{Context} }
 
-// Delta appends streamed answer text.
+// Delta appends streamed answer text. The pane shows it once the answer
+// is whole: Claude Code 2.1.353 keeps `Answering…` until then (live).
 func (p *Panel) Delta(s string) {
 	if !p.Done {
 		p.Answer += s
@@ -276,7 +296,7 @@ func (p *Panel) shown() string {
 
 // canFork: on the current, finished answer only, not while browsing.
 func (p *Panel) canFork() bool {
-	return p.CanFork && p.browse < 0 && p.Done && p.Err == "" && p.Answer != ""
+	return p.CanFork && p.browse < 0 && p.Done && p.Err == "" && p.Answer != "" && !p.Synthetic
 }
 
 func (p *Panel) close() tea.Cmd {
@@ -370,8 +390,8 @@ func (p *Panel) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool
 	case ActFork:
 		if p.canFork() {
 			p.forking = true
-			q, a := p.Question, p.shown()
-			return true, func() tea.Msg { return Fork{Question: q, Answer: a} }
+			q, a, mid := p.Question, p.shown(), p.MidTurn
+			return true, func() tea.Msg { return Fork{Question: q, Answer: a, MidTurn: mid} }
 		}
 		return true, nil
 	default:
@@ -539,19 +559,34 @@ func (p *Panel) head(env dialogs.Env, w int) []string {
 	return append(out, "  "+prefix+env.Theme.Render(theme.Subtle, q(p.Question)))
 }
 
+// markdown renders an answer indented by pad within the pane's width.
+func (p *Panel) markdown(env dialogs.Env, text string, w int, pad string) []string {
+	if p.Markdown == nil {
+		return dialogs.PaneMarkdown(env.Theme, text, inner(w), len(pad))
+	}
+	rows := p.Markdown(text, max(inner(w)-len(pad), 1))
+	out := make([]string, len(rows))
+	for i, l := range rows {
+		if l != "" {
+			out[i] = pad + l
+		}
+	}
+	return out
+}
+
 // body returns the answer box's content, indented 4.
 func (p *Panel) body(env dialogs.Env, w int) []string {
 	const pad = "    "
 	switch {
 	case p.browse >= 0:
-		return dialogs.PaneMarkdown(env.Theme, p.shown(), inner(w), len(pad))
+		return p.markdown(env, p.shown(), w, pad)
 	case p.Err != "":
 		var out []string
 		for _, l := range term.WrapIndent(term.Sanitize(p.Err, term.Prose), inner(w), pad, pad) {
 			out = append(out, env.Theme.Render(theme.Error, l))
 		}
 		return out
-	case p.Answer == "" && p.Retry != nil:
+	case !p.Done && p.Retry != nil:
 		g := anim.SpinnerGlyph(env.Glyphs.Spinner, env.Now.Sub(p.Started), p.Motion)
 		secs := int(math.Ceil(p.Retry.At.Sub(env.Now).Seconds()))
 		when := " · retrying in " + strconv.Itoa(secs) + "s"
@@ -560,18 +595,16 @@ func (p *Panel) body(env dialogs.Env, w int) []string {
 		}
 		return []string{pad + env.Theme.Render(theme.Warning, g) + " " + env.Theme.Render(theme.Warning, retryLabel(p.Retry.Status)) +
 			env.Theme.Render(theme.Subtle, when+" · attempt "+strconv.Itoa(p.Retry.Attempt)+"/"+strconv.Itoa(p.Retry.MaxRetries))}
-	case p.Answer == "" && p.Done:
-		// Claude Code's text for an empty reply.
-		return []string{pad + env.Theme.Render(theme.Subtle, "No response received")}
-	case p.Answer == "":
+	case !p.Done:
+		// Claude Code 2.1.353: the glyph in the text colour, the label in
+		// the terminal's own; the answer shows when it is whole.
 		g := anim.SpinnerGlyph(env.Glyphs.Spinner, env.Now.Sub(p.Started), p.Motion)
-		return []string{pad + env.Theme.Render(theme.Accent, g) + " " + env.Theme.Render(theme.Subtle, "Answering"+env.Glyphs.Ellipsis)}
+		return []string{pad + env.Theme.Render(theme.TextStrong, g) + " Answering" + env.Glyphs.Ellipsis}
+	case p.Answer == "":
+		// Claude Code's row for an empty reply, in the error colour.
+		return []string{pad + env.Theme.Render(theme.Error, env.Glyphs.Cross) + " " + env.Theme.Render(theme.Error, "No response received")}
 	}
-	out := dialogs.PaneMarkdown(env.Theme, p.Answer, inner(w), len(pad))
-	if !p.Done {
-		out = append(out, pad+env.Theme.Render(theme.Subtle, env.Glyphs.Ellipsis))
-	}
-	return out
+	return p.markdown(env, p.Answer, w, pad)
 }
 
 // waiting is the rows of the waiting note: the note and a blank.

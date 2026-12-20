@@ -1,0 +1,40 @@
+[38;5;252m[48;5;235m❯ /btw[39m
+[49m  [38;5;248m⎿[39m  ⑂ forked what is the codeword (b6d9)
+
+[38;5;248m●[39m Agent "what is the codeword" finished · 3s
+
+[38;5;231m●[39m [1mAnswer[0m
+
+  The codeword is [1mmarmalade[0m, see [38;5;153mnotes.txt[39m.
+
+  - first item
+  - second item with [3memphasis[0m
+
+  fmt.[33mPrintln[39m([31m"hi"[39m)
+
+  ┌─────┬─────┐
+  │  a  │  b  │
+  ├─────┼─────┤
+  │ 1   │ 2   │
+  └─────┴─────┘
+
+  Done.
+
+[38;5;248m✻ Dowsed for 0s · done 3:08 PM[39m
+
+[38;5;252m[48;5;235m❯ failme main[39m
+[38;5;211m[49m∷[39m [3m[38;5;211mAPI Error: 400 stub says no[0m
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mSelect model[0m
+  [38;5;248mYour pick is the default for new sessions. For other models, use --model.[39m
+
+  [38;5;153m❯[39m [38;5;248m1. [38;5;114mDefault (recommended)[39m [38;5;114m✔[39m  [38;5;248mUse the default model (currently Opus 5.5)[39m
+    [38;5;248m2. [39mOpus                     [38;5;248mOpus 5.5 · For complex work and everyday tasks[39m
+    [38;5;248m3. [39mFable                    [38;5;248mFable 5.2 · For your toughest challenges[39m
+    [38;5;248m4. [39mSonnet                   [38;5;248mSonnet 5.5 · Most efficient for simpler tasks[39m
+    [38;5;248m5. [39mHaiku                    [38;5;248mHaiku 5.5 · Fastest for quick answers[39m
+
+  [38;5;179m◐[38;5;248m Medium effort (default) ←/→ to adjust[39m
+
+  [38;5;248m↑/↓ to navigate · s to use this session only · enter to save · r to refresh · esc to cancel[39m

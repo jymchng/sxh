@@ -7582,5 +7582,11 @@
     "impl": "internal/web/tools.go (SearchTool.description), internal/web/prompts.go (Hit.Snippet, linkHits)",
     "tests": "internal/web: TestSearchDescriptionUSOnly, TestSearchTool, TestHTTPSearcherGETTemplate",
     "notes": ""
+  },
+  "CMD-130": {
+    "impl": "internal/history/sidequery.go; internal/application/requestmeta.go (ShapeSideRequest); internal/application/agents.go (ForkDirective naming); internal/providers/provider.go (Request.Fork); internal/providers/anthropic/betas.go; internal/tui/dialogs/btw/btw.go; internal/tui/app/cmd_btw.go; internal/tui/app/view.go (paneLive)",
+    "notes": "Claude Code 2.1.351/2.1.352/2.1.353 live (docs/cc-parity/captures/cc-2.1.353/btw/); OWN-092",
+    "status": "done",
+    "tests": "internal/history: TestL3SideQueryRequestAsClaudeCode353, TestL3SideQueryToolCallAnswer, TestL3SideQueryErrorAnswer, TestL3BtwForkAsksOnce; internal/providers/anthropic: TestSideQuestionBetas; internal/agents: TestClientForkDirective; internal/tui/dialogs/btw: TestWaitingEmptyAndSynthetic353; internal/tui/app: TestPaneRuleFollowsLastRow, TestBtwForkAskedMidTurnIsANotice, TestBtwSyntheticAndEmptyAnswers, TestBtwAnswerIsFullMarkdown; tests/tui: TestBtwMarkdownToolCallAndFork"
   }
 }

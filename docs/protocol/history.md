@@ -30,6 +30,7 @@ Capability strings (`runtime.capabilities.features`):
 | `side_query_retry` | a side query retries retryable failures; ephemeral `side_query.retrying` |
 | `compaction_memories` | `session.compacted` and the compaction record carry `memories_changed` |
 | `compaction_replaced` | a `compaction` item a mod's `session.compact` hook answered carries `replaced` and `messages` (the transcript the range becomes) |
+| `side_query_synthetic` | a side question whose request failed, or whose reply was a tool call, answers with Claude Code's bracketed text and `synthetic: true` instead of an error |
 | `side_query_usage` | a side query's model usage is a durable `usage.recorded` with `purpose: "side_question"` (or the query's purpose) and `query_id` |
 | `session_snapshot` | `session.snapshot` |
 | `session_snapshot_tail` | `session.snapshot {tail_items}`: the newest items with their turns and approvals, `items_total`, `has_more`, `first_seq` (§7) |
@@ -674,11 +675,29 @@ Code's do. The answer streams as ephemeral `side_query.delta {session_id, query_
 (other clients can ignore deltas of other `client_id`s). It works while
 a turn runs (unfinished tool calls are left out of the context). The
 request is the next request's system prompt, tools and messages, then a
-user message of two blocks: a `<system-reminder>` saying this is a side
-question to answer without tools, and the question. As in Claude Code, it
-places one prompt cache breakpoint, on the message before the question
+user message of two blocks: Claude Code 2.1.353's instruction block
+(`<system-reminder>This is a side question from the user. You must answer
+this question directly in a single response. … Simply answer the question
+with the information you have.</system-reminder>` and a blank line) and
+the question as typed. It carries what the conversation's own requests
+carry (thinking, effort, context management, the betas, `metadata` and, in
+auto mode, the safeguards; on the Anthropic adapter with the
+`fallback-credit` beta and without `afk-mode`, as Claude Code sends it).
+As in Claude Code, it places one prompt cache breakpoint, on the message
+before the question
 ([cc-parity/prompt-caching.md](../cc-parity/prompt-caching.md)). The
 method runs concurrently on its connection (see turns.md §4).
+
+A side question (no `purpose`, or `side_question`) whose request fails
+after the retries does not fail the method (feature
+`side_query_synthetic`): the result's `answer` is Claude Code's text,
+`(API error: <status> <message>)`, and `synthetic` is `true`. So is a
+reply that is a tool call with no text: the call is not run and the
+answer is `(Side questions can't run tools. Claude tried to call <tool>
+instead of answering directly. Try rephrasing or ask in the main
+conversation.)`. A client shows a synthetic answer but offers no fork
+from it and keeps it out of its side-question history. The helper
+purposes still fail with the provider's error.
 
 A retryable provider failure before any text streamed is sent again on the
 provider's retry schedule (feature `side_query_retry`, the turn's default:

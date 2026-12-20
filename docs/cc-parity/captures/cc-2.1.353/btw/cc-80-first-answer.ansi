@@ -1,0 +1,24 @@
+
+[38;5;174m▎[39m [1mAuto mode is now Claude Code's default permission mode.[0m
+[38;5;174m▎[39m [38;5;248mAuto mode lets Claude handle permission prompts automatically. Claude checks [39m
+[38;5;174m▎[39m [38;5;248meach tool call for risky actions and prompt injection before executing, runs [39m
+[38;5;174m▎[39m [38;5;248mthe ones it assesses as lower-risk, and blocks the rest.[39m
+[38;5;174m▎[39m [38;5;248m]8;id=awvmy8;https://code.claude.com/docs/en/permission-modes\https://code.claude.com/docs/en/permission-modes[39m]8;;\
+
+[38;5;248m[48;5;236m❯[39m [38;5;231m/btw[39m [49m
+[38;5;248m  ⎿  [39mUsage: /btw <your question>
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1m/btw [0m[38;5;248mwhat is the codeword[39m
+
+    [1mAnswer[0m
+
+    The codeword is [1mmarmalade[0m, see [38;5;153mnotes.txt[39m.
+
+    - first item
+    - second item with [3memphasis[0m
+
+    fmt.Println([31m"hi"[39m)
+
+    ┌─────┬─────┐                                                              [38;5;248m↓
+
+[39m  [38;5;248m↑/↓ to scroll · c to copy · f to fork · esc to close[39m

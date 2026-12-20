@@ -78,6 +78,27 @@ func (m *requestMetaModule) beforeCall(ctx context.Context, cs *agent.CallState)
 	return nil
 }
 
+// ShapeSideRequest gives a side question's request (/btw, a fork of the
+// conversation that does not go through the agent loop) what the
+// conversation's own requests get from this module: metadata.user_id
+// and, in auto mode, the auto-mode switch and the safeguards context
+// (Claude Code 2.1.353's /btw request carries both; capture
+// docs/cc-parity/captures/cc-2.1.353/btw/cc-btw-request.json).
+func (s *Services) ShapeSideRequest(ctx context.Context, sessionID string, req *providers.Request) {
+	m := s.requestMeta()
+	sess, err := s.SessionGet(ctx, sessionID)
+	if m == nil || err != nil {
+		return
+	}
+	if req.Metadata == nil {
+		req.Metadata = m.metadata(sess)
+	}
+	req.AutoMode = s.autoModeOn(sess)
+	if req.AutoMode && !req.Subagent && len(req.Tools) > 0 && req.Safeguards == nil {
+		req.Safeguards = m.classifierContext(ctx, sess)
+	}
+}
+
 // RequestMetadata returns the metadata.user_id members of a session's
 // requests (nil without the module), for the helper requests that do
 // not go through the agent loop.

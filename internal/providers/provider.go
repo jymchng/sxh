@@ -232,6 +232,11 @@ type Request struct {
 	// Compaction: the call summarizes the conversation (a compaction).
 	// The Anthropic adapter adds Claude Code's fallback-credit beta.
 	Compaction bool
+	// Fork: the call is a side question (/btw), a fork of the main
+	// conversation's request. The Anthropic adapter sends it as Claude
+	// Code 2.1.353 does: the fallback-credit beta as for a compaction,
+	// and in auto mode the safeguards field without the afk-mode beta.
+	Fork bool
 	// SystemBlocks cuts System into the blocks a provider with explicit
 	// cache breakpoints sends (cache.go). It is used only when the blocks
 	// add up to System; otherwise System is one block.
