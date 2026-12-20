@@ -593,6 +593,7 @@ func (s *Snapshotter) install(mode, body string, env map[string]string) (Snapsho
 	}
 	b.WriteString("# aliases\n" + al.String())
 	b.WriteString(procShadows(selfExecutables()))
+	b.WriteString(findShadow)
 	b.WriteString("# environment set by the rc files\n" + strings.Join(exports, "\n") + "\n:\n")
 
 	tmp := s.file + ".tmp"

@@ -80,6 +80,10 @@ type Error struct {
 	// NoKey marks a request that had no API key (NoKeyError); Msg says
 	// how to provide one.
 	NoKey bool
+	// LastResort marks a refusal no retry of the same model mends: an
+	// unexplained 400 that the adapter's blind heals did not mend. A
+	// fallback model takes over at once (FallbackLastResort).
+	LastResort bool
 }
 
 func (e *Error) Error() string {

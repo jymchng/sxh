@@ -215,6 +215,12 @@ func (m *Module) toolProvider(ws *workspace.Workspace, info builtin.SessionInfo)
 			continue
 		}
 		for _, t := range st.Tools {
+			if mcpAppOnly(t) {
+				// A tool its server keeps for an app
+				// (_meta.ui.visibility: ["app"]) is not the model's: a
+				// mod reaches it with $.mcp.call's asApp (mcp_modcall.go).
+				continue
+			}
 			name := MCPName(st.Name, t.Name)
 			if len(name) > maxToolName || seen[name] {
 				m.app.Logger().Warn("extensions: MCP tool skipped (name too long or duplicate)", "server", st.Name, "tool", t.Name)

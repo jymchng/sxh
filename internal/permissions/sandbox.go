@@ -169,6 +169,10 @@ func adjustForSandbox(q Query, rs RuleSet, v Verdict, c SandboxCall) Verdict {
 	if specific != nil {
 		return v
 	}
+	if !AutoAllowVariables(q.Resource) {
+		// A variable set for a command is not auto-allowed (sandboxvars.go).
+		return v
+	}
 	v.Effect, v.Source, v.RuleID, v.Reason = Allow, SourceSandbox, "", sandboxAllowReason
 	return v
 }

@@ -282,6 +282,9 @@ func (m *historyMapper) addItem(it conversation.Item) {
 		// Joined: JoinedLine when the prompt continues the one
 		// before it on a new line.
 		Joined string `json:"joined"`
+		// StopReminder: the turn started after the user's stop of the
+		// turn before it (StopReminderText).
+		StopReminder string `json:"stop_reminder"`
 		Source string `json:"source"`
 		// Trigger: what started an automatic input ("goal_start").
 		Trigger string       `json:"trigger"`
@@ -486,6 +489,20 @@ func (m *historyMapper) addItem(it conversation.Item) {
 			notes = content.Command == nil && len(content.MentionNotes) > 0
 		}
 		images()
+		if r := StopReminderText(content.StopReminder); r != "" {
+			// After the message, whose text then ends in a newline
+			// (Claude Code 2.1.353, live).
+			if last := len(m.out) - 1; last >= 0 && m.out[last].Role == providers.RoleUser {
+				bl := append([]providers.ContentBlock(nil), m.out[last].Blocks...)
+				if n := len(bl) - 1; n >= 0 {
+					if tb, ok := bl[n].(providers.TextBlock); ok && !strings.HasSuffix(tb.Text, "\n") {
+						tb.Text += "\n"
+						bl[n] = tb
+					}
+				}
+				m.out[last].Blocks = append(bl, providers.TextBlock{Text: r})
+			}
+		}
 		if notes {
 			m.appendSystem(strings.Join(content.MentionNotes, "\n\n"))
 		}
@@ -546,8 +563,11 @@ func (m *historyMapper) addItem(it conversation.Item) {
 }
 
 // MissingResultText is the error result given to a stored tool call that
-// has no result when the conversation moves on (see HistoryToMessagesWith).
-const MissingResultText = "tool call not executed: the turn ended before it returned a result"
+// has no result when the conversation moves on (see HistoryToMessagesWith):
+// Claude Code's text for a call whose result was never recorded
+// (SessionEndedText; 2.1.353 live, a session killed during a call and
+// continued).
+const MissingResultText = SessionEndedText
 
 // resultText recovers the model-visible tool output from a stored
 // tool_result "output" field: the loop stores {"output": text,

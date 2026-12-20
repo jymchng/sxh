@@ -651,11 +651,18 @@ func (b *fakeBackend) ModsAgents(context.Context, string) ([]events.AgentInfo, e
 	return []events.AgentInfo{{ID: "a1", Description: "d", Type: "general-purpose", Status: "running", ParentID: "p", Name: "n"}, {ID: "a2", Status: "done"}}, nil
 }
 func (b *fakeBackend) ModsAgentLimits(context.Context, string) (int, int, bool) { return 4, 2, true }
-func (b *fakeBackend) ModsMCPCall(_ context.Context, _, server, tool string, args any) (any, error) {
+func (b *fakeBackend) ModsMCPCall(_ context.Context, _, server, tool string, args any, opts events.MCPCallOptions) (any, error) {
 	if server == "down" {
 		return nil, errors.New("server down is not connected")
 	}
-	return map[string]any{"server": server, "tool": tool, "args": args}, nil
+	out := map[string]any{"server": server, "tool": tool, "args": args}
+	if opts.AsApp {
+		out["asApp"] = true
+	}
+	if opts.Hooked {
+		out["hooked"] = true
+	}
+	return out, nil
 }
 func (b *fakeBackend) ModsMCPConnect(_ context.Context, _, server string) (any, error) {
 	if server == "down" {
@@ -742,6 +749,9 @@ const backendEdges = `{
   mcpCallNoArgs: () => $.mcp.call('srv', 'echo'),
   mcpCallDown: () => $.mcp.call('down', 'echo'),
   mcpCallBad: () => $.mcp.call('srv'),
+  mcpCallApp: () => $.mcp.call('srv', 'hidden', {}, { asApp: true }),
+  mcpCallAppOff: () => $.mcp.call('srv', 'hidden', {}, { asApp: false }),
+  mcpCallAppBad: () => $.mcp.call('srv', 'hidden', {}, { asApp: 'yes' }),
   mcpConnect: () => $.mcp.connect('srv'),
   mcpConnectDown: () => $.mcp.connect('down'),
   mcpConnectBad: () => $.mcp.connect(),
@@ -792,6 +802,9 @@ func TestBackendNounEdges(t *testing.T) {
 		"machine":        "object",
 		"mcpCall":        "{\"args\":{\"a\":1},\"server\":\"srv\",\"tool\":\"echo\"}",
 		"mcpCallBad":     "ERR: edge: $.mcp.call: takes (server, tool, args?)",
+		"mcpCallApp":     "{\"args\":{},\"asApp\":true,\"server\":\"srv\",\"tool\":\"hidden\"}",
+		"mcpCallAppOff":  "{\"args\":{},\"server\":\"srv\",\"tool\":\"hidden\"}",
+		"mcpCallAppBad":  "ERR: edge: $.mcp.call: asApp is true, false or left out",
 		"mcpCallDown":    "ERR: edge: $.mcp.call: server down is not connected",
 		"mcpCallNoArgs":  "{\"args\":{},\"server\":\"srv\",\"tool\":\"echo\"}",
 		"mcpConnect":     "{\"status\":\"connected\"}",
@@ -877,6 +890,8 @@ const uiEdges = `{
   toastPriority: () => $.ui.toast('t', { place: 'bar', priority: 'high' }),
   toastPriorityNoPlace: () => $.ui.toast('t', { priority: 'low' }),
   toastRemoveNoKey: () => $.ui.toast(undefined),
+  toastPosition: () => $.ui.toast('t', { position: 'bottom' }).then((r) => r === undefined),
+  toastPositionBad: () => $.ui.toast('t', { position: 'left' }),
   toast: () => $.ui.toast('t', { place: 'bar', key: 'k', priority: 'low', timeoutMs: 100 }).then((r) => r === undefined),
   toastRemove: () => $.ui.toast(undefined, { place: 'bar', key: 'k' }).then((r) => r === undefined),
   notifyBad: () => $.ui.notify(3),
@@ -943,6 +958,8 @@ func TestUIEdges(t *testing.T) {
 		"toastKeyNoPlace":      "ERR: edge: $.ui.toast: key is refused without place: \"bar\"",
 		"toastMs":              "ERR: edge: $.ui.toast: timeoutMs is a number of milliseconds",
 		"toastPlace":           "ERR: edge: $.ui.toast: place is \"bar\" or left out",
+		"toastPosition":        "true",
+		"toastPositionBad":     "ERR: edge: $.ui.toast: position is \"top\" or \"bottom\"",
 		"toastPriority":        "ERR: edge: $.ui.toast: priority is \"low\" or \"medium\"",
 		"toastPriorityNoPlace": "ERR: edge: $.ui.toast: priority is refused without place: \"bar\"",
 		"toastRemove":          "true",

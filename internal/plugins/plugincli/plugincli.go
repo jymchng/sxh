@@ -33,11 +33,8 @@ func runValidate(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "error: missing required argument 'path'")
 		return 1
 	}
-	if o.vals["profile"] != "" {
-		fmt.Fprintln(stderr, "sxh plugin validate: --profile directory: sxh has no plugin directory (the catalog that plugins are submitted to)")
-		return 1
-	}
 	path, asJSON := o.pos[0], o.bools["json"]
+	strict, profile := o.bools["strict"], o.vals["profile"] == "directory"
 	if mf := marketplaceTarget(path); mf != "" {
 		r := validateMarketplace(mf, o.bools["strict"])
 		if asJSON {
@@ -53,16 +50,72 @@ func runValidate(args []string, stdout, stderr io.Writer) int {
 	}
 	dir, manifest := pluginTarget(path)
 	r := plugins.Validate(dir)
+	verdict, code := validationVerdict(r, strict, profile)
 	if asJSON {
 		b, _ := json.MarshalIndent(r, "", "  ")
 		fmt.Fprintln(stdout, string(b))
 	} else {
-		writeValidation(stdout, r, manifest)
+		writeValidation(stdout, r, manifest, profile)
+		fmt.Fprintln(stdout, verdict)
 	}
-	if !r.Valid || (o.bools["strict"] && len(r.Warnings) > 0) {
-		return 1
+	return code
+}
+
+// validationVerdict is the last line and the exit status, as Claude
+// Code 2.1.353 words them: errors fail; --strict fails on warnings;
+// --profile directory fails on what the plugin directory refuses and,
+// with --strict, on its warnings.
+func validationVerdict(r plugins.Report, strict, profile bool) (string, int) {
+	switch {
+	case !r.Valid:
+		return "✘ Validation failed", 1
+	case strict && len(r.Warnings) > 0:
+		return "✘ Validation failed (--strict treats warnings as errors)", 1
+	case profile && r.Directory.Blocking() > 0:
+		return "✘ Validation failed (--profile directory: the plugin directory would refuse a submission of this plugin)", 1
+	case profile && strict && r.Directory.Warnings() > 0:
+		return "✘ Validation failed (--profile directory with --strict treats the plugin directory's warnings as errors)", 1
+	case len(r.Warnings) > 0:
+		return "✔ Validation passed with warnings", 0
 	}
-	return 0
+	return "✔ Validation passed", 0
+}
+
+// writeDirectoryChecks prints the plugin directory checks block.
+func writeDirectoryChecks(w io.Writer, r plugins.Report, profile bool) {
+	d := r.Directory
+	if d == nil {
+		return
+	}
+	fmt.Fprintf(w, "Plugin directory checks for %s. The plugin directory is the catalog that plugins are submitted to; this is a subset of what it runs.\n\n", r.Path)
+	list := func(blocking bool) {
+		for _, f := range d.Findings {
+			if f.Blocking != blocking {
+				continue
+			}
+			where := f.File
+			if f.Field != "" {
+				where += " " + f.Field
+			}
+			fmt.Fprintf(w, "  ❯ %s: %s (%s). %s\n", where, f.Title, f.Code, f.Message)
+			if f.Fix != "" {
+				fmt.Fprintf(w, "    Fix: %s\n", f.Fix)
+			}
+		}
+		fmt.Fprintln(w)
+	}
+	if n := d.Blocking(); n > 0 {
+		fmt.Fprintf(w, "✘ Found %d problem%s the plugin directory refuses a submission for:\n\n", n, plural(n))
+		list(true)
+	}
+	if n := d.Warnings(); n > 0 {
+		fmt.Fprintf(w, "⚠ Found %d plugin directory warning%s:\n\n", n, plural(n))
+		list(false)
+	}
+	if !profile {
+		fmt.Fprint(w, "These plugin directory checks do not change the result below. To fail on problems the directory refuses a submission for, run this command with --profile directory.\n\n")
+	}
+	fmt.Fprint(w, "The directory also runs a safety scan and a policy review that this command does not.\n\n")
 }
 
 // pluginTarget resolves the argument to the plugin directory and the
@@ -96,8 +149,9 @@ var kindLabel = map[string]string{
 }
 
 // writeValidation prints the report in Claude Code's layout: heading,
-// errors and warnings, "Provides:", "Runs:", hosts, then the verdict.
-func writeValidation(w io.Writer, r plugins.Report, manifest string) {
+// errors and warnings, "Provides:", "Runs:", hosts, sxh's own remarks,
+// then the plugin directory checks. The caller prints the verdict.
+func writeValidation(w io.Writer, r plugins.Report, manifest string, profile bool) {
 	if manifest != "" {
 		fmt.Fprintf(w, "Validating plugin manifest: %s\n\n", manifest)
 	} else {
@@ -168,14 +222,14 @@ func writeValidation(w io.Writer, r plugins.Report, manifest string) {
 		}
 		fmt.Fprintln(w)
 	}
-	switch {
-	case !r.Valid:
-		fmt.Fprintln(w, "✘ Validation failed")
-	case len(r.Warnings) > 0:
-		fmt.Fprintln(w, "✔ Validation passed with warnings")
-	default:
-		fmt.Fprintln(w, "✔ Validation passed")
+	if len(r.Remarks) > 0 {
+		fmt.Fprint(w, "Notes:\n\n")
+		for _, e := range r.Remarks {
+			fmt.Fprintf(w, "  ❯ %s\n", e)
+		}
+		fmt.Fprintln(w)
 	}
+	writeDirectoryChecks(w, r, profile)
 }
 
 func plural(n int) string {

@@ -4,7 +4,9 @@ import (
 	"context"
 	"strings"
 
+	"github.com/sxh-io/sxh/internal/claudemodel"
 	"github.com/sxh-io/sxh/internal/domain/event"
+	"github.com/sxh-io/sxh/internal/netx"
 	"github.com/sxh-io/sxh/internal/protocol/dto"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
@@ -21,6 +23,8 @@ import (
 type fbTarget struct {
 	provider string
 	info     providers.ModelInfo
+	// stepDown: the previous model of a family alias (stepDown).
+	stepDown bool
 }
 
 // activeSteps is the number of leading fallback steps that took over.
@@ -48,7 +52,7 @@ func (m *Module) fallbackChain(ctx context.Context, provider string, primary pro
 	}
 	if len(refs) == 0 {
 		if p, info, ok := m.catalog.Fallback(ctx, provider); ok {
-			return m.keepTargets(provider, primary, snap, []fbTarget{{p, info}})
+			return m.keepTargets(provider, primary, snap, []fbTarget{{provider: p, info: info}})
 		}
 		return nil
 	}
@@ -75,9 +79,51 @@ func (m *Module) fallbackChain(ctx context.Context, provider string, primary pro
 		rctx, cancel := context.WithTimeout(ctx, resolveTimeout)
 		info, _, _ := m.catalog.Resolve(rctx, p, mod)
 		cancel()
-		out = append(out, fbTarget{p, info})
+		out = append(out, fbTarget{provider: p, info: info})
 	}
 	return m.keepTargets(provider, primary, snap, out)
+}
+
+// stepDown is the fallback of a call whose model a Claude Code family
+// alias chose, when no fallback model is configured (or none is left
+// after the primary and the models the settings refuse are taken out):
+// the previous model of the family (claudemodel.StepDown). Claude Code
+// 2.1.352: "Default, opus and sonnet failed every turn when an
+// ANTHROPIC_BASE_URL gateway refuses the newest model; turns now move
+// to the previous one", and an agent's `model: opus` likewise; probes
+// of 2.1.353 (2026-12-20): default, opus, best, opus[1m], sonnet,
+// opusplan and fable step down, on api.anthropic.com too; haiku, a
+// model named by its id and a family ANTHROPIC_DEFAULT_<FAMILY>_MODEL
+// pins do not. The next turn tries the newest model again.
+func (m *Module) stepDown(ctx context.Context, cs *agent.CallState, primary providers.ModelInfo, snap *settings.Snapshot) []fbTarget {
+	if m.app == nil || cs.SessionID == "" {
+		return nil
+	}
+	sess, err := m.app.SessionGet(ctx, cs.SessionID)
+	if err != nil || sess == nil {
+		return nil
+	}
+	alias := m.app.ModelAlias(sess)
+	if alias == "" {
+		return nil
+	}
+	lookup := netx.LookupFor(ctx)
+	for _, plan := range []bool{false, true} {
+		from, to, ok := claudemodel.StepDown(alias, plan, lookup)
+		if !ok || from != primary.ID {
+			continue
+		}
+		// The alias must stand for the built-in model on this provider
+		// (not a model of the provider's own that declares the alias).
+		if id, ok := m.catalog.ResolveAlias(ctx, cs.ProviderName, alias, plan); !ok || id != from {
+			continue
+		}
+		rctx, cancel := context.WithTimeout(ctx, resolveTimeout)
+		info, _, _ := m.catalog.Resolve(rctx, cs.ProviderName, to)
+		cancel()
+		return m.keepTargets(cs.ProviderName, primary, snap, []fbTarget{{provider: cs.ProviderName, info: info, stepDown: true}})
+	}
+	return nil
 }
 
 func (m *Module) keepTargets(provider string, primary providers.ModelInfo, snap *settings.Snapshot, in []fbTarget) []fbTarget {
@@ -106,14 +152,10 @@ func (m *Module) keepTargets(provider string, primary providers.ModelInfo, snap 
 func FallbackNotice(reason, from, to, detail string) string {
 	switch reason {
 	case providers.FallbackNotFound, providers.FallbackDenied:
-		d := ""
-		if reason == providers.FallbackNotFound && detail != "" {
-			if r := []rune(detail); len(r) > 300 {
-				detail = string(r[:300]) + "…"
-			}
-			d = " (" + detail + ")"
-		}
-		return "Switched to " + to + " because " + from + " is not available" + d
+		// Claude Code 2.1.353 (probe of 2026-12-20, a 404 whose message
+		// is "model: x"): "Switched to Opus 5 because Opus 5.5 is not
+		// available", with no detail.
+		return "Switched to " + to + " because " + from + " is not available"
 	case providers.FallbackOverloaded, providers.FallbackServerError:
 		return "Switched to " + to + " due to high demand for " + from
 	}
@@ -132,6 +174,9 @@ func FallbackNotice(reason, from, to, detail string) string {
 // to the last of them directly.
 func (m *Module) installFallback(ctx context.Context, cs *agent.CallState, st *turnState, snap *settings.Snapshot, primary providers.ModelInfo, want string, think thinking) {
 	chain := m.fallbackChain(ctx, cs.ProviderName, primary, snap)
+	if len(chain) == 0 {
+		chain = m.stepDown(ctx, cs, primary, snap)
+	}
 	m.mu.Lock()
 	for len(st.fbs) < len(chain) {
 		st.fbs = append(st.fbs, &providers.FallbackState{})
@@ -143,7 +188,7 @@ func (m *Module) installFallback(ctx context.Context, cs *agent.CallState, st *t
 		return
 	}
 	k := activeSteps(states)
-	from := fbTarget{cs.ProviderName, primary}
+	from := fbTarget{provider: cs.ProviderName, info: primary}
 	if k > 0 {
 		from = chain[k-1]
 		fb, err := m.app.Providers().Get(from.provider)
@@ -186,14 +231,22 @@ func (m *Module) installFallback(ctx context.Context, cs *agent.CallState, st *t
 			Primary:  primaryProv,
 			Fallback: fb,
 			State:    states[i],
+			StepDown: t.stepDown,
 			Rewrite: func(req *providers.Request) {
 				c := agent.CallState{Request: req}
 				m.apply(&c, t.provider, t.info, want, think)
 			},
 			OnSwitch: func(cause error) {
 				reason, kind, detail := providers.FallbackReason(cause), "", ""
+				if t.stepDown {
+					reason = providers.StepDownReason(cause)
+				}
 				if pe, ok := providers.AsError(cause); ok {
 					kind, detail = string(pe.Kind), pe.Msg
+					if d := providers.LastResortDetail(cause); reason == providers.FallbackLastResort && d != "" {
+						// Claude Code: "(400 <message>)".
+						detail = d
+					}
 				}
 				_ = m.app.Events().Durable(evCtx, sessionID, event.ModelFallback, map[string]any{
 					"turn_id": turnID, "iteration": iteration, "from": fromRef, "to": toRef,

@@ -382,6 +382,10 @@ func (s *Service) autoCheck(ctx context.Context, req tools.CheckRequest, q Query
 		}
 	}
 	res, cerr := ModsJudgeOf(ctx, creq, classify) // mods: tool.judge
+	if v.blockOnly && cerr != nil && ctx.Err() == nil {
+		// An ask rule's prompt follows: nothing is blocked unchecked.
+		return false, false, "", nil
+	}
 	if errors.Is(cerr, ErrNoClassifier) {
 		// No classifier runs for this session: Claude Code's words.
 		return blockedWith(s.denials.noVerdict(req.SessionID, req.MessageID, fingerprint), AutoUnavailableLatest,

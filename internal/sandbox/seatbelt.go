@@ -76,6 +76,10 @@ func profile(s Spec) string {
 	if s.AllowLocalBinding {
 		sb.WriteString("(allow network-bind (local ip \"*:*\"))\n(allow network-inbound (local ip \"*:*\"))\n(allow network-outbound (remote ip \"localhost:*\"))\n")
 	}
+	for _, p := range s.AllowLocalPorts {
+		// Claude Code 2.1.352: connecting only (D352-05).
+		fmt.Fprintf(&sb, "(allow network-outbound (remote ip \"localhost:%d\"))\n", p)
+	}
 	switch {
 	case s.AllowAllUnixSockets:
 		sb.WriteString("(allow system-socket (socket-domain AF_UNIX))\n(allow network-bind (local unix-socket (path-regex #\"^/\")))\n(allow network-outbound (remote unix-socket (path-regex #\"^/\")))\n")

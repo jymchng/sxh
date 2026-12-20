@@ -465,7 +465,9 @@ func (s *Services) sendNowCancel(ctx context.Context, sessionID, turnID string) 
 	st.mu.Lock()
 	st.cut[turnID] = true
 	st.mu.Unlock()
-	tr, err := s.TurnCancel(ctx, sessionID, turnID)
+	// The loop tells the calls it cuts that the turn ended for a message
+	// (agent.ErrSendNow), not that anyone refused them.
+	tr, err := s.turnCancel(ctx, sessionID, turnID, agent.ErrSendNow)
 	if err != nil || tr == nil || tr.Status.Terminal() {
 		st.mu.Lock()
 		delete(st.cut, turnID) // ended (or never will by this cancel)

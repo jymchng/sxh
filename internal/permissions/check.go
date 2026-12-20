@@ -188,6 +188,9 @@ func (s *Service) evaluateRules(ctx context.Context, req tools.CheckRequest) (Qu
 		Mode: s.defaultMode, Home: s.home, Daemon: s.daemon,
 		WorkingDirs: req.WorkingDirs, Path: req.Path,
 	}
+	if strings.HasPrefix(req.Tool, "mcp__") {
+		q.Input = req.Input
+	}
 	if req.About != nil {
 		q.ToolLabel = req.About.Name
 		if req.About.MCPSkill != nil && req.Tool == SkillTool {
@@ -295,6 +298,18 @@ func promptDetail(approvalID string, q Query, v Verdict, rs RuleSet, about *tool
 	if isShellTool(q.Effects) && genericReason(reason) {
 		if r := variableReason(q.Resource); r != "" {
 			reason = r
+		}
+	}
+	if note := gitTopNote(q); note != "" && genericReason(reason) {
+		// Claude Code 2.1.352: the prompt says how to trust the
+		// repository (gittrust.go).
+		reason = note
+	}
+	if v.Floor != "" && criticalFloor(q) != "" {
+		// Claude Code's prompt shows the warning line of a critical
+		// removal ("Dangerous rm operation on critical path: <path>").
+		if w := RemovalWarning(q.Resource, q.WorkspaceRoot, q.Cwd, q.Home); w != "" {
+			reason = w
 		}
 	}
 	if v.Unsandboxed && reason == sandboxEscapeReason {

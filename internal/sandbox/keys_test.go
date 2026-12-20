@@ -118,6 +118,17 @@ func TestSeatbeltProfileKeys(t *testing.T) {
 	if strings.Index(plain, `(deny file-read* (subpath "/w/secret"))`) > strings.Index(plain, `(allow file-read* (subpath "/w/secret/pub"))`) {
 		t.Errorf("allowRead does not follow denyRead:\n%s", plain)
 	}
+	// D352-05: allowLocalPorts opens connecting to the listed ports,
+	// and no binding or accepting.
+	ports := profile(Spec{WriteDirs: []string{"/w"}, AllowLocalPorts: []int{5432, 3000}})
+	for _, want := range []string{`(allow network-outbound (remote ip "localhost:5432"))`, `(allow network-outbound (remote ip "localhost:3000"))`} {
+		if !strings.Contains(ports, want) {
+			t.Errorf("allowLocalPorts profile lacks %q:\n%s", want, ports)
+		}
+	}
+	if strings.Contains(ports, "network-bind") || strings.Contains(ports, `"localhost:*"`) || strings.Contains(plain, `"localhost:5432"`) {
+		t.Errorf("allowLocalPorts opened more than its ports:\n%s", ports)
+	}
 	for _, not := range []string{"trustd", "AF_UNIX", `(local ip "*:*")`, "appleevents"} {
 		if strings.Contains(plain, not) {
 			t.Errorf("default profile has %q:\n%s", not, plain)

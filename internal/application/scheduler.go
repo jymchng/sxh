@@ -225,12 +225,36 @@ func (s *Services) TurnInterrupt(ctx context.Context, sessionID, turnID string) 
 	}
 	// The user's stop: the loop records it as Claude Code does
 	// (agent.ErrUserInterrupt).
-	err = s.modsStop(ctx, sessionID, func() (err error) { tr, err = s.turnCancel(ctx, sessionID, turnID, agent.ErrUserInterrupt); return err }) // mods: session.stop
+	// A subagent the user stops records the refusal alone, also for the
+	// call that was running (agent.ErrUserStoppedTask).
+	cause := agent.ErrUserInterrupt
+	if s.notMainConversation(ctx, sessionID) {
+		cause = agent.ErrUserStoppedTask
+	}
+	err = s.modsStop(ctx, sessionID, func() (err error) { tr, err = s.turnCancel(ctx, sessionID, turnID, cause); return err }) // mods: session.stop
 	if err != nil {
 		return nil, err
 	}
 	if _, err := s.CancelWakeups(ctx, sessionID); err != nil {
 		s.log.Warn("scheduler: cancel wake-ups on interrupt", "session", sessionID, "err", err)
+	}
+	return tr, nil
+}
+
+// turnStopTask cancels a subagent's running turn for Claude's stop of
+// it (TaskStop by its parent): the loop records the calls it cut as
+// stopped with the task (agent.ErrTaskStopped), and the child's pending
+// wake-ups are cancelled as the user's stop cancels them.
+func (s *Services) turnStopTask(ctx context.Context, sessionID, turnID string) (*turn.Turn, error) {
+	if _, err := s.CancelWakeups(ctx, sessionID); err != nil {
+		s.log.Warn("scheduler: cancel wake-ups on task stop", "session", sessionID, "err", err)
+	}
+	tr, err := s.turnCancel(ctx, sessionID, turnID, agent.ErrTaskStopped)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := s.CancelWakeups(ctx, sessionID); err != nil {
+		s.log.Warn("scheduler: cancel wake-ups on task stop", "session", sessionID, "err", err)
 	}
 	return tr, nil
 }

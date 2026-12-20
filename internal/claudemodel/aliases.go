@@ -39,6 +39,43 @@ var familyModels = map[string]string{
 	"fable":  "claude-fable-5-2",
 }
 
+// familyPrevious is the model a family alias steps down to when the
+// endpoint refuses the family's newest model (Claude Code 2.1.353,
+// probes of 2026-12-20 against the parity stub: claude-opus-5-5 →
+// claude-opus-5, claude-sonnet-5-5 → claude-sonnet-5, claude-fable-5-2
+// → claude-fable-5-1; haiku has none). One step: the previous model's
+// refusal is the turn's error.
+var familyPrevious = map[string]string{
+	"opus":   "claude-opus-5",
+	"sonnet": "claude-sonnet-5",
+	"fable":  "claude-fable-5-1",
+}
+
+// StepDown is the model the alias name steps down to when the endpoint
+// refuses the model it stands for (ResolveAlias): the previous model
+// of its family. ok is false for a name that is not an alias, for a
+// family ANTHROPIC_DEFAULT_<FAMILY>_MODEL pins (the user chose that
+// model: its refusal is shown) and for a family with no previous model.
+// Claude Code 2.1.352: "Default, opus and sonnet failed every turn when
+// an ANTHROPIC_BASE_URL gateway refuses the newest model; turns now
+// move to the previous one"; an agent's `model: opus` the same way.
+func StepDown(name string, plan bool, lookup func(string) (string, bool)) (from, to string, ok bool) {
+	if !IsAlias(name) {
+		return "", "", false
+	}
+	family, _ := strings.CutSuffix(AliasFor(name, plan), Long)
+	if lookup != nil {
+		if v, set := lookup(FamilyEnv(family)); set && strings.TrimSpace(v) != "" {
+			return "", "", false
+		}
+	}
+	to = familyPrevious[family]
+	if to == "" {
+		return "", "", false
+	}
+	return familyModels[family], to, true
+}
+
 // FamilyModel is the built-in model of a family alias ("" for another
 // name).
 func FamilyModel(family string) string { return familyModels[strings.ToLower(family)] }

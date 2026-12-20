@@ -60,14 +60,22 @@ var (
 
 // Limits on a question request.
 const (
-	MaxQuestions    = 4
-	MinOptions      = 2
-	MaxOptions      = 4 // Claude Code's AskUserQuestion: 2-4 options
-	maxQuestionText = 2000
-	maxHeaderText   = 40
-	maxLabelText    = 200
-	maxOtherText    = 16 << 10
-	maxFeedbackText = 64 << 10
+	MaxQuestions = 4
+	// MaxQuestionsExtended bounds the questions of the extended (host)
+	// form (Claude Code 2.1.352: "maxItems":8).
+	MaxQuestionsExtended = 8
+	MinOptions           = 2
+	MaxOptions           = 4 // Claude Code's AskUserQuestion: 2-4 options
+	// Claude Code 2.1.353's length limits, in characters as JavaScript
+	// counts them (UTF-16 units): a question, an option's label and its
+	// description 2000, a header 48 (live, 2026-12-20: 48 passes and 49
+	// fails; 25 "é" pass). 2.1.351 had none.
+	maxQuestionText    = 2000
+	maxHeaderText      = 48
+	maxLabelText       = 2000
+	maxDescriptionText = 2000
+	maxOtherText       = 16 << 10
+	maxFeedbackText    = 64 << 10
 	// MaxPreviewText bounds an option's preview; MaxNotesText the notes
 	// the user adds to a question (Claude Code: 8192 characters).
 	MaxPreviewText = 16 << 10
@@ -196,24 +204,62 @@ func (q Question) validateKind(i int) error {
 	return nil
 }
 
-// Validate checks a question request.
+// QuestionTooLong is the error of an AskUserQuestion call whose
+// question, label, description or header is over its limit (Claude Code
+// 2.1.353's words): the user is not asked.
+const QuestionTooLong = "InputValidationError: A question, label or description (about 2,000 characters at most) or a header (a few words) is too long to show whole, so the user was not shown the question. Shorten it and ask again."
+
+// ErrTooLong marks the QuestionTooLong error.
+var ErrTooLong = errors.New(QuestionTooLong)
+
+// jsLen is the length of s as JavaScript counts it (UTF-16 units).
+func jsLen(s string) int {
+	n := 0
+	for _, r := range s {
+		n++
+		if r > 0xFFFF {
+			n++
+		}
+	}
+	return n
+}
+
+// tooLong reports whether a text of the request is over Claude Code's
+// limits.
+func (p QuestionPayload) tooLong() bool {
+	for _, q := range p.Questions {
+		if jsLen(q.Question) > maxQuestionText || jsLen(q.Header) > maxHeaderText {
+			return true
+		}
+		for _, o := range q.Options {
+			if jsLen(o.Label) > maxLabelText || jsLen(o.Description) > maxDescriptionText {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// Validate checks a question request. It accepts the eight questions of
+// the extended form; the terminal form's four are AskUserQuestion's to
+// check (module.go).
 func (p QuestionPayload) Validate() error {
-	if len(p.Questions) == 0 || len(p.Questions) > MaxQuestions {
-		return fmt.Errorf("%w: between 1 and %d questions are required", ErrInvalid, MaxQuestions)
+	if len(p.Questions) == 0 || len(p.Questions) > MaxQuestionsExtended {
+		return fmt.Errorf("%w: between 1 and %d questions are required", ErrInvalid, MaxQuestionsExtended)
+	}
+	if p.tooLong() {
+		return fmt.Errorf("%w: %w", ErrInvalid, ErrTooLong)
 	}
 	seen := map[string]bool{}
 	for i, q := range p.Questions {
 		text := strings.TrimSpace(q.Question)
-		if text == "" || len(q.Question) > maxQuestionText {
-			return fmt.Errorf("%w: question %d has no text or is too long", ErrInvalid, i+1)
+		if text == "" {
+			return fmt.Errorf("%w: question %d has no text", ErrInvalid, i+1)
 		}
 		if seen[q.Question] {
 			return fmt.Errorf("%w: question %d repeats an earlier question", ErrInvalid, i+1)
 		}
 		seen[q.Question] = true
-		if len(q.Header) > maxHeaderText {
-			return fmt.Errorf("%w: question %d header is longer than %d bytes", ErrInvalid, i+1, maxHeaderText)
-		}
 		if err := q.validateKind(i); err != nil {
 			return err
 		}
@@ -228,8 +274,8 @@ func (p QuestionPayload) Validate() error {
 		}
 		labels := map[string]bool{}
 		for j, o := range q.Options {
-			if strings.TrimSpace(o.Label) == "" || len(o.Label) > maxLabelText {
-				return fmt.Errorf("%w: question %d option %d has no label or is too long", ErrInvalid, i+1, j+1)
+			if strings.TrimSpace(o.Label) == "" {
+				return fmt.Errorf("%w: question %d option %d has no label", ErrInvalid, i+1, j+1)
 			}
 			for _, r := range reservedLabels {
 				if strings.HasPrefix(o.Label, r) {

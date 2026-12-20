@@ -19,6 +19,15 @@ type Stack struct {
 	Parent string
 	// Base is the stack's trunk (the default branch).
 	Base string
+
+	// Trunk, Tips and More are the whole stack that --stack reviews
+	// (Claude Code 2.1.352, D352-01): the commit of the default branch
+	// that the stack stands on, the last commit of each branch from the
+	// bottom up (the checked-out commit last), and whether more branches
+	// are built on the checked-out one. Fewer than two tips are no stack.
+	Trunk string
+	Tips  []string
+	More  bool
 }
 
 // stackNotice opens the prompt of a stacked review in a terminal

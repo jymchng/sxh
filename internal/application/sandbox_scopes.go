@@ -72,6 +72,49 @@ func (s sandboxScopes) list(key string, base []string, keep func(settings.Scope)
 	return config.UnionStrings(base, l)
 }
 
+// ports is base and the TCP ports the kept scopes list under key, in
+// order, each once (1 to 65535; anything else is left out).
+func (s sandboxScopes) ports(key string, base []int, keep func(settings.Scope) bool) []int {
+	var out []int
+	seen := map[int]bool{}
+	add := func(p int) {
+		if p >= 1 && p <= 65535 && !seen[p] {
+			seen[p] = true
+			out = append(out, p)
+		}
+	}
+	for _, p := range base {
+		add(p)
+	}
+	e := s.snap.Entry(key)
+	if e == nil || !e.Set {
+		return out
+	}
+	for _, sc := range append(append([]settings.Scope(nil), settings.Precedence...), settings.ScopeSystem) {
+		l, ok := e.ByScope[sc].([]any)
+		if !ok || !keep(sc) {
+			continue
+		}
+		for _, v := range l {
+			switch n := v.(type) {
+			case int64:
+				add(int(n))
+			case int:
+				add(n)
+			case float64:
+				if n == float64(int(n)) {
+					add(int(n))
+				}
+			case json.Number:
+				if i, err := n.Int64(); err == nil {
+					add(int(i))
+				}
+			}
+		}
+	}
+	return out
+}
+
 // sets reports whether a kept scope sets key.
 func (s sandboxScopes) sets(key string, keep func(settings.Scope) bool) bool {
 	_, ok := s.at(key, keep)
@@ -167,6 +210,14 @@ func applySandboxScopes(base, out config.Sandbox, snap *settings.Snapshot) confi
 		out.EnableWeakerNestedSandbox = s.trueFromTrusted("sandbox.enableWeakerNestedSandbox", out.EnableWeakerNestedSandbox, base.EnableWeakerNestedSandbox)
 		out.EnableWeakerNetworkIsolation = s.trueFromTrusted("sandbox.enableWeakerNetworkIsolation", out.EnableWeakerNetworkIsolation, base.EnableWeakerNetworkIsolation)
 	}
+	// allowLocalPorts (2.1.352, D352-05): every scope adds its ports;
+	// "Read from managed settings alone under strictAllowlist,
+	// allowManagedDomainsOnly or a managed allowLocalBinding of false."
+	portsOf := func(settings.Scope) bool { return true }
+	if v, ok := s.boolAt("sandbox.network.allowLocalBinding", sandboxManagedScope); n.StrictAllowlist || n.AllowManagedDomainsOnly || (ok && !v) {
+		portsOf = sandboxManagedScope
+	}
+	n.AllowLocalPorts = s.ports("sandbox.network.allowLocalPorts", base.Network.AllowLocalPorts, portsOf)
 	// The allow list: with strictAllowlist the project's domains are
 	// left out; with allowManagedDomainsOnly only the managed ones count.
 	if n.StrictAllowlist {

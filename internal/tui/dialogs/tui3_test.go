@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/sxh-io/sxh/internal/tui/state"
+	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
 // richSession loads a session whose pending approval carries the BE-A
@@ -418,43 +419,36 @@ func TestQuestionPaneTabsMultiSelectReview(t *testing.T) {
 	}
 }
 
-// LAUNCH-05, LAUNCH-06: the trust dialog (capture tui/02) defaults to
-// "No, exit" and lists what trusting loads.
+// LAUNCH-05, LAUNCH-06, Claude Code 2.1.353 (live, captures
+// cc-2.1.353/trust/trust-hooks-2.1.353-120): the trust dialog names the
+// folder and nothing of what its settings hold; "No, exit" has the
+// focus and the answers carry no numbers.
 func TestTrustDialog(t *testing.T) {
-	// Claude Code 2.1.341 (live, captures/cc-2.1.341/slash-mz/cc-trust-all
-	// and -perms2): grants with their items, the dim note, the hooks,
-	// then the loads line with the guide under it. MCP servers get no
-	// warning of their own.
 	info := TrustInfo{Path: "/home/dev/src/calc", Required: true, Loads: []TrustLoad{
 		{Kind: "permissions", Path: "/home/dev/src/calc/.sxh/settings.json", Detail: "2 rules"},
 		{Kind: "hooks", Path: "/home/dev/src/calc/.sxh/settings.json"},
 		{Kind: "mcp", Path: "/home/dev/src/calc/.mcp.json", Detail: "github"},
-		{Kind: "instructions", Path: "/home/dev/src/calc/AGENTS.md"},
 	}, Disclosures: &TrustDisclosures{
 		AllowRules:            TrustGrants{Count: 2, Items: []string{"Bash(rm:*)", "Read"}, Sources: []string{".sxh/settings.json"}},
 		AdditionalDirectories: TrustGrants{Count: 1, Items: []string{"../other"}, Sources: []string{".sxh/settings.json"}},
 		HookSources:           []string{".sxh/settings.json"},
 		SettingsFiles:         []string{".sxh/settings.json"},
+		Adds:                  []string{"skills"},
 	}}
 	d := NewTrust(info, "/home/dev")
 	e := env(nil)
 	got := plain(d.View(e, 120, 40))
-	for _, want := range []string{
-		" Accessing workspace:", " /home/dev/src/calc", " Quick safety check: Is this a project you created or one you trust?",
-		"sxh'll be able to read, edit, and execute files here.\n\n" +
-			" ⚠ This folder pre-approves 2 tool permissions in .sxh/settings.json:\n" +
-			"   Bash(rm:*) and Read\n" +
-			" ⚠ This folder adds 1 directory to the workspace in .sxh/settings.json:\n" +
-			"   ../other\n" +
-			" These will apply without asking. Only proceed if you trust this configuration.\n" +
-			" ⚠ This folder configures hooks that can run commands without asking, declared in .sxh/settings.json\n\n" +
-			" Trusting this folder loads .sxh/settings.json (runs commands) and .mcp.json here or above (MCP servers).\n" +
-			" Files here can run code and change settings without asking. Security guide: https://code.claude.com/docs/en/security\n\n ❯ No, exit",
-		"   Yes, I trust this folder", "enter to confirm · esc to cancel",
-	} {
-		if !strings.Contains(got, want) {
-			t.Fatalf("missing %q in\n%s", want, got)
-		}
+	want := strings.Repeat("─", 120) + "\n Trust this folder?\n\n /home/dev/src/calc\n\n Files here can run code without asking. Learn more: https://code.claude.com/docs/en/permissions\n\n ❯ No, exit\n   Yes, I trust this folder\n\n enter to confirm · esc to cancel"
+	if got != want {
+		t.Fatalf("got\n%s\nwant\n%s", got, want)
+	}
+	// The rule and the bold title in the warning colour, the path bold.
+	raw := strings.Join(d.View(e, 120, 40), "\n")
+	th := e.Theme
+	if !strings.Contains(raw, th.Render(theme.Warning, strings.Repeat("─", 120))) ||
+		!strings.Contains(raw, th.Spec(theme.Warning).Merge(theme.Spec{Bold: true}).Render("Trust this folder?")) ||
+		!strings.Contains(raw, TitleSpec.Render("/home/dev/src/calc")) {
+		t.Fatalf("styles:\n%q", raw)
 	}
 	if m, ok := act(t, e, d, key("enter")).(TrustDecisionMsg); !ok || m.Trusted {
 		t.Fatalf("enter = %#v", m)
@@ -467,24 +461,6 @@ func TestTrustDialog(t *testing.T) {
 	act(t, e, d, key("down"))
 	if m, ok := act(t, e, d, key("enter")).(TrustDecisionMsg); !ok || !m.Trusted || m.Path != "/home/dev/src/calc" {
 		t.Fatalf("down, enter = %#v", m)
-	}
-	if strings.Contains(got, "home folder") {
-		t.Fatalf("home sentence outside the home folder:\n%s", got)
-	}
-	// The home folder (Claude Code 2.1.337): Yes lasts for this run only.
-	homeInfo := TrustInfo{Path: "/home/dev", Required: true, Home: true}
-	if got := plain(NewTrust(homeInfo, "/home/dev").View(e, 120, 40)); !strings.Contains(got,
-		"sxh'll be able to read, edit, and execute files here. This is your home folder, so Yes lasts for this session only.") {
-		t.Fatalf("home folder sentence missing:\n%s", got)
-	}
-	d = NewTrust(info, "/home/dev")
-	if m, ok := act(t, e, d, key("esc")).(TrustDecisionMsg); !ok || m.Trusted {
-		t.Fatalf("esc = %#v", m)
-	}
-	lines := d.View(e, 40, 12)
-	checkWidth(t, lines, 40)
-	if got := plain(lines); !strings.Contains(got, "❯ No, exit") || !strings.Contains(got, "Yes, I trust this folder") || len(lines) > 12 {
-		t.Fatalf("short trust dialog:\n%s", got)
 	}
 }
 
@@ -1140,58 +1116,72 @@ func TestPlanPaneWithoutPlanAsksToExitPlanMode(t *testing.T) {
 	}
 }
 
-// T6 (Claude Code 2.1.341, live captures trust-sub, trust-r2, trust-h9):
-// the repository's paragraph and answers. An untrusted folder of a
-// repository names it and Yes records its root; a trusted folder of an
-// untrusted repository with skills or commands higher up offers "No,
-// continue without trusting the repository" (Esc too); a repository that
-// holds the home folder says so.
+// T6, Claude Code 2.1.353 (live, captures cc-2.1.353/trust: sub, wt,
+// repohome, home, cont): a folder below an untrusted repository's root
+// asks about the repository, names its root and Yes records that root;
+// a linked worktree and a repository holding the home folder also say
+// where sxh was opened; the home folder is asked about as a folder; a
+// trusted folder of an untrusted repository with skills or commands
+// higher up offers "No, continue without trusting the repository" (Esc
+// too).
 func TestTrustDialogRepository(t *testing.T) {
 	e := env(nil)
-	repo := TrustInfo{Path: "/w/r/sub", RepoRoot: "/w/r", Required: true}
-	d := NewTrust(repo, "/home/dev")
-	got := plain(d.View(e, 120, 40))
-	for _, want := range []string{
-		"take a moment to review what's in this folder first.",
-		" Files here can run code and change settings without asking. Security guide: https://code.claude.com/docs/en/security\n\n This folder is part of the repository at:\n /w/r\n Saying yes trusts that whole repository, including anything added there later, and its settings can run commands.\n\n ❯ No, exit\n   Yes, I trust this folder and its repository",
-	} {
-		if !strings.Contains(got, want) {
-			t.Fatalf("missing %q in\n%s", want, got)
-		}
+	screen := func(info TrustInfo) string {
+		t.Helper()
+		got := plain(NewTrust(info, "/home/dev").View(e, 120, 40))
+		return strings.TrimPrefix(got, strings.Repeat("─", 120)+"\n")
 	}
+	const files = " Files here can run code without asking. Learn more: https://code.claude.com/docs/en/permissions\n\n"
+	const keys = "\n\n enter to confirm · esc to cancel"
+	repo := TrustInfo{Path: "/w/r/sub", RepoRoot: "/w/r", Required: true}
+	if got, want := screen(repo), " Trust this repository?\n\n /w/r\n\n"+files+" ❯ No, exit\n   Yes, I trust this repository"+keys; got != want {
+		t.Fatalf("subfolder:\n%s\nwant\n%s", got, want)
+	}
+	d := NewTrust(repo, "/home/dev")
 	act(t, e, d, key("down"))
 	if m, ok := act(t, e, d, key("enter")).(TrustDecisionMsg); !ok || !m.Trusted || m.Path != "/w/r" {
 		t.Fatalf("yes = %#v", m)
+	}
+	wt := TrustInfo{Path: "/w/w2", RepoRoot: "/w/r", Required: true}
+	if got, want := screen(wt), " Trust this repository?\n\n /w/r\n Opened from /w/w2\n\n"+files+" ❯ No, exit\n   Yes, I trust this repository"+keys; got != want {
+		t.Fatalf("worktree:\n%s\nwant\n%s", got, want)
+	}
+	if raw := strings.Join(NewTrust(wt, "/home/dev").View(e, 120, 40), "\n"); !strings.Contains(raw, e.Theme.Render(theme.Subtle, "Opened from /w/w2")) {
+		t.Fatalf("Opened from is not dim:\n%q", raw)
+	}
+	// A folder whose name starts like the repository's is outside it.
+	if got := screen(TrustInfo{Path: "/w/r2", RepoRoot: "/w/r", Required: true}); !strings.Contains(got, " /w/r\n Opened from /w/r2\n") {
+		t.Fatalf("sibling worktree:\n%s", got)
+	}
+	holds := TrustInfo{Path: "/home/dev/proj", RepoRoot: "/home/dev", RepoHoldsHome: true, Required: true}
+	if got, want := screen(holds), " Trust this repository and your home folder?\n\n /home/dev\n Opened from /home/dev/proj\n\n"+files+" ❯ No, exit\n   Yes, I trust this repository and my home folder"+keys; got != want {
+		t.Fatalf("repository holding home:\n%s\nwant\n%s", got, want)
+	}
+	// The home folder itself: a folder, also below a repository's root;
+	// Yes names the folder.
+	for _, home := range []TrustInfo{{Path: "/home/dev", Home: true, Required: true}, {Path: "/home/dev", Home: true, RepoRoot: "/home", RepoHoldsHome: true, Required: true}} {
+		if got, want := screen(home), " Trust this folder?\n\n /home/dev\n\n This is your home folder, so Yes lasts for this session only.\n"+files+" ❯ No, exit\n   Yes, I trust this folder"+keys; got != want {
+			t.Fatalf("home:\n%s\nwant\n%s", got, want)
+		}
+		if home.AsksRepository() || home.TrustPath() != "/home/dev" {
+			t.Fatalf("home asks about the repository: %#v", home)
+		}
 	}
 
 	cont := TrustInfo{Path: "/w/r/sub", RepoRoot: "/w/r", Required: true, Trusted: true, RepoHigherUp: []string{"/w/r"}}
 	if !cont.OffersContinue() || (TrustInfo{Path: "/w/r/sub", RepoRoot: "/w/r", Trusted: true}).OffersContinue() {
 		t.Fatal("OffersContinue")
 	}
-	d = NewTrust(cont, "/home/dev")
-	got = plain(d.View(e, 120, 40))
-	for _, want := range []string{
-		"take a moment to review what's in this repository first.",
-		"sxh'll be able to read, edit, and execute files here. Skills and commands higher up in this repository can't run",
-		"commands, pre-approve tools, or set hooks until you trust the repository.",
-		"❯ No, continue without trusting the repository", "   Yes, I trust this folder and its repository",
-	} {
-		if !strings.Contains(got, want) {
-			t.Fatalf("missing %q in\n%s", want, got)
-		}
+	if got, want := screen(cont), " Trust this repository?\n\n /w/r\n\n An earlier Yes doesn't cover it.\n"+files+" ❯ No, continue without trusting the repository\n   Yes, I trust this repository"+keys; got != want {
+		t.Fatalf("continue:\n%s\nwant\n%s", got, want)
 	}
+	d = NewTrust(cont, "/home/dev")
 	if m, ok := act(t, e, d, key("enter")).(TrustDecisionMsg); !ok || m.Trusted || !m.Continue {
 		t.Fatalf("continue = %#v", m)
 	}
 	d = NewTrust(cont, "/home/dev")
 	if m, ok := act(t, e, d, key("esc")).(TrustDecisionMsg); !ok || !m.Continue {
 		t.Fatalf("esc = %#v", m)
-	}
-
-	home := TrustInfo{Path: "/home/dev/proj", RepoRoot: "/home/dev", RepoHoldsHome: true, Required: true}
-	if got := plain(NewTrust(home, "/home/dev").View(e, 120, 40)); !strings.Contains(got,
-		" This repository holds your home folder. Saying yes trusts every folder in it, including anything added later, but not\n other repositories. This repository's settings can run commands.") {
-		t.Fatalf("home repository:\n%s", got)
 	}
 	if (TrustInfo{Path: "/w/r/sub", RepoRoot: "/w/r", RepoTrusted: true}).AsksRepository() {
 		t.Fatal("a trusted repository is asked about")
@@ -1245,43 +1235,64 @@ func TestPermissionsAllowIntroWithAutoMode(t *testing.T) {
 	}
 }
 
-// Claude Code 2.1.341 (live, cc-trust-plain, -plainset): no warning, the
-// loads line (when a settings file is there) and the guide under it.
-func TestTrustDialogPlainAsClaudeCode(t *testing.T) {
+// Claude Code 2.1.353 (live, captures cc-2.1.353/trust and the width
+// probes in its NOTES.md): the warning and its link share a row from 97
+// columns; the address has its own row at 64-96; "Learn more" alone
+// follows the warning at 52-63 and has its own row below. A path or an
+// "Opened from" row wider than the screen less four goes behind a dim
+// bar, the path cut at that width, "Opened from" wrapped at words.
+func TestTrustDialogWidthsAsClaudeCode(t *testing.T) {
 	e := env(nil)
-	got := plain(NewTrust(TrustInfo{Path: "/w/p", Required: true, Disclosures: &TrustDisclosures{}}, "/home/dev").View(e, 120, 40))
-	if !strings.Contains(got, "execute files here.\n\n Files here can run code and change settings without asking. Security guide: https://code.claude.com/docs/en/security\n\n ❯ No, exit") {
-		t.Fatalf("plain:\n%s", got)
+	info := TrustInfo{Path: "/w/p", Required: true, Disclosures: &TrustDisclosures{SettingsFiles: []string{".sxh/settings.json"}}}
+	for _, c := range []struct {
+		w    int
+		want string
+	}{
+		{120, "\n Files here can run code without asking. Learn more: https://code.claude.com/docs/en/permissions\n\n ❯ No, exit"},
+		{97, "\n Files here can run code without asking. Learn more: https://code.claude.com/docs/en/permissions\n\n ❯ No, exit"},
+		{96, "\n Files here can run code without asking.\n Learn more: https://code.claude.com/docs/en/permissions\n\n ❯ No, exit"},
+		{64, "\n Files here can run code without asking.\n Learn more: https://code.claude.com/docs/en/permissions\n\n ❯ No, exit"},
+		{63, "\n Files here can run code without asking. Learn more\n\n ❯ No, exit"},
+		{52, "\n Files here can run code without asking. Learn more\n\n ❯ No, exit"},
+		{51, "\n Files here can run code without asking.\n Learn more\n\n ❯ No, exit"},
+		{50, "\n Files here can run code without asking.\n Learn more\n\n ❯ No, exit"},
+	} {
+		got := plain(NewTrust(info, "/home/dev").View(e, c.w, 40))
+		if !strings.Contains(got, " /w/p\n"+c.want) {
+			t.Errorf("%d columns:\n%s", c.w, got)
+		}
+		checkWidth(t, NewTrust(info, "/home/dev").View(e, c.w, 40), c.w)
 	}
-	got = plain(NewTrust(TrustInfo{Path: "/w/p", Required: true, Disclosures: &TrustDisclosures{SettingsFiles: []string{".sxh/settings.json"}}}, "/home/dev").View(e, 120, 40))
-	if !strings.Contains(got, "execute files here.\n\n Trusting this folder loads .sxh/settings.json.\n Files here can run code and change settings without asking. Security guide: https://code.claude.com/docs/en/security\n\n ❯ No, exit") {
-		t.Fatalf("settings:\n%s", got)
+	// The link's target is the section on workspace trust.
+	eh := e
+	eh.Hyperlinks = true
+	if raw := strings.Join(NewTrust(info, "/home/dev").View(eh, 120, 40), "\n"); !strings.Contains(raw, "https://code.claude.com/docs/en/permissions#project-allow-rules-and-workspace-trust") {
+		t.Fatalf("link target:\n%q", raw)
 	}
-	// cc-trust-hookenv and -twofiles: the suffixes, "a, b, and c".
-	got = plain(NewTrust(TrustInfo{Path: "/w/p", Required: true, Disclosures: &TrustDisclosures{HookSources: []string{".sxh/settings.json"}, EnvSources: []string{".sxh/settings.json"}, SettingsFiles: []string{".sxh/settings.json"}}}, "/home/dev").View(e, 120, 40))
-	if !strings.Contains(got, " Trusting this folder loads .sxh/settings.json (runs commands and sets environment variables).\n") {
-		t.Fatalf("hooks and env:\n%s", got)
+	long := TrustInfo{Path: "/var/tmp/cc353/d1/p/a-very-long-folder-name-that-goes-on/and-on-for-more-than-fifty-columns", Required: true}
+	if got := plain(NewTrust(long, "/home/dev").View(e, 95, 40)); !strings.Contains(got, "\n\n /var/tmp/cc353/d1/p/a-very-long-folder-name-that-goes-on/and-on-for-more-than-fifty-columns\n\n") {
+		t.Fatalf("95 columns:\n%s", got)
 	}
-	two := TrustInfo{Path: "/w/p", Required: true, Loads: []TrustLoad{{Kind: "mcp", Path: "/w/p/.mcp.json"}}, Disclosures: &TrustDisclosures{
-		EnvSources: []string{".sxh/settings.json"}, HelperSources: []string{".sxh/settings.local.json"},
-		SettingsFiles: []string{".sxh/settings.json", ".sxh/settings.local.json"}}}
-	got = plain(NewTrust(two, "/home/dev").View(e, 200, 40))
-	if !strings.Contains(got, " Trusting this folder loads .sxh/settings.json (sets environment variables), .sxh/settings.local.json (runs commands), and .mcp.json here or above (MCP servers).\n Files here can run code and change settings without asking. Security guide: https://code.claude.com/docs/en/security") ||
-		strings.Contains(got, "⚠") {
-		t.Fatalf("two files:\n%s", got)
+	if got := plain(NewTrust(long, "/home/dev").View(e, 94, 40)); !strings.Contains(got, "\n\n │ /var/tmp/cc353/d1/p/a-very-long-folder-name-that-goes-on/and-on-for-more-than-fifty-column\n │ s\n\n") {
+		t.Fatalf("94 columns:\n%s", got)
 	}
-	// Narrow (cc-trust-hooks-60): the warning wraps to the margin.
-	got = plain(NewTrust(TrustInfo{Path: "/w/p", Required: true, Disclosures: &TrustDisclosures{HookSources: []string{".claude/settings.json"}, SettingsFiles: []string{".claude/settings.json"}}}, "/home/dev").View(e, 60, 40))
-	if !strings.Contains(got, " ⚠ This folder configures hooks that can run commands\n without asking, declared in .claude/settings.json\n\n Trusting this folder loads .claude/settings.json (runs\n commands).\n Files here can run code and change settings without\n asking.\n Security guide") {
-		t.Fatalf("narrow:\n%s", got)
+	if got := plain(NewTrust(long, "/home/dev").View(e, 50, 40)); !strings.Contains(got, "\n\n │ /var/tmp/cc353/d1/p/a-very-long-folder-name-th\n │ at-goes-on/and-on-for-more-than-fifty-columns\n\n Files here can run code without asking.\n Learn more\n") {
+		t.Fatalf("50 columns:\n%s", got)
+	}
+	wt := TrustInfo{Path: "/var/tmp/cc353/d1/p/w2-with-a-long-name", RepoRoot: "/var/tmp/cc353/d1/p/r", Required: true}
+	if got := plain(NewTrust(wt, "/home/dev").View(e, 50, 40)); !strings.Contains(got, " Trust this repository?\n\n │ /var/tmp/cc353/d1/p/r\n │ Opened from\n │ /var/tmp/cc353/d1/p/w2-with-a-long-name\n\n Files here") {
+		t.Fatalf("worktree at 50 columns:\n%s", got)
+	}
+	if got := plain(NewTrust(wt, "/home/dev").View(e, 64, 40)); !strings.Contains(got, "\n\n /var/tmp/cc353/d1/p/r\n Opened from /var/tmp/cc353/d1/p/w2-with-a-long-name\n\n Files here can run code without asking.\n Learn more: https://code.claude.com/docs/en/permissions\n") {
+		t.Fatalf("worktree at 64 columns:\n%s", got)
 	}
 }
 
-// Claude Code 2.1.341 (live, cc-start-subperms): a folder trusted only
-// through a folder above it, whose settings pre-approve tools, asks at
-// start with "No, continue without these permissions" first; the hooks
-// and the loads line are not shown; No and Esc go on (nothing recorded),
-// Yes records the folder itself.
+// Claude Code 2.1.353 (live, captures cc-2.1.353/trust/trust-inh): a
+// folder trusted only through a folder above it, whose settings
+// pre-approve tools, asks at start with "No, continue without its
+// permissions" first; the rules are not listed; No and Esc go on
+// (nothing recorded), Yes records the folder itself.
 func TestTrustDialogInheritedRules(t *testing.T) {
 	e := env(nil)
 	info := TrustInfo{Path: "/w/r/sub", Trusted: true, Decided: true, Inherited: true, Required: true, Disclosures: &TrustDisclosures{
@@ -1293,11 +1304,18 @@ func TestTrustDialogInheritedRules(t *testing.T) {
 		t.Fatalf("InheritedRules=%v Continues=%v TrustPath=%q", info.InheritedRules(), info.Continues(), info.TrustPath())
 	}
 	got := plain(NewTrust(info, "/home/dev").View(e, 120, 40))
-	want := "execute files here.\n\n ⚠ This folder pre-approves 1 tool permission in .sxh/settings.json:\n   Bash(rm:*)\n" +
-		" These will apply without asking. Only proceed if you trust this configuration.\n\n Files here can run code and change settings without asking. Security guide: https://code.claude.com/docs/en/security\n\n" +
-		" ❯ No, continue without these permissions\n   Yes, I trust this folder"
-	if !strings.Contains(got, want) || strings.Contains(got, "hooks") || strings.Contains(got, "Trusting this folder loads") {
+	want := "\n Trust this folder?\n\n /w/r/sub\n\n An earlier Yes doesn't cover it. Yes lets it pre-approve tools, add folders and run header commands.\n" +
+		" Files here can run code without asking. Learn more: https://code.claude.com/docs/en/permissions\n\n" +
+		" ❯ No, continue without its permissions\n   Yes, I trust this folder\n\n enter to confirm · esc to cancel"
+	if !strings.HasSuffix(got, want) || strings.Contains(got, "Bash(rm") {
 		t.Fatalf("want\n%s\nin\n%s", want, got)
+	}
+	// The same folder below an untrusted repository still asks about
+	// its own rules, with its own path.
+	below := info
+	below.RepoRoot = "/w/r"
+	if got := plain(NewTrust(below, "/home/dev").View(e, 120, 40)); !strings.HasSuffix(got, want) || strings.Contains(got, "Opened from") {
+		t.Fatalf("below a repository:\n%s", got)
 	}
 	if m, ok := act(t, e, NewTrust(info, "/home/dev"), key("esc")).(TrustDecisionMsg); !ok || !m.Continue || m.Trusted {
 		t.Fatalf("esc = %#v", m)
@@ -1314,32 +1332,29 @@ func TestTrustDialogInheritedRules(t *testing.T) {
 	}
 }
 
-// Claude Code 2.1.351 (live, captures/cc-2.1.351/screens/trust-adds-*):
-// one "⚠ This folder adds skills or plugins, adds agents, configures
-// plugins, pre-approves MCP servers, and changes where memory is saved"
-// line after the hooks line, wrapped to the margin, then the loads line.
-func TestTrustDialogAddsAsClaudeCode(t *testing.T) {
-	e := env(nil)
-	got := plain(NewTrust(TrustInfo{Path: "/w/p", Required: true, Disclosures: &TrustDisclosures{Adds: []string{"skills"}}}, "/home/dev").View(e, 120, 40))
-	if !strings.Contains(got, "execute files here.\n\n ⚠ This folder adds skills or plugins\n\n Files here can run code and change settings without asking.") {
-		t.Fatalf("skills (trust-adds-w1):\n%s", got)
-	}
-	got = plain(NewTrust(TrustInfo{Path: "/w/p", Required: true, Disclosures: &TrustDisclosures{Adds: []string{"skills", "agents"}}}, "/home/dev").View(e, 120, 40))
-	if !strings.Contains(got, "\n ⚠ This folder adds skills or plugins and adds agents\n") {
-		t.Fatalf("skills and agents (trust-adds-w6):\n%s", got)
-	}
-	all := TrustInfo{Path: "/w/p", Required: true, Disclosures: &TrustDisclosures{SettingsFiles: []string{".claude/settings.json"},
-		Adds: []string{"skills", "agents", "plugins", "mcp_servers", "memory"}}}
-	got = plain(NewTrust(all, "/home/dev").View(e, 120, 40))
-	if !strings.Contains(got, "execute files here.\n\n ⚠ This folder adds skills or plugins, adds agents, configures plugins, pre-approves MCP servers, and changes where\n memory is saved\n\n Trusting this folder loads .claude/settings.json.\n") {
-		t.Fatalf("all (trust-adds-wa):\n%s", got)
-	}
-	hooks := TrustInfo{Path: "/w/p", Required: true, Disclosures: &TrustDisclosures{
-		AllowRules:  TrustGrants{Count: 1, Items: []string{"Bash(ls:*)"}, Sources: []string{".claude/settings.json"}},
-		HookSources: []string{".claude/settings.json"}, SettingsFiles: []string{".claude/settings.json"}, Adds: []string{"skills"}}}
-	got = plain(NewTrust(hooks, "/home/dev").View(e, 120, 40))
-	if !strings.Contains(got, " These will apply without asking. Only proceed if you trust this configuration.\n ⚠ This folder configures hooks that can run commands without asking, declared in .claude/settings.json\n ⚠ This folder adds skills or plugins\n\n Trusting this folder loads .claude/settings.json (runs commands).\n") {
-		t.Fatalf("after the hooks (trust-adds-wb):\n%s", got)
+// TrustText is the linear interface's form: Claude Code 2.1.353's
+// screen reader rows (live: "Permission Required: Trust this
+// repository?", "> <root>", "> Opened from <cwd>", the warning, the
+// link with its address).
+func TestTrustTextAsClaudeCode(t *testing.T) {
+	for _, c := range []struct {
+		info TrustInfo
+		want string
+	}{
+		{TrustInfo{Path: "/w/p", Disclosures: &TrustDisclosures{HookSources: []string{".sxh/settings.json"}}},
+			"Trust this folder?|/w/p|Files here can run code without asking.|Learn more: https://code.claude.com/docs/en/permissions"},
+		{TrustInfo{Path: "/w/w2", RepoRoot: "/w/r"},
+			"Trust this repository?|/w/r|Opened from /w/w2|Files here can run code without asking.|Learn more: https://code.claude.com/docs/en/permissions"},
+		{TrustInfo{Path: "/home/dev", Home: true},
+			"Trust this folder?|/home/dev|This is your home folder, so Yes lasts for this session only.|Files here can run code without asking.|Learn more: https://code.claude.com/docs/en/permissions"},
+		{TrustInfo{Path: "/home/dev/x", RepoRoot: "/home/dev", RepoHoldsHome: true},
+			"Trust this repository and your home folder?|/home/dev|Opened from /home/dev/x|Files here can run code without asking.|Learn more: https://code.claude.com/docs/en/permissions"},
+		{TrustInfo{Path: "/w/r/sub", RepoRoot: "/w/r", Trusted: true, RepoHigherUp: []string{"/w/r"}},
+			"Trust this repository?|/w/r|An earlier Yes doesn't cover it.|Files here can run code without asking.|Learn more: https://code.claude.com/docs/en/permissions"},
+	} {
+		if got := strings.Join(TrustText(c.info, "/home/dev"), "|"); got != c.want {
+			t.Errorf("%#v:\n%s\nwant\n%s", c.info, got, c.want)
+		}
 	}
 }
 

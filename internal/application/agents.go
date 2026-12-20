@@ -116,7 +116,7 @@ const ConfigMessagePeers = "message_peers"
 // Stop origins recorded on a subagent run (subagent_runs.stopped_by).
 const (
 	StoppedByClient = "client" // a human client cancelled the child (agent.cancel, turn.cancel)
-	StoppedByParent = "parent" // the parent turn was cancelled (cascade)
+	StoppedByParent = "parent" // the parent turn was cancelled (cascade), or Claude stopped the child (TaskStop)
 )
 
 // NewAgentsModule builds the module. It is registered by the area package
@@ -826,6 +826,24 @@ func (m *AgentsModule) typesNotice(ctx context.Context, info agent.TurnInfo, ann
 	return text, state, nil
 }
 
+// ListedAgentTypes are the agent types the session's agent listing
+// names ("Available agent types for the Agent tool"), in its order;
+// nil for a session that gets no listing (no Agent tool, the depth
+// limit). session.context counts them (history.ContextCounted).
+func (m *AgentsModule) ListedAgentTypes(ctx context.Context, sessionID string) []agents.Definition {
+	sess, err := m.s.SessionGet(ctx, sessionID)
+	if err != nil || sess == nil {
+		return nil
+	}
+	if m.depthOf(ctx, sessionID) >= m.s.cfg.Agents.Depth() {
+		return nil
+	}
+	if f := m.toolFilterOf(ctx, sessionID); (f.allow != nil && !f.allow[builtin.TaskToolName]) || f.deny[builtin.TaskToolName] {
+		return nil
+	}
+	return m.s.modsOfferFilter(ctx, sessionID, m.SessionDefinitions(ctx, sessionID, sess.WorkspacePath).Definitions)
+}
+
 // agentListingFor is the agent types listing as model gets it: Claude
 // Code 2.1.351's listing for claude-opus-5 ends with its last agent
 // type, without "When you launch multiple agents …" (live, 2026-12-20;
@@ -1354,8 +1372,14 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 	// Model (AGENT-30..33, agents_model.go): the call's, else the
 	// definition's, else agents.subagent_model, else the parent's
 	// (inherited above); an alias maps onto the session's provider.
-	if id := m.s.agentModel(ctx, parent, cfg, m.subagentModelChoice(req.Model, def.Model)); id != "" {
-		cfg[ConfigModel] = id
+	if choice := m.subagentModelChoice(req.Model, def.Model); choice != "" {
+		if id := m.s.agentModel(ctx, parent, cfg, choice); id != "" {
+			cfg[ConfigModel] = id
+			if isAgentModelAlias(choice) {
+				// The family alias that chose it (its step down).
+				cfg[ConfigModelAlias] = strings.ToLower(strings.TrimSpace(choice))
+			}
+		}
 	}
 	// agents.subagent_no_small_models (AGENT-34): a fork may run small.
 	if !fork {
@@ -2252,6 +2276,15 @@ func (m *AgentsModule) onTurnEnded(ctx context.Context, env events.Envelope) {
 // are refused until a human sends the child input (or a sender passes
 // wake explicitly).
 func (m *AgentsModule) Cancel(ctx context.Context, childID string) (cancelled bool, status string, err error) {
+	return m.cancelBy(ctx, childID, StoppedByClient)
+}
+
+// cancelBy is Cancel for the given stop origin. StoppedByParent is
+// Claude's own stop of its subagent (TaskStop): the child's cut-short
+// calls say that its task was stopped, not that the user refused them,
+// the notice reads "was stopped by Claude", and the child still takes
+// agents' messages (Claude Code 2.1.352, D352-28).
+func (m *AgentsModule) cancelBy(ctx context.Context, childID, by string) (cancelled bool, status string, err error) {
 	sess, err := m.s.SessionGet(ctx, childID)
 	if err != nil {
 		return false, "", err
@@ -2284,12 +2317,17 @@ func (m *AgentsModule) Cancel(ctx context.Context, childID string) (cancelled bo
 		return false, status, nil
 	}
 	if err := m.s.db.WithTx(ctx, func(tx *sqlTx) error {
-		return m.runs.SetRunStoppedByTx(ctx, tx, childID, StoppedByClient)
+		return m.runs.SetRunStoppedByTx(ctx, tx, childID, by)
 	}); err != nil {
 		return false, "", err
 	}
 	// A human stopped the child: its pending wake-ups go with the turn.
-	tr, err := m.s.TurnInterrupt(ctx, childID, active.ID)
+	// Claude's stop ends them too.
+	stop := m.s.TurnInterrupt
+	if by == StoppedByParent {
+		stop = m.s.turnStopTask
+	}
+	tr, err := stop(ctx, childID, active.ID)
 	if err != nil {
 		return false, "", err
 	}
@@ -2619,7 +2657,8 @@ func (m *AgentsModule) liveActivity(sessionID string) string {
 // stopFromTool is TaskStop for a subagent child of the calling session,
 // named by its session id, name or handle (Claude Code: "To stop a
 // background agent spawned with a name, pass that name as task_id").
-// The child's active turn is interrupted as agent.cancel does.
+// The child's active turn is stopped as Claude's stop (cancelBy with
+// StoppedByParent), not as the user's.
 func (m *AgentsModule) stopFromTool(ctx context.Context, sessionID, id string) (tools.Result, bool) {
 	from, err := m.s.SessionGet(ctx, sessionID)
 	if err != nil {
@@ -2638,7 +2677,7 @@ func (m *AgentsModule) stopFromTool(ctx context.Context, sessionID, id string) (
 		if name == "" {
 			name = c.SessionID
 		}
-		cancelled, status, err := m.Cancel(ctx, c.SessionID)
+		cancelled, status, err := m.cancelBy(ctx, c.SessionID, StoppedByParent)
 		if err != nil {
 			return tools.Result{Output: "stop: " + err.Error(), IsError: true}, true
 		}

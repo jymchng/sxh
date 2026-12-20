@@ -55,12 +55,13 @@ func (l *Loop) nestedRunner(hooks *Hooks, info TurnInfo, parent string) tools.Ne
 		if err != nil {
 			res = tools.Result{Output: "tool execution aborted: " + err.Error(), IsError: true, NotRun: true}
 		}
-		if res.IsError && ctx.Err() != nil {
+		if res.IsError && ctx.Err() != nil && !UserInterrupted(ctx) {
+			stoppedOutput(ctx, name, &res)
+		} else if res.IsError && ctx.Err() != nil {
 			if res.Data == nil {
 				res.Data = map[string]any{}
 			}
 			res.Data["interrupted"] = true
-			interruptedOutput(ctx, &res)
 		}
 		output, artifact := l.boundOutput(keep, info.SessionID, res.Output)
 		tr := TurnRequest{SessionID: info.SessionID, TurnID: info.TurnID}

@@ -543,9 +543,10 @@ func TestCancelledTurnKeepsHistoryWellFormed(t *testing.T) {
 			results[c.CallID] = string(it.Content)
 		}
 	}
-	// The two Reads run at the same time: the one recorded second is
-	// the one left without a run result.
-	if len(results) != 2 || strings.Contains(results["c1"], "not executed") == strings.Contains(results["c2"], "not executed") {
+	// The two Reads run at the same time, so both had started when the
+	// turn was cancelled: each has a result, and none says that it did
+	// not run (Claude Code's marker for a call the system cut).
+	if len(results) != 2 || !strings.Contains(results["c1"], "Tool call stopped while running") || !strings.Contains(results["c2"], "Tool call stopped while running") {
 		t.Fatalf("results = %+v", results)
 	}
 	if len(env.store.durableOf(event.AgentFailed)) != 0 {

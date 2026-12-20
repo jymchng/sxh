@@ -641,6 +641,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		toolCtx = tools.WithToolPool(toolCtx, asm.pool)
 		var batch []ToolBatchCall
 		rejected, deferred := false, false
+		refused := false  // the user said No to a call (not: stopped the turn)
 		hookStop := ""    // a PostToolUse hook's continue: false
 		endsTurn := false // a call ended the run (DataEndsTurn)
 		// Calls that stand next to each other and are all
@@ -662,6 +663,9 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			to := from
 			for to < len(uses) && l.concurrencySafe(allowed, uses[to]) {
 				to++
+				if waitCall(uses[to-1]) {
+					break // the calls after a wait start when it ends (waitcall.go)
+				}
 			}
 			if to-from < 2 {
 				return
@@ -696,13 +700,23 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		paused := false // an AskUserQuestion of this response was answered
 		for i, use := range uses {
 			if rejected || paused {
-				// Claude Code's result for the calls after a refusal in
-				// the same response: not run. The calls after an answered
-				// AskUserQuestion do not run either (2.1.345): the model
-				// decides again with the answer.
-				out := tools.Result{Output: RejectedSiblingText, IsError: true}
-				if !rejected {
+				// The calls after a refusal in the same response do not
+				// run. Claude Code 2.1.353 (D353-29, live): after the
+				// user's "No" they are skipped, and only the user can
+				// tell Claude to go on; after the user's stop (Esc) they
+				// are refused like the call that was stopped. The calls
+				// after an answered AskUserQuestion do not run either
+				// (2.1.345): the model decides again with the answer.
+				var out tools.Result
+				switch {
+				case !rejected:
 					out = tools.Result{Output: SkippedSiblingText, IsError: true, NotRun: true, Data: map[string]any{DataSkipped: true}}
+				case refused:
+					out = skippedResult(SkippedAfterRefusalText)
+				case UserInterrupted(ctx):
+					out = tools.Result{Output: tools.UserRejected, IsError: true, NotRun: true, Data: map[string]any{"interrupted": true}}
+				default:
+					out = skippedResult(skippedText(ctx)) // the task was stopped
 				}
 				resultItem, _ := toolResultItem(tr, use.CallID, out.Output, out, nil)
 				if resultItem != nil {
@@ -713,14 +727,21 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 				results = append(results, providers.ToolResultBlock{CallID: use.CallID, Content: out.Output, IsError: true})
 				continue
 			}
-			if err := ctx.Err(); err != nil {
-				if !UserInterrupted(ctx) {
+			// A call already started beside others (startRun) is not
+			// "before it ran": its outcome is collected below and says
+			// that it was cut while running.
+			if _, running := started[i]; !running && ctx.Err() != nil {
+				if !UserInterrupted(ctx) && !taskStopped(ctx) {
 					l.abandonCalls(ctx, tr, uses[i:], "turn cancelled before the tool ran")
-					return "", err
+					return "", ctx.Err()
 				}
 				// The user stopped the turn before the call ran: refused,
-				// as Claude Code records it.
-				out := tools.Result{Output: tools.UserRejected, IsError: true, Data: map[string]any{"interrupted": true}}
+				// as Claude Code records it. A subagent whose task Claude
+				// stopped: skipped (D352-28).
+				out := tools.Result{Output: tools.UserRejected, IsError: true, NotRun: true, Data: map[string]any{"interrupted": true}}
+				if !UserInterrupted(ctx) {
+					out = skippedResult(skippedText(ctx))
+				}
 				resultItem, _ := toolResultItem(tr, use.CallID, out.Output, out, nil)
 				if resultItem != nil {
 					if err := l.store.CommitMessage(context.WithoutCancel(ctx), tr.SessionID, tr.TurnID, resultItem); err != nil {
@@ -751,8 +772,9 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			} else {
 				out, err = l.runTool(toolCtx, hooks, info, use, allowed)
 			}
-			if err != nil && UserInterrupted(ctx) {
-				err = nil // recorded as refused below
+			if err != nil && (UserInterrupted(ctx) || taskStopped(ctx)) {
+				err = nil // recorded as refused (or stopped) below
+				out = tools.Result{Output: "tool execution aborted", IsError: true}
 			}
 			if err != nil {
 				l.abandonCalls(ctx, tr, uses[i:], "turn aborted: "+err.Error())
@@ -784,12 +806,13 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			if stopped, _ := out.Data[tools.DataUserStopped].(bool); stopped {
 				// The user stopped a script at one of its inner calls'
 				// prompts: the turn is interrupted as after a refusal.
-				rejected = true
+				rejected, refused = true, true
 				if out.Data == nil {
 					out.Data = map[string]any{}
 				}
 				out.Data["interrupted"] = true
 			}
+			expiredApproval(&out)
 			if out.IsError && out.Output == tools.UserRejected {
 				// The user's refusal interrupts the turn (Claude Code):
 				// clients show the call as interrupted.
@@ -797,23 +820,32 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 					out.Data = map[string]any{}
 				}
 				out.Data["interrupted"] = true
-			}
-			if UserInterrupted(ctx) {
-				// The user stopped the turn while the call ran (or before
-				// it ran): Claude Code 2.1.351 records the refusal, then
-				// "[Request interrupted by user for tool use]" (live,
-				// captures cc-2.1.351/r3-tui).
-				out = tools.Result{Output: tools.UserRejected, IsError: true, Data: map[string]any{"interrupted": true}}
-				rejected = true
-			} else if out.IsError && ctx.Err() != nil {
-				// The turn was cancelled while the call ran: the result
-				// says so, and clients show it as interrupted instead of
-				// an error ("context canceled").
-				if out.Data == nil {
-					out.Data = map[string]any{}
+				refused = true
+			} else if UserInterrupted(ctx) {
+				// The user stopped the turn while the call ran: Claude
+				// Code records the refusal, from 2.1.352 with a
+				// correction that says the call had started (D352-14),
+				// then "[Request interrupted by user for tool use]"
+				// (live, captures cc-2.1.351/r3-tui and
+				// cc-2.1.353/tool-call-markers). A call that was still
+				// waiting (for its approval, for its turn) keeps the
+				// refusal alone.
+				text := userStoppedRunningText(ctx)
+				if out.NotRun {
+					text = tools.UserRejected
 				}
-				out.Data["interrupted"] = true
-				interruptedOutput(ctx, &out)
+				out = tools.Result{Output: text, IsError: true, NotRun: out.NotRun, Data: map[string]any{"interrupted": true}}
+				rejected = true
+			} else if ctx.Err() != nil {
+				// The turn was ended while the call ran, by Claude's stop
+				// of this subagent, by a message sent now or by the
+				// system: the result says who ended it (stopcause.go),
+				// and clients show the call as interrupted instead of an
+				// error ("context canceled").
+				stoppedOutput(ctx, use.Name, &out)
+				if taskStopped(ctx) {
+					rejected = true
+				}
 			}
 			output, artifact := l.boundOutput(keep, tr.SessionID, out.Output)
 			resultItem, _ := toolResultItem(tr, use.CallID, output, out, artifact)
@@ -908,9 +940,11 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		if rejected {
 			// The user refused a call: Claude Code ends the turn and
 			// records the interruption.
-			item, err := conversation.New(tr.SessionID, tr.TurnID, conversation.Context, mustJSON(map[string]any{
-				"text": tools.InterruptedForToolUse, "source": ContextSourceInterrupt,
-			}))
+			record := map[string]any{"text": tools.InterruptedForToolUse, "source": ContextSourceInterrupt}
+			if UserInterrupted(ctx) && !refused {
+				record[InterruptStopField] = true // the user's stop, not a "No"
+			}
+			item, err := conversation.New(tr.SessionID, tr.TurnID, conversation.Context, mustJSON(record))
 			if err == nil {
 				if err := l.store.CommitMessage(context.WithoutCancel(ctx), tr.SessionID, tr.TurnID, item); err != nil {
 					return "", fmt.Errorf("agent: persist interruption: %w", err)
@@ -1650,13 +1684,18 @@ func withDynamic(msgs []providers.Message, dynamic []string) []providers.Message
 // a tool_result) for the next turn. Best effort; runs uncancelled.
 func (l *Loop) abandonCalls(ctx context.Context, tr TurnRequest, uses []providers.ToolUseBlock, reason string) {
 	bg := context.WithoutCancel(ctx)
-	var ti ToolInterruption
-	if errors.As(context.Cause(ctx), &ti) {
-		reason = context.Cause(ctx).Error()
+	text := "tool call not executed: " + reason
+	if ctx.Err() != nil {
+		// The turn was ended before these calls ran: Claude Code's
+		// marker for who ended it (stopcause.go).
+		text = skippedText(ctx)
+		if UserInterrupted(ctx) {
+			text = tools.UserRejected
+		}
 	}
 	for _, use := range uses {
 		item, err := conversation.NewToolResult(tr.SessionID, tr.TurnID, use.CallID, mustJSON(map[string]any{
-			"output": "tool call not executed: " + reason, "is_error": true,
+			"output": text, "is_error": true,
 		}), true)
 		if err != nil {
 			continue
@@ -1698,7 +1737,7 @@ func (l *Loop) recordUserStop(ctx context.Context, tr TurnRequest, err error) {
 		}
 	}
 	item, ierr := conversation.New(tr.SessionID, tr.TurnID, conversation.Context, mustJSON(map[string]any{
-		"text": tools.InterruptedByUser, "source": ContextSourceInterrupt,
+		"text": tools.InterruptedByUser, "source": ContextSourceInterrupt, InterruptStopField: true,
 	}))
 	if ierr == nil {
 		if cerr := l.store.CommitMessage(keep, tr.SessionID, tr.TurnID, item); cerr != nil {

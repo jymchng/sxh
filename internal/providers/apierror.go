@@ -349,6 +349,19 @@ func jsonMessage(body string) string {
 	return ""
 }
 
+// LastResortDetail is what Claude Code quotes of a refusal that made a
+// turn switch models as a last resort ("Switched to X because Y
+// returned an error that could not be retried (400 messages: text
+// content blocks must be non-empty)"): the status and the API's
+// message. "" for an error with no HTTP status.
+func LastResortDetail(err error) string {
+	pe, ok := AsError(err)
+	if !ok || pe.StatusCode == 0 || pe.Stream {
+		return ""
+	}
+	return httpDetail(pe, pe.StatusCode, pe.raw())
+}
+
 // hasErrorType reports whether a body is an API error with a type.
 func hasErrorType(body string) bool {
 	var v struct {

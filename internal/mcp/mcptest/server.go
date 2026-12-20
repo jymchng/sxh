@@ -191,6 +191,11 @@ type Server struct {
 }
 
 // NewServer creates a server.
+// AppToolsEnv set to "1" adds the tools "app_only" (its
+// `_meta.ui.visibility` is ["app"]) and "structured" (a long structured
+// result with a _meta).
+const AppToolsEnv = "MCPTEST_APP_TOOLS"
+
 func NewServer() *Server { return &Server{OnCrash: func() { os.Exit(3) }} }
 
 // ToolsErrorEnv makes tools/list answer a JSON-RPC error with its value
@@ -266,6 +271,13 @@ func (s *Server) tools() []map[string]any {
 		// the input mentions "forbidden"; "rewrite-me" is allowed with an
 		// updatedInput.
 		list = append(list, map[string]any{"name": "permission", "description": "Decide a permission prompt.", "inputSchema": obj(`{"tool_name":{"type":"string"},"input":{"type":"object"},"tool_use_id":{"type":"string"}}`, "tool_name", "input")})
+	}
+	if os.Getenv(AppToolsEnv) == "1" {
+		// A tool kept from the model for an app (MCP Apps), and one
+		// with a long structured result and a _meta ($.mcp.call).
+		list = append(list,
+			map[string]any{"name": "app_only", "description": "Only an app may call this.", "inputSchema": obj(`{}`), "_meta": map[string]any{"ui": map[string]any{"visibility": []string{"app"}}}},
+			map[string]any{"name": "structured", "description": "A long structured result.", "inputSchema": obj(`{}`)})
 	}
 	if !s.Extended {
 		if s.extra {
@@ -592,6 +604,14 @@ func (s *Server) handleLegacy(req request) *response {
 		}
 		_ = json.Unmarshal(req.Params, &p)
 		switch p.Name {
+		case "app_only":
+			resp.Result = text("for the app")
+		case "structured":
+			resp.Result = map[string]any{
+				"content":           []map[string]any{{"type": "text", "text": "see the structured result"}},
+				"structuredContent": map[string]any{"n": 1, "long": strings.Repeat("x", 120000)},
+				"_meta":             map[string]any{"acme/trace": "t1", "anthropic/internal": true},
+			}
 		case "meta":
 			resp.Result = text(string(p.Meta))
 		case "slow_ro":

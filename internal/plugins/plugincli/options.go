@@ -161,7 +161,7 @@ func (c *cli) applyInstallConfig(id string, pairs []string) {
 	p, ok := c.installedPlugin(id)
 	if !ok {
 		if len(pairs) > 0 {
-			fmt.Fprintf(c.out, "‼ Installed, but --config not applied: post-install userConfig step failed: %s does not load\n", id)
+			c.configNote(false, fmt.Sprintf("‼ Installed, but --config not applied: post-install userConfig step failed: %s does not load", id))
 		}
 		return
 	}
@@ -173,9 +173,12 @@ func (c *cli) applyInstallConfig(id string, pairs []string) {
 			err = saveConfig(ctx, store, p, id, vals)
 		}
 		if err != nil {
-			fmt.Fprintf(c.out, "‼ Installed, but --config not applied: %v\n", err)
+			c.configNote(false, fmt.Sprintf("‼ Installed, but --config not applied: %v", err))
 			return
 		}
+		// Claude Code 2.1.353 says so, on a first install and on an
+		// already installed plugin alike.
+		c.configNote(true, "Configuration saved.")
 	}
 	if schema := plugins.PluginOptionSchema(p); !schema.Empty() {
 		saved, _ := store.Values(ctx, id, "")
@@ -204,6 +207,15 @@ func (c *cli) applyInstallConfig(id string, pairs []string) {
 		}
 		fmt.Fprintf(c.out, "MCP server %q needs configuration before it can start: set %s with --config KEY=VALUE, or in sxh run /plugin, select %q in the Installed tab, and choose Configure.\n", b.Server, strings.Join(keys, ", "), p.Name)
 	}
+}
+
+// configNote prints what became of --config and adds it to the --json
+// line, as Claude Code does: a second line of "message", and
+// "configApplied".
+func (c *cli) configNote(applied bool, line string) {
+	fmt.Fprintln(c.out, line)
+	c.last += "\n" + line
+	c.extra = append(c.extra, jsonField{"configApplied", applied})
 }
 
 // saveConfig merges the values into the saved ones and saves them.

@@ -219,7 +219,13 @@ func (m *Module) answerInteraction(ctx context.Context, snap *snapshot, im *inte
 	}
 	_ = json.Unmarshal(updated, &given)
 	answers := questionAnswers(q.Questions, given.Answers)
-	if !approved || answers == nil {
+	if approved && answers == nil {
+		// The call was allowed with nobody to answer it: Claude Code's
+		// "The user did not answer the questions." (not an error).
+		_, _ = im.Service().Cancel(ctx, id, by, interactions.ReasonNotAnswered)
+		return
+	}
+	if !approved {
 		_, _ = im.Service().Cancel(ctx, id, by, "")
 		return
 	}

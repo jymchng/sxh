@@ -159,6 +159,8 @@ type CallResult struct {
 	Content           []Content       `json:"content"`
 	StructuredContent json.RawMessage `json:"structuredContent,omitempty"`
 	IsError           bool            `json:"isError,omitempty"`
+	// Meta is the result's _meta ($.mcp.call hands it to a mod).
+	Meta map[string]json.RawMessage `json:"_meta,omitempty"`
 }
 
 // PromptMessage is one message of a rendered prompt.

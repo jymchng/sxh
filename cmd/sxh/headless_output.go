@@ -135,7 +135,17 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 		}
 	}
 	res.StructuredOutput = structuredOutput(s, turnID)
-	if r.schema && subtype == "success" && res.StructuredOutput == nil {
+	switch {
+	case res.StructuredOutput != nil:
+		if r.cc != nil {
+			r.cc.structured = res.StructuredOutput
+		}
+	case r.schema && subtype == "success" && r.cc != nil && r.cc.structured != nil:
+		// A later turn of the run (a background job's report, another
+		// session's message) that gave no structured output of its
+		// own: Claude Code 2.1.353 ends it with its text (probe of
+		// 2026-12-20, bgbash with --json-schema; D353-25).
+	case r.schema && subtype == "success":
 		// The model never gave a valid structured output (Claude Code
 		// stops after the retries with this subtype).
 		res.Subtype = "error_max_structured_output_retries"

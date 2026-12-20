@@ -1,6 +1,7 @@
 package permissions
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path"
@@ -193,6 +194,9 @@ func effectRank(e Effect) int {
 type Query struct {
 	Tool     string
 	Resource string
+	// Input is the call's input (a JSON object) for an MCP tool: the
+	// parameter rules read it (mcpparam.go). Empty for other tools.
+	Input json.RawMessage
 	// MCPSkill is set on a Skill call of a skill an MCP server serves
 	// (OWN-045, mcp_skill.go).
 	MCPSkill *tools.MCPSkill
@@ -330,6 +334,17 @@ type Verdict struct {
 	// protected or critical path, an ask rule the user wrote, or
 	// EnterPlanMode: those prompt in every mode.
 	Classify bool
+	// ClassifyFirst is set on the Ask verdict of an ask rule the user
+	// wrote that matches a recursive delete in auto mode: where a
+	// blocked command can be allowed (the after-turn card), the
+	// classifier sees the command first and its block stands; the
+	// rule's prompt opens when the classifier allows the command, and
+	// for the retry the user allowed on the card (Claude Code 2.1.352,
+	// D352-55).
+	ClassifyFirst bool
+	// blockOnly: autoCheck decides only by a block of the classifier;
+	// without a verdict the prompt follows (ClassifyFirst).
+	blockOnly bool
 	// AutoBlock is set on an Ask verdict whose prompt waits only
 	// AutoBlockWindow: the refusal the model gets when nobody answers
 	// (the prompt after a run of classifier blocks, the confirmation of
@@ -415,6 +430,8 @@ func ruleMatches(r PolicyRule, q Query) bool {
 		return true
 	}
 	switch r.Match {
+	case MatchParam:
+		return matchParamRule(r.ResourcePattern, q.Input)
 	case MatchPath:
 		if q.Path == nil {
 			if searchTools[q.Tool] {
@@ -761,6 +778,9 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 	if r := firstMatch(rs.Settings, q, Ask); r != nil && webFetchAllowSkipsAsk(q, rs) == nil {
 		v := finish(Ask, r.Source, r.ID, askRuleReason(r, q.Mode))
 		v.UserAsk = v.Effect == Ask
+		// Claude Code 2.1.352 (D352-55): auto mode's check sees a
+		// recursive delete before the rule's prompt does.
+		v.ClassifyFirst = v.UserAsk && q.Mode == ModeAuto && isShellTool(q.Effects) && recursiveRemoval(q.Resource) && criticalFloor(q) == ""
 		return v
 	}
 

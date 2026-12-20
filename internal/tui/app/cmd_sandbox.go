@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -179,6 +180,12 @@ type sandboxUpdateResult struct {
 func (m *Model) sandboxUpdate(params map[string]any, ok func(m *Model, path string) tea.Cmd, args string) tea.Cmd {
 	params["session_id"] = m.sid()
 	return call(m, "sandbox.update", params, func(m *Model, r sandboxUpdateResult, err error) tea.Cmd {
+		if why := sandboxExcludeRefusal(err); why != "" {
+			// The exclusion's own refusal is the whole answer (Claude
+			// Code 2.1.352: "Nothing excluded. This session can't
+			// exclude a command for just this project.").
+			return m.sandboxOut(args, why, true)
+		}
 		if err != nil {
 			// Claude Code's P: "✗ Sandbox settings not changed: <file>
 			// couldn't be updated (<why>)."
@@ -189,6 +196,23 @@ func (m *Model) sandboxUpdate(params map[string]any, ok func(m *Model, path stri
 		c.st.ExcludedCommands = r.Status.ExcludedCommands
 		return ok(m, r.Path)
 	})
+}
+
+// sandboxExcludeRefusal is the daemon's answer to an exclusion it
+// refused for a reason of its own ("" for any other error): the
+// session cannot save one for the project, --settings ignore project
+// exclusions, or the list is the administrator's.
+func sandboxExcludeRefusal(err error) string {
+	var re *daemonlink.RPCError
+	if !errors.As(err, &re) {
+		return ""
+	}
+	d, _ := re.Data.(map[string]any)
+	switch d["reason"] {
+	case "no_project_scope", "flag_strict", "managed_only", "user_settings_disabled":
+		return re.Message
+	}
+	return ""
 }
 
 func (m *Model) sandboxChoice(c sbdlg.Choice) tea.Cmd {

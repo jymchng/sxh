@@ -534,6 +534,7 @@ func (m *shellModule) sandboxSpec(sbCfg config.Sandbox, roots []string, tmp stri
 	fs, net := sbCfg.Filesystem, sbCfg.Network
 	spec.NoFilesystem = fs.Disabled
 	spec.AllowAllUnixSockets, spec.AllowLocalBinding = net.AllowAllUnixSockets, net.AllowLocalBinding
+	spec.AllowLocalPorts = openLocalPorts(net.AllowLocalPorts, net.DeniedDomains)
 	for _, p := range net.AllowUnixSockets {
 		spec.AllowUnixSockets = append(spec.AllowUnixSockets, sandboxPath(p, workspace))
 	}

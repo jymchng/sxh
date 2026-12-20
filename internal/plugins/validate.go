@@ -46,6 +46,13 @@ type Report struct {
 	// Notes are remarks that are neither errors nor warnings, so
 	// --strict passes with them (Claude Code 2.1.346: files in bin/).
 	Notes []string `json:"notes"`
+	// Remarks are sxh's own review remarks (undeclared hosts, what
+	// runs with the user's rights, a folder name that differs, no
+	// components). Claude Code has none of them, so they are not
+	// warnings and --strict passes with them.
+	Remarks []string `json:"remarks"`
+	// Directory holds the plugin directory checks (validate_directory.go).
+	Directory *DirectoryReport `json:"directory,omitempty"`
 	// Bin lists the files of the plugin's bin/ folder.
 	Bin []string `json:"bin,omitempty"`
 	// Module is the hooks module's scan (validate_modules.go).
@@ -105,6 +112,10 @@ var knownManifestKeys = map[string]bool{
 	"agents": true, "hooks": true, "mcpServers": true, "outputStyles": true, "themes": true,
 	"hosts": true, "author": true, "homepage": true, "repository": true, "license": true, "keywords": true,
 	"monitors": true, "experimental": true, "$schema": true, "dependencies": true,
+	// Known to Claude Code's validator (2.1.353), which names no
+	// unknown field for them.
+	"workflows": true, "lspServers": true, "icon": true, "privacyPolicyUrl": true,
+	"displayName": true, "channels": true, "settings": true,
 	// Read by mods (validate_modules.go).
 	"types": true, "engines": true, "userConfig": true, "network": true,
 }
@@ -113,7 +124,7 @@ var knownManifestKeys = map[string]bool{
 // reports every component, executable and referenced network host.
 func Validate(dir string) Report {
 	r := Report{Path: dir, Components: []Component{}, Counts: map[string]int{}, Executables: []string{},
-		Hosts: []HostRef{}, UndeclaredHosts: []string{}, Errors: []string{}, Warnings: []string{}, Notes: []string{}}
+		Hosts: []HostRef{}, UndeclaredHosts: []string{}, Errors: []string{}, Warnings: []string{}, Notes: []string{}, Remarks: []string{}}
 	for _, k := range Kinds {
 		r.Counts[k] = 0
 	}
@@ -130,7 +141,18 @@ func Validate(dir string) Report {
 	r.Name, r.Version, r.Description, r.Digest = p.Name, p.Version, p.Description, p.Digest
 	r.Components = append(r.Components, p.Components()...)
 	r.Counts = p.Counts()
-	r.Errors = append(r.Errors, p.Problems...)
+	raw, _ := os.ReadFile(p.ManifestPath)
+	keys, order := manifestKeys(raw)
+	// The listed paths, as Claude Code 2.1.353 reports them: a path
+	// that is missing is an error, and a listed file whose extension
+	// the loader never reads is a warning.
+	entryErrors, entryWarnings, missing := checkListedPaths(p.Dir, keys)
+	for _, prob := range p.Problems {
+		if !missing[prob] {
+			r.Errors = append(r.Errors, prob)
+		}
+	}
+	r.Errors = append(r.Errors, entryErrors...)
 	for _, d := range p.Manifest.Dependencies {
 		if err := d.Check(); err != nil {
 			r.Errors = append(r.Errors, err.Error())
@@ -140,48 +162,45 @@ func Validate(dir string) Report {
 		}
 	}
 
-	if p.Version == "" {
-		r.Warnings = append(r.Warnings, "manifest has no version")
+	r.Warnings = append(r.Warnings, entryWarnings...)
+	for _, k := range order {
+		switch {
+		case marketplaceOnlyKeys[k]:
+			r.Warnings = append(r.Warnings, fmt.Sprintf("%s: Field '%s' belongs in the marketplace entry (marketplace.json), not plugin.json. It's harmless here but unused — Claude Code ignores it at load time.", k, k))
+		case !knownManifestKeys[k]:
+			r.Warnings = append(r.Warnings, fmt.Sprintf("%s: Unknown field '%s'. Claude Code ignores it at load time.", k, k))
+		}
 	}
-	if p.Description == "" {
-		r.Warnings = append(r.Warnings, "manifest has no description")
+	// Claude Code's warnings for the experimental components.
+	for _, k := range []string{"monitors", "themes"} {
+		if _, top := keys[k]; top {
+			r.Warnings = append(r.Warnings, fmt.Sprintf("%s: '%s' is an experimental component; declare it under 'experimental.%s' instead of at the top level. Top-level still loads for now but will be removed in a future release.", k, k, k))
+		}
 	}
-	if base := filepath.Base(p.Dir); base != p.Name {
-		r.Warnings = append(r.Warnings, fmt.Sprintf("directory name %q differs from the plugin name %q; it must match to be loaded from a plugins directory", base, p.Name))
-	}
-	if raw, err := os.ReadFile(p.ManifestPath); err == nil {
-		var keys map[string]json.RawMessage
-		if json.Unmarshal(raw, &keys) == nil {
-			var unknown []string
-			for k := range keys {
-				if !knownManifestKeys[k] {
-					unknown = append(unknown, k)
-				}
-			}
-			sort.Strings(unknown)
-			for _, k := range unknown {
-				r.Warnings = append(r.Warnings, fmt.Sprintf("manifest key %q is not supported and is ignored", k))
-			}
-			// Claude Code's warnings for the experimental components.
-			for _, k := range []string{"monitors", "themes"} {
-				if _, top := keys[k]; top {
-					r.Warnings = append(r.Warnings, fmt.Sprintf("%s: '%s' is an experimental component; declare it under 'experimental.%s' instead of at the top level. Top-level still loads for now but will be removed in a future release.", k, k, k))
-				}
-			}
-			var exp map[string]json.RawMessage
-			if json.Unmarshal(keys["experimental"], &exp) == nil {
-				var names []string
-				for k := range exp {
-					if k != "themes" && k != "monitors" && k != "evals" {
-						names = append(names, k)
-					}
-				}
-				sort.Strings(names)
-				for _, k := range names {
-					r.Warnings = append(r.Warnings, fmt.Sprintf("experimental.%s: Unknown field '%s'. Claude Code ignores it at load time.", k, k))
-				}
+	var exp map[string]json.RawMessage
+	if json.Unmarshal(keys["experimental"], &exp) == nil {
+		var names []string
+		for k := range exp {
+			if k != "themes" && k != "monitors" && k != "evals" {
+				names = append(names, k)
 			}
 		}
+		sort.Strings(names)
+		for _, k := range names {
+			r.Warnings = append(r.Warnings, fmt.Sprintf("experimental.%s: Unknown field '%s'. Claude Code ignores it at load time.", k, k))
+		}
+	}
+	if p.Version == "" {
+		r.Warnings = append(r.Warnings, `version: No version specified. Consider adding a version following semver (e.g., "1.0.0")`)
+	}
+	if p.Description == "" {
+		r.Warnings = append(r.Warnings, "description: No description provided. Adding a description helps users understand what your plugin does")
+	}
+	if _, has := keys["author"]; !has {
+		r.Warnings = append(r.Warnings, "author: No author information provided. Consider adding author details for plugin attribution")
+	}
+	if base := filepath.Base(p.Dir); base != p.Name {
+		r.Remarks = append(r.Remarks, fmt.Sprintf("directory name %q differs from the plugin name %q; it must match to be loaded from a plugins directory", base, p.Name))
 	}
 
 	execs := map[string]bool{}
@@ -259,22 +278,101 @@ func Validate(dir string) Report {
 		}
 	}
 	if len(r.UndeclaredHosts) > 0 {
-		r.Warnings = append(r.Warnings, fmt.Sprintf("%d network host(s) are referenced but not declared in \"hosts\": %s",
+		r.Remarks = append(r.Remarks, fmt.Sprintf("%d network host(s) are referenced but not declared in \"hosts\": %s",
 			len(r.UndeclaredHosts), strings.Join(r.UndeclaredHosts, ", ")))
 	}
 	sort.Strings(r.Bin)
 	if len(r.Components) == 0 && !hasHooksModule(p) && len(r.Bin) == 0 {
-		r.Warnings = append(r.Warnings, "plugin provides no components")
+		r.Remarks = append(r.Remarks, "plugin provides no components")
 	}
 	if len(r.Bin) > 0 {
 		r.Notes = append(r.Notes, BinNote)
 	}
 	if len(r.Executables) > 0 && warnExecs {
-		r.Warnings = append(r.Warnings, "hooks, MCP servers and bundled executables run with your user's rights")
+		r.Remarks = append(r.Remarks, "hooks, MCP servers and bundled executables run with your user's rights")
 	}
 	if r.Module = ValidateModule(p); r.Module != nil {
 		r.Errors = append(r.Errors, r.Module.Errors...)
 	}
+	r.Directory = directoryChecks(p, keys)
 	r.Valid = len(r.Errors) == 0
 	return r
+}
+
+// marketplaceOnlyKeys are fields of a marketplace entry that Claude
+// Code names when plugin.json has them.
+var marketplaceOnlyKeys = map[string]bool{"category": true, "tags": true, "strict": true, "source": true}
+
+// manifestKeys returns the manifest's top-level members and their
+// names in the file's order.
+func manifestKeys(raw []byte) (map[string]json.RawMessage, []string) {
+	keys := map[string]json.RawMessage{}
+	if json.Unmarshal(raw, &keys) != nil {
+		return keys, nil
+	}
+	var order []string
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
+		return keys, nil
+	}
+	for dec.More() {
+		tok, err := dec.Token()
+		name, ok := tok.(string)
+		if err != nil || !ok {
+			break
+		}
+		order = append(order, name)
+		var skip json.RawMessage
+		if dec.Decode(&skip) != nil {
+			break
+		}
+	}
+	return keys, order
+}
+
+// listedFileExt are the manifest path lists whose listed files load
+// only with one extension, in lowercase (Claude Code 2.1.353).
+var listedFileExt = []struct{ field, ext string }{{"commands", ".md"}, {"outputStyles", ".md"}, {"workflows", ".js"}}
+
+// checkListedPaths reads the path lists of commands, outputStyles and
+// workflows. It returns Claude Code's errors for paths that are
+// missing, its warnings for listed files that never load, and the
+// loader's own wording of the missing paths (Plugin.Problems), which
+// the errors replace.
+func checkListedPaths(dir string, keys map[string]json.RawMessage) (errs, warnings []string, replaced map[string]bool) {
+	replaced = map[string]bool{}
+	for _, f := range listedFileExt {
+		raw, ok := keys[f.field]
+		if !ok {
+			continue
+		}
+		var one string
+		var many []string
+		single := json.Unmarshal(raw, &one) == nil
+		if single {
+			many = []string{one}
+		} else if json.Unmarshal(raw, &many) != nil {
+			continue
+		}
+		for i, rel := range many {
+			label := fmt.Sprintf("%s[%d]", f.field, i)
+			if single {
+				label = f.field
+			}
+			abs, err := confine(dir, rel)
+			if err != nil {
+				continue // the loader names it
+			}
+			st, err := os.Stat(abs)
+			if err != nil {
+				errs = append(errs, fmt.Sprintf("%s: Path not found: %s. The runtime loader will report this as a load failure.", label, rel))
+				replaced[fmt.Sprintf("%s: %s does not exist", f.field, rel)] = true
+				continue
+			}
+			if !st.IsDir() && !strings.HasSuffix(rel, f.ext) {
+				warnings = append(warnings, fmt.Sprintf("%s: Entry is ignored; a file listed in %s must end in lowercase %s: %s", label, f.field, f.ext, rel))
+			}
+		}
+	}
+	return errs, warnings, replaced
 }

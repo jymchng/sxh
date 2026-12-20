@@ -4,6 +4,8 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -66,10 +68,34 @@ func TestContextCountedAsClaudeCode(t *testing.T) {
 	if !rep.Counted || rep.Estimated {
 		t.Fatalf("not counted: %+v", rep)
 	}
-	var sections, foo, deferred int64
+	var sections, foo, deferred, listing int64
 	var all, fooCalls int
+	var listed, deferredNames []string
 	for _, k := range calls {
+		if k.text == "foo" && len(k.tools) == 1 && k.tools[0] != "Skill" {
+			deferredNames = append(deferredNames, k.tools[0])
+		}
 		switch {
+		case len(k.tools) == 0 && strings.Contains(k.text, "\ngeneral-purpose\n"):
+			// Claude Code 2.1.353: what the first message announces,
+			// the deferred tools' names (sorted) and each agent type's
+			// name and description, a line each.
+			if listing != 0 {
+				t.Fatalf("two listings counted: %+v", calls)
+			}
+			listing = int64(1000 + len(k.text))
+			lines := strings.Split(k.text, "\n")
+			var names []string
+			for _, l := range lines {
+				if l == "claude" || l == "Explore" {
+					break
+				}
+				names = append(names, l)
+			}
+			listed = names
+			if i := slices.Index(lines, "statusline-setup"); i < 0 || i+2 != len(lines) || strings.Contains(lines[i+1], "(Tools:") || lines[i+1] == "" {
+				t.Fatalf("agent types of the listing: %q", lines[len(names):])
+			}
 		case k.text == "foo" && len(k.tools) == 0:
 			fooCalls++ // the baseline and the empty conversation
 			foo = 1003
@@ -81,11 +107,15 @@ func TestContextCountedAsClaudeCode(t *testing.T) {
 			sections += int64(1000 + len(k.text))
 		}
 	}
-	if fooCalls != 2 || all == 0 || sections == 0 {
+	sort.Strings(deferredNames)
+	if !slices.Equal(listed, deferredNames) {
+		t.Fatalf("deferred names of the listing: %q, want %q", listed, deferredNames)
+	}
+	if fooCalls != 2 || all == 0 || sections == 0 || listing == 0 {
 		t.Fatalf("counts: %d foo, all %d, sections %d: %+v", fooCalls, all, sections, calls)
 	}
 	b := rep.Breakdown
-	if b["system"] != sections || b["memory"] != 0 || b["messages"] != foo || b["system_tools_deferred"] != deferred ||
+	if b["system"] != sections || b["memory"] != 0 || b["messages"] != foo+listing || b["system_tools_deferred"] != deferred ||
 		b["tools"] != max(int64(all)-b["skills"], 0) {
 		t.Fatalf("figures: %v (sections %d, deferred %d)", b, sections, deferred)
 	}

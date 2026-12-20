@@ -62,6 +62,12 @@ const (
 	FallbackServerError = "server_error"
 	FallbackNotFound    = "model_not_found"
 	FallbackDenied      = "permission_denied"
+	// FallbackLastResort: an error no retry mends (Claude Code
+	// 2.1.353's trigger "last_resort", "Switched to X because Y
+	// returned an error that could not be retried (400 …)"): a 400 the
+	// blind heals did not mend (Error.LastResort) and, for a family
+	// alias stepping down to its previous model, any 403.
+	FallbackLastResort = "last_resort"
 )
 
 // IsModelUnavailable reports whether a failure says the model itself
@@ -69,6 +75,22 @@ const (
 // over at once instead of after repeated failures.
 func IsModelUnavailable(err error) bool {
 	return FallbackReason(err) == FallbackNotFound || FallbackReason(err) == FallbackDenied
+}
+
+// StepDownReason is FallbackReason for a family alias stepping down to
+// its previous model (WithFallback.StepDown): any 403 switches too, as
+// a last resort (Claude Code 2.1.353, probes of 2026-12-20: "Switched
+// to Opus 5 because Opus 5.5 returned an error that could not be
+// retried (403 nope)"; with --fallback-model the same 403 is the turn's
+// error).
+func StepDownReason(err error) string {
+	if r := FallbackReason(err); r != "" {
+		return r
+	}
+	if pe, ok := AsError(err); ok && pe.StatusCode == http.StatusForbidden && !pe.Edge {
+		return FallbackLastResort
+	}
+	return ""
 }
 
 // FallbackReason classifies a failure for the fallback model: overloaded
@@ -83,6 +105,8 @@ func FallbackReason(err error) string {
 	msg := strings.ToLower(pe.Msg)
 	aboutModel := strings.Contains(msg, "model")
 	switch {
+	case pe.LastResort:
+		return FallbackLastResort
 	case pe.Kind == ErrOverloaded:
 		return FallbackOverloaded
 	case pe.Kind == ErrServer && pe.StatusCode >= 500:
@@ -131,6 +155,30 @@ type WithFallback struct {
 	// OnSwitch is called once, synchronously, when the fallback takes
 	// over; cause is the overload error that tipped it.
 	OnSwitch func(cause error)
+	// StepDown marks a family alias's step to its previous model: the
+	// switch follows StepDownReason (any 403 too).
+	StepDown bool
+}
+
+// unavailable reports a failure that switches at once.
+func (w *WithFallback) unavailable(err error) bool {
+	if w.StepDown {
+		switch StepDownReason(err) {
+		case FallbackNotFound, FallbackDenied, FallbackLastResort:
+			return true
+		}
+		return false
+	}
+	return IsModelUnavailable(err) || FallbackReason(err) == FallbackLastResort
+}
+
+// Reason is the reason of a switch caused by err (FallbackReason, or
+// StepDownReason for a step down).
+func (w *WithFallback) Reason(err error) string {
+	if w.StepDown {
+		return StepDownReason(err)
+	}
+	return FallbackReason(err)
 }
 
 func (w *WithFallback) after() int {
@@ -166,7 +214,7 @@ func (w *WithFallback) CreateResponse(ctx context.Context, req Request) (Stream,
 	}
 	st, err := w.Primary.CreateResponse(ctx, req)
 	if err != nil {
-		if ctx.Err() == nil && ((IsModelUnavailable(err) && w.State.trip()) || (countsForFallback(err) && w.State.fail(w.after()))) {
+		if ctx.Err() == nil && ((w.unavailable(err) && w.State.trip()) || (countsForFallback(err) && w.State.fail(w.after()))) {
 			w.tripped(err)
 			return w.callFallback(ctx, req)
 		}
@@ -222,7 +270,7 @@ func (s *fallbackStream) Next(ctx context.Context) (StreamEvent, error) {
 		}
 	case cause == ErrStreamClosed:
 		s.settled = true
-	case IsModelUnavailable(cause):
+	case s.w.unavailable(cause):
 		s.settled = true
 		if s.w.State.trip() {
 			s.w.tripped(cause)

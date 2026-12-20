@@ -63,6 +63,9 @@ var categoryLabels = map[string]string{"security": "Security", "review-md": "REV
 
 type forkFinding struct {
 	file, line, summary, failure, severity, category string
+	// branch is the finding's branch in a review of a stack (--stack,
+	// Claude Code 2.1.352): the list is shown by branch.
+	branch string
 	// lineZero: the line is the number 0 (falsy, as no line).
 	lineZero bool
 }
@@ -111,6 +114,9 @@ func parseFindings(s string) ([]forkFinding, bool) {
 				}
 			}
 		}
+		if b, ok := o["branch"]; ok {
+			_ = json.Unmarshal(b, &f.branch)
+		}
 		if c, ok := o["category"]; ok {
 			var v string
 			if json.Unmarshal(c, &v) == nil {
@@ -156,6 +162,50 @@ func formatFindings(s string, filtered bool) (string, bool) {
 		}
 		return "Code review found no issues.", true
 	}
+	// Claude Code 2.1.352 (D352-01, live 2.1.353): findings that name a
+	// branch are shown by branch, under "### Branch `name`", in the
+	// order the branches first appear; those without a branch come
+	// first, with no heading. Each group is a list of its own.
+	var names []string
+	groups := map[string][]forkFinding{}
+	for _, f := range list {
+		if _, seen := groups[f.branch]; !seen && f.branch != "" {
+			names = append(names, f.branch)
+		}
+		groups[f.branch] = append(groups[f.branch], f)
+	}
+	if len(names) == 0 {
+		return formatFindingList(list), true
+	}
+	var parts []string
+	if g := groups[""]; len(g) > 0 {
+		parts = append(parts, formatFindingList(g))
+	}
+	for _, n := range names {
+		parts = append(parts, "### Branch "+codeSpan(sanitize(n))+"\n\n"+formatFindingList(groups[n]))
+	}
+	return strings.Join(parts, "\n\n"), true
+}
+
+// codeSpan writes s as a Markdown code span: the backticks around it
+// outnumber any run of them inside.
+func codeSpan(s string) string {
+	run, longest := 0, 0
+	for _, r := range s {
+		if r == '`' {
+			run++
+			longest = max(longest, run)
+		} else {
+			run = 0
+		}
+	}
+	q := strings.Repeat("`", longest+1)
+	return q + s + q
+}
+
+// formatFindingList is one list: its count line and its numbered
+// findings, most severe first.
+func formatFindingList(list []forkFinding) string {
 	var ordered []forkFinding
 	for _, sev := range severityOrder {
 		for _, f := range list {
@@ -213,7 +263,7 @@ func formatFindings(s string, filtered bool) (string, bool) {
 	if len(counts) > 0 && len(ordered) > 1 {
 		m = " (" + strings.Join(counts, ", ") + ")"
 	}
-	return fmt.Sprintf("%d %s%s:\n\n%s", len(ordered), plural(len(ordered), "finding", "findings"), m, strings.Join(items, "\n\n")), true
+	return fmt.Sprintf("%d %s%s:\n\n%s", len(ordered), plural(len(ordered), "finding", "findings"), m, strings.Join(items, "\n\n"))
 }
 
 var countWords = map[string]string{

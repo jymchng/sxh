@@ -88,9 +88,10 @@ func TestUserStopKeepsTheReplySoFar(t *testing.T) {
 	}
 }
 
-// The user stops a turn while a tool runs: Claude Code 2.1.351 records
-// the call as refused ("…STOP what you are doing…") and "[Request
-// interrupted by user for tool use]" (live 2026-12-17).
+// The user stops a turn while a tool runs: Claude Code records the call
+// as refused ("…STOP what you are doing…"), from 2.1.352 with the
+// correction that it had started (D352-14), and "[Request interrupted by
+// user for tool use]" (live 2026-12-17 and 2026-12-20).
 func TestUserStopDuringToolIsARefusal(t *testing.T) {
 	env := newP0Env(t)
 	f := fake.New("fake-1", fake.ToolCallStep{CallID: "c1", Tool: "Bash", Args: json.RawMessage(`{"command":"sleep 30"}`)}, fake.TextStep{Chunks: []string{"late"}})
@@ -118,7 +119,7 @@ func TestUserStopDuringToolIsARefusal(t *testing.T) {
 	msgs := HistoryToMessages(items)
 	last := msgs[len(msgs)-1]
 	tr, ok := last.Blocks[0].(providers.ToolResultBlock)
-	if !ok || tr.Content != tools.UserRejected || !tr.IsError || last.Blocks[1].(providers.TextBlock).Text != tools.InterruptedForToolUse {
+	if !ok || tr.Content != tools.UserStoppedRunning || !tr.IsError || last.Blocks[1].(providers.TextBlock).Text != tools.InterruptedForToolUse {
 		t.Fatalf("last message %+v", last)
 	}
 }

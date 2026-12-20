@@ -36,6 +36,8 @@ type cli struct {
 	userDir  string
 	// last is the message of the last ok or fail line (for --json).
 	last string
+	// extra are more members of the --json line, after "message".
+	extra []jsonField
 }
 
 // opts are the parsed arguments of a command: flags with a value,
@@ -348,11 +350,22 @@ func (c *cli) setEnabled(args []string, on bool) int {
 		if err != nil {
 			return c.fail("Failed to disable plugins: %v", err)
 		}
-		if n == 0 {
-			fmt.Fprintln(c.out, "No enabled plugins to disable")
-			return 0
+		// Built-ins that are on by default stay on (Claude Code 2.1.353):
+		// the message counts them and --json names them.
+		left := builtinsLeftOn(c.mk.Enabled)
+		suffix := ""
+		if k := len(left); k == 1 {
+			suffix = " (1 default built-in plugin stays on)"
+		} else if k > 1 {
+			suffix = fmt.Sprintf(" (%d default built-in plugins stay on)", k)
 		}
-		return c.ok("Disabled %d plugin%s", n, plural(n))
+		if len(left) > 0 {
+			c.extra = []jsonField{{"builtinsLeftOn", left}}
+		}
+		if n == 0 {
+			return c.ok("No enabled plugins to disable%s", suffix)
+		}
+		return c.ok("Disabled %d plugin%s%s", n, plural(n), suffix)
 	}
 	name, _ := market.SplitID(o.pos[0])
 	t, err := c.mk.Toggle(o.pos[0], o.vals["scope"], on)
@@ -524,6 +537,19 @@ func (c *cli) list(args []string) int {
 		}
 	}
 	return 0
+}
+
+// builtinsLeftOn are the built-ins `plugin disable --all` leaves alone:
+// those that are on, in Claude Code's order (agents-md,
+// plugin-authoring, verbs of the ones sxh has).
+func builtinsLeftOn(enabled func(string) bool) []string {
+	var out []string
+	for _, id := range []string{plugins.BuiltinAgentsMD, plugins.BuiltinPluginAuthoring, plugins.BuiltinVerbs} {
+		if enabled(id) {
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 // cliBuiltins are the built-ins `plugin list` shows.
@@ -812,6 +838,7 @@ func (c *cli) jsonResult(command string, args []string, instead bool, run func([
 		}
 	}
 	fields = append(fields, jsonField{"message", c.last})
+	fields = append(fields, c.extra...)
 	fmt.Fprintln(c.out, encodeFields(fields))
 	return code
 }

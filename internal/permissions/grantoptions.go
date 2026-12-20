@@ -225,6 +225,11 @@ func GrantOptionsWith(q Query, rs RuleSet) []GrantOption {
 	// approved once.
 	once := criticalFloor(q) != "" || riskOf(q, floor) == RiskHigh || (floor != "" && !isFileEditTool(q.Tool))
 	shell := isShellTool(q.Effects)
+	if gitTopNote(q) != "" {
+		// Claude Code 2.1.352 (live): "Yes", the switch to auto mode and
+		// "No": no rule is offered for git below an untrusted top.
+		once = true
+	}
 	if folder, home := settingsFolderOf(q); folder != "" && floor != "" && criticalFloor(q) == "" {
 		once = true
 		// Claude Code: "Yes, and allow Claude to edit files in this

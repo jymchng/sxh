@@ -378,6 +378,10 @@ func Load(dir, scope string) (*Plugin, error) {
 						found = append(found, filepath.Join(root, e.Name()))
 					}
 				}
+			case kind == KindOutputStyle && !strings.HasSuffix(root, ext):
+				// Claude Code 2.1.353: a listed file loads only with
+				// the lowercase extension (`plugin validate` warns
+				// "Entry is ignored; …").
 			default:
 				found = []string{root}
 			}

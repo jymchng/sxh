@@ -104,6 +104,10 @@ type ccOut struct {
 	// the results written (result_index).
 	runBefore, lastAfter *client.SessionUsage
 	results              int
+	// earlier: the result texts of the json run's results so far
+	// (earlier_results); structured: the run's latest structured output.
+	earlier    []string
+	structured json.RawMessage
 	// The turn's timings (ttft_ms and the others): when it began, when
 	// the daemon started its first model call and when the first
 	// content arrived.
@@ -1785,10 +1789,15 @@ type ccResult struct {
 	APIErrorType string `json:"api_error_type,omitempty"`
 	// Claude Code 2.1.339's counters of the print run: one result, no
 	// queued turn, no safety stop (sxh has none), and when it was written.
-	SafetyStops     int    `json:"safety_stops"`
-	QueuedTurnCount int    `json:"queued_turn_count"`
-	ResultIndex     int    `json:"result_index"`
-	WrittenAt       string `json:"written_at,omitempty"`
+	SafetyStops     int `json:"safety_stops"`
+	QueuedTurnCount int `json:"queued_turn_count"`
+	ResultIndex     int `json:"result_index"`
+	// EarlierResults: the result texts of the run's earlier results, on
+	// the one result `--output-format json` prints when background work
+	// started another turn (Claude Code 2.1.353; absent without an
+	// earlier result and in stream-json).
+	EarlierResults []string `json:"earlier_results,omitempty"`
+	WrittenAt      string   `json:"written_at,omitempty"`
 	// Origin: what started a notification turn (Claude Code's
 	// task-notification origin).
 	Origin map[string]any `json:"origin,omitempty"`
@@ -1895,6 +1904,24 @@ func (r headlessRun) finishCC(res ccResult) {
 		res.WrittenAt, res.ModelUsageSinceLast = "", nil
 		if r.verbose {
 			r.cc.collected = append(r.cc.collected, res)
+		} else {
+			// The one result printed stands for the whole run (Claude
+			// Code 2.1.353, D353-02 and D353-25; probes of 2026-12-20):
+			// earlier_results holds the result texts of the results
+			// before it, and structured_output the run's latest one when
+			// this turn gave none. With --verbose every result is
+			// printed as it is, as in stream-json.
+			if prev := r.cc.deferred; prev != nil {
+				text := ""
+				if prev.Result != nil {
+					text = *prev.Result
+				}
+				r.cc.earlier = append(r.cc.earlier, text)
+			}
+			res.EarlierResults = append([]string(nil), r.cc.earlier...)
+			if res.StructuredOutput == nil && !res.IsError {
+				res.StructuredOutput = r.cc.structured
+			}
 		}
 		r.cc.deferred = &res
 	case r.format == formatJSON && r.verbose && r.cc != nil:

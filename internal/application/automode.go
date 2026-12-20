@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/sxh-io/sxh/internal/ccprompt"
+	"github.com/sxh-io/sxh/internal/codereview"
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/domain/event"
@@ -57,7 +58,9 @@ func (m *AutoModeModule) Init(s *Services) error {
 	m.s = s
 	s.perms.SetClassifier(m.classify)
 	s.perms.SetAutoSettings(m.settings)
+	s.perms.SetWarningNote(m.warningNote)
 	s.OnEvent(event.PermissionBlocked, m.onBlocked)
+	s.OnEvent(event.SessionConfigChanged, m.onModeChanged)
 	s.RegisterConfigValidator(ConfigPermissionMode, m.validateMode)
 	s.AddHooks(&agent.Hooks{
 		Notices:          []agent.Notice{{Kind: NoticeAutoMode, Order: autoModeNoticeOrder, Build: m.notice}},
@@ -69,6 +72,46 @@ func (m *AutoModeModule) Init(s *Services) error {
 	})
 	return nil
 }
+
+// onModeChanged has the calls of a session that wait at a prompt
+// checked again when its permission mode changes (Claude Code 2.1.353,
+// D353-33; permissions.ModeChanged).
+func (m *AutoModeModule) onModeChanged(ctx context.Context, env events.Envelope) {
+	if !changesPermissionMode(env.Payload) {
+		return
+	}
+	// Only the rules are read here; a call the classifier now answers
+	// is sent to it by the call's own goroutine.
+	m.s.perms.ModeChanged(ctx, env.SessionID)
+}
+
+// changesPermissionMode reports a session.config_changed payload that
+// changes permission_mode.
+func changesPermissionMode(payload json.RawMessage) bool {
+	var p struct {
+		Changed map[string]json.RawMessage `json:"changed"`
+	}
+	if json.Unmarshal(payload, &p) != nil {
+		return false
+	}
+	_, ok := p.Changed[ConfigPermissionMode]
+	return ok
+}
+
+// warningNote reports whether a session's model is told the warning of
+// a prompt the user refused (Claude Code 2.1.352, D352-48: Opus 5.5
+// and later, and Fable).
+func (m *AutoModeModule) warningNote(ctx context.Context, sessionID string) bool {
+	sess, err := m.s.SessionGet(ctx, sessionID)
+	if err != nil {
+		return false
+	}
+	ms, err := m.s.modelSettings(sess)
+	return err == nil && warningNoteModel(ms.Model)
+}
+
+// warningNoteModel: the models that get the note.
+func warningNoteModel(model string) bool { return codereview.FiltersModel(model) }
 
 // onBlocked tells the ancestors of a child session that the classifier
 // blocked one of its calls (subagent.blocked): a client attached to the
@@ -614,6 +657,9 @@ func (m *AutoModeModule) classify(ctx context.Context, req permissions.ClassifyR
 	if err != nil {
 		return permissions.ClassifyResult{}, fmt.Errorf("auto mode: transcript: %w", err)
 	}
+	// A subagent's action is judged with what the user asked for in
+	// front of it (Claude Code 2.1.352, D352-52).
+	history = append(m.ancestorUserMessages(cctx, sess), history...)
 	extra := automode.Extra{ToolsBeforeSummary: toolsBefore, ClaudeMd: classifierClaudeMd(sess.ID)}
 	for _, fx := range req.Query.Effects {
 		if fx == permissions.EffectClassShell {
@@ -977,6 +1023,50 @@ func (m *AutoModeModule) transcript(ctx context.Context, sess *session.Session, 
 	return out, toolsBefore, nil
 }
 
+// parentUserMessages bounds the user's messages of the launching
+// conversations that a subagent's classifier request carries.
+const parentUserMessages = 20
+
+// ancestorUserMessages returns, for a subagent's session, the user's
+// recent messages in the conversations that launched it, oldest first
+// (Claude Code 2.1.352, D352-52: "the safety check of a subagent's
+// actions now reads your recent messages"); nil for a main session.
+func (m *AutoModeModule) ancestorUserMessages(ctx context.Context, sess *session.Session) []automode.Entry {
+	var chains [][]automode.Entry
+	seen := map[string]bool{sess.ID: true}
+	for cur := sess; cur.ParentSessionID != "" && cur.Kind == session.KindSubagent && !seen[cur.ParentSessionID]; {
+		parent, err := m.s.SessionGet(ctx, cur.ParentSessionID)
+		if err != nil {
+			break
+		}
+		seen[parent.ID] = true
+		if entries, _, err := m.transcript(ctx, parent, ""); err == nil {
+			chains = append(chains, entries)
+		}
+		cur = parent
+	}
+	return userMessagesOf(chains, parentUserMessages)
+}
+
+// userMessagesOf keeps the user's own lines of the launching
+// conversations (nearest first in chains), the last limit of them,
+// oldest first: no tool call, no delegated task and no input nobody
+// typed.
+func userMessagesOf(chains [][]automode.Entry, limit int) []automode.Entry {
+	var out []automode.Entry
+	for i := len(chains) - 1; i >= 0; i-- {
+		for _, e := range chains[i] {
+			if e.Role == automode.RoleUser && strings.TrimSpace(e.Text) != "" {
+				out = append(out, e)
+			}
+		}
+	}
+	if len(out) > limit {
+		out = out[len(out)-limit:]
+	}
+	return out
+}
+
 // resultText is the text of a stored tool result: a JSON string, or
 // the "text" or "output" member of an object.
 func resultText(raw json.RawMessage) string {
@@ -999,7 +1089,9 @@ func resultText(raw json.RawMessage) string {
 func userAnswer(tool, text string, isError bool) string {
 	switch {
 	case strings.HasPrefix(text, permissions.UserRejectedSaid):
-		return "(declining the call) " + strings.TrimPrefix(text, permissions.UserRejectedSaid)
+		// Without the note about the prompt's warning (D352-48): it is
+		// not the user's word.
+		return "(declining the call) " + strings.TrimSpace(permissions.WithoutWarningNote(strings.TrimPrefix(text, permissions.UserRejectedSaid)))
 	case tool == toolnames.AskUserQuestion && !isError && text != "":
 		return text
 	case tool == toolnames.ExitPlanMode && !isError && strings.HasPrefix(text, "User has approved"):

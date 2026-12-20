@@ -605,6 +605,10 @@ func ruleProblem(text, effect string) string {
 	case "deny":
 		eff = permissions.Deny
 	}
+	if why := permissions.MCPParamRuleProblem(text, eff); why != "" {
+		// Claude Code 2.1.352: parentheses on an MCP rule.
+		return why
+	}
 	if _, err := permissions.ParseRule(text, eff, permissions.RuleContext{WorkspaceRoot: "/", Home: "/"}); err != nil {
 		msg := strings.TrimPrefix(err.Error(), permissions.ErrBadRule.Error()+": ")
 		msg = strings.TrimPrefix(msg, fmt.Sprintf("%q: ", text))

@@ -790,6 +790,11 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 			return a.CreateResponse(context.WithValue(ctx, finalHealKey{}, true), finalHealRequest(req, undoDefer != nil))
 		default:
 			var err error = providers.ClassifyResponse(a.name, resp, b)
+			if pe, ok := providers.AsError(err); ok && final && unrecognized400(resp.StatusCode, b) {
+				// The blind heals did not mend it: a fallback model, if
+				// any, takes over (Claude Code's "last_resort").
+				pe.LastResort = true
+			}
 			if probe.at == probeRepeating || resendRefused {
 				// Claude Code shows the first refusal, not the repeat's
 				// or the resend's.
@@ -1379,9 +1384,15 @@ func (t *thinkingBlock) raw() json.RawMessage {
 }
 
 type streamState struct {
-	text     strings.Builder
-	inputs   map[int]*strings.Builder
-	toolMeta map[int]struct {
+	text   strings.Builder
+	inputs map[int]*strings.Builder
+	// textBreak: a thinking block followed the answer's text so far, so
+	// the next text starts a new paragraph.
+	textBreak bool
+	// startInputs: the inputs content_block_start carried whole
+	// (wholeInput), used for a call no input_json_delta followed.
+	startInputs map[int]json.RawMessage
+	toolMeta    map[int]struct {
 		id   string
 		name string
 	}
@@ -1476,6 +1487,10 @@ type sseData struct {
 		ID   string `json:"id"`
 		Name string `json:"name"`
 		Data string `json:"data"` // redacted_thinking
+		// Input of a tool_use block: {} from Anthropic, whose input
+		// follows in input_json_delta pieces; a gateway may send the
+		// whole input here and no piece.
+		Input json.RawMessage `json:"input"`
 	} `json:"content_block"`
 	// content_block_delta (text_delta, input_json_delta, thinking_delta,
 	// signature_delta) and message_delta (stop_reason)
@@ -1592,6 +1607,18 @@ func (s *responseStream) Next(ctx context.Context) (providers.StreamEvent, error
 					name string
 				}{d.ContentBlock.ID, d.ContentBlock.Name}
 				s.st.inputs[idx] = &strings.Builder{}
+				// A gateway that sends the call's whole input at once
+				// puts it here (Claude Code 2.1.352: "Tool calls failed
+				// with a missing parameter behind gateways that send a
+				// call's whole input at once instead of in pieces"); it
+				// is the input unless pieces follow.
+				delete(s.st.startInputs, idx)
+				if in := wholeInput(d.ContentBlock.Input); in != nil {
+					if s.st.startInputs == nil {
+						s.st.startInputs = map[int]json.RawMessage{}
+					}
+					s.st.startInputs[idx] = in
+				}
 				s.pending = append(s.pending, providers.StreamEvent{
 					Kind: providers.EventToolUseStart, CallID: d.ContentBlock.ID, ToolName: d.ContentBlock.Name,
 				})
@@ -1599,13 +1626,27 @@ func (s *responseStream) Next(ctx context.Context) (providers.StreamEvent, error
 			if d.ContentBlock != nil && d.Index != nil &&
 				(d.ContentBlock.Type == "thinking" || d.ContentBlock.Type == "redacted_thinking") {
 				s.st.thinking[*d.Index] = &thinkingBlock{typ: d.ContentBlock.Type, data: d.ContentBlock.Data}
+				// Text after this block is a new paragraph of the
+				// answer (below).
+				s.st.textBreak = s.st.text.Len() > 0
 			}
 		case "content_block_delta":
 			switch d.Delta.Type {
 			case "text_delta":
 				if d.Delta.Text != "" {
-					s.st.text.WriteString(d.Delta.Text)
-					s.pending = append(s.pending, providers.StreamEvent{Kind: providers.EventDelta, Delta: d.Delta.Text})
+					text := d.Delta.Text
+					if s.st.textBreak {
+						// Two text blocks with thinking between them
+						// are two paragraphs: Claude Code 2.1.353's -p
+						// result of text, thinking, text is
+						// "Before.\n\nAfter." (two text blocks in a
+						// row are joined as they are; probe of
+						// 2026-12-20).
+						s.st.textBreak = false
+						text = "\n\n" + text
+					}
+					s.st.text.WriteString(text)
+					s.pending = append(s.pending, providers.StreamEvent{Kind: providers.EventDelta, Delta: text})
 				}
 			case "input_json_delta":
 				if d.Index != nil {
@@ -1641,6 +1682,29 @@ func (s *responseStream) Next(ctx context.Context) (providers.StreamEvent, error
 	}
 }
 
+// wholeInput is the input a tool_use block's content_block_start
+// carried when it is a JSON object with at least one key, or a JSON
+// string holding one (some gateways encode it); nil otherwise
+// (Anthropic's {}, null, nothing).
+func wholeInput(in json.RawMessage) json.RawMessage {
+	t := bytes.TrimSpace(in)
+	if len(t) > 0 && t[0] == '"' {
+		var str string
+		if json.Unmarshal(t, &str) != nil {
+			return nil
+		}
+		t = bytes.TrimSpace([]byte(str))
+	}
+	if len(t) < 2 || t[0] != '{' {
+		return nil
+	}
+	var obj map[string]json.RawMessage
+	if json.Unmarshal(t, &obj) != nil || len(obj) == 0 {
+		return nil
+	}
+	return json.RawMessage(append([]byte(nil), t...))
+}
+
 func (s *responseStream) finish() {
 	if s.st.done {
 		return
@@ -1661,6 +1725,9 @@ func (s *responseStream) finish() {
 			continue
 		}
 		raw := json.RawMessage("{}")
+		if in := s.st.startInputs[i]; in != nil {
+			raw = in
+		}
 		if b := s.st.inputs[i]; b != nil && b.Len() > 0 {
 			raw = json.RawMessage(b.String())
 			if !json.Valid(raw) {

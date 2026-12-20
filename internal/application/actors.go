@@ -360,6 +360,15 @@ func (a *sessionActor) startTurnWith(ctx context.Context, tr *turn.Turn, insert 
 			foldEvs = append(foldEvs, foldDelivered(tr.SessionID, tr.ID, &q, it, 0, delivered)...)
 		}
 	}
+	// A turn that starts after the user's stop of the one before it says
+	// so to the model, after its last prompt (stop_reminder.go, D353-21).
+	if agentTurn && !shellReply && cmdItem == nil {
+		last := item
+		if n := len(foldItems); n > 0 {
+			last = foldItems[n-1]
+		}
+		withStopReminder(last, a.svc.stopReminderFor(ctx, sess, tr))
+	}
 	startEvt := event.SessionUpdated
 	if prev == session.Paused {
 		startEvt = event.SessionResumed

@@ -54,6 +54,13 @@ type structuredModule struct {
 	// outputs keep each turn's validated output for takeStructured (a
 	// workflow agent's result), for a while after the turn.
 	outputs map[string]structuredOutput
+	// given: the sessions whose earlier turn gave a structured output.
+	// A later turn that the user did not start (a background job's
+	// report, another session's message) is not held until it calls
+	// the tool again: Claude Code 2.1.353 ends it with its text, and
+	// `-p --output-format json` keeps the earlier structured_output
+	// (probe of 2026-12-20, bgbash with --json-schema).
+	given map[string]bool
 }
 
 type structuredOutput struct {
@@ -123,7 +130,7 @@ func (m *structuredModule) provider(_ *workspace.Workspace, info builtin.Session
 	if json.Unmarshal([]byte(raw), &schema) != nil {
 		return nil, nil
 	}
-	return []tools.Tool{&structuredTool{m: m, schema: schema, raw: json.RawMessage(raw), turnID: info.TurnID}}, nil
+	return []tools.Tool{&structuredTool{m: m, schema: schema, raw: json.RawMessage(raw), turnID: info.TurnID, sessionID: info.SessionID}}, nil
 }
 
 func (m *structuredModule) turn(id string) *structuredTurn {
@@ -146,6 +153,16 @@ func (m *structuredModule) beforeFinish(ctx context.Context, info agent.TurnInfo
 	}
 	t := m.turn(info.TurnID)
 	m.mu.Lock()
+	given := m.given[info.SessionID]
+	m.mu.Unlock()
+	if given && !t.done {
+		if tr, err := m.s.repos.Turns.GetTx(ctx, m.s.db.SQL(), info.TurnID); err == nil && tr != nil {
+			if src := tr.Metadata["source"]; src != "" && src != SourceUser {
+				return ""
+			}
+		}
+	}
+	m.mu.Lock()
 	defer m.mu.Unlock()
 	if t.done || t.reminders >= maxStructuredRetries {
 		return ""
@@ -159,6 +176,8 @@ type structuredTool struct {
 	schema map[string]any
 	raw    json.RawMessage
 	turnID string
+	// sessionID is the session of the call (structuredModule.given).
+	sessionID string
 }
 
 func (t *structuredTool) Definition() tools.Definition {
@@ -184,6 +203,12 @@ func (t *structuredTool) Execute(_ context.Context, input json.RawMessage) (tool
 		}
 	}
 	t.m.outputs[t.turnID] = structuredOutput{v: v, at: time.Now()}
+	if t.sessionID != "" {
+		if t.m.given == nil {
+			t.m.given = map[string]bool{}
+		}
+		t.m.given[t.sessionID] = true
+	}
 	if tr := t.m.turns[t.turnID]; tr != nil {
 		tr.done = true
 	} else {
