@@ -229,6 +229,7 @@ type openTool struct {
 
 // CreateResponse implements providers.Provider.
 func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (providers.Stream, error) {
+	ctx = providers.RequestContext(ctx, req) // the session id headers (sessionid.go)
 	model := req.Model
 	if model == "" {
 		model = a.model

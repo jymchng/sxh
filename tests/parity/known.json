@@ -339,11 +339,19 @@
   "location": "internal/application/agents* (subagent tools), internal/tools/builtin (Cron, Monitor, SendMessage texts), goal tools"
  },
  {
+  "id": "b-sxh-session-id",
+  "field": "^header\\.(x-sxh-session-id|x-session-id)$",
+  "class": "b",
+  "title": "sxh also sends its session id as X-SXH-Session-Id and X-Session-Id (owner instructions, OWN-078)",
+  "note": "sxh sends the conversation's session id as X-SXH-Session-Id and X-Session-Id (OpenCode's header) on every model request, beside X-Claude-Code-Session-Id (which it sends as Claude Code does, except to api.anthropic.com). Claude Code sends neither.",
+  "location": "internal/providers/sessionid.go"
+ },
+ {
   "id": "b-identity-headers",
   "field": "^header\\.(x-app|x-claude-code-session-id|x-claude-code-agent-id|x-claude-code-prompt-id|x-claude-code-request-class|x-claude-1p-request-class|x-claude-code-sandy-plover)$",
   "class": "b",
   "title": "Claude Code's identification headers are not sent (owner decision, 2026-12-10)",
-  "note": "Claude Code sends x-app: cli and x-claude-code-session-id on every request, and on api.anthropic.com x-claude-code-prompt-id, x-claude-code-request-class: main, x-claude-1p-request-class: main, x-claude-code-sandy-plover: []; subagents add x-claude-code-agent-id. sxh sends none: owner decision 2026-12-10 (docs/differences-from-cc.md, \"Requests to api.anthropic.com: no Claude Code identity\"), with b-claude-code-beta-api and b-billing.",
+  "note": "Claude Code sends x-app: cli on every request, and on api.anthropic.com x-claude-code-prompt-id, x-claude-code-request-class: main, x-claude-1p-request-class: main, x-claude-code-sandy-plover: []; subagents add x-claude-code-agent-id. sxh sends none: owner decision 2026-12-10. Since OWN-078 (2026-12-19) sxh sends x-claude-code-session-id as Claude Code does to every other host, so on api.anthropic.com (the api runs) it is the only place it still differs (docs/differences-from-cc.md, \"Requests to api.anthropic.com: no Claude Code identity\"), with b-claude-code-beta-api and b-billing.",
   "location": "internal/providers/anthropic"
  },
  {

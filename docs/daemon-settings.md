@@ -441,6 +441,25 @@ authorizationUrl and tokenUrl`, `inferenceIdpOidc needs
 ANTHROPIC_BASE_URL beside it, in env, set to the https address of your
 gateway`.
 
+### Session id headers
+
+Every model request carries the id of the conversation it belongs to
+(the sxh session id; a subagent's or teammate's requests carry the main
+conversation's), the same on every turn, after `--resume` and
+`--continue`, and new for a new or forked session:
+
+| Header | Sent to |
+|---|---|
+| `X-Claude-Code-Session-Id` | every endpoint except api.anthropic.com, as Claude Code sends it |
+| `X-SXH-Session-Id` | every endpoint |
+| `X-Session-Id` | every endpoint (the header OpenCode sends) |
+
+LLM gateways key on these. Command Code's Provider API, for one, refuses
+a request without a session id (`session_id_required`) and accepts
+`X-Claude-Code-Session-Id` or `X-Session-Id` in place of its own
+`CommandCode-Session-Id`, so a Command Code provider needs no extra
+setting. A custom header of the same name (below) replaces sxh's value.
+
 ### Custom request headers
 
 Some endpoints want extra headers, or the key in a header other than
@@ -824,6 +843,7 @@ the source uses a Claude Code name that has no entry.
 | `SXH_WEBFETCH_CACHE_TTL_MS` | `CLAUDE_CODE_WEBFETCH_CACHE_TTL_MS` | reads | how long WebFetch reuses a fetched page, milliseconds (default 900000) |
 | `SXH_WEBFETCH_DEADLINE_MS` | `CLAUDE_CODE_WEBFETCH_DEADLINE_MS` | reads | deadline of one WebFetch download, redirects included, milliseconds (default 300000) |
 | `SXH_MAX_WEB_SEARCHES_PER_SESSION` | `CLAUDE_CODE_MAX_WEB_SEARCHES_PER_SESSION` | reads | WebSearch calls a session may make (default 200) |
+| `SXH_WEB_SEARCH_REFILLS_PER_HOUR` | `CLAUDE_CODE_WEB_SEARCH_REFILLS_PER_HOUR` | reads | WebSearch calls that come back each hour (default 100 in an interactive session, 0 otherwise; 0 turns refilling off) |
 | `SXH_ANTHROPIC_DEFAULT_HAIKU_MODEL` | `ANTHROPIC_DEFAULT_HAIKU_MODEL` | reads | the model of Claude Code's haiku alias on an anthropic provider (haiku, haiku[1m]; default claude-haiku-5-5); Claude Code's small, fast model there too (session titles, plan names, WebFetch reading, used when ANTHROPIC_SMALL_FAST_MODEL is unset; default claude-haiku-5-5 on api.anthropic.com and behind ANTHROPIC_BASE_URL alike); the haiku model DISABLE_PROMPT_CACHING_HAIKU names |
 | `SXH_ANTHROPIC_SMALL_FAST_MODEL` | `ANTHROPIC_SMALL_FAST_MODEL` | reads | small, fast model of the helper requests on an anthropic provider (session titles, plan names, WebFetch reading); wins over ANTHROPIC_DEFAULT_HAIKU_MODEL |
 | `SXH_PROMPT_CACHE_TTL` | `CLAUDE_CODE_PROMPT_CACHE_TTL` | reads | prompt cache lifetime (5m or 1h) of the main conversation's requests on an anthropic provider; wins over the promptCacheTtl setting |
@@ -1069,7 +1089,9 @@ The `WebFetch` and `WebSearch` tools, as in Claude Code
       "fetch":  { "provider": "", "model": "", "cacheTtl": "15m", "disabled": false,
                   "skipPreflight": false },
       "search": { "backend": "auto", "provider": "", "model": "",
-                  "url": "", "apiKeyEnv": "", "maxPerSession": 200 }
+                  "url": "", "apiKeyEnv": "", "count": 10, "maxPerSession": 200,
+                  "refillsPerHour": null, "timeout": "30s",
+                  "http": null, "command": "", "mcp": null }
     }
   }
 }
@@ -1085,9 +1107,15 @@ The `WebFetch` and `WebSearch` tools, as in Claude Code
 | `daemon.web.fetch.preflightUrl` | — | `https://api.anthropic.com/api/web/domain_info?domain=` |
 | `daemon.web.search.backend` | — | `auto` |
 | `daemon.web.search.provider`, `daemon.web.search.model` | — | the session's provider and model |
-| `daemon.web.search.url` | `SXH_SEARXNG_URL` (searxng) | the API's public endpoint |
-| `daemon.web.search.apiKeyEnv` | `BRAVE_API_KEY`, `TAVILY_API_KEY`, `SXH_SEARXNG_API_KEY` | per backend |
+| `daemon.web.search.url` | `SXH_SEARXNG_URL` (searxng) | the API's public endpoint; `{url}` in an `http` template |
+| `daemon.web.search.apiKeyEnv` | `BRAVE_API_KEY`, `TAVILY_API_KEY`, `SXH_SEARXNG_API_KEY` | per backend; `{api_key}` in an `http` template |
+| `daemon.web.search.count` | — | `10` (results asked for and kept, 1 to 100; Brave asks for at most 20) |
 | `daemon.web.search.maxPerSession` | `SXH_MAX_WEB_SEARCHES_PER_SESSION` | `200` |
+| `daemon.web.search.refillsPerHour` | `SXH_WEB_SEARCH_REFILLS_PER_HOUR` | `100` in an interactive session, `0` in another (`-p`, SDK); a subagent follows its main session |
+| `daemon.web.search.timeout` | — | `30s` (one search of the `http`, `command` and `mcp` backends) |
+| `daemon.web.search.http` | — | the `http` backend, or fields that override a preset (below) |
+| `daemon.web.search.command` | — | the `command` backend's program (below) |
+| `daemon.web.search.mcp` | — | the `mcp` backend's server and tool (below) |
 
 **Reading a page.** `WebFetch` gives the page to a small, fast model
 with the call's prompt. The model is `daemon.web.fetch.provider`/`model` when
@@ -1116,8 +1144,120 @@ cannot be reached (restricted networks, offline use), set
 |---|---|
 | `auto` | the session's provider when it is `anthropic` (the server-side `web_search_20250305` tool, as Claude Code); else the first search API whose key or URL is set (`BRAVE_API_KEY`, `TAVILY_API_KEY`, `SXH_SEARXNG_URL`); else **no `WebSearch` tool** (Claude Code leaves WebSearch out where it cannot search) |
 | `provider` | the provider's own search: `anthropic` (server tool) or `openai` (chat completions `web_search_options`, for OpenAI search models and gateways that map it, e.g. LiteLLM) |
-| `brave`, `tavily`, `searxng` | that search API |
+| `brave`, `tavily`, `searxng` | that search API: presets of `http`, so `http` fields override theirs |
+| `http` | any JSON search API, described in `http` |
+| `command` | a helper program, JSON in and JSON out |
+| `mcp` | a tool of an MCP server the session sees |
 | `off` | no `WebSearch` tool |
+
+Every backend but Anthropic's server search is an sxh addition: a
+deliberate difference from Claude Code, whose WebSearch has no setting
+for a search engine of your own (owner decision 2026-12-19,
+[differences-from-cc.md](differences-from-cc.md)). Whichever backend
+searches, the tool keeps Claude Code's name, input, result text
+(`Links:` carries titles and URLs), permission rules and budget. Its
+description leaves out Anthropic's `US-only.` when another backend
+searches.
+
+**The budget.** A session may have `maxPerSession` searches in use.
+As in Claude Code 2.1.290+, an interactive session gets about
+`refillsPerHour` (100) of them back each hour, one every
+`3600 / refillsPerHour` seconds, so searching becomes possible again
+later in the session. A search refused by the budget tells the model
+so, with the refill rate when there is one.
+
+**`http`: any JSON search API.** Describe the request and where the hits
+are:
+
+```json
+{ "daemon": { "web": { "search": {
+  "backend": "http",
+  "url": "https://search.example",
+  "http": {
+    "method": "GET",
+    "url": "{url}/api/search?q={query}&limit={count}",
+    "headers": { "Authorization": "Bearer ${EXAMPLE_SEARCH_KEY}" },
+    "results": "data.items",
+    "fields": { "title": "name", "url": "link", "snippet": "summary" },
+    "siteFilter": "site:{domain}"
+  }
+} } } }
+```
+
+| Field | Meaning |
+|---|---|
+| `method` | `GET` (default) or `POST` |
+| `url` | the request URL template: `{query}` (URL-encoded), `{count}`, `{url}` (`search.url` without a trailing `/`), `{api_key}` (the value of `apiKeyEnv`), `${NAME}` (a variable, URL-encoded) |
+| `headers` | sent with every request; values take `${NAME}` and `{api_key}`. A header whose `{api_key}` is empty is left out. Name variables here, never write a key: settings files are plain text |
+| `body` | for `POST`: a JSON object whose string leaves are templates (`"{query}"`; `"{count}"` becomes a number; `"{allowed_domains}"` and `"{blocked_domains}"` become arrays, the key left out when empty), or a JSON string sent as text. `Content-Type: application/json` is added for an object |
+| `results` | the dotted path of the array of hits: `results`, `web.results`, `data.items[0].hits` (required for `http`) |
+| `fields` | the paths of a hit's `title` (default `title`), `url` (default `url`) and `snippet`; a hit without a URL is skipped |
+| `siteFilter` | adds `allowed_domains` to the query, each as this template, joined with ` OR ` |
+
+`allowed_domains` and `blocked_domains` are applied to the hits in every
+case, with Claude Code's `N results left out …` note. A `${NAME}` that
+is not set, an HTTP status outside 2xx, an answer that is not JSON and a
+results path that is missing each give the model an error naming the
+backend (`http search API returned HTTP 401: …`, `results path
+"data.items" not found in the answer`); `"results": null` or `[]` is no
+results. The variables named by `${NAME}` and `apiKeyEnv` are search
+keys: `SXH_SUBPROCESS_ENV_SCRUB` strips them from shell commands, hooks
+and MCP servers as it strips provider keys, and `sxh daemon restart`
+carries them.
+
+The presets are `http` descriptions:
+
+| Preset | Request | Hits |
+|---|---|---|
+| `brave` | `GET {url}?q={query}&count={count}`, `X-Subscription-Token: {api_key}` (required), `{url}` default `https://api.search.brave.com/res/v1/web/search` | `web.results`, snippet `description` |
+| `tavily` | `POST {url}` with `{"query","max_results","include_domains","exclude_domains"}`, `Authorization: Bearer {api_key}` (required), default `https://api.tavily.com/search` | `results`, snippet `content` |
+| `searxng` | `GET {url}/search?q={query}&format=json`, `Authorization: Bearer {api_key}` when `SXH_SEARXNG_API_KEY` (or `apiKeyEnv`) is set; `{url}` required | `results`, snippet `content` |
+
+A SearXNG instance serves JSON only when `json` is listed under
+`search.formats` in its `settings.yml` (the default is `html` only:
+`format=json` then answers 403). A preset field is overridden by the
+same field of `http`, for example `"http": {"results": "payload.hits"}`.
+
+**`command`: a helper program.** For an engine with no JSON API
+(scraping, a sign-in flow, a local index):
+
+```json
+{ "daemon": { "web": { "search": {
+  "backend": "command",
+  "command": "~/bin/my-search --json",
+  "timeout": "30s"
+} } } }
+```
+
+The command runs with `/bin/sh -c`, in the daemon's environment
+(without the credentials `SXH_SUBPROCESS_ENV_SCRUB` strips). It reads
+`{"query": "…", "allowed_domains": […], "blocked_domains": […], "count":
+10}` on stdin and prints `{"results": [{"title": "…", "url": "…",
+"snippet": "…"}]}`, or `{"error": "…"}` for a search that failed. A
+non-zero exit (with its stderr), output that is not that JSON, output
+over 8 MB and a timeout are errors. `web.search` is a `daemon` key, set
+only in the user, managed or flag settings, never by a project's files,
+so a checked-in file cannot name the program (as `apiKeyHelper`).
+
+**`mcp`: an MCP server's search tool.** Claude Code's way to a search
+engine of your own is an MCP tool; this backend puts one behind
+`WebSearch`, with its budget, permission rules and result text:
+
+```json
+{ "daemon": { "web": { "search": {
+  "backend": "mcp",
+  "mcp": { "server": "searxng", "tool": "search",
+           "arguments": { "query": "{query}", "limit": "{count}" } }
+} } } }
+```
+
+The server is one the session sees (any MCP scope). `arguments` is
+templated as an `http` body (default `{"query": "{query}"}`). The hits
+are read from the tool's structured content, or its text when that is
+JSON, at `results` (default `results`) with `fields` (defaults `title`,
+`url`, `content`); otherwise the links in its text are taken (Markdown
+links, then bare URLs with the rest of their line as the title). A tool
+that reports an error gives the model that error.
 
 An OpenAI-compatible endpoint that ignores `web_search_options` answers
 from the model's memory, so `auto` does not pick it: set `provider`

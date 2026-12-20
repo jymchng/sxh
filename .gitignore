@@ -9,3 +9,8 @@ tests/tui/artifacts/
 /sxh
 /sxh-daemon
 /sxh-daemon
+
+# Owner workspace files: kept in the development workspace, never committed (owner, 2026-12-19)
+/ANSWERS.md
+/PROGRESS.md
+/REQUIREMENTS.md

@@ -62,9 +62,19 @@ func TestContextCachedEqualsFresh(t *testing.T) {
 	check := func(step string) string {
 		t.Helper()
 		cached := raw()
-		hits, _ := application.PromptStateCounters()
-		again := raw()
-		if h, _ := application.PromptStateCounters(); h <= hits {
+		// A read right after a reload can race a late watcher event (the
+		// agents folder is watched): that invalidation builds the request
+		// once more with the same content. Nothing changes after it, so
+		// one of a few reads in a row must hit the cache.
+		var again string
+		hit := false
+		for i := 0; i < 3 && !hit; i++ {
+			hits, _ := application.PromptStateCounters()
+			again = raw()
+			h, _ := application.PromptStateCounters()
+			hit = h > hits
+		}
+		if !hit {
 			t.Errorf("%s: the second read built the request again (no hit)", step)
 		}
 		e.d.App.DB().ForgetCachedRows()

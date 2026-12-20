@@ -209,8 +209,9 @@ func (e *TimeoutError) Is(target error) bool {
 
 // Send performs one model request: it adds a fresh X-Client-Request-Id
 // (Claude Code's x-client-request-id, which it logs for server-side
-// lookups), bounds the wait for the headers and watches the body for
-// idleness. Closing the returned body releases everything.
+// lookups) and the session id headers (sessionid.go), bounds the wait
+// for the headers and watches the body for idleness. Closing the
+// returned body releases everything.
 func (o HTTPOptions) Send(req *http.Request) (*http.Response, error) {
 	client := o.Client
 	if client == nil {
@@ -220,6 +221,7 @@ func (o HTTPOptions) Send(req *http.Request) (*http.Response, error) {
 	if req.Header.Get("X-Client-Request-Id") == "" {
 		req.Header.Set("X-Client-Request-Id", newRequestID())
 	}
+	setSessionHeaders(req)
 	lookup := netx.Aliased(netx.LookupFor(req.Context()))
 	w := ResolveWatchdogs(lookup)
 	_, headerSet := netx.Millis(lookup, "API_TIMEOUT_MS")
