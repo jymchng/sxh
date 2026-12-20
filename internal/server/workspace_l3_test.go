@@ -965,15 +965,24 @@ func TestSessionMoveCdRules(t *testing.T) {
 		Primary string
 		Changed bool
 	}
+	// The refusal shows a directory under the home folder as ~/… (as
+	// session.move does), so the test passes wherever the temp folder is.
+	home, _ := os.UserHomeDir()
+	shown := func(p string) string {
+		if home != "" && (p == home || strings.HasPrefix(p, home+string(filepath.Separator))) {
+			return "~" + strings.TrimPrefix(p, home)
+		}
+		return p
+	}
 	for _, check := range []bool{true, false} {
 		err := c.Do(ctx, "session.move", map[string]any{"session_id": sid, "path": filepath.Join(base, "no", "x"), "check": check}, &r)
-		want := "Can't move to " + filepath.Join(base, "no", "x") + " — it's excluded by the Cd(" + pat + "/no/**) rule in daemon configuration. Pick a directory outside that rule, or update it in /permissions."
+		want := "Can't move to " + shown(filepath.Join(base, "no", "x")) + " — it's excluded by the Cd(" + pat + "/no/**) rule in daemon configuration. Pick a directory outside that rule, or update it in /permissions."
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("denied (check %v): %v", check, err)
 		}
 		wantCode(t, err, -32602, "denied move")
 		err = c.Do(ctx, "session.move", map[string]any{"session_id": sid, "path": outside, "check": check}, &r)
-		want = "Can't move to " + outside + " — /cd is limited to directories matching " + pat + "/**. Pick a matching directory, or add a Cd rule in /permissions."
+		want = "Can't move to " + shown(outside) + " — /cd is limited to directories matching " + pat + "/**. Pick a matching directory, or add a Cd rule in /permissions."
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("outside the allowlist (check %v): %v", check, err)
 		}
