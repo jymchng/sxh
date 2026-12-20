@@ -196,15 +196,7 @@ func configSteps(ctx context.Context, link *daemonlink.Client, caps daemonlink.C
 		return nil, false
 	}
 	if lc := f.sessionConfig(0); len(lc) > 0 { // applyLaunchConfig
-		role := daemonlink.RoleController
-		if _, ok := lc["mcp_non_interactive"]; ok {
-			if o.role != "approver" {
-				delete(lc, "mcp_non_interactive")
-			} else {
-				role = daemonlink.RoleApprover
-			}
-		}
-		attachOnly(role)
+		attachOnly(launchConfigRole(o, lc))
 		configure(lc)
 	}
 	if len(o.addDirs) > 0 || f.init || f.initOnly || f.maintenance {

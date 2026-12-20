@@ -704,3 +704,80 @@ func TestLoopRecordsParallelResultsAsTheyFinish(t *testing.T) {
 		t.Fatalf("tool message = %+v", tool)
 	}
 }
+
+// Claude Code 2.1.351 (live, knowledge/03-tools.md): the Bash calls of
+// one response whose commands are read-only run at the same time, and
+// their results come in the order they finish. A Bash call that writes
+// runs alone, in the response's order.
+func TestLoopRunsReadOnlyBashCallsSideBySide(t *testing.T) {
+	env := newP0Env(t)
+	f := fake.New("fake-1",
+		fake.MultiToolCallStep{Calls: []fake.ToolCall{
+			{ID: "slow", Name: "Bash", Args: json.RawMessage(`{"command":"echo two-a"}`)},
+			{ID: "fast", Name: "Bash", Args: json.RawMessage(`{"command":"echo two-b"}`)},
+			{ID: "write", Name: "Bash", Args: json.RawMessage(`{"command":"echo w > w.txt"}`)},
+			{ID: "last", Name: "Bash", Args: json.RawMessage(`{"command":"echo two-c"}`)},
+		}},
+		fake.TextStep{Chunks: []string{"finished"}},
+	)
+	fastDone := make(chan struct{})
+	var mu sync.Mutex
+	var began []string
+	hooks := &Hooks{
+		BeforeToolCall: []func(context.Context, *ToolCallInfo) (*tools.Result, error){func(_ context.Context, c *ToolCallInfo) (*tools.Result, error) {
+			mu.Lock()
+			began = append(began, c.CallID)
+			mu.Unlock()
+			if c.CallID == "slow" {
+				select {
+				case <-fastDone:
+				case <-time.After(5 * time.Second): // not run at the same time
+				}
+				for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+					if fastRecorded(env) {
+						break
+					}
+				}
+			}
+			return nil, nil
+		}},
+		AfterToolCall: []func(context.Context, *ToolCallInfo, *tools.Result){func(_ context.Context, c *ToolCallInfo, _ *tools.Result) {
+			if c.CallID == "fast" {
+				close(fastDone)
+			}
+		}},
+	}
+	loop := env.loop(f, Config{Hooks: hooks})
+	env.store.addUser(t, "trn_p", "go")
+	start := time.Now()
+	if final, err := loop.Run(context.Background(), env.turn("trn_p")); err != nil || final != "finished" {
+		t.Fatalf("run: %q %v", final, err)
+	}
+	if d := time.Since(start); d > 4*time.Second {
+		t.Fatalf("the read-only calls did not run at the same time (%s)", d)
+	}
+	var order []string
+	for _, it := range env.store.snapshot() {
+		if it.Type == "tool_result" {
+			var c struct {
+				CallID string `json:"call_id"`
+			}
+			_ = json.Unmarshal(it.Content, &c)
+			order = append(order, c.CallID)
+		}
+	}
+	if got := strings.Join(order, ","); got != "fast,slow,write,last" {
+		t.Fatalf("results recorded as %s, want fast,slow,write,last", got)
+	}
+	// The write began only after both read-only calls, the last call
+	// after the write.
+	mu.Lock()
+	defer mu.Unlock()
+	if len(began) != 4 || began[2] != "write" || began[3] != "last" {
+		t.Fatalf("calls began as %v", began)
+	}
+	tool := f.Requests()[1].Messages[2]
+	if len(tool.Blocks) != 4 || tool.Blocks[0].(providers.ToolResultBlock).CallID != "fast" || tool.Blocks[0].(providers.ToolResultBlock).Content != "two-b" {
+		t.Fatalf("tool message = %+v", tool)
+	}
+}

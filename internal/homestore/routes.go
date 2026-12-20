@@ -153,6 +153,24 @@ func (m *Module) TranscriptPath(ctx context.Context, sessionID string) string {
 	return path
 }
 
+// TranscriptSize returns the size of a session's transcript file as it
+// is on disk (false when it has none yet). It does not bring the file up
+// to date: session.list {facts} asks for many sessions at once.
+func (m *Module) TranscriptSize(ctx context.Context, sessionID string) (int64, bool) {
+	if m == nil || !m.layout.Valid() || sessionID == "" {
+		return 0, false
+	}
+	ts, err := m.loadState(ctx, sessionID)
+	if err != nil || !ts.known || ts.path == "" {
+		return 0, false
+	}
+	fi, err := os.Stat(ts.path)
+	if err != nil {
+		return 0, false
+	}
+	return fi.Size(), true
+}
+
 func shortOf(sessionID string) string { return runtimedir.SessionShort(sessionID) }
 
 func routes(s *server.Server) []server.RouteSpec {

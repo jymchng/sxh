@@ -43,11 +43,21 @@ const ReadOnlyAllowReason = "read-only command"
 const SandboxAllowReason = "runs inside the sandbox (sandbox.auto_allow)"
 
 // DataAllowedBy is the result data key that says why the policy let a
-// call run when no rule named it: "read_only" for a read-only command
-// (Claude Code's permission_decision reason_type subcommandResults),
-// "sandbox" for a sandboxed command under sandbox.auto_allow (reason_type
-// other).
+// call run: "read_only" for a read-only command (Claude Code's
+// permission_decision reason_type subcommandResults), "sandbox" for a
+// sandboxed command under sandbox.auto_allow (reason_type other), "rule"
+// for a call an allow rule names (reason_type rule; feature
+// tool_allowed_by_rule).
 const DataAllowedBy = "allowed_by"
+
+// AllowedByRule reports whether a gate's allow reason names an allow
+// rule somebody wrote (the settings, the command line, a grant):
+// "matched <scope> settings rule <text>" or "allowed by … settings rule
+// <text>". A rule of the daemon's configuration is sxh's own default,
+// not such a rule, and neither is a hook's allow.
+func AllowedByRule(reason string) bool {
+	return (strings.HasPrefix(reason, "matched ") || strings.HasPrefix(reason, "allowed by ")) && strings.Contains(reason, "settings rule ")
+}
 
 // CheckRequest identifies the execution a gate decision covers.
 type CheckRequest struct {
@@ -103,6 +113,29 @@ type CallEffecter interface {
 // value replaces the executor's timeout for that call.
 type CallTimeouter interface {
 	CallTimeout(input json.RawMessage) time.Duration
+}
+
+// ConcurrentCaller is optionally implemented by tools whose calls are
+// concurrency-safe or not by their input (Bash: a read-only command).
+// Claude Code asks each call (isConcurrencySafe(input)); a definition's
+// ConcurrencySafe covers the tools that are safe whatever the input.
+type ConcurrentCaller interface {
+	ConcurrencySafeCall(input json.RawMessage) bool
+}
+
+// ConcurrencySafeCall reports whether this call of the named tool may
+// run beside other such calls of the same response (ConcurrentCaller).
+func (e *Executor) ConcurrencySafeCall(name string, input json.RawMessage) bool {
+	if e == nil || e.reg == nil {
+		return false
+	}
+	name, input = e.reg.Resolve(name, input)
+	tool, err := e.reg.Get(name)
+	if err != nil {
+		return false
+	}
+	c, ok := tool.(ConcurrentCaller)
+	return ok && c.ConcurrencySafeCall(input)
 }
 
 // Audit records tool lifecycle facts; wired to the durable event system.
@@ -271,7 +304,7 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 	}
 
 	autoAllowed := false // the auto mode classifier allowed the call
-	readOnlyAllowed, sandboxAllowed := false, false
+	readOnlyAllowed, sandboxAllowed, ruleAllowed := false, false, false
 	byPerson := false  // a person answered the call's prompt
 	approvalNote := "" // the note they gave with their "Yes"
 	effects := def.Effects
@@ -323,6 +356,7 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 		autoAllowed = reason == AutoAllowReason
 		readOnlyAllowed = reason == ReadOnlyAllowReason
 		sandboxAllowed = reason == SandboxAllowReason
+		ruleAllowed = AllowedByRule(reason)
 		byPerson = strings.HasPrefix(reason, "decided by ")
 		if who, note, ok := strings.Cut(strings.TrimPrefix(reason, "decided by "), ": "); byPerson && ok && !strings.HasPrefix(who, "tool:") {
 			approvalNote = strings.TrimSpace(note)
@@ -445,6 +479,9 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 	}
 	if sandboxAllowed {
 		res.Data[DataAllowedBy] = "sandbox"
+	}
+	if ruleAllowed {
+		res.Data[DataAllowedBy] = "rule"
 	}
 	// is_error and exit_code (tools that report one, such as the shell)
 	// ride on the durable completion events.

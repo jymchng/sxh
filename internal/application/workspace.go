@@ -95,6 +95,8 @@ type workspaceModule struct {
 	early map[string]time.Time
 	jobs  map[string]*shellJob // session id -> its running shell job (shell_jobs.go)
 	terms map[string]*jobTerm  // session id -> the terminal of its latest shell job (shell_term.go)
+	// sent: the instruction files as sent (instructions_sent.go).
+	sent sentInstructions
 	// recalls: session id -> its memory recall state (memory_recall.go).
 	recalls map[string]*recallState
 }
@@ -135,6 +137,7 @@ func (m *workspaceModule) Init(s *Services) error {
 		if err := m.flushPendingShell(ctx, t.SessionID); err != nil {
 			s.log.Warn("workspace: flush deferred shell items", "session", t.SessionID, "error", err.Error())
 		}
+		m.rereadInstructions(ctx, t) // after a resume (instructions_sent.go)
 		return TurnStartDecision{}, nil
 	})
 	// A session that is archived or terminated stops its user commands
@@ -1447,9 +1450,34 @@ func (m *workspaceModule) nestedNotice(ctx context.Context, info agent.TurnInfo,
 	return strings.Join(texts, "\n\n"), strings.Join(paths, "\n"), nil
 }
 
+// contextFiles are the files of a bundle that go in the instructions
+// block of sess.
+func contextFiles(sess *session.Session, bundle instructions.Bundle) []ccprompt.InstructionFile {
+	files := []ccprompt.InstructionFile{}
+	// omitClaudeMd (agent definition): a subagent without the user,
+	// project and local files; managed ones are kept.
+	omit := sess.Kind == session.KindSubagent && sess.Config[ConfigAgentOmitClaudeMd] == "true"
+	for _, f := range bundle.Files {
+		if onDemand(f) {
+			continue // announced when activated (nestedNotice)
+		}
+		if omit && f.Scope != instructions.ScopeManaged {
+			continue
+		}
+		files = append(files, ccprompt.InstructionFile{Path: f.Path, Kind: instructions.ClaudeKind(f.Scope), Content: f.Content})
+	}
+	return files
+}
+
+// instructionFiles reads the session's instruction files from disk.
+func (m *workspaceModule) instructionFiles(ctx context.Context, sess *session.Session, provider, model string) []ccprompt.InstructionFile {
+	return contextFiles(sess, instructions.Discover(m.s.instructionOptions(ctx, sess, provider, model)))
+}
+
 // instructionsContext is Claude Code's claudeMd user context: the
-// instruction files and the MEMORY.md indexes, read from disk for every
-// model call; they never enter the history.
+// instruction files as the conversation first sent them (read from disk
+// for its first model call, instructions_sent.go); they are sent with
+// every request and are not part of the messages the history maps.
 func (m *workspaceModule) instructionsContext(ctx context.Context, info agent.TurnInfo) (string, error) {
 	s := m.s
 	sess, err := s.repos.Sessions.GetTx(ctx, s.db.SQL(), info.SessionID)
@@ -1466,18 +1494,9 @@ func (m *workspaceModule) instructionsContext(ctx context.Context, info agent.Tu
 				s.log.Warn("workspace: instructions.loaded", "session", info.SessionID, "error", err.Error())
 			}
 		}
-		// omitClaudeMd (agent definition): a subagent without the user,
-		// project and local files; managed ones are kept.
-		omit := sess.Kind == session.KindSubagent && sess.Config[ConfigAgentOmitClaudeMd] == "true"
-		for _, f := range bundle.Files {
-			if onDemand(f) {
-				continue // announced when activated (nestedNotice)
-			}
-			if omit && f.Scope != instructions.ScopeManaged {
-				continue
-			}
-			files = append(files, ccprompt.InstructionFile{Path: f.Path, Kind: instructions.ClaudeKind(f.Scope), Content: f.Content})
-		}
+		// Claude Code 2.1.347 and later: the block stays as first sent;
+		// a resume adds what changed (instructions_sent.go).
+		files = m.instructionsForCall(ctx, info, contextFiles(sess, bundle))
 	}
 	claudeMd := ccprompt.Instructions(files)
 	// The auto mode classifier reads the instructions and the memory

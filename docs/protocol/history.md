@@ -204,16 +204,20 @@ calibration is kept in memory (it starts empty after a daemon restart
 and is cleared by every compaction).
 
 **Enforced or reactive.** Claude Code 2.1.337 compacts at the threshold
-only when the window was configured or is not known; with a model whose
-window it knows and no configured auto-compact window it sends the
-request and compacts when the API refuses it as too long. sxh does the
-same: the threshold is *enforced* when the auto-compact window comes
-from the environment or settings, when a ratio is set, or when the
-model's window is the default (`history.default_context_window`: an
-unknown model; `CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT`
-turns that case off); otherwise (a window from the provider, catalog or
-configured models) it is not, and `session.context` reports
-`enforced: false`, `threshold_source: "auto"`.
+only when the window was configured or is not known; Claude Code 2.1.351
+also compacts at the threshold with default windows (`effectiveWindow=380000`,
+`thresholdSource=experiment` for a 1M model), and sxh follows it (owner
+decision, 2026-12-20). The threshold is *enforced* when the auto-compact
+window comes from the environment or settings (`threshold_source` `env`,
+`settings`), when a ratio is set (`ratio`), when the model has a tuned
+auto-compact window (`experiment`: 400000 for the 1M Claude models) or a
+model default (`model-default`), or when the model's window is the default
+(`history.default_context_window`: `unknown-model`;
+`CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT` turns that case
+off). Otherwise (a window from the provider, catalog or configured models
+with no tuned value) it is not, and `session.context` reports
+`enforced: false`, `threshold_source: "auto"`: the provider's refusal
+compacts.
 
 **Threshold compaction** (enforced). When the size reaches the
 threshold before a model call of an ordinary turn, the daemon compacts
@@ -330,7 +334,7 @@ Params: `{session_id}` — role observer (read).
  "effective_window": 180000,
  "level": "ok|warn|compact|blocked", "percent_left": 42,
  "warn_at": 147000, "blocking_limit": 177000, "context_tokens": 96000,
- "enforced": true, "threshold_source": "env|settings|ratio|unknown-model|auto",
+ "enforced": true, "threshold_source": "env|settings|ratio|experiment|model-default|unknown-model|auto",
  "compact_disabled": false,
  "breakdown": {"system": 900, "instructions": 300, "memory": 0,
                "tools": 2400, "messages": 8600, "compaction_summary": 145,

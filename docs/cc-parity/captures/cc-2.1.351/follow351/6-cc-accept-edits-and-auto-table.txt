@@ -1,0 +1,51 @@
+Claude Code 2.1.351, offline against the parity stub, 2026-12-20.
+`claude -p "<prompt>" --output-format stream-json --verbose --permission-mode <mode>`
+The stub answers with one Bash call; the row is the call's
+tool_result_meta[].permission_decision and the start of its result.
+Working directory /var/tmp/f351/p/a6/w (files f.txt, t0.txt, sub/).
+
+Accepted in acceptEdits (reason_type subcommandResults) and in auto mode
+(reason_type mode, no classifier request reached the stub):
+  echo inside > inside.txt && cat inside.txt
+  echo x >> inside.txt
+  echo x > sub/new.txt
+  cat f.txt > g.txt
+  sed 's/a/b/' f.txt > f2.txt
+  echo a 2> err.txt
+  echo x &> both.txt
+  ls >| y.txt
+  ls && echo y > y.txt
+  touch t.txt
+  mkdir d2
+  mkdir d3 && touch d3/x
+  rm -rf d3
+  cp f.txt g.txt && rm g.txt
+  sed -i s/a/b/ f.txt
+  sed -i -E s/a+/b/ f.txt
+  sed --in-place s/a/b/ f.txt
+  sed -i s/a/b/ f.txt sub/new.txt
+  sed -i 's/a/b/g' f.txt && cat f.txt
+
+Not accepted (acceptEdits: reject in print mode, a prompt in the TUI;
+auto mode: sent to the classifier), with the result text where it says
+why:
+  mv t0.txt t1.txt
+  mkdir d1 && mv t0.txt d1/
+  echo hi | tee h.txt
+  echo x | tee -a f.txt > /dev/null
+  python3 -c 'print(1)'
+  python3 -c 'print(1)' > out.txt        This command requires approval
+  echo x > .claude/settings.json
+  echo x > $HOME/x.txt                   Redirect target concatenation contains $/` — unanalyzable gap or substitution
+  cd sub && echo x > z.txt               Commands that change directories and write via output redirection require explicit approval
+  echo x > sub/../../esc.txt             Output redirection to '/var/tmp/f351/p/a6/esc.txt' needs approval. The path is outside the working directories
+  (a redirection, touch or sed -i to a path outside the working directory)
+  sed -i -e s/a/b/ f.txt                 sed command requires approval (contains potentially dangerous operations)
+  sed -i -e s/a/b/ -e s/c/d/ f1 f2       (the same text)
+  sed -i 's/a/b/w out' f.txt             (the same text)
+  sed -i 's|a|b|' f.txt                  (the same text)
+  sed -i '2d' f.txt                      (the same text)
+  sed -i.bak s/a/b/ f.txt                (the same text)
+  sed -i 's/a/b/;s/c/d/' f.txt           (the same text)
+  sed -i -n s/a/b/p f.txt                (the same text)
+  sed -i s/a/b/e f.txt                   (the same text)

@@ -125,12 +125,47 @@ func TestWorkspaceFileCommand(t *testing.T) {
 	bad := []string{
 		"ls", "rm ../x", "rm /etc/passwd", "rm ~/x", "rm -rf .", "rm -rf *", "rm -rf ./*",
 		"mv a /tmp/b", "mv a b", "mkdir a && mv a b", "cp a .git/hooks/pre-commit", "rm .git/index", "touch .bashrc",
-		"mkdir a; curl x", "cd .. && rm a", "rm $X", "rm a > log", "rm", "mkdir a/../../b",
+		"mkdir a; curl x", "cd .. && rm a", "rm $X", "rm", "mkdir a/../../b",
 		"touch a/.sxh/x", "rm -rf /work", "make clean",
 	}
 	for _, c := range bad {
 		if WorkspaceFileCommand(c, root) {
 			t.Errorf("want NOT workspace file command: %q", c)
+		}
+	}
+}
+
+// Claude Code 2.1.351 (live, acceptEdits mode; auto mode runs the same
+// commands by the mode, without its classifier): an output redirection
+// to a file inside the working directory, and a plain in-place sed
+// substitution, are file edits the mode accepts.
+func TestWorkspaceFileCommandRedirectionsAndSed(t *testing.T) {
+	root := "/work/proj"
+	for _, c := range []string{
+		"echo inside > inside.txt && cat inside.txt", "echo x >> inside.txt", "echo x > sub/new.txt",
+		"cat f.txt > g.txt", "sed 's/a/b/' f.txt > f2.txt", "echo a 2> err.txt", "ls && echo y > y.txt",
+		"rm a > log", "echo x > /work/proj/abs.txt",
+		"sed -i s/a/b/ f.txt", "sed -i -E s/a+/b/ f.txt", "sed --in-place s/a/b/ f.txt",
+		"sed -i s/a/b/ f.txt sub/new.txt", "sed -i 's/a/b/g' f.txt && cat f.txt",
+	} {
+		if !WorkspaceFileCommand(c, root) {
+			t.Errorf("want accepted: %q", c)
+		}
+	}
+	for _, c := range []string{
+		"python3 -c 'print(1)' > out.txt", // neither read-only nor a file command
+		"cd sub && echo x > z.txt",        // a cd before the redirection
+		"echo x > $HOME/x.txt",            // not checkable
+		"echo x > .sxh/settings.json",     // a settings file (Claude Code: .claude/settings.json)
+		"echo x > ../outside.txt", "echo x > /tmp/outside.txt", "echo x > sub/../../esc.txt",
+		"echo hi | tee h.txt", "echo x | tee -a f.txt > /dev/null",
+		"sed -i -e s/a/b/ f.txt", "sed -i 's/a/b/w out' f.txt", "sed -i 's|a|b|' f.txt", "sed -i '2d' f.txt",
+		"sed -i.bak s/a/b/ f.txt", "sed -i 's/a/b/;s/c/d/' f.txt", "sed -i -n s/a/b/p f.txt", "sed -i s/a/b/e f.txt",
+		"sed -i s/a/b/ ../x.txt", "sed -i s/a/b/ .sxh/settings.json", "sed -i s/a/b/",
+		"echo x > /dev/null", "ls", // nothing written
+	} {
+		if WorkspaceFileCommand(c, root) {
+			t.Errorf("want NOT accepted: %q", c)
 		}
 	}
 }
@@ -749,5 +784,28 @@ func TestPlanModeAfterBypassDoesNotAsk(t *testing.T) {
 	rs.Settings = []PolicyRule{{ID: "a", Source: SourceSettings, ToolPattern: "Bash", ResourcePattern: "ls *", Effect: Ask, Text: "Bash(ls *)", Scope: "user"}}
 	if v := Evaluate(query("ls -la", true), rs); v.Effect != Ask {
 		t.Fatalf("an ask rule: %+v", v)
+	}
+}
+
+// Claude Code 2.1.351 (live): auto mode runs what acceptEdits accepts by
+// the mode, with no classifier request (permission_decision reason_type
+// "mode"); a write the mode does not accept goes to the classifier.
+func TestAutoModeRunsInsideWritesByTheMode(t *testing.T) {
+	for _, mode := range []Mode{ModeAcceptEdits, ModeAuto} {
+		for _, c := range []string{"echo inside > inside.txt && cat inside.txt", "sed -i s/a/b/ f.txt", "touch t.txt"} {
+			v := Evaluate(q(mode, "Bash", shellFx, c), defaultRules())
+			if v.Effect != Allow || v.Source != SourceMode || v.Classify {
+				t.Errorf("%s %q: %+v", mode, c, v)
+			}
+		}
+		for _, c := range []string{"echo x > /tmp/outside.txt", "python3 -c 'print(1)' > out.txt", "echo x > .sxh/settings.json"} {
+			v := Evaluate(q(mode, "Bash", shellFx, c), defaultRules())
+			if v.Effect == Allow {
+				t.Errorf("%s %q: %+v", mode, c, v)
+			}
+			if mode == ModeAuto && !v.Classify {
+				t.Errorf("auto %q is not sent to the classifier: %+v", c, v)
+			}
+		}
 	}
 }

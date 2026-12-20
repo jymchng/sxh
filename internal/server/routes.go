@@ -50,9 +50,10 @@ type RouteSpec struct {
 	// connection's ordered requests. The routes the TUI waits on are
 	// listed in concurrentReads (lanes.go).
 	ReadOnly bool
-	// Timeout bounds a Concurrent handler (0 = DefaultConcurrentTimeout)
-	// or a ReadOnly one (0 = DefaultRequestTimeout); it is also
-	// cancelled when the connection closes.
+	// Timeout bounds a Concurrent handler (0 = DefaultConcurrentTimeout),
+	// or a ReadOnly or an ordered one (0 = DefaultRequestTimeout); a
+	// Concurrent or ReadOnly one is also cancelled when the connection
+	// closes.
 	Timeout time.Duration
 	Handler methods.Handler
 }

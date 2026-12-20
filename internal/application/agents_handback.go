@@ -32,7 +32,8 @@ import (
 //     handbackNoReport when none came.
 //
 // Not offered: under -p (a headless tree, as Claude Code's print mode),
-// to teammates, workflow agents, remote agents and auto-dream forks, and
+// to forks (they send their parent's tools, 2.1.351 signed in), to
+// teammates, workflow agents, remote agents and auto-dream forks, and
 // when CLAUDE_CODE_DISABLE_SUBAGENT_HANDBACK is set (agents.
 // disable_subagent_handback for the daemon). ConfigHandback marks
 // the subagents that report this way; it is set when the run starts.
@@ -77,8 +78,13 @@ type handbackRun struct {
 
 // handbackOn decides, at spawn, whether a new subagent reports through
 // SubagentHandback.
-func (m *AgentsModule) handbackOn(ctx context.Context, parent *session.Session, teammate, dream bool) bool {
-	if teammate || dream || m.s.cfg.Agents.DisableSubagentHandback || m.headlessTree(ctx, parent) {
+func (m *AgentsModule) handbackOn(ctx context.Context, parent *session.Session, teammate, dream, fork bool) bool {
+	// A fork sends its parent's tools and nothing else: Claude Code
+	// 2.1.351 signed in gives the fork of a /btw answer no
+	// SubagentHandback tool and no reminder (capture
+	// cc-2.1.351/signedin/29-btw-fork-request.txt); its last text is
+	// its report.
+	if fork || teammate || dream || m.s.cfg.Agents.DisableSubagentHandback || m.headlessTree(ctx, parent) {
 		return false
 	}
 	return !providers.EnvTruthy(m.s.sessionLookup(ctx, parent), envDisableSubagentHandback)

@@ -437,6 +437,11 @@ func (s *Services) SessionAttach(ctx context.Context, sessionID, clientID, roleS
 		return nil, err
 	}
 	s.modsAttached(ctx, sessionID, clientID, true) // mods: session.attach
+	if m, _ := s.Module(workspaceModuleName).(*workspaceModule); m != nil && role.CanControl() {
+		// A client opening the session is Claude Code's resume: the
+		// instruction files are read again before the next prompt.
+		m.noteResumed(sessionID)
+	}
 	if a, ok := res.(*attachment.Attachment); ok && a != nil {
 		// The attachment the actor wrote, without reading it back
 		// (PERF-DMN-20).

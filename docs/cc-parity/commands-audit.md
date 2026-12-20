@@ -527,6 +527,7 @@ Differences to fix:
 3. Retry countdown in the panel (already noted as a gap in KNOWLEDGE).
 
 Fixed: 1 and 2 in 2b8c010f and 3e93a4c1 (daemon `agent.fork`, feature `agent_fork_directive`); 3 in d4bceeda (daemon side-query retries, ephemeral `side_query.retrying`, feature `side_query_retry`; the panel shows `API overloaded · retrying in 3s · attempt 1/10`).
+2.1.351 signed in (captures/cc-2.1.351/signedin/29-btw-fork-request.txt; follow351, OWN-094): the fork's request carries the parent's tools, no SubagentHandback and no hand-back reminder, and one new user message, the fork directive of `The user wants this question from a side chat followed up here:` with the question and the answer quoted. sxh before: 9 tools, SubagentHandback and its reminder, the question and answer as extra messages and a `Pick up from the /btw answer above` reminder (the offline 2.1.353 form). Fixed in follow351 (internal/application/agents.go BtwForkDirective, ForkOfMainConversation; TestClientForkDirective, TestL3BtwForkAsksOnce).
 
 #### /cd
 CC (module @56361139, `rCc`, `zXn`):
@@ -703,6 +704,7 @@ Differences to fix:
 5. Add the loading states "Loading sessions…" and "Resuming session…", and the load error "Couldn't load sessions. Run /resume to try again" (today it goes through m.failed).
 6. "Already in this session" has no CC equivalent: CC resumes or does nothing. Remove it (cmd_resume.go:148, resume.go:224).
 Fixed: ee12ab17. Notes: "This session is from a different directory" is n/a (sxh resumes any workspace's session through the daemon); `Not resumed · <reason>` and the live-background text are n/a (sessions keep running in sxh-daemon; the toast says so). Ctrl+E archives (session.archive is final in sxh, so `unarchive` is n/a); Ctrl+S shows archived sessions; forks are grouped under the session they came from (→ expand, ← collapse). Ctrl+W keeps sxh's worktree filter with Claude Code's hint words. "Searching older sessions…" is n/a (the list is loaded whole).
+2.1.351, live side by side (follow351, 2026-12-20; captures/cc-2.1.351/follow351/NOTES.md): a session's rows are its title (the first prompt when nobody named it) and `<age> · [bg ·] <branch> · <size>`, a blank row between two sessions; sessions without a prompt and print runs' sessions are not listed; the whole hint shows at every size, wrapped four columns short of the width; ctrl+a drops the heading and ends every row with ` · <cwd>`; a stopped `--bg` session comes back in auto mode with its prompt as a plain `❯` row. sxh before: no `bg`, no size, empty and `-p` sessions listed, titles `<folder>-<MMDD-HHMM>`, no blank row, a short hint in small panes, heading `All workspaces`, manual mode and a `› from <client>` row after the resume. Fixed in follow351 (resume.go, `session.list {facts}`, cmd/sxh/tui.go, routes_core.go; TestResumePickerRowsAsClaudeCode, TestSessionListFacts, tests/tui TestResumePickerAsClaudeCode). Kept: `ctrl+e to archive` in the hint.
 
 #### /rewind (aliases /checkpoint, /undo)
 CC (MessageSelector gve @~34430000, strings at @34435043..34450155):

@@ -57,6 +57,7 @@ func TestSandboxPrintShapes(t *testing.T) {
 		{"default", `{"allowed_by":"sandbox"}`, "other"},
 		{"dontAsk", `{"allowed_by":"sandbox"}`, "other"},
 		{"default", `{"allowed_by":"read_only"}`, "subcommandResults"},
+		{"default", `{"allowed_by":"rule"}`, "rule"},
 		{"acceptEdits", `{}`, "mode"},
 		{"default", `{}`, "rule"},
 	} {
@@ -91,5 +92,22 @@ func TestSandboxPrintShapes(t *testing.T) {
 	res = ccToolUseResult("Bash", json.RawMessage(`{"command":"cat notes"}`), "see <sandbox_violations>\nx").(map[string]any)
 	if res["stderr"] != "" {
 		t.Fatalf("output mistaken for a block: %v", res)
+	}
+}
+
+// Claude Code 2.1.351 (live, knowledge/03-tools.md): a Read an allow
+// rule names is accepted by the rule, a read the mode lets run by the
+// mode.
+func TestReadDecisionReason(t *testing.T) {
+	for _, tc := range []struct{ mode, data, want string }{
+		{"default", `{}`, "mode"},
+		{"default", `{"allowed_by":"rule"}`, "rule"},
+		{"acceptEdits", `{"allowed_by":"rule"}`, "rule"},
+		{"bypassPermissions", `{"allowed_by":"rule"}`, "mode"},
+		{"default", `{"allowed_by":"read_only"}`, "mode"},
+	} {
+		if got := ccReadReason(tc.mode, json.RawMessage(tc.data)); got != tc.want {
+			t.Errorf("%s %s: %s, want %s", tc.mode, tc.data, got, tc.want)
+		}
 	}
 }

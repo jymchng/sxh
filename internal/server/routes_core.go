@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/domain/attachment"
@@ -30,6 +31,9 @@ func init() {
 	// session.create {name_source: "user"}: a name given at creation
 	// (sxh --name) is recorded as the user's.
 	RegisterFeatures("session_create_name_source")
+	// session.list {facts: true}: each session carries first_prompt and
+	// size_bytes, what the /resume picker shows and filters on.
+	RegisterFeatures("session_list_facts")
 	RegisterFeatures("session_create_cleared_from")
 	RegisterFeatures("session_detach_reason", "detach_on_disconnect")
 	RegisterFeatures("session_attach_load_mods")
@@ -165,6 +169,9 @@ func coreRoutes(s *Server) []RouteSpec {
 				Kind            string `json:"kind"`
 				ParentSessionID string `json:"parent_session_id"`
 				WorkspacePath   string `json:"workspace_path"`
+				// Facts: each session also carries first_prompt and
+				// size_bytes (feature session_list_facts).
+				Facts bool `json:"facts"`
 			}
 			if len(params) > 0 {
 				if err := json.Unmarshal(params, &p); err != nil {
@@ -186,6 +193,9 @@ func coreRoutes(s *Server) []RouteSpec {
 			list, err := app.SessionListFiltered(ctx, f)
 			if err != nil {
 				return nil, appErr(err)
+			}
+			if p.Facts {
+				return map[string]any{"sessions": sessionsWithFacts(ctx, app, list)}, nil
 			}
 			out := make([]*dto.Session, 0, len(list))
 			for _, sess := range list {
@@ -399,7 +409,13 @@ func coreRoutes(s *Server) []RouteSpec {
 		}},
 
 		// --- turns ---
-		{Method: methods.TurnSubmit, Role: ctl, Session: SessionParam, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+		// turn.submit answers once the turn has started, and the start
+		// has its own, longer bound: the UserPromptSubmit hooks
+		// (application.TurnStartHookTimeout) and, in a print run, the
+		// MCP servers still connecting (30 s each by default). With the
+		// 30 s of other requests a print run whose server never listed
+		// its tools got "timeout" for a turn that then ran.
+		{Method: methods.TurnSubmit, Role: ctl, Session: SessionParam, Timeout: TurnSubmitTimeout, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 			var p struct {
 				SessionID string `json:"session_id"`
 				// Input is a string, or (feature input_blocks) an array
@@ -487,8 +503,12 @@ func coreRoutes(s *Server) []RouteSpec {
 				}
 				meta[application.MetaDelivery] = p.Delivery
 			}
-			if ci := connFrom(ctx); ci != nil && ci.ClientID() != "" {
-				// The prompt's item names the client that sent it.
+			if ci := connFrom(ctx); ci != nil && ci.ClientID() != "" && otherClientAttached(ctx, app, p.SessionID, ci.ClientID()) {
+				// The prompt's item names the client that sent it, for
+				// the other clients of the session. A prompt sent with
+				// nobody else there has no name: a later client (a
+				// resume, `sxh attach` to a background session) shows
+				// it as the session's own, as Claude Code does.
 				if meta == nil {
 					meta = map[string]string{}
 				}
@@ -938,3 +958,62 @@ func init() {
 	RegisterFeatures(application.FeatureCancelDropsPrompt, application.FeatureStopRecords, application.FeatureApprovalNotes,
 		application.FeatureCancelPutBack, application.FeatureModelRequesting, application.FeatureQueueJoinedNamed)
 }
+
+// otherClientAttached reports whether a client other than clientID is
+// attached to the session.
+func otherClientAttached(ctx context.Context, app *application.Services, sessionID, clientID string) bool {
+	atts, err := app.SessionAttachments(ctx, sessionID)
+	if err != nil {
+		return true
+	}
+	for _, a := range atts {
+		if a.ClientID != clientID {
+			return true
+		}
+	}
+	return false
+}
+
+// sessionFacts is a session.list entry with the facts of
+// session.list {facts: true} (feature session_list_facts): what Claude
+// Code's /resume picker reads from a transcript's head and its file.
+type sessionFacts struct {
+	*dto.Session
+	// HasPrompt: the session has a user message. Without one there is
+	// nothing to resume in it.
+	HasPrompt bool `json:"has_prompt"`
+	// FirstPrompt is the text of the first user message, cut to a few
+	// hundred characters.
+	FirstPrompt string `json:"first_prompt,omitempty"`
+	// SizeBytes is the size of the session's transcript file (absent
+	// when the daemon keeps none).
+	SizeBytes *int64 `json:"size_bytes,omitempty"`
+}
+
+// transcriptSizer is the home store's part of the facts.
+type transcriptSizer interface {
+	TranscriptSize(ctx context.Context, sessionID string) (int64, bool)
+}
+
+func sessionsWithFacts(ctx context.Context, app *application.Services, list []*session.Session) []sessionFacts {
+	sizer, _ := app.Module("homestore").(transcriptSizer)
+	out := make([]sessionFacts, 0, len(list))
+	for _, sess := range list {
+		f := sessionFacts{Session: dto.FromSession(sess)}
+		if text, ok := app.SessionFirstPrompt(ctx, sess.ID); ok {
+			f.FirstPrompt, f.HasPrompt = text, true
+		}
+		if sizer != nil {
+			if n, ok := sizer.TranscriptSize(ctx, sess.ID); ok {
+				f.SizeBytes = &n
+			}
+		}
+		out = append(out, f)
+	}
+	return out
+}
+
+// TurnSubmitTimeout bounds turn.submit: the application's bound of a
+// turn's start (ten seconds and the turn-start hooks) and a margin.
+// Clients wait a little longer (daemonlink.SubmitTimeout).
+var TurnSubmitTimeout = application.TurnStartHookTimeout + 20*time.Second

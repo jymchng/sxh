@@ -224,7 +224,11 @@ func (s *Server) dispatch(ci *ConnInfo, req *jsonrpc.Request, send func(*jsonrpc
 			l.wg.Done()
 		}()
 		wait(deps, nil)
-		ctx, cancel := context.WithTimeout(context.Background(), DefaultRequestTimeout)
+		timeout := DefaultRequestTimeout
+		if ok && spec.Timeout > 0 {
+			timeout = spec.Timeout // turn.submit: a turn's start
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), timeout)
 		resp := s.Handle(withConn(ctx, ci), ci, req)
 		cancel()
 		if resp != nil && !send(resp) {

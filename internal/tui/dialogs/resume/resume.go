@@ -79,6 +79,26 @@ type Session struct {
 	SizeBytes       *int64 `json:"size_bytes,omitempty"`
 	Clients         *int   `json:"attached_clients,omitempty"`
 	Preview         string `json:"preview,omitempty"`
+	// HasPrompt and FirstPrompt are the facts of session.list {facts}
+	// (feature session_list_facts): whether the session has a user
+	// message, and the first one's text. HasPrompt is nil when the
+	// daemon gives no facts.
+	HasPrompt   *bool  `json:"has_prompt,omitempty"`
+	FirstPrompt string `json:"first_prompt,omitempty"`
+}
+
+// Background reports a session `sxh --bg` started (session metadata
+// "background"): its row carries Claude Code's `bg` tag.
+func (s Session) Background() bool { return s.Metadata["background"] != "" }
+
+// unlisted reports a session Claude Code's picker leaves out (2.1.351,
+// live): one nothing was asked in, and one a print run (`-p`, the SDK)
+// made.
+func (s Session) unlisted() bool {
+	if s.HasPrompt != nil && !*s.HasPrompt {
+		return true
+	}
+	return s.Config["entrypoint"] == "sdk-cli"
 }
 
 // BranchName returns the git branch the daemon reports for the session.
@@ -258,6 +278,9 @@ func (p *Picker) filteredWith(archived bool) []Session {
 		}
 		if s.ID == p.o.Current && p.o.Current != "" {
 			// Claude Code 2.1.341 (live) leaves the current session out.
+			continue
+		}
+		if s.unlisted() {
 			continue
 		}
 		switch p.filter {
@@ -489,7 +512,9 @@ func (p *Picker) Notice(text string) { p.notice = text }
 func (p *Picker) heading(env dialogs.Env) string {
 	switch p.filter {
 	case FilterAll:
-		return "All workspaces"
+		// Claude Code 2.1.351 (live): no heading over all projects;
+		// every row ends with its folder.
+		return ""
 	case FilterWorktrees:
 		return "Worktrees of " + term.HomeRel(p.o.Workspace, p.o.Home)
 	}
@@ -509,6 +534,10 @@ func (p *Picker) meta(env dialogs.Env, s Session) string {
 	if a := kit.Age(env.Now, s.UpdatedAt); a != "" {
 		parts = append(parts, a)
 	}
+	if s.Background() {
+		// Claude Code 2.1.351 (live): `31 seconds ago · bg · HEAD · 174.2KB`.
+		parts = append(parts, "bg")
+	}
 	parts = append(parts, kit.Clean(branchOf(s.BranchName())))
 	if s.SizeBytes != nil {
 		parts = append(parts, kit.Bytes(*s.SizeBytes))
@@ -526,7 +555,7 @@ func (p *Picker) meta(env dialogs.Env, s Session) string {
 	if s.Kind == "fork" {
 		parts = append(parts, "fork")
 	}
-	if p.filter != FilterWorkspace && !sameDir(s.WorkspacePath, p.o.Workspace) {
+	if p.filter == FilterAll || (p.filter != FilterWorkspace && !sameDir(s.WorkspacePath, p.o.Workspace)) {
 		parts = append(parts, term.HomeRel(s.WorkspacePath, p.o.Home))
 	}
 	return strings.Join(parts, " · ")
@@ -549,7 +578,29 @@ func statusWord(s Session) string {
 	return strings.ToLower(s.Status)
 }
 
+// createdName reports the name an sxh client gives a session nobody
+// named: "<workspace folder>-<MMDD-HHMM>" (daemonlink.DefaultSessionName).
+func createdName(name string) bool {
+	n := len(name) - len("-0102-1504")
+	if n < 1 {
+		return false
+	}
+	for i, c := range name[n:] {
+		if dash := i == 0 || i == 5; dash != (c == '-') || (!dash && (c < '0' || c > '9')) {
+			return false
+		}
+	}
+	return true
+}
+
 func (p *Picker) title(s Session) string {
+	// Claude Code titles a session nobody named with its first prompt
+	// (2.1.351, live: `hello one`). sxh-daemon's name at creation is the
+	// workspace and the time, which says nothing; metadata name_source
+	// is "user" for a rename or --name and "auto" for a generated name.
+	if s.FirstPrompt != "" && s.Metadata["name_source"] == "" && (s.Name == "" || createdName(s.Name)) {
+		return kit.Clean(kit.FirstLine(s.FirstPrompt))
+	}
 	if s.Name != "" {
 		return kit.Clean(s.Name)
 	}
@@ -656,15 +707,12 @@ func (p *Picker) expandHint() (string, string) {
 	return "→", "expand"
 }
 
-// shortHint is the hint of narrow terminals.
-func (p *Picker) shortHint() string {
-	if p.renaming != "" {
-		return "esc to cancel"
-	}
-	if p.o.Standalone {
-		return "ctrl+a to show all projects · esc to exit"
-	}
-	return "ctrl+a to show all projects · esc to close"
+// hintLines wraps the hint as Claude Code 2.1.351 does (live): the
+// whole hint at every size, over as many rows as it takes, in the width
+// less four columns (at 120 columns the first row ends `ctrl+r to`, at
+// 80 `ctrl+b to`).
+func (p *Picker) hintLines(w int) []string {
+	return term.Wrap(p.hint(), max(w-4, 10))
 }
 
 func (p *Picker) Height(env dialogs.Env, w int) int {
@@ -673,7 +721,13 @@ func (p *Picker) Height(env dialogs.Env, w int) int {
 	if p.preview {
 		body += 8
 	}
-	return dialogs.Frame{Hint: p.hint()}.Height(body) + len(term.Wrap(p.hint(), max(w-2, 10))) - 1
+	if n > 1 {
+		body += n - 1 // a blank row between two sessions
+	}
+	if p.heading(env) == "" {
+		body--
+	}
+	return dialogs.Frame{Hint: p.hint()}.Height(body) + len(p.hintLines(w)) - 1
 }
 
 func (p *Picker) View(env dialogs.Env, w, h int) []string {
@@ -681,11 +735,11 @@ func (p *Picker) View(env dialogs.Env, w, h int) []string {
 	p.clamp()
 	head := []string{kit.Title(env, "Resume session")}
 	head = append(head, "", p.search.ViewLine(env, w, p.renaming == ""))
-	head = append(head, "    "+kit.Dim(env, term.Truncate(p.heading(env), max(w-4, 4))), "")
-	hintLines := term.Wrap(p.hint(), max(w-2, 10))
-	if len(hintLines) > 2 || (h < 16 && len(hintLines) > 1) {
-		hintLines = term.Wrap(p.shortHint(), max(w-2, 10))
+	if hd := p.heading(env); hd != "" {
+		head = append(head, "    "+kit.Dim(env, term.Truncate(hd, max(w-4, 4))))
 	}
+	head = append(head, "")
+	hintLines := p.hintLines(w)
 	var tail []string
 	if p.notice != "" {
 		tail = append(tail, "  "+th.Render(theme.Warning, term.Truncate(p.notice, w-2)))
@@ -715,14 +769,16 @@ func (p *Picker) View(env dialogs.Env, w, h int) []string {
 		}
 		body = append(body, "  "+empty)
 	default:
-		per := 2
+		// Two rows a session and a blank row between two (Claude Code,
+		// live).
+		per := 3
 		rows, more := len(vis), false
 		switch {
-		case len(vis)*per <= room:
+		case len(vis)*per-1 <= room:
 		case room >= 2+per:
-			rows, more = (room-2)/per, true
+			rows, more = (room-2+1)/per, true
 		default:
-			rows = max(room/per, 1)
+			rows = max((room+1)/per, 1)
 		}
 		p.offset = kit.Window(len(vis), p.cur, p.offset, rows)
 		if p.offset > 0 && more {
@@ -731,6 +787,9 @@ func (p *Picker) View(env dialogs.Env, w, h int) []string {
 		end := min(p.offset+rows, len(vis))
 		for i := p.offset; i < end; i++ {
 			s := vis[i]
+			if i > p.offset {
+				body = append(body, "")
+			}
 			marker := "  "
 			title := p.title(s)
 			if s.ID == p.renaming {

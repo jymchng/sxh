@@ -24,6 +24,8 @@ type Options struct {
 	Dial func(ctx context.Context, socket string, o client.Options) (*client.Client, error)
 	// RPCTimeout bounds every call (default 15s).
 	RPCTimeout time.Duration
+	// SubmitTimeout bounds turn.submit (default SubmitTimeout).
+	SubmitTimeout time.Duration
 	// Heartbeat is the liveness probe interval (default 1s). The SDK has no
 	// disconnect signal, so a failing runtime.health marks the link down.
 	Heartbeat time.Duration
@@ -99,6 +101,9 @@ func Dial(ctx context.Context, o Options) (*Client, error) {
 	}
 	if o.RPCTimeout <= 0 {
 		o.RPCTimeout = 15 * time.Second
+	}
+	if o.SubmitTimeout <= 0 {
+		o.SubmitTimeout = max(SubmitTimeout, o.RPCTimeout)
 	}
 	if o.Heartbeat <= 0 {
 		o.Heartbeat = time.Second
@@ -529,10 +534,26 @@ func (l *Client) doFor(ctx context.Context, sessionID, method string, params, re
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(ctx, l.opts.RPCTimeout)
+	d := l.opts.RPCTimeout
+	if method == "turn.submit" {
+		d = l.opts.SubmitTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, d)
 	defer cancel()
 	return translate(method, c.Do(ctx, method, params, result))
 }
+
+// SubmitTimeout is how long turn.submit may take. sxh-daemon answers it
+// once the turn has started, and a turn's start can take long: its
+// UserPromptSubmit hooks run first (two minutes at most,
+// application.TurnStartHookTimeout), and a print run holds the turn
+// until each MCP server has connected or failed (30 s each by default,
+// as Claude Code does). The daemon bounds the request itself (140 s,
+// server.TurnSubmitTimeout), so the client waits a little longer. With the 15 s of other
+// calls `sxh -p` ended with "submit: turn.submit: sxh-daemon did not
+// answer in time" ("connection lost" in older builds) while a server's
+// first tools/list hung, although the daemon went on to run the turn.
+const SubmitTimeout = 150 * time.Second
 
 // Attach attaches and loads the snapshot with the whole history. The
 // cursor comes from events.latest read BEFORE the records, so every later

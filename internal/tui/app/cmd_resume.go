@@ -92,9 +92,11 @@ func handleResumeMsg(m *Model, msg tea.Msg) tea.Cmd {
 	return nil
 }
 
-// sessionList fetches every session with the optional picker facts.
+// sessionList fetches every session with the picker facts (session.list
+// {facts}, feature session_list_facts; a daemon without it ignores the
+// parameter and the picker goes without).
 func (m *Model) sessionList(then func(m *Model, list []resume.Session) tea.Cmd) tea.Cmd {
-	return call(m, "session.list", map[string]any{"limit": 500}, func(m *Model, r struct {
+	return call(m, "session.list", map[string]any{"limit": 500, "facts": true}, func(m *Model, r struct {
 		Sessions []resume.Session `json:"sessions"`
 	}, err error) tea.Cmd {
 		if err != nil {
@@ -138,7 +140,7 @@ func (m *Model) resumeCommand(arg string) tea.Cmd {
 		o.Loading = true
 		m.openedBy(resume.ID, "resume", "")
 		push := m.Push(resume.New(nil, o))
-		return tea.Batch(push, call(m, "session.list", map[string]any{"limit": 500}, func(m *Model, r struct {
+		return tea.Batch(push, call(m, "session.list", map[string]any{"limit": 500, "facts": true}, func(m *Model, r struct {
 			Sessions []resume.Session `json:"sessions"`
 		}, err error) tea.Cmd {
 			p, ok := m.dlg.Get(resume.ID).(*resume.Picker)

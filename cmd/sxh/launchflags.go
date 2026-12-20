@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/sxh-io/sxh/internal/envx"
 	"io"
@@ -964,24 +965,50 @@ func applyLaunchConfig(ctx context.Context, link daemonlink.Link, caps daemonlin
 	}
 	f.debug.logf("session", "session.configure %s: %v", sid, keysOf(changes))
 	var err error
-	// mcp_non_interactive approves the project's pending servers: it
-	// needs the approver role (-p attaches as approver by default).
+	role := launchConfigRole(o, changes)
+	if err = daemonlink.AttachOnly(ctx, link, sid, role); err == nil {
+		_, err = link.Configure(ctx, sid, changes)
+	}
+	if err != nil {
+		fmt.Fprintf(stderr, "sxh: %s: %s\n", flagNames(changes), withDetail(err))
+		return exitError
+	}
+	return 0
+}
+
+// launchConfigRole is the role the launch configuration is sent with.
+// Two keys need the approver role, which the client has unless --role
+// lowered it: mcp_non_interactive approves the project's pending
+// servers (dropped for a lower role), and mcp_config gives the session
+// servers the daemon starts (--mcp-config; a lower role is refused by
+// sxh-daemon, with its reason). An interactive `sxh --mcp-config <file>`
+// sent it as a controller and ended with `sxh: --mcp-config: denied`.
+func launchConfigRole(o *options, changes map[string]any) daemonlink.Role {
+	approver := o.role == string(daemonlink.RoleApprover)
 	role := daemonlink.RoleController
 	if _, ok := changes["mcp_non_interactive"]; ok {
-		if o.role != "approver" {
+		if !approver {
 			delete(changes, "mcp_non_interactive")
 		} else {
 			role = daemonlink.RoleApprover
 		}
 	}
-	if err = daemonlink.AttachOnly(ctx, link, sid, role); err == nil {
-		_, err = link.Configure(ctx, sid, changes)
+	if _, ok := changes["mcp_config"]; ok && approver {
+		role = daemonlink.RoleApprover
 	}
-	if err != nil {
-		fmt.Fprintf(stderr, "sxh: %s: %v\n", flagNames(changes), err)
-		return exitError
+	return role
+}
+
+// withDetail is an error's text with the reason sxh-daemon gave for a
+// refusal ("denied: approver role required to …").
+func withDetail(err error) string {
+	var re *daemonlink.RPCError
+	if errors.As(err, &re) {
+		if d, ok := re.Data.(string); ok && strings.TrimSpace(d) != "" && !strings.Contains(re.Error(), d) {
+			return re.Error() + ": " + strings.TrimSpace(d)
+		}
 	}
-	return 0
+	return err.Error()
 }
 
 // configFlags names the options behind session.configure keys.

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/protocol/jsonrpc"
 )
 
@@ -312,5 +313,39 @@ func TestLaneSessionKey(t *testing.T) {
 	ci.scope = "sock"
 	if got := ci.sessionKey(json.RawMessage(`{}`)); got != "sock" {
 		t.Errorf("session socket key %q, want sock", got)
+	}
+}
+
+// An ordered route with a Timeout of its own is bounded by it, not by
+// DefaultRequestTimeout, and turn.submit has one above the application's
+// bound of a turn's start: a print run whose MCP server never listed its
+// tools (held for the 30 s start-up timeout, as Claude Code holds the
+// turn) got "timeout" for a turn that then ran.
+func TestOrderedRouteHasItsOwnTimeout(t *testing.T) {
+	quick := RouteSpec{Method: "test.quick_bound", Timeout: 150 * time.Millisecond, Handler: func(ctx context.Context, _ json.RawMessage) (any, *jsonrpc.Error) {
+		start := time.Now()
+		<-ctx.Done()
+		return map[string]any{"waited_ms": time.Since(start).Milliseconds()}, nil
+	}}
+	if quick.Lane() == LaneRead || quick.Lane() == LaneConcurrent {
+		t.Fatalf("the test route is not an ordered one: lane %v", quick.Lane())
+	}
+	conn, r := laneConn(t, quick)
+	start := time.Now()
+	writeLines(t, conn, `{"jsonrpc":"2.0","id":1,"method":"test.quick_bound","params":{}}`)
+	if id := readID(t, conn, r); id != 1 {
+		t.Fatalf("answer %d", id)
+	}
+	if d := time.Since(start); d > 10*time.Second {
+		t.Fatalf("the route's own bound was not used: answered after %s", d)
+	}
+
+	d := newTestDaemon(t)
+	spec := d.Srv.specs["turn.submit"]
+	if spec.Lane() == LaneRead || spec.Lane() == LaneConcurrent {
+		t.Fatalf("turn.submit is not an ordered route: lane %v", spec.Lane())
+	}
+	if min := 10*time.Second + application.TurnStartHookTimeout; spec.Timeout <= min || spec.Timeout <= DefaultRequestTimeout {
+		t.Fatalf("turn.submit is bounded by %s, a turn's start by %s", spec.Timeout, min)
 	}
 }

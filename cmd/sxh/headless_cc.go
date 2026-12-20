@@ -1359,6 +1359,22 @@ func ccDeniedReasonType(message string) string {
 	return ""
 }
 
+// ccReadReason is the permission_decision reason_type of a read-only
+// tool's call that ran: "mode" for a read the mode lets run, "rule" for
+// one an allow rule names (Claude Code 2.1.351, live: a Read outside the
+// working directory with --allowedTools Bash,Read; sxh said "mode").
+// Bypass mode was not observed with a rule: it keeps "mode".
+func ccReadReason(mode string, content json.RawMessage) string {
+	var by struct {
+		AllowedBy string `json:"allowed_by"`
+	}
+	_ = json.Unmarshal(content, &by)
+	if by.AllowedBy == "rule" && mode != "bypassPermissions" {
+		return "rule"
+	}
+	return "mode"
+}
+
 // dontAskRefusal reports whether message is the refusal of a call that
 // dontAsk mode would have asked about ("Permission to use Bash has been
 // denied because sxh is running in don't ask mode. IMPORTANT: …",
@@ -1570,7 +1586,7 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 			}
 			decision := ccAcceptDecision(c.mode, it.Content)
 			if readOnlyTool(call.name) {
-				decision["reason_type"] = "mode"
+				decision["reason_type"] = ccReadReason(c.mode, it.Content)
 			}
 			if call.name == "Agent" || call.name == "Task" {
 				delete(decision, "reason_type") // allowed by the tool itself, no rule or mode

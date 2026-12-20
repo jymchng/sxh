@@ -292,7 +292,15 @@ area: [workspace](protocol/workspace.md), [memory](protocol/memory.md),
   that cannot ask its user: a workspace nobody decided about is accepted
   instead of refused with `-32006`, and stays untrusted
   ([protocol/permissions.md](protocol/permissions.md#enforcement)).
-- `session.list {status?, kind?, parent_session_id?, workspace_path?, limit?}` → `{sessions: [Session]}`
+- `session.list {status?, kind?, parent_session_id?, workspace_path?, limit?, facts?}` → `{sessions: [Session]}`
+  With `facts: true` (feature `session_list_facts`) each session also carries
+  `has_prompt` (it has a user message), `first_prompt` (that message's text, cut to
+  400 characters; absent without one) and `size_bytes` (the size of its transcript
+  file under the home store; absent when there is none). The `/resume` picker shows
+  and filters on them as Claude Code's does: a session without a prompt and a print
+  run's session (`config.entrypoint` `sdk-cli`) are not listed, a session nobody
+  named reads as its first prompt, and a row reads `<age> · [bg ·] <branch> · <size>`
+  (`bg`: metadata `background` is set).
 - `session.get {session_id}` → `Session`
 - `session.update {session_id, name?, metadata?, merge_metadata?, pause?, unique?}` → `Session` — with feature `session_merge_metadata`, `merge_metadata` sets single client metadata keys and keeps every other key (only `tmux_session`, the tmux session a `sxh -w --tmux` client opened the worktree session in: `ExitWorktree` kills it on `remove`, names it on `keep`, and clears the key; and, with feature `overview_removed`, `hub_removed_at`, whose non-empty value the daemon replaces with its own time: [agents](protocol/agents.md#35-sessionoverview) `removed`; any other key is `invalid params`). with feature `session_name_unique`, `unique: true` and a `name` (no `metadata`) gives the session `<name>-<adjective>-<noun>` instead when another live session (not archived or deleted, with a connected client) holds the name, compared as Claude Code 2.1.337 does (case and whitespace folded); the result's `name` tells which name the session took. resuming a session without an active turn makes it `IDLE`; with feature `session_name_source` a `name` set here records metadata `name_source: "user"` (unless the call's `metadata` names `name_source`), and a metadata update that leaves `name_source` out keeps it: clients tell a name the user chose from the one given at creation, and prefill a rename only with the former (`session.overview` entries carry `name_source`, [agents](protocol/agents.md#35-sessionoverview))
   With feature `hub_holder` (HUB-27) the metadata key `hub_holder` marks
@@ -443,6 +451,11 @@ with `kind ∈ primary | fork | subagent`.
   next tool-round boundary (feature `queue_mid_turn`; `delivery:
   "turn_end"` opts out; [turns](protocol/turns.md#mid-turn-delivery)).
   Submission never blocks on worker capacity.
+  The answer comes once the turn has started (or queued). A start can take long
+  (the UserPromptSubmit hooks, two minutes at most; in a print run the MCP servers
+  still connecting, 30 s each by default), so the daemon bounds this request by
+  140 s where other ordered requests have 30 s; clients should wait a little longer
+  (`sxh` waits 150 s) instead of their usual call timeout.
 - `turn.cancel {session_id, turn_id, restore_prompt?, stop?, put_back?}` → `Turn` — `PENDING`, `QUEUED` and `INTERRUPTED` turns are cancelled immediately.
   `stop: true` (feature `overview_working`): the user stopped the session from an agents view (Ctrl+X, `sxh stop`); `session.overview`
   reports it `stopped` until it runs another turn, where a plain cancel (Esc) leaves it as it was ([agents](protocol/agents.md)).
@@ -510,9 +523,10 @@ that wrote them. The daemon sends them back with that message to the same
 model, after a daemon restart too, as Claude Code replays them from its
 transcript. Model context only: clients ignore the field.
 A `user_message` sent with `turn.submit` carries `client`, the client id of the
-connection that sent it (feature `prompt_client`): another client attached to the
-session marks such a prompt (`from <client>`); inputs that come from no client
-(schedules, monitors, messages) have none.
+connection that sent it (feature `prompt_client`), when another client was attached
+to the session at that time: that client marks such a prompt (`from <client>`);
+a prompt sent with no other client attached, and inputs that come from no client
+(schedules, monitors, messages), have none.
 A command turn's `user_message` is `{text: "/name args", slash_command: {name, args?}}`
 and its prompt is the `context` item of source `command` that follows it;
 clients show the first as typed and hide the second (feature `command_invocation`).

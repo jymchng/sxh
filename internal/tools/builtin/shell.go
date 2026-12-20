@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/permissions"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -352,6 +353,34 @@ func (t *executeShell) Definition() tools.Definition {
 		Effects:     []tools.Effect{tools.EffectShell},
 		ResourceKey: "command",
 	}
+}
+
+// ConcurrencySafeCall implements tools.ConcurrentCaller: Claude Code
+// 2.1.351 runs the Bash calls of one response whose commands are
+// read-only at the same time and returns their results as they finish
+// (live, `echo two-a` and `echo two-b`: the second call's result came
+// first in 5 of 5 runs). A background start is not such a call, and
+// neither is a command that changes the directory: the session's
+// working directory follows the last command.
+func (t *executeShell) ConcurrencySafeCall(input json.RawMessage) bool {
+	var a struct {
+		Command         string `json:"command"`
+		RunInBackground bool   `json:"run_in_background"`
+	}
+	if json.Unmarshal(input, &a) != nil || a.RunInBackground || strings.TrimSpace(a.Command) == "" {
+		return false
+	}
+	if !permissions.ReadOnlyShellCommand(a.Command) {
+		return false
+	}
+	for _, part := range shellSeparators.Split(a.Command, -1) {
+		switch f := strings.Fields(part); {
+		case len(f) == 0:
+		case f[0] == "cd" || f[0] == "pushd" || f[0] == "popd":
+			return false
+		}
+	}
+	return true
 }
 
 // shellSeparators splits a command line into its simple commands.

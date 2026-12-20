@@ -94,12 +94,14 @@ var (
 		"agent.started":    1,
 		"checkpoint.taken": 2,
 		"context.changed":  1,
-		"message.created":  7,
-		"session.updated":  3,
-		"skills.listed":    1,
-		"turn.completed":   1,
-		"turn.started":     1,
-		"usage.recorded":   1,
+		// 8: the first turn of a session also records the instruction
+		// files as first sent (a context item no view shows; D347-18).
+		"message.created": 8,
+		"session.updated": 3,
+		"skills.listed":   1,
+		"turn.completed":  1,
+		"turn.started":    1,
+		"usage.recorded":  1,
 	}
 )
 
