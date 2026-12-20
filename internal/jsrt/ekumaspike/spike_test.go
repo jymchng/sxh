@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -551,4 +552,54 @@ func TestErrorMessages(t *testing.T) {
 	} {
 		t.Logf("| `%s` | %s | %s |", src, probeEkuma(src), probeGoja(src))
 	}
+}
+
+// Heap a live runtime with globals.js installed keeps (one per mod).
+func TestRetainedHeapPerVM(t *testing.T) {
+	src, err := os.ReadFile(filepath.Join("..", "globals.js"))
+	must(t, err)
+	const n = 50
+	heap := func() uint64 {
+		runtime.GC()
+		runtime.GC()
+		var m runtime.MemStats
+		runtime.ReadMemStats(&m)
+		return m.HeapAlloc
+	}
+	ctx := context.Background()
+	u, err := ekuma.ParseUnboundScript(ctx, "globals.js", string(src))
+	must(t, err)
+	hu, err := ekuma.ParseUnboundScript(ctx, "host.js", stubHost)
+	must(t, err)
+	base := heap()
+	eks := make([]*ekuma.VM, n)
+	for i := range eks {
+		vm := new(ekuma.VM)
+		fv, err := vm.BindScript(u).Evaluate(ctx)
+		must(t, err)
+		h, _ := vm.BindScript(hu).Evaluate(ctx)
+		_, err = fv.Invoke(ctx, h, map[string]any{"console": true, "noCodeGen": true})
+		must(t, err)
+		eks[i] = vm
+	}
+	ek := (heap() - base) / n
+	runtime.KeepAlive(eks)
+	eks = nil
+	prg := goja.MustCompile("globals.js", string(src), false)
+	hp := goja.MustCompile("host.js", stubHost, false)
+	base = heap()
+	gjs := make([]*goja.Runtime, n)
+	for i := range gjs {
+		vm := goja.New()
+		fv, err := vm.RunProgram(prg)
+		must(t, err)
+		h, _ := vm.RunProgram(hp)
+		fn, _ := goja.AssertFunction(fv)
+		_, err = fn(goja.Undefined(), h, vm.ToValue(map[string]any{"console": true, "noCodeGen": true}))
+		must(t, err)
+		gjs[i] = vm
+	}
+	gj := (heap() - base) / n
+	runtime.KeepAlive(gjs)
+	t.Logf("retained heap per VM with globals.js: ekuma %d KiB, goja %d KiB", ek>>10, gj>>10)
 }
