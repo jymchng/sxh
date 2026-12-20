@@ -1,0 +1,13 @@
+run	model	auto mode	notice has the Bash paragraph	Bash text has the "IMPORTANT: Avoid using this tool" bullet
+bash_auto.stream-json	claude-opus-5-5	True	True	False
+bgbashtui.tui	claude-opus-5-5	True	True	False
+errors_credit.tui	claude-opus-5-5	True	True	False
+model_fable-tui.tui	claude-fable-5-2	True	False	True
+model_haiku-plan.json	claude-sonnet-5-5	False	False	True
+model_haiku-tui.tui	claude-haiku-5-5	True	False	True
+model_id-tui.tui	claude-sonnet-4-6	False	False	True
+model_opusplan-plan.json	claude-opus-5-5	False	False	True
+model_sonnet-tui.tui	claude-sonnet-5-5	True	False	True
+model_switch.tui	claude-sonnet-5-5	True	False	True
+plain.tui	claude-opus-5-5	True	True	False
+thinking_tui.tui	claude-opus-5-5	True	True	False

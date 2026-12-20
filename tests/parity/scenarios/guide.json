@@ -24,6 +24,9 @@
       "settle": 2500
     },
     {
+      "since": 17
+    },
+    {
       "capture": "finished"
     }
   ],
@@ -98,16 +101,5 @@
         }
       }
     ]
-  },
-  "variants": [
-    {
-      "name": ""
-    },
-    {
-      "name": "fbprobe",
-      "env": {
-        "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": ""
-      }
-    }
-  ]
+  }
 }

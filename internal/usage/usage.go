@@ -197,6 +197,19 @@ const MaxByTurn = 500
 // usage of the sessions spawned by this one (subagents, transitively) is
 // rolled into every figure.
 func (s *Service) Session(ctx context.Context, sessionID string, includeChildren bool) (*dto.SessionUsageResult, error) {
+	return s.SessionUntil(ctx, sessionID, includeChildren, "")
+}
+
+// SessionUntil is Session as of the end of one of the session's turns
+// (session.usage {until_turn}): the model calls of the session's own
+// later turns are left out of totals, by_model and by_turn. A client
+// that reports a turn's usage after the daemon started the next turn (a
+// background agent's notification turn) asks this way. "" is Session.
+func (s *Service) SessionUntil(ctx context.Context, sessionID string, includeChildren bool, untilTurn string) (*dto.SessionUsageResult, error) {
+	cut := sqlite.UsageCut{}
+	if untilTurn != "" {
+		cut = sqlite.UsageCut{SessionID: sessionID, TurnID: untilTurn}
+	}
 	ids := []string{sessionID}
 	out := &dto.SessionUsageResult{SessionID: sessionID, IncludeChildren: includeChildren}
 	if includeChildren {
@@ -207,20 +220,20 @@ func (s *Service) Session(ctx context.Context, sessionID string, includeChildren
 		out.Children = kids
 		ids = append(ids, kids...)
 	}
-	t, err := s.repo.TotalsTx(ctx, s.db, ids)
+	t, err := s.repo.TotalsCutTx(ctx, s.db, ids, cut)
 	if err != nil {
 		return nil, err
 	}
 	out.Totals = Totals(t)
 	out.APIMS = t.APIMS
 
-	bm, err := s.repo.ByModelTx(ctx, s.db, ids)
+	bm, err := s.repo.ByModelCutTx(ctx, s.db, ids, cut)
 	if err != nil {
 		return nil, err
 	}
 	out.ByModel = s.modelUsage(ctx, bm)
 
-	bt, err := s.repo.ByTurnTx(ctx, s.db, ids, MaxByTurn)
+	bt, err := s.repo.ByTurnCutTx(ctx, s.db, ids, MaxByTurn, cut)
 	if err != nil {
 		return nil, err
 	}

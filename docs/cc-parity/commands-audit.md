@@ -1841,6 +1841,18 @@ and was checked live.
   `[report]`; alias `/bug`. With nonessential traffic off: `/bug has been
   disabled via the CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC environment
   variable` (`/feedback …` likewise).
+- 2.1.351 (live, 2026-12-20, captures/cc-2.1.351/close351/feedback-*.txt):
+  three switches turn both commands off, and the answer names the first
+  that is set, in this order: `DISABLE_FEEDBACK_COMMAND`,
+  `DISABLE_BUG_COMMAND`, `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`
+  (`/bug has been disabled via the DISABLE_FEEDBACK_COMMAND environment
+  variable` with all three set). `/bug` is listed as `Report a bug or
+  share your session`. With none set /feedback opens `Submit feedback /
+  bug report` / `Describe the issue`. sxh before close351: the traffic
+  variable did not turn them off; now it does (cmd_feedback.go
+  `feedbackOffVars`; test `TestFeedbackOffWithoutNonessentialTraffic`).
+  The claude-code-guide agent's last guideline follows the same
+  switches (knowledge/06-agents-and-background.md).
 - sxh: writes a local bundle (owner decision: telemetry); cancelling
   records `Feedback cancelled`.
 

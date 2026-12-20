@@ -1718,6 +1718,9 @@ func (r headlessRun) finishCC(res ccResult) {
 			for i := range r.cc.held {
 				h := &r.cc.held[i]
 				h.ModelUsage = res.ModelUsage
+				// Its subagent_stats too: the agent it waited for
+				// counts as completed (agent/slow-sub.stream-json).
+				h.SubagentStats = res.SubagentStats
 				if h.ModelUsageSinceLast != nil && res.ModelUsageSinceLast != nil {
 					sum := addModelUsage(*h.ModelUsageSinceLast, *res.ModelUsageSinceLast)
 					h.ModelUsageSinceLast = &sum

@@ -660,6 +660,44 @@ func TestSessionUsageDefaultMaxTokens(t *testing.T) {
 	}
 }
 
+// session.usage {until_turn} (feature usage_until_turn): the report as
+// of the end of a turn leaves out the session's later turns. Claude Code
+// 2.1.351's first print-mode result of a run counts the calls made
+// until then, also when the next turn (a background agent's
+// notification turn) has already run (parity harness agent.stream-json).
+func TestSessionUsageUntilTurn(t *testing.T) {
+	e := start(t, nil)
+	ctx := context.Background()
+	e.d.Fake().SetScript(&fake.Script{Fallback: &fake.Rule{Steps: []fake.ScriptStep{
+		{Text: []string{"ok"}, Usage: &fake.UsageSpec{Input: 7, Output: 3}},
+	}, Then: "repeat_last"}})
+	first := e.runTurn(t, "one", client.SubmitOptions{}).ID
+	second := e.runTurn(t, "two", client.SubmitOptions{}).ID
+	usage := func(until string) client.SessionUsage {
+		var su client.SessionUsage
+		if err := e.c.Do(ctx, "session.usage", map[string]any{"session_id": e.sid, "include_children": true, "until_turn": until}, &su); err != nil {
+			t.Fatal(err)
+		}
+		return su
+	}
+	all := usage("")
+	if all.Totals.Requests != 2 || all.Totals.Input != 14 || len(all.ByTurn) != 2 {
+		t.Fatalf("whole session = %+v", all)
+	}
+	cut := usage(first)
+	if cut.Totals.Requests != 1 || cut.Totals.Input != 7 || len(cut.ByTurn) != 1 || cut.ByTurn[0].TurnID != first ||
+		len(cut.ByModel) != 1 || cut.ByModel[0].Requests != 1 || cut.ByModel[0].Output != 3 {
+		t.Fatalf("until the first turn = %+v", cut)
+	}
+	if got := usage(second); got.Totals.Requests != 2 || len(got.ByTurn) != 2 {
+		t.Fatalf("until the second turn = %+v", got)
+	}
+	// A turn without calls, or an unknown id, cuts nothing.
+	if got := usage("turn_unknown"); got.Totals.Requests != 2 {
+		t.Fatalf("unknown turn = %+v", got)
+	}
+}
+
 func TestCapabilitiesAdvertised(t *testing.T) {
 	e := start(t, nil)
 	var caps struct {
@@ -672,7 +710,7 @@ func TestCapabilitiesAdvertised(t *testing.T) {
 	for _, f := range caps.Features {
 		have[f] = true
 	}
-	for _, f := range []string{"model_list", "model_switch", "effort", "usage", "cost", "model_fallback", "model_refresh", "model_ref", "usage_default_max_tokens"} {
+	for _, f := range []string{"model_list", "model_switch", "effort", "usage", "cost", "model_fallback", "model_refresh", "model_ref", "usage_default_max_tokens", "usage_until_turn"} {
 		if !have[f] {
 			t.Fatalf("feature %s missing from %v", f, caps.Features)
 		}

@@ -37,6 +37,7 @@ free. Line counts exist only for edits whose delta is derivable.
 | `prompt_cache_state` | `prompt_cache` in `usage.recorded` and `session.usage`: the conversation's prompt-cache state (below, "Prompt cache state") |
 | `rate_limits` | `rate_limits` in `usage.recorded`, `session.usage` and `runtime.usage`: the windows the providers report in their rate-limit headers |
 | `usage_default_max_tokens` | `by_model[].default_max_tokens` in `session.usage`: the model's default output limit |
+| `usage_until_turn` | `until_turn` of `session.usage`: the report as of the end of one of the session's turns |
 | `model_aliases` | Claude Code's model aliases (`sonnet`, `opus`, `haiku`, `fable`, `best`, `sonnet[1m]`, `opus[1m]`, `fable[1m]`, `haiku[1m]`, `opusplan`, `opusplan[1m]`, `default`) resolve on an anthropic provider as Claude Code 2.1.351 resolves them; `model.list` lists the family rows (`source: "alias"`, `resolved`) and reports `session.configured` for any chosen model (below, "Claude Code's model aliases") |
 | `usage_attribution` | `runtime.usage {attribution: true, session_id?}` returns `attribution`: what contributed to the usage, by behaviour, skill, agent type, plugin, MCP server and schedule |
 
@@ -47,7 +48,7 @@ free. Line counts exist only for edits whose delta is derivable.
 | Method | Params | Result | Role |
 |---|---|---|---|
 | `model.list` | `{session_id?, refresh?, provider?}` | `ModelList` | observer |
-| `session.usage` | `{session_id, include_children?}` | `SessionUsage` | observer |
+| `session.usage` | `{session_id, include_children?, until_turn?}` | `SessionUsage` | observer |
 | `runtime.usage` | `{since?}` | `RuntimeUsage` | observer |
 | `session.configure` | `{session_id, provider?, model?, effort?, …}` | `Session` | controller (core method; this area validates the keys) |
 | `turn.submit` | `{…, effort?}` | `Turn` | controller (core method; `effort` added here) |
@@ -352,6 +353,16 @@ unset (Claude Code's table for Claude models, cut to the limit the
 provider states; 32000 for a model nothing describes). It is what
 Claude Code 2.1.351 reports as `modelUsage[m].maxOutputTokens` in print
 mode, whatever the variable says.
+
+`until_turn` (feature `usage_until_turn`) names one of the session's
+turns: `totals`, `by_model` and `by_turn` then leave out the model calls
+of the session's own other turns made after that turn's last call (the
+child sessions' calls stay). A turn without model calls, or an unknown
+id, cuts nothing. `sxh -p` asks this way for a turn's result, so a turn
+the daemon started meanwhile (a background agent's notification turn)
+is not counted in the earlier turn's `modelUsage`, as in Claude Code
+2.1.351, whose first result of such a run counts three calls and the
+second one the fourth (parity harness agent.stream-json).
 
 - `wall_ms` is the sum of the session's own turn wall times (start to
   completion; a running turn counts up to now).

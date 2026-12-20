@@ -6,6 +6,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/ccprompt"
 	"github.com/sxh-io/sxh/internal/extensions"
+	"github.com/sxh-io/sxh/internal/runtime/agent"
 )
 
 // guideFront is the order of Claude Code 2.1.351's bundled skills and
@@ -51,7 +52,9 @@ func (m *Module) guideSetup(ctx context.Context, sessionID string) (skills, plug
 	for _, c := range snap.commands {
 		add(c.Name, c.Description, c.Source, c.Kind)
 	}
-	for _, s := range snap.skills {
+	// The bundled /code-review's description is the listing's: with the
+	// filter sentence in a terminal session (withReviewDescription).
+	for _, s := range m.withReviewDescription(ctx, agent.TurnInfo{SessionID: sessionID}, snap.skills) {
 		add(s.Name, s.Description, s.Source, extensions.KindSkill)
 	}
 	for _, e := range snap.servers {

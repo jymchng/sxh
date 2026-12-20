@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sxh-io/sxh/internal/ccprompt"
 	"github.com/sxh-io/sxh/internal/providers"
 )
 
@@ -117,5 +118,30 @@ func TestSubagentSystemBlocks(t *testing.T) {
 	}
 	if len(sent) != 2 || sent[0] != "ID" || !strings.HasPrefix(sent[1], "AGENT") || !strings.HasSuffix(sent[1], "\n\nENV") {
 		t.Fatalf("sent blocks %q", sent)
+	}
+}
+
+// A teammate's default prompt has its parts one newline apart (Claude
+// Code 2.1.351, parity harness teams.tui mate#1): the static part and
+// each session section; what is appended (the teammate section) keeps
+// its blank line. The main conversation keeps blank lines throughout.
+func TestTeammatePromptJoinsPartsWithOneNewline(t *testing.T) {
+	spec := promptSpec{identity: "ID", user: "# Agent Teammate Communication\n\nRules", main: ccprompt.Main{Interactive: true, SystemTurns: true, Skills: true, Model: "claude-opus-5-5"}}
+	mainText, _, _ := systemPrompt(spec, nil)
+	spec.teammate = true
+	mate, parts, blocks := systemPrompt(spec, nil)
+	var joined string
+	for _, p := range parts {
+		joined += p.Text
+	}
+	if joined != mate || providers.JoinSystem(blocks) != mate || len(blocks) != 2 {
+		t.Fatalf("parts or blocks do not add up to the prompt (%d blocks)", len(blocks))
+	}
+	static, sections := ccprompt.Static(spec.main), ccprompt.Sections(spec.main)
+	if want := "ID\n" + static + "\n" + strings.Join(sections, "\n") + "\n\n# Agent Teammate Communication\n\nRules"; mate != want {
+		t.Fatalf("teammate prompt:\n%q\nwant\n%q", mate, want)
+	}
+	if want := "ID\n" + static + "\n\n" + strings.Join(sections, "\n\n") + "\n\n# Agent Teammate Communication\n\nRules"; mainText != want {
+		t.Fatalf("main prompt changed:\n%q", mainText)
 	}
 }

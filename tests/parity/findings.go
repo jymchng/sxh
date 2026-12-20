@@ -64,6 +64,19 @@ const Findings = "\n## Findings that need the owner or a decision\n\n" +
 	"   prompt for opusplan and haiku in plan mode, and no skill listing\n" +
 	"   for an agent without the Skill tool (finding a-attribution, now\n" +
 	"   gone; init's AGENTS.md line is b-init-agents-md).\n" +
+	"   Since close351 (2026-12-20) `b-attribution` and\n" +
+	"   `b-product-adaptation` take only their own lines, and what they\n" +
+	"   hid is fixed: a subagent's second system block has no newline at\n" +
+	"   its start; in auto mode on claude-opus-5-5 the Bash text has no\n" +
+	"   \"IMPORTANT: Avoid using this tool to run `cat` …\" bullet; the\n" +
+	"   older Bash text is 2.1.351's; a local command's record (/model)\n" +
+	"   and the prompt after it are one user message; the unknown slash\n" +
+	"   command note; the guide's last guideline follows /feedback's\n" +
+	"   switches and its skill list Claude Code's command order; a\n" +
+	"   result written while the daemon runs the next turn counts no\n" +
+	"   call of that turn, and a held result has the subagent_stats at\n" +
+	"   writing (scenarios agent and agent/slow-sub make both orders\n" +
+	"   certain).\n" +
 	"5. **Claude Code facts the harness measured** (for the remaining\n" +
 	"   waves): default effort `medium` for the 5.5 models and `high` for\n" +
 	"   claude-sonnet-4-6 (max_tokens 32000); thinking `adaptive` always,\n" +

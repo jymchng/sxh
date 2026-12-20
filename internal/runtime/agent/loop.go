@@ -1498,7 +1498,7 @@ func (l *Loop) assemble(ctx context.Context, info TurnInfo, settings ModelSettin
 	}
 	spec := promptSpec{
 		identity: hooks.identity(ctx, info), user: settings.System, replace: replace,
-		subagent: settings.Subagent, bare: settings.Bare, place: settings.BarePlace, static: hooks.static(), appendix: settings.SystemAppend,
+		subagent: settings.Subagent, teammate: settings.Teammate, bare: settings.Bare, place: settings.BarePlace, static: hooks.static(), appendix: settings.SystemAppend,
 		main: ccprompt.Main{
 			Interactive: !settings.Headless, OutputStyle: settings.OutputStyle,
 			SystemTurns: providers.DescribesSystemTurns(ctx, settings.Provider, settings.Model),
@@ -1938,6 +1938,11 @@ type promptSpec struct {
 	user     string // settings.System
 	replace  bool
 	subagent bool
+	// teammate: an agent team's member. Claude Code 2.1.351 joins the
+	// parts of its default prompt (the static part and each session
+	// section) with one newline where the main conversation has a blank
+	// line (parity harness teams.tui mate#1).
+	teammate bool
 	bare     bool   // settings.Bare
 	place    string // settings.BarePlace
 	main     ccprompt.Main
@@ -2038,18 +2043,25 @@ func systemPrompt(spec promptSpec, sections []SystemPart) (string, []SystemPart,
 	head := spec.identity + "\n" + static
 	parts := []SystemPart{{Kind: "system", Text: head}}
 	// The session's part, attributed: the memory section to "memory".
+	sep := "\n\n"
+	if spec.teammate {
+		sep = "\n"
+	}
 	var dyn strings.Builder
 	for i, sec := range ccprompt.Sections(m) {
 		text := sec
 		if i > 0 {
-			text = "\n\n" + sec
+			text = sep + sec
 		}
 		dyn.WriteString(text)
 		kind := "system"
 		if m.Memory != "" && strings.TrimRight(sec, "\n") == m.Memory {
 			kind = "memory"
 		}
-		parts = addPart(parts, kind, gapText(i, text))
+		if i == 0 {
+			text = sep + text // parts it from the static part
+		}
+		parts = addPart(parts, kind, text)
 	}
 	extra := append([]string(nil), spec.static...)
 	if spec.user != "" {
@@ -2065,17 +2077,12 @@ func systemPrompt(spec promptSpec, sections []SystemPart) (string, []SystemPart,
 		dyn.WriteString(text)
 		parts = addPart(parts, s.Kind, text)
 	}
-	system := head + "\n\n" + dyn.String()
-	return system, parts, providers.ConversationBlocks(spec.identity, static, dyn.String())
-}
-
-// gapText is the attributed text of the i-th session section: the first
-// one carries the blank line that parts it from the static part.
-func gapText(i int, text string) string {
-	if i == 0 {
-		return "\n\n" + text
+	system := head + sep + dyn.String()
+	if spec.teammate {
+		// One text after the identity line: no static part of its own.
+		return system, parts, providers.IdentityBlocks(system)
 	}
-	return text
+	return system, parts, providers.ConversationBlocks(spec.identity, static, dyn.String())
 }
 
 // addPart appends text to the last part when it has the same kind.

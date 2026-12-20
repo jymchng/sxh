@@ -201,15 +201,6 @@
   "run": "^model/haiku"
  },
  {
-  "id": "a-local-command-transcript",
-  "class": "a",
-  "run": "^model/switch\\.tui$",
-  "field": "^body\\.(messages\\[0\\]\\.content|safeguards\\[0\\]\\.classifier_context\\.text_provenance\\.authors.*)$",
-  "title": "A local slash command (/model) is not put into the conversation",
-  "note": "Claude Code 2.1.351 sends the /model command that ran before the prompt as user blocks: <local-command-caveat>, <command-name>/model</command-name>…, <local-command-stdout>Set model to …</local-command-stdout>, then the prompt; its classifier_context.text_provenance lists them as authors app and other before the typed prompt. sxh sends only the prompt, so the authors list has one typed entry. Larger than a wire fix (the local-command transcript of the TUI's slash commands); listed for a later stream.",
-  "location": "internal/tui (slash commands), internal/application/requestmeta.go (provenance)"
- },
- {
   "id": "b-attribution-heal",
   "class": "b",
   "run": "^errors/invalid\\.",
@@ -218,6 +209,17 @@
   "title": "Final blind-heal attempt: no attribution reminder block (owner decision)",
   "note": "Claude Code 2.1.351's last heal attempt (legacy reminders, tools inlined) puts its attribution reminder among the <system-reminder> blocks of the first message; sxh adds none (b-attribution), so the message has one block less. The other blocks match (blind heal rewritten 2026-12-17, TestBlindHeal400).",
   "location": "internal/providers/anthropic/anthropic.go"
+ },
+ {
+  "id": "c-traffic-privacy-note",
+  "class": "c",
+  "run": "^plain/api-all-traffic\\.",
+  "field": "^body\\.system\\[\\d+\\]\\.text$",
+  "cc_only": "^( - <product> is available as a CLI in the terminal, desktop app \\(Mac/Windows\\), web app \\(claude\\.ai/code\\), and IDE extensions \\(VS Code, JetBrains\\)\\.)$",
+  "sxh_only": "^(You must treat information you learn about the user and their project as private\\. .*| - <product> is available as a CLI in the terminal\\.|)$",
+  "title": "The privacy paragraph is sent only with non-essential traffic off",
+  "note": "Claude Code 2.1.351 sends \"You must treat information you learn about the user and their project as private. …\" in every isolated run (CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1) but not in plain/api-all-traffic.json, the run that allows non-essential traffic; a one-off guide run without the variable (2026-12-20, base_url network, the flag service unreachable) lacks it too, in the main prompt and in the subagent's notes, so it follows the variable or a flag default that depends on it, not a fetched flag. sxh sends the paragraph always (the stricter choice; what a signed-in Claude Code sends is for the signed-in probes). The product line in the same text is b-product-adaptation.",
+  "location": "internal/ccprompt/system.go (Privacy)"
  },
  {
   "id": "c-flag-pasted-note",
@@ -246,6 +248,17 @@
   "title": "No Bash attribution lines (owner decision)",
   "note": "Claude Code's Bash description ends with \"- End git commit messages and PR bodies with the attribution lines given in the conversation's system-reminder, when one is present.\"; its older text (the Claude models without mid-conversation system messages) says so in the commit and the PR step. sxh adds no attribution (docs/differences-from-cc.md \"Prompt adaptations\"), so the line is left out and the two steps end before the attribution sentence. The entry takes the description only when these lines are all that differs (cc_only/sxh_only).",
   "location": "internal/tools/builtin/shell.go, internal/tools/ccdefs/legacy.json"
+ },
+ {
+  "id": "b-attribution-shift",
+  "class": "b",
+  "run": "^(model/switch\\.tui|slash/unknown\\.text)$",
+  "field": "^body\\.messages\\[0\\]\\.content(\\(len\\)|\\[\\d+\\]\\.text)$",
+  "cc_only": "^(<system-reminder>|</system-reminder>|Attribution for git commits and pull requests you create from here on .*|- End git commit messages with:|Co-Authored-By: Claude .* <noreply@anthropic\\.com>|- End pull request descriptions with:|🤖 Generated with \\[<product>\\]\\(https://claude\\.com/claude-code\\)|<local-command-caveat>The command below was run directly in <product>, .*</local-command-caveat>|<command-name>/model</command-name>| {12}<command-message>model</command-message>| {12}<command-args>sonnet</command-args>|<local-command-stdout>Set model to `Sonnet 5\\.5` and saved as your default for new sessions</local-command-stdout>|[35]|)$",
+  "sxh_only": "^(<local-command-caveat>The command below was run directly in <product>, .*</local-command-caveat>|<command-name>/model</command-name>| {12}<command-message>model</command-message>| {12}<command-args>sonnet</command-args>|<local-command-stdout>Set model to `Sonnet 5\\.5` and saved as your default for new sessions</local-command-stdout>|parity model: which model|/no-such-command|[24])$",
+  "title": "The blocks after the missing attribution reminder come one place earlier (owner decision, see b-attribution)",
+  "note": "Where the first user message is a list of blocks, Claude Code's attribution reminder is one of them: before the /model command's record in model/switch.tui ([attribution, <local-command-caveat>, <command-name>/model…, <local-command-stdout>Set model to …, prompt]: 5 blocks, sxh 4) and after the unknown-command note in slash/unknown.text ([note, attribution, prompt]: 3 blocks, sxh 2). sxh adds no attribution (b-attribution), so the blocks after it are compared one place apart. Checked on the 2026-12-20 run: the other blocks are the same on both sides (the /model record is sent since close351, the former a-local-command-transcript). The entry takes only the lines of those blocks.",
+  "location": "internal/ccprompt (no attribution)"
  },
  {
   "id": "b-attribution-legacy",
@@ -289,14 +302,16 @@
   "sxh_only": "^(ToolSearch is no longer available\\. .*|parity error: trigger the error)$"
  },
  {
-  "id": "a-guide-prompt",
-  "field": "^body\\.system\\[\\d+\\]\\.text$",
-  "class": "a",
+  "id": "b-guide-setup",
+  "class": "b",
   "run": "^guide\\.tui$",
   "where": "sub#",
-  "title": "claude-code-guide's system prompt: what is left after attrib",
-  "note": "Since attrib (2026-12-18) the guide's prompt has Claude Code 2.1.351's five domains, the plugin-eval guideline and the embedded \"Plugin eval and /skill-doctor\" reference, and the Claude API index https://platform.claude.com/docs/llms.txt. Left: (1) sxh's second system block of every subagent starts with a newline (providers.IdentityBlocks cuts the prompt after the identity line; Claude Code's subagent block has none, its main prompt's static block has one; elsewhere b-product-adaptation takes these texts whole); (2) \"(CLAUDE.md, .sxh/ and .claude/ directories)\" (sxh reads both folders, an adaptation); (3) the last guideline: Claude Code, with /feedback off (no claude.ai login, non-essential traffic off), points to the GitHub issues page, sxh to /feedback; (4) the \"Available custom skills\" list of the user's setup: the order of /code-review and /plugin-authoring, init's AGENTS.md (owner decision), `claude doctor` named `sxh doctor`, Claude Code's /statusline, /insights and /team-onboarding commands that sxh does not have, and sxh's \"Settings keys configured\" line (theme, from the seeded settings). Not in scope of a-attribution; listed for a later stream.",
-  "location": "internal/ccprompt/agents_cc_adapt.go (GuidePrompt), internal/application/agents_builtin.go (guideContext), internal/providers/cache.go (IdentityBlocks)"
+  "field": "^body\\.system\\[\\d+\\]\\.text$",
+  "cc_only": "^(- When you cannot find an answer or the feature doesn't exist, direct the user to report the issue at https://github\\.com/anthropics/claude-code/issues|- /doctor: Health-check the user's <product> setup and fix issues: diagnose installation health — what the `claude doctor` terminal diagnostics cover — from local data \\(duplicate or leftover installs, .* Use when the user asks for a doctor run, checkup, audit, tune-up, or cleanup of their <product> setup or configuration\\.|- /init: Initialize a new CLAUDE\\.md file with codebase documentation)$",
+  "sxh_only": "^(- When you cannot find an answer or the feature doesn't exist, direct the user to report the issue at https://github\\.com/jymchng/<product>/issues|- /doctor: Health-check the user's <product> setup and fix issues: diagnose installation health — what the `<product> doctor` terminal diagnostics cover — from local data \\(duplicate or leftover installs, .* Use when the user asks for a doctor run, checkup, audit, tune-up, or cleanup of their <product> setup or configuration\\.|- /init: Initialize a new AGENTS\\.md file with codebase documentation|\\*\\*Settings keys configured \\(values omitted\\):\\*\\* theme\\. To see values, the user can run the in-session `/config` command or open `~/\\.<product>/settings\\.json`\\.|)$",
+  "title": "claude-code-guide's prompt: sxh's issues page, `sxh doctor`, init's AGENTS.md, and the harness's theme setting",
+  "note": "Since close351 (2026-12-20) the guide's prompt is Claude Code 2.1.351's: no newline at the start of a subagent's second system block, \"(CLAUDE.md, .sxh/ directory)\", the last guideline by /feedback's switches (the issues page when DISABLE_FEEDBACK_COMMAND, DISABLE_BUG_COMMAND or CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set, as in every harness run; else /feedback), the skills in the order of Claude Code's command list with /statusline, /insights and /team-onboarding, and /code-review's terminal description. Left, by owner decision: the issues page is sxh's (docs/differences-from-cc.md \"Prompt adaptations\"), the doctor skill names the `sxh doctor` command (the program's name, §3), init writes AGENTS.md (b-init-agents-md). Environment: the harness seeds sxh's theme in settings.json (Claude Code keeps it in .claude.json), so sxh lists a \"Settings keys configured\" line. The entry takes the text only when these lines are all that differs.",
+  "location": "internal/ccprompt/agents_cc_adapt.go (GuidePrompt), internal/extensions/module/guide_setup.go"
  },
  {
   "id": "a-message-blocks",
