@@ -599,7 +599,12 @@ once: the directive stands where it stood, the answer follows, then a
 reminder to pick up from that answer (Claude Code 2.1.346). It runs in
 the background and reports to the session like any background subagent
 (`subagent.started` with an empty `call_id`, the completion notification).
-`name` is the directive on one line, cut at 60 characters. An empty
+`name` is the fork's name, as `/subtask` names one (the directive's first
+three words joined with dashes, lowercased, letters, digits and dashes
+only, at most 24 characters; a name a subagent of the session already has
+gets `-2`, `-3`, …; Claude Code 2.1.353, live: "what is the codeword" →
+`what-is-the`); the fork's description is the directive on one line, cut
+at 50 characters. An empty
 `directive` or another role is -32602; a fork the module refuses (depth or
 parallel limits, no fork support) is -32002 `conflict` with the reason as
 `data`. `origin` is informational (`"btw"`).

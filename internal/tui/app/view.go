@@ -543,12 +543,13 @@ func (m *Model) awaitingUser() bool {
 
 // paneLive is the live area drawn above a modal pane.
 func (m *Model) paneLive(w int) []string {
-	if !m.liveOverPane() {
-		return m.liveArea(w, true)
-	}
-	live := m.liveArea(w, false)
+	live := m.liveArea(w, !m.liveOverPane())
+	// The pane's rule follows the last row, with or without a turn:
+	// Claude Code 2.1.353 (live, /btw and /model over a conversation
+	// longer than the screen; captures cc-2.1.353/btw) leaves no blank
+	// row between the conversation's last row and the rule.
 	for len(live) > 0 && live[len(live)-1] == "" {
-		live = live[:len(live)-1] // the rule follows the last row
+		live = live[:len(live)-1]
 	}
 	return live
 }
