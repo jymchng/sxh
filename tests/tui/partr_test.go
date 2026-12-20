@@ -86,8 +86,17 @@ func TestScreenReaderUserSettingAndTurnMarks(t *testing.T) {
 	term.Type("e2e hello")
 	term.Send(harness.KeyEnter)
 	term.WaitFor("status: done")
-	out := string(term.Output())
-	c, d := strings.Index(out, "\x1b]133;C\a"), strings.Index(out, "\x1b]133;D;0\a")
+	// The marks may come a moment after the status row is drawn (a
+	// separate write): read the output until they are all there.
+	var out string
+	var c, d int
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		out = string(term.Output())
+		c, d = strings.Index(out, "\x1b]133;C\a"), strings.Index(out, "\x1b]133;D;0\a")
+		if (c >= 0 && d > c && strings.Contains(out[d:], "\x1b]133;A\a\x1b]133;B\a")) || time.Now().After(deadline) {
+			break
+		}
+	}
 	if c < 0 || d < c || !strings.Contains(out[d:], "\x1b]133;A\a\x1b]133;B\a") {
 		t.Fatalf("OSC 133 marks: C at %d, D at %d", c, d)
 	}

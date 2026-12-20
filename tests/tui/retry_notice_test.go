@@ -70,8 +70,11 @@ func TestRetryNoticeMidTurnStays(t *testing.T) {
 		t.Fatalf("the notice (row %d) must stay where the dialog closed, above the answer (row %d):\n%s", n, a, s.Framed())
 	}
 
+	// The note for the model joins this prompt's user message (Claude
+	// Code merges consecutive user messages); the scripted reply does
+	// not echo it, so the screen shows only what the TUI draws.
 	submit(term, "e2e retry next")
-	term.WaitFlat("(fake) e2e retry next")
+	term.WaitFlat("Retry-next-done.")
 	s = waitIdle(term)
 	dump(t, "next", s)
 	if !s.ContainsFlat(row) || s.ContainsFlat("Permission granted") || s.ContainsFlat("Told sxh") {

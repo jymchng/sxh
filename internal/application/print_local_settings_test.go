@@ -75,3 +75,26 @@ func TestPrintModeLoadsLocalAllowRules(t *testing.T) {
 		t.Errorf("ignore persisted trust: rules %v, NoLocalRules %v", rules, noLocal)
 	}
 }
+
+// The selection a permission check read just before `sxh -p` marked the
+// session non-interactive must not outlive the mark: CI's fast runner
+// asked can_use_tool within the selection cache's 200 ms and lost
+// Claude Code's addRules (localSettings) suggestion (v0.1.109 ci).
+func TestNonInteractiveMarkDropsTheCachedSelection(t *testing.T) {
+	s := newPermissionSettingsServices(t)
+	ctx := context.Background()
+	work := t.TempDir()
+	sess, err := s.SessionCreateWith(ctx, CreateOptions{Name: "p", WorkspacePath: work, AllowUntrusted: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.settingsMod().policy(ctx, sess.ID, work).NoLocalRules {
+		t.Fatal("an untrusted interactive session loads its local settings")
+	}
+	if _, err := s.SessionConfigure(ctx, sess.ID, map[string]string{ConfigNonInteractive: "true"}, "test"); err != nil {
+		t.Fatal(err)
+	}
+	if s.settingsMod().policy(ctx, sess.ID, work).NoLocalRules {
+		t.Fatal("right after the non-interactive mark the session still reads as untrusted (stale selection)")
+	}
+}

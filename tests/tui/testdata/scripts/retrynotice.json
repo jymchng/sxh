@@ -20,6 +20,11 @@
       "steps": [
         {"text": ["Retry-slow-working.\n", "Retry-slow-done."], "hold": "retryslow", "hold_at": 1}
       ]
+    },
+    {
+      "name": "retry-next",
+      "match": "(^|\\n)e2e retry next$",
+      "steps": [{"text": ["Retry-next-done."]}]
     }
   ],
   "on_exhausted": "echo"

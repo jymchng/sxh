@@ -129,6 +129,13 @@ func (m *settingsModule) Init(s *Services) error {
 	s.RegisterConfigValidator(ConfigManagedSettings, m.validateManaged)
 	s.RegisterConfigValidator(ConfigModel, m.validateModel)
 	s.registerConfigRoot(m.forget)
+	// The non-interactive mark makes a print session load its local
+	// settings (printTrusted): a selection read just before it must not
+	// be kept. The extensions module vets the value.
+	s.RegisterConfigValidator(ConfigNonInteractive, func(context.Context, ConfigCheck) error {
+		m.forget()
+		return nil
+	})
 	s.RegisterConfigValidator(ConfigIgnoreTrust, func(_ context.Context, c ConfigCheck) error {
 		m.forget()
 		switch c.Value {
