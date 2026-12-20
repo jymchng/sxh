@@ -25,6 +25,9 @@ import (
 //     buffer (sxh's auto_compact_ratio, when set, lowers it further to
 //     that share of the effective window, as Claude Code's
 //     CLAUDE_AUTOCOMPACT_PCT_OVERRIDE does);
+//   - the threshold is enforced unless the window's source is "auto"
+//     (Source, Enforced): a 1M Claude model's default window is the
+//     tuned 400000, source "experiment", effective 380000 (2.1.351);
 //   - the background summary (precomputeCompactionEnabled) starts at 80%
 //     of the effective window, or at the trigger when that is lower; a
 //     configured window below 200000 tokens compacts without one.
@@ -96,14 +99,18 @@ type compactPolicy struct {
 	// PctOverride is CLAUDE_AUTOCOMPACT_PCT_OVERRIDE (0 = unset).
 	PctOverride float64
 	// Source is Claude Code's name for what decided the window: "env",
-	// "settings", "ratio" (sxh's auto_compact_ratio), "unknown-model"
-	// (the model's window is not known: the daemon's default) or
-	// "auto" (the provider or the catalog knows the window).
+	// "settings", "ratio" (sxh's auto_compact_ratio), "experiment" (the
+	// window Claude Code tunes for a 1M model, AutoWindow),
+	// "model-default" (ModelDefault), "unknown-model" (the model's
+	// window is not known: the daemon's default) or "auto" (the
+	// provider or the catalog knows the window and nothing lowers it).
 	Source string
-	// Enforced: compaction runs at the threshold. Claude Code 2.1.337
-	// does not enforce the threshold of an "auto" window: it sends the
-	// request and compacts when the provider refuses it as too long
-	// (reactive compaction).
+	// Enforced: compaction runs at the threshold. Claude Code does not
+	// enforce the threshold of an "auto" window: it sends the request
+	// and compacts when the provider refuses it as too long (reactive
+	// compaction). Every other source is enforced: with default
+	// windows a session on a 1M Claude model compacts at 367000 tokens
+	// (effective window 380000, 2.1.351 live).
 	Enforced bool
 	// WarnAt is the start of the warning level and Blocking the size at
 	// which a request is not sent when no compaction makes room.
@@ -198,7 +205,10 @@ func (m *Module) policyFor(ctx context.Context, sess *session.Session, provider,
 		}
 	}
 	window := p.Window
-	if cw, ok := providers.ClaudeContextWindows(model); ok && p.WindowSource == "model" {
+	// Claude Code tunes a Claude model's window whoever reports the
+	// model's own (its table, the provider's model list); a window the
+	// user states (config, CLAUDE_CODE_MAX_CONTEXT_TOKENS) stands.
+	if cw, ok := providers.ClaudeContextWindows(model); ok && (p.WindowSource == "model" || p.WindowSource == "catalog" || p.WindowSource == "provider") {
 		p.ModelDefault = cw.ModelDefault
 		if cw.Auto > 0 && cw.Auto < p.Window {
 			p.AutoWindow = cw.Auto
@@ -278,6 +288,14 @@ func (m *Module) policyFor(ctx context.Context, sess *session.Session, provider,
 		p.Source = p.ConfiguredSource
 	case p.Ratio > 0:
 		p.Source = "ratio"
+	case p.AutoWindow > 0:
+		// Claude Code's tuned window of a 1M model (400k). 2.1.351
+		// compacts at its threshold with default windows: its log says
+		// `level=compact effectiveWindow=380000`, `routing through
+		// reactive (thresholdSource=experiment)` (OWN-095).
+		p.Source = "experiment"
+	case p.ModelDefault:
+		p.Source = "model-default"
 	case p.WindowSource == "default" && !envTruthy(env("CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT")):
 		p.Source = "unknown-model"
 	default:

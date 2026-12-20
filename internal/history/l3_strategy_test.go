@@ -97,6 +97,57 @@ func TestL3ThresholdKeepsLastRound(t *testing.T) {
 	}
 }
 
+// OWN-095 (Claude Code 2.1.351, docs/cc-parity/captures/cc-2.1.351/
+// subagent-large-prompt, cc3-huge-default: `level=compact
+// effectiveWindow=380000`, `routing through reactive
+// (thresholdSource=experiment)`): with default windows a session on a
+// 1M Claude model compacts at the threshold of the tuned 400k window,
+// 367000 tokens, without waiting for the provider to refuse a request.
+func TestL3DefaultWindowCompactsAtThreshold(t *testing.T) {
+	e := setup(t, daemontest.Options{Configure: func(c *config.Config) {
+		p := c.Providers.Registry["fake"]
+		p.Model = "claude-opus-5-5"
+		c.Providers.Registry["fake"] = p
+		c.SystemSettings = []byte(`{"precomputeCompactionEnabled": false}`)
+	}})
+	var rep struct {
+		strategyContext
+		EffectiveWindow int64 `json:"effective_window"`
+		AutoWindow      int64 `json:"auto_compact_auto_window"`
+	}
+	if err := e.c.Do(ctx(t), "session.context", map[string]any{"session_id": e.sid}, &rep); err != nil {
+		t.Fatal(err)
+	}
+	if !rep.Enforced || rep.ThresholdSource != "experiment" || rep.ContextWindow != 1000000 || rep.AutoWindow != 400000 ||
+		rep.EffectiveWindow != 380000 || rep.Threshold != 367000 || rep.WarnAt != 347000 {
+		t.Fatalf("session.context = %+v", rep)
+	}
+	f := e.d.Fake()
+	f.SetSteps(
+		fake.TextStep{Chunks: []string{"first answer"}, Usage: providers.Usage{InputTokens: 366000}},
+		fake.TextStep{Chunks: []string{"second answer"}, Usage: providers.Usage{InputTokens: 368000}},
+		fake.TextStep{Chunks: []string{"<summary>DEFAULT-SUMMARY</summary>"}},
+		fake.TextStep{Chunks: []string{"third answer"}},
+	)
+	e.run(t, "first question")
+	// 366000 and the new prompt: under 367000, nothing is compacted.
+	e.run(t, "second question")
+	if c := e.compacted(t); len(c) != 0 {
+		t.Fatalf("compacted under the threshold: %v", c)
+	}
+	e.run(t, "third question")
+	reqs := f.Requests()
+	if len(reqs) != 4 || !strings.Contains(requestText(reqs[2]), history.ForkSummaryMarker) {
+		t.Fatalf("requests = %d, the third is not the summary request", len(reqs))
+	}
+	if after := requestText(reqs[3]); hasLine(after, "first question") || !strings.Contains(after, "DEFAULT-SUMMARY") || !hasLine(after, "third question") {
+		t.Fatalf("after the compaction:\n%s", after)
+	}
+	if c := e.compacted(t); len(c) != 1 || c[0]["automatic"] != true || c[0]["trigger"] == history.TriggerReactive {
+		t.Fatalf("session.compacted = %v", c)
+	}
+}
+
 // D349-19 (Claude Code 2.1.351, docs/cc-parity/captures/cc-2.1.351/
 // subagent-large-prompt): over the threshold after the first tool round
 // of a conversation, nothing is compacted: only the starting prompt

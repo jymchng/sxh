@@ -316,11 +316,10 @@ func init() { daemonlink.RegisterGate(GateAgentFork, []string{"agent.fork"}) }
 // forked subagent gets the conversation, the side answer and the side
 // question as its directive. The client sends the question and its
 // answer as extra_messages and the question as the directive; sxh-daemon
-// sees the question repeated and sends it once (D346-26: 2.1.337 asked
-// the fork twice). 2.1.346's fork request (captures
-// cc-2.1.346/gap-wave-p4/btw.requests.jsonl, strings S346-31) has the
-// directive, the answer, then "Pick up from the /btw answer above
-// rather than answering again. …", which the daemon builds. Its outcome is a system
+// sees the question repeated and writes the fork's directive as Claude
+// Code 2.1.351 signed in does (application.BtwForkDirective: the
+// question and the answer quoted in the fork's one user message, no
+// reminder; OWN-094). Its outcome is a system
 // line: `⑂ forked <name> (<id4>)`, `Nothing to fork yet. Send a message
 // first.`, or `Couldn't fork: <error>`, recorded under `/btw <question>`
 // (2.1.353, live: `❯ /btw what is the codeword` / `⎿ ⑂ forked
