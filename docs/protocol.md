@@ -436,7 +436,7 @@ with `kind ∈ primary | fork | subagent`.
   `restore_prompt: true` (feature `cancel_drops_prompt`): the client puts the prompt back into its input, and a user's
   turn that produced nothing leaves the conversation ([turns](protocol/turns.md#9-cancel-before-output)).
   `put_back: <queued turn id>` (feature `cancel_put_back`): a prompt the turn took mid-turn goes back to the queue when
-  the model has not answered it; `turn.queued_put_back` follows ([turns](protocol/turns.md#93-put-back-on-interrupt-feature-cancel_put_back)).
+  the model has not answered it; `turn.queued` and `turn.queued_put_back` then precede `turn.cancelled` ([turns](protocol/turns.md#93-put-back-on-interrupt-feature-cancel_put_back)).
   It is the user's interrupt: the session's pending wake-ups are cancelled with the turn
   (feature `wakeup_interrupt`; [schedules](protocol/schedules.md#wake-ups-and-the-interrupt))
 - `turn.get {session_id, turn_id}` → `Turn`
@@ -683,6 +683,7 @@ Durable:
 |---|---|
 | `turn.queued` | `{turn_id, session_id, position, source}` |
 | `turn.started` | `{turn_id, session_id, from, source?, joined?}` — `joined`: the queued turns whose prompts start the turn with it ([turns](protocol/turns.md#mid-turn-delivery)) |
+| `turn.queued_put_back` | `{session_id, turn_id, from_turn_id, queued_turn_id, item_id, input}` — a prompt the cancelled turn `turn_id` took mid-turn is queued again as `queued_turn_id`; its item `item_id` left the conversation (feature `cancel_put_back`, [turns](protocol/turns.md#93-put-back-on-interrupt-feature-cancel_put_back)) |
 | `turn.suspended` | `{turn_id, session_id, reason}` — feature `turn_resume` ([turns](protocol/turns.md#6-turns-across-daemon-restarts)) |
 | `turn.resumed` | `{turn_id, session_id, reason, resume_count, max_resumes, completed_calls, interrupted_calls, rerun_calls}` — feature `turn_resume` |
 | `turn.status_changed` | `{turn_id, session_id, from, to, reason?}` — approval window enter/leave |
