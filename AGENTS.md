@@ -53,9 +53,15 @@ These rules apply to every human or AI contributor, including subagents.
 - **The `dev` branch** (owner instruction, 2026-12-09) sits before
   `main` and has no CI (`ci` runs on pushes to `main` only). It holds
   the integration owner's commits so that none is only on this machine
-  if it goes down. Every integration commit (merges, fixes, version
-  increments) is pushed to `origin/dev` right
-  after it is made. `main` only moves forward to `dev`
+  if it goes down. **Every commit to `dev` must be pushed to
+  `origin/dev` immediately** (owner instruction, 2026-12-20): merges,
+  fixes, version increments and work in progress alike, each pushed
+  right after it is made, before any other step (tests, the next
+  merge, launching agents). A local `dev` is never ahead of
+  `origin/dev`; check with `git rev-list --count origin/dev..dev`
+  (it must print 0) before you start work and after every commit. If
+  `origin/dev` moved meanwhile, merge it at once (never force-push)
+  and push. `main` only moves forward to `dev`
   (`git push origin dev:main`, always a fast-forward) when a commit is
   to be checked by `ci` and released. While `main`'s `ci` runs, commits
   go to `dev` only.
