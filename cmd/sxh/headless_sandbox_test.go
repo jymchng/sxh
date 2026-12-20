@@ -64,6 +64,17 @@ func TestSandboxPrintShapes(t *testing.T) {
 			t.Errorf("%s %s: reason_type %v, want %s", tc.mode, tc.data, got, tc.want)
 		}
 	}
+	// decision_reason_type of a refused call.
+	for msg, want := range map[string]string{
+		"Run outside of the sandbox":                                             "sandboxOverride",
+		"A variable in this command can't be checked before it runs":             "other",
+		"A variable in braces in this command can't be checked before it runs":   "other",
+		"sxh requested permissions to use Bash, but you haven't granted it yet.": "",
+	} {
+		if got := ccDeniedReasonType(msg); got != want {
+			t.Errorf("%q: decision_reason_type %q, want %q", msg, got, want)
+		}
+	}
 	// The proxy's refusals are the command's stderr.
 	block := "<sandbox_violations>\ndeny network-outbound example.org:80 (user denied)\n</sandbox_violations>"
 	res := ccToolUseResult("Bash", json.RawMessage(`{"command":"curl http://example.org/"}`), "Connection blocked by network allowlist\n"+block).(map[string]any)

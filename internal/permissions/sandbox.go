@@ -144,6 +144,15 @@ func adjustForSandbox(q Query, rs RuleSet, v Verdict, c SandboxCall) Verdict {
 		v.Source, v.Reason = SourceSandbox, sandboxAllowReason
 		return v
 	}
+	if c.Sandboxed && c.AutoAllow && v.Effect == Allow && v.Source == SourceDefault && q.Tool == "Monitor" &&
+		q.Mode != ModeAuto && !(q.Mode == ModePlan && q.PlanAuto) {
+		// A Monitor command is authorized under Bash's rules before the
+		// call (application monitorGate), where auto-allow answered;
+		// the call's own check says so too (Claude Code 2.1.351, live,
+		// -p: a sandboxed Monitor is accepted with reason_type "other").
+		v.Source, v.Reason = SourceSandbox, sandboxAllowReason
+		return v
+	}
 	if !c.Sandboxed || !c.AutoAllow || (v.Effect != Ask && !dontAsk) || v.Floor != "" {
 		return v
 	}
@@ -191,14 +200,17 @@ func (s *Service) applySandbox(ctx context.Context, req tools.CheckRequest, q Qu
 // example "docker *" or "npm run build"). As with allow rules, every
 // simple command of a pipe or chain needs its own match, and a command
 // that cannot be read in full stays sandboxed: one with a cd, a command
-// or variable substitution, a here-document, or a redirect to a file.
+// substitution, a here-document, or a redirect to a file.
 func CommandExcluded(patterns []string, cmd string) bool {
 	cmd = strings.TrimSpace(cmd)
 	if len(patterns) == 0 || cmd == "" {
 		return false
 	}
 	p := parseShell(cmd)
-	if p.Opaque || len(p.Redirects) > 0 || len(p.Segments) == 0 {
+	// A plain variable reference does not keep a command in the sandbox
+	// (Claude Code 2.1.351, live: with "echo *" excluded, `echo $HOME`
+	// and `echo rc=$?` run outside; `echo $(id -u)` stays sandboxed).
+	if (p.Opaque && !p.VarOnly) || len(p.Redirects) > 0 || len(p.Segments) == 0 {
 		return false
 	}
 	for _, seg := range p.Segments {

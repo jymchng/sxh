@@ -392,6 +392,17 @@ func shellOutsideReason(q Query, rs RuleSet) string {
 		h.Cmd, h.Path, shellReadVerbs[h.Cmd], dirs)
 }
 
+// shellOutsideWriteReason is shellOutsideReason for the first path the
+// command would write outside the working directories ("" when it names
+// none, or reads one first: a read has its own answer).
+func shellOutsideWriteReason(q Query) string {
+	h := shellOutsideHit(q, RuleSet{})
+	if h == nil || !(h.Write || h.Cmd == ">") {
+		return ""
+	}
+	return shellOutsideReason(q, RuleSet{})
+}
+
 // shellInsideWriteReason is the reason Claude Code 2.1.339 gives for a
 // command that creates, changes or removes a path inside the working
 // directories (mkdir, touch, rm, rmdir, mv, cp, tee, sed -i) when it

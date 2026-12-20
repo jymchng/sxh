@@ -124,6 +124,26 @@ func TestSandboxEscapeAsks(t *testing.T) {
 
 // dontAsk refuses what would ask; a sandboxed command that auto-allow
 // covers does not ask, so it runs (Claude Code 2.1.351, live).
+// A sandboxed Monitor command that auto-allow lets run says so in its
+// own check (Claude Code 2.1.351 -p, live: permission_decision
+// accept/other for Monitor as for Bash).
+func TestSandboxAutoAllowMonitor(t *testing.T) {
+	mq := q(ModeDefault, "Monitor", shellFx, "echo tick > mon.txt; cat mon.txt")
+	v := Evaluate(mq, defaultRules())
+	if v.Effect != Allow || v.Source != SourceDefault {
+		t.Skipf("the Monitor call is not allowed by default here: %+v", v)
+	}
+	if a := adjustForSandbox(mq, defaultRules(), v, SandboxCall{Sandboxed: true, AutoAllow: true}); a.Source != SourceSandbox || a.Reason != sandboxAllowReason {
+		t.Fatalf("sandboxed with auto-allow: %+v", a)
+	}
+	if a := adjustForSandbox(mq, defaultRules(), v, SandboxCall{Sandboxed: true}); a.Source != SourceDefault {
+		t.Fatalf("sandboxed without auto-allow: %+v", a)
+	}
+	if a := adjustForSandbox(mq, defaultRules(), v, SandboxCall{}); a.Source != SourceDefault {
+		t.Fatalf("not sandboxed: %+v", a)
+	}
+}
+
 func TestSandboxAutoAllowInDontAsk(t *testing.T) {
 	qq := q(ModeDontAsk, "Bash", shellFx, "make build")
 	v := Evaluate(qq, defaultRules())
@@ -156,6 +176,12 @@ func TestCommandExcluded(t *testing.T) {
 		"docker ps && rm -rf x":         false,
 		"docker ps > out.txt":           false, // a redirect keeps it sandboxed
 		"docker $(echo ps)":             false,
+		"docker run $IMAGE":             true, // a plain variable does not keep it sandboxed (Claude Code 2.1.351, live)
+		"docker ps; docker inspect $?":  true,
+		"docker run ${IMAGE:-$(id)}":    false,
+		"docker run \"$(id)\"":          false,
+		"docker run `id`":               false,
+		"IMAGE=x docker run $IMAGE":     false,
 		"cd /tmp && docker ps":          false,
 		"":                              false,
 	} {

@@ -1261,12 +1261,25 @@ func (r headlessRun) ccFlushDenied(callID, message string) {
 	}
 	line := map[string]any{"type": "system", "subtype": "permission_denied", "tool_name": p.tool, "tool_use_id": callID,
 		"message": message, "uuid": ccUUID(r.sid, "denied", callID), "session_id": r.sid, "written_at": ccTime(time.Now())}
-	if message == sandboxOverrideReason {
-		// Claude Code 2.1.351 (live): the refusal of a call that sets
-		// dangerouslyDisableSandbox names its decision reason's type.
-		line["decision_reason_type"] = "sandboxOverride"
+	if t := ccDeniedReasonType(message); t != "" {
+		line["decision_reason_type"] = t
 	}
 	r.emit(line)
+}
+
+// ccDeniedReasonType is the decision_reason_type of a permission_denied
+// line, "" where Claude Code 2.1.351 gives none (live, sandbox runs):
+// "sandboxOverride" for a call that sets dangerouslyDisableSandbox,
+// "other" for a command refused for a variable it expands (sbx9/both,
+// sbx10/status).
+func ccDeniedReasonType(message string) string {
+	switch {
+	case message == sandboxOverrideReason:
+		return "sandboxOverride"
+	case strings.HasPrefix(message, "A variable ") && strings.HasSuffix(message, "in this command can't be checked before it runs"):
+		return "other"
+	}
+	return ""
 }
 
 // ccAcceptDecision is the permission_decision of a Bash call that ran:

@@ -227,8 +227,9 @@ For each `Bash` call, in this order:
 `excluded_commands` uses shell permission-rule syntax (`docker *`,
 `npm run build`). As for allow rules, every simple command of a pipe or
 chain must match, and a command that cannot be read in full stays sandboxed:
-one with `cd`, a command or variable substitution, a here-document or a
-redirect to a file.
+one with `cd`, a command substitution, a `${…}` expansion, a here-document
+or a redirect to a file. A plain variable reference (`$HOME`, `$?`) does
+not keep it sandboxed (Claude Code 2.1.351, live).
 
 With `allow_unsandboxed_commands: false` the parameter is ignored (it
 stays in the tool's schema, as in Claude Code 2.1.351, and the sandbox

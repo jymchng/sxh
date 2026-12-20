@@ -94,7 +94,15 @@ on this machine (`Seccomp: 2`).
 | the same, `--permission-mode auto` | goes to the classifier (offline: `Auto mode is unavailable…`) |
 | the same, `allowUnsandboxedCommands: false` | runs sandboxed |
 | `--permission-mode dontAsk`, sandboxed command | runs (`accept/other`) |
-| `excludedCommands: ["date"]`, `date > file` | stays sandboxed (a redirect); `date +%Y` runs unsandboxed |
+| `excludedCommands: ["date"]`, `date > file` | stays sandboxed (a redirect); so does `date +%Y`: the pattern `date` is the whole command, as a Bash rule |
+| `excludedCommands` matching (`sbx9`, `sbx10`): `["touch *"]`, `touch /outside` | excluded: the ordinary Bash check runs, and `-p` refuses with `touch in '<p>' needs approval. The path is outside the working directories for this session ('<ws>'). Allowing runs the command as written.`; `touch inside.txt` the same with the "inside" text |
+| `["touch"]`, `["touch *"]` or `["touch:*"]`, `touch /outside; echo rc=$?` | sandboxed (`accept/other`, `Read-only file system`): every command of a chain must match |
+| `["touch *"]`, `touch /outside && id -u`, `FOO=1 touch /outside; …` | sandboxed |
+| `["touch *","echo *"]`, `touch /outside; echo rc=$?` | excluded; refused with `A variable in this command can't be checked before it runs` (the ordinary Bash check of `$?`) |
+| `["echo *"]`: `echo $HOME` | excluded: `accept/subcommandResults` (the read-only check allows it; a sandboxed one is `accept/other`) |
+| `["echo *"]`: `echo rc=$?` | excluded; refused with the variable text |
+| `["echo *"]`: `echo $(id -u)`, `cd /tmp && echo hi`, `echo hi \| cat`, `echo hi > file` (inside or outside) | sandboxed (`accept/other`): a command substitution, a `cd`, a command that does not match, a redirect |
+| `["echo *","cat"]`: `echo hi \| cat` | excluded (`accept/subcommandResults`) |
 | `allowed_domains` in the call (`sbx3/hosts-default`, `hosts-auto`) | default mode: ignored, the host is refused as without it. Auto mode: not observable offline (the classifier cannot run: `Auto mode is unavailable…`); the parameter's own description says "Auto mode only: the list is reviewed together with the command and, if approved, applies to this one command; in any other mode it is ignored." |
 | read-only commands (`ls; id -u`) | `accept/other`: auto-allow answers before the read-only check |
 | no socat on `PATH` (`sandbox/nosocat-in`) | stderr `⚠ Sandbox disabled: sandbox is enabled but dependencies are missing: socat not installed · install missing tools (e.g. apt install bubblewrap socat) or see https://code.claude.com/docs/en/sandboxing` / `  Commands will run WITHOUT sandboxing. Network and filesystem restrictions will NOT be enforced.`; `sandbox_enabled: false` in `system/init`; no section |
@@ -128,7 +136,17 @@ command, not in the sandbox; sxh auto-allows these.
   `escape-approval.txt`): the prompt is titled `Bash command ·
   unsandboxed` and offers `1. Yes`, `2. Yes, and switch to auto mode ·
   auto mode handles these prompts for you`, `3. No`: no rule and no
-  directory.
+  directory. Under the command, behind a dim bar (`│`), stands why
+  the command needs approval when it names a path (`touch in '<p>' needs
+  approval. The path is inside the working directories for this session
+  ('<dir>'), and Claude Code asks before a shell command creates, changes
+  or removes files there.`), in the text colour, wrapped at the pane width
+  less four.
+- The same command without `dangerouslyDisableSandbox`, sandbox on with
+  regular permissions (`ask-regular.txt`): titled `Bash command`, no
+  barred text, and four answers: `1. Yes`, `2. Yes, and always allow
+  access to <dir> from this project`, `3. Yes, and switch to auto mode ·
+  …`, `4. No`.
 - A host not allowed (`net-dialog.txt`): offline, Claude Code 2.1.351
   holds the connection (curl ends with `Exit code 28` after its own
   timeout) and shows `Network request outside of sandbox` / `Host:

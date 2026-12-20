@@ -25,6 +25,9 @@ type shellParse struct {
 	// environment assignment (FOO=1 npm test); the assignment is the
 	// first word of its segment.
 	AssignOnly bool
+	// VarOnly: Opaque only because of plain variable references ($HOME,
+	// $?): every command and argument word is still read.
+	VarOnly bool
 	// Redirects lists the targets of output redirections other than
 	// /dev/null and file-descriptor duplication.
 	Redirects []string
@@ -57,6 +60,8 @@ func parseShell(cmd string) shellParse {
 		// hard: a construct that cannot be read; assign: a command
 		// starts with VAR=value.
 		hard, assign bool
+		// strict: unreadable for more than a plain variable reference.
+		strict bool
 		// docs: the here-documents opened on the current line.
 		docs []heredoc
 	)
@@ -87,7 +92,7 @@ func parseShell(cmd string) shellParse {
 	endSegment := func() {
 		endWord()
 		if pending != "" {
-			hard = true // redirection without a target
+			hard, strict = true, true // redirection without a target
 			pending = ""
 		}
 		if len(argv) > 0 {
@@ -108,7 +113,7 @@ func parseShell(cmd string) shellParse {
 				j++
 			}
 			if j >= n {
-				hard = true
+				hard, strict = true, true
 			}
 			i = j
 		case '"':
@@ -125,6 +130,9 @@ func parseShell(cmd string) shellParse {
 					}
 				case '$', '`':
 					hard = true
+					if rs[j] == '`' || !plainVariable(rs, j) {
+						strict = true
+					}
 					word.WriteRune(rs[j])
 				default:
 					word.WriteRune(rs[j])
@@ -132,7 +140,7 @@ func parseShell(cmd string) shellParse {
 				j++
 			}
 			if j >= n {
-				hard = true
+				hard, strict = true, true
 			}
 			i = j
 		case '\\':
@@ -156,7 +164,7 @@ func parseShell(cmd string) shellParse {
 				i--
 				docs = nil
 				if !ok {
-					hard = true // unterminated here-document
+					hard, strict = true, true // unterminated here-document
 				}
 			}
 		case ';':
@@ -173,6 +181,9 @@ func parseShell(cmd string) shellParse {
 			}
 		case '$', '`', '(', ')':
 			hard = true
+			if c != '$' || !plainVariable(rs, i) {
+				strict = true
+			}
 			inWord = true
 			word.WriteRune(c)
 		case '|':
@@ -197,7 +208,7 @@ func parseShell(cmd string) shellParse {
 				break
 			}
 			// background job
-			hard = true
+			hard, strict = true, true
 			endSegment()
 		case '>':
 			// A digits-only word glued to the operator is a descriptor.
@@ -236,7 +247,7 @@ func parseShell(cmd string) shellParse {
 				// A here-document: its delimiter is no argument, and its
 				// body (the lines after this one) is skipped at the
 				// line's end.
-				hard = true
+				hard, strict = true, true
 				d, next, ok := heredocDelimiter(rs, i+2)
 				if !ok {
 					i++
@@ -247,7 +258,7 @@ func parseShell(cmd string) shellParse {
 				break
 			}
 			if i+1 < n && (rs[i+1] == '<' || rs[i+1] == '(' || rs[i+1] == '>') {
-				hard = true // here-string, process substitution, read-write
+				hard, strict = true, true // here-string, process substitution, read-write
 				i++
 				break
 			}
@@ -267,7 +278,19 @@ func parseShell(cmd string) shellParse {
 	endSegment()
 	p.Opaque = hard || assign
 	p.AssignOnly = assign && !hard
+	p.VarOnly = hard && !strict && !assign
 	return p
+}
+
+// plainVariable reports whether the "$" at rs[i] starts a plain variable
+// reference ($NAME, $?, $1, $#, $$, $!, $@, $*): no command substitution
+// and no ${…} expansion, which can hold one.
+func plainVariable(rs []rune, i int) bool {
+	if i+1 >= len(rs) {
+		return false
+	}
+	c := rs[i+1]
+	return c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.ContainsRune("?#$!@*", c)
 }
 
 // heredoc is a here-document opened by << (or <<-, which strips leading

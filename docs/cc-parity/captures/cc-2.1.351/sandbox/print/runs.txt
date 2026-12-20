@@ -793,3 +793,262 @@ tool_result: is_error=True content="cat in '/proc/2655846/status' was blocked. F
 tool_result_meta: [{"id": "toolu_stub0001", "non_execution_kind": "user-rejected", "permission_decision": {"decision": "reject", "source": "config"}}]
 result: subtype=success is_error=False permission_denials=1
 
+=== sbx8/in
+args: (none)
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "network": {"allowAllUnixSockets": true}}}
+exit code: 0
+init: permissionMode=default sandbox_enabled=True
+tool_use(ToolSearch): {"query": "select:Monitor", "max_results": 5}
+tool_result: is_error=False content=[{"type": "tool_reference", "tool_name": "Monitor"}]
+tool_use_result: {"matches": ["Monitor"], "query": "select:Monitor", "total_deferred_tools": 11}
+tool_result_meta: [{"id": "toolu_stub0001", "permission_decision": {"decision": "accept", "source": "config"}}]
+tool_use(Monitor): {"command": "echo tick > mon.txt; cat mon.txt", "description": "watch in", "timeout_ms": 5000}
+tool_result: is_error=False content="Monitor started (task bmfo2oxi7, expires in 5s unless the source ends first; you get one notice at expiry — re-arm if you still need the watch). You will be notified on each event. Keep working — do not poll or sleep. Events may arrive while you are waiting for the user — an event is not their reply."
+tool_use_result: {"taskId": "bmfo2oxi7", "timeoutMs": 5000, "persistent": false}
+tool_result_meta: [{"id": "toolu_stub0003", "permission_decision": {"decision": "accept", "source": "config", "reason_type": "other"}}]
+result: subtype=success is_error=False permission_denials=0
+init: permissionMode=default sandbox_enabled=True
+result: subtype=success is_error=False permission_denials=0
+
+=== sbx8/out
+args: (none)
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "network": {"allowAllUnixSockets": true}}}
+exit code: 0
+init: permissionMode=default sandbox_enabled=True
+tool_use(ToolSearch): {"query": "select:Monitor", "max_results": 5}
+tool_result: is_error=False content=[{"type": "tool_reference", "tool_name": "Monitor"}]
+tool_use_result: {"matches": ["Monitor"], "query": "select:Monitor", "total_deferred_tools": 11}
+tool_result_meta: [{"id": "toolu_stub0001", "permission_decision": {"decision": "accept", "source": "config"}}]
+tool_use(Monitor): {"command": "echo tick > /var/tmp/parity-sbx-mon.txt && echo wrote || echo refused", "description": "watch out", "timeout_ms": 5000}
+tool_result: is_error=False content="Monitor started (task bpb3wdwbl, expires in 5s unless the source ends first; you get one notice at expiry — re-arm if you still need the watch). You will be notified on each event. Keep working — do not poll or sleep. Events may arrive while you are waiting for the user — an event is not their reply."
+tool_use_result: {"taskId": "bpb3wdwbl", "timeoutMs": 5000, "persistent": false}
+tool_result_meta: [{"id": "toolu_stub0003", "permission_decision": {"decision": "accept", "source": "config", "reason_type": "other"}}]
+result: subtype=success is_error=False permission_denials=0
+init: permissionMode=default sandbox_enabled=True
+result: subtype=success is_error=False permission_denials=0
+
+=== sbx8/in-noauto
+args: (none)
+settings: {"sandbox": {"enabled": true, "network": {"allowAllUnixSockets": true}}}
+exit code: 0
+init: permissionMode=default sandbox_enabled=True
+tool_use(ToolSearch): {"query": "select:Monitor", "max_results": 5}
+tool_result: is_error=False content=[{"type": "tool_reference", "tool_name": "Monitor"}]
+tool_use_result: {"matches": ["Monitor"], "query": "select:Monitor", "total_deferred_tools": 11}
+tool_result_meta: [{"id": "toolu_stub0001", "permission_decision": {"decision": "accept", "source": "config"}}]
+tool_use(Monitor): {"command": "echo tick > mon.txt; cat mon.txt", "description": "watch in", "timeout_ms": 5000}
+system/permission_denied: {"tool_name": "Monitor", "message": "Output redirection to '/home/user/project/mon.txt' needs approval. The path is inside the working directories for this session ('/home/user/project'), and Claude Code asks before a shell command creates, changes or removes files there."}
+tool_result: is_error=True content="Output redirection to '/home/user/project/mon.txt' needs approval. The path is inside the working directories for this session ('/home/user/project'), and Claude Code asks before a shell command creates, changes or removes files there."
+tool_result_meta: [{"id": "toolu_stub0003", "non_execution_kind": "user-rejected", "permission_decision": {"decision": "reject", "source": "config"}}]
+result: subtype=success is_error=False permission_denials=1
+
+=== sbx8b/in
+args: (none)
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "network": {"allowAllUnixSockets": true}}}
+exit code: 0
+init: permissionMode=default sandbox_enabled=True
+tool_use(ToolSearch): {"query": "select:Monitor", "max_results": 5}
+tool_result: is_error=False content=[{"type": "tool_reference", "tool_name": "Monitor"}]
+tool_use_result: {"matches": ["Monitor"], "query": "select:Monitor", "total_deferred_tools": 11}
+tool_result_meta: [{"id": "toolu_stub0001", "permission_decision": {"decision": "accept", "source": "config"}}]
+tool_use(Monitor): {"command": "echo tick > mon.txt; cat mon.txt", "description": "watch in", "timeout_ms": 30000}
+tool_result: is_error=False content="Monitor started (task bmk9geeh6, expires in 30s unless the source ends first; you get one notice at expiry — re-arm if you still need the watch). You will be notified on each event. Keep working — do not poll or sleep. Events may arrive while you are waiting for the user — an event is not their reply."
+tool_use_result: {"taskId": "bmk9geeh6", "timeoutMs": 30000, "persistent": false}
+tool_result_meta: [{"id": "toolu_stub0003", "permission_decision": {"decision": "accept", "source": "config", "reason_type": "other"}}]
+result: subtype=success is_error=False permission_denials=0
+init: permissionMode=default sandbox_enabled=True
+result: subtype=success is_error=False permission_denials=0
+
+=== sbx8b/out
+args: (none)
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "network": {"allowAllUnixSockets": true}}}
+exit code: 0
+init: permissionMode=default sandbox_enabled=True
+tool_use(ToolSearch): {"query": "select:Monitor", "max_results": 5}
+tool_result: is_error=False content=[{"type": "tool_reference", "tool_name": "Monitor"}]
+tool_use_result: {"matches": ["Monitor"], "query": "select:Monitor", "total_deferred_tools": 11}
+tool_result_meta: [{"id": "toolu_stub0001", "permission_decision": {"decision": "accept", "source": "config"}}]
+tool_use(Monitor): {"command": "echo tick > /var/tmp/parity-sbx-mon.txt && echo wrote || echo refused", "description": "watch out", "timeout_ms": 30000}
+tool_result: is_error=False content="Monitor started (task b1wjicb7e, expires in 30s unless the source ends first; you get one notice at expiry — re-arm if you still need the watch). You will be notified on each event. Keep working — do not poll or sleep. Events may arrive while you are waiting for the user — an event is not their reply."
+tool_use_result: {"taskId": "b1wjicb7e", "timeoutMs": 30000, "persistent": false}
+tool_result_meta: [{"id": "toolu_stub0003", "permission_decision": {"decision": "accept", "source": "config", "reason_type": "other"}}]
+result: subtype=success is_error=False permission_denials=0
+init: permissionMode=default sandbox_enabled=True
+result: subtype=success is_error=False permission_denials=0
+init: permissionMode=default sandbox_enabled=True
+result: subtype=success is_error=False permission_denials=0
+
+=== sbx9/exact
+args: (none)
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "network": {"allowAllUnixSockets": true}, "excludedCommands": ["touch"]}}
+exit code: 0
+init: permissionMode=default sandbox_enabled=True
+tool_use: {"command": "touch /var/tmp/parity-sbx-x1.txt; echo rc=$?", "description": "Probe exact"}
+tool_result: is_error=False content="touch: cannot touch '/var/tmp/parity-sbx-x1.txt': Read-only file system\nrc=1"
+tool_use_result: {"stdout": "touch: cannot touch '/var/tmp/parity-sbx-x1.txt': Read-only file system\nrc=1", "stderr": "", "interrupted": false, "isImage": false, "noOutputExpected": false}
+tool_result_meta: [{"id": "toolu_stub0001", "permission_decision": {"decision": "accept", "source": "config", "reason_type": "other"}}]
+result: subtype=success is_error=False permission_denials=0
+
+=== sbx9/star
+args: (none)
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "network": {"allowAllUnixSockets": true}, "excludedCommands": ["touch *"]}}
+exit code: 0
+init: permissionMode=default sandbox_enabled=True
+tool_use: {"command": "touch /var/tmp/parity-sbx-x2.txt; echo rc=$?", "description": "Probe star"}
+tool_result: is_error=False content="touch: cannot touch '/var/tmp/parity-sbx-x2.txt': Read-only file system\nrc=1"
+tool_use_result: {"stdout": "touch: cannot touch '/var/tmp/parity-sbx-x2.txt': Read-only file system\nrc=1", "stderr": "", "interrupted": false, "isImage": false, "noOutputExpected": false}
+tool_result_meta: [{"id": "toolu_stub0001", "permission_decision": {"decision": "accept", "source": "config", "reason_type": "other"}}]
+result: subtype=success is_error=False permission_denials=0
+
+=== sbx9/colon
+args: (none)
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "network": {"allowAllUnixSockets": true}, "excludedCommands": ["touch:*"]}}
+exit code: 0
+init: permissionMode=default sandbox_enabled=True
+tool_use: {"command": "touch /var/tmp/parity-sbx-x3.txt; echo rc=$?", "description": "Probe colon"}
+tool_result: is_error=False content="touch: cannot touch '/var/tmp/parity-sbx-x3.txt': Read-only file system\nrc=1"
+tool_use_result: {"stdout": "touch: cannot touch '/var/tmp/parity-sbx-x3.txt': Read-only file system\nrc=1", "stderr": "", "interrupted": false, "isImage": false, "noOutputExpected": false}
+tool_result_meta: [{"id": "toolu_stub0001", "permission_decision": {"decision": "accept", "source": "config", "reason_type": "other"}}]
+result: subtype=success is_error=False permission_denials=0
+
+=== sbx9/chain
+args: (none)
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "network": {"allowAllUnixSockets": true}, "excludedCommands": ["touch *"]}}
+exit code: 0
+init: permissionMode=default sandbox_enabled=True
+tool_use: {"command": "touch /var/tmp/parity-sbx-x4.txt && id -u", "description": "Probe chain"}
+tool_result: is_error=True content="Exit code 1\ntouch: cannot touch '/var/tmp/parity-sbx-x4.txt': Read-only file system"
+tool_result_meta: [{"id": "toolu_stub0001", "permission_decision": {"decision": "accept", "source": "config", "reason_type": "other"}}]
+result: subtype=success is_error=False permission_denials=0
+
+=== sbx9/inside
+args: (none)
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "network": {"allowAllUnixSockets": true}, "excludedCommands": ["touch *"]}}
+exit code: 0
+init: permissionMode=default sandbox_enabled=True
+tool_use: {"command": "touch inside-x5.txt", "description": "Probe inside"}
+system/permission_denied: {"tool_name": "Bash", "message": "touch in '/home/user/project/inside-x5.txt' needs approval. The path is inside the working directories for this session ('/home/user/project'), and Claude Code asks before a shell command creates, changes or removes files there."}
+tool_result: is_error=True content="touch in '/home/user/project/inside-x5.txt' needs approval. The path is inside the working directories for this session ('/home/user/project'), and Claude Code asks before a shell command creates, changes or removes files there."
+tool_result_meta: [{"id": "toolu_stub0001", "non_execution_kind": "user-rejected", "permission_decision": {"decision": "reject", "source": "config"}}]
+result: subtype=success is_error=False permission_denials=1
+
+=== sbx9/env
+args: (none)
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "network": {"allowAllUnixSockets": true}, "excludedCommands": ["touch *"]}}
+exit code: 0
+init: permissionMode=default sandbox_enabled=True
+tool_use: {"command": "FOO=1 touch /var/tmp/parity-sbx-x6.txt; echo rc=$?", "description": "Probe env"}
+tool_result: is_error=False content="touch: cannot touch '/var/tmp/parity-sbx-x6.txt': Read-only file system\nrc=1"
+tool_use_result: {"stdout": "touch: cannot touch '/var/tmp/parity-sbx-x6.txt': Read-only file system\nrc=1", "stderr": "", "interrupted": false, "isImage": false, "noOutputExpected": false}
+tool_result_meta: [{"id": "toolu_stub0001", "permission_decision": {"decision": "accept", "source": "config", "reason_type": "other"}}]
+result: subtype=success is_error=False permission_denials=0
+
+=== sbx9/both
+args: (none)
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "network": {"allowAllUnixSockets": true}, "excludedCommands": ["touch *", "echo *"]}}
+exit code: 0
+init: permissionMode=default sandbox_enabled=True
+tool_use: {"command": "touch /var/tmp/parity-sbx-x7.txt; echo rc=$?", "description": "Probe both"}
+system/permission_denied: {"tool_name": "Bash", "decision_reason_type": "other", "message": "A variable in this command can't be checked before it runs"}
+tool_result: is_error=True content="A variable in this command can't be checked before it runs"
+tool_result_meta: [{"id": "toolu_stub0001", "non_execution_kind": "user-rejected", "permission_decision": {"decision": "reject", "source": "config"}}]
+result: subtype=success is_error=False permission_denials=1
+
+=== sbx10/pure
+args: (none)
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "network": {"allowAllUnixSockets": true}, "excludedCommands": ["touch *"]}}
+exit code: 0
+init: permissionMode=default sandbox_enabled=True
+tool_use: {"command": "touch /var/tmp/parity-sbx-y1.txt", "description": "Probe pure"}
+system/permission_denied: {"tool_name": "Bash", "message": "touch in '/var/tmp/parity-sbx-y1.txt' needs approval. The path is outside the working directories for this session ('/home/user/project'). Allowing runs the command as written."}
+tool_result: is_error=True content="touch in '/var/tmp/parity-sbx-y1.txt' needs approval. The path is outside the working directories for this session ('/home/user/project'). Allowing runs the command as written."
+tool_result_meta: [{"id": "toolu_stub0001", "non_execution_kind": "user-rejected", "permission_decision": {"decision": "reject", "source": "config"}}]
+result: subtype=success is_error=False permission_denials=1
+
+=== sbx10/redir
+args: (none)
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "network": {"allowAllUnixSockets": true}, "excludedCommands": ["echo *"]}}
+exit code: 0
+init: permissionMode=default sandbox_enabled=True
+tool_use: {"command": "echo hi > /var/tmp/parity-sbx-y2.txt", "description": "Probe redir"}
+tool_result: is_error=True content="Exit code 1\n/bin/bash: line 1: /var/tmp/parity-sbx-y2.txt: Read-only file system"
+tool_result_meta: [{"id": "toolu_stub0001", "permission_decision": {"decision": "accept", "source": "config", "reason_type": "other"}}]
+result: subtype=success is_error=False permission_denials=0
+
+=== sbx10/var
+args: (none)
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "network": {"allowAllUnixSockets": true}, "excludedCommands": ["echo *"]}}
+exit code: 0
+init: permissionMode=default sandbox_enabled=True
+tool_use: {"command": "echo $HOME", "description": "Probe var"}
+tool_result: is_error=False content="/home/user"
+tool_use_result: {"stdout": "/home/user", "stderr": "", "interrupted": false, "isImage": false, "noOutputExpected": false}
+tool_result_meta: [{"id": "toolu_stub0001", "permission_decision": {"decision": "accept", "source": "config", "reason_type": "subcommandResults"}}]
+result: subtype=success is_error=False permission_denials=0
+
+=== sbx10/subst
+args: (none)
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "network": {"allowAllUnixSockets": true}, "excludedCommands": ["echo *"]}}
+exit code: 0
+init: permissionMode=default sandbox_enabled=True
+tool_use: {"command": "echo $(id -u)", "description": "Probe subst"}
+tool_result: is_error=False content="1001"
+tool_use_result: {"stdout": "1001", "stderr": "", "interrupted": false, "isImage": false, "noOutputExpected": false}
+tool_result_meta: [{"id": "toolu_stub0001", "permission_decision": {"decision": "accept", "source": "config", "reason_type": "other"}}]
+result: subtype=success is_error=False permission_denials=0
+
+=== sbx10/cd
+args: (none)
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "network": {"allowAllUnixSockets": true}, "excludedCommands": ["echo *"]}}
+exit code: 0
+init: permissionMode=default sandbox_enabled=True
+tool_use: {"command": "cd /tmp && echo hi", "description": "Probe cd"}
+tool_result: is_error=False content="hi\nShell cwd was reset to /home/user/project"
+tool_use_result: {"stdout": "hi", "stderr": "\nShell cwd was reset to /home/user/project", "interrupted": false, "isImage": false, "noOutputExpected": false}
+tool_result_meta: [{"id": "toolu_stub0001", "permission_decision": {"decision": "accept", "source": "config", "reason_type": "other"}}]
+result: subtype=success is_error=False permission_denials=0
+
+=== sbx10/status
+args: (none)
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "network": {"allowAllUnixSockets": true}, "excludedCommands": ["echo *"]}}
+exit code: 0
+init: permissionMode=default sandbox_enabled=True
+tool_use: {"command": "echo rc=$?", "description": "Probe status"}
+system/permission_denied: {"tool_name": "Bash", "decision_reason_type": "other", "message": "A variable in this command can't be checked before it runs"}
+tool_result: is_error=True content="A variable in this command can't be checked before it runs"
+tool_result_meta: [{"id": "toolu_stub0001", "non_execution_kind": "user-rejected", "permission_decision": {"decision": "reject", "source": "config"}}]
+result: subtype=success is_error=False permission_denials=1
+
+=== sbx10/pipe
+args: (none)
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "network": {"allowAllUnixSockets": true}, "excludedCommands": ["echo *", "cat"]}}
+exit code: 0
+init: permissionMode=default sandbox_enabled=True
+tool_use: {"command": "echo hi | cat", "description": "Probe pipe"}
+tool_result: is_error=False content="hi"
+tool_use_result: {"stdout": "hi", "stderr": "", "interrupted": false, "isImage": false, "noOutputExpected": false}
+tool_result_meta: [{"id": "toolu_stub0001", "permission_decision": {"decision": "accept", "source": "config", "reason_type": "subcommandResults"}}]
+result: subtype=success is_error=False permission_denials=0
+
+=== sbx10/pipe1
+args: (none)
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "network": {"allowAllUnixSockets": true}, "excludedCommands": ["echo *"]}}
+exit code: 0
+init: permissionMode=default sandbox_enabled=True
+tool_use: {"command": "echo hi | cat", "description": "Probe pipe1"}
+tool_result: is_error=False content="hi"
+tool_use_result: {"stdout": "hi", "stderr": "", "interrupted": false, "isImage": false, "noOutputExpected": false}
+tool_result_meta: [{"id": "toolu_stub0001", "permission_decision": {"decision": "accept", "source": "config", "reason_type": "other"}}]
+result: subtype=success is_error=False permission_denials=0
+
+=== sbx10/redirin
+args: (none)
+settings: {"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "network": {"allowAllUnixSockets": true}, "excludedCommands": ["echo *"]}}
+exit code: 0
+init: permissionMode=default sandbox_enabled=True
+tool_use: {"command": "echo hi > y9.txt", "description": "Probe redirin"}
+tool_result: is_error=False content="(Bash completed with no output)"
+tool_use_result: {"stdout": "", "stderr": "", "interrupted": false, "isImage": false, "noOutputExpected": false}
+tool_result_meta: [{"id": "toolu_stub0001", "permission_decision": {"decision": "accept", "source": "config", "reason_type": "other"}}]
+result: subtype=success is_error=False permission_denials=0
+

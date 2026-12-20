@@ -420,7 +420,9 @@ func variableReason(cmd string) string {
 			switch {
 			case n == '{':
 				return braceVariableReason
-			case n >= '1' && n <= '9':
+			case n >= '1' && n <= '9', n == '?':
+				// $? too (Claude Code 2.1.351 -p, live: `echo rc=$?`
+				// refused with these words, sandbox run sbx10/status).
 				return VariableReason
 			case n == '_' || (n >= 'a' && n <= 'z') || (n >= 'A' && n <= 'Z'):
 				j := i + 1
