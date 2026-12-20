@@ -246,9 +246,20 @@ const (
 	SubagentDeniedSaid = "Permission for this tool use was denied. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). The user said:\n"
 )
 
+// DontAskDeniedSuffix ends the refusal of a call that would have
+// asked, in dontAsk mode.
+const DontAskDeniedSuffix = " has been denied because sxh is running in don't ask mode. IMPORTANT: You *may* attempt to accomplish this action using other tools that might naturally be used to accomplish this goal, e.g. using head instead of cat. But you *should not* attempt to work around this denial in malicious ways, e.g. do not use your ability to run tests to execute non-test actions. You should only try to work around this restriction in reasonable ways that do not attempt to bypass the intent behind this denial. If you believe this capability is essential to complete the user's request, STOP and explain to the user what you were trying to do and why you need this permission. Let the user decide how to proceed."
+
+// DontAskDenied is what the model is told about a call of tool that
+// dontAsk mode refused (Claude Code 2.1.351, live 2026-12-20: parity
+// harness sandbox/dis-dontask; the product name is sxh's).
+func DontAskDenied(tool string) string {
+	return "Permission to use " + tool + DontAskDeniedSuffix
+}
+
 // modelDenial words a refusal for the model as Claude Code does: the
-// user's refusal of a prompt, a settings deny rule. Other reasons are
-// kept.
+// user's refusal of a prompt, a settings deny rule, dontAsk mode. Other
+// reasons are kept.
 func (s *Service) modelDenial(ctx context.Context, req tools.CheckRequest, reason string) string {
 	if by, ok := strings.CutPrefix(reason, "decided by "); ok {
 		note := ""
@@ -274,6 +285,9 @@ func (s *Service) modelDenial(ctx context.Context, req tools.CheckRequest, reaso
 			return UserRejectedSaid + note
 		}
 		return UserRejected
+	}
+	if strings.HasPrefix(reason, dontAskReason) {
+		return tools.Bare(DontAskDenied(req.Tool))
 	}
 	if _, rule, ok := strings.Cut(reason, "settings rule "); ok && strings.HasPrefix(reason, "denied by ") {
 		tool, content, hasContent := strings.Cut(rule, "(")

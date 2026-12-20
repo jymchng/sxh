@@ -1,0 +1,65 @@
+## CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 (every harness run)
+
+system[2] starts: "You are the Claude guide agent. Your primary responsibility "
+7. Reference local project files (CLAUDE.md, .claude/ directory) when relevant using Read, `find`, and `grep`
+- When you cannot find an answer or the feature doesn't exist, direct the user to report the issue at https://github.com/anthropics/claude-code/issues
+**Available custom skills in this project:**
+- /deep-research: Deep research harness — fan-out web searches, fetch sources, adversarially verify 
+- /dataviz: Use this skill whenever you are about to create ANY chart, graph, plot, dashboard, or da
+- /update-config: Use this skill to configure the Claude Code harness via settings.json. Automated b
+- /keybindings-help: Use when the user wants to customize keyboard shortcuts, rebind keys, add chord
+- /verify: Verify that a code change actually does what it's supposed to by exercising it end-to-end
+- /debug: Enable debug logging for this session and help diagnose issues
+- /code-review: Review the current diff, or a PR number/branch/path target, for correctness bugs (pl
+- /simplify: Review the changed code for reuse, simplification, efficiency, and altitude cleanups, t
+- /batch: Research and plan a large-scale change, then execute it in parallel across 5–30 isolated w
+- /fewer-permission-prompts: Scan your transcripts for common read-only Bash and MCP tool calls, the
+- /doctor: Health-check the user's Claude Code setup and fix issues: diagnose installation health — 
+- /loop: Run a prompt or slash command on a recurring interval (e.g. /loop 5m /foo). Omit the interv
+- /claude-api: Reference for the Claude API / Anthropic SDK — model ids, pricing, params, streaming,
+TRIGGER — read FIRST, before you answer, run a command or open a file (already started? read it now)
+SKIP only when another provider is being worked on (overrides all triggers): OpenAI/GPT/Gemini/Llama
+- /workflow-authoring: Reference for writing a Workflow tool script (script API and gotchas, resume,
+- /run: Launch and drive this project's app to see a change working. Use when asked to run, start, o
+- /run-skill-generator: Author or improve the run-<unit> skill - a per-project skill that tells agen
+- /plugin-authoring: Make a mod: a change to Claude's own interface or behaviour, such as a theme, a
+- /init: Initialize a new CLAUDE.md file with codebase documentation
+- /statusline: Set up the status line
+- /security-review: Complete a security review of the pending changes on the current branch
+- /insights: Generate a report analyzing your Claude Code sessions
+- /team-onboarding: Help teammates ramp on Claude Code with a guide from your usage
+has privacy paragraph: True
+
+## CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC unset (one-off variant)
+
+system[2] starts: "You are the Claude guide agent. Your primary responsibility "
+7. Reference local project files (CLAUDE.md, .claude/ directory) when relevant using Read, `find`, and `grep`
+- When you cannot find an answer or the feature doesn't exist, direct the user to use /feedback to report a feature request or bug
+**Available custom skills in this project:**
+- /deep-research: Deep research harness — fan-out web searches, fetch sources, adversarially verify 
+- /design-sync: Publish a React design system to a Design System artifact on claude.ai. This runs a 
+- /dataviz: Use this skill whenever you are about to create ANY chart, graph, plot, dashboard, or da
+- /update-config: Use this skill to configure the Claude Code harness via settings.json. Automated b
+- /keybindings-help: Use when the user wants to customize keyboard shortcuts, rebind keys, add chord
+- /verify: Verify that a code change actually does what it's supposed to by exercising it end-to-end
+- /debug: Enable debug logging for this session and help diagnose issues
+- /code-review: Review the current diff, or a PR number/branch/path target, for correctness bugs (pl
+- /simplify: Review the changed code for reuse, simplification, efficiency, and altitude cleanups, t
+- /batch: Research and plan a large-scale change, then execute it in parallel across 5–30 isolated w
+- /fewer-permission-prompts: Scan your transcripts for common read-only Bash and MCP tool calls, the
+- /doctor: Health-check the user's Claude Code setup and fix issues: diagnose installation health — 
+- /loop: Run a prompt or slash command on a recurring interval (e.g. /loop 5m /foo). Omit the interv
+- /claude-api: Reference for the Claude API / Anthropic SDK — model ids, pricing, params, streaming,
+TRIGGER — read FIRST, before you answer, run a command or open a file (already started? read it now)
+SKIP only when another provider is being worked on (overrides all triggers): OpenAI/GPT/Gemini/Llama
+- /workflow-authoring: Reference for writing a Workflow tool script (script API and gotchas, resume,
+- /run: Launch and drive this project's app to see a change working. Use when asked to run, start, o
+- /run-skill-generator: Author or improve the run-<unit> skill - a per-project skill that tells agen
+- /plugin-authoring: Make a mod: a change to Claude's own interface or behaviour, such as a theme, a
+- /init: Initialize a new CLAUDE.md file with codebase documentation
+- /statusline: Set up the status line
+- /security-review: Complete a security review of the pending changes on the current branch
+- /insights: Generate a report analyzing your Claude Code sessions
+- /team-onboarding: Help teammates ramp on Claude Code with a guide from your usage
+has privacy paragraph: False
+

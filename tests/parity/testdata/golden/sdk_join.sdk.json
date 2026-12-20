@@ -1405,7 +1405,7 @@
    "memory_paths": {
     "auto": "\u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/memory/"
    },
-   "messaging_socket_path": "/tmp/cc-socks-1001/2694620.sock",
+   "messaging_socket_path": "/tmp/cc-socks-1001/2989140.sock",
    "model": "claude-opus-5-5",
    "original_cwd": "\u003cws\u003e",
    "output_style": "default",
@@ -1606,7 +1606,7 @@
    "parent_tool_use_id": null,
    "session_id": "\u003cuuid\u003e",
    "thinking_display": "updates",
-   "ttft_ms": 8203,
+   "ttft_ms": 8095,
    "type": "stream_event",
    "user_message_uuid": "\u003cuuid\u003e",
    "user_message_uuids": [
@@ -1720,11 +1720,11 @@
    "begun_message_ids": [
     "\u003cmsg-id\u003e"
    ],
-   "duration_api_ms": 8286,
-   "duration_ms": 8682,
+   "duration_api_ms": 8184,
+   "duration_ms": 8398,
    "fast_mode_disabled_reason": "sdk_opt_in_required",
    "fast_mode_state": "off",
-   "first_content_frame_ms": 8675,
+   "first_content_frame_ms": 8388,
    "first_request_cache_read_input_tokens": 0,
    "first_request_input_tokens": 100,
    "is_error": false,
@@ -1767,7 +1767,7 @@
    "num_turns": 1,
    "permission_denials": [],
    "queued_turn_count": 0,
-   "request_sent_wall_ms": 1797784536908,
+   "request_sent_wall_ms": 1797793905395,
    "result": "Slow answer.",
    "result_index": 0,
    "safety_stops": 0,
@@ -1799,10 +1799,10 @@
    },
    "subtype": "success",
    "terminal_reason": "completed",
-   "time_to_request_ms": 397,
+   "time_to_request_ms": 294,
    "total_cost_usd": 0.0006000000000000001,
-   "ttft_ms": 8676,
-   "ttft_stream_ms": 8599,
+   "ttft_ms": 8389,
+   "ttft_stream_ms": 8387,
    "type": "result",
    "usage": {
     "cache_creation": {
@@ -1908,7 +1908,7 @@
    "memory_paths": {
     "auto": "\u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/memory/"
    },
-   "messaging_socket_path": "/tmp/cc-socks-1001/2694620.sock",
+   "messaging_socket_path": "/tmp/cc-socks-1001/2989140.sock",
    "model": "claude-opus-5-5",
    "original_cwd": "\u003cws\u003e",
    "output_style": "default",
@@ -2095,7 +2095,7 @@
    "parent_tool_use_id": null,
    "session_id": "\u003cuuid\u003e",
    "thinking_display": "updates",
-   "ttft_ms": 8308,
+   "ttft_ms": 8023,
    "type": "stream_event",
    "user_message_uuid": "\u003cuuid\u003e",
    "user_message_uuids": [
@@ -2211,11 +2211,11 @@
    "begun_message_ids": [
     "\u003cmsg-id\u003e"
    ],
-   "duration_api_ms": 16673,
-   "duration_ms": 8480,
+   "duration_api_ms": 16216,
+   "duration_ms": 8125,
    "fast_mode_disabled_reason": "sdk_opt_in_required",
    "fast_mode_state": "off",
-   "first_content_frame_ms": 8403,
+   "first_content_frame_ms": 8115,
    "first_request_cache_read_input_tokens": 0,
    "first_request_input_tokens": 100,
    "is_error": false,
@@ -2258,7 +2258,7 @@
    "num_turns": 1,
    "permission_denials": [],
    "queued_turn_count": 0,
-   "request_sent_wall_ms": 1797784545303,
+   "request_sent_wall_ms": 1797793913604,
    "result": "Slow answer.",
    "result_index": 1,
    "safety_stops": 0,
@@ -2290,10 +2290,10 @@
    },
    "subtype": "success",
    "terminal_reason": "completed",
-   "time_to_request_ms": 95,
+   "time_to_request_ms": 92,
    "total_cost_usd": 0.0012000000000000001,
-   "ttft_ms": 8405,
-   "ttft_stream_ms": 8403,
+   "ttft_ms": 8117,
+   "ttft_stream_ms": 8115,
    "type": "result",
    "usage": {
     "cache_creation": {

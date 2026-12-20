@@ -222,8 +222,11 @@ where the service differs; nothing goes to Anthropic.
 - **Bundled skills**: sxh ships Claude Code's `artifact-design`,
   `artifact-diagramming` (offered with Artifact) and `/design-sync`
   (offered with DesignSync, user-invoked only, with its converter
-  scripts), copied from Claude Code 2.1.337 and edited only where the
-  backend differs: the page database replaces the `artifact-capabilities`
+  scripts), copied from Claude Code 2.1.337 (design-sync's converter
+  scripts from 2.1.351, its texts from 2.1.348, the last version that
+  synced to claude.ai/design: from 2.1.349 Claude Code publishes to a
+  Design System artifact on claude.ai, which sxh does not have) and
+  edited only where the backend differs: the page database replaces the `artifact-capabilities`
   skill (a claude.ai capability roster sxh cannot serve, not shipped),
   and the local design store replaces claude.ai/design (no sign-in, no
   moved-project section, the project folder instead of its URL).
@@ -981,10 +984,11 @@ The parity harness recorded these (docs/cc-parity/harness-report.md). **sxh send
 
 ## Prompt adaptations (owner decisions)
 
-The prompts are Claude Code 2.1.339's word for word, with these exceptions (harness classes `b-attribution` and `b-product-adaptation`):
+The prompts are Claude Code 2.1.351's word for word, with these exceptions (harness classes `b-attribution`, `b-attribution-bash`, `b-attribution-shift`, `b-attribution-shift-records` and `b-product-adaptation`, each taking only the lines named here):
 - **No attribution** (ANSWERS.md 2026-12-08). Claude Code sends the first prompt with an attribution reminder ("Attribution for git commits and pull requests …", with its own Co-Authored-By line). Its Bash description ends with "- End git commit messages and PR bodies with the attribution lines given in the conversation's system-reminder, when one is present." sxh sends the prompt as plain text and leaves out the Bash line.
 - **The product line** is " - sxh is available as a CLI in the terminal." Claude Code's line also names the desktop app, the web app and the IDE extensions, which sxh does not have (§6).
 - **The identity** stays "a CLI for Claude", for example "You are an agent for sxh, a CLI for Claude." Claude Code says "Anthropic's official CLI for Claude".
+- **The claude-code-guide agent's prompt** names sxh's places: "(CLAUDE.md, .sxh/ directory)", the issues page https://github.com/jymchng/sxh/issues in its last guideline while /feedback is off (Claude Code: its own issues page), and the doctor skill's `sxh doctor`. Harness `b-guide-setup`.
 - **The older prompt** (Claude models without mid-conversation system messages, such as claude-sonnet-4-6): "/help: Get help with using sxh" and the feedback address https://github.com/jymchng/sxh/issues replace Claude Code's; its older Bash text loses its two attribution sentences ("Create the commit with a message." and the PR step without "End the body with the attribution lines …"); the older Read text says "sxh" where it says "Claude Code". The first message has no attribution reminder, so the prompt is one block earlier (harness `b-attribution-legacy`).
 
 ## Bundled skills: keybindings-help, claude-api, plugin-authoring, init (2026-12-10)

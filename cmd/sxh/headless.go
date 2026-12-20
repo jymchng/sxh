@@ -657,8 +657,14 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 	// goal: the condition /goal set; the run follows the goal's
 	// continuations (goalFollow).
 	goal := ""
-	if name, args, ok := slashLine(strings.TrimSpace(prompt)); ok && !r.noSlash {
-		out := r.slashCommand(ctx, snap, name, args)
+	// unknown: the prompt starts with a slash command this session has
+	// no command for (Claude Code 2.1.351's note before the prompt).
+	var unknown *daemonlink.UnknownCommand
+	if name, args, ok := slashLine(strings.TrimSpace(prompt)); ok {
+		out := slashOutcome{}
+		if !r.noSlash {
+			out = r.slashCommand(ctx, snap, name, args)
+		}
 		switch {
 		case out.handled:
 			return r.localDone(name, args, out, start)
@@ -666,6 +672,8 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 			turn = *out.turn
 			compacting, compactArgs = out.compact, args
 			goal = out.goal
+		default:
+			unknown = r.unknownCommand(ctx, name)
 		}
 	}
 	gf := goalFollow{condition: goal}
@@ -689,7 +697,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 		}
 	}
 	if turn.ID == "" {
-		turn, err = r.link.Submit(ctx, r.sid, prompt, daemonlink.SubmitOptions{IdempotencyKey: newKey()})
+		turn, err = r.link.Submit(ctx, r.sid, prompt, daemonlink.SubmitOptions{IdempotencyKey: newKey(), UnknownCommand: unknown})
 		if err != nil {
 			fmt.Fprintln(r.errw, "sxh: submit:", err)
 			return exitError

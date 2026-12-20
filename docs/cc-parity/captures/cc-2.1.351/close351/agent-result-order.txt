@@ -1,0 +1,32 @@
+## agent.stream-json
+  system init 
+  assistant  Agent
+  system background_tasks_changed 
+  system task_started 
+  user  tool_result
+  assistant  Sub-agent report: nothing to see.  [subagent]
+  system task_updated 
+  system task_notification 
+  system background_tasks_changed 
+  assistant  The agent is done.
+  result success result='The agent is done.' modelUsage.inputTokens={'claude-opus-5-5': 300} since_last={'claude-opus-5-5': 300} subagent_stats.completed=1
+  system init 
+  assistant  OK.
+  result success result='OK.' modelUsage.inputTokens={'claude-opus-5-5': 400} since_last={'claude-opus-5-5': 100} subagent_stats.completed=1
+
+## agent_slow-sub.stream-json
+  system init 
+  assistant  Agent
+  system background_tasks_changed 
+  system task_started 
+  user  tool_result
+  assistant  The agent is done.
+  assistant  Sub-agent report: nothing to see.  [subagent]
+  system task_updated 
+  system task_notification 
+  system background_tasks_changed 
+  system init 
+  assistant  OK.
+  result success result='The agent is done.' modelUsage.inputTokens={'claude-opus-5-5': 400} since_last={'claude-opus-5-5': 400} subagent_stats.completed=1
+  result success result='OK.' modelUsage.inputTokens={'claude-opus-5-5': 400} since_last={} subagent_stats.completed=1
+

@@ -1400,7 +1400,7 @@
    "memory_paths": {
     "auto": "\u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/memory/"
    },
-   "messaging_socket_path": "/tmp/cc-socks-1001/1040719.sock",
+   "messaging_socket_path": "/tmp/cc-socks-1001/2977914.sock",
    "model": "claude-opus-5-5",
    "original_cwd": "\u003cws\u003e",
    "output_style": "default",
@@ -1588,7 +1588,7 @@
   },
   {
    "duration_api_ms": 0,
-   "duration_ms": 1199,
+   "duration_ms": 1187,
    "errors": [
     "[ede_diagnostic] result_type=user last_content_type=n/a stop_reason=null"
    ],
@@ -1728,7 +1728,7 @@
    "memory_paths": {
     "auto": "\u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/memory/"
    },
-   "messaging_socket_path": "/tmp/cc-socks-1001/1040719.sock",
+   "messaging_socket_path": "/tmp/cc-socks-1001/2977914.sock",
    "model": "claude-opus-5-5",
    "original_cwd": "\u003cws\u003e",
    "output_style": "default",
@@ -1913,11 +1913,11 @@
   },
   {
    "api_error_status": null,
-   "duration_api_ms": 8026,
-   "duration_ms": 8055,
+   "duration_api_ms": 8082,
+   "duration_ms": 8181,
    "fast_mode_disabled_reason": "sdk_opt_in_required",
    "fast_mode_state": "off",
-   "first_content_frame_ms": 8045,
+   "first_content_frame_ms": 8112,
    "first_request_cache_read_input_tokens": 0,
    "first_request_input_tokens": 100,
    "is_error": false,
@@ -1960,7 +1960,7 @@
    "num_turns": 1,
    "permission_denials": [],
    "queued_turn_count": 0,
-   "request_sent_wall_ms": 1797609252133,
+   "request_sent_wall_ms": 1797793512613,
    "result": "Slow answer.",
    "result_index": 1,
    "safety_stops": 0,
@@ -1992,10 +1992,10 @@
    },
    "subtype": "success",
    "terminal_reason": "completed",
-   "time_to_request_ms": 29,
+   "time_to_request_ms": 102,
    "total_cost_usd": 0.0006000000000000001,
-   "ttft_ms": 8046,
-   "ttft_stream_ms": 8044,
+   "ttft_ms": 8175,
+   "ttft_stream_ms": 8112,
    "type": "result",
    "usage": {
     "cache_creation": {

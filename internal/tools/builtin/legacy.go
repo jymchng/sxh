@@ -22,6 +22,7 @@ import (
 var reminderWording = []string{
 	"a listing from the system", "a system-reminder listing",
 	"in a message from the system", "in <system-reminder> messages",
+	"in messages from the system", "in <system-reminder> messages",
 	"(you'll see a message from the system confirming it)", "(you'll see a system-reminder confirming it)",
 	"(a message from the system confirms it)", "(a system-reminder confirms it)",
 }
@@ -41,6 +42,18 @@ const (
 )
 
 var bashTimeouts = regexp.MustCompile(`default (\d+), max (\d+) for a foreground command`)
+
+// ReminderWording is d with only the older words: Claude Code 2.1.351
+// gives claude-opus-4-8 the current texts worded that way (live,
+// 2026-12-20: its prompt speaks of <system-reminder> tags, although
+// the model takes mid-conversation system messages;
+// docs/cc-parity/captures/cc-2.1.351/close351/models/).
+func ReminderWording(d tools.Definition) tools.Definition {
+	for i := 0; i < len(reminderWording); i += 2 {
+		d.Description = strings.ReplaceAll(d.Description, reminderWording[i], reminderWording[i+1])
+	}
+	return d
+}
 
 // LegacyDefinition is d with Claude Code's older text (see above);
 // headless selects the -p session's text. A tool without an older text,

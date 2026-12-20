@@ -100,6 +100,17 @@ type SubmitOptions struct {
 	// prompt (turn.submit ide_selection); only when the daemon
 	// advertises ide_selection.
 	IDESelection *IDESelection
+	// UnknownCommand: the prompt starts with a slash command the client
+	// has no command for (turn.submit unknown_command); only when the
+	// daemon advertises unknown_command.
+	UnknownCommand *UnknownCommand
+}
+
+// UnknownCommand is turn.submit's unknown_command: the command's name
+// and the commands the client lists for the session.
+type UnknownCommand struct {
+	Name      string   `json:"name"`
+	Available []string `json:"available"`
 }
 
 // IDESelection is an editor selection sent with a prompt: with text,

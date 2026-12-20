@@ -99,7 +99,7 @@
    },
    "body": {
     "\u003cbilling-header\u003e": {
-     "text": "x-anthropic-billing-header: cc_version=\u003cversion\u003e; cc_entrypoint=sdk-cli; cch=ca4e6; cc_prompt_id=\u003cuuid\u003e; cc_turn_origin=sdk; cc_prompt_index=0; cc_turn_index=1;",
+     "text": "x-anthropic-billing-header: cc_version=\u003cversion\u003e; cc_entrypoint=sdk-cli; cch=37a3c; cc_prompt_id=\u003cuuid\u003e; cc_turn_origin=sdk; cc_prompt_index=0; cc_turn_index=1;",
      "type": "text"
     },
     "context_management": {
@@ -674,7 +674,7 @@
    "memory_paths": {
     "auto": "\u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/memory/"
    },
-   "messaging_socket_path": "/tmp/cc-socks-1001/3090131.sock",
+   "messaging_socket_path": "/tmp/cc-socks-1001/2973673.sock",
    "model": "claude-opus-5-5",
    "output_style": "default",
    "per_turn_effort_active": true,
@@ -848,11 +848,11 @@
   },
   {
    "api_error_status": null,
-   "duration_api_ms": 195,
-   "duration_ms": 700,
+   "duration_api_ms": 109,
+   "duration_ms": 491,
    "fast_mode_disabled_reason": "sdk_opt_in_required",
    "fast_mode_state": "off",
-   "first_content_frame_ms": 614,
+   "first_content_frame_ms": 414,
    "is_error": false,
    "modelUsage": {
     "claude-opus-5-5": {
@@ -924,10 +924,10 @@
    },
    "subtype": "success",
    "terminal_reason": "completed",
-   "time_to_request_ms": 506,
+   "time_to_request_ms": 314,
    "total_cost_usd": 0.0006000000000000001,
-   "ttft_ms": 687,
-   "ttft_stream_ms": 614,
+   "ttft_ms": 415,
+   "ttft_stream_ms": 413,
    "type": "result",
    "usage": {
     "cache_creation": {

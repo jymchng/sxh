@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/sxh-io/sxh/internal/ccprompt"
+	"github.com/sxh-io/sxh/internal/claudemodel"
 	"github.com/sxh-io/sxh/internal/codemode"
 	"maps"
 	"slices"
@@ -813,6 +814,7 @@ func (m *AgentsModule) typesNotice(ctx context.Context, info agent.TurnInfo, ann
 	if text == "" {
 		return "", announced, nil
 	}
+	text = agentListingFor(info.Model, text)
 	if added, ok := strings.CutPrefix(text, agentTypesAddedHead); ok && announced != "" {
 		// Claude Code 2.1.341 shows "⎿  N agent types available" under
 		// the user row when new agent types join the listing.
@@ -822,6 +824,17 @@ func (m *AgentsModule) typesNotice(ctx context.Context, info agent.TurnInfo, ann
 		}
 	}
 	return text, state, nil
+}
+
+// agentListingFor is the agent types listing as model gets it: Claude
+// Code 2.1.351's listing for claude-opus-5 ends with its last agent
+// type, without "When you launch multiple agents …" (live, 2026-12-20;
+// its prompt tells it not to use the Agent tool unless asked).
+func agentListingFor(model, text string) string {
+	if claudemodel.Canonical(model) == "claude-opus-5" {
+		return strings.TrimSuffix(text, agents.ParallelAgentsNote)
+	}
+	return text
 }
 
 // agentTypesAddedHead starts the message of agent types that joined the

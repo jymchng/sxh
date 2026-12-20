@@ -171,9 +171,34 @@ func sessionFilter(column string, ids []string) (string, []any) {
 	return column + " IN (?" + strings.Repeat(",?", len(ids)-1) + ")", args
 }
 
+// UsageCut leaves out of a session report the records of the session's
+// own later turns: those of SessionID, of another turn than TurnID,
+// created after TurnID's last record. A turn without records cuts
+// nothing. The zero value cuts nothing.
+type UsageCut struct {
+	SessionID string
+	TurnID    string
+}
+
+// filter adds the cut to a WHERE clause.
+func (c UsageCut) filter(where string, args []any) (string, []any) {
+	if c.SessionID == "" || c.TurnID == "" {
+		return where, args
+	}
+	where = "(" + where + `) AND NOT (session_id = ? AND turn_id <> ? AND created_at >
+		(SELECT COALESCE(MAX(created_at), 9223372036854775807) FROM usage_records WHERE session_id = ? AND turn_id = ?))`
+	return where, append(append([]any(nil), args...), c.SessionID, c.TurnID, c.SessionID, c.TurnID)
+}
+
 // TotalsTx aggregates the records of the given sessions.
-func (UsageRepo) TotalsTx(ctx context.Context, r Runner, sessionIDs []string) (UsageTotals, error) {
+func (u UsageRepo) TotalsTx(ctx context.Context, r Runner, sessionIDs []string) (UsageTotals, error) {
+	return u.TotalsCutTx(ctx, r, sessionIDs, UsageCut{})
+}
+
+// TotalsCutTx is TotalsTx without the records cut leaves out.
+func (UsageRepo) TotalsCutTx(ctx context.Context, r Runner, sessionIDs []string, cut UsageCut) (UsageTotals, error) {
 	where, args := sessionFilter("session_id", sessionIDs)
+	where, args = cut.filter(where, args)
 	var t UsageTotals
 	err := r.QueryRowContext(ctx, `SELECT `+usageSums+` FROM usage_records WHERE `+where, args...).Scan(t.dest()...)
 	if err != nil {
@@ -249,8 +274,14 @@ func (UsageRepo) RuntimeBucketsTx(ctx context.Context, r Runner, since time.Time
 
 // ByModelTx aggregates per (provider, model), ordered by provider, model.
 // A zero since means all records.
-func (UsageRepo) ByModelTx(ctx context.Context, r Runner, sessionIDs []string) ([]UsageByModel, error) {
+func (u UsageRepo) ByModelTx(ctx context.Context, r Runner, sessionIDs []string) ([]UsageByModel, error) {
+	return u.ByModelCutTx(ctx, r, sessionIDs, UsageCut{})
+}
+
+// ByModelCutTx is ByModelTx without the records cut leaves out.
+func (UsageRepo) ByModelCutTx(ctx context.Context, r Runner, sessionIDs []string, cut UsageCut) ([]UsageByModel, error) {
 	where, args := sessionFilter("session_id", sessionIDs)
+	where, args = cut.filter(where, args)
 	return queryByModel(ctx, r, where, args)
 }
 
@@ -283,8 +314,14 @@ func queryByModel(ctx context.Context, r Runner, where string, args []any) ([]Us
 
 // ByTurnTx aggregates per turn in chronological order of each turn's
 // first record. limit > 0 keeps only the most recent limit turns.
-func (UsageRepo) ByTurnTx(ctx context.Context, r Runner, sessionIDs []string, limit int) ([]UsageByTurn, error) {
+func (u UsageRepo) ByTurnTx(ctx context.Context, r Runner, sessionIDs []string, limit int) ([]UsageByTurn, error) {
+	return u.ByTurnCutTx(ctx, r, sessionIDs, limit, UsageCut{})
+}
+
+// ByTurnCutTx is ByTurnTx without the records cut leaves out.
+func (UsageRepo) ByTurnCutTx(ctx context.Context, r Runner, sessionIDs []string, limit int, cut UsageCut) ([]UsageByTurn, error) {
 	where, args := sessionFilter("session_id", sessionIDs)
+	where, args = cut.filter(where, args)
 	q := `SELECT session_id, turn_id, MIN(created_at) AS first, ` + usageSums + `
 		FROM usage_records WHERE ` + where + ` GROUP BY session_id, turn_id`
 	if limit > 0 {

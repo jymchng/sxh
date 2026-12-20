@@ -67,7 +67,9 @@ func TestGenerateNameAndRecordMeta(t *testing.T) {
 	found := false
 	for _, m := range got.Messages {
 		for _, b := range m.Blocks {
-			if tb, ok := b.(providers.TextBlock); ok && tb.Text == "<system-reminder>\n"+meta+"\n</system-reminder>" {
+			// In the prompt's message, a newline after it (the record
+			// joins the next prompt: Claude Code 2.1.351).
+			if tb, ok := b.(providers.TextBlock); ok && strings.TrimSuffix(tb.Text, "\n") == "<system-reminder>\n"+meta+"\n</system-reminder>" {
 				found = true
 			}
 		}

@@ -1,6 +1,6 @@
 {
   "name": "agent",
-  "description": "The Agent tool starts a general-purpose subagent, which answers with text.",
+  "description": "The Agent tool starts a general-purpose subagent, which answers with text. The main turn's last answer is held 1.5 s, so the subagent ends first in both programs; in agent/slow-sub the subagent's answer is held 2.5 s, so it ends after the main turn.",
   "prompt": "parity agent: delegate the look-around",
   "modes": [
     "stream-json"
@@ -57,9 +57,76 @@
               "type": "text",
               "text": "The agent is done."
             }
-          ]
+          ],
+          "delay_ms": 1500
         }
       }
     ]
-  }
+  },
+  "variants": [
+    {
+      "name": ""
+    },
+    {
+      "name": "slow-sub",
+      "script": {
+        "rules": [
+          {
+            "name": "sub",
+            "match": {
+              "prompt": "parity-sub",
+              "step": 0
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Sub-agent report: nothing to see."
+                }
+              ],
+              "delay_ms": 2500
+            }
+          },
+          {
+            "name": "call",
+            "match": {
+              "prompt": "parity agent",
+              "step": 0,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Agent",
+                  "input": {
+                    "description": "Look around",
+                    "prompt": "parity-sub: report what you see in the folder",
+                    "subagent_type": "general-purpose"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "final",
+            "match": {
+              "prompt": "parity agent",
+              "step": 1,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "The agent is done."
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "ci": false
+    }
+  ]
 }

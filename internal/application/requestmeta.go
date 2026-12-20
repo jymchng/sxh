@@ -73,7 +73,7 @@ func (m *requestMetaModule) beforeCall(ctx context.Context, cs *agent.CallState)
 		cs.Request.Metadata = m.metadata(sess)
 	}
 	if cs.Request.AutoMode && !cs.Request.Subagent && len(cs.Request.Tools) > 0 && cs.Request.Safeguards == nil {
-		cs.Request.Safeguards = m.classifierContext(ctx, sess)
+		cs.Request.Safeguards = m.classifierContext(ctx, sess, cs.Request.Messages)
 	}
 	return nil
 }
@@ -95,7 +95,7 @@ func (s *Services) ShapeSideRequest(ctx context.Context, sessionID string, req *
 	}
 	req.AutoMode = s.autoModeOn(sess)
 	if req.AutoMode && !req.Subagent && len(req.Tools) > 0 && req.Safeguards == nil {
-		req.Safeguards = m.classifierContext(ctx, sess)
+		req.Safeguards = m.classifierContext(ctx, sess, req.Messages)
 	}
 }
 
@@ -276,12 +276,37 @@ type textProvenance struct {
 }
 
 // provenance is the text_provenance of a session's classifier context.
-func (m *requestMetaModule) provenance(sess *session.Session) textProvenance {
+// A local command record among the messages adds the authors "app" and
+// "other" before the typed one (Claude Code 2.1.351 after /model:
+// [app, other, typed], parity model/switch.tui).
+func (m *requestMetaModule) provenance(sess *session.Session, msgs []providers.Message) textProvenance {
 	if sess.Config[ConfigEntrypoint] == EntrypointHeadless {
 		return textProvenance{Unknown: "headless", Instructions: []string{}, Authors: []textAuthor{}}
 	}
 	id := m.author(sess.ID)
-	return textProvenance{Typed: []string{id}, Instructions: []string{}, Authors: []textAuthor{{ID: id, Author: "typed"}}}
+	var authors []textAuthor
+	if hasLocalCommandRecord(msgs) {
+		authors = append(authors, textAuthor{ID: m.author(sess.ID + "\x00app"), Author: "app"},
+			textAuthor{ID: m.author(sess.ID + "\x00other"), Author: "other"})
+	}
+	authors = append(authors, textAuthor{ID: id, Author: "typed"})
+	return textProvenance{Typed: []string{id}, Instructions: []string{}, Authors: authors}
+}
+
+// hasLocalCommandRecord reports whether a user message holds a local
+// command record (its caveat).
+func hasLocalCommandRecord(msgs []providers.Message) bool {
+	for _, msg := range msgs {
+		if msg.Role != providers.RoleUser {
+			continue
+		}
+		for _, b := range msg.Blocks {
+			if tb, ok := b.(providers.TextBlock); ok && strings.HasPrefix(tb.Text, "<local-command-caveat>") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // Claude Code's limits (2.1.337 `uyo`, `Et`, `bt`, `cyo`).
@@ -293,7 +318,7 @@ const (
 	contextAllowRules  = 64
 )
 
-func (m *requestMetaModule) classifierContext(ctx context.Context, sess *session.Session) json.RawMessage {
+func (m *requestMetaModule) classifierContext(ctx context.Context, sess *session.Session, msgs []providers.Message) json.RawMessage {
 	truncated := false
 	clampPath := func(p string) string {
 		if len(p) > contextPathMax {
@@ -314,7 +339,7 @@ func (m *requestMetaModule) classifierContext(ctx context.Context, sess *session
 		CaseInsensitivePaths: runtime.GOOS == "windows",
 		ClassifierFacts:      map[string]string{"bashPrescreenRetry": "true"},
 		RefusedCalls:         []string{},
-		TextProvenance:       m.provenance(sess),
+		TextProvenance:       m.provenance(sess, msgs),
 	}
 	if home, err := os.UserHomeDir(); err == nil && home != "" {
 		c.HomeDir = clampPath(home)

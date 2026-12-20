@@ -41,5 +41,8 @@ func (c *Client) subscribeAccept() []string {
 	if c.opts.ContextEvents {
 		out = append(out, EventContextChanged)
 	}
+	if c.opts.ModelRequestingEvents {
+		out = append(out, "model.requesting")
+	}
 	return out
 }

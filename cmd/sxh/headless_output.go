@@ -72,8 +72,20 @@ const (
 
 // usageSnap reads session.usage with children; nil when unavailable.
 func (r headlessRun) usageSnap(ctx context.Context) *client.SessionUsage {
+	return r.usageSnapUntil(ctx, "")
+}
+
+// usageSnapUntil is the session's usage as of the end of a turn
+// (session.usage until_turn, feature usage_until_turn): a turn the
+// daemon started since (a background agent's notification turn) is not
+// counted. An older daemon ignores the parameter.
+func (r headlessRun) usageSnapUntil(ctx context.Context, turnID string) *client.SessionUsage {
+	params := map[string]any{"session_id": r.sid, "include_children": true}
+	if turnID != "" {
+		params["until_turn"] = turnID
+	}
 	var u client.SessionUsage
-	if err := r.link.Call(ctx, "session.usage", map[string]any{"session_id": r.sid, "include_children": true}, &u); err != nil {
+	if err := r.link.Call(ctx, "session.usage", params, &u); err != nil {
 		return nil
 	}
 	return &u
@@ -186,7 +198,12 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 		// No content arrived: Claude Code writes no timing.
 		res.TTFTMS, res.TTFTStreamMS, res.TimeToRequestMS, res.FirstContentFrameMS = nil, nil, nil, nil
 	}
-	after := r.usageSnap(ctx)
+	// As of this turn's end: Claude Code 2.1.351 writes a result before
+	// its next turn starts, so the result counts no call of that turn
+	// (parity harness agent.stream-json: 300 input tokens in the first
+	// result, the notification turn's 100 in the second one's
+	// model_usage_since_last_result).
+	after := r.usageSnapUntil(ctx, turnID)
 	if after == nil {
 		return res
 	}

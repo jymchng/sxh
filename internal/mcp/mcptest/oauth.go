@@ -28,6 +28,12 @@ type OAuth struct {
 	Inner http.Handler
 	// Deny makes /authorize redirect with error=access_denied.
 	Deny bool
+	// Revocation advertises a revocation_endpoint (/revoke, RFC 7009);
+	// RevokeNeedsBearer makes it answer 401 to a request without a
+	// valid access token as Bearer authorization.
+	Revocation, RevokeNeedsBearer bool
+	// Revocations records what /revoke was asked, in order.
+	Revocations []Revocation
 
 	mu        sync.Mutex
 	clients   map[string]string // client_id -> redirect_uri
@@ -41,6 +47,10 @@ type OAuth struct {
 }
 
 type codeGrant struct{ client, redirect, challenge string }
+
+// Revocation is one request to /revoke: the token, its type hint, the
+// form's client_id and the Authorization header.
+type Revocation struct{ Token, Hint, ClientID, Authorization string }
 
 // NewOAuth wraps inner.
 func NewOAuth(inner http.Handler) *OAuth {
@@ -79,10 +89,29 @@ func (o *OAuth) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]any{"resource": o.Base + "/mcp", "authorization_servers": []string{o.Base}})
 		return
 	case "/.well-known/oauth-authorization-server":
-		writeJSON(w, 200, map[string]any{
+		meta := map[string]any{
 			"issuer": o.Base, "authorization_endpoint": o.Base + "/authorize", "token_endpoint": o.Base + "/token",
 			"registration_endpoint": o.Base + "/register", "code_challenge_methods_supported": []string{"S256"},
-		})
+		}
+		if o.Revocation {
+			meta["revocation_endpoint"] = o.Base + "/revoke"
+		}
+		writeJSON(w, 200, meta)
+		return
+	case "/revoke":
+		_ = r.ParseForm()
+		f := r.PostForm
+		o.mu.Lock()
+		defer o.mu.Unlock()
+		auth := r.Header.Get("Authorization")
+		o.Revocations = append(o.Revocations, Revocation{f.Get("token"), f.Get("token_type_hint"), f.Get("client_id"), auth})
+		if o.RevokeNeedsBearer && !o.access[strings.TrimPrefix(auth, "Bearer ")] {
+			writeJSON(w, 401, map[string]any{"error": "invalid_client"})
+			return
+		}
+		delete(o.access, f.Get("token"))
+		delete(o.refresh, f.Get("token"))
+		w.WriteHeader(200)
 		return
 	case "/register":
 		var req struct {

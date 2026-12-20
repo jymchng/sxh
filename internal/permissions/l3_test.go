@@ -519,7 +519,8 @@ func TestL3DontAskAndExplicitDeny(t *testing.T) {
 	tr := submit(t, c, sid, "write")
 	waitTurn(t, d, sid, tr, "COMPLETED")
 	noApprovals(t, c, sid)
-	if res := toolResult(t, d.Fake(), "c1"); !res.IsError || !strings.Contains(res.Content, "dontAsk") {
+	// Claude Code 2.1.351's words for the refusal (permissions.DontAskDenied).
+	if res := toolResult(t, d.Fake(), "c1"); !res.IsError || !strings.HasPrefix(res.Content, "Permission to use Write has been denied because sxh is running in don't ask mode. IMPORTANT: ") {
 		t.Fatalf("dontAsk result = %+v", res)
 	}
 

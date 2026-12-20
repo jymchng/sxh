@@ -123,7 +123,6 @@ func (m *workspaceModule) Init(s *Services) error {
 			conversation.UserShell: mapUserShell,
 			ItemLocalCommand:       mapLocalCommand,
 		},
-		HistoryViews: []agent.HistoryView{leadingLocalCommandsView},
 	})
 	s.perms.SetMemoryDirs(m.memoryDirs)
 	s.RegisterToolProvider(m.worktreeProvider) // EnterWorktree, ExitWorktree (worktree_session.go)

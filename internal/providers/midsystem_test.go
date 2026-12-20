@@ -103,3 +103,41 @@ func TestPlaceSystemMessagesJoinsInterrupted(t *testing.T) {
 		t.Fatalf("partial: %+v", out)
 	}
 }
+
+// claude-sonnet-5 in Claude Code 2.1.351 (live, 2026-12-20): a role
+// "system" message whose notices are inside <system-reminder> tags, the
+// older prompt and texts, no per-turn effort.
+func TestReminderSystemModel(t *testing.T) {
+	for _, m := range []string{"claude-sonnet-5", "claude-sonnet-5-20260115", "us.anthropic.claude-sonnet-5"} {
+		if !AcceptsMidConversationSystem(m, nil) || !LegacyClaude(m, nil) || !ReminderSystemMessages(m) || PerTurnControl(m, nil) {
+			t.Errorf("%s: accepts %v legacy %v reminders %v per turn %v", m, AcceptsMidConversationSystem(m, nil), LegacyClaude(m, nil), ReminderSystemMessages(m), PerTurnControl(m, nil))
+		}
+	}
+	for _, m := range []string{"claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-1", "claude-fable-5-2", "claude-mythos-5-2", "claude-haiku-5-5"} {
+		if LegacyClaude(m, nil) || ReminderSystemMessages(m) || !PerTurnControl(m, nil) {
+			t.Errorf("%s: legacy %v reminders %v per turn %v", m, LegacyClaude(m, nil), ReminderSystemMessages(m), PerTurnControl(m, nil))
+		}
+	}
+	// These take system messages and the current prompt, without the
+	// per-turn-control beta.
+	for _, m := range []string{"claude-opus-4-8", "claude-opus-5", "claude-fable-5", "claude-mythos-5-1", "claude-opus-5[1m]"} {
+		if LegacyClaude(m, nil) || PerTurnControl(m, nil) || !NoPerTurnControl(m) {
+			t.Errorf("%s: legacy %v per turn %v", m, LegacyClaude(m, nil), PerTurnControl(m, nil))
+		}
+	}
+	if PerTurnControl("x-opus", nil) || PerTurnControl("claude-sonnet-4-6", nil) {
+		t.Error("an unknown or older model states no effort per turn")
+	}
+	msgs := []Message{
+		{Role: RoleUser, Blocks: []ContentBlock{TextBlock{Text: "hi"}}},
+		{Role: RoleSystem, Blocks: []ContentBlock{TextBlock{Text: "# Environment"}, TextBlock{Text: "skills"}}},
+	}
+	got := WrapSystemMessages(msgs)
+	if got[1].Role != RoleSystem || got[1].Blocks[0].(TextBlock).Text != "<system-reminder>\n# Environment\n</system-reminder>" ||
+		got[1].Blocks[1].(TextBlock).Text != "<system-reminder>\nskills\n</system-reminder>" || got[0].Blocks[0].(TextBlock).Text != "hi" {
+		t.Fatalf("wrapped: %+v", got)
+	}
+	if msgs[1].Blocks[0].(TextBlock).Text != "# Environment" {
+		t.Fatal("the input was modified")
+	}
+}

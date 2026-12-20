@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/sxh-io/sxh/internal/tools"
 )
 
 // D347-57 (Claude Code 2.1.347, breaking): a Bash allow rule does not
@@ -223,5 +225,20 @@ func TestGitReadsAskBelowUntrustedTop(t *testing.T) {
 	trusted[top] = true
 	if v := eval(ModeDefault, "git status", sub); v.Effect != Allow {
 		t.Errorf("trusted top: %+v", v)
+	}
+}
+
+// dontAsk mode's refusal in Claude Code 2.1.351's words (live,
+// 2026-12-20: parity harness sandbox/dis-dontask).
+func TestDontAskDeniedText(t *testing.T) {
+	got := (&Service{}).modelDenial(context.Background(), tools.CheckRequest{Tool: "Bash"}, dontAskReason)
+	text, bare := tools.CutBare(got)
+	if !bare || !strings.HasPrefix(text, "Permission to use Bash has been denied because sxh is running in don't ask mode. IMPORTANT: You *may* attempt to accomplish this action using other tools") ||
+		!strings.HasSuffix(text, "STOP and explain to the user what you were trying to do and why you need this permission. Let the user decide how to proceed.") {
+		t.Fatalf("refusal: %q", got)
+	}
+	// With the floor's reason too.
+	if got := (&Service{}).modelDenial(context.Background(), tools.CheckRequest{Tool: "Write"}, dontAskReason+" (outside the workspace)"); !strings.Contains(got, "Permission to use Write has been denied because sxh is running in don't ask mode.") {
+		t.Fatalf("refusal with a floor: %q", got)
 	}
 }

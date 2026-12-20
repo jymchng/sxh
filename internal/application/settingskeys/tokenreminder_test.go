@@ -68,9 +68,9 @@ func (e *reminderEnv) run(t *testing.T, input string) {
 	t.Fatalf("turn %q did not complete", input)
 }
 
-// reminders returns the reminders of a request's messages, in order: a
-// <system-reminder> block after a tool batch, "system:" and the line in
-// a mid-conversation system message (the prompt's reminder).
+// reminders returns the reminders of a request's messages, in order:
+// "system:" and the line for one in a mid-conversation system message
+// (the prompt's reminder, and the one after a tool batch).
 func reminders(req providers.Request) []string {
 	var out []string
 	for _, m := range req.Messages {
@@ -93,8 +93,12 @@ func reminders(req providers.Request) []string {
 	return out
 }
 
+// reminderText is the reminder after a batch of tool results: in the
+// system message that follows them (Claude Code 2.1.351, live
+// 2026-12-20; before, sxh sent a <system-reminder> block after the
+// results).
 func reminderText(n string) string {
-	return "<system-reminder>\n<total_tokens>" + n + " tokens left</total_tokens>\n</system-reminder>"
+	return "system:<total_tokens>" + n + " tokens left</total_tokens>"
 }
 
 // promptReminder is the prompt's reminder, in the turn's system message

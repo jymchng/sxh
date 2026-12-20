@@ -100,6 +100,19 @@ func ModelNotice(model string) string {
 	return s
 }
 
+// ParallelNudgeText is what Claude Code 2.1.351 adds, on
+// claude-fable-5-1 and claude-mythos-5-1, to the system message that
+// follows tool results, in that request only (live, 2026-12-20:
+// docs/cc-parity/captures/cc-2.1.351/close351/after-tool-results.txt).
+const ParallelNudgeText = "First privately list what you need next; then request every item that doesn't depend on another's result in this one response."
+
+// ParallelNudge reports whether model gets ParallelNudgeText. A date, a
+// [1m] tag or a cloud prefix does not matter.
+func ParallelNudge(model string) bool {
+	m, ok := LookupClaudeModel(model)
+	return ok && (m.ID == "claude-fable-5-1" || m.ID == "claude-mythos-5-1")
+}
+
 // silenceNudgeModels are the models Claude Code 2.1.341 tells, after
 // five tool steps without a word to the user, that the user has not
 // heard from it (live: Opus 5.5, Sonnet 5.5, Fable 5.1 and Mythos 5.1

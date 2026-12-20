@@ -1,8 +1,11 @@
 package bundledskills
 
 // The Artifact and DesignSync companions: Claude Code 2.1.337's
-// artifact-design, artifact-diagramming and design-sync, copied from its
-// binary and adapted only where sxh's backend differs (skills/*: the
+// artifact-design and artifact-diagramming, and design-sync (its
+// converter scripts from 2.1.351, its texts the last claude.ai/design
+// flow, 2.1.348: 2.1.349 publishes to Design System artifacts on
+// claude.ai instead, D349-52), copied from its binary and adapted only
+// where sxh's backend differs (skills/*: the
 // artifact database in place of the artifact-capabilities skill; the
 // local design store in place of claude.ai/design). The application
 // registers them with their gates (internal/application/pages.go,

@@ -115,7 +115,9 @@ func TestBtwMarkdownToolCallAndFork(t *testing.T) {
 	term := f.start(normal)
 
 	// A local command's record is conversation enough to fork from, as
-	// in Claude Code.
+	// in Claude Code. It joins the next request's user message (Claude
+	// Code merges consecutive user messages), so the script matches the
+	// question at the end of that text.
 	submit(term, "/btw")
 	term.WaitFlat("Usage: /btw <your question>")
 

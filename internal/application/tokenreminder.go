@@ -23,7 +23,7 @@ import (
 //
 //	<total_tokens>N tokens left</total_tokens>
 //
-// at the end of the system prompt, inside a <system-reminder> after each
+// at the end of the system prompt, in the system message after each
 // batch of tool results, and (totalTokensReminderAfterUserTurn, on by
 // default) in the mid-conversation system message of each regular user
 // prompt. N is:
@@ -40,8 +40,9 @@ import (
 //     compaction removed still counts, and the figure never goes up
 //     between anchors. The system prompt shows the full budget.
 //
-// The reminders after tool results are stored as context items (source
-// "total_tokens_reminder"), the prompts' ones as notices of that kind,
+// The reminders after tool results are stored as api_system items (with
+// source "total_tokens_reminder"; context items before 2026-12-20), the
+// prompts' ones as notices of that kind,
 // so the conversation keeps them where they were sent. The mode resolution is
 // settings.(*Snapshot).TotalTokensReminder.
 
@@ -263,8 +264,18 @@ func (m *tokenReminderModule) boundary(ctx context.Context, cs *agent.CallState)
 		m.mu.Unlock()
 		return nil, nil
 	}
-	text := systemReminder(TokensReminderText(r.Mode, left))
-	item, err := conversation.NewContext(cs.SessionID, cs.TurnID, text, ContextSourceTokensReminder)
+	// Claude Code 2.1.351 sends it in the system message that follows
+	// the tool results (live, 2026-12-20:
+	// docs/cc-parity/captures/cc-2.1.351/close351/after-tool-results.txt);
+	// a model without such messages gets it as a <system-reminder> in
+	// the last result (providers.LegacyReminders). Stored as an
+	// api_system item, so a reloaded history has it in the same place.
+	text := TokensReminderText(r.Mode, left)
+	raw, err := json.Marshal(map[string]any{"text": text, "source": ContextSourceTokensReminder})
+	if err != nil {
+		return nil, err
+	}
+	item, err := conversation.New(cs.SessionID, cs.TurnID, conversation.APISystem, raw)
 	if err != nil {
 		return nil, err
 	}
@@ -273,7 +284,7 @@ func (m *tokenReminderModule) boundary(ctx context.Context, cs *agent.CallState)
 	}, evm(event.MessageCreated, map[string]any{"item_id": item.ID, "turn_id": cs.TurnID, "type": string(item.Type)})); err != nil {
 		return nil, err
 	}
-	return []providers.Message{{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: text}}}}, nil
+	return []providers.Message{{Role: providers.RoleSystem, Blocks: []providers.ContentBlock{providers.TextBlock{Text: text}}}}, nil
 }
 
 // notice is the reminder of the turn's user prompt, in the turn's

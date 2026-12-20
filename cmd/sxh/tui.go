@@ -430,7 +430,7 @@ func launch(o *options) int {
 	// Started: the "Starting sxh-daemon…" rows go, so the first screen
 	// is Claude Code's (which has no daemon to wait for).
 	eraseProgressRows(os.Stderr, progressRows)
-	lo := daemonlink.Options{Socket: socket, ClientID: clientID}
+	lo := daemonlink.Options{Socket: socket, ClientID: clientID, ModelRequesting: o.print}
 	if !start.Disabled {
 		// A daemon that dies under the TUI (a crash, kill -9) is started
 		// again; it binds the session sockets at the same paths.

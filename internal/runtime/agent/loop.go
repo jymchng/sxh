@@ -364,9 +364,20 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		if err != nil {
 			return fail(fmt.Errorf("agent: tool-round boundary: %w", err))
 		}
-		if len(injected) > 0 {
-			messages = append(messages, injected...)
-			req.Messages = append(req.Messages, injected...)
+		for _, in := range injected {
+			if in.Role == providers.RoleSystem {
+				// A system note joins the system message before it (the
+				// total tokens reminder after the tool results' notes).
+				for _, b := range in.Blocks {
+					if tb, ok := b.(providers.TextBlock); ok {
+						messages = appendSystemText(messages, tb.Text)
+						req.Messages = appendSystemText(req.Messages, tb.Text)
+					}
+				}
+				continue
+			}
+			messages = append(messages, in)
+			req.Messages = append(req.Messages, in)
 		}
 
 		if err := hooks.beforeModel(ctx, cs); err != nil {
@@ -391,6 +402,12 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		for _, notice := range notices {
 			messages = appendSystemText(messages, notice)
 			req.Messages = appendSystemText(req.Messages, notice)
+		}
+		if followsToolResults(req.Messages) && ccprompt.ParallelNudge(settings.Model) && !settings.Subagent {
+			// Claude Code 2.1.351, claude-fable-5-1 and claude-mythos-5-1:
+			// a note after tool results, in this request only (not in
+			// messages, so the next request does not have it).
+			req.Messages = appendApartNote(req.Messages, ccprompt.ParallelNudgeText)
 		}
 		if req.SystemBlocks == nil {
 			// Claude Code's system blocks (docs/cc-parity/prompt-caching.md):
@@ -1422,6 +1439,31 @@ func (l *Loop) commitSystemNote(ctx context.Context, tr TurnRequest, text string
 	return nil
 }
 
+// followsToolResults reports whether the request's last message, the
+// trailing system message aside, holds tool results.
+func followsToolResults(msgs []providers.Message) bool {
+	for i := len(msgs) - 1; i >= 0; i-- {
+		if msgs[i].Role == providers.RoleSystem {
+			continue
+		}
+		return msgs[i].Role == providers.RoleTool
+	}
+	return false
+}
+
+// appendApartNote adds a note of this request only to the trailing
+// system message (providers.TextBlock.Apart), or appends a system
+// message with it. msgs is not modified.
+func appendApartNote(msgs []providers.Message, text string) []providers.Message {
+	note := providers.TextBlock{Text: text, Apart: true}
+	out := append([]providers.Message(nil), msgs...)
+	if n := len(out) - 1; n >= 0 && out[n].Role == providers.RoleSystem {
+		out[n] = providers.Message{Role: providers.RoleSystem, Blocks: append(append([]providers.ContentBlock(nil), out[n].Blocks...), note)}
+		return out
+	}
+	return append(out, providers.Message{Role: providers.RoleSystem, Blocks: []providers.ContentBlock{note}})
+}
+
 // appendSystemText adds text to a trailing system message, or appends a
 // system message (Claude Code folds the attachments that follow one
 // message into one system message). msgs is not modified.
@@ -1498,7 +1540,7 @@ func (l *Loop) assemble(ctx context.Context, info TurnInfo, settings ModelSettin
 	}
 	spec := promptSpec{
 		identity: hooks.identity(ctx, info), user: settings.System, replace: replace,
-		subagent: settings.Subagent, bare: settings.Bare, place: settings.BarePlace, static: hooks.static(), appendix: settings.SystemAppend,
+		subagent: settings.Subagent, teammate: settings.Teammate, bare: settings.Bare, place: settings.BarePlace, static: hooks.static(), appendix: settings.SystemAppend,
 		main: ccprompt.Main{
 			Interactive: !settings.Headless, OutputStyle: settings.OutputStyle,
 			SystemTurns: providers.DescribesSystemTurns(ctx, settings.Provider, settings.Model),
@@ -1938,6 +1980,11 @@ type promptSpec struct {
 	user     string // settings.System
 	replace  bool
 	subagent bool
+	// teammate: an agent team's member. Claude Code 2.1.351 joins the
+	// parts of its default prompt (the static part and each session
+	// section) with one newline where the main conversation has a blank
+	// line (parity harness teams.tui mate#1).
+	teammate bool
 	bare     bool   // settings.Bare
 	place    string // settings.BarePlace
 	main     ccprompt.Main
@@ -2014,7 +2061,7 @@ func systemPrompt(spec promptSpec, sections []SystemPart) (string, []SystemPart,
 			system += text
 			parts = addPart(parts, s.Kind, text)
 		}
-		return system, parts, providers.IdentityBlocks(system)
+		return system, parts, providers.SubagentBlocks(spec.identity, strings.TrimPrefix(system, spec.identity+"\n"))
 	}
 	var memory []SystemPart
 	var rest []SystemPart
@@ -2038,18 +2085,25 @@ func systemPrompt(spec promptSpec, sections []SystemPart) (string, []SystemPart,
 	head := spec.identity + "\n" + static
 	parts := []SystemPart{{Kind: "system", Text: head}}
 	// The session's part, attributed: the memory section to "memory".
+	sep := "\n\n"
+	if spec.teammate {
+		sep = "\n"
+	}
 	var dyn strings.Builder
 	for i, sec := range ccprompt.Sections(m) {
 		text := sec
 		if i > 0 {
-			text = "\n\n" + sec
+			text = sep + sec
 		}
 		dyn.WriteString(text)
 		kind := "system"
 		if m.Memory != "" && strings.TrimRight(sec, "\n") == m.Memory {
 			kind = "memory"
 		}
-		parts = addPart(parts, kind, gapText(i, text))
+		if i == 0 {
+			text = sep + text // parts it from the static part
+		}
+		parts = addPart(parts, kind, text)
 	}
 	extra := append([]string(nil), spec.static...)
 	if spec.user != "" {
@@ -2065,17 +2119,12 @@ func systemPrompt(spec promptSpec, sections []SystemPart) (string, []SystemPart,
 		dyn.WriteString(text)
 		parts = addPart(parts, s.Kind, text)
 	}
-	system := head + "\n\n" + dyn.String()
-	return system, parts, providers.ConversationBlocks(spec.identity, static, dyn.String())
-}
-
-// gapText is the attributed text of the i-th session section: the first
-// one carries the blank line that parts it from the static part.
-func gapText(i int, text string) string {
-	if i == 0 {
-		return "\n\n" + text
+	system := head + sep + dyn.String()
+	if spec.teammate {
+		// One text after the identity line: no static part of its own.
+		return system, parts, providers.IdentityBlocks(system)
 	}
-	return text
+	return system, parts, providers.ConversationBlocks(spec.identity, static, dyn.String())
 }
 
 // addPart appends text to the last part when it has the same kind.

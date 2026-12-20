@@ -43,6 +43,10 @@ type Options struct {
 	// connections (it crashed or was killed); nil only redials. The TUI
 	// passes autostart here.
 	Respawn func(ctx context.Context) error
+	// ModelRequesting asks for the optional model.requesting events
+	// (sxh -p writes Claude Code's system/status "requesting" from them);
+	// the TUI does not use them and leaves it off.
+	ModelRequesting bool
 }
 
 // quietRetry paces redials inside the quiet window.
@@ -109,7 +113,7 @@ func Dial(ctx context.Context, o Options) (*Client, error) {
 		o.Quiet = 2 * time.Second
 	}
 	l := &Client{opts: o, attached: map[string]Role{}, sess: map[string]*sessionConn{}, prefsChanged: make(chan string, 8)}
-	c, err := o.Dial(ctx, o.Socket, client.Options{ClientID: o.ClientID, OnNotification: l.notified, CompactDeltas: true, ContextEvents: true})
+	c, err := o.Dial(ctx, o.Socket, client.Options{ClientID: o.ClientID, OnNotification: l.notified, CompactDeltas: true, ContextEvents: true, ModelRequestingEvents: o.ModelRequesting})
 	if err != nil {
 		return nil, err
 	}
@@ -445,7 +449,7 @@ func (l *Client) openSession(ctx context.Context, sessionID string, role Role, s
 func (l *Client) connectSession(ctx context.Context, sessionID string, role Role, ss client.SessionSocket) bool {
 	dctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	c, err := l.opts.Dial(dctx, ss.Path, client.Options{ClientID: l.opts.ClientID, OnNotification: l.notified, CompactDeltas: true, ContextEvents: true})
+	c, err := l.opts.Dial(dctx, ss.Path, client.Options{ClientID: l.opts.ClientID, OnNotification: l.notified, CompactDeltas: true, ContextEvents: true, ModelRequestingEvents: l.opts.ModelRequesting})
 	if err == nil {
 		err = c.Do(dctx, "runtime.auth", map[string]any{"token": ss.Token}, nil)
 		if err == nil {
@@ -757,6 +761,9 @@ func (l *Client) Submit(ctx context.Context, sessionID, input string, o SubmitOp
 	if o.IDESelection != nil {
 		params["ide_selection"] = o.IDESelection
 	}
+	if o.UnknownCommand != nil {
+		params["unknown_command"] = o.UnknownCommand
+	}
 	var t state.Turn
 	err := l.doFor(ctx, sessionID, "turn.submit", params, &t)
 	return t, err
@@ -966,7 +973,7 @@ func (l *Client) redialControl(ctx context.Context, reopen bool) error {
 	dial := func() (*client.Client, error) {
 		dctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 		defer cancel()
-		c, err := l.opts.Dial(dctx, l.opts.Socket, client.Options{ClientID: l.opts.ClientID, OnNotification: l.notified, CompactDeltas: true, ContextEvents: true})
+		c, err := l.opts.Dial(dctx, l.opts.Socket, client.Options{ClientID: l.opts.ClientID, OnNotification: l.notified, CompactDeltas: true, ContextEvents: true, ModelRequestingEvents: l.opts.ModelRequesting})
 		if err != nil {
 			return nil, err
 		}

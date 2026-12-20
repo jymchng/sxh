@@ -102,6 +102,24 @@ func TestIdentityBlocks(t *testing.T) {
 	}
 }
 
+// A subagent's second system block has no newline at its start (Claude
+// Code 2.1.351, parity harness guide.tui sub#1); the blocks still add up
+// to the prompt and the newline between them is never sent.
+func TestSubagentBlocks(t *testing.T) {
+	const system = "You are sxh.\nYou are the Claude guide agent.\n\nNotes"
+	got := SubagentBlocks("You are sxh.", "You are the Claude guide agent.\n\nNotes")
+	if JoinSystem(got) != system {
+		t.Fatalf("blocks add up to %q", JoinSystem(got))
+	}
+	sent := SystemBreakpoints(Request{System: system, SystemBlocks: got, Cache: PromptCache{On: true}}, LayoutPlain)
+	if len(sent) != 2 || sent[0].Text != "You are sxh." || sent[1].Text != "You are the Claude guide agent.\n\nNotes" || !sent[0].Mark || !sent[1].Mark {
+		t.Fatalf("sent = %+v", sent)
+	}
+	if got := SubagentBlocks("", "only"); len(got) != 1 || got[0].Text != "only" {
+		t.Fatalf("no identity = %+v", got)
+	}
+}
+
 // Cache writes with the one-hour lifetime cost twice the input price,
 // five-minute ones 1.25 times, reads a tenth (the factors anthropic
 // providers default to, usage.pricing).

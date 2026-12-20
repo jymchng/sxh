@@ -37,7 +37,10 @@ func TestSubagentPromptCache(t *testing.T) {
 		t.Fatal("no child request")
 	}
 	c := child[0]
-	if !strings.Contains(c.System, "CACHED AGENT PROMPT") || len(c.SystemBlocks) != 2 || c.SystemBlocks[0].Kind != providers.SystemIdentity || providers.JoinSystem(c.SystemBlocks) != c.System {
+	// The identity line, the newline between (never sent) and the rest:
+	// the second block sent starts with the agent's prompt, without a
+	// newline (Claude Code 2.1.351; providers.SubagentBlocks).
+	if !strings.Contains(c.System, "CACHED AGENT PROMPT") || len(c.SystemBlocks) != 3 || c.SystemBlocks[0].Kind != providers.SystemIdentity || c.SystemBlocks[1].Kind != providers.SystemGap || !strings.HasPrefix(c.SystemBlocks[2].Text, "CACHED AGENT PROMPT") || providers.JoinSystem(c.SystemBlocks) != c.System {
 		t.Fatalf("child system blocks %+v", c.SystemBlocks)
 	}
 	// A subagent shares its parent's prompt cache key (CACHE-14).
