@@ -45,15 +45,20 @@ type Status struct {
 	ExcludedCommands []string     `json:"excluded_commands"`
 	Managed          bool         `json:"managed"`
 	Network          struct {
-		AllowedDomains []string `json:"allowed_domains"`
-		DeniedDomains  []string `json:"denied_domains"`
+		AllowedDomains   []string `json:"allowed_domains"`
+		DeniedDomains    []string `json:"denied_domains"`
+		AllowUnixSockets []string `json:"allow_unix_sockets"`
 	} `json:"network"`
 	Filesystem struct {
 		AllowWrite []string `json:"allow_write"`
+		DenyWrite  []string `json:"deny_write"`
+		DenyRead   []string `json:"deny_read"`
+		AllowRead  []string `json:"allow_read"`
 		Protected  []string `json:"protected"`
 		Hidden     []string `json:"hidden"`
 	} `json:"filesystem"`
-	WritableDirs []string `json:"writable_dirs"`
+	CredentialFiles []string `json:"credential_files"`
+	WritableDirs    []string `json:"writable_dirs"`
 }
 
 // Choice is a Mode or Overrides choice: the fields to write and the
@@ -82,6 +87,11 @@ type Dialog struct {
 	over  *dialogs.Select
 	sent  bool
 	tabOf []string
+	// inList: the option list has the focus. The dialog opens with the
+	// focus on the tab row (Claude Code 2.1.351, live: "↓ to navigate ·
+	// ←/→ to switch · esc to close"); Down enters the list, Up on its
+	// first option leaves it.
+	inList bool
 }
 
 // New builds the dialog.
@@ -96,12 +106,6 @@ func New(st Status) *Dialog {
 		d.tabOf = []string{"Mode", "Overrides", "Config"}
 	}
 	d.tabs = dialogs.Tabs{Title: "Sandbox", Labels: d.tabOf}
-	d.mode = dialogs.NewSelect([]dialogs.Option{
-		{Label: "Sandbox commands, with auto-allow", Value: "auto-allow"},
-		{Label: "Sandbox commands, with regular permissions", Value: "regular"},
-		{Label: "No sandbox", Value: "disabled"},
-	})
-	d.mode.HideIndexes = true
 	cur := "disabled"
 	switch {
 	case st.Enabled && st.AutoAllow:
@@ -109,26 +113,42 @@ func New(st Status) *Dialog {
 	case st.Enabled:
 		cur = "regular"
 	}
-	selectValue(d.mode, cur)
-	d.over = dialogs.NewSelect([]dialogs.Option{
+	d.mode = options(cur, []dialogs.Option{
+		{Label: "Sandbox commands, with auto-allow", Value: "auto-allow"},
+		{Label: "Sandbox commands, with regular permissions", Value: "regular"},
+		{Label: "No sandbox", Value: "disabled"},
+	})
+	over := "closed"
+	if st.AllowUnsandboxed {
+		over = "open"
+	}
+	d.over = options(over, []dialogs.Option{
 		{Label: "Allow unsandboxed fallback", Value: "open"},
 		{Label: "Strict sandbox mode", Value: "closed"},
 	})
-	d.over.HideIndexes = true
-	if st.AllowUnsandboxed {
-		selectValue(d.over, "open")
-	} else {
-		selectValue(d.over, "closed")
-	}
 	return d
 }
 
-func selectValue(s *dialogs.Select, v string) {
+// currentMark precedes the option in force and noMark the others
+// (Claude Code 2.1.351, live: "❯ ✔ Sandbox commands, with auto-allow").
+const (
+	currentMark = "✔ "
+	noMark      = "  "
+)
+
+// options is an unnumbered list whose option cur is marked and focused.
+func options(cur string, opts []dialogs.Option) *dialogs.Select {
+	s := dialogs.NewSelect(opts)
+	s.HideIndexes = true
 	for i, o := range s.Options {
-		if o.Value == v {
+		if o.Value == cur {
 			s.Cursor = i
+			s.Options[i].Label = currentMark + o.Label
+		} else {
+			s.Options[i].Label = noMark + o.Label
 		}
 	}
+	return s
 }
 
 func (d *Dialog) tab() string { return d.tabOf[d.tabs.Index] }
@@ -153,6 +173,7 @@ func (d *Dialog) HandleAction(env dialogs.Env, a keymap.Action, key string) (boo
 		return true, nil
 	}
 	if d.tabs.Action(a) {
+		d.inList = false
 		return true, nil
 	}
 	if a == keymap.AppEscape {
@@ -174,6 +195,26 @@ func (d *Dialog) HandleAction(env dialogs.Env, a keymap.Action, key string) (boo
 			return true, dialogs.Close(ID, "")
 		}
 		return true, nil
+	}
+	// The focus moves between the tab row and the list.
+	switch a {
+	case keymap.SelectNext:
+		if !d.inList {
+			d.inList = true
+			return true, nil
+		}
+	case keymap.SelectPrev:
+		if !d.inList {
+			return true, nil
+		}
+		if sel.Cursor == 0 {
+			d.inList = false
+			return true, nil
+		}
+	case keymap.SelectAccept:
+		if !d.inList {
+			return true, nil
+		}
 	}
 	switch sel.Action(a, key) {
 	case dialogs.SelectCancel:
@@ -265,17 +306,30 @@ func table(env dialogs.Env, rows [][2]string, w int) []string {
 	return out
 }
 
+// list draws an option list: the mark of the option in force is green.
+func (d *Dialog) list(env dialogs.Env, sel *dialogs.Select, w int) []string {
+	var out []string
+	for _, l := range sel.View(env.Theme, env.Glyphs, w-ccdlg.Margin) {
+		l = strings.Replace(l, currentMark, env.Theme.Render(theme.Success, strings.TrimSpace(currentMark))+" ", 1)
+		out = append(out, kit.Margin(ccdlg.Margin-1)+l)
+	}
+	return out
+}
+
+// learnMore is the dim link line under a tab's text.
+func learnMore(env dialogs.Env, url string) string {
+	return kit.Margin(ccdlg.Margin) + env.Theme.Render(theme.Subtle, "Learn more: "+url)
+}
+
 func (d *Dialog) modeBody(env dialogs.Env, w int) []string {
 	var out []string
 	if len(d.st.Warnings) > 0 {
 		out = append(out, kit.Margin(ccdlg.Margin)+status(env, "warning", "Cannot block unix domain sockets (see Dependencies tab)", ""), "")
 	}
-	for _, l := range d.mode.View(env.Theme, env.Glyphs, w-ccdlg.Margin) {
-		out = append(out, kit.Margin(ccdlg.Margin-1)+l)
-	}
+	out = append(out, d.list(env, d.mode, w)...)
 	out = append(out, "")
 	out = append(out, dim(env, "Auto-allow mode:", "Commands will try to run in the sandbox automatically, and attempts to run outside of the sandbox fallback to regular permissions. Explicit ask/deny rules are always respected.", w)...)
-	out = append(out, "", kit.Margin(ccdlg.Margin)+env.Theme.Render(theme.Link, "https://code.claude.com/docs/en/sandboxing"))
+	out = append(out, "", learnMore(env, "https://code.claude.com/docs/en/sandboxing"))
 	return out
 }
 
@@ -284,14 +338,12 @@ func (d *Dialog) overridesBody(env dialogs.Env, w int) []string {
 		return []string{kit.Margin(ccdlg.Margin) + "Sandbox is not enabled", kit.Margin(ccdlg.Margin) + env.Theme.Render(theme.Subtle, "Turn the sandbox on in the Mode tab to set overrides")}
 	}
 	var out []string
-	for _, l := range d.over.View(env.Theme, env.Glyphs, w-ccdlg.Margin) {
-		out = append(out, kit.Margin(ccdlg.Margin-1)+l)
-	}
+	out = append(out, d.list(env, d.over, w)...)
 	out = append(out, "")
 	out = append(out, dim(env, "Allow unsandboxed fallback:", "When a command fails due to sandbox restrictions, the model can retry with dangerouslyDisableSandbox to run outside the sandbox (falling back to default permissions).", w)...)
 	out = append(out, "")
 	out = append(out, dim(env, "Strict sandbox mode:", "All commands invoked by the model must run in the sandbox unless they are explicitly listed in excludedCommands.", w)...)
-	out = append(out, "", kit.Margin(ccdlg.Margin)+env.Theme.Render(theme.Link, "https://code.claude.com/docs/en/sandboxing#configure-sandboxing"))
+	out = append(out, "", learnMore(env, "https://code.claude.com/docs/en/sandboxing#configure-sandboxing"))
 	return out
 }
 
@@ -319,17 +371,22 @@ func (d *Dialog) configBody(env dialogs.Env, w int) []string {
 	if excluded == "" {
 		excluded = "none"
 	}
-	rows := [][2]string{{"Excluded commands", excluded}}
+	// Claude Code 2.1.351's rows and their order (live): each label
+	// ends in a colon.
+	rows := [][2]string{{"Excluded commands:", excluded}}
 	add := func(label string, v []string) {
 		if len(v) > 0 {
 			rows = append(rows, [2]string{label, strings.Join(v, ", ")})
 		}
 	}
-	add("Reads denied", d.st.Filesystem.Hidden)
-	add("Writes allowed", writes)
-	add("Writes denied", d.st.Filesystem.Protected)
-	add("Hosts allowed", d.st.Network.AllowedDomains)
-	add("Hosts denied", d.st.Network.DeniedDomains)
+	denied := append(append(append([]string(nil), d.st.Filesystem.Hidden...), d.st.Filesystem.DenyRead...), d.st.CredentialFiles...)
+	add("Reads denied:", denied)
+	add("Reads allowed anyway:", d.st.Filesystem.AllowRead)
+	add("Writes allowed:", writes)
+	add("Writes denied:", append(append([]string(nil), d.st.Filesystem.Protected...), d.st.Filesystem.DenyWrite...))
+	add("Hosts allowed:", d.st.Network.AllowedDomains)
+	add("Hosts denied:", d.st.Network.DeniedDomains)
+	add("Unix sockets allowed:", d.st.Network.AllowUnixSockets)
 	out := table(env, rows, w)
 	if ws := d.warnings(env, w); len(ws) > 0 {
 		out = append(append(out, ""), ws...)
@@ -405,19 +462,21 @@ func (d *Dialog) body(env dialogs.Env, w int) []string {
 	return out
 }
 
+// hint is the footer: Claude Code 2.1.351's (live). On a tab with a
+// list the arrows first leave the tab row, then move in the list.
 func (d *Dialog) hint() string {
-	switch d.tab() {
-	case "Mode":
-		return "←/→ tab · ↑/↓ select · enter to confirm · esc to cancel"
-	case "Overrides":
-		if d.st.Enabled {
-			return "←/→ tab · ↑/↓ select · enter to confirm · esc to cancel"
-		}
-	}
+	list := d.tab() == "Mode" || (d.tab() == "Overrides" && d.st.Enabled)
+	sw := "←/→ to switch · "
 	if len(d.tabOf) < 2 {
-		return "esc to close"
+		sw = ""
 	}
-	return "←/→ tab · esc to close"
+	switch {
+	case list && d.inList:
+		return "↑/↓ to navigate · " + sw + "enter to select · esc to close"
+	case list:
+		return "↓ to navigate · " + sw + "esc to close"
+	}
+	return sw + "esc to close"
 }
 
 func (d *Dialog) Height(env dialogs.Env, w int) int {

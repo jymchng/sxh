@@ -107,14 +107,25 @@ type sandboxProxy struct {
 
 	mu           sync.Mutex
 	command, tag string
+	// hosts are the entries the current command may reach beyond the
+	// allow list (the Bash call's allowed_domains, auto mode).
+	hosts []string
 }
 
 // run names the command a proxy's refusals are counted to: the one
-// started last through it.
-func (px *sandboxProxy) run(command, tag string) {
+// started last through it. hosts are that command's own allowed
+// domains.
+func (px *sandboxProxy) run(command, tag string, hosts []string) {
 	px.mu.Lock()
-	px.command, px.tag = command, tag
+	px.command, px.tag, px.hosts = command, tag, hosts
 	px.mu.Unlock()
+}
+
+// commandHosts returns the current command's own allowed domains.
+func (px *sandboxProxy) commandHosts() []string {
+	px.mu.Lock()
+	defer px.mu.Unlock()
+	return append([]string(nil), px.hosts...)
 }
 
 func (px *sandboxProxy) current() (command, tag string) {
@@ -407,8 +418,9 @@ func (m *shellModule) proxyFor(sessionID string, network config.SandboxNetwork, 
 		denied := append([]string(nil), network.DeniedDomains...)
 		px.p = sandbox.NewProxy(func() ([]string, []string) {
 			// The hosts the user allowed for the session count as
-			// entries of the allow list.
-			return append(ss.allowedHosts(), allowed...), denied
+			// entries of the allow list, and so do the ones the
+			// running command named (allowed_domains, auto mode).
+			return append(append(ss.allowedHosts(), px.commandHosts()...), allowed...), denied
 		})
 		if network.Asks() {
 			px.p.SetAsk(m.askSandboxHost(sessionID))

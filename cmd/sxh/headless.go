@@ -892,7 +892,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 					_, name, args := call.ToolCall()
 					subject = linear.ToolTitle(name, args)
 				}
-				pending = append(pending, headlessApproval{ApprovalID: a.ID, Tool: a.Tool, Subject: subject})
+				pending = append(pending, headlessApproval{ApprovalID: a.ID, Tool: a.Tool, Subject: subject, Reason: a.Reason})
 			}
 			if len(pending) > 0 && r.promptTool {
 				continue // the permission prompt tool answers them
@@ -916,6 +916,12 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 					}
 					denied[a.ApprovalID] = true
 					note := "sxh requested permissions to use " + a.Tool + ", but you haven't granted it yet."
+					if a.Reason == sandboxOverrideReason {
+						// Claude Code 2.1.351: a call that sets
+						// dangerouslyDisableSandbox is refused in its
+						// decision reason's words.
+						note = a.Reason
+					}
 					if _, err := r.link.Decide(ctx, a.ApprovalID, daemonlink.Decision{Note: note}); err != nil {
 						fmt.Fprintln(r.errw, "sxh: deny:", err)
 					}

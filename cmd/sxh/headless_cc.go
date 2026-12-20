@@ -1197,6 +1197,13 @@ func (r headlessRun) ccDenied(s *state.Session, callID, tool, message string, e 
 	if callID == "" || c.denied[callID] {
 		return
 	}
+	if tool == sandboxNetworkTool {
+		// A host the sandbox's proxy refused: the Bash call ran, and
+		// Claude Code 2.1.351 records no denial for it (live: no
+		// permission_denied line, permission_denials empty; the result
+		// carries the <sandbox_violations> block).
+		return
+	}
 	c.denied[callID] = true
 	call := c.calls[callID]
 	if call.name == "" {
@@ -1252,8 +1259,35 @@ func (r headlessRun) ccFlushDenied(callID, message string) {
 	if message == "" {
 		message = p.reason
 	}
-	r.emit(map[string]any{"type": "system", "subtype": "permission_denied", "tool_name": p.tool, "tool_use_id": callID,
-		"message": message, "uuid": ccUUID(r.sid, "denied", callID), "session_id": r.sid, "written_at": ccTime(time.Now())})
+	line := map[string]any{"type": "system", "subtype": "permission_denied", "tool_name": p.tool, "tool_use_id": callID,
+		"message": message, "uuid": ccUUID(r.sid, "denied", callID), "session_id": r.sid, "written_at": ccTime(time.Now())}
+	if message == sandboxOverrideReason {
+		// Claude Code 2.1.351 (live): the refusal of a call that sets
+		// dangerouslyDisableSandbox names its decision reason's type.
+		line["decision_reason_type"] = "sandboxOverride"
+	}
+	r.emit(line)
+}
+
+// ccAcceptDecision is the permission_decision of a Bash call that ran:
+// by the mode outside the default one, else by a rule, or as its result
+// data says (allowed_by).
+func ccAcceptDecision(mode string, content json.RawMessage) map[string]any {
+	reason := "rule"
+	var by struct {
+		AllowedBy string `json:"allowed_by"`
+	}
+	_ = json.Unmarshal(content, &by)
+	switch {
+	case by.AllowedBy == "sandbox":
+		// sandbox.autoAllowBashIfSandboxed, in dontAsk mode too (live).
+		reason = "other"
+	case mode != "default" && mode != "":
+		reason = "mode"
+	case by.AllowedBy == "read_only":
+		reason = "subcommandResults"
+	}
+	return map[string]any{"decision": "accept", "source": "config", "reason_type": reason}
 }
 
 // ccItem writes one conversation item as Claude Code's message. parent
@@ -1401,6 +1435,13 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 			if strings.Contains(out, "not available") || strings.Contains(out, "No such tool") {
 				meta["call_ended"] = "target_unavailable"
 			}
+			if call.name == "Bash" && strings.HasPrefix(out, "Exit code ") {
+				// A command that ran and failed keeps the decision that
+				// let it run (Claude Code 2.1.351, live: sandbox out).
+				if d := ccAcceptDecision(c.mode, it.Content); d != nil {
+					meta["permission_decision"] = d
+				}
+			}
 		default:
 			if call.name == "Bash" {
 				block["is_error"] = false // Claude Code marks a shell result
@@ -1422,21 +1463,10 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 					}
 				}
 			}
-			reason := "rule"
-			if c.mode != "default" && c.mode != "" || readOnlyTool(call.name) {
-				reason = "mode"
-			} else {
-				// A read-only command no rule named: Claude Code 2.1.351
-				// decides it subcommand by subcommand (parity harness
-				// model/id-tools; feature tool_allowed_by).
-				var by struct {
-					AllowedBy string `json:"allowed_by"`
-				}
-				if json.Unmarshal(it.Content, &by) == nil && by.AllowedBy == "read_only" {
-					reason = "subcommandResults"
-				}
+			decision := ccAcceptDecision(c.mode, it.Content)
+			if readOnlyTool(call.name) {
+				decision["reason_type"] = "mode"
 			}
-			decision := map[string]any{"decision": "accept", "source": "config", "reason_type": reason}
 			if call.name == "Agent" || call.name == "Task" {
 				delete(decision, "reason_type") // allowed by the tool itself, no rule or mode
 			}
@@ -1446,6 +1476,11 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 				decision = map[string]any{"decision": "accept", "source": "user_temporary"}
 			}
 			meta["permission_decision"] = decision
+		}
+		if call.name == "Bash" && !c.denied[id] && strings.HasSuffix(strings.TrimRight(out, "\n"), "</sandbox_violations>") {
+			// Claude Code 2.1.351 (live): a result that carries the
+			// sandbox's refusals names the remedy.
+			meta["remedy"] = map[string]any{"kind": "sandbox_violation"}
 		}
 		if res, ok := result.(map[string]any); ok {
 			for _, k := range []string{"backgroundOutputPath", "outputFile"} {
@@ -1991,6 +2026,11 @@ func ccToolUseResult(name string, input json.RawMessage, out string) any {
 	switch name {
 	case "Bash":
 		res := map[string]any{"stdout": out, "stderr": "", "interrupted": false, "isImage": false, "noOutputExpected": false}
+		// Claude Code 2.1.351 (live): the sandbox's refusals are the
+		// command's stderr.
+		if i := strings.LastIndex(out, "<sandbox_violations>\n"); i >= 0 && strings.HasSuffix(out, "</sandbox_violations>") && (i == 0 || out[i-1] == '\n') {
+			res["stdout"], res["stderr"] = strings.TrimRight(out[:i], "\n"), out[i:]
+		}
 		// Started with run_in_background: Claude Code 2.1.351 writes no
 		// stdout and names the task and its output file.
 		if id, file, ok := backgroundStart(out); ok {

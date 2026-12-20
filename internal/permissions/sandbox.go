@@ -73,8 +73,12 @@ func (s *Service) SetSandbox(f SandboxFunc) { s.sandbox = f }
 
 // Reasons shown with sandbox verdicts.
 const (
-	sandboxAllowReason  = "runs inside the sandbox (sandbox.auto_allow)"
-	sandboxEscapeReason = "asks to run outside the sandbox (dangerously_disable_sandbox)"
+	sandboxAllowReason = tools.SandboxAllowReason
+	// sandboxEscapeReason is Claude Code's decision reason of a call that
+	// sets dangerouslyDisableSandbox (decision_reason_type
+	// "sandboxOverride"; 2.1.351 -p, live: the refused call's result and
+	// its permission_denied message are these words).
+	sandboxEscapeReason = "Run outside of the sandbox"
 )
 
 // adjustForSandbox applies the two sandbox adjustments to a verdict:
@@ -92,7 +96,15 @@ const (
 // resource pattern); a blanket "Bash asks" rule and the default
 // policy are what auto-allow replaces.
 func adjustForSandbox(q Query, rs RuleSet, v Verdict, c SandboxCall) Verdict {
-	if v.Effect == Deny || !isShellTool(q.Effects) {
+	if !isShellTool(q.Effects) {
+		return v
+	}
+	// dontAsk refuses what would ask; a sandboxed call that auto-allow
+	// covers would not have asked (Claude Code 2.1.351, live: -p
+	// --permission-mode dontAsk runs a sandboxed command under
+	// autoAllowBashIfSandboxed, permission_decision accept).
+	dontAsk := v.Effect == Deny && q.Mode == ModeDontAsk && v.Source == SourceMode && v.Reason == dontAskReason
+	if v.Effect == Deny && !(dontAsk && !c.Escape && c.Sandboxed && c.AutoAllow) {
 		return v
 	}
 	if c.Escape {
@@ -105,13 +117,17 @@ func adjustForSandbox(q Query, rs RuleSet, v Verdict, c SandboxCall) Verdict {
 			if q.Mode == ModeDontAsk {
 				v.Effect, v.Reason = Deny, dontAskReason+" ("+reason+")"
 			}
+		} else if v.Floor == "" && genericReason(v.Reason) {
+			// The question is about leaving the sandbox, whatever else
+			// would have asked.
+			v.Source, v.Reason = SourceSandbox, reason
 		}
 		if v.Risk == RiskLow {
 			v.Risk = RiskMedium
 		}
 		return v
 	}
-	if !c.Sandboxed || !c.AutoAllow || v.Effect != Ask || v.Floor != "" {
+	if !c.Sandboxed || !c.AutoAllow || (v.Effect != Ask && !dontAsk) || v.Floor != "" {
 		return v
 	}
 	// Claude Code 2.1.345: "Changed auto mode to check sandboxed Bash
@@ -132,14 +148,23 @@ func adjustForSandbox(q Query, rs RuleSet, v Verdict, c SandboxCall) Verdict {
 }
 
 func (s *Service) applySandbox(ctx context.Context, req tools.CheckRequest, q Query, rs RuleSet, v Verdict) Verdict {
-	if s.sandbox == nil || v.Effect == Deny || !isShellTool(q.Effects) {
+	if s.sandbox == nil || !isShellTool(q.Effects) {
+		return v
+	}
+	if v.Effect == Deny && !(q.Mode == ModeDontAsk && v.Reason == dontAskReason) {
 		return v
 	}
 	c := s.sandbox(ctx, req)
 	v = adjustForSandbox(q, rs, v, c)
-	if c.Escape || v.Effect != Ask {
-		// Leaving the sandbox is the user's decision, in auto mode too.
+	switch {
+	case v.Effect != Ask:
 		v.Classify = false
+	case c.Escape && (q.Mode == ModeAuto || (q.Mode == ModePlan && q.PlanAuto)):
+		// Claude Code 2.1.351: "the retry itself goes through the
+		// permission gate (a user prompt, or the auto-mode classifier
+		// when auto mode is active)"; live, -p --permission-mode auto
+		// sends a dangerouslyDisableSandbox call to the classifier.
+		v.Classify = true
 	}
 	return v
 }
