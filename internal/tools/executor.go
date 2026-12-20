@@ -105,6 +105,29 @@ type CallTimeouter interface {
 	CallTimeout(input json.RawMessage) time.Duration
 }
 
+// ConcurrentCaller is optionally implemented by tools whose calls are
+// concurrency-safe or not by their input (Bash: a read-only command).
+// Claude Code asks each call (isConcurrencySafe(input)); a definition's
+// ConcurrencySafe covers the tools that are safe whatever the input.
+type ConcurrentCaller interface {
+	ConcurrencySafeCall(input json.RawMessage) bool
+}
+
+// ConcurrencySafeCall reports whether this call of the named tool may
+// run beside other such calls of the same response (ConcurrentCaller).
+func (e *Executor) ConcurrencySafeCall(name string, input json.RawMessage) bool {
+	if e == nil || e.reg == nil {
+		return false
+	}
+	name, input = e.reg.Resolve(name, input)
+	tool, err := e.reg.Get(name)
+	if err != nil {
+		return false
+	}
+	c, ok := tool.(ConcurrentCaller)
+	return ok && c.ConcurrencySafeCall(input)
+}
+
 // Audit records tool lifecycle facts; wired to the durable event system.
 type Audit func(eventType string, sessionID, turnID, tool string, meta map[string]any)
 

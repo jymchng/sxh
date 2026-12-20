@@ -627,7 +627,9 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		hookStop := ""    // a PostToolUse hook's continue: false
 		endsTurn := false // a call ended the run (DataEndsTurn)
 		// Calls that stand next to each other and are all
-		// ConcurrencySafe run at the same time; their results are
+		// concurrency-safe (the tool's definition says so, or the tool
+		// says so for this input: a Bash call whose command is
+		// read-only) run at the same time; their results are
 		// recorded in the order they finish, as Claude Code 2.1.351 does
 		// (parity harness parallel.stream-json: the stream's tool_result
 		// messages and the next request's tool_result blocks come in
@@ -641,7 +643,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		finished := map[int]chan chan toolOutcome{} // a run's calls as they finish
 		startRun := func(from int) {
 			to := from
-			for to < len(uses) && allowed[uses[to].Name].ConcurrencySafe {
+			for to < len(uses) && l.concurrencySafe(allowed, uses[to]) {
 				to++
 			}
 			if to-from < 2 {
@@ -2098,6 +2100,16 @@ func assistantMessage(text string, uses []providers.ToolUseBlock) providers.Mess
 		msg.Blocks = append(msg.Blocks, u)
 	}
 	return msg
+}
+
+// concurrencySafe reports whether a call may run beside the
+// concurrency-safe calls next to it in the same response.
+func (l *Loop) concurrencySafe(allowed map[string]tools.Definition, use providers.ToolUseBlock) bool {
+	d, ok := allowed[use.Name]
+	if !ok {
+		return false
+	}
+	return d.ConcurrencySafe || l.executor.ConcurrencySafeCall(use.Name, use.Input)
 }
 
 // resolveAliases maps calls made by a Claude Code name of an sxh tool
