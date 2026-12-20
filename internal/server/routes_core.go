@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/domain/attachment"
@@ -408,7 +409,13 @@ func coreRoutes(s *Server) []RouteSpec {
 		}},
 
 		// --- turns ---
-		{Method: methods.TurnSubmit, Role: ctl, Session: SessionParam, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
+		// turn.submit answers once the turn has started, and the start
+		// has its own, longer bound: the UserPromptSubmit hooks
+		// (application.TurnStartHookTimeout) and, in a print run, the
+		// MCP servers still connecting (30 s each by default). With the
+		// 30 s of other requests a print run whose server never listed
+		// its tools got "timeout" for a turn that then ran.
+		{Method: methods.TurnSubmit, Role: ctl, Session: SessionParam, Timeout: TurnSubmitTimeout, Handler: func(ctx context.Context, params json.RawMessage) (any, *jsonrpc.Error) {
 			var p struct {
 				SessionID string `json:"session_id"`
 				// Input is a string, or (feature input_blocks) an array
@@ -991,3 +998,8 @@ func sessionsWithFacts(ctx context.Context, app *application.Services, list []*s
 	}
 	return out
 }
+
+// TurnSubmitTimeout bounds turn.submit: the application's bound of a
+// turn's start (ten seconds and the turn-start hooks) and a margin.
+// Clients wait a little longer (daemonlink.SubmitTimeout).
+var TurnSubmitTimeout = application.TurnStartHookTimeout + 20*time.Second

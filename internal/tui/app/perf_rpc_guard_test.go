@@ -94,7 +94,12 @@ var (
 		"agent.started":    1,
 		"checkpoint.taken": 2,
 		"context.changed":  1,
-		"message.created":  7,
+		// 8: the first turn of a session also records the instruction
+		// files as first sent (a context item no view shows; D347-18).
+		"message.created": 8,
+		// One per model call (feature model_requesting: the put-back of
+		// a cancelled prompt needs to know a request is out).
+		"model.requesting": 1,
 		"session.updated":  3,
 		"skills.listed":    1,
 		"turn.completed":   1,

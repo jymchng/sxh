@@ -417,6 +417,11 @@ with `kind ∈ primary | fork | subagent`.
 
 ### turn
 - `turn.submit {session_id, input, idempotency_key?, queue?, effort?, delivery?, command?}` → `Turn` —
+  The answer comes once the turn has started (or queued). A start can take long
+  (the UserPromptSubmit hooks, two minutes at most; in a print run the MCP servers
+  still connecting, 30 s each by default), so the daemon bounds this request by
+  140 s where other ordered requests have 30 s; clients should wait a little longer
+  (`sxh` waits 150 s) instead of their usual call timeout.
   with feature `ide_selection`, `ide_selection {file_path, text?, line_start?, line_count?, ide_name?}`
   is the connected editor's selection sent with the prompt ([ide](protocol/ide.md));
   without `queue` a busy session answers -32002; with `queue: true` the
