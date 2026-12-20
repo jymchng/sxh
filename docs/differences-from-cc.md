@@ -1008,7 +1008,9 @@ The enforcement text, the 2-space indent of the report, the second-call
 refusal and the SendMessage hint after the no-report notice are
 reconstructed from bundle fragments (docs/protocol/agents.md §2.6).
 The owner decided on 2026-12-18 that it stays on (parity harness entries
-`b-handback`, `b-handback-notice`).
+`b-handback`, `b-handback-notice`). A fork of a main conversation is not
+offered it (owner decision, 2026-12-20, OWN-094): signed in, Claude Code
+2.1.351's fork sends its parent's tools and no hand-back reminder.
 
 ## Environment of the processes a session starts (owner decision, 2026-12-10)
 
