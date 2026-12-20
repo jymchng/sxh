@@ -377,7 +377,7 @@ daemon, has no key for. Keys are camelCase. The sections:
 | `daemon.workspace` | the trust gate | `{"requireTrust": true}` |
 | `daemon.mcp` | limits of the MCP client | `{"startupTimeout": "30s", "callTimeout": "2m"}` |
 | `daemon.network` | proxy, CA certificates, client certificate, retries | `{"proxy": "http://proxy.example.com:3128"}` |
-| `daemon.web` | `WebFetch` and `WebSearch` | `{"search": {"backend": "provider"}}` |
+| `daemon.web` | `WebFetch` and `WebSearch`: the search backend (Anthropic's server search, a provider's, `brave`, `tavily`, `searxng`, any JSON API as `http`, a helper `command`, an `mcp` tool), the budget and its hourly refill ([daemon-settings.md](daemon-settings.md#web)) | `{"search": {"backend": "searxng", "url": "https://searx.example"}}` |
 | `daemon.remotes` | the remote sxh daemons of the Agent tool's `isolation: "remote"` | [Remote agents](#remote-agents) |
 | `daemon.workers`, `daemon.actor`, `daemon.tools`, `daemon.processes`, `daemon.monitors`, `daemon.goals`, `daemon.schedules`, `daemon.memory`, `daemon.history`, `daemon.agents`, `daemon.worktree`, `daemon.extensions`, `daemon.instructions`, `daemon.artifacts`, `daemon.database`, `daemon.autoMode` | limits and switches of those areas (`daemon.autoMode`: the classifier's provider, model and timeout) | [daemon-settings.md](daemon-settings.md) |
 

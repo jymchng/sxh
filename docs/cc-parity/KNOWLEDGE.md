@@ -846,7 +846,7 @@ are those the study was made on.
 **2.1.334 to 2.1.336 studies (2026-12-03 to 2026-12-06)**
 
 - [networking.md](networking.md), [session-sockets.md](session-sockets.md) (2.1.336): network, retries, proxies, TLS, local IPC.
-- [midturn-queue.md](midturn-queue.md), [composer-parity.md](composer-parity.md), [tool-scope.md](tool-scope.md), [local-command-records.md](local-command-records.md), [edit-grep.md](edit-grep.md), [read-glob-notebook.md](read-glob-notebook.md), [web-tools.md](web-tools.md) (2.1.336).
+- [midturn-queue.md](midturn-queue.md), [composer-parity.md](composer-parity.md), [tool-scope.md](tool-scope.md), [local-command-records.md](local-command-records.md), [edit-grep.md](edit-grep.md), [read-glob-notebook.md](read-glob-notebook.md), [web-tools.md](web-tools.md) (2.1.336), [web-search-searxng.md](web-search-searxng.md) (2.1.353: how WebSearch is gated and run, a SearXNG backend through settings.json).
 - [research/composer-keys.md](research/composer-keys.md), [research/btw.md](research/btw.md), [research/effort.md](research/effort.md), [research/usage.md](research/usage.md), [research/tool-groups.md](research/tool-groups.md), [research/runtime-dirs.md](research/runtime-dirs.md), [research/mcp-advanced.md](research/mcp-advanced.md), [research/agents-panel-live.md](research/agents-panel-live.md), [research/side-by-side-2026-12-03.md](research/side-by-side-2026-12-03.md), [research/craft-exchange.md](research/craft-exchange.md) (2.1.335).
 - [research/claude-code-messaging.md](research/claude-code-messaging.md), [research/claude-code-memory.md](research/claude-code-memory.md) (2.1.334, memory §7 on 2.1.335).
 

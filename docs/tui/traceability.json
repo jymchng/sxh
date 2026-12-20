@@ -2893,7 +2893,7 @@
     "status": "done",
     "impl": "internal/providers/anthropic/websearch.go, internal/providers/openai/websearch.go, internal/providers/websearch.go, internal/web/search.go (ProviderSearcher, APISearcher), internal/application/web.go (searcher)",
     "tests": "internal/providers/anthropic: TestWebSearchServerTool; internal/providers/openai: TestWebSearchOptions; internal/web: TestAPISearchers; internal/application: TestWebToolsListed, TestEnvWebSearchModel",
-    "notes": "Other providers use web.search.backend (provider, brave, tavily, searxng). docs/cc-parity/web-tools.md. | 2026-12-17 (worktree-agent-cc351-behav, Claude Code 2.1.351): D349-04: CLAUDE_CODE_WEB_SEARCH_MODEL picks the search model when web.search.model is unset (internal/application/web.go envSearchModel)."
+    "notes": "Other providers use web.search.backend (provider, brave, tavily, searxng). docs/cc-parity/web-tools.md. | 2026-12-17 (worktree-agent-cc351-behav, Claude Code 2.1.351): D349-04: CLAUDE_CODE_WEB_SEARCH_MODEL picks the search model when web.search.model is unset (internal/application/web.go envSearchModel). | 2026-12-19 (OWN-087): backends http, command, mcp added; brave/tavily/searxng are presets of http (TOOL-123..125)."
   },
   "TOOL-17": {
     "status": "done",
@@ -7546,5 +7546,41 @@
     "notes": "",
     "status": "done",
     "tests": "TestSweepLooksAFolderUpOnce"
+  },
+  "NET-31": {
+    "impl": "internal/providers/sessionid.go (setSessionHeaders, WithSessionID, RequestContext), internal/providers/send.go (Send); internal/application/netenv.go (withConversationID), internal/application/execution.go",
+    "notes": "2026-12-19 (worktree-agent-sessid, OWN-078): live capture docs/cc-parity/captures/cc-2.1.353/session-id; parity class b-sxh-session-id; x-claude-code-session-id stays in b-identity-headers for api.anthropic.com only.",
+    "status": "done",
+    "tests": "internal/providers: TestSessionIDHeaders, TestRequestContextSessionID; internal/providers/openai: TestOpenAISessionIDHeaders; internal/providers/anthropic: TestSessionIDHeadersByHost; tests/parity: TestRequestShapes"
+  },
+  "TOOL-123": {
+    "status": "done",
+    "impl": "internal/web/searchapi.go (HTTPSearcher, Presets, SpecFromConfig, HitsAt), internal/web/search.go (APISearcher), internal/config/web.go (WebSearchHTTP, validateWeb, ParseJSONPath, EnvRefs), internal/config/keyenv.go, internal/application/web.go (httpSearcher, apiSearcher)",
+    "tests": "internal/web: TestHTTPSearcherGETTemplate, TestHTTPSearcherPOSTBody, TestHTTPSearcherErrors, TestHTTPSearcherSiteFilterAndPostFilter, TestPresetsOverrideAndOptionalKey, TestBraveCountCap, TestAPISearchers; internal/config: TestWebSearchSettingsDecode, TestValidateWebSearch, TestParseJSONPath; internal/application: TestSearchBackendSelection",
+    "notes": "Owner decision OWN-088: a deliberate difference (docs/differences-from-cc.md). docs/daemon-settings.md#web; docs/cc-parity/web-search-searxng.md §5."
+  },
+  "TOOL-124": {
+    "status": "done",
+    "impl": "internal/web/searchapi.go (CommandSearcher), internal/application/web.go (commandSearcher)",
+    "tests": "internal/web: TestCommandSearcher; internal/config: TestValidateWebSearch; internal/application: TestSearchBackendSelection",
+    "notes": "daemon settings only, as apiKeyHelper."
+  },
+  "TOOL-125": {
+    "status": "done",
+    "impl": "internal/web/searchapi.go (MCPSearcher, LinksIn), internal/application/web.go (mcpSearcher, MCPToolCaller), internal/extensions/module/mcp_calls.go (CallSessionMCPTool)",
+    "tests": "internal/web: TestMCPSearcher, TestLinksInDedupes; internal/extensions/module: TestWebSearchMCPBackend",
+    "notes": ""
+  },
+  "TOOL-126": {
+    "status": "done",
+    "impl": "internal/web/tools.go (Budget), internal/web/prompts.go (BudgetText, DefaultRefillsPerHour), internal/application/web.go (refillRate, interactive), internal/envx/envx.go",
+    "tests": "internal/web: TestBudgetRefills, TestBudgetText, TestSearchTool; internal/application: TestSearchRefillRate; internal/envx: TestDocumented",
+    "notes": "Claude Code's per-turn budget variant (workflow turns) does not apply."
+  },
+  "TOOL-127": {
+    "status": "done",
+    "impl": "internal/web/tools.go (SearchTool.description), internal/web/prompts.go (Hit.Snippet, linkHits)",
+    "tests": "internal/web: TestSearchDescriptionUSOnly, TestSearchTool, TestHTTPSearcherGETTemplate",
+    "notes": ""
   }
 }

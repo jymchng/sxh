@@ -74,7 +74,11 @@ func TestOverviewIntentAndPrompt(t *testing.T) {
 	waitTurn(t, d, sid, tr.ID, "COMPLETED")
 	// A later prompt does not change the intent.
 	submitAndWait(t, d, c, sid, "and again", "COMPLETED")
-	if e := overviewOf(t, c, sid); e.Intent != "say pong and nothing else" || e.Activity != "pong 2" {
+	// The turn reads COMPLETED before its job state (the end-of-turn
+	// verdict) is recorded; until then the row reads the job's detail,
+	// the prompt. Wait for the result, as TestFailedTurnCarriesErrorCodeAndRetryable.
+	waitFor(t, "the row reading the second turn's result", func() bool { return overviewOf(t, c, sid).Activity == "pong 2" })
+	if e := overviewOf(t, c, sid); e.Intent != "say pong and nothing else" {
 		t.Fatalf("after a second prompt: intent %q activity %q", e.Intent, e.Activity)
 	}
 

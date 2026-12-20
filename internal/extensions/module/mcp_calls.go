@@ -908,3 +908,30 @@ func validMetaKey(k string) bool {
 	}
 	return true
 }
+
+// CallSessionMCPTool calls a tool of an MCP server the session sees
+// (application.MCPToolCaller: the "mcp" web search backend). It returns
+// the text content, the structured content and the tool's error flag.
+func (m *Module) CallSessionMCPTool(ctx context.Context, sessionID, server, tool string, args json.RawMessage) ([]string, json.RawMessage, bool, error) {
+	snap := m.sessionView(ctx, sessionID)
+	if snap == nil || snap.off {
+		return nil, nil, false, fmt.Errorf("extensions are off in this session")
+	}
+	if _, ok := snap.server(server); !ok {
+		return nil, nil, false, fmt.Errorf("MCP server %q is not configured for this session (web.search.mcp.server)", server)
+	}
+	res, err := m.pool.CallTool(ctx, snap.key, server, tool, args)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	var texts []string
+	for _, c := range res.Content {
+		if c.Type == "text" && c.Text != "" {
+			texts = append(texts, c.Text)
+		}
+	}
+	return texts, res.StructuredContent, res.IsError, nil
+}
+
+// The web module finds this module by name and calls MCP tools through it.
+var _ application.MCPToolCaller = (*Module)(nil)
