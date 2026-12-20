@@ -236,6 +236,23 @@ func hasAssistant(items []conversation.Item) bool {
 	return false
 }
 
+// worthSummarizing reports whether head, the range a compaction would
+// summarize, holds something the model wrote. A range without it (a
+// lone starting prompt) is still summarized when a new prompt follows
+// the last response: the compaction is then made between two turns,
+// not in the middle of the work the prompt started.
+func worthSummarizing(head []conversation.Item, rounds [][]conversation.Item) bool {
+	if hasAssistant(head) || len(rounds) == 0 {
+		return true
+	}
+	for _, it := range rounds[len(rounds)-1] {
+		if it.Type == conversation.UserMessage {
+			return true
+		}
+	}
+	return false
+}
+
 // keepLast plans a compaction of every round but the last keep ones.
 func keepLast(rounds [][]conversation.Item, keep int) compactPlan {
 	if keep < 1 {
@@ -257,7 +274,7 @@ func (m *Module) thresholdPlan(ctx context.Context, sessionID string) (compactPl
 		return compactPlan{}, err
 	}
 	p := keepLast(rounds, 1)
-	if !hasAssistant(p.items) {
+	if !worthSummarizing(p.items, rounds) {
 		// Only the starting prompt (a subagent's very large one, say)
 		// would be summarized: Claude Code 2.1.351 does not compact
 		// then ("no assistant messages in summarize set, bailing";
@@ -303,7 +320,7 @@ func (m *Module) reactiveCompact(ctx context.Context, cs *agent.CallState, tl pr
 		m.recordDropped(cs.SessionID, pre)
 		pre = nil
 	}
-	if !substantive(plan.items) || !hasAssistant(plan.items) {
+	if !substantive(plan.items) || !worthSummarizing(plan.items, rounds) {
 		return false
 	}
 	ev := m.svc.Events()

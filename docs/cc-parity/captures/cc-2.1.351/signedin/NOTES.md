@@ -3,8 +3,8 @@
 Owner-approved (2026-12-18): at most 20 runs of the owner's signed-in
 Claude Code 2.1.351 (real HOME, its claude.ai login), harmless prompts, a
 new empty scratch folder outside every repository (deleted after), no
-setting of the owner changed. **17 runs used** (a run = one launch,
-counted in a file as it started): runs 1-10 on 2026-12-18, runs 11-17
+setting of the owner changed. **18 runs used** (a run = one launch,
+counted in a file as it started): runs 1-10 on 2026-12-18, runs 11-18
 on 2026-12-20 (the agent relaunched after a usage limit). Run 16 was
 `--help` only (no session; counted to be safe). Each run: `tmux -S <private socket>`
 started under `env -i` (HOME, USER, PATH, LANG, TERM, SHELL only),
@@ -47,6 +47,7 @@ safeguards flagged this session", dismissed with Esc, nothing chosen).
 | 15 | `--settings` with an environment entry about a folder outside the working folder; Write of an existing file there, then of a new file | the first: the tool's own refusal ("File has not been read yet"); the second: blocked by auto mode: the row with the link and a one-row card without keys (19, 25; the model's text in 26); ctrl+x o does nothing |
 | 16 | `--help` | help text only, no session, nothing kept |
 | 17 | `--mcp-config` (a stdio MCP test server declaring `claude/channel`, 27-channel-server.py), `--strict-mcp-config`, `--dangerously-load-development-channels server:chan`, in a new scratch folder | the folder trust dialog (accepted: Claude Code records it in its own state), the development channels warning (28), then the notice and the channel message the server pushed before it answered the first `tools/list` (27; its log in 27-channel-server-log.txt) |
+| 18 | `--debug-file <scratch file>`; `/btw what is 2+2? answer in one word`, then ctrl+x f on the answer | the side panel's answer and its fork (29); what the fork's request carried, from the fork's transcript and the debug log (29-btw-fork-request.txt) |
 
 ## Findings (Claude Code 2.1.351, signed in)
 
@@ -216,6 +217,28 @@ safeguards flagged this session", dismissed with Esc, nothing chosen).
   `server-discover-probe-1`, protocol revision 2026-07-28 in `_meta`);
   an empty result makes it go on with `initialize` (2025-11-25). Its
   first `tools/list` carries `_meta: {"com.anthropic/tool-search": {}}`.
+
+sxh after this run: the channel row (internal/tui/transcript/channel_row.go),
+the start-up notice (the warning row only for an entry that names no
+server of the session) and the development channels warning
+(internal/tui/dialogs/dev_channels_warning.go; "Exit" ends with status
+1 and Esc with 0 as sxh's bypass warning does: Claude Code's statuses
+were not measured).
+
+### The fork of a /btw answer (run 18)
+
+Asked by the coordinator for the /btw work. ctrl+x f on a side answer
+starts a fork (`agentType: "fork"`, `pluginSteered`, query source
+`agent:builtin:fork`, a background request shape). Its request has 21
+tools: Agent, AskUserQuestion, Bash, Edit, ListAgents, Read,
+ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, Write, six
+tools of an MCP server of the account, DeferredToolPlaceholder and
+advisor. **No `SubagentHandback` tool and no hand-back reminder**: the
+word occurs nowhere in the fork's transcript. Its one user message is
+the `<fork-boilerplate>` block and `Your directive: The user wants this
+question from a side chat followed up here:` with the question and the
+answer quoted (29-btw-fork-request.txt has it whole). The main session
+made no request of its own, so its tool list was not compared.
 
 ### Not reached
 - **D349-03** (a sign-in prompt when an MCP server asks for sign-in during
