@@ -125,7 +125,13 @@ func TestOverviewGroupsLikeClaudeCodesAgentsView(t *testing.T) {
 	// An overloaded API: the user can retry, the error is kept.
 	s5 := bg("overload")
 	h.waitTurn(s5, h.submit(s5, "overload"), "FAILED")
-	e := h.waitEntry(s5, "needs_input", "")
+	// The job state is written right after the turn fails: until then
+	// the entry already needs input, with the plain activity.
+	var e client.OverviewEntry
+	h.eventually("overview of the overloaded turn", func() bool {
+		e = h.entryOf(s5)
+		return e.Status == "needs_input" && strings.Contains(e.Activity, " — ")
+	})
 	if !strings.Contains(e.Activity, " — ") || !strings.Contains(e.Activity, " · ") || e.Error == "" {
 		t.Fatalf("overloaded: %+v", e)
 	}

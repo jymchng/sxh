@@ -666,16 +666,37 @@ func insideWorkspace(root, arg string) (string, bool) {
 }
 
 // WorkspaceFileCommand reports whether cmd consists only of common file
-// commands (mkdir, touch, cp, rm, rmdir), optionally mixed with
-// read-only commands, whose every path argument stays inside the workspace
-// root and touches neither a protected path nor the root itself. Such
-// commands are auto-approved in acceptEdits mode.
+// commands (mkdir, touch, cp, rm, rmdir, a plain in-place sed
+// substitution), optionally mixed with read-only commands, and of output
+// redirections, whose every path stays inside the workspace root and
+// touches neither a protected path nor the root itself. Such commands
+// are auto-approved in acceptEdits mode, and auto mode runs them without
+// its classifier (Claude Code 2.1.351, live: `echo inside > inside.txt
+// && cat inside.txt`, `echo x >> f`, `cat f > g`, `sed -i s/a/b/ f` are
+// accepted in acceptEdits mode and, by the mode, in auto mode; a
+// redirection of a command that is neither read-only nor a file command
+// (`python3 -c … > out.txt`), one after a cd, and one to a path outside
+// or to a settings file are not).
 func WorkspaceFileCommand(cmd, root string) bool {
 	p := parseShell(cmd)
-	if p.Opaque || len(p.Redirects) > 0 || len(p.Segments) == 0 {
+	if p.Opaque || len(p.Segments) == 0 {
 		return false
 	}
+	// inside: a path the command may write.
+	inside := func(a string) bool {
+		rel, ok := insideWorkspace(root, a)
+		if !ok || rel == "." || strings.ContainsAny(rel, "*?[") {
+			return false
+		}
+		return ProtectedPath(filepath.Join(root, rel)) == ""
+	}
 	found := false
+	for _, t := range p.Redirects {
+		if !inside(t) {
+			return false
+		}
+		found = true
+	}
 	for _, seg := range p.Segments {
 		argv := stripWrappers(seg)
 		if len(argv) == 0 {
@@ -683,6 +704,15 @@ func WorkspaceFileCommand(cmd, root string) bool {
 		}
 		if argv[0] == "cd" {
 			return false // later relative paths would no longer be checkable
+		}
+		if files, ok := sedSubstitutes(argv); ok {
+			for _, f := range files {
+				if !inside(f) {
+					return false
+				}
+			}
+			found = true
+			continue
 		}
 		// Claude Code 2.1.340: accept edits asks before every mv.
 		if !fileCommands[argv[0]] || argv[0] == "mv" {
@@ -726,6 +756,43 @@ func WorkspaceFileCommand(cmd, root string) bool {
 		}
 	}
 	return found
+}
+
+// sedSubstitution is the one sed expression accept edits takes: a single
+// substitution with "/" as its delimiter and no flag but g.
+var sedSubstitution = regexp.MustCompile(`^s/(?:[^/\\\n;]|\\.)*/(?:[^/\\\n]|\\.)*/g?$`)
+
+// sedSubstitutes reads argv as the in-place sed command Claude Code 2.1.351
+// accepts in acceptEdits mode (live): `sed -i|--in-place [-E|-r]
+// s/<pattern>/<replacement>/[g] <file>...`, returning the files. With
+// -e, -n, a backup suffix (-i.bak), another delimiter, another command
+// (2d), several commands or the w, e or p flag Claude Code asks ("sed
+// command requires approval (contains potentially dangerous
+// operations)").
+func sedSubstitutes(argv []string) ([]string, bool) {
+	if len(argv) < 4 || argv[0] != "sed" {
+		return nil, false
+	}
+	i, inPlace := 1, false
+	for ; i < len(argv) && strings.HasPrefix(argv[i], "-"); i++ {
+		switch argv[i] {
+		case "-i", "--in-place":
+			inPlace = true
+		case "-E", "-r", "--regexp-extended":
+		default:
+			return nil, false
+		}
+	}
+	if !inPlace || i >= len(argv)-1 || !sedSubstitution.MatchString(argv[i]) {
+		return nil, false
+	}
+	files := argv[i+1:]
+	for _, f := range files {
+		if strings.HasPrefix(f, "-") {
+			return nil, false
+		}
+	}
+	return files, true
 }
 
 // CriticalRemoval reports whether cmd removes (rm, rmdir) a critical
