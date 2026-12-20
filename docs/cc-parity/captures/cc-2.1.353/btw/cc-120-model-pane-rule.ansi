@@ -1,0 +1,40 @@
+
+[38;5;248m✻[39m [38;5;248mCogitated for 0s · done 3:08 PM[39m
+
+[38;5;248m[48;5;236m❯[39m [38;5;231m/fork codeword please[39m [49m
+[38;5;248m  ⎿  session running · [1m[39mcodeword please[0m[38;5;248m · 5a686463[39m
+
+[38;5;248m[48;5;236m❯ [38;5;231mfailme main[39m
+
+[38;5;231m[49m●[39m [1mAnswer[0m
+
+  The codeword is [1mmarmalade[0m, see [38;5;153mnotes.txt[39m.
+
+  - first item
+  - second item with [3memphasis[0m
+
+  fmt.Println([31m"hi"[39m)
+
+  ┌─────┬─────┐
+  │  a  │  b  │
+  ├─────┼─────┤
+  │ 1   │ 2   │
+  └─────┴─────┘
+
+  Done.
+
+[38;5;248m✻[39m [38;5;248mCooked for 1s · done 3:25 PM[39m
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mSelect model[0m
+  [38;5;248mYour pick is the default for new sessions. For other models, use --model.[39m
+
+  [38;5;153m❯[39m [38;5;248m1. [38;5;114mDefault (recommended)[39m [38;5;114m✔[39m  [38;5;248mUse the default model (currently Opus 5.5) · $4/$20 per Mtok[39m
+    [38;5;248m2. [39mOpus                     [38;5;248mOpus 5.5 · For complex work and everyday tasks · $4/$20 per Mtok[39m
+    [38;5;248m3. [39mFable                    [38;5;174mFable 5.2[38;5;248m · For your toughest challenges · $8/$40 per Mtok[39m
+    [38;5;248m4. [39mSonnet                   [38;5;248mSonnet 5.5 · Most efficient for simpler tasks · $2/$10 per Mtok[39m
+    [38;5;248m5. [39mHaiku                    [38;5;248mHaiku 5.5 · Fastest for quick answers · $0.10/$0.50 per Mtok ($0.50/$2.50 for prompts [39m
+                                [38;5;248mover 100k)[39m
+
+  [38;5;174m◐[38;5;248m Medium effort (default) ←/→ to adjust[39m
+
+  [38;5;248m↑/↓ to navigate · s to use this session only · enter to save · esc to cancel[39m

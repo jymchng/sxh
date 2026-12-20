@@ -20,6 +20,22 @@
         }
       ],
       "then": "repeat_last"
+    },
+    {
+      "name": "btw-markdown",
+      "match": "^e2e btw markdown$",
+      "steps": [
+        {"text": ["The codeword is **marmalade** with *emphasis*.\n\n", "| a | b |\n|---|---|\n| 1 | 2 |\n"]}
+      ],
+      "then": "repeat_last"
+    },
+    {
+      "name": "btw-tool",
+      "match": "^e2e btw tool$",
+      "steps": [
+        {"tool_calls": [{"id": "call_btw_read", "name": "Read", "args": {"file_path": "/nowhere"}}]}
+      ],
+      "then": "repeat_last"
     }
   ],
   "on_exhausted": "echo"

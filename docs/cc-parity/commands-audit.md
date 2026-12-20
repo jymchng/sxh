@@ -1835,6 +1835,49 @@ and was checked live.
 - sxh before: `/btw ` in colour 231. Now bold. Pane behaviour: CMD-81.
   Tests: internal/tui/app `TestBtwHistoryBrowseClearAndReopen`,
   `TestBtwForkAndGates`.
+- 2.1.353, live side by side 2026-12-20 (OWN-092, CMD-93; captures and
+  method in captures/cc-2.1.353/btw/NOTES.md; the per-row table is in
+  knowledge/14-tui.md, "The /btw pane (2.1.353 …)"). Unchanged from
+  2.1.351 to 2.1.353 except one text: a reply that is a tool call
+  answers `(The model tried to call <tool> instead of answering
+  directly. …)` in 2.1.351 and `(Side questions can't run tools. Claude
+  tried to call <tool> instead of answering directly. Try rephrasing or
+  ask in the main conversation.)` from 2.1.352. What sxh did differently
+  and now does as Claude Code:
+  - the answer is drawn with the transcript's Markdown (bold, italic,
+    highlighted code, boxed tables), not the panes' subset;
+  - `Answering…` (glyph in the text colour, label in the terminal's)
+    stays until the whole answer is there; no partial text;
+  - a failed request answers `(API error: 400 <message>)` and a tool
+    call the text above: plain, `c to copy`, no `f to fork`, not kept in
+    the history (sxh showed `Side question failed: …` in red and `No
+    response received`);
+  - an empty reply is `✘ No response received` in the error colour;
+  - the `▔` rule of a pane sits right under the conversation's last row
+    (sxh left a blank row when idle);
+  - `f`: the fork is named `what-is-the` (three words, 24 characters,
+    `-2` for a second one), the record is `/btw <question>` with `⑂
+    forked <name> (<id4>)`, and a question asked while a turn ran
+    reports on the notifications row only;
+  - the request: Claude Code's instruction block to the letter, the
+    question as typed, and the conversation's thinking, effort, context
+    management, metadata, safeguards and betas (`fallback-credit`, no
+    `afk-mode`);
+  - a read-only attachment: `Side questions aren't available when
+    viewing a session read-only`.
+  Tests: internal/history `TestL3SideQueryRequestAsClaudeCode353`,
+  `TestL3SideQueryToolCallAnswer`, `TestL3SideQueryErrorAnswer`;
+  internal/providers/anthropic `TestSideQuestionBetas`; internal/agents
+  `TestClientForkDirective`; internal/tui/dialogs/btw
+  `TestWaitingEmptyAndSynthetic353`; internal/tui/app
+  `TestBtwStreamsAndCancelsOnEsc`, `TestBtwForkAndGates`,
+  `TestBtwForkAskedMidTurnIsANotice`, `TestBtwSyntheticAndEmptyAnswers`,
+  `TestBtwAnswerIsFullMarkdown`, `TestPaneRuleFollowsLastRow`, goldens
+  `btw-*`; tests/tui `TestBtwPanelScrolls`, `TestBtwPaneIdleAndMidTurn`,
+  `TestBtwMarkdownToolCallAndFork`.
+  Left as they are: the menu row says "the model" (product name); a
+  session with only a command record cannot fork a side question yet;
+  the fork's own request (tools, hand-back) belongs to the agents' area.
 
 ### /bug and /feedback
 - Menu: `/feedback  Send feedback to Anthropic or report a bug`, hint

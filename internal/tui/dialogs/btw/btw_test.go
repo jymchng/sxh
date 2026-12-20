@@ -383,6 +383,8 @@ func TestWaitingEmptyAndSynthetic353(t *testing.T) {
 	if !strings.Contains(raw, th.Render(theme.TextStrong, term.Unicode.Spinner[0])+" Answering…") {
 		t.Fatalf("spinner row colours:\n%q", raw)
 	}
+	p = New("sq", "q", true)
+	p.Rows = 24
 	p.Finish("", "m", "")
 	raw = strings.Join(p.View(env(), 80, 100), "\n")
 	if !strings.Contains(raw, "    "+th.Render(theme.Error, "✘")+" "+th.Render(theme.Error, "No response received")) {

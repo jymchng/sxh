@@ -247,6 +247,13 @@ func requestBetas(req providers.Request, f wireFacts) (head, tail []string) {
 		head = append(head, betaEffort)
 	}
 	if f.experimental {
+		if req.Fork && !f.anthropicHost {
+			// A side question (/btw): fallback-credit goes before
+			// dangerous-tool-use (2.1.353, live: "…,effort-2025-11-24,
+			// fallback-credit-2026-06-01,dangerous-tool-use-2026-09-03,
+			// thinking-display-updates-2026-08-18").
+			tail = append(tail, betaFallbackCredit)
+		}
 		if req.AutoMode && !req.Subagent && (len(req.Tools) > 0 || req.Helper) {
 			// Interactive and under -p (2.1.351, parity harness
 			// bash/auto.stream-json, 2026-12-17); a side query (the
@@ -254,7 +261,7 @@ func requestBetas(req providers.Request, f wireFacts) (head, tail []string) {
 			// too (probe 2026-12-17).
 			tail = append(tail, betaDangerousToolUse)
 		}
-		if (req.Compaction || req.Fork) && !f.anthropicHost {
+		if req.Compaction && !req.Fork && !f.anthropicHost {
 			tail = append(tail, betaFallbackCredit)
 		}
 		if f.updates {
