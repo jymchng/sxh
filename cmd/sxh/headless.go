@@ -1061,6 +1061,8 @@ func (r headlessRun) interrupted(s *state.Session, turnID string, finish func(st
 	}
 	if r.cc != nil {
 		r.cc.lastInterrupted = true
+		// The interrupt's answer comes before the interruption's line.
+		r.sdk.answerWaiting()
 		r.emit(map[string]any{"type": "user", "message": map[string]any{"role": "user",
 			"content": []any{map[string]any{"type": "text", "text": "[Request interrupted by user]"}}},
 			"parent_tool_use_id": nil, "session_id": r.sid, "uuid": ccUUID(r.sid, turnID, "interrupted"), "timestamp": ccTime(time.Now())})

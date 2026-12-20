@@ -333,6 +333,24 @@ func (c *sdkCtl) endFolds(interrupted bool) {
 		}
 	}
 	c.folded = kept
+	c.mu.Unlock()
+	c.answerWaiting()
+	st := "completed"
+	if interrupted {
+		st = "cancelled"
+	}
+	for _, f := range mid {
+		c.lifecycle(f.uuid, st)
+	}
+}
+
+// answerWaiting answers an interrupt that still waits for the daemon's
+// word on a put-back: the turn ended and nothing was put back.
+func (c *sdkCtl) answerWaiting() {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
 	var w *sdkInterruptWait
 	if c.intWait != nil && !c.intWait.done {
 		w = c.intWait
@@ -341,13 +359,6 @@ func (c *sdkCtl) endFolds(interrupted bool) {
 	c.mu.Unlock()
 	if w != nil {
 		c.success(w.id, map[string]any{"still_queued": orEmpty(w.still)})
-	}
-	st := "completed"
-	if interrupted {
-		st = "cancelled"
-	}
-	for _, f := range mid {
-		c.lifecycle(f.uuid, st)
 	}
 }
 
