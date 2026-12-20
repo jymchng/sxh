@@ -663,13 +663,24 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 		}
 	}
 	gf := goalFollow{condition: goal}
+	// replayTo: the events up to this sequence are read before the
+	// turn's state is looked at (a turn followed from behind).
+	replayTo := int64(0)
 	if turn.ID == "" && adoptID != "" {
 		turn = state.Turn{ID: adoptID}
 		if t := s.Turn(adoptID); t != nil {
 			turn = *t
 		}
-		// It may have ended before the stream caught up: look once.
-		msgs <- daemonlink.EventsMsg{}
+		if r.sdk.carried() && cursor < snap.Cursor {
+			// A message the daemon's queue carried: its turn began (and
+			// may have ended) before the run followed it. Its lines are
+			// written from its events, so the turn is not judged from
+			// the snapshot before they were all read.
+			replayTo = snap.Cursor
+		} else {
+			// It may have ended before the stream caught up: look once.
+			msgs <- daemonlink.EventsMsg{}
+		}
 	}
 	if turn.ID == "" {
 		turn, err = r.link.Submit(ctx, r.sid, prompt, daemonlink.SubmitOptions{IdempotencyKey: newKey()})
@@ -774,9 +785,15 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 			if !ok {
 				continue
 			}
+			if !ev.Replay && len(ev.Events) > 0 {
+				replayTo = 0 // live events: the replay is over
+			}
 			for _, e := range ev.Events {
 				s.Apply(e)
 				r.sdk.seen(e.Sequence)
+				if e.Sequence >= replayTo {
+					replayTo = 0
+				}
 				r.sdkEvent(e, turn.ID)
 				gf.event(e)
 				if gf.condition != "" && !wait.active {
@@ -893,6 +910,9 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 					return wait.end(r, s)
 				}
 				continue
+			}
+			if replayTo > 0 {
+				continue // more of the turn's events are on their way
 			}
 			var pending []headlessApproval
 			for _, a := range s.PendingApprovals() {

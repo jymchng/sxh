@@ -667,7 +667,7 @@
   "cc": " · \\$[\\d.]+/\\$[\\d.]+ per Mtok( \\(\\$[\\d.]+/\\$[\\d.]+ for prompts over 100k\\))?$",
   "sxh": "^(Use the default model \\(currently [^)]+\\)|[A-Z][A-Za-z]+ [\\d.]+ · [^·$]+[^·$ ])$",
   "title": "initialize: no price in the description of a model without a price (see b-print-unpriced-cost)",
-  "note": "Claude Code ends each model's description with its list price (\" · $4/$20 per Mtok\"). sxh writes the same suffix from the provider's price list (cmd/sxh/headless_sdk_init.go ccModelInfos, TestCCModelInfos) and has no price for the stub's models, so the description ends before it (owner decision, differences-from-cc.md \"Print mode output\": no cost for a model without a price). The entry takes a description only when Claude Code's ends with the price and sxh's is the text before it.",
+  "note": "Claude Code ends each model's description with its list price (\" · $4/$20 per Mtok\"). sxh writes the same suffix from the provider's price list (cmd/sxh/headless_sdk_init.go ccModelOptions, TestCCModelOptionsPrice) and has no price for the stub's models, so the description ends before it (owner decision, differences-from-cc.md \"Print mode output\": no cost for a model without a price). The entry takes a description only when Claude Code's ends with the price and sxh's is the text before it.",
   "location": "cmd/sxh/headless_sdk_init.go"
  },
  {

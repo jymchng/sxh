@@ -11,6 +11,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
+	"github.com/sxh-io/sxh/pkg/client"
 )
 
 // foldSDK starts a stream-json run with the control protocol and
@@ -62,7 +63,7 @@ func uuidsOf(m map[string]any) string {
 	return strings.Join(out, ",")
 }
 
-func waitFor(t *testing.T, what string, ok func() bool) {
+func foldWait(t *testing.T, what string, ok func() bool) {
 	t.Helper()
 	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
 		if ok() {
@@ -92,7 +93,7 @@ func foldStart(t *testing.T, h *sdkHost, fk *fake.Fake, queued func() int, secon
 	}
 	h.send(second)
 	h.wait(lifecycleOf(foldU2, "queued"))
-	waitFor(t, "the daemon's queue to hold the message", func() bool { return queued() == 1 })
+	foldWait(t, "the daemon's queue to hold the message", func() bool { return queued() == 1 })
 	fk.Release("g1")
 	h.wait(lifecycleOf(foldU2, "started"))
 	st := h.wait(func(m map[string]any) bool { return m["type"] == "system" && m["status"] == "requesting" })
@@ -155,7 +156,13 @@ func TestSDKFoldInterrupted(t *testing.T) {
 	if res["subtype"] != "error_during_execution" || res["user_message_uuid"] != foldU1 || uuidsOf(res) != "6666,7777" {
 		t.Errorf("result: %v", res)
 	}
-	if errs, _ := res["errors"].([]any); len(errs) != 1 || !strings.HasSuffix(errs[0].(string), "stop_reason=tool_use") {
+	// The diagnostic names the last response's stop reason (the fake
+	// provider gives none; Claude Code's stub run says tool_use).
+	stop, _ := res["stop_reason"].(string)
+	if stop == "" {
+		stop = "null"
+	}
+	if errs, _ := res["errors"].([]any); len(errs) != 1 || !strings.HasSuffix(errs[0].(string), "stop_reason="+stop) {
 		t.Errorf("errors: %v", res["errors"])
 	}
 	if _, has := res["first_request_input_tokens"]; has {
@@ -245,16 +252,16 @@ func TestSDKQueuedStartTogether(t *testing.T) {
 	gone := "99999999-9999-4999-8999-999999999999"
 	h.send(foldUser("withdrawn", gone, nil))
 	h.wait(lifecycleOf(gone, "queued"))
-	waitFor(t, "the daemon's queue to hold the message", func() bool { return queued() == 1 })
+	foldWait(t, "the daemon's queue to hold the message", func() bool { return queued() == 1 })
 	h.control("drop", map[string]any{"subtype": "cancel_async_message", "message_uuid": gone})
 	if r := h.response("drop")["response"].(map[string]any); r["cancelled"] != true {
 		t.Fatalf("cancel_async_message: %v", r)
 	}
-	waitFor(t, "the withdrawn message to leave the daemon's queue", func() bool { return queued() == 0 })
+	foldWait(t, "the withdrawn message to leave the daemon's queue", func() bool { return queued() == 0 })
 	h.send(foldUser("say two", foldU2, nil))
 	h.send(foldUser("say three", foldU3, nil))
 	h.wait(lifecycleOf(foldU3, "queued"))
-	waitFor(t, "the daemon's queue to hold both messages", func() bool { return queued() == 2 })
+	foldWait(t, "the daemon's queue to hold both messages", func() bool { return queued() == 2 })
 	fk.Release("g1")
 	res := h.wait(isType("result", ""))
 	if res["result"] != "slow answer" || uuidsOf(res) != "6666" {
@@ -343,4 +350,52 @@ func sdkRequestText(req providers.Request) string {
 		}
 	}
 	return b.String()
+}
+
+// initialize's models end with the list price where the provider has
+// one, as Claude Code 2.1.351 writes them ("Opus 5.5 · For complex work
+// and everyday tasks · $4/$20 per Mtok"); a model without a price has
+// none (owner decision: no cost for a model without a price).
+func TestCCModelOptionsPrice(t *testing.T) {
+	ml := client.ModelList{
+		Default: client.ModelRef{Provider: "p", Model: "opus"},
+		Models: []client.Model{
+			{Provider: "p", Model: "opus", Description: "Opus 5.5 · For complex work and everyday tasks", Priced: true,
+				Pricing: &client.ModelPricing{InputPerMTok: 4, OutputPerMTok: 20}},
+			{Provider: "p", Model: "haiku", Description: "Haiku 5.5 · Fastest for quick answers", Priced: true,
+				Pricing: &client.ModelPricing{InputPerMTok: 0.1, OutputPerMTok: 0.5}},
+			{Provider: "p", Model: "local", Description: "Local · No price"},
+		},
+	}
+	var got []string
+	for _, o := range ccModelOptions(ml) {
+		got = append(got, o.(map[string]any)["description"].(string))
+	}
+	want := []string{
+		"Use the default model (currently Opus 5.5) · $4/$20 per Mtok",
+		"Opus 5.5 · For complex work and everyday tasks · $4/$20 per Mtok",
+		"Haiku 5.5 · Fastest for quick answers · $0.10/$0.50 per Mtok",
+		"Local · No price",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("descriptions:\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// The built-in commands and agents whose initialize texts are Claude
+// Code 2.1.351's own (golden sdk_control), with the owner's wording
+// (the product reads sxh).
+func TestCCInitTexts(t *testing.T) {
+	if got := ccBuiltinTexts["model"]; got.description != "Set the AI model for sxh" || got.argumentHint == nil || *got.argumentHint != "<model>" {
+		t.Errorf("model: %+v", got)
+	}
+	if got := ccBuiltinTexts["goal"]; got.description != "Set a goal — keep working until the condition is met" || got.argumentHint == nil || *got.argumentHint != "" {
+		t.Errorf("goal: %+v", got)
+	}
+	if got := ccAgentTexts["Explore"]; got.model != "inherit" || !strings.HasPrefix(got.description, "Fast read-only search agent for locating code.") {
+		t.Errorf("Explore: %+v", got)
+	}
+	if got := ccAgentTexts["Plan"]; got.model != "inherit" || got.description != "" {
+		t.Errorf("Plan: %+v", got)
+	}
 }

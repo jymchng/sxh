@@ -68,7 +68,7 @@ stdin script, `sdk2-<name>.txt` the output (the home folder scrubbed to
 | gs | get_settings after apply_flag_settings: sources in the order user, project, local, flag, policy; effective merged; the applied keys |
 | ctx | get_context_usage with an SDK MCP server: ids, colors, gridRows, autocompactSource, messageBreakdown, apiUsage |
 | man | initialize with `sdkMcpServerManifests`: `sdk_mcp_manifests_parked` and the full MCP handshake still run |
-| rq2 | a user message sent while a tool runs is folded into the turn after the tool result; with `requeue_if_interrupted_within_ms` an interrupt puts it back (`put_back`) and it runs as its own turn (not built in sxh: a-sdk-mid-turn-fold) |
+| rq2 | a user message sent while a tool runs is folded into the turn after the tool result; with `requeue_if_interrupted_within_ms` an interrupt puts it back (`put_back`) and it runs as its own turn (built in sxh by sdk3, 2026-12-20; this script never reached the put-back, see sdk3-rq3 below) |
 
 The parity variants of tests/parity/scenarios/sdk.json (control, mcp,
 interrupt, question, sendnow, requeue, idle, unanswered, cron,
