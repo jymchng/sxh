@@ -384,6 +384,10 @@ func autoAllowedRows(v toolView, c RenderCtx) []sline {
 	return resultBlock([]sline{{tokSpan(c.O.Theme, theme.Subtle, AutoAllowedText)}}, c)
 }
 
+// AutoModeDocsURL is the page Claude Code 2.1.351 names on the row of
+// a blocked call that is not a shell command.
+const AutoModeDocsURL = "https://code.claude.com/docs/s/claude-code-auto-mode"
+
 // autoBlockedRows renders a call the auto mode classifier blocked, as
 // Claude Code 2.1.337 does (PERM-28):
 //
@@ -393,28 +397,57 @@ func autoAllowedRows(v toolView, c RenderCtx) []sline {
 //	   │ Auto mode: [Git Destructive] Block `git push --force …`: …
 //
 // all dim; the reason is cut to 200 characters.
+//
+// A call that is not a shell command keeps its header, with the failed
+// call's bullet, and its row ends with the auto mode page (Claude Code
+// 2.1.351, signed in: a blocked Write and a blocked Agent call,
+// docs/cc-parity/captures/cc-2.1.351/signedin 09, 19):
+//
+//	● Write(~/vault/note.txt)
+//	  ⎿  Blocked by auto mode · /permissions to review · see https://…
+//	     │ Auto mode: [Destructive or Unwanted Actions]
 func autoBlockedRows(v toolView, c RenderCtx) []sline {
 	th, g := c.O.Theme, c.O.Glyphs
 	sub := th.Spec(theme.Subtle)
 	bold := sub
 	bold.Bold = true
-	out := []sline{{plainSpan("  "), {text: "Did not run ", sp: sub}, {text: "1", sp: bold}, {text: " call", sp: sub}}}
-	title, arg := toolTitle(v.name, v.args)
-	arg = displayArg(v.name, arg, v.ws)
-	what := term.Sanitize(title, term.Inline)
-	if arg = strings.TrimSpace(term.Sanitize(arg, term.Inline)); arg != "" {
-		what += "(" + arg + ")"
+	var out []sline
+	if v.name == "Bash" || v.auto.Decision == autoUnavailable {
+		out = []sline{{plainSpan("  "), {text: "Did not run ", sp: sub}, {text: "1", sp: bold}, {text: " call", sp: sub}}}
+		title, arg := toolTitle(v.name, v.args)
+		arg = displayArg(v.name, arg, v.ws)
+		what := term.Sanitize(title, term.Inline)
+		if arg = strings.TrimSpace(term.Sanitize(arg, term.Inline)); arg != "" {
+			what += "(" + arg + ")"
+		}
+		if v.name == "Bash" && arg != "" {
+			what = "$ " + arg
+		}
+		w := max(c.W-ResultIndent, 1)
+		out = append(out, resultBlock([]sline{truncSpans(sline{{text: what, sp: sub}}, w, g.Ellipsis)}, c)...)
+	} else {
+		hv := v
+		hv.phase = phaseError
+		out = toolHeader(hv, c)
 	}
-	if v.name == "Bash" && arg != "" {
-		what = "$ " + arg
-	}
-	w := max(c.W-ResultIndent, 1)
-	out = append(out, resultBlock([]sline{truncSpans(sline{{text: what, sp: sub}}, w, g.Ellipsis)}, c)...)
 	if v.auto.Decision == autoUnavailable {
 		// Claude Code: "Not run · auto mode's check had no usable answer".
 		return append(out, resultBlock([]sline{{{text: "Not run " + g.Sep + " auto mode's check had no usable answer", sp: sub}}}, c)...)
 	}
-	out = append(out, resultBlock([]sline{{{text: "Blocked by auto mode " + g.Sep + " /permissions to review", sp: sub}}}, c)...)
+	blockedRow := sline{{text: "Blocked by auto mode " + g.Sep + " /permissions to review", sp: sub}}
+	switch {
+	case c.O.Auto.isAnswered(v.callID):
+		// Answered on the after-turn card (Claude Code 2.1.351).
+		blockedRow = sline{{text: "Blocked by auto mode", sp: sub}}
+	case v.name != "Bash":
+		link := span{text: AutoModeDocsURL, sp: sub}
+		if c.O.Hyperlinks {
+			link.link = AutoModeDocsURL
+		}
+		blockedRow = append(blockedRow, span{text: " " + g.Sep + " see ", sp: sub}, link)
+	}
+	rw0 := max(c.W-ResultIndent, 1)
+	out = append(out, resultBlock(wrapSpans(blockedRow, rw0, rw0), c)...)
 	reason := strings.TrimSpace(term.Sanitize(v.auto.Reason, term.Inline))
 	if reason == "" {
 		return out

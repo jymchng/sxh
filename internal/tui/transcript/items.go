@@ -147,6 +147,9 @@ func renderItemRows(it *state.Item, c RenderCtx) []string {
 			return ls
 		}
 	case state.ItemUser:
+		if _, _, channel := channelOfUser(c.S, it); channel {
+			break
+		}
 		if _, retry := retryOfUser(it); !retry && chatView(c) {
 			return renderChatPrompt(it, c)
 		}
@@ -177,6 +180,9 @@ func renderUser(it *state.Item, c RenderCtx) []string {
 			return nil
 		}
 		return RetryNotice(g, c)
+	}
+	if server, content, ok := channelOfUser(c.S, it); ok {
+		return channelRow(server, content, c)
 	}
 	rows := UserPrompt(it.Text(), c.W, c.O, UserPromptStyle{Glyph: true})
 	if c.O.FromLabel != "" && firstUserItem(c.S) == it {
@@ -797,7 +803,7 @@ func renderHeader(h Header, c RenderCtx) []string {
 	if useLogo && narrow && n > len(g.Logo) {
 		logoAt = (n - len(g.Logo) + 1) / 2
 	}
-	if n == 0 && h.Notice == "" && h.Announcement == "" && h.SafeMode == "" && !h.AutoModeNotice && h.CodeMode == "" {
+	if n == 0 && h.Notice == "" && h.Announcement == "" && h.SafeMode == "" && !h.AutoModeNotice && h.CodeMode == "" && h.Channels == "" {
 		return nil
 	}
 	out := make([]sline, n)
@@ -852,6 +858,12 @@ func renderHeader(h Header, c RenderCtx) []string {
 			sl = append(sl, sline{tokSpan(th, theme.Subtle, l)})
 		}
 		lines = append(lines, fitLines(sl, c.W)...)
+	}
+	if h.Channels != "" {
+		if len(lines) > 0 {
+			lines = append(lines, "")
+		}
+		lines = append(lines, channelsNoticeRows(h, c)...)
 	}
 	if h.AutoModeNotice {
 		if len(lines) > 0 {

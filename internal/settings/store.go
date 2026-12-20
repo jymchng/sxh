@@ -53,15 +53,16 @@ type Store struct {
 }
 
 type snapKey struct {
-	workspace string
-	trusted   bool
-	untrusted bool
-	inherited bool
-	profile   string
-	inline    string
-	sources   string
-	managed   string
-	plugins   string
+	workspace  string
+	trusted    bool
+	untrusted  bool
+	localAllow bool
+	inherited  bool
+	profile    string
+	inline     string
+	sources    string
+	managed    string
+	plugins    string
 }
 
 // Request selects the settings of one session: its workspace and trust,
@@ -83,6 +84,12 @@ type Request struct {
 	// without their permissions.allow entries, as in Claude Code's print
 	// mode. Ignored when Trusted.
 	AllowUntrusted bool
+	// LocalAllow, with AllowUntrusted: the local settings file keeps its
+	// permissions.allow entries. Claude Code 2.1.351's print mode applies
+	// an undecided folder's .claude/settings.local.json allow rules and
+	// ignores only .claude/settings.json's (live, captures
+	// cc-2.1.351/sdkctl/sdk3-allow).
+	LocalAllow bool
 	// Managed is the session's inline managed settings (JSON text,
 	// --managed-settings): Claude Code's SDK parent tier (parent.go).
 	Managed string
@@ -298,12 +305,13 @@ func (st *Store) SnapshotFor(req Request) *Snapshot {
 		st.used[workspace] = time.Now()
 	}
 	untrusted := req.AllowUntrusted && !trusted
+	localAllow := untrusted && req.LocalAllow
 	inherited := req.Inherited && trusted
 	var plugins []PluginSettings
 	if st.pluginBase != nil {
 		plugins = st.pluginBase(req)
 	}
-	key := snapKey{workspace, trusted, untrusted, inherited, req.Profile, req.Inline, req.Sources, req.Managed, pluginBaseKey(plugins)}
+	key := snapKey{workspace, trusted, untrusted, localAllow, inherited, req.Profile, req.Inline, req.Sources, req.Managed, pluginBaseKey(plugins)}
 	if s, ok := st.snaps[key]; ok {
 		return s
 	}
@@ -360,7 +368,7 @@ func (st *Store) SnapshotFor(req Request) *Snapshot {
 		}
 		if ws != "" && !trusted {
 			if untrusted {
-				fi.Untrusted = true
+				fi.Untrusted = !(scope == ScopeLocal && localAllow)
 			} else {
 				fi.Loaded = false
 				if fi.Exists {

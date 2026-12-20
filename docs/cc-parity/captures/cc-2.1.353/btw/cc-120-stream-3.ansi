@@ -1,0 +1,40 @@
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;248mv2.1.353[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;248mOpus 5.5 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m/var/tmp/btwp/ws[39m
+
+[38;5;174m▎[39m [1mAuto mode is now Claude Code's default permission mode.[0m
+[38;5;174m▎[39m [38;5;248mAuto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and [39m
+[38;5;174m▎[39m [38;5;248mprompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.[39m
+[38;5;174m▎[39m [38;5;248m]8;id=awvmy8;https://code.claude.com/docs/en/permission-modes\https://code.claude.com/docs/en/permission-modes[39m]8;;\
+
+[38;5;248m[48;5;236m❯ [38;5;231mhello there[39m
+[49m
+[38;5;231m●[39m OK.
+
+[38;5;248m✻[39m [38;5;248mCooked for 1s · done 2:59 PM[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [38;5;248m/btw longlist please[39m
+  [38;5;248m/btw overload now[39m
+  [38;5;248m/btw slowq now[39m
+  [1m/btw [0m[38;5;248mslowq now[39m
+
+    [38;5;231m✽[39m Answering…
+
+  [38;5;248mtab to browse · x to clear history · esc to close[39m

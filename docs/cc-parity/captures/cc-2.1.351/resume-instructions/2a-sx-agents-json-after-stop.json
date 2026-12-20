@@ -1,0 +1,13 @@
+[
+  {
+    "pid": 2622324,
+    "id": "1c820163",
+    "cwd": "/home/sxh-user1/sgnB/e1sx/w",
+    "kind": "background",
+    "startedAt": 1797782599300,
+    "sessionId": "ses_1c8201634a43bada2a78f5fd",
+    "name": "background prompt one",
+    "status": "idle",
+    "state": "stopped"
+  }
+]

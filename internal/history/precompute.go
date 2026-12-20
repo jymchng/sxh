@@ -63,6 +63,12 @@ func (m *Module) armPrecompute(ctx context.Context, cs *agent.CallState, current
 		return
 	}
 	from, through, items := plan.from, plan.through, plan.items
+	if transcriptOmits(m.svc.HistoryMessages(items), 0) {
+		// The summary would be written from a transcript that left
+		// messages out as too long: it would stand for text it never
+		// saw (D349-19). No background summary then.
+		return
+	}
 	bg, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	p := &precomputed{
 		from: from, through: through, count: len(items), lastID: items[len(items)-1].ID, items: items,

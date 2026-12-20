@@ -1,0 +1,40 @@
+[38;5;174m▎[39m [38;5;248mprompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.[39m
+[38;5;174m▎[39m [38;5;248m]8;id=awvmy8;https://code.claude.com/docs/en/permission-modes\https://code.claude.com/docs/en/permission-modes[39m]8;;\
+
+[38;5;248m[48;5;236m❯ [38;5;231mhello there[39m
+
+[38;5;231m[49m●[39m OK.
+
+[38;5;248m✻[39m [38;5;248mCooked for 1s · done 2:59 PM[39m
+
+[38;5;248m[48;5;236m❯ [38;5;231mslowmain please[39m
+
+[38;5;231m[49m●[39m Main turn finished.
+
+[38;5;248m✻[39m [38;5;248mCrunched for 29s · done 3:07 PM[39m
+
+[38;5;114m●[39m Agent "what is the codeword" finished[38;5;248m · 1s[39m
+
+[38;5;231m●[39m [1mAnswer[0m
+
+  The codeword is [1mmarmalade[0m, see [38;5;153mnotes.txt[39m.
+
+  - first item
+  - second item with [3memphasis[0m
+
+  fmt.Println([31m"hi"[39m)
+
+  ┌─────┬─────┐
+  │  a  │  b  │
+  ├─────┼─────┤
+  │ 1   │ 2   │
+  └─────┴─────┘
+
+  Done.
+
+[38;5;248m✻[39m [38;5;248mCogitated for 0s · done 3:08 PM[39m
+                                                                                           [38;5;248m⑂ forked what-is-the (5bb7)[39m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;220m⏵⏵ auto mode on[38;5;248m (shift+tab to cycle) · /tasks to see subagents[39m

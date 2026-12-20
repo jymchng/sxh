@@ -332,7 +332,7 @@ func (m *Model) Init() tea.Cmd {
 	if m.o.Resumed && m.o.Prompt == "" {
 		m.resumeSizePending()
 	}
-	return tea.Batch(append(m.initCmds, m.arm(), m.runAttachHooks())...)
+	return tea.Batch(append(m.initCmds, m.arm(), m.runAttachHooks(), m.sessionStartHooks(nil))...)
 }
 
 // gate reports a daemon feature gate.

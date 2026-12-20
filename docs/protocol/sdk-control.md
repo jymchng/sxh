@@ -4,20 +4,26 @@
 Claude Code 2.1.351's SDK control protocol on its standard input and
 output, so an Agent SDK host can drive sxh as it drives Claude Code. It is
 a protocol of the `sxh` client, not of sxh-daemon: every request is served
-with the daemon's existing methods (listed below). The daemon has no new
-method or event for it; its additions are the `permission_prompt_tool`
+with the daemon's methods (listed below). The daemon's additions for it
+are the `permission_prompt_tool`
 value `"stdio"` (feature `permission_prompt_tool_stdio`,
 [launch flags](launch-flags.md)), which leaves the prompts, questions and
-plan approvals to `sxh -p`, and the `X-Sxh-Hook-Callback-Failure`
-response header of an `http` hook (below, `hook_callback`). The facts, Claude Code's answers
+plan approvals to `sxh -p`, the `X-Sxh-Hook-Callback-Failure`
+response header of an `http` hook (below, `hook_callback`), and, for the
+messages sent while a turn works (below, "Messages sent while a turn
+works"), `turn.cancel {put_back}` with `turn.queued_put_back` (feature
+`cancel_put_back`), the ephemeral `model.requesting` (feature
+`model_requesting`) and `joined` in `turn.started`
+([turns](turns.md#93-put-back-on-interrupt-feature-cancel_put_back)). The facts, Claude Code's answers
 and what sxh leaves out are in
 [cc-parity/knowledge/15-headless-and-sdk.md](../cc-parity/knowledge/15-headless-and-sdk.md#sdk-control-protocol-21351-probed-2026-12-18).
 
 ## Messages
 
-- Host to sxh: `user` messages (queued in order; one turn each; a message
-  sent while a turn runs waits for the next turn, it is not folded into the
-  running one) and
+- Host to sxh: `user` messages (queued in order; a message sent while a
+  turn works goes to the daemon's queue, where the running turn takes it
+  in after its next tool result or it starts the next turn: "Messages
+  sent while a turn works" below) and
   `{"type": "control_request", "request_id", "request": {"subtype", …}}`.
   Control requests are answered at once, also while a turn runs.
 - sxh to host: the stream-json messages of each turn (an `system/init`
@@ -40,12 +46,63 @@ and what sxh leaves out are in
   (`lifecycle_wakeup_source_v1`).
 - A `control_request` without `request` ends the run with status 1.
 
+## Messages sent while a turn works
+
+As Claude Code 2.1.351 (captures cc-2.1.351/sdkctl `sdk2-rq2`,
+`sdk3-rq3`, `sdk3-foldint`, `sdk3-join`; parity scenarios `sdk/requeue`,
+`sdk/foldint`, `sdk/join`):
+
+- A plain `user` message that arrives while a turn works is submitted to
+  the daemon's queue at once (`turn.submit {queue: true}`), in order. A
+  slash command, an empty message and everything behind them stay with
+  `sxh -p` and run at their turn. `cancel_async_message`, `interrupt
+  {cancel_queued}`, `end_session` and the end of the run take such a
+  message out of the daemon's queue again (`turn.cancel` of the queued
+  turn).
+- **Taken mid-turn.** After the running turn's next tool result the
+  daemon delivers the queued prompts into it (`turn.queued_delivered
+  {delivered: "mid_turn"}`; the model reads "The user sent a new message
+  while you were working: …"). `sxh -p` writes `command_lifecycle`
+  `started` for the message, names its uuid in the turn's later lines
+  (`system/status` `requesting`'s `user_message_uuids`, the result's
+  `user_message_uuids`; the result's `user_message_uuid` stays the
+  message that started the turn), and ends its lifecycle before the
+  turn's result: `completed`, or `cancelled` when the turn was
+  interrupted. The message that started the turn ends after the result.
+- **Starting the next turn together.** The queued prompts still waiting
+  when the turn ends start one turn (`turn.started {joined}`,
+  `turn.queued_delivered {delivered: "turn_start"}`): `started` for each,
+  then the turn's `system/init` with every uuid in `user_message_uuids`.
+  In a print session the model gets them as one text, a line each. The
+  result's `user_message_uuid` is the last of them, and each is
+  `completed` (or `cancelled`) after the result, in order.
+- **`system/status` `requesting`** (with `--include-partial-messages`) is
+  written before every model request of the turn (`model.requesting`),
+  with `user_message_uuids`.
+- **Put back on interrupt** (`interrupt_requeue_taken_v1`). A `user`
+  message with a `uuid` and `requeue_if_interrupted_within_ms` (a whole
+  number from 1; above 10000 it counts as 10000) that the turn took
+  mid-turn goes back to the queue when a plain `interrupt` (no
+  `cancel_queued`) arrives before the model's answer to it began and no
+  later than that many milliseconds after the `requesting` status of the
+  request that carries it (any time before that status). Only the last
+  message the turn took can go back, and at most once. `sxh -p` sends
+  `turn.cancel {put_back: <its queued turn>}`; when the daemon put it
+  back (`turn.queued_put_back`), the output is `command_lifecycle`
+  `queued` for it again, the interrupt's answer `{"still_queued": [uuid,
+  …], "put_back": [uuid]}`, the interrupted turn's result without that
+  uuid, the starter's `cancelled` (not idle), and then the message's own
+  turn: `started`, `system/init`, the result with its uuid, `completed`.
+  When the daemon did not (the model had begun to answer), the answer
+  has no `put_back` and the message is `cancelled` with the turn.
+  `cancel_async_message` can still withdraw a message put back.
+
 ## Requests and the daemon methods behind them
 
 | Subtype | Daemon methods |
 |---|---|
 | `initialize` | `commands.list`, `agent.definitions.list`, `output_style.list`, `model.list`, `sandbox.status`; options: `session.configure` (`system_prompt`, `system_prompt_replace`, `append_system_prompt`, `json_schema`, `agents`, `settings` for hooks, `mcp_config` for SDK MCP servers) |
-| `interrupt`, `end_session` | `turn.cancel` |
+| `interrupt`, `end_session` | `turn.cancel` (of the running turn, and of the queued turns that carry the messages `cancel_queued` or `end_session` drop); `turn.cancel {put_back}` for a message to put back |
 | `interrupt {send_now: true, message_uuid?}` | `turn.cancel` when a named (or any) user message waits behind a running turn: `send_now: "stopped"`, the turn ends as an interrupt and the waiting messages run; `"delivering"` when nothing runs; `"nothing_waiting"` (nothing done) when no such message waits. `still_queued` as for `interrupt` (`interrupt_send_now_v1`) |
 | `set_permission_mode`, `set_model`, `set_max_thinking_tokens`, `apply_flag_settings` | `session.configure` (`permission_mode`, `model`, `thinking`, `settings`) |
 | `mcp_status`, `mcp_reconnect`, `mcp_toggle`, `mcp_authenticate`, `mcp_set_servers`, `channel_enable` | `mcp.list`, `mcp.restart`, `mcp.set_enabled`, `mcp.authenticate`, `session.configure` (`mcp_config`, `mcp_channels`) |
@@ -53,7 +110,8 @@ and what sxh leaves out are in
 | `reload_plugins`, `reload_skills` | `extensions.reload`, `plugin.list`, `skills.list` |
 | `stop_task`, `get_task_output` | `process.stop` (else `session.terminate` of an agent), `process.get`, `process.logs` |
 | `rewind_conversation`, `generate_session_title`, `side_question` | `session.rewind` (with `replaces_restart: true` also `process.list` and `process.stop` of the removed turns' running background commands), `session.generate_name`, `session.side_query` |
-| `cancel_async_message`, `rewind_files`, `seed_read_state`, `remote_control` | none (the queue of `sxh -p`; fixed answers) |
+| `cancel_async_message` | the queue of `sxh -p`; `turn.cancel` of the queued turn when the daemon's queue carries the message |
+| `rewind_files`, `seed_read_state`, `remote_control` | none (fixed answers) |
 
 ## Requests sxh sends
 
@@ -161,13 +219,11 @@ squareFullness}`), `totalTokens` (used categories), `percentage`,
 
 `system/init` lists, in Claude Code's order, `interrupt_receipt_v1`,
 `interrupt_cancel_queued_v1`, `interrupt_send_now_v1`,
-`msg_lifecycle_v1`, `ask_user_question_unanswered_v1`,
+`interrupt_requeue_taken_v1`, `msg_lifecycle_v1`, `ask_user_question_unanswered_v1`,
 `lifecycle_wakeup_source_v1`, `sdk_mcp_tools_list_changed`,
 `sdk_mcp_manifests`, `reload_plugins_refuse_if_busy_v1`,
 `get_usage_detached_v1`, `rewind_replaces_restart_v1`,
 `rewind_replaces_restart_v2` and `lifecycle_idle_v1`; initialize's own
 `capabilities` lists `reload_plugins_refuse_if_busy_v1`,
 `get_usage_detached_v1`, `rewind_replaces_restart_v1` and
-`rewind_replaces_restart_v2`. Not listed: `interrupt_requeue_taken_v1`
-(sxh does not fold a message into the running turn, so there is
-nothing taken to put back).
+`rewind_replaces_restart_v2`.

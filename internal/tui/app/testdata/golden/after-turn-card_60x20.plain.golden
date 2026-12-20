@@ -9,11 +9,11 @@
 
 
 
-  Allow sxh to run this command?
-  Blocked by auto mode: Uploads a file to an external site
-  $ curl -X POST https://example.com/up
-  ctrl+x o allow once · ctrl+x y always allow in this proje…
-  bash blocked by auto mode · /permissions · Auto mode: U…
+
+• Blocked by auto mode: Destructive or Unwanted Actions
+  rm -rf prod
+  ctrl+x y to always allow and retry · ctrl+x o to allow on…
+  bash blocked by auto mode · /permissions · Auto mode: […
 ────────────────────────────────────────────────────────────
 ❯ 
 ────────────────────────────────────────────────────────────

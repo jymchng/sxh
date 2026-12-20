@@ -1,0 +1,147 @@
+{
+ "name": "sbx8b",
+ "description": "Monitor under the sandbox",
+ "prompt": "parity sbx8b in: go",
+ "modes": [
+  "stream-json"
+ ],
+ "env": {
+  "PATH": "<socat dir>:<sxh bin dir>:/usr/local/bin:/usr/bin:/bin"
+ },
+ "settings": {
+  "sandbox": {
+   "enabled": true,
+   "autoAllowBashIfSandboxed": true,
+   "network": {
+    "allowAllUnixSockets": true
+   }
+  }
+ },
+ "script": {
+  "rules": [
+   {
+    "name": "in-0",
+    "match": {
+     "prompt": "parity sbx8b in:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "ToolSearch",
+       "input": {
+        "query": "select:Monitor",
+        "max_results": 5
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "in-1",
+    "match": {
+     "prompt": "parity sbx8b in:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Monitor",
+       "input": {
+        "command": "echo tick > mon.txt; cat mon.txt",
+        "description": "watch in",
+        "timeout_ms": 30000
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "in-2",
+    "match": {
+     "prompt": "parity sbx8b in:",
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "out-0",
+    "match": {
+     "prompt": "parity sbx8b out:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "ToolSearch",
+       "input": {
+        "query": "select:Monitor",
+        "max_results": 5
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "out-1",
+    "match": {
+     "prompt": "parity sbx8b out:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Monitor",
+       "input": {
+        "command": "echo tick > /var/tmp/parity-sbx-mon.txt && echo wrote || echo refused",
+        "description": "watch out",
+        "timeout_ms": 30000
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "out-2",
+    "match": {
+     "prompt": "parity sbx8b out:",
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "variants": [
+  {
+   "name": "in",
+   "prompt": "parity sbx8b in: go"
+  },
+  {
+   "name": "out",
+   "prompt": "parity sbx8b out: go"
+  }
+ ],
+ "timeout": 120
+}

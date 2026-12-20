@@ -1342,3 +1342,28 @@ func TestTrustDialogAddsAsClaudeCode(t *testing.T) {
 		t.Fatalf("after the hooks (trust-adds-wb):\n%s", got)
 	}
 }
+
+// PERM-17: the prompt of a call that leaves the sandbox shows why the
+// command needs approval behind a bar, wrapped as Claude Code 2.1.351
+// wraps it at 120 columns, and no "Run outside of the sandbox" line
+// (docs/cc-parity/captures/cc-2.1.351/sandbox/tui/escape-plain.txt).
+func TestPermissionUnsandboxedExplainer(t *testing.T) {
+	for _, tc := range []struct{ reason, want string }{
+		{"Run outside of the sandbox\ntouch in '/var/tmp/sbx/cc/proj/plain-escape.txt' needs approval. The path is inside the working directories for this session ('/var/tmp/sbx/cc/proj'), and Claude Code asks before a shell command creates, changes or removes files there.",
+			"╌\n\n │ touch in '/var/tmp/sbx/cc/proj/plain-escape.txt' needs approval. The path is inside the working directories for\n │ this session ('/var/tmp/sbx/cc/proj'), and Claude Code asks before a shell command creates, changes or removes\n │ files there.\n\n Do you want to proceed?"},
+		{"Run outside of the sandbox", "╌\n\n Do you want to proceed?"},
+	} {
+		s := richSession(t, "Bash", map[string]any{"command": "touch plain-escape.txt", "dangerouslyDisableSandbox": true}, state.Approval{
+			ApprovalPrompt: state.ApprovalPrompt{Reason: tc.reason}})
+		e := env(s)
+		p := NewPermission(e, s.PendingApprovals()[0], PermissionOptions{CanApprove: true})
+		var rows []string
+		for _, l := range strings.Split(plain(p.View(e, 120, 40)), "\n") {
+			rows = append(rows, strings.TrimRight(l, " "))
+		}
+		got := strings.Join(rows, "\n")
+		if !strings.Contains(got, tc.want) || strings.Contains(got, "Run outside of the sandbox") {
+			t.Fatalf("unsandboxed prompt:\n%s\nwant:\n%s", got, tc.want)
+		}
+	}
+}

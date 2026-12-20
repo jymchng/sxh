@@ -111,8 +111,16 @@ tunnelled). A host passes when it matches an allowed entry and no denied
 entry. A host a denied entry matches is refused. A host that no entry
 matches is **asked about** (feature `sandbox_ask`, below), unless
 `sandbox.network.strict_allowlist` is set: then it is refused. A refused
-request gets `403` with the reason, the host is recorded for
-`sandbox.status`, and the `Bash` result names it. A host name that resolves to a loopback, link-local or
+request gets `403` with the body `Connection blocked by network allowlist`
+(Claude Code 2.1.351's proxy, for every reason alike; the reason is in the
+violation line), the host is recorded for `sandbox.status`, and the `Bash`
+result names it. A destination that cannot be reached gets `502` with the
+body `Bad Gateway`.
+
+In auto mode a `Bash` call may name hosts for its own command
+(`allowed_domains`, below): the proxy lets that command reach them, and no
+other command. They are ignored under `sandbox.network.strict_allowlist`
+and where only managed domains count. A host name that resolves to a loopback, link-local or
 unspecified address is refused unless the allowed entry names that host
 literally (`localhost`, `127.0.0.1`), so an allowed wildcard cannot reach the
 machine's own services or a cloud metadata endpoint.
@@ -197,6 +205,13 @@ command's result in the `<sandbox_violations>` block, and sent as the
 ephemeral event `sandbox.violation`: `{line, at, total, command?}`.
 `sandbox.ignore_violations` leaves matching lines out of all three.
 
+On Linux the result's block holds the proxy's lines only: Claude Code
+2.1.351 reports no file violation there (live: a refused write reads
+`Exit code 1` and the shell's `Read-only file system`, no block), so the
+observer's `deny openat` lines go to `sandbox.status` only: not to the
+model, and no `sandbox.violation` event (Claude Code's terminal shows no
+"Sandbox blocked" notice for a refused write on Linux).
+
 ## Which commands are sandboxed
 
 For each `Bash` call, in this order:
@@ -206,17 +221,20 @@ For each `Bash` call, in this order:
 | `sandbox.enabled` is false | unsandboxed | normal rules |
 | the sandbox cannot start here | unsandboxed, `sandbox_note` says why (for clients); with `sandbox.fail_if_unavailable` the call is refused with Claude Code's text (`Sandbox is required (sandbox.fail_if_unavailable) and stopped being available in this session: …`), except for commands `sandbox.excluded_commands` matches | normal rules |
 | the command matches `sandbox.excluded_commands` | unsandboxed (`sandbox_note`) | normal rules |
-| `dangerously_disable_sandbox: true` and `sandbox.allow_unsandboxed_commands` (default true) | unsandboxed (`sandbox_note`) | **always asks** (see below) |
+| `dangerously_disable_sandbox: true` and `sandbox.allow_unsandboxed_commands` (default true) | unsandboxed (`sandbox_note`) | **asks** (see below) |
 | otherwise | sandboxed (`sandboxed: true`) | with `sandbox.auto_allow`, allowed without a prompt (see below) |
 
 `excluded_commands` uses shell permission-rule syntax (`docker *`,
 `npm run build`). As for allow rules, every simple command of a pipe or
 chain must match, and a command that cannot be read in full stays sandboxed:
-one with `cd`, a command or variable substitution, a here-document or a
-redirect to a file.
+one with `cd`, a command substitution, a `${…}` expansion, a here-document
+or a redirect to a file. A plain variable reference (`$HOME`, `$?`) does
+not keep it sandboxed (Claude Code 2.1.351, live).
 
-With `allow_unsandboxed_commands: false` the parameter is ignored and not
-offered to the model; every non-excluded command runs sandboxed.
+With `allow_unsandboxed_commands: false` the parameter is ignored (it
+stays in the tool's schema, as in Claude Code 2.1.351, and the sandbox
+section tells the model it has no effect); every non-excluded command
+runs sandboxed.
 
 The model's `Monitor` command runs as a Bash command does: the same
 shell, environment and working directory, and the sandbox under the rules
@@ -247,17 +265,48 @@ auto-allowed only when it really runs sandboxed.
   apply when the ask comes from a protected or critical path (the verdict's
   floor) or from an ask rule that names a command (a rule with a resource
   pattern); the blanket "`Bash` asks" rule and the default policy
-  are what it replaces. A *deny* is never changed: deny rules, plan mode and
-  `dontAsk` win.
-- **Escape** (`dangerously_disable_sandbox`): the call always asks, in every
-  mode (`bypassPermissions` included), even when a rule allows it; `dontAsk`
-  denies it. Its risk is at least `medium`. A deny still denies.
+  are what it replaces. A *deny* is never changed: deny rules and plan mode
+  win. `dontAsk` refuses what would ask, and an auto-allowed call does not
+  ask, so it runs there too. A read-only command that runs sandboxed is
+  auto-allow's as well. The result data of an auto-allowed call carries
+  `allowed_by: "sandbox"` (print mode's `permission_decision.reason_type`
+  `"other"`). A Monitor command is the same (its own check reports the
+  sandbox's allowance).
+- **Escape** (`dangerously_disable_sandbox`): the call asks even when a rule
+  allows it, with the reason `Run outside of the sandbox` and the title
+  `Bash command · unsandboxed`; `dontAsk` denies it. When the command
+  names a path it would create, change or remove, the approval's `reason`
+  has a second line that says so (`Run outside of the sandbox\ntouch in
+  '<path>' needs approval. The path is inside the working directories for
+  this session ('<dir>'), and sxh asks before a shell command creates,
+  changes or removes files there.`); clients show that line under the
+  command, behind a bar, and not the first. The approval offers "once"
+  only: no rule and no directory. Its risk is at least `medium`. A deny still denies. In `bypassPermissions` mode it runs. In
+  auto mode the classifier answers it (`classify`), as any other question.
+  Print mode, which can ask nobody, refuses it with that reason as the
+  result and the `permission_denied` message
+  (`decision_reason_type: "sandboxOverride"`).
 
 ## Tool parameter and result
 
 `Bash` accepts `dangerously_disable_sandbox: boolean` (Claude Code's
-`dangerouslyDisableSandbox` is accepted too). The parameter and a paragraph on
-the sandbox appear in the tool description only while the sandbox is active.
+`dangerouslyDisableSandbox` is accepted too); the parameter is always in
+the schema. While the sandbox is active the schema also has
+`allowed_domains: string[]` (at most 100 entries of at most 260
+characters; Claude Code 2.1.351's parameter and description): hosts this
+one command needs, honoured in auto mode only.
+
+The tool description says nothing about the sandbox. The model reads
+Claude Code 2.1.351's `## Bash command sandbox` section instead: the first
+part of the system message that follows the first user message, before
+`# Environment` (notice kind `sandbox`, sent once per conversation while
+the sandbox is active). It lists the session's paths (`Filesystem:
+{"read":{"denyOnly":[…],"allowWithinDeny":[…]},"write":{"allowOnly":[…],"denyWithinAllow":[…]}}`,
+each list cut at 50 entries), the denied hosts, the ignored violations and
+the hidden credential stores, and its bullets follow
+`allow_unsandboxed_commands`, `network.strict_allowlist`,
+`credentials.preset` and `filesystem.disabled`
+(`internal/ccprompt/sandbox.go`).
 
 Result `data` fields:
 
@@ -278,8 +327,8 @@ deny network-outbound example.com:443 (host is not on the allow list)
 ```
 
 (`host is on the deny list` for a host a denied entry matches, `user
-denied` for one the user refused, `deny openat /path` for a refused
-write). A command
+denied` for one the user refused; on macOS also the refused file
+operations). A command
 that ran unsandboxed is not marked in the text; `sandbox_note` tells
 clients. Daemons before TOOL-87 wrote `[sandbox: network access to … was
 blocked; …]` and `[not sandboxed: …]`.
@@ -332,7 +381,9 @@ once). Result:
     deny_write?: [string], deny_read?: [string], allow_read?: [string],   // as written in the settings
     disabled?: bool,          // no file-system isolation
     protected: [string],      // read-only inside each root
-    hidden: [string]          // the daemon's paths commands cannot see
+    hidden: [string],         // the daemon's paths commands cannot see
+    credential_stores?: [string],    // the credential stores hidden by credentials.preset "standard"
+    credential_readable?: [string]   // the files inside them that stay readable (~/.ssh/known_hosts, ...)
   },
   credential_files?: [string],  // hidden from sandboxed commands
   credential_env?: [string],    // unset for sandboxed commands
@@ -386,6 +437,13 @@ turn tells Claude it may retry (trigger `sandbox_network_allow`; queued
 behind a running turn). Result `{host, scope, turn_id?}`.
 
 ### `runtime.capabilities`
+
+Features: `sandbox` (this area), `sandbox_update`, `sandbox_ask`,
+`sandbox_violations`, `sandbox_network_card`, `sandbox_section` (the
+model reads Claude Code 2.1.351's `## Bash command sandbox` section, the
+Bash description says nothing of the sandbox, escapes are titled
+`Bash command · unsandboxed` and auto-allowed calls carry `allowed_by:
+"sandbox"`) and `sandbox_allowed_domains` (the Bash parameter).
 
 Carries `sandbox: {enabled, available, probed, platform, backend, tested,
 missing, errors}`. When the sandbox is enabled (or `sandbox.status` already

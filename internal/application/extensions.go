@@ -53,6 +53,7 @@ type extensions struct {
 	midTurn           []TurnStartHook       // mid-turn prompt hooks (midturn.go)
 	sendNow           sendNowState          // turn.send_now (sendnow.go)
 	cancelRestore     sync.Map              // turn id -> client that restores its prompt (cancel_restore.go)
+	cancelPutBack     sync.Map              // turn id -> queued turn whose delivered prompt goes back (cancel_putback.go)
 	hooks             *agent.Hooks
 	attResolvers      []AttachmentResolver
 	shellRunner       builtin.ShellRunner

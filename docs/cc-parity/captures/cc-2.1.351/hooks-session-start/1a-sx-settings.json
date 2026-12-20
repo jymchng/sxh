@@ -1,0 +1,1 @@
+{"theme":"dark","hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"/home/sxh-user1/sgnB/evidence/hooks/ss-json.sh"},{"type":"command","command":"/home/sxh-user1/sgnB/evidence/hooks/ss-plain.sh"}]}]}}

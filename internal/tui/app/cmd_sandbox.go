@@ -21,7 +21,7 @@ import (
 // to the project's local settings, as Claude Code does (an exclusion
 // under the strict sandbox to the user settings), and the session's next
 // command uses them. The description is the live state:
-// "✓ sandbox enabled (auto-allow) (⏎ to configure)".
+// "✔ sandbox enabled (auto-allow), fallback allowed (⏎ to configure)".
 
 // GateSandbox: sandbox.status; GateSandboxUpdate: sandbox.update.
 const (
@@ -76,7 +76,8 @@ func sandboxDescription(c *sandboxState) string {
 	case c.known && len(st.Errors) > 0:
 		icon = "⚠"
 	case st.Enabled:
-		icon = "✓"
+		// Claude Code 2.1.351 (live): the heavy check mark.
+		icon = "✔"
 	}
 	text := "sandbox disabled"
 	if st.Enabled {

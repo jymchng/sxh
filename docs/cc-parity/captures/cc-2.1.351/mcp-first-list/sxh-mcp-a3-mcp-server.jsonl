@@ -1,0 +1,7 @@
+{"ev": "POST", "method": "server/discover", "id": "server-discover-probe-1", "proto": null, "params": {"_meta": {"io.modelcontextprotocol/clientCapabilities": {"elicitation": {"form": {}, "url": {}}, "roots": {"listChanged": true}}, "io.modelcontextprotocol/clientInfo": {"name": "sxh", "version": "0.1.108"}, "io.modelcontextprotocol/protocolVersion": "2026-07-28"}}, "ms": 9301}
+{"ev": "POST", "method": "initialize", "id": 1, "proto": null, "params": {"capabilities": {"elicitation": {"form": {}, "url": {}}, "roots": {"listChanged": true}}, "clientInfo": {"name": "sxh", "version": "0.1.108"}, "protocolVersion": "2025-11-25"}, "ms": 9304}
+{"ev": "sent_list_changed_in_initialize_sse", "ms": 9304}
+{"ev": "POST", "method": "notifications/initialized", "id": null, "proto": "2025-11-25", "params": null, "ms": 9312}
+{"ev": "POST", "method": "tools/list", "id": 2, "proto": "2025-11-25", "params": null, "ms": 9313}
+{"ev": "answered_list", "n": 1, "tools": ["alpha"], "ms": 9314}
+{"ev": "GET", "accept": "text/event-stream", "last_event_id": null, "ms": 9406}

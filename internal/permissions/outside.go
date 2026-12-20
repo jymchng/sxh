@@ -392,19 +392,37 @@ func shellOutsideReason(q Query, rs RuleSet) string {
 		h.Cmd, h.Path, shellReadVerbs[h.Cmd], dirs)
 }
 
+// shellOutsideWriteReason is shellOutsideReason for the first path the
+// command would write outside the working directories ("" when it names
+// none, or reads one first: a read has its own answer).
+func shellOutsideWriteReason(q Query) string {
+	h := shellOutsideHit(q, RuleSet{})
+	if h == nil || !(h.Write || h.Cmd == ">") {
+		return ""
+	}
+	return shellOutsideReason(q, RuleSet{})
+}
+
 // shellInsideWriteReason is the reason Claude Code 2.1.339 gives for a
 // command that creates, changes or removes a path inside the working
 // directories (mkdir, touch, rm, rmdir, mv, cp, tee, sed -i) when it
 // asks: "touch in '<p>' needs approval. The path is inside the working
 // directories for this session ('<dir>'), and Claude Code asks before a
 // shell command creates, changes or removes files there." (parity
-// harness bash/denied, 2026-12-10). "" when the command names no such
-// path.
+// harness bash/denied, 2026-12-10), and for an output redirection to
+// one (2.1.351). "" when the command names no such path.
 func shellInsideWriteReason(q Query) string {
 	dirs := workingDirs(q)
 	for _, h := range shellPaths(q.Resource, q.Home, shellCwd(q)) {
-		if !h.Write || h.Cmd == ">" || !filepath.IsAbs(h.Path) || !inWorkingDirs(dirs, h.Path) {
+		if !h.Write || !filepath.IsAbs(h.Path) || !inWorkingDirs(dirs, h.Path) {
 			continue
+		}
+		if h.Cmd == ">" {
+			// Claude Code 2.1.351 (live, -p, Bash and Monitor alike:
+			// docs/cc-parity/captures/cc-2.1.351/sandbox/print/runs.txt,
+			// sandbox/noauto-in).
+			return fmt.Sprintf("Output redirection to '%s' needs approval. The path is inside the working directories for this session (%s), and sxh asks before a shell command creates, changes or removes files there.",
+				h.Path, quotedDirs(dirs))
 		}
 		return fmt.Sprintf("%s in '%s' needs approval. The path is inside the working directories for this session (%s), and sxh asks before a shell command creates, changes or removes files there.",
 			h.Cmd, h.Path, quotedDirs(dirs))

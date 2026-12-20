@@ -255,6 +255,9 @@ type Query struct {
 	// sdk-cli): a call refused for want of a prompt tells the model the
 	// reason alone, as Claude Code's print mode does.
 	PrintMode bool
+	// Subagent: the session is a subagent's (Kind subagent): its blocked
+	// calls get no after-turn card (aftercard.go).
+	Subagent bool
 	// ManagedRulesOnly: only managed settings add allow rules
 	// (allowManagedPermissionRulesOnly): no "don't ask again" option is
 	// offered (managedonly.go).
@@ -335,6 +338,10 @@ type Verdict struct {
 	// OutsideReads marks the one-time choice about reads outside the
 	// working directories in auto mode (outside_reads.go).
 	OutsideReads bool
+	// Unsandboxed marks the question of a shell call that asked to run
+	// outside the sandbox (dangerouslyDisableSandbox): its prompt is
+	// titled "Bash command · unsandboxed", as Claude Code 2.1.351's.
+	Unsandboxed bool
 	// UserAsk is set on an Ask verdict of an ask rule the user wrote.
 	UserAsk bool
 	// XargsHint is set on an Ask verdict of a shell command that runs,

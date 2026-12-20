@@ -71,7 +71,7 @@ func TestBtwPaneIdleAndMidTurn(t *testing.T) {
 	submit(term, "/btw what is up")
 	// The answer lands first: a question closed before its answer is not
 	// kept, and the mid-turn pane below browses this one.
-	s := term.WaitFlat("(fake) Side question")
+	s := term.WaitFlat("(fake) what is up")
 	term.Checkpoint("idle")
 	if !s.Contains("▔▔▔▔") || s.Contains("? for shortcuts") || s.Row(promptGlyph) >= 0 {
 		t.Fatalf("not a pane under a ▔ rule:\n%s", s.Framed())
@@ -99,4 +99,55 @@ func TestBtwPaneIdleAndMidTurn(t *testing.T) {
 	term.WaitFor(harness.Not("tab to browse"))
 	f.d.Release("stream")
 	term.WaitFlat(streamCompleteMark)
+}
+
+// CMD-130 (Claude Code 2.1.353, live:
+// docs/cc-parity/captures/cc-2.1.353/btw): the answer is drawn as the
+// transcript draws Markdown (bold without its stars, a table as a box);
+// a reply that is a tool call answers Claude Code's text, which can be
+// copied but not forked; `f` records `/btw <question>` with the fork's
+// name, the question's first three words.
+func TestBtwMarkdownToolCallAndFork(t *testing.T) {
+	if !harness.FakeScriptsSupported() {
+		t.Skip("this checkout's fake provider has no JSON scripts")
+	}
+	f := newFixture(t, harness.DaemonOptions{Provider: harness.FakeScript(btwScript)})
+	term := f.start(normal)
+
+	// A local command's record is conversation enough to fork from, as
+	// in Claude Code.
+	submit(term, "/btw")
+	term.WaitFlat("Usage: /btw <your question>")
+
+	submit(term, "/btw e2e btw markdown")
+	s := term.WaitFor(func(s harness.Screen) bool {
+		return s.Contains("f to fork") && s.Contains("└─────┴─────┘")
+	})
+	term.Checkpoint("markdown")
+	if !s.Contains("    The codeword is marmalade with emphasis.") || !s.Contains("    │ 1   │ 2   │") || s.Contains("**") {
+		t.Fatalf("the answer is not drawn as Markdown:\n%s", s.Framed())
+	}
+	term.Send(harness.KeyEsc)
+	term.WaitFor(harness.Not("esc to close"))
+
+	submit(term, "/btw e2e btw tool")
+	s = term.WaitFlat("(Side questions can't run tools. Claude tried to call Read instead of answering directly.")
+	term.Checkpoint("tool-call")
+	if !s.Contains("c to copy") || s.Contains("f to fork") {
+		t.Fatalf("a tool call's text offers a fork, or no copy:\n%s", s.Framed())
+	}
+	term.Send(harness.KeyEsc)
+	term.WaitFor(harness.Not("esc to close"))
+
+	// Bare /btw reopens the last kept answer: the tool call's is not kept.
+	submit(term, "/btw")
+	term.WaitFor(func(s harness.Screen) bool {
+		return s.Contains("f to fork") && s.Contains("└─────┴─────┘")
+	})
+	term.Type("f")
+	s = term.WaitFlat("⑂ forked e2e-btw-markdown (")
+	term.Checkpoint("forked")
+	if !s.Contains(promptGlyph + " /btw e2e btw markdown") {
+		t.Fatalf("the fork is not recorded under the question:\n%s", s.Framed())
+	}
 }

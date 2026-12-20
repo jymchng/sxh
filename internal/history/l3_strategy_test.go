@@ -97,6 +97,43 @@ func TestL3ThresholdKeepsLastRound(t *testing.T) {
 	}
 }
 
+// D349-19 (Claude Code 2.1.351, docs/cc-parity/captures/cc-2.1.351/
+// subagent-large-prompt): over the threshold after the first tool round
+// of a conversation, nothing is compacted: only the starting prompt
+// would be summarized ("no assistant messages in summarize set,
+// bailing"). The prompt goes whole with the next request. After a
+// second round the first one is summarized with it.
+func TestL3ThresholdNeedsSomethingFromTheModel(t *testing.T) {
+	e := setup(t, daemontest.Options{Configure: func(c *config.Config) {
+		c.History.DefaultContextWindow = 50000
+	}})
+	if err := os.WriteFile(filepath.Join(e.ws, "notes.txt"), []byte("NOTES-CONTENT\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f := e.d.Fake()
+	big := providers.Usage{InputTokens: 20000}
+	f.SetSteps(
+		fake.ToolCallStep{CallID: "rd1", Tool: "Read", Args: json.RawMessage(`{"path":"notes.txt"}`), Usage: big},
+		fake.ToolCallStep{CallID: "rd2", Tool: "Read", Args: json.RawMessage(`{"path":"notes.txt"}`), Usage: big},
+		fake.TextStep{Chunks: []string{"<summary>LATE-SUMMARY</summary>"}},
+		fake.TextStep{Chunks: []string{"done"}},
+	)
+	e.run(t, "the very large starting prompt")
+	reqs := f.Requests()
+	if len(reqs) != 4 {
+		t.Fatalf("requests = %d", len(reqs))
+	}
+	if second := requestText(reqs[1]); !hasLine(second, "the very large starting prompt") || strings.Contains(second, history.ForkSummaryMarker) {
+		t.Fatalf("the second request (after one round) must carry the prompt whole:\n%s", second)
+	}
+	if sum := requestText(reqs[2]); !strings.Contains(sum, history.ForkSummaryMarker) || !hasLine(sum, "the very large starting prompt") {
+		t.Fatalf("the third request must be the summary request:\n%s", sum)
+	}
+	if after := requestText(reqs[3]); hasLine(after, "the very large starting prompt") || !strings.Contains(after, "LATE-SUMMARY") {
+		t.Fatalf("after the compaction:\n%s", after)
+	}
+}
+
 // D347-11, S347-02 (live 2.1.351): a compaction within 3 model calls of
 // the turn's previous one is a rapid refill: the calls after it carry
 // Claude Code 2.1.347's note. A compaction on the first call of a turn

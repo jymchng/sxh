@@ -319,6 +319,12 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 		}
 	}
 	r.warnUnknownModel(ctx)
+	if msg, fatal := sandboxStartNotice(ctx, link, sid); msg != "" {
+		fmt.Fprint(os.Stderr, msg)
+		if fatal {
+			return exitError
+		}
+	}
 	if msg := checkPromptTool(ctx, link, sid, o.promptTool); msg != "" {
 		fmt.Fprintln(os.Stderr, msg)
 		return exitError
@@ -626,6 +632,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 	if r.cc != nil {
 		r.cc.lastInterrupted = false
 		r.cc.userUUID = r.sdk.userUUID()
+		r.cc.userUUIDs = nil
 		r.warnCwdGone(s)
 		r.cc.newTurn(func() any { return r.initMessage(ctx, s) })
 	}
@@ -670,13 +677,24 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 		}
 	}
 	gf := goalFollow{condition: goal}
+	// replayTo: the events up to this sequence are read before the
+	// turn's state is looked at (a turn followed from behind).
+	replayTo := int64(0)
 	if turn.ID == "" && adoptID != "" {
 		turn = state.Turn{ID: adoptID}
 		if t := s.Turn(adoptID); t != nil {
 			turn = *t
 		}
-		// It may have ended before the stream caught up: look once.
-		msgs <- daemonlink.EventsMsg{}
+		if r.sdk.carried() && cursor < snap.Cursor {
+			// A message the daemon's queue carried: its turn began (and
+			// may have ended) before the run followed it. Its lines are
+			// written from its events, so the turn is not judged from
+			// the snapshot before they were all read.
+			replayTo = snap.Cursor
+		} else {
+			// It may have ended before the stream caught up: look once.
+			msgs <- daemonlink.EventsMsg{}
+		}
 	}
 	if turn.ID == "" {
 		turn, err = r.link.Submit(ctx, r.sid, prompt, daemonlink.SubmitOptions{IdempotencyKey: newKey(), UnknownCommand: unknown})
@@ -686,13 +704,12 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 		}
 	}
 	r.sdk.setTurn(turn.ID)
-	if r.sdk != nil && r.cc != nil && !r.cc.initDone && r.cc.init != nil {
+	if !r.sdk.carried() {
 		// Claude Code writes the init as it takes the message (probe3):
-		// the host sees the turn start.
-		r.cc.initDone = true
-		init := r.cc.init()
-		r.cc.init = nil
-		r.emit(init)
+		// the host sees the turn start. A turn the daemon's queue
+		// carried says with its start which prompts start it together
+		// (sdkEvent): its init follows that.
+		r.sdkInit()
 	}
 	// unchecked: the turn's calls auto mode could not check (Claude Code
 	// 2.1.337: the result is marked an error, stderr gets the reason
@@ -702,6 +719,8 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 		if subtype == "success" && r.cc != nil {
 			unchecked = uncheckedError(r.cc.denials)
 		}
+		// The messages the turn took in mid-turn end before its result.
+		r.sdk.endFolds(r.cc != nil && r.cc.lastInterrupted)
 		if structured {
 			res := r.result(context.Background(), s, turn.ID, subtype, start, before)
 			res.PendingApprovals = pending
@@ -780,9 +799,16 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 			if !ok {
 				continue
 			}
+			if !ev.Replay && len(ev.Events) > 0 {
+				replayTo = 0 // live events: the replay is over
+			}
 			for _, e := range ev.Events {
 				s.Apply(e)
 				r.sdk.seen(e.Sequence)
+				if e.Sequence >= replayTo {
+					replayTo = 0
+				}
+				r.sdkEvent(e, turn.ID)
 				gf.event(e)
 				if gf.condition != "" && !wait.active {
 					// A continuation of the goal /goal set becomes the
@@ -816,6 +842,15 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 				}
 				if wait.active {
 					wait.activity()
+					if next := s.ActiveTurn(); next != nil && r.sdk.carries(next.ID) {
+						// A message of the SDK host that waited in the
+						// daemon's queue: the run's next turn
+						// (headless_sdk_fold.go), followed by the turn loop.
+						if wait.ticker != nil {
+							wait.ticker.Stop()
+						}
+						return exitOK
+					}
 					if next := s.ActiveTurn(); next != nil && !done[next.ID] {
 						// The notification turn: the run's next turn,
 						// with its own init and result.
@@ -890,6 +925,9 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 				}
 				continue
 			}
+			if replayTo > 0 {
+				continue // more of the turn's events are on their way
+			}
 			var pending []headlessApproval
 			for _, a := range s.PendingApprovals() {
 				if a.TurnID != turn.ID {
@@ -900,7 +938,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 					_, name, args := call.ToolCall()
 					subject = linear.ToolTitle(name, args)
 				}
-				pending = append(pending, headlessApproval{ApprovalID: a.ID, Tool: a.Tool, Subject: subject})
+				pending = append(pending, headlessApproval{ApprovalID: a.ID, Tool: a.Tool, Subject: subject, Reason: a.Reason})
 			}
 			if len(pending) > 0 && r.promptTool {
 				continue // the permission prompt tool answers them
@@ -924,6 +962,13 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 					}
 					denied[a.ApprovalID] = true
 					note := "sxh requested permissions to use " + a.Tool + ", but you haven't granted it yet."
+					if a.Reason == sandboxOverrideReason || strings.HasPrefix(a.Reason, sandboxOverrideReason+"\n") {
+						// Claude Code 2.1.351: a call that sets
+						// dangerouslyDisableSandbox is refused in its
+						// decision reason's words (the prompt's explainer,
+						// on the lines after it, is for a person).
+						note = sandboxOverrideReason
+					}
 					if _, err := r.link.Decide(ctx, a.ApprovalID, daemonlink.Decision{Note: note}); err != nil {
 						fmt.Fprintln(r.errw, "sxh: deny:", err)
 					}
@@ -974,6 +1019,9 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 					return exitOK
 				}
 				done[turn.ID] = true
+				// The SDK host's messages in the daemon's queue are the
+				// turn loop's to follow, not this turn's to wait for.
+				r.sdk.turnOver(done)
 				if !bgStarted && !sessionBusy(s, done, time.Now()) {
 					return wait.end(r, s) // nothing to wait for: no grace
 				}
@@ -1034,6 +1082,8 @@ func (r headlessRun) interrupted(s *state.Session, turnID string, finish func(st
 	}
 	if r.cc != nil {
 		r.cc.lastInterrupted = true
+		// The interrupt's answer comes before the interruption's line.
+		r.sdk.answerWaiting()
 		r.emit(map[string]any{"type": "user", "message": map[string]any{"role": "user",
 			"content": []any{map[string]any{"type": "text", "text": "[Request interrupted by user]"}}},
 			"parent_tool_use_id": nil, "session_id": r.sid, "uuid": ccUUID(r.sid, turnID, "interrupted"), "timestamp": ccTime(time.Now())})
@@ -1133,6 +1183,7 @@ func (r headlessRun) runStream(ctx context.Context, in io.Reader, first string, 
 func (r headlessRun) runSDK(ctx context.Context, in io.Reader, first string, replay bool, sigs <-chan os.Signal) int {
 	code := exitOK
 	c := r.sdk
+	c.replay = replay
 	go c.read(ctx, in, func(in io.Reader) lineScanner {
 		sc := bufio.NewScanner(in)
 		sc.Buffer(make([]byte, 0, 1<<20), 64<<20)
@@ -1152,6 +1203,9 @@ func (r headlessRun) runSDK(ctx context.Context, in io.Reader, first string, rep
 	wctx, stopWatch := context.WithCancel(ctx)
 	defer stopWatch()
 	go c.watchScheduled(wctx)
+	// What still waits in the daemon's queue when the run ends does not
+	// run without it.
+	defer c.dropQueued(context.WithoutCancel(ctx))
 	for {
 		var wait <-chan time.Time
 		if idle > 0 && ran {
@@ -1189,21 +1243,18 @@ func (r headlessRun) runSDK(ctx context.Context, in io.Reader, first string, rep
 			continue
 		}
 		msg := u.msg
-		text := userText(msg["message"])
-		if replay {
-			msg["session_id"] = r.sid
-			if _, ok := msg["parent_tool_use_id"]; !ok {
-				msg["parent_tool_use_id"] = nil
-			}
-			if _, ok := msg["uuid"]; !ok {
-				msg["uuid"] = ccUUID(r.sid, "replay", u.line)
-			}
-			msg["isReplay"] = true
-			r.emitReplay(msg)
+		text := u.text
+		if replay && msg != nil {
+			r.emitReplay(c.replayOf(u))
 		}
 		if text == "" {
 			c.done("completed")
 			continue
+		}
+		if u.turnID != "" {
+			// The daemon's queue carried it: the run follows its turn
+			// (headless_sdk_fold.go).
+			text = ""
 		}
 		c.lifecycle(u.uuid, "started")
 		if r.cc != nil {

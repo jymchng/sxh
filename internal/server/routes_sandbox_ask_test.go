@@ -169,8 +169,8 @@ func TestSandboxProxyAsksAboutHost(t *testing.T) {
 }
 
 // The monitor of refused file writes: a write the sandbox's mounts
-// refuse is a violation "deny <syscall> <path>" in the command's result
-// and in sandbox.status.
+// refuse is a violation "deny <syscall> <path>" in sandbox.status (not
+// in the command's result on Linux, as in Claude Code 2.1.351).
 func TestSandboxReportsRefusedWrites(t *testing.T) {
 	needSandbox(t)
 	if !sandbox.ObserveSupported() {
@@ -184,10 +184,10 @@ func TestSandboxReportsRefusedWrites(t *testing.T) {
 	if !strings.Contains(out, "refused") {
 		t.Fatalf("the write outside was not refused: %q", out)
 	}
-	want := " " + filepath.Join(outside, "f") + "\n"
-	i := strings.Index(out, "<sandbox_violations>\ndeny open")
-	if i < 0 || !strings.Contains(out[i:], want) || strings.Contains(out, "inside.txt\n</sandbox") {
-		t.Fatalf("no violation of the refused write in the result: %q", out)
+	// Claude Code 2.1.351's Linux sandbox tells the model nothing of a
+	// refused file operation (live): the command's own error is all.
+	if strings.Contains(out, "sandbox_violations") {
+		t.Fatalf("the refused write is in the model's text: %q", out)
 	}
 	st, err := e.c.SandboxStatus(context.Background(), e.sid)
 	if err != nil {
@@ -212,5 +212,8 @@ func TestSandboxReportsRefusedWrites(t *testing.T) {
 	})
 	if out = e2.run("(echo x > " + outside + "/f) 2>/dev/null || echo refused"); !strings.Contains(out, "refused") || strings.Contains(out, "sandbox_violations") {
 		t.Fatalf("an ignored violation was reported: %q", out)
+	}
+	if st, err = e2.c.SandboxStatus(context.Background(), e2.sid); err != nil || len(st.Violations) != 0 {
+		t.Fatalf("an ignored violation is in sandbox.status: %v %+v", err, st.Violations)
 	}
 }

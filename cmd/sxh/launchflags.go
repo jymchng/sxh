@@ -163,6 +163,11 @@ type launchFlags struct {
 	// channels is --channels plus --dangerously-load-development-channels
 	// (session config mcp_channels).
 	channels []string
+	// devChannels are the entries of
+	// --dangerously-load-development-channels: an interactive launch
+	// confirms them (Claude Code's "WARNING: Loading development
+	// channels"), and the start-up notice names the flag.
+	devChannels []string
 
 	debug *debugLog
 }
@@ -285,7 +290,8 @@ func (f *launchFlags) read(p *cmdline.Parsed) error {
 	f.rewindFiles, f.replyOnResume = strings.TrimSpace(p.String("rewind-files")), p.Has("reply-on-resume")
 	f.promptSnapshot = p.String("system-prompt-snapshot")
 	f.brief, f.advisor = p.Has("brief"), strings.TrimSpace(p.String("advisor"))
-	f.channels = append(splitToolList(p.Strings("channels")), splitToolList(p.Strings("dangerously-load-development-channels"))...)
+	f.devChannels = splitToolList(p.Strings("dangerously-load-development-channels"))
+	f.channels = append(splitToolList(p.Strings("channels")), f.devChannels...)
 	f.fromPR = optValue{set: p.Has("from-pr"), val: p.String("from-pr")}
 	if v := strings.TrimSpace(p.String("project-config-root")); v != "" {
 		if f.configRoot, err = filepath.Abs(v); err != nil {

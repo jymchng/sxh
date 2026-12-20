@@ -1,0 +1,9 @@
+{"ev": "POST", "method": "server/discover", "id": "server-discover-probe-1", "proto": "2026-07-28", "params": null, "ms": 10486}
+{"ev": "POST", "method": "initialize", "id": 0, "proto": null, "params": {"protocolVersion": "2025-11-25", "capabilities": {"roots": {"listChanged": true}, "elicitation": {"form": {}, "url": {}}}, "clientInfo": {"name": "claude-code", "title": "Claude Code", "version": "2.1.351", "description": "Anthropic's agentic coding tool", "websiteUrl": "https://claude.com/claude-code"}}, "ms": 11798}
+{"ev": "POST", "method": "notifications/initialized", "id": null, "proto": "2025-11-25", "params": null, "ms": 11901}
+{"ev": "GET", "accept": "text/event-stream", "last_event_id": null, "ms": 12410}
+{"ev": "POST", "method": "tools/list", "id": 1, "proto": "2025-11-25", "params": null, "ms": 12483}
+{"ev": "pushed_on_get", "msg": "notifications/tools/list_changed", "streams": 1, "ms": 12483}
+{"ev": "answered_list", "n": 1, "tools": ["alpha"], "ms": 13413}
+{"ev": "POST", "method": "tools/list", "id": 2, "proto": "2025-11-25", "params": null, "ms": 13683}
+{"ev": "answered_list", "n": 2, "tools": ["alpha", "beta"], "ms": 13683}

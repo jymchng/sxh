@@ -47,6 +47,10 @@ type CancelOptions struct {
 	RestorePrompt bool
 	// By is the client that cancels (session.rewound's "by").
 	By string
+	// PutBack names a queued turn the cancelled turn took mid-turn: its
+	// prompt goes back to the queue when the model has not answered it
+	// (cancel_putback.go).
+	PutBack string
 }
 
 // restorable are the item types a turn may hold and still count as
@@ -142,6 +146,14 @@ func (d *cancelRestore) event(sessionID, turnID string) Event {
 
 // TurnInterruptWith is TurnInterrupt for a client's cancel with options.
 func (s *Services) TurnInterruptWith(ctx context.Context, sessionID, turnID string, opts CancelOptions) (*turn.Turn, error) {
+	if opts.PutBack != "" {
+		s.notePutBack(turnID, opts.PutBack)
+		tr, err := s.TurnInterrupt(ctx, sessionID, turnID)
+		if err != nil || tr == nil || tr.Status.Terminal() {
+			s.forgetPutBack(turnID) // ended (or never will by this cancel)
+		}
+		return tr, err
+	}
 	if !opts.RestorePrompt {
 		return s.TurnInterrupt(ctx, sessionID, turnID)
 	}

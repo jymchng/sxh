@@ -620,11 +620,28 @@ func readOnlySegment(argv []string) bool {
 // security"). The paths it names are checked by the caller.
 func ReadOnlyShellCommand(cmd string) bool {
 	p := parseShell(cmd)
-	if p.Opaque || len(p.Redirects) > 0 || len(p.Segments) == 0 {
+	// A plain variable whose value is known ($HOME) does not stop the
+	// check where only echo prints it: Claude Code 2.1.351 runs
+	// `echo $HOME` as a read-only command (live, -p: permission_decision
+	// accept/subcommandResults). A command that reads files keeps asking:
+	// its paths are checked as written.
+	known := p.VarOnly && variableReason(cmd) == ""
+	if (p.Opaque && !known) || len(p.Redirects) > 0 || len(p.Segments) == 0 {
 		return false
 	}
 	cds, git := 0, false
 	for _, seg := range p.Segments {
+		if known && strings.Contains(strings.Join(seg, " "), "$") {
+			if stripWrappers(seg)[0] != "echo" {
+				return false
+			}
+			// The known variable stands for its value, plain text.
+			plain := make([]string, len(seg))
+			for i, w := range seg {
+				plain[i] = strings.ReplaceAll(w, "$", "")
+			}
+			seg = plain
+		}
 		if !readOnlySegment(seg) {
 			return false
 		}

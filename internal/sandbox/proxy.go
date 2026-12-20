@@ -424,6 +424,17 @@ func (p *Proxy) note(host string, port int, reason, why string) {
 	}
 }
 
+// BlockedBody is what a refused request reads, and BadGatewayBody what
+// one reads whose destination could not be reached: the bodies of Claude
+// Code 2.1.351's sandbox proxy (live: curl prints "Connection blocked by
+// network allowlist" for a host on the deny list and for one off the
+// allow list alike, and "Bad Gateway"). The reason goes to the
+// violation line and to sandbox.status.
+const (
+	BlockedBody    = "Connection blocked by network allowlist"
+	BadGatewayBody = "Bad Gateway"
+)
+
 // reasonDenied starts the reason of a host a denied entry matches.
 const reasonDenied = "request blocked by policy: "
 
@@ -472,7 +483,8 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	ok, literal, reason := p.decide(r.Context(), host, port)
 	if !ok {
-		http.Error(w, reason, http.StatusForbidden)
+		_ = reason // noted by decide
+		http.Error(w, BlockedBody, http.StatusForbidden)
 		return
 	}
 	out := r.Clone(context.WithValue(r.Context(), literalKey{}, literal))
@@ -486,7 +498,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	resp, err := client.Do(out)
 	if err != nil {
-		http.Error(w, "sxh sandbox proxy: "+err.Error(), http.StatusBadGateway)
+		http.Error(w, BadGatewayBody, http.StatusBadGateway)
 		return
 	}
 	defer resp.Body.Close()
@@ -507,13 +519,14 @@ func (p *Proxy) connect(w http.ResponseWriter, r *http.Request) {
 	}
 	ok, literal, reason := p.decide(r.Context(), host, port)
 	if !ok {
-		http.Error(w, reason, http.StatusForbidden)
+		_ = reason // noted by decide
+		http.Error(w, BlockedBody, http.StatusForbidden)
 		return
 	}
 	ctx := context.WithValue(r.Context(), literalKey{}, literal)
 	up, err := p.dialOut(ctx, "https", host, port)
 	if err != nil {
-		http.Error(w, "sxh sandbox proxy: "+err.Error(), http.StatusBadGateway)
+		http.Error(w, BadGatewayBody, http.StatusBadGateway)
 		return
 	}
 	hj, okh := w.(http.Hijacker)

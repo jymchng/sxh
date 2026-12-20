@@ -1,0 +1,1 @@
+{"hooks":{"InstructionsLoaded":[{"hooks":[{"type":"command","command":"sed 's/^/settings-hook: /' >> /home/sxh-user1/sgnB/c1cc/hook.log; echo >> /home/sxh-user1/sgnB/c1cc/hook.log"}]}]}}

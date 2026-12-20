@@ -1,0 +1,4 @@
+{"rules":[
+ {"name":"t1","match":{"prompt":"probe tool","step":0,"tools":true},"reply":{"content":[{"type":"tool_use","id":"toolu_p1","name":"Bash","input":{"command":"touch made-by-probe.txt","description":"Create a file"}}]}},
+ {"name":"t2","match":{"prompt":"probe tool","step":1,"tools":true},"reply":{"content":[{"type":"text","text":"Done."}]}}
+]}

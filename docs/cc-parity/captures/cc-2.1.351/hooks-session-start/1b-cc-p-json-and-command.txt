@@ -1,0 +1,3 @@
+--- seq 1 claude-opus-5-5
+ msg[1] role=system block.type=text: "iew: Complete a security review of the pending changes on the current branch\n\nUserPromptSubmit hook additional context: SGN-MCP json context\n\nUserPromptSubmit hook success: SGN-CMD plain text for the prompt\n\nToday's date is 2026-12-20."
+ msg[1] role=system block.type=text: "s on the current branch\n\nUserPromptSubmit hook additional context: SGN-MCP json context\n\nUserPromptSubmit hook success: SGN-CMD plain text for the prompt\n\nToday's date is 2026-12-20."

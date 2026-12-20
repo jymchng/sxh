@@ -1,0 +1,31 @@
+2026-12-20T15:38:26.316Z [DEBUG] --mcp-config provenance: undeclared
+2026-12-20T15:38:27.001Z [DEBUG] [STARTUP] Loading MCP configs...
+2026-12-20T15:38:28.004Z [DEBUG] [STARTUP] MCP configs resolved in 0ms (awaited at +1003ms)
+2026-12-20T15:38:28.005Z [DEBUG] Artifacts MCP server not added: managed_or_strict_mcp_config (strict_mcp_config)
+2026-12-20T15:38:28.298Z [DEBUG] [MCP] --mcp-config servers running fully async (nonblocking)
+2026-12-20T15:38:28.298Z [DEBUG] [MCP] claude.ai connectors running fully async (nonblocking)
+2026-12-20T15:38:28.409Z [DEBUG] mcp runtime arm: v2 (source: default)
+2026-12-20T15:38:29.403Z [DEBUG] [claudeai-mcp] Disabled: API-key auth precedence active
+2026-12-20T15:38:30.096Z [DEBUG] MCP server "probe": Initializing HTTP transport to http://127.0.0.1:40615/mcp
+2026-12-20T15:38:30.096Z [DEBUG] MCP server "probe": Node version: v26.12.1, Platform: linux
+2026-12-20T15:38:30.097Z [DEBUG] MCP server "probe": Environment: {"NODE_OPTIONS":"not set","UV_THREADPOOL_SIZE":"default","HTTP_PROXY":"http://127.0.0.1:9","HTTPS_PROXY":"http://127.0.0.1:9","NO_PROXY":"127.0.0.1,localhost"}
+2026-12-20T15:38:30.097Z [DEBUG] MCP server "probe": HTTP transport options: {"url":"http://127.0.0.1:40615/mcp","headers":{"User-Agent":"claude-code/2.1.351 (sdk-cli)","Accept-Encoding":"identity"},"hasAuthProvider":true,"timeoutMs":60000}
+2026-12-20T15:38:30.104Z [DEBUG] MCP server "probe": HTTP transport created successfully
+2026-12-20T15:38:30.107Z [DEBUG] MCP server "probe": Starting connection with timeout of 30000ms
+2026-12-20T15:38:30.108Z [DEBUG] MCP server "probe": Testing basic HTTP connectivity to http://127.0.0.1:40615/mcp
+2026-12-20T15:38:30.117Z [DEBUG] MCP server "probe": Parsed URL: host=127.0.0.1, port=40615, protocol=http:
+2026-12-20T15:38:30.117Z [DEBUG] MCP server "probe": Using loopback address: 127.0.0.1
+2026-12-20T15:38:30.297Z [DEBUG] MCP server "probe": No token data found
+2026-12-20T15:38:30.404Z [DEBUG] MCP server "probe": No token data found
+2026-12-20T15:38:30.490Z [DEBUG] MCP server "probe": No token data found
+2026-12-20T15:38:30.493Z [DEBUG] MCP server "probe": Successfully connected (transport: http) in 397ms
+2026-12-20T15:38:30.493Z [DEBUG] MCP server "probe": Connection established with capabilities: {"hasTools":true,"hasPrompts":false,"hasResources":false,"hasResourceSubscribe":false,"serverVersion":{"name":"probe","version":"1"},"protocolEra":"legacy","negotiatedProtocolVersion":"2025-11-25"}
+2026-12-20T15:38:30.493Z [DEBUG] [MCP] Server "probe" connected with subscribe=false
+2026-12-20T15:38:30.493Z [DEBUG] [3P telemetry] Event dropped (no event logger initialized): mcp_server_connection
+2026-12-20T15:38:30.494Z [DEBUG] MCP server "probe": No token data found
+2026-12-20T15:38:30.497Z [DEBUG] MCP server "probe": No token data found
+2026-12-20T15:38:31.097Z [DEBUG] [fs.watch probe] verdict: delivers
+2026-12-20T15:38:31.598Z [DEBUG] MCP server "probe": Refreshing tools for a tools/list_changed notification received before this handler was registered
+2026-12-20T15:38:31.611Z [DEBUG] MCP server "probe": No token data found
+2026-12-20T15:38:36.606Z [DEBUG] MCP server "probe": HTTP connection closed after 6s (cleanly)
+2026-12-20T15:38:36.606Z [DEBUG] MCP server "probe": Cleared connection cache for reconnection

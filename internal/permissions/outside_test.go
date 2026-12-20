@@ -366,14 +366,39 @@ func TestShellInsideWriteReason(t *testing.T) {
 	q := Query{Tool: "Bash", Effects: []string{EffectClassShell}, Mode: ModeDefault,
 		WorkspaceRoot: "/work/proj", WorkingDirs: []string{"/work/proj"}, Home: "/home/u", Cwd: "/work/proj"}
 	for cmd, want := range map[string]string{
-		"touch a.txt && echo created": "touch in '/work/proj/a.txt' needs approval. The path is inside the working directories for this session ('/work/proj'), and sxh asks before a shell command creates, changes or removes files there.",
-		"rm -rf build":                "rm in '/work/proj/build' needs approval. The path is inside the working directories for this session ('/work/proj'), and sxh asks before a shell command creates, changes or removes files there.",
-		"cat a.txt":                   "",
-		"touch /elsewhere/x":          "",
-		"make deploy":                 "",
+		"touch a.txt && echo created":      "touch in '/work/proj/a.txt' needs approval. The path is inside the working directories for this session ('/work/proj'), and sxh asks before a shell command creates, changes or removes files there.",
+		"rm -rf build":                     "rm in '/work/proj/build' needs approval. The path is inside the working directories for this session ('/work/proj'), and sxh asks before a shell command creates, changes or removes files there.",
+		"echo hi > out.txt && cat out.txt": "Output redirection to '/work/proj/out.txt' needs approval. The path is inside the working directories for this session ('/work/proj'), and sxh asks before a shell command creates, changes or removes files there.",
+		"echo hi > /dev/null":              "",
+		"cat a.txt":                        "",
+		"touch /elsewhere/x":               "",
+		"make deploy":                      "",
 	} {
 		q.Resource = cmd
 		if got := shellInsideWriteReason(q); got != want {
+			t.Errorf("%q:\n got %q\nwant %q", cmd, got, want)
+		}
+	}
+}
+
+// A refusal without a prompt names the path a command would write
+// outside the working directories (Claude Code 2.1.351 -p, live:
+// docs/cc-parity/captures/cc-2.1.351/sandbox/print, sbx10 pure).
+func TestAskMessageNamesOutsideWrite(t *testing.T) {
+	q := Query{Tool: "Bash", Effects: []string{EffectClassShell}, Mode: ModeDefault, PrintMode: true,
+		WorkspaceRoot: "/work/proj", WorkingDirs: []string{"/work/proj"}, Home: "/home/u", Cwd: "/work/proj"}
+	generic := "sxh requested permissions to use Bash, but you haven't granted it yet."
+	for cmd, want := range map[string]string{
+		"touch /elsewhere/x":             "touch in '/elsewhere/x' needs approval. The path is outside the working directories for this session ('/work/proj'). Allowing runs the command as written.",
+		"echo hi > /elsewhere/x":         "Output redirection to '/elsewhere/x' needs approval. The path is outside the working directories for this session ('/work/proj'). Allowing runs the command as written.",
+		"touch a.txt":                    "touch in '/work/proj/a.txt' needs approval. The path is inside the working directories for this session ('/work/proj'), and sxh asks before a shell command creates, changes or removes files there.",
+		"make deploy":                    generic,
+		"make -C /elsewhere/proj":        generic,
+		"touch /elsewhere/x; echo rc=$?": VariableReason,
+		"echo rc=$?":                     VariableReason,
+	} {
+		q.Resource = cmd
+		if got := askMessage(q, Verdict{Effect: Ask, Reason: "default policy"}); got != want {
 			t.Errorf("%q:\n got %q\nwant %q", cmd, got, want)
 		}
 	}

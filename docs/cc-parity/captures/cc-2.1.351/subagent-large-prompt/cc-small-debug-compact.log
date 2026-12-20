@@ -1,0 +1,5 @@
+2026-12-20T15:59:17.602Z [DEBUG] hooks module cc-plugin-agents-md@builtin loaded (native, environment 1, tier builtin); events: session.start,prompt.context,command.run,session.compact,prompt.submit,turn.start,turn.complete,agent.spawn,tool.call,prompt.mention
+2026-12-20T15:59:18.592Z [DEBUG] autocompact: tokens=[REDACTED] level=ok effectiveWindow=380000
+2026-12-20T15:59:18.986Z [DEBUG] autocompact: tokens=[REDACTED] level=ok effectiveWindow=380000
+2026-12-20T15:59:18.999Z [DEBUG] autocompact: tokens=[REDACTED] level=ok effectiveWindow=380000
+2026-12-20T15:59:19.411Z [DEBUG] autocompact: tokens=[REDACTED] level=ok effectiveWindow=380000

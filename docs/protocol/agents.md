@@ -599,7 +599,12 @@ once: the directive stands where it stood, the answer follows, then a
 reminder to pick up from that answer (Claude Code 2.1.346). It runs in
 the background and reports to the session like any background subagent
 (`subagent.started` with an empty `call_id`, the completion notification).
-`name` is the directive on one line, cut at 60 characters. An empty
+`name` is the fork's name, as `/subtask` names one (the directive's first
+three words joined with dashes, lowercased, letters, digits and dashes
+only, at most 24 characters; a name a subagent of the session already has
+gets `-2`, `-3`, …; Claude Code 2.1.353, live: "what is the codeword" →
+`what-is-the`); the fork's description is the directive on one line, cut
+at 50 characters. An empty
 `directive` or another role is -32602; a fork the module refuses (depth or
 parallel limits, no fork support) is -32002 `conflict` with the reason as
 `data`. `origin` is informational (`"btw"`).
@@ -1281,7 +1286,7 @@ log.
 | `subagent.progress` (ephemeral) | `{child_session_id, activity, tool?, phase?, tokens?, output_tokens?, command?, call_id?, background?, last_tool_info?, tool_use?}` |
 | `subagent.retry` (ephemeral) | `{child_session_id, call_id, subagent_type, attempt, max_retries, retry_delay_ms, error_status, error_category}`: the child's model request failed and is tried again (feature `subagent_retry`; Claude Code's `subagent_retry` progress). `attempt` counts the retries from 1, `error_status` is the HTTP status or `null`, `error_category` the provider error kind (`rate_limit`, `overloaded`, `server_error`, `timeout`, `network`, …) |
 | `subagent.summary` (ephemeral) | `{child_session_id, summary}`: a background child's progress label (§4.1) |
-| `subagent.blocked` (ephemeral) | on every ancestor of the child: the child's `permission.blocked` payload for a call the auto mode classifier blocked (`source: "classifier"`; `classifier.unavailable: true` when it gave no usable answer) plus `child_session_id`. The durable record is the child's `permission.blocked`. A client watching the parent shows Claude Code's notification (`bash blocked by auto mode · /permissions · Auto mode: <reason>`, `Agent's bash not run · auto mode's check had no usable answer`). |
+| `subagent.blocked` (ephemeral) | on every ancestor of the child: the child's `permission.blocked` payload for a call the auto mode classifier blocked (`source: "classifier"`; `classifier.unavailable: true` when it gave no usable answer) plus `child_session_id`, `sequence` (the block's sequence in the child's log) and, for a shell command, `after_turn_card` (`"always"` or `"session"`: what the ancestor's after-turn card offers once the subagent has finished, [permissions.md](permissions.md#the-after-turn-card-scope)). The durable record is the child's `permission.blocked`. A client watching the parent shows Claude Code's notification (`bash blocked by auto mode · /permissions · Auto mode: <reason>`, `Agent's bash not run · auto mode's check had no usable answer`). |
 | `subagent.completed` | `{child_session_id, call_id, child_turn_id, status, result_preview, error?, usage?, background, duration_ms, run}` |
 | `agent.budget_halt` | on the root session: `{spent_usd, max_budget_usd, stopped, message}` (§6, feature `agent_max_budget`) |
 | `subagent.backgrounded` | `{child_session_id, call_id, turn_id, description, by_client}` (§3.2a) |

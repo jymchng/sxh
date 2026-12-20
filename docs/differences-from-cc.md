@@ -1269,7 +1269,7 @@ idle notices. Parity harness entry `b-w20-worktree-sendmessage`.
 Observed in two runs of the owner's signed-in Claude Code 2.1.351
 (docs/cc-parity/captures/cc-2.1.351/races).
 
-- **capabilities lists 5 of 30.** Claude Code 2.1.351 lists the same 30
+- **capabilities lists 14 of 30 (5 on 2026-12-18).** Claude Code 2.1.351 lists the same 30
   capabilities signed in and offline; each names a behaviour of its SDK
   control protocol (`control_request` on stream-json input). Since
   2026-12-18 `sxh -p` answers that protocol
@@ -1277,7 +1277,9 @@ Observed in two runs of the owner's signed-in Claude Code 2.1.351
   capabilities it honours: `interrupt_receipt_v1`,
   `interrupt_cancel_queued_v1`, `msg_lifecycle_v1`,
   `reload_plugins_refuse_if_busy_v1` and `get_usage_detached_v1` (the last
-  two also in the `initialize` answer). The rest name claude.ai host
+  two also in the `initialize` answer); since then also the others
+  listed in [protocol/sdk-control.md](protocol/sdk-control.md#capabilities)
+  (14 of the 30 since 2026-12-20, with `interrupt_requeue_taken_v1`). The rest name claude.ai host
   features sxh does not have or behaviours not built; the table in
   docs/cc-parity/knowledge/15-headless-and-sdk.md gives each (harness
   entry `b-sdk-capabilities`).
@@ -1300,3 +1302,32 @@ Observed in two runs of the owner's signed-in Claude Code 2.1.351
 - **messaging_socket_path** names the daemon's socket (Claude Code: its
   own process's, `/tmp/cc-socks-<uid>/<pid>.sock`); class c in the
   harness (`c-messaging-socket`).
+
+## Auto mode's after-turn card (captured signed in, 2026-12-18 and 2026-12-20)
+
+The card, its answers and the texts the model reads are Claude Code
+2.1.351's, captured in the owner's signed-in Claude Code
+(docs/cc-parity/captures/cc-2.1.351/signedin). What is not a copy:
+
+- **sxh names itself** in the notice row (`∷ Told sxh it may retry …`)
+  and in the denial (`… the sxh auto mode classifier`, `when your turn
+  ends, sxh shows them the last call you made`), as everywhere.
+- **The folder cases are inferred.** Claude Code's string table has texts
+  for an answer given while the shell is not in the folder of the block
+  (`The shell is back where the call was blocked.`, `, where it was
+  blocked. The shell is now in `, `The call that auto mode blocked was not
+  run: …`). No run reached them. sxh joins them as their words suggest:
+  a one-run answer moves the shell back, a lasting one names both
+  folders, a folder that is gone or outside the session's roots ends the
+  answer with Claude Code's sentence, shown as a notification.
+- **The network card stays inferred** (D349-43): the sandbox does not
+  start on the probe machine (no `socat`), signed in or not.
+- **A subagent's blocked command reaches the card through an event that
+  is not kept** (`subagent.blocked`): a terminal that attaches after the
+  block shows no card for it; the block stays in the subagent's
+  `/permissions` list. Claude Code's card lives in its one process.
+- **Not observable, so unchanged:** the sign-in prompt at an MCP tool call
+  (D349-03: signed in as offline, the call fails without a prompt), the
+  `[Tool call refused by user]` marker, and the wording of `-p`'s warning
+  about a managed hook (D348-04: a managed hook needs root or an
+  organization's settings).

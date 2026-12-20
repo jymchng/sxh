@@ -442,9 +442,19 @@ func (s *Service) autoCheck(ctx context.Context, req tools.CheckRequest, q Query
 	if why == "" {
 		why = "No reason provided"
 	}
-	return blocked(why, AutoDenialMessage(TitleFor(q), why), map[string]any{
+	extra := map[string]any{
 		"classifier": map[string]any{"category": res.Category, "stage": res.Stage, "model": res.Model},
-	})
+	}
+	// Claude Code names the tool in the closing sentence ("… a
+	// permission rule for Bash to their settings.").
+	toModel := AutoDenialMessage(req.Tool, why)
+	if scope := s.cardScope(ctx, req, q); scope != "" {
+		// The after-turn card will ask the user about this command:
+		// the model is told to end its turn on it (Claude Code 2.1.351).
+		extra["after_turn_card"] = scope
+		toModel = tools.AutoDenialCardMessage(why)
+	}
+	return blocked(why, toModel, extra)
 }
 
 // AutoUncheckedNoCheck and AutoUncheckedNoVerdict are the values of

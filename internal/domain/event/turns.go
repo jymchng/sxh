@@ -19,6 +19,18 @@ const (
 	// the running turn. Payload: {session_id, turn_id, queued_turn_id,
 	// item_id, input, iteration, delivered: "mid_turn"}.
 	TurnQueuedDelivered = "turn.queued_delivered"
+	// TurnQueuedPutBack reports a prompt a running turn had taken
+	// mid-turn that went back to the queue when the turn was cancelled
+	// before the model answered it (turn.cancel put_back): its
+	// user_message item left the conversation and a new QUEUED turn
+	// carries its input, ahead of the other queued prompts. Payload:
+	// {session_id, turn_id (the cancelled turn), from_turn_id (the queued
+	// turn that was delivered), queued_turn_id (the new one), item_id,
+	// input}.
+	TurnQueuedPutBack = "turn.queued_put_back"
+	// ModelRequesting (ephemeral) announces a model request of a turn,
+	// right before it is sent. Payload: {session_id, turn_id, iteration}.
+	ModelRequesting = "model.requesting"
 
 	// SessionCompacted reports a stored compaction. Payload: {session_id,
 	// turn_id, item_id, from_seq, through_seq, tokens_before,
@@ -82,5 +94,5 @@ const (
 )
 
 func init() {
-	RegisterEphemeral(ToolStarted, ToolPreview, UsageEstimated, MessageStarted, ProviderRetrying, SessionCompacting, SideQueryDelta, SideQueryRetrying, TurnSendNow)
+	RegisterEphemeral(ToolStarted, ToolPreview, UsageEstimated, MessageStarted, ProviderRetrying, SessionCompacting, SideQueryDelta, SideQueryRetrying, TurnSendNow, ModelRequesting)
 }

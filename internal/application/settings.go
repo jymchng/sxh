@@ -287,8 +287,10 @@ func (m *settingsModule) policy(ctx context.Context, sessionID, workspace string
 	}
 	permissionSettings(snap, &v)
 	// The local settings file of an untrusted workspace is not loaded:
-	// a rule saved there would not apply.
-	v.NoLocalRules = !m.trusted(ctx, workspace) || !sourceOn(snap.Sources, "local")
+	// a rule saved there would not apply. A print-mode session loads it
+	// whole (Claude Code 2.1.351 offers addRules to localSettings there).
+	trusted := m.trusted(ctx, workspace) || printTrusted(m.selection(ctx, sessionID))
+	v.NoLocalRules = !trusted || !sourceOn(snap.Sources, "local")
 	return v
 }
 
@@ -622,7 +624,7 @@ type SettingsUpdateRequest struct {
 //
 // Refusals: the managed scope is read-only (denied); the project and
 // local scopes of an untrusted workspace (untrusted_workspace: the files
-// would not load); permissions.defaultMode = bypassPermissions without
+// would not load; a print-mode session may write its local file); permissions.defaultMode = bypassPermissions without
 // the right to select that mode (denied). Unknown keys and invalid
 // values are ErrInvalidConfig; a file with syntax errors is ErrConflict.
 func (s *Services) SettingsUpdate(ctx context.Context, req SettingsUpdateRequest) (*settings.UpdateResult, *settings.Snapshot, error) {
@@ -642,7 +644,10 @@ func (s *Services) SettingsUpdate(ctx context.Context, req SettingsUpdateRequest
 		return nil, nil, NewCodedError(codeDenied, "denied", "the managed settings are read-only: they are set by the machine's administrator in "+m.store.Paths().Managed)
 	}
 	ws := sess.WorkspacePath
-	if (scope == settings.ScopeProject || scope == settings.ScopeLocal) && !m.trusted(ctx, ws) {
+	// A print-mode session loads its folder's local file whole: a rule
+	// it saves there applies (Claude Code 2.1.351's localSettings).
+	localOK := scope == settings.ScopeLocal && printTrusted(m.selection(ctx, sess.ID))
+	if (scope == settings.ScopeProject || scope == settings.ScopeLocal) && !m.trusted(ctx, ws) && !localOK {
 		return nil, nil, NewCodedError(codeUntrustedWorkspace, "untrusted_workspace", map[string]any{"path": ws})
 	}
 	op := settings.Op(req.Op)

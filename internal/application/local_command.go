@@ -113,6 +113,13 @@ type RetryGrant struct {
 	// /permissions record before the turn already show the grant, so
 	// the item draws nothing.
 	Drawn bool `json:"drawn,omitempty"`
+	// Notice (an after-turn card answer that is not a one-run retry):
+	// the row is "∷ <Notice>" ("Allowed for this session.", "Saved a
+	// rule for this project."), not the retry notice.
+	Notice string `json:"notice,omitempty"`
+	// Scope is the card answer ("once", "session", "always"); empty for
+	// /permissions.
+	Scope string `json:"scope,omitempty"`
 }
 
 // LocalCommandResult is the outcome of SessionRecordLocalCommand.

@@ -47,6 +47,9 @@ func TestReadOnlyShellCommand(t *testing.T) {
 		"tree -L 2", "git ls-remote origin", "git worktree list", "gh pr view 1", "gh api repos/o/r",
 		"docker ps -a", "node --version", "ip addr", "pwd", "echo parity-model", "cal", "seq 1 3",
 		"sha256sum a", "file -b a", "printf '%s' x", "test -f a", "find . -name x -print",
+		// Claude Code 2.1.351 (live, -p, sandbox run sbx10/var): echo of
+		// a variable whose value is known is read-only.
+		"echo $HOME", "echo \"$HOME\"", "echo $HOME | cat",
 	}
 	for _, c := range readOnly {
 		if !ReadOnlyShellCommand(c) {
@@ -61,7 +64,7 @@ func TestReadOnlyShellCommand(t *testing.T) {
 		"git branch -D old", "git -c core.pager=evil log", "git diff --output=x",
 		"git stash", "git stash pop", "git config user.name x", "git tag v1",
 		"git remote add o u", "git worktree add x", "git reset --hard",
-		"ls $(rm a)", "ls `rm a`", "echo $HOME", "FOO=1 ls", "ls & rm a", "(ls)",
+		"ls $(rm a)", "ls `rm a`", "echo $FOO", "echo rc=$?", "cat $HOME/a", "echo ${HOME}", "echo $HOME > a", "echo $(echo $HOME)", "FOO=1 ls", "ls & rm a", "(ls)",
 		"cat <<EOF\nx\nEOF", "ls 'unterminated", "sed -i s/a/b/ f", "awk '{print}' f",
 		"./ls", "/bin/ls", "env rm a", "date -s tomorrow", "rg --pre cat x",
 		"python -c 'print(1)'", "make test", "go build ./...", "ls\nrm a", "ls || rm a",
@@ -571,6 +574,21 @@ func TestGrantOptions(t *testing.T) {
 			o.Label != "Yes, and always allow access to "+dir+" from this project" {
 			t.Errorf("%q: options %+v", cmd, opts)
 		}
+	}
+	// A print-mode session (Claude Code 2.1.351's permission_suggestions,
+	// captures cc-2.1.351/sdkctl probe2): the command itself as a local
+	// rule, then the directory with the switch to accept edits; no local
+	// rule where the local settings do not load.
+	qp := qo
+	qp.Resource, qp.PrintMode = "touch made.txt", true
+	opts = GrantOptions(qp)
+	if len(opts) != 3 || opts[1].Scope != ScopeLocal || len(opts[1].SettingsRules) != 1 || opts[1].SettingsRules[0] != "Bash(touch made.txt)" ||
+		opts[2].Scope != ScopeSession || opts[2].AddDir != "/work/proj" || opts[2].ThenMode != string(ModeAcceptEdits) {
+		t.Errorf("print mode write options: %+v", opts)
+	}
+	qp.NoLocalRules = true
+	if opts = GrantOptions(qp); len(opts) != 2 || opts[1].AddDir != "/work/proj" || opts[1].ThenMode != string(ModeAcceptEdits) {
+		t.Errorf("print mode write options without local rules: %+v", opts)
 	}
 	// The switch to auto mode, last, when the session may switch.
 	qa := q(ModeDefault, "Bash", shellFx, "npm test")

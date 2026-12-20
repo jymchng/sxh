@@ -1,0 +1,392 @@
+{
+ "name": "sbx9",
+ "description": "excluded commands",
+ "prompt": "parity sbx9 star: go",
+ "modes": [
+  "stream-json"
+ ],
+ "env": {
+  "PATH": "<socat dir>:<sxh bin dir>:/usr/local/bin:/usr/bin:/bin"
+ },
+ "settings": {
+  "sandbox": {
+   "enabled": true,
+   "autoAllowBashIfSandboxed": true,
+   "network": {
+    "allowAllUnixSockets": true
+   }
+  }
+ },
+ "script": {
+  "rules": [
+   {
+    "name": "exact-1",
+    "match": {
+     "prompt": "parity sbx9 exact:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "touch /var/tmp/parity-sbx-x1.txt; echo rc=$?",
+        "description": "Probe exact"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "exact-2",
+    "match": {
+     "prompt": "parity sbx9 exact:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "star-1",
+    "match": {
+     "prompt": "parity sbx9 star:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "touch /var/tmp/parity-sbx-x2.txt; echo rc=$?",
+        "description": "Probe star"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "star-2",
+    "match": {
+     "prompt": "parity sbx9 star:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "colon-1",
+    "match": {
+     "prompt": "parity sbx9 colon:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "touch /var/tmp/parity-sbx-x3.txt; echo rc=$?",
+        "description": "Probe colon"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "colon-2",
+    "match": {
+     "prompt": "parity sbx9 colon:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "chain-1",
+    "match": {
+     "prompt": "parity sbx9 chain:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "touch /var/tmp/parity-sbx-x4.txt && id -u",
+        "description": "Probe chain"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "chain-2",
+    "match": {
+     "prompt": "parity sbx9 chain:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "inside-1",
+    "match": {
+     "prompt": "parity sbx9 inside:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "touch inside-x5.txt",
+        "description": "Probe inside"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "inside-2",
+    "match": {
+     "prompt": "parity sbx9 inside:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "env-1",
+    "match": {
+     "prompt": "parity sbx9 env:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "FOO=1 touch /var/tmp/parity-sbx-x6.txt; echo rc=$?",
+        "description": "Probe env"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "env-2",
+    "match": {
+     "prompt": "parity sbx9 env:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "both-1",
+    "match": {
+     "prompt": "parity sbx9 both:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "touch /var/tmp/parity-sbx-x7.txt; echo rc=$?",
+        "description": "Probe both"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "both-2",
+    "match": {
+     "prompt": "parity sbx9 both:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "variants": [
+  {
+   "name": "exact",
+   "prompt": "parity sbx9 exact: go",
+   "settings": {
+    "sandbox": {
+     "enabled": true,
+     "autoAllowBashIfSandboxed": true,
+     "network": {
+      "allowAllUnixSockets": true
+     },
+     "excludedCommands": [
+      "touch"
+     ]
+    }
+   }
+  },
+  {
+   "name": "star",
+   "prompt": "parity sbx9 star: go",
+   "settings": {
+    "sandbox": {
+     "enabled": true,
+     "autoAllowBashIfSandboxed": true,
+     "network": {
+      "allowAllUnixSockets": true
+     },
+     "excludedCommands": [
+      "touch *"
+     ]
+    }
+   }
+  },
+  {
+   "name": "colon",
+   "prompt": "parity sbx9 colon: go",
+   "settings": {
+    "sandbox": {
+     "enabled": true,
+     "autoAllowBashIfSandboxed": true,
+     "network": {
+      "allowAllUnixSockets": true
+     },
+     "excludedCommands": [
+      "touch:*"
+     ]
+    }
+   }
+  },
+  {
+   "name": "chain",
+   "prompt": "parity sbx9 chain: go",
+   "settings": {
+    "sandbox": {
+     "enabled": true,
+     "autoAllowBashIfSandboxed": true,
+     "network": {
+      "allowAllUnixSockets": true
+     },
+     "excludedCommands": [
+      "touch *"
+     ]
+    }
+   }
+  },
+  {
+   "name": "inside",
+   "prompt": "parity sbx9 inside: go",
+   "settings": {
+    "sandbox": {
+     "enabled": true,
+     "autoAllowBashIfSandboxed": true,
+     "network": {
+      "allowAllUnixSockets": true
+     },
+     "excludedCommands": [
+      "touch *"
+     ]
+    }
+   }
+  },
+  {
+   "name": "env",
+   "prompt": "parity sbx9 env: go",
+   "settings": {
+    "sandbox": {
+     "enabled": true,
+     "autoAllowBashIfSandboxed": true,
+     "network": {
+      "allowAllUnixSockets": true
+     },
+     "excludedCommands": [
+      "touch *"
+     ]
+    }
+   }
+  },
+  {
+   "name": "both",
+   "prompt": "parity sbx9 both: go",
+   "settings": {
+    "sandbox": {
+     "enabled": true,
+     "autoAllowBashIfSandboxed": true,
+     "network": {
+      "allowAllUnixSockets": true
+     },
+     "excludedCommands": [
+      "touch *",
+      "echo *"
+     ]
+    }
+   }
+  }
+ ],
+ "timeout": 120
+}

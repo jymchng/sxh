@@ -99,6 +99,21 @@ func askMessage(q Query, v Verdict) string {
 	// on Bash(echo:*), in user and project settings).
 	if genericReason(v.Reason) || (q.PrintMode && askRuleText(v.Reason)) {
 		if isShellTool(q.Effects) {
+			// A variable the command expands comes first (Claude Code
+			// 2.1.351 -p, live: `touch /var/tmp/x; echo rc=$?` and
+			// `echo rc=$?` are refused with "A variable in this command
+			// can't be checked before it runs").
+			if why := variableReason(q.Resource); why != "" {
+				return why
+			}
+			// A write outside the working directories is named the same
+			// way (Claude Code 2.1.351 -p, live: `touch /var/tmp/x`
+			// refused with "touch in '/var/tmp/x' needs approval. The
+			// path is outside the working directories for this session
+			// (…). Allowing runs the command as written.").
+			if why := shellOutsideWriteReason(q); why != "" {
+				return why
+			}
 			if why := shellInsideWriteReason(q); why != "" {
 				return why
 			}

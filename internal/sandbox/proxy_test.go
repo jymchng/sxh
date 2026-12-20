@@ -124,3 +124,41 @@ func TestProxyAllowsOnlyListedHosts(t *testing.T) {
 		t.Fatalf("loopback through a wildcard: status %d, want 502", resp.StatusCode)
 	}
 }
+
+// TestProxyBodies: a refused request and an unreachable destination read
+// as Claude Code 2.1.351's sandbox proxy answers them (live: curl prints
+// "Connection blocked by network allowlist" and "Bad Gateway";
+// docs/cc-parity/captures/cc-2.1.351/sandbox/print/runs.txt).
+func TestProxyBodies(t *testing.T) {
+	allowed := []string{"127.0.0.1"}
+	p := NewProxy(func() ([]string, []string) { return allowed, nil })
+	defer p.Close()
+	pp, err := p.ListenTCP()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := proxyClient("127.0.0.1:" + strconv.Itoa(pp))
+	get := func(u string) (int, string) {
+		t.Helper()
+		resp, err := c.Get(u)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		body, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, strings.TrimRight(string(body), "\n")
+	}
+	if code, body := get("http://refused.invalid/"); code != http.StatusForbidden || body != "Connection blocked by network allowlist" {
+		t.Fatalf("refused host: %d %q", code, body)
+	}
+	// An allowed address nothing listens on.
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dead := l.Addr().String()
+	l.Close()
+	if code, body := get("http://" + dead + "/"); code != http.StatusBadGateway || body != "Bad Gateway" {
+		t.Fatalf("unreachable host: %d %q", code, body)
+	}
+}

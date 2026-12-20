@@ -542,6 +542,18 @@ func (c *Client) roundTrip(ctx context.Context, id json.RawMessage, method strin
 	go func() { sent <- c.t.send(ctx, b) }()
 	select {
 	case err := <-sent:
+		var end *sseEndError
+		if errors.As(err, &end) {
+			// The POST's event stream ended. Without the answer on
+			// it, the request was cut off.
+			drop()
+			select {
+			case resp := <-ch:
+				return respResult(resp)
+			default:
+			}
+			return nil, &CutOffError{Method: method, ID: id}
+		}
 		if err != nil {
 			drop()
 			// A response that arrived on the stream before it broke.
@@ -974,4 +986,39 @@ func (c *Client) ReadResource(ctx context.Context, uri string) ([]ResourceConten
 	}
 	err := c.call(ctx, "resources/read", map[string]any{"uri": uri}, &res)
 	return res.Contents, err
+}
+
+// CutOffError: the event stream answering a request ended before the
+// answer came (a server or proxy that closed the connection). Only a
+// call made with a withCutOff context gets it; others go on waiting,
+// since a server may answer later on its notification stream.
+type CutOffError struct {
+	Method string
+	ID     json.RawMessage
+}
+
+func (e *CutOffError) Error() string { return e.Method + " was cut off" }
+
+// sseEndError is what the HTTP transport's send returns to a withCutOff
+// caller when the POST's event stream ended; cause is the read error,
+// nil for a clean end.
+type sseEndError struct{ cause error }
+
+func (e *sseEndError) Error() string {
+	if e.cause != nil {
+		return "event stream ended: " + e.cause.Error()
+	}
+	return "event stream ended"
+}
+
+type cutOffKey struct{}
+
+// withCutOff marks a call that wants a CutOffError.
+func withCutOff(ctx context.Context) context.Context {
+	return context.WithValue(ctx, cutOffKey{}, true)
+}
+
+func cutOffWanted(ctx context.Context) bool {
+	v, _ := ctx.Value(cutOffKey{}).(bool)
+	return v
 }

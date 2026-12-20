@@ -95,3 +95,20 @@ func TestHelperDangerousToolUseInAutoMode(t *testing.T) {
 		t.Errorf("side query outside auto mode: %v", tail)
 	}
 }
+
+// Claude Code 2.1.353's /btw request in auto mode (live, capture
+// docs/cc-parity/captures/cc-2.1.353/btw/cc-btw-request.json): the
+// conversation's betas with fallback-credit and dangerous-tool-use, the
+// safeguards field, and no afk-mode.
+func TestSideQuestionBetas(t *testing.T) {
+	f := wireFacts{model: "claude-opus-5-5", experimental: true, updates: true, effort: true, safeguards: true}
+	req := providers.Request{Fork: true, AutoMode: true, Tools: []providers.ToolDef{{Name: "Read"}}}
+	_, tail := requestBetas(req, f)
+	if want := []string{betaFallbackCredit, betaDangerousToolUse, betaThinkingDisplayUpdates}; !slices.Equal(tail, want) {
+		t.Errorf("side question tail = %v, want %v", tail, want)
+	}
+	req.Fork = false
+	if _, tail := requestBetas(req, f); !slices.Contains(tail, betaAFKMode) || slices.Contains(tail, betaFallbackCredit) {
+		t.Errorf("main request tail = %v", tail)
+	}
+}

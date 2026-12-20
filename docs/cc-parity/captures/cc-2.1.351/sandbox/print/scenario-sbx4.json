@@ -1,0 +1,347 @@
+{
+ "name": "sbx4",
+ "description": "path checks under the sandbox",
+ "prompt": "parity sbx4 pipe: go",
+ "modes": [
+  "stream-json"
+ ],
+ "env": {
+  "PATH": "<socat dir>:<sxh bin dir>:/usr/local/bin:/usr/bin:/bin"
+ },
+ "settings": {
+  "sandbox": {
+   "enabled": true,
+   "autoAllowBashIfSandboxed": true,
+   "network": {
+    "allowAllUnixSockets": true
+   }
+  }
+ },
+ "script": {
+  "rules": [
+   {
+    "name": "procself-1",
+    "match": {
+     "prompt": "parity sbx4 procself:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "cat /proc/self/status | head -1",
+        "description": "Probe procself"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "procself-2",
+    "match": {
+     "prompt": "parity sbx4 procself:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "procver-1",
+    "match": {
+     "prompt": "parity sbx4 procver:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "cat /proc/version",
+        "description": "Probe procver"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "procver-2",
+    "match": {
+     "prompt": "parity sbx4 procver:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "mtab-1",
+    "match": {
+     "prompt": "parity sbx4 mtab:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "head -c 20 /etc/mtab",
+        "description": "Probe mtab"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "mtab-2",
+    "match": {
+     "prompt": "parity sbx4 mtab:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "pipe-1",
+    "match": {
+     "prompt": "parity sbx4 pipe:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "cat /etc/hostname | wc -l",
+        "description": "Probe pipe"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "pipe-2",
+    "match": {
+     "prompt": "parity sbx4 pipe:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "seq-1",
+    "match": {
+     "prompt": "parity sbx4 seq:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "cat /etc/hostname > /dev/null; id -u",
+        "description": "Probe seq"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "seq-2",
+    "match": {
+     "prompt": "parity sbx4 seq:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "ls-1",
+    "match": {
+     "prompt": "parity sbx4 ls:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "ls /usr/share/doc | head -2",
+        "description": "Probe ls"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "ls-2",
+    "match": {
+     "prompt": "parity sbx4 ls:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "procpid-1",
+    "match": {
+     "prompt": "parity sbx4 procpid:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "cat /proc/1/comm",
+        "description": "Probe procpid"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "procpid-2",
+    "match": {
+     "prompt": "parity sbx4 procpid:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "cdout-1",
+    "match": {
+     "prompt": "parity sbx4 cdout:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "cd /usr && ls | head -1",
+        "description": "Probe cdout"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "cdout-2",
+    "match": {
+     "prompt": "parity sbx4 cdout:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "variants": [
+  {
+   "name": "procself",
+   "prompt": "parity sbx4 procself: go"
+  },
+  {
+   "name": "procver",
+   "prompt": "parity sbx4 procver: go"
+  },
+  {
+   "name": "mtab",
+   "prompt": "parity sbx4 mtab: go"
+  },
+  {
+   "name": "pipe",
+   "prompt": "parity sbx4 pipe: go"
+  },
+  {
+   "name": "seq",
+   "prompt": "parity sbx4 seq: go"
+  },
+  {
+   "name": "ls",
+   "prompt": "parity sbx4 ls: go"
+  },
+  {
+   "name": "procpid",
+   "prompt": "parity sbx4 procpid: go"
+  },
+  {
+   "name": "cdout",
+   "prompt": "parity sbx4 cdout: go"
+  }
+ ],
+ "timeout": 120
+}

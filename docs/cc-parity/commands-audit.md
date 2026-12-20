@@ -337,6 +337,7 @@ Then the spinner shows "Moving to the background…". On success the TUI exits a
 - **Config tab** rows: Excluded commands, Reads denied, Writes allowed, Hosts allowed, and others; "none" when empty. When disabled: "Sandbox is not enabled".
 - **Dependencies tab** rows: "ripgrep (rg)", "bubblewrap (bwrap)", "socat", "seccomp filter", each with installed / not found / `apt install …`.
 - Esc closes with no output. The exact strings are in `sandbox_body.txt`.
+- **Seen live in 2.1.351 (2026-12-20, captures/cc-2.1.351/sandbox/tui/sandbox-*.txt):** the enabled icon is the heavy `✔`; the option in force carries a green `✔` and the cursor; the link line reads `Learn more: <url>` (dim); the focus starts on the tab row (`↓ to navigate · ←/→ to switch · esc to close`, Enter does nothing) and Down enters the list (`↑/↓ to navigate · ←/→ to switch · enter to select · esc to close`); the Overrides text says "Claude can retry with dangerouslyDisableSandbox"; the Config labels end in a colon and include `Reads allowed anyway:`; its footer is `←/→ to switch · esc to close`. sxh matches since the sandbox branch of 2026-12-20 (internal/tui/dialogs/sandbox/sandbox.go; internal/tui/app TestSandboxCommand).
 
 - **Fixed: b191ca10 (daemon `sandbox.update`, feature `sandbox_update`, docs/protocol/sandbox.md), ad66e4cf (TUI).** Dialog, tabs, results, errors and the live description as above. Owner decision 2026-12-09: as Claude Code, the Mode/Overrides choices and `exclude` write `.sxh/settings.local.json` (an exclusion under the strict sandbox: the user settings), and each session reads its sandbox from its merged settings, project and local files included, with Claude Code's precedence. Substitutions: "Claude" → "the model" (dangerouslyDisableSandbox text). n/a: `enabledPlatforms`, Windows install, WSL1 detection.
 
@@ -1835,6 +1836,50 @@ and was checked live.
 - sxh before: `/btw ` in colour 231. Now bold. Pane behaviour: CMD-81.
   Tests: internal/tui/app `TestBtwHistoryBrowseClearAndReopen`,
   `TestBtwForkAndGates`.
+- 2.1.353, live side by side 2026-12-20 (OWN-092, CMD-130; captures and
+  method in captures/cc-2.1.353/btw/NOTES.md; the per-row table is in
+  knowledge/14-tui.md, "The /btw pane (2.1.353 …)"). Unchanged from
+  2.1.351 to 2.1.353 except one text: a reply that is a tool call
+  answers `(The model tried to call <tool> instead of answering
+  directly. …)` in 2.1.351 and `(Side questions can't run tools. Claude
+  tried to call <tool> instead of answering directly. Try rephrasing or
+  ask in the main conversation.)` from 2.1.352. What sxh did differently
+  and now does as Claude Code:
+  - the answer is drawn with the transcript's Markdown (bold, italic,
+    highlighted code, boxed tables), not the panes' subset;
+  - `Answering…` (glyph in the text colour, label in the terminal's)
+    stays until the whole answer is there; no partial text;
+  - a failed request answers `(API error: 400 <message>)` and a tool
+    call the text above: plain, `c to copy`, no `f to fork`, not kept in
+    the history (sxh showed `Side question failed: …` in red and `No
+    response received`);
+  - an empty reply is `✘ No response received` in the error colour;
+  - the `▔` rule of a pane sits right under the conversation's last row
+    (sxh left a blank row when idle);
+  - `f`: the fork is named `what-is-the` (three words, 24 characters,
+    `-2` for a second one), the record is `/btw <question>` with `⑂
+    forked <name> (<id4>)`, and a question asked while a turn ran
+    reports on the notifications row only;
+  - the request: Claude Code's instruction block to the letter, the
+    question as typed, and the conversation's thinking, effort, context
+    management, metadata, safeguards and betas (`fallback-credit`, no
+    `afk-mode`);
+  - a read-only attachment: `Side questions aren't available when
+    viewing a session read-only`.
+  Tests: internal/history `TestL3SideQueryRequestAsClaudeCode353`,
+  `TestL3SideQueryToolCallAnswer`, `TestL3SideQueryErrorAnswer`;
+  internal/providers/anthropic `TestSideQuestionBetas`; internal/agents
+  `TestClientForkDirective`; internal/tui/dialogs/btw
+  `TestWaitingEmptyAndSynthetic353`; internal/tui/app
+  `TestBtwStreamsAndCancelsOnEsc`, `TestBtwForkAndGates`,
+  `TestBtwForkAskedMidTurnIsANotice`, `TestBtwSyntheticAndEmptyAnswers`,
+  `TestBtwAnswerIsFullMarkdown`, `TestPaneRuleFollowsLastRow`, goldens
+  `btw-*`; tests/tui `TestBtwPanelScrolls`, `TestBtwPaneIdleAndMidTurn`,
+  `TestBtwMarkdownToolCallAndFork`.
+  Also: a session that holds only a local command's record can fork a
+  side question (sxh said `Nothing to fork yet. Send a message first.`).
+  Left as they are: the menu row says "the model" (product name); the
+  fork's own request (tools, hand-back) belongs to the agents' area.
 
 ### /bug and /feedback
 - Menu: `/feedback  Send feedback to Anthropic or report a bug`, hint

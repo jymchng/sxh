@@ -14,6 +14,7 @@ Capability strings (`runtime.capabilities.features`):
 | `context_accounting` | `session.context` |
 | `context_categories` | `session.context` splits its breakdown into Claude Code's `/context` categories and lists MCP tools, custom agents and skills |
 | `context_count_tokens` | `session.context {count: true}` counts each part with the provider's count_tokens (Claude Code 2.1.351's `/context`); the result says `counted` |
+| `context_messages` | `session.context` splits the conversation by kind (`message_breakdown`) and reports the listing of the commands the model can run (`slash_commands`): Claude Code 2.1.351's get_context_usage `messageBreakdown` and `slashCommands` |
 | `session_fork` | `session.fork` (also `--fork-session`) |
 | `fork_at_item` | `session.fork {at_item_id}` |
 | `session_fork_briefing` | `session.fork {briefing}`: a note the fork's model reads after the copy |
@@ -29,6 +30,7 @@ Capability strings (`runtime.capabilities.features`):
 | `side_query_retry` | a side query retries retryable failures; ephemeral `side_query.retrying` |
 | `compaction_memories` | `session.compacted` and the compaction record carry `memories_changed` |
 | `compaction_replaced` | a `compaction` item a mod's `session.compact` hook answered carries `replaced` and `messages` (the transcript the range becomes) |
+| `side_query_synthetic` | a side question whose request failed, or whose reply was a tool call, answers with Claude Code's bracketed text and `synthetic: true` instead of an error |
 | `side_query_usage` | a side query's model usage is a durable `usage.recorded` with `purpose: "side_question"` (or the query's purpose) and `query_id` |
 | `session_snapshot` | `session.snapshot` |
 | `session_snapshot_tail` | `session.snapshot {tail_items}`: the newest items with their turns and approvals, `items_total`, `has_more`, `first_seq` (§7) |
@@ -338,7 +340,14 @@ Params: `{session_id}` — role observer (read).
  "tool_search": true,
  "mcp_tools": [{"name": "mcp__github__search", "server": "github", "tokens": 700, "loaded": true}],
  "agents": [{"name": "db-migrator", "source": "project", "tokens": 60}],
- "skills": [{"name": "deploy", "source": "user", "tokens": 48}]}
+ "skills": [{"name": "deploy", "source": "user", "tokens": 48}],
+ "message_breakdown": {"tool_call_tokens": 120, "tool_result_tokens": 900,
+   "attachment_tokens": 2300, "assistant_message_tokens": 400,
+   "user_message_tokens": 50, "redirected_context_tokens": 0,
+   "unattributed_tokens": 0,
+   "tool_calls_by_type": [{"name": "Bash", "call_tokens": 120, "result_tokens": 900}],
+   "attachments_by_type": [{"name": "skill_listing", "tokens": 1700}]},
+ "slash_commands": {"total_commands": 13, "included_commands": 13, "tokens": 410}}
 ```
 
 `level` (feature `context_level`) is Claude Code's context level for `context_tokens` (the
@@ -405,7 +414,20 @@ unloaded in the session's last request; they are not part of
 `estimated_tokens`. `mcp_tools` lists the MCP tools (loaded first),
 `agents` the custom agent types with their source, `skills` the listed
 skills, in the listing's order, with their scope (`project`, `user`,
-`bundled`); `tool_search` says that definitions load on demand. Before
+`bundled`); `tool_search` says that definitions load on demand.
+`message_breakdown` (feature `context_messages`) splits the
+conversation of the next request as Claude Code 2.1.351's
+get_context_usage `messageBreakdown` does: tool calls and results (by
+tool, largest first), the notices as attachments by Claude Code's type
+name (`skill_listing`, `agent_listing_delta`, `deferred_tools_delta`,
+`mcp_instructions_delta`, `environment`, `model`, `date`, … largest
+first), the assistant's and the user's messages; every figure is an
+estimate. Once the conversation began, the attachments also name the
+two records Claude Code keeps in its transcript: `session_context` (an
+empty record) and, when the session records its system prompt (feature
+`system_prompt_snapshot`), `prompt_snapshot` with the system prompt's
+estimate. `slash_commands` counts the commands the model can run (the
+skills listing) and the listing's tokens. Before
 the first listing reaches the conversation, `skills` (category and list)
 is the listing the next request would send, as Claude Code's `/context`
 counts it.
@@ -653,11 +675,29 @@ Code's do. The answer streams as ephemeral `side_query.delta {session_id, query_
 (other clients can ignore deltas of other `client_id`s). It works while
 a turn runs (unfinished tool calls are left out of the context). The
 request is the next request's system prompt, tools and messages, then a
-user message of two blocks: a `<system-reminder>` saying this is a side
-question to answer without tools, and the question. As in Claude Code, it
-places one prompt cache breakpoint, on the message before the question
+user message of two blocks: Claude Code 2.1.353's instruction block
+(`<system-reminder>This is a side question from the user. You must answer
+this question directly in a single response. … Simply answer the question
+with the information you have.</system-reminder>` and a blank line) and
+the question as typed. It carries what the conversation's own requests
+carry (thinking, effort, context management, the betas, `metadata` and, in
+auto mode, the safeguards; on the Anthropic adapter with the
+`fallback-credit` beta and without `afk-mode`, as Claude Code sends it).
+As in Claude Code, it places one prompt cache breakpoint, on the message
+before the question
 ([cc-parity/prompt-caching.md](../cc-parity/prompt-caching.md)). The
 method runs concurrently on its connection (see turns.md §4).
+
+A side question (no `purpose`, or `side_question`) whose request fails
+after the retries does not fail the method (feature
+`side_query_synthetic`): the result's `answer` is Claude Code's text,
+`(API error: <status> <message>)`, and `synthetic` is `true`. So is a
+reply that is a tool call with no text: the call is not run and the
+answer is `(Side questions can't run tools. Claude tried to call <tool>
+instead of answering directly. Try rephrasing or ask in the main
+conversation.)`. A client shows a synthetic answer but offers no fork
+from it and keeps it out of its side-question history. The helper
+purposes still fail with the provider's error.
 
 A retryable provider failure before any text streamed is sent again on the
 provider's retry schedule (feature `side_query_retry`, the turn's default:

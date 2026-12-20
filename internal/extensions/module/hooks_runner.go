@@ -154,13 +154,12 @@ func (m *Module) hookMCPTool(ctx context.Context, h hooks.Hook, p hooks.Payload,
 	if snap == nil || m.pool == nil {
 		return "", false, fmt.Errorf("MCP server '%s' not connected", h.Server)
 	}
-	connected := false
-	for _, st := range m.pool.States(snap.key) {
-		if st.Name == h.Server && st.Status == mcp.StatusConnected {
-			connected = true
-		}
-	}
-	if !connected {
+	// A server that is still connecting is waited for, within the
+	// hook's time (Claude Code 2.1.351, captures/cc-2.1.351/hooks-mcp-
+	// tool: a server whose initialize took 4 s under -p, and 20 s in
+	// the TUI, was called once it was ready). Ensure joins a connection
+	// in progress and starts one that was not started yet.
+	if st, err := m.pool.Ensure(ctx, snap.key, h.Server); err != nil || st.Status != mcp.StatusConnected {
 		return "", false, fmt.Errorf("MCP server '%s' not connected", h.Server)
 	}
 	res, err := m.pool.CallTool(ctx, snap.key, h.Server, h.Tool, args)

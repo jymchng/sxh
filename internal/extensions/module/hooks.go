@@ -586,7 +586,16 @@ func (m *Module) onTurnStart(ctx context.Context, t application.TurnStart) (appl
 	m.mu.Lock()
 	first := !m.started[t.SessionID]
 	m.started[t.SessionID] = true
+	startRun := m.startRuns[t.SessionID]
 	m.mu.Unlock()
+	if startRun != nil {
+		// The SessionStart hooks a client started (RunSessionStart) are
+		// still running: the turn reads what they say.
+		select {
+		case <-startRun:
+		case <-ctx.Done():
+		}
+	}
 	if first {
 		// Plugin monitors start with the session (BG-20), off the session
 		// actor (starting one commits records and spawns a process).
