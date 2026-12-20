@@ -143,3 +143,34 @@ func SessionContext(gitStatus string) string {
 // Claude Code's attribution reminder (bundle gJt) and its default lines
 // (Tps) have no counterpart: sxh adds no attribution lines to commits or
 // pull requests (owner decision, 2026-12-08).
+
+// InstructionsReread is the reminder Claude Code 2.1.347 and later put
+// before the first prompt after a resume (--continue, --resume, /resume)
+// when the instruction files were read again and differ from the copies
+// the conversation holds (D347-18; captures/cc-2.1.351/
+// resume-instructions): the changed and new files under their
+// "Contents of" lines, or the removed ones. "" when nothing differs.
+// The block ends with a newline after its closing tag, as captured.
+//
+// A resume with both changed and removed files was not captured: the
+// removed paths then follow the changed files (inferred).
+func InstructionsReread(changed []InstructionFile, removed []string) string {
+	var parts []string
+	for _, f := range changed {
+		parts = append(parts, "Contents of "+f.Path+instructionLabel(f.Kind)+":\n\n"+strings.TrimSpace(f.Content))
+	}
+	gone := ""
+	if len(removed) > 0 {
+		gone = "Instructions no longer present: " + strings.Join(removed, ", ")
+	}
+	switch {
+	case len(parts) > 0 && gone != "":
+		parts = append(parts, gone)
+		fallthrough
+	case len(parts) > 0:
+		return Reminder("Instruction files were re-read when this session started; these differ from their earlier copies — each replaces its earlier copy, and the instructions preamble above still applies:\n\n"+strings.Join(parts, "\n\n")) + "\n"
+	case gone != "":
+		return Reminder("Instruction files were re-read when this session started.\n\n"+gone) + "\n"
+	}
+	return ""
+}

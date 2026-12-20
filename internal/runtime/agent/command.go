@@ -68,6 +68,13 @@ const ContextSourceFollowup = "tool_followup"
 // left off." message joins them.
 const ContextSourceResume = "resume"
 
+// ContextSourceInstructionsReread is the source of the context item
+// stored before the first prompt after a resume when the instruction
+// files changed (Claude Code 2.1.347's "Instruction files were re-read
+// when this session started…"): the prompt joins it in one user
+// message.
+const ContextSourceInstructionsReread = "instructions_reread"
+
 // RespawnResumePrompt is Claude Code's prompt of a background session
 // its daemon restarted after the worker exited unexpectedly (bundle
 // 2.1.337 `ti`, CLAUDE_CODE_RESUME_PROMPT; the same text is in 2.1.351).

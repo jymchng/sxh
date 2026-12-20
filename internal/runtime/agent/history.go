@@ -72,7 +72,10 @@ type historyMapper struct {
 	// openResp is the response id of the trailing assistant message when
 	// tool calls may still be appended to it ("" = adjacency only).
 	openAssistant bool
-	openResp      string
+	// lead is the length of out right after a context message that the
+	// next prompt joins (ContextSourceInstructionsReread); 0: none.
+	lead     int
+	openResp string
 	// pending holds the calls of the open model response without a result
 	// yet, in call order; synthesized marks calls given a filler result.
 	pending     []string
@@ -173,6 +176,23 @@ func (m *historyMapper) announced() map[string]string {
 
 // add maps one more item.
 func (m *historyMapper) add(it conversation.Item) {
+	lead, n := m.lead, len(m.out)
+	m.lead = 0
+	m.addItem(it)
+	switch {
+	case lead == 0:
+	case len(m.out) == n:
+		m.lead = lead // the item mapped to nothing: still waiting
+	case lead == n && it.Type == conversation.UserMessage && m.out[n].Role == providers.RoleUser && m.out[n-1].Role == providers.RoleUser:
+		// The prompt joins the re-read instructions before it, in one
+		// user message (Claude Code 2.1.351, capture
+		// cc-2.1.351/resume-instructions).
+		m.out[n-1].Blocks = append(m.out[n-1].Blocks, m.out[n].Blocks...)
+		m.out = append(m.out[:n], m.out[n+1:]...)
+	}
+}
+
+func (m *historyMapper) addItem(it conversation.Item) {
 	m.mark(it)
 	if IsInnerItem(it) {
 		// A REPL script's inner call: the model reads the REPL
@@ -282,6 +302,9 @@ func (m *historyMapper) add(it conversation.Item) {
 		} else {
 			m.out = append(m.out, providers.Message{Role: providers.RoleUser,
 				Blocks: []providers.ContentBlock{providers.TextBlock{Text: content.Text}}})
+			if content.Source == ContextSourceInstructionsReread {
+				m.lead = len(m.out)
+			}
 		}
 		m.closeAssistant()
 	case conversation.UserMessage:
