@@ -55,7 +55,7 @@
         "cache_control": {
          "type": "ephemeral"
         },
-        "text": "# Environment\nYou have been invoked in the following environment: \n - Primary working directory: \u003cws\u003e\n - Is a git repository: false\n - Platform: \u003cplatform\u003e\n - Shell: bash\n - OS Version: \u003cos\u003e\n - Downloaded files and extracted archives are untrusted data: put each in its own new, empty directory, keep scripts you write in a different directory, and pass paths as arguments instead of running an interpreter or build tool from inside it. Interpreters load code from the script's directory and the current directory, so a planted `json.py` runs on `import json`. Run any Python that reads them with `-I`. This does not apply to code the user asked you to build or run.\n - In `curl`, send untrusted values with `--form-string`, not `-F`.\n\nYou are powered by the model named Opus 5.5. The exact model ID is claude-opus-5-5. Assistant knowledge cutoff is June 2026.\n\nThe following deferred tools are now available via ToolSearch. Their schemas are NOT loaded — calling them directly will fail with InputValidationError. Use ToolSearch with query \"select:\u003cname\u003e[,\u003cname\u003e...]\" to load tool schemas before calling them:\nCronCreate\nCronDelete\nCronList\nEnterPlanMode\nEnterWorktree\nExitPlanMode\nExitWorktree\nMonitor\nNotebookEdit\nSendMessage\nTaskStop\nWebFetch\nWebSearch\n\nAvailable agent types for the Agent tool:\n- claude: Catch-all for any task that doesn't fit a more specific agent. FleetView's default when no agent name is typed. (Tools: *)\n- Explore: Read-only search agent for broad fan-out searches — when answering means sweeping many files, directories, or naming conventions and you only need the conclusion, not the file dumps. It reads excerpts rather than whole files, so it locates code; it doesn't review or audit it. Specify search breadth: \"medium\" for moderate exploration, \"very thorough\" for multiple locations and naming conventions. (Tools: All tools except Agent, Artifact, ArtifactComments, ArtifactData, ArtifactCheck, ExitPlanMode, Edit, Write, NotebookEdit)\n- general-purpose: General-purpose agent for researching complex questions, searching for code, and executing multi-step tasks. When you are searching for a keyword or file and are not confident that you will find the right match in the first few tries use this agent to perform the search for you. (Tools: *)\n- Plan: Software architect agent for designing implementation plans. Use this when you need to plan the implementation strategy for a task. Returns step-by-step plans, identifies critical files, and considers architectural trade-offs. (Tools: All tools except Agent, Artifact, ArtifactComments, ArtifactData, ArtifactCheck, ExitPlanMode, Edit, Write, NotebookEdit)\n- statusline-setup: Use this agent to configure the user's \u003cproduct\u003e status line setting. (Tools: Read, Edit)\n\nWhen you launch multiple agents for independent work, send them in a single message with multiple tool uses so they run concurrently.\n\nThe following skills are available for use with the Skill tool:\n\n- dataviz: Use this skill whenever you are about to create ANY chart, graph, plot, dashboard, or data visualization, in ANY output medium — an HTML or React artifact, inline SVG, plotting code in any library (matplotlib, plotly, d3, Recharts, …), an image/PNG you will render and upload, or a chart shared into Slack. Read it BEFORE writing the first line of chart code, choosing chart colors, building a stat tile / meter / KPI row, or laying out a dashboard. When the destination is a first-party document connector (host-designated, never self-described) that renders live charts, hand it the rows (inline, or as an uploaded data file the chart cites) rather than a rendered PNG/SVG — a picture of a chart loses hover, data inspection and per-value comments. Produces visualizations that read as one system — elegant, accessible, consistent in light and dark — using a brand-neutral placeholder palette you swap for your own. Teaches a design-system-agnostic method: a form heuristic, a color formula with a runnable validator, mark specs, and interaction rules. A validated default palette is documented in `references/palette.md` — swap that file's values for your brand's. Triggers on: \"chart\", \"graph\", \"plot\", \"data viz\", \"visualization\", \"dashboard\", \"analytics\", \"visualize data\", \"categorical colors\", \"sequential / diverging palette\", \"stat tile\", \"sparkline\", \"heatmap\", \"legend\", \"axis\", \"tooltip\", \"chart colors\", \"color by series\".\n- update-config: Use this skill to configure the \u003cproduct\u003e harness via settings.json. Automated behaviors (\"from now on when X\", \"each time X\", \"whenever X\", \"before/after X\") require hooks configured in settings.json - the harness executes these, not Claude, so memory/preferences cannot fulfill them. Also use for: permissions (\"allow X\", \"add permission\", \"move permission to\"), env vars (\"set X=Y\"), hook troubleshooting, or any changes to settings.json/settings.local.json files. Examples: \"allow npm commands\", \"add bq permission to global settings\", \"move permission to user settings\", \"set DEBUG=true\", \"when claude stops show X\". For simple settings like theme/model, suggest the /config command.\n- keybindings-help: Use when the user wants to customize keyboard shortcuts, rebind keys, add chord bindings, or modify ~/.\u003cproduct\u003e/keybindings.json. Examples: \"rebind ctrl+s\", \"add a chord shortcut\", \"change the submit key\", \"customize keybindings\".\n- code-review: Review the current diff, or a PR number/branch/path target, for correctness bugs (plus, from medium up on most models, broken CLAUDE.md rules; for cleanups, see /simplify) at the effort level given first, before any target (low|medium|high|xhigh|max: from few high-confidence findings to many, some uncertain); with no level given, it reuses the level you typed last. Pass --comment to post findings as inline PR comments, or --fix to apply them to the working tree after the review. Pass --max-findings \u003cn\u003e to report up to n findings, or --max-findings all for every finding. The choice stays until you pass --max-findings default. - Use the max level only when the user, or instructions such as CLAUDE.md or a skill, explicitly ask for it, never on your own judgment: it is the costliest level and starts many reviewer subagents.\n- simplify: Review the changed code for reuse, simplification, efficiency, and altitude cleanups, then apply the fixes. Quality only — it does not hunt for bugs; use /code-review for that.\n- fewer-permission-prompts: Scan your transcripts for common read-only Bash and MCP tool calls, then add a prioritized allowlist to project .\u003cproduct\u003e/settings.json to reduce permission prompts.\n- loop: Run a prompt or slash command on a recurring interval (e.g. /loop 5m /foo). Omit the interval to let the model self-pace. - When the user wants to set up a recurring task, poll for status, or run something repeatedly on an interval (e.g. \"check the deploy every 5 minutes\", \"keep running /babysit-prs\"). Do NOT invoke for one-off tasks.\n- claude-api: Reference for the Claude API / Anthropic SDK — model ids, pricing, params, streaming, tool use, MCP, agents, caching, token counting, model migration.\nTRIGGER — read FIRST, before you answer, run a command or open a file (already started? read it now); don't skip because it \"looks like a one-liner\" — whenever: the prompt names Claude/Anthropic in any form (Claude, Anthropic, Fable, Opus, Sonnet, Haiku, `anthropic`, `@anthropic-ai`, `claude-*`, `us.anthropic.*`, `[1m]`, `agent_01…`); the user asks about an LLM (pricing/model choice/limits/caching) — never answer from memory; OR the task is LLM-shaped with provider unstated (agent/MCP/tool-definition/multi-agent/RAG/LLM-judge/computer-use; generate/summarize/extract/classify/rewrite/converse over NL; debugging refusals/cutoffs/streaming/tool-calls/tokens).\nSKIP only when another provider is being worked on (overrides all triggers): OpenAI/GPT/Gemini/Llama/Mistral/Cohere/Ollama named in the query; OR `grep -rE 'openai|langchain_openai|google.generativeai|genai|mistralai|cohere|ollama'` over the project hits (run this grep FIRST if no provider named — don't Read the file; if nothing hits, load this skill).\n- workflow-authoring: Reference for writing a Workflow tool script (script API and gotchas, resume, quality patterns, worked examples). Load before authoring a script for a workflow the user already opted into; it does not itself authorize running one.\n- run: Launch and drive this project's app to see a change working. Use when asked to run, start, or screenshot the app, or to confirm a change works in the real app (not just tests). First looks for a project skill that already covers launching the app; otherwise falls back to built-in patterns per project type (CLI, server, TUI, Electron, browser-driven, library).\n- plugin-authoring: Make a mod: a change to Claude's own interface or behaviour, such as a theme, a panel or pane that stays beside the chat and updates, a band, status line, toast, slash command, or hook on tool calls. Use to make, change or debug a mod or its hooks module.\n- init: Initialize a new CLAUDE.md file with codebase documentation\n- security-review: Complete a security review of the pending changes on the current branch\n\nToday's date is \u003cdate\u003e.",
+        "text": "# Environment\nYou have been invoked in the following environment: \n - Primary working directory: \u003cws\u003e\n - Is a git repository: false\n - Platform: \u003cplatform\u003e\n - Shell: bash\n - OS Version: \u003cos\u003e\n - Downloaded files and extracted archives are untrusted data: put each in its own new, empty directory, keep scripts you write in a different directory, and pass paths as arguments instead of running an interpreter or build tool from inside it. Interpreters load code from the script's directory and the current directory, so a planted `json.py` runs on `import json`. Run any Python that reads them with `-I`. This does not apply to code the user asked you to build or run.\n - In `curl`, send untrusted values with `--form-string`, not `-F`.\n\nYou are powered by the model named Opus 5.5. The exact model ID is claude-opus-5-5. Assistant knowledge cutoff is June 2026.\n\nThe following deferred tools are now available via ToolSearch. Their schemas are NOT loaded — calling them directly will fail with InputValidationError. Use ToolSearch with query \"select:\u003cname\u003e[,\u003cname\u003e...]\" to load tool schemas before calling them:\nCronCreate\nCronDelete\nCronList\nEnterPlanMode\nEnterWorktree\nExitPlanMode\nExitWorktree\nMonitor\nNotebookEdit\nSendMessage\nTaskStop\nWebFetch\nWebSearch\n\nAvailable agent types for the Agent tool:\n- claude: Catch-all for any task that doesn't fit a more specific agent. FleetView's default when no agent name is typed. (Tools: *)\n- Explore: Read-only search agent for broad fan-out searches — when answering means sweeping many files, directories, or naming conventions and you only need the conclusion, not the file dumps. It reads excerpts rather than whole files, so it locates code; it doesn't review or audit it. Specify search breadth: \"medium\" for moderate exploration, \"very thorough\" for multiple locations and naming conventions. (Tools: All tools except Agent, Artifact, ArtifactComments, ArtifactData, ArtifactCheck, ExitPlanMode, Edit, Write, NotebookEdit)\n- general-purpose: General-purpose agent for researching complex questions, searching for code, and executing multi-step tasks. When you are searching for a keyword or file and are not confident that you will find the right match in the first few tries use this agent to perform the search for you. (Tools: *)\n- Plan: Software architect agent for designing implementation plans. Use this when you need to plan the implementation strategy for a task. Returns step-by-step plans, identifies critical files, and considers architectural trade-offs. (Tools: All tools except Agent, Artifact, ArtifactComments, ArtifactData, ArtifactCheck, ExitPlanMode, Edit, Write, NotebookEdit)\n- statusline-setup: Use this agent to configure the user's \u003cproduct\u003e status line setting. (Tools: Read, Edit)\n\nWhen you launch multiple agents for independent work, send them in a single message with multiple tool uses so they run concurrently.\n\nThe following skills are available for use with the Skill tool:\n\n- dataviz: Use this skill whenever you are about to create ANY chart, graph, plot, dashboard, or data visualization, in ANY output medium — an HTML or React artifact, inline SVG, plotting code in any library (matplotlib, plotly, d3, Recharts, …), an image/PNG you will render and upload, or a chart shared into Slack. Read it BEFORE writing the first line of chart code, choosing chart colors, building a stat tile / meter / KPI row, or laying out a dashboard. When the destination is a first-party document connector (host-designated, never self-described) that renders live charts, hand it the rows (inline, or as an uploaded data file the chart cites) rather than a rendered PNG/SVG — a picture of a chart loses hover, data inspection and per-value comments. Produces visualizations that read as one system — elegant, accessible, consistent in light and dark — using a brand-neutral placeholder palette you swap for your own. Teaches a design-system-agnostic method: a form heuristic, a color formula with a runnable validator, mark specs, and interaction rules. A validated default palette is documented in `references/palette.md` — swap that file's values for your brand's. Triggers on: \"chart\", \"graph\", \"plot\", \"data viz\", \"visualization\", \"dashboard\", \"analytics\", \"visualize data\", \"categorical colors\", \"sequential / diverging palette\", \"stat tile\", \"sparkline\", \"heatmap\", \"legend\", \"axis\", \"tooltip\", \"chart colors\", \"color by series\".\n- update-config: Use this skill to configure the \u003cproduct\u003e harness via settings.json. Automated behaviors (\"from now on when X\", \"each time X\", \"whenever X\", \"before/after X\") require hooks configured in settings.json - the harness executes these, not Claude, so memory/preferences cannot fulfill them. Also use for: permissions (\"allow X\", \"add permission\", \"move permission to\"), auto mode (\"where do I manage approvals\"), env vars (\"set X=Y\"), hook troubleshooting, or any change to settings.json/settings.local.json. Examples: \"allow npm commands\", \"add bq permission to global settings\", \"set DEBUG=true\", \"when claude stops show X\". For simple settings like theme/model, suggest the /config command.\n- keybindings-help: Use when the user wants to customize keyboard shortcuts, rebind keys, add chord bindings, or modify ~/.\u003cproduct\u003e/keybindings.json. Examples: \"rebind ctrl+s\", \"add a chord shortcut\", \"change the submit key\", \"customize keybindings\".\n- code-review: Review the current diff, or a PR number/branch/path target, for correctness bugs (plus, from medium up on most models, broken CLAUDE.md rules; for cleanups, see /simplify) at the effort level given first, before any target (low|medium|high|xhigh|max: from few high-confidence findings to many, some uncertain); with no level given, it reuses the level you typed last. Pass --comment to post findings as inline PR comments, or --fix to apply them to the working tree after the review. Pass --max-findings \u003cn\u003e to report up to n findings, or --max-findings all for every finding. The choice stays until you pass --max-findings default. On Fable and on Opus 5.5 or later, at every level but max, nits and bugs that predate the change are left out unless you pass --include-nits or --include-pre-existing. - Use the max level only when the user, or instructions such as CLAUDE.md or a skill, explicitly ask for it, never on your own judgment: it is the costliest level and starts many reviewer subagents. Pass --stack when asked to review a whole stack of branches.\n- simplify: Review the changed code for reuse, simplification, efficiency, and altitude cleanups, then apply the fixes. Quality only — it does not hunt for bugs; use /code-review for that.\n- fewer-permission-prompts: Scan your transcripts for common read-only Bash and MCP tool calls, then add a prioritized allowlist to project .\u003cproduct\u003e/settings.json to reduce permission prompts.\n- loop: Run a prompt or slash command on a recurring interval (e.g. /loop 5m /foo). Omit the interval to let the model self-pace. - When the user wants to set up a recurring task, poll for status, or run something repeatedly on an interval (e.g. \"check the deploy every 5 minutes\", \"keep running /babysit-prs\"). Do NOT invoke for one-off tasks.\n- claude-api: Reference for the Claude API, SDKs, model migration and the `ant` CLI, which manages the user's account.\nTRIGGER — read FIRST, before you answer, run a command or open a file (already started? read it now); don't skip because it \"looks like a one-liner\" — whenever: the prompt names Claude/Anthropic in any form (Claude, Anthropic, Fable, Opus, Sonnet, Haiku, `anthropic`, `@anthropic-ai`, `claude-*`, `us.anthropic.*`, `[1m]`, `agent_01…`); the user asks about an LLM (pricing/model choice/limits/caching) — never answer from memory; the task touches their Claude Platform account; OR the task is LLM-shaped with provider unstated (agent/MCP/tool-definition/multi-agent/RAG/LLM-judge/computer-use; generate/summarize/extract/classify/rewrite/converse over NL; debugging refusals/cutoffs/streaming/tool-calls/tokens).\nSKIP only when another provider is being worked on (overrides all triggers): OpenAI/GPT/Gemini/Llama/Mistral/Cohere/Ollama named in the query; OR `grep -rE 'openai|langchain_openai|google.generativeai|genai|mistralai|cohere|ollama'` over the project hits (run this grep FIRST if no provider named — don't Read the file; if nothing hits, load this skill).\n- workflow-authoring: Reference for writing a Workflow tool script (script API and gotchas, resume, quality patterns, worked examples). Load before authoring a script for a workflow the user already opted into; it does not itself authorize running one.\n- run: Launch and drive this project's app to see a change working. Use when asked to run, start, or screenshot the app, or to confirm a change works in the real app (not just tests). First looks for a project skill that already covers launching the app; otherwise falls back to built-in patterns per project type (CLI, server, TUI, Electron, browser-driven, library).\n- plugin-authoring: Make a mod: a change to Claude's own interface or behaviour, such as a theme, a panel or pane that stays beside the chat and updates, a band, status line, toast, slash command, or hook on tool calls. Use to make, change or debug a mod or its hooks module.\n- init: Initialize a new CLAUDE.md file with codebase documentation\n- security-review: Complete a security review of the pending changes on the current branch\n\nToday's date is \u003cdate\u003e.",
         "type": "text"
        }
       ],
@@ -370,7 +370,7 @@
       "name": "ListAgents"
      },
      {
-      "description": "Reads a file from the local filesystem.\n\n- `file_path` must be an absolute path.\n- Reads up to 2000 lines by default.\n- When you already know which part of the file you need, only read that part. This can be important for larger files.\n- Results are returned using cat -n format, with line numbers starting at 1\n- Reads images (PNG, JPG, …) and presents them visually. Reads PDFs via the `pages` parameter (e.g. \"1-5\", max 20 pages/request; not needed up to 10 pages). Reads Jupyter notebooks (.ipynb) as cells with outputs.\n- Reading a directory, a missing file, or an empty file returns an error or system reminder rather than content.\n- Do NOT re-read a file you just edited to verify — Edit/Write would have errored if the change failed, and the harness tracks file state for you.",
+      "description": "Reads a file from the local filesystem.\n\n- `file_path` must be an absolute path.\n- By default, returns up to 25,000 tokens a call, however many lines that is. A longer file comes as its first page, or as an error that says how to read it.\n- When you already know which part of the file you need, only read that part. This can be important for larger files.\n- Results are returned using cat -n format, with line numbers starting at 1\n- Reads images (PNG, JPG, …) and presents them visually. Reads PDFs via the `pages` parameter (e.g. \"1-5\", max 20 pages/request; not needed up to 10 pages). Reads Jupyter notebooks (.ipynb) as cells with outputs.\n- Reading a directory, a missing file, or an empty file returns an error or system reminder rather than content.\n- Do NOT re-read a file you just edited to verify — Edit/Write would have errored if the change failed, and the harness tracks file state for you.",
       "input_schema": {
        "$schema": "https://json-schema.org/draft/2020-12/schema",
        "additionalProperties": false,
@@ -418,6 +418,10 @@
          "items": {
           "additionalProperties": false,
           "properties": {
+           "branch": {
+            "description": "Set ONLY when the review instructions ask for it",
+            "type": "string"
+           },
            "category": {
             "description": "Short kebab-case slug of the finding type, e.g. \"correctness\", \"simplification\", \"efficiency\", \"test-coverage\"",
             "maxLength": 40,
@@ -517,7 +521,7 @@
          "type": "boolean"
         },
         "prompt": {
-         "description": "The /loop input to fire on wake-up. Pass the same /loop input verbatim each turn so the next firing re-enters the skill and continues the loop. For autonomous /loop (no user prompt), pass the literal sentinel `\u003c\u003cautonomous-loop-dynamic\u003e\u003e` instead (the dynamic-pacing variant, not the CronCreate-mode `\u003c\u003cautonomous-loop\u003e\u003e`). Required unless `stop` is true.",
+         "description": "The /loop input to fire on wake-up, exactly as /loop's instructions or the latest loop reminder gives it. Required unless `stop` is true.",
          "type": "string"
         },
         "reason": {
@@ -1388,7 +1392,7 @@
       "name": "ListAgents"
      },
      {
-      "description": "Reads a file from the local filesystem.\n\n- `file_path` must be an absolute path.\n- Reads up to 2000 lines by default.\n- When you already know which part of the file you need, only read that part. This can be important for larger files.\n- Results are returned using cat -n format, with line numbers starting at 1\n- Reads images (PNG, JPG, …) and presents them visually. Reads PDFs via the `pages` parameter (e.g. \"1-5\", max 20 pages/request; not needed up to 10 pages). Reads Jupyter notebooks (.ipynb) as cells with outputs.\n- Reading a directory, a missing file, or an empty file returns an error or system reminder rather than content.\n- Do NOT re-read a file you just edited to verify — Edit/Write would have errored if the change failed, and the harness tracks file state for you.",
+      "description": "Reads a file from the local filesystem.\n\n- `file_path` must be an absolute path.\n- By default, returns up to 25,000 tokens a call, however many lines that is. A longer file comes as its first page, or as an error that says how to read it.\n- When you already know which part of the file you need, only read that part. This can be important for larger files.\n- Results are returned using cat -n format, with line numbers starting at 1\n- Reads images (PNG, JPG, …) and presents them visually. Reads PDFs via the `pages` parameter (e.g. \"1-5\", max 20 pages/request; not needed up to 10 pages). Reads Jupyter notebooks (.ipynb) as cells with outputs.\n- Reading a directory, a missing file, or an empty file returns an error or system reminder rather than content.\n- Do NOT re-read a file you just edited to verify — Edit/Write would have errored if the change failed, and the harness tracks file state for you.",
       "input_schema": {
        "$schema": "https://json-schema.org/draft/2020-12/schema",
        "additionalProperties": false,
@@ -1436,6 +1440,10 @@
          "items": {
           "additionalProperties": false,
           "properties": {
+           "branch": {
+            "description": "Set ONLY when the review instructions ask for it",
+            "type": "string"
+           },
            "category": {
             "description": "Short kebab-case slug of the finding type, e.g. \"correctness\", \"simplification\", \"efficiency\", \"test-coverage\"",
             "maxLength": 40,
@@ -1535,7 +1543,7 @@
          "type": "boolean"
         },
         "prompt": {
-         "description": "The /loop input to fire on wake-up. Pass the same /loop input verbatim each turn so the next firing re-enters the skill and continues the loop. For autonomous /loop (no user prompt), pass the literal sentinel `\u003c\u003cautonomous-loop-dynamic\u003e\u003e` instead (the dynamic-pacing variant, not the CronCreate-mode `\u003c\u003cautonomous-loop\u003e\u003e`). Required unless `stop` is true.",
+         "description": "The /loop input to fire on wake-up, exactly as /loop's instructions or the latest loop reminder gives it. Required unless `stop` is true.",
          "type": "string"
         },
         "reason": {
@@ -2669,13 +2677,16 @@
       "reload_plugins_refuse_if_busy_v1",
       "get_usage_detached_v1",
       "ask_remote_control_permission_v1",
+      "mcp_set_servers_starts_in_v1",
       "side_question_message_v1",
       "side_question_hooks_v1",
       "rewind_replaces_restart_v1",
       "rewind_replaces_restart_v2",
+      "rewind_refuse_if_open_elsewhere_v1",
+      "rewind_if_unanswered_v1",
       "draft_activity_no_model_request_v1"
      ],
-     "claude_code_version": "2.1.351",
+     "claude_code_version": "2.1.353",
      "commands": [
       {
        "argumentHint": "\u003coptional custom summarization instructions\u003e",
@@ -2714,9 +2725,9 @@
        "aliases": [
         "review"
        ],
-       "argumentHint": "[low|medium|high|xhigh|max] [--fix] [--comment] [\u003cpr#\u003e|\u003cbranch\u003e|\u003cpath\u003e] [--max-findings \u003cn\u003e|all]",
+       "argumentHint": "[low|medium|high|xhigh|max] [--fix] [--comment] [\u003cpr#\u003e|\u003cbranch\u003e|\u003cpath\u003e] [--include-nits] [--include-pre-existing] [--stack] [--max-findings \u003cn\u003e|all]",
        "builtin": true,
-       "description": "Review the current diff, or a PR number/branch/path target, for correctness bugs (plus, from medium up on most models, broken CLAUDE.md rules; for cleanups, see /simplify) at the effort level given first, before any target (low|medium|high|xhigh|max: from few high-confidence findings to many, some uncertain); with no level given, it reuses the level you typed last. Pass --comment to post findings as inline PR comments, or --fix to apply them to the working tree after the review. Pass --max-findings \u003cn\u003e to report up to n findings, or --max-findings all for every finding. The choice stays until you pass --max-findings default.",
+       "description": "Review the current diff, or a PR number/branch/path target, for correctness bugs (plus, from medium up on most models, broken CLAUDE.md rules; for cleanups, see /simplify) at the effort level given first, before any target (low|medium|high|xhigh|max: from few high-confidence findings to many, some uncertain); with no level given, it reuses the level you typed last. Pass --comment to post findings as inline PR comments, or --fix to apply them to the working tree after the review. Pass --max-findings \u003cn\u003e to report up to n findings, or --max-findings all for every finding. The choice stays until you pass --max-findings default. On Fable and on Opus 5.5 or later, at every level but max, nits and bugs that predate the change are left out unless you pass --include-nits or --include-pre-existing.",
        "menuDescription": "Review the current diff or a PR for bugs",
        "name": "code-review"
       },
@@ -2747,7 +2758,8 @@
        "builtin": true,
        "description": "Deep research harness — fan-out web searches, fetch sources, adversarially verify claims, synthesize a cited report. (dynamic workflow)",
        "descriptionEnding": " (dynamic workflow)",
-       "name": "deep-research"
+       "name": "deep-research",
+       "source": "workflow"
       },
       {
        "argumentHint": "",
@@ -2759,7 +2771,7 @@
       {
        "argumentHint": "",
        "builtin": true,
-       "description": "Use this skill to configure the \u003cproduct\u003e harness via settings.json. Automated behaviors (\"from now on when X\", \"each time X\", \"whenever X\", \"before/after X\") require hooks configured in settings.json - the harness executes these, not Claude, so memory/preferences cannot fulfill them. Also use for: permissions (\"allow X\", \"add permission\", \"move permission to\"), env vars (\"set X=Y\"), hook troubleshooting, or any changes to settings.json/settings.local.json files. Examples: \"allow npm commands\", \"add bq permission to global settings\", \"move permission to user settings\", \"set DEBUG=true\", \"when claude stops show X\". For simple settings like theme/model, suggest the /config command.",
+       "description": "Use this skill to configure the \u003cproduct\u003e harness via settings.json. Automated behaviors (\"from now on when X\", \"each time X\", \"whenever X\", \"before/after X\") require hooks configured in settings.json - the harness executes these, not Claude, so memory/preferences cannot fulfill them. Also use for: permissions (\"allow X\", \"add permission\", \"move permission to\"), auto mode (\"where do I manage approvals\"), env vars (\"set X=Y\"), hook troubleshooting, or any change to settings.json/settings.local.json. Examples: \"allow npm commands\", \"add bq permission to global settings\", \"set DEBUG=true\", \"when claude stops show X\". For simple settings like theme/model, suggest the /config command.",
        "menuDescription": "Change settings: hooks, permissions, environment variables",
        "name": "update-config"
       },
@@ -2811,7 +2823,7 @@
       {
        "argumentHint": "",
        "builtin": true,
-       "description": "Reference for the Claude API / Anthropic SDK — model ids, pricing, params, streaming, tool use, MCP, agents, caching, token counting, model migration.\nTRIGGER — read FIRST, before you answer, run a command or open a file (already started? read it now); don't skip because it \"looks like a one-liner\" — whenever: the prompt names Claude/Anthropic in any form (Claude, Anthropic, Fable, Opus, Sonnet, Haiku, `anthropic`, `@anthropic-ai`, `claude-*`, `us.anthropic.*`, `[1m]`, `agent_01…`); the user asks about an LLM (pricing/model choice/limits/caching) — never answer from memory; OR the task is LLM-shaped with provider unstated (agent/MCP/tool-definition/multi-agent/RAG/LLM-judge/computer-use; generate/summarize/extract/classify/rewrite/converse over NL; debugging refusals/cutoffs/streaming/tool-calls/tokens).\nSKIP only when another provider is being worked on (overrides all triggers): OpenAI/GPT/Gemini/Llama/Mistral/Cohere/Ollama named in the query; OR `grep -rE 'openai|langchain_openai|google.generativeai|genai|mistralai|cohere|ollama'` over the project hits (run this grep FIRST if no provider named — don't Read the file; if nothing hits, load this skill).",
+       "description": "Reference for the Claude API, SDKs, model migration and the `ant` CLI, which manages the user's account.\nTRIGGER — read FIRST, before you answer, run a command or open a file (already started? read it now); don't skip because it \"looks like a one-liner\" — whenever: the prompt names Claude/Anthropic in any form (Claude, Anthropic, Fable, Opus, Sonnet, Haiku, `anthropic`, `@anthropic-ai`, `claude-*`, `us.anthropic.*`, `[1m]`, `agent_01…`); the user asks about an LLM (pricing/model choice/limits/caching) — never answer from memory; the task touches their Claude Platform account; OR the task is LLM-shaped with provider unstated (agent/MCP/tool-definition/multi-agent/RAG/LLM-judge/computer-use; generate/summarize/extract/classify/rewrite/converse over NL; debugging refusals/cutoffs/streaming/tool-calls/tokens).\nSKIP only when another provider is being worked on (overrides all triggers): OpenAI/GPT/Gemini/Llama/Mistral/Cohere/Ollama named in the query; OR `grep -rE 'openai|langchain_openai|google.generativeai|genai|mistralai|cohere|ollama'` over the project hits (run this grep FIRST if no provider named — don't Read the file; if nothing hits, load this skill).",
        "menuDescription": "Build and debug apps that use the Claude API",
        "name": "claude-api"
       },
@@ -3090,7 +3102,7 @@
      ],
      "other_hook_ask_outranks_host": true,
      "output_style": "default",
-     "pid": 2994190,
+     "pid": 3279141,
      "remote_control_auto_connect_default": false,
      "remote_control_auto_enable": false,
      "remote_control_auto_on_by_default": false,
@@ -3169,13 +3181,16 @@
     "reload_plugins_refuse_if_busy_v1",
     "get_usage_detached_v1",
     "ask_remote_control_permission_v1",
+    "mcp_set_servers_starts_in_v1",
     "rewind_replaces_restart_v1",
     "rewind_replaces_restart_v2",
+    "rewind_refuse_if_open_elsewhere_v1",
     "draft_activity_no_model_request_v1",
     "lifecycle_idle_v1",
-    "comment_images_v1"
+    "comment_images_v1",
+    "rewind_if_unanswered_v1"
    ],
-   "claude_code_version": "2.1.351",
+   "claude_code_version": "2.1.353",
    "cwd": "\u003cws\u003e",
    "fast_mode_disabled_reason": "sdk_opt_in_required",
    "fast_mode_state": "off",
@@ -3183,7 +3198,7 @@
    "memory_paths": {
     "auto": "\u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/memory/"
    },
-   "messaging_socket_path": "/tmp/cc-socks-1001/2994190.sock",
+   "messaging_socket_path": "/tmp/cc-socks-1001/3279141.sock",
    "model": "claude-opus-5-5",
    "original_cwd": "\u003cws\u003e",
    "output_style": "default",
@@ -3368,11 +3383,11 @@
   },
   {
    "api_error_status": null,
-   "duration_api_ms": 17,
-   "duration_ms": 220,
+   "duration_api_ms": 88,
+   "duration_ms": 365,
    "fast_mode_disabled_reason": "sdk_opt_in_required",
    "fast_mode_state": "off",
-   "first_content_frame_ms": 213,
+   "first_content_frame_ms": 292,
    "first_request_cache_read_input_tokens": 0,
    "first_request_input_tokens": 100,
    "is_error": false,
@@ -3415,7 +3430,7 @@
    "num_turns": 1,
    "permission_denials": [],
    "queued_turn_count": 0,
-   "request_sent_wall_ms": 1797794032992,
+   "request_sent_wall_ms": 1797805087006,
    "result": "Quick answer.",
    "result_index": 0,
    "safety_stops": 0,
@@ -3447,10 +3462,10 @@
    },
    "subtype": "success",
    "terminal_reason": "completed",
-   "time_to_request_ms": 205,
+   "time_to_request_ms": 279,
    "total_cost_usd": 0.0006000000000000001,
-   "ttft_ms": 214,
-   "ttft_stream_ms": 213,
+   "ttft_ms": 293,
+   "ttft_stream_ms": 291,
    "type": "result",
    "usage": {
     "cache_creation": {
@@ -3509,14 +3524,14 @@
        "id": "system_prompt",
        "kind": "used",
        "name": "System prompt",
-       "tokens": 11995
+       "tokens": 11985
       },
       {
        "color": "inactive",
        "id": "system_tools",
        "kind": "used",
        "name": "System tools",
-       "tokens": 7897
+       "tokens": 9966
       },
       {
        "color": "inactive",
@@ -3531,7 +3546,7 @@
        "id": "skills",
        "kind": "used",
        "name": "Skills",
-       "tokens": 2071
+       "tokens": 2147
       },
       {
        "color": "inactive",
@@ -3545,7 +3560,7 @@
        "id": "free_space",
        "kind": "free",
        "name": "Free space",
-       "tokens": 345037
+       "tokens": 342902
       }
      ],
      "gridRows": [
@@ -3556,7 +3571,7 @@
         "isFilled": true,
         "percentage": 3,
         "squareFullness": 1,
-        "tokens": 11995
+        "tokens": 11985
        },
        {
         "categoryName": "System prompt",
@@ -3564,15 +3579,15 @@
         "isFilled": true,
         "percentage": 3,
         "squareFullness": 1,
-        "tokens": 11995
+        "tokens": 11985
        },
        {
         "categoryName": "System prompt",
         "color": "promptBorder",
         "isFilled": true,
         "percentage": 3,
-        "squareFullness": 0.9987500000000002,
-        "tokens": 11995
+        "squareFullness": 0.9962499999999999,
+        "tokens": 11985
        },
        {
         "categoryName": "System tools",
@@ -3580,23 +3595,23 @@
         "isFilled": true,
         "percentage": 2,
         "squareFullness": 1,
-        "tokens": 7897
+        "tokens": 9966
        },
        {
         "categoryName": "System tools",
         "color": "inactive",
         "isFilled": true,
         "percentage": 2,
-        "squareFullness": 0.9742500000000001,
-        "tokens": 7897
+        "squareFullness": 1,
+        "tokens": 9966
        },
        {
         "categoryName": "Skills",
         "color": "warning",
         "isFilled": true,
         "percentage": 1,
-        "squareFullness": 0.5177499999999999,
-        "tokens": 2071
+        "squareFullness": 0.53675,
+        "tokens": 2147
        },
        {
         "categoryName": "Free space",
@@ -3604,7 +3619,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -3612,7 +3627,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -3620,7 +3635,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -3628,7 +3643,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        }
       ],
       [
@@ -3638,7 +3653,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -3646,7 +3661,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -3654,7 +3669,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -3662,7 +3677,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -3670,7 +3685,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -3678,7 +3693,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -3686,7 +3701,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -3694,7 +3709,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -3702,7 +3717,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -3710,7 +3725,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        }
       ],
       [
@@ -3720,7 +3735,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -3728,7 +3743,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -3736,7 +3751,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -3744,7 +3759,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -3752,7 +3767,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -3760,7 +3775,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -3768,7 +3783,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -3776,7 +3791,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -3784,7 +3799,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -3792,7 +3807,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        }
       ],
       [
@@ -3802,7 +3817,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -3810,7 +3825,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -3818,7 +3833,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -3826,7 +3841,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -3834,7 +3849,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -3842,7 +3857,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -3850,7 +3865,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -3858,7 +3873,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -3866,7 +3881,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -3874,7 +3889,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        }
       ],
       [
@@ -3884,7 +3899,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -3892,7 +3907,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -3900,7 +3915,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -3908,7 +3923,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -3916,7 +3931,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -3924,7 +3939,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -3932,7 +3947,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -3940,7 +3955,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -3948,7 +3963,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -3956,7 +3971,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        }
       ],
       [
@@ -3966,7 +3981,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -3974,7 +3989,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -3982,7 +3997,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -3990,7 +4005,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -3998,7 +4013,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -4006,7 +4021,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -4014,7 +4029,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -4022,7 +4037,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -4030,7 +4045,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -4038,7 +4053,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        }
       ],
       [
@@ -4048,7 +4063,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -4056,7 +4071,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -4064,7 +4079,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -4072,7 +4087,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -4080,7 +4095,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -4088,7 +4103,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -4096,7 +4111,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -4104,7 +4119,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -4112,7 +4127,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -4120,7 +4135,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        }
       ],
       [
@@ -4130,7 +4145,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -4138,7 +4153,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -4146,7 +4161,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -4154,7 +4169,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -4162,7 +4177,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -4170,7 +4185,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -4178,7 +4193,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -4186,7 +4201,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -4194,7 +4209,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -4202,7 +4217,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        }
       ],
       [
@@ -4212,7 +4227,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -4220,7 +4235,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -4228,7 +4243,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -4236,7 +4251,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -4244,7 +4259,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -4252,7 +4267,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -4260,7 +4275,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -4268,7 +4283,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -4276,7 +4291,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -4284,7 +4299,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        }
       ],
       [
@@ -4294,7 +4309,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Free space",
@@ -4302,7 +4317,7 @@
         "isFilled": true,
         "percentage": 86,
         "squareFullness": 1,
-        "tokens": 345037
+        "tokens": 342902
        },
        {
         "categoryName": "Autocompact buffer",
@@ -4377,15 +4392,15 @@
      "memoryFiles": [],
      "messageBreakdown": {
       "assistantMessageTokens": 10,
-      "attachmentTokens": 20100,
+      "attachmentTokens": 20161,
       "attachmentsByType": [
        {
         "name": "prompt_snapshot",
-        "tokens": 17667
+        "tokens": 17675
        },
        {
         "name": "skill_listing",
-        "tokens": 1709
+        "tokens": 1767
        },
        {
         "name": "agent_listing_delta",
@@ -4397,7 +4412,7 @@
        },
        {
         "name": "environment",
-        "tokens": 69
+        "tokens": 64
        },
        {
         "name": "model",
@@ -4420,7 +4435,7 @@
       "userMessageTokens": 5
      },
      "model": "claude-opus-5-5",
-     "percentage": 5,
+     "percentage": 6,
      "rawMaxTokens": 400000,
      "skills": {
       "includedSkills": 13,
@@ -4443,7 +4458,7 @@
        {
         "name": "code-review",
         "source": "built-in",
-        "tokens": 282
+        "tokens": 358
        },
        {
         "name": "simplify",
@@ -4491,7 +4506,7 @@
         "tokens": 30
        }
       ],
-      "tokens": 2071,
+      "tokens": 2147,
       "totalSkills": 13
      },
      "slashCommands": {
@@ -4504,7 +4519,7 @@
       "mode": "tst",
       "reason": "tst_enabled"
      },
-     "totalTokens": 21963
+     "totalTokens": 24098
     },
     "subtype": "success"
    },

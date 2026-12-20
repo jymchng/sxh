@@ -170,16 +170,16 @@ re-record the captures with `--golden` when Claude Code changed).
    interactively; `/context` in `-p` makes 25 `count_tokens` requests;
    the general-purpose subagent runs asynchronously in `-p` too.
 
-Generated 2026-12-20 19:32 UTC from Claude Code 2.1.351 and sxh 0.1.108 (sxh).
+Generated 2026-12-20 22:35 UTC from Claude Code 2.1.353 and sxh 0.1.109 (sxh).
 
 ## Summary
 
 | Class | Findings | Differences |
 |---|---|---|
-| sxh bugs (class a) | 4 | 89 |
-| Not yet classified | 0 | 0 |
-| Owner-approved deviations (class b, docs/differences-from-cc.md) | 45 | 3462 |
-| Environment differences (class c) | 16 | 4531 |
+| sxh bugs (class a) | 8 | 836 |
+| Not yet classified | 19 | 323 |
+| Owner-approved deviations (class b, docs/differences-from-cc.md) | 44 | 3247 |
+| Environment differences (class c) | 16 | 4502 |
 | Information: Claude Code facts the harness recorded (class i) | 0 | 0 |
 
 A finding groups the differences one cause explains (one entry of tests/parity/known.json, or one field when unclassified); the differences count every run and request it shows in.
@@ -188,132 +188,157 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 
 | Run | Claude Code exit | sxh exit | Requests (CC / sxh) | Differences |
 |---|---|---|---|---|
-| `agent.stream-json` | 0 | 0 | 4 / 4 | 125 |
-| `agent/slow-sub.stream-json` | 0 | 0 | 4 / 4 | 123 |
-| `agentbg.tui` | - | - | 6 / 9 | 132 |
-| `bash/denied.stream-json` | 0 | 0 | 2 / 2 | 53 |
-| `bash/allowed.stream-json` | 0 | 0 | 2 / 2 | 53 |
-| `bash/allowed.text` | 0 | 0 | 2 / 2 | 43 |
-| `bash/prompt.tui` | - | - | 4 / 4 | 84 |
-| `bash/auto.stream-json` | 0 | 0 | 2 / 2 | 53 |
-| `bash/mode-default.text` | 0 | 0 | 2 / 2 | 43 |
-| `bgbash.text` | 0 | 0 | 3 / 3 | 67 |
-| `bgbash.json` | 0 | 0 | 3 / 3 | 71 |
-| `bgbash.stream-json` | 0 | 0 | 3 / 3 | 102 |
-| `bgbashtui.tui` | - | - | 5 / 5 | 109 |
-| `compact/plain.stream-json` | 0 | 0 | 2 / 2 | 54 |
-| `compact/instructions.stream-json` | 0 | 0 | 2 / 2 | 54 |
-| `compact/text.text` | 0 | 0 | 2 / 2 | 43 |
-| `errors/credit.text` | 1 | 1 | 1 / 1 | 22 |
-| `errors/credit.stream-json` | 1 | 1 | 1 / 1 | 28 |
-| `errors/credit.tui` | - | - | 3 / 3 | 62 |
-| `errors/credit-api.text` | 1 | 1 | 6 / 2 | 34 |
-| `errors/auth.text` | 1 | 1 | 1 / 1 | 22 |
-| `errors/auth.stream-json` | 1 | 1 | 1 / 1 | 28 |
-| `errors/rate-recovers.stream-json` | 0 | 0 | 3 / 3 | 76 |
-| `errors/rate-persists.text` | 1 | 1 | 11 / 11 | 232 |
-| `errors/overloaded-recovers.stream-json` | 0 | 0 | 3 / 3 | 76 |
-| `errors/overloaded-persists.text` | 1 | 1 | 3 / 3 | 65 |
-| `errors/server-recovers.stream-json` | 0 | 0 | 2 / 2 | 54 |
-| `errors/server-persists.text` | 1 | 1 | 11 / 11 | 233 |
-| `errors/stream-overloaded.text` | 0 | 0 | 2 / 2 | 43 |
-| `errors/invalid.text` | 1 | 1 | 4 / 4 | 95 |
-| `files.stream-json` | 0 | 0 | 4 / 4 | 95 |
-| `guide.tui` | - | - | 6 / 9 | 131 |
-| `longoutput/bash.stream-json` | 0 | 0 | 2 / 2 | 56 |
-| `longoutput/text.text` | 0 | 0 | 1 / 1 | 22 |
-| `model/sonnet.json` | 0 | 0 | 1 / 1 | 25 |
-| `model/haiku.json` | 0 | 0 | 1 / 1 | 25 |
-| `model/opus.json` | 0 | 0 | 1 / 1 | 25 |
-| `model/id.json` | 0 | 0 | 1 / 1 | 27 |
-| `model/opus-4-6.json` | 0 | 0 | 1 / 1 | 27 |
-| `model/sonnet-4-5.json` | 0 | 0 | 1 / 1 | 27 |
-| `model/haiku-4-5.json` | 0 | 0 | 1 / 1 | 27 |
-| `model/best.json` | 0 | 0 | 1 / 1 | 25 |
-| `model/sonnet-1m.json` | 0 | 0 | 1 / 1 | 25 |
-| `model/opus-4-6-1m.json` | 0 | 0 | 1 / 1 | 27 |
-| `model/opusplan.json` | 0 | 0 | 1 / 1 | 25 |
-| `model/opusplan-plan.json` | 0 | 0 | 1 / 1 | 27 |
-| `model/haiku-plan.json` | 0 | 0 | 1 / 1 | 27 |
-| `model/pinned.json` | 0 | 0 | 1 / 1 | 24 |
-| `model/pinned-sonnet.json` | 0 | 0 | 1 / 1 | 24 |
-| `model/id-tools.stream-json` | 0 | 0 | 2 / 2 | 56 |
-| `model/id-tui.tui` | - | - | 3 / 3 | 64 |
-| `model/fallback.json` | 0 | 0 | 4 / 4 | 88 |
-| `model/switch.tui` | - | - | 3 / 3 | 68 |
-| `model/sonnet-tui.tui` | - | - | 3 / 3 | 62 |
-| `model/haiku-tui.tui` | - | - | 3 / 3 | 62 |
-| `model/fable-tui.tui` | - | - | 3 / 3 | 62 |
-| `movedbg.text` | 0 | 0 | 3 / 3 | 67 |
-| `parallel.stream-json` | 0 | 0 | 2 / 2 | 53 |
-| `permtool.text` | 0 | 0 | 4 / 4 | 85 |
-| `permtool.stream-json` | 0 | 0 | 4 / 4 | 95 |
-| `plain.text` | 0 | 0 | 1 / 1 | 22 |
-| `plain.json` | 0 | 0 | 1 / 1 | 25 |
-| `plain.stream-json` | 0 | 0 | 1 / 1 | 32 |
-| `plain.tui` | - | - | 3 / 3 | 62 |
-| `plain/api.json` | 0 | 0 | 6 / 2 | 37 |
-| `plain/api.stream-json` | 0 | 0 | 6 / 2 | 45 |
-| `plain/api-all-traffic.json` | 0 | 0 | 19 / 2 | 44 |
-| `plain/partial.stream-json` | 0 | 0 | 1 / 1 | 32 |
-| `quiet.stream-json` | 0 | 0 | 7 / 7 | 158 |
-| `sandbox/in.stream-json` | 0 | 0 | 2 / 2 | 53 |
-| `sandbox/out.stream-json` | 0 | 0 | 2 / 2 | 53 |
-| `sandbox/readfile.stream-json` | 0 | 0 | 2 / 2 | 53 |
-| `sandbox/readdir.stream-json` | 0 | 0 | 2 / 2 | 53 |
-| `sandbox/netno.stream-json` | 0 | 0 | 2 / 2 | 53 |
-| `sandbox/dis.stream-json` | 0 | 0 | 2 / 2 | 53 |
-| `sandbox/excl.stream-json` | 0 | 0 | 2 / 2 | 53 |
-| `sandbox/tmp.stream-json` | 0 | 0 | 2 / 2 | 53 |
-| `sandbox/dis-allowed.stream-json` | 0 | 0 | 2 / 2 | 53 |
-| `sandbox/noauto-in.stream-json` | 0 | 0 | 2 / 2 | 53 |
-| `sandbox/strict-dis.stream-json` | 0 | 0 | 2 / 2 | 53 |
-| `sandbox/dis-acceptedits.stream-json` | 0 | 0 | 2 / 2 | 53 |
-| `sandbox/dis-dontask.stream-json` | 0 | 0 | 2 / 2 | 53 |
-| `sandbox/in-dontask.stream-json` | 0 | 0 | 2 / 2 | 53 |
-| `sandbox/hosts-default.stream-json` | 0 | 0 | 2 / 2 | 53 |
-| `sdk/control.sdk` | 0 | 0 | 2 / 2 | 70 |
-| `sdk/mcp.sdk` | 0 | 0 | 2 / 2 | 77 |
-| `sdk/interrupt.sdk` | 0 | 0 | 2 / 2 | 62 |
-| `sdk/question.sdk` | 0 | 0 | 2 / 2 | 58 |
-| `sdk/sendnow.sdk` | 0 | 0 | 2 / 2 | 62 |
-| `sdk/requeue.sdk` | 0 | 0 | 3 / 3 | 98 |
-| `sdk/foldint.sdk` | 1 | 1 | 2 / 2 | 55 |
-| `sdk/join.sdk` | 0 | 0 | 2 / 2 | 70 |
+| `agent.stream-json` | 0 | 0 | 4 / 4 | 135 |
+| `agent/slow-sub.stream-json` | 0 | 0 | 4 / 4 | 133 |
+| `agentbg.tui` | - | - | 6 / 9 | 144 |
+| `bash/denied.stream-json` | 0 | 0 | 2 / 2 | 59 |
+| `bash/allowed.stream-json` | 0 | 0 | 2 / 2 | 59 |
+| `bash/allowed.text` | 0 | 0 | 2 / 2 | 49 |
+| `bash/prompt.tui` | - | - | 4 / 4 | 92 |
+| `bash/auto.stream-json` | 0 | 0 | 2 / 2 | 61 |
+| `bash/mode-default.text` | 0 | 0 | 2 / 2 | 49 |
+| `bgbash.text` | 0 | 0 | 3 / 3 | 76 |
+| `bgbash.json` | 0 | 0 | 3 / 3 | 81 |
+| `bgbash.stream-json` | 0 | 0 | 3 / 3 | 111 |
+| `bgbashtui.tui` | - | - | 5 / 5 | 123 |
+| `compact/plain.stream-json` | 0 | 0 | 2 / 2 | 60 |
+| `compact/instructions.stream-json` | 0 | 0 | 2 / 2 | 60 |
+| `compact/text.text` | 0 | 0 | 2 / 2 | 49 |
+| `errors/credit.text` | 1 | 1 | 1 / 1 | 25 |
+| `errors/credit.stream-json` | 1 | 1 | 1 / 1 | 31 |
+| `errors/credit.tui` | - | - | 3 / 3 | 69 |
+| `errors/credit-api.text` | 1 | 1 | 6 / 2 | 38 |
+| `errors/auth.text` | 1 | 1 | 1 / 1 | 25 |
+| `errors/auth.stream-json` | 1 | 1 | 1 / 1 | 31 |
+| `errors/rate-recovers.stream-json` | 0 | 0 | 3 / 3 | 85 |
+| `errors/rate-persists.text` | 1 | 1 | 11 / 11 | 265 |
+| `errors/overloaded-recovers.stream-json` | 0 | 0 | 3 / 3 | 85 |
+| `errors/overloaded-persists.text` | 1 | 1 | 3 / 3 | 74 |
+| `errors/server-recovers.stream-json` | 0 | 0 | 2 / 2 | 60 |
+| `errors/server-persists.text` | 1 | 1 | 11 / 11 | 266 |
+| `errors/stream-overloaded.text` | 0 | 0 | 2 / 2 | 49 |
+| `errors/invalid.text` | 1 | 1 | 8 / 4 | 108 |
+| `files.stream-json` | 0 | 0 | 4 / 4 | 108 |
+| `guide.tui` | - | - | 6 / 9 | 143 |
+| `longoutput/bash.stream-json` | 0 | 0 | 2 / 2 | 62 |
+| `longoutput/text.text` | 0 | 0 | 1 / 1 | 25 |
+| `model/sonnet.json` | 0 | 0 | 1 / 1 | 28 |
+| `model/haiku.json` | 0 | 0 | 1 / 1 | 28 |
+| `model/opus.json` | 0 | 0 | 1 / 1 | 28 |
+| `model/id.json` | 0 | 0 | 1 / 1 | 30 |
+| `model/opus-4-6.json` | 0 | 0 | 1 / 1 | 30 |
+| `model/sonnet-4-5.json` | 0 | 0 | 1 / 1 | 30 |
+| `model/haiku-4-5.json` | 0 | 0 | 1 / 1 | 30 |
+| `model/best.json` | 0 | 0 | 1 / 1 | 28 |
+| `model/sonnet-1m.json` | 0 | 0 | 1 / 1 | 28 |
+| `model/opus-4-6-1m.json` | 0 | 0 | 1 / 1 | 30 |
+| `model/opusplan.json` | 0 | 0 | 1 / 1 | 28 |
+| `model/opusplan-plan.json` | 0 | 0 | 1 / 1 | 30 |
+| `model/haiku-plan.json` | 0 | 0 | 1 / 1 | 30 |
+| `model/pinned.json` | 0 | 0 | 1 / 1 | 27 |
+| `model/pinned-sonnet.json` | 0 | 0 | 1 / 1 | 27 |
+| `model/id-tools.stream-json` | 0 | 0 | 2 / 2 | 62 |
+| `model/id-tui.tui` | - | - | 3 / 3 | 72 |
+| `model/fallback.json` | 0 | 0 | 4 / 4 | 100 |
+| `model/switch.tui` | - | - | 3 / 3 | 74 |
+| `model/sonnet-tui.tui` | - | - | 3 / 3 | 68 |
+| `model/haiku-tui.tui` | - | - | 3 / 3 | 68 |
+| `model/fable-tui.tui` | - | - | 3 / 3 | 68 |
+| `movedbg.text` | 0 | 0 | 3 / 3 | 76 |
+| `parallel.stream-json` | 0 | 0 | 2 / 2 | 59 |
+| `permtool.text` | 0 | 0 | 4 / 4 | 97 |
+| `permtool.stream-json` | 0 | 0 | 4 / 4 | 107 |
+| `plain.text` | 0 | 0 | 1 / 1 | 25 |
+| `plain.json` | 0 | 0 | 1 / 1 | 28 |
+| `plain.stream-json` | 0 | 0 | 1 / 1 | 35 |
+| `plain.tui` | - | - | 3 / 3 | 68 |
+| `plain/api.json` | 0 | 0 | 6 / 2 | 40 |
+| `plain/api.stream-json` | 0 | 0 | 6 / 2 | 48 |
+| `plain/api-all-traffic.json` | 0 | 0 | 19 / 2 | 47 |
+| `plain/partial.stream-json` | 0 | 0 | 1 / 1 | 35 |
+| `quiet.stream-json` | 0 | 0 | 7 / 7 | 179 |
+| `sandbox/in.stream-json` | 0 | 0 | 2 / 2 | 59 |
+| `sandbox/out.stream-json` | 0 | 0 | 2 / 2 | 59 |
+| `sandbox/readfile.stream-json` | 0 | 0 | 2 / 2 | 59 |
+| `sandbox/readdir.stream-json` | 0 | 0 | 2 / 2 | 59 |
+| `sandbox/netno.stream-json` | 0 | 0 | 2 / 2 | 60 |
+| `sandbox/dis.stream-json` | 0 | 0 | 2 / 2 | 59 |
+| `sandbox/excl.stream-json` | 0 | 0 | 2 / 2 | 59 |
+| `sandbox/tmp.stream-json` | 0 | 0 | 2 / 2 | 59 |
+| `sandbox/dis-allowed.stream-json` | 0 | 0 | 2 / 2 | 59 |
+| `sandbox/noauto-in.stream-json` | 0 | 0 | 2 / 2 | 59 |
+| `sandbox/strict-dis.stream-json` | 0 | 0 | 2 / 2 | 59 |
+| `sandbox/dis-acceptedits.stream-json` | 0 | 0 | 2 / 2 | 59 |
+| `sandbox/dis-dontask.stream-json` | 0 | 0 | 2 / 2 | 60 |
+| `sandbox/in-dontask.stream-json` | 0 | 0 | 2 / 2 | 59 |
+| `sandbox/hosts-default.stream-json` | 0 | 0 | 2 / 2 | 60 |
+| `sdk/control.sdk` | 0 | 0 | 2 / 2 | 81 |
+| `sdk/mcp.sdk` | 0 | 0 | 2 / 2 | 88 |
+| `sdk/interrupt.sdk` | 0 | 0 | 2 / 2 | 68 |
+| `sdk/question.sdk` | 0 | 0 | 2 / 2 | 65 |
+| `sdk/sendnow.sdk` | 0 | 0 | 2 / 2 | 68 |
+| `sdk/requeue.sdk` | 0 | 0 | 3 / 3 | 109 |
+| `sdk/foldint.sdk` | 1 | 1 | 2 / 2 | 61 |
+| `sdk/join.sdk` | 0 | 0 | 2 / 2 | 76 |
 | `sdk/idle.sdk` | 1 | 1 | 0 / 0 | 7 |
-| `sdk/unanswered.sdk` | 0 | 0 | 2 / 2 | 58 |
-| `sdk/cron.sdk` | 0 | 0 | 3 / 3 | 91 |
-| `sdk/listchanged.sdk` | 0 | 0 | 2 / 2 | 77 |
-| `sdk/manifests.sdk` | 0 | 0 | 2 / 2 | 77 |
-| `sdk/rewind.sdk` | 0 | 0 | 4 / 4 | 127 |
-| `sdk/hookfail.sdk` | 0 | 0 | 2 / 2 | 75 |
-| `sdk/hookask.sdk` | 0 | 0 | 2 / 2 | 72 |
-| `sdk/context.sdk` | 0 | 0 | 27 / 28 | 548 |
-| `slash/context.text` | 0 | 0 | 25 / 25 | 361 |
+| `sdk/unanswered.sdk` | 0 | 0 | 2 / 2 | 65 |
+| `sdk/cron.sdk` | 0 | 0 | 3 / 3 | 100 |
+| `sdk/listchanged.sdk` | 0 | 0 | 2 / 2 | 88 |
+| `sdk/manifests.sdk` | 0 | 0 | 2 / 2 | 88 |
+| `sdk/rewind.sdk` | 0 | 0 | 4 / 4 | 139 |
+| `sdk/hookfail.sdk` | 0 | 0 | 2 / 2 | 87 |
+| `sdk/hookask.sdk` | 0 | 0 | 2 / 2 | 83 |
+| `sdk/context.sdk` | 0 | 0 | 27 / 28 | 559 |
+| `slash/context.text` | 0 | 0 | 26 / 25 | 373 |
 | `slash/compact-empty.text` | 0 | 0 | 0 / 0 | 1 |
 | `slash/model.text` | 0 | 0 | 0 / 0 | 1 |
 | `slash/model-opusplan.text` | 0 | 0 | 0 / 0 | 1 |
 | `slash/model-1m.text` | 0 | 0 | 0 / 0 | 1 |
 | `slash/model-pinned.text` | 0 | 0 | 0 / 0 | 1 |
 | `slash/model-set.text` | 0 | 0 | 0 / 0 | 1 |
-| `slash/cost.text` | 0 | 0 | 0 / 0 | 1 |
-| `slash/unknown.text` | 0 | 0 | 1 / 1 | 23 |
+| `slash/cost.text` | 0 | 0 | 0 / 0 | 2 |
+| `slash/unknown.text` | 0 | 0 | 1 / 1 | 26 |
 | `slash/clear.text` | 0 | 0 | 0 / 0 | 1 |
-| `slash/context-json.stream-json` | 0 | 0 | 25 / 25 | 377 |
-| `teams.stream-json` | 0 | 0 | 4 / 4 | 125 |
-| `teams.tui` | - | - | 7 / 7 | 149 |
-| `thinking/default.stream-json` | 0 | 0 | 1 / 1 | 32 |
-| `thinking/low.stream-json` | 0 | 0 | 1 / 1 | 32 |
-| `thinking/medium.stream-json` | 0 | 0 | 1 / 1 | 32 |
-| `thinking/high.stream-json` | 0 | 0 | 1 / 1 | 32 |
-| `thinking/xhigh.stream-json` | 0 | 0 | 1 / 1 | 32 |
-| `thinking/max.stream-json` | 0 | 0 | 1 / 1 | 32 |
-| `thinking/off.stream-json` | 0 | 0 | 1 / 1 | 32 |
-| `thinking/budget.stream-json` | 0 | 0 | 1 / 1 | 32 |
-| `thinking/tui.tui` | - | - | 3 / 3 | 62 |
-| `todo.stream-json` | 0 | 0 | 2 / 2 | 53 |
+| `slash/context-json.stream-json` | 0 | 0 | 26 / 25 | 399 |
+| `teams.stream-json` | 0 | 0 | 4 / 4 | 135 |
+| `teams.tui` | - | - | 7 / 7 | 161 |
+| `thinking/default.stream-json` | 0 | 0 | 1 / 1 | 35 |
+| `thinking/low.stream-json` | 0 | 0 | 1 / 1 | 35 |
+| `thinking/medium.stream-json` | 0 | 0 | 1 / 1 | 35 |
+| `thinking/high.stream-json` | 0 | 0 | 1 / 1 | 35 |
+| `thinking/xhigh.stream-json` | 0 | 0 | 1 / 1 | 35 |
+| `thinking/max.stream-json` | 0 | 0 | 1 / 1 | 35 |
+| `thinking/off.stream-json` | 0 | 0 | 1 / 1 | 35 |
+| `thinking/budget.stream-json` | 0 | 0 | 1 / 1 | 35 |
+| `thinking/tui.tui` | - | - | 3 / 3 | 68 |
+| `todo.stream-json` | 0 | 0 | 2 / 2 | 59 |
 
 ## sxh bugs (class a)
+
+### /context in -p: the figures differ
+
+- Id: `a-context-print`
+- Location: internal/history (session.context figures), internal/providers (model windows); count_tokens needs daemon support
+- Since classa (2026-12-18) the method is Claude Code 2.1.351's (count_tokens per part, its 400k report window, the skills before the first listing, in the listing's order); what the adapted texts change is b-context-figures. Left: any other difference in the report.
+- Runs (2): `slash/context-json.stream-json`, `slash/context.text`
+- Fields (8): `count[POST /v1/messages/count_tokens]`, `stdout[assistant(text)#1].context_usage.categories[Autocompact buffer].id`, `stdout[assistant(text)#1].context_usage.categories[Free space].id`, `stdout[assistant(text)#1].context_usage.categories[Messages].id`, `stdout[assistant(text)#1].context_usage.categories[Skills].id`, `stdout[assistant(text)#1].context_usage.categories[System prompt].id`, `stdout[assistant(text)#1].context_usage.categories[System tools (deferred)].id`, `stdout[assistant(text)#1].context_usage.categories[System tools].id`
+
+  `count[POST /v1/messages/count_tokens]` in `slash/context-json.stream-json` (requests):
+  - Claude Code: `26`
+  - sxh: `25`
+  - cc:POST /v1/messages/count_tokens; cc:POST /v1/messages/count_tokens; cc:POST /v1/messages/count_tokens; cc:POST /v1/messages/count_tokens; cc:POST /v1/messages/count_tokens; cc:POST /v1/messages/count_tokens; cc:POST /v1/messages/count_tokens; cc:POST /v1/messages/count_tokens; cc:POST /v1/messages/count_tokens; cc:POST /v1/messages/count_tokens; cc:POST /v1/messages/count_tokens; cc:POST /v1/messages/count_tokens; cc:POST /v1/messages/count_tokens; cc:POST /v1/messages/count_tokens; cc:POST /v1/messages/count_tokens; cc:POST /v1/messages/count_tokens; cc:POST /v1/messages/count_tokens; cc:POST /v1/messages/count_tokens; cc:POST /v1/messages/count_tokens; cc:POST /v1/messages/count_tokens; cc:POST /v1/messages/count_tokens; cc:POST /v1/messages/count_tokens; cc:POST /v1/messages/count_tokens; cc:POST /v1/messages/count_tokens; cc:POST /v1/messages/count_tokens; cc:POST /v1/messages/count_tokens; sxh:POST /v1/messages/count_tokens; sxh:POST /v1/messages/count_tokens; sxh:POST /v1/messages/count_tokens; sxh:POST /v1/messages/count_tokens; sxh:POST /v1/messages/count_tokens; sxh:POST /v1/messages/count_tokens; sxh:POST /v1/messages/count_tokens; sxh:POST /v1/messages/count_tokens; sxh:POST /v1/messages/count_tokens; sxh:POST /v1/messages/count_tokens; sxh:POST /v1/messages/count_tokens; sxh:POST /v1/messages/count_tokens; sxh:POST /v1/messages/count_tokens; sxh:POST /v1/messages/count_tokens; sxh:POST /v1/messages/count_tokens; sxh:POST /v1/messages/count_tokens; sxh:POST /v1/messages/count_tokens; sxh:POST /v1/messages/count_tokens; sxh:POST /v1/messages/count_tokens; sxh:POST /v1/messages/count_tokens; sxh:POST /v1/messages/count_tokens; sxh:POST /v1/messages/count_tokens; sxh:POST /v1/messages/count_tokens; sxh:POST /v1/messages/count_tokens; sxh:POST /v1/messages/count_tokens
+
+  `stdout[assistant(text)#1].context_usage.categories[System prompt].id` in `slash/context-json.stream-json` (output):
+  - Claude Code: `system_prompt`
+  - sxh: (absent)
+
+  `stdout[assistant(text)#1].context_usage.categories[System tools].id` in `slash/context-json.stream-json` (output):
+  - Claude Code: `system_tools`
+  - sxh: (absent)
+
+  `stdout[assistant(text)#1].context_usage.categories[System tools (deferred)].id` in `slash/context-json.stream-json` (output):
+  - Claude Code: `system_tools_deferred`
+  - sxh: (absent)
 
 ### SDK runs: tool result texts (cron task ids and times)
 
@@ -324,9 +349,9 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Fields (1): `body.messages[3].content[0].content`
 
   `body.messages[3].content[0].content` in `sdk/cron.sdk` (POST /v1/messages cron-after#1):
-  - Claude Code: `Scheduled one-shot task b9fbff85 (Every minute). Next run: Dec 20 7:13pm. Session-only (not written to disk, dies when Claude exits). It will fire once then auto-delete.`
-  - sxh: `Scheduled one-shot task d8fdc22d (Every minute). Next run: Dec 20 7:13pm. Session-only (not kept across a restart, dies when <product>-daemon exits). It will fire once then auto-delete.`
-  - 1 line(s) only in Claude Code: "Scheduled one-shot task b9fbff85 (Every minute). Next run: Dec 20 7:13pm. Session-only (not written to disk, dies when Claude exits). It will fire once then auto-delete."; 1 line(s) only in sxh: "Scheduled one-shot task d8fdc22d (Every minute). Next run: Dec 20 7:13pm. Session-only (not kept across a restart, dies when <product>-daemon exits). It will fire once then auto-delete."
+  - Claude Code: `Scheduled one-shot task b6e4b944 (* * * * *). Next run: Dec 20 10:18pm. Session-only (not written to disk, dies when Claude exits). It will fire once then auto-delete.`
+  - sxh: `Scheduled one-shot task 17a007c1 (Every minute). Next run: Dec 20 10:18pm. Session-only (not kept across a restart, dies when <product>-daemon exits). It will fire once then auto-delete.`
+  - 1 line(s) only in Claude Code: "Scheduled one-shot task b6e4b944 (* * * * *). Next run: Dec 20 10:18pm. Session-only (not written to disk, dies when Claude exits). It will fire once then auto-delete."; 1 line(s) only in sxh: "Scheduled one-shot task 17a007c1 (Every minute). Next run: Dec 20 10:18pm. Session-only (not kept across a restart, dies when <product>-daemon exits). It will fire once then auto-delete."
 
 ### SDK runs: stream-json message fields
 
@@ -334,7 +359,7 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Location: internal/runtime/agent (message id on the stream events), internal/permissions (denial text), internal/tools/builtin (result texts), cmd/sxh/headless_cc.go
 - The generic entry's fields in the sdk/* runs only (close351, 2026-12-20: outside them it matches nothing in the full run). Seen: user_message_uuid on assistant messages and the other fields of the SDK scenarios. The SDK control protocol work (sdk3) owns these runs.
 - Runs (13): `sdk/control.sdk`, `sdk/cron.sdk`, `sdk/foldint.sdk`, `sdk/hookask.sdk`, `sdk/hookfail.sdk`, `sdk/join.sdk`, `sdk/listchanged.sdk`, `sdk/manifests.sdk`, `sdk/mcp.sdk`, `sdk/question.sdk`, `sdk/requeue.sdk`, `sdk/rewind.sdk`, and 1 more
-- Fields (29): `stdout[assistant(text)#1].user_message_uuid`, `stdout[assistant(text)#1].user_message_uuids`, `stdout[assistant(text)#2].user_message_uuid`, `stdout[assistant(text)#2].user_message_uuids`, `stdout[assistant(tool_use)#1].tool_use_meta`, `stdout[assistant(tool_use)#1].user_message_uuid`, `stdout[assistant(tool_use)#1].user_message_uuids`, `stdout[stream_event#1].owed_rows`, and 21 more
+- Fields (33): `stdout[assistant(text)#1].user_message_uuid`, `stdout[assistant(text)#1].user_message_uuids`, `stdout[assistant(text)#2].user_message_uuid`, `stdout[assistant(text)#2].user_message_uuids`, `stdout[assistant(tool_use)#1].tool_use_meta`, `stdout[assistant(tool_use)#1].user_message_uuid`, `stdout[assistant(tool_use)#1].user_message_uuids`, `stdout[stream_event#1].owed_rows`, and 25 more
 
   `stdout[assistant(text)#2].user_message_uuid` in `sdk/control.sdk` (output):
   - Claude Code: (absent)
@@ -369,8 +394,26 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Id: `a-sdk-tool-text`
 - Location: internal/application/agents* (subagent tools), internal/tools/builtin (Cron, Monitor, SendMessage texts), goal tools
 - The generic entry's fields in the sdk/* runs only (close351, 2026-12-20). Seen: sdk/context.sdk, whose count_tokens requests have the Agent and ListAgents texts without SendMessage and Monitor's limit. The SDK control protocol work (sdk3) owns these runs.
-- Runs (1): `sdk/context.sdk`
-- Fields (4): `body.tools[Agent].description`, `body.tools[ListAgents].description`, `body.tools[Monitor].description`, `body.tools[Monitor].input_schema.properties.timeout_ms.description`
+- Runs (16): `sdk/context.sdk`, `sdk/control.sdk`, `sdk/cron.sdk`, `sdk/foldint.sdk`, `sdk/hookask.sdk`, `sdk/hookfail.sdk`, `sdk/interrupt.sdk`, `sdk/join.sdk`, `sdk/listchanged.sdk`, `sdk/manifests.sdk`, `sdk/mcp.sdk`, `sdk/question.sdk`, and 4 more
+- Fields (7): `body.tools[Agent].description`, `body.tools[ListAgents].description`, `body.tools[Monitor].description`, `body.tools[Monitor].input_schema.properties.timeout_ms.description`, `body.tools[Read].description`, `body.tools[ReportFindings].input_schema.properties.findings.items.properties.branch`, `body.tools[ScheduleWakeup].input_schema.properties.prompt.description`
+
+  `body.tools[Read].description` in `sdk/context.sdk` (POST /v1/messages quick#1):
+
+  ```
+  1 line(s) only in Claude Code: "- By default, returns up to 25,000 tokens a call, however many lines that is. A longer file comes as its first page, or as an error that says how to read it."
+  1 line(s) only in sxh: "- Reads up to 2000 lines by default."
+  ```
+
+  `body.tools[ReportFindings].input_schema.properties.findings.items.properties.branch` in `sdk/context.sdk` (POST /v1/messages quick#1):
+  - Claude Code: `{"description":"Set ONLY when the review instructions ask for it","type":"string"}`
+  - sxh: (absent)
+
+  `body.tools[ScheduleWakeup].input_schema.properties.prompt.description` in `sdk/context.sdk` (POST /v1/messages quick#1):
+
+  ```
+  1 line(s) only in Claude Code: "The /loop input to fire on wake-up, exactly as /loop's instructions or the latest loop reminder gives it. Required unless `stop` is true."
+  1 line(s) only in sxh: "The /loop input to fire on wake-up. Pass the same /loop input verbatim each turn so the next firing re-enters the skill and continues the loop. For autonomous /loop (no user prompt), pass the literal sentinel `<<autonomous-loop-dynamic>>` instead (the dynamic-…"
+  ```
 
   `body.tools[Agent].description` in `sdk/context.sdk` (POST /v1/messages/count_tokens POST /v1/messages/count_tokens#12):
 
@@ -379,23 +422,279 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
   1 line(s) only in sxh: "- A previously spawned agent cannot be continued from here; every Agent call starts fresh (except subagent_type: \"fork\", which inherits your context)."
   ```
 
-  `body.tools[ListAgents].description` in `sdk/context.sdk` (POST /v1/messages/count_tokens POST /v1/messages/count_tokens#12):
+### stream-json assistant, user, system and stream_event messages: fields differ
+
+- Id: `a-stream-messages`
+- Location: internal/runtime/agent (message id on the stream events), internal/permissions (denial text), internal/tools/builtin (result texts), cmd/sxh/headless_cc.go
+- Matches nothing outside the sdk/* runs in the full run of 2026-12-20 (close351); those are a-sdk-stream-messages. Closed by close351: a result written while the next turn runs counts no call of that turn, a held result's subagent_stats, thinking_duration_ms is a timing (volatile). Known and not in a scenario: the permission_decision reason_type of a Read that an allow rule names (Claude Code rule, sxh mode; docs/cc-parity/knowledge/03-tools.md).
+- Runs (4): `files.stream-json`, `sandbox/dis-dontask.stream-json`, `sandbox/hosts-default.stream-json`, `sandbox/netno.stream-json`
+- Fields (3): `stdout[user(tool_result)#1].tool_result_meta[0].blocked_hosts`, `stdout[user(tool_result)#1].tool_result_meta[0].denial_words`, `stdout[user(tool_result)#3].tool_result_meta[0].write_kind`
+
+  `stdout[user(tool_result)#3].tool_result_meta[0].write_kind` in `files.stream-json` (output):
+  - Claude Code: `create`
+  - sxh: (absent)
+
+  `stdout[user(tool_result)#1].tool_result_meta[0].denial_words` in `sandbox/dis-dontask.stream-json` (output):
+  - Claude Code: `{"advice":"IMPORTANT: You *may* attempt to accomplish this action using other tools that might naturally be used to accomplish this goal, e.g. using head instead of cat. But you *should not* attempt to work around this denial in malicious ways, e.g. do not use your ability to run tests to execute no…`
+  - sxh: (absent)
+
+  `stdout[user(tool_result)#1].tool_result_meta[0].blocked_hosts` in `sandbox/hosts-default.stream-json` (output):
+  - Claude Code: `["example.org"]`
+  - sxh: (absent)
+
+### Session title request body (sxh's own design)
+
+- Id: `a-title-body`
+- Location: internal/ccprompt/title.go
+- Requests the stub has no rule for (the notification turns, sxh's -p title request where it sends one). Since classa (2026-12-18) the entry comes after the owner decisions, so their differences on these requests (billing block, attribution, product line, identity headers) are class b; left: what else differs on them.
+- Runs (3): `agent.stream-json`, `agent/slow-sub.stream-json`, `slash/unknown.text`
+- Fields (2): `body.messages[1].content`, `body.messages[1].content[0].text`
+
+  `body.messages[1].content` in `agent.stream-json` (POST /v1/messages unmatched#1):
 
   ```
-  1 line(s) only in Claude Code: "Lists agents you can SendMessage to — in-process subagents you spawned, the teammates on your team, other local Claude sessions on this machine, your Claude sessions running in the cloud (when this session has cloud access; a cloud session receives your mess…"
-  1 line(s) only in sxh: "Lists the agents and Claude sessions this session can see — in-process subagents you spawned, the teammates on your team, other local Claude sessions on this machine, your Claude sessions running in the cloud (when this session has cloud access), and (when R…"
+  5 line(s) only in Claude Code: "- update-config: Use this skill to configure the <product> harness via settings.json. Automated behaviors (\"from now on when X\", \"each time X\", \"whenever X\", \"before/after X\") require hooks configured in settings.json - the harness executes these, not Claude, …" | "- code-review: Review the current diff, or a PR number/branch/path target, for correctness bugs (plus, from medium up on most models, broken CLAUDE.md rules; for cleanups, see /simplify) at the effort level given first, before any target (low|medium|high|xhigh…" | "- claude-api: Reference for the Claude API, SDKs, model migration and the `ant` CLI, which manages the user's account." | "TRIGGER — read FIRST, before you answer, run a command or open a file (already started? read it now); don't skip because it \"looks like a one-liner\" — whenever: the prompt names Claude/Anthropic in any form (Claude, Anthropic, Fable, Opus, Sonnet, Haiku, `…" | "- init: Initialize a new CLAUDE.md file with codebase documentation"
+  5 line(s) only in sxh: "- update-config: Use this skill to configure the <product> harness via settings.json. Automated behaviors (\"from now on when X\", \"each time X\", \"whenever X\", \"before/after X\") require hooks configured in settings.json - the harness executes these, not Claude, …" | "- code-review: Review the current diff, or a PR number/branch/path target, for correctness bugs (plus, from medium up on most models, broken CLAUDE.md rules; for cleanups, see /simplify) at the effort level given first, before any target (low|medium|high|xhigh…" | "- claude-api: Reference for the Claude API / Anthropic SDK — model ids, pricing, params, streaming, tool use, MCP, agents, caching, token counting, model migration." | "TRIGGER — read FIRST, before you answer, run a command or open a file (already started? read it now); don't skip because it \"looks like a one-liner\" — whenever: the prompt names Claude/Anthropic in any form (Claude, Anthropic, Fable, Opus, Sonnet, Haiku, `…" | "- init: Initialize a new AGENTS.md file with codebase documentation"
   ```
 
-  `body.tools[Monitor].description` in `sdk/context.sdk` (POST /v1/messages/count_tokens POST /v1/messages/count_tokens#20):
+  `body.messages[1].content[0].text` in `slash/unknown.text` (POST /v1/messages unmatched#1):
 
   ```
-  1 line(s) only in Claude Code: "…timeout_ms` (default 5 minutes, at most 30 minutes): it is killed and you get one notice with the event count. Re-arm it if you still need the watch; for a long watch (PR monitoring, log tails) set `timeout_ms` to the maximum and re-arm on each expiry, and …"
-  1 line(s) only in sxh: "…timeout_ms` (default 5 minutes, at most 10 minutes): it is killed and you get one notice with the event count. Re-arm it if you still need the watch; for a long watch (PR monitoring, log tails) set `timeout_ms` to the maximum and re-arm on each expiry, and …"
+  5 line(s) only in Claude Code: "- update-config: Use this skill to configure the <product> harness via settings.json. Automated behaviors (\"from now on when X\", \"each time X\", \"whenever X\", \"before/after X\") require hooks configured in settings.json - the harness executes these, not Claude, …" | "- code-review: Review the current diff, or a PR number/branch/path target, for correctness bugs (plus, from medium up on most models, broken CLAUDE.md rules; for cleanups, see /simplify) at the effort level given first, before any target (low|medium|high|xhigh…" | "- claude-api: Reference for the Claude API, SDKs, model migration and the `ant` CLI, which manages the user's account." | "TRIGGER — read FIRST, before you answer, run a command or open a file (already started? read it now); don't skip because it \"looks like a one-liner\" — whenever: the prompt names Claude/Anthropic in any form (Claude, Anthropic, Fable, Opus, Sonnet, Haiku, `…" | "- init: Initialize a new CLAUDE.md file with codebase documentation"
+  5 line(s) only in sxh: "- update-config: Use this skill to configure the <product> harness via settings.json. Automated behaviors (\"from now on when X\", \"each time X\", \"whenever X\", \"before/after X\") require hooks configured in settings.json - the harness executes these, not Claude, …" | "- code-review: Review the current diff, or a PR number/branch/path target, for correctness bugs (plus, from medium up on most models, broken CLAUDE.md rules; for cleanups, see /simplify) at the effort level given first, before any target (low|medium|high|xhigh…" | "- claude-api: Reference for the Claude API / Anthropic SDK — model ids, pricing, params, streaming, tool use, MCP, agents, caching, token counting, model migration." | "TRIGGER — read FIRST, before you answer, run a command or open a file (already started? read it now); don't skip because it \"looks like a one-liner\" — whenever: the prompt names Claude/Anthropic in any form (Claude, Anthropic, Fable, Opus, Sonnet, Haiku, `…" | "- init: Initialize a new AGENTS.md file with codebase documentation"
   ```
 
-  `body.tools[Monitor].input_schema.properties.timeout_ms.description` in `sdk/context.sdk` (POST /v1/messages/count_tokens POST /v1/messages/count_tokens#20):
-  - Claude Code: `Kill the monitor after this deadline. Default 300000ms. Deadlines above 1800000ms are capped to 1800000ms. You are notified at expiry and can re-arm.`
-  - sxh: `Kill the monitor after this deadline. Default 300000ms. Deadlines above 600000ms are capped to 600000ms. You are notified at expiry and can re-arm.`
+### Tool lists and texts: ListAgents in the subagent, the goal tools in the TUI, the deferred tools' sxh texts
+
+- Id: `a-tool-text`
+- Location: internal/application/agents* (subagent tools), internal/tools/builtin (Cron, Monitor, SendMessage texts), goal tools
+- Matches nothing outside the sdk/* runs in the full run of 2026-12-20 (close351); those are a-sdk-tool-text. Closed by close351: the Bash text in auto mode on claude-opus-5-5 has no "IMPORTANT: Avoid …" bullet, and the older Bash text is 2.1.351's.
+- Runs (99): `agent.stream-json`, `agent/slow-sub.stream-json`, `agentbg.tui`, `bash/allowed.stream-json`, `bash/allowed.text`, `bash/auto.stream-json`, `bash/denied.stream-json`, `bash/mode-default.text`, `bash/prompt.tui`, `bgbash.json`, `bgbash.stream-json`, `bgbash.text`, and 87 more
+- Fields (4): `body.tools(names)`, `body.tools[Read].description`, `body.tools[ReportFindings].input_schema.properties.findings.items.properties.branch`, `body.tools[ScheduleWakeup].input_schema.properties.prompt.description`
+
+  `body.tools[Read].description` in `agent.stream-json` (POST /v1/messages call#1):
+
+  ```
+  1 line(s) only in Claude Code: "- By default, returns up to 25,000 tokens a call, however many lines that is. A longer file comes as its first page, or as an error that says how to read it."
+  1 line(s) only in sxh: "- Reads up to 2000 lines by default."
+  ```
+
+  `body.tools[ReportFindings].input_schema.properties.findings.items.properties.branch` in `agent.stream-json` (POST /v1/messages call#1):
+  - Claude Code: `{"description":"Set ONLY when the review instructions ask for it","type":"string"}`
+  - sxh: (absent)
+
+  `body.tools[ScheduleWakeup].input_schema.properties.prompt.description` in `agent.stream-json` (POST /v1/messages call#1):
+
+  ```
+  1 line(s) only in Claude Code: "The /loop input to fire on wake-up, exactly as /loop's instructions or the latest loop reminder gives it. Required unless `stop` is true."
+  1 line(s) only in sxh: "The /loop input to fire on wake-up. Pass the same /loop input verbatim each turn so the next firing re-enters the skill and continues the loop. For autonomous /loop (no user prompt), pass the literal sentinel `<<autonomous-loop-dynamic>>` instead (the dynamic-…"
+  ```
+
+  `body.tools(names)` in `slash/context-json.stream-json` (POST /v1/messages/count_tokens POST /v1/messages/count_tokens#14):
+  - Claude Code: `Agent,Bash,Edit,ListAgents,Read,ReportFindings,ScheduleWakeup,Skill,ToolSearch,Workflow,Write`
+  - sxh: `CronCreate`
+  - only Claude Code: Agent, Bash, Edit, ListAgents, Read, ReportFindings, ScheduleWakeup, Skill, ToolSearch, Workflow, Write; only sxh: CronCreate
+
+## Not yet classified
+
+### `body.messages[0].content`
+
+- Runs (2): `slash/context-json.stream-json`, `slash/context.text`
+- Fields (1): `body.messages[0].content`
+
+  `body.messages[0].content` in `slash/context-json.stream-json` (POST /v1/messages/count_tokens POST /v1/messages/count_tokens#6):
+
+  ```
+  21 line(s) only in Claude Code: "CronCreate" | "CronDelete" | "CronList" | "EnterWorktree" | "ExitWorktree" | "Monitor" | … 15 more
+  1 line(s) only in sxh: "Do build original games, games in a genre or with similar mechanics, and games from the user's own designs and assets. Don't build a recreation of a specific existing game (its name, characters, art, music, levels or look), even if it is renamed or called orig…"
+  ```
+
+### `body.messages[0].content[3].text`
+
+- Runs (1): `model/id-tui.tui`
+- Fields (1): `body.messages[0].content[3].text`
+
+  `body.messages[0].content[3].text` in `model/id-tui.tui` (POST /v1/messages main#1):
+
+  ```
+  1 line(s) only in Claude Code: "…dbox, CI) and the `/skill-doctor` report; (6) Claude Ship (Code Review, PR Steward, Claude Approvals for GitHub PRs) - what it is, setup, settings. **IMPORTANT:** Before spawning a new agent, check if there is already a running or recently completed claude-…"
+  1 line(s) only in sxh: "…dbox, CI) and the `/skill-doctor` report. **IMPORTANT:** Before spawning a new agent, check if there is already a running or recently completed claude-code-guide agent that you can continue via SendMessage. (Tools: Bash, Read, WebFetch, WebSearch)"
+  ```
+
+### `body.messages[0].content[4].text`
+
+- Runs (8): `errors/invalid.text`, `model/haiku-4-5.json`, `model/id-tools.stream-json`, `model/id-tui.tui`, `model/id.json`, `model/opus-4-6-1m.json`, `model/opus-4-6.json`, `model/sonnet-4-5.json`
+- Fields (1): `body.messages[0].content[4].text`
+
+  `body.messages[0].content[4].text` in `errors/invalid.text` (POST /v1/messages error#4):
+
+  ```
+  5 line(s) only in Claude Code: "- update-config: Use this skill to configure the <product> harness via settings.json. Automated behaviors (\"from now on when X\", \"each time X\", \"whenever X\", \"before/after X\") require hooks configured in settings.json - the harness executes these, not Claude, …" | "- code-review: Review the current diff, or a PR number/branch/path target, for correctness bugs (plus, from medium up on most models, broken CLAUDE.md rules; for cleanups, see /simplify) at the effort level given first, before any target (low|medium|high|xhigh…" | "- claude-api: Reference for the Claude API, SDKs, model migration and the `ant` CLI, which manages the user's account." | "TRIGGER — read FIRST, before you answer, run a command or open a file (already started? read it now); don't skip because it \"looks like a one-liner\" — whenever: the prompt names Claude/Anthropic in any form (Claude, Anthropic, Fable, Opus, Sonnet, Haiku, `…" | "- init: Initialize a new CLAUDE.md file with codebase documentation"
+  5 line(s) only in sxh: "- update-config: Use this skill to configure the <product> harness via settings.json. Automated behaviors (\"from now on when X\", \"each time X\", \"whenever X\", \"before/after X\") require hooks configured in settings.json - the harness executes these, not Claude, …" | "- code-review: Review the current diff, or a PR number/branch/path target, for correctness bugs (plus, from medium up on most models, broken CLAUDE.md rules; for cleanups, see /simplify) at the effort level given first, before any target (low|medium|high|xhigh…" | "- claude-api: Reference for the Claude API / Anthropic SDK — model ids, pricing, params, streaming, tool use, MCP, agents, caching, token counting, model migration." | "TRIGGER — read FIRST, before you answer, run a command or open a file (already started? read it now); don't skip because it \"looks like a one-liner\" — whenever: the prompt names Claude/Anthropic in any form (Claude, Anthropic, Fable, Opus, Sonnet, Haiku, `…" | "- init: Initialize a new AGENTS.md file with codebase documentation"
+  ```
+
+### `body.messages[0].content[5].text`
+
+- Runs (1): `model/id-tui.tui`
+- Fields (1): `body.messages[0].content[5].text`
+
+  `body.messages[0].content[5].text` in `model/id-tui.tui` (POST /v1/messages main#1):
+
+  ```
+  2 line(s) only in Claude Code: "If you ask the user in your message to approve an action, end with that question in a paragraph of its own, so they can see exactly what they would be approving. Name each action and its target in plain words, without links (for example: Want me to send this d…" | ""
+  0 line(s) only in sxh: 
+  ```
+
+### `body.messages[1].content`
+
+- Runs (55): `agent.stream-json`, `agent/slow-sub.stream-json`, `agentbg.tui`, `bash/allowed.stream-json`, `bash/allowed.text`, `bash/auto.stream-json`, `bash/denied.stream-json`, `bash/mode-default.text`, `bash/prompt.tui`, `bgbash.json`, `bgbash.stream-json`, `bgbash.text`, and 43 more
+- Fields (1): `body.messages[1].content`
+
+  `body.messages[1].content` in `agent.stream-json` (POST /v1/messages final#1):
+
+  ```
+  5 line(s) only in Claude Code: "- update-config: Use this skill to configure the <product> harness via settings.json. Automated behaviors (\"from now on when X\", \"each time X\", \"whenever X\", \"before/after X\") require hooks configured in settings.json - the harness executes these, not Claude, …" | "- code-review: Review the current diff, or a PR number/branch/path target, for correctness bugs (plus, from medium up on most models, broken CLAUDE.md rules; for cleanups, see /simplify) at the effort level given first, before any target (low|medium|high|xhigh…" | "- claude-api: Reference for the Claude API, SDKs, model migration and the `ant` CLI, which manages the user's account." | "TRIGGER — read FIRST, before you answer, run a command or open a file (already started? read it now); don't skip because it \"looks like a one-liner\" — whenever: the prompt names Claude/Anthropic in any form (Claude, Anthropic, Fable, Opus, Sonnet, Haiku, `…" | "- init: Initialize a new CLAUDE.md file with codebase documentation"
+  5 line(s) only in sxh: "- update-config: Use this skill to configure the <product> harness via settings.json. Automated behaviors (\"from now on when X\", \"each time X\", \"whenever X\", \"before/after X\") require hooks configured in settings.json - the harness executes these, not Claude, …" | "- code-review: Review the current diff, or a PR number/branch/path target, for correctness bugs (plus, from medium up on most models, broken CLAUDE.md rules; for cleanups, see /simplify) at the effort level given first, before any target (low|medium|high|xhigh…" | "- claude-api: Reference for the Claude API / Anthropic SDK — model ids, pricing, params, streaming, tool use, MCP, agents, caching, token counting, model migration." | "TRIGGER — read FIRST, before you answer, run a command or open a file (already started? read it now); don't skip because it \"looks like a one-liner\" — whenever: the prompt names Claude/Anthropic in any form (Claude, Anthropic, Fable, Opus, Sonnet, Haiku, `…" | "- init: Initialize a new AGENTS.md file with codebase documentation"
+  ```
+
+### `body.messages[1].content[0].text`
+
+- Runs (105): `agent.stream-json`, `agent/slow-sub.stream-json`, `agentbg.tui`, `bash/allowed.stream-json`, `bash/allowed.text`, `bash/auto.stream-json`, `bash/denied.stream-json`, `bash/mode-default.text`, `bash/prompt.tui`, `bgbash.json`, `bgbash.stream-json`, `bgbash.text`, and 93 more
+- Fields (1): `body.messages[1].content[0].text`
+
+  `body.messages[1].content[0].text` in `agent.stream-json` (POST /v1/messages call#1):
+
+  ```
+  5 line(s) only in Claude Code: "- update-config: Use this skill to configure the <product> harness via settings.json. Automated behaviors (\"from now on when X\", \"each time X\", \"whenever X\", \"before/after X\") require hooks configured in settings.json - the harness executes these, not Claude, …" | "- code-review: Review the current diff, or a PR number/branch/path target, for correctness bugs (plus, from medium up on most models, broken CLAUDE.md rules; for cleanups, see /simplify) at the effort level given first, before any target (low|medium|high|xhigh…" | "- claude-api: Reference for the Claude API, SDKs, model migration and the `ant` CLI, which manages the user's account." | "TRIGGER — read FIRST, before you answer, run a command or open a file (already started? read it now); don't skip because it \"looks like a one-liner\" — whenever: the prompt names Claude/Anthropic in any form (Claude, Anthropic, Fable, Opus, Sonnet, Haiku, `…" | "- init: Initialize a new CLAUDE.md file with codebase documentation"
+  5 line(s) only in sxh: "- update-config: Use this skill to configure the <product> harness via settings.json. Automated behaviors (\"from now on when X\", \"each time X\", \"whenever X\", \"before/after X\") require hooks configured in settings.json - the harness executes these, not Claude, …" | "- code-review: Review the current diff, or a PR number/branch/path target, for correctness bugs (plus, from medium up on most models, broken CLAUDE.md rules; for cleanups, see /simplify) at the effort level given first, before any target (low|medium|high|xhigh…" | "- claude-api: Reference for the Claude API / Anthropic SDK — model ids, pricing, params, streaming, tool use, MCP, agents, caching, token counting, model migration." | "TRIGGER — read FIRST, before you answer, run a command or open a file (already started? read it now); don't skip because it \"looks like a one-liner\" — whenever: the prompt names Claude/Anthropic in any form (Claude, Anthropic, Fable, Opus, Sonnet, Haiku, `…" | "- init: Initialize a new AGENTS.md file with codebase documentation"
+  ```
+
+### `body.safeguards[0].classifier_context.classifier_facts.restoresDroppedCd`
+
+- Runs (10): `bash/auto.stream-json`, `bgbashtui.tui`, `errors/credit.tui`, `model/fable-tui.tui`, `model/haiku-tui.tui`, `model/id-tui.tui`, `model/sonnet-tui.tui`, `model/switch.tui`, `plain.tui`, `thinking/tui.tui`
+- Fields (1): `body.safeguards[0].classifier_context.classifier_facts.restoresDroppedCd`
+
+  `body.safeguards[0].classifier_context.classifier_facts.restoresDroppedCd` in `bash/auto.stream-json` (POST /v1/messages main-1#1):
+  - Claude Code: `true`
+  - sxh: (absent)
+
+### `body.system[1].text`
+
+- Runs (1): `guide.tui`
+- Fields (1): `body.system[1].text`
+
+  `body.system[1].text` in `guide.tui` (POST /v1/messages sub#1):
+
+  ```
+  11 line(s) only in Claude Code: "**Your expertise spans six domains:**" | "6. **Claude Ship**: hosted agents for an organization's GitHub pull requests. **Code Review** finds problems and comments inline, **PR Steward** pushes fixes for failing checks, merge conflicts, and review comments, and **Claude Approvals** applies an approval…" | "- **Claude Ship docs** (https://code.<product>.com/docs/en/claude-ship.md): Fetch this for questions about Claude Ship or its agents, or about having Claude review, fix, or approve pull requests automatically, then fetch the specific page. The <product> docs m…" | "- Claude Ship is newer than your training data. Fetch the Claude Ship docs above before answering questions about it." | "- When you cannot find an answer or the feature doesn't exist, direct the user to report the issue at https://github.com/anthropics/claude-code/issues" | "- /update-config: Use this skill to configure the <product> harness via settings.json. Automated behaviors (\"from now on when X\", \"each time X\", \"whenever X\", \"before/after X\") require hooks configured in settings.json - the harness executes these, not Claude,…" | … 5 more
+  8 line(s) only in sxh: "**Your expertise spans five domains:**" | "- When you cannot find an answer or the feature doesn't exist, direct the user to report the issue at https://github.com/jymchng/<product>/issues" | "- /update-config: Use this skill to configure the <product> harness via settings.json. Automated behaviors (\"from now on when X\", \"each time X\", \"whenever X\", \"before/after X\") require hooks configured in settings.json - the harness executes these, not Claude,…" | "- /doctor: Health-check the user's <product> setup and fix issues: diagnose installation health — what the `<product> doctor` terminal diagnostics cover — from local data (duplicate or leftover installs, PATH, unparseable settings files, broken or collidin…" | "- /claude-api: Reference for the Claude API / Anthropic SDK — model ids, pricing, params, streaming, tool use, MCP, agents, caching, token counting, model migration." | "TRIGGER — read FIRST, before you answer, run a command or open a file (already started? read it now); don't skip because it \"looks like a one-liner\" — whenever: the prompt names Claude/Anthropic in any form (Claude, Anthropic, Fable, Opus, Sonnet, Haiku, `…" | … 2 more
+  ```
+
+### `body.tools(len)`
+
+- Runs (2): `slash/context-json.stream-json`, `slash/context.text`
+- Fields (1): `body.tools(len)`
+
+  `body.tools(len)` in `slash/context-json.stream-json` (POST /v1/messages/count_tokens POST /v1/messages/count_tokens#13):
+  - Claude Code: `0`
+  - sxh: `11`
+  - cc: []; sxh: [map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {},map[string]interface {}]
+
+### `count[error]`
+
+- Runs (1): `errors/invalid.text`
+- Fields (1): `count[error]`
+
+  `count[error]` in `errors/invalid.text` (requests):
+  - Claude Code: `8`
+  - sxh: `4`
+  - cc:POST /v1/messages; cc:POST /v1/messages; cc:POST /v1/messages; cc:POST /v1/messages; cc:POST /v1/messages; cc:POST /v1/messages; cc:POST /v1/messages; cc:POST /v1/messages; sxh:POST /v1/messages; sxh:POST /v1/messages; sxh:POST /v1/messages; sxh:POST /v1/messages
+
+### `screen.error`
+
+- Runs (1): `errors/credit.tui`
+- Fields (1): `screen.error`
+
+  `screen.error` in `errors/credit.tui` (screen):
+
+### `screen.trust`
+
+- Runs (13): `agentbg.tui`, `bash/prompt.tui`, `bgbashtui.tui`, `errors/credit.tui`, `guide.tui`, `model/fable-tui.tui`, `model/haiku-tui.tui`, `model/id-tui.tui`, `model/sonnet-tui.tui`, `model/switch.tui`, `plain.tui`, `teams.tui`, and 1 more
+- Fields (1): `screen.trust`
+
+  `screen.trust` in `agentbg.tui` (screen):
+
+### `stdout`
+
+- Runs (1): `errors/credit-api.text`
+- Fields (1): `stdout`
+
+  `stdout` in `errors/credit-api.text` (output):
+  - Claude Code: `Credit balance is too low · Add funds: clau.de/add-funds`
+  - sxh: `Credit balance is too low`
+
+### `stdout.earlier_results`
+
+- Runs (1): `bgbash.json`
+- Fields (1): `stdout.earlier_results`
+
+  `stdout.earlier_results` in `bgbash.json` (output):
+  - Claude Code: `["The job is started."]`
+  - sxh: (absent)
+
+### `stdout[control_response/init#1].response.response.commands[claude-api].description`
+
+- Runs (7): `sdk/context.sdk`, `sdk/control.sdk`, `sdk/hookask.sdk`, `sdk/hookfail.sdk`, `sdk/listchanged.sdk`, `sdk/manifests.sdk`, `sdk/mcp.sdk`
+- Fields (1): `stdout[control_response/init#1].response.response.commands[claude-api].description`
+
+  `stdout[control_response/init#1].response.response.commands[claude-api].description` in `sdk/context.sdk` (output):
+
+  ```
+  2 line(s) only in Claude Code: "Reference for the Claude API, SDKs, model migration and the `ant` CLI, which manages the user's account." | "TRIGGER — read FIRST, before you answer, run a command or open a file (already started? read it now); don't skip because it \"looks like a one-liner\" — whenever: the prompt names Claude/Anthropic in any form (Claude, Anthropic, Fable, Opus, Sonnet, Haiku, `…"
+  2 line(s) only in sxh: "Reference for the Claude API / Anthropic SDK — model ids, pricing, params, streaming, tool use, MCP, agents, caching, token counting, model migration." | "TRIGGER — read FIRST, before you answer, run a command or open a file (already started? read it now); don't skip because it \"looks like a one-liner\" — whenever: the prompt names Claude/Anthropic in any form (Claude, Anthropic, Fable, Opus, Sonnet, Haiku, `…"
+  ```
+
+### `stdout[control_response/init#1].response.response.commands[code-review].argumentHint`
+
+- Runs (7): `sdk/context.sdk`, `sdk/control.sdk`, `sdk/hookask.sdk`, `sdk/hookfail.sdk`, `sdk/listchanged.sdk`, `sdk/manifests.sdk`, `sdk/mcp.sdk`
+- Fields (1): `stdout[control_response/init#1].response.response.commands[code-review].argumentHint`
+
+  `stdout[control_response/init#1].response.response.commands[code-review].argumentHint` in `sdk/context.sdk` (output):
+  - Claude Code: `[low|medium|high|xhigh|max] [--fix] [--comment] [<pr#>|<branch>|<path>] [--include-nits] [--include-pre-existing] [--stack] [--max-findings <n>|all]`
+  - sxh: `[low|medium|high|xhigh|max] [--fix] [--comment] [<pr#>|<branch>|<path>] [--max-findings <n>|all]`
+
+### `stdout[control_response/init#1].response.response.commands[code-review].description`
+
+- Runs (7): `sdk/context.sdk`, `sdk/control.sdk`, `sdk/hookask.sdk`, `sdk/hookfail.sdk`, `sdk/listchanged.sdk`, `sdk/manifests.sdk`, `sdk/mcp.sdk`
+- Fields (1): `stdout[control_response/init#1].response.response.commands[code-review].description`
+
+  `stdout[control_response/init#1].response.response.commands[code-review].description` in `sdk/context.sdk` (output):
+
+  ```
+  1 line(s) only in Claude Code: "…s until you pass --max-findings default. On Fable and on Opus 5.5 or later, at every level but max, nits and bugs that predate the change are left out unless you pass --include-nits or --include-pre-existing."
+  1 line(s) only in sxh: "…s until you pass --max-findings default."
+  ```
+
+### `stdout[control_response/init#1].response.response.commands[deep-research].source`
+
+- Runs (7): `sdk/context.sdk`, `sdk/control.sdk`, `sdk/hookask.sdk`, `sdk/hookfail.sdk`, `sdk/listchanged.sdk`, `sdk/manifests.sdk`, `sdk/mcp.sdk`
+- Fields (1): `stdout[control_response/init#1].response.response.commands[deep-research].source`
+
+  `stdout[control_response/init#1].response.response.commands[deep-research].source` in `sdk/context.sdk` (output):
+  - Claude Code: `workflow`
+  - sxh: (absent)
+
+### `stdout[control_response/init#1].response.response.commands[update-config].description`
+
+- Runs (7): `sdk/context.sdk`, `sdk/control.sdk`, `sdk/hookask.sdk`, `sdk/hookfail.sdk`, `sdk/listchanged.sdk`, `sdk/manifests.sdk`, `sdk/mcp.sdk`
+- Fields (1): `stdout[control_response/init#1].response.response.commands[update-config].description`
+
+  `stdout[control_response/init#1].response.response.commands[update-config].description` in `sdk/context.sdk` (output):
+
+  ```
+  1 line(s) only in Claude Code: "…add permission\", \"move permission to\"), auto mode (\"where do I manage approvals\"), env vars (\"set X=Y\"), hook troubleshooting, or any change to settings.json/settings.local.json. Examples: \"allow npm commands\", \"add bq permission to global settings\", \"set D…"
+  1 line(s) only in sxh: "…add permission\", \"move permission to\"), env vars (\"set X=Y\"), hook troubleshooting, or any changes to settings.json/settings.local.json files. Examples: \"allow npm commands\", \"add bq permission to global settings\", \"move permission to user settings\", \"set D…"
+  ```
 
 ## Owner-approved deviations (class b, docs/differences-from-cc.md)
 
@@ -451,12 +750,34 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
   - Claude Code: `[{"text":"\u003csystem-reminder\u003e\nAttribution for git commits and pull requests you create from here on (this replaces \u003cproduct\u003e's own earlier attribution guidance, such as a previous copy of this reminder; the user's own instructions about these lines, such as a CLAUDE.md or memory r…`
   - sxh: `parity agent: delegate the look-around`
 
+### Agent and teammate requests: /init's AGENTS.md (owner decision)
+
+- Id: `b-attribution-agents`
+- Location: internal/ccprompt (user context), internal/providers/anthropic (cache breakpoints), internal/skills (built-in list)
+- Since classa (2026-12-18) a subagent's and a teammate's first system message is Claude Code's (deferred tools first, no agent types listing, no Cron tools for a subagent that is not a teammate, no McpTaskCheck), and the listing shows claude-code-guide with Bash where Glob and Grep are off. Checked on the 2026-12-18 runs: what still differs in these texts is the init skill's "Initialize a new AGENTS.md file" (owner decision: /init writes AGENTS.md, docs/differences-from-cc.md) (the guide's fifth domain follows Claude Code since attrib, 2026-12-18). The entry takes only texts whose Claude Code side has the CLAUDE.md line.
+- Runs (3): `agentbg.tui`, `teams.stream-json`, `teams.tui`
+- Fields (2): `body.messages[1].content`, `body.messages[1].content[0].text`
+
+  `body.messages[1].content` in `agentbg.tui` (POST /v1/messages notice#1):
+
+  ```
+  6 line(s) only in Claude Code: "- claude-code-guide: Use this agent when the user asks questions (\"Can Claude...\", \"Does Claude...\", \"How do I...\") about: (1) <product> (the CLI tool) - features, hooks, slash commands, MCP servers, settings, IDE integrations, keyboard shortcuts; (2) <product…" | "- update-config: Use this skill to configure the <product> harness via settings.json. Automated behaviors (\"from now on when X\", \"each time X\", \"whenever X\", \"before/after X\") require hooks configured in settings.json - the harness executes these, not Claude, …" | "- code-review: Review the current diff, or a PR number/branch/path target, for correctness bugs (plus, from medium up on most models, broken CLAUDE.md rules; for cleanups, see /simplify) at the effort level given first, before any target (low|medium|high|xhigh…" | "- claude-api: Reference for the Claude API, SDKs, model migration and the `ant` CLI, which manages the user's account." | "TRIGGER — read FIRST, before you answer, run a command or open a file (already started? read it now); don't skip because it \"looks like a one-liner\" — whenever: the prompt names Claude/Anthropic in any form (Claude, Anthropic, Fable, Opus, Sonnet, Haiku, `…" | "- init: Initialize a new CLAUDE.md file with codebase documentation"
+  6 line(s) only in sxh: "- claude-code-guide: Use this agent when the user asks questions (\"Can Claude...\", \"Does Claude...\", \"How do I...\") about: (1) <product> (the CLI tool) - features, hooks, slash commands, MCP servers, settings, IDE integrations, keyboard shortcuts; (2) <product…" | "- update-config: Use this skill to configure the <product> harness via settings.json. Automated behaviors (\"from now on when X\", \"each time X\", \"whenever X\", \"before/after X\") require hooks configured in settings.json - the harness executes these, not Claude, …" | "- code-review: Review the current diff, or a PR number/branch/path target, for correctness bugs (plus, from medium up on most models, broken CLAUDE.md rules; for cleanups, see /simplify) at the effort level given first, before any target (low|medium|high|xhigh…" | "- claude-api: Reference for the Claude API / Anthropic SDK — model ids, pricing, params, streaming, tool use, MCP, agents, caching, token counting, model migration." | "TRIGGER — read FIRST, before you answer, run a command or open a file (already started? read it now); don't skip because it \"looks like a one-liner\" — whenever: the prompt names Claude/Anthropic in any form (Claude, Anthropic, Fable, Opus, Sonnet, Haiku, `…" | "- init: Initialize a new AGENTS.md file with codebase documentation"
+  ```
+
+  `body.messages[1].content[0].text` in `teams.stream-json` (POST /v1/messages mate#1):
+
+  ```
+  5 line(s) only in Claude Code: "- update-config: Use this skill to configure the <product> harness via settings.json. Automated behaviors (\"from now on when X\", \"each time X\", \"whenever X\", \"before/after X\") require hooks configured in settings.json - the harness executes these, not Claude, …" | "- code-review: Review the current diff, or a PR number/branch/path target, for correctness bugs (plus, from medium up on most models, broken CLAUDE.md rules; for cleanups, see /simplify) at the effort level given first, before any target (low|medium|high|xhigh…" | "- claude-api: Reference for the Claude API, SDKs, model migration and the `ant` CLI, which manages the user's account." | "TRIGGER — read FIRST, before you answer, run a command or open a file (already started? read it now); don't skip because it \"looks like a one-liner\" — whenever: the prompt names Claude/Anthropic in any form (Claude, Anthropic, Fable, Opus, Sonnet, Haiku, `…" | "- init: Initialize a new CLAUDE.md file with codebase documentation"
+  5 line(s) only in sxh: "- update-config: Use this skill to configure the <product> harness via settings.json. Automated behaviors (\"from now on when X\", \"each time X\", \"whenever X\", \"before/after X\") require hooks configured in settings.json - the harness executes these, not Claude, …" | "- code-review: Review the current diff, or a PR number/branch/path target, for correctness bugs (plus, from medium up on most models, broken CLAUDE.md rules; for cleanups, see /simplify) at the effort level given first, before any target (low|medium|high|xhigh…" | "- claude-api: Reference for the Claude API / Anthropic SDK — model ids, pricing, params, streaming, tool use, MCP, agents, caching, token counting, model migration." | "TRIGGER — read FIRST, before you answer, run a command or open a file (already started? read it now); don't skip because it \"looks like a one-liner\" — whenever: the prompt names Claude/Anthropic in any form (Claude, Anthropic, Fable, Opus, Sonnet, Haiku, `…" | "- init: Initialize a new AGENTS.md file with codebase documentation"
+  ```
+
 ### No Bash attribution lines (owner decision)
 
 - Id: `b-attribution-bash`
 - Location: internal/tools/builtin/shell.go, internal/tools/ccdefs/legacy.json
 - Claude Code's Bash description ends with "- End git commit messages and PR bodies with the attribution lines given in the conversation's system-reminder, when one is present."; its older text (the Claude models without mid-conversation system messages) says so in the commit and the PR step. sxh adds no attribution (docs/differences-from-cc.md "Prompt adaptations"), so the line is left out and the two steps end before the attribution sentence. The entry takes the description only when these lines are all that differs (cc_only/sxh_only).
-- Runs (115): `agent.stream-json`, `agent/slow-sub.stream-json`, `agentbg.tui`, `bash/allowed.stream-json`, `bash/allowed.text`, `bash/auto.stream-json`, `bash/denied.stream-json`, `bash/mode-default.text`, `bash/prompt.tui`, `bgbash.json`, `bgbash.stream-json`, `bgbash.text`, and 103 more
+- Runs (113): `agent.stream-json`, `agent/slow-sub.stream-json`, `agentbg.tui`, `bash/allowed.stream-json`, `bash/allowed.text`, `bash/auto.stream-json`, `bash/denied.stream-json`, `bash/mode-default.text`, `bash/prompt.tui`, `bgbash.json`, `bgbash.stream-json`, `bgbash.text`, and 101 more
 - Fields (1): `body.tools[Bash].description`
 
   `body.tools[Bash].description` in `agent.stream-json` (POST /v1/messages call#1):
@@ -616,18 +937,18 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Location: internal/history/context_count.go, internal/history/compact.go
 - Since classa (2026-12-18) sxh counts /context as Claude Code 2.1.351 does (session.context count: the same 25 count_tokens requests, System prompt = the pieces' sum, System tools = the loaded tools less Skills, each deferred tool less 500, Skills per listing line at 3 characters a token) and estimates /compact's post_tokens over the same messages and attachments. The figures still differ by what the texts differ: the product line (b-product-adaptation), the W-20 SendMessage and worktree texts (b-w20-worktree-sendmessage), sxh's ListAgents, Cron and Monitor texts, and the .sxh paths of the skills. The stub counts 1000 + body length / 4, so every character shows.
 - Runs (4): `compact/instructions.stream-json`, `compact/plain.stream-json`, `slash/context-json.stream-json`, `slash/context.text`
-- Fields (14): `stdout`, `stdout[assistant(text)#1].context_usage.categories[Free space].tokens`, `stdout[assistant(text)#1].context_usage.categories[Skills].tokens`, `stdout[assistant(text)#1].context_usage.categories[System prompt].tokens`, `stdout[assistant(text)#1].context_usage.categories[System tools (deferred)].tokens`, `stdout[assistant(text)#1].context_usage.categories[System tools].tokens`, `stdout[assistant(text)#1].context_usage.skills[fewer-permission-prompts].tokens`, `stdout[assistant(text)#1].context_usage.skills[keybindings-help].tokens`, and 6 more
+- Fields (17): `stdout`, `stdout[assistant(text)#1].context_usage.categories[Free space].tokens`, `stdout[assistant(text)#1].context_usage.categories[Messages].tokens`, `stdout[assistant(text)#1].context_usage.categories[Skills].tokens`, `stdout[assistant(text)#1].context_usage.categories[System prompt].tokens`, `stdout[assistant(text)#1].context_usage.categories[System tools (deferred)].tokens`, `stdout[assistant(text)#1].context_usage.categories[System tools].tokens`, `stdout[assistant(text)#1].context_usage.percentage`, and 9 more
 
   `stdout[system/compact_boundary#1].compact_metadata.post_tokens` in `compact/instructions.stream-json` (output):
-  - Claude Code: `2532`
-  - sxh: `2486`
+  - Claude Code: `2575`
+  - sxh: `2470`
 
   `stdout[assistant(text)#1].context_usage.categories[System prompt].tokens` in `slash/context-json.stream-json` (output):
-  - Claude Code: `12003`
-  - sxh: `11970`
+  - Claude Code: `11992`
+  - sxh: `11959`
 
   `stdout[assistant(text)#1].context_usage.categories[System tools].tokens` in `slash/context-json.stream-json` (output):
-  - Claude Code: `6615`
+  - Claude Code: `8685`
   - sxh: `6587`
 
   `stdout[assistant(text)#1].context_usage.categories[System tools (deferred)].tokens` in `slash/context-json.stream-json` (output):
@@ -668,21 +989,6 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
   - sxh: `cc-plugin-agents-md,cc-plugin-plugin-authoring,cc-plugin-verbs`
   - only Claude Code: cc-plugin-privacy, cc-plugin-flag-gate, cc-plugin-flag; only sxh: none
 
-### claude-code-guide's prompt: sxh's issues page, `sxh doctor`, init's AGENTS.md, and the harness's theme setting
-
-- Id: `b-guide-setup`
-- Location: internal/ccprompt/agents_cc_adapt.go (GuidePrompt), internal/extensions/module/guide_setup.go
-- Since close351 (2026-12-20) the guide's prompt is Claude Code 2.1.351's: no newline at the start of a subagent's second system block, "(CLAUDE.md, .sxh/ directory)", the last guideline by /feedback's switches (the issues page when DISABLE_FEEDBACK_COMMAND, DISABLE_BUG_COMMAND or CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC is set, as in every harness run; else /feedback), the skills in the order of Claude Code's command list with /statusline, /insights and /team-onboarding, and /code-review's terminal description. Left, by owner decision: the issues page is sxh's (docs/differences-from-cc.md "Prompt adaptations"), the doctor skill names the `sxh doctor` command (the program's name, §3), init writes AGENTS.md (b-init-agents-md). Environment: the harness seeds sxh's theme in settings.json (Claude Code keeps it in .claude.json), so sxh lists a "Settings keys configured" line. The entry takes the text only when these lines are all that differs.
-- Runs (1): `guide.tui`
-- Fields (1): `body.system[1].text`
-
-  `body.system[1].text` in `guide.tui` (POST /v1/messages sub#1):
-
-  ```
-  3 line(s) only in Claude Code: "- When you cannot find an answer or the feature doesn't exist, direct the user to report the issue at https://github.com/anthropics/claude-code/issues" | "- /doctor: Health-check the user's <product> setup and fix issues: diagnose installation health — what the `claude doctor` terminal diagnostics cover — from local data (duplicate or leftover installs, PATH, unparseable settings files, broken or colliding a…" | "- /init: Initialize a new CLAUDE.md file with codebase documentation"
-  5 line(s) only in sxh: "- When you cannot find an answer or the feature doesn't exist, direct the user to report the issue at https://github.com/jymchng/<product>/issues" | "- /doctor: Health-check the user's <product> setup and fix issues: diagnose installation health — what the `<product> doctor` terminal diagnostics cover — from local data (duplicate or leftover installs, PATH, unparseable settings files, broken or collidin…" | "- /init: Initialize a new AGENTS.md file with codebase documentation" | "**Settings keys configured (values omitted):** theme. To see values, the user can run the in-session `/config` command or open `~/.<product>/settings.json`." | ""
-  ```
-
 ### SubagentHandback: sxh's subagent is held to a report (owner decision, 2026-12-18)
 
 - Id: `b-handback`
@@ -707,8 +1013,8 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
   `body.messages[5].content[0].text` in `agentbg.tui` (POST /v1/messages notice#1):
 
   ```
-  4 line(s) only in Claude Code: "<task-id>a147ba0943eb2a34b</task-id>" | "<output-file>/tmp/claude-1001/<ws-slug>/<uuid>/tasks/a147ba0943eb2a34b.output</output-file>" | "<result>Sub-agent report: nothing to see.</result>" | "<usage><subagent_tokens>110</subagent_tokens><tool_uses>0</tool_uses><duration_ms>916</duration_ms></usage>"
-  4 line(s) only in sxh: "<task-id><ses-id></task-id>" | "<output-file><home>/.<product>/projects/<ws-slug>/<ses-id>/subagents/agent-<ses-id>.jsonl</output-file>" | "<result>The subagent ended without delivering a report through SubagentHandback, so no report was delivered. If it has not messaged you since, send it a message (SendMessage with to: '<ses-id>') to ask it to deliver its report.</result>" | "<usage><subagent_tokens>440</subagent_tokens><tool_uses>0</tool_uses><duration_ms>279</duration_ms></usage>"
+  4 line(s) only in Claude Code: "<task-id>a8e93f528e9dc77ad</task-id>" | "<output-file>/tmp/claude-1001/<ws-slug>/<uuid>/tasks/a8e93f528e9dc77ad.output</output-file>" | "<result>Sub-agent report: nothing to see.</result>" | "<usage><subagent_tokens>110</subagent_tokens><tool_uses>0</tool_uses><duration_ms>284</duration_ms></usage>"
+  4 line(s) only in sxh: "<task-id><ses-id></task-id>" | "<output-file><home>/.<product>/projects/<ws-slug>/<ses-id>/subagents/agent-<ses-id>.jsonl</output-file>" | "<result>The subagent ended without delivering a report through SubagentHandback, so no report was delivered. If it has not messaged you since, send it a message (SendMessage with to: '<ses-id>') to ask it to deliver its report.</result>" | "<usage><subagent_tokens>440</subagent_tokens><tool_uses>0</tool_uses><duration_ms>401</duration_ms></usage>"
   ```
 
 ### SubagentHandback: the reminder requests of sxh's subagent and the tool itself (owner decision, see b-handback)
@@ -761,7 +1067,7 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
   - sxh: (absent)
 
   `header.x-claude-code-agent-id` in `agent.stream-json` (POST /v1/messages sub#1):
-  - Claude Code: `a2119370b098b9910`
+  - Claude Code: `a1d66ec49aafd41ba`
   - sxh: (absent)
 
   `header.x-claude-1p-request-class` in `errors/credit-api.text` (POST /v1/messages error#1):
@@ -771,35 +1077,6 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
   `header.x-claude-code-prompt-id` in `errors/credit-api.text` (POST /v1/messages error#1):
   - Claude Code: `<uuid>`
   - sxh: (absent)
-
-### The init skill writes AGENTS.md (owner decision)
-
-- Id: `b-init-agents-md`
-- Location: internal/bundledskills (init)
-- The skill listing (and the claude-code-guide agent's list of the user's skills) says "- init: Initialize a new AGENTS.md file with codebase documentation" where Claude Code says CLAUDE.md: /init writes AGENTS.md (owner decision, docs/differences-from-cc.md "Bundled skills": init). The entry takes a text only when that line is all that differs (cc_only/sxh_only), so any other change in the same text stays unclassified.
-- Runs (98): `agent.stream-json`, `agent/slow-sub.stream-json`, `agentbg.tui`, `bash/allowed.stream-json`, `bash/allowed.text`, `bash/auto.stream-json`, `bash/denied.stream-json`, `bash/mode-default.text`, `bash/prompt.tui`, `bgbash.json`, `bgbash.stream-json`, `bgbash.text`, and 86 more
-- Fields (3): `body.messages[0].content[4].text`, `body.messages[1].content`, `body.messages[1].content[0].text`
-
-  `body.messages[1].content[0].text` in `agent.stream-json` (POST /v1/messages call#1):
-
-  ```
-  1 line(s) only in Claude Code: "- init: Initialize a new CLAUDE.md file with codebase documentation"
-  1 line(s) only in sxh: "- init: Initialize a new AGENTS.md file with codebase documentation"
-  ```
-
-  `body.messages[1].content` in `agent.stream-json` (POST /v1/messages final#1):
-
-  ```
-  1 line(s) only in Claude Code: "- init: Initialize a new CLAUDE.md file with codebase documentation"
-  1 line(s) only in sxh: "- init: Initialize a new AGENTS.md file with codebase documentation"
-  ```
-
-  `body.messages[0].content[4].text` in `errors/invalid.text` (POST /v1/messages error#4):
-
-  ```
-  1 line(s) only in Claude Code: "- init: Initialize a new CLAUDE.md file with codebase documentation"
-  1 line(s) only in sxh: "- init: Initialize a new AGENTS.md file with codebase documentation"
-  ```
 
 ### metadata.user_id differs (sxh's own ids; none to api.anthropic.com) and diagnostics is not sent
 
@@ -907,7 +1184,7 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Fields (1): `body.safeguards`
 
   `body.safeguards` in `model/haiku-plan.json` (POST /v1/messages main#1):
-  - Claude Code: `[{"classifier_context":{"artifact_consent_holdback":false,"auto_mode":{"allow":[],"environment":[],"hard_deny":[],"soft_deny":[]},"case_insensitive_paths":false,"classifier_facts":{"bashPrescreenRetry":"true"},"classify_all_shell":false,"git_state":{"branch":null,"cwd":"\u003cws\u003e","default_bran…`
+  - Claude Code: `[{"classifier_context":{"artifact_consent_holdback":false,"auto_mode":{"allow":[],"environment":[],"hard_deny":[],"soft_deny":[]},"case_insensitive_paths":false,"classifier_facts":{"bashPrescreenRetry":"true","restoresDroppedCd":"true"},"classify_all_shell":false,"git_state":{"branch":null,"cwd":"\u…`
   - sxh: (absent)
 
 ### SDK capabilities: sxh lists only the ones it honours
@@ -921,25 +1198,25 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
   `stdout[system/init#1].capabilities` in `agent.stream-json` (output):
 
   ```
-  only Claude Code: request_marker_lists_v1, mcp_read_resource_v1, mcp_tool_ui_meta_v1, ui_surface_v1, mcp_call_result_not_for_model_v1, mcp_call_soft_error_result_v1, mcp_call_check_permissions_v1, voice_call_talk_line_v1, voice_call_talk_line_v1:next, withdrawn_files_note_v2, withdrawn_tools_v1, file_attachments_keep_existing_v1, ui_pane_widget_v1, ask_remote_control_permission_v1, draft_activity_no_model_request_v1, comment_images_v1; only sxh: none
+  only Claude Code: request_marker_lists_v1, mcp_read_resource_v1, mcp_tool_ui_meta_v1, ui_surface_v1, mcp_call_result_not_for_model_v1, mcp_call_soft_error_result_v1, mcp_call_check_permissions_v1, voice_call_talk_line_v1, voice_call_talk_line_v1:next, withdrawn_files_note_v2, withdrawn_tools_v1, file_attachments_keep_existing_v1, ui_pane_widget_v1, ask_remote_control_permission_v1, mcp_set_servers_starts_in_v1, rewind_refuse_if_open_elsewhere_v1, draft_activity_no_model_request_v1, comment_images_v1, rewind_if_unanswered_v1; only sxh: none
   ```
 
   `stdout[system/init#2].capabilities` in `agent.stream-json` (output):
 
   ```
-  only Claude Code: request_marker_lists_v1, mcp_read_resource_v1, mcp_tool_ui_meta_v1, ui_surface_v1, mcp_call_result_not_for_model_v1, mcp_call_soft_error_result_v1, mcp_call_check_permissions_v1, voice_call_talk_line_v1, voice_call_talk_line_v1:next, withdrawn_files_note_v2, withdrawn_tools_v1, file_attachments_keep_existing_v1, ui_pane_widget_v1, ask_remote_control_permission_v1, draft_activity_no_model_request_v1, comment_images_v1; only sxh: none
+  only Claude Code: request_marker_lists_v1, mcp_read_resource_v1, mcp_tool_ui_meta_v1, ui_surface_v1, mcp_call_result_not_for_model_v1, mcp_call_soft_error_result_v1, mcp_call_check_permissions_v1, voice_call_talk_line_v1, voice_call_talk_line_v1:next, withdrawn_files_note_v2, withdrawn_tools_v1, file_attachments_keep_existing_v1, ui_pane_widget_v1, ask_remote_control_permission_v1, mcp_set_servers_starts_in_v1, rewind_refuse_if_open_elsewhere_v1, draft_activity_no_model_request_v1, comment_images_v1, rewind_if_unanswered_v1; only sxh: none
   ```
 
   `stdout[control_response/init#1].response.response.capabilities` in `sdk/context.sdk` (output):
 
   ```
-  only Claude Code: ui_surface_v1, mcp_call_result_not_for_model_v1, mcp_call_soft_error_result_v1, mcp_call_check_permissions_v1, voice_call_talk_line_v1, voice_call_talk_line_v1:next, ui_pane_widget_v1, ask_remote_control_permission_v1, side_question_message_v1, side_question_hooks_v1, draft_activity_no_model_request_v1; only sxh: none
+  only Claude Code: ui_surface_v1, mcp_call_result_not_for_model_v1, mcp_call_soft_error_result_v1, mcp_call_check_permissions_v1, voice_call_talk_line_v1, voice_call_talk_line_v1:next, ui_pane_widget_v1, ask_remote_control_permission_v1, mcp_set_servers_starts_in_v1, side_question_message_v1, side_question_hooks_v1, rewind_refuse_if_open_elsewhere_v1, rewind_if_unanswered_v1, draft_activity_no_model_request_v1; only sxh: none
   ```
 
   `stdout[system/init#3].capabilities` in `sdk/rewind.sdk` (output):
 
   ```
-  only Claude Code: request_marker_lists_v1, mcp_read_resource_v1, mcp_tool_ui_meta_v1, ui_surface_v1, mcp_call_result_not_for_model_v1, mcp_call_soft_error_result_v1, mcp_call_check_permissions_v1, voice_call_talk_line_v1, voice_call_talk_line_v1:next, withdrawn_files_note_v2, withdrawn_tools_v1, file_attachments_keep_existing_v1, ui_pane_widget_v1, ask_remote_control_permission_v1, draft_activity_no_model_request_v1, comment_images_v1; only sxh: none
+  only Claude Code: request_marker_lists_v1, mcp_read_resource_v1, mcp_tool_ui_meta_v1, ui_surface_v1, mcp_call_result_not_for_model_v1, mcp_call_soft_error_result_v1, mcp_call_check_permissions_v1, voice_call_talk_line_v1, voice_call_talk_line_v1:next, withdrawn_files_note_v2, withdrawn_tools_v1, file_attachments_keep_existing_v1, ui_pane_widget_v1, ask_remote_control_permission_v1, mcp_set_servers_starts_in_v1, rewind_refuse_if_open_elsewhere_v1, draft_activity_no_model_request_v1, comment_images_v1, rewind_if_unanswered_v1; only sxh: none
   ```
 
 ### get_context_usage: the attachments are listed largest first, and sxh's environment notice is larger (see b-sdk-context-figures)
@@ -974,11 +1251,11 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
   - only Claude Code: none; only sxh: Messages
 
   `stdout[control_response/cu#1].response.response.categories[System prompt].tokens` in `sdk/context.sdk` (output):
-  - Claude Code: `11995`
-  - sxh: `11962`
+  - Claude Code: `11985`
+  - sxh: `11952`
 
   `stdout[control_response/cu#1].response.response.categories[System tools].tokens` in `sdk/context.sdk` (output):
-  - Claude Code: `7897`
+  - Claude Code: `9966`
   - sxh: `7713`
 
 ### hook_callback input: sxh's turn id
@@ -1123,8 +1400,8 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
   - sxh: (absent)
 
   `stdout[control_request/mcp_message#1].request.message.params.clientInfo.version` in `sdk/listchanged.sdk` (output):
-  - Claude Code: `2.1.351`
-  - sxh: `0.1.108`
+  - Claude Code: `2.1.353`
+  - sxh: `0.1.109`
 
 ### The interactive subagent's first message: Claude Code's attribution reminder, sxh's SubagentHandback reminder (owner decisions)
 
@@ -1205,26 +1482,26 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Fields (7): `stdout[control_response/init#1].response.response.claude_code_version`, `stdout[system/init#1].claude_code_version`, `stdout[system/init#1].sxh_version`, `stdout[system/init#2].claude_code_version`, `stdout[system/init#2].sxh_version`, `stdout[system/init#3].claude_code_version`, `stdout[system/init#3].sxh_version`
 
   `stdout[system/init#1].claude_code_version` in `agent.stream-json` (output):
-  - Claude Code: `2.1.351`
-  - sxh: `0.1.108`
+  - Claude Code: `2.1.353`
+  - sxh: `0.1.109`
 
   `stdout[system/init#1].sxh_version` in `agent.stream-json` (output):
   - Claude Code: (absent)
-  - sxh: `0.1.108`
+  - sxh: `0.1.109`
 
   `stdout[system/init#2].claude_code_version` in `agent.stream-json` (output):
-  - Claude Code: `2.1.351`
-  - sxh: `0.1.108`
+  - Claude Code: `2.1.353`
+  - sxh: `0.1.109`
 
   `stdout[system/init#2].sxh_version` in `agent.stream-json` (output):
   - Claude Code: (absent)
-  - sxh: `0.1.108`
+  - sxh: `0.1.109`
 
 ### EnterWorktree, ExitWorktree and SendMessage texts are sxh's (W-20, adapted)
 
 - Id: `b-w20-worktree-sendmessage`
 - docs/cc-parity/diff-2.1.346-2.1.351.md W-20 is adapted: sxh's worktrees live in .sxh-worktrees/ of the repository on branch worktree-<name> (setting worktree.base_ref), without WorktreeCreate/WorktreeRemove hooks, task checks or pinned-agent switching; SendMessage reaches agents and sessions of this daemon (ses_… ids, <agent_message from_session=…>), not Claude Code's cross-machine, Remote Control and cloud sessions, its delivery and idle notices. docs/differences-from-cc.md ("Worktree and cross-session tool texts (W-20)").
-- Runs (5): `errors/invalid.text`, `sdk/context.sdk`, `slash/context-json.stream-json`, `slash/context.text`, `teams.tui`
+- Runs (3): `errors/invalid.text`, `sdk/context.sdk`, `teams.tui`
 - Fields (7): `body.tools[EnterWorktree].description`, `body.tools[ExitWorktree].description`, `body.tools[ExitWorktree].input_schema.properties.action.description`, `body.tools[ExitWorktree].input_schema.properties.discard_changes.description`, `body.tools[SendMessage].description`, `body.tools[SendMessage].input_schema.properties.notify_when_idle.description`, `body.tools[SendMessage].input_schema.properties.to.description`
 
   `body.tools[EnterWorktree].description` in `errors/invalid.text` (POST /v1/messages error#4):
@@ -1265,6 +1542,18 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
   - sxh: `1`
   - cc:CONNECT api.anthropic.com:443api.anthropic.com:443; cc:CONNECT api.anthropic.com:443api.anthropic.com:443; cc:CONNECT api.anthropic.com:443api.anthropic.com:443; sxh:CONNECT api.anthropic.com:443api.anthropic.com:443
 
+### /cost wall time
+
+- Id: `c-cost-wall`
+- "Total duration (wall)" is the process's time so far (a few seconds either way).
+- Runs (1): `slash/cost.text`
+- Fields (1): `stdout`
+
+  `stdout` in `slash/cost.text` (output):
+  - Claude Code: `Estimated cost:        $0.0000⏎Total duration (API):  0s⏎Total duration (wall): 1s⏎Total code changes:    0 lines added, 0 lines removed⏎Usage:                 0 input, 0 output, 0 cache read, 0 cache write`
+  - sxh: `Estimated cost:        $0.0000⏎Total duration (API):  0s⏎Total duration (wall): 0s⏎Total code changes:    0 lines added, 0 lines removed⏎Usage:                 0 input, 0 output, 0 cache read, 0 cache write`
+  - 1 line(s) only in Claude Code: "Total duration (wall): 1s"; 1 line(s) only in sxh: "Total duration (wall): 0s"
+
 ### The <pasted_content> harness bullet depends on a remote flag
 
 - Id: `c-flag-pasted-note`
@@ -1287,9 +1576,9 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Fields (1): `stdout`
 
   `stdout` in `errors/overloaded-persists.text` (output):
-  - Claude Code: `API Error: Repeated 529 Overloaded errors. The API is at capacity — this is usually temporary. Try again in a moment. If it persists, check your inference gateway (127.0.0.1:43383).`
-  - sxh: `API Error: Repeated 529 Overloaded errors. The API is at capacity — this is usually temporary. Try again in a moment. If it persists, check your inference gateway (127.0.0.1:41541).`
-  - 1 line(s) only in Claude Code: "…heck your inference gateway (127.0.0.1:43383)."; 1 line(s) only in sxh: "…heck your inference gateway (127.0.0.1:41541)."
+  - Claude Code: `API Error: Repeated 529 Overloaded errors. The API is at capacity — this is usually temporary. Try again in a moment. If it persists, check your inference gateway (127.0.0.1:38023).`
+  - sxh: `API Error: Repeated 529 Overloaded errors. The API is at capacity — this is usually temporary. Try again in a moment. If it persists, check your inference gateway (127.0.0.1:43143).`
+  - 1 line(s) only in Claude Code: "…check your inference gateway (127.0.0.1:38023)."; 1 line(s) only in sxh: "…check your inference gateway (127.0.0.1:43143)."
 
 ### stream-json init: messaging_socket_path is the process's own socket
 
@@ -1299,15 +1588,15 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Fields (3): `stdout[system/init#1].messaging_socket_path`, `stdout[system/init#2].messaging_socket_path`, `stdout[system/init#3].messaging_socket_path`
 
   `stdout[system/init#1].messaging_socket_path` in `agent.stream-json` (output):
-  - Claude Code: `/tmp/cc-socks-1001/2967029.sock`
+  - Claude Code: `/tmp/cc-socks-1001/3279882.sock`
   - sxh: `<tmp>/d.sock`
 
   `stdout[system/init#2].messaging_socket_path` in `agent.stream-json` (output):
-  - Claude Code: `/tmp/cc-socks-1001/2967029.sock`
+  - Claude Code: `/tmp/cc-socks-1001/3279882.sock`
   - sxh: `<tmp>/d.sock`
 
   `stdout[system/init#3].messaging_socket_path` in `sdk/rewind.sdk` (output):
-  - Claude Code: `/tmp/cc-socks-1001/2994274.sock`
+  - Claude Code: `/tmp/cc-socks-1001/3278618.sock`
   - sxh: `<tmp>/d.sock`
 
 ### The file a long output is saved to: each program's ids
@@ -1321,19 +1610,19 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
   `body.messages[3].content[0].content` in `longoutput/bash.stream-json` (POST /v1/messages final#1):
 
   ```
-  1 line(s) only in Claude Code: "…: <home>/.<product>/projects/<ws-slug>/<uuid>/tool-results/bie467px8.txt"
+  1 line(s) only in Claude Code: "…: <home>/.<product>/projects/<ws-slug>/<uuid>/tool-results/bpekuqz1v.txt"
   1 line(s) only in sxh: "…: <home>/.<product>/projects/<ws-slug>/<ses-id>/tool-results/<toolu-id>.txt"
   ```
 
   `stdout[user(tool_result)#1].message.content[0].content` in `longoutput/bash.stream-json` (output):
 
   ```
-  1 line(s) only in Claude Code: "…: <home>/.<product>/projects/<ws-slug>/<uuid>/tool-results/bie467px8.txt"
+  1 line(s) only in Claude Code: "…: <home>/.<product>/projects/<ws-slug>/<uuid>/tool-results/bpekuqz1v.txt"
   1 line(s) only in sxh: "…: <home>/.<product>/projects/<ws-slug>/<ses-id>/tool-results/<toolu-id>.txt"
   ```
 
   `stdout[user(tool_result)#1].tool_use_result.persistedOutputPath` in `longoutput/bash.stream-json` (output):
-  - Claude Code: `<home>/.<product>/projects/<ws-slug>/<uuid>/tool-results/bie467px8.txt`
+  - Claude Code: `<home>/.<product>/projects/<ws-slug>/<uuid>/tool-results/bpekuqz1v.txt`
   - sxh: `<home>/.<product>/projects/<ws-slug>/<ses-id>/tool-results/<toolu-id>.txt`
 
 ### Retry delays (jitter)
@@ -1343,34 +1632,12 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Fields (2): `stdout[system/api_retry#1].retry_delay_ms`, `stdout[system/api_retry#2].retry_delay_ms`
 
   `stdout[system/api_retry#1].retry_delay_ms` in `errors/overloaded-recovers.stream-json` (output):
-  - Claude Code: `1071`
-  - sxh: `1108`
+  - Claude Code: `1054`
+  - sxh: `1028`
 
   `stdout[system/api_retry#2].retry_delay_ms` in `errors/overloaded-recovers.stream-json` (output):
-  - Claude Code: `1237`
-  - sxh: `1179`
-
-### The paths of the sandbox section
-
-- Id: `c-sandbox-paths`
-- Location: internal/application/sandbox_prompt.go
-- The "## Bash command sandbox" section lists each program's own protected and hidden paths (Claude Code's under ~/.claude, sxh's under ~/.sxh and its daemon's state); the words around the lists are the same (internal/ccprompt TestSandboxSection compares them with the captures). The /init line is the owner decision of b-init-agents-md (AGENTS.md), in the same text.
-- Runs (15): `sandbox/dis-acceptedits.stream-json`, `sandbox/dis-allowed.stream-json`, `sandbox/dis-dontask.stream-json`, `sandbox/dis.stream-json`, `sandbox/excl.stream-json`, `sandbox/hosts-default.stream-json`, `sandbox/in-dontask.stream-json`, `sandbox/in.stream-json`, `sandbox/netno.stream-json`, `sandbox/noauto-in.stream-json`, `sandbox/out.stream-json`, `sandbox/readdir.stream-json`, and 3 more
-- Fields (2): `body.messages[1].content`, `body.messages[1].content[0].text`
-
-  `body.messages[1].content[0].text` in `sandbox/dis-acceptedits.stream-json` (POST /v1/messages dis-1#1):
-
-  ```
-  2 line(s) only in Claude Code: "Filesystem: {\"read\":{\"denyOnly\":[\"<home>/.<product>/seed-admin\",\"<home>/.<product>/daemon\",\"<home>/.<product>/file-history\",\"/tmp/cc-daemon-1001\",\"<home>/.<product>/bridge-spawn\",\"<home>/.<product>/remote/run\",\"/tmp/claude-1001/bash-edit-diff\",\"<home>/.<produc…" | "- init: Initialize a new CLAUDE.md file with codebase documentation"
-  2 line(s) only in sxh: "Filesystem: {\"read\":{\"denyOnly\":[\"<home>/.<product>/artifacts\",\"<home>/.<product>/backups\",\"<home>/.<product>/cache\",\"<home>/.<product>/ide\",\"<home>/.<product>/image-cache\",\"<home>/.<product>/jobs\",\"<home>/.<product>/projects\",\"<home>/.<product>/rm-guard\",\"<ho…" | "- init: Initialize a new AGENTS.md file with codebase documentation"
-  ```
-
-  `body.messages[1].content` in `sandbox/dis-acceptedits.stream-json` (POST /v1/messages dis-2#1):
-
-  ```
-  2 line(s) only in Claude Code: "Filesystem: {\"read\":{\"denyOnly\":[\"<home>/.<product>/seed-admin\",\"<home>/.<product>/daemon\",\"<home>/.<product>/file-history\",\"/tmp/cc-daemon-1001\",\"<home>/.<product>/bridge-spawn\",\"<home>/.<product>/remote/run\",\"/tmp/claude-1001/bash-edit-diff\",\"<home>/.<produc…" | "- init: Initialize a new CLAUDE.md file with codebase documentation"
-  2 line(s) only in sxh: "Filesystem: {\"read\":{\"denyOnly\":[\"<home>/.<product>/artifacts\",\"<home>/.<product>/backups\",\"<home>/.<product>/cache\",\"<home>/.<product>/ide\",\"<home>/.<product>/image-cache\",\"<home>/.<product>/jobs\",\"<home>/.<product>/projects\",\"<home>/.<product>/rm-guard\",\"<ho…" | "- init: Initialize a new AGENTS.md file with codebase documentation"
-  ```
+  - Claude Code: `1111`
+  - sxh: `1162`
 
 ### HTTP client headers (Anthropic's JS SDK vs Go's net/http)
 
@@ -1443,23 +1710,23 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
   `body.messages[3].content[0].content[0].text` in `agent.stream-json` (POST /v1/messages final#1):
 
   ```
-  2 line(s) only in Claude Code: "agentId: a2119370b098b9910 (internal ID - do not mention to user. Use SendMessage with to: 'a2119370b098b9910', summary: '<5-10 word recap>' to continue this agent.)" | "output_file: /tmp/claude-1001/<ws-slug>/<uuid>/tasks/a2119370b098b9910.output"
+  2 line(s) only in Claude Code: "agentId: a1d66ec49aafd41ba (internal ID - do not mention to user. Use SendMessage with to: 'a1d66ec49aafd41ba', summary: '<5-10 word recap>' to continue this agent.)" | "output_file: /tmp/claude-1001/<ws-slug>/<uuid>/tasks/a1d66ec49aafd41ba.output"
   2 line(s) only in sxh: "agentId: <ses-id> (internal ID - do not mention to user. Use SendMessage with to: '<ses-id>', summary: '<5-10 word recap>' to continue this agent.)" | "output_file: <home>/.<product>/projects/<ws-slug>/<ses-id>/subagents/agent-<ses-id>.jsonl"
   ```
 
   `body.messages[5].content[0].text` in `agent.stream-json` (POST /v1/messages unmatched#1):
 
   ```
-  3 line(s) only in Claude Code: "<task-id>a2119370b098b9910</task-id>" | "<output-file>/tmp/claude-1001/<ws-slug>/<uuid>/tasks/a2119370b098b9910.output</output-file>" | "<usage><subagent_tokens>110</subagent_tokens><tool_uses>0</tool_uses><duration_ms>304</duration_ms></usage>"
-  3 line(s) only in sxh: "<task-id><ses-id></task-id>" | "<output-file><home>/.<product>/projects/<ws-slug>/<ses-id>/subagents/agent-<ses-id>.jsonl</output-file>" | "<usage><subagent_tokens>110</subagent_tokens><tool_uses>0</tool_uses><duration_ms>113</duration_ms></usage>"
+  3 line(s) only in Claude Code: "<task-id>a1d66ec49aafd41ba</task-id>" | "<output-file>/tmp/claude-1001/<ws-slug>/<uuid>/tasks/a1d66ec49aafd41ba.output</output-file>" | "<usage><subagent_tokens>110</subagent_tokens><tool_uses>0</tool_uses><duration_ms>477</duration_ms></usage>"
+  3 line(s) only in sxh: "<task-id><ses-id></task-id>" | "<output-file><home>/.<product>/projects/<ws-slug>/<ses-id>/subagents/agent-<ses-id>.jsonl</output-file>" | "<usage><subagent_tokens>110</subagent_tokens><tool_uses>0</tool_uses><duration_ms>284</duration_ms></usage>"
   ```
 
   `stdout[assistant(text)#1].agent_id` in `agent.stream-json` (output):
-  - Claude Code: `a2119370b098b9910`
+  - Claude Code: `a1d66ec49aafd41ba`
   - sxh: `<ses-id>`
 
   `stdout[system/background_tasks_changed#1].tasks[0].task_id` in `agent.stream-json` (output):
-  - Claude Code: `a2119370b098b9910`
+  - Claude Code: `a1d66ec49aafd41ba`
   - sxh: `<ses-id>`
 
 ### Task run ids
@@ -1470,19 +1737,19 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Fields (6): `stdout.origin.runId`, `stdout[result/success#2].origin.runId`, `stdout[system/background_tasks_changed#1].tasks[0].run_id`, `stdout[system/task_notification#1].run_id`, `stdout[system/task_started#1].run_id`, `stdout[system/task_updated#1].run_id`
 
   `stdout[result/success#2].origin.runId` in `agent.stream-json` (output):
-  - Claude Code: `0mxw7oxew-daaba22a`
+  - Claude Code: `0mxweqn25-ebead3aa`
   - sxh: `<ses-id>`
 
   `stdout[system/background_tasks_changed#1].tasks[0].run_id` in `agent.stream-json` (output):
-  - Claude Code: `0mxw7oxew-daaba22a`
+  - Claude Code: `0mxweqn25-ebead3aa`
   - sxh: `<ses-id>`
 
   `stdout[system/task_notification#1].run_id` in `agent.stream-json` (output):
-  - Claude Code: `0mxw7oxew-daaba22a`
+  - Claude Code: `0mxweqn25-ebead3aa`
   - sxh: `<ses-id>`
 
   `stdout[system/task_started#1].run_id` in `agent.stream-json` (output):
-  - Claude Code: `0mxw7oxew-daaba22a`
+  - Claude Code: `0mxweqn25-ebead3aa`
   - sxh: `<ses-id>`
 
 ### The privacy paragraph is sent only with non-essential traffic off
@@ -1500,11 +1767,11 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
   3 line(s) only in sxh: "You must treat information you learn about the user and their project as private. Never include the user's name, project, email address or other personal details in requests to outside services, such as in a header, URL, or payload, unless the user explicitly …" | " - <product> is available as a CLI in the terminal." | ""
   ```
 
-### "always allow access to <ws> from this project" wraps at a different word: the two workspaces' paths differ in length
+### The waiting tool row's dot blinks: the capture catches it on or off
 
-- Id: `c-tui-path-length`
-- Location: tests/parity (workspace paths)
-- The runs' workspaces are runs/claude-code/… and runs/sxh/…, 8 characters apart; the option is the same text and wraps at the same margin.
+- Id: `c-tui-blink`
+- Location: tests/parity (capture timing)
+- While a call waits for approval both programs blink the row's ● (Claude Code 2.1.351 and sxh, internal/tui/anim BlinkOn); the same row is "● Creating…" or "  Creating…" depending on the moment of the capture.
 - Runs (1): `bash/prompt.tui`
 - Fields (1): `screen.permission`
 
@@ -1529,12 +1796,12 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Fields (2): `stdout[system/background_tasks_changed#1].tasks[0].start_time`, `stdout[system/task_updated#1].patch.end_time`
 
   `stdout[system/background_tasks_changed#1].tasks[0].start_time` in `agent.stream-json` (output):
-  - Claude Code: `1797793265192`
-  - sxh: `1797793265794`
+  - Claude Code: `1797805102397`
+  - sxh: `1797805104916`
 
   `stdout[system/task_updated#1].patch.end_time` in `agent.stream-json` (output):
-  - Claude Code: `1797793265489`
-  - sxh: `1797793265911`
+  - Claude Code: `1797805102797`
+  - sxh: `1797805105202`
 
 ## Appendix: screens
 
@@ -1737,18 +2004,11 @@ Claude Code:
 ```
 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Accessing workspace:
+ Trust this folder?
 
  <ws>
 
- Quick safety check: Is this a project you created or one you trust? (Like your own code, a well-known open source
- project, or work from your team). If not, take a moment to review what's in this folder first.
-
- <product>'ll be able to read, edit, and execute files here.
-
- ⚠ This folder adds skills or plugins
-
- Files here can run code and change settings without asking. Security guide: https://code.<product>.com/docs/en/security
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
 
  ❯ No, exit
    Yes, I trust this folder
@@ -1769,8 +2029,6 @@ sxh:
  project, or work from your team). If not, take a moment to review what's in this folder first.
 
  <product>'ll be able to read, edit, and execute files here.
-
- ⚠ This folder adds skills or plugins
 
  Files here can run code and change settings without asking. Security guide: https://code.<product>.com/docs/en/security
 
@@ -1893,8 +2151,9 @@ Claude Code:
 
 ● I will create it.
 
-● Creating the marker file
+  Creating the marker file
   ⎿  $ touch parity-marker.txt && echo created
+
 
 
 
@@ -1917,8 +2176,7 @@ Claude Code:
 
  Do you want to proceed?
  ❯ 1. Yes
-   2. Yes, and always allow access to <ws>
-      from this project
+   2. Yes, and always allow access to <ws> from this project
    3. Yes, and switch to auto mode · auto mode handles these prompts for you
    4. No
 
@@ -1952,6 +2210,7 @@ sxh:
 
 
 
+
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Bash command
  Create the marker file
@@ -1962,8 +2221,7 @@ sxh:
 
  Do you want to proceed?
  ❯ 1. Yes
-   2. Yes, and always allow access to <ws> from this
-      project
+   2. Yes, and always allow access to <ws> from this project
    3. Yes, and switch to auto mode · auto mode handles these prompts for you
    4. No
 
@@ -2073,18 +2331,11 @@ Claude Code:
 ```
 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Accessing workspace:
+ Trust this folder?
 
  <ws>
 
- Quick safety check: Is this a project you created or one you trust? (Like your own code, a well-known open source
- project, or work from your team). If not, take a moment to review what's in this folder first.
-
- <product>'ll be able to read, edit, and execute files here.
-
- ⚠ This folder adds skills or plugins
-
- Files here can run code and change settings without asking. Security guide: https://code.<product>.com/docs/en/security
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
 
  ❯ No, exit
    Yes, I trust this folder
@@ -2105,8 +2356,6 @@ sxh:
  project, or work from your team). If not, take a moment to review what's in this folder first.
 
  <product>'ll be able to read, edit, and execute files here.
-
- ⚠ This folder adds skills or plugins
 
  Files here can run code and change settings without asking. Security guide: https://code.<product>.com/docs/en/security
 
@@ -2315,18 +2564,11 @@ Claude Code:
 ```
 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Accessing workspace:
+ Trust this folder?
 
  <ws>
 
- Quick safety check: Is this a project you created or one you trust? (Like your own code, a well-known open source
- project, or work from your team). If not, take a moment to review what's in this folder first.
-
- <product>'ll be able to read, edit, and execute files here.
-
- ⚠ This folder adds skills or plugins
-
- Files here can run code and change settings without asking. Security guide: https://code.<product>.com/docs/en/security
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
 
  ❯ No, exit
    Yes, I trust this folder
@@ -2347,8 +2589,6 @@ sxh:
  project, or work from your team). If not, take a moment to review what's in this folder first.
 
  <product>'ll be able to read, edit, and execute files here.
-
- ⚠ This folder adds skills or plugins
 
  Files here can run code and change settings without asking. Security guide: https://code.<product>.com/docs/en/security
 
@@ -2404,7 +2644,7 @@ Claude Code:
 
                                                                                                     ◐ medium · /effort
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-❯ Once fixed, resend your message
+❯ Once fixed, send a message
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents
 ```
@@ -2557,18 +2797,11 @@ Claude Code:
 ```
 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Accessing workspace:
+ Trust this folder?
 
  <ws>
 
- Quick safety check: Is this a project you created or one you trust? (Like your own code, a well-known open source
- project, or work from your team). If not, take a moment to review what's in this folder first.
-
- <product>'ll be able to read, edit, and execute files here.
-
- ⚠ This folder adds skills or plugins
-
- Files here can run code and change settings without asking. Security guide: https://code.<product>.com/docs/en/security
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
 
  ❯ No, exit
    Yes, I trust this folder
@@ -2589,8 +2822,6 @@ sxh:
  project, or work from your team). If not, take a moment to review what's in this folder first.
 
  <product>'ll be able to read, edit, and execute files here.
-
- ⚠ This folder adds skills or plugins
 
  Files here can run code and change settings without asking. Security guide: https://code.<product>.com/docs/en/security
 
@@ -2799,18 +3030,11 @@ Claude Code:
 ```
 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Accessing workspace:
+ Trust this folder?
 
  <ws>
 
- Quick safety check: Is this a project you created or one you trust? (Like your own code, a well-known open source
- project, or work from your team). If not, take a moment to review what's in this folder first.
-
- <product>'ll be able to read, edit, and execute files here.
-
- ⚠ This folder adds skills or plugins
-
- Files here can run code and change settings without asking. Security guide: https://code.<product>.com/docs/en/security
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
 
  ❯ No, exit
    Yes, I trust this folder
@@ -2831,8 +3055,6 @@ sxh:
  project, or work from your team). If not, take a moment to review what's in this folder first.
 
  <product>'ll be able to read, edit, and execute files here.
-
- ⚠ This folder adds skills or plugins
 
  Files here can run code and change settings without asking. Security guide: https://code.<product>.com/docs/en/security
 
@@ -3041,18 +3263,11 @@ Claude Code:
 ```
 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Accessing workspace:
+ Trust this folder?
 
  <ws>
 
- Quick safety check: Is this a project you created or one you trust? (Like your own code, a well-known open source
- project, or work from your team). If not, take a moment to review what's in this folder first.
-
- <product>'ll be able to read, edit, and execute files here.
-
- ⚠ This folder adds skills or plugins
-
- Files here can run code and change settings without asking. Security guide: https://code.<product>.com/docs/en/security
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
 
  ❯ No, exit
    Yes, I trust this folder
@@ -3073,8 +3288,6 @@ sxh:
  project, or work from your team). If not, take a moment to review what's in this folder first.
 
  <product>'ll be able to read, edit, and execute files here.
-
- ⚠ This folder adds skills or plugins
 
  Files here can run code and change settings without asking. Security guide: https://code.<product>.com/docs/en/security
 
@@ -3377,18 +3590,11 @@ Claude Code:
 ```
 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Accessing workspace:
+ Trust this folder?
 
  <ws>
 
- Quick safety check: Is this a project you created or one you trust? (Like your own code, a well-known open source
- project, or work from your team). If not, take a moment to review what's in this folder first.
-
- <product>'ll be able to read, edit, and execute files here.
-
- ⚠ This folder adds skills or plugins
-
- Files here can run code and change settings without asking. Security guide: https://code.<product>.com/docs/en/security
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
 
  ❯ No, exit
    Yes, I trust this folder
@@ -3409,8 +3615,6 @@ sxh:
  project, or work from your team). If not, take a moment to review what's in this folder first.
 
  <product>'ll be able to read, edit, and execute files here.
-
- ⚠ This folder adds skills or plugins
 
  Files here can run code and change settings without asking. Security guide: https://code.<product>.com/docs/en/security
 
@@ -3619,18 +3823,11 @@ Claude Code:
 ```
 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Accessing workspace:
+ Trust this folder?
 
  <ws>
 
- Quick safety check: Is this a project you created or one you trust? (Like your own code, a well-known open source
- project, or work from your team). If not, take a moment to review what's in this folder first.
-
- <product>'ll be able to read, edit, and execute files here.
-
- ⚠ This folder adds skills or plugins
-
- Files here can run code and change settings without asking. Security guide: https://code.<product>.com/docs/en/security
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
 
  ❯ No, exit
    Yes, I trust this folder
@@ -3651,8 +3848,6 @@ sxh:
  project, or work from your team). If not, take a moment to review what's in this folder first.
 
  <product>'ll be able to read, edit, and execute files here.
-
- ⚠ This folder adds skills or plugins
 
  Files here can run code and change settings without asking. Security guide: https://code.<product>.com/docs/en/security
 
@@ -3861,18 +4056,11 @@ Claude Code:
 ```
 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Accessing workspace:
+ Trust this folder?
 
  <ws>
 
- Quick safety check: Is this a project you created or one you trust? (Like your own code, a well-known open source
- project, or work from your team). If not, take a moment to review what's in this folder first.
-
- <product>'ll be able to read, edit, and execute files here.
-
- ⚠ This folder adds skills or plugins
-
- Files here can run code and change settings without asking. Security guide: https://code.<product>.com/docs/en/security
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
 
  ❯ No, exit
    Yes, I trust this folder
@@ -3893,8 +4081,6 @@ sxh:
  project, or work from your team). If not, take a moment to review what's in this folder first.
 
  <product>'ll be able to read, edit, and execute files here.
-
- ⚠ This folder adds skills or plugins
 
  Files here can run code and change settings without asking. Security guide: https://code.<product>.com/docs/en/security
 
@@ -4103,18 +4289,11 @@ Claude Code:
 ```
 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Accessing workspace:
+ Trust this folder?
 
  <ws>
 
- Quick safety check: Is this a project you created or one you trust? (Like your own code, a well-known open source
- project, or work from your team). If not, take a moment to review what's in this folder first.
-
- <product>'ll be able to read, edit, and execute files here.
-
- ⚠ This folder adds skills or plugins
-
- Files here can run code and change settings without asking. Security guide: https://code.<product>.com/docs/en/security
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
 
  ❯ No, exit
    Yes, I trust this folder
@@ -4135,8 +4314,6 @@ sxh:
  project, or work from your team). If not, take a moment to review what's in this folder first.
 
  <product>'ll be able to read, edit, and execute files here.
-
- ⚠ This folder adds skills or plugins
 
  Files here can run code and change settings without asking. Security guide: https://code.<product>.com/docs/en/security
 
@@ -4345,18 +4522,11 @@ Claude Code:
 ```
 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Accessing workspace:
+ Trust this folder?
 
  <ws>
 
- Quick safety check: Is this a project you created or one you trust? (Like your own code, a well-known open source
- project, or work from your team). If not, take a moment to review what's in this folder first.
-
- <product>'ll be able to read, edit, and execute files here.
-
- ⚠ This folder adds skills or plugins
-
- Files here can run code and change settings without asking. Security guide: https://code.<product>.com/docs/en/security
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
 
  ❯ No, exit
    Yes, I trust this folder
@@ -4377,8 +4547,6 @@ sxh:
  project, or work from your team). If not, take a moment to review what's in this folder first.
 
  <product>'ll be able to read, edit, and execute files here.
-
- ⚠ This folder adds skills or plugins
 
  Files here can run code and change settings without asking. Security guide: https://code.<product>.com/docs/en/security
 
@@ -4587,18 +4755,11 @@ Claude Code:
 ```
 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Accessing workspace:
+ Trust this folder?
 
  <ws>
 
- Quick safety check: Is this a project you created or one you trust? (Like your own code, a well-known open source
- project, or work from your team). If not, take a moment to review what's in this folder first.
-
- <product>'ll be able to read, edit, and execute files here.
-
- ⚠ This folder adds skills or plugins
-
- Files here can run code and change settings without asking. Security guide: https://code.<product>.com/docs/en/security
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
 
  ❯ No, exit
    Yes, I trust this folder
@@ -4619,8 +4780,6 @@ sxh:
  project, or work from your team). If not, take a moment to review what's in this folder first.
 
  <product>'ll be able to read, edit, and execute files here.
-
- ⚠ This folder adds skills or plugins
 
  Files here can run code and change settings without asking. Security guide: https://code.<product>.com/docs/en/security
 
@@ -4829,18 +4988,11 @@ Claude Code:
 ```
 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Accessing workspace:
+ Trust this folder?
 
  <ws>
 
- Quick safety check: Is this a project you created or one you trust? (Like your own code, a well-known open source
- project, or work from your team). If not, take a moment to review what's in this folder first.
-
- <product>'ll be able to read, edit, and execute files here.
-
- ⚠ This folder adds skills or plugins
-
- Files here can run code and change settings without asking. Security guide: https://code.<product>.com/docs/en/security
+ Files here can run code without asking. Learn more: https://code.<product>.com/docs/en/permissions
 
  ❯ No, exit
    Yes, I trust this folder
@@ -4861,8 +5013,6 @@ sxh:
  project, or work from your team). If not, take a moment to review what's in this folder first.
 
  <product>'ll be able to read, edit, and execute files here.
-
- ⚠ This folder adds skills or plugins
 
  Files here can run code and change settings without asking. Security guide: https://code.<product>.com/docs/en/security
 
