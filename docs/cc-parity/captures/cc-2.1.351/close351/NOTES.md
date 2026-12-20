@@ -76,3 +76,35 @@ it ends after the main turn). Each line is one stdout message.
   `model_usage_since_last_result` with all four calls,
   `subagent_stats.completed` 1), and the second result's
   `model_usage_since_last_result` is `{}`.
+
+## Probes beyond the harness (2026-12-20)
+
+Made with the harness runner on scratch scenario files (not in the
+repository): `parity-run -cc <2.1.351> -sxh <sxh> -scenarios <dir>`,
+the stub as in every harness run, scratch HOME and working directory.
+
+- `models/`: `plain` with `--model <id>` for ten models, default and
+  auto mode (`-p --output-format json`). `<model>.system.txt` is the
+  last system block Claude Code sent (memory path replaced by
+  `/SCRATCH/...`); `models.tsv` has one row per run: effort, whether a
+  message carries `output_config` (per-turn-control), the betas, which
+  prompt, how the notices go, whether the agent listing ends with the
+  sentence on parallel agents, the tool texts' wording, the auto-mode
+  Bash paragraph and the Bash bullet.
+- `after-tool-results.txt`: a scenario of five tool rounds (one Bash
+  call, two Bash calls in one response, one Bash, one Read, one Bash),
+  `-p --output-format stream-json --allowedTools Bash,Read --model <id>`
+  for claude-fable-5-1, claude-mythos-5-1, claude-opus-5,
+  claude-opus-5-5 and claude-sonnet-5: the layout of each request's
+  messages. It shows the total tokens reminder in a system message with
+  the cache breakpoint, and the request-only note of claude-fable-5-1
+  and claude-mythos-5-1.
+- In the same runs, the two Bash calls of round two (`echo two-a`,
+  `echo two-b`) came back second call first in all five Claude Code
+  runs, in the stream and in the next request; and the Read's
+  `permission_decision.reason_type` was "rule". sxh differs in both
+  (docs/cc-parity/knowledge/03-tools.md, last two lines).
+- After the fixes sxh's requests matched Claude Code's in these runs
+  except for owner decisions (attribution, product name, feedback URL,
+  init's AGENTS.md), the two points above and timed footer hints.
+

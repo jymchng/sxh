@@ -91,7 +91,7 @@ var Aliases = []Alias{
 	{"SXH_USE_ANTHROPIC_AWS", "CLAUDE_CODE_USE_ANTHROPIC_AWS", Read, "true turns off the holdsTools early send, as for a non-first-party provider in Claude Code"},
 	{"SXH_USE_ANTHROPIC_GOOGLE_CLOUD", "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD", Read, "true turns off the holdsTools early send, as for a non-first-party provider in Claude Code"},
 	{"SXH_USE_MANTLE", "CLAUDE_CODE_USE_MANTLE", Read, "true turns off the holdsTools early send, as for a non-first-party provider in Claude Code"},
-	{"SXH_DISABLE_NONESSENTIAL_TRAFFIC", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", Read, "accepted; sxh sends no non-essential traffic; plugin installs leave the plugin's dependencies out, as Claude Code does"},
+	{"SXH_DISABLE_NONESSENTIAL_TRAFFIC", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", Read, "accepted; sxh sends no non-essential traffic; a true value turns /feedback and /bug off, as Claude Code 2.1.351; plugin installs leave the plugin's dependencies out, as Claude Code does"},
 	{"SXH_PLUGIN_CACHE_DIR", "CLAUDE_CODE_PLUGIN_CACHE_DIR", Read, "the user's plugins folder (installed_plugins.json, known_marketplaces.json, cache/, marketplaces/, data/) instead of <user dir>/plugins"},
 	{"SXH_PLUGIN_MCPB_DIR", "CLAUDE_CODE_PLUGIN_MCPB_DIR", Read, "the folder plugins' MCPB (.mcpb, .dxt) server bundles are unpacked in, instead of <plugins folder>/mcpb"},
 	// Proxy and TLS.
