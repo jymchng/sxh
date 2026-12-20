@@ -258,6 +258,10 @@ type SideQueryResult struct {
 		CacheReadTokens  int64 `json:"cache_read_tokens,omitempty"`
 		CacheWriteTokens int64 `json:"cache_write_tokens,omitempty"`
 	} `json:"usage,omitempty"`
+	// Synthetic: the answer is the daemon's text in place of the model's
+	// (the request failed: "(API error: …)"; the model called a tool
+	// instead of answering). Feature side_query_synthetic.
+	Synthetic bool `json:"synthetic,omitempty"`
 }
 
 // SessionSideQuery asks a side question about the session. Pass a

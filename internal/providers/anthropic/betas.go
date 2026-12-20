@@ -254,13 +254,15 @@ func requestBetas(req providers.Request, f wireFacts) (head, tail []string) {
 			// too (probe 2026-12-17).
 			tail = append(tail, betaDangerousToolUse)
 		}
-		if req.Compaction && !f.anthropicHost {
+		if (req.Compaction || req.Fork) && !f.anthropicHost {
 			tail = append(tail, betaFallbackCredit)
 		}
 		if f.updates {
 			tail = append(tail, betaThinkingDisplayUpdates)
 		}
-		if f.safeguards {
+		if f.safeguards && !req.Fork {
+			// A side question (/btw) carries the safeguards without
+			// this beta (2.1.353, live).
 			tail = append(tail, betaAFKMode)
 		}
 	}

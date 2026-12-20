@@ -71,7 +71,7 @@ func TestBtwPaneIdleAndMidTurn(t *testing.T) {
 	submit(term, "/btw what is up")
 	// The answer lands first: a question closed before its answer is not
 	// kept, and the mid-turn pane below browses this one.
-	s := term.WaitFlat("(fake) Side question")
+	s := term.WaitFlat("(fake) what is up")
 	term.Checkpoint("idle")
 	if !s.Contains("▔▔▔▔") || s.Contains("? for shortcuts") || s.Row(promptGlyph) >= 0 {
 		t.Fatalf("not a pane under a ▔ rule:\n%s", s.Framed())

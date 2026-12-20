@@ -16,16 +16,59 @@ import (
 // the session model, never stored in the conversation and without durable
 // events. The answer streams as ephemeral side_query.delta.
 
-// sideQuerySystem is appended to the session's system prompt.
-// It travels in the question's user message, as Claude Code's /btw
-// sends its instructions: the system prompt stays the conversation's, so
-// the request reads the conversation's prompt cache.
-const sideQuerySystem = "<system-reminder>\nThe user is asking a side question while the main task continues. " +
-	"Answer it directly and briefly from the conversation so far. Do not call tools and do not " +
-	"continue the main task; this answer is not part of the conversation.\n</system-reminder>"
+// sideQuerySystem is the instruction block of a side question, Claude
+// Code's text to the letter (2.1.353, live capture
+// docs/cc-parity/captures/cc-2.1.353/btw/cc-btw-request.json; the same
+// in 2.1.351 and 2.1.352). It travels in the question's user message,
+// before the question as typed: the system prompt stays the
+// conversation's, so the request reads the conversation's prompt cache.
+// The tools are sent too (the cached prefix), but a tool call is not run
+// (sideToolCallAnswer).
+const sideQuerySystem = `<system-reminder>This is a side question from the user. You must answer this question directly in a single response.
 
-// sideQueryPrefix marks the question in the request.
-const sideQueryPrefix = "Side question (answer only this; it is not part of the task): "
+IMPORTANT CONTEXT:
+- You are a separate, lightweight agent spawned to answer this one question
+- The main agent is NOT interrupted - it continues working independently in the background
+- You share the conversation context but are a completely separate instance
+- Do NOT reference being interrupted or what you were "previously doing" - that framing is incorrect
+
+CRITICAL CONSTRAINTS:
+- You have NO tools available - you cannot read files, run commands, search, or take any actions
+- Do NOT write tool calls or tool output as text (for example invoke or function_calls XML blocks) - nothing you write here is executed; if answering would need reading files, running commands, or searching, say that can't be checked from a side question and suggest asking in the main conversation
+- This is a one-off response - there will be no follow-up turns
+- You can ONLY provide information based on what you already know from the conversation context
+- NEVER say things like "Let me try...", "I'll now...", "Let me check...", or promise to take any action
+- If you don't know the answer, say so - do not offer to look it up or investigate
+
+Simply answer the question with the information you have.</system-reminder>
+
+`
+
+// SideToolCallAnswer is what a side question answers when the model
+// called a tool and wrote no text (Claude Code 2.1.352 and 2.1.353,
+// live; 2.1.351 said "(The model tried to call <tool> instead of
+// answering directly. Try rephrasing or ask in the main
+// conversation.)").
+func SideToolCallAnswer(tool string) string {
+	return "(Side questions can't run tools. Claude tried to call " + tool + " instead of answering directly. Try rephrasing or ask in the main conversation.)"
+}
+
+// SideErrorAnswer is what a side question answers when its request
+// failed: Claude Code's API error message in brackets ("(API error: 400
+// <message>)" for the main conversation's "API Error: 400 <message>";
+// 2.1.353, live).
+func SideErrorAnswer(err error) string {
+	text := ""
+	if m, ok := providers.DescribeAPIError(err); ok {
+		text = m.Text
+	} else if pe, ok := providers.AsError(err); ok {
+		text = pe.Msg
+	} else {
+		text = err.Error()
+	}
+	text = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(text), providers.APIErrorPrefix+":"))
+	return "(API error: " + text + ")"
+}
 
 // ErrSideQueryCancelled is returned for a cancelled side query.
 var ErrSideQueryCancelled = errors.New("side query cancelled")
@@ -54,6 +97,12 @@ type SideQueryResult struct {
 	Provider string          `json:"provider"`
 	Model    string          `json:"model"`
 	Usage    *SideQueryUsage `json:"usage,omitempty"`
+	// Synthetic: the answer is the daemon's text in place of the model's
+	// (the request failed, or the model called a tool instead of
+	// answering; feature side_query_synthetic). Claude Code shows such
+	// an answer but neither forks from it nor keeps it in the side
+	// questions' history.
+	Synthetic bool `json:"synthetic,omitempty"`
 }
 
 // SideQueryUsage is the provider-reported usage of a side query.
@@ -98,7 +147,7 @@ func (m *Module) SideQuery(ctx context.Context, opts SideQueryOptions) (*SideQue
 	}()
 
 	msgs := closedToolRounds(p.Messages)
-	question := []providers.ContentBlock{providers.TextBlock{Text: sideQuerySystem}, providers.TextBlock{Text: sideQueryPrefix + q}}
+	question := []providers.ContentBlock{providers.TextBlock{Text: sideQuerySystem}, providers.TextBlock{Text: q}}
 	switch opts.Purpose {
 	case PurposePromptSuggestion:
 		question = []providers.ContentBlock{providers.TextBlock{Text: promptSuggestionPrompt}}
@@ -121,6 +170,15 @@ func (m *Module) SideQuery(ctx context.Context, opts SideQueryOptions) (*SideQue
 		Model: p.Model, System: p.System, SystemBlocks: p.SystemBlocks, Messages: msgs, Tools: p.Tools, Effort: p.Effort,
 		Cache: cache,
 	}
+	if !helper {
+		// A side question carries what the conversation's own requests
+		// carry (thinking, output_config, context_management, the betas,
+		// metadata and, in auto mode, the safeguards), as Claude Code's
+		// does (2.1.353, live).
+		m.shapeFork(ctx, opts.SessionID, p.ProviderName, &req)
+		req.Compaction, req.Fork = false, true
+		m.svc.ShapeSideRequest(ctx, opts.SessionID, &req)
+	}
 	ev := m.svc.Events()
 	// A retryable failure before any text streamed is sent again on the
 	// provider's retry schedule, each retry announced (Claude Code's /btw
@@ -133,9 +191,10 @@ func (m *Module) SideQuery(ctx context.Context, opts SideQueryOptions) (*SideQue
 		answer   string
 		usage    *providers.Usage
 		streamed bool
+		called   []providers.ToolUseBlock
 	)
 	for attempt := 0; ; attempt++ {
-		answer, usage, err = Complete(qctx, p.Provider, req, func(d string) {
+		answer, called, usage, err = completeCalls(qctx, p.Provider, req, func(d string) {
 			streamed = true
 			ev.Ephemeral(ctx, opts.SessionID, event.SideQueryDelta, map[string]any{
 				"session_id": opts.SessionID, "query_id": opts.QueryID, "client_id": opts.ClientID, "delta": d,
@@ -167,9 +226,19 @@ func (m *Module) SideQuery(ctx context.Context, opts SideQueryOptions) (*SideQue
 		if qctx.Err() != nil {
 			return nil, ErrSideQueryCancelled
 		}
-		return nil, err
+		if helper {
+			return nil, err
+		}
+		// Claude Code answers a failed side question with the error in
+		// brackets.
+		return &SideQueryResult{QueryID: opts.QueryID, Answer: SideErrorAnswer(err), Provider: p.ProviderName, Model: p.Model, Synthetic: true}, nil
 	}
 	text := strings.TrimSpace(answer)
+	synthetic := false
+	if text == "" && len(called) > 0 && !helper {
+		// The tools are in the request for the cache's sake only.
+		text, synthetic = SideToolCallAnswer(called[0].Name), true
+	}
 	switch opts.Purpose {
 	case PurposePromptSuggestion:
 		text = cleanSuggestion(text)
@@ -181,7 +250,7 @@ func (m *Module) SideQuery(ctx context.Context, opts SideQueryOptions) (*SideQue
 	if h := m.svc.SideAgentHooks(); h != nil {
 		h.RunSideAgentStop(context.WithoutCancel(ctx), opts.SessionID, opts.QueryID, strings.TrimSpace(answer))
 	}
-	out := &SideQueryResult{QueryID: opts.QueryID, Answer: text, Provider: p.ProviderName, Model: p.Model}
+	out := &SideQueryResult{QueryID: opts.QueryID, Answer: text, Provider: p.ProviderName, Model: p.Model, Synthetic: synthetic}
 	if usage != nil && !usage.IsZero() {
 		// The tokens count in the session's usage and cost, as every
 		// request of Claude Code's does (purpose: the side query's).
@@ -203,6 +272,54 @@ func (m *Module) SideQuery(ctx context.Context, opts SideQueryOptions) (*SideQue
 		}
 	}
 	return out, nil
+}
+
+// completeCalls is Complete that also returns the tool calls of the
+// response (none of them is run).
+func completeCalls(ctx context.Context, prov providers.Provider, req providers.Request, onDelta func(string)) (string, []providers.ToolUseBlock, *providers.Usage, error) {
+	stream, err := prov.CreateResponse(ctx, req)
+	if err != nil {
+		return "", nil, nil, fmt.Errorf("history: provider %s: %w", prov.Name(), err)
+	}
+	defer stream.Close()
+	var (
+		streamed strings.Builder
+		final    string
+		calls    []providers.ToolUseBlock
+		usage    *providers.Usage
+	)
+	for {
+		ev, err := stream.Next(ctx)
+		if err != nil {
+			if errors.Is(err, providers.ErrStreamClosed) {
+				break
+			}
+			return "", nil, usage, fmt.Errorf("history: stream: %w", err)
+		}
+		switch ev.Kind {
+		case providers.EventDelta:
+			streamed.WriteString(ev.Delta)
+			if onDelta != nil && ev.Delta != "" {
+				onDelta(ev.Delta)
+			}
+		case providers.EventMessageComplete:
+			if ev.Message != nil {
+				final, calls = ev.Message.Text(), ev.Message.ToolUses()
+			}
+			if ev.Usage != nil {
+				usage = ev.Usage
+			}
+		case providers.EventError:
+			if ev.Err != nil {
+				return "", nil, usage, fmt.Errorf("history: stream: %w", ev.Err)
+			}
+			return "", nil, usage, errors.New("history: stream failed")
+		}
+	}
+	if final != "" {
+		return final, calls, usage, nil
+	}
+	return streamed.String(), calls, usage, nil
 }
 
 // CancelSideQuery cancels a running side query of a session.

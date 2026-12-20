@@ -87,7 +87,10 @@ func TestClientForkDirective(t *testing.T) {
 		"session_id": sid, "directive": "why BTWQ?", "origin": "btw",
 		"extra_messages": []map[string]string{{"role": "user", "text": "why BTWQ?"}, {"role": "assistant", "text": "because BTWA"}},
 	}, &res)
-	if err != nil || res.ChildSessionID == "" || res.Name != "why BTWQ?" {
+	// Claude Code 2.1.353 (live, captures cc-2.1.353/btw): the fork is
+	// named as /subtask names one ("what is the codeword" →
+	// what-is-the), and a second one of the same name gets a number.
+	if err != nil || res.ChildSessionID == "" || res.Name != "why-btwq" {
 		t.Fatalf("agent.fork %+v %v", res, err)
 	}
 	// The fork runs as a background subagent (Claude Code 2.1.337): wait
@@ -102,6 +105,13 @@ func TestClientForkDirective(t *testing.T) {
 		t.Fatalf("the fork asks the question %d times, want once:\n%s", strings.Count(all, "why BTWQ?"), all)
 	}
 	h.req("notice", 0)
+	err = h.c.Do(h.ctx, "agent.fork", map[string]any{
+		"session_id": sid, "directive": "why BTWQ?", "origin": "btw",
+		"extra_messages": []map[string]string{{"role": "user", "text": "why BTWQ?"}, {"role": "assistant", "text": "because BTWA"}},
+	}, &res)
+	if err != nil || res.Name != "why-btwq-2" {
+		t.Fatalf("second agent.fork %+v %v", res, err)
+	}
 	if err := h.c.Do(h.ctx, "agent.fork", map[string]any{"session_id": sid, "directive": " "}, nil); err == nil {
 		t.Fatal("an empty directive was accepted")
 	}

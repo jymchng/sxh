@@ -364,3 +364,49 @@ func TestAgentsHint(t *testing.T) {
 		t.Errorf("← intent: %#v", cmd())
 	}
 }
+
+// CMD-93 (Claude Code 2.1.353, live:
+// docs/cc-parity/captures/cc-2.1.353/btw): `Answering…` stays while the
+// answer streams, its glyph in the text colour and its label in the
+// terminal's; an empty reply is `✘ No response received` in the error
+// colour; a synthetic answer can be copied but not forked.
+func TestWaitingEmptyAndSynthetic353(t *testing.T) {
+	p := New("sq", "q", true)
+	p.Rows, p.Started = 24, t0
+	p.Delta("partial text")
+	s := view(p, 80, 100)
+	if !strings.Contains(s, "Answering…") || strings.Contains(s, "partial text") || strings.Contains(s, "c to copy") {
+		t.Fatalf("streaming:\n%s", s)
+	}
+	th := theme.Default()
+	raw := strings.Join(p.View(env(), 80, 100), "\n")
+	if !strings.Contains(raw, th.Render(theme.TextStrong, term.Unicode.Spinner[0])+" Answering…") {
+		t.Fatalf("spinner row colours:\n%q", raw)
+	}
+	p.Finish("", "m", "")
+	raw = strings.Join(p.View(env(), 80, 100), "\n")
+	if !strings.Contains(raw, "    "+th.Render(theme.Error, "✘")+" "+th.Render(theme.Error, "No response received")) {
+		t.Fatalf("empty reply:\n%q", raw)
+	}
+	if s := plain(p.View(env(), 80, 100)); strings.Contains(s, "c to copy") || strings.Contains(s, "f to fork") {
+		t.Fatalf("empty reply offers copy or fork:\n%s", s)
+	}
+
+	q := New("sq", "q", true)
+	q.Rows, q.Synthetic = 24, true
+	q.Finish("(API error: 400 stub says no)", "m", "")
+	lines := q.View(env(), 100, 100)
+	if got := term.StripANSI(lines[len(lines)-1]); got != "  c to copy · esc to close" {
+		t.Fatalf("synthetic footer %q", got)
+	}
+	if _, cmd := q.HandleAction(env(), ActFork, ""); cmd != nil || q.Forking() {
+		t.Fatal("a synthetic answer forked")
+	}
+
+	// The app's renderer draws the answer, indented 4.
+	m := answered("q", "**bold**", 24)
+	m.Markdown = func(text string, w int) []string { return []string{"W" + strconv.Itoa(w), "", text} }
+	if s := view(m, 80, 100); !strings.Contains(s, "\n    W74\n\n    **bold**\n") {
+		t.Fatalf("markdown hook:\n%s", s)
+	}
+}

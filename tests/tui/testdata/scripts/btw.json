@@ -2,7 +2,7 @@
   "rules": [
     {
       "name": "btw-long",
-      "match": "^Side question \\(answer only this",
+      "match": "^(what is the plan\\?|and the second one\\?)$",
       "steps": [
         {
           "text": [

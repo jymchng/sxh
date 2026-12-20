@@ -97,9 +97,14 @@ func TestBtwStreamsAndCancelsOnEsc(t *testing.T) {
 	f.emit(f.eph("side_query.delta", map[string]any{"query_id": "other", "delta": "NOT MINE"}))
 	f.emit(f.eph("side_query.delta", map[string]any{"query_id": p.QueryID, "delta": "Add returns "}))
 	f.emit(f.eph("side_query.delta", map[string]any{"query_id": p.QueryID, "delta": "a+b"}))
-	f.mustContain("Add returns a+b")
-	if strings.Contains(f.screen(), "NOT MINE") || strings.Contains(f.screen(), "c to copy") {
-		t.Fatal("foreign delta shown or copy offered while streaming")
+	// Claude Code 2.1.353 (live, captures cc-2.1.353/btw/cc-120-stream-*):
+	// `Answering…` stays until the answer is whole; no partial text.
+	f.mustContain("Answering…")
+	if scr := f.screen(); strings.Contains(scr, "NOT MINE") || strings.Contains(scr, "Add returns") || strings.Contains(scr, "c to copy") {
+		t.Fatalf("partial or foreign text shown, or copy offered, while the answer streams:\n%s", scr)
+	}
+	if p.Answer != "Add returns a+b" {
+		t.Fatalf("streamed text kept: %q", p.Answer)
 	}
 	f.key("esc")
 	var c struct {
@@ -127,7 +132,7 @@ func TestBtwTypingThenEscCancels(t *testing.T) {
 func TestBtwForkAndGates(t *testing.T) {
 	f := newTUI4Fixture(t, withRecords(func(l *daemonlink.FakeLink) {
 		l.Respond("session.side_query", map[string]any{"query_id": "q", "answer": "Add returns a+b.", "model": "sxh-fake-1"})
-		l.Respond("agent.fork", map[string]any{"child_session_id": "ses_child9f3a", "name": "what does Add do?"})
+		l.Respond("agent.fork", map[string]any{"child_session_id": "ses_child9f3a", "name": "what-does-add"})
 	}), append([]string{"side_query", "agent_fork_directive"}, recFeatures...)...)
 	conversation(f, 1)
 	f.command("/btw what does Add do?")
@@ -147,7 +152,9 @@ func TestBtwForkAndGates(t *testing.T) {
 	if f.m.dlg.Get(btw.ID) != nil {
 		t.Fatal("panel stayed")
 	}
-	wantRecord(t, f, "btw", "", "⑂ forked what does Add do? (9f3a)", "system", false)
+	// 2.1.353 (live): `❯ /btw what does Add do?` / `⎿ ⑂ forked
+	// what-does-add (9f3a)`.
+	wantRecord(t, f, "btw", "what does Add do?", "⑂ forked what-does-add (9f3a)", "system", false)
 
 	g := newTUI4Fixture(t, nil)
 	g.command("/btw hi")
@@ -254,5 +261,85 @@ func TestBtwPaneMidTurnSpinnerAndWaitingRequest(t *testing.T) {
 	f.mustContain("Do you want to proceed?")
 	if strings.Contains(f.screen(), btw.WaitingNote) {
 		t.Fatal("note stayed")
+	}
+}
+
+// CMD-93 (Claude Code 2.1.351 to 2.1.353, live: captures
+// cc-2.1.353/btw/cc-120-fork-midturn-*): a side question asked while a
+// turn ran reports its fork on the notifications row and records
+// nothing, also when the turn has ended by then.
+func TestBtwForkAskedMidTurnIsANotice(t *testing.T) {
+	f := newTUI4Fixture(t, withRecords(func(l *daemonlink.FakeLink) {
+		l.Respond("session.side_query", map[string]any{"query_id": "q", "answer": "Add returns a+b.", "model": "sxh-fake-1"})
+		l.Respond("agent.fork", map[string]any{"child_session_id": "ses_child9f3a", "name": "what-does-add"})
+	}), append([]string{"side_query", "agent_fork_directive"}, recFeatures...)...)
+	conversation(f, 1)
+	f.emit(f.ev("turn.started", map[string]any{"turn_id": "t9"}))
+	f.command("/btw what does Add do?")
+	p, _ := f.m.dlg.Get(btw.ID).(*btw.Panel)
+	if p == nil || !p.MidTurn {
+		t.Fatalf("panel %+v", p)
+	}
+	f.emit(f.ev("turn.completed", map[string]any{"turn_id": "t9"}))
+	if f.m.busy() {
+		t.Fatal("the turn still runs")
+	}
+	f.key("f")
+	if f.m.dlg.Get(btw.ID) != nil {
+		t.Fatal("panel stayed")
+	}
+	if got := f.toastText(); got != "⑂ forked what-does-add (9f3a)" {
+		t.Fatalf("notice %q", got)
+	}
+	if n := len(f.link.CallsTo("session.record_local_command")); n != 0 {
+		t.Fatalf("%d records", n)
+	}
+}
+
+// CMD-93 (2.1.353, live: cc-120-error.ansi, cc-120-tool-call.ansi,
+// cc-120-empty.ansi): a synthetic answer (a failed request, a tool
+// call) is plain text that can be copied but not forked and is not kept
+// in the history; an empty reply is `✘ No response received`.
+func TestBtwSyntheticAndEmptyAnswers(t *testing.T) {
+	answer := map[string]any{"query_id": "q", "answer": "(API error: 400 stub says no)", "model": "m", "synthetic": true}
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		l.Handle("session.side_query", func(any) (any, error) { return answer, nil })
+	}, "side_query", "agent_fork_directive")
+	conversation(f, 1)
+	f.command("/btw will it fail?")
+	scr := f.screen()
+	if !strings.Contains(scr, "    (API error: 400 stub says no)") || !strings.Contains(scr, "  c to copy · esc to close") || strings.Contains(scr, "f to fork") {
+		t.Fatalf("synthetic answer:\n%s", scr)
+	}
+	f.key("f")
+	if len(f.link.CallsTo("agent.fork")) != 0 || len(f.m.btwHistory()) != 0 {
+		t.Fatalf("forked (%d) or kept in the history (%d)", len(f.link.CallsTo("agent.fork")), len(f.m.btwHistory()))
+	}
+	f.key("esc")
+	answer = map[string]any{"query_id": "q", "answer": "", "model": "m"}
+	f.command("/btw say nothing")
+	scr = f.screen()
+	if !strings.Contains(scr, "    ✘ No response received") || !strings.Contains(scr, "\n  esc to close") || strings.Contains(scr, "c to copy") {
+		t.Fatalf("empty reply:\n%s", scr)
+	}
+}
+
+// CMD-93 (2.1.353, live: cc-120-idle-answer.ansi): the answer is drawn
+// as an assistant message's text is: bold, italic and a boxed table.
+func TestBtwAnswerIsFullMarkdown(t *testing.T) {
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		l.Respond("session.side_query", map[string]any{"query_id": "q", "model": "m",
+			"answer": "The codeword is **marmalade** with *emphasis*.\n\n| a | b |\n|---|---|\n| 1 | 2 |"})
+	}, "side_query")
+	f.command("/btw what is the codeword")
+	scr := f.screen()
+	for _, want := range []string{"    The codeword is marmalade with emphasis.", "    ┌─────┬─────┐", "    │ 1   │ 2   │", "    └─────┴─────┘"} {
+		if !strings.Contains(scr, want) {
+			t.Errorf("no %q in:\n%s", want, scr)
+		}
+	}
+	lines, _ := f.m.Render(f.m.w, f.m.h)
+	if raw := strings.Join(lines, "\n"); !strings.Contains(raw, "\x1b[1mmarmalade") || !strings.Contains(raw, "\x1b[3memphasis") {
+		t.Errorf("no bold or italic run:\n%q", raw)
 	}
 }

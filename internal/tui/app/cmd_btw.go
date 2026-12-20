@@ -18,6 +18,7 @@ import (
 	"github.com/sxh-io/sxh/internal/tui/hub"
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
+	"github.com/sxh-io/sxh/internal/tui/transcript"
 )
 
 // /btw <question> (CMD-26, docs/cc-parity/research/btw.md):
@@ -85,7 +86,7 @@ func init() {
 		if u := p.CopiedUntil(); u.After(m.now) {
 			ds = append(ds, u)
 		}
-		if !p.Done && p.Answer == "" {
+		if !p.Done {
 			ds = append(ds, anim.SpinnerDeadline(p.Started, m.now, m.motion()))
 			if p.Retry != nil && p.Retry.At.After(m.now) {
 				// The countdown ticks each second.
@@ -187,6 +188,12 @@ func (m *Model) setBtwHistory(xs []btw.Exchange) {
 func (m *Model) openBtw(p *btw.Panel, earlier []btw.Exchange) tea.Cmd {
 	p.Earlier = append([]btw.Exchange(nil), earlier...)
 	p.Rows, p.Motion, p.Started = m.h, m.motion(), m.now
+	p.MidTurn = m.busy()
+	// The answer is drawn as an assistant message's text is (Claude
+	// Code's pane uses its Markdown component).
+	p.Markdown = func(text string, w int) []string {
+		return transcript.MarkdownLines(text, w, m.w, m.trOptions())
+	}
 	return m.Push(p)
 }
 
@@ -200,6 +207,9 @@ type sideAnswer struct {
 	QueryID string `json:"query_id"`
 	Answer  string `json:"answer"`
 	Model   string `json:"model"`
+	// Synthetic: the daemon's text in place of an answer (feature
+	// side_query_synthetic).
+	Synthetic bool `json:"synthetic"`
 }
 
 func (m *Model) sideQuery(q string) tea.Cmd {
@@ -214,7 +224,8 @@ func (m *Model) sideQuery(q string) tea.Cmd {
 		return m.record("btw", "", "Usage: /btw <your question>", recSystem, toastFallback("Usage: /btw <your question>", 5*time.Second))
 	}
 	if !m.o.Role.CanSubmit() {
-		m.toast("Side questions need a controller or approver attachment", 5*time.Second)
+		// Claude Code's text for a session viewed read-only.
+		m.toast("Side questions aren't available when viewing a session read-only", 5*time.Second)
 		return nil
 	}
 	id := newQueryID()
@@ -226,7 +237,7 @@ func (m *Model) sideQuery(q string) tea.Cmd {
 		if running, _ := m.s.Ext(extBtwRunning).(string); running == id {
 			m.s.SetExt(extBtwRunning, "")
 		}
-		if err == nil && r.Answer != "" {
+		if err == nil && r.Answer != "" && !r.Synthetic {
 			// The history keeps an answer even when its panel has closed
 			// (Claude Code appends when the answer lands).
 			m.setBtwHistory(append(m.btwHistory(), btw.Exchange{Question: q, Answer: r.Answer}))
@@ -240,9 +251,13 @@ func (m *Model) sideQuery(q string) tea.Cmd {
 			if errors.As(err, &re) && re.Code == daemonlink.CodeConflict && strings.Contains(re.Message, "cancel") {
 				return nil
 			}
-			cur.Finish("", "", "Side question failed: "+err.Error())
+			// An older daemon (no side_query_synthetic) fails the
+			// request: Claude Code's bracketed text, from this side.
+			cur.Synthetic = true
+			cur.Finish("(API error: "+strings.TrimPrefix(errText(err), "API Error: ")+")", "", "")
 			return nil
 		}
+		cur.Synthetic = r.Synthetic
 		cur.Finish(r.Answer, r.Model, "")
 		return nil
 	}))
@@ -262,7 +277,7 @@ func handleBtwMsg(m *Model, msg tea.Msg) tea.Cmd {
 		})
 	case btw.Fork:
 		// The panel says Forking… until the fork answers.
-		return m.btwFork(r.Question, r.Answer)
+		return m.btwFork(r.Question, r.Answer, r.MidTurn)
 	case btw.ClearHistory:
 		hist := m.btwHistory()
 		n := 0
@@ -306,15 +321,24 @@ func init() { daemonlink.RegisterGate(GateAgentFork, []string{"agent.fork"}) }
 // directive, the answer, then "Pick up from the /btw answer above
 // rather than answering again. …", which the daemon builds. Its outcome is a system
 // line: `⑂ forked <name> (<id4>)`, `Nothing to fork yet. Send a message
-// first.`, or `Couldn't fork: <error>`.
-func (m *Model) btwFork(q, a string) tea.Cmd {
+// first.`, or `Couldn't fork: <error>`, recorded under `/btw <question>`
+// (2.1.353, live: `❯ /btw what is the codeword` / `⎿ ⑂ forked
+// what-is-the (1a3f)`). When the question was asked while a turn ran
+// (midTurn), the outcome is a notice on the notifications row and
+// nothing is recorded, whether or not the turn still runs (2.1.351 to
+// 2.1.353, live; captures cc-2.1.353/btw).
+func (m *Model) btwFork(q, a string, midTurn bool) tea.Cmd {
 	closePanel := func(m *Model) {
 		if p, _ := m.dlg.Get(btw.ID).(*btw.Panel); p != nil && p.Forking() {
 			m.dlg.Remove(btw.ID)
 		}
 	}
 	sys := func(m *Model, text string, o recOpts) tea.Cmd {
-		return m.record("btw", "", text, o, toastFallback(text, 6*time.Second))
+		if midTurn {
+			m.midTurnResult(text)
+			return nil
+		}
+		return m.record("btw", q, text, o, toastFallback(text, 6*time.Second))
 	}
 	if !m.hasConversation() {
 		closePanel(m)
