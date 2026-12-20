@@ -12,7 +12,8 @@ and put first on `PATH` for Claude Code.
   `ANTHROPIC_BASE_URL` = the stub, `HTTPS_PROXY`/`HTTP_PROXY` = a dead port,
   `NO_PROXY=127.0.0.1,localhost`, `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`.
 - Print mode: `tests/parity/cmd/parity-run -scenarios <dir>` with the
-  scenario files kept in `print/scenario-*.json` (`claude -p "<prompt>"
+  scenario files kept in `print/scenario-*.json` (sbx8 and sbx8b: Monitor,
+  sbx9 and sbx10: `excludedCommands` matching) (`claude -p "<prompt>"
   --output-format stream-json --verbose`, the settings of each variant as
   the user settings file). `print/runs.txt` is a summary of every Claude
   Code run: arguments, settings, the tool call, its result, the
@@ -103,6 +104,10 @@ on this machine (`Seccomp: 2`).
 | `["echo *"]`: `echo rc=$?` | excluded; refused with the variable text |
 | `["echo *"]`: `echo $(id -u)`, `cd /tmp && echo hi`, `echo hi \| cat`, `echo hi > file` (inside or outside) | sandboxed (`accept/other`): a command substitution, a `cd`, a command that does not match, a redirect |
 | `["echo *","cat"]`: `echo hi \| cat` | excluded (`accept/subcommandResults`) |
+| the variable refusal's `permission_denied` line | `decision_reason_type: "other"` |
+| Monitor, sandbox with auto-allow (`sbx8`, `sbx8b`): `echo tick > mon.txt; cat mon.txt` | starts, `accept/other`; notification `<status>completed</status><summary>Monitor "watch in" stream ended</summary><event>tick</event>` |
+| Monitor, `echo tick > /var/tmp/x && echo wrote \|\| echo refused` | starts, `accept/other`; event `refused` (the write is refused by the sandbox), then "stream ended" |
+| Monitor without auto-allow, `echo tick > mon.txt; cat mon.txt` | refused: `Output redirection to '<ws>/mon.txt' needs approval. The path is inside the working directories for this session ('<ws>'), and Claude Code asks before a shell command creates, changes or removes files there.` |
 | `allowed_domains` in the call (`sbx3/hosts-default`, `hosts-auto`) | default mode: ignored, the host is refused as without it. Auto mode: not observable offline (the classifier cannot run: `Auto mode is unavailable…`); the parameter's own description says "Auto mode only: the list is reviewed together with the command and, if approved, applies to this one command; in any other mode it is ignored." |
 | read-only commands (`ls; id -u`) | `accept/other`: auto-allow answers before the read-only check |
 | no socat on `PATH` (`sandbox/nosocat-in`) | stderr `⚠ Sandbox disabled: sandbox is enabled but dependencies are missing: socat not installed · install missing tools (e.g. apt install bubblewrap socat) or see https://code.claude.com/docs/en/sandboxing` / `  Commands will run WITHOUT sandboxing. Network and filesystem restrictions will NOT be enforced.`; `sandbox_enabled: false` in `system/init`; no section |
@@ -140,8 +145,9 @@ command, not in the sandbox; sxh auto-allows these.
   the command needs approval when it names a path (`touch in '<p>' needs
   approval. The path is inside the working directories for this session
   ('<dir>'), and Claude Code asks before a shell command creates, changes
-  or removes files there.`), in the text colour, wrapped at the pane width
-  less four.
+  or removes files there.`), in the text colour, wrapped short of the pane:
+  at 120 columns a line that would be 119 wide is broken and one of 114
+  stands (sxh wraps the text at the width less five).
 - The same command without `dangerouslyDisableSandbox`, sandbox on with
   regular permissions (`ask-regular.txt`): titled `Bash command`, no
   barred text, and four answers: `1. Yes`, `2. Yes, and always allow

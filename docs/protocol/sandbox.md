@@ -270,11 +270,18 @@ auto-allowed only when it really runs sandboxed.
   ask, so it runs there too. A read-only command that runs sandboxed is
   auto-allow's as well. The result data of an auto-allowed call carries
   `allowed_by: "sandbox"` (print mode's `permission_decision.reason_type`
-  `"other"`).
+  `"other"`). A Monitor command is the same (its own check reports the
+  sandbox's allowance).
 - **Escape** (`dangerously_disable_sandbox`): the call asks even when a rule
   allows it, with the reason `Run outside of the sandbox` and the title
-  `Bash command · unsandboxed`; `dontAsk` denies it. Its risk is at least
-  `medium`. A deny still denies. In `bypassPermissions` mode it runs. In
+  `Bash command · unsandboxed`; `dontAsk` denies it. When the command
+  names a path it would create, change or remove, the approval's `reason`
+  has a second line that says so (`Run outside of the sandbox\ntouch in
+  '<path>' needs approval. The path is inside the working directories for
+  this session ('<dir>'), and sxh asks before a shell command creates,
+  changes or removes files there.`); clients show that line under the
+  command, behind a bar, and not the first. The approval offers "once"
+  only: no rule and no directory. Its risk is at least `medium`. A deny still denies. In `bypassPermissions` mode it runs. In
   auto mode the classifier answers it (`classify`), as any other question.
   Print mode, which can ask nobody, refuses it with that reason as the
   result and the `permission_denied` message

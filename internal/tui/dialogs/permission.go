@@ -797,10 +797,13 @@ func (p *Permission) View(env Env, w, h int) []string {
 	if lines := reasonLines(a.Reason); len(lines) > 1 && lines[0] == unsandboxedReason && !sp.ownReason {
 		// A call that leaves the sandbox (Claude Code 2.1.351's "Bash
 		// command · unsandboxed"): why the command needs approval, behind
-		// a dim bar, in the text colour.
+		// a dim bar, in the text colour. Its lines are shorter than the
+		// pane: at 120 columns Claude Code breaks a line that would be
+		// 119 wide and keeps one of 114 (live), so the text has at most
+		// w-5 columns here.
 		bar := " " + theme.Spec{Faint: true}.Render(g.Bar) + " "
 		for _, l := range lines[1:] {
-			for _, wl := range term.Wrap(l, max1(w-4)) {
+			for _, wl := range term.Wrap(l, max1(w-5)) {
 				extra = append(extra, bar+wl)
 			}
 		}
