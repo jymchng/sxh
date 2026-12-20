@@ -802,6 +802,7 @@ func (p *Permission) View(env Env, w, h int) []string {
 		// 119 wide and keeps one of 114 (live), so the text has at most
 		// w-5 columns here.
 		bar := " " + theme.Spec{Faint: true}.Render(g.Bar) + " "
+		extra = append(extra, "") // a blank row under the command
 		for _, l := range lines[1:] {
 			for _, wl := range term.Wrap(l, max1(w-5)) {
 				extra = append(extra, bar+wl)

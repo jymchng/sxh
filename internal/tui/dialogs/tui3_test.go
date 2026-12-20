@@ -1350,8 +1350,8 @@ func TestTrustDialogAddsAsClaudeCode(t *testing.T) {
 func TestPermissionUnsandboxedExplainer(t *testing.T) {
 	for _, tc := range []struct{ reason, want string }{
 		{"Run outside of the sandbox\ntouch in '/var/tmp/sbx/cc/proj/plain-escape.txt' needs approval. The path is inside the working directories for this session ('/var/tmp/sbx/cc/proj'), and Claude Code asks before a shell command creates, changes or removes files there.",
-			"\n\n │ touch in '/var/tmp/sbx/cc/proj/plain-escape.txt' needs approval. The path is inside the working directories for\n │ this session ('/var/tmp/sbx/cc/proj'), and Claude Code asks before a shell command creates, changes or removes\n │ files there.\n\n Do you want to proceed?"},
-		{"Run outside of the sandbox", "\n\n Do you want to proceed?"},
+			"╌\n\n │ touch in '/var/tmp/sbx/cc/proj/plain-escape.txt' needs approval. The path is inside the working directories for\n │ this session ('/var/tmp/sbx/cc/proj'), and Claude Code asks before a shell command creates, changes or removes\n │ files there.\n\n Do you want to proceed?"},
+		{"Run outside of the sandbox", "╌\n\n Do you want to proceed?"},
 	} {
 		s := richSession(t, "Bash", map[string]any{"command": "touch plain-escape.txt", "dangerouslyDisableSandbox": true}, state.Approval{
 			ApprovalPrompt: state.ApprovalPrompt{Reason: tc.reason}})
