@@ -72,15 +72,17 @@ func TestExecutorAllowedByReadOnly(t *testing.T) {
 	}
 	// An allow rule's allow says "rule" (feature tool_allowed_by_rule:
 	// Claude Code's reason_type rule); a hook's allow is no rule.
-	exec.SetGate(&stubGate{approve: true, reason: RuleAllowPrefix + "rule Read(//etc/**) (cli)"})
+	exec.SetGate(&stubGate{approve: true, reason: "matched cli settings rule Read"})
 	res, _ = exec.Execute(context.Background(), "ses", "trn", "agent", "stub", json.RawMessage(`{}`))
 	if res.Data[DataAllowedBy] != "rule" {
 		t.Fatalf("rule: %+v", res.Data)
 	}
-	exec.SetGate(&stubGate{approve: true, reason: "allowed by PreToolUse hook"})
-	res, _ = exec.Execute(context.Background(), "ses", "trn", "agent", "stub", json.RawMessage(`{}`))
-	if _, ok := res.Data[DataAllowedBy]; ok {
-		t.Fatalf("hook: %+v", res.Data)
+	for _, reason := range []string{"allowed by PreToolUse hook", `matched config rule "Read"`, "default policy"} {
+		exec.SetGate(&stubGate{approve: true, reason: reason})
+		res, _ = exec.Execute(context.Background(), "ses", "trn", "agent", "stub", json.RawMessage(`{}`))
+		if _, ok := res.Data[DataAllowedBy]; ok {
+			t.Fatalf("%s: %+v", reason, res.Data)
+		}
 	}
 }
 

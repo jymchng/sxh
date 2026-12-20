@@ -50,9 +50,14 @@ const SandboxAllowReason = "runs inside the sandbox (sandbox.auto_allow)"
 // tool_allowed_by_rule).
 const DataAllowedBy = "allowed_by"
 
-// RuleAllowPrefix starts a gate's reason for a call an allow rule let
-// run ("allowed by <rule>").
-const RuleAllowPrefix = "allowed by "
+// AllowedByRule reports whether a gate's allow reason names an allow
+// rule somebody wrote (the settings, the command line, a grant):
+// "matched <scope> settings rule <text>" or "allowed by … settings rule
+// <text>". A rule of the daemon's configuration is sxh's own default,
+// not such a rule, and neither is a hook's allow.
+func AllowedByRule(reason string) bool {
+	return (strings.HasPrefix(reason, "matched ") || strings.HasPrefix(reason, "allowed by ")) && strings.Contains(reason, "settings rule ")
+}
 
 // CheckRequest identifies the execution a gate decision covers.
 type CheckRequest struct {
@@ -351,7 +356,7 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 		autoAllowed = reason == AutoAllowReason
 		readOnlyAllowed = reason == ReadOnlyAllowReason
 		sandboxAllowed = reason == SandboxAllowReason
-		ruleAllowed = strings.HasPrefix(reason, RuleAllowPrefix) && reason != "allowed by PreToolUse hook"
+		ruleAllowed = AllowedByRule(reason)
 		byPerson = strings.HasPrefix(reason, "decided by ")
 		if who, note, ok := strings.Cut(strings.TrimPrefix(reason, "decided by "), ": "); byPerson && ok && !strings.HasPrefix(who, "tool:") {
 			approvalNote = strings.TrimSpace(note)
