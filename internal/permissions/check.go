@@ -269,6 +269,9 @@ func promptDetail(approvalID string, q Query, v Verdict, rs RuleSet, about *tool
 	if v.OutsideReads {
 		offered, title = outsideReadsOptions(), OutsideReadsTitle
 	}
+	if v.Unsandboxed && !v.OutsideReads {
+		title += UnsandboxedTitle
+	}
 	opts, err := json.Marshal(offered)
 	if err != nil {
 		opts = []byte("[]")

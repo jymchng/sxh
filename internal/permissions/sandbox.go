@@ -79,6 +79,9 @@ const (
 	// "sandboxOverride"; 2.1.351 -p, live: the refused call's result and
 	// its permission_denied message are these words).
 	sandboxEscapeReason = "Run outside of the sandbox"
+	// UnsandboxedTitle follows the title of such a call's prompt
+	// (2.1.351 TUI, live: "Bash command · unsandboxed").
+	UnsandboxedTitle = " · unsandboxed"
 )
 
 // adjustForSandbox applies the two sandbox adjustments to a verdict:
@@ -112,6 +115,12 @@ func adjustForSandbox(q Query, rs RuleSet, v Verdict, c SandboxCall) Verdict {
 		if c.Reason != "" {
 			reason = c.Reason
 		}
+		if v.Effect == Allow && q.Mode == ModeBypass {
+			// Claude Code 2.1.351 (live, -p --permission-mode
+			// bypassPermissions): the call runs unsandboxed, accepted
+			// by the mode like any other.
+			return v
+		}
 		if v.Effect == Allow {
 			v.Effect, v.Source, v.RuleID, v.Reason = Ask, SourceSandbox, "", reason
 			if q.Mode == ModeDontAsk {
@@ -125,6 +134,14 @@ func adjustForSandbox(q Query, rs RuleSet, v Verdict, c SandboxCall) Verdict {
 		if v.Risk == RiskLow {
 			v.Risk = RiskMedium
 		}
+		v.Unsandboxed = v.Effect == Ask
+		return v
+	}
+	if c.Sandboxed && c.AutoAllow && v.Effect == Allow && v.Source == SourceMode && v.Reason == readOnlyReason {
+		// Claude Code 2.1.351 (live, -p): auto-allow answers before
+		// the read-only check does, so `ls; id -u` in the sandbox is
+		// accepted with reason_type "other", not "subcommandResults".
+		v.Source, v.Reason = SourceSandbox, sandboxAllowReason
 		return v
 	}
 	if !c.Sandboxed || !c.AutoAllow || (v.Effect != Ask && !dontAsk) || v.Floor != "" {
