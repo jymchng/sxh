@@ -80,6 +80,17 @@ func (c *Config) KeyEnvNames() []KeyEnvVar {
 			}
 		}
 	}
+	if h := c.Web.Search.HTTP; h != nil {
+		// ${NAME} in a search API's URL, headers or body.
+		for _, k := range sortedKeys(h.Headers) {
+			for _, n := range EnvRefs(h.Headers[k]) {
+				add(n, KeyRoleWebSearch, "")
+			}
+		}
+		for _, n := range append(EnvRefs(h.URL), EnvRefs(string(h.Body))...) {
+			add(n, KeyRoleWebSearch, "")
+		}
+	}
 	if s := c.Web.Search; s.APIKeyEnv != "" {
 		add(s.APIKeyEnv, KeyRoleWebSearch, "")
 	} else {

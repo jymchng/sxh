@@ -79,7 +79,7 @@ TUI shows `lost` as *interrupted*.
 | `process.list` | `{session_id?, status?, limit?}` | `{processes: [Process]}` newest first | read |
 | `process.get` | `{process_id}` | `Process` | read |
 | `process.logs` | `{process_id, offset?, tail_lines?, max_bytes?}` | `{process_id, chunk, offset, next_offset, end, truncated, eof}` | read |
-| `process.stop` | `{process_id, signal?}` | `Process` | controller (session of `process_id`) |
+| `process.stop` | `{process_id, signal?, notice?}` | `Process` | controller (session of `process_id`) |
 | `tool.background` | `{session_id, call_id}` | `Process` | controller (`session_id`) |
 | `monitor.list` | `{session_id?, state?, limit?}` | `{monitors: [Monitor]}` newest first | read |
 | `monitor.get` | `{monitor_id}` | `Monitor` | read |
@@ -116,7 +116,11 @@ TUI shows `lost` as *interrupted*.
   if any member is still alive. It waits for the end (bounded) and
   returns the record (`status: "killed"`). Stopping an ended process
   returns it unchanged. A stop by a user of an agent-started process
-  holds a notice for the agent (see *Notices*).
+  holds a notice for the agent (see *Notices*), unless `notice` is
+  `false` (feature `process_stop_quiet`: `sxh -p`'s
+  `rewind_conversation` with `replaces_restart` stops the background
+  commands of the removed calls without telling the agent, as Claude
+  Code drops their stop notices).
 - `tool.background` promotes the **running** `Bash` call
   `call_id` of the session to a managed process without restarting it
   (Ctrl+B). The tool call returns to the model at once with

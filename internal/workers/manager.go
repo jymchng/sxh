@@ -176,6 +176,15 @@ func (m *Manager) Submit(ctx context.Context, executionID string, job Job) error
 		select {
 		case m.sem <- struct{}{}:
 			acquired = true
+			// Stop cancels the handles one by one: the running job it
+			// cancelled first can free this slot before this job's own
+			// cancel lands. A job that gets a slot after Stop began is
+			// still a queued job Stop cancels (B15).
+			select {
+			case <-m.stopped:
+				cancel()
+			default:
+			}
 		case <-jobCtx.Done():
 		}
 		close(handle.started)

@@ -71,3 +71,19 @@ func RejectsDisabledThinking(model string) bool {
 	}
 	return false
 }
+
+// fastOutputModels are the Claude models with fast output (Claude Code's
+// /fast without a model switch, and its initialize answer's
+// supportsFastMode: Opus 4.8 and later, Fable 5.2, Mythos 5.2).
+var fastOutputModels = []string{"opus-4-8", "opus-5", "fable-5-2", "mythos-5-2"}
+
+// FastOutput reports a Claude model that gives fast output itself.
+func FastOutput(model string) bool {
+	m := strings.ToLower(model)
+	for _, s := range fastOutputModels {
+		if strings.Contains(m, s) {
+			return true
+		}
+	}
+	return false
+}

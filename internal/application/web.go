@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/sxh-io/sxh/internal/agents"
@@ -16,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/netx"
@@ -61,6 +63,15 @@ func (m *WebModule) Init(s *Services) error {
 	m.cache = web.NewCache(func() time.Duration { return m.cacheTTL(netx.Aliased(os.LookupEnv)) }, 0)
 	m.domains = &web.DomainCheck{URL: s.cfg.Web.Fetch.PreflightURL}
 	m.budget = web.NewBudget(func() int { return m.searchLimit(netx.Aliased(os.LookupEnv)) })
+	m.budget.Refills = m.refillRate
+	// SXH_SUBPROCESS_ENV_SCRUB strips the search API's key variables
+	// from the environment of shell commands, hooks and MCP servers, as
+	// it strips the providers' keys.
+	for _, v := range s.cfg.KeyEnvNames() {
+		if v.Role == config.KeyRoleWebSearch {
+			envx.AddScrubbed(v.Name)
+		}
+	}
 	permissions.RegisterPreapproved(web.ToolFetch, web.PreapprovedURL)
 	s.RegisterToolProvider(m.toolProvider)
 	return nil
@@ -84,6 +95,61 @@ func (m *WebModule) cacheTTL(lookup netx.Lookup) time.Duration {
 		return d
 	}
 	return web.DefaultCacheTTL
+}
+
+// refillRate is a session's WebSearch refill rate per hour (Claude Code
+// 2.1.290+): SXH_WEB_SEARCH_REFILLS_PER_HOUR
+// (CLAUDE_CODE_WEB_SEARCH_REFILLS_PER_HOUR), else
+// web.search.refills_per_hour, else 100 in an interactive session and 0
+// in another (-p, SDK, subagents follow their main session).
+func (m *WebModule) refillRate(sessionID string) int {
+	lookup := m.sessionLookup(sessionID)
+	if v, ok := lookup("SXH_WEB_SEARCH_REFILLS_PER_HOUR"); ok {
+		if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && n >= 0 {
+			return n
+		}
+	}
+	if r := m.s.cfg.Web.Search.RefillsPerHour; r != nil {
+		return *r
+	}
+	if m.interactive(sessionID) {
+		return web.DefaultRefillsPerHour
+	}
+	return 0
+}
+
+// interactive reports whether a session, or the main session above a
+// subagent, is an interactive one.
+func (m *WebModule) interactive(sessionID string) bool {
+	ctx := context.Background()
+	id := sessionID
+	for depth := 0; id != "" && depth < 16; depth++ {
+		sess, err := m.s.SessionGet(ctx, id)
+		if err != nil {
+			return false
+		}
+		if sess.ParentSessionID == "" {
+			return sess.Metadata[MetaInteractive] == "true"
+		}
+		id = sess.ParentSessionID
+	}
+	return false
+}
+
+// sessionLookup is the environment of a session's requests (the
+// daemon's, then the session's settings env), aliased.
+func (m *WebModule) sessionLookup(sessionID string) netx.Lookup {
+	lookup := netx.Aliased(os.LookupEnv)
+	if sessionID == "" {
+		return lookup
+	}
+	ctx := context.Background()
+	if sess, err := m.s.SessionGet(ctx, sessionID); err == nil {
+		if env := m.s.SessionNetEnv(ctx, sess); env != nil && env.Lookup() != nil {
+			lookup = netx.Aliased(env.Lookup())
+		}
+	}
+	return lookup
 }
 
 func (m *WebModule) searchLimit(lookup netx.Lookup) int {
@@ -335,6 +401,12 @@ func (m *WebModule) searcher(sess *session.Session, lookup netx.Lookup) web.Sear
 		return nil
 	case "brave", "tavily", "searxng":
 		return m.apiSearcher(c.Backend, lookup)
+	case "http":
+		return m.httpSearcher(lookup)
+	case "command":
+		return m.commandSearcher()
+	case "mcp":
+		return m.mcpSearcher(sess)
 	case "provider":
 		return m.providerSearcher(sess)
 	}
@@ -349,6 +421,68 @@ func (m *WebModule) searcher(sess *session.Session, lookup netx.Lookup) web.Sear
 		}
 	}
 	return nil
+}
+
+func (m *WebModule) searchTimeout() time.Duration {
+	if d := m.s.cfg.Web.Search.Timeout.D(); d > 0 {
+		return d
+	}
+	return web.DefaultSearchTimeout
+}
+
+// httpSearcher is the "http" backend: a search API described by
+// web.search.http.
+func (m *WebModule) httpSearcher(lookup netx.Lookup) web.Searcher {
+	c := m.s.cfg.Web.Search
+	key := ""
+	if c.APIKeyEnv != "" {
+		key, _ = lookup(c.APIKeyEnv)
+	}
+	return &web.HTTPSearcher{
+		Backend: "http", Spec: web.SpecFromConfig(web.HTTPSpec{Method: http.MethodGet}, c.HTTP),
+		BaseURL: strings.TrimSpace(c.URL), APIKey: strings.TrimSpace(key), Count: c.Count,
+		Lookup: lookup, Timeout: m.searchTimeout(),
+		Client: func(ctx context.Context) *http.Client { return netx.ClientFor(ctx, 0) },
+	}
+}
+
+// commandSearcher is the "command" backend. web.search sits in the
+// daemon's settings, which only the user, managed and flag settings may
+// set, so a project's files cannot name the program.
+func (m *WebModule) commandSearcher() web.Searcher {
+	c := m.s.cfg.Web.Search
+	return &web.CommandSearcher{Command: c.Command, Count: c.Count, Timeout: m.searchTimeout(), Env: envx.Environ}
+}
+
+// ExtensionsModuleName is the extensions module's name
+// (internal/extensions/module.ModuleName, which imports this package).
+const ExtensionsModuleName = "extensions"
+
+// MCPToolCaller is implemented by the extensions module: it calls a tool
+// of an MCP server a session sees.
+type MCPToolCaller interface {
+	CallSessionMCPTool(ctx context.Context, sessionID, server, tool string, args json.RawMessage) (texts []string, structured json.RawMessage, isError bool, err error)
+}
+
+// mcpSearcher is the "mcp" backend: an MCP server's search tool.
+func (m *WebModule) mcpSearcher(sess *session.Session) web.Searcher {
+	c := m.s.cfg.Web.Search
+	mc := c.MCP
+	if mc == nil {
+		return nil
+	}
+	s := &web.MCPSearcher{Server: mc.Server, Tool: mc.Tool, Arguments: mc.Arguments, Results: mc.Results,
+		Count: c.Count, Timeout: m.searchTimeout()}
+	if f := mc.Fields; f != nil {
+		s.Title, s.URLField, s.Snippet = f.Title, f.URL, f.Snippet
+	}
+	if caller, ok := m.s.Module(ExtensionsModuleName).(MCPToolCaller); ok {
+		id := sess.ID
+		s.Call = func(ctx context.Context, server, tool string, args json.RawMessage) ([]string, json.RawMessage, bool, error) {
+			return caller.CallSessionMCPTool(ctx, id, server, tool, args)
+		}
+	}
+	return s
 }
 
 func (m *WebModule) providerSearcher(sess *session.Session) web.Searcher {
@@ -376,14 +510,7 @@ func (m *WebModule) apiSearcher(backend string, lookup netx.Lookup) web.Searcher
 	c := m.s.cfg.Web.Search
 	keyEnv := c.APIKeyEnv
 	if keyEnv == "" {
-		switch backend {
-		case "brave":
-			keyEnv = "BRAVE_API_KEY"
-		case "tavily":
-			keyEnv = "TAVILY_API_KEY"
-		case "searxng":
-			keyEnv = "SXH_SEARXNG_API_KEY"
-		}
+		keyEnv = web.Presets[backend].KeyEnv
 	}
 	key, _ := lookup(keyEnv)
 	u := c.URL
@@ -391,7 +518,8 @@ func (m *WebModule) apiSearcher(backend string, lookup netx.Lookup) web.Searcher
 		u, _ = lookup("SXH_SEARXNG_URL")
 	}
 	return &web.APISearcher{
-		Backend: backend, URL: strings.TrimSpace(u), APIKey: strings.TrimSpace(key),
+		Backend: backend, URL: strings.TrimSpace(u), APIKey: strings.TrimSpace(key), Count: c.Count,
+		HTTP: c.HTTP, Lookup: lookup, Timeout: m.searchTimeout(),
 		Client: func(ctx context.Context) *http.Client { return netx.ClientFor(ctx, 0) },
 	}
 }

@@ -52,9 +52,15 @@ These rules apply to every human or AI contributor, including subagents.
 - **The `dev` branch** (owner instruction, 2026-12-09) sits before
   `main` and has no CI (`ci` runs on pushes to `main` only). It holds
   the integration owner's commits so that none is only on this machine
-  if it goes down. Every integration commit (merges, fixes, version
-  increments, ANSWERS.md, PROGRESS.md) is pushed to `origin/dev` right
-  after it is made. `main` only moves forward to `dev`
+  if it goes down. **Every commit to `dev` must be pushed to
+  `origin/dev` immediately** (owner instruction, 2026-12-20): merges,
+  fixes, version increments and work in progress alike, each pushed
+  right after it is made, before any other step (tests, the next
+  merge, launching agents). A local `dev` is never ahead of
+  `origin/dev`; check with `git rev-list --count origin/dev..dev`
+  (it must print 0) before you start work and after every commit. If
+  `origin/dev` moved meanwhile, merge it at once (never force-push)
+  and push. `main` only moves forward to `dev`
   (`git push origin dev:main`, always a fast-forward) when a commit is
   to be checked by `ci` and released. While `main`'s `ci` runs, commits
   go to `dev` only.
@@ -71,8 +77,8 @@ These rules apply to every human or AI contributor, including subagents.
      cause on `main` first; the version is tagged on the fixed commit.
      Keep `main` quiet until then (owner, 2026-12-09): `ci` cancels a
      running check of `main` when a newer push arrives, and the gate
-     refuses a cancelled run, so nothing is pushed to `main` (ANSWERS.md,
-     PROGRESS.md included) between the release commit's push and its tag.
+     refuses a cancelled run, so nothing is pushed to `main` between the
+     release commit's push and its tag.
      Such commits are pushed to `dev` meanwhile, and reach `main` after
      the tag.
   4. Check that `.github/workflows/release.yml` succeeds and publishes the
@@ -91,11 +97,36 @@ These rules apply to every human or AI contributor, including subagents.
 - The local clone uses `core.fileMode=false`; file permission bits are not
   part of commits.
 
+### Workspace files that are not in git
+
+`ANSWERS.md`, `PROGRESS.md` and `REQUIREMENTS.md` exist in the
+development workspace, at the root of the main checkout
+(`/root/golang_projects/sxh`), but they are **NOT committed to git**
+(owner instruction, 2026-12-19). `.gitignore` lists them. Every agent
+reads them before starting work and keeps them up to date as described
+below:
+
+- `REQUIREMENTS.md`: every instruction the owner has given, with its
+  `OWN-` ID and status, until it is done (see "Owner instructions").
+- `PROGRESS.md`: the running work log: what landed, what is in flight,
+  test results, blockers and decisions (see "Progress log").
+- `ANSWERS.md`: every answer given to the owner, newest first (see
+  "Answers to the owner").
+
+Rules for these files:
+
+- Edit them in place in the main checkout; agents working in a worktree
+  read and write them by their absolute path there, not a copy in the
+  worktree. Never `git add` them, and never commit or push them.
+- They are the only copy: back them up before any operation that could
+  touch untracked files (`git clean`, re-cloning, moving the checkout).
+  Their history up to 2026-12-19 is still in git, at the parent of the
+  commit that untracked them (`git log --diff-filter=D -- ANSWERS.md`).
+
 ### Progress log
 
-- `PROGRESS.md` at the repository root is the running progress log. Update
-  it periodically (at least at every merge or milestone), commit it, and push
-  it to the remote.
+- `PROGRESS.md` (workspace only, not in git) is the running progress
+  log. Update it periodically, at least at every merge or milestone.
 - Each entry gives the date and time, what landed (branches, commits),
   what is in flight, test results, and blockers or decisions.
 
@@ -104,22 +135,22 @@ These rules apply to every human or AI contributor, including subagents.
 - Every answer to the owner goes both in the chat and in `ANSWERS.md` at
   the repository root (owner instruction, 2026-12-03). Add a new entry at
   the top with the date and time, the owner's question (quoted or briefly
-  restated), and the answer as given in the chat. Commit it and push it
-  with the next push of `main`.
+  restated), and the answer as given in the chat. The file is not in
+  git (see "Workspace files that are not in git").
 - This applies to the integration owner, who talks to the owner.
   Subagents report to the integration owner, not to `ANSWERS.md`.
 
 ### Owner instructions
 
-- Every instruction the owner gives is recorded in `REQUIREMENTS.md` at
-  the repository root and tracked until it is done (owner instruction,
+- Every instruction the owner gives is recorded in `REQUIREMENTS.md`
+  (workspace only, not in git) and tracked until it is done (owner instruction,
   2026-12-12). One-off work and standing rules alike get a row: its
   `OWN-NNN` (rules `OWN-Rn`) ID, the date, the instruction (quoted or
   briefly restated), its status (`standing`, `open`, `in progress`,
   `done`, `superseded`) and where it shows (commit, release, file).
 - Add the row when the instruction arrives, before starting the work.
-  Update its status in the same commit as the work that changes it.
-  Commit and push it with the next push of `dev`.
+  Update its status when the work that changes it lands (name the
+  commit, release or file in its "where" column).
 - The integration owner keeps the file. Subagents report to the
   integration owner, and their briefs name the `OWN-` IDs they serve.
 

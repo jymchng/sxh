@@ -738,15 +738,29 @@ func TestQuestionPreviewsAndAnnotations(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	// Claude Code 2.1.339 submits what was answered: a question left
-	// open is marked unanswered and dropped from the result without a
-	// word; with nothing answered the result says so.
+	// Claude Code 2.1.351 (parity scenario sdk/unanswered and its
+	// probes): a skipped question is named as skipped, a dismissed one
+	// is not shown; with nothing answered the result says so.
 	some, _, err := ParseQuestionAnswer(p, json.RawMessage(`{"answers":{"Which layout?":"Grid"},"annotations":{"Which DB?":{"unanswered":"skipped"}}}`))
 	if err != nil {
 		t.Fatalf("one question left open: %v", err)
 	}
-	if got, want := QuestionResult(p, some), `Your questions have been answered: "Which layout?"="Grid". You can now continue with these answers in mind.`; got != want {
+	if got, want := QuestionResult(p, some), `The user answered: "Which layout?"="Grid". Read the answers carefully — they may request clarification, changes, or that you not proceed — and follow what they actually say. The user skipped question 2; a skip is not a yes.`; got != want {
 		t.Fatalf("result:\n%s\nwant:\n%s", got, want)
+	}
+	dismissed, _, err := ParseQuestionAnswer(p, json.RawMessage(`{"answers":{"Which layout?":"Grid"},"annotations":{"Which DB?":{"unanswered":"dismissed"}}}`))
+	if err != nil {
+		t.Fatalf("one question dismissed: %v", err)
+	}
+	if got, want := QuestionResult(p, dismissed), `Your questions have been answered: "Which layout?"="Grid". You can now continue with these answers in mind.`; got != want {
+		t.Fatalf("dismissed:\n%s\nwant:\n%s", got, want)
+	}
+	chat, _, err := ParseQuestionAnswer(p, json.RawMessage(`{"answers":{"Which layout?":"Grid"},"annotations":{"Which DB?":{"unanswered":"replied_in_chat"}}}`))
+	if err != nil {
+		t.Fatalf("replied in chat: %v", err)
+	}
+	if got, want := QuestionResult(p, chat), `[From the app, not the user: a chat message closed these questions before their answers were submitted, nothing was refused. Chosen on the card so far: {"Which layout?":"Grid"}. The user's message follows this result. If you do not see it yet, end your turn now; it will start your next turn. Go by that message, and by these choices where it says nothing else. Do not ask the same questions again.]`; got != want {
+		t.Fatalf("replied in chat:\n%s\nwant:\n%s", got, want)
 	}
 	none, _, err := ParseQuestionAnswer(p, json.RawMessage(`{"answers":{},"annotations":{"Which layout?":{"unanswered":"skipped"},"Which DB?":{"unanswered":"skipped"}}}`))
 	if err != nil {

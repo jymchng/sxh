@@ -613,6 +613,13 @@ func RequiredRole(k Kind) string {
 // blank line by `Before going idle the user had selected: "Q"="A", ….` when
 // some answers were selected.
 func QuestionResult(p QuestionPayload, a QuestionAnswer) string {
+	if !p.extended() && a.AFKTimeoutMs == 0 {
+		for _, an := range a.Annotations {
+			if an.Unanswered == UnansweredRepliedInChat {
+				return repliedInChatResult(p, a)
+			}
+		}
+	}
 	parts := make([]string, 0, len(p.Questions))
 	var skipped []string
 	clean := true
@@ -624,8 +631,13 @@ func QuestionResult(p QuestionPayload, a QuestionAnswer) string {
 			ans = v.Other
 		}
 		if !ok && an.Unanswered != "" && an.Notes == "" && q.Kind == "" && !p.extended() {
-			// Claude Code drops a plain question left unanswered
-			// without a word.
+			// Claude Code 2.1.351 (parity scenario sdk/unanswered and
+			// its probes): a plain question the user skipped is named
+			// as skipped; one the card was dismissed on is not shown
+			// to the model.
+			if an.Unanswered == "skipped" {
+				skipped = append(skipped, fmt.Sprintf("question %d", i+1))
+			}
 			continue
 		}
 		skip := an.Unanswered == "skipped" || ans == NoPreference
@@ -678,6 +690,41 @@ func QuestionResult(p QuestionPayload, a QuestionAnswer) string {
 		tail = " The user skipped " + strings.Join(skipped, ", ") + "; a skip is not a yes."
 	}
 	return "The user answered: " + list + ". Read the answers carefully \u2014 they may request clarification, changes, or that you not proceed \u2014 and follow what they actually say." + tail
+}
+
+// UnansweredRepliedInChat is the annotation of a question the user
+// answered by sending a chat message instead.
+const UnansweredRepliedInChat = "replied_in_chat"
+
+// repliedInChatResult is Claude Code 2.1.351's tool result when a chat
+// message closed the questions (a question annotated replied_in_chat):
+// what was chosen on the card so far, as JSON, and the instruction to go
+// by the user's next message (probed 2026-12-18).
+func repliedInChatResult(p QuestionPayload, a QuestionAnswer) string {
+	chosen := map[string]string{}
+	for _, q := range p.Questions {
+		v, ok := a.Answers[q.Question]
+		if !ok {
+			continue
+		}
+		ans := strings.Join(v.Labels, ", ")
+		if v.Other != "" {
+			ans = v.Other
+		}
+		if ans == "" || ans == NoPreference || a.Annotations[q.Question].Unanswered != "" {
+			continue
+		}
+		chosen[q.Question] = ans
+	}
+	text := "[From the app, not the user: a chat message closed these questions before their answers were submitted, nothing was refused"
+	if len(chosen) > 0 {
+		var b strings.Builder
+		enc := json.NewEncoder(&b)
+		enc.SetEscapeHTML(false)
+		_ = enc.Encode(chosen)
+		text += ". Chosen on the card so far: " + strings.TrimSpace(b.String())
+	}
+	return text + ". The user's message follows this result. If you do not see it yet, end your turn now; it will start your next turn. Go by that message, and by these choices where it says nothing else. Do not ask the same questions again.]"
 }
 
 // AFKNoResponse is Claude Code's tool result for a question dialog that

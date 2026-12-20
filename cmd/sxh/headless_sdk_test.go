@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/sxh-io/sxh/internal/providers/fake"
+	"github.com/sxh-io/sxh/internal/tui/dialogs/usageview"
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
@@ -452,11 +454,95 @@ func TestSDKQuestion(t *testing.T) {
 func TestSDKQuestionAnswers(t *testing.T) {
 	qs := []state.Question{{Question: "A?", Options: []state.QuestionOption{{Label: "x"}, {Label: "y"}}},
 		{Question: "B?", MultiSelect: true, Options: []state.QuestionOption{{Label: "p"}, {Label: "q"}}}, {Question: "C?"}}
-	got, _ := json.Marshal(sdkQuestionAnswers(qs, map[string]any{"A?": "y", "B?": "p, q", "C?": "free"}))
+	got, _ := json.Marshal(sdkQuestionAnswers(qs, map[string]any{"A?": "y", "B?": "p, q", "C?": "free"}, nil))
 	if want := `{"A?":"y","B?":["p","q"],"C?":{"other":"free"}}`; string(got) != want {
 		t.Errorf("answers = %s, want %s", got, want)
 	}
-	if sdkQuestionAnswers(qs, map[string]any{"A?": "y"}) != nil {
+	if sdkQuestionAnswers(qs, map[string]any{"A?": "y"}, nil) != nil {
 		t.Errorf("a question without an answer must decline")
+	}
+}
+
+// ask_user_question_unanswered_v1: a question annotated unanswered needs
+// no answer; the annotation goes to the daemon, other values are absent.
+func TestSDKQuestionUnanswered(t *testing.T) {
+	qs := []state.Question{{Question: "A?", Options: []state.QuestionOption{{Label: "x"}}}, {Question: "B?"}, {Question: "C?"}}
+	notes := sdkAnnotations(qs, map[string]any{"B?": map[string]any{"unanswered": "skipped"},
+		"C?": map[string]any{"unanswered": "later", "notes": "n"}})
+	got, _ := json.Marshal(notes)
+	if want := `{"B?":{"unanswered":"skipped"},"C?":{"notes":"n"}}`; string(got) != want {
+		t.Errorf("annotations = %s, want %s", got, want)
+	}
+	ans, _ := json.Marshal(sdkQuestionAnswers(qs, map[string]any{"A?": "x", "C?": "[No preference]"}, notes))
+	if want := `{"A?":"x","C?":"[No preference]"}`; string(ans) != want {
+		t.Errorf("answers = %s, want %s", ans, want)
+	}
+	if sdkQuestionAnswers(qs, map[string]any{"A?": "x"}, notes) != nil {
+		t.Errorf("C? has neither an answer nor an unanswered mark")
+	}
+}
+
+func TestBashWritePath(t *testing.T) {
+	for cmd, want := range map[string]string{
+		"touch sdk-made.txt":      "/ws/sdk-made.txt",
+		"mkdir -p out/x":          "/ws/out/x",
+		"cp a.txt /tmp/b.txt":     "/tmp/b.txt",
+		"ls -la":                  "",
+		"touch a && rm b":         "",
+		"echo hi > f.txt":         "",
+		"rm -rf":                  "",
+		"tee \"quoted name.txt\"": "",
+	} {
+		if got := bashWritePath(cmd, "", "/ws"); got != want {
+			t.Errorf("%q: %q, want %q", cmd, got, want)
+		}
+	}
+	if got := bashWritePath("touch x", "/ws/sub", "/ws"); got != "/ws/sub/x" {
+		t.Errorf("the shell's cwd: %q", got)
+	}
+}
+
+// get_context_usage as Claude Code 2.1.351 answers it (capture
+// sdkctl/probe1.txt): categories with ids and colors, the deferred row
+// outside the total, and the 10×10 grid with the partly full squares.
+func TestCCContextUsageGrid(t *testing.T) {
+	res := usageview.Context{ContextWindow: 200000, AutoCompact: true, Model: "m",
+		Breakdown: map[string]int64{"system": 22440, "tools": 11093, "system_tools_deferred": 18204, "skills": 1554, "messages": 1021}}
+	got := ccContextUsage(res)
+	if got["totalTokens"] != int64(36108) || got["percentage"] != int64(18) {
+		t.Fatalf("totals: %v %v", got["totalTokens"], got["percentage"])
+	}
+	var ids []string
+	for _, c := range got["categories"].([]any) {
+		m := c.(map[string]any)
+		ids = append(ids, m["id"].(string)+":"+m["color"].(string))
+	}
+	if want := "system_prompt:promptBorder system_tools:inactive system_tools_deferred:inactive skills:warning messages:purple_FOR_SUBAGENTS_ONLY free_space:promptBorder"; strings.Join(ids, " ") != want {
+		t.Fatalf("categories: %s", strings.Join(ids, " "))
+	}
+	rows := got["gridRows"].([][]map[string]any)
+	if len(rows) != 10 || len(rows[0]) != 10 {
+		t.Fatalf("grid %dx%d", len(rows), len(rows[0]))
+	}
+	var line []string
+	for _, c := range rows[1] {
+		line = append(line, fmt.Sprintf("%s:%v", c["categoryName"], c["squareFullness"]))
+	}
+	want := "System prompt:1 System tools:1 System tools:1 System tools:1 System tools:1 System tools:1 System tools:0.5465 Skills:0.777 Messages:0.5105 Free space:1"
+	if strings.Join(line, " ") != want {
+		t.Fatalf("row 1:\n%s\nwant\n%s", strings.Join(line, " "), want)
+	}
+	if c := rows[9][9]; c["categoryName"] != "Free space" || c["tokens"] != int64(163892) || c["percentage"] != int64(82) {
+		t.Fatalf("free square: %v", c)
+	}
+}
+
+func TestMergeSettings(t *testing.T) {
+	eff := map[string]any{}
+	mergeSettings(eff, map[string]any{"cleanupPeriodDays": 40.0, "permissions": map[string]any{"allow": []any{"Glob"}}})
+	mergeSettings(eff, map[string]any{"env": map[string]any{"FOO": "1"}, "permissions": map[string]any{"allow": []any{"Read", "Glob"}}})
+	b, _ := json.Marshal(eff)
+	if want := `{"cleanupPeriodDays":40,"env":{"FOO":"1"},"permissions":{"allow":["Glob","Read"]}}`; string(b) != want {
+		t.Errorf("effective = %s, want %s", b, want)
 	}
 }

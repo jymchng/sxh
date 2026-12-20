@@ -296,7 +296,7 @@ func (s *Services) startExecutionWith(ctx context.Context, sess *session.Session
 			Meta: copyMeta(tr.Metadata), Settings: initial,
 		}
 		return s.workers.Submit(s.execCtx, tr.ID, func(jobCtx context.Context, _ workers.Lease) error {
-			jobCtx = netx.WithEnv(jobCtx, env)
+			jobCtx = s.withConversationID(netx.WithEnv(jobCtx, env), sess)
 			result, runErr := runner(jobCtx, run)
 			s.reportTurnEnd(jobCtx, sessID, tr.ID, result, runErr)
 			return nil
@@ -308,7 +308,7 @@ func (s *Services) startExecutionWith(ctx context.Context, sess *session.Session
 		return err
 	}
 	job := func(jobCtx context.Context, _ workers.Lease) error {
-		jobCtx = netx.WithEnv(jobCtx, env)
+		jobCtx = s.withConversationID(netx.WithEnv(jobCtx, env), sess)
 		final, runErr := loop.Run(jobCtx, agent.TurnRequest{
 			SessionID:     sessID,
 			TurnID:        tr.ID,

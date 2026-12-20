@@ -603,8 +603,16 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 	msgs := make(chan tea.Msg, 256)
 	sctx, stop := context.WithCancel(ctx)
 	defer stop()
+	cursor := snap.Cursor
+	adoptID, adoptAfter := r.sdk.adopting()
+	if adoptID != "" && adoptAfter > 0 && adoptAfter < cursor {
+		// A turn the daemon started by itself: its events since the
+		// run's last turn.
+		cursor = adoptAfter
+	}
+	r.sdk.seen(snap.Cursor)
 	go func() {
-		_ = r.link.Stream(sctx, r.sid, snap.Cursor, daemonlink.SenderFunc(func(m tea.Msg) {
+		_ = r.link.Stream(sctx, r.sid, cursor, daemonlink.SenderFunc(func(m tea.Msg) {
 			select {
 			case msgs <- m:
 			case <-sctx.Done():
@@ -654,6 +662,14 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 		}
 	}
 	gf := goalFollow{condition: goal}
+	if turn.ID == "" && adoptID != "" {
+		turn = state.Turn{ID: adoptID}
+		if t := s.Turn(adoptID); t != nil {
+			turn = *t
+		}
+		// It may have ended before the stream caught up: look once.
+		msgs <- daemonlink.EventsMsg{}
+	}
 	if turn.ID == "" {
 		turn, err = r.link.Submit(ctx, r.sid, prompt, daemonlink.SubmitOptions{IdempotencyKey: newKey()})
 		if err != nil {
@@ -758,6 +774,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 			}
 			for _, e := range ev.Events {
 				s.Apply(e)
+				r.sdk.seen(e.Sequence)
 				gf.event(e)
 				if gf.condition != "" && !wait.active {
 					// A continuation of the goal /goal set becomes the
@@ -1124,6 +1141,9 @@ func (r headlessRun) runSDK(ctx context.Context, in io.Reader, first string, rep
 		}
 	}
 	idle, ran := exitAfterStopDelay(), first != ""
+	wctx, stopWatch := context.WithCancel(ctx)
+	defer stopWatch()
+	go c.watchScheduled(wctx)
 	for {
 		var wait <-chan time.Time
 		if idle > 0 && ran {
@@ -1136,9 +1156,29 @@ func (r headlessRun) runSDK(ctx context.Context, in io.Reader, first string, rep
 			c.mu.Lock()
 			if c.ended {
 				code = c.exitCode
+			} else if code == exitOK && ran && r.sdkInterrupted() {
+				// Claude Code 2.1.351 ends with status 1 when the last
+				// turn was interrupted (its result an
+				// error_during_execution; parity scenario sdk/idle).
+				code = exitError
 			}
 			c.mu.Unlock()
 			return code
+		}
+		if u.adopt != "" {
+			// A scheduled fire the daemon started: its own command
+			// uuid, started with its wakeup_source, no queued.
+			c.lifecycleWith(u.uuid, "started", map[string]any{"wakeup_source": u.wakeup})
+			if r.cc != nil {
+				r.cc.initDone = false
+			}
+			code = r.run(ctx, "", sigs)
+			c.done(map[bool]string{true: "cancelled", false: "completed"}[r.sdkInterrupted()])
+			if code != exitOK {
+				return code
+			}
+			ran = true
+			continue
 		}
 		msg := u.msg
 		text := userText(msg["message"])
