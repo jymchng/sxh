@@ -340,10 +340,21 @@ func TestInstructionsChainImportsRulesAndInitPrompt(t *testing.T) {
 	if strings.Contains(sys, "DELTA-MARKER") || strings.Contains(sys, "COMMENT-MARKER") {
 		t.Fatalf("inactive rule or HTML comment injected:\n%s", sys)
 	}
+	// The history holds them once, in the record of the files as first
+	// sent (a context item with no text: the model reads the block, not
+	// the item; D347-18).
+	records := 0
 	for _, it := range listItems(t, c, sid) {
-		if strings.Contains(string(it.Content), "ALPHA-MARKER") {
+		if !strings.Contains(string(it.Content), "ALPHA-MARKER") {
+			continue
+		}
+		if it.Type != "context" || !strings.HasPrefix(string(it.Content), `{"text":"","source":"instructions",`) {
 			t.Fatalf("instructions leaked into the history: %+v", it)
 		}
+		records++
+	}
+	if records != 1 {
+		t.Fatalf("%d records of the instructions as sent, want 1", records)
 	}
 	waitFor(t, "instructions.loaded", func() bool {
 		for _, p := range col.of("instructions.loaded") {

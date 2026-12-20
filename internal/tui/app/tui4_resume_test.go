@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/dialogs/resume"
 	"github.com/sxh-io/sxh/internal/tui/prefs"
@@ -62,8 +64,13 @@ func TestResumePickerListsWorkspaceAndAttaches(t *testing.T) {
 	if strings.Contains(s, "other project") || strings.Contains(s, "old") || strings.Contains(s, "calc-mod") || strings.Contains(s, "ctrl+w") {
 		t.Fatalf("other workspace or archived listed:\n%s", s)
 	}
+	// All projects (Claude Code 2.1.351, live): no heading, every row
+	// ends with its folder, and the hint offers the way back.
 	f.key("ctrl+a")
-	f.mustContain("All workspaces", "other project", "~/src/other")
+	f.mustContain("other project", "· ~/src/other", "2 hours ago · main · 23.1KB · running · ~/src/calc", "ctrl+a to only show current repo")
+	if s := f.screen(); strings.Contains(s, "All workspaces") || strings.Contains(s, "    calc\n") {
+		t.Fatalf("a heading over all projects:\n%s", s)
+	}
 	f.key("ctrl+a")
 	// Type to search, Enter attaches.
 	f.typeText("flaky")
@@ -399,4 +406,61 @@ func TestResumeEmptyProjectAsClaudeCode(t *testing.T) {
 	}
 	f.key("ctrl+b")
 	f.mustContain("    calc · HEAD", "No sessions in this project yet")
+}
+
+// The /resume picker as Claude Code 2.1.351 (live, captures
+// cc-2.1.351/follow351): a background session's row carries `bg` after
+// its age, then the branch and the transcript's size; a session nobody
+// named reads as its first prompt; a session nothing was asked in and a
+// print run's session are not listed; two sessions are a blank row
+// apart; the whole hint shows, wrapped four columns short of the width.
+func TestResumePickerRowsAsClaudeCode(t *testing.T) {
+	ws := "/home/dev/src/calc"
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		l.Respond("session.list", map[string]any{"sessions": []map[string]any{
+			{"id": "ses-bg", "name": "background prompt one", "workspace_path": ws, "status": "ACTIVE", "updated_at": fixedNow.Add(-14 * time.Second),
+				"metadata":   map[string]string{"background": "stopped", "name_source": "user"},
+				"has_prompt": true, "first_prompt": "background prompt one", "size_bytes": 177357},
+			{"id": "ses-fg", "name": "calc-1220-2011", "workspace_path": ws, "status": "ACTIVE", "updated_at": fixedNow.Add(-25 * time.Second),
+				"has_prompt": true, "first_prompt": "hello one\nand a second line", "size_bytes": 159130},
+			{"id": "ses-named", "name": "my-1220-2011", "workspace_path": ws, "status": "ACTIVE", "updated_at": fixedNow.Add(-40 * time.Second),
+				"metadata": map[string]string{"name_source": "user"}, "has_prompt": true, "first_prompt": "not the title"},
+			{"id": "ses-empty", "name": "calc-1220-2012", "workspace_path": ws, "status": "ACTIVE", "updated_at": fixedNow.Add(-30 * time.Second),
+				"has_prompt": false},
+			{"id": "ses-print", "name": "calc-1220-2013", "workspace_path": ws, "status": "ACTIVE", "updated_at": fixedNow.Add(-20 * time.Second),
+				"config": map[string]string{"entrypoint": "sdk-cli"}, "has_prompt": true, "first_prompt": "print prompt"},
+		}})
+	}, "session_list")
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 30})
+	f.command("/resume")
+	if sent := f.link.CallsTo("session.list"); len(sent) == 0 || !strings.Contains(fmt.Sprint(sent[len(sent)-1]), "facts") {
+		t.Fatalf("session.list asked without facts: %v", sent)
+	}
+	s := f.screen()
+	want := strings.Join([]string{
+		"  ❯ background prompt one",
+		"    14 seconds ago · bg · HEAD · 173.2KB",
+		"",
+		"    hello one",
+		"    25 seconds ago · HEAD · 155.4KB",
+		"",
+		"    my-1220-2011",
+		"    40 seconds ago · HEAD",
+		"",
+		"  space to preview · enter to resume · ctrl+a to show all projects · ctrl+b to only show current branch · ctrl+r to",
+		"  rename · ctrl+e to archive · esc to close",
+	}, "\n")
+	if !strings.Contains(trimRows(s), want) {
+		t.Fatalf("picker rows:\n%s\nwant\n%s", s, want)
+	}
+	for _, bad := range []string{"calc-1220", "print prompt", "not the title", "second line"} {
+		if strings.Contains(s, bad) {
+			t.Fatalf("%q listed:\n%s", bad, s)
+		}
+	}
+	// 80 columns: the same hint, on more rows (no short form).
+	f.send(tea.WindowSizeMsg{Width: 80, Height: 24})
+	if s := trimRows(f.screen()); !strings.Contains(s, "  space to preview · enter to resume · ctrl+a to show all projects · ctrl+b to\n  only show current branch · ctrl+r to rename · ctrl+e to archive · esc to\n  close") {
+		t.Fatalf("hint at 80 columns:\n%s", s)
+	}
 }

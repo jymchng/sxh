@@ -12,8 +12,8 @@ import (
 )
 
 // SESS-02: the user_message of a turn.submit names the client that sent
-// it, so that the other clients attached to the session can mark the
-// prompt as not their own; a slash command's row and a prompt queued
+// it when another client is attached to the session, so that it can
+// mark the prompt as not its own; a slash command's row and a prompt queued
 // behind a turn name it too. The feature is advertised.
 func TestPromptNamesItsClient(t *testing.T) {
 	d, _ := startWS(t)
@@ -35,6 +35,14 @@ func TestPromptNamesItsClient(t *testing.T) {
 	}
 	d.Fake().SetScript(&fakeScript{Rules: []fake.Rule{{Match: ".", Steps: []fakeStep{{Text: []string{"ok"}}}}}})
 	sid := newSession(t, one, filepath.Join(d.Dir, "ws"), "admin")
+	// Alone on the session, a prompt names nobody: a client that comes
+	// later (a resume, an attach to a background session) shows it as
+	// the session's own, as Claude Code does.
+	alone, err := one.TurnSubmitWith(ctx, sid, "alone", client.SubmitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitTurn(t, d, sid, alone.ID, "COMPLETED")
 	if _, err := two.SessionAttach(ctx, sid, "controller"); err != nil {
 		t.Fatal(err)
 	}
@@ -63,8 +71,8 @@ func TestPromptNamesItsClient(t *testing.T) {
 		}
 		got = append(got, c.Client)
 	}
-	if len(got) != 2 || got[0] != "client-one" || got[1] != "client-two" {
-		t.Fatalf("clients of the prompts = %q, want client-one then client-two", got)
+	if len(got) != 3 || got[0] != "" || got[1] != "client-one" || got[2] != "client-two" {
+		t.Fatalf("clients of the prompts = %q, want none, client-one, client-two", got)
 	}
 	// The model's input is the prompt as typed.
 	for _, req := range d.Fake().Requests() {

@@ -99,13 +99,17 @@ func promptFiles(files []InstructionsRecordFile) []ccprompt.InstructionFile {
 // holds: the newest one no compaction has replaced.
 func (m *workspaceModule) instructionsSent(ctx context.Context, sessionID string) (sentCopy, bool) {
 	db := m.s.db.SQL()
+	// covered: the copy at seq is gone from the conversation (rewound)
+	// or a later compaction summarized the part that holds it.
 	covered := func(seq int64) bool {
-		var n int
-		err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM conversation_items
-			WHERE session_id = ? AND type = ? AND rewound_at IS NULL AND seq > ?
-			  AND COALESCE(json_extract(content, '$.from_seq'), 0) <= ? AND json_extract(content, '$.through_seq') >= ?`,
-			sessionID, string(conversation.Compaction), seq, seq, seq).Scan(&n)
-		return err != nil || n > 0
+		var live, over int
+		err := db.QueryRowContext(ctx, `SELECT
+			(SELECT COUNT(*) FROM conversation_items WHERE session_id = ?1 AND seq = ?2 AND rewound_at IS NULL),
+			(SELECT COUNT(*) FROM conversation_items
+			  WHERE session_id = ?1 AND type = ?3 AND rewound_at IS NULL AND seq > ?2
+			    AND COALESCE(json_extract(content, '$.from_seq'), 0) <= ?2 AND json_extract(content, '$.through_seq') >= ?2)`,
+			sessionID, seq, string(conversation.Compaction)).Scan(&live, &over)
+		return err != nil || live == 0 || over > 0
 	}
 	m.sent.mu.Lock()
 	c, ok := m.sent.first[sessionID]

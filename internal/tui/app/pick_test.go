@@ -65,7 +65,8 @@ func newPickDriver(t *testing.T) (*pickDriver, *daemonlink.FakeLink) {
 // LAUNCH-02: `sxh -r` without an id shows the picker before attach.
 func TestStandalonePickerChooses(t *testing.T) {
 	d, l := newPickDriver(t)
-	screen := strings.Join(d.pm.Render(), "\n")
+	// The hint wraps; read it as one line.
+	screen := strings.Join(strings.Fields(term.StripANSI(strings.Join(d.pm.Render(), "\n"))), " ")
 	for _, want := range []string{"Resume session", "calc-mod", "fix flaky test", "esc to exit"} {
 		if !strings.Contains(screen, want) {
 			t.Fatalf("screen lacks %q:\n%s", want, screen)

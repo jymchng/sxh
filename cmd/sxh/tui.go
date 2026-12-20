@@ -530,6 +530,13 @@ func launch(o *options) int {
 		return exitError
 	}
 	if o.background {
+		// A background session is the interactive session `sxh agents`
+		// attaches to (bgPrintConflict), so it starts as one: in auto
+		// mode when nothing chose a mode. Claude Code 2.1.351's stopped
+		// --bg session comes back in auto mode when resumed (live,
+		// captures cc-2.1.351/follow351); sxh's came back in manual
+		// mode.
+		link.SetInteractive(o.bgExec == nil)
 		return background(ctx, link, caps, o, workspace, os.Stdout, os.Stderr)
 	}
 	if o.print {

@@ -96,6 +96,10 @@ var modelOnlySources = map[string]bool{
 	"interrupt":             true,
 	"tool_followup":         true,
 	"resume":                true,
+	// The instruction files as first sent, and what a resume re-read
+	// (sxh-daemon's record; Claude Code keeps them as attachments).
+	"instructions":        true,
+	"instructions_reread": true,
 }
 
 // hideModelOnlyContext keeps the context items only the model reads out

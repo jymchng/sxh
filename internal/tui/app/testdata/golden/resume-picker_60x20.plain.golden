@@ -2,10 +2,6 @@
 ▄▀▀▀ ▀▄ ▄▀ █     sxh v0.1.0
  ▀▀▄   █   █▀▀▄  gpt-6-luna · API Usage Billing
 ▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
-
-
-
-
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   Resume session
 
@@ -14,7 +10,11 @@
 
   ❯ fix flaky test
     2 hours ago · main · 23.1KB · running
+
     explore parser
     yesterday · HEAD · paused · fork
 
-  ctrl+a to show all projects · esc to close
+  space to preview · enter to resume · ctrl+a to show all
+  projects · ctrl+b to only show current branch · ctrl+r
+  to rename · ctrl+e to archive · ctrl+s to show archived
+  · esc to close

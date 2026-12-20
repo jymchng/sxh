@@ -122,19 +122,30 @@ func TestContextCachedEqualsFresh(t *testing.T) {
 	}
 	cur = changed("after session.configure", cur)
 
-	// Outside edits, no session change in between.
+	// Outside edits of the instruction files, no session change in
+	// between: the instructions block stays as the conversation first
+	// sent it (Claude Code 2.1.347 and later, D347-18), so the request
+	// does not change; a resume adds what differs
+	// (internal/server TestInstructionsStayAsFirstSentAndAreReReadAtResume).
+	same := func(step, before string) string {
+		t.Helper()
+		if after := raw(); after != before {
+			t.Fatalf("%s: session.context changed:\n%s\nwas\n%s", step, after, before)
+		}
+		return check(step)
+	}
 	claude := filepath.Join(e.ws, "CLAUDE.md")
 	write(claude, "# Project\n\nAlways answer in French.\n")
-	cur = changed("CLAUDE.md created", cur)
+	cur = same("CLAUDE.md created", cur)
 	write(claude, "# Project\n\nAlways answer in French, and keep every answer under twenty words long.\n")
-	cur = changed("CLAUDE.md edited", cur)
+	cur = same("CLAUDE.md edited", cur)
 	rule := filepath.Join(e.ws, ".claude", "rules", "style.md")
 	write(rule, "Use tabs for indentation in every Go file you write or edit.\n")
-	cur = changed("rule file created", cur)
+	cur = same("rule file created", cur)
 	if err := os.Remove(claude); err != nil {
 		t.Fatal(err)
 	}
-	cur = changed("CLAUDE.md removed", cur)
+	cur = same("CLAUDE.md removed", cur)
 	// reloaded runs edit and waits for the extensions module to apply
 	// it (extensions.reloaded with reason): the skill watcher applies a
 	// change after its debounce, and its apply changes the prompt

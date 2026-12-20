@@ -36,7 +36,7 @@ func PickSession(ctx context.Context, o PickOptions, popts ...tea.ProgramOption)
 	var r struct {
 		Sessions []resume.Session `json:"sessions"`
 	}
-	if err := o.Link.Call(ctx, "session.list", map[string]any{"limit": 500}, &r); err != nil {
+	if err := o.Link.Call(ctx, "session.list", map[string]any{"limit": 500, "facts": true}, &r); err != nil {
 		return "", err
 	}
 	pm := newPickModel(ctx, o, withoutHubHolders(r.Sessions))

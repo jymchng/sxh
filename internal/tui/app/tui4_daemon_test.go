@@ -492,7 +492,18 @@ func TestDaemonContext(t *testing.T) {
 func TestDaemonResumeListsSessions(t *testing.T) {
 	f := newDaemonFixture(t, nil, nil)
 	f.need(daemonlink.GateSessionList)
-	if _, err := f.client.CreateSession(context.Background(), "other-session", f.ws, newIdemKey()); err != nil {
+	other, err := f.client.CreateSession(context.Background(), "other-session", f.ws, newIdemKey())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A session nothing was asked in is not listed (Claude Code 2.1.351).
+	if _, err := f.client.CreateSession(context.Background(), "empty-session", f.ws, newIdemKey()); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.client.AttachOnly(context.Background(), other.ID, daemonlink.RoleController); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.client.Submit(context.Background(), other.ID, "a prompt of the other session", daemonlink.SubmitOptions{IdempotencyKey: newIdemKey()}); err != nil {
 		t.Fatal(err)
 	}
 	f.command("/resume")
@@ -500,6 +511,9 @@ func TestDaemonResumeListsSessions(t *testing.T) {
 		t.Fatalf("top %q toast %q", f.topID(), f.toastText())
 	}
 	f.mustContain("other-session")
+	if s := f.screen(); strings.Contains(s, "empty-session") {
+		t.Fatalf("a session without a prompt is listed:\n%s", s)
+	}
 	f.key("esc")
 	if f.topID() != "" {
 		t.Fatalf("Esc left %q open", f.topID())
