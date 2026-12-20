@@ -199,9 +199,9 @@
   },
   "ARCH-08": {
     "impl": "turn.steer and session.compact take idempotency_key (actor-scoped idempotency) | TUI: every mutating call carries a fresh idempotency_key (turn.submit internal/tui/app/submit.go, turn.steer queue.go, interaction answers interactions.go, message.send cmd_agents.go, hub dispatch/shell cmd_hub.go, session.shell shell.go, compact, local commands); conflict answers re-read and explain (approvals.go: AlreadyDecidedError `already decided by <client>`; rewind conflict offers force; queue take-back conflict)",
-    "notes": "Refreshed 2026-12-08: TUI side done. Approvals are keyed by approval id (a second decision gets conflict, re-read as `already decided`). The TUI never resends a request by itself after a reconnect, so no double submit; a prompt typed while offline is queued and sent once.",
+    "notes": "Refreshed 2026-12-08: TUI side done. Approvals are keyed by approval id (a second decision gets conflict, re-read as `already decided`). The TUI never resends a request by itself after a reconnect, so no double submit; a prompt typed while offline is queued and sent once.; turn.submit waits for a slow turn start; interactive --mcp-config sent as approver (follow351)",
     "status": "done",
-    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3SteerDrainedAfterToolResults (repeated key returns the first input_id); internal/tui/app: TestSendNowGatedAndSteer, TestShellRunLiveRowsAndItem, TestPlanInteractionFlow, TestTUI5HubDispatchDefaultsWorktreeAndShell, TestTUI5HubPeekAnswersQuestion, TestShellEscCancelsAndRestores, TestRewindConflictOffersForce, TestQueueTakeBackConflict; internal/tui/daemonlink: TestAlreadyDecidedMessage, TestIntegrationTurnApprovalAndReconnect (duplicate decision)"
+    "tests": "internal/history (L3, daemontest over the Unix socket): TestL3SteerDrainedAfterToolResults (repeated key returns the first input_id); internal/tui/app: TestSendNowGatedAndSteer, TestShellRunLiveRowsAndItem, TestPlanInteractionFlow, TestTUI5HubDispatchDefaultsWorktreeAndShell, TestTUI5HubPeekAnswersQuestion, TestShellEscCancelsAndRestores, TestRewindConflictOffersForce, TestQueueTakeBackConflict; internal/tui/daemonlink: TestAlreadyDecidedMessage, TestIntegrationTurnApprovalAndReconnect (duplicate decision); internal/tui/daemonlink: TestSubmitWaitsForASlowTurnStart; internal/server: TestOrderedRouteHasItsOwnTimeout; cmd/sxh: TestLaunchConfigRole"
   },
   "ARCH-09": {
     "impl": "internal/tui/daemonlink/autostart.go (EnsureDaemon: spawns sxh-daemon detached, log to <data_dir>/sxh-daemon.log, health poll; StartError with an actionable hint: socket path, `sxh daemon start`, --no-autostart); configurable by --no-autostart and tui.json \"autostart\"; cmd/sxh/tui.go exits 1 before taking the terminal; status line warning row `⚠ sxh-daemon connection lost · reconnecting in Ns` (internal/tui/statusline/segments.go); startCap: an alive daemon is waited for up to two minutes with a progress line, then a clear error",
@@ -1668,9 +1668,9 @@
   },
   "MEM-01": {
     "impl": "internal/instructions (Discover, rulesUnder in directory order, ruleFile/ruleGlobs, mainRepository/noProject, OnDemandFor), context builder in internal/application/workspace.go; config instructions.managed_file; research docs/cc-parity/research/claude-code-memory.md §7 (from the 2.1.335 binary)",
-    "notes": "Owner decision 2026-12-03: Claude Code 2.1.335's exact order and passes. (1) managed file, then its unscoped rules (<managed dir>/rules); (2) user instructions.md, AGENTS.md, unscoped rules; ~/.claude/CLAUDE.md and ~/.claude/rules with instructions.read_claude_user; (3) every directory from the top of the filesystem (/ excluded) down to the workspace, not stopping at the git root: CLAUDE.md, .claude/CLAUDE.md, then sxh's AGENTS.md, .sxh/instructions.md, .sxh/AGENTS.md (Claude Code's extra-name slot, empty in 2.1.335), then .claude/rules and .sxh/rules (directory order, unsorted as Bun's readdir; subfolders in place; .md case-sensitive), then CLAUDE.local.md, .sxh/instructions.local.md; a git worktree nested inside its main repository skips the main repository's project files and rules, not its local files; (4) activated on-demand files in activation order, where one touch gives managed then user `paths:` rules, then each nested directory shallowest first (files, local files, unscoped rules, matching `paths:` rules), then the chain's matching `paths:` rules top down; memory index last. Imports follow their file, depth first, 4 levels (MEM-02); the first occurrence of a file wins. `paths:` globs drop a trailing /**, match parent directories (gitignore), all-`**` means unconditional. sxh differences kept: AGENTS.md and .sxh files, no remote/policy managed text, external imports refused (no approval prompt), cycle and depth diagnostics.",
+    "notes": "Owner decision 2026-12-03: Claude Code 2.1.335's exact order and passes. (1) managed file, then its unscoped rules (<managed dir>/rules); (2) user instructions.md, AGENTS.md, unscoped rules; ~/.claude/CLAUDE.md and ~/.claude/rules with instructions.read_claude_user; (3) every directory from the top of the filesystem (/ excluded) down to the workspace, not stopping at the git root: CLAUDE.md, .claude/CLAUDE.md, then sxh's AGENTS.md, .sxh/instructions.md, .sxh/AGENTS.md (Claude Code's extra-name slot, empty in 2.1.335), then .claude/rules and .sxh/rules (directory order, unsorted as Bun's readdir; subfolders in place; .md case-sensitive), then CLAUDE.local.md, .sxh/instructions.local.md; a git worktree nested inside its main repository skips the main repository's project files and rules, not its local files; (4) activated on-demand files in activation order, where one touch gives managed then user `paths:` rules, then each nested directory shallowest first (files, local files, unscoped rules, matching `paths:` rules), then the chain's matching `paths:` rules top down; memory index last. Imports follow their file, depth first, 4 levels (MEM-02); the first occurrence of a file wins. `paths:` globs drop a trailing /**, match parent directories (gitignore), all-`**` means unconditional. sxh differences kept: AGENTS.md and .sxh files, no remote/policy managed text, external imports refused (no approval prompt), cycle and depth diagnostics.; instructions block stays as first sent; resume adds the re-read reminder (D347-18, follow351)",
     "status": "done",
-    "tests": "internal/instructions: TestResolverFullOrder, TestNestedWorktreeSkipsMainRepositoryProjectFiles, TestOnDemandOrderForOneTouch, TestDiscoverChainOrderAndScopes, TestDiscoverOutsideRepositoryReadsParents, TestClaudeUserRules, TestPathScopedRulesInEveryRuleFolder, TestPathRulesAndNestedFiles; internal/server: TestInstructionsResolverOrderOverTheProtocol, TestInstructionsChainImportsRulesAndInitPrompt"
+    "tests": "internal/instructions: TestResolverFullOrder, TestNestedWorktreeSkipsMainRepositoryProjectFiles, TestOnDemandOrderForOneTouch, TestDiscoverChainOrderAndScopes, TestDiscoverOutsideRepositoryReadsParents, TestClaudeUserRules, TestPathScopedRulesInEveryRuleFolder, TestPathRulesAndNestedFiles; internal/server: TestInstructionsResolverOrderOverTheProtocol, TestInstructionsChainImportsRulesAndInitPrompt; internal/server: TestInstructionsStayAsFirstSentAndAreReReadAtResume"
   },
   "MEM-02": {
     "impl": "internal/instructions imports",
@@ -4501,7 +4501,8 @@
   "COMPACT-01": {
     "impl": "internal/history/policy.go (threshold, CLAUDE_AUTOCOMPACT_PCT_OVERRIDE)",
     "status": "done",
-    "tests": "internal/history: TestL3AutoCompactWindowSettings, TestL3CompactEnvironment"
+    "tests": "internal/history: TestL3AutoCompactWindowSettings, TestL3CompactEnvironment; internal/history: TestL3DefaultWindowCompactsAtThreshold",
+    "notes": "default windows compact at the threshold as Claude Code (OWN-095, follow351)"
   },
   "COMPACT-02": {
     "impl": "internal/history/policy.go (Source, Enforced), strategy.go (autoCompact)",
@@ -6477,9 +6478,9 @@
   },
   "CMD-99": {
     "impl": "internal/tui/dialogs/resume/resume.go; internal/tui/dialogs/kit/widgets.go (SearchBox.ViewLine) (branchOf, no all-workspaces fallback)",
-    "notes": "Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-mz/)",
+    "notes": "Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-mz/); picker as Claude Code 2.1.351: bg tag, size, first prompt, unlisted sessions, all projects (follow351)",
     "status": "done",
-    "tests": "internal/tui/app: TestResumePickerListsWorkspaceAndAttaches, TestResumeAsClaudeCode, TestGoldenResumePicker, TestResumeEmptyProjectAsClaudeCode, TestStandalonePickerChooses"
+    "tests": "internal/tui/app: TestResumePickerListsWorkspaceAndAttaches, TestResumeAsClaudeCode, TestGoldenResumePicker, TestResumeEmptyProjectAsClaudeCode, TestStandalonePickerChooses; internal/tui/app: TestResumePickerRowsAsClaudeCode; tests/tui: TestResumePickerAsClaudeCode; internal/homestore: TestSessionListFacts"
   },
   "CMD-100": {
     "impl": "internal/tui/dialogs/skills/skills.go (listed); internal/extensions/module/ops.go, workflows.go; internal/workflow/texts.go; internal/outputstyles/outputstyles.go; internal/tui/app/cmd_skills.go (saveSkills), local_command.go (midTurnDismissals)",
@@ -7590,5 +7591,17 @@
     "notes": "Claude Code 2.1.351/2.1.352/2.1.353 live (docs/cc-parity/captures/cc-2.1.353/btw/); OWN-092",
     "status": "done",
     "tests": "internal/history: TestL3SideQueryRequestAsClaudeCode353, TestL3SideQueryToolCallAnswer, TestL3SideQueryErrorAnswer, TestL3BtwForkAsksOnce; internal/providers/anthropic: TestSideQuestionBetas; internal/agents: TestClientForkDirective; internal/tui/dialogs/btw: TestWaitingEmptyAndSynthetic353; internal/tui/app: TestPaneRuleFollowsLastRow, TestBtwForkAskedMidTurnIsANotice, TestBtwSyntheticAndEmptyAnswers, TestBtwAnswerIsFullMarkdown; tests/tui: TestBtwMarkdownToolCallAndFork"
+  },
+  "PERM-41": {
+    "impl": "internal/permissions (decision reason, allowed_by, workspace file commands); cmd/sxh (print permission_decision)",
+    "notes": "Claude Code 2.1.351 follow-up (worktree-agent-follow351, merge 180cfb78d); OWN-092; captures docs/cc-parity/captures/cc-2.1.351/",
+    "status": "done",
+    "tests": "cmd/sxh: TestReadDecisionReason; internal/permissions: TestWorkspaceFileCommandRedirectionsAndSed, TestAutoModeRunsInsideWritesByTheMode"
+  },
+  "TOOL-128": {
+    "impl": "internal/runtime/agent (side-by-side read-only calls); internal/tools/builtin (shell ConcurrencySafe)",
+    "notes": "Claude Code 2.1.351 follow-up (worktree-agent-follow351, merge 180cfb78d); OWN-092",
+    "status": "done",
+    "tests": "internal/runtime/agent: TestLoopRunsReadOnlyBashCallsSideBySide; internal/tools/builtin: TestShellConcurrencySafeCall"
   }
 }
