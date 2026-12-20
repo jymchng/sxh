@@ -81,6 +81,17 @@ func TestSandboxEscapeAsks(t *testing.T) {
 	if d.Title != "Bash command · unsandboxed" {
 		t.Fatalf("title %q", d.Title)
 	}
+	// The reason is Claude Code's decision reason, then why the command
+	// needs approval where it names a path.
+	if d.Reason != "Run outside of the sandbox" {
+		t.Fatalf("reason %q", d.Reason)
+	}
+	wq := q(ModeDefault, "Bash", shellFx, "touch a.txt")
+	wq.WorkspaceRoot, wq.WorkingDirs, wq.Cwd = "/work/proj", []string{"/work/proj"}, "/work/proj"
+	wd := promptDetail("a", wq, adjustForSandbox(wq, defaultRules(), Evaluate(wq, defaultRules()), escape), defaultRules(), nil)
+	if want := "Run outside of the sandbox\ntouch in '/work/proj/a.txt' needs approval. The path is inside the working directories for this session ('/work/proj'), and sxh asks before a shell command creates, changes or removes files there."; wd.Reason != want {
+		t.Fatalf("reason with a path:\n got %q\nwant %q", wd.Reason, want)
+	}
 	// No rule is offered for it: Yes (and the mode switches) only.
 	var opts []GrantOption
 	if err := json.Unmarshal(d.GrantOptions, &opts); err != nil || len(opts) == 0 {

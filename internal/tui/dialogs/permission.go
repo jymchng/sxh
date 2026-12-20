@@ -794,7 +794,18 @@ func (p *Permission) View(env Env, w, h int) []string {
 	// No "expires in" line: Claude Code's prompts show no expiry (only
 	// the unattended-session countdown above).
 	var extra []string // dropped first when the pane does not fit
-	if lines := reasonLines(a.Reason); len(lines) > 1 && !sp.ownReason {
+	if lines := reasonLines(a.Reason); len(lines) > 1 && lines[0] == unsandboxedReason && !sp.ownReason {
+		// A call that leaves the sandbox (Claude Code 2.1.351's "Bash
+		// command · unsandboxed"): why the command needs approval, behind
+		// a dim bar, in the text colour.
+		bar := " " + theme.Spec{Faint: true}.Render(g.Bar) + " "
+		for _, l := range lines[1:] {
+			for _, wl := range term.Wrap(l, max1(w-4)) {
+				extra = append(extra, bar+wl)
+			}
+		}
+		extra = append(extra, "")
+	} else if len(lines) > 1 && !sp.ownReason {
 		// An auto mode reason keeps its lines, as Claude Code's ("Rule …
 		// overrides auto mode." / "/permissions to let auto mode decide").
 		// The denial-limit notice stands behind a dim bar, in the error
@@ -1018,7 +1029,7 @@ func genericReason(reason string) bool {
 	// that sets dangerouslyDisableSandbox: Claude Code 2.1.351's prompt
 	// says it in the title ("Bash command · unsandboxed"), not in a
 	// reason line (live).
-	if reason == "Run outside of the sandbox" {
+	if reason == unsandboxedReason {
 		return true
 	}
 	return reason == "" || reason == "default policy" || strings.HasPrefix(reason, "matched ") ||
@@ -1168,6 +1179,10 @@ const (
 	worktreeTrustTool   = state.WorktreeTrustTool
 	sandboxNetworkTitle = "Network request outside of sandbox"
 )
+
+// unsandboxedReason is the daemon's decision reason of a Bash call that
+// sets dangerouslyDisableSandbox (permissions.sandboxEscapeReason).
+const unsandboxedReason = "Run outside of the sandbox"
 
 // aboutMaxLines bounds the description of the About block.
 const aboutMaxLines = 6

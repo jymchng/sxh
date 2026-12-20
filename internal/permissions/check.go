@@ -296,6 +296,20 @@ func promptDetail(approvalID string, q Query, v Verdict, rs RuleSet, about *tool
 			reason = r
 		}
 	}
+	if v.Unsandboxed && reason == sandboxEscapeReason {
+		// Claude Code 2.1.351's unsandboxed prompt says, behind a bar,
+		// why the command needs approval where it names a path (live,
+		// TUI: "│ touch in '<p>' needs approval. The path is inside the
+		// working directories…"). It follows the decision reason on a
+		// line of its own.
+		why := shellOutsideReason(q, rs)
+		if why == "" {
+			why = shellInsideWriteReason(q)
+		}
+		if why != "" {
+			reason += "\n" + why
+		}
+	}
 	d := &sqlite.ApprovalDetail{
 		ApprovalID: approvalID, Title: title, Risk: string(v.Risk), Reason: reason,
 		Effects: effects, GrantOptions: opts, Applied: json.RawMessage("{}"),

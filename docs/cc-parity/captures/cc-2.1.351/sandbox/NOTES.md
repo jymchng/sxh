@@ -95,7 +95,7 @@ on this machine (`Seccomp: 2`).
 | the same, `allowUnsandboxedCommands: false` | runs sandboxed |
 | `--permission-mode dontAsk`, sandboxed command | runs (`accept/other`) |
 | `excludedCommands: ["date"]`, `date > file` | stays sandboxed (a redirect); `date +%Y` runs unsandboxed |
-| `allowed_domains` in the call, auto mode | the proxy lets that command reach the host (`Bad Gateway` offline instead of the refusal) |
+| `allowed_domains` in the call (`sbx3/hosts-default`, `hosts-auto`) | default mode: ignored, the host is refused as without it. Auto mode: not observable offline (the classifier cannot run: `Auto mode is unavailable…`); the parameter's own description says "Auto mode only: the list is reviewed together with the command and, if approved, applies to this one command; in any other mode it is ignored." |
 | read-only commands (`ls; id -u`) | `accept/other`: auto-allow answers before the read-only check |
 | no socat on `PATH` (`sandbox/nosocat-in`) | stderr `⚠ Sandbox disabled: sandbox is enabled but dependencies are missing: socat not installed · install missing tools (e.g. apt install bubblewrap socat) or see https://code.claude.com/docs/en/sandboxing` / `  Commands will run WITHOUT sandboxing. Network and filesystem restrictions will NOT be enforced.`; `sandbox_enabled: false` in `system/init`; no section |
 | the same with `failIfUnavailable` (`sandbox/nosocat-fail`) | exit 1, no request: `Error: sandbox required but unavailable: <reason>` / `  Refusing to start without a working sandbox (see sandbox.failIfUnavailable).` |

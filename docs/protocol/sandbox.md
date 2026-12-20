@@ -430,6 +430,13 @@ behind a running turn). Result `{host, scope, turn_id?}`.
 
 ### `runtime.capabilities`
 
+Features: `sandbox` (this area), `sandbox_update`, `sandbox_ask`,
+`sandbox_violations`, `sandbox_network_card`, `sandbox_section` (the
+model reads Claude Code 2.1.351's `## Bash command sandbox` section, the
+Bash description says nothing of the sandbox, escapes are titled
+`Bash command · unsandboxed` and auto-allowed calls carry `allowed_by:
+"sandbox"`) and `sandbox_allowed_domains` (the Bash parameter).
+
 Carries `sandbox: {enabled, available, probed, platform, backend, tested,
 missing, errors}`. When the sandbox is enabled (or `sandbox.status` already
 ran) it reflects the probe; otherwise only the dependencies are looked up

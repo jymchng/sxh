@@ -922,11 +922,12 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 					}
 					denied[a.ApprovalID] = true
 					note := "sxh requested permissions to use " + a.Tool + ", but you haven't granted it yet."
-					if a.Reason == sandboxOverrideReason {
+					if a.Reason == sandboxOverrideReason || strings.HasPrefix(a.Reason, sandboxOverrideReason+"\n") {
 						// Claude Code 2.1.351: a call that sets
 						// dangerouslyDisableSandbox is refused in its
-						// decision reason's words.
-						note = a.Reason
+						// decision reason's words (the prompt's explainer,
+						// on the lines after it, is for a person).
+						note = sandboxOverrideReason
 					}
 					if _, err := r.link.Decide(ctx, a.ApprovalID, daemonlink.Decision{Note: note}); err != nil {
 						fmt.Fprintln(r.errw, "sxh: deny:", err)

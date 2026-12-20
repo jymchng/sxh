@@ -695,14 +695,23 @@ func (m *shellModule) shellRun(req builtin.ShellPrepare, c *shellCommand) *built
 // allowManagedDomainsOnly, where nothing extends the lists, and never a
 // bare "*".
 func (m *shellModule) commandHosts(ctx context.Context, req builtin.ShellPrepare, cfg config.Sandbox) []string {
-	if len(req.AllowedDomains) == 0 || !cfg.Network.Asks() || cfg.Network.AllowManagedDomainsOnly {
+	if len(req.AllowedDomains) == 0 {
 		return nil
 	}
-	if mode, _, err := m.s.PermissionMode(ctx, req.SessionID); err != nil || mode != permissions.ModeAuto {
+	mode, _, err := m.s.PermissionMode(ctx, req.SessionID)
+	if err != nil {
+		return nil
+	}
+	return commandHostsFor(mode, req.AllowedDomains, cfg)
+}
+
+// commandHostsFor is commandHosts for a session in mode.
+func commandHostsFor(mode permissions.Mode, hosts []string, cfg config.Sandbox) []string {
+	if mode != permissions.ModeAuto || !cfg.Network.Asks() || cfg.Network.AllowManagedDomainsOnly {
 		return nil
 	}
 	var out []string
-	for _, h := range req.AllowedDomains {
+	for _, h := range hosts {
 		if h = strings.TrimSpace(h); h != "" && h != "*" && len(h) <= 260 && len(out) < 100 {
 			out = append(out, h)
 		}
