@@ -203,7 +203,12 @@ func TestL3PutBackNeedsAnUnansweredDelivery(t *testing.T) {
 func TestL3PrintQueuedPromptsStartAsOneText(t *testing.T) {
 	e := setup(t, daemontest.Options{})
 	f := e.d.Fake()
-	if err := e.c.Do(ctx(t), "session.configure", map[string]any{"session_id": e.sid, "mcp_non_interactive": "true"}, nil); err != nil {
+	// Session settings of this kind take the approver role.
+	apr := e.d.Client(t)
+	if _, err := apr.SessionAttach(ctx(t), e.sid, "approver"); err != nil {
+		t.Fatal(err)
+	}
+	if err := apr.Do(ctx(t), "session.configure", map[string]any{"session_id": e.sid, "mcp_non_interactive": "true"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	f.SetSteps(
