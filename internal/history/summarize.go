@@ -539,3 +539,11 @@ func envMaxOutput(ctx context.Context) string {
 	v, _ := lookup("CLAUDE_CODE_MAX_OUTPUT_TOKENS")
 	return v
 }
+
+// transcriptOmits reports whether RenderTranscript would leave messages
+// out of the transcript of msgs as too long.
+func transcriptOmits(msgs []providers.Message, maxChars int) bool {
+	t := RenderTranscript(msgs, maxChars)
+	head, _, _ := strings.Cut(t, "\n")
+	return strings.HasPrefix(head, "[") && strings.HasSuffix(head, " earlier messages omitted: the transcript was too long]")
+}

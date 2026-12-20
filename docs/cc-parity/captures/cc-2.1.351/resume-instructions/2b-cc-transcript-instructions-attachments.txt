@@ -1,0 +1,5 @@
+attachment rows of type "instructions" in the Claude Code transcript of the 2b -p runs (A, then --continue B, --resume C, --continue unchanged, --continue removed):
+{"type": "instructions", "files": [{"path": "/home/sxh-user1/sgnB/d1cc/w/CLAUDE.md", "type": "Project", "content": "MARKER-CLAUDE-MD-A"}]}
+{"type": "instructions", "files": [{"path": "/home/sxh-user1/sgnB/d1cc/w/CLAUDE.md", "type": "Project", "content": "MARKER-CLAUDE-MD-B"}], "changed": true, "reason": "session_start"}
+{"type": "instructions", "files": [{"path": "/home/sxh-user1/sgnB/d1cc/w/CLAUDE.md", "type": "Project", "content": "MARKER-CLAUDE-MD-C"}], "changed": true, "reason": "session_start"}
+{"type": "instructions", "files": [], "removed": ["/home/sxh-user1/sgnB/d1cc/w/CLAUDE.md"], "changed": true, "reason": "session_start"}

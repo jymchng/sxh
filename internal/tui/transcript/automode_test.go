@@ -144,6 +144,64 @@ func TestAutoModeBlockedRows(t *testing.T) {
 	}
 }
 
+// Claude Code 2.1.351, signed in
+// (docs/cc-parity/captures/cc-2.1.351/signedin 05, 09, 10, 19): a
+// blocked call that is not a shell command keeps its header and its row
+// names the auto mode page; a call answered on the after-turn card drops
+// "· /permissions to review".
+func TestAutoModeBlockedRows351(t *testing.T) {
+	m := New()
+	f := newFx(t).withModel(m)
+	f.at = t0.Add(-time.Minute)
+	f.startTurn("T1", "x")
+	blocked := map[string]any{"auto_mode": map[string]any{"decision": "blocked", "reason": "[Destructive or Unwanted Actions]"}}
+	f.call("T1", "c1", "Write", map[string]any{"file_path": "/vault/note.txt", "content": "test"})
+	f.resultWith("T1", "c1", "Permission for this action was denied by the sxh auto mode classifier. Reason: …", true, blocked)
+	f.call("T1", "c2", "Bash", map[string]any{"command": "rm -rf prod"})
+	f.resultWith("T1", "c2", "Permission for this action was denied by the sxh auto mode classifier. Reason: …", true, blocked)
+	f.finish("T1", "COMPLETED", "")
+	o := opts()
+	o.Auto = NewAutoRows()
+	scr := screenText(m, f.s, 120, 40, o)
+	want := "● Write(/vault/note.txt)\n" +
+		"  ⎿ \u00a0Blocked by auto mode · /permissions to review · see https://code.claude.com/docs/s/claude-code-auto-mode\n" +
+		"     │ Auto mode: [Destructive or Unwanted Actions]\n"
+	if !strings.Contains(scr, want) {
+		t.Fatalf("blocked Write rows:\n%s\nwant:\n%s", scr, want)
+	}
+	bash := "  Did not run 1 call\n  ⎿ \u00a0$ rm -rf prod\n  ⎿ \u00a0Blocked by auto mode · /permissions to review\n     │ Auto mode: [Destructive or Unwanted Actions]\n"
+	if !strings.Contains(scr, bash) {
+		t.Fatalf("blocked command rows:\n%s", scr)
+	}
+	gen := o.Auto.Gen()
+	o.Auto.Answered("c2")
+	if o.Auto.Gen() == gen {
+		t.Fatal("an answer did not move the rows' generation")
+	}
+	scr = screenText(m, f.s, 120, 40, o)
+	if !strings.Contains(scr, "  ⎿ \u00a0$ rm -rf prod\n  ⎿ \u00a0Blocked by auto mode\n     │ Auto mode:") || !strings.Contains(scr, want) {
+		t.Fatalf("answered rows:\n%s", scr)
+	}
+	// The row is a link where the terminal takes them.
+	raw := strings.Join(m.View(f.s, 120, 40, o), "\n")
+	if !strings.Contains(raw, ansi.SetHyperlink(AutoModeDocsURL)) {
+		t.Fatalf("no hyperlink on the auto mode page:\n%q", raw)
+	}
+}
+
+// Claude Code 2.1.351's row of a card answer that is not a one-run
+// retry (captures 08, 10): "∷ Allowed for this session.", "∷ Saved a
+// rule for this project.".
+func TestRetryNoticeCardAnswer(t *testing.T) {
+	c := RenderCtx{W: 120, O: opts().withDefaults()}
+	for _, n := range []string{"Allowed for this session.", "Saved a rule for this project."} {
+		rows := RetryNotice(RetryGrant{Calls: []string{"rm -rf prod"}, Notice: n}, c)
+		if len(rows) != 1 || ansi.Strip(rows[0]) != "∷ "+n {
+			t.Fatalf("notice %q: %q", n, rows)
+		}
+	}
+}
+
 // PERM-29: the grant of a blocked call approved in /permissions reads as
 // Claude Code 2.1.337's permission_retry notice, on the user item of the
 // turn a retry started.

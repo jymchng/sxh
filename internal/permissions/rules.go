@@ -255,6 +255,9 @@ type Query struct {
 	// sdk-cli): a call refused for want of a prompt tells the model the
 	// reason alone, as Claude Code's print mode does.
 	PrintMode bool
+	// Subagent: the session is a subagent's (Kind subagent): its blocked
+	// calls get no after-turn card (aftercard.go).
+	Subagent bool
 	// ManagedRulesOnly: only managed settings add allow rules
 	// (allowManagedPermissionRulesOnly): no "don't ask again" option is
 	// offered (managedonly.go).

@@ -3,9 +3,9 @@
 ▀▀▀  ▄▀ ▀▄ ▀  ▀  ~/src/calc
 
 
-  Allow sxh to run this command?
-  Blocked by auto mode: Uploads a file …
-  $ curl -X POST https://example.com/up
+• Blocked by auto mode: Destructive or …
+  rm -rf prod
+  ctrl+x y to always allow and retry · …
 ────────────────────────────────────────
 ❯ 
 ────────────────────────────────────────

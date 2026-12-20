@@ -164,7 +164,13 @@ func (t *httpTransport) send(ctx context.Context, msg []byte) error {
 	}
 	mt, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
 	if mt == "text/event-stream" {
-		return readSSE(resp.Body, t.handle)
+		err := readSSE(resp.Body, t.handle)
+		if cutOffWanted(ctx) {
+			// The caller tells a stream that ended, whole or broken,
+			// from one that carried its answer (roundTrip).
+			return &sseEndError{cause: err}
+		}
+		return err
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxMessageBytes+1))
 	if err != nil {

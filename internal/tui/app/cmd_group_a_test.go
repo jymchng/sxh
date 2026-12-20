@@ -218,3 +218,39 @@ func TestForkTellsTheModelHowToReachTheCopy(t *testing.T) {
 		t.Fatalf("meta %v", p["meta"])
 	}
 }
+
+// Claude Code 2.1.351 (docs/cc-parity/captures/cc-2.1.351/
+// hooks-session-start, D347-29): SessionStart hooks run when the
+// session opens and at once on /clear, and their rows are above the
+// "/clear" row: the TUI asks sxh-daemon to run them at its start and,
+// after /clear, for the new session before it records the command.
+func TestSessionStartHooksAtStartAndClear(t *testing.T) {
+	f := newTUI4Fixture(t, withRecords(func(l *daemonlink.FakeLink) {
+		l.Caps.Methods["hooks.session_start"] = true
+		l.Respond("hooks.session_start", map[string]any{"ran": 1})
+	}), recFeatures...)
+	sessionOf := func(c daemonlink.FakeCall) any {
+		p, _ := c.Args[0].(map[string]any)
+		return p["session_id"]
+	}
+	if c := f.link.CallsTo("hooks.session_start"); len(c) != 1 || sessionOf(c[0]) != "ses-1" {
+		t.Fatalf("at start: %+v", c)
+	}
+	f.link.Snap = state.Snapshot{Session: state.SessionInfo{ID: "ses-2", WorkspacePath: "/home/dev/src/calc", Status: "ACTIVE"}}
+	f.command("/clear")
+	if c := f.link.CallsTo("hooks.session_start"); len(c) != 2 || sessionOf(c[1]) != "ses-2" {
+		t.Fatalf("after /clear: %+v", c)
+	}
+	started, recorded := -1, -1
+	for i, c := range f.link.Calls() {
+		switch c.Method {
+		case "hooks.session_start":
+			started = i
+		case "session.record_local_command":
+			recorded = i
+		}
+	}
+	if recorded < 0 || started > recorded {
+		t.Fatalf("hooks.session_start (call %d) must come before the /clear record (call %d)", started, recorded)
+	}
+}

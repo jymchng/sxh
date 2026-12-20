@@ -1,0 +1,15 @@
+2026-12-20T15:59:47.088Z [DEBUG] hooks module cc-plugin-agents-md@builtin loaded (native, environment 1, tier builtin); events: session.start,prompt.context,command.run,session.compact,prompt.submit,turn.start,turn.complete,agent.spawn,tool.call,prompt.mention
+2026-12-20T15:59:47.692Z [DEBUG] autocompact: tokens=[REDACTED] level=ok effectiveWindow=80000
+2026-12-20T15:59:48.401Z [DEBUG] autocompact: tokens=[REDACTED] level=compact effectiveWindow=80000
+2026-12-20T15:59:48.401Z [DEBUG] autocompact: routing through reactive (thresholdSource=env)
+2026-12-20T15:59:48.404Z [INFO] Reactive compact: fewer than 2 groups, nothing to compact
+2026-12-20T15:59:48.486Z [ERROR] hook failed: core: errorKind=Error errorChars=37 (session.compact; skipped; what is below it ran in its place)
+2026-12-20T15:59:48.492Z [DEBUG] hooks module cc-plugin-agents-md@builtin session.compact settled in 89.4ms (native link, next() included)
+2026-12-20T15:59:48.492Z [DEBUG] cc-plugin-agents-md: its next() rejected below it (session.compact); the rejection passes up
+2026-12-20T15:59:48.507Z [DEBUG] autocompact: tokens=[REDACTED] level=ok effectiveWindow=80000
+2026-12-20T15:59:49.908Z [DEBUG] autocompact: tokens=[REDACTED] level=compact effectiveWindow=80000
+2026-12-20T15:59:49.908Z [DEBUG] autocompact: routing through reactive (thresholdSource=env)
+2026-12-20T15:59:50.090Z [DEBUG] [API REQUEST] /v1/messages source=compact
+2026-12-20T15:59:50.198Z [DEBUG] Forked agent [reactive-compact] received message: type=assistant
+2026-12-20T15:59:50.203Z [DEBUG] Forked agent [reactive-compact] finished: 1 messages, types=[assistant], totalUsage: input=0 output=10 cacheRead=0 cacheCreate=0
+2026-12-20T15:59:50.388Z [DEBUG] hooks module cc-plugin-agents-md@builtin session.compact settled in 400.8ms (native link, next() included)

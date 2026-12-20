@@ -1,0 +1,21 @@
+2026-12-20T16:05:57.002Z [DEBUG] hooks module cc-plugin-agents-md@builtin loaded (native, environment 1, tier builtin); events: session.start,prompt.context,command.run,session.compact,prompt.submit,turn.start,turn.complete,agent.spawn,tool.call,prompt.mention
+2026-12-20T16:06:00.188Z [DEBUG] autocompact: tokens=[REDACTED] level=ok effectiveWindow=80000
+2026-12-20T16:06:01.989Z [DEBUG] autocompact: tokens=[REDACTED] level=compact effectiveWindow=80000
+2026-12-20T16:06:01.989Z [DEBUG] autocompact: routing through reactive (thresholdSource=env)
+2026-12-20T16:06:01.993Z [INFO] Reactive compact: fewer than 2 groups, nothing to compact
+2026-12-20T16:06:02.005Z [ERROR] hook failed: core: errorKind=Error errorChars=37 (session.compact; skipped; what is below it ran in its place)
+2026-12-20T16:06:02.007Z [DEBUG] hooks module cc-plugin-agents-md@builtin session.compact settled in 15.5ms (native link, next() included)
+2026-12-20T16:06:02.008Z [DEBUG] cc-plugin-agents-md: its next() rejected below it (session.compact); the rejection passes up
+2026-12-20T16:06:02.110Z [DEBUG] autocompact: tokens=[REDACTED] level=ok effectiveWindow=80000
+2026-12-20T16:06:04.701Z [DEBUG] autocompact: tokens=[REDACTED] level=compact effectiveWindow=80000
+2026-12-20T16:06:04.702Z [DEBUG] autocompact: routing through reactive (thresholdSource=env)
+2026-12-20T16:06:04.705Z [INFO] Reactive compact: no assistant messages in summarize set, bailing
+2026-12-20T16:06:04.706Z [ERROR] hook failed: core: errorKind=Error errorChars=37 (session.compact; skipped; what is below it ran in its place)
+2026-12-20T16:06:04.706Z [DEBUG] hooks module cc-plugin-agents-md@builtin session.compact settled in 2.8ms (native link, next() included)
+2026-12-20T16:06:04.706Z [DEBUG] cc-plugin-agents-md: its next() rejected below it (session.compact); the rejection passes up
+2026-12-20T16:06:05.492Z [DEBUG] autocompact: tokens=[REDACTED] level=compact effectiveWindow=80000
+2026-12-20T16:06:05.492Z [DEBUG] autocompact: routing through reactive (thresholdSource=env)
+2026-12-20T16:06:05.797Z [DEBUG] [API REQUEST] /v1/messages source=compact
+2026-12-20T16:06:06.012Z [DEBUG] Forked agent [reactive-compact] received message: type=assistant
+2026-12-20T16:06:06.014Z [DEBUG] Forked agent [reactive-compact] finished: 1 messages, types=[assistant], totalUsage: input=0 output=10 cacheRead=0 cacheCreate=0
+2026-12-20T16:06:06.096Z [DEBUG] hooks module cc-plugin-agents-md@builtin session.compact settled in 592.5ms (native link, next() included)

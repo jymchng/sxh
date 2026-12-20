@@ -191,6 +191,9 @@ type Module struct {
 	// many connect at once (mcp_modern.go).
 	mcpInflight                   map[string]chan struct{}
 	mcpLocalSlots, mcpRemoteSlots chan struct{}
+	// startRuns holds, per session, the channel closed when a running
+	// RunSessionStart ends.
+	startRuns map[string]chan struct{}
 	// started marks sessions whose SessionStart hooks ran in this
 	// daemon run.
 	started map[string]bool

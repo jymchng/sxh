@@ -79,9 +79,31 @@ func (m *AutoModeModule) onBlocked(ctx context.Context, env events.Envelope) {
 		return
 	}
 	p["child_session_id"] = env.SessionID
+	// The after-turn card of an ancestor asks about a shell command the
+	// subagent was blocked on, once the subagent has finished (Claude
+	// Code 2.1.351, D349-40): the block's sequence in the child's log and
+	// what the card offers go with the notification.
+	p["sequence"] = env.Sequence
+	delete(p, "after_turn_card")
+	if cmd, _ := p["resource"].(string); strings.TrimSpace(cmd) != "" && blockedShell(p) {
+		if c, _ := p["classifier"].(map[string]any); c["unavailable"] != true {
+			p["after_turn_card"] = permissions.CardScopeFor(strings.TrimSpace(cmd))
+		}
+	}
 	for _, anc := range ag.ancestors(ctx, env.SessionID) {
 		m.s.events.Ephemeral(ctx, anc, event.SubagentBlocked, p)
 	}
+}
+
+// blockedShell reports a permission.blocked payload of a shell call.
+func blockedShell(p map[string]any) bool {
+	effects, _ := p["effects"].([]any)
+	for _, e := range effects {
+		if e == permissions.EffectClassShell {
+			return true
+		}
+	}
+	return false
 }
 
 func (*AutoModeModule) Recover(context.Context) error { return nil }

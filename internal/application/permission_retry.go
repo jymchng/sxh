@@ -4,10 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/domain/turn"
+	"github.com/sxh-io/sxh/internal/shellenv"
 	"github.com/sxh-io/sxh/internal/tools"
 )
 
@@ -52,6 +55,9 @@ type BlockedRetryResult struct {
 	TurnID string `json:"turn_id,omitempty"`
 	// ItemID is the record of the grant when no turn was started.
 	ItemID string `json:"item_id,omitempty"`
+	// NotRun (an after-turn card answer): why the answer did nothing
+	// (the folder of the block is gone, or the shell cannot go back).
+	NotRun string `json:"not_run,omitempty"`
 }
 
 // PermissionBlockedRetry approves blocked calls of a session for a retry.
@@ -180,6 +186,150 @@ func (s *Services) PermissionBlockedRetry(ctx context.Context, sessionID string,
 			return nil, err
 		}
 	}
+	return res, nil
+}
+
+// PermissionBlockedRetryCard answers the after-turn card about one
+// shell command auto mode blocked (Claude Code 2.1.351, signed in,
+// docs/cc-parity/captures/cc-2.1.351/signedin): scope "once" (ctrl+x o:
+// the notice "Told sxh it may retry …", the grant ends "This covers one
+// run."), "session" (ctrl+x y on a compound command: the notice
+// "Allowed for this session.") or "always" (ctrl+x y on a single command,
+// after the client saved the rule: "Saved a rule for this project."); the
+// last two end the grant with "It covers the rest of this session, in
+// this folder (…)". Claude Code records no /permissions command here: the
+// notice row, then a turn whose input is the grant. The classifier
+// reviews the retry like any call (a saved rule lets it through); a later
+// block of the same command gets no card.
+//
+// childSessionID names the subagent whose call was blocked (D349-40:
+// the card of a command auto mode blocked in a subagent, shown once the
+// subagent has finished): sequence is then in that session's log, and
+// the grant ends "A subagent made this call. Run it yourself, not
+// through a subagent.": the session the card is in runs the command.
+func (s *Services) PermissionBlockedRetryCard(ctx context.Context, sessionID string, sequence int64, scope, childSessionID, idemKey string) (*BlockedRetryResult, error) {
+	switch scope {
+	case tools.CardOnce, tools.CardSession, tools.CardAlways:
+	default:
+		return nil, invalidParams("scope must be once, session or always")
+	}
+	sess, err := s.SessionGet(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	if sess.Status.Terminal() || sess.Closed() {
+		return nil, fmt.Errorf("%w: session %s is %s", ErrConflict, sess.ID, sess.Status)
+	}
+	blockedIn := sessionID
+	if childSessionID != "" && childSessionID != sessionID {
+		descendant := false
+		if ag := s.Agents(); ag != nil {
+			for _, anc := range ag.ancestors(ctx, childSessionID) {
+				descendant = descendant || anc == sessionID
+			}
+		}
+		if !descendant {
+			return nil, invalidParams("session %s is not a subagent of session %s", childSessionID, sessionID)
+		}
+		blockedIn = childSessionID
+	}
+	recent, err := s.perms.RecentBlocked(ctx, blockedIn, 200)
+	if err != nil {
+		return nil, err
+	}
+	var raw json.RawMessage
+	for _, b := range recent {
+		if b.Sequence == sequence {
+			raw = b.Payload
+		}
+	}
+	if raw == nil {
+		return nil, fmt.Errorf("%w: blocked call %d", ErrNotFound, sequence)
+	}
+	var p struct {
+		Resource string   `json:"resource"`
+		Source   string   `json:"source"`
+		Effects  []string `json:"effects"`
+		Cwd      string   `json:"cwd"`
+	}
+	_ = json.Unmarshal(raw, &p)
+	call := strings.TrimSpace(p.Resource)
+	shell := false
+	for _, e := range p.Effects {
+		shell = shell || e == string(tools.EffectShell)
+	}
+	if p.Source != "classifier" || !shell || call == "" {
+		return nil, invalidParams("blocked call %d is not a shell command auto mode blocked", sequence)
+	}
+	// The answer is for the folder of the block. When the session's
+	// shell is elsewhere (a subagent's folder, mostly): a one-run answer
+	// moves it back, a lasting one names both folders; a folder that is
+	// gone or outside the session's roots ends the answer (Claude Code
+	// 2.1.351's texts; inferred, see tools.CardGrantTextIn).
+	folder, shellNow := SessionCwd(sess), ""
+	if p.Cwd != "" && filepath.Clean(p.Cwd) != filepath.Clean(folder) {
+		real, err := filepath.EvalSymlinks(p.Cwd)
+		if st, serr := os.Stat(p.Cwd); err != nil || serr != nil || !st.IsDir() || !shellenv.InRoots(real, sess.WorkspacePath, ExtraRoots(sess)) {
+			return &BlockedRetryResult{Calls: []string{call}, NotRun: tools.CardFolderGone}, nil
+		}
+		folder, shellNow = p.Cwd, folder
+		if scope == tools.CardOnce {
+			if _, err := s.SessionSetCwd(ctx, sessionID, real, "system"); err != nil {
+				return &BlockedRetryResult{Calls: []string{call}, NotRun: tools.CardCannotGoBack}, nil
+			}
+		}
+	}
+	s.perms.MarkCardAnswered(sessionID, call)
+	// An answered block is no longer one to review: its transcript row
+	// drops "· /permissions to review" in Claude Code, and it leaves the
+	// recent blocks here.
+	if err := s.perms.ApproveBlocked(ctx, blockedIn, []int64{sequence}, []string{call}, true); err != nil {
+		return nil, err
+	}
+	grant := tools.CardGrantTextIn(call, scope, folder, shellNow)
+	if blockedIn != sessionID {
+		grant += tools.CardSubagentSuffix
+	}
+	var one int
+	busy := s.db.SQL().QueryRowContext(ctx, `SELECT 1 FROM turns WHERE session_id=? AND status IN (?,?,?,?) LIMIT 1`,
+		sessionID, turn.Queued, turn.Pending, turn.Running, turn.WaitingForApproval).Scan(&one) == nil
+	res := &BlockedRetryResult{Calls: []string{call}, AtNextPrompt: busy}
+	key := func(part string) string {
+		if idemKey == "" {
+			return ""
+		}
+		return idemKey + ":" + part
+	}
+	notice := tools.CardNotice(scope)
+	g := &RetryGrant{Calls: []string{call}, AtNextPrompt: busy, Notice: notice, Scope: scope}
+	if scope == tools.CardOnce {
+		lead, tail := tools.RetryNotice(1, busy)
+		notice = lead + " " + call + ". " + tail
+		g.Notice = ""
+	}
+	rec, err := s.SessionRecordLocalCommand(ctx, LocalCommandOptions{
+		SessionID: sessionID, Command: "permissions", Stdout: &notice, Display: LocalCommandDisplayOnly, Immediate: true,
+		IdempotencyKey: key("notice"), Retry: g,
+	})
+	if err != nil {
+		return nil, err
+	}
+	res.ItemID = rec.ItemID
+	if busy {
+		empty := ""
+		_, err := s.SessionRecordLocalCommand(ctx, LocalCommandOptions{
+			SessionID: sessionID, Command: "permissions", Stdout: &empty, Display: LocalCommandDisplaySystem,
+			IdempotencyKey: key("grant"), Retry: &RetryGrant{Calls: []string{call}, Text: grant, AtNextPrompt: true, Hidden: true},
+		})
+		return res, err
+	}
+	calls, _ := json.Marshal([]string{call})
+	tr, err := s.TurnSubmitWith(ctx, SubmitOptions{SessionID: sessionID, Input: grant, Queue: true, Source: SourceSystem,
+		IdempotencyKey: idemKey, Meta: map[string]string{MetaTrigger: TriggerPermissionRetry, metaRetryCalls: string(calls), metaRetryDrawn: "1"}})
+	if err != nil {
+		return nil, err
+	}
+	res.TurnID = tr.ID
 	return res, nil
 }
 

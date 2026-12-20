@@ -29,6 +29,11 @@ type RetryGrant struct {
 	// Drawn: on the user item of a retry turn, whose grant the notice
 	// and the record before it show; no row.
 	Drawn bool `json:"drawn,omitempty"`
+	// Notice: an after-turn card answer that is not a one-run retry; the
+	// row is "∷ <Notice>", all dim italic (Claude Code 2.1.351's
+	// informational row: "Allowed for this session.", "Saved a rule for
+	// this project.").
+	Notice string `json:"notice,omitempty"`
 }
 
 // retryNoticeWords are the two parts of the notice around the calls,
@@ -55,6 +60,19 @@ func retryNoticeWords(n int, atNextPrompt bool) (lead, tail string) {
 // in italics, the glyph and the second sentence dim (sxh names itself).
 func RetryNotice(g RetryGrant, c RenderCtx) []string {
 	th := c.O.Theme
+	if n := strings.TrimSpace(term.Sanitize(g.Notice, term.Inline)); n != "" {
+		dim := th.Spec(theme.Subtle)
+		dim.Italic = true
+		ls := wrapSpans([]span{{text: n, sp: dim}}, c.W-2, c.W-2)
+		for i, l := range ls {
+			if i == 0 {
+				ls[i] = l.prefixed(tokSpan(th, theme.Subtle, RetryGlyph+" "))
+			} else if len(l) > 0 {
+				ls[i] = l.prefixed(plainSpan("  "))
+			}
+		}
+		return fitLines(ls, c.W)
+	}
 	calls := make([]string, 0, len(g.Calls))
 	for _, call := range g.Calls {
 		call = strings.Join(strings.Fields(term.Sanitize(call, term.Inline)), " ")

@@ -1,0 +1,29 @@
+{
+  "state": "stopped",
+  "detail": "stopped",
+  "tempo": "idle",
+  "tokens": 20,
+  "output": null,
+  "children": null,
+  "linkScanOffset": 175752,
+  "linkScanPath": "/home/sxh-user1/sgnB/e1cc/h/.claude/projects/-home-sxh-user1-sgnB-e1cc-w/3ee1bc19-06d9-4202-a987-52ee52712f81.jsonl",
+  "template": "bg",
+  "respawnFlags": [],
+  "providerEnv": {
+    "CLAUDE_CONFIG_DIR": "/home/sxh-user1/sgnB/e1cc/h/.claude",
+    "CLAUDE_BG_SESSION_CREDENTIAL": "env-key"
+  },
+  "intent": "background prompt one",
+  "name": "ok.",
+  "nameSource": "auto",
+  "sessionId": "3ee1bc19-06d9-4202-a987-52ee52712f81",
+  "resumeSessionId": "3ee1bc19-06d9-4202-a987-52ee52712f81",
+  "daemonShort": "3ee1bc19",
+  "cliVersion": "2.1.351",
+  "cwd": "/home/sxh-user1/sgnB/e1cc/w",
+  "createdAt": "2026-12-20T15:48:41.213Z",
+  "updatedAt": "2026-12-20T15:49:09.305Z",
+  "firstTerminalAt": "2026-12-20T15:49:09.305Z",
+  "backend": "daemon",
+  "lastTerminalAt": "2026-12-20T15:49:09.305Z"
+}

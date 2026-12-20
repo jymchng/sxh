@@ -1,0 +1,38 @@
+Probes for D347-16 and D349-19 (OWN-076/OWN-092), 2026-12-20. Offline: scratch HOME / CLAUDE_CONFIG_DIR per run,
+dummy ANTHROPIC_API_KEY, ANTHROPIC_BASE_URL = local stub, HTTPS_PROXY=http://127.0.0.1:9, NO_PROXY=127.0.0.1,localhost.
+Claude Code: /home/sxh-user1/.local/share/claude/versions/2.1.351.  sxh / sxh-daemon: /home/sxh-user1/sgnbin (0.1.108).
+NOT SCRUBBED: files hold the scratch path /home/sxh-user1/sgnA/... (home path of the machine user). No keys (dummy key only).
+The Messages stub here is apistub.py (python, written before parity-stub was built; it records full bodies and
+reports usage.input_tokens = request bytes / 4, output_tokens = 10).
+
+Files
+  mcpsrv.py     streamable-HTTP MCP test server; modes in its docstring (a0 a1 a2 a3 b1 b2 b3 b1x b2x normal)
+  apistub.py    recording Messages API stand-in; modes text | agent | agent2 (env STUB_STEPS, STUB_READ, STUB_DELTA, STUB_TOOLONG_AT)
+  runcc.sh      MCP probe, Claude Code:  ./runcc.sh MODE NAME      -> cc-mcp/NAME/
+  runsxh.sh     MCP probe, sxh:          ./runsxh.sh MODE NAME     -> sxh-mcp/NAME/
+  runagent.sh   subagent probe:          ./runagent.sh cc|sxh NAME FILLER_BYTES [ENV=...]  -> agent/NAME/
+  per MCP run: mcp-server.jsonl (every request the MCP server got, ms since its start), api-requests-digest.jsonl
+  (every Messages request: tool names, message shapes), api-request-001.json (first Messages body), init-event.txt
+  (MCP tools and server status of the stream-json init event), debug-mcp.log (Claude Code --debug-file lines) /
+  daemon-mcp.log (sxh).
+  per agent run: api-requests-digest.jsonl, stdout-digest.txt, debug-compact.log (cc) / daemon-compact.log (sxh),
+  and selected full request bodies.
+
+Commands (all print mode: -p "probe prompt" --output-format stream-json --verbose --mcp-config F --strict-mcp-config,
+ENABLE_TOOL_SEARCH=false; Claude Code also --dangerously-skip-permissions --debug-file)
+  ./runcc.sh normal normal; for m in a1 a2 a0 a3 b1 b2 b3 b1x b2x; do ./runcc.sh $m $m; done
+  ./runsxh.sh normal normal; for m in a1 a2 a0 a3 b1 b2 b3; do ./runsxh.sh $m $m; done
+  ./runagent.sh cc  cc-small 40000
+  ./runagent.sh cc  cc-big-w100k 520000 CLAUDE_CODE_AUTO_COMPACT_WINDOW=100000
+  STUBMODE=agent2 ./runagent.sh cc cc2-big-w100k 520000 CLAUDE_CODE_AUTO_COMPACT_WINDOW=100000
+  STUB_STEPS=3 STUBMODE=agent2 ./runagent.sh cc cc3-big-w100k 520000 CLAUDE_CODE_AUTO_COMPACT_WINDOW=100000
+  STUB_STEPS=3 STUBMODE=agent2 ./runagent.sh cc cc3-huge-default 1700000
+  ./runagent.sh sxh sxh-small 40000
+  ./runagent.sh sxh sxh-big-w100k 520000 CLAUDE_CODE_AUTO_COMPACT_WINDOW=100000
+  STUB_STEPS=3 STUBMODE=agent2 ./runagent.sh sxh sxh3-big-w100k 520000 CLAUDE_CODE_AUTO_COMPACT_WINDOW=100000
+  STUB_DELTA=16000 STUB_STEPS=3 STUBMODE=agent2 ./runagent.sh sxh sxh3-huge-default 1700000
+  STUB_TOOLONG_AT=2 STUB_DELTA=16000 STUB_STEPS=3 STUBMODE=agent2 ./runagent.sh sxh sxh3-huge-toolong 1700000
+Caveats: agent/cc2-big-w100k and the first cc3 attempts ran with a stub that failed to recognise the subagent's
+summary request (fixed before the kept cc3-big-w100k, cc3-huge-default and all sxh3 runs; cc2-big-w100k has no
+summary request, so it is unaffected). The machine was heavily loaded: delays of some 100 ms are noise.
+The run scripts refer to scratch directories g/ r/ s/ beside evidence/, deleted after the runs.

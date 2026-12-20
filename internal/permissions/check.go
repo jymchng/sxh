@@ -237,6 +237,7 @@ func (s *Service) evaluateRules(ctx context.Context, req tools.CheckRequest) (Qu
 			q.NoLocalRules = view.NoLocalRules
 			q.DenyInsteadOfPrompting = view.DenyInsteadOfPrompting
 			q.PrintMode = sess.Config[configEntrypoint] == entrypointPrint
+			q.Subagent = sess.Kind == session.KindSubagent
 			q.BlockOutsideWrites = s.WritesBlocked(ctx, sess.ID, view.BlockOutsideWrites)
 			if req.ForRemote {
 				// The remote agent's files are not this machine's.
@@ -606,6 +607,11 @@ func (s *Service) recordBlockedWith(ctx context.Context, req tools.CheckRequest,
 		"reason": v.Reason, "source": string(v.Source), "rule_id": v.RuleID,
 		"mode": string(q.Mode), "risk": string(v.Risk), "title": TitleFor(q),
 		"effects": q.Effects,
+	}
+	if q.Cwd != "" {
+		// Where the call was made: the after-turn card's answer is for
+		// this folder.
+		payload["cwd"] = q.Cwd
 	}
 	for k, x := range extra {
 		payload[k] = x

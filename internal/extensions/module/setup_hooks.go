@@ -2,6 +2,7 @@ package extmodule
 
 import (
 	"context"
+	"github.com/sxh-io/sxh/internal/application"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/hooks"
@@ -84,4 +85,86 @@ func (m *Module) takeSetupContext(sessionID string) string {
 	v := m.setupContext[sessionID]
 	delete(m.setupContext, sessionID)
 	return v
+}
+
+// MethodHooksSessionStart runs the SessionStart hooks of a session now
+// (controller): an interactive client calls it when it opens a session
+// and after /clear.
+const MethodHooksSessionStart = "hooks.session_start"
+
+// RunSessionStart runs the session's SessionStart hooks now, when they
+// did not run yet in this daemon's life, and keeps what they say for
+// the first model request of the next turn. Claude Code 2.1.351 runs
+// them when the session opens and at once on /clear, before any prompt
+// (docs/cc-parity/captures/cc-2.1.351/hooks-session-start; D347-29):
+// the row "SessionStart:clear says: …" is on the screen above the
+// "/clear" row. The source is the one the first turn would give
+// (sessionStartSource). The first turn does not run them again.
+func (m *Module) RunSessionStart(ctx context.Context, sessionID string) (SetupResult, error) {
+	snap := m.sessionView(ctx, sessionID)
+	if snap == nil || snap.off {
+		return SetupResult{}, nil
+	}
+	if _, _, sub := m.subagentOf(ctx, sessionID); sub {
+		return SetupResult{}, nil
+	}
+	// One at a time per session: a second caller waits for the first
+	// one's hooks, so that what it does next comes after their rows.
+	m.mu.Lock()
+	if m.startRuns == nil {
+		m.startRuns = map[string]chan struct{}{}
+	}
+	if wait, running := m.startRuns[sessionID]; running {
+		m.mu.Unlock()
+		select {
+		case <-wait:
+		case <-ctx.Done():
+		}
+		return SetupResult{}, nil
+	}
+	first := !m.started[sessionID]
+	if !first {
+		m.mu.Unlock()
+		return SetupResult{}, nil
+	}
+	m.started[sessionID] = true
+	done := make(chan struct{})
+	m.startRuns[sessionID] = done
+	m.mu.Unlock()
+	defer func() {
+		m.mu.Lock()
+		delete(m.startRuns, sessionID)
+		m.mu.Unlock()
+		close(done)
+	}()
+	// What the first turn starts with the session (onTurnStart).
+	go m.armPluginMonitors(context.WithoutCancel(ctx), sessionID, snap, "")
+	m.ensureFileWatch(sessionID, snap)
+	t := application.TurnStart{SessionID: sessionID, WorkspacePath: snap.workspace}
+	source := m.sessionStartSource(ctx, t)
+	if len(hooks.Select(snap.hooks, hooks.SessionStart, source)) == 0 {
+		return SetupResult{}, nil
+	}
+	res := m.run(ctx, snap, hookRun{log: sessionID, cannotBlock: "SessionStart hooks cannot block"},
+		hooks.SessionStart, source, snap.workspace, m.sessionStartPayload(ctx, t, source))
+	texts := hookTexts(hooks.SessionStart, source, res)
+	texts = append(texts, m.applySessionHookFields(ctx, t, res)...)
+	out := SetupResult{Ran: len(res.Outcomes)}
+	for _, o := range res.Outcomes {
+		if o.Message != "" {
+			out.Messages = append(out.Messages, o.Message)
+		}
+	}
+	if len(texts) > 0 {
+		m.mu.Lock()
+		if m.setupContext == nil {
+			m.setupContext = map[string]string{}
+		}
+		if prev := m.setupContext[sessionID]; prev != "" {
+			texts = append([]string{prev}, texts...)
+		}
+		m.setupContext[sessionID] = strings.Join(texts, "\n\n")
+		m.mu.Unlock()
+	}
+	return out, nil
 }

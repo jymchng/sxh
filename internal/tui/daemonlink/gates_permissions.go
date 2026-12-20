@@ -26,7 +26,11 @@ const (
 	GatePermissionBlockedRetry Gate = "permission_blocked_retry"
 	// GateAutoMode: the auto permission mode (PERM-23..27; feature
 	// auto_mode): a classifier answers in place of the prompt.
-	GateAutoMode Gate = "auto_mode"
+	// GatePermissionBlockedCard: the after-turn card about a command
+	// auto mode blocked (permission.blocked after_turn_card and
+	// permission.blocked.retry scope, Claude Code 2.1.351).
+	GatePermissionBlockedCard Gate = "permission_blocked_card"
+	GateAutoMode              Gate = "auto_mode"
 	// GateMCPApproval: project MCP server approval (mcp.approve, part of
 	// BE-D2's mcp feature).
 	GateMCPApproval Gate = "mcp_approval"
@@ -46,6 +50,7 @@ func init() {
 	RegisterGate(GatePermissionAmend, nil)
 	RegisterGate(GatePermissionBlocked, []string{"permission.blocked.list"})
 	RegisterGate(GatePermissionBlockedRetry, []string{"permission.blocked.retry"})
+	RegisterGate(GatePermissionBlockedCard, nil)
 	RegisterGate(GateAutoMode, nil)
 	RegisterGate(GateMCPApproval, []string{"mcp.approve"}, "mcp")
 }

@@ -82,6 +82,9 @@ type Service struct {
 	// the sessions fenced without the setting (outside_reads.go).
 	outsideAnswered map[string]bool
 	outsideBlocked  map[string]bool
+	// cardAnswered: per session, the commands the user answered on the
+	// after-turn card (aftercard.go).
+	cardAnswered map[string]map[string]bool
 	// sessionPaths and writeBlocked: the write block (outside_writes.go).
 	sessionPaths SessionPathsFunc
 	writeBlocked map[string]bool

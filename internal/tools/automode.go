@@ -26,7 +26,24 @@ const AutoDenialPrefix = "Permission for this action was denied by the sxh auto 
 // 2.1.337 wording, "You *may* attempt to accomplish this action using
 // other tools…", is still in the 2.1.346 strings but no longer sent);
 // the tool's display name and " to their settings." end it.
-const autoDenialGuidance = "If you have other tasks that don't depend on this action, continue working on those. IMPORTANT: If another way does not do what was denied, take it. But do not get the denied action itself done with a different tool, in smaller steps or with a script. You can still ask the user to approve it, and still stop work that they asked you to stop. If you believe this capability is essential to complete the user's request, first try a safer method. Get as much of the rest of the task done as you can, then STOP and explain to the user what you were trying to do and why you need this permission. Let the user decide how to proceed. To allow this type of action in the future, the user can add a permission rule for "
+//
+// 2.1.351 (signed in, captures/cc-2.1.351/signedin) adds "When you ask,
+// say plainly that auto mode blocked the action and why, and show
+// exactly what it would do and where." and leaves the closing sentence
+// about a permission rule out for the Agent tool.
+const autoDenialGuidance = autoDenialLead + "You can still ask the user to approve it, and still stop work that they asked you to stop. When you ask, say plainly that auto mode blocked the action and why, and show exactly what it would do and where. If you believe this capability is essential to complete the user's request, first try a safer method. Get as much of the rest of the task done as you can, then STOP and explain to the user what you were trying to do and why you need this permission. Let the user decide how to proceed."
+
+// autoDenialLead starts every denial's guidance.
+const autoDenialLead = "If you have other tasks that don't depend on this action, continue working on those. IMPORTANT: If another way does not do what was denied, take it. But do not get the denied action itself done with a different tool, in smaller steps or with a script. "
+
+// autoDenialRuleTail closes the guidance, before the tool's name.
+const autoDenialRuleTail = " To allow this type of action in the future, the user can add a permission rule for "
+
+// autoDenialCardGuidance follows the reason in the denial of a call the
+// after-turn card will ask the user about (Claude Code 2.1.351, signed
+// in: a shell command of the main session in a terminal, not answered
+// on a card before): the model is told to end its turn on that call.
+const autoDenialCardGuidance = autoDenialLead + "You can still stop work that the user asked you to stop. The user may be away, so first try to get them what they asked for without this action, and get as much of the rest of the task done as you can. If you still need it then, they can allow it: when your turn ends, sxh shows them the last call you made, if it was blocked, and asks them about it. Right now that is this call, so if there's no other way and nothing else is left to do, end your turn here, without repeating it. If you do other work first, repeat this call once after it, as your last, or the user won't be asked. But if that work got them what they asked for, don't repeat this call: say what you did instead. Otherwise, end with one short sentence on what's left to do and what for, as in \"What's left is to …, so that …\", and leave out the block and its reason. Either way, don't ask the user yourself, in words or with a tool or a skill."
 
 // AutoTooLongText is what the model is told about a call that did not
 // run because the conversation no longer fits the classifier's model
@@ -43,7 +60,18 @@ const (
 // tool's display name.
 func AutoDenialMessage(tool, reason string) string {
 	reason = strings.Join(strings.Fields(reason), " ")
-	return AutoDenialPrefix + " Reason: " + reason + ". " + autoDenialGuidance + tool + " to their settings."
+	msg := AutoDenialPrefix + " Reason: " + reason + ". " + autoDenialGuidance
+	if tool == "Agent" {
+		return msg
+	}
+	return msg + autoDenialRuleTail + tool + " to their settings."
+}
+
+// AutoDenialCardMessage is what the model is told about a blocked call
+// the after-turn card will ask about (autoDenialCardGuidance).
+func AutoDenialCardMessage(reason string) string {
+	reason = strings.Join(strings.Fields(reason), " ")
+	return AutoDenialPrefix + " Reason: " + reason + ". " + autoDenialCardGuidance
 }
 
 // AutoUnavailablePrefix starts the gate's reason for a call that did
@@ -88,7 +116,7 @@ func AutoDenialReason(msg string) string {
 	if !ok {
 		return ""
 	}
-	reason, _, _ := strings.Cut(rest, ". "+autoDenialGuidance)
+	reason, _, _ := strings.Cut(rest, ". "+autoDenialLead)
 	return reason
 }
 
@@ -126,6 +154,70 @@ func RetryGrantText(calls []string, commands bool) string {
 		". This does not approve any other " + noun + ", any part of " + one + ", or running " + it +
 		" with added options such as turning off the sandbox, extra network access, or running in the background. You may now retry " +
 		this + " if you would like."
+}
+
+// Answers of the after-turn card (Claude Code 2.1.351, signed in,
+// captures/cc-2.1.351/signedin): ctrl+x o allows the blocked command
+// once; ctrl+x y allows it for the rest of the session (a compound
+// command) or always (a rule in the project's local settings, written
+// by the client).
+const (
+	CardOnce    = "once"
+	CardSession = "session"
+	CardAlways  = "always"
+	// CardReview: the card of a blocked call that is not a shell
+	// command has no answer: one row naming /permissions.
+	CardReview = "review"
+)
+
+// CardSubagentSuffix ends the grant for a command a subagent's call was
+// blocked on: the main session runs it (Claude Code 2.1.351, D349-40).
+const CardSubagentSuffix = " A subagent made this call. Run it yourself, not through a subagent."
+
+// CardGrantText is the grant the model reads after a card answer: the
+// /permissions grant with the scope's sentence after it. folder is where
+// the command was blocked.
+func CardGrantText(command, scope, folder string) string {
+	return CardGrantTextIn(command, scope, folder, "")
+}
+
+// CardGrantTextIn is CardGrantText when the session's shell was not in
+// folder as the card was answered (shell: where it was, "" when it was
+// in folder). INFERRED from Claude Code 2.1.351's string table (the
+// texts sit next to the captured ones; no run reached them): a one-run
+// answer moves the shell back and says so; a lasting one leaves the
+// shell and names both folders.
+func CardGrantTextIn(command, scope, folder, shell string) string {
+	g := RetryGrantText([]string{command}, true)
+	if scope == CardOnce {
+		g += " This covers one run."
+		if shell != "" {
+			g += CardShellBack
+		}
+		return g
+	}
+	where := strconv.Quote(folder)
+	if shell != "" {
+		where += ", where it was blocked. The shell is now in " + strconv.Quote(shell)
+	}
+	return g + " It covers the rest of this session, in this folder (" + where + "), but never another person's pull request or code from one."
+}
+
+// Texts of a card answer whose folder is not the shell's (Claude Code
+// 2.1.351's string table).
+const (
+	CardShellBack    = " The shell is back where the call was blocked."
+	CardFolderGone   = "The call that auto mode blocked was not run: the folder where it was blocked is gone, or outside this session's worktree."
+	CardCannotGoBack = "The call that auto mode blocked was not run: the shell can't go back to the folder where it was blocked."
+)
+
+// CardNotice is the transcript row of a card answer that is not a
+// one-run retry (Claude Code's informational row).
+func CardNotice(scope string) string {
+	if scope == CardAlways {
+		return "Saved a rule for this project."
+	}
+	return "Allowed for this session."
 }
 
 // RetryNotice is the transcript line of such a grant, in two parts

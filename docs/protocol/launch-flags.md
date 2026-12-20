@@ -33,6 +33,22 @@ unless noted. Values are strings; `""` clears a key.
 | `managed_settings` | `settings` area | `--managed-settings` | a JSON object: a policy layer over the session's settings |
 | `mcp_non_interactive` | MCP area | `-p` | `"true"`: MCP servers that would ask are not started interactively |
 
+## SessionStart hooks at session open (`hooks.session_start`)
+
+`hooks.session_start {session_id}` → `{ran, messages?}` (controller)
+runs the session's `SessionStart` hooks now, when they did not run yet
+in this daemon's life; a second call, and a call for a subagent's
+session, run nothing (`ran: 0`). A call made while another runs waits
+for it. The source is the one the first turn would give (`startup`,
+`resume`, `fork`, `clear`). What the hooks say joins the context of the
+session's next turn, and their rows are stored at once (before any row
+the client adds after the call returns, such as its `/clear` record).
+The session's first turn does not run them again. An interactive client
+calls it when it opens a session and after `/clear`, as Claude Code runs
+these hooks then; a client that does not call it gets them with the
+first prompt, as before. The method is listed in
+`runtime.capabilities.methods`.
+
 ## Setup hooks (feature `setup_hooks`)
 
 `hooks.run_setup {session_id, trigger, session_start?}` → `{context?,
