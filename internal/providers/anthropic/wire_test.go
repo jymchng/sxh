@@ -582,3 +582,28 @@ func TestSessionIDHeadersByHost(t *testing.T) {
 		t.Fatalf("api.anthropic.com headers: %v", got)
 	}
 }
+
+// A note of one request (TextBlock.Apart) is a block of its own after
+// the system message's text, and the cache breakpoint stays on the text
+// (Claude Code 2.1.351 after tool results on claude-fable-5-1: the
+// total tokens reminder with the breakpoint, then "First privately list
+// what you need next; …").
+func TestApartNoteOfSystemMessage(t *testing.T) {
+	req := providers.Request{
+		Messages: []providers.Message{
+			user("go"),
+			{Role: providers.RoleAssistant, Blocks: []providers.ContentBlock{providers.ToolUseBlock{CallID: "c1", Name: "Bash", Input: json.RawMessage(`{"command":"true"}`)}}},
+			{Role: providers.RoleTool, Blocks: []providers.ContentBlock{providers.ToolResultBlock{CallID: "c1", Content: "ok"}}},
+			{Role: providers.RoleSystem, Blocks: []providers.ContentBlock{providers.TextBlock{Text: "tokens"}, providers.TextBlock{Text: "more"}, providers.TextBlock{Text: "note", Apart: true}}},
+		},
+		Tools: []providers.ToolDef{{Name: "Bash"}},
+		Cache: providers.PromptCache{On: true, TTL: providers.CacheTTL5m},
+	}
+	_, _, body := wireOf(t, "claude-fable-5-1", req)
+	msgs, _ := body["messages"].([]any)
+	last, _ := msgs[len(msgs)-1].(map[string]any)
+	raw, _ := json.Marshal(last["content"])
+	if last["role"] != "system" || string(raw) != `[{"cache_control":{"type":"ephemeral"},"text":"tokens\n\nmore","type":"text"},{"text":"note","type":"text"}]` {
+		t.Fatalf("system message: %s %s", last["role"], raw)
+	}
+}

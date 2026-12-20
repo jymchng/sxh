@@ -224,7 +224,11 @@ func stampMessages(msgs []anthropicMessage, cache providers.PromptCache, marked 
 	// (parity harness, 2026-12-09): one message breakpoint.
 	for _, i := range providers.MessageBreakpoints(cacheSlots(msgs), cache.SkipWrite, false, !cache.NoBetas) {
 		content := msgs[i].Content
-		content[len(content)-1].CacheControl = breakpoint(ttl)
+		last := len(content) - 1
+		for last > 0 && content[last].apart {
+			last-- // a note of this request only is not cached
+		}
+		content[last].CacheControl = breakpoint(ttl)
 	}
 }
 

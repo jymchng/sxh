@@ -135,6 +135,10 @@ func (a *Adapter) Models() []string { return []string{a.model} }
 type block struct {
 	Type string `json:"type"`
 
+	// apart: a note after a system message's text that is sent with
+	// this request only; the cache breakpoint goes before it.
+	apart bool
+
 	// text block
 	Text string `json:"text,omitempty"`
 
@@ -474,8 +478,26 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		if am.Role == "system" {
 			// A mid-conversation system message (Claude Code's
 			// api_system): its text in one block.
-			if text := m.Text(); strings.TrimSpace(text) != "" {
+			// A note sent with this request only (TextBlock.Apart) is a
+			// block of its own after it.
+			kept, apart := m, []string(nil)
+			kept.Blocks = nil
+			for _, b := range m.Blocks {
+				if tb, ok := b.(providers.TextBlock); ok && tb.Apart {
+					if strings.TrimSpace(tb.Text) != "" {
+						apart = append(apart, tb.Text)
+					}
+					continue
+				}
+				kept.Blocks = append(kept.Blocks, b)
+			}
+			if text := kept.Text(); strings.TrimSpace(text) != "" {
 				am.Content = []block{{Type: "text", Text: text}}
+			}
+			for _, t := range apart {
+				am.Content = append(am.Content, block{Type: "text", Text: t, apart: len(am.Content) > 0})
+			}
+			if len(am.Content) > 0 {
 				body.Messages = append(body.Messages, am)
 			}
 			continue

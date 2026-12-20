@@ -30,6 +30,13 @@ type TextBlock struct {
 	// the provider adds none (cache.go). Only the user messages of a
 	// caller that lays out its own cache prefix set it.
 	CacheBreakpoint bool
+	// Apart marks a note of a mid-conversation system message that is
+	// sent with this request only: the anthropic adapter sends it as a
+	// block of its own after the message's text, and the message's
+	// cache breakpoint stays on the text before it (Claude Code
+	// 2.1.351's "First privately list what you need next; …" after
+	// tool results, ccprompt.ParallelNudge).
+	Apart bool
 }
 
 func (TextBlock) BlockType() string { return "text" }

@@ -145,3 +145,33 @@ func TestTeammatePromptJoinsPartsWithOneNewline(t *testing.T) {
 		t.Fatalf("main prompt changed:\n%q", mainText)
 	}
 }
+
+// The note after tool results that goes with one request only (Claude
+// Code 2.1.351 on claude-fable-5-1 and claude-mythos-5-1).
+func TestApartNoteAfterToolResults(t *testing.T) {
+	user := providers.Message{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: "go"}}}
+	results := providers.Message{Role: providers.RoleTool, Blocks: []providers.ContentBlock{providers.ToolResultBlock{CallID: "c1", Content: "ok"}}}
+	sys := providers.Message{Role: providers.RoleSystem, Blocks: []providers.ContentBlock{providers.TextBlock{Text: "<total_tokens>1 tokens left</total_tokens>"}}}
+	if followsToolResults([]providers.Message{user}) || followsToolResults([]providers.Message{user, sys}) || followsToolResults(nil) {
+		t.Fatal("no tool results before")
+	}
+	msgs := []providers.Message{user, results, sys}
+	if !followsToolResults(msgs) || !followsToolResults(msgs[:2]) {
+		t.Fatal("tool results before, the trailing system message aside")
+	}
+	got := appendApartNote(msgs, ccprompt.ParallelNudgeText)
+	last := got[len(got)-1]
+	if len(got) != 3 || len(last.Blocks) != 2 || !last.Blocks[1].(providers.TextBlock).Apart || last.Blocks[0].(providers.TextBlock).Apart || len(msgs[2].Blocks) != 1 {
+		t.Fatalf("note: %+v (input %+v)", last, msgs[2])
+	}
+	got = appendApartNote(msgs[:2], ccprompt.ParallelNudgeText)
+	if len(got) != 3 || got[2].Role != providers.RoleSystem || !got[2].Blocks[0].(providers.TextBlock).Apart {
+		t.Fatalf("note without a system message: %+v", got)
+	}
+	for m, want := range map[string]bool{"claude-fable-5-1": true, "claude-mythos-5-1": true, "claude-fable-5-1[1m]": true,
+		"claude-fable-5-2": false, "claude-opus-5-5": false, "claude-fable-5": false, "gpt-6-luna": false} {
+		if ccprompt.ParallelNudge(m) != want {
+			t.Errorf("%s: %v", m, !want)
+		}
+	}
+}

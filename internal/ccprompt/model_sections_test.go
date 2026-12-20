@@ -80,3 +80,17 @@ func TestModelSections351(t *testing.T) {
 		t.Fatal("other models have no paragraph before the pronouns one")
 	}
 }
+
+// claude-sonnet-5's older prompt has no TaskCreate bullet (Claude Code
+// 2.1.351, live 2026-12-20).
+func TestLegacySonnet5(t *testing.T) {
+	if strings.Count(legacyBody, legacyTaskCreateBullet) != 1 {
+		t.Fatal("the older prompt does not hold the bullet once")
+	}
+	old := Static(Main{Model: "claude-sonnet-4-6", Legacy: true})
+	s5 := Static(Main{Model: "claude-sonnet-5", Legacy: true})
+	if !strings.Contains(old, legacyTaskCreateBullet) || strings.Contains(s5, "TaskCreate") || len(s5) != len(old)-len(legacyTaskCreateBullet) ||
+		!strings.Contains(s5, "reserve Bash for shell-only operations.\n - You can call multiple tools in a single response.") {
+		t.Fatalf("claude-sonnet-5 prompt:\n%s", s5)
+	}
+}

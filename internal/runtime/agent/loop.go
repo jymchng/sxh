@@ -364,9 +364,20 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		if err != nil {
 			return fail(fmt.Errorf("agent: tool-round boundary: %w", err))
 		}
-		if len(injected) > 0 {
-			messages = append(messages, injected...)
-			req.Messages = append(req.Messages, injected...)
+		for _, in := range injected {
+			if in.Role == providers.RoleSystem {
+				// A system note joins the system message before it (the
+				// total tokens reminder after the tool results' notes).
+				for _, b := range in.Blocks {
+					if tb, ok := b.(providers.TextBlock); ok {
+						messages = appendSystemText(messages, tb.Text)
+						req.Messages = appendSystemText(req.Messages, tb.Text)
+					}
+				}
+				continue
+			}
+			messages = append(messages, in)
+			req.Messages = append(req.Messages, in)
 		}
 
 		if err := hooks.beforeModel(ctx, cs); err != nil {
@@ -391,6 +402,12 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		for _, notice := range notices {
 			messages = appendSystemText(messages, notice)
 			req.Messages = appendSystemText(req.Messages, notice)
+		}
+		if followsToolResults(req.Messages) && ccprompt.ParallelNudge(settings.Model) && !settings.Subagent {
+			// Claude Code 2.1.351, claude-fable-5-1 and claude-mythos-5-1:
+			// a note after tool results, in this request only (not in
+			// messages, so the next request does not have it).
+			req.Messages = appendApartNote(req.Messages, ccprompt.ParallelNudgeText)
 		}
 		if req.SystemBlocks == nil {
 			// Claude Code's system blocks (docs/cc-parity/prompt-caching.md):
@@ -1420,6 +1437,31 @@ func (l *Loop) commitSystemNote(ctx context.Context, tr TurnRequest, text string
 		return fmt.Errorf("agent: persist tool system note: %w", err)
 	}
 	return nil
+}
+
+// followsToolResults reports whether the request's last message, the
+// trailing system message aside, holds tool results.
+func followsToolResults(msgs []providers.Message) bool {
+	for i := len(msgs) - 1; i >= 0; i-- {
+		if msgs[i].Role == providers.RoleSystem {
+			continue
+		}
+		return msgs[i].Role == providers.RoleTool
+	}
+	return false
+}
+
+// appendApartNote adds a note of this request only to the trailing
+// system message (providers.TextBlock.Apart), or appends a system
+// message with it. msgs is not modified.
+func appendApartNote(msgs []providers.Message, text string) []providers.Message {
+	note := providers.TextBlock{Text: text, Apart: true}
+	out := append([]providers.Message(nil), msgs...)
+	if n := len(out) - 1; n >= 0 && out[n].Role == providers.RoleSystem {
+		out[n] = providers.Message{Role: providers.RoleSystem, Blocks: append(append([]providers.ContentBlock(nil), out[n].Blocks...), note)}
+		return out
+	}
+	return append(out, providers.Message{Role: providers.RoleSystem, Blocks: []providers.ContentBlock{note}})
 }
 
 // appendSystemText adds text to a trailing system message, or appends a
