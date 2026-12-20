@@ -1,0 +1,151 @@
+{
+  "name": "readbig",
+  "description": "Read on files over the default page: 30000 short lines, 2500 one-letter lines, 300 wide lines, a part, and an explicit limit over the page (Claude Code 2.1.353 pages Read by tokens: 25,000 a call).",
+  "prompt": "parity readbig: read the big files",
+  "modes": [
+    "stream-json"
+  ],
+  "ci": true,
+  "args": [
+    "--allowedTools",
+    "Bash,Read"
+  ],
+  "script": {
+    "rules": [
+      {
+        "name": "gen",
+        "match": {
+          "prompt": "parity readbig",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "seq 1 30000 > many.txt && yes x | head -n 2500 > lines2500.txt && for i in $(seq 1 300); do printf 'word %.0s' $(seq 1 100); echo; done > wide.txt && wc -c many.txt lines2500.txt wide.txt",
+                "description": "Make the files"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "many",
+        "match": {
+          "prompt": "parity readbig",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/many.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "lines",
+        "match": {
+          "prompt": "parity readbig",
+          "step": 2,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/lines2500.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "wide",
+        "match": {
+          "prompt": "parity readbig",
+          "step": 3,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/wide.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "part",
+        "match": {
+          "prompt": "parity readbig",
+          "step": 4,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/many.txt",
+                "offset": 100,
+                "limit": 50
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "limit",
+        "match": {
+          "prompt": "parity readbig",
+          "step": 5,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/many.txt",
+                "limit": 30000
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "final",
+        "match": {
+          "prompt": "parity readbig",
+          "step": 6,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Big files read."
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

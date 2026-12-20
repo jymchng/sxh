@@ -127,19 +127,45 @@ func (s *Services) autoMode() *AutoModeModule {
 const NoticeAutoMode = "auto_mode"
 
 // AutoModeNotice is Claude Code 2.1.351's text (parity harness
-// plain.tui, 2026-12-17); AutoModeNoticeFor adds the model's Bash
-// paragraph.
-const AutoModeNotice = "While auto mode is active:\n\n" +
-	"Stop only the programs that you started, by their task or process id, unless the user asks you to stop another."
+// plain.tui, 2026-12-17); AutoModeNoticeFor adds the paragraph on
+// approval questions and the model's Bash paragraph.
+const AutoModeNotice = autoModeNoticeHead + autoModeNoticeStop
+
+const (
+	autoModeNoticeHead = "While auto mode is active:\n\n"
+	autoModeNoticeStop = "Stop only the programs that you started, by their task or process id, unless the user asks you to stop another."
+)
+
+// AutoModeApprovalParagraph is the paragraph Claude Code 2.1.353 adds
+// to the auto-mode notice of a session somebody watches (parity
+// harness plain.tui and model/id-tui.tui, 2026-12-20; a -p session's
+// notice, bash/auto.stream-json, does not have it): in both notices it
+// stands before the "Stop only the programs" sentence.
+const AutoModeApprovalParagraph = "If you ask the user in your message to approve an action, end with that question in a paragraph of its own, so they can see exactly what they would be approving. Name each action and its target in plain words, without links (for example: Want me to send this draft to Dana by email?). This changes how you ask, not how often."
 
 // AutoModeNoticeFor is the auto-mode notice for model: Claude Code
-// 2.1.351 follows AutoModeNotice with a paragraph on working through
-// Bash for some models only (ccprompt.AutoModeBashParagraph).
-func AutoModeNoticeFor(model string) string {
-	if p := ccprompt.AutoModeBashParagraph(model); p != "" {
-		return AutoModeNotice + "\n\n" + p
+// follows the "Stop only" sentence with a paragraph on working through
+// Bash for some models only (ccprompt.AutoModeBashParagraph), and an
+// interactive session's notice has AutoModeApprovalParagraph before it.
+func AutoModeNoticeFor(model string, interactive bool) string {
+	n := AutoModeNotice
+	if interactive {
+		n = autoModeNoticeHead + AutoModeApprovalParagraph + "\n\n" + autoModeNoticeStop
 	}
-	return AutoModeNotice
+	if p := ccprompt.AutoModeBashParagraph(model); p != "" {
+		return n + "\n\n" + p
+	}
+	return n
+}
+
+// AutoModeLegacyNoticeFor is AutoModeLegacyNotice, with
+// AutoModeApprovalParagraph before its last paragraph in an interactive
+// session (Claude Code 2.1.353, parity harness model/id-tui.tui).
+func AutoModeLegacyNoticeFor(interactive bool) string {
+	if !interactive {
+		return AutoModeLegacyNotice
+	}
+	return strings.TrimSuffix(AutoModeLegacyNotice, autoModeNoticeStop) + AutoModeApprovalParagraph + "\n\n" + autoModeNoticeStop
 }
 
 // AutoModeLegacyNotice is the reminder Claude Code 2.1.351 sends the
@@ -176,10 +202,12 @@ func (m *AutoModeModule) notice(ctx context.Context, info agent.TurnInfo, announ
 	if announced == "auto" {
 		return "", announced, nil
 	}
+	_, unattended := m.s.unattendedRoot(ctx, info.SessionID)
+	interactive := !unattended
 	if m.s.legacyModel(ctx, info) {
-		return AutoModeLegacyNotice, "auto", nil
+		return AutoModeLegacyNoticeFor(interactive), "auto", nil
 	}
-	return AutoModeNoticeFor(info.Model), "auto", nil
+	return AutoModeNoticeFor(info.Model, interactive), "auto", nil
 }
 
 // bashAvoidLine is the Bash text's bullet that sends the model to the

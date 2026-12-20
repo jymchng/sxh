@@ -32,8 +32,11 @@ type Finding struct {
 	FailureScenario string `json:"failure_scenario"`
 	Category        string `json:"category,omitempty"`
 	Severity        string `json:"severity,omitempty"`
-	Verdict         string `json:"verdict,omitempty"`
-	Outcome         string `json:"outcome,omitempty"`
+	// Branch (Claude Code 2.1.352): the branch a finding of a
+	// `--stack` review belongs to.
+	Branch  string `json:"branch,omitempty"`
+	Verdict string `json:"verdict,omitempty"`
+	Outcome string `json:"outcome,omitempty"`
 }
 
 var (
@@ -329,6 +332,7 @@ func parseFinding(v json.RawMessage, path []any) (Finding, []inputIssue) {
 	str("failure_scenario", true, 0, &f.FailureScenario)
 	str("category", false, 40, &f.Category)
 	enum("severity", findingSev, &f.Severity)
+	str("branch", false, 0, &f.Branch)
 	enum("verdict", findingVerdict, &f.Verdict)
 	enum("outcome", findingOutcome, &f.Outcome)
 	return f, issues
