@@ -206,12 +206,18 @@ func (m *settingsModule) readSessionSnapshot(ctx context.Context, sessionID, wor
 	trusted := m.trusted(ctx, workspace)
 	m.snapshot(ctx, workspace) // records the workspace's trust for the poll
 	if sel.ignoreTrust || sel.nonInteractive {
-		// Print mode reads an undecided folder's project files without
-		// their permissions.allow entries (settings.Request).
-		return m.store.SnapshotFor(settings.Request{Workspace: workspace, AllowUntrusted: true, Profile: sel.profile, Inline: sel.inline, Sources: sel.sources, Managed: sel.managed})
+		// Print mode reads an undecided folder's project file without
+		// its permissions.allow entries, and its local file whole
+		// (settings.Request LocalAllow).
+		return m.store.SnapshotFor(settings.Request{Workspace: workspace, AllowUntrusted: true, LocalAllow: printTrusted(sel),
+			Profile: sel.profile, Inline: sel.inline, Sources: sel.sources, Managed: sel.managed})
 	}
 	return m.store.SnapshotFor(settings.Request{Workspace: workspace, Trusted: trusted, Inherited: m.inherited(ctx, workspace), Profile: sel.profile, Inline: sel.inline, Sources: sel.sources, Managed: sel.managed})
 }
+
+// printTrusted reports a print-mode session that reads its folder as
+// trusted for the run (Services.RunTrust): not --ignore-persisted-trust.
+func printTrusted(sel sessionSel) bool { return sel.nonInteractive && !sel.ignoreTrust }
 
 // validateSources vets session.configure {setting_sources}. Leaving a
 // source out can drop its deny and ask rules, so it needs the approver
