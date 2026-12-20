@@ -224,7 +224,12 @@ func (o *sandboxObserver) handle(c net.Conn) {
 			if name == "" {
 				name = "syscall"
 			}
-			o.m.recordViolation(run.sessionID, "deny "+name+" "+filepath.Clean(line.Path), run.command, tag, run.ignore)
+			// Claude Code 2.1.351's Linux sandbox reports no refused
+			// file operation: not to the model, and no "⧈ Sandbox
+			// blocked" notice (live, TUI: a refused write shows the
+			// command's own error only). The observer's line is kept
+			// for sandbox.status and not announced.
+			o.m.recordViolationAs(run.sessionID, "deny "+name+" "+filepath.Clean(line.Path), run.command, tag, run.ignore, false)
 		}
 	}
 }

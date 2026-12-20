@@ -270,7 +270,17 @@ func promptDetail(approvalID string, q Query, v Verdict, rs RuleSet, about *tool
 		offered, title = outsideReadsOptions(), OutsideReadsTitle
 	}
 	if v.Unsandboxed && !v.OutsideReads {
+		// Claude Code 2.1.351 (live, TUI): "Bash command · unsandboxed"
+		// with Yes, the switch to auto mode and No: no rule and no
+		// directory is offered for a command that leaves the sandbox.
 		title += UnsandboxedTitle
+		once := offered[:0:0]
+		for _, o := range offered {
+			if o.Scope == ScopeOnce {
+				once = append(once, o)
+			}
+		}
+		offered = once
 	}
 	opts, err := json.Marshal(offered)
 	if err != nil {

@@ -398,13 +398,20 @@ func shellOutsideReason(q Query, rs RuleSet) string {
 // asks: "touch in '<p>' needs approval. The path is inside the working
 // directories for this session ('<dir>'), and Claude Code asks before a
 // shell command creates, changes or removes files there." (parity
-// harness bash/denied, 2026-12-10). "" when the command names no such
-// path.
+// harness bash/denied, 2026-12-10), and for an output redirection to
+// one (2.1.351). "" when the command names no such path.
 func shellInsideWriteReason(q Query) string {
 	dirs := workingDirs(q)
 	for _, h := range shellPaths(q.Resource, q.Home, shellCwd(q)) {
-		if !h.Write || h.Cmd == ">" || !filepath.IsAbs(h.Path) || !inWorkingDirs(dirs, h.Path) {
+		if !h.Write || !filepath.IsAbs(h.Path) || !inWorkingDirs(dirs, h.Path) {
 			continue
+		}
+		if h.Cmd == ">" {
+			// Claude Code 2.1.351 (live, -p, Bash and Monitor alike:
+			// docs/cc-parity/captures/cc-2.1.351/sandbox/print/runs.txt,
+			// sandbox/noauto-in).
+			return fmt.Sprintf("Output redirection to '%s' needs approval. The path is inside the working directories for this session (%s), and sxh asks before a shell command creates, changes or removes files there.",
+				h.Path, quotedDirs(dirs))
 		}
 		return fmt.Sprintf("%s in '%s' needs approval. The path is inside the working directories for this session (%s), and sxh asks before a shell command creates, changes or removes files there.",
 			h.Cmd, h.Path, quotedDirs(dirs))

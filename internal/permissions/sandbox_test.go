@@ -1,6 +1,9 @@
 package permissions
 
-import "testing"
+import (
+	"encoding/json"
+	"testing"
+)
 
 func TestSandboxAutoAllow(t *testing.T) {
 	sandboxed := SandboxCall{Sandboxed: true, AutoAllow: true}
@@ -74,8 +77,19 @@ func TestSandboxEscapeAsks(t *testing.T) {
 		t.Fatalf("default rules: %+v", v)
 	}
 	// Its prompt is titled as Claude Code's.
-	if d := promptDetail("a", qq, adjustForSandbox(qq, defaultRules(), Evaluate(qq, defaultRules()), escape), defaultRules(), nil); d.Title != "Bash command · unsandboxed" {
+	d := promptDetail("a", qq, adjustForSandbox(qq, defaultRules(), Evaluate(qq, defaultRules()), escape), defaultRules(), nil)
+	if d.Title != "Bash command · unsandboxed" {
 		t.Fatalf("title %q", d.Title)
+	}
+	// No rule is offered for it: Yes (and the mode switches) only.
+	var opts []GrantOption
+	if err := json.Unmarshal(d.GrantOptions, &opts); err != nil || len(opts) == 0 {
+		t.Fatalf("grant options %s: %v", d.GrantOptions, err)
+	}
+	for _, o := range opts {
+		if o.Scope != ScopeOnce {
+			t.Fatalf("an escape offers %+v", o)
+		}
 	}
 	if d := promptDetail("a", qq, Evaluate(qq, defaultRules()), defaultRules(), nil); d.Title != "Bash command" {
 		t.Fatalf("sandboxed title %q", d.Title)

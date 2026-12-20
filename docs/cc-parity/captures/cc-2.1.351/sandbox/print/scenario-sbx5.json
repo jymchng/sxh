@@ -1,0 +1,319 @@
+{
+ "name": "sbx5",
+ "description": "auto-allow probes",
+ "prompt": "parity sbx5 env: go",
+ "modes": [
+  "stream-json"
+ ],
+ "env": {
+  "PATH": "<socat dir>:<sxh bin dir>:/usr/local/bin:/usr/bin:/bin"
+ },
+ "settings": {
+  "sandbox": {
+   "enabled": true,
+   "autoAllowBashIfSandboxed": true,
+   "excludedCommands": [
+    "date"
+   ],
+   "network": {
+    "allowedDomains": [
+     "allowed.invalid"
+    ],
+    "allowAllUnixSockets": true
+   },
+   "filesystem": {
+    "denyRead": [
+     "/etc/issue",
+     "/etc/apt"
+    ]
+   }
+  }
+ },
+ "script": {
+  "rules": [
+   {
+    "name": "full-1",
+    "match": {
+     "prompt": "parity sbx5 full:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "env | grep -i -E 'proxy|TMPDIR|SANDBOX|^TMP=|^TEMP=' | sort; echo; ls -a . ; cat /proc/self/status | grep -i -E 'seccomp|NoNewPrivs'; id -u",
+        "description": "Probe full"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "full-2",
+    "match": {
+     "prompt": "parity sbx5 full:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "env-1",
+    "match": {
+     "prompt": "parity sbx5 env:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "env | sort | head -2",
+        "description": "Probe env"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "env-2",
+    "match": {
+     "prompt": "parity sbx5 env:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "grepq-1",
+    "match": {
+     "prompt": "parity sbx5 grepq:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "cat /proc/self/status | grep -i -E 'seccomp|NoNewPrivs'",
+        "description": "Probe grepq"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "grepq-2",
+    "match": {
+     "prompt": "parity sbx5 grepq:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "lsid-1",
+    "match": {
+     "prompt": "parity sbx5 lsid:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "ls -a . ; id -u",
+        "description": "Probe lsid"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "lsid-2",
+    "match": {
+     "prompt": "parity sbx5 lsid:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "echoid-1",
+    "match": {
+     "prompt": "parity sbx5 echoid:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "echo; id -u",
+        "description": "Probe echoid"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "echoid-2",
+    "match": {
+     "prompt": "parity sbx5 echoid:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "grepi-1",
+    "match": {
+     "prompt": "parity sbx5 grepi:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "cat /proc/self/status | grep -i seccomp",
+        "description": "Probe grepi"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "grepi-2",
+    "match": {
+     "prompt": "parity sbx5 grepi:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "envgrep-1",
+    "match": {
+     "prompt": "parity sbx5 envgrep:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "env | grep -i -E 'proxy|TMPDIR' | sort",
+        "description": "Probe envgrep"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "envgrep-2",
+    "match": {
+     "prompt": "parity sbx5 envgrep:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "variants": [
+  {
+   "name": "full",
+   "prompt": "parity sbx5 full: go"
+  },
+  {
+   "name": "env",
+   "prompt": "parity sbx5 env: go"
+  },
+  {
+   "name": "grepq",
+   "prompt": "parity sbx5 grepq: go"
+  },
+  {
+   "name": "lsid",
+   "prompt": "parity sbx5 lsid: go"
+  },
+  {
+   "name": "echoid",
+   "prompt": "parity sbx5 echoid: go"
+  },
+  {
+   "name": "grepi",
+   "prompt": "parity sbx5 grepi: go"
+  },
+  {
+   "name": "envgrep",
+   "prompt": "parity sbx5 envgrep: go"
+  }
+ ],
+ "timeout": 180
+}

@@ -1014,6 +1014,13 @@ func genericReason(reason string) bool {
 	// and "… to write to <p>, but you haven't granted it yet." are what
 	// the model is told (Claude Code's `vn` texts): Claude Code 2.1.346's
 	// file prompts show no reason line for them (live, OWN-066).
+	// "Run outside of the sandbox" is the decision reason of a call
+	// that sets dangerouslyDisableSandbox: Claude Code 2.1.351's prompt
+	// says it in the title ("Bash command · unsandboxed"), not in a
+	// reason line (live).
+	if reason == "Run outside of the sandbox" {
+		return true
+	}
 	return reason == "" || reason == "default policy" || strings.HasPrefix(reason, "matched ") ||
 		strings.HasPrefix(reason, "sxh requested permissions to ")
 }

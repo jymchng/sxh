@@ -50,12 +50,14 @@ type Status struct {
 		AllowUnixSockets []string `json:"allow_unix_sockets"`
 	} `json:"network"`
 	Filesystem struct {
-		AllowWrite []string `json:"allow_write"`
-		DenyWrite  []string `json:"deny_write"`
-		DenyRead   []string `json:"deny_read"`
-		AllowRead  []string `json:"allow_read"`
-		Protected  []string `json:"protected"`
-		Hidden     []string `json:"hidden"`
+		AllowWrite         []string `json:"allow_write"`
+		DenyWrite          []string `json:"deny_write"`
+		DenyRead           []string `json:"deny_read"`
+		AllowRead          []string `json:"allow_read"`
+		Protected          []string `json:"protected"`
+		Hidden             []string `json:"hidden"`
+		CredentialStores   []string `json:"credential_stores"`
+		CredentialReadable []string `json:"credential_readable"`
 	} `json:"filesystem"`
 	CredentialFiles []string `json:"credential_files"`
 	WritableDirs    []string `json:"writable_dirs"`
@@ -282,6 +284,43 @@ func status(env dialogs.Env, kind, text, detail string) string {
 	return s
 }
 
+// unique joins lists, each entry once, in order.
+func unique(lists ...[]string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, l := range lists {
+		for _, v := range l {
+			if !seen[v] {
+				seen[v] = true
+				out = append(out, v)
+			}
+		}
+	}
+	return out
+}
+
+// wrapWords wraps text at spaces only (Claude Code's lists of paths do
+// not break inside a path), a longer word on a line of its own.
+func wrapWords(text string, w int) []string {
+	var out []string
+	line := ""
+	for _, word := range strings.Fields(text) {
+		switch {
+		case line == "":
+			line = word
+		case term.Width(line)+1+term.Width(word) <= w:
+			line += " " + word
+		default:
+			out = append(out, line)
+			line = word
+		}
+	}
+	if line != "" || len(out) == 0 {
+		out = append(out, line)
+	}
+	return out
+}
+
 // table renders label/value rows (Claude Code's fl).
 func table(env dialogs.Env, rows [][2]string, w int) []string {
 	lw := 0
@@ -291,7 +330,7 @@ func table(env dialogs.Env, rows [][2]string, w int) []string {
 	var out []string
 	for _, r := range rows {
 		head := kit.Margin(ccdlg.Margin) + ccdlg.Bold(env.Theme, theme.Text, term.PadRight(r[0], lw)) + "  "
-		vals := term.Wrap(r[1], max(w-ccdlg.Margin-lw-2, 8))
+		vals := wrapWords(r[1], max(w-ccdlg.Margin-lw-2, 8))
 		if strings.Contains(r[1], "\x1b") {
 			vals = []string{r[1]}
 		}
@@ -379,11 +418,11 @@ func (d *Dialog) configBody(env dialogs.Env, w int) []string {
 			rows = append(rows, [2]string{label, strings.Join(v, ", ")})
 		}
 	}
-	denied := append(append(append([]string(nil), d.st.Filesystem.Hidden...), d.st.Filesystem.DenyRead...), d.st.CredentialFiles...)
-	add("Reads denied:", denied)
-	add("Reads allowed anyway:", d.st.Filesystem.AllowRead)
+	fs := d.st.Filesystem
+	add("Reads denied:", unique(fs.Hidden, fs.DenyRead, fs.CredentialStores, d.st.CredentialFiles))
+	add("Reads allowed anyway:", unique(fs.AllowRead, fs.CredentialReadable))
 	add("Writes allowed:", writes)
-	add("Writes denied:", append(append([]string(nil), d.st.Filesystem.Protected...), d.st.Filesystem.DenyWrite...))
+	add("Writes denied:", unique(fs.Protected, fs.DenyWrite))
 	add("Hosts allowed:", d.st.Network.AllowedDomains)
 	add("Hosts denied:", d.st.Network.DeniedDomains)
 	add("Unix sockets allowed:", d.st.Network.AllowUnixSockets)

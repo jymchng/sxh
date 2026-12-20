@@ -208,8 +208,9 @@ ephemeral event `sandbox.violation`: `{line, at, total, command?}`.
 On Linux the result's block holds the proxy's lines only: Claude Code
 2.1.351 reports no file violation there (live: a refused write reads
 `Exit code 1` and the shell's `Read-only file system`, no block), so the
-observer's `deny openat` lines go to `sandbox.status` and the
-`sandbox.violation` event, not to the model.
+observer's `deny openat` lines go to `sandbox.status` only: not to the
+model, and no `sandbox.violation` event (Claude Code's terminal shows no
+"Sandbox blocked" notice for a refused write on Linux).
 
 ## Which commands are sandboxed
 
@@ -372,7 +373,9 @@ once). Result:
     deny_write?: [string], deny_read?: [string], allow_read?: [string],   // as written in the settings
     disabled?: bool,          // no file-system isolation
     protected: [string],      // read-only inside each root
-    hidden: [string]          // the daemon's paths commands cannot see
+    hidden: [string],         // the daemon's paths commands cannot see
+    credential_stores?: [string],    // the credential stores hidden by credentials.preset "standard"
+    credential_readable?: [string]   // the files inside them that stay readable (~/.ssh/known_hosts, ...)
   },
   credential_files?: [string],  // hidden from sandboxed commands
   credential_env?: [string],    // unset for sandboxed commands

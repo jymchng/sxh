@@ -866,6 +866,12 @@ type SandboxStatus struct {
 		DenyRead  []string `json:"deny_read,omitempty"`
 		AllowRead []string `json:"allow_read,omitempty"`
 		Disabled  bool     `json:"disabled,omitempty"`
+		// CredentialStores are the credential stores hidden from
+		// sandboxed commands (sandbox.credentials.preset "standard")
+		// and CredentialReadable the files inside them that stay
+		// readable (~/.ssh/known_hosts, allowed_signers, *.pub).
+		CredentialStores   []string `json:"credential_stores,omitempty"`
+		CredentialReadable []string `json:"credential_readable,omitempty"`
 		// Protected are the paths inside a session root that stay
 		// read-only; Hidden the daemon's own paths a command cannot see.
 		Protected []string `json:"protected"`
@@ -931,6 +937,10 @@ func (s *Services) SandboxStatus(ctx context.Context, sessionID string) (Sandbox
 	out.Network.AllowLocalBinding, out.Network.AllowMachLookup = n.AllowLocalBinding, n.AllowMachLookup
 	out.Filesystem.DenyWrite, out.Filesystem.DenyRead, out.Filesystem.AllowRead = f.DenyWrite, f.DenyRead, f.AllowRead
 	out.Filesystem.Disabled = f.Disabled
+	if cfg.Credentials.HidesStores() && !f.Disabled {
+		home, _ := os.UserHomeDir()
+		out.Filesystem.CredentialStores, out.Filesystem.CredentialReadable = config.CredentialStores(home)
+	}
 	out.CredentialFiles, out.CredentialEnv = cfg.Credentials.Paths(), cfg.Credentials.Names()
 	for name, on := range map[string]bool{
 		"enableWeakerNestedSandbox": cfg.EnableWeakerNestedSandbox, "allowNestedUserNamespaces": cfg.AllowNestedUserNamespaces,

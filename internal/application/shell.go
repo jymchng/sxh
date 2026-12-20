@@ -832,8 +832,7 @@ func (m *shellModule) prepareSandboxed(ctx context.Context, req builtin.ShellPre
 		// ends in the command's own "Read-only file system" and no
 		// <sandbox_violations> block; its file lines come from the macOS
 		// log). sxh's observer still records the refused writes for
-		// sandbox.status and the sandbox.violation event; the model's
-		// text is Claude Code's.
+		// sandbox.status; the model's text is Claude Code's.
 		var out []string
 		for _, l := range lines {
 			if strings.HasPrefix(l, "deny network-outbound ") {

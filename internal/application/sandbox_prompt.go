@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"os"
 	"runtime"
 
 	"github.com/sxh-io/sxh/internal/ccprompt"
@@ -74,7 +75,16 @@ func (m *shellModule) sandboxSpecLists(cfg config.Sandbox, roots []string, tmp s
 	// The session's own directories, as Claude Code names them.
 	l.writeAllow = append(l.writeAllow, ".", "$TMPDIR")
 	l.writeDeny = append(append(l.writeDeny, spec.ReadOnly...), spec.GuardDirs...)
-	l.readDeny, l.writeDeny = uniqueStrings(l.readDeny), uniqueStrings(l.writeDeny)
+	if cfg.Credentials.HidesStores() {
+		// Claude Code lists the stores and the files that stay
+		// readable whether they exist or not (live, a home without
+		// any).
+		home, _ := os.UserHomeDir()
+		stores, readable := config.CredentialStores(home)
+		l.readDeny = append(l.readDeny, stores...)
+		l.readAllow = append(append([]string(nil), l.readAllow...), readable...)
+	}
+	l.readDeny, l.readAllow, l.writeDeny = uniqueStrings(l.readDeny), uniqueStrings(l.readAllow), uniqueStrings(l.writeDeny)
 	return l
 }
 

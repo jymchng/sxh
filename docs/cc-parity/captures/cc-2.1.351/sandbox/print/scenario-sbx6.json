@@ -1,0 +1,359 @@
+{
+ "name": "sbx6",
+ "description": "auto-allow probes",
+ "prompt": "parity sbx6 a: go",
+ "modes": [
+  "stream-json"
+ ],
+ "env": {
+  "PATH": "<socat dir>:<sxh bin dir>:/usr/local/bin:/usr/bin:/bin"
+ },
+ "settings": {
+  "sandbox": {
+   "enabled": true,
+   "autoAllowBashIfSandboxed": true,
+   "excludedCommands": [
+    "date"
+   ],
+   "network": {
+    "allowedDomains": [
+     "allowed.invalid"
+    ],
+    "allowAllUnixSockets": true
+   },
+   "filesystem": {
+    "denyRead": [
+     "/etc/issue",
+     "/etc/apt"
+    ]
+   }
+  }
+ },
+ "script": {
+  "rules": [
+   {
+    "name": "a-1",
+    "match": {
+     "prompt": "parity sbx6 a:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "env | grep -i -E 'proxy' | sort; echo; ls -a . ; cat /proc/self/status | grep -i seccomp; id -u",
+        "description": "Probe a"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "a-2",
+    "match": {
+     "prompt": "parity sbx6 a:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "b-1",
+    "match": {
+     "prompt": "parity sbx6 b:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "ls -a . ; cat /proc/self/status | grep -i seccomp",
+        "description": "Probe b"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "b-2",
+    "match": {
+     "prompt": "parity sbx6 b:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "c-1",
+    "match": {
+     "prompt": "parity sbx6 c:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "echo; cat /proc/self/status | grep -i seccomp",
+        "description": "Probe c"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "c-2",
+    "match": {
+     "prompt": "parity sbx6 c:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "d-1",
+    "match": {
+     "prompt": "parity sbx6 d:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "env | sort; cat /proc/self/status | head -1",
+        "description": "Probe d"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "d-2",
+    "match": {
+     "prompt": "parity sbx6 d:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "e-1",
+    "match": {
+     "prompt": "parity sbx6 e:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "cat /proc/self/status | grep -i seccomp; id -u",
+        "description": "Probe e"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "e-2",
+    "match": {
+     "prompt": "parity sbx6 e:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "f-1",
+    "match": {
+     "prompt": "parity sbx6 f:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "ls -a . ; cat /etc/hostname",
+        "description": "Probe f"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "f-2",
+    "match": {
+     "prompt": "parity sbx6 f:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "g-1",
+    "match": {
+     "prompt": "parity sbx6 g:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "id -u; cat /proc/self/status",
+        "description": "Probe g"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "g-2",
+    "match": {
+     "prompt": "parity sbx6 g:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "h-1",
+    "match": {
+     "prompt": "parity sbx6 h:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "true; cat /etc/hostname",
+        "description": "Probe h"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "h-2",
+    "match": {
+     "prompt": "parity sbx6 h:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "Done."
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "variants": [
+  {
+   "name": "a",
+   "prompt": "parity sbx6 a: go"
+  },
+  {
+   "name": "b",
+   "prompt": "parity sbx6 b: go"
+  },
+  {
+   "name": "c",
+   "prompt": "parity sbx6 c: go"
+  },
+  {
+   "name": "d",
+   "prompt": "parity sbx6 d: go"
+  },
+  {
+   "name": "e",
+   "prompt": "parity sbx6 e: go"
+  },
+  {
+   "name": "f",
+   "prompt": "parity sbx6 f: go"
+  },
+  {
+   "name": "g",
+   "prompt": "parity sbx6 g: go"
+  },
+  {
+   "name": "h",
+   "prompt": "parity sbx6 h: go"
+  }
+ ],
+ "timeout": 180
+}

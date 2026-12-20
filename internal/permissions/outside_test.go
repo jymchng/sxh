@@ -366,11 +366,13 @@ func TestShellInsideWriteReason(t *testing.T) {
 	q := Query{Tool: "Bash", Effects: []string{EffectClassShell}, Mode: ModeDefault,
 		WorkspaceRoot: "/work/proj", WorkingDirs: []string{"/work/proj"}, Home: "/home/u", Cwd: "/work/proj"}
 	for cmd, want := range map[string]string{
-		"touch a.txt && echo created": "touch in '/work/proj/a.txt' needs approval. The path is inside the working directories for this session ('/work/proj'), and sxh asks before a shell command creates, changes or removes files there.",
-		"rm -rf build":                "rm in '/work/proj/build' needs approval. The path is inside the working directories for this session ('/work/proj'), and sxh asks before a shell command creates, changes or removes files there.",
-		"cat a.txt":                   "",
-		"touch /elsewhere/x":          "",
-		"make deploy":                 "",
+		"touch a.txt && echo created":      "touch in '/work/proj/a.txt' needs approval. The path is inside the working directories for this session ('/work/proj'), and sxh asks before a shell command creates, changes or removes files there.",
+		"rm -rf build":                     "rm in '/work/proj/build' needs approval. The path is inside the working directories for this session ('/work/proj'), and sxh asks before a shell command creates, changes or removes files there.",
+		"echo hi > out.txt && cat out.txt": "Output redirection to '/work/proj/out.txt' needs approval. The path is inside the working directories for this session ('/work/proj'), and sxh asks before a shell command creates, changes or removes files there.",
+		"echo hi > /dev/null":              "",
+		"cat a.txt":                        "",
+		"touch /elsewhere/x":               "",
+		"make deploy":                      "",
 	} {
 		q.Resource = cmd
 		if got := shellInsideWriteReason(q); got != want {
