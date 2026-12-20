@@ -267,7 +267,7 @@ func (m *Module) contextReport(ctx context.Context, sessionID string) (*ContextR
 		MCPTools: mcpTools, Agents: ctxAgents, Skills: ctxSkills, ToolSearch: len(deferred) > 0,
 		SlashCommands: slashCommandsUsage(ctxSkills),
 	}
-	mb := messageBreakdown(p)
+	mb := messageBreakdown(p, m.svc.SystemPromptSnapshotOn(ctx, sess))
 	rep.MessageBreakdown = &mb
 	if pol.RaisedFrom > 0 {
 		rep.LoadRaise = &LoadRaise{FromWindow: pol.RaisedFrom, ToWindow: pol.Configured}

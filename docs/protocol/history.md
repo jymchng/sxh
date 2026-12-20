@@ -421,6 +421,10 @@ tool, largest first), the notices as attachments by Claude Code's type
 name (`skill_listing`, `agent_listing_delta`, `deferred_tools_delta`,
 `mcp_instructions_delta`, `environment`, `model`, `date`, … largest
 first), the assistant's and the user's messages; every figure is an
+estimate. Once the conversation began, the attachments also name the
+two records Claude Code keeps in its transcript: `session_context` (an
+empty record) and, when the session records its system prompt (feature
+`system_prompt_snapshot`), `prompt_snapshot` with the system prompt's
 estimate. `slash_commands` counts the commands the model can run (the
 skills listing) and the listing's tokens. Before
 the first listing reaches the conversation, `skills` (category and list)

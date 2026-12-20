@@ -66,8 +66,24 @@ var attachmentNames = map[string]string{
 	"hook_subagent_start":     "hook_additional_context",
 }
 
+// The records Claude Code 2.1.351 keeps in its transcript next to the
+// notices count as attachments too (live, sdk/context: its transcript
+// holds an attachment row per notice, then `session_context {context:
+// {}}` and `prompt_snapshot {systemPrompt: [...]}`, and attachmentsByType
+// lists them all, the snapshot first by far).
+const (
+	attachmentPromptSnapshot = "prompt_snapshot"
+	attachmentSessionContext = "session_context"
+	// sessionContextRecord is the record of a session without recorded
+	// context, which is every sxh session: what Claude Code keeps there
+	// is in sxh's environment notice.
+	sessionContextRecord = `{"type":"session_context","context":{}}`
+)
+
 // messageBreakdown splits the conversation of a request preview.
-func messageBreakdown(p *agent.Preview) MessageBreakdown {
+// snapshot: the session records its system prompt (the prompt_snapshot
+// attachment of its transcript, internal/homestore).
+func messageBreakdown(p *agent.Preview, snapshot bool) MessageBreakdown {
 	out := MessageBreakdown{ToolCallsByType: []ToolCallTokens{}, AttachmentsByType: []NamedTokens{}}
 	byTool := map[string]*ToolCallTokens{}
 	callName := map[string]string{}
@@ -126,6 +142,16 @@ func messageBreakdown(p *agent.Preview) MessageBreakdown {
 		n := EstimateText(c.Text)
 		byType[name] += n
 		out.AttachmentTokens += n
+	}
+	if len(p.Items) > 0 {
+		// The records of a conversation that began.
+		byType[attachmentSessionContext] += EstimateText(sessionContextRecord)
+		out.AttachmentTokens += EstimateText(sessionContextRecord)
+		if snapshot && p.System != "" {
+			n := EstimateText(p.System)
+			byType[attachmentPromptSnapshot] += n
+			out.AttachmentTokens += n
+		}
 	}
 	for name, n := range byType {
 		out.AttachmentsByType = append(out.AttachmentsByType, NamedTokens{Name: name, Tokens: n})
