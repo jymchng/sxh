@@ -417,11 +417,6 @@ with `kind ∈ primary | fork | subagent`.
 
 ### turn
 - `turn.submit {session_id, input, idempotency_key?, queue?, effort?, delivery?, command?}` → `Turn` —
-  The answer comes once the turn has started (or queued). A start can take long
-  (the UserPromptSubmit hooks, two minutes at most; in a print run the MCP servers
-  still connecting, 30 s each by default), so the daemon bounds this request by
-  140 s where other ordered requests have 30 s; clients should wait a little longer
-  (`sxh` waits 150 s) instead of their usual call timeout.
   with feature `ide_selection`, `ide_selection {file_path, text?, line_start?, line_count?, ide_name?}`
   is the connected editor's selection sent with the prompt ([ide](protocol/ide.md));
   without `queue` a busy session answers -32002; with `queue: true` the
@@ -443,6 +438,11 @@ with `kind ∈ primary | fork | subagent`.
   next tool-round boundary (feature `queue_mid_turn`; `delivery:
   "turn_end"` opts out; [turns](protocol/turns.md#mid-turn-delivery)).
   Submission never blocks on worker capacity.
+  The answer comes once the turn has started (or queued). A start can take long
+  (the UserPromptSubmit hooks, two minutes at most; in a print run the MCP servers
+  still connecting, 30 s each by default), so the daemon bounds this request by
+  140 s where other ordered requests have 30 s; clients should wait a little longer
+  (`sxh` waits 150 s) instead of their usual call timeout.
 - `turn.cancel {session_id, turn_id, restore_prompt?, stop?, put_back?}` → `Turn` — `PENDING`, `QUEUED` and `INTERRUPTED` turns are cancelled immediately.
   `stop: true` (feature `overview_working`): the user stopped the session from an agents view (Ctrl+X, `sxh stop`); `session.overview`
   reports it `stopped` until it runs another turn, where a plain cancel (Esc) leaves it as it was ([agents](protocol/agents.md)).
