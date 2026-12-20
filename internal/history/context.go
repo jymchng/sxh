@@ -147,6 +147,12 @@ type ContextReport struct {
 	Agents     []ContextAgent `json:"agents,omitempty"`
 	Skills     []ContextSkill `json:"skills,omitempty"`
 	ToolSearch bool           `json:"tool_search,omitempty"`
+	// MessageBreakdown splits the conversation by kind and
+	// SlashCommands is the listing of the commands the model can run
+	// (Claude Code 2.1.351's get_context_usage messageBreakdown and
+	// slashCommands; context_messages.go).
+	MessageBreakdown *MessageBreakdown  `json:"message_breakdown,omitempty"`
+	SlashCommands    SlashCommandsUsage `json:"slash_commands"`
 }
 
 // LoadRaise is a raised auto-compact window (ContextReport.LoadRaise).
@@ -259,7 +265,10 @@ func (m *Module) contextReport(ctx context.Context, sessionID string) (*ContextR
 		WarnAt: pol.WarnAt, BlockingLimit: pol.Blocking,
 		Enforced: pol.Enforced, ThresholdSource: pol.Source, CompactDisabled: pol.ManualDisabled,
 		MCPTools: mcpTools, Agents: ctxAgents, Skills: ctxSkills, ToolSearch: len(deferred) > 0,
+		SlashCommands: slashCommandsUsage(ctxSkills),
 	}
+	mb := messageBreakdown(p, m.svc.SystemPromptSnapshotOn(ctx, sess))
+	rep.MessageBreakdown = &mb
 	if pol.RaisedFrom > 0 {
 		rep.LoadRaise = &LoadRaise{FromWindow: pol.RaisedFrom, ToWindow: pol.Configured}
 	}

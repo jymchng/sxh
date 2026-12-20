@@ -575,6 +575,21 @@ func TestGrantOptions(t *testing.T) {
 			t.Errorf("%q: options %+v", cmd, opts)
 		}
 	}
+	// A print-mode session (Claude Code 2.1.351's permission_suggestions,
+	// captures cc-2.1.351/sdkctl probe2): the command itself as a local
+	// rule, then the directory with the switch to accept edits; no local
+	// rule where the local settings do not load.
+	qp := qo
+	qp.Resource, qp.PrintMode = "touch made.txt", true
+	opts = GrantOptions(qp)
+	if len(opts) != 3 || opts[1].Scope != ScopeLocal || len(opts[1].SettingsRules) != 1 || opts[1].SettingsRules[0] != "Bash(touch made.txt)" ||
+		opts[2].Scope != ScopeSession || opts[2].AddDir != "/work/proj" || opts[2].ThenMode != string(ModeAcceptEdits) {
+		t.Errorf("print mode write options: %+v", opts)
+	}
+	qp.NoLocalRules = true
+	if opts = GrantOptions(qp); len(opts) != 2 || opts[1].AddDir != "/work/proj" || opts[1].ThenMode != string(ModeAcceptEdits) {
+		t.Errorf("print mode write options without local rules: %+v", opts)
+	}
 	// The switch to auto mode, last, when the session may switch.
 	qa := q(ModeDefault, "Bash", shellFx, "npm test")
 	qa.AutoAvailable = true

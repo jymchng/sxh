@@ -44,6 +44,12 @@ type ccOut struct {
 	// runs: Claude Code adds user_message_uuid and user_message_uuids
 	// to its assistant and result messages (probe3).
 	userUUID string
+	// userUUIDs are the uuids of every user message the turn answers:
+	// the one that started it, those that joined it at its start and
+	// those it took in mid-turn (Claude Code's user_message_uuids).
+	userUUIDs []string
+	// requestings counts the status "requesting" lines written.
+	requestings int
 	// sess is the session mirror of the last event (the Agent results
 	// read its agents).
 	sess *state.Session
@@ -485,7 +491,7 @@ func (r headlessRun) emit(v any) {
 	}
 	if m, ok := v.(map[string]any); ok && c.userUUID != "" && (m["type"] == "assistant" || m["type"] == "result") {
 		m["user_message_uuid"] = c.userUUID
-		m["user_message_uuids"] = []string{c.userUUID}
+		m["user_message_uuids"] = c.uuids()
 	}
 	if m, ok := v.(map[string]any); ok && m["parent_tool_use_id"] == nil {
 		if t, _ := m["type"].(string); t == "assistant" || t == "user" {
@@ -705,7 +711,7 @@ func (r headlessRun) initPlaces(ctx context.Context, msg map[string]any, cwd str
 	msg["capabilities"] = sdkCapabilities
 	if r.cc != nil && r.cc.userUUID != "" {
 		// The SDK host's message the turn answers (probe3).
-		msg["user_message_uuids"] = []string{r.cc.userUUID}
+		msg["user_message_uuids"] = r.cc.uuids()
 	}
 	msg["fast_mode_state"] = "off"
 	msg["fast_mode_disabled_reason"] = "sdk_opt_in_required"
@@ -863,11 +869,18 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 	}
 	first := c.firstRequest.IsZero()
 	c.timings(e, turnID)
-	if first && !c.firstRequest.IsZero() && r.partial && c.firstContent.IsZero() {
-		// Claude Code's status line before the streamed response
-		// (--include-partial-messages).
-		r.emit(map[string]any{"type": "system", "subtype": "status", "status": "requesting", "session_id": r.sid,
-			"uuid": ccUUID(r.sid, "requesting", fmt.Sprint(e.Sequence)), "written_at": ccTime(e.At())})
+	// Claude Code's status line before each model request's streamed
+	// response (--include-partial-messages), with the uuids of the SDK
+	// host's messages the request answers (2.1.351, captures
+	// cc-2.1.351/sdkctl sdk3-rq3). The daemon announces each request
+	// (model.requesting); an older daemon's first request is told from
+	// the turn's start.
+	announced := r.caps.Features["model_requesting"]
+	iter, own := requestingOf(e, turnID)
+	if (announced && e.Type == "model.requesting" && own) ||
+		(!announced && first && !c.firstRequest.IsZero() && c.firstContent.IsZero()) {
+		r.sdk.requesting(iter)
+		r.ccRequesting(e)
 	}
 	switch e.Type {
 	case "agent.started":
@@ -915,6 +928,10 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 		}
 		if r.partial && e.Decode(&p) == nil && (turnID == "" || p.TurnID == turnID) {
 			c.nextStart = &ccStart{id: p.MessageID, usage: p.Usage}
+			// A response that began counts in begun_message_ids even
+			// when none of its text streamed (a tool call; Claude Code
+			// 2.1.351, parity scenario sdk/foldint).
+			c.noteBegun(p.MessageID)
 		}
 	case "message.delta":
 		if !r.partial {
@@ -1086,6 +1103,64 @@ func (c *ccOut) timings(e state.Event, turnID string) {
 			c.firstRequest = c.firstContent
 		}
 	}
+}
+
+// uuids is the turn's user_message_uuids: every message it answers.
+func (c *ccOut) uuids() []string {
+	if len(c.userUUIDs) > 0 {
+		return append([]string(nil), c.userUUIDs...)
+	}
+	if c.userUUID == "" {
+		return nil
+	}
+	return []string{c.userUUID}
+}
+
+// noteBegun adds a response's message id to the turn's
+// begun_message_ids, once.
+func (c *ccOut) noteBegun(id string) {
+	if id == "" {
+		return
+	}
+	for _, have := range c.begun {
+		if have == id {
+			return
+		}
+	}
+	c.begun = append(c.begun, id)
+}
+
+// requestingOf reads a model.requesting event: its iteration, and
+// whether it is of the turn's own conversation.
+func requestingOf(e state.Event, turnID string) (int, bool) {
+	if e.Type != "model.requesting" {
+		return 0, false
+	}
+	var p struct {
+		TurnID    string `json:"turn_id"`
+		Iteration int    `json:"iteration"`
+	}
+	if e.Decode(&p) != nil || (turnID != "" && p.TurnID != turnID) {
+		return 0, false
+	}
+	return p.Iteration, true
+}
+
+// ccRequesting writes system/status "requesting" (partial messages
+// only), with the uuids of the SDK host's messages the request answers.
+func (r headlessRun) ccRequesting(e state.Event) {
+	c := r.cc
+	if c == nil || !r.partial {
+		return
+	}
+	c.requestings++
+	msg := map[string]any{"type": "system", "subtype": "status", "status": "requesting", "session_id": r.sid,
+		"uuid": ccUUID(r.sid, "requesting", fmt.Sprint(e.Sequence, "/", c.requestings))}
+	if ids := c.uuids(); len(ids) > 0 {
+		msg["user_message_uuids"] = ids
+	}
+	msg["written_at"] = ccTime(e.At())
+	r.emit(msg)
 }
 
 // alwaysHookEvents are the hook events Claude Code streams without
@@ -1739,7 +1814,7 @@ var terminalReasons = map[string]string{
 func (r headlessRun) finishCC(res ccResult) {
 	r.ccStreamFlush(true)
 	if r.cc != nil && r.cc.userUUID != "" {
-		res.UserMessageUUID, res.UserMessageUUIDs = r.cc.userUUID, []string{r.cc.userUUID}
+		res.UserMessageUUID, res.UserMessageUUIDs = r.cc.userUUID, r.cc.uuids()
 	}
 	if r.cc != nil {
 		for _, id := range sortedKeys(r.cc.pendingDenied) {
@@ -2383,7 +2458,7 @@ func (r headlessRun) ccStreamDelta(s *state.Session, e state.Event, itemID, delt
 			c.nextStart = nil
 		}
 		*st = ccStream{id: id, started: true, index: -1, pending: map[string]int{}}
-		c.begun = append(c.begun, id)
+		c.noteBegun(id)
 		ttft := int64(0)
 		if !c.turnStart.IsZero() {
 			ttft = max(time.Since(c.turnStart).Milliseconds(), 0)

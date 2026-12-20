@@ -135,7 +135,14 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 		// SIGINT): error_during_execution, aborted_streaming, and its
 		// diagnostic of the last message, the interruption.
 		res.Subtype = "error_during_execution"
-		res.Errors = []string{"[ede_diagnostic] result_type=user last_content_type=n/a stop_reason=null"}
+		// stop_reason: the turn's last response's (a tool call's
+		// "tool_use" when the turn was stopped after one; parity
+		// scenarios sdk/foldint and sdk/requeue), null without one.
+		stop := "null"
+		if res.StopReason != nil && *res.StopReason != "" {
+			stop = *res.StopReason
+		}
+		res.Errors = []string{"[ede_diagnostic] result_type=user last_content_type=n/a stop_reason=" + stop}
 		if r.sdk != nil {
 			// The SDK host's interrupt (live, captures/cc-2.1.351/
 			// sdkctl/probe3.txt): the result has no api_error_status
@@ -265,9 +272,11 @@ func (r headlessRun) ccResultExtras(res *ccResult, s *state.Session) {
 	}
 	res.TimeToRequestMS = ms(c.firstRequest)
 	res.TTFTMS, res.TTFTStreamMS, res.FirstContentFrameMS = ms(c.firstContent), ms(c.firstContent), ms(c.firstContent)
-	if adopt, _ := r.sdk.adopting(); r.sdk != nil && adopt == "" && c.firstUsage != nil && !c.firstRequest.IsZero() {
+	if r.sdk != nil && !r.sdk.scheduledFire() && !c.lastInterrupted && c.firstUsage != nil && !c.firstRequest.IsZero() {
 		// Not on a scheduled fire's result (Claude Code 2.1.351,
-		// parity scenario sdk/cron).
+		// parity scenario sdk/cron), nor on an interrupted turn's
+		// (sdk/foldint, sdk/requeue: a turn stopped after its first
+		// response has none of the three).
 		in, read, sent := c.firstUsage[0], c.firstUsage[1], c.firstRequest.UnixMilli()
 		res.FirstRequestInputTokens, res.FirstRequestCacheReadTokens, res.RequestSentWallMS = &in, &read, &sent
 	}

@@ -1,0 +1,7 @@
+{"rules":[
+ {"name": "three", "match": {"prompt": "probe c three"}, "reply": {"content": [{"type": "text", "text": "Three."}]}},
+ {"name": "two", "match": {"prompt": "probe b two"}, "reply": {"content": [{"type": "text", "text": "Two."}]}},
+ {"name": "slow", "match": {"prompt": "probe slow"}, "reply": {"content": [{"type": "text", "text": "Slow."}], "delay_ms": 3000}},
+ {"name": "fold0", "match": {"prompt": "parity sdk fold", "step": 0, "tools": true}, "reply": {"content": [{"type": "tool_use", "name": "Bash", "input": {"command": "sleep 3", "description": "Sleep"}}]}},
+ {"name": "fold1", "match": {"prompt": "parity sdk fold", "tools": true}, "reply": {"content": [{"type": "text", "text": "Folded slow."}], "delay_ms": 6000}}
+]}

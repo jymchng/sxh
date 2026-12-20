@@ -14,6 +14,7 @@ Capability strings (`runtime.capabilities.features`):
 | `context_accounting` | `session.context` |
 | `context_categories` | `session.context` splits its breakdown into Claude Code's `/context` categories and lists MCP tools, custom agents and skills |
 | `context_count_tokens` | `session.context {count: true}` counts each part with the provider's count_tokens (Claude Code 2.1.351's `/context`); the result says `counted` |
+| `context_messages` | `session.context` splits the conversation by kind (`message_breakdown`) and reports the listing of the commands the model can run (`slash_commands`): Claude Code 2.1.351's get_context_usage `messageBreakdown` and `slashCommands` |
 | `session_fork` | `session.fork` (also `--fork-session`) |
 | `fork_at_item` | `session.fork {at_item_id}` |
 | `session_fork_briefing` | `session.fork {briefing}`: a note the fork's model reads after the copy |
@@ -339,7 +340,14 @@ Params: `{session_id}` — role observer (read).
  "tool_search": true,
  "mcp_tools": [{"name": "mcp__github__search", "server": "github", "tokens": 700, "loaded": true}],
  "agents": [{"name": "db-migrator", "source": "project", "tokens": 60}],
- "skills": [{"name": "deploy", "source": "user", "tokens": 48}]}
+ "skills": [{"name": "deploy", "source": "user", "tokens": 48}],
+ "message_breakdown": {"tool_call_tokens": 120, "tool_result_tokens": 900,
+   "attachment_tokens": 2300, "assistant_message_tokens": 400,
+   "user_message_tokens": 50, "redirected_context_tokens": 0,
+   "unattributed_tokens": 0,
+   "tool_calls_by_type": [{"name": "Bash", "call_tokens": 120, "result_tokens": 900}],
+   "attachments_by_type": [{"name": "skill_listing", "tokens": 1700}]},
+ "slash_commands": {"total_commands": 13, "included_commands": 13, "tokens": 410}}
 ```
 
 `level` (feature `context_level`) is Claude Code's context level for `context_tokens` (the
@@ -406,7 +414,20 @@ unloaded in the session's last request; they are not part of
 `estimated_tokens`. `mcp_tools` lists the MCP tools (loaded first),
 `agents` the custom agent types with their source, `skills` the listed
 skills, in the listing's order, with their scope (`project`, `user`,
-`bundled`); `tool_search` says that definitions load on demand. Before
+`bundled`); `tool_search` says that definitions load on demand.
+`message_breakdown` (feature `context_messages`) splits the
+conversation of the next request as Claude Code 2.1.351's
+get_context_usage `messageBreakdown` does: tool calls and results (by
+tool, largest first), the notices as attachments by Claude Code's type
+name (`skill_listing`, `agent_listing_delta`, `deferred_tools_delta`,
+`mcp_instructions_delta`, `environment`, `model`, `date`, … largest
+first), the assistant's and the user's messages; every figure is an
+estimate. Once the conversation began, the attachments also name the
+two records Claude Code keeps in its transcript: `session_context` (an
+empty record) and, when the session records its system prompt (feature
+`system_prompt_snapshot`), `prompt_snapshot` with the system prompt's
+estimate. `slash_commands` counts the commands the model can run (the
+skills listing) and the listing's tokens. Before
 the first listing reaches the conversation, `skills` (category and list)
 is the listing the next request would send, as Claude Code's `/context`
 counts it.

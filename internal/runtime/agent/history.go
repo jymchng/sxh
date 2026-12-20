@@ -205,7 +205,10 @@ func (m *historyMapper) add(it conversation.Item) {
 		// on its first item (agent.thinkingContent).
 		ThinkingReplay *providers.ThinkingReplay `json:"thinking_replay"`
 		Delivered      string                    `json:"delivered"`
-		Source         string                    `json:"source"`
+		// Joined: JoinedLine when the prompt continues the one
+		// before it on a new line.
+		Joined string `json:"joined"`
+		Source string `json:"source"`
 		// Trigger: what started an automatic input ("goal_start").
 		Trigger string       `json:"trigger"`
 		Parts   []tools.Part `json:"parts"`
@@ -355,6 +358,13 @@ func (m *historyMapper) add(it conversation.Item) {
 			// fork's directive after the forking call's results, join
 			// the message before them, as in Claude Code's requests.
 			m.out[last].Blocks = append(append(m.out[last].Blocks, folded()...), userBlocks(content.Source, content.Text, content.Blocks)...)
+		} else if joinLine(m.out, content.Joined, content.Blocks, folded()) {
+			// A print session's queued prompts start a turn as one
+			// text, a line each (Claude Code 2.1.351 -p).
+			last := &m.out[len(m.out)-1]
+			tb := last.Blocks[len(last.Blocks)-1].(providers.TextBlock)
+			tb.Text += "\n" + noticeText(content.Source, content.Text)
+			last.Blocks = append(append([]providers.ContentBlock(nil), last.Blocks[:len(last.Blocks)-1]...), tb)
 		} else if content.Delivered != "" {
 			m.out = append(m.out, providers.Message{Role: providers.RoleUser, Blocks: append(folded(), userBlocks(content.Source, content.Text, content.Blocks)...)})
 		} else {
@@ -493,6 +503,26 @@ func endsInterrupted(m providers.Message) bool {
 
 // userBlocks is a user message's content: one text block, or one per
 // block of a multi-block input.
+// JoinedLine is the "joined" value of a user_message item whose text
+// continues the prompt before it on a new line: the queued prompts that
+// start a print session's turn together are one text for the model.
+const JoinedLine = "line"
+
+// joinLine reports whether a prompt marked joined continues the last
+// message: a user message that ends in text, and a prompt that is plain
+// text (no blocks of its own, nothing read for it).
+func joinLine(out []providers.Message, joined string, blocks []string, pre []providers.ContentBlock) bool {
+	if joined != JoinedLine || len(blocks) > 1 || len(pre) > 0 || len(out) == 0 {
+		return false
+	}
+	last := out[len(out)-1]
+	if last.Role != providers.RoleUser || len(last.Blocks) == 0 {
+		return false
+	}
+	_, ok := last.Blocks[len(last.Blocks)-1].(providers.TextBlock)
+	return ok
+}
+
 func userBlocks(source, text string, blocks []string) []providers.ContentBlock {
 	if len(blocks) < 2 {
 		return []providers.ContentBlock{providers.TextBlock{Text: noticeText(source, text)}}

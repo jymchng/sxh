@@ -1,0 +1,6 @@
+[{"answer": "can_use_tool", "response": {"behavior": "allow", "updatedInput": "{{input}}"}},
+ {"send": {"type": "user", "message": {"role": "user", "content": "parity sdk fold: run"}, "parent_tool_use_id": null, "session_id": "", "uuid": "66666666-6666-4666-8666-666666666666"}}, {"wait": "sleep 3", "timeout": 40}, {"sleep": 1},
+ {"send": {"type": "user", "message": {"role": "user", "content": "second no requeue"}, "parent_tool_use_id": null, "session_id": "", "uuid": "77777777-7777-4777-8777-777777777777"}},
+ {"wait": "\"requesting\".*77777777", "timeout": 30}, {"sleep": 0.5},
+ {"send": {"type": "control_request", "request_id": "int", "request": {"subtype": "interrupt"}}},
+ {"wait": "\"int\""}, {"wait": "\"type\":\"result\"", "timeout": 30}, {"sleep": 3}, {"close": true}]

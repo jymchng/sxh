@@ -1265,7 +1265,7 @@ idle notices. Parity harness entry `b-w20-worktree-sendmessage`.
 Observed in two runs of the owner's signed-in Claude Code 2.1.351
 (docs/cc-parity/captures/cc-2.1.351/races).
 
-- **capabilities lists 5 of 30.** Claude Code 2.1.351 lists the same 30
+- **capabilities lists 14 of 30 (5 on 2026-12-18).** Claude Code 2.1.351 lists the same 30
   capabilities signed in and offline; each names a behaviour of its SDK
   control protocol (`control_request` on stream-json input). Since
   2026-12-18 `sxh -p` answers that protocol
@@ -1273,7 +1273,9 @@ Observed in two runs of the owner's signed-in Claude Code 2.1.351
   capabilities it honours: `interrupt_receipt_v1`,
   `interrupt_cancel_queued_v1`, `msg_lifecycle_v1`,
   `reload_plugins_refuse_if_busy_v1` and `get_usage_detached_v1` (the last
-  two also in the `initialize` answer). The rest name claude.ai host
+  two also in the `initialize` answer); since then also the others
+  listed in [protocol/sdk-control.md](protocol/sdk-control.md#capabilities)
+  (14 of the 30 since 2026-12-20, with `interrupt_requeue_taken_v1`). The rest name claude.ai host
   features sxh does not have or behaviours not built; the table in
   docs/cc-parity/knowledge/15-headless-and-sdk.md gives each (harness
   entry `b-sdk-capabilities`).

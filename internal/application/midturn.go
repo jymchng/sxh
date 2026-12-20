@@ -325,6 +325,21 @@ func foldedItem(sessionID, turnID string, q *turn.Turn, delivered string, att *m
 	return item, msg, nil
 }
 
+// joinedAsLine marks a folded user_message item whose text continues
+// the prompt before it on a new line (agent.JoinedLine).
+func joinedAsLine(content json.RawMessage) json.RawMessage {
+	var m map[string]any
+	if json.Unmarshal(content, &m) != nil {
+		return content
+	}
+	m["joined"] = agent.JoinedLine
+	out, err := json.Marshal(m)
+	if err != nil {
+		return content
+	}
+	return out
+}
+
 // imageBlocks are the provider blocks of an input's images.
 func imageBlocks(images []turn.InputImage) []providers.ContentBlock {
 	var out []providers.ContentBlock

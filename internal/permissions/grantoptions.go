@@ -242,6 +242,18 @@ func GrantOptionsWith(q Query, rs RuleSet) []GrantOption {
 			out = append(out, outsideGrantOptions(q)...)
 		case shell:
 			if o := shellGrantOption(q, rs); o != nil {
+				if cmd := strings.TrimSpace(q.Resource); q.PrintMode && o.AddDir != "" && cmd != "" {
+					// Claude Code 2.1.351's permission_suggestions of a
+					// command that writes a file (print mode, captures
+					// cc-2.1.351/sdkctl probe2 and sdk3-allow): a rule
+					// for the command itself in the local settings, then
+					// the directory, then accept edits.
+					out = append(out, GrantOption{Scope: ScopeLocal, SettingsRules: []string{q.Tool + "(" + cmd + ")"},
+						Label: "Yes, and don’t ask again for: " + cmd})
+					if q.Mode == ModeDefault {
+						o.ThenMode = string(ModeAcceptEdits)
+					}
+				}
 				out = append(out, *o)
 			}
 		case webDomainTools[q.Tool] && hostOf(q.Resource) != "":

@@ -287,12 +287,67 @@ func (c *sdkCtl) ccCommands(ctx context.Context) []any {
 				}
 			}
 		}
-		if e["builtin"] == true && ccHostLineRunsOwn[name] {
-			e["hostLineRunsOwn"] = true
+		if e["builtin"] == true {
+			if t, ok := ccBuiltinTexts[name]; ok {
+				if t.description != "" {
+					e["description"] = t.description
+				}
+				if t.argumentHint != nil {
+					e["argumentHint"] = *t.argumentHint
+				}
+			}
+			if ccHostLineRunsOwn[name] {
+				e["hostLineRunsOwn"] = true
+			}
+		}
+		if md, _ := e["menuDescription"].(string); md != "" && md == e["description"] {
+			// Claude Code lists a menu description only where it is not
+			// the description (parity scenario sdk: init has none).
+			delete(e, "menuDescription")
 		}
 		out = append(out, e)
 	}
 	return out
+}
+
+// ccText is a built-in command's description and argument hint in
+// Claude Code 2.1.351's initialize answer ("" description: sxh's;
+// nil hint: sxh's).
+type ccText struct {
+	description  string
+	argumentHint *string
+}
+
+func hint(s string) *string { return &s }
+
+// ccBuiltinTexts are the built-in commands whose texts in Claude Code
+// 2.1.351's initialize answer differ from the / menu's (parity scenario
+// sdk, golden sdk_control). The SDK host shows these; the owner's
+// wording substitutions (docs/differences-from-cc.md §9: "Claude" the
+// assistant reads "the model", the product reads sxh, /init writes
+// AGENTS.md) stay sxh's.
+var ccBuiltinTexts = map[string]ccText{
+	"goal":              {"Set a goal — keep working until the condition is met", hint("")},
+	"usage":             {"Show session cost, plan usage, and what's contributing to your limits", nil},
+	"context":           {"Show current context usage", hint("")},
+	"auto-mode-setup":   {"Teach auto mode about your environment, plus optional rule tweaks", hint("[--request-id <uuid>] (--wizard posture=… scope=… depth=… --propose | --expect-sha256 <64-hex> --apply-file <path>)")},
+	"config":            {"Set a setting by key", hint("key=value")},
+	"effort":            {"", hint("<low|medium|high|xhigh|max|auto|ultracode [on|off]>")},
+	"fast":              {"Toggle fast mode (Opus 5.5)", nil},
+	"focus":             {"", hint("[on|off]")},
+	"heapdump":          {"Dump the JS heap to the Desktop; on Linux with no Desktop folder, the home directory", nil},
+	"mcp":               {"", hint("[reconnect|enable|disable [<server>|all]]")},
+	"model":             {"Set the AI model for sxh", hint("<model>")},
+	"__remote-workflow": {"Run the workflow script delivered in this session environment (server-launched sessions only)", nil},
+}
+
+// ccAgentTexts are the built-in agents' description and model in Claude
+// Code 2.1.351's initialize answer (golden sdk_control): Explore's
+// description there is its picker text, not the Agent tool's listing,
+// and Explore and Plan name the model "inherit".
+var ccAgentTexts = map[string]struct{ description, model string }{
+	"Explore": {"Fast read-only search agent for locating code. Use it to find files by pattern (eg. \"src/components/**/*.tsx\"), grep for symbols or keywords (eg. \"API endpoints\"), or answer \"where is X defined / which files reference Y.\" Do NOT use it for code review, design-doc auditing, cross-file consistency checks, or open-ended analysis — it reads excerpts rather than whole files and will miss content past its read window. When calling, specify search breadth: \"quick\" for a single targeted lookup, \"medium\" for moderate exploration, or \"very thorough\" to search across multiple locations and naming conventions.", "inherit"},
+	"Plan":    {"", "inherit"},
 }
 
 func (c *sdkCtl) ccAgents(ctx context.Context) []any {
@@ -301,12 +356,21 @@ func (c *sdkCtl) ccAgents(ctx context.Context) []any {
 			Name        string `json:"name"`
 			Description string `json:"description"`
 			Model       string `json:"model"`
+			Source      string `json:"source"`
 		} `json:"definitions"`
 	}
 	out := []any{}
 	if c.link.Call(ctx, "agent.definitions.list", map[string]any{"session_id": c.sid}, &defs) == nil {
 		for _, d := range defs.Definitions {
 			e := map[string]any{"name": d.Name, "description": d.Description}
+			if t, ok := ccAgentTexts[d.Name]; ok && d.Source == "builtin" {
+				if t.description != "" {
+					e["description"] = t.description
+				}
+				if d.Model == "" {
+					d.Model = t.model
+				}
+			}
 			if d.Model != "" {
 				e["model"] = d.Model
 			}
@@ -637,7 +701,10 @@ func ccSuggestions(det approvalDetail) []any {
 		if g.AddDir != "" {
 			out = append(out, map[string]any{"type": "addDirectories", "directories": []string{g.AddDir}, "destination": "session"})
 		}
-		if g.ThenMode != "" {
+		if g.ThenMode != "" && (g.ThenMode != "auto" || g.AddDir != "") {
+			// The switch to auto mode is a dialog's answer: Claude Code
+			// 2.1.351 suggests no setMode auto (auto mode available,
+			// probe2 and probe5).
 			out = append(out, map[string]any{"type": "setMode", "mode": g.ThenMode, "destination": "session"})
 		}
 	}
@@ -671,6 +738,11 @@ func grantOf(v any, det approvalDetail) (scope, thenMode string) {
 					scope = "session"
 				}
 			}
+		case "addDirectories":
+			// The directory answer of the approval (a session grant).
+			if scope == "" && addDirOffered(det) {
+				scope = "session"
+			}
 		case "setMode":
 			if mode, _ := m["mode"].(string); mode == "acceptEdits" || mode == "auto" || mode == "default" {
 				thenMode = mode
@@ -678,6 +750,17 @@ func grantOf(v any, det approvalDetail) (scope, thenMode string) {
 		}
 	}
 	return scope, thenMode
+}
+
+// addDirOffered reports an approval whose session answer adds a
+// directory.
+func addDirOffered(det approvalDetail) bool {
+	for _, g := range det.GrantOptions {
+		if g.Scope == "session" && g.AddDir != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // ---- hook callbacks ----

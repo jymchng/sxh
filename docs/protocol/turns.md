@@ -26,6 +26,9 @@ Capability strings (`runtime.capabilities.features`):
 | `send_now_held` | `turn.send_now {held: true}`: the client holds slash commands queued behind the turn, and send now pushes the turn to its end so that they run; a command turn submitted with `delivery: "mid_turn"` (a custom command or skill sent now) is delivered into the running turn and raised by send now |
 | `send_now_cut` | a turn that `turn.send_now` interrupted ends with `metadata.interrupted_by = "send_now"` and `interrupted_by` in `turn.cancelled` |
 | `cancel_drops_prompt` | `turn.cancel {restore_prompt: true}`: a user's turn cancelled before any output leaves the conversation; `session.rewound {reason: "cancelled_before_output"}` follows `turn.cancelled` (§9) |
+| `queue_joined_named` | `turn.started {joined}` names the queued turns whose prompts start the turn with it; in a print session (`mcp_non_interactive`) those prompts reach the model as one text, a line each (item field `joined: "line"`) |
+| `cancel_put_back` | `turn.cancel {put_back: <queued turn id>}`: a prompt the cancelled turn took mid-turn goes back to the queue when the model has not answered it; `turn.queued` and `turn.queued_put_back` precede `turn.cancelled` (§9.3) |
+| `model_requesting` | ephemeral `model.requesting` right before each model request of a turn (§2) |
 | `stop_records` | a user's stop (`turn.cancel`, `agent.cancel`) keeps the reply so far as an `assistant_message` and records `context {source: "interrupt"}`; a tool running then gets the refusal result (§9.1) |
 | `approval_notes` | the note given with a "Yes" to a tool call (`permission.approve {note}`) is a `context` item of source `approval_note` after the call's result; the model gets it after the result, clients show it as the user's prompt (§9.2) |
 | `tool_result_media` | `tool_result` items may carry `parts` (text, image and document blocks the model received), `read` (a `Read` summary) and `notebook` (a `NotebookEdit` summary) (§2, "Media and read summaries") |
@@ -198,8 +201,15 @@ to end: the running turn takes it at its next tool-round boundary.
   `delivered_mid_turn` with `metadata.delivered_to`, and the starting turn
   gets a `user_message` item `{"text", "delivered": "turn_start",
   "queued_turn_id"}` (and `turn.queued_delivered` with `delivered:
-  "turn_start"`). The model gets the text unwrapped, as consecutive user
-  messages. Queued task notifications start together the same way
+  "turn_start"`). The starting turn's `turn.started` names them in
+  `joined` (the queued turn ids, in order; feature
+  `queue_joined_named`), so a client knows the turn's prompts from its
+  first event. The model gets the text unwrapped, as consecutive user
+  messages (Claude Code's terminal UI). In a print session
+  (`mcp_non_interactive`: `sxh -p`) a joined plain prompt continues the
+  prompt before it on a new line of the same text block, as Claude
+  Code's print mode sends its queued prompts (`"two\nthree"`); its item
+  says `"joined": "line"`. Queued task notifications start together the same way
   (BG-29); prompts with `delivery: "turn_end"` and the daemon's own other
   inputs never join.
 - A `turn.queue.remove` racing a delivery is decided by the session actor:
@@ -308,6 +318,7 @@ callers that steer with text that is not queued).
 | `message.started` | `{turn_id, iteration, item_id, attempt, message_id?, usage?: {input_tokens, output_tokens, cache_read_input_tokens, cache_creation_input_tokens}}` — a model response's first event (Anthropic `message_start`): the provider's message id and the usage it reported then (output tokens so far, usually 1). Sent before the response's first `message.delta`. `sxh -p --include-partial-messages` writes them as Claude Code's `message_start` (`message.id`, `message.usage`), `api_message_id` and the result's `begun_message_ids` |
 | `provider.retrying` | `{turn_id, iteration, attempt, max_attempts, delay_ms, kind, error}` — a model call failed with a retryable error (`kind`: `rate_limit`, `overloaded`, `timeout`, `server`, `network`, …) and attempt `attempt` of `max_attempts` starts after `delay_ms`. Not sent for the first attempt. The turn's own failure, when the retries run out, is the durable `turn.failed` |
 | `turn.send_now` | progress of `turn.send_now` (§1, "Send now") |
+| `model.requesting` | `{session_id, turn_id, iteration}` — the turn is about to send model request `iteration` (after the tool-round boundary's deliveries and the request's hooks; feature `model_requesting`). `sxh -p --include-partial-messages` writes Claude Code's `system/status` `requesting` for each, with `user_message_uuids` when the SDK host's messages carry a uuid |
 
 Ephemeral events are not ordered against durable ones. A durable
 `message.created` (the `assistant_message` or `tool_call` of one model call)
@@ -1009,6 +1020,63 @@ conversation keeps a record of it, which the next model request carries:
 The next prompt joins the interrupt record in one user message. Turns the
 daemon cancels for its own reasons (send now, a stopped parent, shutdown)
 record none of this.
+
+### 9.3 Put back on interrupt (feature `cancel_put_back`)
+
+Claude Code 2.1.351 (`interrupt_requeue_taken_v1`, live:
+docs/cc-parity/captures/cc-2.1.351/sdkctl `sdk3-rq3`) puts a prompt back
+in its queue when the user's interrupt crosses with a running turn taking
+that prompt in: the sender still believed the prompt was waiting. The row
+the stopped turn wrote for the prompt leaves the conversation, so the
+model sees the prompt once, and the prompt runs next, in a turn of its
+own.
+
+The daemon cannot see what the sender believed. A client says so:
+
+```
+turn.cancel {session_id, turn_id, put_back: "<queued turn id>"}
+```
+
+`put_back` names the queued turn the running turn `turn_id` took
+(`turn.queued_delivered {queued_turn_id}`). The cancel is the user's
+interrupt as without the parameter (§9.1). When it ends the turn
+`CANCELLED`, the prompt goes back if all of these hold:
+
+- the named turn was delivered into `turn_id` mid-turn (`delivered:
+  "mid_turn"`), is a user's plain prompt, and was not put back before (a
+  prompt is put back at most once);
+- its `user_message` item is still in the conversation;
+- every item after it belongs to `turn_id` and is a `context`, `system`
+  or `api_system` item: the model has not answered it (no reasoning,
+  text or tool call, the reply so far of §9.1 included) and no later
+  prompt followed it. Of several prompts taken at one boundary only the
+  last can go back.
+
+Then the transaction that ends the turn also hides that `user_message`
+item (alone: what a hook added with it and the interrupt record stay)
+and inserts a new `QUEUED` turn with the prompt's input and metadata
+(`put_back_from: <the delivered turn>`; the delivered turn gets
+`put_back_to`), created at the delivered turn's time, so it is ahead of
+the prompts queued since. The events, in the same commit and right
+before `turn.cancelled` (a client that follows the turn knows of the
+prompt put back when it sees the turn end):
+
+```
+turn.queued          {turn_id: <new>, session_id, position: 1, source, put_back_from}
+turn.queued_put_back {session_id, turn_id: <cancelled>, from_turn_id: <delivered>,
+                      queued_turn_id: <new>, item_id, input}
+```
+
+A client drops `item_id` from its transcript on `turn.queued_put_back`.
+The queue then drains as after any turn, with one difference: a turn
+that carries a prompt put back starts alone (the prompts queued behind
+it do not join it at its start; they may be taken mid-turn). Its model
+request joins the interrupt record and the prompt in one user message,
+as after any stop.
+
+When a condition fails (the model had begun to answer, the turn ended
+another way), nothing is put back: the cancel is a plain interrupt and
+no `turn.queued_put_back` follows.
 
 ### 9.2 Notes given with a "Yes" (feature `approval_notes`)
 

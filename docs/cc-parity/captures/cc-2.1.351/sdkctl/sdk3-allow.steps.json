@@ -1,0 +1,3 @@
+[{"answer": "can_use_tool", "response": {"behavior": "allow", "updatedInput": "{{input}}"}},
+ {"send": {"type": "user", "message": {"role": "user", "content": "probe tool"}, "parent_tool_use_id": null, "session_id": "", "uuid": "66666666-6666-4666-8666-666666666666"}},
+ {"wait": "\"type\":\"result\"", "timeout": 40}, {"close": true}]
