@@ -14,6 +14,22 @@ branch `worktree-agent-ekuma`, from `origin/dev` at `0b3435a13`.
   gains `github.com/hajimehoshi/ekuma v0.6.0` as an indirect requirement.
   No default-build code imports it.
 
+## 0. Owner decisions (2026-12-20, OWN-093)
+
+- **Wait for ekuma 1.0.** No engine layer and no ekuma backend for now; the
+  study and the `-tags ekuma` prototype stay as they are. Revisit when ekuma
+  ships 1.0 (a stable Go API).
+- **Block the switch until ekuma can reuse a VM after a stop (G1).** No part
+  of sxh moves to ekuma while a timeout or memory stop leaves the VM unusable,
+  because the Code Mode REPL must keep what the script defined, as Claude Code
+  does.
+- **No upstream requests for now** (VM reuse after a stop, memory and stack
+  limits, source maps).
+- **No `ekuma/intl`** (+8.7 MiB) when the switch happens.
+
+Questions 4 to 6 of section 7 (parser, CI on both engines, version policy)
+wait for the revisit.
+
 ## 1. Verdict: go, with conditions
 
 ekuma is far ahead of goja on the language and on speed:
