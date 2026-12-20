@@ -57,7 +57,7 @@ func debugPrompt(e Env) string {
 	}
 	b.WriteString("\n## Session Debug Log\n\nThe debug log for the current session is at: `" + d.Path + "`\n\n")
 	b.WriteString(logTail(d.Log))
-	b.WriteString("\n\nFor additional context, grep for [ERROR] and [WARN] lines across the full file.\n\n")
+	b.WriteString("\n\nFor additional context, grep for [ERROR] and [WARN] lines across the full file. For what a local MCP server printed, grep for \"Server stderr:\" and read those lines.\n\n")
 	b.WriteString(daemonSection(d))
 	issue := e.Args
 	if issue == "" {

@@ -9,9 +9,9 @@ import (
 	"strings"
 )
 
-// Claude Code 2.1.339's keybindings-help, claude-api and
-// plugin-authoring skills (claude-api's text and files as 2.1.346 has
-// them; the other two are unchanged in 2.1.346).
+// Claude Code's keybindings-help, claude-api and plugin-authoring
+// skills. claude-api's text and files and plugin-authoring's are
+// 2.1.353's (docs/cc-parity/captures/cc-2.1.353/bundled-skills).
 
 func keybindingsHelp() Skill {
 	return Skill{
@@ -34,8 +34,8 @@ func claudeAPI() Skill {
 	return Skill{
 		Name:            ClaudeAPIName,
 		MenuDescription: "Build and debug apps that use the Claude API",
-		Description: "Reference for the Claude API / Anthropic SDK — model ids, pricing, params, streaming, tool use, MCP, agents, caching, token counting, model migration.\n" +
-			"TRIGGER — read FIRST, before you answer, run a command or open a file (already started? read it now); don't skip because it \"looks like a one-liner\" — whenever: the prompt names Claude/Anthropic in any form (Claude, Anthropic, Fable, Opus, Sonnet, Haiku, `anthropic`, `@anthropic-ai`, `claude-*`, `us.anthropic.*`, `[1m]`, `agent_01…`); the user asks about an LLM (pricing/model choice/limits/caching) — never answer from memory; OR the task is LLM-shaped with provider unstated (agent/MCP/tool-definition/multi-agent/RAG/LLM-judge/computer-use; generate/summarize/extract/classify/rewrite/converse over NL; debugging refusals/cutoffs/streaming/tool-calls/tokens).\n" +
+		Description: "Reference for the Claude API, SDKs, model migration and the `ant` CLI, which manages the user's account.\n" +
+			"TRIGGER — read FIRST, before you answer, run a command or open a file (already started? read it now); don't skip because it \"looks like a one-liner\" — whenever: the prompt names Claude/Anthropic in any form (Claude, Anthropic, Fable, Opus, Sonnet, Haiku, `anthropic`, `@anthropic-ai`, `claude-*`, `us.anthropic.*`, `[1m]`, `agent_01…`); the user asks about an LLM (pricing/model choice/limits/caching) — never answer from memory; the task touches their Claude Platform account; OR the task is LLM-shaped with provider unstated (agent/MCP/tool-definition/multi-agent/RAG/LLM-judge/computer-use; generate/summarize/extract/classify/rewrite/converse over NL; debugging refusals/cutoffs/streaming/tool-calls/tokens).\n" +
 			"SKIP only when another provider is being worked on (overrides all triggers): OpenAI/GPT/Gemini/Llama/Mistral/Cohere/Ollama named in the query; OR `grep -rE 'openai|langchain_openai|google.generativeai|genai|mistralai|cohere|ollama'` over the project hits (run this grep FIRST if no provider named — don't Read the file; if nothing hits, load this skill).",
 		Files:  "claude-api/files",
 		Prompt: claudeAPIPrompt,
@@ -223,6 +223,9 @@ var apiLanguages = []struct {
 	{"ruby", []string{"Gemfile"}, []string{".rb"}},
 	{"csharp", nil, []string{".cs", ".csproj"}},
 	{"php", []string{"composer.json"}, []string{".php"}},
+	// Rust is Claude Code 2.1.352's (probed on 2.1.353: last in
+	// precedence; Cargo.lock alone detects nothing).
+	{"rust", []string{"Cargo.toml"}, []string{".rs"}},
 }
 
 // DetectAPILanguage returns the claude-api language folder of a

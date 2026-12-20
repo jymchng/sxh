@@ -1,0 +1,72 @@
+# Skill files extracted by 2.1.353 that differ from 2.1.351 (diff -rq)
+Files claude-api/csharp/claude-api/README.md and claude-api/csharp/claude-api/README.md differ
+Files claude-api/csharp/claude-api/files-api.md and claude-api/csharp/claude-api/files-api.md differ
+Files claude-api/csharp/claude-api/streaming.md and claude-api/csharp/claude-api/streaming.md differ
+Files claude-api/csharp/claude-api/tool-use.md and claude-api/csharp/claude-api/tool-use.md differ
+Only in claude-api/csharp: managed-agents
+Files claude-api/go/claude-api/README.md and claude-api/go/claude-api/README.md differ
+Files claude-api/go/claude-api/files-api.md and claude-api/go/claude-api/files-api.md differ
+Files claude-api/go/claude-api/streaming.md and claude-api/go/claude-api/streaming.md differ
+Files claude-api/go/claude-api/tool-use.md and claude-api/go/claude-api/tool-use.md differ
+Files claude-api/go/managed-agents/README.md and claude-api/go/managed-agents/README.md differ
+Files claude-api/java/claude-api/README.md and claude-api/java/claude-api/README.md differ
+Files claude-api/java/claude-api/files-api.md and claude-api/java/claude-api/files-api.md differ
+Files claude-api/java/claude-api/opentelemetry.md and claude-api/java/claude-api/opentelemetry.md differ
+Files claude-api/java/claude-api/streaming.md and claude-api/java/claude-api/streaming.md differ
+Files claude-api/java/claude-api/tool-use.md and claude-api/java/claude-api/tool-use.md differ
+Files claude-api/java/managed-agents/README.md and claude-api/java/managed-agents/README.md differ
+Files claude-api/php/claude-api/README.md and claude-api/php/claude-api/README.md differ
+Files claude-api/php/claude-api/files-api.md and claude-api/php/claude-api/files-api.md differ
+Files claude-api/php/claude-api/streaming.md and claude-api/php/claude-api/streaming.md differ
+Files claude-api/php/claude-api/tool-use.md and claude-api/php/claude-api/tool-use.md differ
+Files claude-api/php/managed-agents/README.md and claude-api/php/managed-agents/README.md differ
+Files claude-api/python/claude-api/README.md and claude-api/python/claude-api/README.md differ
+Files claude-api/python/claude-api/files-api.md and claude-api/python/claude-api/files-api.md differ
+Files claude-api/python/claude-api/sdk-upgrade.md and claude-api/python/claude-api/sdk-upgrade.md differ
+Files claude-api/python/claude-api/streaming.md and claude-api/python/claude-api/streaming.md differ
+Files claude-api/python/claude-api/tool-use.md and claude-api/python/claude-api/tool-use.md differ
+Files claude-api/python/managed-agents/README.md and claude-api/python/managed-agents/README.md differ
+Files claude-api/ruby/claude-api/README.md and claude-api/ruby/claude-api/README.md differ
+Only in claude-api/ruby/claude-api: batches.md
+Only in claude-api/ruby/claude-api: files-api.md
+Files claude-api/ruby/claude-api/tool-use.md and claude-api/ruby/claude-api/tool-use.md differ
+Files claude-api/ruby/managed-agents/README.md and claude-api/ruby/managed-agents/README.md differ
+Only in claude-api: rust
+Files claude-api/shared/admin-api.md and claude-api/shared/admin-api.md differ
+Files claude-api/shared/anthropic-cli.md and claude-api/shared/anthropic-cli.md differ
+Files claude-api/shared/api-version-migration.md and claude-api/shared/api-version-migration.md differ
+Files claude-api/shared/async-tools.md and claude-api/shared/async-tools.md differ
+Only in claude-api/shared: beta-header-migration.md
+Files claude-api/shared/claude-platform-on-aws.md and claude-api/shared/claude-platform-on-aws.md differ
+Files claude-api/shared/error-codes.md and claude-api/shared/error-codes.md differ
+Files claude-api/shared/google-cloud-anthropic-managed.md and claude-api/shared/google-cloud-anthropic-managed.md differ
+Files claude-api/shared/live-sources.md and claude-api/shared/live-sources.md differ
+Files claude-api/shared/managed-agents-api-reference.md and claude-api/shared/managed-agents-api-reference.md differ
+Files claude-api/shared/managed-agents-client-patterns.md and claude-api/shared/managed-agents-client-patterns.md differ
+Files claude-api/shared/managed-agents-environments.md and claude-api/shared/managed-agents-environments.md differ
+Files claude-api/shared/managed-agents-onboarding-from-url.md and claude-api/shared/managed-agents-onboarding-from-url.md differ
+Files claude-api/shared/managed-agents-onboarding.md and claude-api/shared/managed-agents-onboarding.md differ
+Files claude-api/shared/managed-agents-overview.md and claude-api/shared/managed-agents-overview.md differ
+Files claude-api/shared/managed-agents-scheduled-deployments.md and claude-api/shared/managed-agents-scheduled-deployments.md differ
+Files claude-api/shared/managed-agents-self-hosted-sandboxes.md and claude-api/shared/managed-agents-self-hosted-sandboxes.md differ
+Files claude-api/shared/managed-agents-tools.md and claude-api/shared/managed-agents-tools.md differ
+Files claude-api/shared/managed-agents-webhooks.md and claude-api/shared/managed-agents-webhooks.md differ
+Files claude-api/shared/message-threads.md and claude-api/shared/message-threads.md differ
+Files claude-api/shared/model-migration.md and claude-api/shared/model-migration.md differ
+Files claude-api/shared/models.md and claude-api/shared/models.md differ
+Files claude-api/shared/opentelemetry.md and claude-api/shared/opentelemetry.md differ
+Files claude-api/shared/preserved-thinking-migration/causes.md and claude-api/shared/preserved-thinking-migration/causes.md differ
+Files claude-api/shared/preserved-thinking-migration/drop_block_probe.py and claude-api/shared/preserved-thinking-migration/drop_block_probe.py differ
+Files claude-api/shared/preserved-thinking-migration/prefix_diff.py and claude-api/shared/preserved-thinking-migration/prefix_diff.py differ
+Files claude-api/shared/preserved-thinking-migration.md and claude-api/shared/preserved-thinking-migration.md differ
+Files claude-api/shared/prompt-caching.md and claude-api/shared/prompt-caching.md differ
+Files claude-api/shared/terraform.md and claude-api/shared/terraform.md differ
+Files claude-api/shared/tool-use-concepts.md and claude-api/shared/tool-use-concepts.md differ
+Files claude-api/shared/user-profiles/profile_check.py and claude-api/shared/user-profiles/profile_check.py differ
+Files claude-api/shared/user-profiles.md and claude-api/shared/user-profiles.md differ
+Files claude-api/typescript/claude-api/files-api.md and claude-api/typescript/claude-api/files-api.md differ
+Files claude-api/typescript/claude-api/streaming.md and claude-api/typescript/claude-api/streaming.md differ
+Files claude-api/typescript/claude-api/tool-use.md and claude-api/typescript/claude-api/tool-use.md differ
+Files claude-api/typescript/managed-agents/README.md and claude-api/typescript/managed-agents/README.md differ
+Files plugin-authoring/reference.md and plugin-authoring/reference.md differ
+Files plugin-authoring/types/claude-code.d.ts and plugin-authoring/types/claude-code.d.ts differ

@@ -11,7 +11,7 @@
 // plugin-authoring) has them written once per daemon to a private
 // directory, and its prompt then starts with "Base directory for this
 // skill: <dir>", as in Claude Code. The claude-api and plugin-authoring
-// files are Claude Code 2.1.339's, unchanged (Anthropic's API reference
+// files are Claude Code 2.1.353's, unchanged (Anthropic's API reference
 // and Claude Code's mod engine, which sxh does not have).
 //
 // keybindings-help's tables are sxh's keymap (keybindings_test.go
