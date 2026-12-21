@@ -55,7 +55,9 @@ jobs:
           VERSION="${TAG#v}"
           OUT="sxh_${VERSION}_${GOOS}_${GOARCH}"
           mkdir -p "dist/$OUT"
-          LDFLAGS="-s -w -X 'github.com/sxh-io/sxh/internal/version.Version=${VERSION}'"
+          # Commit marks a release build: only a release build checks for
+          # updates by itself (internal/cli/autoupdate.go).
+          LDFLAGS="-s -w -X 'github.com/sxh-io/sxh/internal/version.Version=${VERSION}' -X 'github.com/sxh-io/sxh/internal/version.Commit=${GITHUB_SHA}' -X 'github.com/sxh-io/sxh/internal/version.Date=$(date -u +%Y-%m-%dT%H:%M:%SZ)'"
           # sxh is the TUI and the CLI subcommands; sxh-daemon is the daemon
           # sxh starts on demand. install.sh expects both in the archive.
           for cmd in sxh sxh-daemon; do

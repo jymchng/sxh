@@ -30,7 +30,7 @@ import (
 // environment or a settings file's env), with
 // CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC, with autoUpdates false in
 // ~/.sxh.json for an install that is not native (Claude Code's FC), and
-// for a development build.
+// for a development build (no release commit stamped).
 
 // Auto-update outcomes (AutoUpdateResult.Status).
 const (
@@ -123,7 +123,11 @@ func AutoUpdateOff(getenv func(string) string, u *UpdaterSettings, g *sxhhome.Gl
 			return "config"
 		}
 	}
-	if _, ok := parseVersion(version.String()); !ok {
+	// A build without a version, or without the commit the release
+	// workflow stamps (a source or test build), is a development build:
+	// it never updates itself, so no test or local build reaches the
+	// release site.
+	if _, ok := parseVersion(version.String()); !ok || version.Commit == "" || version.Commit == "none" {
 		return "development build"
 	}
 	return ""

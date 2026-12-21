@@ -60,9 +60,9 @@ func releaseServer(t *testing.T, ver string) *httptest.Server {
 func autoUpdateEnv(t *testing.T, u *UpdaterSettings) (dir string) {
 	t.Helper()
 	dir = t.TempDir()
-	oldRead, oldDir, oldLock, oldGlobal, oldVer := ReadUpdaterSettings, installDir, autoUpdateLock, autoUpdateGlobal, version.Version
+	oldRead, oldDir, oldLock, oldGlobal, oldVer, oldCommit := ReadUpdaterSettings, installDir, autoUpdateLock, autoUpdateGlobal, version.Version, version.Commit
 	t.Cleanup(func() {
-		ReadUpdaterSettings, installDir, autoUpdateLock, autoUpdateGlobal, version.Version = oldRead, oldDir, oldLock, oldGlobal, oldVer
+		ReadUpdaterSettings, installDir, autoUpdateLock, autoUpdateGlobal, version.Version, version.Commit = oldRead, oldDir, oldLock, oldGlobal, oldVer, oldCommit
 		mirror = ""
 		lastAutoUpdate = time.Time{}
 	})
@@ -70,7 +70,7 @@ func autoUpdateEnv(t *testing.T, u *UpdaterSettings) (dir string) {
 	installDir = func() (string, error) { return filepath.Join(dir, "bin"), nil }
 	autoUpdateLock = func() string { return filepath.Join(dir, "update.lock") }
 	autoUpdateGlobal = func() *sxhhome.Global { return nil }
-	version.Version = "1.0.0"
+	version.Version, version.Commit = "1.0.0", "0123abc"
 	lastAutoUpdate = time.Time{}
 	for _, k := range []string{"DISABLE_AUTOUPDATER", "DISABLE_UPDATES", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"} {
 		t.Setenv(k, "")
@@ -176,7 +176,11 @@ func TestAutoUpdateOff(t *testing.T) {
 	if why := AutoUpdateOff(get, nil, g); why != "" {
 		t.Fatalf("native install: %q", why)
 	}
-	version.Version = "dev"
+	version.Commit = "none"
+	if why := AutoUpdateOff(get, nil, nil); why != "development build" {
+		t.Fatalf("source build: %q", why)
+	}
+	version.Version, version.Commit = "dev", "0123abc"
 	if why := AutoUpdateOff(get, nil, nil); why != "development build" {
 		t.Fatalf("dev build: %q", why)
 	}

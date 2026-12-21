@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/cli"
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/credstore"
 	"github.com/sxh-io/sxh/internal/devprof"
@@ -939,6 +940,12 @@ func launch(o *options) int {
 		SafeMode:      safe,
 		SafeModeExit:  safeExit,
 		Worktree:      sel.created,
+		// Claude Code's auto-updater (OWN-101): a release build checks at
+		// start and every 30 minutes and installs in the background.
+		AutoUpdate: func(ctx context.Context) app.UpdateResult {
+			r := cli.AutoUpdate(ctx)
+			return app.UpdateResult{Status: r.Status, Version: r.Version}
+		},
 	}, tea.WithContext(context.Background()))
 	if info.Err != nil && !errors.Is(info.Err, tea.ErrInterrupted) {
 		writeCrash(info.Err)
