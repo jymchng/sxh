@@ -36,6 +36,7 @@ func (m *AgentsModule) waitingOf(ctx context.Context, childID string) *agents.Wa
 	// result, after starting a Monitor").
 	for _, mon := range m.childMonitors(ctx, childID) {
 		w.Shells++
+		w.Monitors++
 		if mon.Description != "" {
 			w.Descriptions = append(w.Descriptions, "monitor: "+mon.Description)
 		}

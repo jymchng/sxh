@@ -233,7 +233,10 @@ type Facts struct {
 // subagents of its own.
 type Waiting struct {
 	Shells int `json:"shells"`
-	Agents int `json:"agents"`
+	// Monitors counts the monitors among Shells (Claude Code names them
+	// apart: `waiting on 1 shell, 1 monitor`).
+	Monitors int `json:"monitors,omitempty"`
+	Agents   int `json:"agents"`
 	// Descriptions are the shells' descriptions (names) when given.
 	Descriptions []string  `json:"descriptions,omitempty"`
 	Since        time.Time `json:"since"`
@@ -689,12 +692,16 @@ func BuildOverview(facts []Facts) []OverviewEntry {
 // them.
 // Text is the panel form, Claude Code's label (2.1.337 Eat; live
 // 2.1.353 `waiting on 4 subagents · <description> · since 3:16 AM`):
-// `waiting on 1 shell`, `waiting on 1 shell, 2 subagents`. The panel
+// `waiting on 1 shell`, `waiting on 1 shell, 1 monitor, 2 subagents`
+// (2.1.337 NRn). The panel
 // adds the agent's description and since when (AGENT-11, AGENT-37).
 func (w *Waiting) Text() string {
 	var parts []string
-	if w.Shells > 0 {
-		parts = append(parts, fmt.Sprintf("%d shell%s", w.Shells, plural(w.Shells)))
+	if sh := w.Shells - w.Monitors; sh > 0 {
+		parts = append(parts, fmt.Sprintf("%d shell%s", sh, plural(sh)))
+	}
+	if w.Monitors > 0 {
+		parts = append(parts, fmt.Sprintf("%d monitor%s", w.Monitors, plural(w.Monitors)))
 	}
 	if w.Agents > 0 {
 		parts = append(parts, fmt.Sprintf("%d subagent%s", w.Agents, plural(w.Agents)))
