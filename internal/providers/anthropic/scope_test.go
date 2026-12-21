@@ -322,3 +322,43 @@ func TestBlindHealInlinesDeferredTools(t *testing.T) {
 		}
 	}
 }
+
+// In a later turn the inlined-tools note of the last attempt is the
+// block before that turn's prompt (Claude Code 2.1.353, parity run
+// sdk353/failed: messages[2].content = [note, prompt]); sxh put it with
+// the first message's notices.
+func TestBlindHealNoteGoesBeforeTheLastPrompt(t *testing.T) {
+	var bodies []anthropicRequest
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var b anthropicRequest
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &b)
+		bodies = append(bodies, b)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = io.WriteString(w, `{"type":"error","error":{"type":"invalid_request_error","message":"messages: something is wrong"}}`)
+	}))
+	t.Cleanup(srv.Close)
+	a := New(Options{BaseURL: srv.URL, Model: "claude-opus-5-5", Client: srv.Client()})
+	req := mcpConversation("Bash", "Read", "ToolSearch", "Write")
+	req.DeferredTools = []providers.ToolDef{{Name: "WebFetch", Description: "Fetches."}}
+	req.Messages = append(req.Messages,
+		providers.Message{Role: providers.RoleAssistant, Blocks: []providers.ContentBlock{providers.TextBlock{Text: "Done."}}},
+		providers.Message{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: "Run it again."}}})
+	if err := drain(t, a, req); err == nil {
+		t.Fatal("want the 400 as the error")
+	}
+	if len(bodies) != 4 {
+		t.Fatalf("requests = %d", len(bodies))
+	}
+	msgs := bodies[3].Messages
+	lastMsg := msgs[len(msgs)-1]
+	if len(lastMsg.Content) != 2 || lastMsg.Content[0].Text != "<system-reminder>\n"+InlinedToolsNote+"\n</system-reminder>\n" || lastMsg.Content[1].Text != "Run it again." {
+		t.Fatalf("last message = %+v", lastMsg.Content)
+	}
+	for _, c := range msgs[0].Content {
+		if strings.Contains(c.Text, InlinedToolsNote) {
+			t.Fatal("the note is with the first message's notices")
+		}
+	}
+}

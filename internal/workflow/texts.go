@@ -281,3 +281,13 @@ func jsString(s string) string {
 	_ = e.Encode(s)
 	return strings.TrimSuffix(b.String(), "\n")
 }
+
+// ResumedAgentNote is the message a workflow agent gets when its
+// conversation goes on after it was cut off: a resumed run whose
+// journal has the agent started and not finished (Claude Code 2.1.352,
+// live: the last message of the continued agent's first request, after
+// the result of the call that was running, agent.SessionEndedText;
+// capture cc-2.1.353/workflow-agent-continue). 2.1.351 started such an
+// agent again from its task. The words cover the other case of the
+// same change too, an agent that waited for a usage limit to reset.
+const ResumedAgentNote = "You were paused, maybe for hours, and can go on now. Files and anything else you looked at before the pause may have changed since. Tool calls that failed at a usage limit can be made again."

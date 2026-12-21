@@ -161,3 +161,30 @@ func TestModelFallbackLine(t *testing.T) {
 		}
 	}
 }
+
+// With --include-partial-messages a result always has
+// begun_message_ids, empty when the turn was stopped before a response
+// began (Claude Code 2.1.353, parity run sdk353/rwunanswered:
+// `"begun_message_ids":[]` on the error_during_execution result);
+// without the flag the key is absent. sxh left the empty list out.
+func TestBegunMessageIDsWithPartialMessages(t *testing.T) {
+	for _, partial := range []bool{true, false} {
+		r := headlessRun{partial: partial, cc: newCCOut("ses-1")}
+		var res ccResult
+		r.ccResultExtras(&res, state.New())
+		b, err := json.Marshal(res)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(string(b), `"begun_message_ids":[]`); got != partial {
+			t.Errorf("partial %v: %s", partial, b)
+		}
+		if partial {
+			r.cc.noteBegun("msg_1")
+			r.ccResultExtras(&res, state.New())
+			if b, _ := json.Marshal(res); !strings.Contains(string(b), `"begun_message_ids":["msg_1"]`) {
+				t.Errorf("a begun response: %s", b)
+			}
+		}
+	}
+}

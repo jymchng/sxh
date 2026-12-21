@@ -1,0 +1,7 @@
+{"rules":[
+{"name":"s0","match":{"prompt":"probe","step":0,"tools":true},"reply":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"curl -sS -m 6 http://example.org/","description":"Fetch a host that is not allowed"}}]}},
+{"name":"s1","match":{"prompt":"probe","step":1,"tools":true},"reply":{"content":[{"type":"text","text":"Done."}]}},
+{"name":"m0","match":{"prompt":"multi","step":0,"tools":true},"reply":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"curl -sS -m 6 http://example.org/; curl -sS -m 6 http://example.net/; curl -sS -m 6 http://example.com/","description":"Fetch three hosts"}}]}},
+{"name":"m1","match":{"prompt":"multi","step":1,"tools":true},"reply":{"content":[{"type":"text","text":"Multi done."}]}},
+{"name":"q0","match":{"prompt":"queued"},"reply":{"content":[{"type":"text","text":"Queued answered."}]}}
+]}

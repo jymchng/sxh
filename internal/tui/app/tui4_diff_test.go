@@ -412,3 +412,16 @@ func TestDiffDockLongRepositoryNames(t *testing.T) {
 		t.Fatalf("click on a wrapped tab: %q %d", st.repo, st.dock.Repo)
 	}
 }
+
+// The panel with a tab for each repository of the session (D352-04).
+func TestGoldenDiffDockTabs(t *testing.T) {
+	mk := func(t *testing.T) *fixture {
+		f := newTUI4Fixture(t, withRecords(scriptRepos(true, "main", "other")),
+			append([]string{"workspace_git", "workspace_git_base", "workspace_git_repos"}, recFeatures...)...)
+		f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+		return f
+	}
+	goldens(t, "diff-dock-tabs", mk, func(f *fixture) {
+		f.send(later(func(m *Model) tea.Cmd { return m.openDock(false) }))
+	})
+}

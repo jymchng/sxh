@@ -20,7 +20,7 @@ func TestSubagentClassifierReadsUserMessages(t *testing.T) {
 		{Role: automode.RoleUser, Text: "  "},
 	}
 	root := []automode.Entry{{Role: automode.RoleUser, Text: "start"}, {Role: automode.RoleDelegator, Text: "task"}}
-	got := userMessagesOf([][]automode.Entry{parent, root}, 20)
+	got := userMessagesOf([][]automode.Entry{parent, root})
 	want := []automode.Entry{
 		{Role: automode.RoleUser, Text: "start"},
 		{Role: automode.RoleUser, Text: "clean the build folder, I do not need it"},
@@ -29,10 +29,7 @@ func TestSubagentClassifierReadsUserMessages(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("%+v", got)
 	}
-	if got := userMessagesOf([][]automode.Entry{parent, root}, 2); !reflect.DeepEqual(got, want[1:]) {
-		t.Fatalf("the latest two: %+v", got)
-	}
-	if got := userMessagesOf(nil, 20); got != nil {
+	if got := userMessagesOf(nil); got != nil {
 		t.Fatalf("a main session: %+v", got)
 	}
 }

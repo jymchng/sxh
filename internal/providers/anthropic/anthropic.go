@@ -474,6 +474,9 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	final := ctx.Value(finalHealKey{}) != nil
 	if final || !providers.AcceptsMidConversationSystem(model, lookup) {
 		msgs = providers.LegacyReminders(msgs)
+		if final {
+			msgs = endInlinedNote(msgs)
+		}
 	} else {
 		if providers.ReminderSystemMessages(model) {
 			msgs = providers.WrapSystemMessages(msgs)
@@ -913,6 +916,28 @@ type finalHealKey struct{}
 // tools are declared in full (Claude Code 2.1.339's text).
 const InlinedToolsNote = "ToolSearch is no longer available. Tools listed earlier as deferred that are still available are declared in full: call them directly."
 
+// endInlinedNote ends the inlined-tools note's reminder block with a new
+// line, as Claude Code writes it (2.1.351 and 2.1.353, parity runs
+// errors/invalid and sdk353/failed: the other reminders of the request
+// end at their closing tag). msgs is not modified.
+func endInlinedNote(msgs []providers.Message) []providers.Message {
+	note := providers.SystemReminder(InlinedToolsNote)
+	for i := len(msgs) - 1; i >= 0; i-- {
+		for j, b := range msgs[i].Blocks {
+			if tb, ok := b.(providers.TextBlock); ok && tb.Text == note {
+				out := slices.Clone(msgs)
+				m := out[i]
+				m.Blocks = slices.Clone(m.Blocks)
+				tb.Text += "\n"
+				m.Blocks[j] = tb
+				out[i] = m
+				return out
+			}
+		}
+	}
+	return msgs
+}
+
 // next applies the next heal of the request in place and reports whether
 // there was one; false: the last heal (finalHealRequest) is next.
 func (h *blindHeal) next(body *anthropicRequest) bool {
@@ -977,13 +1002,27 @@ func finalHealRequest(req providers.Request, inlined bool) providers.Request {
 	out := req
 	out.Tools, out.DeferredTools = append(builtins, mcp...), nil
 	out.Messages = slices.Clone(req.Messages)
+	// The note is the last notice of the last user message: sxh keeps a
+	// message's notices in the system message after it, and the last
+	// attempt writes them before its text. So the note joins that system
+	// message, or is one of its own (Claude Code 2.1.353, parity run
+	// sdk353/failed: in a second turn the note is the block before that
+	// turn's prompt, not a part of the first message's reminders).
+	last := -1
 	for i := len(out.Messages) - 1; i >= 0; i-- {
-		if out.Messages[i].Role == providers.RoleSystem {
-			m := out.Messages[i]
-			m.Blocks = append(slices.Clone(m.Blocks), providers.TextBlock{Text: InlinedToolsNote})
-			out.Messages[i] = m
+		if out.Messages[i].Role == providers.RoleUser {
+			last = i
 			break
 		}
+	}
+	note := providers.TextBlock{Text: InlinedToolsNote}
+	switch {
+	case last >= 0 && last+1 < len(out.Messages) && out.Messages[last+1].Role == providers.RoleSystem:
+		m := out.Messages[last+1]
+		m.Blocks = append(slices.Clone(m.Blocks), note)
+		out.Messages[last+1] = m
+	case last >= 0:
+		out.Messages = slices.Insert(out.Messages, last+1, providers.Message{Role: providers.RoleSystem, Blocks: []providers.ContentBlock{note}})
 	}
 	return out
 }

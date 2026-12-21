@@ -1530,6 +1530,7 @@ func (c *sdkCtl) ccMCPServers(ctx context.Context) []any {
 	c.mu.Lock()
 	started := c.started
 	c.mu.Unlock()
+	var dynamic map[string]json.RawMessage
 	for _, s := range c.mcpList(ctx) {
 		if s.Scope == "plugin" && s.Transport == "sdk" {
 			continue // a mod's tools: not an MCP server of Claude Code's
@@ -1551,6 +1552,10 @@ func (c *sdkCtl) ccMCPServers(ctx context.Context) []any {
 			scope, source, transport = "dynamic", "sdk", "sdk"
 		} else if len(s.Config) > 0 {
 			e["config"] = s.Config
+		} else if cfg, ok := c.dynamicMCPConfig(ctx, &dynamic)[s.Name]; ok && s.Scope == "dynamic" {
+			// A server the host set (mcp_set_servers): its entry as
+			// given (Claude Code 2.1.353, parity run sdk353/mcpbg).
+			e["config"] = cfg
 		}
 		if transport != "" {
 			e["transport"] = transport
@@ -1628,6 +1633,25 @@ func (c *sdkCtl) mcpServerCall(ctx context.Context, id string, req map[string]an
 		return
 	}
 	c.success(id, nil)
+}
+
+// dynamicMCPConfig is the session's dynamic servers by name, each as it
+// was given; read once per answer (cache).
+func (c *sdkCtl) dynamicMCPConfig(ctx context.Context, cache *map[string]json.RawMessage) map[string]json.RawMessage {
+	if *cache != nil {
+		return *cache
+	}
+	var doc struct {
+		MCPServers map[string]json.RawMessage `json:"mcpServers"`
+	}
+	if raw := c.sessionInfo(ctx).Config["mcp_config"]; raw != "" {
+		_ = json.Unmarshal([]byte(raw), &doc)
+	}
+	if doc.MCPServers == nil {
+		doc.MCPServers = map[string]json.RawMessage{}
+	}
+	*cache = doc.MCPServers
+	return *cache
 }
 
 // mcpSetServers replaces the session's dynamic servers (--mcp-config's

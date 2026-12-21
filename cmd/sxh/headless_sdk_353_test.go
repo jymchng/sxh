@@ -189,6 +189,19 @@ func TestSDKMCPSetServersInBackground(t *testing.T) {
 	if p, ok := body["pending"].([]any); !ok || len(p) != 1 || len(body["added"].([]any)) != 0 {
 		t.Errorf("second request = %v, want pending [slow] and nothing added", body)
 	}
+	// mcp_status shows the server with the entry the host gave.
+	h.control("st", map[string]any{"subtype": "mcp_status"})
+	stBody, _ := h.response("st")["response"].(map[string]any)
+	list, _ := stBody["mcpServers"].([]any)
+	var entry map[string]any
+	for _, v := range list {
+		if m, _ := v.(map[string]any); m["name"] == "slow" {
+			entry = m
+		}
+	}
+	if cfg, _ := entry["config"].(map[string]any); entry == nil || cfg["command"] != "sleep" || cfg["type"] != "stdio" || entry["scope"] != "dynamic" {
+		t.Errorf("mcp_status entry = %v, want the server's config", entry)
+	}
 	// Removing all: the key is there, empty.
 	h.control("s3", map[string]any{"subtype": "mcp_set_servers", "servers": map[string]any{}, "connect_in_background": true})
 	body, _ = h.response("s3")["response"].(map[string]any)

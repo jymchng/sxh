@@ -1038,14 +1038,14 @@ func (m *AutoModeModule) transcript(ctx context.Context, sess *session.Session, 
 	return out, toolsBefore, nil
 }
 
-// parentUserMessages bounds the user's messages of the launching
-// conversations that a subagent's classifier request carries.
-const parentUserMessages = 20
-
 // ancestorUserMessages returns, for a subagent's session, the user's
 // recent messages in the conversations that launched it, oldest first
 // (Claude Code 2.1.352, D352-52: "the safety check of a subagent's
 // actions now reads your recent messages"); nil for a main session.
+// "Recent" is the window a check of the launching conversation itself
+// reads (autoTranscriptItems): Claude Code's own number is not
+// measurable offline, where its check of an action runs on the server
+// (captures/cc-2.1.353/subagent-check/NOTES.md).
 func (m *AutoModeModule) ancestorUserMessages(ctx context.Context, sess *session.Session) []automode.Entry {
 	var chains [][]automode.Entry
 	seen := map[string]bool{sess.ID: true}
@@ -1060,14 +1060,13 @@ func (m *AutoModeModule) ancestorUserMessages(ctx context.Context, sess *session
 		}
 		cur = parent
 	}
-	return userMessagesOf(chains, parentUserMessages)
+	return userMessagesOf(chains)
 }
 
 // userMessagesOf keeps the user's own lines of the launching
-// conversations (nearest first in chains), the last limit of them,
-// oldest first: no tool call, no delegated task and no input nobody
-// typed.
-func userMessagesOf(chains [][]automode.Entry, limit int) []automode.Entry {
+// conversations (nearest first in chains), oldest first: no tool call,
+// no delegated task and no input nobody typed.
+func userMessagesOf(chains [][]automode.Entry) []automode.Entry {
 	var out []automode.Entry
 	for i := len(chains) - 1; i >= 0; i-- {
 		for _, e := range chains[i] {
@@ -1075,9 +1074,6 @@ func userMessagesOf(chains [][]automode.Entry, limit int) []automode.Entry {
 				out = append(out, e)
 			}
 		}
-	}
-	if len(out) > limit {
-		out = out[len(out)-limit:]
 	}
 	return out
 }

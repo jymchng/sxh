@@ -513,6 +513,30 @@ server it connects to.
   server later sends `notifications/elicitation/complete`, the daemon emits
   `mcp.elicitation_complete {server, elicitation_id}` and runs the
   `elicitation_complete` notification hooks.
+- **Sign-in confirmation** (Claude Code 2.1.353). A sign-in that Claude
+  started with a server's `mcp__<server>__authenticate` tool is confirmed
+  by the person after the browser step, before the authorization code is
+  exchanged. The daemon raises an elicitation of its own in the session
+  (no turn, no call): payload `{server, message, mode: "form", tool:
+  "mcp__<server>__authenticate", requested_schema: {type: "object",
+  properties: {}, title: "<origin of the server's URL>"}}`, `message`
+  `Finish signing in to <server>? Choose Yes only if you just signed in to
+  <server> in your browser and it then said “Return to sxh”. If you didn't
+  sign in, or it showed an error, choose No, because someone else may be
+  trying to connect <server> to their account.` A client that knows the
+  tool name draws Claude Code's permission card (`Tool use`, `<server> —
+  Finish Signing In Tool: (MCP)`, `server: "<origin>"`, `Do you want to
+  proceed?`, `1. Yes`, `2. No` with No selected); another client shows the
+  usual empty form. `{action: "accept"}` finishes the sign-in; `decline`
+  and a cancelled question end it with the code unused and are kept for
+  the session: the tool then answers `The user turned down signing in to
+  <server> in this session. …` and starts no other sign-in. Without an
+  answer in 5 minutes the sign-in stops. A session that cannot ask
+  (`mcp_non_interactive`, unattended, `permissions.denyInsteadOfPrompting`)
+  starts no sign-in: the tool answers `This session can't finish a sign-in
+  for <server>. Ask the user to run /mcp in this session's terminal, or
+  `sxh mcp login <server>` in their own terminal, and sign in there.` A
+  sign-in started with `mcp.authenticate` (`/mcp`) is not confirmed.
 - **Sign-in prompt** (feature `mcp_sign_in_prompt`, Claude Code 2.1.349).
   A tool call to a remote (HTTP or SSE) server that refuses it for want of
   a sign-in (no grant, or a grant it no longer accepts and that could not

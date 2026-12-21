@@ -100,7 +100,11 @@ func TestCodeReviewFlagSuggestions(t *testing.T) {
 		"/code-review --stack --comment --fix --include-nits --include-pre-existing --max-findings 3 --",
 		"/code-review hi", "/code-review high --stack --x", "/code-review x --INC", "/code-review --max-findings ",
 	} {
-		eq(text, start(text), "❯ "+strings.TrimRight(text, " "))
+		// (The first text wraps at the fixture's 80 columns.)
+		f := start(text)
+		if got := rows(f); len(got) != 1 || !strings.HasPrefix("❯ "+text, got[0]) {
+			t.Fatalf("%s lists flags:\n%s", text, f.screen())
+		}
 	}
 
 	// A flag typed in full: Enter runs the command.
