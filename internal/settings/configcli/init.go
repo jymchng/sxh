@@ -330,7 +330,7 @@ func (r *run) cmdInit(p *cmdline.Parsed) error {
 			return r.restartNote(p, settings.KeyProviders, true)
 		}
 		if r.DaemonRunning != nil && r.DaemonRunning() {
-			fmt.Fprintln(w, "  sxh daemon restart                                    sxh-daemon is running and reads providers when it starts")
+			fmt.Fprintln(w, "  sxh daemon restart                                    apply providers now (sxh-daemon also restarts itself once no turn runs)")
 		}
 	}
 	return nil

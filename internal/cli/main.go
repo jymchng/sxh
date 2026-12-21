@@ -296,6 +296,15 @@ func restartDaemon(ctx context.Context, cfg *config.Config, drain time.Duration)
 		}
 		cancel()
 		_ = c.Close()
+		if rpcErr := (*client.RPCError)(nil); errors.As(err, &rpcErr) && strings.Contains(rpcErr.Message, "already under way") {
+			// The daemon restarts already (it restarts itself when its
+			// own settings or binary change, OWN-101): wait for that one.
+			err = nil
+			if len(env) > 0 {
+				restartNote = "sxh-daemon was already restarting, so the provider keys of this shell were not carried: run `sxh daemon restart` again to carry them."
+			}
+			env = nil
+		}
 		if err == nil && res.PID > 0 {
 			oldPID = res.PID
 		}

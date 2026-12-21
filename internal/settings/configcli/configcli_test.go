@@ -552,7 +552,7 @@ func TestDaemonRestartNote(t *testing.T) {
 	}
 	f.running = true
 	has(t, f.ok("set", "providers.main.baseUrl", "http://localhost:4001/v1"),
-		`Set providers.main.baseUrl = "http://localhost:4001/v1"`, "sxh-daemon reads providers when it starts: run `sxh daemon restart`")
+		`Set providers.main.baseUrl = "http://localhost:4001/v1"`, "sxh-daemon reads providers when it starts: it restarts itself to apply it once no turn is running (give --restart to restart it now).")
 	if f.doc(f.user)["providers"].(map[string]any)["main"].(map[string]any)["baseUrl"] != "http://localhost:4001/v1" {
 		t.Fatalf("file: %s", f.read(f.user))
 	}

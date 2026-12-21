@@ -327,7 +327,7 @@ func (r *run) tree() *cmdline.Command {
 	withScope := func(what string, more ...*cmdline.Option) []*cmdline.Option {
 		return append(more, scopeOptions(what)...)
 	}
-	restart := opt("--restart", "Run `sxh daemon restart` when the change needs it (providers, daemon, apiKeyHelper, …)")
+	restart := opt("--restart", "Run `sxh daemon restart` now when the change needs it (providers, daemon, apiKeyHelper, …); without it sxh-daemon restarts itself once no turn runs")
 	return &cmdline.Command{
 		Name: "config", HelpCommand: true,
 		Summary: "path|init|get|set|unset|add|remove|list|keys|describe|edit|validate: read and change the settings files (sxh only)",
