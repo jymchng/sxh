@@ -25,6 +25,9 @@ type UpdaterSettings struct {
 	RequiredMinimumVersion string `json:"requiredMinimumVersion,omitempty"`
 	RequiredMaximumVersion string `json:"requiredMaximumVersion,omitempty"`
 	DownloadsMirrorURL     string `json:"downloadsMirrorUrl,omitempty"`
+	// Env: DISABLE_AUTOUPDATER and DISABLE_UPDATES from the settings'
+	// env.
+	Env map[string]string `json:"env,omitempty"`
 }
 
 // ReadUpdaterSettings runs sxh-daemon updater-settings (replaced in

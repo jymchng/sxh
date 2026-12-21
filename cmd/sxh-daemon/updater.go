@@ -29,6 +29,10 @@ type updaterOutput struct {
 	RequiredMinimumVersion string `json:"requiredMinimumVersion,omitempty"`
 	RequiredMaximumVersion string `json:"requiredMaximumVersion,omitempty"`
 	DownloadsMirrorURL     string `json:"downloadsMirrorUrl,omitempty"`
+	// Env holds DISABLE_AUTOUPDATER and DISABLE_UPDATES from the
+	// settings files' env (Claude Code applies both from settings,
+	// before the auto-updater checks them).
+	Env map[string]string `json:"env,omitempty"`
 }
 
 func updaterSettings(args []string, stdout, stderr io.Writer) int {
@@ -54,6 +58,14 @@ func updaterSettings(args []string, stdout, stderr io.Writer) int {
 	out.RequiredMinimumVersion = managed("requiredMinimumVersion")
 	out.RequiredMaximumVersion = managed("requiredMaximumVersion")
 	out.DownloadsMirrorURL = managed("downloadsMirrorUrl")
+	for k, v := range snap.Map(settings.KeyEnv) {
+		if k == "DISABLE_AUTOUPDATER" || k == "DISABLE_UPDATES" {
+			if out.Env == nil {
+				out.Env = map[string]string{}
+			}
+			out.Env[k] = v
+		}
+	}
 	b, err := json.Marshal(out)
 	if err != nil {
 		fmt.Fprintln(stderr, "sxh-daemon:", err)
