@@ -384,7 +384,7 @@ func (s *Session) SeedTree(root TreeNode) {
 		}
 	}
 	// The agents below the children (the panel's tree while one of them
-	// is viewed, AGENT-41).
+	// is viewed, AGENT-37).
 	old := a.nested
 	a.nested, a.under, a.parent = map[string]*Subagent{}, map[string][]string{}, map[string]string{}
 	var walk func(n *TreeNode)

@@ -268,7 +268,7 @@ func (m *Model) panelRows() []*state.Subagent {
 }
 
 // panelTree is the panel's rows in their tree: main's children, and
-// while an agent is viewed, as in Claude Code 2.1.353 (AGENT-41), the
+// while an agent is viewed, as in Claude Code 2.1.353 (AGENT-37), the
 // agents the viewed one started, its siblings and its ancestors, less
 // the finished rows the user cleared. The agents below main's children
 // come from the root's session.tree (polled while a child is viewed),

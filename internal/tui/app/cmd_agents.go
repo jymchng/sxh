@@ -159,7 +159,7 @@ func (m *Model) openChild(childID string, keepFocus bool) tea.Cmd {
 		cv.parentID, cv.parentTitle = prev.parentID, prev.parentTitle
 	}
 	// From a child's view the sibling is in the root's mirror, and an
-	// agent below a child in the root's polled tree (AGENT-41).
+	// agent below a child in the root's polled tree (AGENT-37).
 	if ps := m.panelSession(); ps.Agents().Lookup(childID) != nil {
 		c := ps.Agents().Lookup(childID)
 		cv.desc, cv.typ = c.Label(), c.TypeName()
@@ -243,7 +243,7 @@ func (m *Model) pollRootTree() tea.Cmd {
 					if err == nil {
 						p.s.SeedTree(r.Root)
 						// The viewed agent's own agents, for the panel's
-						// tree (AGENT-41).
+						// tree (AGENT-37).
 						if sub := r.Root.Subtree(m.s.ID()); sub != nil && m.s.ID() != root {
 							m.s.SeedTree(*sub)
 						}

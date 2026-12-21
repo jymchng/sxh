@@ -105,7 +105,7 @@ type PanelTree map[string]PanelNode
 
 // PanelTreeRows orders the panel's rows as Claude Code 2.1.353 does
 // while an agent is viewed (bPo, Kb, tlt; captures
-// cc-2.1.353/agent-panel-tree, AGENT-41): the agents of the viewed
+// cc-2.1.353/agent-panel-tree, AGENT-37): the agents of the viewed
 // one, those of its parent (its siblings and itself), and the chain of
 // its ancestors, each under its parent in start order. top are main's
 // children as listed (PanelRowsAt), path the agents from a child of
@@ -395,7 +395,7 @@ func PanelViewRowsDecorated(env dialogs.Env, rows []*state.Subagent, w, maxRows 
 
 // PanelViewTree is PanelViewRowsDecorated with the rows placed in a tree
 // (PanelTreeRows), as Claude Code 2.1.353 draws the panel while an agent
-// is viewed (AGENT-41):
+// is viewed (AGENT-37):
 //
 //	  ◯ main
 //	  ◯ general-purpose      Coordinate the kids              37s · ↓ 110 tokens

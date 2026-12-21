@@ -1,6 +1,7 @@
 package state
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -211,6 +212,40 @@ func TestSeedTree(t *testing.T) {
 	a := s.Agents()
 	if len(a.All()) != 2 || a.Running() != 1 || a.Get("c1").Descendants != 1 || a.Get("c1").Queued != 2 || a.ForCall("k1") == nil {
 		t.Fatalf("tree seed: %+v", a.All())
+	}
+}
+
+// TestSeedTreeNested: the agents below the children are kept from
+// session.tree (the panel's tree while one is viewed, AGENT-37).
+func TestSeedTreeNested(t *testing.T) {
+	s := load(t)
+	s.SeedTree(TreeNode{SessionID: "ses_1", Children: []TreeNode{
+		{SessionID: "c1", Kind: "subagent", Status: "running", Children: []TreeNode{
+			{SessionID: "g2", Kind: "subagent", Status: "running", CreatedAt: at(5)},
+			{SessionID: "g1", Kind: "subagent", Status: "running", CreatedAt: at(3), Description: "first",
+				Children: []TreeNode{{SessionID: "h1", Kind: "subagent", Status: "running"}}},
+		}},
+	}})
+	a := s.Agents()
+	if len(a.All()) != 1 || a.Get("g1") != nil {
+		t.Fatalf("children: %+v", a.All())
+	}
+	below := a.Below("c1")
+	if len(below) != 2 || below[0].ChildID != "g1" || below[0].Descendants != 1 || below[1].ChildID != "g2" {
+		t.Fatalf("below c1: %+v", below)
+	}
+	if got := a.PathTo("h1"); strings.Join(got, ">") != "c1>g1>h1" {
+		t.Fatalf("path to h1: %v", got)
+	}
+	if got := a.PathTo("c1"); strings.Join(got, ">") != "c1" || a.PathTo("nope") != nil {
+		t.Fatalf("path to c1: %v", got)
+	}
+	if a.Lookup("g1").Description != "first" || a.Lookup("c1") == nil {
+		t.Fatal("lookup")
+	}
+	root := TreeNode{SessionID: "r", Children: []TreeNode{{SessionID: "c", Children: []TreeNode{{SessionID: "g"}}}}}
+	if n := root.Subtree("g"); n == nil || n.SessionID != "g" || root.Subtree("x") != nil {
+		t.Fatal("subtree")
 	}
 }
 
