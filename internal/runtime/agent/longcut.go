@@ -2,7 +2,10 @@ package agent
 
 import (
 	"fmt"
+	"strings"
 	"unicode/utf16"
+
+	"github.com/sxh-io/sxh/internal/providers"
 )
 
 // One very long user message (Claude Code 2.1.353, D352-21; capture
@@ -52,4 +55,28 @@ func LongTextUnits(text string) int {
 		n += utf16.RuneLen(r)
 	}
 	return n
+}
+
+// NoVisibleOutputText is the block Claude Code 2.1.353 adds after a
+// reply of thinking only, which it leaves out of the next request
+// (parity probe r3think, 2026-12-21).
+const NoVisibleOutputText = "<system-reminder>\n[Your previous response had no visible output. Please continue and produce a user-visible response.]\n</system-reminder>"
+
+// appendToLastUser adds a text block to the last message when it is the
+// user's (the prompt's text then ends in a newline), else a user message.
+func appendToLastUser(msgs []providers.Message, text string) []providers.Message {
+	if n := len(msgs) - 1; n >= 0 && msgs[n].Role == providers.RoleUser {
+		m := msgs[n]
+		bl := append([]providers.ContentBlock(nil), m.Blocks...)
+		if k := len(bl) - 1; k >= 0 {
+			if tb, ok := bl[k].(providers.TextBlock); ok && !strings.HasSuffix(tb.Text, "\n") {
+				tb.Text += "\n"
+				bl[k] = tb
+			}
+		}
+		m.Blocks = append(bl, providers.TextBlock{Text: text})
+		out := append([]providers.Message(nil), msgs[:n]...)
+		return append(out, m)
+	}
+	return append(msgs, providers.Message{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: text}}})
 }

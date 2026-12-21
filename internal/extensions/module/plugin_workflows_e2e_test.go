@@ -27,6 +27,9 @@ func TestPluginWorkflowsInTheSession(t *testing.T) {
 	}, nil)
 	ctx := context.Background()
 	sid := e.session(e.c, "admin")
+	if err := e.c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "permission_mode": "bypassPermissions"}, nil); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := e.c.PluginEnable(ctx, client.PluginEnableOptions{SessionID: sid, Name: "kit", Scope: "user"}); err != nil {
 		t.Fatal(err)
 	}

@@ -192,6 +192,12 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 		}
 		stop := "stop_sequence" // Claude Code 2.1.339's api_error result (captured)
 		res.StopReason = &stop
+		if res.APIErrorKind == "prompt_too_long" {
+			// Claude Code 2.1.353 (capture cc-2.1.353/long-message):
+			// terminal_reason prompt_too_long; api_error is on the
+			// assistant message, not the result.
+			res.Terminal, res.APIErrorKind = "prompt_too_long", ""
+		}
 		if r.structured() {
 			r.ccAPIErrorMessage(t, msg, res.APIError, res.APIErrorType)
 		}
@@ -524,6 +530,16 @@ func (r headlessRun) ccAPIErrorMessage(t *state.Turn, text string, status json.R
 	}
 	if errType != "" {
 		msg["api_error_type"] = errType
+	}
+	if t.Metadata["error_api"] == "prompt_too_long" {
+		// Claude Code 2.1.353 (capture cc-2.1.353/long-message): a
+		// single exchange that cannot be compacted says so in
+		// api_error_params; any other too long request in api_error.
+		if strings.Contains(text, "single-exchange conversation") || strings.Contains(text, "single exchange") {
+			msg["api_error_params"] = map[string]any{"context_full": "single_exchange"}
+		} else {
+			msg["api_error"] = "prompt_too_long"
+		}
 	}
 	r.emit(msg)
 }

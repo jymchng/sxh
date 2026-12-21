@@ -1,12 +1,20 @@
 package agent
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/domain/conversation"
+	"github.com/sxh-io/sxh/internal/observability"
 	"github.com/sxh-io/sxh/internal/providers"
+	"github.com/sxh-io/sxh/internal/providers/fake"
+	"github.com/sxh-io/sxh/internal/tools"
+	"github.com/sxh-io/sxh/internal/workspace"
 )
 
 // D352-21 (Claude Code 2.1.353, capture cc-2.1.353/long-message): a user
@@ -52,5 +60,54 @@ func TestTooLongSingleExchangeError(t *testing.T) {
 	}
 	if got := TooLongSingleExchangeError(providers.TooLong{}, 10); got != TooLongSingleExchangeText {
 		t.Errorf("no sizes: %q", got)
+	}
+}
+
+// D352-16 (Claude Code 2.1.353, parity probe r3think): a reply of
+// thinking only is left out and the model is asked again, once, with
+// Claude Code's reminder after the prompt.
+func TestThinkingOnlyReplyIsAskedAgain(t *testing.T) {
+	ws, err := workspace.New(filepath.Join(t.TempDir(), "ws"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg := tools.NewRegistry()
+	f := fake.New("fake-1",
+		fake.MultiToolCallStep{Reasoning: "Hmm, only thinking."},
+		fake.TextStep{Chunks: []string{"Answered now."}},
+		fake.TextStep{Chunks: []string{"not asked"}},
+	)
+	exec := tools.NewExecutor(reg, nil, 5*time.Second, observability.NewNopLogger(), observability.NewRegistry())
+	prompt, _ := conversation.New("ses_t", "trn_t", conversation.UserMessage, json.RawMessage(`{"text":"go"}`))
+	st := &memStore{items: map[string][]conversation.Item{"ses_t": {*prompt}}}
+	loop := New(f, "fake", reg, exec, st, nil, DefaultConfig(), observability.NewNopLogger())
+	final, err := loop.Run(context.Background(), TurnRequest{SessionID: "ses_t", TurnID: "trn_t", WorkspacePath: ws.Root()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reqs := f.Requests()
+	if len(reqs) != 2 || final != "Answered now." {
+		t.Fatalf("%d requests, final %q", len(reqs), final)
+	}
+	last := reqs[1].Messages
+	var texts []string
+	for _, m := range last {
+		if m.Role == providers.RoleAssistant {
+			t.Fatalf("the thinking-only reply was sent back: %+v", m)
+		}
+		if m.Role == providers.RoleUser {
+			for _, b := range m.Blocks {
+				if tb, ok := b.(providers.TextBlock); ok {
+					texts = append(texts, tb.Text)
+				}
+			}
+		}
+	}
+	if n := len(texts); n < 2 || texts[n-1] != NoVisibleOutputText || texts[n-2] != "go\n" {
+		t.Fatalf("user texts = %q", texts)
+	}
+	// The reminder stays in the history.
+	if !strings.Contains(fmt.Sprint(HistoryToMessages(st.items["ses_t"])), "no visible output") {
+		t.Fatal("the reminder is not in the history")
 	}
 }

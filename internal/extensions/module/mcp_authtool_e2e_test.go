@@ -12,6 +12,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/config"
 	extmodule "github.com/sxh-io/sxh/internal/extensions/module"
+	"github.com/sxh-io/sxh/internal/interactions"
 	"github.com/sxh-io/sxh/internal/mcp"
 	"github.com/sxh-io/sxh/internal/mcp/mcptest"
 	"github.com/sxh-io/sxh/internal/providers/fake"
@@ -218,11 +219,11 @@ func TestMCPAuthenticateToolConfirm(t *testing.T) {
 		}
 		in := e.pendingElicitation(sid)
 		var p struct {
-			Server, Message, Tool, Mode string
-			Schema                      struct{ Title string } `json:"requested_schema"`
+			Server, Message, Tool, Mode, Purpose string
+			Schema                               struct{ Title string } `json:"requested_schema"`
 		}
 		_ = json.Unmarshal(in.Payload, &p)
-		if p.Server != "remote" || p.Tool != "mcp__remote__authenticate" || p.Mode != "form" || p.Schema.Title != hs.URL || p.Message != extmodule.SignInQuestion("remote") {
+		if p.Server != "remote" || p.Tool != "mcp__remote__authenticate" || p.Mode != "form" || p.Purpose != interactions.PurposeSignInConfirm || p.Schema.Title != hs.URL || p.Message != extmodule.SignInQuestion("remote") {
 			t.Fatalf("question = %+v", p)
 		}
 		return in

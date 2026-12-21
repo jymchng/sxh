@@ -611,3 +611,25 @@ func TestInitServedByAnthropicDropsPlaces(t *testing.T) {
 		t.Errorf("capabilities = %#v, want %v", msg["capabilities"], sdkCapabilities)
 	}
 }
+
+// An MCP call moved to the background keeps a -p run waiting until it
+// ends, so its notification turn runs (Claude Code 2.1.353, capture
+// cc-2.1.353/mcp-autobg-print).
+func TestBackgroundWaitCountsMCPTasks(t *testing.T) {
+	s := state.New()
+	now := time.Now()
+	var w bgWait
+	ev := func(typ, payload string) state.Event {
+		var e state.Event
+		e.Type, e.Payload = typ, json.RawMessage(payload)
+		return e
+	}
+	w.noteMCP(ev("mcp.task_started", `{"task_id":"m1","server":"slow","tool":"ping"}`))
+	if items, _ := w.bgWork(s, now); len(items) != 1 || items[0].id != "m1" || items[0].desc != "slow/ping" {
+		t.Fatalf("running MCP task: %+v", items)
+	}
+	w.noteMCP(ev("mcp.task_ended", `{"task_id":"m1","status":"completed"}`))
+	if items, _ := w.bgWork(s, now); len(items) != 0 {
+		t.Fatalf("ended MCP task still waited for: %+v", items)
+	}
+}

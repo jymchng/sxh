@@ -24,9 +24,19 @@ func TestToolResultItemCarriesAgentTotals(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, k := range agentResultKeys {
-		if _, ok := c[k]; ok != (k != "models_used") {
+		if _, ok := c[k]; ok != (k != "models_used" && k != "web_fetch") {
 			t.Errorf("%s: present %v in %s", k, ok, it.Content)
 		}
+	}
+	// The web-fetch agent's data reaches the item too.
+	res.Data = map[string]any{"web_fetch": map[string]any{"pages": 2, "not_fetched": 0, "bytes": 100}}
+	it, err = toolResultItem(TurnRequest{SessionID: "ses_1", TurnID: "turn_1"}, "c2", "done", res, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var w map[string]any
+	if json.Unmarshal(it.Content, &w) != nil || w["web_fetch"] == nil {
+		t.Errorf("web_fetch not copied: %s", it.Content)
 	}
 	if _, ok := c["usage"]; ok {
 		t.Errorf("other data is not copied: %s", it.Content)

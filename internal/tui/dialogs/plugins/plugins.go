@@ -13,6 +13,8 @@
 package plugins
 
 import (
+	"time"
+
 	"encoding/json"
 	"sort"
 	"strings"
@@ -344,6 +346,30 @@ type Dialog struct {
 	// rowsEnv is the env of the last rows drawn, for the hint.
 	guard   bool
 	rowsEnv *dialogs.Env
+	// enterAt is when the last Enter came (the one that ran /plugin, then
+	// each one after it), zero after any other key (heldEnter).
+	enterAt time.Time
+}
+
+// heldEnterWindow: Claude Code 2.1.353 (D353-48, captures/cc-2.1.353/
+// plugin-held-enter) ignores an Enter that comes within about 0.7 s of
+// the Enter before it in /plugin, counting the one that ran the
+// command, so holding Enter after /plugin neither opens nor installs
+// the first plugin; each ignored Enter starts the wait again, any other
+// key ends it, and an Enter after the wait acts.
+const heldEnterWindow = 680 * time.Millisecond
+
+// OpenedBy records the time of the Enter that ran /plugin.
+func (d *Dialog) OpenedBy(enter time.Time) { d.enterAt = enter }
+
+// heldEnter reports an Enter to ignore, and records it.
+func (d *Dialog) heldEnter(now time.Time) bool {
+	// Keys read from a terminal come at distinct times; a clock that
+	// did not move (a pinned test clock) has no time between keys to
+	// measure, so it holds nothing back.
+	held := !d.enterAt.IsZero() && now.After(d.enterAt) && now.Sub(d.enterAt) < heldEnterWindow
+	d.enterAt = now
+	return held
 }
 
 // New builds the dialog over a plugin.list result (Installed tab).
@@ -737,6 +763,13 @@ const searchHint = "Search installed items…"
 // HandleAction: switching tabs clears the search (the Errors tab has
 // none).
 func (d *Dialog) HandleAction(env dialogs.Env, a keymap.Action, k string) (bool, tea.Cmd) {
+	if a == keymap.SelectAccept {
+		if d.heldEnter(env.Now) {
+			return true, nil
+		}
+	} else {
+		d.enterAt = time.Time{}
+	}
 	if a == keymap.SelectAccept && d.Tabs.Index == tabMarkets && d.Opened() == "" && d.Current(env) == addMarketKey {
 		return true, func() tea.Msg { return AddMarketplace{} }
 	}
@@ -763,6 +796,7 @@ func (d *Dialog) HandleAction(env dialogs.Env, a keymap.Action, k string) (bool,
 // prompt) or off; other keys search.
 func (d *Dialog) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
 	defer d.track(env)
+	d.enterAt = time.Time{}
 	if d.Opened() == "" && d.Tabs.Index != tabInstalled && d.Tabs.Index != tabBuiltin {
 		if handled, cmd := d.marketKey(env, msg); handled {
 			return true, cmd

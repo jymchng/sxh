@@ -134,6 +134,7 @@ func (m *Model) pluginParams(name, scope string) map[string]any {
 func (m *Model) pluginOpen(args string, l plugdlg.List, rev any, then func(d *plugdlg.Dialog) tea.Cmd) tea.Cmd {
 	m.openedBy(plugdlg.ID, "plugin", args)
 	d := plugdlg.New(l)
+	d.OpenedBy(m.now) // Enter held after /plugin does nothing (D353-48)
 	d.SetMods(m.modsPluginState()) // mods: "N mods active", Built-in switches
 	d.SetGuard(m.modsOn() && modsOf(m).st.Guarded())
 	d.SetModsOff(m.modsOffState())

@@ -1081,6 +1081,14 @@ follows in the same user message, and both stay in later requests. The
 field is for the record: clients show nothing for it, and there is no
 feature flag (nothing changes for a client).
 
+**A reply of thinking only** (Claude Code 2.1.353, parity probe
+r3think). When a response has thinking and no text or tool call, it is
+left out and the model is asked again, once per turn: a `context` item
+(`source: "reminder"`) holding `<system-reminder>\n[Your previous
+response had no visible output. Please continue and produce a
+user-visible response.]\n</system-reminder>`, sent in the prompt's user
+message after its text (which gets a newline).
+
 ### 9.3 Put back on interrupt (feature `cancel_put_back`)
 
 Claude Code 2.1.351 (`interrupt_requeue_taken_v1`, live:

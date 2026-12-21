@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"sort"
 	"strconv"
 	"strings"
 	"syscall"
@@ -885,6 +886,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 						}
 					}
 				}
+				wait.noteMCP(e)
 				if !bgStarted && startsBackground(s, e) {
 					bgStarted = true
 				}
@@ -1427,6 +1429,34 @@ type bgWait struct {
 	errw      io.Writer
 	ticker    *time.Ticker
 	tick      <-chan time.Time
+	// mcp are the MCP calls moved to the background that still run, by
+	// task id ("<server>/<tool>"): Claude Code 2.1.353's -p waits for
+	// them and runs the turn of their notification (capture
+	// cc-2.1.353/mcp-autobg-print).
+	mcp map[string]string
+}
+
+// noteMCP follows the MCP tasks of the session (mcp.task_started,
+// mcp.task_ended).
+func (w *bgWait) noteMCP(e state.Event) {
+	var p struct {
+		TaskID string `json:"task_id"`
+		Server string `json:"server"`
+		Tool   string `json:"tool"`
+	}
+	switch e.Type {
+	case "mcp.task_started":
+		if e.Decode(&p) == nil && p.TaskID != "" {
+			if w.mcp == nil {
+				w.mcp = map[string]string{}
+			}
+			w.mcp[p.TaskID] = p.Server + "/" + p.Tool
+		}
+	case "mcp.task_ended":
+		if e.Decode(&p) == nil {
+			delete(w.mcp, p.TaskID)
+		}
+	}
 }
 
 // bgWaitCeiling is Claude Code's idle ceiling on the wait
@@ -1483,6 +1513,14 @@ func (w *bgWait) bgWork(s *state.Session, now time.Time) (items []bgItem, wakeup
 		if a.Live() {
 			items = append(items, bgItem{a.ChildID, "subagent", a.Description})
 		}
+	}
+	ids := make([]string, 0, len(w.mcp))
+	for id := range w.mcp {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		items = append(items, bgItem{id, "MCP task", w.mcp[id]})
 	}
 	for _, sc := range b.Schedules() {
 		if !sc.Live() || !sc.Enabled || sc.Kind != "once" || sc.CreatedBy != "agent" {

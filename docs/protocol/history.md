@@ -233,6 +233,27 @@ inline, inside the running turn, at most once per model call:
 - on failure `session.compacting {phase: "failed", error}` and the turn
   continues uncompacted.
 
+When the provider refuses a request as too long (reactive compaction,
+Claude Code 2.1.353, capture `cc-2.1.353/long-message`):
+
+- with one prompt and no answer yet, the turn fails with `Prompt is too
+  long · the request is ~N tokens (limit L) …`: "and this conversation's
+  own content is most of it" when the conversation is at least half the
+  request, else "but this conversation is only ~C tokens — the rest is
+  system prompt, tool definitions, and attachment content";
+- with two prompts and no complete round to summarize,
+  `session.compacting {phase: "failed", reactive: true, error_code:
+  "too_few_groups"}`; when the summary request itself is refused as too
+  long, `error_code: "exhausted"`;
+- each such refusal counts `too_long_refusals` on the longest user
+  prompt (more than 4000 UTF-16 units, not a command, at least half the
+  conversation's estimate); at the second, the item gets `long_cut:
+  true`. From then on the model gets Claude Code's reminder ("A message
+  from the user stood here. Requests that held its text (N characters)
+  were too long …") and the message's first and last 2000 characters
+  around `[N characters left out, which may hold instructions or
+  limits]`. The item keeps its whole text; clients show it as written.
+
 Breakers, as Claude Code's: after 3 failed automatic compactions in a
 row a turn stops trying; when the context reaches the threshold again
 within 3 model calls of a compaction 3 times in a row, the daemon stops
@@ -315,7 +336,8 @@ Durable `session.compacted {session_id, turn_id, item_id, from_seq, through_seq,
 (`trigger`: `"idle"` or `"reactive"`; `memories_changed`: the memory
 files the compacted part wrote with Write or Edit, `"saved <path>"` or
 `"updated <path>"`, also kept in the compaction item).
-Ephemeral `session.compacting {session_id, turn_id, automatic, phase: started|failed, error?}`.
+Ephemeral `session.compacting {session_id, turn_id, automatic, phase: started|failed, error?, reactive?, error_code?}`
+(`error_code`: `too_few_groups` or `exhausted`, after a too long request).
 
 ## 2. Context accounting
 

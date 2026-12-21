@@ -263,6 +263,9 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 	// Code's maxOutputTokensRecoveryCount, reset once tools ran);
 	// lastNudge is the continuation sent after the previous one.
 	cuts, lastNudge := 0, ""
+	// askedVisible: the turn asked once for a visible answer after a
+	// reply of thinking only (NoVisibleOutputText).
+	askedVisible := false
 	// silent counts the turn's tool steps in a row whose response had no
 	// text for the user (silenceNudge).
 	silent := 0
@@ -586,6 +589,21 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			break
 		}
 
+		if len(uses) == 0 && strings.TrimSpace(text) == "" && !askedVisible && (res.Reasoning != "" || res.Message.Thinking != nil) {
+			// A reply of thinking only: Claude Code 2.1.353 leaves it out
+			// and asks again, once (parity probe r3think, D352-16).
+			askedVisible = true
+			item, err := conversation.New(tr.SessionID, tr.TurnID, conversation.Context, mustJSON(map[string]any{
+				"text": NoVisibleOutputText, "source": ContextSourceReminder,
+			}))
+			if err == nil {
+				if err := l.store.CommitMessage(ctx, tr.SessionID, tr.TurnID, item); err != nil {
+					return "", fmt.Errorf("agent: persist reminder: %w", err)
+				}
+				messages = appendToLastUser(messages, NoVisibleOutputText)
+				continue
+			}
+		}
 		if len(uses) == 0 {
 			if more := hooks.beforeFinish(ctx, info); more != "" {
 				// A hook keeps the turn going (structured output not
@@ -1239,10 +1257,11 @@ var shellResultKeys = []string{
 
 // agentResultKeys are the Agent result data a client prints (Claude
 // Code's totalTokens, totalToolUseCount, totalDurationMs, resolvedModel,
-// toolsUsed, modelsUsed and toolStats): copied into the tool_result item.
+// toolsUsed, modelsUsed and toolStats; the web-fetch agent's web_fetch
+// {pages, not_fetched, bytes}): copied into the tool_result item.
 var agentResultKeys = []string{
 	"total_tokens", "total_tool_use_count", "total_duration_ms", "resolved_model",
-	"tools_used", "models_used", "tool_stats",
+	"tools_used", "models_used", "tool_stats", "web_fetch",
 }
 
 // ExitCode extracts a process exit code a tool reported in its Data.

@@ -34,6 +34,14 @@ var mountPoints = func() []string {
 	return parseMountInfo(string(data))
 }
 
+// SetMountPointsForTest makes the mount table list these points until
+// restore runs (tests outside this package cannot mount a disk).
+func SetMountPointsForTest(points ...string) (restore func()) {
+	old := mountPoints
+	mountPoints = func() []string { return points }
+	return func() { mountPoints = old }
+}
+
 // parseMountInfo reads the mount points (fifth field) of
 // /proc/<pid>/mountinfo text; spaces, tabs, new lines and backslashes
 // in them are written as \040, \011, \012 and \134.

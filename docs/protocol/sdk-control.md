@@ -243,6 +243,14 @@ true` (the boolean) it answers at once and adds `pending`: the servers
 the request started, and any other it names that is still connecting;
 the key is there, also when empty, only on such a request. `mcp_status`
 tells how each ends (`mcp_set_servers_starts_in_v1`).
+As Claude Code 2.1.353 does, `added` and `removed` keep the request's
+order (not sorted): `type: "sdk"` servers the host serves itself come
+first and are listed by `mcp_status` with `transport`, `scope` and
+`source` `sdk`; they are never in `pending`.
+
+A permission request the host answers with `behavior: "deny"` under
+`--permission-prompt-tool stdio` reaches the model as the host's
+`message`, bare (Claude Code 2.1.353).
 
 `mcp_status` lists a server the host set with its `config` as given,
 `transport`, and `scope` and `source` `dynamic`. With
