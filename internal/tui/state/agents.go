@@ -350,10 +350,10 @@ type TreeNode struct {
 	Waiting *struct {
 		Since time.Time `json:"since"`
 	} `json:"waiting,omitempty"`
-	QueuedMessages   int         `json:"queued_messages"`
-	CreatedAt        time.Time   `json:"created_at"`
-	UpdatedAt        time.Time   `json:"updated_at"`
-	Children         []TreeNode  `json:"children"`
+	QueuedMessages int        `json:"queued_messages"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
+	Children       []TreeNode `json:"children"`
 }
 
 // LiveDescendants counts running sessions below n.

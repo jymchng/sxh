@@ -368,10 +368,13 @@ turn's metadata carries `status: "waiting"`. The run's real completion
 notifies again with the same task id.
 
 `session.tree` shows the state: `status: "running"`, `activity:
-"waiting on 1 shell · <description>"` and `waiting {shells, agents,
-descriptions?, since}` (`since` = end of the child's last turn), so a
-client can render `waiting on 1 shell · <description> · since 4:23 PM`
-without counters.
+"waiting on 1 shell"` (Claude Code's label: `waiting on 1 shell, 2
+subagents`, `waiting on 4 subagents`; `waiting` when nothing is
+counted) and `waiting {shells, agents, descriptions?, since}` (`since` =
+end of the child's last turn; `descriptions` are the shells' names), so
+a client can render Claude Code's row `waiting on 1 shell · <the agent's
+description> · since 4:23 PM` without counters. The same `activity` is
+in `subagent.waiting`. Every level of the tree carries `waiting`.
 
 ### 2.3 Restart
 
