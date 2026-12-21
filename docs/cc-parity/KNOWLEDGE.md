@@ -841,6 +841,7 @@ are those the study was made on.
 
 - [prompt-caching.md](prompt-caching.md): request layout, breakpoints, lifetimes, first-party test, captures in [captures/prompt-caching/](captures/prompt-caching/).
 - [compaction-strategy.md](compaction-strategy.md): thresholds, reactive and partial compaction, summary prompt, breakers.
+- [settings-reload.md](settings-reload.md): what Claude Code and sxh do when settings files or API keys change while running, what a user must do, and ways to make it easier (OWN-099).
 - [configuration.md](configuration.md) and [source-notes/configuration-2.1.337.md](source-notes/configuration-2.1.337.md): settings files and precedence, every key, flag, subcommand and environment variable.
 - [claude-storage.md](claude-storage.md): `~/.claude`, `~/.claude.json`, `<project>/.claude`, and the sxh mapping.
 - [background-wakeup.md](background-wakeup.md): background texts given to the model, notifications, wake-ups, interrupts.

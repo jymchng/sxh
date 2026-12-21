@@ -1135,7 +1135,7 @@ another terminal afterwards does not reach it, except in these ways:
   sent only after **Yes**. `sxh -p` never asks, and neither does an
   `sxh` started inside a session's shell.
 - **A stored key** (`sxh auth set`) is read at each request: no restart.
-- **A session's settings `env`** is read by each new session.
+- **A session's settings `env`** is read again for every request: no restart.
 
 **Checking.**
 
@@ -1153,7 +1153,7 @@ another terminal afterwards does not reach it, except in these ways:
 | `sxh auth set <provider>` | yes | yes: read within 10 seconds | the simplest; the Keychain or secret service when there is one |
 | Export the variable in your shell profile before the daemon starts | yes | `sxh daemon restart` from a shell with the new value | |
 | `apiKeyHelper` printing the key from a secret store (`pass`, `secret-tool lookup`, macOS `security find-generic-password -w`, a vault CLI) | yes | yes: re-run after `apiKeyHelperTtl` and on a 401 | for keys that rotate |
-| `env` in `~/.sxh/settings.json` | yes | yes: read again by each new session | the key is then in a file in plain text: keep it private (`chmod 600`) and out of any repository |
+| `env` in `~/.sxh/settings.json` | yes | yes: read again for every request | the key is then in a file in plain text: keep it private (`chmod 600`) and out of any repository |
 | A service manager (systemd `Environment=`/`EnvironmentFile=`, launchd `EnvironmentVariables`) | yes | no: restart the service | for a daemon started at login |
 
 When a model answers with an authentication error, or `/model` lists no

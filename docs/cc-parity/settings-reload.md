@@ -1,0 +1,160 @@
+# Changing settings and API keys while sxh runs (OWN-099)
+
+Owner question, 2026-12-21: "Does Claude Code watch its settings.json?
+Also, currently when api keys change or settings.json globally or locally
+changes, what steps exactly must the users follow? Document them down and
+advise if there are ways to make it easier, for example, self-updating
+daemon etc."
+
+Sources: Claude Code facts in
+[knowledge/09-settings-and-configuration.md](knowledge/09-settings-and-configuration.md#settings-and-credential-changes-while-running-21353)
+(code read in bundle 2.1.337, every string checked in 2.1.353; no live
+probe). sxh facts from the code at `dev` 3524064f8, with the files named
+below.
+
+## 1. Does Claude Code watch its settings files?
+
+Yes. One watcher (chokidar on the folders, native events, polling every
+2 s as a fallback) covers user `~/.claude/settings.json`, project
+`.claude/settings.json`, `.claude/settings.local.json`,
+`managed-settings.json` and `managed-settings.d/*.json`. `--settings`
+files are not watched. A change counts once the file has been stable for
+1 s; its own writes of the last 5 s are ignored; a deletion counts after
+1.7 s. Every change runs the `ConfigChange` hook first (matchers
+`user_settings`, `project_settings`, `local_settings`,
+`policy_settings`); a blocking hook keeps the old settings, except for
+policy settings, which cannot be blocked.
+
+What applies live: permission rules (next tool call), the `env` block,
+`outputStyle`, sandbox config, plugin hooks, command and agent filters,
+MCP server lists, skill overrides; `model` very likely (inferred from the
+code). Every settings change also clears the credential caches
+(apiKeyHelper, AWS, GCP). Plain settings edits never ask for a restart.
+
+Also watched: `~/.claude/keybindings.json` (reloads live) and
+`~/.claude.json` (polled every second). Not watched: `.mcp.json` and
+CLAUDE.md (read at session start and at the usual later points).
+
+Credentials in Claude Code:
+
+- `ANTHROPIC_API_KEY` exported in the shell is fixed for the life of the
+  process: a new key needs a new `claude`. Since each `claude` is a new
+  process started from a shell, a user simply starts it again.
+- `apiKeyHelper`: cached for `CLAUDE_CODE_API_KEY_HELPER_TTL_MS`
+  (default 5 min), refreshed in the background, run again on a 401.
+- OAuth (`/login`): on a 401 the token cache is cleared and the keychain
+  or `.credentials.json` read again; a `/login` or `/logout` in another
+  session is adopted. Tokens refresh 5 min before they expire.
+- Auto-updater: checks at start and every 30 min, installs in the
+  background, and the running process keeps its version until restarted
+  (`Update installed · Restart to update`).
+
+## 2. What sxh does today
+
+sxh splits Claude Code's single process in two: the `sxh` client and a
+long-lived `sxh-daemon` that serves every session. Session settings
+behave like Claude Code's. The daemon's own configuration and its
+process environment are fixed when it starts, and the daemon outlives
+the shell that started it.
+
+- **Session settings files** (`~/.sxh/settings.json`,
+  `.sxh/settings.json`, `.sxh/settings.local.json`, managed, and Claude
+  Code's `.claude/settings*.json` network variables) are polled every
+  second (internal/application/settings.go `SettingsPollInterval`),
+  pass the `ConfigChange` hook, and publish `settings.changed`. Rules
+  and modes apply at the next tool call, `model` and effort at the next
+  model call, `env` and directories at the next turn, and the provider's
+  base URL and key from a settings `env` at the next request
+  (internal/application/netenv.go). An invalid file keeps its last valid
+  version.
+- **MCP config** (`~/.sxh.json`, `.mcp.json`, managed) is polled every
+  2 s and reloads live (`extensions.reloaded`, reason `mcp_config`).
+  Skills, commands and agents are watched with fsnotify.
+- **Daemon-level settings** (`providers`, `daemon.*`, top-level
+  `apiKeyHelper`, `customHeadersHelper`, `proxyAuthHelper`,
+  `headerEnv`, `SXH_*` variables, `processWrapper`) are read once at
+  daemon start (cmd/sxh-daemon/main.go `config.LoadRuntime`). Nothing
+  reports a later edit, except that `sxh config set` prints a reminder
+  (or restarts with `--restart`).
+- **Keys**, in order: the provider's `apiKeyEnv` looked up in the
+  session's environment (the daemon's process environment overlaid by
+  the settings `env` layers, re-read per request); `apiKeyHelper`; the
+  key stored by `sxh auth set` (keychain, secret service or
+  `~/.sxh/credentials.json`, 10 s cache). The client's shell environment
+  is **not** sent per session; only a toolchain/locale allow-list is
+  (internal/shellenv/env.go).
+- **On a 401:** a helper or stored key is fetched again and the request
+  retried once if it changed (internal/providers/keyfunc.go); a key from
+  an environment variable fails at once.
+- **Shell key vs daemon key:** at each interactive start the TUI
+  compares salted hashes of its key variables with the daemon's and
+  offers "Use this terminal's API keys?" (a daemon restart with them).
+  `sxh -p` never asks.
+- **Daemon restart is a hand-over:** `sxh daemon restart` (or SIGHUP)
+  re-executes the binary and passes on the sockets; clients stay
+  attached, running turns get up to 30 s, then are suspended and resumed
+  by the new daemon; background shells are adopted.
+- **Versions:** an interactive `sxh` restarts a daemon whose version is
+  strictly older (cmd/sxh/tui.go `Upgrade`). A rebuilt binary with the
+  same version, a newer daemon, `sxh -p` and `sxh daemon start` do not
+  restart it. There is no auto-updater: `sxh install`/`sxh update`
+  replace the binaries and say to run `sxh daemon restart`.
+
+## 3. What a user must do today
+
+| Change | What to do |
+|---|---|
+| permissions, mode, hooks, `model`, effort, `outputStyle`, directories, sandbox in user, project, local or managed settings | nothing: applies within about a second (next tool call, model call or turn) |
+| `env` block in any settings file, including a provider key variable or base URL | nothing: next request or turn |
+| MCP servers (`.mcp.json`, `~/.sxh.json`, managed) | nothing (about 2 s) |
+| skills, commands, agents | nothing; `/reload-skills` only if a hook blocked the reload |
+| key stored with `sxh auth set` / removed with `sxh auth remove` | nothing (within 10 s) |
+| key rotated behind `apiKeyHelper` | nothing (after its TTL, or at once on a 401) |
+| key exported in the shell (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, a provider's `apiKeyEnv`) | run `sxh daemon restart` **from that shell**, or start `sxh` there and answer **Yes** to "Use this terminal's API keys?" |
+| first key with no provider configured (provider auto-detected from the key) | `sxh daemon restart` |
+| `providers.*`, `daemon.*`, top-level `apiKeyHelper`/`customHeadersHelper`/`proxyAuthHelper`, `headerEnv` values, `SXH_*` variables, `processWrapper` | `sxh daemon restart` (or `sxh config set … --restart`); sessions survive |
+| new sxh binary installed | start `sxh` once (an older daemon is upgraded), or `sxh daemon restart`; a rebuild with the same version always needs `sxh daemon restart` |
+
+`/clear`, `/resume` or a new session are never needed for any of these.
+The simplest way to keep keys out of this table is `sxh auth set
+<provider>` (or an `apiKeyHelper`): both change without a restart.
+
+## 4. Ways to make it easier (recommendations)
+
+In order of value for effort:
+
+1. **Restart the daemon by itself when its own configuration changes.**
+   The settings poll already sees every edit; when one touches
+   `providers`, `daemon.*`, the top-level helpers or `headerEnv`, run
+   the existing hand-over restart once no turn is running, and show a
+   notice (`Daemon settings changed · restarted`). Low effort and low
+   risk: the hand-over already keeps sessions and clients. (Later, the
+   provider registry could be swapped in place without a restart; that
+   is more work because turns run concurrently.)
+2. **Self-updating daemon.** Report a build id (version plus binary
+   hash or mtime) in `runtime.health`, and have every client path
+   (`sxh`, `sxh -p`, `sxh daemon start`) restart a daemon built from a
+   different binary than the installed one, not only an older version.
+   The daemon can also watch its own executable and hand over to the new
+   one when idle. This is Claude Code's "install in the background,
+   restart to apply", done automatically. Low to medium effort; never
+   downgrade a newer daemon from an older client.
+3. **Re-read the key on a 401 for environment keys too.** Before
+   failing, check the session's settings `env`, the stored key and the
+   helper; if the TUI's shell has a different key, offer "Use this
+   terminal's API keys?" there and then, not only at start. Low effort.
+4. **Per-session keys from the launching shell.** Send the client's
+   provider key variables as a session-scoped layer, so a key exported in
+   the shell applies to sessions started from it, which is what a
+   Claude Code user gets by starting `claude` again. Medium effort, and a
+   security decision: the key must stay bound to that session and its
+   provider origin. This removes the main trap ("I changed my key and
+   nothing happened") without any restart.
+5. Doc fixes made with this study: docs/config.md said Claude Code reads
+   its settings once at start (it watches them); docs/configuration.md
+   said a settings `env` key is read by each new session (it is read for
+   every request).
+
+Recommended next step: 1 and 2 together (one agent: daemon self-restart
+on daemon-level settings change and on binary change), then 3; 4 after an
+owner decision on its security model.

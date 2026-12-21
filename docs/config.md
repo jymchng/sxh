@@ -153,10 +153,10 @@ change applies from the next tool call (rules, modes), model call
 `settings.changed`. A file that becomes invalid while the daemon runs is
 skipped whole like any invalid file, but its **last valid version stays
 in effect** until it is fixed (`kept_last_valid` in the diagnostics): a
-typo made while sessions run does not drop the file's deny rules. A
-Claude Code process reads the files once at start, where sxh-daemon
-outlives an edit; after a daemon restart an invalid file contributes
-nothing.
+typo made while sessions run does not drop the file's deny rules.
+Claude Code also watches its settings files and applies an edit while
+it runs ([cc-parity/settings-reload.md](cc-parity/settings-reload.md));
+after a daemon restart an invalid file contributes nothing.
 
 ## The `env` block
 
