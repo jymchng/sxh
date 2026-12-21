@@ -129,7 +129,7 @@ func (m *workspaceModule) environmentNotice(ctx context.Context, info agent.Turn
 	sh := shellenv.Detect(m.s.cfg.Tools.Shell, os.Getenv("SHELL"))
 	shell := sh.EnvironmentName(os.Getenv("SHELL"))
 	body := EnvironmentText(info.WorkspacePath, roots, shell)
-	if len(m.s.SessionToolsDefinitions(ctx, info.SessionID)) == 0 {
+	if len(m.s.sessionToolsDefinitions(ctx, info)) == 0 {
 		body += "\n - " + EnvNoTools
 	}
 	if body == announced {
