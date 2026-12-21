@@ -625,7 +625,18 @@ does the same for Anthropic providers:
 - A call moved to another model (fallback, step down) whose `max_tokens`
   was the first model's default output limit is sent with the second
   model's default (`claude-opus-5-5`'s 128000 becomes `claude-opus-5`'s
-  64000).
+  64000). A step down the session remembers does the same in its later
+  turns.
+- With a fallback model (`--fallback-model`, `model_fallback`): the
+  third overloaded stream switches to it, and an HTTP 500 (of a stream
+  or of the request without streaming) switches at once, with no
+  retry. The fallback model's request streams, with its own default
+  `max_tokens`; `sxh -p` writes `system/model_fallback` with `trigger`
+  `overloaded` or `server_error`. A step down never switches for an
+  overload or a server error.
+- Two user messages in a row (the prompt of a turn that failed before
+  any answer, then the next prompt) go as one, the earlier text ending
+  in a newline unless a `<system-reminder>` block follows.
 
 ## Configuration
 

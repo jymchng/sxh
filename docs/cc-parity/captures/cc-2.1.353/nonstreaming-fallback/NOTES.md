@@ -4,7 +4,8 @@ Made 2026-12-21 with the parity harness
 (`/var/tmp/.../parity-run -cc ~/.local/share/claude/versions/2.1.353
 -scenarios <dir>`) against the scripted stub, offline (`env -i`, a fresh
 home, a dummy key, `ANTHROPIC_BASE_URL` on the stub). The scenarios are
-`ms.json`, `ms2.json` and `ms3.json` here (stream-json mode, prompt
+`ms.json`, `ms2.json`, `ms3.json` and `ms4.json` here (ms4 also set
+`CLAUDE_CODE_MAX_RETRIES=4`, which `runs.txt` does not show) (stream-json mode, prompt
 `parity ms: answer`); a stub rule with `"stream_error": true` answers a
 streaming request with `message_start` then an SSE `error` event
 (`{"type":"error","error":{"type":…,"message":…}}`) and a non-streaming
@@ -52,7 +53,9 @@ What the runs show:
   switches to the fallback model, which streams (`model_fallback`
   trigger `overloaded`, ms3/fb-ovl); a 500 of the request without
   streaming switches at once (trigger `server_error`, "Switched to
-  Sonnet 5.5 due to high demand for Opus 5.5", ms3/fb-api).
+  Sonnet 5.5 due to high demand for Opus 5.5", ms3/fb-api); an HTTP 500
+  to the stream switches at once too, with no retry (ms4/fb-500: one
+  claude-opus-5-5 request, then claude-sonnet-5-5 streaming with 128000).
 
 sxh: internal/providers/anthropic (nonstream.go, anthropic.go),
 internal/runtime/agent/loop.go (callProvider), internal/providers

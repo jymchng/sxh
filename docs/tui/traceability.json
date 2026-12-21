@@ -7717,5 +7717,29 @@
     "notes": "Claude Code 2.1.352/2.1.353 (docs/cc-parity/diff-2.1.351-2.1.353.md); OWN-094",
     "status": "done",
     "tests": "internal/plugins/plugincli: TestPluginValidateCC353, validate_golden_test.go, TestPluginManageCLI, TestPluginOptionsCLI; internal/plugins: TestValidateListedFilesThatNeverLoad, TestValidateDirectoryChecks; internal/extensions/module: TestPlugins"
+  },
+  "NET-32": {
+    "impl": "internal/providers/provider.go, errors.go; internal/providers/anthropic/anthropic.go, nonstream.go; internal/runtime/agent/loop.go callProvider; internal/envx/envx.go",
+    "notes": "OWN-094, Claude Code 2.1.353",
+    "status": "done",
+    "tests": "internal/providers/anthropic: TestNonStreamingRequest, TestStreamErrorMarksNonStreamingFallback, TestStream404RetriedWithoutStreaming, TestNonStreamingUnrecognized400; internal/runtime/agent: TestStreamFailureFallsBackToNonStreaming; internal/usage: TestNoStepDown"
+  },
+  "NET-33": {
+    "impl": "internal/providers/fallback.go (SwitchesAt, SwitchNow); internal/runtime/agent/loop.go",
+    "notes": "OWN-094, Claude Code 2.1.353",
+    "status": "done",
+    "tests": "internal/providers: TestServerErrorSwitchesAtOnce, TestStepDownIgnoresOverloads, TestWithFallbackUnavailableModel; internal/runtime/agent: TestNonStreamingFallbackWithFallbackModel, TestStepDownGivesUpOnRepeated529; internal/providers/anthropic: TestStream404NamingTheModel"
+  },
+  "NET-34": {
+    "impl": "internal/providers/fallback.go FallbackMaxTokens; internal/runtime/agent/loop.go",
+    "notes": "OWN-094, Claude Code 2.1.353",
+    "status": "done",
+    "tests": "internal/runtime/agent: TestMovedCallTakesTheModelsMaxTokens; tests/parity: TestRequestShapes (errors/invalid, step5)"
+  },
+  "NET-35": {
+    "impl": "internal/providers/anthropic message builder; internal/providers/apierror.go",
+    "notes": "OWN-094, Claude Code 2.1.353",
+    "status": "done",
+    "tests": "internal/providers/anthropic: TestAdjacentUserMessagesJoin, TestAdjacentUserMessagesJoinBeforeAReminder; internal/providers: TestDescribeAPIError"
   }
 }

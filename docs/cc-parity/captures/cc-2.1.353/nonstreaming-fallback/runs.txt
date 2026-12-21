@@ -4,8 +4,8 @@
    requests: h529:claude-opus-5-5:529 max_tokens=128000 timeout=600 | h529:claude-opus-5-5:529 max_tokens=128000 timeout=600 | h529:claude-opus-5-5:529 max_tokens=128000 timeout=600
    api_retry attempt=1 max_retries=10 error_status=529 error=overloaded
    api_retry attempt=2 max_retries=10 error_status=529 error=overloaded
-   assistant API error: 'API Error: Repeated 529 Overloaded errors. The API is at capacity — this is usually temporary. Try again in a moment. If it persists, check your inference gateway (127.0.0.1:34855).' api_error_type=overloaded_error
-   result: subtype=success is_error=True api_error_status=529 api_error_type=overloaded_error result='API Error: Repeated 529 Overloaded errors. The API is at capacity — this is usually temporary. Try again in a moment. If it persists, check your inference gateway (127.0.0.1:34855).'
+   assistant API error: 'API Error: Repeated 529 Overloaded errors. The API is at capacity — this is usually temporary. Try again in a moment. If it persists, check your inference gateway (127.0.0.1:39921).' api_error_type=overloaded_error
+   result: subtype=success is_error=True api_error_status=529 api_error_type=overloaded_error result='API Error: Repeated 529 Overloaded errors. The API is at capacity — this is usually temporary. Try again in a moment. If it persists, check your inference gateway (127.0.0.1:39921).'
 ## ms2_nofallback  exit 0
    args: null env: {"CLAUDE_CODE_DISABLE_NONSTREAMING_FALLBACK": "1"}
    rules: [["apierr", {"prompt": "parity ms", "stream": true}, 1, {"status": 500, "error_type": "api_error", "message": "Internal", "stream_error": true}], ["ok", {"prompt": "parity ms"}, null, {}]]
@@ -23,8 +23,8 @@
    rules: [["apierr", {"prompt": "parity ms", "stream": true}, null, {"status": 500, "error_type": "api_error", "message": "Internal", "stream_error": true}], ["ns500", {"prompt": "parity ms", "stream": false}, null, {"status": 500, "error_type": "api_error", "message": "ns internal"}]]
    requests: apierr:claude-opus-5-5:200 max_tokens=128000 timeout=600 | ns500:claude-opus-5-5:500:nostream max_tokens=64000 timeout=300 | ns500:claude-opus-5-5:500:nostream max_tokens=64000 timeout=300
    api_retry attempt=1 max_retries=1 error_status=500 error=server_error
-   assistant API error: 'API Error: 500 ns internal. This is a server-side issue, usually temporary — try again in a moment. If it persists, check your inference gateway (127.0.0.1:46661).' api_error_type=api_error
-   result: subtype=success is_error=True api_error_status=500 api_error_type=api_error result='API Error: 500 ns internal. This is a server-side issue, usually temporary — try again in a moment. If it persists, check your inference gateway (127.0.0.1:46661).'
+   assistant API error: 'API Error: 500 ns internal. This is a server-side issue, usually temporary — try again in a moment. If it persists, check your inference gateway (127.0.0.1:38459).' api_error_type=api_error
+   result: subtype=success is_error=True api_error_status=500 api_error_type=api_error result='API Error: 500 ns internal. This is a server-side issue, usually temporary — try again in a moment. If it persists, check your inference gateway (127.0.0.1:38459).'
 ## ms2_nsfail-once  exit 0
    args: null env: null
    rules: [["ovl", {"prompt": "parity ms", "stream": true}, null, {"status": 529, "error_type": "overloaded_error", "message": "Overloaded", "stream_error": true}], ["nsfail", {"prompt": "parity ms", "stream": false}, 1, {"status": 400, "error_type": "invalid_request_error", "message": "ns bad"}], ["ok", {"prompt": "parity ms"}, null, {}]]
@@ -57,6 +57,12 @@
    api_retry attempt=1 max_retries=10 error_status=529 error=overloaded
    api_retry attempt=2 max_retries=10 error_status=529 error=overloaded
    model_fallback trigger=overloaded content='Switched to Sonnet 5.5 due to high demand for Opus 5.5'
+   result: subtype=success is_error=False api_error_status=None api_error_type=None result='Answer.'
+## ms4_fb-500  exit 0
+   args: ["--fallback-model", "claude-sonnet-5-5"] env: null
+   rules: [["h500", {"prompt": "parity ms", "model": "opus"}, null, {"status": 500, "error_type": "api_error", "message": "Internal"}], ["ok", {"prompt": "parity ms"}, null, {}]]
+   requests: h500:claude-opus-5-5:500 max_tokens=128000 timeout=600 | ok:claude-sonnet-5-5:200 max_tokens=128000 timeout=600
+   model_fallback trigger=server_error content='Switched to Sonnet 5.5 due to high demand for Opus 5.5'
    result: subtype=success is_error=False api_error_status=None api_error_type=None result='Answer.'
 ## ms_api-once  exit 0
    args: null env: null

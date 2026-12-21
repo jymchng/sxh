@@ -21,6 +21,7 @@ import (
 type stepGateway struct {
 	mu     sync.Mutex
 	models []string
+	stream []bool
 	refuse func(model string) (int, string, string)
 }
 
@@ -37,12 +38,14 @@ func (g *stepGateway) start(t *testing.T) *httptest.Server {
 			return
 		}
 		var body struct {
-			Model string `json:"model"`
+			Model  string `json:"model"`
+			Stream bool   `json:"stream"`
 		}
 		b, _ := io.ReadAll(r.Body)
 		_ = json.Unmarshal(b, &body)
 		g.mu.Lock()
 		g.models = append(g.models, body.Model)
+		g.stream = append(g.stream, body.Stream)
 		g.mu.Unlock()
 		if status, typ, msg := g.refuse(body.Model); status != 0 {
 			w.Header().Set("content-type", "application/json")
@@ -146,7 +149,9 @@ func TestFamilyAliasStepsDown(t *testing.T) {
 
 // No step: haiku has no previous model, a model named by its id is the
 // user's choice, and so is a family ANTHROPIC_DEFAULT_<FAMILY>_MODEL
-// pins (Claude Code 2.1.353: one request, then the model's error).
+// pins (Claude Code 2.1.353: the request, the same request again without
+// streaming after the 404, then the model's error; capture
+// model-step-down "404 404:nostream").
 func TestNoStepDown(t *testing.T) {
 	for _, c := range []struct{ name, model, pin string }{
 		{"haiku", "haiku", ""},
@@ -161,8 +166,11 @@ func TestNoStepDown(t *testing.T) {
 			}
 			e.model(t, c.model)
 			tr := e.runTurn(t, "hello", client.SubmitOptions{})
-			if tr.Status == "COMPLETED" || strings.Contains(g.asked(), " ") {
-				t.Fatalf("turn = %s %q, asked %q", tr.Status, tr.Result, g.asked())
+			g.mu.Lock()
+			models, stream := append([]string(nil), g.models...), append([]bool(nil), g.stream...)
+			g.mu.Unlock()
+			if tr.Status == "COMPLETED" || len(models) != 2 || models[0] != models[1] || !stream[0] || stream[1] {
+				t.Fatalf("turn = %s %q, asked %q, stream %v", tr.Status, tr.Result, models, stream)
 			}
 			if fbs := fallbackEvents(t, e); len(fbs) != 0 {
 				t.Fatalf("fallback events %v", fbs)
