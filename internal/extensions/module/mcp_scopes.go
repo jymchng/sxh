@@ -166,8 +166,22 @@ func selOf(cfg map[string]string) (mcpSel, bool) {
 }
 
 type selAnswer struct {
+	// own is the session's own selection (selOf of its config) the
+	// answer was worked out from.
+	own mcpSel
 	sel mcpSel
 	at  time.Time
+}
+
+// fresh reports that a cached answer still holds for a session whose
+// own config gives own. The session's own keys are compared, not only
+// the age: session.configure drops the answer through an event
+// listener (dropSelection), which runs after the call has returned, and
+// a view in flight may store an answer worked out from the config
+// before the change; the session's next view must still see the new
+// keys (reduced_mode, setting_sources, ...).
+func (c selAnswer) fresh(own mcpSel, now time.Time) bool {
+	return c.own == own && now.Sub(c.at) < time.Second
 }
 
 // selection returns the dynamic scope of a session: its own keys, else
@@ -189,11 +203,7 @@ func (m *Module) inheritedSelection(ctx context.Context, sessionID string, cfg m
 	m.mu.Lock()
 	c, ok := m.sels[sessionID]
 	m.mu.Unlock()
-	if ok && time.Since(c.at) < time.Second {
-		c.sel.nonInteractive = c.sel.nonInteractive || sel.nonInteractive
-		c.sel.ignoreTrust = c.sel.ignoreTrust || sel.ignoreTrust
-		c.sel.bypass = c.sel.bypass || sel.bypass
-		c.sel.noProjectSettings = sel.noProjectSettings || c.sel.inheritedNoProject
+	if ok && c.fresh(sel, time.Now()) {
 		return c.sel
 	}
 	out := sel
@@ -229,7 +239,7 @@ func (m *Module) inheritedSelection(ctx context.Context, sessionID string, cfg m
 	if m.sels == nil || len(m.sels) > 4096 {
 		m.sels = map[string]selAnswer{}
 	}
-	m.sels[sessionID] = selAnswer{sel: out, at: time.Now()}
+	m.sels[sessionID] = selAnswer{own: sel, sel: out, at: time.Now()}
 	m.mu.Unlock()
 	return out
 }
