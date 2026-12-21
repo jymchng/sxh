@@ -345,6 +345,11 @@ type TreeNode struct {
 	Usage            *TokenUsage `json:"usage,omitempty"`
 	SubtreeUsage     *TokenUsage `json:"subtree_usage,omitempty"`
 	PendingApprovals int         `json:"pending_approvals"`
+	// Waiting is set while the agent's turn ended and its run waits on
+	// background work it started (AGENT-11).
+	Waiting *struct {
+		Since time.Time `json:"since"`
+	} `json:"waiting,omitempty"`
 	QueuedMessages   int         `json:"queued_messages"`
 	CreatedAt        time.Time   `json:"created_at"`
 	UpdatedAt        time.Time   `json:"updated_at"`
@@ -378,7 +383,7 @@ func (s *Session) SeedTree(root TreeNode) {
 		if c == nil {
 			c = a.put(s, &Subagent{ChildID: n.SessionID, StartedAt: n.CreatedAt})
 		}
-		seedNode(s, c, n)
+		seedNode(s, c, n, false)
 		if c.CallID != "" {
 			a.byCall[c.CallID] = c.ChildID
 		}
@@ -398,7 +403,7 @@ func (s *Session) SeedTree(root TreeNode) {
 			if c == nil {
 				c = &Subagent{ChildID: k.SessionID, StartedAt: k.CreatedAt}
 			}
-			seedNode(s, c, k)
+			seedNode(s, c, k, true)
 			a.nested[k.SessionID] = c
 			a.parent[k.SessionID] = n.SessionID
 			a.under[n.SessionID] = append(a.under[n.SessionID], k.SessionID)
@@ -475,8 +480,16 @@ func (n *TreeNode) Subtree(id string) *TreeNode {
 	return nil
 }
 
-// seedNode loads one session.tree node into its agent record.
-func seedNode(s *Session, c *Subagent, n *TreeNode) {
+// seedNode loads one session.tree node into its agent record. The tree
+// is the only source of a nested agent (below a child): its waiting
+// state follows the node; a child's also comes from subagent.waiting.
+func seedNode(s *Session, c *Subagent, n *TreeNode, nested bool) {
+	switch {
+	case n.Waiting != nil && !n.Waiting.Since.IsZero():
+		c.WaitingSince = n.Waiting.Since
+	case nested:
+		c.WaitingSince = time.Time{}
+	}
 	c.Name, c.CallID, c.TurnID = n.Name, firstNonEmpty(c.CallID, n.ParentCallID), firstNonEmpty(c.TurnID, n.ParentTurnID)
 	c.Description = firstNonEmpty(n.Description, c.Description)
 	c.Type = firstNonEmpty(n.SubagentType, c.Type)

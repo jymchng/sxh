@@ -13,7 +13,7 @@ import (
 
 // AGENT-11: a background child that ends its turn while a shell it
 // started still runs stays alive (one durable subagent.waiting in the
-// parent, session.tree shows `waiting on 1 shell · <description>`). The
+// parent, session.tree shows `waiting on 1 shell`). The
 // shell's exit notice continues the same run, which then finishes once:
 // one subagent.started, one subagent.completed; the parent's model gets
 // Claude Code's waiting notice, then the completion notice.
@@ -58,7 +58,7 @@ func TestChildWaitsOnItsShellThenFinishesOnce(t *testing.T) {
 	}
 	h.eventually("subagent.waiting", func() bool { return len(h.events(sid, "subagent.waiting")) == 1 })
 	w := payload(h.events(sid, "subagent.waiting")[0])
-	if w["shells"].(float64) != 1 || w["activity"] != "waiting on 1 shell · Wait for the build" || w["since"] == "" {
+	if w["shells"].(float64) != 1 || w["activity"] != "waiting on 1 shell" || w["since"] == "" {
 		t.Fatalf("waiting payload %v", w)
 	}
 	if n := len(h.events(sid, "subagent.completed")); n != 0 {

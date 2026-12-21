@@ -687,20 +687,22 @@ func BuildOverview(facts []Facts) []OverviewEntry {
 
 // NodeOf converts facts into a (childless) tree node; BuildTree nests
 // them.
-// Text is the panel form: `waiting on 1 shell · <description>`.
+// Text is the panel form, Claude Code's label (2.1.337 Eat; live
+// 2.1.353 `waiting on 4 subagents · <description> · since 3:16 AM`):
+// `waiting on 1 shell`, `waiting on 1 shell, 2 subagents`. The panel
+// adds the agent's description and since when (AGENT-11, AGENT-37).
 func (w *Waiting) Text() string {
 	var parts []string
 	if w.Shells > 0 {
-		parts = append(parts, fmt.Sprintf("waiting on %d shell%s", w.Shells, plural(w.Shells)))
+		parts = append(parts, fmt.Sprintf("%d shell%s", w.Shells, plural(w.Shells)))
 	}
 	if w.Agents > 0 {
-		parts = append(parts, fmt.Sprintf("waiting on %d agent%s", w.Agents, plural(w.Agents)))
+		parts = append(parts, fmt.Sprintf("%d subagent%s", w.Agents, plural(w.Agents)))
 	}
-	text := strings.Join(parts, ", ")
-	if len(w.Descriptions) > 0 {
-		text += " · " + w.Descriptions[0]
+	if len(parts) == 0 {
+		return "waiting"
 	}
-	return text
+	return "waiting on " + strings.Join(parts, ", ")
 }
 
 func plural(n int) string {

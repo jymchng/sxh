@@ -349,7 +349,15 @@ func panelActivity(env dialogs.Env, a *state.Subagent) (string, theme.Token) {
 	}
 	act = nonEmpty(act, a.Label())
 	if !a.WaitingSince.IsZero() && a.Live() && len(a.Attention) == 0 {
-		act += " " + g.Sep + " since " + a.WaitingSince.Local().Format("3:04 PM")
+		// Claude Code's held row: the label, the agent's description and
+		// since when (2.1.337 clt/Eat; live 2.1.353 `waiting on 4
+		// subagents · Coordinate the kids · since 3:16 AM`).
+		parts := []string{nonEmpty(a.Activity, "waiting")}
+		if a.Description != "" {
+			parts = append(parts, a.Description)
+		}
+		parts = append(parts, "since "+a.WaitingSince.Local().Format("3:04 PM"))
+		act = strings.Join(parts, " "+g.Sep+" ")
 	}
 	return act, tok
 }

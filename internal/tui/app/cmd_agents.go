@@ -97,15 +97,21 @@ func init() {
 	})
 	RegisterDeadlineHook(func(m *Model) time.Time {
 		slot := feature[childSlot](m, "tui5.child")
-		if slot.cv == nil || slot.polling || !m.gate(string(daemonlink.GateSessionTree)) {
+		if (slot.cv == nil && m.s.Agents().Running() == 0) || slot.polling || !m.gate(string(daemonlink.GateSessionTree)) {
 			return time.Time{}
 		}
 		return slot.pollAt
 	})
 	RegisterFrameHook(func(m *Model) tea.Cmd {
 		slot := feature[childSlot](m, "tui5.child")
-		if slot.cv == nil || slot.polling || m.now.Before(slot.pollAt) {
+		if slot.polling || m.now.Before(slot.pollAt) {
 			return nil
+		}
+		if slot.cv == nil {
+			if m.s.Agents().Running() == 0 {
+				return nil
+			}
+			return m.pollMainTree()
 		}
 		return m.pollRootTree()
 	})
@@ -255,6 +261,35 @@ func (m *Model) pollRootTree() tea.Cmd {
 						p.s.SeedMonitors(bg.Monitors)
 					}
 				}
+			}
+			return m.arm()
+		}
+	})
+}
+
+// pollMainTree re-reads the viewed session's session.tree every
+// treePollEvery while its children run: no event reaches it when they
+// start agents of their own, and Claude Code's `(+N)` counts those at
+// once (2.1.353, AGENT-37). A read that crossed an agent event is
+// dropped (the next one is fresher).
+func (m *Model) pollMainTree() tea.Cmd {
+	slot := feature[childSlot](m, "tui5.child")
+	if slot.cv != nil || slot.polling || !m.gate(string(daemonlink.GateSessionTree)) {
+		return nil
+	}
+	slot.polling = true
+	link, ctx, sid, seen := m.o.Link, m.ctx, m.s.ID(), m.s.LiveGen(state.LiveTree)
+	return async(func() func(*Model) tea.Cmd {
+		var r struct {
+			Root state.TreeNode `json:"root"`
+		}
+		err := callInto(link, ctx, "session.tree", map[string]any{"session_id": sid}, &r)
+		return func(m *Model) tea.Cmd {
+			slot := feature[childSlot](m, "tui5.child")
+			slot.polling = false
+			slot.pollAt = m.now.Add(treePollEvery)
+			if err == nil && slot.cv == nil && m.s.ID() == sid && m.s.LiveGen(state.LiveTree) == seen {
+				m.s.SeedTree(r.Root)
 			}
 			return m.arm()
 		}

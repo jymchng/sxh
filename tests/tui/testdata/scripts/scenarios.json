@@ -338,6 +338,56 @@
       ]
     },
     {
+      "name": "tree-agents",
+      "match": "^e2e tree agents",
+      "steps": [
+        {
+          "text": ["Starting the coordinator."],
+          "tool_calls": [
+            {"id": "call_tree_p", "name": "Agent", "args": {"description": "Coordinate the kids", "prompt": "e2e tree-parent go"}}
+          ]
+        },
+        {"text": ["Tree-agents-started."]}
+      ]
+    },
+    {
+      "name": "tree-parent",
+      "match": "^e2e tree-parent",
+      "steps": [
+        {
+          "text": ["Starting three agents."],
+          "tool_calls": [
+            {"id": "call_tree_k1", "name": "Agent", "args": {"description": "Building sxh binary", "prompt": "e2e tree-kid one"}},
+            {"id": "call_tree_k2", "name": "Agent", "args": {"description": "Searching auth code", "prompt": "e2e tree-leaf two"}},
+            {"id": "call_tree_k3", "name": "Agent", "args": {"description": "Editing agent panel", "prompt": "e2e tree-leaf three"}}
+          ]
+        },
+        {"text": ["Tree-parent-waiting."]}
+      ]
+    },
+    {
+      "name": "tree-kid",
+      "match": "^e2e tree-kid",
+      "steps": [
+        {
+          "text": ["Starting two agents."],
+          "tool_calls": [
+            {"id": "call_tree_g1", "name": "Agent", "args": {"description": "Grand alpha work", "prompt": "e2e tree-leaf alpha"}},
+            {"id": "call_tree_g2", "name": "Agent", "args": {"description": "Grand beta work", "prompt": "e2e tree-leaf beta"}}
+          ]
+        },
+        {"text": ["Tree-kid-waiting."]}
+      ]
+    },
+    {
+      "name": "tree-leaf",
+      "match": "^e2e tree-leaf",
+      "steps": [
+        {"text": ["Tree leaf working. ", "tree-leaf-done"], "hold": "tree", "hold_at": 1}
+      ],
+      "then": "repeat_last"
+    },
+    {
       "name": "default-agents",
       "match": "^e2e default agents",
       "steps": [

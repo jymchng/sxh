@@ -1,0 +1,40 @@
+
+
+● Working on it
+
+✻ Cogitated for 3m 7s · done 2:57 AM
+
+● Agent "Coordinate the kids" is waiting on its own background work · 6m 6s
+
+● Working on it
+
+✻ Churned for 0s · done 3:00 AM
+
+● Agent "Coordinate the kids" is waiting on its own background work · 6m 25s
+
+● Working on it
+
+✻ Baked for 0s · done 3:01 AM
+
+● Agent "Grand alpha work" finished · 6m 42s
+
+● Working on it
+
+✻ Churned for 0s · done 3:01 AM
+
+● Agent "Grand beta work" finished · 6m 43s
+
+● Working on it
+
+✻ Sautéed for 0s · done 3:01 AM
+
+● Agent "Coordinate the kids" finished · 7m 7s
+
+● Working on it
+
+✻ Churned for 0s · done 3:01 AM
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · /tasks to see subagents
