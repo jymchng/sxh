@@ -64,14 +64,12 @@ func keyOriginOf(cfg *config.Config, provider string) string {
 	return o
 }
 
-// readKey reads the key: a hidden prompt on a terminal, else the whole
-// standard input.
+// readKey reads the key: a prompt that draws * for each character on a
+// terminal, as Claude Code (OWN-102), else the whole standard input.
 var readKey = func(in *os.File, out io.Writer, provider string) (string, error) {
 	if term.IsTerminal(in.Fd()) {
-		fmt.Fprintf(out, "API key for %s (input hidden): ", provider)
-		b, err := term.ReadPassword(in.Fd())
-		fmt.Fprintln(out)
-		return string(b), err
+		fmt.Fprintf(out, "API key for %s: ", provider)
+		return readMaskedTerminal(in, out)
 	}
 	b, err := io.ReadAll(io.LimitReader(in, 64<<10))
 	return string(b), err
@@ -79,7 +77,7 @@ var readKey = func(in *os.File, out io.Writer, provider string) (string, error) 
 
 func authSetCommand() *cmdline.Command {
 	return &cmdline.Command{
-		Name: "set", Summary: "Store a provider's API key (Keychain, secret service or ~/.sxh/credentials.json); the key is read from a hidden prompt, or from standard input when it is not a terminal (sxh only)",
+		Name: "set", Summary: "Store a provider's API key (Keychain, secret service or ~/.sxh/credentials.json); the key is read from a prompt that shows * for each character, or from standard input when it is not a terminal (sxh only)",
 		Args: []cmdline.Arg{{Name: "<provider>"}},
 		Run: local(func(w io.Writer, p *cmdline.Parsed) error {
 			return authSet(context.Background(), w, p.Args[0], os.Stdin)

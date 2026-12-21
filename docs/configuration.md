@@ -1045,7 +1045,7 @@ again, instead of waiting for their caches to expire.
 ### Storing a key: `sxh auth`
 
 ```sh
-sxh auth set gateway          # asks for the key (hidden input)
+sxh auth set gateway          # asks for the key (shows * per character)
 pass show llm/gateway | sxh auth set gateway    # or from standard input
 sxh auth status               # where each provider's key comes from
 sxh auth remove gateway
